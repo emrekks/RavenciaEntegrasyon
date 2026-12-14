@@ -2465,7 +2465,7 @@ _Son doğrulama: 9 Aralık 2026._
 
 Kaynak sınırları: API ve Worker 1,5 GB bellek / 2 CPU; PostgreSQL 6 GB / 3 CPU. Konteynerler kendiliğinden yeniden başlar.
 Worker'ın veritabanı kalp atışı 120 sn'den eski kalırsa Worker kendini durdurur ve Docker yeniden başlatır; bu bilinçli bir
-kendini kurtarmadır (`Worker.SupportLoops.cs` › `RunHealthWatchdogAsync`; eşik `Worker:HealthStaleAfterSeconds`, varsayılan 120).
+kendini kurtarmadır (`LaneRuntime.cs` › `RunHealthWatchdogAsync`; eşik `Worker:HealthStaleAfterSeconds`, varsayılan 120).
 
 **Zamanlayıcı liderliği** (9 Aralık 2026, tek worker'da davranış değişmez): aynı veritabanına birden çok worker bağlanırsa
 zamanlayıcıyı ve bakım döngülerini (iş üretimi, politika bakımı, iş/sorun saklama, sorun eşitleme, webhook bakımı, şerit bekleme
@@ -2584,7 +2584,7 @@ pazaryeri kabul ettiği işi hâlâ işliyor; panelde "Kontrol Edildi · İşlen
 **Kira ve kira toplayıcı**: kiralama tek sorgudur; öncelik sırası, aynı bağlantı + kilit grubunda çalışan iş yoksa, bağlantının
 kota beklemesi bitmişse ve **Paneli Tamamen Sıfırla** sürmüyorsa (sürerken hesabın başka hiçbir işi başlamaz,
 `JobLeaseService.cs` › `TryLeaseAsync`). Aynı öncelikte daha az işi çalışan hesap öne geçer. Kira toplayıcı 30 sn'de bir süresi geçmiş
-kiraları geri alır (`LEASE_EXPIRED`; `Worker.SupportLoops.cs` › `RunLeaseReaperAsync`). Bir işin kirası art arda 3 turda geri
+kiraları geri alır (`LEASE_EXPIRED`; `LaneRuntime.cs` › `RunLeaseReaperAsync`). Bir işin kirası art arda 3 turda geri
 alınamazsa (o satırda toplayıcının kendisi hata verirse) iş yeniden çalıştırılmadan durdurulur (Deneme Limiti Doldu, hata kodu
 `LEASE_REAP_FAILED`); Sorunlar listesinde ve zilde görünür, gerekirse İşlem Takibi'nden yeniden başlatılır
 (`JobLeaseService.cs` › `RetireUnreapableAsync`). İş tipi zaman aşımları: ürün kataloğu okumaları 180 dk (kod varsayılanı 60, Worker ayarında 180), paket fatura kontrolü 15 dk,
@@ -2607,7 +2607,7 @@ kurtarma 6.
 | hot | 3 | Öncelik 0–2 diğer işler (webhook, yeni sipariş, yazmalar) |
 | background | 2 | Öncelik ≥3 diğer işler |
 
-Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk çekim 1→3). Yeni iş eklenince boştaki şeritler hemen uyanır (`Worker.SupportLoops.cs` › `RunJobNotificationListenerAsync`).
+Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk çekim 1→3). Yeni iş eklenince boştaki şeritler hemen uyanır (`LaneWakeLoops.cs` › `RunJobNotificationListenerAsync`).
 
 **Elle müdahale** (İşlem Takibi › iş ayrıntısı; yalnız Sahip ve Yönetici görür ve yapabilir; `operations/pages.tsx` › `elevated`):
 

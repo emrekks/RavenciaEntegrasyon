@@ -252,7 +252,7 @@ public sealed class QueueVisibilityPhase0Tests(ITestOutputHelper output)
         var failures = new List<Exception>();
         var pool = new LaneSlotPool(new Dictionary<string, int> { ["background"] = 1 }, []);
         var started = false;
-        var run = await MarketplaceHub.Worker.Worker.LeaseThroughPoolAsync(pool, "background", ownSlot: true,
+        var run = await MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "background", ownSlot: true,
             () => Task.FromResult<MarketplaceHub.Application.LeasedJob?>(new(Guid.NewGuid(), Guid.NewGuid(), null, "T", "{}", "c", "t")),
             _ => { started = MarketplaceHub.Worker.Worker.StartInBackground(gate, _ => hang.Task, failures.Add, CancellationToken.None); return Task.CompletedTask; });
         Assert.NotNull(run);

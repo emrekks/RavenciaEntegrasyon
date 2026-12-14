@@ -26,7 +26,7 @@ public sealed class ProductCatalogSyncLaneTests
         if (configured is not null) values["Worker:LaneSlots:hot"] = configured;
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
-        Assert.Equal(expected, MarketplaceHub.Worker.Worker.LaneSlots(configuration, "hot", 3));
+        Assert.Equal(expected, MarketplaceHub.Worker.LaneRuntime.LaneSlots(configuration, "hot", 3));
     }
 
     [Theory]

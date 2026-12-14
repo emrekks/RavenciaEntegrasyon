@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using static MarketplaceHub.Worker.WorkerPeriodic;
 
@@ -18,7 +19,13 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
 {
     private readonly int hotPriorityCeiling = Math.Clamp(configuration.GetValue("Worker:HotPriorityCeiling", 2), 0, 5);
 
-    // KUYRUK-6: wakes the idle slots of the lanes a notification concerns (set up with the lanes in ExecuteAsync).
+    // Single-job mode (Worker:SingleJobId, checked by the Worker before anything starts): the lease takes only that job, without
+    // reaping or the lanes' limits, and the run never parks it.
+    private readonly Guid? singleJobId = Guid.TryParse(configuration["Worker:SingleJobId"], out var parsedJobId) ? parsedJobId : null;
+
+    private readonly string? singleJobType = string.IsNullOrWhiteSpace(configuration["Worker:SingleJobType"]) ? null : configuration["Worker:SingleJobType"]!.Trim();
+
+    // KUYRUK-6: wakes the idle slots of the lanes a notification concerns (set up with the lanes in StartLanesAsync).
     private JobWakeRouter wakeRouter = new([]);
 
     // The flexible lane pool (null with the legacy lane model).
@@ -74,14 +81,25 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
 
     private static readonly TimeSpan LongQueueWait = TimeSpan.FromSeconds(10);
 
+    // What the leased-job run (LeasedJobRunner) and the wakes (LaneWakeLoops) read of the state kept here, each read when used.
+    internal bool SingleJob => singleJobId.HasValue;
+    internal QuotaAwareLeasingSettings QuotaAwareLeasing => quotaAwareLeasing;
+    internal MarketplaceHub.Infrastructure.Jobs.QuotaAwareWorkSettings QuotaAwareWork => quotaAwareWork;
+    internal MarketplaceHub.Infrastructure.Jobs.QueueResilienceSettings Resilience => resilience;
+    internal MarketplaceHub.Infrastructure.Jobs.JobWaitLedger WaitLedger => waitLedger;
+    internal int ParksOf(Guid jobId) => quotaParking.ParksOf(jobId);
+    internal JobWakeRouter WakeRouter => wakeRouter;
+    internal LaneDispatcher? Dispatcher => dispatcher;
+    internal bool FlexibleLanes => laneModel.Flexible;
+
     // The lease loops of the lane model (the dispatcher, or the lanes with their own and borrowing slots), started into loops, then
     // the startup checks and logs of the lane modes. Each lane runs Worker:LaneSlots:<lane> concurrent loops. Slots of one lane lease
     // independently (FOR UPDATE SKIP LOCKED); jobs that collide on the same connection lock group are deferred without consuming an attempt.
-    internal async Task StartLanesAsync(List<Task> loops, CancellationToken stoppingToken)
+    internal async Task StartLanesAsync(List<Task> loops, Func<LeasedJob, CancellationToken, string?, Task> run, CancellationToken stoppingToken)
     {
         if (laneModel.Dispatcher)
         {
-            loops.Add(StartDispatcher(stoppingToken, out var dispatcherSlots));
+            loops.Add(StartDispatcher(run, stoppingToken, out var dispatcherSlots));
             await WarnWhenPoolIsTooSmallAsync(dispatcherSlots, stoppingToken);
             StartQuotaAwareLeasing();
             StartQuotaAwareWork();
@@ -122,11 +140,11 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
             var laneWake = wakeRouter.SignalFor(lane.Name);
             var borrowWake = borrowWakes[lane.Name];
             var bulkhead = bulkheads.For(lane.Name, hotPriorityCeiling);
-            loops.AddRange(Lane(lane.Name, slots, slot => RunLeaseLaneAsync(slot, lane.MaximumPriority, lane.MinimumPriority, laneWake, stoppingToken,
+            loops.AddRange(Lane(lane.Name, slots, slot => RunLeaseLaneAsync(run, slot, lane.MaximumPriority, lane.MinimumPriority, laneWake, stoppingToken,
                 includedJobTypes: [.. lane.IncludedJobTypes], excludedJobTypes: [.. lane.ExcludedJobTypes], bulkhead: bulkhead, pool: pool, laneName: lane.Name, ownSlot: true,
                 leased: pool is null ? null : borrowWake.WakeOne)));
             if (pool is not null)
-                loops.AddRange(Enumerable.Range(1, totalSlots - slots).Select(borrow => RunLeaseLaneAsync($"{lane.Name}+{borrow}", lane.MaximumPriority, lane.MinimumPriority, borrowWake, stoppingToken,
+                loops.AddRange(Enumerable.Range(1, totalSlots - slots).Select(borrow => RunLeaseLaneAsync(run, $"{lane.Name}+{borrow}", lane.MaximumPriority, lane.MinimumPriority, borrowWake, stoppingToken,
                     includedJobTypes: [.. lane.IncludedJobTypes], excludedJobTypes: [.. lane.ExcludedJobTypes], bulkhead: bulkhead, pool: pool, laneName: lane.Name, ownSlot: false)));
         }
         LogLaneModel(pool);
@@ -140,7 +158,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
     // lanes' own and borrowing loops. Each lease passes the lane's filter, the bulkheads (isolation caps, as with flexible
     // lanes), the quota hold, the connection fairness, the per-store cap on the capped lanes and, for the status scans, the
     // deferral behind the store's queued order read.
-    private Task StartDispatcher(CancellationToken stoppingToken, out int totalSlots)
+    private Task StartDispatcher(Func<LeasedJob, CancellationToken, string?, Task> run, CancellationToken stoppingToken, out int totalSlots)
     {
         var settings = DispatcherSettingsChecked(MarketplaceHub.Infrastructure.Jobs.DispatcherSettings.From(configuration), heartbeat.StaleAfter, logger);
         var lanes = MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.All(hotPriorityCeiling, settings);
@@ -174,7 +192,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
             },
             async (job, lane) =>
             {
-                await ExecuteLeasedJobAsync(job, stoppingToken, lane);
+                await run(job, stoppingToken, lane);
             },
             (what, exception) => DispatcherFailed(what, exception),
             new LaneDispatcher.Options(settings.SafetyTick, settings.LeaseTimeout, MarketplaceHub.Infrastructure.Jobs.DispatcherSettings.ShortTickLanes, MarketplaceHub.Infrastructure.Jobs.DispatcherSettings.ShortSafetyTick));
@@ -238,7 +256,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
         }
     });
 
-    private void RecordingFailed(string kind, Exception exception)
+    internal void RecordingFailed(string kind, Exception exception)
     {
         if (recordingFailures.TryAdd(kind, true))
             logger.LogWarning(exception, "Queue measurement {Kind} failed; the value is left empty and the job is not affected (logged once per kind)", kind);
@@ -332,7 +350,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
 
     // A lease write (heartbeat, completion, release, quota park, hand-over mark): on the lease writes' own pool when
     // Worker:Resilience:LeaseControlPool is on and the host registered it (LeaseControlDatabase), else in a scope of the main pool.
-    private async Task<T> LeaseWriteAsync<T>(Func<IJobLeaseService, Task<T>> write)
+    internal async Task<T> LeaseWriteAsync<T>(Func<IJobLeaseService, Task<T>> write)
     {
         if (LeaseControl() is { } control)
         {
@@ -360,7 +378,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
     // job runs now in its slot as before (the park could not be kept, or the save answered that the lease was no longer ours).
     // A save that failed with an exception may still have landed (review of 28 Nov): the job is then not run here (two runs
     // reading at once), its park stays, and when the save did not land its lease runs out and the reaper hands it back.
-    private async Task<bool> ParkForQuotaAsync(LeasedJob job, TimeSpan park)
+    internal async Task<bool> ParkForQuotaAsync(LeasedJob job, TimeSpan park)
     {
         var now = DateTimeOffset.UtcNow;
         var until = now + park;
@@ -389,7 +407,8 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
         return true;
     }
 
-    private async Task RunLeaseLaneAsync(string lane, int? maximumPriority, int? minimumPriority, LaneWakeSignal laneWake, CancellationToken stoppingToken, string? onlyJobType = null, bool reapExpiredLeases = false, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobBulkhead? bulkhead = null,
+    private async Task RunLeaseLaneAsync(Func<LeasedJob, CancellationToken, string?, Task> run, string lane, int? maximumPriority, int? minimumPriority, LaneWakeSignal laneWake, CancellationToken stoppingToken,
+        string? onlyJobType = null, bool reapExpiredLeases = false, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobBulkhead? bulkhead = null,
         LaneSlotPool? pool = null, string? laneName = null, bool ownSlot = true, Action? leased = null)
     {
         await RunSlotAsync(laneWake, token => LeaseThroughPoolAsync(pool, laneName ?? lane, ownSlot, async () =>
@@ -403,7 +422,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
             return job;
         }, async job =>
         {
-            await ExecuteLeasedJobAsync(job, stoppingToken, lane);
+            await run(job, stoppingToken, lane);
         }, leased), exception => logger.LogError(exception, "Worker {Lane} lease loop failed", lane), stoppingToken);
     }
 
@@ -521,7 +540,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
 
     // How long the job waited to be leased (a free slot, its connection's lock group or a quota backoff). A long
     // wait is logged so a slow webhook ingest can be traced to what held its group.
-    private void RecordQueueWait(LeasedJob job, string lane)
+    internal void RecordQueueWait(LeasedJob job, string lane)
     {
         var wait = job.QueueWait ?? TimeSpan.Zero;
         MarketplaceHub.Infrastructure.Telemetry.MarketplaceHubTelemetry.JobQueueWait.Record(wait.TotalSeconds,
@@ -534,7 +553,8 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
 
     internal static string LaneName(string slot) => slot.Split('#', '+')[0];
 
-    private async Task<LeasedJob?> LeaseNextAsync(int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, bool reapExpiredLeases = false, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobBulkhead? bulkhead = null,
+    internal async Task<LeasedJob?> LeaseNextAsync(int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, bool reapExpiredLeases = false,
+        string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobBulkhead? bulkhead = null,
         JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -584,7 +604,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
 
     // Worker lanes step 1: every minute each lane's queue wait is compared with its target; a miss that lasts opens the lane's
     // operational issue, ten minutes back within target close it (LaneWaitMonitor, LaneWaitAlarm).
-    private Task RunLaneWaitAlertsAsync(CancellationToken stoppingToken)
+    internal Task RunLaneWaitAlertsAsync(CancellationToken stoppingToken)
     {
         var settings = LaneAlertSettings.From(configuration);
         if (!settings.Enabled)
@@ -623,7 +643,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
 
     // The hot lane only reaps between its own jobs; a long hot job would otherwise leave
     // expired leases (e.g. from a crashed run) stuck until it finishes.
-    private Task RunLeaseReaperAsync(CancellationToken stoppingToken) =>
+    internal Task RunLeaseReaperAsync(CancellationToken stoppingToken) =>
         RunPeriodicAsync(null, TimeSpan.FromSeconds(30), async token =>
         {
             await using var scope = scopeFactory.CreateAsyncScope();
@@ -631,5 +651,5 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
             if (reaped > 0) logger.LogWarning("Lease reaper recovered {Count} expired job leases", reaped);
         }, exception => logger.LogError(exception, "Lease reaper pass failed"), stoppingToken, "lease-reaper");
 
-    private Task RunHealthWatchdogAsync(CancellationToken cancellationToken) => heartbeat.RunWatchdogAsync(() => dispatcher?.LastTurnAt, cancellationToken);
+    internal Task RunHealthWatchdogAsync(CancellationToken cancellationToken) => heartbeat.RunWatchdogAsync(() => dispatcher?.LastTurnAt, cancellationToken);
 }

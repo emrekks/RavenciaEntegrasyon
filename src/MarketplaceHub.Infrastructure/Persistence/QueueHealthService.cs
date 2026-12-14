@@ -456,7 +456,7 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
     internal static string? LatencyStatus(double? p95, double target) =>
         p95 is not { } value ? null : value <= target ? "OK" : value <= target * 2 ? "WARN" : "BAD";
 
-    // The same setting and bounds the worker starts its loops with (Worker.LaneSlots).
+    // The same setting and bounds the worker starts its loops with (LaneRuntime.LaneSlots).
     private int LaneSlots(WorkerLane lane) => Math.Clamp(configuration?.GetValue($"Worker:LaneSlots:{lane.Name}", lane.DefaultSlots) ?? lane.DefaultSlots, 1, 8);
 
     private static double? Round(double? value) => value is { } number ? Math.Round(number, 1) : null;

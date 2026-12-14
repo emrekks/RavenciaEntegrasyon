@@ -18,7 +18,7 @@ internal sealed partial class Worker
         if (configuration.GetValue("Worker:IssueRetention:Enabled", true)) scheduled.Add((nameof(upkeep.RunIssueRetentionAsync), upkeep.RunIssueRetentionAsync));
         if (configuration.GetValue("Worker:IssueSync:Enabled", true)) scheduled.Add((nameof(upkeep.RunIssueSyncAsync), upkeep.RunIssueSyncAsync));
         scheduled.Add((nameof(upkeep.RunWebhookUpkeepAsync), upkeep.RunWebhookUpkeepAsync));
-        scheduled.Add((nameof(RunLaneWaitAlertsAsync), RunLaneWaitAlertsAsync));
+        scheduled.Add((nameof(lanes.RunLaneWaitAlertsAsync), lanes.RunLaneWaitAlertsAsync));
         scheduled.Add((nameof(upkeep.RunExternalEffectSweepAsync), upkeep.RunExternalEffectSweepAsync));
         if (configuration.GetValue("Worker:JobFailureAlerts:Enabled", true)) scheduled.Add((nameof(upkeep.RunJobFailureAlertsAsync), upkeep.RunJobFailureAlertsAsync));
         if (configuration.GetValue("Worker:ProductModelScan:Enabled", true)) scheduled.Add((nameof(upkeep.RunProductModelScanAsync), upkeep.RunProductModelScanAsync));

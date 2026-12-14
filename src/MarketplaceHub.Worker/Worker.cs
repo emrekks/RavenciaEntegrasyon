@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Worker;
 
 internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration, IHostApplicationLifetime applicationLifetime,
-    WorkerHeartbeat heartbeat, WorkerUpkeepLoops upkeep, SchedulerLeaderLoops leaderLoops) : BackgroundService
+    WorkerHeartbeat heartbeat, WorkerUpkeepLoops upkeep, SchedulerLeaderLoops leaderLoops, LaneRuntime lanes, LaneWakeLoops wakes) : BackgroundService
 {
     // The lanes (and the job types each takes) are defined in WorkerLanes, shared with the queue metrics.
     internal static readonly string[] OrderStatusLaneJobTypes = [.. MarketplaceHub.Infrastructure.Jobs.WorkerLanes.OrderStatusJobTypes];
@@ -13,6 +13,8 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
     private readonly WorkerHeartbeat heartbeat = heartbeat;
     private readonly WorkerUpkeepLoops upkeep = upkeep;
     private readonly SchedulerLeaderLoops leaderLoops = leaderLoops;
+    private readonly LaneRuntime lanes = lanes;
+    private readonly LaneWakeLoops wakes = wakes;
 
     private readonly bool schedulerEnabled = configuration.GetValue("Worker:EnableScheduler", true);
 
@@ -54,7 +56,7 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
         else heartbeat.Touch();
         await AlignProductModelsAtStartupAsync(stoppingToken);
         var loops = new List<Task>();
-        await StartLanesAsync(loops, stoppingToken);
+        await lanes.StartLanesAsync(loops, ExecuteLeasedJobAsync, stoppingToken);
         AddSupportLoops(loops, stoppingToken);
         await Task.WhenAll(loops);
     }
@@ -62,10 +64,10 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
     // The loops every lane model runs beside its lease loops (watchdog, reaper, notifications, due-time wake, scheduler, upkeep).
     private void AddSupportLoops(List<Task> loops, CancellationToken stoppingToken)
     {
-        loops.Add(RunHealthWatchdogAsync(stoppingToken));
-        loops.Add(RunLeaseReaperAsync(stoppingToken));
-        loops.Add(RunJobNotificationListenerAsync(stoppingToken));
-        loops.Add(RunDueJobWakeAsync(stoppingToken));
+        loops.Add(lanes.RunHealthWatchdogAsync(stoppingToken));
+        loops.Add(lanes.RunLeaseReaperAsync(stoppingToken));
+        loops.Add(wakes.RunJobNotificationListenerAsync(stoppingToken));
+        loops.Add(wakes.RunDueJobWakeAsync(stoppingToken));
         AddSchedulerLoops(loops, stoppingToken);
     }
 
@@ -74,7 +76,7 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
         try
         {
             heartbeat.Touch();
-            var job = await LeaseNextAsync(null, null, stoppingToken);
+            var job = await lanes.LeaseNextAsync(null, null, stoppingToken);
             if (job is null)
             {
                 logger.LogWarning("Single approval reconciliation job {JobId} was not available to lease", singleJobId);

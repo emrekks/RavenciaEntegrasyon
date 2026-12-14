@@ -21,12 +21,12 @@ internal sealed partial class Worker
         });
         // Queue phase 3: a job whose quota would keep it waiting in this slot goes back to the queue before anything of its run
         // happens (no lock, no request, no write), parked until its token is expected.
-        if (!singleJobId.HasValue && !stoppingToken.IsCancellationRequested
-            && MarketplaceHub.Infrastructure.Jobs.QuotaParkDecision.For(quotaAwareWork, QuotaLinesForPark,
-                QuotaPressureForPark, job, DateTimeOffset.UtcNow, quotaParking.ParksOf(job.Id)) is { } park
-            && await ParkForQuotaAsync(job, park))
+        if (!lanes.SingleJob && !stoppingToken.IsCancellationRequested
+            && MarketplaceHub.Infrastructure.Jobs.QuotaParkDecision.For(lanes.QuotaAwareWork, lanes.QuotaLinesForPark,
+                lanes.QuotaPressureForPark, job, DateTimeOffset.UtcNow, lanes.ParksOf(job.Id)) is { } park
+            && await lanes.ParkForQuotaAsync(job, park))
             return;
-        if (lane is not null) RecordQueueWait(job, lane);
+        if (lane is not null) lanes.RecordQueueWait(job, lane);
         using var activity = MarketplaceHub.Infrastructure.Telemetry.MarketplaceHubTelemetry.Source.StartActivity($"job {job.JobType}");
         activity?.SetTag("job.id", job.Id).SetTag("job.type", job.JobType).SetTag("connection.id", job.ConnectionId).SetTag("correlation.id", job.CorrelationId);
         var executionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -53,13 +53,13 @@ internal sealed partial class Worker
         JobExecutionResult? result = null;
         // Queue phase 4: a write still running near the shutdown deadline is handed over (ShutdownHandover), never cancelled.
         using var runEnded = new CancellationTokenSource();
-        var handover = finishesOnShutdown && resilience.ShutdownHandover && MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Applies(job.JobType)
+        var handover = finishesOnShutdown && lanes.Resilience.ShutdownHandover && MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Applies(job.JobType)
             ? HandOverOnShutdownAsync(job, heartbeatStop, heartbeat, stoppingToken, runEnded.Token)
             : Task.CompletedTask;
 
         // The quota buckets this run takes tokens from, learned for quota-aware leasing (QuotaPressure).
         // Queue phase 0: the scope also names the job (an order it stores records it) and adds up its token waits.
-        using var quotaScope = MarketplaceHub.Infrastructure.Jobs.JobQuotaScope.Enter(job.Id, quotaAwareWork.Enabled && quotaAwareWork.IsBackground(job.JobType, job.Priority, job.TriggerType));
+        using var quotaScope = MarketplaceHub.Infrastructure.Jobs.JobQuotaScope.Enter(job.Id, lanes.QuotaAwareWork.Enabled && lanes.QuotaAwareWork.IsBackground(job.JobType, job.Priority, job.TriggerType));
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
@@ -114,7 +114,7 @@ internal sealed partial class Worker
 
             // A job that finished just as shutdown began still records its real outcome.
             var completed = await CompleteWithRetryAsync(
-                token => LeaseWriteAsync(jobs => jobs.CompleteAsync(job.Id, job.LeaseToken, result, token, run)),
+                token => lanes.LeaseWriteAsync(jobs => jobs.CompleteAsync(job.Id, job.LeaseToken, result, token, run)),
                 () => heartbeat.IsCompleted && !heartbeat.Result,
                 (exception, attempt) => logger.LogWarning(exception, "Job {JobId} completion attempt {Attempt} failed; retrying while the lease is held", job.Id, attempt),
                 delay => Task.Delay(delay, CancellationToken.None));
@@ -125,14 +125,14 @@ internal sealed partial class Worker
             else
             {
                 logger.LogInformation("Job {JobId} ({JobType}) completed with {CompletionKind}; error {ErrorCode}", job.Id, job.JobType, result.Kind, result.ErrorCode ?? "none");
-                waitLedger.BackoffRecorded(job, result, DateTimeOffset.UtcNow);
+                lanes.WaitLedger.BackoffRecorded(job, result, DateTimeOffset.UtcNow);
             }
         }
         finally
         {
             heartbeatStop.Cancel();
             await heartbeat;
-            waitLedger.RunEnded(job.Id, DateTimeOffset.UtcNow);
+            lanes.WaitLedger.RunEnded(job.Id, DateTimeOffset.UtcNow);
             RecordBucketOwnersInBackground(job, quotaScope.Keys, stoppingToken);
         }
     }
@@ -147,13 +147,13 @@ internal sealed partial class Worker
         var now = DateTimeOffset.UtcNow;
         IReadOnlyList<string> due;
         try { due = MarketplaceHub.Infrastructure.Jobs.QuotaBucketOwners.Due(connectionId, keys, now); }
-        catch (Exception exception) { RecordingFailed("quota-bucket-owners", exception); return; }
+        catch (Exception exception) { lanes.RecordingFailed("quota-bucket-owners", exception); return; }
         if (due.Count == 0) return;
         StartInBackground(bucketOwnerWrites, async token =>
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             await MarketplaceHub.Infrastructure.Jobs.QuotaBucketOwners.RecordAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), connectionId, due, now, token);
-        }, exception => RecordingFailed("quota-bucket-owners", exception), stoppingToken);
+        }, exception => lanes.RecordingFailed("quota-bucket-owners", exception), stoppingToken);
     }
 
     // Starts the write without waiting for it, at most one at a time (gate), never while the worker stops, within 5 s.
@@ -181,7 +181,7 @@ internal sealed partial class Worker
     internal void LearnQuotaBuckets(LeasedJob job, IReadOnlyCollection<string> keys)
     {
         // Quota-aware work (queue phase 3) reads the same learned buckets for its release.
-        if (!(quotaAwareLeasing.Enabled || quotaAwareWork.Enabled) || job.ConnectionId is not { } connectionId || FinishOnShutdown(job.JobType)) return;
+        if (!(lanes.QuotaAwareLeasing.Enabled || lanes.QuotaAwareWork.Enabled) || job.ConnectionId is not { } connectionId || FinishOnShutdown(job.JobType)) return;
         MarketplaceHub.Infrastructure.Jobs.QuotaPressure.Shared.Learn(connectionId, job.JobType, keys);
     }
 
@@ -237,7 +237,7 @@ internal sealed partial class Worker
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            if (await LeaseWriteAsync(jobs => jobs.ReleaseAsync(job.Id, job.LeaseToken, timeout.Token)))
+            if (await lanes.LeaseWriteAsync(jobs => jobs.ReleaseAsync(job.Id, job.LeaseToken, timeout.Token)))
                 logger.LogInformation("Job {JobId} ({JobType}) released back to the queue on shutdown", job.Id, job.JobType);
             else
                 logger.LogWarning("Job {JobId} could not be released on shutdown; lease expiry will recover it", job.Id);
@@ -260,7 +260,7 @@ internal sealed partial class Worker
             try { await stopped.Task; }
             catch (OperationCanceledException) { return; }
         }
-        try { await ShutdownHandoverDelay(resilience.ShutdownHandoverAfter, runEnded); }
+        try { await ShutdownHandoverDelay(lanes.Resilience.ShutdownHandoverAfter, runEnded); }
         catch (OperationCanceledException) { return; }
         if (runEnded.IsCancellationRequested) return;
         // The heartbeat would lengthen the lease again; a renewal in flight ends before the mark is written.
@@ -269,9 +269,9 @@ internal sealed partial class Worker
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            if (await LeaseWriteAsync(jobs => jobs.MarkShutdownHandoverAsync(job.Id, job.LeaseToken, MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.LeaseAfterMark, timeout.Token)))
+            if (await lanes.LeaseWriteAsync(jobs => jobs.MarkShutdownHandoverAsync(job.Id, job.LeaseToken, MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.LeaseAfterMark, timeout.Token)))
                 logger.LogWarning("Job {JobId} ({JobType}) still writes {After} s into the shutdown; handed over: it completes normally if it finishes in time, otherwise the next worker re-queues it without spending an attempt and reads back what it sent",
-                    job.Id, job.JobType, resilience.ShutdownHandoverAfter.TotalSeconds);
+                    job.Id, job.JobType, lanes.Resilience.ShutdownHandoverAfter.TotalSeconds);
             else
                 logger.LogWarning("Job {JobId} ({JobType}) could not be marked for hand-over (its lease is no longer this run's); lease expiry recovers it as before", job.Id, job.JobType);
         }
@@ -305,7 +305,7 @@ internal sealed partial class Worker
                 bool renewed;
                 try
                 {
-                    renewed = await LeaseWriteAsync(jobs => jobs.HeartbeatAsync(job.Id, job.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, cancellationToken));
+                    renewed = await lanes.LeaseWriteAsync(jobs => jobs.HeartbeatAsync(job.Id, job.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, cancellationToken));
                 }
                 catch (Exception exception) when (!(exception is OperationCanceledException && cancellationToken.IsCancellationRequested)
                     && JobRetryPolicy.KeepRunningAfterHeartbeatFailure(DateTimeOffset.UtcNow - lastRenewal, JobRetryPolicy.DefaultLeaseDuration))

@@ -14,11 +14,11 @@ namespace MarketplaceHub.Application.Tests;
 // Worker and its classes are singletons, so they live exactly as long as before (the Worker is the host's one hosted
 // instance and built them once); they take the root configuration, the Worker's logger category, the application lifetime
 // and the root scope factory, and the Worker holds the container's one heartbeat, one upkeep loops and (class split W4) one
-// scheduler leader loops object.
+// scheduler leader loops object, and (class split W6) one lane runtime and one lane wakes object.
 public sealed class WorkerRegistrationTests
 {
     [Fact]
-    public void WorkerCompositionBuildsTheWorkerAndItsThreeClassesOnce()
+    public void WorkerCompositionBuildsTheWorkerAndItsClassesOnce()
     {
         using var host = BuildWorkerHost(AssertRegistered, services => services.AddWorkerService());
         var root = host.Services;
@@ -44,8 +44,6 @@ public sealed class WorkerRegistrationTests
         Assert.Same(heartbeat, Field(worker, "heartbeat"));
         Assert.Same(upkeep, Field(worker, "upkeep"));
         Assert.Same(leaderLoops, Field(worker, "leaderLoops"));
-        // The due-time wake of the Worker waits on the one signal the leader loops pulse.
-        Assert.Same(leaderLoops.DueRecheck, Field(worker, "dueRecheck"));
         Assert.Same(scopeFactory, Captured(worker, "scopeFactory"));
         Assert.Same(logger, Captured(worker, "logger"));
         Assert.Same(configuration, Captured(worker, "configuration"));
@@ -65,6 +63,27 @@ public sealed class WorkerRegistrationTests
         Assert.Same(logger, Captured(leaderLoops, "logger"));
         Assert.Same(lifetime, Captured(leaderLoops, "applicationLifetime"));
         Assert.Same(heartbeat, Captured(leaderLoops, "heartbeat"));
+
+        // The lane runtime and the lane wakes (class split W6): one each per container, the ones the Worker holds, over the same root
+        // services, the container's one heartbeat and, for the wakes, the one lane runtime the Worker starts its lanes on (the wake
+        // router, the pool and the dispatcher they wake are that object's) and the one due recheck signal the leader loops pulse.
+        var lanes = root.GetRequiredService<LaneRuntime>();
+        var wakes = root.GetRequiredService<LaneWakeLoops>();
+        using (var scope = root.CreateScope())
+        {
+            Assert.Same(lanes, scope.ServiceProvider.GetRequiredService<LaneRuntime>());
+            Assert.Same(wakes, scope.ServiceProvider.GetRequiredService<LaneWakeLoops>());
+        }
+        Assert.Same(lanes, Field(worker, "lanes"));
+        Assert.Same(wakes, Field(worker, "wakes"));
+        Assert.Same(scopeFactory, Captured(lanes, "scopeFactory"));
+        Assert.Same(logger, Captured(lanes, "logger"));
+        Assert.Same(configuration, Captured(lanes, "configuration"));
+        Assert.Same(heartbeat, Captured(lanes, "heartbeat"));
+        Assert.Same(scopeFactory, Captured(wakes, "scopeFactory"));
+        Assert.Same(logger, Captured(wakes, "logger"));
+        Assert.Same(lanes, Captured(wakes, "lanes"));
+        Assert.Same(leaderLoops.DueRecheck, Field(wakes, "dueRecheck"));
     }
 
     private static void AssertRegistered(IServiceCollection services)
@@ -72,6 +91,8 @@ public sealed class WorkerRegistrationTests
         Assert.Equal(ServiceLifetime.Singleton, Assert.Single(services, d => d.ServiceType == typeof(WorkerHeartbeat)).Lifetime);
         Assert.Equal(ServiceLifetime.Singleton, Assert.Single(services, d => d.ServiceType == typeof(WorkerUpkeepLoops)).Lifetime);
         Assert.Equal(ServiceLifetime.Singleton, Assert.Single(services, d => d.ServiceType == typeof(SchedulerLeaderLoops)).Lifetime);
+        Assert.Equal(ServiceLifetime.Singleton, Assert.Single(services, d => d.ServiceType == typeof(LaneRuntime)).Lifetime);
+        Assert.Equal(ServiceLifetime.Singleton, Assert.Single(services, d => d.ServiceType == typeof(LaneWakeLoops)).Lifetime);
         var hosted = Assert.Single(services, d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(WorkerService));
         Assert.Equal(ServiceLifetime.Singleton, hosted.Lifetime);
     }

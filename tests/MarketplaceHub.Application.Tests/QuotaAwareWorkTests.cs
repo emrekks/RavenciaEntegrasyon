@@ -299,8 +299,8 @@ public sealed class QuotaAwareWorkTests
         Assert.Equal(0.5, clamped.BackgroundShares.Single(share => share.Name == "TrendyolFinance").Share);
 
         var shipped = new ConfigurationBuilder().AddJsonFile(Path.Combine(AppContext.BaseDirectory, "ShippedSettings", "worker.appsettings.json")).Build();
-        Assert.NotNull(NewWorker(shipped).QuotaParkNow(Start));
-        Assert.Null(NewWorker(Config(("Worker:QuotaAwareWork:Enabled", "false"))).QuotaParkNow(Start));
+        Assert.NotNull(NewWorkerParts(shipped).Lanes.QuotaParkNow(Start));
+        Assert.Null(NewWorkerParts(Config(("Worker:QuotaAwareWork:Enabled", "false"))).Lanes.QuotaParkNow(Start));
     }
 
     // Off, the wait is the earlier loop: every waiter asks the database itself (no line is kept).
@@ -426,11 +426,11 @@ public sealed class QuotaAwareWorkTests
             .AddSingleton<IJobLeaseService>(leases)
             .AddSingleton<IMarketplaceJobProcessor>(leases)
             .BuildServiceProvider();
-        var worker = WorkerGraph.Create(services.GetRequiredService<IServiceScopeFactory>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceHub.Worker.Worker>.Instance,
+        var parts = WorkerGraph.CreateParts(services.GetRequiredService<IServiceScopeFactory>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceHub.Worker.Worker>.Instance,
             Config(("Worker:QuotaAwareWork:Enabled", "true")), null!);
-        worker.QuotaLinesForPark = lines;
-        worker.QuotaPressureForPark = pressure;
-        return worker;
+        parts.Lanes.QuotaLinesForPark = lines;
+        parts.Lanes.QuotaPressureForPark = pressure;
+        return parts.Worker;
     }
 
     // A lease service whose hand-back answers park(job) and a processor that counts its runs.
@@ -474,8 +474,10 @@ public sealed class QuotaAwareWorkTests
         public override DateTimeOffset GetUtcNow() => now;
     }
 
-    internal static MarketplaceHub.Worker.Worker NewWorker(IConfiguration configuration) =>
-        WorkerGraph.Create(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+    internal static MarketplaceHub.Worker.Worker NewWorker(IConfiguration configuration) => NewWorkerParts(configuration).Worker;
+
+    internal static WorkerGraph.Parts NewWorkerParts(IConfiguration configuration) =>
+        WorkerGraph.CreateParts(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceHub.Worker.Worker>.Instance, configuration, null!);
 
     private static IConfiguration Config(params (string Key, string Value)[] values) =>

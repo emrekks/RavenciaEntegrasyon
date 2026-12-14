@@ -18,7 +18,7 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
         // 13 Dec 2026: the policy catalogue went into a second file to bring ScheduledJobProducer.cs under the file limit; the class
         // may not spread over more partials (split further into real classes).
         ["ScheduledJobProducer"] = 2,
-        ["Worker"] = 6,
+        ["Worker"] = 3,
     };
 
     private static readonly Dictionary<string, int> LineBaseline = new(StringComparer.Ordinal)
@@ -27,7 +27,7 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
         ["InvoicingBillingService"] = 145,
         ["ScheduledJobProducer"] = 1508,
         ["InvoicingJobProcessor"] = 2760,
-        ["Worker"] = 1288,
+        ["Worker"] = 489,
     };
 
     [GeneratedRegex(@"\bpartial\s+class\s+(?<name>CatalogService|InvoicingBillingService|InvoicingJobProcessor|ScheduledJobProducer|Worker)\b")]

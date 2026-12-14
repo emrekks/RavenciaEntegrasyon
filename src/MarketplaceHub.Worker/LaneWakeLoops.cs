@@ -20,7 +20,7 @@ internal sealed class LaneWakeLoops(IServiceScopeFactory scopeFactory, ILogger<W
 
     // Holds one dedicated connection that LISTENs for runnable jobs and wakes the idle lanes.
     // Any failure only costs latency: the lanes keep polling while the listener reconnects.
-    private async Task RunJobNotificationListenerAsync(CancellationToken stoppingToken)
+    internal async Task RunJobNotificationListenerAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -37,16 +37,16 @@ internal sealed class LaneWakeLoops(IServiceScopeFactory scopeFactory, ILogger<W
                 connection.Notification += (_, notification) =>
                 {
                     wakeSignal.Pulse();
-                    if (dispatcher is { } running) running.Route(notification.Payload);
-                    else wakeRouter.Route(notification.Payload);
+                    if (lanes.Dispatcher is { } running) running.Route(notification.Payload);
+                    else lanes.WakeRouter.Route(notification.Payload);
                 };
                 await using (var listen = new NpgsqlCommand($"LISTEN {IntegrationJobNotifications.Channel}", connection))
                     await listen.ExecuteNonQueryAsync(stoppingToken);
                 logger.LogInformation("Listening for runnable job notifications on {Channel}", IntegrationJobNotifications.Channel);
                 // Jobs queued while the listener was down are picked up right away.
                 wakeSignal.Pulse();
-                wakeRouter.WakeAll();
-                dispatcher?.CensusSoon();
+                lanes.WakeRouter.WakeAll();
+                lanes.Dispatcher?.CensusSoon();
                 while (!stoppingToken.IsCancellationRequested)
                     await connection.WaitAsync(TimeSpan.FromSeconds(30), stoppingToken);
             }
@@ -65,7 +65,7 @@ internal sealed class LaneWakeLoops(IServiceScopeFactory scopeFactory, ILogger<W
     // reads the next such moment and wakes the lanes then. It reads again after every notification (debounced)
     // and scheduler pass that enqueued jobs, and at least every JobIdleWait.Maximum, so the lanes' idle wait can
     // be long without a due job waiting for it.
-    private async Task RunDueJobWakeAsync(CancellationToken stoppingToken)
+    internal async Task RunDueJobWakeAsync(CancellationToken stoppingToken)
     {
         // Flexible lanes: the jobs that became due since this moment are told to their lanes' pool before the wake.
         var dueSince = DateTimeOffset.UtcNow;
@@ -94,8 +94,8 @@ internal sealed class LaneWakeLoops(IServiceScopeFactory scopeFactory, ILogger<W
                 // either way, and the next read only looks at later ones.
                 if (nextDue is { } due && due <= DateTimeOffset.UtcNow + JobIdleWait.MinimumDueWait)
                 {
-                    if (laneModel.Flexible) dueSince = await NoteDueWorkAsync(dueSince, stoppingToken);
-                    wakeRouter.WakeAll();
+                    if (lanes.FlexibleLanes) dueSince = await NoteDueWorkAsync(dueSince, stoppingToken);
+                    lanes.WakeRouter.WakeAll();
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
@@ -113,8 +113,8 @@ internal sealed class LaneWakeLoops(IServiceScopeFactory scopeFactory, ILogger<W
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var due = await BecameDueAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), since, now, stoppingToken);
-            if (due.Count > 0 && dispatcher is not null) dispatcher.NoteDue(due);
-            else if (due.Count > 0) wakeRouter.NoteDue(due);
+            if (due.Count > 0 && lanes.Dispatcher is { } running) running.NoteDue(due);
+            else if (due.Count > 0) lanes.WakeRouter.NoteDue(due);
             return now;
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
