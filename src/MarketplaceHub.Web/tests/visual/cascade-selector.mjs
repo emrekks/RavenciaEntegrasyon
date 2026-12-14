@@ -115,6 +115,31 @@ export function tagsOf(alternative, types) {
   return tags
 }
 
+// Two sites (cascade-markup.mjs) are one element when they are the same element expression in the same instance: equal,
+// or one is the other seen from further out (a component's own class "S" is on every instance "S#caller").
+const siteMeets = (a, b) => a === b || b.startsWith(`${a}#`) || a.startsWith(`${b}#`)
+// The sites both lists allow, each as the more specific of the two.
+function bothSites(left, right) {
+  const found = new Set()
+  for (const a of left) for (const b of right) if (siteMeets(a, b)) found.add(a.length >= b.length ? a : b)
+  return found
+}
+/** True when some site of one list is a site of the other. */
+export const sitesMeet = (left, right) => [...left].some(a => [...right].some(b => siteMeets(a, b)))
+
+// The sites (element expressions of the TSX, cascade-markup.mjs) that can carry every class of an alternative: the
+// intersection over its classes whose sites are known; null when none is known (or the types have no sites).
+export function sitesOf(alternative, types) {
+  if (!types?.sites) return null
+  let sites = null
+  for (const name of alternative.classes) {
+    const known = types.sites(name)
+    if (!known) continue
+    sites = sites ? bothSites(sites, known) : new Set(known)
+  }
+  return sites
+}
+
 // Can an element have both attribute conditions? Values are compared case-insensitively (an attribute whose values are
 // case-insensitive in HTML, like type, then still counts as possibly equal).
 function attributesMeet(a, b) {
@@ -149,7 +174,7 @@ function implies(alternative, required, types) {
 
 /**
  * Proves two alternatives can never be one element: element types apart (by the type selector or the classes' known
- * types), two ids, attribute values that rule each other out, exclusive states, or a :not() the other alternative
+ * types), classes no element expression carries together, two ids, attribute values that rule each other out, exclusive states, or a :not() the other alternative
  * fulfils. False whenever any of that is not proved.
  */
 export function alternativesApart(mine, theirs, types) {
@@ -158,6 +183,11 @@ export function alternativesApart(mine, theirs, types) {
   const theirTags = theirs.tags !== undefined ? theirs.tags : tagsOf(theirs, types)
   if ((myTags && myTags.size === 0) || (theirTags && theirTags.size === 0)) return true
   if (myTags && theirTags && ![...myTags].some(tag => theirTags.has(tag))) return true
+  // Classes no element expression can carry together: the element would need a site both lists allow.
+  const mySites = mine.sites !== undefined ? mine.sites : sitesOf(mine, types)
+  const theirSites = theirs.sites !== undefined ? theirs.sites : sitesOf(theirs, types)
+  if ((mySites && mySites.size === 0) || (theirSites && theirSites.size === 0)) return true
+  if (mySites && theirSites && !sitesMeet(mySites, theirSites)) return true
   if (mine.ids.length && theirs.ids.length && mine.ids.some(id => theirs.ids.some(other => other !== id))) return true
   if (mine.attributes.some(a => theirs.attributes.some(b => !attributesMeet(a, b)))) return true
   if (exclusiveStates.some(([a, b]) => (mine.states.includes(a) && theirs.states.includes(b)) || (mine.states.includes(b) && theirs.states.includes(a)))) return true

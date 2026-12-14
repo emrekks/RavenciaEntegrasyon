@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { mayMatchSameElement } from './cascade.mjs'
+import { resolve } from 'node:path'
+import { mayMatchSameElement, workingTree } from './cascade.mjs'
 import { classElementTypes } from './cascade-markup.mjs'
-import { looseSelector, mediaApart, subject, tagsOf } from './cascade-selector.mjs'
+import { looseSelector, mediaApart, sitesOf, subject, tagsOf } from './cascade-selector.mjs'
 import { analyse } from './cascade-report.mjs'
 
 // Element types for the selector tests: a class name -> its tags (a missing class is unknown).
@@ -9,7 +10,7 @@ const typesOf = map => ({ get: name => (name in map ? new Set(map[name]) : null)
 const meet = (a, b, types = typesOf({})) => {
   const left = subject(a)
   const right = subject(b)
-  const withTags = found => ({ ...found, alternatives: found.alternatives.map(alternative => ({ ...alternative, tags: tagsOf(alternative, types) })) })
+  const withTags = found => ({ ...found, alternatives: found.alternatives.map(alternative => ({ ...alternative, tags: tagsOf(alternative, types), sites: sitesOf(alternative, types) })) })
   return mayMatchSameElement(withTags(left), withTags(right), types)
 }
 
@@ -133,6 +134,10 @@ describe('cascade model: element types from the TSX', () => {
     // Built where it may go anywhere (a call of a package function, an unknown function): unknown.
     expect(tags({ ...files, 'src/B.tsx': "import { store } from 'lib'\nexport const B = ({ kind }) => { store(`tone-${kind}`); return null }" }, 'tone-ok')).toBeNull()
     expect(tags({ ...files, 'src/B.ts': "export const key = (kind: string) => 'tone-' + kind\nexport const keep = (kind: string) => remember(key(kind))" }, 'tone-ok')).toBeNull()
+    // A number next to the fixed part: only a class that goes on with digits can be built.
+    const numbered = { ...files, 'src/C.ts': "export const id = () => remember(`tone-${Date.now()}`)" }
+    expect(tags(numbered, 'tone-ok')).toEqual(['div', 'span'])
+    expect(tags({ ...numbered, 'src/D.tsx': 'export const D = () => <b className="tone-1" />' }, 'tone-1')).toBeNull()
     // A builder whose result nobody uses gives no class.
     expect(tags({ ...files, 'src/B.ts': "export const key = (kind: string) => 'tone-' + kind" }, 'tone-ok')).toEqual(['div', 'span'])
   })
@@ -156,6 +161,48 @@ describe('cascade model: element types from the TSX', () => {
     expect(tags({ 'src/A.tsx': "// .ghost was the old name\nexport const q = () => document.querySelector('.ghost')" }, 'ghost')).toEqual([])
     expect(tags({ 'src/A.tsx': "export const A = () => <div className=\"ghost\" />" }, 'ghost')).toEqual(['div'])
   })
+})
+
+describe('cascade model: classes on one element', () => {
+  const markup = files => classElementTypes(source(files))
+  it('pairs two different classes unless no element expression can carry both', () => {
+    // Different elements: apart.
+    expect(meet('.alpha', '.beta', markup({ 'src/A.tsx': 'export const A = () => <div className="alpha"><span className="beta" /></div>' }))).toBe(false)
+    // Both in one className, or one of a condition's branches: together (the model does not split the branches).
+    expect(meet('.alpha', '.beta', markup({ 'src/A.tsx': 'export const A = () => <div className="alpha beta" />' }))).toBe(true)
+    expect(meet('.alpha', '.beta', markup({ 'src/A.tsx': "export const A = ({ on }) => <div className={on ? 'alpha' : 'beta'} />" }))).toBe(true)
+    // An unknown class meets every class.
+    expect(meet('.alpha', '.beta', markup({ 'src/A.tsx': "export const A = () => <div className=\"alpha\" />\nexport const keep = () => remember('beta')" }))).toBe(true)
+  })
+  it('follows a join helper and a package helper', () => {
+    const cn = "export const cn = (...names: Array<string | false>) => names.filter(Boolean).join(' ')\n"
+    expect(meet('.alpha', '.beta', markup({ 'src/cn.ts': cn, 'src/A.tsx': "import { cn } from './cn'\nexport const A = ({ on }) => <><div className={cn('alpha', on && 'beta')} /><p className={cn('gamma')} /></>" }))).toBe(true)
+    // A helper of the panel returns to every one of its calls: the classes of all its calls count as one place.
+    expect(meet('.alpha', '.gamma', markup({ 'src/cn.ts': cn, 'src/A.tsx': "import { cn } from './cn'\nexport const A = ({ on }) => <><div className={cn('alpha', on && 'beta')} /><p className={cn('gamma')} /></>" }))).toBe(true)
+    // clsx from a package: unknown, so everything meets.
+    expect(meet('.alpha', '.gamma', markup({ 'src/A.tsx': "import clsx from 'clsx'\nexport const A = () => <><div className={clsx('alpha', 'beta')} /><p className=\"gamma\" /></>" }))).toBe(true)
+  })
+  it('puts a component\'s own classes together with every class its callers forward', () => {
+    const files = {
+      'src/B.tsx': 'export function Button({ className, ...props }) { return <button {...props} className={["btn", className].join(" ")} /> }',
+      'src/A.tsx': 'export const A = () => <><Button className="save" /><Button className="cancel" /><i className="other" /></>',
+    }
+    expect(meet('.btn', '.save', markup(files))).toBe(true)
+    // Two callers make two elements: what each hands in is on its own element only…
+    expect(meet('.save', '.cancel', markup(files))).toBe(false)
+    // …unless one caller hands in both, or a component in between adds its own class to every instance.
+    expect(meet('.save', '.cancel', markup({ ...files, 'src/C.tsx': 'export const C = ({ on }) => <Button className={on ? "save cancel" : "save"} />' }))).toBe(true)
+    const wrapped = { ...files, 'src/W.tsx': 'export function Wide({ className }) { return <Button className={`wide ${className}`} /> }', 'src/A.tsx': 'export const A = () => <><Wide className="save" /><Wide className="cancel" /></>' }
+    expect(meet('.wide', '.save', markup(wrapped))).toBe(true)
+    expect(meet('.btn', '.cancel', markup(wrapped))).toBe(true)
+    expect(meet('.save', '.cancel', markup(wrapped))).toBe(false)
+    expect(meet('.btn', '.other', markup(files))).toBe(false)
+    expect(meet('.save', '.other', markup(files))).toBe(false)
+  })
+  it('keeps the three pairs the DOM showed on one element together in the panel\'s own sources', () => {
+    const types = classElementTypes(workingTree(resolve(import.meta.dirname, '../..')))
+    for (const [a, b] of [['rr-trigger', 'pf-trigger'], ['mapping-icon-button', 'mapping-sort-button'], ['searchable-select-trigger', 'panel-category-picker-trigger']]) expect(meet(`.${a}`, `.${b}`, types)).toBe(true)
+  }, 60000)
 })
 
 describe('cascade model: the DOM oracle', () => {

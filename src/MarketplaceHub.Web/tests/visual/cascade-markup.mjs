@@ -85,6 +85,32 @@ const plainProperties = new Set(['textContent', 'innerText', 'title', 'id', 'hre
 
 // How a text travels: `keys` when the walk follows the key names of an object rather than a text; `path`, the keys of the
 // objects the text (or object) sits in, outermost last ({ a: { b: 'x' } } gives ['b', 'a']).
+// A site: one element expression of the JSX (or one createElement call) that can give its element classes, as
+// "tag@file:position". Every class that can land on a site may sit together with every other one that can.
+const siteOf = (tag, node) => `${tag}@${node.getSourceFile().fileName}:${node.getStart()}`
+// An expression that surely gives a number: a numeric literal, arithmetic, Math.*, Date.now(), .length, Number(…).
+const isNumber = expression => {
+  if (!expression) return false
+  const value = unwrap(expression)
+  if (ts.isNumericLiteral(value)) return true
+  if (ts.isPrefixUnaryExpression(value) && [ts.SyntaxKind.MinusToken, ts.SyntaxKind.PlusToken].includes(value.operator)) return true
+  if (ts.isBinaryExpression(value) && [ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken, ts.SyntaxKind.SlashToken, ts.SyntaxKind.PercentToken, ts.SyntaxKind.AsteriskAsteriskToken].includes(value.operatorToken.kind)) return true
+  if (ts.isPropertyAccessExpression(value) && value.name.text === 'length') return true
+  if (ts.isCallExpression(value) && /^(Math\.\w+|Date\.now|Number|parseInt|parseFloat|performance\.now)$/.test(value.expression.getText())) return true
+  return false
+}
+// What follows (or precedes) a fixed part when a number is put there: digits, a point, a sign, e, NaN or Infinity.
+const numberStart = /^(-?(\d|\.\d|Infinity)|NaN)/
+const numberEnd = /(\d|NaN|Infinity)$/
+
+// file:line of a node, for why().
+const placeOf = node => `${node.getSourceFile().fileName}:${node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1}`
+const tagOfSite = site => site.slice(0, site.indexOf('@'))
+// What a component's caller hands in lands on the component's element in that caller's instance only: the site gets the
+// caller's element appended ("…#caller", innermost first). Classes of two callers are never on one element; the
+// component's own classes (no suffix) are on every instance (see sitesMeet in cascade-selector.mjs).
+const forCaller = (end, opening) => Array.isArray(end) ? end.map(site => `${site}#${opening.getSourceFile().fileName}:${opening.getStart()}`) : end
+
 // The path step of an array's elements.
 const ELEMENT = '[]'
 // Array methods: whose callback gets the elements; whose result is the same kind of array, one element, or no value.
@@ -170,10 +196,10 @@ function createResolver(sourceFiles) {
     if (intrinsic(tag) || anchorComponents.has(tag)) {
       if (name !== 'className') return IGNORE
       if (keys || path.length) return null
-      return [intrinsic(tag) ? tag : 'a']
+      return [siteOf(intrinsic(tag) ? tag : 'a', opening)]
     }
     if (fromPackage(tagName)) return null
-    return propEnd(tag, name, depth + 1, keys, path)
+    return forCaller(propEnd(tag, name, depth + 1, keys, path), opening)
   }
 
   // Where the prop `prop` of every component called `name` ends up; prop null with `keys`: where the prop names end up.
@@ -343,7 +369,8 @@ function createResolver(sourceFiles) {
           if (path.at(-1) !== 'className') return IGNORE
           if (path.length > 1) return null
           const bindings = fn && ts.isObjectBindingPattern(fn.parameters?.[0]?.name) ? new Map(fn.parameters[0].name.elements.filter(element => !element.dotDotDotToken && ts.isIdentifier(element.name)).map(element => [element.name.text, (element.propertyName ?? element.name).getText()])) : null
-          return elementTypesOf(parent.arguments[0], component, bindings)
+          const tags = elementTypesOf(parent.arguments[0], component, bindings)
+          return tags && tags.map(tag => siteOf(tag, parent))
         }
         if (ts.isPropertyAccessExpression(callee)) {
           const method = callee.name.text
@@ -486,7 +513,7 @@ function createResolver(sourceFiles) {
           // Text inside an element (or a fragment, which puts it in its parent) is no class.
           if (!tag || intrinsic(tag) || anchorComponents.has(tag)) return IGNORE
           if (fromPackage(element.openingElement.tagName)) return null
-          return propEnd(tag, 'children', depth + 1, keys, path)
+          return forCaller(propEnd(tag, 'children', depth + 1, keys, path), element.openingElement)
         }
         return null
       }
@@ -497,7 +524,7 @@ function createResolver(sourceFiles) {
         if (keys) {
           if (intrinsic(tag) || anchorComponents.has(tag)) return IGNORE
           if (fromPackage(opening.tagName)) return null
-          return propEnd(tag, null, depth + 1, true, [])
+          return forCaller(propEnd(tag, null, depth + 1, true, []), opening)
         }
         if (!path.length) return null
         return attributeEnd(opening, path.at(-1), depth, false, path.slice(0, -1))
@@ -526,28 +553,34 @@ function scanFile(file, { consumer, fromPackage, propsNames }) {
   const mentions = []
   const starts = []
   const ends = []
-  const edges = (value, afterValue, beforeValue, end) => {
+  // numberBefore / numberAfter: the value next to the text is surely a number, so the class goes on (or came) with digits.
+  const edges = (value, afterValue, beforeValue, end, where, numberBefore = false, numberAfter = false) => {
     if (end === IGNORE) return
     // A class is one whitespace-separated token: a start that follows a quote or any other character is no class start.
     const head = /^[\w-]*[a-zA-Z][\w-]*(?=\s|$)/.exec(value)?.[0]
     const tail = /(?:^|\s)(-?[_a-zA-Z][\w-]*)$/.exec(value)?.[1]
-    if (afterValue && head) ends.push({ text: head, end })
-    if (beforeValue && tail) starts.push({ text: tail, end })
+    if (afterValue && head) ends.push({ text: head, end, where, numeric: numberBefore })
+    if (beforeValue && tail) starts.push({ text: tail, end, where, numeric: numberAfter })
   }
   const visit = node => {
     const kind = node.kind
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
       const end = consumer(node)
-      if (end !== IGNORE) for (const match of node.text.matchAll(word)) mentions.push({ text: match[0], end })
+      if (end !== IGNORE) for (const match of node.text.matchAll(word)) mentions.push({ text: match[0], end, where: placeOf(node) })
       // A string joined with + to something else: both its ends may be part of a longer class.
       const parent = node.parent
       const joined = ts.isBinaryExpression(parent) && [ts.SyntaxKind.PlusToken, ts.SyntaxKind.PlusEqualsToken].includes(parent.operatorToken.kind)
-      edges(node.text, joined || /^-/.test(node.text), joined || /-$/.test(node.text), end)
+      edges(node.text, joined || /^-/.test(node.text), joined || /-$/.test(node.text), end, placeOf(node))
     } else if (kind === ts.SyntaxKind.TemplateHead || kind === ts.SyntaxKind.TemplateMiddle || kind === ts.SyntaxKind.TemplateTail) {
       const end = consumer(kind === ts.SyntaxKind.TemplateHead ? node.parent : node.parent.parent)
-      if (end !== IGNORE) for (const match of node.text.matchAll(word)) mentions.push({ text: match[0], end })
+      if (end !== IGNORE) for (const match of node.text.matchAll(word)) mentions.push({ text: match[0], end, where: placeOf(node) })
       // The text next to a ${…} may be part of a longer class.
-      edges(node.text, kind !== ts.SyntaxKind.TemplateHead, kind !== ts.SyntaxKind.TemplateTail, end)
+      // The ${…} before this text (a middle or tail) and the one after it (a head or middle).
+      const span = kind === ts.SyntaxKind.TemplateHead ? null : node.parent
+      const spans = kind === ts.SyntaxKind.TemplateHead ? node.parent.templateSpans : span.parent.templateSpans
+      const before = span ? span.expression : null
+      const after = kind === ts.SyntaxKind.TemplateHead ? spans[0]?.expression : kind === ts.SyntaxKind.TemplateMiddle ? spans[spans.indexOf(span) + 1]?.expression : null
+      edges(node.text, kind !== ts.SyntaxKind.TemplateHead, kind !== ts.SyntaxKind.TemplateTail, end, placeOf(node), isNumber(before), isNumber(after))
     } else if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) {
       // An object key is text at run time once the object's keys are read (Object.keys, for…in): followed with the object.
       // A class or enum member stays unknown; a component's prop name follows the props object. A variable is no text.
@@ -555,11 +588,11 @@ function scanFile(file, { consumer, fromPackage, propsNames }) {
       const objectKey = (ts.isPropertyAssignment(parent) || ts.isMethodDeclaration(parent) || ts.isGetAccessor(parent) || ts.isSetAccessor(parent) || ts.isShorthandPropertyAssignment(parent)) && parent.name === node && ts.isObjectLiteralExpression(parent.parent)
       const member = (ts.isMethodDeclaration(parent) || ts.isGetAccessor(parent) || ts.isSetAccessor(parent) || ts.isPropertyDeclaration(parent) || ts.isEnumMember(parent)) && parent.name === node && !objectKey
       const componentProp = ts.isJsxAttribute(parent) && parent.name === node && !intrinsic(parent.parent.parent.tagName.getText())
-      if (objectKey) mentions.push({ text: node.text, end: consumer(parent.parent, 0, true) })
-      else if (member) mentions.push({ text: node.text, end: null })
+      if (objectKey) mentions.push({ text: node.text, end: consumer(parent.parent, 0, true), where: `key at ${placeOf(node)}` })
+      else if (member) mentions.push({ text: node.text, end: null, where: `member at ${placeOf(node)}` })
       else if (componentProp) {
         const tag = parent.parent.parent.tagName.getText()
-        mentions.push({ text: node.text, end: anchorComponents.has(tag) || fromPackage(parent.parent.parent.tagName) ? null : propsNames(tag) })
+        mentions.push({ text: node.text, end: anchorComponents.has(tag) || fromPackage(parent.parent.parent.tagName) ? null : propsNames(tag), where: `prop name at ${placeOf(node)}` })
       }
     }
     ts.forEachChild(node, visit)
@@ -570,7 +603,8 @@ function scanFile(file, { consumer, fromPackage, propsNames }) {
 
 /**
  * The element types each class can sit on: `get(name)` gives a Set of tags, an empty Set for a dead class, null when
- * unknown. `source` is the usual { read, list } (cascade.mjs), indexHtml the page's index.html.
+ * unknown; `sites(name)` the element expressions that can carry it, the same way. Two classes can be on one element only
+ * when they share a site (or one is unknown). `source` is the usual { read, list } (cascade.mjs), indexHtml the page's index.html.
  */
 export function classElementTypes(source, indexHtml = '') {
   const names = source.list().filter(file => !/\.test\.tsx?$/.test(file))
@@ -582,18 +616,19 @@ export function classElementTypes(source, indexHtml = '') {
     return ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
   })
   const resolver = createResolver(files)
-  const tagsByClass = new Map()
+  const sitesByClass = new Map()
   const unknown = new Set()
+  const unknownWhere = new Map()
   const starts = []
   const ends = []
   for (const file of files) {
     const scanned = scanFile(file, resolver)
-    for (const { text: name, end } of scanned.mentions) {
+    for (const { text: name, end, where } of scanned.mentions) {
       if (end === IGNORE) continue
-      if (end === null) { unknown.add(name); continue }
-      const set = tagsByClass.get(name) ?? new Set()
-      for (const tag of end) set.add(tag)
-      tagsByClass.set(name, set)
+      if (end === null) { unknown.add(name); const list = unknownWhere.get(name) ?? []; if (list.length < 5) list.push(where); unknownWhere.set(name, list); continue }
+      const set = sitesByClass.get(name) ?? new Set()
+      for (const site of end) set.add(site)
+      sitesByClass.set(name, set)
     }
     starts.push(...scanned.starts)
     ends.push(...scanned.ends)
@@ -611,22 +646,44 @@ export function classElementTypes(source, indexHtml = '') {
     const kebab = lower.replaceAll('_', '-')
     if (kebab !== value) unknown.add(kebab)
   }
+  // The run-time builders that can make the class: a fixed start or end it has, unless a number stands next to it and
+  // the rest of the class cannot be one.
+  const builtBy = name => [
+    ...starts.filter(({ text, numeric }) => name !== text && name.startsWith(text) && (!numeric || numberStart.test(name.slice(text.length)))),
+    ...ends.filter(({ text, numeric }) => name !== text && name.endsWith(text) && (!numeric || numberEnd.test(name.slice(0, -text.length)))),
+  ]
   const cache = new Map()
+  const sites = name => {
+    if (cache.has(name)) return cache.get(name)
+    let result
+    // An unknown source first: liveClassTest does not know a Turkish lower case (hepsıburada) either.
+    if (unknown.has(name)) result = null
+    else if (!isLive(name)) result = new Set()
+    else {
+      result = new Set(sitesByClass.get(name) ?? [])
+      // A class built at run time from a fixed start or end: each such site may make this class on its element.
+      const built = builtBy(name)
+      for (const { end } of built) { if (end === null) { result = null; break } for (const site of end) result.add(site) }
+    }
+    cache.set(name, result)
+    return result
+  }
+  const tagCache = new Map()
   return {
+    /** The tags the class can sit on: a Set, empty for a dead class, null when unknown. */
     get(name) {
-      if (cache.has(name)) return cache.get(name)
-      let result
-      // An unknown source first: liveClassTest does not know a Turkish lower case (hepsıburada) either.
-      if (unknown.has(name)) result = null
-      else if (!isLive(name)) result = new Set()
-      else {
-        result = new Set(tagsByClass.get(name) ?? [])
-        // A class built at run time from a fixed start or end: each such site may make this class on its element.
-        const built = [...starts.filter(({ text }) => name !== text && name.startsWith(text)), ...ends.filter(({ text }) => name !== text && name.endsWith(text))]
-        for (const { end } of built) { if (end === null) { result = null; break } for (const tag of end) result.add(tag) }
-      }
-      cache.set(name, result)
-      return result
+      if (!tagCache.has(name)) { const found = sites(name); tagCache.set(name, found && new Set([...found].map(tagOfSite))) }
+      return tagCache.get(name)
+    },
+    /** The sites (element expressions) that can carry the class: a Set, empty for a dead class, null when unknown. */
+    sites,
+    /** Why a class is unknown, for a person reading the model: the sources that cannot be followed. */
+    why(name) {
+      if (sites(name) !== null) return []
+      const reasons = []
+      if (unknown.has(name)) reasons.push(...(unknownWhere.get(name) ?? ['an API value, index.html or a lower-case form of a word']))
+      for (const { text, end, where } of builtBy(name)) if (end === null) reasons.push(`built from "${text}" at ${where}`)
+      return reasons
     },
   }
 }

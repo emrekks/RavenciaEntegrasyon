@@ -8,15 +8,15 @@
 // UNKNOWN between two different chunks (that depends on which screen opens first). The first-load order is derived
 // from the import graph (loadGroups) and proved equal to a real build by cascade-load-order.test.mjs. Two declarations
 // compete when their properties overlap (shorthands, logical/physical sides), their media contexts can hold at once and
-// their selectors may match one element: the subjects (rightmost compounds, :is() branches read one by one) share a
-// class or one of them has none, and nothing proves them apart — element types (type selector, or the tags the TSX gives
-// a class: cascade-markup.mjs), ids, attribute values, exclusive states, a :not() the other fulfils, another
-// pseudo-element (cascade-selector.mjs). cascade-oracle.mjs checks every pair called apart on the rendered screens.
+// their selectors may match one element: nothing proves the subjects (rightmost compounds, :is() branches read one by
+// one) apart — element types (type selector, or the tags the TSX gives a class), classes that no element expression of
+// the TSX carries together (cascade-markup.mjs), ids, attribute values, exclusive states, a :not() the other fulfils,
+// another pseudo-element (cascade-selector.mjs). Two different classes alone prove nothing: one element may carry both. cascade-oracle.mjs checks every pair called apart on the rendered screens.
 import { readFileSync, globSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, posix } from 'node:path'
 import { classElementTypes } from './cascade-markup.mjs'
-import { alternativesApart, mediaApart, subject, tagsOf } from './cascade-selector.mjs'
+import { alternativesApart, mediaApart, sitesOf, subject, tagsOf } from './cascade-selector.mjs'
 
 const require = createRequire(import.meta.url)
 const postcss = require('postcss')
@@ -151,16 +151,12 @@ export function splitTopLevel(text, separators) {
 export const elementTypes = (source, indexHtml = '') => classElementTypes(source, indexHtml)
 
 // Two subjects may style one element unless every pair of their alternatives is proved apart (cascade-selector.mjs:
-// element types, ids, attribute values, exclusive states, :not()), or they style different pseudo-elements. The old
-// shortcut stays underneath: alternatives that both name classes but share none are taken as apart (the index of
-// competitors is built on it).
+// element types, classes no element expression carries together, ids, attribute values, exclusive states, :not()), or
+// they style different pseudo-elements. Two different classes are NOT apart by themselves: one element may carry both.
 export function mayMatchSameElement(left, right, types) {
   if (left.unparsed || right.unparsed) return true
   if (left.pseudo !== right.pseudo) return false
-  return left.alternatives.some(mine => right.alternatives.some(theirs => {
-    if (mine.classes.length && theirs.classes.length && !mine.classes.some(name => theirs.classes.includes(name))) return false
-    return !alternativesApart(mine, theirs, types)
-  }))
+  return left.alternatives.some(mine => right.alternatives.some(theirs => !alternativesApart(mine, theirs, types)))
 }
 
 const physical = name => name
@@ -188,7 +184,7 @@ export function collect(source, { groups = loadGroups(source), indexHtml = '', t
     if (!found) {
       // A copy: the parsed subject is shared, the element types belong to this source.
       const parsed = subject(selector)
-      found = { ...parsed, alternatives: parsed.alternatives.map(alternative => ({ ...alternative, tags: tagsOf(alternative, types) })) }
+      found = { ...parsed, alternatives: parsed.alternatives.map(alternative => ({ ...alternative, tags: tagsOf(alternative, types), sites: sitesOf(alternative, types) })) }
       subjects.set(selector, found)
     }
     return found
@@ -269,6 +265,12 @@ export const competes = (a, b) => propertiesOverlap(a.property, b.property) && !
 // Who a declaration is, independent of where it lives: moving, merging or un-!important-ing keeps the identity.
 const identity = declaration => `${declaration.media}|${declaration.selector}|${declaration.property}|${declaration.value}`
 
+// Competitors are found by family, then by site: a declaration whose subject may be any element (no class, an unknown
+// class, an unreadable selector) is "open" and meets the whole family; any other one only declarations that are open or
+// whose classes share a site with its own (cascade-markup.mjs).
+const isOpen = declaration => declaration.subject.unparsed || declaration.subject.alternatives.some(alternative => !alternative.sites)
+// Indexed by the element expression alone (the part before any '#caller'): a superset of the sites that meet.
+const sitesOfDeclaration = declaration => new Set(declaration.subject.alternatives.flatMap(alternative => [...(alternative.sites ?? [])].map(site => site.split('#')[0])))
 function indexByFamily(declarations) {
   const byIdentity = new Map()
   const byKey = new Map()
@@ -281,16 +283,16 @@ function indexByFamily(declarations) {
     push(byIdentity, declaration.identity, declaration)
     const family = familyOf(declaration.property)
     push(byFamily, family, declaration)
-    if (declaration.subject.unclassed) push(byKey, `${family}|`, declaration)
-    for (const name of declaration.subject.classes) push(byKey, `${family}|.${name}`, declaration)
+    if (isOpen(declaration)) push(byKey, `${family}|`, declaration)
+    else for (const site of sitesOfDeclaration(declaration)) push(byKey, `${family}|@${site}`, declaration)
   }
   return { byIdentity, byKey, byFamily }
 }
 
 function competitors(indexed, declaration) {
   const family = familyOf(declaration.property)
-  if (declaration.subject.unclassed) return indexed.byFamily.get(family) ?? []
-  return [...(indexed.byKey.get(`${family}|`) ?? []), ...declaration.subject.classes.flatMap(name => indexed.byKey.get(`${family}|.${name}`) ?? [])]
+  if (isOpen(declaration)) return indexed.byFamily.get(family) ?? []
+  return [...new Set([...(indexed.byKey.get(`${family}|`) ?? []), ...[...sitesOfDeclaration(declaration)].flatMap(site => indexed.byKey.get(`${family}|@${site}`) ?? [])])]
 }
 
 // Identities whose cascade facts may differ: added, removed, a different number of occurrences, an occurrence moved
