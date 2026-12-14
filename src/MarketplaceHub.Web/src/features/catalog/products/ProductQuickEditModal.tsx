@@ -377,8 +377,11 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   // Kaydet (after its confirmation line): the drafts of the table written at once. Stock goes as an absolute value against
   // the stock this window opened with (a change made meanwhile is refused, not undone); every price cell is saved on its
   // own and a refused one stays a draft with its reason. A saved draft leaves; the rest keep their mark.
+  // A second click before the first one's state is drawn starts nothing: one Kaydet, one save (its price request has a key of its own).
+  const savingNow = useRef(false)
   async function saveDrafts() {
-    if (saving || draft) return
+    if (saving || savingNow.current || draft) return
+    savingNow.current = true
     setSaving(true); setNotice(''); setRowErrors({})
     const byId = new Map(variants.map(item => [item.variant.id, item]))
     const failures: Array<{ sku: string; message: string }> = []
@@ -439,6 +442,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       priceDrafts.remove(done)
     } finally {
       await onChanged().catch(() => undefined)
+      savingNow.current = false
       setSaving(false)
     }
     setRowErrors(errors)

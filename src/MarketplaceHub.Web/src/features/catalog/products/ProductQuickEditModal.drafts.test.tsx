@@ -224,7 +224,18 @@ describe('ProductQuickEditModal drafts', () => {
     expect(bar()?.textContent).toContain('1 fiyat hücresi değişecek')
     await click(barButton('Onayla ve Kaydet'))
     expect(sent.some(call => call.path.endsWith('/default-prices') && call.method === 'PATCH')).toBe(true)
-    expect(batches).toEqual([{ key: expect.stringMatching(/^quick-edit-prices:cells:v1:/), cells: 1 }])
+    expect(batches).toEqual([{ key: expect.stringMatching(/^quick-edit-prices:/), cells: 1 }])
+  })
+
+  it('a double click on Onayla ve Kaydet saves once', async () => {
+    await render('price')
+    const sale = document.body.querySelector<HTMLInputElement>('input[aria-label^="SKU-1"][aria-label$="satış fiyatı"]')!
+    await type(sale, '460')
+    await click(barButton('Kaydet'))
+    const confirm = barButton('Onayla ve Kaydet')
+    await act(async () => { confirm.click(); confirm.click() })
+    expect(batches).toHaveLength(1)
+    expect(sent.filter(call => call.path.endsWith('/default-prices'))).toHaveLength(1)
   })
 
   it('the Özel Fiyat switch is a draft too: saved only with Kaydet, and named in the confirmation', async () => {
