@@ -45,7 +45,7 @@ describe('savePriceCells', () => {
     const drafts = Array.from({ length: 24 }, (_, index) => panelDraft(index))
     const results = await savePriceCells(drafts)
     expect(results.every(result => result.ok)).toBe(true)
-    expect(requests).toEqual([{ path: priceWritesPath, key: expect.stringMatching(/^quick-edit-prices:cells:v24:/), cells: 24 }])
+    expect(requests).toEqual([{ path: priceWritesPath, key: expect.stringMatching(/^quick-edit-prices:/), cells: 24 }])
     expect(singles).toHaveLength(24 * 4)
     expect(singles.slice(0, 4).map(call => [call.path, call.ifMatch, call.body.listPrice, call.body.salePrice, call.body.followsPanelPrice, call.body.reason])).toEqual([
       ['/variants/v0/default-prices', '"v1"', 900, 725, undefined, 'Hızlı varyant fiyat düzenleme'],
@@ -55,12 +55,16 @@ describe('savePriceCells', () => {
     ])
   })
 
-  it('the same cells at the same versions get the same key (a double click replays); a new body a new one', async () => {
-    await savePriceCells([panelDraft(1)])
-    await savePriceCells([panelDraft(1)])
-    await savePriceCells([panelDraft(1, '730')])
-    expect(requests[0].key).toBe(requests[1].key)
-    expect(requests[2].key).not.toBe(requests[0].key)
+  // Review 15 Dec 2026: an answer holding an unexpected 500 was replayed for the same body; every Kaydet is a request of its own.
+  it('saving again after a write failed unexpectedly sends a new request that really writes it', async () => {
+    let fail = true
+    refuse = path => path === '/variants/v1/default-prices' && fail ? new ApiRequestError('Beklenmeyen bir hata oluştu; yeniden deneyin.', 500, 'INTERNAL_ERROR') : null
+    expect(await savePriceCells([panelDraft(1)])).toEqual([{ ok: false, message: 'kaydedilmedi: Beklenmeyen bir hata oluştu; yeniden deneyin.', stale: false }])
+    fail = false
+    expect(await savePriceCells([panelDraft(1)])).toEqual([{ ok: true }])
+    expect(requests).toHaveLength(2)
+    expect(requests[1].key).not.toBe(requests[0].key)
+    expect(singles.filter(call => call.path === '/variants/v1/default-prices')).toHaveLength(2)
   })
 
   it(`splits a larger save into requests of ${priceWritesCellLimit} cells`, async () => {

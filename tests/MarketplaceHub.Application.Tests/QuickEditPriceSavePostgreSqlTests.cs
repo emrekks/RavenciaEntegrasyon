@@ -311,6 +311,12 @@ public sealed class QuickEditPriceSavePostgreSqlTests(ApiEndToEndFixture fixture
         Assert.Equal(outcomes, replayed);
         Assert.Equal(body, replayBody);
         Assert.Equal(actual, await SnapshotAsync(fixture.TenantId, batched));
+
+        // A new key (the next Kaydet) runs every write again: the ones already applied are refused as changed meanwhile, none is
+        // applied twice and no second send is queued.
+        var (again, _) = await SaveInOneRequestAsync(client, csrf, batched, cells, $"quick-edit-prices:{Guid.NewGuid():N}");
+        Assert.All(again.Where(x => x.Step != "offer:13:3"), x => Assert.Equal(412, x.Status));
+        Assert.Equal(actual, await SnapshotAsync(fixture.TenantId, batched));
     }
 
     // Wall-clock of one Kaydet both ways, 24 and 48 cells over six marketplaces, in-process (no network: on live every
@@ -336,6 +342,109 @@ public sealed class QuickEditPriceSavePostgreSqlTests(ApiEndToEndFixture fixture
             Assert.Equal(cells.Count * 7, requests);
             Assert.Equal(await SnapshotAsync(fixture.TenantId, perWrite), await SnapshotAsync(fixture.TenantId, batched));
         }
+    }
+
+    // The body is checked whole before any write runs: a missing cell or offer refuses the request and nothing is saved.
+    [PostgreSqlFact]
+    public async Task AMissingCellOrOffer_RefusesTheRequestBeforeAnyWrite()
+    {
+        var connections = await SeedConnectionsAsync();
+        var world = await SeedWorldAsync(connections, "QE-N");
+        var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Operations);
+        signIn.Dispose();
+        var before = await SnapshotAsync(fixture.TenantId, world);
+        var cell = new { variantPrice = new { variantId = world.Variant(0), expectedVersion = 1, listPrice = 900m, salePrice = 725m, reason = Reason }, offers = new object?[] { new { offerId = world.Offers[(0, 0)], expectedVersion = 1, command = OfferBody(world.Variant(0), 900m, 725m) } } };
+        foreach (var body in new object[] { new { cells = new object?[] { cell, null } }, new { cells = new object?[] { cell, new { variantPrice = (object?)null, offers = new object?[] { null } } } } })
+        {
+            var request = ApiTestHost.Json(HttpMethod.Post, "/api/v1/variants/price-writes", csrf, body);
+            request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            using var response = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal("INVALID_REQUEST_BODY", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        }
+        Assert.Equal(before, await SnapshotAsync(fixture.TenantId, world));
+    }
+
+    // A write without a version answers as the single request without If-Match does (428), and nothing is saved by it.
+    [PostgreSqlFact]
+    public async Task AWriteWithoutAVersion_AnswersPreconditionRequired()
+    {
+        var connections = await SeedConnectionsAsync();
+        var world = await SeedWorldAsync(connections, "QE-V");
+        var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Operations);
+        signIn.Dispose();
+        var before = await SnapshotAsync(fixture.TenantId, world);
+        var (outcomes, body) = await SaveInOneRequestAsync(client, csrf, world, [new Cell(0, 0, 900m, 725m, [])], $"quick-edit-prices:{Guid.NewGuid():N}");
+        Assert.Equal([new StepOutcome("panel:0", 428)], outcomes);
+        Assert.Contains("PRECONDITION_REQUIRED", body, StringComparison.Ordinal);
+        Assert.Equal(before, await SnapshotAsync(fixture.TenantId, world));
+    }
+
+    // Another tenant's variant or offer named in the batch answers not found, as the single requests do, and stays untouched.
+    [PostgreSqlFact]
+    public async Task AnotherTenantsIds_AnswerNotFoundAndStayUntouched()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var other = new Tenant { Id = Guid.CreateVersion7(), Code = $"qe-other-{Guid.NewGuid():N}", DisplayName = "Başka kiracı", CreatedAt = now, UpdatedAt = now };
+        var connection = new PlatformConnection
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = other.Id,
+            PublicId = Guid.CreateVersion7(),
+            PlatformCode = "N11",
+            Environment = "PRODUCTION",
+            DisplayName = "Başka kiracı N11",
+            ExternalStoreId = $"qo{Guid.NewGuid():N}"[..16],
+            Status = "ACTIVE",
+            ApiVersion = "V1",
+            SettingsJson = "{\"ExternalWritesEnabled\":true}",
+            Version = 1
+        };
+        var product = new Product { Id = Guid.CreateVersion7(), TenantId = other.Id, Title = "Başka kiracı ürünü", Description = "Test", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
+        var sku = $"QO-{Guid.NewGuid():N}"[..20];
+        var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = other.Id, ProductId = product.Id, Sku = sku, SkuNormalized = sku.ToUpperInvariant(), OptionSignature = "x", DefaultListPrice = 900m, DefaultSalePrice = 800m, CreatedAt = now, UpdatedAt = now };
+        var offer = new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = other.Id, ConnectionId = connection.Id, VariantId = variant.Id, ListPrice = 900m, SalePrice = 800m, Currency = "TRY", VatRate = 20m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", FollowsPanelPrice = true, PriceVersion = 1, Version = 1 };
+        await using (var seed = NewContext())
+        {
+            seed.Tenants.Add(other);
+            seed.PlatformConnections.Add(connection);
+            seed.Products.Add(product);
+            seed.ProductVariants.Add(variant);
+            seed.ChannelOffers.Add(offer);
+            await seed.SaveChangesAsync();
+        }
+        var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Operations);
+        signIn.Dispose();
+
+        using var singlePanel = await client.SendAsync(Versioned(HttpMethod.Patch, $"/api/v1/variants/{variant.Id:D}/default-prices", csrf, new { listPrice = 900m, salePrice = 725m, reason = Reason }, 1));
+        using var singleOffer = await client.SendAsync(Versioned(HttpMethod.Patch, $"/api/v1/channel-offers/{offer.Id:D}", csrf, OfferBody(variant.Id, 900m, 725m), 1));
+        var singlePanelCode = (await singlePanel.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+        var singleOfferCode = (await singleOffer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+        var request = ApiTestHost.Json(HttpMethod.Post, "/api/v1/variants/price-writes", csrf, new
+        {
+            cells = new object[]
+            {
+                new { variantPrice = new { variantId = variant.Id, expectedVersion = 1, listPrice = 900m, salePrice = 725m, reason = Reason }, offers = Array.Empty<object>() },
+                new { variantPrice = (object?)null, offers = new[] { new { offerId = offer.Id, expectedVersion = 1, command = OfferBody(variant.Id, 900m, 725m) } } }
+            }
+        });
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var answer = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("cells");
+        var panel = answer[0].GetProperty("variantPrice");
+        var written = answer[1].GetProperty("offers")[0];
+        Assert.Equal(((int)singlePanel.StatusCode, singlePanelCode), (panel.GetProperty("status").GetInt32(), panel.GetProperty("code").GetString()));
+        Assert.Equal(((int)singleOffer.StatusCode, singleOfferCode), (written.GetProperty("status").GetInt32(), written.GetProperty("code").GetString()));
+        Assert.Equal(404, panel.GetProperty("status").GetInt32());
+        Assert.Equal(404, written.GetProperty("status").GetInt32());
+
+        await using var db = NewContext();
+        var storedVariant = await db.ProductVariants.AsNoTracking().SingleAsync(x => x.Id == variant.Id);
+        var storedOffer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == offer.Id);
+        Assert.Equal((800m, 1L), (storedVariant.DefaultSalePrice!.Value, storedVariant.Version));
+        Assert.Equal((800m, 1L, 1L), (storedOffer.SalePrice, storedOffer.Version, storedOffer.PriceVersion));
+        Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == other.Id));
     }
 
     // Satış ve Liste Fiyatı (owner, 15 Dec 2026): both prices of a variant go in its one panel write and each following offer's

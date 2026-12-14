@@ -36,6 +36,11 @@ public static partial class CatalogEndpoints
             if (RequireIdempotency(http) is { } keyFailure) return keyFailure;
             var cells = command.Cells ?? [];
             if (cells.Count == 0) return ApiProblems.Of(http, "VALIDATION_FAILED", "Kaydedilecek fiyat yok.", 422);
+            // The whole body is checked before any write runs (review 15 Dec 2026): a missing cell, offer, id or command
+            // refuses the request, so it never stops half-way after earlier writes were saved.
+            if (cells.Any(cell => cell is null || cell.VariantPrice is { VariantId: var variantId } && variantId == Guid.Empty
+                    || (cell.Offers ?? []).Any(offer => offer is null || offer.OfferId == Guid.Empty || offer.Command is null)))
+                return ApiProblems.Of(http, "INVALID_REQUEST_BODY", "Fiyat hücrelerinden biri eksik ya da okunamadı; sayfayı yenileyip yeniden deneyin.", 400);
             if (cells.Count > MaxQuickEditPriceCells || cells.Sum(cell => (cell.VariantPrice is null ? 0 : 1) + (cell.Offers?.Count ?? 0)) > MaxQuickEditPriceWrites)
                 return ApiProblems.Of(http, "VALIDATION_FAILED", $"Tek seferde en fazla {MaxQuickEditPriceCells} fiyat hücresi kaydedilebilir.", 422);
             if (cells.Any(cell => cell.VariantPrice is null && (cell.Offers?.Count ?? 0) == 0))
@@ -47,7 +52,7 @@ public static partial class CatalogEndpoints
                 QuickEditWriteResult? panel = null;
                 if (cell.VariantPrice is { } price)
                 {
-                    panel = await RunQuickEditWriteAsync(scopes, logger, price.VariantId, async services =>
+                    panel = await RunQuickEditWriteAsync(scopes, logger, price.VariantId, price.ExpectedVersion, async services =>
                     {
                         var result = await services.GetRequiredService<ICatalogService>().UpdateVariantDefaultPricesAsync(tenant.TenantId, tenant.UserId, price.VariantId, price.ExpectedVersion,
                             new UpdateVariantDefaultPricesCommand(price.ListPrice, price.SalePrice, price.Reason), http.TraceIdentifier, http.RequestAborted);
@@ -57,7 +62,7 @@ public static partial class CatalogEndpoints
                 }
                 var offers = new List<QuickEditWriteResult>(cell.Offers?.Count ?? 0);
                 foreach (var offer in cell.Offers ?? [])
-                    offers.Add(await RunQuickEditWriteAsync(scopes, logger, offer.OfferId, async services =>
+                    offers.Add(await RunQuickEditWriteAsync(scopes, logger, offer.OfferId, offer.ExpectedVersion, async services =>
                     {
                         var result = await services.GetRequiredService<IInventoryService>().UpdateOfferAsync(tenant.TenantId, tenant.UserId, offer.OfferId, offer.ExpectedVersion, offer.Command, http.RequestAborted);
                         return (result.Error, result.Value?.Version);
@@ -67,16 +72,25 @@ public static partial class CatalogEndpoints
             return Results.Ok(new QuickEditPriceWritesView(results));
         }).Produces<QuickEditPriceWritesView>().RequireIdempotencyKey();
 
-    // One write in its own scope, as its single request would run. An unexpected failure answers that write alone (as a 500
-    // of its request did), and the next write still runs; the request being aborted stops them all.
-    private static async Task<QuickEditWriteResult> RunQuickEditWriteAsync(IServiceScopeFactory scopes, ILogger logger, Guid id,
+    // One write in its own scope, as its single request would run, with the answers that request gave: no version is the
+    // missing If-Match (428), a version below 1 the malformed one (400 INVALID_ETAG), an ArgumentException the group's
+    // argument answer (400, WithArgumentErrorsAnswered). An unexpected failure answers that write alone (as a 500 of its
+    // request did), and the next write still runs; the request being aborted stops them all.
+    private static async Task<QuickEditWriteResult> RunQuickEditWriteAsync(IServiceScopeFactory scopes, ILogger logger, Guid id, long expectedVersion,
         Func<IServiceProvider, Task<(ServiceError? Error, long? Version)>> write, CancellationToken cancellationToken)
     {
+        if (expectedVersion == 0) return new(id, StatusCodes.Status428PreconditionRequired, "PRECONDITION_REQUIRED", "If-Match gereklidir.", null);
+        if (expectedVersion < 0) return new(id, StatusCodes.Status400BadRequest, "INVALID_ETAG", "If-Match güçlü ETag biçiminde olmalıdır: \"v{version}\".", null);
         try
         {
             await using var scope = scopes.CreateAsyncScope();
             var (error, version) = await write(scope.ServiceProvider);
             return error is null ? new(id, StatusCodes.Status200OK, null, null, version) : new(id, error.Status, error.Code, error.Message, null);
+        }
+        catch (ArgumentException exception)
+        {
+            var (code, message) = RequestArgumentError.From(exception);
+            return new(id, StatusCodes.Status400BadRequest, code, message, null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {

@@ -1,5 +1,5 @@
 import { ApiRequestError, hubApi } from '../../../shared/api'
-import { sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../../shared/idempotency'
+import { newIdempotencyKey, sendWithVersionedIdempotencyKey } from '../../../shared/idempotency'
 import { isStaleStockError } from '../variant-stock-set'
 import { inlinePrices, PANEL_PRICE_CHOICE, panelFollowerWrites, panelPriceTarget, quickPriceBody, quickPriceTarget, type QuickPriceColumn } from '../quick-price-edit'
 import type { Variant } from '../shared'
@@ -83,16 +83,19 @@ function cellOutcome(planned: Extract<PlannedCell, { kind: 'panel' | 'offer' }>,
   return failures.length ? { ok: false, message: `panel fiyatı kaydedildi; ${failures.map(failure => failure.message).join('; ')}`, stale: failures.some(failure => failure.stale) } : { ok: true }
 }
 
-// Sends the cells' writes in one request per priceWritesCellLimit cells, under one Idempotency-Key per request (the same
-// cells at the same versions get the same key, so a double click or a resend after a lost answer gets the first answer
-// replayed instead of writing twice). A request that fails as a whole fails each of its cells with its message.
+// Sends the cells' writes in one request per priceWritesCellLimit cells. Each request has a key of its own, made for this
+// Kaydet (review 15 Dec 2026): the client's own resends of that request after a proxy restart or a lost answer reuse it
+// (fetchThroughRestart) and get the first answer; the next Kaydet is a new request that really runs again what did not
+// succeed. A key kept across presses would replay an answer holding a failed write (an unexpected 500 inside a batch
+// answered 200) for a day. Running a write again is safe: each carries the version it read, so one already applied is
+// refused as changed meanwhile (412/409), never applied twice. A request that fails as a whole fails each of its cells.
 async function sendCells(planned: ReadonlyArray<Extract<PlannedCell, { kind: 'panel' | 'offer' }>>): Promise<PriceCellResult[]> {
   const outcomes: PriceCellResult[] = []
   for (let start = 0; start < planned.length; start += priceWritesCellLimit) {
     const chunk = planned.slice(start, start + priceWritesCellLimit)
     const body = JSON.stringify({ cells: chunk.map(item => item.cell) })
     try {
-      const answer = await sendWithVersionedIdempotencyKey(versionedIdempotencyKey('quick-edit-prices', 'cells', chunk.length, body), key => hubApi<{ cells: CellResult[] }>(priceWritesPath, { method: 'POST', headers: { 'Idempotency-Key': key }, body }))
+      const answer = await hubApi<{ cells: CellResult[] }>(priceWritesPath, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('quick-edit-prices') }, body })
       chunk.forEach((item, index) => outcomes.push(answer.cells[index] ? cellOutcome(item, answer.cells[index]) : refused(undefined)))
     } catch (error) {
       chunk.forEach(() => outcomes.push(refused(error)))
