@@ -87,7 +87,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
 
     public Task<int> EnqueueDueAsync(CancellationToken cancellationToken) => EnqueueDueAsync(atStartup: false, cancellationToken);
 
-    // atStartup: the worker's startup pass (Worker.RecoverAtStartupAsync); its background reads are spread over the next
+    // atStartup: the worker's startup pass (SchedulerLeaderLoops.RecoverAtStartupAsync); its background reads are spread over the next
     // minutes (StartupSpreadPolicy, Worker:StartupSpread:*).
     public async Task<int> EnqueueDueAsync(bool atStartup, CancellationToken cancellationToken)
     {
