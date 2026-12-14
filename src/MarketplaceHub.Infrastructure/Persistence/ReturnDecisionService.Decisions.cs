@@ -152,7 +152,8 @@ internal sealed partial class ReturnDecisionService
             return Stop(Invalid<ReturnDetailView>("returnShipment", denyProblem));
         if (action == "REJECT" && isN11 && command.EvidenceAssetIds is { Count: > 0 }) return Stop(Invalid<ReturnDetailView>("evidenceAssetIds", "N11 reddi kanıt dosyası almaz."));
         if (command.ReturnShipment is not null && !(action == "REJECT" && isN11)) return Stop(Invalid<ReturnDetailView>("returnShipment", "Geri gönderim bilgisi yalnız N11 iadesi reddedilirken gönderilir."));
-        if (preApprovalConfirm && !awaitingPreApproval) return Stop(ServiceResult<ReturnDetailView>.Fail("HEPSIBURADA_PREAPPROVAL_ACTION_NOT_ALLOWED", "İnceleme için geri gönderim yalnız Hepsiburada AwaitingPreApproval durumunda kullanılabilir.", 409));
+        if (preApprovalConfirm && !awaitingPreApproval)
+            return Stop(ServiceResult<ReturnDetailView>.Fail("HEPSIBURADA_PREAPPROVAL_ACTION_NOT_ALLOWED", "İnceleme için geri gönderim yalnız Hepsiburada AwaitingPreApproval durumunda kullanılabilir.", 409));
         if (claim.Status != ReturnClaimStatus.ActionRequired
             && !(awaitingPreApproval && claim.Status == ReturnClaimStatus.Requested)) return Stop(ServiceResult<ReturnDetailView>
             .Fail("RETURN_ACTION_NOT_ALLOWED", "İade aksiyonu yalnız sağlayıcının aksiyon beklediği durumda kullanılabilir.", 409));
@@ -200,7 +201,8 @@ internal sealed partial class ReturnDecisionService
             "Hepsiburada ön onay incelemesi ek kabul, ret veya kanıt alanı almaz."));
 
         var stage = await IsStageConnection(tenantId, claim.ConnectionId, cancellationToken);
-        if (!stage && !await IsProductionConnection(tenantId, claim.ConnectionId, cancellationToken)) return Stop(ServiceResult<ReturnDetailView>.Fail("ENVIRONMENT_INVALID", "İade işlemi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422));
+        if (!stage && !await IsProductionConnection(tenantId, claim.ConnectionId, cancellationToken))
+            return Stop(ServiceResult<ReturnDetailView>.Fail("ENVIRONMENT_INVALID", "İade işlemi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422));
         if (!await WritesEnabled(tenantId, claim.ConnectionId, cancellationToken)) return Stop(ServiceResult<ReturnDetailView>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422));
         if (isHepsiburada && !stage
             && !await Supported(tenantId, claim.ConnectionId, MarketplaceCapabilities.ReturnWrite,
