@@ -37,6 +37,9 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
     // the user-scoped key.
     private sealed record IdempotentRequest(string Route, string[] Routes, string Hash, string StoredKey, bool SecretResponse);
 
+    // The request a stage works on: its HTTP context, the request's database context and its tenant.
+    private sealed record HeldRequest(HttpContext Context, AppDbContext Db, TenantContext Tenant);
+
     public async Task InvokeAsync(HttpContext context, AppDbContext db, ITenantContextAccessor tenants, TimeProvider timeProvider, TokenHasher hasher)
     {
         var isMutation = HttpMethods.IsPost(context.Request.Method) || HttpMethods.IsPut(context.Request.Method) || HttpMethods.IsPatch(context.Request.Method) || HttpMethods.IsDelete(context.Request.Method);
@@ -70,10 +73,11 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         var request = read.Value;
 
         var now = timeProvider.GetUtcNow();
-        var existing = await SettleExpiredRecordAsync(context, db, tenant, request, now);
+        var held = new HeldRequest(context, db, tenant);
+        var existing = await SettleExpiredRecordAsync(held, request, now);
         if (existing is null)
         {
-            if (await AnswerLegacyRecordAsync(context, db, tenant, request, key, now) == StageFlow.Stop) return;
+            if (await AnswerLegacyRecordAsync(held, request, key, now) == StageFlow.Stop) return;
         }
         if (existing is not null)
         {
@@ -81,9 +85,9 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
             return;
         }
 
-        var reserved = await ReserveAsync(context, db, tenant, request, now);
+        var reserved = await ReserveAsync(held, request, now);
         if (reserved.Flow == StageFlow.Stop) return;
-        await RunAndCaptureAsync(context, db, timeProvider, reserved.Value, request.SecretResponse);
+        await RunAndCaptureAsync(held, timeProvider, reserved.Value, request.SecretResponse);
     }
 
     // Reads the body once (a body over the limit is refused) and works out the route, digest and key the request is held under.
@@ -122,8 +126,9 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
     }
 
     // The record held for this key, if any; a record past its expiry is settled first (see below).
-    private static async Task<ApiIdempotencyRecord?> SettleExpiredRecordAsync(HttpContext context, AppDbContext db, TenantContext tenant, IdempotentRequest request, DateTimeOffset now)
+    private static async Task<ApiIdempotencyRecord?> SettleExpiredRecordAsync(HeldRequest held, IdempotentRequest request, DateTimeOffset now)
     {
+        var (context, db, tenant) = held;
         var routes = request.Routes;
         var storedKey = request.StoredKey;
         var existing = await db.ApiIdempotencyRecords
@@ -153,8 +158,9 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         return existing;
     }
 
-    private static async Task<StageFlow> AnswerLegacyRecordAsync(HttpContext context, AppDbContext db, TenantContext tenant, IdempotentRequest request, string key, DateTimeOffset now)
+    private static async Task<StageFlow> AnswerLegacyRecordAsync(HeldRequest held, IdempotentRequest request, string key, DateTimeOffset now)
     {
+        var (context, db, tenant) = held;
         var routes = request.Routes;
         // Records written before keys were scoped to the user hold the raw key. An unfinished one of those
         // (the request was running, or failed, across the deploy) must still stop a blind replay; its
@@ -209,8 +215,9 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
     }
 
     // Holds the key as IN_PROGRESS; a request that inserted the same key first wins and this one is answered as running.
-    private static async Task<Stage<ApiIdempotencyRecord>> ReserveAsync(HttpContext context, AppDbContext db, TenantContext tenant, IdempotentRequest request, DateTimeOffset now)
+    private static async Task<Stage<ApiIdempotencyRecord>> ReserveAsync(HeldRequest held, IdempotentRequest request, DateTimeOffset now)
     {
+        var (context, db, tenant) = held;
         var record = new ApiIdempotencyRecord
         {
             Id = Guid.CreateVersion7(),
@@ -250,8 +257,9 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
     }
 
     // Runs the endpoint into a buffer, settles the record from its answer and hands the answer on.
-    private async Task RunAndCaptureAsync(HttpContext context, AppDbContext db, TimeProvider timeProvider, ApiIdempotencyRecord record, bool secretResponse)
+    private async Task RunAndCaptureAsync(HeldRequest held, TimeProvider timeProvider, ApiIdempotencyRecord record, bool secretResponse)
     {
+        var (context, db, _) = held;
         var originalResponseBody = context.Response.Body;
         await using var responseBuffer = new MemoryStream();
         context.Response.Body = responseBuffer;
@@ -302,13 +310,13 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         }
     }
 
-    private static void DetachAllBut(AppDbContext db, ApiIdempotencyRecord record)
+    private static void DetachAllBut(DbContext db, ApiIdempotencyRecord record)
     {
         foreach (var entry in db.ChangeTracker.Entries().Where(entry => !ReferenceEquals(entry.Entity, record)).ToList())
             entry.State = EntityState.Detached;
     }
 
-    private static async Task ForgetAsync(AppDbContext db, ApiIdempotencyRecord record)
+    private static async Task ForgetAsync(DbContext db, ApiIdempotencyRecord record)
     {
         DetachAllBut(db, record);
         db.Entry(record).State = EntityState.Deleted;
@@ -322,7 +330,7 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         }
     }
 
-    private static async Task MarkUnknownAsync(AppDbContext db, ApiIdempotencyRecord record, DateTimeOffset now)
+    private static async Task MarkUnknownAsync(DbContext db, ApiIdempotencyRecord record, DateTimeOffset now)
     {
         // The endpoint may have left unsaved tracked changes behind while
         // throwing. Persist only the idempotency state so this recovery marker
