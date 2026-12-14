@@ -65,7 +65,8 @@ export function ShippingLabelBarcode({ value, showText = true }: { value: string
   return <div className="lbl-barcode" aria-label={`Barkod: ${value}`}>
     {/* The width is exactly modules x the label's module width (--lbl-module, one for every barcode on the label), so
         the bars keep their thickness at any block width; "none" only stretches the bars' height to the block's. */}
-    <svg viewBox={`0 0 ${modules.length} 1`} preserveAspectRatio="none" shapeRendering="crispEdges" aria-hidden="true" style={{ width: `calc(${modules.length} * var(--lbl-module, ${shippingLabelMaximumModuleMm}mm))`, height: 'var(--lbl-bar-height, 10mm)' }}><path d={path} /></svg>
+    <svg viewBox={`0 0 ${modules.length} 1`} preserveAspectRatio="none" shapeRendering="crispEdges" aria-hidden="true"
+      style={{ width: `calc(${modules.length} * var(--lbl-module, ${shippingLabelMaximumModuleMm}mm))`, height: 'var(--lbl-bar-height, 10mm)' }}><path d={path} /></svg>
     {showText && <span className="lbl-barcode-text">{value}</span>}
   </div>
 }
@@ -184,7 +185,13 @@ export function ShippingLabelSurface({
   })
   const moduleMm = shippingLabelModuleMm(settings.layout[format], size, field => barcodes?.[field] ?? values[field])
   const barHeightMm = shippingLabelBarHeightMm(settings.layout[format], size, field => barcodes?.[field] ?? values[field])
-  return <article ref={ref} className={`shipping-label-print-surface lbl-sheet shipping-label-${format} a4-count-${settings.a4LabelsPerPage} ${className}`.trim()} style={{ width: `${size.width}mm`, height: `${size.height}mm`, ...(moduleMm ? { '--lbl-module': `${moduleMm}mm` } as CSSProperties : {}), ...(barHeightMm ? { '--lbl-bar-height': `${barHeightMm}mm` } as CSSProperties : {}) }}>
+  const sheetStyle = {
+    width: `${size.width}mm`,
+    height: `${size.height}mm`,
+    ...(moduleMm ? { '--lbl-module': `${moduleMm}mm` } : {}),
+    ...(barHeightMm ? { '--lbl-bar-height': `${barHeightMm}mm` } : {})
+  } as CSSProperties
+  return <article ref={ref} className={`shipping-label-print-surface lbl-sheet shipping-label-${format} a4-count-${settings.a4LabelsPerPage} ${className}`.trim()} style={sheetStyle}>
     {
       settings.layout[
         format
