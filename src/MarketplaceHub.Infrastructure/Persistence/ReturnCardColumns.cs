@@ -44,7 +44,7 @@ public static class ReturnCardColumns
     // columns through the tracker, from the database rows overlaid with the lines and decisions this save adds, changes or
     // deletes (an unchanged tracked row counts as the database has it now). Returns the other claims the save touches
     // (their lines or decisions saved), for AfterSaveAsync. Never queries with tracking.
-    public static async Task<IReadOnlyCollection<(Guid TenantId, Guid ClaimId)>> BeforeSaveAsync(AppDbContext db, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyCollection<(Guid TenantId, Guid ClaimId)>> BeforeSaveAsync(AppDbContext db, CancellationToken cancellationToken)
     {
         var tracker = db.ChangeTracker;
         var autoDetect = tracker.AutoDetectChangesEnabled;
@@ -104,7 +104,7 @@ public static class ReturnCardColumns
 
     // After a successful save: the other claims it touched are written from the database as it now stands, by the repair
     // pass's conditional update (no tracker, no version check).
-    public static async Task AfterSaveAsync(AppDbContext db, IReadOnlyCollection<(Guid TenantId, Guid ClaimId)> claims, CancellationToken cancellationToken)
+    private static async Task AfterSaveAsync(AppDbContext db, IReadOnlyCollection<(Guid TenantId, Guid ClaimId)> claims, CancellationToken cancellationToken)
     {
         if (claims.Count == 0) return;
         var tenantIds = claims.Select(key => key.TenantId).Distinct().ToArray();
@@ -112,9 +112,20 @@ public static class ReturnCardColumns
         await RefreshAsync(db, db.ReturnClaims.AsNoTracking().Where(x => tenantIds.Contains(x.TenantId) && claimIds.Contains(x.Id)), cancellationToken);
     }
 
+    // ARC-002: the save's two steps (SaveHooks.ReturnCardColumnsBefore / After), each under GuardAsync; AppDbContext only hands
+    // them the save. Before the write (after the outbox events, so the columns raise none): the claims the save adds or changes;
+    // after it, outside the tracker: the other claims whose lines or decisions it saved. The writes of the inputs (claims, lines,
+    // decisions) stay with their writers: any tracked save of them passes here; a write past the save is named and repaired
+    // (ReturnCardColumnsDoorArchitectureTests).
+    internal static Task<IReadOnlyCollection<(Guid TenantId, Guid ClaimId)>> SettleBeforeSaveAsync(AppDbContext db, CancellationToken cancellationToken) =>
+        GuardAsync<IReadOnlyCollection<(Guid TenantId, Guid ClaimId)>>(db, () => BeforeSaveAsync(db, cancellationToken), []);
+
+    internal static Task SettleAfterSaveAsync(AppDbContext db, IReadOnlyCollection<(Guid TenantId, Guid ClaimId)> claims, CancellationToken cancellationToken) =>
+        GuardAsync(db, async () => { await AfterSaveAsync(db, claims, cancellationToken); return 0; }, 0);
+
     // AppDbContext's guard around both steps: inside the caller's transaction a failure fails the save (it is rolled back
     // with it); outside one it is logged and the claim stays stale until the repair pass (the page falls back meanwhile).
-    public static async Task<T> GuardAsync<T>(AppDbContext db, Func<Task<T>> step, T fallback)
+    private static async Task<T> GuardAsync<T>(AppDbContext db, Func<Task<T>> step, T fallback)
     {
         if (db.Database.CurrentTransaction is not null) return await step();
         try

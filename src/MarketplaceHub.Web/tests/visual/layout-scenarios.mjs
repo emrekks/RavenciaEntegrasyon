@@ -15,8 +15,8 @@ export const fitWidth = 1231
 export const layoutThemes = ['dark', 'light']
 /**
  * Tablet widths (UX-001, 6 Dec 2026: pages slid sideways at 800-1084 px and no check measured there). Every screen that
- * is not phone-only is also measured at these, in REPORT mode: their findings are listed and written to the report but
- * never fail the run, until the tablet screens are fixed and the owner's rules are confirmed for this range.
+ * is not phone-only is also measured at these, and their findings gate like every other width (since 14 Dec 2026: the 108
+ * open findings were fixed or recorded in layout-baseline.json / layout-allow.mjs).
  */
 export const tabletWidths = [1024, 800]
 
@@ -208,7 +208,7 @@ export const layoutScenarios = [
   },
 ]
 
-// The pages UX-001 measured sliding sideways at tablet widths (6 Dec 2026), measured only there, in report mode.
+// The pages UX-001 measured sliding sideways at tablet widths (6 Dec 2026), measured only there.
 const tabletPage = (name, path) => ({ name, path, widths: tabletWidths, ready: ['.app-shell main section.content > *'], expect: [] })
 layoutScenarios.push(
   tabletPage('dashboard', '/dashboard'),
