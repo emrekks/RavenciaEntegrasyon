@@ -13,8 +13,6 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
     private readonly WorkerHeartbeat heartbeat = heartbeat;
     private readonly WorkerUpkeepLoops upkeep = upkeep;
 
-    private readonly TimeSpan schedulerScanInterval = TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Worker:SchedulerScanSeconds", 10), 1, 30));
-
     private readonly int hotPriorityCeiling = Math.Clamp(configuration.GetValue("Worker:HotPriorityCeiling", 2), 0, 5);
 
     private readonly bool schedulerEnabled = configuration.GetValue("Worker:EnableScheduler", true);
@@ -36,9 +34,6 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
 
     // Queue phase 2: the dispatcher (Worker:LaneModel=dispatcher; null with the other lane models).
     private LaneDispatcher? dispatcher;
-
-    // Asks the due-time wake to read the next due moment again (a scheduler pass enqueued jobs).
-    private readonly JobWakeSignal dueRecheck = new();
 
     private static readonly TimeSpan DueRecheckDebounce = TimeSpan.FromSeconds(1);
 
@@ -232,33 +227,6 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
         catch (Exception exception)
         {
             logger.LogError(exception, "Product models were not aligned at startup; the nightly model scan repairs them");
-        }
-    }
-
-    private async Task RecoverAtStartupAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var jobs = scope.ServiceProvider.GetRequiredService<IJobLeaseService>();
-            var reaped = await jobs.ReapExpiredAsync(cancellationToken);
-            var producer = scope.ServiceProvider.GetRequiredService<IScheduledJobProducer>();
-            if (producer is ScheduledJobProducer maintenance) await maintenance.MaintainPoliciesAsync(includeDefaults: true, cancellationToken);
-            // Queue phase 1A: the background reads due at startup are spread over the next minutes (Worker:StartupSpread:*);
-            // order reads, webhooks, user jobs, invoice jobs and writes start at once.
-            var scheduled = producer is ScheduledJobProducer startupProducer
-                ? await startupProducer.EnqueueDueAsync(atStartup: true, cancellationToken)
-                : await producer.EnqueueDueAsync(cancellationToken);
-            heartbeat.Touch();
-            logger.LogInformation("Worker startup recovery completed; reaped {ReapedJobs} expired jobs and enqueued {ScheduledJobs} due jobs", reaped, scheduled);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
-        catch (Exception exception)
-        {
-            // The normal loops will retry the database recovery. The watchdog
-            // keeps this process restartable if the database never becomes
-            // reachable instead of leaving a half-alive worker behind.
-            logger.LogError(exception, "Worker startup recovery failed; normal recovery loops will retry");
         }
     }
 }

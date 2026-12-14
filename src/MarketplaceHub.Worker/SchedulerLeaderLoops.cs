@@ -1,14 +1,20 @@
-using System.Collections.Concurrent;
+using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using static MarketplaceHub.Worker.WorkerPeriodic;
 
 namespace MarketplaceHub.Worker;
 
 // Big job 4, F1: the scheduler and the upkeep loops run on the scheduler leader only (SchedulerLeadership: a PostgreSQL session
 // advisory lock). Every worker still leases and runs jobs, watches its health, reaps leases and listens for notifications.
 // Worker:Leadership:Enabled=false (or a database that is not PostgreSQL) gives this worker the loops without a lock, as before.
-internal sealed partial class Worker
+internal sealed class SchedulerLeaderLoops(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration, IHostApplicationLifetime applicationLifetime, WorkerHeartbeat heartbeat)
 {
+    private readonly TimeSpan schedulerScanInterval = TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Worker:SchedulerScanSeconds", 10), 1, 30));
+
+    // Asks the due-time wake to read the next due moment again (a scheduler pass enqueued jobs).
+    private readonly JobWakeSignal dueRecheck = new();
+
     private readonly SchedulerLeadershipSettings leadershipSettings = SchedulerLeadershipSettings.From(configuration);
     private SchedulerLeadership? leadership;
     private bool leadershipResolved;
@@ -16,13 +22,6 @@ internal sealed partial class Worker
     private bool startupRecoveryDone;
     // When the policy upkeep last upgraded the defaults (hourly); kept across the loop's restarts under a changing leadership.
     private DateTimeOffset policyDefaultsPassAt = DateTimeOffset.UtcNow;
-    private readonly ConcurrentDictionary<string, bool> loggedOnce = new(StringComparer.Ordinal);
-
-    // A start-up line that a restarted loop would repeat is written once per process.
-    private void LogOnce(string template, params object?[] arguments)
-    {
-        if (loggedOnce.TryAdd(template, true)) logger.LogInformation(template, arguments);
-    }
 
     // The leadership of this worker; null when it takes no part (switched off, or no PostgreSQL connection string to take a lock on).
     private async Task<SchedulerLeadership?> LeadershipAsync()
@@ -72,32 +71,31 @@ internal sealed partial class Worker
         await RecoverAtStartupAsync(cancellationToken);
     }
 
-    // The loops of the scheduler leader, by name. Evaluated once, at worker start, as the loops were before. A loop that is not
-    // here and not one of the four every worker runs (Worker.AddSupportLoops) is never started: SchedulerLeadershipLoopListTests
-    // pins the list against the Run*Async methods of this class and of WorkerUpkeepLoops.
-    internal List<(string Name, Func<CancellationToken, Task> Run)> SchedulerLoops()
+    private async Task RecoverAtStartupAsync(CancellationToken cancellationToken)
     {
-        var scheduled = new List<(string, Func<CancellationToken, Task>)>();
-        if (!schedulerEnabled) return scheduled;
-        scheduled.Add((nameof(RunSchedulerAsync), RunSchedulerAsync));
-        scheduled.Add((nameof(RunPolicyMaintenanceAsync), RunPolicyMaintenanceAsync));
-        if (configuration.GetValue("Worker:JobRetention:Enabled", true)) scheduled.Add((nameof(upkeep.RunJobRetentionAsync), upkeep.RunJobRetentionAsync));
-        if (configuration.GetValue("Worker:IssueRetention:Enabled", true)) scheduled.Add((nameof(upkeep.RunIssueRetentionAsync), upkeep.RunIssueRetentionAsync));
-        if (configuration.GetValue("Worker:IssueSync:Enabled", true)) scheduled.Add((nameof(upkeep.RunIssueSyncAsync), upkeep.RunIssueSyncAsync));
-        scheduled.Add((nameof(upkeep.RunWebhookUpkeepAsync), upkeep.RunWebhookUpkeepAsync));
-        scheduled.Add((nameof(RunLaneWaitAlertsAsync), RunLaneWaitAlertsAsync));
-        scheduled.Add((nameof(upkeep.RunExternalEffectSweepAsync), upkeep.RunExternalEffectSweepAsync));
-        if (configuration.GetValue("Worker:JobFailureAlerts:Enabled", true)) scheduled.Add((nameof(upkeep.RunJobFailureAlertsAsync), upkeep.RunJobFailureAlertsAsync));
-        if (configuration.GetValue("Worker:ProductModelScan:Enabled", true)) scheduled.Add((nameof(upkeep.RunProductModelScanAsync), upkeep.RunProductModelScanAsync));
-        if (configuration.GetValue("Worker:ReturnCardColumns:Enabled", true)) scheduled.Add((nameof(upkeep.RunReturnCardColumnsRepairAsync), upkeep.RunReturnCardColumnsRepairAsync));
-        scheduled.Add((nameof(upkeep.RunProductWarrantyRepairAsync), upkeep.RunProductWarrantyRepairAsync));
-        return scheduled;
-    }
-
-    private void AddSchedulerLoops(List<Task> loops, CancellationToken stoppingToken)
-    {
-        if (!schedulerEnabled) return;
-        loops.Add(RunSchedulerLeadershipAsync([.. SchedulerLoops().Select(loop => loop.Run)], stoppingToken));
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var jobs = scope.ServiceProvider.GetRequiredService<IJobLeaseService>();
+            var reaped = await jobs.ReapExpiredAsync(cancellationToken);
+            var producer = scope.ServiceProvider.GetRequiredService<IScheduledJobProducer>();
+            if (producer is ScheduledJobProducer maintenance) await maintenance.MaintainPoliciesAsync(includeDefaults: true, cancellationToken);
+            // Queue phase 1A: the background reads due at startup are spread over the next minutes (Worker:StartupSpread:*);
+            // order reads, webhooks, user jobs, invoice jobs and writes start at once.
+            var scheduled = producer is ScheduledJobProducer startupProducer
+                ? await startupProducer.EnqueueDueAsync(atStartup: true, cancellationToken)
+                : await producer.EnqueueDueAsync(cancellationToken);
+            heartbeat.Touch();
+            logger.LogInformation("Worker startup recovery completed; reaped {ReapedJobs} expired jobs and enqueued {ScheduledJobs} due jobs", reaped, scheduled);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            // The normal loops will retry the database recovery. The watchdog
+            // keeps this process restartable if the database never becomes
+            // reachable instead of leaving a half-alive worker behind.
+            logger.LogError(exception, "Worker startup recovery failed; normal recovery loops will retry");
+        }
     }
 
     private async Task RunSchedulerLeadershipAsync(IReadOnlyList<Func<CancellationToken, Task>> scheduled, CancellationToken stoppingToken)
@@ -124,6 +122,50 @@ internal sealed partial class Worker
             logger.LogCritical(exception, "A scheduler loop could not be started; the worker stops");
             applicationLifetime.StopApplication();
             throw;
+        }
+    }
+
+    private async Task RunSchedulerAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await ProduceScheduledJobsAsync(stoppingToken);
+                heartbeat.Touch();
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+            catch (Exception exception) { logger.LogError(exception, "Worker scheduler loop failed"); }
+
+            if (!stoppingToken.IsCancellationRequested)
+                await Task.Delay(schedulerScanInterval, stoppingToken);
+        }
+    }
+
+    // The policy passes (default upgrades, switching off product and write automation) do not need to run
+    // every scheduler tick: they run every five minutes, the default upgrades once an hour. The startup
+    // recovery runs them all once before the first scheduling pass.
+    private Task RunPolicyMaintenanceAsync(CancellationToken stoppingToken)
+    {
+        return RunPeriodicAsync(null, TimeSpan.FromMinutes(5), async token =>
+        {
+            var includeDefaults = DateTimeOffset.UtcNow - policyDefaultsPassAt >= TimeSpan.FromHours(1);
+            await using var scope = scopeFactory.CreateAsyncScope();
+            if (scope.ServiceProvider.GetRequiredService<IScheduledJobProducer>() is ScheduledJobProducer producer)
+                await producer.MaintainPoliciesAsync(includeDefaults, token);
+            if (includeDefaults) policyDefaultsPassAt = DateTimeOffset.UtcNow;
+        }, exception => logger.LogError(exception, "Sync policy maintenance pass failed"), stoppingToken, "policy-maintenance");
+    }
+
+    private async Task ProduceScheduledJobsAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var producer = scope.ServiceProvider.GetRequiredService<IScheduledJobProducer>();
+        var count = await producer.EnqueueDueAsync(cancellationToken);
+        if (count > 0)
+        {
+            logger.LogInformation("Enqueued {Count} scheduled integration jobs", count);
+            dueRecheck.Pulse();
         }
     }
 }
