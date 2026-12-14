@@ -1,0 +1,50 @@
+## 01 mapping only
+payload {"mappingOnly":true}
+result Succeeded - -
+reads 0
+statements 115 sha 0977CA98196CB930
+"catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
+"catalog"."brands" rows 1 sha E93D1D3D9A302CB7
+"catalog"."categories" rows 1 sha E66797DE448A32E6
+"catalog"."category_mappings" rows 1 sha 458D885FB9064873
+"catalog"."marketplace_model_links" rows 3 sha F07736E8947D2D0A
+"catalog"."marketplace_product_links" rows 2 sha 242BD2131C6CD33E
+"catalog"."marketplace_variant_links" rows 5 sha 273B719B2C01EDE8
+"catalog"."product_import_sessions" rows 1 sha B909A2002D3C6926
+"catalog"."product_models" rows 5 sha 2CC8DC528096ED3F
+"catalog"."product_variants" rows 7 sha 2633BD3065252043
+"catalog"."products" rows 6 sha 4C2617BC27EE6BB6
+"integration"."job_read_summaries" rows 1 sha E5EA8CEC9C269123
+"integration"."jobs" rows 1 sha 2DE4780AAAC54E51
+"integration"."outbox_events" rows 7 sha 5A59CB5A257B884E
+"integration"."platform_connections" rows 1 sha F47749838C810C22
+"integration"."reference_items" rows 2 sha 113863BC29E16869
+"integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
+"integration"."sync_cursors" rows 1 sha 6869F0117484DA7F
+"ops"."operational_issues" rows 1 sha FEC33D6ADF644000
+
+## 02 mapping only again
+payload {"mappingOnly":true}
+result Succeeded - -
+reads 0
+statements 110 sha A241847FF2AC9D67
+"catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
+"catalog"."brands" rows 1 sha E93D1D3D9A302CB7
+"catalog"."categories" rows 1 sha E66797DE448A32E6
+"catalog"."category_mappings" rows 1 sha 458D885FB9064873
+"catalog"."marketplace_model_links" rows 4 sha C8C32E4F2F7258DC
+"catalog"."marketplace_product_links" rows 3 sha 02D04B72A786DC35
+"catalog"."marketplace_variant_links" rows 6 sha 26BAB880BE3B490B
+"catalog"."product_import_sessions" rows 2 sha 41A250E904E83DA1
+"catalog"."product_models" rows 5 sha 2CC8DC528096ED3F
+"catalog"."product_variants" rows 7 sha 2633BD3065252043
+"catalog"."products" rows 6 sha 4C2617BC27EE6BB6
+"integration"."job_read_summaries" rows 2 sha EC6E688BB47217D9
+"integration"."jobs" rows 2 sha E97C9ABC898CBC5A
+"integration"."outbox_events" rows 7 sha 5A59CB5A257B884E
+"integration"."platform_connections" rows 1 sha F47749838C810C22
+"integration"."reference_items" rows 2 sha 113863BC29E16869
+"integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
+"integration"."sync_cursors" rows 1 sha D51A950B3C1C769A
+"ops"."operational_issues" rows 1 sha 10A891AF3EF117B7
+
