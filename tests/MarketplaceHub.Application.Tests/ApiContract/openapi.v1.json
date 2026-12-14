@@ -47462,6 +47462,13 @@
               "null",
               "string"
             ]
+          },
+          "highestPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },

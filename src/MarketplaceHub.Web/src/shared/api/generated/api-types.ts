@@ -4081,6 +4081,7 @@ export type ProductView = {
   sizeChartUrl?: null | string
   familyImageUrl?: null | string
   familyKey?: null | string
+  highestPrice?: null | number
 }
 
 export type PromotionOfferDetail = {
