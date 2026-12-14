@@ -282,7 +282,7 @@ internal sealed record PriceInventoryBuildOptions
 
 // observations: the offer write model's shadow (phase F0) is handed what each build computed and decided; it writes nothing
 // here, queries nothing and changes no line (null: not observed).
-internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservations? observations = null, TimeProvider? timeProvider = null)
+internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWriteObservations? observations = null, TimeProvider? timeProvider = null)
 {
     private const int MaximumBatchSize = 1000;
 
@@ -312,6 +312,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
     }
 
     private HashSet<Guid> heldPrices = [];
+    internal bool PriceHeldFor(Guid variantId) => heldPrices.Contains(variantId);
     private bool holdFirstPrices;
     private bool resendFulfilledPrice;
     private readonly HashSet<Guid> firstPricesHeld = [];
@@ -474,7 +475,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
         // Owner decision of 27 Nov 2026 (TrendyolPriceRefusal): a Trendyol row whose price Trendyol refused goes with its
         // stock alone while the price to send is the refused one; a send from the panel for that one variant still tries it.
         var refusedPrices = isTrendyol && !variantScoped ? await TrendyolPriceRefusal.OpenMarksAsync(db, tenantId, connectionId, cancellationToken) : [];
-        var model = isTrendyol ? await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connection.PlatformCode, rows.Select(row => (row.Offer, row.Inventory)), cancellationToken) : OfferWriteModelDecider.Legacy;
+        var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, connection.PlatformCode, rows.Select(row => (row.Offer, row.Inventory)), OfferWriteModelDecider.MarksCurrent, this, cancellationToken);
         foreach (var row in rows)
         {
             if (row.Inventory is not { } inventory) continue;
@@ -501,7 +502,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
             // queues nothing; it goes with the variant's next stock or price send.
             var priceHash = StandardPriceHash(listPrice, salePrice, row.Offer.PriceVersion);
             observations?.Desired(row.Offer, row.Barcode.Trim(), desired, inventory.ProjectionVersion, priceHash);
-            if (!force && row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion) continue;
+            if (!force && !model.LineDue(row.Offer, row.Barcode.Trim(), desired, !(row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion), isTrendyol)) continue;
             var barcode = row.Barcode.Trim();
             var firstPriceHeld = FirstPriceHeld(row.Offer, barcode);
             var quantityOmitted = false;
@@ -578,59 +579,6 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
                 ? ShopifyPayload(lines)
                 : TrendyolPayload(lines);
         return ServiceResult<PriceInventoryDraft>.Ok(new(Hash(payload), payload, lines) { MissingInventorySkus = missingInventory });
-    }
-
-    // Trendyol: {"items":[{barcode, quantity?, salePrice?, listPrice?}]}. The document allows a line with only the stock
-    // or only the prices; the prices always go together.
-    internal static string TrendyolPayload(IReadOnlyList<PriceInventoryPushLine> lines)
-    {
-        var items = new JsonArray();
-        foreach (var line in lines)
-        {
-            var item = new JsonObject { ["barcode"] = line.Barcode };
-            if (!line.QuantityOmitted) item["quantity"] = checked((int)Math.Min((decimal)int.MaxValue, line.Quantity));
-            if (!line.PriceOmitted)
-            {
-                item["salePrice"] = line.SalePrice;
-                item["listPrice"] = line.ListPrice;
-            }
-            items.Add(item);
-        }
-        return new JsonObject { ["items"] = items }.ToJsonString();
-    }
-
-    // Hepsiburada: {"merchantId", "items":[{hepsiburadaSku, merchantSku, price?, availableStock?}]}; a listing Hepsiburada
-    // fulfils carries no stock, and a stock change alone carries no price (the listing upload updates the fields it is
-    // given).
-    internal static string HepsiburadaPayload(string merchantId, IReadOnlyList<PriceInventoryPushLine> lines)
-    {
-        var items = new JsonArray();
-        foreach (var line in lines)
-        {
-            var item = new JsonObject { ["hepsiburadaSku"] = line.HepsiburadaSku, ["merchantSku"] = line.MerchantSku };
-            if (!line.PriceOmitted) item["price"] = line.SalePrice;
-            if (!line.QuantityOmitted) item["availableStock"] = checked((int)Math.Min((decimal)int.MaxValue, line.Quantity));
-            items.Add(item);
-        }
-        return new JsonObject { ["merchantId"] = merchantId, ["items"] = items }.ToJsonString();
-    }
-
-    // Shopify: {"items":[{barcode, variantId, quantity, salePrice?, listPrice?}]}; a stock change alone carries no price,
-    // so the variant's price is not written again (productVariantsBulkUpdate is skipped).
-    internal static string ShopifyPayload(IReadOnlyList<PriceInventoryPushLine> lines)
-    {
-        var items = new JsonArray();
-        foreach (var line in lines)
-        {
-            var item = new JsonObject { ["barcode"] = line.Barcode, ["variantId"] = line.ExternalVariantId, ["quantity"] = checked((int)Math.Min((decimal)int.MaxValue, line.Quantity)) };
-            if (!line.PriceOmitted)
-            {
-                item["salePrice"] = line.SalePrice;
-                item["listPrice"] = line.ListPrice;
-            }
-            items.Add(item);
-        }
-        return new JsonObject { ["items"] = items }.ToJsonString();
     }
 
     // An offer whose new version carries the values the marketplace already holds: its marks move on without a request.
@@ -736,6 +684,8 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
         var lines = new List<PriceInventoryPushLine>();
         var settled = new List<SettledOffer>();
         var cards = await CardPanelPricesAsync(tenantId, rows.Select(row => row.Variant.ProductId), cancellationToken);
+        var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, PlatformCodes.N11, rows.Select(row => (row.Offer, row.Inventory)),
+            (offer, inventory) => offer.LastPriceHash == N11PriceHash(offer) && offer.LastStockProjectionVersion == inventory.ProjectionVersion, this, cancellationToken);
         foreach (var row in rows.Where(row => row.Inventory is not null))
         {
             if (N11OfferRefused(row.Offer))
@@ -754,7 +704,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
             var quantity = desired.Quantity;
             var priceHash = N11PriceHash(row.Offer);
             observations?.Desired(row.Offer, row.StockCode.Trim(), desired, row.Inventory!.ProjectionVersion, priceHash);
-            if (!force && row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == row.Inventory.ProjectionVersion) continue;
+            if (!force && !model.LineDue(row.Offer, row.StockCode.Trim(), desired, !(row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == row.Inventory.ProjectionVersion))) continue;
             // n11depom keeps and ships the stock of a SKU it stores: n11 takes the price only, so a stock change alone has
             // nothing to send.
             var depot = row.Depot == true;
@@ -834,6 +784,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
             .Where(row => row.Inventory is not null && (force && resendPrice || row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion
                 || row.Offer.LastPriceHash != PazaramaPriceInventoryRules.PriceHash(PazaramaPrices(row.Offer).ListPrice, PazaramaPrices(row.Offer).SalePrice, row.Offer.PriceVersion)))
             .Select(row => row.Offer.Id).Distinct().ToArray(), cancellationToken);
+        var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, PlatformCodes.Pazarama, rows.Select(row => (row.Offer, row.Inventory)), null, this, cancellationToken);
         foreach (var row in rows.Where(row => row.Inventory is not null))
         {
             var (storedList, storedSale) = PazaramaPrices(row.Offer);
@@ -865,7 +816,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
                     false, true));
                 continue;
             }
-            if (!priceChanged && !stockChanged) continue;
+            if (!model.LineDue(row.Offer, barcode, desired, priceChanged || stockChanged, forced: force)) continue;
             // Owner rule of 18 Nov 2026: the price in force goes with every stock change (Pazarama's price request beside
             // its stock request, from the same line), with one documented exception: Pazarama refuses a price equal to the
             // value it holds ("A price or stock equal to the current value is refused", marketplace-docs/pazarama.md), and one
@@ -970,8 +921,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
         var productIds = rows.Select(row => row.Variant.ProductId).Distinct().ToArray();
         var productCodes = (await db.MarketplaceProductLinks.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && productIds.Contains(x.ProductId) && x.ExternalCode != null)
-                .Select(x => new { x.ProductId, x.ExternalCode })
-                .ToListAsync(cancellationToken))
+                .Select(x => new { x.ProductId, x.ExternalCode }).ToListAsync(cancellationToken))
             .GroupBy(x => x.ProductId)
             .ToDictionary(group => group.Key, group => group.First().ExternalCode!.Trim());
         // A model the panel keeps as several products (one per colour) is one PTT AVM product, linked to one of them;
@@ -989,8 +939,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
         // an import recorded from that product's own variants (MarketplaceModelLinks.ForCardAsync), before the model-code rule.
         var familyOf = (await EffectiveCatalog.Products(db)
                 .Where(x => x.TenantId == tenantId && productIds.Contains(x.Id) && x.FamilyId != null)
-                .Select(x => new { x.Id, x.FamilyId })
-                .ToListAsync(cancellationToken))
+                .Select(x => new { x.Id, x.FamilyId }).ToListAsync(cancellationToken))
             .Where(x => !productCodes.ContainsKey(x.Id))
             .ToDictionary(x => x.Id, x => x.FamilyId!.Value);
         var codeByFamily = new Dictionary<Guid, string>();
@@ -1001,7 +950,6 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
             productCodes.TryGetValue(productId, out var code) ? code
             : familyOf.TryGetValue(productId, out var family) && codeByFamily.TryGetValue(family, out var modelLinkCode) ? modelLinkCode
             : modelCode is not null && codesByModel.Contains(modelCode) ? modelCode.Trim() : null;
-
         var items = new List<PttAvmPriceInventoryRules.Item>();
         var lines = new List<PriceInventoryPushLine>();
         var sentBarcodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1010,6 +958,8 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
                 .Where(x => x.TenantId == tenantId && productIds.Contains(x.Id) && x.Status == ProductStatus.Draft)
                 .Select(x => x.Id).ToListAsync(cancellationToken))
             .ToHashSet();
+        var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, PlatformCodes.PttAvm, rows.Select(row => (row.Offer, row.Inventory)),
+            (offer, inventory) => offer.LastPriceHash == PttAvmPriceHash(offer) && offer.LastStockProjectionVersion == inventory.ProjectionVersion, this, cancellationToken);
         foreach (var group in rows.Where(row => row.Inventory is not null).GroupBy(row => PttProductCode(row.Variant.ProductId, row.Variant.ModelCode) ?? $"panel:{row.Variant.ProductId:N}"))
         {
             // A resend sends only the PTT AVM products that hold one of its variants, each whole (with its price in force: PTT
@@ -1062,7 +1012,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
                 var priceHash = PttAvmPriceHash(row.Offer);
                 observations?.Desired(row.Offer, code, desired, row.Inventory!.ProjectionVersion, priceHash);
                 var priceChanged = row.Offer.LastPriceHash != priceHash;
-                var changed = resend is not null || priceChanged || row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion;
+                var changed = model.LineDue(row.Offer, code, desired, resend is not null || priceChanged || row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion, forced: resend is not null);
                 // UpdateProductsStockPrice takes no stock without a price (PriceWithVAT is required). Owner rule of 18 Nov
                 // 2026: the price in force goes with every stock change, not the price PTT AVM last confirmed (which may have
                 // been changed by hand there); the panel is the source.

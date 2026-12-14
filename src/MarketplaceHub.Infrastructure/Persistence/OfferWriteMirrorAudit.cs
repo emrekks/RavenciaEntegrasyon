@@ -23,7 +23,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // saw at its value (OfferWriteStateMachine.VerifiedByRead); an UNKNOWN one waits for its next send.
 internal static class OfferWriteMirrorAudit
 {
-    public sealed record Row(string Platform, long Offers, long StockParted, long PriceParted, long StuckUncertain);
+    public sealed record Row(string Platform, long Offers, long StockParted, long PriceParted, long StuckUncertain, long WithoutCode = 0);
 
     internal const string Sql = """
         SELECT s."PlatformCode", count(*),
@@ -40,7 +40,8 @@ internal static class OfferWriteMirrorAudit
                                  AND greatest(s."PriceConfirmedAt", s."CreatedAt",
                                               (SELECT max(coalesce(l."CompletedAt", l."CreatedAt")) FROM integration.price_stock_send_log l
                                                WHERE l."TenantId" = s."TenantId" AND l."ConnectionId" = s."ConnectionId" AND l."OfferId" = s."OfferId" AND l."NewSalePrice" IS NOT NULL))
-                                     < now() - interval '2 hours')
+                                     < now() - interval '2 hours'),
+               count(*) FILTER (WHERE s."Code" IS NULL OR btrim(s."Code") = '')
         FROM inventory.offer_write_states s
         JOIN inventory.channel_offers o ON o."TenantId" = s."TenantId" AND o."Id" = s."OfferId"
         WHERE o."Status" = 'ACTIVE' AND (@tenant::uuid IS NULL OR o."TenantId" = @tenant::uuid)
@@ -62,7 +63,7 @@ internal static class OfferWriteMirrorAudit
         await using DbDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
         var rows = new List<Row>();
         while (await reader.ReadAsync(cancellationToken))
-            rows.Add(new(reader.IsDBNull(0) ? "" : reader.GetString(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3), reader.GetInt64(4)));
+            rows.Add(new(reader.IsDBNull(0) ? "" : reader.GetString(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3), reader.GetInt64(4), reader.GetInt64(5)));
         return rows;
     }
 }
@@ -118,14 +119,20 @@ public sealed class OfferWriteMirrorAuditor(IServiceScopeFactory scopes, TimePro
         var text = string.Join(", ", rows.Select(row => $"{row.Platform} {row.Offers} offers: {row.StockParted} stock / {row.PriceParted} price parted"));
         var stuck = rows.Sum(row => row.StuckUncertain);
         var stuckText = string.Join(", ", rows.Select(row => $"{row.Platform} {row.StuckUncertain}"));
+        // F2 slice 3: the ACTIVE offers without a marketplace code ("Kod Yok"): never sent by the model (NeedsSend), so listed, not retried.
+        var noCode = rows.Sum(row => row.WithoutCode);
+        var noCodeText = string.Join(", ", rows.Select(row => $"{row.Platform} {row.WithoutCode}"));
         if (parted > 0 && mirrorOn)
-            logger.LogWarning("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms, {Stuck} lanes stuck uncertain ({StuckDetail})",
-                parted, text, elapsedMs, stuck, stuckText);
+            logger.LogWarning("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms, {Stuck} lanes stuck uncertain ({StuckDetail})"
+                + ", {NoCode} offers without a code ({NoCodeDetail})",
+                parted, text, elapsedMs, stuck, stuckText, noCode, noCodeText);
         else if (mirrorOn)
-            logger.LogInformation("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms (the mirror is on), {Stuck} lanes stuck uncertain ({StuckDetail})",
-                parted, text, elapsedMs, stuck, stuckText);
+            logger.LogInformation("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms (the mirror is on), {Stuck} lanes stuck uncertain ({StuckDetail})"
+                + ", {NoCode} offers without a code ({NoCodeDetail})",
+                parted, text, elapsedMs, stuck, stuckText, noCode, noCodeText);
         else
-            logger.LogInformation("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms (the mirror is off: measured only), {Stuck} lanes stuck uncertain ({StuckDetail})",
-                parted, text, elapsedMs, stuck, stuckText);
+            logger.LogInformation("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms (the mirror is off: measured only), {Stuck} lanes stuck uncertain ({StuckDetail})"
+                + ", {NoCode} offers without a code ({NoCodeDetail})",
+                parted, text, elapsedMs, stuck, stuckText, noCode, noCodeText);
     }
 }
