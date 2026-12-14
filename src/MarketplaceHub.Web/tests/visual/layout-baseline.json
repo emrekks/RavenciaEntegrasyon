@@ -1,7 +1,4 @@
 {
-  "count": 2,
-  "keys": [
-    "dashboard|1024|dark|K6|div.rr-kc.rr-pick \"Toplam Sipariş 62Sipariş | 84 Net Adet ▼ −%60,3 \"",
-    "dashboard|1024|light|K6|div.rr-kc.rr-pick \"Toplam Sipariş 62Sipariş | 84 Net Adet ▼ −%60,3 \""
-  ]
+  "count": 0,
+  "keys": []
 }
