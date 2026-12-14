@@ -27,8 +27,8 @@ export type ShippingLabelBlock = {
   uppercase?: boolean
   // Yazıyı Kutuya Sığdır: the text grows or shrinks to fill the block. Left out, a framed block fits its text.
   fitText?: boolean
-  // The number under a barcode's bars. Left out, it shows on an upright barcode and not on one turned a quarter (as on
-  // Trendyol Express' sticker, whose side barcode has no digits).
+  // The number under a barcode's bars. Left out, it shows on every barcode, upright or turned a quarter (it turns with
+  // the bars); only an explicit false hides it.
   barcodeText?: boolean
   position?: ShippingLabelBlockPosition
 }
@@ -37,8 +37,8 @@ export function shippingLabelFitsText(block: Pick<ShippingLabelBlock, 'fitText' 
   return block.fitText ?? Boolean(block.boxed)
 }
 
-export function shippingLabelShowsBarcodeText(block: Pick<ShippingLabelBlock, 'barcodeText' | 'rotation'>) {
-  return block.barcodeText ?? !(block.rotation === 90 || block.rotation === 270)
+export function shippingLabelShowsBarcodeText(block: Pick<ShippingLabelBlock, 'barcodeText'>) {
+  return block.barcodeText ?? true
 }
 
 export function shippingLabelCaptionStyle(block: Pick<ShippingLabelBlock, 'captionStyle' | 'inline'>): ShippingLabelCaptionStyle {
@@ -160,8 +160,8 @@ const trendyolExpressStickerLayout: ShippingLabelBlock[] = [
     uppercase: true,
     position: { x: 3, y: 73, width: 94, height: 24 }
   },
-  // Turned 90 degrees: the block's own width runs down the label (49 mm beside the two frames), its height across (19 mm).
-  { id: 'trackingBarcodeSide', kind: 'trackingBarcode', title: 'Takip Barkodu', fields: ['trackingNumber'], align: 'center', text: '', fontSize: 14, rotation: 90, position: { x: 63, y: 36, width: 49, height: 19 } }
+  // Turned 90 degrees: the block's own width runs down the label (49 mm beside the two frames), its height across (22 mm: the bars and their number).
+  { id: 'trackingBarcodeSide', kind: 'trackingBarcode', title: 'Takip Barkodu', fields: ['trackingNumber'], align: 'center', text: '', fontSize: 14, rotation: 90, position: { x: 63, y: 35, width: 49, height: 22 } }
 ]
 
 export type ShippingLabelSettings = {

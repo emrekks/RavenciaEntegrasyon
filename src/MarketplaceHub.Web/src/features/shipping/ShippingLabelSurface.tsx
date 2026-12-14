@@ -12,7 +12,7 @@ import {
   type ShippingLabelFormat,
   type ShippingLabelSettings
 } from './shipping-label'
-import { shippingLabelBlockParts, shippingLabelQuietZoneModules, shippingLabelSizeMm } from './shipping-label-layout'
+import { shippingLabelBlockParts, shippingLabelMaximumModuleMm, shippingLabelModuleMm, shippingLabelQuietZoneModules, shippingLabelSizeMm } from './shipping-label-layout'
 import './shipping-label.css'
 
 // One drawing of the label for every place it shows: the print, its preview in the order modal and the label designer
@@ -63,7 +63,9 @@ export function ShippingLabelBarcode({ value, showText = true }: { value: string
     path += `M${index} 0h${end - index + 1}v1h-${end - index + 1}z`
   }
   return <div className="lbl-barcode" aria-label={`Barkod: ${value}`}>
-    <svg viewBox={`0 0 ${modules.length} 1`} preserveAspectRatio="none" shapeRendering="crispEdges" aria-hidden="true"><path d={path} /></svg>
+    {/* The width is exactly modules x the label's module width (--lbl-module, one for every barcode on the label), so
+        the bars keep their thickness at any block width; "none" only stretches the bars' height to the block's. */}
+    <svg viewBox={`0 0 ${modules.length} 1`} preserveAspectRatio="none" shapeRendering="crispEdges" aria-hidden="true" style={{ width: `calc(${modules.length} * var(--lbl-module, ${shippingLabelMaximumModuleMm}mm))` }}><path d={path} /></svg>
     {showText && <span className="lbl-barcode-text">{value}</span>}
   </div>
 }
@@ -180,7 +182,8 @@ export function ShippingLabelSurface({
     overflowKey.current = key
     onOverflow(ids)
   })
-  return <article ref={ref} className={`shipping-label-print-surface lbl-sheet shipping-label-${format} a4-count-${settings.a4LabelsPerPage} ${className}`.trim()} style={{ width: `${size.width}mm`, height: `${size.height}mm` }}>
+  const moduleMm = shippingLabelModuleMm(settings.layout[format], size, field => barcodes?.[field] ?? values[field])
+  return <article ref={ref} className={`shipping-label-print-surface lbl-sheet shipping-label-${format} a4-count-${settings.a4LabelsPerPage} ${className}`.trim()} style={{ width: `${size.width}mm`, height: `${size.height}mm`, ...(moduleMm ? { '--lbl-module': `${moduleMm}mm` } as CSSProperties : {}) }}>
     {
       settings.layout[
         format

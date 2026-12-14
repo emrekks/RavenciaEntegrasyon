@@ -1,8 +1,8 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { defaultShippingLabelSettings, normalizeShippingLabelSettings, type ShippingLabelBlock } from './shipping-label'
-import { shippingLabelLayoutIssues } from './shipping-label-layout'
+import { code128Modules, defaultShippingLabelSettings, normalizeShippingLabelSettings, type ShippingLabelBlock } from './shipping-label'
+import { shippingLabelLayoutIssues, shippingLabelMaximumModuleMm, shippingLabelMinimumModuleMm, shippingLabelModuleMm, shippingLabelQuietZoneModules } from './shipping-label-layout'
 import { ShippingLabelFit, largestHoldingSize, shippingLabelFitMaximumPx, shippingLabelFitMinimumPx, shippingLabelFitRange, ShippingLabelBlockBody, ShippingLabelSurface, type ShippingLabelValues } from './ShippingLabelSurface'
 
 // Sample values only: no real order's data.
@@ -64,10 +64,10 @@ describe('shipping label block layout', () => {
     expect(draw({ ...sender, boxed: true, fitText: false }).className).toBe('lbl-body is-boxed')
   })
 
-  it('an upright barcode shows its number; one turned a quarter does not, unless asked to', () => {
+  it('every barcode shows its number, upright or turned; only barcodeText false hides it', () => {
     const barcode: ShippingLabelBlock = { id: 'b', kind: 'trackingBarcode', title: 'Takip Barkodu', fields: ['trackingNumber'], align: 'center', text: '' }
     expect(draw(barcode).querySelector('.lbl-barcode-text')?.textContent).toBe(values.trackingNumber)
-    expect(draw({ ...barcode, rotation: 90 }).querySelector('.lbl-barcode-text')).toBeNull()
+    expect(draw({ ...barcode, rotation: 90 }).querySelector('.lbl-barcode-text')?.textContent).toBe(values.trackingNumber)
     expect(draw({ ...barcode, rotation: 90, barcodeText: true }).querySelector('.lbl-barcode-text')).not.toBeNull()
     expect(draw({ ...barcode, barcodeText: false }).querySelector('.lbl-barcode-text')).toBeNull()
   })
@@ -154,5 +154,46 @@ describe('shipping label settings keep older designs', () => {
     expect(shippingLabelLayoutIssues(sticker, { width: 100, height: 100 }, { trackingNumber: values.trackingNumber })).toEqual([])
     // It survives the settings' own normalizing unchanged.
     expect(normalizeShippingLabelSettings(defaultShippingLabelSettings).layout.sticker).toEqual(sticker)
+  })
+})
+
+describe('shipping label barcodes', () => {
+  const sticker = defaultShippingLabelSettings
+  const drawSticker = () => {
+    act(() => root.render(<ShippingLabelSurface settings={sticker} format="sticker" values={values} />))
+    return Array.from(container.querySelectorAll<HTMLElement>('.lbl-barcode'))
+  }
+  // The bars read back from the drawn path: runs of modules, the way a scanner sees the symbol.
+  const readModules = (barcode: HTMLElement) => {
+    const modules = Number(barcode.querySelector('svg')!.getAttribute('viewBox')!.split(' ')[2])
+    const bars = Array<boolean>(modules).fill(false)
+    for (const match of barcode.querySelector('path')!.getAttribute('d')!.matchAll(/M(\d+) 0h(\d+)/g)) for (let at = Number(match[1]); at < Number(match[1]) + Number(match[2]); at++) bars[at] = true
+    return bars
+  }
+
+  it('the upright and the turned barcode both print their value, with the same module width and the quiet zones', () => {
+    const [top, side] = drawSticker()
+    expect(drawSticker()).toHaveLength(2)
+    for (const barcode of [top, side]) {
+      expect(barcode.querySelector('.lbl-barcode-text')?.textContent).toBe(values.trackingNumber)
+      const bars = readModules(barcode)
+      expect(bars).toEqual([...Array<boolean>(shippingLabelQuietZoneModules).fill(false), ...code128Modules(values.trackingNumber), ...Array<boolean>(shippingLabelQuietZoneModules).fill(false)])
+      expect(barcode.querySelector('svg')!.style.width).toContain('var(--lbl-module')
+    }
+    const widths = [top, side].map(barcode => barcode.querySelector('svg')!.style.width)
+    expect(widths[0]).toBe(widths[1])
+    const moduleMm = parseFloat(container.querySelector<HTMLElement>('.lbl-sheet')!.style.getPropertyValue('--lbl-module'))
+    // fits the tightest block (the turned one, 49 mm), scannable, never stretched past the cap
+    expect(moduleMm).toBeGreaterThanOrEqual(shippingLabelMinimumModuleMm)
+    expect(moduleMm).toBeLessThanOrEqual(shippingLabelMaximumModuleMm)
+    expect(moduleMm * readModules(top).length).toBeLessThanOrEqual(49 - 3)
+  })
+
+  it('a lone barcode is drawn at its natural width, not stretched to its block', () => {
+    const block: ShippingLabelBlock = { id: 'b', kind: 'trackingBarcode', title: 'Takip Barkodu', fields: ['trackingNumber'], align: 'center', text: '', position: { x: 3, y: 2, width: 94, height: 17 } }
+    expect(shippingLabelModuleMm([block], { width: 100, height: 100 }, () => values.trackingNumber)).toBe(shippingLabelMaximumModuleMm)
+    expect(shippingLabelModuleMm([block], { width: 100, height: 100 }, () => undefined)).toBeNull()
+    // a narrow block scales it down, uniformly, to what fits
+    expect(shippingLabelModuleMm([{ ...block, position: { ...block.position!, width: 30 } }], { width: 100, height: 100 }, () => values.trackingNumber)).toBeCloseTo((30 - 3) / (code128Modules(values.trackingNumber).length + 20), 5)
   })
 })

@@ -65,6 +65,24 @@ export function barcodeModuleWidthMm(value: string, blockWidthMm: number) {
   return Math.max(0, blockWidthMm - shippingLabelBlockPaddingMm * 2) / modules
 }
 
+// The widest a bar (module) is drawn: 0.45 mm is about four printer dots, bars past it add width and no scan reliability.
+export const shippingLabelMaximumModuleMm = 0.45
+
+// One module width for every barcode on a label, so the bars of an upright and a turned barcode are equally thick: the
+// widest that fits the tightest barcode block, never above shippingLabelMaximumModuleMm (a barcode is never stretched to
+// fill its block, it is drawn at its natural width and centred). Null when the layout has no barcode with a value.
+export function shippingLabelModuleMm(layout: ShippingLabelBlock[], size: { width: number; height: number }, valueFor: (field: 'trackingNumber' | 'packageNumber') => string | undefined): number | null {
+  let module = Infinity
+  for (const block of layout) {
+    const field = block.kind === 'trackingBarcode' ? 'trackingNumber' : block.kind === 'packageBarcode' ? 'packageNumber' : null
+    if (!field || !block.fields.includes(field) || !block.position) continue
+    const value = valueFor(field)
+    if (!value) continue
+    module = Math.min(module, barcodeModuleWidthMm(value, block.position.width / 100 * size.width))
+  }
+  return Number.isFinite(module) ? Math.min(module, shippingLabelMaximumModuleMm) : null
+}
+
 export type ShippingLabelLayoutIssue =
   | { kind: 'overlap'; blockIds: [string, string] }
   | { kind: 'narrowBarcode'; blockId: string; moduleMm: number }
