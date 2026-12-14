@@ -5,8 +5,28 @@ using static MarketplaceHub.Worker.WorkerJobDispatch;
 
 namespace MarketplaceHub.Worker;
 
-internal sealed partial class Worker
+// Class split W5: the run of a leased job, taken out of the Worker: the quota hand-back before the run (through LaneRuntime, which
+// keeps the parks), the run with its log scope, timeout, lease heartbeat and shutdown rules (a write finishes, anything else goes
+// back to the queue; a long write is handed over), the outcome written with retries while the lease is held, the learned quota
+// buckets and the bucket owners written beside the slot. A singleton in DI (WorkerRegistration) over the root services and the one
+// lane runtime, so the hand-over delay and the bucket owner gate are one per process, as they were one per Worker. The lanes and
+// the single-job mode call ExecuteLeasedJobAsync; it never calls back into them or into the Worker.
+internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration, WorkerHeartbeat heartbeat, LaneRuntime lanes)
 {
+    // The wait before the hand-over (a test steps it instead of the clock).
+    internal Func<TimeSpan, CancellationToken, Task> ShutdownHandoverDelay { get; set; } = (delay, token) => Task.Delay(delay, token);
+
+    // Queue phase 0: which connection used which quota bucket (the quota card's tenant scope), written only for a pair not
+    // written in the last few hours. The write runs beside the slot, never in it: the slot is released at once whatever the
+    // database does (review of 27 Nov 2026). One write at a time; a pair whose write is skipped (another is running, or the
+    // worker is stopping) stays due and goes with a later job. A failure is logged once and never touches the job.
+    private readonly SemaphoreSlim bucketOwnerWrites = new(1, 1);
+
+    // Waits between completion attempts: about one and a half minutes in all, inside the two-minute lease
+    // the heartbeat keeps renewing.
+    internal static readonly TimeSpan[] CompletionRetryDelays =
+        [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15)];
+
     // lane: the lane that leased the job (its queue wait is recorded once the job really runs, never for a park).
     internal async Task ExecuteLeasedJobAsync(LeasedJob job, CancellationToken stoppingToken, string? lane = null)
     {

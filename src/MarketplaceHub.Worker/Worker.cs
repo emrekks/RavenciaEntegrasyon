@@ -24,20 +24,6 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
 
     private readonly string? singleJobType = string.IsNullOrWhiteSpace(configuration["Worker:SingleJobType"]) ? null : configuration["Worker:SingleJobType"]!.Trim();
 
-    // The wait before the hand-over (a test steps it instead of the clock).
-    internal Func<TimeSpan, CancellationToken, Task> ShutdownHandoverDelay { get; set; } = (delay, token) => Task.Delay(delay, token);
-
-    // Queue phase 0: which connection used which quota bucket (the quota card's tenant scope), written only for a pair not
-    // written in the last few hours. The write runs beside the slot, never in it: the slot is released at once whatever the
-    // database does (review of 27 Nov 2026). One write at a time; a pair whose write is skipped (another is running, or the
-    // worker is stopping) stays due and goes with a later job. A failure is logged once and never touches the job.
-    private readonly SemaphoreSlim bucketOwnerWrites = new(1, 1);
-
-    // Waits between completion attempts: about one and a half minutes in all, inside the two-minute lease
-    // the heartbeat keeps renewing.
-    internal static readonly TimeSpan[] CompletionRetryDelays =
-        [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15)];
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (singleJobIdText is not null && singleJobId is null)
