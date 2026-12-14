@@ -9,9 +9,10 @@ namespace MarketplaceHub.Application.Tests;
 // the marketplace processor gives it and how that runner's answer is read. Written against the dispatch before it became one
 // table, and kept unchanged after: a new constant that is not listed here, or a type whose runner or path moves, turns it red.
 //   Class          its own IJobHandler class; the class's result is the job's result.
-//   Direct         a run handler's JobExecutionResult is the job's result.
-//   DirectThenBool a platform-dependent direct step first; when it answers nothing, the run handler's true/false.
-//   Bool           the run handler's true/false: false ends Blocked F3_JOB_REJECTED (no retry), the job type named.
+//   Direct         a run handler's JobExecutionResult is the job's result. Until 13 Dec 2026 (ARC-006) many types ran on a
+//                  "Bool" path (the handler's true/false, false ending Blocked F3_JOB_REJECTED) or "DirectThenBool" (a
+//                  Trendyol-only direct step first); they moved to Direct with their outcomes unchanged
+//                  (RunHandlerOutcomeGoldenPostgreSqlTests).
 //   None           not a job type: the worker has no route for it (Dead UNSUPPORTED_JOB_TYPE).
 public sealed class MarketplaceJobDispatchCharacterizationTests
 {
@@ -41,54 +42,54 @@ public sealed class MarketplaceJobDispatchCharacterizationTests
         [MarketplaceJobTypes.ListingLookup] = "Direct:ListingVerificationRunHandler",
         [MarketplaceJobTypes.MarketplaceComparison] = "Direct:MarketplaceComparisonRunHandler",
 
-        [MarketplaceJobTypes.OrderReconciliation] = "DirectThenBool:OrderReadRunHandler",
-        [MarketplaceJobTypes.OrderInvoiceReconciliation] = "DirectThenBool:OrderInvoiceReconciliationRunHandler",
-        [MarketplaceJobTypes.TrendyolOrderCargoInfoReconciliation] = "DirectThenBool:TrendyolCargoInfoRunHandler",
+        [MarketplaceJobTypes.OrderReconciliation] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.OrderInvoiceReconciliation] = "Direct:OrderInvoiceReconciliationRunHandler",
+        [MarketplaceJobTypes.TrendyolOrderCargoInfoReconciliation] = "Direct:TrendyolCargoInfoRunHandler",
 
-        [MarketplaceJobTypes.ConnectionTest] = "Bool:ConnectionTestRunHandler",
-        [MarketplaceJobTypes.ShopifyConnectionTest] = "Bool:ConnectionTestRunHandler",
-        [MarketplaceJobTypes.HepsiburadaConnectionTest] = "Bool:ConnectionTestRunHandler",
-        [MarketplaceJobTypes.N11ConnectionTest] = "Bool:ConnectionTestRunHandler",
-        [MarketplaceJobTypes.PazaramaConnectionTest] = "Bool:ConnectionTestRunHandler",
-        [MarketplaceJobTypes.PttAvmConnectionTest] = "Bool:ConnectionTestRunHandler",
-        [MarketplaceJobTypes.ReferenceSync] = "Bool:ReferenceSyncRunHandler",
-        [MarketplaceJobTypes.HepsiburadaReferenceSync] = "Bool:ReferenceSyncRunHandler",
-        [MarketplaceJobTypes.N11ReferenceSync] = "Bool:ReferenceSyncRunHandler",
-        [MarketplaceJobTypes.PazaramaReferenceSync] = "Bool:ReferenceSyncRunHandler",
-        [MarketplaceJobTypes.PttAvmReferenceSync] = "Bool:ReferenceSyncRunHandler",
-        [MarketplaceJobTypes.OrderSync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.ShopifyOrderSync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.HepsiburadaOrderSync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.N11OrderSync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.PazaramaOrderSync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.PttAvmOrderSync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.OrderRecoverySync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.ShopifyOrderRecoverySync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.HepsiburadaOrderRecoverySync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.N11OrderRecoverySync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.PazaramaOrderRecoverySync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.PttAvmOrderRecoverySync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.OrderStatusSync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.ShopifyOrderStatusSync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.HepsiburadaOrderStatusSync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.PazaramaOrderStatusSync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.PttAvmOrderStatusSync] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.ShopifyOrderReconciliation] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation] = "Bool:OrderInvoiceReconciliationRunHandler",
-        [MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation] = "Bool:OrderInvoiceReconciliationRunHandler",
-        [MarketplaceJobTypes.ProductSync] = "Bool:ProductSyncRunHandler",
-        [MarketplaceJobTypes.ShopifyProductSync] = "Bool:ProductSyncRunHandler",
-        [MarketplaceJobTypes.HepsiburadaProductSync] = "Bool:ProductSyncRunHandler",
-        [MarketplaceJobTypes.ReturnSync] = "Bool:ReturnReadRunHandler",
-        [MarketplaceJobTypes.HepsiburadaReturnSync] = "Bool:ReturnReadRunHandler",
-        [MarketplaceJobTypes.ReturnStatusSync] = "Bool:ReturnReadRunHandler",
-        [MarketplaceJobTypes.ReturnReconciliation] = "Bool:ReturnReadRunHandler",
-        [MarketplaceJobTypes.CatalogStructureImport] = "Bool:CatalogStructureImportRunHandler",
-        [MarketplaceJobTypes.WebhookIngest] = "Bool:WebhookIngestRunHandler",
-        [MarketplaceJobTypes.ShopifyWebhookIngest] = "Bool:WebhookIngestRunHandler",
-        [MarketplaceJobTypes.HepsiburadaWebhookIngest] = "Bool:WebhookIngestRunHandler",
-        [MarketplaceJobTypes.ShipmentAction] = "Bool:ActionJobRunHandler",
-        [MarketplaceJobTypes.ReturnAction] = "Bool:ActionJobRunHandler",
+        [MarketplaceJobTypes.ConnectionTest] = "Direct:ConnectionTestRunHandler",
+        [MarketplaceJobTypes.ShopifyConnectionTest] = "Direct:ConnectionTestRunHandler",
+        [MarketplaceJobTypes.HepsiburadaConnectionTest] = "Direct:ConnectionTestRunHandler",
+        [MarketplaceJobTypes.N11ConnectionTest] = "Direct:ConnectionTestRunHandler",
+        [MarketplaceJobTypes.PazaramaConnectionTest] = "Direct:ConnectionTestRunHandler",
+        [MarketplaceJobTypes.PttAvmConnectionTest] = "Direct:ConnectionTestRunHandler",
+        [MarketplaceJobTypes.ReferenceSync] = "Direct:ReferenceSyncRunHandler",
+        [MarketplaceJobTypes.HepsiburadaReferenceSync] = "Direct:ReferenceSyncRunHandler",
+        [MarketplaceJobTypes.N11ReferenceSync] = "Direct:ReferenceSyncRunHandler",
+        [MarketplaceJobTypes.PazaramaReferenceSync] = "Direct:ReferenceSyncRunHandler",
+        [MarketplaceJobTypes.PttAvmReferenceSync] = "Direct:ReferenceSyncRunHandler",
+        [MarketplaceJobTypes.OrderSync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.ShopifyOrderSync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.HepsiburadaOrderSync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.N11OrderSync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.PazaramaOrderSync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.PttAvmOrderSync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.OrderRecoverySync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.ShopifyOrderRecoverySync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.HepsiburadaOrderRecoverySync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.N11OrderRecoverySync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.PazaramaOrderRecoverySync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.PttAvmOrderRecoverySync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.OrderStatusSync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.ShopifyOrderStatusSync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.HepsiburadaOrderStatusSync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.PazaramaOrderStatusSync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.PttAvmOrderStatusSync] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.ShopifyOrderReconciliation] = "Direct:OrderReadRunHandler",
+        [MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation] = "Direct:OrderInvoiceReconciliationRunHandler",
+        [MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation] = "Direct:OrderInvoiceReconciliationRunHandler",
+        [MarketplaceJobTypes.ProductSync] = "Direct:ProductSyncRunHandler",
+        [MarketplaceJobTypes.ShopifyProductSync] = "Direct:ProductSyncRunHandler",
+        [MarketplaceJobTypes.HepsiburadaProductSync] = "Direct:ProductSyncRunHandler",
+        [MarketplaceJobTypes.ReturnSync] = "Direct:ReturnReadRunHandler",
+        [MarketplaceJobTypes.HepsiburadaReturnSync] = "Direct:ReturnReadRunHandler",
+        [MarketplaceJobTypes.ReturnStatusSync] = "Direct:ReturnReadRunHandler",
+        [MarketplaceJobTypes.ReturnReconciliation] = "Direct:ReturnReadRunHandler",
+        [MarketplaceJobTypes.CatalogStructureImport] = "Direct:CatalogStructureImportRunHandler",
+        [MarketplaceJobTypes.WebhookIngest] = "Direct:WebhookIngestRunHandler",
+        [MarketplaceJobTypes.ShopifyWebhookIngest] = "Direct:WebhookIngestRunHandler",
+        [MarketplaceJobTypes.HepsiburadaWebhookIngest] = "Direct:WebhookIngestRunHandler",
+        [MarketplaceJobTypes.ShipmentAction] = "Direct:ActionJobRunHandler",
+        [MarketplaceJobTypes.ReturnAction] = "Direct:ActionJobRunHandler",
     };
 
     private static readonly IJobHandler[] Classes = [.. typeof(MarketplaceJobProcessor).Assembly.GetTypes()
@@ -109,9 +110,7 @@ public sealed class MarketplaceJobDispatchCharacterizationTests
     {
         var classes = Classes.Where(handler => handler.Handles(jobType)).Select(handler => handler.GetType().Name).ToList();
         if (classes.Count > 0) return "Class:" + string.Join("+", classes);
-        var direct = MarketplaceJobProcessor.DirectDispatchJobTypes.Contains(jobType);
-        var boolPath = MarketplaceJobProcessor.BoolDispatchJobTypes.Contains(jobType);
-        var kind = (direct, boolPath) switch { (true, true) => "DirectThenBool", (true, false) => "Direct", (false, true) => "Bool", _ => "None" };
+        var kind = MarketplaceJobProcessor.DirectDispatchJobTypes.Contains(jobType) ? "Direct" : "None";
         var runners = Processor.RunJobHandlers.Where(handler => handler.JobTypes.Contains(jobType)).Select(handler => handler.GetType().Name).ToList();
         return runners.Count == 0 ? kind : kind + ":" + string.Join("+", runners);
     }
@@ -131,14 +130,14 @@ public sealed class MarketplaceJobDispatchCharacterizationTests
     public void TheListNamesOnlyJobTypeConstants() =>
         Assert.Equal(Constants().Order(StringComparer.Ordinal), Expected.Keys.Order(StringComparer.Ordinal));
 
-    // A type the processor has no runner for, and the false of a bool runner, end the same way: Blocked F3_JOB_REJECTED, the
-    // job type named; Blocked is final (no retry).
+    // A type the processor has no runner for, and a service method's "not done" without a named reason, end the same way:
+    // Blocked F3_JOB_REJECTED, the job type named; Blocked is final (no retry).
     [Theory]
     [InlineData("NOT_A_JOB_TYPE")]
     [InlineData(MarketplaceJobTypes.OrderSync)]
     public void TheRefusalIsBlockedF3NamingTheType(string jobType)
     {
-        var refusal = MarketplaceJobProcessor.BoolPathRejected(jobType);
+        var refusal = MarketplaceJobProcessor.GenericRefusal(jobType);
         Assert.Equal(JobCompletionKind.Blocked, refusal.Kind);
         Assert.False(refusal.Succeeded);
         Assert.Equal("F3_JOB_REJECTED", refusal.ErrorCode);
