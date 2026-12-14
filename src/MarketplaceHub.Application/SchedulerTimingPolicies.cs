@@ -63,7 +63,7 @@ public static class ReferenceReadSchedulePolicy
     public static long Bucket(DateTimeOffset slot) => slot.ToUnixTimeSeconds() / 86_400;
 }
 
-// A worker start used to queue every policy that fell due while it was down in one pass (Worker.RecoverAtStartupAsync), so
+// A worker start used to queue every policy that fell due while it was down in one pass (SchedulerLeaderLoops.RecoverAtStartupAsync), so
 // a deploy started all the background reads in the same second. The background reads among them (priority above the hot
 // lane, not an order read, not an invoice job or a write) are spread over the next few minutes at a stable offset per
 // connection and job type. Order reads, webhook ingest, user-started jobs, invoice jobs and price/stock writes start at once.

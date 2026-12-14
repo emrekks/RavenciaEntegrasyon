@@ -8,12 +8,19 @@ namespace MarketplaceHub.Worker;
 // Big job 4, F1: the scheduler and the upkeep loops run on the scheduler leader only (SchedulerLeadership: a PostgreSQL session
 // advisory lock). Every worker still leases and runs jobs, watches its health, reaps leases and listens for notifications.
 // Worker:Leadership:Enabled=false (or a database that is not PostgreSQL) gives this worker the loops without a lock, as before.
+// Class split W4: the leadership, the startup recovery and the scheduler's own two loops, taken out of the Worker. A singleton
+// in DI (WorkerRegistration) over the root services, like the Worker that holds it, so its state (the election, whether the
+// startup recovery ran, the hourly policy pass, the due recheck signal) is one per process as it was one per Worker. The
+// Worker lists the loops (Worker.SchedulerLoops) and starts them through RunSchedulerLeadershipAsync.
 internal sealed class SchedulerLeaderLoops(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration, IHostApplicationLifetime applicationLifetime, WorkerHeartbeat heartbeat)
 {
     private readonly TimeSpan schedulerScanInterval = TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Worker:SchedulerScanSeconds", 10), 1, 30));
 
     // Asks the due-time wake to read the next due moment again (a scheduler pass enqueued jobs).
     private readonly JobWakeSignal dueRecheck = new();
+
+    // The Worker's due-time wake waits on it (Worker.RunDueJobWakeAsync).
+    internal JobWakeSignal DueRecheck => dueRecheck;
 
     private readonly SchedulerLeadershipSettings leadershipSettings = SchedulerLeadershipSettings.From(configuration);
     private SchedulerLeadership? leadership;
@@ -52,7 +59,7 @@ internal sealed class SchedulerLeaderLoops(IServiceScopeFactory scopeFactory, IL
 
     // Startup: the recovery (reap, policy upkeep, first scheduling pass) is the leader's. A worker that is not the leader yet leaves it
     // to the worker that is, and does it itself, once, when it takes the lock over (SchedulerLeadership.RunAsync's onAcquired).
-    private async Task RecoverAtStartupAsLeaderAsync(CancellationToken cancellationToken)
+    internal async Task RecoverAtStartupAsLeaderAsync(CancellationToken cancellationToken)
     {
         var election = await LeadershipAsync();
         if (election is not null)
@@ -98,7 +105,7 @@ internal sealed class SchedulerLeaderLoops(IServiceScopeFactory scopeFactory, IL
         }
     }
 
-    private async Task RunSchedulerLeadershipAsync(IReadOnlyList<Func<CancellationToken, Task>> scheduled, CancellationToken stoppingToken)
+    internal async Task RunSchedulerLeadershipAsync(IReadOnlyList<Func<CancellationToken, Task>> scheduled, CancellationToken stoppingToken)
     {
         try
         {
@@ -125,7 +132,7 @@ internal sealed class SchedulerLeaderLoops(IServiceScopeFactory scopeFactory, IL
         }
     }
 
-    private async Task RunSchedulerAsync(CancellationToken stoppingToken)
+    internal async Task RunSchedulerAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -145,7 +152,7 @@ internal sealed class SchedulerLeaderLoops(IServiceScopeFactory scopeFactory, IL
     // The policy passes (default upgrades, switching off product and write automation) do not need to run
     // every scheduler tick: they run every five minutes, the default upgrades once an hour. The startup
     // recovery runs them all once before the first scheduling pass.
-    private Task RunPolicyMaintenanceAsync(CancellationToken stoppingToken)
+    internal Task RunPolicyMaintenanceAsync(CancellationToken stoppingToken)
     {
         return RunPeriodicAsync(null, TimeSpan.FromMinutes(5), async token =>
         {

@@ -16,7 +16,7 @@ belgede tutulmaz, çünkü her yayında değişir: `/prod-logs status` (api, wor
 
 - **Ekran adları** panelde yazdığı gibidir (ör. **İşlem Takibi**, **Verileri Sıfırla**). Bir ad kalın yazılmışsa ekranda
   birebir o yazı vardır.
-- **Kaynak referansları** dosya adı ve **sembol adıyla** verilir: `Worker.Scheduler.cs` › `RunSchedulerAsync` (sınıf › yöntem),
+- **Kaynak referansları** dosya adı ve **sembol adıyla** verilir: `SchedulerLeaderLoops.cs` › `RunSchedulerAsync` (sınıf › yöntem),
   `fast-deploy.sh` › "Migration rehearsal" bloğu. Satır numarası yazılmaz, çünkü kod her gün değişir ve numara kayar
   (denetim OPS-015). Dosyalar `src/` altındadır ve adıyla bulunur; adı birden çok yerde geçen dosyada klasör de yazılır:
   `operations/pages.tsx`, `invoicing/pages.tsx`. `deploy/…`, `docs/…`, `.github/…` depo köküne göredir.
@@ -431,7 +431,7 @@ Pazaryerine Yazma sekmesindedir.
 ### 2.3 Akışların sıklığı
 _Son doğrulama: 9 Aralık 2026._
 
-**Nasıl çalışır.** Worker 10 sn'de bir zamanı gelen akışlara bakar (`Worker.Scheduler.cs` › `RunSchedulerAsync`; aralık `Worker:SchedulerScanSeconds`, varsayılan 10). Bir akış "zamanı geldi"
+**Nasıl çalışır.** Worker 10 sn'de bir zamanı gelen akışlara bakar (`SchedulerLeaderLoops.cs` › `RunSchedulerAsync`; aralık `Worker:SchedulerScanSeconds`, varsayılan 10). Bir akış "zamanı geldi"
 sayılır: son kuyruğa koyma + Kontrol Sıklığı + o akışın sabit kayması (jitter, 0..n sn) ≤ şimdi
 (`ScheduledJobProducer.cs` › `IsDue`). Yalnız `ACTIVE` ya da `VERIFIED` bağlantılar ve **Otomatik Çalışma** açık akışlar
 kuyruğa girer; ilk veri çekimi sürerken o bağlantıya zamanlanmış iş üretilmez (`ScheduledJobProducer.cs` › `EnqueueDueAsync`).
@@ -2441,7 +2441,7 @@ _Son doğrulama: 9 Aralık 2026._
 | **Sunucu** | Hostinger KVM 4, `187.126.24.163`, gece gündüz açık. Kök disk 193 GB (canlı: %15 dolu, 8 Aralık 2026 `/prod-logs host`). | canlı |
 | **Caddy** (`marketplacehub-caddy-1`) | HTTPS ucu (`panel.ravencia.com`), TLS, sıkıştırma, güvenlik başlıkları. `/health/live` herkese açık; `/health/ready` ve `/health/queues` yalnız sunucunun kendi ağından. Webhook ve herkese açık fatura bağlantıları erişim günlüğüne yazılmaz. | `deploy/caddy/Caddyfile.production` › `@webhook`, `@public_documents`, `@health_private_only` |
 | **API** (`marketplacehub-api-1`) | Panelin arka ucu; webhook alır; ekranları anında yeniler (SignalR); saatlik kalıntı temizliği burada çalışır. | `OperationsRealtimeBroadcaster.cs` › `OperationsRealtimeBroadcaster`; `PurgedFileRetentionService.cs` › `PurgedFileRetentionService` |
-| **Worker** (`marketplacehub-worker-1`) | İşleri kiralar ve çalıştırır; zamanlayıcı, kira toplayıcı, saklama döngüleri (zamanlayıcı ve bakım döngüleri yalnız zamanlayıcı liderinde, aşağıya bakın). | `Worker.cs` › `ExecuteAsync`, `AddSupportLoops`; `Worker.Leadership.cs` › `AddSchedulerLoops` |
+| **Worker** (`marketplacehub-worker-1`) | İşleri kiralar ve çalıştırır; zamanlayıcı, kira toplayıcı, saklama döngüleri (zamanlayıcı ve bakım döngüleri yalnız zamanlayıcı liderinde, aşağıya bakın). | `Worker.cs` › `ExecuteAsync`, `AddSupportLoops`; `Worker.Scheduler.cs` › `AddSchedulerLoops` |
 | **PostgreSQL 18.6** (`marketplacehub-postgres-1`) | Tek veritabanı; en çok 150 bağlantı. İş kilitleri ve kota kovaları da burada. | `deploy/compose/compose.yaml` › `postgres` servisi, `max_connections=150` |
 | **migrate** / **backup** | Her deploy'da bir kez çalışan şema göçü konteyneri; yalnız yedek alırken çalışan konteyner. | `deploy/scripts/fast-deploy.sh` › `migrate`; `deploy/compose/compose.yaml` › `migrate` ve `backup` servisleri |
 
@@ -2469,7 +2469,7 @@ boştur, o worker hep liderdir ve eskisi gibi çalışır.
   sayacı sıfırlanmaz, günlük iş hemen yeniden tetiklenmez; süreç yeniden başlarsa bellek sıfırlanır, eskisi gibi). Süre aşımına
   uğramayan bir döngü yüzünden yeniden liderlik engellenmez (`Worker:Leadership:StopGraceSeconds`, varsayılan 20 sn sonra bırakılır).
   Veritabanına hiç ulaşılamıyorsa her deneme kısa sürer ve her `RetrySeconds`'ta tekrarlanır; zamanlama hiçbir yolda kalıcı olarak
-  durmaz. Bir döngü hiç başlatılamazsa (okuyamadığı bir ayar: yapılandırma hatası) worker eskisi gibi hata ile durur (`Worker.Leadership.cs` ›
+  durmaz. Bir döngü hiç başlatılamazsa (okuyamadığı bir ayar: yapılandırma hatası) worker eskisi gibi hata ile durur (`SchedulerLeaderLoops.cs` ›
   `RunSchedulerLeadershipAsync`): sonsuz yeniden deneme yerine açılışta görünür hata tercih edildi.
 - Açılış toparlaması (süresi dolan kiraları toplama, politika bakımı, ilk zamanlama turu) lider olan worker'ındır; lider olmayan
   worker açılışta atlar ve kilidi devraldığında bir kez yapar. Kapanışta lider kilidi kendisi bırakır (`pg_advisory_unlock`).

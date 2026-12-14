@@ -5,13 +5,14 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Worker;
 
 internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration, IHostApplicationLifetime applicationLifetime,
-    WorkerHeartbeat heartbeat, WorkerUpkeepLoops upkeep) : BackgroundService
+    WorkerHeartbeat heartbeat, WorkerUpkeepLoops upkeep, SchedulerLeaderLoops leaderLoops) : BackgroundService
 {
     // The lanes (and the job types each takes) are defined in WorkerLanes, shared with the queue metrics.
     internal static readonly string[] OrderStatusLaneJobTypes = [.. MarketplaceHub.Infrastructure.Jobs.WorkerLanes.OrderStatusJobTypes];
 
     private readonly WorkerHeartbeat heartbeat = heartbeat;
     private readonly WorkerUpkeepLoops upkeep = upkeep;
+    private readonly SchedulerLeaderLoops leaderLoops = leaderLoops;
 
     private readonly int hotPriorityCeiling = Math.Clamp(configuration.GetValue("Worker:HotPriorityCeiling", 2), 0, 5);
 
@@ -34,6 +35,9 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
 
     // Queue phase 2: the dispatcher (Worker:LaneModel=dispatcher; null with the other lane models).
     private LaneDispatcher? dispatcher;
+
+    // The scheduler leader's signal that a pass enqueued jobs (SchedulerLeaderLoops owns it): the due-time wake reads again.
+    private readonly JobWakeSignal dueRecheck = leaderLoops.DueRecheck;
 
     private static readonly TimeSpan DueRecheckDebounce = TimeSpan.FromSeconds(1);
 
@@ -112,7 +116,7 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
         if (singleJobType is not null)
             throw new InvalidOperationException("Worker:SingleJobType can only be used together with Worker:SingleJobId.");
 
-        if (schedulerEnabled) await RecoverAtStartupAsLeaderAsync(stoppingToken);
+        if (schedulerEnabled) await leaderLoops.RecoverAtStartupAsLeaderAsync(stoppingToken);
         else heartbeat.Touch();
         await AlignProductModelsAtStartupAsync(stoppingToken);
         // Each lane runs Worker:LaneSlots:<lane> concurrent loops. Slots of one lane lease

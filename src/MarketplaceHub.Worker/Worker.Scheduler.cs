@@ -17,13 +17,13 @@ internal sealed partial class Worker
 
     // The loops of the scheduler leader, by name. Evaluated once, at worker start, as the loops were before. A loop that is not
     // here and not one of the four every worker runs (Worker.AddSupportLoops) is never started: SchedulerLeadershipLoopListTests
-    // pins the list against the Run*Async methods of this class and of WorkerUpkeepLoops.
+    // pins the list against the Run*Async methods of this class, of SchedulerLeaderLoops and of WorkerUpkeepLoops.
     internal List<(string Name, Func<CancellationToken, Task> Run)> SchedulerLoops()
     {
         var scheduled = new List<(string, Func<CancellationToken, Task>)>();
         if (!schedulerEnabled) return scheduled;
-        scheduled.Add((nameof(RunSchedulerAsync), RunSchedulerAsync));
-        scheduled.Add((nameof(RunPolicyMaintenanceAsync), RunPolicyMaintenanceAsync));
+        scheduled.Add((nameof(leaderLoops.RunSchedulerAsync), leaderLoops.RunSchedulerAsync));
+        scheduled.Add((nameof(leaderLoops.RunPolicyMaintenanceAsync), leaderLoops.RunPolicyMaintenanceAsync));
         if (configuration.GetValue("Worker:JobRetention:Enabled", true)) scheduled.Add((nameof(upkeep.RunJobRetentionAsync), upkeep.RunJobRetentionAsync));
         if (configuration.GetValue("Worker:IssueRetention:Enabled", true)) scheduled.Add((nameof(upkeep.RunIssueRetentionAsync), upkeep.RunIssueRetentionAsync));
         if (configuration.GetValue("Worker:IssueSync:Enabled", true)) scheduled.Add((nameof(upkeep.RunIssueSyncAsync), upkeep.RunIssueSyncAsync));
@@ -40,7 +40,7 @@ internal sealed partial class Worker
     private void AddSchedulerLoops(List<Task> loops, CancellationToken stoppingToken)
     {
         if (!schedulerEnabled) return;
-        loops.Add(RunSchedulerLeadershipAsync([.. SchedulerLoops().Select(loop => loop.Run)], stoppingToken));
+        loops.Add(leaderLoops.RunSchedulerLeadershipAsync([.. SchedulerLoops().Select(loop => loop.Run)], stoppingToken));
     }
 
     // Worker lanes step 1: every minute each lane's queue wait is compared with its target; a miss that lasts opens the lane's

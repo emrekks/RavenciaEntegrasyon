@@ -32,8 +32,8 @@ public sealed class SchedulerLeadershipLoopListTests
     public void EveryRunLoopOfTheWorkerIsEitherTheLeadersOrOneEveryWorkerRuns()
     {
         // A new Run*Async loop that is wired in neither list would never start (or would start on every worker): this fails until it is placed.
-        // The upkeep loops live in WorkerUpkeepLoops (class split W1); the worker lists them as its own.
-        var declared = new[] { typeof(WorkerService), typeof(MarketplaceHub.Worker.WorkerUpkeepLoops) }.SelectMany(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+        // The upkeep loops live in WorkerUpkeepLoops (class split W1), the scheduler's own two in SchedulerLeaderLoops (W4); the worker lists them as its own.
+        var declared = new[] { typeof(WorkerService), typeof(MarketplaceHub.Worker.WorkerUpkeepLoops), typeof(MarketplaceHub.Worker.SchedulerLeaderLoops) }.SelectMany(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
             .Where(method => method.Name.StartsWith("Run", StringComparison.Ordinal) && method.Name.EndsWith("Async", StringComparison.Ordinal)
                 && !method.IsStatic && method.ReturnType == typeof(Task)
                 && method.GetParameters() is [{ ParameterType: var only }] && only == typeof(CancellationToken)))
