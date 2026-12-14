@@ -103,6 +103,23 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         else Assert.True(consulted > 0, $"{scenario}: no offer was decided from the model");
     }
 
+    // F2 slice 3: every platform deciding from the model. Each scenario sends and stores byte for byte what its golden holds, and
+    // every scenario with an automatic build really ran the model path (an offer decided by the model or fallen back to legacy).
+    [PostgreSqlTheory]
+    [MemberData(nameof(Scenarios))]
+    public async Task AScenarioSendsAndStoresTheSameThingsWithEveryPlatformDecidingFromTheModel(string scenario)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var deciding = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = AllPlatforms };
+        World w;
+        using (OfferWriteShadow.Use(deciding)) w = await Scenario(scenario);
+        await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
+        Assert.Equal((0L, 0L, 0L, 0L), (deciding.MirrorFailures, deciding.DecisionReadFailures, deciding.DecisionNoCode, deciding.DecisionAccepted));
+        var consulted = deciding.DecidedByModel + deciding.DecisionFellBack;
+        if (WithoutAutomaticDecision.Contains(scenario)) Assert.Equal(0L, consulted);
+        else Assert.True(consulted > 0, $"{scenario}: no offer was decided from the model");
+    }
+
     // F2 slice 2: with both acceptable reasons accepted on every platform, every scenario but AcceptanceLeavesOut sends nothing less:
     // its golden holds byte for byte (Trendyol's 15-minute repeat refusal and the scheduled price guard among them) and no offer
     // is left out by an accepted reason.
@@ -128,10 +145,16 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
     private static readonly string[] AcceptanceLeavesOut = ["trendyol-poll-outcomes", "hepsiburada-depot-and-contract"];
 
     public static TheoryData<string> ScenariosAcceptanceLeavesAlone => new(ScenarioNames.Except(AcceptanceLeavesOut));
-
     private static readonly HashSet<string> AllPlatforms = new(StringComparer.Ordinal)
     {
         PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.N11, PlatformCodes.Pazarama, PlatformCodes.PttAvm, PlatformCodes.Shopify
+    };
+
+    // Scenarios with no automatic send decision (resends, sends from the panel, a batch withdrawn before its build): filled from the run.
+    private static readonly HashSet<string> WithoutAutomaticDecision = new(StringComparer.Ordinal)
+    {
+        "trendyol-full-batch-withdrawn", "trendyol-repeat-request", "trendyol-resend-guard", "trendyol-resend-rebuilt", "trendyol-resend-waits-for-orders",
+        "hepsiburada-stage-manual", "hepsiburada-stage-manual-writes-on"
     };
 
     private Task<World> Scenario(string scenario) => scenario switch

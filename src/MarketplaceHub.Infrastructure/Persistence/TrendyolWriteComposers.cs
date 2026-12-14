@@ -502,7 +502,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             // queues nothing; it goes with the variant's next stock or price send.
             var priceHash = StandardPriceHash(listPrice, salePrice, row.Offer.PriceVersion);
             observations?.Desired(row.Offer, row.Barcode.Trim(), desired, inventory.ProjectionVersion, priceHash);
-            if (!force && row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion) continue;
+            if (!force && !model.LineDue(row.Offer, row.Barcode.Trim(), desired, !(row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion), isTrendyol)) continue;
             var barcode = row.Barcode.Trim();
             var firstPriceHeld = FirstPriceHeld(row.Offer, barcode);
             var quantityOmitted = false;
@@ -684,6 +684,8 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         var lines = new List<PriceInventoryPushLine>();
         var settled = new List<SettledOffer>();
         var cards = await CardPanelPricesAsync(tenantId, rows.Select(row => row.Variant.ProductId), cancellationToken);
+        var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, PlatformCodes.N11, rows.Select(row => (row.Offer, row.Inventory)),
+            (offer, inventory) => offer.LastPriceHash == N11PriceHash(offer) && offer.LastStockProjectionVersion == inventory.ProjectionVersion, this, cancellationToken);
         foreach (var row in rows.Where(row => row.Inventory is not null))
         {
             if (N11OfferRefused(row.Offer))
@@ -702,7 +704,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             var quantity = desired.Quantity;
             var priceHash = N11PriceHash(row.Offer);
             observations?.Desired(row.Offer, row.StockCode.Trim(), desired, row.Inventory!.ProjectionVersion, priceHash);
-            if (!force && row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == row.Inventory.ProjectionVersion) continue;
+            if (!force && !model.LineDue(row.Offer, row.StockCode.Trim(), desired, !(row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == row.Inventory.ProjectionVersion))) continue;
             // n11depom keeps and ships the stock of a SKU it stores: n11 takes the price only, so a stock change alone has
             // nothing to send.
             var depot = row.Depot == true;
@@ -782,6 +784,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             .Where(row => row.Inventory is not null && (force && resendPrice || row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion
                 || row.Offer.LastPriceHash != PazaramaPriceInventoryRules.PriceHash(PazaramaPrices(row.Offer).ListPrice, PazaramaPrices(row.Offer).SalePrice, row.Offer.PriceVersion)))
             .Select(row => row.Offer.Id).Distinct().ToArray(), cancellationToken);
+        var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, PlatformCodes.Pazarama, rows.Select(row => (row.Offer, row.Inventory)), null, this, cancellationToken);
         foreach (var row in rows.Where(row => row.Inventory is not null))
         {
             var (storedList, storedSale) = PazaramaPrices(row.Offer);
@@ -813,7 +816,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
                     false, true));
                 continue;
             }
-            if (!priceChanged && !stockChanged) continue;
+            if (!model.LineDue(row.Offer, barcode, desired, priceChanged || stockChanged)) continue;
             // Owner rule of 18 Nov 2026: the price in force goes with every stock change (Pazarama's price request beside
             // its stock request, from the same line), with one documented exception: Pazarama refuses a price equal to the
             // value it holds ("A price or stock equal to the current value is refused", marketplace-docs/pazarama.md), and one
@@ -955,6 +958,8 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
                 .Where(x => x.TenantId == tenantId && productIds.Contains(x.Id) && x.Status == ProductStatus.Draft)
                 .Select(x => x.Id).ToListAsync(cancellationToken))
             .ToHashSet();
+        var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, PlatformCodes.PttAvm, rows.Select(row => (row.Offer, row.Inventory)),
+            (offer, inventory) => offer.LastPriceHash == PttAvmPriceHash(offer) && offer.LastStockProjectionVersion == inventory.ProjectionVersion, this, cancellationToken);
         foreach (var group in rows.Where(row => row.Inventory is not null).GroupBy(row => PttProductCode(row.Variant.ProductId, row.Variant.ModelCode) ?? $"panel:{row.Variant.ProductId:N}"))
         {
             // A resend sends only the PTT AVM products that hold one of its variants, each whole (with its price in force: PTT
@@ -1007,7 +1012,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
                 var priceHash = PttAvmPriceHash(row.Offer);
                 observations?.Desired(row.Offer, code, desired, row.Inventory!.ProjectionVersion, priceHash);
                 var priceChanged = row.Offer.LastPriceHash != priceHash;
-                var changed = resend is not null || priceChanged || row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion;
+                var changed = model.LineDue(row.Offer, code, desired, resend is not null || priceChanged || row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion);
                 // UpdateProductsStockPrice takes no stock without a price (PriceWithVAT is required). Owner rule of 18 Nov
                 // 2026: the price in force goes with every stock change, not the price PTT AVM last confirmed (which may have
                 // been changed by hand there); the panel is the source.

@@ -1,4 +1,5 @@
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Pazarama;
 using MarketplaceHub.Infrastructure.Persistence;
 using Xunit;
 
@@ -64,6 +65,47 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
         var parsed = OfferWriteDecision.ParseAccepted(value);
         Assert.Equal((accepted, ignored), (parsed.Accepted.Count, parsed.Ignored.Count));
         Assert.All(parsed.Accepted, reason => Assert.Contains(reason, OfferWriteDecision.AcceptableReasons));
+    }
+
+    public static TheoryData<string> LinePlatforms => new() { "HEPSIBURADA", "SHOPIFY", "N11", "PAZARAMA", "PTTAVM" };
+
+    // The build's own price mark per platform (the real hash function its mark check compares with).
+    private static string LinePriceHash(string platform, ChannelOffer offer) => platform switch
+    {
+        "N11" => PriceInventoryComposer.N11PriceHash(offer),
+        "PTTAVM" => PriceInventoryComposer.PttAvmPriceHash(offer),
+        "PAZARAMA" => PazaramaPriceInventoryRules.PriceHash(PriceInventoryComposer.PazaramaPrices(offer).ListPrice, PriceInventoryComposer.PazaramaPrices(offer).SalePrice, offer.PriceVersion),
+        _ => PriceInventoryComposer.StandardPriceHash(offer)
+    };
+
+    [Theory]
+    [MemberData(nameof(LinePlatforms))]
+    public void A_line_platform_sends_exactly_the_legacy_lines_and_the_models_answer_where_legacy_is_consistent(string platform)
+    {
+        var byModel = 0;
+        foreach (var c in Cases())
+        {
+            var offer = Offer(c);
+            // The marks as the build reads them: a current price mark is the platform's own hash of the offer.
+            if (c.PriceMark == Mark.Current) offer.LastPriceHash = LinePriceHash(platform, offer);
+            var legacyDue = !(offer.LastPriceHash == LinePriceHash(platform, offer) && offer.LastStockProjectionVersion == ProjectionVersion);
+            var desired = Desired(c);
+            var row = Row(c, offer, desired);
+            var choice = OfferWriteModelDecider.DecideLine(row, c.Model == ModelState.Unreadable, offer, c.Code, desired, legacyDue);
+            if (string.IsNullOrWhiteSpace(c.Code)) { Assert.Equal(default, choice.Fields); continue; }
+            Assert.True(choice.Fields.Stock == legacyDue, $"{platform} {c}: used {choice.Fields.Stock}, legacy {legacyDue}");
+            if (choice.FromModel) { byModel++; continue; }
+            // A due line on a consistent record whose model is synced goes by the model (a price not in force aside: the line still
+            // goes for its stock mark there, the model has no price lane to send).
+            if (legacyDue && c.Model is ModelState.Synced or ModelState.ConfirmedByModel && Consistent(c) && c.PriceKnown)
+                Assert.Fail($"{platform} {c}: consistent and synced, yet {choice.Cause}");
+            // With both reasons accepted a line goes no more only where the model holds both lanes idle for them.
+            var acceptedChoice = OfferWriteModelDecider.DecideLine(row, c.Model == ModelState.Unreadable, offer, c.Code, desired, legacyDue, Both);
+            Assert.True(!acceptedChoice.Fields.Stock || legacyDue, c.ToString());
+            if (acceptedChoice.Fields.Stock != legacyDue) Assert.StartsWith(OfferWriteDecision.AcceptedPrefix, acceptedChoice.Cause, StringComparison.Ordinal);
+            Assert.Equal(legacyDue, OfferWriteModelDecider.DecideLine(row, false, offer, c.Code, desired, legacyDue, Both, barred: true).Fields.Stock);
+        }
+        Assert.True(byModel > 1_000, $"{platform}: {byModel} decided by the model");
     }
 
     // Slice 2's measured counterparts. A repeat of the same values: the model absorbs a line only when every field it carries is
