@@ -65,3 +65,22 @@ export function adjustedPrices(current: { listPrice?: number | null; salePrice?:
   }
   return { ok: true, list, sale }
 }
+
+// Before Uygula (owner, 15 Dec 2026): an adjustment that would more than double a selected variant's price, or cut it by
+// more than half, is named in step 2 (a percent typed as an amount — "500" left from Değeri Yaz — is caught here). In the
+// words of the save's price-jump lines (price-jump.ts); it warns, it never stops Uygula.
+const money = (value: number) => value.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+export function adjustmentWarnings(operation: Exclude<PriceOperation, 'SET'>, by: { list: number | null; sale: number | null }, prices: ReadonlyArray<{ key: string; listPrice?: number | null; salePrice?: number | null }>): string[] {
+  const rises: Array<{ key: string; before: number; after: number }> = []
+  const drops: Array<{ key: string; before: number; after: number }> = []
+  for (const price of prices) {
+    for (const [amount, before] of [[by.sale, price.salePrice], [by.list, price.listPrice ?? price.salePrice]] as const) {
+      if (amount == null || before == null || !(before > 0)) continue
+      const after = adjustPrice(before, operation, amount)
+      if (after > before * 2) rises.push({ key: price.key, before, after })
+      else if (after < before / 2) drops.push({ key: price.key, before, after })
+    }
+  }
+  const line = (changes: typeof rises, text: string) => changes.length ? `${new Set(changes.map(change => change.key)).size} Varyantın Fiyatı ${text}: ${money(changes[0].before)} → ${money(changes[0].after)}` : null
+  return [line(rises, 'İki Katından Fazla Artacak'), line(drops, 'Yarıdan Fazla Düşecek')].filter((text): text is string => text != null)
+}

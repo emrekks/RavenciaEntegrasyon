@@ -16,7 +16,7 @@ import { priceJumps } from '../price-jump'
 import { quickEditVariantItems, quickStockCellValue, type SavedStock } from './quick-edit-products'
 import { applyQuickEditDraft, quickEditDraftValues, type QuickEditDraftChange, type QuickEditDraftRow, type QuickEditDraftValues } from './quick-edit-draft'
 import { PanelSelect, type PanelSelectOption } from '../../../shared/PanelSelect'
-import { adjustedPrices, isPercentOperation, priceOperationOptions, readAdjustment, type PriceOperation } from './quick-price-adjust'
+import { adjustedPrices, adjustmentWarnings, isPercentOperation, priceOperationOptions, readAdjustment, type PriceOperation } from './quick-price-adjust'
 import { PlatformSquareMark } from '../../../shared/platform-square-mark'
 import { savePriceCells, type PriceCellDraft } from './quick-edit-price-save'
 import { QuickEditColorRows, buildMatrix, colorRowsLayout, type MatrixLine } from './QuickEditColorRows'
@@ -384,7 +384,9 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     for (const [key, value, original] of nextPrice) { setPriceDraft(key, value, original); clearRowError(`p:${key}`) }
     const filled = nextStock.length + nextPrice.length
     const defaultedNote = saleDefaulted.length && list != null && !adjusting ? ` Satış fiyatı girilmediği için ${saleDefaulted.length} varyantın satış fiyatı liste fiyatına (${formatMoney(list, saleDefaulted[0].currency)}) eşitlendi; kontrol edin.` : ''
-    if (failures.length) { setNotice(`Başarısız: ${bulkEditSummary(targetIds.length, failures)}${filled ? ` ${filled} hücre taslak oldu.` : ''}${defaultedNote}`); return }
+    // A sale price refused for passing the list price, in the Satış Fiyatı value: one line saying how to move both.
+    const listHint = activeTab?.field === 'sale' && showListPrice && failures.some(failure => failure.message.includes('liste fiyatı satış fiyatından küçük olamaz')) ? ' Liste fiyatı da değişsin istiyorsanız Değer olarak “Satış ve Liste Fiyatı”nı seçin.' : ''
+    if (failures.length) { setNotice(`Başarısız: ${bulkEditSummary(targetIds.length, failures)}${listHint}${filled ? ` ${filled} hücre taslak oldu.` : ''}${defaultedNote}`); return }
     setNotice(`${filled} hücre taslak oldu; hiçbir şey kaydedilmedi. Kaydetmek için alttaki çubuktaki Kaydet’e basın.${defaultedNote}`)
   }
   // Kaydet (after its confirmation line): the drafts of the table written at once. Stock goes as an absolute value against
@@ -507,8 +509,24 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const valueBand = activeTab ? <>{activeChannel && <PlatformSquareMark code={connections.find(connection => connection.id === activeChannel.id)?.platformCode} name={activeChannel.label} size="sm" />}{activeDraftChannel && <PlatformSquareMark code={activeDraftChannel.platformCode} name={activeDraftChannel.name} size="sm" />}{activeChannel ? `${activeChannel.label} · ` : activeDraftChannel ? `${activeDraftChannel.name} · ` : ''}{valueHeading}</> : null
   const priceField = (label: string, value: string, set: (value: string) => void, className?: string) => <label className={`rr-fld${className ? ` ${className}` : ''}`}><small>{label}</small><input className="rr-in rr-num" type="text" inputMode="decimal" autoComplete="off" value={value} onChange={event => set(event.target.value)} placeholder="Değiştirme" aria-label={label} /></label>
   // A price is written as typed (Değeri Yaz) or moved by a percent or an amount from each variant's own value; the field says which unit it takes.
-  const operationField = valueKind === 'stock' || valueKind === 'cost' || draft ? null : <label className="rr-fld rr-qe-f200"><small>İşlem</small><PanelSelect ariaLabel="İşlem" value={priceOperation} onChange={value => { setNotice(''); setPriceOperation(value) }} options={priceOperationOptions.map(option => ({ value: option.value, label: option.label }))} /></label>
+  const operationField = valueKind === 'stock' || valueKind === 'cost' || draft ? null : <label className="rr-fld rr-qe-f200"><small>İşlem</small><PanelSelect ariaLabel="İşlem" value={priceOperation} onChange={value => { setNotice(''); setPriceOperation(value); setSalePrice(''); setListPrice(''); window.setTimeout(() => document.querySelector<HTMLInputElement>('.rr-qe-modal .rr-qe-applyrow input.rr-in')?.focus(), 0) }} options={priceOperationOptions.map(option => ({ value: option.value, label: option.label }))} /></label>
   const unit = !draft && isPercentOperation(priceOperation) ? '(%)' : '(₺)'
+  // An adjustment that would more than double a selected price or cut it by more than half is named before Uygula (a warning only).
+  const adjustNotes = (() => {
+    if (draft || stepValue !== 'price' || priceOperation === 'SET') return []
+    const sale = readAdjustment(priceOperation, salePrice); const list = showListPrice ? readAdjustment(priceOperation, listPrice) : { ok: true as const, value: null }
+    if (!sale.ok || !list.ok || (sale.value == null && list.value == null)) return []
+    const column = priceColumns.find(candidate => candidate.id === priceConnectionId)
+    const prices = targetIds.flatMap(id => {
+      const item = itemById.get(id)
+      if (!item || !column) return []
+      const key = priceKey(id, column.id); const entry = priceDrafts.get(key)
+      const shown = quickInlinePrices(column.id, item.variant, item.product)
+      const current = entry ? draftedPrices(livePriceDraft(key, entry).value, shown) : shown
+      return current ? [{ key: id, ...current }] : []
+    })
+    return adjustmentWarnings(priceOperation, { sale: sale.value, list: list.value }, prices)
+  })()
   const valueFields = valueKind === 'stock' ? null : valueKind === 'cost' ? priceField(valueHeading, costAmount, setCostAmount, 'rr-qe-f140')
     : valueKind === 'both' ? <>{operationField}{priceField(`Satış Fiyatı ${unit}`, salePrice, setSalePrice, 'rr-qe-f140')}{priceField(`Liste Fiyatı ${unit}`, listPrice, setListPrice, 'rr-qe-f140')}</>
       : <>{operationField}{valueKind === 'list' ? priceField(`Liste Fiyatı ${unit}`, listPrice, setListPrice, 'rr-qe-f140') : priceField(valueHeading.replace('(₺)', unit), salePrice, setSalePrice, 'rr-qe-f140')}</>
@@ -645,6 +663,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
         {/* One value at a time, the one named above the sizes: its field (a stock change takes an action and an amount). */}
         {draft ? <div className="rr-dgrid rr-qe-row" style={{ '--qe-cols': valueKind === 'stock' ? 2 : 1 } as CSSProperties}>{valueKind === 'stock' ? stockFields : valueFields}</div>
           : <div className="rr-qe-applyrow">{valueKind === 'stock' ? stockFields : valueFields}<span className="rr-note rr-qe-scope" title={activeSelection.length ? `${activeSelection.length} seçili varyanta` : `Seçim yok: ${targetIds.length} varyantın tümüne`}>{activeSelection.length ? <><b>{activeSelection.length} seçili</b> varyanta</> : <>Seçim yok: <b>{targetIds.length} varyantın</b> tümüne</>}</span><button type="submit" className="rr-btn rr-qe-apply" disabled={saving || !targetIds.length || !canApply} title="Değeri tablodaki hücrelere taslak olarak yazar; kaydetmez.">Uygula</button></div>}
+        {adjustNotes.map(text => <div key={text} className="rv-draftbar-warn" role="alert">{text}</div>)}
       </section>
       {/* The slot is always there (a result line appearing or going away must not move the boxes or resize the window). */}
       <div className="rr-qe-notice">{notice && <div className={`rr-callout${notice.startsWith('Başarısız:') ? ' rr-danger' : ''}`} role={notice.startsWith('Başarısız:') ? 'alert' : 'status'} title={notice}><RrIcon name={notice.startsWith('Başarısız:') ? 'alert' : 'info'} /><span>{notice}</span></div>}</div>

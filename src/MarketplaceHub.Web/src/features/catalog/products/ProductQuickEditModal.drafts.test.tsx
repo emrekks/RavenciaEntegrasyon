@@ -384,6 +384,44 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
     expect(panelWrites()).toEqual([['/variants/v1/default-prices', 500, 496.13], ['/variants/v2/default-prices', 520, 518.18]])
   })
 
+  it('changing İşlem clears the typed value and puts the cursor in it, so 500 written as a price is never taken as 500 %', async () => {
+    await render('price', [], [priced])
+    await pickValue('Panel', 'Satış')
+    await type(stepField('Satış Fiyatı (₺)'), '500')
+    await operation('Yüzde Artır')
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    const field = stepField('Satış Fiyatı (%)')
+    expect(field.value).toBe('')
+    expect(document.activeElement).toBe(field)
+  })
+
+  it('warns before Uygula when an adjustment would double a price or cut it by more than half, and still applies', async () => {
+    await render('price', [], [priced])
+    await pickValue('Panel', 'Satış')
+    await operation('Yüzde Artır')
+    await type(stepField('Satış Fiyatı (%)'), '150')
+    expect(Array.from(document.body.querySelectorAll('.rr-qe-modal [role="alert"].rv-draftbar-warn')).map(item => item.textContent)).toEqual(['2 Varyantın Fiyatı İki Katından Fazla Artacak: 450,00 → 1.125,00'])
+    await type(stepField('Satış Fiyatı (%)'), '50')
+    expect(document.body.querySelector('.rr-qe-modal .rv-draftbar-warn')).toBeNull()
+    await operation('Tutar Azalt (₺)')
+    await type(stepField('Satış Fiyatı (₺)'), '300')
+    expect(document.body.querySelector('.rr-qe-modal .rv-draftbar-warn')?.textContent).toBe('2 Varyantın Fiyatı Yarıdan Fazla Düşecek: 450,00 → 150,00')
+    await apply()
+    expect([box('SKU-1', 'satış').value, box('SKU-2', 'satış').value]).toEqual(['150,00', '170,00'])
+  })
+
+  it('a sale price refused for passing the list price says once how to move both prices', async () => {
+    await render('price', [], [priced])
+    await pickValue('Panel', 'Satış')
+    await operation('Yüzde Artır')
+    await type(stepField('Satış Fiyatı (%)'), '20')
+    await apply()
+    const notice = document.body.querySelector('.rr-qe-notice')!.textContent!
+    expect(notice).toContain('liste fiyatı satış fiyatından küçük olamaz')
+    expect(notice.match(/Satış ve Liste Fiyatı/g)).toHaveLength(1)
+    expect(notice).toContain('Liste fiyatı da değişsin istiyorsanız Değer olarak “Satış ve Liste Fiyatı”nı seçin.')
+  })
+
   it('Tutar Azalt refuses a cell whose price would reach zero; the others still get theirs', async () => {
     await render('price', [], [priced])
     await pickValue('Panel', 'Satış ve Liste')
