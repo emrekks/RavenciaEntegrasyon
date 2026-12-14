@@ -170,7 +170,6 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         List<InvalidPriceInventoryOffer> invalid, bool holdPrice, bool holdStock, Guid[]? resend, bool resendRideAlong, bool resendPrice = false,
         IReadOnlyCollection<string>? pttAvmPartialAllowed = null)
     {
-        var force = resend is not null;
         var connection = new { PlatformCode = platformCode, ExternalStoreId = externalStoreId };
         // Only a send from the panel for one variant tries a twice-refused code again.
         var variantScoped = variantId is not null && !automatic;
@@ -187,10 +186,94 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             return await BuildN11Async(tenantId, connectionId, cancellationToken, variantId, productScope, variantScoped, automatic, invalid, resend, resendPrice);
         if (string.Equals(connection.PlatformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase))
             return await BuildPazaramaAsync(tenantId, connectionId, cancellationToken, variantId, productScope, variantScoped, automatic, invalid, resend, resendPrice);
+        return await BuildStandardAsync(new(platformCode, externalStoreId, tenantId, connectionId, variantId, productScope, variantScoped, automatic, invalid, holdPrice, holdStock, resend), cancellationToken);
+    }
+
+    // Where a stage of a price/stock build leaves it. Stop(result) ends the build with that result (a refusal, or the build's own
+    // early answer); Continue goes on (with the stage's value where it has one); Skip leaves out the row or product the stage was
+    // given and goes on with the next (a loop's `continue`). All are named, so a stage never stops or goes on by a null or by an
+    // implicit conversion.
+    private enum BuildFlow { Continue, Skip, Stop }
+
+    private readonly struct BuildStage<T>
+    {
+        private BuildStage(BuildFlow flow, T value, ServiceResult<PriceInventoryDraft>? result) => (Flow, Value, Result) = (flow, value, result);
+        public BuildFlow Flow { get; }
+        public T Value { get; }
+        public ServiceResult<PriceInventoryDraft>? Result { get; }
+        public static BuildStage<T> Stop(ServiceResult<PriceInventoryDraft> result) => new(BuildFlow.Stop, default!, result ?? throw new ArgumentNullException(nameof(result)));
+        public static BuildStage<T> Continue(T value) => new(BuildFlow.Continue, value, null);
+    }
+
+    private readonly struct BuildStep
+    {
+        private BuildStep(BuildFlow flow, ServiceResult<PriceInventoryDraft>? result) => (Flow, Result) = (flow, result);
+        public BuildFlow Flow { get; }
+        public ServiceResult<PriceInventoryDraft>? Result { get; }
+        public static BuildStep Stop(ServiceResult<PriceInventoryDraft> result) => new(BuildFlow.Stop, result ?? throw new ArgumentNullException(nameof(result)));
+        public static BuildStep Continue => new(BuildFlow.Continue, null);
+        public static BuildStep Skip => new(BuildFlow.Skip, null);
+    }
+
+    // What a Trendyol, Hepsiburada or Shopify build is asked for.
+    private sealed record StandardScope(string PlatformCode, string ExternalStoreId, Guid TenantId, Guid ConnectionId, Guid? VariantId, Guid[]? ProductScope,
+        bool VariantScoped, bool Automatic, List<InvalidPriceInventoryOffer> Invalid, bool HoldPrice, bool HoldStock, Guid[]? Resend);
+
+    // The rows a Trendyol, Hepsiburada or Shopify build judges, and the stock codes of those without a MAIN stock row.
+    private sealed record StandardRows(List<GenericPriceInventoryRow> Rows, List<string> MissingInventory);
+
+    // What every row of a Trendyol, Hepsiburada or Shopify build is judged with, and the lines and settled offers it gathers.
+    private sealed record StandardRowContext(StandardScope Scope, bool IsHepsiburada, bool IsTrendyol, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> Cards,
+        Dictionary<Guid, string> RefusedPrices, OfferWriteModelDecider Model, List<PriceInventoryPushLine> Lines, List<SettledOffer> Settled);
+
+    // Trendyol, Hepsiburada and Shopify: the rows to send (ReadStandardRowsAsync), each judged by StandardLine in the order read,
+    // then the settled marks and the request.
+    private async Task<ServiceResult<PriceInventoryDraft>> BuildStandardAsync(StandardScope scope, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId, variantScoped) = (scope.TenantId, scope.ConnectionId, scope.VariantScoped);
+        var force = scope.Resend is not null;
+        var connection = new { scope.PlatformCode, scope.ExternalStoreId };
         var (isHepsiburada, isTrendyol) = (string.Equals(connection.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase), string.Equals(connection.PlatformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase));
         // Shopify addresses a variant by its own id (the link id an import stored); the barcode is only the fallback
         // for a variant published from the panel and never imported.
         var isShopify = string.Equals(connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase);
+        var read = await ReadStandardRowsAsync(scope, isHepsiburada, isShopify, cancellationToken);
+        if (read.Flow == BuildFlow.Stop) return read.Result!;
+        var (rows, missingInventory) = read.Value;
+
+        var lines = new List<PriceInventoryPushLine>();
+        var settled = new List<SettledOffer>();
+        var cards = await CardPanelPricesAsync(tenantId, rows.Select(row => row.Variant.ProductId), cancellationToken);
+        // Owner decision of 27 Nov 2026 (TrendyolPriceRefusal): a Trendyol row whose price Trendyol refused goes with its
+        // stock alone while the price to send is the refused one; a send from the panel for that one variant still tries it.
+        var refusedPrices = isTrendyol && !variantScoped ? await TrendyolPriceRefusal.OpenMarksAsync(db, tenantId, connectionId, cancellationToken) : [];
+        var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, connection.PlatformCode, rows.Select(row => (row.Offer, row.Inventory)), OfferWriteModelDecider.MarksCurrent, this, cancellationToken);
+        var context = new StandardRowContext(scope, isHepsiburada, isTrendyol, cards, refusedPrices, model, lines, settled);
+        foreach (var row in rows)
+        {
+            var judged = StandardLine(context, row);
+            if (judged.Flow == BuildFlow.Stop) return judged.Result!;
+        }
+        observations?.Decided(lines, settled.Select(x => x.OfferId), firstPricesHeld);
+        if (!force) await SettleAsync(tenantId, settled, cancellationToken);
+        if (lines.Count == 0) return NoChanges(missingInventory);
+        // Dirty filtering must happen before the provider batch limit. A large
+        // catalog with only a few changed offers is a valid request, while a
+        // larger dirty set is drained deterministically in follow-up passes.
+        lines = lines.Take(isHepsiburada ? HepsiburadaHttpClient.MaxInventoryUploadItems : MaximumBatchSize).ToList();
+        var payload = isHepsiburada
+            ? HepsiburadaPayload(connection.ExternalStoreId, lines)
+            : isShopify
+                ? ShopifyPayload(lines)
+                : TrendyolPayload(lines);
+        return ServiceResult<PriceInventoryDraft>.Ok(new(Hash(payload), payload, lines) { MissingInventorySkus = missingInventory });
+    }
+
+    // The rows of a Trendyol, Hepsiburada or Shopify build: the variants published from the panel (LIVE listing rows), then the
+    // imported ones without listing rows. Stop: nothing to send (every code skipped by its health, no live offer, no stock row).
+    private async Task<BuildStage<StandardRows>> ReadStandardRowsAsync(StandardScope scope, bool isHepsiburada, bool isShopify, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId, variantId, productScope, variantScoped, resend) = (scope.TenantId, scope.ConnectionId, scope.VariantId, scope.ProductScope, scope.VariantScoped, scope.Resend);
         var published = await (from offer in db.ChannelOffers.AsNoTracking()
                                join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
                                join listingState in db.MarketplaceListingStates.AsNoTracking() on new { offer.TenantId, offer.ConnectionId, offer.VariantId } equals new { listingState.TenantId, listingState.ConnectionId, listingState.VariantId }
@@ -254,121 +337,111 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             rows.Add(new(row.Offer, row.Variant, row.Inventory, row.Link.ExternalBarcode ?? (isShopify ? row.Link.ExternalId : row.Link.ExternalSku!), row.Link.ExternalSku, row.Link.ExternalId, true,
                 isShopify ? row.Link.ExternalId : null, row.Link.FulfilledByMarketplace));
         }
-        if (rows.Count == 0 && skippedByHealth > 0) return NoChanges([]);
-        if (rows.Count == 0) return ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "Fiyat-stok gönderimi için LIVE eşleşmiş ya da pazar yerinden çekilmiş varyant ve ACTIVE teklif gerekir.", 422);
+        if (rows.Count == 0 && skippedByHealth > 0) return BuildStage<StandardRows>.Stop(NoChanges([]));
+        if (rows.Count == 0)
+            return BuildStage<StandardRows>.Stop(ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "Fiyat-stok gönderimi için LIVE eşleşmiş ya da pazar yerinden çekilmiş varyant ve ACTIVE teklif gerekir.", 422));
         var missingInventory = rows.Where(row => row.Inventory is null).Select(row => row.Variant.Sku).ToList();
-        if (missingInventory.Count == rows.Count) return MissingInventory(missingInventory);
+        if (missingInventory.Count == rows.Count) return BuildStage<StandardRows>.Stop(MissingInventory(missingInventory));
+        return BuildStage<StandardRows>.Continue(new(rows, missingInventory));
+    }
 
-        var lines = new List<PriceInventoryPushLine>();
-        var settled = new List<SettledOffer>();
-        var cards = await CardPanelPricesAsync(tenantId, rows.Select(row => row.Variant.ProductId), cancellationToken);
-        // Owner decision of 27 Nov 2026 (TrendyolPriceRefusal): a Trendyol row whose price Trendyol refused goes with its
-        // stock alone while the price to send is the refused one; a send from the panel for that one variant still tries it.
-        var refusedPrices = isTrendyol && !variantScoped ? await TrendyolPriceRefusal.OpenMarksAsync(db, tenantId, connectionId, cancellationToken) : [];
-        var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, connection.PlatformCode, rows.Select(row => (row.Offer, row.Inventory)), OfferWriteModelDecider.MarksCurrent, this, cancellationToken);
-        foreach (var row in rows)
+    // One row of a Trendyol, Hepsiburada or Shopify build: a line added, the row settled or left out (Skip), or the build refused
+    // (Stop, a send from the panel only).
+    private BuildStep StandardLine(StandardRowContext context, GenericPriceInventoryRow row)
+    {
+        var (scope, isHepsiburada, isTrendyol, cards, refusedPrices, model, lines, settled) = (context.Scope, context.IsHepsiburada, context.IsTrendyol, context.Cards, context.RefusedPrices, context.Model, context.Lines, context.Settled);
+        var (automatic, invalid, holdPrice, holdStock) = (scope.Automatic, scope.Invalid, scope.HoldPrice, scope.HoldStock);
+        var force = scope.Resend is not null;
+        var connection = new { scope.PlatformCode };
+        if (row.Inventory is not { } inventory) return BuildStep.Skip;
+        var salePrice = OutboundSalePrice(row.Offer);
+        var listPrice = OutboundListPrice(row.Offer);
+        // Trendyol's 0 TL rule (owner, 18 Nov 2026: "0 TL'liler fiyatsız kalsın") is judged on the price in force: an offer
+        // stored at 0 with a saved panel price goes at the panel price; without a price in force it stays out as before.
+        // Hepsiburada and Shopify take the stock alone (below). The values come from the one source (OfferDesiredValues).
+        var desired = OfferDesiredValues.Standard(connection.PlatformCode, row.Offer, row.Variant, cards, inventory, row.FulfilledByMarketplace);
+        var (sendList, sendSale, priceKnown) = (desired.ListPrice, desired.SalePrice, desired.PriceKnown);
+        if (StandardOfferRefused(connection.PlatformCode, row.Offer, row.Variant, cards))
         {
-            if (row.Inventory is not { } inventory) continue;
-            var salePrice = OutboundSalePrice(row.Offer);
-            var listPrice = OutboundListPrice(row.Offer);
-            // Trendyol's 0 TL rule (owner, 18 Nov 2026: "0 TL'liler fiyatsız kalsın") is judged on the price in force: an offer
-            // stored at 0 with a saved panel price goes at the panel price; without a price in force it stays out as before.
-            // Hepsiburada and Shopify take the stock alone (below). The values come from the one source (OfferDesiredValues).
-            var desired = OfferDesiredValues.Standard(connection.PlatformCode, row.Offer, row.Variant, cards, inventory, row.FulfilledByMarketplace);
-            var (sendList, sendSale, priceKnown) = (desired.ListPrice, desired.SalePrice, desired.PriceKnown);
-            if (StandardOfferRefused(connection.PlatformCode, row.Offer, row.Variant, cards))
-            {
-                if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", $"'{row.Variant.Sku}' için TRY ve listPrice >= salePrice > 0 kuralı gerekir.") is { } refused) return refused;
-                continue;
-            }
-            // The merchant SKU is the panel SKU unless Hepsiburada itself reported it (an import read it back).
-            if (isHepsiburada && (string.IsNullOrWhiteSpace(row.MerchantSku) || !row.MarketplaceCodes && !string.Equals(row.MerchantSku, row.Variant.Sku, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(row.HepsiburadaSku)))
-            {
-                if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "HEPSIBURADA_LISTING_LINK_REQUIRED", $"'{row.Variant.Sku}' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir.", 409) is { } refused) return refused;
-                continue;
-            }
-            var quantity = desired.Quantity;
-            // The marks stay the stored offer's (decision B, the baseline, the reconcile scan): a panel price change alone
-            // queues nothing; it goes with the variant's next stock or price send.
-            var priceHash = StandardPriceHash(listPrice, salePrice, row.Offer.PriceVersion);
-            observations?.Desired(row.Offer, row.Barcode.Trim(), desired, inventory.ProjectionVersion, priceHash);
-            if (!force && !model.LineDue(row.Offer, row.Barcode.Trim(), desired, !(row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion), isTrendyol)) continue;
-            var barcode = row.Barcode.Trim();
-            var firstPriceHeld = FirstPriceHeld(row.Offer, barcode);
-            var quantityOmitted = false;
-            var priceOmitted = false;
-            var priceRefused = false;
-            if (isTrendyol)
-            {
-                // Owner rule of 18 Nov 2026: the price in force goes with every stock line, even when it equals the value
-                // Trendyol last confirmed: the marketplace's value may have been changed outside the panel (a campaign set
-                // by hand), and the panel is the source. Only the stock keeps the "what differs from the confirmed value"
-                // rule; a price change without a stock change still goes only when it differs.
-                // A resend carries the stock whatever the marks and the last confirmed value say.
-                var fields = force ? new PriceInventorySendPolicy.SentFields(true, false) : model.TrendyolFields(row.Offer, barcode, desired, priceHash, inventory.ProjectionVersion);
-                // A stock held back ("Platformlarda Güncelle" with the price only) carries no price along with it.
-                var price = priceKnown && (fields.Price || fields.Quantity && !holdStock);
-                // The one exception (27 Nov 2026): the price Trendyol refused stays out while it is still the price to send;
-                // it is held, not settled, so its mark keeps saying the price was not taken.
-                priceRefused = price && refusedPrices.TryGetValue(row.Variant.Id, out var refused)
-                    && refused == TrendyolPriceRefusal.Fingerprint(barcode, priceHash, sendSale, sendList);
-                if (priceRefused) price = false;
-                if (!fields.Quantity && !price)
-                {
-                    // A refused price with no stock change has nothing to send; nothing is settled.
-                    if (!priceRefused && !model.HoldsBack(row.Offer.Id)) settled.Add(new(row.Offer.Id, row.Offer.Version, priceHash, inventory.ProjectionVersion));
-                    continue;
-                }
-                quantityOmitted = !fields.Quantity;
-                priceOmitted = !price;
-            }
-            else if (isHepsiburada && row.FulfilledByMarketplace == true)
-            {
-                // A resend of the stock has nothing to send for a listing whose stock Hepsiburada keeps. A nightly DIFF run's
-                // batch (K-1, resendFulfilledPrice) sends its price alone, whatever the price mark says (the read found it
-                // different); without a price in force there is nothing to send.
-                if (force)
-                {
-                    if (!resendFulfilledPrice || !priceKnown) continue;
-                }
-                // A listing Hepsiburada fulfils (isFulfilledByHB) keeps its stock at Hepsiburada: only the price goes, and a
-                // stock change alone has nothing to send.
-                else if (row.Offer.LastPriceHash == priceHash || !priceKnown) { settled.Add(new(row.Offer.Id, row.Offer.Version, priceHash, inventory.ProjectionVersion)); continue; }
-                quantityOmitted = true;
-            }
-            // Hepsiburada and Shopify (owner rule of 18 Nov 2026): the stock goes with the price in force, one request
-            // (Hepsiburada's listing upload takes both; Shopify writes the price then the stock in the same job, a cut
-            // after the price leaving the line PRICE_ONLY_APPLIED to be sent again). No price in force: the stock alone.
-            else priceOmitted = !priceKnown;
-            // A part the user did not pick is held: left out of the request and not settled, so it still goes later.
-            // A refused price is held the same way: not recorded as sent when the stock-only line is accepted.
-            if (firstPriceHeld && !priceOmitted) firstPricesHeld.Add(row.Variant.Id);
-            var priceHeld = (holdPrice || heldPrices.Contains(row.Variant.Id) || firstPriceHeld) && !priceOmitted || priceRefused;
-            var stockHeld = holdStock && !quantityOmitted;
-            if (priceHeld) priceOmitted = true;
-            if (stockHeld) quantityOmitted = true;
-            if (priceOmitted && quantityOmitted) continue;
-            // The loop shield of the retry pass: a held first price beside a stock already sent has nothing to send. Not
-            // settled, so the price mark keeps saying the price did not go.
-            if (firstPriceHeld && priceHeld && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion) continue;
-            lines.Add(new(row.Variant.Id, row.Offer.Id, barcode, quantity, sendList, sendSale, "TRY", inventory.ProjectionVersion,
-                row.Offer.PriceVersion, priceHash, row.MerchantSku?.Trim(), row.HepsiburadaSku?.Trim(), row.ExternalVariantId?.Trim(),
-                quantityOmitted, priceOmitted, row.Offer.SafetyStock, priceHeld, stockHeld,
-                quantityOmitted ? null : priceRefused ? TrendyolPriceRefusal.StockOnlyNote : !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null));
+            if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", $"'{row.Variant.Sku}' için TRY ve listPrice >= salePrice > 0 kuralı gerekir.") is { } refused) return BuildStep.Stop(refused);
+            return BuildStep.Skip;
         }
-        observations?.Decided(lines, settled.Select(x => x.OfferId), firstPricesHeld);
-        if (!force) await SettleAsync(tenantId, settled, cancellationToken);
-        if (lines.Count == 0) return NoChanges(missingInventory);
-        // Dirty filtering must happen before the provider batch limit. A large
-        // catalog with only a few changed offers is a valid request, while a
-        // larger dirty set is drained deterministically in follow-up passes.
-        lines = lines.Take(isHepsiburada ? HepsiburadaHttpClient.MaxInventoryUploadItems : MaximumBatchSize).ToList();
-        var payload = isHepsiburada
-            ? HepsiburadaPayload(connection.ExternalStoreId, lines)
-            : isShopify
-                ? ShopifyPayload(lines)
-                : TrendyolPayload(lines);
-        return ServiceResult<PriceInventoryDraft>.Ok(new(Hash(payload), payload, lines) { MissingInventorySkus = missingInventory });
+        // The merchant SKU is the panel SKU unless Hepsiburada itself reported it (an import read it back).
+        if (isHepsiburada && (string.IsNullOrWhiteSpace(row.MerchantSku) || !row.MarketplaceCodes && !string.Equals(row.MerchantSku, row.Variant.Sku, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(row.HepsiburadaSku)))
+        {
+            if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "HEPSIBURADA_LISTING_LINK_REQUIRED", $"'{row.Variant.Sku}' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir.", 409) is { } refused)
+                return BuildStep.Stop(refused);
+            return BuildStep.Skip;
+        }
+        var quantity = desired.Quantity;
+        // The marks stay the stored offer's (decision B, the baseline, the reconcile scan): a panel price change alone
+        // queues nothing; it goes with the variant's next stock or price send.
+        var priceHash = StandardPriceHash(listPrice, salePrice, row.Offer.PriceVersion);
+        observations?.Desired(row.Offer, row.Barcode.Trim(), desired, inventory.ProjectionVersion, priceHash);
+        if (!force && !model.LineDue(row.Offer, row.Barcode.Trim(), desired, !(row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion), isTrendyol)) return BuildStep.Skip;
+        var barcode = row.Barcode.Trim();
+        var firstPriceHeld = FirstPriceHeld(row.Offer, barcode);
+        var quantityOmitted = false;
+        var priceOmitted = false;
+        var priceRefused = false;
+        if (isTrendyol)
+        {
+            // Owner rule of 18 Nov 2026: the price in force goes with every stock line, even when it equals the value
+            // Trendyol last confirmed: the marketplace's value may have been changed outside the panel (a campaign set
+            // by hand), and the panel is the source. Only the stock keeps the "what differs from the confirmed value"
+            // rule; a price change without a stock change still goes only when it differs.
+            // A resend carries the stock whatever the marks and the last confirmed value say.
+            var fields = force ? new PriceInventorySendPolicy.SentFields(true, false) : model.TrendyolFields(row.Offer, barcode, desired, priceHash, inventory.ProjectionVersion);
+            // A stock held back ("Platformlarda Güncelle" with the price only) carries no price along with it.
+            var price = priceKnown && (fields.Price || fields.Quantity && !holdStock);
+            // The one exception (27 Nov 2026): the price Trendyol refused stays out while it is still the price to send;
+            // it is held, not settled, so its mark keeps saying the price was not taken.
+            priceRefused = price && refusedPrices.TryGetValue(row.Variant.Id, out var refused)
+                && refused == TrendyolPriceRefusal.Fingerprint(barcode, priceHash, sendSale, sendList);
+            if (priceRefused) price = false;
+            if (!fields.Quantity && !price)
+            {
+                // A refused price with no stock change has nothing to send; nothing is settled.
+                if (!priceRefused && !model.HoldsBack(row.Offer.Id)) settled.Add(new(row.Offer.Id, row.Offer.Version, priceHash, inventory.ProjectionVersion));
+                return BuildStep.Skip;
+            }
+            quantityOmitted = !fields.Quantity;
+            priceOmitted = !price;
+        }
+        else if (isHepsiburada && row.FulfilledByMarketplace == true)
+        {
+            // A resend of the stock has nothing to send for a listing whose stock Hepsiburada keeps. A nightly DIFF run's
+            // batch (K-1, resendFulfilledPrice) sends its price alone, whatever the price mark says (the read found it
+            // different); without a price in force there is nothing to send.
+            if (force)
+            {
+                if (!resendFulfilledPrice || !priceKnown) return BuildStep.Skip;
+            }
+            // A listing Hepsiburada fulfils (isFulfilledByHB) keeps its stock at Hepsiburada: only the price goes, and a
+            // stock change alone has nothing to send.
+            else if (row.Offer.LastPriceHash == priceHash || !priceKnown) { settled.Add(new(row.Offer.Id, row.Offer.Version, priceHash, inventory.ProjectionVersion)); return BuildStep.Skip; }
+            quantityOmitted = true;
+        }
+        // Hepsiburada and Shopify (owner rule of 18 Nov 2026): the stock goes with the price in force, one request
+        // (Hepsiburada's listing upload takes both; Shopify writes the price then the stock in the same job, a cut
+        // after the price leaving the line PRICE_ONLY_APPLIED to be sent again). No price in force: the stock alone.
+        else priceOmitted = !priceKnown;
+        // A part the user did not pick is held: left out of the request and not settled, so it still goes later.
+        // A refused price is held the same way: not recorded as sent when the stock-only line is accepted.
+        if (firstPriceHeld && !priceOmitted) firstPricesHeld.Add(row.Variant.Id);
+        var priceHeld = (holdPrice || heldPrices.Contains(row.Variant.Id) || firstPriceHeld) && !priceOmitted || priceRefused;
+        var stockHeld = holdStock && !quantityOmitted;
+        if (priceHeld) priceOmitted = true;
+        if (stockHeld) quantityOmitted = true;
+        if (priceOmitted && quantityOmitted) return BuildStep.Skip;
+        // The loop shield of the retry pass: a held first price beside a stock already sent has nothing to send. Not
+        // settled, so the price mark keeps saying the price did not go.
+        if (firstPriceHeld && priceHeld && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion) return BuildStep.Skip;
+        lines.Add(new(row.Variant.Id, row.Offer.Id, barcode, quantity, sendList, sendSale, "TRY", inventory.ProjectionVersion,
+            row.Offer.PriceVersion, priceHash, row.MerchantSku?.Trim(), row.HepsiburadaSku?.Trim(), row.ExternalVariantId?.Trim(),
+            quantityOmitted, priceOmitted, row.Offer.SafetyStock, priceHeld, stockHeld,
+            quantityOmitted ? null : priceRefused ? TrendyolPriceRefusal.StockOnlyNote : !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null));
+        return BuildStep.Continue;
     }
 
     // An offer whose new version carries the values the marketplace already holds: its marks move on without a request.
