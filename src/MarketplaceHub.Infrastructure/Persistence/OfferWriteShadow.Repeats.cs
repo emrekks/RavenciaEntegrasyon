@@ -130,10 +130,11 @@ internal sealed partial class OfferWriteShadow
         }, cancellationToken);
     }
 
-    // The values a read saw (stock/sale), for the fingerprint: two different observed values are two rows.
-    private static string SeenValues(NightlyReadRow? read) =>
-        read is null ? "-" : string.Join('/', new[] { MarketplaceComparisonFields.Stock, MarketplaceComparisonFields.SalePrice }
-            .Select(field => read.Cells.FirstOrDefault(cell => cell.Field == field)?.Marketplace?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "-"));
+    // The values a read saw (stock/sale), for the fingerprint: two different observed values are two rows; an unreadable cell is no value.
+    internal static string SeenValues(NightlyReadRow? read) => read is null ? "-" : string.Join('/', new[] { MarketplaceComparisonFields.Stock, MarketplaceComparisonFields.SalePrice }
+        .Select(field => Seen(read, field)?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "-"));
+    // A field's value as the read saw it; null when the read has no such cell or the cell was unreadable (ReconcileDue ignores it too).
+    private static decimal? Seen(NightlyReadRow? read, string field) => read?.Cells.FirstOrDefault(cell => cell.Field == field && cell.Outcome != MarketplaceComparisonOutcomes.Unreadable)?.Marketplace;
 
     // The model's answer for one variant of a reconcile read.
     internal static (bool Sends, string Why) ReconcileDue(NightlyReadRow? read, OfferWriteState? row)
@@ -141,9 +142,8 @@ internal sealed partial class OfferWriteShadow
         if (row is null) return (true, OfferWriteDecision.NoModelRow);
         var stock = StockLane(row);
         var price = PriceLane(row);
-        decimal? Seen(string field) => read?.Cells.FirstOrDefault(cell => cell.Field == field && cell.Outcome != MarketplaceComparisonOutcomes.Unreadable)?.Marketplace;
-        var seenStock = Seen(MarketplaceComparisonFields.Stock);
-        var seenSale = Seen(MarketplaceComparisonFields.SalePrice);
+        var seenStock = Seen(read, MarketplaceComparisonFields.Stock);
+        var seenSale = Seen(read, MarketplaceComparisonFields.SalePrice);
         var readable = read is not null && read.Outcome is MarketplaceComparisonOutcomes.Same or MarketplaceComparisonOutcomes.Different && (seenStock is not null || seenSale is not null);
         if (!readable)
             return OfferWriteStateMachine.NeedsSend(stock, row.Code) || OfferWriteStateMachine.NeedsSend(price, row.Code) ? (true, "UNREAD_LANE_DUE") : (false, "UNREAD_LANE_CONFIRMED");

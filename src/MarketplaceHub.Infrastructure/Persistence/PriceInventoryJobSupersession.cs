@@ -26,8 +26,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - a block of the owner's settings or one a newer job replaced (no problem, OpenJobFailures);
 // - a job whose ExternalEffect record is open or closed UNRESOLVED (the request may or may not have been applied), and one
 //   that ended with an unclear outcome unless its record was closed SUPERSEDED (PriceInventoryEffectSupersession's proof);
-// - a full-stock-reconcile batch while its run may still read the batch's status (it is a run's current batch, or its
-//   connection has a run running or paused).
+// - a full-stock-reconcile batch while its run may still read the batch's status (it is the current batch of a run still
+//   running or paused, or its connection has such a run). A run that has ended (completed, incomplete, cancelled) reads no
+//   batch again, so a batch it still names closes like any other send (a stop before the round read it leaves the name).
 // Idempotent: a closed job is not BLOCKED or DEAD any more. Every query carries the tenant.
 public static class PriceInventoryJobSupersession
 {
@@ -132,7 +133,8 @@ public static class PriceInventoryJobSupersession
             if (jobs.Count == 0) continue;
             var reconcileBusy = await ReconcileBusyAsync(db, tenantId, connectionId, cancellationToken);
             var currentBatches = (await db.FullStockReconcileRuns.AsNoTracking()
-                    .Where(x => x.TenantId == tenantId && x.CurrentJobId != null && ids.Contains(x.CurrentJobId.Value))
+                    .Where(x => x.TenantId == tenantId && x.CurrentJobId != null && ids.Contains(x.CurrentJobId.Value)
+                        && (x.Status == FullStockReconcilePolicy.Running || x.Status == FullStockReconcilePolicy.Paused))
                     .Select(x => x.CurrentJobId!.Value).ToListAsync(cancellationToken))
                 .ToHashSet();
             var keys = jobs.Where(x => x.EffectIdempotencyKey != null).Select(x => x.EffectIdempotencyKey!).Distinct(StringComparer.Ordinal).ToArray();

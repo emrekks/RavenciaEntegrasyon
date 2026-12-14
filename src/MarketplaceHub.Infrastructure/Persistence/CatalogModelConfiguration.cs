@@ -30,7 +30,7 @@ internal static class CatalogModelConfiguration
             entity.HasOne<Brand>().WithMany().HasForeignKey(x => new { x.TenantId, x.BrandId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             // KATALOG-14 D5 step B1 stage 2: every card belongs to a model (its brand's model of its code, or its own "#<card id>"),
             // so FamilyId is NOT NULL in the database (20261127111010_ProductFamilyRequired). A save gives a new card its model
-            // before the insert (ProductModelLinks.GiveNewCardsModels) and every delete removes the cards before their model.
+            // before the insert (ProductModelLinkCapture.GiveNewCardsModels) and every delete removes the cards before their model.
             // KATALOG-15: the key carries the tenant, so a card can only be linked to a model of its own tenant. ON DELETE RESTRICT
             // (20261127170948_ProductFamilyRestrict, B1 review): deleting a model that still has a card is refused with
             // restrict_violation (ProductModelLinks.DeleteModelsWithoutCardsAsync runs such a delete again); EF never nulls
