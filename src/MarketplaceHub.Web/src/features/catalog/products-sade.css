@@ -485,12 +485,11 @@ main .rr.rr-products .rr-ptbl { --rr-pcell: 12px; min-width: 932px; }
 }
 :is(main .rr.rr-products, .rr-layer) .rr-conns-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
-/* Tablets (K1, K2, K6; tablet-catalog.css lays the list out as two cards per row and loads before this file, so these repeat its
-   selectors): a product card needs the phone card's ~340 px. The list is one card wide while two would each be narrower, and the
+/* Tablets (K1, K2, K6; tablet-catalog.css lays the list out as two cards per row and loads before this file, so these out-rank its selectors): a product card needs the phone card's ~340 px. The list is one card wide while two would each be narrower, and the
    filter row keeps the desktop's single line (search, two selects, Temizle / Filtrele) whenever the list is as wide as at 1025 px. */
 @media (min-width: 761px) and (max-width: 1024px) {
   @container rr-productcards (max-width: 699.98px) {
-    html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody { grid-template-columns: minmax(0, 1fr); }
+    html body .app-shell.stitch-shell main section.rr.rr-products .rr-ptbl[class] > tbody { grid-template-columns: minmax(0, 1fr); }
   }
   @container rr-productcards (min-width: 700px) {
     html body .app-shell.stitch-shell main .rr.rr-products .rr-filters.rr-has-sort { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
