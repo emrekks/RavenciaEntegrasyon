@@ -119,10 +119,17 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
         if (schedulerEnabled) await leaderLoops.RecoverAtStartupAsLeaderAsync(stoppingToken);
         else heartbeat.Touch();
         await AlignProductModelsAtStartupAsync(stoppingToken);
-        // Each lane runs Worker:LaneSlots:<lane> concurrent loops. Slots of one lane lease
-        // independently (FOR UPDATE SKIP LOCKED); jobs that collide on the same connection
-        // lock group are deferred without consuming an attempt.
         var loops = new List<Task>();
+        await StartLanesAsync(loops, stoppingToken);
+        AddSupportLoops(loops, stoppingToken);
+        await Task.WhenAll(loops);
+    }
+
+    // The lease loops of the lane model (the dispatcher, or the lanes with their own and borrowing slots), started into loops, then
+    // the startup checks and logs of the lane modes. Each lane runs Worker:LaneSlots:<lane> concurrent loops. Slots of one lane lease
+    // independently (FOR UPDATE SKIP LOCKED); jobs that collide on the same connection lock group are deferred without consuming an attempt.
+    internal async Task StartLanesAsync(List<Task> loops, CancellationToken stoppingToken)
+    {
         if (laneModel.Dispatcher)
         {
             loops.Add(StartDispatcher(stoppingToken, out var dispatcherSlots));
@@ -130,8 +137,6 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
             StartQuotaAwareLeasing();
             StartQuotaAwareWork();
             LogFairnessAndBulkheads();
-            AddSupportLoops(loops, stoppingToken);
-            await Task.WhenAll(loops);
             return;
         }
         var lanes = MarketplaceHub.Infrastructure.Jobs.WorkerLanes.All(hotPriorityCeiling);
@@ -180,8 +185,6 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
         StartQuotaAwareLeasing();
         StartQuotaAwareWork();
         LogFairnessAndBulkheads();
-        AddSupportLoops(loops, stoppingToken);
-        await Task.WhenAll(loops);
     }
 
     // The loops every lane model runs beside its lease loops (watchdog, reaper, notifications, due-time wake, scheduler, upkeep).
