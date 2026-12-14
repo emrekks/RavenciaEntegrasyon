@@ -27,14 +27,14 @@ export function buildMatrix<T>(items: readonly T[], colorKeyOf: (item: T) => str
 }
 
 // The one grid every colour row shares: the colour column is as wide as the longest colour name (at most 168 px), the size
-// label column as wide as the longest size label, then a box (76 px); each size sits in the same column in every row. The
+// label column as wide as the longest size label, then a box (88 px, the width of its price input); each size sits in the same column in every row. The
 // window opens wide enough for all sizes on one line (up to the screen less 32 px); when they do not fit, the rows wrap at
 // the same column everywhere.
 export function colorRowsLayout(rows: readonly MatrixLine[], sizes: readonly string[], barcodeChars = 0) {
   const colorPx = Math.min(168, Math.max(96, Math.max(0, ...rows.map(row => row.label.length)) * 7.5 + 46))
   const labelPx = Math.max(24, Math.max(0, ...sizes.map(size => size.length)) * 8 + 6)
   // The barcode line under a pair (10 px monospace, about 6.2 px a character) is shown whole: a long one widens every cell.
-  const cellPx = Math.max(labelPx + 22 + 6 + 76, Math.ceil(barcodeChars * 6.2) + 2)
+  const cellPx = Math.max(labelPx + 22 + 6 + 88, Math.ceil(barcodeChars * 6.2) + 2)
   // colour column + 18 gap + cells with 12 gaps + the row, list, section and body paddings
   const windowPx = Math.ceil(colorPx + 18 + sizes.length * cellPx + Math.max(0, sizes.length - 1) * 16 + 140)
   return { colorPx, labelPx, cellPx, windowPx }
