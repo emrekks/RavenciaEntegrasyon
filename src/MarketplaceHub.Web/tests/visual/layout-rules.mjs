@@ -49,6 +49,8 @@ export const selectors = {
   ].join(', '),
   /** K4: cards and windows (besides the controls) whose corners must be 7, 12 or 14 px. */
   cards: '.rr-metrics > *, .invoice-reference-metrics > *, .rr-panel, .rr-fcard, .rr-modal, .mpc-card',
+  /** K3: a search field is a bordered label around a borderless input; the label is the 36 px control (its input is 2 px less inside the border). */
+  searchBoxes: '.rv-search-field, .reports-search, .qi-search',
   /** K4 and K14: badges and chips (status badges, tags): corners 7 px or a pill, text at most 12.5 px (a badge with the heading's size or square corners is an unstyled one). */
   badges: '.status-ring, .mpc-status, .rv-badge, [class*="badge"], [class*="chip"]:not(button):not([role="tab"]), [class*="-tag"]',
   badgeMaxFont: 12.5,
@@ -297,7 +299,7 @@ export function auditLayout(cfg) {
   run('K3', () => {
     for (const el of controls) {
       if (el.closest(cfg.controlExempt) || segmentItem(el)) continue
-      const h = el.getBoundingClientRect().height
+      const h = (el.closest(cfg.searchBoxes) ?? el).getBoundingClientRect().height
       if (phone && Math.abs(h - cfg.controlHeight) > tol && Math.abs(h - cfg.touch) > tol) add('K3', el, `telefonda kontrol yüksekliği ${h.toFixed(1)} px; ${cfg.controlHeight} ya da ${cfg.touch} px olmalı`)
       if (!phone && Math.abs(h - cfg.controlHeight) > tol) add('K3', el, `kontrol yüksekliği ${h.toFixed(1)} px ≠ ${cfg.controlHeight} px`)
     }
@@ -450,6 +452,8 @@ export function auditLayout(cfg) {
         const columns = kidsOf(head).map(el => el.getBoundingClientRect())
         const seen = new Set()
         for (const row of [...head.parentElement.querySelectorAll(rowSelector)].filter(shown).slice(0, 300)) {
+          // A card (named grid areas, as the invoice list from a phone to a tablet) has no columns: its head is a row of filter chips, not column titles.
+          if (css(row).gridTemplateAreas !== 'none') continue
           const cells = kidsOf(row)
           if (cells.length !== columns.length) {
             if (!seen.has('count')) { seen.add('count'); add('K11', row, `satırda ${cells.length} hücre var, başlıkta ${columns.length} sütun`) }
