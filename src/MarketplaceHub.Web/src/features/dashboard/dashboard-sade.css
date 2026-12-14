@@ -306,6 +306,10 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-pf-body { grid-template-columns: 1fr; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-pf-chan { padding: 16px 0 0; border-left: 0; border-top: 1px solid var(--rr-line); }
 }
+/* Tablet (761-1024 px): 8 px side padding on the summary cards, so the Toplam Sipariş line ("62 Sipariş | 84 Net Adet") stays on one line (owner, 15 Dec) */
+@media (min-width: 761px) and (max-width: 1024px) {
+:is(main .rr.rr-dashboard, .rr-layer) .rr-kc { padding-inline: 8px; }
+}
 @media (max-width: 760px) {
 :is(main .rr.rr-dashboard, .rr-layer) .rr-kgrid { grid-template-columns: 1fr; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc { border-right: 0; border-bottom: 1px solid var(--rr-line); }
