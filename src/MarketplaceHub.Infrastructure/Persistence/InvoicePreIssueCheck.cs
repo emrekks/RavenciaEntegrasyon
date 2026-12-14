@@ -119,7 +119,14 @@ internal static class InvoicePreIssueCheck
             return "Faturanın KDV, indirim veya KDV hariç tutarı onaylanandan farklı.";
         if (invoiceLines.Count != now.Lines.Count)
             return $"Faturalanacak ürün satırı sayısı onaylanan {invoiceLines.Count} yerine şimdi {now.Lines.Count} (iptal veya iade edilen ya da eklenen satır).";
-        foreach (var (stored, current) in invoiceLines.Zip(now.Lines))
+        // Paired by order line, not by position (owner 15 Dec 2026: new drafts list their lines in the marketplace's order,
+        // drafts stored before in id order): both sides sorted by OrderLineId, so a line missing, added or moved to another
+        // order line still meets a line of another order line ("satırlar farklı"), and an amount swapped between two lines
+        // meets its own line's amount. Stable sorts: lines of the same order line (never two on a draft) keep their order.
+        // A stored line without an order line (none on a draft) comes last and is compared by its fields only, as before.
+        var storedByKey = invoiceLines.OrderBy(line => line.OrderLineId is null ? 1 : 0).ThenBy(line => line.OrderLineId ?? Guid.Empty).ToList();
+        var currentByKey = now.Lines.OrderBy(line => line.OrderLineId).ToList();
+        foreach (var (stored, current) in storedByKey.Zip(currentByKey))
         {
             if (stored.OrderLineId is { } orderLineId && orderLineId != current.OrderLineId)
                 return "Faturalanacak ürün satırları onaylananlardan farklı.";

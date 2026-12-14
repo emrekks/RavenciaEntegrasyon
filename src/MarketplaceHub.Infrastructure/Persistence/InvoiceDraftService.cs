@@ -231,7 +231,7 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         }
         if (!InvoiceAmounts.TryCalculatePackage(sourceLines, packageGrossAmount, packageDiscountAmount, remotePayable, out var amounts, out var calculationError))
             return InvoicingResults.Invalid<InvoiceDetailView>("orderId", calculationError ?? "Fatura kalemleri paket tutarıyla uyuşmuyor.");
-        var lines = amounts!.Lines.Select((line, index) => new InvoiceLine
+        var lines = InvoiceLineArrangement.Computed(amounts!.Lines, allOrderLines).Select((line, index) => new InvoiceLine
         {
             Id = Guid.CreateVersion7(),
             TenantId = tenantId,
