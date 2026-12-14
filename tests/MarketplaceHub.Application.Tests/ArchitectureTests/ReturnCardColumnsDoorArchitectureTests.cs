@@ -114,7 +114,7 @@ public sealed partial class ReturnCardColumnsDoorArchitectureTests
         var code = ArchitectureSource.Files("src").ToDictionary(x => x.File, x => x.Code, StringComparer.Ordinal);
         Assert.Matches(@"\bReturnCardColumns\s*\.\s*RepairAsync\s*\(", code[P + "DatabaseMigrator.cs"]);
         Assert.Matches(@"\bReturnCardColumns\s*\.\s*RepairAsync\s*\(", code["src/MarketplaceHub.Worker/WorkerUpkeepLoops.cs"]);
-        Assert.Matches(@"\bRunReturnCardColumnsRepairAsync\b", code["src/MarketplaceHub.Worker/Worker.Leadership.cs"]);
+        Assert.Matches(@"\bRunReturnCardColumnsRepairAsync\b", code["src/MarketplaceHub.Worker/Worker.Scheduler.cs"]);
     }
 
     [Theory]
