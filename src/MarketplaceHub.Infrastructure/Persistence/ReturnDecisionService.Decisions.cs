@@ -51,11 +51,11 @@ internal sealed partial class ReturnDecisionService
         var normalizedKey = idempotencyKey.Trim();
         if (await PriorInstantDecisionAnswerAsync(tenantId, claimId, normalizedKey, cancellationToken) is { } priorAnswer) return priorAnswer;
         var checkedDecision = await CheckInstantDecisionAsync(tenantId, claimId, expectedVersion, command, correlationId, cancellationToken);
-        if (checkedDecision.Refusal is { } refusal) return refusal;
+        if (checkedDecision.Answer is { } refusal) return refusal;
         var facts = checkedDecision.Value!;
         var (_, _, isHepsiburada, _, _, action, _, _, _, returnLineIds, _, finalizedWith) = facts;
         var plannedStock = await PlanInstantDecisionStockAsync(tenantId, claimId, command, action, returnLineIds, cancellationToken);
-        if (plannedStock.Refusal is { } stockRefusal) return stockRefusal;
+        if (plannedStock.Answer is { } stockRefusal) return stockRefusal;
         var (stockTargets, stockPlan) = plannedStock.Value;
 
         var now = timeProvider.GetUtcNow();
@@ -83,19 +83,31 @@ internal sealed partial class ReturnDecisionService
         db.ReturnDecisions.Add(decision);
 
         var evidence = await ReadInstantDecisionEvidenceAsync(tenantId, claimId, command, decision, now, cancellationToken);
-        if (evidence.Refusal is { } evidenceRefusal) return evidenceRefusal;
+        if (evidence.Answer is { } evidenceRefusal) return evidenceRefusal;
         var sent = await SendInstantDecisionAsync(tenantId, claimId, normalizedKey, correlationId, command, facts, decision, evidence.Value, now, cancellationToken);
-        if (sent.Refusal is { } sendAnswer) return sendAnswer;
+        if (sent.Answer is { } sendAnswer) return sendAnswer;
         var (effect, result, lineIds) = sent.Value;
         if (await SettleInstantDecisionAsync(tenantId, claimId, correlationId, facts, decision, result, effect, stockTargets, cancellationToken) is { } unsettledAnswer) return unsettledAnswer;
         return await ReadBackInstantDecisionAsync(tenantId, claimId, normalizedKey, correlationId, facts, decision, lineIds, cancellationToken);
     }
 
-    // An instant decision's answer: stops on a refusal, or goes on with the value of the stage.
-    private readonly record struct InstantStage<T>(ServiceResult<ReturnDetailView>? Refusal, T Value)
+    // Where a stage of an instant decision leaves it. Stop(answer) ends the decision with that answer: a refusal, but
+    // also an OK one on purpose (the earlier decision read back when the same Idempotency-Key was reserved first, or
+    // the "verifying" answer of an unclear send). Continue(value) goes on with the stage's value. Both are named, so a
+    // stage never stops or goes on by an implicit conversion of whatever it returns.
+    private readonly struct InstantStage<T>
     {
-        public static implicit operator InstantStage<T>(ServiceResult<ReturnDetailView> refusal) => new(refusal, default!);
+        private InstantStage(ServiceResult<ReturnDetailView>? answer, T value) => (Answer, Value) = (answer, value);
+        public ServiceResult<ReturnDetailView>? Answer { get; }
+        public T Value { get; }
+        public static InstantStage<T> Continue(T value) => new(null, value);
+        public static implicit operator InstantStage<T>(InstantStop stop) => new(stop.Answer, default!);
     }
+
+    // The answer an instant decision stops with; only Stop(answer) makes one.
+    private readonly record struct InstantStop(ServiceResult<ReturnDetailView> Answer);
+    private static InstantStop Stop(ServiceResult<ReturnDetailView> answer) => new(answer ?? throw new ArgumentNullException(nameof(answer)));
+    private static InstantStage<T> Continue<T>(T value) => InstantStage<T>.Continue(value);
 
     private sealed record ReturnLineState(Guid Id, string? RawStatus);
 
@@ -123,81 +135,81 @@ internal sealed partial class ReturnDecisionService
     {
         var claim = await db.ReturnClaims.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == claimId
             && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")), cancellationToken);
-        if (claim is null) return NotFound<ReturnDetailView>();
+        if (claim is null) return Stop(NotFound<ReturnDetailView>());
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == claim.ConnectionId).Select(x => x.PlatformCode).SingleAsync(cancellationToken);
         var isHepsiburada = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
         var effectType = isHepsiburada ? "HEPSIBURADA_INSTANT_RETURN_ACTION" : "TRENDYOL_INSTANT_RETURN_ACTION";
-        if (claim.Version != expectedVersion) return Precondition<ReturnDetailView>(claim.Version);
+        if (claim.Version != expectedVersion) return Stop(Precondition<ReturnDetailView>(claim.Version));
         var action = command.Action.Trim().ToUpperInvariant();
         var preApprovalConfirm = action == "PREAPPROVAL_CONFIRM";
         var awaitingPreApproval = isHepsiburada && HepsiburadaReturnActionPolicy.IsAwaitingPreApproval(claim.RawStatus);
-        if (action is not ("APPROVE" or "REJECT") && !preApprovalConfirm) return Invalid<ReturnDetailView>("action", "İade aksiyonu APPROVE, PREAPPROVAL_CONFIRM veya REJECT olmalıdır.");
+        if (action is not ("APPROVE" or "REJECT") && !preApprovalConfirm) return Stop(Invalid<ReturnDetailView>("action", "İade aksiyonu APPROVE, PREAPPROVAL_CONFIRM veya REJECT olmalıdır."));
         if (action == "APPROVE" && ReturnCustomerRequestPolicy.ApprovalBlocked(platformCode, claim.CustomerRequest))
-            return ServiceResult<ReturnDetailView>.Fail(ReturnCustomerRequestPolicy.TrendyolExchangeApproveBlockedCode, ReturnCustomerRequestPolicy.TrendyolExchangeApproveBlockedMessage, 409);
+            return Stop(ServiceResult<ReturnDetailView>.Fail(ReturnCustomerRequestPolicy.TrendyolExchangeApproveBlockedCode, ReturnCustomerRequestPolicy.TrendyolExchangeApproveBlockedMessage, 409));
         var isN11 = IsN11(platformCode);
         var wholeClaim = ReturnDecisionScope.IsWholeClaim(platformCode);
         if (action == "REJECT" && isN11 && N11ReturnDenyRule.Problem(command.ReasonCode, command.Explanation, command.ReturnShipment?.ShipmentCompanyId, command.ReturnShipment?.TrackingNumber) is { } denyProblem)
-            return Invalid<ReturnDetailView>("returnShipment", denyProblem);
-        if (action == "REJECT" && isN11 && command.EvidenceAssetIds is { Count: > 0 }) return Invalid<ReturnDetailView>("evidenceAssetIds", "N11 reddi kanıt dosyası almaz.");
-        if (command.ReturnShipment is not null && !(action == "REJECT" && isN11)) return Invalid<ReturnDetailView>("returnShipment", "Geri gönderim bilgisi yalnız N11 iadesi reddedilirken gönderilir.");
-        if (preApprovalConfirm && !awaitingPreApproval) return ServiceResult<ReturnDetailView>.Fail("HEPSIBURADA_PREAPPROVAL_ACTION_NOT_ALLOWED", "İnceleme için geri gönderim yalnız Hepsiburada AwaitingPreApproval durumunda kullanılabilir.", 409);
+            return Stop(Invalid<ReturnDetailView>("returnShipment", denyProblem));
+        if (action == "REJECT" && isN11 && command.EvidenceAssetIds is { Count: > 0 }) return Stop(Invalid<ReturnDetailView>("evidenceAssetIds", "N11 reddi kanıt dosyası almaz."));
+        if (command.ReturnShipment is not null && !(action == "REJECT" && isN11)) return Stop(Invalid<ReturnDetailView>("returnShipment", "Geri gönderim bilgisi yalnız N11 iadesi reddedilirken gönderilir."));
+        if (preApprovalConfirm && !awaitingPreApproval) return Stop(ServiceResult<ReturnDetailView>.Fail("HEPSIBURADA_PREAPPROVAL_ACTION_NOT_ALLOWED", "İnceleme için geri gönderim yalnız Hepsiburada AwaitingPreApproval durumunda kullanılabilir.", 409));
         if (claim.Status != ReturnClaimStatus.ActionRequired
-            && !(awaitingPreApproval && claim.Status == ReturnClaimStatus.Requested)) return ServiceResult<ReturnDetailView>
-            .Fail("RETURN_ACTION_NOT_ALLOWED", "İade aksiyonu yalnız sağlayıcının aksiyon beklediği durumda kullanılabilir.", 409);
+            && !(awaitingPreApproval && claim.Status == ReturnClaimStatus.Requested)) return Stop(ServiceResult<ReturnDetailView>
+            .Fail("RETURN_ACTION_NOT_ALLOWED", "İade aksiyonu yalnız sağlayıcının aksiyon beklediği durumda kullanılabilir.", 409));
 
         var claimLines = await db.ReturnLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClaimId == claimId).Select(x => new ReturnLineState(x.Id, x.RawStatus)).ToListAsync(cancellationToken);
         var claimLineIds = claimLines.Select(x => x.Id).ToList();
-        if (claimLineIds.Count == 0) return Invalid<ReturnDetailView>("returnLineIds", "İade işleminde en az bir ürün satırı bulunmalıdır.");
+        if (claimLineIds.Count == 0) return Stop(Invalid<ReturnDetailView>("returnLineIds", "İade işleminde en az bir ürün satırı bulunmalıdır."));
         // Lines the marketplace already settled (for example one accepted on Trendyol) are not sent again.
         var actionableLineIds = isHepsiburada ? claimLineIds : claimLines.Where(x => ReturnLineStatusPolicy.IsActionable(x.RawStatus)).Select(x => x.Id).ToList();
-        if (actionableLineIds.Count == 0) return ServiceResult<ReturnDetailView>.Fail("RETURN_ACTION_NOT_ALLOWED", "Bu iadenin işlem bekleyen ürün satırı kalmadı.", 409);
+        if (actionableLineIds.Count == 0) return Stop(ServiceResult<ReturnDetailView>.Fail("RETURN_ACTION_NOT_ALLOWED", "Bu iadenin işlem bekleyen ürün satırı kalmadı.", 409));
         // Only an open decision on the same lines holds this one back; the claim's other lines take their own decision.
         var openDecisionLines = await OpenReturnDecisions(tenantId, claimId, isHepsiburada).Select(x => x.ReturnLineIds).ToListAsync(cancellationToken);
         // Without a selection the decision takes the waiting lines that no open decision covers yet.
         var freeLineIds = isHepsiburada ? actionableLineIds : actionableLineIds.Where(lineId => !openDecisionLines.Any(lineIds => ReturnDecisionLinePolicy.Overlaps(lineIds, [lineId]))).ToList();
         var returnLineIds = command.ReturnLineIds?.Distinct().ToArray() ?? (freeLineIds.Count > 0 ? freeLineIds : actionableLineIds).ToArray();
-        if (returnLineIds.Length == 0 || returnLineIds.Except(claimLineIds).Any()) return Invalid<ReturnDetailView>("returnLineIds", "İşlem yapılacak ürün satırları bu iadeye ait olmalıdır.");
+        if (returnLineIds.Length == 0 || returnLineIds.Except(claimLineIds).Any()) return Stop(Invalid<ReturnDetailView>("returnLineIds", "İşlem yapılacak ürün satırları bu iadeye ait olmalıdır."));
         returnLineIds = returnLineIds.Intersect(actionableLineIds).ToArray();
-        if (returnLineIds.Length == 0) return ServiceResult<ReturnDetailView>.Fail("RETURN_ACTION_NOT_ALLOWED", "Seçilen ürün satırları pazaryerinde zaten sonuçlanmış.", 409);
+        if (returnLineIds.Length == 0) return Stop(ServiceResult<ReturnDetailView>.Fail("RETURN_ACTION_NOT_ALLOWED", "Seçilen ürün satırları pazaryerinde zaten sonuçlanmış.", 409));
         // Hepsiburada and Shopify decide the whole claim (ReturnDecisionScope): a choice of some lines would be sent as
         // the whole claim's decision, so it is refused instead of being recorded as a partial one.
-        if (wholeClaim && returnLineIds.Length != actionableLineIds.Count) return Invalid<ReturnDetailView>("returnLineIds",
-            $"{(isHepsiburada ? "Hepsiburada" : "Shopify")} talep kabul/red işlemi talebin tüm ürün satırlarına uygulanır; kısmi satır seçimi desteklenmez.");
+        if (wholeClaim && returnLineIds.Length != actionableLineIds.Count) return Stop(Invalid<ReturnDetailView>("returnLineIds",
+            $"{(isHepsiburada ? "Hepsiburada" : "Shopify")} talep kabul/red işlemi talebin tüm ürün satırlarına uygulanır; kısmi satır seçimi desteklenmez."));
         var partialLineDecision = returnLineIds.Length < actionableLineIds.Count;
         var finalizedWith = command.FinalizedWith?.Trim();
-        if (isHepsiburada && action == "APPROVE" && finalizedWith is not ("Refund" or "Change")) return Invalid<ReturnDetailView>("finalizedWith", "Hepsiburada talep kabulünde iade veya ürün değişimi seçilmelidir.");
+        if (isHepsiburada && action == "APPROVE" && finalizedWith is not ("Refund" or "Change")) return Stop(Invalid<ReturnDetailView>("finalizedWith", "Hepsiburada talep kabulünde iade veya ürün değişimi seçilmelidir."));
         if (isHepsiburada && action == "APPROVE" && ReturnCustomerRequestPolicy.ExchangeApprovalRefused(claim.CustomerRequest, finalizedWith))
-            return ServiceResult<ReturnDetailView>.Fail(ReturnCustomerRequestPolicy.ExchangeNotRequestedCode, ReturnCustomerRequestPolicy.ExchangeNotRequestedMessage, 409);
-        if ((!isHepsiburada || action != "APPROVE") && !string.IsNullOrWhiteSpace(finalizedWith)) return Invalid<ReturnDetailView>("finalizedWith", "Kabul türü yalnız Hepsiburada talebini kabul ederken gönderilebilir.");
+            return Stop(ServiceResult<ReturnDetailView>.Fail(ReturnCustomerRequestPolicy.ExchangeNotRequestedCode, ReturnCustomerRequestPolicy.ExchangeNotRequestedMessage, 409));
+        if ((!isHepsiburada || action != "APPROVE") && !string.IsNullOrWhiteSpace(finalizedWith)) return Stop(Invalid<ReturnDetailView>("finalizedWith", "Kabul türü yalnız Hepsiburada talebini kabul ederken gönderilebilir."));
         if (isHepsiburada && action == "APPROVE"
-            && string.Equals(claim.ReasonCode, "MissingInvoice", StringComparison.OrdinalIgnoreCase)) return ServiceResult<ReturnDetailView>
-            .Fail("HEPSIBURADA_MISSING_INVOICE_MANUAL", "Eksik fatura taleplerinin kabul işlemi Hepsiburada panelinden yapılmalıdır.", 409);
-        if (openDecisionLines.Any(lineIds => ReturnDecisionLinePolicy.Overlaps(lineIds, returnLineIds))) return ServiceResult<ReturnDetailView>
-            .Fail("RETURN_DECISION_IN_PROGRESS", "Bu iade kararı pazaryerine gönderildi; sonuç kesinleşene kadar yeni bir karar gönderilemez.", 409);
+            && string.Equals(claim.ReasonCode, "MissingInvoice", StringComparison.OrdinalIgnoreCase)) return Stop(ServiceResult<ReturnDetailView>
+            .Fail("HEPSIBURADA_MISSING_INVOICE_MANUAL", "Eksik fatura taleplerinin kabul işlemi Hepsiburada panelinden yapılmalıdır.", 409));
+        if (openDecisionLines.Any(lineIds => ReturnDecisionLinePolicy.Overlaps(lineIds, returnLineIds))) return Stop(ServiceResult<ReturnDetailView>
+            .Fail("RETURN_DECISION_IN_PROGRESS", "Bu iade kararı pazaryerine gönderildi; sonuç kesinleşene kadar yeni bir karar gönderilemez.", 409));
         if (action == "REJECT"
             && (string.IsNullOrWhiteSpace(command.ReasonCode) || string.IsNullOrWhiteSpace(command.Explanation)
-                || command.Explanation.Trim().Length > 500)) return Invalid<ReturnDetailView>("explanation",
-            "REJECT için reasonCode ve en fazla 500 karakter açıklama gerekir.");
+                || command.Explanation.Trim().Length > 500)) return Stop(Invalid<ReturnDetailView>("explanation",
+            "REJECT için reasonCode ve en fazla 500 karakter açıklama gerekir."));
         if (action == "REJECT" && !isHepsiburada && !isN11 && (command.EvidenceAssetIds is null || command.EvidenceAssetIds.Count == 0)
             && RejectEvidenceRequired(command.ReasonCode, await CachedIssueReasonsAsync(tenantId, claim.ConnectionId, correlationId, cancellationToken), platformCode))
-            return Invalid<ReturnDetailView>("evidenceAssetIds", "Seçilen ret nedeni için en az bir kanıt dosyası gerekir.");
+            return Stop(Invalid<ReturnDetailView>("evidenceAssetIds", "Seçilen ret nedeni için en az bir kanıt dosyası gerekir."));
         if (preApprovalConfirm
             && (!string.IsNullOrWhiteSpace(command.FinalizedWith) || !string.IsNullOrWhiteSpace(command.ReasonCode)
                 || !string.IsNullOrWhiteSpace(command.Explanation)
-                || command.EvidenceAssetIds is { Count: > 0 })) return Invalid<ReturnDetailView>("action",
-            "Hepsiburada ön onay incelemesi ek kabul, ret veya kanıt alanı almaz.");
+                || command.EvidenceAssetIds is { Count: > 0 })) return Stop(Invalid<ReturnDetailView>("action",
+            "Hepsiburada ön onay incelemesi ek kabul, ret veya kanıt alanı almaz."));
 
         var stage = await IsStageConnection(tenantId, claim.ConnectionId, cancellationToken);
-        if (!stage && !await IsProductionConnection(tenantId, claim.ConnectionId, cancellationToken)) return ServiceResult<ReturnDetailView>.Fail("ENVIRONMENT_INVALID", "İade işlemi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
-        if (!await WritesEnabled(tenantId, claim.ConnectionId, cancellationToken)) return ServiceResult<ReturnDetailView>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
+        if (!stage && !await IsProductionConnection(tenantId, claim.ConnectionId, cancellationToken)) return Stop(ServiceResult<ReturnDetailView>.Fail("ENVIRONMENT_INVALID", "İade işlemi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422));
+        if (!await WritesEnabled(tenantId, claim.ConnectionId, cancellationToken)) return Stop(ServiceResult<ReturnDetailView>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422));
         if (isHepsiburada && !stage
             && !await Supported(tenantId, claim.ConnectionId, MarketplaceCapabilities.ReturnWrite,
-                cancellationToken)) return ServiceResult<ReturnDetailView>
-            .Fail("CAPABILITY_EVIDENCE_REQUIRED", "Hepsiburada iade talebine yanıt bu mağaza için henüz doğrulanmadı; yanıt gönderilmedi.", 422);
+                cancellationToken)) return Stop(ServiceResult<ReturnDetailView>
+            .Fail("CAPABILITY_EVIDENCE_REQUIRED", "Hepsiburada iade talebine yanıt bu mağaza için henüz doğrulanmadı; yanıt gönderilmedi.", 422));
         if (!await ExternalWritePolicyEnabledAsync(tenantId, claim.ConnectionId, MarketplaceExternalWritePolicies.Return,
-            cancellationToken)) return ServiceResult<ReturnDetailView>
-            .Fail("EXTERNAL_WRITE_POLICY_DISABLED", "İade dış yazma akışı kapalı.", 422);
-        return new(null, new(claim, platformCode, isHepsiburada, isN11, effectType, action, preApprovalConfirm, claimLines, actionableLineIds, returnLineIds, partialLineDecision, finalizedWith));
+            cancellationToken)) return Stop(ServiceResult<ReturnDetailView>
+            .Fail("EXTERNAL_WRITE_POLICY_DISABLED", "İade dış yazma akışı kapalı.", 422));
+        return Continue(new InstantReturnFacts(claim, platformCode, isHepsiburada, isN11, effectType, action, preApprovalConfirm, claimLines, actionableLineIds, returnLineIds, partialLineDecision, finalizedWith));
     }
 
     // "Stoğa ekle": every approved line must already map to a local variant with a MAIN inventory item,
@@ -210,7 +222,7 @@ internal sealed partial class ReturnDecisionService
         var stockPlan = new Dictionary<Guid, decimal?>();
         foreach (var requested in command.StockLines ?? [])
         {
-            if (requested.Quantity <= 0) return Invalid<ReturnDetailView>("stockLines", "Stoğa eklenecek adet sıfırdan büyük olmalıdır.");
+            if (requested.Quantity <= 0) return Stop(Invalid<ReturnDetailView>("stockLines", "Stoğa eklenecek adet sıfırdan büyük olmalıdır."));
             stockPlan[requested.ReturnLineId] = requested.Quantity;
         }
         foreach (var wholeLineId in command.StockLineIds ?? (command.AddToStock ? returnLineIds : []))
@@ -218,8 +230,8 @@ internal sealed partial class ReturnDecisionService
         var stockLineIds = stockPlan.Keys.ToArray();
         if (stockLineIds.Length > 0)
         {
-            if (action != "APPROVE") return Invalid<ReturnDetailView>("addToStock", "Stoğa ekleme yalnız iade kabulünde seçilebilir.");
-            if (stockLineIds.Except(returnLineIds).Any()) return Invalid<ReturnDetailView>("stockLineIds", "Stoğa eklenecek ürünler onaylanan ürünler arasında olmalıdır.");
+            if (action != "APPROVE") return Stop(Invalid<ReturnDetailView>("addToStock", "Stoğa ekleme yalnız iade kabulünde seçilebilir."));
+            if (stockLineIds.Except(returnLineIds).Any()) return Stop(Invalid<ReturnDetailView>("stockLineIds", "Stoğa eklenecek ürünler onaylanan ürünler arasında olmalıdır."));
             var approvedLines = await db.ReturnLines.Where(x => x.TenantId == tenantId && x.ClaimId == claimId && stockLineIds.Contains(x.Id)).ToListAsync(cancellationToken);
             foreach (var approvedLine in approvedLines)
             {
@@ -227,12 +239,12 @@ internal sealed partial class ReturnDecisionService
                 // Only checked here, not tracked: the restock after the marketplace call reads the stock row afresh, so a sale
                 // meanwhile is not a stale version (SIPARIS-STOK-5).
                 var inventoryItem = variantId is null ? null : await db.InventoryItems.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.VariantId == variantId && x.LocationCode == "MAIN", cancellationToken);
-                if (inventoryItem is null) return ServiceResult<ReturnDetailView>.Fail("INVENTORY_MAPPING_REQUIRED", "Seçilen ürünlerden biri yerel varyant ve stok kaydıyla eşleşmiyor; stoğa eklenemez.", 422);
-                if (stockPlan[approvedLine.Id] is { } wantedUnits && wantedUnits > approvedLine.Quantity) return Invalid<ReturnDetailView>("stockLines", "Stoğa eklenecek adet iade satırı adedini aşamaz.");
+                if (inventoryItem is null) return Stop(ServiceResult<ReturnDetailView>.Fail("INVENTORY_MAPPING_REQUIRED", "Seçilen ürünlerden biri yerel varyant ve stok kaydıyla eşleşmiyor; stoğa eklenemez.", 422));
+                if (stockPlan[approvedLine.Id] is { } wantedUnits && wantedUnits > approvedLine.Quantity) return Stop(Invalid<ReturnDetailView>("stockLines", "Stoğa eklenecek adet iade satırı adedini aşamaz."));
                 stockTargets.Add((approvedLine, inventoryItem));
             }
         }
-        return new(null, (stockTargets, stockPlan));
+        return Continue((stockTargets, stockPlan));
     }
 
     // The evidence files of a rejection, checked and read, each recorded with the decision.
@@ -243,19 +255,19 @@ internal sealed partial class ReturnDecisionService
         if (command.EvidenceAssetIds is not null) foreach (var assetId in command.EvidenceAssetIds.Distinct())
         {
             var asset = await db.FileAssets.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == assetId && x.ArchivedAt == null && x.Status == "ACTIVE", cancellationToken);
-            if (asset is null) return ServiceResult<ReturnDetailView>.Fail("EVIDENCE_NOT_FOUND", "İade kanıt dosyası bulunamadı; dosyayı yeniden yükleyin.", 422);
+            if (asset is null) return Stop(ServiceResult<ReturnDetailView>.Fail("EVIDENCE_NOT_FOUND", "İade kanıt dosyası bulunamadı; dosyayı yeniden yükleyin.", 422));
             if (asset.Classification != "RETURN_EVIDENCE" || asset.SizeBytes is <= 0 or > 10 * 1024 * 1024
                 || totalBytes + asset.SizeBytes > 25 * 1024 * 1024
-                || asset.MimeType is not ("application/pdf" or "image/jpeg" or "image/png")) return ServiceResult<ReturnDetailView>
-                .Fail("EVIDENCE_INVALID", "İade kanıtları PDF/JPEG/PNG olmalı, dosya başına 10 MiB ve toplamda 25 MiB sınırını aşmamalıdır.", 422);
+                || asset.MimeType is not ("application/pdf" or "image/jpeg" or "image/png")) return Stop(ServiceResult<ReturnDetailView>
+                .Fail("EVIDENCE_INVALID", "İade kanıtları PDF/JPEG/PNG olmalı, dosya başına 10 MiB ve toplamda 25 MiB sınırını aşmamalıdır.", 422));
             await using var source = await files.OpenReadAsync(tenantId, asset.RelativePath, cancellationToken);
             await using var buffer = new MemoryStream();
             await source.CopyToAsync(buffer, cancellationToken);
-            if (buffer.Length != asset.SizeBytes) return ServiceResult<ReturnDetailView>.Fail("RETURN_EVIDENCE_SIZE_MISMATCH", "İade kanıt dosyasının kayıtlı boyutu ile okunan içerik eşleşmedi.", 422);
+            if (buffer.Length != asset.SizeBytes) return Stop(ServiceResult<ReturnDetailView>.Fail("RETURN_EVIDENCE_SIZE_MISMATCH", "İade kanıt dosyasının kayıtlı boyutu ile okunan içerik eşleşmedi.", 422));
             var bytes = buffer.ToArray();
             if (!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), asset.Sha256,
-                StringComparison.OrdinalIgnoreCase)) return ServiceResult<ReturnDetailView>
-                .Fail("RETURN_EVIDENCE_CHECKSUM_MISMATCH", "İade kanıt dosyasının checksum doğrulaması başarısız oldu.", 422);
+                StringComparison.OrdinalIgnoreCase)) return Stop(ServiceResult<ReturnDetailView>
+                .Fail("RETURN_EVIDENCE_CHECKSUM_MISMATCH", "İade kanıt dosyasının checksum doğrulaması başarısız oldu.", 422));
             db.ReturnEvidence.Add(new ReturnEvidence
             {
                 Id = Guid.CreateVersion7(),
@@ -270,7 +282,7 @@ internal sealed partial class ReturnDecisionService
             evidenceFiles.Add(new(asset.OriginalNameSafe ?? $"evidence-{asset.Id:N}", asset.MimeType, bytes));
             totalBytes += bytes.LongLength;
         }
-        return new(null, evidenceFiles);
+        return Continue(evidenceFiles);
     }
 
     // The reserved decision sent through the effect guard; an accepted write is recorded on its own before anything else.
@@ -285,7 +297,7 @@ internal sealed partial class ReturnDecisionService
         var effects = new ExternalEffectGuard(db, timeProvider);
         var effect = effects.New(tenantId, effectType, normalizedKey, claim.ConnectionId, claim.Id, $"RETURN_{action}", createdAt: now);
         db.ExternalEffectRecords.Add(effect);
-        if (await ReserveReturnDecisionAsync(tenantId, claimId, decision, isHepsiburada, cancellationToken) is { } reservationError) return reservationError;
+        if (await ReserveReturnDecisionAsync(tenantId, claimId, decision, isHepsiburada, cancellationToken) is { } reservationError) return Stop(reservationError);
 
         var context = new AdapterContext(tenantId, claim.ConnectionId, correlationId, normalizedKey, now.AddSeconds(30));
         ExternalEffectSend<ReturnActionResult> sent;
@@ -307,7 +319,7 @@ internal sealed partial class ReturnDecisionService
             decision.ErrorCode = "EXTERNAL_EFFECT_VERIFYING";
             decision.CompletedAt = timeProvider.GetUtcNow();
             await db.SaveChangesAsync(CancellationToken.None);
-            return await VerifyLaterAsync<ReturnDetailView>(effect, CancellationToken.None);
+            return Stop(await VerifyLaterAsync<ReturnDetailView>(effect, CancellationToken.None));
         }
         if (!sent.Accepted)
         {
@@ -322,14 +334,14 @@ internal sealed partial class ReturnDecisionService
                 decision.Status = "MANUAL_REVIEW";
                 decision.ErrorCode = "EXTERNAL_EFFECT_VERIFYING";
                 await db.SaveChangesAsync(cancellationToken);
-                return await VerifyLaterAsync<ReturnDetailView>(effect, cancellationToken);
+                return Stop(await VerifyLaterAsync<ReturnDetailView>(effect, cancellationToken));
             }
             // Not applied (a refusal, a quota answer or the panel's own circuit): the record goes; the instant decision fails.
             effects.Release(effect);
             decision.Status = "FAILED";
             ReturnPendingStock.Drop(decision, decision.CompletedAt.Value);
             await db.SaveChangesAsync(cancellationToken);
-            return ServiceResult<ReturnDetailView>.Fail(error.Code, error.SafeMessage, error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502);
+            return Stop(ServiceResult<ReturnDetailView>.Fail(error.Code, error.SafeMessage, error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502));
         }
 
         var result = sent.Result;
@@ -339,7 +351,7 @@ internal sealed partial class ReturnDecisionService
         // The accepted write is recorded first, on its own: a conflict in the claim or stock save below must not turn a
         // decision the marketplace already took into a server error (SIPARIS-STOK-5).
         await db.SaveChangesAsync(cancellationToken);
-        return new(null, (effect, result, lineIds));
+        return Continue((effect, result, lineIds));
     }
 
     // The claim and the restock written on fresh values after an accepted write. Null when settled; otherwise the claim,
