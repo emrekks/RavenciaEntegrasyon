@@ -24,6 +24,19 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
     /// <summary>How long a finished request's answer is replayed for the same key.</summary>
     public static readonly TimeSpan ReplayWindow = TimeSpan.FromHours(24);
 
+    // Whether a stage answered the request (Stop) or the next stage runs (Continue).
+    private enum StageFlow { Continue, Stop }
+
+    private readonly record struct Stage<T>(StageFlow Flow, T Value)
+    {
+        public static Stage<T> Stop() => new(StageFlow.Stop, default!);
+        public static Stage<T> Continue(T value) => new(StageFlow.Continue, value);
+    }
+
+    // What the request is held under: its route in its stored form (and the forms older records hold), its digest and
+    // the user-scoped key.
+    private sealed record IdempotentRequest(string Route, string[] Routes, string Hash, string StoredKey, bool SecretResponse);
+
     public async Task InvokeAsync(HttpContext context, AppDbContext db, ITenantContextAccessor tenants, TimeProvider timeProvider, TokenHasher hasher)
     {
         var isMutation = HttpMethods.IsPost(context.Request.Method) || HttpMethods.IsPut(context.Request.Method) || HttpMethods.IsPatch(context.Request.Method) || HttpMethods.IsDelete(context.Request.Method);
@@ -52,11 +65,35 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         }
         context.Request.EnableBuffering(bufferThreshold: 64 * 1024, bufferLimit: MaximumRequestBytes);
         await using var requestBytes = new MemoryStream();
+        var read = await ReadRequestAsync(context, tenant, key, hasher, requestBytes);
+        if (read.Flow == StageFlow.Stop) return;
+        var request = read.Value;
+
+        var now = timeProvider.GetUtcNow();
+        var existing = await SettleExpiredRecordAsync(context, db, tenant, request, now);
+        if (existing is null)
+        {
+            if (await AnswerLegacyRecordAsync(context, db, tenant, request, key, now) == StageFlow.Stop) return;
+        }
+        if (existing is not null)
+        {
+            await AnswerExistingRecordAsync(context, request, existing);
+            return;
+        }
+
+        var reserved = await ReserveAsync(context, db, tenant, request, now);
+        if (reserved.Flow == StageFlow.Stop) return;
+        await RunAndCaptureAsync(context, db, timeProvider, reserved.Value, request.SecretResponse);
+    }
+
+    // Reads the body once (a body over the limit is refused) and works out the route, digest and key the request is held under.
+    private static async Task<Stage<IdempotentRequest>> ReadRequestAsync(HttpContext context, TenantContext tenant, string key, TokenHasher hasher, MemoryStream requestBytes)
+    {
         try { await context.Request.Body.CopyToAsync(requestBytes, context.RequestAborted); }
         catch (IOException)
         {
             await ApiProblems.WriteAsync(context, "UPLOAD_TOO_LARGE", "İstek gövdesi 10 MiB üst sınırını aşıyor.", StatusCodes.Status413PayloadTooLarge);
-            return;
+            return Stage<IdempotentRequest>.Stop();
         }
         context.Request.Body.Position = 0;
         var rawRoute = context.Request.Path.Value ?? string.Empty;
@@ -81,8 +118,14 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         // Records belong to the user who made the request: another user of the tenant who happens to send
         // the same key neither replays nor blocks it.
         var storedKey = IdempotencyRequestDigest.StoredKey(tenant.UserId, key);
+        return Stage<IdempotentRequest>.Continue(new IdempotentRequest(route, routes, hash, storedKey, secretResponse));
+    }
 
-        var now = timeProvider.GetUtcNow();
+    // The record held for this key, if any; a record past its expiry is settled first (see below).
+    private static async Task<ApiIdempotencyRecord?> SettleExpiredRecordAsync(HttpContext context, AppDbContext db, TenantContext tenant, IdempotentRequest request, DateTimeOffset now)
+    {
+        var routes = request.Routes;
+        var storedKey = request.StoredKey;
         var existing = await db.ApiIdempotencyRecords
             .Where(x => x.TenantId == tenant.TenantId && routes.Contains(x.RouteTemplate) && x.IdempotencyKey == storedKey)
             .OrderBy(x => x.CreatedAt).FirstOrDefaultAsync(context.RequestAborted);
@@ -107,63 +150,74 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
                 existing.ExpiresAt = now.AddDays(7);
             }
         }
-        if (existing is null)
+        return existing;
+    }
+
+    private static async Task<StageFlow> AnswerLegacyRecordAsync(HttpContext context, AppDbContext db, TenantContext tenant, IdempotentRequest request, string key, DateTimeOffset now)
+    {
+        var routes = request.Routes;
+        // Records written before keys were scoped to the user hold the raw key. An unfinished one of those
+        // (the request was running, or failed, across the deploy) must still stop a blind replay; its
+        // request digest may be of an older form, so its state alone decides.
+        var legacy = await db.ApiIdempotencyRecords.AsNoTracking()
+            .Where(x => x.TenantId == tenant.TenantId && routes.Contains(x.RouteTemplate) && x.IdempotencyKey == key && (x.State == "IN_PROGRESS" || x.State == "UNKNOWN"))
+            .Select(x => new { x.State, x.ResponseStatus, x.ResourceId, x.JobId, x.ExpiresAt })
+            .FirstOrDefaultAsync(context.RequestAborted);
+        if (legacy is not null)
         {
-            // Records written before keys were scoped to the user hold the raw key. An unfinished one of those
-            // (the request was running, or failed, across the deploy) must still stop a blind replay; its
-            // request digest may be of an older form, so its state alone decides.
-            var legacy = await db.ApiIdempotencyRecords.AsNoTracking()
-                .Where(x => x.TenantId == tenant.TenantId && routes.Contains(x.RouteTemplate) && x.IdempotencyKey == key && (x.State == "IN_PROGRESS" || x.State == "UNKNOWN"))
-                .Select(x => new { x.State, x.ResponseStatus, x.ResourceId, x.JobId, x.ExpiresAt })
-                .FirstOrDefaultAsync(context.RequestAborted);
-            if (legacy is not null)
-            {
-                var running = legacy.State == "IN_PROGRESS" && legacy.ExpiresAt > now;
-                var earlierLegacy = new Dictionary<string, object?> { ["responseStatus"] = legacy.ResponseStatus, ["resourceId"] = legacy.ResourceId, ["jobId"] = legacy.JobId };
-                await ApiProblems.WriteAsync(context, running
-                    ? new ServiceError("IDEMPOTENCY_IN_PROGRESS", "Aynı idempotent istek eşzamanlı olarak işleniyor.", StatusCodes.Status409Conflict)
-                    : new ServiceError("IDEMPOTENCY_RESULT_UNKNOWN", "İşlemin sonucu kesinleşmedi; aynı anahtarla körlemesine tekrar çalıştırılamaz.", StatusCodes.Status409Conflict), earlierLegacy);
-                return;
-            }
+            var running = legacy.State == "IN_PROGRESS" && legacy.ExpiresAt > now;
+            var earlierLegacy = new Dictionary<string, object?> { ["responseStatus"] = legacy.ResponseStatus, ["resourceId"] = legacy.ResourceId, ["jobId"] = legacy.JobId };
+            await ApiProblems.WriteAsync(context, running
+                ? new ServiceError("IDEMPOTENCY_IN_PROGRESS", "Aynı idempotent istek eşzamanlı olarak işleniyor.", StatusCodes.Status409Conflict)
+                : new ServiceError("IDEMPOTENCY_RESULT_UNKNOWN", "İşlemin sonucu kesinleşmedi; aynı anahtarla körlemesine tekrar çalıştırılamaz.", StatusCodes.Status409Conflict), earlierLegacy);
+            return StageFlow.Stop;
         }
-        if (existing is not null)
+        return StageFlow.Continue;
+    }
+
+    // A record held for this key always answers the request: still running, unknown, a replay or a reused key.
+    private static async Task AnswerExistingRecordAsync(HttpContext context, IdempotentRequest request, ApiIdempotencyRecord existing)
+    {
+        var hash = request.Hash;
+        var secretResponse = request.SecretResponse;
+        var decision = ApiIdempotencyPolicy.Resolve(existing.State, existing.RequestHash, hash);
+        var earlier = new Dictionary<string, object?> { ["responseStatus"] = existing.ResponseStatus, ["resourceId"] = existing.ResourceId, ["jobId"] = existing.JobId };
+        if (decision is ApiIdempotencyDecisionKind.InProgress or ApiIdempotencyDecisionKind.Unknown)
         {
-            var decision = ApiIdempotencyPolicy.Resolve(existing.State, existing.RequestHash, hash);
-            var earlier = new Dictionary<string, object?> { ["responseStatus"] = existing.ResponseStatus, ["resourceId"] = existing.ResourceId, ["jobId"] = existing.JobId };
-            if (decision is ApiIdempotencyDecisionKind.InProgress or ApiIdempotencyDecisionKind.Unknown)
-            {
-                var inProgress = decision == ApiIdempotencyDecisionKind.InProgress;
-                await ApiProblems.WriteAsync(context, inProgress
-                    ? new ServiceError("IDEMPOTENCY_IN_PROGRESS", "Aynı idempotent istek eşzamanlı olarak işleniyor.", StatusCodes.Status409Conflict)
-                    : new ServiceError("IDEMPOTENCY_RESULT_UNKNOWN", "İşlemin sonucu kesinleşmedi; aynı anahtarla körlemesine tekrar çalıştırılamaz.", StatusCodes.Status409Conflict), earlier);
-                return;
-            }
-            if (decision == ApiIdempotencyDecisionKind.Replay)
-            {
-                // The first answer held a secret that is shown once and was not kept (SecretResponseRoutes).
-                if (secretResponse && existing.ResponseStatus is >= 200 and < 300)
-                {
-                    await ApiProblems.WriteAsync(context,
-                        new ServiceError("IDEMPOTENCY_RESPONSE_WITHHELD",
-                            "İşlem daha önce tamamlandı; içerdiği gizli bilgi yalnız ilk yanıtta gösterilir ve yeniden gönderilmez.",
-                            StatusCodes.Status409Conflict),
-                        earlier);
-                    return;
-                }
-                await IdempotentResponse.ReplayAsync(existing, context.Response, context.RequestAborted);
-                return;
-            }
-            await ApiProblems.WriteAsync(context, new ServiceError("IDEMPOTENCY_KEY_REUSED", "Aynı Idempotency-Key farklı bir istek için kullanılamaz.", StatusCodes.Status409Conflict), earlier);
+            var inProgress = decision == ApiIdempotencyDecisionKind.InProgress;
+            await ApiProblems.WriteAsync(context, inProgress
+                ? new ServiceError("IDEMPOTENCY_IN_PROGRESS", "Aynı idempotent istek eşzamanlı olarak işleniyor.", StatusCodes.Status409Conflict)
+                : new ServiceError("IDEMPOTENCY_RESULT_UNKNOWN", "İşlemin sonucu kesinleşmedi; aynı anahtarla körlemesine tekrar çalıştırılamaz.", StatusCodes.Status409Conflict), earlier);
             return;
         }
+        if (decision == ApiIdempotencyDecisionKind.Replay)
+        {
+            // The first answer held a secret that is shown once and was not kept (SecretResponseRoutes).
+            if (secretResponse && existing.ResponseStatus is >= 200 and < 300)
+            {
+                await ApiProblems.WriteAsync(context,
+                    new ServiceError("IDEMPOTENCY_RESPONSE_WITHHELD",
+                        "İşlem daha önce tamamlandı; içerdiği gizli bilgi yalnız ilk yanıtta gösterilir ve yeniden gönderilmez.",
+                        StatusCodes.Status409Conflict),
+                    earlier);
+                return;
+            }
+            await IdempotentResponse.ReplayAsync(existing, context.Response, context.RequestAborted);
+            return;
+        }
+        await ApiProblems.WriteAsync(context, new ServiceError("IDEMPOTENCY_KEY_REUSED", "Aynı Idempotency-Key farklı bir istek için kullanılamaz.", StatusCodes.Status409Conflict), earlier);
+    }
 
+    // Holds the key as IN_PROGRESS; a request that inserted the same key first wins and this one is answered as running.
+    private static async Task<Stage<ApiIdempotencyRecord>> ReserveAsync(HttpContext context, AppDbContext db, TenantContext tenant, IdempotentRequest request, DateTimeOffset now)
+    {
         var record = new ApiIdempotencyRecord
         {
             Id = Guid.CreateVersion7(),
             TenantId = tenant.TenantId,
-            RouteTemplate = route,
-            IdempotencyKey = storedKey,
-            RequestHash = hash,
+            RouteTemplate = request.Route,
+            IdempotencyKey = request.StoredKey,
+            RequestHash = request.Hash,
             State = "IN_PROGRESS",
             CreatedAt = now,
             ExpiresAt = now.Add(InProgressLease)
@@ -174,25 +228,30 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         {
             db.Entry(record).State = EntityState.Detached;
             await ApiProblems.WriteAsync(context, "IDEMPOTENCY_IN_PROGRESS", "Aynı idempotent istek eşzamanlı olarak işleniyor.", StatusCodes.Status409Conflict);
-            return;
+            return Stage<ApiIdempotencyRecord>.Stop();
         }
+        return Stage<ApiIdempotencyRecord>.Continue(record);
+    }
 
-        static bool IsExpectedIdempotencyRace(DbUpdateException exception)
+    private static bool IsExpectedIdempotencyRace(DbUpdateException exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
         {
-            for (Exception? current = exception; current is not null; current = current.InnerException)
-            {
-                if (current is PostgresException
-                    {
-                        SqlState: PostgresErrorCodes.UniqueViolation,
-                        ConstraintName: var constraintName
-                    }
-                    && constraintName?.StartsWith("IX_api_idempotency_records_TenantId_RouteTemplate_IdempotencyK", StringComparison.Ordinal) == true)
-                    return true;
-            }
-
-            return false;
+            if (current is PostgresException
+                {
+                    SqlState: PostgresErrorCodes.UniqueViolation,
+                    ConstraintName: var constraintName
+                }
+                && constraintName?.StartsWith("IX_api_idempotency_records_TenantId_RouteTemplate_IdempotencyK", StringComparison.Ordinal) == true)
+                return true;
         }
 
+        return false;
+    }
+
+    // Runs the endpoint into a buffer, settles the record from its answer and hands the answer on.
+    private async Task RunAndCaptureAsync(HttpContext context, AppDbContext db, TimeProvider timeProvider, ApiIdempotencyRecord record, bool secretResponse)
+    {
         var originalResponseBody = context.Response.Body;
         await using var responseBuffer = new MemoryStream();
         context.Response.Body = responseBuffer;
