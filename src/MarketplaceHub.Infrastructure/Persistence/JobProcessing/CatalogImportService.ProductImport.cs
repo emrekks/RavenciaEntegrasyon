@@ -124,7 +124,7 @@ internal sealed partial class CatalogImportService
     private async Task<ProductSync> LoadProductImportConnection(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, Guid? jobId, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Shopify || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm), cancellationToken);
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && PlatformProfile.MarketplaceCodes.Contains(x.PlatformCode), cancellationToken);
         var isShopify = connection?.PlatformCode == PlatformCodes.Shopify;
         var isHepsiburada = connection?.PlatformCode == PlatformCodes.Hepsiburada;
         var isN11 = connection?.PlatformCode == PlatformCodes.N11;

@@ -153,6 +153,11 @@ public static class PriceInventoryJobSupersession
                 if (lines.Count == 0) continue;
                 var coveredAt = CoveredAt(lines, await ConfirmedRowsAsync(db, tenantId, connectionId, job.Id, lines, job.CompletedAt, cancellationToken), job.CompletedAt);
                 if (coveredAt is null) continue;
+                // A race the pass may meet: the automatic send (PriceStockService › QueueAutomaticPushAsync) can hold this job,
+                // read to take its key, while it is closed here. That send's save then fails once (the new job's key is still
+                // this job's: DATABASE_DUPLICATE_KEY), nothing of it is kept, and the worker retries the send, whose next run
+                // takes the key from the cancelled job and queues the same values. Nothing is lost
+                // (StockPushPipelinePostgreSqlTests › StockSend_RacingTheSupersessionPass_ConflictsOnceAndSendsTheSameValuesOnItsRetry).
                 var one = await Jobs.JobStateMachine.CancelWhereAsync(
                     db.IntegrationJobs.Where(x => x.Id == job.Id && x.TenantId == tenantId && x.Status == job.Status),
                     now, Code, Summary(coveredAt.Value), keepEarlierCompletedAt: true, cancellationToken);

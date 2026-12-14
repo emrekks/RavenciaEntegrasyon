@@ -23,10 +23,9 @@ public static class ReferenceSnapshotBackfill
     {
         var now = timeProvider.GetUtcNow();
         var day = now.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        var marketplaceCodes = PlatformProfile.MarketplaceCodes;
         var connections = await db.PlatformConnections.AsNoTracking()
-            .Where(x => (x.Status == "ACTIVE" || x.Status == "VERIFIED")
-                && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Shopify || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama
-                    || x.PlatformCode == PlatformCodes.PttAvm)
+            .Where(x => (x.Status == "ACTIVE" || x.Status == "VERIFIED") && marketplaceCodes.Contains(x.PlatformCode)
                 && db.PlatformCredentials.Any(credential => credential.TenantId == x.TenantId && credential.ConnectionId == x.Id && credential.RevokedAt == null))
             .Select(x => new { x.TenantId, x.Id, x.PlatformCode, x.Environment })
             .ToListAsync(cancellationToken);
