@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEven
 import { variantOptionParts } from '../variant-option-label'
 import { colourFirstOptions } from '../variant-option-matching'
 import { hubApi } from '../../../shared/api'
-import { newIdempotencyKey, sendWithVersionedIdempotencyKey } from '../../../shared/idempotency'
+import { newIdempotencyKey } from '../../../shared/idempotency'
 import { TitleHint, UnsavedChangesGuard } from '../../../shared/components'
 import { RrIcon, RrModal } from '../../../shared/ui/rr-components'
 import { type NotificationContext } from '../../../shared/notifications'
 import { updateVariantGroupSelection } from '../variant-bulk-edit'
-import { applyVariantStockSets, bulkEditSummary, isStaleStockError, parseStockInput, setVariantOnHand, stockDeltaSuffix, stockTarget, type VariantStockSet } from '../variant-stock-set'
+import { applyVariantStockSets, bulkEditSummary, parseStockInput, setVariantOnHand, stockDeltaSuffix, stockTarget, type VariantStockSet } from '../variant-stock-set'
 import { parseTrEntry, parseTrMeasure, trEntryHelp } from '../../../shared/tr-number'
-import { bulkEditValues, channelOffer, channelTakesListPrice, inlinePrices, PANEL_PRICE_CHOICE, panelPriceIsFallback, panelPrices, panelPriceTarget, formatPriceField, initialCustomChannels, priceFieldText, panelFollowChoiceVariantIds, channelFollowMix, offerFollowsPanel, panelFollowerWrites, quickEditOfferPrices, quickInlinePrices, quickPriceBody, quickPriceColumns, quickPriceTarget, rebasedPriceDraft, unreadablePriceMessage, type QuickPriceColumn } from '../quick-price-edit'
+import { bulkEditValues, channelOffer, channelTakesListPrice, inlinePrices, PANEL_PRICE_CHOICE, panelPriceIsFallback, panelPrices, panelPriceTarget, formatPriceField, initialCustomChannels, priceFieldText, panelFollowChoiceVariantIds, channelFollowMix, offerFollowsPanel, quickEditOfferPrices, quickInlinePrices, quickPriceColumns, quickPriceTarget, rebasedPriceDraft, unreadablePriceMessage, type QuickPriceColumn } from '../quick-price-edit'
 import { formatMoney } from '../../../shared/format-money'
 import { useIsReadOnlyRole } from '../../elevated-role'
 import { priceJumps } from '../price-jump'
@@ -17,6 +17,7 @@ import { quickEditVariantItems, quickStockCellValue, type SavedStock } from './q
 import { applyQuickEditDraft, quickEditDraftValues, type QuickEditDraftChange, type QuickEditDraftRow, type QuickEditDraftValues } from './quick-edit-draft'
 import { PanelSelect, type PanelSelectOption } from '../../../shared/PanelSelect'
 import { PlatformSquareMark } from '../../../shared/platform-square-mark'
+import { savePriceCells, type PriceCellDraft } from './quick-edit-price-save'
 import { QuickEditColorRows, buildMatrix, colorRowsLayout, type MatrixLine } from './QuickEditColorRows'
 import { DraftSaveBar, useDraftEdits, useUnsavedChangesGuard } from '../../../shared/draft-edits'
 import { MarketplaceConnection, Product, Variant, compareLabelsAlphabetically, compareOptionValues, compareVariantOptionSignatures, formatCatalogOptionLabel, isVariantOptionName, preferredColorOption, variantColorKey, variantOptionEntries } from '../shared'
@@ -419,6 +420,8 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       stockDrafts.remove([...stockResult.saved.map(saved => saved.variantId), ...updates.filter(update => update.onHand === update.expectedOnHand).map(update => update.variantId)])
       for (const failed of stockResult.failed) { if (failed.stale) anyStale = true; errors[`s:${failed.variantId}`] = failed.message; failures.push({ sku: failed.sku, message: `stok: ${failed.message}` }) }
       const done: string[] = []
+      // Every price draft goes in one request (savePriceCells); each still answers on its own, in this order.
+      const cells: Array<{ key: string; sku: string; label: string; draft: PriceCellDraft }> = []
       for (const [key, entry] of priceDrafts.entries) {
         const [variantId, columnId] = key.split('|')
         const item = byId.get(variantId); const column = priceColumns.find(candidate => candidate.id === columnId)
@@ -426,9 +429,13 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
         if (column.id !== PANEL_PRICE_CHOICE && !customChannels[column.id]) { done.push(key); continue }
         const live = livePriceDraft(key, entry)
         if (samePriceDraft(live.value, live.loaded)) { done.push(key); continue }
-        const result = await writePriceCell({ column, channels: column.id === PANEL_PRICE_CHOICE ? channelColumns : [], switched, variant: item.variant, connectionCount: connections.length, list: live.value.list, sale: live.value.sale, loaded: live.loaded, offerCreateKey: offerCreateKey(key) })
-        if (result.ok) { done.push(key); priceSaved += 1 } else { if (result.stale) anyStale = true; errors[`p:${key}`] = result.message; failures.push({ sku: item.variant.sku, message: `${column.label} fiyatı: ${result.message}` }) }
+        cells.push({ key, sku: item.variant.sku, label: column.label, draft: { column, channels: column.id === PANEL_PRICE_CHOICE ? channelColumns : [], switched, variant: item.variant, connectionCount: connections.length, list: live.value.list, sale: live.value.sale, loaded: live.loaded, offerCreateKey: offerCreateKey(key) } })
       }
+      const results = await savePriceCells(cells.map(cell => cell.draft))
+      cells.forEach(({ key, sku, label }, index) => {
+        const result = results[index]
+        if (result.ok) { done.push(key); priceSaved += 1 } else { if (result.stale) anyStale = true; errors[`p:${key}`] = result.message; failures.push({ sku, message: `${label} fiyatı: ${result.message}` }) }
+      })
       priceDrafts.remove(done)
     } finally {
       await onChanged().catch(() => undefined)
@@ -629,43 +636,4 @@ const shortOnPhone = (text: string) => typeof window !== 'undefined' && window.m
 function QuickPriceInput({ value, onValue, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & { value: string; onValue: (value: string) => void } & Record<string, unknown>) {
   const [focused, setFocused] = useState(false)
   return <input {...props} type="text" inputMode="decimal" autoComplete="off" value={focused ? value : shortOnPhone(formatPriceField(value))} onFocus={event => { setFocused(true); props.onFocus?.(event) }} onBlur={event => { setFocused(false); props.onBlur?.(event) }} onChange={event => onValue(event.target.value)} />
-}
-// The panel price written to the marketplaces that follow it (no "Özel Fiyat"): each existing offer of the variant
-// there, at the version loaded, through the same channel offer update as a marketplace's own cell. Returns what failed.
-async function writePanelFollowers(variant: Variant, channels: ReadonlyArray<QuickPriceColumn>, switched: Readonly<Record<string, boolean>>, prices: { listPrice: number; salePrice: number }, reason: string) {
-  const failures: Array<{ message: string; stale: boolean }> = []
-  for (const write of panelFollowerWrites(variant, channels, prices, switched)) {
-    if (write.kind === 'blocked') { failures.push({ message: `${write.column.label} fiyatı: ${write.reason}`, stale: false }); continue }
-    try {
-      const body = quickPriceBody({ kind: 'update', offerId: write.offerId, offerVersion: write.offerVersion, offer: write.offer }, variant, { listPrice: write.listPrice, salePrice: write.salePrice }, reason, true)
-      await hubApi(`/channel-offers/${write.offerId}`, { method: 'PATCH', headers: { 'If-Match': `"v${write.offerVersion}"` }, body: JSON.stringify(body) })
-    } catch (error) {
-      failures.push({ message: `${write.column.label} fiyatı: ${error instanceof Error ? error.message : 'kaydedilmedi'}`, stale: isStaleStockError(error) })
-    }
-  }
-  return failures
-}
-// One price draft written: the panel price (and the offers of the marketplaces that follow it) or one "Özel Fiyat"
-// channel's offer, at the versions loaded; nothing else here decides what is saved. Returns the reason when refused.
-async function writePriceCell({ column, channels, switched, variant, connectionCount, list, sale, loaded, offerCreateKey }: { column: QuickPriceColumn; channels: ReadonlyArray<QuickPriceColumn>; switched: Readonly<Record<string, boolean>>; variant: Variant; connectionCount: number; list: string; sale: string; loaded?: PriceDraft; offerCreateKey: string }): Promise<{ ok: true } | { ok: false; message: string; stale: boolean }> {
-  const isPanel = column.id === PANEL_PRICE_CHOICE
-  const target = isPanel ? panelPriceTarget(variant) : quickPriceTarget(variant, column.id, connectionCount)
-  if (target.kind === 'blocked') return { ok: false, message: target.reason, stale: false }
-  const prices = inlinePrices(column.takesListPrice ? list : sale, sale, loaded && (column.takesListPrice ? loaded : { list: loaded.sale, sale: loaded.sale }))
-  if (!prices.ok) return { ok: false, message: prices.message, stale: false }
-  try {
-    if (target.kind === 'panel') {
-      await hubApi(`/variants/${target.variantId}/default-prices`, { method: 'PATCH', headers: { 'If-Match': `"v${target.version}"` }, body: JSON.stringify({ listPrice: prices.listPrice, salePrice: prices.salePrice, reason: 'Hızlı varyant fiyat düzenleme' }) })
-      const failures = await writePanelFollowers(variant, channels, switched, prices, 'Hızlı varyant fiyat düzenleme')
-      if (failures.length) return { ok: false, message: `panel fiyatı kaydedildi; ${failures.map(failure => failure.message).join('; ')}`, stale: failures.some(failure => failure.stale) }
-    } else {
-      // A marketplace cell is editable only while its "Özel Fiyat" is ticked: the price is stored as its own.
-      const body = quickPriceBody(target, variant, prices, 'Hızlı varyant fiyat düzenleme', false)
-      if (target.kind === 'update') await hubApi(`/channel-offers/${target.offerId}`, { method: 'PATCH', headers: { 'If-Match': `"v${target.offerVersion}"` }, body: JSON.stringify(body) })
-      else await sendWithVersionedIdempotencyKey(offerCreateKey, key => hubApi('/channel-offers', { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(body) }))
-    }
-  } catch (error) {
-    return { ok: false, message: `kaydedilmedi: ${error instanceof Error ? error.message : 'beklenmeyen hata.'}`, stale: isStaleStockError(error) }
-  }
-  return { ok: true }
 }

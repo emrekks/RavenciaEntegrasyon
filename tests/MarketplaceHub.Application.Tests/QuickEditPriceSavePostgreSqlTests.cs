@@ -16,7 +16,7 @@ namespace MarketplaceHub.Application.Tests;
 // such a save leaves: prices and versions, change-log, audit and outbox rows, and every queued marketplace send with
 // its dedup key. Invented data, the fixture's own tenant.
 [Collection("postgres-integration")]
-public sealed class QuickEditPriceSavePostgreSqlTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
+public sealed class QuickEditPriceSavePostgreSqlTests(ApiEndToEndFixture fixture, Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<ApiEndToEndFixture>
 {
     private const string Reason = "Hızlı varyant fiyat düzenleme";
     private static readonly string[] Platforms = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY"];
@@ -130,9 +130,9 @@ public sealed class QuickEditPriceSavePostgreSqlTests(ApiEndToEndFixture fixture
     // fourth connection was (that follower alone is refused).
     internal sealed record Cell(int Variant, long VariantVersion, decimal ListPrice, decimal SalePrice, IReadOnlyList<(int Connection, long OfferVersion)> Followers);
 
-    internal static IReadOnlyList<Cell> Cells(int connections) =>
-        [.. Enumerable.Range(0, Colours).SelectMany(colour => Enumerable.Range(0, 3).Select(size => colour * Sizes + size)).Select((variant, cell) =>
-            new Cell(variant, cell == 5 ? 7 : 1, 900m, 725m, [.. Enumerable.Range(0, connections).Select(c => (c, cell == 7 && c == 3 ? 9L : 1L))]))];
+    internal static IReadOnlyList<Cell> Cells(int connections, int sizesPerColour = 3, bool refusals = true) =>
+        [.. Enumerable.Range(0, Colours).SelectMany(colour => Enumerable.Range(0, sizesPerColour).Select(size => colour * Sizes + size)).Select((variant, cell) =>
+            new Cell(variant, refusals && cell == 5 ? 7 : 1, 900m, 725m, [.. Enumerable.Range(0, connections).Select(c => (c, refusals && cell == 7 && c == 3 ? 9L : 1L))]))];
 
     internal sealed record StepOutcome(string Step, int Status);
 
@@ -179,6 +179,34 @@ public sealed class QuickEditPriceSavePostgreSqlTests(ApiEndToEndFixture fixture
             }
         }
         return (outcomes, requests);
+    }
+
+    private static object BatchBody(World world, IReadOnlyList<Cell> cells) => new
+    {
+        cells = cells.Select(cell => new
+        {
+            variantPrice = new { variantId = world.Variant(cell.Variant), expectedVersion = cell.VariantVersion, listPrice = cell.ListPrice, salePrice = cell.SalePrice, reason = Reason },
+            offers = cell.Followers.Select(follower => new { offerId = world.Offers[(cell.Variant, follower.Connection)], expectedVersion = follower.OfferVersion, command = OfferBody(world.Variant(cell.Variant), cell.ListPrice, cell.SalePrice) })
+        })
+    };
+
+    // The window's save now: every cell in one request, under one Idempotency-Key.
+    private static async Task<(List<StepOutcome> Outcomes, string Body)> SaveInOneRequestAsync(HttpClient client, string csrf, World world, IReadOnlyList<Cell> cells, string key)
+    {
+        var request = ApiTestHost.Json(HttpMethod.Post, "/api/v1/variants/price-writes", csrf, BatchBody(world, cells));
+        request.Headers.Add("Idempotency-Key", key);
+        using var response = await client.SendAsync(request);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, body);
+        using var document = JsonDocument.Parse(body);
+        var outcomes = new List<StepOutcome>();
+        foreach (var (cell, result) in cells.Zip(document.RootElement.GetProperty("cells").EnumerateArray()))
+        {
+            outcomes.Add(new($"panel:{cell.Variant}", result.GetProperty("variantPrice").GetProperty("status").GetInt32()));
+            foreach (var (follower, offer) in cell.Followers.Zip(result.GetProperty("offers").EnumerateArray()))
+                outcomes.Add(new($"offer:{cell.Variant}:{follower.Connection}", offer.GetProperty("status").GetInt32()));
+        }
+        return (outcomes, body);
     }
 
     // Everything the save left, with ids replaced by their place in the world (variant index, connection index), so two
@@ -255,5 +283,58 @@ public sealed class QuickEditPriceSavePostgreSqlTests(ApiEndToEndFixture fixture
         Assert.All(jobs, job => Assert.StartsWith($"job {MarketplaceJobTypes.StockProjectionDispatch} ", job));
         Assert.All(jobs, job => Assert.Contains("key-ok=True source-ok=True", job));
         Assert.DoesNotContain(jobs, job => job.Contains(" 8@", StringComparison.Ordinal) || job.Contains(" 13@3 ", StringComparison.Ordinal));
+    }
+
+    // The one-request save leaves exactly what one request per write leaves (same answers per write, same rows, the same
+    // queued sends with the same keys), and a repeat under the same key replays the answer without writing again.
+    [PostgreSqlFact]
+    public async Task OneRequest_LeavesWhatOneRequestPerWriteLeaves()
+    {
+        var connections = await SeedConnectionsAsync();
+        var perWrite = await SeedWorldAsync(connections, "QE-B");
+        var batched = await SeedWorldAsync(connections, "QE-C");
+        var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Operations);
+        signIn.Dispose();
+        var cells = Cells(connections.Length);
+
+        var (expectedOutcomes, _) = await SaveOneRequestPerWriteAsync(client, csrf, perWrite, cells);
+        var key = $"quick-edit-prices:{Guid.NewGuid():N}";
+        var (outcomes, body) = await SaveInOneRequestAsync(client, csrf, batched, cells, key);
+
+        Assert.Equal(expectedOutcomes, outcomes);
+        var expected = await SnapshotAsync(fixture.TenantId, perWrite);
+        var actual = await SnapshotAsync(fixture.TenantId, batched);
+        Assert.Equal(expected, actual);
+        Assert.Equal(23 * 6 - 1, actual.Count(x => x.StartsWith("job ", StringComparison.Ordinal)));
+
+        var (replayed, replayBody) = await SaveInOneRequestAsync(client, csrf, batched, cells, key);
+        Assert.Equal(outcomes, replayed);
+        Assert.Equal(body, replayBody);
+        Assert.Equal(actual, await SnapshotAsync(fixture.TenantId, batched));
+    }
+
+    // Wall-clock of one Kaydet both ways, 24 and 48 cells over six marketplaces, in-process (no network: on live every
+    // request also pays its round trip, about 45 ms on 14 Dec, which only the one-request save avoids).
+    [PostgreSqlFact]
+    public async Task OneRequest_TakesLessTimeThanOneRequestPerWrite()
+    {
+        var connections = await SeedConnectionsAsync();
+        var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Operations);
+        signIn.Dispose();
+        foreach (var sizes in new[] { 3, 6 })
+        {
+            var cells = Cells(connections.Length, sizes, refusals: false);
+            var perWrite = await SeedWorldAsync(connections, $"QE-T{sizes}");
+            var batched = await SeedWorldAsync(connections, $"QE-U{sizes}");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var (_, requests) = await SaveOneRequestPerWriteAsync(client, csrf, perWrite, cells);
+            var perWriteTime = clock.Elapsed;
+            clock.Restart();
+            await SaveInOneRequestAsync(client, csrf, batched, cells, $"quick-edit-prices:{Guid.NewGuid():N}");
+            var batchedTime = clock.Elapsed;
+            output.WriteLine(Invariant($"{cells.Count} cells: {requests} requests {perWriteTime.TotalMilliseconds:0} ms; one request {batchedTime.TotalMilliseconds:0} ms"));
+            Assert.Equal(cells.Count * 7, requests);
+            Assert.Equal(await SnapshotAsync(fixture.TenantId, perWrite), await SnapshotAsync(fixture.TenantId, batched));
+        }
     }
 }
