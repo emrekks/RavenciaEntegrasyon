@@ -134,7 +134,8 @@ public static class PanelFactoryResetInventory
 
         // catalog: options, products and what hangs on them
         D("catalog.product_options", Options), D("catalog.product_option_values", Options), D("catalog.variant_option_values", Options),
-        D("catalog.products", Products), D("catalog.product_models", Products), D("catalog.product_model_attributes", Products), D("catalog.product_model_size_charts", Products), D("catalog.product_field_copies_archive", Products), D("catalog.product_variants", Products), D("catalog.product_media", Products),
+        D("catalog.products", Products), D("catalog.product_models", Products), D("catalog.product_model_attributes", Products), D("catalog.product_model_size_charts", Products), D("catalog.product_model_tags", Products, "ürünlere verilen etiketler; modelleriyle gider"),
+        D("catalog.product_field_copies_archive", Products), D("catalog.product_variants", Products), D("catalog.product_media", Products),
         D("catalog.product_attribute_assignments", Products), D("catalog.product_size_charts", Products),
         D("catalog.marketplace_product_links", Products), D("catalog.marketplace_model_links", Products), D("catalog.marketplace_variant_links", Products), D("catalog.marketplace_listing_states", Products), D("catalog.marketplace_known_listing_values", Products),
         D("catalog.external_identifier_aliases", Products), D("catalog.channel_listing_profiles", Products), D("catalog.channel_listing_attributes", Products),
@@ -143,6 +144,7 @@ public static class PanelFactoryResetInventory
         D("catalog.import_decisions", Products), D("catalog.field_provenance", Products),
         D("catalog.product_import_sessions", Products), D("catalog.product_import_staging_records", Products), D("catalog.catalog_structure_runs", Products),
         D("catalog.connection_attribute_defaults", AttributeDefaults),
+        K("catalog.product_tags", "ürün etiketlerinin adları (sahibin kendi düzeni, ayar gibi): ürünler silinince bağları gider, adlar kalır"),
         K("catalog.import_column_profiles", "Excel içe aktarma kolon profilleri (ayar)"),
         K("catalog.import_column_mappings", "Excel içe aktarma kolon profilleri (ayar)"),
 

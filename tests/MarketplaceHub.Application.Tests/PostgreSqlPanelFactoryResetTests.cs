@@ -260,7 +260,11 @@ public sealed partial class PostgreSqlConnectionFullResetTests
         db.TenantSettings.AddRange(
             new TenantSetting { TenantId = tenantId, Key = "appearance", ValueJson = "{}", UpdatedAt = fixture.Now, Version = 1 },
             new TenantSetting { TenantId = tenantId, Key = "invoice-workspace-hidden-packages", ValueJson = "[]", UpdatedAt = fixture.Now, Version = 1 });
+        // Ürün etiketleri: the tag name stays (Keep), its link to the product's model goes with the products (Delete).
+        var tag = new ProductTag { Id = Guid.CreateVersion7(), TenantId = tenantId, Name = "Penye Bluz", NameKey = ProductTagNamePolicy.Key("Penye Bluz"), CreatedAt = fixture.Now, UpdatedAt = fixture.Now };
+        db.Set<ProductTag>().Add(tag);
         await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""INSERT INTO catalog.product_model_tags ("TenantId", "ModelId", "TagId", "CreatedAt") SELECT p."TenantId", p."FamilyId", {tag.Id}, {fixture.Now} FROM catalog.products p WHERE p."Id" = {productId}""");
     }
 
     private async Task DeletePanelExtrasAsync(Guid tenantId)

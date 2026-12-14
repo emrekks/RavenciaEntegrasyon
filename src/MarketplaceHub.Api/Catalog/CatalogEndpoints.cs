@@ -72,6 +72,7 @@ public static partial class CatalogEndpoints
         var api = endpoints.MapGroup("/api/v1").WithArgumentErrorsAnswered().WithGates(ApiGate.SignedIn, ApiGate.Operations);
         api.MapCommissionTariffEndpoints();
         api.MapProductTransferEndpoints();
+        api.MapProductTagEndpoints();
         MapTaxonomyEndpoints(api);
         MapProductEndpoints(api);
         MapProductJobEndpoints(api);
@@ -217,10 +218,12 @@ public static partial class CatalogEndpoints
 
     private static void MapProductEndpoints(RouteGroupBuilder api)
     {
-        api.MapGet("/products", async (HttpContext http, ICatalogService service, int? limit, string? after, string? status, string? search, string? platform, string? stock, string? sort, string? platforms) =>
+        // tags / tagMatch: Ürün etiketleri (ids, comma separated; any by default, "all" for every tag).
+        api.MapGet("/products", async (HttpContext http, ICatalogService service, int? limit, string? after, string? status, string? search, string? platform, string? stock, string? sort, string? platforms,
+            string? tags, string? tagMatch) =>
             Tenant(http) is { } tenant
-                ? Results.Json(CostProfitVisibility.ForRole(await service.ListProductsAsync(tenant.TenantId, PageSize(limit), after, status, search, SinglePlatform(platforms, platform), stock, sort, http.RequestAborted), tenant.Role),
-                    ProductListJson)
+                ? Results.Json(CostProfitVisibility.ForRole(await service.ListProductsAsync(tenant.TenantId, PageSize(limit), after, status, search, SinglePlatform(platforms, platform), stock, sort, http.RequestAborted,
+                    ProductTagFilter.Parse(tags, tagMatch)), tenant.Role), ProductListJson)
                 : Unauthorized(http))
                 .Produces<PageResult<ProductView>>();
         api.MapGet("/products/summary", async (HttpContext http, ICatalogService service) =>
