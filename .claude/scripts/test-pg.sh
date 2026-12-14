@@ -9,10 +9,11 @@
 # A class name becomes "Category=PostgreSql&FullyQualifiedName~.<Name>." (several are OR-ed). At the end it prints, per
 # name, how many tests and classes it matched, and fails (exit 1) when a name matched no test: a misspelt name would
 # otherwise run nothing and still exit 0. A --filter that matches no test fails the same way. PG_KEEP=1 keeps the
-# cluster folder for inspection (it is still stopped). Works in Git Bash on Windows and in bash on Linux/macOS.
+# cluster folder for inspection (it is still stopped), with the run's TRX (per-test times) under results/; its path is
+# printed. Extra loggers after -- work, a trx one too. Works in Git Bash on Windows and in bash 3.2+ on Linux/macOS.
 set -Eeuo pipefail
 
-usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 filter=""
 classes=()
 extra=()
@@ -75,27 +76,43 @@ export FeatureFlags__ExternalWrites="false"
 echo "dotnet test --filter \"$filter\""
 cd "$top"
 results="$work/results"
+# The counts below come from a TRX of the run. VSTest keeps only the last TRX logger it is given, so an extra one after --
+# (e.g. --logger trx to keep per-test times) replaces this script's own: then every TRX the run writes is read instead.
+own_trx=(--logger "trx;LogFileName=test-pg.trx")
+previous=""
+for arg in ${extra[@]+"${extra[@]}"}; do
+  if [[ "$previous" == "--logger" || "$previous" == "-l" ]] && [[ "$arg" == trx* ]] || [[ "$arg" == --logger:trx* || "$arg" == -l:trx* ]]; then own_trx=(); fi
+  previous="$arg"
+done
 test_status=0
 dotnet test tests/MarketplaceHub.Application.Tests --filter "$filter" --results-directory "$(native "$results")" \
-  --logger "trx;LogFileName=test-pg.trx" "${extra[@]}" || test_status=$?
+  ${own_trx[@]+"${own_trx[@]}"} ${extra[@]+"${extra[@]}"} || test_status=$?
 
 # What really ran: every test the TRX lists (passed, failed or skipped), as "Namespace.Class.Method".
 ran=()
-if [[ -f "$results/test-pg.trx" ]]; then
+trx_files=()
+if [[ -d "$results" ]]; then
+  while IFS= read -r file; do trx_files+=("$file"); done < <(find "$results" -name '*.trx' -type f)
+fi
+if ((${#trx_files[@]})); then
   while IFS= read -r line; do ran+=("$line"); done < <(
-    sed -n 's/.*<TestMethod [^>]*className="\([^"]*\)"[^>]*name="\([^"]*\)".*/\1.\2/p' "$results/test-pg.trx")
+    sed -n 's/.*<TestMethod [^>]*className="\([^"]*\)"[^>]*name="\([^"]*\)".*/\1.\2/p' "${trx_files[@]}")
+  if [[ "${PG_KEEP:-}" == "1" ]]; then printf 'TRX kept: %s\n' "${trx_files[@]}"; fi
 elif ((test_status)); then
   exit "$test_status" # the build or the run failed before any result was written
 fi
 summary() { # $1 label, $2 the text a test's full name must contain (empty: every test); fails when nothing matched
-  local count=0 test_name class_list="" class
-  local -A seen=()
-  for test_name in "${ran[@]+"${ran[@]}"}"; do
+  local count=0 test_name seen="" class_list="" class class_count=0
+  for test_name in ${ran[@]+"${ran[@]}"}; do
     [[ -z "$2" || "$test_name" == *"$2"* ]] || continue
-    count=$((count + 1)); seen["${test_name%.*}"]=1
+    count=$((count + 1)); seen+="${test_name%.*}"$'\n'
   done
-  for class in "${!seen[@]}"; do class_list+="${class_list:+, }${class##*.}"; done
-  echo "  $1: $count test(s) in ${#seen[@]} class(es)${class_list:+ ($class_list)}"
+  # A sorted list instead of an associative array: macOS still ships bash 3.2.
+  while IFS= read -r class; do
+    [[ -n "$class" ]] || continue
+    class_count=$((class_count + 1)); class_list+="${class_list:+, }${class##*.}"
+  done < <(printf '%s' "$seen" | sort -u)
+  echo "  $1: $count test(s) in $class_count class(es)${class_list:+ ($class_list)}"
   ((count))
 }
 echo "test-pg: matched tests"
