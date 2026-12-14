@@ -144,7 +144,7 @@ const defaultLayout: ShippingLabelBlock[] = [
 // Trendyol's sticker also prints a route code and a branch name; neither comes in the order or package data (they are
 // drawn only inside Trendyol's own ZPL common label), so this default leaves them out rather than print a stand-in.
 const trendyolExpressStickerLayout: ShippingLabelBlock[] = [
-  { id: 'trackingBarcode', kind: 'trackingBarcode', title: 'Takip Barkodu', fields: ['trackingNumber'], align: 'center', text: '', fontSize: 14, rotation: 0, position: { x: 3, y: 2, width: 94, height: 17 } },
+  { id: 'trackingBarcode', kind: 'trackingBarcode', title: 'Takip Barkodu', fields: ['trackingNumber'], align: 'center', text: '', fontSize: 14, rotation: 0, position: { x: 3, y: 2, width: 94, height: 19 } },
   { id: 'address', kind: 'address', title: 'Teslimat Adresi', fields: ['address'], align: 'left', text: '', fontSize: 14, rotation: 0, captionStyle: 'none', boxed: true, uppercase: true, position: { x: 3, y: 21, width: 72, height: 38 } },
   { id: 'recipient', kind: 'address', title: 'Alıcı', fields: ['customerName'], align: 'left', text: '', fontSize: 14, rotation: 0, captionStyle: 'none', boxed: true, uppercase: true, position: { x: 3, y: 61, width: 72, height: 9 } },
   {
@@ -160,8 +160,8 @@ const trendyolExpressStickerLayout: ShippingLabelBlock[] = [
     uppercase: true,
     position: { x: 3, y: 73, width: 94, height: 24 }
   },
-  // Turned 90 degrees: the block's own width runs down the label (49 mm beside the two frames), its height across (22 mm: the bars and their number).
-  { id: 'trackingBarcodeSide', kind: 'trackingBarcode', title: 'Takip Barkodu', fields: ['trackingNumber'], align: 'center', text: '', fontSize: 14, rotation: 90, position: { x: 63, y: 35, width: 49, height: 22 } }
+  // Turned 90 degrees: the block's own width runs down the label (49 mm beside the two frames), its height across (19 mm, as tall as the top barcode's block, so the two are twins; it sits 2 mm from the label's edge, as the top one does).
+  { id: 'trackingBarcodeSide', kind: 'trackingBarcode', title: 'Takip Barkodu', fields: ['trackingNumber'], align: 'center', text: '', fontSize: 14, rotation: 90, position: { x: 64, y: 36, width: 49, height: 19 } }
 ]
 
 export type ShippingLabelSettings = {

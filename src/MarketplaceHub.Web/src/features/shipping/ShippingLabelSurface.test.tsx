@@ -2,7 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { code128Modules, defaultShippingLabelSettings, normalizeShippingLabelSettings, type ShippingLabelBlock } from './shipping-label'
-import { shippingLabelLayoutIssues, shippingLabelMaximumModuleMm, shippingLabelMinimumModuleMm, shippingLabelModuleMm, shippingLabelQuietZoneModules } from './shipping-label-layout'
+import { shippingLabelLayoutIssues, shippingLabelBarHeightMm, shippingLabelMaximumBarHeightMm, shippingLabelMaximumModuleMm, shippingLabelMinimumModuleMm, shippingLabelModuleMm, shippingLabelQuietZoneModules } from './shipping-label-layout'
 import { ShippingLabelFit, largestHoldingSize, shippingLabelFitMaximumPx, shippingLabelFitMinimumPx, shippingLabelFitRange, ShippingLabelBlockBody, ShippingLabelSurface, type ShippingLabelValues } from './ShippingLabelSurface'
 
 // Sample values only: no real order's data.
@@ -187,6 +187,27 @@ describe('shipping label barcodes', () => {
     expect(moduleMm).toBeGreaterThanOrEqual(shippingLabelMinimumModuleMm)
     expect(moduleMm).toBeLessThanOrEqual(shippingLabelMaximumModuleMm)
     expect(moduleMm * readModules(top).length).toBeLessThanOrEqual(49 - 3)
+  })
+
+  it('the two barcodes are twins: one bar height, one number line, the side one is the top one turned', () => {
+    const [top, side] = drawSticker()
+    expect(top.querySelector('svg')!.style.height).toBe(side.querySelector('svg')!.style.height)
+    expect(top.querySelector('svg')!.getAttribute('viewBox')).toBe(side.querySelector('svg')!.getAttribute('viewBox'))
+    expect(top.querySelector('.lbl-barcode-text')!.textContent).toBe(side.querySelector('.lbl-barcode-text')!.textContent)
+    expect((top.closest('.lbl-block') as HTMLElement).style.transform).toBe('')
+    expect((side.closest('.lbl-block') as HTMLElement).style.transform).toBe('rotate(90deg)')
+    const blocks = sticker.layout.sticker.filter(block => block.kind === 'trackingBarcode')
+    expect(blocks[0].position!.height).toBe(blocks[1].position!.height)
+    const bar = parseFloat(container.querySelector<HTMLElement>('.lbl-sheet')!.style.getPropertyValue('--lbl-bar-height'))
+    expect(bar).toBeGreaterThanOrEqual(12)
+    expect(bar).toBe(shippingLabelBarHeightMm(sticker.layout.sticker, { width: 100, height: 100 }, () => values.trackingNumber))
+    // the margins to the label's edge are equal: top block 2 mm from the top, turned block 2 mm from the right
+    expect(blocks[0].position!.y).toBe(2)
+    expect(100 - (blocks[1].position!.x + blocks[1].position!.width / 2 + blocks[1].position!.height / 2)).toBe(2)
+    // a stored layout with a smaller block on one barcode: the smaller block decides, both stay equal and never above the cap
+    const small = sticker.layout.sticker.map(block => block.id === 'trackingBarcodeSide' ? { ...block, position: { ...block.position!, height: 14 } } : block)
+    expect(shippingLabelBarHeightMm(small, { width: 100, height: 100 }, () => values.trackingNumber)).toBeCloseTo(14 - 3 - 3.98, 5)
+    expect(shippingLabelBarHeightMm(defaultShippingLabelSettings.layout.a4, { width: 194, height: 280 }, () => values.trackingNumber)).toBe(shippingLabelMaximumBarHeightMm)
   })
 
   it('a lone barcode is drawn at its natural width, not stretched to its block', () => {
