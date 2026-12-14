@@ -281,65 +281,6 @@ internal sealed partial class Worker
         }
     }
 
-    // A lease write (heartbeat, completion, release, quota park, hand-over mark): on the lease writes' own pool when
-    // Worker:Resilience:LeaseControlPool is on and the host registered it (LeaseControlDatabase), else in a scope of the main pool.
-    private async Task<T> LeaseWriteAsync<T>(Func<IJobLeaseService, Task<T>> write)
-    {
-        if (LeaseControl() is { } control)
-        {
-            await using var lease = control.Open();
-            return await write(lease.Jobs);
-        }
-        await using var scope = scopeFactory.CreateAsyncScope();
-        return await write(scope.ServiceProvider.GetRequiredService<IJobLeaseService>());
-    }
-
-    private LeaseControlDatabase? LeaseControl()
-    {
-        if (!resilience.LeaseControlPool) return null;
-        if (!leaseControlResolved)
-        {
-            using var scope = scopeFactory.CreateScope();
-            leaseControl = scope.ServiceProvider.GetService<LeaseControlDatabase>();
-            leaseControlResolved = true;
-        }
-        return leaseControl;
-    }
-
-    // Queue phase 3: hands the job back before its run and parks it until its token is expected. The park is registered first,
-    // so the lease cannot take the job again between the save and the park. True: handed back (this slot is free). False: the
-    // job runs now in its slot as before (the park could not be kept, or the save answered that the lease was no longer ours).
-    // A save that failed with an exception may still have landed (review of 28 Nov): the job is then not run here (two runs
-    // reading at once), its park stays, and when the save did not land its lease runs out and the reaper hands it back.
-    private async Task<bool> ParkForQuotaAsync(LeasedJob job, TimeSpan park)
-    {
-        var now = DateTimeOffset.UtcNow;
-        var until = now + park;
-        if (!quotaParking.Park(job.Id, until)) return false;
-        try
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            // A lease write like the others: on the lease writes' own pool when it is on (queue phase 4).
-            if (!await LeaseWriteAsync(jobs => jobs.ParkForQuotaAsync(job.Id, job.LeaseToken, timeout.Token)))
-            {
-                quotaParking.Unpark(job.Id);
-                return false;
-            }
-        }
-        catch (Exception exception)
-        {
-            logger.LogWarning(exception, "Job {JobId} ({JobType}) hand-back for its quota failed; not run here, its lease expiry recovers it if the hand-back did not land", job.Id, job.JobType);
-            waitLedger.RunEnded(job.Id, now);
-            return true;
-        }
-        var leasedAt = job.EligibleAt is { } eligible && job.QueueWait is { } waited ? eligible + waited : now;
-        waitLedger.Parked(job.Id, leasedAt < now ? leasedAt : now, until);
-        waitLedger.RunEnded(job.Id, now);
-        logger.LogInformation("Job {JobId} ({JobType}) handed back before its run: its marketplace quota would keep it waiting {Seconds:0.#} s; parked until {Until:O}, no attempt spent",
-            job.Id, job.JobType, park.TotalSeconds, until);
-        return true;
-    }
-
     internal static bool IsOrderReadSyncJob(string jobType) => MarketplaceHub.Infrastructure.Jobs.JobTypeRegistry.IsOrderReadSync(jobType);
 
     internal static bool IsProductCatalogSyncJob(string jobType) => MarketplaceHub.Infrastructure.Jobs.JobTypeRegistry.IsProductCatalogSync(jobType);
