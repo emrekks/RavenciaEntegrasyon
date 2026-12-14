@@ -283,7 +283,7 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
         return new(counts, places, unresolved);
     }
 
-    private static IEnumerable<(string File, string Text)> Sources()
+    internal static IEnumerable<(string File, string Text)> Sources()
     {
         var root = TestRepository.Root();
         var separator = Path.DirectorySeparatorChar;
@@ -294,7 +294,7 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
             .Select(file => (Path.GetRelativePath(root, file).Replace('\\', '/'), File.ReadAllText(file)));
     }
 
-    private static Hooks RepositoryHooks() => HookedTypes(ArchitectureSource.Files("src").ToDictionary(x => x.File, x => x.Code, StringComparer.Ordinal));
+    internal static Hooks RepositoryHooks() => HookedTypes(ArchitectureSource.Files("src").ToDictionary(x => x.File, x => x.Code, StringComparer.Ordinal));
 
     [Fact]
     public void No_new_write_skips_the_SaveChanges_hooks_of_its_table()

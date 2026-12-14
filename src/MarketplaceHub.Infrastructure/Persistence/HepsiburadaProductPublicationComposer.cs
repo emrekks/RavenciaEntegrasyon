@@ -52,7 +52,10 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
     // implicitly so each stage returns its Fail(...) as before) stops it with that refusal.
     private readonly struct Stage
     {
-        private Stage(ServiceResult<ProductPublicationDraft> refusal) => (Stops, Refusal) = (true, refusal);
+        // Only a refusal stops a stage: a succeeded result here would end the build silently with no draft, so it throws.
+        private Stage(ServiceResult<ProductPublicationDraft> refusal) => (Stops, Refusal) = (true, refusal.Succeeded
+            ? throw new InvalidOperationException("A publication stage stops only with a refusal; it was given a succeeded result. Return Stage.Continue to go on.")
+            : refusal);
         public bool Stops { get; }
         public ServiceResult<ProductPublicationDraft> Refusal { get; }
         public static Stage Continue => default;

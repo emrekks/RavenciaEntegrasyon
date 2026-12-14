@@ -80,8 +80,9 @@ internal sealed class ProductViewBuilder(AppDbContext db)
         var variantIds = variants.Select(x => x.Id).ToArray();
         var listing = await LoadListingRowsAsync(tenantId, productIds, variantIds, cancellationToken);
         var catalog = await LoadCatalogRowsAsync(tenantId, productIds, variantIds, variantAttributeProductId, listShape, cancellationToken);
+        var marketplaceCodes = PlatformProfile.MarketplaceCodes;
         var connections = await db.PlatformConnections.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && (x.Status == "ACTIVE" || x.Status == "VERIFIED") && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Shopify || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm))
+            .Where(x => x.TenantId == tenantId && (x.Status == "ACTIVE" || x.Status == "VERIFIED") && marketplaceCodes.Contains(x.PlatformCode))
             .ToDictionaryAsync(x => x.Id, x => new ConnectionRow(x.DisplayName, x.PlatformCode), cancellationToken);
         var media = await LoadMediaRowsAsync(tenantId, productIds, cancellationToken);
         var categoryIds = products.Select(x => x.CategoryId).OfType<Guid>().Distinct().ToArray();

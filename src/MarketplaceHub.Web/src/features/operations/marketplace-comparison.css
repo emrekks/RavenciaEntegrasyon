@@ -145,3 +145,11 @@
   .app-shell.stitch-shell main .jobs-reference-heading-actions .jc-export-short { display: inline; }
 }
 }
+
+/* Tablets (K9): a card 332 px wide at 1024 px held Sonucu Aç, Excel'e Aktar and Geçmiş (2) in 335 px, so only the cards with a history wrapped to a
+   second row and their feet sat at different heights. Tighter gap and padding keep the three on one row. */
+@media (min-width: 481px) and (max-width: 1024px) {
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot { gap: 6px; }
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > button,
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot .rv-button { padding-inline: 10px; }
+}

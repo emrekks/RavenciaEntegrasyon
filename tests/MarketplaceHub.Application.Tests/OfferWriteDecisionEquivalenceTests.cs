@@ -6,11 +6,11 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // Offer write model, phase F2, first slice (owner, 13 Dec 2026): the Trendyol send decision taken from the model. Proof over the
-// whole input table (every combination below, 29,160 cases): the fields the build uses are the legacy fields in every case
+// whole input table (every combination below, 32,076 cases): the fields the build uses are the legacy fields in every case
 // (the slice sends nothing legacy would not send and skips nothing legacy would send), save the documented no-code rule; where
 // the legacy record is consistent (its marks agree with LastSent*) and the model holds what the mirror keeps, the answer IS the
 // model's; and every case where it is not names one documented cause.
-public sealed class OfferWriteDecisionEquivalenceTests
+public sealed partial class OfferWriteDecisionEquivalenceTests
 {
     private const string Code = "8690000000001";
     private const string CurrentPriceHash = "price-now";
@@ -19,7 +19,7 @@ public sealed class OfferWriteDecisionEquivalenceTests
 
     public enum Mark { Current, Stale, Null }
     public enum Sent { Equal, Different, None }
-    public enum ModelState { Synced, InFlightCarriesValue, InFlightOtherValue, Ambiguous, Unknown, RefusedPrice, Baselined, NoRow, Unreadable, StoredFirstPriceHold }
+    public enum ModelState { Synced, InFlightCarriesValue, InFlightOtherValue, Ambiguous, Unknown, RefusedPrice, Baselined, NoRow, Unreadable, StoredFirstPriceHold, ConfirmedByModel }
 
     private sealed record Case(Mark StockMark, Mark PriceMark, Sent Quantity, Sent Price, string? LastCode, bool PriceKnown, decimal Desired, ModelState Model, string Code)
     {
@@ -102,6 +102,11 @@ public sealed class OfferWriteDecisionEquivalenceTests
                 // The last fold held the first price (FIRST_PRICE): the hold is the build's own, applied after the decision.
                 price = price with { HoldReason = OfferHoldReasons.FirstPrice };
                 break;
+            case ModelState.ConfirmedByModel:
+                // The marketplace confirmed the LastSent* values to the model itself (a send of this model applied, not a seed).
+                stock = stock.Confirmed.State == OfferConfirmedStates.Legacy ? stock with { Confirmed = stock.Confirmed with { State = OfferConfirmedStates.Confirmed } } : stock;
+                price = price.Confirmed.State == OfferConfirmedStates.Legacy ? price with { Confirmed = price.Confirmed with { State = OfferConfirmedStates.Confirmed } } : price;
+                break;
         }
         OfferWriteShadow.Apply(row, stock, price, false);
         return row;
@@ -122,7 +127,7 @@ public sealed class OfferWriteDecisionEquivalenceTests
 
     private static readonly string[] DocumentedLaneReasons =
     [
-        "VALUE_ALREADY_CONFIRMED", "VALUE_DIFFERS", "CODE_DIFFERS", "IN_FLIGHT_CARRIES_VALUE", "IN_FLIGHT_OTHER_VALUE",
+        "VALUE_ALREADY_CONFIRMED", "VALUE_EQUALS_LEGACY", "VALUE_DIFFERS", "CODE_DIFFERS", "IN_FLIGHT_CARRIES_VALUE", "IN_FLIGHT_OTHER_VALUE",
         "UNTRUSTED_NONE", "UNTRUSTED_UNKNOWN", "UNTRUSTED_AMBIGUOUS", "REFUSED", "BASELINE"
     ];
 
@@ -162,14 +167,14 @@ public sealed class OfferWriteDecisionEquivalenceTests
                 Assert.Equal(c.Model == ModelState.NoRow ? OfferWriteDecision.NoModelRow : OfferWriteDecision.ModelUnreadable, choice.Cause);
                 continue;
             }
-            Assert.True(c.Model != ModelState.Synced && c.Model != ModelState.StoredFirstPriceHold || !Consistent(c), $"{c}: consistent and synced, yet {choice.Cause}");
+            Assert.True(c.Model is not (ModelState.Synced or ModelState.StoredFirstPriceHold or ModelState.ConfirmedByModel) || !Consistent(c), $"{c}: consistent and synced, yet {choice.Cause}");
             var reason = choice.Cause!.Split(':')[1];
             Assert.Contains(reason, DocumentedLaneReasons);
         }
-        Assert.True(cases >= 29_160, $"{cases} cases");
+        Assert.True(cases >= 32_076, $"{cases} cases");
         Assert.True(byModel > 1_000, $"{byModel} decided by the model");
         // Each model-only state shows up as its own cause (the table reaches them all).
-        foreach (var reason in new[] { "IN_FLIGHT_CARRIES_VALUE", "UNTRUSTED_AMBIGUOUS", "UNTRUSTED_UNKNOWN", "REFUSED", "BASELINE", "VALUE_ALREADY_CONFIRMED" })
+        foreach (var reason in new[] { "IN_FLIGHT_CARRIES_VALUE", "UNTRUSTED_AMBIGUOUS", "UNTRUSTED_UNKNOWN", "REFUSED", "BASELINE", "VALUE_EQUALS_LEGACY", "VALUE_ALREADY_CONFIRMED" })
             Assert.Contains(causes.Keys, cause => cause.EndsWith(":" + reason, StringComparison.Ordinal));
     }
 

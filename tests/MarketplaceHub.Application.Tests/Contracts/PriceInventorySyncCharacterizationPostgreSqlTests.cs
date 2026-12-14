@@ -103,6 +103,60 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         else Assert.True(consulted > 0, $"{scenario}: no offer was decided from the model");
     }
 
+    // F2 slice 3: every platform deciding from the model. Each scenario sends and stores byte for byte what its golden holds, and
+    // every scenario with an automatic build really ran the model path (an offer decided by the model or fallen back to legacy).
+    [PostgreSqlTheory]
+    [MemberData(nameof(Scenarios))]
+    public async Task AScenarioSendsAndStoresTheSameThingsWithEveryPlatformDecidingFromTheModel(string scenario)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var deciding = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = AllPlatforms };
+        World w;
+        using (OfferWriteShadow.Use(deciding)) w = await Scenario(scenario);
+        await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
+        Assert.Equal((0L, 0L, 0L, 0L), (deciding.MirrorFailures, deciding.DecisionReadFailures, deciding.DecisionNoCode, deciding.DecisionAccepted));
+        var consulted = deciding.DecidedByModel + deciding.DecisionFellBack;
+        if (WithoutAutomaticDecision.Contains(scenario)) Assert.Equal(0L, consulted);
+        else Assert.True(consulted > 0, $"{scenario}: no offer was decided from the model");
+    }
+
+    // F2 slice 2: with both acceptable reasons accepted on every platform, every scenario but AcceptanceLeavesOut sends nothing less:
+    // its golden holds byte for byte (Trendyol's 15-minute repeat refusal and the scheduled price guard among them) and no offer
+    // is left out by an accepted reason.
+    [PostgreSqlTheory]
+    [MemberData(nameof(ScenariosAcceptanceLeavesAlone))]
+    public async Task AScenarioWithEveryReasonAcceptedChangesOnlyTheSendsTheModelLeavesOut(string scenario)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var accept = AllPlatforms.ToDictionary(platform => platform, _ => $"{OfferWriteDecision.InFlightCarriesValue},{OfferWriteDecision.ValueAlreadyConfirmed}", StringComparer.Ordinal);
+        var deciding = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = AllPlatforms, Accept = accept };
+        World w;
+        using (OfferWriteShadow.Use(deciding)) w = await Scenario(scenario);
+        Assert.Equal((0L, 0L), (deciding.MirrorFailures, deciding.DecisionReadFailures));
+        Assert.Equal(0L, deciding.DecisionAccepted);
+        await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
+    }
+
+
+    // The two scenarios that send the same values again after clearing the offers' marks by hand (ClearMarksAsync): the model holds
+    // those values confirmed, so an accepted VALUE_ALREADY_CONFIRMED leaves the sends out (with every reason accepted the repeat in
+    // trendyol-poll-outcomes builds nothing, and three offers of hepsiburada-depot-and-contract go no more). That case is pinned
+    // by OfferWriteShadowPostgreSqlTests.Acceptance; every other scenario sends byte for byte the same with every reason accepted.
+    private static readonly string[] AcceptanceLeavesOut = ["trendyol-poll-outcomes", "hepsiburada-depot-and-contract"];
+
+    public static TheoryData<string> ScenariosAcceptanceLeavesAlone => new(ScenarioNames.Except(AcceptanceLeavesOut));
+    private static readonly HashSet<string> AllPlatforms = new(StringComparer.Ordinal)
+    {
+        PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.N11, PlatformCodes.Pazarama, PlatformCodes.PttAvm, PlatformCodes.Shopify
+    };
+
+    // Scenarios with no automatic send decision (resends, sends from the panel, a batch withdrawn before its build): filled from the run.
+    private static readonly HashSet<string> WithoutAutomaticDecision = new(StringComparer.Ordinal)
+    {
+        "trendyol-full-batch-withdrawn", "trendyol-repeat-request", "trendyol-resend-guard", "trendyol-resend-rebuilt", "trendyol-resend-waits-for-orders",
+        "hepsiburada-stage-manual", "hepsiburada-stage-manual-writes-on"
+    };
+
     private Task<World> Scenario(string scenario) => scenario switch
     {
         "trendyol-stock-only" => StockOnly(scenario),
@@ -720,8 +774,8 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
             var jobId = Run.NewId();
             Run.Known[jobId] = $"job-{Run.Known.Values.Count(name => name.StartsWith("job", StringComparison.Ordinal)) + 1}";
             await using var db = Context();
-            // With a platform deciding from the model (F2) the queued draft is built as the automatic dispatch builds it: a send decision.
-            var decisions = OfferWriteShadow.Current.DecidesFromModel(PlatformCodes.Trendyol) ? new OfferWriteObservations() : null;
+            // With a platform deciding from the model (F2; any platform since slice 3) the queued draft is built as the automatic dispatch builds it: a send decision.
+            var decisions = OfferWriteShadow.Current.DecidesFromModel(Platform) ? new OfferWriteObservations() : null;
             var draft = await new PriceInventoryComposer(db, decisions).BuildAsync(TenantId, ConnectionId, build, CancellationToken.None);
             Assert.True(draft.Succeeded, draft.Error?.Code);
             var payload = new PriceInventoryJobPayload(jobId, ConnectionId, "SUBMIT", draft.Value!.PayloadHash, draft.Value.PayloadJson, draft.Value.Lines, null, null, VariantId: build.VariantId, ProductId: build.ProductId,

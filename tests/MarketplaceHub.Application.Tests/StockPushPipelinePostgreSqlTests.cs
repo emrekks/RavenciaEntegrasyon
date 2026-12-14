@@ -23,6 +23,7 @@ public sealed class StockPushPipelinePostgreSqlTests(PostgreSqlTenantIsolationFi
         if (tenantIds.Length == 0) return;
         await using var db = fixture.CreateContext();
         await db.JobAttempts.Where(x => tenantIds.Contains(x.TenantId)).ExecuteDeleteAsync();
+        await db.PriceStockSendLogs.Where(x => tenantIds.Contains(x.TenantId)).ExecuteDeleteAsync();
         await db.IntegrationJobs.Where(x => tenantIds.Contains(x.TenantId)).ExecuteDeleteAsync();
     }
 
@@ -439,6 +440,120 @@ public sealed class StockPushPipelinePostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.Equal(2, lost.Variants);
         Assert.Equal(["LOST-01", "LOST-02"], lost.Skus);
         Assert.Equal(brokenAt, lost.Since);
+    }
+
+    // ARC-020 race (review of 14 Dec 2026): the automatic send reads the failed job of the same values (to take its key) while
+    // the supersession pass closes that job with ExecuteUpdate. The send's save then fails once: the new job's key is still
+    // held by the cancelled job (DATABASE_DUPLICATE_KEY; the version the send read no longer matches either). Nothing of the
+    // save is kept, the worker retries the dispatch (one attempt), and its next run takes the key from the now cancelled job
+    // and queues the same values. Nothing is lost.
+    [PostgreSqlFact]
+    public async Task StockSend_RacingTheSupersessionPass_ConflictsOnceAndSendsTheSameValuesOnItsRetry()
+    {
+        var tenant = NewTenant("supersession-race");
+        var n11 = NewConnection(tenant, "N11");
+        var (product, variant) = NewVariant(tenant, "SR-1");
+        var inventory = NewInventory(tenant, variant, 15m);
+        inventory.ProjectionVersion = 2;
+        var offer = NewOffer(tenant, n11, variant);
+        var start = DateTimeOffset.UtcNow;
+        var firstDispatch = Guid.CreateVersion7();
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(n11);
+            seed.ConnectionSyncPolicies.AddRange(WritePolicies(tenant, n11, true));
+            seed.Products.Add(product);
+            seed.ProductVariants.Add(variant);
+            seed.InventoryItems.Add(inventory);
+            seed.ChannelOffers.Add(offer);
+            seed.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = n11.Id, VariantId = variant.Id, ExternalId = "SR-1" });
+            seed.IntegrationJobs.Add(DispatchJob(tenant, n11, variant, firstDispatch, start));
+            await seed.SaveChangesAsync();
+        }
+        async Task<JobExecutionResult> DispatchAsync(Guid dispatchId, AppDbContext db)
+        {
+            var processor = new MarketplaceJobProcessor(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, WritesOn(), fixture.TimeProvider);
+            return await processor.ProcessAsync(tenant.Id, n11.Id, MarketplaceJobTypes.StockProjectionDispatch, JsonSerializer.Serialize(new { variantId = variant.Id }), "supersession-race", CancellationToken.None, dispatchId);
+        }
+        await using (var db = fixture.CreateContext())
+            Assert.True((await DispatchAsync(firstDispatch, db)).Succeeded);
+
+        // That send failed two hours ago; a later send of the same offer and code went through an hour later.
+        IntegrationJob failed;
+        await using (var db = fixture.CreateContext())
+        {
+            failed = await db.IntegrationJobs.SingleAsync(x => x.TenantId == tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync);
+            failed.Status = JobStatus.Blocked; failed.LastErrorCode = "REMOTE_VALIDATION"; failed.CreatedAt = start.AddHours(-3); failed.CompletedAt = start.AddHours(-2); failed.Version++;
+            var line = Assert.Single(JsonSerializer.Deserialize<PriceInventoryJobPayload>(failed.PayloadJson, new JsonSerializerOptions(JsonSerializerDefaults.Web))!.Lines);
+            var later = new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = n11.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"later:{Guid.NewGuid():N}", EffectIdempotencyKey = "later", Status = JobStatus.Succeeded, AvailableAt = start.AddHours(-1), CorrelationId = "later", CreatedAt = start.AddHours(-1), CompletedAt = start.AddHours(-1), Version = 1 }.Stamped();
+            db.IntegrationJobs.Add(later);
+            db.PriceStockSendLogs.Add(new PriceStockSendLog { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = n11.Id, PlatformCode = "N11", JobId = later.Id, VariantId = variant.Id, OfferId = line.OfferId, Barcode = line.Barcode, NewQuantity = 15, NewSalePrice = 120m, NewListPrice = 150m, Currency = "TRY", Trigger = "RECONCILE", Result = PriceStockSendResults.Applied, CreatedAt = start.AddHours(-1) });
+            await db.SaveChangesAsync();
+        }
+
+        // The same values again: the send takes the failed job's key; the pass closes that job between the read and the save.
+        var secondDispatch = Guid.CreateVersion7();
+        await using (var db = fixture.CreateContext())
+        {
+            db.IntegrationJobs.Add(DispatchJob(tenant, n11, variant, secondDispatch, start));
+            await db.SaveChangesAsync();
+        }
+        var pass = new PassBeforeKeyHandOver(async () =>
+        {
+            await using var other = fixture.CreateContext();
+            return await PriceInventoryJobSupersession.CloseAsync(other, start, CancellationToken.None, tenant.Id);
+        });
+        await using (var racing = fixture.CreateContextWith(pass))
+        {
+            // The batch inserts the new job under the key the cancelled job still holds (its own UPDATE matched no row at the
+            // version it read): PostgreSQL refuses the duplicate key before EF sees the missed version.
+            var conflict = await Assert.ThrowsAsync<DbUpdateException>(() => DispatchAsync(secondDispatch, racing));
+            Assert.Contains("IX_jobs_TenantId_JobType_JobDedupKey", conflict.InnerException!.Message);
+            var retry = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(conflict);
+            Assert.Equal(JobCompletionKind.Retry, retry.Kind);
+            Assert.Equal(MarketplaceHub.Infrastructure.Jobs.JobConflictPolicy.DuplicateInsert, retry.ErrorCode);
+            // Once is retried (JobConflictPolicy: review only after DuplicateInsertRetries in a row).
+            Assert.Equal(JobCompletionKind.Retry, MarketplaceHub.Infrastructure.Jobs.JobConflictPolicy.Apply(retry, 0).Result.Kind);
+        }
+        Assert.Equal(1, pass.Closed);
+        await using (var check = fixture.CreateContext())
+        {
+            var closed = await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == failed.Id);
+            Assert.Equal(JobStatus.Cancelled, closed.Status);
+            Assert.Equal(PriceInventoryJobSupersession.Code, closed.LastErrorCode);
+            Assert.Equal(failed.JobDedupKey, closed.JobDedupKey);
+            Assert.Equal(2, await check.IntegrationJobs.CountAsync(x => x.TenantId == tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync));
+        }
+
+        // The dispatch's retry: the cancelled job gives its key up, and the same values are queued under it.
+        await using (var db = fixture.CreateContext())
+            Assert.True((await DispatchAsync(secondDispatch, db)).Succeeded);
+        await using (var check = fixture.CreateContext())
+        {
+            var retired = await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == failed.Id);
+            Assert.Equal(PriceInventoryOutboxPolicy.RetiredDedupKey(failed.JobDedupKey, failed.Id), retired.JobDedupKey);
+            var resent = await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey == failed.JobDedupKey);
+            Assert.Equal(JobStatus.Pending, resent.Status);
+            var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            var before = Assert.Single(JsonSerializer.Deserialize<PriceInventoryJobPayload>(failed.PayloadJson, options)!.Lines);
+            var after = Assert.Single(JsonSerializer.Deserialize<PriceInventoryJobPayload>(resent.PayloadJson, options)!.Lines);
+            Assert.Equal((before.OfferId, before.Barcode, before.Quantity, before.SalePrice, before.ListPrice), (after.OfferId, after.Barcode, after.Quantity, after.SalePrice, after.ListPrice));
+        }
+    }
+
+    // Runs the supersession pass once, from another context, just before the send saves a job giving up its key.
+    private sealed class PassBeforeKeyHandOver(Func<Task<int>> pass) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public int? Closed { get; private set; }
+
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (Closed is null && eventData.Context!.ChangeTracker.Entries<IntegrationJob>().Any(entry => entry.State == EntityState.Modified && entry.Property(x => x.JobDedupKey).IsModified))
+                Closed = await pass();
+            return result;
+        }
     }
 
     private static IntegrationJob DispatchJob(Tenant tenant, PlatformConnection connection, ProductVariant variant, Guid id, DateTimeOffset createdAt) => new IntegrationJob

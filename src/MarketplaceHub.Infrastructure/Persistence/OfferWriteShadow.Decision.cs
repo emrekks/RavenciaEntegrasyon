@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -42,6 +43,47 @@ internal sealed partial class OfferWriteShadow
         return on;
     }
 
+    // Slice 2: MarketplaceSync:OfferWriteModel:Accept:<PLATFORM> = the reasons of parting for which the model's answer is used
+    // (a lane legacy would send is left out). Empty or missing: none (every parting falls back to legacy). Only
+    // OfferWriteDecision.AcceptableReasons count (VALUE_ALREADY_CONFIRMED on the price lane only, said in a start-up line); any other
+    // name is ignored and named in a warning (at start-up, by
+    // WarnAboutAcceptSwitches, and whenever the value read changes). Read like DecideFrom (every ten seconds; on live an
+    // environment variable, read at process start).
+    public const string AcceptKey = "MarketplaceSync:OfferWriteModel:Accept";
+    private readonly ConcurrentDictionary<string, (IReadOnlySet<string> Reasons, string? Value, long ReadAt)> accept = new(StringComparer.Ordinal);
+    private long decisionAccepted;
+
+    // A fixed shadow (tests): the accepted reasons per platform.
+    internal IReadOnlyDictionary<string, string> Accept { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    public long DecisionAccepted => Interlocked.Read(ref decisionAccepted);
+
+    public IReadOnlySet<string> AcceptedReasons(string? platformCode)
+    {
+        if (string.IsNullOrWhiteSpace(platformCode)) return EmptyReasons;
+        var platform = platformCode.Trim().ToUpperInvariant();
+        var now = Environment.TickCount64;
+        if (accept.TryGetValue(platform, out var cached) && now - cached.ReadAt < (long)switchRefresh.TotalMilliseconds) return cached.Reasons;
+        var value = configuration is null ? Accept.GetValueOrDefault(platform) : configuration[$"{AcceptKey}:{platform}"];
+        var (reasons, ignored) = OfferWriteDecision.ParseAccepted(value);
+        if (ignored.Count > 0 && !string.Equals(cached.Value, value, StringComparison.Ordinal))
+            logger?.LogWarning("Offer write model: {Key}:{Platform} names reasons that cannot be accepted and are ignored: {Ignored} (acceptable: {Acceptable})",
+                AcceptKey, platform, string.Join(", ", ignored), string.Join(", ", OfferWriteDecision.AcceptableReasons));
+        if (reasons.Contains(OfferWriteDecision.ValueAlreadyConfirmed) && !string.Equals(cached.Value, value, StringComparison.Ordinal))
+            logger?.LogInformation("Offer write model: {Key}:{Platform} accepts {Reasons}; {Confirmed} applies to the price lane only (a stock lane is sent)",
+                AcceptKey, platform, string.Join(", ", reasons), OfferWriteDecision.ValueAlreadyConfirmed);
+        accept[platform] = (reasons, value, now);
+        return reasons;
+    }
+
+    private static readonly IReadOnlySet<string> EmptyReasons = new HashSet<string>(StringComparer.Ordinal);
+
+    // At start-up: every platform's Accept value is read once, so a reason that cannot be accepted is named in the log at once.
+    internal void WarnAboutAcceptSwitches(IEnumerable<string> platformCodes)
+    {
+        foreach (var platform in platformCodes) AcceptedReasons(platform);
+    }
+
     // The model rows of the given offers as they are committed now; null when they cannot be read in time.
     internal async Task<IReadOnlyDictionary<Guid, OfferWriteState>?> ReadDecisionRowsAsync(AppDbContext db, Guid tenantId, Guid[] offerIds, CancellationToken cancellationToken)
     {
@@ -64,9 +106,40 @@ internal sealed partial class OfferWriteShadow
         }
     }
 
+    // A test's hook: runs first in ReadAcceptGuardsAsync (a read that fails or hangs).
+    internal Func<CancellationToken, Task>? BeforeAcceptGuards { get; init; }
+
+    // What an accepted reason needs besides the model rows: the variants whose price Trendyol refused (open marks) and which of the
+    // given in-flight jobs are still queued, running or retrying. On the shadow's own connection and timeout, never the build's
+    // context or transaction; null when it cannot be read in time (counted as a failed model read, logged): the caller then
+    // accepts nothing in that build.
+    internal async Task<(IReadOnlySet<Guid> Refused, IReadOnlySet<Guid> Active)?> ReadAcceptGuardsAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid[] inFlightJobs, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(Timeout);
+            if (BeforeAcceptGuards is { } hook) await hook(timeout.Token);
+            await using var connection = Source(db)();
+            if (connection.State != System.Data.ConnectionState.Open) await connection.OpenAsync(timeout.Token);
+            HashSet<Guid> active = [];
+            await InTransactionAsync(connection, async transaction => active = await ActiveJobsAsync(connection, transaction, inFlightJobs, timeout.Token), timeout.Token);
+            await using var guards = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options);
+            var refused = (await TrendyolPriceRefusal.OpenMarksAsync(guards, tenantId, connectionId, timeout.Token)).Keys.ToHashSet();
+            return (refused, active);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            Interlocked.Increment(ref decisionReadFailures);
+            logger?.LogWarning(exception, "Offer write model decision: the accepted reasons' guards could not be read; this build accepts no reason");
+            return null;
+        }
+    }
+
     internal void Count(OfferWriteDecision.Choice choice)
     {
         if (choice.Cause == OfferWriteDecision.NoCode) Interlocked.Increment(ref decisionNoCode);
+        else if (choice.FromModel && choice.Cause?.StartsWith(OfferWriteDecision.AcceptedPrefix, StringComparison.Ordinal) == true) Interlocked.Increment(ref decisionAccepted);
         else if (choice.FromModel) Interlocked.Increment(ref decidedByModel);
         else Interlocked.Increment(ref decisionFellBack);
     }
@@ -92,7 +165,9 @@ internal sealed partial class OfferWriteShadow
                 usedPrice = choice.Fields.Price,
                 modelStock = choice.Model?.Stock,
                 modelPrice = choice.Model?.Price,
-                fellBack = !choice.FromModel
+                fellBack = !choice.FromModel,
+                skippedStock = choice.Skipped.Stock,
+                skippedPrice = choice.Skipped.Price
             }),
             CreatedAt = now
         };

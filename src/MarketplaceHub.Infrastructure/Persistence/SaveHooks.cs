@@ -115,7 +115,7 @@ internal static class SaveHooks
                 typeof(IntegrationOutboxEvent)], Always,
             "One IntegrationOutboxEvent per resource type, aggregate and save for every added, changed or deleted row of these types (except a row whose " +
             "only change is a check time); the reports, the panel refresh and the report cache follow them"),
-        new(ReturnCardColumnsBefore, SaveHookPhase.BeforeSave, "ReturnCardColumns.BeforeSaveAsync", [typeof(ReturnClaim), typeof(ReturnLine), typeof(ReturnDecision)], Always,
+        new(ReturnCardColumnsBefore, SaveHookPhase.BeforeSave, "ReturnCardColumns.SettleBeforeSaveAsync, BeforeSaveAsync", [typeof(ReturnClaim), typeof(ReturnLine), typeof(ReturnDecision)], Always,
             "ReturnClaim.TabGroup, CardSplit and ApprovedAt of the claims the save adds or changes (two reads, no tracking); the other claims whose lines " +
             "or decisions it saves are kept for ReturnCardColumnsAfter; a failure outside a transaction is only logged"),
         new(ProductModelLinkCapture, SaveHookPhase.BeforeSave, "ProductModelLinks.Capture",
@@ -133,7 +133,7 @@ internal static class SaveHooks
             "The rows are written (a marker, not a hook)"),
         new(CatalogListGenerationBumpAfter, SaveHookPhase.AfterWrite, "CatalogListGenerations.Bump", [], "Every save (a no-op when CatalogListGenerationBump found no tenant)",
             "The counters of the tenants found before the write move again"),
-        new(ReturnCardColumnsAfter, SaveHookPhase.AfterWrite, "ReturnCardColumns.AfterSaveAsync", [], "Every save (a no-op when ReturnCardColumnsBefore left no other claim)",
+        new(ReturnCardColumnsAfter, SaveHookPhase.AfterWrite, "ReturnCardColumns.SettleAfterSaveAsync, AfterSaveAsync", [], "Every save (a no-op when ReturnCardColumnsBefore left no other claim)",
             "The card columns of the other claims whose lines or decisions the save wrote, from the database as it now stands (conditional update, no tracker)"),
         new(ProductModelLinkAfterSave, SaveHookPhase.AfterWrite, "AppDbContext.LinkProductModelsAsync, ProductModelLinks.AfterSaveAsync", [], WhenModelLinks,
             "Cards are linked to their model (products.FamilyId, raw update), models are opened, re-keyed or deleted and their values written (ModelMirror, " +

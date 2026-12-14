@@ -820,3 +820,8 @@ html body .app-shell.stitch-shell main section.mapping-page .mapping-label-line 
     overscroll-behavior: contain; }
   .app-shell.stitch-shell main section.mapping-page .panel-attribute-library .panel-attribute-records { grid-auto-rows: 56px; gap: 8px; max-height: calc(5 * 56px + 4 * 8px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 }
+
+/* Tablets (K2): the platform column shows the logo only (tablet-catalog.css, 56 px) but its heading "Platform" is 40 px of text; the column is 68 px. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  html body .app-shell.stitch-shell main section.mapping-page .mapping-saved-table th:nth-child(2) { width: 68px; }
+}

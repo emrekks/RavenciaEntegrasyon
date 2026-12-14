@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MarketplaceHub.Application;
 
 public enum JobCompletionKind
@@ -41,6 +43,12 @@ public sealed record JobExecutionResult(
         new(JobCompletionKind.Dead, code, Safe(summary), null, remoteRequestId);
     public static JobExecutionResult ManualReview(string code, string? summary = null, string? remoteRequestId = null) =>
         new(JobCompletionKind.ManualReview, code, Safe(summary), null, remoteRequestId);
+    /// <summary>The processor's generic refusal (MarketplaceJobProcessor.GenericRefusal): Blocked like any other refusal, and
+    /// marked, so the run counts no failure of its own for it. Only this factory sets the mark; a result equal in every
+    /// written field is not one.</summary>
+    public static JobExecutionResult GenericRefusal(string code, string summary) => Blocked(code, summary) with { IsGenericRefusal = true };
+    /// <summary>Set by GenericRefusal only. Not written anywhere: left out of JSON, and no stored field holds it.</summary>
+    [JsonIgnore] public bool IsGenericRefusal { get; private init; }
 
     public static JobExecutionResult FromAdapterError(AdapterError error) => error.Class switch
     {
