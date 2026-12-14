@@ -6,12 +6,17 @@
 // order is known inside one stylesheet group and between the first-load sheets of dist/index.html (the shared chunk's
 // sheet, the entry's sheet, then the phone and tablet sheets) and every lazy chunk (chunks always load later); it is
 // UNKNOWN between two different chunks (that depends on which screen opens first). The first-load order is derived
-// from the import graph (loadGroups) and proved equal to a real build by cascade-load-order.test.mjs. Two declarations compete when their properties
-// overlap (shorthands, logical/physical sides) and their selectors may match one element (the rightmost compounds
-// share a class, or one of them has no class and their element types do not rule each other out).
+// from the import graph (loadGroups) and proved equal to a real build by cascade-load-order.test.mjs. Two declarations
+// compete when their properties overlap (shorthands, logical/physical sides), their media contexts can hold at once and
+// their selectors may match one element: the subjects (rightmost compounds, :is() branches read one by one) share a
+// class or one of them has none, and nothing proves them apart — element types (type selector, or the tags the TSX gives
+// a class: cascade-markup.mjs), ids, attribute values, exclusive states, a :not() the other fulfils, another
+// pseudo-element (cascade-selector.mjs). cascade-oracle.mjs checks every pair called apart on the rendered screens.
 import { readFileSync, globSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, posix } from 'node:path'
+import { classElementTypes } from './cascade-markup.mjs'
+import { alternativesApart, mediaApart, subject, tagsOf } from './cascade-selector.mjs'
 
 const require = createRequire(import.meta.url)
 const postcss = require('postcss')
@@ -142,87 +147,19 @@ export function splitTopLevel(text, separators) {
   return parts.map(part => part.trim()).filter(Boolean)
 }
 
-// The rightmost compound of a selector as alternatives (one per branch of an :is()/:where()/:matches() in it), each
-// with its classes, its element type (null = any element) and `within`, the classes of the compounds the branch itself
-// names before its last one (`.rr-pages button` inside an :is(): classes [], within [rr-pages]). :not()/:has()/:nth-*() do not narrow it. Pseudo-elements
-// keep their own namespace so ::before rules only compete with ::before rules.
-export function subject(selector) {
-  const compounds = splitTopLevel(selector, [' ', '>', '+', '~'])
-  const last = compounds.at(-1) ?? selector
-  const within = compounds.slice(0, -1).flatMap(compound => [...compound.replace(/\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, '').matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map(match => match[1]))
-  const groups = [...last.matchAll(/:(?:is|where|matches)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g)].map(match => splitTopLevel(match[1], [',']).flatMap(argument => subject(argument).alternatives))
-  const outer = last.replace(/\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, '')
-  const classes = [...outer.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map(match => match[1])
-  const type = /^[a-zA-Z][\w-]*/.exec(outer)?.[0]?.toLowerCase() ?? null
-  const pseudo = /::?(before|after|placeholder|marker|selection|backdrop|-webkit-[\w-]+|file-selector-button)/.exec(outer)?.[1] ?? ''
-  let alternatives = [{ classes, type, within }]
-  for (const group of groups) {
-    alternatives = alternatives.flatMap(base => group.map(branch => ({ classes: [...base.classes, ...branch.classes], type: base.type ?? branch.type, within: [...base.within, ...branch.within] })))
-  }
-  return { alternatives, pseudo, classes: [...new Set(alternatives.flatMap(alternative => alternative.classes))], unclassed: alternatives.some(alternative => !alternative.classes.length) }
-}
+// Element types per class, read from the TSX (cascade-markup.mjs): a Set of tags, empty for a dead class, null unknown.
+export const elementTypes = (source, indexHtml = '') => classElementTypes(source, indexHtml)
 
-// Class names a className template literal sets for sure. Every ${…} must be a ternary or && whose strings start with a
-// space (or are empty): `rv-box${open ? ' is-open' : ''}` gives rv-box and is-open, since the expression cannot make
-// rv-box longer. Any other ${…} leaves the token next to it out (it may grow into another class).
-export function staticClassTokens(value) {
-  const text = value.replace(/\$\{((?:[^{}]|\{[^{}]*\})*)\}/g, (_, expression) => {
-    const strings = [...expression.matchAll(/'([^']*)'|"([^"]*)"/g)].map(match => match[1] ?? match[2])
-    const rest = expression.replace(/'[^']*'|"[^"]*"/g, '')
-    const safe = strings.length > 0 && /[?]|&&/.test(rest) && !/[^\w.!&|?:()\s]/.test(rest) && strings.every(item => item === '' || /^\s/.test(item))
-    return safe ? ` ${strings.join(' ')} ` : '\u0000'
-  })
-  return text.split(/\s+/).filter(token => token && !token.includes('\u0000') && /^-?[_a-zA-Z][\w-]*$/.test(token))
-}
-
-// Element types a class is used on, from the TSX: only for classes whose every mention in the source is a static
-// className on a known element (Link/NavLink render <a>); anything else (dynamic classes, classList) stays unknown.
-export function elementTypes(source) {
-  const files = source.list().filter(file => !/\.test\.tsx?$/.test(file))
-  const texts = files.map(file => source.read(file))
-  const seen = new Map()
-  const mentions = new Map()
-  for (const text of texts) {
-    for (const match of text.matchAll(/<([A-Za-z][\w.]*)\s((?:[^<>{}]|\{[^{}]*\})*?)className=(?:"([^"]*)"|'([^']*)'|\{'([^']*)'\}|\{"([^"]*)"\}|\{`((?:[^`$]|\$\{(?:[^{}]|\{[^{}]*\})*\})*)`\})/g)) {
-      const tag = /^[a-z]/.test(match[1]) ? match[1] : match[1] === 'Link' || match[1] === 'NavLink' ? 'a' : null
-      const tokens = match[7] !== undefined ? staticClassTokens(match[7]) : (match[3] ?? match[4] ?? match[5] ?? match[6]).split(/\s+/).filter(Boolean)
-      for (const name of tokens) {
-        const list = seen.get(name) ?? []
-        list.push(tag)
-        seen.set(name, list)
-      }
-    }
-  }
-  const all = texts.join('\n')
-  // A mention is the whole class name: rv-box is not a mention of rv-box-title or rv-box-hidden:${id}.
-  for (const name of seen.keys()) mentions.set(name, (all.match(new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'g')) ?? []).length)
-  const types = new Map()
-  for (const [name, tags] of seen) {
-    if (tags.includes(null) || mentions.get(name) !== tags.length) continue
-    types.set(name, new Set(tags))
-  }
-  return types
-}
-
-function tagsOf(alternative, types) {
-  if (alternative.type) return new Set([alternative.type])
-  let tags = null
-  for (const name of alternative.classes) {
-    const known = types?.get(name)
-    if (!known) continue
-    tags = tags ? new Set([...tags].filter(tag => known.has(tag))) : new Set(known)
-  }
-  return tags
-}
-
-export function mayMatchSameElement(left, right) {
+// Two subjects may style one element unless every pair of their alternatives is proved apart (cascade-selector.mjs:
+// element types, ids, attribute values, exclusive states, :not()), or they style different pseudo-elements. The old
+// shortcut stays underneath: alternatives that both name classes but share none are taken as apart (the index of
+// competitors is built on it).
+export function mayMatchSameElement(left, right, types) {
+  if (left.unparsed || right.unparsed) return true
   if (left.pseudo !== right.pseudo) return false
   return left.alternatives.some(mine => right.alternatives.some(theirs => {
-    const myTags = mine.tags ?? null
-    const theirTags = theirs.tags ?? null
-    if (myTags && theirTags && ![...myTags].some(tag => theirTags.has(tag))) return false
-    if (!mine.classes.length || !theirs.classes.length) return true
-    return mine.classes.some(name => theirs.classes.includes(name))
+    if (mine.classes.length && theirs.classes.length && !mine.classes.some(name => theirs.classes.includes(name))) return false
+    return !alternativesApart(mine, theirs, types)
   }))
 }
 
@@ -244,13 +181,14 @@ function propertiesOverlap(a, b) {
 }
 
 // Every declaration with its cascade facts, read through `source` (workingTree(web) or a git revision).
-export function collect(source, { groups = loadGroups(source), types = elementTypes(source) } = {}) {
+export function collect(source, { groups = loadGroups(source), indexHtml = '', types = elementTypes(source, indexHtml) } = {}) {
   const subjects = new Map()
   const subjectOf = selector => {
     let found = subjects.get(selector)
     if (!found) {
-      found = subject(selector)
-      for (const alternative of found.alternatives) alternative.tags = tagsOf(alternative, types)
+      // A copy: the parsed subject is shared, the element types belong to this source.
+      const parsed = subject(selector)
+      found = { ...parsed, alternatives: parsed.alternatives.map(alternative => ({ ...alternative, tags: tagsOf(alternative, types) })) }
       subjects.set(selector, found)
     }
     return found
@@ -325,7 +263,8 @@ const familyOf = property => {
   const name = physical(property)
   return familyRoots[name] ?? familyRoots[name.split('-')[0]] ?? name.split('-')[0]
 }
-export const competes = (a, b) => propertiesOverlap(a.property, b.property) && mayMatchSameElement(a.subject, b.subject)
+// Two declarations compete when their properties overlap, their media can hold at once and their subjects may be one element.
+export const competes = (a, b) => propertiesOverlap(a.property, b.property) && !mediaApart(a.media, b.media) && mayMatchSameElement(a.subject, b.subject)
 
 // Who a declaration is, independent of where it lives: moving, merging or un-!important-ing keeps the identity.
 const identity = declaration => `${declaration.media}|${declaration.selector}|${declaration.property}|${declaration.value}`
