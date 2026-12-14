@@ -3,7 +3,7 @@
 file800|src/MarketplaceHub.Domain/CatalogModels.cs|848
 file800|src/MarketplaceHub.Infrastructure/Adapters/TrendyolEFaturam/Contracts/TrendyolEFaturamCanonicalPayload.cs|814
 file800|src/MarketplaceHub.Infrastructure/Imports/ProductTransferFileParser.cs|874
-file800|src/MarketplaceHub.Infrastructure/Persistence/AppDbContext.cs|1193
+file800|src/MarketplaceHub.Infrastructure/Persistence/AppDbContext.cs|940
 file800|src/MarketplaceHub.Infrastructure/Persistence/CatalogProductQueryService.cs|988
 file800|src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|912
 file800|src/MarketplaceHub.Infrastructure/Persistence/CommissionTariffService.cs|806
@@ -25,7 +25,7 @@ file800|src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService
 file800|src/MarketplaceHub.Infrastructure/Persistence/OfferWriteShadow.cs|1220
 file800|src/MarketplaceHub.Infrastructure/Persistence/PayoutsService.cs|1072
 file800|src/MarketplaceHub.Infrastructure/Persistence/ProductEditorSaveService.cs|1476
-file800|src/MarketplaceHub.Infrastructure/Persistence/ProductModelLinks.cs|1210
+file800|src/MarketplaceHub.Infrastructure/Persistence/ProductModelLinks.cs|1116
 file800|src/MarketplaceHub.Infrastructure/Persistence/ProductPublicationComposer.cs|869
 file800|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|1182
 file800|src/MarketplaceHub.Infrastructure/Persistence/ReferenceDataService.cs|950
@@ -33,10 +33,8 @@ file800|src/MarketplaceHub.Infrastructure/Persistence/ReportBuilder.cs|918
 file800|src/MarketplaceHub.Infrastructure/Persistence/ReportsService.cs|1034
 file800|src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|1255
 file800|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|1486
-method200|src/MarketplaceHub.Api/Catalog/IdempotencyMiddleware.cs|InvokeAsync|218
 method200|src/MarketplaceHub.Api/Invoicing/InvoicingEndpoints.cs|MapInvoicingEndpoints|235
 method200|src/MarketplaceHub.Infrastructure/Imports/ShopifyOrderCsvImportService.cs|ImportAsync|229
-method200|src/MarketplaceHub.Infrastructure/Persistence/AppDbContext.cs|ConfigureIntegration|249
 method200|src/MarketplaceHub.Infrastructure/Persistence/HepsiburadaProductPublicationComposer.cs|BuildAsync|235
 method200|src/MarketplaceHub.Infrastructure/Persistence/InvoiceDraftService.cs|CreateDraftAsync|267
 method200|src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|MaterializeWorkspacePageAsync|237
@@ -45,13 +43,9 @@ method200|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Ma
 method200|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Submit.cs|Submit|288
 method200|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|TryLeaseAsync|343
 method200|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogAttributeService.Attributes.cs|EnsureMappedAttribute|241
-method200|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportMapping.cs|MapExistingCatalogProduct|216
 method200|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceComparisonJob.cs|RecordPage|236
-method200|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.OrderLifecycle.cs|ReconcileHepsiburadaPackageStatuses|214
 method200|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.FullStockReconcile.cs|FullStockChainAsync|222
-method200|src/MarketplaceHub.Infrastructure/Persistence/OrderQueryService.OrderList.cs|OrdersAsync|222
 method200|src/MarketplaceHub.Infrastructure/Persistence/PazaramaProductPublicationComposer.cs|BuildAsync|217
 method200|src/MarketplaceHub.Infrastructure/Persistence/ProductDeleteService.cs|DeleteProductsAsync|207
-method200|src/MarketplaceHub.Infrastructure/Persistence/ProductModelLinks.cs|ReconcileCoreAsync|249
 method200|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|BuildForPlatformAsync|205
 method200|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|BuildPttAvmAsync|261
