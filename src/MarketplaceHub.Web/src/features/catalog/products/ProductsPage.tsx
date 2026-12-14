@@ -55,7 +55,11 @@ const ProductComparison = lazy(() => import('../../operations/ProductComparisonE
 const stockResendMenuLabel = 'Stoğu Pazaryerlerine Yeniden Gönder'
 import { cardCountText, toneAbove } from '../../../shared/metric-value'
 import { useMetricSource } from '../../marketplace/use-metric-source'
-import { ImageLightboxModal, LightboxImage, MarketplaceConnection, Product, Variant, compareOptionValues, isProductPublicationConnection, optionValueSortRank, preferredColorOption, variantOptionEntries } from '../shared'
+import { ImageLightboxModal, LightboxImage, MarketplaceConnection, Product, Variant, compareOptionValues, isProductPublicationConnection } from '../shared'
+import { productVariantDisplayGroups } from './variant-display-groups'
+import { ProductRowTags } from './ProductRowTags'
+import { ProductTagFilterField, TagSelectAllLink } from './ProductTagFilterField'
+import { appendTagParams } from './product-tags'
 import { ListEmptyState } from '../../../shared/components/EmptyState'
 import { connectionQueries, queryKeys } from '../../../shared/api/query-keys'
 import { groupByFamily } from './product-family-key'
@@ -67,7 +71,7 @@ const productSortValues = productCatalogSortOptions.map(option => option[0])
 // says why it refuses.
 const looksPlainDraft = (product: Product | undefined) =>
   product?.status === 'DRAFT' && !product.activePlatforms?.length && (product.platformStatuses ?? []).every(state => !state.matchedVariantCount) && !product.totalStock
-type ProductListFilters = { search: string; status: string; platform: string; stock: string; sort: string }
+type ProductListFilters = { search: string; status: string; platform: string; stock: string; sort: string; tags?: string }
 type ProductSyncJob = ApiAnswer<'getJobs'>[number]
 const isProductImportConnection = productImportConnection
 type ProductGroup = {
@@ -93,56 +97,24 @@ function selectionModelGroups(ids: readonly string[], cache: Record<string, Prod
   const groups = [...productRowsAsCards(known).map(group => group.products.map(product => product.id)), ...ids.filter(id => !knownIds.has(id)).map(id => [id])]
   return { groups, variantCount: known.reduce((sum, product) => sum + product.variants.length, 0) }
 }
-async function fetchProductPage(limit: number, filters: ProductListFilters, after: string | null, signal?: AbortSignal) {
-  const params = new URLSearchParams({ limit: String(limit) })
-  if (after) params.set('after', after)
+// The list's filters as GET /products reads them (the page and the sort apart): the page read and Tümünü Seç ask the same.
+function productFilterParams(filters: ProductListFilters) {
+  const params = new URLSearchParams()
   if (filters.search) params.set('search', filters.search)
   if (filters.status) params.set('status', filters.status)
   if (filters.platform) params.set('platforms', filters.platform)
   if (filters.stock) params.set('stock', filters.stock)
+  appendTagParams(params, filters.tags)
+  return params
+}
+async function fetchProductPage(limit: number, filters: ProductListFilters, after: string | null, signal?: AbortSignal) {
+  const params = productFilterParams(filters)
+  params.set('limit', String(limit))
+  if (after) params.set('after', after)
   if (filters.sort) params.set('sort', filters.sort)
   // GET /products leaves a row's null members out (ProductListJson): readProductListPage reads each row as the card it
   // is, the left-out members as the null they stood for (product-list-item.ts, the list's one boundary).
   return hubPoll<ApiResponse<'getProducts'>>(`/products?${params.toString()}`, { signal }).then(readProductListPage)
-}
-type VariantDisplayValue = { label: string; quantity: number }
-type VariantDisplayGroup = { label: string; values: VariantDisplayValue[]; valueSortLabel: string }
-function productVariantDisplayGroups(variants: Variant[]) {
-  const groups = new Map<string, VariantDisplayGroup>()
-  const add = (key: string, label: string, value: string, quantity: number, valueSortLabel = label) => {
-    const group = groups.get(key) ?? { label, values: [], valueSortLabel }
-    const existing = group.values.find(item => item.label.localeCompare(value, 'tr', { sensitivity: 'accent' }) === 0)
-    if (value) {
-      if (existing) existing.quantity += quantity
-      else group.values.push({ label: value, quantity })
-    }
-    groups.set(key, group)
-  }
-  for (const variant of variants) {
-    const options = variantOptionEntries(variant)
-    const color = preferredColorOption(options)
-    const size = options.find(option => ['BEDEN', 'SIZE', 'SIZ', 'NUMARA', 'NUMBER'].includes(option.name.replace(/\s+/g, '').toLocaleUpperCase('tr-TR')))
-    if (color) {
-      add(`color:${color.value.toLocaleLowerCase('tr-TR')}`, color.value, size?.value ?? (options.filter(option => option !== color).map(option => `${option.name}: ${option.value}`).join(' · ') || variant.sku), variant.onHand, size?.name ?? 'Beden')
-    } else if (size) {
-      add('size', size.name, size.value, variant.onHand, size.name)
-    } else if (options.length) {
-      add(`option:${options[0].name.toLocaleLowerCase('tr-TR')}`, options[0].name, options.map(option => `${option.name}: ${option.value}`).join(' · '), variant.onHand, options[0].name)
-    } else {
-      add('variant', 'Varyantlar', variant.sku, variant.onHand)
-    }
-  }
-  return [...groups.values()].map(group => ({
-    ...group,
-    values: [...group.values].sort((left, right) => {
-      const leftRank = optionValueSortRank(group.valueSortLabel, left.label)
-      const rightRank = optionValueSortRank(group.valueSortLabel, right.label)
-      return leftRank.bucket - rightRank.bucket
-        || leftRank.primary - rightRank.primary
-        || leftRank.secondary - rightRank.secondary
-        || leftRank.text.localeCompare(rightRank.text, 'tr', { numeric: true, sensitivity: 'base' })
-    })
-  })).sort((left, right) => left.label.localeCompare(right.label, 'tr', { sensitivity: 'base' }))
 }
 // The editor's publish step, loaded only when a row's "Platformlarda Yayınla" opens it in a popup.
 const ProductPublishPopup = lazy(() => import('../product-editor/ProductEditorPages').then(module => ({ default: module.ProductPublishPopup })))
@@ -243,7 +215,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     : [['edit', 'Ürünü Düzenle', () => navigate(`/products/${product.id}`)], ['export', 'Platformlarda Yayınla', () => onPublish(product.id)], ['stock', stockResendMenuLabel, onResendStock, undefined, elevatedDenied], ['dup', 'Yeni Ürün Olarak Düzenle', onDuplicate], 'hr', status === 'ACTIVE' ? ['off', 'Satışa Kapat', () => onSetStatus('ARCHIVED')] : ['on', 'Satışa Aç', () => onSetStatus('ACTIVE')], ['trash', group.products.length > 1 ? 'Ürün Grubunu Sil' : 'Ürünü Sil', onDelete, 'rr-danger', deleteDenied]]
   // Phones select a card only through its round checkbox; a hold or a tap elsewhere on the card no longer selects it.
   return <tr className={selected ? 'rr-sel' : undefined}>
-    <td className="rr-wide"><div className="rr-prodcell"><input type="checkbox" className="rr-cb" aria-label={`${product.title} ürün grubunu seç`} checked={selected} onChange={onSelect} /><RrThumb src={modelImage} alt={product.title} priority={priority} onOpen={modelImage ? () => onImageClick(modelImage, product.title, modelCode === '—' ? undefined : modelCode) : undefined} /><div><b title={product.title}>{product.title}</b><small><b className="rr-num" title="Model Kodu">{modelCode}</b>{modelCode !== '—' && <ModelCodeCopy value={modelCode} />}</small></div></div></td>
+    <td className="rr-wide"><div className="rr-prodcell"><input type="checkbox" className="rr-cb" aria-label={`${product.title} ürün grubunu seç`} checked={selected} onChange={onSelect} /><RrThumb src={modelImage} alt={product.title} priority={priority} onOpen={modelImage ? () => onImageClick(modelImage, product.title, modelCode === '—' ? undefined : modelCode) : undefined} /><div><b title={product.title}>{product.title}</b><small><b className="rr-num" title="Model Kodu">{modelCode}</b>{modelCode !== '—' && <ModelCodeCopy value={modelCode} />}</small><ProductRowTags cards={group.products} title={product.title} /></div></div></td>
     <td className="rr-mid" data-l="Varyant"><span className={variantDisplayGroups.length > 0 ? 'rr-vhover' : 'rr-vhover rr-vhover-none'} tabIndex={0} onFocus={event => variantTipFocus(event.currentTarget)} onBlur={event => variantTipBlur(event.currentTarget)} role="button" aria-expanded="false" aria-label={`${product.title}: varyantları aç`} onPointerDown={event => { event.currentTarget.dataset.wasOpen = document.activeElement === event.currentTarget ? '1' : '' }} onClick={event => variantCellActivate(event.currentTarget)} onKeyDown={event => { if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); variantCellActivate(event.currentTarget) } }}><span className="rr-varcell" onMouseEnter={variantTipEnter} onMouseLeave={variantTipLeave}><b>{group.products.length} seçenek</b><small>{group.variants.length} varyant</small></span>{variantDisplayGroups.length > 0 && <span className="rr-tip rr-vtip" role="tooltip" onMouseEnter={variantTipEnter} onMouseLeave={variantTipLeave}>{modelCode !== '—' && <span className="rr-vt-model">Model Kodu: <b>{modelCode}</b></span>}<table className="rr-vtab"><thead><tr><th scope="col" />{variantSizes.map(size => <th scope="col" key={size}>{size}</th>)}</tr></thead><tbody>{variantDisplayGroups.map(item => <tr key={item.label}><th title={item.label}>{item.label}</th>{variantSizes.map(size => { const value = item.values.find(entry => entry.label === size); return <td key={size} className={value == null ? 'rr-none' : value.quantity === 0 ? 'rr-empty' : value.quantity < 5 ? 'rr-low' : undefined}>{value == null ? '—' : value.quantity}</td> })}</tr>)}</tbody></table></span>}</span></td>
     <td className="rr-mid" data-l="Fiyat"><button type="button" className="rr-qbtn" title="Fiyatı hızlı düzenle" aria-label={`${product.title}: fiyatı düzenle`} onClick={() => onQuickEdit('price')}><b className="rr-num">{startingPrice == null ? '—' : formatMoney(startingPrice, product.currency)}</b>{listPrice != null && <small className="rr-num">{formatMoney(listPrice, product.currency)}</small>}</button></td>
     <td className="rr-mid" data-l="Stok"><button type="button" className={`rr-qbtn${totalStock === 0 ? ' rr-zero' : ''}`} title="Stoğu hızlı düzenle" aria-label={`${product.title}: stoğu düzenle`} onClick={() => onQuickEdit('stock')}><b className="rr-num">{totalStock}</b><small>{totalStock === 0 ? 'Stoksuz' : 'adet'}</small></button></td>
@@ -286,7 +258,7 @@ function ProductDeleteConfirmModal({ request, deleting, onClose, onConfirm }: { 
 const productPageSizes = [20, 50, 100]
 // The list state a products address carries (W16); the page's cursor goes with it, so page 3 opens as page 3.
 function productListFromUrl(params: URLSearchParams) {
-  const filters: ProductListFilters = { search: readUrlText(params, 'q'), status: readUrlText(params, 'status'), platform: readUrlText(params, 'platform'), stock: readUrlText(params, 'stock'), sort: productCatalogSortValue(parseProductCatalogSort(params.has('sort') ? readUrlText(params, 'sort') : readStickySort('products', productSortValues))) }
+  const filters: ProductListFilters = { search: readUrlText(params, 'q'), status: readUrlText(params, 'status'), platform: readUrlText(params, 'platform'), stock: readUrlText(params, 'stock'), tags: readUrlText(params, 'tags'), sort: productCatalogSortValue(parseProductCatalogSort(params.has('sort') ? readUrlText(params, 'sort') : readStickySort('products', productSortValues))) }
   const pageSize = readUrlNumber(params, 'size', storedPageSize('products', productPageSizes, 20), productPageSizes)
   const after = readUrlText(params, 'after')
   const pageNumber = after ? readUrlNumber(params, 'page', 1) : 1
@@ -300,12 +272,12 @@ export function ProductsPage() {
   const [trackedProductImportJobIds, setTrackedProductImportJobIds] = useState<string[]>([])
   const [confirmImport, confirmImportDialog] = useConfirmDialog()
   const client = useQueryClient(); const navigate = useNavigate(); const [search, setSearch] = useState(initialList.filters.search); const [searchFilter, setSearchFilter] = useState(initialList.filters.search); const [status, setStatus] = useState(initialList.filters.status); const [platform, setPlatform] = useState(initialList.filters.platform); const [stock, setStock] = useState(initialList.filters.stock); const [selectedProductCache, setSelectedProductCache] = useState<Record<string, Product>>({}); const [allProductsSelected, setAllProductsSelected] = useState(false); const [selectingAllProducts, setSelectingAllProducts] = useState(false); const [quickEdit, setQuickEdit] = useState<{ productIds: string[]; mode: QuickEditMode } | null>(null); const toastStack = useToastStack(); const [statusRequest, setStatusRequest] = useState<{ productIds: string[]; status: 'ACTIVE' | 'ARCHIVED'; skippedCount?: number; draftCount?: number } | null>(null); const [deleteRequest, setDeleteRequest] = useState<ProductDeleteRequest | null>(null); const [deletingProducts, setDeletingProducts] = useState(false); const [productImportOpen, setProductImportOpen] = useState(false); const [productImportMethod, setProductImportMethod] = useState<ProductImportMethod>('BULK'); const [productImportConnectionIds, setProductImportConnectionIds] = useState<string[]>([]); const [productImportMode, setProductImportMode] = useState<ProductImportMode>('FULL'); const [productImportLookup, setProductImportLookup] = useState(''); const [productImportIncludeArchived, setProductImportIncludeArchived] = useState(true); const [productImportUpdateExistingProducts, setProductImportUpdateExistingProducts] = useState(false); const [productImportUpdatePrices, setProductImportUpdatePrices] = useState(false); const [productImportUpdateStock, setProductImportUpdateStock] = useState(false); const [productImporting, setProductImporting] = useState(false); const [lightboxImage, setLightboxImage] = useState<LightboxImage | null>(null); const [lowStockOpen, setLowStockOpen] = useState(() => searchParams.get('details') === 'low-stock'); const [transferOpen, setTransferOpen] = useState(false); const [bulkPublishOpen, setBulkPublishOpen] = useState(false); const [bulkUpdateOpen, setBulkUpdateOpen] = useState(false); const [bulkFieldOpen, setBulkFieldOpen] = useState(false); const [stockResendIds, setStockResendIds] = useState<string[] | null>(null); const [compareIds, setCompareIds] = useState<string[] | null>(null);const [publishProductId, setPublishProductId] = useState<string | null>(null); const [pageSize, setPageSize] = useState(initialList.pageSize)
-  const [pageJumping, setPageJumping] = useState(false)
+  const [pageJumping, setPageJumping] = useState(false); const [tags, setTags] = useState(initialList.filters.tags ?? '')
   const [catalogSort, setCatalogSortState] = useState<ProductCatalogSort>(() => parseProductCatalogSort(initialList.filters.sort))
   // Every pick is remembered (Sıralama stays as chosen, also across visits); Temizle does not reset it.
   const setCatalogSort = useCallback((next: ProductCatalogSort | ((current: ProductCatalogSort) => ProductCatalogSort)) => setCatalogSortState(current => { const value = typeof next === 'function' ? next(current) : next; rememberSort('products', productCatalogSortValue(value) || 'default'); return value }), [])
   const [productImportIncludePendingApproval, setProductImportIncludePendingApproval] = useState(false)
-  const productFilters = useMemo<ProductListFilters>(() => ({ search: searchFilter, status, platform, stock, sort: productCatalogSortValue(catalogSort) }), [searchFilter, status, platform, stock, catalogSort])
+  const productFilters = useMemo<ProductListFilters>(() => ({ search: searchFilter, status, platform, stock, tags, sort: productCatalogSortValue(catalogSort) }), [searchFilter, status, platform, stock, tags, catalogSort])
   const productFilterKey = JSON.stringify(productFilters)
   // Another filter, search, status tab, sort or page size goes back to page 1 and forgets the cursors (useCursorPager),
   // and clears the selection with the copies of the picked cards; the picks stay across the pages of the same list (W6:
@@ -377,7 +349,7 @@ export function ProductsPage() {
     setTrackedProductImportJobIds(remaining)
   }, [client, productSyncJobsQuery.data, trackedProductImportJobIds])
   useEffect(() => { const timer = window.setTimeout(() => setSearchFilter(search.trim()), 250); return () => window.clearTimeout(timer) }, [search])
-  useListUrlSync({ q: searchFilter, status, platform, stock, sort: productFilters.sort, size: pageSize, page: pageNumber, after: pageNumber > 1 ? pageCursor : null, details: lowStockOpen ? 'low-stock' : null }, { size: 20, page: 1 })
+  useListUrlSync({ q: searchFilter, status, platform, stock, tags, sort: productFilters.sort, size: pageSize, page: pageNumber, after: pageNumber > 1 ? pageCursor : null, details: lowStockOpen ? 'low-stock' : null }, { size: 20, page: 1 })
   useEffect(() => {
     if (query.data?.totalCount == null) return
     const nextTotalPages = Math.max(1, Math.ceil(query.data.totalCount / pageSize))
@@ -555,12 +527,7 @@ export function ProductsPage() {
     if (selectingAllProducts || !hasMoreProductsToSelect) return
     setSelectingAllProducts(true)
     try {
-      const params = new URLSearchParams()
-      if (productFilters.search) params.set('search', productFilters.search)
-      if (productFilters.status) params.set('status', productFilters.status)
-      if (productFilters.platform) params.set('platforms', productFilters.platform)
-      if (productFilters.stock) params.set('stock', productFilters.stock)
-      const all = readProductListPage(await loadAllPages<ProductListItem>(`/products?${params.toString()}`, 200))
+      const all = readProductListPage(await loadAllPages<ProductListItem>(`/products?${productFilterParams(productFilters).toString()}`, 200))
       const ids = all.items.map(product => product.id)
       setSelectedProductIds(ids)
       setSelectedProductCache(Object.fromEntries(all.items.map(product => [product.id, product])))
@@ -740,15 +707,19 @@ export function ProductsPage() {
     <div className="rr-metrics rr-metrics-6"><article title="Katalogdaki ürün kartı sayısı"><CardBackgroundIcon name="products" /><small>Toplam Ürün</small><strong><CountUp value={metric(summaryQuery.data?.totalCount)} /></strong></article><article title="Tüm varyantların stok toplamı"><CardBackgroundIcon name="layers" /><small>Stok Adeti</small><strong><CountUp value={metric(summaryQuery.data?.totalUnits)} /></strong></article><article title="Satışa açık ürünler"><CardBackgroundIcon name="circleCheck" /><small>Aktif Ürün</small><strong><CountUp value={metric(summaryQuery.data?.activeCount)} /></strong></article><article title="Satışa açılmamış ürünler"><CardBackgroundIcon name="packagePen" /><small>Taslak Ürün</small><strong><CountUp value={metric(draftCountQuery.data?.totalCount ?? undefined, draftCountQuery)} /></strong></article><article className={outOfStock > 0 ? 'rr-bad' : undefined} title="Tüm varyantları tükenen ürünler"><CardBackgroundIcon name="shirtX" tone={toneAbove(outOfStock, 'bad')} /><small>Stoksuz Ürün</small><strong><CountUp value={metric(summaryQuery.data?.outOfStockCount)} /></strong></article><button type="button" className={lowStock > 0 ? 'rr-metric-btn rr-warn' : 'rr-metric-btn'} onClick={() => setLowStockOpen(true)} aria-haspopup="dialog"><CardBackgroundIcon name="alertTriangle" tone={toneAbove(lowStock, 'warn')} /><small>Düşük Stok</small><strong><CountUp value={metric(summaryQuery.data?.lowStockCount)} /></strong></button></div>
     <div className="rr-fshell">
       <ViewTabsWithMore className="product-status-tabs" ariaLabel="Ürün durumları" value={status || 'ALL'} onChange={value => setStatus(value === 'ALL' ? '' : value)} items={statusTabs.map(([value, label, icon]) => ({ value: value || 'ALL', label: viewTabLabel(icon, label), count: tabCount(value) }))} />
-      <RrFilterCard active={[Boolean(platform), Boolean(stock), Boolean(catalogSort)].filter(Boolean).length}><div className="rr-filters rr-has-sort">
+      <RrFilterCard active={[Boolean(platform), Boolean(stock), Boolean(tags), Boolean(catalogSort)].filter(Boolean).length}><div className="rr-filters rr-has-sort">
         <label className="rr-fld rr-search"><small>Ürün Ara</small><span style={{ position: 'relative' }}><RrIcon name="search" style={{ position: 'absolute', left: 11, top: 10, color: 'var(--rr-subtle)' }} /><input className="rr-in" style={{ paddingLeft: 34 }} aria-label="Ürün ara" placeholder="Ürün adı, stok kodu veya barkod ara" value={search} onChange={event => setSearch(event.target.value)} /></span></label>
         <div className="rr-fld"><small>Stok Durumu</small><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} onClick={toggle}><span>{stockOptions.find(option => option.value === (stock || 'ALL'))?.label}</span><RrIcon name="chev" /></button>}>{columnPop('Stok Durumu', stockOptions, stock, setStock)}</RrAnchor></div>
+        <ProductTagFilterField value={tags} onChange={setTags} />
         <div className="rr-fld"><small>Sıralama</small><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} onClick={toggle}><span>{sortOptions.find(option => option[0] === sortValue)?.[1]}</span><RrIcon name="chev" /></button>}>{close => <div className="rr-pop" role="listbox">{sortOptions.map(([value, label]) => { const on = value === sortValue; return <button key={value} type="button" className={`rr-opt${on ? ' rr-on' : ''}`} role="radio" aria-checked={on} onClick={() => { setSortValue(value); close() }}><span className="rr-radio" aria-hidden="true" /><span className="rr-grow">{label}</span></button> })}</div>}</RrAnchor></div>
-        <div className="rr-fbtns"><button type="button" className="rr-btn rr-clear" disabled={!(search || status || platform || stock)} onClick={() => { setSearch(''); setStatus(''); setPlatform(''); setStock('') }}>Temizle</button><button type="button" className="rr-btn rr-primary" onClick={() => setSearchFilter(search.trim())}>Filtrele</button></div>
+        <div className="rr-fbtns"><button type="button" className="rr-btn rr-clear" disabled={!(search || status || platform || stock || tags)} onClick={() => { setSearch(''); setStatus(''); setPlatform(''); setStock(''); setTags('') }}>Temizle</button><button type="button" className="rr-btn rr-primary" onClick={() => setSearchFilter(search.trim())}>Filtrele</button></div>
       </div></RrFilterCard>
     </div>
     {(query.error ?? summaryQuery.error ?? connectionsQuery.error) && <RrError error={query.error ?? summaryQuery.error ?? connectionsQuery.error} onRetry={() => { void query.refetch(); void summaryQuery.refetch() }} />}
-    <div className="rr-panel"><div className="rr-panel-h"><div><h2>Ürün Kataloğu</h2><p>Toplam {totalCount.toLocaleString('tr-TR')} ürün</p></div><RrPageSize remember="products" value={pageSize} sizes={[20, 50, 100]} onChange={setPageSize} /></div>
+    <div className="rr-panel"><div className="rr-panel-h"><div><h2>Ürün Kataloğu</h2><p>Toplam {totalCount.toLocaleString('tr-TR')} ürün
+        <TagSelectAllLink tags={tags} count={totalCount} done={allProductsSelected || allVisibleSelected && !hasMoreProductsToSelect} busy={selectingAllProducts}
+          onSelect={() => hasMoreProductsToSelect ? void selectAllFilteredProducts() : toggleAllVisible()} /></p>
+      </div><RrPageSize remember="products" value={pageSize} sizes={[20, 50, 100]} onChange={setPageSize} /></div>
       {selectedProductIds.length > 0 && hasMoreProductsToSelect && <div className="rr-xsel" role="status"><span><b>{allProductsSelected ? 'Tüm ürün kartları seçildi.' : `${selectedProductCardCount.toLocaleString('tr-TR')} ürün kartı seçildi.`}</b> {allProductsSelected ? `${selectedProductIds.length.toLocaleString('tr-TR')} katalog kaydı toplu işlemlere dahil.` : 'Diğer sayfalardaki kartlar seçime dahil değil.'}</span>{allProductsSelected ? <button type="button" className="rr-btn rr-link" onClick={() => { setSelectedProductIds([]); setSelectedProductCache({}); setAllProductsSelected(false) }}>Seçimi Temizle</button> : <button type="button" className="rr-btn rr-link" onClick={() => void selectAllFilteredProducts()} disabled={selectingAllProducts}>{selectingAllProducts ? 'Tüm Sayfalar Seçiliyor…' : `Tüm ${totalCount.toLocaleString('tr-TR')} Kaydı Seç`}</button>}</div>}
       <div ref={productListRef} className={`rr-tblwrap${query.isPlaceholderData ? ' is-stale-data' : ''}`} aria-busy={query.isPlaceholderData || undefined}>{query.isLoading && !pageProducts.length ? <RrLoading text="Ürünler yükleniyor…" /> : <table className="rr-tbl rr-ptbl">
         <colgroup><col className="rr-c-pd" /><col className="rr-c-var" /><col className="rr-c-pr" /><col className="rr-c-st" /><col className="rr-c-pl" /><col className="rr-c-status" /><col className="rr-c-act" /></colgroup>
@@ -761,7 +732,7 @@ export function ProductsPage() {
           <RrHeadCell label="Durum" active={Boolean(status)} pop={columnPop('Ürün Durumu', statusOptions, status, setStatus, true)} />
           <RrHeadCell label="İşlemler" />
         </tr></thead>
-        <tbody ref={progressiveProducts.containerRef}>{!pageProducts.length ? <tr><td className="rr-empty-row" colSpan={7}><ListEmptyState icon="products" noun="Ürün" hasActiveFilters={Boolean(search || status || platform || stock)} filteredHint="Filtrelerle eşleşen ürün yok." emptyHint="Ürünler pazaryerlerinden çekilir ya da elle eklenir." onClear={() => { setSearch(''); setStatus(''); setPlatform(''); setStock('') }} /></td></tr> : progressiveProducts.rows.map((group, rowIndex) => <ProductColorRows priority={rowIndex < 6} key={group.id} group={group} selected={group.products.every(product => selectedProductIds.includes(product.id))} actions={rowActions} elevatedDenied={lacksElevatedRole} />)}{pageProducts.length > 0 && <PendingRows height={progressiveProducts.pendingHeight} colSpan={7} />}</tbody>
+        <tbody ref={progressiveProducts.containerRef}>{!pageProducts.length ? <tr><td className="rr-empty-row" colSpan={7}><ListEmptyState icon="products" noun="Ürün" hasActiveFilters={Boolean(search || status || platform || stock || tags)} filteredHint="Filtrelerle eşleşen ürün yok." emptyHint="Ürünler pazaryerlerinden çekilir ya da elle eklenir." onClear={() => { setSearch(''); setStatus(''); setPlatform(''); setStock(''); setTags('') }} /></td></tr> : progressiveProducts.rows.map((group, rowIndex) => <ProductColorRows priority={rowIndex < 6} key={group.id} group={group} selected={group.products.every(product => selectedProductIds.includes(product.id))} actions={rowActions} elevatedDenied={lacksElevatedRole} />)}{pageProducts.length > 0 && <PendingRows height={progressiveProducts.pendingHeight} colSpan={7} />}</tbody>
       </table>}</div>
       {totalCount > 0 && <Pager ref={productPagerRef} page={currentPage} totalPages={totalPages} hasNext={currentPage < totalPages && Boolean(nextPageCursor)} disabled={query.isFetching} loading={pageJumping} onPageChange={value => void goToPage(value)} onPrevious={() => setPageNumber(value => Math.max(1, value - 1))} onNext={goToNextPage} summary={pagerSummary({ page: currentPage, pageSize, shown: products.length, total: totalCount, noun: "ürün" })} ariaLabel="Ürün sayfaları" />}
     </div>

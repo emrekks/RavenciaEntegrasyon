@@ -153,6 +153,36 @@ export const layoutScenarios = [
     ],
   })),
   listPage({ name: 'products', path: '/products', table: 'table.rr-ptbl', widths: [...layoutWidths, fitWidth], checks: [{ rule: 'K1', run: fitWidthCheck }] }),
+  // Ürün etiketleri: a row's Etiket Ata popover (ticked and plain tags, its footer), the Etiket filter open
+  // with a tag picked (the list cut to the tagged rows, the "Bu Etikete Sahip Tüm Ürünleri Seç" link on the count line) and
+  // Etiketleri Yönet.
+  {
+    name: 'products-tag-assign', path: '/products',
+    ready: ['table.rr-ptbl tbody tr .ptag-trigger'],
+    act: async page => { await page.locator('table.rr-ptbl tbody tr .ptag-trigger').first().click(); await page.locator('.ptag-pop .ptag-opt').first().waitFor() },
+    expect: [{ rule: 'K11', selector: 'table.rr-ptbl' }],
+  },
+  {
+    name: 'products-tag-filter', path: '/products?tags=tag-penye',
+    ready: ['table.rr-ptbl tbody tr', '.ptag-selall'],
+    act: async page => {
+      if (await page.locator('.rr-ftoggle').isVisible()) await page.locator('.rr-ftoggle').click()
+      await page.locator('.ptag-fld .rr-trigger').click()
+      await page.locator('.ptag-fpop .ptag-opt').first().waitFor()
+    },
+    expect: [{ rule: 'K6', selector: '.rr-filters' }, { rule: 'K6', selector: '.rr-fbtns', desktop: true }],
+  },
+  {
+    name: 'products-tag-manage', path: '/products',
+    ready: ['table.rr-ptbl tbody tr'],
+    act: async page => {
+      if (await page.locator('.rr-ftoggle').isVisible()) await page.locator('.rr-ftoggle').click()
+      await page.locator('.ptag-fld .rr-trigger').click()
+      await page.locator('.ptag-fpop .ptag-foot .rr-btn').click()
+      await page.locator('.ptag-manage .ptag-mlist > li').first().waitFor()
+    },
+    expect: [{ rule: 'K6', selector: '.ptag-manage .ptag-new' }],
+  },
   {
     name: 'jobs', path: '/jobs',
     ready: ['.jobs-reference-table tbody tr'],

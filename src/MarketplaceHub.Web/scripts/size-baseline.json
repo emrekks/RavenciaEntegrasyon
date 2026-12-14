@@ -1,6 +1,5 @@
 {
   "files": {
-    "src/features/catalog/products/ProductsPage.tsx": 809,
     "src/features/invoicing/InvoicesPage.test.tsx": 1118,
     "src/features/reports/ReportsPage.test.tsx": 1287,
     "src/shared/notifications.ts": 911
@@ -122,7 +121,7 @@
     "src/features/catalog/product-editor/use-editor-submit.ts#submit": 318,
     "src/features/catalog/product-editor/use-editor-submit.ts#useEditorSubmit": 338,
     "src/features/catalog/products/ProductQuickEditModal.tsx#ProductQuickEditModal": 507,
-    "src/features/catalog/products/ProductsPage.tsx#ProductsPage": 512,
+    "src/features/catalog/products/ProductsPage.tsx#ProductsPage": 511,
     "src/features/invoicing/InvoicesPage.test.tsx#file/<anonymous>": 878,
     "src/features/invoicing/pages.tsx#InvoicesPage": 392,
     "src/features/marketplace/integrations/IntegrationPages.tsx#IntegrationDetailWorkspace": 346,

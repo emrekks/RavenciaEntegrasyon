@@ -7,8 +7,8 @@
 
 /* ---------- Ürünler: list ---------- */
 @media (min-width: 761px) and (max-width: 1024px) {
-  /* Filters: the search across the top, then the three selects and Temizle / Filtrele on one row. */
-  html body .app-shell.stitch-shell main .rr.rr-products .rr-filters.rr-has-sort { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; }
+  /* Filters: the search across the top, then the four selects and Temizle / Filtrele on one row. */
+  html body .app-shell.stitch-shell main .rr.rr-products .rr-filters.rr-has-sort { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; align-items: end; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-filters.rr-has-sort > .rr-search { grid-column: 1 / -1; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-filters.rr-has-sort > .rr-fbtns { grid-column: auto; align-self: end; justify-content: flex-end; flex-wrap: nowrap; }
 

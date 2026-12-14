@@ -445,9 +445,9 @@ main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; wh
     }
 }
 /* Platform Durumu left the filter row (owner, 5 Nov 2026; the table's Platform Durumu column still filters): search,
-   Stok Durumu and Sıralama with Temizle / Filtrele beside them on one row. */
+   Stok Durumu, Etiket and Sıralama with Temizle / Filtrele beside them on one row. */
 @media (min-width: 1025px) {
-:is(main .rr.rr-products, .rr-layer) .rr-filters.rr-has-sort { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
+:is(main .rr.rr-products, .rr-layer) .rr-filters.rr-has-sort { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
 :is(main .rr.rr-products, .rr-layer) .rr-filters.rr-has-sort .rr-fbtns { grid-column: auto; align-self: end; justify-content: flex-end; }
 }
 
@@ -492,7 +492,7 @@ main .rr.rr-products .rr-ptbl { --rr-pcell: 12px; min-width: 932px; }
     html body .app-shell.stitch-shell main section.rr.rr-products .rr-ptbl[class] > tbody { grid-template-columns: minmax(0, 1fr); }
   }
   @container rr-productcards (min-width: 700px) {
-    html body .app-shell.stitch-shell main .rr.rr-products .rr-filters.rr-has-sort { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
+    html body .app-shell.stitch-shell main .rr.rr-products .rr-filters.rr-has-sort { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
     html body .app-shell.stitch-shell main .rr.rr-products .rr-filters.rr-has-sort > .rr-search { grid-column: auto; }
   }
 }
