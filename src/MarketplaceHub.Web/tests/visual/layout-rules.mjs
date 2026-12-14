@@ -450,6 +450,8 @@ export function auditLayout(cfg) {
         const columns = kidsOf(head).map(el => el.getBoundingClientRect())
         const seen = new Set()
         for (const row of [...head.parentElement.querySelectorAll(rowSelector)].filter(shown).slice(0, 300)) {
+          // A card (named grid areas, as the invoice list from a phone to a tablet) has no columns: its head is a row of filter chips, not column titles.
+          if (css(row).gridTemplateAreas !== 'none') continue
           const cells = kidsOf(row)
           if (cells.length !== columns.length) {
             if (!seen.has('count')) { seen.add('count'); add('K11', row, `satırda ${cells.length} hücre var, başlıkta ${columns.length} sütun`) }
