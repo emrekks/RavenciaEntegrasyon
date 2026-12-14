@@ -26,8 +26,8 @@ public sealed class SchedulerLeaderLoopsCharacterizationTests
         var calls = new ConcurrentQueue<string>();
         var (worker, logger, _) = NewWorker(new FakeLeases(calls, reaped: 3), new FakeProducer(calls, 4), ("Worker:Leadership:Enabled", "false"));
         var heartbeat = (MarketplaceHub.Worker.WorkerHeartbeat)Find(worker, "heartbeat");
-        var before = heartbeat.LastDatabaseContact;
-        await Task.Delay(20);
+        var healthFile = (string)RegistrationTestHosts.Field(heartbeat, "healthFile")!;
+        Assert.False(File.Exists(healthFile));
 
         await Invoke(worker, "RecoverAtStartupAsLeaderAsync", CancellationToken.None);
 
@@ -38,7 +38,8 @@ public sealed class SchedulerLeaderLoopsCharacterizationTests
             "Worker startup recovery completed; reaped 3 expired jobs and enqueued 4 due jobs"
         ], logger.Lines.Select(line => line.Message));
         Assert.All(logger.Lines, line => Assert.Equal(LogLevel.Information, line.Level));
-        Assert.True(heartbeat.LastDatabaseContact > before);
+        // The heartbeat was touched: it writes the health file.
+        Assert.True(File.Exists(healthFile));
         Assert.Equal(true, Find(worker, "startupRecoveryDone"));
     }
 
@@ -81,26 +82,26 @@ public sealed class SchedulerLeaderLoopsCharacterizationTests
     public async Task ASchedulerPassThatEnqueuedJobs_AsksTheDueWakeToReadAgain_AndAFailedPassDoesNotEndTheLoop()
     {
         var calls = new ConcurrentQueue<string>();
-        // First pass: 2 jobs; second: fails; then nothing more to enqueue.
-        var producer = new FakeProducer(calls, 2, -1, 0);
+        // First pass: 2 jobs; second: fails; the third is held until the stop.
+        var producer = new FakeProducer(calls, 2, FakeProducer.Fail, FakeProducer.Hold);
         var (worker, logger, _) = NewWorker(new FakeLeases(calls, reaped: 0), producer, ("Worker:SchedulerScanSeconds", "1"));
         var dueRecheck = (MarketplaceHub.Worker.JobWakeSignal)Find(worker, "dueRecheck");
         var pulsed = dueRecheck.Current;
         using var stopping = new CancellationTokenSource();
 
         var loop = worker.SchedulerLoops().Single(entry => entry.Name == "RunSchedulerAsync").Run(stopping.Token);
-        var until = DateTime.UtcNow.AddSeconds(15);
-        while (calls.Count(call => call == "enqueue") < 3 && DateTime.UtcNow < until) await Task.Delay(10);
+        await producer.Held.WaitAsync(TimeSpan.FromSeconds(30));
         await stopping.CancelAsync();
-        // The wait between passes is cancelled with the stop, so the loop ends cancelled (as it always did).
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loop.WaitAsync(TimeSpan.FromSeconds(10)));
+        // Stopped inside a pass: the pass's cancellation is swallowed and the loop returns. (Stopped in the wait between passes
+        // it ends cancelled instead; both are how the loop has always ended, see SchedulerLeaderLoopsTests.)
+        await loop.WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.Equal(3, calls.Count(call => call == "enqueue"));
         Assert.True(pulsed.IsCompleted, "the pass that enqueued jobs pulses the due recheck");
         Assert.Equal(["Enqueued 2 scheduled integration jobs"], logger.Lines.Where(line => line.Level == LogLevel.Information).Select(line => line.Message));
         var error = Assert.Single(logger.Lines, line => line.Level == LogLevel.Error);
         Assert.Equal("Worker scheduler loop failed", error.Message);
-        Assert.True(loop.IsCanceled);
+        Assert.True(loop.IsCompletedSuccessfully);
     }
 
     // A pass that enqueued nothing leaves the due-time wake alone.
@@ -108,17 +109,17 @@ public sealed class SchedulerLeaderLoopsCharacterizationTests
     public async Task ASchedulerPassThatEnqueuedNothing_DoesNotPulseTheDueRecheck()
     {
         var calls = new ConcurrentQueue<string>();
-        var (worker, _, _) = NewWorker(new FakeLeases(calls, reaped: 0), new FakeProducer(calls, 0), ("Worker:SchedulerScanSeconds", "1"));
+        var producer = new FakeProducer(calls, 0, FakeProducer.Hold);
+        var (worker, _, _) = NewWorker(new FakeLeases(calls, reaped: 0), producer, ("Worker:SchedulerScanSeconds", "1"));
         var pulsed = ((MarketplaceHub.Worker.JobWakeSignal)Find(worker, "dueRecheck")).Current;
         using var stopping = new CancellationTokenSource();
 
         var loop = worker.SchedulerLoops().Single(entry => entry.Name == "RunSchedulerAsync").Run(stopping.Token);
-        var until = DateTime.UtcNow.AddSeconds(10);
-        while (calls.IsEmpty && DateTime.UtcNow < until) await Task.Delay(10);
+        await producer.Held.WaitAsync(TimeSpan.FromSeconds(30));
         await stopping.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loop.WaitAsync(TimeSpan.FromSeconds(10)));
+        await loop.WaitAsync(TimeSpan.FromSeconds(30));
 
-        Assert.Contains("enqueue", calls);
+        Assert.Equal(2, producer.Passes);
         Assert.False(pulsed.IsCompleted);
     }
 
@@ -203,15 +204,29 @@ public sealed class SchedulerLeaderLoopsCharacterizationTests
     }
 
     // Answers each pass with the next count (the last one repeats); -1 fails the pass.
-    private sealed class FakeProducer(ConcurrentQueue<string> calls, params int[] counts) : IScheduledJobProducer
+    // Answers each pass with the next count (the last one repeats); Fail fails the pass; Hold keeps the pass running until the
+    // stop and then ends it with the stop's cancellation, so a test knows exactly where the loop is when it stops it.
+    internal sealed class FakeProducer(ConcurrentQueue<string> calls, params int[] counts) : IScheduledJobProducer
     {
+        public const int Fail = -1;
+        public const int Hold = -2;
+        private readonly TaskCompletionSource held = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int pass;
 
-        public Task<int> EnqueueDueAsync(CancellationToken cancellationToken)
+        public int Passes => Volatile.Read(ref pass);
+
+        // Completes when a pass is being held.
+        public Task Held => held.Task;
+
+        public async Task<int> EnqueueDueAsync(CancellationToken cancellationToken)
         {
             calls.Enqueue("enqueue");
             var count = counts[Math.Min(Interlocked.Increment(ref pass) - 1, counts.Length - 1)];
-            return count < 0 ? Task.FromException<int>(new InvalidOperationException("scheduler pass failed")) : Task.FromResult(count);
+            if (count == Fail) throw new InvalidOperationException("scheduler pass failed");
+            if (count != Hold) return count;
+            held.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
         }
 
         public Task<ServiceResult<Guid>> RunNowAsync(Guid tenantId, Guid connectionId, string resourceType, string correlationId, CancellationToken cancellationToken) =>

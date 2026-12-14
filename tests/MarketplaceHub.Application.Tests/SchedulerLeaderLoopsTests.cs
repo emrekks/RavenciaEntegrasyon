@@ -20,18 +20,19 @@ public sealed class SchedulerLeaderLoopsTests
     {
         var (loops, logger) = NewLoops(new CountingProducer(0), ("Worker:Leadership:Enabled", "false"));
         var started = new ConcurrentBag<int>();
+        var allStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var stopping = new CancellationTokenSource();
 
         await loops.RecoverAtStartupAsLeaderAsync(stopping.Token);
         var running = loops.RunSchedulerLeadershipAsync([.. Enumerable.Range(1, 3).Select<int, Func<CancellationToken, Task>>(index => async token =>
         {
             started.Add(index);
+            if (started.Count == 3) allStarted.TrySetResult();
             await Task.Delay(Timeout.Infinite, token).ContinueWith(_ => { }, TaskScheduler.Default);
         })], stopping.Token);
-        var until = DateTime.UtcNow.AddSeconds(10);
-        while (started.Count < 3 && DateTime.UtcNow < until) await Task.Delay(10);
+        await allStarted.Task.WaitAsync(TimeSpan.FromSeconds(30));
         await stopping.CancelAsync();
-        await running.WaitAsync(TimeSpan.FromSeconds(10));
+        await running.WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.Equal([1, 2, 3], started.Order());
         Assert.Single(logger.Lines, line => line.StartsWith("Scheduler leadership is off", StringComparison.Ordinal));
@@ -43,25 +44,48 @@ public sealed class SchedulerLeaderLoopsTests
     }
 
     // The due recheck the Worker's due-time wake waits on is the object's own and stays the same object; a pass that enqueued
-    // jobs completes the wait that was taken before it.
+    // jobs completes the wait that was taken before it. The second pass is held until the stop, so the stop lands inside a pass.
     [Fact]
     public async Task APassThatEnqueuedJobsCompletesTheDueRecheckWaitTakenBeforeIt()
     {
-        var producer = new CountingProducer(5);
-        var (loops, logger) = NewLoops(producer, ("Worker:SchedulerScanSeconds", "30"));
+        var producer = new SchedulerLeaderLoopsCharacterizationTests.FakeProducer(new ConcurrentQueue<string>(), 5, SchedulerLeaderLoopsCharacterizationTests.FakeProducer.Hold);
+        var (loops, logger) = NewLoops(producer, ("Worker:SchedulerScanSeconds", "1"));
         var signal = loops.DueRecheck;
         Assert.Same(signal, loops.DueRecheck);
         var wait = signal.Current;
         using var stopping = new CancellationTokenSource();
 
         var loop = loops.RunSchedulerAsync(stopping.Token);
-        await wait.WaitAsync(TimeSpan.FromSeconds(10));
+        await wait.WaitAsync(TimeSpan.FromSeconds(30));
+        await producer.Held.WaitAsync(TimeSpan.FromSeconds(30));
         await stopping.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loop.WaitAsync(TimeSpan.FromSeconds(10)));
+        // Stopped inside a pass: the pass's cancellation is swallowed and the loop returns.
+        await loop.WaitAsync(TimeSpan.FromSeconds(30));
 
-        Assert.Equal(1, producer.Passes);
+        Assert.True(loop.IsCompletedSuccessfully);
+        Assert.Equal(2, producer.Passes);
         Assert.Equal(["Enqueued 5 scheduled integration jobs"], logger.Lines);
         Assert.False(signal.Current.IsCompleted, "a pulse arms a new wait");
+    }
+
+    // How the loop ends on a stop depends on where the stop finds it, and both endings are what the loop has always done
+    // (RunSchedulerAsync before and after the class split): inside a pass (or between the pass and the wait) the loop sees the
+    // stop at its checks and returns; inside the wait between passes Task.Delay throws and the loop ends cancelled. What is
+    // guaranteed: it ends promptly and never faults. Here the stop lands at no chosen point.
+    [Fact]
+    public async Task AStopAtAnyMomentEndsTheLoopPromptly_CompletedOrCancelled_NeverFaulted()
+    {
+        var producer = new CountingProducer(0);
+        var (loops, _) = NewLoops(producer, ("Worker:SchedulerScanSeconds", "30"));
+        using var stopping = new CancellationTokenSource();
+
+        var loop = loops.RunSchedulerAsync(stopping.Token);
+        await stopping.CancelAsync();
+        try { await loop.WaitAsync(TimeSpan.FromSeconds(30)); }
+        catch (OperationCanceledException) { }
+
+        Assert.True(loop.IsCompletedSuccessfully || loop.IsCanceled, $"the loop ended {loop.Status}");
+        Assert.False(loop.IsFaulted);
     }
 
     // The policy upkeep with a producer that is not the scheduled job producer (a test double, another host) does nothing and
@@ -77,7 +101,7 @@ public sealed class SchedulerLeaderLoopsTests
         Assert.Empty(logger.Lines);
     }
 
-    private static (SchedulerLeaderLoops Loops, ListLogger Logger) NewLoops(CountingProducer producer, params (string Key, string Value)[] values)
+    private static (SchedulerLeaderLoops Loops, ListLogger Logger) NewLoops(IScheduledJobProducer producer, params (string Key, string Value)[] values)
     {
         var services = new ServiceCollection()
             .AddSingleton<IJobLeaseService>(new SchedulerLeaderLoopsCharacterizationTests.FakeLeases(new ConcurrentQueue<string>(), reaped: 0))
