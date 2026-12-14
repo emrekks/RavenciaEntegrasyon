@@ -28,7 +28,7 @@ FROM build AS validation
 COPY tests/ tests/
 ENTRYPOINT ["dotnet", "test", "MarketplaceHub.sln", "--no-restore", "--configuration", "Release"]
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.13@sha256:d5633778c754e89a386882eddf8dbee6942447a8a4b8267c19cf1e1158d0b0ac
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.1@sha256:ec42ae2b180bd5ac1bb71d9aa746edacde13428a75ebc4d859917742a63edc30
 WORKDIR /app
 # age (BSD-3-Clause, the distribution's signed package): the worker encrypts the off-site backup copy to the owner's
 # age public key with it (Sistem Ayarları › Google Drive Yedeği, AgeCommandEncryptor).
