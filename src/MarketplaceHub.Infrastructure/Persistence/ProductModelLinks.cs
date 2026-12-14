@@ -539,6 +539,54 @@ public static partial class ProductModelLinks
 
     private static async Task ReconcileCoreAsync(AppDbContext db, Guid tenantId, string[]? keyArray, SaveScope? save, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        var (cardKeys, targetKeys) = await ReconcileCardKeysAsync(db, tenantId, keyArray, cancellationToken);
+        var cardIds = cardKeys.Select(x => x.ProductId).ToArray();
+        // KATALOG-14 D5 step B1: a fresh own model the save gave a new card before its insert counts as no link (the card
+        // joins or opens its code's model as an unlinked card did); the card's real link stays in actualFamilies, so the fresh
+        // model is among the models cards leave and goes once cardless. It is never re-keyed (review, 18 Nov 2026).
+        var fresh = save?.FreshModels ?? new HashSet<Guid>();
+        var freshIds = fresh.ToArray();
+        var (actualFamilies, products) = await ReconcileCardsAsync(db, tenantId, cardIds, fresh, cancellationToken);
+        var targetKeyArray = targetKeys.ToArray();
+        var models = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == tenantId && targetKeyArray.Contains(x.ModelCodeKey) && !freshIds.Contains(x.Id))
+            .Select(x => new ReconcileModel(x.Id, x.BrandId, x.ModelCodeKey)).ToListAsync(cancellationToken);
+        var modelIds = models.Select(x => x.Id).ToArray();
+        var linkedElsewhere = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && x.FamilyId != null && modelIds.Contains(x.FamilyId.Value))
+            .Select(x => new ReconcileLink(x.Id, x.FamilyId)).ToListAsync(cancellationToken);
+
+        var openIssueKeys = (await db.OperationalIssues.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Code == AmbiguousCode && x.Status != IssueStatus.Resolved).Select(x => x.DedupeKey)
+            .ToListAsync(cancellationToken))
+            .ToHashSet(StringComparer.Ordinal);
+        var desired = new Dictionary<Guid, Guid?>();
+        var ownModelIds = models.Where(x => IsOwnModelKey(x.ModelCodeKey)).Select(x => x.Id).ToHashSet();
+        // Models given another key in this run (KATALOG-2): no longer a model of the key they were read under.
+        var rekeyed = new HashSet<Guid>();
+        var externalIds = await ExternalIdsAsync(db, tenantId, cardIds, cancellationToken);
+        var run = new ReconcileRun(tenantId, save, now, cardKeys, products, models, linkedElsewhere, openIssueKeys, desired, rekeyed, externalIds);
+        foreach (var key in targetKeys.Order(StringComparer.Ordinal))
+            await ReconcileKeyAsync(db, run, key, cancellationToken);
+        await SettleReconciledLinksAsync(db, run, keyArray, ownModelIds, actualFamilies, targetKeyArray, modelIds, cancellationToken);
+    }
+
+    // A card of the run with the shared values of the model it is on (a card on no model gives its own).
+    private sealed record ReconcileCard(Guid Id, Guid? BrandId, Guid? FamilyId, DateTimeOffset CreatedAt, string Title, string Description, Guid? CategoryId,
+        decimal? VatRate, string? VatInclusion, int? WarrantyMonths, int? DeliveryDays, decimal? Desi);
+
+    private sealed record ReconcileModel(Guid Id, Guid? BrandId, string ModelCodeKey);
+
+    private sealed record ReconcileLink(Guid Id, Guid? FamilyId);
+
+    // What one reconcile reads before its keys and what the keys fill in (Desired, Rekeyed), shared by reference.
+    private sealed record ReconcileRun(Guid TenantId, SaveScope? Save, DateTimeOffset Now, List<(Guid ProductId, string? Key, string? Color, string Code)> CardKeys,
+        Dictionary<Guid, ReconcileCard> Products, List<ReconcileModel> Models, List<ReconcileLink> LinkedElsewhere, HashSet<string> OpenIssueKeys,
+        Dictionary<Guid, Guid?> Desired, HashSet<Guid> Rekeyed, Dictionary<Guid, string> ExternalIds);
+
+    // The cards that hold one of the keys (or every coded card of the tenant) with their key, colour and code, and the keys
+    // the run reconciles.
+    private static async Task<(List<(Guid ProductId, string? Key, string? Color, string Code)> CardKeys, HashSet<string> TargetKeys)> ReconcileCardKeysAsync(AppDbContext db, Guid tenantId,
+        string[]? keyArray, CancellationToken cancellationToken)
+    {
         // The variants of every card that may hold one of the keys: SQL narrows by the key where it can compute it and
         // keeps every code it cannot (other non-ASCII letters); the exact key is computed here.
         var codeColumn = "c.\"ModelCode\"";
@@ -573,12 +621,13 @@ public static partial class ProductModelLinks
                 .Where(x => x.StartsWith(AmbiguousKeyPrefix, StringComparison.Ordinal)).Select(x => x[AmbiguousKeyPrefix.Length..]));
         }
         cardKeys = cardKeys.Where(card => targetKeys.Contains(card.Key!)).ToList();
-        var cardIds = cardKeys.Select(x => x.ProductId).ToArray();
-        // KATALOG-14 D5 step B1: a fresh own model the save gave a new card before its insert counts as no link (the card
-        // joins or opens its code's model as an unlinked card did); the card's real link stays in actualFamilies, so the fresh
-        // model is among the models cards leave and goes once cardless. It is never re-keyed (review, 18 Nov 2026).
-        var fresh = save?.FreshModels ?? new HashSet<Guid>();
-        var freshIds = fresh.ToArray();
+        return (cardKeys, targetKeys);
+    }
+
+    // The run's cards (their link as stored, and as the run reads it: a fresh own model is no link).
+    private static async Task<(Dictionary<Guid, Guid?> ActualFamilies, Dictionary<Guid, ReconcileCard> Products)> ReconcileCardsAsync(AppDbContext db, Guid tenantId, Guid[] cardIds,
+        IReadOnlySet<Guid> fresh, CancellationToken cancellationToken)
+    {
         // KATALOG-14 D5 step B2a: a model this run opens takes the shared values of the model its first card is on (the card's
         // brand stays its link key, the name its own), never the card's copies; a card on no model gives its own.
         var productRows = await (from x in db.Products.AsNoTracking()
@@ -603,11 +652,10 @@ public static partial class ProductModelLinks
                 .ToListAsync(cancellationToken);
         var actualFamilies = productRows.ToDictionary(x => x.Id, x => x.FamilyId);
         var products = productRows.Select(x =>
-            new
-            {
+            new ReconcileCard(
                 x.Id,
                 x.BrandId,
-                FamilyId = x.FamilyId is Guid family && fresh.Contains(family) ? null : x.FamilyId,
+                FamilyId: x.FamilyId is Guid family && fresh.Contains(family) ? null : x.FamilyId,
                 x.CreatedAt,
                 x.Title,
                 x.Description,
@@ -616,135 +664,131 @@ public static partial class ProductModelLinks
                 x.VatInclusion,
                 x.WarrantyMonths,
                 x.DeliveryDays,
-                x.Desi
-            })
+                x.Desi))
             .ToDictionary(x => x.Id);
-        var targetKeyArray = targetKeys.ToArray();
-        var models = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == tenantId && targetKeyArray.Contains(x.ModelCodeKey) && !freshIds.Contains(x.Id))
-            .Select(x => new { x.Id, x.BrandId, x.ModelCodeKey }).ToListAsync(cancellationToken);
-        var modelIds = models.Select(x => x.Id).ToArray();
-        var linkedElsewhere = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && x.FamilyId != null && modelIds.Contains(x.FamilyId.Value))
-            .Select(x => new { x.Id, x.FamilyId }).ToListAsync(cancellationToken);
+        return (actualFamilies, products);
+    }
 
-        var openIssueKeys = (await db.OperationalIssues.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.Code == AmbiguousCode && x.Status != IssueStatus.Resolved).Select(x => x.DedupeKey)
-            .ToListAsync(cancellationToken))
-            .ToHashSet(StringComparer.Ordinal);
-        var desired = new Dictionary<Guid, Guid?>();
-        var ownModelIds = models.Where(x => IsOwnModelKey(x.ModelCodeKey)).Select(x => x.Id).ToHashSet();
-        // Models given another key in this run (KATALOG-2): no longer a model of the key they were read under.
-        var rekeyed = new HashSet<Guid>();
-        var externalIds = await ExternalIdsAsync(db, tenantId, cardIds, cancellationToken);
-        foreach (var key in targetKeys.Order(StringComparer.Ordinal))
+    // One key: its cards by brand join, keep, re-key or open their brand's model of the key (run.Desired).
+    private static async Task ReconcileKeyAsync(AppDbContext db, ReconcileRun run, string key, CancellationToken cancellationToken)
+    {
+        var (tenantId, save, now) = (run.TenantId, run.Save, run.Now);
+        var (cardKeys, products, models, linkedElsewhere) = (run.CardKeys, run.Products, run.Models, run.LinkedElsewhere);
+        var (openIssueKeys, desired, rekeyed, externalIds) = (run.OpenIssueKeys, run.Desired, run.Rekeyed, run.ExternalIds);
+        // In the order the cards were brought in (FirstBroughtIn): the first gives a new model its values.
+        var keyCards = FirstBroughtIn(db, cardKeys.Where(x => x.Key == key && products.ContainsKey(x.ProductId)).Select(x => (Card: products[x.ProductId], x.Color, x.Code)),
+            x => x.Card.Id, x => x.Card.CreatedAt, x => x.Color, externalIds);
+        // Owner (17 Nov 2026, "farklı markalar aynı model kodunu kullanabiliyor"): a model is its brand and its code. The same
+        // code under another brand is that brand's own model: nothing is refused, skipped or warned about.
+        var keyModels = models.Where(x => x.ModelCodeKey == key && !rekeyed.Contains(x.Id)).ToList();
+        if (openIssueKeys.Contains(AmbiguousDedupeKey(key))) await ResolveAmbiguityAsync(db, tenantId, key, now, cancellationToken);
+        if (keyCards.Count == 0) return;
+        var brandedModels = keyModels.Where(model => model.BrandId is not null).Select(model => model.BrandId).ToList();
+        // A brand a save gives a linked colour moves its model to that brand's key: refused here, in the save's transaction,
+        // when that brand (a blank brand too, owner 17 Nov 2026) already has a model of the code (nothing is merged).
+        // A card whose brand and code the save changed together (an Excel row with Marka and Model Kodu, an editor save) is
+        // not linked to a model of this code yet: it is refused when the model it would join (LinkBrand of its new brand)
+        // already holds colours, as a code change to a code its brand holds is (review, 18 Nov 2026).
+        if (save is not null && keyCards.FirstOrDefault(x => save.BrandChanges.TryGetValue(x.Card.Id, out var given)
+                && (keyModels.FirstOrDefault(model => model.Id == x.Card.FamilyId) is { } linked
+                    ? given != linked.BrandId && keyModels.Any(model => model.Id != linked.Id && model.BrandId == given)
+                    : LinkBrand(given, brandedModels) is var joining && keyModels.Any(model => model.BrandId == joining && linkedElsewhere.Any(card => card.FamilyId == model.Id && card.Id != x.Card.Id))))
+                is { Card: not null } moving)
         {
-            // In the order the cards were brought in (FirstBroughtIn): the first gives a new model its values.
-            var keyCards = FirstBroughtIn(db, cardKeys.Where(x => x.Key == key && products.ContainsKey(x.ProductId)).Select(x => (Card: products[x.ProductId], x.Color, x.Code)),
-                x => x.Card.Id, x => x.Card.CreatedAt, x => x.Color, externalIds);
-            // Owner (17 Nov 2026, "farklı markalar aynı model kodunu kullanabiliyor"): a model is its brand and its code. The same
-            // code under another brand is that brand's own model: nothing is refused, skipped or warned about.
-            var keyModels = models.Where(x => x.ModelCodeKey == key && !rekeyed.Contains(x.Id)).ToList();
-            if (openIssueKeys.Contains(AmbiguousDedupeKey(key))) await ResolveAmbiguityAsync(db, tenantId, key, now, cancellationToken);
-            if (keyCards.Count == 0) continue;
-            var brandedModels = keyModels.Where(model => model.BrandId is not null).Select(model => model.BrandId).ToList();
-            // A brand a save gives a linked colour moves its model to that brand's key: refused here, in the save's transaction,
-            // when that brand (a blank brand too, owner 17 Nov 2026) already has a model of the code (nothing is merged).
-            // A card whose brand and code the save changed together (an Excel row with Marka and Model Kodu, an editor save) is
-            // not linked to a model of this code yet: it is refused when the model it would join (LinkBrand of its new brand)
-            // already holds colours, as a code change to a code its brand holds is (review, 18 Nov 2026).
-            if (save is not null && keyCards.FirstOrDefault(x => save.BrandChanges.TryGetValue(x.Card.Id, out var given)
-                    && (keyModels.FirstOrDefault(model => model.Id == x.Card.FamilyId) is { } linked
-                        ? given != linked.BrandId && keyModels.Any(model => model.Id != linked.Id && model.BrandId == given)
-                        : LinkBrand(given, brandedModels) is var joining && keyModels.Any(model => model.BrandId == joining && linkedElsewhere.Any(card => card.FamilyId == model.Id && card.Id != x.Card.Id))))
-                    is { Card: not null } moving)
-            {
-                var given = save.BrandChanges[moving.Card.Id];
-                var taken = keyModels.Any(model => model.Id == moving.Card.FamilyId) ? given : LinkBrand(given, brandedModels);
-                var brandName = taken is null ? null : await db.Brands.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == taken).Select(x => x.Name).SingleOrDefaultAsync(cancellationToken);
-                throw ModelRuleException.BrandCodeTaken(moving.Code, brandName ?? "markasız");
-            }
-            // A colour whose brand this save changed stays with its model (a brand change moves the whole model, ModelMirror);
-            // a card without a brand stays with the model of the code it is linked to; every other card joins the model LinkBrand
-            // names.
-            Guid? GroupBrand(Guid cardId, Guid? familyId, Guid? cardBrand) =>
-                (save is not null && save.BrandChanges.ContainsKey(cardId) || cardBrand is null) && keyModels.FirstOrDefault(model => model.Id == familyId) is { } linked ? linked.BrandId
-                : LinkBrand(cardBrand, brandedModels);
-            foreach (var brandGroup in keyCards.GroupBy(x => GroupBrand(x.Card.Id, x.Card.FamilyId, x.Card.BrandId)))
-            {
-                var brand = brandGroup.Key;
-                var cards = brandGroup.ToList();
-                var current = keyModels.Where(model => model.BrandId == brand).OrderByDescending(model => cards.Count(x => x.Card.FamilyId == model.Id)).ThenBy(model => model.Id).FirstOrDefault();
-                var target = current?.Id;
-                // KATALOG-14 phase D5b review: a model left without a colour (its cards deleted or re-coded) is deleted, never
-                // reused: the cards that come to its brand and code open a new model from their own values.
-                if (current is not null && !linkedElsewhere.Any(x => x.FamilyId == current.Id)
-                    && await DeleteModelsWithoutCardsAsync(db,
-                        db.ProductModels.Where(x => x.TenantId == tenantId && x.Id == current.Id
-                            && !db.Products.Any(product => product.TenantId == tenantId && product.FamilyId == x.Id)),
-                        cancellationToken) == 1)
-                {
-                    rekeyed.Add(current.Id);
-                    target = null;
-                }
-                // KATALOG-2: the cards' code was corrected together. A model of the same brand is kept by its id, not re-opened
-                // under the new code: when every card linked to it now holds this key (none stays behind on the old code, and no
-                // card of another key was given it in this run), it takes the new code, so its marketplace model links and
-                // saved attributes stay. Cards of another model or of none may join it.
-                // Owner (17 Nov 2026): every field from the first card brought in (else the oldest card that knows it).
-                var fields = ProductFamilySharedFields.NewModelValues(
-                    [.. cards.Select(x =>
-                        new ProductFamilySharedFields.CardFields(x.Card.Id, x.Color, x.Card.Title, x.Card.Description, x.Card.BrandId,
-                            x.Card.CategoryId, x.Card.VatRate, x.Card.VatInclusion, x.Card.WarrantyMonths, x.Card.DeliveryDays))]);
-                var titleCard = cards.FirstOrDefault(x => x.Card.Title.Trim() == fields.Title);
-                // KATALOG-14 phase D5b: the colour word the name holds, whichever colour card it came from (a copy can hold another colour's).
-                var titleColor = (titleCard.Color is { } color && ProductFamilyNewColorCard.HasColorWord(fields.Title, color) ? color
-                    : cards.Select(x => x.Color)
-                        .FirstOrDefault(other => other is not null && ProductFamilyNewColorCard.HasColorWord(fields.Title, other))) is { } word
-                    ? Short(word.Trim(), 120) : null;
-                // KATALOG-14 D5 step B1 (review, 18 Nov 2026): a model of its own ("#<card id>", a card that had no code) is re-keyed
-                // too, so its saved fields, attributes, size chart and marketplace model links stay; it then takes the name and
-                // colour word the code's model opens with (NewModelValues: the first card brought in), never the name of whichever
-                // own model came first by id. Among own models the first card brought in gives its own. A fresh own model (made by
-                // this save, SaveScope.FreshModels) is not among the models at all. A code that already has its model: it wins.
-                if (target is null
-                    && models.Where(model => model.ModelCodeKey != key && model.BrandId == brand && !rekeyed.Contains(model.Id) && cards.Any(x => x.Card.FamilyId == model.Id))
-                        .OrderByDescending(model => cards.Count(x => x.Card.FamilyId == model.Id))
-                        .ThenBy(model => IsOwnModelKey(model.ModelCodeKey) ? cards.FindIndex(x => x.Card.FamilyId == model.Id) : 0)
-                        .ThenBy(model => model.Id).FirstOrDefault() is { } recoding
-                    && linkedElsewhere.Where(x => x.FamilyId == recoding.Id).All(x => cards.Any(card => card.Card.Id == x.Id))
-                    && !desired.Any(pair => pair.Value == recoding.Id)
-                    && await RekeyAsync(recoding.Id, IsOwnModelKey(recoding.ModelCodeKey)) == 1)
-                {
-                    rekeyed.Add(recoding.Id);
-                    target = recoding.Id;
-                }
-
-                Task<int> RekeyAsync(Guid modelId, bool own)
-                {
-                    var rows = db.ProductModels.Where(x => x.TenantId == tenantId && x.Id == modelId && !db.ProductModels.Any(other => other.TenantId == tenantId && other.ModelCodeKey == key && other.BrandId == brand));
-                    var code = Short(cards[0].Code, 160);
-                    var title = Short(fields.Title, 320);
-                    return own
-                        ? rows.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ModelCode, code).SetProperty(x => x.ModelCodeKey, key)
-                            .SetProperty(x => x.Title, title).SetProperty(x => x.TitleColor, titleColor)
-                            .SetProperty(x => x.UpdatedAt, now).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken)
-                        : rows.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ModelCode, code).SetProperty(x => x.ModelCodeKey, key)
-                            .SetProperty(x => x.UpdatedAt, now).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
-                }
-                if (target is null)
-                {
-                    // KATALOG-14 D5 (B2a review): the desi too, from the model of the first card brought in that holds one (the
-                    // cards' values are their models').
-                    var desi = cards.Select(x => x.Card.Desi).FirstOrDefault(value => value is not null);
-                    await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO catalog.product_models ("Id", "TenantId", "BrandId", "ModelCode", "ModelCodeKey", "Title", "TitleColor", "Description", "CategoryId", "VatRate", "VatInclusion", "WarrantyMonths", "DeliveryDays", "Desi", "FieldsSavedAt", "CreatedAt", "UpdatedAt", "Version")
-                        VALUES ({Guid.CreateVersion7()}, {tenantId}, {brand}, {Short(cards[0].Code, 160)}, {key}, {Short(fields.Title, 320)}, {titleColor}, {fields.Description}, {fields.CategoryId}, {fields.VatRate}, {fields.VatInclusion}, {fields.WarrantyMonths}, {fields.DeliveryDays}, {desi}, {(DateTimeOffset?)null}, {now}, {now}, {1L})
-                        ON CONFLICT DO NOTHING
-                        """, cancellationToken);
-                    target = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == tenantId && x.ModelCodeKey == key && x.BrandId == brand).OrderBy(x => x.Id).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(cancellationToken);
-                }
-                foreach (var (card, _, _) in cards) desired[card.Id] = target;
-            }
+            var given = save.BrandChanges[moving.Card.Id];
+            var taken = keyModels.Any(model => model.Id == moving.Card.FamilyId) ? given : LinkBrand(given, brandedModels);
+            var brandName = taken is null ? null : await db.Brands.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == taken).Select(x => x.Name).SingleOrDefaultAsync(cancellationToken);
+            throw ModelRuleException.BrandCodeTaken(moving.Code, brandName ?? "markasız");
         }
+        // A colour whose brand this save changed stays with its model (a brand change moves the whole model, ModelMirror);
+        // a card without a brand stays with the model of the code it is linked to; every other card joins the model LinkBrand
+        // names.
+        Guid? GroupBrand(Guid cardId, Guid? familyId, Guid? cardBrand) =>
+            (save is not null && save.BrandChanges.ContainsKey(cardId) || cardBrand is null) && keyModels.FirstOrDefault(model => model.Id == familyId) is { } linked ? linked.BrandId
+            : LinkBrand(cardBrand, brandedModels);
+        foreach (var brandGroup in keyCards.GroupBy(x => GroupBrand(x.Card.Id, x.Card.FamilyId, x.Card.BrandId)))
+        {
+            var brand = brandGroup.Key;
+            var cards = brandGroup.ToList();
+            var current = keyModels.Where(model => model.BrandId == brand).OrderByDescending(model => cards.Count(x => x.Card.FamilyId == model.Id)).ThenBy(model => model.Id).FirstOrDefault();
+            var target = current?.Id;
+            // KATALOG-14 phase D5b review: a model left without a colour (its cards deleted or re-coded) is deleted, never
+            // reused: the cards that come to its brand and code open a new model from their own values.
+            if (current is not null && !linkedElsewhere.Any(x => x.FamilyId == current.Id)
+                && await DeleteModelsWithoutCardsAsync(db,
+                    db.ProductModels.Where(x => x.TenantId == tenantId && x.Id == current.Id
+                        && !db.Products.Any(product => product.TenantId == tenantId && product.FamilyId == x.Id)),
+                    cancellationToken) == 1)
+            {
+                rekeyed.Add(current.Id);
+                target = null;
+            }
+            // KATALOG-2: the cards' code was corrected together. A model of the same brand is kept by its id, not re-opened
+            // under the new code: when every card linked to it now holds this key (none stays behind on the old code, and no
+            // card of another key was given it in this run), it takes the new code, so its marketplace model links and
+            // saved attributes stay. Cards of another model or of none may join it.
+            // Owner (17 Nov 2026): every field from the first card brought in (else the oldest card that knows it).
+            var fields = ProductFamilySharedFields.NewModelValues(
+                [.. cards.Select(x =>
+                    new ProductFamilySharedFields.CardFields(x.Card.Id, x.Color, x.Card.Title, x.Card.Description, x.Card.BrandId,
+                        x.Card.CategoryId, x.Card.VatRate, x.Card.VatInclusion, x.Card.WarrantyMonths, x.Card.DeliveryDays))]);
+            var titleCard = cards.FirstOrDefault(x => x.Card.Title.Trim() == fields.Title);
+            // KATALOG-14 phase D5b: the colour word the name holds, whichever colour card it came from (a copy can hold another colour's).
+            var titleColor = (titleCard.Color is { } color && ProductFamilyNewColorCard.HasColorWord(fields.Title, color) ? color
+                : cards.Select(x => x.Color)
+                    .FirstOrDefault(other => other is not null && ProductFamilyNewColorCard.HasColorWord(fields.Title, other))) is { } word
+                ? Short(word.Trim(), 120) : null;
+            // KATALOG-14 D5 step B1 (review, 18 Nov 2026): a model of its own ("#<card id>", a card that had no code) is re-keyed
+            // too, so its saved fields, attributes, size chart and marketplace model links stay; it then takes the name and
+            // colour word the code's model opens with (NewModelValues: the first card brought in), never the name of whichever
+            // own model came first by id. Among own models the first card brought in gives its own. A fresh own model (made by
+            // this save, SaveScope.FreshModels) is not among the models at all. A code that already has its model: it wins.
+            if (target is null
+                && models.Where(model => model.ModelCodeKey != key && model.BrandId == brand && !rekeyed.Contains(model.Id) && cards.Any(x => x.Card.FamilyId == model.Id))
+                    .OrderByDescending(model => cards.Count(x => x.Card.FamilyId == model.Id))
+                    .ThenBy(model => IsOwnModelKey(model.ModelCodeKey) ? cards.FindIndex(x => x.Card.FamilyId == model.Id) : 0)
+                    .ThenBy(model => model.Id).FirstOrDefault() is { } recoding
+                && linkedElsewhere.Where(x => x.FamilyId == recoding.Id).All(x => cards.Any(card => card.Card.Id == x.Id))
+                && !desired.Any(pair => pair.Value == recoding.Id)
+                && await RekeyAsync(recoding.Id, IsOwnModelKey(recoding.ModelCodeKey)) == 1)
+            {
+                rekeyed.Add(recoding.Id);
+                target = recoding.Id;
+            }
+
+            Task<int> RekeyAsync(Guid modelId, bool own)
+            {
+                var rows = db.ProductModels.Where(x => x.TenantId == tenantId && x.Id == modelId && !db.ProductModels.Any(other => other.TenantId == tenantId && other.ModelCodeKey == key && other.BrandId == brand));
+                var code = Short(cards[0].Code, 160);
+                var title = Short(fields.Title, 320);
+                return own
+                    ? rows.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ModelCode, code).SetProperty(x => x.ModelCodeKey, key)
+                        .SetProperty(x => x.Title, title).SetProperty(x => x.TitleColor, titleColor)
+                        .SetProperty(x => x.UpdatedAt, now).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken)
+                    : rows.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ModelCode, code).SetProperty(x => x.ModelCodeKey, key)
+                        .SetProperty(x => x.UpdatedAt, now).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
+            }
+            if (target is null)
+            {
+                // KATALOG-14 D5 (B2a review): the desi too, from the model of the first card brought in that holds one (the
+                // cards' values are their models').
+                var desi = cards.Select(x => x.Card.Desi).FirstOrDefault(value => value is not null);
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO catalog.product_models ("Id", "TenantId", "BrandId", "ModelCode", "ModelCodeKey", "Title", "TitleColor", "Description", "CategoryId", "VatRate", "VatInclusion", "WarrantyMonths", "DeliveryDays", "Desi", "FieldsSavedAt", "CreatedAt", "UpdatedAt", "Version")
+                    VALUES ({Guid.CreateVersion7()}, {tenantId}, {brand}, {Short(cards[0].Code, 160)}, {key}, {Short(fields.Title, 320)}, {titleColor}, {fields.Description}, {fields.CategoryId}, {fields.VatRate}, {fields.VatInclusion}, {fields.WarrantyMonths}, {fields.DeliveryDays}, {desi}, {(DateTimeOffset?)null}, {now}, {now}, {1L})
+                    ON CONFLICT DO NOTHING
+                    """, cancellationToken);
+                target = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == tenantId && x.ModelCodeKey == key && x.BrandId == brand).OrderBy(x => x.Id).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(cancellationToken);
+            }
+            foreach (var (card, _, _) in cards) desired[card.Id] = target;
+        }
+    }
+
+    // The links the keys decided are written, cards taken off a model get their own, and what the moves leave behind goes.
+    private static async Task SettleReconciledLinksAsync(AppDbContext db, ReconcileRun run, string[]? keyArray, HashSet<Guid> ownModelIds, Dictionary<Guid, Guid?> actualFamilies,
+        string[] targetKeyArray, Guid[] modelIds, CancellationToken cancellationToken)
+    {
+        var (tenantId, now, linkedElsewhere, desired) = (run.TenantId, run.Now, run.LinkedElsewhere, run.Desired);
         // A card linked to one of these models that no longer carries its key (its code changed): unlinked, unless its own
         // key is reconciled above.
         // A card holding a model of its own (a card without a code, KATALOG-14 phase D5a) stays on it.
