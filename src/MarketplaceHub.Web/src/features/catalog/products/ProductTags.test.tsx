@@ -242,7 +242,11 @@ describe('ProductTagFilterField', () => {
     await render(<ProductTagFilterField value="" onChange={onChange} />)
     expect(document.body.querySelector('.rr-trigger')!.textContent).toContain('Tümü')
     await act(async () => { document.body.querySelector<HTMLButtonElement>('.rr-trigger')!.click() })
+    // The list's code loads on the first press (product-tags-lazy.ts) and the field opens after it: wait for the window
+    // itself, not a fixed time the download may outlast.
+    await vi.waitFor(() => expect(document.body.querySelector('[role="dialog"][aria-label="Etiket filtresi"]')).not.toBeNull())
     await settle()
+    expect(document.body.querySelector('.rr-trigger')!.getAttribute('aria-expanded')).toBe('true')
     await act(async () => { box('Penye Bluz').click() })
     expect(onChange).toHaveBeenLastCalledWith('t1')
 
