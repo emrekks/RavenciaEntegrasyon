@@ -416,7 +416,7 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
     await operation('Yüzde Artır')
     await type(stepField('Satış Fiyatı (%)'), '20')
     await apply()
-    const notice = document.body.querySelector('.rr-qe-notice')!.textContent!
+    const notice = document.body.querySelector('.rr-m-foot .rr-qe-result')!.textContent!
     expect(notice).toContain('liste fiyatı satış fiyatından küçük olamaz')
     expect(notice.match(/Satış ve Liste Fiyatı/g)).toHaveLength(1)
     expect(notice).toContain('Liste fiyatı da değişsin istiyorsanız Değer olarak “Satış ve Liste Fiyatı”nı seçin.')

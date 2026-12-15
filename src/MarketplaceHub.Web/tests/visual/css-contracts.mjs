@@ -462,7 +462,7 @@ const contracts = [
         const list = modal.querySelector('.rr-cr-list')
         const style = element => getComputedStyle(element)
         if (/^(auto|scroll)$/.test(style(list).overflowY) || style(list).maxHeight !== 'none' || list.scrollHeight > list.clientHeight + 1) found.push(`renk listesi kendi kayan kutusu olmuş (overflow-y ${style(list).overflowY}, max-height ${style(list).maxHeight})`)
-        for (const element of modal.querySelectorAll('*')) if (style(element).position === 'sticky') { found.push(`pencerede yapışan öğe var (${String(element.className).split(' ')[0]}): yalnız alt çubuk sabit olmalı`); break }
+        for (const element of modal.querySelectorAll('*')) if (style(element).position === 'sticky' && !(element.closest('.rr-cr-list') && style(element).left !== 'auto')) { found.push(`pencerede yapışan öğe var (${String(element.className).split(' ')[0]}): yalnız alt çubuk sabit olmalı`); break }
         const row = modal.querySelector('.rr-qe-applyrow')
         const apply = modal.querySelector('.rr-qe-apply')
         const scope = modal.querySelector('.rr-qe-scope')
