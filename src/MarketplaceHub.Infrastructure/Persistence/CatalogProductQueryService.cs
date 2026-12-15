@@ -46,7 +46,7 @@ internal sealed class CatalogProductQueryService(AppDbContext db, CursorCodec cu
         // card of its model the other filters keep, so the card shows all its colours and sizes and the count counts models, not matches.
         var searchText = search?.Trim();
         var searchMatches = string.IsNullOrEmpty(searchText) ? null : ProductSearchMatches(query, tenantId, searchText);
-        var countKey = $"catalog:product-family-count:v3:{tenantId:N}:{status?.Trim()}:{search?.Trim()}:{platform?.Trim()}:{stock?.Trim()}:{tags?.CacheKey}";
+        var countKey = $"catalog:product-family-count:v3:{tenantId:N}:{status?.Trim()}:{search?.Trim()}:{platform?.Trim()}:{stock?.Trim()}:{ProductTagReads.CountKey(tenantId, tags)}";
         var cachedCount = hasPlatformStatusFilter ? null : countCache.Get(countKey);
         var catalogSort = ProductCatalogSort.Parse(sort);
         var afterCreatedAt = default(DateTimeOffset);

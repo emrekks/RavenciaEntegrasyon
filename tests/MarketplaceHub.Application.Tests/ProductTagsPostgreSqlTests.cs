@@ -242,6 +242,106 @@ public sealed class ProductTagsPostgreSqlTests(PostgreSqlTenantIsolationShadowFi
         Assert.Equal(new List<(Guid, Guid)> { (modelA, penye), (modelA, yaz) }.OrderBy(x => x.Item2).ToList(), await LinksAsync(seed.TenantId));
     }
 
+    // Review M3: a tag another request deletes while an assignment runs. The assignment waits for that delete (it holds the named
+    // tags), then answers the missing-tag answer with nothing written; it used to pass its check and break the link's key (23503 → 500).
+    [PostgreSqlFact]
+    public async Task An_assignment_racing_a_tag_delete_answers_not_found_and_writes_nothing()
+    {
+        var seed = await SeedAsync("tag-race");
+        var penye = await TagAsync(seed.TenantId, "Penye Bluz");
+        var yaz = await TagAsync(seed.TenantId, "Yazlık");
+        await using var deleter = fixture.CreateContext();
+        await using var deleting = await deleter.Database.BeginTransactionAsync();
+        Assert.Equal(1, await deleter.Set<ProductTag>().Where(tag => tag.TenantId == seed.TenantId && tag.Id == yaz).ExecuteDeleteAsync());
+
+        await using var db = fixture.CreateContext();
+        var assignment = Task.Run(() => Tags(db).AssignAsync(seed.TenantId, new([seed.ModelA[0], seed.ModelB[0]], [penye, yaz], []), CancellationToken.None));
+        await WaitForARowLockWaitAsync();
+        Assert.False(assignment.IsCompleted);
+        await deleting.CommitAsync();
+
+        var refused = await assignment;
+        Assert.Equal(("PRODUCT_TAG_NOT_FOUND", 404), (refused.Error!.Code, refused.Error.Status));
+        Assert.Empty(await LinksAsync(seed.TenantId));
+        // The request without the deleted tag goes through afterwards.
+        await using var after = fixture.CreateContext();
+        Assert.Equal(new ProductTagAssignmentResult(2, 2, 0), (await Tags(after).AssignAsync(seed.TenantId, new([seed.ModelA[0], seed.ModelB[0]], [penye], []), CancellationToken.None)).Value);
+    }
+
+    // Review M3: the carry runs inside product saves and the startup and nightly link runs, so it must never fail them. A tag deleted
+    // while it runs is skipped (the old statement broke the link's key and rolled the save back); a card that is gone, a card still on
+    // the model it is said to leave and a model that is not the tenant's carry nothing.
+    [PostgreSqlFact]
+    public async Task The_carry_skips_a_tag_deleted_meanwhile_and_cards_that_name_no_other_model()
+    {
+        var seed = await SeedAsync("tag-carry");
+        var other = await SeedAsync("tag-carry-other");
+        var yaz = await TagAsync(seed.TenantId, "Yazlık");
+        var kis = await TagAsync(seed.TenantId, "Kışlık");
+        var foreign = await TagAsync(other.TenantId, "Yazlık");
+        var modelA = await ModelOfAsync(seed.ModelA[0]);
+        var modelB = await ModelOfAsync(seed.ModelB[0]);
+        var otherModel = await ModelOfAsync(other.ModelA[0]);
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.True((await Tags(db).AssignAsync(seed.TenantId, new([seed.ModelB[0]], [yaz, kis], []), CancellationToken.None)).Succeeded);
+            Assert.True((await Tags(db).AssignAsync(other.TenantId, new([other.ModelA[0]], [foreign], []), CancellationToken.None)).Succeeded);
+        }
+        await using var deleter = fixture.CreateContext();
+        await using var deleting = await deleter.Database.BeginTransactionAsync();
+        Assert.Equal(1, await deleter.Set<ProductTag>().Where(tag => tag.TenantId == seed.TenantId && tag.Id == yaz).ExecuteDeleteAsync());
+
+        // A's first card "left" model B (takes B's tags), B's own card is still on B, one card is gone, one names another tenant's model.
+        (Guid Card, Guid From)[] moved = [(seed.ModelA[0], modelB), (seed.ModelB[0], modelB), (Guid.CreateVersion7(), modelB), (seed.ModelA[1], otherModel)];
+        await using var saver = fixture.CreateContext();
+        await using var saving = await saver.Database.BeginTransactionAsync();
+        var carry = Task.Run(() => ProductTagCarry.CarryAsync(saver, seed.TenantId, moved, DateTimeOffset.UtcNow, CancellationToken.None));
+        await WaitForARowLockWaitAsync();
+        Assert.False(carry.IsCompleted);
+        await deleting.CommitAsync();
+        Assert.Equal(1, await carry);
+        await saving.CommitAsync();
+
+        Assert.Equal(new List<(Guid, Guid)> { (modelA, kis), (modelB, kis) }.OrderBy(x => x.Item1).ToList(), await LinksAsync(seed.TenantId));
+        Assert.Equal([(otherModel, foreign)], await LinksAsync(other.TenantId));
+    }
+
+    // Review L-a: the list keeps its counts for 15 s. A tag-filtered count follows every assignment and tag delete at once, so
+    // "Toplam N ürün", the pager and "Bu Etikete Sahip Tüm Ürünleri Seç (N)" never show the number from before the change.
+    [PostgreSqlFact]
+    public async Task A_tag_filtered_count_follows_assignments_and_a_tag_delete_at_once()
+    {
+        var seed = await SeedAsync("tag-count");
+        var penye = await TagAsync(seed.TenantId, "Penye Bluz");
+        await using var db = fixture.CreateContext();
+        // One catalog service, so one count cache, as the API's requests share theirs.
+        var catalog = Catalog(db);
+        async Task<int?> CountAsync() => (await catalog.ListProductsAsync(seed.TenantId, 20, null, null, null, null, null, null, CancellationToken.None, new([penye], false))).TotalCount;
+
+        Assert.Equal(0, await CountAsync());
+        Assert.True((await Tags(db).AssignAsync(seed.TenantId, new([seed.ModelA[0]], [penye], []), CancellationToken.None)).Succeeded);
+        Assert.Equal(1, await CountAsync());
+        Assert.True((await Tags(db).AssignAsync(seed.TenantId, new([seed.ModelB[0], seed.Single], [penye], []), CancellationToken.None)).Succeeded);
+        Assert.Equal(3, await CountAsync());
+        Assert.True((await Tags(db).AssignAsync(seed.TenantId, new([seed.ModelB[0]], [], [penye]), CancellationToken.None)).Succeeded);
+        Assert.Equal(2, await CountAsync());
+        Assert.True((await Tags(db).DeleteAsync(seed.TenantId, penye, CancellationToken.None)).Succeeded);
+        Assert.Equal(0, await CountAsync());
+    }
+
+    // Until a session of this database waits for a row lock (the statement under test has reached the row the other transaction holds).
+    private async Task WaitForARowLockWaitAsync()
+    {
+        await using var db = fixture.CreateContext();
+        for (var attempt = 0; attempt < 200; attempt++)
+        {
+            var waiting = await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'""").SingleAsync();
+            if (waiting > 0) return;
+            await Task.Delay(50);
+        }
+        Assert.Fail("No session waited for a row lock within 10 s.");
+    }
+
     // Counts the statements that read the tags of a page (the join of products, links and tags).
     private sealed class TagReadRecorder : DbCommandInterceptor
     {

@@ -82,6 +82,7 @@ public sealed class ProductTagService(AppDbContext db, TimeProvider timeProvider
         var deleted = await db.Set<ProductTag>().Where(tag => tag.TenantId == tenantId && tag.Id == id).ExecuteDeleteAsync(cancellationToken);
         if (deleted == 0) return NotFound<ProductTagDeletedView>();
         await transaction.CommitAsync(cancellationToken);
+        ProductTagReads.TagsChanged(tenantId);
         return ServiceResult<ProductTagDeletedView>.Ok(new(id, models));
     }
 
@@ -96,26 +97,45 @@ public sealed class ProductTagService(AppDbContext db, TimeProvider timeProvider
         if (add.Length + remove.Length > ProductTagNamePolicy.MaxTagsPerRequest) return Invalid<ProductTagAssignmentResult>($"Bir işlemde en fazla {ProductTagNamePolicy.MaxTagsPerRequest} etiket değişebilir.");
         if (add.Intersect(remove).Any()) return Invalid<ProductTagAssignmentResult>("Bir etiket aynı işlemde hem eklenip hem kaldırılamaz.");
         var tagIds = add.Concat(remove).ToArray();
-        var known = await db.Set<ProductTag>().AsNoTracking().CountAsync(tag => tag.TenantId == tenantId && tagIds.Contains(tag.Id), cancellationToken);
-        if (known != tagIds.Length) return NotFound<ProductTagAssignmentResult>();
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // The named tags are read inside the transaction and held (FOR KEY SHARE) until the commit: one that is not the tenant's, or
+        // that another request deleted meanwhile, refuses the whole request, and none can go between this read and the insert.
+        var known = await db.Database.SqlQueryRaw<Guid>("""
+            SELECT t."Id" AS "Value" FROM catalog.product_tags t WHERE t."TenantId" = @tenant AND t."Id" = ANY(@tags) FOR KEY SHARE
+            """, new NpgsqlParameter("tenant", tenantId), new NpgsqlParameter("tags", tagIds)).ToListAsync(cancellationToken);
+        if (known.Count != tagIds.Length) return NotFound<ProductTagAssignmentResult>();
         // The models of the named cards; a card of another tenant or one that is gone names none.
         var modelIds = await db.Products.AsNoTracking().Where(card => card.TenantId == tenantId && productIds.Contains(card.Id) && card.FamilyId != null)
             .Select(card => card.FamilyId!.Value).Distinct().ToArrayAsync(cancellationToken);
         var added = 0;
         var removed = 0;
-        if (modelIds.Length > 0 && add.Length > 0)
-            added = await db.Database.ExecuteSqlRawAsync("""
-                INSERT INTO catalog.product_model_tags ("TenantId", "ModelId", "TagId", "CreatedAt")
-                SELECT @tenant, m.id, t.id, @now FROM unnest(@models) AS m(id) CROSS JOIN unnest(@tags) AS t(id)
-                ON CONFLICT DO NOTHING
-                """, [new NpgsqlParameter("tenant", tenantId), new NpgsqlParameter("models", modelIds), new NpgsqlParameter("tags", add),
-                    new NpgsqlParameter("now", timeProvider.GetUtcNow().ToUniversalTime())], cancellationToken);
-        if (modelIds.Length > 0 && remove.Length > 0)
-            removed = await db.Set<ProductModelTag>().Where(link => link.TenantId == tenantId && modelIds.Contains(link.ModelId) && remove.Contains(link.TagId))
-                .ExecuteDeleteAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        // The insert reads the models through a join and holds them (FOR KEY SHARE) until the commit, so a model deleted meanwhile is
+        // skipped (as a card that is gone names none), never a key violation; should one still slip through (23503), nothing is
+        // written and the answer is the not-found one, never a 500.
+        try
+        {
+            if (modelIds.Length > 0 && add.Length > 0)
+                added = await db.Database.ExecuteSqlRawAsync("""
+                    INSERT INTO catalog.product_model_tags ("TenantId", "ModelId", "TagId", "CreatedAt")
+                    SELECT @tenant, m."Id", t."Id", @now
+                    FROM catalog.product_models m JOIN catalog.product_tags t ON t."TenantId" = @tenant AND t."Id" = ANY(@tags)
+                    WHERE m."TenantId" = @tenant AND m."Id" = ANY(@models)
+                    FOR KEY SHARE OF m
+                    ON CONFLICT DO NOTHING
+                    """, [new NpgsqlParameter("tenant", tenantId), new NpgsqlParameter("models", modelIds), new NpgsqlParameter("tags", add),
+                        new NpgsqlParameter("now", timeProvider.GetUtcNow().ToUniversalTime())], cancellationToken);
+            if (modelIds.Length > 0 && remove.Length > 0)
+                removed = await db.Set<ProductModelTag>().Where(link => link.TenantId == tenantId && modelIds.Contains(link.ModelId) && remove.Contains(link.TagId))
+                    .ExecuteDeleteAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            return NotFound<ProductTagAssignmentResult>();
+        }
+        ProductTagReads.TagsChanged(tenantId);
         return ServiceResult<ProductTagAssignmentResult>.Ok(new(modelIds.Length, added, removed));
     }
 

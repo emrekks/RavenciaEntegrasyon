@@ -9,6 +9,16 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // queries it ran before; the page read adds one statement, none for an empty page.
 internal static class ProductTagReads
 {
+    // The list caches its counts for 15 s (CatalogProductQueryService); a tag-filtered count is keyed by the tenant's tag generation,
+    // which every assignment and tag delete of this process moves, so "Toplam N" and "Bu Etikete Sahip Tüm Ürünleri Seç (N)" never
+    // show the count from before the change. Lists without a tag filter keep their key (tags do not change them).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, long> Generations = new();
+
+    public static void TagsChanged(Guid tenantId) => Generations.AddOrUpdate(tenantId, 1, (_, generation) => generation + 1);
+
+    public static string CountKey(Guid tenantId, ProductTagFilter? filter) =>
+        filter is null ? "" : $"{Generations.GetValueOrDefault(tenantId)}:{filter.CacheKey}";
+
     // The filter runs on the cards' stored model link (products.FamilyId), before the list swaps in the rule's model
     // (CatalogProductQueryService.WithRuleModelsAsync), so a tag given to a row finds that row's cards.
     public static IQueryable<CatalogCard> Filter(AppDbContext db, IQueryable<CatalogCard> query, Guid tenantId, ProductTagFilter? filter)
