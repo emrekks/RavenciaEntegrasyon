@@ -5409,6 +5409,7 @@ export type StockResendConnectionPreview = {
   sendCount: number
   variants: StockResendVariantRow[]
   rideAlong?: null | StockResendRideAlongCard[]
+  priceCount: number
 }
 
 export type StockResendPreview = {
@@ -5420,6 +5421,7 @@ export type StockResendPreview = {
   priceNote: string
   connections: StockResendConnectionPreview[]
   requiresRideAlongAcknowledgement: boolean
+  includePrice: boolean
 }
 
 export type StockResendQueued = {
@@ -5440,6 +5442,8 @@ export type StockResendQueuedJob = {
 export type StockResendRequest = {
   productIds?: null | string[]
   acknowledgeRideAlong?: boolean
+  includePrice?: boolean
+  connectionIds?: null | string[]
 }
 
 export type StockResendRideAlongCard = {
@@ -5473,6 +5477,7 @@ export type StockResendVariantRow = {
   lastSentSalePrice?: null | number
   lastSentListPrice?: null | number
   cardStatus?: null | string
+  priceNote?: null | string
 }
 
 export type StockSetCommand = {

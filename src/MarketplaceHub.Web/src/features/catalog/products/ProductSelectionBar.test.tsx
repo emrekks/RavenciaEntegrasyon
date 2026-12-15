@@ -55,7 +55,7 @@ describe('the selection bar', () => {
   it('lists each group\'s actions in order, with their descriptions', () => {
     draw(<ProductSelectionGroups context={contextFixture()} />)
     const expected: Record<string, string[]> = {
-      Düzenle: ['Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata'], Pazaryeri: ['Yayınla', 'Güncelle', 'Stoğu Yeniden Gönder', 'Karşılaştır'],
+      Düzenle: ['Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata'], Pazaryeri: ['Yayınla', 'Güncelle', 'Pazaryerine Gönder', 'Karşılaştır'],
       Durum: ['Satışa Aç', 'Satışa Kapat'], Diğer: ['Seçili Ürünleri Sil']
     }
     for (const [group, actions] of Object.entries(expected)) {
@@ -68,13 +68,13 @@ describe('the selection bar', () => {
     act(() => trigger('Pazaryeri').click())
     // The read-only Karşılaştır sits apart, below the actions that write.
     expect(item('Karşılaştır').previousElementSibling?.tagName).toBe('HR')
-    expect(item('Stoğu Yeniden Gönder').querySelector('small')?.textContent).toBe('Seçili modellerin panel stoğunu pazaryerlerine yeniden yaz')
+    expect(item('Pazaryerine Gönder').querySelector('small')?.textContent).toBe('Stoğu ya da stok ve fiyatı seçtiğiniz pazaryerlerine yeniden yaz')
   })
 
   it('calls the very handler of each action once and closes the menu', () => {
     const handlerOf: Record<string, keyof BulkContext['open']> = {
       'Fiyat Düzenle': 'editPrice', 'Stok Düzenle': 'editStock', 'Değer Ata': 'assignField',
-      Yayınla: 'publish', Güncelle: 'update', 'Stoğu Yeniden Gönder': 'resendStock', Karşılaştır: 'compare', 'Satışa Aç': 'activate', 'Satışa Kapat': 'archive', 'Seçili Ürünleri Sil': 'remove'
+      Yayınla: 'publish', Güncelle: 'update', 'Pazaryerine Gönder': 'resendStock', Karşılaştır: 'compare', 'Satışa Aç': 'activate', 'Satışa Kapat': 'archive', 'Seçili Ürünleri Sil': 'remove'
     }
     const groupOf = Object.fromEntries(bulkActions.map(action => [action.label, bulkGroups.find(group => group.id === action.group)!.label]))
     for (const [label, handler] of Object.entries(handlerOf)) {

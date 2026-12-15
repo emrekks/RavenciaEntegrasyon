@@ -52,7 +52,7 @@ const StockResendDialog = lazy(() => import('./StockResendDialog').then(module =
 // Pazaryeriyle Karşılaştır: İşlem Takibi's comparison start window for the chosen products' models (a small entry; the window loads behind it).
 const ProductComparison = lazy(() => import('../../operations/ProductComparisonEntry'))
 // The menu item of the window (the same text as stock-resend.ts stockResendMenuLabel, kept here so the list's chunk does not carry that module).
-const stockResendMenuLabel = 'Stoğu Pazaryerlerine Yeniden Gönder'
+const stockResendMenuLabel = 'Pazaryerine Gönder'
 import { cardCountText, toneAbove } from '../../../shared/metric-value'
 import { useMetricSource } from '../../marketplace/use-metric-source'
 import { ImageLightboxModal, LightboxImage, MarketplaceConnection, Product, Variant, compareOptionValues, isProductPublicationConnection, optionValueSortRank, preferredColorOption, variantOptionEntries } from '../shared'
