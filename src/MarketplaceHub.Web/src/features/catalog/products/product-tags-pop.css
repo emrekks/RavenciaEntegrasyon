@@ -1,0 +1,49 @@
+/* Ürün etiketleri: the Etiket Ata popover, the Etiket filter list and Etiketleri Yönet (loaded with them, product-tags-lazy.ts). */
+@layer features {
+  /* Etiket Ata and the Etiket filter: a search line, the tag list with round ticks, a footer. */
+  .rr-pop.ptag-pop { width: 300px; max-width: calc(100vw - 24px); padding: 8px; box-sizing: border-box; }
+  /* Inside the selection bar's panel (BulkTagPanel): the panel is the frame, the list keeps the popover's width; the phone sheet is as wide as the screen. */
+  .pbulk-panel > .ptag-pop.ptag-in { width: 300px; max-width: 100%; padding: 2px; box-sizing: border-box; }
+  @media (max-width: 760px) { .pbulk-panel > .ptag-pop.ptag-in { width: auto; } }
+  .ptag-search { position: relative; display: flex; align-items: center; margin: 0 0 6px; }
+  .ptag-search > .rr-ico { position: absolute; left: 11px; color: var(--rr-subtle); pointer-events: none; }
+  .ptag-search > .rr-in { width: 100%; height: 36px; border-radius: 7px; }
+  .ptag-list { display: grid; gap: 0; max-height: 260px; overflow-y: auto; }
+  .ptag-opt { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 8px; color: var(--rr-ink); font-size: 13px; border-radius: 7px; cursor: pointer; }
+  .ptag-opt:hover { background: var(--rv-hover, var(--rr-soft)); }
+  .ptag-opt.ptag-on { color: var(--rr-violet); }
+  .ptag-name { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .ptag-count { flex: none; color: var(--rr-subtle); font-size: 11.5px; }
+  .ptag-create { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; min-height: 0; padding: 0 8px; color: var(--rr-violet); font-size: 13px; text-align: left; background: none; border: 0; border-radius: 7px; cursor: pointer; }
+  .ptag-create:hover { background: color-mix(in srgb, var(--rr-primary) 12%, transparent); }
+  .ptag-create > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .ptag-note { margin: 4px 8px; color: var(--rr-muted); font-size: 12.5px; line-height: 1.4; }
+  .ptag-note.ptag-bad { color: var(--rr-bad); }
+  .ptag-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--rr-line); }
+  .ptag-foot > .rr-btn { height: 36px; min-height: 0; }
+  .ptag-scope { flex: 1 1 auto; min-width: 0; color: var(--rr-muted); font-size: 12.5px; white-space: nowrap; }
+  .ptag-mode { display: flex; gap: 4px; margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--rr-line); }
+  .ptag-mode > .rr-opt { flex: 1 1 0; }
+  .rr-pop.ptag-fpop { padding: 4px 8px 8px; box-sizing: border-box; }
+  .ptag-fpop .ptag-foot { justify-content: flex-start; }
+
+  /* Etiketleri Yönet. */
+  .ptag-new, .ptag-medit { display: flex; align-items: center; gap: 8px; }
+  .ptag-new > .rr-in, .ptag-medit > .rr-in { flex: 1 1 auto; min-width: 0; height: 36px; border-radius: 7px; }
+  .ptag-new > .rr-btn, .ptag-medit > .rr-btn { flex: none; height: 36px; min-height: 0; }
+  .ptag-mlist { display: grid; gap: 4px; margin: 12px 0 0; padding: 0; list-style: none; }
+  .ptag-mlist > li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; border: 1px solid var(--rr-line); border-radius: 12px; }
+  .ptag-mlist > li > .ptag-chip { max-width: none; flex: 0 1 auto; height: 24px; font-size: 12.5px; line-height: 24px; }
+  .ptag-mcount { flex: 1 1 auto; color: var(--rr-muted); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+  .ptag-mlist > li > .rr-btn { flex: none; height: 36px; min-height: 0; }
+  .ptag-mlist > li > .ptag-medit { flex: 1 1 auto; }
+
+  /* Phones: the name and count on one line, Yeniden Adlandır and Sil under them, each half the width. */
+  @media (max-width: 760px) {
+    .ptag-mlist > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 8px; }
+    .ptag-mlist > li > .ptag-chip { justify-self: start; max-width: 100%; }
+    .ptag-mlist > li > .ptag-mcount { align-self: center; text-align: right; }
+    .ptag-mlist > li > .rr-btn { min-width: 0; justify-content: center; }
+    .ptag-mlist > li > .ptag-medit { grid-column: 1 / -1; }
+  }
+}

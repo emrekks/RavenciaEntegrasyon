@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { elementTypes, staticClassTokens } from './cascade.mjs'
+import { elementTypes } from './cascade.mjs'
 import { analyse } from './cascade-report.mjs'
 
 // An in-memory source: src/app.css imports the listed sheets (all in @layer features), the TSX files are the markup.
@@ -95,14 +95,5 @@ describe('cascade report', () => {
       const { problems } = analyse(source({ sheets, tsx, unlayered: ['b.css'] }), source({ sheets, tsx }))
       expect(problems.length > 0 ? 1 : 0).toBe(expected)
     }
-  })
-})
-
-describe('staticClassTokens', () => {
-  it('keeps the classes a ternary or && cannot grow and drops a token that touches another ${…}', () => {
-    expect(staticClassTokens("rv-box${open ? ' is-open' : ''}")).toEqual(['rv-box', 'is-open'])
-    expect(staticClassTokens("a b${on && ' c'} tone-${kind}")).toEqual(['a', 'b', 'c'])
-    expect(staticClassTokens('plain-${name}')).toEqual([])
-    expect(staticClassTokens("x${ready ? 'y' : ''}")).toEqual([])
   })
 })

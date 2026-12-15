@@ -2,7 +2,7 @@ using MarketplaceHub.Application;
 
 namespace MarketplaceHub.Infrastructure.Jobs;
 
-// Queue phase 4, item 4 (28 Nov 2026): a marketplace write is not cancelled by a worker shutdown (Worker.FinishOnShutdown):
+// Queue phase 4, item 4 (28 Nov 2026): a marketplace write is not cancelled by a worker shutdown (LeasedJobRunner.FinishOnShutdown):
 // cut off mid-request it could still be applied while the job records nothing. Its next request already stops before its
 // quota token (KUYRUK-1), so a write between two requests goes back to the queue unsent. What remained was a request still in
 // flight when the host's 40 s shutdown window closed: the process was killed, the lease ran on for up to two minutes, and the

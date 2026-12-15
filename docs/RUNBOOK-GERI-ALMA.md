@@ -975,3 +975,19 @@ okunur çalışır (`SharedReferenceVerifier.cs` › `SharedReferenceVerifier`),
 okur ve eski kodun envanterinde bu iki tablo yoktur). Bu durum migration'ın `Down`'u çalıştırılana ya da yeni kod geri gelene
 kadar sürer; bir deploy'un eski ve yeni kodun birlikte çalıştığı birkaç dakikasında da aynısı olur. `Down` iki tabloyu düşürür;
 bağlantı başına listeler bundan etkilenmez.
+
+## 15. Ürün etiketleri (migration `20261214225637_AddProductTags`)
+
+İki tablo: `catalog.product_tags` (kiracının etiket adları) ve `catalog.product_model_tags` (etiketin bağlı olduğu modeller).
+Etiketler yalnız panelde ürünleri gruplamak içindir; pazaryerine gitmez, modelin alanlarına dokunmaz. Migration veri yazmaz,
+yalnız bu iki tabloyu açar.
+
+**Kod geri alınırsa:** kod geri alma (§2) tabloları ve içindeki etiketleri bırakır; eski kod onları okumaz ve yazmaz (Ürünler
+listesinde etiket görünmez, etiketler yerinde durur). Geri alınmış kodda "Paneli Sıfırla" hiçbir şey silmeden durur
+("Sınıflandırılmamış tablo: catalog.product_model_tags, catalog.product_tags"; `PanelFactoryResetService` canlı şemayı okur ve
+eski kodun envanterinde bu iki tablo yoktur). Bu durum migration'ın `Down`'u çalıştırılana ya da yeni kod geri gelene kadar
+sürer; bir deploy'un eski ve yeni kodun birlikte çalıştığı birkaç dakikasında da aynısı olur. Eski kodda bir ürünün model kodu
+ya da markası değişirse etiketi yeni modeline taşınmaz (taşıyan kod yeni sürümdedir, `ProductTagCarry.cs`); modeli silinen
+bağ da modelle birlikte gider.
+**Tabloları kaldırmak:** `Down` iki tabloyu düşürür; etiket adları ve ürünlere verilmiş bütün etiketler kaybolur, geri
+getirmenin yolu yedekten dönmektir (§3). Yeni kod geri gelecekse `Down` çalıştırılmaz.

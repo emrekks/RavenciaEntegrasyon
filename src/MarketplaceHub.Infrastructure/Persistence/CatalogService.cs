@@ -134,9 +134,9 @@ internal sealed partial class CatalogService : ICatalogService
 
     public Task<ServiceResult<BulkProductFieldResult>> BulkSetFieldAsync(Guid tenantId, BulkProductFieldCommand command, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null) =>
         _bulkEdits.BulkSetFieldAsync(tenantId, command, cancellationToken, actorUserId, correlationId);
-
-    public Task<PageResult<ProductView>> ListProductsAsync(Guid tenantId, int limit, string? after, string? status, string? search, string? platform, string? stock, string? sort, CancellationToken cancellationToken) =>
-        _productQueries.ListProductsAsync(tenantId, limit, after, status, search, platform, stock, sort, cancellationToken);
+    public Task<PageResult<ProductView>> ListProductsAsync(Guid tenantId, int limit, string? after, string? status, string? search, string? platform, string? stock, string? sort,
+        CancellationToken cancellationToken, ProductTagFilter? tags = null) =>
+        _productQueries.ListProductsAsync(tenantId, limit, after, status, search, platform, stock, sort, cancellationToken, tags);
 
     public Task<ProductSummaryView> ProductSummaryAsync(Guid tenantId, CancellationToken cancellationToken) =>
         _productQueries.ProductSummaryAsync(tenantId, cancellationToken);

@@ -193,15 +193,15 @@ public sealed class BackgroundProcessingAuditTests
     [Fact]
     public void JobOutcomeTagsTellDeferralsAndSlicesFromRetries()
     {
-        Assert.Equal("succeeded", WorkerService.OutcomeTag(true, JobExecutionResult.Success()));
-        Assert.Equal("continued", WorkerService.OutcomeTag(true, JobExecutionResult.Continue("next")));
-        Assert.Equal("deferred", WorkerService.OutcomeTag(true, JobExecutionResult.Deferred("CONNECTION_OPERATION_BUSY")));
-        Assert.Equal("retry", WorkerService.OutcomeTag(true, JobExecutionResult.Retry("REMOTE_TIMEOUT")));
-        Assert.Equal("blocked", WorkerService.OutcomeTag(true, JobExecutionResult.Blocked("X")));
-        Assert.Equal("manual-review", WorkerService.OutcomeTag(true, JobExecutionResult.ManualReview("X")));
-        Assert.Equal("dead", WorkerService.OutcomeTag(true, JobExecutionResult.Dead("X")));
-        Assert.Equal("lease-lost", WorkerService.OutcomeTag(false, JobExecutionResult.Success()));
-        Assert.Equal("no-result", WorkerService.OutcomeTag(true, null));
+        Assert.Equal("succeeded", MarketplaceHub.Worker.LeasedJobRunner.OutcomeTag(true, JobExecutionResult.Success()));
+        Assert.Equal("continued", MarketplaceHub.Worker.LeasedJobRunner.OutcomeTag(true, JobExecutionResult.Continue("next")));
+        Assert.Equal("deferred", MarketplaceHub.Worker.LeasedJobRunner.OutcomeTag(true, JobExecutionResult.Deferred("CONNECTION_OPERATION_BUSY")));
+        Assert.Equal("retry", MarketplaceHub.Worker.LeasedJobRunner.OutcomeTag(true, JobExecutionResult.Retry("REMOTE_TIMEOUT")));
+        Assert.Equal("blocked", MarketplaceHub.Worker.LeasedJobRunner.OutcomeTag(true, JobExecutionResult.Blocked("X")));
+        Assert.Equal("manual-review", MarketplaceHub.Worker.LeasedJobRunner.OutcomeTag(true, JobExecutionResult.ManualReview("X")));
+        Assert.Equal("dead", MarketplaceHub.Worker.LeasedJobRunner.OutcomeTag(true, JobExecutionResult.Dead("X")));
+        Assert.Equal("lease-lost", MarketplaceHub.Worker.LeasedJobRunner.OutcomeTag(false, JobExecutionResult.Success()));
+        Assert.Equal("no-result", MarketplaceHub.Worker.LeasedJobRunner.OutcomeTag(true, null));
     }
 
     [Fact]
@@ -210,7 +210,7 @@ public sealed class BackgroundProcessingAuditTests
         var calls = 0;
         var waits = new List<TimeSpan>();
         var failures = 0;
-        var completed = await WorkerService.CompleteWithRetryAsync(
+        var completed = await MarketplaceHub.Worker.LeasedJobRunner.CompleteWithRetryAsync(
             _ => ++calls < 3 ? throw new TimeoutException("database blip") : Task.FromResult(true),
             () => false,
             (_, _) => failures++,
@@ -226,18 +226,18 @@ public sealed class BackgroundProcessingAuditTests
     public async Task ACompletionRetryStopsWhenTheLeaseIsLostOrTheWriteIsFenced()
     {
         var calls = 0;
-        var lost = await WorkerService.CompleteWithRetryAsync(_ => { calls++; throw new TimeoutException(); }, () => true, (_, _) => { }, _ => Task.CompletedTask);
+        var lost = await MarketplaceHub.Worker.LeasedJobRunner.CompleteWithRetryAsync(_ => { calls++; throw new TimeoutException(); }, () => true, (_, _) => { }, _ => Task.CompletedTask);
         Assert.Null(lost);
         Assert.Equal(1, calls);
 
-        var fenced = await WorkerService.CompleteWithRetryAsync(_ => Task.FromResult(false), () => false, (_, _) => { }, _ => Task.CompletedTask);
+        var fenced = await MarketplaceHub.Worker.LeasedJobRunner.CompleteWithRetryAsync(_ => Task.FromResult(false), () => false, (_, _) => { }, _ => Task.CompletedTask);
         Assert.False(fenced);
 
         calls = 0;
-        var exhausted = await WorkerService.CompleteWithRetryAsync(_ => { calls++; throw new TimeoutException(); }, () => false, (_, _) => { }, _ => Task.CompletedTask);
+        var exhausted = await MarketplaceHub.Worker.LeasedJobRunner.CompleteWithRetryAsync(_ => { calls++; throw new TimeoutException(); }, () => false, (_, _) => { }, _ => Task.CompletedTask);
         Assert.Null(exhausted);
-        Assert.Equal(WorkerService.CompletionRetryDelays.Length + 1, calls);
-        Assert.True(WorkerService.CompletionRetryDelays.Aggregate(TimeSpan.Zero, (sum, delay) => sum + delay) < JobRetryPolicy.DefaultLeaseDuration);
+        Assert.Equal(MarketplaceHub.Worker.LeasedJobRunner.CompletionRetryDelays.Length + 1, calls);
+        Assert.True(MarketplaceHub.Worker.LeasedJobRunner.CompletionRetryDelays.Aggregate(TimeSpan.Zero, (sum, delay) => sum + delay) < JobRetryPolicy.DefaultLeaseDuration);
     }
 
     [Fact]

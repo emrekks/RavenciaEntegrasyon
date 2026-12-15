@@ -440,7 +440,8 @@
       "SizeChartUrl": "https://cdn.example.test/0/beden-tablosu.jpg",
       "FamilyImageUrl": null,
       "FamilyKey": null,
-      "HighestPrice": null
+      "HighestPrice": null,
+      "Tags": null
     },
     {
       "Id": "<id21>",
@@ -855,7 +856,8 @@
       "SizeChartUrl": "https://cdn.example.test/1/beden-tablosu.jpg",
       "FamilyImageUrl": null,
       "FamilyKey": null,
-      "HighestPrice": null
+      "HighestPrice": null,
+      "Tags": null
     },
     {
       "Id": "<id38>",
@@ -1072,7 +1074,8 @@
       "SizeChartUrl": null,
       "FamilyImageUrl": null,
       "FamilyKey": null,
-      "HighestPrice": null
+      "HighestPrice": null,
+      "Tags": null
     }
   ],
   "List": [
@@ -1280,7 +1283,8 @@
       "SizeChartUrl": null,
       "FamilyImageUrl": null,
       "FamilyKey": "model:<id1>:PV100",
-      "HighestPrice": 603.0000
+      "HighestPrice": 603.0000,
+      "Tags": null
     },
     {
       "Id": "<id21>",
@@ -1486,7 +1490,8 @@
       "SizeChartUrl": null,
       "FamilyImageUrl": null,
       "FamilyKey": "model:<id1>:PV100",
-      "HighestPrice": 640.0000
+      "HighestPrice": 640.0000,
+      "Tags": null
     },
     {
       "Id": "<id38>",
@@ -1610,7 +1615,8 @@
       "SizeChartUrl": null,
       "FamilyImageUrl": null,
       "FamilyKey": "model:<id1>:PV100",
-      "HighestPrice": 607.0000
+      "HighestPrice": 607.0000,
+      "Tags": null
     }
   ],
   "Single": [
@@ -2027,7 +2033,8 @@
       "SizeChartUrl": "https://cdn.example.test/1/beden-tablosu.jpg",
       "FamilyImageUrl": null,
       "FamilyKey": null,
-      "HighestPrice": null
+      "HighestPrice": null,
+      "Tags": null
     }
   ]
 }

@@ -27,26 +27,26 @@ internal sealed class CatalogProductQueryService(AppDbContext db, CursorCodec cu
 
     internal static readonly string[] ProductFilterPlatformCodes = [PlatformCodes.Trendyol, PlatformCodes.Shopify, PlatformCodes.Hepsiburada, PlatformCodes.N11, PlatformCodes.Pazarama, PlatformCodes.PttAvm];
 
-    public Task<PageResult<ProductView>> ListProductsAsync(Guid tenantId, int limit, string? after, string? status, string? search, string? platform, string? stock, string? sort, CancellationToken cancellationToken) =>
-        ListProductsAsync(tenantId, limit, after, status, search, platform, stock, sort, sqlPaging: true, cancellationToken);
+    public async Task<PageResult<ProductView>> ListProductsAsync(Guid tenantId, int limit, string? after, string? status, string? search, string? platform, string? stock, string? sort,
+        CancellationToken cancellationToken, ProductTagFilter? tags = null) => await ProductTagReads.WithTagsAsync(db, tenantId,
+            await ListProductsAsync(tenantId, limit, after, status, search, platform, stock, sort, sqlPaging: true, cancellationToken, tags), cancellationToken);
 
-    // sqlPaging false: the in-memory grouping, never a request's path since P6: the reference the database list is tested
-    // against (KATALOG-10).
-    internal async Task<PageResult<ProductView>> ListProductsAsync(Guid tenantId, int limit, string? after, string? status, string? search, string? platform, string? stock, string? sort, bool sqlPaging, CancellationToken cancellationToken)
+    // sqlPaging false: the in-memory grouping, never a request's path since P6: the reference the database list is tested against (KATALOG-10).
+    internal async Task<PageResult<ProductView>> ListProductsAsync(Guid tenantId, int limit, string? after, string? status, string? search, string? platform, string? stock, string? sort,
+        bool sqlPaging, CancellationToken cancellationToken, ProductTagFilter? tags = null)
     {
         var hasPlatformStatusFilter = TryProductPlatformFilter(platform?.Trim() ?? string.Empty, out var platformFilterCode, out var platformFilterState);
         var query = CatalogQueries.VisibleProducts(db, tenantId);
-        ApplyProductFilters(ref query, tenantId, status, platform);
+        ApplyProductFilters(ref query, tenantId, status, platform); query = ProductTagReads.Filter(db, query, tenantId, tags);
         // P6 (PRF-015): while the stored model links do not give the model-code rule's grouping, the cards carry the rule's
         // model instead of their link (WithRuleModelsAsync), so the database list below groups them as the rule does.
         if (sqlPaging && !await FamilyIdMatchesModelCodeRuleCachedAsync(tenantId, cancellationToken))
             query = await WithRuleModelsAsync(tenantId, query, cancellationToken);
-        // The search keeps whole models: a card matched by one variant's stock code or barcode, one colour's code or its
-        // title brings every card of its model the other filters keep, so the card shows all its colours and sizes and the
-        // count counts models, not matches.
+        // The search keeps whole models: a card matched by one variant's stock code or barcode, one colour's code or its title brings every
+        // card of its model the other filters keep, so the card shows all its colours and sizes and the count counts models, not matches.
         var searchText = search?.Trim();
         var searchMatches = string.IsNullOrEmpty(searchText) ? null : ProductSearchMatches(query, tenantId, searchText);
-        var countKey = $"catalog:product-family-count:v3:{tenantId:N}:{status?.Trim()}:{search?.Trim()}:{platform?.Trim()}:{stock?.Trim()}";
+        var countKey = $"catalog:product-family-count:v3:{tenantId:N}:{status?.Trim()}:{search?.Trim()}:{platform?.Trim()}:{stock?.Trim()}:{ProductTagReads.CountKey(tenantId, tags)}";
         var cachedCount = hasPlatformStatusFilter ? null : countCache.Get(countKey);
         var catalogSort = ProductCatalogSort.Parse(sort);
         var afterCreatedAt = default(DateTimeOffset);

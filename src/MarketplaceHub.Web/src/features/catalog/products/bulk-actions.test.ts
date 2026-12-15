@@ -10,6 +10,7 @@ function bulkContextFixture(overrides: Partial<BulkContext> = {}): BulkContext {
     activate: { targets: 1, already: 1, drafts: 0 },
     archive: { targets: 1, already: 1, drafts: 0 },
     deleteDenied: false,
+    tagCards: [],
     open: { publish: vi.fn(), update: vi.fn(), resendStock: vi.fn(), compare: vi.fn(), editPrice: vi.fn(), editStock: vi.fn(), assignField: vi.fn(), activate: vi.fn(), archive: vi.fn(), remove: vi.fn() },
     ...overrides
   }
@@ -23,6 +24,7 @@ describe('the selection bar registry', () => {
     expect(bulkActions.map(action => action.id)).toEqual([
       'edit.price', 'edit.stock', 'edit.field',
       'marketplace.publish', 'marketplace.update', 'marketplace.send', 'marketplace.compare',
+      'tags.edit',
       'status.activate', 'status.archive',
       'more.delete'
     ])
@@ -50,6 +52,7 @@ describe('the selection bar registry', () => {
     expect(bulkMenu().map(entry => [entry.group.label, entry.actions.map(action => action.label)])).toEqual([
       ['Düzenle', ['Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata']],
       ['Pazaryeri', ['Yayınla', 'Güncelle', 'Pazaryerine Gönder', 'Karşılaştır']],
+      ['Etiket', ['Etiketler']],
       ['Durum', ['Satışa Aç', 'Satışa Kapat']],
       ['Diğer', ['Seçili Ürünleri Sil']]
     ])
@@ -104,7 +107,10 @@ describe('the selection bar registry', () => {
       'marketplace.publish': 'publish', 'marketplace.update': 'update', 'marketplace.send': 'resendStock', 'marketplace.compare': 'compare',
       'status.activate': 'activate', 'status.archive': 'archive', 'more.delete': 'remove'
     }
-    for (const action of bulkActions) {
+    // Etiketler runs no handler of the page: it opens its own panel (the group's only action, so straight from the button).
+    expect(bulkActions.filter(action => action.panel).map(action => action.id)).toEqual(['tags.edit'])
+    expect(bulkMenu().find(entry => entry.group.id === 'tags')?.actions).toHaveLength(1)
+    for (const action of bulkActions.filter(candidate => candidate.run)) {
       const context = bulkContextFixture()
       action.run?.(context)
       const called = Object.entries(context.open).filter(([, handler]) => (handler as ReturnType<typeof vi.fn>).mock.calls.length > 0).map(([name]) => name)

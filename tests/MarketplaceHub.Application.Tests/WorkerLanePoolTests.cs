@@ -75,12 +75,12 @@ public sealed class WorkerLanePoolTests
     public async Task ASlotGivesItsRoomBackWhenItFindsNothingFailsOrItsJobEnds()
     {
         var pool = Pool();
-        Assert.Null(await WorkerService.LeaseThroughPoolAsync(pool, "background", true, () => Task.FromResult<LeasedJob?>(null), _ => Task.CompletedTask));
+        Assert.Null(await MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "background", true, () => Task.FromResult<LeasedJob?>(null), _ => Task.CompletedTask));
         Assert.Equal(0, pool.Running);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => WorkerService.LeaseThroughPoolAsync(pool, "background", true, () => throw new InvalidOperationException(), _ => Task.CompletedTask));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "background", true, () => throw new InvalidOperationException(), _ => Task.CompletedTask));
         Assert.Equal(0, pool.Running);
         var ran = false;
-        var run = await WorkerService.LeaseThroughPoolAsync(pool, "background", true, () => Task.FromResult<LeasedJob?>(Job()), _ => { ran = true; Assert.Equal(1, pool.Running); return Task.CompletedTask; });
+        var run = await MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "background", true, () => Task.FromResult<LeasedJob?>(Job()), _ => { ran = true; Assert.Equal(1, pool.Running); return Task.CompletedTask; });
         Assert.NotNull(run);
         Assert.Equal(1, pool.Running);
         await run();
@@ -88,10 +88,10 @@ public sealed class WorkerLanePoolTests
         Assert.Equal(0, pool.Running);
         // No room: the queue is not even asked.
         var asked = false;
-        Assert.Null(await WorkerService.LeaseThroughPoolAsync(pool, "background", false, () => { asked = true; return Task.FromResult<LeasedJob?>(Job()); }, _ => Task.CompletedTask));
+        Assert.Null(await MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "background", false, () => { asked = true; return Task.FromResult<LeasedJob?>(Job()); }, _ => Task.CompletedTask));
         Assert.False(asked);
         // Without a pool (legacy model) every slot leases as before.
-        Assert.NotNull(await WorkerService.LeaseThroughPoolAsync(null, "background", false, () => Task.FromResult<LeasedJob?>(Job()), _ => Task.CompletedTask));
+        Assert.NotNull(await MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(null, "background", false, () => Task.FromResult<LeasedJob?>(Job()), _ => Task.CompletedTask));
     }
 
     [Fact]
@@ -440,9 +440,9 @@ public sealed class WorkerLanePoolTests
     [Fact]
     public void ABorrowingSlotsNameReportsItsLane()
     {
-        Assert.Equal("hot", WorkerService.LaneName("hot+12"));
-        Assert.Equal("hot", WorkerService.LaneName("hot#2"));
-        Assert.Equal("product-catalog", WorkerService.LaneName("product-catalog"));
+        Assert.Equal("hot", MarketplaceHub.Worker.LaneRuntime.LaneName("hot+12"));
+        Assert.Equal("hot", MarketplaceHub.Worker.LaneRuntime.LaneName("hot#2"));
+        Assert.Equal("product-catalog", MarketplaceHub.Worker.LaneRuntime.LaneName("product-catalog"));
     }
 
     [Fact]
@@ -543,12 +543,12 @@ public sealed class WorkerLanePoolTests
         var freed = new List<IReadOnlyList<string>>();
         pool.SlotFreed += lanes => freed.Add(lanes);
         Assert.True(pool.TryClaim("hot", true));
-        Assert.Null(await WorkerService.LeaseThroughPoolAsync(pool, "returns-read", true, () => Task.FromResult<LeasedJob?>(null), _ => Task.CompletedTask));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => WorkerService.LeaseThroughPoolAsync(pool, "background", true, () => throw new InvalidOperationException(), _ => Task.CompletedTask));
+        Assert.Null(await MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "returns-read", true, () => Task.FromResult<LeasedJob?>(null), _ => Task.CompletedTask));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "background", true, () => throw new InvalidOperationException(), _ => Task.CompletedTask));
         Assert.Empty(freed);
         Assert.Equal(1, pool.Running);
         // A job that ran ends: the busy hot lane is told, as before.
-        var run = await WorkerService.LeaseThroughPoolAsync(pool, "background", true, () => Task.FromResult<LeasedJob?>(Job()), _ => Task.CompletedTask);
+        var run = await MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "background", true, () => Task.FromResult<LeasedJob?>(Job()), _ => Task.CompletedTask);
         await run!();
         Assert.Equal(["hot"], Assert.Single(freed));
         // A lane with known work that found no room is woken by the next release, an empty poll's too (and only once).
@@ -577,7 +577,7 @@ public sealed class WorkerLanePoolTests
         Assert.True(pool.TryClaim("hot", true));
         var polled = new SemaphoreSlim(0);
         var notified = new SemaphoreSlim(0);
-        var borrowPoll = Task.Run(() => WorkerService.LeaseThroughPoolAsync(pool, "hot", false, async () =>
+        var borrowPoll = Task.Run(() => MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "hot", false, async () =>
         {
             polled.Release();
             await notified.WaitAsync();
@@ -597,7 +597,7 @@ public sealed class WorkerLanePoolTests
         var later = new LaneSlotPool(new Dictionary<string, int> { ["hot"] = 1, ["background"] = 2 }, []);
         Assert.True(later.TryClaim("hot", true));
         later.NoteWork("hot");
-        Assert.Null(await WorkerService.LeaseThroughPoolAsync(later, "hot", false, () => Task.FromResult<LeasedJob?>(null), _ => Task.CompletedTask));
+        Assert.Null(await MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(later, "hot", false, () => Task.FromResult<LeasedJob?>(null), _ => Task.CompletedTask));
         Assert.True(later.IsQuiet("hot"));
         Assert.False(later.TryClaim("hot", false));
         // A stale answer changes nothing; a current one does.
@@ -658,11 +658,11 @@ public sealed class WorkerLanePoolTests
         // moment found the lane not quiet and its own slot busy with that poll, and read the same empty queue.
         var clock = new ManualClock();
         var pool = new LaneSlotPool(new Dictionary<string, int> { ["hot"] = 1, ["background"] = 2 }, [], clock: clock);
-        Assert.Null(await WorkerService.LeaseThroughPoolAsync(pool, "hot", true, () => Task.FromResult<LeasedJob?>(null), _ => Task.CompletedTask));
+        Assert.Null(await MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "hot", true, () => Task.FromResult<LeasedJob?>(null), _ => Task.CompletedTask));
         clock.Advance(LaneSlotPool.QuietFor);
         Assert.False(pool.IsQuiet("hot"));
         bool? borrowed = null;
-        Assert.Null(await WorkerService.LeaseThroughPoolAsync(pool, "hot", true, () =>
+        Assert.Null(await MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "hot", true, () =>
         {
             borrowed = pool.TryClaim("hot", false);
             return Task.FromResult<LeasedJob?>(null);
@@ -673,7 +673,7 @@ public sealed class WorkerLanePoolTests
 
         // Known work: a notification during the own slot's poll lets the lane borrow at once, as before.
         clock.Advance(LaneSlotPool.QuietFor);
-        var run = await WorkerService.LeaseThroughPoolAsync(pool, "hot", true, () =>
+        var run = await MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "hot", true, () =>
         {
             pool.NoteWork("hot");
             borrowed = pool.TryClaim("hot", false);
@@ -695,10 +695,10 @@ public sealed class WorkerLanePoolTests
         // The own slot found a job no notification named, on a quiet lane: it wakes a borrowing slot (leased) only once the pool
         // knows the work and its poll ended, else the woken slot was refused and the wake lost.
         var pool = new LaneSlotPool(new Dictionary<string, int> { ["hot"] = 1, ["background"] = 2 }, []);
-        Assert.Null(await WorkerService.LeaseThroughPoolAsync(pool, "hot", true, () => Task.FromResult<LeasedJob?>(null), _ => Task.CompletedTask));
+        Assert.Null(await MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "hot", true, () => Task.FromResult<LeasedJob?>(null), _ => Task.CompletedTask));
         Assert.True(pool.IsQuiet("hot"));
         bool? borrowed = null;
-        var run = await WorkerService.LeaseThroughPoolAsync(pool, "hot", true,
+        var run = await MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "hot", true,
             () => Task.FromResult<LeasedJob?>(new LeasedJob(Guid.NewGuid(), Guid.NewGuid(), null, "TEST", "{}", "test", "lease-token")),
             _ => Task.CompletedTask, leased: () => borrowed = pool.TryClaim("hot", false));
         Assert.True(borrowed);
@@ -717,7 +717,7 @@ public sealed class WorkerLanePoolTests
             var pool = new LaneSlotPool(new Dictionary<string, int> { ["hot"] = 1, ["background"] = 2 }, []);
             Assert.True(pool.TryClaim("hot", true));
             Assert.True(pool.TryClaim("background", true));
-            Assert.Null(await WorkerService.LeaseThroughPoolAsync(pool, "hot", false, () =>
+            Assert.Null(await MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "hot", false, () =>
             {
                 end(pool);
                 return Task.FromResult<LeasedJob?>(null);

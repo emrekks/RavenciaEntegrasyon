@@ -19,7 +19,7 @@ internal sealed class SchedulerLeaderLoops(IServiceScopeFactory scopeFactory, IL
     // Asks the due-time wake to read the next due moment again (a scheduler pass enqueued jobs).
     private readonly JobWakeSignal dueRecheck = new();
 
-    // The Worker's due-time wake waits on it (Worker.RunDueJobWakeAsync).
+    // The lanes' due-time wake waits on it (LaneWakeLoops.RunDueJobWakeAsync).
     internal JobWakeSignal DueRecheck => dueRecheck;
 
     private readonly SchedulerLeadershipSettings leadershipSettings = SchedulerLeadershipSettings.From(configuration);

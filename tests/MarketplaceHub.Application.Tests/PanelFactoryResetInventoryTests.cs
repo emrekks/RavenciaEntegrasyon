@@ -151,6 +151,17 @@ public sealed class PanelFactoryResetInventoryTests
         Assert.Equal("Tamamlandı", PanelFactoryResetInventory.Steps[^1]);
     }
 
+    // Ürün etiketleri: a reset keeps the tag names and removes their links with the products; the screen's Kalanlar says so.
+    [Fact]
+    public void TheTagNamesStay_TheirLinksGoWithTheProducts_AndThePanelSaysSo()
+    {
+        Assert.Equal(PanelResetAction.Keep, PanelFactoryResetInventory.Find("catalog.product_tags")!.Action);
+        Assert.Equal(PanelResetAction.Delete, PanelFactoryResetInventory.Find("catalog.product_model_tags")!.Action);
+        Assert.Equal(
+            ["Hesap, kullanıcılar ve bu oturum", "Entegrasyon bağlantıları ve giriş bilgileri", "Sistem ayarları", "Ürün etiketlerinin adları (ürünlerdeki atamaları silinir)", "Denetim kaydı (kim, ne zaman, ne yaptı)"],
+            PanelFactoryResetInventory.KeptForPanel);
+    }
+
     // SEC-002 (audit 6 Dec 2026): the audit log is never emptied by a reset, the full one included; Loglar is the owner's,
     // and so is every choice holding it (Paneli Tamamen Sıfırla holds every category).
     [Fact]

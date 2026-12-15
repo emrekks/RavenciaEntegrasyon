@@ -395,6 +395,7 @@ public static class DependencyInjection
         services.AddScoped<ProductMarketplaceCodesService>();
         services.AddScoped<CatalogBulkEditService>();
         services.AddScoped<CatalogProductQueryService>();
+        services.AddScoped<ProductTagService>();
         services.AddScoped<ProductEditorReadService>();
         services.AddScoped<ProductEditorSaveService>();
     }

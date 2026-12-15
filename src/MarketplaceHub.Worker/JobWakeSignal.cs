@@ -24,7 +24,7 @@ public sealed class JobWakeSignal
 }
 
 // How long an idle lease loop waits before it polls the queue again. A notification ends the wait for every job a
-// row change makes runnable, and the due-time wake (Worker.RunDueJobWakeAsync) pulses when a job becomes runnable
+// row change makes runnable, and the due-time wake (LaneWakeLoops.RunDueJobWakeAsync) pulses when a job becomes runnable
 // only because time passed (its AvailableAt, the end of a connection's quota backoff), so the poll is the fallback.
 public static class JobIdleWait
 {
