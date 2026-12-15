@@ -53,7 +53,7 @@ export async function runStability(page, { shots, tag, name, button, hold }) {
   await page.locator(`${parts.primary}:has-text("Kaydediliyor")`).waitFor()
   await take('3-kaydediliyor')
   hold.release()
-  await page.locator('.rr-qe-notice .rr-callout').waitFor()
+  await page.locator('.rr-modal.rr-qe-modal > .rr-m-foot .rr-qe-result').waitFor()
   await take('4-kaydedildi')
   await input.focus(); await input.fill('9'); await input.blur()
   await page.locator(parts.primary).click()
@@ -61,7 +61,7 @@ export async function runStability(page, { shots, tag, name, button, hold }) {
   await page.locator(parts.primary).click()
   await page.locator(`${parts.primary}:has-text("Kaydediliyor")`).waitFor()
   hold.release()
-  await page.locator('.rr-qe-notice .rr-callout.rr-danger').waitFor()
+  await page.locator('.rr-modal.rr-qe-modal > .rr-m-foot .rr-qe-result.rv-draftbar-warn').waitFor()
   await take('5-hata')
   return states
 }
@@ -96,9 +96,6 @@ export function singleScrollCheck() {
   if (!body) return ['pencere gövdesi bulunamadı']
   const out = []
   for (const el of body.querySelectorAll('*')) {
-    // The save notice is a fixed-height message box that scrolls its own long text by design: it keeps the window from
-    // jumping between states (K15). Only the editing area (the colour list and its rows) is held to one scroll.
-    if (el.closest('.rr-qe-notice')) continue
     const s = getComputedStyle(el)
     const name = `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className.trim() ? `.${el.className.trim().split(/\s+/)[0]}` : ''}`
     // A row that scrolls sideways on purpose (the phone's pill heads) is not a second vertical scroll.

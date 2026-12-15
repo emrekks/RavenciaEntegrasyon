@@ -151,27 +151,14 @@
   :is(main .rr.rr-products, .rr-layer) .rr-cr-sizes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (min-width: 761px) { .rr-lead-short { display: none; } }
-/* Stable window: the scrollbar's lane is always kept (it never appears and shifts the boxes), and the result line has a slot of
-   two lines that is always there; a longer text scrolls inside it (full text in its tooltip). */
+/* Stable window: the scrollbar's lane is always kept (it never appears and shifts the boxes). The save result sits in the window's foot (fixed height). */
 :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-body { scrollbar-gutter: stable; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-notice { display: grid; height: 56px; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-notice > .rr-callout { align-self: start; box-sizing: border-box; max-height: 56px; overflow-y: auto; }
 
 /* A cell's hover (pointer windows): it is the same rounded shape as a ticked cell, only lighter (never a ticked look). */
 @layer features {
   @media (min-width: 761px) and (hover: hover) {
     :is(main .rr.rr-products, .rr-layer) .rr-cr-body .rr-cr-pair:not(.rr-on):hover { background: color-mix(in srgb, var(--rr-primary) calc(var(--rv-select-fill) * .55), transparent); border-color: color-mix(in srgb, var(--rr-primary) calc(var(--rv-select-line) * .45), transparent); }
   }
-}
-/* The result slot keeps the window from jumping between states, but only as much as the window has room for: the slot may shrink to nothing
-   when the body scrolls (a shrinkable flex item with min-height 0 while empty), so a scrolling window ends right under its last card; a message fills it at 72 px.
-   The slot carries its own 16 px top gap (the last step's bottom margin cancels the body gap above it). */
-@media (min-width: 761px) {
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-body { display: flex; flex-direction: column; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-step:last-of-type { margin-bottom: -16px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-notice { flex: 0 1 72px; min-height: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-notice:not(:empty) { flex-shrink: 0; min-height: 72px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-notice > .rr-callout { margin-top: 16px; }
 }
 
 /* Wide matrix (a colour with two variants of one size, many sizes): every colour stays ONE line, each size has as many columns as the widest
