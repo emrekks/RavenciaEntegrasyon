@@ -156,6 +156,15 @@ export function labelBlockContentHeight(body: HTMLElement) {
   return last.offsetTop + last.offsetHeight + parseFloat(getComputedStyle(body).paddingBottom || '0')
 }
 
+// The sizes every barcode of a label shares (module width, bar height) as the custom properties the barcode reads. Every
+// place that draws label blocks (the print, its preview, the designer's paper) puts these on the sheet it draws, so the
+// barcodes are the same size wherever the label shows; without them a barcode falls back to its largest size.
+export function shippingLabelBarcodeVars(layout: ShippingLabelBlock[], size: { width: number; height: number }, valueFor: (field: ShippingLabelBarcodeField) => string | undefined): CSSProperties {
+  const moduleMm = shippingLabelModuleMm(layout, size, valueFor)
+  const barHeightMm = shippingLabelBarHeightMm(layout, size, valueFor)
+  return { ...(moduleMm ? { '--lbl-module': `${moduleMm}mm` } : {}), ...(barHeightMm ? { '--lbl-bar-height': `${barHeightMm}mm` } : {}) } as CSSProperties
+}
+
 export function ShippingLabelSurface({
   settings,
   format,
@@ -183,14 +192,7 @@ export function ShippingLabelSurface({
     overflowKey.current = key
     onOverflow(ids)
   })
-  const moduleMm = shippingLabelModuleMm(settings.layout[format], size, field => barcodes?.[field] ?? values[field])
-  const barHeightMm = shippingLabelBarHeightMm(settings.layout[format], size, field => barcodes?.[field] ?? values[field])
-  const sheetStyle = {
-    width: `${size.width}mm`,
-    height: `${size.height}mm`,
-    ...(moduleMm ? { '--lbl-module': `${moduleMm}mm` } : {}),
-    ...(barHeightMm ? { '--lbl-bar-height': `${barHeightMm}mm` } : {})
-  } as CSSProperties
+  const sheetStyle = { width: `${size.width}mm`, height: `${size.height}mm`, ...shippingLabelBarcodeVars(settings.layout[format], size, field => barcodes?.[field] ?? values[field]) } as CSSProperties
   return <article ref={ref} className={`shipping-label-print-surface lbl-sheet shipping-label-${format} a4-count-${settings.a4LabelsPerPage} ${className}`.trim()} style={sheetStyle}>
     {
       settings.layout[

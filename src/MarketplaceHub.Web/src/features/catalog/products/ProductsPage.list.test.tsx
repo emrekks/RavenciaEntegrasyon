@@ -185,16 +185,19 @@ describe('ProductsPage on the slim list answer', () => {
     expect(cell.querySelector('button')?.getAttribute('aria-label')).not.toContain('lira arası')
   })
 
+  // The selection bar's group button (a wide bar's; the medium bar's second Diğer is left out).
+  const groupButton = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('.rr-pbulk .pbulk-anchor:not(.pbulk-medium) > .pbulk-trigger')).find(button => button.textContent === label)!
+
   // RoleAuthorizationMiddleware answers products/{id}/bulk-field with 403 to every role but the owner and administrators.
   async function bulkFieldItem(role: string) {
     await render(role)
     act(() => container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.click())
-    await until(() => Boolean(container.querySelector('.rr-pbulk button[aria-haspopup="menu"]')))
-    act(() => container.querySelector<HTMLButtonElement>('.rr-pbulk button[aria-haspopup="menu"]')!.click())
-    return Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Toplu Değer Ata'))!
+    await until(() => Boolean(container.querySelector('.rr-pbulk .pbulk-trigger')))
+    act(() => groupButton('Düzenle').click())
+    return Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Değer Ata'))!
   }
 
-  it('offers Toplu Değer Ata to the owner and administrators only', async () => {
+  it('offers Değer Ata to the owner and administrators only', async () => {
     const operations = await bulkFieldItem('OPERATIONS')
     expect(operations.disabled).toBe(true)
     expect(operations.textContent).toContain('yalnız hesap sahibi ve yöneticiler')
@@ -207,10 +210,10 @@ describe('ProductsPage on the slim list answer', () => {
   async function deleteItems(role: string) {
     await render(role)
     act(() => container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.click())
-    await until(() => Boolean(container.querySelector('.rr-pbulk button[aria-haspopup="menu"]')))
-    act(() => container.querySelector<HTMLButtonElement>('.rr-pbulk button[aria-haspopup="menu"]')!.click())
+    await until(() => Boolean(container.querySelector('.rr-pbulk .pbulk-trigger')))
+    act(() => groupButton('Diğer').click())
     const bulk = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Seçili Ürünleri Sil'))!
-    act(() => container.querySelector<HTMLButtonElement>('.rr-pbulk button[aria-haspopup="menu"]')!.click())
+    act(() => groupButton('Diğer').click())
     const row = Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!
     act(() => row.querySelector<HTMLButtonElement>('.rr-actcell .rr-trigger')!.click())
     const single = Array.from(container.querySelectorAll<HTMLButtonElement>('.rr-actcell [role="menuitem"]')).find(item => /Ürünü Sil|Ürün Grubunu Sil/u.test(item.textContent ?? ''))!
@@ -232,6 +235,23 @@ describe('ProductsPage on the slim list answer', () => {
       expect(single.disabled).toBe(false)
       act(() => root.unmount())
     }
+  })
+
+  // The selection bar's danger items open the same confirmation windows as the old Toplu İşlemler menu; nothing is sent first.
+  it('asks before Satışa Kapat and Seçili Ürünleri Sil', async () => {
+    await render('OWNER')
+    act(() => container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.click())
+    await until(() => Boolean(container.querySelector('.rr-pbulk .pbulk-trigger')))
+    const menuItem = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.querySelector('b')?.textContent === label)!
+    act(() => groupButton('Durum').click())
+    act(() => menuItem('Satışa Kapat').click())
+    const status = document.body.querySelector('[role="dialog"][aria-label="Satışa Kapat"]')
+    expect(status?.textContent).toContain('1 ürün kartı arşive alınacak.')
+    act(() => Array.from(status!.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Vazgeç')!.click())
+    act(() => groupButton('Diğer').click())
+    act(() => menuItem('Seçili Ürünleri Sil').click())
+    expect(document.body.querySelector('[role="dialog"][aria-label="Ürünü Sil"]')?.textContent).toContain('Kalıcı Olarak Sil')
+    expect(requested.some(path => /bulk-status|bulk-delete/u.test(path))).toBe(false)
   })
 
   it('lets operations delete a plain draft but not a draft on a platform or with stock', async () => {

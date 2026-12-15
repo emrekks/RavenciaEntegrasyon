@@ -1,0 +1,21 @@
+/* Ürünler › the selection bar's group buttons and their menus (ProductSelectionBar.tsx, bulk-actions.ts). The bar itself
+   (docking, surface, count, Seçimi Temizle) is StickyActionBar's and products-sade.css'. */
+@layer features {
+  /* The bar is the container its width rules read: what fits depends on the bar, not on the window (sidebar or drawer). */
+  main .rr-pbulk { container: pbulk / inline-size; }
+  /* The group buttons are one item of the bar's row: they never wrap among themselves. */
+  main .rr-pbulk .pbulk-groups { display: inline-flex; flex: none; align-items: center; gap: 8px; }
+  /* 36 px like every control (.rr-btn); the global button rule's 44 px minimum is for touch targets on their own. */
+  main .rr-pbulk .pbulk-trigger { min-height: 0; }
+  main .rr-pbulk .pbulk-trigger[aria-expanded="true"] { border-color: var(--rr-violet-line); }
+  /* A menu is as wide as its longest item, never narrower than its button, at most what the screen holds. */
+  main .rr-pbulk .pbulk-menu { width: max-content; min-width: max(100%, 250px); max-width: min(420px, calc(100vw - 32px)); }
+  /* Section titles: the phone sheet and Diğer on a medium-wide bar. */
+  :is(main .rr-pbulk, .rr-layer .pbulk-sheet) .pbulk-title { display: block; padding: 6px 10px 2px; color: var(--rr-subtle); font-size: 12px; font-weight: 600; line-height: 18px; }
+  /* Wide bar: every group has its button; the second Diğer (with the other groups as sections) waits for a medium bar. */
+  main .rr-pbulk .pbulk-medium { display: none; }
+  @container pbulk (max-width: 919px) {
+    main .rr-pbulk .pbulk-wide { display: none; }
+    main .rr-pbulk .pbulk-medium { display: inline; }
+  }
+}
