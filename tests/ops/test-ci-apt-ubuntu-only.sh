@@ -74,6 +74,35 @@ assert_eq "os.list " "$(listing "$apt")" "and nothing is disabled when no Ubuntu
 assert_contains "$output" "nothing was changed" "which the log says"
 
 # The workflow: every step that lets Playwright run apt calls the script first, inside the step, before the retry loop.
+# The same for the one step that calls apt-get itself (Install age), and no workflow has another apt step.
+age="$(awk '
+  /^      - name: / { in_step = ($0 ~ /^      - name: Install age[ \t]*$/) }
+  !in_step || /^ *#/ { next }
+  /bash "\$GITHUB_WORKSPACE\/\.claude\/scripts\/ci-apt-ubuntu-only\.sh"/ && !call { call = NR }
+  /apt-get .*update/ && !update { update = NR }
+  END { print (call && update && call < update) ? "yes" : "no" }
+' "$workflow")"
+assert_eq "yes" "$age" "the Install age step disables the other sources before its apt-get update"
+apt_steps="$(cat "$repository_root"/.github/workflows/*.yml | grep -vE '^ *#' | grep -cE 'apt(-get)? .*(update|install)|playwright install' || true)"
+assert_eq "6" "$apt_steps" "no workflow has another apt or Playwright install line (protect a new one and update this count)"
+# The script is there when it is called: each of these jobs checks the whole repository out (no sparse checkout, no path)
+# before the call, so $GITHUB_WORKSPACE/.claude/scripts/ci-apt-ubuntu-only.sh exists.
+checkouts="$(awk '
+  function close_job() { if (calls) { jobs++; if (checkout && checkout < first && !narrowed) ok++ } checkout = 0; first = 0; calls = 0; narrowed = 0; in_checkout = 0 }
+  /^  [a-z0-9-]+:[ \t]*$/ { close_job() }
+  /^      - name: / { in_checkout = 0 }
+  /uses: actions\/checkout@/ && !checkout { checkout = NR; in_checkout = 1 }
+  in_checkout && /^ +(sparse-checkout|path|repository|ref):/ { narrowed = 1 }
+  /^ *#/ { next }
+  /ci-apt-ubuntu-only\.sh"/ { calls++; if (!first) first = NR }
+  END { close_job(); printf "%d %d", jobs, ok }
+' "$workflow")"
+assert_eq "3 3" "$checkouts" "the three jobs that call the script (backup-chain, ui-layout, ui-design) check the whole repository out first"
+if git -C "$repository_root" ls-files --error-unmatch .claude/scripts/ci-apt-ubuntu-only.sh > /dev/null 2>&1; then
+  pass "the script is tracked by git, so a checkout brings it"
+else
+  fail "the script is tracked by git, so a checkout brings it"
+fi
 steps="$(awk '
   function close_step() {
     if (install) { count++; if (call && loop && call < loop && loop < install) ok++ }

@@ -587,7 +587,11 @@ jobs:
           set -Eeuo pipefail
           # The Ubuntu mirrors fail now and then (apt-get exit code 100): update + install are tried up to 5 times with
           # growing waits (10, 20, 40, 60 s). The last attempt's output and exit code are shown as they are.
+          # age comes from the Ubuntu archive, so the runner's other package sources are switched off first: one of them
+          # being down fails apt-get update on every attempt (packages.microsoft.com, 15 Dec 2026). A warning, not a stop.
           export DEBIAN_FRONTEND=noninteractive
+          bash "$GITHUB_WORKSPACE/.claude/scripts/ci-apt-ubuntu-only.sh" \
+            || echo "::warning::Could not switch off the package sources this job does not use; apt runs with all of them"
           waits=(10 20 40 60)
           for attempt in 1 2 3 4 5; do
             status=0
