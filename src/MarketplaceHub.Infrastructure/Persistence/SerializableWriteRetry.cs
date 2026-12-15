@@ -22,7 +22,7 @@ internal static class SerializableWriteRetry
         return false;
     }
 
-    // A deadlock (40P01), a serialization failure (40001) or a lock wait that ran out (55P03, ProductModelLinks.ModelLockTimeout)
+    // A deadlock (40P01), a serialization failure (40001) or a lock wait that ran out (55P03, ProductModelLinkCapture.ModelLockTimeout)
     // anywhere in the chain (Npgsql's execution strategy wraps it):
     // the attempt wrote nothing and may be run again (KATALOG-14 phase D5b review 3).
     public static bool IsLockConflict(Exception exception)

@@ -51,12 +51,14 @@ internal sealed partial class ReturnQueryService
         var orders = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && orderIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
         var connectionIds = claims.Select(x => x.ConnectionId).Concat(orders.Values.Select(x => x.ConnectionId)).Distinct().ToArray();
         var connections = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && connectionIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
-        // In the order the lines were stored (version 7 ids grow with time; the panel stores a claim's lines in the
-        // marketplace's order), as the return detail lists them: without an order the database could hand them back
-        // differently from one request to the next (RETURN-ORDER), and with them the first line's photo and barcode.
+        // Read by id, then put in their order lines' order once those are read (below), as the return detail lists them:
+        // without an order the database could hand them back differently from one request to the next (RETURN-ORDER), and
+        // with them the first line's photo and barcode.
         var returnLines = await db.ReturnLines.AsNoTracking().Where(x => x.TenantId == tenantId && claimIds.Contains(x.ClaimId)).OrderBy(x => x.Id).ToListAsync(cancellationToken);
         var orderLineIds = returnLines.Select(x => x.OrderLineId).Distinct().ToArray();
         var orderLines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && orderLineIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
+        // Each claim's lines in their order lines' order, the one line order of every screen (OrderLineOrdering).
+        returnLines = [.. returnLines.InLineOrder(x => orderLines.GetValueOrDefault(x.OrderLineId))];
         var returnLineSkus = orderLines.Values.Select(x => x.Sku).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var returnLineSkuKeys = orderLines.Values.SelectMany(x => CatalogLookupKeys(x.Sku, 160)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var returnLineBarcodes = orderLines.Values.Select(x => x.Barcode).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
