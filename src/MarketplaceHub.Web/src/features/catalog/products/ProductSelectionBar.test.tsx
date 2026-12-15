@@ -34,8 +34,8 @@ afterEach(() => {
 })
 
 const draw = (node: React.ReactNode) => act(() => root.render(node))
-// The wide bar's buttons (the medium bar's second Diğer is drawn too, hidden by the stylesheet).
-const wideTriggers = () => Array.from(container.querySelectorAll<HTMLButtonElement>('.pbulk-anchor:not(.pbulk-medium) > .pbulk-trigger'))
+// The wide bar's buttons (the medium bar's second Diğer and the narrow bar's İşlemler are drawn too, hidden by the stylesheet).
+const wideTriggers = () => Array.from(container.querySelectorAll<HTMLButtonElement>('.pbulk-anchor:not(.pbulk-medium, .pbulk-narrow) > .pbulk-trigger'))
 const trigger = (label: string) => wideTriggers().find(button => button.textContent === label)!
 const items = () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
 const item = (label: string) => items().find(button => button.querySelector('b')?.textContent === label)!
@@ -117,14 +117,23 @@ describe('the selection bar', () => {
   it('keeps the first two groups on a medium bar and puts the rest into Diğer under their titles', () => {
     draw(<ProductSelectionGroups context={contextFixture()} />)
     const anchors = Array.from(container.querySelectorAll('.pbulk-anchor'))
-    expect(anchors.map(anchor => [anchor.querySelector('.pbulk-trigger')?.textContent, anchor.classList.contains('pbulk-wide') ? 'wide' : anchor.classList.contains('pbulk-medium') ? 'medium' : 'always'])).toEqual([
-      ['Düzenle', 'always'], ['Pazaryeri', 'always'], ['Etiket', 'wide'], ['Durum', 'wide'], ['Diğer', 'wide'], ['Diğer', 'medium']
+    const tier = (anchor: Element) => ['wide', 'medium', 'narrow'].find(name => anchor.classList.contains(`pbulk-${name}`)) ?? 'always'
+    expect(anchors.map(anchor => [anchor.querySelector('.pbulk-trigger')?.textContent, tier(anchor)])).toEqual([
+      ['Düzenle', 'always'], ['Pazaryeri', 'always'], ['Etiket', 'wide'], ['Durum', 'wide'], ['Diğer', 'wide'], ['Diğer', 'medium'], ['İşlemler', 'narrow']
     ])
     act(() => container.querySelector<HTMLButtonElement>('.pbulk-medium > .pbulk-trigger')!.click())
     expect(Array.from(container.querySelectorAll('.pbulk-title')).map(title => title.textContent)).toEqual(['Etiket', 'Durum', 'Diğer'])
     expect(labels()).toEqual(['Etiketler', 'Satışa Aç', 'Satışa Kapat', 'Seçili Ürünleri Sil'])
     // Etiketler is a panel item: it stays in the menu's place (the list comes back with the panel's own close).
     expect(item('Etiketler').getAttribute('aria-haspopup')).toBe('dialog')
+  })
+
+  // selection-bar.css: below 700 px inside the bar every group button hides and the one .pbulk-narrow İşlemler shows.
+  it('puts every group under its title into the one İşlemler button of a narrow bar', () => {
+    draw(<ProductSelectionGroups context={contextFixture()} />)
+    act(() => container.querySelector<HTMLButtonElement>('.pbulk-narrow > .pbulk-trigger')!.click())
+    expect(Array.from(container.querySelectorAll('.pbulk-title')).map(title => title.textContent)).toEqual(['Düzenle', 'Pazaryeri', 'Etiket', 'Durum', 'Diğer'])
+    expect(labels()).toEqual(bulkActions.map(action => action.label))
   })
 
   it('opens from the keyboard, walks the enabled items with the arrows and gives the focus back on Escape', () => {

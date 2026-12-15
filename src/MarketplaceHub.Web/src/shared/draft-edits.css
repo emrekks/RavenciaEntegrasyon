@@ -21,6 +21,10 @@
    the right edge and a width that fits the longest label of their slot, so a label change never resizes or shifts them. */
 .rr-layer.rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot { display: grid; grid-template-rows: 18px 18px; align-content: center; height: 36px; line-height: 18px; overflow: hidden; }
 .rr-layer.rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot > * { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A refusal (QuickEditResult, "Başarısız: …") takes both lines of the box: the count line gives way while it shows (the refusal says
+   what stayed unsaved and the next edit brings the count back), so a long reason is read in two lines and the foot keeps its height. */
+.rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot:has(> small > .rv-draftbar-warn) > .rv-draftbar-l1 { display: none; }
+.rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot > small:has(> .rv-draftbar-warn) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; grid-row: 1 / -1; align-self: center; max-height: 36px; white-space: normal; overflow-wrap: anywhere; }
 .rr-layer.rr-layer .rr-m-foot > .rv-draftbar-actions { margin-left: auto; }
 .rr-layer.rr-layer .rr-m-foot .rv-draftbar-actions .rr-btn { justify-content: center; min-width: 112px; white-space: nowrap; }
 .rr-layer.rr-layer .rr-m-foot .rv-draftbar-actions .rr-btn.rv-draftbar-save { min-width: 156px; }

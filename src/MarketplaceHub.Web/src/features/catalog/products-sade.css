@@ -324,6 +324,12 @@ main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; wh
 :is(main .rr.rr-products, .rr-layer) .rr-pbulk .rr-lbl-short, :is(main .rr.rr-products, .rr-layer) .rr-pbulk .rr-bulk-clear > .rr-ico { display: none; }
 :is(main .rr.rr-products, .rr-layer) .rr-pbulk .rr-bulk-count { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
 :is(main .rr.rr-products, .rr-layer) .rr-pbulk .rr-bulk-all { height: auto; min-height: 0; padding: 0; font-weight: 500; }
+/* A narrow bar (selection-bar.css, a tablet beside the sidebar): Seçimi Temizle is its icon alone, as on a phone, so the count and "Tümünü Seç" stay on one line. */
+@container pbulk (max-width: 509px) {
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .rr-bulk-clear { width: 36px; min-width: 36px; padding: 0; justify-content: center; }
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .rr-bulk-clear > .rr-ico { display: block; }
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .rr-bulk-clear > span { display: none; }
+}
 @media (max-width: 760px) {
 :is(main .rr.rr-products, .rr-layer) .rr-xsel { display: none; }
 :is(main .rr.rr-products, .rr-layer) .rr-bulk.rr-pbulk { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px 12px; }

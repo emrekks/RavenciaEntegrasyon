@@ -530,6 +530,8 @@ main .rr, .rr-layer {
 /* A field's list (filter, sort, PanelSelect) opens exactly as wide as its field, left edges aligned, wider only when its longest option needs it (at most the screen), so no option wraps or is cut (owner, 8 and 10 Nov 2026). */
 :is(main .rr.rr, .rr-layer.rr-layer) :is(.rr-fld .rr-anchor > :is(.rr-menu, .rr-pop), .pm-anchor > .pm-pop) { width: max-content; min-width: 100%; max-width: min(480px, calc(100vw - 32px)); }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-fld .rr-anchor > .rr-menu > button { white-space: nowrap; }
+/* A sentence in a field's list (an empty or help line, a <p>) is not an option: it never sets the list's width and wraps inside it (owner, 15 Dec 2026: the Etiket filter's empty line opened a 246 px field 369 px wide). */
+:is(main .rr, .rr-layer) :is(.rr-fld .rr-anchor > :is(.rr-menu, .rr-pop), .pm-anchor > .pm-pop) p { contain: inline-size; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-menu.rr-static { position: static; box-shadow: none; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-menu > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 8px 12px; color: var(--rr-ink); text-align: left; background: none; border: 0; border-radius: 7px;
   cursor: pointer; font-size: 14px; font-weight: 500; }

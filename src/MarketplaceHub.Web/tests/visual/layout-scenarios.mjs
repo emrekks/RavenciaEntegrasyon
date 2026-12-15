@@ -205,12 +205,14 @@ export const layoutScenarios = [
     ready: ['table.rr-ptbl tbody tr'],
     act: async page => {
       await pickProducts(page)
-      const own = page.locator('main .rr-pbulk .pbulk-anchor:not(.pbulk-medium) > .pbulk-trigger', { hasText: 'Etiket' })
+      const own = page.locator('main .rr-pbulk .pbulk-anchor:not(.pbulk-medium, .pbulk-narrow) > .pbulk-trigger', { hasText: 'Etiket' })
       const wide = (page.viewportSize()?.width ?? 1280) > 760 && await own.isVisible()
       // DOM clicks: on a narrow tablet bar the buttons' line sits under the screen's edge, where a pointer click lands on nothing.
       if (wide) await own.evaluate(button => button.click())
       else {
-        const menu = (page.viewportSize()?.width ?? 1280) <= 760 ? page.locator('.rv-taskbar-actions button', { hasText: 'İşlemler' }) : page.locator('main .rr-pbulk .pbulk-medium > .pbulk-trigger')
+        // A medium bar keeps the item in its second Diğer, a narrow one (a tablet beside the sidebar) in its one İşlemler button.
+        const medium = page.locator('main .rr-pbulk .pbulk-medium > .pbulk-trigger')
+        const menu = (page.viewportSize()?.width ?? 1280) <= 760 ? page.locator('.rv-taskbar-actions button', { hasText: 'İşlemler' }) : (await medium.isVisible()) ? medium : page.locator('main .rr-pbulk .pbulk-narrow > .pbulk-trigger')
         await menu.evaluate(button => button.click())
         const item = page.locator('[role="menuitem"][data-action="tags.edit"]')
         await item.waitFor({ state: 'attached' })

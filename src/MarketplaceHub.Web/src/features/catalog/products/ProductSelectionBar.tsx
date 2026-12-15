@@ -1,6 +1,7 @@
 // Ürünler › the selection bar's group buttons and menus, drawn only from bulk-actions.ts (owner, 15 Dec 2026).
 // Wide bar: one button per group (Düzenle, Pazaryeri, Durum, Diğer), each a short menu. Medium-wide bar (selection-bar.css,
 // a container query on the bar): the first two groups keep their buttons and the rest move into Diğer as titled sections.
+// Narrow bar (under 700 px inside): one İşlemler button with every group as a titled section.
 // Phone: the bar's buttons go to the dock's task bar (StickyActionBar), where one İşlemler button opens every group as a
 // titled section in the panel's bottom sheet.
 import { createPortal } from 'react-dom'
@@ -75,7 +76,9 @@ function OnlyPanel({ context, action, close }: { context: BulkContext; action: B
 }
 
 // The group buttons of a wide or medium bar. Every group after the first two is drawn twice: as its own button (wide)
-// and as a titled section of the second Diğer (medium); the stylesheet shows one of the two by the bar's width.
+// and as a titled section of the second Diğer (medium); the stylesheet shows one of the two by the bar's width. A narrow
+// bar (a tablet beside the sidebar) shows the one İşlemler button instead: every group as a titled section, so the bar
+// stays on one line.
 // actions, groups: the registry (a test may hand in its own).
 export function ProductSelectionGroups({ context, actions = bulkActions, groups = bulkGroups }: { context: BulkContext; actions?: readonly BulkAction[]; groups?: readonly BulkGroup[] }) {
   const menu = bulkMenu(actions, groups)
@@ -87,6 +90,7 @@ export function ProductSelectionGroups({ context, actions = bulkActions, groups 
     {own.map((entry, index) => <BulkGroupMenu key={entry.group.id} context={context} label={entry.group.label} sections={[entry]} className={index >= bulkMediumButtons ? 'pbulk-wide' : undefined} />)}
     {overflow && <BulkGroupMenu context={context} label={overflow.group.label} sections={[overflow]} className={rest.length ? 'pbulk-wide' : undefined} />}
     {rest.length > 0 && <BulkGroupMenu context={context} label={overflowLabel} sections={overflow ? [...rest, overflow] : rest} titled className="pbulk-medium" />}
+    {menu.length > 1 && <BulkGroupMenu context={context} label="İşlemler" sections={menu} titled className="pbulk-narrow" />}
   </div>
 }
 

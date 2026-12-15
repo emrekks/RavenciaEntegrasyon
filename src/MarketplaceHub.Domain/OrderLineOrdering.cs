@@ -9,7 +9,8 @@ namespace MarketplaceHub.Domain;
 //   3. Then the line's own Id. A missing id (a return line without its order line) comes after every line.
 // OrderLine.Id alone was no order: version 7 ids of lines stored in the same millisecond are random, and on Trendyol
 // the Id order differed from the marketplace's line numbers in 127 of 184 multi-line orders (30 days to 15 Dec 2026).
-// Invoicing keeps its own line order (InvoiceDraftService and the rest): this rule does not reach it.
+// A NEW invoice lists its lines in this order too (InvoiceLineArrangement, 15 Dec 2026): its amounts are still worked
+// out with the lines in id order and only the positions move; a stored draft or an issued invoice keeps its saved order.
 public static class OrderLineOrdering
 {
     public static IComparer<string?> ExternalLineIdComparer { get; } = new LineIdComparer();

@@ -8,7 +8,8 @@ export const widths = [375, 768, 1280, 1920]
 export const frozenNow = new Date('2026-10-20T09:30:00+03:00')
 
 // Ürünler › selection bar (features/catalog/products/ProductSelectionBar.tsx): pick the first two cards, then open a group's menu.
-// On a phone every group is one section of the dock's İşlemler sheet; on a medium bar a group after the first two sits in Diğer.
+// On a phone every group is one section of the dock's İşlemler sheet; on a medium bar a group after the first two sits in Diğer;
+// on a narrow bar (under 700 px inside the bar) every group is a section of the bar's one İşlemler button.
 export const productSelectionGroups = ['Düzenle', 'Pazaryeri', 'Durum', 'Diğer']
 export const productSelectionSlug = group => ({ Düzenle: 'edit', Pazaryeri: 'market', Durum: 'status', Diğer: 'more' })[group]
 export async function pickProducts(page) {
@@ -24,8 +25,9 @@ export async function openProductSelectionGroup(page, group) {
     await page.locator('.rr-layer > .pbulk-sheet > .rr-menu').waitFor()
     if (group !== productSelectionGroups[0]) await page.locator('.rr-layer > .pbulk-sheet .pbulk-title', { hasText: group }).evaluate(title => title.scrollIntoView({ block: 'start' }))
   } else {
-    const own = page.locator('main .rr-pbulk .pbulk-anchor:not(.pbulk-medium) > .pbulk-trigger', { hasText: group })
-    await ((await own.isVisible()) ? own : page.locator('main .rr-pbulk .pbulk-medium > .pbulk-trigger')).click()
+    const own = page.locator('main .rr-pbulk .pbulk-anchor:not(.pbulk-medium, .pbulk-narrow) > .pbulk-trigger', { hasText: group })
+    const medium = page.locator('main .rr-pbulk .pbulk-medium > .pbulk-trigger')
+    await ((await own.isVisible()) ? own : (await medium.isVisible()) ? medium : page.locator('main .rr-pbulk .pbulk-narrow > .pbulk-trigger')).click()
     await page.locator('main .rr-pbulk .rr-bulk-menu > .rr-menu').waitFor()
   }
   await page.waitForTimeout(300)
@@ -75,10 +77,10 @@ export const scenarios = [
       await page.locator('.rr-modal.rr-qe-modal .rv-draftbar-warn').waitFor()
     },
   })),
-  // The products list's selection bar (owner, 15 Dec 2026): two cards picked, the bar alone and each group menu open; 900 px is a
-  // medium bar (Durum moves into Diğer), 375 px the dock's İşlemler sheet. Both themes.
+  // The products list's selection bar (owner, 15 Dec 2026): two cards picked, the bar alone and each group menu open; 1024 px is a
+  // medium bar (Durum moves into Diğer), 800 px a narrow bar (one İşlemler button), 375 px the dock's İşlemler sheet. Both themes.
   ...['dark', 'light'].flatMap(theme => [null, ...productSelectionGroups].map(group => ({
-    name: `products-selection-${group ? productSelectionSlug(group) : 'bar'}-${theme}`, path: '/products', widths: group ? [375, 900, 1280] : [375, 900, 1280, 1920],
+    name: `products-selection-${group ? productSelectionSlug(group) : 'bar'}-${theme}`, path: '/products', widths: group ? [375, 800, 1024, 1280] : [375, 800, 1024, 1280, 1920],
     act: async page => {
       if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
       await pickProducts(page)

@@ -10,14 +10,22 @@
   main .rr-pbulk .pbulk-trigger[aria-expanded="true"] { border-color: var(--rr-violet-line); }
   /* A menu is as wide as its longest item, never narrower than its button, at most what the screen holds. */
   main .rr-pbulk .pbulk-menu { width: max-content; min-width: max(100%, 250px); max-width: min(420px, calc(100vw - 32px)); }
-  /* Section titles: the phone sheet and Diğer on a medium-wide bar. */
+  /* It opens upwards from the bar at the screen's foot: a long one (the narrow bar's İşlemler, every group) ends under the top bar and scrolls within itself. */
+  main .rr-pbulk .pbulk-menu { max-height: calc(100dvh - 136px); overflow-y: auto; }
+  /* Section titles: the phone sheet, Diğer on a medium-wide bar and İşlemler on a narrow one. */
   :is(main .rr-pbulk, .rr-layer .pbulk-sheet) .pbulk-title { display: block; padding: 6px 10px 2px; color: var(--rr-subtle); font-size: 12px; font-weight: 600; line-height: 18px; }
   /* A panel whose code is still loading (BulkTagPanel), or could not be loaded. */
   :is(main .rr-pbulk, .rr-layer .pbulk-sheet) .pbulk-note { margin: 0; padding: 8px 10px; color: var(--rr-muted); font-size: 12.5px; line-height: 1.4; }
   /* Wide bar: every group has its button; the second Diğer (with the other groups as sections) waits for a medium bar. */
-  main .rr-pbulk .pbulk-medium { display: none; }
+  main .rr-pbulk .pbulk-medium, main .rr-pbulk .pbulk-narrow { display: none; }
   @container pbulk (max-width: 919px) {
     main .rr-pbulk .pbulk-wide { display: none; }
     main .rr-pbulk .pbulk-medium { display: inline; }
+  }
+  /* Narrow bar (a tablet beside the sidebar): the count, Seçimi Temizle and three buttons no longer fit one line, so one İşlemler
+     button holds every group as a titled section, as the phone sheet does. */
+  @container pbulk (max-width: 699px) {
+    main .rr-pbulk .pbulk-anchor:not(.pbulk-narrow) { display: none; }
+    main .rr-pbulk .pbulk-narrow { display: inline; }
   }
 }
