@@ -525,8 +525,16 @@ const stockResendPreview = ({ body }) => {
   }
 }
 
+// Toplu Düzenleme's one price request (POST /variants/price-writes, QuickEditPriceWritesView): every write of every cell answered as saved, at its next version.
+const saved = (id, version) => ({ id, status: 200, code: null, message: null, version: (version ?? 0) + 1 })
+function priceWrites({ body }) {
+  const cells = JSON.parse(body ?? '{}').cells ?? []
+  return { cells: cells.map(cell => ({ variantPrice: cell.variantPrice ? saved(cell.variantPrice.variantId, cell.variantPrice.expectedVersion) : null, offers: (cell.offers ?? []).map(offer => saved(offer.offerId, offer.expectedVersion)) })) }
+}
+
 export const catalog = [
   ['POST /products/stock-resend/preview', stockResendPreview],
+  ['POST /variants/price-writes', priceWrites],
   // Products
   ['GET /products', productPage],
   ['GET /products/summary', productSummary],

@@ -105,6 +105,20 @@ describe('savePriceCells', () => {
     expect(requests.map(request => request.path)).toEqual([priceWritesPath, '/channel-offers', priceWritesPath])
   })
 
+  it('an answer without the expected cells fails those cells in plain words, never with the browser’s own error text', async () => {
+    const unknown = { ok: false, message: 'kaydedilmedi: beklenmeyen hata.', stale: false }
+    for (const body of [undefined, null, {}, { cells: null }, { cells: 'x' }, { cells: [] }, { cells: [null, 7] }]) {
+      vi.mocked(hubApi).mockResolvedValueOnce(body as never)
+      expect(await savePriceCells([panelDraft(0), panelDraft(1)])).toEqual([unknown, unknown])
+    }
+    // A shorter list: the cells it answers keep their answer, the rest fail; an answered cell without its lists is read as far as it goes.
+    vi.mocked(hubApi).mockResolvedValueOnce({ cells: [{ variantPrice: { id: 'v0', status: 200 } }] } as never)
+    const [first, second] = await savePriceCells([panelDraft(0), panelDraft(1)])
+    expect(first).toEqual({ ok: false, message: expect.stringMatching(/^panel fiyatı kaydedildi; .*kaydedilmedi/), stale: false })
+    expect(second).toEqual(unknown)
+    expect(JSON.stringify([first, second])).not.toMatch(/undefined|Cannot read|TypeError/)
+  })
+
   it('a request that fails as a whole fails each of its cells with its message', async () => {
     vi.mocked(hubApi).mockRejectedValueOnce(new ApiRequestError('Sunucu zamanında yanıt vermedi.', 0, 'CLIENT_TIMEOUT'))
     expect(await savePriceCells([panelDraft(0), panelDraft(1)])).toEqual([

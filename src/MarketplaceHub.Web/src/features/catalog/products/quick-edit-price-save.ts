@@ -27,7 +27,7 @@ type VariantPriceWrite = { variantId: string; expectedVersion: number; listPrice
 type OfferPriceWrite = { offerId: string; expectedVersion: number; command: ReturnType<typeof quickPriceBody> }
 export type PriceWriteCell = { variantPrice: VariantPriceWrite | null; offers: OfferPriceWrite[] }
 type WriteResult = { id: string; status: number; code?: string | null; message?: string | null; version?: number | null }
-type CellResult = { variantPrice: WriteResult | null; offers: WriteResult[] }
+type CellResult = { variantPrice?: WriteResult | null; offers?: WriteResult[] | null }
 
 // A panel cell's followers in their order: each either sent (its place among the cell's offers) or refused here.
 type Follower = { label: string; sent: true } | { label: string; sent: false; reason: string }
@@ -72,7 +72,7 @@ const refused = (error: unknown): PriceCellResult => ({ ok: false, message: `kay
 
 function cellOutcome(planned: Extract<PlannedCell, { kind: 'panel' | 'offer' }>, answer: CellResult): PriceCellResult {
   if (planned.kind === 'offer') {
-    const offer = answer.offers[0]
+    const offer = answer.offers?.[0]
     return offer && offer.status === 200 ? { ok: true } : refused(offer ? writeError(offer) : undefined)
   }
   if (answer.variantPrice && answer.variantPrice.status !== 200) return refused(writeError(answer.variantPrice))
@@ -80,7 +80,7 @@ function cellOutcome(planned: Extract<PlannedCell, { kind: 'panel' | 'offer' }>,
   let sent = 0
   for (const follower of planned.followers) {
     if (!follower.sent) { failures.push({ message: `${follower.label} fiyatı: ${follower.reason}`, stale: false }); continue }
-    const result = answer.offers[sent++]
+    const result = answer.offers?.[sent++]
     if (result && result.status === 200) continue
     const error = result ? writeError(result) : undefined
     failures.push({ message: `${follower.label} fiyatı: ${error?.message ?? 'kaydedilmedi'}`, stale: isStaleStockError(error) })
@@ -94,14 +94,17 @@ function cellOutcome(planned: Extract<PlannedCell, { kind: 'panel' | 'offer' }>,
 // succeed. A key kept across presses would replay an answer holding a failed write (an unexpected 500 inside a batch
 // answered 200) for a day. Running a write again is safe: each carries the version it read, so one already applied is
 // refused as changed meanwhile (412/409), never applied twice. A request that fails as a whole fails each of its cells.
+// An answer that is not the expected one (200 with no body, no `cells` list, or a shorter one) is a failed request for the
+// cells it does not answer, in the same plain words: never the browser's own error text ("Cannot read properties of undefined").
 async function sendCells(planned: ReadonlyArray<Extract<PlannedCell, { kind: 'panel' | 'offer' }>>): Promise<PriceCellResult[]> {
   const outcomes: PriceCellResult[] = []
   for (let start = 0; start < planned.length; start += priceWritesCellLimit) {
     const chunk = planned.slice(start, start + priceWritesCellLimit)
     const body = JSON.stringify({ cells: chunk.map(item => item.cell) })
     try {
-      const answer = await hubApi<{ cells: CellResult[] }>(priceWritesPath, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('quick-edit-prices') }, body })
-      chunk.forEach((item, index) => outcomes.push(answer.cells[index] ? cellOutcome(item, answer.cells[index]) : refused(undefined)))
+      const answer = await hubApi<{ cells?: Array<CellResult | null> | null } | null | undefined>(priceWritesPath, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('quick-edit-prices') }, body })
+      const cells = Array.isArray(answer?.cells) ? answer.cells : []
+      outcomes.push(...chunk.map((item, index) => { const cell = cells[index]; return cell && typeof cell === 'object' ? cellOutcome(item, cell) : refused(undefined) }))
     } catch (error) {
       chunk.forEach(() => outcomes.push(refused(error)))
     }
