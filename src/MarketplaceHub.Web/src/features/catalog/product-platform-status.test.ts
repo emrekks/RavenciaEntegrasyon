@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isProductUpdateInFlight, productPlatformBreakdownLines, productPlatformBreakdownTip, productPlatformDisplayLabel, productPlatformDisplayState, withProductPlatformWork } from './product-platform-status'
+import { isProductUpdateInFlight, productPlatformBreakdownLines, productPlatformBreakdownTip, productPlatformDisplayLabel, productPlatformDisplayState, withProductPlatformSaleState, withProductPlatformWork } from './product-platform-status'
 
 describe('product platform list status', () => {
   // Owner, 14 Nov 2026: products Trendyol rejected or still reviews are imported and say so, with Trendyol's reasons.
@@ -88,6 +88,31 @@ describe('product platform list status', () => {
     // LIVE beside LINKED with every variant matched stays green (MZ028IH); one short is partly live.
     expect(productPlatformDisplayState(['LIVE', 'LINKED'], false, 10, 10)).toBe('active')
     expect(productPlatformDisplayState(['LIVE', 'LINKED'], false, 9, 10)).toBe('partial')
+  })
+
+  // Owner, 15 Dec 2026: MZ051BYC on Trendyol, seven colour cards (2 LIVE published from the panel, 5 UNKNOWN imported
+  // and matched), 33 of 33 variants matched, read blue while rows of all-UNKNOWN matched cards read green.
+  it('is green for LIVE cards beside status-less ones when every variant of the row is matched', () => {
+    const statuses = ['LIVE', 'LIVE', 'UNKNOWN', 'UNKNOWN', 'UNKNOWN', 'UNKNOWN', 'UNKNOWN']
+    const state = productPlatformDisplayState(statuses, false, 33, 33)
+    expect(state).toBe('active')
+    expect(productPlatformDisplayLabel('Trendyol', statuses, 33, 33, state)).toBe('Trendyol: Ürün Yayında (33/33)')
+    // The live counts: 8 on sale, 25 off sale for a stock of 0 only. A stock of 0 is no closure, so it stays green.
+    expect(withProductPlatformSaleState('Trendyol', state, 'Trendyol: Ürün Yayında (33/33)', { matched: 33, variantCount: 33, onSale: 8, offSale: 25, offSaleStockZero: 25 }))
+      .toEqual({ state: 'active', label: 'Trendyol: Ürün Yayında (33/33)' })
+    expect(productPlatformDisplayState(['LIVE', 'LINKED', 'UNKNOWN', 'UNLINKED'], false, 12, 12)).toBe('active')
+    // The matched count is the proof, not the UNKNOWN word: three variants short is partly live.
+    const short = productPlatformDisplayState(statuses, false, 30, 33)
+    expect(short).toBe('partial')
+    expect(productPlatformDisplayLabel('Trendyol', statuses, 30, 33, short)).toBe('Trendyol: Kısmen Yayında (30/33)')
+    // A refusal stays red, a send on its way stays processing, a lost or archived card keeps the row partly live.
+    expect(productPlatformDisplayState(['LIVE', 'UNKNOWN', 'REJECTED'], false, 33, 33)).toBe('error')
+    expect(productPlatformDisplayState(['LIVE', 'UNKNOWN', 'UPDATE_QUEUED'], false, 33, 33)).toBe('processing')
+    expect(productPlatformDisplayState(['LIVE', 'UNKNOWN', 'NOT_FOUND'], false, 33, 33)).toBe('partial')
+    expect(productPlatformDisplayState(['LIVE', 'UNKNOWN', 'ARCHIVED'], false, 33, 33)).toBe('partial')
+    expect(productPlatformDisplayState(['ARCHIVED', 'UNKNOWN'], false, 33, 33)).toBe('closed')
+    // Cards with no status of their own and every variant matched keep their word: linked, not live.
+    expect(productPlatformDisplayState(['UNKNOWN', 'UNKNOWN', 'UNKNOWN'], false, 15, 15)).toBe('linked')
   })
 
   it('shows partial publication only when the marketplace reports live variants', () => {

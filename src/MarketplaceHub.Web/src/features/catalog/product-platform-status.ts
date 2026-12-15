@@ -86,7 +86,11 @@ export function productPlatformDisplayState(
   if (normalized.length > 0 && normalized.every(status => status === 'LIVE')) return everyVariantThere ? 'active' : 'partial'
   // Colour cards published from the panel (LIVE) beside ones imported and matched (LINKED), every variant there: the
   // product is live, not partly (live 2026-11-06: MZ028IH on Trendyol, 1 LIVE + 9 LINKED, 10/10).
-  if (variantCount > 0 && matchedVariantCount >= variantCount && normalized.includes('LIVE') && normalized.every(status => status === 'LIVE' || status === 'LINKED')) return 'active'
+  // The same with cards whose own status says nothing (UNKNOWN, UNLINKED) while every variant of the row is matched
+  // (owner, 2026-12-15: MZ051BYC on Trendyol, 2 LIVE + 5 UNKNOWN cards, 33/33, read blue beside rows of all-UNKNOWN
+  // matched cards that read green). The proof is the matched count, never the UNKNOWN word: one variant short stays
+  // partly live. Only the row's totals reach here; every variant matched means every card is fully matched.
+  if (variantCount > 0 && matchedVariantCount >= variantCount && normalized.includes('LIVE') && normalized.every(status => status === 'LIVE' || status === 'LINKED' || absentStatuses.has(status))) return 'active'
   // Some variants approved and live, the rest still waiting for the marketplace's approval (live 2026-10-30:
   // MZ054YNC on Pazarama, 12 of 24 LIVE) is partly live, not "being processed".
   if (normalized.some(status => status === 'LIVE' || status === 'PARTIAL_LIVE' || status === 'APPROVAL_PARTIAL_PENDING')) return 'partial'
