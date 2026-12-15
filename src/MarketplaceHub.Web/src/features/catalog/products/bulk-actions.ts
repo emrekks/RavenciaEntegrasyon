@@ -1,0 +1,144 @@
+// Ürünler › the selection bar's actions (owner, 15 Dec 2026: "toplu seçimdeki menü çok kalabalık olacak"). One typed list:
+// the bar draws a button per group, each group a short menu, and only from here. Adding an action is one entry below; a
+// new group is one entry in bulkGroups. bulk-actions.test.ts fails when a group holds more than six actions (split it), an
+// action names no group or no description, or an id is added or removed without the test's list being updated.
+//
+// An action either runs a command (`run`: the page's handler, exactly as the old Toplu İşlemler menu called it) or opens a
+// panel of its own in place of the menu (`panel`: a component that gets the selection and a close/back, for a searchable
+// list such as tag assignment). A group whose only action has a panel opens that panel straight from its button.
+import type { ComponentType } from 'react'
+
+export type BulkGroupId = 'edit' | 'marketplace' | 'status' | 'more' | (string & {})
+export type BulkIcon = 'price' | 'stock' | 'doc' | 'export' | 'refresh' | 'search' | 'on' | 'off' | 'trash' | 'edit' | 'check' | 'box' | 'upload' | 'download'
+
+// What the bar knows about the selection, and the page's handlers it may call. The handlers are the page's own closures
+// (ProductsPage), so an action opens the same window with the same props as before.
+export type BulkSelection = {
+  ids: readonly string[]
+  cardCount: number
+  // The signed-in role is below the owner and administrators (useLacksElevatedRole).
+  elevatedDenied: boolean
+  // Platformlara Güncelle's own state (bulkPlatformUpdateMenuState): off with its reason while no selected product is on
+  // a store that takes an update.
+  updateMenu: { disabled: boolean; detail: string }
+  // bulkStatusPlan of the selection for each target status: records that would change, are there already, are drafts.
+  activate: { targets: number; already: number; drafts: number }
+  archive: { targets: number; already: number; drafts: number }
+  // Deleting for good is the owner's and administrators'; other roles may delete plain drafts only.
+  deleteDenied: boolean
+}
+export type BulkHandlers = {
+  publish: () => void
+  update: () => void
+  resendStock: () => void
+  compare: () => void
+  editPrice: () => void
+  editStock: () => void
+  assignField: () => void
+  activate: () => void
+  archive: () => void
+  remove: () => void
+}
+export type BulkContext = BulkSelection & { open: BulkHandlers }
+
+// enabled false: the item is drawn disabled and `text` (its reason) stands in place of the description; enabled true with
+// `text`: a description that depends on the selection.
+export type BulkAvailability = { enabled: boolean; text?: string }
+export type BulkPanelProps = { context: BulkContext; close: () => void; back: () => void }
+
+type BulkActionBase = {
+  id: string
+  group: BulkGroupId
+  label: string
+  description: string
+  icon: BulkIcon
+  tone?: 'default' | 'danger'
+  order: number
+  // A divider above the item (the read-only Karşılaştır after the actions that write).
+  separated?: boolean
+  availability: (context: BulkContext) => BulkAvailability
+}
+export type BulkAction = BulkActionBase & ({ run: (context: BulkContext) => void; panel?: never } | { panel: ComponentType<BulkPanelProps>; run?: never })
+export type BulkGroup = { id: BulkGroupId; label: string; order: number }
+
+// Diğer is the bar's last button: rare and destructive actions, and on a medium-wide bar every group after the first two.
+export const bulkOverflowGroup: BulkGroupId = 'more'
+// How many groups keep their own button on a medium-wide bar (the rest move into Diğer as titled sections).
+export const bulkMediumButtons = 2
+
+export const bulkGroups: readonly BulkGroup[] = [
+  { id: 'edit', label: 'Düzenle', order: 10 },
+  { id: 'marketplace', label: 'Pazaryeri', order: 20 },
+  { id: 'status', label: 'Durum', order: 30 },
+  { id: 'more', label: 'Diğer', order: 90 },
+]
+
+const always = (): BulkAvailability => ({ enabled: true })
+const elevatedOnly = (reason: string) => (context: BulkContext): BulkAvailability => context.elevatedDenied ? { enabled: false, text: reason } : { enabled: true }
+
+const deleteDeniedText = 'Satışa açılmış ürünleri yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.'
+export const bulkActions: readonly BulkAction[] = [
+  // Düzenle: panel data only, nothing is sent from these windows until their own Kaydet.
+  {
+    id: 'edit.price', group: 'edit', label: 'Fiyat Düzenle', description: 'Fiyatları tek seferde güncelle', icon: 'price', order: 10,
+    availability: always, run: context => context.open.editPrice()
+  },
+  {
+    id: 'edit.stock', group: 'edit', label: 'Stok Düzenle', description: 'Stokları artır, azalt veya eşitle', icon: 'stock', order: 20,
+    availability: always, run: context => context.open.editStock()
+  },
+  {
+    id: 'edit.field', group: 'edit', label: 'Değer Ata', description: 'Seçili ürünlere tek bir alanın değerini ata', icon: 'doc', order: 30,
+    availability: elevatedOnly('Toplu Değer Ata yalnız hesap sahibi ve yöneticiler içindir.'), run: context => context.open.assignField()
+  },
+  // Pazaryeri: each opens its window first; nothing goes to a marketplace before that window's own Gönder.
+  {
+    id: 'marketplace.publish', group: 'marketplace', label: 'Yayınla', description: 'Seçili ürünleri pazar yerlerine gönder', icon: 'export', order: 10,
+    availability: always, run: context => context.open.publish()
+  },
+  {
+    id: 'marketplace.update', group: 'marketplace', label: 'Güncelle', description: 'Seçili ürünlerin güncellemesini gönder', icon: 'refresh', order: 20,
+    availability: context => ({ enabled: !context.updateMenu.disabled, text: context.updateMenu.detail }), run: context => context.open.update()
+  },
+  {
+    id: 'marketplace.resend-stock', group: 'marketplace', label: 'Stoğu Yeniden Gönder', description: 'Seçili modellerin panel stoğunu pazaryerlerine yeniden yaz',
+    icon: 'stock', order: 30, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler gönderebilir.'), run: context => context.open.resendStock()
+  },
+  {
+    id: 'marketplace.compare', group: 'marketplace', label: 'Karşılaştır', description: 'Seçili modelleri pazaryerindeki ilanlarla karşılaştır', icon: 'search',
+    order: 40, separated: true, availability: elevatedOnly('Seçili modelleri pazaryerindeki ilanlarla karşılaştır'), run: context => context.open.compare()
+  },
+  // Durum: each asks in its confirmation window first.
+  {
+    id: 'status.activate', group: 'status', label: 'Satışa Aç', description: 'Seçili ürünleri satışa aç', icon: 'on', order: 10,
+    availability: context => context.activate.targets ? { enabled: true } : { enabled: false, text: 'Seçili ürünlerin hepsi zaten satışa açık' },
+    run: context => context.open.activate()
+  },
+  {
+    id: 'status.archive', group: 'status', label: 'Satışa Kapat', description: 'Seçili ürünleri arşive al', icon: 'off', tone: 'danger', order: 20,
+    availability: context => context.archive.targets ? { enabled: true } : { enabled: false, text: 'Seçili ürünlerin hepsi zaten satışa kapalı' },
+    run: context => context.open.archive()
+  },
+  // Diğer: rare and destructive.
+  {
+    id: 'more.delete', group: 'more', label: 'Seçili Ürünleri Sil', description: 'Yerel katalogdan kalıcı olarak kaldır', icon: 'trash', tone: 'danger', order: 90,
+    availability: context => context.deleteDenied ? { enabled: false, text: deleteDeniedText } : { enabled: true }, run: context => context.open.remove()
+  },
+]
+
+const byOrder = <T extends { order: number }>(left: T, right: T) => left.order - right.order
+
+// The groups in bar order, each with its actions in menu order (frequency, then risk: danger last). A group without
+// actions draws no button.
+export function bulkMenu(actions: readonly BulkAction[] = bulkActions, groups: readonly BulkGroup[] = bulkGroups) {
+  const entries = [...groups].sort(byOrder).map(group => ({ group, actions: actions.filter(action => action.group === group.id).sort(byOrder) }))
+  return entries.filter(entry => entry.actions.length > 0)
+}
+export type BulkMenuGroup = ReturnType<typeof bulkMenu>[number]
+
+// An action as an item draws it: off for an empty selection (the bar is not shown then; kept as the old menu did).
+export function bulkItemState(action: BulkAction, context: BulkContext): { enabled: boolean; text: string } {
+  const availability = action.availability(context)
+  const enabled = context.ids.length > 0 && availability.enabled
+  return { enabled, text: availability.text ?? action.description }
+}

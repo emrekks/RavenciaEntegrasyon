@@ -12,7 +12,7 @@ import {
   type ShippingLabelFormat,
   type ShippingLabelSettings
 } from './shipping-label'
-import { shippingLabelBlockParts, shippingLabelQuietZoneModules, shippingLabelSizeMm } from './shipping-label-layout'
+import { shippingLabelBarHeightMm, shippingLabelBlockParts, shippingLabelMaximumModuleMm, shippingLabelModuleMm, shippingLabelQuietZoneModules, shippingLabelSizeMm } from './shipping-label-layout'
 import './shipping-label.css'
 
 // One drawing of the label for every place it shows: the print, its preview in the order modal and the label designer
@@ -63,7 +63,10 @@ export function ShippingLabelBarcode({ value, showText = true }: { value: string
     path += `M${index} 0h${end - index + 1}v1h-${end - index + 1}z`
   }
   return <div className="lbl-barcode" aria-label={`Barkod: ${value}`}>
-    <svg viewBox={`0 0 ${modules.length} 1`} preserveAspectRatio="none" shapeRendering="crispEdges" aria-hidden="true"><path d={path} /></svg>
+    {/* The width is exactly modules x the label's module width (--lbl-module, one for every barcode on the label), so
+        the bars keep their thickness at any block width; "none" only stretches the bars' height to the block's. */}
+    <svg viewBox={`0 0 ${modules.length} 1`} preserveAspectRatio="none" shapeRendering="crispEdges" aria-hidden="true"
+      style={{ width: `calc(${modules.length} * var(--lbl-module, ${shippingLabelMaximumModuleMm}mm))`, height: 'var(--lbl-bar-height, 10mm)' }}><path d={path} /></svg>
     {showText && <span className="lbl-barcode-text">{value}</span>}
   </div>
 }
@@ -153,6 +156,15 @@ export function labelBlockContentHeight(body: HTMLElement) {
   return last.offsetTop + last.offsetHeight + parseFloat(getComputedStyle(body).paddingBottom || '0')
 }
 
+// The sizes every barcode of a label shares (module width, bar height) as the custom properties the barcode reads. Every
+// place that draws label blocks (the print, its preview, the designer's paper) puts these on the sheet it draws, so the
+// barcodes are the same size wherever the label shows; without them a barcode falls back to its largest size.
+export function shippingLabelBarcodeVars(layout: ShippingLabelBlock[], size: { width: number; height: number }, valueFor: (field: ShippingLabelBarcodeField) => string | undefined): CSSProperties {
+  const moduleMm = shippingLabelModuleMm(layout, size, valueFor)
+  const barHeightMm = shippingLabelBarHeightMm(layout, size, valueFor)
+  return { ...(moduleMm ? { '--lbl-module': `${moduleMm}mm` } : {}), ...(barHeightMm ? { '--lbl-bar-height': `${barHeightMm}mm` } : {}) } as CSSProperties
+}
+
 export function ShippingLabelSurface({
   settings,
   format,
@@ -180,7 +192,8 @@ export function ShippingLabelSurface({
     overflowKey.current = key
     onOverflow(ids)
   })
-  return <article ref={ref} className={`shipping-label-print-surface lbl-sheet shipping-label-${format} a4-count-${settings.a4LabelsPerPage} ${className}`.trim()} style={{ width: `${size.width}mm`, height: `${size.height}mm` }}>
+  const sheetStyle = { width: `${size.width}mm`, height: `${size.height}mm`, ...shippingLabelBarcodeVars(settings.layout[format], size, field => barcodes?.[field] ?? values[field]) } as CSSProperties
+  return <article ref={ref} className={`shipping-label-print-surface lbl-sheet shipping-label-${format} a4-count-${settings.a4LabelsPerPage} ${className}`.trim()} style={sheetStyle}>
     {
       settings.layout[
         format
