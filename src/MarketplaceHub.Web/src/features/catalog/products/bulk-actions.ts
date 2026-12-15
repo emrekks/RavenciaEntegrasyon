@@ -81,6 +81,20 @@ export const bulkGroups: readonly BulkGroup[] = [
 
 const always = (): BulkAvailability => ({ enabled: true })
 const elevatedOnly = (reason: string) => (context: BulkContext): BulkAvailability => context.elevatedDenied ? { enabled: false, text: reason } : { enabled: true }
+const count = (value: number) => value.toLocaleString('tr-TR')
+
+// Satışa Aç / Satışa Kapat say what their confirmation window will do before it opens, in records as that window counts
+// them: how many change, how many are there already, how many drafts stay as they are. A selection of drafts only was
+// told "hepsi zaten satışa açık" before; it now says why nothing changes.
+function saleStateAvailability(plan: BulkSelection['activate'], target: 'ACTIVE' | 'ARCHIVED'): BulkAvailability {
+  const state = target === 'ACTIVE' ? 'açık' : 'kapalı'
+  const rest = [plan.already ? `${count(plan.already)} kayıt zaten ${state}` : '', plan.drafts ? `${count(plan.drafts)} taslak değişmez` : ''].filter(Boolean)
+  if (plan.targets) return { enabled: true, text: [`${count(plan.targets)} kayıt satışa ${target === 'ACTIVE' ? 'açılır' : 'kapatılır'}`, ...rest].join(' · ') }
+  if (!plan.drafts) return { enabled: false, text: `Seçili ürünlerin hepsi zaten satışa ${state}` }
+  if (plan.already) return { enabled: false, text: rest.join(' · ') }
+  return { enabled: false, text: target === 'ACTIVE' ? draftsOpenText : 'Seçili kayıtlar taslak: satışta olmadıklarından kapatılmaz' }
+}
+const draftsOpenText = 'Seçili kayıtlar taslak: ürün düzenleme ekranında tamamlanıp Kaydet ile satışa açılır'
 
 const deleteDeniedText = 'Satışa açılmış ürünleri yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.'
 export const bulkActions: readonly BulkAction[] = [
@@ -102,33 +116,33 @@ export const bulkActions: readonly BulkAction[] = [
     id: 'marketplace.publish', group: 'marketplace', label: 'Yayınla', description: 'Seçili ürünleri pazar yerlerine gönder', icon: 'export', order: 10,
     availability: always, run: context => context.open.publish()
   },
+  // Güncelle already is "pick what goes, then send": Fiyat, Stok, KDV and the product information, per store, only what differs
+  // from what the store last confirmed (BulkPlatformUpdateDialog). Its description says so (owner, 15 Dec 2026).
   {
-    id: 'marketplace.update', group: 'marketplace', label: 'Güncelle', description: 'Seçili ürünlerin güncellemesini gönder', icon: 'refresh', order: 20,
-    availability: context => ({ enabled: !context.updateMenu.disabled, text: context.updateMenu.detail }), run: context => context.open.update()
+    id: 'marketplace.update', group: 'marketplace', label: 'Güncelle', description: 'Değişen fiyat, stok veya ürün bilgisini seçip gönder', icon: 'refresh', order: 20,
+    availability: context => context.updateMenu.disabled ? { enabled: false, text: context.updateMenu.detail } : { enabled: true }, run: context => context.open.update()
   },
   {
-    id: 'marketplace.resend-stock', group: 'marketplace', label: 'Stoğu Yeniden Gönder', description: 'Seçili modellerin panel stoğunu pazaryerlerine yeniden yaz',
+    id: 'marketplace.send', group: 'marketplace', label: 'Pazaryerine Gönder', description: 'Stoğu ya da stok ve fiyatı seçtiğiniz pazaryerlerine yeniden yaz',
     icon: 'stock', order: 30, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler gönderebilir.'), run: context => context.open.resendStock()
   },
   {
     id: 'marketplace.compare', group: 'marketplace', label: 'Karşılaştır', description: 'Seçili modelleri pazaryerindeki ilanlarla karşılaştır', icon: 'search',
-    order: 40, separated: true, availability: elevatedOnly('Seçili modelleri pazaryerindeki ilanlarla karşılaştır'), run: context => context.open.compare()
+    order: 40, separated: true, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler karşılaştırabilir.'), run: context => context.open.compare()
   },
   // Etiket: the group's only action is a panel, so the Etiket button opens the tag list itself (panel data only).
   {
     id: 'tags.edit', group: 'tags', label: 'Etiketler', description: 'Seçili ürünlere etiket ekle veya çıkar', icon: 'price', order: 10,
     availability: always, panel: BulkTagPanel
   },
-  // Durum: each asks in its confirmation window first.
+  // Durum: each asks in its confirmation window first; the item already says how many records it changes.
   {
     id: 'status.activate', group: 'status', label: 'Satışa Aç', description: 'Seçili ürünleri satışa aç', icon: 'on', order: 10,
-    availability: context => context.activate.targets ? { enabled: true } : { enabled: false, text: 'Seçili ürünlerin hepsi zaten satışa açık' },
-    run: context => context.open.activate()
+    availability: context => saleStateAvailability(context.activate, 'ACTIVE'), run: context => context.open.activate()
   },
   {
     id: 'status.archive', group: 'status', label: 'Satışa Kapat', description: 'Seçili ürünleri arşive al', icon: 'off', tone: 'danger', order: 20,
-    availability: context => context.archive.targets ? { enabled: true } : { enabled: false, text: 'Seçili ürünlerin hepsi zaten satışa kapalı' },
-    run: context => context.open.archive()
+    availability: context => saleStateAvailability(context.archive, 'ARCHIVED'), run: context => context.open.archive()
   },
   // Diğer: rare and destructive.
   {

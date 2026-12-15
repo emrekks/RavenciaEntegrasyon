@@ -21,8 +21,8 @@ export async function pickProducts(page) {
 export async function openProductSelectionGroup(page, group) {
   if ((page.viewportSize()?.width ?? 1280) <= 760) {
     await page.locator('.rv-taskbar-actions button', { hasText: 'İşlemler' }).click()
-    await page.locator('main .pbulk-sheet > .rr-menu').waitFor()
-    if (group !== productSelectionGroups[0]) await page.locator('main .pbulk-sheet .pbulk-title', { hasText: group }).evaluate(title => title.scrollIntoView({ block: 'start' }))
+    await page.locator('.rr-layer > .pbulk-sheet > .rr-menu').waitFor()
+    if (group !== productSelectionGroups[0]) await page.locator('.rr-layer > .pbulk-sheet .pbulk-title', { hasText: group }).evaluate(title => title.scrollIntoView({ block: 'start' }))
   } else {
     const own = page.locator('main .rr-pbulk .pbulk-anchor:not(.pbulk-medium) > .pbulk-trigger', { hasText: group })
     await ((await own.isVisible()) ? own : page.locator('main .rr-pbulk .pbulk-medium > .pbulk-trigger')).click()
@@ -83,6 +83,21 @@ export const scenarios = [
       if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
       await pickProducts(page)
       if (group) await openProductSelectionGroup(page, group)
+    },
+  }))),
+  // Pazaryerine Gönder (StockResendDialog) from the selection bar: "Ne Gönderilsin?" on Stok and on Stok ve Fiyat, the marketplaces
+  // (a closed one off with its reason), the preview table with the price columns. Both themes; nothing is sent.
+  ...['dark', 'light'].flatMap(theme => ['stock', 'price'].map(mode => ({
+    name: `products-send-${mode}-${theme}`, path: '/products', widths: [375, 1280],
+    act: async page => {
+      if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
+      await pickProducts(page)
+      await openProductSelectionGroup(page, 'Pazaryeri')
+      await page.getByRole('menuitem', { name: /Pazaryerine Gönder/ }).click()
+      await page.locator('.srs-modal .srs-markets').waitFor()
+      // The window always opens on Stok; Stok ve Fiyat is chosen in it.
+      if (mode === 'price') { await page.getByRole('radio', { name: 'Stok ve Fiyat' }).click(); await page.locator('.srs-modal .srs-prices').waitFor() }
+      await page.waitForTimeout(300)
     },
   }))),
   // The product editor's price, cost and stock boxes as Turkish text boxes (B1), "1.250" typed in a variant's sale price

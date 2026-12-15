@@ -23,7 +23,7 @@ describe('the selection bar registry', () => {
   it('holds exactly these actions', () => {
     expect(bulkActions.map(action => action.id)).toEqual([
       'edit.price', 'edit.stock', 'edit.field',
-      'marketplace.publish', 'marketplace.update', 'marketplace.resend-stock', 'marketplace.compare',
+      'marketplace.publish', 'marketplace.update', 'marketplace.send', 'marketplace.compare',
       'tags.edit',
       'status.activate', 'status.archive',
       'more.delete'
@@ -51,7 +51,7 @@ describe('the selection bar registry', () => {
   it('orders the groups and their items, danger last, Diğer at the end', () => {
     expect(bulkMenu().map(entry => [entry.group.label, entry.actions.map(action => action.label)])).toEqual([
       ['Düzenle', ['Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata']],
-      ['Pazaryeri', ['Yayınla', 'Güncelle', 'Stoğu Yeniden Gönder', 'Karşılaştır']],
+      ['Pazaryeri', ['Yayınla', 'Güncelle', 'Pazaryerine Gönder', 'Karşılaştır']],
       ['Etiket', ['Etiketler']],
       ['Durum', ['Satışa Aç', 'Satışa Kapat']],
       ['Diğer', ['Seçili Ürünleri Sil']]
@@ -64,15 +64,17 @@ describe('the selection bar registry', () => {
   })
 
   // The texts and rules of the old Toplu İşlemler menu, unchanged.
-  it('keeps each rule and its text', () => {
+  // The rules of the old Toplu İşlemler menu; the texts of step 2 (15 Dec 2026): Güncelle says it carries the price and stock
+  // choice, Karşılaştır says why it is off, Satışa Aç / Kapat count the records.
+  it('keeps each rule and says why an action is off', () => {
     const open = bulkContextFixture()
     expect(bulkActions.every(action => bulkItemState(action, open).enabled)).toBe(true)
-    expect(state('marketplace.update', open).text).toBe('Seçili ürünlerin güncellemesini gönder')
+    expect(state('marketplace.update', open).text).toBe('Değişen fiyat, stok veya ürün bilgisini seçip gönder')
 
     const limited = bulkContextFixture({ elevatedDenied: true, deleteDenied: true })
     expect(state('edit.field', limited)).toEqual({ enabled: false, text: 'Toplu Değer Ata yalnız hesap sahibi ve yöneticiler içindir.' })
-    expect(state('marketplace.resend-stock', limited)).toEqual({ enabled: false, text: 'Yalnız hesap sahibi ve yöneticiler gönderebilir.' })
-    expect(state('marketplace.compare', limited)).toEqual({ enabled: false, text: 'Seçili modelleri pazaryerindeki ilanlarla karşılaştır' })
+    expect(state('marketplace.send', limited)).toEqual({ enabled: false, text: 'Yalnız hesap sahibi ve yöneticiler gönderebilir.' })
+    expect(state('marketplace.compare', limited)).toEqual({ enabled: false, text: 'Yalnız hesap sahibi ve yöneticiler karşılaştırabilir.' })
     expect(state('more.delete', limited)).toEqual({ enabled: false, text: 'Satışa açılmış ürünleri yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.' })
     expect(state('edit.price', limited).enabled).toBe(true)
     expect(state('marketplace.publish', limited).enabled).toBe(true)
@@ -84,6 +86,17 @@ describe('the selection bar registry', () => {
     expect(state('status.activate', settled)).toEqual({ enabled: false, text: 'Seçili ürünlerin hepsi zaten satışa açık' })
     expect(state('status.archive', settled)).toEqual({ enabled: false, text: 'Seçili ürünlerin hepsi zaten satışa kapalı' })
 
+    // What the confirmation window will do, counted before it opens.
+    const mixed = bulkContextFixture({ activate: { targets: 1200, already: 3, drafts: 2 }, archive: { targets: 4, already: 0, drafts: 0 } })
+    expect(state('status.activate', mixed)).toEqual({ enabled: true, text: '1.200 kayıt satışa açılır · 3 kayıt zaten açık · 2 taslak değişmez' })
+    expect(state('status.archive', mixed)).toEqual({ enabled: true, text: '4 kayıt satışa kapatılır' })
+    // Drafts are neither opened nor closed from here: the item says so instead of "hepsi zaten satışa açık".
+    const drafts = bulkContextFixture({ activate: { targets: 0, already: 0, drafts: 2 }, archive: { targets: 0, already: 0, drafts: 2 } })
+    expect(state('status.activate', drafts)).toEqual({ enabled: false, text: 'Seçili kayıtlar taslak: ürün düzenleme ekranında tamamlanıp Kaydet ile satışa açılır' })
+    expect(state('status.archive', drafts)).toEqual({ enabled: false, text: 'Seçili kayıtlar taslak: satışta olmadıklarından kapatılmaz' })
+    const draftsAndOpen = bulkContextFixture({ activate: { targets: 0, already: 1, drafts: 2 } })
+    expect(state('status.activate', draftsAndOpen)).toEqual({ enabled: false, text: '1 kayıt zaten açık · 2 taslak değişmez' })
+
     // An empty selection offers nothing (the bar is closed then).
     expect(bulkActions.some(action => bulkItemState(action, bulkContextFixture({ ids: [] })).enabled)).toBe(false)
   })
@@ -91,7 +104,7 @@ describe('the selection bar registry', () => {
   it('runs each action through its own handler', () => {
     const expected: Record<string, keyof BulkContext['open']> = {
       'edit.price': 'editPrice', 'edit.stock': 'editStock', 'edit.field': 'assignField',
-      'marketplace.publish': 'publish', 'marketplace.update': 'update', 'marketplace.resend-stock': 'resendStock', 'marketplace.compare': 'compare',
+      'marketplace.publish': 'publish', 'marketplace.update': 'update', 'marketplace.send': 'resendStock', 'marketplace.compare': 'compare',
       'status.activate': 'activate', 'status.archive': 'archive', 'more.delete': 'remove'
     }
     // Etiketler runs no handler of the page: it opens its own panel (the group's only action, so straight from the button).

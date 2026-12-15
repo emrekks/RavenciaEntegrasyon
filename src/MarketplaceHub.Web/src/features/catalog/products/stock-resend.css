@@ -54,3 +54,25 @@
   .rr-layer .srs-result li { flex-wrap: wrap; }
   .rr-layer .srs-figs { flex-basis: 100%; }
 }
+/* "Ne Gönderilsin?" and "Hangi Pazaryerleri?" (owner, 15 Dec 2026): a two-choice segment and one round checkbox per
+   marketplace; a closed one is shown off with its reason. */
+@layer features {
+  .rr-layer .srs-modal .srs-choice { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+  .rr-layer .srs-modal .srs-choice > :is(h3, legend) { margin: 0; padding: 0; color: var(--rr-ink); font-size: 13px; font-weight: 600; }
+  .rr-layer .srs-modal .srs-choice > .rr-seg { justify-self: start; }
+  .rr-layer .srs-modal .srs-choice > small { color: var(--rr-muted); font-size: 12px; }
+  .rr-layer .srs-modal .srs-markets { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .rr-layer .srs-modal .srs-markets > legend { grid-column: 1 / -1; margin-bottom: 0; }
+  .rr-layer .srs-modal .srs-market { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 36px; padding: 8px 12px; border: 1px solid var(--rr-line); border-radius: 12px; cursor: pointer; }
+  .rr-layer .srs-modal .srs-market > span { display: grid; min-width: 0; }
+  .rr-layer .srs-modal .srs-market b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+  .rr-layer .srs-modal .srs-market small { color: var(--rr-muted); font-size: 12px; }
+  .rr-layer .srs-modal .srs-market-off { cursor: default; opacity: .6; }
+  /* "Stok ve Fiyat" (review of 15 Dec 2026): how the prices that go differ from the last confirmed ones, kept in view
+     right above Gönder; a line whose price changes is toned as a warning. */
+  .rr-layer .srs-modal .srs-prices { position: sticky; bottom: -20px; z-index: 2; display: grid; gap: 8px; margin-bottom: -20px; padding: 10px 0 12px; color: var(--rr-ink); background: var(--rr-surface);
+    border-top: 1px solid var(--rr-line); font-size: 13px; font-weight: 600; }
+  .rr-layer .srs-modal .srs-prices > p { margin: 0; }
+  .rr-layer .srs-modal .srs-tbl tr.srs-price-changed td { background: color-mix(in srgb, var(--rr-warn) 8%, var(--rr-surface)); }
+  .rr-layer .srs-modal .srs-tbl tr.srs-price-changed td:nth-child(5) { color: var(--rr-warn); font-weight: 600; }
+}

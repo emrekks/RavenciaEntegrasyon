@@ -2,22 +2,27 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { lastSentText, priceText, rideAlongVariantsText, rowStateText, sendButtonText, stockResendJobResult, stockResendOutcomeLines, stockResendRows, type StockResendPreview } from './stock-resend'
+import {
+  lastSentText, previewAnswersChoice, priceChangeSummary, priceChangeText, priceText, rideAlongVariantsText, rowPriceChange, rowStateText, sendButtonText, stockResendJobResult, stockResendOutcomeLines,
+  stockResendRows, type StockResendPreview
+} from './stock-resend'
 
 // Made-up codes and quantities; nothing reaches a marketplace.
-const noPrice = { salePrice: null, listPrice: null, lastSentSalePrice: null, lastSentListPrice: null, cardStatus: null }
+const noPrice = { salePrice: null, listPrice: null, lastSentSalePrice: null, lastSentListPrice: null, cardStatus: null, priceNote: null }
 const preview: StockResendPreview = {
   modelCount: 1, cardCount: 2, variantCount: 3, maxModels: 50,
   warning: 'Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.',
   priceNote: 'Trendyol fiyatları değişmez, yalnız stok gönderilir. PttAVM stoğu fiyatsız almaz: stokla birlikte paneldeki geçerli fiyat da PttAVM’ye yazılır.',
   requiresRideAlongAcknowledgement: true,
+  includePrice: false,
   connections: [
-    { connectionId: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', eligible: true, skipReason: null, priceNote: null, sendCount: 2, rideAlong: [], variants: [
+    { connectionId: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', eligible: true, skipReason: null, priceNote: null, sendCount: 2, priceCount: 0, rideAlong: [], variants: [
       { variantId: 'v1', sku: 'MZ040RCY-AS', modelCode: 'MZ040RCY', available: 0, quantity: 0, lastSentQuantity: null, lastSentAt: null, state: 'SEND', reason: null, ...noPrice },
       { variantId: 'v2', sku: 'MZ040RCY-AM', modelCode: 'MZ040RCY', available: 3, quantity: 3, lastSentQuantity: 2, lastSentAt: '2026-11-30T11:05:00Z', state: 'SEND', reason: null, ...noPrice },
       { variantId: 'v3', sku: 'MZ040RCY-BS', modelCode: 'MZ040RCY', available: 2, quantity: null, lastSentQuantity: null, lastSentAt: null, state: 'NOT_LINKED', reason: 'Bağlı değil', ...noPrice }
     ] },
-    { connectionId: 'c-ptt', platformCode: 'PTTAVM', displayName: 'PttAVM', eligible: true, skipReason: null, priceNote: 'PttAVM stoğu fiyatsız almaz: stokla birlikte normal gönderimin göndereceği geçerli fiyat gider.', sendCount: 1, variants: [
+    { connectionId: 'c-ptt', platformCode: 'PTTAVM', displayName: 'PttAVM', eligible: true, skipReason: null,
+      priceNote: 'PttAVM stoğu fiyatsız almaz: stokla birlikte normal gönderimin göndereceği geçerli fiyat gider.', sendCount: 1, priceCount: 1, variants: [
       {
         variantId: 'v1',
         sku: 'MZ040RCY-AS',
@@ -32,7 +37,8 @@ const preview: StockResendPreview = {
         listPrice: 500,
         lastSentSalePrice: 480,
         lastSentListPrice: 480,
-        cardStatus: null
+        cardStatus: null,
+        priceNote: null
       }
     ],
     rideAlong: [
@@ -57,23 +63,31 @@ const preview: StockResendPreview = {
             listPrice: 450,
             lastSentSalePrice: null,
             lastSentListPrice: null,
-            cardStatus: null
+            cardStatus: null,
+            priceNote: null
           }
         ]
       }
     ]
     },
-    { connectionId: 'c-hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', eligible: false, skipReason: 'Otomatik fiyat-stok yazması kapalı; atlandı.', priceNote: null, sendCount: 0, variants: [], rideAlong: null }
+    { connectionId: 'c-hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', eligible: false, skipReason: 'Otomatik fiyat-stok yazması kapalı; atlandı.', priceNote: null, sendCount: 0, priceCount: 0, variants: [], rideAlong: null }
   ]
 }
 
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; key: string | null; body: unknown }>, jobStatus: 'PENDING' }))
+// oldApi: the preview of an API from before "Stok ve Fiyat" (no includePrice in its answer). priced: the rows the preview
+// answers with "Stok ve Fiyat" (null: the stock rows above).
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; key: string | null; body: unknown }>, jobStatus: 'PENDING', oldApi: false, priced: null as unknown }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const answer = async (path: string, init?: RequestInit) => {
     apiState.calls.push({ path, key: new Headers(init?.headers).get('Idempotency-Key'), body: init?.body ? JSON.parse(String(init.body)) : null })
-    if (path === '/products/stock-resend/preview') return preview
+    if (path === '/products/stock-resend/preview') {
+      const includePrice = (JSON.parse(String(init?.body)) as { includePrice?: boolean }).includePrice === true
+      const { includePrice: _echo, ...old } = preview
+      if (apiState.oldApi) return old
+      return includePrice && apiState.priced ? apiState.priced : { ...preview, includePrice }
+    }
     if (
       path === '/products/stock-resend'
     ) return {
@@ -105,6 +119,41 @@ describe('stock resend window text', () => {
     expect(sendButtonText(preview)).toBe('Stoğu Gönder (2 pazaryeri, 3 satır)')
     expect(rideAlongVariantsText([{ sku: 'X-1', quantity: 2, salePrice: null }])).toBe('X-1 2 adet')
     expect(priceText(null)).toBe('—')
+    // A sent line without a quantity (n11depom with Stok ve Fiyat): the price alone goes.
+    expect(rowStateText({ state: 'SEND', reason: null, quantity: null })).toBe('Yalnız fiyat gönderilecek')
+  })
+
+  it('opens Gönder only for a preview that echoes the choice and holds every ticked marketplace', () => {
+    const { includePrice: _none, ...old } = preview
+    expect(previewAnswersChoice(preview, 'stock', ['c-ty', 'c-ptt'])).toBe(true)
+    expect(previewAnswersChoice(preview, 'price', ['c-ty'])).toBe(false)
+    expect(previewAnswersChoice({ ...preview, includePrice: true }, 'price', ['c-ty'])).toBe(true)
+    expect(previewAnswersChoice(old as StockResendPreview, 'stock', ['c-ty'])).toBe(false)
+    // A ticked marketplace the answer does not hold as open (closed, or not in it at all).
+    expect(previewAnswersChoice(preview, 'stock', ['c-ty', 'c-hb'])).toBe(false)
+    expect(previewAnswersChoice(preview, 'stock', ['c-ty', 'c-unknown'])).toBe(false)
+  })
+
+  it('counts the prices that change against the last confirmed ones, the largest rise and drop, and the first prices', () => {
+    const row = (salePrice: number | null, lastSentSalePrice: number | null, state = 'SEND') => ({ ...preview.connections[0].variants[0], state, salePrice, lastSentSalePrice })
+    expect(rowPriceChange(row(110, 100))).toMatchObject({ kind: 'changed' })
+    expect(rowPriceChange(row(100, 100)).kind).toBe('same')
+    expect(rowPriceChange(row(100, null)).kind).toBe('first')
+    expect(rowPriceChange(row(null, 100)).kind).toBe('none')
+    expect(rowPriceChange(row(100, 90, 'NOT_SENT')).kind).toBe('none')
+    const connection = (variants: ReturnType<typeof row>[]) => ({ ...preview.connections[0], variants, rideAlong: [] })
+    const calm = priceChangeSummary([connection([row(112, 100), row(100, 100), row(90, 100), row(50, null), row(null, 70)])])
+    expect(calm).toMatchObject({ priced: 4, changed: 2, first: 1, big: false })
+    expect(priceChangeText(calm)).toBe('2 fiyat değişiyor · en büyük artış %12 · en büyük düşüş %10 · 1 ilk fiyat')
+    // Exactly half down and exactly double up are not "big"; a kuruş beyond is.
+    expect(priceChangeSummary([connection([row(50, 100), row(200, 100)])]).big).toBe(false)
+    expect(priceChangeSummary([connection([row(49.99, 100)])]).big).toBe(true)
+    expect(priceChangeSummary([connection([row(200.01, 100)])]).big).toBe(true)
+    expect(priceChangeText(priceChangeSummary([connection([row(10, 100)])]))).toBe('1 fiyat değişiyor · en büyük düşüş %90')
+    expect(priceChangeText(priceChangeSummary([connection([row(100, 100), row(5, null)])]))).toBe('Değişen fiyat yok · 1 ilk fiyat')
+    expect(priceChangeText(priceChangeSummary([connection([row(null, 100)])]))).toBe('Fiyat gönderilecek satır yok.')
+    // The cards a PTT AVM product carries beyond the selection are counted too (450 ₺, never sent: a first price).
+    expect(priceChangeSummary([preview.connections[1]])).toMatchObject({ priced: 2, changed: 1, first: 1 })
   })
 
   it('reads a job as applied, refused or unknown per marketplace', () => {
@@ -121,8 +170,11 @@ describe('StockResendDialog', () => {
   let root: Root
 
   beforeEach(() => {
+    localStorage.clear()
     apiState.calls.length = 0
     apiState.jobStatus = 'PENDING'
+    apiState.oldApi = false
+    apiState.priced = null
     container = document.createElement('div')
     document.body.appendChild(container)
   })
@@ -176,11 +228,129 @@ describe('StockResendDialog', () => {
     const sends = apiState.calls.filter(call => call.path === '/products/stock-resend')
     expect(sends).toHaveLength(1)
     expect(sends[0].key).toMatch(/\S/)
-    expect(sends[0].body).toEqual({ productIds: ['p1', 'p2'], acknowledgeRideAlong: true })
+    expect(sends[0].body).toEqual({ productIds: ['p1', 'p2'], acknowledgeRideAlong: true, includePrice: false, connectionIds: ['c-ty', 'c-ptt'] })
 
     apiState.jobStatus = 'SUCCEEDED'
     await settle(1_100)
     expect(document.body.textContent).toContain('Uygulandı 2')
-    expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ kind: 'success', lines: ['Trendyol: Uygulandı · uygulandı 2, reddedildi 0, belirsiz 0.'] }))
+    expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ kind: 'success', title: 'Stok Pazaryerine Gönderildi', lines: ['Trendyol: Uygulandı · uygulandı 2, reddedildi 0, belirsiz 0.'] }))
+  })
+
+  async function open() {
+    root = createRoot(container)
+    await act(async () => {
+      root.render(<QueryClientProvider client={(busyClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }))}><StockResendDialog productIds={['p1', 'p2']} onClose={vi.fn()} onDone={vi.fn()} /></QueryClientProvider>)
+    })
+    await settle()
+  }
+  const button = (start: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent?.startsWith(start))!
+  const market = (name: string) => [...document.querySelectorAll<HTMLLabelElement>('.srs-markets label')].find(label => label.textContent?.includes(name))!.querySelector('input')!
+  const note = () => document.querySelector('.rr-m-foot .rr-note')!.textContent
+
+  // "Ne Gönderilsin?": Stok or Stok ve Fiyat (no price alone); the preview is read again with the price; the summary line
+  // says what goes where; nothing is sent before Gönder. Review of 15 Dec 2026: the choice is never remembered, every
+  // opening starts on Stok (a price send must be chosen each time).
+  it('asks what goes, sends the price with the stock only after Gönder and opens on Stok again', async () => {
+    await open()
+    const radios = [...document.querySelectorAll<HTMLButtonElement>('[role=radio]')]
+    expect(radios.map(radio => [radio.textContent, radio.getAttribute('aria-checked')])).toEqual([['Stok', 'true'], ['Stok ve Fiyat', 'false']])
+    expect(document.body.textContent).toContain('Yalnız fiyat gönderilemez')
+    await act(async () => { radios[1].click() })
+    await settle()
+    expect(localStorage.length + sessionStorage.length).toBe(0)
+    expect(apiState.calls.filter(call => call.path === '/products/stock-resend/preview').map(call => (call.body as { includePrice?: boolean }).includePrice)).toEqual([false, true])
+    expect(document.querySelector('.srs-tbl thead')!.textContent).toContain('Gönderilecek Fiyat')
+    // PttAVM carries a card outside the selection: the window waits for that tick while PttAVM is ticked.
+    expect(note()).toBe('Seçmediğiniz kartların da gönderileceğini onaylayın.')
+    expect(apiState.calls.some(call => call.path === '/products/stock-resend')).toBe(false)
+    // PttAVM unticked: the ride-along tick is no longer needed, only Trendyol goes.
+    await act(async () => { market('PttAVM').click() })
+    expect(note()).toBe('2 ürün · 3 varyant · Stok ve Fiyat · 1 pazaryeri')
+    const send = button('Stok ve Fiyatı Gönder')
+    expect(send.textContent).toBe('Stok ve Fiyatı Gönder (1 pazaryeri, 2 satır)')
+    await act(async () => { send.click() })
+    await settle()
+    expect(apiState.calls.filter(call => call.path === '/products/stock-resend').map(call => call.body)).toEqual([{ productIds: ['p1', 'p2'], acknowledgeRideAlong: false, includePrice: true, connectionIds: ['c-ty'] }])
+    act(() => root.unmount())
+    await open()
+    expect([...document.querySelectorAll<HTMLButtonElement>('[role=radio]')].find(radio => radio.getAttribute('aria-checked') === 'true')!.textContent).toBe('Stok')
+    expect(apiState.calls.filter(call => call.path === '/products/stock-resend/preview').map(call => (call.body as { includePrice?: boolean }).includePrice)).toEqual([false, true, false])
+    expect(button('Stoğu Gönder')).toBeTruthy()
+  })
+
+  // Deploy overlap (review of 15 Dec 2026): an API from before the choices ignores includePrice and connectionIds and would
+  // send the stock to every eligible marketplace. Its preview does not echo the choice, so Gönder stays closed in both modes.
+  it('keeps Gönder closed while the server does not echo the choice (new web, old API)', async () => {
+    apiState.oldApi = true
+    await open()
+    await act(async () => { market('PttAVM').click() })
+    expect(button('Stoğu Gönder').disabled).toBe(true)
+    expect(note()).toBe('Sunucu güncelleniyor, birazdan yeniden deneyin.')
+    await act(async () => { button('Stoğu Gönder').click() })
+    await act(async () => { document.querySelectorAll<HTMLButtonElement>('[role=radio]')[1].click() })
+    await settle()
+    expect(button('Stok ve Fiyatı Gönder').disabled).toBe(true)
+    expect(note()).toBe('Sunucu güncelleniyor, birazdan yeniden deneyin.')
+    expect(document.querySelector('.srs-prices')).toBeNull()
+    expect(apiState.calls.some(call => call.path === '/products/stock-resend')).toBe(false)
+  })
+
+  // The same window against the API that knows the choices: the echo opens Gönder for exactly the ticked marketplaces.
+  it('opens Gönder once the preview echoes the choice, for the ticked marketplaces only', async () => {
+    await open()
+    await act(async () => { market('PttAVM').click() })
+    expect(note()).toBe('2 ürün · 3 varyant · Stok · 1 pazaryeri')
+    const send = button('Stoğu Gönder')
+    expect(send.disabled).toBe(false)
+    await act(async () => { send.click() })
+    await settle()
+    expect(apiState.calls.filter(call => call.path === '/products/stock-resend').map(call => call.body)).toEqual([{ productIds: ['p1', 'p2'], acknowledgeRideAlong: false, includePrice: false, connectionIds: ['c-ty'] }])
+  })
+
+  // "Stok ve Fiyat" (review of 15 Dec 2026): above Gönder the window says how many prices change against the last confirmed
+  // ones, the largest rise and drop and the first prices; a changed line is toned; a drop of more than half (or a rise of
+  // more than double) adds the warning line and leaves Gönder open. Stok shows no such line.
+  it('sums up the price changes above Gönder, marks the changed lines and warns of a big change', async () => {
+    const line = (variantId: string, sku: string, salePrice: number | null, lastSentSalePrice: number | null) =>
+      ({ ...preview.connections[0].variants[1], variantId, sku, salePrice, listPrice: salePrice, lastSentSalePrice, lastSentListPrice: lastSentSalePrice })
+    const priced = (variants: ReturnType<typeof line>[]) => ({
+      ...preview, includePrice: true, connections: [{ ...preview.connections[0], priceCount: variants.filter(row => row.salePrice != null).length, sendCount: variants.length, variants }]
+    })
+    apiState.priced = priced([line('v1', 'K-1', 112, 100), line('v2', 'K-2', 100, 100), line('v3', 'K-3', 45, 50), line('v4', 'K-4', 80, null)])
+    await open()
+    expect(document.querySelector('.srs-prices')).toBeNull()
+    await act(async () => { document.querySelectorAll<HTMLButtonElement>('[role=radio]')[1].click() })
+    await settle()
+    const summary = () => document.querySelector('.srs-prices')!
+    expect(summary().querySelector('p')!.textContent).toBe('2 fiyat değişiyor · en büyük artış %12 · en büyük düşüş %10 · 1 ilk fiyat')
+    expect(summary().querySelector('.rr-callout')).toBeNull()
+    expect([...document.querySelectorAll('.srs-tbl tbody tr')].map(row => row.classList.contains('srs-price-changed'))).toEqual([true, false, true, false])
+    expect(button('Stok ve Fiyatı Gönder').disabled).toBe(false)
+    act(() => root.unmount())
+
+    apiState.priced = priced([line('v1', 'K-1', 10, 100), line('v2', 'K-2', 100, 100)])
+    await open()
+    await act(async () => { document.querySelectorAll<HTMLButtonElement>('[role=radio]')[1].click() })
+    await settle()
+    expect(summary().querySelector('p')!.textContent).toBe('1 fiyat değişiyor · en büyük düşüş %90')
+    expect(summary().querySelector('.rr-callout.rr-warn')!.textContent).toBe('Büyük fiyat değişikliği var: göndermeden önce satırları kontrol edin.')
+    expect(button('Stok ve Fiyatı Gönder').disabled).toBe(false)
+    // Unticking the only marketplace with a price leaves nothing to sum up.
+    await act(async () => { market('Trendyol').click() })
+    expect(summary().textContent).toBe('Fiyat gönderilecek satır yok.')
+  })
+
+  // "Hangi Pazaryerleri?": every eligible one ticked, a closed one off with its reason; with none ticked nothing can go.
+  it('needs at least one marketplace and shows a closed one off with its reason', async () => {
+    await open()
+    const closed = market('Hepsiburada')
+    expect(closed.disabled).toBe(true)
+    expect(closed.closest('label')!.textContent).toContain('Otomatik fiyat-stok yazması kapalı; atlandı.')
+    expect(market('Trendyol').checked && market('PttAVM').checked).toBe(true)
+    await act(async () => { market('Trendyol').click() })
+    await act(async () => { market('PttAVM').click() })
+    expect(button('Pazaryeri Seçin').disabled).toBe(true)
+    expect(note()).toBe('En az bir pazaryeri seçin.')
+    expect(document.querySelectorAll('[role=tab]')).toHaveLength(0)
   })
 })
