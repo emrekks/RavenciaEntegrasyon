@@ -1,0 +1,463 @@
+[İşleyiş Kılavuzu](../ISLEYIS-KILAVUZU.md) › Bölüm 4
+
+# 4. Siparişler, İadeler, Faturalar, Stok ve Ürün Soruları
+
+> (canlı, 12 Kas 2026) Bugün 17:27Z'de `CONNECTION_FULL_RESET` başarıyla çalıştı; bütün bağlantılar `DISABLED` ya da
+> `DELETED`. Sipariş, iade, fatura, stok kalemi, stok defteri ve soru tabloları **boş**. Davranışlar koddan anlatılıyor.
+
+Sık geçen dosyalar: `MarketplaceSalesService.cs` (sipariş/iade servislerinin cephesi; işi `OrderQueryService.*`,
+`ReturnDecisionService.*` ve `ShipmentService.*` yapar), `OrderModels.cs`, `ReturnModels.cs`,
+`InvoicingBillingService.cs`, `status-labels.ts` (ekran etiketleri), `OrdersPage.tsx`, `ReturnPages.tsx`,
+`invoicing/pages.tsx`.
+
+## 4.1 Sipariş ve paket
+_Son doğrulama: 9 Aralık 2026._
+
+- Panelde bir **sipariş** bir ya da birden çok **paket** taşır. Sipariş durumu paketlerin durumlarından türetilir; sekme
+  sayaçları da paket bazında sayılır (`OrderModels.cs` › `ShipmentPackageStatusPolicy.Aggregate`; `OrderQueryService.OrderList.cs` › `PackageStatusesForOrderTab`).
+- **Paket durumları**: New, Processing, OnHold, ReadyToShip, Shipped, Delivered, PartiallyCancelled, Cancelled,
+  Undelivered, ReturnInTransit, Returned, ManualReview, PaymentPending (`OrderModels.cs` › `ShipmentPackageStatus`).
+- **Birleştirme kuralı**: bir paket ManualReview ise sipariş ManualReview olur. Yoksa iş bekleyen paketlerden **en erken
+  aşamadaki** kazanır (bölünmüş siparişte biri teslim edilmiş, öteki yeniyse sipariş "Yeni" görünür). Ardından
+  PaymentPending, ardından hâlâ hareket eden paketlerden en ileri olanı. Hepsi iade edilmişse Returned, değilse Cancelled.
+- **Geçişler**: pazaryeri ara adım atlayabilir (NEW → SHIPPED); ileri doğru geçiş her zaman kabul edilir. Cancelled ve
+  Returned son durumlardır (`OrderModels.cs` › `ShipmentPackageStateMachine`).
+- **Yerini başkasına bırakmış paketler** artık sayılmaz: bölünen ana paket, yeniden gönderimin asıl paketi, panelin bozduğu
+  Hepsiburada paketi, Trendyol'un ödeme beklerken verdiği "0" numaralı yer tutucu paket (`OrderModels.cs` › `ShipmentPackageSupersession`).
+
+**Platform durum eşlemeleri:**
+
+| Platform | Eşleme | Kaynak |
+|---|---|---|
+| Trendyol | `Awaiting`/`Verified` → PaymentPending (ödeme, askı değil). `UnPacked` → Cancelled (bölünen ana paket). `AtCollectionPoint` → Shipped. `UnDeliveredAndReturned` → Returned; ekranda müşteri iadesinden ayrılır: halka **Teslim Edilemedi**, sipariş durumu satırı **İade Döndü** yazar (müşteri iadesi **İade Edildi** kalır; `order-delivery.ts` › `undeliveredReturn`). | `OrderModels.cs` › `TrendyolShipmentPackageStatusPolicy` |
+| Genel tablo (Trendyol, N11, Pazarama, PttAVM) | `Created` → New; `Picking` → Processing; `Invoiced`/`Packaged`/`ReadyToShip` → ReadyToShip; `Shipped`/`InTransit` → Shipped; `Cancelled`/`UnSupplied` → Cancelled; `CancelRequested` → OnHold. **Tanınmayan her değer → ManualReview.** | `OrderModels.cs` › `ShipmentPackageStatusPolicy` |
+| Pazarama | Ürün durum kodu önce ara isme çevrilir: 3 Created, 12 Picking, 18 CancelRequested (askıya düşer), 6/13 Cancelled, 5/16/19 Shipped, 11/7/9 Delivered, 14 Undelivered, 8/10 Returned. Başka kod → ManualReview. | `PazaramaOrderMapper.cs` › `ItemStatus` |
+| PttAVM | `kargo_yapilmasi_bekleniyor` Created; `havale_onayi_bekleniyor`/`onay_surecinde` Awaiting; `gonderilmis` Shipped; `gondericisine_teslim_edildi` Returned; `tamamlandi` Delivered; `iptal`/`odeme_gecersiz` Cancelled; `iade` Returned. | `PttAvmOrderMapper.cs` › `LineStatus` |
+| Hepsiburada | `Open`/`Unpacked` New; `Packaged`/`Invoiced` ReadyToShip; `Undelivered` "Teslim Edilemedi" (5 Kas'tan beri; önceden "Askıda"). Paketsiz siparişte durum okunamazsa **ManualReview**, asla "Yeni" değil. Paket düzeyinde `Unpacked` = bozulan paket = Cancelled. | `OrderModels.cs` › `HepsiburadaOrderLifecycleStatusPolicy`; `OrderModels.cs` › `HepsiburadaShipmentPackageStatusPolicy` |
+| Shopify | `UNFULFILLED` New; `FULFILLMENT_FAILED`/`UNKNOWN` ManualReview. Shopify'da sipariş durumu panelden elle de değiştirilebilir: elle verilen durum, pazaryeri durumu o andaki hâlinde kaldığı sürece (not ya da etiket değişikliği geri almaz) ya da pazaryeri siparişi o günden beri değiştirmediği sürece geçerli kalır; pazaryeri durumu değişirse sipariş yeniden pazaryerini izler. Pazaryeri siparişe dokunup durumu değiştirmediğinde geçmişe, elle durumu o zamanın tarihiyle yineleyen yeni bir satır eklenir (geçmiş yalnız eklemelidir, elle satır değiştirilmez). | `OrderModels.cs` › `ShopifyShipmentPackageStatusPolicy` |
+
+**Hepsiburada'ya özel:** bir aydan eski, paketi olmayan ve durumu doğrulanmamış Hepsiburada siparişleri listede ve
+sayaçlarda gizlenir; ekranda "Paket bilgisi doğrulanmadı" yazar (`OrderModels.cs` › `OpenOrderLifecyclePolicy.IsHepsiburadaOrderUnverifiedWithoutPackage`; `OrderReferenceRow.tsx` › `isHepsiburadaUnverifiedWithoutPackage`).
+
+## 4.2 Siparişler sayfası
+_Son doğrulama: 9 Aralık 2026._
+
+**Sekmeler** (`order-status-tabs.ts` › `orderStatusTabs`):
+
+| Sekme | Neyi listeler |
+|---|---|
+| Tümü | Her sipariş |
+| Yeni | New paketi olan siparişler ve paketsiz yeni Hepsiburada siparişleri |
+| İşleme Alınanlar | Processing ve ReadyToShip paketler |
+| Kargoda | Shipped paketler (teslim edilemeyen paket yalnız **Teslim Edilemedi**'de; `OrderQueryService.OrderList.cs` › `PackageStatusesForOrderTab`) |
+| Teslim Edildi | Delivered |
+| İptal | Tamamen iptal edilenler, iptal edilmiş bölünmüş paketler (Shopify hariç) ve iptal adedi olan satırlar |
+| Yeniden Gönderimler | Trendyol'un "yeniden gönderim" işaretli paketleri ve sahibin elle eklediği yeniden gönderimler; filtre "Kargoya Verilmeyenler" |
+| Askıda | OnHold paketler ve askıdaki paketsiz Hepsiburada siparişleri |
+| Kısmi İptal | Tamamen iptal edilmemiş ama satırında iptal adedi olan her sipariş; teslim edilmişler dahil (1 Kas kararı) |
+| Teslim Edilemedi | Undelivered |
+| İnceleme Gerekli | ManualReview paketler ve durumu okunamayan paketsiz siparişler |
+| **Bekleyen İşler** (sekme satırında Yeni'nin solunda her zaman durur) | Depo kuyruğu: NEW, PROCESSING, READY_TO_SHIP, PARTIALLY_CANCELLED, MANUAL_REVIEW; yalnız etkin (`ACTIVE`/`VERIFIED`/`CONNECTED`) bağlantılarınkiler. Menü rozeti ve Genel Bakış kartı açar (`DashboardModels.cs` › `DashboardMetricPolicy`; `DashboardReadService.cs` › `PendingOrderMetricsQuery`). |
+| **Geciken** | Bekleyen İşler içinden kargoya verme süresi (`ShipmentDueAt`) **geçmiş** olanlar (`DashboardReadService.cs` › `LateOrderMetricsQuery`) |
+
+**İade Edildi, İadede, Ödeme Bekleniyor ve Doğrulanmadı sekmeleri gelmeyecek** (sahip kararı, 13 Kas 2026): ödeme bekleyen
+(Trendyol) ve iadedeki siparişler ve sayıları **Tümü**'nde kalır; sunucu `RETURNED`, `RETURN_IN_TRANSIT`, `PAYMENT_PENDING`,
+`UNVERIFIED` sayaçlarını yine sayar ama sekme satırı bunları listelemez (`order-status-tabs.ts` › `orderStatusTabs`;
+`OrderQueryService.OrderSummary.cs` › `OrderSummaryTabs`). Satırdaki kırmızı süre uyarısı süreye **24 saatten az kalmış** (ya da geçmiş) siparişi gösterir;
+üzerine gelince "Süre Doluyor" yazar. "Geciken" yalnız süresi **geçmiş** siparişe denir (`order-delivery.ts` › `dueLineTitle`).
+İade edilmiş ya da iade yolundaki siparişte kargo süresi sayılmaz, "gün gecikti" yazmaz: satır **İade Edildi** (teslim
+edilemeyip dönen Trendyol paketinde **İade Döndü**) ya da **İade Yolda** der (Askıda ve Ödeme Bekleniyor da süreden muaftır; `order-delivery.ts` › `deliveryText`).
+Bir sipariş durumu sekmede, satırdaki halkada, dışa aktarmada ve Shopify durum penceresinde **aynı adla** yazılır: Askıda,
+İnceleme Gerekli, Ödeme Bekleniyor, Doğrulanmadı (`order-status-tabs.ts` › `orderStateNames`).
+
+**Özet kartları** (hepsi "N Paket" sayar; `OrderMetricCards.tsx` › `OrderMetricCards`):
+
+- **Yeni Sipariş** "N Paket | M Adet Ürün" (adet = sipariş − iptal); üzerine gelince mağazalar ve kargo firmaları.
+- **İşleme Alınan**; **Geciken** (sayı varsa kırmızı ve yanıp söner; bu sayfada tıklanmaz).
+- **Mikro İhracat Sipariş**: İstanbul günüyle bugün gelen ve kargoya verilmemiş mikro ihracat siparişleri.
+- **İptal**: bugün tamamen ya da kısmen iptal edilenler; kısmi varsa ek rozet "N Kısmi İptal | M Adet Ürün".
+- **Yeniden Gönderim**: kargoya verilmemiş yeniden gönderimler; panelin bulduğu paketler ile sahibin elle eklediği
+  yeniden gönderimlerin toplamı. Elle ekleme köşedeki dişliden yapılır ("Yeniden Gönderim Ekle": pazaryeri ve sipariş
+  numarasıyla). Eskiden elle yazılan sayı varsa rakamın yanında "Eski Hatırlatma: N" yazar; sayıya eklenmez, sahip
+  temizleyene kadar durur. Gerekçe: Trendyol yeniden gönderim paketini her zaman döndürmüyor (`resend-reminder.ts` › `useResendReminder`).
+
+**Filtreler** (`OrdersPage.tsx`): Kargo; Fatura durumu (Fatura Bekliyor, Fatura İletiliyor, Fatura İletilemedi,
+İnceleme Gerekli, Faturası Mevcut, Fatura Oluşturulamadı ya da Alıcı Reddetti, Fatura Sonucu Belirsiz, Fatura İptal); Fatura Türü (Bireysel,
+Kurumsal, Kurumsal · Vergi No Yok); Bölge (Türkiye, Mikro İhracat, Belirsiz); Kısmi İptali Olanlar; Etiketi Yazdırılanlar /
+Yazdırılmayanlar. Arama: sipariş numarası, ürün adı, stok kodu, barkod. **Rakamlardan oluşan arama müşteri kaydında
+aranmaz** (kimlik ve telefon numarası güvenliği; `OrderQueryService.OrderList.cs` › `SearchesCustomerSnapshot`).
+
+**Alıcı tipi** ("Bireysel", "Kurumsal", "Kurumsal · Vergi No Yok"): faturanın kendi kuralıyla hesaplanır ve siparişe
+kaydedilir; filtre ve etiket aynı değeri okur (`OrderBuyerTypes.cs` › `OrderBuyerTypes`). Pazaryerinin açıkça bildirdiği tür önce gelir
+(Trendyol `commercial`; N11/Pazarama `invoiceType`; PttAVM `FaturaTip`). Vergi numarası olmayan ya da sağlama hanesi
+tutmayan kurumsal alıcı "Kurumsal · Vergi No Yok" olur.
+
+**Hepsiburada** alıcı türü bildirmez; `11111111111` kimliği tek başına "bireysel" demek değildir (16 Kas 2026). Fatura
+nesnesine göre: yer tutucu `11111111111` + vergi numarası ve vergi dairesi yok → bireysel; yer tutucu kimlik + geçerli 10 haneli VKN + vergi
+dairesi → kurumsal; başka her bileşim (dairesiz VKN, yalnız daire, geçersiz ya da 11 haneli
+numara, gerçek TCKN + vergi numarası) → belirsiz, fatura `EFATURAM_RECIPIENT_KIND_UNKNOWN` ile durur ve sahip karar verir
+(`TrendyolEFaturamCanonicalPayload.cs` › `HepsiburadaBuyerEvidence`). Her pazaryerinde ek koruma: siparişte geçerli şirket
+VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIENT_PLACEHOLDER_FOR_CORPORATE`;
+`InvoiceIssuePolicy.cs` › `RecipientPlaceholderForCorporate`).
+
+**Satır işlemleri** (`OrderReferenceRow.tsx` › `actionItems`):
+
+- **İşleme Al**: yalnız NEW siparişte ve yalnız Trendyol, N11, Pazarama, Hepsiburada'da görünür; PttAVM ve Shopify'da
+  düğme yoktur (`order-status-tabs.ts` › `canTakeOrderIntoWork`; `OrderReferenceRow.tsx` › `canTakeIntoWork`). Trendyol, N11 ve Pazarama'da pazaryerine "Picking"
+  gönderir (`ShipmentService.ShipmentActions.cs` › `ProcessShipmentInstantAsync`). Ödeme bekleyen paket işleme alınamaz ("Trendyol ödeme onayı vermeden sipariş
+  işleme alınamaz.", `MarketplaceEndpoints.InstantProcess.cs` › `InstantProcessOrderAsync`); paket bulunamazsa sipariş önce anında yenilenir
+  (`MarketplaceEndpoints.InstantProcess.cs` › `InstantProcessOrderAsync`). Bu yenileme (tek siparişlik `*_ORDER_SYNC`, tetikleyici **Kullanıcı**) bir iş olarak açılır,
+  baştan isteğe kiralı yazılır ve sonucuyla kapanır (`InstantOrderReadRunner.cs` › `RunAsync`); **İşlem Takibi**'nde görünür, cevap eskisi gibi okumanın kendi sonucudur.
+  Tek deneme: Worker aynı okumayı ikinci kez yalnız sunucu testin ortasında kapanırsa, süre sınırı dolarsa ya da beklenmedik bir istisna olursa çalıştırır; okuma aynı siparişi
+  ikinci kez okuyunca satır, stok hareketi, bildirim ya da "oluştu" olayı eklemez (yalnız siparişin ve paketin güncelleme zamanı yenilenir). Mağazada sipariş kilidini tutan bir iş varsa
+  (zamanlanmış okuma, webhook) tık "sipariş okuması meşgul" (503) cevabı alır ve iş iptal edilir; tık sürerken o mağazanın zamanlanmış okumaları sırasını bekler. Elle başlatılan bu okumanın
+  başarısızlığı yalnız ekranda görünür, Sorun sütununa, Sorun Kayıtları'na ve zile düşmez (`OpenJobFailures.cs` › `Open`). Aynı kuralla (`InlineJobKeys.cs` › `ExcludingInlineRuns`)
+  Entegrasyon Durumu'nun hücreleri tıkın işini ne "son başarı" ne "sorun" sayar (tek siparişlik okuma takılmış bir akışı canlı göstermez, başarısızlığı hücreyi bozmaz), eski bir zamanlanmış hatayı da kapatmaz
+  ve zamanlayıcı onu "sırada bir okuma var" diye saymaz. Akışın sağlığını imleçten okuyanlar (sipariş tazelik kapısı, okuma takıldı alarmı, API Sağlığı gecikmesi) bu işlere zaten bakmaz. Şart: dış yazma ana anahtarı ve **Kargo İşlemleri** izni açık.
+  Hepsiburada'da aynı düğme **Paket Oluştur**'u çalıştırır. Sunucu PttAVM'de yine de reddeder
+  (`SHIPMENT_ACTION_UNSUPPORTED`, `ShipmentService.ShipmentActions.cs` › `ProcessShipmentInstantAsync`).
+- **Paket Oluştur**: yalnız Hepsiburada, sipariş henüz kargoya verilmemişse.
+- **Başka Kargo Firması İle Gönder**: yalnız Trendyol, paket kargoya verilmeden önce; ödeme bekleyen, iptal ya da iade
+  sürecindeki siparişte çıkmaz (`order-page-helpers.tsx` › `canChangeOrderCargo`).
+- **A4 Etiketi Yazdır / Sticker Etiketi Yazdır**: yalnız NEW, PROCESSING, READY_TO_SHIP ve paket varsa. Mikro ihracat
+  siparişinde fatura kesilmeden etiket yazdırılamaz. İlk yazdırma zamanı sunucuya kaydedilir ve her bilgisayarda
+  "Yazdırıldı" görünür (`MarketplaceEndpoints.cs` › `label-printed`). Etiket düzeni: Sistem Ayarları › Kargo Ayarları (7.3).
+- **Kargo Takip**: SHIPPED ya da UNDELIVERED siparişte, takip numarası varsa.
+- **İptal Et** her zaman pasif: "Sipariş iptali pazar yerinin panelinden yapılır."
+- **Fatura menüsü**: fatura bekleniyorsa "Fatura Oluştur", "Fatura Bilgileri", "Fatura Yükle" (Shopify'da ayrıca "Fatura
+  Durumunu Değiştir"); fatura varsa "Faturayı Gör", "Fatura Bilgileri" ve "Fatura İptal Et". **Fatura İptal Et** panelde kesilmiş faturanın
+  detayını (`/invoices/{id}`) açar; e-Arşiv iptali orada istenir (4.4). Panelde kesilmemiş faturada (`invoiceId` yok) pasiftir
+  ve ipucu bunu söyler (`OrderReferenceRow.tsx` › `invoiceItems`).
+- Boş alan metinleri: Paket No "Bekleniyor" (HB'de "Henüz paketlenmedi"); Takip No "Takip no bekleniyor".
+
+## 4.3 İadeler
+_Son doğrulama: 9 Aralık 2026._
+
+**Durumlar** (`ReturnModels.cs` › `MarketplaceReturnStatus`; etiketler `status-labels.ts`):
+
+| İç durum | Gelen ham durumlar | Ekranda |
+|---|---|---|
+| Requested | NEWREQUEST, takip linki olmayan CREATED | Talep Oluşturuldu |
+| InTransit | takip linki olan CREATED | Taşımada |
+| ActionRequired | WAITINGINACTION, AWAITINGACTION, AWAITINGPREAPPROVAL, INANALYSIS, WAITINGFRAUDCHECK, Shopify REQUESTED, n11 REQUESTED/PENDING/PENDED/APPROVAL_WAITING | Aksiyon Bekliyor |
+| Approved | ACCEPTED/APPROVED, Shopify OPEN | Onaylandı |
+| Rejected | REJECTED, Shopify DECLINED | Reddedildi |
+| Disputed | UNRESOLVED, INDISPUTE | İhtilaflı |
+| Completed | COMPLETED/REFUNDED, Shopify CLOSED | Tamamlandı |
+| AwaitingShipment | müşteri iadeyi henüz göndermemiş | Kargo Bekliyor (`status-labels.ts` › `AWAITING_SHIPMENT`) |
+| Unknown | tanınmayan her ham durum; Onayla/Reddet çıkmaz, sorun kaydı açılır | Bilinmiyor |
+| (görünüm) | Talebin satırlarından bir kısmı onaylanmış, bir kısmı reddedilmiş | **Kısmen Onaylandı** |
+
+**n11 "Talep Geldi"** (9 Ara 2026): n11'in `REQUESTED` ("İade Talebi Geldi") talebi satıcının cevabını bekler (n11 panelinde "Onay Bekleyenler";
+Onayla, Ret Talebi Oluştur, Erteleme Talep Et). Daha önce "Talep Oluşturuldu"ya düşüp işlemsiz kalıyordu; artık **Aksiyon Bekleyen**'dedir
+ve onay/ret düğmeleri çıkar. n11'in belgelerinde olmayan her durum kelimesi **Bilinmiyor** kalır (başka pazaryerinin tanıdık bir kelimesi
+olsa bile n11'e ait işaretlenir, tanınmış sayılmaz) (`N11Returns.cs` › `CanonicalStatus`; `ReturnModels.cs` › `MarketplaceReturnStatus`).
+
+"Kısmen Onaylandı" **iade talebinin** durumudur, faturanın değil. N11 ve Pazarama her ürün için ayrı talep açtığı için
+kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `OrderReturnPartialApprovalPolicy`).
+
+**İadeler sayfası** (`ReturnPages.tsx`):
+
+- Sekmeler: Tüm İadeler, Talep Oluşturulan, Kargoya Verilen, Aksiyon Bekleyen, Onaylanan, Reddedilen, Analiz, İhtilaflı,
+  Askıda İadeler (`ReturnPages.tsx` › `tabs`). Onaylanan = Approved, Completed, Kısmen Onaylandı; Reddedilen = Rejected **ve
+  iptal**; tanınmayan her durum "Analiz"e düşer.
+- Kartlar: Aksiyon Bekleyen, Kargolanmayı Bekleyen Red, Bugün Onaylanan, Bugün Reddedilen ("bugün" İstanbul 00:00'dan).
+- Tabloda ürün resmi Siparişler tablosundakiyle aynı **76 × 114** boyuttadır (`rr-components.css` › `--rr-thumb-w`). **Kargo** sütunu
+  Pazarama iade kargo kodunu ön eksiz, çıplak gösterir (açıklaması üzerine gelince çıkar); sipariş hücresi adını korur
+  (`ReturnPages.tsx` › `PAZARAMA_RETURN_CODE_HINT`). Pazarama iadelerinde "talep edildi" ile "depoya ulaştı" ayrılamaz (`.claude/skills/marketplace-docs/pazarama.md` › "Return progress").
+- Genel Bakış'taki "Bekleyen İadeler" yalnız **Aksiyon Bekliyor** talepleri sayar.
+- **Listeye girmeyenler**: pazaryerinin iptal ettiği talepler, etkin olmayan bağlantıların talepleri, Hepsiburada'nın iade
+  geçmişi penceresinden eski Hepsiburada talepleri (`OrderQueueQueries.cs` › `OrderQueueQueries.ListedReturns`).
+- **İade Senkronizasyonu** düğmesi Trendyol, Hepsiburada, N11, Pazarama, PttAVM ve Shopify bağlantılarını kapsar
+  (`return-sync.ts` › `activeReturnSyncConnections`). Zamanlanmış iade okuması canlıda 10 dakikada birdir (`ScheduleCadencePolicies.cs` › `ReturnCadencePolicy`); ayrıca kısa/günlük
+  uzlaştırmalar var (2.3).
+
+**Karar: onay ve ret**
+
+- **Kapsam**: Trendyol'da satır bazında; Hepsiburada ve Shopify'da talep bütün olarak (satır seçmek reddedilir)
+  (`ReturnDecisionScope.cs` › `ReturnDecisionScope`).
+- Düğmeler: **Onayla** ve **Reddet**; Hepsiburada ön onay aşamasında ayrıca **İnceleme İçin Geri Gönder**. Gönder düğmesi
+  "İadeyi Onayla", "Ret Kararını Gönder" ya da "İnceleme Talebi Oluştur" yazar; önce özet penceresi açılır. Uyarı:
+  "Gönderilen ret geri alınamaz".
+- **Ret formu**: ret nedeni pazaryerinin kendi listesinden; açıklama zorunlu, en çok 500 karakter.
+- **Kanıt** ("Kanıt (PDF/JPEG/PNG, En Fazla 10 MiB)"): Hepsiburada ve N11'de istenmez; diğerlerinde ret nedeni kanıt
+  istiyorsa en az bir dosya şart. Neden listesi okunamazsa yalnız Trendyol'un 1651, 451, 2101 nedenleri kanıtsız geçer.
+  Pazarama: en çok 3 fotoğraf; 10 ve 11 dışındaki nedenler fotoğraf ister.
+- **N11 reddi**: 41 numaralı neden ("İade Ürün Mağazaya Ulaşmadı") dışında "Geri Gönderim Kargo Firması" ve "Geri Gönderim
+  Takip Numarası" zorunlu.
+- **Gönderimi engelleyenler**: dış yazma ana anahtarı kapalı (`EXTERNAL_WRITES_DISABLED`); **İade Kararları** izni kapalı;
+  Hepsiburada'da iade yazma yeteneği doğrulanmamış; Hepsiburada'nın "MissingInvoice" nedenli talebi; aynı satırlar için
+  önceki karar sonuçlanmamış (`RETURN_DECISION_IN_PROGRESS`) (`ReturnDecisionService.Decisions.cs`).
+- **Toplu karar** ("Toplu İade Onayı" / "Toplu İade Reddi"): yalnız Aksiyon Bekleyen sekmesinden; **en çok 50 iade** seçilebilir (fazlasında düğmeler kapanır ve kaç iadenin seçimi
+  kaldırılacağı yazılır; `return-bulk-approve.ts` › `bulkDecisionLimit`); Hepsiburada ön onay talepleri girmez; toplu retde tek pazaryeri seçilmeli; kanıt isteyen nedenler listelenmez (kalmazsa "Bu iadeleri tek tek
+  reddedin"); her talep ayrı istek.
+
+**Stoğa geri alma** — iki ayrı yol:
+
+1. **Onay penceresi**: ürün başına **Stoğa Ekle** anahtarı ve adet seçimi; pencere "Stoğa Eklenecek: +N adet" yazar (üstte tüm ürünler için **Tümünü Stoğa Ekle**). Ekleme **bekletilir**: pazaryeri onayı
+   kesinleşince uygulanır, talep reddedilir ya da iptal olursa düşer
+   (`ReturnPendingStock.cs` › `ReturnPendingStock.SettleAsync`). Ürün yerel stok kaydıyla eşleşmiyorsa "Yerel stok kaydıyla eşleşmiyor." uyarısı çıkar.
+2. **İade detayında stok kabulü** ("İade Paketi Ürünleri ve Stok Kabulü"): **Satılabilir — Stoğa Ekle** eldeki stoğu
+   artırır (`RETURN_PASS`); **Karantina — Stoğa Ekleme**, **Hasarlı — Stoğa Ekleme**, **Teslim Alınmadı** yalnız kayıt
+   tutar. Detaydaki "Stok otomatik artmaz…" uyarısı bu yol içindir.
+
+Koşullar: stok yalnız onaylanmış satıra eklenir; toplam iade adedini aşamaz; konum her zaman ana depo (`MAIN`), kayıt yoksa
+`INVENTORY_MAPPING_REQUIRED` (`ReturnDecisionService.Disposition.cs` › `ApplyDispositionAsync`). Stoğa eklenen adet pazaryerine yalnız otomatik stok
+yazması açıksa gider; bugün hepsinde açık.
+
+**Kısmi iade, değişim, Hepsiburada para iadesi**
+
+- **Açık talep onaylanana kadar iade sayılmaz** (`OrderLineReturnPolicy.cs` › `OrderLineReturnPolicy`). **Hepsiburada'da değişim iade sayılmaz**; değişim talebi yalnız para iadesiyle
+  (`REFUNDED`) kapanırsa iade sayılır. Trendyol'da kabul edilen değişim talebi para iadesi olabileceği için önceden olduğu gibi iade sayılır
+  (`ReturnModels.cs` › `ReturnCustomerRequestPolicy.CountsAsReturn`).
+- **Hepsiburada'da "Para İadesi / Değişim" kararı gerekir**: müşteri para iadesi istemişse seçim sunulmaz, "Müşteri İsteği: Para İadesi"
+  yazar ve talep para iadesi olarak onaylanır; değişim ya da bilinmeyen istekte seçim kalır, müşterinin isteği talepten okunup ön seçilir; bilinmiyorsa
+  "Müşteri isteği bilinmiyor; göndermeden önce seçin." (`ReturnFinalizedWithChoice.tsx` › `ReturnFinalizedWithChoice`).
+- **Değişimle kapanan Hepsiburada talebi**: daha önce iletilmiş **aynı fatura linki** Hepsiburada'ya kendiliğinden yeniden
+  gönderilir; yeni fatura kesilmez, E-Faturam'a gidilmez. Paket kesin bilinmiyorsa ya da fatura iletim anahtarı kapalıysa
+  hiçbir şey gönderilmez, sahibe not bırakılır (`HepsiburadaExchangeInvoiceResend.cs` › `HepsiburadaExchangeInvoiceResend`).
+- **Pazaryeri talebi iptal ederse**: karar, kanıt ya da stok hareketi yoksa kayıt silinir; varsa "iptal" olarak saklanır ve
+  `RETURN_CLAIM_CANCELLED_WITH_HISTORY` sorunu açılır ("…Stoğa eklenen adetleri kontrol edin."); kapatılan sorun yeniden
+  açılmaz (`CancelledReturnClaimCleanup.cs` › `RemoveOrRetainAsync`).
+- **İade etiketi**: yalnız reddedilmiş talepte ve müşteriye geri gönderim paketi yoksa (`return-label-visibility.ts` › `canPrintReturnLabel`).
+- Pazaryerine özel: N11 her talep tek ürün; Pazarama'da "incelemeye gönder" yok; **PttAVM'de
+  iade servisi yok**, panelden karar gönderilemez.
+
+## 4.4 Faturalar
+_Son doğrulama: 9 Aralık 2026._
+
+**Temel kural: panel kendiliğinden fatura kesmez.**
+
+- Fatura politikası `AutoSubmit = false`, tetikleyici "elle onaylandı" yazılır (`InvoiceLineResolver.cs` › `ManualPackagePolicy`). (canlı:
+  `billing.invoice_policies` 2 satır, ikisinde de `AutoSubmit=f`.)
+- Kesim yalnız önizlemedeki **Onayla ve Faturayı Kes** (çoklu: "Onayla ve Faturayı Kes (n)") ile yapılır
+  (`InvoiceWorkspacePreviewModal.tsx` › `InvoiceWorkspacePreviewModal`); yalnız Sahip ve Yönetici. Canlı sağlayıcıda korumalı işler açık onay ister;
+  yoksa "Dış mali işlem için açık onay zorunludur." (`InvoicingEndpoints.cs` › `EnqueueProtected`).
+- Yarım saatlik **Fatura Süresi Taraması** (`INVOICE_DUE_SCAN`) fatura **kesmez**: vadesi geçen faturaya uyarı açar,
+  düzeltme gerekenleri işaretler, kesilmiş faturaların iletim tekrarlarını kuyruğa alır
+  (`InvoiceDueScan.cs` › `ScanDue`).
+- **Kendiliğinden olanlar** (yeni mali belge üretmez):
+  1. **Kesilmiş faturanın linkinin pazaryerine iletimi** (2 Kas kararı; `InvoiceMarketplaceAutoDeliveryPolicy.cs` › `InvoiceMarketplaceAutoDeliveryPolicy`).
+     Şartlar: link hazır, genel ve fatura yazma anahtarları açık, bağlantı aktif ve canlı ortamda, bağlantıda dış yazma açık.
+     Hiç kuyruğa alınmamış iletim yalnız kesimden sonraki 14 gün içinde kendiliğinden kurtarılır.
+  2. **İletimin otomatik yeniden denenmesi**: 15 dk, 1 sa, 6 sa, 24 sa; en çok 5 deneme; 14 günlük pencere. Pazaryerinin
+     **reddettiği** iletim otomatik denenmez (`InvoiceDeliveryAutoRetryPolicy.cs` › `InvoiceDeliveryAutoRetryPolicy`).
+  3. Hepsiburada değişiminde aynı linkin yeniden iletimi (4.3).
+- Bu yüzden iki kelime ayrı kullanılır: **fatura kesimi** (E-Faturam'da mali belge; hep sahip onayıyla) ve **fatura
+  iletimi** (kesilmiş faturanın linkini pazaryerine bildirmek; otomatik).
+
+**Faturalar sayfası** (`invoicing/pages.tsx` › `InvoicesPage`):
+
+- Sekmeler: **Tümü** (iptal edilmiş paketler dışında her şey; onlar yalnız İptaller'de), **Fatura Bekleyen** (fatura
+  oluşturulabilir olanlar ve reddedilen, belirsiz, kontrol bekleyen, pazaryerine aktarılamayan ya da inceleme gereken
+  faturalar; pazaryerinde fatura görülmüş ya da elle "Faturası Yüklendi" işaretlenmiş olanlar çıkmaz), **Faturalandırılmışlar**,
+  **Süresi Yaklaşanlar** (fatura bekleyen ve teslimin üzerinden **4 gün** geçmiş paketler; son kesim tarihi teslim + **7
+  gün**), **İncelenecekler** (sahibin gözüne ihtiyaç duyan her satır; sahip işlediği satırı "Çözüldü Olarak İşaretle" ile
+  işaretler, bu yalnız bir işarettir), **İptaller** (bütün ürünleri iptal edilmiş siparişler, faturalı ya da faturasız) ve **İadeler** (faturası olup iade
+  adedi olan siparişler ve sahibin elle taşıdıkları). Faturasız tamamen iade edilmiş sipariş Fatura Bekleyen'de "Tam İptal" etiketiyle kalır.
+  Gizlenenler sekmesi kaldırıldı (1 Ara 2026). (`InvoiceWorkspaceReader.cs` › `MatchesWorkspaceTab`; `DashboardModels.cs` › `DashboardMetricPolicy`;
+  `InvoiceNoInvoiceDuePolicy.cs` › `InvoiceNoInvoiceDuePolicy`; `InvoiceReviewContracts.cs` › `InvoiceReviewPolicy`)
+- **Sıralama** sunucuda yapılır (varsayılan "En Yeni Faturalar"; son seçim tarayıcıda saklanır). İadeler sekmesinde ayrıca
+  "En Yeni İade Onayları" / "En Eski İade Onayları" vardır (sahip, 9 Ara 2026): satır, siparişin onaylanmış ya da tamamlanmış
+  iade taleplerinin en son onay tarihiyle (İadeler sayfasının "En Yeni Onay" tarihi) sıralanır; onayı olmayan satırlar iki
+  yönde de sona gelir, tarih uydurulmaz. Başka sekmeye geçince o sekme varsayılan sırayla açılır. (`InvoiceWorkspaceReader.cs`
+  › `OrderWorkspacePoolAsync`; `InvoiceSortSelect.tsx` › `invoiceSortOptionsFor`)
+- Toplu işlemler: "Toplu Fatura Oluştur (n)", "Fatura Durumunu Güncelle (n)" (Shopify siparişleri), İncelenecekler'de "Çözüldü Olarak İşaretle (n)" ve "İşareti Kaldır (n)".
+- **Fatura rozetleri** (`status-labels.ts` › `invoiceStatusLabel`): Fatura Bekliyor · Faturası Mevcut · Fatura İletiliyor · Fatura
+  İletilemedi · Fatura İşleniyor (Otomatik Yeniden Denenecek) · Fatura Sonucu Belirsiz (kesim sonucu bilinmiyor) · E-Faturam Cevap Bekleniyor · İncelenecek / İnceleme
+  Gerekli · Fatura Düzeltme Gerekli · İade Edildi, Fatura Kesilmez · İptal Edildi · Alıcı Reddetti · Fatura Oluşturulamadı · Fatura İptal. Mikro ihracatta
+  "Fatura" yerine "İhracat Faturası" yazılır (`status-labels.ts` › `invoiceStatusDisplayLabel`).
+- **Fatura durumları** (iç): Draft, Validating, ValidationFailed, Ready, Submitting, UnknownResult, Submitted, Accepted,
+  Rejected, MarketplacePending, MarketplaceFailed, Completed, CancellationPending, Cancelled, CancellationRejected,
+  AdjustmentRequired, ManualReview, CancelledLocal (`InvoiceModels.cs` › `InvoiceStatus`). ManualReview'dan çıkış yalnız sahibin
+  eylemiyle olur: yeniden gönderim ya da kesilmiş e-Arşiv faturanın iptali (`InvoiceModels.cs` › `InvoiceStateMachine`).
+- **E-Faturam durum kodları**: 10, 20, 30, 40, 50, 100, 200 → bekliyor; 205 → kabul; 29, 105, 405 → ret; 305 → iptal;
+  diğer her kod → inceleme (`TrendyolEFaturamStatusCatalog.cs` › `TrendyolEFaturamStatusCatalog`).
+
+**e-Arşiv mi e-Fatura mı** (`EInvoiceRecipientPolicy.cs` › `EInvoiceRecipientPolicy`; `EInvoiceRecipientResolver.cs` › `ResolveAsync`):
+
+- Bireysel alıcıya sorgusuz **e-Arşiv** kesilir. Kurumsal alıcıda ya da pazaryeri alıcıyı mükellef bildirdiyse **mükellef
+  sorgusu** yapılır.
+- Mükellef → **e-Fatura** (posta kutusu etiketi seçilir; seçilemezse `EINVOICE_TARGET_ALIAS_UNRESOLVED`). Mükellef değil →
+  e-Arşiv (pazaryeri mükellef demişse çelişki: `EINVOICE_TAXPAYER_CONFLICT`). **Bilinmiyor ya da sorgu başarısız → fatura
+  durur** ("Türü bilinmeyen fatura kesilmedi…", `EINVOICE_RECIPIENT_REVIEW_REQUIRED`). "Mükellef değil" yalnız sağlayıcının
+  belgelenmiş "bulunamadı" yanıtından çıkar.
+- Sorgu sonucu 24 saat saklanır ("bilinmiyor" saklanmaz); fatura kesen istek her zaman taze sorgu yapar; kayıtlı tür
+  uyuşmazsa `EINVOICE_TAXPAYER_STATUS_CHANGED`.
+- Diğer engeller: mikro ihracat ya da TRY dışı para (`INVOICE_EXPORT_FLOW_REQUIRED`), mikro ihracat mı yurt içi mi
+  olduğu belli olmayan sipariş (`INVOICE_MICRO_EXPORT_UNKNOWN`, gerekçesiyle), okunamayan ürün satırı
+  (`ORDER_LINE_UNREADABLE`), tamamen iade edilmiş ya da tamamen iptal edilmiş sipariş (yalnız sahibin "Bu Sipariş İçin Fatura Gerekmiyor"
+  uyarısını onaylamasıyla kesilir; `InvoiceNoInvoiceDuePolicy.cs` › `InvoiceNoInvoiceDuePolicy`).
+- **Son kontrol** (sağlayıcıya gitmeden hemen önce; `InvoicePreIssueCheck.cs` › `InvoicePreIssueCheck`): sipariş ya da paket iptal, iade,
+  teslim edilmemiş ya da ödeme bekliyor; KDV bilinmiyor; satır, adet, fiyat ya da toplam onaylanandan farklıysa kesim durur
+  ve **yeniden sahip onayı** istenir. Panel kalan tutarla kendi başına fatura kesmez.
+
+**KDV oranı** (`InvoiceIssuePolicy.cs` › `InvoiceIssuePolicy.ResolveLineVatRate`): 1) pazaryerinin satıra bildirdiği oran (Trendyol/N11/Hepsiburada `vatRate`, Pazarama
+`product.vatRate`, PttAVM `KdvOrani`, Shopify `taxLines.rate`); 2) yoksa ürün kartındaki KDV (yalnız 0, 1, 8, 10, 20); 3) ikisi de yoksa **fatura
+durur** ("KDV Oranı Bilinmiyor"). Oran asla 0 varsayılmaz; tahmini, 0 olan ya da eski okumadan kalmış oran da "bilinmiyor".
+
+**Fatura linki iletimi**: dosya değil, **link** iletilir. Hangi linkin gideceğini `MarketplaceInvoiceLinkPolicy` seçer
+(sahip kararı, 17 Kas 2026):
+
+- **Trendyol, Hepsiburada, Shopify**: E-Faturam'ın kalıcı belge adresi (panelin PDF'i indirip doğruladığı belgenin
+  `PermanentUrl`'i; ayrıntı `.claude/skills/marketplace-docs/efaturam.md` › "Permanent document URL").
+- **N11, Pazarama, PttAVM**: panelin kalıcı linki `/api/v1/public/invoice-documents/{token}/invoice.pdf`, çünkü bu
+  pazaryerleri belge uzantısıyla biten link ister (PttAVM'de uzantısız link denenmedi).
+- Her pazaryeri iletimi gönderdiği linki kendi kaydında saklar (`marketplace_delivery_states.InvoiceLink`); yeniden deneme,
+  Hepsiburada değişim iletimi, doğrulama ve link kaldırma o linki kullanır. Politika yalnız henüz linki olmayan iletimin
+  linkini seçer.
+- E-Faturam linki eksik ya da geçersizse (https değil, 2048 karakterden uzun) iletim durur (`INVOICE_PROVIDER_LINK_MISSING` /
+  `INVOICE_PROVIDER_LINK_INVALID`, **Fatura İletilemedi**, **Tekrar Gönder** ile yeniden denenir); panel linkine geçilmez.
+- Fatura belgesi kaydı değişmezdir (silinmez, baytı, özeti, dosyası, sağlayıcı kimliği ve zamanı değişmez). Tek istisna (13 Ara
+  2026): linksiz saklanmış eski bir PDF kaydı, belge okuması aynı baytları yeniden getirdiğinde E-Faturam linkini bir kez alır
+  (boştan dolu değere; başka hiçbir alan değişmeden) ve iletim o linkle kuyruğa girer. Dolu link asla değişmez ya da silinmez;
+  farklı bir link gelirse saklı olan kalır (`AppDbContext.cs` › `IsMissingLinkFill`).
+- Ayar: `Invoicing:MarketplaceInvoiceLink` = `Provider` (varsayılan) ya da `Panel` (her pazaryerine panel linki); sunucuda
+  `production.env` içindeki `MARKETPLACEHUB_INVOICE_LINK_SOURCE` ve yeniden deploy ile değişir. `Panel` dışındaki her değer
+  varsayılan sayılır.
+
+Panel linkinin süresi dolmaz; yalnız iptal edilen faturanın linki kaldırılınca kapanır. Link bir anahtar gibidir (oturum
+açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (`InvoiceDocumentLink.cs` › `IsWithdrawnAsync`;
+`InvoiceLinkVisibility.cs` › `InvoiceLinkVisibility`).
+
+| Pazaryeri | İletim | Sonra doğrulama |
+|---|---|---|
+| Trendyol | `seller-invoice-links`, yalnız https | pazaryerinin fatura durumu |
+| Hepsiburada | fatura PUT (İstanbul saati); satırlarda fatura bilgisi yoksa gönderilmez, inceleme | paket yeniden okunur |
+| N11 | `SaveLinkSellerInvoice`; yeni link eskisinin yerine | yok (`UNVERIFIED`) |
+| Pazarama | `order/invoice-link`, sipariş başına tek link | yok (`UNVERIFIED`) |
+| PttAVM | `SaveInvoince` | siparişteki `IsInvoice`; çelişkili yanıt `PTTAVM_INVOICE_RESULT_UNCLEAR` |
+| Shopify | sipariş metafield'ı; fatura durumu elle: "Fatura Durumunu Değiştir" | — |
+
+- Pazaryerinin fatura durumu: Unknown, NotInvoiced, Received, Invoiced, Rejected. N11, PttAVM ve Pazarama yüklenmiş
+  faturayı göremez: **Bilinmiyor** sayılır, asla "Fatura Kesilmedi" değil. Fatura numarası ya da linkin bulunması tek başına
+  kanıt değildir (`OrderModels.cs` › `MarketplaceInvoiceStatePolicy`).
+- **Faturası Yüklendi** (elle işaret; "Fatura Bekliyor" / "Faturası Yüklendi", not "Elle İşaretlendi"): yalnız panel kaydı
+  güncellenir; mali fatura kesilmez, link iletilmez.
+- İletim Kanıtı etiketleri: "Platforma gönderildi", "Platformda doğrulandı", "Yeniden denenecek", "Platform aktarımı
+  başarısız", "Aktarım sonucu bekleniyor", "İptal edilen faturanın bağlantısı pazaryerinden kaldırılmalı".
+
+**Tekrar Gönder ve elle onay düğmeleri** (`invoicing/pages.tsx` › `InvoiceReferenceActionsMenu`):
+
+| Düğme | Ne yapar |
+|---|---|
+| **Tekrar Gönder** | Yeni fatura kesmez. Gerekirse belgeyi E-Faturam'dan yeniden alır ve pazaryerine iletir; pazaryerine ulaşmış olabilecek bir iletimi tekrar göndermez. Görünme şartı: Shopify değil, faturası var, iletim tekrarı var, şu an yürümüyor. Sahibin denemesi otomatik deneme sayacını sıfırlar. |
+| **Pazaryerinde Gördüm, Tamamla** | Faturayı tamamlandı işaretler; bir daha gönderilmez. |
+| **İletildi Say** | Yalnız panel kaydını tamamlar; dışarıya bir şey gitmez. |
+| **Portalda İptal Ettim, Yeni Fatura Kes** | Faturayı panelde iptal kapatır; aynı siparişe yeni fatura kesilebilir. Portalda iptal edilmemiş fatura için kullanılmamalı. |
+| **Sağlayıcıda Fatura Yok, Yeniden Gönder** | Faturayı yeniden gönderilebilir yapar. Portalda fatura varsa **mükerrer fatura** oluşur. |
+
+**"Portalda İptal Ettim, Yeni Fatura Kes" ne yapar, ne yapmaz** (`InvoiceOwnerStatements.cs` › `ReplaceCancelledInvoiceAsync`):
+
+- E-Faturam'da hiçbir şey iptal etmez, kendisi yeni fatura kesmez; yalnız kaydı siparişin satış yerinden çeker (`REPLACED`),
+  böylece sipariş yeniden önizlenip onaylanabilir. Kayıt silinmez; pazaryerindeki linki "kaldırılmalı" olarak işaretlenir.
+- Sağlayıcı kimliği olan faturada sahibin sözü yetmez: panel o anda E-Faturam'dan durumu okur. İptal görünüyorsa kayıt
+  **İptal Edildi** olur; görünmüyorsa reddeder (`INVOICE_NOT_CANCELLED_AT_PROVIDER`), okunamazsa ya da sağlayıcı
+  bağlantısı okumaya uygun değilse kayıt değişmez (`INVOICE_PROVIDER_STATUS_UNAVAILABLE`). Sağlayıcı kimliği olmayan ama
+  fatura numarası olan, reddedilmemiş faturada sahibin sözü esas alınır; durumu zaten İptal Edildi olan kayıtta sağlayıcı
+  okunmaz.
+- Sağlayıcının **reddettiği** fatura kimliksizse değişmez (`INVOICE_PROVIDER_STATUS_UNAVAILABLE`). Taze okuma iptal
+  gösterirse kayıt **İptal Edildi** olur; 29 ya da 405 gösterirse ve fatura e-Fatura ise kenara çekilir (durumu ve kodu kalır,
+  iptal sayılmaz; e-Arşivde bu yol kapalıdır). Okuma artık geçerli diyorsa yeni kesim açılmaz, durum yeniden okunur
+  (`REMOTE_REJECTED_NOW_ACCEPTED`); başka her okumada reddeder.
+- Kenara çekilen kayıt 30 gün boyunca günde bir okunur (yalnız durum okuması). Üç gün üst üste okunamazsa sahip zilde bir kez
+  uyarılır (`INVOICE_REJECTED_WATCH_UNREADABLE`; işareti bir operasyon sorunu kaydıdır). Bildirim kayıttan sonra yazılır; yazılamadıysa
+  (hata ya da süreç kesildi) sonraki tarama, kayıt açık ve 1 günden genç olduğu sürece ve o kayıttan beri bu bildirimden hiç
+  yazılmadıysa bir kez daha yazar. Okunmuş, kapatılmış ya da "İncelendi" işaretlenmiş bildirim ve Görüldü/Çözüldü yapılmış kayıt
+  yeniden bildirim çıkarmaz (`InvoiceRejectedReplacementWatch.cs` › `NoticeLostAsync`).
+- Reddeder: gönderimi ya da iptal isteği bitmemiş fatura, sağlayıcıda hiç oluşmamış fatura (`INVOICE_NOT_ISSUED`; yerine "Sağlayıcıda Fatura
+  Yok"), işi sürerken (`INVOICE_JOB_STILL_RUNNING`) ve alıcının reddettiği ticari fatura (`INVOICE_BUYER_REJECTED`).
+
+**Alıcının reddettiği fatura (E-Faturam 105; 8 Ara 2026)**: alıcı ticari faturaya ret yanıtı verdiğinde fatura **kesilmiştir**, yalnız
+artık geçerli değildir. Satır "Fatura Oluşturulamadı" ya da "Fatura Sonucu Belirsiz" demez, **Alıcı Reddetti** der ("Kesildi, Alıcı
+Reddetti"); süzgeçte "Fatura Oluşturulamadı ya da Alıcı Reddetti" grubundadır; zilde ve sorunlarda kendi başlığı vardır ("Fatura Alıcı
+Tarafından Reddedildi"). Panel yenisini kesmez: **Tekrar Gönder**, "Sağlayıcıda Fatura Yok, Yeniden Gönder", **Pazaryerinde Gördüm,
+Tamamla** ve portalda iptal düğmeleri verilmez ve sunucu bu eylemleri `INVOICE_BUYER_REJECTED` ile reddeder (fatura E-Faturam'da kayıtlıdır;
+ticari fatura iptal olarak da okunmaz, yalnız e-Arşiv portalda iptal edilir). Yol: alıcıyla görüşülür, gerekiyorsa yeni fatura E-Faturam
+portalında düzenlenir ve **Faturalar › İşlemler › Manuel Fatura Ekle** ile siparişe eklenir. Bu belge o andan siparişin satış faturası
+olur; reddedilen kayıt `REPLACED` olarak kenara çekilir (listelerde, sayaçlarda ve raporlarda satış faturası sayılmaz, durumu ve
+sağlayıcı kodu kalır, denetim satırı `INVOICE_SET_ASIDE_AFTER_BUYER_REJECTION` yazılır). **Reddedilmiş faturanın yerine manuel belge
+eklemek yalnız Sahip ve Yönetici'ye açıktır** (`PERMISSION_DENIED`; menü öğesi diğer rollerde pasiftir); diğer manuel belgeler fatura
+rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolicy`; `BuyerRejectedInvoices.cs` › `BuyerRejectedInvoices`;
+`invoicing/pages.tsx` › `InvoiceReferenceActionsMenu`).
+
+**İptal ve link kaldırma**
+
+- **E-Arşiv iptali** (**E-Arşiv İptal İsteği Gönder** / **E-Arşiv İptalini Yeniden İste**): Accepted, Completed,
+  AdjustmentRequired, CancellationRejected durumlarında istenebilir. Ağ hatası, kota ya da sunucu hatasında 5 dk sonra
+  yeniden denenir; ret (400/422) "İptal Reddedildi" olur ve yeniden istenebilir (`InvoiceCancellationOutcomePolicy.cs` › `InvoiceCancellationOutcomePolicy`).
+- **Pazaryeri Fatura Linkleri** paneli: iptal edilen faturanın linki kaldırılmadan aynı pakete yeni fatura iletilemez.
+  Trendyol'da link belgelenmiş silme uç noktasıyla kaldırılır; Hepsiburada'da satıcı panelinden elle kaldırılır, panel
+  doğrular; diğerlerinde yalnız talimat gösterilir. Her işlem açık onay ister.
+
+**İade ve fatura**
+
+- **İade faturası panelde kesilmez** (6 Kas kuralı): asıl faturaya bağlı istek reddedilir — "Panel iade ya da düzeltme faturası kesmez (sahip kararı, 6 Kasım 2026)…"
+  (`INVOICE_ADJUSTMENT_FLOW_UNAVAILABLE`, `InvoiceDraftService.cs` › `InvoiceIssuePolicy.AdjustmentFlowUnavailable`; `InvoiceIssuePolicy.cs` › `AdjustmentFlowUnavailable`). Belge türü sabit
+  `SATIS`.
+- **Henüz faturalanmamış siparişte iade** (`InvoiceSaleReturns.cs` › `InvoiceSaleReturns`): fatura yalnız müşteride kalan adetler için
+  kesilir; tamamı iade edildiyse kesilmez (sahibin uyarıyı onaylaması dışında); açık talepteki adetler faturaya girer; değişim iade sayılmaz.
+- **Faturalanmış siparişte iade** (`InvoiceReturnAdjustmentPolicy.cs` › `InvoiceReturnAdjustmentPolicy`): **kısmi iade** — fatura yerinde kalır, iletim
+  sürer, ayrıca "İade Belgesi Gerekli" işi açılır; **tam iade** — fatura "Fatura Düzeltme Gerekli" olur ve iletim durur.
+
+**Belge indirme**: siparişte **Faturayı Gör** ve Faturalar'da **Mali Sağlayıcı Yerel PDF'sini Aç** son belgeyi açar. Belge
+E-Faturam'dan güvenli indiriciyle alınır: en çok 20 MB, 3 yönlendirme; içeriğine bakılarak PDF olduğu denetlenir (PDF
+değilse "henüz hazır değil" sayılıp yeniden denenir); özel/yerel IP adresleri engellenir
+(`SafeRemoteDocumentDownloader.cs` › `SafeRemoteDocumentDownloader`). Pazaryerindeki fatura bağlantısı yalnız durum "faturalandı" ve adres güvenli
+https ise açılır.
+
+## 4.5 Stok
+_Son doğrulama: 9 Aralık 2026._
+
+- **Model** (`InventoryModels.cs`): her varyantın **eldeki stoğu** (`OnHand`), ayrılmış (`Reserved`), kullanılabilir
+  (`Available`) ve pazaryerinde son görülen miktarı; her hareket **stok defterine** bir satır yazar.
+- **Depo**: depo modeli var ama okuma ve yazmanın hepsi tek **ana depo** (`MAIN`) konumunda yapılır; ekranda "Depo" etiketi
+  yok. (canlı: `inventory_locations` = 1 satır, `MAIN`.) Depo tanımları ve eşleşmeleri işleyiş ayarıdır, sıfırlamada silinmez.
+- **Rezervasyon yok** (sahip kararı, 30 Eki). Eski rezervasyonlar serbest bırakılıp eksik adet olarak yazıldı. (canlı:
+  `stock_reservations` 0 satır.)
+
+**Sipariş düşümü** (`InventoryImportPolicies.cs` › `OrderInventoryStockPolicy`):
+
+- Sipariş **okunduğu anda** adet eldeki stoktan düşülür. Bağlantı izin vermedikçe stok sıfırın altına inmez.
+- Stoğun karşılayamadığı adet **eksik adet** (`ORDER_STOCK_SHORTFALL`) olarak kaydedilir; yalnız bilgi amaçlıdır ve
+  **sonradan da düşülmez** (Ürün Hareketleri de artık "stok gelince düşülür" demez). İptalde önce eksik adet geri alınır, sonra düşülmüş adetler stoğa döner.
+- `STOCK_ORDER_CONSUMPTION_BLOCKED` sorunu satır stoktan tam düşülemediğinde açılır: "Sipariş stoğu kısmen düşürüldü: … N
+  adet stoktan düşülemedi. Paneldeki stok sayısını kontrol edin. Rezervasyon tutulmaz; stok sıfırın altına inmedi (bilgi
+  amaçlı)." Kapanma yolları: eksik adedin iptalle sıfırlanması (`OrderIngestionService.OrderLineAllocation.cs` › `StockShortfallNotices.DedupeKey`) ya da o kalemin stoğunun
+  **elle** düzeltilmesi, belirlenmesi veya dosyadan yüklenmesi; elle sayım sahibin sayımıdır, uyarıyı kapatır
+  (`StockShortfallNotices.cs` › `ResolveForInventoryItemsAsync`; `InventoryService.cs` › `AdjustAsync`, `SetOnHandAsync`; `ProductTransferService.cs` › `StockMovementWriter.CloseShortfallNoticesAsync`).
+  (canlı: 371 kayıt, hepsi çözülmüş; son 11 Kas 08:30Z.)
+
+**Hareket türleri**: eldeki stoğu değiştirenler — sipariş, elle düzeltme, pazaryeri stoğu çekimi, açılış stoğu, iade
+stoğa ekleme; yalnız iz bırakanlar — eksik adet, sipariş baz çizgisi, kargo ilerlemesi, rezervasyon bırakma, iade
+karantina/hasarlı/teslim alınmadı (`ProductActivityContracts.cs` › `OnHandLedger`). Ekranda: İşlem Takibi › Loglar › Ürün
+Hareketleri (3.14).
+
+**Pazaryerine giden stok ve Güvenlik Stoğu** (`InventoryModels.cs` › `InventoryProjection`):
+
+- Gönderilen = max(0, eldeki stok − Güvenlik Stoğu) (rezervasyon tutulmadığı için).
+- **Güvenlik Stoğu** teklif başına tutulur; bağlantının varsayılan değeri yeni tekliflere kopyalanır. Ürün düzenleyicide ve
+  Toplu Değer Ata'da değişir, sınır 0–100.000.
+- Trendyol: barkod başına en çok 20.000; aynı istek 15 dk içinde tekrarlanamaz (`TrendyolStockRules.cs` › `TrendyolStockRules`).
+
+**Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026): bir bağlantıda üç şart birlikte gerekir — Dış Yazma Ana Anahtarı,
+Fiyat Gönderimleri, Stok Gönderimleri (`AutomaticPriceStockWrites.cs` › `AutomaticPriceStockWrites.OpenConnectionIdsAsync`). Kapalı bağlantıda stok dağıtım işi kuyruğa
+hiç girmez ve Bekleyen Stok ve Fiyat Gönderimi çalışmaz (`StockProjectionOutbox.cs` › `StockProjectionOutbox`). (canlı, 3 Ara 2026: 6 bağlantının
+hepsinde açık.) Bekleyen Stok ve Fiyat Gönderimi ilk kez gidecek fiyatı göndermez (2.5; PttAVM hariç). Her gece ayrıca Stok ve Fiyat Kontrolü (gece turu) çalışır
+(İstanbul saatiyle 01:10 Trendyol, 01:25 Hepsiburada, 01:40 N11, 01:55 Pazarama, 02:10 PttAVM, 02:25 Shopify; 2.5; `FullStockReconcileContracts.cs` › `DefaultTime`); gece
+çalışması da ilk kez gidecek fiyatı göndermez.
+Kapalıyken yapılan değişiklikler, politika sonradan açılsa da geriye dönük gönderilmez. Üründen elle başlatılan gönderim (Platformlarda Güncelle)
+bu politikalara bakmaz; yalnız genel dış yazma anahtarı karar verir (`InventoryService.cs` › `EnqueueProductPriceInventorySyncAsync`).
+
+## 4.6 Ürün Soruları
+_Son doğrulama: 9 Aralık 2026._
+
+- Desteklenen: Trendyol, Hepsiburada, N11, Pazarama. **PttAVM ve Shopify için soru okuyucusu yok** (`QuestionsPage.tsx` › `questionConnections`).
+- Görünümler: "Ürün Soruları"; "Sipariş Soruları" (yalnız Hepsiburada ve Pazarama); "Hazır Cevaplar". Filtreler: Cevap
+  Bekleyenler, Cevaplananlar, Süresi Dolanlar, Diğer Durumlar, Tümü; mağaza ve sıralama seçimi.
+- Durum etiketleri: Cevap Bekliyor · Cevap Gönderildi · Doğrulanıyor · Cevap Onay Bekliyor · Cevaplandı · Süresi Doldu ·
+  Reddedildi · İnceleniyor · Bilinmiyor (`QuestionsPage.tsx` › `questionStatus`).
+- Uyarılar: N11'de bir soruya yalnız bir kez cevap verilir ve sonradan değiştirilemez; Pazarama'da cevap önce Pazarama
+  onayına düşer, reddedilebilir.
+- Eşitleme 2 dakikada bir; uzun süre yeni soru gelmeyen bağlantıda seyrekleşir (her yarım saatte aralık ikiye katlanır, en çok 10 dakika; `ScheduleCadencePolicies.cs` › `QuestionCadencePolicy`). İş, İşlem Takibi'nde **Sorular**
+  sekmesinde görünür (`job-categories.ts` › `jobCategoryOf`).
