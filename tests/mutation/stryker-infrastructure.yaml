@@ -1,0 +1,12 @@
+# Mutation testing, Infrastructure project: WritePermission and InvoiceLineArrangement. How to run: README.md in this folder.
+stryker-config:
+  project: MarketplaceHub.Infrastructure.csproj
+  test-projects:
+    - ../MarketplaceHub.Application.Tests/MarketplaceHub.Application.Tests.csproj
+  mutate:
+    - "**/Persistence/WritePermission.cs"
+    - "**/Persistence/InvoiceLineArrangement.cs"
+  test-case-filter: "FullyQualifiedName~WritePermissionTests|FullyQualifiedName~WritePermissionStageTests|FullyQualifiedName~WritePermissionStageDecisionTests|FullyQualifiedName~WriteGateBindingTests|FullyQualifiedName~InvoicePreIssueLineMatchTests|FullyQualifiedName~InvoiceLineArrangementTests"
+  coverage-analysis: perTest
+  reporters: [json, html, progress]
+  thresholds: { high: 90, low: 80, break: 0 }
