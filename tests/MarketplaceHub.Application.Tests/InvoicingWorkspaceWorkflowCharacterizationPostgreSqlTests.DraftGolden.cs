@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using MarketplaceHub.Application.Tests.Contracts;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
@@ -20,6 +21,9 @@ namespace MarketplaceHub.Application.Tests;
 // it only on purpose: MARKETPLACEHUB_UPDATE_GOLDENS=InvoiceDrafts/draft-rows.golden.json (GoldenUpdatePolicy), then read the diff.
 public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSqlTests
 {
+    [GeneratedRegex("@[A-Za-z_][A-Za-z0-9_]*")]
+    private static partial Regex TraceParameter();
+
     private sealed class GoldenClock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
@@ -44,11 +48,18 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         }
 
         // One line per event: a transaction step as it is, a statement as the hash of its whole text and its first words.
+        // Parameters are numbered in order of first appearance: EF names them after the C# variable (a captured one after
+        // the compiler's closure), which moving a statement to another method changes while the statement stays the same.
         public IReadOnlyList<string> Lines() => [.. events];
 
         private void Statement(DbCommand command)
         {
-            var text = command.CommandText;
+            var names = new Dictionary<string, string>(StringComparer.Ordinal);
+            var text = TraceParameter().Replace(command.CommandText, match =>
+            {
+                if (!names.TryGetValue(match.Value, out var token)) names[match.Value] = token = $"@p{names.Count}";
+                return token;
+            });
             var oneLine = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
             events.Add($"{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..12]} {oneLine[..Math.Min(oneLine.Length, 90)]}");
         }
