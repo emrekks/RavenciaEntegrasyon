@@ -228,6 +228,97 @@ public sealed partial class PostgreSqlConnectionFullResetTests
         }
     }
 
+    // Ürün etiketleri, review M2: Marka Listesi alone. A model code two brands hold: its cards move to models of their own and the
+    // branded models go with their brands, which used to take the products' tags with them (the links cascade). The tags of the model
+    // a card leaves are copied to the model it joins, and the reset's reconcile carries them on to the one model of the code. A model
+    // only one brand holds keeps its id and its tags; another tenant's tags are not touched.
+    [PostgreSqlFact]
+    public async Task TheBrandListReset_KeepsTheTagsOfProductsWhoseModelCodeTwoBrandsHold()
+    {
+        var now = fixture.Now;
+        Tenant NewTenant(string code) => new() { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}", DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var tenant = NewTenant("pb-tags");
+        var other = NewTenant("pb-tags-other");
+        var cards = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        var tags = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                db.Tenants.AddRange(tenant, other);
+                Guid Brand(Guid tenantId, string name)
+                {
+                    var brand = new Brand { Id = Guid.CreateVersion7(), TenantId = tenantId, Name = name, NormalizedName = name.ToUpperInvariant(), IsActive = true, CreatedAt = now, UpdatedAt = now, Version = 1 };
+                    db.Brands.Add(brand);
+                    return brand.Id;
+                }
+                void Card(Guid tenantId, string key, Guid brandId, string modelCode)
+                {
+                    var card = new Product { Id = Guid.CreateVersion7(), TenantId = tenantId, Title = key, BrandId = brandId, Status = ProductStatus.Active, CreatedAt = now.AddMinutes(cards.Count), UpdatedAt = now, Version = 1 };
+                    db.Products.Add(card);
+                    var sku = $"PB-{Guid.NewGuid():N}"[..24].ToUpperInvariant();
+                    db.ProductVariants.Add(new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = card.Id, Sku = sku, SkuNormalized = sku, ModelCode = modelCode, OptionSignature = $"Renk: {key}", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now, Version = 1 });
+                    cards[key] = card.Id;
+                }
+                var (ravencia, lavian, foreign) = (Brand(tenant.Id, "Ravencia"), Brand(tenant.Id, "Lavian"), Brand(other.Id, "Ravencia"));
+                Card(tenant.Id, "Siyah", ravencia, "MZ050");
+                Card(tenant.Id, "Mavi", ravencia, "MZ050");
+                Card(tenant.Id, "Bej", lavian, "MZ050");
+                Card(tenant.Id, "Tek", ravencia, "MZ060");
+                Card(other.Id, "Yabancı", foreign, "MZ050");
+                foreach (var (tenantId, name) in new[] { (tenant.Id, "Penye Bluz"), (tenant.Id, "Yazlık"), (tenant.Id, "Kışlık"), (other.Id, "Penye Bluz") })
+                {
+                    var tag = new ProductTag { Id = Guid.CreateVersion7(), TenantId = tenantId, Name = name, NameKey = ProductTagNamePolicy.Key(name), CreatedAt = now, UpdatedAt = now };
+                    db.Set<ProductTag>().Add(tag);
+                    tags[$"{(tenantId == tenant.Id ? "" : "other:")}{name}"] = tag.Id;
+                }
+                await db.SaveChangesAsync();
+                foreach (var id in new[] { tenant.Id, other.Id }) await ProductModelLinks.ReconcileTenantAsync(db, id, DateTimeOffset.UtcNow, CancellationToken.None);
+                Assert.Equal(2, await db.ProductModels.CountAsync(x => x.TenantId == tenant.Id && x.ModelCodeKey == "MZ050"));
+                var service = new ProductTagService(db, TimeProvider.System);
+                // Ravencia's MZ050 holds Penye Bluz, Lavian's MZ050 Yazlık, the one-brand MZ060 Kışlık.
+                foreach (var (tenantId, card, tag) in new[] { (tenant.Id, "Siyah", "Penye Bluz"), (tenant.Id, "Bej", "Yazlık"), (tenant.Id, "Tek", "Kışlık"), (other.Id, "Yabancı", "other:Penye Bluz") })
+                    Assert.True((await service.AssignAsync(tenantId, new([cards[card]], [tags[tag]], []), CancellationToken.None)).Succeeded);
+            }
+            Guid oneBrandModel;
+            await using (var db = fixture.CreateContext())
+                oneBrandModel = (await db.Products.AsNoTracking().SingleAsync(x => x.Id == cards["Tek"])).FamilyId!.Value;
+
+            await using (var db = fixture.CreateContext())
+            {
+                var payload = JsonSerializer.Serialize(new { KeepSessionId = (Guid?)null, ActorUserId = Guid.Empty, Categories = new[] { PanelFactoryResetInventory.Brands.Key } });
+                var result = await NewPanelService(db).RunAsync(tenant.Id, Guid.CreateVersion7(), payload, CancellationToken.None);
+                Assert.True(result.Succeeded, result.ErrorSummary);
+            }
+
+            await using var verification = fixture.CreateContext();
+            Assert.False(await verification.Brands.AnyAsync(x => x.TenantId == tenant.Id));
+            var model = await verification.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ModelCodeKey == "MZ050");
+            Assert.Null(model.BrandId);
+            var families = await verification.Products.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.Id, x => x.FamilyId);
+            Assert.All(new[] { "Siyah", "Mavi", "Bej" }, key => Assert.Equal(model.Id, families[cards[key]]));
+            Assert.Equal(oneBrandModel, families[cards["Tek"]]);
+            var links = (await verification.Set<ProductModelTag>().AsNoTracking().Where(x => x.TenantId == tenant.Id).ToListAsync()).Select(x => (x.ModelId, x.TagId)).ToHashSet();
+            Assert.Equal(new HashSet<(Guid, Guid)> { (model.Id, tags["Penye Bluz"]), (model.Id, tags["Yazlık"]), (oneBrandModel, tags["Kışlık"]) }, links);
+            Assert.Equal(3, await verification.Set<ProductTag>().CountAsync(x => x.TenantId == tenant.Id));
+            // The other tenant keeps its brand, its model and its tag.
+            Assert.True(await verification.Brands.AnyAsync(x => x.TenantId == other.Id));
+            var otherLink = await verification.Set<ProductModelTag>().AsNoTracking().SingleAsync(x => x.TenantId == other.Id);
+            Assert.Equal((tags["other:Penye Bluz"], (await verification.Products.AsNoTracking().SingleAsync(x => x.Id == cards["Yabancı"])).FamilyId), (otherLink.TagId, (Guid?)otherLink.ModelId));
+        }
+        finally
+        {
+            foreach (var id in new[] { tenant.Id, other.Id })
+            {
+                // The cards first: a brand takes its models along, and a model with a card cannot go.
+                await using (var db = fixture.CreateContext())
+                    await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM catalog.product_variants WHERE "TenantId" = {id}; DELETE FROM catalog.products WHERE "TenantId" = {id};""");
+                await DeletePanelExtrasAsync(id);
+                await DeleteTenantAsync(id);
+            }
+        }
+    }
+
     private async Task<long> CountAsync(string table, Guid tenantId) => (await TenantCountsAsync([table], tenantId))[table];
 
     private PanelFactoryResetService NewPanelService(AppDbContext db) => new(db, fixture.TimeProvider, new NoDashboard(), NullLogger<PanelFactoryResetService>.Instance);

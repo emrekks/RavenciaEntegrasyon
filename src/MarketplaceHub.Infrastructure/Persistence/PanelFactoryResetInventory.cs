@@ -234,7 +234,8 @@ public static class PanelFactoryResetInventory
         //   (the first brought in, its colour word, its own model re-keyed), as the nightly reconcile did before B1.
         //   KATALOG-14 D5 step B2a: the model of its own opens with the values of the model the card leaves (description,
         //   category, VAT, warranty, delivery days, desi), never the card's copies; the name is the card's own.
-        // The pictures follow their card's model.
+        // The pictures follow their card's model, and so do the card's tags (Ürün etiketleri: copied to the model of its own before
+        // the branded model goes with its brand; the reset's reconcile then carries them on, ProductTagCarry).
         new("catalog.products", "catalog.brands", """
             UPDATE catalog.products SET "BrandId" = NULL WHERE "TenantId" = @tenant AND "BrandId" IS NOT NULL;
             UPDATE catalog.product_models m SET "BrandId" = NULL, "UpdatedAt" = now(), "Version" = m."Version" + 1
@@ -247,6 +248,13 @@ public static class PanelFactoryResetInventory
             SELECT gen_random_uuid(), p."TenantId", NULL, '', '#' || replace(p."Id"::text, '-', ''), left(p."Title", 320), NULL, m."Description", m."CategoryId", m."VatRate", m."VatInclusion", m."WarrantyMonths", m."DeliveryDays", m."Desi", NULL, now(), now(), 1
             FROM catalog.products p JOIN catalog.product_models m ON m."TenantId" = p."TenantId" AND m."Id" = p."FamilyId"
             WHERE p."TenantId" = @tenant AND m."BrandId" IS NOT NULL
+            ON CONFLICT DO NOTHING;
+            INSERT INTO catalog.product_model_tags ("TenantId", "ModelId", "TagId", "CreatedAt")
+            SELECT p."TenantId", o."Id", l."TagId", now()
+            FROM catalog.products p, catalog.product_models m, catalog.product_models o, catalog.product_model_tags l
+            WHERE p."TenantId" = @tenant AND m."TenantId" = p."TenantId" AND m."Id" = p."FamilyId" AND m."BrandId" IS NOT NULL
+              AND o."TenantId" = p."TenantId" AND o."BrandId" IS NULL AND o."ModelCodeKey" = '#' || replace(p."Id"::text, '-', '')
+              AND l."TenantId" = p."TenantId" AND l."ModelId" = m."Id"
             ON CONFLICT DO NOTHING;
             UPDATE catalog.products p SET "FamilyId" = o."Id"
             FROM catalog.product_models m, catalog.product_models o
