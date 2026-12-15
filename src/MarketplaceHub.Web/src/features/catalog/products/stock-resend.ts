@@ -8,7 +8,7 @@ export type StockResendConnection = StockResendPreview['connections'][number]
 export type StockResendRow = StockResendConnection['variants'][number]
 export type StockResendQueued = ApiAnswer<'postProductsStockResend'>
 
-export const stockResendMenuLabel = 'Stoğu Pazaryerlerine Yeniden Gönder'
+export const stockResendMenuLabel = 'Pazaryerine Gönder'
 
 const count = (value: number) => value.toLocaleString('tr-TR')
 
@@ -49,10 +49,32 @@ export function rideAlongVariantsText(rows: ReadonlyArray<Pick<StockResendRow, '
 export const sendableConnections = (preview: StockResendPreview) => preview.connections.filter(connection => connection.eligible && connection.sendCount > 0)
 
 /** The primary button: how many marketplaces and lines go. */
-export function sendButtonText(preview: StockResendPreview): string {
-  const targets = sendableConnections(preview)
+// "Ne Gönderilsin?" (owner, 15 Dec 2026): the stock alone, or the stock with the price in force. There is no price alone:
+// n11, Pazarama and PTT AVM take price and stock together, and Trendyol cannot be forced with the price only.
+export type StockResendMode = 'stock' | 'price'
+export const stockResendModes: ReadonlyArray<[StockResendMode, string]> = [['stock', 'Stok'], ['price', 'Stok ve Fiyat']]
+export const stockResendModeLabel = (mode: StockResendMode) => mode === 'price' ? 'Stok ve Fiyat' : 'Stok'
+const modeKey = 'ravencia.stockResend.mode'
+export function rememberedStockResendMode(): StockResendMode {
+  try { return localStorage.getItem(modeKey) === 'price' ? 'price' : 'stock' } catch { return 'stock' }
+}
+export function rememberStockResendMode(mode: StockResendMode) {
+  try { localStorage.setItem(modeKey, mode) } catch { /* no storage: the choice is not kept */ }
+}
+
+// The marketplaces the window sends to: the eligible ones with something to send that the owner left ticked.
+export const chosenConnections = (preview: StockResendPreview, excluded: ReadonlySet<string>) => sendableConnections(preview).filter(connection => !excluded.has(connection.connectionId))
+
+export function sendButtonText(preview: StockResendPreview, excluded: ReadonlySet<string> = new Set(), mode: StockResendMode = 'stock'): string {
+  const targets = chosenConnections(preview, excluded)
   const lines = targets.reduce((sum, connection) => sum + connection.sendCount, 0)
-  return targets.length ? `Stoğu Gönder (${count(targets.length)} pazaryeri, ${count(lines)} satır)` : 'Gönderilecek Stok Yok'
+  if (!sendableConnections(preview).length) return 'Gönderilecek Stok Yok'
+  return targets.length ? `${mode === 'price' ? 'Stok ve Fiyatı' : 'Stoğu'} Gönder (${count(targets.length)} pazaryeri, ${count(lines)} satır)` : 'Pazaryeri Seçin'
+}
+
+// The plain line before Gönder: "12 ürün · 96 varyant · Stok ve Fiyat · 6 pazaryeri".
+export function sendSummary(preview: Pick<StockResendPreview, 'cardCount' | 'variantCount'>, mode: StockResendMode, marketplaces: number): string {
+  return `${count(preview.cardCount)} ürün · ${count(preview.variantCount)} varyant · ${stockResendModeLabel(mode)} · ${count(marketplaces)} pazaryeri`
 }
 
 export function previewSummary(preview: Pick<StockResendPreview, 'modelCount' | 'cardCount' | 'variantCount'>): string {

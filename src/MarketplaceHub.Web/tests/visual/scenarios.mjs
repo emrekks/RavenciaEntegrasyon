@@ -85,6 +85,20 @@ export const scenarios = [
       if (group) await openProductSelectionGroup(page, group)
     },
   }))),
+  // Pazaryerine Gönder (StockResendDialog) from the selection bar: "Ne Gönderilsin?" on Stok and on Stok ve Fiyat, the marketplaces
+  // (a closed one off with its reason), the preview table with the price columns. Both themes; nothing is sent.
+  ...['dark', 'light'].flatMap(theme => ['stock', 'price'].map(mode => ({
+    name: `products-send-${mode}-${theme}`, path: '/products', widths: [375, 1280],
+    act: async page => {
+      if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
+      await page.evaluate(value => localStorage.setItem('ravencia.stockResend.mode', value), mode)
+      await pickProducts(page)
+      await openProductSelectionGroup(page, 'Pazaryeri')
+      await page.getByRole('menuitem', { name: /Pazaryerine Gönder/ }).click()
+      await page.locator('.srs-modal .srs-markets').waitFor()
+      await page.waitForTimeout(300)
+    },
+  }))),
   // The product editor's price, cost and stock boxes as Turkish text boxes (B1), "1.250" typed in a variant's sale price
   // and "1.25" in its list price (marked unreadable), in both themes.
   ...['dark', 'light'].map(theme => ({

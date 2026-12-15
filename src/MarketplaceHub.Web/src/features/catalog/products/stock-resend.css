@@ -54,3 +54,18 @@
   .rr-layer .srs-result li { flex-wrap: wrap; }
   .rr-layer .srs-figs { flex-basis: 100%; }
 }
+/* "Ne Gönderilsin?" and "Hangi Pazaryerleri?" (owner, 15 Dec 2026): a two-choice segment and one round checkbox per
+   marketplace; a closed one is shown off with its reason. */
+@layer features {
+  .rr-layer .srs-modal .srs-choice { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+  .rr-layer .srs-modal .srs-choice > :is(h3, legend) { margin: 0; padding: 0; color: var(--rr-ink); font-size: 13px; font-weight: 600; }
+  .rr-layer .srs-modal .srs-choice > .rr-seg { justify-self: start; }
+  .rr-layer .srs-modal .srs-choice > small { color: var(--rr-muted); font-size: 12px; }
+  .rr-layer .srs-modal .srs-markets { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .rr-layer .srs-modal .srs-markets > legend { grid-column: 1 / -1; margin-bottom: 0; }
+  .rr-layer .srs-modal .srs-market { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 36px; padding: 8px 12px; border: 1px solid var(--rr-line); border-radius: 12px; cursor: pointer; }
+  .rr-layer .srs-modal .srs-market > span { display: grid; min-width: 0; }
+  .rr-layer .srs-modal .srs-market b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+  .rr-layer .srs-modal .srs-market small { color: var(--rr-muted); font-size: 12px; }
+  .rr-layer .srs-modal .srs-market-off { cursor: default; opacity: .6; }
+}

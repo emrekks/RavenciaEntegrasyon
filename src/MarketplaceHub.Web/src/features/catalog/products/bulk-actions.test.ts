@@ -22,7 +22,7 @@ describe('the selection bar registry', () => {
   it('holds exactly these actions', () => {
     expect(bulkActions.map(action => action.id)).toEqual([
       'edit.price', 'edit.stock', 'edit.field',
-      'marketplace.publish', 'marketplace.update', 'marketplace.resend-stock', 'marketplace.compare',
+      'marketplace.publish', 'marketplace.update', 'marketplace.send', 'marketplace.compare',
       'status.activate', 'status.archive',
       'more.delete'
     ])
@@ -49,7 +49,7 @@ describe('the selection bar registry', () => {
   it('orders the groups and their items, danger last, Diğer at the end', () => {
     expect(bulkMenu().map(entry => [entry.group.label, entry.actions.map(action => action.label)])).toEqual([
       ['Düzenle', ['Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata']],
-      ['Pazaryeri', ['Yayınla', 'Güncelle', 'Stoğu Yeniden Gönder', 'Karşılaştır']],
+      ['Pazaryeri', ['Yayınla', 'Güncelle', 'Pazaryerine Gönder', 'Karşılaştır']],
       ['Durum', ['Satışa Aç', 'Satışa Kapat']],
       ['Diğer', ['Seçili Ürünleri Sil']]
     ])
@@ -70,7 +70,7 @@ describe('the selection bar registry', () => {
 
     const limited = bulkContextFixture({ elevatedDenied: true, deleteDenied: true })
     expect(state('edit.field', limited)).toEqual({ enabled: false, text: 'Toplu Değer Ata yalnız hesap sahibi ve yöneticiler içindir.' })
-    expect(state('marketplace.resend-stock', limited)).toEqual({ enabled: false, text: 'Yalnız hesap sahibi ve yöneticiler gönderebilir.' })
+    expect(state('marketplace.send', limited)).toEqual({ enabled: false, text: 'Yalnız hesap sahibi ve yöneticiler gönderebilir.' })
     expect(state('marketplace.compare', limited)).toEqual({ enabled: false, text: 'Yalnız hesap sahibi ve yöneticiler karşılaştırabilir.' })
     expect(state('more.delete', limited)).toEqual({ enabled: false, text: 'Satışa açılmış ürünleri yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.' })
     expect(state('edit.price', limited).enabled).toBe(true)
@@ -101,7 +101,7 @@ describe('the selection bar registry', () => {
   it('runs each action through its own handler', () => {
     const expected: Record<string, keyof BulkContext['open']> = {
       'edit.price': 'editPrice', 'edit.stock': 'editStock', 'edit.field': 'assignField',
-      'marketplace.publish': 'publish', 'marketplace.update': 'update', 'marketplace.resend-stock': 'resendStock', 'marketplace.compare': 'compare',
+      'marketplace.publish': 'publish', 'marketplace.update': 'update', 'marketplace.send': 'resendStock', 'marketplace.compare': 'compare',
       'status.activate': 'activate', 'status.archive': 'archive', 'more.delete': 'remove'
     }
     for (const action of bulkActions) {

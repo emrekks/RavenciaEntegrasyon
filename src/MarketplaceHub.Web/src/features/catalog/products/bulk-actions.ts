@@ -117,7 +117,7 @@ export const bulkActions: readonly BulkAction[] = [
     availability: context => context.updateMenu.disabled ? { enabled: false, text: context.updateMenu.detail } : { enabled: true }, run: context => context.open.update()
   },
   {
-    id: 'marketplace.resend-stock', group: 'marketplace', label: 'Stoğu Yeniden Gönder', description: 'Seçili modellerin panel stoğunu pazaryerlerine yeniden yaz',
+    id: 'marketplace.send', group: 'marketplace', label: 'Pazaryerine Gönder', description: 'Stoğu ya da stok ve fiyatı seçtiğiniz pazaryerlerine yeniden yaz',
     icon: 'stock', order: 30, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler gönderebilir.'), run: context => context.open.resendStock()
   },
   {

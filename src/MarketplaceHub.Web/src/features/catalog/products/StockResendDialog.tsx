@@ -1,4 +1,6 @@
-// Ürünler › İşlemler / Toplu İşlemler › "Stoğu Pazaryerlerine Yeniden Gönder" (owner, 30 Nov 2026). Before anything is
+// Ürünler › İşlemler / seçim çubuğu › Pazaryeri › "Pazaryerine Gönder" (owner, 30 Nov 2026; choices 15 Dec 2026: "hem fiyat hem
+// stok seçip gönderelim"). The window asks what goes (Stok, or Stok ve Fiyat: the price in force with it, remembered here)
+// and where (the eligible marketplaces, all ticked; a closed one shown off with its reason). Before anything is
 // sent the window shows, per marketplace whose automatic price/stock writes are open, every variant of the selected
 // models with the panel stock that will be written, what the marketplace last confirmed, and why a variant does not go;
 // skipped marketplaces are named with their reason. Gönder queues one job per marketplace (POST /products/stock-resend,
@@ -13,8 +15,8 @@ import { newIdempotencyKey, sendWindowRequest } from '../../../shared/idempotenc
 import { queryKeys } from '../../../shared/api/query-keys'
 import { RrError, RrIcon, RrLoading, RrLogo, RrModal } from '../../../shared/ui/rr-components'
 import {
-  lastSentText, previewSummary, priceText, rideAlongTitle, rideAlongVariantsText, rowStateText, sendButtonText, sendableConnections, stockResendJobResult, stockResendOutcomeLines, stockResendRows,
-  type StockResendJobResult, type StockResendPreview, type StockResendQueued
+  chosenConnections, lastSentText, previewSummary, priceText, rememberedStockResendMode, rememberStockResendMode, rideAlongTitle, rideAlongVariantsText, rowStateText, sendButtonText, sendSummary,
+  stockResendJobResult, stockResendModes, stockResendOutcomeLines, stockResendRows, type StockResendJobResult, type StockResendMode, type StockResendPreview, type StockResendQueued
 } from './stock-resend'
 import './stock-resend.css'
 
@@ -28,9 +30,14 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
   // This opening of the window: pressing Gönder again with the same choices (a slow answer, a double click) replays the
   // same jobs; after a refusal (jobs still running) the next press is a new request.
   const windowId = useRef(newIdempotencyKey())
+  const [mode, setModeState] = useState<StockResendMode>(rememberedStockResendMode)
+  const setMode = (next: StockResendMode) => { rememberStockResendMode(next); setModeState(next) }
+  // The marketplaces the owner unticked (every eligible one is ticked when the window opens).
+  const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set())
   const preview = useQuery({
-    queryKey: queryKeys.stockResendPreview([...productIds].sort().join(',')),
-    queryFn: ({ signal }) => hubApi<StockResendPreview>('/products/stock-resend/preview', { method: 'POST', body: JSON.stringify({ productIds }), signal }),
+    queryKey: queryKeys.stockResendPreview(`${[...productIds].sort().join(',')}|${mode}`),
+    queryFn: ({ signal }) => hubApi<StockResendPreview>('/products/stock-resend/preview', { method: 'POST', body: JSON.stringify({ productIds, includePrice: mode === 'price' }), signal }),
+    placeholderData: previous => previous,
     staleTime: 0,
     gcTime: 0,
     retry: false
@@ -47,20 +54,24 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
 
   const data = preview.data
   const eligible = data?.connections.filter(connection => connection.eligible) ?? []
-  const skippedPreview = data?.connections.filter(connection => !connection.eligible) ?? []
-  const current = eligible.find(connection => connection.connectionId === tab) ?? eligible[0]
+  const chosen = data ? chosenConnections(data, excluded) : []
+  const tabs = eligible.filter(connection => !excluded.has(connection.connectionId))
+  const current = tabs.find(connection => connection.connectionId === tab) ?? tabs[0]
   const rows = current ? stockResendRows(current, zeroOnly) : []
   const settled = followed?.every(item => item.result?.settled) ?? false
-  const needsConfirmation = Boolean(data?.requiresRideAlongAcknowledgement) && !rideAlongConfirmed
-  const pricedTab = current?.platformCode === 'PTTAVM'
+  // The cards a PTT AVM product carries beyond the selection need the tick only while that marketplace is chosen.
+  const needsConfirmation = chosen.some(connection => (connection.rideAlong?.length ?? 0) > 0) && !rideAlongConfirmed
+  const pricedTab = current?.platformCode === 'PTTAVM' || mode === 'price'
+  const toggle = (id: string) => setExcluded(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const columns = pricedTab ? 7 : 5
 
   async function send() {
-    if (!data || sending || needsConfirmation || !sendableConnections(data).length) return
+    if (!data || sending || needsConfirmation || !chosen.length || preview.isPlaceholderData) return
     setSending(true)
     setSendError('')
     try {
-      const body = JSON.stringify({ productIds, acknowledgeRideAlong: rideAlongConfirmed })
+      // Exactly what the window shows: the choice and the ticked marketplaces (the server refuses one it cannot write).
+      const body = JSON.stringify({ productIds, acknowledgeRideAlong: rideAlongConfirmed, includePrice: mode === 'price', connectionIds: chosen.map(connection => connection.connectionId) })
       const queued = await sendWindowRequest('stock-resend', windowId.current, body, key => hubApi<ApiAnswer<'postProductsStockResend'>>('/products/stock-resend', { method: 'POST', headers: { 'Idempotency-Key': key }, body }))
       setSkipped(queued.skipped)
       setFollowed(queued.jobs.map(job => ({ jobId: job.jobId, name: job.displayName, platformCode: job.platformCode, lineCount: job.lineCount, result: null })))
@@ -101,49 +112,66 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
     const bad = results.some(item => item.result.state === 'failed')
     const partial = results.some(item => item.result.state !== 'done')
     const lines = stockResendOutcomeLines(results)
-    onDone({ title: bad ? 'Stok Yeniden Gönderimi Tamamlanamadı' : partial ? 'Stok Yeniden Gönderimi Kısmen Uygulandı' : 'Stok Yeniden Gönderildi', message: lines.join(' '), kind: bad ? 'error' : partial ? 'warning' : 'success', lines })
-  }, [followed, settled, onDone])
+    const what = mode === 'price' ? 'Stok ve Fiyat' : 'Stok'
+    onDone({ title: bad ? `${what} Gönderimi Tamamlanamadı` : partial ? `${what} Gönderimi Kısmen Uygulandı` : `${what} Pazaryerine Gönderildi`, message: lines.join(' '), kind: bad ? 'error' : partial ? 'warning' : 'success', lines })
+  }, [followed, settled, onDone, mode])
 
+  // The plain line before Gönder: what goes where ("12 ürün · 96 varyant · Stok ve Fiyat · 6 pazaryeri").
+  const footNote = data && !chosen.length && eligible.length ? 'En az bir pazaryeri seçin.' : data ? sendSummary(data, mode, chosen.length) : ''
+  const marketText = (connection: StockResendPreview['connections'][number]) =>
+    `${connection.sendCount.toLocaleString('tr-TR')} satır${mode === 'price' ? `, ${connection.priceCount.toLocaleString('tr-TR')} fiyatlı` : ''}`
   const foot = followed
     ? <>
       <span className="rr-note" role="status">{settled ? 'Tüm pazaryerlerinin sonucu geldi.' : 'Sonuçlar bekleniyor; pencereyi kapatabilirsiniz, İşlem Takibi’nde sürer.'}</span>
       <button type="button" className="rr-btn rr-primary" onClick={onClose}>Kapat</button>
     </>
     : <>
-      <span className="rr-note" role="status">{sendError || (needsConfirmation ? 'Seçmediğiniz kartların da gönderileceğini onaylayın.' : '')}</span>
+      <span className="rr-note" role="status">{sendError || (needsConfirmation ? 'Seçmediğiniz kartların da gönderileceğini onaylayın.' : footNote)}</span>
       <button type="button" className="rr-btn" onClick={onClose} disabled={sending}>Vazgeç</button>
       <button type="button"
         className="rr-btn rr-primary"
         disabled={
-        !data || sending || needsConfirmation || !sendableConnections(data).length
+        !data || sending || needsConfirmation || !chosen.length || preview.isPlaceholderData
       }
         onClick={
         () => void send()
       }>
-        {sending ? 'Gönderiliyor…' : data ? sendButtonText(data) : 'Stoğu Gönder'}
+        {sending ? 'Gönderiliyor…' : data ? sendButtonText(data, excluded, mode) : 'Gönder'}
       </button>
     </>
 
-  return <RrModal crumb="Ürünler" title="Stoğu Pazaryerlerine Yeniden Gönder" desc={data ? previewSummary(data) : 'Seçili modellerin varyantları okunuyor…'} size="xl" modalClass="srs-modal" locked={sending} onClose={onClose} foot={foot}>
+  return <RrModal crumb="Ürünler" title="Pazaryerine Gönder" desc={data ? previewSummary(data) : 'Seçili modellerin varyantları okunuyor…'} size="xl" modalClass="srs-modal" locked={sending} onClose={onClose} foot={foot}>
     {preview.isLoading ? <RrLoading text="Gönderilecek stok hesaplanıyor…" /> : preview.isError ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : data && !followed ? <>
       <div className="rr-callout rr-warn srs-warn"
         role="note">
         <RrIcon name="alert" />
         <span><b>{data.warning}</b> {data.priceNote} Rezerve stok ve güvenlik stoğu düşülerek gönderilir; hiçbir zaman eksi gitmez. Bir seferde en fazla {data.maxModels} model gönderilir.</span>
       </div>
-      {
-        skippedPreview.length > 0 && <div className="srs-skipped"
-          aria-label="Atlanan pazaryerleri">
-          {skippedPreview.map(connection => <span key={connection.connectionId} className="srs-skip"><RrLogo code={connection.platformCode} /><b>{connection.displayName}</b><small>{connection.skipReason}</small></span>)}
+      <section className="srs-choice" aria-labelledby="srs-what">
+        <h3 id="srs-what">Ne Gönderilsin?</h3>
+        <div className="rr-seg" role="radiogroup" aria-labelledby="srs-what">
+          {stockResendModes.map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={mode === value} className={mode === value ? 'rr-on' : undefined} onClick={() => setMode(value)}>{label}</button>)}
         </div>
-      }
+        <small>Yalnız fiyat gönderilemez: n11, Pazarama ve PttAVM fiyatı stokla birlikte alır.</small>
+      </section>
+      <fieldset className="srs-choice srs-markets">
+        <legend>Hangi Pazaryerleri?</legend>
+        {data.connections.map(connection => {
+          const open = connection.eligible && connection.sendCount > 0
+          return <label key={connection.connectionId} className={open ? 'srs-market' : 'srs-market srs-market-off'} title={connection.skipReason ?? undefined}>
+            <input type="checkbox" className="rr-cb" disabled={!open} checked={open && !excluded.has(connection.connectionId)} onChange={() => toggle(connection.connectionId)} />
+            {connection.platformCode && <RrLogo code={connection.platformCode} />}
+            <span><b>{connection.displayName || 'Bağlantı'}</b><small>{open ? marketText(connection) : connection.skipReason ?? 'Gönderilecek bağlı varyant yok.'}</small></span>
+          </label>
+        })}
+      </fieldset>
       {eligible.length === 0 ? <p className="srs-empty">Otomatik fiyat-stok yazması açık bir pazaryeri yok; gönderilecek bir şey bulunmadı.</p> : <>
         <div className="srs-bar">
           <div className="rr-seg"
             role="tablist"
             aria-label="Pazaryerleri">
             {
-              eligible.map(connection => <button key={
+              tabs.map(connection => <button key={
                 connection.connectionId
               }
                 type="button"
@@ -165,7 +193,7 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
           </div>
           <label className="srs-zero"><input type="checkbox" className="rr-cb" checked={zeroOnly} onChange={event => setZeroOnly(event.target.checked)} />Yalnız Stoğu 0 Olanlar</label>
         </div>
-        {current?.priceNote && <p className="srs-price" role="note"><RrIcon name="info" />{current.priceNote}</p>}
+        {current?.priceNote && current.priceNote !== data.priceNote && <p className="srs-price" role="note"><RrIcon name="info" />{current.priceNote}</p>}
         {current && (current.rideAlong?.length ?? 0) > 0 && <section className="rr-callout rr-warn srs-ride" aria-labelledby="srs-ride-title"><RrIcon name="alert" /><div>
           <b id="srs-ride-title">{rideAlongTitle(current.displayName)}</b>
           <ul>
@@ -203,7 +231,7 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
             <td className="srs-num">{row.quantity == null ? '—' : row.quantity.toLocaleString('tr-TR')}</td>
             <td className={row.lastSentAt ? undefined : 'srs-never'}>{lastSentText(row)}</td>
             {pricedTab && <><td className="srs-num">{priceText(row.salePrice)}</td><td className="srs-num">{priceText(row.lastSentSalePrice)}</td></>}
-            <td title={row.reason ?? undefined}>{rowStateText(row)}{row.reason && row.state !== 'NOT_LINKED' && <small>{row.reason}</small>}</td>
+            <td title={row.reason ?? row.priceNote ?? undefined}>{rowStateText(row)}{row.reason && row.state !== 'NOT_LINKED' && <small>{row.reason}</small>}{mode === 'price' && row.priceNote && <small>{row.priceNote}</small>}</td>
           </tr>)}</tbody>
         </table></div>
       </>}
