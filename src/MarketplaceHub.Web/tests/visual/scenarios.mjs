@@ -21,8 +21,8 @@ export async function pickProducts(page) {
 export async function openProductSelectionGroup(page, group) {
   if ((page.viewportSize()?.width ?? 1280) <= 760) {
     await page.locator('.rv-taskbar-actions button', { hasText: 'İşlemler' }).click()
-    await page.locator('main .pbulk-sheet > .rr-menu').waitFor()
-    if (group !== productSelectionGroups[0]) await page.locator('main .pbulk-sheet .pbulk-title', { hasText: group }).evaluate(title => title.scrollIntoView({ block: 'start' }))
+    await page.locator('.rr-layer > .pbulk-sheet > .rr-menu').waitFor()
+    if (group !== productSelectionGroups[0]) await page.locator('.rr-layer > .pbulk-sheet .pbulk-title', { hasText: group }).evaluate(title => title.scrollIntoView({ block: 'start' }))
   } else {
     const own = page.locator('main .rr-pbulk .pbulk-anchor:not(.pbulk-medium) > .pbulk-trigger', { hasText: group })
     await ((await own.isVisible()) ? own : page.locator('main .rr-pbulk .pbulk-medium > .pbulk-trigger')).click()
