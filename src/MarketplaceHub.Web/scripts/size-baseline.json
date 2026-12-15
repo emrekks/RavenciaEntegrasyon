@@ -37,7 +37,7 @@
     "src/features/catalog/products/LowStockDetailsModal.tsx": 1,
     "src/features/catalog/products/ProductQuickEditModal.tsx": 51,
     "src/features/catalog/products/ProductTransferDialog.tsx": 3,
-    "src/features/catalog/products/ProductsPage.tsx": 71,
+    "src/features/catalog/products/ProductsPage.tsx": 69,
     "src/features/catalog/products/panel-price-fill.ts": 1,
     "src/features/catalog/quick-price-edit.ts": 2,
     "src/features/dashboard/DashboardPage.tsx": 35,

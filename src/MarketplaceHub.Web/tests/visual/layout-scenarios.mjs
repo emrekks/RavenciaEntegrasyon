@@ -1,3 +1,5 @@
+import { pickProducts } from './scenarios.mjs'
+
 // The screens the layout check measures (plan §3, page level: 1, 4, 5, 6, 9, 10). `ready` is what must be on screen
 // before measuring; `expect` names the containers the rules must find (a selector that finds nothing is a finding, so
 // a renamed class cannot switch a rule off silently; `desktop: true` when the phone layout has no such part: the
@@ -184,6 +186,8 @@ export const layoutScenarios = [
     // No expectation on the window's parts: under four workers the window was once measured before it drew (flaky K6).
     expect: [],
   },
+  // Ürünler with two cards picked: the selection bar with its group buttons (a wide, a medium and the phone's dock bar).
+  { ...listPage({ name: 'products-selection', path: '/products', table: 'table.rr-ptbl', widths: [1920, 1440, 1262, 1085, 375] }), act: pickProducts },
   {
     name: 'jobs', path: '/jobs',
     ready: ['.jobs-reference-table tbody tr'],
