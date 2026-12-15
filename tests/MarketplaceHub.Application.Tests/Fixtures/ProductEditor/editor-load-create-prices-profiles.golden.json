@@ -602,7 +602,8 @@
         ],
         "SizeChartUrl": "https://cdn.example.test/editor/siyah-beden-tablosu.jpg",
         "FamilyImageUrl": null,
-        "FamilyKey": null
+        "FamilyKey": null,
+        "HighestPrice": null
       }
     },
     {
@@ -1206,7 +1207,8 @@
         ],
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
-        "FamilyKey": null
+        "FamilyKey": null,
+        "HighestPrice": null
       }
     },
     {
@@ -1810,7 +1812,8 @@
         ],
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
-        "FamilyKey": null
+        "FamilyKey": null,
+        "HighestPrice": null
       }
     },
     {
@@ -1965,7 +1968,8 @@
         ],
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
-        "FamilyKey": null
+        "FamilyKey": null,
+        "HighestPrice": null
       }
     },
     {
@@ -2598,7 +2602,8 @@
         ],
         "SizeChartUrl": "https://cdn.example.test/editor/siyah-beden-tablosu.jpg",
         "FamilyImageUrl": null,
-        "FamilyKey": null
+        "FamilyKey": null,
+        "HighestPrice": null
       }
     },
     {
@@ -3202,7 +3207,8 @@
         ],
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
-        "FamilyKey": null
+        "FamilyKey": null,
+        "HighestPrice": null
       }
     },
     {
@@ -3806,7 +3812,8 @@
         ],
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
-        "FamilyKey": null
+        "FamilyKey": null,
+        "HighestPrice": null
       }
     },
     {
@@ -4411,7 +4418,8 @@
         ],
         "SizeChartUrl": "https://cdn.example.test/editor/siyah-beden-tablosu.jpg",
         "FamilyImageUrl": null,
-        "FamilyKey": null
+        "FamilyKey": null,
+        "HighestPrice": null
       }
     },
     {
@@ -5015,7 +5023,8 @@
         ],
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
-        "FamilyKey": null
+        "FamilyKey": null,
+        "HighestPrice": null
       }
     },
     {
@@ -5600,7 +5609,8 @@
         ],
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
-        "FamilyKey": null
+        "FamilyKey": null,
+        "HighestPrice": null
       }
     },
     {
@@ -5840,7 +5850,8 @@
         ],
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
-        "FamilyKey": null
+        "FamilyKey": null,
+        "HighestPrice": null
       }
     },
     {

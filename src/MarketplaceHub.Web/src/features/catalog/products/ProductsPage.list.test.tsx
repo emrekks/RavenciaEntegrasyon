@@ -29,7 +29,8 @@ const listPage = (after: string | null) => ({
       },
       { id: 'v2', sku: 'RYP-1-M', modelCode: 'RYP001', optionSignature: 'Renk:Bej|Beden:M', status: fixture.status, version: 1, onHand: 0, available: 0, options: { Renk: 'Bej', Beden: 'M' }, productId: 'p1' }
     ],
-    primaryImageUrl: '/api/v1/files/product-media/a/content', totalStock: fixture.plain ? 0 : 4, startingPrice: fixture.startingPrice, currency: 'TRY', modelCode: 'RYP001', activePlatforms: fixture.plain ? [] : ['Trendyol'],
+    primaryImageUrl: '/api/v1/files/product-media/a/content', totalStock: fixture.plain ? 0 : 4, startingPrice: fixture.startingPrice,
+    ...(fixture.highestPrice != null ? { highestPrice: fixture.highestPrice } : {}), currency: 'TRY', modelCode: 'RYP001', activePlatforms: fixture.plain ? [] : ['Trendyol'],
     platformStatuses: fixture.plain ? [
       ] : [
       { platform: 'Trendyol', status: 'ACTIVE', matchedVariantCount: 2, variantCount: 2, isChecking: false, platformCode: 'TRENDYOL', missingVariantCount: 0, onSaleVariantCount: 2, offSaleVariantCount: 0, offSaleStockZeroVariantCount: 0 }
@@ -40,7 +41,7 @@ const listPage = (after: string | null) => ({
 })
 const requested: string[] = []
 // The list's total; a test that walks to page 2 raises it so the page is not clamped back to the first.
-const fixture: { totalCount: number; startingPrice: number | null; status: string; plain: boolean } = { totalCount: 2, startingPrice: 450, status: 'ACTIVE', plain: false }
+const fixture: { totalCount: number; startingPrice: number | null; highestPrice: number | null; status: string; plain: boolean } = { totalCount: 2, startingPrice: 450, highestPrice: null, status: 'ACTIVE', plain: false }
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -68,6 +69,7 @@ beforeEach(() => {
   requested.length = 0
   fixture.totalCount = 2
   fixture.startingPrice = 450
+  fixture.highestPrice = null
   fixture.status = 'ACTIVE'
   fixture.plain = false
   container = document.createElement('div')
@@ -161,6 +163,26 @@ describe('ProductsPage on the slim list answer', () => {
     const row = Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!
     const price = row.querySelector('td[data-l="Fiyat"] b')?.textContent ?? ''
     expect(price).toBe('—')
+  })
+
+  it('shows the lowest to the highest sale price of the variants as a range', async () => {
+    fixture.startingPrice = 699
+    fixture.highestPrice = 750
+    await render()
+    const cell = () => Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!.querySelector('td[data-l="Fiyat"]')!
+    expect(cell().querySelector('b')?.textContent).toMatch(/^₺699,00 – ₺750,00$/)
+    expect(cell().querySelector('button')?.getAttribute('aria-label')).toContain('699,00 ile 750,00 lira arası')
+    // The struck list price belongs to one variant: beside a range it is left out.
+    expect(cell().querySelector('small')).toBeNull()
+  })
+
+  it('shows one price when every variant sells at the same price', async () => {
+    fixture.startingPrice = 699
+    fixture.highestPrice = 699
+    await render()
+    const cell = Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!.querySelector('td[data-l="Fiyat"]')!
+    expect(cell.querySelector('b')?.textContent).toMatch(/^₺699,00$/)
+    expect(cell.querySelector('button')?.getAttribute('aria-label')).not.toContain('lira arası')
   })
 
   // The selection bar's group button (a wide bar's; the medium bar's second Diğer is left out).

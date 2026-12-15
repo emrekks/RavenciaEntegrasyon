@@ -39,7 +39,7 @@ function readVariant(item: ListVariant): Variant {
 /** A row of GET /products as the full card type, every member the list left out as the null it stood for. */
 export function readProductListItem(item: ProductListItem): Product {
   return {
-    ...item, brandId: orNull(item.brandId), categoryId: orNull(item.categoryId), primaryImageUrl: orNull(item.primaryImageUrl), startingPrice: orNull(item.startingPrice),
+    ...item, brandId: orNull(item.brandId), categoryId: orNull(item.categoryId), primaryImageUrl: orNull(item.primaryImageUrl), startingPrice: orNull(item.startingPrice), highestPrice: orNull(item.highestPrice),
     modelCode: orNull(item.modelCode), activePlatforms: orNull(item.activePlatforms), attributes: item.attributes ? item.attributes.map(readAttribute) : null,
     options: orNull(item.options), mediaUrls: orNull(item.mediaUrls), familyMediaUrls: orNull(item.familyMediaUrls),
     platformStatuses: item.platformStatuses ? item.platformStatuses.map(status => ({ ...status, offSaleReasonCounts: orNull(status.offSaleReasonCounts), rejectionReason: orNull(status.rejectionReason) })) : null,
