@@ -206,7 +206,7 @@ async function stability({ width, theme }, spec) {
   const { context, page, problems } = await openPage({ path: '/products', width, theme, ready: ['table.rr-ptbl tbody tr'] })
   try {
     const hold = await installWriteHold(page)
-    const states = await runStability(page, { shots: outDir, tag: `k15-${width}-${theme}`, name: spec.name, button: spec.button, hold })
+    const states = await runStability(page, { shots: outDir, tag: `k15-${width}-${theme}`, name: spec.name, button: spec.button, prepare: spec.prepare, hold })
     const { findings, worst } = judgeStability(states, spec.name)
     const scrolls = await page.evaluate(singleScrollCheck)
     stabilityOut.push(`${spec.name}@${width}: ${states.length} durum, en büyük fark ${worst.toFixed(2)} px`)

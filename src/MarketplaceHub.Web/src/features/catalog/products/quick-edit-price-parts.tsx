@@ -91,8 +91,9 @@ export function AdjustNotes({ operation, sale, list, takesListPrice, columnId, i
 }
 
 // One price cell: the read-only price of a marketplace that follows the panel (follow), else the box (or, for both prices,
-// the sale box above the list box; the arrow keys move between the first boxes, Tab reaches the second). A box holding a
-// draft carries the purple frame; Escape puts the saved value back.
+// the sale box above the list box; Tab, Enter and the arrow keys go sale, list, then the next cell, see QuickEditColorRows). A box holding a
+// draft carries the purple frame: of the two prices only the one that changed (rr-mx-changed), each on its own; Escape puts
+// the saved value back.
 export function QuickPriceCell({ fields, where, identity, name, follow, original, draftPair, blocked, error, fallback, onValue, onRevert }: {
   fields: PriceSide[]; where: Record<string, number>; identity: string; name: string
   follow: { title: string; value: (field: PriceSide) => number | null | undefined } | null
@@ -111,8 +112,8 @@ export function QuickPriceCell({ fields, where, identity, name, follow, original
   const fallbackNote = 'Kayıtlı panel fiyatı yok; ürün düzenleyicideki gibi ilk aktif kanal fiyatı gösteriliyor. Değiştirirseniz panel fiyatı olarak kaydedilir.'
   const title = (field: PriceSide) => error || blocked
     || (drafted(field) ? `Kaydedilmedi · kayıtlı ${pair ? (field === 'list' ? 'liste ' : 'satış ') : ''}fiyat: ${original[field] || '—'} · ${identity}` : fallback ? fallbackNote : identity)
-  return <span className={`rr-mx-box${pair ? ' rr-mx-pair' : ''}${fields.some(drafted) ? ' rr-draft' : ''}`}>{fields.map((field, index) =>
-    <QuickPriceInput key={field} {...(index === 0 ? where : {})} className="rr-in rr-num rr-mx-in" aria-invalid={error ? true : undefined} title={title(field)} disabled={!!blocked}
+  return <span className={`rr-mx-box${pair ? ' rr-mx-pair' : fields.some(drafted) ? ' rr-draft' : ''}`}>{fields.map((field, index) =>
+    <QuickPriceInput key={field} {...where} data-ms={pair ? index : undefined} className={`rr-in rr-num rr-mx-in${pair && drafted(field) ? ' rr-mx-changed' : ''}`} aria-invalid={error ? true : undefined} title={title(field)} disabled={!!blocked}
       placeholder={field === 'list' ? 'Liste' : 'Satış'} aria-label={`${name} ${field === 'list' ? 'liste' : 'satış'} fiyatı`} value={current[field]}
       onValue={value => onValue({ ...current, [field]: value })}
       onKeyDown={event => { if (event.key === 'Escape' && draftPair !== undefined) { event.preventDefault(); onRevert() } }} />)}</span>

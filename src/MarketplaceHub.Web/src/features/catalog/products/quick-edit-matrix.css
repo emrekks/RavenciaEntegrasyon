@@ -1,7 +1,7 @@
 /* The quick edit windows' variant list: a value tab strip, then one line per colour with its sizes side by side. */
 :is(main .rr.rr-products, .rr-layer) .rr-mx-tabs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; min-width: 0; }
-/* "Düzenlenen Değer": one dropdown (grouped by marketplace), the Özel Fiyat switch beside it. */
-:is(main .rr.rr-products, .rr-layer) .rr-mx-pickfld { flex: 0 0 240px; min-width: 0; }
+/* "Düzenlenen Değer": one dropdown (grouped by marketplace), the Özel Fiyat switch beside it; as wide as its longest value ("Hepsiburada Satış ve Liste Fiyatı"). */
+:is(main .rr.rr-products, .rr-layer) .rr-mx-pickfld { flex: 0 0 320px; min-width: 0; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-pickfld .pm-select, :is(main .rr.rr-products, .rr-layer) .rr-mx-pickfld .pm-trigger { width: 100%; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-switchrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 36px; min-width: 0; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-trig, :is(main .rr.rr-products, .rr-layer) .rr-mx-opt { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
@@ -34,12 +34,14 @@
 :is(main .rr.rr-products, .rr-layer) .rr-cr-pair:focus-within .rr-cr-size { color: var(--rr-primary); }
 :is(main .rr.rr-products, .rr-layer) .rr-cr-round { border-radius: 50%; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-box { display: block; }
-/* "Satış ve Liste Fiyatı": a cell holds both prices, sale above list. */
+/* "Satış ve Liste Fiyatı": a cell holds both prices, sale above list, each a 36 px box of the column's 88 px; the pair sits in the cell's one
+   rounded shape with the tick, the size and the barcode, and every cell of the row grows by the same second box. */
 :is(main .rr.rr-products, .rr-layer) .rr-mx-pair { display: grid; gap: 4px; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-in { width: 88px; height: 36px; min-height: 0; padding: 0 8px; box-shadow: none; text-align: right; font-variant-numeric: tabular-nums; }
 /* A box holding an unsaved value: a calm 1 px accent border on the input only (the shared 2 px ring is dropped above), inside the cell shape. */
-:is(main .rr.rr-products, .rr-layer) .rr-cr-pair .rr-mx-box.rr-draft > .rr-mx-in { border-color: var(--rv-color-accent, #7c5cff); }
-:is(main .rr.rr-products, .rr-layer) .rr-cr .rr-in[aria-invalid="true"] { border-color: var(--rr-bad); }
+:is(main .rr.rr-products, .rr-layer) .rr-cr-pair .rr-mx-box.rr-draft > .rr-mx-in, :is(main .rr.rr-products, .rr-layer) .rr-cr-pair .rr-mx-box.rr-mx-pair > .rr-mx-in.rr-mx-changed { border-color: var(--rv-color-accent, #7c5cff); }
+/* A refused value is red, changed or not (the second selector outweighs the changed mark above). */
+:is(main .rr.rr-products, .rr-layer) .rr-cr .rr-in[aria-invalid="true"], :is(main .rr.rr-products, .rr-layer) .rr-cr .rr-cr-pair .rr-mx-box > .rr-in.rr-num.rr-mx-in[aria-invalid="true"] { border-color: var(--rr-bad); }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-follow { display: block; width: 88px; color: var(--rr-subtle); line-height: 36px; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {
   :is(main .rr.rr-products, .rr-layer) .rr-mx-pickfld { flex: 1 1 100%; }
@@ -101,6 +103,8 @@
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-body { padding: 12px; }
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-modal .rr-step { padding-inline: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
   :is(main .rr.rr-products, .rr-layer) .rr-mx-pickfld { flex: 1 1 100%; }
+  /* The list's one column is the window's width, never its widest line (a model with many sizes made the head's pill line 450 px wide and the window slid sideways). */
+  :is(main .rr.rr-products, .rr-layer) .rr-cr { grid-template-columns: minmax(0, 1fr); }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-list { border: 0; border-radius: 0; }
   /* The ticks stay in the page (labels toggle them) but are not drawn. */
@@ -119,6 +123,9 @@
   /* Cell: label and box share one grid cell; the label is the prefix inside the box. */
   :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 36px auto; gap: 0; margin: 0; padding: 0; background: none; border: 0; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair > :not(.rr-cr-bc) { grid-area: 1 / 1; }
+  /* Both prices: the field is two boxes high; the size prefix stays in the first (sale) box, the list box under it keeps the same value column. */
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair:has(> .rr-mx-pair) { grid-template-rows: auto auto; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair:has(> .rr-mx-pair) .rr-cr-size { align-self: start; height: 36px; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair > .rr-cr-bc { grid-area: 2 / 1; margin: 0; padding: 2px 2px 0; overflow: hidden; font-size: 10.5px; line-height: 13px; text-align: left;
     text-overflow: ellipsis; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-size { z-index: 1; align-self: stretch; justify-self: start; justify-content: center; width: 38px; min-height: 0; padding: 0; color: var(--rr-muted);
@@ -134,7 +141,7 @@
   :is(main .rr.rr-products, .rr-layer) .rr-cr-band > b { font-size: 12px; font-weight: 500; color: var(--rr-muted); }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-row.rr-cr-hrow { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 2px; overflow-x: auto; background: none; border-block: 0; scrollbar-width: none; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-sizes { display: flex; flex: none; gap: 6px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-hpair { display: flex; flex: none; margin: 0; padding: 0; border: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-hpair { position: relative; display: flex; flex: none; margin: 0; padding: 0; border: 0; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-hpair > span[aria-hidden] { display: none; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-dup { display: none; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow :is(.rr-cr-hcolor, .rr-cr-hpair) label { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 12px; color: var(--rr-ink);
@@ -169,8 +176,13 @@
 @media (min-width: 761px) {
   :is(main .rr.rr-products, .rr-layer) .rr-cr-list { overflow-x: auto; overflow-y: hidden; scroll-padding-left: calc(var(--cr-color, 168px) + 40px); scrollbar-width: thin; scrollbar-color: var(--rv-color-border-strong) transparent; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-list::-webkit-scrollbar-thumb { background-color: var(--rv-color-border-strong); }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row { box-sizing: border-box; grid-template-columns: calc(var(--cr-color, 168px) + 12px) minmax(0, 1fr); min-width: max(100%, var(--cr-total, 0px)); padding-left: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row > :first-child { position: sticky; left: 0; z-index: 2; align-self: stretch; box-sizing: border-box; padding-left: 12px; background: inherit; }
+  /* The 16 px between the colour and the first size belongs to the colour column (11 px) and to the sizes (5 px, where a cell's shape reaches):
+     a cell scrolled to the left goes under the colour column whole, no strip of it shows between the two. The colour column also covers the row's
+     own 8 px above and below, where a ticked cell's shape reaches. */
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-row { box-sizing: border-box; grid-template-columns: calc(var(--cr-color, 168px) + 23px) minmax(0, 1fr); column-gap: 0; min-width: max(100%, var(--cr-total, 0px)); padding-left: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-row > :first-child { position: sticky; left: 0; z-index: 2; align-self: stretch; box-sizing: border-box; margin-block: -8px; padding: 8px 11px 8px 12px; background: inherit; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-row > :nth-child(2) { padding-left: 5px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-hcolor label { white-space: nowrap; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-band > b { position: sticky; left: calc(var(--cr-color, 168px) + 28px); }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-sizes { grid-template-columns: repeat(var(--cr-n, 1), var(--cr-cell, 120px)); }
 }

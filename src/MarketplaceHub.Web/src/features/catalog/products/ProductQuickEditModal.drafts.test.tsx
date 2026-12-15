@@ -358,6 +358,31 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
     expect(panelWrites()).toEqual([['/variants/v1/default-prices', 900, 725], ['/variants/v2/default-prices', 900, 725]])
   })
 
+  it('in a two-price cell only the changed box is marked, and the keys go sale, list, then the next cell; Enter in either box never applies step 2', async () => {
+    await render('price', [], [priced])
+    await pickValue('Panel', 'Satış ve Liste')
+    await type(box('SKU-1', 'liste'), '650')
+    expect([box('SKU-1', 'satış'), box('SKU-1', 'liste'), box('SKU-2', 'liste')].map(input => input.classList.contains('rr-mx-changed'))).toEqual([false, true, false])
+    await type(box('SKU-2', 'satış'), '300')
+    expect([box('SKU-2', 'satış'), box('SKU-2', 'liste')].map(input => input.classList.contains('rr-mx-changed'))).toEqual([true, false])
+    await type(stepField('Satış Fiyatı (₺)'), '725')
+    const press = async (input: HTMLInputElement, key: string) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      await act(async () => { input.focus(); input.setSelectionRange(key === 'ArrowLeft' ? 0 : input.value.length, key === 'ArrowLeft' ? 0 : input.value.length); input.dispatchEvent(event) })
+      return { prevented: event.defaultPrevented, focus: document.activeElement?.getAttribute('aria-label') }
+    }
+    expect(await press(box('SKU-1', 'satış'), 'ArrowDown')).toEqual({ prevented: true, focus: 'SKU-1 Panel Fiyatı liste fiyatı' })
+    expect(await press(box('SKU-1', 'satış'), 'Enter')).toEqual({ prevented: true, focus: 'SKU-1 Panel Fiyatı liste fiyatı' })
+    // The last box of the last colour: Enter is still taken (the window's form is not submitted), the cursor stays.
+    expect(await press(box('SKU-1', 'liste'), 'Enter')).toEqual({ prevented: true, focus: 'SKU-1 Panel Fiyatı liste fiyatı' })
+    expect(await press(box('SKU-1', 'liste'), 'ArrowUp')).toEqual({ prevented: true, focus: 'SKU-1 Panel Fiyatı satış fiyatı' })
+    expect(await press(box('SKU-1', 'liste'), 'ArrowRight')).toEqual({ prevented: true, focus: 'SKU-2 Panel Fiyatı liste fiyatı' })
+    expect(await press(box('SKU-2', 'satış'), 'ArrowLeft')).toEqual({ prevented: true, focus: 'SKU-1 Panel Fiyatı satış fiyatı' })
+    // Step 2's 725 was not applied (the focused box shows its number as typed).
+    expect([box('SKU-1', 'satış').value, box('SKU-2', 'liste').value]).toEqual(['450', '520,00'])
+    expect(bar()?.textContent).toContain('2 Değişiklik')
+  })
+
   it('a field left empty leaves that price as it is; the list-not-below-sale check still holds', async () => {
     await render('price', [], [priced])
     await pickValue('Panel', 'Satış ve Liste')
