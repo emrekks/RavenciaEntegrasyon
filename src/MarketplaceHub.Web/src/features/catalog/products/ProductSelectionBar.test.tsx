@@ -13,6 +13,7 @@ function contextFixture(overrides: Partial<BulkContext> = {}): BulkContext {
     activate: { targets: 1, already: 1, drafts: 0 },
     archive: { targets: 1, already: 1, drafts: 0 },
     deleteDenied: false,
+    tagCards: [],
     open: { publish: vi.fn(), update: vi.fn(), resendStock: vi.fn(), compare: vi.fn(), editPrice: vi.fn(), editStock: vi.fn(), assignField: vi.fn(), activate: vi.fn(), archive: vi.fn(), remove: vi.fn() },
     ...overrides
   }
@@ -42,11 +43,11 @@ const labels = () => items().map(button => button.querySelector('b')?.textConten
 const key = (target: Element, name: string) => act(() => { target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })) })
 
 describe('the selection bar', () => {
-  it('shows the four group buttons, each a menu button', () => {
+  it('shows the five group buttons, each a menu button (Etiket opens its tag list, a dialog)', () => {
     draw(<ProductSelectionGroups context={contextFixture()} />)
-    expect(wideTriggers().map(button => button.textContent)).toEqual(['Düzenle', 'Pazaryeri', 'Durum', 'Diğer'])
+    expect(wideTriggers().map(button => button.textContent)).toEqual(['Düzenle', 'Pazaryeri', 'Etiket', 'Durum', 'Diğer'])
     for (const button of wideTriggers()) {
-      expect(button.getAttribute('aria-haspopup')).toBe('menu')
+      expect(button.getAttribute('aria-haspopup')).toBe(button.textContent === 'Etiket' ? 'dialog' : 'menu')
       expect(button.getAttribute('aria-expanded')).toBe('false')
     }
     expect(items()).toHaveLength(0)
@@ -117,11 +118,13 @@ describe('the selection bar', () => {
     draw(<ProductSelectionGroups context={contextFixture()} />)
     const anchors = Array.from(container.querySelectorAll('.pbulk-anchor'))
     expect(anchors.map(anchor => [anchor.querySelector('.pbulk-trigger')?.textContent, anchor.classList.contains('pbulk-wide') ? 'wide' : anchor.classList.contains('pbulk-medium') ? 'medium' : 'always'])).toEqual([
-      ['Düzenle', 'always'], ['Pazaryeri', 'always'], ['Durum', 'wide'], ['Diğer', 'wide'], ['Diğer', 'medium']
+      ['Düzenle', 'always'], ['Pazaryeri', 'always'], ['Etiket', 'wide'], ['Durum', 'wide'], ['Diğer', 'wide'], ['Diğer', 'medium']
     ])
     act(() => container.querySelector<HTMLButtonElement>('.pbulk-medium > .pbulk-trigger')!.click())
-    expect(Array.from(container.querySelectorAll('.pbulk-title')).map(title => title.textContent)).toEqual(['Durum', 'Diğer'])
-    expect(labels()).toEqual(['Satışa Aç', 'Satışa Kapat', 'Seçili Ürünleri Sil'])
+    expect(Array.from(container.querySelectorAll('.pbulk-title')).map(title => title.textContent)).toEqual(['Etiket', 'Durum', 'Diğer'])
+    expect(labels()).toEqual(['Etiketler', 'Satışa Aç', 'Satışa Kapat', 'Seçili Ürünleri Sil'])
+    // Etiketler is a panel item: it stays in the menu's place (the list comes back with the panel's own close).
+    expect(item('Etiketler').getAttribute('aria-haspopup')).toBe('dialog')
   })
 
   it('opens from the keyboard, walks the enabled items with the arrows and gives the focus back on Escape', () => {
@@ -171,7 +174,7 @@ describe('the selection bar on a phone', () => {
     expect(container.contains(sheet())).toBe(false)
     expect(sheet()!.classList.contains('rr-anchor')).toBe(true)
     expect(sheet()!.querySelector(':scope > .rr-menu[role="menu"]')).not.toBeNull()
-    expect(Array.from(sheet()!.querySelectorAll('.pbulk-title')).map(title => title.textContent)).toEqual(['Düzenle', 'Pazaryeri', 'Durum', 'Diğer'])
+    expect(Array.from(sheet()!.querySelectorAll('.pbulk-title')).map(title => title.textContent)).toEqual(['Düzenle', 'Pazaryeri', 'Etiket', 'Durum', 'Diğer'])
     const sheetItems = Array.from(sheet()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
     expect(sheetItems.map(button => button.querySelector('b')?.textContent)).toEqual(bulkActions.map(action => action.label))
     expect(document.activeElement).toBe(sheetItems[0])
@@ -195,8 +198,11 @@ describe('the selection bar on a phone', () => {
   })
 })
 
-// The tag group (codex/urun-etiket) will be one group and its actions in bulk-actions.ts; a searchable list is a panel.
+// A searchable list is a panel (the registry's own Etiket group is one: BulkTagPanel.test.tsx). These draw a stand-in panel
+// in the registry's place, so the bar's two ways of opening one are pinned apart from the tag list itself.
 describe('a group that opens a panel', () => {
+  const otherActions = bulkActions.filter(action => action.group !== 'tags')
+  const otherGroups = bulkGroups.filter(group => group.id !== 'tags')
   function TagPanel({ context, close, back }: BulkPanelProps) {
     return <div><span>{context.ids.length} ürün</span><button type="button" onClick={back}>Geri</button><button type="button" onClick={close}>Kapat</button></div>
   }
@@ -204,7 +210,7 @@ describe('a group that opens a panel', () => {
 
   it('opens the panel straight from the group button when it is the group\'s only action', () => {
     const tags: BulkAction = { id: 'tags.edit', group: 'tags', label: 'Etiketler', description: 'Etiket ekle veya çıkar', icon: 'price', order: 10, availability: () => ({ enabled: true }), panel: TagPanel }
-    draw(<ProductSelectionGroups context={contextFixture()} actions={[...bulkActions, tags]} groups={[...bulkGroups, tagGroup]} />)
+    draw(<ProductSelectionGroups context={contextFixture()} actions={[...otherActions, tags]} groups={[...otherGroups, tagGroup]} />)
     expect(wideTriggers().map(button => button.textContent)).toEqual(['Düzenle', 'Pazaryeri', 'Etiket', 'Durum', 'Diğer'])
     expect(trigger('Etiket').getAttribute('aria-haspopup')).toBe('dialog')
     act(() => trigger('Etiket').click())
@@ -216,7 +222,7 @@ describe('a group that opens a panel', () => {
   it('shows a panel item\'s panel in place of the list and comes back to the list', () => {
     const assign: BulkAction = { id: 'tags.assign', group: 'tags', label: 'Etiket Ata', description: 'Seçili ürünlere etiket ekle', icon: 'price', order: 10, availability: () => ({ enabled: true }), panel: TagPanel }
     const remove: BulkAction = { ...assign, id: 'tags.remove', label: 'Etiket Kaldır', description: 'Seçili ürünlerden etiket çıkar', order: 20 }
-    draw(<ProductSelectionGroups context={contextFixture()} actions={[...bulkActions, assign, remove]} groups={[...bulkGroups, tagGroup]} />)
+    draw(<ProductSelectionGroups context={contextFixture()} actions={[...otherActions, assign, remove]} groups={[...otherGroups, tagGroup]} />)
     act(() => trigger('Etiket').click())
     expect(labels()).toEqual(['Etiket Ata', 'Etiket Kaldır'])
     act(() => item('Etiket Ata').click())

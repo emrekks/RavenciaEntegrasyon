@@ -198,6 +198,18 @@ const products = [
   })
 ]
 
+// Ürün etiketleri: the tenant's tags and the rows that carry them (the trench coat's two colours share their model's tags; its
+// three tags show two chips and "+1").
+const productTags = [
+  { id: 'tag-penye', name: 'Penye Bluz', modelCount: 2, updatedAt: '2026-10-19T10:00:00+03:00' },
+  { id: 'tag-yaz', name: 'Yazlık Koleksiyon 2027', modelCount: 2, updatedAt: '2026-10-19T10:00:00+03:00' },
+  { id: 'tag-indirim', name: 'İndirim', modelCount: 1, updatedAt: '2026-10-19T10:00:00+03:00' },
+  { id: 'tag-kis', name: 'Kış Sezonu', modelCount: 0, updatedAt: '2026-10-19T10:00:00+03:00' }
+]
+const tagOf = id => productTags.find(tag => tag.id === id)
+const rowTags = { p1: ['tag-penye', 'tag-yaz', 'tag-indirim'], p1b: ['tag-penye', 'tag-yaz', 'tag-indirim'], p2: ['tag-yaz'], p3: ['tag-penye'] }
+for (const item of products) item.tags = rowTags[item.id]?.map(id => ({ id, name: tagOf(id).name })) ?? null
+
 // Low stock: at least half of a colour's variants are sold out (as the panel describes it).
 const isLowStock = item => item.variants.filter(entry => entry.onHand <= 0).length * 2 >= item.variants.length && item.status !== 'ARCHIVED'
 
@@ -209,7 +221,10 @@ function productPage({ url }) {
   const platform = (params.get('platform') ?? '').split(':')[0]
   const limit = Number(params.get('limit') ?? 20)
   const offset = Number(params.get('after') ?? 0)
-  const matching = products.filter(item =>
+  const tagIds = (params.get('tags') ?? '').split(',').filter(Boolean)
+  const tagMatch = (item, id) => (item.tags ?? []).some(tag => tag.id === id)
+  const tagged = item => !tagIds.length || (params.get('tagMatch') === 'all' ? tagIds.every(id => tagMatch(item, id)) : tagIds.some(id => tagMatch(item, id)))
+  const matching = products.filter(item => tagged(item) &&
     (!search || [item.title, item.modelCode, ...item.variants.map(entry => entry.sku)].join(' ').toLocaleLowerCase('tr-TR').includes(search))
     && (!status || item.status === status)
     && (!platform || item.platformStatuses.some(row => row.platformCode === platform))
@@ -538,6 +553,7 @@ export const catalog = [
   // Products
   ['GET /products', productPage],
   ['GET /products/summary', productSummary],
+  ['GET /catalog/product-tags', { items: productTags }],
   ['^/products/([^/]+)/publication-status/([^/]+)$', publicationStatus],
   ['^/products/([^/]+)/listing-profiles/([^/]+)$', ({ match }) => ({ id: `lp-${match[1]}-${match[2]}`, version: 2 })],
   ['^/products/([^/]+)$', ({ match }) => products.find(item => item.id === decodeURIComponent(match[1])) ?? products[0]],

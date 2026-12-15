@@ -1,0 +1,23 @@
+/* Ürün etiketleri: the chips of a products list row, the Etiket Ata popover, the Etiket filter and Etiketleri Yönet. */
+@layer features {
+  /* A row's chips: one line under the model code that never wraps; the chips shrink and end in "…", "+N" stays whole. */
+  .ptag-anchor { display: flex; min-width: 0; max-width: 100%; margin-top: 3px; }
+  .ptag-row { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-width: 0; max-width: 100%; overflow: hidden; }
+  .ptag-trigger { height: 22px; min-height: 0; margin: 0; padding: 0 2px; color: var(--rr-muted); background: none; border: 1px solid transparent; border-radius: 7px; cursor: pointer; font: inherit; }
+  .ptag-trigger:hover, .ptag-trigger.ptag-open { background: var(--rv-hover, var(--rr-soft)); border-color: var(--rr-line); }
+  .ptag-trigger:focus-visible { outline: 2px solid var(--rr-violet); outline-offset: 1px; }
+  .ptag-trigger.ptag-empty { width: 22px; justify-content: center; padding: 0; color: var(--rr-subtle); }
+  .ptag-chip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 120px; height: 18px; padding: 0 7px; overflow: hidden; color: var(--rr-violet); font-size: 11.5px; font-weight: 600; line-height: 18px;
+    white-space: nowrap; text-overflow: ellipsis; background: color-mix(in srgb, var(--rr-primary) 12%, transparent); border-radius: 7px; }
+  .ptag-chip.ptag-more { flex: none; color: var(--rr-muted); background: var(--rr-soft); }
+
+  /* The panel head's "Bu Etikete Sahip Tüm Ürünleri Seç" link stays on the count line. */
+  .ptag-selall { height: auto; min-height: 0; margin-left: 8px; padding: 0; vertical-align: baseline; }
+
+
+  /* Phones: the row's tag button is a 28 px touch target. */
+  @media (max-width: 768px) {
+    .ptag-trigger { height: 28px; }
+    .ptag-trigger.ptag-empty { width: 28px; }
+  }
+}

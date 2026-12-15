@@ -126,9 +126,11 @@ ProductMedia|catalog.product_media|tenant|
 ProductModel|catalog.product_models|tenant|
 ProductModelAttribute|catalog.product_model_attributes|tenant|
 ProductModelSizeChart|catalog.product_model_size_charts|tenant|
+ProductModelTag|catalog.product_model_tags|tenant|
 ProductOption|catalog.product_options|tenant|
 ProductOptionValue|catalog.product_option_values|tenant|
 ProductSizeChart|catalog.product_size_charts|tenant|
+ProductTag|catalog.product_tags|tenant|
 ProductVariant|catalog.product_variants|tenant|
 PromotionOfferFile|catalog.promotion_offer_files|tenant|
 ReconciliationCatch|integration.reconciliation_catches|tenant|

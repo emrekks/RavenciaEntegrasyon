@@ -7,8 +7,10 @@
 // panel of its own in place of the menu (`panel`: a component that gets the selection and a close/back, for a searchable
 // list such as tag assignment). A group whose only action has a panel opens that panel straight from its button.
 import type { ComponentType } from 'react'
+import { BulkTagPanel } from './BulkTagPanel'
+import type { TagCard } from './product-tags'
 
-export type BulkGroupId = 'edit' | 'marketplace' | 'status' | 'more' | (string & {})
+export type BulkGroupId = 'edit' | 'marketplace' | 'tags' | 'status' | 'more' | (string & {})
 export type BulkIcon = 'price' | 'stock' | 'doc' | 'export' | 'refresh' | 'search' | 'on' | 'off' | 'trash' | 'edit' | 'check' | 'box' | 'upload' | 'download'
 
 // What the bar knows about the selection, and the page's handlers it may call. The handlers are the page's own closures
@@ -26,6 +28,9 @@ export type BulkSelection = {
   archive: { targets: number; already: number; drafts: number }
   // Deleting for good is the owner's and administrators'; other roles may delete plain drafts only.
   deleteDenied: boolean
+  // The selected records the list holds, with their model and tags: Etiketler starts its ticks from them (a tag only some
+  // rows carry is mixed).
+  tagCards: readonly TagCard[]
 }
 export type BulkHandlers = {
   publish: () => void
@@ -69,6 +74,7 @@ export const bulkMediumButtons = 2
 export const bulkGroups: readonly BulkGroup[] = [
   { id: 'edit', label: 'Düzenle', order: 10 },
   { id: 'marketplace', label: 'Pazaryeri', order: 20 },
+  { id: 'tags', label: 'Etiket', order: 25 },
   { id: 'status', label: 'Durum', order: 30 },
   { id: 'more', label: 'Diğer', order: 90 },
 ]
@@ -123,6 +129,11 @@ export const bulkActions: readonly BulkAction[] = [
   {
     id: 'marketplace.compare', group: 'marketplace', label: 'Karşılaştır', description: 'Seçili modelleri pazaryerindeki ilanlarla karşılaştır', icon: 'search',
     order: 40, separated: true, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler karşılaştırabilir.'), run: context => context.open.compare()
+  },
+  // Etiket: the group's only action is a panel, so the Etiket button opens the tag list itself (panel data only).
+  {
+    id: 'tags.edit', group: 'tags', label: 'Etiketler', description: 'Seçili ürünlere etiket ekle veya çıkar', icon: 'price', order: 10,
+    availability: always, panel: BulkTagPanel
   },
   // Durum: each asks in its confirmation window first; the item already says how many records it changes.
   {

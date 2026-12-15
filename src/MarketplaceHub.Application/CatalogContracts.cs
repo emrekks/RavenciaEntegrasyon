@@ -175,6 +175,8 @@ public sealed record ProductView(
     // The products list only: the highest positive sale price over the card's variants (StartingPrice is the lowest), so the
     // list shows the model's price range; null when no variant has a price.
     public decimal? HighestPrice { get; init; }
+    // The products list only: the tags of the card's model (product_model_tags), by name; null elsewhere and without one.
+    public IReadOnlyList<ProductTagChipView>? Tags { get; init; }
 }
 public sealed record ProductFamilyGalleryView(Guid ProductId, IReadOnlyList<string> MediaUrls, IReadOnlyList<string> VariantMediaUrls, string? SizeChartUrl);
 public sealed record ProductFamilyMediaView(string Url, IReadOnlyList<Guid> MediaIds, IReadOnlyList<string> SourceProductTitles);
@@ -363,7 +365,8 @@ public interface ICatalogService
     Task<ServiceResult<IReadOnlyList<Guid>>> UsedAttributeValueIdsAsync(Guid tenantId, Guid attributeId, CancellationToken cancellationToken);
     Task<ServiceResult<IReadOnlyList<CategoryAttributeRequirementView>>> GetRequirementsAsync(Guid tenantId, Guid categoryId, CancellationToken cancellationToken);
     Task<ServiceResult<IReadOnlyList<AttributeRequirementCommand>>> ReplaceRequirementsAsync(Guid tenantId, Guid categoryId, long expectedVersion, IReadOnlyList<AttributeRequirementCommand> requirements, CancellationToken cancellationToken);
-    Task<PageResult<ProductView>> ListProductsAsync(Guid tenantId, int limit, string? after, string? status, string? search, string? platform, string? stock, string? sort, CancellationToken cancellationToken);
+    // tags: the Ürün etiketleri filter (ProductTagFilter); null lists as before.
+    Task<PageResult<ProductView>> ListProductsAsync(Guid tenantId, int limit, string? after, string? status, string? search, string? platform, string? stock, string? sort, CancellationToken cancellationToken, ProductTagFilter? tags = null);
     Task<ProductSummaryView> ProductSummaryAsync(Guid tenantId, CancellationToken cancellationToken);
     // actorUserId and correlationId name who made the change in Ürün Hareketleri (product_change_entries).
     Task<ServiceResult<BulkProductStatusResult>> BulkSetStatusAsync(Guid tenantId, BulkProductStatusCommand command, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null);

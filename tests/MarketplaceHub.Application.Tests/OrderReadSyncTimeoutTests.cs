@@ -23,7 +23,7 @@ public sealed class OrderReadSyncTimeoutTests
     [InlineData(MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation)]
     public void OrderReadJobs_UseBoundedExecution(string jobType)
     {
-        Assert.True(MarketplaceHub.Worker.Worker.IsOrderReadSyncJob(jobType));
+        Assert.True(MarketplaceHub.Worker.LeasedJobRunner.IsOrderReadSyncJob(jobType));
     }
 
     [Theory]
@@ -32,8 +32,8 @@ public sealed class OrderReadSyncTimeoutTests
     [InlineData(MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation)]
     public void InvoiceReadJobs_UseTheirLongerBoundedExecution(string jobType)
     {
-        Assert.True(MarketplaceHub.Worker.Worker.IsOrderInvoiceReconciliationJob(jobType));
-        Assert.True(MarketplaceHub.Worker.Worker.StopLeaseHeartbeatOnExecutionTimeout(jobType));
+        Assert.True(MarketplaceHub.Worker.LeasedJobRunner.IsOrderInvoiceReconciliationJob(jobType));
+        Assert.True(MarketplaceHub.Worker.LeasedJobRunner.StopLeaseHeartbeatOnExecutionTimeout(jobType));
     }
 
     [Theory]
@@ -43,13 +43,13 @@ public sealed class OrderReadSyncTimeoutTests
     [InlineData(MarketplaceJobTypes.OrderInvoiceReconciliation)]
     public void TimedOutOrderReadJobs_LeaveTimeForTheNextRead(string jobType)
     {
-        Assert.Equal(TimeSpan.FromMinutes(3), MarketplaceHub.Worker.Worker.RetryDelayAfterOrderReadTimeout(jobType));
+        Assert.Equal(TimeSpan.FromMinutes(3), MarketplaceHub.Worker.LeasedJobRunner.RetryDelayAfterOrderReadTimeout(jobType));
     }
 
     [Fact]
     public void TimedOutWriteJobs_DoNotReceiveOrderReadBackoff()
     {
-        Assert.Null(MarketplaceHub.Worker.Worker.RetryDelayAfterOrderReadTimeout(MarketplaceJobTypes.StageTestOrder));
+        Assert.Null(MarketplaceHub.Worker.LeasedJobRunner.RetryDelayAfterOrderReadTimeout(MarketplaceJobTypes.StageTestOrder));
     }
 
     [Theory]
@@ -58,7 +58,7 @@ public sealed class OrderReadSyncTimeoutTests
     [InlineData(MarketplaceJobTypes.ReturnAction)]
     public void MarketplaceWriteJobs_AreNotOrderReadTimeoutJobs(string jobType)
     {
-        Assert.False(MarketplaceHub.Worker.Worker.IsOrderReadSyncJob(jobType));
-        Assert.False(MarketplaceHub.Worker.Worker.StopLeaseHeartbeatOnExecutionTimeout(jobType));
+        Assert.False(MarketplaceHub.Worker.LeasedJobRunner.IsOrderReadSyncJob(jobType));
+        Assert.False(MarketplaceHub.Worker.LeasedJobRunner.StopLeaseHeartbeatOnExecutionTimeout(jobType));
     }
 }

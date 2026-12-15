@@ -6,7 +6,7 @@ using Npgsql;
 namespace MarketplaceHub.Worker;
 
 // How the worker hands a leased job to its runner and reads a runner's exception as a job result, moved out of Worker unchanged
-// (class split W2). Worker.ExecuteLeasedJobAsync calls it directly.
+// (class split W2). LeasedJobRunner.ExecuteLeasedJobAsync calls it directly.
 internal static class WorkerJobDispatch
 {
     private static readonly string[] ConnectionFaultMessages =

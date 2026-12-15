@@ -10,7 +10,17 @@ Three tools for changing the panel's CSS without being able to sign in to the li
   `!important`, media, load order of the shared chunk, the entry bundle, the tablet/phone sheets and each lazily loaded chunk). It
   compares a git revision with the working tree and reports every declaration that appeared or disappeared and every
   pair of competing declarations whose winner changed. It covers what the capture cannot reach: hover and focus
-  states, closed windows, screens without fixtures.
+  states, closed windows, screens without fixtures. Two declarations compete unless something proves they never meet
+  on one element at one moment: their media ranges (`cascade-selector.mjs`), their subjects (`:is()` read branch by
+  branch, ids, attribute values, exclusive states, a `:not()` the other side fulfils, pseudo-elements), or the element
+  types and element expressions the TSX gives each class (`cascade-markup.mjs`: every source of a class's text is
+  followed to the className it lands on, per caller of a component; one source it cannot follow leaves the class
+  unknown, and an unknown class meets every element and every other class). Two different classes compete unless no
+  element expression can carry both. `npm run check:cascade-oracle` (`--only <scenario prefixes>`, `--widths 390`; the
+  full run is about 70 min and needs a fresh `npm run build`) checks the markup facts on every element of every
+  style-snapshot screen and width (each class on an allowed tag, never a dead class, every two classes of one element
+  allowed together) and every selector pair called apart by them; it must report 0 contradictions after a change to
+  `cascade-markup.mjs`. `classElementTypes(...).why(name)` tells why a class is unknown.
 - **Style snapshot** (`npm run test:styles`, `npm run compare:styles`) is the same capture reduced to what a CSS refactor must keep:
   a sorted flat file per screen state and width (`element path TAB property TAB value`, every computed property of every
   element, `::before`/`::after` where they draw, the class attribute and the box), named hover, focus, theme, picker and

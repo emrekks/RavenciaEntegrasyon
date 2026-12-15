@@ -299,8 +299,8 @@ public sealed class QuotaAwareWorkTests
         Assert.Equal(0.5, clamped.BackgroundShares.Single(share => share.Name == "TrendyolFinance").Share);
 
         var shipped = new ConfigurationBuilder().AddJsonFile(Path.Combine(AppContext.BaseDirectory, "ShippedSettings", "worker.appsettings.json")).Build();
-        Assert.NotNull(NewWorker(shipped).QuotaParkNow(Start));
-        Assert.Null(NewWorker(Config(("Worker:QuotaAwareWork:Enabled", "false"))).QuotaParkNow(Start));
+        Assert.NotNull(NewWorkerParts(shipped).Lanes.QuotaParkNow(Start));
+        Assert.Null(NewWorkerParts(Config(("Worker:QuotaAwareWork:Enabled", "false"))).Lanes.QuotaParkNow(Start));
     }
 
     // Off, the wait is the earlier loop: every waiter asks the database itself (no line is kept).
@@ -367,26 +367,26 @@ public sealed class QuotaAwareWorkTests
                 TimeSpan.Zero, JobPriorityPolicy.Realtime, "orders", DateTimeOffset.UtcNow, trigger);
 
             var parks = new ParkingLeases(_ => true);
-            var worker = WorkerWith(parks, lines, pressure);
-            await worker.ExecuteLeasedJobAsync(Read(Guid.NewGuid()), CancellationToken.None);
+            var runner = RunnerWith(parks, lines, pressure);
+            await runner.ExecuteLeasedJobAsync(Read(Guid.NewGuid()), CancellationToken.None);
             Assert.Equal(1, parks.Parked);
             Assert.Equal(0, parks.Processed);
             Assert.Empty(parks.Completed);
 
             var failing = new ParkingLeases(_ => throw new TimeoutException("the hand-back's commit timed out"));
-            await WorkerWith(failing, lines, pressure).ExecuteLeasedJobAsync(Read(Guid.NewGuid()), CancellationToken.None);
+            await RunnerWith(failing, lines, pressure).ExecuteLeasedJobAsync(Read(Guid.NewGuid()), CancellationToken.None);
             Assert.Equal(1, failing.Parked);
             Assert.Equal(0, failing.Processed);
             Assert.Empty(failing.Completed);
 
             var user = new ParkingLeases(_ => true);
-            await WorkerWith(user, lines, pressure).ExecuteLeasedJobAsync(Read(Guid.NewGuid(), "user"), CancellationToken.None);
+            await RunnerWith(user, lines, pressure).ExecuteLeasedJobAsync(Read(Guid.NewGuid(), "user"), CancellationToken.None);
             Assert.Equal(0, user.Parked);
             Assert.Equal(1, user.Processed);
 
             var again = Guid.NewGuid();
             for (var round = 0; round <= QuotaParkDecision.MaximumParksPerJob; round++)
-                await worker.ExecuteLeasedJobAsync(Read(again), CancellationToken.None);
+                await runner.ExecuteLeasedJobAsync(Read(again), CancellationToken.None);
             Assert.Equal(1 + QuotaParkDecision.MaximumParksPerJob, parks.Parked);
             Assert.Equal(1, parks.Processed);
         }
@@ -420,17 +420,17 @@ public sealed class QuotaAwareWorkTests
         }
     }
 
-    private static MarketplaceHub.Worker.Worker WorkerWith(ParkingLeases leases, QuotaLines lines, QuotaPressure pressure)
+    private static MarketplaceHub.Worker.LeasedJobRunner RunnerWith(ParkingLeases leases, QuotaLines lines, QuotaPressure pressure)
     {
         var services = new ServiceCollection()
             .AddSingleton<IJobLeaseService>(leases)
             .AddSingleton<IMarketplaceJobProcessor>(leases)
             .BuildServiceProvider();
-        var worker = WorkerGraph.Create(services.GetRequiredService<IServiceScopeFactory>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceHub.Worker.Worker>.Instance,
+        var parts = WorkerGraph.CreateParts(services.GetRequiredService<IServiceScopeFactory>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceHub.Worker.Worker>.Instance,
             Config(("Worker:QuotaAwareWork:Enabled", "true")), null!);
-        worker.QuotaLinesForPark = lines;
-        worker.QuotaPressureForPark = pressure;
-        return worker;
+        parts.Lanes.QuotaLinesForPark = lines;
+        parts.Lanes.QuotaPressureForPark = pressure;
+        return parts.Runner;
     }
 
     // A lease service whose hand-back answers park(job) and a processor that counts its runs.
@@ -474,8 +474,10 @@ public sealed class QuotaAwareWorkTests
         public override DateTimeOffset GetUtcNow() => now;
     }
 
-    internal static MarketplaceHub.Worker.Worker NewWorker(IConfiguration configuration) =>
-        WorkerGraph.Create(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+    internal static MarketplaceHub.Worker.Worker NewWorker(IConfiguration configuration) => NewWorkerParts(configuration).Worker;
+
+    internal static WorkerGraph.Parts NewWorkerParts(IConfiguration configuration) =>
+        WorkerGraph.CreateParts(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceHub.Worker.Worker>.Instance, configuration, null!);
 
     private static IConfiguration Config(params (string Key, string Value)[] values) =>

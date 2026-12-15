@@ -12,7 +12,7 @@ public sealed class ProductCatalogSyncLaneTests
     [InlineData(MarketplaceJobTypes.HepsiburadaProductSync)]
     public void ProductCatalogSyncJobsHaveAnIndependentWorkerLane(string jobType)
     {
-        Assert.True(MarketplaceHub.Worker.Worker.IsProductCatalogSyncJob(jobType));
+        Assert.True(MarketplaceHub.Worker.LeasedJobRunner.IsProductCatalogSyncJob(jobType));
     }
 
     [Theory]
@@ -26,7 +26,7 @@ public sealed class ProductCatalogSyncLaneTests
         if (configured is not null) values["Worker:LaneSlots:hot"] = configured;
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
-        Assert.Equal(expected, MarketplaceHub.Worker.Worker.LaneSlots(configuration, "hot", 3));
+        Assert.Equal(expected, MarketplaceHub.Worker.LaneRuntime.LaneSlots(configuration, "hot", 3));
     }
 
     [Theory]
@@ -35,6 +35,6 @@ public sealed class ProductCatalogSyncLaneTests
     [InlineData(MarketplaceJobTypes.ProductCreate)]
     public void NonCatalogJobsDoNotUseTheProductCatalogLane(string jobType)
     {
-        Assert.False(MarketplaceHub.Worker.Worker.IsProductCatalogSyncJob(jobType));
+        Assert.False(MarketplaceHub.Worker.LeasedJobRunner.IsProductCatalogSyncJob(jobType));
     }
 }
