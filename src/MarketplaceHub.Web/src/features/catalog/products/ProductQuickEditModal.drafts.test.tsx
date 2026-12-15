@@ -13,6 +13,7 @@ import { hubApi } from '../../../shared/api'
 import { ProductQuickEditModal } from './ProductQuickEditModal'
 import type { Product } from '../shared'
 import { testProduct, testVariant, testVariantPlatformStatus } from '../../../test/product'
+import { answerPriceWrites, priceWritesPath } from '../../../test/price-writes'
 
 // Typing in the quick edit table makes drafts only (owner, 18 Nov 2026): no request goes out until Kaydet is pressed and
 // confirmed; Tümüne Uygula fills drafts too; Vazgeç and Esc put the saved values back; closing asks first.
@@ -56,6 +57,8 @@ let container: HTMLDivElement
 let root: Root
 let closed = 0
 const sent: Array<{ path: string; method?: string; body: { onHand?: number; expectedOnHand?: number } }> = []
+// The price saves of a Kaydet: one POST /variants/price-writes each (its single writes are recorded in sent / calls).
+const batches: Array<{ key?: string; cells: number }> = []
 
 async function render(mode: 'stock' | 'price' = 'stock', connections: unknown[] = [], products: Product[] = [product]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -96,9 +99,15 @@ beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   closed = 0
   sent.length = 0
-  vi.mocked(hubApi).mockImplementation(async (path: string, init?: RequestInit) => {
+  batches.length = 0
+  const single = async (path: string, init?: RequestInit) => {
     sent.push({ path, method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : {} })
     return {} as never
+  }
+  vi.mocked(hubApi).mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path !== priceWritesPath) return single(path, init)
+    batches.push({ key: (init?.headers as Record<string, string> | undefined)?.['Idempotency-Key'], cells: JSON.parse(String(init?.body)).cells.length })
+    return answerPriceWrites(init, single) as never
   })
   container = document.createElement('div')
   document.body.append(container)
@@ -215,6 +224,18 @@ describe('ProductQuickEditModal drafts', () => {
     expect(bar()?.textContent).toContain('1 fiyat hücresi değişecek')
     await click(barButton('Onayla ve Kaydet'))
     expect(sent.some(call => call.path.endsWith('/default-prices') && call.method === 'PATCH')).toBe(true)
+    expect(batches).toEqual([{ key: expect.stringMatching(/^quick-edit-prices:/), cells: 1 }])
+  })
+
+  it('a double click on Onayla ve Kaydet saves once', async () => {
+    await render('price')
+    const sale = document.body.querySelector<HTMLInputElement>('input[aria-label^="SKU-1"][aria-label$="satış fiyatı"]')!
+    await type(sale, '460')
+    await click(barButton('Kaydet'))
+    const confirm = barButton('Onayla ve Kaydet')
+    await act(async () => { confirm.click(); confirm.click() })
+    expect(batches).toHaveLength(1)
+    expect(sent.filter(call => call.path.endsWith('/default-prices'))).toHaveLength(1)
   })
 
   it('the Özel Fiyat switch is a draft too: saved only with Kaydet, and named in the confirmation', async () => {
@@ -337,12 +358,13 @@ describe('ProductQuickEditModal price conflicts and per-offer following', () => 
     calls.length = 0
     const { ApiRequestError } = await import('../../../shared/api')
     let refused = false
-    vi.mocked(hubApi).mockImplementation(async (path: string, init?: RequestInit) => {
+    const single = async (path: string, init?: RequestInit) => {
       calls.push({ path, method: init?.method, ifMatch: (init?.headers as Record<string, string> | undefined)?.['If-Match'], body: init?.body ? JSON.parse(String(init.body)) : {} })
       // The first offer write is refused: another user changed the offer meanwhile.
       if (!refused && path.startsWith('/channel-offers/o-') && init?.method === 'PATCH') { refused = true; throw new ApiRequestError('Fiyat başka bir işlemle değişti.', 412, 'PRECONDITION_FAILED') }
       return {} as never
-    })
+    }
+    vi.mocked(hubApi).mockImplementation(async (path: string, init?: RequestInit) => path === priceWritesPath ? answerPriceWrites(init, single) as never : single(path, init))
   })
 
   // BUG 1: only the list price was typed; the sale price is taken as it is stored now, never the value the window opened with.

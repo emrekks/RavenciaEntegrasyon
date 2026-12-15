@@ -4251,6 +4251,46 @@ export type QuestionSyncRequest = {
   platformCode?: null | string
 }
 
+export type QuickEditOfferPriceWrite = {
+  offerId: string
+  expectedVersion: number | string
+  command: UpdateChannelOfferCommand
+}
+
+export type QuickEditPriceCell = {
+  variantPrice?: null | QuickEditVariantPriceWrite
+  offers?: null | QuickEditOfferPriceWrite[]
+}
+
+export type QuickEditPriceCellResult = {
+  variantPrice?: null | QuickEditWriteResult
+  offers: QuickEditWriteResult[]
+}
+
+export type QuickEditPriceWritesCommand = {
+  cells: QuickEditPriceCell[]
+}
+
+export type QuickEditPriceWritesView = {
+  cells: QuickEditPriceCellResult[]
+}
+
+export type QuickEditVariantPriceWrite = {
+  variantId: string
+  expectedVersion: number | string
+  listPrice: number | string
+  salePrice: number | string
+  reason?: null | string
+}
+
+export type QuickEditWriteResult = {
+  id: string
+  status: number
+  code?: null | string
+  message?: null | string
+  version?: null | number
+}
+
 export type QuotaUsageView = {
   platformCode: string
   storeName: string
@@ -11859,6 +11899,22 @@ export interface ApiOperations {
     status: 202
     response: JobAccepted
     errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
+  }
+  postVariantsPriceWrites: {
+    method: "POST"
+    path: "/api/v1/variants/price-writes"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer. */
+      "Idempotency-Key": string
+    }
+    body: QuickEditPriceWritesCommand
+    status: 200
+    response: QuickEditPriceWritesView
+    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
   }
   putCatalogAttributesByIdValuesByValueId: {
     method: "PUT"

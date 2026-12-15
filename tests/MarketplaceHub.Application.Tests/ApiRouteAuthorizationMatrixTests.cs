@@ -430,6 +430,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "POST   /api/v1/shipments/{id:guid}/instant-process Operations",
         "POST   /api/v1/shipments/{id:guid}/label-capability-probes Elevated",
         "PATCH  /api/v1/variants/{id:guid}/default-prices Operations",
+        "POST   /api/v1/variants/price-writes Operations",
         "*      /health/live Open",
         "*      /health/order-reads Open",
         "*      /health/queues Open",
