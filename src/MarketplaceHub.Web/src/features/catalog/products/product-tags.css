@@ -14,4 +14,10 @@
   /* The panel head's "Bu Etikete Sahip Tüm Ürünleri Seç" link stays on the count line. */
   .ptag-selall { height: auto; min-height: 0; margin-left: 8px; padding: 0; vertical-align: baseline; }
 
+
+  /* Phones: the row's tag button is a 28 px touch target. */
+  @media (max-width: 768px) {
+    .ptag-trigger { height: 28px; }
+    .ptag-trigger.ptag-empty { width: 28px; }
+  }
 }
