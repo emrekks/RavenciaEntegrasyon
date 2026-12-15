@@ -34,6 +34,42 @@ public sealed class ProductTagPolicyTests
     public void A_name_that_cannot_be_a_tag_says_why(string? name, string problem) =>
         Assert.Equal(problem, ProductTagNamePolicy.Problem(name));
 
+    // A zero-width space, a joiner, a byte order mark or a direction mark (Unicode category Format) cannot be seen, and the
+    // key reads it as a separator ("Bl<U+200B>uz" keys BL-UZ, "Bluz" keys BLUZ): a name holding one would be a second tag
+    // that looks the same as the first. Trim() leaves them at the ends too.
+    [Fact]
+    public void An_invisible_character_inside_a_word_cannot_make_a_second_tag_of_the_same_look()
+    {
+        Assert.NotEqual(ProductTagNamePolicy.Key("Bluz"), ProductTagNamePolicy.Key("Bl​uz"));
+        Assert.Equal("Etiket adında görünmeyen karakter olamaz.", ProductTagNamePolicy.Problem("Bl​uz"));
+        Assert.Null(ProductTagNamePolicy.Problem("Bluz"));
+    }
+
+    [Theory]
+    [InlineData("Penye​Bluz")]
+    [InlineData("​Penye Bluz")]
+    [InlineData("Penye Bluz​")]
+    [InlineData("Penye‍Bluz")]
+    [InlineData("﻿Penye Bluz")]
+    [InlineData("Penye Bluz﻿")]
+    [InlineData("Penye‮Bluz")]
+    [InlineData("Penye‎Bluz")]
+    [InlineData("Penye­Bluz")]
+    [InlineData("Penye⁠Bluz")]
+    public void A_name_with_an_invisible_format_character_is_refused(string name) =>
+        Assert.Equal("Etiket adında görünmeyen karakter olamaz.", ProductTagNamePolicy.Problem(name));
+
+    [Theory]
+    [InlineData("Kış Sezonu")]
+    [InlineData("İndirim %20")]
+    [InlineData("Çağla Yeşili & Şık")]
+    [InlineData("Penye Bluz")]
+    public void A_plain_turkish_name_is_a_tag(string name)
+    {
+        Assert.Null(ProductTagNamePolicy.Problem(name));
+        Assert.Equal(name, ProductTagNamePolicy.Display(name));
+    }
+
     [Fact]
     public void A_name_may_be_forty_characters_long_and_no_longer()
     {

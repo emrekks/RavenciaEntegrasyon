@@ -32,10 +32,15 @@ public static class ProductTagNamePolicy
         var display = Display(name);
         if (display.Length == 0) return "Etiket adı boş olamaz.";
         if (display.Length > MaxLength) return $"Etiket adı en fazla {MaxLength} karakter olabilir.";
-        if (display.Any(char.IsControl)) return "Etiket adında görünmeyen karakter olamaz.";
+        if (display.Any(IsInvisible)) return "Etiket adında görünmeyen karakter olamaz.";
         if (Key(display).Length == 0) return "Etiket adı en az bir harf veya rakam içermeli.";
         return null;
     }
+
+    // Control characters and Unicode's Format category (zero-width space and joiners, the byte order mark, direction marks,
+    // the soft hyphen): none is seen, the key reads each as a separator and Trim() keeps them, so a name holding one would be
+    // a second tag that looks exactly like another ("Bluz" and "Bl<U+200B>uz").
+    private static bool IsInvisible(char ch) => char.IsControl(ch) || char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.Format;
 }
 
 // GET /products?tags=<id,id>&tagMatch=all: the list keeps the models that carry any (default) or all of the given tags.

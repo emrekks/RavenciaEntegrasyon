@@ -39,7 +39,7 @@ const baseView: PanelFactoryResetView = {
   total: 35200,
   steps: ['Süren işlerin bitmesi bekleniyor', 'Faturalar ve belgeleri siliniyor', 'Siparişler, paketler, iadeler ve sorular siliniyor', 'Tamamlandı'],
   // The server's list (PanelFactoryResetInventory.KeptForPanel).
-  kept: ['Hesap, kullanıcılar ve bu oturum', 'Entegrasyon bağlantıları ve giriş bilgileri', 'Sistem ayarları'],
+  kept: ['Hesap, kullanıcılar ve bu oturum', 'Entegrasyon bağlantıları ve giriş bilgileri', 'Sistem ayarları', 'Ürün etiketlerinin adları (ürünlerdeki atamaları silinir)', 'Denetim kaydı (kim, ne zaman, ne yaptı)'],
   confirmationWord: 'PANELİ SIFIRLA',
   partialConfirmationWord: 'VERİLERİ SİL',
   job: null

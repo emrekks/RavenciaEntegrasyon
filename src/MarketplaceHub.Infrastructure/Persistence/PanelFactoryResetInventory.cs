@@ -95,6 +95,7 @@ public static class PanelFactoryResetInventory
         "Hesap, kullanıcılar ve bu oturum",
         "Entegrasyon bağlantıları ve giriş bilgileri",
         "Sistem ayarları",
+        "Ürün etiketlerinin adları (ürünlerdeki atamaları silinir)",
         "Denetim kaydı (kim, ne zaman, ne yaptı)",
     ];
 
