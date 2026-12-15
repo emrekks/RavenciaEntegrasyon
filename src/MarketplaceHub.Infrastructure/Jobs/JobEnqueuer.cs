@@ -2,6 +2,7 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace MarketplaceHub.Infrastructure.Jobs;
 
@@ -53,5 +54,17 @@ public static class JobEnqueuer
         var job = IntegrationJobFactory.New(request);
         db.IntegrationJobs.Add(job);
         return job;
+    }
+
+    // Before a save (the check step IntegrationJobMetadataCheck; AppDbContext only calls it): a new job row says what it works on and how
+    // it started (ResourceType, OperationType, TriggerType), and IntegrationJobFactory.New fills them from the job type where the job is
+    // built. A job added without them was built by hand: it is refused, so a creation site nobody saw fails in a test instead of storing
+    // the unset values. Nothing is filled in; a stored job is not looked at.
+    internal static void CheckBuiltByFactory(ChangeTracker changeTracker)
+    {
+        foreach (var entry in changeTracker.Entries<IntegrationJob>().Where(x => x.State == EntityState.Added))
+            if (IntegrationJobMetadataPolicy.NeedsStamp(entry.Entity))
+                throw new InvalidOperationException(
+                    $"Job {entry.Entity.Id} ({entry.Entity.JobType}) was added without its resource, operation and trigger type: build it with IntegrationJobFactory.New (JobEnqueuer.Add).");
     }
 }
