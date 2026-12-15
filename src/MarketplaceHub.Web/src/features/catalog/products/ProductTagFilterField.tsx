@@ -1,18 +1,22 @@
 // Ürünler filter bar: Etiket. A list of the tags with a tick each (several may be picked); with two or more picked, "Herhangi
 // Biri" keeps the rows carrying any of them and "Hepsi" those carrying all. A pick applies at once, like the other fields.
 // Etiketleri Yönet opens the tag list for renaming and deleting.
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useToastStack } from '../../../shared/components/toast-stack-context'
+import { lazyPage } from '../../../shared/lazy-page'
 import { RrAnchor, RrIcon } from '../../../shared/ui/rr-components'
 import { compareTagNames, loadProductTags, parseTagFilter, tagFilterValue, tagListKey, tagSelectAllLabel } from './product-tags'
-import { loadedFilter, whenOpen } from './product-tags-lazy'
+import { loadedFilter, tagLoadFailedToast, whenOpen } from './product-tags-lazy'
 import './product-tags.css'
 
-const ProductTagManageDialog = lazy(() => import('./ProductTagManageDialog').then(module => ({ default: module.ProductTagManageDialog })))
+// lazyPage: a dropped connection is tried again and a build a deploy replaced reloads once, as for a screen's code.
+const ProductTagManageDialog = lazyPage(() => import('./ProductTagManageDialog').then(module => ({ default: module.ProductTagManageDialog })))
 
 export function ProductTagFilterField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const tags = useQuery({ queryKey: tagListKey, queryFn: ({ signal }) => loadProductTags(signal), staleTime: 30_000 })
   const [managing, setManaging] = useState(false)
+  const toast = useToastStack()
   const { ids, all } = parseTagFilter(value)
   const list = useMemo(() => [...(tags.data ?? [])].sort((left, right) => compareTagNames(left.name, right.name)), [tags.data])
   // A deleted tag leaves the filter.
@@ -26,7 +30,7 @@ export function ProductTagFilterField({ value, onChange }: { value: string; onCh
 
   return <div className="rr-fld ptag-fld"><small>Etiket</small>
     <RrAnchor trigger={(open, toggleOpen) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`}
-      aria-haspopup="dialog" aria-expanded={open} onClick={() => open ? toggleOpen() : whenOpen('filter', toggleOpen)} title={picked.join(', ') || undefined}><span>{label}</span><RrIcon name="chev" /></button>}>
+      aria-haspopup="dialog" aria-expanded={open} onClick={() => open ? toggleOpen() : whenOpen('filter', toggleOpen, () => toast.show(tagLoadFailedToast))} title={picked.join(', ') || undefined}><span>{label}</span><RrIcon name="chev" /></button>}>
       {close => { const Pop = loadedFilter()?.ProductTagFilterPop
         return Pop ? <Pop list={list} ids={ids} all={all} loading={tags.isLoading} onChange={onChange} onManage={() => { close(); setManaging(true) }} /> : null }}
     </RrAnchor>

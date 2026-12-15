@@ -1,4 +1,5 @@
 import { pickProducts } from './scenarios.mjs'
+import { settle } from './settle.mjs'
 
 // The screens the layout check measures (plan §3, page level: 1, 4, 5, 6, 9, 10). `ready` is what must be on screen
 // before measuring; `expect` names the containers the rules must find (a selector that finds nothing is a finding, so
@@ -21,6 +22,15 @@ export const layoutThemes = ['dark', 'light']
  * open findings were fixed or recorded in layout-baseline.json / layout-allow.mjs).
  */
 export const tabletWidths = [1024, 800]
+
+// A popover or window an act opened: on screen (its root carries the test id), then still. Measuring it while it was opening
+// read it at 90 % size or before its content drew (the flaky K6 of products-tag-manage under four workers), and an expectation
+// that only names the page behind it passes when it never opened at all.
+const opened = async (page, testId) => {
+  await page.getByTestId(testId).waitFor({ state: 'visible' })
+  await settle(page)
+  await page.waitForFunction(() => !document.getAnimations().some(animation => animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime ?? Infinity)))
+}
 
 const listPage = ({ name, path, table, strip = '.rr-metrics', widths, checks }) => ({
   name, path, widths, checks,
@@ -161,8 +171,8 @@ export const layoutScenarios = [
   {
     name: 'products-tag-assign', path: '/products',
     ready: ['table.rr-ptbl tbody tr .ptag-trigger'],
-    act: async page => { await page.locator('table.rr-ptbl tbody tr .ptag-trigger').first().click(); await page.locator('.ptag-pop .ptag-opt').first().waitFor() },
-    expect: [{ rule: 'K11', selector: 'table.rr-ptbl' }],
+    act: async page => { await page.locator('table.rr-ptbl tbody tr .ptag-trigger').first().click(); await opened(page, 'ptag-pop'); await page.locator('.ptag-pop .ptag-opt').first().waitFor() },
+    expect: [{ rule: 'K11', selector: 'table.rr-ptbl' }, { rule: 'K6', selector: '[data-testid="ptag-pop"] .ptag-foot' }, { rule: 'K6', selector: '[data-testid="ptag-pop"] .ptag-opt' }],
   },
   {
     name: 'products-tag-filter', path: '/products?tags=tag-penye',
@@ -181,13 +191,38 @@ export const layoutScenarios = [
       if (await page.locator('.rr-ftoggle').isVisible()) await page.locator('.rr-ftoggle').click()
       await page.locator('.ptag-fld .rr-trigger').click()
       await page.locator('.ptag-fpop .ptag-foot .rr-btn').click()
+      await opened(page, 'ptag-manage')
       await page.locator('.ptag-manage .ptag-mlist > li').first().waitFor()
     },
-    // No expectation on the window's parts: under four workers the window was once measured before it drew (flaky K6).
-    expect: [],
+    // The window's own parts (a window that did not open fails here): the new-tag line, and on a desktop each tag's line.
+    expect: [{ rule: 'K6', selector: '[data-testid="ptag-manage"] .ptag-new' }, { rule: 'K6', selector: '[data-testid="ptag-manage"] .ptag-mlist > li', desktop: true }],
   },
   // Ürünler with two cards picked: the selection bar with its group buttons (a wide, a medium and the phone's dock bar).
   { ...listPage({ name: 'products-selection', path: '/products', table: 'table.rr-ptbl', widths: [1920, 1440, 1262, 1085, 375] }), act: pickProducts },
+  // The bar's Etiket group: its button opens the tag list on a wide bar; on a medium bar and the phone sheet it is the Etiketler item.
+  {
+    name: 'products-selection-tags', path: '/products', widths: [1920, 1440, 1262, 1085, 375],
+    ready: ['table.rr-ptbl tbody tr'],
+    act: async page => {
+      await pickProducts(page)
+      const own = page.locator('main .rr-pbulk .pbulk-anchor:not(.pbulk-medium) > .pbulk-trigger', { hasText: 'Etiket' })
+      const wide = (page.viewportSize()?.width ?? 1280) > 760 && await own.isVisible()
+      // DOM clicks: on a narrow tablet bar the buttons' line sits under the screen's edge, where a pointer click lands on nothing.
+      if (wide) await own.evaluate(button => button.click())
+      else {
+        const menu = (page.viewportSize()?.width ?? 1280) <= 760 ? page.locator('.rv-taskbar-actions button', { hasText: 'İşlemler' }) : page.locator('main .rr-pbulk .pbulk-medium > .pbulk-trigger')
+        await menu.evaluate(button => button.click())
+        const item = page.locator('[role="menuitem"][data-action="tags.edit"]')
+        await item.waitFor({ state: 'attached' })
+        await item.evaluate(button => button.click())
+      }
+      await opened(page, 'ptag-pop')
+      await page.locator('.pbulk-panel .ptag-opt').first().waitFor()
+    },
+    // Desktop: the list's parts are measured. Phone: the sheet is drawn on the page body, outside what the rules measure, so the
+    // act's own wait is the check there (a sheet without the tag list fails the scenario as K13).
+    expect: [{ rule: 'K6', selector: '.pbulk-panel [data-testid="ptag-pop"] .ptag-foot', desktop: true }, { rule: 'K6', selector: '.pbulk-panel [data-testid="ptag-pop"] .ptag-opt', desktop: true }],
+  },
   {
     name: 'jobs', path: '/jobs',
     ready: ['.jobs-reference-table tbody tr'],

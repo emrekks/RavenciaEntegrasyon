@@ -9,7 +9,8 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { useToastStack } from '../../../shared/components/toast-stack-context'
 import { notificationError } from '../../../shared/notifications'
 import { RrIcon } from '../../../shared/ui/rr-components'
-import { assignProductTags, compareTagNames, createProductTag, loadProductTags, nextTagState, tagChanges, tagDisplayName, tagListKey, tagNameKey, tagNameProblem, tagStates, type TagCard, type TagState } from './product-tags'
+import { TagAssignPartialError, assignProductTags, compareTagNames, createProductTag, loadProductTags, nextTagState, tagChanges, tagDisplayName, tagListKey, tagNameKey, tagNameProblem, tagPartialMessage, tagStates } from './product-tags'
+import type { TagCard, TagState } from './product-tags'
 import './product-tags-pop.css'
 
 export type TagAssignPopoverProps = {
@@ -21,13 +22,15 @@ export type TagAssignPopoverProps = {
   rowCount: number
   close: () => void
   onDone?: (result: { added: number; removed: number; modelCount: number }) => void
+  /** Drawn inside another surface (the selection bar's panel, which is the dialog and has the popover's frame). */
+  embedded?: boolean
 }
 
-export function TagAssignPopover({ productIds, cards, rowCount, close, onDone }: TagAssignPopoverProps) {
+export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, embedded = false }: TagAssignPopoverProps) {
   const client = useQueryClient()
   const toast = useToastStack()
   const tags = useQuery({ queryKey: tagListKey, queryFn: ({ signal }) => loadProductTags(signal), staleTime: 30_000 })
-  const [initial] = useState(() => tagStates(cards))
+  const [initial] = useState(() => tagStates(cards, productIds))
   const [states, setStates] = useState<Map<string, TagState>>(() => new Map(initial))
   const [search, setSearch] = useState('')
   const [busy, setBusy] = useState(false)
@@ -76,7 +79,7 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone }:
     if (!changes || busy) return
     setBusy(true)
     try {
-      const modelCount = await assignProductTags(productIds, add, remove)
+      const modelCount = await assignProductTags(productIds, add, remove, cards)
       await client.invalidateQueries({ queryKey: queryKeys.products() })
       const names = (ids: string[]) => ids.map(id => all.find(tag => tag.id === id)?.name).filter(Boolean).join(', ')
       const parts = [add.length ? `Eklendi: ${names(add)}` : '', remove.length ? `Kaldırıldı: ${names(remove)}` : ''].filter(Boolean)
@@ -84,13 +87,17 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone }:
       onDone?.({ added: add.length, removed: remove.length, modelCount })
       close()
     } catch (err) {
-      setProblem(notificationError(err, 'Etiketler kaydedilemedi.').message)
+      // A large selection goes in several requests: the earlier ones are saved, so the list is read again and the note says how far it got.
+      if (err instanceof TagAssignPartialError) {
+        await client.invalidateQueries({ queryKey: queryKeys.products() })
+        setProblem(tagPartialMessage(err, notificationError(err.reason, 'Etiketler kaydedilemedi.').message))
+      } else setProblem(notificationError(err, 'Etiketler kaydedilemedi.').message)
     } finally {
       setBusy(false)
     }
   }
 
-  return <div className="rr-pop ptag-pop" role="dialog" aria-label="Etiketler">
+  return <div className={embedded ? 'ptag-pop ptag-in' : 'rr-pop ptag-pop'} role={embedded ? undefined : 'dialog'} aria-label={embedded ? undefined : 'Etiketler'} data-testid="ptag-pop">
     <div className="ptag-search">
       <RrIcon name="search" />
       <input ref={input} className="rr-in" style={{ paddingLeft: 32 }} aria-label="Etiket ara veya yeni etiket yaz" placeholder="Etiket ara veya yeni etiket yaz" maxLength={60} value={search} disabled={busy}

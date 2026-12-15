@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appendTagParams, nextTagState, parseTagFilter, rowTags, tagChanges, tagDisplayName, tagFilterValue, tagNameKey, tagNameProblem, tagSelectAllLabel, tagStates } from './product-tags'
+import { TagAssignPartialError, appendTagParams, nextTagState, parseTagFilter, rowTags, tagChanges, tagDisplayName, tagFilterValue, tagNameKey, tagNameProblem, tagPartialMessage, tagRequestChunks, tagSelectAllLabel, tagStates } from './product-tags'
 
 describe('product tag names', () => {
   it('folds case, the Turkish İ/ı/I/i, accents and punctuation as the server key does', () => {
@@ -33,6 +33,12 @@ describe('product tag states', () => {
     expect(states.get('t1')).toBe('on')
     expect(states.get('t2')).toBe('mixed')
     expect(states.has('t3')).toBe(false)
+  })
+
+  it('counts no tag as on every row while a picked record is not among the loaded cards (its tags are not known)', () => {
+    const cards = [{ id: 'a1', familyKey: 'model:a', tags: [penye] }, { id: 'b1', familyKey: 'model:b', tags: [penye] }]
+    expect(tagStates(cards, ['a1', 'b1']).get('t1')).toBe('on')
+    expect(tagStates(cards, ['a1', 'b1', 'not-loaded']).get('t1')).toBe('mixed')
   })
 
   it('cycles a mixed tag through on and off back to mixed, and a plain tag between on and off', () => {
@@ -75,5 +81,22 @@ describe('product tag filter', () => {
   it('names the select-all link by the number of tags', () => {
     expect(tagSelectAllLabel('t1', 1234)).toBe('Bu Etikete Sahip Tüm Ürünleri Seç (1.234)')
     expect(tagSelectAllLabel('t1,t2', 3)).toBe('Bu Etiketlere Sahip Tüm Ürünleri Seç (3)')
+  })
+})
+
+describe('a large tag assignment', () => {
+  it('sends a model\'s colour cards in one request, so the answers count each model once', () => {
+    // Model A's two colours are the first and the last picked record: cut by position they would fall into two requests.
+    const cards = [{ id: 'a1', familyKey: 'model:a' }, { id: 'b1', familyKey: 'model:b' }, { id: 'c1', familyKey: 'model:c' }, { id: 'a2', familyKey: 'model:a' }]
+    expect(tagRequestChunks(['a1', 'b1', 'c1', 'a2'], cards, 3)).toEqual([['a1', 'a2', 'b1'], ['c1']])
+    // A record that is not loaded stands alone, a repeated id goes once, and a model larger than a request is cut.
+    expect(tagRequestChunks(['x', 'a1', 'x', 'a2'], cards, 3)).toEqual([['x', 'a1', 'a2']])
+    expect(tagRequestChunks(['a1', 'a2', 'a3'], [{ id: 'a1', familyKey: 'm' }, { id: 'a2', familyKey: 'm' }, { id: 'a3', familyKey: 'm' }], 2)).toEqual([['a1', 'a2'], ['a3']])
+    expect(tagRequestChunks([], cards)).toEqual([])
+  })
+
+  it('says how many product cards were reached and how many records are left when a later request fails', () => {
+    const error = new TagAssignPartialError(1998, 412, new Error('Sunucuya ulaşılamadı.'))
+    expect(tagPartialMessage(error, 'Sunucuya ulaşılamadı.')).toBe('1.998 ürün kartına uygulandı; kalan 412 katalog kaydına uygulanamadı: Sunucuya ulaşılamadı. Uygula ile yeniden deneyin (uygulananlar değişmez).')
   })
 })

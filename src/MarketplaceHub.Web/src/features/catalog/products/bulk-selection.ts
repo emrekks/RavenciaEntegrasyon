@@ -29,6 +29,7 @@ export function bulkSelectionContext(facts: SelectionFacts, open: BulkHandlers):
     activate: counts(facts.activate),
     archive: counts(facts.archive),
     deleteDenied: facts.deleteDenied,
+    tagCards: facts.records,
     open
   }
 }

@@ -59,9 +59,10 @@ export type TagState = 'on' | 'off' | 'mixed'
 
 /**
  * Each tag's state over the picked rows: on when every row (model) carries it, mixed when some do. A row is a model: its
- * colour cards share their tags, so a card that came without them does not make the tag mixed.
+ * colour cards share their tags, so a card that came without them does not make the tag mixed. `productIds`: the picked
+ * records; when one of them is not among the cards (not loaded), its tags are not known, so no tag counts as on every row.
  */
-export function tagStates(cards: readonly TagCard[]): Map<string, TagState> {
+export function tagStates(cards: readonly TagCard[], productIds?: readonly string[]): Map<string, TagState> {
   const rows = new Map<string, Set<string>>()
   for (const card of cards) {
     const key = card.familyKey ?? card.id
@@ -71,7 +72,9 @@ export function tagStates(cards: readonly TagCard[]): Map<string, TagState> {
   }
   const counts = new Map<string, number>()
   for (const tags of rows.values()) for (const id of tags) counts.set(id, (counts.get(id) ?? 0) + 1)
-  return new Map([...counts].map(([id, count]) => [id, count === rows.size ? 'on' : 'mixed']))
+  const known = new Set(cards.map(card => card.id))
+  const complete = !productIds || productIds.every(id => known.has(id))
+  return new Map([...counts].map(([id, count]) => [id, complete && count === rows.size ? 'on' : 'mixed']))
 }
 
 /** The next state of a tag clicked in the popover: mixed → on → off → back to mixed (only a tag that started mixed). */
@@ -113,15 +116,71 @@ export const deleteProductTag = (id: string) => hubApi<ApiAnswer<'deleteCatalogP
 
 export const MAX_TAG_PRODUCTS = 2000
 
-/** Adds and removes tags on the models of the given cards, 2.000 cards a request. */
-export async function assignProductTags(productIds: readonly string[], add: readonly string[], remove: readonly string[]) {
+/**
+ * The requests of an assignment: at most `size` cards each, the colour cards of a model kept in one request, so the answers'
+ * model counts add up with every model counted once (a model cut in two would be counted by both). A card whose model is not
+ * known (not loaded) stands alone; a model with more cards than a request holds is cut (a model has a handful of colours).
+ */
+export function tagRequestChunks(productIds: readonly string[], cards: readonly TagCard[], size = MAX_TAG_PRODUCTS): string[][] {
+  const modelOf = new Map(cards.map(card => [card.id, card.familyKey ?? card.id]))
+  const models = new Map<string, string[]>()
+  for (const id of new Set(productIds)) {
+    const key = modelOf.get(id) ?? id
+    const members = models.get(key)
+    if (members) members.push(id)
+    else models.set(key, [id])
+  }
+  const chunks: string[][] = []
+  let chunk: string[] = []
+  for (const members of models.values()) {
+    for (let index = 0; index < members.length; index += size) {
+      const part = members.slice(index, index + size)
+      if (chunk.length + part.length > size) { chunks.push(chunk); chunk = [] }
+      chunk.push(...part)
+    }
+  }
+  if (chunk.length) chunks.push(chunk)
+  return chunks
+}
+
+/** A later request of a large assignment failed: what the earlier requests wrote is saved, the rest is not. */
+export class TagAssignPartialError extends Error {
+  readonly appliedModels: number
+  readonly remainingRecords: number
+  readonly reason: unknown
+  constructor(appliedModels: number, remainingRecords: number, reason: unknown) {
+    super('Etiket işlemi yarıda kaldı.')
+    this.name = 'TagAssignPartialError'
+    this.appliedModels = appliedModels
+    this.remainingRecords = remainingRecords
+    this.reason = reason
+  }
+}
+
+/** What the popover says after a partial assignment; `reason` is the failed request's own message. */
+export function tagPartialMessage(error: TagAssignPartialError, reason: string) {
+  const count = (value: number) => value.toLocaleString('tr-TR')
+  return `${count(error.appliedModels)} ürün kartına uygulandı; kalan ${count(error.remainingRecords)} katalog kaydına uygulanamadı: ${reason} Uygula ile yeniden deneyin (uygulananlar değişmez).`
+}
+
+/**
+ * Adds and removes tags on the models of the given cards, 2.000 cards a request (tagRequestChunks), and answers how many
+ * models (rows) it reached. When a request after the first fails, the earlier ones stay written: TagAssignPartialError says
+ * how many models they reached and how many cards are left. Sending it all again is safe (the server skips what is there).
+ */
+export async function assignProductTags(productIds: readonly string[], add: readonly string[], remove: readonly string[], cards: readonly TagCard[] = []) {
+  const chunks = tagRequestChunks(productIds, cards)
   let modelCount = 0
-  for (let index = 0; index < productIds.length; index += MAX_TAG_PRODUCTS) {
-    const answer = await hubApi<ApiAnswer<'postCatalogProductTagsAssignments'>>('/catalog/product-tags/assignments', {
-      method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() },
-      body: JSON.stringify({ productIds: productIds.slice(index, index + MAX_TAG_PRODUCTS), addTagIds: add, removeTagIds: remove })
-    })
-    modelCount += answer.modelCount
+  for (const [index, chunk] of chunks.entries()) {
+    try {
+      const answer = await hubApi<ApiAnswer<'postCatalogProductTagsAssignments'>>('/catalog/product-tags/assignments', {
+        method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ productIds: chunk, addTagIds: add, removeTagIds: remove })
+      })
+      modelCount += answer.modelCount
+    } catch (error) {
+      if (index === 0) throw error
+      throw new TagAssignPartialError(modelCount, chunks.slice(index).reduce((sum, rest) => sum + rest.length, 0), error)
+    }
   }
   return modelCount
 }

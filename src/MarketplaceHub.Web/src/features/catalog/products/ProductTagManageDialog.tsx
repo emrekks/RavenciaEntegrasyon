@@ -55,7 +55,7 @@ export function ProductTagManageDialog({ onClose }: { onClose: () => void }) {
     if (accepted) await run(() => deleteProductTag(tag.id), 'Etiket silinemedi.')
   }
 
-  return <RrModal crumb="Ürünler" title="Etiketleri Yönet" desc="Etiketler yalnız panelde ürünleri gruplamak içindir; pazaryerlerine gönderilmez." size="md" locked={busy} onClose={onClose} modalClass="ptag-manage"
+  return <RrModal crumb="Ürünler" title="Etiketleri Yönet" desc="Etiketler yalnız panelde ürünleri gruplamak içindir; pazaryerlerine gönderilmez." size="md" locked={busy} onClose={onClose} modalClass="ptag-manage" testId="ptag-manage"
     foot={<><span className="rr-note">{list.length.toLocaleString('tr-TR')} etiket</span><button type="button" className="rr-btn" onClick={onClose} disabled={busy}>Kapat</button></>}>
     {confirmDialog}
     <form className="ptag-new" onSubmit={event => { event.preventDefault(); void create() }}>
