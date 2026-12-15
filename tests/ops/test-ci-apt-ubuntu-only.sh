@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# .claude/scripts/ci-apt-ubuntu-only.sh and its use in .github/workflows/ci.yml: before a browser job runs Playwright's
+# apt-get update, every package source that is not Ubuntu's own is switched off, so a source the job does not need (15 Dec
+# 2026: packages.microsoft.com answered 403) cannot fail the job. Runs against a copy of the runner's /etc/apt layout in a
+# temporary folder: nothing touches the machine.
+set -Eeuo pipefail
+
+tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+repository_root="$(cd -- "$tests_dir/../.." && pwd -P)"
+# shellcheck source=tests/ops/assert.sh
+source "$tests_dir/assert.sh"
+workflow="$repository_root/.github/workflows/ci.yml"
+script="$repository_root/.claude/scripts/ci-apt-ubuntu-only.sh"
+
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+
+echo "ci apt ubuntu only"
+
+# The layout of the GitHub ubuntu runner image: Ubuntu's own sources through the mirror list, plus third-party ones.
+new_apt_dir() {
+  apt="$work/$1"
+  mkdir -p "$apt/sources.list.d"
+  printf '# Ubuntu sources have moved to /etc/apt/sources.list.d/ubuntu.sources\n' > "$apt/sources.list"
+  cat > "$apt/sources.list.d/ubuntu.sources" <<'SOURCES'
+Types: deb
+URIs: mirror+file:/etc/apt/apt-mirrors.txt
+Suites: resolute resolute-updates resolute-backports resolute-security
+Components: main universe restricted multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+SOURCES
+}
+listing() { (cd "$1/sources.list.d" && printf '%s ' *); }
+
+new_apt_dir runner
+printf 'deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/26.04/prod resolute main\n' \
+  > "$apt/sources.list.d/microsoft-prod.list"
+printf 'Types: deb\nURIs: https://packages.microsoft.com/repos/azure-cli/\nSuites: resolute\nComponents: main\n' \
+  > "$apt/sources.list.d/azure-cli.sources"
+printf 'deb https://ppa.launchpadcontent.net/git-core/ppa/ubuntu resolute main\n' > "$apt/sources.list.d/git-core-ppa.list"
+printf 'kept as it is\n' > "$apt/sources.list.d/notes.txt"
+status=0
+output="$(bash "$script" "$apt" 2>&1)" || status=$?
+assert_eq "0" "$status" "the script passes on the runner layout"
+assert_eq "azure-cli.sources.disabled git-core-ppa.list.disabled microsoft-prod.list.disabled notes.txt ubuntu.sources " "$(listing "$apt")" \
+  "every source that is not Ubuntu's own is disabled and the Ubuntu one stays"
+assert_contains "$output" "Disabled package source microsoft-prod.list" "and each disabled source is named in the log"
+assert_contains "$(cat "$apt/sources.list.d/microsoft-prod.list.disabled")" "packages.microsoft.com/ubuntu/26.04/prod" \
+  "a disabled source keeps its content"
+
+status=0
+output="$(bash "$script" "$apt" 2>&1)" || status=$?
+assert_eq "0" "$status" "a second run passes"
+assert_contains "$output" "nothing to disable" "and has nothing left to do"
+
+# The older layout: Ubuntu's archive in sources.list, as plain deb lines.
+apt="$work/classic"
+mkdir -p "$apt/sources.list.d"
+printf 'deb http://azure.archive.ubuntu.com/ubuntu/ noble main restricted\ndeb http://security.ubuntu.com/ubuntu noble-security main\n' > "$apt/sources.list"
+printf 'deb https://packages.microsoft.com/ubuntu/24.04/prod noble main\n' > "$apt/sources.list.d/microsoft-prod.list"
+bash "$script" "$apt" > /dev/null
+assert_eq "microsoft-prod.list.disabled " "$(listing "$apt")" "with Ubuntu in sources.list the other sources are disabled too"
+assert_contains "$(cat "$apt/sources.list")" "azure.archive.ubuntu.com" "and sources.list is not touched"
+
+# An unknown layout: no Ubuntu source is recognised, so nothing may be switched off (the job would lose every source).
+apt="$work/unknown"
+mkdir -p "$apt/sources.list.d"
+printf '# deb http://archive.ubuntu.com/ubuntu resolute main\n' > "$apt/sources.list"
+printf 'deb https://mirror.example.org/os resolute main\n' > "$apt/sources.list.d/os.list"
+status=0
+output="$(bash "$script" "$apt" 2>&1)" || status=$?
+assert_eq "0" "$status" "an unknown layout does not fail the script"
+assert_eq "os.list " "$(listing "$apt")" "and nothing is disabled when no Ubuntu source is found (a commented line does not count)"
+assert_contains "$output" "nothing was changed" "which the log says"
+
+# The workflow: every step that lets Playwright run apt calls the script first, inside the step, before the retry loop.
+steps="$(awk '
+  function close_step() {
+    if (install) { count++; if (call && loop && call < loop && loop < install) ok++ }
+    call = 0; loop = 0; install = 0
+  }
+  /^      - name: / { close_step() }
+  /^ *#/ { next }
+  /bash "\$GITHUB_WORKSPACE\/\.claude\/scripts\/ci-apt-ubuntu-only\.sh"/ && !call { call = NR }
+  /for attempt in 1 2 3; do/ && !loop { loop = NR }
+  /npx playwright install/ && !install { install = NR }
+  END { close_step(); printf "%d %d", count, ok }
+' "$workflow")"
+assert_eq "2 2" "$steps" "both browser jobs (ui-layout, ui-design) disable the other sources before the Playwright install and keep the three attempts"
+uses="$(grep -c 'npx playwright install' "$workflow")"
+assert_eq "4" "$uses" "no other Playwright install was added without this protection (update this test with a new browser job)"
+
+finish "ci apt ubuntu only"
