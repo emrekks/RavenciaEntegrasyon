@@ -29,7 +29,8 @@ const listPage = (after: string | null) => ({
       },
       { id: 'v2', sku: 'RYP-1-M', modelCode: 'RYP001', optionSignature: 'Renk:Bej|Beden:M', status: fixture.status, version: 1, onHand: 0, available: 0, options: { Renk: 'Bej', Beden: 'M' }, productId: 'p1' }
     ],
-    primaryImageUrl: '/api/v1/files/product-media/a/content', totalStock: fixture.plain ? 0 : 4, startingPrice: fixture.startingPrice, ...(fixture.highestPrice != null ? { highestPrice: fixture.highestPrice } : {}), currency: 'TRY', modelCode: 'RYP001', activePlatforms: fixture.plain ? [] : ['Trendyol'],
+    primaryImageUrl: '/api/v1/files/product-media/a/content', totalStock: fixture.plain ? 0 : 4, startingPrice: fixture.startingPrice,
+    ...(fixture.highestPrice != null ? { highestPrice: fixture.highestPrice } : {}), currency: 'TRY', modelCode: 'RYP001', activePlatforms: fixture.plain ? [] : ['Trendyol'],
     platformStatuses: fixture.plain ? [
       ] : [
       { platform: 'Trendyol', status: 'ACTIVE', matchedVariantCount: 2, variantCount: 2, isChecking: false, platformCode: 'TRENDYOL', missingVariantCount: 0, onSaleVariantCount: 2, offSaleVariantCount: 0, offSaleStockZeroVariantCount: 0 }

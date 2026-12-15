@@ -29,7 +29,7 @@ import { bulkStatusPlan, bulkStatusResultMessage, runInChunks } from '../bulk-st
 import { requiredFieldsSkipNotice, type RequiredFieldsSkipped } from '../required-fields-skip'
 import { ViewTabsWithMore, viewTabLabel } from '../../../shared/view-tabs'
 import { PendingRows, useProgressiveRows } from '../../../shared/progressive-rows'
-import { formatMoney, formatMoneyRange, spokenMoneyRange } from '../../../shared/format-money'
+import { ProductPriceCell } from './ProductPriceCell'
 import { readUrlNumber, readUrlText, useListUrlSync } from '../../../shared/list-url-state'
 import { useCursorPager } from '../../../shared/list/useCursorPager'
 import { useListSelection } from '../../../shared/list/useListSelection'
@@ -205,15 +205,6 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     return { key, platform: item.platform, platformCode: item.platformCode, state, label, tip, matchedVariantCount: item.matchedVariantCount, variantCount: item.variantCount }
   })
   const totalStock = group.products.reduce((sum, item) => sum + item.totalStock, 0)
-  const prices = group.products.map(item => item.startingPrice).filter((price): price is number => price != null)
-  const startingPrice = prices.length ? Math.min(...prices) : null
-  // The price cell shows the model's range, the lowest to the highest sale price of its variants (one value when they agree).
-  const highPrices = group.products.map(item => item.highestPrice).filter((price): price is number => price != null)
-  const highestPrice = startingPrice != null && highPrices.length ? Math.max(startingPrice, ...highPrices) : null
-  const priceRange = startingPrice != null && highestPrice != null && highestPrice > startingPrice
-  // The list price shows struck through when the cheapest variant sells below it.
-  const cheapest = group.variants.map(item => item.variant).filter(variant => variant.salePrice != null && variant.salePrice === startingPrice)[0]
-  const listPrice = !priceRange && cheapest?.listPrice != null && cheapest.listPrice > (cheapest.salePrice ?? 0) ? cheapest.listPrice : null
   const statuses = new Set(group.products.map(item => item.status))
   const status = statuses.size === 1 ? product.status : 'MIXED'
   const statusLabel = productStatusLabel(status)
@@ -249,7 +240,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   return <tr className={selected ? 'rr-sel' : undefined}>
     <td className="rr-wide"><div className="rr-prodcell"><input type="checkbox" className="rr-cb" aria-label={`${product.title} ürün grubunu seç`} checked={selected} onChange={onSelect} /><RrThumb src={modelImage} alt={product.title} priority={priority} onOpen={modelImage ? () => onImageClick(modelImage, product.title, modelCode === '—' ? undefined : modelCode) : undefined} /><div><b title={product.title}>{product.title}</b><small><b className="rr-num" title="Model Kodu">{modelCode}</b>{modelCode !== '—' && <ModelCodeCopy value={modelCode} />}</small></div></div></td>
     <td className="rr-mid" data-l="Varyant"><span className={variantDisplayGroups.length > 0 ? 'rr-vhover' : 'rr-vhover rr-vhover-none'} tabIndex={0} onFocus={event => variantTipFocus(event.currentTarget)} onBlur={event => variantTipBlur(event.currentTarget)} role="button" aria-expanded="false" aria-label={`${product.title}: varyantları aç`} onPointerDown={event => { event.currentTarget.dataset.wasOpen = document.activeElement === event.currentTarget ? '1' : '' }} onClick={event => variantCellActivate(event.currentTarget)} onKeyDown={event => { if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); variantCellActivate(event.currentTarget) } }}><span className="rr-varcell" onMouseEnter={variantTipEnter} onMouseLeave={variantTipLeave}><b>{group.products.length} seçenek</b><small>{group.variants.length} varyant</small></span>{variantDisplayGroups.length > 0 && <span className="rr-tip rr-vtip" role="tooltip" onMouseEnter={variantTipEnter} onMouseLeave={variantTipLeave}>{modelCode !== '—' && <span className="rr-vt-model">Model Kodu: <b>{modelCode}</b></span>}<table className="rr-vtab"><thead><tr><th scope="col" />{variantSizes.map(size => <th scope="col" key={size}>{size}</th>)}</tr></thead><tbody>{variantDisplayGroups.map(item => <tr key={item.label}><th title={item.label}>{item.label}</th>{variantSizes.map(size => { const value = item.values.find(entry => entry.label === size); return <td key={size} className={value == null ? 'rr-none' : value.quantity === 0 ? 'rr-empty' : value.quantity < 5 ? 'rr-low' : undefined}>{value == null ? '—' : value.quantity}</td> })}</tr>)}</tbody></table></span>}</span></td>
-    <td className="rr-mid" data-l="Fiyat"><button type="button" className="rr-qbtn" title="Fiyatı hızlı düzenle" aria-label={`${product.title}: fiyatı düzenle${priceRange ? `, ${spokenMoneyRange(startingPrice, highestPrice)}` : ''}`} onClick={() => onQuickEdit('price')}><b className={priceRange ? 'rr-num rr-price-range' : 'rr-num'}>{startingPrice == null ? '—' : priceRange ? formatMoneyRange(startingPrice, highestPrice, product.currency) : formatMoney(startingPrice, product.currency)}</b>{listPrice != null && <small className="rr-num">{formatMoney(listPrice, product.currency)}</small>}</button></td>
+    <ProductPriceCell products={group.products} variants={group.variants.map(item => item.variant)} title={product.title} currency={product.currency} onQuickEdit={() => onQuickEdit('price')} />
     <td className="rr-mid" data-l="Stok"><button type="button" className={`rr-qbtn${totalStock === 0 ? ' rr-zero' : ''}`} title="Stoğu hızlı düzenle" aria-label={`${product.title}: stoğu düzenle`} onClick={() => onQuickEdit('stock')}><b className="rr-num">{totalStock}</b><small>{totalStock === 0 ? 'Stoksuz' : 'adet'}</small></button></td>
     <td className="rr-mid" data-l="Platform Durumu"><div className="rr-pmarks">{platformMarks.map(mark => <RowTip key={mark.code} className={`rr-pm rr-${mark.state}`} tip={mark.tip} label={`${mark.label}. ${mark.tip.replaceAll('\n', ', ')}`}><RrLogo code={mark.code} /><i /></RowTip>)}</div></td>
     <td className="rr-mid" data-l="Durum"><RrRing tone={ringTone} progress={ringProgress} label={statusLabelText} /></td>
