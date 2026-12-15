@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { ApiRequestError, hubApi } from '../../../shared/api'
 import { newIdempotencyKey, sendWithVersionedIdempotencyKey } from '../../../shared/idempotency'
 import { isStaleStockError } from '../variant-stock-set'
@@ -17,7 +18,10 @@ export const quickPriceReason = 'Hızlı varyant fiyat düzenleme'
 
 type PriceTexts = { list: string; sale: string }
 export type PriceCellResult = { ok: true } | { ok: false; message: string; stale: boolean }
-export type PriceCellDraft = { column: QuickPriceColumn; channels: ReadonlyArray<QuickPriceColumn>; switched: Readonly<Record<string, boolean>>; variant: Variant; connectionCount: number; list: string; sale: string; loaded?: PriceTexts; offerCreateKey: string }
+export type PriceCellDraft = {
+  column: QuickPriceColumn; channels: ReadonlyArray<QuickPriceColumn>; switched: Readonly<Record<string, boolean>>; variant: Variant; connectionCount: number
+  list: string; sale: string; loaded?: PriceTexts; offerCreateKey: string
+}
 
 type VariantPriceWrite = { variantId: string; expectedVersion: number; listPrice: number; salePrice: number; reason: string }
 type OfferPriceWrite = { offerId: string; expectedVersion: number; command: ReturnType<typeof quickPriceBody> }
@@ -47,7 +51,8 @@ export function planPriceCell({ column, channels, switched, variant, connectionC
     // at the version loaded, through the same channel offer update as a marketplace's own cell.
     for (const write of panelFollowerWrites(variant, channels, prices, switched)) {
       if (write.kind === 'blocked') { followers.push({ label: write.column.label, sent: false, reason: write.reason }); continue }
-      offers.push({ offerId: write.offerId, expectedVersion: write.offerVersion, command: quickPriceBody({ kind: 'update', offerId: write.offerId, offerVersion: write.offerVersion, offer: write.offer }, variant, { listPrice: write.listPrice, salePrice: write.salePrice }, quickPriceReason, true) })
+      const command = quickPriceBody({ kind: 'update', offerId: write.offerId, offerVersion: write.offerVersion, offer: write.offer }, variant, { listPrice: write.listPrice, salePrice: write.salePrice }, quickPriceReason, true)
+      offers.push({ offerId: write.offerId, expectedVersion: write.offerVersion, command })
       followers.push({ label: write.column.label, sent: true })
     }
     return { kind: 'panel', followers, cell: { variantPrice: { variantId: target.variantId, expectedVersion: target.version, listPrice: prices.listPrice, salePrice: prices.salePrice, reason: quickPriceReason }, offers } }
@@ -123,4 +128,16 @@ export async function savePriceCells(drafts: ReadonlyArray<PriceCellDraft>): Pro
   }
   await flush()
   return results
+}
+
+// The window's cells saved in their order, each handed back with its answer.
+export async function savePriceCellsFor<T extends { draft: PriceCellDraft }>(cells: ReadonlyArray<T>): Promise<Array<T & { result: PriceCellResult }>> {
+  const results = await savePriceCells(cells.map(cell => cell.draft))
+  return cells.map((cell, index) => ({ ...cell, result: results[index] }))
+}
+
+// One Kaydet at a time: a second click before the first one's state is drawn starts nothing (its price request has a key of its own).
+export function useSaveOnce() {
+  const busy = useRef(false)
+  return { start: () => busy.current ? false : (busy.current = true), end: () => { busy.current = false } }
 }

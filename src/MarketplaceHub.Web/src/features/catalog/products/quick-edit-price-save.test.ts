@@ -17,9 +17,13 @@ const panel: QuickPriceColumn = { id: PANEL_PRICE_CHOICE, label: 'Panel Fiyatı'
 const markets: QuickPriceColumn[] = ['ty', 'hb', 'n11'].map(id => ({ id, label: id.toUpperCase(), platformCode: id.toUpperCase(), takesListPrice: true }))
 const variant = (index: number, offerVersion: number | null = 3) => testVariant({
   id: `v${index}`, sku: `SKU-${index}`, version: 1, currency: 'TRY', defaultListPrice: 900, defaultSalePrice: 800,
-  platformStatuses: markets.map(market => testVariantPlatformStatus({ platform: market.label, platformCode: market.label, connectionId: market.id, offerId: `${market.id}-v${index}`, offerVersion, listPrice: 900, salePrice: 800, currency: 'TRY', followsPanelPrice: true }))
+  platformStatuses: markets.map(market => testVariantPlatformStatus({
+    platform: market.label, platformCode: market.label, connectionId: market.id, offerId: `${market.id}-v${index}`, offerVersion, listPrice: 900, salePrice: 800, currency: 'TRY', followsPanelPrice: true
+  }))
 })
-const panelDraft = (index: number, sale = '725', offerVersion: number | null = 3): PriceCellDraft => ({ column: panel, channels: markets, switched: {}, variant: variant(index, offerVersion), connectionCount: 3, list: '900', sale, loaded: { list: '900', sale: '800' }, offerCreateKey: `create-${index}` })
+const panelDraft = (index: number, sale = '725', offerVersion: number | null = 3): PriceCellDraft => ({
+  column: panel, channels: markets, switched: {}, variant: variant(index, offerVersion), connectionCount: 3, list: '900', sale, loaded: { list: '900', sale: '800' }, offerCreateKey: `create-${index}`
+})
 
 const singles: Array<{ path: string; method?: string; ifMatch?: string; body: Record<string, unknown> }> = []
 const requests: Array<{ path: string; key?: string; cells?: number }> = []
@@ -87,7 +91,8 @@ describe('savePriceCells', () => {
 
   it('a follower whose version was not read is refused here and named in its place; nothing is sent for a blocked or invalid cell', async () => {
     const results = await savePriceCells([panelDraft(0, '725', null), panelDraft(1, '0'), { ...panelDraft(2), variant: { ...variant(2), version: null as unknown as number } }])
-    expect(results[0]).toEqual({ ok: false, message: 'panel fiyatı kaydedildi; TY fiyatı: Fiyat sürümü okunamadı; listeyi yenileyip tekrar deneyin.; HB fiyatı: Fiyat sürümü okunamadı; listeyi yenileyip tekrar deneyin.; N11 fiyatı: Fiyat sürümü okunamadı; listeyi yenileyip tekrar deneyin.', stale: false })
+    const unread = 'Fiyat sürümü okunamadı; listeyi yenileyip tekrar deneyin.'
+    expect(results[0]).toEqual({ ok: false, message: `panel fiyatı kaydedildi; TY fiyatı: ${unread}; HB fiyatı: ${unread}; N11 fiyatı: ${unread}`, stale: false })
     expect(results[1]).toEqual({ ok: false, message: 'Satış fiyatı sıfırdan büyük olmalıdır.', stale: false })
     expect(results[2]).toEqual({ ok: false, message: 'Varyant sürümü okunamadı; listeyi yenileyip tekrar deneyin.', stale: false })
     expect(singles.map(call => call.path)).toEqual(['/variants/v0/default-prices'])
