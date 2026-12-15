@@ -8,12 +8,12 @@
 :is(main .rr.rr-products, .rr-layer) .rr-metric-btn strong { font-size: 24px; font-weight: 600; line-height: 1.3; color: var(--rr-warn); }
 :is(main .rr.rr-products, .rr-layer) .rr-metric-btn span { display: inline-flex; align-items: center; gap: 4px; color: var(--rr-violet); font-size: 12px; font-weight: 500; }
 @media (min-width: 1025px) {
-:is(main .rr.rr-products, .rr-layer) .rr-ptbl col.rr-c-pd { width: 27.5%; }
-:is(main .rr.rr-products, .rr-layer) .rr-ptbl col.rr-c-var { width: 10.5%; }
-:is(main .rr.rr-products, .rr-layer) .rr-ptbl col.rr-c-pr { width: 9.5%; }
-:is(main .rr.rr-products, .rr-layer) .rr-ptbl col.rr-c-st { width: 12.5%; }
+:is(main .rr.rr-products, .rr-layer) .rr-ptbl col.rr-c-pd { width: 24%; }
+:is(main .rr.rr-products, .rr-layer) .rr-ptbl col.rr-c-var { width: 8.5%; }
+:is(main .rr.rr-products, .rr-layer) .rr-ptbl col.rr-c-pr { width: 15%; }
+:is(main .rr.rr-products, .rr-layer) .rr-ptbl col.rr-c-st { width: 11.5%; }
 :is(main .rr.rr-products, .rr-layer) .rr-ptbl col.rr-c-pl { width: 16%; }
-:is(main .rr.rr-products, .rr-layer) .rr-ptbl col.rr-c-status { width: 13.5%; }
+:is(main .rr.rr-products, .rr-layer) .rr-ptbl col.rr-c-status { width: 12.5%; }
 :is(main .rr.rr-products, .rr-layer) .rr-ptbl col.rr-c-act { width: 10.5%; }
 }
 :is(main .rr.rr-products, .rr-layer) .rr-prodcell { display: grid; grid-template-columns: 16px auto minmax(0, 1fr); gap: 6px; align-items: center; }
@@ -45,6 +45,7 @@
   cursor: pointer; }
 :is(main .rr.rr-products, .rr-layer) .rr-qbtn:hover { background: var(--rv-hover, var(--rr-hover)); border-color: var(--rr-line-strong); }
 :is(main .rr.rr-products, .rr-layer) .rr-qbtn b { font-weight: 600; font-size: 13px; }
+@media (max-width: 1300px) { :is(main .rr.rr-products, .rr-layer) .rr-qbtn:has(.rr-price-range) { max-width: 100%; } :is(main .rr.rr-products, .rr-layer) .rr-qbtn b.rr-price-range { white-space: normal; } } /* a price range that does not fit its cell (narrow desktop, tablet and phone cards) breaks at its dash instead of overflowing; wider screens keep it on one line */
 :is(main .rr.rr-products, .rr-layer) .rr-qbtn small { color: var(--rr-subtle); font-size: 11.5px; }
 :is(main .rr.rr-products, .rr-layer) .rr-qbtn small.rr-num { text-decoration: line-through; }
 :is(main .rr.rr-products, .rr-layer) .rr-qbtn.rr-low b,
@@ -60,13 +61,13 @@
 :is(main .rr.rr-products, .rr-layer) .rr-pm i { position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border: 2px solid var(--rr-surface); border-radius: 50%; background: var(--rr-subtle); }
 /* Live: a light, clear green (the theme's accent green read too dark on the small dot). */
 :is(main .rr.rr-products, .rr-layer) .rr-pm.rr-on i { background: #22c55e; }
-/* A light yellow reads as "partly live" on the small dot; the dark warn tone looked brown. */
+/* Incomplete with nothing on its way (partly live, partly closed to sale, variants unmatched): a light yellow; the dark
+   warn tone looked brown on the small dot. */
 :is(main .rr.rr-products, .rr-layer) .rr-pm.rr-part i { background: #facc15; }
 /* Listed but closed to sale there (Satışa Kapalı): orange, apart from the yellow "partly live" and the red errors. */
 :is(main .rr.rr-products, .rr-layer) .rr-pm.rr-off i { background: #f97316; }
-:is(main .rr.rr-products, .rr-layer) .rr-pm.rr-link i { background: var(--rr-info); }
-/* An update or a send on its way: a blue dot that pulses until the marketplace answers. It never passes through green
-   or red, so a family waiting for approval is not read as live (owner, 15 Nov 2026: MZ056). */
+/* Something waits for the marketplace's approval or answer: the only blue, a dot that pulses until it answers. It never
+   passes through green or red, so a family waiting for approval is not read as live (owner, 15 Nov and 15 Dec 2026). */
 :is(main .rr.rr-products, .rr-layer) .rr-pm.rr-busy i { background: var(--rr-info); animation: rr-pm-busy 1.6s ease-in-out infinite; }
 @keyframes rr-pm-busy { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { :is(main .rr.rr-products, .rr-layer) .rr-pm.rr-busy i { animation: none; } }

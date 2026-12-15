@@ -1,22 +1,26 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type InputHTMLAttributes } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { variantOptionParts } from '../variant-option-label'
 import { colourFirstOptions } from '../variant-option-matching'
 import { hubApi } from '../../../shared/api'
-import { newIdempotencyKey, sendWithVersionedIdempotencyKey } from '../../../shared/idempotency'
+import { newIdempotencyKey } from '../../../shared/idempotency'
 import { TitleHint, UnsavedChangesGuard } from '../../../shared/components'
-import { RrIcon, RrModal } from '../../../shared/ui/rr-components'
+import { RrModal } from '../../../shared/ui/rr-components'
 import { type NotificationContext } from '../../../shared/notifications'
 import { updateVariantGroupSelection } from '../variant-bulk-edit'
-import { applyVariantStockSets, bulkEditSummary, isStaleStockError, parseStockInput, setVariantOnHand, stockDeltaSuffix, stockTarget, type VariantStockSet } from '../variant-stock-set'
+import { applyVariantStockSets, bulkEditSummary, parseStockInput, setVariantOnHand, stockDeltaSuffix, stockTarget, type VariantStockSet } from '../variant-stock-set'
 import { parseTrEntry, parseTrMeasure, trEntryHelp } from '../../../shared/tr-number'
-import { bulkEditValues, channelOffer, channelTakesListPrice, inlinePrices, PANEL_PRICE_CHOICE, panelPriceIsFallback, panelPrices, panelPriceTarget, formatPriceField, initialCustomChannels, priceFieldText, panelFollowChoiceVariantIds, channelFollowMix, offerFollowsPanel, panelFollowerWrites, quickEditOfferPrices, quickInlinePrices, quickPriceBody, quickPriceColumns, quickPriceTarget, rebasedPriceDraft, unreadablePriceMessage, type QuickPriceColumn } from '../quick-price-edit'
+import { bulkEditValues, channelOffer, channelTakesListPrice, inlinePrices, PANEL_PRICE_CHOICE, panelPriceIsFallback, panelPrices, panelPriceTarget, formatPriceField, initialCustomChannels, priceFieldText, panelFollowChoiceVariantIds, channelFollowMix, offerFollowsPanel, quickEditOfferPrices, quickInlinePrices, quickPriceColumns, quickPriceTarget, rebasedPriceDraft, unreadablePriceMessage, type QuickPriceColumn } from '../quick-price-edit'
 import { formatMoney } from '../../../shared/format-money'
 import { useIsReadOnlyRole } from '../../elevated-role'
 import { priceJumps } from '../price-jump'
 import { quickEditVariantItems, quickStockCellValue, type SavedStock } from './quick-edit-products'
 import { applyQuickEditDraft, quickEditDraftValues, type QuickEditDraftChange, type QuickEditDraftRow, type QuickEditDraftValues } from './quick-edit-draft'
 import { PanelSelect, type PanelSelectOption } from '../../../shared/PanelSelect'
+import { adjustedPrices, readPriceAdjustment, type PriceOperation } from './quick-price-adjust'
+import { AdjustNotes, draftedPrices, listPassHint, PriceStepFields, QuickPriceCell, QuickPriceInput, valueKindOf, valueLabels, type PriceSide } from './quick-edit-price-parts'
 import { PlatformSquareMark } from '../../../shared/platform-square-mark'
+import { savePriceCellsFor, useSaveOnce, type PriceCellDraft } from './quick-edit-price-save'
+import { QuickEditResult } from './QuickEditResult'
 import { QuickEditColorRows, buildMatrix, colorRowsLayout, type MatrixLine } from './QuickEditColorRows'
 import { DraftSaveBar, useDraftEdits, useUnsavedChangesGuard } from '../../../shared/draft-edits'
 import { MarketplaceConnection, Product, Variant, compareLabelsAlphabetically, compareOptionValues, compareVariantOptionSignatures, formatCatalogOptionLabel, isVariantOptionName, preferredColorOption, variantColorKey, variantOptionEntries } from '../shared'
@@ -76,13 +80,6 @@ const noChange = async () => undefined
 type PriceDraft = { list: string; sale: string }
 const samePriceDraft = (left: PriceDraft, right: PriceDraft) => left.list === right.list && left.sale === right.sale
 const priceKey = (variantId: string, columnId: string) => `${variantId}|${columnId}`
-// A cell's draft as prices, by the rule Kaydet reads it with (inlinePrices): an emptied list price is no list price (B7):
-// it takes the sale price, the one being applied included; an emptied sale price is the saved one; null when a drafted side cannot be read.
-function draftedPrices(drafted: PriceDraft, saved: { listPrice?: number | null; salePrice?: number | null }): { listPrice: number | null; salePrice: number | null } | null {
-  const read = (text: string, fallback: number | null | undefined) => text.trim() === '' ? { ok: true as const, value: fallback ?? null } : { ok: parseTrEntry(text) !== null, value: parseTrEntry(text) }
-  const sale = read(drafted.sale, saved.salePrice); const list = read(drafted.list, null)
-  return list.ok && sale.ok ? { listPrice: list.value, salePrice: sale.value } : null
-}
 type QuickEditItem = { product: Product; variant: Variant }
 const variantItemLabel = (item: QuickEditItem) => { const parts = variantAxisParts(item.variant.optionSignature); return parts.length ? parts.map(part => part.value).join(' · ') : item.variant.sku }
 const optionValue = (signature: string, labels: string[], fallback: string) => {
@@ -169,7 +166,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const removePriceDrafts = priceDrafts.remove
   useEffect(() => { if (settledPriceKey) removePriceDrafts(settledPriceKey.split('\n')) }, [settledPriceKey, removePriceDrafts])
   const [selectionDraft, setSelectionDraft] = useState<string[]>([])
-  const [stockAction, setStockAction] = useState<'SET' | 'ADD' | 'SUBTRACT'>('SET'); const [notice, setNotice] = useState(''); const [saving, setSaving] = useState(false)
+  const [stockAction, setStockAction] = useState<'SET' | 'ADD' | 'SUBTRACT'>('SET'); const [notice, setNotice] = useState(''); const [saving, setSaving] = useState(false); const saveOnce = useSaveOnce(); const [priceOperation, setPriceOperation] = useState<PriceOperation>('SET')
   // Where a price change goes: the panel's own price (preset: it sends nothing to a marketplace) or one channel the
   // person picks (its offer updated, or created when the variant has none there). The screen never picks a channel.
   // The per-variant table: stock, the panel price and every channel's price side by side, each saved on its own.
@@ -178,7 +175,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const showStockColumn = true; const showPriceColumns = true
   // Which value the matrix edits: Stok, or one price (the panel's Satış / Liste, each marketplace's). The editor's own rows
   // (draft) edit Stok, Maliyet, Liste and Satış. Drafts of the tabs not shown are kept.
-  type ValueTab = { id: string; label: string; kind: 'stock' | 'price' | 'draft' | 'draftChannel'; columnId?: string; field: 'stock' | 'sale' | 'list' | 'costPrice' | 'listPrice' | 'salePrice' }
+  type ValueTab = { id: string; label: string; kind: 'stock' | 'price' | 'draft' | 'draftChannel'; columnId?: string; field: 'stock' | 'sale' | 'list' | 'both' | 'costPrice' | 'listPrice' | 'salePrice' }
   const valueTabs: ValueTab[] = draft
     ? [{ id: 'stock', label: 'Stok', kind: 'draft', field: 'stock' }, ...(costHidden ? [] : [{ id: 'costPrice', label: 'Maliyet', kind: 'draft', field: 'costPrice' } as ValueTab]), { id: 'listPrice', label: 'Liste Fiyatı', kind: 'draft', field: 'listPrice' }, { id: 'salePrice', label: 'Satış Fiyatı', kind: 'draft', field: 'salePrice' },
       ...draftChannels.flatMap((channel): ValueTab[] => channel.takesListPrice
@@ -189,7 +186,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       ...(showPriceColumns ? priceColumns.flatMap((column): ValueTab[] => {
         const name = column.id === PANEL_PRICE_CHOICE ? 'Panel' : column.label
         return column.takesListPrice
-          ? [{ id: `${column.id}:sale`, label: `${name} Satış Fiyatı`, kind: 'price', columnId: column.id, field: 'sale' }, { id: `${column.id}:list`, label: `${name} Liste Fiyatı`, kind: 'price', columnId: column.id, field: 'list' }]
+          ? [{ id: `${column.id}:sale`, label: `${name} Satış Fiyatı`, kind: 'price', columnId: column.id, field: 'sale' }, { id: `${column.id}:list`, label: `${name} Liste Fiyatı`, kind: 'price', columnId: column.id, field: 'list' }, { id: `${column.id}:both`, label: `${name} Satış ve Liste Fiyatı`, kind: 'price', columnId: column.id, field: 'both' }]
           : [{ id: `${column.id}:sale`, label: `${name} Fiyatı`, kind: 'price', columnId: column.id, field: 'sale' }]
       }) : [])
     ]
@@ -320,7 +317,9 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     const priceRequested = stepValue === 'price' && ((showListPrice && listPrice.trim() !== '') || salePrice.trim() !== ''); const stockRequested = stepValue === 'stock' && stockAmount.trim() !== ''
     if (!priceRequested && !stockRequested) { const message = 'Uygulanacak fiyat veya stok değerini girin.'; setNotice(message); onResult?.('Değer Girilmedi', message, 'error'); return }
     // Read as Turkish ("1.250" is 1250); a stock fraction is refused, not rounded.
-    const values = bulkEditValues({ showListPrice, listPrice: stepValue === 'price' ? listPrice : '', salePrice: stepValue === 'price' ? salePrice : '', stockAmount: stepValue === 'stock' ? stockAmount : '' })
+    const adjusting = readPriceAdjustment(stepValue === 'price' ? priceOperation : 'SET', salePrice, listPrice, showListPrice)
+    if (adjusting && !adjusting.ok) { setNotice(adjusting.message); onResult?.('Geçersiz Değer', adjusting.message, 'error'); return }
+    const values = bulkEditValues({ showListPrice, listPrice: stepValue === 'price' && !adjusting ? listPrice : '', salePrice: stepValue === 'price' && !adjusting ? salePrice : '', stockAmount: stepValue === 'stock' ? stockAmount : '' })
     if (!values.ok) { setNotice(values.message); onResult?.('Geçersiz Değer', values.message, 'error'); return }
     const { list, sale, amount } = values
     // Tümüne Uygula only fills the drafts of the table (owner, 18 Nov 2026): the values are checked and shown in their
@@ -345,7 +344,8 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
           const drafted = draftEntry ? livePriceDraft(priceKey(variant.id, column.id), draftEntry).value : undefined
           const current = drafted ? draftedPrices(drafted, saved) : saved
           if (current == null) throw new Error(`taslaktaki fiyat okunamadı; ${unreadablePriceMessage}`)
-          const prices = quickEditOfferPrices(current, list, sale)
+          const next = adjusting?.ok ? adjustedPrices(current, adjusting.operation, adjusting.by, showListPrice) : { ok: true as const, list, sale }; if (!next.ok) throw new Error(next.message)
+          const prices = quickEditOfferPrices(current, next.list, next.sale)
           if (!prices.ok) throw new Error(prices.message)
           const shown = quickInlinePrices(column.id, variant, item.product)
           nextPrice.push([priceKey(variant.id, column.id), { list: priceFieldText(prices.listPrice), sale: priceFieldText(prices.salePrice) }, { list: priceFieldText(shown.listPrice), sale: priceFieldText(shown.salePrice) }])
@@ -369,15 +369,15 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     for (const [id, value, original] of nextStock) { stockDrafts.set(id, value, original); clearRowError(`s:${id}`) }
     for (const [key, value, original] of nextPrice) { setPriceDraft(key, value, original); clearRowError(`p:${key}`) }
     const filled = nextStock.length + nextPrice.length
-    const defaultedNote = saleDefaulted.length && list != null ? ` Satış fiyatı girilmediği için ${saleDefaulted.length} varyantın satış fiyatı liste fiyatına (${formatMoney(list, saleDefaulted[0].currency)}) eşitlendi; kontrol edin.` : ''
-    if (failures.length) { setNotice(`Başarısız: ${bulkEditSummary(targetIds.length, failures)}${filled ? ` ${filled} hücre taslak oldu.` : ''}${defaultedNote}`); return }
+    const defaultedNote = saleDefaulted.length && list != null && !adjusting ? ` Satış fiyatı girilmediği için ${saleDefaulted.length} varyantın satış fiyatı liste fiyatına (${formatMoney(list, saleDefaulted[0].currency)}) eşitlendi; kontrol edin.` : ''
+    if (failures.length) { setNotice(`Başarısız: ${bulkEditSummary(targetIds.length, failures)}${listPassHint(activeTab?.field, showListPrice, failures)}${filled ? ` ${filled} hücre taslak oldu.` : ''}${defaultedNote}`); return }
     setNotice(`${filled} hücre taslak oldu; hiçbir şey kaydedilmedi. Kaydetmek için alttaki çubuktaki Kaydet’e basın.${defaultedNote}`)
   }
   // Kaydet (after its confirmation line): the drafts of the table written at once. Stock goes as an absolute value against
   // the stock this window opened with (a change made meanwhile is refused, not undone); every price cell is saved on its
   // own and a refused one stays a draft with its reason. A saved draft leaves; the rest keep their mark.
   async function saveDrafts() {
-    if (saving || draft) return
+    if (saving || draft || !saveOnce.start()) return
     setSaving(true); setNotice(''); setRowErrors({})
     const byId = new Map(variants.map(item => [item.variant.id, item]))
     const failures: Array<{ sku: string; message: string }> = []
@@ -418,7 +418,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       stockSaved = stockResult.saved.length
       stockDrafts.remove([...stockResult.saved.map(saved => saved.variantId), ...updates.filter(update => update.onHand === update.expectedOnHand).map(update => update.variantId)])
       for (const failed of stockResult.failed) { if (failed.stale) anyStale = true; errors[`s:${failed.variantId}`] = failed.message; failures.push({ sku: failed.sku, message: `stok: ${failed.message}` }) }
-      const done: string[] = []
+      const done: string[] = []; const cells: Array<{ key: string; sku: string; label: string; draft: PriceCellDraft }> = []
       for (const [key, entry] of priceDrafts.entries) {
         const [variantId, columnId] = key.split('|')
         const item = byId.get(variantId); const column = priceColumns.find(candidate => candidate.id === columnId)
@@ -426,13 +426,13 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
         if (column.id !== PANEL_PRICE_CHOICE && !customChannels[column.id]) { done.push(key); continue }
         const live = livePriceDraft(key, entry)
         if (samePriceDraft(live.value, live.loaded)) { done.push(key); continue }
-        const result = await writePriceCell({ column, channels: column.id === PANEL_PRICE_CHOICE ? channelColumns : [], switched, variant: item.variant, connectionCount: connections.length, list: live.value.list, sale: live.value.sale, loaded: live.loaded, offerCreateKey: offerCreateKey(key) })
-        if (result.ok) { done.push(key); priceSaved += 1 } else { if (result.stale) anyStale = true; errors[`p:${key}`] = result.message; failures.push({ sku: item.variant.sku, message: `${column.label} fiyatı: ${result.message}` }) }
+        cells.push({ key, sku: item.variant.sku, label: column.label, draft: { column, channels: column.id === PANEL_PRICE_CHOICE ? channelColumns : [], switched, variant: item.variant, connectionCount: connections.length, list: live.value.list, sale: live.value.sale, loaded: live.loaded, offerCreateKey: offerCreateKey(key) } })
       }
+      for (const { key, sku, label, result } of await savePriceCellsFor(cells)) if (result.ok) { done.push(key); priceSaved += 1 } else { if (result.stale) anyStale = true; errors[`p:${key}`] = result.message; failures.push({ sku, message: `${label} fiyatı: ${result.message}` }) }
       priceDrafts.remove(done)
     } finally {
       await onChanged().catch(() => undefined)
-      setSaving(false)
+      saveOnce.end(); setSaving(false)
     }
     setRowErrors(errors)
     const saved = [stockSaved ? `${stockSaved} varyantın stoğu` : '', priceSaved ? `${priceSaved} fiyat hücresi` : '', followSaved ? `${followSaved} kanalda Özel Fiyat seçimi` : ''].filter(Boolean).join(', ')
@@ -475,16 +475,16 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const saveSummary = <>{[stockDrafts.count ? `${stockDrafts.count} varyantın stoğu` : '', priceDrafts.count ? `${priceDrafts.count} fiyat hücresi` : '', followDrafts.count ? `${followDrafts.count} kanalda Özel Fiyat seçimi` : ''].filter(Boolean).join(', ')} değişecek{stockDeltaSuffix(stockDrafts.entries.values(), priceDrafts.count + followDrafts.count)}.{jumpLines.map(text => <span key={text} className="rv-draftbar-warn" role="alert">{text}</span>)}</>
   const canApply = stepValue === 'price' ? (showListPrice && listPrice.trim() !== '') || salePrice.trim() !== '' : stepValue === 'stock' ? stockAmount.trim() !== '' : true
   // What the boxes show now: one value, named in the band above the sizes, in step 2's title and in its field.
-  const valueKind: 'stock' | 'cost' | 'list' | 'sale' = !activeTab || activeTab.field === 'stock' ? 'stock' : activeTab.field === 'costPrice' ? 'cost' : activeTab.field === 'list' || activeTab.field === 'listPrice' ? 'list' : 'sale'
-  const valueHeading = valueKind === 'stock' ? 'Stok (Adet)' : valueKind === 'cost' ? 'Maliyet (₺)' : valueKind === 'list' ? 'Liste Fiyatı (₺)' : 'Satış Fiyatı (₺)'
-  const stepTwoTitle = valueKind === 'stock' ? 'Stok Değerini Düzenle' : valueKind === 'cost' ? 'Maliyeti Düzenle' : valueKind === 'list' ? 'Liste Fiyatını Düzenle' : 'Satış Fiyatını Düzenle'
+  const valueKind = valueKindOf(activeTab?.field); const { heading: valueHeading, title: stepTwoTitle } = valueLabels(valueKind)
   const changeValue = (id: string) => setActiveTabId(id)
   const valueBand = activeTab ? <>{activeChannel && <PlatformSquareMark code={connections.find(connection => connection.id === activeChannel.id)?.platformCode} name={activeChannel.label} size="sm" />}{activeDraftChannel && <PlatformSquareMark code={activeDraftChannel.platformCode} name={activeDraftChannel.name} size="sm" />}{activeChannel ? `${activeChannel.label} · ` : activeDraftChannel ? `${activeDraftChannel.name} · ` : ''}{valueHeading}</> : null
   const priceField = (label: string, value: string, set: (value: string) => void, className?: string) => <label className={`rr-fld${className ? ` ${className}` : ''}`}><small>{label}</small><input className="rr-in rr-num" type="text" inputMode="decimal" autoComplete="off" value={value} onChange={event => set(event.target.value)} placeholder="Değiştirme" aria-label={label} /></label>
-  const valueFields = valueKind === 'stock' ? null : valueKind === 'cost' ? priceField(valueHeading, costAmount, setCostAmount, 'rr-qe-f140') : valueKind === 'list' ? priceField(valueHeading, listPrice, setListPrice, 'rr-qe-f140') : priceField(valueHeading, salePrice, setSalePrice, 'rr-qe-f140')
+  const valueFields = valueKind === 'stock' ? null : valueKind === 'cost' ? priceField(valueHeading, costAmount, setCostAmount, 'rr-qe-f140')
+    : <PriceStepFields kind={valueKind} heading={valueHeading} operation={priceOperation} onOperation={value => { setNotice(''); setPriceOperation(value) }}
+        sale={salePrice} list={listPrice} onSale={setSalePrice} onList={setListPrice} field={priceField} withOperation={!draft} />
   const stockFields = <><label className="rr-fld rr-qe-f200"><small>Stok İşlemi</small><PanelSelect ariaLabel="Stok İşlemi" value={stockAction} onChange={setStockAction} options={[{ value: 'SET', label: 'Bu Sayıya Eşitle' }, { value: 'ADD', label: 'Bu Kadar Ekle (+)' }, { value: 'SUBTRACT', label: 'Bu Kadar Çıkar (−)' }]} /></label><label className="rr-fld rr-qe-f120"><small>Miktar (Adet)</small><input className="rr-in rr-num" type="text" inputMode="numeric" autoComplete="off" value={stockAmount} onChange={event => setStockAmount(event.target.value)} placeholder="Miktar" aria-label="Miktar (Adet)" /></label></>
-  const typedFor = (tab: ValueTab) => { const typed = bulk[draft && tab.kind !== 'draftChannel' ? 'draft' : tab.id] ?? emptyBulk; return (tab.field === 'stock' ? typed.stock : tab.field === 'costPrice' ? typed.cost : tab.field === 'listPrice' || tab.field === 'list' ? typed.list : typed.sale).trim() !== '' }
-  const tabHasDraft = (tab: ValueTab) => typedFor(tab) || (tab.kind === 'draftChannel' && Object.entries(channelDrafts).some(([key, cell]) => { const [rowKey, connectionId] = key.split('|'); const original = channelOriginal(rowKey, connectionId); return connectionId === tab.columnId && original != null && (cell.list !== original.list || cell.sale !== original.sale) })) || (tab.kind === 'stock' ? stockDrafts.count > 0 : tab.kind === 'price' ? [...priceDrafts.entries].some(([key, entry]) => key.endsWith(`|${tab.columnId}`) && entry.value[tab.field as 'sale' | 'list'] !== entry.original[tab.field as 'sale' | 'list']) : false)
+  const typedFor = (tab: ValueTab) => { const typed = bulk[draft && tab.kind !== 'draftChannel' ? 'draft' : tab.id] ?? emptyBulk; return (tab.field === 'stock' ? typed.stock : tab.field === 'costPrice' ? typed.cost : tab.field === 'listPrice' || tab.field === 'list' ? typed.list : tab.field === 'both' ? typed.sale + typed.list : typed.sale).trim() !== '' }
+  const tabHasDraft = (tab: ValueTab) => typedFor(tab) || (tab.kind === 'draftChannel' && Object.entries(channelDrafts).some(([key, cell]) => { const [rowKey, connectionId] = key.split('|'); const original = channelOriginal(rowKey, connectionId); return connectionId === tab.columnId && original != null && (cell.list !== original.list || cell.sale !== original.sale) })) || (tab.kind === 'stock' ? stockDrafts.count > 0 : tab.kind === 'price' ? [...priceDrafts.entries].some(([key, entry]) => key.endsWith(`|${tab.columnId}`) && (tab.field === 'both' ? !samePriceDraft(entry.value, entry.original) : entry.value[tab.field as 'sale' | 'list'] !== entry.original[tab.field as 'sale' | 'list'])) : false)
   // The one list of what can be edited, grouped by marketplace (the panel first); a value holding a draft carries a dot.
   const channelCodeOf = (columnId?: string) => connections.find(connection => connection.id === columnId)?.platformCode
   const valueText = (tab: ValueTab) => tab.kind === 'price' && !draft ? tab.label : tab.label
@@ -510,7 +510,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       const column = priceColumns.find(candidate => candidate.id === tab.columnId)
       const name = column?.id === PANEL_PRICE_CHOICE ? 'Panel' : column?.label ?? ''
       if (!out.some(option => option.value === `__group:${tab.columnId}`)) out.push({ value: `__group:${tab.columnId}`, text: name, label: <span className="rr-mx-group">{column && column.id !== PANEL_PRICE_CHOICE && <PlatformSquareMark code={channelCodeOf(column.id)} name={name} size="sm" />}{name}</span> })
-      const short = tab.field === 'list' ? 'Liste Fiyatı' : column?.takesListPrice ? 'Satış Fiyatı' : 'Fiyatı'
+      const short = tab.field === 'list' ? 'Liste Fiyatı' : tab.field === 'both' ? 'Satış ve Liste Fiyatı' : column?.takesListPrice ? 'Satış Fiyatı' : 'Fiyatı'
       out.push({ value: tab.id, text: `${name} ${short}`, label: <span className="rr-mx-opt rr-mx-sub">{short}{dot(tab)}</span> })
     }
     return out
@@ -560,42 +560,24 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     }
     const column = activeColumn
     if (!column) return null
-    const field = activeTab.field as 'sale' | 'list'
-    const isPanel = column.id === PANEL_PRICE_CHOICE
-    if (!isPanel && !customChannels[column.id]) {
-      // A marketplace at the panel price shows it read-only; a variant with no offer there shows a dash.
-      const listed = channelOffer(variant, column.id) != null
-      const panel = panelPrices(variant, item.product)
-      const value = field === 'list' ? panel.listPrice : panel.salePrice
-      return <span className="rr-mx-follow" title={listed ? `${column.label} ana fiyatla satılır: panel fiyatı kaydedilince bu fiyat da güncellenir. · ${identity}` : `${column.label}: bu varyantın bu pazaryerinde fiyatı yok. · ${identity}`}>{listed && value != null ? formatPriceField(value) : '—'}</span>
-    }
-    if (!isPanel && channelMixed(column.id) && channelOffer(variant, column.id) && offerFollowsPanel(channelOffer(variant, column.id))) {
-      const panel = panelPrices(variant, item.product)
-      const value = field === 'list' ? panel.listPrice : panel.salePrice
-      return <span className="rr-mx-follow" title={`${column.label}: bu varyantın Özel Fiyatı kapalı, panel fiyatıyla satılır. · ${identity}`}>{value != null ? formatPriceField(value) : '—'}</span>
-    }
-    const original = freshPriceTexts(item, column.id)
-    const key = priceKey(variant.id, column.id)
-    const draftEntry = priceDrafts.get(key)
-    const draftPair = draftEntry ? rebasedPriceDraft(draftEntry.value, draftEntry.original, original).value : undefined
-    const current = draftPair ?? original
+    const isPanel = column.id === PANEL_PRICE_CHOICE; const offer = channelOffer(variant, column.id); const panel = panelPrices(variant, item.product)
+    const panelSide = (field: PriceSide) => field === 'list' ? panel.listPrice : panel.salePrice
+    // A marketplace at the panel price shows it read-only (a dash where the variant has no offer there), as does a following variant of a mixed one.
+    const follow = !isPanel && !customChannels[column.id] ? { title: offer ? `${column.label} ana fiyatla satılır: panel fiyatı kaydedilince bu fiyat da güncellenir. · ${identity}` : `${column.label}: bu varyantın bu pazaryerinde fiyatı yok. · ${identity}`, value: (field: PriceSide) => offer ? panelSide(field) : null }
+      : !isPanel && channelMixed(column.id) && offer && offerFollowsPanel(offer) ? { title: `${column.label}: bu varyantın Özel Fiyatı kapalı, panel fiyatıyla satılır. · ${identity}`, value: panelSide } : null
+    const original = freshPriceTexts(item, column.id); const key = priceKey(variant.id, column.id); const entry = priceDrafts.get(key)
     const target = isPanel ? panelPriceTarget(variant) : quickPriceTarget(variant, column.id, connections.length)
-    const blocked = target.kind === 'blocked' ? target.reason : ''
-    const error = cellError(`p:${key}`)
-    const fallback = isPanel && panelPriceIsFallback(variant, item.product)
-    const drafted = draftPair !== undefined && draftPair[field] !== original[field]
-    const title = error || blocked || (drafted ? `Kaydedilmedi · kayıtlı fiyat: ${original[field] || '—'} · ${identity}` : fallback ? 'Kayıtlı panel fiyatı yok; ürün düzenleyicideki gibi ilk aktif kanal fiyatı gösteriliyor. Değiştirirseniz panel fiyatı olarak kaydedilir.' : identity)
-    return <span className={`rr-mx-box${drafted ? ' rr-draft' : ''}`}><QuickPriceInput {...where} className="rr-in rr-num rr-mx-in" aria-invalid={error ? true : undefined} title={title} disabled={!!blocked} placeholder={field === 'list' ? 'Liste' : 'Satış'} aria-label={`${variant.sku} ${column.label} ${field === 'list' ? 'liste' : 'satış'} fiyatı`} value={current[field]}
-      onValue={value => { setNotice(''); clearRowError(`p:${key}`); setPriceDraft(key, { ...current, [field]: value }, original) }}
-      onKeyDown={event => { if (event.key === 'Escape' && draftPair !== undefined) { event.preventDefault(); priceDrafts.revert(key); clearRowError(`p:${key}`) } }} /></span>
+    return <QuickPriceCell fields={activeTab.field === 'both' ? ['sale', 'list'] : [activeTab.field as PriceSide]} where={where} identity={identity} name={`${variant.sku} ${column.label}`} follow={follow} original={original}
+      draftPair={entry ? rebasedPriceDraft(entry.value, entry.original, original).value : undefined} blocked={target.kind === 'blocked' ? target.reason : ''} error={cellError(`p:${key}`)} fallback={isPanel && panelPriceIsFallback(variant, item.product)}
+      onValue={value => { setNotice(''); clearRowError(`p:${key}`); setPriceDraft(key, value, original) }} onRevert={() => { priceDrafts.revert(key); clearRowError(`p:${key}`) }} />
   }
   return <RrModal crumb={!draft && mode === 'stock' ? 'Hızlı Stok Güncelleme' : 'Toplu Düzenleme'} title={contextTitle} desc={contextModelCode ? `Model Kodu: ${contextModelCode}` : undefined} size="xl" modalClass={`rr-qe-modal${mode === 'stock' ? ' rr-qe-stock' : ''}`} locked={saving} modalStyle={typeof window !== 'undefined' && window.matchMedia?.('(max-width: 760px)').matches ? undefined : { width: windowWidth, maxWidth: 'calc(100vw - 32px)' }} onClose={onClose} onBeforeClose={() => { if (unsaved) { setConfirmClose(true); return false } return true }} foot={draft
     ? confirmClose && unsaved
       // Vazgeç, Esc or the window's X with unapplied work asks first (O5); leaving drops every draft of this window, the
       // Özel Fiyat switches included, and the editor stays as it was.
       ? <><span className="rr-note rv-draftbar-text" role="status"><b>Uygulanmamış değişiklikler var.</b> Kapatırsanız bu penceredeki değişiklikler silinir.</span><button type="button" className="rr-btn" onClick={() => setConfirmClose(false)}>Düzenlemeye Dön</button><button type="button" className="rr-btn rr-danger" onClick={onClose}>Değişiklikleri Sil ve Kapat</button></>
-      : <><span className="rr-note">{activeSelection.length ? <><b>{activeSelection.length} seçili</b> varyanta</> : <>Seçim yok: <b>{targetIds.length} varyantın</b> tümüne</>}</span><button type="button" className="rr-btn" onClick={requestClose} disabled={saving}>Vazgeç</button><button type="submit" form="product-quick-edit-form" className="rr-btn rr-primary" disabled={saving || !targetIds.length}>{saving ? 'Uygulanıyor…' : 'Varyantlara Uygula'}</button></>
-    : <DraftSaveBar variant="foot" lead={activeSelection.length ? `${activeSelection.length} Seçili` : undefined} count={draftCount} busy={saving} invalid={firstDraftError} summary={saveSummary} notice="Otomatik dış yazması açık pazaryerlerine gönderilir." leaving={confirmClose} onSave={() => void saveDrafts()} onDiscard={() => { stockDrafts.revertAll(); priceDrafts.revertAll(); followDrafts.revertAll(); setRowErrors({}); setNotice('') }} onStay={() => setConfirmClose(false)} onLeave={onClose} onClose={onClose} />}>
+      : <><span className="rr-note" role="status">{notice ? <QuickEditResult notice={notice} /> : activeSelection.length ? <><b>{activeSelection.length} seçili</b> varyanta</> : <>Seçim yok: <b>{targetIds.length} varyantın</b> tümüne</>}</span><button type="button" className="rr-btn" onClick={requestClose} disabled={saving}>Vazgeç</button><button type="submit" form="product-quick-edit-form" className="rr-btn rr-primary" disabled={saving || !targetIds.length}>{saving ? 'Uygulanıyor…' : 'Varyantlara Uygula'}</button></>
+    : <DraftSaveBar variant="foot" lead={activeSelection.length ? `${activeSelection.length} Seçili` : undefined} count={draftCount} busy={saving} invalid={firstDraftError} summary={saveSummary} notice="Otomatik dış yazması açık pazaryerlerine gönderilir." result={notice ? <QuickEditResult notice={notice} /> : undefined} leaving={confirmClose} onSave={() => void saveDrafts()} onDiscard={() => { stockDrafts.revertAll(); priceDrafts.revertAll(); followDrafts.revertAll(); setRowErrors({}); setNotice('') }} onStay={() => setConfirmClose(false)} onLeave={onClose} onClose={onClose} />}>
     {draft && <UnsavedChangesGuard when={unsaved} message="Toplu Düzenleme penceresinde uygulanmamış değişiklikler var. Sayfadan çıkarsanız bu değişiklikler kaybolur." />}
     <form id="product-quick-edit-form" style={{ display: 'contents' }} onSubmit={apply}>
       <section className="rr-step"><header><span className="rr-stepn">1</span><div className="rr-h3">Varyantları Seç</div><small className="rr-lead"><span className="rr-lead-long">Düzenlenecek değeri listeden seçin. Renk kutusu o rengi, beden başlığı o bedeni, beden etiketi tek varyantı seçer.</span><span className="rr-lead-short">Etikete dokunarak seçin; kutuya değeri yazın.</span></small></header>
@@ -609,9 +591,9 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
         {/* One value at a time, the one named above the sizes: its field (a stock change takes an action and an amount). */}
         {draft ? <div className="rr-dgrid rr-qe-row" style={{ '--qe-cols': valueKind === 'stock' ? 2 : 1 } as CSSProperties}>{valueKind === 'stock' ? stockFields : valueFields}</div>
           : <div className="rr-qe-applyrow">{valueKind === 'stock' ? stockFields : valueFields}<span className="rr-note rr-qe-scope" title={activeSelection.length ? `${activeSelection.length} seçili varyanta` : `Seçim yok: ${targetIds.length} varyantın tümüne`}>{activeSelection.length ? <><b>{activeSelection.length} seçili</b> varyanta</> : <>Seçim yok: <b>{targetIds.length} varyantın</b> tümüne</>}</span><button type="submit" className="rr-btn rr-qe-apply" disabled={saving || !targetIds.length || !canApply} title="Değeri tablodaki hücrelere taslak olarak yazar; kaydetmez.">Uygula</button></div>}
+        {!draft && stepValue === 'price' && <AdjustNotes operation={priceOperation} sale={salePrice} list={listPrice} takesListPrice={showListPrice} columnId={priceConnectionId} items={targetIds.flatMap(id => itemById.get(id) ?? [])}
+          draftOf={id => { const key = priceKey(id, priceConnectionId); const entry = priceDrafts.get(key); return entry && livePriceDraft(key, entry).value }} />}
       </section>
-      {/* The slot is always there (a result line appearing or going away must not move the boxes or resize the window). */}
-      <div className="rr-qe-notice">{notice && <div className={`rr-callout${notice.startsWith('Başarısız:') ? ' rr-danger' : ''}`} role={notice.startsWith('Başarısız:') ? 'alert' : 'status'} title={notice}><RrIcon name={notice.startsWith('Başarısız:') ? 'alert' : 'info'} /><span>{notice}</span></div>}</div>
     </form>
   </RrModal>
 }
@@ -622,50 +604,4 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
 function QuickEditCustomToggle({ column, custom, mixed = null, onChange, compact = false, className }: { column: QuickPriceColumn; custom: boolean; mixed?: { own: number; total: number } | null; onChange: (custom: boolean) => void; compact?: boolean; className?: string }) {
   const on = custom && !mixed
   return <label className={`rr-qt-custom${on ? ' rr-on' : ''}${mixed ? ' rr-mixed' : ''}${className ? ` ${className}` : ''}`} title={mixed ? `${column.label}: ${mixed.own} varyantta Özel Fiyat açık, diğerleri panel fiyatıyla satılır. Açarsanız tüm varyantlar kendi fiyatıyla satılır.` : custom ? `${column.label}: kendi fiyatıyla satılır; panel fiyatı değişince değişmez.` : `${column.label}: ana fiyatla satılır; panel fiyatı kaydedilince bu pazaryerinin fiyatı da aynı değere güncellenir.`}><input type="checkbox" role="switch" className="rr-qt-switch" checked={on} ref={element => { if (element) element.indeterminate = Boolean(mixed) }} onChange={event => onChange(event.currentTarget.checked)} aria-label={`${column.label} özel fiyat`} />{!compact && <b>{column.label}</b>}<span>Özel Fiyat{mixed ? ` · ${mixed.own}/${mixed.total} Varyant` : ''}</span></label>
-}
-// On a phone a whole price is shown without its ",00" so it fits a narrow cell (display only; the value is unchanged).
-const shortOnPhone = (text: string) => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 760px)').matches ? text.replace(/,00$/, '') : text
-// A price field: the number as typed while focused, Turkish money digits ("1.249,90") otherwise.
-function QuickPriceInput({ value, onValue, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & { value: string; onValue: (value: string) => void } & Record<string, unknown>) {
-  const [focused, setFocused] = useState(false)
-  return <input {...props} type="text" inputMode="decimal" autoComplete="off" value={focused ? value : shortOnPhone(formatPriceField(value))} onFocus={event => { setFocused(true); props.onFocus?.(event) }} onBlur={event => { setFocused(false); props.onBlur?.(event) }} onChange={event => onValue(event.target.value)} />
-}
-// The panel price written to the marketplaces that follow it (no "Özel Fiyat"): each existing offer of the variant
-// there, at the version loaded, through the same channel offer update as a marketplace's own cell. Returns what failed.
-async function writePanelFollowers(variant: Variant, channels: ReadonlyArray<QuickPriceColumn>, switched: Readonly<Record<string, boolean>>, prices: { listPrice: number; salePrice: number }, reason: string) {
-  const failures: Array<{ message: string; stale: boolean }> = []
-  for (const write of panelFollowerWrites(variant, channels, prices, switched)) {
-    if (write.kind === 'blocked') { failures.push({ message: `${write.column.label} fiyatı: ${write.reason}`, stale: false }); continue }
-    try {
-      const body = quickPriceBody({ kind: 'update', offerId: write.offerId, offerVersion: write.offerVersion, offer: write.offer }, variant, { listPrice: write.listPrice, salePrice: write.salePrice }, reason, true)
-      await hubApi(`/channel-offers/${write.offerId}`, { method: 'PATCH', headers: { 'If-Match': `"v${write.offerVersion}"` }, body: JSON.stringify(body) })
-    } catch (error) {
-      failures.push({ message: `${write.column.label} fiyatı: ${error instanceof Error ? error.message : 'kaydedilmedi'}`, stale: isStaleStockError(error) })
-    }
-  }
-  return failures
-}
-// One price draft written: the panel price (and the offers of the marketplaces that follow it) or one "Özel Fiyat"
-// channel's offer, at the versions loaded; nothing else here decides what is saved. Returns the reason when refused.
-async function writePriceCell({ column, channels, switched, variant, connectionCount, list, sale, loaded, offerCreateKey }: { column: QuickPriceColumn; channels: ReadonlyArray<QuickPriceColumn>; switched: Readonly<Record<string, boolean>>; variant: Variant; connectionCount: number; list: string; sale: string; loaded?: PriceDraft; offerCreateKey: string }): Promise<{ ok: true } | { ok: false; message: string; stale: boolean }> {
-  const isPanel = column.id === PANEL_PRICE_CHOICE
-  const target = isPanel ? panelPriceTarget(variant) : quickPriceTarget(variant, column.id, connectionCount)
-  if (target.kind === 'blocked') return { ok: false, message: target.reason, stale: false }
-  const prices = inlinePrices(column.takesListPrice ? list : sale, sale, loaded && (column.takesListPrice ? loaded : { list: loaded.sale, sale: loaded.sale }))
-  if (!prices.ok) return { ok: false, message: prices.message, stale: false }
-  try {
-    if (target.kind === 'panel') {
-      await hubApi(`/variants/${target.variantId}/default-prices`, { method: 'PATCH', headers: { 'If-Match': `"v${target.version}"` }, body: JSON.stringify({ listPrice: prices.listPrice, salePrice: prices.salePrice, reason: 'Hızlı varyant fiyat düzenleme' }) })
-      const failures = await writePanelFollowers(variant, channels, switched, prices, 'Hızlı varyant fiyat düzenleme')
-      if (failures.length) return { ok: false, message: `panel fiyatı kaydedildi; ${failures.map(failure => failure.message).join('; ')}`, stale: failures.some(failure => failure.stale) }
-    } else {
-      // A marketplace cell is editable only while its "Özel Fiyat" is ticked: the price is stored as its own.
-      const body = quickPriceBody(target, variant, prices, 'Hızlı varyant fiyat düzenleme', false)
-      if (target.kind === 'update') await hubApi(`/channel-offers/${target.offerId}`, { method: 'PATCH', headers: { 'If-Match': `"v${target.offerVersion}"` }, body: JSON.stringify(body) })
-      else await sendWithVersionedIdempotencyKey(offerCreateKey, key => hubApi('/channel-offers', { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(body) }))
-    }
-  } catch (error) {
-    return { ok: false, message: `kaydedilmedi: ${error instanceof Error ? error.message : 'beklenmeyen hata.'}`, stale: isStaleStockError(error) }
-  }
-  return { ok: true }
 }

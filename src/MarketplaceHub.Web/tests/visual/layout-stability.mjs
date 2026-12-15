@@ -1,12 +1,15 @@
 // K15 durumlar arası sabitlik: Hızlı Stok / Hızlı Fiyat penceresi düzenleme → onay → kaydediliyor → kaydedildi / hata
 // durumlarından geçerken alt çubuk, iki düğme, ilk giriş kutusu, gövde ve pencere dikdörtgenleri ve kaydırma konumu
 // değişmez (≤ 0,5 px); düğme sırası da aynı kalır. Kayıt isteği tutulur ki "Kaydediliyor…" ölçülsün.
+import { pickBothPrices } from './quick-edit-both.mjs'
 import { settle } from './settle.mjs'
 
 export const stabilityTolerance = 0.5
 export const stabilityCases = [
   { name: 'stock', button: '.rr-qbtn[title="Stoğu hızlı düzenle"]' },
   { name: 'price', button: '.rr-qbtn[title="Fiyatı hızlı düzenle"]' },
+  // "Satış ve Liste Fiyatı": two boxes a cell (the first, the sale price, is the one typed into).
+  { name: 'price-both', button: '.rr-qbtn[title="Fiyatı hızlı düzenle"]', prepare: pickBothPrices },
 ]
 
 const parts = {
@@ -32,7 +35,7 @@ const measureParts = page => page.evaluate(selectors => {
   return out
 }, parts)
 
-export async function runStability(page, { shots, tag, name, button, hold }) {
+export async function runStability(page, { shots, tag, name, button, prepare, hold }) {
   const states = []
   const take = async label => {
     await settle(page)
@@ -42,6 +45,7 @@ export async function runStability(page, { shots, tag, name, button, hold }) {
   await page.locator(button).first().click()
   const input = page.locator(parts.input).first()
   await input.waitFor()
+  if (prepare) await prepare(page)
   await take('0-acik')
   await input.focus(); await input.fill('7'); await input.blur()
   await take('1-duzenleme')
@@ -53,7 +57,7 @@ export async function runStability(page, { shots, tag, name, button, hold }) {
   await page.locator(`${parts.primary}:has-text("Kaydediliyor")`).waitFor()
   await take('3-kaydediliyor')
   hold.release()
-  await page.locator('.rr-qe-notice .rr-callout').waitFor()
+  await page.locator('.rr-modal.rr-qe-modal > .rr-m-foot .rr-qe-result').waitFor()
   await take('4-kaydedildi')
   await input.focus(); await input.fill('9'); await input.blur()
   await page.locator(parts.primary).click()
@@ -61,7 +65,7 @@ export async function runStability(page, { shots, tag, name, button, hold }) {
   await page.locator(parts.primary).click()
   await page.locator(`${parts.primary}:has-text("Kaydediliyor")`).waitFor()
   hold.release()
-  await page.locator('.rr-qe-notice .rr-callout.rr-danger').waitFor()
+  await page.locator('.rr-modal.rr-qe-modal > .rr-m-foot .rr-qe-result.rv-draftbar-warn').waitFor()
   await take('5-hata')
   return states
 }
@@ -96,16 +100,14 @@ export function singleScrollCheck() {
   if (!body) return ['pencere gövdesi bulunamadı']
   const out = []
   for (const el of body.querySelectorAll('*')) {
-    // The save notice is a fixed-height message box that scrolls its own long text by design: it keeps the window from
-    // jumping between states (K15). Only the editing area (the colour list and its rows) is held to one scroll.
-    if (el.closest('.rr-qe-notice')) continue
     const s = getComputedStyle(el)
     const name = `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className.trim() ? `.${el.className.trim().split(/\s+/)[0]}` : ''}`
     // A row that scrolls sideways on purpose (the phone's pill heads) is not a second vertical scroll.
     if (/(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1) out.push(`${name} kendi içinde dikey kayıyor (${el.scrollHeight} > ${el.clientHeight} px)`)
     if (/(auto|scroll)/.test(s.overflowY) && s.maxHeight !== 'none') out.push(`${name} yüksekliği sınırlı bir kaydırma kutusu (max-height ${s.maxHeight})`)
     if (s.overscrollBehaviorY !== 'auto' && /(auto|scroll)/.test(s.overflowY)) out.push(`${name} tekerleği tutuyor (overscroll-behavior ${s.overscrollBehaviorY})`)
-    if (s.position === 'sticky') out.push(`${name} yapışkan (position: sticky); yalnız pencere alt çubuğu sabit kalır`)
+    // The matrix's colour column is the one sticky thing (left edge of the sideways-scrolling list).
+    if (s.position === 'sticky' && !(el.closest('.rr-cr-list') && s.left !== 'auto')) out.push(`${name} yapışkan (position: sticky); yalnız pencere alt çubuğu sabit kalır`)
   }
   return [...new Set(out)]
 }
@@ -116,7 +118,7 @@ export async function installWriteHold(page) {
   await page.route(url => /\/api\/v1\/(variants|channel-offers|inventory)\//.test(url.pathname), async (route, request) => {
     if (request.method() === 'GET' || !mode) return route.fallback()
     const answer = mode; await gate
-    return answer === 'fail' ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ title: 'Sunucu hatası', detail: 'Sunucu hatası' }) }) : route.fulfill({ status: 204 })
+    return answer === 'fail' ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ title: 'Sunucu hatası', detail: 'Sunucu hatası' }) }) : /\/variants\/price-writes$/.test(new URL(request.url()).pathname) ? route.fallback() : route.fulfill({ status: 204 })
   })
   return { arm: next => { mode = next; gate = new Promise(done => { open = done }) }, release: () => { open(); mode = null } }
 }

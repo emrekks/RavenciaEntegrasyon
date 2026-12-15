@@ -35,13 +35,24 @@ public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolatio
             WHERE "TenantId" = {tenantId}
             """);
 
+    // The poisoned desi and description. Their marks cannot come up by chance in what a reader returns: a time has two digits
+    // before its point (the earlier poison 7.25 was found in "…:07.250996+00:00" and failed a run on 15 Dec 2026), an id has
+    // no point, and no seeded price, stock or desi holds these digits. Both ways a reader may write the number are looked for.
+    internal const decimal PoisonedDesi = 987.65m;
+    private const string PoisonedDescription = "BAYAT KOPYA: hiçbir okuyucu bunu göstermemeli";
+    private static readonly string[] PoisonMarks = ["BAYAT KOPYA", "987.65", "987,65"];
+
+    internal static void AssertNoPoison(string read) => Assert.All(PoisonMarks, mark => Assert.DoesNotContain(mark, read, StringComparison.Ordinal));
+
     // Step B2a: every copy the writers still keep (description, VAT rate and inclusion, category, warranty, delivery days and
     // every variant's desi) poisoned with wrong values. The name is the card's own and the brand its link key: both stay.
     internal static async Task PoisonCopiesAsync(AppDbContext db, Guid tenantId)
     {
         await MakeCopiesStaleAsync(db, tenantId, 20m, "EXCLUDED", 3, 9);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.products SET "Description" = {"BAYAT KOPYA: hiçbir okuyucu bunu göstermemeli"} WHERE "TenantId" = {tenantId}""");
-        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_variants SET "Desi" = {7.25m} WHERE "TenantId" = {tenantId}""");
+        var cards = await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.products SET "Description" = {PoisonedDescription} WHERE "TenantId" = {tenantId}""");
+        var variants = await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_variants SET "Desi" = {PoisonedDesi} WHERE "TenantId" = {tenantId}""");
+        // The poison is really there: an absence found later is the readers' doing, not an update that touched nothing.
+        Assert.True(cards > 0 && variants > 0, $"poisoned {cards} cards and {variants} variants");
     }
 
     // Step B2a (item 3): for both seeded models every composed payload of the six marketplaces (create, update, Trendyol
@@ -52,6 +63,7 @@ public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolatio
     {
         var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, shape);
         var before = ModelComposerGoldenPostgreSqlTests.Normalize(await ModelComposerGoldenPostgreSqlTests.PayloadsAsync(fixture, seeded), seeded);
+        Assert.All(before, AssertNoPoison);
         await using (var db = fixture.CreateContext())
         {
             var model = await db.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id);
@@ -60,7 +72,7 @@ public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolatio
         }
         var after = ModelComposerGoldenPostgreSqlTests.Normalize(await ModelComposerGoldenPostgreSqlTests.PayloadsAsync(fixture, seeded), seeded);
         Assert.Equal(before, after);
-        Assert.DoesNotContain(after, payload => payload.Contains("BAYAT KOPYA", StringComparison.Ordinal) || payload.Contains("7.25", StringComparison.Ordinal));
+        Assert.All(after, AssertNoPoison);
         ContractFixture.MatchesGolden($"Catalog/model-composers-{shape}.golden.json", after);
     }
 
@@ -72,12 +84,13 @@ public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolatio
     {
         var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
         var before = await ReadEverythingAsync();
+        // The marks are not in the unpoisoned answer by chance (a time, an id, a seeded number): finding one below means a copy was read.
+        AssertNoPoison(before);
         await using (var db = fixture.CreateContext())
             await PoisonCopiesAsync(db, seeded.Tenant.Id);
         var after = await ReadEverythingAsync();
         Assert.Equal(before, after);
-        Assert.DoesNotContain("BAYAT KOPYA", after, StringComparison.Ordinal);
-        Assert.DoesNotContain("7.25", after, StringComparison.Ordinal);
+        AssertNoPoison(after);
         Assert.Contains("snapshot 100 1", after, StringComparison.Ordinal);
 
         async Task<string> ReadEverythingAsync()

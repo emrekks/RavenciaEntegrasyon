@@ -7,6 +7,30 @@ export const widths = [375, 768, 1280, 1920]
 // Every capture sees the same clock, so relative dates ("3 gün önce") and "today" ranges do not move between runs.
 export const frozenNow = new Date('2026-10-20T09:30:00+03:00')
 
+// Ürünler › selection bar (features/catalog/products/ProductSelectionBar.tsx): pick the first two cards, then open a group's menu.
+// On a phone every group is one section of the dock's İşlemler sheet; on a medium bar a group after the first two sits in Diğer.
+export const productSelectionGroups = ['Düzenle', 'Pazaryeri', 'Durum', 'Diğer']
+export const productSelectionSlug = group => ({ Düzenle: 'edit', Pazaryeri: 'market', Durum: 'status', Diğer: 'more' })[group]
+export async function pickProducts(page) {
+  const boxes = page.locator('main table.rr-ptbl tbody input[type="checkbox"]')
+  await boxes.first().waitFor()
+  await boxes.nth(0).evaluate(box => box.click())
+  await boxes.nth(1).evaluate(box => box.click())
+  await page.waitForTimeout(300)
+}
+export async function openProductSelectionGroup(page, group) {
+  if ((page.viewportSize()?.width ?? 1280) <= 760) {
+    await page.locator('.rv-taskbar-actions button', { hasText: 'İşlemler' }).click()
+    await page.locator('.rr-layer > .pbulk-sheet > .rr-menu').waitFor()
+    if (group !== productSelectionGroups[0]) await page.locator('.rr-layer > .pbulk-sheet .pbulk-title', { hasText: group }).evaluate(title => title.scrollIntoView({ block: 'start' }))
+  } else {
+    const own = page.locator('main .rr-pbulk .pbulk-anchor:not(.pbulk-medium) > .pbulk-trigger', { hasText: group })
+    await ((await own.isVisible()) ? own : page.locator('main .rr-pbulk .pbulk-medium > .pbulk-trigger')).click()
+    await page.locator('main .rr-pbulk .rr-bulk-menu > .rr-menu').waitFor()
+  }
+  await page.waitForTimeout(300)
+}
+
 export const scenarios = [
   { name: 'sign-in', path: '/dashboard', signedIn: false },
   { name: 'dashboard', path: '/dashboard' },
@@ -51,6 +75,31 @@ export const scenarios = [
       await page.locator('.rr-modal.rr-qe-modal .rv-draftbar-warn').waitFor()
     },
   })),
+  // The products list's selection bar (owner, 15 Dec 2026): two cards picked, the bar alone and each group menu open; 900 px is a
+  // medium bar (Durum moves into Diğer), 375 px the dock's İşlemler sheet. Both themes.
+  ...['dark', 'light'].flatMap(theme => [null, ...productSelectionGroups].map(group => ({
+    name: `products-selection-${group ? productSelectionSlug(group) : 'bar'}-${theme}`, path: '/products', widths: group ? [375, 900, 1280] : [375, 900, 1280, 1920],
+    act: async page => {
+      if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
+      await pickProducts(page)
+      if (group) await openProductSelectionGroup(page, group)
+    },
+  }))),
+  // Pazaryerine Gönder (StockResendDialog) from the selection bar: "Ne Gönderilsin?" on Stok and on Stok ve Fiyat, the marketplaces
+  // (a closed one off with its reason), the preview table with the price columns. Both themes; nothing is sent.
+  ...['dark', 'light'].flatMap(theme => ['stock', 'price'].map(mode => ({
+    name: `products-send-${mode}-${theme}`, path: '/products', widths: [375, 1280],
+    act: async page => {
+      if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
+      await pickProducts(page)
+      await openProductSelectionGroup(page, 'Pazaryeri')
+      await page.getByRole('menuitem', { name: /Pazaryerine Gönder/ }).click()
+      await page.locator('.srs-modal .srs-markets').waitFor()
+      // The window always opens on Stok; Stok ve Fiyat is chosen in it.
+      if (mode === 'price') { await page.getByRole('radio', { name: 'Stok ve Fiyat' }).click(); await page.locator('.srs-modal .srs-prices').waitFor() }
+      await page.waitForTimeout(300)
+    },
+  }))),
   // The product editor's price, cost and stock boxes as Turkish text boxes (B1), "1.250" typed in a variant's sale price
   // and "1.25" in its list price (marked unreadable), in both themes.
   ...['dark', 'light'].map(theme => ({
