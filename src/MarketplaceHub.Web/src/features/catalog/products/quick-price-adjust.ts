@@ -84,3 +84,15 @@ export function adjustmentWarnings(operation: Exclude<PriceOperation, 'SET'>, by
   const line = (changes: typeof rises, text: string) => changes.length ? `${new Set(changes.map(change => change.key)).size} Varyantın Fiyatı ${text}: ${money(changes[0].before)} → ${money(changes[0].after)}` : null
   return [line(rises, 'İki Katından Fazla Artacak'), line(drops, 'Yarıdan Fazla Düşecek')].filter((text): text is string => text != null)
 }
+
+// Step 2's numbers read for an adjustment: null for Değeri Yaz (the values are read as prices), else each side's number
+// (null where its field is empty) or the reason one cannot be read.
+export function readPriceAdjustment(operation: PriceOperation, saleText: string, listText: string, takesListPrice: boolean):
+  { ok: true; operation: Exclude<PriceOperation, 'SET'>; by: { sale: number | null; list: number | null } } | { ok: false; message: string } | null {
+  if (operation === 'SET') return null
+  const sale = readAdjustment(operation, saleText)
+  const list = takesListPrice ? readAdjustment(operation, listText) : { ok: true as const, value: null }
+  if (!sale.ok) return sale
+  if (!list.ok) return list
+  return { ok: true, operation, by: { sale: sale.value, list: list.value } }
+}

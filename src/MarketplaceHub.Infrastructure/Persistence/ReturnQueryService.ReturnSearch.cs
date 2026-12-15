@@ -100,7 +100,7 @@ internal sealed partial class ReturnQueryService
     internal static ArgumentException ReturnSearchTooBroad() =>
         new("İade araması çok geniş; aramayı daraltın (en fazla 5.000 iade tek tek incelenebilir).");
 
-    private sealed record SplitSearchLine(Guid ReturnLineId, Guid ClaimId, Guid OrderLineId, string Sku, string? Barcode, string Title, Guid? VariantId, bool VariantExists, string? VariantBarcode);
+    private sealed record SplitSearchLine(Guid ReturnLineId, Guid ClaimId, Guid OrderLineId, string ExternalLineId, string Sku, string? Barcode, string Title, Guid? VariantId, bool VariantExists, string? VariantBarcode);
 
     // The split claims' cards decided from their rows, as MatchesReturnSearch decides them on the view: the claim's fields,
     // the first line's barcode (PrimaryBarcode), and the card's own lines. Null for a claim only its view can decide (no
@@ -119,12 +119,13 @@ internal sealed partial class ReturnQueryService
                            where line.TenantId == tenantId && claimIds.Contains(line.ClaimId)
                            join orderLine in db.OrderLines.AsNoTracking() on new { line.TenantId, Id = line.OrderLineId } equals new { orderLine.TenantId, orderLine.Id }
                            orderby line.Id
-                           select new SplitSearchLine(line.Id, line.ClaimId, orderLine.Id, orderLine.Sku, orderLine.Barcode, orderLine.TitleSnapshot, orderLine.VariantId,
+                           select new SplitSearchLine(line.Id, line.ClaimId, orderLine.Id, orderLine.ExternalLineId, orderLine.Sku, orderLine.Barcode, orderLine.TitleSnapshot, orderLine.VariantId,
                                orderLine.VariantId != null && db.ProductVariants.Any(variant => variant.TenantId == tenantId && variant.Id == orderLine.VariantId),
                                db.ProductVariants.Where(variant => variant.TenantId == tenantId && variant.Id == orderLine.VariantId).Select(variant => variant.Barcode).FirstOrDefault()))
             .ToListAsync(cancellationToken);
-        // In the database's id order (the view's order; .NET orders Guids differently).
-        var byClaim = lines.ToLookup(line => line.ClaimId);
+        // Read in the database's id order, then put in their order lines' order as the view puts them (OrderLineOrdering,
+        // stable), so the first line here (PrimaryBarcode) is the view's first line.
+        var byClaim = lines.InLineOrder(line => line.ExternalLineId, line => line.OrderLineId).ToLookup(line => line.ClaimId);
         var needle = ReturnSearchText.Needle(term.Term);
         bool Has(string? value) => value is not null && ReturnSearchText.Fold(value).Contains(needle, StringComparison.Ordinal);
         foreach (var (claimId, row) in rows)

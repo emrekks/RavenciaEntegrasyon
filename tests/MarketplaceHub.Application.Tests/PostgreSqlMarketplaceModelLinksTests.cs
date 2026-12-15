@@ -143,7 +143,7 @@ public sealed class PostgreSqlMarketplaceModelLinksTests(PostgreSqlTenantIsolati
         await db.ProductModels.Where(x => x.TenantId == seed.Tenant.Id && x.ModelCodeKey == "MZ071").ExecuteUpdateAsync(s => s.SetProperty(x => x.Title, "Editörün adı").SetProperty(x => x.FieldsSavedAt, saved));
 
         var version = (await db.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id && x.ModelCodeKey == "MZ070")).Version;
-        Assert.Equal(0, await ProductModelLinks.RecomputeUnsavedFieldsAsync(db, CancellationToken.None));
+        Assert.Equal(0, await ProductModelSavedValues.RecomputeUnsavedFieldsAsync(db, CancellationToken.None));
         var models = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToDictionaryAsync(x => x.ModelCodeKey);
         Assert.Equal(("Eski", null, version), (models["MZ070"].Title, models["MZ070"].TitleColor, models["MZ070"].Version));
         Assert.Equal("Editörün adı", models["MZ071"].Title);
@@ -316,17 +316,17 @@ public sealed class PostgreSqlMarketplaceModelLinksTests(PostgreSqlTenantIsolati
 
         // Two of three cards hold Pamuk: the model's set, without Renk, written by the save itself (KATALOG-14 phase B
         // write-through); the deploy-time recompute agrees and writes nothing.
-        await ProductModelLinks.RecomputeUnsavedAttributesAsync(db, CancellationToken.None);
+        await ProductModelSavedValues.RecomputeUnsavedAttributesAsync(db, CancellationToken.None);
         var rows = await db.ProductModelAttributes.AsNoTracking().Where(x => x.ModelId == model.Id).ToListAsync();
         Assert.Equal((kumas.Id, (Guid?)pamuk.Id), (Assert.Single(rows).AttributeId, rows[0].ValueId));
-        await ProductModelLinks.RecomputeUnsavedAttributesAsync(db, CancellationToken.None);
+        await ProductModelSavedValues.RecomputeUnsavedAttributesAsync(db, CancellationToken.None);
         Assert.Equal(rows[0].Id, (await db.ProductModelAttributes.AsNoTracking().SingleAsync(x => x.ModelId == model.Id)).Id);
 
         // The editor writes the Gri card's set: the model takes it and is no longer recomputed.
-        await ProductModelLinks.WriteAttributesAsync(db, seed.Tenant.Id, gri.Id, now, CancellationToken.None);
+        await ProductModelSavedValues.WriteAttributesAsync(db, seed.Tenant.Id, gri.Id, now, CancellationToken.None);
         Assert.Equal((Guid?)keten.Id, (await db.ProductModelAttributes.AsNoTracking().SingleAsync(x => x.ModelId == model.Id)).ValueId);
         Assert.Equal(now, (await db.ProductModels.AsNoTracking().SingleAsync(x => x.Id == model.Id)).AttributesSavedAt);
-        await ProductModelLinks.RecomputeUnsavedAttributesAsync(db, CancellationToken.None);
+        await ProductModelSavedValues.RecomputeUnsavedAttributesAsync(db, CancellationToken.None);
         Assert.Equal((Guid?)keten.Id, (await db.ProductModelAttributes.AsNoTracking().SingleAsync(x => x.ModelId == model.Id)).ValueId);
         await transaction.RollbackAsync();
     }
@@ -365,11 +365,11 @@ public sealed class PostgreSqlMarketplaceModelLinksTests(PostgreSqlTenantIsolati
             await using var editor = fixture.CreateContext();
             await using (var save = await editor.Database.BeginTransactionAsync())
             {
-                await ProductModelLinks.WriteAttributesAsync(editor, seed.Tenant.Id, gri.Id, now, CancellationToken.None);
+                await ProductModelSavedValues.WriteAttributesAsync(editor, seed.Tenant.Id, gri.Id, now, CancellationToken.None);
 
                 // The recompute starts meanwhile: the model still reads as unsaved, so it is on its list and waits.
                 await using var deploy = fixture.CreateContext();
-                var recompute = ProductModelLinks.RecomputeUnsavedAttributesAsync(deploy, CancellationToken.None);
+                var recompute = ProductModelSavedValues.RecomputeUnsavedAttributesAsync(deploy, CancellationToken.None);
                 await Task.Delay(500);
                 Assert.False(recompute.IsCompleted);
                 await save.CommitAsync();

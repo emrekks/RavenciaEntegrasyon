@@ -58,9 +58,9 @@
 .lbl-sheet.lbl-sheet .lbl-lines { display: flex; flex-direction: column; line-height: 1.3; }
 .lbl-sheet.lbl-sheet .lbl-lines > span { display: block; }
 /* The barcode takes the height its block leaves; its number stays whole below the bars. */
-.lbl-sheet.lbl-sheet .lbl-body > .lbl-barcode { display: flex; flex: 1 1 0; flex-direction: column; gap: .8mm; min-height: 0; }
-.lbl-sheet.lbl-sheet .lbl-barcode > svg { display: block; flex: 1 1 0; width: 100%; min-height: 4mm; fill: #000; }
-.lbl-sheet.lbl-sheet .lbl-barcode-text { display: block; flex: none; color: #000; font-size: var(--lbl-caption); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .08em; line-height: 1.2; text-align: center;
+.lbl-sheet.lbl-sheet .lbl-body > .lbl-barcode { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: .8mm; min-height: 0; }
+.lbl-sheet.lbl-sheet .lbl-barcode > svg { display: block; flex: none; max-width: 100%; fill: #000; }
+.lbl-sheet.lbl-sheet .lbl-barcode-text { display: block; flex: none; color: #000; font-size: var(--lbl-caption); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .08em; line-height: 1.2; text-align: center; max-width: 100%;
   overflow-wrap: anywhere; }
 .lbl-sheet.lbl-sheet .lbl-barcode.is-empty { align-items: center; justify-content: center; border: .3mm dashed #000; }
 .lbl-sheet.lbl-sheet .lbl-barcode-missing { font-size: var(--lbl-caption); font-weight: 700; }
