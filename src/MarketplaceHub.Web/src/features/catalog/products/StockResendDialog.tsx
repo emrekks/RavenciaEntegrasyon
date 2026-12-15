@@ -1,5 +1,5 @@
 // Ürünler › İşlemler / seçim çubuğu › Pazaryeri › "Pazaryerine Gönder" (owner, 30 Nov 2026; choices 15 Dec 2026: "hem fiyat hem
-// stok seçip gönderelim"). The window asks what goes (Stok, or Stok ve Fiyat: the price in force with it, remembered here)
+// stok seçip gönderelim"). The window asks what goes (Stok, or Stok ve Fiyat: the price in force with it; every opening starts on Stok)
 // and where (the eligible marketplaces, all ticked; a closed one shown off with its reason). Before anything is
 // sent the window shows, per marketplace whose automatic price/stock writes are open, every variant of the selected
 // models with the panel stock that will be written, what the marketplace last confirmed, and why a variant does not go;
@@ -15,8 +15,8 @@ import { newIdempotencyKey, sendWindowRequest } from '../../../shared/idempotenc
 import { queryKeys } from '../../../shared/api/query-keys'
 import { RrError, RrIcon, RrLoading, RrLogo, RrModal } from '../../../shared/ui/rr-components'
 import {
-  chosenConnections, lastSentText, previewSummary, priceText, rememberedStockResendMode, rememberStockResendMode, rideAlongTitle, rideAlongVariantsText, rowStateText, sendButtonText, sendSummary,
-  stockResendJobResult, stockResendModes, stockResendOutcomeLines, stockResendRows, type StockResendJobResult, type StockResendMode, type StockResendPreview, type StockResendQueued
+  bigPriceChangeMessage, chosenConnections, lastSentText, previewAnswersChoice, previewSummary, priceChangeSummary, priceChangeText, priceText, rideAlongTitle, rideAlongVariantsText, rowPriceChange,
+  rowStateText, sendButtonText, sendSummary, serverBehindMessage, stockResendJobResult, stockResendModes, stockResendOutcomeLines, stockResendRows, type StockResendJobResult, type StockResendMode, type StockResendPreview, type StockResendQueued
 } from './stock-resend'
 import './stock-resend.css'
 
@@ -30,8 +30,9 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
   // This opening of the window: pressing Gönder again with the same choices (a slow answer, a double click) replays the
   // same jobs; after a refusal (jobs still running) the next press is a new request.
   const windowId = useRef(newIdempotencyKey())
-  const [mode, setModeState] = useState<StockResendMode>(rememberedStockResendMode)
-  const setMode = (next: StockResendMode) => { rememberStockResendMode(next); setModeState(next) }
+  // Review of 15 Dec 2026: the window always opens on Stok. "Stok ve Fiyat" writes prices on live marketplaces, so it is
+  // chosen at every opening and never remembered.
+  const [mode, setMode] = useState<StockResendMode>('stock')
   // The marketplaces the owner unticked (every eligible one is ticked when the window opens).
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set())
   const preview = useQuery({
@@ -64,9 +65,15 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
   const pricedTab = current?.platformCode === 'PTTAVM' || mode === 'price'
   const toggle = (id: string) => setExcluded(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const columns = pricedTab ? 7 : 5
+  // A line that does not go is muted; one whose price differs from the last confirmed one is toned as a warning.
+  const rowClass = (row: (typeof rows)[number]) => row.state !== 'SEND' ? 'srs-off' : pricedTab && rowPriceChange(row).kind === 'changed' ? 'srs-price-changed' : undefined
+  // The answer in hand is the one for these choices, read by a server that knows them (previewAnswersChoice).
+  const answered = !!data && !preview.isPlaceholderData && !preview.isFetching
+  const understood = answered && previewAnswersChoice(data, mode, chosen.map(connection => connection.connectionId))
+  const prices = mode === 'price' && understood ? priceChangeSummary(chosen) : null
 
   async function send() {
-    if (!data || sending || needsConfirmation || !chosen.length || preview.isPlaceholderData) return
+    if (!data || sending || needsConfirmation || !chosen.length || !understood) return
     setSending(true)
     setSendError('')
     try {
@@ -126,12 +133,12 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
       <button type="button" className="rr-btn rr-primary" onClick={onClose}>Kapat</button>
     </>
     : <>
-      <span className="rr-note" role="status">{sendError || (needsConfirmation ? 'Seçmediğiniz kartların da gönderileceğini onaylayın.' : footNote)}</span>
+      <span className="rr-note" role="status">{sendError || (answered && !understood ? serverBehindMessage : needsConfirmation ? 'Seçmediğiniz kartların da gönderileceğini onaylayın.' : footNote)}</span>
       <button type="button" className="rr-btn" onClick={onClose} disabled={sending}>Vazgeç</button>
       <button type="button"
         className="rr-btn rr-primary"
         disabled={
-        !data || sending || needsConfirmation || !chosen.length || preview.isPlaceholderData
+        !data || sending || needsConfirmation || !chosen.length || !understood
       }
         onClick={
         () => void send()
@@ -225,7 +232,7 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? <tr><td colSpan={columns} className="srs-empty">{zeroOnly ? 'Stoğu 0 olan varyant yok.' : 'Varyant yok.'}</td></tr> : rows.map(row => <tr key={row.variantId} className={row.state === 'SEND' ? undefined : 'srs-off'}>
+            {rows.length === 0 ? <tr><td colSpan={columns} className="srs-empty">{zeroOnly ? 'Stoğu 0 olan varyant yok.' : 'Varyant yok.'}</td></tr> : rows.map(row => <tr key={row.variantId} className={rowClass(row)}>
             <td><b className="rr-num">{row.sku}</b>{row.cardStatus === 'ARCHIVED' && <span className="srs-tag">Arşivli</span>}</td>
             <td className={`srs-num${row.available === 0 ? ' srs-zero-val' : ''}`}>{row.available.toLocaleString('tr-TR')}</td>
             <td className="srs-num">{row.quantity == null ? '—' : row.quantity.toLocaleString('tr-TR')}</td>
@@ -234,6 +241,10 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
             <td title={row.reason ?? row.priceNote ?? undefined}>{rowStateText(row)}{row.reason && row.state !== 'NOT_LINKED' && <small>{row.reason}</small>}{mode === 'price' && row.priceNote && <small>{row.priceNote}</small>}</td>
           </tr>)}</tbody>
         </table></div>
+        {prices && <div className="srs-prices" role="note" aria-label="Fiyat Değişikliği Özeti">
+          <p>{priceChangeText(prices)}</p>
+          {prices.big && <p className="rr-callout rr-warn"><RrIcon name="alert" /><b>{bigPriceChangeMessage}</b></p>}
+        </div>}
       </>}
     </> : followed ? <section className="srs-result" aria-live="polite">
       <ul>

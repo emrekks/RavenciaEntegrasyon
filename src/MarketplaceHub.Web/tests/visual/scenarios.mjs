@@ -91,11 +91,12 @@ export const scenarios = [
     name: `products-send-${mode}-${theme}`, path: '/products', widths: [375, 1280],
     act: async page => {
       if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
-      await page.evaluate(value => localStorage.setItem('ravencia.stockResend.mode', value), mode)
       await pickProducts(page)
       await openProductSelectionGroup(page, 'Pazaryeri')
       await page.getByRole('menuitem', { name: /Pazaryerine Gönder/ }).click()
       await page.locator('.srs-modal .srs-markets').waitFor()
+      // The window always opens on Stok; Stok ve Fiyat is chosen in it.
+      if (mode === 'price') { await page.getByRole('radio', { name: 'Stok ve Fiyat' }).click(); await page.locator('.srs-modal .srs-prices').waitFor() }
       await page.waitForTimeout(300)
     },
   }))),

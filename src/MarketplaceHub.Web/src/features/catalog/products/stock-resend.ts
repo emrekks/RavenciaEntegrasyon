@@ -26,6 +26,8 @@ export function lastSentText(row: Pick<StockResendRow, 'lastSentQuantity' | 'las
 
 /** What the row's state column says. */
 export function rowStateText(row: Pick<StockResendRow, 'state' | 'reason' | 'quantity'>): string {
+  // A sent line without a quantity: the marketplace keeps that stock itself (n11depom), the price alone goes.
+  if (row.state === 'SEND' && row.quantity == null) return 'Yalnız fiyat gönderilecek'
   if (row.state === 'SEND') return `${count(row.quantity ?? 0)} adet gönderilecek`
   if (row.state === 'NOT_LINKED') return 'Bağlı değil'
   return 'Gönderilmez'
@@ -54,12 +56,62 @@ export const sendableConnections = (preview: StockResendPreview) => preview.conn
 export type StockResendMode = 'stock' | 'price'
 export const stockResendModes: ReadonlyArray<[StockResendMode, string]> = [['stock', 'Stok'], ['price', 'Stok ve Fiyat']]
 export const stockResendModeLabel = (mode: StockResendMode) => mode === 'price' ? 'Stok ve Fiyat' : 'Stok'
-const modeKey = 'ravencia.stockResend.mode'
-export function rememberedStockResendMode(): StockResendMode {
-  try { return localStorage.getItem(modeKey) === 'price' ? 'price' : 'stock' } catch { return 'stock' }
+
+// Review of 15 Dec 2026 (deploy overlap): an API that does not know "Stok ve Fiyat" and the marketplace choice ignores
+// both fields and would send the stock to every eligible marketplace. Gönder opens only when the preview answer proves
+// the server read the request: it echoes the choice (an older API sends no includePrice at all; the marketplace choice
+// came with the same API), and every ticked marketplace is one the answer holds as open.
+export const serverBehindMessage = 'Sunucu güncelleniyor, birazdan yeniden deneyin.'
+export function previewAnswersChoice(preview: StockResendPreview, mode: StockResendMode, tickedIds: readonly string[]): boolean {
+  const echoed: unknown = preview.includePrice
+  if (echoed !== (mode === 'price')) return false
+  const open = new Set(sendableConnections(preview).map(connection => connection.connectionId))
+  return tickedIds.every(id => open.has(id))
 }
-export function rememberStockResendMode(mode: StockResendMode) {
-  try { localStorage.setItem(modeKey, mode) } catch { /* no storage: the choice is not kept */ }
+
+// "Stok ve Fiyat" writes prices on live marketplaces: before Gönder the window says how the prices that go differ from the
+// ones each marketplace last confirmed. A line counts per marketplace; a line with no confirmed price is a first price.
+export type PriceChange = { kind: 'none' | 'first' | 'same' | 'changed'; percent: number }
+export function rowPriceChange(row: Pick<StockResendRow, 'state' | 'salePrice' | 'lastSentSalePrice'>): PriceChange {
+  if (row.state !== 'SEND' || row.salePrice == null) return { kind: 'none', percent: 0 }
+  const last = row.lastSentSalePrice
+  if (last == null || last <= 0) return { kind: 'first', percent: 0 }
+  return row.salePrice === last ? { kind: 'same', percent: 0 } : { kind: 'changed', percent: (row.salePrice - last) / last * 100 }
+}
+
+export type PriceChangeSummary = { priced: number; changed: number; first: number; maxUp: number; maxDown: number; big: boolean }
+export const bigPriceChangeMessage = 'Büyük fiyat değişikliği var: göndermeden önce satırları kontrol edin.'
+// A drop of more than half or a rise of more than double is called out (a warning, the send stays open).
+const bigDropPercent = 50
+const bigRisePercent = 100
+
+export function priceChangeSummary(connections: readonly StockResendConnection[]): PriceChangeSummary {
+  const summary = { priced: 0, changed: 0, first: 0, maxUp: 0, maxDown: 0, big: false }
+  const rows = connections.flatMap(connection => [...connection.variants, ...(connection.rideAlong ?? []).flatMap(card => card.variants)])
+  for (const row of rows) {
+    const change = rowPriceChange(row)
+    if (change.kind === 'none') continue
+    summary.priced += 1
+    if (change.kind === 'first') summary.first += 1
+    if (change.kind !== 'changed') continue
+    summary.changed += 1
+    summary.maxUp = Math.max(summary.maxUp, change.percent)
+    summary.maxDown = Math.max(summary.maxDown, -change.percent)
+  }
+  summary.big = summary.maxDown > bigDropPercent || summary.maxUp > bigRisePercent
+  return summary
+}
+
+const percentText = (value: number) => value < 0.1 ? '%0,1’den az' : `%${value.toLocaleString('tr-TR', { maximumFractionDigits: value < 10 ? 1 : 0 })}`
+
+/** "128 fiyat değişiyor · en büyük artış %12 · en büyük düşüş %90 · 3 ilk fiyat" */
+export function priceChangeText(summary: PriceChangeSummary): string {
+  if (!summary.priced) return 'Fiyat gönderilecek satır yok.'
+  const parts = [summary.changed ? `${count(summary.changed)} fiyat değişiyor` : 'Değişen fiyat yok']
+  if (summary.maxUp > 0) parts.push(`en büyük artış ${percentText(summary.maxUp)}`)
+  if (summary.maxDown > 0) parts.push(`en büyük düşüş ${percentText(summary.maxDown)}`)
+  if (summary.first) parts.push(`${count(summary.first)} ilk fiyat`)
+  return parts.join(' · ')
 }
 
 // The marketplaces the window sends to: the eligible ones with something to send that the owner left ticked.
