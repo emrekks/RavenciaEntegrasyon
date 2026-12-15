@@ -44,7 +44,7 @@ usage() {
 }
 
 compose_container() {
-  docker ps -q --filter label=com.docker.compose.project=marketplacehub --filter "label=com.docker.compose.service=$1" | head -n 1
+  docker ps -q --filter label=com.docker.compose.project=marketplacehub --filter "label=com.docker.compose.service=$1" | sed -n 1p
 }
 
 # One line: enabled|lastSuccessEpoch|lastSet|lastSize|lastMd5|consecutiveFailures|authInvalidAt|remoteCopies|nowEpoch
