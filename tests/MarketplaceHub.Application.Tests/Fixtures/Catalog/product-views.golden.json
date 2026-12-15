@@ -439,7 +439,8 @@
       "FamilyGalleries": null,
       "SizeChartUrl": "https://cdn.example.test/0/beden-tablosu.jpg",
       "FamilyImageUrl": null,
-      "FamilyKey": null
+      "FamilyKey": null,
+      "Tags": null
     },
     {
       "Id": "<id21>",
@@ -853,7 +854,8 @@
       "FamilyGalleries": null,
       "SizeChartUrl": "https://cdn.example.test/1/beden-tablosu.jpg",
       "FamilyImageUrl": null,
-      "FamilyKey": null
+      "FamilyKey": null,
+      "Tags": null
     },
     {
       "Id": "<id38>",
@@ -1069,7 +1071,8 @@
       "FamilyGalleries": null,
       "SizeChartUrl": null,
       "FamilyImageUrl": null,
-      "FamilyKey": null
+      "FamilyKey": null,
+      "Tags": null
     }
   ],
   "List": [
@@ -1276,7 +1279,8 @@
       "FamilyGalleries": null,
       "SizeChartUrl": null,
       "FamilyImageUrl": null,
-      "FamilyKey": "model:<id1>:PV100"
+      "FamilyKey": "model:<id1>:PV100",
+      "Tags": null
     },
     {
       "Id": "<id21>",
@@ -1481,7 +1485,8 @@
       "FamilyGalleries": null,
       "SizeChartUrl": null,
       "FamilyImageUrl": null,
-      "FamilyKey": "model:<id1>:PV100"
+      "FamilyKey": "model:<id1>:PV100",
+      "Tags": null
     },
     {
       "Id": "<id38>",
@@ -1604,7 +1609,8 @@
       "FamilyGalleries": null,
       "SizeChartUrl": null,
       "FamilyImageUrl": null,
-      "FamilyKey": "model:<id1>:PV100"
+      "FamilyKey": "model:<id1>:PV100",
+      "Tags": null
     }
   ],
   "Single": [
@@ -2020,7 +2026,8 @@
       "FamilyGalleries": null,
       "SizeChartUrl": "https://cdn.example.test/1/beden-tablosu.jpg",
       "FamilyImageUrl": null,
-      "FamilyKey": null
+      "FamilyKey": null,
+      "Tags": null
     }
   ]
 }
