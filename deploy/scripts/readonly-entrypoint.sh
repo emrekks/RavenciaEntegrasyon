@@ -111,7 +111,9 @@ case "$verb" in
     [[ "$sql" != *'/*'* ]] || fail "block comments are not allowed"
     body="$(printf '%s\n' "$sql" | grep -vE '^[[:space:]]*--' | grep -vE "^[[:space:]]*[\\\\]" || true)"
     [[ "$body" != *'--'* ]] || fail "comments are allowed only on lines of their own (and no \"--\" inside strings)"
-    if printf '%s' "$body" | grep -qiE '(pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_promote|pg_switch_wal|pg_create_restore_point|pg_logical_emit_message|pg_file_write|pg_advisory|set_config|lo_[a-z]+|dblink)[[:space:]]*\('; then
+    # The body goes to grep as a here-string, never through a pipe: a writer killed by grep leaving at its first match
+    # would, under pipefail, read as "no match" and skip this check for a request larger than the pipe.
+    if grep -qiE '(pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_promote|pg_switch_wal|pg_create_restore_point|pg_logical_emit_message|pg_file_write|pg_advisory|set_config|lo_[a-z]+|dblink)[[:space:]]*\(' <<<"$body"; then
       fail "server functions with side effects are not allowed"
     fi
     while IFS= read -r statement; do
@@ -191,14 +193,14 @@ case "$verb" in
     uptime
     free -m
     # The CPU line splits user, system, I/O wait and steal (time the VPS host gave to other guests).
-    top -b -n 1 | head -n 5
+    top -b -n 1 | sed -n 1,5p
     echo "== containers (CPU, memory, network and block IO, processes)"
     mapfile -t containers < <(docker ps --filter name=marketplacehub- --format '{{.Names}}' | sort)
     if (( ${#containers[@]} > 0 )); then
       docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.NetIO}}\t{{.BlockIO}}\t{{.PIDs}}' "${containers[@]}"
     fi
     echo "== ravencia timers"
-    systemctl list-timers --all --no-pager 'ravencia-*' | head -n 20
+    systemctl list-timers --all --no-pager 'ravencia-*' | sed -n 1,20p
     echo "== failed units"
     systemctl --failed --no-pager --no-legend || true
     # The health watch's record of its last run (healthwatch.sh write_last): the one place a problem stays visible while no
