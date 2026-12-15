@@ -4,7 +4,7 @@ import { colourFirstOptions } from '../variant-option-matching'
 import { hubApi } from '../../../shared/api'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { TitleHint, UnsavedChangesGuard } from '../../../shared/components'
-import { RrIcon, RrModal } from '../../../shared/ui/rr-components'
+import { RrModal } from '../../../shared/ui/rr-components'
 import { type NotificationContext } from '../../../shared/notifications'
 import { updateVariantGroupSelection } from '../variant-bulk-edit'
 import { applyVariantStockSets, bulkEditSummary, parseStockInput, setVariantOnHand, stockDeltaSuffix, stockTarget, type VariantStockSet } from '../variant-stock-set'
@@ -18,6 +18,7 @@ import { applyQuickEditDraft, quickEditDraftValues, type QuickEditDraftChange, t
 import { PanelSelect, type PanelSelectOption } from '../../../shared/PanelSelect'
 import { PlatformSquareMark } from '../../../shared/platform-square-mark'
 import { savePriceCellsFor, useSaveOnce, type PriceCellDraft } from './quick-edit-price-save'
+import { QuickEditResult } from './QuickEditResult'
 import { QuickEditColorRows, buildMatrix, colorRowsLayout, type MatrixLine } from './QuickEditColorRows'
 import { DraftSaveBar, useDraftEdits, useUnsavedChangesGuard } from '../../../shared/draft-edits'
 import { MarketplaceConnection, Product, Variant, compareLabelsAlphabetically, compareOptionValues, compareVariantOptionSignatures, formatCatalogOptionLabel, isVariantOptionName, preferredColorOption, variantColorKey, variantOptionEntries } from '../shared'
@@ -595,8 +596,8 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       // Vazgeç, Esc or the window's X with unapplied work asks first (O5); leaving drops every draft of this window, the
       // Özel Fiyat switches included, and the editor stays as it was.
       ? <><span className="rr-note rv-draftbar-text" role="status"><b>Uygulanmamış değişiklikler var.</b> Kapatırsanız bu penceredeki değişiklikler silinir.</span><button type="button" className="rr-btn" onClick={() => setConfirmClose(false)}>Düzenlemeye Dön</button><button type="button" className="rr-btn rr-danger" onClick={onClose}>Değişiklikleri Sil ve Kapat</button></>
-      : <><span className="rr-note">{activeSelection.length ? <><b>{activeSelection.length} seçili</b> varyanta</> : <>Seçim yok: <b>{targetIds.length} varyantın</b> tümüne</>}</span><button type="button" className="rr-btn" onClick={requestClose} disabled={saving}>Vazgeç</button><button type="submit" form="product-quick-edit-form" className="rr-btn rr-primary" disabled={saving || !targetIds.length}>{saving ? 'Uygulanıyor…' : 'Varyantlara Uygula'}</button></>
-    : <DraftSaveBar variant="foot" lead={activeSelection.length ? `${activeSelection.length} Seçili` : undefined} count={draftCount} busy={saving} invalid={firstDraftError} summary={saveSummary} notice="Otomatik dış yazması açık pazaryerlerine gönderilir." leaving={confirmClose} onSave={() => void saveDrafts()} onDiscard={() => { stockDrafts.revertAll(); priceDrafts.revertAll(); followDrafts.revertAll(); setRowErrors({}); setNotice('') }} onStay={() => setConfirmClose(false)} onLeave={onClose} onClose={onClose} />}>
+      : <><span className="rr-note" role="status">{notice ? <QuickEditResult notice={notice} /> : activeSelection.length ? <><b>{activeSelection.length} seçili</b> varyanta</> : <>Seçim yok: <b>{targetIds.length} varyantın</b> tümüne</>}</span><button type="button" className="rr-btn" onClick={requestClose} disabled={saving}>Vazgeç</button><button type="submit" form="product-quick-edit-form" className="rr-btn rr-primary" disabled={saving || !targetIds.length}>{saving ? 'Uygulanıyor…' : 'Varyantlara Uygula'}</button></>
+    : <DraftSaveBar variant="foot" lead={activeSelection.length ? `${activeSelection.length} Seçili` : undefined} count={draftCount} busy={saving} invalid={firstDraftError} summary={saveSummary} notice="Otomatik dış yazması açık pazaryerlerine gönderilir." result={notice ? <QuickEditResult notice={notice} /> : undefined} leaving={confirmClose} onSave={() => void saveDrafts()} onDiscard={() => { stockDrafts.revertAll(); priceDrafts.revertAll(); followDrafts.revertAll(); setRowErrors({}); setNotice('') }} onStay={() => setConfirmClose(false)} onLeave={onClose} onClose={onClose} />}>
     {draft && <UnsavedChangesGuard when={unsaved} message="Toplu Düzenleme penceresinde uygulanmamış değişiklikler var. Sayfadan çıkarsanız bu değişiklikler kaybolur." />}
     <form id="product-quick-edit-form" style={{ display: 'contents' }} onSubmit={apply}>
       <section className="rr-step"><header><span className="rr-stepn">1</span><div className="rr-h3">Varyantları Seç</div><small className="rr-lead"><span className="rr-lead-long">Düzenlenecek değeri listeden seçin. Renk kutusu o rengi, beden başlığı o bedeni, beden etiketi tek varyantı seçer.</span><span className="rr-lead-short">Etikete dokunarak seçin; kutuya değeri yazın.</span></small></header>
@@ -611,8 +612,6 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
         {draft ? <div className="rr-dgrid rr-qe-row" style={{ '--qe-cols': valueKind === 'stock' ? 2 : 1 } as CSSProperties}>{valueKind === 'stock' ? stockFields : valueFields}</div>
           : <div className="rr-qe-applyrow">{valueKind === 'stock' ? stockFields : valueFields}<span className="rr-note rr-qe-scope" title={activeSelection.length ? `${activeSelection.length} seçili varyanta` : `Seçim yok: ${targetIds.length} varyantın tümüne`}>{activeSelection.length ? <><b>{activeSelection.length} seçili</b> varyanta</> : <>Seçim yok: <b>{targetIds.length} varyantın</b> tümüne</>}</span><button type="submit" className="rr-btn rr-qe-apply" disabled={saving || !targetIds.length || !canApply} title="Değeri tablodaki hücrelere taslak olarak yazar; kaydetmez.">Uygula</button></div>}
       </section>
-      {/* The slot is always there (a result line appearing or going away must not move the boxes or resize the window). */}
-      <div className="rr-qe-notice">{notice && <div className={`rr-callout${notice.startsWith('Başarısız:') ? ' rr-danger' : ''}`} role={notice.startsWith('Başarısız:') ? 'alert' : 'status'} title={notice}><RrIcon name={notice.startsWith('Başarısız:') ? 'alert' : 'info'} /><span>{notice}</span></div>}</div>
     </form>
   </RrModal>
 }

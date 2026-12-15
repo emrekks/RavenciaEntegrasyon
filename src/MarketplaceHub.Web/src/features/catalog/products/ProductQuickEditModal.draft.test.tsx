@@ -142,7 +142,7 @@ describe('ProductQuickEditModal opened from the product editor', () => {
     await type(field('Satış Fiyatı (₺)'), '500')
     await click(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).find(item => item.textContent === 'Varyantlara Uygula')!)
     expect(onApply).not.toHaveBeenCalled()
-    expect(document.body.querySelector('.rr-callout')?.textContent).toContain('liste fiyatı satış fiyatından küçük olamaz')
+    expect(document.body.querySelector('.rr-m-foot .rr-qe-result')?.textContent).toContain('liste fiyatı satış fiyatından küçük olamaz')
   })
 })
 
