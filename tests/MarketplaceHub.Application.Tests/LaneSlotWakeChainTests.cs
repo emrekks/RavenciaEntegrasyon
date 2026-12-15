@@ -31,7 +31,7 @@ public sealed class LaneSlotWakeChainTests
                 await allRunning.Task.WaitAsync(stopping.Token);
             }
         : null);
-        var slots = Enumerable.Range(0, 3).Select(_ => WorkerService.RunSlotAsync(signal, Lease, _ => { }, stopping.Token, FarPoll, (_, _) => FarPoll)).ToArray();
+        var slots = Enumerable.Range(0, 3).Select(_ => MarketplaceHub.Worker.LaneRuntime.RunSlotAsync(signal, Lease, _ => { }, stopping.Token, FarPoll, (_, _) => FarPoll)).ToArray();
         await WaitUntilAsync(() => signal.Waiting == 3);
 
         queue.Enqueue(1);
@@ -58,7 +58,7 @@ public sealed class LaneSlotWakeChainTests
             Interlocked.Increment(ref polls[slot]);
             return Task.FromResult<Func<Task>?>(queue.TryDequeue(out _) ? () => release.Task.WaitAsync(stopping.Token) : null);
         };
-        var slots = Enumerable.Range(0, 4).Select(slot => WorkerService.RunSlotAsync(signal, Lease(slot), _ => { }, stopping.Token, FarPoll, (_, _) => FarPoll)).ToArray();
+        var slots = Enumerable.Range(0, 4).Select(slot => MarketplaceHub.Worker.LaneRuntime.RunSlotAsync(signal, Lease(slot), _ => { }, stopping.Token, FarPoll, (_, _) => FarPoll)).ToArray();
         await WaitUntilAsync(() => signal.Waiting == 4);
         Assert.All(polls, count => Assert.Equal(1, count));
 
@@ -129,7 +129,7 @@ public sealed class LaneSlotWakeChainPostgreSqlTests(PostgreSqlTenantIsolationFi
             };
         }
         var far = TimeSpan.FromSeconds(30);
-        var slots = Enumerable.Range(0, 3).Select(_ => WorkerService.RunSlotAsync(signal, Lease, _ => { }, stopping.Token, far, (_, _) => far)).ToArray();
+        var slots = Enumerable.Range(0, 3).Select(_ => MarketplaceHub.Worker.LaneRuntime.RunSlotAsync(signal, Lease, _ => { }, stopping.Token, far, (_, _) => far)).ToArray();
         var until = DateTime.UtcNow.AddSeconds(5);
         while (signal.Waiting < 3 && DateTime.UtcNow < until) await Task.Delay(10);
         Assert.Equal(3, signal.Waiting);
@@ -188,12 +188,12 @@ public sealed class LaneSlotWakeChainPostgreSqlTests(PostgreSqlTenantIsolationFi
                 """);
 
             await using var db = fixture.CreateContext();
-            var due = (await WorkerService.BecameDueAsync(db, since, now, CancellationToken.None))
+            var due = (await MarketplaceHub.Worker.LaneWakeLoops.BecameDueAsync(db, since, now, CancellationToken.None))
                 .Where(job => job.JobType.StartsWith(prefix, StringComparison.Ordinal))
                 .Select(job => $"{job.JobType[(prefix.Length + 1)..]}:{job.Priority}").Order(StringComparer.Ordinal).ToArray();
             Assert.Equal(["BACKOFF:4", "RETRY2:3", "RETRY:4"], due);
             // The next look starts where this one ended: nothing new.
-            Assert.DoesNotContain(await WorkerService.BecameDueAsync(db, now, now.AddSeconds(1), CancellationToken.None), job => job.JobType.StartsWith(prefix, StringComparison.Ordinal));
+            Assert.DoesNotContain(await MarketplaceHub.Worker.LaneWakeLoops.BecameDueAsync(db, now, now.AddSeconds(1), CancellationToken.None), job => job.JobType.StartsWith(prefix, StringComparison.Ordinal));
         }
         finally
         {

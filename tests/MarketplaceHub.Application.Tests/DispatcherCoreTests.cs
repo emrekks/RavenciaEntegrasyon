@@ -125,8 +125,8 @@ public sealed class DispatcherCoreTests(ITestOutputHelper output)
     public void ASafetyTickNotBelowTheWatchdogsLimitIsLowered()
     {
         var logger = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
-        Assert.Equal(TimeSpan.FromSeconds(15), MarketplaceHub.Worker.Worker.DispatcherSettingsChecked(DispatcherSettings.Default, TimeSpan.FromSeconds(120), logger).SafetyTick);
-        Assert.Equal(TimeSpan.FromSeconds(10), MarketplaceHub.Worker.Worker.DispatcherSettingsChecked(DispatcherSettings.Default with { SafetyTick = TimeSpan.FromSeconds(30) }, TimeSpan.FromSeconds(30), logger).SafetyTick);
+        Assert.Equal(TimeSpan.FromSeconds(15), MarketplaceHub.Worker.LaneRuntime.DispatcherSettingsChecked(DispatcherSettings.Default, TimeSpan.FromSeconds(120), logger).SafetyTick);
+        Assert.Equal(TimeSpan.FromSeconds(10), MarketplaceHub.Worker.LaneRuntime.DispatcherSettingsChecked(DispatcherSettings.Default with { SafetyTick = TimeSpan.FromSeconds(30) }, TimeSpan.FromSeconds(30), logger).SafetyTick);
     }
 
     // Second correctness review (M2): 19 of the 20 slots busy, one of them a single user action: the next single user action

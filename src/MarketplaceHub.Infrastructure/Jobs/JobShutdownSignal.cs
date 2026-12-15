@@ -1,6 +1,6 @@
 namespace MarketplaceHub.Infrastructure.Jobs;
 
-// KUYRUK-1 (16 Nov 2026): a job that writes to a marketplace is not cancelled by a worker shutdown (Worker.FinishOnShutdown),
+// KUYRUK-1 (16 Nov 2026): a job that writes to a marketplace is not cancelled by a worker shutdown (LeasedJobRunner.FinishOnShutdown),
 // so a request in flight is never cut off. But such a job may still be queueing for its marketplace quota (Trendyol waits
 // up to ten minutes, the other quota-paced clients five), long past the host's 40 s shutdown timeout: the process was
 // then killed, the job's lease expired (LEASE_EXPIRED, an attempt lost) and its effect record stayed open although nothing
