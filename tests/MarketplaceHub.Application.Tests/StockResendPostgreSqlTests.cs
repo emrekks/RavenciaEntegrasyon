@@ -719,6 +719,80 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == other.TenantId));
     }
 
+    // Review of 15 Dec 2026 (D-1): a marketplace choice that holds only empty ids is not "every marketplace": the preview and
+    // the send answer 422 and nothing is queued. An empty id beside a real one is dropped the same way for the build and for
+    // the request's key (the same click with or without it is one request).
+    [PostgreSqlFact]
+    public async Task ChosenConnections_OnlyEmptyIds_AreRefused_NothingIsQueued()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL"), new ConnectionSpec("N11"));
+        await using var db = fixture.CreateContext();
+        var key = $"r-{Guid.NewGuid():N}";
+
+        foreach (var includePrice in new[] { false, true })
+        {
+            var request = new StockResendRequest([seed.CardA], IncludePrice: includePrice, ConnectionIds: [Guid.Empty, Guid.Empty]);
+            var preview = await Service(db).PreviewStockResendAsync(seed.TenantId, request, CancellationToken.None);
+            var resend = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, request, key, "test", CancellationToken.None);
+            Assert.Equal(("VALIDATION_FAILED", 422, StockResendPolicy.NoMarketplaceChosenMessage), (preview.Error?.Code, preview.Error?.Status, preview.Error?.Message));
+            Assert.Equal(("VALIDATION_FAILED", 422, StockResendPolicy.NoMarketplaceChosenMessage), (resend.Error?.Code, resend.Error?.Status, resend.Error?.Message));
+        }
+        Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == seed.TenantId));
+        Assert.False(await db.AuditLogs.AnyAsync(x => x.TenantId == seed.TenantId));
+
+        var n11 = seed.Connections["N11"];
+        var withEmpty = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], ConnectionIds: [Guid.Empty, n11]), key, "test", CancellationToken.None);
+        var without = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], ConnectionIds: [n11]), key, "test", CancellationToken.None);
+        Assert.True(withEmpty.Succeeded, withEmpty.Error?.Message);
+        Assert.Equal("N11", Assert.Single(withEmpty.Value!.Jobs).PlatformCode);
+        Assert.True(without.Value!.Replayed);
+        Assert.Equal(withEmpty.Value.Jobs[0].JobId, Assert.Single(without.Value.Jobs).JobId);
+        Assert.Equal(1, await db.IntegrationJobs.CountAsync(x => x.TenantId == seed.TenantId));
+    }
+
+    // Review of 15 Dec 2026 (D-3): n11 keeps the stock of an n11depom SKU itself, so "Stok ve Fiyat" sends its price alone.
+    // The window shows no quantity for that line (it showed the panel stock), and the stock-only request leaves it out.
+    [PostgreSqlFact]
+    public async Task WithPrice_N11DepotSku_ShowsNoQuantity_BecauseOnlyThePriceGoes()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("N11"));
+        await using var db = fixture.CreateContext();
+        var depot = seed.Variants["A-S"];
+        await db.MarketplaceVariantLinks.Where(x => x.TenantId == seed.TenantId && x.VariantId == depot).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.FulfilledByMarketplace, (bool?)true));
+        // The price n11 holds is not the one in force (a depot SKU whose price is current has nothing to send).
+        await db.ChannelOffers.Where(x => x.TenantId == seed.TenantId && x.VariantId == depot).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastPriceHash, (string?)null));
+
+        var withPrice = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA], IncludePrice: true), CancellationToken.None);
+        var stockOnly = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA]), CancellationToken.None);
+        var resend = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], IncludePrice: true), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+
+        var rows = Assert.Single(withPrice.Value!.Connections).Variants.ToDictionary(x => x.VariantId);
+        Assert.Equal(StockResendRowStates.Send, rows[depot].State);
+        Assert.Null(rows[depot].Quantity);
+        Assert.Equal(500m, rows[depot].SalePrice);
+        Assert.Equal(StockResendRowStates.Send, rows[seed.Variants["A-M"]].State);
+        Assert.NotNull(rows[seed.Variants["A-M"]].Quantity);
+        var line = JsonSerializer.Deserialize<PriceInventoryJobPayload>((await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == Assert.Single(resend.Value!.Jobs).JobId)).PayloadJson)!.Lines.Single(x => x.VariantId == depot);
+        Assert.True(line.QuantityOmitted && !line.PriceOmitted);
+        Assert.Equal(StockResendRowStates.NotSent, Assert.Single(stockOnly.Value!.Connections).Variants.Single(x => x.VariantId == depot).State);
+    }
+
+    // Review of 15 Dec 2026 (D-4): the refusals speak of both kinds of request; the codes are as before.
+    [PostgreSqlFact]
+    public async Task Refusals_AreWordedForStockAndForStockAndPrice()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL", Writes: false));
+        await using var db = fixture.CreateContext();
+
+        var nothing = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], IncludePrice: true), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+
+        Assert.Equal((StockResendPolicy.NothingToSendCode, 422), (nothing.Error?.Code, nothing.Error?.Status));
+        Assert.StartsWith("Pazaryerine gönderilecek satır yok: ", nothing.Error!.Message);
+        Assert.Contains("stok ya da stok ve fiyat", StockResendPolicy.InProgressMessage);
+        Assert.Equal("STOCK_RESEND_IN_PROGRESS", StockResendPolicy.InProgressCode);
+        Assert.Equal("STOCK_RESEND_NOTHING_TO_SEND", StockResendPolicy.NothingToSendCode);
+    }
+
     // Keys: a stock-only and a stock-and-price request never answer for each other (same Idempotency-Key), the same click
     // again replays its own jobs, and any open resend refuses another request (409) whatever its kind.
     [PostgreSqlFact]
