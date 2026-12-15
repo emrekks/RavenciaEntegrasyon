@@ -112,9 +112,11 @@ export function productPlatformDisplayLabel(
   matchedVariantCount: number,
   variantCount: number,
   state: ProductPlatformDisplayState,
-  rejectionReason?: string | null
+  rejectionReason?: string | null,
+  pendingVariantCount = 0
 ) {
   const normalized = normalizedStatuses(statuses)
+  const waiting = productPlatformWaits(statuses, pendingVariantCount)
   const coverage = matchedVariantCount > 0 && variantCount > 0 ? ` (${matchedVariantCount}/${variantCount})` : ''
   const linkedCoverage = matchedVariantCount > 0 && variantCount > 0 ? ` (${matchedVariantCount}/${variantCount} Varyant)` : ''
 
@@ -126,14 +128,18 @@ export function productPlatformDisplayLabel(
   if (state === 'error' && every('REJECTED')) return `${platform}: Reddedildi${reason}`
   if (state === 'error' && normalized.some(isMarketplaceRefusal)) return `${platform}: Bazı Varyantlar Reddedildi${reason}`
 
+  // Some live and the rest waiting for the marketplace's approval: the words name both.
+  const approvalAwaited = pendingVariantCount > 0 || normalized.includes('APPROVAL_PENDING') || normalized.includes('APPROVAL_PARTIAL_PENDING')
+  if (state === 'processing' && approvalAwaited && normalized.some(status => status === 'LIVE' || status === 'PARTIAL_LIVE')) return `${platform}: Kısmen Yayında · Onay Bekliyor${coverage}`
   if (state === 'processing') return `${platform}: Yayın Durumu Güncelleniyor`
   if (state === 'error') return `${platform}: Yayın İşlemi Başarısız veya İncelemede`
   if (state === 'missing') return `${platform}: Pazaryerinde Bulunamadı`
   if (state === 'closed') return `${platform}: Satışa Kapalı · Arşivde`
-  if (state === 'active') return `${platform}: Ürün Yayında${coverage}`
-  if (state === 'partial' && normalized.includes('APPROVAL_PARTIAL_PENDING')) return `${platform}: Kısmen Yayında · Kısmi Onay Bekliyor${coverage}`
+  if (state === 'partial' && waiting) return `${platform}: Kısmen Yayında · Onay Bekliyor${coverage}`
+  const wait = waiting ? ' · Onay Bekliyor' : ''
+  if (state === 'active') return `${platform}: Ürün Yayında${coverage}${wait}`
   if (state === 'partial') return `${platform}: Kısmen Yayında${coverage}`
-  if (state === 'linked') return `${platform} Bağlantısı Var${linkedCoverage}`
+  if (state === 'linked') return `${platform} Bağlantısı Var${linkedCoverage}${wait}`
 
   if (matchedVariantCount > 0) {
     const publicationNote = normalized.includes('UNKNOWN')
@@ -143,6 +149,28 @@ export function productPlatformDisplayLabel(
   }
 
   return `${platform}: Ürün Eşleşmesi Bulunamadı`
+}
+
+// Something of the row waits for the marketplace's approval or answer: a card in an in-progress status, a half-approved
+// card, or variants the server counted as waiting for approval.
+export function productPlatformWaits(statuses: readonly string[], pendingVariantCount = 0) {
+  return pendingVariantCount > 0 || normalizedStatuses(statuses).some(status => inProgressStatuses.has(status) || status === 'APPROVAL_PARTIAL_PENDING')
+}
+
+// The list dot's colour (owner, 15 Dec 2026: "yayında ve eşleşmişse yeşil", "mavi, onay bekleyen var demek içinde").
+// busy (blue, pulsing): only while something waits for the marketplace's approval or answer, never anything else.
+// on (green): live or connected with every variant matched. part (yellow): incomplete with nothing on its way: partly
+// live, partly closed to sale beyond a stock of 0, or connected with variants unmatched. off (orange): archived or
+// closed to sale. err (red): refused, failed, gone or blocked, over everything. none (grey): nothing there.
+export type ProductPlatformMarkTone = 'on' | 'part' | 'busy' | 'err' | 'off' | 'none'
+export function productPlatformMarkTone(state: ProductPlatformDisplayState, waiting: boolean, matchedVariantCount = 0, variantCount = 0): ProductPlatformMarkTone {
+  if (state === 'error' || state === 'missing' || state === 'blocked') return 'err'
+  if (state === 'processing') return 'busy'
+  if (state === 'closed') return 'off'
+  if (state === 'inactive') return 'none'
+  if (waiting) return 'busy'
+  if (state === 'partial') return 'part'
+  return state === 'linked' && variantCount > 0 && matchedVariantCount < variantCount ? 'part' : 'on'
 }
 
 // What the server counted for one marketplace's matched variants (ProductPlatformStatusView).

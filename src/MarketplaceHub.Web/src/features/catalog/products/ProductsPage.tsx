@@ -16,7 +16,8 @@ import { CountUp } from '../../../shared/components/CountUp'
 import { productStatusLabel } from '../../../shared/status-labels'
 import { RrAnchor, RrBadge, RrColumnPop, RrError, RrFilterCard, RrHeadCell, RrIcon, RrLoading, RrLogo, RrModal, RrPageSize, RrRing, RrThumb, titleTr, type RingTone } from '../../../shared/ui/rr-components'
 import { appendNotification, noticeRecord, notificationError, productNotificationSubject, type NotificationContext } from '../../../shared/notifications'
-import { productPlatformBreakdownTip, productPlatformDisplayLabel, productPlatformMarkTip, productPlatformDisplayState, withProductPlatformSaleState, withProductPlatformWork } from '../product-platform-status'
+import { productPlatformMarkTip, productPlatformMarkTone, productPlatformWaits } from '../product-platform-status'
+import { productPlatformBreakdownTip, productPlatformDisplayLabel, productPlatformDisplayState, withProductPlatformSaleState, withProductPlatformWork } from '../product-platform-status'
 import { readStickySort, rememberSort, storedPageSize } from '../../../shared/sticky-sort'
 import { nextProductCatalogSort, parseProductCatalogSort, productCatalogSortOptions, productCatalogSortValue, type ProductCatalogSort } from '../product-catalog-sorting'
 import { productSyncLabel, productSyncPercent } from '../product-sync-progress'
@@ -193,16 +194,17 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
       platformStatusAggregates.set(key, { platform, platformCode, statuses: [item.status], matchedVariantCount: item.matchedVariantCount ?? 0, variantCount: item.variantCount ?? 0, isChecking: Boolean(item.isChecking), onSale: item.onSaleVariantCount ?? 0, offSale: item.offSaleVariantCount ?? 0, offSaleStockZero: item.offSaleStockZeroVariantCount ?? 0, reasons: { ...item.offSaleReasonCounts }, rejectionReason: item.rejectionReason?.trim() || null, missing: item.missingVariantCount ?? 0, rejected: item.rejectedVariantCount ?? 0, pending: item.pendingVariantCount ?? 0, resubmitted: item.resubmittedVariantCount ?? 0, updating: item.updatingVariantCount ?? 0, review: item.reviewVariantCount ?? 0 })
     }
   }
-  const platformCards = [...platformStatusAggregates.entries()].map(([key, item]) => {
+  const platformCards = [...platformStatusAggregates.entries()].map(([, item]) => {
     // The dot and the tooltip read the same counts: a variant still refused is red, one sent again or a card being
     // updated is "processing" until the marketplace answers (withProductPlatformWork).
     const publicationState = withProductPlatformWork(productPlatformDisplayState(item.statuses, item.isChecking, item.matchedVariantCount, item.variantCount), item)
-    const publicationLabel = productPlatformDisplayLabel(item.platform, item.statuses, item.matchedVariantCount, item.variantCount, publicationState, item.rejectionReason)
+    const publicationLabel = productPlatformDisplayLabel(item.platform, item.statuses, item.matchedVariantCount, item.variantCount, publicationState, item.rejectionReason, item.pending)
     // The sale state goes over the publication state (a stock of 0 is never a closure; see withProductPlatformSaleState).
     const { state, label } = withProductPlatformSaleState(item.platform, publicationState, publicationLabel, { matched: item.matchedVariantCount, variantCount: item.variantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, reasons: item.reasons })
     // The tooltip breaks the group's variants down by state (owner, 14 Nov 2026); the dot keeps the state's colour.
     const tip = productPlatformBreakdownTip(item.platform, { variantCount: item.variantCount, matched: item.matchedVariantCount, missing: item.missing, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, rejected: item.rejected, pending: item.pending, resubmitted: item.resubmitted, updating: item.updating, review: item.review }, item.rejectionReason)
-    return { key, platform: item.platform, platformCode: item.platformCode, state, label, tip, matchedVariantCount: item.matchedVariantCount, variantCount: item.variantCount }
+    const tone = productPlatformMarkTone(state, productPlatformWaits(item.statuses, item.pending), item.matchedVariantCount, item.variantCount)
+    return { platformCode: item.platformCode, label, tip, tone }
   })
   const totalStock = group.products.reduce((sum, item) => sum + item.totalStock, 0)
   const statuses = new Set(group.products.map(item => item.status))
@@ -215,16 +217,14 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   const modelCode = group.products.map(item => item.modelCode).find(value => value?.trim()) ?? '—'
   const modelImage = productGroupImage(group)
   // Every marketplace is listed, those without a match grey. The dot is green when every variant is live or connected
-  // there, yellow when connected with some variants unmatched, blue when partly live or partly closed to sale, pulsing
-  // blue while an update or a send waits for the marketplace, orange when archived or closed to sale (Satışa Kapalı),
-  // red when refused, failed, gone there (Bulunamadı), blacklisted or locked. A stock of 0 never closes.
+  // there, yellow when incomplete with nothing on its way (partly live, partly closed to sale, some variants unmatched),
+  // pulsing blue only while something waits for the marketplace's approval or answer, orange when archived or closed to
+  // sale (Satışa Kapalı), red when refused, failed, gone there, blacklisted or locked (productPlatformMarkTone).
   const platformMarks = platformDisplayOrder.map(code => {
     const card = platformCards.find(item => item.platformCode === code)
     const name = platformDisplayNames[code]
-    const linkedTone = card && card.variantCount > 0 && card.matchedVariantCount < card.variantCount ? 'part' : 'on'
-    const state = card ? ({ active: 'on', partial: 'link', linked: linkedTone, processing: 'busy', error: 'err', missing: 'err', inactive: 'none', closed: 'off', blocked: 'err' } as Record<string, string>)[card.state] ?? 'none' : 'none'
     const label = card?.label ?? `${name}: Ürün Eşleşmesi Bulunamadı`
-    return { code, state, tip: productPlatformMarkTip(label, card?.tip) }
+    return { code, state: card?.tone ?? 'none', tip: productPlatformMarkTip(label, card?.tip) }
   })
   const [ringTone, ringProgress] = ({ ACTIVE: ['ok', 1], DRAFT: ['prog', 0.3], ARCHIVED: ['off', 0], MIXED: ['bad', 0.66] } as Record<string, [RingTone, number]>)[status] ?? ['off', 0]
   const statusLabelText = status === 'MIXED' ? 'Hatalı' : titleTr(statusLabel)
