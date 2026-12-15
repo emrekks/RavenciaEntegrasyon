@@ -30,13 +30,10 @@ file800|src/MarketplaceHub.Infrastructure/Persistence/ReferenceDataService.cs|95
 file800|src/MarketplaceHub.Infrastructure/Persistence/ReportBuilder.cs|918
 file800|src/MarketplaceHub.Infrastructure/Persistence/ReportsService.cs|1034
 file800|src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|1253
-file800|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|1436
+file800|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|1400
 method200|src/MarketplaceHub.Infrastructure/Persistence/InvoiceDraftService.cs|CreateDraftAsync|267
 method200|src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|MaterializeWorkspacePageAsync|237
 method200|src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceWorkflow.cs|ConfirmWorkspaceInvoicesAsync|215
 method200|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.ManualOrderDelivery.cs|DeliverManualOrderInvoiceDocument|255
 method200|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Submit.cs|Submit|288
 method200|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|TryLeaseAsync|343
-method200|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.FullStockReconcile.cs|FullStockChainAsync|222
-method200|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|BuildForPlatformAsync|205
-method200|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|BuildPttAvmAsync|260
