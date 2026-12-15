@@ -108,6 +108,7 @@ function product({ id, version = 7, title, description, brandId, categoryId, sta
     categoryPath: categoryPath(categoryId), variants, primaryImageUrl, mediaUrls,
     totalStock: variants.reduce((total, item) => total + item.onHand, 0),
     startingPrice: prices.length ? Math.min(...prices) : null,
+    highestPrice: prices.length ? Math.max(...prices) : null,
     currency: 'TRY', modelCode, activePlatforms: [...new Set(platformStatuses.map(item => item.platformCode))],
     familyMediaUrls: familyMediaItems?.map(item => item.url) ?? [], familyMediaItems: familyMediaItems ?? [], familyOrderedMediaUrls: [], hasCustomMediaOrder: false,
     platformStatuses, attributes,

@@ -1,6 +1,6 @@
 {
   "files": {
-    "src/features/catalog/products/ProductsPage.tsx": 809,
+    "src/features/catalog/products/ProductsPage.tsx": 804,
     "src/features/invoicing/InvoicesPage.test.tsx": 1118,
     "src/features/reports/ReportsPage.test.tsx": 1287,
     "src/shared/notifications.ts": 911
@@ -36,9 +36,9 @@
     "src/features/catalog/products/BulkPublishDialog.tsx": 15,
     "src/features/catalog/products/LowStockDetailsModal.perf.test.tsx": 1,
     "src/features/catalog/products/LowStockDetailsModal.tsx": 1,
-    "src/features/catalog/products/ProductQuickEditModal.tsx": 51,
+    "src/features/catalog/products/ProductQuickEditModal.tsx": 50,
     "src/features/catalog/products/ProductTransferDialog.tsx": 3,
-    "src/features/catalog/products/ProductsPage.tsx": 69,
+    "src/features/catalog/products/ProductsPage.tsx": 68,
     "src/features/catalog/products/panel-price-fill.ts": 1,
     "src/features/catalog/quick-price-edit.ts": 2,
     "src/features/dashboard/DashboardPage.tsx": 35,
