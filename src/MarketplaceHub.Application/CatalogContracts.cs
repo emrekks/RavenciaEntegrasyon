@@ -172,6 +172,9 @@ public sealed record ProductView(
     // The products list only: the card's model family (ProductFamilyKeyPolicy.FamilyKey: brand + model code), so the
     // list groups cards and its bulk actions reach a family as the server does; another brand's cards stay apart.
     public string? FamilyKey { get; init; }
+    // The products list only: the highest positive sale price over the card's variants (StartingPrice is the lowest), so the
+    // list shows the model's price range; null when no variant has a price.
+    public decimal? HighestPrice { get; init; }
 }
 public sealed record ProductFamilyGalleryView(Guid ProductId, IReadOnlyList<string> MediaUrls, IReadOnlyList<string> VariantMediaUrls, string? SizeChartUrl);
 public sealed record ProductFamilyMediaView(string Url, IReadOnlyList<Guid> MediaIds, IReadOnlyList<string> SourceProductTitles);

@@ -64,4 +64,18 @@ public sealed class StockResendPolicyTests
         Assert.Equal(1000, StockResendPolicy.MaxVariants);
         Assert.Equal("Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.", StockResendPolicy.Warning);
     }
+
+    // Review of 15 Dec 2026 (D-1): a choice with nothing but empty ids is refused, never read as "every marketplace"; the
+    // list the build and the request key read drops empty ids and repeats, in one order.
+    [Fact]
+    public void AChoiceOfOnlyEmptyIds_IsEmpty_AndTheChosenListIsFilteredOnce()
+    {
+        var (a, b) = (Guid.Parse("00000000-0000-0000-0000-00000000000b"), Guid.Parse("00000000-0000-0000-0000-00000000000a"));
+        Assert.True(StockResendPolicy.ChoiceIsEmpty(new([Guid.NewGuid()], ConnectionIds: [Guid.Empty])));
+        Assert.False(StockResendPolicy.ChoiceIsEmpty(new([Guid.NewGuid()], ConnectionIds: [])));
+        Assert.False(StockResendPolicy.ChoiceIsEmpty(new([Guid.NewGuid()])));
+        Assert.False(StockResendPolicy.ChoiceIsEmpty(new([Guid.NewGuid()], ConnectionIds: [Guid.Empty, a])));
+        Assert.Equal([b, a], StockResendPolicy.ChosenConnectionIds(new([Guid.NewGuid()], ConnectionIds: [a, Guid.Empty, b, a])));
+        Assert.Empty(StockResendPolicy.ChosenConnectionIds(new([Guid.NewGuid()])));
+    }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isProductUpdateInFlight, productPlatformBreakdownLines, productPlatformBreakdownTip, productPlatformDisplayLabel, productPlatformDisplayState, withProductPlatformWork } from './product-platform-status'
+import { isProductUpdateInFlight, productPlatformBreakdownLines, productPlatformBreakdownTip, productPlatformDisplayLabel } from './product-platform-status'
+import { productPlatformDisplayState, productPlatformMarkTip, productPlatformMarkTone, productPlatformWaits, withProductPlatformSaleState, withProductPlatformWork } from './product-platform-status'
 
 describe('product platform list status', () => {
   // Owner, 14 Nov 2026: products Trendyol rejected or still reviews are imported and say so, with Trendyol's reasons.
@@ -28,7 +29,7 @@ describe('product platform list status', () => {
 
     expect(state).toBe('partial')
     expect(productPlatformDisplayLabel('Pazarama', ['APPROVAL_PARTIAL_PENDING'], 12, 24, state))
-      .toBe('Pazarama: Kısmen Yayında · Kısmi Onay Bekliyor (12/24)')
+      .toBe('Pazarama: Kısmen Yayında · Onay Bekliyor (12/24)')
     expect(productPlatformDisplayState(['APPROVAL_PENDING', 'APPROVAL_PARTIAL_PENDING'], false, 3)).toBe('processing')
   })
 
@@ -88,6 +89,31 @@ describe('product platform list status', () => {
     // LIVE beside LINKED with every variant matched stays green (MZ028IH); one short is partly live.
     expect(productPlatformDisplayState(['LIVE', 'LINKED'], false, 10, 10)).toBe('active')
     expect(productPlatformDisplayState(['LIVE', 'LINKED'], false, 9, 10)).toBe('partial')
+  })
+
+  // Owner, 15 Dec 2026: MZ051BYC on Trendyol, seven colour cards (2 LIVE published from the panel, 5 UNKNOWN imported
+  // and matched), 33 of 33 variants matched, read blue while rows of all-UNKNOWN matched cards read green.
+  it('is green for LIVE cards beside status-less ones when every variant of the row is matched', () => {
+    const statuses = ['LIVE', 'LIVE', 'UNKNOWN', 'UNKNOWN', 'UNKNOWN', 'UNKNOWN', 'UNKNOWN']
+    const state = productPlatformDisplayState(statuses, false, 33, 33)
+    expect(state).toBe('active')
+    expect(productPlatformDisplayLabel('Trendyol', statuses, 33, 33, state)).toBe('Trendyol: Ürün Yayında (33/33)')
+    // The live counts: 8 on sale, 25 off sale for a stock of 0 only. A stock of 0 is no closure, so it stays green.
+    expect(withProductPlatformSaleState('Trendyol', state, 'Trendyol: Ürün Yayında (33/33)', { matched: 33, variantCount: 33, onSale: 8, offSale: 25, offSaleStockZero: 25 }))
+      .toEqual({ state: 'active', label: 'Trendyol: Ürün Yayında (33/33)' })
+    expect(productPlatformDisplayState(['LIVE', 'LINKED', 'UNKNOWN', 'UNLINKED'], false, 12, 12)).toBe('active')
+    // The matched count is the proof, not the UNKNOWN word: three variants short is partly live.
+    const short = productPlatformDisplayState(statuses, false, 30, 33)
+    expect(short).toBe('partial')
+    expect(productPlatformDisplayLabel('Trendyol', statuses, 30, 33, short)).toBe('Trendyol: Kısmen Yayında (30/33)')
+    // A refusal stays red, a send on its way stays processing, a lost or archived card keeps the row partly live.
+    expect(productPlatformDisplayState(['LIVE', 'UNKNOWN', 'REJECTED'], false, 33, 33)).toBe('error')
+    expect(productPlatformDisplayState(['LIVE', 'UNKNOWN', 'UPDATE_QUEUED'], false, 33, 33)).toBe('processing')
+    expect(productPlatformDisplayState(['LIVE', 'UNKNOWN', 'NOT_FOUND'], false, 33, 33)).toBe('partial')
+    expect(productPlatformDisplayState(['LIVE', 'UNKNOWN', 'ARCHIVED'], false, 33, 33)).toBe('partial')
+    expect(productPlatformDisplayState(['ARCHIVED', 'UNKNOWN'], false, 33, 33)).toBe('closed')
+    // Cards with no status of their own and every variant matched keep their word: linked, not live.
+    expect(productPlatformDisplayState(['UNKNOWN', 'UNKNOWN', 'UNKNOWN'], false, 15, 15)).toBe('linked')
   })
 
   it('shows partial publication only when the marketplace reports live variants', () => {
@@ -180,6 +206,66 @@ describe('product platform mark breakdown', () => {
 })
 
 // Owner, 15 Nov 2026 (MZ056 on Trendyol, green dot): 6 refused variants sent again and the other cards being updated.
+// Owner, 15 Dec 2026: "yayında ve eşleşmişse yeşil olmalıydı", "mavi, onay bekleyen var demek içinde".
+describe('product platform mark colour', () => {
+  it.each([
+    ['active', false, 33, 33, 'on'],
+    ['active', true, 33, 33, 'busy'],
+    ['linked', false, 33, 33, 'on'],
+    ['linked', false, 30, 33, 'part'],
+    ['linked', true, 30, 33, 'busy'],
+    ['partial', false, 30, 33, 'part'],
+    ['partial', true, 30, 33, 'busy'],
+    ['processing', false, 30, 33, 'busy'],
+    ['processing', true, 30, 33, 'busy'],
+    ['closed', false, 33, 33, 'off'],
+    ['closed', true, 33, 33, 'off'],
+    ['error', true, 30, 33, 'err'],
+    ['missing', true, 0, 33, 'err'],
+    ['blocked', true, 33, 33, 'err'],
+    ['inactive', false, 0, 33, 'none']
+  ] as const)('%s, waiting %s, %i/%i is %s', (state, waiting, matched, total, tone) => {
+    expect(productPlatformMarkTone(state, waiting, matched, total)).toBe(tone)
+  })
+
+  it('waits only for an in-progress or half-approved card or variants counted as waiting for approval', () => {
+    expect(productPlatformWaits(['LIVE', 'UNKNOWN', 'LINKED', 'NOT_FOUND', 'ARCHIVED', 'UPDATE_REJECTED'])).toBe(false)
+    expect(productPlatformWaits(['LIVE'], 3)).toBe(true)
+    expect(productPlatformWaits(['LIVE', 'APPROVAL_PARTIAL_PENDING'])).toBe(true)
+    expect(productPlatformWaits(['LIVE', 'APPROVAL_PENDING'])).toBe(true)
+    expect(productPlatformWaits(['LIVE', 'UPDATE_QUEUED'])).toBe(true)
+  })
+
+  it('names the wait in the label of a partly live row, and keeps a plain partly live one yellow in words too', () => {
+    // Pazarama MZ054YNC: 12 of 24 approved, the rest waiting: blue.
+    const half = productPlatformDisplayState(['APPROVAL_PARTIAL_PENDING'], false, 12, 24)
+    expect(productPlatformMarkTone(half, productPlatformWaits(['APPROVAL_PARTIAL_PENDING']), 12, 24)).toBe('busy')
+    // Variants counted as waiting beside live cards.
+    expect(productPlatformDisplayLabel('Trendyol', ['LIVE'], 27, 33, 'partial', null, 6)).toBe('Trendyol: Kısmen Yayında · Onay Bekliyor (27/33)')
+    expect(productPlatformDisplayLabel('Trendyol', ['LIVE', 'APPROVAL_PENDING'], 27, 33, 'processing')).toBe('Trendyol: Kısmen Yayında · Onay Bekliyor (27/33)')
+    // An update on its way is not an approval wait; a card only waiting keeps its own words.
+    expect(productPlatformDisplayLabel('Trendyol', ['LIVE', 'UPDATE_QUEUED'], 33, 33, 'processing')).toBe('Trendyol: Yayın Durumu Güncelleniyor')
+    expect(productPlatformDisplayLabel('Trendyol', ['APPROVAL_PENDING'], 0, 33, 'processing')).toBe('Trendyol: Onay Bekliyor')
+    // Nothing on its way: three variants not there is yellow, with no wait in the words.
+    const plain = productPlatformDisplayState(['LIVE', 'UNKNOWN'], false, 30, 33)
+    expect(productPlatformMarkTone(plain, productPlatformWaits(['LIVE', 'UNKNOWN']), 30, 33)).toBe('part')
+    expect(productPlatformDisplayLabel('Trendyol', ['LIVE', 'UNKNOWN'], 30, 33, plain)).toBe('Trendyol: Kısmen Yayında (30/33)')
+    // Some variants closed to sale for another reason than stock: partly on sale, yellow.
+    const sale = withProductPlatformSaleState('Trendyol', 'active', 'Trendyol: Ürün Yayında (33/33)', { matched: 33, variantCount: 33, onSale: 30, offSale: 3, offSaleStockZero: 0 })
+    expect(sale.label).toBe('Trendyol: Kısmen Satışta · 3/33 Varyant Satışa Kapalı')
+    expect(productPlatformMarkTone(sale.state, false, 33, 33)).toBe('part')
+  })
+})
+
+describe('product platform mark hover card', () => {
+  it('names the state on its first line, then the breakdown', () => {
+    const counts = { variantCount: 33, matched: 30, missing: 0, onSale: 8, offSale: 22, offSaleStockZero: 22, rejected: 0, pending: 0 }
+    const tip = productPlatformMarkTip('Trendyol: Kısmen Yayında (30/33)', productPlatformBreakdownTip('Trendyol', counts))
+    expect(tip.split('\n')).toEqual(['Trendyol: Kısmen Yayında (30/33)', 'Trendyol · 30/33 varyant aktif', '3 Pasif · Eşleşme Yok'])
+    expect(productPlatformMarkTip('N11: Ürün Eşleşmesi Bulunamadı', null)).toBe('N11: Ürün Eşleşmesi Bulunamadı')
+  })
+})
+
 describe('product platform mark while an update is on its way', () => {
   const base = { variantCount: 0, matched: 0, missing: 0, onSale: 0, offSale: 0, offSaleStockZero: 0, rejected: 0, pending: 0 }
 

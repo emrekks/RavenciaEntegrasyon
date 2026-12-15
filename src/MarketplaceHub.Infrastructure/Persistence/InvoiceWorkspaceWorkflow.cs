@@ -390,7 +390,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
                 _ => null
             },
             recipient.TaxpayerTitle, recipient.TargetAlias, internetSalesInfoBlockedReason,
-            plan.ReturnedLines.Select(line => new InvoiceWorkspacePreviewReturnedLine(line.Description, line.Sku, line.ActiveQuantity, line.ReturnedQuantity)).ToArray(),
+            InvoiceLineArrangement.Returned(plan.ReturnedLines, sourceLines).Select(line => new InvoiceWorkspacePreviewReturnedLine(line.Description, line.Sku, line.ActiveQuantity, line.ReturnedQuantity)).ToArray(),
             noInvoiceDueAcknowledged ? InvoiceNoInvoiceDuePolicy.Wire(wholeSale ? NoInvoiceDueKind.Cancelled : NoInvoiceDueKind.Returned) : null,
             noInvoiceDueAcknowledged,
             wholeSale && await SplitChildPendingAsync(tenantId, order.Id, cancellationToken),
@@ -519,7 +519,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
                 ? ServiceResult<PreviewAmounts>.Fail(InvoiceIssuePolicy.OrderLineUnreadableCode, InvoiceIssuePolicy.OrderLineUnreadableFor(marketplace.PlatformCode).Message, 422)
                 : ServiceResult<PreviewAmounts>.Fail("INVOICE_TOTAL_MISMATCH", calculationError ?? "Sipariş ürün toplamı ile sipariş/paket toplamı eşleşmiyor.", 422);
 
-        var lines = calculated!.Lines.Select(line => new InvoiceWorkspacePreviewLine(line.Description, line.Sku, line.Quantity, "ADET", line.VatRate,
+        var lines = InvoiceLineArrangement.Computed(calculated!.Lines, sourceLines).Select(line => new InvoiceWorkspacePreviewLine(line.Description, line.Sku, line.Quantity, "ADET", line.VatRate,
             line.UnitPrice, line.DiscountAmount, line.VatAmount, line.PayableAmount)).ToArray();
         return ServiceResult<PreviewAmounts>.Ok((lineVatRates, vatRateKnown, plan, packageTotal, calculated, lines, unreadableLine));
     }
@@ -762,7 +762,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
     // and the order's party data frozen in its receiver.
     private async Task<(bool AmountsDiffer, bool ReceiverDiffers)> UnsentDraftDriftAsync(Guid tenantId, Invoice invoice, InvoiceWorkspacePreviewItem preview, CancellationToken cancellationToken)
     {
-        var lines = await db.InvoiceLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id).OrderBy(x => x.LineSequence).ToListAsync(cancellationToken);
+        var lines = await InvoiceLineArrangement.StoredInPreviewOrderAsync(db, invoice, cancellationToken);
         var amountsDiffer = invoice.InvoiceType != preview.InvoiceType || invoice.Currency != preview.Currency
             || invoice.TaxExclusiveTotal != preview.TaxExclusiveTotal || invoice.DiscountTotal != preview.DiscountTotal || invoice.TaxTotal != preview.TaxTotal || invoice.PayableTotal != preview.PayableTotal
             || lines.Count != preview.Lines.Count

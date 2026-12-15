@@ -211,8 +211,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         // SIPARIS-STOK-9: the Returns page's card columns of the return claims this save touches (the rule and its guard: ReturnCardColumns).
         IReadOnlyCollection<(Guid TenantId, Guid ClaimId)> returnClaims;
         using (SaveHooks.Time(SaveHooks.ReturnCardColumnsBefore, this)) returnClaims = await ReturnCardColumns.SettleBeforeSaveAsync(this, cancellationToken);
-        ProductModelLinks.Pending? models;
-        using (SaveHooks.Time(SaveHooks.ProductModelLinkCapture, this)) models = ProductModelLinks.Capture(this);
+        ProductModelLinkCapture.Pending? models;
+        using (SaveHooks.Time(SaveHooks.ProductModelLinkCapture, this)) models = ProductModelLinkCapture.Capture(this);
         // KATALOG-10: the product list's cached rule check of the tenants whose cards or variants this save writes.
         IReadOnlyList<Guid> catalogTenants;
         using (SaveHooks.Time(SaveHooks.CatalogListGenerationBump, this)) catalogTenants = CatalogListGenerations.Bump(ChangeTracker);
@@ -230,10 +230,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             int saved;
             // KATALOG-14 phase D5b review 3: the models the save gives a field to are locked before any card row is written.
             if (models is not null)
-                using (SaveHooks.Time(SaveHooks.ProductModelLock, this)) await ProductModelLinks.LockPendingModelsAsync(this, models, cancellationToken);
-            // KATALOG-14 D5 step B1: a new card is inserted with its model (ProductModelLinks.GiveNewCardsModels).
+                using (SaveHooks.Time(SaveHooks.ProductModelLock, this)) await ProductModelLinkCapture.LockPendingModelsAsync(this, models, cancellationToken);
+            // KATALOG-14 D5 step B1: a new card is inserted with its model (ProductModelLinkCapture.GiveNewCardsModels).
             if (models is not null)
-                using (SaveHooks.Time(SaveHooks.ProductModelGiveNewCards, this)) ProductModelLinks.GiveNewCardsModels(this, models, _timeProvider.GetUtcNow());
+                using (SaveHooks.Time(SaveHooks.ProductModelGiveNewCards, this)) ProductModelLinkCapture.GiveNewCardsModels(this, models, _timeProvider.GetUtcNow());
             _saving = true;
             // In its own transaction the changes are accepted only after the commit: a link or model write that fails rolls
             // the save back and leaves the tracked entities as they were (the model fields the save gives are
@@ -254,7 +254,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 if (acceptAllChangesOnSuccess) ChangeTracker.AcceptAllChanges();
             }
             if (models is not null)
-                using (SaveHooks.Time(SaveHooks.ProductModelSettleFresh, this)) await ProductModelLinks.SettleFreshModelsAsync(this, models, cancellationToken);
+                using (SaveHooks.Time(SaveHooks.ProductModelSettleFresh, this)) await ProductModelLinkCapture.SettleFreshModelsAsync(this, models, cancellationToken);
             using (SaveHooks.Time(SaveHooks.DeferredModelValuesRefresh, this)) await RefreshDeferredModelValuesAsync();
             if (invoiceProblems is not null)
                 using (SaveHooks.Time(SaveHooks.InvoiceProblemRecord, this)) await AfterInvoiceSaveAsync(invoiceProblems);
@@ -264,7 +264,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         catch
         {
             if (models is not null)
-                using (SaveHooks.Time(SaveHooks.ProductModelFreshForget, this)) ProductModelLinks.ForgetFreshModels(this, models);
+                using (SaveHooks.Time(SaveHooks.ProductModelFreshForget, this)) ProductModelLinkCapture.ForgetFreshModels(this, models);
             using (SaveHooks.Time(SaveHooks.ModelMirrorReportForget, this)) ForgetModelMirrorReport(reported);
             throw;
         }
@@ -321,7 +321,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     // KATALOG-14 D5 step C (owner, 29 Nov 2026): the model fields the next save gives to existing cards (description, VAT,
     // category, warranty, delivery days) and variants (desi). No card or variant column carries them: a writer names the
     // card (the colour that brings the value, as a written card column did) and the save gives the value to the card's model
-    // in its transaction, the model rows locked first (ProductModelLinks.Capture, LockPendingModelsAsync, ModelMirror.ApplyAsync:
+    // in its transaction, the model rows locked first (ProductModelLinkCapture.Capture, LockPendingModelsAsync, ModelMirror.ApplyAsync:
     // the model takes it, or keeps its own and reports the colours that brought another, and every other colour's
     // marketplace links are marked). Ürün Hareketleri records the change per colour (ProductFieldChangeRecorder).
     // Bound to the tracker like a changed column (review, 30 Nov 2026): a value is given to a card or variant this context
@@ -424,8 +424,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     // each model group.
     internal Dictionary<Guid, int> ModelOrderHint { get; } = [];
 
-    // How long a save waits for the model rows another save holds (ProductModelLinks.ModelLockTimeout; a test shortens it).
-    internal string ModelLockTimeout { get; set; } = ProductModelLinks.ModelLockTimeout;
+    // How long a save waits for the model rows another save holds (ProductModelLinkCapture.ModelLockTimeout; a test shortens it).
+    internal string ModelLockTimeout { get; set; } = ProductModelLinkCapture.ModelLockTimeout;
 
     // KATALOG-14 phase D5b review: what a save that failed or was rolled back reported (its models were not written): it is
     // dropped, so "Model İçindeki N Renge Uygulandı" counts only what stands.
@@ -574,7 +574,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     // model-code rule, so outside a transaction a failure here leaves a card unlinked (today's rule) and the save stands;
     // inside one the error is the transaction's (PostgreSQL has already aborted it). Outside one any failure (the model
     // refresh included) is recorded as the PRODUCT_MODEL_LINK_FAILED issue: a save that stands never becomes an error.
-    private async Task LinkProductModelsAsync(ProductModelLinks.Pending models)
+    private async Task LinkProductModelsAsync(ProductModelLinkCapture.Pending models)
     {
         var now = _timeProvider.GetUtcNow();
         try { await ProductModelLinks.AfterSaveAsync(this, models, now, CancellationToken.None); }

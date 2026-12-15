@@ -2,7 +2,9 @@
 // like scenarios.mjs (the same mocked API, the same frozen clock); `hover` is a selector the pointer rests on, so a :hover
 // style is part of the snapshot. A screen gets its resting state at every width plus named states: hover, keyboard focus,
 // the other theme, an open picker, a window. Add the screens of the next CSS change here BEFORE changing the CSS.
-import { scenarios as captureScenarios } from './scenarios.mjs'
+import { bothPricesStates, openBothPrices } from './quick-edit-both.mjs'
+import { wideMatrixApi } from './quick-edit-wide.mjs'
+import { openProductSelectionGroup, pickProducts, productSelectionGroups, productSelectionSlug, scenarios as captureScenarios } from './scenarios.mjs'
 import { monitoring } from './fixtures/monitoring.mjs'
 
 export const styleWidths = [1440, 1024, 390]
@@ -266,6 +268,10 @@ const products = [
   { name: 'prod-column-filter', path: '/products', act: async page => { await page.locator('.rr-fbtn').first().click(); await page.waitForTimeout(400) } },
   { name: 'prod-sort', path: '/products', act: async page => { await page.locator('.rr-sortbtn').first().click(); await page.waitForTimeout(500) } },
   { name: 'prod-row-menu', path: '/products', act: async page => { await page.locator('.rr-trigger', { hasText: 'İşlemler' }).first().click(); await page.waitForTimeout(400) } },
+  // The selection bar (ProductSelectionBar.tsx): the bar with two cards picked, each group menu (Diğer with its sections on a medium bar, the İşlemler sheet on a phone), light too.
+  { name: 'prod-bar', path: '/products', act: pickProducts },
+  ...productSelectionGroups.map(group => ({ name: `prod-bar-${productSelectionSlug(group)}`, path: '/products', act: async page => { await pickProducts(page); await openProductSelectionGroup(page, group) } })),
+  { name: 'prod-bar-market-light', path: '/products', act: async page => { await light(page); await pickProducts(page); await openProductSelectionGroup(page, 'Pazaryeri') } },
   { name: 'prod-variant-tip', path: '/products', act: async page => { await page.locator('.rr-vhover').first().hover(); await page.waitForTimeout(500) } },
   { name: 'prod-hover-thumb', path: '/products', hover: '.rr-thumb' },
   { name: 'prod-hover-qbtn', path: '/products', hover: '.rr-qbtn' },
@@ -280,6 +286,29 @@ const products = [
   { name: 'prod-quick-stock-invalid', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); const cell = page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first(); await cell.waitFor(); await cell.fill('-9'); await cell.blur(); await page.waitForTimeout(300) } },
   { name: 'prod-quick-price-invalid', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click(); const cell = page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first(); await cell.waitFor(); await cell.fill('0'); await cell.blur(); await page.waitForTimeout(300) } },
   { name: 'prod-quick-hover-cell', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click(); await page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first().waitFor() }, hover: '.rr-modal.rr-qe-modal .rr-cr-pair' },
+  // Toplu Düzenleme: two ticked cells, one typed (unsaved) price and the pointer over an unticked cell, in both themes (the ticked, hover and changed looks of a cell).
+  ...['dark', 'light'].map(theme => ({ name: `prod-quick-selected-${theme}`, path: '/products', act: async page => {
+    if (theme === 'light') await light(page)
+    await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click()
+    const pairs = page.locator('.rr-modal.rr-qe-modal .rr-cr-body .rr-cr-pair'); await pairs.first().waitFor()
+    await pairs.nth(1).locator('input[type=checkbox]').check(); await pairs.nth(2).locator('input[type=checkbox]').check()
+    const cell = pairs.nth(0).locator('input.rr-mx-in'); await cell.click(); await page.keyboard.press('Control+a'); await page.keyboard.type('2100,90'); await cell.blur()
+    await pairs.nth(4).hover(); await page.waitForTimeout(300)
+  } })),
+  // Toplu Düzenleme with a model the columns do not fit: eight sizes, two variants of some sizes, a missing size. One line per colour, the list scrolls sideways (quick-edit-wide.mjs).
+  ...['dark', 'light'].map(theme => ({ name: `prod-quick-wide-${theme}`, path: '/products', api: wideMatrixApi, act: async page => {
+    if (theme === 'light') await light(page)
+    await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click()
+    const pairs = page.locator('.rr-modal.rr-qe-modal .rr-cr-body .rr-cr-pair'); await pairs.first().waitFor()
+    await pairs.nth(1).locator('input[type=checkbox]').check()
+    const last = pairs.last().locator('input.rr-mx-in'); await last.focus(); await page.waitForTimeout(300)
+  } })),
+  // Toplu Düzenleme on "Satış ve Liste Fiyatı" (two boxes a cell): ticked cells, one changed sale price, one changed list price, İşlem with a percent
+  // and its warning line; the usual model and the wide one (two variants of some sizes), in both themes (quick-edit-both.mjs).
+  ...['dark', 'light'].flatMap(theme => [['prod-quick-both', undefined], ['prod-quick-both-wide', wideMatrixApi]].map(([name, api]) => ({ name: `${name}-${theme}`, path: '/products', api, act: async page => {
+    if (theme === 'light') await light(page)
+    await openBothPrices(page); await bothPricesStates(page); await page.waitForTimeout(300)
+  } }))),
   { name: 'prod-quick-focus-cell', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); await page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first().focus() } },
   { name: 'prod-quick-stock-light', path: '/products', act: async page => { await light(page); await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); await page.locator('.rr-modal.rr-qe-modal .rr-cr-pair').first().waitFor() } },
 ]

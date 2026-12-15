@@ -358,14 +358,46 @@ public sealed class PriceInventoryJobSupersessionPostgreSqlTests(PostgreSqlTenan
         Assert.Equal(PriceInventoryJobSupersession.Code, closed.LastErrorCode);
     }
 
-    // Pinned as it is on 14 Dec 2026: the current batch of a run that has ENDED stays as it is while the run still names it
-    // (CurrentJobId), whatever the run's status; only the connection's running or paused runs hold every batch. A round
-    // clears CurrentJobId when it reads the batch's answer, so a run stopped before that (a cancel while the batch was no
-    // longer waiting) keeps naming it. Once the run no longer names it, it closes like any other send.
-    [PostgreSqlFact]
-    public async Task The_current_batch_of_a_finished_reconcile_run_is_kept_while_the_run_names_it()
+    // A round clears CurrentJobId when it reads the batch's answer, so a run stopped before that (a cancel while the batch was
+    // no longer waiting) keeps naming its last batch. A run that has ended reads no batch again: the failed batch a later
+    // send covered closes like any other send (until 15 Dec 2026 it stayed "Hata" for good while the ended run named it).
+    [PostgreSqlTheory]
+    [InlineData(FullStockReconcilePolicy.Completed)]
+    [InlineData(FullStockReconcilePolicy.Incomplete)]
+    [InlineData(FullStockReconcilePolicy.Cancelled)]
+    public async Task The_current_batch_of_a_finished_reconcile_run_closes_although_the_run_names_it(string runStatus)
     {
         var w = NewWorld("pi-finished-run");
+        var (batch, _) = await SeedNamedBatchAsync(w, runStatus);
+
+        Assert.Equal(1, await CloseAsync(w));
+        var closed = await ReadAsync(batch.Id);
+        Assert.Equal(JobStatus.Cancelled, closed.Status);
+        Assert.Equal(PriceInventoryJobSupersession.Code, closed.LastErrorCode);
+    }
+
+    // The mirror: while the run is running or paused it may still read its current batch's status (Devam Et, the next round),
+    // so the batch stays as it is; once the run ends, the batch closes.
+    [PostgreSqlTheory]
+    [InlineData(FullStockReconcilePolicy.Running)]
+    [InlineData(FullStockReconcilePolicy.Paused)]
+    public async Task The_current_batch_of_an_active_reconcile_run_is_kept(string runStatus)
+    {
+        var w = NewWorld("pi-active-run");
+        var (batch, runId) = await SeedNamedBatchAsync(w, runStatus);
+
+        Assert.Equal(0, await CloseAsync(w));
+        Assert.Equal(JobStatus.Blocked, (await ReadAsync(batch.Id)).Status);
+
+        await using (var db = fixture.CreateContext())
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, FullStockReconcilePolicy.Completed));
+        Assert.Equal(1, await CloseAsync(w));
+        Assert.Equal(JobStatus.Cancelled, (await ReadAsync(batch.Id)).Status);
+    }
+
+    // A refused batch of a run that still names it as its current batch, and a later send that confirmed its line.
+    private async Task<(IntegrationJob Batch, Guid RunId)> SeedNamedBatchAsync(World w, string runStatus)
+    {
         var now = fixture.Now;
         var runId = Guid.CreateVersion7();
         var batch = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Blocked, "HEPSIBURADA_INVENTORY_UPLOAD_REFUSED", now.AddDays(-3), [(w.OfferA, "A")], FullStockReconcilePolicy.BatchDedupKey(runId, 0));
@@ -375,7 +407,7 @@ public sealed class PriceInventoryJobSupersessionPostgreSqlTests(PostgreSqlTenan
             Id = runId,
             TenantId = w.Tenant.Id,
             ConnectionId = w.Connection.Id,
-            Status = FullStockReconcilePolicy.Completed,
+            Status = runStatus,
             Trigger = FullStockReconcilePolicy.ScheduledTrigger,
             RequestKey = $"k-{runId:N}",
             PlannedJson = "[]",
@@ -386,13 +418,6 @@ public sealed class PriceInventoryJobSupersessionPostgreSqlTests(PostgreSqlTenan
             Version = 1
         };
         await SeedAsync(w, batch, later, run, Row(later, w.OfferA, "A", PriceStockSendResults.Applied, now.AddDays(-1)));
-
-        Assert.Equal(0, await CloseAsync(w));
-        Assert.Equal(JobStatus.Blocked, (await ReadAsync(batch.Id)).Status);
-
-        await using (var db = fixture.CreateContext())
-            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CurrentJobId, (Guid?)null));
-        Assert.Equal(1, await CloseAsync(w));
-        Assert.Equal(JobStatus.Cancelled, (await ReadAsync(batch.Id)).Status);
+        return (batch, runId);
     }
 }

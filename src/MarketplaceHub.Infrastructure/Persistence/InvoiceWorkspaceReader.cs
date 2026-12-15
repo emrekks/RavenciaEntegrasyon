@@ -612,7 +612,7 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
                 .Select(reference => new MarketplaceInvoiceReferenceHistoryView(reference.InvoiceNumber, reference.InvoiceUrl, reference.ChangeReason, reference.ChangedAt))
                 .ToArray());
         var catalog = await OrderLineCatalog.LoadAsync(db, tenantId, lines, line => orderSnapshots.TryGetValue(line.OrderId, out var lineOrder) ? lineOrder.ConnectionId : null, cancellationToken);
-        var linesByOrder = lines.GroupBy(line => line.OrderId).ToDictionary(group => group.Key, group => group.ToList());
+        var linesByOrder = lines.GroupBy(line => line.OrderId).ToDictionary(group => group.Key, group => group.InLineOrder().ToList());
 
         var invoiceIds = candidates.Where(candidate => candidate.Invoice is not null).Select(candidate => candidate.Invoice!.Id).Distinct().ToArray();
         var invoiceDocumentIds = invoiceIds.Length == 0
@@ -963,7 +963,7 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
             .ToDictionaryAsync(issue => issue.DedupeKey, cancellationToken);
 
         var catalog = await OrderLineCatalog.LoadAsync(db, tenantId, lines, line => orders.TryGetValue(line.OrderId, out var lineOrder) ? lineOrder.ConnectionId : null, cancellationToken);
-        var linesByOrder = lines.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.ToList());
+        var linesByOrder = lines.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.InLineOrder().ToList());
         var now = timeProvider.GetUtcNow();
 
         return packages.Select(package =>

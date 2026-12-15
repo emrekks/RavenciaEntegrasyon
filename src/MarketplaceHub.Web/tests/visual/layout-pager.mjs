@@ -35,3 +35,18 @@ export function pagerAudit() {
   if (document.documentElement.scrollWidth > window.innerWidth + 1) out.push('sayfa yatay kayıyor')
   return out
 }
+
+// A pager inside a bordered list card keeps the card's own inset: its content never touches the card's left, right or bottom
+// edge (at least 8 px inside the border). A card without a border (tablet and phone lists) is not a card edge to keep off.
+export function pagerCardInsetAudit() {
+  const pager = document.querySelector('.rr-pager')
+  const card = pager?.closest('.rr-panel')
+  if (!pager || !card) return []
+  const style = getComputedStyle(card)
+  if (!parseFloat(style.borderLeftWidth)) return []
+  const box = card.getBoundingClientRect()
+  const kids = [...pager.children].map(el => el.getBoundingClientRect()).filter(r => r.width && r.height)
+  if (!kids.length) return []
+  const gaps = { left: Math.min(...kids.map(r => r.left)) - box.left, right: box.right - Math.max(...kids.map(r => r.right)), bottom: box.bottom - Math.max(...kids.map(r => r.bottom)) }
+  return Object.entries(gaps).filter(([, gap]) => gap < 8).map(([side, gap]) => `sayfalama kartın ${side} kenarına ${gap.toFixed(1)} px yakın (en az 8 px içeride olmalı)`)
+}

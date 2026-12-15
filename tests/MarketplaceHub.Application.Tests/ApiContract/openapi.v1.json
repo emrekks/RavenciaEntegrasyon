@@ -28075,6 +28075,77 @@
         }
       }
     },
+    "/api/v1/variants/price-writes": {
+      "post": {
+        "tags": [
+          "variants"
+        ],
+        "operationId": "postVariantsPriceWrites",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuickEditPriceWritesCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickEditPriceWritesView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/variants/{id}/default-prices": {
       "patch": {
         "tags": [
@@ -47462,6 +47533,13 @@
               "null",
               "string"
             ]
+          },
+          "highestPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -48067,6 +48145,188 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "QuickEditOfferPriceWrite": {
+        "required": [
+          "offerId",
+          "expectedVersion",
+          "command"
+        ],
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "command": {
+            "$ref": "#/components/schemas/UpdateChannelOfferCommand"
+          }
+        }
+      },
+      "QuickEditPriceCell": {
+        "type": "object",
+        "properties": {
+          "variantPrice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuickEditVariantPriceWrite"
+              }
+            ]
+          },
+          "offers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/QuickEditOfferPriceWrite"
+            }
+          }
+        }
+      },
+      "QuickEditPriceCellResult": {
+        "required": [
+          "offers"
+        ],
+        "type": "object",
+        "properties": {
+          "variantPrice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuickEditWriteResult"
+              }
+            ]
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuickEditWriteResult"
+            }
+          }
+        }
+      },
+      "QuickEditPriceWritesCommand": {
+        "required": [
+          "cells"
+        ],
+        "type": "object",
+        "properties": {
+          "cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuickEditPriceCell"
+            }
+          }
+        }
+      },
+      "QuickEditPriceWritesView": {
+        "required": [
+          "cells"
+        ],
+        "type": "object",
+        "properties": {
+          "cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuickEditPriceCellResult"
+            }
+          }
+        }
+      },
+      "QuickEditVariantPriceWrite": {
+        "required": [
+          "variantId",
+          "expectedVersion",
+          "listPrice",
+          "salePrice"
+        ],
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "listPrice": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "salePrice": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "QuickEditWriteResult": {
+        "required": [
+          "id",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -53332,7 +53592,8 @@
           "displayName",
           "eligible",
           "sendCount",
-          "variants"
+          "variants",
+          "priceCount"
         ],
         "type": "object",
         "properties": {
@@ -53379,6 +53640,11 @@
             "items": {
               "$ref": "#/components/schemas/StockResendRideAlongCard"
             }
+          },
+          "priceCount": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -53391,7 +53657,8 @@
           "warning",
           "priceNote",
           "connections",
-          "requiresRideAlongAcknowledgement"
+          "requiresRideAlongAcknowledgement",
+          "includePrice"
         ],
         "type": "object",
         "properties": {
@@ -53424,6 +53691,10 @@
             }
           },
           "requiresRideAlongAcknowledgement": {
+            "type": "boolean",
+            "default": false
+          },
+          "includePrice": {
             "type": "boolean",
             "default": false
           }
@@ -53505,6 +53776,20 @@
           "acknowledgeRideAlong": {
             "type": "boolean",
             "default": false
+          },
+          "includePrice": {
+            "type": "boolean",
+            "default": false
+          },
+          "connectionIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -53656,6 +53941,12 @@
             "format": "double"
           },
           "cardStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "priceNote": {
             "type": [
               "null",
               "string"

@@ -108,6 +108,7 @@ function product({ id, version = 7, title, description, brandId, categoryId, sta
     categoryPath: categoryPath(categoryId), variants, primaryImageUrl, mediaUrls,
     totalStock: variants.reduce((total, item) => total + item.onHand, 0),
     startingPrice: prices.length ? Math.min(...prices) : null,
+    highestPrice: prices.length ? Math.max(...prices) : null,
     currency: 'TRY', modelCode, activePlatforms: [...new Set(platformStatuses.map(item => item.platformCode))],
     familyMediaUrls: familyMediaItems?.map(item => item.url) ?? [], familyMediaItems: familyMediaItems ?? [], familyOrderedMediaUrls: [], hasCustomMediaOrder: false,
     platformStatuses, attributes,
@@ -505,7 +506,35 @@ const orderLatency = [
   { platformCode: 'PTTAVM', source: 'ALL', orders: 0 }
 ]
 
+
+// Ürünler › Pazaryerine Gönder (StockResendDialog): one model on Trendyol and n11 (open) and Hepsiburada (closed); with
+// includePrice the lines carry the price in force. Made-up codes; nothing is sent.
+const resendRow = (sku, available, price, lastSent, withPrice, extra = {}) => ({ variantId: `rv-${sku}`, sku, modelCode: 'RVN-TRC-2401', available, quantity: available, lastSentQuantity: lastSent, lastSentAt: lastSent == null ? null : '2026-10-19T08:10:00Z', state: 'SEND', reason: null, salePrice: withPrice ? price : null, listPrice: withPrice ? price + 400 : null, lastSentSalePrice: lastSent == null ? null : price, lastSentListPrice: lastSent == null ? null : price + 400, cardStatus: null, priceNote: null, ...extra })
+const stockResendPreview = ({ body }) => {
+  const withPrice = JSON.parse(body || '{}').includePrice === true
+  // S: the price rises over the last confirmed one; n11's L drops by more than half (the window's "Büyük fiyat değişikliği" line).
+  const rows = [resendRow('RVN-TRC-2401-S', 4, 2499.9, 3, withPrice, { lastSentSalePrice: 2299.9 }), resendRow('RVN-TRC-2401-M', 0, 2499.9, null, withPrice), resendRow('RVN-TRC-2401-L', 9, 2499.9, 9, withPrice, withPrice ? { salePrice: null, listPrice: null, priceNote: 'Trendyol bu fiyatı daha önce reddetti; stok fiyatsız gönderildi. Fiyat, değişene kadar gönderilmeyecek.' } : {})]
+  const note = withPrice ? 'Stokla birlikte geçerli fiyat da gönderilir (Özel Fiyat varsa o, yoksa panel fiyatı). Trendyol\'un reddettiği fiyat yeniden gönderilmez, yalnız stok gider; fiyatı olmayan varyantın yalnız stoğu gider.' : 'Fiyatlar değişmez; yalnız stok gönderilir.'
+  return {
+    modelCount: 1, cardCount: 1, variantCount: 3, maxModels: 50, warning: 'Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.', priceNote: note, requiresRideAlongAcknowledgement: false, includePrice: withPrice,
+    connections: [
+      { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağaza', eligible: true, skipReason: null, priceNote: withPrice ? note : null, sendCount: 3, priceCount: withPrice ? 2 : 0, variants: rows, rideAlong: [] },
+      { connectionId: 'c3', platformCode: 'N11', displayName: 'n11 Mağaza', eligible: true, skipReason: null, priceNote: withPrice ? note : null, sendCount: 3, priceCount: withPrice ? 3 : 0, variants: rows.map(row => ({ ...row, salePrice: withPrice ? 2499.9 : null, priceNote: null, ...(row.sku.endsWith('-L') ? { lastSentSalePrice: 5999.9 } : {}) })), rideAlong: [] },
+      { connectionId: 'c2', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada Mağaza', eligible: false, skipReason: 'Otomatik fiyat-stok yazması kapalı; atlandı.', priceNote: null, sendCount: 0, priceCount: 0, variants: [], rideAlong: null }
+    ]
+  }
+}
+
+// Toplu Düzenleme's one price request (POST /variants/price-writes, QuickEditPriceWritesView): every write of every cell answered as saved, at its next version.
+const saved = (id, version) => ({ id, status: 200, code: null, message: null, version: (version ?? 0) + 1 })
+function priceWrites({ body }) {
+  const cells = JSON.parse(body ?? '{}').cells ?? []
+  return { cells: cells.map(cell => ({ variantPrice: cell.variantPrice ? saved(cell.variantPrice.variantId, cell.variantPrice.expectedVersion) : null, offers: (cell.offers ?? []).map(offer => saved(offer.offerId, offer.expectedVersion)) })) }
+}
+
 export const catalog = [
+  ['POST /products/stock-resend/preview', stockResendPreview],
+  ['POST /variants/price-writes', priceWrites],
   // Products
   ['GET /products', productPage],
   ['GET /products/summary', productSummary],

@@ -21,7 +21,7 @@ internal static class ProductEditorRules
     internal sealed record EditorModelValues(string Description, Guid? CategoryId, decimal? VatRate, string? VatInclusion, int? WarrantyMonths, int? DeliveryDays);
 
     // Gives the card's model each of the given fields whose value differs from what the card shows today (its model's), as
-    // a written card column did (ProductModelLinks.Capture, ModelMirror). True when one was given.
+    // a written card column did (ProductModelLinkCapture.Capture, ModelMirror). True when one was given.
     internal static bool EditorModelValuesDiffer(EditorModelValues current, EditorModelValues values, IReadOnlyCollection<string> fields, bool warranty) =>
         fields.Contains(ProductFamilySharedFields.Description) && current.Description != values.Description
         || fields.Contains(ProductFamilySharedFields.Category) && current.CategoryId != values.CategoryId
@@ -56,7 +56,7 @@ internal static class ProductEditorRules
                 CatalogResults.Conflict<T>("SAVE_CONFLICT_RETRY", "Bu ürün aynı anda başka bir kayıtla değişti (öznitelik ya da görsel sırası); hiçbir değişiklik kaydedilmedi. Sayfayı yenileyip tekrar deneyin."),
             Npgsql.PostgresErrorCodes.UniqueViolation when exception is DbUpdateException =>
                 CatalogResults.Conflict<T>("VARIANT_CODE_CONFLICT_REVIEW_REQUIRED", "Stok kodu veya barkod kayıt sırasında başka bir ürüne verildi; hiçbir değişiklik kaydedilmedi. Sayfayı yenileyip tekrar deneyin."),
-            // Review (18 Nov 2026): a lock wait that ran out (55P03, ProductModelLinks.ModelLockTimeout: another save holds the
+            // Review (18 Nov 2026): a lock wait that ran out (55P03, ProductModelLinkCapture.ModelLockTimeout: another save holds the
             // model's row) is the same race; the save's transaction is rolled back, nothing of it stands.
             _ when SerializableWriteRetry.IsLockConflict(exception) =>
                 CatalogResults.Conflict<T>("SAVE_CONFLICT_RETRY", "Kayıt aynı anda başka bir işlemle çakıştı; hiçbir değişiklik kaydedilmedi. Tekrar deneyin."),
