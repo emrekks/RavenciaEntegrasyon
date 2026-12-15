@@ -29,7 +29,8 @@ const listPage = (after: string | null) => ({
       },
       { id: 'v2', sku: 'RYP-1-M', modelCode: 'RYP001', optionSignature: 'Renk:Bej|Beden:M', status: fixture.status, version: 1, onHand: 0, available: 0, options: { Renk: 'Bej', Beden: 'M' }, productId: 'p1' }
     ],
-    primaryImageUrl: '/api/v1/files/product-media/a/content', totalStock: fixture.plain ? 0 : 4, startingPrice: fixture.startingPrice, currency: 'TRY', modelCode: 'RYP001', activePlatforms: fixture.plain ? [] : ['Trendyol'],
+    primaryImageUrl: '/api/v1/files/product-media/a/content', totalStock: fixture.plain ? 0 : 4, startingPrice: fixture.startingPrice,
+    ...(fixture.highestPrice != null ? { highestPrice: fixture.highestPrice } : {}), currency: 'TRY', modelCode: 'RYP001', activePlatforms: fixture.plain ? [] : ['Trendyol'],
     platformStatuses: fixture.plain ? [
       ] : [
       { platform: 'Trendyol', status: 'ACTIVE', matchedVariantCount: 2, variantCount: 2, isChecking: false, platformCode: 'TRENDYOL', missingVariantCount: 0, onSaleVariantCount: 2, offSaleVariantCount: 0, offSaleStockZeroVariantCount: 0 }
@@ -40,7 +41,7 @@ const listPage = (after: string | null) => ({
 })
 const requested: string[] = []
 // The list's total; a test that walks to page 2 raises it so the page is not clamped back to the first.
-const fixture: { totalCount: number; startingPrice: number | null; status: string; plain: boolean } = { totalCount: 2, startingPrice: 450, status: 'ACTIVE', plain: false }
+const fixture: { totalCount: number; startingPrice: number | null; highestPrice: number | null; status: string; plain: boolean } = { totalCount: 2, startingPrice: 450, highestPrice: null, status: 'ACTIVE', plain: false }
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -68,6 +69,7 @@ beforeEach(() => {
   requested.length = 0
   fixture.totalCount = 2
   fixture.startingPrice = 450
+  fixture.highestPrice = null
   fixture.status = 'ACTIVE'
   fixture.plain = false
   container = document.createElement('div')
@@ -163,16 +165,39 @@ describe('ProductsPage on the slim list answer', () => {
     expect(price).toBe('—')
   })
 
+  it('shows the lowest to the highest sale price of the variants as a range', async () => {
+    fixture.startingPrice = 699
+    fixture.highestPrice = 750
+    await render()
+    const cell = () => Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!.querySelector('td[data-l="Fiyat"]')!
+    expect(cell().querySelector('b')?.textContent).toMatch(/^₺699,00 – ₺750,00$/)
+    expect(cell().querySelector('button')?.getAttribute('aria-label')).toContain('699,00 ile 750,00 lira arası')
+    // The struck list price belongs to one variant: beside a range it is left out.
+    expect(cell().querySelector('small')).toBeNull()
+  })
+
+  it('shows one price when every variant sells at the same price', async () => {
+    fixture.startingPrice = 699
+    fixture.highestPrice = 699
+    await render()
+    const cell = Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!.querySelector('td[data-l="Fiyat"]')!
+    expect(cell.querySelector('b')?.textContent).toMatch(/^₺699,00$/)
+    expect(cell.querySelector('button')?.getAttribute('aria-label')).not.toContain('lira arası')
+  })
+
+  // The selection bar's group button (a wide bar's; the medium bar's second Diğer is left out).
+  const groupButton = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('.rr-pbulk .pbulk-anchor:not(.pbulk-medium) > .pbulk-trigger')).find(button => button.textContent === label)!
+
   // RoleAuthorizationMiddleware answers products/{id}/bulk-field with 403 to every role but the owner and administrators.
   async function bulkFieldItem(role: string) {
     await render(role)
     act(() => container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.click())
-    await until(() => Boolean(container.querySelector('.rr-pbulk button[aria-haspopup="menu"]')))
-    act(() => container.querySelector<HTMLButtonElement>('.rr-pbulk button[aria-haspopup="menu"]')!.click())
-    return Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Toplu Değer Ata'))!
+    await until(() => Boolean(container.querySelector('.rr-pbulk .pbulk-trigger')))
+    act(() => groupButton('Düzenle').click())
+    return Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Değer Ata'))!
   }
 
-  it('offers Toplu Değer Ata to the owner and administrators only', async () => {
+  it('offers Değer Ata to the owner and administrators only', async () => {
     const operations = await bulkFieldItem('OPERATIONS')
     expect(operations.disabled).toBe(true)
     expect(operations.textContent).toContain('yalnız hesap sahibi ve yöneticiler')
@@ -185,10 +210,10 @@ describe('ProductsPage on the slim list answer', () => {
   async function deleteItems(role: string) {
     await render(role)
     act(() => container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.click())
-    await until(() => Boolean(container.querySelector('.rr-pbulk button[aria-haspopup="menu"]')))
-    act(() => container.querySelector<HTMLButtonElement>('.rr-pbulk button[aria-haspopup="menu"]')!.click())
+    await until(() => Boolean(container.querySelector('.rr-pbulk .pbulk-trigger')))
+    act(() => groupButton('Diğer').click())
     const bulk = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Seçili Ürünleri Sil'))!
-    act(() => container.querySelector<HTMLButtonElement>('.rr-pbulk button[aria-haspopup="menu"]')!.click())
+    act(() => groupButton('Diğer').click())
     const row = Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!
     act(() => row.querySelector<HTMLButtonElement>('.rr-actcell .rr-trigger')!.click())
     const single = Array.from(container.querySelectorAll<HTMLButtonElement>('.rr-actcell [role="menuitem"]')).find(item => /Ürünü Sil|Ürün Grubunu Sil/u.test(item.textContent ?? ''))!
@@ -210,6 +235,23 @@ describe('ProductsPage on the slim list answer', () => {
       expect(single.disabled).toBe(false)
       act(() => root.unmount())
     }
+  })
+
+  // The selection bar's danger items open the same confirmation windows as the old Toplu İşlemler menu; nothing is sent first.
+  it('asks before Satışa Kapat and Seçili Ürünleri Sil', async () => {
+    await render('OWNER')
+    act(() => container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.click())
+    await until(() => Boolean(container.querySelector('.rr-pbulk .pbulk-trigger')))
+    const menuItem = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.querySelector('b')?.textContent === label)!
+    act(() => groupButton('Durum').click())
+    act(() => menuItem('Satışa Kapat').click())
+    const status = document.body.querySelector('[role="dialog"][aria-label="Satışa Kapat"]')
+    expect(status?.textContent).toContain('1 ürün kartı arşive alınacak.')
+    act(() => Array.from(status!.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Vazgeç')!.click())
+    act(() => groupButton('Diğer').click())
+    act(() => menuItem('Seçili Ürünleri Sil').click())
+    expect(document.body.querySelector('[role="dialog"][aria-label="Ürünü Sil"]')?.textContent).toContain('Kalıcı Olarak Sil')
+    expect(requested.some(path => /bulk-status|bulk-delete/u.test(path))).toBe(false)
   })
 
   it('lets operations delete a plain draft but not a draft on a platform or with stock', async () => {

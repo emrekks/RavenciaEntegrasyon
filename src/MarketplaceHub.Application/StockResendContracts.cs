@@ -21,9 +21,20 @@ public static class StockResendPolicy
     public const string PttAvmPriceNote = "PttAVM stoğu fiyatsız almaz: stokla birlikte paneldeki geçerli fiyat da PttAVM'ye yazılır. PttAVM'de elle değiştirilmiş bir fiyat bu fiyatla değişir.";
 
     public const string InProgressCode = "STOCK_RESEND_IN_PROGRESS";
-    public const string InProgressMessage = "Önceki stok yeniden gönderimi sürüyor; işler bitince yeniden deneyin. İşlem Takibi’nde izleyebilirsiniz.";
+    public const string InProgressMessage = "Önceki pazaryerine gönderim (stok ya da stok ve fiyat) sürüyor; işler bitince yeniden deneyin. İşlem Takibi’nde izleyebilirsiniz.";
     public const string TooManyModelsCode = "STOCK_RESEND_TOO_MANY_MODELS";
     public const string NothingToSendCode = "STOCK_RESEND_NOTHING_TO_SEND";
+    // Both kinds of request ("Stok", "Stok ve Fiyat") answer with these words; the codes are as before.
+    public const string NothingToSendPrefix = "Pazaryerine gönderilecek satır yok: ";
+    // A marketplace choice that holds no usable id (review of 15 Dec 2026: [Guid.Empty] read as "every marketplace").
+    public const string NoMarketplaceChosenMessage = "Pazaryeri seçimi geçersiz: seçilen pazaryerlerinin hiçbiri okunamadı. Hiçbir şey gönderilmedi; pencereyi yeniden açıp deneyin.";
+
+    // The marketplaces a request chose: empty ids dropped, each once, in one order (the build and the request hash read the
+    // same list).
+    public static Guid[] ChosenConnectionIds(StockResendRequest request) => [.. (request.ConnectionIds ?? []).Where(id => id != Guid.Empty).Distinct().Order()];
+
+    // A selection was given but nothing of it is left: refused, never widened to every marketplace.
+    public static bool ChoiceIsEmpty(StockResendRequest request) => request.ConnectionIds is { Count: > 0 } && ChosenConnectionIds(request).Length == 0;
 
     // Review of 30 Nov 2026: a PTT AVM product may hold cards outside the selection (another brand's card of the same model
     // code, a draft). A draft's variants are never sent by a resend; other cards ride along only with the owner's consent.
@@ -40,9 +51,14 @@ public static class StockResendPolicy
     // jobs and no other request's.
     public const string DedupPrefix = "stock-resend:";
 
-    public static string DedupKey(string requestHash, Guid connectionId) => $"{DedupPrefix}{requestHash}:{connectionId:N}";
+    // "Stok ve Fiyat" (owner, 15 Dec 2026): a request that sends the price too has keys of its own, so a stock-only request
+    // with the same Idempotency-Key never answers for it (nor the other way round). Every key keeps DedupPrefix, so the
+    // open-job check sees both kinds.
+    public const string PricePart = "price:";
 
-    public static string RequestPrefix(string requestHash) => $"{DedupPrefix}{requestHash}:";
+    public static string DedupKey(string requestHash, Guid connectionId, bool includePrice = false) => $"{RequestPrefix(requestHash, includePrice)}{connectionId:N}";
+
+    public static string RequestPrefix(string requestHash, bool includePrice = false) => $"{DedupPrefix}{(includePrice ? PricePart : "")}{requestHash}:";
 
     public static string TooManyModelsMessage(int models) =>
         $"Seçimde {models} model var; bir seferde en fazla {MaxModels} modelin stoğu yeniden gönderilir. Tüm ürünler için gönderim ayrı bir karardır.";
@@ -71,6 +87,12 @@ public static class StockResendPolicy
         return others + PttAvmPriceNote;
     }
 
+    // "Stok ve Fiyat": every marketplace written takes the price in force with the stock, as a due stock send of the same
+    // offer would (owner rule of 18 Nov 2026: Özel Fiyat, else the saved panel price); the composer's own exceptions stay.
+    public const string WithPriceNote = "Stokla birlikte geçerli fiyat da gönderilir (Özel Fiyat varsa o, yoksa panel fiyatı). "
+        + "Trendyol'un reddettiği fiyat yeniden gönderilmez, yalnız stok gider; fiyatı olmayan varyantın yalnız stoğu gider.";
+    public const string ConnectionNotFoundMessage = "Bağlantı bulunamadı; gönderilmedi.";
+
     private static string Join(IReadOnlyList<string> names) => names.Count < 2 ? string.Concat(names) : $"{string.Join(", ", names.Take(names.Count - 1))} ve {names[^1]}";
 }
 
@@ -85,9 +107,17 @@ public static class StockResendRowStates
 
 // AcknowledgeRideAlong: the owner ticked that the PTT AVM product may carry the cards he did not select that the window
 // listed; without it such a PTT AVM product is not sent.
-public sealed record StockResendRequest(IReadOnlyList<Guid>? ProductIds, bool AcknowledgeRideAlong = false);
+// IncludePrice ("Stok ve Fiyat", owner 15 Dec 2026): the resent stock carries the price in force on every marketplace (false:
+// the stock alone, as before). There is no price-only choice: n11, Pazarama and PTT AVM take price and stock together, and
+// a Trendyol line cannot be forced with the price alone. ConnectionIds: the marketplaces chosen in the window (null or
+// empty: every eligible one, as before); a chosen one that is not the tenant's or not eligible is refused with its reason,
+// and a list with nothing but empty ids is refused whole (422).
+public sealed record StockResendRequest(IReadOnlyList<Guid>? ProductIds, bool AcknowledgeRideAlong = false, bool IncludePrice = false, IReadOnlyList<Guid>? ConnectionIds = null);
 
-// SalePrice/ListPrice: the price the request writes (PTT AVM only; null where no price goes). LastSent*: what the
+// Quantity: the stock the request writes; null on a sent line whose stock does not go (an n11depom SKU with "Stok ve
+// Fiyat": n11 keeps that stock, the price alone is sent).
+// SalePrice/ListPrice: the price the request writes (PTT AVM, or every marketplace with IncludePrice; null where no price
+// goes). PriceNote: why a sent line carries no price (a Trendyol price refusal, no price in force). LastSent*: what the
 // marketplace last confirmed. CardStatus: the colour card's status (ARCHIVED is sent too, as the automatic path does).
 public sealed record StockResendVariantRow(
     Guid VariantId,
@@ -103,7 +133,8 @@ public sealed record StockResendVariantRow(
     decimal? ListPrice = null,
     decimal? LastSentSalePrice = null,
     decimal? LastSentListPrice = null,
-    string? CardStatus = null);
+    string? CardStatus = null,
+    string? PriceNote = null);
 
 // A card the owner did not select that goes with a selected one because PTT AVM keeps both as one product.
 public sealed record StockResendRideAlongCard(Guid ProductId, string Title, string? BrandName, bool OtherBrand, string? CardStatus, IReadOnlyList<StockResendVariantRow> Variants);
@@ -119,7 +150,8 @@ public sealed record StockResendConnectionPreview(
     string? PriceNote,
     int SendCount,
     IReadOnlyList<StockResendVariantRow> Variants,
-    IReadOnlyList<StockResendRideAlongCard>? RideAlong = null);
+    IReadOnlyList<StockResendRideAlongCard>? RideAlong = null,
+    int PriceCount = 0);
 
 public sealed record StockResendPreview(
     int ModelCount,
@@ -129,7 +161,8 @@ public sealed record StockResendPreview(
     string Warning,
     string PriceNote,
     IReadOnlyList<StockResendConnectionPreview> Connections,
-    bool RequiresRideAlongAcknowledgement = false);
+    bool RequiresRideAlongAcknowledgement = false,
+    bool IncludePrice = false);
 
 public sealed record StockResendQueuedJob(Guid ConnectionId, string PlatformCode, string DisplayName, Guid JobId, int LineCount);
 

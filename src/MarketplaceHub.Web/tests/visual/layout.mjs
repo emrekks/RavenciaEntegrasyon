@@ -21,7 +21,7 @@ import { auditConfig, auditLayout, ruleNames, PHONE_MAX_WIDTH } from './layout-r
 import { integrationCardsCheck, layoutScenarios, layoutThemes, layoutWidths, tabletWidths } from './layout-scenarios.mjs'
 import { layoutAllow } from './layout-allow.mjs'
 import { judgeSelfTest, selfTestHtml } from './layout-selftest.mjs'
-import { longProductList, pagerAudit, pagerPath, pagerReady } from './layout-pager.mjs'
+import { longProductList, pagerAudit, pagerCardInsetAudit, pagerPath, pagerReady } from './layout-pager.mjs'
 import { installWriteHold, judgeStability, runStability, singleScrollCheck, stabilityCases } from './layout-stability.mjs'
 import { settle } from './settle.mjs'
 import { compareWithBaseline, nextBaseline, readBaseline, writeBaseline } from './layout-baseline.mjs'
@@ -224,7 +224,7 @@ async function pagerRun({ width, theme }) {
   const run = { screen: 'sayfalama', path: pagerPath, width, theme, findings: [] }
   const { context, page, problems } = await openPage({ path: pagerPath, width, theme, ready: pagerReady, overrides: [longProductList] })
   try {
-    const found = await page.evaluate(pagerAudit)
+    const found = [...await page.evaluate(pagerAudit), ...await page.evaluate(pagerCardInsetAudit)]
     run.findings = [...problems.map(msg => ({ rule: 'K13', el: null, mark: null, msg, allowed: null, count: 1 })), ...found.map(msg => ({ rule: 'K16', el: null, mark: null, msg, allowed: null, count: 1 }))]
     await page.locator('.rr-pager').first().screenshot({ path: resolve(outDir, `k16-${width}.png`) }).catch(() => undefined)
   } catch (error) {
@@ -233,11 +233,23 @@ async function pagerRun({ width, theme }) {
   return run
 }
 if (!only || only.includes('sayfalama')) for (const width of widths.filter(width => width === 1440 || width === 375)) queue.push({ pager: true, width, theme: 'dark' })
+// The footer of the Siparişler and İadeler cards (one page in the mock: only the summary) keeps the card's inset too.
+async function pagerInsetRun({ width, theme, path }) {
+  const run = { screen: 'sayfalama', path, width, theme, findings: [] }
+  const { context, page, problems } = await openPage({ path, width, theme, ready: ['.rr-pager'] })
+  try {
+    run.findings = [...problems.map(msg => ({ rule: 'K13', el: null, mark: null, msg, allowed: null, count: 1 })), ...(await page.evaluate(pagerCardInsetAudit)).map(msg => ({ rule: 'K16', el: null, mark: null, msg: `${path}: ${msg}`, allowed: null, count: 1 }))]
+  } catch (error) {
+    run.findings.push({ rule: 'K13', el: null, mark: null, msg: `ölçülemedi: ${String(error.message).split('\n')[0]}`, allowed: null })
+  } finally { await context.close() }
+  return run
+}
+if (!only || only.includes('sayfalama')) for (const width of widths.filter(width => width === 1440 || width === 1085)) for (const path of ['/orders', '/returns']) queue.push({ pagerInset: true, width, theme: 'dark', path })
 
 let selfTestFailures = []
 try {
   selfTestFailures = flag('no-self-test') ? [] : await selfTest()
-  await Promise.all(Array.from({ length: workers }, async () => { for (let job = queue.shift(); job; job = queue.shift()) runs.push(job.pager ? await pagerRun(job) : job.stability ? await stability(job, job.stability) : await measure(job)) }))
+  await Promise.all(Array.from({ length: workers }, async () => { for (let job = queue.shift(); job; job = queue.shift()) runs.push(job.pagerInset ? await pagerInsetRun(job) : job.pager ? await pagerRun(job) : job.stability ? await stability(job, job.stability) : await measure(job)) }))
 } finally { await browser.close(); await server.close() }
 
 const order = new Map([...layoutScenarios.map((scenario, index) => [scenario.name, index]), ['durumlar-arasi-sabitlik-stock', 99], ['durumlar-arasi-sabitlik-price', 100], ['sayfalama', 101]])
