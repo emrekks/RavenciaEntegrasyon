@@ -74,3 +74,6 @@ docs/tasarim-onerileri/
 *.tmp
 *.rej
 .claude/scratch*
+
+# Mutation testing reports (Stryker.NET, tests/mutation)
+**/StrykerOutput/

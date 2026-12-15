@@ -59,6 +59,54 @@ public sealed class MarketplaceInvoiceLinkPolicyTests
         Assert.Null(MarketplaceInvoiceLinkPolicy.ProviderLinkRejection("HEPSIBURADA", ProviderUrl));
     }
 
+    // The limit is the link's own length: a link of exactly 2048 characters still goes, one more is refused, and the
+    // reason tells the owner the limit and the marketplace.
+    [Fact]
+    public void AProviderUrlAtTheLengthLimitGoes_OneCharacterLongerIsRefusedWithTheLimitInTheReason()
+    {
+        const string prefix = "https://apigateway.trendyolecozum.com/";
+        var atLimit = prefix + new string('a', MarketplaceInvoiceLinkPolicy.MaximumLinkLength - prefix.Length);
+        Assert.Equal(MarketplaceInvoiceLinkPolicy.MaximumLinkLength, new Uri(atLimit).AbsoluteUri.Length);
+        Assert.Null(MarketplaceInvoiceLinkPolicy.ProviderLinkRejection("HEPSIBURADA", atLimit));
+
+        var rejection = MarketplaceInvoiceLinkPolicy.ProviderLinkRejection("HEPSIBURADA", atLimit + "a");
+        Assert.NotNull(rejection);
+        Assert.Equal(MarketplaceInvoiceLinkPolicy.ProviderLinkInvalidCode, rejection.Value.Code);
+        Assert.Contains("2048 karakterden uzun", rejection.Value.Message, StringComparison.Ordinal);
+        Assert.Contains("Hepsiburada", rejection.Value.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(prefix, rejection.Value.Message, StringComparison.Ordinal);
+    }
+
+    // Every refusal names the marketplace the link was not sent to: n11 as the marketplace writes itself, a listed one by
+    // its shared name, an unlisted code as it is stored and a missing code as "pazaryeri".
+    [Theory]
+    [InlineData("N11", "n11 pazaryerine gönderilmedi")]
+    [InlineData("n11", "n11 pazaryerine gönderilmedi")]
+    [InlineData("PAZARAMA", "Pazarama pazaryerine gönderilmedi")]
+    [InlineData("AMAZON", "AMAZON pazaryerine gönderilmedi")]
+    [InlineData(null, "pazaryeri pazaryerine gönderilmedi")]
+    public void ARefusalNamesTheMarketplace(string? platformCode, string expected)
+    {
+        var rejection = MarketplaceInvoiceLinkPolicy.ProviderLinkRejection(platformCode, null);
+        Assert.NotNull(rejection);
+        Assert.Equal(MarketplaceInvoiceLinkPolicy.ProviderLinkMissingCode, rejection.Value.Code);
+        Assert.Contains(expected, rejection.Value.Message, StringComparison.Ordinal);
+    }
+
+    // n11, Pazarama and PTT AVM want a link that ends in a document extension: the reason says so and names the marketplace.
+    [Theory]
+    [InlineData("N11", "n11 yalnız belge uzantısıyla")]
+    [InlineData("PAZARAMA", "Pazarama yalnız belge uzantısıyla")]
+    [InlineData("PTTAVM", "PttAVM yalnız belge uzantısıyla")]
+    public void AnExtensionOnlyMarketplaceIsToldWhyTheProviderUrlDoesNotGo(string platformCode, string expected)
+    {
+        var rejection = MarketplaceInvoiceLinkPolicy.ProviderLinkRejection(platformCode, ProviderUrl);
+        Assert.NotNull(rejection);
+        Assert.Equal(MarketplaceInvoiceLinkPolicy.ProviderLinkInvalidCode, rejection.Value.Code);
+        Assert.Contains(expected, rejection.Value.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(ProviderUrl, rejection.Value.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TrendyolSendsTheProviderUrlAsTheInvoiceLink()
     {

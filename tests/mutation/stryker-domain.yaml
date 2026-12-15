@@ -1,0 +1,12 @@
+# Mutation testing, Domain project: InvoiceAmounts and OrderLineOrdering. How to run: README.md in this folder.
+stryker-config:
+  project: MarketplaceHub.Domain.csproj
+  test-projects:
+    - ../MarketplaceHub.Application.Tests/MarketplaceHub.Application.Tests.csproj
+  mutate:
+    - "**/InvoiceAmounts.cs"
+    - "**/OrderLineOrdering.cs"
+  test-case-filter: "FullyQualifiedName~InvoiceAmountsTests|FullyQualifiedName~OrderLineOrderingTests|FullyQualifiedName~ShopifyLineVatRateTests|FullyQualifiedName~ShopifyOrderAmountsTests|FullyQualifiedName~InvoiceRecipientReviewTests|FullyQualifiedName~InvoicePreIssueLineMatchTests|FullyQualifiedName~InvoiceLifecycleAuditTests"
+  coverage-analysis: perTest
+  reporters: [json, html, progress]
+  thresholds: { high: 90, low: 80, break: 0 }
