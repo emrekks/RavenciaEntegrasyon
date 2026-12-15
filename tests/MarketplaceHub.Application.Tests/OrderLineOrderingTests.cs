@@ -110,4 +110,22 @@ public sealed class OrderLineOrderingTests
         var carried = new[] { rowB, rowD, rowA, rowC }.InLineOrder(row => row.Line?.ExternalLineId, row => row.Line?.Id).Select(row => row.Id);
         Assert.Equal(ordered, carried);
     }
+
+    // Rows that carry their order line's keys themselves: the same ExternalLineId falls back to the order line's Id, and a
+    // row without an order line (no keys) comes after every row.
+    [Fact]
+    public void CarriedKeys_SameExternalLineId_FallsBackToTheOrderLineId_MissingLast()
+    {
+        var first = new Guid("01900000-0000-7000-8000-000000000001");
+        var second = new Guid("01900000-0000-7000-8000-000000000002");
+        (string Name, string? ExternalLineId, Guid? OrderLineId)[] rows =
+        [
+            ("no order line", null, null),
+            ("second", "5", second),
+            ("first", "5", first),
+            ("earlier line", "4", second)
+        ];
+        Assert.Equal(["earlier line", "first", "second", "no order line"],
+            rows.InLineOrder(row => row.ExternalLineId, row => row.OrderLineId).Select(row => row.Name));
+    }
 }
