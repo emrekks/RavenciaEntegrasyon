@@ -26,6 +26,10 @@
   .ptag-mode > .rr-opt { flex: 1 1 0; }
   .rr-pop.ptag-fpop { padding: 4px 8px 8px; box-sizing: border-box; }
   .ptag-fpop .ptag-foot { justify-content: flex-start; }
+  /* Etiketleri Yönet is an action, not an option: it never sets the list's width (a 115 px bar opened 130 px wide); under a narrow bar its label takes two lines. */
+  .ptag-fpop .ptag-foot { contain: inline-size; }
+  .ptag-fpop .ptag-foot > .rr-btn { min-width: 0; max-width: 100%; }
+  .ptag-fpop .ptag-foot > .rr-btn > span { min-width: 0; white-space: normal; text-align: left; }
 
   /* Etiketleri Yönet. */
   .ptag-new, .ptag-medit { display: flex; align-items: center; gap: 8px; }

@@ -30,6 +30,6 @@ export function ProductTagFilterPop({ list, ids, all, loading, onChange, onManag
         <span className="ptag-count">{tag.modelCount.toLocaleString('tr-TR')}</span>
       </label>)}
     </div>
-    <div className="ptag-foot"><button type="button" className="rr-btn rr-link" onClick={onManage}><RrIcon name="edit" />Etiketleri Yönet</button></div>
+    <div className="ptag-foot"><button type="button" className="rr-btn rr-link" onClick={onManage}><RrIcon name="edit" /><span>Etiketleri Yönet</span></button></div>
   </div>
 }

@@ -10,8 +10,9 @@ export const frozenNow = new Date('2026-10-20T09:30:00+03:00')
 // Ürünler › selection bar (features/catalog/products/ProductSelectionBar.tsx): pick the first two cards, then open a group's menu.
 // On a phone every group is one section of the dock's İşlemler sheet; on a medium bar a group after the first two sits in Diğer;
 // on a narrow bar (under 700 px inside the bar) every group is a section of the bar's one İşlemler button.
-export const productSelectionGroups = ['Düzenle', 'Pazaryeri', 'Durum', 'Diğer']
-export const productSelectionSlug = group => ({ Düzenle: 'edit', Pazaryeri: 'market', Durum: 'status', Diğer: 'more' })[group]
+// Etiket's one action is a panel (the tag list): its own button opens it straight away, elsewhere its Etiketler item does. Nothing is saved.
+export const productSelectionGroups = ['Düzenle', 'Pazaryeri', 'Etiket', 'Durum', 'Diğer']
+export const productSelectionSlug = group => ({ Düzenle: 'edit', Pazaryeri: 'market', Etiket: 'tags', Durum: 'status', Diğer: 'more' })[group]
 export async function pickProducts(page) {
   const boxes = page.locator('main table.rr-ptbl tbody input[type="checkbox"]')
   await boxes.first().waitFor()
@@ -23,12 +24,18 @@ export async function openProductSelectionGroup(page, group) {
   if ((page.viewportSize()?.width ?? 1280) <= 760) {
     await page.locator('.rv-taskbar-actions button', { hasText: 'İşlemler' }).click()
     await page.locator('.rr-layer > .pbulk-sheet > .rr-menu').waitFor()
-    if (group !== productSelectionGroups[0]) await page.locator('.rr-layer > .pbulk-sheet .pbulk-title', { hasText: group }).evaluate(title => title.scrollIntoView({ block: 'start' }))
+    if (group !== productSelectionGroups[0]) await page.locator('.rr-layer > .pbulk-sheet .pbulk-title', { hasText: new RegExp(`^${group}$`) }).evaluate(title => title.scrollIntoView({ block: 'start' }))
   } else {
-    const own = page.locator('main .rr-pbulk .pbulk-anchor:not(.pbulk-medium, .pbulk-narrow) > .pbulk-trigger', { hasText: group })
+    const own = page.locator('main .rr-pbulk .pbulk-anchor:not(.pbulk-medium, .pbulk-narrow) > .pbulk-trigger', { hasText: new RegExp(`^${group}$`) })
     const medium = page.locator('main .rr-pbulk .pbulk-medium > .pbulk-trigger')
     await ((await own.isVisible()) ? own : (await medium.isVisible()) ? medium : page.locator('main .rr-pbulk .pbulk-narrow > .pbulk-trigger')).click()
     await page.locator('main .rr-pbulk .rr-bulk-menu > .rr-menu').waitFor()
+  }
+  if (group === 'Etiket') {
+    // Its own button already shows the panel (still loading, maybe); a menu shows the Etiketler item. DOM click: on the phone
+    // sheet and in a long menu the item can sit outside what a pointer reaches.
+    if (!(await page.locator('.pbulk-panel').count())) await page.locator('[role="menuitem"][data-action="tags.edit"]').evaluate(item => item.click())
+    await page.locator('.pbulk-panel .ptag-pop .ptag-opt').first().waitFor()
   }
   await page.waitForTimeout(300)
 }
