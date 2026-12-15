@@ -2,6 +2,7 @@
 // like scenarios.mjs (the same mocked API, the same frozen clock); `hover` is a selector the pointer rests on, so a :hover
 // style is part of the snapshot. A screen gets its resting state at every width plus named states: hover, keyboard focus,
 // the other theme, an open picker, a window. Add the screens of the next CSS change here BEFORE changing the CSS.
+import { wideMatrixApi } from './quick-edit-wide.mjs'
 import { scenarios as captureScenarios } from './scenarios.mjs'
 import { monitoring } from './fixtures/monitoring.mjs'
 
@@ -288,6 +289,14 @@ const products = [
     await pairs.nth(1).locator('input[type=checkbox]').check(); await pairs.nth(2).locator('input[type=checkbox]').check()
     const cell = pairs.nth(0).locator('input.rr-mx-in'); await cell.click(); await page.keyboard.press('Control+a'); await page.keyboard.type('2100,90'); await cell.blur()
     await pairs.nth(4).hover(); await page.waitForTimeout(300)
+  } })),
+  // Toplu Düzenleme with a model the columns do not fit: eight sizes, two variants of some sizes, a missing size. One line per colour, the list scrolls sideways (quick-edit-wide.mjs).
+  ...['dark', 'light'].map(theme => ({ name: `prod-quick-wide-${theme}`, path: '/products', api: wideMatrixApi, act: async page => {
+    if (theme === 'light') await light(page)
+    await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click()
+    const pairs = page.locator('.rr-modal.rr-qe-modal .rr-cr-body .rr-cr-pair'); await pairs.first().waitFor()
+    await pairs.nth(1).locator('input[type=checkbox]').check()
+    const last = pairs.last().locator('input.rr-mx-in'); await last.focus(); await page.waitForTimeout(300)
   } })),
   { name: 'prod-quick-focus-cell', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); await page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first().focus() } },
   { name: 'prod-quick-stock-light', path: '/products', act: async page => { await light(page); await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); await page.locator('.rr-modal.rr-qe-modal .rr-cr-pair').first().waitFor() } },

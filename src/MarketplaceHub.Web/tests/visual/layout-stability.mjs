@@ -105,7 +105,8 @@ export function singleScrollCheck() {
     if (/(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1) out.push(`${name} kendi içinde dikey kayıyor (${el.scrollHeight} > ${el.clientHeight} px)`)
     if (/(auto|scroll)/.test(s.overflowY) && s.maxHeight !== 'none') out.push(`${name} yüksekliği sınırlı bir kaydırma kutusu (max-height ${s.maxHeight})`)
     if (s.overscrollBehaviorY !== 'auto' && /(auto|scroll)/.test(s.overflowY)) out.push(`${name} tekerleği tutuyor (overscroll-behavior ${s.overscrollBehaviorY})`)
-    if (s.position === 'sticky') out.push(`${name} yapışkan (position: sticky); yalnız pencere alt çubuğu sabit kalır`)
+    // The matrix's colour column is the one sticky thing (left edge of the sideways-scrolling list).
+    if (s.position === 'sticky' && !(el.closest('.rr-cr-list') && s.left !== 'auto')) out.push(`${name} yapışkan (position: sticky); yalnız pencere alt çubuğu sabit kalır`)
   }
   return [...new Set(out)]
 }

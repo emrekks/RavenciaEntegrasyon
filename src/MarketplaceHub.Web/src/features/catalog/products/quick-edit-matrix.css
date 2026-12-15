@@ -134,6 +134,7 @@
   :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-sizes { display: flex; flex: none; gap: 6px; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-hpair { display: flex; flex: none; margin: 0; padding: 0; border: 0; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-hpair > span[aria-hidden] { display: none; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-dup { display: none; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow :is(.rr-cr-hcolor, .rr-cr-hpair) label { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 12px; color: var(--rr-ink);
     background: var(--rr-surface); border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 7px; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-hcolor { flex: none; padding: 0; min-height: 0; }
@@ -171,4 +172,19 @@
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-notice { flex: 0 1 72px; min-height: 0; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-notice:not(:empty) { flex-shrink: 0; min-height: 72px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-notice > .rr-callout { margin-top: 16px; }
+}
+
+/* Wide matrix (a colour with two variants of one size, many sizes): every colour stays ONE line, each size has as many columns as the widest
+   colour needs (the heading repeats over them, a missing variant leaves an empty slot), and the list scrolls sideways inside its own frame
+   while the colour column stays on the left. The window itself never scrolls sideways. */
+@media (min-width: 761px) {
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-list { overflow-x: auto; overflow-y: hidden; scroll-padding-left: calc(var(--cr-color, 168px) + 40px); scrollbar-width: thin; scrollbar-color: var(--rv-color-border-strong) transparent; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-list::-webkit-scrollbar-thumb { background-color: var(--rv-color-border-strong); }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-row { box-sizing: border-box; grid-template-columns: calc(var(--cr-color, 168px) + 12px) minmax(0, 1fr); min-width: max(100%, var(--cr-total, 0px)); padding-left: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-row > :first-child { position: sticky; left: 0; z-index: 2; align-self: stretch; box-sizing: border-box; padding-left: 12px; background: inherit; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-band > b { position: sticky; left: calc(var(--cr-color, 168px) + 28px); }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-sizes { grid-template-columns: repeat(var(--cr-n, 1), var(--cr-cell, 120px)); }
+}
+@media (min-width: 761px) {
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-band > b { justify-self: start; }
 }
