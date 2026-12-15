@@ -240,6 +240,10 @@ export function productPlatformBreakdownLines(counts: ProductPlatformBreakdownCo
   return lines.filter(([count]) => count > 0).map(([count, text]) => `${count} ${text}`)
 }
 
+// The hover card of the list mark: the state's own words first (what the dot's colour means), then the breakdown
+// (owner, 15 Dec 2026: a blue dot with no word saying why). A mark with no breakdown shows the label alone.
+export const productPlatformMarkTip = (label: string, breakdown?: string | null) => breakdown ? `${label}\n${breakdown}` : label
+
 const unknownSaleCount = (counts: ProductPlatformBreakdownCounts) => Math.max(0, counts.matched - counts.onSale - counts.offSale)
 
 export function productPlatformBreakdownTip(platform: string, counts: ProductPlatformBreakdownCounts, rejectionReason?: string | null): string | null {

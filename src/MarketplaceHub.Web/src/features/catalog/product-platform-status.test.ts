@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isProductUpdateInFlight, productPlatformBreakdownLines, productPlatformBreakdownTip, productPlatformDisplayLabel, productPlatformDisplayState, withProductPlatformSaleState, withProductPlatformWork } from './product-platform-status'
+import { isProductUpdateInFlight, productPlatformBreakdownLines, productPlatformBreakdownTip, productPlatformDisplayLabel } from './product-platform-status'
+import { productPlatformDisplayState, productPlatformMarkTip, withProductPlatformSaleState, withProductPlatformWork } from './product-platform-status'
 
 describe('product platform list status', () => {
   // Owner, 14 Nov 2026: products Trendyol rejected or still reviews are imported and say so, with Trendyol's reasons.
@@ -205,6 +206,15 @@ describe('product platform mark breakdown', () => {
 })
 
 // Owner, 15 Nov 2026 (MZ056 on Trendyol, green dot): 6 refused variants sent again and the other cards being updated.
+describe('product platform mark hover card', () => {
+  it('names the state on its first line, then the breakdown', () => {
+    const counts = { variantCount: 33, matched: 30, missing: 0, onSale: 8, offSale: 22, offSaleStockZero: 22, rejected: 0, pending: 0 }
+    const tip = productPlatformMarkTip('Trendyol: Kısmen Yayında (30/33)', productPlatformBreakdownTip('Trendyol', counts))
+    expect(tip.split('\n')).toEqual(['Trendyol: Kısmen Yayında (30/33)', 'Trendyol · 30/33 varyant aktif', '3 Pasif · Eşleşme Yok'])
+    expect(productPlatformMarkTip('N11: Ürün Eşleşmesi Bulunamadı', null)).toBe('N11: Ürün Eşleşmesi Bulunamadı')
+  })
+})
+
 describe('product platform mark while an update is on its way', () => {
   const base = { variantCount: 0, matched: 0, missing: 0, onSale: 0, offSale: 0, offSaleStockZero: 0, rejected: 0, pending: 0 }
 

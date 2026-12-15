@@ -131,10 +131,11 @@ describe('ProductsPage on the slim list answer', () => {
       enter()
       expect(tip().hidden).toBe(false)
       const lines = tip().textContent ?? ''
-      expect(lines).toMatch(/^Trendyol · /)
+      // the state's own words first (what the dot's colour means), then the breakdown
+      expect(lines).toMatch(/^Trendyol: Ürün Yayında[^\n]*\nTrendyol · /)
       // the accessible name still reads the same text on one line
       expect(logo().getAttribute('aria-label')).toMatch(/^Trendyol/)
-      expect(logo().getAttribute('aria-label')?.endsWith(`. ${lines.replaceAll('\n', ', ')}`)).toBe(true)
+      expect(logo().getAttribute('aria-label')).toBe(lines.replace('\n', '. ').replaceAll('\n', ', '))
       expect(logo().getAttribute('aria-describedby')).toBe(tip().id)
     })
     it('opens on keyboard focus and on a tap, and Esc closes it', async () => {

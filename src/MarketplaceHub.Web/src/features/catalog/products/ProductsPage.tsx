@@ -16,7 +16,7 @@ import { CountUp } from '../../../shared/components/CountUp'
 import { productStatusLabel } from '../../../shared/status-labels'
 import { RrAnchor, RrBadge, RrColumnPop, RrError, RrFilterCard, RrHeadCell, RrIcon, RrLoading, RrLogo, RrModal, RrPageSize, RrRing, RrThumb, titleTr, type RingTone } from '../../../shared/ui/rr-components'
 import { appendNotification, noticeRecord, notificationError, productNotificationSubject, type NotificationContext } from '../../../shared/notifications'
-import { productPlatformBreakdownTip, productPlatformDisplayLabel, productPlatformDisplayState, withProductPlatformSaleState, withProductPlatformWork } from '../product-platform-status'
+import { productPlatformBreakdownTip, productPlatformDisplayLabel, productPlatformMarkTip, productPlatformDisplayState, withProductPlatformSaleState, withProductPlatformWork } from '../product-platform-status'
 import { readStickySort, rememberSort, storedPageSize } from '../../../shared/sticky-sort'
 import { nextProductCatalogSort, parseProductCatalogSort, productCatalogSortOptions, productCatalogSortValue, type ProductCatalogSort } from '../product-catalog-sorting'
 import { productSyncLabel, productSyncPercent } from '../product-sync-progress'
@@ -214,17 +214,17 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   const variantSizes = [...new Set(variantDisplayGroups.flatMap(item => item.values.map(value => value.label)))].sort((left, right) => compareOptionValues('Beden', left, right))
   const modelCode = group.products.map(item => item.modelCode).find(value => value?.trim()) ?? '—'
   const modelImage = productGroupImage(group)
-  // Every marketplace is listed, those without a match greyed out. The dot is green when every variant is live or
-  // connected there, yellow when only some are (or some failed, or some are closed to sale), red when all failed, the
-  // marketplace no longer knows any of them (Bulunamadı) or a variant is blacklisted or locked there, orange when it is
-  // listed there but archived or closed to sale (Satışa Kapalı), and pulses blue while an update or a send waits for the marketplace. A stock of 0 never closes.
+  // Every marketplace is listed, those without a match grey. The dot is green when every variant is live or connected
+  // there, yellow when connected with some variants unmatched, blue when partly live or partly closed to sale, pulsing
+  // blue while an update or a send waits for the marketplace, orange when archived or closed to sale (Satışa Kapalı),
+  // red when refused, failed, gone there (Bulunamadı), blacklisted or locked. A stock of 0 never closes.
   const platformMarks = platformDisplayOrder.map(code => {
     const card = platformCards.find(item => item.platformCode === code)
     const name = platformDisplayNames[code]
     const linkedTone = card && card.variantCount > 0 && card.matchedVariantCount < card.variantCount ? 'part' : 'on'
     const state = card ? ({ active: 'on', partial: 'link', linked: linkedTone, processing: 'busy', error: 'err', missing: 'err', inactive: 'none', closed: 'off', blocked: 'err' } as Record<string, string>)[card.state] ?? 'none' : 'none'
     const label = card?.label ?? `${name}: Ürün Eşleşmesi Bulunamadı`
-    return { code, state, label, tip: card?.tip ?? label }
+    return { code, state, tip: productPlatformMarkTip(label, card?.tip) }
   })
   const [ringTone, ringProgress] = ({ ACTIVE: ['ok', 1], DRAFT: ['prog', 0.3], ARCHIVED: ['off', 0], MIXED: ['bad', 0.66] } as Record<string, [RingTone, number]>)[status] ?? ['off', 0]
   const statusLabelText = status === 'MIXED' ? 'Hatalı' : titleTr(statusLabel)
@@ -242,7 +242,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     <td className="rr-mid" data-l="Varyant"><span className={variantDisplayGroups.length > 0 ? 'rr-vhover' : 'rr-vhover rr-vhover-none'} tabIndex={0} onFocus={event => variantTipFocus(event.currentTarget)} onBlur={event => variantTipBlur(event.currentTarget)} role="button" aria-expanded="false" aria-label={`${product.title}: varyantları aç`} onPointerDown={event => { event.currentTarget.dataset.wasOpen = document.activeElement === event.currentTarget ? '1' : '' }} onClick={event => variantCellActivate(event.currentTarget)} onKeyDown={event => { if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); variantCellActivate(event.currentTarget) } }}><span className="rr-varcell" onMouseEnter={variantTipEnter} onMouseLeave={variantTipLeave}><b>{group.products.length} seçenek</b><small>{group.variants.length} varyant</small></span>{variantDisplayGroups.length > 0 && <span className="rr-tip rr-vtip" role="tooltip" onMouseEnter={variantTipEnter} onMouseLeave={variantTipLeave}>{modelCode !== '—' && <span className="rr-vt-model">Model Kodu: <b>{modelCode}</b></span>}<table className="rr-vtab"><thead><tr><th scope="col" />{variantSizes.map(size => <th scope="col" key={size}>{size}</th>)}</tr></thead><tbody>{variantDisplayGroups.map(item => <tr key={item.label}><th title={item.label}>{item.label}</th>{variantSizes.map(size => { const value = item.values.find(entry => entry.label === size); return <td key={size} className={value == null ? 'rr-none' : value.quantity === 0 ? 'rr-empty' : value.quantity < 5 ? 'rr-low' : undefined}>{value == null ? '—' : value.quantity}</td> })}</tr>)}</tbody></table></span>}</span></td>
     <ProductPriceCell products={group.products} variants={group.variants.map(item => item.variant)} title={product.title} currency={product.currency} onQuickEdit={() => onQuickEdit('price')} />
     <td className="rr-mid" data-l="Stok"><button type="button" className={`rr-qbtn${totalStock === 0 ? ' rr-zero' : ''}`} title="Stoğu hızlı düzenle" aria-label={`${product.title}: stoğu düzenle`} onClick={() => onQuickEdit('stock')}><b className="rr-num">{totalStock}</b><small>{totalStock === 0 ? 'Stoksuz' : 'adet'}</small></button></td>
-    <td className="rr-mid" data-l="Platform Durumu"><div className="rr-pmarks">{platformMarks.map(mark => <RowTip key={mark.code} className={`rr-pm rr-${mark.state}`} tip={mark.tip} label={`${mark.label}. ${mark.tip.replaceAll('\n', ', ')}`}><RrLogo code={mark.code} /><i /></RowTip>)}</div></td>
+    <td className="rr-mid" data-l="Platform Durumu"><div className="rr-pmarks">{platformMarks.map(mark => <RowTip key={mark.code} className={`rr-pm rr-${mark.state}`} tip={mark.tip} label={mark.tip.replace('\n', '. ').replaceAll('\n', ', ')}><RrLogo code={mark.code} /><i /></RowTip>)}</div></td>
     <td className="rr-mid" data-l="Durum"><RrRing tone={ringTone} progress={ringProgress} label={statusLabelText} /></td>
     <td className="rr-mid" data-l="İşlemler"><div className="rr-actcell"><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={toggle}><span>İşlemler</span><RrIcon name="chev" /></button>}>{close => <div className="rr-menu" role="menu" aria-label={`${product.title} işlemleri`}>{menuItems.map((entry, index) => entry === 'hr' ? <hr key={`hr-${index}`} /> : <button key={entry[1]} type="button" role="menuitem" className={entry[3] || undefined} disabled={entry[4]} title={entry[4] ? (entry[0] === 'trash' ? 'Satışa açılmış ürünü yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.' : 'Yalnız hesap sahibi ve yöneticiler gönderebilir.') : undefined} onClick={() => { close(); entry[2]() }}><RrIcon name={entry[0]} />{entry[1]}</button>)}</div>}</RrAnchor><Link className="rr-btn rr-link" to={`/products/${product.id}`}>Düzenle <RrIcon name="open" /></Link></div></td>
   </tr>
