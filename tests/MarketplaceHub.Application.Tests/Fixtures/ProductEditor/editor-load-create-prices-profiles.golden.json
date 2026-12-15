@@ -603,6 +603,7 @@
         "SizeChartUrl": "https://cdn.example.test/editor/siyah-beden-tablosu.jpg",
         "FamilyImageUrl": null,
         "FamilyKey": null,
+        "HighestPrice": null,
         "Tags": null
       }
     },
@@ -1208,6 +1209,7 @@
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
         "FamilyKey": null,
+        "HighestPrice": null,
         "Tags": null
       }
     },
@@ -1813,6 +1815,7 @@
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
         "FamilyKey": null,
+        "HighestPrice": null,
         "Tags": null
       }
     },
@@ -1969,6 +1972,7 @@
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
         "FamilyKey": null,
+        "HighestPrice": null,
         "Tags": null
       }
     },
@@ -2603,6 +2607,7 @@
         "SizeChartUrl": "https://cdn.example.test/editor/siyah-beden-tablosu.jpg",
         "FamilyImageUrl": null,
         "FamilyKey": null,
+        "HighestPrice": null,
         "Tags": null
       }
     },
@@ -3208,6 +3213,7 @@
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
         "FamilyKey": null,
+        "HighestPrice": null,
         "Tags": null
       }
     },
@@ -3813,6 +3819,7 @@
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
         "FamilyKey": null,
+        "HighestPrice": null,
         "Tags": null
       }
     },
@@ -4419,6 +4426,7 @@
         "SizeChartUrl": "https://cdn.example.test/editor/siyah-beden-tablosu.jpg",
         "FamilyImageUrl": null,
         "FamilyKey": null,
+        "HighestPrice": null,
         "Tags": null
       }
     },
@@ -5024,6 +5032,7 @@
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
         "FamilyKey": null,
+        "HighestPrice": null,
         "Tags": null
       }
     },
@@ -5610,6 +5619,7 @@
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
         "FamilyKey": null,
+        "HighestPrice": null,
         "Tags": null
       }
     },
@@ -5851,6 +5861,7 @@
         "SizeChartUrl": null,
         "FamilyImageUrl": null,
         "FamilyKey": null,
+        "HighestPrice": null,
         "Tags": null
       }
     },

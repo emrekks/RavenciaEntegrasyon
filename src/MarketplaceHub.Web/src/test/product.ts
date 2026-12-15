@@ -26,7 +26,7 @@ export function testVariant(overrides: Partial<Variant> = {}): Variant {
 export function testProduct(overrides: Partial<Product> = {}): Product {
   return {
     id: 'p1', title: 'Ürün', description: '', brandId: null, categoryId: null, status: 'ACTIVE', updatedAt: '2026-11-16T00:00:00Z', version: 1,
-    variants: [], primaryImageUrl: null, totalStock: 0, startingPrice: null, currency: 'TRY', modelCode: null, activePlatforms: null,
+    variants: [], primaryImageUrl: null, totalStock: 0, startingPrice: null, highestPrice: null, currency: 'TRY', modelCode: null, activePlatforms: null,
     attributes: null, options: null, mediaUrls: null, familyMediaUrls: null, platformStatuses: null, categoryPath: null, familyMediaItems: null,
     hasCustomMediaOrder: false, defaultListPrice: null, defaultSalePrice: null, warrantyMonths: null, trendyolWebColorValueId: null, vatRate: null,
     vatInclusion: null, deliveryDays: null, familyOrderedMediaUrls: null, familyProductIds: null, familyVersions: null, familyGalleries: null,

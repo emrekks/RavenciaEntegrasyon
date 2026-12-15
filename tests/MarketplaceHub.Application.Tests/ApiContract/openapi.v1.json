@@ -48002,6 +48002,13 @@
               "string"
             ]
           },
+          "highestPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
           "tags": {
             "type": [
               "null",
