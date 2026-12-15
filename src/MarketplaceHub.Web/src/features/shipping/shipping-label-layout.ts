@@ -65,6 +65,43 @@ export function barcodeModuleWidthMm(value: string, blockWidthMm: number) {
   return Math.max(0, blockWidthMm - shippingLabelBlockPaddingMm * 2) / modules
 }
 
+// The widest a bar (module) is drawn: 0.45 mm is about four printer dots, bars past it add width and no scan reliability.
+export const shippingLabelMaximumModuleMm = 0.45
+
+// One module width for every barcode on a label, so the bars of an upright and a turned barcode are equally thick: the
+// widest that fits the tightest barcode block, never above shippingLabelMaximumModuleMm (a barcode is never stretched to
+// fill its block, it is drawn at its natural width and centred). Null when the layout has no barcode with a value.
+export function shippingLabelModuleMm(layout: ShippingLabelBlock[], size: { width: number; height: number }, valueFor: (field: 'trackingNumber' | 'packageNumber') => string | undefined): number | null {
+  let module = Infinity
+  for (const block of layout) {
+    const field = block.kind === 'trackingBarcode' ? 'trackingNumber' : block.kind === 'packageBarcode' ? 'packageNumber' : null
+    if (!field || !block.fields.includes(field) || !block.position) continue
+    const value = valueFor(field)
+    if (!value) continue
+    module = Math.min(module, barcodeModuleWidthMm(value, block.position.width / 100 * size.width))
+  }
+  return Number.isFinite(module) ? Math.min(module, shippingLabelMaximumModuleMm) : null
+}
+
+// The height of a barcode's number line (the label caption size at its line height) and the gap above it, in mm.
+export const shippingLabelBarcodeTextMm = 3.18
+export const shippingLabelBarcodeGapMm = 0.8
+export const shippingLabelMaximumBarHeightMm = 15
+
+// One bar height for every barcode on a label, with the module width above: the barcodes are twins (one may be turned a
+// quarter), so the thinnest block decides (its height less the padding and the number line), never above
+// shippingLabelMaximumBarHeightMm. Null when the layout has no barcode with a value.
+export function shippingLabelBarHeightMm(layout: ShippingLabelBlock[], size: { width: number; height: number }, valueFor: (field: 'trackingNumber' | 'packageNumber') => string | undefined): number | null {
+  let height = Infinity
+  for (const block of layout) {
+    const field = block.kind === 'trackingBarcode' ? 'trackingNumber' : block.kind === 'packageBarcode' ? 'packageNumber' : null
+    if (!field || !block.fields.includes(field) || !block.position || !valueFor(field)) continue
+    const text = (block.barcodeText ?? true) ? shippingLabelBarcodeTextMm + shippingLabelBarcodeGapMm : 0
+    height = Math.min(height, block.position.height / 100 * size.height - shippingLabelBlockPaddingMm * 2 - text)
+  }
+  return Number.isFinite(height) ? Math.max(4, Math.min(height, shippingLabelMaximumBarHeightMm)) : null
+}
+
 export type ShippingLabelLayoutIssue =
   | { kind: 'overlap'; blockIds: [string, string] }
   | { kind: 'narrowBarcode'; blockId: string; moduleMm: number }
