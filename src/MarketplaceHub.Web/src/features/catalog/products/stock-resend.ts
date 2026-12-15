@@ -71,13 +71,32 @@ export function previewAnswersChoice(preview: StockResendPreview, mode: StockRes
 
 // "Stok ve Fiyat" writes prices on live marketplaces: before Gönder the window says how the prices that go differ from the
 // ones each marketplace last confirmed. A line counts per marketplace; a line with no confirmed price is a first price.
-export type PriceChange = { kind: 'none' | 'first' | 'same' | 'changed'; percent: number }
-export function rowPriceChange(row: Pick<StockResendRow, 'state' | 'salePrice' | 'lastSentSalePrice'>): PriceChange {
-  if (row.state !== 'SEND' || row.salePrice == null) return { kind: 'none', percent: 0 }
-  const last = row.lastSentSalePrice
+// A line carries two prices, the sale and the list price; both are written and confirmed together
+// (PriceInventorySendPolicy.RecordSent), so the line changes when either differs from its confirmed one, as the send's
+// own comparison reads it (MatchesLastSent). A list price never confirmed beside a confirmed sale price is not known to
+// differ and is not counted as a change.
+export type PriceFieldChange = { kind: 'none' | 'first' | 'same' | 'changed'; percent: number }
+export type PriceChange = { kind: PriceFieldChange['kind']; sale: PriceFieldChange; list: PriceFieldChange }
+export type PricedRow = Pick<StockResendRow, 'state' | 'salePrice' | 'lastSentSalePrice'> & Partial<Pick<StockResendRow, 'listPrice' | 'lastSentListPrice'>>
+const noPriceChange: PriceFieldChange = { kind: 'none', percent: 0 }
+function priceFieldChange(next: number | null | undefined, last: number | null | undefined): PriceFieldChange {
+  if (next == null) return noPriceChange
   if (last == null || last <= 0) return { kind: 'first', percent: 0 }
-  return row.salePrice === last ? { kind: 'same', percent: 0 } : { kind: 'changed', percent: (row.salePrice - last) / last * 100 }
+  return next === last ? { kind: 'same', percent: 0 } : { kind: 'changed', percent: (next - last) / last * 100 }
 }
+export function rowPriceChange(row: PricedRow): PriceChange {
+  if (row.state !== 'SEND' || row.salePrice == null) return { kind: 'none', sale: noPriceChange, list: noPriceChange }
+  const sale = priceFieldChange(row.salePrice, row.lastSentSalePrice)
+  const list = priceFieldChange(row.listPrice, row.lastSentListPrice)
+  return { kind: sale.kind === 'first' ? 'first' : sale.kind === 'changed' || list.kind === 'changed' ? 'changed' : 'same', sale, list }
+}
+
+/** Whether the row's price cells name the list price under the sale price: it is another amount, or it changes. */
+export function rowShowsListPrice(row: PricedRow): boolean {
+  if (row.state !== 'SEND' || row.salePrice == null || row.listPrice == null) return false
+  return row.listPrice !== row.salePrice || rowPriceChange(row).list.kind === 'changed'
+}
+export const listPriceText = (value: number | null | undefined) => `Liste ${priceText(value)}`
 
 export type PriceChangeSummary = { priced: number; changed: number; first: number; maxUp: number; maxDown: number; big: boolean }
 export const bigPriceChangeMessage = 'Büyük fiyat değişikliği var: göndermeden önce satırları kontrol edin.'
@@ -95,8 +114,11 @@ export function priceChangeSummary(connections: readonly StockResendConnection[]
     if (change.kind === 'first') summary.first += 1
     if (change.kind !== 'changed') continue
     summary.changed += 1
-    summary.maxUp = Math.max(summary.maxUp, change.percent)
-    summary.maxDown = Math.max(summary.maxDown, -change.percent)
+    for (const field of [change.sale, change.list]) {
+      if (field.kind !== 'changed') continue
+      summary.maxUp = Math.max(summary.maxUp, field.percent)
+      summary.maxDown = Math.max(summary.maxDown, -field.percent)
+    }
   }
   summary.big = summary.maxDown > bigDropPercent || summary.maxUp > bigRisePercent
   return summary
