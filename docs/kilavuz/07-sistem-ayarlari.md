@@ -1,0 +1,273 @@
+[İşleyiş Kılavuzu](../ISLEYIS-KILAVUZU.md) › Bölüm 7
+
+# 7. Sistem Ayarları, Kullanıcılar, Bildirimler ve Veri Temizliği
+_Son doğrulama: 9 Aralık 2026._
+
+**Sistem Ayarları** altı grup sekmesinden oluşur; bir grubun birden çok bölümü varsa grup içinde ikinci sekme satırı çıkar.
+Açık bölüm adreste `?tab=` ile tutulur; bilinmeyen değer Authenticator'ı açar (`SystemSettingsPage.tsx` › `settingsSectionFrom`).
+
+| Grup | Bölüm (`tab`) | Kim görür / değiştirir |
+|---|---|---|
+| Güvenlik ve Oturumlar | Authenticator (`auth`), Oturumlar (`sessions`), Alarm Bildirimleri (`alerts`) | Authenticator ve Oturumlar: herkes, kendi hesabı için. Alarm Bildirimleri: Sahip ve Yönetici |
+| Kullanıcılar | Kullanıcılar (`users`) | Yalnız Sahip ve Yönetici (okuma dahil) |
+| Veri | Veritabanı Temizliği (`database`), Google Drive Yedeği (`offsite`) | Veritabanı Temizliği: Sahip ve Yönetici. Google Drive Yedeği: okuma Sahip ve Yönetici, hedefi değiştirme yalnız Sahip (7.5) |
+| Yapay Zekâ | Yapay Zekâ (`ai`) | Sahip ve Yönetici |
+| Kargo Ayarları | Gönderici ve Yazdırma (`sender`), Etiket Ölçüleri (`dims`), Etiket Tasarımı (`designer`) | Okuma herkes; kaydetme Sahip ve Yönetici |
+| Görünüm | Okunabilirlik ve Tema (`read`), Renk Paleti (`palette`), Kayıtlı Temalar (`themes`), Bildirimler (`notify`) | Okuma herkes; kaydetme Sahip ve Yönetici |
+
+Ayarlar **hesap düzeyinde** saklanır (`SettingsEndpoints.cs` › `MapSettingsEndpoints`). Kaydetme sürüm kontrolüyle yapılır; başka bir
+oturum araya kaydettiyse "Ayarlar başka bir oturumda değişti" (`SettingsEndpoints.cs` › `Precondition`). (canlı: `ai` v4,
+`alert-email` v1, `appearance` v64, `shipping-label` v4, `orders-resend-reminder` v3.)
+
+## 7.1 Güvenlik ve Oturumlar
+_Son doğrulama: 9 Aralık 2026._
+
+**Authenticator** (iki adımlı doğrulama, TOTP — telefon uygulamasının ürettiği 6 haneli kod): kurulum üç adım.
+
+1. **Parola**: Mevcut Parola; yalnız bu kurulum için doğrulanır, saklanmaz.
+2. **QR Kod**: Google Authenticator, Microsoft Authenticator ya da uyumlu uygulamayla taranır. Okunamazsa **Kurulum
+   Anahtarını Elle Göster**. Ardından 6 haneli kod.
+3. **Kurtarma Kodları**: **yalnız bir kez** gösterilir; pencere Esc ya da dışına tıklamayla kapanmaz, yalnız **Kodları
+   Sakladım** ile. **Kopyala** panoya alır.
+
+Doğrulama açıkken "Hesabınız Korunuyor" ve kalan kurtarma kodu sayısı görünür. **Panelde doğrulamayı kapatma düğmesi yok.**
+Yanlış kod oturum içinde sayılır, 5. yanlışta oturum kapanır (`MfaAttemptPolicy.cs` › `RegisterFailure`). Yükseltilmiş rollerde doğrulama
+zorunluluğu ayarı varsayılan **kapalı** (`ElevatedRoleMfaMiddleware.cs` › `ElevatedRoleMfaMiddleware`). (canlı: tek kullanıcı, Sahip; TOTP kurulumu
+tamamlanmamış.)
+
+**Oturumlar**: aktif oturumlar ("Bu Cihaz" en üstte; son etkinlik ve bitiş zamanı İstanbul saatiyle) ve ayrı listede kapalı
+oturumlar. İşlemler: **Oturumu Sonlandır**, **Diğer Tüm Oturumları Kapat**, **Kaydı Sil**, **Kapalı Oturumları Sil**; hepsi
+onay penceresiyle. Sonlandırmak o cihazın bağlantısını keser; kaydı silmek yalnız geçmiş satırını kaldırır. (canlı: 2 aktif.)
+
+**Alarm Bildirimleri** (`AlertEmailSection.tsx`): sunucunun **sağlık izleme, yedek, deploy ve geri alma**
+alarmları bir Gmail hesabından e-postayla gönderilir.
+
+- **Gönderen Gmail Adresi**; **Uygulama Şifresi** (Google'ın 16 harflik uygulama şifresi, hesap şifresi değil; sunucu hiç geri
+  göndermez, ekranda "Kayıtlı" ve **Değiştir**); **Alıcılar** (en çok 5).
+- **Test E-postası Gönder** yalnız kaydedilmiş ayarlarla çalışır.
+- Sunucu bu ayarların bir kopyasını tutar; panel çökse de alarm gider. Panel ayarı tek doğru kaynaktır; her alarmdan önce ve
+  her deploy'da eşitlenir (`deploy/scripts/alert-settings-sync.sh`). Alarmı üretenler: sağlık izleme, başarısız yedek ya da
+  tatbikat, başarısız/geri alınmış deploy (`deploy/scripts/send-alert.sh`). (canlı: ayar kayıtlı, 3 Kas.)
+
+## 7.2 Veri › Veritabanı Temizliği
+_Son doğrulama: 9 Aralık 2026._
+
+
+Bütün sayfa (kategori sayıları, pazaryerleri listesi ve sıfırlama) yalnız **Sahip ve Yönetici**'ye açıktır; diğer roller
+"Veritabanı temizliğini yalnız hesap sahibi ve yöneticiler görür ve yapar." uyarısını görür ve sayfa başka bir şey sormaz
+(`DataResetSection.tsx` › `forbidden`; `RoleAuthorizationMiddleware.cs` › `ReadRoles`). Üç parça var. Kategori silme ve pazaryeri
+sıfırlaması alt çubuktaki onay kelimesiyle çalışır: bazı veri türleri seçiliyse **Verileri sil**, **bütün veri türleri**
+seçiliyse **PANELİ SIFIRLA**; Paneli Tamamen Sıfırla'nın kendi onay kelimesi de **PANELİ SIFIRLA**'dır.
+
+**a) Kategori grupları** (19 kategori, `PanelFactoryResetInventory.cs` › `Groups`). Bağımlılık: Siparişler seçilince Faturalar da
+seçilir; Ürünler seçilince Stok ve Fiyatlar da seçilir; bir kategori kaldırılınca ona bağlı olanlar da kalkar.
+
+| Bölüm | Kategori | Silinenler (özet) |
+|---|---|---|
+| Satış ve Faturalar | Faturalar ve Belgeleri | Faturalar, satırları, gönderim denemeleri, pazaryerine teslim kayıtları, elle yüklenen fatura belgeleri, gizlenen paket listesi |
+| | Siparişler, Paketler ve İadeler (Faturalar'ı da seçer) | Siparişler, satırlar, durum geçmişi, paketler, gönderi belgeleri, iade talepleri, kararları, kanıtları, iade stok işlemleri |
+| | Müşteri Soruları | Sorular ve soru eşitleme durumu |
+| | Soru Cevap Şablonları | Hazır cevaplar |
+| | Finans, Hakediş ve Kargo Faturaları | Finans hareketleri, hakediş siparişleri, kargo faturası kalemleri, finans eşitleme durumu |
+| Katalog | Stok ve Fiyatlar | Stok kalemleri ve hareketleri, rezervasyonlar, kanal teklifleri ve fiyatları, fiyat geçmişi |
+| | Ürün Seçenekleri | Seçenek grupları, değerleri, varyant bağları |
+| | Ürünler (Stok'u da seçer) | Ürünler, varyantlar, görseller, özellik atamaları, beden tabloları, pazaryeri bağları, ilan profilleri, içe aktarma oturumları. Sipariş satırları metnini korur, yalnız varyant bağı boşalır. |
+| | Kategori Özellikleri | Özellik başlıkları ve değerleri, kategori gereksinimleri, özellik/değer eşlemeleri, eşleme şablonları |
+| | Varsayılan Özellik Değerleri | Bağlantıların sabit özellik değerleri (Platform Varsayılanları; ör. Menşei) |
+| | Kategori Listesi | Kategori ağacı ve eşlemeleri; ürünlerin kategori bağı boşalır |
+| | Marka Listesi | Markalar ve marka eşlemeleri; ürünlerin marka bağı boşalır |
+| Pazaryeri Kayıtları | Pazaryeri Referans Listeleri | İndirilen kategori, özellik ve marka listeleri |
+| | Promosyon, Komisyon ve Reklam Dosyaları | Komisyon tarifeleri, promosyon dosyaları, reklam raporları |
+| Sistem Kayıtları | İşlem Takibi | Bütün işler ve denemeleri (çalışan sıfırlama işi hariç), mutabakat, dış işlem kayıtları, **değişiklik olayları** (iç olaylar; eskiden Bildirimler'deydi, `PanelFactoryResetInventory.cs` › `Jobs`), **eşitleme imleçleri** (sonraki eşitleme baştan başlar), bağlantı beklemeleri (`PanelFactoryResetService.cs` › `CleanUpConnectionsAsync`) |
+| | Loglar (**yalnız hesap sahibi**) | API istek kayıtları, **yapay zekâ kullanım kaydı**, ürün etkinlik logu (Ürün Hareketleri), fiyat/stok gönderim logu, gelen webhook kayıtları. **Denetim kaydı (`ops.audit_logs`) silinmez** (SEC-002, 6 Ara 2026; `docs/SAKLAMA-SURELERI.md`). Yöneticiye 403 `OWNER_REQUIRED`; bütün türleri içerdiği için Paneli Tamamen Sıfırla da yalnız sahibe açık. |
+| | Bildirimler | Sorun kayıtları ve alarmlar, **bildirim merkezi** (`ops.panel_notifications`); iş bitince **bu tarayıcıdaki** zil geçmişi de silinir (`PanelFactoryResetInventory.cs` › `Notifications`) |
+| | Raporlar ve Özet Tabloları | Pano özeti, günlük ciro, düşük stok, eşitleme durumu; sonra yeniden hesaplanır |
+| | Eski Bağlantı Kayıtları ve İptal Edilmiş Anahtarlar | Silinmiş bağlantıların kalan ayar satırları ve satırın kendisi, iptal edilmiş anahtarlar (`PanelFactoryResetService.cs` › `CleanUpLegacyConnectionsAsync`). 12 Kas'tan beri bunları saatlik temizlik de kendiliğinden siler; kategori çoğunlukla boş gelir. |
+
+**Nasıl çalışır** (`PanelFactoryResetService.cs` › `RunAsync`):
+
+- Tek bir `PANEL_FACTORY_RESET` işi kuyruğa girer; önce hesabın bekleyen işlerini iptal eder, çalışanların bitmesini en çok 2
+  dk bekler (bitmezse 30 sn sonra yeniden dener). Sürerken hesabın başka hiçbir işi başlamaz.
+- Her bağlantının eşitleme kilitleri alınır; tablolar 20.000 satırlık partilerle, önce alt sonra üst tablolar silinir.
+- Silinen kayıtların kullandığı ve başka hiçbir kaydın kullanmadığı dosyalar işaretlenir; saatlik temizlik siler.
+- **Pazaryerine ve e-fatura sağlayıcısına hiçbir şey gönderilmez.**
+- Sıfırlama **kendi izlerini kalan kayıt saymaz**: kendi işi ve denemesi, tek denetim satırı, çıkardığı olaylar ve yeniden
+  kurulan boş pano özeti sayılan "kalan" kayıtlara girmez.
+- Denetim kaydına iki satır yazılır: istekte `PANEL_RESET_REQUESTED` (kim, ne zaman, hangi türler), bitince
+  `PANEL_FACTORY_RESET` / `PANEL_DATA_RESET` (türler, toplam ve tür başına silinen kayıt sayısı). Worker'ın kendi yeniden
+  denemesi (meşgul bekleme, geçici hata) kaldığı yerden devam eder; **yarım kalan bir sıfırlama İşlem Takibi'nden Manuel
+  Yeniden Dene ile çalıştırılamaz** (IND-004, 409 `JOB_RETRY_NEEDS_CONFIRMATION`): yenisi onay ve parolayla buradan
+  başlatılır. Bağlantı Tam Sıfırlaması (`CONNECTION_FULL_RESET`) için de aynı kural geçerli. İlerleme sayfanın altındaki
+  "Sıfırlama İlerlemesi" alanında.
+- **Bütün veri türleri seçilirse** bu Paneli Tamamen Sıfırla'dır: bu oturum dışındaki **bütün oturumlar kapanır**, dosyaların
+  tamamı silinir. Sayfa bunu onay kutusundan önce kalın uyarıyla söyler ("Bütün veri türleri seçili: bu, Paneli Tamamen Sıfırla
+  demektir…") ve **PANELİ SIFIRLA** ister; sunucu bu durumda "Verileri sil" kelimesini reddeder
+  (`PanelFactoryResetService.cs` › `RequestAsync`; `panel-factory-reset.ts` › `dataResetConfirmWord`).
+- Listede olmayan bir tablo varsa sıfırlama durur (`PANEL_RESET_UNCLASSIFIED`); sistem tahmin yürütmez.
+
+**b) Pazaryerleri (toplu Tam Sıfırlama).** Silinmemiş ve gizlenmemiş her pazaryeri bağlantısı listelenir; E-Faturam listede
+yoktur (onun kayıtları faturalardır). Pasif bağlantının satırında "Bağlantı pasif." yazar. Seçilen bağlantının Tam
+Sıfırlaması 2.7'deki listeyi siler (**eşleme şablonlarını ve Platform Varsayılanları'nı da**; kural 10.6); bağlantı ayarları korunur. Satırdaki sayı ürün bağlarını toplama katmaz. Bağlantının
+Tam Sıfırlama sayıları ve ilerlemesi de yalnız Sahip ve Yönetici içindir (`RoleAuthorizationMiddleware.cs` › `ReadRoles`). Sayfadaki
+bilgi kutusu "Yukarıdaki veri türleri bütün pazaryerleri için birlikte silinir. Yalnız bir pazaryerinin kayıtları için Pazaryerleri
+bölümünü ya da Entegrasyonlar sayfasında bağlantının Verileri Sıfırla menüsünü kullanın." der.
+
+- Önce pazaryerleri sıfırlanır, **sırayla**, her biri bitene kadar 2,5 sn'de bir izlenerek; **biri başarısız olursa** kalanlar
+  ve kategori silme hiç başlamaz; sonra kategori silme başlar. Sayfadan çıkılırsa izleme durur, başlamış sunucu işi sürer
+  (`marketplace-bulk-reset.ts` › `runMarketplaceResets`).
+- (canlı: 12 Kas'ta 6 `CONNECTION_FULL_RESET` başarılı.)
+
+**c) Paneli Tamamen Sıfırla** (sayfanın en altı, `PanelFactoryResetSection.tsx`):
+
+- Onay kelimesi **PANELİ SIFIRLA**. Türkçe büyük harfe çevrilerek karşılaştırılır; baş/son ve çift boşluklar yok sayılır:
+  "paneli sıfırla" kabul edilir, noktasız "PANELI SIFIRLA" reddedilir (`PanelFactoryResetService.cs` › `NormalizeConfirmation`).
+- 19 kategorinin tamamını seçmekle aynı iştir (sunucu ikisini ayırmaz). **Silinenler** listesi kategori sayılarını gösterir.
+- **Kalanlar** listesi: "Hesap, kullanıcılar ve bu oturum", "Entegrasyon bağlantıları ve giriş bilgileri", "Sistem ayarları", "Denetim kaydı (kim, ne zaman, ne yaptı)"
+  (`PanelFactoryResetInventory.cs` › `KeptForPanel`).
+- Uyarılar: **Geri alınamaz** notu sade metindir (yalnız uyarı simgesi, sarı bant yok; `DataResetSection.tsx` › `SettingsDataReset`; `PanelFactoryResetSection.tsx` › `PanelFactoryResetSection`; `settings-sade.css` › `ss-dr-note`); bu oturum açık kalır, diğer cihazlardaki oturumlar kapanır. **Açık bağlantılar sıfırlamadan sonra
+  pazaryerinin izin verdiği tarih aralığındaki siparişleri yeniden çeker**; hiç veri gelmesin isteniyorsa önce bağlantılar
+  kapatılmalı.
+
+**d) İşleyiş ayarları veri değildir** (sahibin kuralı). Aşağıdakiler hiçbir sıfırlamada silinmez ve Kalanlar listesinde de
+anılmaz (`PanelFactoryResetInventory.cs`):
+
+| Ayar | Tablo |
+|---|---|
+| Stok kuralları | `inventory.connection_inventory_policies` |
+| Depo tanımları ve depo eşleşmeleri | `inventory.inventory_locations`, `inventory.connection_location_mappings` |
+| Kargo firması eşleşmeleri | `sales.cargo_provider_mappings` |
+| Eşitleme kuralları (akışlar) | `integration.connection_sync_policies` |
+| Yetenek ve webhook kaydı | bağlantı kayıtları |
+| Fatura kuralları | `billing.invoice_policies` |
+| Excel kolon profilleri | `catalog.import_column_profiles`, `catalog.import_column_mappings` |
+
+İstisna: **silinmiş** bir bağlantının bu ayarları, bağlantıyla birlikte kalkar (Bağlantıyı Sil ve saatlik temizlik; 2.7). Açık
+ve pasif bağlantıların ayarlarına dokunulmaz.
+
+## 7.3 Yapay Zekâ ve Kargo Ayarları
+_Son doğrulama: 9 Aralık 2026._
+
+**Yapay Zekâ** (`AiSettingsSection.tsx`; `AiEndpoints.cs`):
+
+- **Claude API Anahtarı**: hesabın kendi Anthropic anahtarı; şifreli saklanır, gösterilmez ("Kayıtlı" / **Değiştir**). Anahtar
+  değişirse eski anahtarla yüklenen beceriler unutulur; **Beceriyi Yükle** ile yeniden yüklenmeli.
+- **Varsayılan Model** (fiyat 1 milyon token başına girdi / çıktı): Claude Sonnet 5.5 (varsayılan) 2 $ / 10 $; Claude Opus 5.5
+  4 $ / 20 $; Claude Haiku 5.5 0,10 $ / 0,50 $ (`ClaudeService.cs` › `ClaudePricing`). Her özellik bu tek modeli kullanır. (canlı:
+  `claude-sonnet-5-5`.)
+- **Bağlantıyı Sına**: kayıtlı anahtar ve modelle küçük bir istek gönderir.
+- **Beceriler** (Claude'a yüklenen talimat paketi): şimdilik yalnız **Beden Tablosu** (3.7). **Beceriyi Yükle** / **Beceriyi
+  Güncelle** (`.skill` ya da `.zip`, en çok 10 MB); **Panelle Gelen Sürümü Yükle** yalnız hiç yükleme yapılmadıysa. Panelle
+  gelen kopya koddakinden eskiyse "Güncel Değil".
+- Beden tablosu üretimini İşletme rolü de yapabilir; ayarları yalnız Sahip ve Yönetici görür.
+- **Kullanım Kaydı** (son 50 çağrı): Tarih, Özellik (Bağlantı Sınaması, Beceri Yükleme, Beden Tablosu), Kişi, Konu, Token,
+  Maliyet, Durum (Başarılı / Başarısız / İptal Edildi). **Maliyet tahminidir**: liste fiyatı × token; Anthropic'in ayrıca
+  faturaladığı kod çalıştırma süresi dahil değildir. Başarısız çağrı da ücret yazar. "Loglar" kategorisiyle silinir. (canlı: 7
+  çağrı; 12 Kas'ta 3 başarısız Beden Tablosu çağrısı toplam 0,2604 $.)
+
+**Kargo Ayarları** (`ShippingLabelSection.tsx`):
+
+- **Gönderici ve Yazdırma**: Gönderici Adı, Varsayılan Kargo Çıktısı (A4 / Sticker), Gönderici Adresi, A4 Sayfa Düzeni (1, 2
+  ya da 4 etiket), **A4 Yazdırma Butonunu Göster** / **Sticker Yazdırma Butonunu Göster**.
+- **Etiket Ölçüleri**: Sticker genişlik/yükseklik 40–300 mm; Bloklar Arası Boşluk 0–20 mm; **Müşteri İletişim Alanını Göster**.
+- **Etiket Tasarımı**: sürükle-bırak tasarım alanı. Bloklar: Takip Barkodu, Teslimat Adresi, Paket / Sipariş Bilgileri, Paket
+  Barkodu, Gönderici ve Kargo Bilgileri, Özel İçerik Bloğu. Blok ayarları: hizalama, başlık biçimi, satırda 1–3 alan, çerçeve,
+  yazı boyutu, büyük harf, **Yazıyı Kutuya Sığdır**, barkod numarası, döndürme. Klavye: Tab ile blok seçilir, oklarla taşınır
+  (Shift ile 5 kat). **Düzeni Toparla**; **Varsayılanı Yükle** (Sticker için Trendyol Express 100 × 100 mm'ye benzer).
+  Taşma riskinde "Baskıda Sorun Çıkabilir". Kayıt düğmesi **Ayarları Kaydet** (hesaba yazılır).
+- **Kenar durum**: **Şablon Kaydet** ile kaydedilen tasarım şablonları **hesaba** kaydedilir (hesap başına tek liste,
+  `/settings/shipping-label-templates`); bütün cihazlarda görünür. Bu tarayıcıda eskiden kalmış bir şablon kopyası varsa hesabın
+  listesi okunurken bir kez hesaba taşınır (`shipping-label-templates.ts` › `mergeShippingLabelTemplates`). Hesapta kargo ayarı yoksa tarayıcıda kalmış eski kopya bir kez sunucuya aktarılır; Sahip ya da Yönetici değilseniz
+  bu aktarma **hiç denenmez**: sunucu reddedeceği için istek gönderilmez, tarayıcıdaki kopya ekranda kalır (`shipping-settings.ts` › `useShippingLabelSettings`).
+
+## 7.4 Görünüm ve Bildirimler (zil)
+_Son doğrulama: 9 Aralık 2026._
+
+**Görünüm** (`AppearanceSection.tsx`):
+
+- **Okunabilirlik ve Tema**: Font Tipi (Inter, Sistem Yazı Tipi, Segoe UI, Arial); Yazı Boyutu (Çok Küçük … Ekstra Büyük);
+  Tema (Ravencia — Aydınlık, Ravencia — Grafit, kayıtlı temalar). Değişiklikler önce **önizleme**dir; **Görünüm Ayarlarını
+  Kaydet** gerekir, kaydetmeden çıkılırsa eski görünüm döner.
+- **Renk Paleti**: 20 renk değişkeni; düzenlenen palet o an seçili temanınkidir.
+- **Kayıtlı Temalar**: ad (en çok 60 karakter) + **Renk Temasını Kaydet** — **anında** hesaba yazılır. Varsayılan tema silinemez.
+- **Bildirimler**: Başarılı, Bekliyor, Başarısız örnekleri; bu örnekler geçmişe yazılmaz.
+- Font, boyut, renkler ve kayıtlı temalar **hesap düzeyindedir**; açık/koyu tema seçimi **tarayıcı başınadır**.
+
+**Üç ayrı bildirim türü vardır, karıştırılmamalı:**
+
+1. **Zil (Bildirim geçmişi)** — görünen liste tarayıcıda tutulur (`notifications.ts` › `capNotificationHistory`); zilin gösterdiği her bildirimin, okundu ve temizlendi bilgisinin bir kopyası ayrıca sunucuya gider ve **7 gün** **İşlem Takibi › Bildirimler**'de durur (6.10); zilden Temizle yalnız zilden kaldırır:
+   - Hesap ve kullanıcı başına ayrı; başka cihazda görünmez; her türde en çok **20** kayıt (kendi bildirimleriniz ve sunucudan gelen her bildirim türü ayrı sayılır); 5 dakika içinde tekrarlanan aynı bildirim
+     tek kayıtta birleşir ("N×").
+   - Yazılanlar: her hata; sonuç doğuran başarılar (gönderim, iade kararı, fatura, etiket, kargo, paket, stok, yayın, silme,
+     oturum, eşitleme, aktarım). Form doğrulama, önizleme, kopyalama ve "kuyruğa alındı" gibi ilerleme mesajları yalnız ekranda
+     görünür.
+   - Panel: Tümü / Okunmamış / Hatalar; Bugün, Dün ve eski günler; **Tümünü Okundu Yap**, **Temizle**, her kayıtta **Okundu** ve
+     **Ayrıntı**. Hedefe gitmek bildirimi okundu yapar (`NotificationPanel.tsx` › `NotificationPanel`).
+   - **Sunucudan gelen dikkat bildirimleri** 5 dakikada bir okunur (`App.tsx` › `attentionNotices`). Veritabanına yazılmaz, her okumada
+     durumdan hesaplanır (`AttentionNoticeService.cs` › `ListAsync`). İki türdür: (1) ürün onay kontrolünün süresi dolduğunda — **Ürüne Git** ya da **İşlem
+     Takibine Git**; (2) Google Drive yedeği durduğunda (Google yetkisi geçersiz ya da gönderim art arda başarısız) —
+     **Ayarlara Git**. Art arda başarısız okuma artık dikkat bildirimi değil, operasyonel sorundur (aşağıda). Neden ortadan kalkınca kendiliğinden kaybolur; temizlenen bildirim, sorun yeniden başlamadıkça çıkmaz.
+2. **Operasyonel sorunlar** (sunucuda kayıtlı sorunlar; Açık / Kabul Edildi / Çözüldü): zilin kendi geçmişinden ayrıdır; zil her sorunu açıldığında bir kez haber verir
+   (Görüldü işaretli sorun için hiç; `OperationalIssueAlerts.cs` › `OperationalIssueAlerts`), sorunun kendisi İşlem Takibi › Sorunlar'da ve
+   ilgili ekranlarda durur (webhook paneli, fiyat-stok izleme, iş ayrıntısındaki hata nedenleri). 30 gün görülmeyen açık sorun çözüldü sayılır
+   (sipariş aktarılamadı, Trendyol fiyat reddi ve eşitlemenin durumdan türettiği sorunlar hariç);
+   çözülmüş sorun 30 gün sonra silinir (`OperationalIssueRetentionService.cs` › `ResolveStaleAsync`). (canlı, 12 Kas: 1311 açık, 9933 çözülmüş;
+   başta `PRODUCT_WEBCOLOR_MAPPING_REQUIRED` 734, `ORDER_LINE_VARIANT_UNMATCHED` 550.) Açık sorun yalnız iki durumda
+   kendiliğinden çözülür: **konusu yok** (anahtarındaki panel varyantı ya da pazaryeri bağlantısı silinmiş) ya da **koşul
+   artık geçerli değil** (uyarıyı yazan kontrolün kendi şartı artık tutmuyor: "birden fazla karta düştü" uyarısının ürün
+   bağlantısı kuruldu; doğrulamanın gözlem dönemi bitti). Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
+   dokunulmaz (kod çakışması, yanlış varyanta bağlı ilan, başarısız aktarım, varyantı duran PttAVM renk uyarısı bunlardan:
+   onları bir sonraki aktarım kendisi çözer). Ürün/bağlantı silmede ve günlük bakımda (worker açılışından 15 dk sonra, sonra
+   günde bir; `Worker:IssueRetention:ResolveOrphaned=false` kapatır; 500'lük partiler, kural başına geçişte en çok 10 parti)
+   çalışır; kayıt silinmez, özetine "Otomatik kapatıldı (sistem, …): konu artık yok / koşul artık geçerli değil" eklenir,
+   aynı anahtarla yeniden görülürse yeniden açılır (`OrphanedOperationalIssues.cs` › `OrphanedOperationalIssues`, tarama 23 Kas).
+3. **Alarm** — sunucunun e-postayla (ya da Telegram/Slack ile) gönderdiği operatör uyarısı (7.1). Zil ile bağlantısı yoktur.
+
+## 7.5 Kullanıcılar, roller, izinler
+_Son doğrulama: 9 Aralık 2026._
+
+- **Roller**: Sahip (`OWNER`), Yönetici (`ADMINISTRATOR`), İşletme (`OPERATIONS`), Muhasebe (`ACCOUNTING`), Salt Okunur
+  (`READONLY`) (`RoleAuthorizationMiddleware.cs` › `Normalize`).
+- **Kullanıcı yönetimi: Ayarlar › Kullanıcılar** (sahip kararı, 13 Kas 2026; **yalnız Sahip ve Yönetici**, okuma dahil;
+  `SystemSettingsPage.tsx`, `UserManagementSection.tsx`; `RoleAuthorizationMiddleware.cs` › `ReadRoles`). Listede ad, e-posta, rol, iki adımlı doğrulama, son giriş
+  ve durum görünür. İşlemler: **ekleme** (yeni hesap tek seferlik parola alır, ilk girişte değiştirilir; var olan hesap
+  **davet edilir**, aşağıda; e-posta gönderilmez), rol değiştirme, parola sıfırlama (yeni tek kullanımlık parola, oturumlar kapanır),
+  iki adımlı doğrulamayı sıfırlama, Pasife Al / Etkinleştir ve oturumları kapatma. Her değişiklik çağıranın parolasını (ve
+  doğrulama açıksa kodunu) yeniden ister ve denetim loguna yazılır. Korumalar: kimse kendi hesabını burada değiştirmez, Yönetici
+  Sahip'e dokunamaz ya da Sahip yapamaz, son etkin Sahip'in rolü düşürülemez ya da pasife alınamaz
+  (`UserManagementEndpoints.cs`). Sahip hesabı ilk kurulumda zorunlu parola değişikliğiyle oluşturulur
+  (`BootstrapService.cs` › `ForcePasswordChange`).
+- **Davet** (sahip kararı, 16 Kas 2026; `iam.tenant_invitations`; `WorkspaceInvitationEndpoints.cs`,
+  `UserManagementEndpoints.cs`, `WorkspaceInvitationsPrompt.tsx`): var olan bir hesabın e-postası eklenince üyelik açılmaz,
+  **14 gün** geçerli bir davet yazılır. Kabul edilene kadar davet hiçbir yetki vermez. Davet edilen kişi kendi çalışma alanına
+  girdiğinde daveti görür: **Kabul Et** üyeliği ekler (çalışma alanı girişte seçilir), **Reddet** daveti kapatır. Kabulde
+  davet edenin yetkisi yeniden denetlenir: hesabı ve üyeliği etkin olmalı, rolü daveti verebilmeli (Sahip daveti yalnız
+  Sahip'ten, diğerleri Sahip ya da Yönetici'den). Davet eden pasife alınınca davetleri geri çekilir; rolü düşürülünce artık
+  veremeyeceği davetleri geri çekilir. Liste bekleyen davetleri gösterir; **Geri Çek** siler (Sahip davetini yalnız
+  Sahip). Reddedilen davetten sonra **7 gün** aynı çalışma alanı aynı hesabı yeniden davet edemez; davet eden bunu "yanıt
+  bekleyen bir davet var" diye görür, reddedildiğini öğrenmez. Süresi dolmuş davet yeniden eklemeyle aynı satırda yenilenir.
+  Yeni hesap ile davet yanıtı aynı biçimdedir; yalnız yeni hesabın yanıtında tek seferlik parola vardır.
+
+| İşlem | İzinli roller | Kaynak |
+|---|---|---|
+| Her okuma | Bütün roller (aşağıdaki satırlardaki okumalar hariç) | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
+| Fatura PDF ve belgelerini açma | Sahip, Yönetici, İşletme, Muhasebe | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
+| Etiket ve gönderi belgeleri, içe aktarma hata dosyası | Sahip, Yönetici, İşletme | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
+| Pazaryerini canlı sorgulayan okumalar | Salt Okunur hariç hepsi | `RoleAuthorizationMiddleware.cs` › `IsLiveMarketplaceRead` |
+| Alarm Bildirimleri, Yapay Zekâ, Kullanıcılar, Paneli Tamamen Sıfırla (okuma dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
+| Bildirim merkezi (okuma, okundu, zilden kaldırma) | Çalışan roller yazar; Salt Okunur okur. Tarayıcı yalnız kendi kişisel bildirimini yazar; herkese görünen (paylaşılan) ve `attention:` dikkat bildirimlerini yalnız sunucu yazar (`/jobs/attention` okunurken); bağlantı yalnız `/` ile başlayan panel içi yol olabilir (güvenlik taraması, 13 Kas). **Paylaşılan bildirimi her kişi kendisi için okur ve zilden kaldırır** (8 Ara 2026): kişinin işareti `ops.panel_notification_user_states` tablosunda kişi başına tutulur, listeler, okunmamış sayacı ve zil o kişinin kendi işaretini okur; panelde "herkes için" işaretleme yoktur. Bildirimi yeniden yeni yapan yazıcılar (büyüyen dikkat salvosu, yeni yeniden etkinleştirme, büyüyen sorun özeti) herkesin okundu işaretini de siler. İşaret yalnız bu çalışma alanının var olan paylaşılan bildirimine yazılır; kaldırılmış, başka çalışma alanına ait ya da kişisel bildirime işaret yazılmaz | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `NotificationEndpoints.cs`; `PanelNotificationService.cs` › `PanelNotificationService` |
+| Ürün silme (tek, toplu ve düzenleyicide varyant silme) | **Sahip ve Yönetici** her kartı siler. **İşletme yalnız düz taslağı** siler: pazaryeri ürün ya da varyant bağı, kanal teklifi, stok hareketi ve sipariş satırı olmayan taslak. Bir pazaryerinden eksik alanla içe aktarılmış kart taslak sayılsa da bağları ve satışı olduğundan İşletme silemez (`403 PRODUCT_DELETE_NOT_DRAFT` / `PRODUCT_DELETE_DRAFT_IN_USE`). Karar, kartların kilidi altında yeniden verilir (aynı anda satışa açılan kart silinmez); toplu silmede kimlikler ya hep ya hiç. Her silinen kart `PRODUCT_DELETED`, kayıtla silinen her varyant `VARIANT_DELETED` denetim satırı bırakır (8 Ara 2026) | `ProductDeleteService.cs` › `NotDraftDeleteCode` |
+| Maliyet, kâr, sermaye ve kâr oranı görme | Sahip, Yönetici, İşletme, Muhasebe (ürün çalışma kitabını indirebilen roller). **Salt Okunur bunların hiçbirini görmez** (8 Ara 2026): ürün maliyeti, ürün hareketlerindeki maliyet değişimi, tarife ve promosyon kâr rozetleri/süzgeçleri, sipariş kârlılığı, Stok'taki sermaye ve kâr ile eksik maliyet sayısı; Genel Bakış'ta kâr, marj, ürün maliyeti ve net KDV satırları, kâr köprüsü ve Kârlılık kartı yoktur, Raporlar'da Kârlılık yerine Platformlar ve Sipariş Kârlılığı sekmesi yoktur; **En Çok Sermaye** ona hiç gönderilmez. Satışlar, adetler, pazaryeri kesintileri ve stok adetleri görünür; süzgeç ve sıralamalar ona uygulanmaz. Yalnız yanıt değişir, depodaki veri aynıdır | `CostProfitVisibility.cs` › `CostProfitVisibility`; `RoleAuthorizationMiddleware.cs` › `CanSeeCostAndProfit` |
+| Alıcı kişisel verisini görme | Sahip, Yönetici, İşletme, Muhasebe. **Salt Okunur** alıcı adını baş harfe indirgenmiş, adres, telefon, e-posta ve vergi/kimlik numarasını maskeli görür (yer adları kalır); iade satır notları ve soru yazarları da maskelenir; sipariş, iade ve fatura listelerinde alıcı adı, telefon ya da e-postayla **arama yapamaz** (sipariş no, talep no, SKU, barkod, başlık ve neden aramaları aynı kalır) (SEC-009) | `PersonalDataVisibility.cs` › `PersonalDataVisibility`; `RoleAuthorizationMiddleware.cs` › `CanSeePersonalData` |
+| Google Drive Yedeği: hedefi değiştiren her şey (kaydetme, Google ile Bağlan, Bağlantıyı Kes) | Yalnız Sahip; okuma, Bağlantıyı Test Et ve Şimdi Gönder Sahip ve Yönetici. age anahtarı ya da Google hesabı değişince Sahip'e Alarm Bildirimleri e-postası ve paylaşılan bildirim gider (13 Kas) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `OffsiteBackupChangeAlert.cs` |
+| Sipariş işleri (işleme alma, paket vb.) | Sahip, Yönetici, İşletme | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| "Etiket yazdırıldı" kaydı | Sahip, Yönetici, İşletme, Muhasebe | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Ürün, katalog, stok, eşleştirme, iade ve soru işleri | Sahip, Yönetici, İşletme | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Toplu Değer Ata | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Hızlı Güncelle seçiminin kaydı (`/settings/platform-update`) | Sahip, Yönetici, İşletme | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Fatura kesme, iptal, pazaryerine iletme, link kaldırma | Sahip, Yönetici (sahip kararı, 6 Kas) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Fatura önizlemesini onaylama, elle yüklenen faturanın linkini gönderme | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Diğer fatura işleri | Sahip, Yönetici, İşletme, Muhasebe | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Bağlantı oluşturma, kimlik değiştirme, test siparişi, veri sıfırlama ve Tam Sıfırlama, webhook kaydı, dış yazma anahtarları | Sahip, Yönetici. Tam Sıfırlama, Bağlantıyı Sil ve Paneli Tamamen Sıfırla / Veritabanı Temizliği ayrıca **parolayı (doğrulama açıksa kodu da) yeniden ister**; bir doğrulama aynı oturumun 5 dakika içindeki sıfırlamalarını kapsar (Ayarlar › Veri birden çok pazaryerini sırayla sıfırlar) (13 Kas; `AuthEndpoints.ReauthenticateForResetAsync`) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| E-Faturam test ortamı yetki kontrolü (`stage-capability-probe-jobs`) | Sahip, Yönetici (13 Kas) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Diğer bağlantı değişiklikleri | İşletme de | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Eşlenmeyen her yazma (ayarlar ve İşlem Takibi'nde yeniden dene/iptal dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |

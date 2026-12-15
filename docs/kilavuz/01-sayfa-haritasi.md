@@ -1,0 +1,104 @@
+[İşleyiş Kılavuzu](../ISLEYIS-KILAVUZU.md) › Bölüm 1
+
+# 1. Sayfa Haritası ve Panelin Kabuğu
+
+## 1.1 Menü ve sayfalar
+
+_Son doğrulama: 9 Aralık 2026._
+
+**Sol menü** sırasıyla: Genel Bakış, Ürünler, Siparişler, İadeler, Faturalar, Ürün Soruları, Raporlar, Promosyon,
+Entegrasyonlar, Eşleştirmeler, İşlem Takibi. Altta **Sistem Ayarları** ve **Oturumu Kapat** var (menü tanımı `App.tsx` › `menuGroups`, ayarlar girdisi `App.tsx` › `settingsEntry`, çıkış `App.tsx` › `logout`).
+
+| Sayfa (adres) | Ne işe yarar | Ayrıntı |
+|---|---|---|
+| **Genel Bakış** (`/dashboard`) | Günlük operasyon merkezi: Bekleyen Siparişler, Geciken Siparişler, Bekleyen İadeler, Faturalar (Bekleyen / Yaklaşan), İptal (bugün), Yeniden Gönderim kartları (`DashboardPage.tsx` › `opsRead`); dönem ve mağaza seçimiyle satış özeti; **Raporu İndir** (CSV). Her kart ilgili listeyi filtreli açar. | 5.2 |
+| **Ürünler** (`/products`) | Ana katalog. Sekmeler: Tüm Ürünler, Satışa Açık, Taslak, Satışa Kapalı. Yeni Ürün (`/products/new`), ürün düzenleyici (`/products/:id`, beden tablosu yapay zekâsı burada), İçe Aktarımlar (`/imports`, menüde yok) buradan açılır. | 3 |
+| **Siparişler** (`/orders`) | Bütün pazaryerlerinin siparişleri; durum sekmeleri, kargo/fatura/alıcı tipi filtreleri, İşleme Al, Paket Oluştur, etiket, fatura menüsü. | 4.2 |
+| **İadeler** (`/returns`, detay `/returns/:id`) | İade talepleri; onay/ret, toplu karar, stoğa geri alma (Satılabilir — Stoğa Ekle, Karantina, Hasarlı, Teslim Alınmadı). | 4.3 |
+| **Faturalar** (`/invoices`, detay `/invoices/:id`) | Fatura çalışma alanı. Sekmeler: Tümü, Fatura Bekleyen, Faturalandırılmışlar, Süresi Yaklaşanlar, İncelenecekler, İptaller, İadeler (`invoicing/pages.tsx` › `InvoicesPage`). Fatura kesmek sahip/yönetici onayı ister. | 4.4 |
+| **Ürün Soruları** (`/questions`) | Pazaryeri müşteri soruları; Cevap Bekleyenler, Cevaplananlar, Süresi Dolanlar, Diğer Durumlar, Tümü; Hazır Cevaplar. | 4.6 |
+| **Raporlar** (`/reports`) | Dönem raporları. Sekmeler: Genel Bakış, Kârlılık, Hakediş, Sipariş Kârlılığı, Ürünler, Stok, Operasyon, Müşteriler, Coğrafya (`ReportsPage.tsx`). Açılış dönemi Son 30 Gün. | 5.3 |
+| **Promosyon** (`/promotions`) | Trendyol promosyon kârlılığı: Ürün Komisyon Tarifesi, Plus Komisyon Tarifesi, Avantajlı Ürün Etiketi, Flash Ürünler. Pazaryerine hiçbir şey göndermez. | 5.4 |
+| **Entegrasyonlar** (`/integrations`, `/integrations/:id`) | Pazaryeri ve E-Faturam bağlantıları; bağlantı menüsü, akışlar, dış yazma anahtarları, Verileri Sıfırla. | 2 |
+| **Eşleştirmeler** (`/mappings/categories`) | İki sekme: **Kategori Eşleme** ve **Marka Eşleme** (`mapping-shared.tsx` › `MappingViewTabs`). Panel kategori, seçenek, özellik ve markalarının pazaryeri karşılıkları. Markalar `?view=brands`. | 3.10 |
+| **İşlem Takibi** (`/jobs`) | Arka plan işleri. Ana sekmeler: **İşler**, **Loglar** (Ürün Hareketleri, Pazaryeri Gönderimleri), **Sorunlar**, **API Sağlık**, **Kuyruk ve Kota**, **Pazaryeri Karşılaştırması** (yalnız yetkili roller) ve **Bildirimler** (`operations/pages.tsx` › `JobsPage`). | 6.10 |
+| **Sistem Ayarları** (`/settings`) | Güvenlik ve Oturumlar, Kullanıcılar, Veri, Yapay Zekâ, Kargo Ayarları, Görünüm. | 7 |
+
+Menüde olmayan detay sayfaları: Gönderi Ayrıntıları (`/shipments/:id`), Fatura detayı (`/invoices/:id`), İçe Aktarma
+Ayrıntıları (`/imports/:id`), Okunamayan Siparişler (`/orders/unreadable`), Okunamayan İadeler (`/returns/unreadable`);
+**Google ile Bağlan**'ın dönüş adresi `/settings/google-drive-callback` sonucu Sistem Ayarları'nda gösterir (`GoogleDriveCallbackPage.tsx` › `GoogleDriveCallbackPage`). Ayrı Kategoriler/Markalar/Özellikler sayfası yoktur; hepsi Eşleştirmeler'dedir.
+
+**Eski adresler** yönlendirilir (`App.tsx` › `ShellPages`): `/settings/security` → `?tab=auth`, `/settings/appearance` →
+`?tab=read`, `/catalog/categories`, `/catalog/attributes`, `/mappings/attributes` ve `/mappings/product-matches` → Eşleştirmeler, `/catalog/brands` → Marka Eşleme,
+`/shipments` → Siparişler (Kargoda), `/orders/:id` → Siparişler, bilinmeyen her adres → Genel Bakış.
+
+## 1.2 Menü rozetleri
+
+_Son doğrulama: 9 Aralık 2026._
+
+- **Siparişler**: bekleyen sipariş sayısı. Genel Bakış'taki "Bekleyen Siparişler" kartıyla aynı sorgu (`order-navigation-count.ts` › `pendingOrdersQuery`).
+- **İadeler**: bekleyen iade sayısı (yalnız **Aksiyon Bekliyor** talepler, 4.3).
+- **Faturalar**: süresi yaklaşan fatura sayısı; 0'dan büyükse rozet uyarı rengine döner.
+- **Ürün Soruları**: cevap bekleyen soru sayısı.
+- **İşlem Takibi**: görülmemiş açık sorun sayısı (uyarı rengindedir).
+- 999'dan büyük sayı "999" görünür. Rozetler yalnız sekme ekrandayken yenilenir; bu yenilemeler kullanıcı hareketi
+  sayılmaz, açık kalan sekme oturumun boşta kalma süresini uzatmaz (`App.tsx` › `hubPoll`, `menu-badge-refresh.ts` › `menuBadgeRefetchInterval`).
+
+## 1.3 Üst çubuk, arama, tema
+
+_Son doğrulama: 9 Aralık 2026._
+
+- **Menüyü sabitle / daralt**: üstteki iğne düğmesi; tercih yalnız bu tarayıcıda tutulur (`App.tsx` › `toggleSidebarPinned`). Daralmış
+  menü fare üstüne gelince geçici açılır, sayfa kaymaz.
+- **Tablet (≤768 px)**: sol menü gizlenir, üst çubukta **Ana menüyü aç** düğmesi çıkar, menü çekmece olarak açılır.
+  **Telefon (≤760 px)**: çekmece ve düğme yerine alttaki çubuk (dock) ile tam ekran menü gelir. Telefonda aşağı kaydırınca
+  üst çubuk gizlenir, yukarı kaydırınca gelir (64 px'ten sonra, tek yönde 12 px eşikle; `App.tsx` › `topbarHidden`).
+- **Sayfa değişince** sayfa en üstten açılır (sahip kararı, 12 Kas). Aynı sayfada filtre ya da sekme değişince kaydırma
+  korunur (`page-scroll.ts` › `shouldResetScroll`). Açık açılır menüler sayfa değişince kapanır (`App.tsx` › `closeAllDismissables`).
+- **Hızlı Arama** (Ctrl+K / ⌘K ya da büyüteç): yalnız **sayfaya gitme** listesidir. Listede Genel Bakış, Ürünler,
+  Siparişler, İadeler, Faturalar, Ürün Soruları, Raporlar, Promosyon, Entegrasyonlar, Eşleştirmeler, İşlem Takibi, Sistem
+  Ayarları var, yani menünün bütün sayfaları (`App.tsx` › `quickSearchItems`). Sipariş, ürün ya da müşteri **aramaz**.
+- **Liste aramaları** (sayfalardaki arama kutuları; 9 Ara 2026): her yerde aynı kural işler, Türkçe büyük/küçük harf ve aksan ayrımı
+  yoktur (I/ı, İ/i, Ç/ç…; şapkalı harfler düz harfe, noktalı birleşik i düz i'ye iner) ve arama terimi 120 karaktere kesilir; sipariş ve
+  iadelerde müşteri adı, sipariş kaydındaki saklanmış müşteri adına bakar. Harfi olmayan bir terim (telefon ya da kimlik numarası
+  parçası) müşteri kaydında aranmaz, yalnız sipariş numarasında aranır. Salt Okunur rol alıcı adı, telefon ve e-postayla arayamaz (7.5)
+  (`TurkishSearchText.cs` › `TurkishSearchText`).
+- **Koyu Tema / Açık Tema** düğmesi: tercih yalnız bu tarayıcıda (`ravencia.visualTheme`), varsayılan koyu
+  (`visual-theme.ts` › `readVisualThemePreference`). Giriş ekranı da bu tercihi okur.
+- **Sayı alanları**: odaktaki sayı alanının üstünde fare tekerleği çevrilince alan odaktan çıkar; değer yanlışlıkla
+  değişmez (`number-wheel.ts` › `blurNumberInputOnWheel`).
+- **Zil** (bildirim geçmişi): 7.4.
+
+## 1.4 Oturum ve giriş
+
+_Son doğrulama: 9 Aralık 2026._
+
+- **Beni Hatırla (30 gün)** varsayılan açıktır (`App.tsx` › `rememberMe`). Sunucu kuralları (`SessionLifetime.cs` › `SessionLifetime`):
+  - **Hatırlanan oturum**: en çok 30 gün; 7 gün hiç kullanılmazsa kapanır; tarayıcı kapanınca da sürer.
+  - **Hatırlanmayan oturum**: 30 dakika boşta kalınca, 12 saat dolunca ya da tarayıcı kapanınca biter.
+  - **İkinci adımı tamamlanmamış oturum** (iki adımlı doğrulama ya da zorunlu parola değişikliği bekleyen): her zaman 30
+    dakikalık kısa süre.
+- **Parolamı Unuttum** parola sıfırlamaz; yalnız "sistem yöneticinizle iletişime geçin" yazar (`App.tsx` › `Login`). Parolayı
+  Sahip ya da Yönetici **Ayarlar › Kullanıcılar**'dan sıfırlar (7.5); kullanıcı yeni tek kullanımlık parola alır.
+- **Yeni parola** 15–64 karakter; büyük ve küçük harf, rakam ve simge içermeli (`App.tsx` › `ChangePassword`).
+- Oturum açıkken sunucu "oturum yok" (401) derse çalışma alanı açık kalır ve üstünde **Oturum Doldu** penceresi çıkar
+  (`SessionExpiredDialog.tsx` › `SessionExpiredDialog`); yarım doldurulmuş formlar bellekte kalır. Aynı kişi aynı çalışma
+  alanına orada yeniden girince devam eder; başarısız olan yazma kendiliğinden yeniden gönderilmez. Başka bir hesapla
+  girilirse sayfa baştan yüklenir.
+- Tarayıcıda tutulan bildirim geçmişi ve hatırlanan sayılar **hesap ve kullanıcı başına** ayrı tutulur (`storage-scope.ts` › `scopedStorageKey`).
+- İki adımlı doğrulama, oturum listesi, giriş hız sınırları: 7.1.
+- Başka bir çalışma alanından gelen davet girişten sonra sorulur (7.5).
+
+## 1.5 Pencereler
+
+_Son doğrulama: 9 Aralık 2026._
+
+- Panel pencerelerinin çoğu tek ortak bileşenle açılır: `RrModal` (`rr-components.tsx` › `RrModal`; görsel önizleme için
+  `RrImagePreview`). Başlık, boyut (sm/md/lg/xl/img), Escape ile kapanma, odak, sayfa kaydırma kilidi ve onay penceresi rolü
+  (`alertdialog`) hepsinde aynıdır. 9 Aralık 2026'da 46 dosyada 79 `RrModal` kullanımı var (kullanıcı yönetimi, Fiyat Hesapla,
+  Hesaplama Kalemleri, bağlantı onayları, ürün düzenleyici onayları, Desi Hesapla, yedek içe aktarma pencereleri …).
+- Hâlâ elle yazılmış pencere taşıyan 17 dosya vardır, çoğu ürün düzenleyici ve yayın pencereleri (Platformlarda Güncelle,
+  Pazaryeri Kodları, Varyant Görselleri, Toplu Yayın, yayın işi), eşleştirme pencereleri (Kategori Eşleme, eksik değer
+  eşleme, Kategori Özellikleri, değer editörleri), fatura önizlemesi ve Faturalar, Entegrasyonlar ve İşlem Takibi sayfaları
+  (sahip, 16 Kas 2026: taşıma ertelendi). Liste `eslint.config.js` › `handWrittenBackdropFiles`'tır ve yalnız kısalabilir:
+  başka bir dosyada elle yazılmış pencere arka planı (`backdrop` ya da `rr-overlay` sınıfı) lint hatasıdır.

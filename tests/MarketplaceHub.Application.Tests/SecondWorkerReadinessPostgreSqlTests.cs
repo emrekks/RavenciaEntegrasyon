@@ -1,0 +1,516 @@
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters;
+using MarketplaceHub.Infrastructure.Jobs;
+using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Worker;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Npgsql;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// Second worker readiness (15 Dec 2026): what must hold when two worker processes run against one PostgreSQL, beyond what
+// MultiWorkerWriteSafetyPostgreSqlTests (one job leased once, an expired write deferred by the execution lock, a stale token, the
+// cap races), PostgreSqlInvoicingDeepAuditTests.TwoWorkers* (a fiscal submit sent once) and SchedulerLeadershipPostgreSqlTests
+// (scheduled work produced by one leader) already pin. A "process" here is its own connection pool (its own Application Name),
+// its own DbContexts and lease service and, where the worker keeps state in memory, its own instance of that state (LaneSlotPool,
+// QuotaParking, QuotaPressure, QuotaLines): the two share only the database and the clock. Interleavings are forced with save
+// interceptors, never with delays.
+//   R*: recovery of one worker's leases by the other.
+//   Q*: a marketplace quota bucket across processes.
+//   L*: what the lease reads from the database (lock groups) across processes.
+//   E*: a write's effect record across processes.
+//   G*: KNOWN GAPS, state a worker keeps in its own memory that the other does not see. Each asserts what a second worker needs
+//       and fails on the current code, so it is skipped with its reason (KnownGapPostgreSqlFact); MARKETPLACEHUB_RUN_KNOWN_GAPS=1
+//       runs them. None of them lets a marketplace see more requests than its quota (the bucket is counted in PostgreSQL, Q1) or
+//       a write go out twice: they cost slots, order and headroom. Closing each one is a design decision (shared accounting).
+[Collection("postgres-integration")]
+public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
+
+    // (R1) Worker A died holding three leases, one of them a write marked for shutdown hand-over. Before the leases run out
+    // worker B's reaper leaves them alone. Once they have, two reapers (B's, and A's after its restart) pass at the same moment:
+    // the first holds the rows inside its transaction, the second neither waits for them nor reaps them a second time. Each job
+    // is handed back exactly once: one closed attempt, one event, the plain ones with LEASE_EXPIRED and a retry delay, the
+    // handed-over one at once and with its attempt given back.
+    [PostgreSqlFact]
+    public async Task R1_ADeadWorkersLeasesAreRecoveredOnceByTheOther_AndNeverBeforeTheyExpire()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var seed = await SeedAsync("sw-r1");
+        try
+        {
+            var plain = new[] { await AddJobAsync(seed, seed.JobType, clock), await AddJobAsync(seed, seed.JobType, clock) };
+            var handedOver = await AddJobAsync(seed, seed.JobType, clock);
+            foreach (var id in plain) Assert.NotNull(await LeaseAsync("a", clock, onlyJobId: id));
+            var writing = await LeaseAsync("a", clock, onlyJobId: handedOver) ?? throw new InvalidOperationException("A did not lease the job.");
+            Assert.True(await WithLeasesAsync("a", clock, leases => leases.MarkShutdownHandoverAsync(handedOver, writing.LeaseToken, TimeSpan.FromSeconds(30), CancellationToken.None)));
+            var all = plain.Append(handedOver).ToArray();
+
+            // A is gone, its leases still run: B's reaper takes none of them.
+            await WithLeasesAsync("b", clock, leases => leases.ReapExpiredAsync(CancellationToken.None));
+            var leased = await JobsAsync(all);
+            Assert.All(leased, job => Assert.Equal((JobStatus.Leased, 1), (job.Status, job.AttemptCount)));
+            var attemptsAllowed = leased.Single(job => job.Id == handedOver).MaxAttempts;
+
+            clock.Advance(JobRetryPolicy.DefaultLeaseDuration + TimeSpan.FromSeconds(1));
+            var expiredAt = clock.GetUtcNow();
+            var pause = new PauseBeforeFirstSave();
+            var firstReaper = Task.Run(() => WithLeasesAsync("b", clock, leases => leases.ReapExpiredAsync(CancellationToken.None), pause));
+            await pause.Reached.Task.WaitAsync(Wait);
+            // The other reaper passes while the rows are locked and unsaved: it returns without them.
+            await WithLeasesAsync("a", clock, leases => leases.ReapExpiredAsync(CancellationToken.None)).WaitAsync(Wait);
+            Assert.All(await JobsAsync(all), job => Assert.Equal(JobStatus.Leased, job.Status));
+            pause.Release.TrySetResult();
+            Assert.True(await firstReaper.WaitAsync(Wait) >= 3);
+            // A later pass of either finds nothing of these left.
+            await WithLeasesAsync("a", clock, leases => leases.ReapExpiredAsync(CancellationToken.None));
+
+            await using var db = fixture.CreateContext();
+            var jobs = await JobsAsync(all);
+            Assert.All(jobs.Where(job => plain.Contains(job.Id)), job =>
+            {
+                Assert.Equal((JobStatus.RetryScheduled, "LEASE_EXPIRED", 1), (job.Status, job.LastErrorCode, job.AttemptCount));
+                Assert.True(job.AvailableAt > expiredAt);
+            });
+            var handed = jobs.Single(job => job.Id == handedOver);
+            Assert.Equal((JobStatus.RetryScheduled, ShutdownHandover.Code, expiredAt), (handed.Status, handed.LastErrorCode, handed.AvailableAt));
+            // The interrupted write's attempt is not counted against it.
+            Assert.Equal(attemptsAllowed + 1, handed.MaxAttempts);
+            var attempts = await db.JobAttempts.AsNoTracking().Where(x => all.Contains(x.JobId)).ToListAsync();
+            Assert.Equal(3, attempts.Count);
+            Assert.All(attempts, attempt => Assert.Equal((expiredAt, false), (attempt.CompletedAt, attempt.Succeeded)));
+            Assert.Equal(["LEASE_EXPIRED", "LEASE_EXPIRED", ShutdownHandover.Code], attempts.Select(x => x.ErrorCode ?? "").Order(StringComparer.Ordinal).ToArray());
+            // One "started" event and one "handed back" event per job: a second reap would have written a third.
+            foreach (var id in all)
+                Assert.Equal(2, await db.IntegrationOutboxEvents.CountAsync(x => x.TenantId == seed.TenantId && x.AggregateId == id));
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    // (R2) Worker A is alive but slow: its lease renewal read the job while the lease still ran and is saved only after worker
+    // B's reaper handed the job back. The renewal is refused (the row moved on), so A learns that its lease is lost and stops;
+    // it never extends a lease that is no longer its own, and its outcome can no longer be written.
+    [PostgreSqlFact]
+    public async Task R2_ARenewalThatLosesTheRaceToTheOtherWorkersReaper_IsRefused()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var seed = await SeedAsync("sw-r2");
+        try
+        {
+            var jobId = await AddJobAsync(seed, seed.JobType, clock);
+            var leasedByA = await LeaseAsync("a", clock, onlyJobId: jobId) ?? throw new InvalidOperationException("A did not lease the job.");
+            // The renewal comes a while into the run (at the moment of the lease it would change nothing and save nothing).
+            clock.Advance(TimeSpan.FromSeconds(30));
+            var pause = new PauseBeforeFirstSave();
+            var renewal = Task.Run(() => WithLeasesAsync("a", clock, leases => leases.HeartbeatAsync(jobId, leasedByA.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None), pause));
+            await pause.Reached.Task.WaitAsync(Wait);
+
+            clock.Advance(JobRetryPolicy.DefaultLeaseDuration + TimeSpan.FromSeconds(1));
+            Assert.True(await WithLeasesAsync("b", clock, leases => leases.ReapExpiredAsync(CancellationToken.None)) >= 1);
+            pause.Release.TrySetResult();
+
+            Assert.False(await renewal.WaitAsync(Wait));
+            Assert.False(await WithLeasesAsync("a", clock, leases => leases.CompleteAsync(jobId, leasedByA.LeaseToken, JobExecutionResult.Success(), CancellationToken.None)));
+            var job = Assert.Single(await JobsAsync([jobId]));
+            Assert.Equal((JobStatus.RetryScheduled, "LEASE_EXPIRED"), (job.Status, job.LastErrorCode));
+            Assert.Null(job.LeaseExpiresAt);
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    // (Q1) A marketplace's quota bucket is counted in PostgreSQL (integration.take_rate_token), not in a worker: two processes,
+    // each with its own limiter and pool, asking for the same bucket at the same time get exactly the bucket's tokens between
+    // them. (No refill within the test: one token per 10 000 s.)
+    [PostgreSqlFact]
+    public async Task Q1_TwoProcessesTakingFromOneQuotaBucket_GetExactlyItsTokensBetweenThem()
+    {
+        var key = $"sw-q1:{Guid.NewGuid():N}";
+        await using var sourceA = NpgsqlDataSource.Create(ConnectionString("a"));
+        await using var sourceB = NpgsqlDataSource.Create(ConnectionString("b"));
+        var limiters = new[] { new PostgresSharedRateLimiter(sourceA), new PostgresSharedRateLimiter(sourceB) };
+        try
+        {
+            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var asks = Enumerable.Range(0, 40).Select(index => Task.Run(async () =>
+            {
+                await start.Task;
+                return (Process: index % 2, Taken: await limiters[index % 2].TryTakeAsync(key, 6, 0.0001, CancellationToken.None) == TimeSpan.Zero);
+            })).ToArray();
+            start.SetResult();
+            var answers = await Task.WhenAll(asks).WaitAsync(Wait);
+
+            Assert.Equal(6, answers.Count(answer => answer.Taken));
+        }
+        finally
+        {
+            await using var db = fixture.CreateContext();
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_buckets WHERE \"Key\" = {key}");
+        }
+    }
+
+    // (L1) A connection's lock group is read from the leased rows, so it holds across processes: while worker A runs a job of a
+    // store's group, worker B leases no other job of that group, and does lease the store's job of another group.
+    [PostgreSqlFact]
+    public async Task L1_AConnectionsLockGroupHeldByOneWorkersJob_KeepsTheOtherWorkerOffThatGroupOnly()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var seed = await SeedAsync("sw-l1");
+        try
+        {
+            var first = await AddJobAsync(seed, seed.JobType, clock, lockGroup: "sw-orders");
+            var sameGroup = await AddJobAsync(seed, seed.JobType, clock, lockGroup: "sw-orders");
+            var otherGroup = await AddJobAsync(seed, seed.JobType, clock, lockGroup: "sw-stock");
+            var leasedByA = await LeaseAsync("a", clock, onlyJobId: first) ?? throw new InvalidOperationException("A did not lease the job.");
+
+            Assert.Null(await LeaseAsync("b", clock, onlyJobId: sameGroup));
+            Assert.Equal(otherGroup, (await LeaseAsync("b", clock, onlyJobType: seed.JobType))?.Id);
+            // A's job ends: the group is free for B.
+            Assert.True(await WithLeasesAsync("a", clock, leases => leases.CompleteAsync(first, leasedByA.LeaseToken, JobExecutionResult.Success(), CancellationToken.None)));
+            Assert.Equal(sameGroup, (await LeaseAsync("b", clock, onlyJobType: seed.JobType))?.Id);
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    // (E1) A write's effect record is the write's idempotency across processes: it is saved before the request leaves, and
+    // (tenant, effect type, idempotency key) is unique. While worker A's request is in flight, worker B (the job leased again
+    // after A's lease ran out) reads the record as open, and a B that raced past that read cannot save its own record: its
+    // send is never called.
+    [PostgreSqlFact]
+    public async Task E1_AWriteInFlightOnOneWorker_IsSeenOpenByTheOther_AndASecondRecordOfItCannotBeSaved()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var seed = await SeedAsync("sw-e1");
+        const string effectType = "SW_TEST_WRITE";
+        var key = $"sw-e1:{Guid.NewGuid():N}";
+        try
+        {
+            var sent = 0;
+            var inFlight = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var sendByA = Task.Run(async () =>
+            {
+                await using var db = Context("a", clock);
+                var guard = new ExternalEffectGuard(db, clock);
+                var outcome = await guard.SendAsync(guard.New(seed.TenantId, effectType, key, seed.ConnectionId), async () =>
+                {
+                    Interlocked.Increment(ref sent);
+                    inFlight.TrySetResult();
+                    await answer.Task;
+                    return AdapterResult<bool>.Success(true);
+                }, CancellationToken.None);
+                await db.SaveChangesAsync();
+                return outcome.Outcome;
+            });
+            await inFlight.Task.WaitAsync(Wait);
+
+            await using (var processB = Context("b", clock))
+            {
+                var guard = new ExternalEffectGuard(processB, clock);
+                Assert.Equal(ExternalEffectGate.Open, ExternalEffectGuard.Gate(await guard.FindAsync(seed.TenantId, effectType, key, CancellationToken.None)));
+            }
+            await using (var racingB = Context("b", clock))
+            {
+                var guard = new ExternalEffectGuard(racingB, clock);
+                await Assert.ThrowsAsync<DbUpdateException>(() => guard.SendAsync(guard.New(seed.TenantId, effectType, key, seed.ConnectionId), () =>
+                {
+                    Interlocked.Increment(ref sent);
+                    return Task.FromResult(AdapterResult<bool>.Success(true));
+                }, CancellationToken.None));
+            }
+            answer.TrySetResult();
+            Assert.Equal(ExternalEffectSendOutcome.Accepted, await sendByA.WaitAsync(Wait));
+
+            Assert.Equal(1, sent);
+            await using var verification = fixture.CreateContext();
+            var record = await verification.ExternalEffectRecords.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.EffectType == effectType && x.IdempotencyKey == key);
+            Assert.Equal(ExternalEffectGate.Done, ExternalEffectGuard.Gate(record));
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    // (G1) KNOWN GAP. A lane's slots are counted in the process (LaneSlotPool; the dispatcher's slots likewise): within one
+    // worker a lane of one slot runs one job, but a second worker has a pool of its own, so the lane runs one job per process.
+    [KnownGapPostgreSqlFact("a lane's slot count (LaneSlotPool, LaneDispatcher) is per worker process: two workers run twice the lane's slots; needs a decision on halving the slots per replica or counting them from the leased rows")]
+    public async Task G1_ALanesSlotTargetHoldsAcrossTwoWorkers()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var seed = await SeedAsync("sw-g1");
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runs = new List<Task>();
+        try
+        {
+            for (var i = 0; i < 4; i++) await AddJobAsync(seed, seed.JobType, clock, withConnection: false);
+            LaneSlotPool Pool() => new(new Dictionary<string, int> { ["lane"] = 1 }, []);
+            var (poolA, poolB) = (Pool(), Pool());
+            async Task<bool> SlotAsync(string process, LaneSlotPool pool)
+            {
+                var run = await LaneRuntime.LeaseThroughPoolAsync(pool, "lane", ownSlot: true, () => LeaseAsync(process, clock, onlyJobType: seed.JobType), _ => release.Task);
+                if (run is null) return false;
+                runs.Add(run());
+                return true;
+            }
+
+            // Within one worker the target holds: its second slot finds no room and does not lease.
+            Assert.True(await SlotAsync("a", poolA));
+            Assert.False(await SlotAsync("a", poolA));
+            // The other worker's slot of the same lane.
+            await SlotAsync("b", poolB);
+
+            await using var db = fixture.CreateContext();
+            Assert.Equal(1, await db.IntegrationJobs.CountAsync(x => x.TenantId == seed.TenantId && x.Status == JobStatus.Leased));
+        }
+        finally
+        {
+            release.TrySetResult();
+            await Task.WhenAll(runs);
+            await CleanupAsync(seed);
+        }
+    }
+
+    // (G2) KNOWN GAP. A job handed back for its quota is parked in the worker's memory (QuotaParking); in the database it is an
+    // ordinary queued job again, with its AvailableAt kept. The worker that parked it skips it; the other one leases it at once.
+    [KnownGapPostgreSqlFact("a quota park (QuotaParking) lives in the parking worker's memory: the other worker leases the parked job at once and waits for the token in its slot; needs a parked-until moment on the job row (a migration) or another shared record")]
+    public async Task G2_AJobOneWorkerParkedForItsQuota_IsNotLeasedByTheOtherBeforeTheParkEnds()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var seed = await SeedAsync("sw-g2");
+        try
+        {
+            var jobId = await AddJobAsync(seed, seed.JobType, clock, priority: JobPriorityPolicy.Default);
+            var (parkingA, parkingB) = (new QuotaParking(clock), new QuotaParking(clock));
+            var leasedByA = await LeaseAsync("a", clock, onlyJobId: jobId) ?? throw new InvalidOperationException("A did not lease the job.");
+            Assert.True(parkingA.Park(jobId, clock.GetUtcNow().AddMinutes(5)));
+            Assert.True(await WithLeasesAsync("a", clock, leases => leases.ParkForQuotaAsync(jobId, leasedByA.LeaseToken, CancellationToken.None)));
+
+            // The parking worker itself keeps off it.
+            Assert.Null(await LeaseAsync("a", clock, onlyJobId: jobId, quotaPark: parkingA.Now(clock.GetUtcNow())));
+            Assert.Null(await LeaseAsync("b", clock, onlyJobId: jobId, quotaPark: parkingB.Now(clock.GetUtcNow())));
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    // (G3) KNOWN GAP. Which quota buckets are full, and which jobs use them, is learned in the worker's memory (QuotaPressure):
+    // the worker whose request waits holds the bucket's background jobs in the queue; the other worker knows nothing of the
+    // wait and leases them into its slots.
+    [KnownGapPostgreSqlFact("the quota hold (QuotaPressure: full buckets and the jobs that use them) is per worker process: the other worker leases background jobs of a full bucket into its slots; needs the full buckets and learned pairs shared (a table, or read from rate_limit_buckets)")]
+    public async Task G3_ABackgroundJobOfABucketOneWorkerFoundFull_IsHeldByTheOtherWorkerToo()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var seed = await SeedAsync("sw-g3");
+        try
+        {
+            var jobId = await AddJobAsync(seed, seed.JobType, clock, priority: JobPriorityPolicy.Default);
+            var key = $"sw-g3:{seed.ConnectionId:N}";
+            var (pressureA, pressureB) = (new QuotaPressure(), new QuotaPressure());
+            // Both workers ran the job type before; only A has a request waiting for the bucket now.
+            pressureA.Learn(seed.ConnectionId, seed.JobType, [key]);
+            pressureB.Learn(seed.ConnectionId, seed.JobType, [key]);
+            using var waiting = pressureA.BeginWait(key, clock.GetUtcNow() - pressureA.Saturation - TimeSpan.FromSeconds(1));
+            var maximumHold = TimeSpan.FromMinutes(30);
+
+            Assert.Null(await LeaseAsync("a", clock, onlyJobId: jobId, quotaHold: pressureA.Held(clock.GetUtcNow(), maximumHold)));
+            Assert.Null(await LeaseAsync("b", clock, onlyJobId: jobId, quotaHold: pressureB.Held(clock.GetUtcNow(), maximumHold)));
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    // (G4) KNOWN GAP. The headroom a near-limit bucket keeps for foreground work (QuotaAwareWorkSettings.BackgroundShares) is an
+    // in-process bucket in front of the shared one (QuotaLines): each worker lets its background requests use the share, so two
+    // workers' background requests together use the whole bucket and leave a new-order read nothing. The marketplace's limit
+    // itself still holds (ten tokens, ten taken: Q1).
+    [KnownGapPostgreSqlFact("the background headroom of a near-limit bucket (QuotaLines) is per worker process: two workers' background requests use the whole bucket; needs the share counted with the bucket in PostgreSQL or divided by the number of workers")]
+    public async Task G4_BackgroundRequestsOfTwoWorkers_LeaveTheForegroundHeadroomOfABucket()
+    {
+        var key = $"pazarama:sw-g4-{Guid.NewGuid():N}:reads";
+        var settings = new QuotaAwareWorkSettings(true, QuotaAwareWorkSettings.DefaultReleaseAfter, QuotaAwareWorkSettings.DefaultMaximumPark, JobQuotaHold.DefaultHeldAbovePriority, QuotaAwareWorkSettings.DefaultShares);
+        Assert.Equal(0.8, settings.BackgroundShareFor(key));
+        (double Capacity, double TokensPerSecond) bucket = (10, 0.0001);
+        await using var sourceA = NpgsqlDataSource.Create(ConnectionString("a"));
+        await using var sourceB = NpgsqlDataSource.Create(ConnectionString("b"));
+        using var giveUp = new CancellationTokenSource();
+        try
+        {
+            var taken = 0;
+            Task[] Background(NpgsqlDataSource source)
+            {
+                var lines = new QuotaLines { Settings = settings };
+                var limiter = new PostgresSharedRateLimiter(source);
+                var pressure = new QuotaPressure();
+                return [.. Enumerable.Range(0, 8).Select(_ => Task.Run(async () =>
+                {
+                    using var scope = JobQuotaScope.Enter(Guid.NewGuid(), background: true);
+                    try
+                    {
+                        await SharedRateLimits.WaitAsync(limiter, key, bucket, TimeProvider.System, pressure, giveUp.Token, lines);
+                        Interlocked.Increment(ref taken);
+                    }
+                    catch (OperationCanceledException) { }
+                }))];
+            }
+
+            // Worker A's background requests take the share: eight of the ten tokens.
+            var byA = Background(sourceA);
+            await Task.WhenAll(byA).WaitAsync(Wait);
+            Assert.Equal(8, Volatile.Read(ref taken));
+            // Worker B's wait: the two tokens left are the foreground's.
+            var byB = Background(sourceB);
+            var until = DateTime.UtcNow.AddSeconds(3);
+            while (Volatile.Read(ref taken) == 8 && DateTime.UtcNow < until) await Task.Delay(20);
+            giveUp.Cancel();
+            await Task.WhenAll(byB).WaitAsync(Wait);
+
+            Assert.Equal(8, Volatile.Read(ref taken));
+        }
+        finally
+        {
+            giveUp.Cancel();
+            await using var db = fixture.CreateContext();
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_buckets WHERE \"Key\" = {key}");
+        }
+    }
+
+    private async Task<List<IntegrationJob>> JobsAsync(IReadOnlyCollection<Guid> ids)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.IntegrationJobs.AsNoTracking().Where(x => ids.Contains(x.Id)).ToListAsync();
+    }
+
+    private Task<LeasedJob?> LeaseAsync(string process, StepClock clock, Guid? onlyJobId = null, string? onlyJobType = null, JobQuotaHold? quotaHold = null, JobQuotaPark? quotaPark = null) =>
+        WithLeasesAsync(process, clock, leases => leases.TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None,
+            onlyJobType: onlyJobType, onlyJobId: onlyJobId, quotaHold: quotaHold, quotaPark: quotaPark));
+
+    private async Task<T> WithLeasesAsync<T>(string process, StepClock clock, Func<JobLeaseService, Task<T>> action, IInterceptor? interceptor = null)
+    {
+        await using var db = Context(process, clock, interceptor);
+        return await action(JobLeases.For(db, fixture.TokenHasher, clock));
+    }
+
+    // One "process": its own pool (Npgsql pools by connection string), its own context.
+    private static string ConnectionString(string process) =>
+        new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")) { ApplicationName = $"sw-worker-{process}" }.ConnectionString;
+
+    private static AppDbContext Context(string process, TimeProvider clock, IInterceptor? interceptor = null)
+    {
+        var builder = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString(process));
+        if (interceptor is not null) builder.AddInterceptors(interceptor);
+        return new AppDbContext(builder.Options, clock);
+    }
+
+    private sealed record Seed(Guid TenantId, Guid ConnectionId, string JobType);
+
+    // A tenant with one active Trendyol connection; JobType is a type of this test only, so the queue's other jobs never match.
+    private async Task<Seed> SeedAsync(string code)
+    {
+        var tenant = ScheduledPolicyIsolationTests.NewTenant(code);
+        var connection = new PlatformConnection
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            PublicId = Guid.CreateVersion7(),
+            PlatformCode = "TRENDYOL",
+            Environment = "PRODUCTION",
+            DisplayName = "TRENDYOL test",
+            ExternalStoreId = $"{code}-store",
+            Status = "ACTIVE",
+            ApiVersion = "V1"
+        };
+        await using var db = fixture.CreateContext();
+        db.Tenants.Add(tenant);
+        db.PlatformConnections.Add(connection);
+        await db.SaveChangesAsync();
+        return new(tenant.Id, connection.Id, $"SW_TEST_{Guid.NewGuid():N}"[..20].ToUpperInvariant());
+    }
+
+    private async Task<Guid> AddJobAsync(Seed seed, string jobType, StepClock clock, int priority = 1, string? lockGroup = null, bool withConnection = true)
+    {
+        var id = Guid.CreateVersion7();
+        await using var db = fixture.CreateContext();
+        JobEnqueuer.Add(db, new IntegrationJobRequest(seed.TenantId, withConnection ? seed.ConnectionId : null, jobType, "{}", $"sw:{id:N}", "sw-test", clock.GetUtcNow().AddMinutes(-5))
+        {
+            Id = id,
+            Priority = priority,
+            LockGroup = lockGroup
+        });
+        await db.SaveChangesAsync();
+        return id;
+    }
+
+    private async Task CleanupAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.job_attempts WHERE \"TenantId\" = {seed.TenantId}");
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.outbox_events WHERE \"TenantId\" = {seed.TenantId}");
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.jobs WHERE \"TenantId\" = {seed.TenantId}");
+        await db.ExternalEffectRecords.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.connection_backoffs WHERE \"ConnectionId\" = {seed.ConnectionId}");
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.platform_connections WHERE \"TenantId\" = {seed.TenantId}");
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM iam.tenants WHERE \"Id\" = {seed.TenantId}");
+    }
+
+    // Holds the context's first save (inside its transaction when it has one: the rows it read FOR UPDATE stay locked, nothing
+    // is committed) until released.
+    private sealed class PauseBeforeFirstSave : SaveChangesInterceptor
+    {
+        private int fired;
+        public TaskCompletionSource Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref fired, 1) == 0)
+            {
+                Reached.TrySetResult();
+                await Release.Task;
+            }
+            return result;
+        }
+    }
+
+    // Whole seconds: PostgreSQL keeps microseconds, and the tests compare moments read back with the clock's.
+    private sealed class StepClock(DateTimeOffset start) : TimeProvider
+    {
+        private long ticks = start.UtcTicks - (start.UtcTicks % TimeSpan.TicksPerSecond);
+        public void Advance(TimeSpan delta) => Interlocked.Add(ref ticks, delta.Ticks);
+        public override DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref ticks), TimeSpan.Zero);
+    }
+}
+
+// A PostgreSQL test that asserts what a second worker process needs and fails on the current code: skipped with its reason, so
+// the gap stays written down and runnable (MARKETPLACEHUB_RUN_KNOWN_GAPS=1 runs it and shows the failure) without failing the
+// suite. When the gap is closed the test becomes a plain PostgreSqlFact.
+[Xunit.Sdk.TraitDiscoverer(PostgreSqlTraitDiscoverer.TypeName, PostgreSqlTraitDiscoverer.AssemblyName)]
+public sealed class KnownGapPostgreSqlFactAttribute : FactAttribute, Xunit.Sdk.ITraitAttribute
+{
+    public const string RunVariable = "MARKETPLACEHUB_RUN_KNOWN_GAPS";
+
+    public string? Lane { get; set; }
+
+    public KnownGapPostgreSqlFactAttribute(string gap)
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")))
+            Skip = "PostgreSQL integration test requires MARKETPLACEHUB_TEST_CONNECTION pointing to a dedicated test database.";
+        else if (Environment.GetEnvironmentVariable(RunVariable) != "1")
+            Skip = $"KNOWN GAP, second worker: {gap}. {RunVariable}=1 runs the test (it fails until the gap is closed).";
+    }
+}
