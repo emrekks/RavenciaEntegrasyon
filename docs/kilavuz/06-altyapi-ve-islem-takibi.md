@@ -197,7 +197,7 @@ _Son doğrulama: 9 Aralık 2026._
 | `SHIPMENT_ACTION` | Paket İşlemi Gönderme | Yazma | Kullanıcı |
 | `TRENDYOL_COMMON_LABEL` | Kargo Etiketi Oluşturma | Yazma | Kullanıcı |
 | `PRODUCT_SYNC`, `SHOPIFY_/HEPSIBURADA_PRODUCT_SYNC` | Ürün Çekme | Okuma | Kullanıcı (zamanlanmış ürün çekimi kapalı) |
-| `PRODUCT_CREATE` / `PRODUCT_UPDATE` / `PRODUCT_ARCHIVE` | Ürün Oluşturma / Güncelleme / Satışa Kapatma | Yazma | Kullanıcı |
+| `PRODUCT_CREATE` / `PRODUCT_UPDATE` / `PRODUCT_ARCHIVE` | Ürün Oluşturma / Ürün Güncelleme / Ürünü Satışa Kapatma | Yazma | Kullanıcı |
 | `PRODUCT_APPROVAL_RECONCILE` | Ürün Onay Durumu Kontrolü | Okuma | Sistem (gönderilen ürünün ardından) |
 | `LISTING_VERIFY` | Yayın Kontrolü (gece çalışır) | Okuma | Zamanlayıcı (03:00–06:00), Shopify ürün silme webhook'u |
 | `MARKETPLACE_COMPARISON` | Elle Başlatılan Karşılaştırma | Okuma | Kullanıcı (Pazaryeri Karşılaştırması sekmesi; yalnız Sahip ve Yönetici) |
@@ -212,7 +212,7 @@ _Son doğrulama: 9 Aralık 2026._
 | `RETURN_ACTION` | İade Kararı Gönderme | Yazma | Kullanıcı |
 | `EXTERNAL_EFFECT_RECONCILE` | Gönderim Sonucu Doğrulama | Okuma | Sistem (2 dk'da bir süpürme) |
 | `MARKETPLACE_QUESTION_SYNC` | Müşteri Sorularını Çekme | Okuma | Zamanlayıcı |
-| `TRENDYOL_FINANCE_SYNC` / `PAZARAMA_FINANCE_SYNC` / `N11_SETTLEMENT_SYNC` / `HEPSIBURADA_FINANCE_SYNC` | Cari Hesap Ekstresi / Sipariş Finans Hareketleri / Hakediş Kayıtları / Muhasebe Kayıtları Çekme | Okuma | Zamanlayıcı (Cari Hesap ve Masraf Çekimi; yalnız canlı mağaza) |
+| `TRENDYOL_FINANCE_SYNC` / `PAZARAMA_FINANCE_SYNC` / `N11_SETTLEMENT_SYNC` / `HEPSIBURADA_FINANCE_SYNC` | Cari Hesap Ekstresi Çekme / Sipariş Finans Hareketlerini Çekme / Hakediş Kayıtlarını Çekme / Muhasebe Kayıtlarını Çekme | Okuma | Zamanlayıcı (Cari Hesap ve Masraf Çekimi; yalnız canlı mağaza) |
 | `INVOICE_SUBMIT` | Fatura Oluşturma | Yazma | Kullanıcı (sahip/yönetici onayı) |
 | `INVOICE_RECONCILE` / `INVOICE_DOCUMENT_FETCH` | Fatura Durumu Sorgulama / Fatura Belgesi Alma | Okuma | Sistem |
 | `INVOICE_MARKETPLACE_DELIVERY` | Faturayı Pazaryerine İletme | Yazma | Sistem/Kullanıcı (kesimden sonra) |
