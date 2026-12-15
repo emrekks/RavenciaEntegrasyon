@@ -17,13 +17,13 @@
 :is(main .rr.rr-products, .rr-layer) .rr-mx-switchrow { flex: none; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-trigk { margin-right: 6px; color: var(--rr-muted); }
 :is(main .rr.rr-products, .rr-layer) .rr-cr-list { overflow: clip; border: 1px solid var(--rr-line); border-radius: 12px; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-row { display: grid; grid-template-columns: var(--cr-color, 168px) minmax(0, 1fr); align-items: center; gap: 8px 16px; padding: 6px 14px 6px 12px; background: var(--rr-surface); }
+:is(main .rr.rr-products, .rr-layer) .rr-cr-row { display: grid; grid-template-columns: var(--cr-color, 168px) minmax(0, 1fr); align-items: center; gap: 8px 16px; padding: 8px 14px 8px 12px; background: var(--rr-surface); }
 :is(main .rr.rr-products, .rr-layer) .rr-cr-row + .rr-cr-row { border-top: 1px solid var(--rr-line); }
 :is(main .rr.rr-products, .rr-layer) .rr-cr-color { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13px; cursor: pointer; }
 :is(main .rr.rr-products, .rr-layer) .rr-cr-color > b { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-sizes { display: grid; grid-template-columns: repeat(auto-fill, var(--cr-cell, 120px)); justify-content: start; gap: 10px 16px; min-width: 0; }
+:is(main .rr.rr-products, .rr-layer) .rr-cr-sizes { display: grid; grid-template-columns: repeat(auto-fill, var(--cr-cell, 120px)); justify-content: start; gap: 12px 16px; min-width: 0; }
 :is(main .rr.rr-products, .rr-layer) .rr-cr-gap { display: block; height: 36px; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-pair { display: grid; grid-template-columns: calc(var(--cr-label, 30px) + 22px) 88px; align-items: center; gap: 6px; margin: -4px -5px; padding: 3px 4px; border: 1px solid transparent; border-radius: 7px; transition: background-color .12s, border-color .12s; }
+:is(main .rr.rr-products, .rr-layer) .rr-cr-pair { display: grid; grid-template-columns: calc(var(--cr-label, 30px) + 22px) 88px; align-items: center; gap: 6px; margin: -5px; padding: 4px; border: 1px solid transparent; border-radius: 7px; transition: background-color .12s, border-color .12s; }
 :is(main .rr.rr-products, .rr-layer) .rr-cr-bc { grid-column: 1 / -1; min-width: 0; margin-top: -4px; padding: 0 2px; color: var(--rr-muted); font-family: var(--rv-font-mono, ui-monospace, monospace); font-size: 10px; line-height: 12px;
   white-space: nowrap; }
 :is(main .rr.rr-products, .rr-layer) .rr-cr-bc-none { font-family: inherit; font-style: italic; opacity: .8; }
