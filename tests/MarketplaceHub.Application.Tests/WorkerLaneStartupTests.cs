@@ -39,11 +39,11 @@ public sealed class WorkerLaneStartupTests(ITestOutputHelper output)
         var borrowPolls = 0;
         var wakes = 0;
         using var stopping = new CancellationTokenSource();
-        Task Slot(string lane, bool own) => WorkerService.RunSlotAsync(own ? router.SignalFor(lane) : router.BorrowSignalFor(lane),
+        Task Slot(string lane, bool own) => MarketplaceHub.Worker.LaneRuntime.RunSlotAsync(own ? router.SignalFor(lane) : router.BorrowSignalFor(lane),
             token =>
             {
                 Interlocked.Increment(ref wakes);
-                return WorkerService.LeaseThroughPoolAsync(pool, lane, own, async () =>
+                return MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, lane, own, async () =>
                 {
                     Interlocked.Increment(ref polls);
                     if (!own) Interlocked.Increment(ref borrowPolls);

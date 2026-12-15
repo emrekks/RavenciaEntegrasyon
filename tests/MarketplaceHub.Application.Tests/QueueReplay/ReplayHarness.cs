@@ -8,7 +8,7 @@ namespace MarketplaceHub.Application.Tests.QueueReplay;
 // Queue phase 2 (27 Nov 2026, rebuilt after review the same day), the replay harness: a recorded or synthetic job stream is fed
 // to a lane model on a simulated clock over a model of the lease query, and every attempt's start delay is measured. The lane
 // models are the worker's own code, wired as Worker.ExecuteAsync wires them:
-//   flexible   (today's default) the lanes' own and borrowing slots (Worker.RunSlotAsync, Worker.LeaseThroughPoolAsync,
+//   flexible   (today's default) the lanes' own and borrowing slots (MarketplaceHub.Worker.LaneRuntime.RunSlotAsync, MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync,
 //              LaneSlotPool, JobWakeRouter, LaneWakeSignal);
 //   legacy     the same loops without the pool;
 //   dispatcher LaneDispatcher and DispatcherCore over DispatcherLanes.
@@ -238,12 +238,12 @@ internal static class ReplayHarness
                 if (pool is not null)
                     for (var slot = 0; slot < total - slots[lane.Name]; slot++) Loop(lane, borrow, false, bulkhead, null);
             }
-            // The listener's first connection wakes every slot (Worker.RunJobNotificationListenerAsync).
+            // The listener's first connection wakes every slot (LaneWakeLoops.RunJobNotificationListenerAsync).
             router.WakeAll();
         }
 
         private void Loop(WorkerLane lane, LaneWakeSignal signal, bool ownSlot, Application.JobBulkhead? bulkhead, Action? leased) =>
-            _ = MarketplaceHub.Worker.Worker.RunSlotAsync(signal, token => MarketplaceHub.Worker.Worker.LeaseThroughPoolAsync(pool, lane.Name, ownSlot, async () =>
+            _ = MarketplaceHub.Worker.LaneRuntime.RunSlotAsync(signal, token => MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, lane.Name, ownSlot, async () =>
             {
                 await clock.Delay(options.LeaseLatency ?? ReplayClock.DefaultLeaseLatency);
                 if (stopping.IsCancellationRequested) return null;
@@ -254,7 +254,7 @@ internal static class ReplayHarness
 
         public void Due(IReadOnlyCollection<(string JobType, int Priority)> kinds)
         {
-            // Worker.RunDueJobWakeAsync: the lanes are told (flexible) and every slot woken.
+            // LaneWakeLoops.RunDueJobWakeAsync: the lanes are told (flexible) and every slot woken.
             if (pool is not null) router.NoteDue(kinds);
             router.WakeAll();
         }

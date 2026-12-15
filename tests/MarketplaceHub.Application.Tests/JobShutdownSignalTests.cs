@@ -38,7 +38,7 @@ public sealed class JobShutdownSignalTests
         var leases = new RecordingLeases();
         using var stopping = new CancellationTokenSource();
 
-        var run = NewWorker(leases, processor).ExecuteLeasedJobAsync(Job(MarketplaceJobTypes.ShipmentAction), stopping.Token);
+        var run = NewRunner(leases, processor).ExecuteLeasedJobAsync(Job(MarketplaceJobTypes.ShipmentAction), stopping.Token);
         await waiting.Task.WaitAsync(Patience);
         stopping.Cancel();
         await run.WaitAsync(Patience);
@@ -70,7 +70,7 @@ public sealed class JobShutdownSignalTests
         var leases = new RecordingLeases();
         using var stopping = new CancellationTokenSource();
 
-        var run = NewWorker(leases, processor).ExecuteLeasedJobAsync(Job(MarketplaceJobTypes.ShipmentAction), stopping.Token);
+        var run = NewRunner(leases, processor).ExecuteLeasedJobAsync(Job(MarketplaceJobTypes.ShipmentAction), stopping.Token);
         await inFlight.Task.WaitAsync(Patience);
         stopping.Cancel();
         answer.SetResult();
@@ -95,7 +95,7 @@ public sealed class JobShutdownSignalTests
         var leases = new RecordingLeases();
         using var stopping = new CancellationTokenSource();
 
-        var run = NewWorker(leases, processor).ExecuteLeasedJobAsync(Job(MarketplaceJobTypes.N11OrderSync), stopping.Token);
+        var run = NewRunner(leases, processor).ExecuteLeasedJobAsync(Job(MarketplaceJobTypes.N11OrderSync), stopping.Token);
         await waiting.Task.WaitAsync(Patience);
         stopping.Cancel();
         await run.WaitAsync(Patience);
@@ -202,26 +202,26 @@ public sealed class JobShutdownSignalTests
     public void AWriteJobGoesBackToTheQueueOnlyWhenTheShutdownStoppedAQuotaWaitAndItEndsToBeRetried()
     {
         var quotaWait = JobExecutionResult.FromAdapterError(new AdapterError(AdapterErrorClass.RateLimit, "LOCAL_QUOTA_WAIT", "x", 429, TimeSpan.FromSeconds(15), null));
-        Assert.True(WorkerService.ReleasesOnShutdown(leaseHeld: true, cancelledByShutdown: false, quotaWaitStoppedByShutdown: true, quotaWait));
+        Assert.True(MarketplaceHub.Worker.LeasedJobRunner.ReleasesOnShutdown(leaseHeld: true, cancelledByShutdown: false, quotaWaitStoppedByShutdown: true, quotaWait));
         // Its other outcomes are recorded as they are, and so is any outcome when the shutdown stopped nothing.
-        Assert.False(WorkerService.ReleasesOnShutdown(true, false, true, JobExecutionResult.Success()));
-        Assert.False(WorkerService.ReleasesOnShutdown(true, false, true, JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS")));
-        Assert.False(WorkerService.ReleasesOnShutdown(true, false, true, null));
-        Assert.False(WorkerService.ReleasesOnShutdown(true, false, false, quotaWait));
-        Assert.False(WorkerService.ReleasesOnShutdown(false, false, true, quotaWait));
+        Assert.False(MarketplaceHub.Worker.LeasedJobRunner.ReleasesOnShutdown(true, false, true, JobExecutionResult.Success()));
+        Assert.False(MarketplaceHub.Worker.LeasedJobRunner.ReleasesOnShutdown(true, false, true, JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS")));
+        Assert.False(MarketplaceHub.Worker.LeasedJobRunner.ReleasesOnShutdown(true, false, true, null));
+        Assert.False(MarketplaceHub.Worker.LeasedJobRunner.ReleasesOnShutdown(true, false, false, quotaWait));
+        Assert.False(MarketplaceHub.Worker.LeasedJobRunner.ReleasesOnShutdown(false, false, true, quotaWait));
         // A job the shutdown cancelled goes back as before.
-        Assert.True(WorkerService.ReleasesOnShutdown(true, true, false, null));
-        Assert.True(WorkerService.ReleasesOnShutdown(true, true, false, JobExecutionResult.Retry("TRANSIENT_EXECUTION_FAILURE")));
-        Assert.False(WorkerService.ReleasesOnShutdown(true, true, false, JobExecutionResult.Success()));
+        Assert.True(MarketplaceHub.Worker.LeasedJobRunner.ReleasesOnShutdown(true, true, false, null));
+        Assert.True(MarketplaceHub.Worker.LeasedJobRunner.ReleasesOnShutdown(true, true, false, JobExecutionResult.Retry("TRANSIENT_EXECUTION_FAILURE")));
+        Assert.False(MarketplaceHub.Worker.LeasedJobRunner.ReleasesOnShutdown(true, true, false, JobExecutionResult.Success()));
     }
 
-    private static WorkerService NewWorker(RecordingLeases leases, TransportProcessor processor)
+    private static MarketplaceHub.Worker.LeasedJobRunner NewRunner(RecordingLeases leases, TransportProcessor processor)
     {
         var services = new ServiceCollection()
             .AddSingleton<IJobLeaseService>(leases)
             .AddSingleton<IMarketplaceJobProcessor>(processor)
             .BuildServiceProvider();
-        return WorkerGraph.Create(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WorkerService>.Instance, new ConfigurationBuilder().Build(), null!);
+        return WorkerGraph.CreateParts(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WorkerService>.Instance, new ConfigurationBuilder().Build(), null!).Runner;
     }
 
     private static LeasedJob Job(string jobType) => new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), jobType, "{}", "test", "lease-token");

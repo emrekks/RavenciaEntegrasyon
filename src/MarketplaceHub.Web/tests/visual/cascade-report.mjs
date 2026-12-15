@@ -62,8 +62,8 @@ function separate(files, own, other) {
 const separated = (files, a, b) => separate(files, a, b) || separate(files, b, a)
 
 export function analyse(beforeSource, afterSource, { indexHtml = '' } = {}) {
-  const before = collect(beforeSource)
-  const after = collect(afterSource)
+  const before = collect(beforeSource, { indexHtml })
+  const after = collect(afterSource, { indexHtml })
   const { changed, problems: allProblems, added, removed } = compareCascades(before, after)
   const isLive = liveClassTest(afterSource, null, indexHtml)
   const wasLive = liveClassTest(beforeSource, null, indexHtml)

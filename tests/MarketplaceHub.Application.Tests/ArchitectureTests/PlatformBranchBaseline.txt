@@ -128,6 +128,7 @@ src/MarketplaceHub.Infrastructure/Persistence/PazaramaProductPublicationComposer
 src/MarketplaceHub.Infrastructure/Persistence/ProductImportRetryPolicy.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/ProductMarketplaceCodesService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/ProductPublicationComposer.cs|4
+src/MarketplaceHub.Infrastructure/Persistence/ProductUpdateComposer.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/ProductUpdatePreviewService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/PttAvmProductPublicationComposer.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/ReferenceDataService.cs|3
@@ -153,7 +154,7 @@ src/MarketplaceHub.Infrastructure/Persistence/ScheduledOrderPollingCadencePolicy
 src/MarketplaceHub.Infrastructure/Persistence/ShipmentService.ShipmentActions.cs|11
 src/MarketplaceHub.Infrastructure/Persistence/ShipmentService.Shipments.cs|10
 src/MarketplaceHub.Infrastructure/Persistence/ShopifyListingLinkBackfill.cs|1
-src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|17
+src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|15
 src/MarketplaceHub.Infrastructure/Persistence/WebhookRouteLookup.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/WritePermission.cs|28
 src/MarketplaceHub.Worker/Program.cs|1

@@ -181,10 +181,10 @@ public sealed class QueuePhase4ResilienceTests
     {
         var leases = new RecordingLeases();
         var processor = new BlockingProcessor();
-        var worker = NewWorker(leases, processor, new Dictionary<string, string?>());
+        var runner = NewRunner(leases, processor, new Dictionary<string, string?>());
         var delayAsked = new TaskCompletionSource<TimeSpan>(TaskCreationOptions.RunContinuationsAsynchronously);
         var delayEnds = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        worker.ShutdownHandoverDelay = async (delay, token) =>
+        runner.ShutdownHandoverDelay = async (delay, token) =>
         {
             delayAsked.TrySetResult(delay);
             await delayEnds.Task.WaitAsync(token);
@@ -192,7 +192,7 @@ public sealed class QueuePhase4ResilienceTests
         using var stopping = new CancellationTokenSource();
         var job = Job(MarketplaceJobTypes.ProductUpdate);
 
-        var run = worker.ExecuteLeasedJobAsync(job, stopping.Token);
+        var run = runner.ExecuteLeasedJobAsync(job, stopping.Token);
         await processor.Started.Task.WaitAsync(Patience);
         stopping.Cancel();
         Assert.Equal(TimeSpan.FromSeconds(25), await delayAsked.Task.WaitAsync(Patience));
@@ -219,16 +219,16 @@ public sealed class QueuePhase4ResilienceTests
     {
         var leases = new RecordingLeases();
         var processor = new BlockingProcessor();
-        var worker = NewWorker(leases, processor, new Dictionary<string, string?> { [QueueResilienceSettings.ShutdownHandoverKey] = switchOn ? "true" : "false" });
+        var runner = NewRunner(leases, processor, new Dictionary<string, string?> { [QueueResilienceSettings.ShutdownHandoverKey] = switchOn ? "true" : "false" });
         var delays = 0;
-        worker.ShutdownHandoverDelay = (_, _) =>
+        runner.ShutdownHandoverDelay = (_, _) =>
         {
             Interlocked.Increment(ref delays);
             return Task.CompletedTask;
         };
         using var stopping = new CancellationTokenSource();
 
-        var run = worker.ExecuteLeasedJobAsync(Job(jobType), stopping.Token);
+        var run = runner.ExecuteLeasedJobAsync(Job(jobType), stopping.Token);
         await processor.Started.Task.WaitAsync(Patience);
         stopping.Cancel();
         processor.Finish.SetResult();
@@ -340,14 +340,14 @@ public sealed class QueuePhase4ResilienceTests
         throw new InvalidOperationException("MarketplaceHub.sln not found above the test output.");
     }
 
-    private static WorkerService NewWorker(RecordingLeases leases, BlockingProcessor processor, Dictionary<string, string?> settings)
+    private static MarketplaceHub.Worker.LeasedJobRunner NewRunner(RecordingLeases leases, BlockingProcessor processor, Dictionary<string, string?> settings)
     {
         var services = new ServiceCollection()
             .AddSingleton<IJobLeaseService>(leases)
             .AddSingleton<IMarketplaceJobProcessor>(processor)
             .AddSingleton<IInvoicingJobProcessor>(processor)
             .BuildServiceProvider();
-        return WorkerGraph.Create(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WorkerService>.Instance, new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), null!);
+        return WorkerGraph.CreateParts(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WorkerService>.Instance, new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), null!).Runner;
     }
 
     private static LeasedJob Job(string jobType) => new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), jobType, "{}", "test", "lease-token");
