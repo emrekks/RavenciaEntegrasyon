@@ -40,9 +40,14 @@ public static class StockResendPolicy
     // jobs and no other request's.
     public const string DedupPrefix = "stock-resend:";
 
-    public static string DedupKey(string requestHash, Guid connectionId) => $"{DedupPrefix}{requestHash}:{connectionId:N}";
+    // "Stok ve Fiyat" (owner, 15 Dec 2026): a request that sends the price too has keys of its own, so a stock-only request
+    // with the same Idempotency-Key never answers for it (nor the other way round). Every key keeps DedupPrefix, so the
+    // open-job check sees both kinds.
+    public const string PricePart = "price:";
 
-    public static string RequestPrefix(string requestHash) => $"{DedupPrefix}{requestHash}:";
+    public static string DedupKey(string requestHash, Guid connectionId, bool includePrice = false) => $"{RequestPrefix(requestHash, includePrice)}{connectionId:N}";
+
+    public static string RequestPrefix(string requestHash, bool includePrice = false) => $"{DedupPrefix}{(includePrice ? PricePart : "")}{requestHash}:";
 
     public static string TooManyModelsMessage(int models) =>
         $"Seçimde {models} model var; bir seferde en fazla {MaxModels} modelin stoğu yeniden gönderilir. Tüm ürünler için gönderim ayrı bir karardır.";
@@ -71,6 +76,12 @@ public static class StockResendPolicy
         return others + PttAvmPriceNote;
     }
 
+    // "Stok ve Fiyat": every marketplace written takes the price in force with the stock, as a due stock send of the same
+    // offer would (owner rule of 18 Nov 2026: Özel Fiyat, else the saved panel price); the composer's own exceptions stay.
+    public const string WithPriceNote = "Stokla birlikte geçerli fiyat da gönderilir (Özel Fiyat varsa o, yoksa panel fiyatı). "
+        + "Trendyol'un reddettiği fiyat yeniden gönderilmez, yalnız stok gider; fiyatı olmayan varyantın yalnız stoğu gider.";
+    public const string ConnectionNotFoundMessage = "Bağlantı bulunamadı; gönderilmedi.";
+
     private static string Join(IReadOnlyList<string> names) => names.Count < 2 ? string.Concat(names) : $"{string.Join(", ", names.Take(names.Count - 1))} ve {names[^1]}";
 }
 
@@ -85,9 +96,14 @@ public static class StockResendRowStates
 
 // AcknowledgeRideAlong: the owner ticked that the PTT AVM product may carry the cards he did not select that the window
 // listed; without it such a PTT AVM product is not sent.
-public sealed record StockResendRequest(IReadOnlyList<Guid>? ProductIds, bool AcknowledgeRideAlong = false);
+// IncludePrice ("Stok ve Fiyat", owner 15 Dec 2026): the resent stock carries the price in force on every marketplace (false:
+// the stock alone, as before). There is no price-only choice: n11, Pazarama and PTT AVM take price and stock together, and
+// a Trendyol line cannot be forced with the price alone. ConnectionIds: the marketplaces chosen in the window (null or
+// empty: every eligible one, as before); a chosen one that is not the tenant's or not eligible is refused with its reason.
+public sealed record StockResendRequest(IReadOnlyList<Guid>? ProductIds, bool AcknowledgeRideAlong = false, bool IncludePrice = false, IReadOnlyList<Guid>? ConnectionIds = null);
 
-// SalePrice/ListPrice: the price the request writes (PTT AVM only; null where no price goes). LastSent*: what the
+// SalePrice/ListPrice: the price the request writes (PTT AVM, or every marketplace with IncludePrice; null where no price
+// goes). PriceNote: why a sent line carries no price (a Trendyol price refusal, no price in force). LastSent*: what the
 // marketplace last confirmed. CardStatus: the colour card's status (ARCHIVED is sent too, as the automatic path does).
 public sealed record StockResendVariantRow(
     Guid VariantId,
@@ -103,7 +119,8 @@ public sealed record StockResendVariantRow(
     decimal? ListPrice = null,
     decimal? LastSentSalePrice = null,
     decimal? LastSentListPrice = null,
-    string? CardStatus = null);
+    string? CardStatus = null,
+    string? PriceNote = null);
 
 // A card the owner did not select that goes with a selected one because PTT AVM keeps both as one product.
 public sealed record StockResendRideAlongCard(Guid ProductId, string Title, string? BrandName, bool OtherBrand, string? CardStatus, IReadOnlyList<StockResendVariantRow> Variants);
@@ -119,7 +136,8 @@ public sealed record StockResendConnectionPreview(
     string? PriceNote,
     int SendCount,
     IReadOnlyList<StockResendVariantRow> Variants,
-    IReadOnlyList<StockResendRideAlongCard>? RideAlong = null);
+    IReadOnlyList<StockResendRideAlongCard>? RideAlong = null,
+    int PriceCount = 0);
 
 public sealed record StockResendPreview(
     int ModelCount,
@@ -129,7 +147,8 @@ public sealed record StockResendPreview(
     string Warning,
     string PriceNote,
     IReadOnlyList<StockResendConnectionPreview> Connections,
-    bool RequiresRideAlongAcknowledgement = false);
+    bool RequiresRideAlongAcknowledgement = false,
+    bool IncludePrice = false);
 
 public sealed record StockResendQueuedJob(Guid ConnectionId, string PlatformCode, string DisplayName, Guid JobId, int LineCount);
 

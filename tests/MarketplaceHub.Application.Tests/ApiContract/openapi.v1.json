@@ -53332,7 +53332,8 @@
           "displayName",
           "eligible",
           "sendCount",
-          "variants"
+          "variants",
+          "priceCount"
         ],
         "type": "object",
         "properties": {
@@ -53379,6 +53380,11 @@
             "items": {
               "$ref": "#/components/schemas/StockResendRideAlongCard"
             }
+          },
+          "priceCount": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -53391,7 +53397,8 @@
           "warning",
           "priceNote",
           "connections",
-          "requiresRideAlongAcknowledgement"
+          "requiresRideAlongAcknowledgement",
+          "includePrice"
         ],
         "type": "object",
         "properties": {
@@ -53424,6 +53431,10 @@
             }
           },
           "requiresRideAlongAcknowledgement": {
+            "type": "boolean",
+            "default": false
+          },
+          "includePrice": {
             "type": "boolean",
             "default": false
           }
@@ -53505,6 +53516,20 @@
           "acknowledgeRideAlong": {
             "type": "boolean",
             "default": false
+          },
+          "includePrice": {
+            "type": "boolean",
+            "default": false
+          },
+          "connectionIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -53656,6 +53681,12 @@
             "format": "double"
           },
           "cardStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "priceNote": {
             "type": [
               "null",
               "string"
