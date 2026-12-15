@@ -7,7 +7,7 @@ namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 
 // ARC-002 (audit 6 Dec 2026, big job 7 phase F0): the hidden steps of AppDbContext.SaveChangesAsync are one named, ordered list
 // (SaveHooks.Pipeline). This pins it: the list itself (a literal here, so a step added, removed or moved fails until this
-// file and the table in docs/ISLEYIS-KILAVUZU.md are changed with it), the method (it calls exactly those steps, in that
+// file and the table in docs/ISLEYIS-KILAVUZU.md (section 6.11, docs/kilavuz/) are changed with it), the method (it calls exactly those steps, in that
 // order), the entity types the list says trigger them (the same types HookedTableBulkWriteArchitectureTests derives from the
 // hooks' source: a hook that starts reading a new type fails here until it is named), and the guide's table.
 public sealed class SaveHooksArchitectureTests
@@ -120,9 +120,10 @@ public sealed class SaveHooksArchitectureTests
     [Fact]
     public void The_guide_has_a_row_for_every_step()
     {
-        var guide = File.ReadAllText(Path.Combine(TestRepository.Root(), "docs", "ISLEYIS-KILAVUZU.md"));
+        // The table stands in section 6.11 (Kayıt kancaları) of the guide, whichever chapter file holds it.
+        var guide = GuideDocument.Section("6.11");
         var missing = SaveHooks.Pipeline.Where(x => !guide.Contains($"| `{x.Name}` |", StringComparison.Ordinal)).Select(x => x.Name).ToList();
-        Assert.True(missing.Count == 0, $"docs/ISLEYIS-KILAVUZU.md has no row (| `Step` |) for: {string.Join(", ", missing)}");
+        Assert.True(missing.Count == 0, $"{GuideDocument.PartOf("6.11")} (section 6.11) has no row (| `Step` |) for: {string.Join(", ", missing)}");
     }
 
     // The timing: one histogram, one tag, the step's name; no listener, no cost.

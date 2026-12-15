@@ -837,7 +837,7 @@ yama dışında, depodadır; tek kopyada çıktıları eskisiyle aynıdır (`tes
 - **Sahip adımı:** sunucudaki `ravencia-ro` kopyası root'a aittir ve deploy'la değişmez; yeni betik yalnız sunucuda
   `ubuntu` olarak `bash deploy/scripts/install-readonly-access.sh` ile (anahtar vermeden) kurulur. Kurulana dek eski
   betik çalışır, hiçbir şey bozulmaz.
-- Yama uygulanınca düzeltilecek kalan belgeler: `CLAUDE.md` (Live satırı) ve `docs/ISLEYIS-KILAVUZU.md` (konteyner
+- Yama uygulanınca düzeltilecek kalan belgeler: `CLAUDE.md` (Live satırı) ve `docs/ISLEYIS-KILAVUZU.md` (bölüm 6.1, `docs/kilavuz/`; konteyner
   tablosu) `-1` adını anar; ad ancak o zaman değişir.
 
 Yamanın dışında kalan ve değişmesi gerekmeyenler:

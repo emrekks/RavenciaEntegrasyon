@@ -1,0 +1,586 @@
+[İşleyiş Kılavuzu](../ISLEYIS-KILAVUZU.md) › Bölüm 6
+
+# 6. Altyapı, Arka Plan İşleri ve İşlem Takibi
+
+## 6.1 Bileşenler
+_Son doğrulama: 9 Aralık 2026._
+
+| Bileşen | Ne yapar | Kaynak |
+|---|---|---|
+| **Sunucu** | Hostinger KVM 4, `187.126.24.163`, gece gündüz açık. Kök disk 193 GB (canlı: %15 dolu, 8 Aralık 2026 `/prod-logs host`). | canlı |
+| **Caddy** (`marketplacehub-caddy-1`) | HTTPS ucu (`panel.ravencia.com`), TLS, sıkıştırma, güvenlik başlıkları. `/health/live` herkese açık; `/health/ready` ve `/health/queues` yalnız sunucunun kendi ağından. Webhook ve herkese açık fatura bağlantıları erişim günlüğüne yazılmaz. | `deploy/caddy/Caddyfile.production` › `@webhook`, `@public_documents`, `@health_private_only` |
+| **API** (`marketplacehub-api-1`) | Panelin arka ucu; webhook alır; ekranları anında yeniler (SignalR); saatlik kalıntı temizliği burada çalışır. | `OperationsRealtimeBroadcaster.cs` › `OperationsRealtimeBroadcaster`; `PurgedFileRetentionService.cs` › `PurgedFileRetentionService` |
+| **Worker** (`marketplacehub-worker-1`) | İşleri kiralar ve çalıştırır; zamanlayıcı, kira toplayıcı, saklama döngüleri (zamanlayıcı ve bakım döngüleri yalnız zamanlayıcı liderinde, aşağıya bakın). | `Worker.cs` › `ExecuteAsync`, `AddSupportLoops`; `Worker.Scheduler.cs` › `AddSchedulerLoops` |
+| **PostgreSQL 18.6** (`marketplacehub-postgres-1`) | Tek veritabanı; en çok 150 bağlantı. İş kilitleri ve kota kovaları da burada. | `deploy/compose/compose.yaml` › `postgres` servisi, `max_connections=150` |
+| **migrate** / **backup** | Her deploy'da bir kez çalışan şema göçü konteyneri; yalnız yedek alırken çalışan konteyner. | `deploy/scripts/fast-deploy.sh` › `migrate`; `deploy/compose/compose.yaml` › `migrate` ve `backup` servisleri |
+
+Kaynak sınırları: API ve Worker 1,5 GB bellek / 2 CPU; PostgreSQL 6 GB / 3 CPU. Konteynerler kendiliğinden yeniden başlar.
+Worker'ın veritabanı kalp atışı 120 sn'den eski kalırsa Worker kendini durdurur ve Docker yeniden başlatır; bu bilinçli bir
+kendini kurtarmadır (`LaneRuntime.cs` › `RunHealthWatchdogAsync`; eşik `Worker:HealthStaleAfterSeconds`, varsayılan 120).
+
+**Zamanlayıcı liderliği** (9 Aralık 2026, tek worker'da davranış değişmez): aynı veritabanına birden çok worker bağlanırsa
+zamanlayıcıyı ve bakım döngülerini (iş üretimi, politika bakımı, iş/sorun saklama, sorun eşitleme, webhook bakımı, şerit bekleme
+alarmı, dış etki süpürmesi, iş hata alarmı, model taraması, iade kartı ve garanti onarımı, açılış toparlaması) yalnız bir worker
+çalıştırır: PostgreSQL oturum düzeyi advisory kilidini (`SchedulerLeadership.cs` › `SchedulerLeadership`, `LockKey`) tutan lider.
+Diğerleri yalnız iş kiralar ve çalıştırır (kiralama, kira toplayıcı, bildirim dinleyicisi, vadesi gelen iş uyandırma, sağlık
+bekçisi her worker'da kalır) ve kilidi `Worker:Leadership:RetrySeconds` (varsayılan 5 sn) aralıkla dener. Tek worker'da kilit hep
+boştur, o worker hep liderdir ve eskisi gibi çalışır.
+- Kilit havuzdan alınmayan, ayrı bir bağlantıdadır (`Pooling=false`, `application_name=marketplacehub-scheduler-leader`); bağlantı
+  kapanınca, süreç ölünce ya da `pg_terminate_backend` ile öldürülünce sunucu kilidi kendiliğinden düşürür. Bağlantı ek olarak
+  havuz dışıdır: Worker'ın bağlantı toplamına +1 ekler (kilidi tutmayan worker da kilidi denemek için bir bağlantı açık tutar).
+- Lider kilidi her `Worker:Leadership:CheckSeconds` (varsayılan 5 sn) bir `pg_locks` sorgusuyla doğrular. Kilit düşmüş çıkarsa ya da
+  bağlantı kopmuşsa (sunucu kilidi o zaman zaten düşürmüştür) lider hemen bırakılır. Bağlantı açıkken sorgu hata verir ya da zaman
+  aşımına uğrarsa lider kalır; art arda 3. hata bırakır (tek bir takılma 12 döngüyü baştan başlatmaz). Bir lider döngü hata ile
+  biterse de bırakılır. Bırakınca döngüler iptal edilir, bağlantı atılır, aynı worker (ya da bir diğeri) kilidi yeniden dener;
+  art arda kayıplarda bekleme ikiye katlanır (`RetrySeconds` × 2, 4, ... en çok `Worker:Leadership:MaxBackoffSeconds`, varsayılan
+  60 sn) ve `StableSeconds` (60 sn) sürmüş bir liderlikten sonra başa döner. Yeniden lider olan worker döngüleri yeniden başlatır ama
+  zamanlamaları korunur (`PeriodicMemory.cs` › `PeriodicMemory`: son geçiş süreç içi bellekte tutulur; 30 dakikada bir koşan döngünün
+  sayacı sıfırlanmaz, günlük iş hemen yeniden tetiklenmez; süreç yeniden başlarsa bellek sıfırlanır, eskisi gibi). Süre aşımına
+  uğramayan bir döngü yüzünden yeniden liderlik engellenmez (`Worker:Leadership:StopGraceSeconds`, varsayılan 20 sn sonra bırakılır).
+  Veritabanına hiç ulaşılamıyorsa her deneme kısa sürer ve her `RetrySeconds`'ta tekrarlanır; zamanlama hiçbir yolda kalıcı olarak
+  durmaz. Bir döngü hiç başlatılamazsa (okuyamadığı bir ayar: yapılandırma hatası) worker eskisi gibi hata ile durur (`SchedulerLeaderLoops.cs` ›
+  `RunSchedulerLeadershipAsync`): sonsuz yeniden deneme yerine açılışta görünür hata tercih edildi.
+- Açılış toparlaması (süresi dolan kiraları toplama, politika bakımı, ilk zamanlama turu) lider olan worker'ındır; lider olmayan
+  worker açılışta atlar ve kilidi devraldığında bir kez yapar. Kapanışta lider kilidi kendisi bırakır (`pg_advisory_unlock`).
+- Kilit çift üretimi azaltır, imkânsız kılmaz: eski lider kaybını ancak bir sonraki denetimde (en çok `CheckSeconds`) fark eder,
+  o sürede iki worker zamanlayabilir. Asıl güvence iş tekrar anahtarlarıdır (`IX_jobs_TenantId_JobType_JobDedupKey`,
+  `ScheduledJobProducer.cs` › `SaveQueuedJobsAsync`); kilidin asıl koruduğu, anahtarı zaman damgalı ya da hiç anahtarı olmayan
+  işlerdir (bağlantı yeniden testi ve otomatik toparlama: `ScheduledJobProducer.cs` › `RetestFailedOperationalConnectionsAsync`;
+  saklama, uyarı ve onarım döngüleri).
+- İzleme: günlük `Scheduler leadership acquired after N s without a leader` / `lost: <neden>` / `released`; ölçümler
+  `marketplacehub.scheduler.is_leader` (1 ise bu worker lider), `marketplacehub.scheduler.leadership.changes` (olay: acquired,
+  lost, released), `marketplacehub.scheduler.leaderless` (lidersiz geçen süre, kilidi devralan worker'ın gördüğü) ve
+  `marketplacehub.scheduler.lock_held_elsewhere` (kilidi başka bir oturum tutarken bu worker'ın reddedildiği süre, sn; 0 = reddedilmiyor).
+  60 sn'den uzun lidersiz kalan worker `The scheduler has had no leader for N s` uyarısını dakikada en çok bir kez yazar. Kilidi başka
+  oturum `Worker:Leadership:HeldWarnMinutes` (varsayılan 2) dakikadır tutuyorsa `Scheduler lock held elsewhere for N min` uyarısı
+  dakikada en çok bir kez yazılır: tek worker'lı canlıda bu, kilidi tutan hayalet oturumu (kaybolmuş lider, unutulmuş psql) gösterir;
+  ikinci worker eklendiğinde takipçide sürekli görünmesi normaldir. Canlıda doğrulama:
+  `SELECT pid, application_name FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND ((l.classid::bigint << 32) | l.objid::bigint) = 5933021107547620437` tek satır döner.
+- Kapatma: `Worker:Leadership:Enabled=false` her worker'a döngüleri kilitsiz verir (eski davranış). PostgreSQL olmayan bir veritabanında
+  kilit alınamaz, worker döngüleri kilitsiz çalıştırır. İkinci worker'ın compose'a eklenmesi (bağlantı havuzu ve yuva bölüşümü)
+  bu fazda yapılmadı.
+- Bilinen sınır: lider yaşıyor ve kilidi tutuyor ama bir döngüsü takılmışsa (iptal edilmez, ilerlemez) kilit bunu görmez; bir ilerleme
+  nabzı F2'den (ikinci worker) önce yapılacak iştir. Şerit bekleme alarmının sayacı (`LaneWaitAlarm`) liderlik değişince sıfırlanır.
+
+## 6.2 Deploy ve ship akışı
+_Son doğrulama: 9 Aralık 2026._
+
+Sıra: **commit → `codex/<konu>` dalı → Validate yeşil → `main` → Deploy → sunucuda fast-deploy → canlı.**
+
+1. **Ship betiği** (`.claude/skills/ship/ship.sh`): commit'i `codex/<konu>`'ya iter, Validate'i bekler, `main`'i yalnız
+   `git merge-base --is-ancestor origin/main <sha>` doğruysa ileri sarar. Bütün çalışma ağaçları için tek kilit (60 dakikadan
+   eski kilit devralınır). Force-push yok.
+2. **Validate** (`.github/workflows/ci.yml`): `main` ve `codex/**` itişlerinde (ayrıca pull request'te); işler: plan, ops, backend-format,
+   backend-build, backend, backend-postgres, nuget-cache, image-app, image-edge, frontend, ui-layout (zorunlu), ui-design (bilgilendirici), gate.
+3. **Deploy** (`.github/workflows/deploy.yml`): yalnız `main`'in yeşil Validate'inden sonra (ya da elle). Aynı anda tek
+   deploy. Sunucuya yalnız sha gönderir; sonunda dışarıdan `/health/live` dener.
+4. **Sunucu girişi** (`deploy/scripts/ci-entrypoint.sh`): sha `origin/main` üzerinde değilse reddeder; son başarılı deploy bu
+   sha'yı zaten içeriyorsa bir şey yapmaz; geri alınmış ("hold") sha'yı ve atalarını deploy etmez.
+5. **fast-deploy.sh**: imajlar sunucuda (`nice`/`ionice` altında, isteğe bağlı cgroup sınırıyla) derlenir → **taze, doğrulanmış yedek** alınır → şema göçü değiştiyse yeni göç yedekten
+   açılmış geçici kopyada **prova edilir** (20 dk; başarısızsa canlıya dokunulmaz, eski sürüm hizmete devam eder; disk %80
+   üstündeyse durur; neden geçici idiyse `gh workflow run deploy.yml --ref main` aynı sha'yı yeniden dener, göç hatalıysa
+   düzeltme commit'i gelir) → göç canlıda
+   çalışır (eski API/Worker hizmete devam eder) → yeni api/worker/caddy başlatılır ve doğrulanır → açılmazsa ve göç
+   değişmediyse **önceki imajlara otomatik dönülür**, sha "hold" olur, alarm gider → son üç sürümün imajı tutulur → panel alarm
+   ayarları sunucuyla eşitlenir (`deploy/scripts/fast-deploy.sh`, baştan sona).
+6. **Canlı sayılma**: api, worker ve caddy'nin aynı sha'yı gösterdiği doğrulanmadan "canlı" denmez.
+
+Son migration bu belgede tutulmaz (her yayında değişir): `src/MarketplaceHub.Infrastructure/Persistence/Migrations` klasöründeki en yeni dosya; canlıda `public."__EFMigrationsHistory"` aynı listeyi tutar. Geçmiş tablolarının saklama
+varsayılanları `docs/SAKLAMA-SURELERI.md`'dedir.
+
+Deploy anında sağlık izleme bir tur "Unhealthy (run 1)" yazabilir; alarm ancak iki ardışık başarısız turdan sonra gider.
+
+## 6.3 İş kuyruğu (`integration.jobs`)
+_Son doğrulama: 9 Aralık 2026._
+
+Her işin yönü: **Okuma** (platformdan okur), **Yazma** (platforma gönderir), **Bildirim** (platform itti), **Panel İçi**
+(dışarıya çağrı yok) (`job-presentation.ts` › `JobDirection`).
+
+**Durumlar** (`OperationalModels.cs` › `JobStatus`). Her durumun **tek adı** vardır; rozet, Durum süzgeci, ürün yayın iş penceresi ve
+bağlantı akış penceresinin sayıları aynı adı yazar (`job-status-labels.ts` › `jobStatusLabels`). Listede ayrıca bir de
+**Devam Ediyor** (`CONTINUING`) adı geçer: uzun bir işin bir dilimi bitip birkaç saniye içinde devam edecekse (`RETRY_SCHEDULED` +
+`SLICE_CONTINUES`) sayım ve süzgeç onu Çalışıyor sayar; veritabanında ayrı bir durum değildir:
+
+| Ekranda (rozet, süzgeç, pencereler) | Sabit | Anlamı |
+|---|---|---|
+| Bekliyor | `PENDING` | Kuyrukta; zamanı gelince bir Worker yuvası kiralar. |
+| Çalışıyor | `LEASED` | Bir Worker kiraladı; kira 2 dk, 30 sn'de bir yenilenir (`JobRetryPolicy.cs` › `DefaultLeaseDuration`, `HeartbeatInterval`). |
+| Yeniden Denenecek | `RETRY_SCHEDULED` | Hata, erteleme ya da bekleme kontrolü sonrası belirli zamanda yeniden çalışacak. |
+| Engellendi | `BLOCKED` | Kalıcı ret (yetki, doğrulama, yazma kapalı); kendiliğinden denenmez. |
+| İnceleme Bekliyor | `MANUAL_REVIEW` | Sonuç belirsiz ya da beklenmeyen veri; insan kararı gerekir. |
+| Başarılı | `SUCCEEDED` | Bitti ("yapılacak bir şey yoktu" notuyla da olabilir). |
+| Deneme Limiti Doldu | `DEAD` | Deneme hakkı bitti ya da açıkça ölü işaretlendi (eskiden bazı yerlerde "Hata" ya da "Ölen İş" yazılırdı; çiplerde Hata sayılır). |
+| İptal Edildi | `CANCELLED` | Kullanıcı iptal etti. |
+
+Durum çipleri: **Başarılı**, **Çalışıyor** (Çalışıyor + Devam Ediyor), **Bekliyor** (Bekliyor + Yeniden Denenecek), **Hata** (Engellendi +
+İnceleme Bekliyor + Deneme Limiti Doldu; "görüldü" işaretlenenler Hata sayısına girmez, yanında ayrı yazılır), **İptal** (`job-status-summary.ts` › `jobStatusChip`; çipler `operations/pages.tsx` › `statusChipProps`). Deneme satırında ayrıca "bekliyor" sonucu vardır:
+pazaryeri kabul ettiği işi hâlâ işliyor; panelde "Kontrol Edildi · İşleniyor / Onay Bekleniyor" (`job-waiting.ts` › `jobAttemptResultLabel`).
+
+**Deneme ve bekleme** (`JobRetryPolicy.cs` › `JobRetryPolicy`; `JobContracts.cs` › `FromAdapterError`; `JobLeaseService.cs` › `CompleteAsync`):
+
+- Varsayılan **en çok 6 deneme**; aralar 5 sn, 15 sn, 1 dk, 2 dk, 5 dk; her aralığa işin numarasından türeyen bir yayılma eklenir
+  (ilk yeniden deneme 3–6 sn; sonrakiler aralığın 1–2 katı, en çok 3 dk fazla; `JobRetryPolicy.cs` › `WideDelay`).
+- Pazaryeri "şu kadar bekle" (Retry-After) dediyse en çok 15 dakikaya kadar uyulur (`JobContracts.cs` › `MaximumRemoteWait`).
+- Fatura iletimi ayrı takvim: 30 sn, 2 dk, 10 dk, 30 dk.
+- Hata sınıfına göre: **kota (429)** → hak yenmez, bağlantı + kilit grubu birlikte bekletilir; **ağ / sunucu hatası** → normal
+  yeniden deneme; **iç hata / sözleşme ihlali** → İnceleme Bekliyor; **kimlik reddi** → Engellendi + bağlantının aynı
+  gruptaki işleri 5 dk bekletilir; diğerleri → Engellendi.
+- **Erteleme** (kilit dolu vb.): hak geri verilir; 24 saatten uzun ertelenen iş hakkını geri alamaz.
+- **Dilim** (uzun iş bir parçayı bitirdi): hak geri verilir, ~2 sn sonra devam eder.
+- **Bekleme kontrolü** (pazaryeri hâlâ işliyor): iş 1 günden gençse (ürün onayında 8 gün) hak yenmez.
+- **Yazma çakışması**: aynı kayda eşzamanlı güncelleme ilk 3 kez hak yemeden ertelenir (`JobConflictPolicy.cs` › `DeferredVersionConflicts`); aynı kaydın birlikte eklenmesi
+  (tekrarlanan anahtar) 2 kez yeniden denenir, sonra İnceleme Bekliyor olur (`JobConflictPolicy.cs` › `DuplicateInsertRetries`).
+- Hak bitince durum Deneme Limiti Doldu olur (hata kodu `MAX_ATTEMPTS_EXHAUSTED`; Hata çipinde sayılır).
+
+**Kira ve kira toplayıcı**: kiralama tek sorgudur; öncelik sırası, aynı bağlantı + kilit grubunda çalışan iş yoksa, bağlantının
+kota beklemesi bitmişse ve **Paneli Tamamen Sıfırla** sürmüyorsa (sürerken hesabın başka hiçbir işi başlamaz,
+`JobLeaseService.cs` › `TryLeaseAsync`). Aynı öncelikte daha az işi çalışan hesap öne geçer. Kira toplayıcı 30 sn'de bir süresi geçmiş
+kiraları geri alır (`LEASE_EXPIRED`; `LaneRuntime.cs` › `RunLeaseReaperAsync`). Bir işin kirası art arda 3 turda geri
+alınamazsa (o satırda toplayıcının kendisi hata verirse) iş yeniden çalıştırılmadan durdurulur (Deneme Limiti Doldu, hata kodu
+`LEASE_REAP_FAILED`); Sorunlar listesinde ve zilde görünür, gerekirse İşlem Takibi'nden yeniden başlatılır
+(`JobLeaseService.cs` › `RetireUnreapableAsync`). İş tipi zaman aşımları: ürün kataloğu okumaları 180 dk (kod varsayılanı 60, Worker ayarında 180), paket fatura kontrolü 15 dk,
+Trendyol kargo bilgisi 30 dk, Trendyol açık sipariş durumu taraması 20 dk, diğer sipariş okumaları 10 dk, geri kalanı 60 dk (`JobTypeRegistry.cs` › `TimeoutOf`). Worker kapanırken
+(deploy) **yazma işleri** yarıda kesilmez (`JobTypeRegistry.cs` › `WritingJobTypes`).
+
+**Şeritler ve öncelik** (`WorkerLanes.cs` › `WorkerLanes`; `JobPriorityPolicy.cs` › `JobPriorityPolicy`). Aşağıdaki şerit tablosu `flexible`
+modelinindir (önceki 11 şerit, geri dönüş modeli); çalışan model 28 Kas 2026'dan beri `dispatcher`'dır, şeritleri 6.10'da. Öncelik küçük olan önce — kullanıcı eylemi
+−3, toplu kullanıcı işi −2, ilk veri çekimi −1, anlık 0, yazmalar 1, etkileşimli 2, varsayılan 3, mutabakat 4, katalog 5,
+kurtarma 6.
+
+| Şerit | Yuva | Ne alır |
+|---|---|---|
+| user | 2 | Kullanıcının beklediği işler (öncelik ≤ −2) |
+| initial-data-sync | 3 | İlk veri çekimi (bağlantı başına kilit grubu sırayı korur) |
+| order-status | 1 | Trendyol/Shopify açık sipariş durumu |
+| returns-read | 2 | İade okumaları |
+| product-catalog | 3 | Ürün/katalog okumaları, Yayın Kontrolü (gece çalışır) |
+| hepsiburada-status, hepsiburada-orders, pazarama-orders, pttavm-orders | 1'er | O pazaryerinin sipariş akışları |
+| hot | 3 | Öncelik 0–2 diğer işler (webhook, yeni sipariş, yazmalar) |
+| background | 2 | Öncelik ≥3 diğer işler |
+
+Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk çekim 1→3). Yeni iş eklenince boştaki şeritler hemen uyanır (`LaneWakeLoops.cs` › `RunJobNotificationListenerAsync`).
+
+**Elle müdahale** (İşlem Takibi › iş ayrıntısı; yalnız Sahip ve Yönetici görür ve yapabilir; `operations/pages.tsx` › `elevated`):
+
+- **Manuel Yeniden Dene**: yalnız Engellendi, İnceleme Bekliyor, Deneme Limiti Doldu durumunda; **bir** ek hak verir. Fatura işlerinde
+  faturanın durumu güvenli değilse reddedilir (`JobOperationsService.cs` › `RetryAsync`). Veri silen işler (`PANEL_FACTORY_RESET`,
+  `CONNECTION_FULL_RESET`; `JobTypeRegistry.DestructiveJobTypes`) için düğme yoktur ve sunucu 409
+  `JOB_RETRY_NEEDS_CONFIRMATION` verir: yeni sıfırlama onay ve parolayla kendi ekranından başlatılır (IND-004).
+- **İptal Et** (çalışan işte **Durdur**): Başarılı, Deneme Limiti Doldu, İptal Edildi dışındaki her durumda (`JobOperationsService.cs` › `CancelAsync`).
+
+**Saklama** (Worker saatte bir; `JobRetentionService.cs` › `JobRetentionService`): zamanlanmış, doğrulama (`effect-reconcile`) ve elle başlatılan
+okumalar başarılı ya da iptalse 14 gün; webhook işleri ve diğerleri 30 gün; dış etki koruyan işler (ürün oluşturma, fiyat-stok, paket/iade işlemi, fatura kes/ilet/
+iptal) **silinmez** (tekrar gönderimi önleyen anahtar budur); sürüm taşıyan stok/fiyat işleri 90 gün; webhook gelen kutusu
+işlenmiş 30 gün, en geç 90 gün; kota kullanım satırları 30 gün (`JobRetentionService.cs` › `RateLimitUsageRetention`). Sorun sayaçlarının hâlâ saydığı
+(görüldü işaretlenmemiş, sonradan başarıyla kapanmamış) hatalı iş yaşına bakılmadan silinmez. (canlı, 12 Kas: 1074 Tamamlandı, 1 İnceleme Bekliyor.)
+
+## 6.4 Bütün iş tipleri
+_Son doğrulama: 9 Aralık 2026._
+
+"Panel adı" İşlem Takibi'ndeki eylem adıdır (`job-presentation.ts` › `catalogue`). Tetikleyici: **Zamanlayıcı** (akış), **Kullanıcı**
+(panel düğmesi), **Webhook**, **Sistem** (Worker'ın kendi taraması ya da başka işin ardından).
+
+| İş tipi | Panel adı | Yön | Tetikleyici |
+|---|---|---|---|
+| `*_CONNECTION_TEST` | Bağlantı Testi | Okuma | Kullanıcı (panel düğmesi isteği içinde çalıştırır; `ConnectionTestInlineRunner.cs`); başarısız bağlantı kendiliğinden yeniden test edilir |
+| `TRENDYOL_CAPABILITY_PROBE` / `EFATURAM_STAGE_CAPABILITY_PROBE` | Yetki Kontrolü / Test Ortamı Yetki Kontrolü | Okuma | Kullanıcı |
+| `TRENDYOL_STAGE_TEST_ORDER` | Test Siparişi Oluşturma | Yazma | Kullanıcı (yalnız test ortamı; Hepsiburada testi de bu tipte) |
+| `*_REFERENCE_SYNC` | Kategori ve Özellik Listesi Çekme | Okuma | Zamanlayıcı (Kategori ve Marka Listeleri), etkinleştirme, Kullanıcı |
+| `CATALOG_STRUCTURE_IMPORT` | Ürün Yapısı Çekme | Okuma | Yalnız API; Kategori Eşleme'ye "Yapıyı Pazaryerinden Çek" düğmesi **eklenmeyecek** (sahip kararı, 13 Kas: yapı ürün çekiminde zaten geliyor; `SalesJobService.Jobs.cs` › `EnqueueCatalogStructureAsync`) |
+| `*_ORDER_SYNC` | Yeni Sipariş Çekme | Okuma | Zamanlayıcı (Sipariş Çekimi), Kullanıcı |
+| `*_ORDER_RECOVERY_SYNC` | Sipariş Geçmişi Taraması | Okuma | Zamanlayıcı (Sipariş Geçmişi Taraması) |
+| `ORDER_STATUS_SYNC`, `*_ORDER_STATUS_SYNC` | Açık Sipariş Durumu Kontrolü | Okuma | Zamanlayıcı; Pazarama, PttAVM ve Shopify taraması açık paket yoksa konmaz (Trendyol ve Hepsiburada taraması konur) |
+| `ORDER_RECONCILIATION`, `SHOPIFY_ORDER_RECONCILIATION` | Sipariş Kontrolü | Okuma | Zamanlayıcı (Sipariş Kontrolü; geriye 1 / 90 gün; eski orta kademe 3 gün) |
+| `*ORDER_INVOICE_RECONCILIATION` | Paket Fatura Durumu Kontrolü | Okuma | Zamanlayıcı (Fatura Durumu Takibi) |
+| `TRENDYOL_ORDER_CARGO_INFO_RECONCILIATION` | Kargo Bilgisi Tamamlama | Okuma | Zamanlayıcı |
+| `*_WEBHOOK_INGEST` | Anlık Bildirim İşleme | Bildirim | Webhook |
+| `SHIPMENT_ACTION` | Paket İşlemi Gönderme | Yazma | Kullanıcı |
+| `TRENDYOL_COMMON_LABEL` | Kargo Etiketi Oluşturma | Yazma | Kullanıcı |
+| `PRODUCT_SYNC`, `SHOPIFY_/HEPSIBURADA_PRODUCT_SYNC` | Ürün Çekme | Okuma | Kullanıcı (zamanlanmış ürün çekimi kapalı) |
+| `PRODUCT_CREATE` / `PRODUCT_UPDATE` / `PRODUCT_ARCHIVE` | Ürün Oluşturma / Güncelleme / Satışa Kapatma | Yazma | Kullanıcı |
+| `PRODUCT_APPROVAL_RECONCILE` | Ürün Onay Durumu Kontrolü | Okuma | Sistem (gönderilen ürünün ardından) |
+| `LISTING_VERIFY` | Yayın Kontrolü (gece çalışır) | Okuma | Zamanlayıcı (03:00–06:00), Shopify ürün silme webhook'u |
+| `MARKETPLACE_COMPARISON` | Elle Başlatılan Karşılaştırma | Okuma | Kullanıcı (Pazaryeri Karşılaştırması sekmesi; yalnız Sahip ve Yönetici) |
+| `LISTING_LOOKUP` | Varyant Pazaryerinde Aranıyor | Okuma | Sistem (çalıştırma başına en çok 300) |
+| `PRODUCT_MEDIA_ARCHIVE` / `PRODUCT_MEDIA_ARCHIVE_VERIFY` | Görsel Asıllarını Kopyalama / Görsel Arşivi Denetimi | Okuma | Zamanlayıcı (görsel arşivi) |
+| `PRICE_INVENTORY_SYNC` | Fiyat ve Stok Gönderme | Yazma | Sistem (otomatik yazma açıksa) ya da elle güncelleme |
+| `STOCK_PROJECTION_DISPATCH` | Stok Gönderim Hazırlığı | Panel İçi | Sistem (stok değişimi) |
+| `STOCK_RECONCILIATION` | Bekleyen Stok ve Fiyat Gönderimi; anahtarı `full-stock-reconcile:` ile başlayan Stok ve Fiyat Kontrolü Turu | Panel İçi | Zamanlayıcı — yalnız otomatik fiyat-stok yazması açık bağlantıda; tur: Stok ve Fiyat Kontrolü (gece turu) çalışması |
+| `RETURN_SYNC`, `HEPSIBURADA_RETURN_SYNC` | Yeni İade Çekme | Okuma | Zamanlayıcı (İade Çekimi) |
+| `RETURN_STATUS_SYNC` | Açık İade Durumu Kontrolü | Okuma | Zamanlayıcı; açık iade yoksa konmaz |
+| `RETURN_RECONCILIATION` | İade Kontrolü | Okuma | Zamanlayıcı |
+| `RETURN_ACTION` | İade Kararı Gönderme | Yazma | Kullanıcı |
+| `EXTERNAL_EFFECT_RECONCILE` | Gönderim Sonucu Doğrulama | Okuma | Sistem (2 dk'da bir süpürme) |
+| `MARKETPLACE_QUESTION_SYNC` | Müşteri Sorularını Çekme | Okuma | Zamanlayıcı |
+| `TRENDYOL_FINANCE_SYNC` / `PAZARAMA_FINANCE_SYNC` / `N11_SETTLEMENT_SYNC` / `HEPSIBURADA_FINANCE_SYNC` | Cari Hesap Ekstresi / Sipariş Finans Hareketleri / Hakediş Kayıtları / Muhasebe Kayıtları Çekme | Okuma | Zamanlayıcı (Cari Hesap ve Masraf Çekimi; yalnız canlı mağaza) |
+| `INVOICE_SUBMIT` | Fatura Oluşturma | Yazma | Kullanıcı (sahip/yönetici onayı) |
+| `INVOICE_RECONCILE` / `INVOICE_DOCUMENT_FETCH` | Fatura Durumu Sorgulama / Fatura Belgesi Alma | Okuma | Sistem |
+| `INVOICE_MARKETPLACE_DELIVERY` | Faturayı Pazaryerine İletme | Yazma | Sistem/Kullanıcı (kesimden sonra) |
+| `MANUAL_ORDER_INVOICE_DELIVERY` | Faturayı Elle İletme | Yazma | Kullanıcı |
+| `INVOICE_CANCELLATION` | Fatura İptali | Yazma | Kullanıcı |
+| `INVOICE_DUE_SCAN` | Fatura Süresi Taraması | Panel İçi | Zamanlayıcı: faturası olan her hesapta 30 dk'da bir (fatura kesmez) |
+| `IMPORT_PREVIEW` / `IMPORT_APPLY` | Dosya Önizleme / Dosyayı Uygulama | Panel İçi | Kullanıcı (İçe Aktarımlar) |
+| `CONNECTION_FULL_RESET` | Tam Sıfırlama | Panel İçi | Kullanıcı |
+| `PANEL_FACTORY_RESET` | Panel Verisi Sıfırlama | Panel İçi | Kullanıcı (Sistem Ayarları › Veri) |
+
+### 6.4.1 İşleri kim çalıştırır: işleyiciler (ISLEYICI-9, son durum 17 Kas 2026)
+_Son doğrulama: 9 Aralık 2026._
+
+Pazaryeri işlerini `MarketplaceJobProcessor.ProcessAsync` alır ve artık yalnız şunları yapar: ön kontroller (bağlantı,
+kapsam, ilk çekim, pasif bağlantı, otomatik yeniden test), bağlantının yürütme kilidi, akış telemetrisi ve çekilen
+kayıtlar, sonra işi yönlendirme (`MarketplaceJobProcessor.cs`; `MarketplaceJobProcessor.Dispatch.cs`). İşin mantığı
+işlemcide değil; iki yoldan birindedir. Hangi iş tipinin hangi sınıfa gittiğini **tek bir tablo** söyler (`JobRoutes`: işlemcinin her iş
+tipi için tam bir satır; aynı tipe ikinci satır tablo kurulurken hata verir, satırı olmayan tür mimari testte yakalanır). Satırı olmayan
+tanınmayan bir tür **Engellendi** biter (`F3_JOB_REJECTED`: "İşlem bu kaydın şu anki durumunda yapılamaz ya da mağaza bu işlemi
+desteklemiyor; pazaryerine gönderilmedi."); aynı kod, run işleyicisinin "yapılmadı" yanıtında da kullanılır
+(`MarketplaceJobProcessor.Dispatch.cs` › `JobRoutes`; `JobErrorMessages.cs` › `F3_JOB_REJECTED`):
+
+- **Kendi işleyici sınıfı olan işler** (`IJobHandler`, kendi `JobOutcome` telemetrisiyle): soru çekme, dört finans çekimi,
+  Tam Sıfırlama (`Jobs/Handlers/`).
+- **Çalıştırma işleyicileri** (`IRunJobHandler`, `JobProcessing/RunJobHandlers.cs`): işlemcinin çalıştırma durumunu
+  (`JobRunContext`) ve çalıştırma servislerini (`JobRunServices`) paylaşır; kilit, sayaçlar, telemetri ve çekilen kayıtlar
+  işlemcide kalır, hatalar işlemcinin kendi yakalama bloklarına düşer. Her aile kendi servisindedir:
+
+| İş tipleri | Servis | Yön |
+|---|---|---|
+| Ürün çekme ×3, ürün yapısı çekme | `CatalogImportService` | Okuma |
+| Referans listeleri ×5 | `ReferenceSyncService` | Okuma |
+| Yeni sipariş, geçmiş, açık sipariş, sipariş uzlaştırma, Trendyol kargo bilgisi | `OrderReadService` | Okuma |
+| Yeni iade, açık iade, iade uzlaştırma | `ReturnReadService` | Okuma |
+| Paket fatura durumu kontrolü ×3 | `InvoiceReconciliationService` | Okuma (fatura kesmez, eksik alan "faturasız" sayılmaz) |
+| Günlük yayın doğrulaması, tekil varyant sorgusu | `ListingVerificationService` | Okuma |
+| Bağlantı testi ×6 | `ConnectionTestService` | Okuma |
+| Gönderim sonucu doğrulama | `ExternalEffectReconcileService` | Okuma |
+| Paket işlemi, iade kararı | `ActionJobService` | Yazma |
+| Ortak kargo etiketi, Stage yetki kontrolü, Stage test siparişi | `LabelJobService` | Yazma |
+| Fiyat ve stok gönderme, stok gönderim hazırlığı, stok uzlaştırması | `PriceStockService` | Yazma (otomatik yazma canlıda açık, 30 Kas 2026) |
+| Ürün oluşturma, güncelleme, satışa kapatma (Pazarama satış durumu), onay durumu kontrolü | `ProductJobService` (yayın tarafı bağ yazımları dahil) | Yazma |
+| Anlık bildirim işleme ×3 | `WebhookIngestService` | Okuma |
+
+Yazma servisleri işlemcinin tek `ExternalEffectGuard`'ını ve aynı dış yazma anahtarlarını (`JobWriteSwitches`) kullanır.
+İşlemcide kalan küçük üyeler (`UpsertOrders`, `UpsertReturn`, `RematchUnmatchedOrderLines`, `AddListingLookupJobAsync`,
+`QueueListingLookupsForRefusedCodes`, `ApplyHepsiburadaShippingAddressAsync`, `NewImportedOfferVatRateAsync`) yalnız
+testlerin işlemci üzerinden çağırdığı yönlendiricilerdir.
+
+**Altın testler** (`tests/…/Contracts/`, ortak düzenek `JobGoldenHarness.cs`): taşınan her işin pazaryerine yaptığı her
+çağrı (yöntem, idempotency anahtarı, gönderilen komutun bütün alanları), iş sonucu, etki kaydı ve kiracının taşımadan
+sonraki bütün tabloları sabitlendi: `ReadLoopGolden…`, `ReadJobGolden…`, `EffectReconcileGolden…`, `ActionJobGolden…`,
+`LabelJobGolden…`, `PriceStockJobGolden…`, `ProductJobGolden…`, `WebhookJobGolden…`, `SingleOrderReadGolden…`. Metinler
+bellekte `StringComparer.Ordinal` ile sıralanır; testler değişmez kültürde (`JobGoldenHarness.InvariantCulture`; N11 ve
+Pazarama fiyat işaretlerinin özeti her makinede aynı çıkar) ve hem C hem en-US harmanlamalı veritabanında koşar. Kural: bir iş
+taşınmadan önce altın testi mevcut kodla yazılıp ayrı commit'lenir; taşımadan sonra altın dosyalar bayt bayt aynı kalır.
+
+ISLEYICI-12 kalanları: Hepsiburada'nın tek sipariş okuması ortak `ReadSingleOrderAsync`'i kullanır; Trendyol'unki farklı
+mantıkta olduğu için (ipucuyla sorar, "bulunamadı"yı paket yedeğine başlangıç sayar) kendi yolundadır, paket yedeği ayrı
+adımdır (`RecoverTrendyolOrderFromPackagesAsync`). Trendyol açık sipariş tarama konumu metin imleç olarak kalır. Finans
+kaydı sorunları kayıtlarını `IssueRecorder.ByPrefixAsync` ile toplu okur; açma/kapama kuralları kendi sınıfındadır.
+
+## 6.5 Kilit grupları
+_Son doğrulama: 9 Aralık 2026._
+
+Bir bağlantıda aynı **kilit grubundaki** iki iş aynı anda çalışmaz (`MarketplaceSyncExecutionLock.cs` › `GroupFor`):
+
+| Grup | İşler |
+|---|---|
+| `orders` | Sipariş okumaları, sipariş mutabakatı, sipariş webhook'u, gönderim sonucu doğrulama, Shopify/HB fatura kontrolü |
+| `order-invoices` | Trendyol paket fatura kontrolü |
+| `order-cargo-info` | Trendyol kargo bilgisi |
+| `shipment-actions` | Paket işlemi gönderme |
+| `returns` | İade okuma/karar/mutabakat; iade webhook'ları |
+| `stock` | Fiyat-stok işleri |
+| `products` | Ürün okumaları/yazmaları, katalog, Yayın Kontrolü (gece çalışır), Pazaryeri Karşılaştırması |
+| `listing-lookup` | Tekil varyant aramaları |
+| `references` | Kategori/marka listeleri |
+| `finance` | Dört finans okuması |
+| `connection` | Diğerleri |
+
+Grup doluysa iş hak yemeden ertelenir: webhook birkaç saniye, kullanıcı işi 10 sn, fatura kontrolü 3 dk, tekil sipariş
+yenileme 30 sn (`MarketplaceSyncExecutionLock.cs` › `ContentionResult`).
+
+## 6.6 Kota
+_Son doğrulama: 9 Aralık 2026._
+
+- **Paylaşılan kova**: API ve Worker aynı jeton kovasını kullanır; kota satıcı başına bir kez sayılır (`SharedRateLimiter.cs` › `ISharedRateLimiter`).
+- Dakika başına istek sayıları tutulur, 30 günden eskisi silinir (`JobRetentionService.cs` › `RateLimitUsageRetention`).
+- 429 ya da kimlik reddi gelince bağlantı + grup süre dolana kadar kiralanmaz (**bağlantı geri çekilmesi**).
+- **Kota farkındalıklı çalışma** (Kuyruk Faz 3, `Worker:QuotaAwareWork:Enabled`, worker'da açık): kotası onu slotta 10 sn
+  ya da daha uzun bekletecek iş koşmadan önce kuyruğa geri verilir (deneme harcanmaz, sırası korunur) ve jetonu beklenene
+  kadar parkta durur; yazma işleri ve kullanıcı işlemleri hiç bırakılmaz. Aynı kovayı bekleyen istekler sıraya girer (ön
+  plan önce, sonra ilk gelen); Pazarama okuma, Hepsiburada listeleme ve Trendyol finans kovalarında arka plan işleri en çok
+  %80 kullanır. Ayrıntı, eşikler ve geri dönüş: `docs/RUNBOOK-KUYRUK-DAGITICI.md` 6. bölüm (`QuotaAwareWork.cs`).
+- Pazaryeri kota gerekçeleri politikada yazılı (ör. Trendyol sipariş servisleri dakikada 30; ön plan payı 12, arka plan 18)
+  (`ScheduleCadencePolicies.cs` › `SyncCadencePolicy`). Pazaryeri limitleri: `/marketplace-docs`.
+- Panel: İşlem Takibi › **API Sağlık** tablosu (Anahtar / Yetki, Geride Kalma, Hata Oranı (24 sa), Hız Sınırı (429), Kuyruk
+  Yaşı, Webhook) (`ApiHealthSignalsPanel.tsx` › `COLUMNS`).
+
+## 6.7 Tekrarı önleyen yapılar
+_Son doğrulama: 9 Aralık 2026._
+
+| Yapı | Ne işe yarar |
+|---|---|
+| **Outbox** (değişiklik olayı) | Veri değişince aynı işlemde bir "değişti" olayı yazılır; API saniyede bir okuyup açık panelleri yeniler. Yayınlanan olay 3 gün tutulur. Pazaryerine mesaj göndermez. |
+| **Inbox** (webhook gelen kutusu) | Her webhook teslimatı bir kez yazılır; aynı teslimat ikinci kez gelirse yeni iş açılmaz. |
+| **İş tekrar anahtarı** | Aynı işin iki kez kuyruğa girmesini ve dış etkinin iki kez uygulanmasını önler. |
+| **İstek tekrar anahtarı** (`Idempotency-Key`) | Yazan isteklerde aynı anahtar + aynı istek aynı cevabı döner; yarım kalmış istek körlemesine tekrar çalışmaz. Kullanıcıya özel; çalışan istek anahtarını 10 dk tutar (süre dolarsa kayıt "belirsiz" olur ve 7 gün saklanır, körlemesine tekrarlanmaz), biten isteğin cevabı 24 saat boyunca aynı anahtarla tekrar sunulur (`IdempotencyMiddleware.cs` › `InProgressLease`, `ReplayWindow`). |
+| **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`WorkerUpkeepLoops.cs` › `RunExternalEffectSweepAsync`). |
+
+## 6.8 Sağlık izleme, yedekler, güvenlik
+_Son doğrulama: 9 Aralık 2026 (canlı ölçüm notları kendi tarihleriyle durur; koddan doğrulanamaz)._
+
+**Sağlık uç noktaları**: `/health/live` (süreç ayakta), `/health/ready` (veritabanı), `/health/queues` (kuyruk; 5 dk'dan eski
+süresi geçmiş kira ya da 10 dk'dan uzun bekleyen çalıştırılabilir iş varsa 503; kilit/kota yüzünden bekleyenler sayılmaz)
+(`JobQueueHealthCheck.cs` › `Evaluate`; bekleme eşiği `Health:Queues:MaximumWaitMinutes`, varsayılan 10). Kuyruk derinliği ve bu
+uç nokta aynı sayım sorgusunu kullanır; sorgunun "meşgul kilit grubu" adımı `MATERIALIZED` yazılır, böylece PostgreSQL'in eski
+istatistikle iş başına ayrı tarama planlaması engellenir (plan kararlıdır; `QueueHealthService.cs` › `RunnableDepthAsync`).
+
+**Healthwatch** (`deploy/scripts/healthwatch.sh`): 5 dk'da bir, gün boyu; açılıştan sonraki ilk 10 dk atlanır. Kontroller:
+ready, queues, Worker sağlığı, TLS sertifikasının bitişine 14 günden az kalması (`RAVENCIA_CERT_ALERT_DAYS`), disk ≥ %85, veritabanı bağlantıları ≥ %80, en yeni yedek 30 saatten eski; WAL arşivi açıksa (`archive_mode=on`) son arşivlenen WAL parçasının 20 dakikadan eski olması ya da arşivleme hatası (`RAVENCIA_WAL_ARCHIVE_MAX_AGE_MINUTES`); sır emaneti açıksa (`deploy/secrets/secrets_escrow.enabled`) emanetin sırlardan eski kalması (`deploy/backup/secrets-escrow.sh --check`). API iki ardışık turda
+sağlıksız ve veritabanı sağlıklıysa API yeniden başlatılır (en çok 30 dk'da bir). Alarm iki ardışık başarısız turdan sonra,
+sürdükçe saatte bir, düzelince bir "Recovered". Aktif bir mağazada yeni sipariş okumasının durması (`/health/order-reads` 503) ayrı bir olaydır:
+iki ardışık turdan sonra bir alarm, düzelince bir "Recovered" gider, saatlik tekrar yoktur.
+
+**Yedekler**
+
+| Konu | Kural |
+|---|---|
+| Zamanlanmış yedek | Günde iki kez **11:59 ve 23:59 İstanbul**; kaçarsa açılışta telafi (`deploy/systemd/ravencia-backup.timer`) |
+| Deploy yedeği | Her deploy'da taze, doğrulanmış set |
+| İçerik | Veritabanı dökümü, yüklenen dosyalar + şifreleme anahtarları, SHA256SUMS (manifest de içinde, 13 Kas'tan beri), manifest; yazıldıktan sonra doğrulanır, doğrulama geçince sete `.verified` işareti yazılır |
+| Google Drive yedeği (panel) | Worker yalnız `.verified` işaretli en yeni seti age açık anahtarıyla şifreleyip yükler; Drive'ın bildirdiği boyut ve MD5 gönderilen şifreli akışla tutmazsa kopya silinir ve gönderim başarısız sayılır. Aynı adlı kopya ancak son gönderimin kaydıyla (set, boyut, MD5) eşleşirse "zaten var" sayılır (`OffsiteBackupCopier.cs` › `OffsiteBackupCopier`, 13 Kas). İşaretten önce yazılmış setler gönderilmez; ilk işaretli set sonraki zamanlanmış yedekle (11:59/23:59 İstanbul) ya da deploy yedeğiyle oluşur |
+| Saklama | En yeni set her zaman; son 72 saatin en yeni 5 seti; 7 gün boyunca her yarım günün en yenisi; 4 hafta haftalık; 6 ay aylık (`deploy/backup/backup.sh` › `retention_cutoffs`) |
+| Disk koruması | Yeni set diski %85'i geçirecekse önce haftalık setler (en eskiden), yetmezse aylık setler silinir; son 7 günün ve son 72 saatin setlerine dokunulmaz; %95 üstünde yedek reddedilir (`deploy/backup/backup.sh` › `guard_disk_space`) |
+| Geri yükleme tatbikatı | Ayın ilk pazarı 22:00 İstanbul: en yeni seti yalıtılmış geçici konteynerlerde açar; canlıya dokunmaz. Geçince de alarm kanallarına tek satırlık rapor gider (gelmediyse tatbikat çalışmamıştır) |
+| Sunucu dışı kopya | `deploy/backup/offsite-copy.sh`: en yeni seti sahibin açık anahtarıyla şifreleyip (ör. Google Drive'a) yükler. Zamanlayıcı birimleri depoda hazır (`deploy/systemd/ravencia-offsite-copy.service` ve `.timer`, 09:30 ve 21:30 UTC); `install-backup-timer.sh` bunları **yalnız** `deploy/secrets` altında açık anahtar ve uzak hedef dosyası doluysa kurar. Sahip bu iki dosyayı koymadığı için sunucuda **kurulu değil** (`docs/CI-CD-DEPLOY.md` › "Sunucu dışı yedek"; sahip adımı) |
+| WAL arşivi ve sır emaneti | WAL arşivi 10 Aralık 2026 paketinden beri açıktır (`archive_mode=on` compose'ta; sunucuda kurtarma noktası en çok ~5 dk geride; sunucu tümüyle kaybolursa son Drive kopyası). Sır emaneti sahibin açtığı bir adımdır, açılmadıkça kurulu değildir. WAL arşivi: günlük fiziksel temel yedek (02:30 UTC) ve yedek setlerinden önce WAL yayını (08:45 ve 20:45 UTC) (`deploy/systemd/ravencia-wal-ship.timer`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 9a). Sır emaneti: `deploy/secrets/secrets_escrow.enabled` konunca günlük 08:40 UTC'de dört gizli dosyanın age'li emaneti Drive kopyasına eklenir (`deploy/backup/secrets-escrow.sh`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 5). Healthwatch ikisini de izler |
+| Başarısızlık | Yedek ya da tatbikat düşerse alarm gider |
+
+(canlı, 12 Kas 22:10Z) Zamanlayıcılar doğru; disk %49 (94 / 193 GB). Yedek klasöründe yalnız 5 set var (hepsi 12 Kas
+20:26–21:58Z, 156–197 MB) — saklama kuralına göre önceki yarım günlerin, haftaların ve ayların setleri de durmalıydı;
+silinmeleri 12 Kas 11:36–18:02Z arasında olmuş; sahip eski setleri kendisi silmiş olabileceğini bildirdi (13 Kas; konu kapandı). `backup.sh` yorumu artık
+gerçek boyutu söyler (set 0,3–0,5 GB, disk 193 GB). Aylık bakım: ayın ilk pazarı 04:00 İstanbul, paket güncellemesi; bitince alarm kanallarına başarı raporu gider (gelmediyse pencere çalışmamıştır).
+
+**Günlükler**: üretimde konteynerler journald'a yazar, deploy'larda kaybolmaz (önerilen 2 GB / 30 gün). Okuma yalnız
+salt okunur kullanıcıyla (`/prod-logs`).
+
+**Uygulama güvenliği**: roller ve izinler 7.5'te; oturum kuralları 1.4'te; iki adımlı doğrulama 7.1'de. Hız sınırları: giriş
+dakikada 10, ikinci adım/şifre değişikliği dakikada 10, genel ağ başına dakikada 1800, ürün görseli içeriği için (webhook çağrıları da ayrı sayılır) ayrıca ağ başına
+dakikada 6000 (`RateLimitPolicies.cs` › `DefaultPerNetworkPerMinute`, `DefaultMediaPerNetworkPerMinute`). Bir ağdan bir hesaba 5 yanlış → o ağ o
+hesap için 15 dk durur, her yeni blokta iki katı, en çok 1 gün; hesaba toplam olarak 15 dk'da 30 yanlış gelirse hesap "saldırı altında" sayılır; o sırada
+yalnız daha önce o hesaba tam girmiş (30 gün) ağlar, hiç hata yapmamış ağlar ve açık oturumlar yine deneyebilir
+(`SignInThrottle.cs` › `SignInThrottle`).
+
+**CrowdSec** (saldırı engelleyici): sunucuda SSH ve Caddy günlüklerini izler. **Kurulumdan beri simülasyon modunda**: uyarı
+kaydeder, hiçbir IP'yi engellemez. Sahibin IP'si dinamiktir (ev ve mobil hat), bu yüzden izin listesi **IP'ye göre değil, isteğin
+şekline göre** kurulur: **panel beyaz listesi** (`ravencia/panel-whitelist`, ayrıştırıcı) panelin kendi API okumalarını,
+SignalR'ı, derlenmiş dosyalarını, simgelerini ve sayfa adreslerini HTTP senaryolarından düşürür; `.env`, `.git`, `*.php`, `/wp-*`
+gibi tarama yolları ve API'ye her `POST`/`PUT`/`DELETE` görünür kalır. 12 Kas 18:20Z'de sahibin tarayıcısının (TürkNet,
+159.146.51.200) aldığı `http-probing` (simul)ban'ının nedeni, silinmiş bir ürünü yoklayan açık sayfanın 404'leriydi.
+Beyaz liste **12 Kas 23:54Z'de simülasyon modunda kuruldu** (sahibin bildirimi); regex RE2 sınırına uyduruldu
+(`deploy/crowdsec/ravencia-panel-whitelist.yaml`; `deploy/scripts/install-crowdsec.sh`; çevrimdışı test
+`tests/ops/test-crowdsec-whitelist.sh`). **Sahip kararı (13 Kas):** `--enforce` **2–3 sessiz günden sonra** çalıştırılır; bu
+sürede `cscli alerts list`'te sahibin IP'siyle yeni `http-*` uyarısı çıkmamalı, çıkarsa yol kuralı eklenir, IP değil. Enforce
+yine **sahibin adımıdır**: `bash deploy/scripts/install-crowdsec.sh --enforce` simülasyonu kapatır, topluluk blok listesini açar
+ve bir işaret dosyası bırakır (`--enforce-ssh` yalnız SSH senaryolarını gerçek engellemeye alır, GitHub runner aralıkları o senaryolardan muaf kalır;
+`--simulate` geri döner); deploy bu betiği çalıştırmaz, geri dönüş yolu belgededir (`docs/CI-CD-DEPLOY.md` › "CrowdSec").
+(canlı, 13 Kas: `global simulation: enabled`; 159.146.51.200 için 12 Kas 18:20Z'den kalma (simul)ban kararı durur; 12 Kas
+23:54Z'den sonra yeni `http-*` uyarısı yok.) **13 Kas güvenlik taraması:** beyaz liste artık yalnız tarayıcı benzeri istemciye
+uygulanır; User-Agent'ı boş olan ya da bilinen tarayıcı/kütüphane (sqlmap, nikto, nmap, masscan, zgrab, nuclei, python-requests,
+curl, Go istemcisi…) olan istek, yolu ne olursa olsun senaryolara düşer. Depoda; sunucuya **sahip kurar**: deploy'dan sonra
+sunucuda depo kökünden `bash deploy/scripts/install-crowdsec.sh` (bayraksız; simülasyon açık kalır, yalnız beyaz liste yenilenir ve
+CrowdSec yeniden yüklenir), ardından `sudo cscli parsers inspect ravencia/panel-whitelist` ile durumun "enabled" olduğu görülür.
+
+## 6.9 Dosyalar ve saatlik kalıntı temizliği
+_Son doğrulama: 9 Aralık 2026._
+
+- Yüklenen dosyalar (ürün görselleri, fatura belgeleri, etiketler) hesap klasöründe tutulur; klasör dışına çıkan yol
+  reddedilir (`PrivateFileStorage.cs` › `Resolve`).
+- **Saatlik kalıntı temizliği** (API, açılıştan 2 dk sonra ve saatte bir; `PurgedFileRetentionService.cs` › `PurgedFileRetentionService`); her adım
+  ayrı çalışır, biri düşerse diğerleri sürer:
+  1. **Sahipsiz dosyalar**: bilinen türden, 24 saatten eski ve hiçbir kaydın göstermediği dosya silinmek üzere işaretlenir
+     (`FileAssetReferences.cs` › `OrphanAge`, `MarkOrphansAsync`).
+  2. **Silinmek üzere işaretli dosyalar** diskten ve satırıyla birlikte kaldırılır; 15 dk güvenlik payı, tur başına 200; silmeden
+     önce başka sahibi olup olmadığı yeniden denetlenir (`PurgedFileRetention.cs` › `Grace`, `SweepAsync`).
+  3. **Değiştirilmiş eski anahtarlar** silinir.
+  4. **Silinmiş bağlantıların** kalan ayarları ve satırı kaldırılır (2.7).
+  5. **Tamamlanmamış yüklemeler**: bir günden eski geçici (`.staged`) dosyalardan satırı kayıtlı olanın adı düzeltilir, kaydı olmayan silinir (`PrivateFileStorage.cs` › `StagedMaximumAge`).
+  6. **Görsel arşivinin sahipsiz kopyaları**: satırı silinmiş görsellerin arşiv kopyaları kaldırılır (saatte en çok 20.000 kayıt).
+- Worker'ın saatlik iş temizliği **bildirim merkezinin** 7 günden eski satırlarını da siler (`JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `WorkerUpkeepLoops.cs` › `RunJobRetentionAsync`; `PanelNotificationPolicy.Retention`; 6.10).
+- Silinen ürünlerin görselleri ve beden tabloları, Tam Sıfırlama ve panel sıfırlamasının bıraktığı dosyalar da bu yolla gider.
+
+## 6.10 İşlem Takibi sayfası
+_Son doğrulama: 9 Aralık 2026._
+
+- Ana sekmeler: **İşler**, **Loglar**, **Sorunlar**, **API Sağlık**, **Kuyruk ve Kota**, **Pazaryeri Karşılaştırması** (yalnız Sahip ve Yönetici görür),
+  **Bildirimler** (`operations/pages.tsx` › `mainTab`).
+- **İşler kategori sekmeleri** (`job-categories.ts` › `jobCategoryTabs`): Tüm İşlemler; Sipariş/Kargo (sipariş, paket, kargo, etiket,
+  webhook; fatura işleri hariç); Fiyat/Stok; Ürün/Yayın (ürün, katalog, içe aktarma, yayın; görsel arşivi de burada);
+  Katalog Listeleri (kategori, marka ve özellik listeleri); Müşteri Soruları; Faturalar (fatura, E-Faturam; paket fatura kontrolü ve
+  Fatura Süresi Taraması da); Finans ve Hakediş; İadeler; Sistem (test, yetki kontrolü, sıfırlama — Ayarlar › Veri'nin `PANEL_FACTORY_RESET` işi de
+  burada, "Panel Verisi Sıfırlama" adıyla — ve gönderim sonucu doğrulama).
+- Süzgeçler: **Zaman Aralığı**, **Yön** (Okuma / Yazma / Bildirim / Panel İçi), durum çipleri ve ayrıntılı **Durum** (6.3).
+  Filtreler ve sayfa adreste tutulur; geri tuşu ve paylaşılan bağlantı aynı görünümü açar (`jobs-url-state.ts` › `JobsViewState`).
+- **Loglar**: **Ürün Hareketleri** (stok, fiyat, durum, iade hareketleri; 3.14) ve **Pazaryeri Gönderimleri** (pazaryerine
+  gönderilen fiyat ve stok satırları) (`OperationLogs.tsx` › `views`).
+- Bazı düğmeler yalnız Sahip ve Yönetici'ye açılır (`operations/pages.tsx` › `elevated`).
+- **Kuyruk ve Kota** (sahip kararı, 13 Kas 2026; salt okunur, 30 sn'de bir yenilenir): worker şeritlerinin doluluğu (çalışan iş / yuva,
+  yuvayı bekleyen), seçilen pencerenin işleri duruma ve iş tipine göre, her mağazanın pazaryeri kotasının son saatteki kullanımı
+  (`QueueQuotaView.tsx` › `QueueQuotaView`; uçlar `/jobs/metrics`, `/jobs/metrics/lanes`, `/jobs/metrics/quota`, `/jobs/counts`:
+  `JobEndpoints.cs` › `/metrics/quota`).
+- **Şerit modeli ve dağıtıcı** (Kuyruk Faz 2, 27 Kas 2026; `Worker:LaneModel`; geçiş, doğrulama sorguları ve geri dönüş
+  eşikleri `docs/RUNBOOK-KUYRUK-DAGITICI.md`, geri dönüşün yayını `docs/RUNBOOK-GERI-ALMA.md` 2b). Çalışan model
+  28 Kas 2026'dan beri `dispatcher`'dır; geri dönüş `flexible` (önceki 11 şerit, 20 slot tek havuz). Dağıtıcıyla:
+  - **Şeritler iş türüne göre**, her iş tek bir şeride düşer (`DispatcherLanes.LaneFor`); slotlar toplam 20
+    (`Worker:Dispatcher:Reserved:<şerit>`, `Share:<şerit>`):
+
+    | Şerit | Ne taşır | Ayrılmış / asgari | Pay | Neden |
+    |---|---|---|---|---|
+    | Kullanıcı | Panelden tek tek başlatılan işler (öncelik -3 ve altı): paket, iade, etiket, elle sipariş yenileme, fatura kesme ve iletme | 2 | 0 | Kullanıcı bekler (hedef 5 sn); iki slot pay değil garanti |
+    | Webhook | Pazaryeri bildirimleri (öncelik 0 ve üstü) | 1 | 0 | Kısa işler; kendi slotu hiç dolmaz, hedef 5 sn |
+    | Pazaryerine Yazma | Yazmalar (öncelik 0 ve üstü); öncelik -3 olsa da fiyat-stok gönderimi (toplu fiyat yayınında ürün başına bir iş) ve otomatik geri okumalar (`INVOICE_RECONCILE`, `*ORDER_INVOICE_RECONCILIATION`, `EXTERNAL_EFFECT_RECONCILE`) | 1 | 1 | Bir yazma okumaların arkasında beklememeli; yüzlerce fiyat işi Kullanıcı slotunu tutmasın |
+    | Elle Başlatılan Okuma | Diğer kısa okumalar (öncelik 0-2) | 0 | 0 | Az ve kısa; boş ortak slotu kullanır |
+    | Sipariş Okuma | Bütün pazaryerlerinin yeni sipariş ve kurtarma okumaları | 3 asgari | 0 | Siparişler en önce okunur; asgari hiç ödünç verilmez |
+    | Durum Taraması | Açık sipariş durumları | 2 asgari | 0 | Sipariş okumasıyla aynı kilit grubu; 3 asgari iadeyi yavaşlatıyordu (replay) |
+    | İade | Yeni iade ve iade durumu okumaları | 0 | 2 | |
+    | Toplu İşler | Toplu fatura, toplu ürün güncelleme ve yayın (öncelik -2), dosyadan içe aktarma (`IMPORT_PREVIEW`, `IMPORT_APPLY`), panel ve bağlantı sıfırlaması (`PANEL_FACTORY_RESET`, `CONNECTION_FULL_RESET`, öncelik -3) | 0 | 2 | Yüzlerce iş ya da uzun bir sıfırlama tek kullanıcı işinin önüne geçmesin |
+    | Katalog | Ürün çekme, yapı aktarımı, yayın doğrulaması | 0 | 2 | |
+    | Arka Plan | Uzlaştırma, soru, finans, liste ve diğer zamanlanmış okumalar (öncelik 3 ve üstü) | 0 | 2 | |
+    | İlk Çekim | Yeni mağazanın ilk çekimi (öncelik -1) | 0 | 2 | |
+
+    Ayrılmış 4 + asgari 5 = 9 slot başka şeride hiç verilmez; kalan 11 ortak slottan her şerit işi varken payı kadarını önce
+    alır, boşken başkası kullanır. Kullanıcı'nın ikinci ayrılmış slotu ortak slotlardan geldi (ikinci doğruluk incelemesi):
+    boşta beklediği için açılış dalgasında durum taraması p95 44 → 63 sn (hedef 300 sn), iade p95 62 → 70 sn olur. Slotu
+    Pazaryerine Yazma'nın ayrılmışından almak bunu geri getiriyordu ama o zaman yazmalar uzun arka plan okumalarının
+    arkasında ~15 dk bekledi (replay); yazmanın garantisi seçildi. Şerit eşlemesi yalnız dağıtıcınındır: işlerin öncelik değerleri değişmez, `flexible` ve
+    `legacy` modellerinde öncelik -3'ün hepsi yine kullanıcı şeridindedir (ikinci doğruluk incelemesi, 28 Kas).
+  - **Karar tek yerde** (`DispatcherCore.Decide`, saf ve deterministik). Boş slot sırayla: ayrılmış/asgarisinin altındaki
+    şeride; sonra payının altındaki şeride; sonra payının ötesindeki kısa iş şeridine (Kullanıcı, Webhook, Yazma, Elle
+    Başlatılan Okuma, Sipariş, Durum, İade); en son toplu ve uzun şeritlere (Toplu İşler, Katalog, Arka Plan, İlk Çekim).
+    Aynı basamakta payının en az ötesinde çalışan şerit, eşitse tablo sırası. `LaneDispatcher` tek döngüdür ve **işleri tek
+    tek kiralar**; hangi işin kiralanacağı yine `JobLeaseService`'tedir (öncelik, mağazalar arası 15 dk öne alma, kilit
+    grupları, kota geri çekilmesi ve bekletmesi, pazaryeri sınırları, mağaza sınırı).
+  - **Mağaza sınırı** (`ConnectionCap` 3, `CappedLanes` = Katalog, Arka Plan, İlk Çekim): bir mağazanın bu üç şeritteki işleri
+    **birlikte** sayılır; mağaza aynı anda en çok 3 yığın işi çalıştırır. Sipariş, durum, iade, webhook, yazma, toplu ve
+    kullanıcı işleri sınıra girmez ve sayılmaz. Varsayılan ikinci incelemeden (28 Kas) beri 3: replay'in ölçtüğü her hücrede
+    2'den iyi (bir mağazanın 50 işlik selinde arka plan p95 444 → 210 sn, sipariş okuması maks 35 → 12 sn; Tüm Ürünleri Çek'te
+    sipariş okuması p95 9,6 → 8,2 sn; iki 8,5 dk'lık referans okuması varken mağazanın uzlaştırmaları ~500 → ~15 sn). Bedeli
+    kalır: iki yeni mağazanın altı ilk çekim işi üçer üçer çalışır, sonuncusu ~11 dk sonra başlar (bugün ~3 dk, sınır 2'de ~21
+    dk). Sınırı bütün şeritlere yaymak sipariş okumasını bozar (Tüm Ürünleri Çek'te p95 ~1,7 → 21 sn).
+    `Worker:Dispatcher:ConnectionCap` ile değiştirilebilir.
+  - **Erteleme** (`DeferStatusScans`, varsayılan açık): mağazanın aynı kilit grubunda **şu an kiralanabilecek bir yeni sipariş
+    okuması** (`*_ORDER_SYNC`, öncelik 0-2: kota bekletmesinin hiç tutmadığı aralık; vadesi gelmiş, geri çekilmede değil,
+    mağaza sınırında değil) varken durum taraması ve arka plan işi (örneğin `ORDER_RECONCILIATION`) kiralanmaz; önce siparişler
+    okunur. Kurtarma okuması (`*_ORDER_RECOVERY_SYNC`, öncelik 6, 15 dk'ya kadar kota bekletmesinde kalabilir) ve ilk çekimin
+    sipariş okuması (öncelik -1) erteletmez. Kira ve sayım aynı koşulu aynı parametrelerle uygular (`JobDeferral`). Sipariş
+    okuması geldiğinde zaten çalışan bir uzlaştırmayı bekler.
+  - **İşi nereden öğrenir**: NOTIFY yükü `job:<tip>:<öncelik>` o şeridi hazır yapar; vadesi gelen iş (due-time wake) ve kota
+    bekletmesinin bitişi de öyle. Kira boş dönerse tek bir "sayım" sorgusu her koşulabilir işi mağazasıyla ve onu tutan
+    mağazayla (`HeldBy`: o mağazanın aynı kilit grubundaki çalışan işi, mağaza sınırı, öndeki sipariş okuması ya da dolu bir
+    bölme sınıfının işini çalıştıran mağaza) listeler. Yalnız bir mağazaca tutulan şerit o mağazanın bir işi bitince yeniden
+    dener; nedeni adlandırılamayan şerit en çok saniyede bir denenir (bir iş bitişi her engelli şeridi sorgulatmaz); boş
+    şerit bildirim gelene kadar sorgulanmaz. Bildirim kaybolsa bile sayım her 15 sn'de (`SafetyTickSeconds`), Kullanıcı,
+    Webhook ya da Yazma bekliyorken her 5 sn'de bir okunur. Boşta işçi saniyede ~0,09 sorgu yapar (esnek modelde ~1,5).
+  - **Hatalar**: kira ya da sayım 10 sn'de dönmezse iptal edilir (`LeaseTimeoutSeconds`) ve şerit 1, 2, 4 ... 15 sn bekler.
+    Zaman aşımı yalnız iş satırı kilitlenene kadar geçerlidir: satır kilitlendikten sonra kira kaydı ve COMMIT iptal edilmeden
+    tamamlanır (`JobAttemptStart.FinishOnceLocked`), yani iş yarım kirada kalıp reaper'ı beklemez ve bir deneme hakkı yanmaz.
+    Döngünün bir turu hata verirse günlüğe (her hata türü dakikada bir kez) yazılır, 1 sn sonra döngü sürer. Worker'ın sağlık
+    dosyası son başarılı dağıtıcı turunu izler; tur durursa watchdog worker'ı yeniden başlatır. `SafetyTickSeconds`,
+    `Worker:HealthStaleAfterSeconds` değerinden kısa değilse açılışta uyarı yazılır ve sayım aralığı onun üçte birine indirilir
+    (boştaki worker boşuna yeniden başlatılmasın). Kapanışta çalışan işler
+    bitirilir (yazma işi tamamlanır, okuma kuyruğa geri verilir), sonra döngü durur.
+  - Ölçüm: denemenin `Lane` sütunu yeni şerit adını (`kullanici`, `siparis-okuma` ...), `Borrowed` "şeridin kendi payının
+    (ayrılmış + pay) dışında çalıştı" bilgisini yazar. `WaitSlotMs` dağıtıcıda slot için beklemedir: bütün bekleme eksi kilit,
+    geri çekilme ve kota bekletmesi (sayım ve kira gecikmeleri, engelli şeridin yeniden deneme aralığı dahil; nedeni bilinmeyen
+    bekleme kalmaz).
+  - Kanıt: `QueueReplayTests` iki modeli aynı sahte saat ve kira modeliyle oynatır (5 tohum, ortanca ve en düşük-en yüksek
+    bant; canlı 27 Kas 13:33-19:43 penceresi esnek modelde canlının p95 ve maksına tolerans içinde oturur).
+- **Bildirimler** (bildirim merkezi; sahip kararı, 13 Kas 2026): zilin gösterdiği **her bildirim** sunucuda **7 gün** saklanır;
+  zilden temizlenenler "Zilden Kaldırıldı" etiketiyle, hesap geneli uyarılar "Herkese" etiketiyle kalır. Yeniden eskiye, sayfada
+  50 kayıt; kategori, önem, tarih, durum (Okunmuş/Okunmamış) ve arama süzgeçleri vardır; ilk sayfa 30 sn'de bir yenilenir.
+  Salt Okunur dahil her rol bildirimleri okur; yazma ve okundu işaretleme çalışan rollerindir. 7 günü geçen satırı Worker'ın
+  saatlik temizliği siler (`NotificationCenter.tsx` › `NotificationCenter`; `NotificationEndpoints.cs` › `MapNotificationEndpoints`; `PanelNotificationContracts.cs` › `PanelNotificationPolicy`;
+  `JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `RoleAuthorizationMiddleware.cs` › `WorkingRoles`).
+
+## 6.11 Kayıt kancaları: bir `SaveChanges` yazılan satırlardan başka ne yapar
+_Son doğrulama: 10 Aralık 2026 (büyük iş 7: faz F0 görünürlük; F2 iş meta verisi, F3 alıcı türü ve F4 müşteri arama adı kancaları kalktı, `AppendOnlyGuard` öne alındı; ARC-002 kapanış faz A: hata politikası tablosu, adım başına süre bütçesi ve atlama envanteri; davranış değişti: fabrikasız (elle kurulmuş) iş artık `SaveChanges`te reddedilir)._
+
+Panelin veritabanı bağlamı (`AppDbContext`) her kayıtta, çağıranın görmediği adımlar da çalıştırır: değişen satırlardan
+türetilen sütunlar, değişiklik olayları, korumalar, model bağları, zil bildirimleri. Bu adımların **tek listesi**, adları,
+tetikleyen varlık türleri ve yan etkileri kodda `src/MarketplaceHub.Infrastructure/Persistence/SaveHooks.cs` › `Pipeline`'dadır;
+`SaveChangesAsync` o listedeki adımları **tam bu sırayla** çağırır ve `SaveHooksArchitectureTests` listeyle yöntemin, listeyle
+kancaların okuduğu varlık türlerinin ve listeyle bu tablonun uyuşmasını sabitler (yeni kanca, silinen kanca ya da değişen sıra
+testi düşürür); `SaveHookScopeArchitectureTests` ayrıca gövdeleri ifade ifade okur: adımın kapsamı (`using (SaveHooks.Time(…))`)
+dışında kalan çağrı, kanca olmayanların kısa listesinde değilse ve bir adımın sarmaladığı çağrı kaydın `Source`'unun adıyla
+uyuşmuyorsa testi düşürür. Senkron `SaveChanges` aynı tek yolu çalıştırır. Birden çok SQL ifadesi yazan kayıtta EF kendi işlemini
+`EntityFrameworkWrite` içinde commit eder; `CommitDeferredModelValuesRefresh` ve `CommitInvoiceProblemFlush` o kayıtlarda orada çalışır. Kancalar tek tek çıkarılıyor: `IntegrationJobMetadata` (F2) ve `OrderBuyerType` (F3) ve `OrderCustomerSearchName` (F4) kancaları kalktı (alanlar yazıldıkları yerde, `IntegrationJobFactory.New` ve `OrderSnapshots`, dolar; `SaveChanges` yalnız eksiğini hata olarak reddeder), diğerleri yerinde; ham SQL ve
+`ExecuteUpdate` yazarları kancaları atlar (`HookedTableBulkWriteArchitectureTests` bu atlamaları sayar ve artmasına izin vermez).
+
+Her adımın süresi `marketplacehub.persistence.save_hook.duration` ölçümüne (saniye; tek etiket `hook` = adım adı; çağrı sayısı =
+ölçümün sayısı) yazılır; dinleyici yokken adım başına tek bayrak denetimidir. `EntityFrameworkWrite` satırın kendi yazımıdır (kanca
+değil): kancaların süresini yazımla karşılaştırmak içindir.
+
+| Adım | Evre | Tetikleyen varlıklar | Yan etki |
+|---|---|---|---|
+| `AppendOnlyGuard` | Yazımdan önce (1) | `AuditLog`, `OrderStatusHistory`, `ProductChangeEntry`, `InvoiceLine`, `InvoicePartySnapshot`, `InvoiceDocument`, `InvoiceSubmissionAttempt`, `MarketplaceDelivery`, `MarketplaceInvoiceReferenceHistory` | Eklenebilir-yalnız satır değiştirilir ya da silinirse hata fırlatır, hiçbir şey yazılmaz |
+| `IntegrationJobMetadataCheck` | Yazımdan önce (2) | `IntegrationJob` | Kanca değil, denetim: kaynak türü hâlâ "jobs" olan ve iş türünün kaynak, işlem ya da tetikleyici türü vermesi gereken yeni iş (elle kurulmuş, `IntegrationJobFactory.New`'den geçmemiş) hata fırlatır; hiçbir şey doldurulmaz. Üç alan işin kurulduğu yerde (`IntegrationJobFactory.New`) iş türünden dolar. Denetimin kendisi iş ekleme kapısının yanındadır (`JobEnqueuer.CheckBuiltByFactory`); kayıt yalnız onu çağırır |
+| `OrderBuyerTypeCheck` | Yazımdan önce (3) | `Order` | Kanca değil, denetim: yeni ya da müşteri/fatura adresi görüntüsü değişen siparişin `BuyerType`'ı görüntülerinin verdiği değere eşit değilse (görüntüler `OrderSnapshots` dışından yazılmış) hata fırlatır; hiçbir şey doldurulmaz. Tür, görüntülerin yazıldığı yerde (`OrderSnapshots.Write` / `Derive`) dolar. Görüntüsü değişmeyen kayıt denetlenmez; türü boş sipariş saatlik doldurma geçişini bekler |
+| `OrderCustomerSearchNameCheck` | Yazımdan önce (4) | `Order` | Kanca değil, denetim: yeni ya da görüntüsü (müşteri, teslimat adresi, fatura adresi) değişen siparişin `CustomerSearchName`'i görüntülerin verdiği isme eşit değilse ya da damgası yoksa (değişen siparişte: önceki damgayla aynıysa) hata fırlatır; hiçbir şey doldurulmaz. İsim ve yeni damga, görüntülerin yazıldığı yerde (`OrderSnapshots.Write` / `Derive`) dolar. Görüntüsü değişmeyen kayıt denetlenmez
+| `ResetReaddressedOfferMarks` | Yazımdan önce (5) | `MarketplaceVariantLink` | Adresi değişen ya da silinen varyant bağının teklifleri (bir sorguyla yüklenir) "gönderilmedi" olur: LastPriceHash, LastStockProjectionVersion, LastSentCode silinir |
+| `SyncCursorProgress` | Yazımdan önce (6) | `SyncCursor` | İmleç ya da filigran ilerlediyse LastCursorAdvancedAt yazılır. İmleç alanlarını (`OpaqueCursor`, `LastModifiedWatermark`, `LastSuccessAt`) yazan bütün yerler tek kapıdan, `SyncCursorWrites`'tan geçer (`SyncCursorWriterArchitectureTests` doğrudan atamayı yasaklar); kural kapının yanında, `SyncCursorProgressTracker.Settle`'dadır ve kayıt anında son değerleri saklı değerlerle karşılaştırır (damga, yazıcının konumdan sonra koyduğu sayılara da baktığı için kapı çağrısında hesaplanamaz). `SyncCursorProgressDoorArchitectureTests` kuralın `AppDbContext`'e dönmesini, başlatıcıda konum yazımını ve toplu kapı yazımlarının yeni çağıranını yasaklar |
+| `DataChangeOutbox` | Yazımdan önce (7) | 22 tür: sipariş, sipariş satırı, paket, paket satır dağılımı, ürün, varyant, görsel, stok kalemi, stok defteri, rezervasyon, iade, iade satırı, fatura, fatura satırı, fatura belgesi, elle fatura belgesi ve teslim durumu, pazaryeri fatura referans geçmişi, pazaryeri teslimi ve durumu, bağlantı, soru | Eklenen, değişen ya da silinen her satır için kaynak türü, küme ve kayıt başına bir değişiklik olayı (yalnız "son kontrol" saati değişen satır hariç); raporlar, panel yenilemesi ve rapor önbelleği bunlara bağlıdır |
+| `ReturnCardColumnsBefore` | Yazımdan önce (8) | `ReturnClaim`, `ReturnLine`, `ReturnDecision` | Kayıtla eklenen/değişen iadenin TabGroup, CardSplit, ApprovedAt sütunları (iki okuma); diğer iadeler `ReturnCardColumnsAfter`'a bırakılır. İki adım da kapıdan geçer (`ReturnCardColumns.SettleBeforeSaveAsync` / `SettleAfterSaveAsync`, koruması kendi içinde); sütunları yalnız `ReturnCardColumns` yazar, kaydı atlayan iade yazımları (iptal temizliği, veri temizliği, onarım) adlıdır ve onarım geçişi bağlı kalır: `ReturnCardColumnsDoorArchitectureTests` |
+| `ProductModelLinkCapture` | Yazımdan önce (9) | `Product`, `ProductVariant`, `ProductAttributeAssignment`, `ProductSizeChart`, `ProductMedia` | Değişen kart, varyant, model kodu, marka ve verilen model alanları yazımdan önce okunur (özgün değerler sonra yok) |
+| `CatalogListGenerationBump` | Yazımdan önce (10) | `Product`, `ProductVariant` | Kartı/varyantı değişen kiracının sayacı artar (ürün listesinin önbellekli kural denetimi). Kural `CatalogListGenerations` içindedir; kaydı atlayan toplu/ham SQL kart-varyant yazanları (`ProductDeleteService`, `ProductEditorSaveService`, `OperationalDataMaintenanceService`, `PanelFactoryResetService`, `ModelMirror`, `ProductModelLinks`) sayacı kendileri, yazımdan ve kendi işlemlerinin onayından sonra artırır; `CatalogListGenerationDoorArchitectureTests` artırmayan yazanı kırmızıya çevirir |
+| `InvoiceProblemCapture` | Yazımdan önce (11) | `Invoice`, `ShipmentPackage`, `Order` | Satış faturasının sorun durumu hareketi ve "fatura gerekmiyor" kararını değiştiren paket/sipariş hareketi okunur; hata günlüğe yazılır, kayıt bildirimsiz sürer |
+| `ProductModelLock` | Yazım çevresi | (model bağı varsa) | Kaydın alan verdiği model satırları kilitlenir (kaydın işleminde) |
+| `ProductModelGiveNewCards` | Yazım çevresi | (model bağı varsa) | Yeni karta eklenmeden önce kendi modeli ("#kart-no") ve model değerleri verilir |
+| `EntityFrameworkWrite` | Yazım | | Satırların kendisi yazılır (kanca değil, ölçüm işareti) |
+| `CatalogListGenerationBumpAfter` | Yazımdan sonra | | Yazımdan önce bulunan kiracıların sayacı bir daha artar |
+| `ReturnCardColumnsAfter` | Yazımdan sonra | | Satırları/kararları kaydedilen diğer iadelerin kart sütunları veritabanındaki hâlinden yazılır (koşullu güncelleme) |
+| `ProductModelLinkAfterSave` | Yazımdan sonra | (model bağı varsa) | Kartlar modeline bağlanır (`products.FamilyId`), model açılır/yeniden anahtarlanır/silinir, değerleri yazılır (ModelMirror, ProductModelValues, EffectiveCatalog) |
+| `ProductModelSettleFresh` | İşlemden sonra | (model bağı varsa) | Yeni kartlara verilen kendi modeller kart satırları oturunca kesinleşir |
+| `DeferredModelValuesRefresh` | İşlemden sonra | | Çağıranın işleminde ertelenen modellerin türetilmiş değerleri yenilenir |
+| `InvoiceProblemRecord` | İşlemden sonra | (yakalama bir şey bulduysa) | Zilin fatura sorun bildirimleri yazılır; çağıranın işlemindeyse onun commit'ine ertelenir |
+| `GivenModelFieldsForget` | İşlemden sonra | | Bu kayıt için verilen model alanları unutulur (başarısız kayıt yeniden deneme için tutar) |
+| `ProductModelFreshForget` | Kayıt başarısızsa | | Yeni kartlara verilen kendi modeller geri alınır |
+| `ModelMirrorReportForget` | Kayıt başarısızsa | | Başarısız kaydın "modele yazıldı" bildirimi düşürülür |
+| `CommitDeferredModelValuesRefresh` | Her commit'te | | Ertelenen model değerleri commit'ten hemen sonra yenilenir |
+| `CommitInvoiceProblemFlush` | Her commit'te | | İşlem içindeki kayıtların fatura sorun bildirimleri commit'ten sonra yazılır |
+| `InvoiceProblemSavepoints` | Kayıt noktasında | | Bekleyen bildirimler kayıt noktasında sayılır, ona dönüşte kesilir (süre ölçülmez) |
+| `InvoiceProblemDrop` | İşlem commit'siz biterse | | İşlemin bekleyen fatura bildirimleri düşürülür (süre ölçülmez) |
+
+Sıranın nedenleri (yalnız bunlar bağımlılıktır; kalanı bağımsızdır): `AppendOnlyGuard` ve `IntegrationJobMetadataCheck`, `OrderBuyerTypeCheck` ve `OrderCustomerSearchNameCheck` en başta çalışır (fırlattıklarında outbox olayı, sipariş sütunu ya da temizlenmiş gönderim işareti izleyicide kalmaz); `DataChangeOutbox`, `ReturnCardColumnsBefore`'dan önce
+gelir (kart sütunları iadede kendi olayını doğurmaz); `ProductModelLinkCapture` ve `InvoiceProblemCapture` özgün değerleri
+yazımdan önce okur; model satırları kart satırı yazılmadan kilitlenir; ürün listesi sayacı yazımdan önce ve sonra artar;
+fatura bildirimi hiçbir zaman çağıranın (serileştirilebilir) işlemine yazılmaz.
+
+**Hata politikası ve süre bütçesi.** Her adımın başarısız olunca ne yaptığı ve en çok ne kadar sürebileceği kodda tek tablodadır
+(`SaveHookPolicies.cs` › `All`); `SaveHookPoliciesArchitectureTests` tabloyu boru hattıyla eşler ve politika matrisini sabit bir liste olarak
+tutar. Yedi politika vardır: **Rejects** (koruma ya da denetim: hiçbir şey yazılmadan hata fırlatır; `AppendOnlyGuard` ve üç `…Check`),
+**Throws** (hata kaydı düşürür, kayıt geri alınır; çoğu adım), **ThrowsInTransactionElseLogged** (`ReturnCardColumnsBefore/After`: işlem
+içinde kaydı düşürür, dışında günlüğe yazıp sürer, kart sütunları saatlik onarımı bekler), **ThrowsInTransactionElseRecordedAsIssue**
+(`ProductModelLinkAfterSave`: işlem içinde kaydı düşürür, dışında `PRODUCT_MODEL_LINK_FAILED` sorunu açar), **RecordedAsIssue**
+(`DeferredModelValuesRefresh`, `CommitDeferredModelValuesRefresh`: commit sonrası, sorun açılır, commit durur), **SwallowedAndLogged**
+(`InvoiceProblemCapture/Record`, `CommitInvoiceProblemFlush`: fatura akışı bildirim yüzünden asla düşmez; adım başına dakikada en çok bir uyarı)
+ve **Bookkeeping** (bellek içi defter tutma). Politikası "kaydı düşürür"ten fazlası olan adımlar kendini gösteren testi tabloda adıyla
+taşır; testi henüz olmayanlar testteki açık boşluk listesindedir (yalnız kısalır). Her adımın süre bütçesi aynı tablodadır
+(`BudgetMs`): adım bütçeyi aşarsa `marketplacehub.persistence.save_hook.over_budget` sayacı artar (etiket `hook` = adım adı) ve adım başına
+dakikada en çok bir uyarı günlüğe yazılır ("SaveChanges step … took … ms, over its budget of … ms"; satır, kiracı ya da değer yok). Bütçeler
+sakin bir sunucunun çok üstünde başlangıç değerleridir; bir haftalık canlı `save_hook.duration` okumasıyla sıkılaştırılır (sahip adımı; gözden geçirme tarihi `ShadowCodeRegistryArchitectureTests` tablosundadır).
+
+**Kancaları atlayan yazımlar.** `ExecuteUpdate`/`ExecuteDelete` ve ham SQL yazarları bu adımları çalıştırmaz.
+`HookedTableBulkWriteArchitectureTests.Allowed` bunları sayar ve artmasına izin vermez (atlama, anahtar ve dosya sayısının tavanları `HookBypassInventoryArchitectureTests` içinde sabit olarak durur ve yalnız düşer; sayı bu belgede tekrarlanmaz);
+`HookBypassInventory.cs` her dosya için hangi sembollerin yazdığını, neden güvenli olduğunu ve atlanan adımın işini hangi onarımın
+(ör. saatlik `BackfillAsync`, iade kartı sütunu onarımı, model taraması, sıfırlamanın kendi olayı) telafi ettiğini yazar;
+`HookBypassInventoryArchitectureTests` her dosyanın girişi olmasını, girişin adlandırdığı sembollerin dosyada durmasını ve atlanan
+adımın boru hattından türetilebilmesini (adı elle yazılmaz) sınar. Yeni bir atlama hem tabana hem bu envantere nedeniyle eklenir
+ya da izleyiciden geçer.
+
+**Fatura durumu tek kapıdan yazılır.** Faturanın durumu (`Status`, `LastErrorCode`, `ExternalReference`) ve teslim yeniden deneme sayaçları
+(`DeliveryRetryAttempts`, `DeliveryRetryNextAt`) yalnız `InvoiceStatusTransition` (`InvoiceStatusTransition.cs`) üzerinden yazılır: tek alanlı
+yöntemler (`SetStatus`, `SetErrorCode`, `ClearError`, `SetExternalReference`, `SetDeliveryRetryAttempts`, `CountDeliveryAttempt`,
+`SetDeliveryRetryNextAt`) ve eski kodun iki alanı art arda yazdığı yerlerde bileşik yöntemler (`Move`: durum sonra hata kodu,
+`SetDeliveryRetry`: sayaç sonra zaman). Yöntemler eski atamanın aynısını koşulsuz ve aynı sırayla yapar; eski durumu yakalamaz, bildirim
+çağırmaz: bildirim hâlâ `SaveChanges`'teki `InvoiceProblemCapture`/`InvoiceProblemRecord` adımlarından gelir (davranış değişmedi).
+`InvoiceStatusWriterArchitectureTests` derlenmiş derlemelerdeki `Invoice` ayarlayıcı çağrılarını okur (tür bazlıdır, değişken adı
+gizleyemez): yardımcı dışında yalnız yeni fatura kuran yöntem (`InvoiceDraftService.CreateDraftAsync`) bu alanları ayarlayabilir; toplu
+`SetProperty`, `Property(...).CurrentValue` ve `UPDATE billing.invoices` yazımları kaynak metinde taranır.
