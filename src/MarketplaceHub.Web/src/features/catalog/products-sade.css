@@ -61,13 +61,13 @@
 :is(main .rr.rr-products, .rr-layer) .rr-pm i { position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border: 2px solid var(--rr-surface); border-radius: 50%; background: var(--rr-subtle); }
 /* Live: a light, clear green (the theme's accent green read too dark on the small dot). */
 :is(main .rr.rr-products, .rr-layer) .rr-pm.rr-on i { background: #22c55e; }
-/* A light yellow reads as "partly live" on the small dot; the dark warn tone looked brown. */
+/* Incomplete with nothing on its way (partly live, partly closed to sale, variants unmatched): a light yellow; the dark
+   warn tone looked brown on the small dot. */
 :is(main .rr.rr-products, .rr-layer) .rr-pm.rr-part i { background: #facc15; }
 /* Listed but closed to sale there (Satışa Kapalı): orange, apart from the yellow "partly live" and the red errors. */
 :is(main .rr.rr-products, .rr-layer) .rr-pm.rr-off i { background: #f97316; }
-:is(main .rr.rr-products, .rr-layer) .rr-pm.rr-link i { background: var(--rr-info); }
-/* An update or a send on its way: a blue dot that pulses until the marketplace answers. It never passes through green
-   or red, so a family waiting for approval is not read as live (owner, 15 Nov 2026: MZ056). */
+/* Something waits for the marketplace's approval or answer: the only blue, a dot that pulses until it answers. It never
+   passes through green or red, so a family waiting for approval is not read as live (owner, 15 Nov and 15 Dec 2026). */
 :is(main .rr.rr-products, .rr-layer) .rr-pm.rr-busy i { background: var(--rr-info); animation: rr-pm-busy 1.6s ease-in-out infinite; }
 @keyframes rr-pm-busy { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { :is(main .rr.rr-products, .rr-layer) .rr-pm.rr-busy i { animation: none; } }
