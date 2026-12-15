@@ -137,6 +137,7 @@ describe('ProductTagFilterField', () => {
     await render(<ProductTagFilterField value="" onChange={onChange} />)
     expect(document.body.querySelector('.rr-trigger')!.textContent).toContain('Tümü')
     await act(async () => { document.body.querySelector<HTMLButtonElement>('.rr-trigger')!.click() })
+    await settle()
     await act(async () => { box('Penye Bluz').click() })
     expect(onChange).toHaveBeenLastCalledWith('t1')
 
