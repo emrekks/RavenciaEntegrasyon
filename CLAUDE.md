@@ -53,8 +53,8 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 
 ## Repository hygiene
 - The owner wants git and the server clean like a shipped SaaS product. Git holds code, migrations, tests (Validate
-  runs them before every deploy), deploy files and the lasting docs only: `docs/ISLEYIS-KILAVUZU.md`,
-  `docs/CI-CD-DEPLOY.md`, `docs/RUNBOOK-*.md`, and the sources code cites (`docs/KARGO-TARIFELERI-2026.md` with
+  runs them before every deploy), deploy files and the lasting docs only: `docs/ISLEYIS-KILAVUZU.md` (the
+  index; its chapters are `docs/kilavuz/NN-konu.md`, and tests pin their facts to the code), `docs/CI-CD-DEPLOY.md`, `docs/RUNBOOK-*.md`, and the sources code cites (`docs/KARGO-TARIFELERI-2026.md` with
   `docs/kargo-tarifeleri/`, `docs/*-ENTEGRASYON-PLANI.md`, `docs/PAZARYERI-VERI-CEKIMI-PLANI.md`,
   `docs/EFATURA-MUKELLEF-SORGUSU.md`).
 - Never commit reports, handoff notes, scans, audits, one-task plans, HTML proposal or check pages, screenshots, logs or

@@ -176,7 +176,8 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
     [Fact]
     public void Every_family_says_what_it_is_for_where_it_exits_and_why_its_date_is_what_it_is()
     {
-        var guide = File.ReadAllText(Path.Combine(TestRepository.Root(), "docs", "ISLEYIS-KILAVUZU.md"));
+        // The guide is an entry file and one file per chapter (docs/kilavuz/); a family's section is looked for in all of them.
+        var guide = GuideDocument.AllText();
         Assert.Equal(Families.Count, Families.Select(x => x.Id).Distinct(StringComparer.Ordinal).Count());
         foreach (var family in Families)
         {
@@ -184,7 +185,7 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             Assert.False(string.IsNullOrWhiteSpace(family.Exit), $"{family.Id}: no exit condition");
             Assert.False(string.IsNullOrWhiteSpace(family.DateReason), $"{family.Id}: no reason for the review date");
             Assert.True(family.MaxLines > 0, $"{family.Id}: no line ceiling");
-            Assert.True(Regex.IsMatch(guide, $@"^#{{2,4}} {Regex.Escape(family.GuideSection)} ", RegexOptions.Multiline | RegexOptions.CultureInvariant),
+            Assert.True(Regex.IsMatch(guide, $@"^#{{1,3}} {Regex.Escape(family.GuideSection)} ", RegexOptions.Multiline | RegexOptions.CultureInvariant),
                 $"{family.Id}: the guide has no section {family.GuideSection}");
         }
     }

@@ -99,8 +99,13 @@ public sealed partial class DocReferenceTests
 
     private static IEnumerable<(string Name, string[] Lines)> Documents()
     {
+        // The lasting documents and the chapters of the İşleyiş Kılavuzu (docs/kilavuz/), which were one file under docs/.
         var docs = Path.Combine(RepoRoot(), "docs");
-        foreach (var file in Directory.GetFiles(docs, "*.md", SearchOption.TopDirectoryOnly).OrderBy(f => f, StringComparer.Ordinal))
+        var files = Directory.GetFiles(docs, "*.md", SearchOption.TopDirectoryOnly)
+            .Concat(Directory.GetFiles(Path.Combine(docs, "kilavuz"), "*.md", SearchOption.TopDirectoryOnly))
+            .Select(file => (Path: file, Name: Path.GetRelativePath(RepoRoot(), file).Replace('\\', '/')))
+            .OrderBy(file => file.Name, StringComparer.Ordinal);
+        foreach (var (file, name) in files)
         {
             var inFence = false;
             var kept = new List<string>();
@@ -116,7 +121,7 @@ public sealed partial class DocReferenceTests
                 kept.Add(inFence ? string.Empty : line);
             }
 
-            yield return ("docs/" + Path.GetFileName(file), kept.ToArray());
+            yield return (name, kept.ToArray());
         }
     }
 
