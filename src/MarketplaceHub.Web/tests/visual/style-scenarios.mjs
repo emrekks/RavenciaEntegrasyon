@@ -3,7 +3,7 @@
 // style is part of the snapshot. A screen gets its resting state at every width plus named states: hover, keyboard focus,
 // the other theme, an open picker, a window. Add the screens of the next CSS change here BEFORE changing the CSS.
 import { wideMatrixApi } from './quick-edit-wide.mjs'
-import { scenarios as captureScenarios } from './scenarios.mjs'
+import { openProductSelectionGroup, pickProducts, productSelectionGroups, productSelectionSlug, scenarios as captureScenarios } from './scenarios.mjs'
 import { monitoring } from './fixtures/monitoring.mjs'
 
 export const styleWidths = [1440, 1024, 390]
@@ -267,6 +267,10 @@ const products = [
   { name: 'prod-column-filter', path: '/products', act: async page => { await page.locator('.rr-fbtn').first().click(); await page.waitForTimeout(400) } },
   { name: 'prod-sort', path: '/products', act: async page => { await page.locator('.rr-sortbtn').first().click(); await page.waitForTimeout(500) } },
   { name: 'prod-row-menu', path: '/products', act: async page => { await page.locator('.rr-trigger', { hasText: 'İşlemler' }).first().click(); await page.waitForTimeout(400) } },
+  // The selection bar (ProductSelectionBar.tsx): the bar with two cards picked, each group menu (Diğer with its sections on a medium bar, the İşlemler sheet on a phone), light too.
+  { name: 'prod-bar', path: '/products', act: pickProducts },
+  ...productSelectionGroups.map(group => ({ name: `prod-bar-${productSelectionSlug(group)}`, path: '/products', act: async page => { await pickProducts(page); await openProductSelectionGroup(page, group) } })),
+  { name: 'prod-bar-market-light', path: '/products', act: async page => { await light(page); await pickProducts(page); await openProductSelectionGroup(page, 'Pazaryeri') } },
   { name: 'prod-variant-tip', path: '/products', act: async page => { await page.locator('.rr-vhover').first().hover(); await page.waitForTimeout(500) } },
   { name: 'prod-hover-thumb', path: '/products', hover: '.rr-thumb' },
   { name: 'prod-hover-qbtn', path: '/products', hover: '.rr-qbtn' },
