@@ -61,7 +61,7 @@ internal sealed class ProductEditorReadService(AppDbContext db, ProductViewBuild
         var openedColor = familyCardFields.First(card => card.ProductId == id).Color;
         // Model Kaydı Faz 2: the model record's values when the editor saved them after every card's last change (they are
         // then the cards' own values); the cards' majority otherwise.
-        var today = await ProductModelLinks.SavedFieldsAsync(db, tenantId, product.FamilyId, familyProducts, openedColor, cancellationToken)
+        var today = await ProductModelSavedValues.SavedFieldsAsync(db, tenantId, product.FamilyId, familyProducts, openedColor, cancellationToken)
             ?? ProductFamilySharedFields.ModelValues(familyCardFields, openedColor);
         // KATALOG-14 phase C: from the model record where it holds the cards' one value; today's value otherwise.
         var model = await ProductModelValues.RecordFieldsAsync(db, tenantId, product.FamilyId, familyProducts, familyCardFields, openedColor, today, cancellationToken) ?? today;
@@ -101,12 +101,12 @@ internal sealed class ProductEditorReadService(AppDbContext db, ProductViewBuild
         view.Variants.Select(variant => ProductFamilyColorOrder.ColorOf(variant.OptionSignature)).FirstOrDefault(color => !string.IsNullOrWhiteSpace(color)),
         view.Title, view.Description, view.BrandId, view.CategoryId, view.VatRate, view.VatInclusion, view.WarrantyMonths, view.DeliveryDays);
 
-    // Faz 2: the model record's attributes (ProductModelLinks.SavedAttributesAsync) with the opened card's own colour
+    // Faz 2: the model record's attributes (ProductModelSavedValues.SavedAttributesAsync) with the opened card's own colour
     // attributes, in the opened card's order; null when the record is not the cards' current set.
     private async Task<IReadOnlyList<ProductAttributeAssignmentView>?> SavedModelAttributesAsync(Guid tenantId, Guid? familyId, IReadOnlyCollection<CatalogCard> cards, ProductView opened, CancellationToken cancellationToken)
     {
         var own = opened.Attributes ?? [];
-        var rows = await ProductModelLinks.SavedAttributesAsync(db, tenantId, familyId, cards, [.. own.Select(x => (x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue))], cancellationToken);
+        var rows = await ProductModelSavedValues.SavedAttributesAsync(db, tenantId, familyId, cards, [.. own.Select(x => (x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue))], cancellationToken);
         if (rows is null) return null;
         // The opened card holds the model's set (checked): its own rows are the model's plus its colour attributes.
         return own;

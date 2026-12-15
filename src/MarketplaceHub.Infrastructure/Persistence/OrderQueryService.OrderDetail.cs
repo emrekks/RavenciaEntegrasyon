@@ -16,7 +16,8 @@ internal sealed partial class OrderQueryService
             && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")), cancellationToken);
         if (order is null) return NotFound<OrderDetailView>();
         var orderLines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == id).OrderBy(x => x.Id).ToListAsync(cancellationToken);
-        var activeOrderLines = orderLines.Where(line => OrderLinePresentationPolicy.HasActiveQuantity(line.OrderedQuantity, line.CancelledQuantity)).ToList();
+        // The one line order of every screen (OrderLineOrdering), as the order list shows them.
+        var activeOrderLines = orderLines.InLineOrder().Where(line => OrderLinePresentationPolicy.HasActiveQuantity(line.OrderedQuantity, line.CancelledQuantity)).ToList();
         var activeLineIds = activeOrderLines.Select(line => line.Id).ToArray();
         var allocatedQuantities = await ActiveAllocatedQuantitiesAsync(tenantId, activeLineIds, cancellationToken);
         var catalog = await OrderLineCatalog.LoadAsync(db, tenantId, activeOrderLines, _ => order.ConnectionId, cancellationToken);

@@ -44,6 +44,17 @@ describe('order line cancellations', () => {
     expect(rowLines({ derivedStatus: 'PROCESSING', lines }, 'PROCESSING')).toHaveLength(3)
   })
 
+  // The server sends the lines in the marketplace's line order (OrderLineOrdering); putting the cancelled ones last must
+  // keep that order within the live lines and within the cancelled ones (a stable sort).
+  it('moves the cancelled lines last and keeps the server order within each group', () => {
+    const mixed = [line('c1', 1, 1), line('a1', 1, 0), line('c2', 2, 2), line('a2', 2, 1), line('c3', 1, 1), line('a3', 1, 0), line('a4', 3, 0)]
+    const expected = ['a1', 'a2', 'a3', 'a4', 'c1', 'c2', 'c3']
+    expect(rowLines({ derivedStatus: 'SHIPPED', lines: mixed }, 'PARTIALLY_CANCELLED').map(item => item.id)).toEqual(expected)
+    expect(rowLines({ derivedStatus: 'PROCESSING', lines: mixed }, 'ALL', true).map(item => item.id)).toEqual(expected)
+    // The order's own array is not touched.
+    expect(mixed.map(item => item.id)).toEqual(['c1', 'a1', 'c2', 'a2', 'c3', 'a3', 'a4'])
+  })
+
   it('shows an order cancelled whole as it is', () => {
     const order = { derivedStatus: 'CANCELLED', lines: [line('a', 1, 1), line('b', 2, 2)] }
     expect(isPartlyCancelled(order)).toBe(false)

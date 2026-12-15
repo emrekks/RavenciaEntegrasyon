@@ -578,6 +578,363 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         Assert.Equal(2, await check.IntegrationJobs.CountAsync(x => x.TenantId == seed.TenantId));
     }
 
+    // ---- "Stok ve Fiyat" (owner, 15 Dec 2026: "stoğu gönderde seçenek olsun, hem fiyat hem stok seçip gönderelim") ----
+
+    private static string RequestHash(string key, params Guid[] chosen) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(chosen.Length == 0 ? key : $"{key}|{string.Join(",", chosen.Order())}")))[..32];
+
+    // Without the price nothing changes: the job keeps the key and the payload a stock resend had before 15 Dec 2026 (no
+    // ResendPrice in the JSON, the price held where it was held, the same lines).
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL")]
+    [InlineData("N11")]
+    [InlineData("PTTAVM")]
+    public async Task StockOnly_KeepsTheKeyAndThePayloadOfBefore(string platform)
+    {
+        var seed = await SeedAsync(new ConnectionSpec(platform));
+        var connectionId = seed.Connections[platform];
+        await using var db = fixture.CreateContext();
+        var key = $"r-{Guid.NewGuid():N}";
+
+        var resend = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], IncludePrice: false), key, "test", CancellationToken.None);
+
+        var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == Assert.Single(resend.Value!.Jobs).JobId);
+        Assert.Equal($"stock-resend:{RequestHash(key)}:{connectionId:N}", job.JobDedupKey);
+        Assert.DoesNotContain("ResendPrice", job.PayloadJson);
+        var hold = StockResendPolicy.HoldsPriceInRequest(platform);
+        var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, connectionId, new() { Automatic = true, HoldPrice = hold, ResendVariantIds = seed.ModelVariants }, CancellationToken.None);
+        var expected = new PriceInventoryJobPayload(job.Id, connectionId, "SUBMIT", build.Value!.PayloadHash, build.Value.PayloadJson, build.Value.Lines, null, null,
+            Automatic: true, Trigger: PriceStockSendTriggers.Resend, HoldPrice: hold, ResendVariantIds: seed.ModelVariants.Order().ToList());
+        Assert.Equal(JsonSerializer.Serialize(expected), job.PayloadJson);
+    }
+
+    // With the price: one job per marketplace whose lines carry the price in force with the stock, built exactly as the
+    // owner-started "Stok ve Fiyat Kontrolü" builds its batch (the same composer options), and the preview says so.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL")]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("N11")]
+    [InlineData("PAZARAMA")]
+    [InlineData("PTTAVM")]
+    [InlineData("SHOPIFY")]
+    public async Task WithPrice_EveryLineCarriesThePriceInForce_AsTheFullReconcileBuildsIt(string platform)
+    {
+        var seed = await SeedAsync(new ConnectionSpec(platform));
+        var connectionId = seed.Connections[platform];
+        await using var db = fixture.CreateContext();
+
+        var preview = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA], IncludePrice: true), CancellationToken.None);
+        var resend = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], IncludePrice: true), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+
+        Assert.True(preview.Value!.IncludePrice);
+        Assert.Equal(StockResendPolicy.WithPriceNote, preview.Value.PriceNote);
+        var shown = Assert.Single(preview.Value.Connections);
+        Assert.Equal(4, shown.SendCount);
+        Assert.Equal(4, shown.PriceCount);
+        // A first-ever price goes too (owner, 5 Dec 2026: only the nightly pass holds a first price; LastSentSalePrice is empty here).
+        Assert.All(shown.Variants, row => Assert.Equal(500m, row.SalePrice));
+        var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == Assert.Single(resend.Value!.Jobs).JobId);
+        var payload = JsonSerializer.Deserialize<PriceInventoryJobPayload>(job.PayloadJson)!;
+        Assert.True(payload.ResendPrice);
+        Assert.False(payload.HoldPrice);
+        Assert.True(payload.Automatic);
+        Assert.Equal(PriceStockSendTriggers.Resend, payload.Trigger);
+        Assert.All(payload.Lines, line => { Assert.False(line.PriceOmitted); Assert.False(line.PriceHeld); Assert.False(line.QuantityOmitted); });
+        var reconcile = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, connectionId, new() { Automatic = true, ResendVariantIds = seed.ModelVariants, ResendPrice = true }, CancellationToken.None);
+        Assert.Equal(reconcile.Value!.PayloadJson, payload.PayloadJson);
+        Assert.StartsWith($"stock-resend:{StockResendPolicy.PricePart}", job.JobDedupKey);
+    }
+
+    // The price rules of a normal send hold on this path (Trendyol): the saved panel price goes, Özel Fiyat keeps the offer's
+    // own price, a price Trendyol refused goes no more (stock alone, with its note), a variant without its Trendyol codes is
+    // not sent at all.
+    [PostgreSqlFact]
+    public async Task WithPrice_KeepsTheOwnersPriceRules()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL"));
+        var connectionId = seed.Connections["TRENDYOL"];
+        await using var db = fixture.CreateContext();
+        // A-S: a saved panel price; A-M: the same, but Özel Fiyat on (the offer keeps 500/600).
+        await db.ProductVariants.Where(x => x.Id == seed.Variants["A-S"] || x.Id == seed.Variants["A-M"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.DefaultSalePrice, 450m).SetProperty(x => x.DefaultListPrice, 550m));
+        await db.ChannelOffers.Where(x => x.TenantId == seed.TenantId && x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.FollowsPanelPrice, (bool?)false));
+        // B-S: no Trendyol codes left (link gone).
+        await db.MarketplaceVariantLinks.Where(x => x.TenantId == seed.TenantId && x.VariantId == seed.Variants["B-S"]).ExecuteDeleteAsync();
+        // B-M: Trendyol refused exactly the price that would go now.
+        var line = (await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, connectionId, new() { Automatic = true, ResendVariantIds = [seed.Variants["B-M"]], ResendPrice = true }, CancellationToken.None)).Value!.Lines.Single();
+        var fingerprint = TrendyolPriceRefusal.Fingerprint(line.Barcode, line.PriceHash, line.SalePrice, line.ListPrice);
+        db.OperationalIssues.Add(new OperationalIssue
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = seed.TenantId,
+            DedupeKey = TrendyolPriceRefusal.Key(connectionId, seed.Variants["B-M"]),
+            Code = TrendyolPriceRefusal.Code,
+            Summary = TrendyolPriceRefusal.Summary(line.Barcode, line.SalePrice, line.ListPrice, "Fiyat hatalı", fingerprint),
+            Status = IssueStatus.Open,
+            FirstSeenAt = DateTimeOffset.UtcNow,
+            LastSeenAt = DateTimeOffset.UtcNow,
+            OccurrenceCount = 1
+        });
+        await db.SaveChangesAsync();
+
+        var preview = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA], IncludePrice: true), CancellationToken.None);
+        var resend = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], IncludePrice: true), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+
+        var rows = Assert.Single(preview.Value!.Connections).Variants.ToDictionary(x => x.VariantId);
+        Assert.Equal((450m, 550m), (rows[seed.Variants["A-S"]].SalePrice, rows[seed.Variants["A-S"]].ListPrice));
+        Assert.Equal((500m, 600m), (rows[seed.Variants["A-M"]].SalePrice, rows[seed.Variants["A-M"]].ListPrice));
+        Assert.Equal(StockResendRowStates.NotLinked, rows[seed.Variants["B-S"]].State);
+        Assert.Equal(StockResendRowStates.Send, rows[seed.Variants["B-M"]].State);
+        Assert.Null(rows[seed.Variants["B-M"]].SalePrice);
+        Assert.Equal(TrendyolPriceRefusal.StockOnlyNote, rows[seed.Variants["B-M"]].PriceNote);
+        var payload = JsonSerializer.Deserialize<PriceInventoryJobPayload>((await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == Assert.Single(resend.Value!.Jobs).JobId)).PayloadJson)!;
+        Assert.DoesNotContain(payload.Lines, x => x.VariantId == seed.Variants["B-S"]);
+        var refused = payload.Lines.Single(x => x.VariantId == seed.Variants["B-M"]);
+        Assert.True(refused.PriceOmitted && refused.PriceHeld && !refused.QuantityOmitted);
+        Assert.Equal(450m, payload.Lines.Single(x => x.VariantId == seed.Variants["A-S"]).SalePrice);
+        Assert.Equal(500m, payload.Lines.Single(x => x.VariantId == seed.Variants["A-M"]).SalePrice);
+    }
+
+    // The window's choice of marketplaces: only the chosen ones get a job; a chosen one that is closed is refused with its
+    // reason, and one that is not the tenant's (another tenant's, or unknown) is refused by name, never sent.
+    [PostgreSqlFact]
+    public async Task ChosenConnections_OnlyThoseGo_AClosedOrForeignOneIsRefusedWithItsReason()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL"), new ConnectionSpec("N11"), new ConnectionSpec("HEPSIBURADA", Writes: false));
+        var other = await SeedAsync(new ConnectionSpec("TRENDYOL"));
+        var foreign = other.Connections["TRENDYOL"];
+        await using var db = fixture.CreateContext();
+
+        var chosen = new[] { seed.Connections["N11"], seed.Connections["HEPSIBURADA"], foreign };
+        var resend = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], IncludePrice: true, ConnectionIds: chosen), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+
+        Assert.True(resend.Succeeded, resend.Error?.Message);
+        Assert.Equal("N11", Assert.Single(resend.Value!.Jobs).PlatformCode);
+        Assert.Contains(resend.Value.Skipped, x => x.ConnectionId == seed.Connections["HEPSIBURADA"] && !string.IsNullOrWhiteSpace(x.Reason));
+        Assert.Contains(resend.Value.Skipped, x => x.ConnectionId == foreign && x.Reason == StockResendPolicy.ConnectionNotFoundMessage);
+        Assert.DoesNotContain(resend.Value.Skipped, x => x.ConnectionId == seed.Connections["TRENDYOL"]);
+        Assert.Equal(1, await db.IntegrationJobs.CountAsync(x => x.TenantId == seed.TenantId));
+        Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == other.TenantId || x.ConnectionId == foreign));
+        var onlyForeign = await Service(db).EnqueueStockResendAsync(other.TenantId, null, new([other.CardA], ConnectionIds: [seed.Connections["TRENDYOL"]]), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+        Assert.Equal(StockResendPolicy.NothingToSendCode, onlyForeign.Error?.Code);
+        Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == other.TenantId));
+    }
+
+    // Review of 15 Dec 2026 (D-1): a marketplace choice that holds only empty ids is not "every marketplace": the preview and
+    // the send answer 422 and nothing is queued. An empty id beside a real one is dropped the same way for the build and for
+    // the request's key (the same click with or without it is one request).
+    [PostgreSqlFact]
+    public async Task ChosenConnections_OnlyEmptyIds_AreRefused_NothingIsQueued()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL"), new ConnectionSpec("N11"));
+        await using var db = fixture.CreateContext();
+        var key = $"r-{Guid.NewGuid():N}";
+
+        foreach (var includePrice in new[] { false, true })
+        {
+            var request = new StockResendRequest([seed.CardA], IncludePrice: includePrice, ConnectionIds: [Guid.Empty, Guid.Empty]);
+            var preview = await Service(db).PreviewStockResendAsync(seed.TenantId, request, CancellationToken.None);
+            var resend = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, request, key, "test", CancellationToken.None);
+            Assert.Equal(("VALIDATION_FAILED", 422, StockResendPolicy.NoMarketplaceChosenMessage), (preview.Error?.Code, preview.Error?.Status, preview.Error?.Message));
+            Assert.Equal(("VALIDATION_FAILED", 422, StockResendPolicy.NoMarketplaceChosenMessage), (resend.Error?.Code, resend.Error?.Status, resend.Error?.Message));
+        }
+        Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == seed.TenantId));
+        Assert.False(await db.AuditLogs.AnyAsync(x => x.TenantId == seed.TenantId));
+
+        var n11 = seed.Connections["N11"];
+        var withEmpty = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], ConnectionIds: [Guid.Empty, n11]), key, "test", CancellationToken.None);
+        var without = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], ConnectionIds: [n11]), key, "test", CancellationToken.None);
+        Assert.True(withEmpty.Succeeded, withEmpty.Error?.Message);
+        Assert.Equal("N11", Assert.Single(withEmpty.Value!.Jobs).PlatformCode);
+        Assert.True(without.Value!.Replayed);
+        Assert.Equal(withEmpty.Value.Jobs[0].JobId, Assert.Single(without.Value.Jobs).JobId);
+        Assert.Equal(1, await db.IntegrationJobs.CountAsync(x => x.TenantId == seed.TenantId));
+    }
+
+    // Review of 15 Dec 2026 (D-3): n11 keeps the stock of an n11depom SKU itself, so "Stok ve Fiyat" sends its price alone.
+    // The window shows no quantity for that line (it showed the panel stock), and the stock-only request leaves it out.
+    [PostgreSqlFact]
+    public async Task WithPrice_N11DepotSku_ShowsNoQuantity_BecauseOnlyThePriceGoes()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("N11"));
+        await using var db = fixture.CreateContext();
+        var depot = seed.Variants["A-S"];
+        await db.MarketplaceVariantLinks.Where(x => x.TenantId == seed.TenantId && x.VariantId == depot).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.FulfilledByMarketplace, (bool?)true));
+        // The price n11 holds is not the one in force (a depot SKU whose price is current has nothing to send).
+        await db.ChannelOffers.Where(x => x.TenantId == seed.TenantId && x.VariantId == depot).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastPriceHash, (string?)null));
+
+        var withPrice = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA], IncludePrice: true), CancellationToken.None);
+        var stockOnly = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA]), CancellationToken.None);
+        var resend = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], IncludePrice: true), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+
+        var rows = Assert.Single(withPrice.Value!.Connections).Variants.ToDictionary(x => x.VariantId);
+        Assert.Equal(StockResendRowStates.Send, rows[depot].State);
+        Assert.Null(rows[depot].Quantity);
+        Assert.Equal(500m, rows[depot].SalePrice);
+        Assert.Equal(StockResendRowStates.Send, rows[seed.Variants["A-M"]].State);
+        Assert.NotNull(rows[seed.Variants["A-M"]].Quantity);
+        var line = JsonSerializer.Deserialize<PriceInventoryJobPayload>((await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == Assert.Single(resend.Value!.Jobs).JobId)).PayloadJson)!.Lines.Single(x => x.VariantId == depot);
+        Assert.True(line.QuantityOmitted && !line.PriceOmitted);
+        Assert.Equal(StockResendRowStates.NotSent, Assert.Single(stockOnly.Value!.Connections).Variants.Single(x => x.VariantId == depot).State);
+    }
+
+    // Review of 15 Dec 2026 (D-4): the refusals speak of both kinds of request; the codes are as before.
+    [PostgreSqlFact]
+    public async Task Refusals_AreWordedForStockAndForStockAndPrice()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL", Writes: false));
+        await using var db = fixture.CreateContext();
+
+        var nothing = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], IncludePrice: true), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+
+        Assert.Equal((StockResendPolicy.NothingToSendCode, 422), (nothing.Error?.Code, nothing.Error?.Status));
+        Assert.StartsWith("Pazaryerine gönderilecek satır yok: ", nothing.Error!.Message);
+        Assert.Contains("stok ya da stok ve fiyat", StockResendPolicy.InProgressMessage);
+        Assert.Equal("STOCK_RESEND_IN_PROGRESS", StockResendPolicy.InProgressCode);
+        Assert.Equal("STOCK_RESEND_NOTHING_TO_SEND", StockResendPolicy.NothingToSendCode);
+    }
+
+    // Keys: a stock-only and a stock-and-price request never answer for each other (same Idempotency-Key), the same click
+    // again replays its own jobs, and any open resend refuses another request (409) whatever its kind.
+    [PostgreSqlFact]
+    public async Task Dedup_SeparatesStockOnlyFromStockAndPrice_AndRefusesWhileOpen()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL"));
+        await using var db = fixture.CreateContext();
+        var key = $"r-{Guid.NewGuid():N}";
+
+        var stock = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA]), key, "test", CancellationToken.None);
+        var priceWhileOpen = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], IncludePrice: true), key, "test", CancellationToken.None);
+        Assert.True(stock.Succeeded, stock.Error?.Message);
+        Assert.Equal(StockResendPolicy.InProgressCode, priceWhileOpen.Error?.Code);
+        Assert.Equal(409, priceWhileOpen.Error!.Status);
+
+        await db.IntegrationJobs.Where(x => x.TenantId == seed.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
+        var price = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], IncludePrice: true), key, "test", CancellationToken.None);
+        var priceAgain = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], IncludePrice: true), key, "test", CancellationToken.None);
+        var stockAgain = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA]), key, "test", CancellationToken.None);
+
+        Assert.False(price.Value!.Replayed);
+        Assert.NotEqual(stock.Value!.Jobs[0].JobId, price.Value.Jobs[0].JobId);
+        Assert.True(priceAgain.Value!.Replayed);
+        Assert.Equal(price.Value.Jobs[0].JobId, priceAgain.Value.Jobs[0].JobId);
+        Assert.True(stockAgain.Value!.Replayed);
+        Assert.Equal(stock.Value.Jobs[0].JobId, stockAgain.Value.Jobs[0].JobId);
+        var keys = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == seed.TenantId).Select(x => x.JobDedupKey).ToListAsync();
+        Assert.Equal(2, keys.Distinct().Count());
+        Assert.Contains($"stock-resend:{StockResendPolicy.PricePart}{RequestHash(key)}:{seed.Connections["TRENDYOL"]:N}", keys);
+    }
+
+    // Through the worker (Trendyol): a stock-and-price job rebuilds its request with the price (RebuildAsync carries
+    // ResendPrice), passes the automatic write gates as the stock resend does, sends price and stock in one request, logs the
+    // trigger and records the price Trendyol confirmed. With the automatic price policy off the job is blocked: nothing goes.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WithPriceJob_SendsPriceAndStock_UnderTheAutomaticWriteGates(bool pricePolicyOpen)
+    {
+        var run = new GoldenRun(fixture, "TRENDYOL") { ConnectionSettingsJson = "{\"ExternalWritesEnabled\":true}" };
+        run.Settings["FeatureFlags:ExternalWrites"] = "true";
+        Guid cardId = Guid.Empty;
+        await run.SeedAsync(db =>
+        {
+            var product = new Product { Id = run.NewId(), TenantId = run.Tenant.Id, Title = "Kazak", Status = ProductStatus.Active, CreatedAt = JobGolden.Start, UpdatedAt = JobGolden.Start };
+            cardId = product.Id;
+            db.Products.Add(product);
+            var variant = new ProductVariant
+            {
+                Id = run.NewId(),
+                TenantId = run.Tenant.Id,
+                ProductId = product.Id,
+                Sku = $"{Model}-S",
+                SkuNormalized = $"{Model}-S",
+                Barcode = "869300000011",
+                BarcodeNormalized = "869300000011",
+                ModelCode = Model,
+                OptionSignature = "Renk=Siyah|Beden=S",
+                CreatedAt = JobGolden.Start,
+                UpdatedAt = JobGolden.Start
+            };
+            db.ProductVariants.Add(variant);
+            db.InventoryItems.Add(new InventoryItem { Id = run.NewId(), TenantId = run.Tenant.Id, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 4, Available = 4, ProjectionVersion = 5 });
+            db.ChannelOffers.Add(new ChannelOffer
+            {
+                Id = run.NewId(),
+                TenantId = run.Tenant.Id,
+                ConnectionId = run.Connection.Id,
+                VariantId = variant.Id,
+                ListPrice = 600m,
+                SalePrice = 500m,
+                Currency = "TRY",
+                VatRate = 10m,
+                VatInclusion = "INCLUDED",
+                RoundingMode = "HALF_EVEN",
+                Status = "ACTIVE"
+            });
+            db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink
+            {
+                Id = run.NewId(),
+                TenantId = run.Tenant.Id,
+                ConnectionId = run.Connection.Id,
+                VariantId = variant.Id,
+                ExternalId = variant.Barcode,
+                ExternalBarcode = variant.Barcode,
+                ExternalSku = variant.Sku,
+                Version = 1
+            });
+            foreach (var policy in new[] { MarketplaceExternalWritePolicies.Price, MarketplaceExternalWritePolicies.Stock, "ORDERS" })
+                db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = run.NewId(), TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, ResourceType = policy, IntervalSeconds = 0, Enabled = true, UserDefined = true });
+            db.SyncCursors.Add(new SyncCursor
+            {
+                Id = run.NewId(),
+                TenantId = run.Tenant.Id,
+                ConnectionId = run.Connection.Id,
+                ResourceType = OrderFreshnessGatePolicy.OrderReadCursor,
+                LastAttemptAt = JobGolden.Start.AddSeconds(5),
+                LastSuccessAt = JobGolden.Start.AddSeconds(10)
+            });
+        });
+        Guid jobId;
+        await using (var db = fixture.CreateContext())
+        {
+            await AutomaticPriceStockWrites.MarkCurrentValuesSentAsync(db, run.Tenant.Id, run.Connection.Id, "TRENDYOL", CancellationToken.None);
+            await db.SaveChangesAsync();
+            var queued = await Service(db, new FrozenClock(JobGolden.Start)).EnqueueStockResendAsync(run.Tenant.Id, null, new([cardId], IncludePrice: true), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+            Assert.True(queued.Succeeded, queued.Error?.Message);
+            jobId = Assert.Single(queued.Value!.Jobs).JobId;
+            await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Leased));
+            // The owner closes the automatic price writes after queueing: the job must not send.
+            if (!pricePolicyOpen)
+                await db.ConnectionSyncPolicies.Where(x => x.TenantId == run.Tenant.Id && x.ResourceType == MarketplaceExternalWritePolicies.Price).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Enabled, false));
+        }
+        var pushes = new List<string>();
+        var port = new GoldenMarketplace();
+        port.Answers["inventory.Push"] = args => { pushes.Add((string)args[0]!); return AdapterResult<RemoteOperationRef>.Success(new($"batch-{pushes.Count}", "PRICE_INVENTORY", JobGolden.Start.AddMinutes(1))); };
+        port.Answers["products.GetOperation"] = _ => AdapterResult<RemoteOperationStatus>.Success(new("batch-1", "COMPLETED",
+            JsonNode.Parse(pushes[^1])!["items"]!.AsArray().Select(item => new RemoteOperationLine(item!["barcode"]!.GetValue<string>(), true, null, null, false)).ToList()));
+
+        JobExecutionResult result = null!;
+        for (var index = 0; index < 4; index++)
+        {
+            result = await RunAsync(run, port, jobId, $"price-{pricePolicyOpen}-{index}");
+            if (result.Kind != JobCompletionKind.Retry) break;
+        }
+
+        if (!pricePolicyOpen)
+        {
+            Assert.NotEqual(JobCompletionKind.Succeeded, result.Kind);
+            Assert.Empty(pushes);
+            return;
+        }
+        Assert.Equal(JobCompletionKind.Succeeded, result.Kind);
+        var item = Assert.Single(JsonNode.Parse(Assert.Single(pushes))!["items"]!.AsArray())!;
+        Assert.Equal(4m, item["quantity"]!.GetValue<decimal>());
+        Assert.Equal(500m, item["salePrice"]!.GetValue<decimal>());
+        Assert.Equal(600m, item["listPrice"]!.GetValue<decimal>());
+        await using var check = fixture.CreateContext();
+        Assert.All(await check.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == run.Tenant.Id).ToListAsync(), row => Assert.Equal(PriceStockSendTriggers.Resend, row.Trigger));
+        Assert.Equal(500m, (await check.ChannelOffers.AsNoTracking().SingleAsync(x => x.TenantId == run.Tenant.Id)).LastSentSalePrice);
+    }
+
     private async Task<JobExecutionResult> RunAsync(GoldenRun run, GoldenMarketplace port, Guid jobId, string label)
     {
         string payloadJson;

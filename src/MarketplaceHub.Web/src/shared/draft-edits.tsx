@@ -58,7 +58,7 @@ function FootText({ first, second }: { first: ReactNode; second?: ReactNode }) {
 // on the left ("3 Değişiklik · Kaydedilmedi", "Değişiklik Yok"), "Vazgeç" (drops the drafts; "Kapat" when there are none) and the
 // primary "Kaydet" on the right. Kaydet first shows one confirmation (what will change, where it goes); leaving with a draft asks
 // in the same place. On a page (variant "strip") it is a sticky strip with the same words.
-export function DraftSaveBar({ variant = 'strip', count, busy = false, invalid = '', lead, summary, notice, leaving = false, onSave, onDiscard, onStay, onLeave, onClose }: {
+export function DraftSaveBar({ variant = 'strip', count, busy = false, invalid = '', lead, summary, notice, result, leaving = false, onSave, onDiscard, onStay, onLeave, onClose }: {
   variant?: 'strip' | 'foot'
   // A short phrase before the status on a phone ("5 Seçili"); it is not drawn on a wide screen.
   lead?: string
@@ -68,6 +68,8 @@ export function DraftSaveBar({ variant = 'strip', count, busy = false, invalid =
   invalid?: string
   summary: ReactNode
   notice?: ReactNode
+  // The outcome of the last save, on the foot's second line (a foot has a fixed height, so it never moves the window); only while editing.
+  result?: ReactNode
   leaving?: boolean
   onSave: () => void
   onDiscard: () => void
@@ -117,6 +119,8 @@ export function DraftSaveBar({ variant = 'strip', count, busy = false, invalid =
     <>
       <button type="button" className="rr-btn" onClick={count ? onDiscard : onClose} disabled={busy}>{count ? 'Vazgeç' : 'Kapat'}</button>
       <button type="button" className="rr-btn rr-primary rv-draftbar-save" disabled={busy || !count || Boolean(invalid)} title={invalid || undefined} onClick={() => setConfirming(true)}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
-    </>
+    </>,
+    '',
+    result
   )
 }
