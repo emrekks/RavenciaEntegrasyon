@@ -76,21 +76,54 @@ export const bulkGroups: readonly BulkGroup[] = [
 const always = (): BulkAvailability => ({ enabled: true })
 const elevatedOnly = (reason: string) => (context: BulkContext): BulkAvailability => context.elevatedDenied ? { enabled: false, text: reason } : { enabled: true }
 
+const deleteDeniedText = 'Satışa açılmış ürünleri yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.'
 export const bulkActions: readonly BulkAction[] = [
   // Düzenle: panel data only, nothing is sent from these windows until their own Kaydet.
-  { id: 'edit.price', group: 'edit', label: 'Fiyat Düzenle', description: 'Fiyatları tek seferde güncelle', icon: 'price', order: 10, availability: always, run: context => context.open.editPrice() },
-  { id: 'edit.stock', group: 'edit', label: 'Stok Düzenle', description: 'Stokları artır, azalt veya eşitle', icon: 'stock', order: 20, availability: always, run: context => context.open.editStock() },
-  { id: 'edit.field', group: 'edit', label: 'Değer Ata', description: 'Seçili ürünlere tek bir alanın değerini ata', icon: 'doc', order: 30, availability: elevatedOnly('Toplu Değer Ata yalnız hesap sahibi ve yöneticiler içindir.'), run: context => context.open.assignField() },
+  {
+    id: 'edit.price', group: 'edit', label: 'Fiyat Düzenle', description: 'Fiyatları tek seferde güncelle', icon: 'price', order: 10,
+    availability: always, run: context => context.open.editPrice()
+  },
+  {
+    id: 'edit.stock', group: 'edit', label: 'Stok Düzenle', description: 'Stokları artır, azalt veya eşitle', icon: 'stock', order: 20,
+    availability: always, run: context => context.open.editStock()
+  },
+  {
+    id: 'edit.field', group: 'edit', label: 'Değer Ata', description: 'Seçili ürünlere tek bir alanın değerini ata', icon: 'doc', order: 30,
+    availability: elevatedOnly('Toplu Değer Ata yalnız hesap sahibi ve yöneticiler içindir.'), run: context => context.open.assignField()
+  },
   // Pazaryeri: each opens its window first; nothing goes to a marketplace before that window's own Gönder.
-  { id: 'marketplace.publish', group: 'marketplace', label: 'Yayınla', description: 'Seçili ürünleri pazar yerlerine gönder', icon: 'export', order: 10, availability: always, run: context => context.open.publish() },
-  { id: 'marketplace.update', group: 'marketplace', label: 'Güncelle', description: 'Seçili ürünlerin güncellemesini gönder', icon: 'refresh', order: 20, availability: context => context.updateMenu.disabled ? { enabled: false, text: context.updateMenu.detail } : { enabled: true, text: context.updateMenu.detail }, run: context => context.open.update() },
-  { id: 'marketplace.resend-stock', group: 'marketplace', label: 'Stoğu Yeniden Gönder', description: 'Seçili modellerin panel stoğunu pazaryerlerine yeniden yaz', icon: 'stock', order: 30, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler gönderebilir.'), run: context => context.open.resendStock() },
-  { id: 'marketplace.compare', group: 'marketplace', label: 'Karşılaştır', description: 'Seçili modelleri pazaryerindeki ilanlarla karşılaştır', icon: 'search', order: 40, separated: true, availability: elevatedOnly('Seçili modelleri pazaryerindeki ilanlarla karşılaştır'), run: context => context.open.compare() },
+  {
+    id: 'marketplace.publish', group: 'marketplace', label: 'Yayınla', description: 'Seçili ürünleri pazar yerlerine gönder', icon: 'export', order: 10,
+    availability: always, run: context => context.open.publish()
+  },
+  {
+    id: 'marketplace.update', group: 'marketplace', label: 'Güncelle', description: 'Seçili ürünlerin güncellemesini gönder', icon: 'refresh', order: 20,
+    availability: context => ({ enabled: !context.updateMenu.disabled, text: context.updateMenu.detail }), run: context => context.open.update()
+  },
+  {
+    id: 'marketplace.resend-stock', group: 'marketplace', label: 'Stoğu Yeniden Gönder', description: 'Seçili modellerin panel stoğunu pazaryerlerine yeniden yaz',
+    icon: 'stock', order: 30, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler gönderebilir.'), run: context => context.open.resendStock()
+  },
+  {
+    id: 'marketplace.compare', group: 'marketplace', label: 'Karşılaştır', description: 'Seçili modelleri pazaryerindeki ilanlarla karşılaştır', icon: 'search',
+    order: 40, separated: true, availability: elevatedOnly('Seçili modelleri pazaryerindeki ilanlarla karşılaştır'), run: context => context.open.compare()
+  },
   // Durum: each asks in its confirmation window first.
-  { id: 'status.activate', group: 'status', label: 'Satışa Aç', description: 'Seçili ürünleri satışa aç', icon: 'on', order: 10, availability: context => context.activate.targets ? { enabled: true } : { enabled: false, text: 'Seçili ürünlerin hepsi zaten satışa açık' }, run: context => context.open.activate() },
-  { id: 'status.archive', group: 'status', label: 'Satışa Kapat', description: 'Seçili ürünleri arşive al', icon: 'off', tone: 'danger', order: 20, availability: context => context.archive.targets ? { enabled: true } : { enabled: false, text: 'Seçili ürünlerin hepsi zaten satışa kapalı' }, run: context => context.open.archive() },
+  {
+    id: 'status.activate', group: 'status', label: 'Satışa Aç', description: 'Seçili ürünleri satışa aç', icon: 'on', order: 10,
+    availability: context => context.activate.targets ? { enabled: true } : { enabled: false, text: 'Seçili ürünlerin hepsi zaten satışa açık' },
+    run: context => context.open.activate()
+  },
+  {
+    id: 'status.archive', group: 'status', label: 'Satışa Kapat', description: 'Seçili ürünleri arşive al', icon: 'off', tone: 'danger', order: 20,
+    availability: context => context.archive.targets ? { enabled: true } : { enabled: false, text: 'Seçili ürünlerin hepsi zaten satışa kapalı' },
+    run: context => context.open.archive()
+  },
   // Diğer: rare and destructive.
-  { id: 'more.delete', group: 'more', label: 'Seçili Ürünleri Sil', description: 'Yerel katalogdan kalıcı olarak kaldır', icon: 'trash', tone: 'danger', order: 90, availability: context => context.deleteDenied ? { enabled: false, text: 'Satışa açılmış ürünleri yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.' } : { enabled: true }, run: context => context.open.remove() },
+  {
+    id: 'more.delete', group: 'more', label: 'Seçili Ürünleri Sil', description: 'Yerel katalogdan kalıcı olarak kaldır', icon: 'trash', tone: 'danger', order: 90,
+    availability: context => context.deleteDenied ? { enabled: false, text: deleteDeniedText } : { enabled: true }, run: context => context.open.remove()
+  },
 ]
 
 const byOrder = <T extends { order: number }>(left: T, right: T) => left.order - right.order
@@ -98,7 +131,8 @@ const byOrder = <T extends { order: number }>(left: T, right: T) => left.order -
 // The groups in bar order, each with its actions in menu order (frequency, then risk: danger last). A group without
 // actions draws no button.
 export function bulkMenu(actions: readonly BulkAction[] = bulkActions, groups: readonly BulkGroup[] = bulkGroups) {
-  return [...groups].sort(byOrder).map(group => ({ group, actions: actions.filter(action => action.group === group.id).sort(byOrder) })).filter(entry => entry.actions.length > 0)
+  const entries = [...groups].sort(byOrder).map(group => ({ group, actions: actions.filter(action => action.group === group.id).sort(byOrder) }))
+  return entries.filter(entry => entry.actions.length > 0)
 }
 export type BulkMenuGroup = ReturnType<typeof bulkMenu>[number]
 

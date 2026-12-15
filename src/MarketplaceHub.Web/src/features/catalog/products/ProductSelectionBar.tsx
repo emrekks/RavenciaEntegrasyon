@@ -2,7 +2,8 @@
 // Wide bar: one button per group (Düzenle, Pazaryeri, Durum, Diğer), each a short menu. Medium-wide bar (selection-bar.css,
 // a container query on the bar): the first two groups keep their buttons and the rest move into Diğer as titled sections.
 // Phone: the bar's buttons go to the dock's task bar (StickyActionBar), where one İşlemler button opens every group as a
-// titled section in the panel's bottom sheet (drawn in the page, so the page's sheet styles apply).
+// titled section in the panel's bottom sheet.
+import { createPortal } from 'react-dom'
 import { Fragment, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
 import { RrAnchor, RrIcon } from '../../../shared/ui/rr-components'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
@@ -25,7 +26,8 @@ function moveMenuFocus(event: KeyboardEvent<HTMLElement>) {
 
 // One menu: the groups' items under their titles (titled: the phone sheet and Diğer on a medium bar), groups apart by a
 // line. An item with a panel shows the panel in place of the list.
-function BulkMenuBody({ context, sections, titled, label, close, menuRef }: { context: BulkContext; sections: readonly BulkMenuGroup[]; titled: boolean; label: string; close: (event?: MouseEvent) => void; menuRef?: RefObject<HTMLDivElement | null> }) {
+type MenuBodyProps = { context: BulkContext; sections: readonly BulkMenuGroup[]; titled: boolean; label: string; close: (event?: MouseEvent) => void; menuRef?: RefObject<HTMLDivElement | null> }
+function BulkMenuBody({ context, sections, titled, label, close, menuRef }: MenuBodyProps) {
   const ownRef = useRef<HTMLDivElement>(null)
   const ref = menuRef ?? ownRef
   const [panel, setPanel] = useState<BulkAction | null>(null)
@@ -43,7 +45,8 @@ function BulkMenuBody({ context, sections, titled, label, close, menuRef }: { co
         const state = bulkItemState(action, context)
         return <Fragment key={action.id}>
           {action.separated && <hr />}
-          <button type="button" role="menuitem" data-action={action.id} className={action.tone === 'danger' ? 'rr-two rr-danger' : 'rr-two'} disabled={!state.enabled} aria-haspopup={action.panel ? 'dialog' : undefined} data-keep-open={action.panel ? '' : undefined}
+          <button type="button" role="menuitem" data-action={action.id} className={action.tone === 'danger' ? 'rr-two rr-danger' : 'rr-two'} disabled={!state.enabled}
+            aria-haspopup={action.panel ? 'dialog' : undefined} data-keep-open={action.panel ? '' : undefined}
             onClick={event => { if (action.panel) { setPanel(action); return } close(event); action.run(context) }}>
             <RrIcon name={action.icon} /><span><b>{action.label}</b><small>{state.text}</small></span>
           </button>
@@ -56,8 +59,13 @@ function BulkMenuBody({ context, sections, titled, label, close, menuRef }: { co
 function BulkGroupMenu({ context, label, sections, titled = false, className }: { context: BulkContext; label: string; sections: readonly BulkMenuGroup[]; titled?: boolean; className?: string }) {
   // A group whose one action is a panel (a tag picker) opens that panel straight from its button.
   const only = sections.length === 1 && sections[0].actions.length === 1 ? sections[0].actions[0] : null
-  return <RrAnchor className={['pbulk-anchor', className].filter(Boolean).join(' ')} trigger={(open, toggle) => <button type="button" className="rr-btn pbulk-trigger" aria-haspopup={only?.panel ? 'dialog' : 'menu'} aria-expanded={open} onClick={toggle} onKeyDown={event => { if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); toggle() } }}><span>{label}</span><RrIcon name="chev" /></button>}>
-    {close => <div className="rr-bulk-menu">{only?.panel ? <OnlyPanel context={context} action={only} close={close} /> : <BulkMenuBody context={context} sections={sections} titled={titled} label={`${label} işlemleri`} close={close} />}</div>}
+  // Down or Up on a closed group button opens its menu (Enter and Space press the button).
+  const trigger = (open: boolean, toggle: () => void) => <button type="button" className="rr-btn pbulk-trigger" aria-haspopup={only?.panel ? 'dialog' : 'menu'} aria-expanded={open} onClick={toggle}
+    onKeyDown={event => { if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); toggle() } }}><span>{label}</span><RrIcon name="chev" /></button>
+  return <RrAnchor className={['pbulk-anchor', className].filter(Boolean).join(' ')} trigger={trigger}>
+    {close => <div className="rr-bulk-menu">{only?.panel
+      ? <OnlyPanel context={context} action={only} close={close} />
+      : <BulkMenuBody context={context} sections={sections} titled={titled} label={`${label} işlemleri`} close={close} />}</div>}
   </RrAnchor>
 }
 
@@ -82,39 +90,36 @@ export function ProductSelectionGroups({ context, actions = bulkActions, groups 
   </div>
 }
 
-// Phone: the İşlemler button lives in the dock's task bar, its sheet in the page; both share this state.
-export type BulkSheet = { open: boolean; setOpen: (open: boolean) => void; trigger: RefObject<HTMLButtonElement | null>; menu: RefObject<HTMLDivElement | null> }
-// active false (the selection was emptied): the sheet closes, and does not come back open with the next selection.
-export function useBulkSheet(active: boolean): BulkSheet {
+// Phone: the İşlemler button sits in the dock's task bar (StickyActionBar puts the bar's buttons there); its sheet is drawn
+// on the page body inside an rr-layer, so the panel's bottom-sheet styles apply (in the task bar every button is a dock
+// pill). The button goes with the selection, and the sheet with it.
+type PhoneProps = { context: BulkContext; actions?: readonly BulkAction[]; groups?: readonly BulkGroup[] }
+export function ProductSelectionPhone({ context, actions = bulkActions, groups = bulkGroups }: PhoneProps) {
   const [open, setOpen] = useState(false)
-  if (!active && open) setOpen(false)
   const trigger = useRef<HTMLButtonElement>(null)
+  return <>
+    <button ref={trigger} type="button" className="rr-btn rr-primary" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>İşlemler</button>
+    {open && createPortal(<PhoneSheet context={context} sections={bulkMenu(actions, groups)} trigger={trigger} close={() => setOpen(false)} />, document.body)}
+  </>
+}
+
+function PhoneSheet({ context, sections, trigger, close }: { context: BulkContext; sections: readonly BulkMenuGroup[]; trigger: RefObject<HTMLButtonElement | null>; close: () => void }) {
   const menu = useRef<HTMLDivElement>(null)
-  return { open, setOpen, trigger, menu }
-}
-
-export function ProductSelectionPhoneButton({ sheet }: { sheet: BulkSheet }) {
-  return <button ref={sheet.trigger} type="button" className="rr-btn rr-primary" aria-haspopup="menu" aria-expanded={sheet.open} onClick={() => sheet.setOpen(!sheet.open)}>İşlemler</button>
-}
-
-export function ProductSelectionPhoneSheet({ sheet, context, actions = bulkActions, groups = bulkGroups }: { sheet: BulkSheet; context: BulkContext; actions?: readonly BulkAction[]; groups?: readonly BulkGroup[] }) {
-  const { open, setOpen, trigger, menu } = sheet
   const scrim = useRef<HTMLSpanElement>(null)
-  useDismissable(open, [trigger, menu], () => setOpen(false), { triggerRef: trigger })
+  useDismissable(true, [trigger, menu], close, { triggerRef: trigger })
   // The sheet and its scrim open in the top layer, over the dock and every window, as the page's other sheets do (RrAnchor).
   useLayoutEffect(() => {
     const pop = menu.current
-    if (!open || !pop || typeof pop.showPopover !== 'function' || getComputedStyle(pop).position !== 'fixed') return
+    if (!pop || typeof pop.showPopover !== 'function' || getComputedStyle(pop).position !== 'fixed') return
     const shade = scrim.current
     if (shade && getComputedStyle(shade).display !== 'none') { shade.setAttribute('popover', 'manual'); shade.showPopover() }
     pop.style.setProperty('margin', '0', 'important')
     pop.setAttribute('popover', 'manual')
     pop.showPopover()
-  }, [open, menu])
-  if (!open) return null
-  const close = (event?: MouseEvent) => { setOpen(false); if (event?.detail === 0) trigger.current?.focus() }
-  return <span className="rr-anchor pbulk-sheet">
-    <span ref={scrim} className="rr-anchor-scrim" aria-hidden="true" onClick={event => { event.preventDefault(); event.stopPropagation(); setOpen(false) }} />
-    <BulkMenuBody context={context} sections={bulkMenu(actions, groups)} titled label="Seçili ürünlerde işlemler" close={close} menuRef={menu} />
-  </span>
+  }, [])
+  const closeItem = (event?: MouseEvent) => { close(); if (event?.detail === 0) trigger.current?.focus() }
+  return <div className="rr-layer pbulk-layer"><span className="rr-anchor pbulk-sheet">
+    <span ref={scrim} className="rr-anchor-scrim" aria-hidden="true" onClick={event => { event.preventDefault(); event.stopPropagation(); close() }} />
+    <BulkMenuBody context={context} sections={sections} titled label="Seçili ürünlerde işlemler" close={closeItem} menuRef={menu} />
+  </span></div>
 }

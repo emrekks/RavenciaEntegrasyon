@@ -11,7 +11,7 @@
   /* A menu is as wide as its longest item, never narrower than its button, at most what the screen holds. */
   main .rr-pbulk .pbulk-menu { width: max-content; min-width: max(100%, 250px); max-width: min(420px, calc(100vw - 32px)); }
   /* Section titles: the phone sheet and Diğer on a medium-wide bar. */
-  :is(main .rr-pbulk, main .pbulk-sheet) .pbulk-title { display: block; padding: 6px 10px 2px; color: var(--rr-subtle); font-size: 12px; font-weight: 600; line-height: 18px; }
+  :is(main .rr-pbulk, .rr-layer .pbulk-sheet) .pbulk-title { display: block; padding: 6px 10px 2px; color: var(--rr-subtle); font-size: 12px; font-weight: 600; line-height: 18px; }
   /* Wide bar: every group has its button; the second Diğer (with the other groups as sections) waits for a medium bar. */
   main .rr-pbulk .pbulk-medium { display: none; }
   @container pbulk (max-width: 919px) {

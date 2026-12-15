@@ -39,13 +39,11 @@ import { ModelCodeCopy } from './ModelCodeCopy'
 import { productGroupImage } from './product-group-image'
 import { productDeleteJobNote, productDeleteListing, productDeleteMoreText, productDeleteResultMessage, type ProductDeleteResponse } from './product-delete-text'
 import { loadProductsByIds } from './quick-edit-products'
-import { bulkPlatformUpdateMenuState } from './bulk-platform-update'
-import { isProductUpdateConnection } from '../platform-update-targets'
+import { bulkSelectionContext } from './bulk-selection'
 import { variantCellActivate, variantTipBlur, variantTipEnter, variantTipFocus, variantTipLeave } from './variant-tip'
 import { scheduleDeferredPrefetch } from './deferred-prefetch'
 import { ProductQuickEditModal, type QuickEditMode } from './ProductQuickEditModal'
-import type { BulkContext } from './bulk-actions'
-import { ProductSelectionGroups, ProductSelectionPhoneButton, ProductSelectionPhoneSheet, useBulkSheet } from './ProductSelectionBar'
+import { ProductSelectionGroups, ProductSelectionPhone } from './ProductSelectionBar'
 // Loaded with the editor's stylesheet only when a bulk publication opens, like a row's publish popup.
 const BulkPublishDialog = lazy(() => import('./BulkPublishDialog').then(module => ({ default: module.BulkPublishDialog })))
 const BulkPlatformUpdateDialog = lazy(() => import('./BulkPlatformUpdateDialog').then(module => ({ default: module.BulkPlatformUpdateDialog })))
@@ -242,7 +240,6 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   const deleteDenied = elevatedDenied && !group.products.every(looksPlainDraft)
   const menuItems: Array<['edit' | 'export' | 'price' | 'dup' | 'on' | 'off' | 'trash' | 'stock', string, () => void, string?, boolean?] | 'hr'> = draft
     ? [['edit', 'Taslağı Tamamla', () => navigate(`/products/${product.id}`)], ['dup', 'Yeni Ürün Olarak Düzenle', onDuplicate], 'hr', ['trash', group.products.length > 1 ? 'Ürün Grubunu Sil' : 'Ürünü Sil', onDelete, 'rr-danger', deleteDenied]]
-    // In the selection bar's order (bulk-actions.ts): edit, marketplace, sale state, delete, each part apart by a line.
     : [['edit', 'Ürünü Düzenle', () => navigate(`/products/${product.id}`)], ['dup', 'Yeni Ürün Olarak Düzenle', onDuplicate], 'hr', ['export', 'Platformlarda Yayınla', () => onPublish(product.id)], ['stock', stockResendMenuLabel, onResendStock, undefined, elevatedDenied], 'hr', status === 'ACTIVE' ? ['off', 'Satışa Kapat', () => onSetStatus('ARCHIVED')] : ['on', 'Satışa Aç', () => onSetStatus('ACTIVE')], 'hr', ['trash', group.products.length > 1 ? 'Ürün Grubunu Sil' : 'Ürünü Sil', onDelete, 'rr-danger', deleteDenied]]
   // Phones select a card only through its round checkbox; a hold or a tap elsewhere on the card no longer selects it.
   return <tr className={selected ? 'rr-sel' : undefined}>
@@ -714,7 +711,6 @@ export function ProductsPage() {
   }
 
   const dockPhone = Boolean(useDockHost()?.phone)
-  const bulkSheet = useBulkSheet(selectedProductIds.length > 0)
   function toggleCatalogSort(field: 'price' | 'stock') {
     setCatalogSort(current => nextProductCatalogSort(current, field))
   }
@@ -732,32 +728,12 @@ export function ProductsPage() {
   const setSortValue = (value: string) => setCatalogSort(parseProductCatalogSort(value))
   const platformPop = (close: () => void) => <ProductPlatformFilterPop value={platform} platforms={platforms} onPick={setPlatform} close={close} />
   const columnPop = (label: string, options: Array<{ value: string; label: string }>, current: string, pick: (value: string) => void, right?: boolean) => (close: () => void) => <RrColumnPop label={label} options={options} value={current || 'ALL'} right={right} onPick={value => { pick(value === 'ALL' ? '' : value); close() }} />
-  // "Platformlara Güncelle" stays off, saying why, while none of the selected products is on a store that takes an update.
-  const bulkUpdateMenu = bulkPlatformUpdateMenuState(Object.values(selectedProductCache), (connectionsQuery.data?.items ?? []).filter(isProductUpdateConnection))
-  // The selection bar's actions (bulk-actions.ts, drawn by ProductSelectionBar.tsx): what they read of the selection and
-  // the handlers the old Toplu İşlemler menu called, unchanged. Toplu Değer Ata, Stoğu Yeniden Gönder and Karşılaştır are
-  // the owner's and administrators' (the server refuses other roles): they stay off for them, saying why.
-  const bulkContext: BulkContext = {
-    ids: selectedProductIds,
-    cardCount: selectedProductCardCount,
-    elevatedDenied: lacksElevatedRole,
-    updateMenu: bulkUpdateMenu,
-    activate: { targets: bulkActivatePlan.targetIds.length, already: bulkActivatePlan.alreadyIds.length, drafts: bulkActivatePlan.draftIds.length },
-    archive: { targets: bulkArchivePlan.targetIds.length, already: bulkArchivePlan.alreadyIds.length, drafts: bulkArchivePlan.draftIds.length },
-    deleteDenied: bulkDeleteDenied,
-    open: {
-      publish: () => setBulkPublishOpen(true),
-      update: () => setBulkUpdateOpen(true),
-      resendStock: () => setStockResendIds(selectedProductIds),
-      compare: () => setCompareIds(selectedProductIds),
-      editPrice: () => setQuickEdit({ productIds: selectedProductIds, mode: 'price' }),
-      editStock: () => setQuickEdit({ productIds: selectedProductIds, mode: 'stock' }),
-      assignField: () => setBulkFieldOpen(true),
-      activate: () => requestBulkStatus('ACTIVE'),
-      archive: () => requestBulkStatus('ARCHIVED'),
-      remove: () => bulkDeleteProducts()
-    }
-  }
+  // The selection bar's actions (bulk-actions.ts, ProductSelectionBar.tsx) read the selection and call the old Toplu İşlemler menu's handlers.
+  const bulkContext = bulkSelectionContext({ ids: selectedProductIds, cardCount: selectedProductCardCount, elevatedDenied: lacksElevatedRole, deleteDenied: bulkDeleteDenied,
+    records: Object.values(selectedProductCache), connections: connectionsQuery.data?.items ?? [], activate: bulkActivatePlan, archive: bulkArchivePlan }, {
+    publish: () => setBulkPublishOpen(true), update: () => setBulkUpdateOpen(true), resendStock: () => setStockResendIds(selectedProductIds), compare: () => setCompareIds(selectedProductIds),
+    editPrice: () => setQuickEdit({ productIds: selectedProductIds, mode: 'price' }), editStock: () => setQuickEdit({ productIds: selectedProductIds, mode: 'stock' }), assignField: () => setBulkFieldOpen(true),
+    activate: () => requestBulkStatus('ACTIVE'), archive: () => requestBulkStatus('ARCHIVED'), remove: () => bulkDeleteProducts() })
   const statusRequestGroups = statusRequest ? productRowsAsCards(statusRequest.productIds.map(id => selectedProductCache[id] ?? products.find(product => product.id === id)).filter((product): product is Product => Boolean(product))) : []
   return <section className="content f3 rr rr-products">{confirmImportDialog}
     <div className="rr-ph"><div><div className="rr-crumb">Katalog</div><h1>Ürünler</h1></div><div className="rr-acts"><button type="button" className="rr-btn" onClick={() => setTransferOpen(true)} aria-haspopup="dialog"><RrIcon name="export" /><span className="rr-lbl-long">İçe / Dışa Aktar</span><span className="rr-lbl-short">Excel</span></button><button type="button" className="rr-btn" onClick={openProductImport}><RrIcon name="import" /><span className="rr-lbl-long">Platformdan Ürün Çek</span><span className="rr-lbl-short">Ürün Çek</span></button><Link className="rr-btn rr-primary" to="/products/new"><RrIcon name="plus" /><span className="rr-lbl-long">Yeni Ürün Ekle</span><span className="rr-lbl-short">Yeni Ürün</span></Link></div></div>
@@ -789,10 +765,7 @@ export function ProductsPage() {
       </table>}</div>
       {totalCount > 0 && <Pager ref={productPagerRef} page={currentPage} totalPages={totalPages} hasNext={currentPage < totalPages && Boolean(nextPageCursor)} disabled={query.isFetching} loading={pageJumping} onPageChange={value => void goToPage(value)} onPrevious={() => setPageNumber(value => Math.max(1, value - 1))} onNext={goToNextPage} summary={pagerSummary({ page: currentPage, pageSize, shown: products.length, total: totalCount, noun: "ürün" })} ariaLabel="Ürün sayfaları" />}
     </div>
-    <StickyActionBar open={selectedProductIds.length > 0} label="Toplu işlemler" className="rr-bulk rr-pbulk" lead={<span className="rr-grow rr-bulk-count"><span>{allProductsSelected ? 'Tüm ürün kartları seçildi' : `${selectedProductCardCount.toLocaleString('tr-TR')} ürün kartı seçildi`}</span>{hasMoreProductsToSelect && !allProductsSelected && <button type="button" className="rr-btn rr-link rr-bulk-all" onClick={() => void selectAllFilteredProducts()} disabled={selectingAllProducts}>{selectingAllProducts ? 'Seçiliyor…' : `Tümünü Seç (${totalCount.toLocaleString('tr-TR')})`}</button>}</span>}><button type="button" className="rr-btn rr-quiet rr-bulk-clear" data-dock-clear data-dock-count={selectedProductCardCount} aria-label={`${selectedProductCardCount} seçili, seçimi kaldır`} title="Seçimi Temizle" onClick={() => { setSelectedProductIds([]); setSelectedProductCache({}); setAllProductsSelected(false) }}><RrIcon name="close" /><span>Seçimi Temizle</span></button>{dockPhone && !allProductsSelected && (hasMoreProductsToSelect || !allVisibleSelected) && <button type="button" className="rr-btn rr-bulk-select-all" data-dock-keep onClick={() => hasMoreProductsToSelect ? void selectAllFilteredProducts() : toggleAllVisible()} disabled={selectingAllProducts}>{selectingAllProducts ? 'Seçiliyor…' : `Tümünü Seç (${(hasMoreProductsToSelect ? totalCount : pageProductGroups.length).toLocaleString('tr-TR')})`}</button>}{dockPhone ? <ProductSelectionPhoneButton sheet={bulkSheet} /> : <ProductSelectionGroups context={bulkContext} />}</StickyActionBar>
-    {dockPhone && <ProductSelectionPhoneSheet sheet={bulkSheet} context={bulkContext} />}
-    {/* The count is read out as the selection changes (the notice above the list says it itself while it shows). */}
-    <span className="sr-only" aria-live="polite">{selectedProductIds.length > 0 && (dockPhone || !hasMoreProductsToSelect) ? (allProductsSelected ? 'Tüm ürün kartları seçildi' : `${selectedProductCardCount.toLocaleString('tr-TR')} ürün kartı seçildi`) : ''}</span>
+    <StickyActionBar open={selectedProductIds.length > 0} label="Toplu işlemler" className="rr-bulk rr-pbulk" lead={<span className="rr-grow rr-bulk-count"><span>{allProductsSelected ? 'Tüm ürün kartları seçildi' : `${selectedProductCardCount.toLocaleString('tr-TR')} ürün kartı seçildi`}</span>{hasMoreProductsToSelect && !allProductsSelected && <button type="button" className="rr-btn rr-link rr-bulk-all" onClick={() => void selectAllFilteredProducts()} disabled={selectingAllProducts}>{selectingAllProducts ? 'Seçiliyor…' : `Tümünü Seç (${totalCount.toLocaleString('tr-TR')})`}</button>}</span>}><button type="button" className="rr-btn rr-quiet rr-bulk-clear" data-dock-clear data-dock-count={selectedProductCardCount} aria-label={`${selectedProductCardCount} seçili, seçimi kaldır`} title="Seçimi Temizle" onClick={() => { setSelectedProductIds([]); setSelectedProductCache({}); setAllProductsSelected(false) }}><RrIcon name="close" /><span>Seçimi Temizle</span></button>{dockPhone && !allProductsSelected && (hasMoreProductsToSelect || !allVisibleSelected) && <button type="button" className="rr-btn rr-bulk-select-all" data-dock-keep onClick={() => hasMoreProductsToSelect ? void selectAllFilteredProducts() : toggleAllVisible()} disabled={selectingAllProducts}>{selectingAllProducts ? 'Seçiliyor…' : `Tümünü Seç (${(hasMoreProductsToSelect ? totalCount : pageProductGroups.length).toLocaleString('tr-TR')})`}</button>}{dockPhone ? <ProductSelectionPhone context={bulkContext} /> : <ProductSelectionGroups context={bulkContext} />}</StickyActionBar><span className="sr-only" aria-live="polite">{selectedProductIds.length > 0 && (dockPhone || !hasMoreProductsToSelect) ? (allProductsSelected ? 'Tüm ürün kartları seçildi' : `${selectedProductCardCount.toLocaleString('tr-TR')} ürün kartı seçildi`) : ''}</span>
     {statusRequest && <RrModal crumb="Toplu İşlem" title={statusRequest.status === 'ACTIVE' ? 'Satışa Aç' : 'Satışa Kapat'} desc={`${statusRequestGroups.length || statusRequest.productIds.length} ürün kartı ${statusRequest.status === 'ACTIVE' ? 'satışa açılacak' : 'arşive alınacak'}.`} size="sm" locked={statusProgress != null} onClose={() => setStatusRequest(null)} foot={<><span className="rr-note" role="status">{statusProgress ? `${statusProgress.done.toLocaleString('tr-TR')} / ${statusProgress.total.toLocaleString('tr-TR')} ürün güncellendi` : ''}</span><button type="button" className="rr-btn" onClick={() => setStatusRequest(null)} disabled={statusProgress != null}>Vazgeç</button><button type="button" className={`rr-btn ${statusRequest.status === 'ACTIVE' ? 'rr-primary' : 'rr-danger'}`} disabled={statusProgress != null} onClick={() => void bulkSetProductStatus(statusRequest.status, statusRequest.productIds)}>{statusProgress ? 'Uygulanıyor…' : statusRequest.status === 'ACTIVE' ? 'Satışa Aç' : 'Satışa Kapat'}</button></>}>
       <div className="rr-sum">{statusRequestGroups.slice(0, 6).map(group => <div key={group.id}><RrThumb src={productGroupImage(group)} alt={group.primary.title} /><span>{group.primary.title}<small>{group.primary.modelCode || '—'} · {group.variants.length} varyant</small></span><RrBadge label={group.products.every(product => product.status === 'ACTIVE') ? 'Satışa Açık' : titleTr(productStatusLabel(group.primary.status))} /></div>)}</div>
       {statusRequestGroups.length > 6 && <p className="rr-lead">ve {statusRequestGroups.length - 6} ürün kartı daha</p>}

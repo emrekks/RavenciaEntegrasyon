@@ -2,7 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bulkActions, bulkGroups, type BulkAction, type BulkContext, type BulkPanelProps } from './bulk-actions'
-import { ProductSelectionGroups, ProductSelectionPhoneButton, ProductSelectionPhoneSheet, useBulkSheet } from './ProductSelectionBar'
+import { ProductSelectionGroups, ProductSelectionPhone } from './ProductSelectionBar'
 
 function contextFixture(overrides: Partial<BulkContext> = {}): BulkContext {
   return {
@@ -54,7 +54,10 @@ describe('the selection bar', () => {
 
   it('lists each group\'s actions in order, with their descriptions', () => {
     draw(<ProductSelectionGroups context={contextFixture()} />)
-    const expected: Record<string, string[]> = { Düzenle: ['Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata'], Pazaryeri: ['Yayınla', 'Güncelle', 'Stoğu Yeniden Gönder', 'Karşılaştır'], Durum: ['Satışa Aç', 'Satışa Kapat'], Diğer: ['Seçili Ürünleri Sil'] }
+    const expected: Record<string, string[]> = {
+      Düzenle: ['Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata'], Pazaryeri: ['Yayınla', 'Güncelle', 'Stoğu Yeniden Gönder', 'Karşılaştır'],
+      Durum: ['Satışa Aç', 'Satışa Kapat'], Diğer: ['Seçili Ürünleri Sil']
+    }
     for (const [group, actions] of Object.entries(expected)) {
       act(() => trigger(group).click())
       expect(trigger(group).getAttribute('aria-expanded')).toBe('true')
@@ -70,7 +73,8 @@ describe('the selection bar', () => {
 
   it('calls the very handler of each action once and closes the menu', () => {
     const handlerOf: Record<string, keyof BulkContext['open']> = {
-      'Fiyat Düzenle': 'editPrice', 'Stok Düzenle': 'editStock', 'Değer Ata': 'assignField', Yayınla: 'publish', Güncelle: 'update', 'Stoğu Yeniden Gönder': 'resendStock', Karşılaştır: 'compare', 'Satışa Aç': 'activate', 'Satışa Kapat': 'archive', 'Seçili Ürünleri Sil': 'remove'
+      'Fiyat Düzenle': 'editPrice', 'Stok Düzenle': 'editStock', 'Değer Ata': 'assignField',
+      Yayınla: 'publish', Güncelle: 'update', 'Stoğu Yeniden Gönder': 'resendStock', Karşılaştır: 'compare', 'Satışa Aç': 'activate', 'Satışa Kapat': 'archive', 'Seçili Ürünleri Sil': 'remove'
     }
     const groupOf = Object.fromEntries(bulkActions.map(action => [action.label, bulkGroups.find(group => group.id === action.group)!.label]))
     for (const [label, handler] of Object.entries(handlerOf)) {
@@ -153,41 +157,41 @@ describe('the selection bar', () => {
 })
 
 describe('the selection bar on a phone', () => {
-  function Phone({ context, active = true }: { context: BulkContext; active?: boolean }) {
-    const sheet = useBulkSheet(active)
-    return <><div className="rv-taskbar-actions">{active && <ProductSelectionPhoneButton sheet={sheet} />}</div><ProductSelectionPhoneSheet sheet={sheet} context={context} /></>
-  }
+  // StickyActionBar puts the bar's buttons in the dock's task bar; the sheet is drawn on the page body.
+  const Phone = ({ context, active = true }: { context: BulkContext; active?: boolean }) => <div className="rv-taskbar-actions">{active && <ProductSelectionPhone context={context} />}</div>
+  const sheet = () => document.body.querySelector('.rr-layer > .pbulk-sheet')
 
   it('opens every group as a titled section of one sheet from İşlemler, and closes on Escape', () => {
-    const context = contextFixture()
-    draw(<Phone context={context} />)
+    draw(<Phone context={contextFixture()} />)
     const button = container.querySelector<HTMLButtonElement>('.rv-taskbar-actions button')!
     expect(button.textContent).toBe('İşlemler')
     expect(button.getAttribute('aria-haspopup')).toBe('menu')
     act(() => button.click())
     expect(button.getAttribute('aria-expanded')).toBe('true')
-    const sheet = container.querySelector('.pbulk-sheet')!
-    expect(sheet.classList.contains('rr-anchor')).toBe(true)
-    expect(sheet.querySelector(':scope > .rr-menu[role="menu"]')).not.toBeNull()
-    expect(Array.from(sheet.querySelectorAll('.pbulk-title')).map(title => title.textContent)).toEqual(['Düzenle', 'Pazaryeri', 'Durum', 'Diğer'])
-    expect(labels()).toEqual(bulkActions.map(action => action.label))
-    expect(document.activeElement).toBe(item('Fiyat Düzenle'))
+    expect(container.contains(sheet())).toBe(false)
+    expect(sheet()!.classList.contains('rr-anchor')).toBe(true)
+    expect(sheet()!.querySelector(':scope > .rr-menu[role="menu"]')).not.toBeNull()
+    expect(Array.from(sheet()!.querySelectorAll('.pbulk-title')).map(title => title.textContent)).toEqual(['Düzenle', 'Pazaryeri', 'Durum', 'Diğer'])
+    const sheetItems = Array.from(sheet()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+    expect(sheetItems.map(button => button.querySelector('b')?.textContent)).toEqual(bulkActions.map(action => action.label))
+    expect(document.activeElement).toBe(sheetItems[0])
     key(document.activeElement!, 'Escape')
-    expect(container.querySelector('.pbulk-sheet')).toBeNull()
+    expect(sheet()).toBeNull()
     expect(document.activeElement).toBe(button)
   })
 
-  it('runs an item and closes the sheet; an emptied selection does not bring it back open', () => {
+  it('runs an item and closes the sheet; an emptied selection takes the sheet with it', () => {
     const context = contextFixture()
     draw(<Phone context={context} />)
     act(() => container.querySelector<HTMLButtonElement>('.rv-taskbar-actions button')!.click())
-    act(() => item('Satışa Kapat').click())
+    act(() => Array.from(sheet()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(button => button.textContent?.includes('Satışa Kapat'))!.click())
     expect(context.open.archive).toHaveBeenCalledTimes(1)
-    expect(container.querySelector('.pbulk-sheet')).toBeNull()
+    expect(sheet()).toBeNull()
     act(() => container.querySelector<HTMLButtonElement>('.rv-taskbar-actions button')!.click())
     draw(<Phone context={context} active={false} />)
+    expect(sheet()).toBeNull()
     draw(<Phone context={context} />)
-    expect(container.querySelector('.pbulk-sheet')).toBeNull()
+    expect(sheet()).toBeNull()
   })
 })
 
