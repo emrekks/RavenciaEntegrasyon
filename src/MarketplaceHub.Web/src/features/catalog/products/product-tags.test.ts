@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { TagAssignPartialError, appendTagParams, nextTagState, parseTagFilter, rowTags, tagChanges, tagDisplayName, tagFilterValue, tagNameKey, tagNameProblem, tagPartialMessage, tagRequestChunks, tagSelectAllLabel, tagStates } from './product-tags'
+import { TagAssignPartialError, nextTagState, tagChanges, tagDisplayName, tagNameKey, tagNameProblem, tagPartialMessage, tagRequestChunks, tagStates } from './product-tag-edits'
+import { appendTagParams, parseTagFilter, rowTags, tagFilterValue, tagSelectAllLabel } from './product-tags'
 
 describe('product tag names', () => {
   it('folds case, the Turkish İ/ı/I/i, accents and punctuation as the server key does', () => {

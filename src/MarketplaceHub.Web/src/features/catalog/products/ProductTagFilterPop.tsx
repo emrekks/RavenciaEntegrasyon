@@ -2,7 +2,8 @@
 // each, Herhangi Biri / Hepsi once two are picked, and Etiketleri Yönet.
 import { useState } from 'react'
 import { RrIcon } from '../../../shared/ui/rr-components'
-import { tagFilterValue, tagNameKey, type ProductTag } from './product-tags'
+import { tagNameKey } from './product-tag-edits'
+import { tagFilterValue, type ProductTag } from './product-tags'
 import './product-tags-pop.css'
 
 export type ProductTagFilterPopProps = { list: readonly ProductTag[]; ids: readonly string[]; all: boolean; loading: boolean; onChange: (value: string) => void; onManage: () => void }

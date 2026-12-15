@@ -42,7 +42,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 import { TagAssignPopover } from './TagAssignPopover'
 import { ProductSelectionGroups } from './ProductSelectionBar'
 import type { BulkContext } from './bulk-actions'
-import { TagAssignPartialError, assignProductTags } from './product-tags'
+import { TagAssignPartialError, assignProductTags } from './product-tag-edits'
 import { ProductTagFilterField } from './ProductTagFilterField'
 import { ProductTagManageDialog } from './ProductTagManageDialog'
 import { settleWhileBusy } from '../../../test/render'

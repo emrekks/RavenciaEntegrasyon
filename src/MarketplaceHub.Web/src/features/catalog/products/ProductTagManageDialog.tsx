@@ -7,7 +7,8 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { useConfirmDialog } from '../../../shared/components'
 import { notificationError } from '../../../shared/notifications'
 import { RrIcon, RrModal } from '../../../shared/ui/rr-components'
-import { TAG_NAME_MAX, compareTagNames, createProductTag, deleteProductTag, loadProductTags, renameProductTag, tagListKey, tagNameProblem, type ProductTag } from './product-tags'
+import { TAG_NAME_MAX, createProductTag, deleteProductTag, renameProductTag, tagNameProblem } from './product-tag-edits'
+import { compareTagNames, loadProductTags, tagListKey, type ProductTag } from './product-tags'
 import './product-tags-pop.css'
 
 export function ProductTagManageDialog({ onClose }: { onClose: () => void }) {

@@ -9,8 +9,8 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { useToastStack } from '../../../shared/components/toast-stack-context'
 import { notificationError } from '../../../shared/notifications'
 import { RrIcon } from '../../../shared/ui/rr-components'
-import { TagAssignPartialError, assignProductTags, compareTagNames, createProductTag, loadProductTags, nextTagState, tagChanges, tagDisplayName, tagListKey, tagNameKey, tagNameProblem, tagPartialMessage, tagStates } from './product-tags'
-import type { TagCard, TagState } from './product-tags'
+import { TagAssignPartialError, assignProductTags, createProductTag, nextTagState, tagChanges, tagDisplayName, tagNameKey, tagNameProblem, tagPartialMessage, tagStates, type TagState } from './product-tag-edits'
+import { compareTagNames, loadProductTags, tagListKey, type TagCard } from './product-tags'
 import './product-tags-pop.css'
 
 export type TagAssignPopoverProps = {
