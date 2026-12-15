@@ -587,7 +587,11 @@ jobs:
           set -Eeuo pipefail
           # The Ubuntu mirrors fail now and then (apt-get exit code 100): update + install are tried up to 5 times with
           # growing waits (10, 20, 40, 60 s). The last attempt's output and exit code are shown as they are.
+          # age comes from the Ubuntu archive, so the runner's other package sources are switched off first: one of them
+          # being down fails apt-get update on every attempt (packages.microsoft.com, 15 Dec 2026). A warning, not a stop.
           export DEBIAN_FRONTEND=noninteractive
+          bash "$GITHUB_WORKSPACE/.claude/scripts/ci-apt-ubuntu-only.sh" \
+            || echo "::warning::Could not switch off the package sources this job does not use; apt runs with all of them"
           waits=(10 20 40 60)
           for attempt in 1 2 3 4 5; do
             status=0
@@ -1026,9 +1030,14 @@ jobs:
 
       # A cache hit has the browser already; the system libraries are not cached, so they are installed either way. The job is
       # required, so a flaky apt mirror (exit code 100 on 10 Dec 2026) is tried three times before it counts as a failure.
+      # Playwright runs `apt-get update` first, which fails when any configured source is down: on 15 Dec 2026 the runner
+      # image's packages.microsoft.com source answered 403 on all three attempts. The libraries come from the Ubuntu archive
+      # only, so the other sources are switched off first (ci-apt-ubuntu-only.sh; a failure there is a warning, not a stop).
       - name: Install Chromium
         working-directory: src/MarketplaceHub.Web
         run: |
+          bash "$GITHUB_WORKSPACE/.claude/scripts/ci-apt-ubuntu-only.sh" \
+            || echo "::warning::Could not switch off the package sources this job does not use; apt runs with all of them"
           for attempt in 1 2 3; do
             status=0
             if [[ "${{ steps.chromium-cache.outputs.cache-hit }}" == "true" ]]; then
@@ -1143,10 +1152,13 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
-      # The job is required, so a flaky apt mirror is tried three times before it counts as a failure (as in ui-layout).
+      # The job is required, so a flaky apt mirror is tried three times before it counts as a failure, and the package sources
+      # the job does not use are switched off first so that one of them being down cannot fail it (both as in ui-layout).
       - name: Install Chromium
         working-directory: src/MarketplaceHub.Web
         run: |
+          bash "$GITHUB_WORKSPACE/.claude/scripts/ci-apt-ubuntu-only.sh" \
+            || echo "::warning::Could not switch off the package sources this job does not use; apt runs with all of them"
           for attempt in 1 2 3; do
             status=0
             if [[ "${{ steps.chromium-cache.outputs.cache-hit }}" == "true" ]]; then

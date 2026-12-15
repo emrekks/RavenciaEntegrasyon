@@ -45,3 +45,7 @@ CLAUDE.md
 src/MarketplaceHub.Web/tests
 **/coverage
 **/*.map
+
+# Mutation testing (Stryker.NET): a local tool, its config and reports; the build stage copies tests/ only to restore.
+tests/mutation
+**/StrykerOutput

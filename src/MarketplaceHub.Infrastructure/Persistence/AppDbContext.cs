@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Identity;
+using MarketplaceHub.Infrastructure.Jobs;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -202,7 +203,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         // SaveHooksArchitectureTests fails when this method and that list disagree.
         // The two guards throw before any step below has added or changed anything (the outbox events, the order columns, the sent marks).
         using (SaveHooks.Time(SaveHooks.AppendOnlyGuard, this)) GuardAppendOnlyAudit();
-        using (SaveHooks.Time(SaveHooks.IntegrationJobMetadataCheck, this)) GuardIntegrationJobMetadata();
+        using (SaveHooks.Time(SaveHooks.IntegrationJobMetadataCheck, this)) JobEnqueuer.CheckBuiltByFactory(ChangeTracker);
         using (SaveHooks.Time(SaveHooks.OrderBuyerTypeCheck, this)) OrderBuyerTypes.Check(ChangeTracker);
         using (SaveHooks.Time(SaveHooks.OrderCustomerSearchNameCheck, this)) OrderCustomerSearchNames.Check(ChangeTracker);
         using (SaveHooks.Time(SaveHooks.ResetReaddressedOfferMarks, this)) await ResetReaddressedOfferMarksAsync(cancellationToken);
@@ -590,17 +591,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         var targets = ChannelOfferSendMarks.ReaddressedTargets(ChangeTracker);
         if (targets.Count == 0) return;
         ChannelOfferSendMarks.ResetLoaded(this, await ChannelOfferSendMarks.Candidates(this, targets).ToListAsync(cancellationToken), targets);
-    }
-
-    // A new job row says what it works on and how it started (ResourceType, OperationType, TriggerType); IntegrationJobFactory.New
-    // fills them from the job type where the job is built. A job added without them was built by hand: it is refused here, so a
-    // creation site nobody saw fails in a test instead of storing the unset values.
-    private void GuardIntegrationJobMetadata()
-    {
-        foreach (var entry in ChangeTracker.Entries<IntegrationJob>().Where(x => x.State == EntityState.Added))
-            if (IntegrationJobMetadataPolicy.NeedsStamp(entry.Entity))
-                throw new InvalidOperationException(
-                    $"Job {entry.Entity.Id} ({entry.Entity.JobType}) was added without its resource, operation and trigger type: build it with IntegrationJobFactory.New (JobEnqueuer.Add).");
     }
 
     private void AppendDataChangeOutboxEvents()

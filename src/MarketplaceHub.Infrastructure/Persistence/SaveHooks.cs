@@ -89,7 +89,8 @@ internal static class SaveHooks
             "Throws InvalidOperationException when one of these append-only or immutable rows is changed or deleted (no row is written, and no step below has run: " +
             "no outbox event or order column is left in the tracker)"),
         // Not a hook: a check. It changes nothing; the job's three fields are filled where the job is built (IntegrationJobFactory.New).
-        new(IntegrationJobMetadataCheck, SaveHookPhase.BeforeSave, "AppDbContext.GuardIntegrationJobMetadata, IntegrationJobMetadataPolicy", [typeof(IntegrationJob)], Always,
+        // The check lives beside the door that adds a job (JobEnqueuer); the save only calls it.
+        new(IntegrationJobMetadataCheck, SaveHookPhase.BeforeSave, "JobEnqueuer.CheckBuiltByFactory, IntegrationJobMetadataPolicy", [typeof(IntegrationJob)], Always,
             "Throws InvalidOperationException when a new job row still has the entity's unset ResourceType \"jobs\" and its job type, trigger or operation type say it needs " +
             "its resource type, operation type or trigger type from IntegrationJobMetadataPolicy (a job built by hand, not by IntegrationJobFactory.New); nothing is filled in"),
         // Not a hook: a check. The kind is set where the snapshots are written (OrderSnapshots); an order saved without it is refused.

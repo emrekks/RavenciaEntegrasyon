@@ -1006,7 +1006,10 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   `gate`'in `needs` listesindedir ve ön yüz işaretinin yazılması da onun başarısına bağlıdır; yeni bir yerleşim bulgusu
   (`layout-baseline.json` ve `layout-allow.mjs` dışında), kırık öz-test, duman hatası ya da bozulmuş CSS sözleşmesi Validate'i ve Deploy'u durdurur.
   Taban (`layout-baseline.json`) yalnız küçülür. Ölçüm: üç koşu aynı rapor, animasyonlar dondurulup işlemci 6 kat kısılınca da aynı;
-  Linux'ta 4–5 dk (en çok 11 dk). Chromium sistem kitaplıklarının kurulumu (apt) geçici hatalara karşı üç kez denenir.
+  Linux'ta 4–5 dk (en çok 11 dk). Chromium sistem kitaplıklarının kurulumu (apt) geçici hatalara karşı üç kez denenir;
+  kurulumdan önce koşucudaki Ubuntu dışı paket kaynakları kapatılır (`.claude/scripts/ci-apt-ubuntu-only.sh`, `ui-design` için de), çünkü
+  Playwright'ın çalıştırdığı `apt-get update` işin kullanmadığı tek bir kaynak düşünce de kırılır (15 Aralık 2026: `packages.microsoft.com`
+  üç denemede de 403 verdi, koşu 49618962072).
   `ui-design` (tasarım taraması, telefon katmanları ve pencereleri, Genel Bakış ipucu katmanı, CSS basamak denetimi) de **zorunludur**
   (12 Aralık 2026; bağımsız denetim Test ve UX işlerinin önündeki engel saydı): `gate`'in `needs` listesindedir, ön yüz işareti ona da bağlıdır,
   `continue-on-error` yoktur. Tek iş olarak Linux'ta 22–30 dk sürüyordu (tarama 10,7 dk, telefon katmanları 12 dk, telefon pencereleri 5,3 dk;
