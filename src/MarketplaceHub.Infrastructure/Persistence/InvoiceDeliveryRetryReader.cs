@@ -119,7 +119,7 @@ internal static class InvoiceDeliveryRetryReader
 
     // A fetch of the stored invoice's document, keyed per attempt so an earlier fetch (the one after acceptance, a
     // previous retry) never blocks it. The key travels in the payload: the delivery that follows the document is keyed
-    // by it too (InvoicingJobProcessor.FetchDocument).
+    // by it too (InvoiceDocumentFetchJob).
     public static IntegrationJob NewDocumentFetchJob(Invoice invoice, string retryKey, int priority, string correlationId, DateTimeOffset now, string triggerType = "system")
     {
         var payload = JsonSerializer.Serialize(new { invoiceId = invoice.Id, deliveryRetryKey = retryKey });

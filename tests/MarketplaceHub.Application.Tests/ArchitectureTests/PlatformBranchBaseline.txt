@@ -66,12 +66,12 @@ src/MarketplaceHub.Infrastructure/Persistence/InvoiceDraftService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceFollowUpJobs.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceJobCommands.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceLabelPolicy.cs|4
+src/MarketplaceHub.Infrastructure/Persistence/InvoiceStageProbeJob.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceLabels.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspacePageRows.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceWorkflow.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceWriteService.cs|1
-src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.ScanAndWatch.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ActionJobService.cs|2

@@ -641,6 +641,7 @@ html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > 
 
 @layer features {
   .variant-media-button { position: relative; }
+  .variant-media-button > i.is-zero { color: var(--rv-color-warning); background: var(--rv-color-warning-soft); }
 }
 
 @layer features {

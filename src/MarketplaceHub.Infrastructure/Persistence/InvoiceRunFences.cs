@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // 12 Dec 2026: what keeps two runs of one invoice job (a run that froze past its lease and the run that took the job over)
-// from writing the provider twice, and what tidies up after such a pair (InvoicingJobProcessor's Submit, InvoiceCancellationJob and InvoiceReconcileJob).
+// from writing the provider twice, and what tidies up after such a pair (InvoiceSubmissionJob, InvoiceCancellationJob and InvoiceReconcileJob).
 internal static class InvoiceRunFences
 {
     // The note of a submission job whose invoice another run of it already issued.

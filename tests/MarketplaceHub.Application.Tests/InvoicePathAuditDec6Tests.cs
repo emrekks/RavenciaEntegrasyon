@@ -164,15 +164,15 @@ public sealed class InvoicePathAuditDec6Tests
         var resentAt = DateTimeOffset.Parse("2026-12-03T10:00:00Z");
         var invoice = new Invoice { Status = InvoiceStatus.Submitting, IssuedAt = firstStamp, InvoiceType = "EARSIVFATURA", SequencePurpose = "SALE", Currency = "TRY", Note = "", IdempotencyKey = "b14a06" };
 
-        InvoicingJobProcessor.StampIssueTime(invoice, resentAt, earlierAttemptMayHaveIssued: true);
+        InvoiceSubmissionJob.StampIssueTime(invoice, resentAt, earlierAttemptMayHaveIssued: true);
         Assert.Equal(firstStamp, invoice.IssuedAt);
 
-        InvoicingJobProcessor.StampIssueTime(invoice, resentAt, earlierAttemptMayHaveIssued: false);
+        InvoiceSubmissionJob.StampIssueTime(invoice, resentAt, earlierAttemptMayHaveIssued: false);
         Assert.Equal(resentAt, invoice.IssuedAt);
 
         // An invoice never stamped is stamped even then.
         var unstamped = new Invoice { Status = InvoiceStatus.Submitting, InvoiceType = "EARSIVFATURA", SequencePurpose = "SALE", Currency = "TRY", Note = "", IdempotencyKey = "b14a06-2" };
-        InvoicingJobProcessor.StampIssueTime(unstamped, resentAt, earlierAttemptMayHaveIssued: true);
+        InvoiceSubmissionJob.StampIssueTime(unstamped, resentAt, earlierAttemptMayHaveIssued: true);
         Assert.Equal(resentAt, unstamped.IssuedAt);
     }
 
