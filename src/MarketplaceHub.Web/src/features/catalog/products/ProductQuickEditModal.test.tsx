@@ -117,6 +117,46 @@ describe('ProductQuickEditModal variant selection', () => {
     expect(errors).toEqual([])
   })
 
+  // Owner, 16 Dec 2026: "Renkleri seçtim, sonra L'yi seçtim: o renklerin sadece L'sini almak istiyorum" (it took every size of them and every L).
+  it('a colour and a size ticked together take only where they meet, in either order; the boxes show what was ticked', async () => {
+    await render()
+    const columnBox = (size: string) => document.body.querySelector<HTMLInputElement>(`input[aria-label="${size} bedenindeki tüm varyantları seç"]`)!
+    const ticked = () => Array.from(document.body.querySelectorAll<HTMLInputElement>('.rr-cr-body .rr-cr-pair.rr-on input[type="checkbox"]')).map(item => item.getAttribute('aria-label'))
+    const boxes = () => [groupBox('Bej'), groupBox('Siyah'), columnBox('S'), columnBox('XL')].map(item => item.checked ? 'on' : item.indeterminate ? 'mixed' : 'off')
+    await click(groupBox('Bej'))
+    expect(boxes()).toEqual(['on', 'off', 'mixed', 'mixed'])
+    await click(columnBox('S'))
+    expect(ticked()).toEqual(['Bej · S varyantını seç'])
+    expect(note()).toContain('1 seçili varyanta')
+    expect(boxes()).toEqual(['on', 'off', 'on', 'off'])
+    await click(columnBox('XL'))
+    expect(ticked()).toEqual(['Bej · S varyantını seç', 'Bej · XL varyantını seç'])
+    await click(columnBox('S'))
+    expect(ticked()).toEqual(['Bej · XL varyantını seç'])
+    await click(columnBox('XL'))
+    expect(note()).toContain('2 seçili varyanta')
+    await click(groupBox('Bej'))
+    // The size first.
+    await click(columnBox('XL'))
+    await click(groupBox('Siyah'))
+    expect(ticked()).toEqual(['Siyah · XL varyantını seç'])
+    expect(errors).toEqual([])
+  })
+
+  it('a ticked colour without the ticked size leaves nothing to apply to: not every variant, and Uygula is off', async () => {
+    await render([{ ...product, variants: product.variants.filter(item => item.id !== 's-xl') }])
+    await click(groupBox('Siyah'))
+    await click(document.body.querySelector<HTMLInputElement>('input[aria-label="XL bedenindeki tüm varyantları seç"]')!)
+    expect(document.body.querySelectorAll('.rr-cr-pair.rr-on')).toHaveLength(0)
+    expect(note()).toBe('Seçilen renklerde bu beden yok')
+    expect(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).map(button => button.disabled)).toEqual([true])
+  })
+
+  it('says above the list that colours and sizes ticked together select where they meet', async () => {
+    await render()
+    expect(document.body.querySelector('.rr-lead-long')?.textContent).toContain('birlikte seçilince yalnız kesişenler seçilir')
+  })
+
   it('draws one line per colour with its sizes side by side in size order, a box beside each size label', async () => {
     await render()
     expect(Array.from(document.body.querySelectorAll('.rr-cr-row .rr-cr-color b')).map(item => item.textContent)).toEqual(['Bej', 'Siyah'])
