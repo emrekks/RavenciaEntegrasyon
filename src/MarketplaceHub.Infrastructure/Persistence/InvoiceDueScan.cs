@@ -52,7 +52,8 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
     // delivery has nothing left to do: it is closed here instead of waiting for an operator. Only targets whose
     // delivery state is CONFIRMED count (the job's package, or every package of an invoice-level job). The stopped
     // jobs are read newest first, a page at a time, so a backlog of older unsettled ones cannot keep new ones open;
-    // each closed job raises its "jobs" event so the job screens show it closed.
+    // each closed job raises its "jobs" event so the job screens show it closed. A Hepsiburada exchange re-send is not one of them
+    // (16 Dec 2026): its package was CONFIRMED before the job was made, so that does not say the re-send arrived; it stays with the owner.
     private async Task CloseDeliveryJobsSettledElsewhere(Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         const int pageSize = 200;
@@ -79,7 +80,7 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
             var query = db.IntegrationJobs
                 .Where(job => job.TenantId == tenantId && job.JobType == InvoicingJobTypes.MarketplaceDelivery
                     && (job.Status == JobStatus.ManualReview || job.Status == JobStatus.Blocked || job.Status == JobStatus.Dead)
-                    && job.CreatedAt >= since);
+                    && job.CreatedAt >= since && !job.JobDedupKey.StartsWith(ExchangeInvoiceResendPolicy.JobKeyPrefix));
             if (before is { } position)
                 query = query.Where(job => job.CreatedAt < position.CreatedAt || job.CreatedAt == position.CreatedAt && job.Id.CompareTo(position.Id) < 0);
             var stopped = await query.OrderByDescending(job => job.CreatedAt).ThenByDescending(job => job.Id).Take(pageSize).ToListAsync(cancellationToken);
