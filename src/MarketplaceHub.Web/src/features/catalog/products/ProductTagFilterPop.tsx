@@ -23,8 +23,8 @@ export function ProductTagFilterPop({ list, ids, all, loading, onChange, onManag
         onClick={() => onChange(tagFilterValue(ids, mode))}><span className="rr-radio" aria-hidden="true" /><span className="rr-grow">{text}</span></button>)}
     </div>}
     <div className="ptag-list" role="group" aria-label="Etiketler">
-      {loading && <p className="ptag-note">Etiketler yükleniyor…</p>}
-      {!loading && !list.length && <p className="ptag-note">Henüz etiket yok. Ürün satırındaki etiket düğmesiyle ekleyin.</p>}
+      {loading && <div className="ptag-note">Etiketler yükleniyor…</div>}
+      {!loading && !list.length && <div className="ptag-note">Henüz etiket yok. Ürün satırındaki etiket düğmesiyle ekleyin.</div>}
       {shown.map(tag => <label key={tag.id} className={`ptag-opt${ids.includes(tag.id) ? ' ptag-on' : ''}`}>
         <input type="checkbox" className="rr-cb" checked={ids.includes(tag.id)} onChange={() => toggle(tag.id)} />
         <span className="ptag-name" title={tag.name}>{tag.name}</span>

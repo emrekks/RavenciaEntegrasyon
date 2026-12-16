@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react'
-import { variantGroupSelectionState } from '../variant-bulk-edit'
+import { onPhoneScreen } from '../../../shared/focus'
+import type { HeadState, MatrixSelectionControl } from './quick-edit-selection'
 import './quick-edit-matrix.css'
 
 // The variants of a product as one line per colour: the colour (with a round tick for the whole row) on the left, then its
 // sizes side by side, each as a "size label + box" pair. A size a colour does not have is not drawn at all. A size label
-// ticks that one variant (the pair turns purple); the chips above tick a size in every colour; the corner ticks all.
+// ticks that one variant (the pair turns purple); the heads tick a size in every colour, a colour and a size ticked together take only
+// where they meet (quick-edit-selection.ts); the corner ticks all.
 // Arrow keys, Tab and Enter move between the boxes (Enter and Down: the next colour, same size); Enter in a box never
 // submits the window (no bulk Uygula from a cell). A cell may hold several boxes one above the other (both prices; each
 // carries data-ms, its place in the cell): Up, Down and Enter then go through the cell's own boxes before leaving it,
@@ -43,7 +45,7 @@ export function colorRowsLayout(rows: readonly MatrixLine[], sizes: readonly str
   return { colorPx, labelPx, cellPx, windowPx }
 }
 
-export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf, selected, onSelect, renderCell, caption, head, band, bandKey }: {
+export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf, selection, renderCell, caption, head, band, bandKey }: {
   rows: readonly MatrixLine[]
   sizes: readonly string[]
   cells: ReadonlyMap<string, T[]>
@@ -51,8 +53,7 @@ export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, barco
   labelOf: (item: T) => string
   // The barcode shown under each variant (marketplaces match on it); empty reads "Barkod Yok".
   barcodeOf?: (item: T) => string | null | undefined
-  selected: ReadonlySet<string>
-  onSelect: (ids: string[], checked: boolean) => void
+  selection: MatrixSelectionControl
   renderCell: (item: T, position: MatrixPosition) => ReactNode
   caption: string
   // Shown above the ticks, in the sticky row (the value picker).
@@ -61,10 +62,6 @@ export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, barco
   band?: ReactNode
   bandKey?: string
 }) {
-  const idsIn = (predicate: (colorKey: string, size: string) => boolean) => rows.flatMap(row => sizes.flatMap(size => predicate(row.key, size) ? (cells.get(matrixCellKey(row.key, size)) ?? []).map(idOf) : []))
-  const allIds = idsIn(() => true)
-  const state = (ids: string[]) => variantGroupSelectionState(ids, selected)
-  const all = state(allIds)
   const allId = useId()
   const list = useRef<HTMLDivElement>(null)
   // Native listener: the list is not a control, so a React handler on it would only be a lint error.
@@ -105,7 +102,7 @@ export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, barco
     // On a phone the keyboard covers the lower half: the box in focus is brought to the middle of the visible area.
     const reveal = (event: FocusEvent) => {
       const target = event.target;
-      if (target instanceof HTMLInputElement && target.dataset.mr !== undefined && window.matchMedia?.('(max-width: 760px)').matches) window.setTimeout(() => target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250)
+      if (target instanceof HTMLInputElement && target.dataset.mr !== undefined && onPhoneScreen()) window.setTimeout(() => target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250)
     }
     element.addEventListener('keydown', move)
     element.addEventListener('focusin', reveal)
@@ -125,18 +122,17 @@ export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, barco
       {band != null && <div className="rr-cr-row rr-cr-band" aria-live="polite"><span aria-hidden="true" /><b>{band}</b></div>}
       <div className="rr-cr-row rr-cr-hrow">
         <div className="rr-cr-color rr-cr-hcolor">
-          <Tick id={allId} checked={all.checked} mixed={all.indeterminate} round label="Tüm varyantları seç" disabled={!allIds.length} onChange={checked => onSelect(allIds, checked)} />
+          <Tick id={allId} state={selection.all} label="Tüm varyantları seç" onChange={selection.tickAll} />
           <label htmlFor={allId}>Tümünü Seç</label>
         </div>
         <div className="rr-cr-sizes">{sizes.flatMap((size, sizeIndex) => {
-          const ids = idsIn((_, candidate) => candidate === size)
-          const head = state(ids)
+          const head = selection.head('size', size)
           return Array.from({ length: spans[sizeIndex] }, (_, copy) => <div className={`rr-cr-pair rr-cr-hpair${copy ? ' rr-cr-dup' : ''}`}
             key={
             `${size}-${copy}`
           }>
             <label className="rr-cr-size">
-              <Tick checked={head.checked} mixed={head.indeterminate} round tick label={`${size} bedenindeki tüm varyantları seç`} disabled={!ids.length} onChange={checked => onSelect(ids, checked)} />
+              <Tick state={head} className=" rr-cr-tick" label={`${size} bedenindeki tüm varyantları seç`} onChange={checked => selection.tickHead('size', size, checked)} />
               <span>{size}</span>
             </label>
             <span aria-hidden="true" />
@@ -145,21 +141,18 @@ export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, barco
       </div>
       <div className="rr-cr-body" key={bandKey}>
       {rows.map((row, rowIndex) => {
-        const rowIds = idsIn(color => color === row.key)
-        const rowState = state(rowIds)
+        const rowState = selection.head('color', row.key)
         return <div className="rr-cr-row" key={row.key} role="group" aria-label={row.label}>
           <label className="rr-cr-color">
-            <Tick checked={rowState.checked} mixed={rowState.indeterminate} round label={`${row.label} rengindeki tüm varyantları seç`} onChange={checked => onSelect(rowIds, checked)} />
+            <Tick state={rowState} label={`${row.label} rengindeki tüm varyantları seç`} onChange={checked => selection.tickHead('color', row.key, checked)} />
             <b title={row.label}>{row.label}</b>
           </label>
           <div className="rr-cr-sizes">{sizes.flatMap((size, sizeIndex) => { const here = cells.get(matrixCellKey(row.key, size)) ?? []; const colIndex = firstColumn[sizeIndex]; return [...here.map((item, copy) => {
-            const on = selected.has(idOf(item))
+            const on = selection.selected.has(idOf(item)); const label = `${labelOf(item)} varyantını seç`
             return <div className={`rr-cr-pair${on ? ' rr-on' : ''}`} key={idOf(item)}>
               <label className="rr-cr-size"
-                title={
-                `${labelOf(item)} varyantını seç`
-              }>
-                <input type="checkbox" className="rr-cb rr-cr-tick" checked={on} aria-label={`${labelOf(item)} varyantını seç`} onChange={event => onSelect([idOf(item)], event.currentTarget.checked)} />
+                title={label}>
+                <input type="checkbox" className="rr-cb rr-cr-tick" checked={on} aria-label={label} onChange={event => selection.pick(idOf(item), event.currentTarget.checked)} />
                 <span>{size}</span>
               </label>
               {renderCell(item, { row: rowIndex, col: colIndex + copy })}
@@ -174,53 +167,10 @@ export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, barco
 }
 
 function BarcodeLine({ value }: { value: string | null | undefined }) {
-  return value ? <small className="rr-cr-bc" title={`Barkod: ${value}`}>{value}</small> : <small className="rr-cr-bc rr-cr-bc-none">Barkod Yok</small>
+  return <small className={`rr-cr-bc${value ? '' : ' rr-cr-bc-none'}`} title={value ? `Barkod: ${value}` : undefined}>{value || 'Barkod Yok'}</small>
 }
 
-function Tick({
-  id,
-  checked,
-  mixed = false,
-  round = false,
-  tick = false,
-  label,
-  disabled = false,
-  onChange
-}: {
-  id?: string;
-  checked: boolean;
-  mixed?: boolean;
-  round?: boolean;
-  tick?: boolean;
-  label: string;
-  disabled?: boolean;
-  onChange: (checked: boolean) => void
-}) {
-  const ref = useRef<HTMLInputElement>(null)
-  useEffect(() => { if (ref.current) ref.current.indeterminate = mixed }, [mixed])
-  return <input ref={
-    ref
-  }
-    id={
-    id
-  }
-    type="checkbox"
-    className={
-    `rr-cb${round ? ' rr-cr-round' : ''}${tick ? ' rr-cr-tick' : ''}`
-  }
-    checked={
-    checked
-  }
-    data-mixed={
-    mixed ? '' : undefined
-  }
-    disabled={
-    disabled
-  }
-    aria-label={
-    label
-  }
-    onChange={
-    event => onChange(event.currentTarget.checked)
-  } />
+function Tick({ id, state, label, className = '', onChange }: { id?: string; state: HeadState; label: string; className?: string; onChange: (checked: boolean) => void }) {
+  return <input ref={element => { if (element) element.indeterminate = state === 'mixed' }} id={id} type="checkbox" className={`rr-cb rr-cr-round${className}`} checked={state === 'on'} aria-label={label}
+    onChange={event => onChange(event.currentTarget.checked)} />
 }
