@@ -478,7 +478,7 @@ describe('task mode', () => {
   })
 
   it('puts the DraftSaveBar strip of a page in the task bar: Vazgeç and Kaydet in the bar, the state in the strip', () => {
-    const { host } = render(<MemoryRouter initialEntries={['/products']}><Harness><DraftSaveBar count={3} summary="özet" onSave={() => undefined} onDiscard={() => undefined} /></Harness></MemoryRouter>)
+    const { host } = render(<MemoryRouter initialEntries={['/products']}><Harness><DraftSaveBar count={3} kind="stock" facts={[]} onSave={() => undefined} onDiscard={() => undefined} /></Harness></MemoryRouter>)
     expect(host.querySelector('.rv-dock-layer')?.getAttribute('data-mode')).toBe('task')
     expect([...host.querySelectorAll('.rv-taskbar-actions button')].map(button => button.textContent)).toEqual(['Vazgeç', 'Kaydet'])
     expect(host.querySelector('.rv-dock-layer')?.getAttribute('data-rows')).toBe('1')

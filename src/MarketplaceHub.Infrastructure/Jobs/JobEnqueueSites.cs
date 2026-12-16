@@ -80,7 +80,7 @@ public static class JobEnqueueSites
         new("InvoiceDueScan.QueuePendingMarketplaceDeliveryRecovery", "INVOICE_MARKETPLACE_DELIVERY", -2, false, false, null, CallerChecked,
             "Recovery keys already taken (any status) and an active delivery job holding the package (InvoiceDeliveryJobHygiene.Holds)."),
         new("InvoiceFollowUpJobs.EnqueueAutomaticJob", "INVOICE_RECONCILE", -3, false, false, null, CallerChecked,
-            "KeyTakenAsync, then for a delivery AutomaticDeliveryHeldAsync."),
+            "KeyTakenAsync, then for a delivery AutomaticDeliveryHeldAsync. A submission's status read is added without them when they fail (the unique key decides)."),
         new("InvoiceRejectedReplacementWatch.QueueRejectedReplacementWatch", "INVOICE_RECONCILE", 3, false, true, null, CallerChecked,
             "KeyTakenAsync on a key carrying the invoice and the Istanbul day: one status read per replaced refused invoice and day."),
         new("JobOperationsService.EnqueueOneTimeInvoiceDeliveryAsync", "INVOICE_MARKETPLACE_DELIVERY", -3, true, false, null, CallerChecked,

@@ -518,7 +518,7 @@
   "src/shared/draft-edits.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 8,
+    "classRepeats": 6,
     "unlayered": 19
   },
   "src/shared/touch-tips.css": {
