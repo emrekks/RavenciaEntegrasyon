@@ -45,6 +45,7 @@ internal sealed partial class PriceStockService
         public PendingSendLog SendLog { get; set; } = null!;
         public Func<PriceInventoryPushLine, bool> StockCurrent { get; set; } = null!;
         public Func<PriceInventoryPushLine, bool> PriceCurrent { get; set; } = null!;
+        public Func<PriceInventoryPushLine, bool> LowersStock { get; set; } = null!;
     }
 
     private async Task<JobExecutionResult> SyncPriceInventoryOnce(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
@@ -256,7 +257,12 @@ internal sealed partial class PriceStockService
                 if (!whole.Succeeded) return whole.Error!.Code == "NO_EXTERNAL_CHANGES" ? JobExecutionResult.Success() : JobExecutionResult.Blocked(whole.Error.Code, whole.Error.Message);
                 draft = whole.Value!;
             }
-            else if (resend is null) return JobExecutionResult.Blocked("PRICE_INVENTORY_SUPERSEDED", "Fiyat veya stok yeni bir sürüme geçti; eski payload uzak sisteme gönderilmedi.");
+            else if (resend is null)
+            {
+                // A decrease that was not sent hands its place to the change that replaced it, which carries its stock too.
+                await StockDecreaseFirst.RaiseReplacementsAsync(db, job, payload.Lines.Concat(draft.Lines), cancellationToken);
+                return JobExecutionResult.Blocked("PRICE_INVENTORY_SUPERSEDED", "Fiyat veya stok yeni bir sürüme geçti; eski payload uzak sisteme gönderilmedi.");
+            }
             // A resend sends the panel's stock as it is now: an order deducted while it waited changes the quantity, and
             // the request is rebuilt for the same variants instead of being dropped.
             payload = payload with { PayloadHash = draft.PayloadHash, PayloadJson = draft.PayloadJson, Lines = draft.Lines };
@@ -495,8 +501,8 @@ internal sealed partial class PriceStockService
         // other lines are recorded as usual. Before, one changed line threw away the answer of the whole batch.
         bool StockCurrent(PriceInventoryPushLine line) => PriceInventorySendPolicy.StockCurrent(line, inventory[line.VariantId].ProjectionVersion, offers[line.OfferId].SafetyStock);
         bool PriceCurrent(PriceInventoryPushLine line) => PriceInventorySendPolicy.PriceCurrent(line, offers[line.OfferId].PriceVersion);
-        sync.StockCurrent = StockCurrent;
-        sync.PriceCurrent = PriceCurrent;
+        bool LowersStock(PriceInventoryPushLine line) => PanelStockExpectation.Quantity(platformCode ?? "", inventory[line.VariantId].Available, offers[line.OfferId].SafetyStock) < line.Quantity;
+        (sync.StockCurrent, sync.PriceCurrent, sync.LowersStock) = (StockCurrent, PriceCurrent, LowersStock);
         var lineByBarcode = operation.Value.Lines.Where(x => !string.IsNullOrWhiteSpace(x.ExternalKey)).GroupBy(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.Last(), StringComparer.OrdinalIgnoreCase);
         if (isHepsiburada && operation.Value.Lines.Any(remoteLine => !payload.Lines.Any(localLine =>
                 string.Equals(localLine.MerchantSku, remoteLine.ExternalKey, StringComparison.OrdinalIgnoreCase)
@@ -510,7 +516,7 @@ internal sealed partial class PriceStockService
         // The request's log rows, settled line by line below and saved with the offers.
         var sendLog = await PriceStockSendLogRecorder.PendingAsync(db, tenantId, job.Id, payload.ExternalOperationId, timeProvider.GetUtcNow(), cancellationToken);
         if (string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase))
-            return await RecordPazaramaPriceInventory(tenantId, connectionId, job.Id, payload, offers, lineByBarcode, sendLog, StockCurrent, PriceCurrent, cancellationToken);
+            return await RecordPazaramaPriceInventory(tenantId, connectionId, job.Id, payload, offers, lineByBarcode, sendLog, StockCurrent, PriceCurrent, LowersStock, cancellationToken);
         sync.LineByBarcode = lineByBarcode;
         sync.PttAvmAfter = pttAvmAfter;
         sync.SendLog = sendLog;
@@ -646,7 +652,7 @@ internal sealed partial class PriceStockService
                 // been confirmed before this older answer came (COD-003). Its mark is set back, and the follow-up send is
                 // queued below when nothing else will send the current value (IND-001).
                 var moved = PriceInventorySendPolicy.RecordSentSuperseded(offer, line, stockCurrent, priceCurrent, payload.SubmittedAt ?? timeProvider.GetUtcNow());
-                if (moved.Any) movedMarks.Add(new(line.OfferId, line.VariantId, moved));
+                if (moved.Any) movedMarks.Add(new(line.OfferId, line.VariantId, moved, moved.Quantity && sync.LowersStock(line)));
                 confirmedOffers.Add(line.OfferId);
                 if (!line.QuantityOmitted) stockThrough.Add(line.Barcode);
                 offer.BumpVersion(); success++;
