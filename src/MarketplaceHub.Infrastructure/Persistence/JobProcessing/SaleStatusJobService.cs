@@ -1,0 +1,433 @@
+using System.Text.Json;
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.PttAvm;
+using Microsoft.EntityFrameworkCore;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// A sale-status job (SaleStatusContracts; PRODUCT_ARCHIVE told apart by SaleStatusBarcodes): opens or closes the owner's products
+// on one marketplace, one call per unit, then reads the marketplace's list back.
+// - Resumable: each unit's answer is saved beside its effect record before the next one is asked. A unit with an answer is never
+//   asked again; one whose call left no answer (a timeout, a worker that stopped) is unclear and is not asked again either.
+// - Slices of a minute (Continue): the job gives its lock and its place back between them, so a store's other product work and
+//   every sale's stock (a better priority, another lock) go in between. It takes its tokens from the marketplace's write quota.
+// - Stock and price (R2): where the marketplace takes them for a closed product (PTT AVM) they never stop. Where they were paused
+//   (Pazarama, or an offer an import made INACTIVE) an opening clears the stock mark and sends what is due at once.
+// - The shown state is never written here: only the list read afterwards changes it. The request is kept on the variant links.
+internal sealed class SaleStatusJobService(
+    AppDbContext db,
+    IssueRecorder issues,
+    IProductPort products,
+    TimeProvider timeProvider,
+    ExternalEffectGuard effectGuard,
+    JobWriteSwitches switches,
+    ListingVerificationService listings,
+    OrderIngestionService orderIngestion,
+    JobRunContext run)
+{
+    internal static readonly TimeSpan SliceTime = TimeSpan.FromSeconds(60);
+    // How long after the last call, and after each read that disagreed, the list is read (again).
+    internal static readonly IReadOnlyList<TimeSpan> ReadWaits = [TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10)];
+    // Two unclear answers in a row: the marketplace is not answering, so the rest is not sent into the dark.
+    internal const int UnclearInARow = 2;
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    private sealed class State(Guid tenantId, Guid connectionId, IntegrationJob job, SaleStatusPlatform platform, SaleStatusJobPayload payload, string correlationId)
+    {
+        public Guid TenantId => tenantId;
+        public Guid ConnectionId => connectionId;
+        public IntegrationJob Job => job;
+        public SaleStatusPlatform Platform => platform;
+        public string CorrelationId => correlationId;
+        public string Name { get; } = MarketplaceDisplayNames.Of(platform.Code, platform.Code);
+        public SaleStatusJobPayload Payload { get; private set; } = payload;
+        // A job queued before 16 Dec 2026: one Pazarama call for its barcodes, under the job's own effect key.
+        public List<SaleStatusUnit> Units { get; } = [.. payload.Units ?? [new("", payload.SaleStatusBarcodes[0], payload.SaleStatusBarcodes, payload.SaleStatusBarcodes[0], [])]];
+        public bool Close => Payload.Close;
+        public string Verb => Close ? "satışa kapatma" : "satışa açma";
+
+        // The job row carries the units as they are now; the caller saves.
+        public void Store(SaleStatusJobPayload? next = null)
+        {
+            Payload = (next ?? Payload) with { Units = [.. Units] };
+            job.PayloadJson = JsonSerializer.Serialize(Payload);
+            job.PayloadHash = TextValues.Sha256Hex(job.PayloadJson);
+        }
+
+        public string EffectKey(SaleStatusUnit unit) => unit.Key.Length == 0 ? job.EffectIdempotencyKey : $"{job.EffectIdempotencyKey}:{unit.Key}";
+        public string Code(string suffix) => $"{platform.Code}_SALE_STATUS_{suffix}";
+    }
+
+    internal static bool Applies(string payloadJson) => payloadJson.Contains("\"SaleStatusBarcodes\"", StringComparison.Ordinal);
+
+    internal async Task<JobExecutionResult> RunAsync(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
+    {
+        SaleStatusJobPayload? payload;
+        try { payload = JsonSerializer.Deserialize<SaleStatusJobPayload>(payloadJson, JsonOptions); }
+        catch (JsonException) { payload = null; }
+        var platform = SaleStatusPlatforms.Of(await orderIngestion.ConnectionPlatformCode(tenantId, connectionId, cancellationToken));
+        if (platform is null) return JobExecutionResult.Blocked("SALE_STATUS_UNSUPPORTED", "Bu mağazada ürünler panelden satışa açılıp kapatılamıyor; istek gönderilmedi.");
+        if (payload is null || payload.JobId == Guid.Empty || payload.SaleStatusBarcodes is not { Count: > 0 } || payload.Units is { Count: 0 })
+            return JobExecutionResult.Blocked($"{platform.Code}_SALE_STATUS_PAYLOAD_INVALID", "Satışa açma/kapatma isteği eksik hazırlandı; pazaryerine gönderilmedi. İsteği yeniden başlatın.");
+        var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == payload.JobId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.ProductArchive, cancellationToken);
+        if (job is null) return JobExecutionResult.Blocked($"{platform.Code}_SALE_STATUS_STATE_MISSING", "Satışa açma/kapatma işlemi panelde bulunamadı; pazaryerine gönderilmedi.");
+        var state = new State(tenantId, connectionId, job, platform, payload, correlationId);
+        if (payload.WrittenAt is not null && !state.Units.Any(unit => ToRead(state, unit))) Reopen(state);
+        if (state.Payload.WrittenAt is null && await WriteAsync(state, cancellationToken) is { } stopped) return stopped;
+        return await ReadBackAsync(state, cancellationToken);
+    }
+
+    // An ended job the owner started again ("Manuel Yeniden Dene"): the products the marketplace refused, or that were never
+    // sent, are asked again (nothing of them was applied); an accepted or unclear one is only read once more.
+    private void Reopen(State state)
+    {
+        for (var index = 0; index < state.Units.Count; index++)
+            if (state.Units[index].Result is SaleStatusUnitResults.Refused or SaleStatusUnitResults.NotSent)
+                state.Units[index] = state.Units[index] with { Result = null, Message = null, AnsweredAt = null, Refused = [], Applied = false };
+        var again = state.Units.Any(unit => unit.Result is null);
+        state.Store(state.Payload with { WrittenAt = again ? null : state.Payload.WrittenAt, ReadRound = state.Payload.ReadRound + 1, ReopenedAt = timeProvider.GetUtcNow() });
+    }
+
+    // ---- the calls ----
+
+    // Null once every unit has its answer (or was given up); otherwise the slice's end or the reason the job stops.
+    private async Task<JobExecutionResult?> WriteAsync(State state, CancellationToken cancellationToken)
+    {
+        if (await WritesOffAsync(state, cancellationToken) is { } off) return off;
+        var newer = await NewerRequestsAsync(state, cancellationToken);
+        var started = timeProvider.GetUtcNow();
+        var asked = 0;
+        for (var index = 0; index < state.Units.Count; index++)
+        {
+            if (state.Units[index].Result is null)
+            {
+                if (NotAnswering(state, index))
+                {
+                    for (var rest = index; rest < state.Units.Count; rest++)
+                        if (state.Units[rest].Result is null) state.Units[rest] = state.Units[rest] with { Result = SaleStatusUnitResults.NotSent, Applied = true };
+                    break;
+                }
+                if (asked > 0 && timeProvider.GetUtcNow() - started >= SliceTime) return JobExecutionResult.Continue($"{state.Name} {state.Verb} sürüyor: {index}/{state.Units.Count} ürün işlendi.");
+                if (await AskAsync(state, index, newer, cancellationToken) is { } stop) return stop;
+                asked++;
+            }
+            if (!state.Units[index].Applied) await ApplyAsync(state, index, cancellationToken);
+        }
+        state.Store(state.Payload with { WrittenAt = timeProvider.GetUtcNow() });
+        await db.SaveChangesAsync(cancellationToken);
+        return state.Units.Any(Asked) ? JobExecutionResult.Continue($"{state.Name} {state.Verb} istekleri gönderildi; ürün listesi kontrol ediliyor.", ReadWaits[0]) : null;
+    }
+
+    private static bool Asked(SaleStatusUnit unit) => unit.Accepted.Count + unit.Uncertain.Count > 0;
+
+    private static bool NotAnswering(State state, int index) =>
+        index >= UnclearInARow && Enumerable.Range(1, UnclearInARow).Select(back => state.Units[index - back])
+            .All(unit => unit.Result == SaleStatusUnitResults.Uncertain && (state.Payload.ReopenedAt is not { } reopened || unit.AnsweredAt >= reopened));
+
+    private async Task<JobExecutionResult?> WritesOffAsync(State state, CancellationToken cancellationToken)
+    {
+        var left = state.Units.Count(unit => unit.Result is null);
+        if (!await switches.ExternalWriteMasterAllowedAsync(state.TenantId, state.ConnectionId, cancellationToken))
+            return JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", $"Dış yazma anahtarı kapalı; {state.Name} isteği gönderilmedi ({left} ürün).");
+        return PttAvmManualWritePolicy.Applies(state.Platform.Code) && !await switches.PttAvmManualWritesAllowedAsync(state.TenantId, state.ConnectionId, cancellationToken)
+            ? JobExecutionResult.Blocked(PttAvmManualWritePolicy.DisabledCode, PttAvmManualWritePolicy.DisabledMessage)
+            : null;
+    }
+
+    // The codes a later request of the owner names too, whatever became of it: his last click decides, so this job leaves them.
+    private async Task<HashSet<string>> NewerRequestsAsync(State state, CancellationToken cancellationToken)
+    {
+        var (created, id) = (state.Job.CreatedAt, state.Job.Id);
+        var jobs = await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == state.TenantId && x.ConnectionId == state.ConnectionId && x.JobType == MarketplaceJobTypes.ProductArchive && x.CreatedAt > created && x.Id != id
+                && x.Status != JobStatus.Cancelled)
+            .Select(x => x.PayloadJson).ToListAsync(cancellationToken);
+        return jobs.Select(SaleStatusScope.Read).OfType<SaleStatusJobPayload>()
+            .SelectMany(payload => payload.Units?.SelectMany(unit => unit.Codes) ?? payload.SaleStatusBarcodes).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    // One unit's call and its answer, saved together with the effect record. Not null: the job stops here and runs again later.
+    private async Task<JobExecutionResult?> AskAsync(State state, int index, HashSet<string> newer, CancellationToken cancellationToken)
+    {
+        var unit = state.Units[index];
+        var codes = unit.Codes.Where(code => !newer.Contains(code)).ToList();
+        if (codes.Count == 0) return await SaveAnswerAsync(state, index, unit with { Result = SaleStatusUnitResults.Superseded, Applied = true }, cancellationToken);
+        var effectKey = state.EffectKey(unit);
+        // Any record stops the send: the call was made and its answer never got here.
+        if (await effectGuard.ExistsAsync(state.TenantId, MarketplaceJobTypes.ProductArchive, effectKey, cancellationToken))
+            return await SaveAnswerAsync(state, index, Unclear(unit, codes, "EXTERNAL_EFFECT_AMBIGUOUS", "Önceki isteğin sonucu kesinleşmedi; yeniden gönderilmedi."), cancellationToken);
+        var effect = effectGuard.New(state.TenantId, MarketplaceJobTypes.ProductArchive, effectKey);
+        var send = await effectGuard.SendAsync(effect, () =>
+        {
+            run.TrackRequest();
+            return products.ArchiveAsync(Context(state, effectKey), SaleStatusPlatforms.Request(state.Platform, codes, state.Close), cancellationToken);
+        }, cancellationToken);
+        if (send.Accepted) return await SaveAnswerAsync(state, index, await AcceptedAsync(state, unit, codes, effectKey, send.Value.ExternalOperationId, cancellationToken), cancellationToken, effect);
+        run.TrackResultFailure(send.Error);
+        if (send.Outcome == ExternalEffectSendOutcome.Uncertain)
+            return await SaveAnswerAsync(state, index, Unclear(unit, codes, send.Error.Code, send.Error.SafeMessage), cancellationToken);
+        // Known not to be applied: the record goes. A quota answer or the panel's own open circuit is asked again later, and a
+        // refused sign-in or a closed write switch stops the job; only a refusal of this product is the product's answer.
+        effectGuard.Release(effect);
+        if (send.Outcome == ExternalEffectSendOutcome.Refused && !StopsTheJob(send.Error))
+            return await SaveAnswerAsync(state, index, unit with
+            {
+                Result = SaleStatusUnitResults.Refused,
+                Message = send.Error.SafeMessage,
+                Refused = [.. codes.Select(code => new SaleStatusCodeResult(code, send.Error.Code, send.Error.SafeMessage))]
+            }, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        var stopped = JobExecutionResult.FromAdapterError(send.Error);
+        // PTT AVM's five-minute wait for a repeated request holds this request only, not the connection's other jobs.
+        return send.Error.Code == PttAvmProductPayloadRules.RepeatRequestWaitCode ? stopped with { BackOffConnection = false } : stopped;
+    }
+
+    private static bool StopsTheJob(AdapterError error) =>
+        error.Class == AdapterErrorClass.Authentication || error.Code.EndsWith("EXTERNAL_WRITES_DISABLED", StringComparison.Ordinal);
+
+    private async Task<JobExecutionResult?> SaveAnswerAsync(State state, int index, SaleStatusUnit unit, CancellationToken cancellationToken, ExternalEffectRecord? accepted = null)
+    {
+        state.Units[index] = unit with { AnsweredAt = timeProvider.GetUtcNow() };
+        state.Store();
+        if (accepted is null) await db.SaveChangesAsync(cancellationToken);
+        else await effectGuard.SaveAcceptedAsync([accepted], cancellationToken);
+        return null;
+    }
+
+    private static SaleStatusUnit Unclear(SaleStatusUnit unit, IReadOnlyList<string> codes, string code, string? message) =>
+        unit with { Result = SaleStatusUnitResults.Uncertain, Message = message, Uncertain = [.. codes.Select(item => new SaleStatusCodeResult(item, code, message))] };
+
+    // What the accepted call says of each code. B-4: a failed line the marketplace did not refuse (a timeout, a 5xx or a quota
+    // wait on its barcode, or an answer that does not name it) is unclear, never a refusal.
+    private async Task<SaleStatusUnit> AcceptedAsync(State state, SaleStatusUnit unit, IReadOnlyList<string> codes, string effectKey, string operationId, CancellationToken cancellationToken)
+    {
+        run.TrackRequest();
+        var outcome = await products.GetOperationAsync(Context(state, $"{effectKey}:result"), operationId, cancellationToken);
+        if (!outcome.IsSuccess)
+        {
+            run.TrackResultFailure(outcome.Error);
+            return Unclear(unit, codes, state.Code("RESULT_UNKNOWN"), "İstek kabul edildi ama sonucu okunamadı.");
+        }
+        var lines = outcome.Value!.Lines.GroupBy(line => line.ExternalKey.Trim(), StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key, group => group.Last(), StringComparer.OrdinalIgnoreCase);
+        List<string> accepted = [];
+        List<SaleStatusCodeResult> refused = [], unclear = [];
+        foreach (var code in codes)
+        {
+            if (!lines.TryGetValue(code, out var line)) unclear.Add(new(code, state.Code("UNCONFIRMED"), null));
+            else if (line.Succeeded) accepted.Add(code);
+            else (line.Retryable ? unclear : refused).Add(new(code, line.ErrorCode, line.Status));
+        }
+        var result = refused.Count == 0 && unclear.Count == 0 ? SaleStatusUnitResults.Accepted
+            : accepted.Count == 0 && unclear.Count == 0 ? SaleStatusUnitResults.Refused
+            : accepted.Count == 0 && refused.Count == 0 ? SaleStatusUnitResults.Uncertain : SaleStatusUnitResults.Partial;
+        return unit with
+        {
+            Result = result,
+            Message = refused.Concat(unclear).Select(item => item.Message).FirstOrDefault(text => !string.IsNullOrWhiteSpace(text)),
+            Accepted = accepted,
+            Refused = refused,
+            Uncertain = unclear
+        };
+    }
+
+    // ---- the panel's own records after an answer ----
+
+    private async Task ApplyAsync(State state, int index, CancellationToken cancellationToken)
+    {
+        var unit = state.Units[index];
+        var now = timeProvider.GetUtcNow();
+        var touched = unit.Accepted.Concat(unit.Uncertain.Select(item => item.Code)).ToList();
+        var links = await LinksAsync(state, unit, touched, cancellationToken);
+        foreach (var (link, _) in links)
+        {
+            // An unclear call counts as asked: it may have closed the product, and nothing may open it behind the owner's back.
+            (link.PanelSaleRequest, link.PanelSaleRequestedAt) = (PanelSaleRequests.Of(state.Close), unit.AnsweredAt ?? now);
+            link.BumpVersion();
+        }
+        await ApplyOffersAsync(state, unit, links, cancellationToken);
+        await RecordIssuesAsync(state, unit, now, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        string? note = null;
+        if (!state.Close && touched.Count > 0)
+        {
+            var cards = links.Select(x => x.Card).Distinct().Order();
+            foreach (var card in state.Platform.WholeFamily ? cards.Take(1) : cards) note = await QueueDueStockAsync(state, card, cancellationToken) ?? note;
+        }
+        state.Units[index] = unit with { Applied = true, StockNote = note };
+        state.Store();
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task RecordIssuesAsync(State state, SaleStatusUnit unit, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        foreach (var code in unit.Accepted) await issues.ResolveAsync(state.TenantId, IssueKey(state, code), now, cancellationToken);
+        foreach (var item in unit.Refused)
+            await issues.RecordAsync(state.TenantId, IssueKey(state, item.Code), SafeCode(item.ErrorCode) ?? state.Code("REJECTED"),
+                $"{state.Name} {state.Verb} işlemini reddetti: {Shown(state, unit, item.Code)}{Reason(item.Message)}", now, cancellationToken);
+        foreach (var item in unit.Uncertain)
+            await issues.RecordAsync(state.TenantId, IssueKey(state, item.Code), SafeCode(item.ErrorCode) ?? state.Code("UNCERTAIN"),
+                $"{state.Name} {state.Verb} sonucu belirsiz: {Shown(state, unit, item.Code)}{Reason(item.Message)}. {state.Name} panelinden kontrol edin; yeniden gönderilmedi.", now, cancellationToken);
+    }
+
+    private static string IssueKey(State state, string code) => $"{state.Platform.Code.ToLowerInvariant()}-sale-status:{state.ConnectionId:N}:{code}";
+    private static string Shown(State state, SaleStatusUnit unit, string code) => state.Platform.WholeFamily ? unit.Label : code;
+    private static string Reason(string? message) => string.IsNullOrWhiteSpace(message) ? "" : $" · {message.Trim().TrimEnd('.')}";
+    private static string? SafeCode(string? code) => string.IsNullOrWhiteSpace(code) ? null : code.Trim()[..Math.Min(code.Trim().Length, 128)];
+
+    // The variant links under the answered codes: every colour card of a PTT AVM product, else the barcodes themselves. B-10.5: the
+    // link may hold the barcode in another letter case than the answer (K28), compared upper-cased and trimmed on both sides.
+    private async Task<List<(MarketplaceVariantLink Link, Guid Card)>> LinksAsync(State state, SaleStatusUnit unit, List<string> codes, CancellationToken cancellationToken)
+    {
+        if (codes.Count == 0) return [];
+        var upper = codes.Select(code => code.Trim().ToUpperInvariant()).Distinct(StringComparer.Ordinal).ToArray();
+        var (wholeFamily, cards) = (state.Platform.WholeFamily, unit.ProductIds.ToArray());
+        var rows = await (from link in db.MarketplaceVariantLinks
+                          join variant in db.ProductVariants on new { link.TenantId, Id = link.VariantId } equals new { variant.TenantId, variant.Id }
+                          where link.TenantId == state.TenantId && link.ConnectionId == state.ConnectionId
+                              && (wholeFamily ? cards.Contains(variant.ProductId) : upper.Contains(link.ExternalId.Trim().ToUpper()))
+                          select new { Link = link, Card = variant.ProductId }).ToListAsync(cancellationToken);
+        return [.. rows.Select(x => (x.Link, x.Card))];
+    }
+
+    // Price and stock stop only for a product whose closing was accepted on a marketplace not known to take them while closed.
+    // An opening (an unclear one too: it may be selling already) brings paused offers back with their stock due.
+    private async Task ApplyOffersAsync(State state, SaleStatusUnit unit, List<(MarketplaceVariantLink Link, Guid Card)> links, CancellationToken cancellationToken)
+    {
+        if (state.Close && !state.Platform.PausesPriceStock) return;
+        var accepted = unit.Accepted.Select(code => code.Trim().ToUpperInvariant()).ToHashSet(StringComparer.Ordinal);
+        var variantIds = links.Where(x => !state.Close || accepted.Contains(x.Link.ExternalId.Trim().ToUpperInvariant())).Select(x => x.Link.VariantId).ToArray();
+        if (variantIds.Length == 0) return;
+        var offers = await db.ChannelOffers.Where(x => x.TenantId == state.TenantId && x.ConnectionId == state.ConnectionId && variantIds.Contains(x.VariantId)).ToListAsync(cancellationToken);
+        foreach (var offer in offers.Where(offer => offer.Status == (state.Close ? "ACTIVE" : "INACTIVE")))
+        {
+            offer.Status = state.Close ? "INACTIVE" : "ACTIVE";
+            if (!state.Close) offer.LastStockProjectionVersion = null;
+            offer.BumpVersion();
+        }
+    }
+
+    // R2: whatever price and stock the opened card's offers still owe goes now, as a send of the owner's own (he pressed the
+    // button), not with the next automatic round. Nothing due queues nothing. Returns why it could not be queued.
+    private async Task<string?> QueueDueStockAsync(State state, Guid card, CancellationToken cancellationToken)
+    {
+        var build = await new PriceInventoryComposer(db).BuildAsync(state.TenantId, state.ConnectionId, new() { ProductId = card }, cancellationToken);
+        if (!build.Succeeded) return build.Error!.Code == "NO_EXTERNAL_CHANGES" ? null : build.Error.Message;
+        var draft = build.Value!;
+        var dedup = PriceInventoryOutboxPolicy.DedupKey(state.ConnectionId, draft.Lines);
+        var id = Guid.CreateVersion7();
+        var now = timeProvider.GetUtcNow();
+        var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, state.ConnectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null, null, card,
+            Manual: true, Trigger: PriceStockSendTriggers.PanelSend));
+        await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(state.TenantId, state.ConnectionId, MarketplaceJobTypes.PriceInventorySync, payload, dedup, state.CorrelationId, now)
+        {
+            Id = id,
+            EffectIdempotencyKey = $"{dedup}:{state.Job.Id:N}",
+            Priority = JobPriorityPolicy.ForUser(MarketplaceJobTypes.PriceInventorySync),
+            TriggerType = "user",
+            MaxAttempts = 10,
+            CreatedAt = now
+        }, JobDedupPolicy.ReuseHeldElseRetire, cancellationToken);
+        return null;
+    }
+
+    // ---- what the marketplace lists afterwards ----
+
+    // Asked, not settled by an earlier read and not read in this round yet.
+    private static bool ToRead(State state, SaleStatusUnit unit) =>
+        Asked(unit) && unit.ReadBack is not (PanelSaleRequests.Confirmed or PanelSaleRequests.Unreported) && unit.ReadCount <= state.Payload.ReadRound;
+
+    private async Task<JobExecutionResult> ReadBackAsync(State state, CancellationToken cancellationToken)
+    {
+        var started = timeProvider.GetUtcNow();
+        var reads = 0;
+        for (var index = 0; index < state.Units.Count; index++)
+        {
+            var unit = state.Units[index];
+            if (!ToRead(state, unit)) continue;
+            if (reads > 0 && timeProvider.GetUtcNow() - started >= SliceTime) return JobExecutionResult.Continue($"{state.Name} ürün listesi kontrol ediliyor: {index}/{state.Units.Count} ürün.");
+            reads++;
+            var read = await listings.ReadSaleStateAsync(state.TenantId, state.ConnectionId, state.Platform, unit.Key, unit.ReadCode, Context(state, $"{state.EffectKey(unit)}:read"), cancellationToken);
+            // A full quota waits; any other failed read leaves the product unread and the next round asks again.
+            if (read.Error is { Class: AdapterErrorClass.RateLimit } limited) return JobExecutionResult.FromAdapterError(limited);
+            var outcome = OutcomeOf(read.Value, state.Close);
+            if (outcome == PanelSaleRequests.Confirmed) await SettleUnclearAsync(state, unit, cancellationToken);
+            state.Units[index] = unit with { ReadBack = outcome, ReadCount = state.Payload.ReadRound + 1 };
+            // A marketplace whose list does not carry the sale state answers the same for every product: it is asked once.
+            if (outcome == PanelSaleRequests.Unreported && !state.Platform.ReportsSaleState)
+                for (var rest = index + 1; rest < state.Units.Count; rest++)
+                    if (Asked(state.Units[rest])) state.Units[rest] = state.Units[rest] with { ReadBack = PanelSaleRequests.Unreported };
+            state.Store();
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        var open = state.Units.Count(unit => Asked(unit) && unit.ReadBack is null or PanelSaleRequests.Different);
+        var next = state.Payload.ReadRound + 1;
+        if (open == 0 || next >= ReadWaits.Count) return Finish(state);
+        state.Store(state.Payload with { ReadRound = next });
+        await db.SaveChangesAsync(cancellationToken);
+        return JobExecutionResult.Continue($"{state.Name} {open} ürünün yeni durumunu henüz göstermiyor; yeniden bakılacak.", ReadWaits[next]);
+    }
+
+    // Null: the list did not name the product (or could not be read), which says nothing.
+    private static string? OutcomeOf(ListingVerificationService.SaleStateAnswer? answer, bool close) =>
+        answer is not { Listed: true } ? null
+        : answer.State is null ? PanelSaleRequests.Unreported
+        : answer.State == PanelSaleRequests.Of(close) ? PanelSaleRequests.Confirmed : PanelSaleRequests.Different;
+
+    // The list shows what was asked: the call whose answer was unclear took effect, so its record and its issue close.
+    private async Task SettleUnclearAsync(State state, SaleStatusUnit unit, CancellationToken cancellationToken)
+    {
+        if (unit.Uncertain.Count == 0 || !SpeaksForAll(state, unit)) return;
+        var now = timeProvider.GetUtcNow();
+        if (await effectGuard.FindAsync(state.TenantId, MarketplaceJobTypes.ProductArchive, state.EffectKey(unit), cancellationToken) is { CompletedAt: null } effect)
+            (effect.CompletedAt, effect.Outcome) = (now, ExternalEffectReconcilePolicy.AppliedOutcome);
+        foreach (var item in unit.Uncertain) await issues.ResolveAsync(state.TenantId, IssueKey(state, item.Code), now, cancellationToken);
+    }
+
+    // One read of a Pazarama card names one of its barcodes, so it proves nothing about the others.
+    private static bool SpeaksForAll(State state, SaleStatusUnit unit) => state.Platform.WholeFamily || unit.Codes.Count == 1;
+
+    // ---- what the owner is told ----
+
+    private static JobExecutionResult Finish(State state)
+    {
+        var units = state.Units;
+        var refused = units.Where(unit => unit.Refused.Count > 0).ToList();
+        var unclear = units.Where(unit => unit.Uncertain.Count > 0 && !(unit.ReadBack == PanelSaleRequests.Confirmed && SpeaksForAll(state, unit))).ToList();
+        var different = units.Where(unit => unit.ReadBack == PanelSaleRequests.Different && !unclear.Contains(unit)).ToList();
+        var notSent = units.Count(unit => unit.Result == SaleStatusUnitResults.NotSent);
+        var stock = units.Where(unit => unit.StockNote is not null).ToList();
+        var parts = new List<string>();
+        if (different.Count > 0) parts.Add($"{state.Name} isteği kabul etti ama {different.Count} ürünü hâlâ {(state.Close ? "satışta" : "satışa kapalı")} gösteriyor: {Labels(different)}.");
+        if (unclear.Count > 0) parts.Add($"{unclear.Count} ürünün {state.Verb} sonucu belirsiz, yeniden gönderilmedi: {Labels(unclear)}. {state.Name} panelinden kontrol edin.");
+        if (notSent > 0) parts.Add($"{state.Name} arka arkaya cevap vermediği için kalan {notSent} ürün gönderilmedi.");
+        if (refused.Count > 0) parts.Add($"{state.Name} {refused.Count} ürün için {state.Verb} isteğini reddetti: {Labels(refused)}{Reason(refused[0].Message)}.");
+        if (stock.Count > 0) parts.Add($"{stock.Count} ürün için istek kabul edildi ama fiyat ve stoğu gönderilemedi: {Labels(stock)}{Reason(stock[0].StockNote)}.");
+        var text = string.Join(" ", parts);
+        if (unclear.Count > 0 || notSent > 0) return JobExecutionResult.ManualReview(state.Code("RESULT_UNKNOWN"), text);
+        if (different.Count > 0) return JobExecutionResult.ManualReview(state.Code("NOT_APPLIED"), text);
+        if (refused.Count > 0) return JobExecutionResult.Blocked(state.Code(units.Any(unit => unit.Accepted.Count > 0) ? "PARTIAL_FAILURE" : "REJECTED"), text);
+        if (stock.Count > 0) return JobExecutionResult.ManualReview(state.Code("STOCK_NOT_SENT"), text);
+        return Quiet(state);
+    }
+
+    // Nothing went wrong: what is left to say is why the panel cannot vouch for the result itself.
+    private static JobExecutionResult Quiet(State state)
+    {
+        var asked = state.Units.Where(Asked).ToList();
+        if (asked.Count == 0) return JobExecutionResult.SuccessWithNote("SALE_STATUS_SUPERSEDED", "Aynı ürünler için daha yeni bir istek var; bu istek gönderilmedi.");
+        if (asked.Any(unit => unit.ReadBack == PanelSaleRequests.Unreported))
+            return JobExecutionResult.SuccessWithNote(state.Code("UNCONFIRMED"), $"{state.Name} isteği kabul etti. {state.Name} ürün listesinde satış durumunu bildirmediği için panel sonucu doğrulayamadı.");
+        return asked.Any(unit => unit.ReadBack is null)
+            ? JobExecutionResult.SuccessWithNote(state.Code("UNCONFIRMED"), $"{state.Name} isteği kabul etti ama ürünün yeni durumu okunamadı; gece kontrolünden sonra görünecek.")
+            : JobExecutionResult.Success();
+    }
+
+    private static string Labels(IReadOnlyCollection<SaleStatusUnit> units)
+    {
+        var labels = units.Select(unit => unit.Label).Distinct(StringComparer.Ordinal).ToList();
+        return string.Join(", ", labels.Take(5)) + (labels.Count > 5 ? $" ve {labels.Count - 5} ürün daha" : "");
+    }
+
+    private AdapterContext Context(State state, string idempotency) => new(state.TenantId, state.ConnectionId, state.CorrelationId, idempotency, timeProvider.GetUtcNow().AddMinutes(2));
+}

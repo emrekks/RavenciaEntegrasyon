@@ -450,30 +450,9 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
 
     // Pazarama: close (or reopen) mapped products for sale by barcode. There is no listing profile behind a
     // mapped product, so the job carries the barcodes itself; the connection write switch is the gate.
-    public async Task<ServiceResult<Guid>> EnqueuePazaramaSaleStatusAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> barcodes, bool close, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
-    {
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.Pazarama, cancellationToken);
-        if (connection is null || !IntegrationRuntimePolicy.IsManualProductWriteReady(connection)) return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Satışa açma/kapatma için aktif veya doğrulanmış bir Pazarama bağlantısı gerekir.", 422);
-        if (!WritesEnabled(connection.SettingsJson)) return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
-        var normalized = barcodes.Select(x => x?.Trim() ?? "").Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.Ordinal).ToList();
-        if (normalized.Count is < 1 or > 100) return ServiceResult<Guid>.Fail("VALIDATION_FAILED", "Bir istekte 1-100 barkod gönderilebilir.", 422);
-        // K28: the stored barcode may differ in case from the one sent; compare upper-cased on both sides.
-        var upperBarcodes = normalized.Select(code => code.ToUpperInvariant()).ToArray();
-        var linked = await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && upperBarcodes.Contains(x.ExternalId.Trim().ToUpper())).Select(x => x.ExternalId).ToListAsync(cancellationToken);
-        var unknown = normalized.Where(code => !linked.Any(external => string.Equals(external.Trim(), code, StringComparison.OrdinalIgnoreCase))).ToList();
-        if (unknown.Count > 0) return ServiceResult<Guid>.Fail("PAZARAMA_BARCODE_NOT_LINKED", $"Şu barkodlar panelde bir varyanta bağlı değil: {string.Join(", ", unknown.Take(5))}{(unknown.Count > 5 ? " …" : "")}. Önce Pazarama ürün eşleştirmesini çalıştırın.", 404);
-
-        var dedup = $"pazarama-sale:{connectionId:N}:{close}:{Hash(string.Join('|', normalized))}";
-        // K1: the job is saved under "{dedup}:{jobId}", so an open one is found by that prefix.
-        var openPrefix = dedup + ":";
-        var existing = await db.IntegrationJobs.AsNoTracking().FirstOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductArchive && x.JobDedupKey.StartsWith(openPrefix) && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled), cancellationToken);
-        if (existing is not null) return ServiceResult<Guid>.Ok(existing.Id);
-        var jobId = Guid.CreateVersion7(); var now = timeProvider.GetUtcNow();
-        var payload = JsonSerializer.Serialize(new PazaramaSaleStatusJobPayload(jobId, normalized, close, now));
-        Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.ProductArchive, payload, dedup + ":" + jobId.ToString("N"), correlationId, now) { Id = jobId, EffectIdempotencyKey = $"{dedup}:{NormalizeKey(idempotencyKey)}", Priority = JobPriorityPolicy.For(MarketplaceJobTypes.ProductArchive, userInitiated: true), TriggerType = "user", MaxAttempts = 3, CreatedAt = now });
-        await db.SaveChangesAsync(cancellationToken);
-        return ServiceResult<Guid>.Ok(jobId);
-    }
+    // The Pazarama barcode panel goes the way every "Satışa Aç / Satışa Kapat" on one marketplace goes (SaleStatusService).
+    public Task<ServiceResult<Guid>> EnqueuePazaramaSaleStatusAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> barcodes, bool close, string idempotencyKey, string correlationId, CancellationToken cancellationToken, Guid? actor = null) =>
+        new SaleStatusService(db, configuration, timeProvider).EnqueueBarcodesAsync(tenantId, actor, connectionId, barcodes, close, idempotencyKey, correlationId, cancellationToken);
 
     public async Task<ServiceResult<Guid>> RequestPublicationStatusRefreshAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken)
     {

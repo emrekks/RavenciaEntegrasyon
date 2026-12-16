@@ -612,7 +612,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     private async Task<JobWriteSummaryView> WithSentItemsAsync(IntegrationJob job, JobWriteSummaryView sent, CancellationToken cancellationToken)
     {
         var tenantId = job.TenantId;
-        var items = new List<JobSentItemView>();
+        List<JobSentItemView> items = [.. sent.Items ?? []]; // a sale-status job keeps each product's answer in itself
         var requests = sent.Requests.ToList();
         void AddRequest(string key, string? id)
         {

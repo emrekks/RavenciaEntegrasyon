@@ -122,7 +122,13 @@ public sealed record ProductPlatformStatusView(
     public int UpdatingVariantCount { get; init; }
     // Linked variants whose listing waits for a person (MANUAL_REVIEW): not in MatchedVariantCount ("İncelemede").
     public int ReviewVariantCount { get; init; }
+    // The owner's last "Satışa Aç / Kapat" here while the marketplace's list does not show it (PanelSaleRequests); null when he
+    // asked for nothing or the list shows what he asked.
+    public PlatformSaleRequestView? SaleRequest { get; init; }
 }
+// Request: ON_SALE or OFF_SALE. Outcome: CHECKING (not read since), DIFFERENT (the list still shows the other state) or
+// UNREPORTED (the list does not say). Never a state of its own: the counts above are what the marketplace lists.
+public sealed record PlatformSaleRequestView(string Request, DateTimeOffset RequestedAt, string Outcome);
 public sealed record ProductView(
     Guid Id,
     string Title,
@@ -398,7 +404,7 @@ public interface ICatalogService
     Task<ServiceResult<ProductUpdateQueued>> EnqueueProductUpdateWithNoticesAsync(Guid tenantId, Guid productId, Guid connectionId,
         string idempotencyKey, string correlationId, CancellationToken cancellationToken, IReadOnlyCollection<string>? fields = null,
         Guid? sendGroupId = null);
-    Task<ServiceResult<Guid>> EnqueuePazaramaSaleStatusAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> barcodes, bool close, string idempotencyKey, string correlationId, CancellationToken cancellationToken);
+    Task<ServiceResult<Guid>> EnqueuePazaramaSaleStatusAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> barcodes, bool close, string idempotencyKey, string correlationId, CancellationToken cancellationToken, Guid? actor = null);
     Task<ServiceResult<Guid>> RequestPublicationStatusRefreshAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken);
     Task<ServiceResult<PublicationStatusView>> GetPublicationStatusAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken);
 }

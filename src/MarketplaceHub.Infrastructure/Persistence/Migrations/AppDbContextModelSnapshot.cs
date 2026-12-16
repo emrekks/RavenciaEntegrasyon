@@ -5406,6 +5406,13 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LastSeenAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("PanelSaleRequest")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("PanelSaleRequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("SaleState")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");

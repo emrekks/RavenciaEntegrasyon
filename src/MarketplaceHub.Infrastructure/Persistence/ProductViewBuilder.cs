@@ -6,10 +6,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The product card views (ProductView) the list, the paged list and the editor show, read in one pass per page.
 // DI builds one a scope (AddCatalogClasses) over the scope's DbContext. The model's fields come from the model (EffectiveCatalog).
-internal sealed class ProductViewBuilder(AppDbContext db)
+internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = null)
 {
     // A variant's link to a marketplace listing as the views read it.
-    private sealed record LinkRow(Guid ConnectionId, Guid VariantId, string? HealthStatus, string? SaleState, string? SaleStateReason);
+    private sealed record LinkRow(Guid ConnectionId, Guid VariantId, string? HealthStatus, string? SaleState, string? SaleStateReason, DateTimeOffset? SaleStateReadAt, string? SaleRequest, DateTimeOffset? SaleRequestedAt);
 
     // A variant's listing under a card's marketplace profile.
     private sealed record ListingRow(Guid ProfileId, Guid VariantId, string ActualStatus, string? RejectionCode);
@@ -127,7 +127,7 @@ internal sealed class ProductViewBuilder(AppDbContext db)
         var variantLinks = await db.MarketplaceVariantLinks.AsNoTracking()
             .Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId))
             .KnownOnMarketplace(db, tenantId)
-            .Select(x => new LinkRow(x.ConnectionId, x.VariantId, x.HealthStatus, x.SaleState, x.SaleStateReason))
+            .Select(x => new LinkRow(x.ConnectionId, x.VariantId, x.HealthStatus, x.SaleState, x.SaleStateReason, x.SaleStateReadAt, x.PanelSaleRequest, x.PanelSaleRequestedAt))
             .ToListAsync(cancellationToken);
         var profileIds = profiles.Select(x => x.Id).ToArray();
         var listingVariants = await db.ChannelListingVariants.AsNoTracking()
@@ -209,7 +209,7 @@ internal sealed class ProductViewBuilder(AppDbContext db)
         return new MediaRows(media, sizeChartAssetByProduct, sizeChartUrlByProduct, mediaUrlsByVariant, mediaRowsByProduct, customMediaOrderProductIds);
     }
 
-    private static ProductView BuildProductView(CatalogCard product, PageRows page, bool listShape)
+    private ProductView BuildProductView(CatalogCard product, PageRows page, bool listShape)
     {
         var card = CardRowsOf(product, page);
         var variantViews = card.Variants.Select(variant => BuildVariantView(variant, card, page, listShape)).ToList();
@@ -341,7 +341,7 @@ internal sealed class ProductViewBuilder(AppDbContext db)
     }
 
     // The card's mark on one connection: matched, missing, refused, waiting and reviewed variants and their sale state.
-    private static ProductPlatformStatusView BuildPlatformStatus(Guid connectionId, CardRows card, PageRows page)
+    private ProductPlatformStatusView BuildPlatformStatus(Guid connectionId, CardRows card, PageRows page)
     {
         var (productVariantIds, productProfiles, productLinks, missingLinks, listingsByProfile) = (card.VariantIds, card.Profiles, card.Links, card.MissingLinks, page.ListingsByProfile);
         var profile = productProfiles.FirstOrDefault(x => x.ConnectionId == connectionId);
@@ -383,8 +383,23 @@ internal sealed class ProductViewBuilder(AppDbContext db)
         {
             ResubmittedVariantCount = updating ? rejectedVariantCount : 0,
             UpdatingVariantCount = updating ? matchedVariantCount : 0,
-            ReviewVariantCount = reviewVariantCount
+            ReviewVariantCount = reviewVariantCount,
+            SaleRequest = OpenSaleRequest(connection.PlatformCode, saleLinks)
         };
+    }
+
+    // The latest sale request of the card's matched variants the marketplace's list does not show yet; the worst outcome names it.
+    private PlatformSaleRequestView? OpenSaleRequest(string platformCode, IReadOnlyCollection<LinkRow> links)
+    {
+        var asked = links.Where(link => link.SaleRequest is not null).ToList();
+        if (asked.Count == 0) return null;
+        var reports = SaleStatusPlatforms.Of(platformCode)?.ReportsSaleState ?? true;
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
+        var open = asked.Select(link => (link, Outcome: PanelSaleRequests.Outcome(link.SaleRequest, link.SaleRequestedAt, link.SaleState, link.SaleStateReadAt, reports, now)))
+            .Where(item => item.Outcome is not null and not PanelSaleRequests.Confirmed)
+            .OrderBy(item => item.Outcome switch { PanelSaleRequests.Different => 0, PanelSaleRequests.Checking => 1, _ => 2 }).ThenByDescending(item => item.link.SaleRequestedAt)
+            .ToList();
+        return open.Count == 0 ? null : new(open[0].link.SaleRequest!, open[0].link.SaleRequestedAt!.Value, open[0].Outcome!);
     }
 
     // The card's front picture: the first its variants go out with, else its own first, never its size chart while it has another.

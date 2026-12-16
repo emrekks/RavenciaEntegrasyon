@@ -548,6 +548,35 @@ internal sealed class ListingVerificationService(
         return ListingVerificationPolicy.Outcome(codes, variants, answerComplete);
     }
 
+    // What the marketplace lists for one product now (Listed false: its list does not name it; State null: it names it without a
+    // sale state, or its variants differ).
+    internal sealed record SaleStateAnswer(bool Listed, string? State);
+
+    // A sale-status job's read after its call (SaleStatusJobService): one page of the list, asked by the product's code, recorded
+    // on the links exactly as the nightly verification records it. It judges no link's health. productId: the marketplace's own
+    // number where a whole model is one product; otherwise the code names one barcode.
+    internal async Task<AdapterResult<SaleStateAnswer>> ReadSaleStateAsync(Guid tenantId, Guid connectionId, SaleStatusPlatform platform, string productId, string code, AdapterContext context, CancellationToken cancellationToken)
+    {
+        TrackRequest();
+        var result = await products.ListCatalogAsync(context, new(null, ListingVerifyPageSize), new ProductReadFilter(null, Barcode: code), cancellationToken);
+        if (!result.IsSuccess)
+        {
+            TrackResultFailure(result.Error);
+            return AdapterResult<SaleStateAnswer>.Failure(result.Error!, result.RateLimit);
+        }
+        var page = result.Value!.Items;
+        foreach (var _ in page) TrackReceived(changed: false);
+        await MarkVariantLinksSeen(tenantId, connectionId, page, cancellationToken, heal: false);
+        // A model listed as one product names its variants by colour and size only (PTT AVM), never by the links' codes.
+        if (platform.WholeFamily) await MarkPttAvmModelLinksSeen(tenantId, connectionId, page, heal: false, cancellationToken);
+        var variants = platform.WholeFamily
+            ? page.Where(product => string.Equals(product.ExternalProductId.Trim(), productId, StringComparison.Ordinal)).SelectMany(product => product.Variants).ToList()
+            : page.SelectMany(product => product.Variants).Where(variant => string.Equals(variant.ExternalVariantId.Trim(), code, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(variant.Barcode?.Trim(), code, StringComparison.OrdinalIgnoreCase)).ToList();
+        var states = variants.Select(variant => variant.SaleState).Distinct().ToList();
+        return AdapterResult<SaleStateAnswer>.Success(new(variants.Count > 0, states.Count == 1 ? states[0] : null), result.RateLimit);
+    }
+
     private string LookupFailure(AdapterError error)
     {
         TrackResultFailure(error);

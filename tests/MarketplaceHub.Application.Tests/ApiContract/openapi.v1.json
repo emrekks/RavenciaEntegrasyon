@@ -20148,6 +20148,147 @@
         }
       }
     },
+    "/api/v1/products/sale-status": {
+      "post": {
+        "tags": [
+          "products"
+        ],
+        "operationId": "postProductsSaleStatus",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaleStatusCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/products/sale-status/preview": {
+      "post": {
+        "tags": [
+          "products"
+        ],
+        "operationId": "postProductsSaleStatusPreview",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaleStatusPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaleStatusPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/products/stock-resend": {
       "post": {
         "tags": [
@@ -44119,6 +44260,26 @@
           }
         }
       },
+      "PlatformSaleRequestView": {
+        "required": [
+          "request",
+          "requestedAt",
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "request": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "type": "string"
+          }
+        }
+      },
       "PlusOfferView": {
         "required": [
           "barcode"
@@ -46036,6 +46197,16 @@
           "reviewVariantCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "saleRequest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlatformSaleRequestView"
+              }
+            ]
           }
         }
       },
@@ -53219,6 +53390,174 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "SaleStatusCommand": {
+        "required": [
+          "connectionId",
+          "close"
+        ],
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "close": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SaleStatusConnection": {
+        "required": [
+          "connectionId",
+          "platformCode",
+          "displayName",
+          "ready",
+          "wholeFamily",
+          "pausesPriceStock",
+          "reportsSaleState",
+          "notLinkedModels",
+          "open",
+          "close"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platformCode": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "notReadyReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "wholeFamily": {
+            "type": "boolean"
+          },
+          "pausesPriceStock": {
+            "type": "boolean"
+          },
+          "reportsSaleState": {
+            "type": "boolean"
+          },
+          "notLinkedModels": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "open": {
+            "$ref": "#/components/schemas/SaleStatusDirection"
+          },
+          "close": {
+            "$ref": "#/components/schemas/SaleStatusDirection"
+          }
+        }
+      },
+      "SaleStatusDirection": {
+        "required": [
+          "models",
+          "cards",
+          "variants",
+          "extraCards",
+          "waitingModels",
+          "alreadyModels",
+          "blockedModels"
+        ],
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "variants": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "extraCards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "waitingModels": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "alreadyModels": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blockedModels": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blockedReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SaleStatusPreview": {
+        "required": [
+          "modelCount",
+          "cardCount",
+          "connections"
+        ],
+        "type": "object",
+        "properties": {
+          "modelCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cardCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaleStatusConnection"
+            }
+          }
+        }
+      },
+      "SaleStatusPreviewRequest": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },

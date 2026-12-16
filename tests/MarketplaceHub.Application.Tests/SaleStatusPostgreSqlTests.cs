@@ -1,0 +1,522 @@
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// "Satışa Aç / Satışa Kapat" on one marketplace (owner, 16 Dec 2026): what a click may queue (SaleStatusService).
+[Collection("postgres-integration")]
+public sealed class SaleStatusRequestPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    private const string On = ListingSaleState.OnSale;
+    private const string Off = ListingSaleState.OffSale;
+
+    // One PTT AVM product carries every colour card: one colour selected opens all three, and the window says how many come along.
+    [PostgreSqlFact]
+    public async Task OnPttAvmOneCardOpensItsWholeModel()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var cards = await store.AddModelAsync("MZ036", ["Siyah", "Mavi", "Gri"], "2000755920", Off);
+
+        var preview = await store.PreviewAsync([cards[1].Id]);
+        var queued = await store.AskAsync([cards[1].Id], close: false);
+
+        Assert.True(preview.Ready);
+        Assert.Equal(new SaleStatusDirection(1, 1, 6, 2, 0, 0, 0, null), preview.Open);
+        Assert.Equal(new SaleStatusDirection(0, 0, 0, 0, 0, 1, 0, null), preview.Close);
+        Assert.True(queued.Succeeded, queued.Error?.Message);
+        var payload = await store.PayloadAsync(queued.Value);
+        var unit = Assert.Single(payload.Units!);
+        Assert.Equal(["2000755920"], unit.Codes);
+        Assert.Equal(("MZ036", "MZ036"), (unit.Label, unit.ReadCode));
+        Assert.Equal(cards.Select(card => card.Id).Order(), unit.ProductIds);
+        await using var db = fixture.CreateContext();
+        var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == queued.Value);
+        Assert.Equal((MarketplaceJobTypes.ProductArchive, "user", JobPriorityPolicy.Reconciliation), (job.JobType, job.TriggerType, job.Priority));
+        var audit = await db.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == store.TenantId);
+        Assert.Equal((SaleStatusService.AuditAction, store.UserId), (audit.Action, audit.ActorUserId));
+        Assert.Contains("1 model, 3 kart, 6 varyant satışa açma istendi", audit.Reason);
+    }
+
+    // Pazarama opens and closes barcode by barcode: only the selected card's barcodes go, and its state is never known.
+    [PostgreSqlFact]
+    public async Task OnPazaramaOnlyTheSelectedCardGoes()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.Pazarama).OpenAsync();
+        var cards = await store.AddModelAsync("MZ036", ["Siyah", "Mavi"], null, saleState: null);
+
+        var preview = await store.PreviewAsync([cards[1].Id]);
+        var queued = await store.AskAsync([cards[1].Id], close: true);
+
+        Assert.Equal(new SaleStatusDirection(1, 1, 2, 0, 0, 0, 0, null), preview.Close);
+        Assert.Equal(preview.Close, preview.Open);
+        Assert.Equal((false, true, false), (preview.WholeFamily, preview.PausesPriceStock, preview.ReportsSaleState));
+        var unit = Assert.Single((await store.PayloadAsync(queued.Value)).Units!);
+        Assert.Equal(cards[1].Variants.Select(x => x.Sku).Order(StringComparer.Ordinal), unit.Codes);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("PASSIVE", true, true, true, "ACTIVE_CONNECTION_REQUIRED")]
+    [InlineData("ACTIVE", false, true, true, "EXTERNAL_WRITES_DISABLED")]
+    [InlineData("ACTIVE", true, true, false, "EXTERNAL_WRITES_DISABLED")]
+    [InlineData("ACTIVE", true, false, true, "EXTERNAL_WRITE_POLICY_DISABLED")]
+    public async Task AStoreThatTakesNoWritesQueuesNothing(string status, bool writes, bool manualWrites, bool globalWrites, string code)
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync(status, writes, manualWrites);
+        var cards = await store.AddModelAsync("MZ036", ["Siyah"], "77", Off);
+
+        var queued = await store.AskAsync([cards[0].Id], close: false, globalWrites: globalWrites);
+
+        Assert.Equal(code, queued.Error?.Code);
+        await using var db = fixture.CreateContext();
+        Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == store.TenantId));
+        Assert.False(await db.AuditLogs.AnyAsync(x => x.TenantId == store.TenantId));
+    }
+
+    [PostgreSqlFact]
+    public async Task AMarketplaceWithoutTheOperationIsRefused()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.Trendyol).OpenAsync();
+        var cards = await store.AddModelAsync("MZ036", ["Siyah"], null, Off);
+
+        Assert.Equal("SALE_STATUS_UNSUPPORTED", (await store.AskAsync([cards[0].Id], close: false)).Error?.Code);
+        await using var db = fixture.CreateContext();
+        Assert.Empty((await store.Service(db).PreviewAsync(store.TenantId, new([cards[0].Id]), CancellationToken.None)).Value!.Connections);
+    }
+
+    // Each selected model is counted once, and what cannot change says why.
+    [PostgreSqlFact]
+    public async Task TheWindowCountsEachModelOnce()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var closed = await store.AddModelAsync("KAPALI", ["Siyah", "Mavi"], "1", Off);
+        var selling = await store.AddModelAsync("ACIK", ["Siyah"], "2", On);
+        var unknown = await store.AddModelAsync("BILINMEZ", ["Siyah"], "3", null);
+        var unlinked = await store.AddModelAsync("BAGSIZ", ["Siyah"], null, null, linked: false);
+        var archived = await store.AddModelAsync("ARSIV", ["Siyah"], "5", Off, status: ProductStatus.Archived);
+        var unnumbered = await store.AddModelAsync("NUMARASIZ", ["Siyah"], "MZ-NOT-A-NUMBER", Off);
+        var all = new[] { closed, selling, unknown, unlinked, archived, unnumbered }.SelectMany(cards => cards).Select(card => card.Id).ToList();
+
+        var preview = await store.PreviewAsync(all);
+
+        Assert.Equal(1, preview.NotLinkedModels);
+        Assert.Equal((2, 3, 6, 0), (preview.Open.Models, preview.Open.Cards, preview.Open.Variants, preview.Open.ExtraCards));
+        Assert.Equal((1, 2), (preview.Open.AlreadyModels, preview.Open.BlockedModels));
+        Assert.Contains("önce panelde satışa açın", preview.Open.BlockedReason);
+        Assert.Contains("ürün numarası panelde yok", preview.Open.BlockedReason);
+        // Closing: what sells or is unknown changes; a card closed in the panel may be closed there too, but it is already.
+        Assert.Equal((2, 2, 1), (preview.Close.Models, preview.Close.AlreadyModels, preview.Close.BlockedModels));
+        var nothing = await store.AskAsync([selling[0].Id, unlinked[0].Id, archived[0].Id], close: false);
+        Assert.Equal((409, "SALE_STATUS_NOTHING_TO_CHANGE"), (nothing.Error!.Status, nothing.Error.Code));
+        Assert.Contains("1 model zaten satışa açık", nothing.Error.Message);
+    }
+
+    // A double press answers with the job it queued, another press for the same product with the job on its way; the opposite is a new one.
+    [PostgreSqlFact]
+    public async Task ADuplicateClickQueuesOneJob()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var cards = await store.AddModelAsync("MZ036", ["Siyah"], "77", Off);
+
+        var first = await store.AskAsync([cards[0].Id], close: false, "click-1");
+        var replay = await store.AskAsync([cards[0].Id], close: false, "click-1");
+        var second = await store.AskAsync([cards[0].Id], close: false, "click-2");
+        Assert.Equal(1, (await store.PreviewAsync([cards[0].Id])).Open.WaitingModels);
+        store.Time.Now += TimeSpan.FromSeconds(5);
+        var opposite = await store.AskAsync([cards[0].Id], close: true, "click-3");
+
+        Assert.Equal((first.Value, first.Value), (replay.Value, second.Value));
+        Assert.True(opposite.Succeeded, opposite.Error?.Message);
+        Assert.NotEqual(first.Value, opposite.Value);
+        await store.FinishAsync(first.Value);
+        await store.FinishAsync(opposite.Value);
+        // The press again after the job ended is still the press it was.
+        Assert.Equal(first.Value, (await store.AskAsync([cards[0].Id], close: false, "click-1")).Value);
+    }
+}
+
+// The job (SaleStatusJobService): one call per product, resumable, honest about what the marketplace then lists, and never
+// selling from a stale stock after an opening.
+[Collection("postgres-integration")]
+public sealed class SaleStatusJobPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    private const string On = ListingSaleState.OnSale;
+    private const string Off = ListingSaleState.OffSale;
+    private static readonly AdapterError Timeout = new(AdapterErrorClass.TransientNetwork, "PTTAVM_TIMEOUT", "PttAVM zaman aşımına uğradı.", null, null, null);
+    private static readonly AdapterError Refusal = new(AdapterErrorClass.Validation, "PTTAVM_SALE_STATUS_REJECTED", "PttAVM satışa açma/kapatma isteğini kabul etmedi: Ürün onaylı değil.", 422, null, null);
+    private static readonly AdapterError Quota = new(AdapterErrorClass.RateLimit, "PTTAVM_RATE_LIMITED", "PttAVM istek sınırına ulaşıldı.", 429, TimeSpan.FromSeconds(30), null);
+
+    private async Task<(SaleStatusStore Store, List<SaleStatusStore.Card> Cards)> PttAvmAsync(string? state = Off, string offerStatus = "ACTIVE")
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        return (store, await store.AddModelAsync("MZ036", ["Siyah", "Mavi"], "2000755920", state, offerStatus: offerStatus));
+    }
+
+    private async Task<List<MarketplaceVariantLink>> LinksAsync(SaleStatusStore store)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == store.TenantId).ToListAsync();
+    }
+
+    private async Task<PlatformSaleRequestView?> MarkAsync(SaleStatusStore store, Guid card)
+    {
+        await using var db = fixture.CreateContext();
+        var product = await EffectiveCatalog.Products(db).Where(x => x.Id == card).ToListAsync();
+        var variants = await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == card).ToListAsync();
+        var views = await new ProductViewBuilder(db, store.Time).BuildProductViewsAsync(store.TenantId, product, variants, CancellationToken.None);
+        return views.Single().PlatformStatuses!.Single().SaleRequest;
+    }
+
+    // R4: a yes is only a yes. The shown state waits for the list, and meanwhile the mark says the request is being checked.
+    [PostgreSqlFact]
+    public async Task AnAcceptedOpeningShowsOnlyAfterTheListSaysSo()
+    {
+        var (store, cards) = await PttAvmAsync();
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+
+        var sent = await store.RunAsync(job);
+
+        Assert.True(sent.Continues, sent.ErrorSummary);
+        Assert.Equal([("2000755920", false)], store.Port.Calls);
+        Assert.Empty(store.Port.Reads);
+        Assert.All(await LinksAsync(store), link => Assert.Equal((Off, On), (link.SaleState, link.PanelSaleRequest)));
+        Assert.Equal((On, PanelSaleRequests.Checking), (await MarkAsync(store, cards[1].Id)) is { } mark ? (mark.Request, mark.Outcome) : default);
+
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
+        Assert.Equal(["MZ036"], store.Port.Reads);
+        Assert.Single(store.Port.Calls);
+        Assert.All(await LinksAsync(store), link => Assert.Equal(On, link.SaleState));
+        Assert.Null(await MarkAsync(store, cards[1].Id));
+    }
+
+    [PostgreSqlFact]
+    public async Task AYesTheListDoesNotShowIsSaidExactlySo()
+    {
+        var (store, cards) = await PttAvmAsync();
+        store.Port.Applies = false;
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal((JobCompletionKind.ManualReview, "PTTAVM_SALE_STATUS_NOT_APPLIED"), (done.Kind, done.ErrorCode));
+        Assert.Contains("PttAVM isteği kabul etti ama 1 ürünü hâlâ satışa kapalı gösteriyor: MZ036", done.ErrorSummary);
+        Assert.Equal(3, store.Port.Reads.Count);
+        Assert.Single(store.Port.Calls);
+        Assert.All(await LinksAsync(store), link => Assert.Equal(Off, link.SaleState));
+        Assert.Equal(PanelSaleRequests.Different, (await MarkAsync(store, cards[0].Id))?.Outcome);
+        // A later change on the marketplace itself is not this request's outcome any more.
+        store.Time.Now += TimeSpan.FromDays(2);
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SaleStateReadAt, store.Time.Now));
+        Assert.Null(await MarkAsync(store, cards[0].Id));
+    }
+
+    [PostgreSqlFact]
+    public async Task ARefusalShowsTheMarketplacesOwnWords()
+    {
+        var (store, cards) = await PttAvmAsync();
+        store.Port.Answer = _ => Refusal;
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+
+        var (done, runs) = await store.FinishAsync(job);
+
+        Assert.Equal((JobCompletionKind.Blocked, "PTTAVM_SALE_STATUS_REJECTED", 1), (done.Kind, done.ErrorCode, runs));
+        Assert.Contains("Ürün onaylı değil", done.ErrorSummary);
+        Assert.Empty(store.Port.Reads);
+        Assert.All(await LinksAsync(store), link => Assert.Null(link.PanelSaleRequest));
+        await using var db = fixture.CreateContext();
+        Assert.False(await db.ExternalEffectRecords.AnyAsync(x => x.TenantId == store.TenantId));
+        Assert.Contains("MZ036", (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == store.TenantId)).Summary);
+    }
+
+    // A timeout may have gone through: it is never sent again, and only the list can settle it.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnUnclearAnswerIsSettledByTheListOrLeftForReview(bool tookEffect)
+    {
+        var (store, cards) = await PttAvmAsync(On);
+        (store.Port.Answer, store.Port.AppliesUnclear) = (_ => Timeout, tookEffect);
+        var job = (await store.AskAsync([cards[0].Id], close: true)).Value;
+
+        var (done, _) = await store.FinishAsync(job);
+        await store.RunAsync(job);
+
+        Assert.Single(store.Port.Calls);
+        // R3: the product may be closed, so nothing may open it meanwhile.
+        Assert.All(await LinksAsync(store), link => Assert.Equal(Off, link.PanelSaleRequest));
+        await using var db = fixture.CreateContext();
+        var effect = await db.ExternalEffectRecords.AsNoTracking().SingleAsync(x => x.TenantId == store.TenantId);
+        var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == store.TenantId);
+        if (tookEffect)
+        {
+            Assert.Equal(JobCompletionKind.Succeeded, done.Kind);
+            Assert.Equal((true, ExternalEffectReconcilePolicy.AppliedOutcome, IssueStatus.Resolved), (effect.CompletedAt is not null, effect.Outcome, issue.Status));
+            return;
+        }
+        Assert.Equal((JobCompletionKind.ManualReview, "PTTAVM_SALE_STATUS_RESULT_UNKNOWN"), (done.Kind, done.ErrorCode));
+        Assert.Contains("yeniden gönderilmedi", done.ErrorSummary);
+        Assert.Equal((null, IssueStatus.Open), (effect.CompletedAt, issue.Status));
+    }
+
+    // Resumable: the second product meets the quota; the first is not asked again when the job comes back.
+    [PostgreSqlFact]
+    public async Task AJobThatStoppedAsksOnlyTheRest()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var products = new List<Guid>();
+        foreach (var number in new[] { "11", "12", "13" }) products.AddRange((await store.AddModelAsync($"MDL{number}", ["Siyah"], number, Off)).Select(card => card.Id));
+        var full = true;
+        store.Port.Answer = code => code == "12" && full ? Quota : null;
+        var job = (await store.AskAsync(products, close: false)).Value;
+
+        var stopped = await store.RunAsync(job);
+        full = false;
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal((JobCompletionKind.Retry, "PTTAVM_RATE_LIMITED", true), (stopped.Kind, stopped.ErrorCode, stopped.RefundAttempt));
+        Assert.Equal(JobCompletionKind.Succeeded, done.Kind);
+        Assert.Equal(["11", "12", "12", "13"], store.Port.Calls.Select(call => call.Code));
+    }
+
+    // The worker stopped right after a call: its record is there, its answer is not. That product is not asked again, the rest is.
+    [PostgreSqlFact]
+    public async Task ACallWhoseAnswerWasLostIsNotRepeated()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var first = await store.AddModelAsync("MDL1", ["Siyah"], "11", Off);
+        var second = await store.AddModelAsync("MDL2", ["Siyah"], "12", Off);
+        var job = (await store.AskAsync([first[0].Id, second[0].Id], close: false)).Value;
+        await using (var db = fixture.CreateContext())
+        {
+            var key = await db.IntegrationJobs.AsNoTracking().Where(x => x.Id == job).Select(x => x.EffectIdempotencyKey).SingleAsync();
+            db.ExternalEffectRecords.Add(new ExternalEffectRecord { Id = Guid.CreateVersion7(), TenantId = store.TenantId, EffectType = MarketplaceJobTypes.ProductArchive, IdempotencyKey = $"{key}:11", CreatedAt = store.Time.Now });
+            await db.SaveChangesAsync();
+        }
+
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal(["12"], store.Port.Calls.Select(call => call.Code));
+        Assert.Equal("PTTAVM_SALE_STATUS_RESULT_UNKNOWN", done.ErrorCode);
+        Assert.Contains("MDL1", done.ErrorSummary);
+        Assert.DoesNotContain("MDL2", done.ErrorSummary);
+    }
+
+    [PostgreSqlFact]
+    public async Task AMarketplaceThatDoesNotAnswerIsNotAskedForTheRest()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var products = new List<Guid>();
+        foreach (var number in new[] { "11", "12", "13", "14" }) products.AddRange((await store.AddModelAsync($"MDL{number}", ["Siyah"], number, Off)).Select(card => card.Id));
+        store.Port.Answer = _ => Timeout;
+        var job = (await store.AskAsync(products, close: false)).Value;
+
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal(["11", "12"], store.Port.Calls.Select(call => call.Code));
+        Assert.Equal("PTTAVM_SALE_STATUS_RESULT_UNKNOWN", done.ErrorCode);
+        Assert.Contains("kalan 2 ürün gönderilmedi", done.ErrorSummary);
+    }
+
+    // "Manuel Yeniden Dene" on an ended job: what was refused is asked again, an unclear product is only read once more.
+    [PostgreSqlFact]
+    public async Task StartingAnEndedJobAgainAsksOnlyWhatWasNeverApplied()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var products = new List<Guid>();
+        foreach (var number in new[] { "11", "12", "13" }) products.AddRange((await store.AddModelAsync($"MDL{number}", ["Siyah"], number, Off)).Select(card => card.Id));
+        store.Port.Answer = code => code == "12" ? Refusal : code == "13" ? Timeout : null;
+        var job = (await store.AskAsync(products, close: false)).Value;
+        var (first, _) = await store.FinishAsync(job);
+        var reads = store.Port.Reads.Count;
+        store.Port.Answer = _ => null;
+
+        var (second, _) = await store.FinishAsync(job);
+
+        Assert.Equal("PTTAVM_SALE_STATUS_RESULT_UNKNOWN", first.ErrorCode);
+        Assert.Equal(["11", "12", "13", "12"], store.Port.Calls.Select(call => call.Code));
+        Assert.True(store.Port.Reads.Count > reads);
+        Assert.Equal("PTTAVM_SALE_STATUS_RESULT_UNKNOWN", second.ErrorCode);
+        Assert.DoesNotContain("MDL12", second.ErrorSummary);
+        Assert.Equal(On, store.Port.Models["12"].State);
+    }
+
+    // The owner's last click decides: a bulk opening still running leaves the product he closed meanwhile.
+    [PostgreSqlFact]
+    public async Task ALaterRequestTakesTheProductOver()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var first = await store.AddModelAsync("MDL1", ["Siyah"], "11", Off);
+        var second = await store.AddModelAsync("MDL2", ["Siyah"], "12", Off);
+        var opening = (await store.AskAsync([first[0].Id, second[0].Id], close: false)).Value;
+        store.Time.Now += TimeSpan.FromSeconds(1);
+        var closing = (await store.AskAsync([second[0].Id], close: true)).Value;
+
+        await store.FinishAsync(closing);
+        var (done, _) = await store.FinishAsync(opening);
+
+        Assert.Equal(JobCompletionKind.Succeeded, done.Kind);
+        Assert.Equal([("12", true), ("11", false)], store.Port.Calls);
+        Assert.Equal(Off, store.Port.Models["12"].State);
+    }
+
+    [PostgreSqlFact]
+    public async Task TheWriteSwitchIsAskedAgainByTheJob()
+    {
+        var (store, cards) = await PttAvmAsync();
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+
+        var off = await store.RunAsync(job, globalWrites: false);
+        await using (var db = fixture.CreateContext())
+            await db.ConnectionSyncPolicies.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Enabled, false));
+        var manualOff = await store.RunAsync(job);
+
+        Assert.Equal((JobCompletionKind.Blocked, "EXTERNAL_WRITES_DISABLED"), (off.Kind, off.ErrorCode));
+        Assert.Equal((JobCompletionKind.Blocked, PttAvmManualWritePolicy.DisabledCode), (manualOff.Kind, manualOff.ErrorCode));
+        Assert.Empty(store.Port.Calls);
+    }
+
+    // R5, the owner's real use: 85 models with PTT AVM's write quota (one call in 15 s). The job gives its place back every
+    // minute, so a sale's stock waits for one call at most, and the whole takes about 25 minutes.
+    [PostgreSqlFact]
+    public async Task EightyFiveModelsGoInShortSlices()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var products = new List<Guid>();
+        for (var index = 0; index < 85; index++) products.AddRange((await store.AddModelAsync($"MDL{index:000}", ["Siyah"], $"{1000 + index}", Off)).Select(card => card.Id));
+        store.Port.OnCall = () => store.Time.Now += TimeSpan.FromSeconds(15);
+        var job = (await store.AskAsync(products, close: false)).Value;
+        var started = store.Time.Now;
+        var longest = TimeSpan.Zero;
+        while ((await store.PayloadAsync(job)).WrittenAt is null)
+        {
+            var sliceStart = store.Time.Now;
+            var slice = await store.RunAsync(job);
+            Assert.True(slice.Continues, slice.ErrorSummary);
+            longest = store.Time.Now - sliceStart > longest ? store.Time.Now - sliceStart : longest;
+            store.Time.Now += slice.RetryAfter!.Value;
+        }
+        var written = store.Time.Now - started;
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal(JobCompletionKind.Succeeded, done.Kind);
+        Assert.Equal(85, store.Port.Calls.Select(call => call.Code).Distinct().Count());
+        Assert.Equal(85, store.Port.Calls.Count);
+        Assert.InRange(longest, TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(75));
+        Assert.InRange(written, TimeSpan.FromMinutes(21), TimeSpan.FromMinutes(24));
+    }
+
+    // R2 on PTT AVM: a closed product keeps taking price and stock, so closing pauses nothing and an opening owes nothing.
+    [PostgreSqlFact]
+    public async Task OnPttAvmPriceAndStockKeepFlowingWhileClosed()
+    {
+        var (store, cards) = await PttAvmAsync(On);
+        await store.FinishAsync((await store.AskAsync([cards[0].Id], close: true)).Value);
+        await ChangeStockAsync(store, cards[0].Variants[0].VariantId, 2);
+
+        await using var db = fixture.CreateContext();
+        Assert.All(await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == store.TenantId).ToListAsync(), offer => Assert.Equal("ACTIVE", offer.Status));
+        var due = await new PriceInventoryComposer(db).BuildAsync(store.TenantId, store.Connection.Id, new() { Automatic = true }, CancellationToken.None);
+        Assert.True(due.Succeeded, due.Error?.Message);
+        Assert.Equal(2m, due.Value!.Lines.Single(line => line.VariantId == cards[0].Variants[0].VariantId).Quantity);
+    }
+
+    [PostgreSqlFact]
+    public async Task AnOpeningWithNothingDueSendsNoPriceOrStock()
+    {
+        var (store, cards) = await PttAvmAsync();
+
+        await store.FinishAsync((await store.AskAsync([cards[0].Id], close: false)).Value);
+
+        Assert.Empty(await StockSendsAsync(store));
+    }
+
+    // An offer an import made passive while the product was closed (its updates stopped): the opening brings it back and sends
+    // its stock at once, whatever its mark says.
+    [PostgreSqlFact]
+    public async Task OnPttAvmAPausedOfferIsSentRightAfterTheOpening()
+    {
+        var (store, cards) = await PttAvmAsync(Off, offerStatus: "INACTIVE");
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+
+        await store.RunAsync(job);
+
+        var send = Assert.Single(await StockSendsAsync(store));
+        Assert.True(send.Manual);
+        Assert.Equal(4, send.Lines.Count);
+        Assert.All(send.Lines, line => Assert.Equal(5m, line.Quantity));
+    }
+
+    // R2 on Pazarama: its updates stop with the closing (as before), so what changed meanwhile goes with the opening, before any
+    // automatic round and whether or not the automatic writes are on.
+    [PostgreSqlFact]
+    public async Task OnPazaramaTheStockThatMovedWhileClosedGoesWithTheOpening()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.Pazarama).OpenAsync();
+        var cards = await store.AddModelAsync("MZ036", ["Siyah"], null, saleState: null);
+        var variant = cards[0].Variants[0];
+        var (closed, _) = await store.FinishAsync((await store.AskAsync([cards[0].Id], close: true)).Value);
+        await ChangeStockAsync(store, variant.VariantId, 1);
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.All(await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == store.TenantId).ToListAsync(), offer => Assert.Equal("INACTIVE", offer.Status));
+            Assert.False((await new PriceInventoryComposer(db).BuildAsync(store.TenantId, store.Connection.Id, new() { Automatic = true }, CancellationToken.None)).Succeeded);
+        }
+        Assert.Empty(await StockSendsAsync(store));
+
+        store.Time.Now += TimeSpan.FromHours(1);
+        var (opened, _) = await store.FinishAsync((await store.AskAsync([cards[0].Id], close: false, "click-2")).Value);
+
+        var send = Assert.Single(await StockSendsAsync(store));
+        Assert.Equal(1m, send.Lines.Single(line => line.VariantId == variant.VariantId).Quantity);
+        // Pazarama's list never says whether a product is on sale: the panel says that, once, instead of claiming a result.
+        Assert.All([closed, opened], result => Assert.Equal((JobCompletionKind.Succeeded, "PAZARAMA_SALE_STATUS_UNCONFIRMED"), (result.Kind, result.ErrorCode)));
+        Assert.Equal(2, store.Port.Reads.Count);
+        Assert.Equal(PanelSaleRequests.Unreported, (await MarkAsync(store, cards[0].Id))?.Outcome);
+        await using var after = fixture.CreateContext();
+        Assert.All(await after.ChannelOffers.AsNoTracking().Where(x => x.TenantId == store.TenantId).ToListAsync(), offer => Assert.Equal("ACTIVE", offer.Status));
+    }
+
+    // One Pazarama answer may hold a yes, a no and an unclear barcode: each keeps its own.
+    [PostgreSqlFact]
+    public async Task OnPazaramaEachBarcodeKeepsItsOwnAnswer()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.Pazarama).OpenAsync();
+        var cards = await store.AddModelAsync("MZ036", ["Siyah", "Mavi"], null, saleState: null);
+        var (accepted, refused, unclear) = (cards[0].Variants[0].Sku, cards[0].Variants[1].Sku, cards[1].Variants[0].Sku);
+        store.Port.Line = code => code == refused ? new(code, false, null, "PAZARAMA_SALE_STATUS_REJECTED", false, "Ürün bulunamadı")
+            : code == unclear ? new(code, false, null, "PAZARAMA_SALE_STATUS_UNCERTAIN", true, null) : null;
+
+        var (done, _) = await store.FinishAsync((await store.AskAsync(cards.Select(card => card.Id), close: true)).Value);
+
+        Assert.Equal((JobCompletionKind.ManualReview, "PAZARAMA_SALE_STATUS_RESULT_UNKNOWN"), (done.Kind, done.ErrorCode));
+        Assert.Contains("Ürün bulunamadı", done.ErrorSummary);
+        await using var db = fixture.CreateContext();
+        var offers = await (from offer in db.ChannelOffers.AsNoTracking()
+                            join variant in db.ProductVariants.AsNoTracking() on offer.VariantId equals variant.Id
+                            where offer.TenantId == store.TenantId
+                            select new { variant.Sku, offer.Status }).ToDictionaryAsync(x => x.Sku, x => x.Status);
+        // Only an accepted closing pauses the stock: a product that may still be selling keeps getting it.
+        Assert.Equal(("INACTIVE", "ACTIVE", "ACTIVE"), (offers[accepted], offers[refused], offers[unclear]));
+        var links = (await LinksAsync(store)).ToDictionary(link => link.ExternalId);
+        Assert.Equal((Off, null, Off), (links[accepted].PanelSaleRequest, links[refused].PanelSaleRequest, links[unclear].PanelSaleRequest));
+    }
+
+    private async Task ChangeStockAsync(SaleStatusStore store, Guid variantId, decimal quantity)
+    {
+        await using var db = fixture.CreateContext();
+        await db.InventoryItems.Where(x => x.TenantId == store.TenantId && x.VariantId == variantId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.OnHand, quantity).SetProperty(x => x.Available, quantity).SetProperty(x => x.ProjectionVersion, x => x.ProjectionVersion + 1));
+    }
+
+    private async Task<List<PriceInventoryJobPayload>> StockSendsAsync(SaleStatusStore store)
+    {
+        await using var db = fixture.CreateContext();
+        var jobs = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == store.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync).OrderBy(x => x.CreatedAt).ToListAsync();
+        Assert.All(jobs, job => Assert.Equal(JobPriorityPolicy.UserAction, job.Priority));
+        return [.. jobs.Select(job => System.Text.Json.JsonSerializer.Deserialize<PriceInventoryJobPayload>(job.PayloadJson)!)];
+    }
+}

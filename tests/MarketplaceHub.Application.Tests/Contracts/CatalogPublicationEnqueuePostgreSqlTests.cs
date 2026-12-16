@@ -244,7 +244,7 @@ public sealed class CatalogPublicationEnqueuePostgreSqlTests(PostgreSqlTenantIso
         Assert.Equal($"{dedup}:{Sha256Hex("golden-publish")}", job.EffectIdempotencyKey);
         Assert.Equal((JobStatus.Pending, 3, "user", "golden", JobPriorityPolicy.For(MarketplaceJobTypes.ProductArchive, userInitiated: true)),
             (job.Status, job.MaxAttempts, job.TriggerType, job.CorrelationId, job.Priority));
-        var payload = JsonSerializer.Deserialize<PazaramaSaleStatusJobPayload>(job.PayloadJson)!;
+        var payload = JsonSerializer.Deserialize<SaleStatusJobPayload>(job.PayloadJson)!;
         Assert.Equal((jobId, true, Start), (payload.JobId, payload.Close, payload.StartedAt));
         Assert.Equal(normalized, payload.SaleStatusBarcodes);
 

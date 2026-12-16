@@ -422,89 +422,8 @@ internal sealed partial class ProductJobService
                 $"{platformName} ürün güncellemesi bazı varyantlar için reddedildi.{refusedText}", requestId);
     }
 
-    // Pazarama answers a sale status change for each barcode at once, so one call carries the whole job.
-    private async Task<JobExecutionResult> ChangePazaramaSaleStatus(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
-    {
-        PazaramaSaleStatusJobPayload? payload;
-        try { payload = JsonSerializer.Deserialize<PazaramaSaleStatusJobPayload>(payloadJson, JsonOptions); }
-        catch (JsonException) { return JobExecutionResult.Blocked("PAZARAMA_SALE_STATUS_PAYLOAD_INVALID", "Satışa açma/kapatma işi içeriği okunamadı."); }
-        if (payload is null || payload.JobId == Guid.Empty || payload.SaleStatusBarcodes.Count is < 1 or > 100) return JobExecutionResult.Blocked("PAZARAMA_SALE_STATUS_PAYLOAD_INVALID", "Satışa açma/kapatma işi barkodları eksik.");
-        var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == payload.JobId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.ProductArchive, cancellationToken);
-        if (job is null) return JobExecutionResult.Blocked("PAZARAMA_SALE_STATUS_STATE_MISSING", "Satışa açma/kapatma işi bulunamadı.");
-        if (!await ExternalWriteMasterAllowedAsync(tenantId, connectionId, cancellationToken)) return JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma anahtarı kapalı; Pazarama isteği gönderilmedi.");
-        var effectKey = job.EffectIdempotencyKey;
-        // Any record stops the send (open, unresolved or done).
-        if (await effectGuard.ExistsAsync(tenantId, MarketplaceJobTypes.ProductArchive, effectKey, cancellationToken))
-            return JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS", "Önceki satışa açma/kapatma çağrısının sonucu kesinleştirilemedi; tekrar gönderim engellendi.");
-        var effect = effectGuard.New(tenantId, MarketplaceJobTypes.ProductArchive, effectKey);
-        var items = payload.SaleStatusBarcodes.Select(code => new { barcode = code, archived = payload.Close }).ToArray();
-        var send = await effectGuard.SendAsync(effect, () =>
-        {
-            TrackRequest();
-            return products.ArchiveAsync(Context(tenantId, connectionId, correlationId, effectKey), JsonSerializer.Serialize(new { items }), cancellationToken);
-        }, cancellationToken);
-        var submit = send.Result;
-        if (!send.Accepted)
-        {
-            TrackResultFailure(send.Error);
-            if (send.Outcome == ExternalEffectSendOutcome.Uncertain) return JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS", "Satışa açma/kapatma çağrısının uygulanıp uygulanmadığı kesinleştirilemedi.", send.Error.RemoteRequestId);
-            // The panel's own open circuit is not told apart here: the job retries it like a quota answer.
-            await effectGuard.ReleaseAsync(effect, cancellationToken);
-            return JobExecutionResult.FromAdapterError(send.Error);
-        }
-        await db.SaveChangesAsync(cancellationToken);
-        TrackRequest();
-        var outcome = await products.GetOperationAsync(Context(tenantId, connectionId, correlationId, $"{effectKey}:result"), submit.Value!.ExternalOperationId, cancellationToken);
-        if (!outcome.IsSuccess)
-        {
-            TrackResultFailure(outcome.Error);
-            return JobExecutionResult.ManualReview("PAZARAMA_SALE_STATUS_RESULT_UNKNOWN",
-                "Satışa açma/kapatma istendi ama sonucu okunamadı; ürünleri Pazarama panelinden kontrol edin.", submit.Value.ExternalOperationId);
-        }
-        var succeededCodes = outcome.Value!.Lines.Where(x => x.Succeeded).Select(x => x.ExternalKey).ToList();
-        // B-4: a failed line Pazarama did not refuse (a timeout, 5xx, open circuit or quota wait on its barcode, or an answer
-        // without its result) is uncertain: it is reported for review, never as a refusal, and nothing is sent again.
-        var failed = outcome.Value.Lines.Where(x => !x.Succeeded && !x.Retryable).ToList();
-        var uncertain = outcome.Value.Lines.Where(x => !x.Succeeded && x.Retryable).ToList();
-        if (succeededCodes.Count > 0)
-        {
-            // A product closed for sale takes no price or stock updates; opening it brings its offer back.
-            // B-10.5: the link may hold the barcode in another letter case than Pazarama's answer (K28): compared upper-cased
-            // and trimmed on both sides, as the sale-status request does (CatalogService.EnqueuePazaramaSaleStatusAsync).
-            var succeededUpper = succeededCodes.Select(code => code.Trim().ToUpperInvariant()).Distinct(StringComparer.Ordinal).ToArray();
-            var variantIds = await db.MarketplaceVariantLinks.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && succeededUpper.Contains(x.ExternalId.Trim().ToUpper()))
-                .Select(x => x.VariantId).ToListAsync(cancellationToken);
-            var offers = await db.ChannelOffers.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)).ToListAsync(cancellationToken);
-            foreach (var offer in offers) { offer.Status = payload.Close ? "INACTIVE" : "ACTIVE"; offer.BumpVersion(); }
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        foreach (var line in failed)
-            await RecordIssue(tenantId, $"pazarama-sale-status:{connectionId:N}:{line.ExternalKey}", SafeCode(line.ErrorCode)
-                ?? "PAZARAMA_SALE_STATUS_REJECTED",
-                $"Pazarama satışa {(payload.Close ? "kapatma" : "açma")} işlemini reddetti: {line.ExternalKey}{(string.IsNullOrWhiteSpace(line.Status) ? "" : " · " + line.Status)}",
-                cancellationToken);
-        foreach (var line in uncertain)
-            await RecordIssue(tenantId, $"pazarama-sale-status:{connectionId:N}:{line.ExternalKey}", SafeCode(line.ErrorCode)
-                ?? "PAZARAMA_SALE_STATUS_UNCERTAIN",
-                $"Pazarama satışa {(payload.Close ? "kapatma" : "açma")} sonucu belirsiz: {line.ExternalKey}{(string.IsNullOrWhiteSpace(line.Status) ? "" : " · " + line.Status)}. Pazarama panelinden kontrol edin; yeniden gönderilmedi.",
-                cancellationToken);
-        // The issues are saved here: the job's own result does not save the unit of work.
-        if (failed.Count + uncertain.Count > 0) await db.SaveChangesAsync(cancellationToken);
-        if (uncertain.Count > 0)
-            return JobExecutionResult.ManualReview("PAZARAMA_SALE_STATUS_RESULT_UNKNOWN",
-                $"Pazarama satışa açma/kapatma isteğinde {uncertain.Count} barkodun sonucu belirsiz{(failed.Count > 0 ? $", {failed.Count} barkod reddedildi" : "")}; Pazarama panelinden kontrol edin.",
-                submit.Value.ExternalOperationId);
-        if (failed.Count == 0) return JobExecutionResult.Success();
-        return succeededCodes.Count == 0
-            ? JobExecutionResult.Blocked("PAZARAMA_SALE_STATUS_REJECTED", "Pazarama satışa açma/kapatma isteğindeki tüm barkodları reddetti.", submit.Value.ExternalOperationId)
-            : JobExecutionResult.Blocked("PAZARAMA_SALE_STATUS_PARTIAL_FAILURE", "Pazarama satışa açma/kapatma isteği kısmi başarısızlıkla tamamlandı.", submit.Value.ExternalOperationId);
-    }
-
     internal async Task<JobExecutionResult> ArchiveProduct(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
-        if (payloadJson.Contains("\"SaleStatusBarcodes\"", StringComparison.Ordinal))
-            return await ChangePazaramaSaleStatus(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
         ProductArchiveJobPayload? payload;
         try { payload = JsonSerializer.Deserialize<ProductArchiveJobPayload>(payloadJson, JsonOptions); }
         catch (JsonException) { return JobExecutionResult.Blocked("PRODUCT_ARCHIVE_PAYLOAD_INVALID", "Ürün arşiv işi payload sözleşmesini sağlamıyor."); }

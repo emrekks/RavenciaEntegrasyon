@@ -1,0 +1,236 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+
+namespace MarketplaceHub.Application.Tests;
+
+// A store on one marketplace with linked models, for the sale-status tests: the service that queues, the worker that runs the
+// job and a marketplace that answers as told. No request leaves the process.
+internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, string platform)
+{
+    internal sealed class Clock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    internal sealed record Card(Guid Id, string Model, string Color, IReadOnlyList<(Guid VariantId, string Sku)> Variants);
+
+    public Clock Time { get; } = new(new DateTimeOffset(2026, 12, 16, 9, 0, 0, TimeSpan.Zero));
+    public Guid TenantId { get; } = Guid.CreateVersion7();
+    public Guid UserId { get; } = Guid.CreateVersion7();
+    public PlatformConnection Connection { get; private set; } = null!;
+    public List<Card> Cards { get; } = [];
+    public Marketplace Port { get; } = new();
+    private Guid brandId;
+
+    public async Task<SaleStatusStore> OpenAsync(string status = "ACTIVE", bool writes = true, bool manualWrites = true)
+    {
+        var now = Time.Now;
+        brandId = Guid.CreateVersion7();
+        Connection = new PlatformConnection
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = TenantId,
+            PublicId = Guid.CreateVersion7(),
+            PlatformCode = platform,
+            Environment = "PRODUCTION",
+            DisplayName = MarketplaceDisplayNames.Of(platform, platform),
+            ExternalStoreId = $"store-{Guid.NewGuid():N}",
+            Status = status,
+            ApiVersion = "v1",
+            SettingsJson = writes ? """{"ExternalWritesEnabled":true}""" : """{"ExternalWritesEnabled":false}""",
+            Version = 1
+        };
+        await using var db = fixture.CreateContext();
+        db.Tenants.Add(new Tenant { Id = TenantId, Code = $"sale-{Guid.NewGuid():N}", DisplayName = "sale", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 });
+        db.Brands.Add(new Brand { Id = brandId, TenantId = TenantId, Name = "Ravencia", NormalizedName = "RAVENCIA", IsActive = true, CreatedAt = now, UpdatedAt = now, Version = 1 });
+        db.PlatformConnections.Add(Connection);
+        db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = TenantId, ConnectionId = Connection.Id, ResourceType = MarketplaceExternalWritePolicies.Manual, Enabled = manualWrites, IntervalSeconds = 0 });
+        await db.SaveChangesAsync();
+        return this;
+    }
+
+    // A model's colour cards, two sizes each, linked to the store. number: the marketplace's product number, on the first card
+    // only (a PTT AVM product is linked to one of its cards). saleState: what the store's list said last night.
+    public async Task<List<Card>> AddModelAsync(string model, string[] colors, string? number, string? saleState, bool linked = true, ProductStatus status = ProductStatus.Active, string offerStatus = "ACTIVE")
+    {
+        var now = Time.Now;
+        var added = new List<Card>();
+        await using var db = fixture.CreateContext();
+        foreach (var (color, index) in colors.Select((color, index) => (color, index)))
+        {
+            var card = new Product { Id = Guid.CreateVersion7(), TenantId = TenantId, BrandId = brandId, Title = $"{model} {color}", Description = "Açıklama", Status = status, CreatedAt = now.AddMinutes(index), UpdatedAt = now, VatRate = 10m, VatInclusion = "INCLUDED" };
+            db.Products.Add(card);
+            var variants = new List<(Guid, string)>();
+            foreach (var (size, order) in new[] { "M", "L" }.Select((size, order) => (size, order)))
+            {
+                var sku = $"{model}-{color[..1]}{size}-{TenantId.ToString("N")[..6]}".ToUpperInvariant();
+                var variant = new ProductVariant
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = TenantId,
+                    ProductId = card.Id,
+                    Sku = sku,
+                    SkuNormalized = sku,
+                    Barcode = sku,
+                    BarcodeNormalized = sku,
+                    ModelCode = model,
+                    SortOrder = order,
+                    OptionSignature = $"Renk: {color} | Beden: {size}",
+                    DefaultListPrice = 100m,
+                    DefaultSalePrice = 100m,
+                    Desi = 1m,
+                    Status = status,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                    Version = 1
+                };
+                db.ProductVariants.Add(variant);
+                variants.Add((variant.Id, sku));
+                db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = TenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 5m, Available = 5m, ProjectionVersion = 3, Version = 1 });
+                if (!linked) continue;
+                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = TenantId, ConnectionId = Connection.Id, VariantId = variant.Id, ExternalId = sku, SaleState = saleState, SaleStateReadAt = saleState is null ? null : now.AddHours(-6) });
+                var offer = new ChannelOffer
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = TenantId,
+                    ConnectionId = Connection.Id,
+                    VariantId = variant.Id,
+                    ListPrice = 100m,
+                    SalePrice = 100m,
+                    Currency = "TRY",
+                    VatRate = 10m,
+                    VatInclusion = "INCLUDED",
+                    RoundingMode = "HALF_EVEN",
+                    Status = offerStatus,
+                    LastStockProjectionVersion = 3,
+                    LastSentCode = sku,
+                    LastSentQuantity = 5m,
+                    LastSentSalePrice = 100m,
+                    LastSentListPrice = 100m,
+                    LastSentAt = now.AddDays(-1),
+                    Version = 1
+                };
+                offer.LastPriceHash = PriceInventoryComposer.CurrentPriceHash(platform, offer);
+                db.ChannelOffers.Add(offer);
+            }
+            if (linked && index == 0 && number is not null)
+                db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = TenantId, ConnectionId = Connection.Id, ProductId = card.Id, ExternalId = number, ExternalCode = model });
+            added.Add(new(card.Id, model, color, variants));
+        }
+        await db.SaveChangesAsync();
+        Cards.AddRange(added);
+        if (number is not null) Port.Models[number] = (model, colors, saleState);
+        return added;
+    }
+
+    public SaleStatusService Service(AppDbContext db, bool globalWrites = true) => new(db, Settings(globalWrites), Time);
+
+    public async Task<ServiceResult<Guid>> AskAsync(IEnumerable<Guid> products, bool close, string key = "click-1", bool globalWrites = true)
+    {
+        await using var db = fixture.CreateContext();
+        return await Service(db, globalWrites).EnqueueAsync(TenantId, UserId, new([.. products], Connection.Id, close), key, "corr", CancellationToken.None);
+    }
+
+    public async Task<SaleStatusConnection> PreviewAsync(IEnumerable<Guid> products)
+    {
+        await using var db = fixture.CreateContext();
+        var preview = await Service(db).PreviewAsync(TenantId, new([.. products]), CancellationToken.None);
+        return preview.Value!.Connections.Single();
+    }
+
+    // One turn of the worker on the job, as it is stored now.
+    public async Task<JobExecutionResult> RunAsync(Guid jobId, bool globalWrites = true)
+    {
+        await using var db = fixture.CreateContext();
+        var payload = await db.IntegrationJobs.AsNoTracking().Where(x => x.Id == jobId).Select(x => x.PayloadJson).SingleAsync();
+        var processor = new MarketplaceJobProcessor(db, null!, null!, Port, null!, null!, null!, null!, null!, null!, null!, Settings(globalWrites), Time);
+        return await processor.ProcessAsync(TenantId, Connection.Id, MarketplaceJobTypes.ProductArchive, payload, "corr", CancellationToken.None, jobId);
+    }
+
+    // Until the job ends: every "run me again" is waited out on the clock and, as the worker does, the job's status follows.
+    public async Task<(JobExecutionResult Result, int Runs)> FinishAsync(Guid jobId, int maximumRuns = 200)
+    {
+        for (var runs = 1; runs <= maximumRuns; runs++)
+        {
+            var result = await RunAsync(jobId);
+            if (result.Kind != JobCompletionKind.Retry)
+            {
+                await using var db = fixture.CreateContext();
+                var status = result.Kind switch { JobCompletionKind.Succeeded => JobStatus.Succeeded, JobCompletionKind.ManualReview => JobStatus.ManualReview, _ => JobStatus.Blocked };
+                await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, status));
+                return (result, runs);
+            }
+            Time.Now += result.RetryAfter ?? TimeSpan.FromSeconds(2);
+        }
+        throw new InvalidOperationException("The job did not end.");
+    }
+
+    public async Task<SaleStatusJobPayload> PayloadAsync(Guid jobId)
+    {
+        await using var db = fixture.CreateContext();
+        return JsonSerializer.Deserialize<SaleStatusJobPayload>(await db.IntegrationJobs.AsNoTracking().Where(x => x.Id == jobId).Select(x => x.PayloadJson).SingleAsync())!;
+    }
+
+    private static IConfiguration Settings(bool globalWrites) =>
+        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = globalWrites ? "true" : "false" }).Build();
+
+    // The marketplace: Answer decides each call (null: it accepts), and by default an accepted call shows in the list at once.
+    internal sealed class Marketplace : IProductPort
+    {
+        public Dictionary<string, (string Model, string[] Colors, string? State)> Models { get; } = new(StringComparer.Ordinal);
+        public List<(string Code, bool Close)> Calls { get; } = [];
+        public List<string> Reads { get; } = [];
+        public Func<string, AdapterError?> Answer { get; set; } = _ => null;
+        public Func<string, RemoteOperationLine?> Line { get; set; } = _ => null;
+        public Action? OnCall { get; set; }
+        // Whether an accepted call changes what the list says; off, the marketplace says yes and changes nothing.
+        public bool Applies { get; set; } = true;
+        // Whether an unclear call took effect all the same.
+        public bool AppliesUnclear { get; set; }
+        public Func<AdapterError?> ReadAnswer { get; set; } = () => null;
+
+        public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken)
+        {
+            OnCall?.Invoke();
+            var items = JsonNode.Parse(payloadJson)!["items"]!.AsArray().Select(item => (Code: (item!["productId"] ?? item["barcode"])!.GetValue<string>(), Close: item["archived"]!.GetValue<bool>())).ToList();
+            Calls.AddRange(items);
+            var error = Answer(items[0].Code);
+            if (error is null ? Applies : AppliesUnclear)
+                foreach (var (code, close) in items)
+                    if (Models.TryGetValue(code, out var model)) Models[code] = model with { State = close ? ListingSaleState.OffSale : ListingSaleState.OnSale };
+            return Task.FromResult(error is not null ? AdapterResult<RemoteOperationRef>.Failure(error) : AdapterResult<RemoteOperationRef>.Success(new(string.Join('|', items.Select(item => item.Code)), "SALE_STATUS", DateTimeOffset.UtcNow)));
+        }
+
+        public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<RemoteOperationStatus>.Success(new(externalOperationId, "COMPLETED", [.. externalOperationId.Split('|').Select(code => Line(code) ?? new RemoteOperationLine(code, true, null, null, false))])));
+
+        // PTT AVM's shape: a model under its barcode, its variants named by single colour and size values, the product's state on each.
+        public Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken)
+        {
+            Reads.Add(filter.Barcode!);
+            if (ReadAnswer() is { } error) return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(error));
+            var found = Models.Where(model => model.Value.Model == filter.Barcode).ToList();
+            List<RemoteCatalogProduct> items = found.Count > 0
+                ? [.. found.Select(model => new RemoteCatalogProduct(model.Key, model.Value.Model, model.Value.Model, "", null, null, null, null, [],
+                    [.. model.Value.Colors.Concat(["M", "L"]).Select((value, index) => new RemoteCatalogVariant($"{model.Value.Model}/{index + 1}", $"{model.Value.Model}-{value}", null, model.Value.Model,
+                        new Dictionary<string, string> { ["Varyant"] = value }, false, null, null, null, null, "TRY", "{}", [], SaleState: model.Value.State))], "{}"))]
+                // Pazarama's list names the barcode without a sale state.
+                : [new RemoteCatalogProduct($"code:{filter.Barcode}", filter.Barcode!, filter.Barcode!, "", null, null, null, null, [],
+                    [new RemoteCatalogVariant(filter.Barcode!, filter.Barcode!, filter.Barcode, null, new Dictionary<string, string>(), false, null, null, null, null, "TRY", "{}", [])], "{}")];
+            return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(items, null, false, items.Count, [])));
+        }
+
+        public Task<AdapterResult<RemoteOperationRef>> CreateAsync(AdapterContext context, ProductPublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<AdapterPageResult<RemoteProduct>>> ListAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateUnapprovedAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedContentAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedVariantsAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedDeliveryAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemotePublicationStatus>> GetPublicationStatusAsync(AdapterContext context, string barcode, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+}

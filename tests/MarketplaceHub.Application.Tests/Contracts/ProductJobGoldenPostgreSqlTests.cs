@@ -302,6 +302,9 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
         }
         run.Known[jobId] = "archive-job";
         var port = Port(scenario, barcodes);
+        // Pazarama's approved list names a barcode without saying whether it is on sale (marketplace-docs/pazarama.md).
+        port.Answers["products.ListCatalog"] = _ => AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new([new($"code:{barcodes[0]}", barcodes[0], "golden", "", null, null, null, null, [],
+            [new(barcodes[0], barcodes[0], barcodes[0], null, new Dictionary<string, string>(), false, null, null, null, null, "TRY", "{}")], "{}")], null, false, 1, []));
         await run.RunUntilDoneAsync("archive", jobId, port);
         await run.MatchesAsync($"ProductJobs/pazarama-product_archive-{scenario}.golden.json");
     }

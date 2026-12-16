@@ -72,7 +72,7 @@ public static partial class CatalogEndpoints
         var api = endpoints.MapGroup("/api/v1").WithArgumentErrorsAnswered().WithGates(ApiGate.SignedIn, ApiGate.Operations);
         api.MapCommissionTariffEndpoints();
         api.MapProductTransferEndpoints();
-        api.MapProductTagEndpoints();
+        api.MapProductTagEndpoints().MapSaleStatusEndpoints();
         MapTaxonomyEndpoints(api);
         MapProductEndpoints(api);
         MapProductJobEndpoints(api);
@@ -341,12 +341,6 @@ public static partial class CatalogEndpoints
         // Gönder. Read only (no job, no write, no marketplace call); at most ProductUpdatePreviewPolicy.MaxProducts cards.
         api.MapPost("/products/update-preview", async (ProductUpdatePreviewRequest command, HttpContext http, IProductUpdatePreviewService service) =>
             Tenant(http) is { } tenant ? Result(await service.PreviewAsync(tenant.TenantId, command, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<ProductUpdatePreviewView>().Idempotent(WriteReasons.ReadOnly);
-        api.MapPost("/connections/{connectionId:guid}/sale-status-jobs", async (Guid connectionId, PazaramaSaleStatusRequest command, HttpContext http, ICatalogService service) =>
-        {
-            if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            var keyFailure = RequireIdempotency(http); if (keyFailure is not null) return keyFailure;
-            return Accepted(await service.EnqueuePazaramaSaleStatusAsync(tenant.TenantId, connectionId, command.Barcodes ?? [], command.Close, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted));
-        }).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         api.MapPost("/products/{id:guid}/publication-status/{connectionId:guid}/refresh", async (Guid id, Guid connectionId, HttpContext http, ICatalogService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
@@ -499,7 +493,6 @@ public static partial class CatalogEndpoints
     public sealed record PublicationRequest(Guid ConnectionId, IReadOnlyList<string>? Fields = null, Guid? SendGroupId = null);
     public sealed record TakenVariantCodesRequest(IReadOnlyList<string?>? Codes, IReadOnlyList<Guid>? ExcludeVariantIds = null);
     public sealed record PriceInventoryFieldsRequest(bool? Price = null, bool? Stock = null);
-    public sealed record PazaramaSaleStatusRequest(IReadOnlyList<string>? Barcodes, bool Close);
     public sealed record RegisterProductMediaUrl(Guid ProductId, Guid? VariantId, string Url, string? MediaRole, int SortOrder, string? AltText);
     public sealed record ReconcileProductMediaCommand(Guid ProductId, Guid? VariantId, IReadOnlyList<ReconcileProductMediaItem>? Items, string? AltText);
     public sealed record ReconcileProductMediaItem(string Url, int SortOrder);

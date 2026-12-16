@@ -260,8 +260,6 @@ public sealed record ProductUpdateSharedRequest(string Part, string ExternalOper
 // Kind: BLOCKED, DEAD or MANUAL_REVIEW; ProfileStatus and RejectionCode: what the card's listing profile is set to;
 // Code and Message: the job's result.
 public sealed record ProductUpdateGroupOutcome(string Kind, string ProfileStatus, string? RejectionCode, string Code, string Message, string? RemoteRequestId);
-// Pazarama sale open/close by barcode; it travels in a PRODUCT_ARCHIVE job and is told apart by SaleStatusBarcodes.
-public sealed record PazaramaSaleStatusJobPayload(Guid JobId, IReadOnlyList<string> SaleStatusBarcodes, bool Close, DateTimeOffset StartedAt);
 public sealed record ProductArchiveJobPayload(Guid JobId, Guid ProductId, Guid ProfileId, bool Archived, string Phase, string PayloadHash, string PayloadJson, string? ExternalOperationId, DateTimeOffset StartedAt, DateTimeOffset DeadlineAt);
 public sealed record RemoteProduct(string ExternalProductId, string? ExternalVariantId, string? Barcode, string? Sku, string RawJson);
 public sealed record RemoteCatalogProduct(

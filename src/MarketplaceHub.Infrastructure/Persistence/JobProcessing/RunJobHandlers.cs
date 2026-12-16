@@ -217,6 +217,8 @@ internal sealed class ProductJobRunHandler(Func<JobRunContext, JobRunServices> s
         MarketplaceJobTypes.ProductCreate => services(run).ProductJobs.CreateProduct(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, cancellationToken),
         MarketplaceJobTypes.ProductApprovalReconcile => services(run).ProductJobs.ReconcileProductApproval(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, cancellationToken),
         MarketplaceJobTypes.ProductUpdate => services(run).ProductJobs.UpdateProduct(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, cancellationToken),
+        MarketplaceJobTypes.ProductArchive when SaleStatusJobService.Applies(request.PayloadJson) =>
+            services(run).SaleStatus.RunAsync(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, cancellationToken),
         MarketplaceJobTypes.ProductArchive => services(run).ProductJobs.ArchiveProduct(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, cancellationToken),
         _ => throw new InvalidOperationException($"{request.JobType} is not a product job.")
     };

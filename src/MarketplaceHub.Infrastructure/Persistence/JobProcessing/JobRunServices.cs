@@ -85,6 +85,10 @@ internal sealed class JobRunServices(
 
     public ProductJobService ProductJobs => productJobs ??= new(db, issues, products, references, configuration, timeProvider, effectGuard, writeSwitches, OrderIngestion, variantLinks, errorMask, run);
 
+    private SaleStatusJobService? saleStatus;
+
+    public SaleStatusJobService SaleStatus => saleStatus ??= new(db, issues, products, timeProvider, effectGuard, writeSwitches, ListingVerification, OrderIngestion, run);
+
     private PriceStockService? priceStock;
 
     public PriceStockService PriceStock => priceStock ??= new(db, issues, products, inventoryPrice, configuration, timeProvider, effectGuard, writeSwitches, OrderIngestion, ListingVerification, run, logger);

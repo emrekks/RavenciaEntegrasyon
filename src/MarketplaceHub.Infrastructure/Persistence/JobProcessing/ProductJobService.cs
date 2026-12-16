@@ -6,7 +6,7 @@ using Microsoft.Extensions.Configuration;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // ISLEYICI-9 stage 5 step 3d (16 Nov 2026): the product writes — PRODUCT_CREATE, PRODUCT_UPDATE (Trendyol's content and
-// update groups, PTT AVM's own update), PRODUCT_ARCHIVE (Pazarama's sale-status switch) and PRODUCT_APPROVAL_RECONCILE —
+// update groups, PTT AVM's own update), PRODUCT_ARCHIVE (a sale-status job is SaleStatusJobService's) and PRODUCT_APPROVAL_RECONCILE —
 // with the publication-side link writes (ProductLinks), moved out of the job processor whole: each of its partial files
 // became a part of this class unchanged but for its class line. Every send opens, sends and closes its ExternalEffect
 // record through the processor's ExternalEffectGuard and checks the same write switches (JobWriteSwitches). It works for

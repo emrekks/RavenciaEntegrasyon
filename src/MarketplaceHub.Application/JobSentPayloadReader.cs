@@ -16,7 +16,7 @@ public static class JobSentPayloadReader
         or MarketplaceJobTypes.ShipmentAction or MarketplaceJobTypes.ReturnAction or MarketplaceJobTypes.CommonLabel or MarketplaceJobTypes.StageTestOrder
         or InvoicingJobTypes.InvoiceSubmit or InvoicingJobTypes.InvoiceCancellation or InvoicingJobTypes.MarketplaceDelivery or InvoicingJobTypes.ManualOrderInvoiceDelivery;
 
-    // Pazarama's sale open/close travels in a PRODUCT_ARCHIVE job; told apart by its barcodes.
+    // Opening and closing for sale on one marketplace (SaleStatusContracts) travels in a PRODUCT_ARCHIVE job; told apart by its codes.
     public static bool IsSaleStatus(string jobType, string payloadJson) =>
         jobType == MarketplaceJobTypes.ProductArchive && payloadJson.Contains("\"SaleStatusBarcodes\"", StringComparison.Ordinal);
 
@@ -124,7 +124,27 @@ public static class JobSentPayloadReader
             ? list.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).Where(x => x.Length > 0).ToList()
             : [];
         var close = Property(root, "Close") is { ValueKind: JsonValueKind.True };
-        return Summary([new JobWritePartView(close ? "SALE_CLOSE" : "SALE_OPEN", barcodes.Count, ["barcode", "archived"], barcodes, 0, [], [])], [], null, null);
+        var summary = Summary([new JobWritePartView(close ? "SALE_CLOSE" : "SALE_OPEN", barcodes.Count, ["barcode", "archived"], barcodes, 0, [], [])], [], null, null);
+        return root.Deserialize<SaleStatusJobPayload>(SaleStatusOptions)?.Units is { } units ? summary with { Items = [.. units.Select(SaleStatusItem)] } : summary;
+    }
+
+    private static readonly JsonSerializerOptions SaleStatusOptions = new() { PropertyNameCaseInsensitive = true };
+
+    // One product of a sale-status job: what the marketplace answered, then what its list showed.
+    private static JobSentItemView SaleStatusItem(SaleStatusUnit unit)
+    {
+        var (status, reason) = unit.Result switch
+        {
+            null => ("PENDING", null),
+            SaleStatusUnitResults.Accepted when unit.ReadBack == PanelSaleRequests.Confirmed => ("VERIFIED", null),
+            SaleStatusUnitResults.Accepted when unit.ReadBack == PanelSaleRequests.Different => ("UNRESOLVED", "Pazaryeri isteği kabul etti ama ürün listesinde durum değişmedi."),
+            SaleStatusUnitResults.Accepted => ("ACCEPTED", null),
+            SaleStatusUnitResults.Refused => ("REJECTED", unit.Message),
+            SaleStatusUnitResults.Superseded => ("SUPERSEDED", "Aynı ürün için daha yeni bir istek var."),
+            SaleStatusUnitResults.NotSent => ("FAILED", "Pazaryeri cevap vermediği için gönderilmedi."),
+            _ => ("UNKNOWN", unit.Message)
+        };
+        return new(unit.Label, unit.Codes.Count > 1 ? $"{unit.Codes.Count} barkod" : unit.Codes[0], status, reason ?? unit.StockNote, unit.AnsweredAt);
     }
 
     private static JobWritePartView Fixed(string key, int count, IReadOnlyList<string> fields) => new(key, count, fields, [], 0, [], []);

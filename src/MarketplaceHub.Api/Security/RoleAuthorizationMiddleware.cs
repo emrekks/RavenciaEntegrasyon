@@ -207,7 +207,9 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
                 return ElevatedRoles;
             // "Stoğu Pazaryerlerine Yeniden Gönder" writes the panel stock to every marketplace whatever was sent before:
             // the owner's and administrators', its preview too (POST products/stock-resend, products/stock-resend/preview).
-            case "products" when segments.Length is 4 or 5 && segments[3].Equals("stock-resend", StringComparison.OrdinalIgnoreCase):
+            // Opening and closing products for sale on one marketplace (products/sale-status, its preview too) is theirs as well.
+            case "products" when segments.Length is 4 or 5
+                && (segments[3].Equals("stock-resend", StringComparison.OrdinalIgnoreCase) || segments[3].Equals("sale-status", StringComparison.OrdinalIgnoreCase)):
                 return ElevatedRoles;
             // Where the off-site backup goes (the age key, the Google account and OAuth client, the folder) decides who can
             // read a copy of the whole database and its encryption keys: the owner's alone. Testing the connection and

@@ -87,17 +87,19 @@ public sealed class ExternalEffectProductSitesPostgreSqlTests(PostgreSqlTenantIs
     }
 
     [PostgreSqlTheory]
-    [InlineData("success", JobCompletionKind.Succeeded, null, true)]
-    [InlineData("uncertain", JobCompletionKind.ManualReview, "EXTERNAL_EFFECT_AMBIGUOUS", false)]
+    // Since 16 Dec 2026 (SaleStatusJobService) an answered call, unclear or not, goes on to read the marketplace's list back; an
+    // unclear one ends in review after it and is never sent again. A payload without units is one queued before.
+    [InlineData("success", JobCompletionKind.Retry, JobExecutionResult.ContinueCode, true)]
+    [InlineData("uncertain", JobCompletionKind.Retry, JobExecutionResult.ContinueCode, false)]
     [InlineData("quota", JobCompletionKind.Retry, "TRENDYOL_RATE_LIMITED", null)]
-    [InlineData("refused", JobCompletionKind.Blocked, "TRENDYOL_VALIDATION", null)]
+    [InlineData("refused", JobCompletionKind.Blocked, "PAZARAMA_SALE_STATUS_REJECTED", null)]
     public async Task PazaramaSaleStatus(string outcome, JobCompletionKind kind, string? code, bool? effectCompleted)
     {
         var seed = await SeedCardAsync($"ef-pzr-{outcome}", "PAZARAMA", "LIVE", "LIVE");
         var jobId = Guid.CreateVersion7();
-        var payload = JsonSerializer.Serialize(new PazaramaSaleStatusJobPayload(jobId, [$"ef-pzr-{outcome}-0"], true, DateTimeOffset.UtcNow));
+        var payload = JsonSerializer.Serialize(new SaleStatusJobPayload(jobId, [$"ef-pzr-{outcome}-0"], true, DateTimeOffset.UtcNow));
         await AddJobAsync(seed, jobId, MarketplaceJobTypes.ProductArchive, payload);
-        var port = new Port(PostgreSqlTenantIsolationTests.EffectAnswer(outcome));
+        var port = new Port(PostgreSqlTenantIsolationTests.EffectAnswer(outcome)) { SaleLines = outcome == "success" ? [new($"ef-pzr-{outcome}-0", true, null, null, false)] : null };
 
         var result = await RunAsync(seed, port, MarketplaceJobTypes.ProductArchive, payload, jobId);
 
@@ -105,7 +107,11 @@ public sealed class ExternalEffectProductSitesPostgreSqlTests(PostgreSqlTenantIs
         Assert.Equal(code, result.ErrorCode);
         Assert.Equal(1, port.Archives);
         await AssertEffectAsync(seed, MarketplaceJobTypes.ProductArchive, $"ef:{jobId:N}", effectCompleted);
-        await AssertSecondRunAsync(outcome, () => RunAsync(seed, port, MarketplaceJobTypes.ProductArchive, payload, jobId), () => port.Archives);
+        if (outcome == "refused") return;
+        var again = await RunAsync(seed, port, MarketplaceJobTypes.ProductArchive, payload, jobId);
+        Assert.Equal(outcome == "quota" ? 2 : 1, port.Archives);
+        if (outcome == "uncertain") Assert.Equal("PAZARAMA_SALE_STATUS_RESULT_UNKNOWN", again.ErrorCode);
+        if (outcome == "success") Assert.Equal((JobCompletionKind.Succeeded, "PAZARAMA_SALE_STATUS_UNCONFIRMED"), (again.Kind, again.ErrorCode));
     }
 
     // B-4: the second barcode of a sale-status change met a 5xx (or Pazarama's answer named no result for it). Its result is
@@ -118,13 +124,14 @@ public sealed class ExternalEffectProductSitesPostgreSqlTests(PostgreSqlTenantIs
         var seed = await SeedCardAsync($"ef-pzr-unk-{answer}", "PAZARAMA", "LIVE", "LIVE");
         var jobId = Guid.CreateVersion7();
         var (first, second) = ($"ef-pzr-unk-{answer}-0", $"ef-pzr-unk-{answer}-1");
-        var payload = JsonSerializer.Serialize(new PazaramaSaleStatusJobPayload(jobId, [first, second], true, DateTimeOffset.UtcNow));
+        var payload = JsonSerializer.Serialize(new SaleStatusJobPayload(jobId, [first, second], true, DateTimeOffset.UtcNow));
         await AddJobAsync(seed, jobId, MarketplaceJobTypes.ProductArchive, payload);
         var unknown = answer == "5xx"
             ? MarketplaceHub.Infrastructure.Adapters.Pazarama.PazaramaProductWriteMapper.SaleFailure(second, new(AdapterErrorClass.Remote5xx, "PAZARAMA_REMOTE_5XX", "Pazarama geçici hata verdi.", 502, null, null))
             : MarketplaceHub.Infrastructure.Adapters.Pazarama.PazaramaProductWriteMapper.SaleResult(JsonDocument.Parse("""{"data":{"result":[]}}""").RootElement, second);
         var port = new Port(null) { SaleLines = [new(first, true, null, null, false), unknown] };
 
+        Assert.True((await RunAsync(seed, port, MarketplaceJobTypes.ProductArchive, payload, jobId)).Continues);
         var result = await RunAsync(seed, port, MarketplaceJobTypes.ProductArchive, payload, jobId);
 
         Assert.Equal(JobCompletionKind.ManualReview, result.Kind);
@@ -158,13 +165,13 @@ public sealed class ExternalEffectProductSitesPostgreSqlTests(PostgreSqlTenantIs
             offerId = offer.Id;
             await db.SaveChangesAsync();
         }
-        var payload = JsonSerializer.Serialize(new PazaramaSaleStatusJobPayload(jobId, ["PZR-CASE-0"], true, DateTimeOffset.UtcNow));
+        var payload = JsonSerializer.Serialize(new SaleStatusJobPayload(jobId, ["PZR-CASE-0"], true, DateTimeOffset.UtcNow));
         await AddJobAsync(seed, jobId, MarketplaceJobTypes.ProductArchive, payload);
         var port = new Port(null) { SaleLines = [new("PZR-CASE-0", true, null, null, false)] };
 
         var result = await RunAsync(seed, port, MarketplaceJobTypes.ProductArchive, payload, jobId);
 
-        Assert.Equal(JobCompletionKind.Succeeded, result.Kind);
+        Assert.True(result.Continues, result.ErrorSummary);
         await using var check = fixture.CreateContext();
         Assert.Equal("INACTIVE", (await check.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == offerId)).Status);
     }
@@ -264,7 +271,10 @@ public sealed class ExternalEffectProductSitesPostgreSqlTests(PostgreSqlTenantIs
 
         public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken) =>
             Task.FromResult(AdapterResult<RemoteOperationStatus>.Success(new RemoteOperationStatus(externalOperationId, "COMPLETED", SaleLines ?? [])));
-        public Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken) => throw new NotSupportedException();
+        // Pazarama's list names the barcode without a sale state (marketplace-docs/pazarama.md).
+        public Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new([new RemoteCatalogProduct($"code:{filter.Barcode}", filter.Barcode!, "Kazak", "", null, null, null, null, [],
+                [new RemoteCatalogVariant(filter.Barcode!, filter.Barcode!, filter.Barcode, null, new Dictionary<string, string>(), false, null, null, null, null, "TRY", "{}")], "{}")], null, false, 1, [])));
         public Task<AdapterResult<AdapterPageResult<RemoteProduct>>> ListAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<AdapterResult<RemoteOperationRef>> UpdateUnapprovedAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedContentAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
