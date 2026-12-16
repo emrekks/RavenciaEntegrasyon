@@ -387,7 +387,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             var outcome = await RequestRunAsync(seed, jobId, provider, hook, CancellationToken.None, fixture.TimeProvider.GetUtcNow().AddSeconds(30));
 
             Assert.True(away);
-            Assert.Equal((1, (string?)null), (provider.SubmitCalls, outcome.ErrorCode));
+            Assert.Equal((1, InvoiceInlineRunner.SubmittedStatus, (string?)null), (provider.SubmitCalls, outcome.Status, outcome.ErrorCode));
             Assert.StartsWith("Fatura E-Faturam'a gönderildi", outcome.Message, StringComparison.Ordinal);
             await AssertStoredAsync(seed, jobId, beforeTheJobIsClosed ? JobStatus.Leased : JobStatus.Succeeded, InvoiceStatus.Submitted, uuid, number, "SUCCEEDED", "after-submit");
         }

@@ -201,6 +201,9 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
     // invoice may exist at the provider, so it reads SONUÇ BELİRSİZ and is followed like one still going; a Submitted invoice was
     // sent, not yet accepted.
     internal const string UnknownResultStatus = "UNKNOWN_RESULT";
+    // Sent to the provider under its own number, the provider's answer on the invoice still awaited: it left, so it is never told as
+    // "queued, will be cut" (16 Dec 2026), nor as cut yet (the provider may still refuse the document).
+    internal const string SubmittedStatus = "SUBMITTED";
     // Issued at the provider, its marketplace delivery still going: the server follows it and the bell tells how it ended
     // (InvoiceProblemNoticePolicy), so the dialog does not claim it delivered.
     internal const string IssuedStatus = "ISSUED";
@@ -218,7 +221,7 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
         {
             InvoiceStatus.Completed => new("COMPLETED", $"Fatura kesildi ve pazaryerine iletildi{number}."),
             InvoiceStatus.Accepted or InvoiceStatus.MarketplacePending => new(IssuedStatus, $"Fatura kesildi{number}, pazaryerine iletiliyor; sonuç bildirimlerde görünecek."),
-            InvoiceStatus.Submitted => new("IN_PROGRESS", $"Fatura E-Faturam'a gönderildi{number}; sonucu bekleniyor."),
+            InvoiceStatus.Submitted => new(SubmittedStatus, $"Fatura E-Faturam'a gönderildi{number}; sonucu bekleniyor."),
             InvoiceStatus.UnknownResult => BeingChecked(lastErrorCode),
             InvoiceStatus.MarketplaceFailed => new(DeliveryFailedStatus, $"Fatura kesildi{number} ama pazaryerine iletilemedi; Faturalar sayfasından Tekrar Gönder ile iletebilirsiniz.", lastErrorCode),
             InvoiceStatus.ManualReview when !string.IsNullOrWhiteSpace(externalReference) =>

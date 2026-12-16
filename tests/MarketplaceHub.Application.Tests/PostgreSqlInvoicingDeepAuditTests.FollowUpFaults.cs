@@ -61,7 +61,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
 
             Assert.True(fault.Faults > 0);
             Assert.Equal(1, provider.SubmitCalls);
-            Assert.Equal(("IN_PROGRESS", (string?)null), (outcome.Status, outcome.ErrorCode));
+            Assert.Equal((InvoiceInlineRunner.SubmittedStatus, (string?)null), (outcome.Status, outcome.ErrorCode));
             Assert.Contains(number, outcome.Message, StringComparison.Ordinal);
             await AssertStoredAsync(seed, jobId, JobStatus.Succeeded, InvoiceStatus.Submitted, uuid, number, "SUCCEEDED", "after-submit");
         }

@@ -263,9 +263,14 @@ public sealed class InvoicingDeepAuditTests
         Assert.Equal(expected, InvoiceLabelPolicy.InvoiceLabelForPlatform(invoice, MarketplaceInvoiceStatus.Invoiced, "{}", [], "TRENDYOL"));
     }
 
-    // G17: the inline budget starts after the batch is queued, so a long queue does not use it up.
-    [Fact]
-    public async Task Workspace_confirm_runs_the_first_items_inline_even_after_a_long_queue()
+    // G17: the inline budget starts after the batch is queued, so a long queue does not use it up. The item answers how its invoice
+    // stands (16 Dec 2026): only one that did not leave is QUEUED, never one at E-Faturam or one whose outcome is open.
+    [Theory]
+    [InlineData("COMPLETED", "COMPLETED")]
+    [InlineData("IN_PROGRESS", "QUEUED")]
+    [InlineData(InvoiceInlineRunner.SubmittedStatus, "SUBMITTED")]
+    [InlineData(InvoiceInlineRunner.UnknownResultStatus, "UNKNOWN_RESULT")]
+    public async Task Workspace_confirm_runs_the_first_items_inline_even_after_a_long_queue(string ran, string answered)
     {
         var time = new ManualTime();
         var lifetime = new Lifetime();
@@ -282,10 +287,10 @@ public sealed class InvoicingDeepAuditTests
         };
         http.Request.Headers["Idempotency-Key"] = "confirm-1";
 
-        var result = await InvoicingEndpoints.ConfirmWorkspaceAsync(new([], true), http, service, new CompletingRunner());
+        var result = await InvoicingEndpoints.ConfirmWorkspaceAsync(new([], true), http, service, new CompletingRunner(ran));
 
         var ok = Assert.IsType<Ok<InvoiceWorkspaceConfirmResult>>(result);
-        Assert.All(ok.Value!.Items, item => Assert.Equal("COMPLETED", item.Status));
+        Assert.All(ok.Value!.Items, item => Assert.Equal((answered, "Kesildi"), (item.Status, item.Message)));
         // The browser left while the batch was queued; the server's token was not cancelled.
         Assert.False(service.TokenSeen.IsCancellationRequested);
     }
@@ -329,10 +334,10 @@ public sealed class InvoicingDeepAuditTests
         public Task<ServiceResult<(Stream Content, string MimeType, string FileName)>> OpenDocumentAsync(Guid tenantId, Guid invoiceId, Guid documentId, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
-    private sealed class CompletingRunner : IInvoiceInlineRunner
+    private sealed class CompletingRunner(string status) : IInvoiceInlineRunner
     {
         public Task<InlineInvoiceOutcome> RunAsync(Guid tenantId, Guid invoiceId, Guid firstJobId, DateTimeOffset deadline, CancellationToken cancellationToken) =>
-            Task.FromResult(new InlineInvoiceOutcome("COMPLETED", "Kesildi"));
+            Task.FromResult(new InlineInvoiceOutcome(status, "Kesildi"));
     }
 
     private sealed class TenantAccessor(TenantContext context) : ITenantContextAccessor

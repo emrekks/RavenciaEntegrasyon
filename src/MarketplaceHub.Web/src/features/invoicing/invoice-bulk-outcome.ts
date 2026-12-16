@@ -18,6 +18,37 @@ export function confirmOutcomeUnknown(reason: unknown) {
   return typeof status !== 'number' || status < 400 || status >= 500 || code === 'IDEMPOTENCY_IN_PROGRESS' || code === 'IDEMPOTENCY_RESULT_UNKNOWN'
 }
 
+export type ConfirmedInvoice = { packageId: string; status: string; action: string; message: string; errorCode?: string | null }
+// record: kept in the bell's history though it is no final result (the sentence must be found again after the toast is gone).
+export type OpenInvoiceNotice<T> = { text: string; title: string; followed: boolean; record?: boolean; items: T[] }
+
+/** The server's sentence of an invoice with its order's number: "Fatura kesildi…" becomes "#1 nolu siparişin faturası kesildi…". */
+export function invoiceSentence(label: string, message: string) {
+  return /^Fatura (kesildi|kesilmiş|E-Faturam)/u.test(message) ? `${label} nolu siparişin faturası ${message.replace(/^Fatura /u, '')}` : `${label} nolu sipariş: ${message}`
+}
+
+/**
+ * The invoices of a "Fatura Kes" answer that are not final yet, told by how they really stand (16 Dec 2026): sent to E-Faturam
+ * (SUBMITTED), maybe cut and being checked (UNKNOWN_RESULT), not cut yet and tried again (QUEUED with the reason of the try that
+ * failed), cut long ago and only waiting for its delivery (QUEUED, DELIVERY_ONLY), or waiting for its turn (the rest of QUEUED).
+ * Each one that may be cut or failed a try is named; the others are counted when there are several.
+ */
+export function openInvoiceNotices<T extends ConfirmedInvoice>(items: readonly T[], label: (item: T) => string): Array<OpenInvoiceNotice<T>> {
+  const queued = items.filter(item => item.status === 'QUEUED')
+  const named = (group: T[], title: string) => group.map(item => ({ text: invoiceSentence(label(item), item.message), title, followed: true, items: [item] }))
+  const counted = (group: T[], title: string, followed: boolean, text: (whose: string) => string) =>
+    group.length ? [{ text: text(group.length === 1 ? `${label(group[0])} nolu siparişin faturası` : `${group.length} siparişin faturası`), title, followed, items: group }] : []
+  const submitted = items.filter(item => item.status === 'SUBMITTED')
+  const submittedTitle = 'Fatura Gönderildi, Sonucu Bekleniyor'
+  return [
+    ...(submitted.length === 1 ? named(submitted, submittedTitle) : counted(submitted, submittedTitle, true, whose => `${whose} E-Faturam'a gönderildi; sonucu bekleniyor.`)),
+    ...named(items.filter(item => item.status === 'UNKNOWN_RESULT'), 'Fatura Sonucu Kontrol Ediliyor').map(notice => ({ ...notice, record: true })),
+    ...named(queued.filter(item => item.errorCode && item.action !== 'DELIVERY_ONLY'), 'Fatura Henüz Kesilmedi'),
+    ...counted(queued.filter(item => item.action === 'DELIVERY_ONLY'), 'Fatura İletimi Sırada', false, whose => `${whose} zaten kesilmiş; pazaryerine iletimi sıraya alındı.`),
+    ...counted(queued.filter(item => !item.errorCode && item.action !== 'DELIVERY_ONLY'), 'Fatura Sıraya Alındı', false, whose => `${whose} sıraya alındı; arka planda kesilecek. İlerlemeyi İşlem Takibi’nde görebilirsiniz.`)
+  ]
+}
+
 const failedStatuses = new Set(['FAILED', 'BLOCKED', 'VALIDATION_FAILED', 'PREVIEW_STALE', 'CONFLICT', 'REJECTED', 'MANUAL_REVIEW', 'CANCELLED', 'CANCELLED_LOCAL'])
 
 /**

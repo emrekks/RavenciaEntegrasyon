@@ -19,7 +19,7 @@ public sealed class InvoiceInlineRunnerTests(PostgreSqlTenantIsolationFixture fi
         Assert.Equal("EFATURAM_TIMEOUT", unknown.ErrorCode);
 
         var submitted = InvoiceInlineRunner.Describe(InvoiceStatus.Submitted, null, "GIB2026000000001");
-        Assert.Equal("IN_PROGRESS", submitted.Status);
+        Assert.Equal(InvoiceInlineRunner.SubmittedStatus, submitted.Status);
         Assert.DoesNotContain("kabul", submitted.Message);
 
         Assert.Equal("FAILED", InvoiceInlineRunner.Describe(InvoiceStatus.Rejected, "X", null).Status);

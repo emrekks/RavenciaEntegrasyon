@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bulkInvoiceNotice, followPendingInvoices, invoiceReadState, jobReadState, type BulkInvoiceFollow, type BulkInvoiceRead } from './invoice-bulk-outcome'
+import { bulkInvoiceNotice, followPendingInvoices, invoiceReadState, jobReadState, openInvoiceNotices, type BulkInvoiceFollow, type BulkInvoiceRead, type ConfirmedInvoice } from './invoice-bulk-outcome'
 
 describe('bulk invoice notice', () => {
   it('does not claim Kesildi while one is still going', () => {
@@ -10,6 +10,37 @@ describe('bulk invoice notice', () => {
     expect(bulkInvoiceNotice(2, 2, [], 0)).toEqual({ title: 'Toplu Fatura Kesildi', text: '2 siparişin faturası kesildi.', kind: 'success' })
     expect(bulkInvoiceNotice(2, 1, [{ label: '#123', reason: 'Vergi no eksik.' }], 0)).toMatchObject({ title: 'Toplu Fatura Kısmen Kesildi', text: '1 kesildi, 1 kesilemedi — #123: Vergi no eksik.', kind: 'error' })
     expect(bulkInvoiceNotice(2, 0, [{ label: '#1' }, { label: '#2' }], 0)).toMatchObject({ title: 'Toplu Fatura Kesilemedi', kind: 'error' })
+  })
+})
+
+// 16 Dec 2026: the invoices of an answer that are not final yet, one line per state and never "sıraya alındı" of one that already left.
+describe('the open invoices of an answer', () => {
+  const item = (packageId: string, status: string, more: Partial<ConfirmedInvoice> = {}): ConfirmedInvoice => ({ packageId, status, action: 'CREATE_AND_SUBMIT', message: '', ...more })
+  const texts = (items: ConfirmedInvoice[]) => openInvoiceNotices(items, entry => `#${entry.packageId}`).map(notice => notice.text)
+
+  it('counts the ones of the same state together', () => {
+    expect(texts([item('1', 'QUEUED'), item('2', 'SUBMITTED'), item('3', 'QUEUED'), item('4', 'SUBMITTED'), item('5', 'QUEUED', { action: 'DELIVERY_ONLY' }), item('6', 'QUEUED', { action: 'DELIVERY_ONLY' })])).toEqual([
+      "2 siparişin faturası E-Faturam'a gönderildi; sonucu bekleniyor.",
+      '2 siparişin faturası zaten kesilmiş; pazaryerine iletimi sıraya alındı.',
+      '2 siparişin faturası sıraya alındı; arka planda kesilecek. İlerlemeyi İşlem Takibi’nde görebilirsiniz.'
+    ])
+  })
+
+  it('names each one that may be cut or is tried again', () => {
+    const open = 'Fatura kesilmiş olabilir; sonucu henüz bilinmiyor ve kontrol ediliyor. Kontrol bitmeden yeniden kesilmez.'
+    expect(texts([item('1', 'UNKNOWN_RESULT', { message: open }), item('2', 'UNKNOWN_RESULT', { message: open }), item('3', 'QUEUED', { errorCode: 'EFATURAM_RATE_LIMITED', message: 'Kota dolu. Fatura henüz kesilmedi; otomatik olarak yeniden denenecek.' })])).toEqual([
+      '#1 nolu siparişin faturası kesilmiş olabilir; sonucu henüz bilinmiyor ve kontrol ediliyor. Kontrol bitmeden yeniden kesilmez.',
+      '#2 nolu siparişin faturası kesilmiş olabilir; sonucu henüz bilinmiyor ve kontrol ediliyor. Kontrol bitmeden yeniden kesilmez.',
+      '#3 nolu sipariş: Kota dolu. Fatura henüz kesilmedi; otomatik olarak yeniden denenecek.'
+    ])
+  })
+
+  it('keeps the ones that may be cut in the bell history', () => {
+    expect(openInvoiceNotices([item('1', 'UNKNOWN_RESULT'), item('2', 'SUBMITTED'), item('3', 'QUEUED')], () => '#').map(notice => notice.record)).toEqual([undefined, true, undefined])
+  })
+
+  it('leaves the final ones to their own notices', () => {
+    expect(texts([item('1', 'COMPLETED'), item('2', 'ISSUED'), item('3', 'DELIVERY_FAILED'), item('4', 'FAILED')])).toEqual([])
   })
 })
 
