@@ -94,6 +94,9 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
     /// invoice link again to the package it was delivered to. No new invoice, no cancellation, no E-Faturam call; the
     /// invoice and its delivery record stay as they are. Everything is checked again here, since the claim, the invoice or
     /// the switches may have changed after the job was queued; a stop or a failure leaves a note for the owner.
+    /// No STARTED record stands before the send, so a lost answer (timeout, 5xx, a killed worker) is sent again by the job's own retry
+    /// (six attempts at most). On purpose (16 Dec 2026): it is the same PUT of the same link to the same package, as this re-send already
+    /// is, and no read can tell whether it arrived (the package holds the invoice either way), so a record could only stop it for good.
     /// </summary>
     private async Task<bool> ResendForExchange(Guid tenantId, Guid jobConnectionId, Guid claimId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {

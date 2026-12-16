@@ -306,6 +306,83 @@ public sealed class HepsiburadaExchangeInvoiceResendPostgreSqlTests(PostgreSqlTe
         }
     }
 
+    // 16 Dec 2026: a re-send whose answer was lost is sent again by the job's own retry, without a STARTED record in front of it. It is
+    // the very same request (package, link, number, hash), so Hepsiburada gets nothing new; the invoice and its delivery stay as they
+    // are, and the note ends resolved. A refusal is final (ARefusedResendLeavesANote).
+    [PostgreSqlTheory]
+    [InlineData("http-500")]
+    [InlineData("timeout")]
+    [InlineData("worker-killed")]
+    public async Task AResendWithoutAnAnswerIsRetriedWithTheSameRequest(string lost)
+    {
+        var seed = NewSeed($"exch-{lost}", ReturnClaimStatus.Approved, "Accepted", ReturnCustomerRequestPolicy.Change);
+        await SeedAsync(seed);
+        try
+        {
+            Guid jobId;
+            await using (var db = fixture.CreateContext())
+            {
+                var claim = await db.ReturnClaims.SingleAsync(x => x.Id == seed.Claim.Id);
+                Assert.True(await HepsiburadaExchangeInvoiceResend.QueueAsync(db, seed.Tenant.Id, claim, true, true, fixture.Now.AddMinutes(-1), CancellationToken.None));
+                await db.SaveChangesAsync();
+                jobId = (await db.IntegrationJobs.SingleAsync(x => x.TenantId == seed.Tenant.Id)).Id;
+            }
+            using var killed = new CancellationTokenSource();
+            var first = new FakeMarketplace
+            {
+                Error = lost == "http-500"
+                    ? new AdapterError(AdapterErrorClass.Remote5xx, "HEPSIBURADA_REMOTE_ERROR", "Hepsiburada 500", 500, null, null)
+                    : HepsiburadaHttpClient.Transport.Timeout(),
+                Killed = lost == "worker-killed" ? killed : null
+            };
+            await RunLikeTheWorkerAsync(seed, jobId, first, killed.Token);
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(JobStatus.RetryScheduled, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId)).Status);
+
+            var second = new FakeMarketplace();
+            await RunLikeTheWorkerAsync(seed, jobId, second, CancellationToken.None);
+
+            var before = Assert.Single(first.Deliveries).Command;
+            Assert.Equal(before, Assert.Single(second.Deliveries).Command);
+            await using var verification = fixture.CreateContext();
+            Assert.Equal(JobStatus.Succeeded, (await verification.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id)).Status);
+            var invoice = await verification.Invoices.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id);
+            var delivery = await verification.MarketplaceDeliveryStates.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id);
+            Assert.Equal((InvoiceStatus.Completed, 1L, "CONFIRMED", 1L), (invoice.Status, invoice.Version, delivery.Status, delivery.Version));
+            var note = await verification.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id && x.DedupeKey == ExchangeInvoiceResendPolicy.IssueKey(seed.Claim.Id));
+            Assert.Equal((ExchangeInvoiceResendPolicy.ResentCode, IssueStatus.Resolved), (note.Code, note.Status));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // One leased run, its outcome recorded; a killed worker records none and its lease runs out.
+    private async Task RunLikeTheWorkerAsync(Seed seed, Guid jobId, FakeMarketplace marketplace, CancellationToken cancellationToken)
+    {
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(set => set.SetProperty(x => x.AvailableAt, fixture.TimeProvider.GetUtcNow().AddSeconds(-1)));
+        LeasedJob leased;
+        await using (var db = fixture.CreateContext())
+            leased = await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, onlyJobId: jobId)
+                ?? throw new InvalidOperationException("The re-send was not leased.");
+        try
+        {
+            JobExecutionResult result;
+            await using (var db = fixture.CreateContext())
+                result = await NewProcessor(db, marketplace, writes: true).ProcessAsync(seed.Tenant.Id, leased.ConnectionId, leased.JobType, leased.PayloadJson, leased.CorrelationId, cancellationToken);
+            await using (var db = fixture.CreateContext())
+                Assert.True(await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider).CompleteAsync(jobId, leased.LeaseToken, result, CancellationToken.None));
+        }
+        catch (OperationCanceledException)
+        {
+            await using var db = fixture.CreateContext();
+            await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(set => set.SetProperty(x => x.LeaseExpiresAt, fixture.TimeProvider.GetUtcNow().AddSeconds(-1)));
+            await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider).ReapExpiredAsync(CancellationToken.None);
+        }
+    }
+
     private InvoicingJobProcessor NewProcessor(AppDbContext db, IInvoiceMarketplacePort marketplace, bool writes) =>
         InvoicingJobProcessorGraph.Create(db, null!, marketplace, null!, fixture.TimeProvider,
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -519,10 +596,14 @@ public sealed class HepsiburadaExchangeInvoiceResendPostgreSqlTests(PostgreSqlTe
     {
         public List<(AdapterContext Context, InvoiceDeliveryCommand Command)> Deliveries { get; } = [];
         public AdapterError? Error { get; init; }
+        // The worker dies once the request left.
+        public CancellationTokenSource? Killed { get; init; }
 
         public Task<AdapterResult<InvoiceDeliveryResult>> DeliverAsync(AdapterContext context, InvoiceDeliveryCommand command, CancellationToken cancellationToken)
         {
             Deliveries.Add((context, command));
+            Killed?.Cancel();
+            cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(Error is null
                 ? AdapterResult<InvoiceDeliveryResult>.Success(new(command.ExternalPackageId, "INVOICED"))
                 : AdapterResult<InvoiceDeliveryResult>.Failure(Error));

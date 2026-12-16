@@ -234,6 +234,10 @@ Claims: NewRequest, AwaitingAction, InDispute, Accepted, Rejected, Refunded, Can
   is the result, a refusal fails the job). Package not certain (several delivered packages, claim line elsewhere),
   or the invoice delivery switch off: no send, an OperationalIssue `hb-exchange-invoice:{claim}` for the owner.
   Open claim, refund, unknown outcome, no invoice / not delivered yet: nothing. Live had no exchange claims on 6 Nov 2026.
+- A re-send whose answer was lost (timeout, 5xx, a killed worker) is sent again by the job's retry, six attempts at most: the same
+  PUT (package, link, number), pinned by `AResendWithoutAnAnswerIsRetriedWithTheSameRequest`. HB documents only 204/400/401/500 for
+  this PUT (`hepsiburada-api-son.md:15643`) and nothing about a repeat, so what it answers to one is **unverified**; if it refused, the
+  owner's note would say "yeniden gönderilemedi" although the first one arrived.
 
 ## Job types
 HEPSIBURADA_CONNECTION_TEST, _REFERENCE_SYNC, _PRODUCT_SYNC, _ORDER_SYNC, _ORDER_RECOVERY_SYNC (also reads packages,
