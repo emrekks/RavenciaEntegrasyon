@@ -147,9 +147,12 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
                 return Describe(invoice.Status, invoice.LastErrorCode, invoice.InvoiceNumber, invoice.ExternalReference);
             if (failure?.ErrorCode == InvoiceSubmissionJob.StateChangedCode)
                 return new(DeliveryFailedStatus, "Fatura kesildi ama kaydı bu sırada başka bir işlemle değişti; Faturalar sayfasında inceleyin.", failure.ErrorCode);
-            // Its request left and no answer is stored yet: the job's next run reads the invoice by its UUID.
+            // Its request left and no answer is stored yet: the job's next run reads the invoice by its UUID. The last attempt says so, as it
+            // does for that run (InvoiceSubmissionJob.SettleOpenAttempt). An UNKNOWN one is stored with UnknownResult (told above); on an invoice
+            // that is Submitting again it is the past, which the owner settled before the resend ("Sağlayıcıda Fatura Yok").
             if (invoice.Status == InvoiceStatus.Submitting && await db.InvoiceSubmissionAttempts.AsNoTracking()
-                    .AnyAsync(item => item.TenantId == tenantId && item.InvoiceId == invoiceId && (item.Outcome == "STARTED" || item.Outcome == "UNKNOWN"), CancellationToken.None))
+                    .Where(item => item.TenantId == tenantId && item.InvoiceId == invoiceId).OrderByDescending(item => item.AttemptNumber)
+                    .Select(item => item.Outcome).FirstOrDefaultAsync(CancellationToken.None) == "STARTED")
                 return OutcomeOpen(failure);
             return failure is null ? Describe(invoice.Status, invoice.LastErrorCode, invoice.InvoiceNumber, invoice.ExternalReference) : NotIssued(failure, invoice.LastErrorCode);
         }

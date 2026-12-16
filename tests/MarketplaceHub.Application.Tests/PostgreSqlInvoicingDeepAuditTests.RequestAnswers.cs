@@ -1,0 +1,90 @@
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// 17 Dec 2026 (review of codex/fatura-mesaj): what "Fatura Kes" answers when the invoice has a past: a first request whose answer was lost,
+// a refusal whose save was not confirmed, a record that changed meanwhile.
+public sealed partial class PostgreSqlInvoicingDeepAuditTests
+{
+    // The first request's answer was lost, the owner looked and said "Sağlayıcıda Fatura Yok, Yeniden Gönder", and the resend is refused or
+    // meets a database fault before it leaves. The first attempt keeps its UNKNOWN row for good, so reading "any open attempt" told the owner
+    // "kesilmiş olabilir, kontrol ediliyor" of an invoice nobody was checking, and hid the reason.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AResendAfterTheOwnersStatement_AnswersForItself_NotForTheLostFirstRequest(bool refused)
+    {
+        var (seed, firstJob) = await SeedSubmitAsync($"resend-{(refused ? "refused" : "fault")}");
+        try
+        {
+            AssertBeingChecked(await RequestRunAsync(seed, firstJob, new ScriptedProvider(), new CommandHook(), CancellationToken.None));
+            var resend = await OwnerResendsAsync(seed);
+
+            var provider = new StepProvider { OnSubmit = _ => Task.FromResult(AdapterResult<InvoiceSubmissionResult>.Failure(Forbidden)) };
+            var faults = 0;
+            var hook = new CommandHook { Before = command => { if (!refused && faults == 0 && command.CommandText.Contains("billing.invoice_lines", StringComparison.Ordinal)) { faults++; throw ConnectionLost(); } } };
+            var outcome = await RequestRunAsync(seed, resend, provider, hook, CancellationToken.None);
+
+            Assert.Equal(refused ? (1, 0) : (0, 1), (provider.SubmitCalls, faults));
+            Assert.Equal(refused
+                ? new InlineInvoiceOutcome("FAILED", Forbidden.SafeMessage, Forbidden.Code)
+                : new InlineInvoiceOutcome("IN_PROGRESS", "Geçici bir sunucu hatası oluştu. Fatura henüz gönderilmedi; otomatik olarak yeniden denenecek.", InlineJobRunner.FaultCode), outcome);
+            await using var db = fixture.CreateContext();
+            Assert.Equal("UNKNOWN", (await db.InvoiceSubmissionAttempts.AsNoTracking().SingleAsync(item => item.InvoiceId == seed.Invoice.Id && item.AttemptNumber == 1)).Outcome);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // The counterpart: the last attempt is the open one. UNKNOWN: its answer was lost and stored so (the invoice reads UnknownResult), for the
+    // run that lost it and for a later request that finds the job done. STARTED after an earlier refusal: the request left, nothing is stored yet.
+    [PostgreSqlFact]
+    public async Task ALastAttemptThatIsOpen_IsStillToldAsBeingChecked()
+    {
+        var (lost, lostJob) = await SeedSubmitAsync("last-unknown");
+        var (started, startedJob) = await SeedSubmitAsync("last-started");
+        try
+        {
+            AssertBeingChecked(await RequestRunAsync(lost, lostJob, new ScriptedProvider(), new CommandHook(), CancellationToken.None));
+            AssertBeingChecked(await RequestRunAsync(lost, lostJob, new ScriptedProvider(), new CommandHook(), CancellationToken.None));
+            await using (var db = fixture.CreateContext())
+                Assert.Equal((InvoiceStatus.UnknownResult, "UNKNOWN"), ((await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == lost.Invoice.Id)).Status,
+                    (await db.InvoiceSubmissionAttempts.AsNoTracking().SingleAsync(item => item.InvoiceId == lost.Invoice.Id)).Outcome));
+
+            var refusing = new StepProvider { OnSubmit = _ => Task.FromResult(AdapterResult<InvoiceSubmissionResult>.Failure(new(AdapterErrorClass.RateLimit, "EFATURAM_RATE_LIMITED", "Kota dolu.", 429, null, null))) };
+            Assert.Equal("IN_PROGRESS", (await RequestRunAsync(started, startedJob, refusing, new CommandHook(), CancellationToken.None)).Status);
+            await using (var ready = fixture.CreateContext())
+                await ready.IntegrationJobs.Where(job => job.Id == startedJob).ExecuteUpdateAsync(setters => setters.SetProperty(job => job.AvailableAt, fixture.Now.AddMinutes(-1)));
+            var provider = IssuingProvider("never-stored", "never-stored");
+            AssertBeingChecked(await RequestRunAsync(started, startedJob, provider,
+                new CommandHook { Before = command => { if (provider.SubmitCalls > 0 && command.CommandText.Contains("UPDATE billing.invoice", StringComparison.Ordinal)) throw ConnectionLost(); } }, CancellationToken.None));
+            Assert.Equal(1, provider.SubmitCalls);
+        }
+        finally
+        {
+            await DeleteTenantAsync(lost.Tenant.Id);
+            await DeleteTenantAsync(started.Tenant.Id);
+        }
+    }
+
+    private static AdapterError Forbidden => new(AdapterErrorClass.Authentication, "EFATURAM_OPERATION_FORBIDDEN", "E-Faturam hesabı bu işlem için yetkili değil.", 403, null, null);
+
+    // "Sağlayıcıda Fatura Yok, Yeniden Gönder", then the resend it opens: the submission job of it.
+    private async Task<Guid> OwnerResendsAsync(Seed seed)
+    {
+        await AgeInvoiceAsync(seed);
+        await using (var db = fixture.CreateContext())
+            Assert.True((await NewBillingService(db, OpenWrites).ConfirmNoRemoteInvoiceAsync(seed.Tenant.Id, seed.Order.Id, "resend", CancellationToken.None)).Succeeded);
+        await using var resend = fixture.CreateContext();
+        await resend.PlatformConnections.Where(item => item.Id == seed.Provider.Id).ExecuteUpdateAsync(setters => setters.SetProperty(item => item.SettingsJson, """{"ExternalWritesEnabled":true}"""));
+        var version = (await resend.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).Version;
+        var queued = await NewBillingService(resend, OpenWrites).EnqueueSubmitAsync(seed.Tenant.Id, seed.Invoice.Id, version, $"resend-{Guid.NewGuid():N}", "resend", CancellationToken.None);
+        Assert.True(queued.Succeeded, queued.Error?.Message);
+        return queued.Value;
+    }
+}
