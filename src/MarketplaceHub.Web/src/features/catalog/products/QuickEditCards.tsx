@@ -177,7 +177,8 @@ function BarcodeLine({ value }: { value: string | null | undefined }) {
   return <small className={`rr-pc-bc${value ? '' : ' rr-pc-bc-none'}`} title={value ? `Barkod: ${value}` : undefined}>{value || 'Barkod Yok'}</small>
 }
 
-// A pill of the lines under the picker (colours above, sizes below; one line when the model has one colour): ticks (or, half ticked, ticks the rest of) a colour's variants in every size, or a size's in every colour, exactly as the box in a card's head does.
+// A pill of the lines under the picker (colours above, sizes below; one line when the model has one colour):
+// ticks (or, half ticked, ticks the rest of) a colour's variants in every size, or a size's in every colour, exactly as the box in a card's head does.
 function Pill({ state, label, onChange, children }: { state: HeadState; label: string; onChange: (checked: boolean) => void; children: ReactNode }) {
   return <label className="rr-pc-chip">
     <input ref={element => { if (element) element.indeterminate = state === 'mixed' }} type="checkbox" checked={state === 'on'} aria-label={label} onChange={event => onChange(event.currentTarget.checked)} />
