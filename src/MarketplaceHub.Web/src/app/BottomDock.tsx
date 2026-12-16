@@ -97,6 +97,7 @@ export function BottomDock({ menuOpen, menuCount, slotCounts, taskActive, hasInf
   // the keyboard. A :has() on the shell or the document for these restyled the whole page on every row selection (shared/root-mark.ts).
   useRootMark('data-rv-dock-mode', task ? 'task' : null)
   useRootMark('data-rv-dock-rows', rows === 2 ? '2' : null)
+  useRootMark('data-rv-menu', menuOpen ? '' : null)
   useTextEntryFocusMark('data-rv-typing')
   useEffect(() => {
     let last = window.scrollY
