@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { onPhoneScreen } from '../../../shared/focus'
 import type { HeadState, MatrixSelectionControl } from './quick-edit-selection'
 
@@ -28,24 +28,43 @@ export function buildMatrix<T>(items: readonly T[], colorKeyOf: (item: T) => str
   return { rows: colors.filter(color => present.has(color.key)), sizes: [...sizes].sort(compareSizes), cells }
 }
 
+// What a phone measured on screen (px): the widest text of each value column in its own font (as shown or as typed), the widest colour name and
+// the first column title. A computer's cards need no measuring: its boxes are wide enough for every number the window can hold.
+export type Measured = { values: readonly number[]; name: number; title: number }
+
 // What a card needs at least (px): its widest row (tick, size or barcode, the boxes) and its head (tick, the colour's name, the columns). The cards
 // share one width, so a long barcode, size or colour name makes every card of the model wider, never one card only. A phone's cards are
-// narrower (8 px sides, a smaller barcode).
-export function cardLayout(rows: readonly MatrixLine[], sizes: readonly string[], barcodeChars: number, columns: number, boxPx: number) {
+// narrower (6 px sides, a smaller barcode); there a box is never narrower than its longest value plus its 6 px sides (a number is never cut): a longer
+// value (5 digits, 999.999,99, a longer text typed) widens every box and so every card, and the cards that no longer fit drop a column. The colour's
+// name may run to where the column title starts, so the head asks only for what the row below does not give it.
+export function cardLayout(rows: readonly MatrixLine[], sizes: readonly string[], barcodeChars: number, columns: number, boxPx: number, measured?: Measured) {
   const phone = onPhoneScreen()
   const gap = phone ? 4 : 6
   const side = phone ? 6 : 10
-  const box = phone ? (boxPx <= 64 ? 54 : boxPx - 4) : boxPx
+  const base = phone ? (boxPx <= 64 ? 54 : boxPx - 4) : boxPx
+  const boxes = Array.from({ length: columns }, (_, column) => phone && measured?.values[column] ? Math.max(base, Math.ceil(measured.values[column]) + 15) : base)
   const nameChars = Math.max(0, ...rows.map(row => row.label.length)); const sizeChars = Math.max(0, ...sizes.map(size => size.length))
-  const boxes = columns * box + (columns - 1) * gap
+  const boxesPx = boxes.reduce((sum, box) => sum + box, 0) + (columns - 1) * gap
   const tick = phone ? 23 : 25
   const info = tick + Math.max(sizeChars * 7.6, barcodeChars * (phone ? 5.7 : 6.2))
-  const head = tick + Math.min(nameChars * 7.2, 200)
+  const name = Math.min(phone && measured?.name ? Math.ceil(measured.name) + 1 : nameChars * 7.2, 200)
+  const head = tick + name - (phone ? Math.max(0, gap + boxes[0] - (measured?.title || 47)) : 0)
   const first = Math.ceil(Math.max(info, head))
-  const min = 2 * side + first + gap + boxes
+  const min = 2 * side + first + gap + boxesPx
   // How many cards a row holds at most: a price card (two boxes) two, three with five colours or more; a narrow card (one box) up to four.
   const max = columns > 1 ? (rows.length >= 5 ? 3 : 2) : 4
-  return { min, max, first, box }
+  // The row's grid: the name and size first (on a phone it gives way when the card is narrower than the window), then the boxes.
+  const tracks = boxes.map(box => `minmax(${box}px, ${Math.round(box * 1.8)}px)`).join(' ')
+  const cols = phone ? `minmax(max(0px, min(${first}px, calc(100% - ${gap + boxesPx}px))), 1fr) ${tracks}` : `minmax(${first}px, 1fr) ${tracks}`
+  return { min, max, cols }
+}
+
+// A text's width in the font of the element it sits in; measured in a shadow tree so that no style of the page changes it (a phone page enlarges text of its own accord).
+function textWidth(host: HTMLElement, probe: HTMLElement, element: HTMLElement, text: string) {
+  const style = getComputedStyle(element)
+  probe.style.cssText = `white-space:pre;font-family:${style.fontFamily};font-size:${style.fontSize};font-weight:${style.fontWeight};font-style:${style.fontStyle};font-variant-numeric:${style.fontVariantNumeric};letter-spacing:${style.letterSpacing}`
+  probe.textContent = text
+  return host.getBoundingClientRect().width
 }
 
 export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf, selection, renderCell, caption, head, heads, boxPx }: {
@@ -66,6 +85,24 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
   boxPx: number
 }) {
   const list = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const [measured, setMeasured] = useState<Measured>({ values: [], name: 0, title: 0 })
+  useLayoutEffect(() => {
+    if (!root.current || !onPhoneScreen()) return
+    const host = document.createElement('span'); host.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden'
+    const probe = document.createElement('span'); host.attachShadow({ mode: 'open' }).appendChild(probe); document.body.appendChild(host)
+    const values: number[] = []
+    for (const element of root.current.querySelectorAll<HTMLElement>('.rr-mx-in, .rr-mx-follow')) {
+      const column = element instanceof HTMLInputElement ? Number(element.dataset.ms ?? 0) : Math.max(0, [...(element.parentElement?.classList.contains('rr-mx-pair') ? element.parentElement.children : [element])].indexOf(element))
+      values[column] = Math.max(values[column] ?? 0, textWidth(host, probe, element, element instanceof HTMLInputElement ? element.value : element.textContent ?? ''))
+    }
+    host.remove()
+    const name = Math.max(0, ...[...root.current.querySelectorAll<HTMLElement>('.rr-pc-color > b')].map(element => element.scrollWidth))
+    const title = root.current.querySelector<HTMLElement>('.rr-pc-col')?.offsetWidth ?? 0
+    const next = { values: values.map(value => Math.ceil(value)), name, title }
+    if (JSON.stringify(next) !== JSON.stringify(measured)) setMeasured(next)
+    // renderCell is new at every render of the window, so a value typed (or a page of values read) is measured again.
+  }, [measured, renderCell])
   useEffect(() => {
     const element = list.current
     if (!element) return
@@ -94,10 +131,10 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
     return () => { element.removeEventListener('keydown', move); element.removeEventListener('focusin', reveal) }
   }, [])
   const barcodeChars = barcodeOf ? Math.max(0, ...[...cells.values()].flat().map(item => (barcodeOf(item) ?? '').length)) : 0
-  const layout = cardLayout(rows, sizes, barcodeChars, heads.length, boxPx)
+  const layout = cardLayout(rows, sizes, barcodeChars, heads.length, boxPx, measured)
   let sequence = 0
-  return <div className="rr-pc" style={{
-    '--pc-min': `${layout.min}px`, '--pc-max': layout.max, '--pc-k': heads.length, '--pc-box': `${layout.box}px`, '--pc-bmax': `${Math.round(layout.box * 1.8)}px`, '--pc-info': `${layout.first}px`
+  return <div className="rr-pc" ref={root} style={{
+    '--pc-min': `${layout.min}px`, '--pc-max': layout.max, '--pc-cols': layout.cols, '--pc-t': `${measured.title}px`
   } as CSSProperties}>
     <div className="rr-pc-picker">{head}</div>
     <div className="rr-pc-chips">
@@ -111,7 +148,7 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
             <Tick state={selection.head('color', row.key)} label={`${row.label} rengindeki tüm varyantları seç`} onChange={checked => selection.tickHead('color', row.key, checked)} />
             <b title={row.label}>{row.label}</b>
           </label>
-          {heads.map(title => <span key={title} className="rr-pc-col">{title}</span>)}
+          {heads.map((title, index) => <span key={title} className="rr-pc-col" style={{ gridColumn: index + 2 }}>{title}</span>)}
         </div>
         {sizes.flatMap(size => (cells.get(matrixCellKey(row.key, size)) ?? []).map(item => {
           const on = selection.selected.has(idOf(item)); const position = { row: sequence, col: 0 }; sequence += 1
