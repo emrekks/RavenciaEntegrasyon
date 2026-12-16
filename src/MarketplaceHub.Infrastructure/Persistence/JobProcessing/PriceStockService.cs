@@ -434,7 +434,6 @@ internal sealed partial class PriceStockService(
         return rows.GroupBy(x => x.JobId).ToDictionary(group => group.Key, group => group.Select(x => x.OfferId).ToHashSet());
     }
 
-
     // Owner decision C: an automatic send waits (bounded) for an order read of the connection that started after the
     // change was queued, so an order placed before the change is taken off the panel before the absolute number goes out.
     // The job's own creation time is the change's time: the outbox queues it in the same save as the change.

@@ -145,7 +145,9 @@ Trendyol kargo bilgisi 30 dk, Trendyol açık sipariş durumu taraması 20 dk, d
 **Şeritler ve öncelik** (`WorkerLanes.cs` › `WorkerLanes`; `JobPriorityPolicy.cs` › `JobPriorityPolicy`). Aşağıdaki şerit tablosu `flexible`
 modelinindir (önceki 11 şerit, geri dönüş modeli); çalışan model 28 Kas 2026'dan beri `dispatcher`'dır, şeritleri 6.10'da. Öncelik küçük olan önce — kullanıcı eylemi
 −3, toplu kullanıcı işi −2, ilk veri çekimi −1, anlık 0, yazmalar 1, etkileşimli 2, varsayılan 3, mutabakat 4, katalog 5,
-kurtarma 6.
+kurtarma 6. Stok düşüşünün gönderim hazırlığı ve gönderimi 0'dır: mağazanın bekleyen fiyat işlerinin (1) önüne geçer. Aynı değerler kuyrukta 1
+ile bekliyorsa yeni iş eklenmez, bekleyen iş 0'a yükseltilir; çalışan, bitmiş ve elle başlatılan (−3) işe dokunulmaz
+(`StockDecreaseFirst.cs` › `RaiseSameValuesAsync`). Pazaryerine Yazma şeridi önce 0 ve üstünü, sonra −3'leri alır (`DispatcherLanes.cs` › `LeaseFilters`).
 
 | Şerit | Yuva | Ne alır |
 |---|---|---|
