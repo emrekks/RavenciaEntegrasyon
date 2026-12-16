@@ -1,25 +1,19 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort provider, IInvoiceMarketplacePort marketplace, IPrivateFileStorage files, TimeProvider timeProvider,
-    IConfiguration configuration, IDataProtectionProvider dataProtection, InvoiceFollowUpJobs followUpJobs, InvoiceDueScan dueScan, ManualOrderInvoiceDelivery manualOrderDelivery) : IInvoicingJobProcessor
+    IDataProtectionProvider dataProtection, InvoiceFollowUpJobs followUpJobs, InvoiceDueScan dueScan, ManualOrderInvoiceDelivery manualOrderDelivery, MarketplaceInvoiceDelivery marketplaceDelivery,
+    InvoiceReconcileJob reconcileJob, InvoiceCancellationJob cancellationJob) : IInvoicingJobProcessor
 {
     private readonly IDataProtector partyProtector = dataProtection.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1");
 
     private static readonly TimeSpan[] SubmissionSuccessSaveDelays = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8)];
-
-    private static readonly HashSet<string> AcceptedDeliveryStatuses = new(StringComparer.Ordinal)
-    {
-        "DELIVERED", "CONFIRMED", "ACCEPTED", "SUCCESS", "SUCCEEDED", "COMPLETED", "INVOICED"
-    };
 
     // Why the run's method answered false (ARC-006); reset at the start of every ProcessAsync.
     private JobExecutionResult? rejection;
@@ -40,6 +34,19 @@ internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoicePro
         finished = JobExecutionResult.SuccessWithNote(code, summary);
         return true;
     }
+
+    // A run of one of the job classes (delivery, status read, cancellation), as if this class had made it: the refusal it named, the
+    // note it ended with, its answer. What the run did not set stays as it was, as before.
+    private bool TakeOver(InvoiceDeliveryRun run)
+    {
+        rejection = run.Rejection ?? rejection;
+        finished = run.Finished ?? finished;
+        return run.Succeeded;
+    }
+
+    // The status read, as a job and as a step of the stage probe.
+    private async Task<bool> Reconcile(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken) =>
+        TakeOver(await reconcileJob.RunAsync(tenantId, connectionId, payloadJson, correlationId, cancellationToken));
 
     // A step whose answer its caller does not use (the stage probe's submit, reconcile and document reads): its refusal is
     // its own, so it is not left behind to name a later, unrelated refusal of the caller.
@@ -67,9 +74,9 @@ internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoicePro
                 InvoicingJobTypes.InvoiceSubmit => await Submit(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
                 InvoicingJobTypes.InvoiceReconcile => await Reconcile(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
                 InvoicingJobTypes.InvoiceDocumentFetch => await FetchDocument(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
-                InvoicingJobTypes.MarketplaceDelivery => await Deliver(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
+                InvoicingJobTypes.MarketplaceDelivery => TakeOver(await marketplaceDelivery.RunAsync(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken)),
                 InvoicingJobTypes.ManualOrderInvoiceDelivery => await manualOrderDelivery.DeliverManualOrderInvoiceDocument(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
-                InvoicingJobTypes.InvoiceCancellation => await Cancel(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
+                InvoicingJobTypes.InvoiceCancellation => TakeOver(await cancellationJob.RunAsync(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken)),
                 InvoicingJobTypes.InvoiceDueScan => await dueScan.ScanDue(tenantId, cancellationToken),
                 InvoicingJobTypes.StageCapabilityProbe => await StageCapabilityProbe(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
                 // ARC-006: a type this processor does not run dies as the worker's own router would, not as a refusal.
@@ -141,11 +148,8 @@ internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoicePro
         return true;
     }
 
-    private async Task<Invoice?> FindInvoice(Guid tenantId, string payloadJson, CancellationToken cancellationToken)
-    {
-        try { using var document = JsonDocument.Parse(payloadJson); var id = document.RootElement.GetProperty("invoiceId").GetGuid(); return await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); }
-        catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { return null; }
-    }
+    private Task<Invoice?> FindInvoice(Guid tenantId, string payloadJson, CancellationToken cancellationToken) =>
+        InvoiceJobLookups.FindInvoice(db, tenantId, payloadJson, cancellationToken);
 
     private async Task<int> NextAttempt(Guid tenantId, Guid invoiceId, CancellationToken cancellationToken) => await db.InvoiceSubmissionAttempts.CountAsync(x => x.TenantId == tenantId && x.InvoiceId == invoiceId, cancellationToken) + 1;
 

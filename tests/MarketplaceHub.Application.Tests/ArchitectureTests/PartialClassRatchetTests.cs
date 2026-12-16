@@ -16,7 +16,7 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
     {
         ["CatalogService"] = 1,
         ["InvoicingBillingService"] = 1,
-        ["InvoicingJobProcessor"] = 7,
+        ["InvoicingJobProcessor"] = 4,
         // 13 Dec 2026: the policy catalogue went into a second file to bring ScheduledJobProducer.cs under the file limit; the class
         // may not spread over more partials (split further into real classes).
         ["ScheduledJobProducer"] = 2,
@@ -28,7 +28,7 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
         ["CatalogService"] = 163,
         ["InvoicingBillingService"] = 145,
         ["ScheduledJobProducer"] = 1508,
-        ["InvoicingJobProcessor"] = 2437,
+        ["InvoicingJobProcessor"] = 688,
         ["Worker"] = 129,
     };
 

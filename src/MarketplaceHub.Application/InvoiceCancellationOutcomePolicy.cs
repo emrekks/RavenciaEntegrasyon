@@ -29,6 +29,48 @@ public static class InvoiceCancellationOutcomePolicy
         status is InvoiceStatus.Accepted or InvoiceStatus.Completed or InvoiceStatus.AdjustmentRequired or InvoiceStatus.CancellationRejected
         || status == InvoiceStatus.CancellationPending && !jobRunning;
 
+    // 16 Dec 2026: a cancellation job runs only while the owner's request still stands. An old job run again (İşlem Takibi's
+    // "Manuel Yeniden Dene", an automatic retry, an expired lease) must not cancel an invoice that moved on since. The request moved the
+    // invoice to CancellationPending; the job's failures leave it there, in CancellationRejected, or in ManualReview, which counts
+    // only when the review is proven to come from this very request (reviewFromThisRequest). Every other state is a later fact.
+    public static bool RequestStands(InvoiceStatus status, bool reviewFromThisRequest) => status switch
+    {
+        InvoiceStatus.CancellationPending or InvoiceStatus.CancellationRejected => true,
+        InvoiceStatus.ManualReview => reviewFromThisRequest,
+        _ => false
+    };
+
+    // The job's refusal and the 409 of its retry when the request no longer stands.
+    public const string RequestNotStandingCode = "INVOICE_CANCELLATION_NOT_REQUESTED";
+
+    public static string RequestNotStandingMessage(InvoiceStatus status)
+    {
+        var next = status == InvoiceStatus.ManualReview
+            ? " İncelemedeki fatura yalnız siparişi iptal edildiyse veya düzeltme uyarısı açıksa, siparişin fatura menüsündeki Fatura İptal Et ile iptal edilebilir."
+            : CanRequest(status, jobRunning: false)
+                ? " İptal etmek istiyorsanız siparişin fatura menüsündeki Fatura İptal Et'i kullanın."
+                : "";
+        return $"Bu faturanın bekleyen bir iptal isteği yok (durumu: {StatusText(status)}); iptal isteği gönderilmedi.{next}";
+    }
+
+    // The states before the provider issued anything read as one.
+    private static string StatusText(InvoiceStatus status) => status switch
+    {
+        InvoiceStatus.Submitted => "Gönderildi",
+        InvoiceStatus.UnknownResult => "Sonucu Belirsiz",
+        InvoiceStatus.Accepted => "Kabul Edildi",
+        InvoiceStatus.Rejected => "Reddedildi",
+        InvoiceStatus.MarketplacePending => "Pazaryerine Aktarılıyor",
+        InvoiceStatus.MarketplaceFailed => "Pazaryeri Aktarımı Başarısız",
+        InvoiceStatus.Completed => "Tamamlandı",
+        InvoiceStatus.AdjustmentRequired => "Düzeltme Gerekli",
+        InvoiceStatus.ManualReview => "İnceleme Bekliyor",
+        InvoiceStatus.CancellationPending => "İptal Bekliyor",
+        InvoiceStatus.CancellationRejected => "İptal Reddedildi",
+        InvoiceStatus.Cancelled or InvoiceStatus.CancelledLocal => "İptal Edildi",
+        _ => "Henüz Kesilmedi"
+    };
+
     // Scan A-2: an issued e-Archive (the provider's reference is known) in the owner's review (ManualReview), whose order
     // was cancelled or which the invoice scan flagged for adjustment (its INVOICE_ADJUSTMENT_REQUIRED notice is open), is
     // offered the e-Archive cancellation. Only the owner's click on Fatura İptal Et moves it out of review; nothing does

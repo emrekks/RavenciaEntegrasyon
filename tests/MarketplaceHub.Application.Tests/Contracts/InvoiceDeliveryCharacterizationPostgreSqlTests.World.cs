@@ -320,6 +320,7 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
             if (context.IsOneTimeInvoiceDeliveryAuthorized) flags.Add($"oneTimeInvoice={context.OneTimeInvoiceDeliveryOrderNumber}");
             if (context.IsAutomaticInvoiceMarketplaceDelivery) flags.Add("autoInvoiceDelivery");
             if (context.IsExplicitManualInvoiceDelivery) flags.Add("manualInvoiceDelivery");
+            if (context.IsExchangeInvoiceResend) flags.Add("exchangeResend");
             Calls.Add($"{method} key={context.IdempotencyKey} {string.Join(" ", flags)} {string.Join(" ", args.Select(JobGolden.Json))}".TrimEnd());
         }
 

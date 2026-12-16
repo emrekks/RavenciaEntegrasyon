@@ -4,6 +4,7 @@ import { cloneShippingLabelLayout, defaultShippingLabelBlockPosition, defaultShi
 import { SettingsNotice, type SettingsNoticeState } from '../SettingsNotifications'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { type ShippingSection, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar, SettingsSwitch } from '../settings-ui'
+import { notPersonalField } from '../../../shared/not-personal-field'
 
 type ShippingDesignerTab = 'general' | 'text' | 'barcode'
 type ShippingResizeDirection = 'n' | 'e' | 's' | 'w'
@@ -344,7 +345,7 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
           <aside className="ss-dz-lib">
             <div className="ss-dz-head"><b>İçerik Kütüphanesi<TitleHint label="İçerik Kütüphanesi">Sürükleyip kâğıda bırakın veya tıklayıp ekleyin.</TitleHint></b></div>
             <div className="ss-lib-list">{shippingLabelBlockCatalog.map(item => { const repeatableBarcode = item.kind === 'trackingBarcode' || item.kind === 'packageBarcode'; return <button type="button" key={item.kind} className="ss-lib-it" title="Birden fazla eklenebilir" draggable onDragStart={event => dragStart(event, `catalog:${item.kind}`)} onClick={() => addBlock(item.kind)}><span className="ss-tile is-sm"><SettingsIcon name={repeatableBarcode ? 'barcode' : item.kind === 'custom' ? 'sparkle' : 'layout'} /></span><span><b>{shippingBlockLabels[item.kind]}</b><small>{item.description}</small></span><SettingsIcon name="plus" /></button> })}</div>
-            <div className="ss-lib-custom"><label className="ss-fld"><small>Özel Blok Başlığı</small><input className="ss-in" value={customTitle} onChange={event => setCustomTitle(event.target.value)} placeholder="Örn. mağaza notu" /></label><label className="ss-fld"><small>Özel Blok İçeriği</small><textarea className="ss-in" value={customText} onChange={event => setCustomText(event.target.value)} rows={3} placeholder="Bu blokta görünecek metin" /></label></div>
+            <div className="ss-lib-custom"><label className="ss-fld"><small>Özel Blok Başlığı</small><input {...notPersonalField} className="ss-in" value={customTitle} onChange={event => setCustomTitle(event.target.value)} placeholder="Örn. mağaza notu" /></label><label className="ss-fld"><small>Özel Blok İçeriği</small><textarea className="ss-in" value={customText} onChange={event => setCustomText(event.target.value)} rows={3} placeholder="Bu blokta görünecek metin" /></label></div>
           </aside>
           <div className="ss-dz-stage">
             <div className="ss-dz-sbar"><b>{format === 'a4' ? 'A4 Çalışma Yüzeyi' : 'Sticker Çalışma Yüzeyi'}</b><span>{layout.length} blok yerleşti</span></div>
@@ -390,7 +391,7 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
     </>}
 
     <Modal open={templateNameOpen} title="Şablon Kaydet" hint="Geçerli kâğıt yerleşimini bir adla saklayın; sonra tek seçimle geri yükleyin. Şablonlar hesabınızda saklanır; tüm bilgisayar ve telefonlarda aynı liste görünür." className="ss-modal is-sm" onClose={() => setTemplateNameOpen(false)} footer={<><button type="button" className="ss-btn" onClick={() => setTemplateNameOpen(false)}>Vazgeç</button><button type="button" className="ss-btn is-primary" disabled={!templateNameDraft.trim() || templateSaving} onClick={() => void saveTemplate(templateNameDraft)}>Kaydet</button></>}>
-      <label className="ss-fld"><small>Şablon Adı</small><input className="ss-in" data-autofocus value={templateNameDraft} maxLength={80} onChange={event => setTemplateNameDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !templateSaving) void saveTemplate(templateNameDraft) }} /></label>
+      <label className="ss-fld"><small>Şablon Adı</small><input {...notPersonalField} className="ss-in" data-autofocus value={templateNameDraft} maxLength={80} onChange={event => setTemplateNameDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !templateSaving) void saveTemplate(templateNameDraft) }} /></label>
       <div className="ss-sum"><div><SettingsIcon name="layout" /><span>{format === 'a4' ? `A4 · Sayfada ${settings.a4LabelsPerPage} Etiket` : `Sticker · ${settings.stickerWidthMm} × ${settings.stickerHeightMm} mm`}<small>{layout.length} blok · gönderici {settings.senderName || '—'}</small></span><span /></div></div>
     </Modal>
     <Modal open={templateDeleteOpen && Boolean(selectedTemplate)} title="Şablonu Sil" description={selectedTemplate ? `“${selectedTemplate.name}” şablonu hesaptan silinecek; hiçbir cihazda görünmez. Kâğıttaki yerleşim değişmez.` : undefined} className="ss-modal is-sm" onClose={() => setTemplateDeleteOpen(false)} footer={<><button type="button" className="ss-btn" onClick={() => setTemplateDeleteOpen(false)}>Vazgeç</button><button type="button" className="ss-btn is-danger is-solid" disabled={templateSaving} onClick={() => { void deleteTemplate(); setTemplateDeleteOpen(false) }}>Şablonu Sil</button></>}>

@@ -8,21 +8,6 @@ export type VariantBulkEditRow = {
   listPrice: number
 }
 
-export function variantGroupSelectionState(variantIds: readonly string[], selectedIds: ReadonlySet<string>) {
-  const selectedCount = variantIds.reduce((count, id) => count + Number(selectedIds.has(id)), 0)
-  return {
-    checked: variantIds.length > 0 && selectedCount === variantIds.length,
-    indeterminate: selectedCount > 0 && selectedCount < variantIds.length,
-  }
-}
-
-export function updateVariantGroupSelection(currentIds: readonly string[], groupIds: readonly string[], checked: boolean) {
-  const group = new Set(groupIds)
-  const retained = currentIds.filter(id => !group.has(id))
-  return checked ? [...retained, ...groupIds] : retained
-}
-
-// List and sale price are compared on save, not here: a sale price typed before the list price is accepted.
 export function variantBulkEditIssue(field: VariantBulkEditField, value: number) {
   if (!Number.isFinite(value) || value < 0) return 'Sıfır veya daha büyük geçerli bir değer girin.'
   if (field === 'stock' && !Number.isInteger(value)) return 'Stok değeri tam sayı olmalıdır.'

@@ -1,5 +1,6 @@
 import { useRef, type ComponentPropsWithRef } from 'react'
 import { closeTouchKeyboard, onTouchScreen } from '../focus'
+import { notPersonalField } from '../not-personal-field'
 import './search-input.css'
 
 // Every search and filter text field of the panel (search-input-guard.test.mjs holds the panel to it). What each attribute is for on iOS:
@@ -8,7 +9,7 @@ import './search-input.css'
 // - name="search" with autocomplete="off" keeps "AutoFill Contact" and the person's own name away. Safari ignores
 //   autocomplete="off" alone (Apple, "Improving AutoFill experiences for your forms") and guesses from labels and placeholders
 //   ("Ürün adı", "müşteri"); "search" is on its list of fields to leave alone. So the visible texts need not change.
-const searchAttributes = { type: 'search', name: 'search', enterKeyHint: 'search', autoComplete: 'off', autoCorrect: 'off', autoCapitalize: 'off', spellCheck: false } as const
+const searchAttributes = { type: 'search', enterKeyHint: 'search', ...notPersonalField, autoCorrect: 'off', autoCapitalize: 'off', spellCheck: false } as const
 
 type SearchInputProps = Omit<ComponentPropsWithRef<'input'>, keyof typeof searchAttributes | 'inputMode'> & {
   /** The keyboard's search key on a touch screen: apply the text now instead of after the typing pause. A desktop's Enter stays the field's own onKeyDown. */

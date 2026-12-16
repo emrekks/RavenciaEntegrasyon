@@ -14,9 +14,8 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // PTT AVM), what each SaveChanges held and whether it ran in a transaction, and how many times the job's clock was read; the
 // end pins every row of the tenant (JobGolden.TablesAsync). The goldens were written by the code before the split and must not
 // change. The panel link's protected token differs on every run and is masked.
-// Not covered here: the reopened-package branches (a package the seller reopened after a cancelled invoice), the legacy
-// payload-hash adoption of a state written before the identity key, a ManualReview invoice whose one-time Hepsiburada delivery
-// is authorized, and the manual-order delivery job (other tests pin them).
+// The branches left out here (a reopened package, a state keyed by its payload hash, the one-time delivery's grounds, the exchange
+// re-send, the other marketplaces' refusals and resends) are in the DeliveryBranches part, the manual-order job in the ManualOrder part.
 [Collection("postgres-integration")]
 public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {

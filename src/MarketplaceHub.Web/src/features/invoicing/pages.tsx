@@ -117,9 +117,9 @@ export function InvoicesPage() {
   function pickPlatformsNow(next: string[]) { const value = next.length ? next : null; setPlatformDraft(value); setSelectedPlatforms(value) }
   function clearFilters() { setSearch(''); setSearchFilter(''); setPlatformDraft(null); setSelectedPlatforms(null); setShipmentStatusFilter('ALL'); setCargoFilter('ALL'); setInvoiceStatusFilter('ALL'); setInvoiceActionFilter('ALL'); setDraftFrom(''); setDraftTo(''); setDateFrom(''); setDateTo('') }
   useEffect(() => { setTab(initialTab) }, [initialTab])
-  // A link that names an order (a bell notice's "Faturaya Git") while the page is open applies its search, as on Siparişler.
-  const requestedSearch = searchParams.get('q') ?? ''
-  useChangeEffect(requestedSearch, () => { setSearch(requestedSearch); setSearchFilter(requestedSearch.trim()) })
+  // A link that names an order (a bell notice's "Faturaya Git") while the page is open applies its search, as on Siparişler; the page's own
+  const requestedSearch = searchParams.get('q') ?? '' // applied search coming back from the address is not one (letters typed since would be lost)
+  useChangeEffect(requestedSearch, () => { if (requestedSearch === searchFilter) return; setSearch(requestedSearch); setSearchFilter(requestedSearch.trim()) })
   const [messageTitle, setMessageTitle] = useState<string | undefined>()
   function setMessage(value: string, kind: InvoiceNoticeKind = 'info', context?: NotificationContext) { setMessageState(value); setMessageKind(kind); setMessageTitle(context?.title); if (value && kind !== 'pending') appendNotification({ ...context, message: value, kind }) }
   useEffect(() => {

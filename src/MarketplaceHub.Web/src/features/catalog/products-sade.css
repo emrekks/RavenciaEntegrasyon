@@ -191,7 +191,7 @@
 :is(main .rr.rr-products, .rr-layer) .rr-vhover > .rr-vtip { display: none; }
 /* Opened in the top layer by placeVariantTip: above the filter card, tabs and sidebar. */
 :is(main .rr.rr-products, .rr-layer) .rr-vhover > .rr-vtip:popover-open { display: grid; }
-:is(main .rr.rr-products, .rr-layer) .rr-vhover:has(> .rr-varcell:hover) > .rr-vtip, :is(main .rr.rr-products, .rr-layer) .rr-vhover:focus-visible > .rr-vtip { display: grid; }
+:is(main .rr.rr-products, .rr-layer) .rr-vhover:has(> .rr-varcell:hover) > .rr-vtip, :is(main .rr.rr-products, .rr-layer) .rr-vhover:has(> .rr-varcell:focus-visible) > .rr-vtip { display: grid; }
 /* Closed by Esc, a scroll or a press outside (variant-tip.ts) while the pointer may still be on it: no :hover reopens it at a stale place. */
 :is(main .rr.rr-products, .rr-layer) .rr-vhover[data-vtip-shut] > .rr-vtip:not(:popover-open) { display: none; }
 /* Opened above its row when the list's scroll box has no room below (placeVariantTip in ProductsPage.tsx). */
@@ -212,6 +212,17 @@
 :is(main .rr.rr-products, .rr-layer) .rr-vtab td.rr-low { color: var(--rr-warn); }
 :is(main .rr.rr-products, .rr-layer) .rr-vtab td.rr-empty { color: var(--rr-bad); }
 :is(main .rr.rr-products, .rr-layer) .rr-vtab td.rr-none { color: var(--rr-subtle); font-weight: 400; }
+/* Counting the shelf (ProductVariantCell): the whole cell of a number is its press area, without moving anything: the 3px 6px of the cell's padding lie
+   inside it. A counted number is struck through, dimmer and on the green of "done"; it keeps its low / empty hue. On a touch screen a number is 36 px high. */
+@layer features {
+  .rr-vt-model { font-weight: 600; }
+  .rr-vt-n { display: block; justify-self: stretch; margin: -3px -6px; padding: 3px 6px; border-radius: 7px; cursor: pointer; font-weight: inherit; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .rr-vt-n:hover { background: color-mix(in srgb, var(--rr-ink) 8%, transparent); }
+  .rr-vt-n[aria-pressed="true"] { color: color-mix(in srgb, currentColor 78%, transparent); background: color-mix(in srgb, var(--rr-ok) 22%, transparent); text-decoration: line-through 1px; }
+  .rr-vt-n:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; }
+  @media (max-width: 760px) { .rr-vt-n { margin: -7px 0; padding: 7px 0; } }
+  @media (hover: none) { .rr-vt-n { min-width: 36px; padding-block: 0; line-height: 36px; } }
+}
 /* low-stock popup: closed model cards two to a row, colours that open on their own */
 :is(main .rr.rr-products, .rr-layer) .rr-lowgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; grid-auto-flow: dense; align-items: start; }
 /* One model opens at a time (accordion) and takes the full row; the next closed card fills the cell it leaves (dense flow),
@@ -307,18 +318,26 @@
 @media (min-width: 1025px) {
 main .rr.rr-products > .rr-panel { min-width: 0; }
 main .rr.rr-products .rr-tblwrap { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
-/* Owner, 16 Dec 2026 ("Ürünler sayfasını çok daraltmayalım, sağa sola kaymasına izin verelim"): a price range ("₺2.499,90 – ₺2.599,90", 162.4 px with the
-   quick-edit button's frame) stays on one line at 13 px, so the Fiyat column never goes below that plus its side padding. The other six columns keep at least
-   the widths they had at the former minimum, and the table's minimum grows by the difference (932 -> 980 px at 12 px padding, below; at 14 px padding
-   the İşlemler button needs a 105 px column, 1052 px of table). The column widths are lengths of the wrapper's width (100cqw; .rr-tblwrap is an inline-size container, as on Siparişler): Fiyat takes its old
-   15/101 share once that is wide enough, the others share the rest 25 : 8.5 : 11.5 : 18 : 12.5 : 10.5 as before (the product and platform columns take their parts in audit-products.css). A wrapper narrower
-   than the minimum scrolls the table sideways inside its panel. */
-main .rr.rr-products .rr-ptbl { --rr-ptbl-min: 1052px; --rr-ptbl-w: max(100cqw, var(--rr-ptbl-min)); --rr-ptbl-pr: max(162.4px + 2 * var(--rr-pcell, 14px), var(--rr-ptbl-w) * 15 / 101); --rr-ptbl-part: calc((var(--rr-ptbl-w) - var(--rr-ptbl-pr)) / 86); min-width: var(--rr-ptbl-min); }
-main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-var { width: calc(var(--rr-ptbl-part) * 8.5); }
-main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-st { width: calc(var(--rr-ptbl-part) * 11.5); }
-main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-status { width: calc(var(--rr-ptbl-part) * 12.5); }
-main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-act { width: calc(var(--rr-ptbl-part) * 10.5); }
+/* Owner, 16 Dec 2026 ("Ürünler sayfasını çok daraltmayalım, sağa sola kaymasına izin verelim"; "sağ gap ile sol gap aynı değil, eşitle"): every column is at least
+   as wide as its content plus the cell padding on both sides (and its 1 px line), so nothing sits past its padding and the gaps left and right of a centred cell are equal:
+   the copy button after a 12-character model code (Ürün Detayı), "12 seçenek" / "120 varyant" (70 px), a price range on one line at 13 px ("₺2.499,90 – ₺2.599,90"
+   in its quick-edit button, 162.4 px), the Stok heading with its two buttons, six platform marks (159 px), "Satışa Kapalı" (104 px), the İşlemler button (91 px).
+   Above that the columns share the wrapper's width (100cqw; .rr-tblwrap is an inline-size container, as on Siparişler) as before: Fiyat its 15/101, the others
+   the rest 25 : 8.5 : 11.5 : 18 : 12.5 : 10.5 (--rr-ptbl-part, never counted from less than --rr-ptbl-min). A table wider than its wrapper scrolls sideways inside its panel. */
+main .rr.rr-products .rr-ptbl { --rr-ptbl-min: 1052px; --rr-ptbl-range: 190.4px; --rr-ptbl-w: max(100cqw, var(--rr-ptbl-min)); --rr-ptbl-pad: calc(2 * var(--rr-pcell, 14px) + 1px);
+  --rr-ptbl-pr: max(var(--rr-ptbl-range), var(--rr-ptbl-w) * 15 / 101); --rr-ptbl-part: calc((var(--rr-ptbl-w) - var(--rr-ptbl-pr)) / 86);
+  --rr-cw-pd: max(var(--rr-ptbl-part) * 25, 218px + var(--rr-ptbl-pad)); --rr-cw-var: max(var(--rr-ptbl-part) * 8.5, 70px + var(--rr-ptbl-pad)); --rr-cw-st: max(var(--rr-ptbl-part) * 11.5, 81px + var(--rr-ptbl-pad));
+  --rr-cw-pl: max(var(--rr-ptbl-part) * 18, 159px + var(--rr-ptbl-pad)); --rr-cw-status: max(var(--rr-ptbl-part) * 12.5, 104px + var(--rr-ptbl-pad)); --rr-cw-act: max(var(--rr-ptbl-part) * 10.5, 91px + var(--rr-ptbl-pad));
+  min-width: calc(var(--rr-cw-pd) + var(--rr-cw-var) + var(--rr-ptbl-pr) + var(--rr-cw-st) + var(--rr-cw-pl) + var(--rr-cw-status) + var(--rr-cw-act)); }
+main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-var { width: var(--rr-cw-var); }
+main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-st { width: var(--rr-cw-st); }
+main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-status { width: var(--rr-cw-status); }
+main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-act { width: var(--rr-cw-act); }
 main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-pr { width: var(--rr-ptbl-pr); }
+/* More colours or variants than the column counts on stay centred: they take the same from both sides. */
+main .rr.rr-products .rr-ptbl .rr-vhover { margin-inline: -8px; }
+/* A heading's last icon stands 5 px inside its button: without those 5 px the words and icons are centred, not the button's empty edge. */
+main .rr.rr-products .rr-ptbl > thead .rr-hf > :is(.rr-sortbtn, .rr-anchor):last-child { margin-right: -5px; }
 main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; white-space: nowrap; }
 }
 /* Phones: the variant list opens inside the product card at full card width (it opened from the variant cell and ran
@@ -477,7 +496,7 @@ main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; wh
 /* Quick-edit affordance (owner, 14 Nov 2026: no dotted underline, no pencil mark). The price, stock and variant triggers
    show a tinted field behind the value on hover / keyboard focus. */
 :is(main .rr.rr-products, .rr-layer) .rr-ptbl :is(.rr-qbtn, .rr-varcell) { position: relative; cursor: pointer; }
-:is(main .rr.rr-products, .rr-layer) .rr-ptbl .rr-vhover:is(:hover, :focus-visible) .rr-varcell { background: var(--rv-hover, var(--rr-hover)); box-shadow: 0 0 0 4px var(--rv-hover, var(--rr-hover)); border-radius: 7px; }
+:is(main .rr.rr-products, .rr-layer) .rr-ptbl :is(.rr-vhover:hover .rr-varcell, .rr-varcell:focus-visible) { background: var(--rv-hover, var(--rr-hover)); box-shadow: 0 0 0 4px var(--rv-hover, var(--rr-hover)); border-radius: 7px; }
 
 /* Durum: the sale state ("Satışa Açık", "Satışa Kapalı") stays on one line (owner, 14 Nov 2026). */
 :is(main .rr.rr-products, .rr-layer) .rr-ptbl .rr-ring b { white-space: nowrap; }
@@ -489,12 +508,13 @@ main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; wh
 :root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl > tbody > tr > td { padding-left: var(--rr-pcell, 14px) !important; padding-right: var(--rr-pcell, 14px) !important; }
 :root body :is(main .rr.rr-products, .rr-layer) .rr-ptbl > thead > tr > th .rr-hf > .rr-anchor { position: static; transform: none; }
 }
-/* 13 Dec: on a narrow desktop the cells take 12px side padding (the six other columns need 793.6px, 932px of table with the old Fiyat share). 16 Dec: with the
-   Fiyat column at a price range's width the table needs 980px, exactly the content area of a 1262px window with the menu open, so the 12px padding now reaches
-   up to 1333px (at 14px the table needs 1052px, a 1334px window). From 1281px the İşlemler button is 91px wide (85px below) and needs a 103px column: 1030px of
-   table. A window narrower than its table scrolls the table sideways inside its panel. */
+/* A narrow desktop: the cells take 12px side padding, up to the width (1193px of table, a 1474px window with the menu open) from which every column holds its content at
+   14px; the table then fits its wrapper from a 1434px window up. --rr-ptbl-min and --rr-ptbl-range keep the columns no narrower than they were on 16 Dec 2026. */
+@media (min-width: 1025px) and (max-width: 1474px) {
+main .rr.rr-products .rr-ptbl { --rr-pcell: 12px; }
+}
 @media (min-width: 1025px) and (max-width: 1333px) {
-main .rr.rr-products .rr-ptbl { --rr-pcell: 12px; --rr-ptbl-min: 980px; }
+main .rr.rr-products .rr-ptbl { --rr-ptbl-min: 980px; --rr-ptbl-range: 186.4px; }
 }
 @media (min-width: 1281px) and (max-width: 1333px) {
 main .rr.rr-products .rr-ptbl { --rr-ptbl-min: 1030px; }

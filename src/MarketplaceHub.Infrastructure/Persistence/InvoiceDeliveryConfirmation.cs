@@ -1,14 +1,21 @@
-using System.Security.Cryptography;
-using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-internal sealed partial class InvoicingJobProcessor
+// What a delivery of an issued invoice's link knows and proves: its stored state, the link it carried, the read after the send
+// that confirms it, and the invoice status a confirmed delivery leads to. Moved out of InvoicingJobProcessor unchanged (slice
+// I-f); DI builds it (AddInvoicingJobClasses) on the scope's context, marketplace port and clock. Used by the marketplace
+// delivery (MarketplaceInvoiceDelivery) and its send (InvoiceDeliverySend).
+internal sealed class InvoiceDeliveryConfirmation(AppDbContext db, IInvoiceMarketplacePort marketplace, TimeProvider timeProvider)
 {
-    private async Task<MarketplaceDeliveryState?> LoadDeliveryState(Guid tenantId, Guid invoiceId, Guid packageId, CancellationToken cancellationToken)
+    private static readonly HashSet<string> AcceptedDeliveryStatuses = new(StringComparer.Ordinal)
+    {
+        "DELIVERED", "CONFIRMED", "ACCEPTED", "SUCCESS", "SUCCEEDED", "COMPLETED", "INVOICED"
+    };
+
+    internal async Task<MarketplaceDeliveryState?> LoadDeliveryState(Guid tenantId, Guid invoiceId, Guid packageId, CancellationToken cancellationToken)
     {
         var state = await db.MarketplaceDeliveryStates.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.InvoiceId == invoiceId && x.PackageId == packageId, cancellationToken);
         if (state is not null) return state;
@@ -43,7 +50,7 @@ internal sealed partial class InvoicingJobProcessor
         return state;
     }
 
-    private async Task<PermanentInvoiceDocument?> LoadPermanentInvoiceDocumentAsync(Guid tenantId, Guid invoiceId, CancellationToken cancellationToken) =>
+    internal async Task<PermanentInvoiceDocument?> LoadPermanentInvoiceDocumentAsync(Guid tenantId, Guid invoiceId, CancellationToken cancellationToken) =>
         await (from document in db.InvoiceDocuments.AsNoTracking()
                join asset in db.FileAssets.AsNoTracking() on new { document.TenantId, Id = document.FileAssetId } equals new { asset.TenantId, asset.Id }
                where document.TenantId == tenantId && document.InvoiceId == invoiceId && document.PermanentUrl != null
@@ -53,71 +60,20 @@ internal sealed partial class InvoicingJobProcessor
     private async Task<string?> LoadPermanentInvoiceUrlAsync(Guid tenantId, Guid invoiceId, CancellationToken cancellationToken) =>
         (await LoadPermanentInvoiceDocumentAsync(tenantId, invoiceId, cancellationToken))?.PermanentUrl;
 
-    // Report item 11. An uncertain delivery (UNKNOWN, or STARTED after a crash) on n11, Pazarama or PTT AVM. When it is
-    // due (InvoiceDeliveryAutoRetryPolicy.UncertainResendDue; at once after the owner's "Tekrar Gönder"): PTT AVM reads
-    // the order first and confirms the delivery when its lines say IsInvoice=true (the package was read without an
-    // invoice right before the uncertain write); otherwise, and always on n11 and Pazarama, whose new link replaces the
-    // earlier one, the state is reopened (RETRYABLE_FAILURE) and the job sends the stored link again under its usual
-    // gates. Returns true when the read confirmed it; false when the job goes on to send. Before it is due, or once the
-    // resends are used up, the job ends without writing (true, Finished with its note: the five-minute recovery looks
-    // again; Tekrar Gönder stays).
-    // Only the issued invoice's stored link is ever sent; no invoice is issued here.
-    private async Task<bool> SettleUncertainDeliveryAsync(Guid tenantId, Invoice invoice, ShipmentPackage package, MarketplaceDeliveryState state, string platformCode,
-        string? orderNumber, DateTimeOffset? orderedAt, DateTimeOffset? lastRemoteModifiedAt, string? storeFrontCode, string correlationId, CancellationToken cancellationToken)
-    {
-        var now = timeProvider.GetUtcNow();
-        var ownerAsked = string.Equals(state.ErrorCode, InvoiceDeliveryAutoRetryPolicy.OwnerRetryCode, StringComparison.Ordinal);
-        if (!ownerAsked)
-        {
-            switch (InvoiceDeliveryAutoRetryPolicy.UncertainResendDue(invoice.DeliveryRetryAttempts, state.UpdatedAt, invoice.IssuedAt ?? invoice.CreatedAt, now))
-            {
-                case InvoiceDeliveryAutoRetryPolicy.UncertainResend.Wait:
-                    return Finished(InvoiceDeliveryAutoRetryPolicy.UncertainResendScheduledCode,
-                        "Fatura linkinin pazaryerine ulaşıp ulaşmadığı belirsiz; otomatik tekrar deneme takvimine alındı, zamanı gelince yeniden gönderilecek.");
-                case InvoiceDeliveryAutoRetryPolicy.UncertainResend.Exhausted:
-                    return Finished(InvoiceDeliveryAutoRetryPolicy.UncertainResendExhaustedCode,
-                        "Belirsiz fatura iletimi için otomatik denemeler bitti; pazaryeri panelini kontrol edip faturadan Tekrar Gönder ile gönderebilirsiniz.");
-            }
-        }
-        if (string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase))
-        {
-            var read = await marketplace.QueryDeliveryAsync(
-                Context(tenantId, package.ConnectionId, correlationId, $"delivery-recovery-read:{invoice.Id:N}"),
-                new(package.ExternalPackageId, orderNumber, Lookup: InvoiceJobReadRules.LookupFor(orderedAt, lastRemoteModifiedAt, storeFrontCode, package)),
-                cancellationToken);
-            if (!read.IsSuccess) throw JobProcessingException.FromAdapter(read.Error!);
-            if (MarketplaceInvoiceStatePolicy.FromRemote(read.Value!.RawStatus) == MarketplaceInvoiceStatus.Invoiced)
-            {
-                AppendDeliveryHistory(state, "CONFIRMED", read.Value.ExternalReference ?? state.ExternalReference ?? package.ExternalPackageId, null, now);
-                await SetInvoiceDeliveryOutcome(tenantId, invoice, cancellationToken, now);
-                await db.SaveChangesAsync(cancellationToken);
-                return true;
-            }
-        }
-        if (!ownerAsked) InvoiceDeliveryRetryReader.RecordAutomaticAttempt(invoice, now);
-        AppendDeliveryHistory(state, "RETRYABLE_FAILURE", state.ExternalReference, InvoiceDeliveryAutoRetryPolicy.UncertainResendCode, now);
-        InvoiceStatusTransition.SetStatus(invoice, InvoiceStatus.MarketplacePending);
-        invoice.UpdatedAt = now;
-        invoice.BumpVersion();
-        await db.SaveChangesAsync(cancellationToken);
-        return false;
-    }
-
     // The link one delivery carried: the one it recorded, else (recorded before 17 Nov 2026) the latest document's.
-    private async Task<string?> DeliveredLinkAsync(Guid tenantId, Guid invoiceId, MarketplaceDeliveryState? state, CancellationToken cancellationToken) =>
+    internal async Task<string?> DeliveredLinkAsync(Guid tenantId, Guid invoiceId, MarketplaceDeliveryState? state, CancellationToken cancellationToken) =>
         state?.InvoiceLink ?? await LoadPermanentInvoiceUrlAsync(tenantId, invoiceId, cancellationToken);
-
-    private sealed record PermanentInvoiceDocument(string? PermanentUrl, string? MimeType);
 
     private MarketplaceDelivery AppendDeliveryHistory(MarketplaceDeliveryState state, string status, string? externalReference, string? errorCode, DateTimeOffset now) =>
         InvoiceAdjustmentTracking.AppendDeliveryHistory(db, state, status, externalReference, errorCode, now);
 
-    private async Task<bool> ConfirmDelivery(Guid tenantId, Invoice invoice, ShipmentPackage package, MarketplaceDeliveryState state, string correlationId, CancellationToken cancellationToken, InvoiceDeliveryResult? submittedResult = null)
+    internal async Task<bool> ConfirmDelivery(Guid tenantId, Invoice invoice, ShipmentPackage package, MarketplaceDeliveryState state, string correlationId, CancellationToken cancellationToken, InvoiceDeliveryResult? submittedResult = null)
     {
         if (string.IsNullOrWhiteSpace(state.ExternalReference))
             throw new JobProcessingException(JobExecutionResult.ManualReview("DELIVERY_REFERENCE_MISSING", "Gönderilmiş fatura bağlantısı için uzak referans bulunamadı."));
 
-        var order = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.OrderId).Select(x => new { x.OrderNumber, x.ExternalOrderId, x.OrderedAt, x.LastRemoteModifiedAt, x.StoreFrontCode }).SingleOrDefaultAsync(cancellationToken);
+        var order = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.OrderId)
+            .Select(x => new { x.OrderNumber, x.ExternalOrderId, x.OrderedAt, x.LastRemoteModifiedAt, x.StoreFrontCode }).SingleOrDefaultAsync(cancellationToken);
         var permanentUrl = await DeliveredLinkAsync(tenantId, invoice.Id, state, cancellationToken);
         if (submittedResult?.SameAttemptVerified == true
             && string.Equals(submittedResult.VerifiedInvoiceNumber, invoice.InvoiceNumber, StringComparison.Ordinal)
@@ -226,7 +182,7 @@ internal sealed partial class InvoicingJobProcessor
         package.BumpVersion();
     }
 
-    private async Task SetInvoiceDeliveryOutcome(Guid tenantId, Invoice invoice, CancellationToken cancellationToken, DateTimeOffset? at = null)
+    internal async Task SetInvoiceDeliveryOutcome(Guid tenantId, Invoice invoice, CancellationToken cancellationToken, DateTimeOffset? at = null)
     {
         var packageIds = invoice.PackageId is { } packageId
             ? new[] { packageId }
@@ -256,32 +212,7 @@ internal sealed partial class InvoicingJobProcessor
         invoice.BumpVersion();
     }
 
-    private async Task<bool> FetchDocument(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
-    {
-        var invoice = await FindInvoice(tenantId, payloadJson, cancellationToken);
-        if (invoice is null || invoice.ProviderConnectionId != connectionId || string.IsNullOrWhiteSpace(invoice.ExternalReference))
-            return Rejected("INVOICE_NOT_AT_PROVIDER", "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait ya da sağlayıcıda kaydı yok; belge okunmadı.");
-        // A fetch started by the delivery retry (InvoiceDeliveryAutoRetryPolicy) carries its attempt's key; the
-        // delivery after the document is keyed by it, so an earlier "after-document" job does not block it.
-        var retryKey = InvoiceDeliveryRetryReader.ReadRetryKey(payloadJson);
-        var result = await provider.GetDocumentAsync(Context(tenantId, connectionId, correlationId, $"document:{invoice.Id:N}"), new(invoice.ExternalReference, invoice.EttnUuid, invoice.InvoiceType), "PDF", cancellationToken);
-        // An invoice in the owner's review keeps the reason it waits for; the document is still stored.
-        var inReview = invoice.Status == InvoiceStatus.ManualReview;
-        if (!result.IsSuccess) { if (!inReview) InvoiceStatusTransition.SetErrorCode(invoice, result.Error!.Code); invoice.UpdatedAt = timeProvider.GetUtcNow(); invoice.BumpVersion(); await db.SaveChangesAsync(cancellationToken); throw JobProcessingException.FromAdapter(result.Error!); }
-        var document = result.Value!; var hash = Convert.ToHexString(SHA256.HashData(document.Content));
-        var existing = await db.InvoiceDocuments.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.DocumentType == document.DocumentKind && x.Sha256 == hash, cancellationToken);
-        if (existing is not null)
-        {
-            existing.PermanentUrl ??= document.PermanentUrl; if (!inReview) InvoiceStatusTransition.ClearError(invoice); invoice.UpdatedAt = timeProvider.GetUtcNow(); invoice.BumpVersion();
-            await followUpJobs.QueueMarketplaceDeliveryAfterDocument(tenantId, invoice, existing.PermanentUrl, correlationId, cancellationToken, retryKey);
-            await db.SaveChangesAsync(cancellationToken); return true;
-        }
-        await using var content = new MemoryStream(document.Content, writable: false); var assetId = Guid.CreateVersion7(); var stored = await files.SaveAsync(tenantId, $"{assetId:N}-{Path.GetFileName(document.FileName)}", document.MimeType, content, document.Content.LongLength, cancellationToken);
-        db.FileAssets.Add(new FileAsset { Id = assetId, TenantId = tenantId, Classification = "INVOICE_DOCUMENT", RelativePath = stored, OriginalNameSafe = Path.GetFileName(document.FileName), MimeType = document.MimeType, SizeBytes = document.Content.LongLength, Sha256 = hash, Status = "ACTIVE", CreatedAt = timeProvider.GetUtcNow() });
-        db.InvoiceDocuments.Add(new InvoiceDocument { Id = Guid.CreateVersion7(), TenantId = tenantId, InvoiceId = invoice.Id, DocumentType = document.DocumentKind, FileAssetId = assetId, Sha256 = hash, ExternalDocumentId = document.ExternalDocumentId, PermanentUrl = document.PermanentUrl, CreatedAt = timeProvider.GetUtcNow() });
-        if (!inReview) InvoiceStatusTransition.ClearError(invoice);
-        invoice.UpdatedAt = timeProvider.GetUtcNow(); invoice.BumpVersion();
-        await followUpJobs.QueueMarketplaceDeliveryAfterDocument(tenantId, invoice, document.PermanentUrl, correlationId, cancellationToken, retryKey);
-        await db.SaveChangesAsync(cancellationToken); return true;
-    }
+    // The adapter context of a call, as InvoicingJobProcessor.Context builds it (two minutes from the clock's now).
+    private AdapterContext Context(Guid tenantId, Guid connectionId, string correlationId, string idempotencyKey, IntegrationOperation operation = IntegrationOperation.Manual) =>
+        new(tenantId, connectionId, correlationId, idempotencyKey, timeProvider.GetUtcNow().AddMinutes(2), Operation: operation);
 }

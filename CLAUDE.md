@@ -8,6 +8,14 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Web: `src/MarketplaceHub.Web`, React 19, TypeScript, Vite, TanStack Query, vitest.
 - Live: Hostinger KVM 4 `187.126.24.163` (since 3 Nov 2026; AWS `63.180.140.51` retired), Docker containers `marketplacehub-api-1`, `-worker-1`, `-caddy-1`, `-postgres-1`.
 
+## Inspect before deciding (owner, 16 Dec 2026)
+- Never state how the panel behaves today, choose a design or brief an agent from a skim or from memory. First read the
+  code path to its end and try it on live, read-only: open, hover, click, tick, measure; never Kaydet or Gönder.
+- What was not checked is reported as not checked, never as a fact. Check every path, name and number before giving it to
+  the owner: a command he runs, a trend (same time window, not a running average), a cause.
+- After a UI change measure its neighbours too (the other columns, the same cell at other widths, the header above it),
+  not only the part that changed, and each change on live by itself.
+
 ## Checks
 - Backend: `dotnet build MarketplaceHub.sln`, `dotnet test tests/MarketplaceHub.Application.Tests`,
   `dotnet format MarketplaceHub.sln --verify-no-changes --include <files>`.

@@ -10,6 +10,7 @@ import { RrIcon, RrModal } from '../../../shared/ui/rr-components'
 import { TAG_NAME_MAX, createProductTag, deleteProductTag, renameProductTag, tagNameProblem } from './product-tag-edits'
 import { compareTagNames, loadProductTags, tagListKey, type ProductTag } from './product-tags'
 import './product-tags-pop.css'
+import { notPersonalField } from '../../../shared/not-personal-field'
 
 export function ProductTagManageDialog({ onClose }: { onClose: () => void }) {
   const client = useQueryClient()
@@ -60,15 +61,16 @@ export function ProductTagManageDialog({ onClose }: { onClose: () => void }) {
     foot={<><span className="rr-note">{list.length.toLocaleString('tr-TR')} etiket</span><button type="button" className="rr-btn" onClick={onClose} disabled={busy}>Kapat</button></>}>
     {confirmDialog}
     <form className="ptag-new" onSubmit={event => { event.preventDefault(); void create() }}>
-      <input className="rr-in" aria-label="Yeni etiket adı" placeholder="Yeni etiket adı (ör. Penye Bluz)" maxLength={TAG_NAME_MAX + 20} value={newName} disabled={busy} onChange={event => { setNewName(event.target.value); setProblem(null) }} />
+      <input {...notPersonalField} className="rr-in" aria-label="Yeni etiket adı" placeholder="Yeni etiket adı (ör. Penye Bluz)" maxLength={TAG_NAME_MAX + 20} value={newName} disabled={busy}
+        onChange={event => { setNewName(event.target.value); setProblem(null) }} />
       <button type="submit" className="rr-btn rr-primary" disabled={busy || !newName.trim()}><RrIcon name="plus" />Etiket Ekle</button>
     </form>
-    {problem && <p className="ptag-note ptag-bad" role="alert">{problem}</p>}
-    {tags.isLoading ? <p className="ptag-note">Etiketler yükleniyor…</p> : !list.length ? <p className="ptag-note">Henüz etiket yok.</p> : <ul className="ptag-mlist" aria-label="Etiketler">
+    {problem && <div className="ptag-note ptag-bad" role="alert">{problem}</div>}
+    {tags.isLoading ? <div className="ptag-note">Etiketler yükleniyor…</div> : !list.length ? <div className="ptag-note">Henüz etiket yok.</div> : <ul className="ptag-mlist" aria-label="Etiketler">
       {list.map(tag => <li key={tag.id}>
         {editing?.id === tag.id
           ? <form className="ptag-medit" onSubmit={event => { event.preventDefault(); void rename() }}>
-            <input className="rr-in" aria-label={`${tag.name} için yeni ad`} maxLength={TAG_NAME_MAX + 20} value={editing.name} disabled={busy} onChange={event => setEditing({ id: tag.id, name: event.target.value })} />
+            <input {...notPersonalField} className="rr-in" aria-label={`${tag.name} için yeni ad`} maxLength={TAG_NAME_MAX + 20} value={editing.name} disabled={busy} onChange={event => setEditing({ id: tag.id, name: event.target.value })} />
             <button type="submit" className="rr-btn rr-primary" disabled={busy}>Kaydet</button>
             <button type="button" className="rr-btn" disabled={busy} onClick={() => { setEditing(null); setProblem(null) }}>Vazgeç</button>
           </form>

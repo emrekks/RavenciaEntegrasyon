@@ -82,7 +82,7 @@ vi.mock('../../shared/api', () => ({
 vi.mock('../../shared/notifications', async importOriginal => ({ ...(await importOriginal<typeof import('../../shared/notifications')>()), appendNotification: vi.fn() }))
 
 import { InvoicesPage } from './pages'
-import { settleWhileBusy } from '../../test/render'
+import { settleWhileBusy, typeLetters } from '../../test/render'
 
 let container: HTMLDivElement
 let root: Root
@@ -191,4 +191,19 @@ describe('Faturalar row selection (WEB-SAYFALAR-11 table)', () => {
       expect(barText()).toContain('1 sipariş seçildi')
     }
   })
+})
+
+// The applied search reaches the address a moment later and comes back as a "requested" one: it must not take back the
+// letters typed meanwhile.
+it('keeps what is typed right after Enter', async () => {
+  const input = container.querySelector<HTMLInputElement>('input[aria-label="Fatura Ara"]')!
+  await act(async () => {
+    typeLetters(input, 'SH-1')
+    await Promise.resolve()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    typeLetters(input, '002')
+  })
+  await settle()
+  expect(lastPage()).toContain('search=SH-1&')
+  expect(input.value).toBe('SH-1002')
 })

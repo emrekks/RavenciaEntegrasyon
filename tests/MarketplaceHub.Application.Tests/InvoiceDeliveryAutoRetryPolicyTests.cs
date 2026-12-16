@@ -177,8 +177,8 @@ public sealed class InvoiceDeliveryAutoRetryPolicyTests
     [Fact]
     public void EachCancellationRequestHasItsOwnReconcileKey()
     {
-        Assert.Equal(InvoicingJobProcessor.CancellationReconcileSuffix("trace-1"), InvoicingJobProcessor.CancellationReconcileSuffix("trace-1"));
-        Assert.NotEqual(InvoicingJobProcessor.CancellationReconcileSuffix("trace-1"), InvoicingJobProcessor.CancellationReconcileSuffix("trace-2"));
-        Assert.StartsWith("after-cancellation:", InvoicingJobProcessor.CancellationReconcileSuffix("trace-1"), StringComparison.Ordinal);
+        Assert.Equal(InvoiceCancellationJob.CancellationReconcileSuffix("trace-1"), InvoiceCancellationJob.CancellationReconcileSuffix("trace-1"));
+        Assert.NotEqual(InvoiceCancellationJob.CancellationReconcileSuffix("trace-1"), InvoiceCancellationJob.CancellationReconcileSuffix("trace-2"));
+        Assert.StartsWith("after-cancellation:", InvoiceCancellationJob.CancellationReconcileSuffix("trace-1"), StringComparison.Ordinal);
     }
 }

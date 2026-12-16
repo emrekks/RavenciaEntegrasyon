@@ -8,6 +8,9 @@ export function focusOnMount(element: HTMLElement | null) {
 
 export const onTouchScreen = () => window.matchMedia?.('(pointer: coarse)').matches ?? false
 
+/** The phone layout (the stylesheets' 760 px step). */
+export const onPhoneScreen = () => window.matchMedia?.('(max-width: 760px)').matches ?? false
+
 /** On a touch screen puts the keyboard away (the field loses focus) so what lies under it is seen; nothing on a desktop. */
 export function closeTouchKeyboard(field: HTMLElement) {
   if (onTouchScreen()) field.blur()

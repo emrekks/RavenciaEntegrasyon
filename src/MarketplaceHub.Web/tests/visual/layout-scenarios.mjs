@@ -52,7 +52,7 @@ export function fitWidthCheck() {
   const wrap = document.querySelector('.rr-tblwrap, .invoice-reference-table')
   if (!wrap) return ['tablo sarmalayıcısı bulunamadı']
   const table = wrap.querySelector('table') ?? wrap
-  // Ürünler scrolls its table inside the wrapper below 1262 px since 16 Dec 2026 (productsTableCheck holds what it must keep there).
+  // Ürünler scrolls its table inside the wrapper below 1434 px since 16 Dec 2026 (productsTableCheck holds what it must keep there).
   if (!table.matches('.rr-ptbl') && (table.getBoundingClientRect().width > wrap.clientWidth + 0.5 || wrap.scrollWidth > wrap.clientWidth + 0.5)) out.push(`tablo sarmalayıcıya sığmıyor: tablo ${table.getBoundingClientRect().width.toFixed(1)} px, sarmalayıcı ${wrap.clientWidth} px, kaydırma ${wrap.scrollWidth} px`)
   const lines = [...document.querySelectorAll('.rr-ordercell small.rr-buyer-inline')].filter(el => el.getBoundingClientRect().height > 24)
   if (lines.length) out.push(`alıcı satırı tek satır değil (${lines.length} satır, ilki ${lines[0].getBoundingClientRect().height.toFixed(0)} px)`)
@@ -95,9 +95,10 @@ export function fitWidthCheck() {
 
 // Ürünler (owner, 16 Dec 2026: "Ürünler sayfasını cok daraltmayalım sağ sola kaymasına izin verelim"). In the table layout (above 1024 px) a price range is one
 // line at 13 px and its quick-edit button lies inside its cell, a five-digit range's text too (sampled in the first range, restored afterwards); the table fits
-// its wrapper from a 1262 px window up; below that the table may scroll sideways inside its own wrapper only (never the page or its content box), the other
-// columns keep their minimum widths, and at the 1231 px fit width that scroll is the Fiyat column's growth (31 px), no more. In the card layouts a range may
-// break at its dash but is never cut. (Runs inside the page: no outer references.)
+// its wrapper from a 1434 px window up; below that it may scroll sideways inside its own wrapper only (never the page or its content box), by no more than its columns
+// need. Every column keeps its minimum width, nothing stands past a cell's padding, and what a cell or a heading centres has the same gap on its left and right (owner,
+// 16 Dec 2026: "sağ gap ile sol gap aynı değil, eşitle": the İşlemler button touched the right edge), "12 seçenek / 120 varyant" too. In the card layouts a range
+// may break at its dash but is never cut. (Runs inside the page: no outer references.)
 export function productsTableCheck() {
   const out = []
   const table = document.querySelector('table.rr-ptbl')
@@ -128,12 +129,48 @@ export function productsTableCheck() {
     measure('beş haneli örnek')
     ranges[0].textContent = original
     const widths = [...table.querySelectorAll(':scope > thead > tr > th')].map(th => th.getBoundingClientRect().width)
-    // The six other columns at the table's minimum (12 px side padding): what they had before the Fiyat column grew.
-    const floors = [230.7, 78.4, 0, 106.1, 166.1, 115.3, 97]
+    // Each column at the table's minimum: its content plus 12 px on both sides and its line.
+    const floors = [243, 95, 186.4, 106, 184, 129, 115]
     widths.forEach((width, index) => { if (width < floors[index] - 0.6) out.push(`${index + 1}. sütun ${width.toFixed(1)} px: en az ${floors[index]} px olmalı`) })
+    // The gaps of every cell: what is drawn in it (text, buttons, pictures, marks; what an ancestor clips does not count) against the cell's box less its line.
+    const gaps = cell => {
+      let left = Infinity; let right = -Infinity
+      const add = (rect, el) => {
+        let [from, to] = [rect.left, rect.right]
+        if (!rect.width || !rect.height) return
+        for (let box = el; box && box !== cell; box = box.parentElement) if (getComputedStyle(box).overflowX !== 'visible') { const clip = box.getBoundingClientRect(); from = Math.max(from, clip.left); to = Math.min(to, clip.right) }
+        if (to > from) { left = Math.min(left, from); right = Math.max(right, to) }
+      }
+      const walk = node => {
+        for (const child of node.childNodes) {
+          if (child.nodeType === 3 && child.textContent.trim()) { const range = document.createRange(); range.selectNodeContents(child); for (const rect of range.getClientRects()) add(rect, node) }
+          if (child.nodeType !== 1 || child.matches('.rr-tip, .rr-menu, .sr-only') || getComputedStyle(child).display === 'none') continue
+          if (child.matches('.rr-trigger, .rr-pm, img, svg, input')) add(child.getBoundingClientRect(), child)
+          walk(child)
+        }
+      }
+      walk(cell)
+      const box = cell.getBoundingClientRect()
+      return [left - box.left, box.right - parseFloat(getComputedStyle(cell).borderRightWidth) - right]
+    }
+    const counts = table.querySelectorAll(':scope > tbody > tr:first-child .rr-varcell > :is(b, small)')
+    const counted = [...counts].map(el => el.textContent)
+    counts.forEach((el, index) => { el.textContent = ['12 seçenek', '120 varyant'][index] })
+    const padding = parseFloat(getComputedStyle(table.querySelector(':scope > tbody > tr > td')).paddingLeft)
+    const bad = new Map()
+    for (const row of table.querySelectorAll(':scope > thead > tr, :scope > tbody > tr')) [...row.cells].forEach((cell, index) => {
+      const [left, right] = gaps(cell)
+      if (!Number.isFinite(left)) return
+      const apart = index === 0 ? 0 : Math.abs(left - right); const past = padding - Math.min(left, right)
+      const key = `${index + 1}. sütun ${cell.tagName === 'TH' ? 'başlığı' : 'hücresi'}`
+      if ((apart > 1 || past > 0.6) && Math.max(apart, past) > (bad.get(key)?.size ?? 0)) bad.set(key, { size: Math.max(apart, past), text: `${key}: sol boşluk ${left.toFixed(1)} px, sağ boşluk ${right.toFixed(1)} px (eşit ve en az ${padding} px olmalı)` })
+    })
+    out.push(...[...bad.values()].map(item => item.text))
+    counts.forEach((el, index) => { el.textContent = counted[index] })
     const scroll = wrap.scrollWidth - wrap.clientWidth
-    if (innerWidth >= 1262 && scroll > 0.5) out.push(`ürün tablosu ${innerWidth} px'te sarmalayıcısına sığmıyor (${scroll} px kayıyor)`)
-    if (innerWidth === 1231 && scroll > 32) out.push(`ürün tablosu 1231 px'te ${scroll} px kayıyor (Fiyat sütununun payı 31 px)`)
+    if (innerWidth >= 1440 && scroll > 0.5) out.push(`ürün tablosu ${innerWidth} px'te sarmalayıcısına sığmıyor (${scroll} px kayıyor)`)
+    const most = { 1231: 111, 1262: 80, 1300: 51 }[innerWidth]
+    if (scroll > most) out.push(`ürün tablosu ${innerWidth} px'te ${scroll} px kayıyor (sütunların gereği ${most} px)`)
     if (scroll > 0.5 && !/(auto|scroll)/.test(getComputedStyle(wrap).overflowX)) out.push('ürün tablosu taşıyor ama sarmalayıcısı kaydırmıyor')
     wrap.scrollLeft = wrap.scrollWidth
     const content = document.querySelector('.app-shell main section.content')
@@ -218,7 +255,7 @@ export const layoutScenarios = [
       { rule: 'K11', selector: '.invoice-reference-head', desktop: true },
     ],
   })),
-  listPage({ name: 'products', path: '/products', table: 'table.rr-ptbl', widths: [...layoutWidths, fitWidth, 1262], checks: [{ rule: 'K1', run: fitWidthCheck }, { rule: 'K1', run: productsTableCheck }] }),
+  listPage({ name: 'products', path: '/products', table: 'table.rr-ptbl', widths: [...layoutWidths, fitWidth, 1262, 1300], checks: [{ rule: 'K1', run: fitWidthCheck }, { rule: 'K1', run: productsTableCheck }] }),
   // Ürün etiketleri: a row's Etiket Ata popover (ticked and plain tags, its footer), the Etiket filter open
   // with a tag picked (the list cut to the tagged rows, the "Bu Etikete Sahip Tüm Ürünleri Seç" link on the count line) and
   // Etiketleri Yönet.

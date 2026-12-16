@@ -67,7 +67,8 @@ it('reads the variants once, not on every tick or keystroke', async () => {
   })
 
   expect(input.value).toBe('7')
-  expect(document.body.querySelectorAll('.rr-cr-pair.rr-on')).toHaveLength(10)
+  // A colour and a size ticked together: the one variant where they meet.
+  expect(document.body.querySelectorAll('.rr-cr-pair.rr-on')).toHaveLength(1)
   expect(variantColorKey).not.toHaveBeenCalled()
   expect(compareVariantOptionSignatures).not.toHaveBeenCalled()
 })

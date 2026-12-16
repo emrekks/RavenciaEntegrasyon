@@ -3,6 +3,7 @@
 // panel (SizeChartService.UsesSkillFile). "Kullan" only puts the picture into the editor's images as the last one; Kaydet
 // ties it to the card and sends nothing, a marketplace gets it with Hızlı Güncelle, Platformlarda Güncelle or Yayınla.
 // A failed or cancelled run adds nothing.
+import { notPersonalField } from '../../../shared/not-personal-field'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -234,7 +235,7 @@ export function SizeChartDialog({ productId, sizes, onClose, onUse }: { productI
             <UiIcon name="plus" size={14} />Kolon Ekle</Button>
           {columnMenuOpen && <div className="size-chart-column-menu" role="group" aria-label="Kolon ekle">
             {presetSizeChartColumns.filter(name => !newColumnIssue(name, draft.columns)).map(name => <Button key={name} variant="secondary" onClick={() => addColumn(name)}>{name}</Button>)}
-            <input value={
+            <input {...notPersonalField} value={
               columnName
             }
               maxLength={

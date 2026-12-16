@@ -33,7 +33,7 @@ describe('unlayered rule counter', () => {
     expect(unlayeredRules('@keyframes spin { from { opacity: 0; } to { opacity: 1; } } @font-face { font-family: x; } @property --a { syntax: "*"; inherits: false; }')).toBe(0)
   })
   it('knows which stylesheets src/app.css imports into a layer', () => {
-    expect([...layered].sort()).toEqual(['src/styles/motion.css', 'src/styles/tokens.css'])
+    expect([...layered].sort()).toEqual(['src/styles/cargo-logos.css', 'src/styles/motion.css', 'src/styles/tokens.css'])
   })
 })
 
