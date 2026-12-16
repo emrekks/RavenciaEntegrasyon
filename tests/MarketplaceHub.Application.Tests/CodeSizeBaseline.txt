@@ -75,10 +75,6 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/InventoryService.PanelP
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoiceAdjustmentTracking.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoiceDraftService.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.cs|1
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.FetchDocument.cs|4
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.ScanAndWatch.cs|4
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Submit.cs|5
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingModelConfiguration.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.CatalogStructure.cs|3
