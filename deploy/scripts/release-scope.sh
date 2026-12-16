@@ -23,6 +23,14 @@ frontend_inputs_hash() {
   git ls-tree -r "${1:-HEAD}" -- "${frontend_input_paths[@]}" | sha256sum | cut -d' ' -f1
 }
 
+# The hash the guide and document tests are keyed on (Validate's doc-tests job): the whole tree at <rev>. Those tests
+# (GuideStructureTests, GuideBehaviourTests, DocReferenceTests) read docs/ and README.md and every file a document
+# cites, anywhere in the repository (deploy/, .claude/, .github/, tests/ops, the web app), so no shorter list is safe.
+# docs/ stays out of backend_input_paths on purpose: a docs-only change is still a web-only release.
+doc_inputs_hash() {
+  git rev-parse "${1:-HEAD}^{tree}"
+}
+
 # True when <file> is one of the backend inputs (the web app under src/ excepted).
 backend_input_file() {
   local file="$1" path

@@ -31,6 +31,10 @@ jobs:
       frontend_hash: ${{ steps.hash.outputs.frontend }}
       backend_needed: ${{ steps.prior-run.outputs.validated != 'true' && steps.backend-marker.outputs.cache-hit != 'true' }}
       frontend_needed: ${{ steps.prior-run.outputs.validated != 'true' && steps.frontend-marker.outputs.cache-hit != 'true' }}
+      # The guide and document tests are part of the backend job's run. doc-tests runs them alone when the backend jobs
+      # skip (their inputs already passed) and this exact tree has not passed them: a docs-only or web-only change.
+      docs_hash: ${{ steps.hash.outputs.docs }}
+      docs_needed: ${{ steps.prior-run.outputs.validated != 'true' && steps.backend-marker.outputs.cache-hit == 'true' && steps.docs-marker.outputs.cache-hit != 'true' }}
       prior_validated: ${{ steps.prior-run.outputs.validated == 'true' }}
     steps:
       - name: Checkout
@@ -49,6 +53,7 @@ jobs:
           frontend="$(frontend_inputs_hash HEAD)"
           echo "backend=$backend" >> "$GITHUB_OUTPUT"
           echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+          echo "docs=$(doc_inputs_hash HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Look up backend marker
         id: backend-marker
@@ -64,6 +69,14 @@ jobs:
         with:
           path: .ci-marker
           key: validated-frontend-${{ steps.hash.outputs.frontend }}
+          lookup-only: true
+
+      - name: Look up docs marker
+        id: docs-marker
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-marker
+          key: validated-docs-${{ steps.hash.outputs.docs }}
           lookup-only: true
 
       # The same-sha-to-main rule means a main push usually carries a commit that
@@ -434,6 +447,52 @@ jobs:
 
       - name: Audit NuGet dependencies
         run: dotnet list MarketplaceHub.sln package --vulnerable --include-transitive
+
+  # The guide and document tests (GuideStructureTests, GuideBehaviourTests, DocReferenceTests) without the rest of the
+  # backend: docs/ is not a backend input (a docs-only change must stay a web-only release, deploy/scripts/release-scope.sh),
+  # so before this job a commit that broke the guide, a link or a cited path passed Validate with the backend jobs skipped.
+  # It runs only then: when the backend jobs run, `backend` runs these tests with all the others. No PostgreSQL, no build
+  # artefact: it builds the test project itself. Part of the gate.
+  doc-tests:
+    needs: plan
+    if: needs.plan.outputs.docs_needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.302
+
+      # Read-only on branches: only main writes the NuGet cache (job nuget-cache), and every
+      # branch can read main's caches, so no branch fills the 10 GB quota with its own copy.
+      - name: Restore NuGet cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/packages.lock.json', '.config/dotnet-tools.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore test project
+        run: dotnet restore tests/MarketplaceHub.Application.Tests/MarketplaceHub.Application.Tests.csproj --locked-mode
+
+      - name: Build test project
+        run: dotnet build tests/MarketplaceHub.Application.Tests/MarketplaceHub.Application.Tests.csproj --no-restore --configuration Release
+
+      # A filter that matches nothing passes (dotnet test only warns), so the number of tests that ran is read from the
+      # TRX: a renamed class turns the step red instead of leaving the documents unchecked.
+      - name: Test the guide and the documents
+        run: |
+          set -Eeuo pipefail
+          dotnet test tests/MarketplaceHub.Application.Tests/MarketplaceHub.Application.Tests.csproj --no-build --configuration Release \
+            --filter "FullyQualifiedName~.GuideStructureTests.|FullyQualifiedName~.GuideBehaviourTests.|FullyQualifiedName~.DocReferenceTests." \
+            --logger "trx;LogFileName=doc-tests.trx" --results-directory "$RUNNER_TEMP/doc-tests"
+          executed="$(grep -oE '<Counters [^>]*executed="[0-9]+"' "$RUNNER_TEMP/doc-tests/doc-tests.trx" | grep -oE 'executed="[0-9]+"' | grep -oE '[0-9]+')"
+          echo "Guide and document tests run: $executed"
+          (( executed >= 30 )) || { echo "Only $executed guide/document tests ran; the filter no longer selects the three classes." >&2; exit 1; }
 
   backend-postgres:
     needs: [plan, backend-build]
@@ -1247,7 +1306,7 @@ jobs:
   # Single required result for the Deploy workflow: skipped jobs count as passed,
   # failed or cancelled ones do not. Markers are written only for content that passed.
   gate:
-    needs: [plan, ops, backend-format, backend-build, backend, backend-postgres, backup-chain, postgres-boot, image-app, image-edge, frontend, ui-layout, ui-design]
+    needs: [plan, ops, backend-format, backend-build, backend, doc-tests, backend-postgres, backup-chain, postgres-boot, image-app, image-edge, frontend, ui-layout, ui-design]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1277,6 +1336,16 @@ jobs:
         with:
           path: .ci-marker
           key: validated-frontend-${{ needs.plan.outputs.frontend_hash }}
+
+      # The whole tree passed the guide and document tests: in doc-tests, or in backend, which runs them with the rest.
+      - name: Remember passed docs
+        if: >-
+          needs.doc-tests.result == 'success' || needs.backend.result == 'success' ||
+          (needs.plan.outputs.prior_validated == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled'))
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-marker
+          key: validated-docs-${{ needs.plan.outputs.docs_hash }}
 
       - name: Require every job to pass or be skipped
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')

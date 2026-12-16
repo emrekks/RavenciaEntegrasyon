@@ -1,8 +1,9 @@
 # Mutation testing (Stryker.NET)
 
-A local tool, run by hand. It is not part of Validate or of any workflow, and nothing in the images or on the server
-needs this folder (`.dockerignore` leaves it out). Stryker changes the production code in memory, one small change
-(a mutant) at a time, and runs the tests: a mutant no test fails on is a gap in the tests or an equivalent change.
+Stryker changes the production code in memory, one small change (a mutant) at a time, and runs the tests: a mutant no
+test fails on is a gap in the tests or an equivalent change. Run it by hand (below) or let the `Mutation` workflow run
+it (`.github/workflows/mutation.yml`). It is not part of Validate, and nothing in the images or on the server needs
+this folder (`.dockerignore` leaves it out).
 
 Stryker has its own tool manifest here (`dotnet-tools.json`), apart from the repository's `.config/dotnet-tools.json`,
 so Validate's `dotnet tool restore` does not download it.
@@ -19,7 +20,7 @@ one project per run):
 | `stryker-infrastructure.yaml` | `WritePermission`, `InvoiceLineArrangement` |
 
 Each config runs only the pure test classes of its classes (`test-case-filter`), so no PostgreSQL is needed and a run
-takes minutes (about 1.5 minutes each for Application and Domain, 12 to 15 for Infrastructure). When a new test class covers one of these classes, add it to the filter of its config.
+takes minutes (about 1.5 to 2 minutes each for Application and Domain, 12 to 24 for Infrastructure). When a new test class covers one of these classes, add it to the filter of its config.
 
 Two parts of these files are read from the database and are covered by the PostgreSQL tests only, so they show up
 here as not covered: `WriteGateSnapshot.LoadAsync` (the top of `WritePermission.cs`) and
@@ -38,6 +39,36 @@ dotnet stryker -f stryker-infrastructure.yaml
 
 Run them one after another, not at once: they build the same test project. The report lands in
 `StrykerOutput/<time>/reports/` (gitignored): `mutation-report.html` to read, `mutation-report.json` for the counts.
+
+## In CI
+
+The `Mutation` workflow is separate from Validate: Deploy and `ship.sh` follow Validate only, so a slow or red
+mutation run never holds back a release. A push to `main` or `codex/**` that changes a class of the application or
+domain config, one of the test classes their filters name, or this folder runs those two configs (about two minutes
+each). The infrastructure config took 23.7 minutes on 16 December 2026, too long for every push: it runs with the
+other two every Sunday and by hand (Actions → Mutation → Run workflow). The configs run side by side, each on its own
+runner, the Stryker step cut at 50 minutes. The report
+is kept as the artifact `mutation-report-<config>` for 14 days and the scores are written to the run summary.
+
+`thresholds.json` holds one threshold per class and `check-scores.mjs` compares each class's score with it (Stryker's
+score: killed and timed-out mutants over those plus survivors and uncovered ones); a class below its threshold turns
+the run red. The thresholds are the scores measured on 16 December 2026 minus a few points:
+
+| Class | Measured | Threshold |
+| --- | ---: | ---: |
+| `MarketplaceInvoiceLinkPolicy` | 100.00 % (40 of 40) | 98 % |
+| `InvoiceAmounts` | 95.48 % (338 of 354) | 93 % |
+| `OrderLineOrdering` | 96.97 % (32 of 33) | 93 % |
+| `WritePermission` | 85.25 % (526 of 617) | 83 % |
+| `InvoiceLineArrangement` | 12.50 % (1 of 8) | 12 % |
+
+The two low figures carry the database-read parts named under Scope (37 of `WritePermission`'s 91 undetected mutants
+and all 7 of `InvoiceLineArrangement`'s are uncovered here and tested by the PostgreSQL tests).
+
+Raise a threshold when tests lift a score; lower one only with the reason in the commit. A class added to a config's
+`mutate` list needs a threshold and, in a config a push runs, a line in the workflow's `paths`; a test class added
+to such a config's filter needs a line in `paths` too (`tests/ops/test-ci-mutation.sh` checks both). Check a report by hand:
+`node tests/mutation/check-scores.mjs domain tests/mutation/StrykerOutput/<time>/reports/mutation-report.json`.
 
 ## Reading a survivor
 
