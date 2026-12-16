@@ -74,7 +74,7 @@ export function ProductVariantCell({ title, productCount, variants, modelCode }:
             onClick={event => { event.stopPropagation(); press() }}
             onKeyDown={event => { if (isPress(event)) { event.preventDefault(); press() } else moveInTable(event) }}>{group.label}</span> : group.label}</th>{sizes.map(size => {
           const value = group.values.find(entry => entry.label === size)
-          if (!value) return <td key={size} className="rr-none">—</td>
+          if (!value) return <td key={size} className="rr-none"><span className="rr-vt-x">—</span></td>
           const on = value.ids.some(id => counted.has(id))
           return <td key={size} className={value.quantity === 0 ? 'rr-empty' : value.quantity < 5 ? 'rr-low' : undefined}>
             <span className="rr-vt-n" role="button" tabIndex={row === 0 && value === group.values[0] ? 0 : -1} aria-pressed={on} aria-label={`${group.label} ${size}, ${value.quantity} adet${on ? ', sayıldı' : ''}`}

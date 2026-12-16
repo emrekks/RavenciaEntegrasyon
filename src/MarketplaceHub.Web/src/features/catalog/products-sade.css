@@ -216,25 +216,29 @@
    inside it. A counted number is struck through, dimmer and on the green of "done"; it keeps its low / empty hue. On a touch screen a number is 36 px high. */
 @layer features {
   .rr-vt-model { font-weight: 600; }
-  .rr-vt-n, .rr-vt-r, .rr-vt-tot { display: block; justify-self: stretch; margin: -3px -6px; padding: 3px 6px; border-radius: 7px; cursor: pointer; font-weight: inherit; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-  .rr-vt-n:hover, .rr-vt-r:hover, .rr-vt-tot:hover { background: color-mix(in srgb, var(--rr-ink) 8%, transparent); }
+  /* Every ground of the window is a pill: the press area is still the whole cell (the negative margins), but a transparent border of --vgy / --vgl / --vgr, which the
+     padding gives up, keeps the painted ground (background-clip: padding-box) off the lines above and below and off its neighbours; no box changes size. */
+  .rr-vt-n, .rr-vt-r, .rr-vt-tot, .rr-vt-x { --vgy: 2px; --vgl: 1px; --vgr: 1px; display: block; justify-self: stretch; margin: -3px -6px; padding: calc(3px - var(--vgy)) calc(6px - var(--vgr)) calc(3px - var(--vgy)) calc(6px - var(--vgl)); border: solid transparent; border-width: var(--vgy) var(--vgr) var(--vgy) var(--vgl); background-clip: padding-box; border-radius: 8px; cursor: pointer; font-weight: inherit; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .rr-vt-x { cursor: default; }
+  .rr-vt-n:hover, .rr-vt-r:hover, .rr-vt-tot:hover { background-color: color-mix(in srgb, var(--rr-ink) 8%, transparent); }
   /* A row's name and total (one control for the row): pressing either marks or clears the whole row, and the pointer on either lights the row softly. */
-  @media (hover: hover) { :where(.rr-vtab tr:has(.rr-vt-r:hover, .rr-vt-tot:hover)) :is(.rr-vt-n, .rr-vt-r, .rr-vt-tot) { background: color-mix(in srgb, var(--rr-ink) 5%, transparent); } }
-  .rr-vt-n[aria-pressed="true"], .rr-vt-r[data-counted="true"], .rr-vt-tot[data-counted="true"] { color: color-mix(in srgb, currentColor 78%, transparent); background: color-mix(in srgb, var(--rr-ok) 22%, transparent); text-decoration: line-through 1px; }
-  .rr-vt-r[data-counted="mixed"], .rr-vt-tot[data-counted="mixed"] { background: color-mix(in srgb, var(--rr-ok) 10%, transparent); }
-  .rr-vt-r { margin-left: 0; padding-left: 4px; line-height: 19.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (hover: hover) { :where(.rr-vtab tr:has(.rr-vt-r:hover, .rr-vt-tot:hover)) :is(.rr-vt-n, .rr-vt-r, .rr-vt-tot) { background-color: color-mix(in srgb, var(--rr-ink) 5%, transparent); } }
+  .rr-vt-n[aria-pressed="true"], .rr-vt-r[data-counted="true"], .rr-vt-tot[data-counted="true"] { color: color-mix(in srgb, currentColor 78%, transparent); background-color: color-mix(in srgb, var(--rr-ok) 22%, transparent); text-decoration: line-through 1px; }
+  .rr-vt-r[data-counted="mixed"], .rr-vt-tot[data-counted="mixed"] { background-color: color-mix(in srgb, var(--rr-ok) 10%, transparent); }
+  .rr-vt-r { margin-left: 0; padding-left: calc(4px - var(--vgl)); line-height: 19.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* "Toplam", the last column, stands apart behind a thin line (a shadow: the cell borders are reset with !important) and its figures sit flush right under the header. */
   .rr-vtab .rr-vt-sum { box-shadow: -1px 0 0 var(--rr-line); }
   .rr-vtab th.rr-vt-sum > span, .rr-vt-tot { display: block; text-align: right; }
   .rr-vt-tot { font-weight: 700; }
   /* A fully marked row is one green bar: the joins between its pieces are square, a size it lacks ("—") is filled. */
-  :where(.rr-vtab tr:has(> th > .rr-vt-r[data-counted="true"])) .rr-vt-n { border-radius: 0; }
-  .rr-vt-r[data-counted="true"] { border-radius: 7px 0 0 7px; }
-  .rr-vt-tot[data-counted="true"] { border-radius: 0 7px 7px 0; }
-  .rr-vtab tr:has(> th > .rr-vt-r[data-counted="true"]) > td.rr-none { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--rr-ok) 22%, transparent); }
-  .rr-vt-n:focus-visible, .rr-vt-r:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; }
-  @media (max-width: 760px) { .rr-vt-n, .rr-vt-r, .rr-vt-tot { margin-block: -7px; padding-block: 7px; } .rr-vt-n { margin-inline: 0; padding-inline: 0; } .rr-vt-tot, .rr-vtab th.rr-vt-sum > span { margin-inline: 0; padding-inline: 0 6px; } .rr-vt-r { margin-inline: 0 -4px; padding-inline: 4px; max-width: 112px; } .rr-vtab .rr-vt-sum { box-shadow: -1px 0 0 var(--rv-color-border); } }
-  @media (hover: none) { .rr-vt-n, .rr-vt-r, .rr-vt-tot { padding-block: 0; line-height: 36px; } .rr-vt-n { min-width: 36px; } }
+  :where(.rr-vtab tr:has(> th > .rr-vt-r[data-counted="true"])) :is(.rr-vt-n, .rr-vt-x) { --vgl: 0px; --vgr: 0px; border-radius: 0; }
+  .rr-vt-r[data-counted="true"] { --vgr: 0px; border-radius: 8px 0 0 8px; }
+  /* the thin line before "Toplam" is a shadow of that cell, painted over the cell before it: a marked total reaches one pixel left over it, its padding taking the same pixel back */
+  .rr-vt-tot[data-counted="true"] { --vgl: 0px; margin-left: -7px; padding-left: 7px; border-radius: 0 8px 8px 0; }
+  .rr-vtab tr:has(> th > .rr-vt-r[data-counted="true"]) .rr-vt-x { background-color: color-mix(in srgb, var(--rr-ok) 22%, transparent); }
+  .rr-vt-n:focus-visible, .rr-vt-r:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: calc(-2px - var(--vgy)); }
+  @media (max-width: 760px) { .rr-vt-n, .rr-vt-r, .rr-vt-tot, .rr-vt-x { --vgy: 3px; margin-block: -7px; padding-block: calc(7px - var(--vgy)); } .rr-vt-n, .rr-vt-x { margin-inline: 0; padding-inline: 0; } .rr-vt-tot { margin-inline: 0; padding-inline: 0 calc(6px - var(--vgr)); } .rr-vt-tot[data-counted="true"] { margin-left: -1px; padding-left: 1px; } .rr-vtab th.rr-vt-sum > span { margin-inline: 0; padding-inline: 0 6px; } .rr-vt-r { margin-inline: 0 -4px; padding-inline: calc(4px - var(--vgl)) calc(4px - var(--vgr)); max-width: 112px; } .rr-vtab .rr-vt-sum { box-shadow: -1px 0 0 var(--rv-color-border); } }
+  @media (hover: none) { .rr-vt-n, .rr-vt-r, .rr-vt-tot, .rr-vt-x { --vgy: 3px; padding-block: 0; line-height: calc(36px - 2 * var(--vgy)); } .rr-vt-n { min-width: 36px; } }
 }
 /* low-stock popup: closed model cards two to a row, colours that open on their own */
 :is(main .rr.rr-products, .rr-layer) .rr-lowgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; grid-auto-flow: dense; align-items: start; }
