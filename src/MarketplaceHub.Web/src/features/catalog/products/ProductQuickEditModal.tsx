@@ -185,14 +185,10 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
         : [{ id: `${channel.connectionId}:sale`, label: `${channel.name} Fiyatı`, kind: 'draftChannel', columnId: channel.connectionId, field: 'sale' }])]
     : [
       ...(showStockColumn ? [{ id: 'stock', label: 'Stok', kind: 'stock', field: 'stock' } as ValueTab] : []),
-      ...(showPriceColumns ? priceColumns.flatMap((column): ValueTab[] => {
-        const name = column.id === PANEL_PRICE_CHOICE ? 'Panel' : column.label
-        return column.takesListPrice
-          ? [{ id: `${column.id}:sale`, label: `${name} Satış Fiyatı`, kind: 'price', columnId: column.id, field: 'sale' }, { id: `${column.id}:list`, label: `${name} Liste Fiyatı`, kind: 'price', columnId: column.id, field: 'list' }, { id: `${column.id}:both`, label: `${name} Satış ve Liste Fiyatı`, kind: 'price', columnId: column.id, field: 'both' }]
-          : [{ id: `${column.id}:sale`, label: `${name} Fiyatı`, kind: 'price', columnId: column.id, field: 'sale' }]
-      }) : [])
+      // One value a marketplace: the one taking a list price shows both prices in every cell (Satış and Liste), the others one box.
+      ...(showPriceColumns ? priceColumns.map((column): ValueTab => ({ id: `${column.id}:${column.takesListPrice ? 'both' : 'sale'}`, label: `${column.id === PANEL_PRICE_CHOICE ? 'Panel' : column.label} Fiyatı`, kind: 'price', columnId: column.id, field: column.takesListPrice ? 'both' : 'sale' })) : [])
     ]
-  const [activeTabId, setActiveTabId] = useState(mode === 'price' ? `${PANEL_PRICE_CHOICE}:sale` : '')
+  const [activeTabId, setActiveTabId] = useState(mode === 'price' ? `${PANEL_PRICE_CHOICE}:both` : '')
   const activeTab = valueTabs.find(item => item.id === activeTabId) ?? valueTabs[0]
   // What is typed in step 2 is kept per value: switching the value never loses it, and Uygula applies the shown value's only
   // (the editor's window has one set, applied together). A dot on the value list marks the values holding a typed amount.
@@ -506,16 +502,8 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       }
       return rows
     }
-    const out: PanelSelectOption[] = []
-    for (const tab of valueTabs) {
-      if (tab.kind === 'stock') { out.push({ value: tab.id, text: tab.label, label: <span className="rr-mx-opt">{tab.label}{dot(tab)}</span> }); continue }
-      const column = priceColumns.find(candidate => candidate.id === tab.columnId)
-      const name = column?.id === PANEL_PRICE_CHOICE ? 'Panel' : column?.label ?? ''
-      if (!out.some(option => option.value === `__group:${tab.columnId}`)) out.push({ value: `__group:${tab.columnId}`, text: name, label: <span className="rr-mx-group">{column && column.id !== PANEL_PRICE_CHOICE && <PlatformSquareMark code={channelCodeOf(column.id)} name={name} size="sm" />}{name}</span> })
-      const short = tab.field === 'list' ? 'Liste Fiyatı' : tab.field === 'both' ? 'Satış ve Liste Fiyatı' : column?.takesListPrice ? 'Satış Fiyatı' : 'Fiyatı'
-      out.push({ value: tab.id, text: `${name} ${short}`, label: <span className="rr-mx-opt rr-mx-sub">{short}{dot(tab)}</span> })
-    }
-    return out
+    // One flat list: Stok, then one row a marketplace (its logo before its name), the panel first.
+    return valueTabs.map((tab): PanelSelectOption => ({ value: tab.id, text: tab.label, label: <span className="rr-mx-opt">{tab.kind === 'price' && tab.columnId !== PANEL_PRICE_CHOICE && <PlatformSquareMark code={channelCodeOf(tab.columnId)} name={tab.label} size="sm" />}{tab.label}{dot(tab)}</span> }))
   })()
   // The window is as wide as its sizes need (all on one line), never wider than the screen less 32 px.
   const barcodeChars = Math.max(0, ...variants.map(item => (item.variant.barcode ?? '').length))

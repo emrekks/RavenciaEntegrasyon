@@ -403,6 +403,43 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
     expect(document.body.textContent).toContain('liste fiyatı satış fiyatından küçük olamaz')
   })
 
+  // One value a marketplace (no Satış / Liste split): an empty price box keeps that price, whatever the İşlem (what the old "Satış Fiyatı" value sent).
+  describe('an empty price box keeps its price (one Fiyat value)', () => {
+    const again = async () => { sent.length = 0; await act(async () => root.unmount()); await render('price', [], [priced]) }
+    const names = (...sides: Array<'satış' | 'liste'>) => sides.map(side => box('SKU-1', side).closest('label')?.textContent?.slice(0, 5).trim())
+    it('opens on the panel price with two named boxes a cell and no Satış / Liste choice in the list', async () => {
+      await render('price', [], [priced]); expect(valueTrigger().textContent).toContain('Panel Fiyatı')
+      expect(names('satış', 'liste')).toEqual(['Satış', 'Liste'])
+      await act(async () => { valueTrigger().click() })
+      expect(Array.from(document.body.querySelectorAll('[role="option"]')).some(option => /Satış|Liste/.test(option.textContent ?? ''))).toBe(false)
+    })
+    it('a sale price typed in a cell, or Değeri Yaz with one box, leaves the other price as saved', async () => {
+      await render('price', [], [priced])
+      await type(box('SKU-1', 'satış'), '460'); await saveAll()
+      expect(panelWrites()).toEqual([['/variants/v1/default-prices', 500, 460]])
+      await again(); await type(stepField('Satış Fiyatı (₺)'), '480'); await apply(); await saveAll()
+      expect(panelWrites()).toEqual([['/variants/v1/default-prices', 500, 480], ['/variants/v2/default-prices', 520, 480]])
+      await again(); await type(stepField('Liste Fiyatı (₺)'), '900'); await apply(); await saveAll()
+      expect(panelWrites()).toEqual([['/variants/v1/default-prices', 900, 450], ['/variants/v2/default-prices', 900, 470]])
+    })
+    it('Yüzde Artır and Tutar Artır with one box move only that price', async () => {
+      await render('price', [], [priced]); await operation('Yüzde Artır')
+      await type(stepField('Satış Fiyatı (%)'), '10'); await apply(); await saveAll()
+      expect(panelWrites()).toEqual([['/variants/v1/default-prices', 500, 495], ['/variants/v2/default-prices', 520, 517]])
+      await again(); await operation('Tutar Artır (₺)'); await type(stepField('Liste Fiyatı (₺)'), '100'); await apply(); await saveAll()
+      expect(panelWrites()).toEqual([['/variants/v1/default-prices', 600, 450], ['/variants/v2/default-prices', 620, 470]])
+    })
+    it('a sale above the list price, or a list under the sale price, is refused with the way to move both', async () => {
+      await render('price', [], [priced]); await type(stepField('Satış Fiyatı (₺)'), '600'); await apply()
+      const notice = () => document.body.querySelector('.rr-m-foot .rv-draftbar-l1')!.textContent!
+      expect(notice()).toContain('liste fiyatı satış fiyatından küçük olamaz')
+      expect(notice()).toContain('Satış ve Liste Fiyatı kutularını birlikte doldurun; boş bıraktığınız fiyat değişmez.')
+      await type(stepField('Satış Fiyatı (₺)'), ''); await type(stepField('Liste Fiyatı (₺)'), '400'); await apply()
+      expect(notice()).toContain('liste fiyatı satış fiyatından küçük olamaz')
+      expect([box('SKU-1', 'satış').value, box('SKU-1', 'liste').value, sent.length]).toEqual(['450,00', '500,00', 0])
+    })
+  })
+
   it('Yüzde Artır moves each selected variant from its own price, keeping their difference', async () => {
     await render('price', [], [priced])
     await pickValue('Panel', 'Satış')
@@ -451,8 +488,8 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
     await apply()
     const notice = document.body.querySelector('.rr-m-foot .rv-draftbar-l1')!.textContent!
     expect(notice).toContain('liste fiyatı satış fiyatından küçük olamaz')
-    expect(notice.match(/Satış ve Liste Fiyatı/g)).toHaveLength(1)
-    expect(notice).toContain('Liste fiyatı da değişsin istiyorsanız Değer olarak “Satış ve Liste Fiyatı”nı seçin.')
+    expect(notice).toContain('Satış ve Liste Fiyatı kutularını birlikte doldurun; boş bıraktığınız fiyat değişmez.')
+    expect(notice).not.toContain('Değer olarak')
   })
 
   it('Tutar Azalt refuses a cell whose price would reach zero; the others still get theirs', async () => {

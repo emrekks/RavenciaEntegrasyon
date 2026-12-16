@@ -7,7 +7,7 @@ const modal = '.rr-modal.rr-qe-modal'
 /** In the open window: picks the panel's "Satış ve Liste Fiyatı". */
 export async function pickBothPrices(page) {
   await page.locator(`${modal} .rr-mx-pickfld .pm-trigger`).click()
-  await page.locator('.pm-pop [role="option"]', { hasText: 'Satış ve Liste Fiyatı' }).first().click()
+  await page.locator('.pm-pop [role="option"]', { hasText: 'Panel Fiyatı' }).first().click()
   await page.locator(`${modal} .rr-cr-body .rr-mx-pair`).first().waitFor()
 }
 
@@ -58,7 +58,7 @@ export function measureBothPrices() {
     }
     for (const input of inputs) { heights.add(round(box(input).height)); widths.add(round(box(input).width)) }
     if (inputs.length === 2 && box(inputs[1]).top < box(inputs[0]).bottom - 0.5) found.push('iki kutu üst üste biniyor')
-    if (!phone && box(pair).width > 88.5) found.push(`çift ${box(pair).width.toFixed(1)} px: 88 px sütunu aşıyor`)
+    for (const input of inputs) if (!phone && box(input).width > 88.5) found.push(`kutu ${box(input).width.toFixed(1)} px: 88 px sütunu aşıyor`)
   }
   for (const height of heights) if (Math.abs(height - 36) > 0.5) found.push(`kutu yüksekliği ${height} px (36 olmalı)`)
   // Every row one height; on a wide screen a cell's left edge is its size heading's left edge.
@@ -78,7 +78,7 @@ export function measureBothPrices() {
     if (new Set(rowHeights).size > 1) found.push(`renk satırları eşit yükseklikte değil (${[...new Set(rowHeights)].join(', ')})`)
   }
   const band = [...modal.querySelectorAll('.rr-cr-band')].map(item => item.textContent.trim()).join(' | ')
-  if ((modal.textContent.match(/Satış \/ Liste Fiyatı \(₺\)/g) ?? []).length !== 1) found.push(`başlık "Satış / Liste Fiyatı (₺)" bir kez yazmıyor: ${band}`)
+  if ((modal.textContent.match(/Satış ve Liste Fiyatı \(₺\)/g) ?? []).length !== 1) found.push(`başlık "Satış ve Liste Fiyatı (₺)" bir kez yazmıyor: ${band}`)
   const body = modal.querySelector('.rr-m-body'); const list = modal.querySelector('.rr-cr-list')
   const overflow = { modal: modal.scrollWidth - modal.clientWidth, body: body.scrollWidth - body.clientWidth, page: document.documentElement.scrollWidth - innerWidth, modalRight: round(box(modal).right - innerWidth) }
   if (overflow.modal > 0 || overflow.body > 0 || overflow.page > 0 || overflow.modalRight > 0.5) found.push(`yatay taşma: pencere ${overflow.modal}, gövde ${overflow.body}, sayfa ${overflow.page} px`)

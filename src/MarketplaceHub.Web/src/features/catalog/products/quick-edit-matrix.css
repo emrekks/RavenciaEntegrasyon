@@ -39,9 +39,20 @@
 :is(main .rr.rr-products, .rr-layer) .rr-mx-pair { display: grid; gap: 4px; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-in { width: 88px; height: 36px; min-height: 0; padding: 0 8px; box-shadow: none; text-align: right; font-variant-numeric: tabular-nums; }
 /* A box holding an unsaved value: a calm 1 px accent border on the input only (the shared 2 px ring is dropped above), inside the cell shape. */
-:is(main .rr.rr-products, .rr-layer) .rr-cr-pair .rr-mx-box.rr-draft > .rr-mx-in, :is(main .rr.rr-products, .rr-layer) .rr-cr-pair .rr-mx-box.rr-mx-pair > .rr-mx-in.rr-mx-changed { border-color: var(--rv-color-accent, #7c5cff); }
+:is(main .rr.rr-products, .rr-layer) .rr-cr-pair .rr-mx-box.rr-draft > .rr-mx-in, :is(main .rr.rr-products, .rr-layer) .rr-cr-pair .rr-mx-box.rr-mx-pair .rr-mx-in.rr-mx-changed { border-color: var(--rv-color-accent, #7c5cff); }
 /* A refused value is red, changed or not (the second selector outweighs the changed mark above). */
-:is(main .rr.rr-products, .rr-layer) .rr-cr .rr-in[aria-invalid="true"], :is(main .rr.rr-products, .rr-layer) .rr-cr .rr-cr-pair .rr-mx-box > .rr-in.rr-num.rr-mx-in[aria-invalid="true"] { border-color: var(--rr-bad); }
+:is(main .rr.rr-products, .rr-layer) .rr-cr .rr-in[aria-invalid="true"], :is(main .rr.rr-products, .rr-layer) .rr-cr .rr-cr-pair .rr-mx-box .rr-in.rr-num.rr-mx-in[aria-invalid="true"] { border-color: var(--rr-bad); }
+/* Both prices: the cell's first line holds the tick and size (the header's column) and the barcode at the right; under it each price is named
+   beside its box ("Satış", then "Liste"). A barcode too long for the line drops under the boxes in every cell (.rr-cr-bcbelow). */
+:is(main .rr.rr-products, .rr-layer) .rr-cr-pair:has(> .rr-mx-pair) { grid-template-areas: "size bc" "pair pair"; row-gap: 2px; padding-block: 3px; margin-block: -4px; }
+:is(main .rr.rr-products, .rr-layer) .rr-cr-bcbelow .rr-cr-pair:has(> .rr-mx-pair) { grid-template-areas: "size ." "pair pair" "bc bc"; }
+:is(main .rr.rr-products, .rr-layer) .rr-cr-pair > .rr-mx-pair { grid-area: pair; }
+:is(main .rr.rr-products, .rr-layer) .rr-cr-pair:has(> .rr-mx-pair) > .rr-cr-size { grid-area: size; height: 16px; }
+:is(main .rr.rr-products, .rr-layer) .rr-cr-pair > .rr-mx-pair { gap: 2px; }
+:is(main .rr.rr-products, .rr-layer) .rr-cr-pair:has(> .rr-mx-pair) > .rr-cr-bc { grid-area: bc; margin: 0; padding: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; }
+:is(main .rr.rr-products, .rr-layer) .rr-cr-bcbelow .rr-cr-pair:has(> .rr-mx-pair) > .rr-cr-bc { margin-top: -2px; text-align: left; }
+:is(main .rr.rr-products, .rr-layer) .rr-mx-line { display: grid; grid-template-columns: calc(var(--cr-label, 30px) + 22px) minmax(0, 1fr); gap: 6px; align-items: center; }
+:is(main .rr.rr-products, .rr-layer) .rr-mx-name { justify-self: end; color: var(--rr-ink); font-size: 12px; font-weight: 500; line-height: 16px; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-follow { display: block; width: 88px; color: var(--rr-subtle); line-height: 36px; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {
   :is(main .rr.rr-products, .rr-layer) .rr-mx-pickfld { flex: 1 1 100%; }
@@ -133,6 +144,16 @@
   :is(main .rr.rr-products, .rr-layer) .rr-cr-pair.rr-on .rr-mx-in { border-color: var(--rr-primary); }
   :is(main .rr.rr-products, .rr-layer) .rr-mx-box { width: 100%; }
   :is(main .rr.rr-products, .rr-layer) .rr-mx-in { width: 100%; height: 36px; padding: 0 8px 0 44px; font-size: 16px; font-weight: 600; text-align: right; }
+  /* Both prices on a phone: the tick and size are the first line (a small pill), each price a named line, nothing overlaps the boxes. */
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair:has(> .rr-mx-pair) { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto; row-gap: 2px; align-items: center; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair:has(> .rr-mx-pair) > .rr-cr-size { align-self: center; width: auto; height: 20px; padding: 0 8px; border: 0; border-radius: 7px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair:has(> .rr-mx-pair) > .rr-cr-bc { grid-area: bc; padding: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair:has(> .rr-mx-pair) > .rr-cr-size { grid-area: size; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair:has(> .rr-mx-pair) > .rr-mx-pair { grid-area: pair; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair:has(> .rr-mx-pair) { grid-template-areas: "size bc" "pair pair"; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-bcbelow .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair:has(> .rr-mx-pair) { grid-template-areas: "size ." "pair pair" "bc bc"; }
+  :is(main .rr.rr-products, .rr-layer) .rr-mx-line { grid-template-columns: 34px minmax(0, 1fr); gap: 4px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-mx-pair .rr-mx-in, :is(main .rr.rr-products, .rr-layer) .rr-mx-pair .rr-mx-follow { padding: 0 8px; }
   :is(main .rr.rr-products, .rr-layer) .rr-mx-follow { width: 100%; padding: 0 8px 0 44px; color: var(--rr-subtle); background: var(--rr-soft); border: 1px solid var(--rr-line); border-radius: 7px; font-size: 16px; line-height: 34px; }
   /* Head: value band as a small title, then one line of pills. */
   :is(main .rr.rr-products, .rr-layer) .rr-cr-band { min-height: 28px; padding: 0 2px; background: none; }

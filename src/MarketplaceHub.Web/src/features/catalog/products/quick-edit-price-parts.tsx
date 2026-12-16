@@ -44,14 +44,14 @@ const labels: Record<ValueKind, { heading: string; title: string }> = {
   cost: { heading: 'Maliyet (₺)', title: 'Maliyeti Düzenle' },
   list: { heading: 'Liste Fiyatı (₺)', title: 'Liste Fiyatını Düzenle' },
   sale: { heading: 'Satış Fiyatı (₺)', title: 'Satış Fiyatını Düzenle' },
-  both: { heading: 'Satış / Liste Fiyatı (₺)', title: 'Satış ve Liste Fiyatını Düzenle' },
+  both: { heading: 'Satış ve Liste Fiyatı (₺)', title: 'Satış ve Liste Fiyatını Düzenle' },
 }
 export const valueLabels = (kind: ValueKind) => labels[kind]
 
-// A sale price refused for passing the list price, in the Satış Fiyatı value: one line saying how to move both.
+// A sale price refused for passing the list price: one line saying how to move both (an empty box keeps its price).
 export const listPassHint = (field: string | undefined, takesListPrice: boolean, failures: ReadonlyArray<{ message: string }>) =>
-  field === 'sale' && takesListPrice && failures.some(failure => failure.message.includes('liste fiyatı satış fiyatından küçük olamaz'))
-    ? ' Liste fiyatı da değişsin istiyorsanız Değer olarak “Satış ve Liste Fiyatı”nı seçin.' : ''
+  field === 'both' && takesListPrice && failures.some(failure => failure.message.includes('liste fiyatı satış fiyatından küçük olamaz'))
+    ? ' Satış ve Liste Fiyatı kutularını birlikte doldurun; boş bıraktığınız fiyat değişmez.' : ''
 
 type FieldRenderer = (label: string, value: string, set: (value: string) => void, className?: string) => ReactNode
 // Step 2's price fields. Outside the product editor a price is written as typed (Değeri Yaz) or moved by a percent or an
@@ -91,6 +91,7 @@ export function AdjustNotes({ operation, sale, list, takesListPrice, columnId, i
   return <>{adjustmentWarnings(adjust.operation, adjust.by, prices).map(text => <div key={text} className="rv-draftbar-warn" role="alert">{text}</div>)}</>
 }
 
+const sideName = (field: PriceSide) => field === 'list' ? 'Liste' : 'Satış'
 // One price cell: the read-only price of a marketplace that follows the panel (follow), else the box (or, for both prices,
 // the sale box above the list box; Tab, Enter and the arrow keys go sale, list, then the next cell, see QuickEditColorRows). A box holding a
 // draft carries the purple frame: of the two prices only the one that changed (rr-mx-changed), each on its own; Escape puts
@@ -105,7 +106,7 @@ export function QuickPriceCell({ fields, where, identity, name, follow, original
   if (follow) {
     const shown = (field: PriceSide) => { const value = follow.value(field); return value != null ? formatPriceField(value) : '—' }
     return pair
-      ? <span className="rr-mx-pair" title={follow.title}>{fields.map(field => <span key={field} className="rr-mx-follow">{shown(field)}</span>)}</span>
+      ? <span className="rr-mx-pair" title={follow.title}>{fields.map(field => <span key={field} className="rr-mx-line"><span className="rr-mx-name">{sideName(field)}</span><span className="rr-mx-follow">{shown(field)}</span></span>)}</span>
       : <span className="rr-mx-follow" title={follow.title}>{shown(fields[0])}</span>
   }
   const current = draftPair ?? original
@@ -113,9 +114,12 @@ export function QuickPriceCell({ fields, where, identity, name, follow, original
   const fallbackNote = 'Kayıtlı panel fiyatı yok; ürün düzenleyicideki gibi ilk aktif kanal fiyatı gösteriliyor. Değiştirirseniz panel fiyatı olarak kaydedilir.'
   const title = (field: PriceSide) => error || blocked
     || (drafted(field) ? `Kaydedilmedi · kayıtlı ${pair ? (field === 'list' ? 'liste ' : 'satış ') : ''}fiyat: ${original[field] || '—'} · ${identity}` : fallback ? fallbackNote : identity)
-  return <span className={`rr-mx-box${pair ? ' rr-mx-pair' : fields.some(drafted) ? ' rr-draft' : ''}`}>{fields.map((field, index) =>
+  const box = (field: PriceSide, index: number) =>
     <QuickPriceInput key={field} {...where} data-ms={pair ? index : undefined} className={`rr-in rr-num rr-mx-in${pair && drafted(field) ? ' rr-mx-changed' : ''}`} aria-invalid={error ? true : undefined} title={title(field)} disabled={!!blocked}
       placeholder={field === 'list' ? 'Liste' : 'Satış'} aria-label={`${name} ${field === 'list' ? 'liste' : 'satış'} fiyatı`} value={current[field]}
       onValue={value => onValue({ ...current, [field]: value })}
-      onKeyDown={event => { if (event.key === 'Escape' && draftPair !== undefined) { event.preventDefault(); onRevert() } }} />)}</span>
+      onKeyDown={event => { if (event.key === 'Escape' && draftPair !== undefined) { event.preventDefault(); onRevert() } }} />
+  // Both prices: each box is named beside it (Satış above, Liste below), the name a label of its box.
+  return <span className={`rr-mx-box${pair ? ' rr-mx-pair' : fields.some(drafted) ? ' rr-draft' : ''}`}>{fields.map((field, index) => pair
+    ? <label key={field} className="rr-mx-line"><span className="rr-mx-name">{sideName(field)}</span>{box(field, index)}</label> : box(field, index))}</span>
 }

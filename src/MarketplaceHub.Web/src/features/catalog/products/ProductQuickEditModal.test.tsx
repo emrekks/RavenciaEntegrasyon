@@ -248,36 +248,30 @@ describe('ProductQuickEditModal price mode tabs', () => {
     })
   }
 
-  it('offers every value in one list grouped by marketplace, the window starting on the panel sale price', async () => {
+  it('offers one flat list, a row a marketplace (no headings, no Satış/Liste split), the window starting on the panel price', async () => {
     await renderPrices()
-    expect(valueTrigger().textContent).toContain('Panel Satış Fiyatı')
+    expect(valueTrigger().textContent).toContain('Panel Fiyatı')
     expect(document.body.querySelector('[role="tab"], .rr-mx-tablist')).toBeNull()
     await act(async () => { valueTrigger().click() })
-    const headings = Array.from(document.body.querySelectorAll('.pm-pop > .rr-opt-group')).map(item => item.textContent)
-    expect(headings).toEqual(expect.arrayContaining(['Panel', 'Trendyol', 'N11']))
-    // A heading is not an option: no circle, no option role, so the arrow keys skip it.
-    expect(document.body.querySelector('.pm-pop > .rr-opt-group .rr-radio')).toBeNull()
-    expect(document.body.querySelector('.pm-pop > .rr-opt-group[role="option"], .pm-pop > button.rr-opt-group')).toBeNull()
+    expect(document.body.querySelector('.pm-pop > .rr-opt-group')).toBeNull()
     const texts = valueOptions().map(option => option.textContent)
     expect(texts[0]).toBe('Stok')
-    expect(texts).not.toContain('Panel')
-    expect(texts).toContain('Liste Fiyatı')
-    // One box per variant, whatever the value.
-    expect(document.body.querySelectorAll('.rr-cr-row input.rr-mx-in')).toHaveLength(4)
+    expect(texts).toContain('Panel Fiyatı')
+    expect(texts.slice(1).every(text => text.endsWith('Fiyatı'))).toBe(true)
+    expect(texts.some(text => /Satış|Liste/.test(text))).toBe(false)
+    // A marketplace that takes a list price shows both prices in every cell: two named boxes a variant.
+    expect(document.body.querySelectorAll('.rr-cr-row input.rr-mx-in')).toHaveLength(8)
+    expect(Array.from(document.body.querySelectorAll('.rr-cr-row .rr-mx-name')).slice(0, 2).map(item => item.textContent)).toEqual(['Satış', 'Liste'])
   })
 
   it('names the value in a band above the sizes and in step 2, and both follow the picked value', async () => {
     await renderPrices()
     const band = () => document.body.querySelector('.rr-cr-band')?.textContent
-    expect(band()).toBe('Satış Fiyatı (₺)')
-    expect(document.body.textContent).toContain('Satış Fiyatını Düzenle')
-    await pickValue('Panel', 'Liste')
-    expect(band()).toBe('Liste Fiyatı (₺)')
-    expect(document.body.textContent).toContain('Liste Fiyatını Düzenle')
-    expect(document.body.querySelector('.rr-qe-applyrow input[aria-label="Liste Fiyatı (₺)"]')).not.toBeNull()
-    expect(document.body.querySelector('.rr-qe-applyrow input[aria-label="Satış Fiyatı (₺)"]')).toBeNull()
-    await pickValue('Trendyol', 'Satış')
-    expect(band()).toBe('Trendyol · Satış Fiyatı (₺)')
+    expect(band()).toBe('Satış ve Liste Fiyatı (₺)')
+    expect(document.body.textContent).toContain('Satış ve Liste Fiyatını Düzenle')
+    expect(Array.from(document.body.querySelectorAll('.rr-qe-applyrow input.rr-in')).map(input => input.getAttribute('aria-label'))).toEqual(['Satış Fiyatı (₺)', 'Liste Fiyatı (₺)'])
+    await pickValue('Trendyol')
+    expect(band()).toBe('Trendyol · Satış ve Liste Fiyatı (₺)')
     await pickValue('Stok')
     expect(band()).toBe('Stok (Adet)')
   })
@@ -286,21 +280,21 @@ describe('ProductQuickEditModal price mode tabs', () => {
     await renderPrices()
     const amount = () => document.body.querySelector<HTMLInputElement>('.rr-qe-applyrow input[aria-label="Satış Fiyatı (₺)"]')!
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(amount(), '150'); amount().dispatchEvent(new Event('input', { bubbles: true })) })
-    await pickValue('Panel', 'Liste')
-    expect(document.body.querySelector<HTMLInputElement>('.rr-qe-applyrow input[aria-label="Liste Fiyatı (₺)"]')!.value).toBe('')
+    await pickValue('Trendyol')
+    expect(amount().value).toBe('')
     await act(async () => { valueTrigger().click() })
     expect(Array.from(document.body.querySelectorAll('.pm-pop .rr-mx-dot')).length).toBeGreaterThan(0)
     await act(async () => { document.body.querySelector<HTMLElement>('.pm-pop [role="option"]')!.click() })
-    await pickValue('Panel', 'Satış')
+    await pickValue('Panel')
     expect(amount().value).toBe('150')
   })
 
   it('puts the Özel Fiyat switch beside a marketplace value only', async () => {
     await renderPrices()
     expect(document.body.querySelector('.rr-mx-tabs input[role="switch"]')).toBeNull()
-    await pickValue('Trendyol', 'Satış')
+    await pickValue('Trendyol')
     expect(document.body.querySelector('.rr-mx-tabs input[role="switch"]')?.getAttribute('aria-label')).toBe('Trendyol özel fiyat')
-    await pickValue('N11', 'Satış')
+    await pickValue('N11')
     expect(document.body.querySelector('.rr-mx-tabs input[role="switch"]')?.getAttribute('aria-label')).toBe('N11 özel fiyat')
   })
 
@@ -308,7 +302,7 @@ describe('ProductQuickEditModal price mode tabs', () => {
     await render()
     expect(valueTrigger().textContent).toContain('Stok')
     await act(async () => { valueTrigger().click() })
-    expect(Array.from(document.body.querySelectorAll('.pm-pop > .rr-opt-group')).some(item => item.textContent === 'Panel')).toBe(true)
+    expect(valueOptions().map(option => option.textContent)).toContain('Panel Fiyatı')
   })
 })
 

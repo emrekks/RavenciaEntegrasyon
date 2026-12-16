@@ -112,7 +112,11 @@ export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, barco
   const layout = colorRowsLayout(rows, sizes, barcodeChars)
   // The full width of a row (colour column + all size columns + gaps + paddings): the list scrolls sideways when the window is narrower.
   const totalPx = layout.colorPx + 12 + 16 + columnCount * layout.cellPx + Math.max(0, columnCount - 1) * 16 + 14
-  return <div className="rr-cr" style={{ '--cr-color': `${layout.colorPx}px`, '--cr-label': `${layout.labelPx}px`, '--cr-cell': `${layout.cellPx}px`, '--cr-n': columnCount, '--cr-total': `${totalPx}px` } as CSSProperties}>
+  // A barcode that fits beside the size (the 88 px box column) sits in the cell's first line in every cell; a longer one drops under the boxes in all.
+  const barcodeBelow = barcodeChars * 6.2 > 88
+  return <div className={`rr-cr${barcodeBelow ? ' rr-cr-bcbelow' : ''}`} style={{
+    '--cr-color': `${layout.colorPx}px`, '--cr-label': `${layout.labelPx}px`, '--cr-cell': `${layout.cellPx}px`, '--cr-n': columnCount, '--cr-total': `${totalPx}px`
+  } as CSSProperties}>
     <div className="rr-cr-picker">
     {head}
     </div>
