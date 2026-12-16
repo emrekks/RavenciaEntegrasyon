@@ -22,10 +22,10 @@
 :root:root:root body .variant-bulk-modes > button { height: 32px; min-height: 0; font-size: 12.5px; font-weight: 500; }
 
 /* Ürünler list: Platform Durumu is wide enough for its six marks on one line (a 16 % column was 170 px for 186 px of
-   icons at 1280 px), taking the width from the product column. */
+   icons at 1280 px), taking the width from the product column. On the page a part is a length (--rr-ptbl-part, products-sade.css), elsewhere 1 %. */
 @media (min-width: 1025px) {
-  :root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-pd { width: 25%; }
-  :root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-pl { width: 18%; }
+  :root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-pd { width: calc(var(--rr-ptbl-part, 1%) * 25); }
+  :root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-pl { width: calc(var(--rr-ptbl-part, 1%) * 18); }
   :root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-pmarks { flex-wrap: nowrap; }
 }
 

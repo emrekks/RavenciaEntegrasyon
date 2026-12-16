@@ -136,6 +136,46 @@ export function priceChangeText(summary: PriceChangeSummary): string {
   return parts.join(' · ')
 }
 
+// The same line counts the stock (owner, 16 Dec 2026): a row's "Gönderilecek" against its "Son Gönderilen". A line counts
+// per marketplace, as a price does. A stock the marketplace never confirmed ("hiç gönderilmedi") is a first stock, as a
+// price never confirmed is a first price; a line sent before whose quantity is not on record is unknown: it is neither a
+// change nor a first stock and is left out of the text. A line that does not go, or goes with its price alone
+// (quantity null), has no stock to compare. Text only: nothing here decides what is sent.
+export type StockChange = 'none' | 'first' | 'unknown' | 'same' | 'changed'
+export type StockedRow = Pick<StockResendRow, 'state' | 'quantity' | 'lastSentQuantity' | 'lastSentAt'>
+export function rowStockChange(row: StockedRow): StockChange {
+  if (row.state !== 'SEND' || row.quantity == null) return 'none'
+  if (row.lastSentQuantity == null) return row.lastSentAt ? 'unknown' : 'first'
+  return row.quantity === row.lastSentQuantity ? 'same' : 'changed'
+}
+
+export type StockChangeSummary = { stocked: number; changed: number; first: number }
+export function stockChangeSummary(connections: readonly StockResendConnection[]): StockChangeSummary {
+  const summary = { stocked: 0, changed: 0, first: 0 }
+  const rows = connections.flatMap(connection => [...connection.variants, ...(connection.rideAlong ?? []).flatMap(card => card.variants)])
+  for (const row of rows) {
+    const change = rowStockChange(row)
+    if (change === 'none') continue
+    summary.stocked += 1
+    if (change === 'changed') summary.changed += 1
+    if (change === 'first') summary.first += 1
+  }
+  return summary
+}
+
+/** "12 satırda stok değişiyor · 3 ilk stok"; empty when no line carries a stock. */
+export function stockChangeText(summary: StockChangeSummary): string {
+  if (!summary.stocked) return ''
+  const parts = [summary.changed ? `${count(summary.changed)} satırda stok değişiyor` : 'Değişen stok yok']
+  if (summary.first) parts.push(`${count(summary.first)} ilk stok`)
+  return parts.join(' · ')
+}
+
+/** The one line above Gönder: the stock part, then the price part when the price goes too (prices null on Stok). */
+export function sendChangeText(stock: StockChangeSummary, prices: PriceChangeSummary | null): string {
+  return [stockChangeText(stock), prices ? priceChangeText(prices) : ''].filter(Boolean).join(' · ')
+}
+
 // The marketplaces the window sends to: the eligible ones with something to send that the owner left ticked.
 export const chosenConnections = (preview: StockResendPreview, excluded: ReadonlySet<string>) => sendableConnections(preview).filter(connection => !excluded.has(connection.connectionId))
 
