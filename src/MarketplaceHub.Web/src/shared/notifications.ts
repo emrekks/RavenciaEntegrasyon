@@ -202,7 +202,8 @@ const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, 
  * only then its oldest unread ones, so an entry nobody has seen is not dropped while a read one stays.
  */
 export function capNotificationHistory(history: AppNotification[]) {
-  const kindOf = (notification: AppNotification) => serverNoticePrefixes.find(prefix => notification.id.startsWith(prefix)) ?? ''
+  // The job alerts of stopped invoices (JobFailureAlertPolicy.InvoiceKeyPart) are one per invoice: a kind of their own, so they push no other job's out.
+  const kindOf = (notification: AppNotification) => /^job-alert:\d{8}:invoice:/u.test(notification.id) ? 'job-alert-invoice' : serverNoticePrefixes.find(prefix => notification.id.startsWith(prefix)) ?? ''
   const byKind = new Map<string, AppNotification[]>()
   for (const notification of history) byKind.set(kindOf(notification), [...(byKind.get(kindOf(notification)) ?? []), notification])
   const dropped = new Set<AppNotification>()

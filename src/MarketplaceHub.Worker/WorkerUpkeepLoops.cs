@@ -233,7 +233,7 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
         }, exception => logger.LogError(exception, "External effect sweep failed"), stoppingToken, "external-effect-sweep");
 
     // Queue phase 1A, item 4: every minute the jobs that stopped (DEAD, MANUAL_REVIEW, BLOCKED for a day) raise one bell
-    // notification per connection, job type, error code and day (and per invoice for a submission or status read; JobFailureAlerts), at most 30 a tenant and day plus one
+    // notification per connection, job type, error code and day (and per invoice for a submission or status read; JobFailureAlerts), at most 30 a tenant and day (10 more of invoices) plus one
     // summary. Worker:JobFailureAlerts:Enabled (appsettings.json, true) false stops it, read at worker start, so turning it
     // off is a release (docs/RUNBOOK-GERI-ALMA.md); Worker:JobFailureAlerts:LookbackMinutes (360, 10..1440) is how far back a
     // pass looks, so a worker that was down catches up.

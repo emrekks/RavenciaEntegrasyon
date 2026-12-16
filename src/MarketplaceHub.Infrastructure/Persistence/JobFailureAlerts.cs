@@ -42,7 +42,8 @@ public static class JobFailureAlerts
         if (open.Length == 0) return 0;
         string[] invoiceJobTypes = [InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile, InvoicingJobTypes.InvoiceDocumentFetch, InvoicingJobTypes.MarketplaceDelivery];
         // Review of 27 Nov 2026 (O2): the filters and the one-per-key reduction run in the database, newest first, before the
-        // limit; a bulk run of superseded or pre-send-blocked jobs can no longer fill the pass and hide a new failure.
+        // limit; a bulk run of superseded or pre-send-blocked jobs can no longer fill the pass and hide a new failure. The invoices'
+        // rows, one each, come after the others for the same reason.
         // One row per tenant, connection, job type, error code and Istanbul day of the alert (the key), the latest job naming it; a
         // submission or a status read of an invoice: one row per invoice too (JobFailureAlertPolicy.PerInvoiceJobTypes).
         var perInvoice = JobFailureAlertPolicy.PerInvoiceJobTypes.ToArray();
@@ -61,7 +62,7 @@ public static class JobFailureAlerts
                         AND n."Severity" = ANY({openSeverities}) AND n."CreatedAt" >= job."CreatedAt"
                         AND starts_with(n."ClientKey", {InvoiceProblemNoticePolicy.KeyPrefix} || replace(job."PayloadJson"::jsonb ->> 'invoiceId', '-', '') || ':')))
                 ORDER BY job."TenantId", job."ConnectionId", job."JobType", coalesce(job."LastErrorCode", ''), raised.day, invoice.id, job."CompletedAt" DESC, job."Id" DESC) latest
-            ORDER BY "CompletedAt" DESC
+            ORDER BY "InvoiceId" IS NOT NULL, "CompletedAt" DESC
             LIMIT {MaximumJobsPerPass}
             """).ToListAsync(cancellationToken);
         var candidates = stopped
@@ -92,18 +93,23 @@ public static class JobFailureAlerts
             .Select(x => new { x.Id, x.TenantId, x.PlatformCode, x.DisplayName })
             .ToDictionaryAsync(x => (x.TenantId, x.Id), cancellationToken);
         var added = 0;
-        // D1 of the review: at most DailyCap alerts per tenant and Istanbul day; the rest of the day's are counted in one summary.
+        // D1 of the review: at most DailyCap alerts per tenant and Istanbul day; the rest of the day's are counted in one summary. The
+        // invoices' alerts are counted apart, against InvoiceDailyCap and into a summary of invoices (review of 17 Dec 2026).
         var toWrite = new List<(StoppedRow Job, JobFailureAlertPolicy.Kind Kind, string Key)>();
-        foreach (var group in fresh.GroupBy(item => (item.Job.TenantId, Day: JobFailureAlertPolicy.DayOf(item.Key))))
+        foreach (var group in fresh.GroupBy(item => (item.Job.TenantId, Day: JobFailureAlertPolicy.DayOf(item.Key), Invoices: JobFailureAlertPolicy.IsInvoiceKey(item.Key))))
         {
-            var dayPrefix = $"{CatalogText.EscapeLike(JobFailureAlertPolicy.KeyPrefix + group.Key.Day)}:%";
-            var summaryKey = JobFailureAlertPolicy.SummaryKey(group.Key.Day);
+            var (tenantId, day, invoices) = group.Key;
+            var dayPrefix = $"{CatalogText.EscapeLike(JobFailureAlertPolicy.KeyPrefix + day)}:%";
+            var invoicePrefix = $"{CatalogText.EscapeLike($"{JobFailureAlertPolicy.KeyPrefix}{day}:{JobFailureAlertPolicy.InvoiceKeyPart}")}%";
+            var summaryKey = invoices ? JobFailureAlertPolicy.InvoiceSummaryKey(day) : JobFailureAlertPolicy.SummaryKey(day);
             var already = await db.PanelNotifications.AsNoTracking()
-                .CountAsync(x => x.TenantId == group.Key.TenantId && x.UserId == null && EF.Functions.Like(x.ClientKey, dayPrefix, "\\") && x.ClientKey != summaryKey, cancellationToken);
-            var room = Math.Max(0, JobFailureAlertPolicy.DailyCap - already);
+                .CountAsync(x => x.TenantId == tenantId && x.UserId == null && EF.Functions.Like(x.ClientKey, dayPrefix, "\\") && EF.Functions.Like(x.ClientKey, invoicePrefix, "\\") == invoices
+                    && x.ClientKey != summaryKey, cancellationToken);
+            var room = Math.Max(0, (invoices ? JobFailureAlertPolicy.InvoiceDailyCap : JobFailureAlertPolicy.DailyCap) - already);
             toWrite.AddRange(group.Take(room));
-            var overflow = group.Skip(room).Select(item => item.Key).ToList();
-            if (overflow.Count > 0) added += await SummariseAsync(db, group.Key.TenantId, summaryKey, overflow, utcNow, cancellationToken);
+            // An invoice counts once in its summary, whichever of its jobs stopped.
+            var overflow = group.Skip(room).Select(item => invoices ? item.Job.InvoiceId! : item.Key).Distinct(StringComparer.Ordinal).ToList();
+            if (overflow.Count > 0) added += await SummariseAsync(db, tenantId, summaryKey, invoices, overflow, utcNow, cancellationToken);
         }
         foreach (var (job, kind, key) in toWrite)
         {
@@ -132,7 +138,7 @@ public static class JobFailureAlerts
 
     // The day's summary alert ("… ve N iş daha"): the keys it already counts are kept in its payload, so a pass that sees the
     // same stopped jobs again does not count them twice. Returns 1 when the summary row was first written.
-    private static async Task<int> SummariseAsync(AppDbContext db, Guid tenantId, string summaryKey, IReadOnlyList<string> overflowKeys, DateTimeOffset now, CancellationToken cancellationToken)
+    private static async Task<int> SummariseAsync(AppDbContext db, Guid tenantId, string summaryKey, bool invoices, IReadOnlyList<string> overflowKeys, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var existing = await db.PanelNotifications.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ClientKey == summaryKey)
@@ -154,13 +160,14 @@ public static class JobFailureAlerts
             if (counted.Count < JobFailureAlertPolicy.SummaryKeyLimit) counted.Add(key);
         if (counted.Count == before && existing is not null) return 0;
         var count = counted.Count;
-        var message = JobFailureAlertPolicy.SummaryMessage(count);
+        var message = invoices ? JobFailureAlertPolicy.InvoiceSummaryMessage(count) : JobFailureAlertPolicy.SummaryMessage(count);
+        var title = invoices ? JobFailureAlertPolicy.InvoiceSummaryTitle : JobFailureAlertPolicy.SummaryTitle;
         var payload = JsonSerializer.Serialize(new { operation = "İş Takibi", keys = counted.Order(StringComparer.Ordinal).ToArray() }, PayloadJson);
         var href = JobFailureAlertPolicy.SummaryHref;
         return await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO ops.panel_notifications AS current ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
                 "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-            VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {summaryKey}, {PanelNotificationSeverities.Warning}, {JobFailureAlertPolicy.Category}, {JobFailureAlertPolicy.SummaryTitle}, {message},
+            VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {summaryKey}, {PanelNotificationSeverities.Warning}, {JobFailureAlertPolicy.Category}, {title}, {message},
                 {href}, {JobFailureAlertPolicy.SummaryActionLabel}, NULL, NULL, {count}, {payload}, {now}, {now}, NULL, NULL)
             ON CONFLICT ("TenantId", "ClientKey") DO UPDATE SET "Message" = EXCLUDED."Message", "Count" = EXCLUDED."Count", "Payload" = EXCLUDED."Payload", "UpdatedAt" = EXCLUDED."UpdatedAt"
             WHERE current."UserId" IS NULL
