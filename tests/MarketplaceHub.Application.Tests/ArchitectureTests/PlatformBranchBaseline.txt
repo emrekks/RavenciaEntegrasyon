@@ -70,10 +70,9 @@ src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspacePageRows.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceWorkflow.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceWriteService.cs|1
-src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Deliver.cs|1
+src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Deliver.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliverSinglePackage.cs|8
 src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliveryConfirmation.cs|1
-src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.ManualOrderDelivery.cs|10
 src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.ScanAndWatch.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs|2
@@ -104,6 +103,7 @@ src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ReturnReadService.Re
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ReturnReadService.ReturnSync.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/WebhookIngestService.WebhookIngest.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/LocalReconciliationPolicy.cs|1
+src/MarketplaceHub.Infrastructure/Persistence/ManualOrderInvoiceDelivery.cs|9
 src/MarketplaceHub.Infrastructure/Persistence/ManualOrderInvoiceDocumentService.Delivery.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceComparisonCells.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceConnectionService.cs|204

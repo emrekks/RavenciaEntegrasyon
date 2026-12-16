@@ -6,9 +6,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-internal sealed partial class InvoicingJobProcessor
+// The manual-order delivery job (MANUAL_ORDER_INVOICE_DELIVERY): sends the document the owner uploaded for an order to the
+// order's marketplace, after reading what the marketplace holds, and keeps the delivery's state. Moved out of
+// InvoicingJobProcessor unchanged (slice I-e); DI builds it (AddInvoicingJobClasses) on the scope's context, marketplace port
+// and clock. A run that stops throws a JobProcessingException with its result, which the processor's ProcessAsync returns.
+internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarketplacePort marketplace, TimeProvider timeProvider)
 {
-    private async Task<bool> DeliverManualOrderInvoiceDocument(Guid tenantId, Guid jobConnectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
+    internal async Task<bool> DeliverManualOrderInvoiceDocument(Guid tenantId, Guid jobConnectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         Guid documentId;
         Guid packageId;
@@ -321,101 +325,7 @@ internal sealed partial class InvoicingJobProcessor
         return numberMatches || urlMatches;
     }
 
-    private async Task<bool> IsValidOneTimeInvoiceDeliveryAsync(
-        Guid tenantId,
-        Guid jobConnectionId,
-        Invoice invoice,
-        ShipmentPackage package,
-        string? orderNumber,
-        OneTimeInvoiceDeliveryAuthorization authorization,
-        MarketplaceDeliveryState? state,
-        CancellationToken cancellationToken)
-    {
-        var reconcileAcceptedButDelayedReadback = OneTimeInvoiceDeliveryPolicy.IsAuthorizedStageDocument(orderNumber, invoice.Id)
-            && invoice.Status is InvoiceStatus.MarketplacePending or InvoiceStatus.ManualReview
-            && state?.Status == "UNKNOWN"
-            && state.ErrorCode == InvoiceDeliveryRecoveryPolicy.HepsiburadaAcceptedButReadbackMissingErrorCode;
-        if (!OneTimeInvoiceDeliveryPolicy.IsAuthorizedTarget(authorization.OrderNumber)
-            || !string.Equals(authorization.OrderNumber, orderNumber, StringComparison.Ordinal)
-            || !InvoiceMarketplaceRetryPolicy.CanRetryDelivery(invoice.Status, invoice.LastErrorCode) && !reconcileAcceptedButDelayedReadback
-            || string.IsNullOrWhiteSpace(invoice.InvoiceNumber)
-            || string.IsNullOrWhiteSpace(package.ExternalPackageId)
-            || package.ConnectionId != jobConnectionId)
-            return false;
-
-        var destination = await db.PlatformConnections.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == package.ConnectionId, cancellationToken);
-        if (destination is null
-            || !string.Equals(destination.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
-            || !IntegrationRuntimePolicy.IsProduction(destination)
-            || !IntegrationRuntimePolicy.IsActive(destination))
-            return false;
-
-        var sourceJob = await db.IntegrationJobs.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == authorization.SourceJobId, cancellationToken);
-        var hasPriorNoWriteAttempt = sourceJob is not null
-            && (sourceJob.LastErrorCode == OneTimeInvoiceDeliveryPolicy.PriorNoWriteFailureCode
-                || await db.JobAttempts.AsNoTracking().AnyAsync(x =>
-                    x.TenantId == tenantId
-                    && x.JobId == sourceJob.Id
-                    && !x.Succeeded
-                    && x.ErrorCode == OneTimeInvoiceDeliveryPolicy.PriorNoWriteFailureCode,
-                    cancellationToken));
-        if (sourceJob is null
-            || sourceJob.JobType != InvoicingJobTypes.MarketplaceDelivery
-            || sourceJob.ConnectionId != package.ConnectionId
-            || sourceJob.Status is not (JobStatus.Blocked or JobStatus.ManualReview or JobStatus.Dead)
-            || !OneTimeInvoiceDeliveryPolicy.IsEligibleSourceFailure(sourceJob.LastErrorCode, hasPriorNoWriteAttempt)
-            || FindInvoiceId(sourceJob.PayloadJson) != invoice.Id)
-            return false;
-
-        if (state is not null)
-            return OneTimeInvoiceDeliveryPolicy.IsSafePriorFailure(state.Status, state.ErrorCode, state.ExternalReference)
-                || state.Status is "STARTED" or "UNKNOWN" or "SUBMITTED" or "CONFIRMATION_RETRYABLE" or "CONFIRMED";
-
-        return !await db.MarketplaceDeliveries.AsNoTracking()
-            .AnyAsync(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.PackageId == package.Id, cancellationToken);
-    }
-
-    private static bool TryReadOneTimeInvoiceDeliveryAuthorization(string payloadJson, out OneTimeInvoiceDeliveryAuthorization? authorization)
-    {
-        authorization = null;
-        try
-        {
-            using var document = JsonDocument.Parse(payloadJson);
-            if (!document.RootElement.TryGetProperty("oneTimeInvoiceDelivery", out var value)) return true;
-            if (value.ValueKind != JsonValueKind.Object
-                || !value.TryGetProperty("orderNumber", out var orderNumber)
-                || orderNumber.ValueKind != JsonValueKind.String
-                || !value.TryGetProperty("sourceJobId", out var sourceJobId)
-                || sourceJobId.ValueKind != JsonValueKind.String
-                || !Guid.TryParse(sourceJobId.GetString(), out var parsedSourceJobId))
-                return false;
-            authorization = new OneTimeInvoiceDeliveryAuthorization(orderNumber.GetString()!, parsedSourceJobId);
-            return true;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
-
-    private static Guid? FindInvoiceId(string payloadJson)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(payloadJson);
-            return document.RootElement.TryGetProperty("invoiceId", out var value)
-                && value.ValueKind == JsonValueKind.String
-                && Guid.TryParse(value.GetString(), out var invoiceId)
-                    ? invoiceId
-                    : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    private sealed record OneTimeInvoiceDeliveryAuthorization(string OrderNumber, Guid SourceJobId);
+    // The adapter context of a call, as InvoicingJobProcessor.Context builds it (two minutes from the clock's now).
+    private AdapterContext Context(Guid tenantId, Guid connectionId, string correlationId, string idempotencyKey, IntegrationOperation operation = IntegrationOperation.Manual) =>
+        new(tenantId, connectionId, correlationId, idempotencyKey, timeProvider.GetUtcNow().AddMinutes(2), Operation: operation);
 }
