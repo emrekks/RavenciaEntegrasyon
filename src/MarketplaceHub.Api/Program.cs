@@ -71,6 +71,9 @@ builder.Services.AddHostedService<ApiIdempotencyRetentionService>();
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.DatabaseRoleCheck>();
 builder.Services.AddHostedService<PurgedFileRetentionService>();
 builder.Services.AddHostedService<CategoryRequirementsChangeListener>();
+// The most polled reads, run once after start so the first user after a deploy is served compiled queries.
+builder.Services.AddScoped<MarketplaceHub.Infrastructure.Persistence.ReadWarmupTenants>();
+builder.Services.AddHostedService<ReadPathWarmup>();
 builder.Services.AddSingleton<SignInThrottle>();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {

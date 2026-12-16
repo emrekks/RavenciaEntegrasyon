@@ -10,7 +10,7 @@ import { cursorPageParams } from '../../shared/api/paging'
 import { newIdempotencyKey, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../shared/idempotency'
 import { thumbnailSrcSet, thumbnailUrl } from '../../shared/product-thumbnail'
 import { marketplaceProductSearchUrl } from './marketplace-product-link'
-import { Button, EmptyState, LoadingState, Tabs, UiIcon } from '../../shared/components'
+import { Button, EmptyState, LoadingState, Tabs, UiIcon, SearchInput } from '../../shared/components'
 import { ListEmptyState } from '../../shared/components/EmptyState'
 import { platformLogoClass, platformLogoSource } from '../../shared/platform-logos'
 import { platformDisplayNames, readsQuestions } from '../../shared/platform-names'
@@ -413,7 +413,7 @@ export function QuestionsPage() {
       <button type="button" ref={filterToggle} className="qf-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(value => !value)}><UiIcon name="filter" size={14} />Filtre</button>
       {filtersOpen && <div className="qf-scrim" aria-hidden="true" onClick={() => setFiltersOpen(false)} />}
       <div className="qf-fields">
-        <div className="qf-fld qf-search"><small>Arama</small><label className="rv-search-field"><UiIcon name="search" size={16} /><input type="search" value={searchInput} onChange={event => setSearchInput(event.target.value)} placeholder="Soru, ürün, stok kodu veya sipariş no" aria-label="Metin ara" /></label></div>
+        <div className="qf-fld qf-search"><small>Arama</small><label className="rv-search-field"><UiIcon name="search" size={16} /><SearchInput nativeClear value={searchInput} onChange={event => setSearchInput(event.target.value)} onSearch={setSearch} placeholder="Soru, ürün, stok kodu veya sipariş no" aria-label="Metin ara" /></label></div>
         <div className="qf-fld"><small id="questions-store-label">Mağaza</small><PanelSelect id="questions-store-filter" ariaLabel="Mağaza" value={shownConnection} onChange={value => setDraft(current => ({ ...current, connectionId: value }))} options={[{ value: 'ALL', label: 'Tüm Mağazalar' }, ...connectionNames.filter(item => tab !== 'ORDER' || ORDER_QUESTION_PLATFORMS.includes(item.platformCode)).map(item => ({ value: item.id, label: storeLabel(item) }))]} /></div>
         <div className="qf-fld"><DateRangePicker className="qf-date" from={shownFrom} to={shownTo} onChange={range => setDraft(current => ({ ...current, dateFrom: range.from, dateTo: range.to }))} label="Tarih" placeholder="Başlangıç – Bitiş" /></div>
         <div className="qf-fld"><small>Sıralama</small><PanelSelect id="questions-sort-filter" ariaLabel="Sıralama" value={shownSort} onChange={value => setDraft(current => ({ ...current, sort: value }))} options={[{ value: 'NEWEST', label: 'En Yeni' }, { value: 'OLDEST', label: 'En Eski' }, { value: 'UPDATED', label: 'Son Güncellenen' }]} /></div>

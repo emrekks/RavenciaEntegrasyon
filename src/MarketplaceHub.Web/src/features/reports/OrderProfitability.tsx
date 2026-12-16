@@ -2,7 +2,7 @@ import type { ApiAnswer } from '../../shared/api/api-answer'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { hubApi } from '../../shared/api'
-import { Busy, ErrorBox, Pager, TitleHint, UiIcon } from '../../shared/components'
+import { Busy, ErrorBox, Pager, TitleHint, UiIcon, SearchInput } from '../../shared/components'
 import { RrModal } from '../../shared/ui/rr-components'
 import { copyText } from '../../shared/copy-text'
 import { formatIstanbul } from '../../shared/format-date'
@@ -112,7 +112,8 @@ export function OrderProfitability({ from, to, platforms }: { from: string; to: 
       <h2 id="order-profit-title">Sipariş Kârlılık Analizi<TitleHint label="Sipariş Kârlılık Analizi">Her sipariş için ürün maliyeti, komisyon, kargo, hizmet bedeli, stopaj ve net KDV düştükten sonra kalan kâr. Henüz kesinleşmeyen kalemler tahminidir. Reklam, ceza gibi siparişe bağlı olmayan kesintiler bir siparişe dağıtılamadığı için burada yoktur; Siparişlerin Kârı bu yüzden Kârlılık'taki Net Kâr'dan farklıdır (o, bu kesintileri de düşer).</TitleHint>
       </h2>
       <label className="rv-search-field reports-order-search"><UiIcon name="search" size={16} />
-        <input type="search" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { setApplied(search); setPage(0) } }} placeholder="Sipariş no, ürün, barkod" aria-label="Sipariş ara" />
+        <SearchInput nativeClear value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { setApplied(search); setPage(0) } }}
+          placeholder="Sipariş no, ürün, barkod" aria-label="Sipariş ara" />
       </label>
     </header>
     <div className="reports-order-sortbar">

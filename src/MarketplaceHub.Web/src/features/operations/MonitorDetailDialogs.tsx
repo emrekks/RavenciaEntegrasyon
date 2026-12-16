@@ -10,6 +10,7 @@ import { useLacksElevatedRole } from '../elevated-role'
 import { jobTitle } from './job-presentation'
 import { Body, ErrorCell, Identity, OpenJob, PAGE_SIZE, PagedFoot, Product, money, openProduct, qs, useClampPage, useDebounced } from './monitor-detail-parts'
 import './monitor-detail.css'
+import { SearchInput } from '../../shared/components/SearchInput'
 
 // Detail lists behind API Sağlık: the offers the automatic send cannot take, with their bulk "Sorun Yok" (opened from the
 // Sorun cell's window; every other problem is listed in ProblemsView), and the Hata Oranı / Hız Sınırı cells of API Sağlığı
@@ -45,7 +46,7 @@ function InvalidOffersTab({ connectionId }: { connectionId: string }) {
   const [search, setSearch] = useState(''); const [reason, setReason] = useState(''); const [page, setPage] = useState(1)
   const [picked, setPicked] = useState<string[]>([])
   const canMark = !useLacksElevatedRole()
-  const term = useDebounced(search.trim())
+  const [term, setTerm] = useDebounced(search.trim())
   const query = useQuery({ queryKey: queryKeys.priceStockMonitor('invalid-offers', connectionId, term, reason, page), placeholderData: keepPreviousData,
     queryFn: ({ signal }) => hubPoll<InvalidOffers>(`/price-stock-monitor/${connectionId}/invalid-offers?${qs({ search: term, reason, page, pageSize: PAGE_SIZE })}`, { signal }) })
   const data = query.data
@@ -59,7 +60,8 @@ function InvalidOffersTab({ connectionId }: { connectionId: string }) {
     <div className="md-filters">
       <label className="rr-fld rr-search">
         <small>Ara</small>
-        <input className="rr-in" aria-label="Gönderilemeyen tekliflerde ara" placeholder="Barkod, stok kodu veya ürün adı" value={search} onChange={event => { setSearch(event.target.value); setPage(1) }} />
+        <SearchInput className="rr-in" aria-label="Gönderilemeyen tekliflerde ara" placeholder="Barkod, stok kodu veya ürün adı" value={search} onChange={event => { setSearch(event.target.value); setPage(1) }}
+          onSearch={text => setTerm(text.trim())} />
       </label>
       <label className="rr-fld"><small>Sebep</small><PanelSelect ariaLabel="Sebep" value={reason} onChange={value => { setReason(value); setPage(1) }} width={320}
         options={

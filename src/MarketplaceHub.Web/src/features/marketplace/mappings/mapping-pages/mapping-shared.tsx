@@ -1,7 +1,7 @@
 import type { ApiAnswer } from '../../../../shared/api/api-answer'
 import { createContext, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Link } from 'react-router'
-import { UiIcon } from '../../../../shared/components'
+import { UiIcon, SearchInput } from '../../../../shared/components'
 import { type ValueDraft } from '../value-drafts'
 import { mappingStatusLabel } from '../../../../shared/status-labels'
 import { viewTabLabel } from '../../../../shared/view-tabs'
@@ -93,7 +93,7 @@ export function SearchableSelect({
         role="listbox">
         <div className="searchable-select-search">
           <UiIcon name="search" />
-          <input ref={
+          <SearchInput ref={
             focusOnMount
           }
             role="combobox"
@@ -116,6 +116,7 @@ export function SearchableSelect({
             onKeyDown={
             keyDown
           }
+            keepKeyboard
             onChange={
             event => { setQuery(event.target.value); if (value) onChange('') }
           }

@@ -1,7 +1,7 @@
 // Kategori Özellikleri: the category's attribute fields of the product editor.
 import { moveListboxFocus } from '../../../shared/listbox-keys'
 import { useRef, useState } from 'react'
-import { TitleHint, UiIcon } from '../../../shared/components'
+import { TitleHint, UiIcon, SearchInput } from '../../../shared/components'
 import { isOptionRequirement, type CategoryRequirement } from './publication-readiness'
 import { focusOnMount } from '../../../shared/focus'
 import { sortOptionValues } from './OptionValueChips'
@@ -59,7 +59,7 @@ export function CategoryAttributeValueDropdown({
     </button>
     {open && <div className={`category-attribute-dropdown-menu ${alignMenuRight ? 'is-edge-aligned' : ''}`} role="listbox" aria-label={`${attributeName} değerleri`} tabIndex={-1} onKeyDown={moveListboxFocus}>
       <div className="category-attribute-dropdown-tools">
-        <input ref={touchScreen ? undefined : focusOnMount} value={search} onChange={event => setSearch(event.target.value)} placeholder="Değer ara..." aria-label={`${attributeName} değerlerinde ara`} />
+        <SearchInput ref={touchScreen ? undefined : focusOnMount} value={search} onChange={event => setSearch(event.target.value)} placeholder="Değer ara..." aria-label={`${attributeName} değerlerinde ara`} />
       </div>
       {selected.length > 0 && <button type="button" className="category-attribute-clear-selection" onClick={clearSelection}>Seçimi Temizle</button>}
       <div className="category-attribute-dropdown-options">

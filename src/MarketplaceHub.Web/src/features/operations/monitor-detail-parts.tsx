@@ -16,7 +16,7 @@ export function qs(values: Record<string, string | number>) {
 export function useDebounced(value: string, delay = 300) {
   const [debounced, setDebounced] = useState(value)
   useEffect(() => { const timer = window.setTimeout(() => setDebounced(value), delay); return () => window.clearTimeout(timer) }, [value, delay])
-  return debounced
+  return [debounced, setDebounced] as const
 }
 
 export const money = (value: number | null | undefined, currency?: string | null) => value == null ? '—' : formatMoney(value, currency ?? 'TRY')
