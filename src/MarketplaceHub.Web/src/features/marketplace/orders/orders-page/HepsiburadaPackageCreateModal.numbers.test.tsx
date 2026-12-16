@@ -30,7 +30,7 @@ afterEach(() => { cleanup(); api.calls.length = 0 })
 async function sendWith(values: Record<string, string>) {
   const { host } = render(<HepsiburadaPackageCreateModal item={order} onClose={() => undefined} onCreated={() => undefined} />)
   const form = await waitFor(() => document.body.querySelector<HTMLFormElement>('.rr-modal form, form'))
-  for (const [name, value] of Object.entries(values)) { const input = form.querySelector<HTMLInputElement>(`input[name="${name}"]`)!; expect(input.type).toBe('text'); input.value = value }
+  for (const [name, value] of Object.entries(values)) { const input = form.querySelector<HTMLInputElement>(`input[name="${name}"], input[data-field="${name}"]`)!; expect(input.type).toBe('text'); input.value = value }
   await act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
   await settleWhileBusy(null, 1, 20)
   return host
@@ -40,6 +40,10 @@ describe('Hepsiburada package numbers', () => {
   it('sends "1.250" desi as 1250 and the package count typed', async () => {
     await sendWith({ deci: '1.250', parcelQuantity: '2' })
     expect(api.calls.map(call => [call.body.deci, call.body.parcelQuantity])).toEqual([[1250, 2]])
+  })
+  it('sends the text fields under their own names (the inputs themselves are named so iOS offers no contact)', async () => {
+    await sendWith({ cargoCompany: ' ARAS ', shippingAddressLabel: 'Depo' })
+    expect(api.calls.map(call => [call.body.cargoCompany, call.body.shippingAddressLabel, call.body.carrier])).toEqual([['ARAS', 'Depo', null]])
   })
   it.each([[{ deci: '1.25' }, 'Desi okunamadı'], [{ parcelQuantity: '1e3' }, 'Paket Adedi okunamadı'], [{ parcelQuantity: '2,5' }, 'Paket Adedi okunamadı']])('sends nothing for %o', async (values, reason) => {
     await sendWith(values as Record<string, string>)

@@ -1,4 +1,5 @@
 import type { ApiAnswer } from '../../../../shared/api/api-answer'
+import { notPersonalField } from '../../../../shared/not-personal-field'
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../../shared/api'
@@ -411,7 +412,7 @@ export function SingleOrderSyncModal({ activeConnection: activeConnections, onCl
         syncMode === 'single' ? <div className="rr-dgrid">
           <label className="rr-fld">
             <small>Pazar Yeri Sipariş Numarası</small>
-            <input className="rr-in" type="text" value={orderNumber} onChange={e => setOrderNumber(e.target.value)} placeholder="Örn. 1010000001 veya Shopify sipariş adı" disabled={isSubmitting} data-autofocus />
+            <input {...notPersonalField} className="rr-in" type="text" value={orderNumber} onChange={e => setOrderNumber(e.target.value)} placeholder="Örn. 1010000001 veya Shopify sipariş adı" disabled={isSubmitting} data-autofocus />
           </label>
           {
             selectedSyncConnection && supportsPackageLookup && <label className="rr-fld">

@@ -14,6 +14,7 @@ import { connectionFullResetItems, connectionFullResetRunning, type ConnectionFu
 import type { Connection, IntegrationFeedback } from '../shared'
 import '../../../shared/components/data-reset-ledger.css'
 import { queryKeys } from '../../../shared/api/query-keys'
+import { notPersonalField } from '../../../shared/not-personal-field'
 
 const number = (value: number) => value.toLocaleString('tr-TR')
 
@@ -115,7 +116,7 @@ export function ConnectionFullResetPanel({ item, onFeedback, onFinished, onCance
         <span className={
           `drl-field${wordMatches ? ' is-ok' : ''}`
         }>
-          <input id={`full-reset-${item.id}-confirm`} value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={busy} autoComplete="off" placeholder={item.displayName} />
+          <input {...notPersonalField} id={`full-reset-${item.id}-confirm`} value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={busy} placeholder={item.displayName} />
           {wordMatches && <UiIcon name="check" size={16} />}
         </span>
         <ReauthInputs idPrefix={`full-reset-${item.id}`} password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa={mfa} disabled={busy} fieldClassName="drl-auth" inputClassName="drl-auth-in" />

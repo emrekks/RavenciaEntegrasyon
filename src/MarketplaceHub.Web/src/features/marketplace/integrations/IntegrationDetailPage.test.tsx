@@ -279,7 +279,7 @@ describe('IntegrationsPage filters (W16)', () => {
   it('blocks a new Trendyol connection only for an identity that cannot be sent; another format is a warning', async () => {
     await renderList('/integrations')
     act(() => { container.querySelector<HTMLButtonElement>('.integration-add-button')!.click() })
-    const identity = container.querySelector<HTMLInputElement>('input[name="userAgentIdentity"]')!
+    const identity = container.querySelector<HTMLInputElement>('input[data-field="userAgentIdentity"]')!
     const submit = () => container.querySelector<HTMLButtonElement>('.im-foot button[type="submit"]')!
 
     act(() => setValue(identity, '123456 - Gümüş'))
@@ -313,21 +313,21 @@ describe('IntegrationsPage filters (W16)', () => {
     expect(pttAvm.getAttribute('aria-checked')).toBe('true')
     expect(container.querySelector('input[name="pttAvmUsername"]')).not.toBeNull()
     expect(container.querySelector<HTMLInputElement>('input[name="pttAvmPassword"]')!.type).toBe('password')
-    expect(container.querySelector<HTMLInputElement>('input[name="externalStoreId"]')!.inputMode).toBe('numeric')
+    expect(container.querySelector<HTMLInputElement>('input[data-field="externalStoreId"]')!.inputMode).toBe('numeric')
     expect(container.querySelector('input[name="pttAvmApiKey"]')).toBeNull()
     expect(container.querySelector('input[name="environment"]')).toBeNull()
     // The store id's explanation sits behind the help mark, named by the field.
-    const storeHelpId = container.querySelector<HTMLInputElement>('input[name="externalStoreId"]')!.getAttribute('aria-describedby')!
+    const storeHelpId = container.querySelector<HTMLInputElement>('input[data-field="externalStoreId"]')!.getAttribute('aria-describedby')!
     expect(document.getElementById(storeHelpId)!.textContent).toContain('PttAVM satıcı paneli › Hesap Yönetimi › Entegrasyon Bilgileri')
 
-    act(() => setValue(container.querySelector<HTMLInputElement>('input[name="displayName"]')!, 'PTT AVM Canlı'))
-    act(() => setValue(container.querySelector<HTMLInputElement>('input[name="externalStoreId"]')!, '123456'))
+    act(() => setValue(container.querySelector<HTMLInputElement>('input[data-field="displayName"]')!, 'PTT AVM Canlı'))
+    act(() => setValue(container.querySelector<HTMLInputElement>('input[data-field="externalStoreId"]')!, '123456'))
     act(() => setValue(container.querySelector<HTMLInputElement>('input[name="pttAvmUsername"]')!, 'user-1'))
     act(() => setValue(container.querySelector<HTMLInputElement>('input[name="pttAvmPassword"]')!, 'pass-1'))
     await act(async () => { container.querySelector<HTMLButtonElement>('.im-foot button[type="submit"]')!.click() })
     await settle()
 
     const created = apiState.calls.find(call => call.path === '/connections' && call.method === 'POST')!
-    expect(JSON.parse(created.body!)).toMatchObject({ platformCode: 'PTTAVM', environment: 'PRODUCTION', apiVersion: 'V1', externalStoreId: '123456', pttAvmUsername: 'user-1', pttAvmPassword: 'pass-1' })
+    expect(JSON.parse(created.body!)).toMatchObject({ displayName: 'PTT AVM Canlı', platformCode: 'PTTAVM', environment: 'PRODUCTION', apiVersion: 'V1', externalStoreId: '123456', pttAvmUsername: 'user-1', pttAvmPassword: 'pass-1' })
   })
 })

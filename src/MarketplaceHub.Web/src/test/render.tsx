@@ -117,3 +117,11 @@ export function busyExcept(client: QueryClient, held: { queries?: QueryFilters[]
     isMutating: () => client.getMutationCache().findAll({ status: 'pending' }).filter(mutation => !(held.mutations ?? []).some(filter => matchMutation(filter, mutation))).length
   }
 }
+
+/** Types letter after letter with no pause between them, each onto what the field shows at that moment (wrap it in `act`). */
+export function typeLetters(field: HTMLInputElement, text: string) {
+  for (const letter of text) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, field.value + letter)
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+}
