@@ -64,10 +64,11 @@ internal static class StockMovementWriter
     public static StockProjectionChange ReleaseReserved(InventoryItem item, decimal quantity, string dispatchSourceEventId)
     {
         item.Reserved = Math.Max(0m, item.Reserved - quantity);
+        var before = item.Available;
         item.Available = InventoryProjection.Available(item.OnHand, item.Reserved);
         item.ProjectionVersion++;
         item.BumpVersion();
-        return new StockProjectionChange(item.VariantId, item.ProjectionVersion, dispatchSourceEventId);
+        return new StockProjectionChange(item.VariantId, item.ProjectionVersion, dispatchSourceEventId, before, item.Available);
     }
 
     // A ledger row that moves no stock: an order line's baseline, shortfall marker, shipment progress, a reservation
@@ -107,11 +108,13 @@ internal static class StockMovementWriter
     private static StockProjectionChange Apply(AppDbContext db, InventoryItem item, decimal onHand, decimal ledgerDelta, StockLedgerSource source, string? dispatchSourceEventId)
     {
         item.OnHand = onHand;
+        // The stored projection: a caller that counted the reserved units again has not touched it yet.
+        var before = item.Available;
         item.Available = InventoryProjection.Available(item.OnHand, item.Reserved);
         item.ProjectionVersion++;
         item.BumpVersion();
         db.StockLedgerEntries.Add(Row(item.TenantId, item.Id, ledgerDelta, source));
-        return new StockProjectionChange(item.VariantId, item.ProjectionVersion, dispatchSourceEventId ?? source.SourceEventId);
+        return new StockProjectionChange(item.VariantId, item.ProjectionVersion, dispatchSourceEventId ?? source.SourceEventId, before, item.Available);
     }
 
     private static StockLedgerEntry Row(Guid tenantId, Guid inventoryItemId, decimal quantity, StockLedgerSource source) => new()

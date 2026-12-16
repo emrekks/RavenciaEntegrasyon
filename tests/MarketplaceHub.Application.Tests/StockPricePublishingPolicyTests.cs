@@ -1,5 +1,6 @@
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -30,6 +31,56 @@ public sealed class StockPricePublishingPolicyTests
     public void StockChange_WithoutActiveOffers_QueuesNothing()
     {
         Assert.Empty(StockProjectionOutboxPolicy.FanOut([new StockProjectionChange(Variant, 2, "manual:1")], [(OtherConnection, OtherVariant)]));
+    }
+
+    // Owner, 16 Dec 2026: what the marketplace is sent goes ahead when it is less than before. The movements of one save count
+    // together, whatever their order in the list: the stock before the first against the stock after the last.
+    [Theory]
+    [InlineData(5, 4, true)]
+    [InlineData(5, 6, false)]
+    [InlineData(5, 5, false)]
+    [InlineData(0, 0, false)]
+    public void StockChange_GoesAheadOnlyWhenItLowersTheAvailableStock(int before, int after, bool ahead)
+    {
+        var target = Assert.Single(StockProjectionOutboxPolicy.FanOut([new StockProjectionChange(Variant, 2, "manual:1", before, after)], [(OrderConnection, Variant)]));
+        Assert.Equal(ahead, target.LowersStock);
+        Assert.Equal(ahead ? JobPriorityPolicy.Realtime : JobPriorityPolicy.Writes, JobPriorityPolicy.ForStockSend(target.LowersStock));
+    }
+
+    [Theory]
+    [InlineData(6, 5, false)]
+    [InlineData(6, 4, true)]
+    [InlineData(4, 6, false)]
+    public void StockChanges_OfOneSaveCountTogether(int between, int after, bool ahead)
+    {
+        StockProjectionChange[] changes = [new(Variant, 3, "order:b", between, after), new(Variant, 2, "order:a", 5m, between), new(OtherVariant, 9, "order:c", 1m, 0m)];
+        Assert.Equal(ahead, Assert.Single(StockProjectionOutboxPolicy.FanOut(changes, [(OrderConnection, Variant)])).LowersStock);
+    }
+
+    // The one writer says what the available stock was and is; the units reserved count as well, and a stock already at zero
+    // cannot go lower.
+    [Fact]
+    public void TheStockWriter_NamesTheAvailableStockOnEitherSideOfTheMovement()
+    {
+        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
+        InventoryItem Item(decimal onHand, decimal reserved) => new() { Id = Guid.CreateVersion7(), TenantId = OrderConnection, VariantId = Variant, LocationCode = "MAIN", OnHand = onHand, Reserved = reserved, Available = InventoryProjection.Available(onHand, reserved), ProjectionVersion = 1 };
+        StockLedgerSource Source() => new("TEST", "TEST", "test", "test", $"test:{Guid.NewGuid():N}", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, "test");
+
+        var sale = StockMovementWriter.Move(db, Item(5m, 0m), -2m, StockMovementRounding.OnHand, Source());
+        Assert.Equal((5m, 3m), (sale.AvailableBefore, sale.AvailableAfter));
+        var restock = StockMovementWriter.Move(db, Item(5m, 0m), 1m, StockMovementRounding.None, Source());
+        Assert.Equal((5m, 6m), (restock.AvailableBefore, restock.AvailableAfter));
+        var count = StockMovementWriter.SetOnHand(db, Item(5m, 0m), 2m, Source());
+        Assert.Equal((5m, 2m), (count.AvailableBefore, count.AvailableAfter));
+        // A caller that counts the reserved units again first (a manual adjustment): one more on hand, three newly reserved.
+        var recounted = Item(5m, 0m);
+        recounted.Reserved = 3m;
+        var adjusted = StockMovementWriter.Move(db, recounted, 1m, StockMovementRounding.OnHandAndLedger, Source());
+        Assert.Equal((5m, 3m), (adjusted.AvailableBefore, adjusted.AvailableAfter));
+        var released = StockMovementWriter.ReleaseReserved(Item(5m, 2m), 2m, "release");
+        Assert.Equal((3m, 5m), (released.AvailableBefore, released.AvailableAfter));
+        var belowZero = StockMovementWriter.Move(db, Item(-1m, 0m), -1m, StockMovementRounding.OnHand, Source());
+        Assert.Equal((0m, 0m), (belowZero.AvailableBefore, belowZero.AvailableAfter));
     }
 
     // K2: these outcomes finish the dispatch instead of blocking it (and stopping the reconcile scan).
