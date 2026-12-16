@@ -946,6 +946,9 @@ html:not([data-theme="light"]) .rr-wordmark > img[src$="/mark-trendyol.png"] { f
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-drop { cursor: pointer; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-cargo-img { display: block; width: auto; max-width: min(112px, 100%); height: 28px; object-fit: contain; object-position: left center; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-tbl .rr-cargocell .rr-cargo-img { max-width: min(84px, 100%); object-position: center bottom; }
+/* The Trendyol Express logo has a dark grey "trendyol" and an orange "express": on the dark theme the word turns white, the orange stays (measured 242/122/26 -> 243/120/22). A cancelled row keeps its grey. */
+html:not([data-theme="light"]) .rr-cargocell img.rr-cargo-img[src$="/cargo-provider/17.png"] { filter: invert(1) hue-rotate(175deg) brightness(1.3) saturate(.9); }
+html:not([data-theme="light"]) tr.is-cancelled .rr-cargocell img.rr-cargo-img[src$="/cargo-provider/17.png"] { filter: invert(1) hue-rotate(175deg) brightness(1.3) saturate(.9) grayscale(1); }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-btn.rr-primary:hover:not(:disabled) { color: #fff; background: var(--rv-color-primary-hover); border-color: var(--rv-color-primary-hover); filter: none; }
 /* A primary button turned busy (disabled) under the pointer keeps its colour; the plain hover painted it white under white text. */
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-btn.rr-primary:disabled:hover { color: #fff; background: var(--rv-color-primary); border-color: var(--rv-color-primary); filter: none; }
