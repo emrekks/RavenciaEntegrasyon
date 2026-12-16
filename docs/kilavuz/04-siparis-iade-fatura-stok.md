@@ -445,6 +445,10 @@ Hareketleri (3.14).
 - **Güvenlik Stoğu** teklif başına tutulur; bağlantının varsayılan değeri yeni tekliflere kopyalanır. Ürün düzenleyicide ve
   Toplu Değer Ata'da değişir, sınır 0–100.000.
 - Trendyol: barkod başına en çok 20.000; aynı istek 15 dk içinde tekrarlanamaz (`TrendyolStockRules.cs` › `TrendyolStockRules`).
+- **Stok düşüşü öne geçer** (sahip, 16 Ara 2026): satılabilir stoğu azaltan her hareket (satış, elle azaltma, düşük sayım, dosyadan ya da
+  pazaryerinden gelen düşük stok) her mağazada bekleyen fiyat ve stok gönderimlerinin önünde gider; stok artışı ve fiyat değişikliği sırasını
+  bekler. Giden değerler değişmez (`JobPriorityPolicy.cs` › `ForStockSend`; `StockMovementWriter.cs` › `StockMovementWriter`). Güvenlik
+  Stoğu'nu yükseltmek stok hareketi değildir, sırasını bekler.
 
 **Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026): bir bağlantıda üç şart birlikte gerekir — Dış Yazma Ana Anahtarı,
 Fiyat Gönderimleri, Stok Gönderimleri (`AutomaticPriceStockWrites.cs` › `AutomaticPriceStockWrites.OpenConnectionIdsAsync`). Kapalı bağlantıda stok dağıtım işi kuyruğa

@@ -307,6 +307,26 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         await AssertUnsafeFallbackAsync(db, seeded);
     }
 
+    // Owner, 16 Dec 2026: a stock decrease goes ahead of the queue. The whole send that follows an unproven partial one carries
+    // the same lowered stock, so it keeps that send's place: ahead for a decrease, in the queue for an increase.
+    [PostgreSqlTheory]
+    [InlineData(JobPriorityPolicy.Realtime)]
+    [InlineData(JobPriorityPolicy.Writes)]
+    public async Task TheWholeSendAfterAnUnprovenPartialOne_KeepsItsPlaceInTheQueue(int priority)
+    {
+        var seeded = await SeedAsync("place-kept");
+        var port = new PttPort(Shop(Before), Shop(After with { Quantity = 4m }));
+        var jobId = await QueueAsync(seeded);
+        await using var db = fixture.CreateContext();
+        await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Priority, priority));
+
+        await RunAsync(seeded, port, jobId);
+        Assert.Equal(PttAvmPartialVariantPolicy.UnsafeCode, (await RunAsync(seeded, port, jobId)).ErrorCode);
+
+        await FallbackAsync(db, seeded);
+        Assert.Equal(priority, await db.IntegrationJobs.Where(x => x.TenantId == seeded.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.Id != jobId).Select(x => x.Priority).SingleAsync());
+    }
+
     // The unsafe outcome: the mark for good, the family whole with the panel's stock and prices, one owner notice and one issue.
     private async Task<PriceInventoryJobPayload> AssertUnsafeFallbackAsync(AppDbContext db, Seeded seeded, bool checkItem = true)
     {

@@ -98,7 +98,7 @@ export function familyGalleryPlan(input: {
     const changed = current.length ? !sameSet(desired, current) : added.length > 0
     if (!changed) continue
     const desiredKeys = new Set(desired.map(mediaImageKey))
-    galleryWrites.push({ productId: card.productId, urls: desired, added: added.length, removed: current.filter(url => !desiredKeys.has(mediaImageKey(url))).length })
+    galleryWrites.push({ productId: card.productId, urls: desired, added: added.length, removed: uniqueMediaUrls([...card.mediaUrls]).filter(url => !desiredKeys.has(mediaImageKey(url))).length })
   }
   // A card that only gains pictures goes first: none of its writes takes a stored picture away from the others.
   galleryWrites.sort((left, right) => Number(left.removed > 0) - Number(right.removed > 0))
@@ -149,12 +149,46 @@ export function variantOutgoingRefs(input: {
   return { refs: fromGallery.length || chartKey ? withChartLast(fromGallery) : [], assigned: false }
 }
 
+// The card a NEW row of an edited product is saved to: the server's ProductFamilyVariantPlacement.Place (the family's cards,
+// the saved rows with their colours, the rows deleted in the same save). A row with no colour, or a family with no colour on
+// any saved row, goes to the opened card; else to the card holding its colour (rows being deleted count only when no
+// remaining row holds the colour; several cards: one of that colour alone, then the opened card, then the card with most
+// rows of it); a colour no card holds goes to the opened card in a one-card family, else to its own new card ("new:<colour>").
+// Live MZ066 (16.12.2026): 16 variants deleted and created again were saved into the same one-card product. The icon judges
+// the row by this card; what is sent and the gallery save (which read the saved rows' real cards) do not use it.
+const colourKey = (colour: string) => colour.trim().toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i')
+
+export function plannedCardIdOfNewRow(input: { openedProductId: string; familyProductIds: readonly string[]; savedRows: ReadonlyArray<{ productId: string; colour: string; deleting: boolean }>; colour: string }): string {
+  const key = colourKey(input.colour)
+  const rows = input.savedRows.map(row => ({ productId: row.productId, key: colourKey(row.colour), deleting: row.deleting }))
+  if (!key || !rows.some(row => row.key)) return input.openedProductId
+  const cardFor = (list: typeof rows) => {
+    const byCard = new Map<string, string[]>()
+    for (const row of list) byCard.set(row.productId, [...(byCard.get(row.productId) ?? []), row.key])
+    const cards = [...byCard.entries()].map(([productId, keys]) => ({ productId, matching: keys.filter(item => item === key).length, pure: keys.every(item => item === key) })).filter(card => card.matching > 0)
+    if (!cards.length) return null
+    if (cards.length === 1) return cards[0].productId
+    const pool = cards.some(card => card.pure) ? cards.filter(card => card.pure) : cards
+    if (pool.some(card => card.productId === input.openedProductId)) return input.openedProductId
+    return [...pool].sort((left, right) => right.matching - left.matching || left.productId.localeCompare(right.productId))[0].productId
+  }
+  const target = cardFor(rows.filter(row => !row.deleting)) ?? cardFor(rows)
+  if (target) return target
+  return input.familyProductIds.every(productId => productId === input.openedProductId) ? input.openedProductId : `new:${key}`
+}
+
 // The rows whose card gallery is shared by several colours (owner, 16.12.2026: a copy made new showed "21" on every row
 // with nothing assigned): one card holding two or more colours, or, before the first save (no stored cards: persisted is
 // false, every row is a "new:<colour>" card), a product with two or more colours. An unassigned such row shows 0 on its
 // picture icon, as its pictures are not its colour's alone; a card of one colour (or a product with no colour option)
 // shows the card's count. Only the icon's number: what is sent stays variantOutgoingRefs.
-export function rowsSharingGallery(rows: ReadonlyArray<{ key: string; cardId: string; colour: string }>, persisted: boolean): Set<string> {
+//
+// A NEW row of an edited product (card id "new:...", a row added or created again in this session, owner 16.12.2026,
+// MZ066: "yeni eklenen ürünlerin en sağında 12 yazıyor atama yapmadan, kaydedince 0 oluyor") is judged by its pictures
+// instead, when `outgoing` (the pictures, chart aside, each row goes with, by row key) is given: it shares its gallery
+// when no picture it goes with is its colour's alone, i.e. every one also goes to a row of another colour, or it has none.
+// Without `outgoing` the card rule above applies to every row.
+export function rowsSharingGallery(rows: ReadonlyArray<{ key: string; cardId: string; colour: string }>, persisted: boolean, outgoing?: ReadonlyMap<string, readonly string[]>): Set<string> {
   const norm = (colour: string) => colour.trim().toLocaleLowerCase('tr-TR')
   const coloursByCard = new Map<string, Set<string>>()
   const all = new Set<string>()
@@ -166,7 +200,12 @@ export function rowsSharingGallery(rows: ReadonlyArray<{ key: string; cardId: st
     set.add(colour)
     coloursByCard.set(item.cardId, set)
   }
-  return new Set(rows.filter(item => persisted ? (coloursByCard.get(item.cardId)?.size ?? 0) > 1 : all.size > 1).map(item => item.key))
+  const isNewRow = (item: { cardId: string }) => Boolean(outgoing) && item.cardId.startsWith('new:')
+  const ownPicture = (item: { key: string; colour: string }) => {
+    const others = new Set(rows.filter(other => norm(other.colour) !== norm(item.colour)).flatMap(other => outgoing?.get(other.key) ?? []))
+    return (outgoing?.get(item.key) ?? []).some(picture => !others.has(picture))
+  }
+  return new Set(rows.filter(item => isNewRow(item) ? !ownPicture(item) : persisted ? (coloursByCard.get(item.cardId)?.size ?? 0) > 1 : all.size > 1).map(item => item.key))
 }
 
 // A row added later starts with its pictures pre-selected (owner, 12.11.2026: "Renk seçip Bordoya yeni bir beden
