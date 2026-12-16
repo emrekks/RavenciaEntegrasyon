@@ -59,7 +59,7 @@ const catalogue: Record<string, JobPresentation> = {
   PRODUCT_SYNC: productSync, SHOPIFY_PRODUCT_SYNC: productSync, HEPSIBURADA_PRODUCT_SYNC: productSync,
   PRODUCT_CREATE: job('Ürün Oluşturma', 'product', SEND, 'Ürün Oluşturma', 'Paneldeki ürün platformda yeni ürün olarak açılır.'),
   PRODUCT_UPDATE: job('Ürün Güncelleme', 'product', SEND, 'Ürün Güncelleme', 'Ürün bilgilerinde yapılan değişiklikler platformdaki ürüne iletilir.'),
-  PRODUCT_ARCHIVE: job('Ürünü Satıştan Kaldırma', 'product', SEND, 'Ürünü Satışa Kapatma', 'Ürün platformda satışa kapatılır veya arşive alınır.'),
+  PRODUCT_ARCHIVE: job('Ürün Satış Durumu', 'product', SEND, 'Ürünü Satışa Açma veya Kapatma', 'Ürün platformda satışa açılır, satışa kapatılır veya arşive alınır.'),
   PRODUCT_APPROVAL_RECONCILE: job('Ürün Onay Durumu', 'product', READ, 'Ürün Onay Durumu Kontrolü', 'Platforma gönderilen ürünlerin onay ve yayın durumu okunarak panelde güncellenir.'),
   LISTING_VERIFY: job('Yayın Kontrolü', 'product', READ, 'Yayın Kontrolü', 'Mağazadaki bütün ürünler okunur; paneldeki varyantların pazaryerinde hâlâ durup durmadığı kontrol edilir. Ürün bilgisi, fiyat ve stok değiştirilmez.'),
   MARKETPLACE_COMPARISON: job(

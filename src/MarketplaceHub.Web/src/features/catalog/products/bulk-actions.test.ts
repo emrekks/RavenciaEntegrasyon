@@ -11,7 +11,7 @@ function bulkContextFixture(overrides: Partial<BulkContext> = {}): BulkContext {
     archive: { targets: 1, already: 1, drafts: 0 },
     deleteDenied: false,
     tagCards: [],
-    open: { publish: vi.fn(), update: vi.fn(), resendStock: vi.fn(), compare: vi.fn(), editPrice: vi.fn(), editStock: vi.fn(), assignField: vi.fn(), activate: vi.fn(), archive: vi.fn(), remove: vi.fn() },
+    open: { publish: vi.fn(), update: vi.fn(), resendStock: vi.fn(), compare: vi.fn(), editPrice: vi.fn(), editStock: vi.fn(), assignField: vi.fn(), activate: vi.fn(), archive: vi.fn(), remove: vi.fn(), openSale: vi.fn(), closeSale: vi.fn() },
     ...overrides
   }
 }
@@ -25,7 +25,7 @@ describe('the selection bar registry', () => {
       'edit.price', 'edit.stock', 'edit.field',
       'marketplace.publish', 'marketplace.update', 'marketplace.send', 'marketplace.compare',
       'tags.edit',
-      'status.activate', 'status.archive',
+      'status.activate', 'status.sale-open', 'status.archive', 'status.sale-close',
       'more.delete'
     ])
   })
@@ -53,7 +53,7 @@ describe('the selection bar registry', () => {
       ['Düzenle', ['Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata']],
       ['Pazaryeri', ['Yayınla', 'Güncelle', 'Pazaryerine Gönder', 'Karşılaştır']],
       ['Etiket', ['Etiketler']],
-      ['Durum', ['Satışa Aç', 'Satışa Kapat']],
+      ['Durum', ['Satışa Aç', 'Pazaryerinde Satışa Aç', 'Satışa Kapat', 'Pazaryerinde Satışa Kapat']],
       ['Diğer', ['Seçili Ürünleri Sil']]
     ])
     expect(bulkMenu().at(-1)?.group.id).toBe(bulkOverflowGroup)
@@ -75,6 +75,8 @@ describe('the selection bar registry', () => {
     expect(state('edit.field', limited)).toEqual({ enabled: false, text: 'Toplu Değer Ata yalnız hesap sahibi ve yöneticiler içindir.' })
     expect(state('marketplace.send', limited)).toEqual({ enabled: false, text: 'Yalnız hesap sahibi ve yöneticiler gönderebilir.' })
     expect(state('marketplace.compare', limited)).toEqual({ enabled: false, text: 'Yalnız hesap sahibi ve yöneticiler karşılaştırabilir.' })
+    expect(state('status.sale-open', limited)).toEqual({ enabled: false, text: 'Yalnız hesap sahibi ve yöneticiler açabilir.' })
+    expect(state('status.sale-close', limited)).toEqual({ enabled: false, text: 'Yalnız hesap sahibi ve yöneticiler kapatabilir.' })
     expect(state('more.delete', limited)).toEqual({ enabled: false, text: 'Satışa açılmış ürünleri yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.' })
     expect(state('edit.price', limited).enabled).toBe(true)
     expect(state('marketplace.publish', limited).enabled).toBe(true)
@@ -105,7 +107,7 @@ describe('the selection bar registry', () => {
     const expected: Record<string, keyof BulkContext['open']> = {
       'edit.price': 'editPrice', 'edit.stock': 'editStock', 'edit.field': 'assignField',
       'marketplace.publish': 'publish', 'marketplace.update': 'update', 'marketplace.send': 'resendStock', 'marketplace.compare': 'compare',
-      'status.activate': 'activate', 'status.archive': 'archive', 'more.delete': 'remove'
+      'status.activate': 'activate', 'status.archive': 'archive', 'status.sale-open': 'openSale', 'status.sale-close': 'closeSale', 'more.delete': 'remove'
     }
     // Etiketler runs no handler of the page: it opens its own panel (the group's only action, so straight from the button).
     expect(bulkActions.filter(action => action.panel).map(action => action.id)).toEqual(['tags.edit'])

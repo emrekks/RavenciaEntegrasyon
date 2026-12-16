@@ -117,6 +117,20 @@ describe('ProductsPage on the slim list answer', () => {
     expect(row.querySelector('img')?.getAttribute('src')).toBe('/api/v1/files/product-media/a/content')
   })
 
+  // Only PttAVM and Pazarama take it, and only from the owner and administrators (the server refuses the others too).
+  it('opens the sale menu on the PttAVM and Pazarama marks, and leaves the other marks and roles as they were', async () => {
+    await render('OWNER')
+    const marks = () => Array.from(container.querySelectorAll<HTMLElement>('tbody .rr-pm'))
+    expect(marks().filter(mark => mark.getAttribute('aria-haspopup') === 'menu').map(mark => mark.getAttribute('aria-label')?.split(':')[0])).toEqual(['Pazarama', 'PttAVM'])
+    act(() => marks().find(mark => mark.getAttribute('aria-label')?.startsWith('PttAVM'))!.click())
+    const menu = container.querySelector('tbody .rr-sale-menu')!
+    expect(menu.textContent).toContain('Bu ürün PttAVM’ye bağlı değil.')
+    expect(menu.querySelector('[role="menuitem"]')).toBeNull()
+    act(() => root.unmount())
+    await render('OPERATOR')
+    expect(marks().some(mark => mark.hasAttribute('aria-haspopup'))).toBe(false)
+  })
+
   // The platform logos' tip is the shared body-level card (RowTip), so the list's scroll box cannot cut it.
   describe('platform logo tips', () => {
     const logo = () => Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!.querySelector<HTMLElement>('.rr-pm[aria-label^="Trendyol"]')!

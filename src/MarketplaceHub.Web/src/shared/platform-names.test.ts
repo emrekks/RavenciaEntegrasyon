@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { comparePlatformCodes, connectionTitle, isMarketplaceCode, knownPlatformName, platformDisplayName, platformDisplayNames, platformDisplayOrder, readsQuestions } from './platform-names'
+import { comparePlatformCodes, connectionTitle, isMarketplaceCode, knownPlatformName, platformDisplayName, platformDisplayNames, platformDisplayOrder, readsQuestions, saleStatusPlatformNames, takesSaleStatus } from './platform-names'
+
+describe('the marketplaces that open and close a product for sale from the panel', () => {
+  it('are the ones the API takes (SaleStatusPlatforms)', () => {
+    expect(platformDisplayOrder.filter(takesSaleStatus)).toEqual(['PAZARAMA', 'PTTAVM'])
+    expect(saleStatusPlatformNames).toBe('PttAVM, Pazarama')
+  })
+})
 
 describe('platform names', () => {
   it('names every platform one way', () => {

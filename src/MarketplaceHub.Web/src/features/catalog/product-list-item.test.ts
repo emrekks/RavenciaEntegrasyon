@@ -14,7 +14,7 @@ describe('a GET /products row read as the card', () => {
   it('reads every left-out member as null and keeps what the row carries', () => {
     const card = readProductListItem(listRow)
     expect(card).toMatchObject({ id: 'p1', modelCode: 'M1', brandId: null, categoryId: null, primaryImageUrl: null, attributes: null, familyGalleries: null, sizeChartUrl: null })
-    expect(card.platformStatuses?.[0]).toMatchObject({ platformCode: 'TRENDYOL', rejectionReason: null, offSaleReasonCounts: null })
+    expect(card.platformStatuses?.[0]).toMatchObject({ platformCode: 'TRENDYOL', rejectionReason: null, offSaleReasonCounts: null, saleRequest: null })
     expect(card.variants[0]).toMatchObject({ salePrice: 450, barcode: null, mediaUrls: null, options: null, attributes: null })
     expect(card.variants[0].platformStatuses?.[0]).toMatchObject({ offerId: 'o1', connectionId: null, followsPanelPrice: null, listingStatus: null })
   })

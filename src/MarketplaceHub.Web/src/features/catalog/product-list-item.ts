@@ -7,6 +7,7 @@ import type { Product, Variant } from './shared'
 export type ProductListItem = ApiResponse<'getProducts'>['items'][number]
 type ListVariant = ProductListItem['variants'][number]
 type ListVariantStatus = NonNullable<ListVariant['platformStatuses']>[number]
+type ListCardStatus = NonNullable<ProductListItem['platformStatuses']>[number]
 type ListAttribute = NonNullable<ProductListItem['attributes']>[number]
 
 const orNull = <T,>(value: T | null | undefined): T | null => value ?? null
@@ -22,6 +23,10 @@ function readVariantStatus(item: ListVariantStatus): NonNullable<Variant['platfo
     safetyStock: orNull(item.safetyStock), offerVersion: orNull(item.offerVersion), offerStatus: orNull(item.offerStatus), followsPanelPrice: orNull(item.followsPanelPrice),
     saleState: orNull(item.saleState), saleStateReason: orNull(item.saleStateReason), listingStatus: orNull(item.listingStatus), rejectionReason: orNull(item.rejectionReason)
   }
+}
+
+function readCardStatus(item: ListCardStatus): NonNullable<Product['platformStatuses']>[number] {
+  return { ...item, offSaleReasonCounts: orNull(item.offSaleReasonCounts), rejectionReason: orNull(item.rejectionReason), saleRequest: orNull(item.saleRequest) }
 }
 
 function readVariant(item: ListVariant): Variant {
@@ -42,7 +47,7 @@ export function readProductListItem(item: ProductListItem): Product {
     ...item, brandId: orNull(item.brandId), categoryId: orNull(item.categoryId), primaryImageUrl: orNull(item.primaryImageUrl), startingPrice: orNull(item.startingPrice), highestPrice: orNull(item.highestPrice),
     modelCode: orNull(item.modelCode), activePlatforms: orNull(item.activePlatforms), attributes: item.attributes ? item.attributes.map(readAttribute) : null,
     options: orNull(item.options), mediaUrls: orNull(item.mediaUrls), familyMediaUrls: orNull(item.familyMediaUrls),
-    platformStatuses: item.platformStatuses ? item.platformStatuses.map(status => ({ ...status, offSaleReasonCounts: orNull(status.offSaleReasonCounts), rejectionReason: orNull(status.rejectionReason) })) : null,
+    platformStatuses: item.platformStatuses ? item.platformStatuses.map(readCardStatus) : null,
     categoryPath: orNull(item.categoryPath), familyMediaItems: orNull(item.familyMediaItems), defaultListPrice: orNull(item.defaultListPrice),
     defaultSalePrice: orNull(item.defaultSalePrice), warrantyMonths: orNull(item.warrantyMonths), trendyolWebColorValueId: orNull(item.trendyolWebColorValueId),
     vatRate: orNull(item.vatRate), vatInclusion: orNull(item.vatInclusion), deliveryDays: orNull(item.deliveryDays), familyOrderedMediaUrls: orNull(item.familyOrderedMediaUrls),

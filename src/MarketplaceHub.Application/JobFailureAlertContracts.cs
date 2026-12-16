@@ -118,7 +118,7 @@ public static class JobFailureAlertPolicy
         ["PRODUCT_SYNC"] = "Ürünler",
         ["PRODUCT_CREATE"] = "Ürün Oluşturma",
         ["PRODUCT_UPDATE"] = "Ürün Güncelleme",
-        ["PRODUCT_ARCHIVE"] = "Ürünü Satıştan Kaldırma",
+        ["PRODUCT_ARCHIVE"] = "Ürün Satış Durumu",
         ["PRODUCT_APPROVAL_RECONCILE"] = "Ürün Onay Durumu",
         ["LISTING_VERIFY"] = "Yayın Kontrolü",
         ["LISTING_LOOKUP"] = "Varyant Arama",

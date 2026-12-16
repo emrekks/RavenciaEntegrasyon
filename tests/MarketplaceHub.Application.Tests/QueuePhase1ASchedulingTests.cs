@@ -394,7 +394,7 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         db.ChangeTracker.Clear();
         // The new day's dead read, and the archive blocked an hour before the first pass, now blocked for a day.
         Assert.Equal(2, await JobFailureAlerts.RaiseAsync(db, now.AddDays(1).AddMinutes(1), TimeSpan.FromHours(6), CancellationToken.None));
-        Assert.Contains(await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenantId).Select(x => x.Message).ToListAsync(), message => message.Contains("Ürünü Satıştan Kaldırma", StringComparison.Ordinal));
+        Assert.Contains(await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenantId).Select(x => x.Message).ToListAsync(), message => message.Contains("Ürün Satış Durumu", StringComparison.Ordinal));
 
         // The bell's list (GET /notifications/new-orders) carries the alerts beside the order notices.
         var listed = await new PanelNotificationService(db, new FixedClock(now.AddDays(1).AddMinutes(2))).NewOrdersAsync(tenantId, Guid.NewGuid(), CancellationToken.None);

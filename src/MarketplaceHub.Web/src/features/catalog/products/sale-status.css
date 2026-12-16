@@ -1,0 +1,25 @@
+/* Ürünler › opening and closing for sale on one marketplace: the mark's menu (PlatformSaleMark) and the bulk window
+   (SaleStatusDialog). Own classes only; the marks, menus and windows keep their shared rules. The texts are spans and divs: an
+   unlayered rule of the old sheet resets b, small and p inside .rr, and a layered rule cannot win over it. */
+@layer features {
+  .rr-sale-anchor { display: inline-grid; }
+  .rr-sale-anchor > .rr-pm { cursor: pointer; }
+  .rr-sale-menu { text-align: left; }
+  .rr-sale-head { display: grid; gap: 2px; padding: 6px 10px 4px; line-height: 1.4; }
+  .rr-sale-name { color: var(--rr-ink); font-size: 13px; font-weight: 600; }
+  .rr-sale-line { color: var(--rr-muted); font-size: 12px; }
+  .rr-sale-why { padding: 6px 10px; color: var(--rr-muted); font-size: 12.5px; line-height: 1.45; }
+  .rr-sale-stores { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .rr-sale-stores > li { display: grid; gap: 8px; padding: 12px 14px; background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 12px; }
+  .rr-sale-pick { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 36px; cursor: pointer; }
+  .rr-sale-pick > .rr-sale-store { display: grid; gap: 2px; min-width: 0; }
+  .rr-sale-pick .rr-sale-name { font-size: 14px; }
+  .rr-sale-pick .rr-sale-line { font-size: 12.5px; }
+  .rr-sale-off .rr-sale-pick { cursor: default; }
+  .rr-sale-off .rr-logo { opacity: .45; }
+  .rr-sale-facts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rr-sale-facts > span { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; color: var(--rr-muted); white-space: nowrap; background: var(--rr-raised); border-radius: 7px; font-size: 12px; }
+  .rr-sale-count { color: var(--rr-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .rr-sale-note { color: var(--rr-muted); font-size: 12.5px; line-height: 1.45; }
+  .rr-sale-fail { color: var(--rr-bad); font-size: 12.5px; line-height: 1.45; }
+}

@@ -34,13 +34,17 @@ type HelpMarkProps = {
   // With prefer "below": how far left of the mark the card starts (8 px for a round help mark, 0 for a tag or a mark that
   // is the element itself, so the card's left edge is the element's left edge).
   inset?: number
+  // With `as` 'span': a press (click, tap, Enter, Space) does this instead of pinning the card open, and the card stays away
+  // while the menu it opened is there (a platform mark of the products table).
+  onPress?: () => void
+  menuOpen?: boolean
   // The glyph in the round mark: a question mark (help) or an "i" (a note about the data beside the label).
   children: ReactNode
 }
 
 // The question mark and its card, shared by FieldHelp and TitleHint. The card is drawn on the page body with a fixed
 // position, so a panel that clips its content cannot cut it, and it is kept inside the window on a phone.
-export function HelpMark({ id, idPrefix, ariaLabel, className, tipClassName, iconSize, tipWidth, edge, prefer, mark, as, role, inset = 8, children }: HelpMarkProps) {
+export function HelpMark({ id, idPrefix, ariaLabel, className, tipClassName, iconSize, tipWidth, edge, prefer, mark, as, role, inset = 8, onPress, menuOpen, children }: HelpMarkProps) {
   const generated = useId()
   const tipId = id ?? `${idPrefix}-${generated}`
   const buttonRef = useRef<HTMLElement>(null)
@@ -51,7 +55,8 @@ export function HelpMark({ id, idPrefix, ariaLabel, className, tipClassName, ico
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const [pinned, setPinned] = useState(false)
-  const open = hovered || focused || pinned
+  const open = !menuOpen && (hovered || focused || pinned)
+  const press = () => { if (onPress) { setPinned(false); setFocused(false); onPress() } else setPinned(value => !value) }
   const setOpen = (value: boolean) => { if (!value) { setHovered(false); setFocused(false); setPinned(false) } }
   const [place, setPlace] = useState<{ left: number; top: number; above: boolean } | null>(null)
 
@@ -88,13 +93,14 @@ export function HelpMark({ id, idPrefix, ariaLabel, className, tipClassName, ico
     onPointerLeave: (event: ReactPointerEvent<HTMLElement>) => { if (event.pointerType === 'mouse') setHovered(false) },
     onFocus: (event: ReactFocusEvent<HTMLElement>) => { if (event.currentTarget.matches(':focus-visible') && !isTouchOnly()) setFocused(true) },
     onBlur: () => setFocused(false),
-    onClick: (event: ReactMouseEvent<HTMLElement>) => { event.preventDefault(); event.stopPropagation(); setPinned(value => !value) },
+    onClick: (event: ReactMouseEvent<HTMLElement>) => { event.preventDefault(); event.stopPropagation(); press() },
   }
   const triggerClass = `${className}${open ? ' is-open' : ''}`
   return <>
     {as === 'span'
-      ? <span ref={buttonRef} tabIndex={0} role={role} className={triggerClass} aria-label={ariaLabel} aria-describedby={tipId} {...handlers}
-        onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setPinned(value => !value) } }}>{mark}</span>
+      ? <span ref={buttonRef} tabIndex={0} role={onPress ? 'button' : role} aria-haspopup={onPress ? 'menu' : undefined} aria-expanded={onPress ? Boolean(menuOpen) : undefined}
+        className={triggerClass} aria-label={ariaLabel} aria-describedby={tipId} {...handlers}
+        onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); press() } }}>{mark}</span>
       : <button ref={buttonRef as RefObject<HTMLButtonElement>} type="button" className={triggerClass} aria-label={ariaLabel} aria-describedby={tipId} aria-expanded={open} {...handlers}>
         {mark ?? <UiIcon name="infoCircle" size={iconSize} />}
       </button>}

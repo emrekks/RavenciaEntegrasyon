@@ -14,7 +14,7 @@ function contextFixture(overrides: Partial<BulkContext> = {}): BulkContext {
     archive: { targets: 1, already: 1, drafts: 0 },
     deleteDenied: false,
     tagCards: [],
-    open: { publish: vi.fn(), update: vi.fn(), resendStock: vi.fn(), compare: vi.fn(), editPrice: vi.fn(), editStock: vi.fn(), assignField: vi.fn(), activate: vi.fn(), archive: vi.fn(), remove: vi.fn() },
+    open: { publish: vi.fn(), update: vi.fn(), resendStock: vi.fn(), compare: vi.fn(), editPrice: vi.fn(), editStock: vi.fn(), assignField: vi.fn(), activate: vi.fn(), archive: vi.fn(), remove: vi.fn(), openSale: vi.fn(), closeSale: vi.fn() },
     ...overrides
   }
 }
@@ -57,7 +57,7 @@ describe('the selection bar', () => {
     draw(<ProductSelectionGroups context={contextFixture()} />)
     const expected: Record<string, string[]> = {
       Düzenle: ['Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata'], Pazaryeri: ['Yayınla', 'Güncelle', 'Pazaryerine Gönder', 'Karşılaştır'],
-      Durum: ['Satışa Aç', 'Satışa Kapat'], Diğer: ['Seçili Ürünleri Sil']
+      Durum: ['Satışa Aç', 'Pazaryerinde Satışa Aç', 'Satışa Kapat', 'Pazaryerinde Satışa Kapat'], Diğer: ['Seçili Ürünleri Sil']
     }
     for (const [group, actions] of Object.entries(expected)) {
       act(() => trigger(group).click())
@@ -123,7 +123,7 @@ describe('the selection bar', () => {
     ])
     act(() => container.querySelector<HTMLButtonElement>('.pbulk-medium > .pbulk-trigger')!.click())
     expect(Array.from(container.querySelectorAll('.pbulk-title')).map(title => title.textContent)).toEqual(['Etiket', 'Durum', 'Diğer'])
-    expect(labels()).toEqual(['Etiketler', 'Satışa Aç', 'Satışa Kapat', 'Seçili Ürünleri Sil'])
+    expect(labels()).toEqual(['Etiketler', 'Satışa Aç', 'Pazaryerinde Satışa Aç', 'Satışa Kapat', 'Pazaryerinde Satışa Kapat', 'Seçili Ürünleri Sil'])
     // Etiketler is a panel item: it stays in the menu's place (the list comes back with the panel's own close).
     expect(item('Etiketler').getAttribute('aria-haspopup')).toBe('dialog')
   })

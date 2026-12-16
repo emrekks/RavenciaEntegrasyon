@@ -1,0 +1,77 @@
+// Ürünler › opening and closing a product for sale on one marketplace, loaded when the owner presses it: a mark's menu asks here
+// (preview, confirmation, request), the selection bar opens the bulk window, and both follow their jobs to what the marketplace's
+// list then shows. The following goes on after this is closed.
+import { useEffect, useRef, useState } from 'react'
+import { hubPoll } from '../../../shared/api'
+import type { ApiAnswer } from '../../../shared/api/api-answer'
+import { useConfirmDialog } from '../../../shared/components'
+import { useToastStack } from '../../../shared/components/toast-stack-context'
+import { newIdempotencyKey } from '../../../shared/idempotency'
+import { followJobOutcomes, locative, type FollowedJob, type FollowedJobDetail } from '../../../shared/job-outcome'
+import { jobOutcomeNotification, jobOutcomeToast } from '../../../shared/job-outcome-notice'
+import { appendNotification, notificationError } from '../../../shared/notifications'
+import { platformDisplayName } from '../../../shared/platform-names'
+import { readSalePreview, requestSale, type QueuedSale } from './sale-api'
+import { saleChanges, saleConfirmation, saleNothingText, saleOutcomeFeedback } from './sale-flow-text'
+import { SaleStatusDialog } from './SaleStatusDialog'
+
+/** What was pressed: one model on one marketplace (a mark's menu) or the selection (the window picks the marketplaces). */
+export type SaleIntent = { productIds: string[]; close: boolean; mark?: { model: string; platformCode: string } }
+
+export function ProductSaleFlow({ intent, onDone, refresh }: { intent: SaleIntent; onDone: () => void; refresh: () => unknown }) {
+  const { productIds, close, mark } = intent
+  const [confirm, confirmDialog] = useConfirmDialog()
+  const [windowOpen, setWindowOpen] = useState(!mark)
+  const asked = useRef(false)
+  const stack = useToastStack()
+
+  function follow(queued: readonly QueuedSale[]) {
+    const jobs: FollowedJob[] = queued.map(item => ({ jobId: item.jobId, platformName: item.store.displayName, what: `satışa ${close ? 'kapatma' : 'açma'} isteği`, label: item.label }))
+    const details = new Map<string, FollowedJobDetail>()
+    const only = queued.length === 1 ? queued[0].store : undefined
+    const context = { operation: `Pazaryerinde Satışa ${close ? 'Kapat' : 'Aç'}`, platformCode: only?.platformCode, connectionId: only?.connectionId }
+    const who = jobs.map(job => `${job.platformName}: ${job.label}`).join(' · ')
+    stack.show({ kind: 'info', title: `Satışa ${close ? 'Kapatma' : 'Açma'} Başladı`, message: `${who}. Sonuç gelince bildirilecek.`, durationMs: 6000 })
+    void followJobOutcomes(jobs, '', (feedback, interim) => {
+      appendNotification(jobOutcomeNotification(feedback, interim, jobs, context))
+      stack.show(jobOutcomeToast(feedback, interim))
+      if (!interim) void refresh()
+    }, {
+      readJob: async jobId => { const detail = await hubPoll<ApiAnswer<'getJobsById'>>(`/jobs/${jobId}`); details.set(jobId, detail); return detail },
+      summarize: outcomes => saleOutcomeFeedback(outcomes, jobs, details, close)
+    })
+  }
+
+  // One model's mark: what the server says would change is what the confirmation asks, and only a yes sends it.
+  async function ask({ model, platformCode }: NonNullable<SaleIntent['mark']>) {
+    const name = platformDisplayName(platformCode)
+    const say = (kind: 'error' | 'info', message: string) =>
+      stack.show({ kind, title: kind === 'info' ? 'Değişen Bir Şey Yok' : `${locative(name)} Satışa ${close ? 'Kapatılamadı' : 'Açılamadı'}`, message, durationMs: 6000 })
+    try {
+      const stores = (await readSalePreview(productIds)).connections.filter(store => store.platformCode === platformCode)
+      if (stores.length > 1) return setWindowOpen(true)
+      const [store] = stores
+      if (!store?.ready) say('error', store?.notReadyReason ?? `${name} için bir mağaza bağlantısı yok.`)
+      else if (!saleChanges(store, close)) say('info', `${model}: ${saleNothingText(store, close)}`)
+      else {
+        const question = saleConfirmation(model, store, close)
+        if (await confirm({ title: question.title, confirmLabel: question.confirmLabel, destructive: close, message: <>{question.lines.map(line => <p key={line}>{line}</p>)}</> }))
+          follow([{ jobId: (await requestSale(productIds, store, close, newIdempotencyKey())).jobId, store, label: model }])
+      }
+    } catch (error) {
+      say('error', notificationError(error, 'İstek gönderilemedi.').message)
+    }
+    onDone()
+  }
+  // Once per press, also when React mounts twice (StrictMode).
+  useEffect(() => {
+    if (!mark || asked.current) return
+    asked.current = true
+    void ask(mark)
+  })
+
+  return <>
+    {confirmDialog}
+    {windowOpen && <SaleStatusDialog productIds={productIds} close={close} platformCode={mark?.platformCode} onClose={onDone} onQueued={queued => { follow(queued); onDone() }} />}
+  </>
+}

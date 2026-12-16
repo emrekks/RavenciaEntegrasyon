@@ -1356,7 +1356,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
                 : type == MarketplaceJobTypes.PttAvmReferenceSync ? "PttAVM kategori verisi" : type == MarketplaceJobTypes.PazaramaReferenceSync
                 ? "Pazarama kategori, özellik ve marka verisi" : "Trendyol kategori ve eşleştirme verisi",
                 "Kategori, özellik ve eşleştirme referansları salt okunur yenilendi; dış platforma veri gönderilmedi.");
-        if (ProductOrInvoiceChange(type) is { } explicitChange) return explicitChange;
+        if ((SaleStatusJobPayload.ChangeOf(type, job.PayloadJson) ?? ProductOrInvoiceChange(type)) is { } explicitChange) return explicitChange;
 
         try
         {

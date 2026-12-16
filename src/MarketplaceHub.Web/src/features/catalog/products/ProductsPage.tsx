@@ -1,11 +1,10 @@
 // Ürünler (/products).
-import { RowTip } from '../../../shared/components/RowTip'
 import { Pager, pagerSummary } from '../../../shared/components/Pager'
 import type { ApiResponse } from '../../../shared/api/generated/api-types'
 import { readProductListPage, type ProductListItem } from '../product-list-item'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
-import { platformDisplayNames, platformDisplayOrder } from '../../../shared/platform-names'
+import { platformDisplayNames, platformDisplayOrder, takesSaleStatus } from '../../../shared/platform-names'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll, loadAllPages } from '../../../shared/api'
@@ -40,6 +39,10 @@ import { ModelCodeCopy } from './ModelCodeCopy'
 import { productGroupImage } from './product-group-image'
 import { productDeleteJobNote, productDeleteListing, productDeleteMoreText, productDeleteResultMessage, type ProductDeleteResponse } from './product-delete-text'
 import { loadProductsByIds } from './quick-edit-products'
+import { PlatformSaleMark } from './PlatformSaleMark'
+import { openSaleRequest, saleChoices, saleRequestLine } from './sale-request'
+import type { SaleIntent } from './ProductSaleFlow'
+import { useStableHandlers } from '../../../shared/use-stable-handlers'
 import { bulkSelectionContext } from './bulk-selection'
 import { ProductVariantCell } from './ProductVariantCell'
 import { keepVariantTip } from './variant-tip'
@@ -51,6 +54,7 @@ const BulkPublishDialog = lazy(() => import('./BulkPublishDialog').then(module =
 const BulkPlatformUpdateDialog = lazy(() => import('./BulkPlatformUpdateDialog').then(module => ({ default: module.BulkPlatformUpdateDialog })))
 const BulkFieldDialog = lazy(() => import('./BulkFieldDialog').then(module => ({ default: module.BulkFieldDialog })))
 const StockResendDialog = lazy(() => import('./StockResendDialog').then(module => ({ default: module.StockResendDialog })))
+const ProductSaleFlow = lazy(() => import('./ProductSaleFlow').then(module => ({ default: module.ProductSaleFlow })))
 // Pazaryeriyle Karşılaştır: İşlem Takibi's comparison start window for the chosen products' models (a small entry; the window loads behind it).
 const ProductComparison = lazy(() => import('../../operations/ProductComparisonEntry'))
 // The menu item of the window (the same text as stock-resend.ts stockResendMenuLabel, kept here so the list's chunk does not carry that module).
@@ -132,6 +136,7 @@ type ProductRowActions = {
   setStatus: (group: ProductGroup, status: 'ACTIVE' | 'ARCHIVED') => void
   publish: (productId: string) => void
   resendStock: (group: ProductGroup) => void
+  sale: (group: ProductGroup, platformCode: string, close: boolean) => void
 }
 const ProductColorRows = memo(function ProductColorRows({ group, priority, selected, actions, elevatedDenied = false }: { group: ProductGroup; priority?: boolean; selected: boolean; actions: ProductRowActions; elevatedDenied?: boolean }) {
   const onSelect = () => actions.select(group); const onQuickEdit = (mode: QuickEditMode) => actions.quickEdit(group, mode); const onImageClick = actions.imageClick
@@ -176,7 +181,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     // The tooltip breaks the group's variants down by state (owner, 14 Nov 2026); the dot keeps the state's colour.
     const tip = productPlatformBreakdownTip(item.platform, { variantCount: item.variantCount, matched: item.matchedVariantCount, missing: item.missing, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, rejected: item.rejected, pending: item.pending, resubmitted: item.resubmitted, updating: item.updating, review: item.review }, item.rejectionReason)
     const tone = productPlatformMarkTone(state, productPlatformWaits(item.statuses, item.pending), item.matchedVariantCount, item.variantCount)
-    return { platformCode: item.platformCode, label, tip, tone }
+    return { platformCode: item.platformCode, label, tip, tone, counts: { matched: item.matchedVariantCount, onSale: item.onSale, offSale: item.offSale } }
   })
   const totalStock = group.products.reduce((sum, item) => sum + item.totalStock, 0)
   const statuses = new Set(group.products.map(item => item.status))
@@ -192,7 +197,10 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     const card = platformCards.find(item => item.platformCode === code)
     const name = platformDisplayNames[code]
     const label = card?.label ?? `${name}: Ürün Eşleşmesi Bulunamadı`
-    return { code, state: card?.tone ?? 'none', tip: productPlatformMarkTip(label, card?.tip) }
+    const asked = openSaleRequest(platformStatuses, code)
+    const tip = [productPlatformMarkTip(label, card?.tip), asked && saleRequestLine(name, asked)].filter(Boolean).join('\n')
+    const sale = takesSaleStatus(code) && !elevatedDenied ? saleChoices(name, card?.counts ?? { matched: 0, onSale: 0, offSale: 0 }, group.products.some(item => item.status === 'ACTIVE')) : undefined
+    return { code, name, state: card?.tone ?? 'none', tip, sale }
   })
   const [ringTone, ringProgress] = ({ ACTIVE: ['ok', 1], DRAFT: ['prog', 0.3], ARCHIVED: ['off', 0], MIXED: ['bad', 0.66] } as Record<string, [RingTone, number]>)[status] ?? ['off', 0]
   const statusLabelText = status === 'MIXED' ? 'Hatalı' : titleTr(statusLabel)
@@ -210,7 +218,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     <td className="rr-mid" data-l="Varyant"><ProductVariantCell title={product.title} productCount={group.products.length} variants={group.variants.map(item => item.variant)} modelCode={modelCode} /></td>
     <ProductPriceCell products={group.products} variants={group.variants.map(item => item.variant)} title={product.title} currency={product.currency} onQuickEdit={() => onQuickEdit('price')} />
     <td className="rr-mid" data-l="Stok"><button type="button" className={`rr-qbtn${totalStock === 0 ? ' rr-zero' : ''}`} title="Stoğu hızlı düzenle" aria-label={`${product.title}: stoğu düzenle`} onClick={() => onQuickEdit('stock')}><b className="rr-num">{totalStock}</b><small>{totalStock === 0 ? 'Stoksuz' : 'adet'}</small></button></td>
-    <td className="rr-mid" data-l="Platform Durumu"><div className="rr-pmarks">{platformMarks.map(mark => <RowTip key={mark.code} className={`rr-pm rr-${mark.state}`} tip={mark.tip} label={mark.tip.replace('\n', '. ').replaceAll('\n', ', ')}><RrLogo code={mark.code} /><i /></RowTip>)}</div></td>
+    <td className="rr-mid" data-l="Platform Durumu"><div className="rr-pmarks">{platformMarks.map(mark => <PlatformSaleMark key={mark.code} mark={mark} onSale={(code, close) => actions.sale(group, code, close)} />)}</div></td>
     <td className="rr-mid" data-l="Durum"><RrRing tone={ringTone} progress={ringProgress} label={statusLabelText} /></td>
     <td className="rr-mid" data-l="İşlemler"><div className="rr-actcell"><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={toggle}><span>İşlemler</span><RrIcon name="chev" /></button>}>{close => <div className="rr-menu" role="menu" aria-label={`${product.title} işlemleri`}>{menuItems.map((entry, index) => entry === 'hr' ? <hr key={`hr-${index}`} /> : <button key={entry[1]} type="button" role="menuitem" className={entry[3] || undefined} disabled={entry[4]} title={entry[4] ? (entry[0] === 'trash' ? 'Satışa açılmış ürünü yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.' : 'Yalnız hesap sahibi ve yöneticiler gönderebilir.') : undefined} onClick={() => { close(); entry[2]() }}><RrIcon name={entry[0]} />{entry[1]}</button>)}</div>}</RrAnchor><Link className="rr-btn rr-link" to={`/products/${product.id}`}>Düzenle <RrIcon name="open" /></Link></div></td>
   </tr>
@@ -386,6 +394,7 @@ export function ProductsPage() {
   const allVisibleSelected = pageProductGroups.length > 0 && pageProductGroups.every(group => group.products.every(product => selectedProductIds.includes(product.id)))
   const hasMoreProductsToSelect = totalCount > pageProductGroups.length
   const refresh = () => client.invalidateQueries({ queryKey: queryKeys.products() })
+  const [saleIntent, setSaleIntent] = useState<SaleIntent | null>(null)
   // A row's window keeps its cards in the cache as it opens (the effect above does the same one render later, which would
   // draw the whole page and the window's matrix a second time before the first answer).
   function openQuickEdit(cards: Product[], mode: QuickEditMode) {
@@ -393,29 +402,18 @@ export function ProductsPage() {
     setQuickEdit({ productIds: cards.map(product => product.id), mode })
   }
   // The rows' handlers as this render has them; the rows call them through rowActions, which never changes (ProductColorRows).
-  const latestRowActions = useRef<ProductRowActions | null>(null)
-  useLayoutEffect(() => {
-    latestRowActions.current = {
-      select: group => toggleProductGroup(group),
-      quickEdit: (group, mode) => openQuickEdit(group.products, mode),
-      imageClick: (url, title, modelCode) => setLightboxImage({ url, title, modelCode }),
-      remove: group => requestDeleteProductGroup(group),
-      duplicate: group => navigate('/products/new', { state: { duplicateProductId: group.primary.id } }),
-      setStatus: (group, next) => { const plan = bulkStatusPlan(group.products.map(product => product.id), id => group.products.find(product => product.id === id)?.status, next); if (!plan.targetIds.length) return; setSelectedProductCache(current => ({ ...current, ...Object.fromEntries(group.products.map(product => [product.id, product])) })); setStatusRequest({ productIds: plan.targetIds, status: next, skippedCount: plan.alreadyIds.length, draftCount: plan.draftIds.length }) },
-      publish: productId => setPublishProductId(productId),
-      resendStock: group => setStockResendIds(group.products.map(product => product.id))
-    }
+  const rowActions = useStableHandlers<ProductRowActions>({
+    select: group => toggleProductGroup(group),
+    quickEdit: (group, mode) => openQuickEdit(group.products, mode),
+    imageClick: (url, title, modelCode) => setLightboxImage({ url, title, modelCode }),
+    remove: group => requestDeleteProductGroup(group),
+    duplicate: group => navigate('/products/new', { state: { duplicateProductId: group.primary.id } }),
+    setStatus: (group, next) => { const plan = bulkStatusPlan(group.products.map(product => product.id), id => group.products.find(product => product.id === id)?.status, next); if (!plan.targetIds.length) return; setSelectedProductCache(current => ({ ...current, ...Object.fromEntries(group.products.map(product => [product.id, product])) })); setStatusRequest({ productIds: plan.targetIds, status: next, skippedCount: plan.alreadyIds.length, draftCount: plan.draftIds.length }) },
+    publish: productId => setPublishProductId(productId),
+    resendStock: group => setStockResendIds(group.products.map(product => product.id)),
+    sale: (group, code, close) => setSaleIntent({ productIds: group.products.map(product => product.id), close,
+      mark: { model: group.products.map(product => product.modelCode?.trim()).find(Boolean) ?? group.primary.title, platformCode: code } })
   })
-  const rowActions = useMemo<ProductRowActions>(() => ({
-    select: group => latestRowActions.current?.select(group),
-    quickEdit: (group, mode) => latestRowActions.current?.quickEdit(group, mode),
-    imageClick: (url, title, modelCode) => latestRowActions.current?.imageClick(url, title, modelCode),
-    remove: group => latestRowActions.current?.remove(group),
-    duplicate: group => latestRowActions.current?.duplicate(group),
-    setStatus: (group, next) => latestRowActions.current?.setStatus(group, next),
-    publish: productId => latestRowActions.current?.publish(productId),
-    resendStock: group => latestRowActions.current?.resendStock(group)
-  }), [])
   // A quick edit changes what the product editor shows too (panel price, channel prices, stock): both refresh.
   const refreshQuickEdit = () => Promise.all(QUICK_EDIT_SYNC_KEYS.map(queryKey => client.invalidateQueries({ queryKey })))
   // Each result lands below the toasts already shown and goes to the notification history.
@@ -705,9 +703,10 @@ export function ProductsPage() {
     records: Object.values(selectedProductCache), connections: connectionsQuery.data?.items ?? [], activate: bulkActivatePlan, archive: bulkArchivePlan }, {
     publish: () => setBulkPublishOpen(true), update: () => setBulkUpdateOpen(true), resendStock: () => setStockResendIds(selectedProductIds), compare: () => setCompareIds(selectedProductIds),
     editPrice: () => setQuickEdit({ productIds: selectedProductIds, mode: 'price' }), editStock: () => setQuickEdit({ productIds: selectedProductIds, mode: 'stock' }), assignField: () => setBulkFieldOpen(true),
-    activate: () => requestBulkStatus('ACTIVE'), archive: () => requestBulkStatus('ARCHIVED'), remove: () => bulkDeleteProducts() })
+    activate: () => requestBulkStatus('ACTIVE'), archive: () => requestBulkStatus('ARCHIVED'), remove: () => bulkDeleteProducts(),
+    openSale: () => setSaleIntent({ productIds: selectedProductIds, close: false }), closeSale: () => setSaleIntent({ productIds: selectedProductIds, close: true }) })
   const statusRequestGroups = statusRequest ? productRowsAsCards(statusRequest.productIds.map(id => selectedProductCache[id] ?? products.find(product => product.id === id)).filter((product): product is Product => Boolean(product))) : []
-  return <section className="content f3 rr rr-products">{confirmImportDialog}
+  return <section className="content f3 rr rr-products">{confirmImportDialog}{saleIntent && <Suspense fallback={null}><ProductSaleFlow intent={saleIntent} refresh={refresh} onDone={() => setSaleIntent(null)} /></Suspense>}
     <div className="rr-ph"><div><div className="rr-crumb">Katalog</div><h1>Ürünler</h1></div><div className="rr-acts"><button type="button" className="rr-btn" onClick={() => setTransferOpen(true)} aria-haspopup="dialog"><RrIcon name="export" /><span className="rr-lbl-long">İçe / Dışa Aktar</span><span className="rr-lbl-short">Excel</span></button><button type="button" className="rr-btn" onClick={openProductImport}><RrIcon name="import" /><span className="rr-lbl-long">Platformdan Ürün Çek</span><span className="rr-lbl-short">Ürün Çek</span></button><Link className="rr-btn rr-primary" to="/products/new"><RrIcon name="plus" /><span className="rr-lbl-long">Yeni Ürün Ekle</span><span className="rr-lbl-short">Yeni Ürün</span></Link></div></div>
     <div className="rr-metrics rr-metrics-6"><article title="Katalogdaki ürün kartı sayısı"><CardBackgroundIcon name="products" /><small>Toplam Ürün</small><strong><CountUp value={metric(summaryQuery.data?.totalCount)} /></strong></article><article title="Tüm varyantların stok toplamı"><CardBackgroundIcon name="layers" /><small>Stok Adeti</small><strong><CountUp value={metric(summaryQuery.data?.totalUnits)} /></strong></article><article title="Satışa açık ürünler"><CardBackgroundIcon name="circleCheck" /><small>Aktif Ürün</small><strong><CountUp value={metric(summaryQuery.data?.activeCount)} /></strong></article><article title="Satışa açılmamış ürünler"><CardBackgroundIcon name="packagePen" /><small>Taslak Ürün</small><strong><CountUp value={metric(draftCountQuery.data?.totalCount ?? undefined, draftCountQuery)} /></strong></article><article className={outOfStock > 0 ? 'rr-bad' : undefined} title="Tüm varyantları tükenen ürünler"><CardBackgroundIcon name="shirtX" tone={toneAbove(outOfStock, 'bad')} /><small>Stoksuz Ürün</small><strong><CountUp value={metric(summaryQuery.data?.outOfStockCount)} /></strong></article><button type="button" className={lowStock > 0 ? 'rr-metric-btn rr-warn' : 'rr-metric-btn'} onClick={() => setLowStockOpen(true)} aria-haspopup="dialog"><CardBackgroundIcon name="alertTriangle" tone={toneAbove(lowStock, 'warn')} /><small>Düşük Stok</small><strong><CountUp value={metric(summaryQuery.data?.lowStockCount)} /></strong></button></div>
     <div className="rr-fshell">
@@ -748,7 +747,7 @@ export function ProductsPage() {
       {(statusRequest.skippedCount ?? 0) > 0 && <p className="rr-lead">{(statusRequest.skippedCount ?? 0).toLocaleString('tr-TR')} kayıt zaten {statusRequest.status === 'ACTIVE' ? 'satışa açık' : 'satışa kapalı'}; bu kayıtlar gönderilmez.</p>}
       {(statusRequest.draftCount ?? 0) > 0 && <p className="rr-lead">{(statusRequest.draftCount ?? 0).toLocaleString('tr-TR')} taslak kayıt değişmez; taslaklar ürün düzenleme ekranında tamamlanıp Kaydet ile satışa açılır.</p>}
       {statusRequest.status === 'ACTIVE' && <p className="rr-lead">Zorunlu alanı eksik kartlar atlanır ve bildirimlerde eksik alanlarıyla listelenir; diğerleri satışa açılır.</p>}
-      {statusRequest.status === 'ARCHIVED' && <div className="rr-callout rr-warn"><RrIcon name="alert" /><span>Pazar yerlerindeki ilanlar bu işlemle kapanmaz; kapatmak için ürün düzenleme ekranından yayını durdurun.</span></div>}
+      {statusRequest.status === 'ARCHIVED' && <div className="rr-callout rr-warn"><RrIcon name="alert" /><span>Pazar yerlerindeki ilanlar bu işlemle kapanmaz; PttAVM ve Pazarama için Durum › Pazaryerinde Satışa Kapat’ı kullanın, diğerlerinde ürün düzenleme ekranından yayını durdurun.</span></div>}
     </RrModal>}
     {quickEdit && <ProductQuickEditModal products={quickEditProducts} connections={publicationConnections} mode={quickEdit.mode} onChanged={refreshQuickEdit} onResult={showProductToast} onClose={() => setQuickEdit(null)} />}
     {deleteRequest && <ProductDeleteConfirmModal request={deleteRequest} deleting={deletingProducts} onClose={() => setDeleteRequest(null)} onConfirm={() => void confirmProductDelete()} />}

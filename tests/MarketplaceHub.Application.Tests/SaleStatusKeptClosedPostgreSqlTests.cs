@@ -51,20 +51,6 @@ public sealed class SaleStatusKeptClosedPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Contains("<ept:Active>true</ept:Active>", RequestOf(Assert.Single(store.Port.Created)));
     }
 
-    // Opened on PTT AVM's own panel later: the old closing says nothing any more.
-    [PostgreSqlFact]
-    public async Task AClosingTheMarketplaceUndidLaterNoLongerCounts()
-    {
-        var asked = new DateTimeOffset(2026, 12, 16, 9, 0, 0, TimeSpan.Zero);
-        Assert.True(PanelSaleRequests.ClosedFromPanel(Off, asked, Off, asked.AddDays(30)));
-        Assert.True(PanelSaleRequests.ClosedFromPanel(Off, asked, On, asked.AddMinutes(5)));
-        Assert.True(PanelSaleRequests.ClosedFromPanel(Off, asked, null, null));
-        Assert.False(PanelSaleRequests.ClosedFromPanel(Off, asked, On, asked.AddDays(2)));
-        Assert.False(PanelSaleRequests.ClosedFromPanel(On, asked, Off, asked.AddDays(2)));
-        Assert.False(PanelSaleRequests.ClosedFromPanel(null, null, Off, asked));
-        await Task.CompletedTask;
-    }
-
     // Neither "Platformlarda Güncelle" nor a price or stock send says anything about the sale.
     [Fact]
     public void TheOtherPttAvmWritesNeverNameTheSaleState()

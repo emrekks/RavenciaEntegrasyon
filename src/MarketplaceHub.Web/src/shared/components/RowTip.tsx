@@ -7,9 +7,10 @@ import './row-tip.css'
 // no table or scroll box cuts it, opening under the element with its left edge at the element (above it near the window's
 // bottom), kept 12 px inside the window and wrapping at 260 px. Hover, keyboard focus or a tap opens it.
 // A mark (an icon) is named by its tip; a tag or a status ring keeps its own text as its name (`named`) and the card
-// only describes it.
-export function RowTip({ tip, className, named = false, label, role, children }: { tip: string; className: string; named?: boolean; label?: string; role?: string; children: ReactNode }) {
-  return <HelpMark as="span"
+// only describes it. onPress: a press opens the mark's own menu instead of the card, which then stays away (menuOpen).
+type RowTipProps = { tip: string; className: string; named?: boolean; label?: string; role?: string; onPress?: () => void; menuOpen?: boolean; children: ReactNode }
+export function RowTip({ tip, className, named = false, label, role, onPress, menuOpen, children }: RowTipProps) {
+  return <HelpMark as="span" onPress={onPress} menuOpen={menuOpen}
     role={
     role
   }

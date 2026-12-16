@@ -109,6 +109,30 @@ export const scenarios = [
       await page.waitForTimeout(300)
     },
   }))),
+  // Satışa Aç / Kapat on one marketplace (owner, 16 Dec 2026): the PttAVM mark's menu (a sheet on the phone), its confirmation, and
+  // the selection's window for opening and closing. Both themes; nothing is sent.
+  ...['dark', 'light'].flatMap(theme => ['menu', 'confirm', 'open', 'close'].map(step => ({
+    name: `products-sale-${step}-${theme}`, path: '/products', widths: [375, 768, 1300, 1440],
+    act: async page => {
+      if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
+      if (step === 'menu' || step === 'confirm') {
+        const row = page.locator('main table.rr-ptbl tbody tr', { hasText: 'RVN-TSH-0042' })
+        const mark = row.locator('.rr-pm[aria-label^="PttAVM"]')
+        // Scrolled to first: a scroll that ends after the click would close the menu again (useCloseOnScroll).
+        await mark.scrollIntoViewIfNeeded()
+        await page.waitForTimeout(200)
+        await mark.click()
+        await page.locator('.rr-sale-menu').waitFor()
+        if (step === 'confirm') { await page.getByRole('menuitem', { name: /Satışa Aç$/ }).click(); await page.locator('.rv-confirm-dialog').waitFor() }
+      } else {
+        await pickProducts(page)
+        await openProductSelectionGroup(page, 'Durum')
+        await page.getByRole('menuitem', { name: step === 'open' ? /Pazaryerinde Satışa Aç/ : /Pazaryerinde Satışa Kapat/ }).click()
+        await page.locator('.rr-sale-modal .rr-sale-stores').waitFor()
+      }
+      await page.waitForTimeout(300)
+    },
+  }))),
   // The product editor's price, cost and stock boxes as Turkish text boxes (B1), "1.250" typed in a variant's sale price
   // and "1.25" in its list price (marked unreadable), in both themes.
   ...['dark', 'light'].map(theme => ({

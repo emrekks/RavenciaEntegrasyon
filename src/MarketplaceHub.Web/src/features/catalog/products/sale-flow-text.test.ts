@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest'
+import type { FollowedJob, FollowedJobDetail, JobOutcome } from '../../../shared/job-outcome'
+import { saleChanges, saleConfirmation, saleNothingText, saleOutcomeFeedback, saleRow, saleSendLabel } from './sale-flow-text'
+import { pazaramaStore, pttStore } from './sale-request.fixture'
+
+describe('what the owner is asked', () => {
+  it('names the model, the marketplace, what is affected and what is not', () => {
+    const question = saleConfirmation('MZ036YNC', { ...pttStore, open: { ...pttStore.open, models: 1, cards: 1, variants: 24, extraCards: 3 } }, false)
+    expect(question.title).toBe('PttAVM’de Satışa Açılsın mı?')
+    expect(question.lines).toEqual([
+      'MZ036YNC: 4 renk kartındaki 24 varyant PttAVM’de satışa açılacak.',
+      'PttAVM bir modelin tüm renklerini birlikte açar ya da kapatır. Bu satırda olmayan 3 renk kartı da birlikte açılacak.',
+      'Bekleyen fiyat ve stok değişikliği varsa açılışla birlikte gönderilir.',
+      'Diğer pazaryerleri ve ürünün paneldeki satış durumu değişmez.'
+    ])
+  })
+
+  it('says what happens to price and stock while closed, and when the marketplace will not report the result', () => {
+    expect(saleConfirmation('MZ036YNC', pttStore, true).lines).toContain('Kapalıyken fiyat ve stok güncellemeleri sürer.')
+    const pazarama = saleConfirmation('MZ036YNC', pazaramaStore, true).lines
+    expect(pazarama).toContain('Kapalıyken Pazarama’ya fiyat ve stok gönderilmez; yeniden açtığınızda gönderilir.')
+    expect(pazarama.at(-1)).toBe('Pazarama satış durumunu bildirmez; sonucu Pazarama panelinden kontrol edin.')
+    expect(pazarama.join(' ')).not.toContain('tüm renklerini')
+  })
+
+  it('says why nothing would change', () => {
+    expect(saleNothingText(pazaramaStore, false)).toBe('Pazarama’da zaten satışa açık.')
+    expect(saleNothingText({ ...pttStore, open: { ...pttStore.open, models: 0, waitingModels: 1 } }, false)).toBe('PttAVM’de aynı istek sürüyor; sonuç gelince bildirilecek.')
+    expect(saleNothingText({ ...pttStore, close: { ...pttStore.close, models: 0, alreadyModels: 0 } }, true)).toBe('Bu ürün PttAVM’ye bağlı değil.')
+  })
+})
+
+describe('a store in the bulk window', () => {
+  it('counts what changes, what is there already, what is not linked and the colour cards that come along', () => {
+    const row = saleRow(pttStore, false)
+    expect(row).toMatchObject({ main: '2 model satışa açılacak', detail: '8 renk kartı · 48 varyant', facts: [['Zaten Satışta', 4], ['Bağlı Değil', 1]] })
+    expect(row.note).toBe('Seçiminizde olmayan 5 renk kartı da birlikte açılacak: PttAVM bir modelin tüm renklerini birlikte açar ya da kapatır.')
+    expect(saleRow(pazaramaStore, true)).toMatchObject({ main: '7 model satışa kapatılacak', facts: [], note: 'Kapalıyken fiyat ve stok gönderilmez. Pazarama satış durumunu bildirmez; sonucu Pazarama panelinden kontrol edin.' })
+    // Nothing to do there: no note about what would happen.
+    expect(saleRow(pazaramaStore, false)).toMatchObject({ main: 'Satışa açılacak model yok', facts: [['Zaten Satışta', 7]], note: undefined })
+  })
+
+  it('keeps a store that takes no request out, with its reason', () => {
+    const off = { ...pttStore, ready: false, notReadyReason: 'Pazaryerine gönderim kapalı.' }
+    expect(saleChanges(off, false)).toBe(0)
+    expect(saleRow(off, false)).toMatchObject({ main: 'Pazaryerine gönderim kapalı.', detail: '' })
+  })
+
+  it('names the button after what it does', () => {
+    expect(saleSendLabel([], true)).toBe('Satışa Kapat')
+    expect(saleSendLabel([pttStore], false)).toBe('2 Modeli Satışa Aç')
+    expect(saleSendLabel([pttStore, pazaramaStore], true)).toBe('2 Mağazada Satışa Kapat')
+  })
+})
+
+describe('the result', () => {
+  const job: FollowedJob = { jobId: 'j1', platformName: 'PttAVM', what: 'satışa açma isteği', label: 'MZ036YNC' }
+  const detail = (status: string, lastErrorSummary: string | null = null) => new Map([['j1', { job: { id: 'j1', status, lastErrorSummary } } as unknown as FollowedJobDetail]])
+  const feedback = (outcome: JobOutcome, details = detail('SUCCEEDED')) => saleOutcomeFeedback([outcome], [job], details, false)
+
+  it('says opened only when the job ended without a note, that is when the list showed it', () => {
+    expect(feedback({ state: 'succeeded', line: 'x' })).toMatchObject({ kind: 'success', title: 'PttAVM’de Satışa Açıldı', lines: ['PttAVM: MZ036YNC satışa açıldı.'], settled: true })
+    const note = 'Pazarama isteği kabul etti; yeni satış durumunu bildirmiyor.'
+    expect(feedback({ state: 'succeeded', line: 'x' }, detail('SUCCEEDED', note))).toMatchObject({ kind: 'info', title: 'PttAVM’de İstek Kabul Edildi', lines: [note] })
+  })
+
+  it('shows the marketplace’s own words of a refusal, and an unclear answer as waiting for a check', () => {
+    expect(feedback({ state: 'failed', line: 'x', reason: 'PttAVM: Ürün bulunamadı' })).toMatchObject({ kind: 'error', title: 'PttAVM’de Satışa Açılamadı', lines: ['PttAVM: Ürün bulunamadı.'] })
+    expect(feedback({ state: 'review', line: 'x', reason: 'Yanıt alınamadı' })).toMatchObject({ kind: 'warning', title: 'Satışa Açma Kontrol Bekliyor' })
+  })
+
+  it('never reads a running or unreadable job as done', () => {
+    expect(feedback({ state: 'running', line: 'x' })).toMatchObject({ kind: 'info', title: 'Satışa Açma Sürüyor', settled: false })
+    expect(feedback({ state: 'unknown', line: 'okunamadı' })).toMatchObject({ kind: 'info', title: 'Sonuç Henüz Bilinmiyor', lines: ['okunamadı'], settled: false })
+  })
+})

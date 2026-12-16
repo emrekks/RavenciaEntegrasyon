@@ -48,6 +48,8 @@ export type ProductPlatformStatus = {
   resubmittedVariantCount?: number;
   updatingVariantCount?: number;
   reviewVariantCount?: number
+  // The owner's last "Satışa Aç / Kapat" there while the marketplace's list does not show it (sale-request.ts).
+  saleRequest?: { request: string; requestedAt: string; outcome: string } | null
 }
 // A panel row type, not an answer alias: the editor also builds these rows itself (a new card's pricing per store), and
 // the contract's variant statuses fit into it.

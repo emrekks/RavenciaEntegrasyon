@@ -72,7 +72,7 @@ const genericRequirements = trenchRequirements.filter(item => [attrRenk.id, attr
 // ---------------------------------------------------------------------------------------------------------------
 // Products. Products that share a model code form one row (one colour each) in the list.
 
-const platformNames = { TRENDYOL: 'Trendyol', HEPSIBURADA: 'Hepsiburada', SHOPIFY: 'Shopify', N11: 'N11', PAZARAMA: 'Pazarama' }
+const platformNames = { TRENDYOL: 'Trendyol', HEPSIBURADA: 'Hepsiburada', SHOPIFY: 'Shopify', N11: 'N11', PAZARAMA: 'Pazarama', PTTAVM: 'PttAVM' }
 // The connection ids the variants' price rows point at (the shell fixture's /connections answers the list itself).
 const connectionIds = { TRENDYOL: 'c-ty', HEPSIBURADA: 'c-hb', SHOPIFY: 'c-sh', N11: 'c-n11', PAZARAMA: 'c-pz' }
 
@@ -162,7 +162,7 @@ const products = [
     description: '<p>Yumuşak dokulu süprem pamuk.</p>', primaryImageUrl: img.trendyol, mediaUrls: [img.trendyol], listPrice: 449, salePrice: 349,
     variants: [['XS', 0], ['S', 1], ['M', 0], ['L', 3], ['XL', 0]].map(([size, onHand], index) => variant('p3', index, { sku: `RVN-TSH-0042-LCV-${size}`, barcode: `86900100420${index + 1}`, modelCode: 'RVN-TSH-0042', options: { Renk: 'Lacivert', Beden: size }, onHand, listPrice: 449, salePrice: 349, costPrice: 120, mediaUrls: [img.trendyol], platforms: [['TRENDYOL', 'LIVE'], ['N11', 'PARTIAL_LIVE']], weight: 0.25, desi: 1 })),
     attributes: [attribute(attrMateryal, 'Pamuk', 0)],
-    platformStatuses: [platformRow('TRENDYOL', 'LIVE', 5, 5), platformRow('N11', 'PARTIAL_LIVE', 3, 5)]
+    platformStatuses: [platformRow('TRENDYOL', 'LIVE', 5, 5), platformRow('N11', 'PARTIAL_LIVE', 3, 5), { ...platformRow('PTTAVM', 'LINKED', 5, 5), onSaleVariantCount: 0, offSaleVariantCount: 5, offSaleStockZeroVariantCount: 0 }]
   }),
   product({
     id: 'p4', version: 2, title: 'Hakiki Deri Kartvizitlik', modelCode: 'DRA-KRT-0007', brandId: 'br-deriart', categoryId: 'cat-kartvizit', status: 'DRAFT', updatedAt: '2026-10-17T15:20:00+03:00',
@@ -540,6 +540,23 @@ const stockResendPreview = ({ body }) => {
   }
 }
 
+// Satışa Aç / Kapat on one marketplace (POST /products/sale-status/preview, SaleStatusPreview): one model (a mark's menu) or the
+// selection. PttAVM moves the model's other colour cards too; Pazarama does not say whether a product is on sale.
+const saleDirection = values => ({ models: 0, cards: 0, variants: 0, extraCards: 0, waitingModels: 0, alreadyModels: 0, blockedModels: 0, blockedReason: null, ...values })
+const saleStatusPreview = ({ body }) => {
+  const count = JSON.parse(body || '{}').productIds?.length ?? 1
+  const one = count === 1
+  return {
+    modelCount: count, cardCount: count,
+    connections: [
+      { connectionId: 'c-ptt', platformCode: 'PTTAVM', displayName: 'PttAVM', ready: true, notReadyReason: null, wholeFamily: true, pausesPriceStock: false, reportsSaleState: true, notLinkedModels: one ? 0 : 1,
+        open: saleDirection({ models: 1, cards: 1, variants: 20, extraCards: 3 }), close: saleDirection(one ? { alreadyModels: 1 } : { models: 1, cards: 1, variants: 20, extraCards: 3 }) },
+      { connectionId: 'c-pz', platformCode: 'PAZARAMA', displayName: 'Pazarama', ready: true, notReadyReason: null, wholeFamily: false, pausesPriceStock: true, reportsSaleState: false, notLinkedModels: one ? 1 : 0,
+        open: saleDirection({ models: one ? 0 : 2, cards: one ? 0 : 2, variants: one ? 0 : 9 }), close: saleDirection({ models: one ? 0 : 2, cards: one ? 0 : 2, variants: one ? 0 : 9 }) }
+    ]
+  }
+}
+
 // Toplu Düzenleme's one price request (POST /variants/price-writes, QuickEditPriceWritesView): every write of every cell answered as saved, at its next version.
 const saved = (id, version) => ({ id, status: 200, code: null, message: null, version: (version ?? 0) + 1 })
 function priceWrites({ body }) {
@@ -549,6 +566,7 @@ function priceWrites({ body }) {
 
 export const catalog = [
   ['POST /products/stock-resend/preview', stockResendPreview],
+  ['POST /products/sale-status/preview', saleStatusPreview],
   ['POST /variants/price-writes', priceWrites],
   // Products
   ['GET /products', productPage],

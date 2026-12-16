@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using MarketplaceHub.Domain;
 
@@ -105,7 +106,25 @@ public static class SaleStatusUnitResults
 // (one Pazarama call for its barcodes). WrittenAt: every unit was asked; ReadRound: how often the list was read since;
 // ReopenedAt: the owner started the ended job again ("Manuel Yeniden Dene").
 public sealed record SaleStatusJobPayload(Guid JobId, IReadOnlyList<string> SaleStatusBarcodes, bool Close, DateTimeOffset StartedAt,
-    IReadOnlyList<SaleStatusUnit>? Units = null, DateTimeOffset? WrittenAt = null, int ReadRound = 0, DateTimeOffset? ReopenedAt = null);
+    IReadOnlyList<SaleStatusUnit>? Units = null, DateTimeOffset? WrittenAt = null, int ReadRound = 0, DateTimeOffset? ReopenedAt = null)
+{
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    // What the job's detail says was asked; null for an archive job that is no sale request. It says "istendi": whether the
+    // marketplace did it is the job's result.
+    public static JobChangeView? ChangeOf(string jobType, string payloadJson)
+    {
+        if (jobType != MarketplaceJobTypes.ProductArchive) return null;
+        try
+        {
+            if (JsonSerializer.Deserialize<SaleStatusJobPayload>(payloadJson, JsonOptions) is not { SaleStatusBarcodes: not null } payload) return null;
+            return payload.Close
+                ? new("Yapılan değişiklik", "Satışa kapatma", "Ürünün pazaryerinde satışa kapatılması istendi.")
+                : new("Yapılan değişiklik", "Satışa açma", "Ürünün pazaryerinde satışa açılması istendi.");
+        }
+        catch (JsonException) { return null; }
+    }
+}
 
 public sealed record SaleStatusCommand(IReadOnlyList<Guid>? ProductIds, Guid ConnectionId, bool Close);
 

@@ -23,7 +23,7 @@ const changes: Record<string, JobChange> = {
   TRENDYOL_ORDER_SYNC: { label: 'Yapılan Değişiklik', value: 'Sipariş senkronizasyonu', detail: 'Sipariş bilgileri pazaryerinden eşitlendi.' },
   PRODUCT_CREATE: { label: 'Yapılan Değişiklik', value: 'Ürün yayını', detail: 'Ürün pazaryerine gönderildi.' },
   PRODUCT_UPDATE: { label: 'Yapılan Değişiklik', value: 'Ürün güncellemesi', detail: 'Ürün değişiklikleri pazaryerine gönderildi.' },
-  PRODUCT_ARCHIVE: { label: 'Yapılan Değişiklik', value: 'Ürün arşivleme', detail: 'Arşivleme isteği pazaryerine gönderildi.' },
+  PRODUCT_ARCHIVE: { label: 'Yapılan Değişiklik', value: 'Ürün satış durumu', detail: 'Satışa açma, kapatma veya arşivleme isteği pazaryerine gönderildi.' },
   PRODUCT_APPROVAL_RECONCILE: { label: 'Yapılan İşlem', value: 'Ürün onay kontrolü', detail: 'Gönderilen ürünün pazaryerindeki onay durumu okundu; pazaryerine veri gönderilmedi.' },
   PRODUCT_SYNC: { label: 'Yapılan İşlem', value: 'Ürün senkronizasyonu', detail: 'Ürün bilgileri pazaryerinden okundu; pazaryerine veri gönderilmedi.' },
   SHOPIFY_PRODUCT_SYNC: { label: 'Yapılan İşlem', value: 'Ürün senkronizasyonu', detail: 'Ürün bilgileri pazaryerinden okundu; pazaryerine veri gönderilmedi.' },
