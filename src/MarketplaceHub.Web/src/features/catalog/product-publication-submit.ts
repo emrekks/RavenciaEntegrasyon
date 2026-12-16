@@ -187,14 +187,14 @@ const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('tr-TR') 
 // sentence, never listed among the saved.
 function saveLine(outcome: ProductSaveOutcome) {
   const parts = outcome.savedParts.filter(part => part !== 'ürün')
-  const removed = parts.filter(part => part.endsWith(' kaldırıldı'))
+  const removed = parts.filter(part => part.endsWith(' kaldırıldı') || part.endsWith('.'))
   const saved = parts.filter(part => !removed.includes(part))
   const retried = outcome.versionRetried ? ' Daha güncel kayıt sürümüyle güvenli şekilde tekrar denendi.' : ''
   const head = outcome.created ? `Ürün oluşturuldu${saved.length ? `; ${naturalList(saved)} kaydedildi` : ''}.`
     : outcome.productChanged ? `${capitalized(naturalList(['ürün bilgileri', ...saved]))} kaydedildi.`
       : saved.length ? `${capitalized(naturalList(saved))} kaydedildi.` : ''
   if (!head && !removed.length) return ''
-  return [head, ...removed.map(part => `${capitalized(part)}.`)].filter(Boolean).join(' ') + retried
+  return [head, ...removed.map(part => part.endsWith('.') ? capitalized(part) : `${capitalized(part)}.`)].filter(Boolean).join(' ') + retried
 }
 
 /** The toast after Kaydet, Yayınla or Güncelle: a title by outcome and one line per thing that happened. */

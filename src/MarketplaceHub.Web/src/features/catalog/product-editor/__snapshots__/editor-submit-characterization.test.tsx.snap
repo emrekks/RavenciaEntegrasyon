@@ -2411,9 +2411,9 @@ exports[`what a save sends and says (characterization, WEB-SAYFALAR-10) > update
     {
       "kind": "success",
       "lines": [
-        "Ürün bilgileri, görseller ve görsel sırası kaydedildi.",
+        "Ürün bilgileri ve görsel sırası kaydedildi. Görseller: 2 eklendi.",
       ],
-      "message": "Ürün bilgileri, görseller ve görsel sırası kaydedildi.",
+      "message": "Ürün bilgileri ve görsel sırası kaydedildi. Görseller: 2 eklendi.",
       "title": "Ürün Kaydedildi",
     },
   ],

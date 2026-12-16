@@ -20,6 +20,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { mediaStepParts, newMediaStepProgress, runMediaStep, type MediaStepInput } from './submit-media-step'
+import { mediaImageKey } from '../product-media-editor'
 import type { Product } from '../shared'
 import type { VariantDraft } from './editor-types'
 
@@ -42,7 +43,7 @@ describe('runMediaStep', () => {
   it('writes nothing when the pictures did not change', async () => {
     const result = await runMediaStep(input({}), newMediaStepProgress())
     expect(api.calls).toEqual([])
-    expect(result).toEqual({ galleryWriteCount: 0, cardColourLabels: [], familyChartMarked: false, removedFamilyMediaCount: 0, familyMediaChanged: false })
+    expect(result).toEqual({ galleryWriteCount: 0, galleryChanges: [], familyChartMarked: false, removedFamilyMediaCount: 0, familyMediaChanged: false })
   })
 
   it('uploads each new file once, one at a time, then orders the model’s strip', async () => {
@@ -92,12 +93,75 @@ describe('runMediaStep', () => {
 })
 
 describe('mediaStepParts', () => {
-  const none = { galleryWriteCount: 0, cardColourLabels: [], familyChartMarked: false, removedFamilyMediaCount: 0, familyMediaChanged: false }
+  const none = { galleryWriteCount: 0, galleryChanges: [], familyChartMarked: false, removedFamilyMediaCount: 0, familyMediaChanged: false }
   it('names the size chart first, then the pictures, the removals and the order', () => {
-    expect(mediaStepParts({ editing: true, sizeChartChanged: true, sizeChartUrl: 'x', mediaUrlCount: 0, mediaFileCount: 1 }, { ...none, galleryWriteCount: 1, cardColourLabels: ['Siyah +1'], removedFamilyMediaCount: 2 }))
-      .toEqual({ chart: ['beden tablosu'], rest: ['renk kartlarının görselleri (Siyah +1)', '2 görsel modelden kaldırıldı'] })
+    expect(mediaStepParts({ editing: true, sizeChartChanged: true, sizeChartUrl: 'x', mediaUrlCount: 0, mediaFileCount: 1 }, {
+      ...none, galleryWriteCount: 1, galleryChanges: [{ label: 'Siyah', added: 1, removed: 0 }, { label: 'Bordo', added: 0, removed: 2 }], removedFamilyMediaCount: 2
+    }))
+      .toEqual({ chart: ['beden tablosu'], rest: ['Görseller (Siyah: 1 eklendi; Bordo: 2 kaldırıldı).', '2 görsel modelden kaldırıldı'] })
     expect(mediaStepParts({ editing: true, sizeChartChanged: true, sizeChartUrl: null, mediaUrlCount: 0, mediaFileCount: 0 }, { ...none, familyMediaChanged: true }))
       .toEqual({ chart: ['beden tablosu işareti kaldırıldı'], rest: ['görsel sırası'] })
     expect(mediaStepParts({ editing: false, sizeChartChanged: false, sizeChartUrl: null, mediaUrlCount: 1, mediaFileCount: 0 }, none)).toEqual({ chart: [], rest: ['görseller'] })
+  })
+
+  it('says a card of several colours (no colour name) and each separate card in words, with exact numbers', () => {
+    const base = { editing: true, sizeChartChanged: false, sizeChartUrl: null, mediaUrlCount: 0, mediaFileCount: 12 }
+    expect(mediaStepParts(base, { ...none, galleryWriteCount: 1, galleryChanges: [{ label: null, added: 12, removed: 12 }] }).rest).toEqual(['Görseller: 12 eklendi, 12 kaldırıldı.'])
+    expect(mediaStepParts(base, { ...none, galleryWriteCount: 1, galleryChanges: [{ label: null, added: 2, removed: 0 }] }).rest).toEqual(['Görseller: 2 eklendi.'])
+    expect(mediaStepParts(base, { ...none, galleryWriteCount: 1, galleryChanges: [{ label: null, added: 0, removed: 1 }] }).rest).toEqual(['Görseller: 1 kaldırıldı.'])
+    const galleryChanges = [{ label: 'Bordo', added: 2, removed: 1 }, { label: 'Siyah', added: 0, removed: 1 }]
+    expect(mediaStepParts(base, { ...none, galleryWriteCount: 2, galleryChanges }).rest).toEqual(['Görseller (Bordo: 2 eklendi, 1 kaldırıldı; Siyah: 1 kaldırıldı).'])
+    // Files were uploaded but nothing of them is counted: the plain word.
+    expect(mediaStepParts(base, none).rest).toEqual(['görseller'])
+    expect(mediaStepParts({ ...base, mediaFileCount: 0 }, none).rest).toEqual([])
+  })
+})
+
+describe('what runMediaStep counts as added and removed (the toast says it in words)', () => {
+  const url = (name: string) => `https://cdn/${name}.jpg`
+  const key = (name: string) => mediaImageKey(url(name))
+  const colourVariant = (id: string, productId: string) => ({ id, productId, sku: `SKU-${id}` })
+  const oneCard = (olds: string[]) => ({
+    id: 'p1', version: 2, mediaUrls: olds.map(url),
+    variants: ['bordo', 'kahve', 'lacivert', 'siyah'].map(name => colourVariant(name, 'p1')),
+    familyGalleries: [{ productId: 'p1', mediaUrls: olds.map(url), variantMediaUrls: [], sizeChartUrl: null }]
+  }) as unknown as Product
+  const rows4 = ['bordo', 'kahve', 'lacivert', 'siyah'].map(name => row(name, []))
+  const strip = (...names: string[]) => names.map(name => (name.startsWith('file|') ? name : `url|${url(name)}`))
+
+  it('counts the files uploaded in the save as added, next to the pictures taken off (replace all, one card of four colours)', async () => {
+    const olds = ['o1', 'o2', 'o3']
+    const mediaFiles = [file('n1'), file('n2'), file('n3')]
+    const result = await runMediaStep(input({ product: oneCard(olds), rows: rows4, mediaFiles, mediaStrip: ['file|n1', 'file|n2', 'file|n3'], pendingRemovalMediaKeys: new Set(olds.map(key)) }), newMediaStepProgress())
+    expect(result.galleryChanges).toEqual([{ label: null, added: 3, removed: 3 }])
+  })
+
+  it('counts an add only and a remove only, and nothing for a reorder', async () => {
+    const olds = ['o1', 'o2', 'o3']
+    const added = await runMediaStep(input({ product: oneCard(olds), rows: rows4, mediaFiles: [file('n1'), file('n2')], mediaStrip: [...strip(...olds), 'file|n1', 'file|n2'] }), newMediaStepProgress())
+    expect(added.galleryChanges).toEqual([{ label: null, added: 2, removed: 0 }])
+    const removed = await runMediaStep(input({ product: oneCard(olds), rows: rows4, mediaStrip: strip('o1', 'o2'), pendingRemovalMediaKeys: new Set([key('o3')]) }), newMediaStepProgress())
+    expect(removed.galleryChanges).toEqual([{ label: null, added: 0, removed: 1 }])
+    const reordered = await runMediaStep(input({ product: oneCard(olds), rows: rows4, mediaStrip: strip('o3', 'o1', 'o2'), familyMediaOrderDirty: true }), newMediaStepProgress())
+    expect(reordered.galleryChanges).toEqual([])
+  })
+
+  it('counts a size chart alone as no picture added or removed', async () => {
+    const olds = ['o1', 'o2']
+    const result = await runMediaStep(input({ product: oneCard(olds), rows: rows4, mediaStrip: strip(...olds), sizeChartUrl: url('o1'), initialSizeChartUrl: null }), newMediaStepProgress())
+    expect(result.galleryChanges).toEqual([])
+  })
+
+  it('names separate colour cards by their colour, each with its own numbers', async () => {
+    const two = {
+      id: 'p1', version: 2, mediaUrls: [url('b1'), url('b2')],
+      variants: [colourVariant('bordo', 'p1'), colourVariant('siyah', 'p2')],
+      familyGalleries: [{ productId: 'p1', mediaUrls: [url('b1'), url('b2')], variantMediaUrls: [], sizeChartUrl: null }, { productId: 'p2', mediaUrls: [url('s1'), url('s2')], variantMediaUrls: [], sizeChartUrl: null }]
+    } as unknown as Product
+    const result = await runMediaStep(input({
+      product: two, rows: [row('bordo', ['file|n1', `url|${url('b1')}`]), row('siyah', [`url|${url('s1')}`])], mediaFiles: [file('n1')],
+      mediaStrip: ['file|n1', ...strip('b1', 'b2', 's1', 's2')], pendingRemovalMediaKeys: new Set([key('s2')])
+    }), newMediaStepProgress())
+    expect(result.galleryChanges).toEqual([{ label: 'bordo', added: 1, removed: 0 }, { label: 'siyah', added: 0, removed: 1 }])
   })
 })
