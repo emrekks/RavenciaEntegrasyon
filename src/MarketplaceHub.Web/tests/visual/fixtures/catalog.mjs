@@ -522,7 +522,7 @@ const orderLatency = [
 ]
 
 
-// Ürünler › Pazaryerine Gönder (StockResendDialog): one model on Trendyol and n11 (open) and Hepsiburada (closed); with
+// Ürünler › Zorla Yeniden Gönder (StockResendDialog): one model on Trendyol and n11 (open) and Hepsiburada (closed); with
 // includePrice the lines carry the price in force. Made-up codes; nothing is sent.
 const resendRow = (sku, available, price, lastSent, withPrice, extra = {}) => ({ variantId: `rv-${sku}`, sku, modelCode: 'RVN-TRC-2401', available, quantity: available, lastSentQuantity: lastSent, lastSentAt: lastSent == null ? null : '2026-10-19T08:10:00Z', state: 'SEND', reason: null, salePrice: withPrice ? price : null, listPrice: withPrice ? price + 400 : null, lastSentSalePrice: lastSent == null ? null : price, lastSentListPrice: lastSent == null ? null : price + 400, cardStatus: null, priceNote: null, ...extra })
 const stockResendPreview = ({ body }) => {
