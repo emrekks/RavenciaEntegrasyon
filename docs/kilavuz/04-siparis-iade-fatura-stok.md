@@ -390,6 +390,8 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
   ManualReview'a bu işin kendi cevabı yüzünden düştüyse. Başka her durumda (ör. sonradan tamamlanan fatura) **Manuel Yeniden Dene** 409
   `INVOICE_CANCELLATION_NOT_REQUESTED` verir, iş kendiliğinden çalışırsa aynı kodla engellenir; yeni iptal "Fatura İptal Et"ten istenir.
   Sağlayıcı yine önce okunur: faturayı zaten iptal gösteriyorsa panelde kapatılır, istek gönderilmez (`InvoiceCancellationRequests.cs` › `RefusalAsync`).
+  Sipariş okuması iptal bekleyen, iptali reddedilen ya da iptal edilmiş faturanın durumunu değiştirmez ve linkini yeniden göndermez; pazaryerinin
+  söylediği yalnız pakete ve iletim kaydına yazılır (`OrderIngestionService.OrderInvoiceState.cs` › `SetInvoiceDeliveryState`).
 - **Pazaryeri Fatura Linkleri** paneli: iptal edilen faturanın linki kaldırılmadan aynı pakete yeni fatura iletilemez.
   Trendyol'da link belgelenmiş silme uç noktasıyla kaldırılır; Hepsiburada'da satıcı panelinden elle kaldırılır, panel
   doğrular; diğerlerinde yalnız talimat gösterilir. Her işlem açık onay ister.

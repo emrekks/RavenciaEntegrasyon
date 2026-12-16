@@ -433,10 +433,10 @@ internal sealed partial class OrderIngestionService
     // A read that finds the invoice as it already is writes nothing: Version and UpdatedAt move only on a real change,
     // so an unchanged invoice is neither "updated" on every scan nor raced by the optimistic lock.
     // An invoice in ManualReview is the owner's: a marketplace read never moves it out nor rewrites its reason
-    // (InvoiceDeliveryGuardPolicy.BackgroundMayMove).
+    // (InvoiceDeliveryGuardPolicy.BackgroundMayMove). One in cancellation (waiting, refused, done) is the cancellation's (16 Dec 2026).
     internal static bool SetInvoiceDeliveryState(Invoice invoice, InvoiceStatus status, string? lastErrorCode, DateTimeOffset at)
     {
-        if (invoice.Status == InvoiceStatus.ManualReview) return false;
+        if (invoice.Status is InvoiceStatus.ManualReview or InvoiceStatus.CancellationPending or InvoiceStatus.CancellationRejected or InvoiceStatus.Cancelled) return false;
         if (!InvoiceDeliveryRecoveryPolicy.DeliveryStateChanges(invoice.Status, invoice.LastErrorCode, status, lastErrorCode)) return false;
         InvoiceStatusTransition.Move(invoice, status, lastErrorCode);
         invoice.UpdatedAt = at;

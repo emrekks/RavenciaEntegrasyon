@@ -93,6 +93,19 @@ public sealed class InvoicingDeepAuditTests
             InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceIdentityMismatchErrorCode, MarketplaceInvoiceStatus.NotInvoiced));
     }
 
+    // 16 Dec 2026: nor out of its cancellation, whose job and status read decide it (PostgreSqlInvoicingDeepAuditTests.CancellationOrderRead).
+    [Theory]
+    [InlineData(InvoiceStatus.CancellationPending)]
+    [InlineData(InvoiceStatus.CancellationRejected)]
+    [InlineData(InvoiceStatus.Cancelled)]
+    public void A_marketplace_read_never_moves_an_invoice_out_of_its_cancellation(InvoiceStatus status)
+    {
+        var invoice = new Invoice { InvoiceType = "EARSIVFATURA", SequencePurpose = "SALE", Currency = "TRY", Note = "", IdempotencyKey = "k", Status = status, Version = 7 };
+        Assert.False(OrderIngestionService.SetInvoiceDeliveryState(invoice, InvoiceStatus.MarketplaceFailed, InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceNotPresentErrorCode, DateTimeOffset.UnixEpoch));
+        Assert.False(OrderIngestionService.SetInvoiceDeliveryState(invoice, InvoiceStatus.Completed, null, DateTimeOffset.UnixEpoch));
+        Assert.Equal((status, null, 7L), (invoice.Status, invoice.LastErrorCode, invoice.Version));
+    }
+
     // G28: a package whose link or number names another invoice is never cleared.
     [Fact]
     public void Link_removal_requires_both_the_link_and_the_number_to_be_ours_when_present()
