@@ -60,6 +60,7 @@ src/MarketplaceHub.Infrastructure/Persistence/InventoryService.StockResend.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/InventoryService.cs|19
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceAdjustmentTracking.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceDeliveryPolicies.cs|1
+src/MarketplaceHub.Infrastructure/Persistence/InvoiceDeliverySend.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceDocumentUploadService.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceDraftService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceFollowUpJobs.cs|1
@@ -70,9 +71,6 @@ src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspacePageRows.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceWorkflow.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceWriteService.cs|1
-src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Deliver.cs|2
-src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliverSinglePackage.cs|8
-src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliveryConfirmation.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.ScanAndWatch.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs|2
@@ -107,6 +105,7 @@ src/MarketplaceHub.Infrastructure/Persistence/ManualOrderInvoiceDelivery.cs|9
 src/MarketplaceHub.Infrastructure/Persistence/ManualOrderInvoiceDocumentService.Delivery.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceComparisonCells.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceConnectionService.cs|204
+src/MarketplaceHub.Infrastructure/Persistence/MarketplaceInvoiceDelivery.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceKnownListingValueStore.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceModelLinks.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService.cs|5
@@ -115,6 +114,7 @@ src/MarketplaceHub.Infrastructure/Persistence/MarketplaceWebhookService.cs|19
 src/MarketplaceHub.Infrastructure/Persistence/N11ProductPublicationComposer.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/N11ProductUpdateComposer.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/OfferDesiredValues.cs|5
+src/MarketplaceHub.Infrastructure/Persistence/OneTimeInvoiceDeliveryAuthority.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/OperationalDataMaintenanceService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/OperationalIssueRetentionService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/OrderQueryService.OrderDetail.cs|2

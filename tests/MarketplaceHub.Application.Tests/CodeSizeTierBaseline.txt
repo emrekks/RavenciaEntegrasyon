@@ -10,7 +10,6 @@ file800|src/MarketplaceHub.Infrastructure/Persistence/CommissionTariffService.cs
 file800|src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileRuns.cs|933
 file800|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationService.cs|1224
 file800|src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|847
-file800|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliverSinglePackage.cs|995
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|951
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs|1459
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|1124

@@ -14,7 +14,8 @@ namespace MarketplaceHub.Application.Tests;
 // scope's AppDbContext, TimeProvider and configuration, and the processor over the scope's ports.
 public sealed class InvoicingJobProcessorRegistrationTests
 {
-    private static readonly Type[] ScopedTypes = [typeof(IInvoicingJobProcessor), typeof(InvoiceDueScan), typeof(InvoiceRejectedReplacementWatch), typeof(ManualOrderInvoiceDelivery)];
+    private static readonly Type[] ScopedTypes = [typeof(IInvoicingJobProcessor), typeof(InvoiceDueScan), typeof(InvoiceRejectedReplacementWatch), typeof(ManualOrderInvoiceDelivery),
+        typeof(InvoiceDeliveryConfirmation), typeof(OneTimeInvoiceDeliveryAuthority), typeof(InvoiceDeliverySend), typeof(MarketplaceInvoiceDelivery)];
 
     [Fact]
     public void WorkerCompositionBuildsTheFamilyPerScope()
@@ -61,14 +62,12 @@ public sealed class InvoicingJobProcessorRegistrationTests
         var processorFollowUps = Assert.IsType<InvoiceFollowUpJobs>(Captured(processor, "followUpJobs"));
         var scanFollowUps = Assert.IsType<InvoiceFollowUpJobs>(Captured(dueScan, "followUpJobs"));
 
-        // The processor: the scope's context, clock, configuration and ports, the scope's due scan, a follow-up jobs of its own.
+        // The processor: the scope's context, clock and ports, the scope's due scan, a follow-up jobs of its own.
         Assert.Same(db, Captured(processor, "db"));
         Assert.Same(clock, Captured(processor, "timeProvider"));
-        Assert.Same(configuration, Captured(processor, "configuration"));
         Assert.Same(provider.GetRequiredService<IInvoiceProviderPort>(), Captured(processor, "provider"));
         Assert.Same(provider.GetRequiredService<IInvoiceMarketplacePort>(), Captured(processor, "marketplace"));
         Assert.Same(provider.GetRequiredService<IPrivateFileStorage>(), Captured(processor, "files"));
-        Assert.Same(provider.GetRequiredService<IDataProtectionProvider>(), Captured(processor, "dataProtection"));
         Assert.Same(dueScan, Captured(processor, "dueScan"));
 
         // The manual-order delivery: the scope's own, over the scope's context, marketplace port and clock.
@@ -77,6 +76,27 @@ public sealed class InvoicingJobProcessorRegistrationTests
         Assert.Same(db, Captured(manualOrderDelivery, "db"));
         Assert.Same(provider.GetRequiredService<IInvoiceMarketplacePort>(), Captured(manualOrderDelivery, "marketplace"));
         Assert.Same(clock, Captured(manualOrderDelivery, "timeProvider"));
+
+        // The marketplace delivery: the scope's own, over the scope's context, marketplace port, clock, configuration and data
+        // protection; it and its send share the scope's one confirmation.
+        var marketplaceDelivery = provider.GetRequiredService<MarketplaceInvoiceDelivery>();
+        var confirmation = provider.GetRequiredService<InvoiceDeliveryConfirmation>();
+        var send = provider.GetRequiredService<InvoiceDeliverySend>();
+        var oneTimeAuthority = provider.GetRequiredService<OneTimeInvoiceDeliveryAuthority>();
+        Assert.Same(marketplaceDelivery, Captured(processor, "marketplaceDelivery"));
+        foreach (var part in new object[] { marketplaceDelivery, confirmation, send })
+        {
+            Assert.Same(db, Captured(part, "db"));
+            Assert.Same(provider.GetRequiredService<IInvoiceMarketplacePort>(), Captured(part, "marketplace"));
+            Assert.Same(clock, Captured(part, "timeProvider"));
+        }
+        Assert.Same(db, Captured(oneTimeAuthority, "db"));
+        Assert.Same(configuration, Captured(marketplaceDelivery, "configuration"));
+        Assert.Same(provider.GetRequiredService<IDataProtectionProvider>(), Captured(marketplaceDelivery, "dataProtection"));
+        Assert.Same(confirmation, Captured(marketplaceDelivery, "confirmation"));
+        Assert.Same(send, Captured(marketplaceDelivery, "send"));
+        Assert.Same(oneTimeAuthority, Captured(marketplaceDelivery, "oneTimeAuthority"));
+        Assert.Same(confirmation, Captured(send, "confirmation"));
 
         // The due scan: the scope's context, clock and configuration, the scope's watch, a follow-up jobs of its own (two
         // follow-up jobs objects a scope, as the processor and the due scan each built one before).
@@ -98,5 +118,6 @@ public sealed class InvoicingJobProcessorRegistrationTests
         Assert.NotSame(dueScan, Captured(otherProcessor, "dueScan"));
         Assert.NotSame(processorFollowUps, Captured(otherProcessor, "followUpJobs"));
         Assert.NotSame(manualOrderDelivery, Captured(otherProcessor, "manualOrderDelivery"));
+        Assert.NotSame(marketplaceDelivery, Captured(otherProcessor, "marketplaceDelivery"));
     }
 }
