@@ -397,6 +397,28 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.All(groups, group => Assert.Equal(1m, Assert.Single(group.GetProperty("lines").EnumerateArray()).GetProperty("returned").GetDecimal()));
     }
 
+    // Owner, 15 Dec 2026: an order's lines are listed in the marketplace's line order on every screen (OrderLineOrdering).
+    // The card's product list was in stock code order. The lines here come in another order than their numbers (10, 9, 2),
+    // with stock codes that sort the other way round, so neither the stored order, the stock codes nor the numbers read as
+    // text ("10" before "2") give the order asserted.
+    [PostgreSqlFact]
+    public async Task TheCardListsAnOrdersProductsInTheMarketplacesLineOrder()
+    {
+        var (tenant, connection) = await SeedAsync();
+        await SetHotCursorAsync(tenant.Id, connection.Id, completed: true);
+        var now = DateTimeOffset.UtcNow;
+        (string LineId, string Sku, string Title)[] lines = [("10", "SKU-A", "Kazak"), ("9", "SKU-B", "Etek"), ("2", "SKU-C", "Bluz")];
+        RemoteOrder Read(DateTimeOffset modifiedAt, string status, decimal cancelled) => new("CNC-O-0001", "CNC-O-0001", now.AddHours(-3), modifiedAt, "TRY", 300m, 0m, 300m, "{}", "{}", "{}",
+            [.. lines.Select(line => new RemoteOrderLine(line.LineId, line.Sku, null, line.Title, 1m, 100m, 20m, status, CancelledQuantity: cancelled))],
+            [new RemotePackage("pkg-CNC-O-0001", null, status, modifiedAt, null, null, [.. lines.Select(line => new RemotePackageAllocation(line.LineId, 1m - cancelled, cancelled, 0m, 0m, 0m))], 300m, 0m, 300m)],
+            "{}");
+        await RunAsync(tenant.Id, connection.Id, Read(now.AddHours(-3), "Created", 0m));
+        await RunAsync(tenant.Id, connection.Id, Read(now.AddMinutes(-5), "Cancelled", 1m));
+        var card = Card(Assert.Single(await CancelNoticesAsync(tenant.Id)));
+        var listed = Assert.Single(card.GetProperty("stockReturns").EnumerateArray()).GetProperty("lines").EnumerateArray().Select(line => line.GetProperty("name").GetString()).ToList();
+        Assert.Equal(["Bluz", "Etek", "Kazak"], listed);
+    }
+
     [Fact]
     public void TheOutcomeIsTheCancellationsOwn()
     {

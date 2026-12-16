@@ -3,8 +3,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  lastSentText, previewAnswersChoice, priceChangeSummary, priceChangeText, priceText, rideAlongVariantsText, rowPriceChange, rowStateText, sendButtonText, stockResendJobResult, stockResendOutcomeLines,
-  stockResendRows, type StockResendPreview
+  lastSentText, previewAnswersChoice, priceChangeSummary, priceChangeText, priceText, rideAlongVariantsText, rowPriceChange, rowShowsListPrice, rowStateText, sendButtonText, stockResendJobResult,
+  stockResendOutcomeLines, stockResendRows, type StockResendPreview
 } from './stock-resend'
 
 // Made-up codes and quantities; nothing reaches a marketplace.
@@ -154,6 +154,55 @@ describe('stock resend window text', () => {
     expect(priceChangeText(priceChangeSummary([connection([row(null, 100)])]))).toBe('Fiyat gönderilecek satır yok.')
     // The cards a PTT AVM product carries beyond the selection are counted too (450 ₺, never sent: a first price).
     expect(priceChangeSummary([preview.connections[1]])).toMatchObject({ priced: 2, changed: 1, first: 1 })
+  })
+
+  // A line writes its sale and its list price together, so the summary compares both with the confirmed ones
+  // (the send's own comparison: PriceInventorySendPolicy.MatchesLastSent).
+  describe('a line whose list price goes with its sale price', () => {
+    const row = (salePrice: number, listPrice: number, lastSentSalePrice: number | null, lastSentListPrice: number | null) =>
+      ({ ...preview.connections[0].variants[0], salePrice, listPrice, lastSentSalePrice, lastSentListPrice })
+    const summed = (...rows: ReturnType<typeof row>[]) => priceChangeSummary([{ ...preview.connections[0], variants: rows, rideAlong: [] }])
+
+    it('changes when only the list price differs', () => {
+      const line = row(450, 660, 450, 600)
+      expect(rowPriceChange(line)).toMatchObject({ kind: 'changed', sale: { kind: 'same' }, list: { kind: 'changed' } })
+      expect(summed(line)).toMatchObject({ priced: 1, changed: 1, first: 0, maxUp: 10, maxDown: 0 })
+      expect(priceChangeText(summed(line))).toBe('1 fiyat değişiyor · en büyük artış %10')
+      expect(rowShowsListPrice(line)).toBe(true)
+    })
+
+    it('changes when only the sale price differs', () => {
+      const line = row(405, 600, 450, 600)
+      expect(rowPriceChange(line)).toMatchObject({ kind: 'changed', sale: { kind: 'changed' }, list: { kind: 'same' } })
+      expect(priceChangeText(summed(line))).toBe('1 fiyat değişiyor · en büyük düşüş %10')
+    })
+
+    it('is one changed line when both differ, each with its own rise or drop', () => {
+      const line = row(495, 300, 450, 600)
+      expect(rowPriceChange(line)).toMatchObject({ kind: 'changed', sale: { kind: 'changed' }, list: { kind: 'changed' } })
+      expect(summed(line)).toMatchObject({ priced: 1, changed: 1, maxUp: 10, maxDown: 50, big: false })
+      expect(priceChangeText(summed(line))).toBe('1 fiyat değişiyor · en büyük artış %10 · en büyük düşüş %50')
+      // A list price falling by more than half is a big change too, with the sale price untouched.
+      expect(summed(row(450, 299.99, 450, 600)).big).toBe(true)
+    })
+
+    it('does not change when neither differs', () => {
+      const line = row(450, 600, 450, 600)
+      expect(rowPriceChange(line)).toMatchObject({ kind: 'same', sale: { kind: 'same' }, list: { kind: 'same' } })
+      expect(priceChangeText(summed(line))).toBe('Değişen fiyat yok')
+      // The list price is another amount than the sale price: the row names it; equal ones stay one figure.
+      expect(rowShowsListPrice(line)).toBe(true)
+      expect(rowShowsListPrice(row(450, 450, 450, 450))).toBe(false)
+    })
+
+    it('counts a line once per marketplace and leaves an unconfirmed list price uncounted', () => {
+      expect(summed(row(450, 660, 450, 600), row(405, 600, 450, 600), row(450, 600, 450, 600), row(450, 600, null, null))).toMatchObject({ priced: 4, changed: 2, first: 1 })
+      // The sale price is confirmed and equal; no list price was ever confirmed beside it: not known to differ.
+      expect(rowPriceChange(row(450, 600, 450, null))).toMatchObject({ kind: 'same', list: { kind: 'first' } })
+      // A line that does not go, or goes without a price, has no price to compare.
+      expect(rowPriceChange({ ...row(450, 660, 450, 600), state: 'NOT_SENT' }).kind).toBe('none')
+      expect(rowShowsListPrice({ ...row(450, 660, 450, 600), salePrice: null })).toBe(false)
+    })
   })
 
   it('reads a job as applied, refused or unknown per marketplace', () => {
@@ -338,6 +387,26 @@ describe('StockResendDialog', () => {
     // Unticking the only marketplace with a price leaves nothing to sum up.
     await act(async () => { market('Trendyol').click() })
     expect(summary().textContent).toBe('Fiyat gönderilecek satır yok.')
+  })
+
+  // The list price is sent with the sale price: a line whose list price alone differs is a changed line in the summary and
+  // in the table, and the row names both list prices; a line with nothing changed stays plain.
+  it('counts and marks a line whose list price alone changes, and names the list price in its row', async () => {
+    const line = (variantId: string, sku: string, salePrice: number, listPrice: number, lastSentSalePrice: number, lastSentListPrice: number) =>
+      ({ ...preview.connections[0].variants[1], variantId, sku, salePrice, listPrice, lastSentSalePrice, lastSentListPrice })
+    const variants = [line('v1', 'K-1', 450, 660, 450, 600), line('v2', 'K-2', 405, 600, 450, 600), line('v3', 'K-3', 495, 300, 450, 600), line('v4', 'K-4', 450, 600, 450, 600), line('v5', 'K-5', 450, 450, 450, 450)]
+    apiState.priced = { ...preview, includePrice: true, connections: [{ ...preview.connections[0], priceCount: 5, sendCount: 5, variants }] }
+    await open()
+    await act(async () => { document.querySelectorAll<HTMLButtonElement>('[role=radio]')[1].click() })
+    await settle()
+    expect(document.querySelector('.srs-prices p')!.textContent).toBe('3 fiyat değişiyor · en büyük artış %10 · en büyük düşüş %50')
+    const rows = [...document.querySelectorAll('.srs-tbl tbody tr')]
+    expect(rows.map(row => row.classList.contains('srs-price-changed'))).toEqual([true, true, true, false, false])
+    const lira = (value: number) => value.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' })
+    const listLines = (row: Element) => [...row.querySelectorAll('td.srs-num small')].map(small => small.textContent)
+    expect(listLines(rows[0])).toEqual([`Liste ${lira(660)}`, `Liste ${lira(600)}`])
+    expect(listLines(rows[3])).toEqual([`Liste ${lira(600)}`, `Liste ${lira(600)}`])
+    expect(listLines(rows[4])).toEqual([])
   })
 
   // "Hangi Pazaryerleri?": every eligible one ticked, a closed one off with its reason; with none ticked nothing can go.

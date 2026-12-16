@@ -8,6 +8,8 @@ namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 // partial files. Spreading a class over more partials, or moving code back into them, would shrink every per-file
 // measure while the class stays as big as before; so the number of partial files of each class and the lines those files
 // hold together may only go down. A slice that moves code out lowers its numbers here.
+// These five are named because the plan splits them and some are already far under any limit; every other class in src/ is
+// held by ClassSizeRatchetTests (any type over 800 lines over all its partial files, ClassSizeBaseline.txt).
 public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
 {
     private static readonly Dictionary<string, int> FileBaseline = new(StringComparer.Ordinal)

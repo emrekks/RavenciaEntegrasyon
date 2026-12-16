@@ -66,7 +66,8 @@ src/MarketplaceHub.Infrastructure/Persistence/InvoiceFollowUpJobs.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceJobCommands.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceLabelPolicy.cs|4
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceLabels.cs|2
-src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|6
+src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspacePageRows.cs|1
+src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceWorkflow.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceWriteService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Deliver.cs|2
