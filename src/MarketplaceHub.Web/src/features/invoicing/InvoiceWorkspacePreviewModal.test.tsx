@@ -141,10 +141,13 @@ describe('InvoiceWorkspacePreviewModal', () => {
   ])('says the true thing of an invoice that is %s', async (_state, answer, kind, text) => {
     confirmAnswer.value = { items: [{ packageId: 'pkg-1', invoiceId: 'inv-1', jobId: 'job-1', action: 'CREATE_AND_SUBMIT', errorCode: null, ...answer }] }
     const notices: Array<[string, string]> = []
-    await open('ADMINISTRATOR', (message, noticeKind) => notices.push([noticeKind, message]))
+    let recorded: boolean | undefined
+    await open('ADMINISTRATOR', (message, noticeKind, context) => { notices.push([noticeKind, message]); recorded = context?.record })
     await act(async () => { confirmButton().click() })
     await settleWhileBusy(busyClient, 1, 15)
     expect(notices.slice(1)).toEqual([[kind, `#PTTEM-UTEST0001-181026 ${text}`]])
+    // Only the one that may be cut stays in the bell's history (it is no final result).
+    expect(recorded).toBe(answer.status === 'UNKNOWN_RESULT' ? true : undefined)
   })
 
   // 16 Dec 2026: a request without an answer may have cut the invoice; only a refusal the server wrote says it did not.

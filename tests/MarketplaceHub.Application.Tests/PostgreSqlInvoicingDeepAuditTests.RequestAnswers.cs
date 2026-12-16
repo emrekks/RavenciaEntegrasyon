@@ -98,6 +98,64 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
     }
 
+    // E-Faturam issued the invoice while another operation closed its record: the panel must not say that nothing was cut.
+    [PostgreSqlFact]
+    public async Task AnInvoiceWhoseRecordChangedDuringTheRequest_IsToldAsCut_ToBeLookedAt()
+    {
+        var (seed, jobId) = await SeedSubmitAsync("record-changed");
+        try
+        {
+            var provider = new StepProvider
+            {
+                OnSubmit = async _ =>
+                {
+                    await using var other = fixture.CreateContext();
+                    await other.Invoices.Where(item => item.Id == seed.Invoice.Id).ExecuteUpdateAsync(setters => setters.SetProperty(item => item.Status, InvoiceStatus.CancelledLocal).SetProperty(item => item.Version, item => item.Version + 1), CancellationToken.None);
+                    return AdapterResult<InvoiceSubmissionResult>.Success(new(InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D"), NextInvoiceNumber(), null, "ACCEPTED", "req-changed"));
+                }
+            };
+            var outcome = await RequestRunAsync(seed, jobId, provider, new CommandHook(), CancellationToken.None);
+
+            Assert.Equal(1, provider.SubmitCalls);
+            Assert.Equal(new InlineInvoiceOutcome(InvoiceInlineRunner.DeliveryFailedStatus, "Fatura kesildi ama kaydı bu sırada başka bir işlemle değişti; Faturalar sayfasında inceleyin.", "INVOICE_SUBMISSION_STATE_CHANGED"), outcome);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // Stopped before the request and the database away to its end: this call still knows that nothing left, so no "kesilmiş olabilir".
+    [PostgreSqlFact]
+    public async Task AStopBeforeTheRequestWithTheDatabaseAway_DoesNotClaimThatTheInvoiceMayBeCut()
+    {
+        var (seed, jobId) = await SeedSubmitAsync("stop-away");
+        try
+        {
+            var provider = IssuingProvider("never-sent", "never-sent");
+            using var stop = new CancellationTokenSource();
+            var hook = new CommandHook
+            {
+                Before = command =>
+                {
+                    if (stop.IsCancellationRequested) throw ConnectionLost();
+                    if (!InsertsAttempt(command)) return;
+                    stop.Cancel();
+                    stop.Token.ThrowIfCancellationRequested();
+                }
+            };
+            var outcome = await RequestRunAsync(seed, jobId, provider, hook, stop.Token);
+
+            Assert.Equal((true, 0), (stop.IsCancellationRequested, provider.SubmitCalls));
+            Assert.Equal(new InlineInvoiceOutcome("IN_PROGRESS", "Fatura işlemi sürüyor; sonuç birazdan güncellenecek."), outcome);
+            await AssertUnsentAsync(seed, jobId, JobStatus.Leased);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     private static AdapterError Forbidden => new(AdapterErrorClass.Authentication, "EFATURAM_OPERATION_FORBIDDEN", "E-Faturam hesabı bu işlem için yetkili değil.", 403, null, null);
 
     // "Sağlayıcıda Fatura Yok, Yeniden Gönder", then the resend it opens: the submission job of it.
