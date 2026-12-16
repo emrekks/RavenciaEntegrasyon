@@ -32,7 +32,7 @@ describe('Shopify publication readiness', () => {
 
   it('passes a mapped category and reads no category fields', async () => {
     const result = await loadPublicationAttributeIssues(new QueryClient(), shopify, 'Shopify', 'c-bluz', [], 'Bluz')
-    expect(result).toEqual({ requiredIssues: [], optionalWarnings: [], categoryScope: 'Bluz' })
+    expect(result).toEqual({ requiredIssues: [], optionalWarnings: [], categoryScope: 'Bluz', categoryScopeName: 'Bluz' })
     expect(calls.every(path => path.startsWith('/mappings/categories/') || path.startsWith('/reference-data/categories?'))).toBe(true)
   })
 
