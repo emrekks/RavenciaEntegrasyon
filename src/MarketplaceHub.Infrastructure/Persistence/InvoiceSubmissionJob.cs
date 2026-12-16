@@ -470,7 +470,10 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
             }, error.Code);
         }
         invoice.UpdatedAt = timeProvider.GetUtcNow(); invoice.BumpVersion();
-        await db.SaveChangesAsync(cancellationToken);
+        try { await db.SaveChangesAsync(cancellationToken); }
+        // Stopped here, the refusal is stored all the same, as every other answer of the provider: left STARTED, it would read as an
+        // unknown outcome.
+        catch (OperationCanceledException) { await db.SaveChangesAsync(CancellationToken.None); }
         if (!result.IsSuccess) throw JobProcessingException.FromAdapter(result.Error!);
         return true;
     }

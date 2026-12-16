@@ -1,0 +1,200 @@
+using System.Data.Common;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Npgsql;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// 16 Dec 2026 (second independent review of "Fatura Kes" in the request, InvoiceInlineRunner): a stop or a database fault at each place of
+// the run. What is stored is what happened, the provider is asked once, and the answer never says "not created" of a request that may have left.
+public sealed partial class PostgreSqlInvoicingDeepAuditTests
+{
+    // The request's hard stop falls on the save of the STARTED attempt: the request never left, so nothing may say it did. The attempt was
+    // stored with the job's release, and the worker's next run told a never sent invoice as "Sonuç Belirsiz".
+    [PostgreSqlFact]
+    public async Task AStopWhileTheAttemptIsStored_LeavesNoTraceOfARequestNeverSent_AndTheWorkerSendsTheInvoiceOnce()
+    {
+        var (seed, jobId) = await SeedSubmitAsync("stop-before");
+        try
+        {
+            var (uuid, number) = (InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D"), NextInvoiceNumber());
+            var provider = IssuingProvider(uuid, number);
+            using var stop = new CancellationTokenSource();
+            var hook = new CommandHook
+            {
+                Before = command =>
+                {
+                    if (stop.IsCancellationRequested || !InsertsAttempt(command)) return;
+                    stop.Cancel();
+                    stop.Token.ThrowIfCancellationRequested();
+                }
+            };
+            await RequestRunAsync(seed, jobId, provider, hook, stop.Token);
+
+            Assert.True(stop.IsCancellationRequested);
+            Assert.Equal(0, provider.SubmitCalls);
+            await AssertUnsentAsync(seed, jobId, JobStatus.RetryScheduled);
+
+            await WorkerRunAsync(seed, jobId, provider, null);
+            Assert.Equal(1, provider.SubmitCalls);
+            await AssertStoredAsync(seed, jobId, JobStatus.Succeeded, InvoiceStatus.Submitted, uuid, number, "SUCCEEDED", "after-submit");
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // The counterpart: the request did leave, the stop falls on it and the save that should say so fails. Its STARTED attempt was stored
+    // before it left and stays, so the worker reads the invoice by its UUID and sends nothing.
+    [PostgreSqlFact]
+    public async Task AStopWhileTheRequestIsOnItsWay_KeepsItsStartedAttempt_AndNothingIsSentAgain()
+    {
+        var (seed, jobId) = await SeedSubmitAsync("stop-during");
+        try
+        {
+            using var stop = new CancellationTokenSource();
+            string? whenItLeft = null;
+            var provider = new StepProvider
+            {
+                OnSubmit = async token =>
+                {
+                    await using var other = fixture.CreateContext();
+                    whenItLeft = (await other.InvoiceSubmissionAttempts.AsNoTracking().SingleAsync(item => item.InvoiceId == seed.Invoice.Id, CancellationToken.None)).Outcome;
+                    await stop.CancelAsync();
+                    token.ThrowIfCancellationRequested();
+                    throw new InvalidOperationException("The stop did not reach the request.");
+                }
+            };
+            var away = true;
+            var hook = new CommandHook
+            {
+                Before = command =>
+                {
+                    if (provider.SubmitCalls == 0 || !away) return;
+                    away = !ClosesTheJob(command);
+                    if (away) throw ConnectionLost();
+                }
+            };
+            await RequestRunAsync(seed, jobId, provider, hook, stop.Token);
+
+            Assert.Equal(("STARTED", 1), (whenItLeft, provider.SubmitCalls));
+            await AssertStoredAsync(seed, jobId, JobStatus.RetryScheduled, InvoiceStatus.Submitting, null, null, "STARTED");
+
+            await WorkerRunAsync(seed, jobId, provider, null);
+            Assert.Equal(1, provider.SubmitCalls);
+            await AssertStoredAsync(seed, jobId, JobStatus.ManualReview, InvoiceStatus.UnknownResult, null, null, "UNKNOWN", "after-uncertain:1");
+            await SettledByItsReadAsync(seed, InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D"));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // The provider refused the invoice and the stop falls on the save of that answer: the refusal is recorded like every other answer of
+    // the provider, whatever happens to the request; it must not read "Sonuç Belirsiz" afterwards.
+    [PostgreSqlFact]
+    public async Task AStopWhileARefusalIsStored_StillRecordsTheRefusal()
+    {
+        var (seed, jobId) = await SeedSubmitAsync("stop-refusal");
+        try
+        {
+            using var stop = new CancellationTokenSource();
+            var provider = new StepProvider
+            {
+                OnSubmit = async _ =>
+                {
+                    await stop.CancelAsync();
+                    return AdapterResult<InvoiceSubmissionResult>.Failure(new(AdapterErrorClass.Validation, "EFATURAM_REQUEST_REJECTED", "refused", 400, null, null));
+                }
+            };
+            await RequestRunAsync(seed, jobId, provider, new CommandHook(), stop.Token);
+
+            await using var db = fixture.CreateContext();
+            var attempt = await db.InvoiceSubmissionAttempts.AsNoTracking().SingleAsync(item => item.InvoiceId == seed.Invoice.Id);
+            Assert.Equal(("FAILED", "EFATURAM_REQUEST_REJECTED"), (attempt.Outcome, attempt.ErrorCode));
+            var invoice = await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id);
+            Assert.Equal((InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED"), (invoice.Status, invoice.LastErrorCode));
+            var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(item => item.Id == jobId);
+            Assert.Equal((JobStatus.Blocked, "EFATURAM_REQUEST_REJECTED"), (job.Status, job.LastErrorCode));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    private static bool InsertsAttempt(DbCommand command) => command.CommandText.Contains("INSERT INTO billing.invoice_submission_attempts", StringComparison.Ordinal);
+
+    // The first command of the job's end: the lease service reads the job by its id (the lookups of other jobs never read the lease).
+    private static bool ClosesTheJob(DbCommand command) => command.CommandText.StartsWith("SELECT", StringComparison.Ordinal)
+        && command.CommandText.Contains("integration.jobs", StringComparison.Ordinal) && command.CommandText.Contains("\"LeaseTokenHash\"", StringComparison.Ordinal);
+
+    private static NpgsqlException ConnectionLost() => new("Exception while reading from stream", new IOException("the connection broke"));
+
+    // The submission is not stored anywhere: no attempt, no status read, the invoice still waits to be sent.
+    private async Task AssertUnsentAsync(Seed seed, Guid jobId, JobStatus jobStatus)
+    {
+        await using var db = fixture.CreateContext();
+        Assert.Equal(jobStatus, (await db.IntegrationJobs.AsNoTracking().SingleAsync(job => job.Id == jobId)).Status);
+        Assert.Equal(InvoiceStatus.Submitting, (await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).Status);
+        Assert.Equal(0, await db.InvoiceSubmissionAttempts.CountAsync(item => item.InvoiceId == seed.Invoice.Id));
+        Assert.Equal(0, await db.IntegrationJobs.CountAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceReconcile));
+    }
+
+    // One "Fatura Kes" of the API: one context for the job and the lease service, and the request's own stop. Null: the run was stopped and
+    // gave no answer of its own (the invoice is answered as it was queued).
+    private async Task<InlineInvoiceOutcome?> RequestRunAsync(Seed seed, Guid jobId, IInvoiceProviderPort provider, IInterceptor hook, CancellationToken stop, DateTimeOffset? deadline = null)
+    {
+        await using var db = fixture.CreateContextWith(hook);
+        try
+        {
+            return await new InvoiceInlineRunner(db, JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider), NewProcessor(db, UnverifiedRead(), provider: provider), fixture.TimeProvider)
+                .RunAsync(seed.Tenant.Id, seed.Invoice.Id, jobId, deadline ?? fixture.Now, stop);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    // A look at every command of the context before it runs, and after it ran (its rows are stored then).
+    private sealed class CommandHook : DbCommandInterceptor
+    {
+        public Action<DbCommand>? Before { get; init; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            Before?.Invoke(command);
+            return new(result);
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            Before?.Invoke(command);
+            return new(result);
+        }
+    }
+
+    // The provider, one call at a time.
+    private sealed class StepProvider : IInvoiceProviderPort
+    {
+        public Func<CancellationToken, Task<AdapterResult<InvoiceSubmissionResult>>>? OnSubmit { get; init; }
+        public int SubmitCalls { get; private set; }
+
+        public Task<AdapterResult<InvoiceSubmissionResult>> SubmitAsync(AdapterContext context, InvoiceSubmission submission, CancellationToken cancellationToken)
+        {
+            SubmitCalls++;
+            return OnSubmit?.Invoke(cancellationToken) ?? throw new InvalidOperationException("No submission answer scripted.");
+        }
+
+        public Task<AdapterResult<InvoiceRemoteStatus>> QueryStatusAsync(AdapterContext context, ExternalInvoiceReference reference, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<InvoiceCancellationResult>> CancelAsync(AdapterContext context, InvoiceCancellation command, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<ConnectionIdentity>> TestConnectionAsync(AdapterContext context, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteInvoiceDocument>> GetDocumentAsync(AdapterContext context, ExternalInvoiceReference reference, string documentKind, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+}

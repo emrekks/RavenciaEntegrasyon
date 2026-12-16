@@ -32,7 +32,10 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
             catch (OperationCanceledException)
             {
                 // Server shutdown or the budget's hard stop: the job goes back to the queue for the worker,
-                // as on a worker shutdown, instead of staying leased until the lease expires.
+                // as on a worker shutdown, instead of staying leased until the lease expires. What the stopped step left
+                // unsaved goes first: a STARTED attempt whose save was stopped would otherwise be stored with the release, and the
+                // next run would read a request that never left as one whose outcome is unknown. One that did leave was stored before.
+                db.ChangeTracker.Clear();
                 try { await leases.ReleaseAsync(leased.Id, leased.LeaseToken, CancellationToken.None); }
                 catch (Exception) { /* the lease expires and the worker takes the job then */ }
                 throw;
