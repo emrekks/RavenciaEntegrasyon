@@ -45,8 +45,8 @@ export function cardLayout(rows: readonly MatrixLine[], sizes: readonly string[]
   const boxes = Array.from({ length: columns }, (_, column) => phone && measured?.values[column] ? Math.max(base, Math.ceil(measured.values[column]) + 15) : base)
   const nameChars = Math.max(0, ...rows.map(row => row.label.length)); const sizeChars = Math.max(0, ...sizes.map(size => size.length))
   const boxesPx = boxes.reduce((sum, box) => sum + box, 0) + (columns - 1) * gap
-  const tick = phone ? 23 : 25
-  const info = tick + Math.max(sizeChars * 7.6, barcodeChars * (phone ? 5.7 : 6.2))
+  const tick = phone ? 22 : 25
+  const info = tick + Math.max(sizeChars * 7.6, barcodeChars * (phone ? 6 : 6.2))
   const name = Math.min(phone && measured?.name ? Math.ceil(measured.name) + 1 : nameChars * 7.2, 200)
   const head = tick + name - (phone ? Math.max(0, gap + boxes[0] - (measured?.title || 47)) : 0)
   const first = Math.ceil(Math.max(info, head))
