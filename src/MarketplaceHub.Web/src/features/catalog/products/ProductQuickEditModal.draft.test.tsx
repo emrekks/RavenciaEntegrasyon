@@ -90,21 +90,19 @@ describe('ProductQuickEditModal opened from the product editor', () => {
     expect(document.body.textContent).not.toContain('Fiyat Kanalı')
     await click(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej rengindeki tüm varyantları seç"]')!)
     // One value shows at a time (named in the band above the sizes); what was typed for the others is kept and applied together.
-    expect(document.body.querySelector('.rr-cr-band')?.textContent).toBe('Stok (Adet)')
+    expect(Array.from(document.body.querySelector('.rr-pc-card')!.querySelectorAll('.rr-pc-col')).map(item => item.textContent)).toEqual(['Stok'])
     await type(field('Miktar (Adet)'), '8')
-    await pickValue('Satış Fiyatı')
-    expect(document.body.querySelector('.rr-cr-band')?.textContent).toBe('Satış Fiyatı (₺)')
+    await pickValue('Fiyat')
+    expect(Array.from(document.body.querySelector('.rr-pc-card')!.querySelectorAll('.rr-pc-col')).map(item => item.textContent)).toEqual(['Satış', 'Liste'])
+    expect(document.body.textContent).toContain('Satış ve Liste Fiyatını Düzenle')
     await type(field('Satış Fiyatı (₺)'), '150')
-    await pickValue('Liste Fiyatı')
-    expect(document.body.querySelector('.rr-cr-band')?.textContent).toBe('Liste Fiyatı (₺)')
-    expect(document.body.textContent).toContain('Liste Fiyatını Düzenle')
     await type(field('Liste Fiyatı (₺)'), '180')
     await pickValue('Maliyet')
-    expect(document.body.querySelector('.rr-cr-band')?.textContent).toBe('Maliyet (₺)')
+    expect(Array.from(document.body.querySelector('.rr-pc-card')!.querySelectorAll('.rr-pc-col')).map(item => item.textContent)).toEqual(['Maliyet'])
     await type(field('Maliyet (₺)'), '70')
     // A hand-typed cell is applied too; the tabs name the editable values.
     await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!.click() })
-    expect(Array.from(document.body.querySelectorAll('[role="option"]')).map(item => item.textContent)).toEqual(['Stok', 'Maliyet', 'Liste Fiyatı', 'Satış Fiyatı'])
+    expect(Array.from(document.body.querySelectorAll('[role="option"]')).map(item => item.textContent)).toEqual(['Stok', 'Maliyet', 'Fiyat'])
     await act(async () => { document.body.querySelector<HTMLElement>('[role="option"]')!.click() })
     await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Siyah · S stok"]')!, '11')
     await click(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).find(item => item.textContent === 'Varyantlara Uygula')!)
@@ -138,7 +136,7 @@ describe('ProductQuickEditModal opened from the product editor', () => {
       root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply }} /></MemoryRouter></QueryClientProvider>)
     })
     await click(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej rengindeki tüm varyantları seç"]')!)
-    await pickValue('Satış Fiyatı')
+    await pickValue('Fiyat')
     await type(field('Satış Fiyatı (₺)'), '500')
     await click(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).find(item => item.textContent === 'Varyantlara Uygula')!)
     expect(onApply).not.toHaveBeenCalled()
@@ -162,25 +160,22 @@ describe('the editor window with marketplace prices', () => {
     })
     return onApplyChannelPrices
   }
-  async function pickChannel(name: string) {
-    await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!.click() })
-    await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent?.startsWith(name))!.click() })
-  }
 
-  it('lists a marketplace under its own heading and names it in the band', async () => {
+  it('lists a marketplace as one flat row (its logo, no heading) and names it in the band', async () => {
     await mount({ channels: channels(true) })
-    await pickChannel('Satış Fiyatı')
     await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!.click() })
-    expect(Array.from(document.body.querySelectorAll('.pm-pop > .rr-opt-group')).map(item => item.textContent)).toContain('Trendyol')
-    await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).filter(item => item.textContent?.startsWith('Satış Fiyatı'))[1].click() })
-    expect(document.body.querySelector('.rr-cr-band')?.textContent).toBe('Trendyol · Satış Fiyatı (₺)')
+    // One flat row a marketplace, no headings and no Satış / Liste split.
+    expect(document.body.querySelector('.pm-pop > .rr-opt-group')).toBeNull()
+    expect(Array.from(document.body.querySelectorAll('[role="option"]')).map(item => item.textContent)).toEqual(['Stok', 'Maliyet', 'Fiyat', 'Trendyol Fiyatı'])
+    await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent?.startsWith('Trendyol'))!.click() })
+    expect(Array.from(document.body.querySelector('.rr-pc-card')!.querySelectorAll('.rr-pc-col')).map(item => item.textContent)).toEqual(['Satış', 'Liste'])
   })
 
   it('shows a marketplace that follows the panel price read-only, with the card-level Özel Fiyat switch beside it', async () => {
     const toggle = vi.fn()
     await mount({ channels: channels(false, toggle) })
     await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!.click() })
-    await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).filter(item => item.textContent?.startsWith('Satış Fiyatı'))[1].click() })
+    await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent?.startsWith('Trendyol'))!.click() })
     expect(document.body.querySelector('.rr-mx-box input[aria-label*="Trendyol"]')).toBeNull()
     expect(document.body.querySelector('.rr-mx-follow')).not.toBeNull()
     expect(document.body.textContent).toContain('Tüm varyantlar için')
@@ -194,7 +189,7 @@ describe('the editor window with marketplace prices', () => {
   it('hands a typed marketplace price to the editor as a draft and sends nothing itself', async () => {
     const onApplyChannelPrices = await mount({ channels: channels(true) })
     await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!.click() })
-    await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).filter(item => item.textContent?.startsWith('Satış Fiyatı'))[1].click() })
+    await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent?.startsWith('Trendyol'))!.click() })
     await type(document.body.querySelector<HTMLInputElement>('input[aria-label$="Trendyol satış fiyatı"]')!, '140')
     await click(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).find(item => item.textContent === 'Varyantlara Uygula')!)
     expect(onApplyChannelPrices).toHaveBeenCalledWith([{ rowKey: 'b-s', connectionId: 'c-ty', listPrice: 180, salePrice: 140 }])
@@ -212,7 +207,7 @@ describe('the editor window with marketplace prices', () => {
   it('reads a typed 1.250 as 1250 everywhere: the draft carries 1250, never 1.25', async () => {
     const onApplyChannelPrices = await mount({ channels: channels(true) })
     await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!.click() })
-    await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).filter(item => item.textContent?.startsWith('Liste Fiyatı'))[1].click() })
+    await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent?.startsWith('Trendyol'))!.click() })
     await type(document.body.querySelector<HTMLInputElement>('input[aria-label$="Trendyol liste fiyatı"]')!, '1.250')
     await click(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).find(item => item.textContent === 'Varyantlara Uygula')!)
     expect(onApplyChannelPrices).toHaveBeenCalledWith([{ rowKey: 'b-s', connectionId: 'c-ty', listPrice: 1250, salePrice: 150 }])
@@ -222,7 +217,7 @@ describe('the editor window with marketplace prices', () => {
     for (const [typed, expected] of [['1.250,50', 1250.5], ['1250,5', 1250.5], [' 799 ', 799]] as const) {
       const onApplyChannelPrices = await mount({ channels: channels(true) })
       await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!.click() })
-      await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).filter(item => item.textContent?.startsWith('Liste Fiyatı'))[1].click() })
+      await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent?.startsWith('Trendyol'))!.click() })
       await type(document.body.querySelector<HTMLInputElement>('input[aria-label$="Trendyol liste fiyatı"]')!, typed)
       await click(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).find(item => item.textContent === 'Varyantlara Uygula')!)
       expect(onApplyChannelPrices.mock.calls[0]?.[0]?.[0]?.listPrice).toBe(expected)
