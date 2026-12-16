@@ -115,7 +115,7 @@
   :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-color { position: relative; justify-content: space-between; min-height: 28px; margin-bottom: 6px; padding: 0 2px; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-color::after { content: "Tümü"; padding: 0 4px 0 12px; color: var(--rr-muted); font-size: 12.5px; font-weight: 500; line-height: 28px; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-color:has(input:checked)::after { color: var(--rr-primary); font-weight: 600; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-color:has(input[data-mixed])::after { content: "Bir Kısmı"; color: var(--rr-primary); }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-color:is(:has(input:indeterminate), :has(input:checked):has(+ .rr-cr-sizes > .rr-cr-pair:not(.rr-on)))::after { content: "Bir Kısmı"; color: var(--rr-primary); }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-sizes { grid-template-columns: repeat(3, minmax(0, 1fr)); justify-content: stretch; gap: 6px; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-gap { display: none; }
   /* A price needs more room than a stock count: two columns when the boxes hold prices (a clipped price is a wrong number). */

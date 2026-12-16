@@ -1,3 +1,4 @@
+import { onPhoneScreen } from '../../../shared/focus'
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { parseTrEntry } from '../../../shared/tr-number'
@@ -21,7 +22,7 @@ export function draftedPrices(drafted: PriceTexts, saved: { listPrice?: number |
 }
 
 // On a phone a whole price is shown without its ",00" so it fits a narrow cell (display only; the value is unchanged).
-const shortOnPhone = (text: string) => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 760px)').matches ? text.replace(/,00$/, '') : text
+const shortOnPhone = (text: string) => onPhoneScreen() ? text.replace(/,00$/, '') : text
 type QuickPriceInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & { value: string; onValue: (value: string) => void } & Record<string, unknown>
 // A price field: the number as typed while focused, Turkish money digits ("1.249,90") otherwise.
 export function QuickPriceInput({ value, onValue, ...props }: QuickPriceInputProps) {

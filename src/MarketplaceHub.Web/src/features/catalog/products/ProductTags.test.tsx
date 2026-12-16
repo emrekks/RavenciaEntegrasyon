@@ -141,6 +141,65 @@ describe('TagAssignPopover', () => {
     expect(box('Kış Koleksiyonu').checked).toBe(true)
     expect(button('Uygula').textContent).toBe('Uygula (2)')
   })
+
+  // Owner, 16 Dec 2026 ("bu kısmı revize et", the empty window): the hint says how the first tag is made, without naming a key.
+  const search = () => document.body.querySelector<HTMLInputElement>('.ptag-search input')!
+  const posts = () => apiState.calls.filter(call => call.method === 'POST' && call.path === '/catalog/product-tags').map(call => call.body)
+  const enter = () => act(async () => { search().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+
+  it('says in an empty window how the first tag is made; a typed name is one clear row that adds it', async () => {
+    apiState.tags = []
+    await render(<TagAssignPopover productIds={['b1']} cards={[]} rowCount={1} close={vi.fn()} />)
+    expect(document.body.querySelector('.ptag-hint')?.textContent).toBe('Henüz etiket yok. İlk etiketi eklemek için adını yazın.')
+    expect(document.body.textContent).not.toContain('Enter')
+    expect(document.body.querySelector('.ptag-create')).toBeNull()
+    expect(button('Uygula').disabled).toBe(true)
+
+    await typeInto(search(), 'Penye Bluz')
+    expect(document.body.querySelector('.ptag-hint')).toBeNull()
+    expect(document.body.querySelector('.ptag-create')?.textContent).toBe('“Penye Bluz” Etiketini Oluştur')
+    await act(async () => { button('“Penye Bluz” Etiketini Oluştur').click() })
+    await settle()
+    expect(posts()).toEqual([{ name: 'Penye Bluz' }])
+    expect(box('Penye Bluz').checked).toBe(true)
+    expect(search().value).toBe('')
+    // Ready for the next name: the field keeps the caret (it was switched off while the tag was saved, which dropped it).
+    expect(document.activeElement).toBe(search())
+    expect(button('Uygula').textContent).toBe('Uygula (1)')
+  })
+
+  it('offers the add row above the list when no tag has the typed text', async () => {
+    await render(<TagAssignPopover productIds={['b1']} cards={[]} rowCount={1} close={vi.fn()} />)
+    await typeInto(search(), 'Kadife')
+    expect(document.body.querySelectorAll('.ptag-opt')).toHaveLength(0)
+    expect(document.body.querySelector('.ptag-hint, .ptag-note')).toBeNull()
+    const row = document.body.querySelector('.ptag-create')!
+    expect(row.compareDocumentPosition(document.body.querySelector('.ptag-list')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await enter()
+    await settle()
+    expect(posts()).toEqual([{ name: 'Kadife' }])
+    expect(box('Kadife').checked).toBe(true)
+  })
+
+  it('a phone\'s search key adds the typed name and leaves the keyboard open; a tag that exists is ticked, not added again', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: /coarse|hover: none/.test(query), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }))
+    try {
+      await render(<TagAssignPopover productIds={['b1']} cards={[]} rowCount={1} close={vi.fn()} />)
+      expect(search().getAttribute('enterkeyhint')).toBe('search')
+      await act(async () => { search().focus() })
+      await typeInto(search(), 'Şal')
+      await enter()
+      await settle()
+      expect(posts()).toEqual([{ name: 'Şal' }])
+      expect(box('Şal').checked).toBe(true)
+      expect(document.activeElement).toBe(search())
+      await typeInto(search(), 'yazlık')
+      await enter()
+      await settle()
+      expect(posts()).toHaveLength(1)
+      expect(box('Yazlık').checked).toBe(true)
+    } finally { vi.unstubAllGlobals() }
+  })
 })
 
 // Review L-c: a selection over 2.000 records goes in several requests.

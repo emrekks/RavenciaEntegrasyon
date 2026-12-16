@@ -1,6 +1,6 @@
 // Etiket Ata: the tags of the picked products (a row, or a selection) with a tick each; a tag only some of them carry shows
-// a dash (mixed) until it is clicked. Typing filters the list; Enter on a name that no tag has opens it as a new tag and
-// ticks it. Uygula sends every change in one request (the server works on whole models, set-based). Self-contained: it
+// a dash (mixed) until it is clicked. Typing filters the list; a name that no tag has shows one row above the list that
+// creates it as a new tag and ticks it: a click on it, Enter and a phone's search key do the same. Uygula sends every change in one request (the server works on whole models, set-based). Self-contained: it
 // reads the tag list itself and refreshes the products list after a change, so a row, the selection bar or any other
 // place can open it.
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
@@ -104,13 +104,16 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
   return <div className={embedded ? 'ptag-pop ptag-in' : 'rr-pop ptag-pop'} role={embedded ? undefined : 'dialog'} aria-label={embedded ? undefined : 'Etiketler'} data-testid="ptag-pop">
     <div className="ptag-search">
       <RrIcon name="search" />
-      <SearchInput ref={input} className="rr-in" style={{ paddingLeft: 32 }} aria-label="Etiket ara veya yeni etiket yaz" placeholder="Etiket ara veya yeni etiket yaz" maxLength={60} value={search} disabled={busy}
+      <SearchInput ref={input} className="rr-in" style={{ paddingLeft: 32 }} aria-label="Etiket ara veya yeni etiket yaz" placeholder="Etiket ara veya yeni etiket yaz" maxLength={60} value={search} readOnly={busy}
         onChange={event => { setSearch(event.target.value); setProblem(null) }} onKeyDown={onKey} />
     </div>
+    {typed && !exact && <button type="button" className="ptag-create" disabled={busy} onClick={() => void createTyped()}
+      style={{ justifyContent: 'flex-start', borderRadius: 7, padding: '0 8px' }}><RrIcon name="plus" /><b>“{typed}”</b>{' '}<span>Etiketini Oluştur</span></button>}
     <div className="ptag-list" role="group" aria-label="Etiketler">
-      {tags.isLoading && <p className="ptag-note">Etiketler yükleniyor…</p>}
-      {tags.isError && <p className="ptag-note ptag-bad">Etiketler okunamadı.</p>}
-      {!tags.isLoading && !all.length && !typed && <p className="ptag-note">Henüz etiket yok. Bir ad yazıp Enter'a basın.</p>}
+      {/* Not paragraphs: the page's own p rule gives them the window's white text and no margin. */}
+      {tags.isLoading && <div className="ptag-note">Etiketler yükleniyor…</div>}
+      {tags.isError && <div className="ptag-note ptag-bad">Etiketler okunamadı.</div>}
+      {!tags.isLoading && !tags.isError && !all.length && !typed && <div className="ptag-hint"><RrIcon name="price" /><div>Henüz etiket yok.<span> İlk etiketi eklemek için adını yazın.</span></div></div>}
       {shown.map(tag => {
         const state = states.get(tag.id) ?? 'off'
         return <label key={tag.id} className={`ptag-opt${state !== 'off' ? ' ptag-on' : ''}`}>
@@ -120,9 +123,8 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
           <span className="ptag-count">{tag.modelCount.toLocaleString('tr-TR')}</span>
         </label>
       })}
-      {typed && !exact && <button type="button" className="ptag-create" style={{ borderRadius: 7, padding: '0 8px' }} disabled={busy} onClick={() => void createTyped()}><RrIcon name="plus" /><span>“{typed}” Etiketini Oluştur</span></button>}
     </div>
-    {problem && <p className="ptag-note ptag-bad" role="alert">{problem}</p>}
+    {problem && <div className="ptag-note ptag-bad" role="alert">{problem}</div>}
     <div className="ptag-foot">
       <span className="ptag-scope">{rowCount.toLocaleString('tr-TR')} ürün kartı</span>
       <button type="button" className="rr-btn" onClick={close} disabled={busy}>Vazgeç</button>

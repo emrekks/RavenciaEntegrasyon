@@ -65,8 +65,8 @@ export function ProductTagManageDialog({ onClose }: { onClose: () => void }) {
         onChange={event => { setNewName(event.target.value); setProblem(null) }} />
       <button type="submit" className="rr-btn rr-primary" disabled={busy || !newName.trim()}><RrIcon name="plus" />Etiket Ekle</button>
     </form>
-    {problem && <p className="ptag-note ptag-bad" role="alert">{problem}</p>}
-    {tags.isLoading ? <p className="ptag-note">Etiketler yükleniyor…</p> : !list.length ? <p className="ptag-note">Henüz etiket yok.</p> : <ul className="ptag-mlist" aria-label="Etiketler">
+    {problem && <div className="ptag-note ptag-bad" role="alert">{problem}</div>}
+    {tags.isLoading ? <div className="ptag-note">Etiketler yükleniyor…</div> : !list.length ? <div className="ptag-note">Henüz etiket yok.</div> : <ul className="ptag-mlist" aria-label="Etiketler">
       {list.map(tag => <li key={tag.id}>
         {editing?.id === tag.id
           ? <form className="ptag-medit" onSubmit={event => { event.preventDefault(); void rename() }}>
