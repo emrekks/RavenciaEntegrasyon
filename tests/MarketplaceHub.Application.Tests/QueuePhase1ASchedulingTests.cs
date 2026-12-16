@@ -480,10 +480,16 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         var summary = Assert.Single(bell, x => x.ClientKey == JobFailureAlertPolicy.InvoiceSummaryKey("20261216"));
         Assert.Equal((90, "Bugün tek tek bildirilen 10 faturanın ardından 90 faturanın daha kesimi ya da durum okuması durdu ya da incelemenizi bekliyor. Ayrıntılar İşlem Takibi'nde."), (summary.Count, summary.Message));
         Assert.Equal(12, bell.Count);
+        // Each of them is listed once: the invoices' ones by their own limit, not among the other jobs' too.
+        var first = await new PanelNotificationService(db, new FixedClock(now.AddMinutes(1))).NewOrdersAsync(tenantId, Guid.NewGuid(), CancellationToken.None);
+        Assert.Equal(bell.Select(x => x.ClientKey).Order(StringComparer.Ordinal), first.Select(x => x.ClientKey).Order(StringComparer.Ordinal));
 
-        // The other jobs keep all of their own share, and one more invoice is counted in the invoices' summary.
+        // The other jobs keep all of their own share, and one more invoice is counted once in the invoices' summary, though two jobs of it stopped.
         db.IntegrationJobs.AddRange(Enumerable.Range(0, 35).Select(i => StoppedJob(tenantId, ids[1], MarketplaceJobTypes.ReturnSync, JobStatus.Dead, $"TEST_CODE_{i:00}", now.AddMinutes(2))));
-        db.IntegrationJobs.Add(Invoice(-2));
+        var more = Invoice(-2);
+        var itsRead = StoppedJob(tenantId, ids[0], InvoicingJobTypes.InvoiceReconcile, JobStatus.Dead, "TRANSIENT_EXECUTION_FAILURE", now.AddMinutes(2));
+        itsRead.PayloadJson = more.PayloadJson;
+        db.IntegrationJobs.AddRange(more, itsRead);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         await JobFailureAlerts.RaiseAsync(db, now.AddMinutes(3), TimeSpan.FromHours(6), CancellationToken.None);
