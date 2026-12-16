@@ -58,7 +58,6 @@ export function measureBothPrices() {
     }
     for (const input of inputs) { heights.add(round(box(input).height)); widths.add(round(box(input).width)) }
     if (inputs.length === 2 && box(inputs[1]).top < box(inputs[0]).bottom - 0.5) found.push('iki kutu üst üste biniyor')
-    for (const input of inputs) if (!phone && box(input).width > 88.5) found.push(`kutu ${box(input).width.toFixed(1)} px: 88 px sütunu aşıyor`)
   }
   for (const height of heights) if (Math.abs(height - 36) > 0.5) found.push(`kutu yüksekliği ${height} px (36 olmalı)`)
   // Every row one height; on a wide screen a cell's left edge is its size heading's left edge.

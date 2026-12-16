@@ -44,15 +44,19 @@
 :is(main .rr.rr-products, .rr-layer) .rr-cr .rr-in[aria-invalid="true"], :is(main .rr.rr-products, .rr-layer) .rr-cr .rr-cr-pair .rr-mx-box .rr-in.rr-num.rr-mx-in[aria-invalid="true"] { border-color: var(--rr-bad); }
 /* Both prices: the cell's first line holds the tick and size (the header's column) and the barcode at the right; under it each price is named
    beside its box ("Satış", then "Liste"). A barcode too long for the line drops under the boxes in every cell (.rr-cr-bcbelow). */
-:is(main .rr.rr-products, .rr-layer) .rr-cr-pair:has(> .rr-mx-pair) { grid-template-areas: "size bc" "pair pair"; row-gap: 2px; padding-block: 3px; margin-block: -4px; }
+:is(main .rr.rr-products, .rr-layer) .rr-cr-pair:has(> .rr-mx-pair) { grid-template-areas: "size bc" "pair pair"; grid-template-columns: auto minmax(0, 1fr); row-gap: 2px; padding-block: 3px; margin-block: -4px; }
 :is(main .rr.rr-products, .rr-layer) .rr-cr-bcbelow .rr-cr-pair:has(> .rr-mx-pair) { grid-template-areas: "size ." "pair pair" "bc bc"; }
 :is(main .rr.rr-products, .rr-layer) .rr-cr-pair > .rr-mx-pair { grid-area: pair; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-pair:has(> .rr-mx-pair) > .rr-cr-size { grid-area: size; height: 16px; }
+:is(main .rr.rr-products, .rr-layer) .rr-cr-pair:has(> .rr-mx-pair) > .rr-cr-size { grid-area: size; justify-content: flex-start; height: 16px; }
+/* Both prices: the tick, "Satış" and "Liste" start at one left edge in every cell and the header's ticks at the same x; the boxes fill the rest, so the
+   cell's left and right inner spaces are equal (the column width is the one of the other values). */
+:is(main .rr.rr-products, .rr-layer) .rr-cr:has(.rr-mx-pair) .rr-cr-hpair .rr-cr-size { justify-content: flex-start; }
+:is(main .rr.rr-products, .rr-layer) .rr-mx-pair .rr-mx-in, :is(main .rr.rr-products, .rr-layer) .rr-mx-pair .rr-mx-follow { width: 100%; }
 :is(main .rr.rr-products, .rr-layer) .rr-cr-pair > .rr-mx-pair { gap: 2px; }
 :is(main .rr.rr-products, .rr-layer) .rr-cr-pair:has(> .rr-mx-pair) > .rr-cr-bc { grid-area: bc; margin: 0; padding: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; }
 :is(main .rr.rr-products, .rr-layer) .rr-cr-bcbelow .rr-cr-pair:has(> .rr-mx-pair) > .rr-cr-bc { margin-top: -2px; text-align: left; }
-:is(main .rr.rr-products, .rr-layer) .rr-mx-line { display: grid; grid-template-columns: calc(var(--cr-label, 30px) + 22px) minmax(0, 1fr); gap: 6px; align-items: center; }
-:is(main .rr.rr-products, .rr-layer) .rr-mx-name { justify-self: end; color: var(--rr-ink); font-size: 12px; font-weight: 500; line-height: 16px; }
+:is(main .rr.rr-products, .rr-layer) .rr-mx-line { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 6px; align-items: center; }
+:is(main .rr.rr-products, .rr-layer) .rr-mx-name { justify-self: start; color: var(--rr-ink); font-size: 12px; font-weight: 500; line-height: 16px; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-follow { display: block; width: 88px; color: var(--rr-subtle); line-height: 36px; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {
   :is(main .rr.rr-products, .rr-layer) .rr-mx-pickfld { flex: 1 1 100%; }
@@ -71,18 +75,18 @@
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; min-width: 0; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-fld { flex: none; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-f120 { width: 120px; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-f140 { width: 140px; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-f200 { width: 200px; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-f140 { width: 120px; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-f200 { width: 170px; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-scope { flex: 1 1 auto; min-width: 0; margin-left: auto; padding-bottom: 8px; color: var(--rr-muted); font-size: 13px; text-align: right; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-scope b { color: var(--rr-ink); font-weight: 600; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-apply { flex: none; min-height: 0; height: 36px; }
-/* From 761 px the row stays ONE line: fields, Uygula, then the scope note pushed to the right edge. A wrapping row let the long
-   note take its whole text width and drop Uygula to a second line; now the note is the one that shrinks (ellipsis, full text in its title). */
+/* From 761 px the row is ONE line while the scope note fits: fields, Uygula, then the note at the right edge, whole. When it does not fit (a narrow
+   window) the note alone drops to a second line; Uygula stays with the fields and nothing is cut. */
 @media (min-width: 761px) {
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow { flex-wrap: nowrap; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow { flex-wrap: wrap; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-apply { order: 1; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-scope { order: 2; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-f200 { flex: 0 1 200px; min-width: 170px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-scope { order: 2; flex: 1 1 auto; white-space: nowrap; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-f200 { flex: 0 1 170px; min-width: 150px; }
 }
 @media (max-width: 760px) {
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-fld { flex: 1 1 100%; width: auto; }
@@ -209,3 +213,7 @@
 @media (min-width: 761px) {
   :is(main .rr.rr-products, .rr-layer) .rr-cr-band > b { justify-self: start; }
 }
+/* The editor window's step 2 with both prices: the two fields side by side (two halves on a phone), as in the list window's row. */
+:is(main .rr.rr-products, .rr-layer) .rr-qe-row.rr-qe-inline { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-row.rr-qe-inline .rr-fld { width: 120px; }
+@media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-row.rr-qe-inline .rr-fld { width: calc(50% - 6px); } }

@@ -579,7 +579,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
         {activeSelection.length ? <div className="rr-chips">{selectionChips(activeSelection.map(id => itemById.get(id)!.variant)).map(chip => <span key={chip} className="rr-chip">{chip}</span>)}</div> : null}
         
         {/* One value at a time, the one named above the sizes: its field (a stock change takes an action and an amount). */}
-        {draft ? <div className="rr-dgrid rr-qe-row" style={{ '--qe-cols': valueKind === 'stock' ? 2 : 1 } as CSSProperties}>{valueKind === 'stock' ? stockFields : valueFields}</div>
+        {draft ? <div className={`rr-dgrid rr-qe-row${valueKind === 'both' ? ' rr-qe-inline' : ''}`} style={{ '--qe-cols': valueKind === 'stock' ? 2 : 1 } as CSSProperties}>{valueKind === 'stock' ? stockFields : valueFields}</div>
           : <div className="rr-qe-applyrow">{valueKind === 'stock' ? stockFields : valueFields}<span className="rr-note rr-qe-scope" title={scope.join('')}>{scopeText}</span><button type="submit" className="rr-btn rr-qe-apply" disabled={saving || !targetIds.length || !canApply} title="Değeri tablodaki hücrelere taslak olarak yazar; kaydetmez.">Uygula</button></div>}
         {!draft && stepValue === 'price' && <AdjustNotes operation={priceOperation} sale={salePrice} list={listPrice} takesListPrice={showListPrice} columnId={priceConnectionId} items={targetIds.flatMap(id => itemById.get(id) ?? [])}
           draftOf={id => { const key = priceKey(id, priceConnectionId); const entry = priceDrafts.get(key); return entry && livePriceDraft(key, entry).value }} />}
