@@ -95,9 +95,9 @@ describe('mediaStepParts', () => {
   const none = { galleryWriteCount: 0, cardColourLabels: [], familyChartMarked: false, removedFamilyMediaCount: 0, familyMediaChanged: false }
   it('names the size chart first, then the pictures, the removals and the order', () => {
     expect(mediaStepParts({ editing: true, sizeChartChanged: true, sizeChartUrl: 'x', mediaUrlCount: 0, mediaFileCount: 1 }, { ...none, galleryWriteCount: 1, cardColourLabels: ['Siyah +1'], removedFamilyMediaCount: 2 }))
-      .toEqual({ chart: ['beden tablosu'], rest: ['renk kartlarının görselleri (Siyah +1)', 'modelden kaldırılan 2 görsel'] })
+      .toEqual({ chart: ['beden tablosu'], rest: ['renk kartlarının görselleri (Siyah +1)', '2 görsel modelden kaldırıldı'] })
     expect(mediaStepParts({ editing: true, sizeChartChanged: true, sizeChartUrl: null, mediaUrlCount: 0, mediaFileCount: 0 }, { ...none, familyMediaChanged: true }))
-      .toEqual({ chart: ['beden tablosu işareti kaldırıldı'], rest: ['modelin görsel sırası'] })
+      .toEqual({ chart: ['beden tablosu işareti kaldırıldı'], rest: ['görsel sırası'] })
     expect(mediaStepParts({ editing: false, sizeChartChanged: false, sizeChartUrl: null, mediaUrlCount: 1, mediaFileCount: 0 }, none)).toEqual({ chart: [], rest: ['görseller'] })
   })
 })

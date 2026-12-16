@@ -110,6 +110,8 @@ export type ProductSaveOutcome = {
   versionRetried: boolean
   /** Problems of the save itself (stock refused), each a whole sentence. */
   saveWarnings: readonly string[]
+  /** Hints of a save that did what was asked (a new colour with no picture assigned): shown, but the toast is no error. */
+  saveHints?: readonly string[]
   /** Yayınla was pressed (not Kaydet), with no marketplace selected when the list below is empty. */
   publishRequested: boolean
   publications: readonly MarketplacePublishOutcome[]
@@ -178,12 +180,21 @@ function marketplaceUpdateLines(outcome: MarketplaceUpdateOutcome) {
   return lines
 }
 
+const naturalList = (items: readonly string[]) => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} ve ${items[items.length - 1]}`
+const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('tr-TR') + text.slice(1)
+
+// "Ürün bilgileri, görseller ve görsel sırası kaydedildi." What was taken away (a part that says "kaldırıldı") is its own
+// sentence, never listed among the saved.
 function saveLine(outcome: ProductSaveOutcome) {
   const parts = outcome.savedParts.filter(part => part !== 'ürün')
+  const removed = parts.filter(part => part.endsWith(' kaldırıldı'))
+  const saved = parts.filter(part => !removed.includes(part))
   const retried = outcome.versionRetried ? ' Daha güncel kayıt sürümüyle güvenli şekilde tekrar denendi.' : ''
-  if (outcome.created) return `Ürün oluşturuldu${parts.length ? `; ${parts.join(', ')} kaydedildi` : ''}.${retried}`
-  if (outcome.productChanged) return `Ürün bilgileri kaydedildi${parts.length ? `; ${parts.join(', ')} güncellendi` : ''}.${retried}`
-  return ''
+  const head = outcome.created ? `Ürün oluşturuldu${saved.length ? `; ${naturalList(saved)} kaydedildi` : ''}.`
+    : outcome.productChanged ? `${capitalized(naturalList(['ürün bilgileri', ...saved]))} kaydedildi.`
+      : saved.length ? `${capitalized(naturalList(saved))} kaydedildi.` : ''
+  if (!head && !removed.length) return ''
+  return [head, ...removed.map(part => `${capitalized(part)}.`)].filter(Boolean).join(' ') + retried
 }
 
 /** The toast after Kaydet, Yayınla or Güncelle: a title by outcome and one line per thing that happened. */
@@ -195,6 +206,8 @@ export function productSaveFeedback(outcome: ProductSaveOutcome): ProductSaveFee
   const first = saveLine(outcome)
   if (first) note(first)
   outcome.saveWarnings.forEach(note)
+  const hints = outcome.saveHints ?? []
+  hints.forEach(note)
 
   let title: string
   let refused = outcome.saveWarnings.length > 0
@@ -226,7 +239,7 @@ export function productSaveFeedback(outcome: ProductSaveOutcome): ProductSaveFee
     // Not sent for a gap is not a refusal, but it is not a success either: the toast stays until it is read.
     if (gapSkipped.length && !refused) {
       if (!lines.length) note('Kaydedilecek yeni değişiklik yoktu.')
-      return { title, lines, report: saveResultReport(outcome, notes), kind: 'info', persistent: true }
+      return { title, lines, report: saveResultReport(outcome, notes), kind: hints.length ? 'warning' : 'info', persistent: true }
     }
   } else {
     title = outcome.created ? 'Ürün Oluşturuldu' : 'Ürün Kaydedildi'
@@ -245,6 +258,8 @@ export function productSaveFeedback(outcome: ProductSaveOutcome): ProductSaveFee
   // A refusal is a finished result (the refused marketplace sends nothing more): kept in the history though it stays on
   // screen (D-8).
   if (refused) return { title, lines, report, kind: partlySent && !outcome.saveWarnings.length ? 'warning' : 'error', persistent: true, record: true }
+  // The product was saved and nothing asked failed, only a hint follows: a warning, not an error. It stays until closed.
+  if (hints.length) return { title, lines, report, kind: 'warning', persistent: true, record: true }
   // Something went to a marketplace: it is on its way, not done. The toast stays as work in progress until the followed
   // jobs say how it ended (shared/job-outcome); a success never shows before that (owner, 7 Nov 2026: RYP003T).
   const sending = outcome.updates

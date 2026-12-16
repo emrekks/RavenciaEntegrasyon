@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mediaImageKey, mediaStripOwnPosition, mediaStripRefs, reorderItems } from '../product-media-editor'
-import { mapWithConcurrency, mediaSaveProgressMessage, newColoursWithoutPictures, savedMediaOrder, storedProductMediaUrl, variantMediaReconcilePlan } from './product-media-save'
+import { mapWithConcurrency, mediaSaveProgressMessage, newColoursWithoutPictures, newColourPictureHint, savedMediaOrder, storedProductMediaUrl, variantMediaReconcilePlan } from './product-media-save'
 import { orderMediaUrlsByVariants } from './publication-readiness'
 import type { Variant } from '../shared'
 
@@ -161,5 +161,57 @@ describe('new colours without a picture', () => {
 
   it('leaves a saved colour alone, new sizes included', () => {
     expect(newColoursWithoutPictures([row('s1', 'Siyah'), row('n1', 'Siyah')], new Set(['s1']), isColour)).toEqual([])
+  })
+})
+
+describe('the hint after a save that added colours without pictures', () => {
+  const isColour = (name: string) => name === 'Renk'
+  const row = (key: string, colour: string) => ({ key, options: { Renk: colour }, mediaRefs: [] as string[] })
+  const rows = [row('s1', 'Siyah'), row('n1', 'Bordo'), row('n2', 'Kahverengi'), row('n3', 'Lacivert')]
+  const saved = new Set(['s1'])
+  const outgoing = (table: Record<string, { pictures: number; shared?: { trimmed: boolean } }>) => (key: string) => table[key] ?? { pictures: 0 }
+  const closing = "Seçeneklere Görsel Ata'dan"
+
+  it('says four colours of a shared gallery each go with all of its pictures', () => {
+    const shared = { pictures: 12, shared: { trimmed: false } }
+    expect(newColourPictureHint(rows, saved, isColour, outgoing({ n1: shared, n2: shared, n3: shared })))
+      .toBe(`Görsel atanmayan renkler: Bordo, Kahverengi, Lacivert. Atamazsanız her biri galerideki 12 görselin hepsiyle gider. ${closing} ayırabilirsiniz.`)
+  })
+
+  it('says one colour in the singular, and one picture without "hepsi"', () => {
+    const one = [row('s1', 'Siyah'), row('n1', 'Bordo')]
+    expect(newColourPictureHint(one, saved, isColour, outgoing({ n1: { pictures: 12, shared: { trimmed: false } } })))
+      .toBe(`Görsel atanmayan renk: Bordo. Atamazsanız galerideki 12 görselin hepsiyle gider. ${closing} ayırabilirsiniz.`)
+    expect(newColourPictureHint(one, saved, isColour, outgoing({ n1: { pictures: 1, shared: { trimmed: false } } })))
+      .toBe(`Görsel atanmayan renk: Bordo. Atamazsanız galerideki görselle gider. ${closing} ayırabilirsiniz.`)
+  })
+
+  it('says a shared gallery trimmed by the other colours pictures goes with those no other colour holds', () => {
+    const trimmed = { pictures: 5, shared: { trimmed: true } }
+    expect(newColourPictureHint(rows, saved, isColour, outgoing({ n1: trimmed, n2: trimmed, n3: trimmed })))
+      .toBe(`Görsel atanmayan renkler: Bordo, Kahverengi, Lacivert. Atamazsanız her biri başka renge atanmamış 5 görselle gider. ${closing} ayırabilirsiniz.`)
+    const one = [row('s1', 'Siyah'), row('n1', 'Bordo')]
+    expect(newColourPictureHint(one, saved, isColour, outgoing({ n1: { pictures: 0, shared: { trimmed: true } } })))
+      .toBe(`Görsel atanmayan renk: Bordo. Atamazsanız gidecek görsel kalmaz, hepsi başka renklere atanmış. ${closing} atayabilirsiniz.`)
+  })
+
+  it('says a new colour of its own card goes with the unassigned pictures only, or with none of its own', () => {
+    const one = [row('s1', 'Siyah'), row('n1', 'Bordo')]
+    expect(newColourPictureHint(one, saved, isColour, outgoing({ n1: { pictures: 3 } })))
+      .toBe(`Görsel atanmayan renk: Bordo. Atamazsanız yalnız atanmamış 3 görselle gider. ${closing} atayabilirsiniz.`)
+    expect(newColourPictureHint(one, saved, isColour, outgoing({ n1: { pictures: 0 } })))
+      .toBe(`Görsel atanmayan renk: Bordo. Atamazsanız kendi görselleri olmaz. ${closing} atayabilirsiniz.`)
+    expect(newColourPictureHint(rows.slice(0, 3), saved, isColour, outgoing({ n1: { pictures: 3 }, n2: { pictures: 3 } })))
+      .toBe(`Görsel atanmayan renkler: Bordo, Kahverengi. Atamazsanız her biri yalnız atanmamış 3 görselle gider. ${closing} atayabilirsiniz.`)
+  })
+
+  it('names each group when the colours go differently', () => {
+    expect(newColourPictureHint(rows.slice(0, 3), saved, isColour, outgoing({ n1: { pictures: 12, shared: { trimmed: false } }, n2: { pictures: 0 } })))
+      .toBe(`Görsel atanmayan renkler: Bordo, Kahverengi. Atamazsanız Bordo galerideki 12 görselin hepsiyle gider; Kahverengi kendi görselleri olmaz. ${closing} atayabilirsiniz.`)
+  })
+
+  it('is nothing when every new colour has a picture, or no colour is new', () => {
+    expect(newColourPictureHint([row('s1', 'Siyah')], saved, isColour, outgoing({}))).toBeNull()
+    expect(newColourPictureHint([row('s1', 'Siyah'), { ...row('n1', 'Bordo'), mediaRefs: ['url|x'] }], saved, isColour, outgoing({}))).toBeNull()
   })
 })

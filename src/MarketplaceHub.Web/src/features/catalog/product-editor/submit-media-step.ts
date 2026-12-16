@@ -201,10 +201,10 @@ export async function runMediaStep(input: MediaStepInput, progress: MediaStepPro
 // What the result says about the pictures, in the order it said it: the size chart, the pictures, the removals, the order.
 export function mediaStepParts(input: { editing: boolean; sizeChartChanged: boolean; sizeChartUrl: string | null; mediaUrlCount: number; mediaFileCount: number }, result: MediaStepResult) {
   const { editing } = input
-  const chart: string[] = editing && input.sizeChartChanged ? [input.sizeChartUrl ? 'beden tablosu' : 'beden tablosu işareti kaldırıldı'] : result.familyChartMarked ? ['beden tablosu diğer renklere'] : []
+  const chart: string[] = editing && input.sizeChartChanged ? [input.sizeChartUrl ? 'beden tablosu' : 'beden tablosu işareti kaldırıldı'] : result.familyChartMarked ? ['diğer renklerin beden tablosu'] : []
   const rest: string[] = []
   if (editing ? result.galleryWriteCount > 0 || input.mediaFileCount > 0 : input.mediaUrlCount || input.mediaFileCount) rest.push(result.cardColourLabels.length ? `renk kartlarının görselleri (${result.cardColourLabels.join(', ')})` : 'görseller')
-  if (result.removedFamilyMediaCount) rest.push(`modelden kaldırılan ${result.removedFamilyMediaCount} görsel`)
-  if (result.familyMediaChanged && !result.galleryWriteCount) rest.push('modelin görsel sırası')
+  if (result.removedFamilyMediaCount) rest.push(`${result.removedFamilyMediaCount} görsel modelden kaldırıldı`)
+  if (result.familyMediaChanged && !result.galleryWriteCount) rest.push('görsel sırası')
   return { chart, rest }
 }
