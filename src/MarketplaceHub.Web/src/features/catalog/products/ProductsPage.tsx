@@ -41,7 +41,8 @@ import { productGroupImage } from './product-group-image'
 import { productDeleteJobNote, productDeleteListing, productDeleteMoreText, productDeleteResultMessage, type ProductDeleteResponse } from './product-delete-text'
 import { loadProductsByIds } from './quick-edit-products'
 import { bulkSelectionContext } from './bulk-selection'
-import { variantCellActivate, variantTipBlur, variantTipEnter, variantTipFocus, variantTipLeave } from './variant-tip'
+import { ProductVariantCell } from './ProductVariantCell'
+import { keepVariantTip } from './variant-tip'
 import { scheduleDeferredPrefetch } from './deferred-prefetch'
 import { ProductQuickEditModal, type QuickEditMode } from './ProductQuickEditModal'
 import { ProductSelectionGroups, ProductSelectionPhone } from './ProductSelectionBar'
@@ -56,8 +57,7 @@ const ProductComparison = lazy(() => import('../../operations/ProductComparisonE
 const stockResendMenuLabel = 'Pazaryerine Gönder'
 import { cardCountText, toneAbove } from '../../../shared/metric-value'
 import { useMetricSource } from '../../marketplace/use-metric-source'
-import { ImageLightboxModal, LightboxImage, MarketplaceConnection, Product, Variant, compareOptionValues, isProductPublicationConnection } from '../shared'
-import { productVariantDisplayGroups } from './variant-display-groups'
+import { ImageLightboxModal, LightboxImage, MarketplaceConnection, Product, Variant, isProductPublicationConnection } from '../shared'
 import { ProductRowTags } from './ProductRowTags'
 import { ProductTagFilterField, TagSelectAllLink } from './ProductTagFilterField'
 import { appendTagParams } from './product-tags'
@@ -182,10 +182,6 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   const statuses = new Set(group.products.map(item => item.status))
   const status = statuses.size === 1 ? product.status : 'MIXED'
   const statusLabel = productStatusLabel(status)
-  const variantDisplayGroups = productVariantDisplayGroups(group.variants.map(item => item.variant))
-  // Sizes across all colours, in the order they first appear: the columns of the compact stock table.
-  // Sizes run small to large (L, XL, 2XL, 3XL), not in the order the first colour happens to list them.
-  const variantSizes = [...new Set(variantDisplayGroups.flatMap(item => item.values.map(value => value.label)))].sort((left, right) => compareOptionValues('Beden', left, right))
   const modelCode = group.products.map(item => item.modelCode).find(value => value?.trim()) ?? '—'
   const modelImage = productGroupImage(group)
   // Every marketplace is listed, those without a match grey. The dot is green when every variant is live or connected
@@ -211,7 +207,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   // Phones select a card only through its round checkbox; a hold or a tap elsewhere on the card no longer selects it.
   return <tr className={selected ? 'rr-sel' : undefined}>
     <td className="rr-wide"><div className="rr-prodcell"><input type="checkbox" className="rr-cb" aria-label={`${product.title} ürün grubunu seç`} checked={selected} onChange={onSelect} /><RrThumb src={modelImage} alt={product.title} priority={priority} onOpen={modelImage ? () => onImageClick(modelImage, product.title, modelCode === '—' ? undefined : modelCode) : undefined} /><div><b title={product.title}>{product.title}</b><small><b className="rr-num" title="Model Kodu">{modelCode}</b>{modelCode !== '—' && <ModelCodeCopy value={modelCode} />}</small><ProductRowTags cards={group.products} title={product.title} /></div></div></td>
-    <td className="rr-mid" data-l="Varyant"><span className={variantDisplayGroups.length > 0 ? 'rr-vhover' : 'rr-vhover rr-vhover-none'} tabIndex={0} onFocus={event => variantTipFocus(event.currentTarget)} onBlur={event => variantTipBlur(event.currentTarget)} role="button" aria-expanded="false" aria-label={`${product.title}: varyantları aç`} onPointerDown={event => { event.currentTarget.dataset.wasOpen = document.activeElement === event.currentTarget ? '1' : '' }} onClick={event => variantCellActivate(event.currentTarget)} onKeyDown={event => { if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); variantCellActivate(event.currentTarget) } }}><span className="rr-varcell" onMouseEnter={variantTipEnter} onMouseLeave={variantTipLeave}><b>{group.products.length} seçenek</b><small>{group.variants.length} varyant</small></span>{variantDisplayGroups.length > 0 && <span className="rr-tip rr-vtip" role="tooltip" onMouseEnter={variantTipEnter} onMouseLeave={variantTipLeave}>{modelCode !== '—' && <span className="rr-vt-model">Model Kodu: <b>{modelCode}</b></span>}<table className="rr-vtab"><thead><tr><th scope="col" />{variantSizes.map(size => <th scope="col" key={size}>{size}</th>)}</tr></thead><tbody>{variantDisplayGroups.map(item => <tr key={item.label}><th title={item.label}>{item.label}</th>{variantSizes.map(size => { const value = item.values.find(entry => entry.label === size); return <td key={size} className={value == null ? 'rr-none' : value.quantity === 0 ? 'rr-empty' : value.quantity < 5 ? 'rr-low' : undefined}>{value == null ? '—' : value.quantity}</td> })}</tr>)}</tbody></table></span>}</span></td>
+    <td className="rr-mid" data-l="Varyant"><ProductVariantCell title={product.title} productCount={group.products.length} variants={group.variants.map(item => item.variant)} modelCode={modelCode} /></td>
     <ProductPriceCell products={group.products} variants={group.variants.map(item => item.variant)} title={product.title} currency={product.currency} onQuickEdit={() => onQuickEdit('price')} />
     <td className="rr-mid" data-l="Stok"><button type="button" className={`rr-qbtn${totalStock === 0 ? ' rr-zero' : ''}`} title="Stoğu hızlı düzenle" aria-label={`${product.title}: stoğu düzenle`} onClick={() => onQuickEdit('stock')}><b className="rr-num">{totalStock}</b><small>{totalStock === 0 ? 'Stoksuz' : 'adet'}</small></button></td>
     <td className="rr-mid" data-l="Platform Durumu"><div className="rr-pmarks">{platformMarks.map(mark => <RowTip key={mark.code} className={`rr-pm rr-${mark.state}`} tip={mark.tip} label={mark.tip.replace('\n', '. ').replaceAll('\n', ', ')}><RrLogo code={mark.code} /><i /></RowTip>)}</div></td>
@@ -340,7 +336,7 @@ export function ProductsPage() {
   const quickEditProducts = quickEdit ? quickEditQuery.data ?? quickEditPageCopies : []
   const selectedProductCardCount = useMemo(() => productRowsAsCards(Object.values(selectedProductCache)).length, [selectedProductCache])
   const nextPageCursor = query.data?.nextCursor ?? null
-  const productListRef = useRef<HTMLDivElement>(null)
+  const productListRef = useRef<HTMLDivElement>(null); useLayoutEffect(keepVariantTip)
   const productPagerRef = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!productImportOpen || !activeProductSyncJobs.length) return

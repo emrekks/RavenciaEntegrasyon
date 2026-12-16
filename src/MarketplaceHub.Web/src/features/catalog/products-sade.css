@@ -191,7 +191,7 @@
 :is(main .rr.rr-products, .rr-layer) .rr-vhover > .rr-vtip { display: none; }
 /* Opened in the top layer by placeVariantTip: above the filter card, tabs and sidebar. */
 :is(main .rr.rr-products, .rr-layer) .rr-vhover > .rr-vtip:popover-open { display: grid; }
-:is(main .rr.rr-products, .rr-layer) .rr-vhover:has(> .rr-varcell:hover) > .rr-vtip, :is(main .rr.rr-products, .rr-layer) .rr-vhover:focus-visible > .rr-vtip { display: grid; }
+:is(main .rr.rr-products, .rr-layer) .rr-vhover:has(> .rr-varcell:hover) > .rr-vtip, :is(main .rr.rr-products, .rr-layer) .rr-vhover:has(> .rr-varcell:focus-visible) > .rr-vtip { display: grid; }
 /* Closed by Esc, a scroll or a press outside (variant-tip.ts) while the pointer may still be on it: no :hover reopens it at a stale place. */
 :is(main .rr.rr-products, .rr-layer) .rr-vhover[data-vtip-shut] > .rr-vtip:not(:popover-open) { display: none; }
 /* Opened above its row when the list's scroll box has no room below (placeVariantTip in ProductsPage.tsx). */
@@ -212,6 +212,17 @@
 :is(main .rr.rr-products, .rr-layer) .rr-vtab td.rr-low { color: var(--rr-warn); }
 :is(main .rr.rr-products, .rr-layer) .rr-vtab td.rr-empty { color: var(--rr-bad); }
 :is(main .rr.rr-products, .rr-layer) .rr-vtab td.rr-none { color: var(--rr-subtle); font-weight: 400; }
+/* Counting the shelf (ProductVariantCell): the whole cell of a number is its press area, without moving anything: the 3px 6px of the cell's padding lie
+   inside it. A counted number is struck through, dimmer and on the green of "done"; it keeps its low / empty hue. On a touch screen a number is 36 px high. */
+@layer features {
+  .rr-vt-model { font-weight: 600; }
+  .rr-vt-n { display: block; justify-self: stretch; margin: -3px -6px; padding: 3px 6px; border-radius: 7px; cursor: pointer; font-weight: inherit; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .rr-vt-n:hover { background: color-mix(in srgb, var(--rr-ink) 8%, transparent); }
+  .rr-vt-n[aria-pressed="true"] { color: color-mix(in srgb, currentColor 78%, transparent); background: color-mix(in srgb, var(--rr-ok) 22%, transparent); text-decoration: line-through 1px; }
+  .rr-vt-n:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; }
+  @media (max-width: 760px) { .rr-vt-n { margin: -7px 0; padding: 7px 0; } }
+  @media (hover: none) { .rr-vt-n { min-width: 36px; padding-block: 0; line-height: 36px; } }
+}
 /* low-stock popup: closed model cards two to a row, colours that open on their own */
 :is(main .rr.rr-products, .rr-layer) .rr-lowgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; grid-auto-flow: dense; align-items: start; }
 /* One model opens at a time (accordion) and takes the full row; the next closed card fills the cell it leaves (dense flow),
@@ -485,7 +496,7 @@ main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; wh
 /* Quick-edit affordance (owner, 14 Nov 2026: no dotted underline, no pencil mark). The price, stock and variant triggers
    show a tinted field behind the value on hover / keyboard focus. */
 :is(main .rr.rr-products, .rr-layer) .rr-ptbl :is(.rr-qbtn, .rr-varcell) { position: relative; cursor: pointer; }
-:is(main .rr.rr-products, .rr-layer) .rr-ptbl .rr-vhover:is(:hover, :focus-visible) .rr-varcell { background: var(--rv-hover, var(--rr-hover)); box-shadow: 0 0 0 4px var(--rv-hover, var(--rr-hover)); border-radius: 7px; }
+:is(main .rr.rr-products, .rr-layer) .rr-ptbl :is(.rr-vhover:hover .rr-varcell, .rr-varcell:focus-visible) { background: var(--rv-hover, var(--rr-hover)); box-shadow: 0 0 0 4px var(--rv-hover, var(--rr-hover)); border-radius: 7px; }
 
 /* Durum: the sale state ("Satışa Açık", "Satışa Kapalı") stays on one line (owner, 14 Nov 2026). */
 :is(main .rr.rr-products, .rr-layer) .rr-ptbl .rr-ring b { white-space: nowrap; }

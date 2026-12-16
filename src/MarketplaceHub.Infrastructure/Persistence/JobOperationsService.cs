@@ -295,15 +295,15 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         if (job.JobType == InvoicingJobTypes.InvoiceSubmit)
         {
             var invoiceId = PayloadGuid(job.PayloadJson, "invoiceId");
-            if (invoiceId is null)
-                return ServiceResult<JobDetailView>.Fail("INVOICE_JOB_PAYLOAD_INVALID", "Bu gönderim işinde geçerli bir fatura bulunamadı; faturayı Faturalar ekranından yeniden gönderin.", 409);
+            if (invoiceId is null) return ServiceResult<JobDetailView>.Fail("INVOICE_JOB_PAYLOAD_INVALID", "Bu gönderim işinde geçerli bir fatura bulunamadı; faturayı Faturalar ekranından yeniden gönderin.", 409);
             var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == invoiceId.Value, cancellationToken);
-            if (invoice is null)
-                return ServiceResult<JobDetailView>.Fail("INVOICE_NOT_FOUND", "Yeniden denenecek fatura kaydı bulunamadı.", 404);
+            if (invoice is null) return ServiceResult<JobDetailView>.Fail("INVOICE_NOT_FOUND", "Yeniden denenecek fatura kaydı bulunamadı.", 404);
             if (!PrepareInvoiceSubmitRetry(invoice, now))
                 return ServiceResult<JobDetailView>.Fail("INVOICE_STATE_NOT_RETRYABLE", $"Fatura mevcut durumu ({invoice.Status}) ile güvenli biçimde yeniden gönderilemez. Önce fatura kaydındaki işlemi tamamlayın.", 409);
             job.Priority = Math.Min(job.Priority, InvoiceJobCommands.InvoiceJobPriority(job.JobType));
         }
+        // A cancellation the owner's later steps overtook (the invoice was completed since) is not sent from its old job.
+        if (await InvoiceCancellationRequests.RetryRefusalAsync(db, job, cancellationToken) is { } refusal) return new(null, refusal);
 
         // The retry's attempt is spent on running the job: a busy lock or quota wait right after it keeps the attempt.
         JobStateMachine.Retry(db, job, now, JobEvent.Publish);
