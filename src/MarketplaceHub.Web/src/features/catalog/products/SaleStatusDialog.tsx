@@ -46,6 +46,8 @@ export function SaleStatusDialog({ productIds, close, platformCode, onClose, onQ
     setSending(false)
     setFailures(refused)
     if (!Object.keys(refused).length) onQueued(queued.current)
+    // What was refused is counted again: the next press confirms what the store says now.
+    else void preview.refetch()
   }
   const leave = () => queued.current.length ? onQueued(queued.current) : onClose()
 

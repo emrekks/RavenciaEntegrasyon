@@ -51,7 +51,7 @@ describe('opening one model on one marketplace', () => {
     expect(sent()).toEqual([])
     click(byText(dialog()!, 'button', 'Satışa Aç'))
     await waitFor(() => shown.some(toast => toast.title === 'PttAVM’de Satışa Açıldı'))
-    expect(sent()).toEqual([{ path: '/products/sale-status', body: { productIds: ['p1', 'p2'], connectionId: 'c-ptt', close: false } }])
+    expect(sent()).toEqual([{ path: '/products/sale-status', body: { productIds: ['p1', 'p2'], connectionId: 'c-ptt', close: false, expected: { models: 1, cards: 4, variants: 24 } } }])
     expect(refresh).toHaveBeenCalledTimes(1)
   })
 

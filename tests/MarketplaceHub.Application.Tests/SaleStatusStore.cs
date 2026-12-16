@@ -141,10 +141,10 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
 
     public SaleStatusService Service(AppDbContext db, bool globalWrites = true) => new(db, Settings(globalWrites), Time);
 
-    public async Task<ServiceResult<Guid>> AskAsync(IEnumerable<Guid> products, bool close, string key = "click-1", bool globalWrites = true)
+    public async Task<ServiceResult<Guid>> AskAsync(IEnumerable<Guid> products, bool close, string key = "click-1", bool globalWrites = true, SaleStatusExpected? expected = null)
     {
         await using var db = fixture.CreateContext();
-        return await Service(db, globalWrites).EnqueueAsync(TenantId, UserId, new([.. products], Connection.Id, close), key, "corr", CancellationToken.None);
+        return await Service(db, globalWrites).EnqueueAsync(TenantId, UserId, new([.. products], Connection.Id, close, expected), key, "corr", CancellationToken.None);
     }
 
     public async Task<SaleStatusConnection> PreviewAsync(IEnumerable<Guid> products)

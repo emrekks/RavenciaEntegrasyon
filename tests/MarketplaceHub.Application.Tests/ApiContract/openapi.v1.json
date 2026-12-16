@@ -53416,6 +53416,16 @@
           },
           "close": {
             "type": "boolean"
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SaleStatusExpected"
+              }
+            ]
           }
         }
       },
@@ -53519,6 +53529,40 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "SaleStatusExpected": {
+        "required": [
+          "models",
+          "cards",
+          "variants"
+        ],
+        "type": "object",
+        "properties": {
+          "models": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "cards": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "variants": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

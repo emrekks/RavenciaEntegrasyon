@@ -130,7 +130,11 @@ public sealed record SaleStatusJobPayload(Guid JobId, IReadOnlyList<string> Sale
     }
 }
 
-public sealed record SaleStatusCommand(IReadOnlyList<Guid>? ProductIds, Guid ConnectionId, bool Close);
+// Expected: what the window showed when the owner said yes (its colour cards count the ones that come along); a request that would
+// now change anything else is refused, so a link or a state read meanwhile never widens what he confirmed.
+public sealed record SaleStatusCommand(IReadOnlyList<Guid>? ProductIds, Guid ConnectionId, bool Close, SaleStatusExpected? Expected = null);
+
+public sealed record SaleStatusExpected(int Models, int Cards, int Variants);
 
 public sealed record SaleStatusPreviewRequest(IReadOnlyList<Guid>? ProductIds);
 

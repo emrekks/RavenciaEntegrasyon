@@ -58,6 +58,8 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
             if (plan.WaitingJobId is { } running) return ServiceResult<Guid>.Ok(running);
             return ServiceResult<Guid>.Fail(NothingToChangeCode, NothingToChange(connection.DisplayName, read, plan.View, command.Close), 409);
         }
+        if (command.Expected is { } shown && shown != new SaleStatusExpected(plan.View.Models, plan.View.Cards + plan.View.ExtraCards, plan.View.Variants))
+            return ServiceResult<Guid>.Fail("SALE_STATUS_CHANGED", $"{connection.DisplayName}: seçimdeki ürünlerin eşleşmesi ya da durumu siz onaylamadan önce değişti; bir şey gönderilmedi. Yeni sayıları kontrol edip yeniden onaylayın.", 409);
         var units = plan.Changes.Select(target => target.Unit).ToList();
         if (units.Sum(unit => unit.Codes.Count) > MaxCodes)
             return ServiceResult<Guid>.Fail("SALE_STATUS_TOO_MANY", $"Seçimde {units.Sum(unit => unit.Codes.Count)} barkod var; {connection.DisplayName} bir seferde en fazla {MaxCodes} barkod alır. Seçimi küçültün.", 422);

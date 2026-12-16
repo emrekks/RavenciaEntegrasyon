@@ -152,6 +152,23 @@ public sealed class SaleStatusRequestPostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.Equal([cards[0].Id], Assert.Single((await store.PayloadAsync(own.Value)).Units!).ProductIds);
     }
 
+    // What he confirmed is what goes: a card linked to the product after the window counted it is a new question, not part of the yes.
+    [PostgreSqlFact]
+    public async Task ARequestThatWouldNowChangeSomethingElseIsNotQueued()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var cards = await store.AddModelAsync("MZ036", ["Siyah", "Mavi"], "77", Off);
+        var shown = (await store.PreviewAsync([cards[0].Id])).Open;
+        var expected = new SaleStatusExpected(shown.Models, shown.Cards + shown.ExtraCards, shown.Variants);
+        await store.AddModelAsync("MZ036", ["Gri"], null, Off);
+
+        var changed = await store.AskAsync([cards[0].Id], close: false, expected: expected);
+
+        Assert.Equal((409, "SALE_STATUS_CHANGED"), (changed.Error?.Status, changed.Error?.Code));
+        await using (var db = fixture.CreateContext()) Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == store.TenantId));
+        Assert.True((await store.AskAsync([cards[0].Id], close: false, "click-2", expected: expected with { Cards = 3, Variants = 6 })).Succeeded);
+    }
+
     // A double press answers with the job it queued, another press for the same product with the job on its way; the opposite is a new one.
     [PostgreSqlFact]
     public async Task ADuplicateClickQueuesOneJob()

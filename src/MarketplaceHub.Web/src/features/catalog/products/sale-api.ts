@@ -9,8 +9,13 @@ export type QueuedSale = { jobId: string; store: SaleStore; label: string }
 export const readSalePreview = (productIds: readonly string[], signal?: AbortSignal) =>
   hubApi<SalePreview>('/products/sale-status/preview', { method: 'POST', body: JSON.stringify({ productIds }), signal })
 
-/** One store's request. windowId: one opening of the question, so a second press of the same button is the same request. */
+/**
+ * One store's request, with the counts the owner said yes to: the server refuses it when it would now change anything else.
+ * windowId: one opening of the question, so a second press of the same button is the same request.
+ */
 export function requestSale(productIds: readonly string[], store: SaleStore, close: boolean, windowId: string) {
-  const body = JSON.stringify({ productIds, connectionId: store.connectionId, close })
+  const shown = close ? store.close : store.open
+  const expected = { models: shown.models, cards: shown.cards + shown.extraCards, variants: shown.variants }
+  const body = JSON.stringify({ productIds, connectionId: store.connectionId, close, expected })
   return sendWindowRequest('sale-status', windowId, body, key => hubApi<ApiAnswer<'postProductsSaleStatus'>>('/products/sale-status', { method: 'POST', headers: { 'Idempotency-Key': key }, body }))
 }

@@ -63,8 +63,8 @@ describe('Pazaryerinde Satışa Aç / Kapat', () => {
     click(send())
     await waitFor(() => onQueued.mock.calls.length > 0)
     expect(sent().map(call => call.body)).toEqual([
-      { productIds: ['p1', 'p2'], connectionId: 'c-ptt', close: true },
-      { productIds: ['p1', 'p2'], connectionId: 'c-pzr', close: true }
+      { productIds: ['p1', 'p2'], connectionId: 'c-ptt', close: true, expected: { models: 4, cards: 4, variants: 60 } },
+      { productIds: ['p1', 'p2'], connectionId: 'c-pzr', close: true, expected: { models: 7, cards: 9, variants: 70 } }
     ])
     expect(new Set(sent().map(call => call.key)).size).toBe(2)
     expect(sent().every(call => call.key)).toBe(true)
@@ -79,6 +79,8 @@ describe('Pazaryerinde Satışa Aç / Kapat', () => {
     expect(rows()[1].textContent).toContain('Pazarama bağlantısı hazır değil.')
     expect(onQueued).not.toHaveBeenCalled()
     expect(box(0).disabled).toBe(true)
+    // The refused store is counted again: the next press confirms the new counts.
+    await waitFor(() => calls.filter(call => call.path.endsWith('/preview')).length === 2)
     server.refuse = {}
     click(send())
     await waitFor(() => onQueued.mock.calls.length > 0)
