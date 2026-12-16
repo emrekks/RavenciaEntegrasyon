@@ -1,9 +1,12 @@
 using System.Net;
+using MarketplaceHub.Api.Operations;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -70,6 +73,123 @@ public sealed class TenantFilterShadowHostPostgreSqlTests(ApiEndToEndFixture fix
             using var withShadow = await clientOn.GetAsync("/api/v1/dashboard/integration-matrix");
             Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (withoutShadow.StatusCode, withShadow.StatusCode));
             Assert.Equal(await withShadow.Content.ReadAsStringAsync(), await withoutShadow.Content.ReadAsStringAsync());
+        }
+    }
+
+    // The API's own background services and what one pass of each reads. The test hosts start none of these passes (three loops are left
+    // out, the warm-up is on in production only, the session watcher waits for an open connection), so the shadow never saw their queries
+    // here: the warm-up's tenant list reached live as an unknown pair (16 Dec 2026, a warning at every API start). Null: no query of ours
+    // (a raw catalogue read, a LISTEN, counters). The clock given to a sweep is far in the past, so its queries run and find nothing.
+    private static readonly DateTimeOffset LongAgo = DateTimeOffset.UnixEpoch;
+    private static readonly Dictionary<string, Func<IServiceProvider, Task>?> BackgroundReads = new(StringComparer.Ordinal)
+    {
+        ["ReadPathWarmup"] = async services =>
+        {
+            var outcome = await ReadPathWarmup.RunAsync(services.GetRequiredService<IServiceScopeFactory>(), ReadPathWarmup.TenantsAsync, ReadPathWarmup.Reads, NullLogger.Instance, CancellationToken.None);
+            Assert.True(outcome is { Tenants: > 0, Failed: 0 } && outcome.Succeeded == outcome.Tenants * ReadPathWarmup.Reads.Count, outcome.ToString());
+        },
+        ["OperationsRealtimeBroadcaster"] = async services =>
+        {
+            var outbox = services.GetRequiredService<OperationsRealtimeOutbox>();
+            await outbox.ReadDueEventsAsync(LongAgo, CancellationToken.None);
+            await outbox.MarkPublishedAsync(Guid.Empty, [], LongAgo, CancellationToken.None);
+            await outbox.RecordFailureAsync(Guid.Empty, [], LongAgo, new InvalidOperationException("test"), CancellationToken.None);
+        },
+        ["OperationsHubSessionWatcher"] = services => services.GetRequiredService<OperationsSessionCheck>().ValidAsync([], LongAgo, CancellationToken.None),
+        ["ApiIdempotencyRetentionService"] = services => services.GetRequiredService<ApiIdempotencySweep>().RunAsync(LongAgo, CancellationToken.None),
+        ["PurgedFileRetentionService"] = async services =>
+        {
+            var sweep = services.GetRequiredService<LeftoverSweep>();
+            await sweep.MarkOrphanFilesAsync(LongAgo, CancellationToken.None);
+            await sweep.PurgeFilesAsync(LongAgo, CancellationToken.None);
+            await sweep.RemoveReplacedKeysAsync(CancellationToken.None);
+            await sweep.RemoveDeletedConnectionsAsync(LongAgo, CancellationToken.None);
+            await sweep.SweepStagedAsync(LongAgo, NullLogger.Instance, CancellationToken.None);
+            await sweep.RemoveArchiveOrphansAsync(CancellationToken.None);
+        },
+        ["DatabaseRoleCheck"] = null,
+        ["CategoryRequirementsChangeListener"] = null,
+        ["TenantFilterShadowStartup"] = null,
+        ["OfferWriteShadowStartup"] = null,
+        ["WriteGateShadowStartup"] = null
+    };
+
+    [PostgreSqlFact]
+    public void Every_background_service_of_the_api_has_its_reads_in_the_shadow_check()
+    {
+        var registered = fixture.Host!.Services.GetServices<IHostedService>().Select(x => x.GetType())
+            .Where(x => x.Namespace?.StartsWith("MarketplaceHub.", StringComparison.Ordinal) == true)
+            .Concat(ApiTestHost.BackgroundLoopsLeftOut.OfType<Type>()).Select(x => x.Name).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+        Assert.Equal(BackgroundReads.Keys.Order(StringComparer.Ordinal), registered);
+    }
+
+    [PostgreSqlFact]
+    public async Task No_background_service_of_the_api_reads_without_a_tenant_condition_that_is_not_declared()
+    {
+        var shadow = TenantFilterShadowTestSupport.Shared;
+        var store = new PlatformConnection
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = fixture.TenantId,
+            PublicId = Guid.CreateVersion7(),
+            PlatformCode = "TRENDYOL",
+            Environment = "STAGE",
+            DisplayName = "Shadow",
+            ExternalStoreId = $"s-{Guid.NewGuid():N}"[..12],
+            Status = "ACTIVE",
+            ApiVersion = "V1"
+        };
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.PlatformConnections.Add(store);
+        await db.SaveChangesAsync();
+        try
+        {
+            var before = TenantFilterShadowTestSupport.UnknownEntries(shadow).Select(TenantFilterShadowAudit.Key).ToHashSet(StringComparer.Ordinal);
+            foreach (var run in BackgroundReads.Values.OfType<Func<IServiceProvider, Task>>())
+            {
+                await using var pass = fixture.Host.Services.CreateAsyncScope();
+                await run(pass.ServiceProvider);
+            }
+            Assert.Equal([], TenantFilterShadowTestSupport.UnknownEntries(shadow).Select(TenantFilterShadowAudit.Key).Where(x => !before.Contains(x)).Distinct(StringComparer.Ordinal));
+            // The shadow did look at them: the warm-up's tenant list and a sweep, each on its declared path.
+            Assert.All(shadow.UnnamedEntries.Where(x => x.Caller is "ReadWarmupTenants.ListAsync" or "ApiIdempotencyRetention.SweepAsync"), x => Assert.True(x.Known));
+            Assert.Contains(shadow.UnnamedEntries, x => x is { Entity: "PlatformConnection", Caller: "ReadWarmupTenants.ListAsync" });
+            Assert.Contains(shadow.UnnamedEntries, x => x is { Entity: "ApiIdempotencyRecord", Caller: "ApiIdempotencyRetention.SweepAsync" });
+            Assert.Equal(0L, shadow.Failures);
+        }
+        finally
+        {
+            await db.PlatformConnections.Where(x => x.TenantId == fixture.TenantId && x.Id == store.Id).ExecuteDeleteAsync();
+        }
+    }
+
+    // The dispatcher settles one tenant's events at a time: given another tenant's event id too, it leaves that one alone.
+    [PostgreSqlFact]
+    public async Task The_realtime_outbox_settles_only_the_events_of_its_tenant()
+    {
+        var (first, second) = await TwoTenantsWithABrandEachAsync();
+        var now = DateTimeOffset.UtcNow;
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var outbox = scope.ServiceProvider.GetRequiredService<OperationsRealtimeOutbox>();
+        IntegrationOutboxEvent Event(Guid tenantId) => new() { Id = Guid.CreateVersion7(), TenantId = tenantId, ResourceType = "jobs", OperationType = "updated", AggregateType = "Test", PayloadJson = "{}", CreatedAt = now, NextAttemptAt = now.AddHours(1) };
+        var (sent, failed, other) = (Event(first), Event(first), Event(second));
+        db.IntegrationOutboxEvents.AddRange(sent, failed, other);
+        await db.SaveChangesAsync();
+        try
+        {
+            await outbox.MarkPublishedAsync(first, [sent.Id, other.Id], now, CancellationToken.None);
+            await outbox.RecordFailureAsync(first, [failed.Id, other.Id], now, new InvalidOperationException("hub down"), CancellationToken.None);
+
+            var rows = await db.IntegrationOutboxEvents.AsNoTracking().Where(x => x.TenantId == first || x.TenantId == second).ToDictionaryAsync(x => x.Id);
+            Assert.Equal((true, 1, null), (rows[sent.Id].PublishedAt is not null, rows[sent.Id].DispatchAttempts, rows[sent.Id].LastDispatchError));
+            Assert.Equal((false, 1, "hub down"), (rows[failed.Id].PublishedAt is not null, rows[failed.Id].DispatchAttempts, rows[failed.Id].LastDispatchError));
+            Assert.Equal((false, 0, null), (rows[other.Id].PublishedAt is not null, rows[other.Id].DispatchAttempts, rows[other.Id].LastDispatchError));
+        }
+        finally
+        {
+            await db.IntegrationOutboxEvents.Where(x => x.TenantId == first || x.TenantId == second).ExecuteDeleteAsync();
         }
     }
 

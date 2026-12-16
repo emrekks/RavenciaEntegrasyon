@@ -57,13 +57,13 @@ public sealed class OperationsRealtimeBroadcaster(IServiceScopeFactory scopes, I
                                 .SendAsync("operationsChanged", new { resources, events = resourceEvents, occurredAt = now }, stoppingToken);
 
                             var ids = tenantEvents.Select(x => x.Id).ToArray();
-                            await outbox.MarkPublishedAsync(ids, now, stoppingToken);
+                            await outbox.MarkPublishedAsync(tenantEvents.Key, ids, now, stoppingToken);
                         }
                         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
                         catch (Exception exception)
                         {
                             // Nothing half-written for this tenant may ride along with the next save (the context is cleared first).
-                            await outbox.RecordFailureAsync(tenantEvents.Select(x => x.Id).ToArray(), now, exception, stoppingToken);
+                            await outbox.RecordFailureAsync(tenantEvents.Key, tenantEvents.Select(x => x.Id).ToArray(), now, exception, stoppingToken);
                             logger.LogWarning(exception, "Realtime outbox olayı yayınlanamadı; tekrar denenecek. TenantId: {TenantId}", tenantEvents.Key);
                         }
                     }
