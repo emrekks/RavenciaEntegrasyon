@@ -18,6 +18,37 @@ public sealed partial class GuideBehaviourTests
     [GeneratedRegex("`(?<code>[^`]+)`")]
     private static partial Regex CodeSpanRegex();
 
+    // 3.4 Ürünler listesi -------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Section_3_4_names_every_action_of_the_selection_bar_under_its_group()
+    {
+        var source = File.ReadAllText(Path.Combine(TestRepository.Root(), "src", "MarketplaceHub.Web", "src", "features", "catalog", "products", "bulk-actions.ts"));
+        var groups = Regex.Matches(source, @"\{ id: '(?<id>\w+)', label: '(?<label>[^']+)'").ToDictionary(match => match.Groups["id"].Value, match => match.Groups["label"].Value);
+        var actions = Regex.Matches(source, @"id: '[\w.-]+', group: '(?<group>\w+)', label: '(?<label>[^']+)'").Select(match => (Group: match.Groups["group"].Value, Label: match.Groups["label"].Value)).ToList();
+        Assert.True(groups.Count > 0 && actions.Count > 0, "bulk-actions.ts no longer reads as groups and actions; update this test.");
+        var section = string.Join(' ', GuideDocument.Section("3.4").Split('\n', StringSplitOptions.TrimEntries));
+
+        foreach (var (group, label) in groups)
+        {
+            var listed = Regex.Match(section, $@"\*\*{Regex.Escape(label)}\*\* \((?<actions>[^):]+)").Groups["actions"].Value.Split(", ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var inCode = actions.Where(action => action.Group == group).Select(action => action.Label).ToList();
+            Assert.True(listed.SequenceEqual(inCode), $"{GuideDocument.PartOf("3.4")} section 3.4, \"{label}\": the guide lists {string.Join(", ", listed)}; bulk-actions.ts has {string.Join(", ", inCode)}. {UpdateGuide}");
+        }
+    }
+
+    [Fact]
+    public void Section_3_4_names_the_marketplaces_that_take_a_sale_request()
+    {
+        var names = SaleStatusPlatforms.All.Select(platform => PlatformProfile.Of(platform.Code).DisplayName).ToList();
+        var heading = GuideDocument.Section("3.4").Split('\n').Single(line => line.StartsWith("**Tek pazaryerinde satışa açma ve kapatma**", StringComparison.Ordinal));
+        var web = Regex.Match(File.ReadAllText(Path.Combine(TestRepository.Root(), "src", "MarketplaceHub.Web", "src", "shared", "platform-names.ts")), @"saleStatusPlatformCodes[^=]*= \[(?<codes>[^\]]+)\]").Groups["codes"].Value;
+
+        Assert.True(names.All(name => heading.Contains(name, StringComparison.Ordinal)), $"{GuideDocument.PartOf("3.4")} section 3.4 names other marketplaces than SaleStatusPlatforms ({string.Join(", ", names)}). {UpdateGuide}");
+        // The page offers it exactly where the API takes it.
+        Assert.Equal(SaleStatusPlatforms.All.Select(platform => platform.Code).Order(StringComparer.Ordinal), web.Split(',').Select(code => code.Trim(' ', '\'')).Order(StringComparer.Ordinal));
+    }
+
     // 6.4 Bütün iş tipleri ------------------------------------------------------------------------------------------------
 
     [Fact]
@@ -214,6 +245,7 @@ public sealed partial class GuideBehaviourTests
         { "Ürün, katalog, stok, eşleştirme, iade ve soru işleri",
             ["POST /api/v1/products", "POST /api/v1/catalog/categories", "POST /api/v1/inventory/adjustments", "POST /api/v1/mappings/categories", "POST /api/v1/returns/1/decision", "POST /api/v1/questions/1/answer"] },
         { "Toplu Değer Ata", ["POST /api/v1/products/bulk-field"] },
+        { "Ürünler sayfasından tek pazaryerinde satışa açma, kapatma", ["POST /api/v1/products/sale-status", "POST /api/v1/products/sale-status/preview"] },
         { "Hızlı Güncelle seçiminin kaydı (`/settings/platform-update`)", ["PUT /api/v1/settings/platform-update"] },
         { "Fatura kesme, iptal, pazaryerine iletme, link kaldırma",
             ["POST /api/v1/invoices/1/submit-jobs", "POST /api/v1/invoices/1/cancellation-jobs", "POST /api/v1/invoices/1/marketplace-delivery-jobs", "DELETE /api/v1/invoices/1/marketplace-link-revocations/2"] },

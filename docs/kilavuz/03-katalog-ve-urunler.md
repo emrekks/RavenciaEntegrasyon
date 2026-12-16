@@ -227,10 +227,32 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   (geç ya da belirsiz bağ, aynı kodun iki markası, bağı yazılamamış kart) kartlar kuralın modeliyle veritabanında yeniden eşlenir ve
   aynı SQL listesi çalışır; bellek içi gruplama yalnız testlerde referanstır. Bağ denetiminin sonucu kiracı başına 15 sn tutulur,
   kart ya da varyant kaydedilince hemen düşer (`CatalogProductQueryService.cs` › `FamilyIdMatchesModelCodeRuleAsync`, `WithRuleModelsAsync`).
-- **Toplu İşlemler** (seçim yoksa pasif): Platformlara Yayınla · Platformlara Güncelle · Pazaryeriyle Karşılaştır ·
-  Toplu Fiyat Düzenle · Toplu Stok Düzenle · **Toplu Değer Ata** · Toplu Satışa Aç · Toplu Satışa Kapat · Seçili Ürünleri
-  Sil ("Yerel katalogdan kalıcı olarak kaldır"). Silinen ürünlerin görselleri ve beden tabloları silme işleminden sonra
-  dosya temizliğine verilir.
+- **Seçim çubuğu** (seçim varken açılır; `bulk-actions.ts` › `bulkActions`): **Düzenle** (Fiyat Düzenle, Stok Düzenle, Değer Ata),
+  **Pazaryeri** (Yayınla, Güncelle, Pazaryerine Gönder, Karşılaştır), **Etiket** (Etiketler), **Durum** (Satışa Aç, Pazaryerinde
+  Satışa Aç, Satışa Kapat, Pazaryerinde Satışa Kapat), **Diğer** (Seçili Ürünleri Sil: "Yerel katalogdan kalıcı olarak kaldır").
+  Silinen ürünlerin görselleri ve beden tabloları silme işleminden sonra dosya temizliğine verilir.
+
+**Tek pazaryerinde satışa açma ve kapatma** (sahip onayı 16 Ara 2026; PttAVM ve Pazarama; `SaleStatusEndpoints.cs` ›
+`MapSaleStatusEndpoints`, `SaleStatusService.cs` › `SaleStatusService`, `SaleStatusJobService.cs` › `SaleStatusJobService`):
+
+- **Nereden**: Platform Durumu sütunundaki PttAVM ya da Pazarama logosuna tıklayınca açılan menü (tek model) veya seçim çubuğunda Durum ›
+  **Pazaryerinde Satışa Aç** / **Pazaryerinde Satışa Kapat** (pazaryeri seçilen pencere). Yalnız Sahip ve Yönetici; her istek onay ister.
+  Pazarama bağlantısındaki barkodlu satış durumu paneli aynı servisi ve aynı işi kullanır.
+- **Neyi değiştirmez**: diğer pazaryerlerini ve ürünün paneldeki satış durumunu. Durum › Satışa Aç / Satışa Kapat ise paneldeki ürünü
+  değiştirir; pazaryerindeki ilanı kapatmaz. Panelde satışta olmayan ürün pazaryerinde de açılamaz.
+- **PttAVM bir modelin bütün renklerini birlikte** açar ya da kapatır (orada hepsi tek üründür); pencere birlikte değişecek renk kartı
+  sayısını yazar. Pazarama'da istek kartın kendi barkodları içindir.
+- **Kabul, sonuç değildir**: pazaryeri isteği kabul edince iş ürünü pazaryerinden geri okur (30 sn, 2 dk ve 10 dk arayla, en çok üç kez).
+  Logonun rengi yalnız pazaryerinin bildirdiği durumla değişir; o ana kadar ipucunda "kontrol ediliyor" yazar, okuma tersini söylerse o da
+  yazılır. Pazarama satış durumunu hiç bildirmez: iş "kabul edildi" notuyla biter, sonuç Pazarama panelinden bakılır.
+- **Fiyat ve stok**: PttAVM'de kapalıyken de gönderilmeye devam eder. Pazarama'da kapatınca durur; açınca bekleyen fiyat ve stok hemen
+  gönderilir (`SaleStatusJobService.cs` › `QueueDueStockAsync`).
+- **Panelden kapatılan kapalı kalır**: Yayınla, Güncelle, fiyat-stok gönderimi ve gece okumaları onu açmaz
+  (`SaleStatusScope.cs` › `KeptSaleStateAsync`). PttAVM'nin kendisinin kapattığı üründe eski davranış sürer: Yayınla (yeni varyant dahil)
+  ürünü açar, Güncelle satış durumuna dokunmaz.
+- **Süre ve güvenlik**: PttAVM'de model başına bir istek, en çok 15 saniyede bir; 85 model yaklaşık 25 dakika sürer ve fiyat-stok
+  gönderiminin arkasında kalır. İş yarıda kalırsa yanıtlanmış ürünü yeniden göndermeden sürer. Sonucu belirsiz istek kendiliğinden
+  yinelenmez; **Manuel Yeniden Dene** yalnız reddedilen ya da hiç gönderilmemiş ürünleri yeniden ister.
 
 **Ürün silme ve yeniden aktarma** (`ProductDeleteService.cs` › `DeleteProductsAsync`; en çok 500 ürün):
 
