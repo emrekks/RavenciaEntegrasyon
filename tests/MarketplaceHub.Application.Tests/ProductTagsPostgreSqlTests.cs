@@ -115,6 +115,81 @@ public sealed class ProductTagsPostgreSqlTests(PostgreSqlTenantIsolationShadowFi
         Assert.Equal(new[] { "40", "40+", "Islak", "islak", "PENYE BLUZ", "Penye-Bluz", "Sál", "Şal" }.Order(StringComparer.Ordinal), (await tags.ListAsync(seed.TenantId, CancellationToken.None)).Items.Select(tag => tag.Name).Order(StringComparer.Ordinal));
     }
 
+    // Review of 96edea7ff: a row can still hold an old-style key (the previous image wrote it during the deploy, or after an image
+    // rollback): "Şal" stored with the key SAL. It must not stand in the way of "Sal": the create finds the stale row on the unique
+    // index, gives it its own key and goes through; only a real holder of the name answers PRODUCT_TAG_EXISTS, with its real name.
+    [PostgreSqlFact]
+    public async Task A_row_with_a_stale_key_is_rekeyed_instead_of_refusing_another_name_and_a_rename_heals_its_own_key()
+    {
+        var seed = await SeedAsync("tag-stale");
+        async Task<Guid> StaleAsync(string name, string key)
+        {
+            var id = await TagAsync(seed.TenantId, name);
+            await using var db = fixture.CreateContext();
+            Assert.Equal(1, await db.Set<ProductTag>().Where(tag => tag.Id == id).ExecuteUpdateAsync(setters => setters.SetProperty(tag => tag.NameKey, key)));
+            return id;
+        }
+        async Task<ProductTag> RowAsync(Guid id)
+        {
+            await using var db = fixture.CreateContext();
+            return await db.Set<ProductTag>().AsNoTracking().SingleAsync(tag => tag.Id == id);
+        }
+        var sal = await StaleAsync("Şal", "SAL");
+        var kis = await StaleAsync("Kış", "KIS");
+        var etek = await StaleAsync("Etek", "OLD-ETEK");
+        var etekBefore = await RowAsync(etek);
+        await using var db = fixture.CreateContext();
+        var tags = Tags(db);
+
+        // "Sal" is another tag: the stale row gets its exact key and the create succeeds.
+        var created = await tags.CreateAsync(seed.TenantId, new SaveProductTagCommand("Sal"), CancellationToken.None);
+        Assert.True(created.Succeeded, created.Error?.Message);
+        Assert.Equal("ŞAL", (await RowAsync(sal)).NameKey);
+        Assert.Equal("SAL", (await RowAsync(created.Value!.Id)).NameKey);
+        // A real duplicate is still refused, with the holder's real name, stale key or not.
+        Assert.Equal("“Şal” adında bir etiket zaten var.", (await tags.CreateAsync(seed.TenantId, new SaveProductTagCommand("şal"), CancellationToken.None)).Error!.Message);
+        var again = await tags.CreateAsync(seed.TenantId, new SaveProductTagCommand("kış"), CancellationToken.None);
+        Assert.Equal(("PRODUCT_TAG_EXISTS", 409, "“Kış” adında bir etiket zaten var."), (again.Error!.Code, again.Error.Status, again.Error.Message));
+
+        // A rename onto a name whose key a stale row holds goes through the same way.
+        var renamed = await tags.RenameAsync(seed.TenantId, created.Value.Id, new SaveProductTagCommand("KIS"), CancellationToken.None);
+        Assert.True(renamed.Succeeded, renamed.Error?.Message);
+        Assert.Equal("KIŞ", (await RowAsync(kis)).NameKey);
+        Assert.Equal("KIS", (await RowAsync(created.Value.Id)).NameKey);
+
+        // A save of a tag's own name writes its exact key; the name did not change, so UpdatedAt does not either.
+        var same = await tags.RenameAsync(seed.TenantId, etek, new SaveProductTagCommand("Etek"), CancellationToken.None);
+        Assert.True(same.Succeeded, same.Error?.Message);
+        var etekAfter = await RowAsync(etek);
+        Assert.Equal(("ETEK", etekBefore.UpdatedAt), (etekAfter.NameKey, etekAfter.UpdatedAt));
+
+        // Two rows the previous image let in side by side ("Yün" with the old key, "yün" with the exact one): the stale one cannot
+        // take its key, so a name on its old key is refused (409, never an error) and nothing changes.
+        var yun = await StaleAsync("Yün", "YUN");
+        await using (var raw = fixture.CreateContext())
+        {
+            raw.Set<ProductTag>().Add(new ProductTag { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, Name = "yün", NameKey = "YÜN", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow });
+            await raw.SaveChangesAsync();
+        }
+        Assert.Equal(("PRODUCT_TAG_EXISTS", 409), ((await tags.CreateAsync(seed.TenantId, new SaveProductTagCommand("Yun"), CancellationToken.None)).Error is { } error ? (error.Code, error.Status) : ("", 0)));
+        Assert.Equal("YUN", (await RowAsync(yun)).NameKey);
+    }
+
+    // Two requests that open the same name at once: one tag, one PRODUCT_TAG_EXISTS, whatever the case they typed.
+    [PostgreSqlFact]
+    public async Task Two_creates_of_one_name_at_once_make_one_tag()
+    {
+        var seed = await SeedAsync("tag-twice");
+        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(async index =>
+        {
+            await using var db = fixture.CreateContext();
+            return await Tags(db).CreateAsync(seed.TenantId, new SaveProductTagCommand(index % 2 == 0 ? "Keten" : "KETEN"), CancellationToken.None);
+        }));
+        Assert.Equal(1, results.Count(result => result.Succeeded));
+        Assert.All(results.Where(result => !result.Succeeded), result => Assert.Equal(("PRODUCT_TAG_EXISTS", 409), (result.Error!.Code, result.Error.Status)));
+        await using var read = fixture.CreateContext();
+        Assert.Single((await Tags(read).ListAsync(seed.TenantId, CancellationToken.None)).Items);
+    }
     [PostgreSqlFact]
     public async Task An_assignment_reaches_whole_models_once_is_idempotent_and_never_touches_another_tenant()
     {

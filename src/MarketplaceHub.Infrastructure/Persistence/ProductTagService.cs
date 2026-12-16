@@ -30,23 +30,29 @@ public sealed class ProductTagService(AppDbContext db, TimeProvider timeProvider
         var name = ProductTagNamePolicy.Display(command.Name);
         var key = ProductTagNamePolicy.Key(name);
         if (await HolderAsync(tenantId, key, null, cancellationToken) is { } holder) return Exists<ProductTagView>(holder);
-        var now = timeProvider.GetUtcNow().ToUniversalTime();
-        var tag = new ProductTag { Id = Guid.CreateVersion7(), TenantId = tenantId, Name = name, NameKey = key, CreatedAt = now, UpdatedAt = now };
-        db.Set<ProductTag>().Add(tag);
-        try
+        for (var attempt = 0; ; attempt++)
         {
-            await db.SaveChangesAsync(cancellationToken);
+            var now = timeProvider.GetUtcNow().ToUniversalTime();
+            var tag = new ProductTag { Id = Guid.CreateVersion7(), TenantId = tenantId, Name = name, NameKey = key, CreatedAt = now, UpdatedAt = now };
+            db.Set<ProductTag>().Add(tag);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return ServiceResult<ProductTagView>.Ok(new(tag.Id, tag.Name, 0, tag.UpdatedAt));
+            }
+            catch (DbUpdateException exception) when (IsNameTaken(exception))
+            {
+                db.Entry(tag).State = EntityState.Detached;
+                // Another request opened the same name meanwhile, or a row of another name still holds this key (FreeStaleKeyAsync).
+                if (attempt == 0 && await FreeStaleKeyAsync(tenantId, key, cancellationToken)) continue;
+                return Exists<ProductTagView>(await KeyHolderAsync(tenantId, key, null, cancellationToken) ?? name);
+            }
         }
-        catch (DbUpdateException exception) when (IsNameTaken(exception))
-        {
-            // Another request opened the same name meanwhile.
-            db.Entry(tag).State = EntityState.Detached;
-            return Exists<ProductTagView>(await HolderAsync(tenantId, key, null, cancellationToken) ?? name);
-        }
-        return ServiceResult<ProductTagView>.Ok(new(tag.Id, tag.Name, 0, tag.UpdatedAt));
     }
 
-    // A rename to the name another tag holds is refused (never merged); a change of case of its own name is kept.
+    // A rename to the name another tag holds is refused (never merged); a change of case of its own name is kept. A save also
+    // writes the tag's exact key when the stored one is not it (a row the previous image keyed), without touching UpdatedAt when
+    // the name itself did not change.
     public async Task<ServiceResult<ProductTagView>> RenameAsync(Guid tenantId, Guid id, SaveProductTagCommand command, CancellationToken cancellationToken)
     {
         if (ProductTagNamePolicy.Problem(command.Name) is { } problem) return Invalid<ProductTagView>(problem);
@@ -55,19 +61,26 @@ public sealed class ProductTagService(AppDbContext db, TimeProvider timeProvider
         var name = ProductTagNamePolicy.Display(command.Name);
         var key = ProductTagNamePolicy.Key(name);
         if (await HolderAsync(tenantId, key, id, cancellationToken) is { } holder) return Exists<ProductTagView>(holder);
-        if (!string.Equals(tag.Name, name, StringComparison.Ordinal))
+        var renamed = !string.Equals(tag.Name, name, StringComparison.Ordinal);
+        if (renamed || !string.Equals(tag.NameKey, key, StringComparison.Ordinal))
         {
             tag.Name = name;
             tag.NameKey = key;
-            tag.UpdatedAt = timeProvider.GetUtcNow().ToUniversalTime();
-            try
+            if (renamed) tag.UpdatedAt = timeProvider.GetUtcNow().ToUniversalTime();
+            for (var attempt = 0; ; attempt++)
             {
-                await db.SaveChangesAsync(cancellationToken);
-            }
-            catch (DbUpdateException exception) when (IsNameTaken(exception))
-            {
-                db.Entry(tag).State = EntityState.Detached;
-                return Exists<ProductTagView>(await HolderAsync(tenantId, key, id, cancellationToken) ?? name);
+                try
+                {
+                    await db.SaveChangesAsync(cancellationToken);
+                    break;
+                }
+                catch (DbUpdateException exception) when (IsNameTaken(exception))
+                {
+                    // The tag stays as changed in the context, so the second save sends the same update.
+                    if (attempt == 0 && await FreeStaleKeyAsync(tenantId, key, cancellationToken)) continue;
+                    db.Entry(tag).State = EntityState.Detached;
+                    return Exists<ProductTagView>(await KeyHolderAsync(tenantId, key, id, cancellationToken) ?? name);
+                }
             }
         }
         var models = await db.Set<ProductModelTag>().CountAsync(link => link.TenantId == tenantId && link.TagId == id, cancellationToken);
@@ -150,6 +163,37 @@ public sealed class ProductTagService(AppDbContext db, TimeProvider timeProvider
         var names = await db.Set<ProductTag>().AsNoTracking().Where(tag => tag.TenantId == tenantId && (except == null || tag.Id != except))
             .OrderBy(tag => tag.Id).Select(tag => tag.Name).ToListAsync(cancellationToken);
         return names.FirstOrDefault(name => string.Equals(ProductTagNamePolicy.Key(name), key, StringComparison.Ordinal));
+    }
+
+    // The name to show for a key the unique index refused: the tag that is this name (HolderAsync), else the row that holds the
+    // stored key and could not be moved off it.
+    private async Task<string?> KeyHolderAsync(Guid tenantId, string key, Guid? except, CancellationToken cancellationToken) =>
+        await HolderAsync(tenantId, key, except, cancellationToken)
+        ?? await db.Set<ProductTag>().AsNoTracking().Where(tag => tag.TenantId == tenantId && tag.NameKey == key && (except == null || tag.Id != except))
+            .Select(tag => tag.Name).FirstOrDefaultAsync(cancellationToken);
+
+    // The unique index refused a key no tag of that name holds: the row holding it is another name with a stale key (the image
+    // before ProductTagNameKeyExact wrote "Şal" as SAL, during a deploy or after an image rollback). It is given its own key, one
+    // guarded statement (still on the stale key, by id), and the caller saves once more. False when the holder really is this
+    // name (two requests at once), or when its own key is taken too (two rows the old image let in side by side): then the
+    // caller answers PRODUCT_TAG_EXISTS and nothing is changed. True also when the holder is gone meanwhile.
+    private async Task<bool> FreeStaleKeyAsync(Guid tenantId, string key, CancellationToken cancellationToken)
+    {
+        var holder = await db.Set<ProductTag>().AsNoTracking().Where(tag => tag.TenantId == tenantId && tag.NameKey == key)
+            .Select(tag => new { tag.Id, tag.Name }).FirstOrDefaultAsync(cancellationToken);
+        if (holder is null) return true;
+        var own = ProductTagNamePolicy.Key(holder.Name);
+        if (string.Equals(own, key, StringComparison.Ordinal)) return false;
+        try
+        {
+            await db.Set<ProductTag>().Where(tag => tag.TenantId == tenantId && tag.Id == holder.Id && tag.NameKey == key)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(tag => tag.NameKey, own), cancellationToken);
+            return true;
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return false;
+        }
     }
 
     private static bool IsNameTaken(DbUpdateException exception) =>

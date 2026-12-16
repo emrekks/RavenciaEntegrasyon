@@ -993,6 +993,10 @@ silinen bağ da modelle birlikte gider.
 yeni kurala göre yeniden yazılır ("Şal" ve "Sal" ayrı etiket; yalnız büyük/küçük harf, boşluk ve Unicode biçimi birleştirir).
 Şema değişmez, `Down` hiçbir şey yazmaz. Kod geri alınırsa eski kod yeni anahtarlarla çalışır: eski kuralına göre aynı saydığı
 bir adı ("Sal" varken "Şal") yine reddeder ya da benzersizlik indeksine takılıp "zaten var" der; etiket ve bağ kaybolmaz. Eski
-kodun o sırada açtığı etiket eski anahtarla yazılır; yeni kod onu adından tanır, anahtarı ilk yeniden adlandırmada düzelir.
+kodun o sırada açtığı etiket eski anahtarla yazılır; yeni kod onu adından tanır, anahtarını etiket kaydedildiğinde ya da o
+anahtara denk gelen başka bir ad açılırken kendiliğinden düzeltir (`ProductTagService.cs` › `FreeStaleKeyAsync`).
+**İmaj geri alınırsa** eski kod yalnız büyük/küçük harfle ayrılan bir adı da kabul edebilir ("Şal" varken "şal": eski
+anahtarı `SAL`, saklı yeni anahtar `ŞAL` olduğu için ikisini ayrı görür). Veri kaybı olmaz; yeni kod geri gelince iki etiket
+yan yana görünür, sahip birini Etiketleri Yönet'ten siler.
 **Tabloları kaldırmak:** `Down` iki tabloyu düşürür; etiket adları ve ürünlere verilmiş bütün etiketler kaybolur, geri
 getirmenin yolu yedekten dönmektir (§3). Yeni kod geri gelecekse `Down` çalıştırılmaz.
