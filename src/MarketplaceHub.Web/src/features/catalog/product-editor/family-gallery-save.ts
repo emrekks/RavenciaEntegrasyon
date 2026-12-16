@@ -149,6 +149,26 @@ export function variantOutgoingRefs(input: {
   return { refs: fromGallery.length || chartKey ? withChartLast(fromGallery) : [], assigned: false }
 }
 
+// The rows whose card gallery is shared by several colours (owner, 16.12.2026: a copy made new showed "21" on every row
+// with nothing assigned): one card holding two or more colours, or, before the first save (no stored cards: persisted is
+// false, every row is a "new:<colour>" card), a product with two or more colours. An unassigned such row shows 0 on its
+// picture icon, as its pictures are not its colour's alone; a card of one colour (or a product with no colour option)
+// shows the card's count. Only the icon's number: what is sent stays variantOutgoingRefs.
+export function rowsSharingGallery(rows: ReadonlyArray<{ key: string; cardId: string; colour: string }>, persisted: boolean): Set<string> {
+  const norm = (colour: string) => colour.trim().toLocaleLowerCase('tr-TR')
+  const coloursByCard = new Map<string, Set<string>>()
+  const all = new Set<string>()
+  for (const item of rows) {
+    const colour = norm(item.colour)
+    if (!colour) continue
+    all.add(colour)
+    const set = coloursByCard.get(item.cardId) ?? new Set<string>()
+    set.add(colour)
+    coloursByCard.set(item.cardId, set)
+  }
+  return new Set(rows.filter(item => persisted ? (coloursByCard.get(item.cardId)?.size ?? 0) > 1 : all.size > 1).map(item => item.key))
+}
+
 // A row added later starts with its pictures pre-selected (owner, 12.11.2026: "Renk seçip Bordoya yeni bir beden
 // eklenirse onda da görseller otomatik seçilmiş olarak eklensin … her XL'ye görsel eklediyse ve XL beden eklendiyse o XL
 // görseli yenisinde de seçilmiş olarak eklensin"): the pictures every existing row of its colour holds, joined with

@@ -57,4 +57,13 @@ describe('the size chart tile of Varyant Görsellerini Seç (MZ051BYC Siyah)', (
       .toEqual({ count: 2, hint: 'Atama yok: kartın galerisinden 2 görsel ile gider (diğer renklere atananlar hariç)' })
     expect(variantMediaHint({ refs: [], assigned: false }, chartKey)).toEqual({ count: 0, hint: 'Atama yok, gidecek görsel yok' })
   })
+  it('an unassigned row of a gallery shared by several colours shows 0 with a plain hint; assigned and one-colour rows are unchanged', () => {
+    expect(variantMediaHint({ refs: [one, two, three], assigned: false }, null, true))
+      .toEqual({ count: 0, hint: 'Bu varyanta görsel atanmadı: galerideki 3 görselin hepsiyle gider. Renge göre ayırmak için Seçeneklere Görsel Ata.' })
+    expect(variantMediaHint({ refs: [one, two, three, chartRef], assigned: false }, chartKey, true))
+      .toEqual({ count: 0, hint: 'Bu varyanta görsel atanmadı: galerideki 3 görselin hepsiyle gider (beden tablosu sonda, otomatik). Renge göre ayırmak için Seçeneklere Görsel Ata.' })
+    expect(variantMediaHint({ refs: [one, two], assigned: true }, null, true).count).toBe(2)
+    expect(variantMediaHint({ refs: [one, two], assigned: false }, null, false).count).toBe(2)
+    expect(variantMediaHint({ refs: [], assigned: false }, chartKey, true)).toEqual({ count: 0, hint: 'Atama yok, gidecek görsel yok' })
+  })
 })

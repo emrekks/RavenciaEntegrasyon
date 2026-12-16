@@ -28,11 +28,16 @@ export function withoutChartOnly(refs: readonly string[], chartKey: string | nul
 }
 
 // The row icon's count and hint: the outgoing list (the chart last, counted once) said as "N görsel + beden tablosu".
-export function variantMediaHint(outgoing: { refs: readonly string[]; assigned: boolean } | undefined, chartKey: string | null): { count: number; hint: string } {
+// An unassigned row of a gallery shared by several colours shows 0 (its pictures are not its colour's alone; the list
+// sent is unchanged), with the pictures it goes with in the hint.
+export function variantMediaHint(outgoing: { refs: readonly string[]; assigned: boolean } | undefined, chartKey: string | null, sharedGallery = false): { count: number; hint: string } {
   const refs = outgoing?.refs ?? []
   const withChart = refs.some(ref => isSizeChartRef(ref, chartKey))
   const pictures = refs.length - (withChart ? 1 : 0)
   const said = withChart ? `${pictures} görsel + beden tablosu` : `${pictures} görsel`
+  if (!outgoing?.assigned && sharedGallery && pictures > 0) {
+    return { count: 0, hint: `Bu varyanta görsel atanmadı: galerideki ${pictures} görselin hepsiyle gider${withChart ? ' (beden tablosu sonda, otomatik)' : ''}. Renge göre ayırmak için Seçeneklere Görsel Ata.` }
+  }
   const hint = outgoing?.assigned ? `Bu varyanta atanan ${said} ile gider (beden tablosu sonda, otomatik)`
     : refs.length ? `Atama yok: kartın galerisinden ${said} ile gider (diğer renklere atananlar hariç${withChart ? '; beden tablosu sonda, otomatik' : ''})`
       : 'Atama yok, gidecek görsel yok'
