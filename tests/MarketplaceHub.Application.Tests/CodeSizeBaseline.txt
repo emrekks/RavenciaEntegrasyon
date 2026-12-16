@@ -73,10 +73,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/ImportedListingProfiles
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationService.cs|3
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InventoryService.PanelPriceOffers.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoiceAdjustmentTracking.cs|2
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoiceDocumentFetchJob.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoiceDraftService.cs|5
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoiceStageProbeJob.cs|4
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoiceSubmissionJob.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingModelConfiguration.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs|5

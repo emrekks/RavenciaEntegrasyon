@@ -38,8 +38,10 @@ internal sealed class InvoiceStageProbeJob(AppDbContext db, TimeProvider timePro
         if (invoice.Status == InvoiceStatus.Submitted) await Unchecked(reconcileJob.RunAsync(tenantId, connectionId, payloadJson, correlationId, cancellationToken));
         invoice = await InvoiceJobLookups.FindInvoice(db, tenantId, payloadJson, cancellationToken);
         if (invoice is null || invoice.Status != InvoiceStatus.Accepted) return false;
-        if (!await db.InvoiceDocuments.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.DocumentType == "PDF", cancellationToken)) await Unchecked(documentFetchJob.RunAsync(tenantId, connectionId, payloadJson, correlationId, cancellationToken));
-        var checksum = await db.InvoiceDocuments.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.DocumentType == "PDF").OrderByDescending(x => x.CreatedAt).Select(x => x.Sha256).FirstOrDefaultAsync(cancellationToken);
+        if (!await db.InvoiceDocuments.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.DocumentType == "PDF", cancellationToken))
+            await Unchecked(documentFetchJob.RunAsync(tenantId, connectionId, payloadJson, correlationId, cancellationToken));
+        var checksum = await db.InvoiceDocuments.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.DocumentType == "PDF")
+            .OrderByDescending(x => x.CreatedAt).Select(x => x.Sha256).FirstOrDefaultAsync(cancellationToken);
         if (string.IsNullOrWhiteSpace(checksum)) return false;
         var now = timeProvider.GetUtcNow();
         foreach (var code in new[] { InvoicingCapabilities.InvoiceSubmit, InvoicingCapabilities.InvoiceStatusRead, InvoicingCapabilities.InvoiceDocumentRead })
@@ -47,11 +49,22 @@ internal sealed class InvoiceStageProbeJob(AppDbContext db, TimeProvider timePro
             var capability = await db.PlatformCapabilities.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Code == code, cancellationToken);
             if (capability is null) continue;
             capability.SupportLevel = CapabilitySupportLevel.Supported;
-            capability.SourceUrl = code == InvoicingCapabilities.InvoiceSubmit ? "https://developers.trendyolefaturam.com/OpenApi/eAr%C5%9Fiv/create-e-archive" : code == InvoicingCapabilities.InvoiceStatusRead ? "https://developers.trendyolefaturam.com/OpenApi/eAr%C5%9Fiv/get-e-archive-status" : "https://developers.trendyolefaturam.com/OpenApi/Di%C4%9Fer/get-permanent-document-download-url";
+            capability.SourceUrl = code == InvoicingCapabilities.InvoiceSubmit ? "https://developers.trendyolefaturam.com/OpenApi/eAr%C5%9Fiv/create-e-archive"
+                : code == InvoicingCapabilities.InvoiceStatusRead ? "https://developers.trendyolefaturam.com/OpenApi/eAr%C5%9Fiv/get-e-archive-status"
+                : "https://developers.trendyolefaturam.com/OpenApi/Di%C4%9Fer/get-permanent-document-download-url";
             capability.SourceVersion = "1.0.0"; capability.Environment = connection.Environment; capability.StoreScope = connection.ExternalStoreId;
             capability.EvidenceNote = $"Auditli Stage Test Order E-Arşiv canary submit/status/PDF zinciri başarıyla doğrulandı; private fixture SHA-256 kaydedildi.";
             capability.FixtureChecksum = checksum; capability.VerifiedAt = now; capability.BumpVersion();
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, Action = "EFATURAM_STAGE_CAPABILITY_PROBE_SUCCEEDED", TargetType = "PlatformCapability", TargetId = capability.Id.ToString("D"), Reason = $"{code}:invoice:{invoice.Id:D}", CorrelationId = correlationId, CreatedAt = now });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                Action = "EFATURAM_STAGE_CAPABILITY_PROBE_SUCCEEDED",
+                TargetType = "PlatformCapability",
+                TargetId = capability.Id.ToString("D"),
+                Reason = $"{code}:invoice:{invoice.Id:D}",
+                CorrelationId = correlationId,
+                CreatedAt = now
+            });
         }
         await db.SaveChangesAsync(cancellationToken);
         return true;
