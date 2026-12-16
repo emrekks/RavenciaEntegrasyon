@@ -8,7 +8,8 @@ namespace MarketplaceHub.Infrastructure.Adapters.PttAvm;
 // SearchAktifPasif=0) and names the total in RowCount; it has no modification filter, so a scan walks every page.
 // A single product is found by its barcode (SearchBarkod). The page cursor is "{page}:{firstBarcode}": the first
 // barcode of page zero guards against a server that ignores SearchPage and keeps answering the first page.
-// Product send is in PttAvmProductWrites.cs, the "Platformlarda Güncelle" update in PttAvmProductUpdate.cs; the other write calls stay closed.
+// Product send is in PttAvmProductWrites.cs, the "Platformlarda Güncelle" update in PttAvmProductUpdate.cs, opening and closing
+// for sale in PttAvmSaleStatus.cs; the other write calls stay closed.
 public sealed partial class PttAvmHttpClient : IProductPort
 {
     // An answer that never runs dry still ends: PTT AVM's documented page cap.
@@ -89,15 +90,14 @@ public sealed partial class PttAvmHttpClient : IProductPort
 
     // "Platformlarda Güncelle" is UpdateUnapprovedAsync (PttAvmProductUpdate.cs): one request, so the approved-product
     // phases of Trendyol never run for PTT AVM.
-    public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedContentAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) =>
-        Task.FromResult(NotSupported<RemoteOperationRef>("PTTAVM_PRODUCT_WRITE_LATER", ProductWritesLater));
+    public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedContentAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => WriteLater();
 
-    public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedVariantsAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) =>
-        Task.FromResult(NotSupported<RemoteOperationRef>("PTTAVM_PRODUCT_WRITE_LATER", ProductWritesLater));
+    public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedVariantsAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => WriteLater();
 
-    public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedDeliveryAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) =>
-        Task.FromResult(NotSupported<RemoteOperationRef>("PTTAVM_PRODUCT_WRITE_LATER", ProductWritesLater));
+    public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedDeliveryAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => WriteLater();
+
+    private static Task<AdapterResult<RemoteOperationRef>> WriteLater() => Task.FromResult(NotSupported<RemoteOperationRef>("PTTAVM_PRODUCT_WRITE_LATER", ProductWritesLater));
 
     public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken) =>
-        Task.FromResult(NotSupported<RemoteOperationRef>("PTTAVM_PRODUCT_WRITE_LATER", ProductWritesLater));
+        new PttAvmSaleStatus(this, authentication, timeProvider).SendAsync(context, payloadJson, cancellationToken);
 }

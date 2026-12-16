@@ -49,7 +49,8 @@ public sealed class PttAvmRateLimitHandler(
     {
         if (string.IsNullOrWhiteSpace(operation)) return "reads";
         if (operation.StartsWith("Stok", StringComparison.Ordinal) && operation.Contains("Guncelle", StringComparison.Ordinal)
-            || operation.StartsWith("UpdateProduct", StringComparison.Ordinal))
+            || operation.StartsWith("UpdateProduct", StringComparison.Ordinal)
+            || operation == PttAvmSaleStatus.Operation)
             return "product-write";
         if (operation.StartsWith("Siparis", StringComparison.Ordinal) || operation is "KargoBilgiListesi" or "SaveInvoince") return "orders";
         return "reads";

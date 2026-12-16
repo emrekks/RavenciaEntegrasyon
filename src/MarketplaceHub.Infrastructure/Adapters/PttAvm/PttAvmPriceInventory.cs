@@ -124,9 +124,10 @@ public sealed partial class PttAvmHttpClient : IInventoryPricePort, IPttAvmProdu
                 rateLimit);
     }
 
-    // Serves the price/stock tracking ids ("t:{trackingId}"); product writes open with phase 7.
+    // Serves the tracking ids ("t:{trackingId}"); the id of an opening or closing carries its own answer (PttAvmSaleStatusRules).
     public async Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken)
     {
+        if (PttAvmSaleStatusRules.Operation(externalOperationId) is { } saleStatus) return AdapterResult<RemoteOperationStatus>.Success(saleStatus);
         if (!externalOperationId.StartsWith(TrackingOperationPrefix, StringComparison.Ordinal) || externalOperationId.Length <= TrackingOperationPrefix.Length)
             return Failure<RemoteOperationStatus>(AdapterErrorClass.Validation, "PTTAVM_OPERATION_ID_INVALID", "PttAVM işlem numarası geçersiz.", HttpStatusCode.UnprocessableEntity);
         var load = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);

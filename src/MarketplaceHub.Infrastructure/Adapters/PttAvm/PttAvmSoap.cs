@@ -61,7 +61,7 @@ public sealed partial class PttAvmHttpClient
     }
 
     // Returns the <{operation}Result> element (it may carry i:nil="true") when PTT AVM answered without a fault.
-    private async Task<AdapterResult<XElement>> SendSoapAsync(PttAvmRequestContext account, string operation, IReadOnlyList<SoapParameter> parameters, CancellationToken cancellationToken)
+    internal async Task<AdapterResult<XElement>> SendSoapAsync(PttAvmRequestContext account, string operation, IReadOnlyList<SoapParameter> parameters, CancellationToken cancellationToken)
     {
         using var request = BuildSoapRequest(account, settings.SoapBaseAddress, operation, timeProvider.GetUtcNow(), parameters);
         // The request timeout starts when the quota token is taken; the wait for it has its own, longer cap.
@@ -159,7 +159,7 @@ public sealed partial class PttAvmHttpClient
     // WCF security faults: a wrong user name or password, an expired Timestamp and a malformed request all come
     // back as "An error occurred when verifying security for the message" (code InvalidSecurity or
     // FailedAuthentication). Our envelopes always send i:nil for nulls, so here it means the credentials.
-    // The operations that only read; SaveInvoince, UpdateProductsStockPrice and UpdateProductsV3 write.
+    // The operations that only read; SaveInvoince, UpdateProductsStockPrice, UpdateProductsV3 and AktifYap write.
     internal static bool IsReadOperation(string operation) => operation is "SiparisKontrolListesiV2" or "StokKontrolListesi" or "GetProductsWithVariants"
         or "GetProductsTrackingResult" or "BarkodKontrol" or "GetCategoryTree" or "GetMainCategories" or "KullaniciTedarikciBilgisiGetir" or "KargoBilgiListesi";
 
@@ -185,7 +185,7 @@ public sealed partial class PttAvmHttpClient
             return new(AdapterErrorClass.Remote5xx, "PTTAVM_REMOTE_FAULT",
                 message is null ? "PttAVM okuma isteğine nedeni belirtilmeyen bir hata döndü; yeniden denenecek." : $"PttAVM okuma isteğine nedeni belirtilmeyen bir hata döndü ({message}); yeniden denenecek.",
                 status, TimeSpan.FromSeconds(60), null);
-        // B-3: the same fault on a write (SaveInvoince, UpdateProductsStockPrice, UpdateProductsV3) names no refusal, and
+        // B-3: the same fault on a write (SaveInvoince, UpdateProductsStockPrice, UpdateProductsV3, AktifYap) names no refusal, and
         // whether the write took effect is not known: it is an uncertain result, never a definite rejection. An invoice
         // is then settled by reading the order's IsInvoice back (InvoiceDeliveryFailurePolicy: Remote5xx is Unknown).
         if (operation is not null && IsUnexplainedFault(reason))

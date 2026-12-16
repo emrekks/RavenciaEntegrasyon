@@ -338,6 +338,7 @@ public sealed class PttAvmAdapterTests
     [InlineData("StokFiyatGuncelle3", "product-write")]
     [InlineData("StokGuncelleV2Bulk", "product-write")]
     [InlineData("UpdateProductsV3", "product-write")]
+    [InlineData("AktifYap", "product-write")]
     [InlineData("StokKontrolListesi", "reads")]
     [InlineData("KullaniciTedarikciBilgisiGetir", "reads")]
     [InlineData(null, "reads")]

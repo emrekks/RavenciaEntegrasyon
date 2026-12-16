@@ -5,7 +5,7 @@ WSDL: `https://ws.pttavm.com:93/service.svc?singleWsdl`.
 
 Code: `Adapters/PttAvm/` — `PttAvmHttpClient.cs`, `PttAvmSoap.cs`, `PttAvmOrders.cs`, `PttAvmOrderMapper.cs`,
 `PttAvmInvoices.cs`, `PttAvmReturns.cs`, `PttAvmPriceInventory.cs`, `PttAvmProducts.cs`, `PttAvmProductWrites.cs`,
-`PttAvmProductUpdate.cs`, `PttAvmVariants.cs`, `PttAvmReferences.cs`, `PttAvmCodeLookup.cs`,
+`PttAvmProductUpdate.cs`, `PttAvmSaleStatus.cs`, `PttAvmVariants.cs`, `PttAvmReferences.cs`, `PttAvmCodeLookup.cs`,
 `PttAvmAuthenticationHandler.cs`, `PttAvmRateLimitHandler.cs`.
 
 ## Connection
@@ -44,7 +44,8 @@ may not repeat within 5 min (`PTTAVM_REPEAT_REQUEST_WAIT`). Price/stock ≤ 1000
 
 ## Operations
 `SiparisKontrolListesiV2` (orders), `SaveInvoince` (sic; invoice link), `UpdateProductsStockPrice`,
-`GetProductsTrackingResult` (async result), `UpdateProductsV3` (upsert by barcode), `GetProductsWithVariants`,
+`GetProductsTrackingResult` (async result), `UpdateProductsV3` (upsert by barcode), `AktifYap` (open/close for sale),
+`GetProductsWithVariants`,
 `StokKontrolListesi`, `BarkodKontrol`, `GetCategoryTree`, `GetMainCategories`, `KullaniciTedarikciBilgisiGetir`,
 `KargoBilgiListesi`. Shipping is a separate REST service (`shipment.pttavm.com`) and is blocked.
 
@@ -71,6 +72,24 @@ may not repeat within 5 min (`PTTAVM_REPEAT_REQUEST_WAIT`). Price/stock ≤ 1000
   (`PTTAVM_REMOTE_VARIANT_UNREADABLE`), so the update window locks a PttAVM family with more than one active variant
   (`update-record.ts`, 12 Dec 2026). A family read back with no variant at all is refused
   (`PTTAVM_FAMILY_VARIANTS_NOT_READ`): without `Variants` the upsert deletes every variant (`pttavm-api-son.md:726`).
+
+## Opening and closing for sale (AktifYap, 16 Dec 2026)
+- SOAP `AktifYap(req: AktifUrunRequest)`, soapAction `http://tempuri.org/IService/AktifYap`; `AktifUrunRequest {Aktif:
+  boolean, UrunId: int}` in that (alphabetical) order, result `AktifYapResult: ApiResult {ErrorCode: string, ErrorMessage:
+  string, Success: boolean}`, both types in `http://schemas.datacontract.org/2004/07/ePttAVMService`. Source: the service
+  WSDL (`service.svc?singleWsdl`, read 16 Dec 2026). The answer is immediate, there is no tracking id.
+- REST twin: `PUT /api/v1/products/{productId}/status` `{isActive}` (`pttavm-api-son.md:285-341`); it needs the Api-Key and
+  Access-Token the seller panel does not issue, so it is not used.
+- UrunId is the product id of `marketplace_product_links.ExternalId` (live 16 Dec 2026: 197 links, all numeric, the largest
+  2000755920, within int32). One PTT AVM product carries a whole model family: every colour card under it opens or closes
+  together (live: 822 cards in 197 products, 594 cards closed, no product partly closed).
+- Never called live yet: whether the change shows in StokKontrolListesi at once, and what a refusal says, is unknown. The
+  panel takes Success=true as "accepted" and changes the shown state only from a later read. Success=false with a text that
+  says the work was done, or that names no cause, is an uncertain result (as SaveInvoince answers).
+- `UpdateProductsV3`: only the publication's request (`PttAvmProductPayloadRules.ItemsXml`: Yayınla, a new variant of a
+  model) carries `Active=true`, which reopens a closed product; since 16 Dec 2026 it leaves `Active` out for a product the
+  owner closed from the panel. "Platformlarda Güncelle" (`PttAvmProductUpdateRules.ItemsXml`) never carries it.
+- A closed product takes price and stock: 594 closed cards got their updates and stayed closed (live, 16 Dec 2026).
 
 ## Statuses (SiparisDurumu, Turkish letters folded)
 kargo_yapilmasi_bekleniyor → Created; havale_onayi_bekleniyor / onay_surecinde → Awaiting (OnHold); gonderilmis /
