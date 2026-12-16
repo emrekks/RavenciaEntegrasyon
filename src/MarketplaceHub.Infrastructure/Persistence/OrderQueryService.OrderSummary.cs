@@ -93,7 +93,28 @@ internal sealed partial class OrderQueryService
 
     // Changes of the tenant's orders (a label print too: it sets LabelPrintedAt without touching UpdatedAt), packages,
     // return claims, invoices and their deliveries, or connections: any of them can move a counter (SIPARIS-STOK-4).
-    private async Task<string> OrderSummaryStampAsync(Guid tenantId, CancellationToken cancellationToken)
+    // Read in one round trip. It was eight reads, one after the other, on every summary and facets request (live 16 Dec
+    // 2026: the stamp is all a cached summary costs, 34 ms median for the request; 3 293 stamps in five days). The same
+    // tables, columns and aggregates as OrderSummaryStampByTableAsync, which the tests hold it against.
+    internal async Task<string> OrderSummaryStampAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var read = await db.Database.SqlQuery<string>($"""
+            SELECT concat_ws('|',
+                (SELECT count(*) || ':' || coalesce(extract(epoch FROM max("UpdatedAt"))::text, '') || ':' || coalesce(extract(epoch FROM max("LabelPrintedAt"))::text, '') FROM sales.orders WHERE "TenantId" = {tenantId}),
+                (SELECT count(*) || ':' || coalesce(extract(epoch FROM max("UpdatedAt"))::text, '') FROM sales.shipment_packages WHERE "TenantId" = {tenantId}),
+                (SELECT coalesce(extract(epoch FROM max("UpdatedAt"))::text, '') FROM sales.return_claims WHERE "TenantId" = {tenantId}),
+                (SELECT count(*) || ':' || coalesce(extract(epoch FROM max("UpdatedAt"))::text, '') || ':' || coalesce(sum("Version"), 0) FROM billing.invoices WHERE "TenantId" = {tenantId}),
+                (SELECT count(*) || ':' || coalesce(extract(epoch FROM max("UpdatedAt"))::text, '') FROM billing.marketplace_delivery_states WHERE "TenantId" = {tenantId}),
+                (SELECT count(*) || ':' || coalesce(extract(epoch FROM max("CompletedAt"))::text, '') FROM billing.marketplace_deliveries WHERE "TenantId" = {tenantId}),
+                (SELECT coalesce(sum("Version"), 0)::text FROM integration.platform_connections WHERE "TenantId" = {tenantId}),
+                (SELECT count(*) || ':' || coalesce(extract(epoch FROM max("UpdatedAt"))::text, '') || ':' || coalesce(sum("Version"), 0) FROM sales.manual_resends WHERE "TenantId" = {tenantId})) AS "Value"
+            """).ToListAsync(cancellationToken);
+        return $"{read.Single()}|{timeProvider.GetUtcNow():yyyyMMddHH}";
+    }
+
+    // The stamp read table by table, as it was: never a request's path, the reference OrderSummaryStampAsync is tested against
+    // (each changes exactly when the other does).
+    internal async Task<string> OrderSummaryStampByTableAsync(Guid tenantId, CancellationToken cancellationToken)
     {
         var orders = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId).GroupBy(_ => 1)
             .Select(group => new { Count = group.Count(), Changed = group.Max(x => (DateTimeOffset?)x.UpdatedAt), LabelPrinted = group.Max(x => x.LabelPrintedAt) }).SingleOrDefaultAsync(cancellationToken);

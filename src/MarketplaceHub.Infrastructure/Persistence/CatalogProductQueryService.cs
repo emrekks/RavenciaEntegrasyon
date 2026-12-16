@@ -231,23 +231,22 @@ internal sealed class CatalogProductQueryService(AppDbContext db, CursorCodec cu
     {
         var main = db.InventoryItems.Where(item => item.TenantId == tenantId && item.LocationCode == "MAIN");
         var variants = db.ProductVariants.Where(variant => variant.TenantId == tenantId);
-        var cards = CatalogQueries.VisibleProducts(db, tenantId).Select(product => new
-        {
-            product.Id,
-            product.Status,
-            Model = product.FamilyId ?? product.Id,
-            Total = main.Where(item => variants.Any(variant => variant.Id == item.VariantId && variant.ProductId == product.Id)).Sum(item => (decimal?)item.OnHand) ?? 0m
-        });
-        // One narrow row per card (its id, status, model and summed stock); the variants stay in the database.
-        var totals = await cards.ToListAsync(cancellationToken);
+        // One narrow row per card (its id, status and model); the variants stay in the database.
+        var cards = await CatalogQueries.VisibleProducts(db, tenantId).Select(product => new { product.Id, product.Status, Model = product.FamilyId ?? product.Id }).ToListAsync(cancellationToken);
+        // Each variant's MAIN stock, one grouped join: a sum per card and per variant was 4 283 sub-queries a summary (live 16 Dec 2026).
+        var stocks = await variants.Join(main, variant => variant.Id, item => item.VariantId, (variant, item) => new { variant.Id, variant.ProductId, item.OnHand })
+            .GroupBy(row => new { row.Id, row.ProductId })
+            .Select(group => new { group.Key.Id, group.Key.ProductId, Stock = group.Sum(row => row.OnHand) })
+            .ToListAsync(cancellationToken);
+        var totalByCard = stocks.GroupBy(row => row.ProductId).ToDictionary(group => group.Key, group => group.Sum(row => row.Stock));
+        var totals = cards.Select(card => new { card.Id, card.Status, card.Model, Total = totalByCard.GetValueOrDefault(card.Id) }).ToList();
         var countedCards = totals.Where(card => !ProductDraftPolicy.IsDraft(card.Status)).ToList();
         // Düşük Stok is decided per model (as the LOW filter): the cards of the models that still have stock.
         var stockedModels = countedCards.Where(card => card.Total > 0m).Select(card => card.Model).ToHashSet();
         var candidates = countedCards.Where(card => stockedModels.Contains(card.Model)).Select(card => card.Id).ToArray();
-        var rows = await variants.Where(variant => candidates.Contains(variant.ProductId))
-            .Select(variant => new { variant.Id, variant.ProductId, variant.OptionSignature, Stock = main.Where(item => item.VariantId == variant.Id).Sum(item => (decimal?)item.OnHand) })
-            .ToListAsync(cancellationToken);
-        var stockByVariant = rows.Where(row => row.Stock is not null).ToDictionary(row => row.Id, row => row.Stock!.Value);
+        var rows = await variants.Where(variant => candidates.Contains(variant.ProductId)).Select(variant => new { variant.Id, variant.ProductId, variant.OptionSignature }).ToListAsync(cancellationToken);
+        var rowIds = rows.Select(row => row.Id).ToHashSet();
+        var stockByVariant = stocks.Where(row => rowIds.Contains(row.Id)).ToDictionary(row => row.Id, row => row.Stock);
         var low = rows.GroupBy(row => row.ProductId)
             .Count(group => ProductStockPolicy.IsLowStock(group.Select(row => new ProductVariant { Id = row.Id, TenantId = tenantId, ProductId = row.ProductId, Sku = "", SkuNormalized = "", OptionSignature = row.OptionSignature }), stockByVariant));
         return new(totals.Count, totals.Count(card => card.Status == ProductStatus.Active), countedCards.Count(card => card.Total <= 0m), low,
