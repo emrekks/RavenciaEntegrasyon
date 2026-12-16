@@ -19,7 +19,7 @@ const row = { key: 'a', optionSignature: 'Beden: S', options: { Beden: 'S' }, sk
 const editor = {
   editProductId: 'p1', variantRows: [row], draggedVariantKey: null, dragOverVariantKey: null, barcodeSkuMenuOpen: false, barcodePasteMenuOpen: false, variantMobileGroup: 'stock',
   barcodePasteActionRef: createRef(), barcodeSkuActionRef: createRef(), variantBulkEdit: null, chartKey: '', fieldErrors: {}, variantCodeIssues: new Map(), variantCodeDuplicateRows: new Map(),
-  heldVariantCodes: {}, variantCodeIssueSummary: null, trendyolMixedColours: [], variantPricingPlatforms: [], outgoingByRow: new Map(), sharedGalleryRows: new Set(), rowOptionEntries: () => [],
+  heldVariantCodes: {}, variantCodeIssueSummary: null, trendyolMixedColours: [], variantPricingPlatforms: [], outgoingByRow: new Map(), sharedGalleryRows: new Map(), rowOptionEntries: () => [],
   barcodeRowCount: 0, emptySkuBarcodeRowCount: 0, emptyBarcodeRowCount: 0, editingDraftProduct: false, draftCodeSaveBlock: false
 } as unknown as EditorContext
 

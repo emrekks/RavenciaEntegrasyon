@@ -314,7 +314,7 @@ yazar:
 pazaryerine gideceği listedir. Atamasız varyant kartın galerisiyle gider (yalnız başka renklere atanmış görseller hariç).
 Sayı yalnız o görseller varyantın rengine aitse görünür: atamasız satırda, kart tek renkliyse (ya da üründe renk yoksa) kartın
 görsel sayısı; galeri birden çok rengin ortağıysa (tek kartta iki ve daha çok renk, ya da ilk kayıttan önceki oluşturma/kopya formu)
-**0** (uyarı tonunda). Gidecek liste değişmez; atanmış satır kendi sayısını gösterir (`family-gallery-save.ts` › `rowsSharingGallery`).
+**0** (uyarı tonunda). İpucu, başka renklere atanmış görsel varsa yalnız "başka renge atanmamış N görselle gider" der. Gidecek liste değişmez; atanmış satır kendi sayısını gösterir (`family-gallery-save.ts` › `rowsSharingGallery`).
 **Seçeneklere Görsel Ata** penceresi bir seçenek değerini (ör. Renk: Bordo) taşıyan tüm satırlara aynı görselleri atar;
 alt düğme **Bu Değerin Görsellerini Kaldır**.
 

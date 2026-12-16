@@ -92,7 +92,7 @@ describe('the picture icon of an unassigned row (rowsSharingGallery + variantMed
     const assigned = assignedColoursByPicture(rows.map(item => ({ colour: item.colour, refs: item.refs ?? [] })))
     return new Map(rows.map(item => {
       const outgoing = variantOutgoingRefs({ rowRefs: item.refs ?? [], rowCardId: item.cardId, rowColour: item.colour, strip, owners: null, assignedColours: assigned, chartRef: null })
-      return [item.key, variantMediaHint(outgoing, null, shared.has(item.key)).count]
+      return [item.key, variantMediaHint(outgoing, null, shared.has(item.key) ? { trimmed: false } : undefined).count]
     }))
   }
 

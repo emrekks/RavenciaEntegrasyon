@@ -28,15 +28,20 @@ export function withoutChartOnly(refs: readonly string[], chartKey: string | nul
 }
 
 // The row icon's count and hint: the outgoing list (the chart last, counted once) said as "N görsel + beden tablosu".
-// An unassigned row of a gallery shared by several colours shows 0 (its pictures are not its colour's alone; the list
-// sent is unchanged), with the pictures it goes with in the hint.
-export function variantMediaHint(outgoing: { refs: readonly string[]; assigned: boolean } | undefined, chartKey: string | null, sharedGallery = false): { count: number; hint: string } {
+// An unassigned row of a gallery shared by several colours (sharedGallery given) shows 0 (its pictures are not its colour's
+// alone; the list sent is unchanged), the hint naming the pictures it goes with: all the gallery's, or, when some are
+// assigned to other colours (trimmed), those no other colour holds, N always being the outgoing list's pictures.
+export function variantMediaHint(outgoing: { refs: readonly string[]; assigned: boolean } | undefined, chartKey: string | null, sharedGallery?: { trimmed: boolean }): { count: number; hint: string } {
   const refs = outgoing?.refs ?? []
   const withChart = refs.some(ref => isSizeChartRef(ref, chartKey))
   const pictures = refs.length - (withChart ? 1 : 0)
   const said = withChart ? `${pictures} görsel + beden tablosu` : `${pictures} görsel`
-  if (!outgoing?.assigned && sharedGallery && pictures > 0) {
-    return { count: 0, hint: `Bu varyanta görsel atanmadı: galerideki ${pictures} görselin hepsiyle gider${withChart ? ' (beden tablosu sonda, otomatik)' : ''}. Renge göre ayırmak için Seçeneklere Görsel Ata.` }
+  if (!outgoing?.assigned && sharedGallery && (pictures > 0 || sharedGallery.trimmed)) {
+    const chartNote = withChart ? ' (beden tablosu sonda, otomatik)' : ''
+    const goes = pictures === 0 ? `gidecek görsel kalmadı, hepsi başka renklere atanmış${withChart ? '; yalnız beden tablosu gider' : ''}`
+      : sharedGallery.trimmed ? `başka renge atanmamış ${pictures} görselle gider${chartNote}`
+        : `galerideki ${pictures} görselin hepsiyle gider${chartNote}`
+    return { count: 0, hint: `Bu varyanta görsel atanmadı: ${goes}. Renge göre ayırmak için Seçeneklere Görsel Ata.` }
   }
   const hint = outgoing?.assigned ? `Bu varyanta atanan ${said} ile gider (beden tablosu sonda, otomatik)`
     : refs.length ? `Atama yok: kartın galerisinden ${said} ile gider (diğer renklere atananlar hariç${withChart ? '; beden tablosu sonda, otomatik' : ''})`
