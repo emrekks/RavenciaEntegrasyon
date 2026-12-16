@@ -197,4 +197,31 @@ internal sealed class SaleStatusScope(AppDbContext db)
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    // R3: the publication's request opens the product it writes (PTT AVM's Active=true). One the owner closed from the panel goes
+    // without it, whichever colour card is published; a product PTT AVM closed by itself is sent as it always was.
+    internal static async Task<string> KeptSaleStateAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid productId, string? platformCode, string payloadJson, CancellationToken cancellationToken)
+    {
+        if (SaleStatusPlatforms.Of(platformCode) is not { WholeFamily: true }) return payloadJson;
+        var family = await new PriceInventoryComposer(db).ProductFamilyScopeAsync(tenantId, productId, cancellationToken) ?? [productId];
+        var asked = await (from link in db.MarketplaceVariantLinks.AsNoTracking()
+                           join variant in db.ProductVariants.AsNoTracking() on new { link.TenantId, Id = link.VariantId } equals new { variant.TenantId, variant.Id }
+                           where link.TenantId == tenantId && link.ConnectionId == connectionId && family.Contains(variant.ProductId) && link.PanelSaleRequest == Off
+                           select new { link.PanelSaleRequest, link.PanelSaleRequestedAt, link.SaleState, link.SaleStateReadAt }).ToListAsync(cancellationToken);
+        return asked.Any(link => PanelSaleRequests.ClosedFromPanel(link.PanelSaleRequest, link.PanelSaleRequestedAt, link.SaleState, link.SaleStateReadAt))
+            ? PttAvmProductPayloadRules.KeepSaleState(payloadJson)
+            : payloadJson;
+    }
+
+    // Whether an offer is paused because the owner closed its product from the panel on a marketplace that takes no price or
+    // stock while closed: a product import, whose read may not say that it is closed, must not bring its sends back.
+    internal static async Task<bool> PausedByPanelAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid variantId, CancellationToken cancellationToken)
+    {
+        var asked = await (from link in db.MarketplaceVariantLinks.AsNoTracking()
+                           join connection in db.PlatformConnections.AsNoTracking() on new { link.TenantId, Id = link.ConnectionId } equals new { connection.TenantId, connection.Id }
+                           where link.TenantId == tenantId && link.ConnectionId == connectionId && link.VariantId == variantId && link.PanelSaleRequest == Off
+                           select new { connection.PlatformCode, link.PanelSaleRequest, link.PanelSaleRequestedAt, link.SaleState, link.SaleStateReadAt }).SingleOrDefaultAsync(cancellationToken);
+        return asked is not null && SaleStatusPlatforms.Of(asked.PlatformCode) is { PausesPriceStock: true }
+            && PanelSaleRequests.ClosedFromPanel(asked.PanelSaleRequest, asked.PanelSaleRequestedAt, asked.SaleState, asked.SaleStateReadAt);
+    }
 }

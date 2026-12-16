@@ -325,9 +325,9 @@ internal sealed partial class CatalogImportService
         var salePrice = decimal.Round(Math.Max(0m, remote.SalePrice ?? remote.ListPrice ?? 0m), 4, MidpointRounding.ToEven);
         var listPrice = decimal.Round(Math.Max(salePrice, Math.Max(0m, remote.ListPrice ?? salePrice)), 4, MidpointRounding.ToEven);
         var currency = NormalizeCurrency(remote.Currency);
-        var status = remote.Archived ? "INACTIVE" : "ACTIVE";
         var offer = db.ChannelOffers.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variant.Id)
             ?? await db.ChannelOffers.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variant.Id, cancellationToken);
+        var status = remote.Archived || offer is { Status: "INACTIVE" } && await SaleStatusScope.PausedByPanelAsync(db, tenantId, connectionId, variant.Id, cancellationToken) ? "INACTIVE" : "ACTIVE";
         var cardVatRate = offer is null && remote.VatRate is null ? await CardOrModelVatRateAsync(tenantId, variant.ProductId, variant.ModelCode, cancellationToken) : null;
         var (vatRate, vatUnknown) = CatalogOfferVatRate(remote.VatRate, offer?.VatRate, cardVatRate);
         var importPlatformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);

@@ -152,6 +152,33 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
         return await processor.ProcessAsync(TenantId, Connection.Id, MarketplaceJobTypes.ProductArchive, payload, "corr", CancellationToken.None, jobId);
     }
 
+    // A product pull of the store ("Fiyat ve Stokları Güncelle" and its like), reading the given list.
+    public async Task<JobExecutionResult> ImportAsync(IReadOnlyList<RemoteCatalogProduct> list, string payload)
+    {
+        Port.Catalog = list;
+        await using var db = fixture.CreateContext();
+        var processor = new MarketplaceJobProcessor(db, null!, new Contracts.ProductImportGoldenPostgreSqlTests.RefusingReferences(), Port, null!, null!, null!, null!, null!, null!, null!, Settings(globalWrites: true), Time);
+        var result = await processor.ProcessAsync(TenantId, Connection.Id, MarketplaceJobTypes.ProductSync, payload, $"pull-{Guid.NewGuid():N}", CancellationToken.None);
+        Port.Catalog = null;
+        return result;
+    }
+
+    // Publishes one card: the worker's send of a queued PRODUCT_CREATE, as the marketplace's adapter gets it (Port.Created).
+    public async Task<JobExecutionResult> PublishAsync(Guid productId, string payloadJson)
+    {
+        var (profileId, jobId) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        var payload = JsonSerializer.Serialize(new ProductPublicationJobPayload(jobId, productId, profileId, "SUBMIT", "H", payloadJson, null, null));
+        await using (var db = fixture.CreateContext())
+        {
+            db.ChannelListingProfiles.Add(new ChannelListingProfile { Id = profileId, TenantId = TenantId, ConnectionId = Connection.Id, ProductId = productId, Enabled = true, DesiredStatus = "LIVE", ActualStatus = "QUEUED", Version = 1 });
+            MarketplaceHub.Infrastructure.Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(TenantId, Connection.Id, MarketplaceJobTypes.ProductCreate, payload, $"create:{jobId:N}", "corr", Time.Now) { Id = jobId, EffectIdempotencyKey = $"create:{jobId:N}", TriggerType = "user", CreatedAt = Time.Now });
+            await db.SaveChangesAsync();
+        }
+        await using var run = fixture.CreateContext();
+        var processor = new MarketplaceJobProcessor(run, null!, null!, Port, null!, null!, null!, null!, null!, null!, null!, Settings(globalWrites: true), Time);
+        return await processor.ProcessAsync(TenantId, Connection.Id, MarketplaceJobTypes.ProductCreate, payload, "corr", CancellationToken.None, jobId);
+    }
+
     // Until the job ends: every "run me again" is waited out on the clock and, as the worker does, the job's status follows.
     public async Task<(JobExecutionResult Result, int Runs)> FinishAsync(Guid jobId, int maximumRuns = 200)
     {
@@ -193,6 +220,9 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
         // Whether an unclear call took effect all the same.
         public bool AppliesUnclear { get; set; }
         public Func<AdapterError?> ReadAnswer { get; set; } = () => null;
+        // The whole list a product pull reads; null: one product, asked by its code.
+        public IReadOnlyList<RemoteCatalogProduct>? Catalog { get; set; }
+        public List<string> Created { get; } = [];
 
         public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken)
         {
@@ -212,6 +242,7 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
         // PTT AVM's shape: a model under its barcode, its variants named by single colour and size values, the product's state on each.
         public Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken)
         {
+            if (Catalog is { } catalog) return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(catalog, null, false, catalog.Count, [])));
             Reads.Add(filter.Barcode!);
             if (ReadAnswer() is { } error) return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(error));
             var found = Models.Where(model => model.Value.Model == filter.Barcode).ToList();
@@ -225,7 +256,11 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
             return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(items, null, false, items.Count, [])));
         }
 
-        public Task<AdapterResult<RemoteOperationRef>> CreateAsync(AdapterContext context, ProductPublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> CreateAsync(AdapterContext context, ProductPublication publication, CancellationToken cancellationToken)
+        {
+            Created.Add(publication.PayloadJson);
+            return Task.FromResult(AdapterResult<RemoteOperationRef>.Success(new("t:1", "PRODUCT_UPSERT", DateTimeOffset.UtcNow)));
+        }
         public Task<AdapterResult<AdapterPageResult<RemoteProduct>>> ListAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<AdapterResult<RemoteOperationRef>> UpdateUnapprovedAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedContentAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();

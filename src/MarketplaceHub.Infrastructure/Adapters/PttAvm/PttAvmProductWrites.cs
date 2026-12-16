@@ -243,9 +243,20 @@ public static class PttAvmProductPayloadRules
 
     // Variants is null for a product without variants. A model family's variants each carry their barcode, their
     // colour and size (PTT AVM's attributes "Renk" and "Beden") and their stock; the price is the product's.
+    // KeepSaleState: the request leaves Active out, so a product the owner closed for sale from the panel stays closed (a field
+    // the upsert leaves out stays as it is). Set right before the send (SaleStatusScope.KeptSaleStateAsync), never queued.
     public sealed record ProductDraft(string Barcode, string Name, string LongDescription, string CategoryId, string ProductCode,
         decimal PriceWithVat, decimal VatRate, int Quantity, decimal Desi, IReadOnlyList<string> Images,
-        IReadOnlyList<VariantDraft>? Variants = null, string? Brand = null);
+        IReadOnlyList<VariantDraft>? Variants = null, string? Brand = null, bool KeepSaleState = false);
+
+    private const string KeepSaleStateKey = "keepSaleState";
+
+    public static string KeepSaleState(string payloadJson)
+    {
+        var payload = JsonNode.Parse(payloadJson)!.AsObject();
+        payload[KeepSaleStateKey] = true;
+        return payload.ToJsonString();
+    }
 
     // PriceDifference: VAT-inclusive, added to the product price (VariantV3.Price); 0 is left out of the request.
     public sealed record VariantDraft(string Barcode, string Color, string Size, int Quantity, decimal PriceDifference = 0m);
@@ -353,7 +364,8 @@ public static class PttAvmProductPayloadRules
             var hasVariants = root.TryGetProperty("variants", out var variantList);
             var variants = hasVariants && variantList.ValueKind == JsonValueKind.Array ? ReadVariants(variantList) : null;
             var draft = new ProductDraft(Text("barcode") ?? "", Text("name") ?? "", Text("longDescription") ?? "", Text("categoryId") ?? "", Text("productCode") ?? "",
-                Number("priceWithVat") ?? 0, Number("vatRate") ?? -1, (int)(Number("quantity") ?? -1), Number("desi") ?? 0, images, variants, string.IsNullOrEmpty(Text("brand")) ? null : Text("brand"));
+                Number("priceWithVat") ?? 0, Number("vatRate") ?? -1, (int)(Number("quantity") ?? -1), Number("desi") ?? 0, images, variants, string.IsNullOrEmpty(Text("brand")) ? null : Text("brand"),
+                root.TryGetProperty(KeepSaleStateKey, out var keep) && keep.ValueKind == JsonValueKind.True);
             error = draft switch
             {
                 _ when hasVariants
@@ -420,7 +432,7 @@ public static class PttAvmProductPayloadRules
     {
         var xml = new StringBuilder($"""<ept:ProductV3Request xmlns:ept="{PttAvmHttpClient.RequestsNamespace}">""");
         void Field(string name, string value) => xml.Append("<ept:").Append(name).Append('>').Append(SecurityElement.Escape(value)).Append("</ept:").Append(name).Append('>');
-        Field("Active", "true");
+        if (!draft.KeepSaleState) Field("Active", "true");
         Field("Barcode", draft.Barcode);
         // Brand is optional (WSDL: after BasketMaxQuantity, before CargoProfileId); left out when the panel has none.
         if (!string.IsNullOrWhiteSpace(draft.Brand)) Field("Brand", draft.Brand.Trim());

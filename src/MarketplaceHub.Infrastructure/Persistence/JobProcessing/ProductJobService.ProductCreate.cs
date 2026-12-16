@@ -189,9 +189,9 @@ internal sealed partial class ProductJobService
             JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
                 "Önceki dış yazmanın sonucu kesinleştirilemedi; tekrar gönderim engellendi."),
             cancellationToken, payload.PayloadHash);
-
         var effect = existingEffect ?? effectGuard.New(tenantId, MarketplaceJobTypes.ProductCreate, job.EffectIdempotencyKey);
-        var submitPayloadJson = shopifyPublishOnlyResend ? MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient.MarkPublishOnly(payload.PayloadJson) : payload.PayloadJson;
+        var submitPayloadJson = shopifyPublishOnlyResend ? MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient.MarkPublishOnly(payload.PayloadJson)
+            : await SaleStatusScope.KeptSaleStateAsync(db, tenantId, connectionId, payload.ProductId, platformCode, payload.PayloadJson, cancellationToken);
         var send = await effectGuard.SendAsync(effect, () =>
         {
             TrackRequest();

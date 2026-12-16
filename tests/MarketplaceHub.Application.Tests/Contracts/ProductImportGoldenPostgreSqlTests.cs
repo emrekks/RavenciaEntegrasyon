@@ -355,7 +355,7 @@ public sealed class ProductImportGoldenPostgreSqlTests(PostgreSqlTenantIsolation
         public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
-    private sealed class RefusingReferences : IReferenceDataPort
+    internal sealed class RefusingReferences : IReferenceDataPort
     {
         public Task<AdapterResult<AdapterPageResult<RemoteReferenceItem>>> ReadAsync(AdapterContext context, ReferenceResource resource, AdapterPageRequest page, CancellationToken cancellationToken) =>
             Task.FromResult(AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Failure(new AdapterError(AdapterErrorClass.NotSupported, "TEST_REFERENCES_REFUSED", "Referans okunmadı.", 400, null, null)));
