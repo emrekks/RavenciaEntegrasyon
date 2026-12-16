@@ -72,6 +72,32 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
     }
 
+    // The refusal was stored and its confirmation was lost: the run ends as a fault to be tried again, but the invoice is refused. The
+    // answer said "henüz gönderilmedi; otomatik olarak yeniden denenecek" of it.
+    [PostgreSqlFact]
+    public async Task ARefusalWhoseSaveWasNotConfirmed_IsToldAsStored_NotAsTriedAgain()
+    {
+        var (seed, jobId) = await SeedSubmitAsync("refusal-lost");
+        try
+        {
+            var provider = new StepProvider { OnSubmit = _ => Task.FromResult(AdapterResult<InvoiceSubmissionResult>.Failure(new(AdapterErrorClass.Validation, "EFATURAM_REQUEST_REJECTED", "refused", 400, null, null))) };
+            var losses = 0;
+            var hook = new CommandHook { AfterCommit = sql => { if (provider.SubmitCalls > 0 && sql.Contains("UPDATE billing.invoice_submission_attempts", StringComparison.Ordinal) && losses++ == 0) throw ConnectionLost(); } };
+            var outcome = await RequestRunAsync(seed, jobId, provider, hook, CancellationToken.None);
+
+            Assert.Equal((1, 1), (provider.SubmitCalls, losses));
+            Assert.Equal(new InlineInvoiceOutcome("FAILED", "Fatura oluşturulamadı; hiçbir fatura kesilmedi.", "EFATURAM_REQUEST_REJECTED"), outcome);
+            await using var db = fixture.CreateContext();
+            Assert.Equal(InvoiceStatus.Rejected, (await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).Status);
+            // The job's own record is what it was: it runs again and finds nothing to send.
+            Assert.Equal((JobStatus.RetryScheduled, InlineJobRunner.FaultCode), await db.IntegrationJobs.AsNoTracking().Where(item => item.Id == jobId).Select(item => new ValueTuple<JobStatus, string?>(item.Status, item.LastErrorCode)).SingleAsync());
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     private static AdapterError Forbidden => new(AdapterErrorClass.Authentication, "EFATURAM_OPERATION_FORBIDDEN", "E-Faturam hesabı bu işlem için yetkili değil.", 403, null, null);
 
     // "Sağlayıcıda Fatura Yok, Yeniden Gönder", then the resend it opens: the submission job of it.

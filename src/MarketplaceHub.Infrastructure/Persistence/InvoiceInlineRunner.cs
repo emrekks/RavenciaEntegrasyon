@@ -154,7 +154,11 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
                     .Where(item => item.TenantId == tenantId && item.InvoiceId == invoiceId).OrderByDescending(item => item.AttemptNumber)
                     .Select(item => item.Outcome).FirstOrDefaultAsync(CancellationToken.None) == "STARTED")
                 return OutcomeOpen(failure);
-            return failure is null ? Describe(invoice.Status, invoice.LastErrorCode, invoice.InvoiceNumber, invoice.ExternalReference) : NotIssued(failure, invoice.LastErrorCode);
+            // A step that is tried again says nothing about an invoice that is no longer Submitting: its refusal (or stop) was stored before the
+            // step failed, and that is what stands. One that ended for good names its reason itself.
+            return failure is null || failure.Kind == JobCompletionKind.Retry && invoice.Status != InvoiceStatus.Submitting
+                ? Describe(invoice.Status, invoice.LastErrorCode, invoice.InvoiceNumber, invoice.ExternalReference)
+                : NotIssued(failure, invoice.LastErrorCode);
         }
         catch (Exception exception)
         {
