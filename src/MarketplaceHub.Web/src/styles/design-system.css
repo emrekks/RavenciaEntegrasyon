@@ -6442,10 +6442,10 @@ html body .rr-opt-count:not(.is-loading) { display: inline-flex !important; }
 .app-shell.stitch-shell main :is(.rr-tbl, .rr-mxt, .jobs-reference-table, .mapping-saved-table table) thead th,
 .app-shell.stitch-shell :is(.rr-layer) .rr-tbl thead th,
 .app-shell.stitch-shell main .cs-workspace .cs-frow.is-head { background-color: var(--rv-color-surface-soft) !important; }
-@media (min-width: 761px) { .app-shell.stitch-shell main :is(.rr-tbl, .jobs-reference-table, .mapping-saved-table table) tbody tr:hover > td { background-color: var(--rv-hover, color-mix(in srgb, var(--rv-color-surface-soft) 55%, transparent)) !important; } }
+@media (min-width: 761px) { .app-shell.stitch-shell main :is(.rr-tbl, .jobs-reference-table, .mapping-saved-table table) tbody tr:hover > td:not(:where(.rr-vtab td)) { background-color: var(--rv-hover, color-mix(in srgb, var(--rv-color-surface-soft) 55%, transparent)) !important; } }
 /* Up to 1024 px the .rr-tbl rows are cards (a grid of cells with gaps): the hover colours the whole card, not each cell. */
 @media (max-width: 1024px) {
-  .app-shell.stitch-shell main .rr-tbl.rr-tbl tbody tr:hover { background-color: var(--rv-hover, color-mix(in srgb, var(--rv-color-surface-soft) 55%, transparent)); }
+  .app-shell.stitch-shell main .rr-tbl.rr-tbl tbody tr:hover:not(:where(.rr-vtab tr)) { background-color: var(--rv-hover, color-mix(in srgb, var(--rv-color-surface-soft) 55%, transparent)); }
   .app-shell.stitch-shell main .rr-tbl.rr-tbl tbody tr:hover > td { background-color: transparent !important; }
 }
 

@@ -11,7 +11,7 @@ import { type VariantCodeMenuProps } from './VariantCodeMenu'
 import { buildSequentialVariantCodes, buildVariantGenerationDefaults, variantCodeChangeConfirmText, type VariantCodeTarget } from '../variant-generation'
 import { formatColorOptionValue, mergeVariantOptionValues } from '../variant-option-matching'
 import { publicationAttributeSelectionsFor, publicationProductChecks, rowOptionValue, type PublicationReadinessDraft } from './publication-readiness'
-import { assignedColoursByPicture, coloursWithMixedPictures, variantOutgoingRefs, rowsSharingGallery, familyPictureOwners, pictureColourLabel } from './family-gallery-save'
+import { assignedColoursByPicture, coloursWithMixedPictures, variantOutgoingRefs, rowsSharingGallery, plannedCardIdOfNewRow, familyPictureOwners, pictureColourLabel } from './family-gallery-save'
 import { withLatestVariantLinks } from './publish-card-variants'
 import { pinSizeChartLast } from './size-chart-order'
 import { mediaPickerLabel, mediaPickerRefs } from './media-picker-order'
@@ -175,7 +175,13 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
   const variantCardIds = new Map((stripProduct?.variants ?? []).map(variant => [variant.id, variant.productId || stripProduct?.id || '']))
   const rowSize = (row: VariantDraft) => Object.entries(row.options).find(([name, value]) => isSizeOptionLabel(name) && value.trim())?.[1].trim() ?? ''
   const rowColour = (row: VariantDraft) => Object.entries(row.options).find(([name, value]) => isColorOptionName(name) && value.trim())?.[1].trim() ?? ''
-  const rowCardId = (row: VariantDraft) => variantCardIds.get(row.key) ?? `new:${rowColour(row).toLocaleLowerCase('tr-TR')}`
+  // A saved row keeps its card; a new row of an edited product goes where the save will put it (plannedCardIdOfNewRow: the
+  // opened card in a one-card family, the card holding its colour, else a new colour card).
+  const colourOfOptions = (options: Record<string, string>) => Object.entries(options).find(([name, value]) => isColorOptionName(name) && value.trim())?.[1].trim() ?? ''
+  const savedFamilyRows = (stripProduct?.variants ?? []).map(variant => ({ productId: variant.productId || stripProduct?.id || '', colour: colourOfOptions(variant.options ?? {}), deleting: !variantRows.some(row => row.key === variant.id) }))
+  const rowCardId = (row: VariantDraft) => variantCardIds.get(row.key) ?? (editProductId && familyGalleries
+    ? plannedCardIdOfNewRow({ openedProductId: editProductId, familyProductIds: familyGalleries.map(card => card.productId), savedRows: savedFamilyRows, colour: rowColour(row) })
+    : `new:${rowColour(row).toLocaleLowerCase('tr-TR')}`)
   const cardColours = new Map<string, string>()
   for (const row of variantRows) if (rowColour(row) && !cardColours.has(rowCardId(row))) cardColours.set(rowCardId(row), rowColour(row))
   const heldPictureKeys = new Set((familyGalleries ?? []).flatMap(card => [...card.mediaUrls, ...card.variantMediaUrls]).map(mediaImageKey))
@@ -191,8 +197,12 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
   const assignedColours = assignedColoursByPicture(variantRows.map(row => ({ colour: rowColour(row), refs: row.mediaRefs })))
   const chartRef = sizeChartUrl ? mediaStrip.find(ref => ref.startsWith('url|') && mediaImageKey(ref.slice(4)) === mediaImageKey(sizeChartUrl)) ?? `url|${sizeChartUrl}` : null
   const outgoingByRow = new Map(variantRows.map(row => [row.key, variantOutgoingRefs({ rowRefs: row.mediaRefs, rowCardId: rowCardId(row), rowColour: rowColour(row), strip: mediaStrip, owners: pictureOwners, assignedColours, chartRef })]))
+  // The pictures each row goes with, chart aside: a new row is judged by them (rowsSharingGallery).
+  const chartPictureKey = chartRef ? mediaImageKey(chartRef.slice(4)) : null
+  const pictureKeyOf = (ref: string) => ref.startsWith('file|') ? ref : mediaImageKey(ref.slice(4))
+  const outgoingPictureKeys = new Map(variantRows.map(row => [row.key, (outgoingByRow.get(row.key)?.refs ?? []).filter(ref => !chartPictureKey || pictureKeyOf(ref) !== chartPictureKey).map(pictureKeyOf)]))
   // The rows whose card gallery several colours share; "trimmed" when pictures assigned to other colours were left out of what the row goes with.
-  const sharedGalleryRows = new Map([...rowsSharingGallery(variantRows.map(row => ({ key: row.key, cardId: rowCardId(row), colour: rowColour(row) })), Boolean(familyGalleries))].map(key => {
+  const sharedGalleryRows = new Map([...rowsSharingGallery(variantRows.map(row => ({ key: row.key, cardId: rowCardId(row), colour: rowColour(row) })), Boolean(familyGalleries), outgoingPictureKeys)].map(key => {
     const row = variantRows.find(item => item.key === key)!
     const whole = variantOutgoingRefs({ rowRefs: [], rowCardId: rowCardId(row), rowColour: rowColour(row), strip: mediaStrip, owners: pictureOwners, assignedColours: new Map(), chartRef }).refs
     return [key, { trimmed: whole.length > (outgoingByRow.get(key)?.refs.length ?? 0) }] as const

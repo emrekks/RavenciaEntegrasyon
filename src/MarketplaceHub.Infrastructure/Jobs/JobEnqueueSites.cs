@@ -93,6 +93,8 @@ public static class JobEnqueueSites
         new("ProductJobService.ScheduleHepsiburadaLateReadAsync", "PRODUCT_APPROVAL_RECONCILE", 4, true, true, null, ReuseAnyWithKey),
         new("PriceStockService.QueueAutomaticPushAsync", "PRICE_INVENTORY_SYNC", 1, true, true, null, CallerChecked,
             "AutomaticSendMayRetire: keep the existing job, or retire its key."),
+        new("PriceStockService.QueueAutomaticPushAsync (a stock decrease)", "PRICE_INVENTORY_SYNC", 0, true, false, null, CallerChecked,
+            "As above; a waiting job of priority 1 that keeps the key is raised to 0 (StockDecreaseFirst.RaiseSameValuesAsync)."),
         new("WebhookIngestService.QueueHepsiburadaOrderReadsAsync", "HEPSIBURADA_ORDER_SYNC", 0, false, true, null, ReuseAnyWithKey),
         new("MarketplaceConnectionService.AddBootstrapJob", "TRENDYOL_ORDER_RECOVERY_SYNC", -1, false, false, null, CallerChecked,
             "The key prefix carries the connection version just bumped, so it is unique by construction."),
@@ -129,6 +131,8 @@ public static class JobEnqueueSites
             "A leased or due pending job on the scheduled or manual prefix is returned; Guid key."),
         new("StockProjectionOutbox.AddDispatchesAsync", "STOCK_PROJECTION_DISPATCH", 1, true, true, null, CallerChecked,
             "Existing keys of the tenant (any type, any status) and the change tracker."),
+        new("StockProjectionOutbox.AddDispatchesAsync (a stock decrease)", "STOCK_PROJECTION_DISPATCH", 0, true, false, null, CallerChecked,
+            "As above; the movement says whether it lowers the available stock (JobPriorityPolicy.ForStockSend)."),
         new("CatalogImportService.QueueProductImportRetryAsync", "PRODUCT_SYNC", 5, false, true, null, CallerChecked,
             "A job of the type with the try's key in any status; the key names the connection, the model and the attempt (ISLEYICI-1).")
     ];
