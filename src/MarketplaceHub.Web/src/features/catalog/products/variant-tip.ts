@@ -69,7 +69,10 @@ function place(anchor: HTMLElement, tip: HTMLElement) {
   const edge = 8, offset = 6
   const own = anchor.getBoundingClientRect()
   Object.assign(tip.style, { position: 'fixed', transform: 'none', right: 'auto', bottom: 'auto', maxHeight: 'none', margin: '0' })
-  const needed = tip.scrollHeight || 260
+  // scrollHeight leaves the borders out, and max-height of a border-box element counts them: without them a table that fits scrolls by their width.
+  const cs = getComputedStyle(tip)
+  const borders = cs.boxSizing === 'border-box' ? (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0) : 0
+  const needed = (tip.scrollHeight || 260) + borders
   const below = window.innerHeight - own.bottom - offset - edge
   const above = own.top - offset - edge
   const up = below < needed && above > below
