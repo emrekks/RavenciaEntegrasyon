@@ -408,6 +408,8 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
   kesilir; tamamı iade edildiyse kesilmez (sahibin uyarıyı onaylaması dışında); açık talepteki adetler faturaya girer; değişim iade sayılmaz.
 - **Faturalanmış siparişte iade** (`InvoiceReturnAdjustmentPolicy.cs` › `InvoiceReturnAdjustmentPolicy`): **kısmi iade** — fatura yerinde kalır, iletim
   sürer, ayrıca "İade Belgesi Gerekli" işi açılır; **tam iade** — fatura "Fatura Düzeltme Gerekli" olur ve iletim durur.
+  Ölçü faturanın tuttuğu adettir: fatura kesilmeden önce iade ya da iptal edilen adet faturada yoktur, sayılmaz (2 adetten 1'i iade edilip kalan 1'e kesilen
+  fatura geçerlidir; o 1 de iade edilirse tam iadedir) (`InvoiceReturnAdjustmentPolicy.cs` › `RemovedUnits`).
   Pazaryeri sonradan "fatura yok" derse kısmi iadede link yeniden gönderilir, "İade Belgesi Gerekli" kalır. Tamamen iade ya da
   iptal edilmiş siparişte ve E-Faturam'ın ya da alıcının reddettiği faturada link yeniden gönderilmez; fatura neyi beklediğini göstermeye
   devam eder (`InvoiceAdjustmentTracking.cs` › `LinkNoLongerDueAsync`; `OrderIngestionService.OrderInvoiceState.cs` › `MergeMarketplaceInvoiceState`).

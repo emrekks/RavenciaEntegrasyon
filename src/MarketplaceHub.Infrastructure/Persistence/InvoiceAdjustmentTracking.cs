@@ -62,7 +62,7 @@ internal static class InvoiceAdjustmentTracking
             IReadOnlyList<string> returnedTitles = [];
             decimal cancelledUnits = 0;
             if (!cancelled)
-                (scope, returnedTitles, cancelledUnits) = await ReturnScopeAsync(db, tenantId, invoice.Id, candidate.Id, cancellationToken);
+                (scope, returnedTitles, cancelledUnits) = await ReturnScopeAsync(db, invoice, cancellationToken);
             if (cancelled || scope == InvoiceReturnScope.Full)
             {
                 if (InvoiceStateMachine.CanTransition(invoice.Status, InvoiceStatus.AdjustmentRequired) && invoice.Status != InvoiceStatus.AdjustmentRequired)
@@ -89,7 +89,12 @@ internal static class InvoiceAdjustmentTracking
                 }
                 if (cancelled) continue;
             }
-            if (scope == InvoiceReturnScope.None) continue;
+            if (scope == InvoiceReturnScope.None)
+            {
+                // Nothing of the invoice came back (any more): a note an earlier scan left no longer holds.
+                await ResolveIssueAsync(db, tenantId, ReturnDocumentIssueKey(invoice.Id), now, cancellationToken);
+                continue;
+            }
             var what = cancelledUnits > 0
                 ? $"{returnedTitles.Count} ürün iptal ya da iade edildi ({cancelledUnits.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} adet iptal)"
                 : $"{returnedTitles.Count} ürünün iadesi kabul edildi";
@@ -119,14 +124,16 @@ internal static class InvoiceAdjustmentTracking
         invoice.Status == InvoiceStatus.Rejected
         || await db.Orders.AsNoTracking().AnyAsync(order => order.TenantId == invoice.TenantId && order.Id == invoice.OrderId
             && (order.DerivedStatus == "CANCELLED" || order.DerivedStatus == "CANCELED"), cancellationToken)
-        || (await ReturnScopeAsync(db, invoice.TenantId, invoice.Id, invoice.OrderId, cancellationToken)).Scope == InvoiceReturnScope.Full;
+        || (await ReturnScopeAsync(db, invoice, cancellationToken)).Scope == InvoiceReturnScope.Full;
 
     // How much of the invoice the order no longer sells, the affected products' names and the units cancelled after
     // issuing. Returned units are read as for an invoice not issued yet (InvoiceSaleReturns.ReturnedUnitsAsync: the
     // order and package lines' returned quantities, a returned package or order, and approved claims; an open claim does
-    // not count), and a line the marketplace cancelled in part after issuing counts its cancelled units (scan D-1).
-    private static async Task<(InvoiceReturnScope Scope, IReadOnlyList<string> Titles, decimal CancelledUnits)> ReturnScopeAsync(AppDbContext db, Guid tenantId, Guid invoiceId, Guid orderId, CancellationToken cancellationToken)
+    // not count), and a line the marketplace cancelled in part after issuing counts its cancelled units (scan D-1). Both
+    // count only as far as the invoice holds them (InvoiceReturnAdjustmentPolicy.RemovedUnits).
+    private static async Task<(InvoiceReturnScope Scope, IReadOnlyList<string> Titles, decimal CancelledUnits)> ReturnScopeAsync(AppDbContext db, Invoice invoice, CancellationToken cancellationToken)
     {
+        var (tenantId, invoiceId, orderId) = (invoice.TenantId, invoice.Id, invoice.OrderId);
         var returned = await InvoiceSaleReturns.ReturnedUnitsAsync(db, tenantId, orderId, cancellationToken);
         var invoiceLines = await db.InvoiceLines.AsNoTracking()
             .Where(line => line.TenantId == tenantId && line.InvoiceId == invoiceId)
@@ -147,7 +154,7 @@ internal static class InvoiceAdjustmentTracking
         {
             if (!orderLines.TryGetValue(lineId, out var orderLine)) continue;
             cancelledUnits += InvoiceReturnAdjustmentPolicy.CancelledAfterIssue(quantity, orderLine.OrderedQuantity, orderLine.CancelledQuantity);
-            var units = InvoiceReturnAdjustmentPolicy.RemovedUnits(quantity, orderLine.OrderedQuantity, orderLine.CancelledQuantity, returned.GetValueOrDefault(lineId));
+            var units = InvoiceReturnAdjustmentPolicy.RemovedUnits(quantity, orderLine.OrderedQuantity, orderLine.CancelledQuantity, returned.GetValueOrDefault(lineId), ofOnePackage: invoice.PackageId is not null);
             if (units > 0) removed[lineId] = units;
         }
         if (removed.Count == 0) return (InvoiceReturnScope.None, [], 0);

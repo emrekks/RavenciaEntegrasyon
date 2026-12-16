@@ -152,12 +152,16 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             AddDelivered(db, seed, delivered);
             db.OrderLines.AddRange(lines.Select(item => item.Line));
             db.InvoiceLines.AddRange(lines.Select((item, index) => NewInvoiceLine(seed, item.Line, index + 1)));
-            if (!lines.Any(item => item.Returned)) return;
-            var claim = new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = seed.Marketplace.Id, OrderId = seed.Order.Id, ExternalClaimId = $"claim-{Guid.NewGuid():N}", Status = ReturnClaimStatus.Approved, RawStatus = "Accepted", LastRemoteModifiedAt = fixture.Now, CreatedAt = fixture.Now, UpdatedAt = fixture.Now };
-            db.ReturnClaims.Add(claim);
-            db.ReturnLines.AddRange(lines.Where(item => item.Returned).Select(item => new ReturnLine { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ClaimId = claim.Id, OrderLineId = item.Line.Id, ExternalLineId = item.Line.ExternalLineId, Quantity = item.Line.OrderedQuantity, RawStatus = "Accepted" }));
+            if (lines.Any(item => item.Returned)) AddApprovedReturn(db, seed, [.. lines.Where(item => item.Returned).Select(item => (item.Line, item.Line.OrderedQuantity))]);
         });
         return delivered;
+    }
+
+    private void AddApprovedReturn(AppDbContext db, Seed seed, params (OrderLine Line, decimal Quantity)[] units)
+    {
+        var claim = new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = seed.Marketplace.Id, OrderId = seed.Order.Id, ExternalClaimId = $"claim-{Guid.NewGuid():N}", Status = ReturnClaimStatus.Approved, RawStatus = "Accepted", LastRemoteModifiedAt = fixture.Now, CreatedAt = fixture.Now, UpdatedAt = fixture.Now };
+        db.ReturnClaims.Add(claim);
+        db.ReturnLines.AddRange(units.Select(item => new ReturnLine { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ClaimId = claim.Id, OrderLineId = item.Line.Id, ExternalLineId = item.Line.ExternalLineId, Quantity = item.Quantity, RawStatus = "Accepted" }));
     }
 
     // The order as the marketplace answers it once the package holds no invoice, read and saved as an order job does.
