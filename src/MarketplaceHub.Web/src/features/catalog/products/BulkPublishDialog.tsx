@@ -161,7 +161,7 @@ export function BulkPublishDialog({ productIds, cardCount, connections, products
         <header><div><p className="eyebrow">Toplu İşlem</p><h2 id="bulk-publish-title">Platformlarda Yayınla<TitleHint label="Platformlarda Yayınla">Seçili ürün kartları seçtiğiniz pazar yerlerine gönderilir. Zaten yayında ya da işlemde olanlar atlanır.</TitleHint></h2><p>Seçili {cardCount.toLocaleString('tr-TR')} ürün kartı ({productIds.length.toLocaleString('tr-TR')} katalog kaydı) seçtiğiniz pazar yerlerine gönderilir.</p></div><button type="button" className="modal-close" onClick={close} disabled={running} aria-label="Yayın penceresini kapat"><UiIcon name="close" /></button></header>
         <div className="product-publish-popup-body"><div className="product-add-page product-publish-popup"><section className="product-publish-step" aria-label="Toplu ürün yayınlama"><div className="product-publish-layout"><div className="product-publish-main">
           {connections.length
-            ? <div className="publish-platform-grid" role="group" aria-label="Yayın platformları">{connections.map(connection => <BulkPublishPlatformCard key={connection.id} connection={connection} summary={summaries.get(connection.id) ?? null} modelTip={modelTips.get(connection.id) ?? null} readiness={checking ? null : readiness.byConnection.get(connection.id) ?? null} selected={connectionIds.includes(connection.id)} locked={locked} onToggle={() => toggle(connection.id)} onMappingsSaved={readiness.recheck} />)}</div>
+            ? <div className="publish-platform-grid" role="group" aria-label="Yayın platformları">{connections.map(connection => <BulkPublishPlatformCard key={connection.id} connection={connection} summary={summaries.get(connection.id) ?? null} modelTip={modelTips.get(connection.id) ?? null} readiness={checking ? null : readiness.byConnection.get(connection.id) ?? null} selected={connectionIds.includes(connection.id)} locked={locked} onToggle={() => toggle(connection.id)} onMappingsSaved={readiness.recheck} onCategorySaved={readiness.recheckAfterSave} />)}</div>
             : <div className="publish-connections-empty"><strong>Aktif Bağlantı Bulunamadı</strong><p>Yayınlama için önce Entegrasyonlar sayfasından aktif bir bağlantı oluşturun.</p></div>}
           {error && <div className="publish-platform-warning" role="alert"><UiIcon name="alert" /><div><strong>Yayın İşleri Oluşturulamadı</strong><p>{error}</p></div></div>}
           {missingVat > 0 && !result && <div className="bulk-publish-vat" role="note">
@@ -217,7 +217,7 @@ function warningRows(readiness: BulkConnectionReadiness | null) {
 
 const shownBlockedProducts = 6
 
-function BulkPublishPlatformCard({ connection, summary, modelTip, readiness, selected, locked, onToggle, onMappingsSaved }: {
+function BulkPublishPlatformCard({ connection, summary, modelTip, readiness, selected, locked, onToggle, onMappingsSaved, onCategorySaved }: {
   connection: MarketplaceConnection
   summary: BulkPublishStatusSummary | null
   modelTip: BulkPublishModelTooltip | null
@@ -227,6 +227,7 @@ function BulkPublishPlatformCard({ connection, summary, modelTip, readiness, sel
   locked: boolean
   onToggle: () => void
   onMappingsSaved: () => void
+  onCategorySaved: () => void
 }) {
   const logo = platformLogoSource(connection.platformCode)
   const platformName = bulkPublishPlatformName(connection.platformCode)
@@ -247,7 +248,8 @@ function BulkPublishPlatformCard({ connection, summary, modelTip, readiness, sel
   // not read, else the record itself (its fields are fixed in the editor); an optional warning opens its value mappings
   // or the attribute mappings page.
   const entryFix = (entry: BulkConnectionReadiness['entries'][number]): { href?: string; onRun?: () => void } =>
-    entry.categoryMapping && entry.categoryId ? { onRun: () => setCategoryToMap({ id: entry.categoryId!, name: entry.categoryName || 'Ürün' }) }
+    entry.fetchingList ? {}
+      : entry.categoryMapping && entry.categoryId ? { onRun: () => setCategoryToMap({ id: entry.categoryId!, name: entry.categoryName || 'Ürün' }) }
       : entry.fixes.length && entry.categoryScope ? { onRun: () => setFixScope(entry.categoryScope!) }
         : entry.checkFailed ? { onRun: onMappingsSaved }
           : { href: `/products/${entry.productId}` }
@@ -273,7 +275,7 @@ function BulkPublishPlatformCard({ connection, summary, modelTip, readiness, sel
           ? <PublishIssueBadge id={`${statusId}-issues`} label={`${format(blocked.length)}/${format(checkedCount)} üründe zorunlu eksik`} requiredCount={blocked.length} {...optionalBadgeProps} heading="Zorunlu Eksiği Olan Ürünler" rows={blocked.slice(0, shownBlockedProducts).map(entry => ({ key: entry.productId, title: entry.title, ...entryFix(entry), detail: `${entry.issues[0].attribute}: ${entry.issues[0].detail}${entry.issues.length > 1 ? ` (+${entry.issues.length - 1})` : ''}` }))} moreText={blocked.length > shownBlockedProducts ? `ve ${format(blocked.length - shownBlockedProducts)} ürün daha` : undefined} />
           : <>{summary ? <BulkPublishStatusPill summary={summary} modelTip={modelTip} platformName={storeName} tipId={`${statusId}-models`} /> : '—'}{warnings.length > 0 && !allLive && <PublishIssueBadge id={`${statusId}-warnings`} label={`${format(warnings.length)} uyarı`} heading="" rows={[]} {...optionalBadgeProps} />}</>}</dd>{!settling && detail && <small>{detail}</small>}</div>
     </dl>
-    {categoryToMap && <CategoryMappingDialog connectionId={connection.id} platformName={storeName} categoryId={categoryToMap.id} categoryName={categoryToMap.name} onClose={() => setCategoryToMap(null)} onSaved={() => onMappingsSaved()} />}
+    {categoryToMap && <CategoryMappingDialog connectionId={connection.id} platformName={storeName} categoryId={categoryToMap.id} categoryName={categoryToMap.name} onClose={() => setCategoryToMap(null)} onSaved={() => onCategorySaved()} />}
     {openGroup && <MissingValueMappingDialog connectionId={connection.id} platformName={storeName} categoryScope={openGroup.categoryScope} fixes={openGroup.fixes} onClose={() => setFixScope(null)} onSaved={() => onMappingsSaved()} />}
   </article>
 }
