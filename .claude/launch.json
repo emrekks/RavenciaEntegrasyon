@@ -2,10 +2,15 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "panel",
+      "url": "https://panel.ravencia.com"
+    },
+    {
       "name": "web",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "src/MarketplaceHub.Web", "run", "dev"],
-      "port": 5173
+      "runtimeArgs": ["--prefix", "src/MarketplaceHub.Web", "run", "dev", "--", "--port", "5183", "--strictPort"],
+      "port": 5183,
+      "autoPort": false
     },
     {
       "name": "api",
