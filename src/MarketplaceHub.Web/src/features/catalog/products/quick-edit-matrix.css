@@ -57,6 +57,9 @@
    (--pc-min, from their widest content) and sit side by side as far as they fit, at most --pc-max; one card fills the width. */
 :is(main .rr.rr-products, .rr-layer) .rr-pc { display: grid; gap: 10px; min-width: 0; }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-pills { display: grid; gap: 8px; min-width: 0; }
+/* On a computer the colours that do not fit one line go to the next (none hidden); on a phone the line slides sideways, like the sizes. */
+@media (min-width: 761px) { :is(main .rr.rr-products, .rr-layer) .rr-pc-chips-color { flex-wrap: wrap; overflow-x: visible; } }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-chips { display: flex; gap: 8px; min-width: 0; padding: 1px 0; overflow-x: auto; overscroll-behavior: auto; scrollbar-width: none; }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-chips::-webkit-scrollbar { display: none; }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-chip { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; height: 32px; padding: 0 14px; color: var(--rr-ink); background: var(--rr-surface);

@@ -138,9 +138,15 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
     '--pc-min': `${layout.min}px`, '--pc-max': layout.max, '--pc-cols': layout.cols, '--pc-t': `${measured.title}px`
   } as CSSProperties}>
     <div className="rr-pc-picker">{head}</div>
-    <div className="rr-pc-chips">
-      <Pill state={selection.all} label="Tüm varyantları seç" onChange={selection.tickAll}>Tümünü Seç</Pill>
-      {sizes.map(size => <Pill key={size} state={selection.head('size', size)} label={`${size} bedenindeki tüm varyantları seç`} onChange={checked => selection.tickHead('size', size, checked)}>{size}</Pill>)}
+    <div className="rr-pc-pills">
+      {rows.length > 1 && <div className="rr-pc-chips rr-pc-chips-color">
+        <Pill state={selection.all} label="Tüm varyantları seç" onChange={selection.tickAll}>Tümünü Seç</Pill>
+        {rows.map(row => <Pill key={row.key} state={selection.head('color', row.key)} label={`${row.label} rengindeki tüm varyantları seç`} onChange={checked => selection.tickHead('color', row.key, checked)}>{row.label}</Pill>)}
+      </div>}
+      <div className="rr-pc-chips">
+        {rows.length <= 1 && <Pill state={selection.all} label="Tüm varyantları seç" onChange={selection.tickAll}>Tümünü Seç</Pill>}
+        {sizes.map(size => <Pill key={size} state={selection.head('size', size)} label={`${size} bedenindeki tüm varyantları seç`} onChange={checked => selection.tickHead('size', size, checked)}>{size}</Pill>)}
+      </div>
     </div>
     <div className="rr-pc-grid" ref={list} role="region" aria-label={caption}>
       {rows.map(row => <div className="rr-pc-card" key={row.key} role="group" aria-label={row.label}>
@@ -171,7 +177,7 @@ function BarcodeLine({ value }: { value: string | null | undefined }) {
   return <small className={`rr-pc-bc${value ? '' : ' rr-pc-bc-none'}`} title={value ? `Barkod: ${value}` : undefined}>{value || 'Barkod Yok'}</small>
 }
 
-// A pill of the one line under the picker: ticks (or, half ticked, ticks the rest of) a size's variants in every colour.
+// A pill of the lines under the picker (colours above, sizes below; one line when the model has one colour): ticks (or, half ticked, ticks the rest of) a colour's variants in every size, or a size's in every colour, exactly as the box in a card's head does.
 function Pill({ state, label, onChange, children }: { state: HeadState; label: string; onChange: (checked: boolean) => void; children: ReactNode }) {
   return <label className="rr-pc-chip">
     <input ref={element => { if (element) element.indeterminate = state === 'mixed' }} type="checkbox" checked={state === 'on'} aria-label={label} onChange={event => onChange(event.currentTarget.checked)} />

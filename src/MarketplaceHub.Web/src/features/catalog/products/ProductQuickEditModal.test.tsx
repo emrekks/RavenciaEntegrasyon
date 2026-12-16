@@ -37,7 +37,10 @@ async function render(products: Product[] = [product]) {
   })
 }
 
-const groupBox = (color: string) => document.body.querySelector<HTMLInputElement>(`input[aria-label="${color} rengindeki tüm varyantları seç"]`)!
+// The tick in a card's head, and the pill of the same colour in the line of pills above the cards (both named by the colour).
+const groupBox = (color: string) => document.body.querySelector<HTMLInputElement>(`.rr-pc-card input[aria-label="${color} rengindeki tüm varyantları seç"]`)!
+const colorPill = (color: string) => document.body.querySelector<HTMLInputElement>(`.rr-pc-chips-color input[aria-label="${color} rengindeki tüm varyantları seç"]`)!
+const stateOf = (box: HTMLInputElement) => box.checked ? 'on' : box.indeterminate ? 'mixed' : 'off'
 const note = () => document.body.querySelector('.rr-note')?.textContent ?? ''
 async function click(element: HTMLElement) { await act(async () => { element.click() }) }
 const valueTrigger = () => document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!
@@ -182,11 +185,54 @@ describe('ProductQuickEditModal variant selection', () => {
     expect(document.body.querySelectorAll('.rr-pc-row input.rr-mx-in')).toHaveLength(3)
   })
 
-  it('a line of pills under the picker holds Tümünü Seç and one pill per size', async () => {
+  it('two lines of pills under the picker: Tümünü Seç and one pill per colour above, one pill per size below', async () => {
     await render()
-    const chips = Array.from(document.body.querySelectorAll('.rr-pc-chips .rr-pc-chip'))
-    expect(chips.map(item => item.textContent)).toEqual(['Tümünü Seç', 'S', 'XL'])
-    expect(chips.every(item => item.querySelectorAll('input[type="checkbox"]').length === 1)).toBe(true)
+    const lines = Array.from(document.body.querySelectorAll('.rr-pc-pills .rr-pc-chips')).map(line => Array.from(line.querySelectorAll('.rr-pc-chip')).map(item => item.textContent))
+    expect(lines).toEqual([['Tümünü Seç', 'Bej', 'Siyah'], ['S', 'XL']])
+    expect(document.body.querySelectorAll('.rr-pc-chips .rr-pc-chip input[type="checkbox"]')).toHaveLength(5)
+  })
+
+  it('a model with one colour has one line of pills, Tümünü Seç among the sizes', async () => {
+    await render([{ ...product, variants: product.variants.filter(item => item.options?.Renk === 'Bej') }])
+    expect(document.body.querySelector('.rr-pc-chips-color')).toBeNull()
+    expect(Array.from(document.body.querySelectorAll('.rr-pc-chips .rr-pc-chip')).map(item => item.textContent)).toEqual(['Tümünü Seç', 'S', 'XL'])
+  })
+
+  it('a colour pill is the tick in that colour\'s card head: same state, same result, half ticked and all', async () => {
+    await render()
+    expect(['Bej', 'Siyah'].map(color => [stateOf(colorPill(color)), stateOf(groupBox(color))])).toEqual([['off', 'off'], ['off', 'off']])
+    await click(colorPill('Bej'))
+    expect(stateOf(groupBox('Bej'))).toBe('on')
+    expect(document.body.querySelectorAll('.rr-pc-row.rr-on')).toHaveLength(2)
+    // One variant of Siyah by hand: the pill and the head tick are half ticked together.
+    await click(document.body.querySelectorAll<HTMLInputElement>('.rr-pc-card')[1].querySelector('.rr-pc-row input.rr-pc-tick')!)
+    expect([stateOf(colorPill('Siyah')), stateOf(groupBox('Siyah'))]).toEqual(['mixed', 'mixed'])
+    await click(groupBox('Siyah'))
+    expect([stateOf(colorPill('Siyah')), stateOf(groupBox('Siyah'))]).toEqual(['on', 'on'])
+    await click(colorPill('Bej'))
+    expect([stateOf(colorPill('Bej')), stateOf(groupBox('Bej'))]).toEqual(['off', 'off'])
+  })
+
+  it('a colour pill and a size pill together take only where they meet, and a ticked head shows on the pill', async () => {
+    await render()
+    const sizePill = (size: string) => document.body.querySelector<HTMLInputElement>(`.rr-pc-chips:not(.rr-pc-chips-color) input[aria-label="${size} bedenindeki tüm varyantları seç"]`)!
+    await click(colorPill('Siyah'))
+    await click(sizePill('XL'))
+    expect(Array.from(document.body.querySelectorAll('.rr-pc-row.rr-on input[type="checkbox"]')).map(item => item.getAttribute('aria-label'))).toEqual(['Siyah · XL varyantını seç'])
+    await click(groupBox('Bej'))
+    expect(stateOf(colorPill('Bej'))).toBe('on')
+    expect(Array.from(document.body.querySelectorAll('.rr-pc-row.rr-on input[type="checkbox"]')).map(item => item.getAttribute('aria-label'))).toEqual(['Bej · XL varyantını seç', 'Siyah · XL varyantını seç'])
+    expect(errors).toEqual([])
+  })
+
+  it('a draft typed in a box stays when a colour pill is ticked or unticked', async () => {
+    await render()
+    const box = () => document.body.querySelector<HTMLInputElement>('.rr-pc-row input.rr-mx-in')!
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), '77'); box().dispatchEvent(new Event('input', { bubbles: true })) })
+    expect(box().value).toBe('77')
+    await click(colorPill('Siyah'))
+    await click(colorPill('Siyah'))
+    expect(box().value).toBe('77')
   })
 
   it('a row ticks its variant and turns purple', async () => {
