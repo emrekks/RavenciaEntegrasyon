@@ -89,6 +89,17 @@ internal static class AcceptedReturnPolicy
     public static bool LineCounts(ReturnClaimStatus claimStatus, string? lineRawStatus) =>
         ReturnDecisionLinePolicy.StockDispositionAllowed(claimStatus, lineRawStatus);
 
+    /// <summary>
+    /// Whether it cannot be told if a claim line takes its units back (16 Dec 2026): its own status word, or that of a decided claim when the
+    /// line has none, is not one the panel knows. LineCounts answers no for it; that is not "not returned". An open claim's raw word may be
+    /// the panel's own (RECEIVED_BY_SELLER, PARTIAL_LINE_DECISION_PENDING): an open claim in a foreign word is Unknown itself.
+    /// </summary>
+    public static bool LineUnreadable(ReturnClaimStatus claimStatus, string? claimRawStatus, string? lineRawStatus) =>
+        string.IsNullOrWhiteSpace(lineRawStatus)
+            ? claimStatus == ReturnClaimStatus.Unknown
+                || claimStatus is ReturnClaimStatus.Approved or ReturnClaimStatus.Rejected or ReturnClaimStatus.Completed && MarketplaceReturnStatus.Canonicalize(claimRawStatus) == ReturnClaimStatus.Unknown
+            : MarketplaceReturnStatus.Canonicalize(lineRawStatus) == ReturnClaimStatus.Unknown;
+
     /// <summary>LineCounts as a database condition.</summary>
     // A line without a status follows its claim; a status with a letter outside ASCII is unknown and counts nothing.
     public static readonly Expression<Func<ClaimLine, bool>> LineCountsInDatabase = row =>

@@ -306,6 +306,186 @@ public sealed class HepsiburadaExchangeInvoiceResendPostgreSqlTests(PostgreSqlTe
         }
     }
 
+    // 16 Dec 2026: a re-send whose answer was lost is sent again by the job's own retry, without a STARTED record in front of it. It is
+    // the very same request (package, link, number, hash), so Hepsiburada gets nothing new; the invoice and its delivery stay as they
+    // are, and the note ends resolved. A refusal is final (ARefusedResendLeavesANote).
+    [PostgreSqlTheory]
+    [InlineData("http-500")]
+    [InlineData("timeout")]
+    [InlineData("worker-killed")]
+    public async Task AResendWithoutAnAnswerIsRetriedWithTheSameRequest(string lost)
+    {
+        var seed = NewSeed($"exch-{lost}", ReturnClaimStatus.Approved, "Accepted", ReturnCustomerRequestPolicy.Change);
+        await SeedAsync(seed);
+        try
+        {
+            var jobId = await QueueResendAsync(seed);
+            using var killed = new CancellationTokenSource();
+            var first = new FakeMarketplace
+            {
+                Error = lost == "http-500"
+                    ? new AdapterError(AdapterErrorClass.Remote5xx, "HEPSIBURADA_REMOTE_ERROR", "Hepsiburada 500", 500, null, null)
+                    : HepsiburadaHttpClient.Transport.Timeout(),
+                Killed = lost == "worker-killed" ? killed : null
+            };
+            await RunLikeTheWorkerAsync(seed, jobId, first, killed.Token);
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(JobStatus.RetryScheduled, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId)).Status);
+
+            var second = new FakeMarketplace();
+            await RunLikeTheWorkerAsync(seed, jobId, second, CancellationToken.None);
+
+            var before = Assert.Single(first.Deliveries).Command;
+            Assert.Equal(before, Assert.Single(second.Deliveries).Command);
+            await using var verification = fixture.CreateContext();
+            Assert.Equal(JobStatus.Succeeded, (await verification.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id)).Status);
+            var invoice = await verification.Invoices.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id);
+            var delivery = await verification.MarketplaceDeliveryStates.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id);
+            Assert.Equal((InvoiceStatus.Completed, 1L, "CONFIRMED", 1L), (invoice.Status, invoice.Version, delivery.Status, delivery.Version));
+            var note = await verification.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id && x.DedupeKey == ExchangeInvoiceResendPolicy.IssueKey(seed.Claim.Id));
+            Assert.Equal((ExchangeInvoiceResendPolicy.ResentCode, IssueStatus.Resolved), (note.Code, note.Status));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // 16 Dec 2026: the invoice scan closed a re-send Hepsiburada refused (or never answered) as "Fatura pazaryerine başka bir işle iletildi
+    // ve doğrulandı": the package is CONFIRMED before the re-send exists, so that says nothing about it. The stopped job and its note
+    // stay until the owner acts: no scan closes it, no claim read queues another, the bell rings once, and his retry settles both.
+    [PostgreSqlTheory]
+    [InlineData(JobStatus.Blocked)]
+    [InlineData(JobStatus.Dead)]
+    public async Task AFailedResendStaysOpenUntilItIsSentAgain(JobStatus stopped)
+    {
+        var seed = NewSeed($"exch-open-{stopped}", ReturnClaimStatus.Approved, "Accepted", ReturnCustomerRequestPolicy.Change);
+        await SeedAsync(seed);
+        try
+        {
+            var jobId = await QueueResendAsync(seed);
+            if (stopped == JobStatus.Dead)
+                await using (var db = fixture.CreateContext())
+                    await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(set => set.SetProperty(x => x.MaxAttempts, 1));
+            var error = stopped == JobStatus.Dead
+                ? new AdapterError(AdapterErrorClass.Remote5xx, "HEPSIBURADA_REMOTE_ERROR", "Hepsiburada 500", 500, null, null)
+                : new AdapterError(AdapterErrorClass.BusinessConflict, "HEPSIBURADA_CONFLICT", "Hepsiburada isteği reddetti.", 409, null, null);
+            await RunLikeTheWorkerAsync(seed, jobId, new FakeMarketplace { Error = error }, CancellationToken.None);
+            var (job, note) = await StoredAsync(seed, jobId);
+            Assert.Equal((stopped, error.Code), (job.Status, job.LastErrorCode));
+            Assert.Equal((ExchangeInvoiceResendPolicy.FailedCode, IssueStatus.Open, 1), (note.Code, note.Status, note.OccurrenceCount));
+
+            for (var pass = 0; pass < 2; pass++)
+            {
+                await ScanAsync(seed);
+                await using var db = fixture.CreateContext();
+                var claim = await db.ReturnClaims.SingleAsync(x => x.Id == seed.Claim.Id);
+                Assert.False(await HepsiburadaExchangeInvoiceResend.QueueAsync(db, seed.Tenant.Id, claim, true, true, fixture.Now, CancellationToken.None));
+                // A block rings once it stood for a day, a given-up job at once.
+                await JobFailureAlerts.RaiseAsync(db, fixture.TimeProvider.GetUtcNow() + JobFailureAlertPolicy.BlockedFor + TimeSpan.FromMinutes(5 + pass), TimeSpan.FromDays(2), CancellationToken.None);
+            }
+            var (jobAfter, noteAfter) = await StoredAsync(seed, jobId);
+            Assert.Equal((stopped, job.LastErrorCode, job.LastErrorSummary, job.Version), (jobAfter.Status, jobAfter.LastErrorCode, jobAfter.LastErrorSummary, jobAfter.Version));
+            Assert.Equal((note.Code, note.Status, note.Summary, note.OccurrenceCount), (noteAfter.Code, noteAfter.Status, noteAfter.Summary, noteAfter.OccurrenceCount));
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.Equal([jobId], await OpenJobFailures.Query(db, seed.Tenant.Id).Select(x => x.Id).ToArrayAsync());
+                Assert.Equal(1, await db.PanelNotifications.CountAsync(x => x.TenantId == seed.Tenant.Id));
+                Assert.True((await new JobOperationsService(db, fixture.TimeProvider).RetryAsync(seed.Tenant.Id, jobId, CancellationToken.None)).Succeeded);
+            }
+
+            await RunLikeTheWorkerAsync(seed, jobId, new FakeMarketplace(), CancellationToken.None);
+            await ScanAsync(seed);
+            (job, note) = await StoredAsync(seed, jobId);
+            Assert.Equal((JobStatus.Succeeded, ExchangeInvoiceResendPolicy.ResentCode, IssueStatus.Resolved), (job.Status, note.Code, note.Status));
+            await using (var db = fixture.CreateContext())
+                Assert.Empty(await OpenJobFailures.Query(db, seed.Tenant.Id).ToListAsync());
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // Only the re-send is left out: a stopped delivery job of the same invoice and package, whatever its key, closes as before.
+    [PostgreSqlTheory]
+    [InlineData("INVOICE_MARKETPLACE_DELIVERY:{0}:{1}:recovery:3:1", JobStatus.Blocked)]
+    [InlineData("INVOICE_MARKETPLACE_DELIVERY:{0}:{1}:recovery:3:1", JobStatus.Dead)]
+    [InlineData("one-time-invoice-delivery:{0}:{1}", JobStatus.ManualReview)]
+    public async Task AStoppedDeliveryJobOfTheConfirmedPackageIsStillClosed(string key, JobStatus stopped)
+    {
+        var seed = NewSeed($"exch-real-{stopped}", ReturnClaimStatus.Approved, "Accepted", ReturnCustomerRequestPolicy.Change);
+        await SeedAsync(seed);
+        try
+        {
+            var jobId = await QueueResendAsync(seed);
+            await using (var db = fixture.CreateContext())
+                await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(set => set
+                    .SetProperty(x => x.JobDedupKey, string.Format(System.Globalization.CultureInfo.InvariantCulture, key, seed.Invoice.Id, seed.Package.Id))
+                    .SetProperty(x => x.PayloadJson, JsonSerializer.Serialize(new { invoiceId = seed.Invoice.Id, packageId = seed.Package.Id }))
+                    .SetProperty(x => x.Status, stopped)
+                    .SetProperty(x => x.LastErrorCode, "DELIVERY_RESULT_UNKNOWN")
+                    .SetProperty(x => x.CompletedAt, fixture.Now));
+
+            await ScanAsync(seed);
+
+            await using var verification = fixture.CreateContext();
+            var job = await verification.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId);
+            Assert.Equal((JobStatus.Cancelled, InvoiceDeliveryRecoveryRules.DeliverySettledElsewhereCode), (job.Status, job.LastErrorCode));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    private async Task<Guid> QueueResendAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        var claim = await db.ReturnClaims.SingleAsync(x => x.Id == seed.Claim.Id);
+        Assert.True(await HepsiburadaExchangeInvoiceResend.QueueAsync(db, seed.Tenant.Id, claim, true, true, fixture.Now.AddMinutes(-1), CancellationToken.None));
+        await db.SaveChangesAsync();
+        return (await db.IntegrationJobs.SingleAsync(x => x.TenantId == seed.Tenant.Id)).Id;
+    }
+
+    private async Task ScanAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        Assert.True((await NewProcessor(db, new FakeMarketplace(), writes: true).ProcessAsync(seed.Tenant.Id, null, InvoicingJobTypes.InvoiceDueScan, "{}", "exch-scan", CancellationToken.None)).Succeeded);
+    }
+
+    private async Task<(IntegrationJob Job, OperationalIssue Note)> StoredAsync(Seed seed, Guid jobId)
+    {
+        await using var db = fixture.CreateContext();
+        return (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId),
+            await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id && x.DedupeKey == ExchangeInvoiceResendPolicy.IssueKey(seed.Claim.Id)));
+    }
+
+    // One leased run, its outcome recorded; a killed worker records none and its lease runs out.
+    private async Task RunLikeTheWorkerAsync(Seed seed, Guid jobId, FakeMarketplace marketplace, CancellationToken cancellationToken)
+    {
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(set => set.SetProperty(x => x.AvailableAt, fixture.TimeProvider.GetUtcNow().AddSeconds(-1)));
+        LeasedJob leased;
+        await using (var db = fixture.CreateContext())
+            leased = await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, onlyJobId: jobId)
+                ?? throw new InvalidOperationException("The re-send was not leased.");
+        try
+        {
+            JobExecutionResult result;
+            await using (var db = fixture.CreateContext())
+                result = await NewProcessor(db, marketplace, writes: true).ProcessAsync(seed.Tenant.Id, leased.ConnectionId, leased.JobType, leased.PayloadJson, leased.CorrelationId, cancellationToken);
+            await using (var db = fixture.CreateContext())
+                Assert.True(await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider).CompleteAsync(jobId, leased.LeaseToken, result, CancellationToken.None));
+        }
+        catch (OperationCanceledException)
+        {
+            await using var db = fixture.CreateContext();
+            await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(set => set.SetProperty(x => x.LeaseExpiresAt, fixture.TimeProvider.GetUtcNow().AddSeconds(-1)));
+            await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider).ReapExpiredAsync(CancellationToken.None);
+        }
+    }
+
     private InvoicingJobProcessor NewProcessor(AppDbContext db, IInvoiceMarketplacePort marketplace, bool writes) =>
         InvoicingJobProcessorGraph.Create(db, null!, marketplace, null!, fixture.TimeProvider,
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -519,10 +699,14 @@ public sealed class HepsiburadaExchangeInvoiceResendPostgreSqlTests(PostgreSqlTe
     {
         public List<(AdapterContext Context, InvoiceDeliveryCommand Command)> Deliveries { get; } = [];
         public AdapterError? Error { get; init; }
+        // The worker dies once the request left.
+        public CancellationTokenSource? Killed { get; init; }
 
         public Task<AdapterResult<InvoiceDeliveryResult>> DeliverAsync(AdapterContext context, InvoiceDeliveryCommand command, CancellationToken cancellationToken)
         {
             Deliveries.Add((context, command));
+            Killed?.Cancel();
+            cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(Error is null
                 ? AdapterResult<InvoiceDeliveryResult>.Success(new(command.ExternalPackageId, "INVOICED"))
                 : AdapterResult<InvoiceDeliveryResult>.Failure(Error));

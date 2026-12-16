@@ -167,6 +167,9 @@ public static class InvoiceProblemNoticePolicy
 
     public sealed record Closing(string Title, string Text, string Severity);
 
+    /// <summary>The order is no longer returned or cancelled as a whole: the invoice is valid and needs no adjustment (16 Dec 2026).</summary>
+    public static readonly Closing AdjustmentLifted = new(ResolvedTitle, "Siparişin tamamı artık iade ya da iptal değil; fatura geçerli, iptal gerekmiyor.", PanelNotificationSeverities.Success);
+
     /// <summary>Whether a stored save proves the state no longer holds (the notice may be closed), and what it says then.</summary>
     public static Closing? Resolution(State state, InvoiceStatus status, string? lastErrorCode, bool becameIssued)
     {

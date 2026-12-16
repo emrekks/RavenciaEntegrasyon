@@ -33,6 +33,12 @@ internal static class InvoiceAdjustmentTracking
     public static async Task<int> FlagAdjustmentsAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var returnedStatuses = DashboardRevenuePolicy.ReturnedStatuses;
+        // A withdrawn return leaves no trace on the order (its claim is deleted): the invoices with an open note are looked at all the same.
+        var noted = (await db.OperationalIssues.AsNoTracking()
+                .Where(issue => issue.TenantId == tenantId && issue.Status != IssueStatus.Resolved
+                    && (issue.Code == AdjustmentRequiredCode || issue.Code == InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode))
+                .Select(issue => issue.DedupeKey).ToListAsync(cancellationToken))
+            .Select(key => Guid.TryParseExact(key[(key.LastIndexOf(':') + 1)..], "N", out var id) ? id : Guid.Empty).ToArray();
         var candidates = await (from invoice in db.Invoices
                                 join order in db.Orders on new { invoice.TenantId, Id = invoice.OrderId } equals new { order.TenantId, order.Id }
                                 where invoice.TenantId == tenantId
@@ -42,7 +48,7 @@ internal static class InvoiceAdjustmentTracking
                                     && (invoice.Status == InvoiceStatus.Accepted || invoice.Status == InvoiceStatus.MarketplacePending
                                         || invoice.Status == InvoiceStatus.MarketplaceFailed || invoice.Status == InvoiceStatus.Completed
                                         || invoice.Status == InvoiceStatus.ManualReview)
-                                    && (order.DerivedStatus == "CANCELLED" || order.DerivedStatus == "CANCELED"
+                                    && (order.DerivedStatus == "CANCELLED" || order.DerivedStatus == "CANCELED" || noted.Contains(invoice.Id)
                                         || returnedStatuses.Contains(order.DerivedStatus)
                                         || db.ReturnClaims.Any(claim => claim.TenantId == tenantId && claim.OrderId == order.Id && claim.Status != ReturnClaimStatus.Cancelled)
                                         // D-1: a line cancelled in part or returned on the marketplace (no claim needed), or a
@@ -51,19 +57,15 @@ internal static class InvoiceAdjustmentTracking
                                         || db.ShipmentPackages.Any(package => package.TenantId == tenantId && package.OrderId == order.Id && package.Status == ShipmentPackageStatus.Returned)
                                         || db.PackageLineAllocations.Any(allocation => allocation.TenantId == tenantId && allocation.ReturnedQuantity > 0
                                             && db.OrderLines.Any(line => line.TenantId == tenantId && line.Id == allocation.OrderLineId && line.OrderId == order.Id)))
-                                select new { Invoice = invoice, order.Id, order.OrderNumber, order.DerivedStatus })
+                                select new { Invoice = invoice, order.OrderNumber })
             .ToListAsync(cancellationToken);
         var flagged = 0;
         foreach (var candidate in candidates)
         {
             var invoice = candidate.Invoice;
-            var cancelled = candidate.DerivedStatus is "CANCELLED" or "CANCELED";
-            var scope = InvoiceReturnScope.None;
-            IReadOnlyList<string> returnedTitles = [];
-            decimal cancelledUnits = 0;
-            if (!cancelled)
-                (scope, returnedTitles, cancelledUnits) = await ReturnScopeAsync(db, tenantId, invoice.Id, candidate.Id, cancellationToken);
-            if (cancelled || scope == InvoiceReturnScope.Full)
+            var sale = await InvoiceSaleMeasure.ReadAsync(db, invoice, cancellationToken);
+            var (cancelled, cancelledUnits) = (sale.Cancelled, sale.CancelledUnits);
+            if (sale.Ended)
             {
                 if (InvoiceStateMachine.CanTransition(invoice.Status, InvoiceStatus.AdjustmentRequired) && invoice.Status != InvoiceStatus.AdjustmentRequired)
                 {
@@ -89,60 +91,103 @@ internal static class InvoiceAdjustmentTracking
                 }
                 if (cancelled) continue;
             }
-            if (scope == InvoiceReturnScope.None) continue;
-            var what = cancelledUnits > 0
-                ? $"{returnedTitles.Count} ürün iptal ya da iade edildi ({cancelledUnits.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} adet iptal)"
-                : $"{returnedTitles.Count} ürünün iadesi kabul edildi";
-            var summary = $"{candidate.OrderNumber} siparişinde fatura kesildikten sonra {what}"
-                + (returnedTitles.Count > 0 ? $" ({string.Join(", ", returnedTitles.Take(5))}{(returnedTitles.Count > 5 ? ", …" : string.Empty)})" : string.Empty)
-                + $". {invoice.InvoiceNumber ?? "Kesilen"} faturası iptal edilmedi ve {(invoice.Status == InvoiceStatus.ManualReview ? "incelemede" : "pazaryerine iletilmeye devam ediyor")}; iade edilen ürünler için iade belgesi (gider pusulası veya iade faturası) gerekli.";
-            // The owner marked this very note handled (Faturalar › İncelenecekler, InvoiceReviewPolicy): it stays resolved while
-            // it says the same; a new return changes the note, which is a new situation and opens it again.
-            var markedKey = InvoiceWorkspaceReader.ReturnDocumentKey(summary);
-            if (await db.InvoiceReviewMarks.AsNoTracking().AnyAsync(mark => mark.TenantId == tenantId && mark.InvoiceId == invoice.Id && mark.ReasonKey == markedKey, cancellationToken)
-                && await db.OperationalIssues.AsNoTracking().AnyAsync(issue => issue.TenantId == tenantId && issue.DedupeKey == ReturnDocumentIssueKey(invoice.Id)
-                    && issue.Status == IssueStatus.Resolved && issue.Summary == summary, cancellationToken))
-                continue;
-            if (await UpsertIssueIfChangedAsync(db, tenantId, ReturnDocumentIssueKey(invoice.Id), InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode, summary, now, cancellationToken))
-                flagged++;
+            if (await NoteReturnedPartAsync(db, invoice, candidate.OrderNumber, sale, now, cancellationToken)) flagged++;
         }
         return flagged;
     }
 
-    // How much of the invoice the order no longer sells, the affected products' names and the units cancelled after
-    // issuing. Returned units are read as for an invoice not issued yet (InvoiceSaleReturns.ReturnedUnitsAsync: the
-    // order and package lines' returned quantities, a returned package or order, and approved claims; an open claim does
-    // not count), and a line the marketplace cancelled in part after issuing counts its cancelled units (scan D-1).
-    private static async Task<(InvoiceReturnScope Scope, IReadOnlyList<string> Titles, decimal CancelledUnits)> ReturnScopeAsync(AppDbContext db, Guid tenantId, Guid invoiceId, Guid orderId, CancellationToken cancellationToken)
+    // The notes of an invoice whose order still sells (part of) it: what an earlier scan noted of more than that no longer holds, and the
+    // returned part gets "İade Belgesi Gerekli". While a return cannot be read (InvoiceSaleMeasure.Clear) an earlier note stays as it is
+    // and none is opened beside it; a return that is known opens the first one all the same. True when a note opened or changed.
+    private static async Task<bool> NoteReturnedPartAsync(AppDbContext db, Invoice invoice, string orderNumber, InvoiceSaleMeasure sale, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var returned = await InvoiceSaleReturns.ReturnedUnitsAsync(db, tenantId, orderId, cancellationToken);
-        var invoiceLines = await db.InvoiceLines.AsNoTracking()
-            .Where(line => line.TenantId == tenantId && line.InvoiceId == invoiceId)
-            .Select(line => new { line.OrderLineId, line.Quantity, line.DescriptionSnapshot })
-            .ToListAsync(cancellationToken);
-        var invoiced = invoiceLines.Where(line => line.OrderLineId != null)
-            .GroupBy(line => line.OrderLineId!.Value)
-            .ToDictionary(group => group.Key, group => group.Sum(line => line.Quantity));
-        if (invoiced.Count == 0) return (InvoiceReturnScope.None, [], 0);
-        var lineIds = invoiced.Keys.ToArray();
-        var orderLines = await db.OrderLines.AsNoTracking()
-            .Where(line => line.TenantId == tenantId && line.OrderId == orderId && lineIds.Contains(line.Id))
-            .Select(line => new { line.Id, line.OrderedQuantity, line.CancelledQuantity })
-            .ToDictionaryAsync(line => line.Id, cancellationToken);
-        var removed = new Dictionary<Guid, decimal>();
-        decimal cancelledUnits = 0;
-        foreach (var (lineId, quantity) in invoiced)
+        var (tenantId, adjustmentKey, returnKey) = (invoice.TenantId, AdjustmentIssueKey(invoice.Id), ReturnDocumentIssueKey(invoice.Id));
+        if (!sale.Clear)
         {
-            if (!orderLines.TryGetValue(lineId, out var orderLine)) continue;
-            cancelledUnits += InvoiceReturnAdjustmentPolicy.CancelledAfterIssue(quantity, orderLine.OrderedQuantity, orderLine.CancelledQuantity);
-            var units = InvoiceReturnAdjustmentPolicy.RemovedUnits(quantity, orderLine.OrderedQuantity, orderLine.CancelledQuantity, returned.GetValueOrDefault(lineId));
-            if (units > 0) removed[lineId] = units;
+            if (sale.Scope == InvoiceReturnScope.None
+                || await db.OperationalIssues.AsNoTracking().AnyAsync(issue => issue.TenantId == tenantId && (issue.DedupeKey == adjustmentKey || issue.DedupeKey == returnKey), cancellationToken)) return false;
         }
-        if (removed.Count == 0) return (InvoiceReturnScope.None, [], 0);
-        var scope = InvoiceReturnAdjustmentPolicy.Classify(invoiced, removed, invoiceLines.Any(line => line.OrderLineId == null));
-        var titles = invoiceLines.Where(line => line.OrderLineId is { } id && removed.ContainsKey(id))
-            .Select(line => line.DescriptionSnapshot).Distinct(StringComparer.Ordinal).ToList();
-        return (scope, titles, cancelledUnits);
+        else if (sale.Scope != InvoiceReturnScope.Full) await ResolveIssueAsync(db, tenantId, adjustmentKey, now, cancellationToken);
+        if (sale.Scope == InvoiceReturnScope.None)
+        {
+            await ResolveIssueAsync(db, tenantId, returnKey, now, cancellationToken);
+            return false;
+        }
+        var what = sale.CancelledUnits > 0
+            ? $"{sale.Titles.Count} ürün iptal ya da iade edildi ({sale.CancelledUnits.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} adet iptal)"
+            : $"{sale.Titles.Count} ürünün iadesi kabul edildi";
+        var summary = $"{orderNumber} siparişinde fatura kesildikten sonra {what}"
+            + (sale.Titles.Count > 0 ? $" ({string.Join(", ", sale.Titles.Take(5))}{(sale.Titles.Count > 5 ? ", …" : string.Empty)})" : string.Empty)
+            + $". {invoice.InvoiceNumber ?? "Kesilen"} faturası iptal edilmedi ve {(invoice.Status == InvoiceStatus.ManualReview ? "incelemede" : "pazaryerine iletilmeye devam ediyor")}; iade edilen ürünler için iade belgesi (gider pusulası veya iade faturası) gerekli.";
+        // The owner marked this very note handled (Faturalar › İncelenecekler, InvoiceReviewPolicy): it stays resolved while
+        // it says the same; a new return changes the note, which is a new situation and opens it again.
+        var markedKey = InvoiceWorkspaceReader.ReturnDocumentKey(summary);
+        if (await db.InvoiceReviewMarks.AsNoTracking().AnyAsync(mark => mark.TenantId == tenantId && mark.InvoiceId == invoice.Id && mark.ReasonKey == markedKey, cancellationToken)
+            && await db.OperationalIssues.AsNoTracking().AnyAsync(issue => issue.TenantId == tenantId && issue.DedupeKey == returnKey
+                && issue.Status == IssueStatus.Resolved && issue.Summary == summary, cancellationToken))
+            return false;
+        return await UpsertIssueIfChangedAsync(db, tenantId, returnKey, InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode, summary, now, cancellationToken);
+    }
+
+    /// <summary>
+    /// What becomes of a link the marketplace dropped (16 Dec 2026). Off: E-Faturam or the buyer refused the invoice, or its sale has ended
+    /// (what FlagAdjustmentsAsync moves an invoice to AdjustmentRequired for, true here also before its next scan). Waits: what the order
+    /// says cannot be read (InvoiceSaleMeasure.Clear). Due: the sale stands; also the link of a partial return (owner, 5 Nov 2026). Reads
+    /// the saved order.
+    /// </summary>
+    public static async Task<DroppedLink> DroppedLinkAsync(AppDbContext db, Invoice invoice, CancellationToken cancellationToken)
+    {
+        if (invoice.Status == InvoiceStatus.Rejected) return DroppedLink.Off;
+        var sale = await InvoiceSaleMeasure.ReadAsync(db, invoice, cancellationToken);
+        return sale.Ended ? DroppedLink.Off : sale.Clear ? DroppedLink.Due : DroppedLink.Waits;
+    }
+
+    /// <summary>
+    /// The way back from FlagAdjustmentsAsync, by the same measure (16 Dec 2026): the order sells at least part of the invoice again (the
+    /// return was rejected or withdrawn after it was accepted), so the invoice is valid and goes back to what its deliveries say. Answers
+    /// the invoices whose link the marketplace dropped meanwhile and an order read held back (DroppedLinkAsync): the caller queues it.
+    /// The invoice of a refused cancellation kept its own status while its link was held back; it is here for that link only. An order that
+    /// cannot be read (InvoiceSaleMeasure.Clear) and an invoice with a line that names no order line leave the invoice as it is. A return
+    /// that shrank to a part of the invoice gets its "İade Belgesi Gerekli" here, in the same scan.
+    /// InvoiceStateMachine names no such move: it would let the status read and the delivery jobs make it as well.
+    /// </summary>
+    public static async Task<IReadOnlyList<Invoice>> LiftAdjustmentsAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var waiting = await db.Invoices
+            .Where(invoice => invoice.TenantId == tenantId && invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId == null
+                && (invoice.Status == InvoiceStatus.AdjustmentRequired
+                    || invoice.Status == InvoiceStatus.CancellationRejected
+                        && db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == invoice.Id && state.Status == "REVOKED"))
+                && db.InvoiceLines.Any(line => line.TenantId == tenantId && line.InvoiceId == invoice.Id)
+                && !db.InvoiceLines.Any(line => line.TenantId == tenantId && line.InvoiceId == invoice.Id && line.OrderLineId == null))
+            .ToListAsync(cancellationToken);
+        var dropped = new List<Invoice>();
+        foreach (var invoice in waiting)
+        {
+            var sale = await InvoiceSaleMeasure.ReadAsync(db, invoice, cancellationToken);
+            if (sale.Ended || !sale.Clear) continue;
+            var packageIds = await InvoiceDeliveryRecoveryRules.DeliveryTargetPackages(db, tenantId, invoice).Select(package => package.Id).ToListAsync(cancellationToken);
+            var deliveries = await db.MarketplaceDeliveryStates.AsNoTracking()
+                .Where(state => state.TenantId == tenantId && state.InvoiceId == invoice.Id && state.PackageId != null && packageIds.Contains(state.PackageId.Value))
+                .Select(state => new { PackageId = state.PackageId!.Value, state.Status, state.ErrorCode }).ToListAsync(cancellationToken);
+            var revoked = deliveries.Any(state => state.Status == "REVOKED");
+            if (invoice.Status == InvoiceStatus.CancellationRejected && !revoked) continue;
+            var open = deliveries.Where(state => state.Status != "CONFIRMED").ToList();
+            var failed = open.FirstOrDefault(state => state.Status is "FAILED" or "RETRYABLE_FAILURE");
+            var (status, code) =
+                MarketplaceInvoiceDeliveryEvidencePolicy.AllTargetsConfirmed(packageIds, deliveries.Where(state => state.Status == "CONFIRMED").Select(state => state.PackageId)) ? (InvoiceStatus.Completed, null)
+                : revoked ? (InvoiceStatus.MarketplacePending, InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceNotPresentErrorCode)
+                : deliveries.Count == 0 ? (InvoiceStatus.Accepted, null)
+                : failed is not null ? (InvoiceStatus.MarketplaceFailed, failed.ErrorCode)
+                : (InvoiceStatus.MarketplacePending, open.FirstOrDefault()?.ErrorCode);
+            InvoiceStatusTransition.Move(invoice, status, code);
+            invoice.UpdatedAt = now;
+            invoice.BumpVersion();
+            var orderNumber = await db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId && order.Id == invoice.OrderId).Select(order => order.OrderNumber).SingleAsync(cancellationToken);
+            await NoteReturnedPartAsync(db, invoice, orderNumber, sale, now, cancellationToken);
+            if (revoked) dropped.Add(invoice);
+        }
+        return dropped;
     }
 
     // The note is written once and again only when it says something new (a scan every half hour would otherwise
@@ -259,3 +304,5 @@ internal static class InvoiceAdjustmentTracking
     private static Task ResolveIssueAsync(AppDbContext db, Guid tenantId, string key, DateTimeOffset now, CancellationToken cancellationToken) =>
         new IssueRecorder(db).ResolveAsync(tenantId, key, now, cancellationToken, IssueResolveStamps.LastSeenAt);
 }
+
+internal enum DroppedLink { Due, Off, Waits }
