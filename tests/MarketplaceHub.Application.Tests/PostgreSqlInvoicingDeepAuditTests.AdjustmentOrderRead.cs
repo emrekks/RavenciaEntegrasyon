@@ -22,8 +22,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         var refused = status == InvoiceStatus.CancellationRejected;
         var seed = NewDeliveredSeed($"adjust-{ended}-{(int)status}", refused ? status : InvoiceStatus.Completed);
         if (refused) seed.Invoice.LastErrorCode = code;
-        // The panel's own cancelled order: its package is cancelled too (a delivered one refuses the read's "Cancelled" and goes to review).
-        if (ended == "cancelled") (seed.Order.DerivedStatus, seed.Package.Status, seed.Package.RawStatus) = ("CANCELLED", ShipmentPackageStatus.Cancelled, "Cancelled");
+        if (ended == "cancelled") seed.Order.DerivedStatus = "CANCELLED";
         var delivered = await SeedDeliveredOrderAsync(seed, returnedA: ended == "returned", returnedB: ended == "returned");
         try
         {

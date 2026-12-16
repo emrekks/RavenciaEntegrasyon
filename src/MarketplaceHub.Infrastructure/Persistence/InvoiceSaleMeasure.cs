@@ -7,8 +7,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 /// <summary>
 /// What the stored order says of an issued sale invoice, read in this one place for the invoice scan, the order read and the delivery job.
 /// Cancelled: the order was cancelled as a whole. Scope, Titles, CancelledUnits: what is known to have left the invoice since it was issued.
-/// Clear false: the rest is not known (16 Dec 2026, unknown stays unknown): a return of it cannot be read.
-/// Then nothing is concluded from what is missing: no invoice goes back to its delivery, no note closes or changes, no dropped link is
+/// Clear false: the rest is not known (16 Dec 2026, unknown stays unknown): the order's own state is in review, or a return of it cannot be
+/// read. Then nothing is concluded from what is missing: no invoice goes back to its delivery, no note closes or changes, no dropped link is
 /// sent. What is known to have ended has ended all the same; another return only adds to it.
 /// </summary>
 internal sealed record InvoiceSaleMeasure(bool Cancelled, InvoiceReturnScope Scope, IReadOnlyList<string> Titles, decimal CancelledUnits, bool Clear)
@@ -21,7 +21,7 @@ internal sealed record InvoiceSaleMeasure(bool Cancelled, InvoiceReturnScope Sco
             .Select(order => order.DerivedStatus).SingleOrDefaultAsync(cancellationToken);
         if (orderStatus is "CANCELLED" or "CANCELED") return new(true, InvoiceReturnScope.None, [], 0, true);
         var (scope, titles, cancelledUnits) = await ReturnScopeAsync(db, invoice, cancellationToken);
-        return new(false, scope, titles, cancelledUnits, !await AnyReturnUnreadableAsync(db, invoice, cancellationToken));
+        return new(false, scope, titles, cancelledUnits, orderStatus != "MANUAL_REVIEW" && !await AnyReturnUnreadableAsync(db, invoice, cancellationToken));
     }
 
     // A return the panel cannot read: its claim or a line of it is in a status word the panel does not know (AcceptedReturnPolicy.LineUnreadable),

@@ -153,6 +153,8 @@ internal sealed partial class OrderIngestionService
             if (previouslyConfirmed || shouldMarkNotPresent || shouldQueueRedelivery)
             {
                 await RecordMarketplaceInvoiceDeliveryObservationAsync(invoice, package, "REVOKED", observedAt, cancellationToken);
+                // A read of the package alone stores no status: one the marketplace calls cancelled in it waits for the order's own read.
+                if (!orderReadUnsaved && TrendyolShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus) == ShipmentPackageStatus.Cancelled) return;
                 droppedLinks.Add(invoice, package);
                 if (!orderReadUnsaved) await droppedLinks.SettleAsync(cancellationToken);
             }

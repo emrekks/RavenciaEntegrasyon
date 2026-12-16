@@ -157,7 +157,6 @@ internal static class InvoiceAdjustmentTracking
                 && (invoice.Status == InvoiceStatus.AdjustmentRequired
                     || invoice.Status == InvoiceStatus.CancellationRejected
                         && db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == invoice.Id && state.Status == "REVOKED"))
-                && db.Orders.Any(order => order.TenantId == tenantId && order.Id == invoice.OrderId && order.DerivedStatus != "MANUAL_REVIEW")
                 && db.InvoiceLines.Any(line => line.TenantId == tenantId && line.InvoiceId == invoice.Id)
                 && !db.InvoiceLines.Any(line => line.TenantId == tenantId && line.InvoiceId == invoice.Id && line.OrderLineId == null))
             .ToListAsync(cancellationToken);

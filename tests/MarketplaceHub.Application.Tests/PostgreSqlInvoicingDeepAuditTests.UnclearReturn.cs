@@ -155,6 +155,81 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
     }
 
+    // The marketplace calls a delivered package cancelled and shows no invoice, in one read: the panel refuses that status and puts the order
+    // in review. No link goes out, whatever the order said before.
+    [PostgreSqlTheory]
+    [InlineData("DELIVERED", InvoiceStatus.Completed)]
+    [InlineData("CANCELLED", InvoiceStatus.AdjustmentRequired)]
+    public async Task AReadThatCallsADeliveredPackageCancelled_SendsNoLink(string orderStatus, InvoiceStatus status)
+    {
+        var seed = NewDeliveredSeed($"cancel-conflict-{orderStatus}", status);
+        seed.Order.DerivedStatus = orderStatus;
+        if (status == InvoiceStatus.AdjustmentRequired) seed.Invoice.LastErrorCode = AdjustmentCode;
+        await SeedDeliveredOrderAsync(seed, returnedA: false, returnedB: false);
+        try
+        {
+            var before = await InvoiceStateAsync(seed);
+            await ReadOrderAsync(seed, "Cancelled");
+            await ScanAsync(seed);
+            Assert.Equal((0, before), (await RunQueuedDeliveriesAsync(seed), await InvoiceStateAsync(seed)));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
+    // The same from a read of the package alone (Trendyol's invoice check), which stores no status: the order's own read decides.
+    [PostgreSqlFact]
+    public async Task APackageReadThatCallsThePackageCancelled_SendsNoLink()
+    {
+        var seed = NewDeliveredSeed("cancel-package-read", InvoiceStatus.Completed);
+        await SeedDeliveredOrderAsync(seed, returnedA: false, returnedB: false);
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                var service = new OrderIngestionService(db, new IssueRecorder(db), new SyncCursorStore(db), fixture.TimeProvider, NewBillingService(db, OpenWrites), new JobRunContext());
+                await service.MergeMarketplaceInvoiceState(await db.ShipmentPackages.SingleAsync(package => package.Id == seed.Package.Id), RemoteWithoutTheInvoice(seed, "Cancelled").Packages[0], CancellationToken.None, "reconciliation");
+                await db.SaveChangesAsync();
+            }
+            Assert.Equal((0, (InvoiceStatus.Completed, (string?)null)), (await RunQueuedDeliveriesAsync(seed), await InvoiceStateAsync(seed)));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
+    // An order in review for a status word the panel does not know: its dropped link waits, and goes out with the read that knows the status.
+    [PostgreSqlTheory]
+    [InlineData(InvoiceStatus.Completed)]
+    [InlineData(InvoiceStatus.MarketplacePending)]
+    public async Task AnOrderInReview_KeepsItsDroppedLinkWaiting(InvoiceStatus status)
+    {
+        var seed = NewDeliveredSeed($"order-review-{(int)status}", status);
+        (seed.Order.DerivedStatus, seed.Package.Status, seed.Package.RawStatus) = ("MANUAL_REVIEW", ShipmentPackageStatus.ManualReview, "SomethingNew");
+        await SeedDeliveredOrderAsync(seed, returnedA: false, returnedB: false);
+        try
+        {
+            await ReadOrderAsync(seed, "SomethingNew");
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.Equal("MANUAL_REVIEW", (await db.Orders.AsNoTracking().SingleAsync(order => order.Id == seed.Order.Id)).DerivedStatus);
+                await db.MarketplaceDeliveryStates.Where(state => state.TenantId == seed.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(state => state.UpdatedAt, fixture.Now.AddHours(-1)));
+            }
+            await ScanAsync(seed);
+            Assert.Equal((0, status), (await RunQueuedDeliveriesAsync(seed), (await InvoiceStateAsync(seed)).Status));
+
+            await ReadOrderAsync(seed, "Delivered");
+            Assert.Equal((1, (InvoiceStatus.Completed, (string?)null)), (await RunQueuedDeliveriesAsync(seed), await InvoiceStateAsync(seed)));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
     // The invoice's state, its open notes and the bell, as one text.
     private async Task<string> WhatTheOwnerSeesAsync(Seed seed)
     {
