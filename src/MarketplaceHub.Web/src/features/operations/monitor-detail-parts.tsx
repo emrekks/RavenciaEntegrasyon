@@ -38,8 +38,9 @@ export function CopyCode({ value, label }: { value: string | null | undefined; l
 
 // A failed attempt's error: a known code reads as its existing Turkish sentence, otherwise the stored sentence stays
 // as it came; the raw code is the small second line. An unknown code stays as it is.
+// An interrupted submission: the table's sentence is for an invoice whose UUID is unknown, which a job does not tell, so the job's own is read.
 export function ErrorCell({ code, summary }: { code?: string | null; summary?: string | null }) {
-  const text = hasInvoiceFailureReason(code) ? invoiceFailureReason(code!) : summary ?? null
+  const text = code === 'INVOICE_SUBMISSION_OUTCOME_UNKNOWN' ? summary?.trim() || invoiceFailureReason('INVOICE_SUBMISSION_ANSWER_LOST') : hasInvoiceFailureReason(code) ? invoiceFailureReason(code!) : summary ?? null
   return <span className="md-err"><span>{text ?? '—'}</span>{code && <small className="md-errcode">{code}</small>}</span>
 }
 

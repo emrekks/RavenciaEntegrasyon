@@ -347,6 +347,8 @@ public static class InvoiceProblemNoticePolicy
         ["INVOICE_AUTO_DELIVERY_LINK_MISSING"] = "Pazaryerine gönderilmedi: E-Faturam belge linkini henüz vermedi.",
         ["INVOICE_AUTO_DELIVERY_WRITES_OFF"] = "Pazaryerine gönderilmedi: sunucuda pazaryerine fatura iletme anahtarı kapalı.",
         ["INVOICE_SUBMISSION_OUTCOME_UNKNOWN"] = "Sağlayıcıya gönderim sonucu alınamadı. Faturanın kimliği bilinmiyor: E-Faturam portalından kontrol edin; oluşmadıysa yeniden gönderebilirsiniz.",
+        [InvoiceSubmissionOutcomePolicy.OutcomeBeingReadCode] = "Gönderimin yanıtı alınamadı; fatura kesilmiş olabilir. Sonucu E-Faturam’dan faturanın kimliğiyle kontrol ediliyor; kontrol bitmeden yeniden kesmeyin.",
+        [InvoiceSubmissionOutcomePolicy.AnswerLostCode] = "Bu gönderimin yanıtı alınamadı; sonucu için faturanın güncel durumuna bakın.",
         ["INVOICE_SUBMISSION_CANCELLED"] = "Gönderim sırasında bağlantı kesildi. Sonuç E-Faturam’dan faturanın kimliğiyle okunuyor; kimliği olmayan eski bir gönderimse E-Faturam portalından kontrol edin.",
         ["INVOICE_SUBMISSION_TRANSPORT_UNKNOWN"] = "Sağlayıcıdan yanıt alınamadı. Sonuç E-Faturam’dan faturanın kimliğiyle okunuyor; kimliği olmayan eski bir gönderimse E-Faturam portalından kontrol edin.",
         ["INVOICE_SUBMISSION_SUPERSEDED"] = "Bu deneme sonuçlanmadan fatura başka bir denemeyle gönderildi; bu deneme için yapılacak bir şey yok.",

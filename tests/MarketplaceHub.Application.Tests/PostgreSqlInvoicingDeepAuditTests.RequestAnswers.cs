@@ -194,6 +194,48 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
     }
 
+    // 17 Dec 2026 (review): an interrupted request whose UUID is known is being read by the worker, and the panel said "kimliği bilinmiyor…
+    // oluşmadıysa yeniden gönderebilirsiniz", the sentence closest to a second invoice. What tells the two apart is the attempt's
+    // ExternalReference: the UUID kept before the request left (the same field the read itself goes by); an attempt from before that
+    // carries none and keeps the old sentence.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnInterruptedSubmission_ReadsAsBeingChecked_OnlyWhenItsUuidIsKnown(bool known)
+    {
+        const string beingRead = "INVOICE_SUBMISSION_OUTCOME_BEING_READ", unknown = "INVOICE_SUBMISSION_OUTCOME_UNKNOWN";
+        var (seed, jobId) = await SeedSubmitAsync($"shown-{(known ? "uuid" : "none")}", extra: (db, unsent) =>
+        {
+            StartedAttempt(db, unsent);
+            if (!known) db.ChangeTracker.Entries<InvoiceSubmissionAttempt>().Single().Entity.ExternalReference = null;
+        });
+        try
+        {
+            await WorkerRunAsync(seed, jobId, IssuingProvider("never-sent", "never-sent"), null);
+            await using var db = fixture.CreateContext();
+            var stored = await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id);
+            Assert.Equal((InvoiceStatus.UnknownResult, unknown), (stored.Status, stored.LastErrorCode));
+
+            var billing = NewBillingService(db, OpenWrites);
+            var row = Assert.Single((await billing.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 20, Tab: "ALL"), CancellationToken.None)).Items);
+            var detail = (await billing.GetAsync(seed.Tenant.Id, seed.Invoice.Id, CancellationToken.None)).Value!;
+            var expected = known ? beingRead : unknown;
+            Assert.Equal((expected, expected, expected), (row.InvoiceErrorCode, detail.LastErrorCode, Assert.Single(detail.Attempts).ErrorCode));
+            Assert.Equal(known, InvoiceProblemNoticePolicy.Reason(row.InvoiceErrorCode).Contains("kontrol bitmeden yeniden kesmeyin", StringComparison.Ordinal));
+            Assert.Equal(!known, InvoiceProblemNoticePolicy.Reason(row.InvoiceErrorCode).Contains("yeniden gönderebilirsiniz", StringComparison.Ordinal));
+            if (!known) return;
+
+            // The read answered: the invoice tells its own state, and its first attempt no longer claims a check or an unknown identity.
+            await SettledByItsReadAsync(seed, InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D"));
+            detail = (await billing.GetAsync(seed.Tenant.Id, seed.Invoice.Id, CancellationToken.None)).Value!;
+            Assert.Equal((null, "INVOICE_SUBMISSION_ANSWER_LOST"), (detail.LastErrorCode, Assert.Single(detail.Attempts).ErrorCode));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     private static AdapterError Forbidden => new(AdapterErrorClass.Authentication, "EFATURAM_OPERATION_FORBIDDEN", "E-Faturam hesabı bu işlem için yetkili değil.", 403, null, null);
 
     // "Sağlayıcıda Fatura Yok, Yeniden Gönder", then the resend it opens: the submission job of it.
