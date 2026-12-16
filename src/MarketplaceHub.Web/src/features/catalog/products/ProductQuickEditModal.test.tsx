@@ -353,10 +353,10 @@ describe('ProductQuickEditModal on a family of colour cards', () => {
     await act(async () => { document.body.querySelector<HTMLFormElement>('#product-quick-edit-form')!.requestSubmit() })
     expect(calls).toEqual([])
     const bar = () => document.body.querySelector('.rr-m-foot')!
-    expect(bar().textContent).toContain('3 Değişiklik')
+    expect(bar().textContent).toContain('3 hücre taslak oldu')
     await click(Array.from(bar().querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Kaydet')!)
     expect(calls).toEqual([])
-    await click(Array.from(bar().querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Onayla ve Kaydet')!)
+    await click(Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')).find(button => button.textContent === 'Kaydet')!)
     expect(calls.map(call => call.path).sort()).toEqual(['/inventory/v0/on-hand', '/inventory/v1/on-hand', '/inventory/v2/on-hand'])
     expect(Object.fromEntries(calls.map(call => [call.path, call.body.onHand]))).toEqual({ '/inventory/v0/on-hand': 6, '/inventory/v1/on-hand': 7, '/inventory/v2/on-hand': 8 })
     expect(calls.every(call => call.body.onHand - call.body.expectedOnHand === 5)).toBe(true)

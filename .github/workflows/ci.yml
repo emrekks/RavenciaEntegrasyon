@@ -172,7 +172,7 @@ jobs:
           set -Eeuo pipefail
           plugin_dir="$HOME/.docker/cli-plugins"
           mkdir -p "$plugin_dir"
-          curl --fail --silent --show-error --location \
+          curl --fail --silent --show-error --location --connect-timeout 20 --max-time 180 --retry 6 --retry-delay 5 --retry-all-errors \
             https://github.com/docker/compose/releases/download/v5.3.1/docker-compose-linux-x86_64 \
             --output "$plugin_dir/docker-compose"
           echo "f9ebc6ebdb19d769b793c245a736caaeb198c62587f13b25c660c13b4987f959  $plugin_dir/docker-compose" | sha256sum -c -
@@ -724,7 +724,7 @@ jobs:
           set -Eeuo pipefail
           plugin_dir="$HOME/.docker/cli-plugins"
           mkdir -p "$plugin_dir"
-          curl --fail --silent --show-error --location \
+          curl --fail --silent --show-error --location --connect-timeout 20 --max-time 180 --retry 6 --retry-delay 5 --retry-all-errors \
             https://github.com/docker/compose/releases/download/v5.3.1/docker-compose-linux-x86_64 \
             --output "$plugin_dir/docker-compose"
           echo "f9ebc6ebdb19d769b793c245a736caaeb198c62587f13b25c660c13b4987f959  $plugin_dir/docker-compose" | sha256sum -c -

@@ -98,7 +98,7 @@ export function familyGalleryPlan(input: {
     const changed = current.length ? !sameSet(desired, current) : added.length > 0
     if (!changed) continue
     const desiredKeys = new Set(desired.map(mediaImageKey))
-    galleryWrites.push({ productId: card.productId, urls: desired, added: added.length, removed: current.filter(url => !desiredKeys.has(mediaImageKey(url))).length })
+    galleryWrites.push({ productId: card.productId, urls: desired, added: added.length, removed: uniqueMediaUrls([...card.mediaUrls]).filter(url => !desiredKeys.has(mediaImageKey(url))).length })
   }
   // A card that only gains pictures goes first: none of its writes takes a stored picture away from the others.
   galleryWrites.sort((left, right) => Number(left.removed > 0) - Number(right.removed > 0))

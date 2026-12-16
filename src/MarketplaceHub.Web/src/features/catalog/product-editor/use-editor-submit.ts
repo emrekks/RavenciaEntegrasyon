@@ -11,7 +11,8 @@ import { appendNotification, productNotificationSubject } from '../../../shared/
 import { followJobOutcomes, outcomeTarget, type FollowedJob } from '../../../shared/job-outcome'
 import { recordsJobOutcome } from '../../../shared/job-outcome-notice'
 import { isVariantDeleteRefusal, restoreRemovedVariantRows, VARIANT_DELETE_REFUSED_HINT } from '../variant-row-removal'
-import { mediaFilesLeftAfterFailedSave, newColoursWithoutPictures } from './product-media-save'
+import { mediaFilesLeftAfterFailedSave, newColourPictureHint } from './product-media-save'
+import { outgoingPictureCount } from './variant-media-options'
 import { keepPendingCreateMedia, pendingVariantMediaRefs } from './pending-create-media'
 import { withLatestVariantLinks } from './publish-card-variants'
 import { requiredEditorFieldLabels } from './required-fields'
@@ -50,7 +51,7 @@ import { sendToMarketplaces } from './editor-marketplace-sends'
 import { PUBLISH_STEP } from './editor-steps'
 
 export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult & VariantActionsResult & VariantCodeActionsResult & EditorMediaActionsResult & PlatformUpdateResult & ChannelPricingResult & EditorChecksResult) {
-  const { editProductId, publishOnly, client, navigate, setError, setNotice, operationToasts, setFeedback, setSubmitting, calculateDesi, form, attributeSelections, attributeTextValues, variantAttributeIds, setVariantRows, selectedChannelIds, blockedPublishCards, channelPricing, variantChannelPricing, wizardStep, setWizardStep, pendingPlatformUpdate, mediaFiles, setMediaFiles, pendingFamilyMediaRemovals, setPendingFamilyMediaRemovals, familyMediaOrderDirty, setFamilyMediaOrderDirty, sizeChartUrl, initialSizeChartUrl, sizeChartBeforeFamilyRemoval, chartKey, removedVariantIds, setRemovedVariantIds, removedVariantRows, setRemovedVariantRows, replacedPlaceholderIds, setReplacedPlaceholderIds, requestBaseline, webColorAutoEnabled, manualWebColorValueId, setStaleProductVersion, allowReseedUntil, editorSaveInFlight, seededProduct, setProductAtSave, setVariantCodeConflicts, mediaFilesKeptOnReseed, channelPricingKeptOnReseed, initialCustomChannelIds, setFieldErrors, productCreateKey, leavingAfterSave, initialEditModelCode, initialEditVariantMediaRefs, showFeedback, mediaAutoSave, editorDirty, productToEdit, connections, requirements, fallbackListPrice, fallbackSalePrice, missingRequiredFields, desi, mediaUrls, mappedRequirements, webColorRequirement, setReseedRequest, draftCodeSaveBlock, codeRuleSaveBlock, modelCodeHolder, blockedByVariantCodeRules, draftMediaKeys, pendingRemovalMediaKeys, mediaStrip, trendyolMixedColours, channelPriceDraft, channelPriceEdited, rowsForSubmit, validate, draftBlockingIssues, stopOnRequiredFields, vatRateIssue } = c
+  const { editProductId, publishOnly, client, navigate, setError, setNotice, operationToasts, setFeedback, setSubmitting, calculateDesi, form, attributeSelections, attributeTextValues, variantAttributeIds, setVariantRows, selectedChannelIds, blockedPublishCards, channelPricing, variantChannelPricing, wizardStep, setWizardStep, pendingPlatformUpdate, mediaFiles, setMediaFiles, pendingFamilyMediaRemovals, setPendingFamilyMediaRemovals, familyMediaOrderDirty, setFamilyMediaOrderDirty, sizeChartUrl, initialSizeChartUrl, sizeChartBeforeFamilyRemoval, chartKey, outgoingByRow, sharedGalleryRows, removedVariantIds, setRemovedVariantIds, removedVariantRows, setRemovedVariantRows, replacedPlaceholderIds, setReplacedPlaceholderIds, requestBaseline, webColorAutoEnabled, manualWebColorValueId, setStaleProductVersion, allowReseedUntil, editorSaveInFlight, seededProduct, setProductAtSave, setVariantCodeConflicts, mediaFilesKeptOnReseed, channelPricingKeptOnReseed, initialCustomChannelIds, setFieldErrors, productCreateKey, leavingAfterSave, initialEditModelCode, initialEditVariantMediaRefs, showFeedback, mediaAutoSave, editorDirty, productToEdit, connections, requirements, fallbackListPrice, fallbackSalePrice, missingRequiredFields, desi, mediaUrls, mappedRequirements, webColorRequirement, setReseedRequest, draftCodeSaveBlock, codeRuleSaveBlock, modelCodeHolder, blockedByVariantCodeRules, draftMediaKeys, pendingRemovalMediaKeys, mediaStrip, trendyolMixedColours, channelPriceDraft, channelPriceEdited, rowsForSubmit, validate, draftBlockingIssues, stopOnRequiredFields, vatRateIssue } = c
   // The price-jump confirmation (price-jump.ts; owner's safeguard of 23 Nov 2026): a save that would put a price below half
   // or above three times what the variant had waits for Onayla ve Kaydet, then runs as it was pressed.
   const [priceJumpConfirm, setPriceJumpConfirm] = useState<{ lines: string[]; submitter: HTMLElement | null; platformUpdate: typeof pendingPlatformUpdate.current } | null>(null)
@@ -187,7 +188,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       } else {
         product = await saveProductCreate(productCreateKey, buildCreatePayload(payloadInput))
       }
-      productCreated = product; const completed: string[] = []; const warnings: string[] = []
+      productCreated = product; const completed: string[] = []; const warnings: string[] = []; const hints: string[] = [] // hints: a save that did what was asked, the toast is a warning
       if (placeholderIds.some(id => product.variants.some(variant => variant.id === id))) warnings.push(PLACEHOLDER_KEPT_MESSAGE)
       const publications: MarketplacePublishOutcome[] = []
       const publicationErrors: Array<{ platformName: string; message: string }> = []
@@ -226,8 +227,8 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       completed.push(...mediaParts.chart)
       mediaStep = false
       if (editProductId) {
-        const unpicturedColours = newColoursWithoutPictures(rows, new Set((productToEdit.data?.variants ?? []).map(variant => variant.id)), isColorOptionName)
-        if (unpicturedColours.length) warnings.push(`Yeni ${unpicturedColours.length > 1 ? 'renklere' : 'renge'} görsel atanmadı: ${unpicturedColours.join(', ')}. Bu renk yalnız renksiz görselleri (beden tablosu, yeni yüklenen ve atanmamış görseller) alır. Seçeneklere Görsel Ata'dan bu renge görsellerini atayın, yoksa pazaryerine kendi görselleri olmadan gider.`)
+        const unpicturedHint = newColourPictureHint(rows, new Set((productToEdit.data?.variants ?? []).map(variant => variant.id)), isColorOptionName, key => ({ pictures: outgoingPictureCount(outgoingByRow.get(key), chartKey), shared: sharedGalleryRows.get(key) }))
+        if (unpicturedHint) hints.push(unpicturedHint)
       }
       completed.push(...mediaParts.rest)
       // A draft is never sent: no channel price is written for it and nothing is published. A marketplace whose card
@@ -237,7 +238,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       const connectionItems = connections.data?.items ?? []
       // Said again by name when the send reaches Trendyol (one picture list per colour content); nothing is changed silently.
       if (trendyolMixedColours.length && targetConnectionIds.some(id => connections.data?.items.find(connection => connection.id === id)?.platformCode === 'TRENDYOL'))
-        warnings.push(`Trendyol: ${trendyolMixedColours.join(', ')} bedenleri farklı görsellerle atanmış; Trendyol bir rengin bedenlerini tek görsel listesiyle tutar, bu renklerin güncellemesi reddedilebilir.`)
+        hints.push(`Trendyol: ${trendyolMixedColours.join(', ')} bedenleri farklı görsellerle atanmış; Trendyol bir rengin bedenlerini tek görsel listesiyle tutar, bu renklerin güncellemesi reddedilebilir.`)
       const stockResult = await runStockStep(rows, product.variants)
       if (stockResult.warning) warnings.push(stockResult.warning)
       // The marketplaces whose Özel Fiyat switch is as the editor opened it: their variants keep their own stored choice (O1).
@@ -261,13 +262,13 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       const draftMissingItems = draftMissingSummary(draftMissing)
       const result: ProductSaveFeedback = saveDraft
         ? {
-            title: 'Taslak Kaydedildi',
-            kind: warnings.length ? 'error' : 'success',
-            persistent: autoDraft || draftMissingItems.count > 0 || warnings.length > 0,
+            title: warnings.length ? 'Taslak Kısmen Kaydedildi' : 'Taslak Kaydedildi',
+            kind: warnings.length ? 'error' : hints.length ? 'warning' : 'success',
+            persistent: autoDraft || draftMissingItems.count > 0 || warnings.length > 0 || hints.length > 0,
             lines: [
               'Ürün taslak olarak kaydedildi; pazaryerlerine gönderilmez ve stok sayımlarına girmez.',
               ...(autoDraft ? [`Zorunlu alanlar boş olduğu için taslak kaldı: ${missingRequired.map(field => requiredEditorFieldLabels[field]).join(', ')}.`] : []),
-              ...warnings,
+              ...warnings, ...hints,
               ...(draftMissingItems.count ? [`Satışa açmadan önce tamamlanacak ${draftMissingItems.count} eksik: ${draftMissingItems.lines.join(' ')}`] : [])
             ]
           }
@@ -276,7 +277,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
             productChanged: productChangedAtSubmit,
             savedParts: completed,
             versionRetried: productVersionRetryUsed,
-            saveWarnings: warnings,
+            saveWarnings: warnings, saveHints: hints,
             publishRequested: !saveAndStay && !createOnly,
             publications,
             publicationErrors,
@@ -315,7 +316,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       // "Aktarım Başladı" turns into how the jobs ended; a toast that already names a refusal keeps its place and the
       // result comes below it. The result also goes to the notification center, so it is not lost if the page is left.
       if (followedJobs.length && !createOnly) {
-        const resultKey = result.kind === 'error' ? `${productSaveToastKey}-result` : productSaveToastKey
+        const resultKey = result.kind === 'error' || hints.length > 0 ? `${productSaveToastKey}-result` : productSaveToastKey
         const subject = productNotificationSubject({ id: product.id, name: form.title, modelCode: form.modelCode })
         const operation = platformUpdate ? 'Platformlarda Güncelle' : 'Yayınla'
         void followJobOutcomes(followedJobs, outcomeTarget(followedJobs), (outcome, interim) => operationToasts.showDetached({

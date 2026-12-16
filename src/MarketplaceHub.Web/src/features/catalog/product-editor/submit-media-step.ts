@@ -55,7 +55,10 @@ export type MediaStepInput = {
 
 export type MediaStepResult = {
   galleryWriteCount: number
-  cardColourLabels: string[]
+  // What each card's gallery got in this save, from what was really written: the files uploaded to it and the pictures
+  // another write added count as added, the pictures it lost as removed. label: the card's colour; null when the card holds
+  // several colours or is the model's only card (it is not named after one of them).
+  galleryChanges: Array<{ label: string | null; added: number; removed: number }>
   familyChartMarked: boolean
   removedFamilyMediaCount: number
   familyMediaChanged: boolean
@@ -140,7 +143,7 @@ export async function runMediaStep(input: MediaStepInput, progress: MediaStepPro
   const familyStripUrls = savedMediaOrder(input.mediaStrip, storedUrlByFileId)
   let galleryWriteCount = 0
   let familyChartMarked = false
-  const cardColourLabels: string[] = []
+  const galleryChanges: MediaStepResult['galleryChanges'] = []
   if (editing) {
     const heldKeys = new Set(familyCards.flatMap(card => [...card.mediaUrls, ...card.variantMediaUrls]).map(mediaImageKey))
     const resolveRef = (ref: string) => ref.startsWith('url|') ? ref.slice(4) : ref.startsWith('file|') ? storedUrlByFileId.get(ref.slice(5)) ?? null : null
@@ -153,11 +156,8 @@ export async function runMediaStep(input: MediaStepInput, progress: MediaStepPro
       removedKeys: input.pendingRemovalMediaKeys,
       chart: { url: sizeChartUrl, initialUrl: input.initialSizeChartUrl }
     })
-    const colourOfCard = (productId: string) => {
-      const variant = product.variants.find(item => (item.productId || product.id) === productId)
-      const row = variant ? bySku.get(skuKey(variant.sku)) : undefined
-      return Object.entries(row?.options ?? {}).find(([name, value]) => isColorOptionName(name) && value.trim())?.[1].trim() ?? 'renk kartı'
-    }
+    const colourOfVariant = (sku: string) => Object.entries(bySku.get(skuKey(sku))?.options ?? {}).find(([name, value]) => isColorOptionName(name) && value.trim())?.[1].trim() ?? ''
+    const coloursOfCard = (productId: string) => [...new Set(product.variants.filter(item => (item.productId || product.id) === productId).map(item => colourOfVariant(item.sku)).filter(Boolean))]
     // A size chart made with "Kullan" is on no card yet and only the card it was made for may take it first; the other
     // colours then reference that copy.
     const galleryWrites = sizeChartUrl && !heldKeys.has(mediaImageKey(sizeChartUrl))
@@ -165,9 +165,17 @@ export async function runMediaStep(input: MediaStepInput, progress: MediaStepPro
       : galleryPlan.galleryWrites
     for (const write of galleryWrites) {
       await reconcile(write.productId, null, urlItems(write.urls), title)
-      cardColourLabels.push(`${colourOfCard(write.productId)}${write.added ? ` +${write.added}` : ''}${write.removed ? ` −${write.removed}` : ''}`)
     }
     galleryWriteCount = galleryPlan.galleryWrites.length
+    for (const card of familyCards) {
+      const write = galleryPlan.galleryWrites.find(item => item.productId === card.productId)
+      const uploadedKept = (uploadedByCard.get(card.productId) ?? []).filter(uploadedUrl => !write || write.urls.some(url => mediaImageKey(url) === mediaImageKey(uploadedUrl))).length
+      const added = uploadedKept + (write?.added ?? 0)
+      const removed = write?.removed ?? 0
+      const colours = coloursOfCard(card.productId)
+      if (added || removed) galleryChanges.push({ label: colours.length === 1 && familyCards.length > 1 ? colours[0] : colours.join(' + '), added, removed })
+    }
+    if (galleryChanges.length === 1 && (familyCards.length === 1 || (galleryChanges[0].label ?? '').includes(' + '))) galleryChanges[0].label = null
     // Which picture is the size chart, once the pictures are written (the chart must be one of each card's own).
     for (const mark of galleryPlan.chartMarks) {
       await hubApi(`/products/${mark.productId}/size-chart`, { method: 'PUT', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ url: mark.url }) })
@@ -195,16 +203,20 @@ export async function runMediaStep(input: MediaStepInput, progress: MediaStepPro
     familyMediaChanged = result.changedProductCount > 0
     input.onFamilyOrderWritten()
   }
-  return { galleryWriteCount, cardColourLabels, familyChartMarked, removedFamilyMediaCount, familyMediaChanged }
+  return { galleryWriteCount, galleryChanges, familyChartMarked, removedFamilyMediaCount, familyMediaChanged }
 }
 
 // What the result says about the pictures, in the order it said it: the size chart, the pictures, the removals, the order.
 export function mediaStepParts(input: { editing: boolean; sizeChartChanged: boolean; sizeChartUrl: string | null; mediaUrlCount: number; mediaFileCount: number }, result: MediaStepResult) {
   const { editing } = input
-  const chart: string[] = editing && input.sizeChartChanged ? [input.sizeChartUrl ? 'beden tablosu' : 'beden tablosu işareti kaldırıldı'] : result.familyChartMarked ? ['beden tablosu diğer renklere'] : []
+  const chart: string[] = editing && input.sizeChartChanged ? [input.sizeChartUrl ? 'beden tablosu' : 'beden tablosu işareti kaldırıldı'] : result.familyChartMarked ? ['diğer renklerin beden tablosu'] : []
   const rest: string[] = []
-  if (editing ? result.galleryWriteCount > 0 || input.mediaFileCount > 0 : input.mediaUrlCount || input.mediaFileCount) rest.push(result.cardColourLabels.length ? `renk kartlarının görselleri (${result.cardColourLabels.join(', ')})` : 'görseller')
-  if (result.removedFamilyMediaCount) rest.push(`modelden kaldırılan ${result.removedFamilyMediaCount} görsel`)
-  if (result.familyMediaChanged && !result.galleryWriteCount) rest.push('modelin görsel sırası')
+  const words = (change: { added: number; removed: number }) => [change.added ? `${change.added} eklendi` : '', change.removed ? `${change.removed} kaldırıldı` : ''].filter(Boolean).join(', ')
+  const changes = result.galleryChanges
+  const named = changes.map(change => `${change.label || 'Renk kartı'}: ${words(change)}`).join('; ')
+  if (editing && changes.length) rest.push(changes.length === 1 && changes[0].label === null ? `Görseller: ${words(changes[0])}.` : `Görseller (${named}).`)
+  else if (editing ? result.galleryWriteCount > 0 || input.mediaFileCount > 0 : input.mediaUrlCount || input.mediaFileCount) rest.push('görseller')
+  if (result.removedFamilyMediaCount) rest.push(`${result.removedFamilyMediaCount} görsel modelden kaldırıldı`)
+  if (result.familyMediaChanged && !result.galleryWriteCount) rest.push('görsel sırası')
   return { chart, rest }
 }

@@ -31,10 +31,16 @@ export function withoutChartOnly(refs: readonly string[], chartKey: string | nul
 // An unassigned row of a gallery shared by several colours (sharedGallery given) shows 0 (its pictures are not its colour's
 // alone; the list sent is unchanged), the hint naming the pictures it goes with: all the gallery's, or, when some are
 // assigned to other colours (trimmed), those no other colour holds, N always being the outgoing list's pictures.
+// The pictures a row goes with, the size chart left out: the N of the row's hint (the save's colour hint says the same N).
+export function outgoingPictureCount(outgoing: { refs: readonly string[] } | undefined, chartKey: string | null): number {
+  const refs = outgoing?.refs ?? []
+  return refs.length - (refs.some(ref => isSizeChartRef(ref, chartKey)) ? 1 : 0)
+}
+
 export function variantMediaHint(outgoing: { refs: readonly string[]; assigned: boolean } | undefined, chartKey: string | null, sharedGallery?: { trimmed: boolean }): { count: number; hint: string } {
   const refs = outgoing?.refs ?? []
   const withChart = refs.some(ref => isSizeChartRef(ref, chartKey))
-  const pictures = refs.length - (withChart ? 1 : 0)
+  const pictures = outgoingPictureCount(outgoing, chartKey)
   const said = withChart ? `${pictures} görsel + beden tablosu` : `${pictures} görsel`
   if (!outgoing?.assigned && sharedGallery && (pictures > 0 || sharedGallery.trimmed)) {
     const chartNote = withChart ? ' (beden tablosu sonda, otomatik)' : ''
@@ -65,9 +71,9 @@ export function MediaOptionThumb({ option, selected, automatic = false, onClick 
     aria-label={automatic ? `${label}: ${SIZE_CHART_AUTOMATIC_NOTE}` : `${option.label}${selected ? ' seçimini kaldır' : ''}`}
     aria-pressed={ticked} aria-disabled={automatic || undefined} title={automatic ? SIZE_CHART_AUTOMATIC_HINT : undefined}
     onClick={automatic ? undefined : onClick}>
-    <span className="variant-media-option-image">{src && !failed ? <img src={src} alt="" onError={() => setFailed(true)} /> : <VariantImageIcon />}</span>
-    <span className="variant-media-option-label" title={label}>{label}</span>
-    {automatic && <span className="variant-media-option-note">{SIZE_CHART_AUTOMATIC_NOTE}</span>}
+    <span className="variant-media-option-image">{src && !failed ? <img src={src} alt="" onError={() => setFailed(true)} /> : <VariantImageIcon />}
+      {automatic && <span className="variant-media-option-note" title={SIZE_CHART_AUTOMATIC_NOTE}>Otomatik</span>}</span>
+    <span className="variant-media-option-label" title={label}>{automatic ? 'Beden Tablosu' : label}</span>
     <i aria-hidden="true">{ticked ? <UiIcon name="check" /> : null}</i>
   </button>
 }

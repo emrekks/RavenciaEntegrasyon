@@ -2,10 +2,8 @@
 .rv-draftbar { position: sticky; bottom: var(--rv-bottom-nav-space, 0px); z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
   border: 1px solid color-mix(in srgb, var(--rv-color-accent, #7c5cff) 45%, var(--rv-color-border, #e4e4ec)); border-radius: 12px; background: var(--rv-color-surface, #fff); box-shadow: 0 -6px 18px color-mix(in srgb, #000 8%, transparent); }
 .rv-draftbar-text { display: grid; gap: 1px; min-width: 0; font-size: 13px; color: var(--rv-color-ink, #1c1c28); }
-.rv-draftbar-text small { color: var(--rv-color-muted, #6b6b80); font-size: 12px; }
 .rv-draftbar-actions { display: flex; flex: none; gap: 8px; }
 .rv-draftbar-actions .rr-btn { min-height: 0; height: 36px; }
-.rv-draftbar-leave { border-color: var(--rv-color-danger, #d64545); }
 @media (max-width: 760px) {
   .rv-draftbar { flex-direction: column; align-items: stretch; gap: 8px; }
   .rv-draftbar-actions { display: grid; grid-template-columns: 1fr 1fr; }
@@ -16,15 +14,18 @@
 @media (max-width: 760px) { .rv-draftbar-lead { display: inline; } }
 /* A price jump named in the save confirmation (price-jump.ts): never blocks the save, said in red. */
 .rv-draftbar-warn { color: var(--rv-color-danger, #d64545); font-size: 12px; font-weight: 600; }
-/* The window foot (variant "foot"): nothing in it moves between editing, confirming, saving and leaving. The state text is a fixed
-   two-line box (36 px; a long line ends in an ellipsis, its full text is the tooltip), the buttons keep their order, their place on
-   the right edge and a width that fits the longest label of their slot, so a label change never resizes or shifts them. */
-.rr-layer.rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot { display: grid; grid-template-rows: 18px 18px; align-content: center; height: 36px; line-height: 18px; overflow: hidden; }
-.rr-layer.rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot > * { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A refusal (QuickEditResult, "Başarısız: …") takes both lines of the box: the count line gives way while it shows (the refusal says
-   what stayed unsaved and the next edit brings the count back), so a long reason is read in two lines and the foot keeps its height. */
-.rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot:has(> small > .rv-draftbar-warn) > .rv-draftbar-l1 { display: none; }
-.rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot > small:has(> .rv-draftbar-warn) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; grid-row: 1 / -1; align-self: center; max-height: 36px; white-space: normal; overflow-wrap: anywhere; }
+/* The window foot (variant "foot"): ONE line of state at the left, centred with the buttons (a long line ends in an ellipsis, its full text is
+   the tooltip); the buttons keep their order, their place on the right edge and a width that fits the longest label of their slot, so a
+   state change never moves or resizes them. A failure is red, a finished save has a small green tick until the next edit. */
+.rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot { display: flex; align-items: center; min-height: 36px; overflow: hidden; }
+.rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot > .rv-draftbar-l1 { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot.rv-draftbar-warn { color: var(--rr-bad); font-size: 13px; font-weight: 500; }
+.rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot.rv-draftbar-ok > .rv-draftbar-l1::before { content: "✓"; margin-right: 6px; color: var(--rr-ok); font-weight: 700; }
+/* The save and leave dialog (DraftConfirm): short lines, the warnings in the warning tone, one quiet line about where it goes. */
+.rr-layer .rv-draft-confirm-body { display: grid; gap: 6px; font-size: 14px; line-height: 1.45; }
+.rr-layer .rv-draft-confirm-body .rv-draftbar-warn { color: var(--rr-bad); font-size: 13px; }
+.rr-layer .rv-draft-confirm-body .rr-note { margin-top: 6px; color: var(--rr-muted); font-size: 13px; }
+.rr-layer .rv-draft-confirm .rr-m-foot .rr-btn { min-height: 0; justify-content: center; min-width: 96px; }
 .rr-layer.rr-layer .rr-m-foot > .rv-draftbar-actions { margin-left: auto; }
 .rr-layer.rr-layer .rr-m-foot .rv-draftbar-actions .rr-btn { justify-content: center; min-width: 112px; white-space: nowrap; }
 .rr-layer.rr-layer .rr-m-foot .rv-draftbar-actions .rr-btn.rv-draftbar-save { min-width: 156px; }
