@@ -149,6 +149,34 @@ export function variantOutgoingRefs(input: {
   return { refs: fromGallery.length || chartKey ? withChartLast(fromGallery) : [], assigned: false }
 }
 
+// The card a NEW row of an edited product is saved to: the server's ProductFamilyVariantPlacement.Place (the family's cards,
+// the saved rows with their colours, the rows deleted in the same save). A row with no colour, or a family with no colour on
+// any saved row, goes to the opened card; else to the card holding its colour (rows being deleted count only when no
+// remaining row holds the colour; several cards: one of that colour alone, then the opened card, then the card with most
+// rows of it); a colour no card holds goes to the opened card in a one-card family, else to its own new card ("new:<colour>").
+// Live MZ066 (16.12.2026): 16 variants deleted and created again were saved into the same one-card product. The icon judges
+// the row by this card; what is sent and the gallery save (which read the saved rows' real cards) do not use it.
+const colourKey = (colour: string) => colour.trim().toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i')
+
+export function plannedCardIdOfNewRow(input: { openedProductId: string; familyProductIds: readonly string[]; savedRows: ReadonlyArray<{ productId: string; colour: string; deleting: boolean }>; colour: string }): string {
+  const key = colourKey(input.colour)
+  const rows = input.savedRows.map(row => ({ productId: row.productId, key: colourKey(row.colour), deleting: row.deleting }))
+  if (!key || !rows.some(row => row.key)) return input.openedProductId
+  const cardFor = (list: typeof rows) => {
+    const byCard = new Map<string, string[]>()
+    for (const row of list) byCard.set(row.productId, [...(byCard.get(row.productId) ?? []), row.key])
+    const cards = [...byCard.entries()].map(([productId, keys]) => ({ productId, matching: keys.filter(item => item === key).length, pure: keys.every(item => item === key) })).filter(card => card.matching > 0)
+    if (!cards.length) return null
+    if (cards.length === 1) return cards[0].productId
+    const pool = cards.some(card => card.pure) ? cards.filter(card => card.pure) : cards
+    if (pool.some(card => card.productId === input.openedProductId)) return input.openedProductId
+    return [...pool].sort((left, right) => right.matching - left.matching || left.productId.localeCompare(right.productId))[0].productId
+  }
+  const target = cardFor(rows.filter(row => !row.deleting)) ?? cardFor(rows)
+  if (target) return target
+  return input.familyProductIds.every(productId => productId === input.openedProductId) ? input.openedProductId : `new:${key}`
+}
+
 // The rows whose card gallery is shared by several colours (owner, 16.12.2026: a copy made new showed "21" on every row
 // with nothing assigned): one card holding two or more colours, or, before the first save (no stored cards: persisted is
 // false, every row is a "new:<colour>" card), a product with two or more colours. An unassigned such row shows 0 on its

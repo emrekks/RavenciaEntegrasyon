@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assignedColoursByPicture, coloursWithMixedPictures, inheritAssignments, variantOutgoingRefs, rowsSharingGallery } from './family-gallery-save'
+import { assignedColoursByPicture, coloursWithMixedPictures, inheritAssignments, variantOutgoingRefs, rowsSharingGallery, plannedCardIdOfNewRow } from './family-gallery-save'
 import { variantMediaHint } from './variant-media-options'
 
 // Owner, 11.11.2026: "burdan atama yapıyorum onlar yazsın varyantta görsel olarak"; "neye atarsa onda duracak";
@@ -192,5 +192,56 @@ describe('the picture icon of a new row of an edited product (rowsSharingGallery
   it('a new row with no picture to go with shows 0', () => {
     const rows = recreated(['Siyah', 'Bej'])
     expect(rowsSharingGallery(rows, true, everyoneGoesWith(rows, [])).size).toBe(8)
+  })
+})
+
+// The card a new row of an edited product will be saved to (the server's ProductFamilyVariantPlacement.Place), so the
+// icon judges it by the card it really lands on (live MZ066: 16 variants deleted and created again went into the SAME
+// one-card product, not into new cards).
+describe('the card a new row lands on (plannedCardIdOfNewRow)', () => {
+  const saved = (productId: string, colour: string, deleting = false) => ({ productId, colour, deleting })
+  const plan = (colour: string, savedRows: ReturnType<typeof saved>[], family = ['card-1'], opened = 'card-1') => plannedCardIdOfNewRow({ openedProductId: opened, familyProductIds: family, savedRows, colour })
+
+  it('all variants deleted and created again in a one-card product: every colour lands on the opened card', () => {
+    const old = ['Siyah', 'Bej'].flatMap(colour => ['S', 'M'].map(() => saved('card-1', colour, true)))
+    expect(['Siyah', 'Bej', 'Mavi', 'Yeşil'].map(colour => plan(colour, old))).toEqual(['card-1', 'card-1', 'card-1', 'card-1'])
+  })
+
+  it('a new size of an existing colour lands on the card holding that colour', () => {
+    const rows = [saved('card-siyah', 'Siyah'), saved('card-bordo', 'Bordo')]
+    expect(plan('Bordo', rows, ['card-siyah', 'card-bordo'], 'card-siyah')).toBe('card-bordo')
+    expect(plan('BORDO', rows, ['card-siyah', 'card-bordo'], 'card-siyah')).toBe('card-bordo')
+  })
+
+  it('a colour no card holds: the opened card in a one-card family, its own new card in a family of colour cards', () => {
+    expect(plan('Mavi', [saved('card-1', 'Siyah')])).toBe('card-1')
+    expect(plan('Mavi', [saved('card-siyah', 'Siyah'), saved('card-bordo', 'Bordo')], ['card-siyah', 'card-bordo'], 'card-siyah')).toBe('new:mavi')
+  })
+
+  it('a colour whose rows are all being deleted still lands on its card (a card whose rows are all replaced keeps its new ones)', () => {
+    const rows = [saved('card-siyah', 'Siyah', true), saved('card-bordo', 'Bordo')]
+    expect(plan('Siyah', rows, ['card-siyah', 'card-bordo'], 'card-bordo')).toBe('card-siyah')
+  })
+
+  it('a row with no colour, or a family with no colour on any row, lands on the opened card', () => {
+    expect(plan('', [saved('card-siyah', 'Siyah'), saved('card-bordo', 'Bordo')], ['card-siyah', 'card-bordo'], 'card-siyah')).toBe('card-siyah')
+    expect(plan('Mavi', [saved('card-1', ''), saved('card-2', '')], ['card-1', 'card-2'], 'card-1')).toBe('card-1')
+  })
+
+  it('several cards hold the colour: a card of that colour alone, then the opened card', () => {
+    const rows = [saved('card-a', 'Siyah'), saved('card-a', 'Bej'), saved('card-b', 'Siyah')]
+    expect(plan('Siyah', rows, ['card-a', 'card-b'], 'card-a')).toBe('card-b')
+  })
+
+  it('the owner’s flow: variants created again on a card that holds its pictures show 0 with all pictures, a new size shows the colour’s number', () => {
+    const gallery = Array.from({ length: 12 }, (_, index) => refKeyOf(url(`mz066-${index + 1}`)))
+    const old = [saved('card-1', 'Siyah', true), saved('card-1', 'Bej', true)]
+    const rows = ['Siyah', 'Bej', 'Mavi', 'Yeşil'].flatMap(colour => ['S', 'M'].map(size => ({ key: `${colour}-${size}`, colour, cardId: plan(colour, old) })))
+    expect(new Set(rows.map(item => item.cardId))).toEqual(new Set(['card-1']))
+    const outgoing = new Map(rows.map(item => [item.key, gallery]))
+    expect(rowsSharingGallery(rows, true, outgoing).size).toBe(8)
+    // one colour only: its count stays
+    const one = rows.filter(item => item.colour === 'Siyah')
+    expect(rowsSharingGallery(one, true, new Map(one.map(item => [item.key, gallery]))).size).toBe(0)
   })
 })
