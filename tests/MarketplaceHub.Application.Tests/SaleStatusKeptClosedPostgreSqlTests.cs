@@ -82,6 +82,25 @@ public sealed class SaleStatusKeptClosedPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.All(await OffersAsync(store, paused[0]), status => Assert.Equal("ACTIVE", status));
     }
 
+    // PTT AVM takes price and stock while closed: a product pull that reads the product closed does not stop them, so a product he opens
+    // again on PTT AVM's own panel still gets its stock. An offer that was passive stays passive until an opening from here.
+    [PostgreSqlFact]
+    public async Task APttAvmPullDoesNotStopTheStockOfAClosedProduct()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var closed = await store.AddModelAsync("KAPALI", ["Siyah"], "77", Off);
+        var paused = await store.AddModelAsync("BASKA", ["Siyah"], "78", Off, offerStatus: "INACTIVE");
+
+        List<RemoteCatalogProduct> list = [.. closed.Concat(paused).Select((card, index) => new RemoteCatalogProduct($"{77 + index}", card.Model, card.Model, "", null, "Ravencia", null, null, [],
+            [.. card.Variants.Select(x => new RemoteCatalogVariant(x.Sku, x.Sku, x.Sku, card.Model, new Dictionary<string, string> { ["Renk"] = card.Color, ["Beden"] = x.Sku.Contains("SM", StringComparison.Ordinal) ? "M" : "L" },
+                true, 120m, 120m, 10m, 5m, "TRY", "{}", [], SaleState: Off))], "{}"))];
+        var result = await store.ImportAsync(list, """{"existingOnly":true,"includeArchived":true,"updateExistingProducts":false,"updatePrices":true,"updateStock":true}""");
+
+        Assert.True(result.Kind is JobCompletionKind.Succeeded, $"{result.Kind} {result.ErrorCode} {result.ErrorSummary}");
+        Assert.All(await OffersAsync(store, closed[0]), status => Assert.Equal("ACTIVE", status));
+        Assert.All(await OffersAsync(store, paused[0]), status => Assert.Equal("INACTIVE", status));
+    }
+
     private async Task<List<string>> OffersAsync(SaleStatusStore store, SaleStatusStore.Card card)
     {
         var ids = card.Variants.Select(x => x.VariantId).ToArray();
