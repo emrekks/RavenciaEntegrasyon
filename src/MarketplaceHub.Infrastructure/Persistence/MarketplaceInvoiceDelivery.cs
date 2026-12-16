@@ -673,5 +673,6 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
         new(tenantId, connectionId, correlationId, idempotencyKey, timeProvider.GetUtcNow().AddMinutes(2), Operation: operation);
 }
 
-// What one run of the marketplace delivery (or of a status read or a cancellation, which have no note) left: whether it succeeded, the refusal it named, the note it ended with.
+// What one run of an invoice job class (the marketplace delivery, the submission, the status read, the document, the cancellation, the
+// stage probe) left: whether it succeeded, the refusal it named, the note it ended with.
 internal sealed record InvoiceDeliveryRun(bool Succeeded, JobExecutionResult? Rejection, JobExecutionResult? Finished);

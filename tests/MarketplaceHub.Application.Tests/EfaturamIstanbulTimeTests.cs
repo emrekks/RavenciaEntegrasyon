@@ -13,7 +13,7 @@ public sealed class EfaturamIstanbulTimeTests
     public void Order_placed_at_01_30_istanbul_carries_the_istanbul_day_and_the_issue_time_carries_the_istanbul_clock()
     {
         // 01:30 on 20 Oct in Istanbul is 22:30Z on 19 Oct; the parcel left at 00:15 Istanbul (21:15Z the day before).
-        // The stored instants are UTC, exactly as InvoicingJobProcessor serializes them.
+        // The stored instants are UTC, exactly as InvoiceSubmissionJob serializes them.
         const string canonical = """
         {
           "Id":"invoice-istanbul-day",
@@ -57,14 +57,14 @@ public sealed class EfaturamIstanbulTimeTests
         var submittedAt = DateTimeOffset.Parse("2026-10-19T22:45:10Z");
         var invoice = NewInvoice(draftedAt);
 
-        InvoicingJobProcessor.StampIssueTime(invoice, submittedAt);
+        InvoiceSubmissionJob.StampIssueTime(invoice, submittedAt);
 
         Assert.Equal(submittedAt, invoice.IssuedAt);
         Assert.Equal("2026-10-20T01:45:10.000Z", EfaturamTurkeyTime.ProviderDateTime(invoice.IssuedAt!.Value));
 
         var issued = NewInvoice(draftedAt);
         issued.ExternalReference = "remote-1";
-        InvoicingJobProcessor.StampIssueTime(issued, submittedAt);
+        InvoiceSubmissionJob.StampIssueTime(issued, submittedAt);
         Assert.Equal(draftedAt, issued.IssuedAt);
     }
 
