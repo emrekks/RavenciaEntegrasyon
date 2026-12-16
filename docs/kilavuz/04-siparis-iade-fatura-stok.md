@@ -418,7 +418,7 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
   (`DroppedInvoiceLinks.cs` › `SaveOrderReadAsync`).
   İade sonradan reddedilir ya da geri çekilirse fatura yeniden geçerlidir: sonraki fatura taraması "Fatura Düzeltme Gerekli"yi ve sorun kaydını kaldırır, faturayı
   iletiminin bulunduğu duruma döndürür (linki pazaryerinde duruyorsa **Faturası Mevcut**) ve bekletilen linki bir kez kuyruğa alır; burada 14 günlük pencere
-  aranmaz. İncelemedeki faturanın yalnız notu kapanır, durumu sahibindir
+  aranmaz. Tam iade kısmi iadeye dönerse aynı taramada "İade Belgesi Gerekli" açılır. İncelemedeki faturanın yalnız notu kapanır, durumu sahibindir
   (`InvoiceAdjustmentTracking.cs` › `LiftAdjustmentsAsync`; `InvoiceDueScan.cs` › `QueueLinksDueAgain`).
 
 **Belge indirme**: siparişte **Faturayı Gör** ve Faturalar'da **Mali Sağlayıcı Yerel PDF'sini Aç** son belgeyi açar. Belge

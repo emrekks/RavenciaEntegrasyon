@@ -24,7 +24,8 @@ internal sealed class DroppedInvoiceLinks(AppDbContext db, TimeProvider timeProv
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    // Each invoice, judged on the stored order: its link is sent again, once, when it is due.
+    // Each invoice, judged on the stored order: its link is sent again, once, when it is due. An invoice that waits for its adjustment is left
+    // to the invoice scan, which takes it back with its notes and sends the link (LiftAdjustmentsAsync).
     internal async Task SettleAsync(CancellationToken cancellationToken)
     {
         var dropped = links.Distinct().GroupBy(link => link.Invoice, link => link.Package).ToList();
@@ -32,7 +33,7 @@ internal sealed class DroppedInvoiceLinks(AppDbContext db, TimeProvider timeProv
         foreach (var packages in dropped)
         {
             var invoice = packages.Key;
-            if (await InvoiceAdjustmentTracking.DroppedLinkAsync(db, invoice, cancellationToken) != DroppedLink.Due) continue; // the invoice keeps saying what it waits for
+            if (invoice.Status == InvoiceStatus.AdjustmentRequired || await InvoiceAdjustmentTracking.DroppedLinkAsync(db, invoice, cancellationToken) != DroppedLink.Due) continue; // the invoice keeps saying what it waits for
             // The link is on its way: the job waiting for it settles the invoice, which is not called undelivered meanwhile.
             if (invoice.Status == InvoiceStatus.MarketplacePending && await InvoiceDeliveryJobHygiene.OpenJobAsync(db, invoice.TenantId, invoice.Id, cancellationToken) is not null) continue;
             await UpdateOrderInvoiceDeliveryStatusAsync(invoice, timeProvider.GetUtcNow(), cancellationToken, InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceNotPresentErrorCode);

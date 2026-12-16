@@ -230,6 +230,36 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
     }
 
+    // A full return that shrinks to a partial one: the scan that takes the invoice back opens "İade Belgesi Gerekli" itself.
+    [PostgreSqlFact]
+    public async Task AFullReturnThatBecomesPartial_GetsItsReturnNoteInTheSameScan()
+    {
+        var seed = NewDeliveredSeed("full-to-partial", InvoiceStatus.Completed);
+        await SeedDeliveredOrderAsync(seed, returnedA: true, returnedB: true);
+        try
+        {
+            await ScanAsync(seed);
+            await ReadOrderAsync(seed, "Delivered");
+            await using (var db = fixture.CreateContext())
+            {
+                var lineB = await db.OrderLines.Where(line => line.TenantId == seed.Tenant.Id && line.ExternalLineId == "B").Select(line => line.Id).SingleAsync();
+                await db.ReturnLines.Where(line => line.TenantId == seed.Tenant.Id && line.OrderLineId == lineB).ExecuteUpdateAsync(set => set.SetProperty(line => line.RawStatus, "Rejected"));
+            }
+            await ScanAsync(seed);
+            var note = await ReturnNoteAsync(seed);
+            Assert.Contains("1 ürünün iadesi kabul edildi (line-A)", note, StringComparison.Ordinal);
+            Assert.Equal((1, (InvoiceStatus.Completed, (string?)null)), (await RunQueuedDeliveriesAsync(seed), await InvoiceStateAsync(seed)));
+            await EndDeliveryJobsAsync(seed);
+
+            await ScanAsync(seed);
+            Assert.Equal((note, 1), (await ReturnNoteAsync(seed), await OpenIssuesAsync(seed)));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
     // The invoice's state, its open notes and the bell, as one text.
     private async Task<string> WhatTheOwnerSeesAsync(Seed seed)
     {

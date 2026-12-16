@@ -147,7 +147,8 @@ internal static class InvoiceAdjustmentTracking
     /// return was rejected or withdrawn after it was accepted), so the invoice is valid and goes back to what its deliveries say. Answers
     /// the invoices whose link the marketplace dropped meanwhile and an order read held back (DroppedLinkAsync): the caller queues it.
     /// The invoice of a refused cancellation kept its own status while its link was held back; it is here for that link only. An order that
-    /// cannot be read (InvoiceSaleMeasure.Clear) and an invoice with a line that names no order line leave the invoice as it is.
+    /// cannot be read (InvoiceSaleMeasure.Clear) and an invoice with a line that names no order line leave the invoice as it is. A return
+    /// that shrank to a part of the invoice gets its "İade Belgesi Gerekli" here, in the same scan.
     /// InvoiceStateMachine names no such move: it would let the status read and the delivery jobs make it as well.
     /// </summary>
     public static async Task<IReadOnlyList<Invoice>> LiftAdjustmentsAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -182,7 +183,8 @@ internal static class InvoiceAdjustmentTracking
             InvoiceStatusTransition.Move(invoice, status, code);
             invoice.UpdatedAt = now;
             invoice.BumpVersion();
-            await ResolveIssueAsync(db, tenantId, AdjustmentIssueKey(invoice.Id), now, cancellationToken);
+            var orderNumber = await db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId && order.Id == invoice.OrderId).Select(order => order.OrderNumber).SingleAsync(cancellationToken);
+            await NoteReturnedPartAsync(db, invoice, orderNumber, sale, now, cancellationToken);
             if (revoked) dropped.Add(invoice);
         }
         return dropped;
