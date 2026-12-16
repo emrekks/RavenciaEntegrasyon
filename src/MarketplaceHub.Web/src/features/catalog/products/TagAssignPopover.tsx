@@ -9,7 +9,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { useToastStack } from '../../../shared/components/toast-stack-context'
 import { notificationError } from '../../../shared/notifications'
 import { RrIcon } from '../../../shared/ui/rr-components'
-import { TagAssignPartialError, assignProductTags, createProductTag, nextTagState, tagChanges, tagDisplayName, tagNameKey, tagNameProblem, tagPartialMessage, tagStates, type TagState } from './product-tag-edits'
+import { TagAssignPartialError, assignProductTags, createProductTag, nextTagState, tagChanges, tagDisplayName, tagNameKey, tagNameProblem, tagSearchKey, tagPartialMessage, tagStates, type TagState } from './product-tag-edits'
 import { compareTagNames, loadProductTags, tagListKey, type TagCard } from './product-tags'
 import './product-tags-pop.css'
 
@@ -38,8 +38,9 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
   const input = useRef<HTMLInputElement>(null)
   const typed = tagDisplayName(search)
   const typedKey = tagNameKey(typed)
+  const searchKey = tagSearchKey(typed)
   const all = useMemo(() => [...(tags.data ?? [])].sort((left, right) => compareTagNames(left.name, right.name)), [tags.data])
-  const shown = typedKey ? all.filter(tag => tagNameKey(tag.name).includes(typedKey)) : all
+  const shown = searchKey ? all.filter(tag => tagSearchKey(tag.name).includes(searchKey)) : all
   const exact = typedKey ? all.find(tag => tagNameKey(tag.name) === typedKey) : undefined
   const { add, remove } = tagChanges(initial, states)
   const changes = add.length + remove.length

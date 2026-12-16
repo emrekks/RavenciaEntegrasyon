@@ -4,7 +4,7 @@ import { Pager, pagerSummary } from '../../../shared/components/Pager'
 import type { ApiResponse } from '../../../shared/api/generated/api-types'
 import { readProductListPage, type ProductListItem } from '../product-list-item'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
 import { platformDisplayNames, platformDisplayOrder } from '../../../shared/platform-names'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -258,6 +258,20 @@ function productListFromUrl(params: URLSearchParams) {
   const after = readUrlText(params, 'after')
   const pageNumber = after ? readUrlNumber(params, 'page', 1) : 1
   return { filters, pageSize, pageNumber, pageCursors: pageNumber > 1 ? { [pageNumber]: after } : {} }
+}
+
+// The table scrolls sideways inside its wrapper when the window is narrower than it (owner, 16 Dec 2026). A control reached
+// with the keyboard that lies partly outside the wrapper is brought whole into view: the browser itself only scrolls to a
+// control that is wholly outside. Sideways only; a pointer click moves nothing.
+function revealFocusedInTable(event: FocusEvent<HTMLDivElement>) {
+  const wrap = event.currentTarget
+  const target = event.target
+  if (wrap.scrollWidth <= wrap.clientWidth || !(target instanceof HTMLElement) || !target.matches(':focus-visible')) return
+  const box = wrap.getBoundingClientRect()
+  const own = target.getBoundingClientRect()
+  const gap = 12
+  if (own.right > box.right) wrap.scrollLeft += own.right - box.right + gap
+  else if (own.left < box.left) wrap.scrollLeft -= box.left - own.left + gap
 }
 
 export function ProductsPage() {
@@ -716,7 +730,7 @@ export function ProductsPage() {
           onSelect={() => hasMoreProductsToSelect ? void selectAllFilteredProducts() : toggleAllVisible()} /></p>
       </div><RrPageSize remember="products" value={pageSize} sizes={[20, 50, 100]} onChange={setPageSize} /></div>
       {selectedProductIds.length > 0 && hasMoreProductsToSelect && <div className="rr-xsel" role="status"><span><b>{allProductsSelected ? 'Tüm ürün kartları seçildi.' : `${selectedProductCardCount.toLocaleString('tr-TR')} ürün kartı seçildi.`}</b> {allProductsSelected ? `${selectedProductIds.length.toLocaleString('tr-TR')} katalog kaydı toplu işlemlere dahil.` : 'Diğer sayfalardaki kartlar seçime dahil değil.'}</span>{allProductsSelected ? <button type="button" className="rr-btn rr-link" onClick={() => { setSelectedProductIds([]); setSelectedProductCache({}); setAllProductsSelected(false) }}>Seçimi Temizle</button> : <button type="button" className="rr-btn rr-link" onClick={() => void selectAllFilteredProducts()} disabled={selectingAllProducts}>{selectingAllProducts ? 'Tüm Sayfalar Seçiliyor…' : `Tüm ${totalCount.toLocaleString('tr-TR')} Kaydı Seç`}</button>}</div>}
-      <div ref={productListRef} className={`rr-tblwrap${query.isPlaceholderData ? ' is-stale-data' : ''}`} aria-busy={query.isPlaceholderData || undefined}>{query.isLoading && !pageProducts.length ? <RrLoading text="Ürünler yükleniyor…" /> : <table className="rr-tbl rr-ptbl">
+      <div ref={productListRef} onFocus={revealFocusedInTable} className={`rr-tblwrap${query.isPlaceholderData ? ' is-stale-data' : ''}`} aria-busy={query.isPlaceholderData || undefined}>{query.isLoading && !pageProducts.length ? <RrLoading text="Ürünler yükleniyor…" /> : <table className="rr-tbl rr-ptbl">
         <colgroup><col className="rr-c-pd" /><col className="rr-c-var" /><col className="rr-c-pr" /><col className="rr-c-st" /><col className="rr-c-pl" /><col className="rr-c-status" /><col className="rr-c-act" /></colgroup>
         <thead><tr>
           <RrHeadCell label="Ürün Detayı" extra={<input type="checkbox" className="rr-cb" checked={allVisibleSelected} onChange={toggleAllVisible} aria-label={`${pageProductGroups.length} ürün kartının tümünü seç`} style={{ marginRight: 8 }} />} />

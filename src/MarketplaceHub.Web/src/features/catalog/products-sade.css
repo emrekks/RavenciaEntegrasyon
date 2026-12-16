@@ -45,7 +45,7 @@
   cursor: pointer; }
 :is(main .rr.rr-products, .rr-layer) .rr-qbtn:hover { background: var(--rv-hover, var(--rr-hover)); border-color: var(--rr-line-strong); }
 :is(main .rr.rr-products, .rr-layer) .rr-qbtn b { font-weight: 600; font-size: 13px; }
-@media (max-width: 1300px) { :is(main .rr.rr-products, .rr-layer) .rr-qbtn:has(.rr-price-range) { max-width: 100%; } :is(main .rr.rr-products, .rr-layer) .rr-qbtn b.rr-price-range { white-space: normal; } } /* a price range that does not fit its cell (narrow desktop, tablet and phone cards) breaks at its dash instead of overflowing; wider screens keep it on one line */
+@media (max-width: 1024px) { :is(main .rr.rr-products, .rr-layer) .rr-qbtn:has(.rr-price-range) { max-width: 100%; } :is(main .rr.rr-products, .rr-layer) .rr-qbtn b.rr-price-range { white-space: normal; } } /* a price range that does not fit its box in a tablet or phone card breaks at its dash instead of overflowing; the table (above 1024 px) keeps it on one line: its Fiyat column is wide enough (below) */
 :is(main .rr.rr-products, .rr-layer) .rr-qbtn small { color: var(--rr-subtle); font-size: 11.5px; }
 :is(main .rr.rr-products, .rr-layer) .rr-qbtn small.rr-num { text-decoration: line-through; }
 :is(main .rr.rr-products, .rr-layer) .rr-qbtn.rr-low b,
@@ -307,7 +307,18 @@
 @media (min-width: 1025px) {
 main .rr.rr-products > .rr-panel { min-width: 0; }
 main .rr.rr-products .rr-tblwrap { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
-main .rr.rr-products .rr-ptbl { min-width: 960px; } /* content-based: the widest cell texts plus 14 px side padding add up to 957 px */
+/* Owner, 16 Dec 2026 ("Ürünler sayfasını çok daraltmayalım, sağa sola kaymasına izin verelim"): a price range ("₺2.499,90 – ₺2.599,90", 162.4 px with the
+   quick-edit button's frame) stays on one line at 13 px, so the Fiyat column never goes below that plus its side padding. The other six columns keep at least
+   the widths they had at the former minimum, and the table's minimum grows by the difference (932 -> 980 px at 12 px padding, below; at 14 px padding
+   the İşlemler button needs a 105 px column, 1052 px of table). The column widths are lengths of the wrapper's width (100cqw; .rr-tblwrap is an inline-size container, as on Siparişler): Fiyat takes its old
+   15/101 share once that is wide enough, the others share the rest 25 : 8.5 : 11.5 : 18 : 12.5 : 10.5 as before (the product and platform columns take their parts in audit-products.css). A wrapper narrower
+   than the minimum scrolls the table sideways inside its panel. */
+main .rr.rr-products .rr-ptbl { --rr-ptbl-min: 1052px; --rr-ptbl-w: max(100cqw, var(--rr-ptbl-min)); --rr-ptbl-pr: max(162.4px + 2 * var(--rr-pcell, 14px), var(--rr-ptbl-w) * 15 / 101); --rr-ptbl-part: calc((var(--rr-ptbl-w) - var(--rr-ptbl-pr)) / 86); min-width: var(--rr-ptbl-min); }
+main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-var { width: calc(var(--rr-ptbl-part) * 8.5); }
+main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-st { width: calc(var(--rr-ptbl-part) * 11.5); }
+main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-status { width: calc(var(--rr-ptbl-part) * 12.5); }
+main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-act { width: calc(var(--rr-ptbl-part) * 10.5); }
+main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-pr { width: var(--rr-ptbl-pr); }
 main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; white-space: nowrap; }
 }
 /* Phones: the variant list opens inside the product card at full card width (it opened from the variant cell and ran
@@ -478,10 +489,15 @@ main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; wh
 :root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl > tbody > tr > td { padding-left: var(--rr-pcell, 14px) !important; padding-right: var(--rr-pcell, 14px) !important; }
 :root body :is(main .rr.rr-products, .rr-layer) .rr-ptbl > thead > tr > th .rr-hf > .rr-anchor { position: static; transform: none; }
 }
-/* 13 Dec: up to a 1261px window (menu open: a 980px content area) the cells take 12px side padding and the table needs 932px (960px at 14px): a 951px content area (1231px
-   window) is 949px of table, and 960px scrolled it 11px sideways and cut the İşlemler button. */
-@media (min-width: 1025px) and (max-width: 1261px) {
-main .rr.rr-products .rr-ptbl { --rr-pcell: 12px; min-width: 932px; }
+/* 13 Dec: on a narrow desktop the cells take 12px side padding (the six other columns need 793.6px, 932px of table with the old Fiyat share). 16 Dec: with the
+   Fiyat column at a price range's width the table needs 980px, exactly the content area of a 1262px window with the menu open, so the 12px padding now reaches
+   up to 1333px (at 14px the table needs 1052px, a 1334px window). From 1281px the İşlemler button is 91px wide (85px below) and needs a 103px column: 1030px of
+   table. A window narrower than its table scrolls the table sideways inside its panel. */
+@media (min-width: 1025px) and (max-width: 1333px) {
+main .rr.rr-products .rr-ptbl { --rr-pcell: 12px; --rr-ptbl-min: 980px; }
+}
+@media (min-width: 1281px) and (max-width: 1333px) {
+main .rr.rr-products .rr-ptbl { --rr-ptbl-min: 1030px; }
 }
 
 /* A job whose total is not known yet: a sliding stretch instead of a made-up percent. */

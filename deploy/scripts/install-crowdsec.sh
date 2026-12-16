@@ -61,7 +61,7 @@ fi
 printf 'deb [signed-by=%s] https://packagecloud.io/crowdsec/crowdsec/ubuntu/ %s main\n' "$keyring" "$suite" \
   | sudo -n tee /etc/apt/sources.list.d/crowdsec.list >/dev/null
 
-if ! dpkg-query -W -f '${Status}' crowdsec 2>/dev/null | grep -q 'install ok installed'; then
+if [[ "$(dpkg-query -W -f '${Status}' crowdsec 2>/dev/null || true)" != *'install ok installed'* ]]; then
   first_install=true
 fi
 sudo -n apt-get -o DPkg::Lock::Timeout=600 update -q

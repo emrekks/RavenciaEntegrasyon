@@ -1023,6 +1023,15 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   `npm run check:size` adımı aynı ölçüyü TS/TSX için uygular (satır 250, işlev 300, dosya 800). Mevcut borç `CodeSizeBaseline.txt` ve
   `size-baseline.json`’da tutulur; yeni bir uzun satır, yöntem ya da dosya Validate'i kırar, düşüş hata değildir (taban düşürülür).
   (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`; `size-lib.mjs` › `limits`)
+  İkinci kademe (13 Aralık 2026, `CodeSizeTierBaseline.txt`): 200 satır ve üstü yöntemler ile 800 satırı aşan dosyalar yalnız küçülür, yenisi
+  başlayamaz (`CodeSizeTierRatchetTests.cs` › `CodeSizeTierRatchetTests`). Sınıf kademesi (16 Aralık 2026, `ClassSizeBaseline.txt`): src/ altındaki
+  her üst düzey sınıf, record, struct ve arayüz ölçülür; ölçü, bildirimin ilk satırından kapanış ayracına kadar olan satırların sınıfın bütün
+  partial dosyalarındaki toplamı ve bu dosyaların sayısıdır. 800 satırı aşan sınıflar `proje|ad alanı.sınıf|dosya|satır` biçiminde kayıtlıdır;
+  kayıtlı bir sınıfa satır ya da partial dosya eklenmesi ve yeni bir sınıfın sınırı aşması Validate'i kırar (dosya sınırının altında kalan yeni
+  bir partial dosyayla büyüme de böylece görülür). Çıkış sınıfı gerçek sınıflara bölmektir; taban yalnız düşer, yükseltmek ancak
+  `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile ya da dosyada elle, yani incelemede görünen bir değişiklikle olur
+  (`ClassSizeRatchetTests.cs` › `ClassSizeRatchetTests`). `PartialClassRatchetTests` bölünmekte olan beş sınıfın (800 satırın altındakiler
+  dahil) yeniden büyümesini ayrıca tutar (`PartialClassRatchetTests.cs` › `PartialClassRatchetTests`).
 - `frontend` işi typecheck ve lint'in yanında üretilmiş API tiplerinin güncelliğini (`npm run check:api-types`), CSS özgüllük
   büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler.
 - `ui-layout` (yerleşim duman testi, yerleşim kuralları `--baseline` kipinde, ölçülü CSS sözleşmeleri) **zorunludur** (11 Aralık 2026):

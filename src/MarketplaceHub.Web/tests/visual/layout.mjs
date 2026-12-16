@@ -163,7 +163,7 @@ const queue = layoutScenarios
 
 async function measure({ scenario, width, theme }) {
   const run = { screen: scenario.name, path: scenario.path, width, theme, findings: [] }
-  const { context, page, problems, unhandled } = await openPage({ path: scenario.path, width, theme, ready: scenario.ready })
+  const { context, page, problems, unhandled } = await openPage({ path: scenario.path, width, theme, ready: scenario.ready, overrides: scenario.api })
   try {
     for (const request of unhandled) if (request.startsWith('GET ')) problems.push(`fixture yok: ${request}`)
     const allow = layoutAllow.filter(entry => entry.screen === scenario.name && (entry.width === undefined || entry.width === width) && (entry.theme === undefined || entry.theme === theme))

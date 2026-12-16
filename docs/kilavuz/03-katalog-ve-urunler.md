@@ -253,6 +253,23 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   eşler ve geç okunmuş satır gibi stoktan düşer; karşılığı bulunamayan kod için açık sorun kaydı tutulur
   (`OrderIngestionService.OrderLineAllocation.cs` › `RematchUnmatchedOrderLines`).
 
+**Ürün etiketleri** (Etiket Ata, Etiketleri Yönet, Etiket filtresi; `ProductTagContracts.cs` › `ProductTagNamePolicy`,
+`ProductTagService.cs` › `ProductTagService`):
+
+- Etiket sahibin kendi gruplama adıdır ("Penye Bluz"); pazaryerine gitmez, modelin alanlarından biri değildir. Etiket **modele**
+  verilir: listede bir satır bir modeldir, satıra verilen etiket modelin bütün renk kartlarında görünür.
+- **Aynı etiket sayılma kuralı** (sahip kararı 16 Ara 2026): iki ad yalnız şu farklarla aynı etikettir: büyük/küçük harf (Türkçe
+  çiftlerle: İ/i bir harf, I/ı bir harf; "IŞIK" = "ışık", "İnce" = "ince"), baştaki/sondaki ya da art arda boşluk, Unicode yazım
+  biçimi. Bunun dışındaki her fark ayrı etikettir: "Şal" ≠ "Sal", "Kış" ≠ "Kis", "40+" ≠ "40", "Penye-Bluz" ≠ "Penye Bluz";
+  "I" ile "i" de ayrı harftir ("MINI" ≠ "mini"). Aynı sayılan ikinci ad "… adında bir etiket zaten var" ile reddedilir.
+- Ad en çok 40 karakterdir, en az bir harf ya da rakam içerir (yalnız noktalama/simge olamaz), görünmeyen karakter içeremez.
+- **Etiket taşınmaz** (sahip kararı 16 Ara 2026): bir kart başka bir modele geçerse (model kodu ya da markası değişti)
+  katıldığı modelin etiketlerini gösterir; ayrıldığı model kendi etiketlerini korur, kartı kalmayan model etiket bağlarıyla
+  birlikte silinir. İçe aktarma, ürün kaydetme, açılış ve gece model bağı taramaları etiket tablolarına hiçbir şey yazmaz.
+- Tek istisna **Marka Listesi sıfırlaması**dır: aynı model kodunu taşıyan markalı modelleri sıfırlamanın kendisi siler ve
+  kartlarını tek modelde birleştirir; etiketler kaybolmasın diye kalan model, birleşen modellerin etiketlerinin tümünü alır
+  (`PanelFactoryResetInventory.cs` › `PanelFactoryResetInventory`).
+
 ## 3.5 Ürün düzenleyici
 
 _Son doğrulama: 9 Aralık 2026._

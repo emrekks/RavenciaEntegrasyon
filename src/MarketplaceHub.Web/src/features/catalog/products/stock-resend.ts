@@ -71,13 +71,32 @@ export function previewAnswersChoice(preview: StockResendPreview, mode: StockRes
 
 // "Stok ve Fiyat" writes prices on live marketplaces: before Gönder the window says how the prices that go differ from the
 // ones each marketplace last confirmed. A line counts per marketplace; a line with no confirmed price is a first price.
-export type PriceChange = { kind: 'none' | 'first' | 'same' | 'changed'; percent: number }
-export function rowPriceChange(row: Pick<StockResendRow, 'state' | 'salePrice' | 'lastSentSalePrice'>): PriceChange {
-  if (row.state !== 'SEND' || row.salePrice == null) return { kind: 'none', percent: 0 }
-  const last = row.lastSentSalePrice
+// A line carries two prices, the sale and the list price; both are written and confirmed together
+// (PriceInventorySendPolicy.RecordSent), so the line changes when either differs from its confirmed one, as the send's
+// own comparison reads it (MatchesLastSent). A list price never confirmed beside a confirmed sale price is not known to
+// differ and is not counted as a change.
+export type PriceFieldChange = { kind: 'none' | 'first' | 'same' | 'changed'; percent: number }
+export type PriceChange = { kind: PriceFieldChange['kind']; sale: PriceFieldChange; list: PriceFieldChange }
+export type PricedRow = Pick<StockResendRow, 'state' | 'salePrice' | 'lastSentSalePrice'> & Partial<Pick<StockResendRow, 'listPrice' | 'lastSentListPrice'>>
+const noPriceChange: PriceFieldChange = { kind: 'none', percent: 0 }
+function priceFieldChange(next: number | null | undefined, last: number | null | undefined): PriceFieldChange {
+  if (next == null) return noPriceChange
   if (last == null || last <= 0) return { kind: 'first', percent: 0 }
-  return row.salePrice === last ? { kind: 'same', percent: 0 } : { kind: 'changed', percent: (row.salePrice - last) / last * 100 }
+  return next === last ? { kind: 'same', percent: 0 } : { kind: 'changed', percent: (next - last) / last * 100 }
 }
+export function rowPriceChange(row: PricedRow): PriceChange {
+  if (row.state !== 'SEND' || row.salePrice == null) return { kind: 'none', sale: noPriceChange, list: noPriceChange }
+  const sale = priceFieldChange(row.salePrice, row.lastSentSalePrice)
+  const list = priceFieldChange(row.listPrice, row.lastSentListPrice)
+  return { kind: sale.kind === 'first' ? 'first' : sale.kind === 'changed' || list.kind === 'changed' ? 'changed' : 'same', sale, list }
+}
+
+/** Whether the row's price cells name the list price under the sale price: it is another amount, or it changes. */
+export function rowShowsListPrice(row: PricedRow): boolean {
+  if (row.state !== 'SEND' || row.salePrice == null || row.listPrice == null) return false
+  return row.listPrice !== row.salePrice || rowPriceChange(row).list.kind === 'changed'
+}
+export const listPriceText = (value: number | null | undefined) => `Liste ${priceText(value)}`
 
 export type PriceChangeSummary = { priced: number; changed: number; first: number; maxUp: number; maxDown: number; big: boolean }
 export const bigPriceChangeMessage = 'Büyük fiyat değişikliği var: göndermeden önce satırları kontrol edin.'
@@ -95,8 +114,11 @@ export function priceChangeSummary(connections: readonly StockResendConnection[]
     if (change.kind === 'first') summary.first += 1
     if (change.kind !== 'changed') continue
     summary.changed += 1
-    summary.maxUp = Math.max(summary.maxUp, change.percent)
-    summary.maxDown = Math.max(summary.maxDown, -change.percent)
+    for (const field of [change.sale, change.list]) {
+      if (field.kind !== 'changed') continue
+      summary.maxUp = Math.max(summary.maxUp, field.percent)
+      summary.maxDown = Math.max(summary.maxDown, -field.percent)
+    }
   }
   summary.big = summary.maxDown > bigDropPercent || summary.maxUp > bigRisePercent
   return summary
@@ -112,6 +134,46 @@ export function priceChangeText(summary: PriceChangeSummary): string {
   if (summary.maxDown > 0) parts.push(`en büyük düşüş ${percentText(summary.maxDown)}`)
   if (summary.first) parts.push(`${count(summary.first)} ilk fiyat`)
   return parts.join(' · ')
+}
+
+// The same line counts the stock (owner, 16 Dec 2026): a row's "Gönderilecek" against its "Son Gönderilen". A line counts
+// per marketplace, as a price does. A stock the marketplace never confirmed ("hiç gönderilmedi") is a first stock, as a
+// price never confirmed is a first price; a line sent before whose quantity is not on record is unknown: it is neither a
+// change nor a first stock and is left out of the text. A line that does not go, or goes with its price alone
+// (quantity null), has no stock to compare. Text only: nothing here decides what is sent.
+export type StockChange = 'none' | 'first' | 'unknown' | 'same' | 'changed'
+export type StockedRow = Pick<StockResendRow, 'state' | 'quantity' | 'lastSentQuantity' | 'lastSentAt'>
+export function rowStockChange(row: StockedRow): StockChange {
+  if (row.state !== 'SEND' || row.quantity == null) return 'none'
+  if (row.lastSentQuantity == null) return row.lastSentAt ? 'unknown' : 'first'
+  return row.quantity === row.lastSentQuantity ? 'same' : 'changed'
+}
+
+export type StockChangeSummary = { stocked: number; changed: number; first: number }
+export function stockChangeSummary(connections: readonly StockResendConnection[]): StockChangeSummary {
+  const summary = { stocked: 0, changed: 0, first: 0 }
+  const rows = connections.flatMap(connection => [...connection.variants, ...(connection.rideAlong ?? []).flatMap(card => card.variants)])
+  for (const row of rows) {
+    const change = rowStockChange(row)
+    if (change === 'none') continue
+    summary.stocked += 1
+    if (change === 'changed') summary.changed += 1
+    if (change === 'first') summary.first += 1
+  }
+  return summary
+}
+
+/** "12 satırda stok değişiyor · 3 ilk stok"; empty when no line carries a stock. */
+export function stockChangeText(summary: StockChangeSummary): string {
+  if (!summary.stocked) return ''
+  const parts = [summary.changed ? `${count(summary.changed)} satırda stok değişiyor` : 'Değişen stok yok']
+  if (summary.first) parts.push(`${count(summary.first)} ilk stok`)
+  return parts.join(' · ')
+}
+
+/** The one line above Gönder: the stock part, then the price part when the price goes too (prices null on Stok). */
+export function sendChangeText(stock: StockChangeSummary, prices: PriceChangeSummary | null): string {
+  return [stockChangeText(stock), prices ? priceChangeText(prices) : ''].filter(Boolean).join(' · ')
 }
 
 // The marketplaces the window sends to: the eligible ones with something to send that the owner left ticked.

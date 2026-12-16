@@ -124,204 +124,54 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         var bulk = request.Items.Count > 1;
         var results = new List<InvoiceWorkspaceConfirmItemResult>(request.Items.Count);
         foreach (var confirmation in request.Items)
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-            if (!await InvoiceOrderMutationLock.AcquireAsync(db, tenantId, confirmation.OrderId, cancellationToken))
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                results.Add(new(confirmation.PackageId, null, null, "BLOCKED", "NONE", "Sipariş bulunamadı."));
-                continue;
-            }
-            var fresh = await BuildWorkspacePreviewAsync(tenantId,
-                new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, confirmation.AcknowledgeNoInvoiceDue), request.IncludeInternetSalesInfo, cancellationToken);
-            if (!fresh.Succeeded)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                results.Add(new(confirmation.PackageId, null, null, "BLOCKED", "NONE", fresh.Error!.Message));
-                continue;
-            }
-            var preview = fresh.Value!;
-            if (!FixedDigestEquals(preview.PreviewDigest, confirmation.PreviewDigest))
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                results.Add(new(confirmation.PackageId, preview.ExistingInvoiceId, null, "PREVIEW_STALE", "REFRESH_PREVIEW", "Sipariş veya fatura verileri önizlemeden sonra değişti. Güncel bilgileri yeniden açıp kontrol edin."));
-                continue;
-            }
-            if (!preview.CanConfirm)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                results.Add(new(confirmation.PackageId, preview.ExistingInvoiceId, null, "BLOCKED", "NONE", preview.BlockedReason ?? "Bu paket için fatura işlemi uygun değil."));
-                continue;
-            }
-
-            try
-            {
-                var invoice = preview.ExistingInvoiceId is { } existingId
-                    ? await db.Invoices.SingleAsync(item => item.TenantId == tenantId && item.Id == existingId, cancellationToken)
-                    : null;
-                if (invoice?.Status == InvoiceStatus.Completed)
-                {
-                    await transaction.CommitAsync(cancellationToken);
-                    results.Add(new(confirmation.PackageId, invoice.Id, null, "COMPLETED", "NONE", "Fatura ve pazaryeri iletimi zaten doğrulanmış."));
-                    continue;
-                }
-
-                var itemKey = $"{idempotencyKey}:order:{confirmation.OrderId:N}";
-                if (invoice is not null && InvoiceMarketplaceRetryPolicy.CanRetryDelivery(invoice.Status, invoice.LastErrorCode))
-                {
-                    var queuedDelivery = await jobCommands.EnqueueDeliveryAsync(tenantId, invoice.Id, $"{itemKey}:delivery", correlationId, bulk, cancellationToken);
-                    if (!queuedDelivery.Succeeded)
-                    {
-                        await transaction.RollbackAsync(cancellationToken);
-                        results.Add(new(confirmation.PackageId, invoice.Id, null, "BLOCKED", "DELIVERY", queuedDelivery.Error!.Message));
-                        continue;
-                    }
-                    await transaction.CommitAsync(cancellationToken);
-                    results.Add(new(confirmation.PackageId, invoice.Id, queuedDelivery.Value, "QUEUED", "DELIVERY_ONLY", "Mali fatura mevcut. Yalnızca pazaryeri iletimi kuyruğa alındı."));
-                    continue;
-                }
-
-                // Checked before the in-progress rule: a submission the provider refused before creating
-                // anything sits in Submitting with an error code and is retryable, not in progress.
-                Guid? redraftedInvoiceId = null;
-                if (invoice is not null && InvoiceDeliveryPolicies.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference))
-                {
-                    // A provider number or ETTN means the provider may hold the invoice: it is reconciled, never sent again.
-                    if (!string.IsNullOrWhiteSpace(invoice.EttnUuid) || !string.IsNullOrWhiteSpace(invoice.InvoiceNumber))
-                    {
-                        await transaction.RollbackAsync(cancellationToken);
-                        results.Add(new(confirmation.PackageId, invoice.Id, null, "BLOCKED", "REVIEW", "Faturanın sağlayıcıda numarası veya ETTN'si var; yeniden gönderilmedi. Durumu uzlaştırın."));
-                        continue;
-                    }
-
-                    // The preview is computed from the order as it is now; the refused draft froze the lines, totals and
-                    // receiver of its own day (a line cancelled since, a tax number corrected since). Sent as it is, the
-                    // provider would issue what the order no longer says.
-                    var (amountsDiffer, receiverDiffers) = await UnsentDraftDriftAsync(tenantId, invoice, preview, cancellationToken);
-                    if (amountsDiffer || receiverDiffers)
-                    {
-                        if (await ProviderRefusedEveryAttemptAsync(tenantId, invoice, cancellationToken))
-                        {
-                            // Never created at the provider: the draft is set aside and drafted again below from the
-                            // order, checked against the preview like any new draft.
-                            await RetireUnsentDraftAsync(tenantId, invoice, preview.PayableTotal, correlationId, cancellationToken);
-                            redraftedInvoiceId = invoice.Id;
-                            invoice = null;
-                        }
-                        else if (amountsDiffer)
-                        {
-                            await transaction.RollbackAsync(cancellationToken);
-                            results.Add(new(confirmation.PackageId, invoice.Id, null, "BLOCKED", "REVIEW",
-                                "Kayıtlı fatura tutarları güncel önizlemeyle eşleşmiyor ve önceki gönderimin sonucu kesin değil; fatura eski tutarla gönderilmedi. Sağlayıcıdaki durumu uzlaştırın."));
-                            continue;
-                        }
-                    }
-
-                    if (invoice is not null)
-                    {
-                        invoice.IncludeInternetSalesInfo = preview.IncludeInternetSalesInfo;
-                        if (preview.NoInvoiceDueAcknowledged) invoice.NoInvoiceDueAcknowledgedAt ??= timeProvider.GetUtcNow();
-                        invoice.UpdatedAt = timeProvider.GetUtcNow();
-                        invoice.BumpVersion();
-                        await db.SaveChangesAsync(cancellationToken);
-                        var queuedRetry = await jobCommands.EnqueueSubmitAsync(tenantId, invoice.Id, invoice.Version, $"{itemKey}:submit-retry", correlationId, bulk, cancellationToken);
-                        if (!queuedRetry.Succeeded)
-                        {
-                            await transaction.RollbackAsync(cancellationToken);
-                            results.Add(new(confirmation.PackageId, invoice.Id, null, "BLOCKED", "SUBMIT", queuedRetry.Error!.Message));
-                            continue;
-                        }
-                        await transaction.CommitAsync(cancellationToken);
-                        results.Add(new(confirmation.PackageId, invoice.Id, queuedRetry.Value, "QUEUED", "SUBMIT_RETRY", "Sağlayıcıdan kesin ret alınmış mevcut fatura güvenli biçimde tekrar sıraya alındı."));
-                        continue;
-                    }
-                }
-
-                if (invoice is not null && invoice.Status is InvoiceStatus.Submitting or InvoiceStatus.UnknownResult or InvoiceStatus.Submitted or InvoiceStatus.MarketplacePending)
-                {
-                    await transaction.CommitAsync(cancellationToken);
-                    results.Add(new(confirmation.PackageId, invoice.Id, null, "IN_PROGRESS", "WAIT", "Fatura işlemi zaten sürüyor veya sonucu uzlaştırılıyor; yeni mali gönderim yapılmadı."));
-                    continue;
-                }
-
-                if (invoice is null)
-                {
-                    // An invoice that was replaced earlier still carries this order's draft key; free it so a new draft can be created.
-                    var orderDraftKey = $"invoice-workspace-order:{confirmation.OrderId:N}";
-                    var replacedWithKey = await db.Invoices.Where(item => item.TenantId == tenantId && item.IdempotencyKey == orderDraftKey && item.SequencePurpose == "REPLACED").ToListAsync(cancellationToken);
-                    foreach (var replaced in replacedWithKey) replaced.IdempotencyKey = $"replaced:{replaced.Id:N}";
-                    if (replacedWithKey.Count > 0) await db.SaveChangesAsync(cancellationToken);
-                    var created = await drafts.CreateDraftAsync(tenantId,
-                        new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, null, preview.IncludeInternetSalesInfo, preview.NoInvoiceDueAcknowledged),
-                        $"invoice-workspace-order:{confirmation.OrderId:N}", cancellationToken);
-                    if (!created.Succeeded)
-                    {
-                        await transaction.RollbackAsync(cancellationToken);
-                        if (redraftedInvoiceId is not null) db.ChangeTracker.Clear();
-                        results.Add(new(confirmation.PackageId, redraftedInvoiceId, null, "BLOCKED", "CREATE", created.Error!.Message));
-                        continue;
-                    }
-                    invoice = await db.Invoices.SingleAsync(item => item.TenantId == tenantId && item.Id == created.Value!.Id, cancellationToken);
-                    // The fiscal document must carry exactly the amounts the user just reviewed.
-                    if (invoice.TaxExclusiveTotal != preview.TaxExclusiveTotal || invoice.DiscountTotal != preview.DiscountTotal || invoice.TaxTotal != preview.TaxTotal || invoice.PayableTotal != preview.PayableTotal)
-                    {
-                        await transaction.RollbackAsync(cancellationToken);
-                        if (redraftedInvoiceId is not null) db.ChangeTracker.Clear();
-                        results.Add(new(confirmation.PackageId, redraftedInvoiceId, null, "BLOCKED", "REFRESH_PREVIEW", "Oluşturulan fatura tutarları önizlemeyle eşleşmedi; fatura kesilmedi. Önizlemeyi yenileyip tekrar deneyin."));
-                        continue;
-                    }
-                }
-
-                // The owner's "Yine de Kes" of this confirmation stays on the invoice: the last check before issuing reads it.
-                if (preview.NoInvoiceDueAcknowledged && invoice.NoInvoiceDueAcknowledgedAt is null)
-                {
-                    invoice.NoInvoiceDueAcknowledgedAt = timeProvider.GetUtcNow();
-                    await db.SaveChangesAsync(cancellationToken);
-                }
-
-                if (invoice.Status is InvoiceStatus.Draft or InvoiceStatus.ValidationFailed)
-                {
-                    var validated = await drafts.ValidateAsync(tenantId, invoice.Id, invoice.Version, cancellationToken);
-                    if (!validated.Succeeded || validated.Value!.Status != InvoiceStatus.Ready.ToString().ToUpperInvariant())
-                    {
-                        // A redraft that fails validation is undone: the refused draft stays retryable instead of a new one stuck in review.
-                        if (redraftedInvoiceId is not null)
-                        {
-                            await transaction.RollbackAsync(cancellationToken);
-                            db.ChangeTracker.Clear();
-                        }
-                        else await transaction.CommitAsync(cancellationToken);
-                        results.Add(new(confirmation.PackageId, redraftedInvoiceId ?? invoice.Id, null, "VALIDATION_FAILED", "REVIEW",
-                            validated.Succeeded ? InvoiceIssuePolicy.DescribeValidationCode(validated.Value!.LastErrorCode)
-                            : validated.Error!.Message));
-                        continue;
-                    }
-                    invoice = await db.Invoices.SingleAsync(item => item.TenantId == tenantId && item.Id == invoice.Id, cancellationToken);
-                }
-
-                var queued = await jobCommands.EnqueueSubmitAsync(tenantId, invoice.Id, invoice.Version, $"{itemKey}:submit", correlationId, bulk, cancellationToken);
-                if (!queued.Succeeded)
-                {
-                    await transaction.RollbackAsync(cancellationToken);
-                    if (redraftedInvoiceId is not null) db.ChangeTracker.Clear();
-                    results.Add(new(confirmation.PackageId, redraftedInvoiceId ?? invoice.Id, null, "BLOCKED", "SUBMIT", queued.Error!.Message));
-                    continue;
-                }
-                await transaction.CommitAsync(cancellationToken);
-                results.Add(redraftedInvoiceId is null
-                    ? new(confirmation.PackageId, invoice.Id, queued.Value, "QUEUED", "CREATE_AND_SUBMIT", "Fatura sağlayıcıya güvenli kuyruğa alındı. Kabul ve PDF hazır olduğunda platform iletimi başlayacak.")
-                    : new(confirmation.PackageId, invoice.Id, queued.Value, "QUEUED", "SUBMIT_RETRY", "Sağlayıcıya ulaşmamış fatura güncel siparişten yeniden kuruldu ve önizlemedeki tutarla tekrar sıraya alındı."));
-            }
-            catch (DbUpdateException)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                // The failed item's entities are still tracked as Added/Modified; without this the next
-                // item's SaveChanges would write them again (and fail, so every remaining item became CONFLICT).
-                db.ChangeTracker.Clear();
-                results.Add(new(confirmation.PackageId, null, null, "CONFLICT", "REFRESH_PREVIEW", "Bu paket için eşzamanlı bir fatura işlemi oluştu. Güncel durumu yenileyin; tekrar mali fatura oluşturulmadı."));
-            }
-        }
+            results.Add(await ConfirmOneAsync(tenantId, request, confirmation, idempotencyKey, correlationId, bulk, cancellationToken));
         return ServiceResult<InvoiceWorkspaceConfirmResult>.Ok(new(results));
+    }
+
+    // One package of the confirmation, in its own transaction under the order's invoice lock: its preview is built again
+    // from the order as it is now and compared with the digest the owner saw; only then is it acted on
+    // (InvoiceWorkspaceConfirmedIssue). A concurrent fiscal write of the item is its answer, not a failure of the request.
+    private async Task<InvoiceWorkspaceConfirmItemResult> ConfirmOneAsync(Guid tenantId, InvoiceWorkspacePreviewConfirmRequest request, InvoiceWorkspacePreviewConfirmation confirmation,
+        string idempotencyKey, string correlationId, bool bulk, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        if (!await InvoiceOrderMutationLock.AcquireAsync(db, tenantId, confirmation.OrderId, cancellationToken))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return new(confirmation.PackageId, null, null, "BLOCKED", "NONE", "Sipariş bulunamadı.");
+        }
+        var fresh = await BuildWorkspacePreviewAsync(tenantId,
+            new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, confirmation.AcknowledgeNoInvoiceDue), request.IncludeInternetSalesInfo, cancellationToken);
+        if (!fresh.Succeeded)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return new(confirmation.PackageId, null, null, "BLOCKED", "NONE", fresh.Error!.Message);
+        }
+        var preview = fresh.Value!;
+        if (!FixedDigestEquals(preview.PreviewDigest, confirmation.PreviewDigest))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return new(confirmation.PackageId, preview.ExistingInvoiceId, null, "PREVIEW_STALE", "REFRESH_PREVIEW", "Sipariş veya fatura verileri önizlemeden sonra değişti. Güncel bilgileri yeniden açıp kontrol edin.");
+        }
+        if (!preview.CanConfirm)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return new(confirmation.PackageId, preview.ExistingInvoiceId, null, "BLOCKED", "NONE", preview.BlockedReason ?? "Bu paket için fatura işlemi uygun değil.");
+        }
+
+        try
+        {
+            return await new InvoiceWorkspaceConfirmedIssue(db, timeProvider, partyProtector, jobCommands, drafts)
+                .IssueAsync(tenantId, confirmation, preview, transaction, idempotencyKey, correlationId, bulk, cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            // The failed item's entities are still tracked as Added/Modified; without this the next
+            // item's SaveChanges would write them again (and fail, so every remaining item became CONFLICT).
+            db.ChangeTracker.Clear();
+            return new(confirmation.PackageId, null, null, "CONFLICT", "REFRESH_PREVIEW", "Bu paket için eşzamanlı bir fatura işlemi oluştu. Güncel durumu yenileyin; tekrar mali fatura oluşturulmadı.");
+        }
     }
 
     // The preview of one package, stage by stage in the order the rules ask; a stage's refusal is the answer. The order,
@@ -757,80 +607,6 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
     };
 
     internal const string RedraftedFromOrderCode = "INVOICE_REDRAFTED_FROM_ORDER";
-
-    // Whether a draft that was never sent still says what the preview says: its document type, totals and lines,
-    // and the order's party data frozen in its receiver.
-    private async Task<(bool AmountsDiffer, bool ReceiverDiffers)> UnsentDraftDriftAsync(Guid tenantId, Invoice invoice, InvoiceWorkspacePreviewItem preview, CancellationToken cancellationToken)
-    {
-        var lines = await InvoiceLineArrangement.StoredInPreviewOrderAsync(db, invoice, cancellationToken);
-        var amountsDiffer = invoice.InvoiceType != preview.InvoiceType || invoice.Currency != preview.Currency
-            || invoice.TaxExclusiveTotal != preview.TaxExclusiveTotal || invoice.DiscountTotal != preview.DiscountTotal || invoice.TaxTotal != preview.TaxTotal || invoice.PayableTotal != preview.PayableTotal
-            || lines.Count != preview.Lines.Count
-            || lines.Zip(preview.Lines).Any(pair => pair.First.DescriptionSnapshot != pair.Second.Description || pair.First.SkuSnapshot != pair.Second.Sku
-                || pair.First.Quantity != pair.Second.Quantity || pair.First.UnitPrice != pair.Second.UnitPrice || pair.First.DiscountAmount != pair.Second.DiscountAmount
-                || pair.First.VatRate != pair.Second.VatRate || pair.First.VatAmount != pair.Second.VatAmount || pair.First.LineTotal != pair.Second.Total);
-
-        var order = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == invoice.OrderId)
-            .Select(x => new { x.CustomerSnapshotJson, x.InvoiceAddressSnapshotJson, x.ShipmentAddressSnapshotJson }).SingleAsync(cancellationToken);
-        var receiver = await db.InvoicePartySnapshots.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.Role == "RECEIVER", cancellationToken);
-        bool receiverDiffers;
-        try
-        {
-            using var snapshot = JsonDocument.Parse(receiver is null ? "{}" : partyProtector.Unprotect(receiver.ProtectedContent));
-            receiverDiffers = InvoiceDeliveryPolicies.SnapshotString(snapshot.RootElement, "CustomerSnapshotJson") != order.CustomerSnapshotJson
-                || InvoiceDeliveryPolicies.SnapshotString(snapshot.RootElement, "InvoiceAddressSnapshotJson") != order.InvoiceAddressSnapshotJson
-                || InvoiceDeliveryPolicies.SnapshotString(snapshot.RootElement, "ShipmentAddressSnapshotJson") != order.ShipmentAddressSnapshotJson;
-        }
-        catch (Exception exception) when (exception is CryptographicException or JsonException)
-        {
-            // Submit stops on an unreadable receiver anyway; a fresh one from the order is the way out.
-            receiverDiffers = true;
-        }
-        return (amountsDiffer, receiverDiffers);
-    }
-
-    // Only a refusal proves the provider created nothing. An unknown or unfinished attempt, or the operator's word after
-    // one, may have left an invoice there under this draft's local reference, so such a draft is never redrafted.
-    private async Task<bool> ProviderRefusedEveryAttemptAsync(Guid tenantId, Invoice invoice, CancellationToken cancellationToken) =>
-        string.IsNullOrWhiteSpace(invoice.ExternalReference) && string.IsNullOrWhiteSpace(invoice.EttnUuid) && string.IsNullOrWhiteSpace(invoice.InvoiceNumber)
-        && invoice.LastErrorCode != InvoiceDeliveryPolicies.OperatorConfirmedNoRemoteInvoiceCode
-        // B14A-04: an insufficient-credit refusal counts as possibly issued too (MayHaveIssued), so it never opens a
-        // redraft under a new UUID.
-        && !await db.InvoiceSubmissionAttempts.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id)
-            .AnyAsync(InvoiceBillingRules.MayHaveIssued, cancellationToken);
-
-    // Sets a never-sent draft aside so the order's one fiscal slot can take a draft built from the order as it is now.
-    // Its frozen lines and receiver stay for audit (they are immutable); it leaves the sale slot like a replaced
-    // invoice, and a submission still waiting for it is stopped. A running one fails on the version change.
-    private async Task RetireUnsentDraftAsync(Guid tenantId, Invoice invoice, decimal previewPayable, string correlationId, CancellationToken cancellationToken)
-    {
-        var now = timeProvider.GetUtcNow();
-        var needle = invoice.Id.ToString();
-        var waiting = await db.IntegrationJobs
-            .Where(job => job.TenantId == tenantId && (job.JobType == InvoicingJobTypes.InvoiceSubmit || job.JobType == InvoicingJobTypes.StageCapabilityProbe)
-                && job.PayloadJson.Contains(needle) && (job.Status == JobStatus.Pending || job.Status == JobStatus.RetryScheduled))
-            .ToListAsync(cancellationToken);
-        foreach (var job in waiting)
-            Jobs.JobStateMachine.Cancel(db, job, now, RedraftedFromOrderCode, "Fatura güncel siparişten yeniden kurulduğu için eski taslağın gönderimi durduruldu.", Jobs.JobEvent.Publish);
-        db.AuditLogs.Add(new AuditLog
-        {
-            TenantId = tenantId,
-            Action = "INVOICE_UNSENT_DRAFT_REDRAFTED",
-            TargetType = "Invoice",
-            TargetId = invoice.Id.ToString("D"),
-            Reason = string.Create(CultureInfo.InvariantCulture, $"pre-provider:{invoice.LastErrorCode}:payable:{invoice.PayableTotal:0.00}->{previewPayable:0.00}"),
-            CorrelationId = correlationId,
-            CreatedAt = now
-        });
-        invoice.SequencePurpose = "REPLACED";
-        invoice.IdempotencyKey = $"replaced:{invoice.Id:N}";
-        invoice.OrderFiscalGuarded = false;
-        InvoiceStatusTransition.Move(invoice, InvoiceStatus.CancelledLocal, RedraftedFromOrderCode);
-        invoice.UpdatedAt = now;
-        invoice.BumpVersion();
-        await db.SaveChangesAsync(cancellationToken);
-    }
 
     // The number the invoice itself carries (TrendyolEFaturamCanonicalPayload.RecipientTaxId, one key list; scan 25 Nov
     // 2026 C-6: the preview read its own list and could show another field than the invoice used).

@@ -141,7 +141,7 @@ internal static class CancelledOrderNotice
             var orderIds = orders.Select(x => x.Id).ToArray();
             var lines = await db.OrderLines.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && orderIds.Contains(x.OrderId))
-                .Select(x => new { x.Id, x.OrderId, x.VariantId, x.Sku, x.Barcode, x.TitleSnapshot, x.OrderedQuantity, x.CancelledQuantity, x.ShippedQuantity, x.DeliveredQuantity })
+                .Select(x => new { x.Id, x.OrderId, x.ExternalLineId, x.VariantId, x.Sku, x.Barcode, x.TitleSnapshot, x.OrderedQuantity, x.CancelledQuantity, x.ShippedQuantity, x.DeliveredQuantity })
                 .ToListAsync(cancellationToken);
             var whole = orders.Where(x => x.Whole).Select(x => x.Id).ToHashSet();
             lines = [.. lines.Where(x => x.CancelledQuantity > 0m || whole.Contains(x.OrderId))];
@@ -171,7 +171,8 @@ internal static class CancelledOrderNotice
             {
                 if (budget <= 0) break;
                 var rows = new List<StockReturnLine>();
-                foreach (var line in linesByOrder[order.Id].OrderBy(x => x.Sku, StringComparer.Ordinal).ThenBy(x => x.Id))
+                // An order's lines in the one line order of every screen (OrderLineOrdering), as its detail lists them.
+                foreach (var line in linesByOrder[order.Id].InLineOrder(x => x.ExternalLineId, x => x.Id))
                 {
                     if (budget <= 0) break;
                     var rowsOfLine = ledgerBySource[line.Id.ToString("D")].ToList();
