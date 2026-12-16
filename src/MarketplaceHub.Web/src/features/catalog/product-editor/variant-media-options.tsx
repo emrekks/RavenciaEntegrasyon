@@ -82,7 +82,9 @@ export function MediaOptionThumb({ option, selected, automatic = false, onClick 
     aria-label={automatic ? `${label}: ${SIZE_CHART_AUTOMATIC_NOTE}` : `${option.label}${selected ? ' seçimini kaldır' : ''}`}
     aria-pressed={ticked} aria-disabled={automatic || undefined} title={automatic ? SIZE_CHART_AUTOMATIC_HINT : undefined}
     onClick={automatic ? undefined : onClick}>
-    <span className="variant-media-option-image">{shown ? <img key={shown} src={shown} srcSet={srcSet} sizes={srcSet ? MEDIA_OPTION_SIZES : undefined} alt="" loading="lazy" decoding="async" onError={() => setStage(value => value + 1)} /> : <VariantImageIcon />}
+    <span className="variant-media-option-image">{shown
+      ? <img key={shown} src={shown} srcSet={srcSet} sizes={srcSet ? MEDIA_OPTION_SIZES : undefined} alt="" loading="lazy" decoding="async" onError={() => setStage(value => value + 1)} />
+      : <VariantImageIcon />}
       {automatic && <span className="variant-media-option-note" title={SIZE_CHART_AUTOMATIC_NOTE}>Otomatik</span>}</span>
     <span className="variant-media-option-label" title={label}>{automatic ? 'Beden Tablosu' : label}</span>
     <i aria-hidden="true">{ticked ? <UiIcon name="check" /> : null}</i>

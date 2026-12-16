@@ -21,9 +21,8 @@ import {
 } from '../product-editor/publication-readiness'
 import type { Category, MarketplaceConnection, Product } from '../shared'
 import { bulkPublishChunks } from './bulk-publish-run'
-import { bulkPublishStatusBucket, productConnectionStatus } from './bulk-publish-status'
+import { bulkPublishPlatformName, bulkPublishStatusBucket, productConnectionStatus } from './bulk-publish-status'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { publishPlatformName } from '../product-editor/editor-helpers'
 import { READINESS_WAIT_LIMIT_MS, READINESS_WAIT_POLL_MS, attributeListFetchingText, isAttributeListFetching } from '../publication-readiness-wait'
 
 // The bulk publish popup runs the editor's publish checks on every selected record, a few at a time, so a card says
@@ -146,8 +145,12 @@ export async function checkProductReadiness(client: QueryClient, productId: stri
       skipped: false,
       notPublished: standing === 'notPublished',
       issues: [
-        ...publicationBlockingIssues(missingPublicationChecks(productChecks, connection.platformCode), shopifyCapabilityIssues(connection.platformCode, capabilities, capabilitiesFailed), mapping?.requiredIssues ?? [], fetchingList ? null : mappingError, cardName),
-        ...(fetchingList ? [{ attribute: `${cardName} özellik kontrolü`, detail: attributeListFetchingText(publishPlatformName(connection.platformCode)) }] : [])
+        ...publicationBlockingIssues(
+          missingPublicationChecks(productChecks, connection.platformCode), shopifyCapabilityIssues(connection.platformCode, capabilities, capabilitiesFailed),
+          mapping?.requiredIssues ?? [], fetchingList ? null : mappingError, cardName
+        ),
+        ...(fetchingList ? [{ attribute: `${cardName} özellik kontrolü`, detail: attributeListFetchingText(bulkPublishPlatformName(connection.platformCode)) }]
+          : [])
       ],
       warnings: (mapping?.optionalWarnings ?? []).map(issue => ({ attribute: issue.attribute, detail: issue.detail, fixable: Boolean(issue.fix) })),
       fixes: fixableValueMappings(mapping),

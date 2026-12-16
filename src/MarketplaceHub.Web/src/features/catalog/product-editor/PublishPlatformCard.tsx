@@ -7,11 +7,12 @@ import { newIdempotencyKey } from '../../../shared/idempotency'
 import { NoticeToast } from '../../../shared/components/NoticeToast'
 import { platformLogoClass, platformLogoSource } from '../../../shared/platform-logos'
 import { appendNotification, notificationError } from '../../../shared/notifications'
-import { connectionCapabilitiesQueryKey, loadConnectionCapabilities, loadPublicationAttributeIssues, shopifyCapabilityIssues, missingPublicationChecks, publicationBlockingIssues, publicationReadinessQueryKey } from './publication-readiness'
+import { connectionCapabilitiesQueryKey, loadConnectionCapabilities, shopifyCapabilityIssues, missingPublicationChecks, publicationBlockingIssues } from './publication-readiness'
 import { fixableValueMappings, type PublicationAttributeSelection } from '../publication-attribute-readiness'
 import { MissingValueMappingDialog } from '../MissingValueMappingDialog'
 import { CategoryMappingDialog } from '../CategoryMappingDialog'
-import { READINESS_WAIT_POLL_MS, attributeListFetchingText, attributeListWaitedOutNote, isAttributeListFetching, useFreshMappingSave } from '../publication-readiness-wait'
+import { attributeListWaitedOutNote } from '../publication-readiness-wait'
+import { useMappingReadiness } from './use-mapping-readiness'
 import { PublishIssueBadge, type PublishIssueAction } from '../PublishIssueBadge'
 import { PublishStatusSteps } from './PublishStatusSteps'
 import { publishStatusSteps, publishStepsAriaLabel, publishStepsFit } from './publish-status-steps'
@@ -247,26 +248,10 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   const missingChecks = card.mode === 'PUBLISH' ? missingPublicationChecks(productChecks, card.connection.platformCode) : []
   const mappingReadinessEnabled = card.mode === 'PUBLISH' && (!productId || !publication.isPending)
     && (pttAvmRetry ? Boolean(categoryId) : shouldCheckPublicationAttributes(categoryId, selectionStatus, publication.data?.lastJobStatus))
-  // Right after a category mapping save the attribute list may still be on its way: the recheck then looks again by itself (3 s, up to 90 s;
-  // not in a hidden tab, and not once the card is gone), and the card says so instead of calling it a failure.
-  const freshSave = useFreshMappingSave()
-  const mappingReadiness = useQuery({
-    queryKey: publicationReadinessQueryKey(card.connection.id, categoryId, selectedAttributes),
-    queryFn: () => loadPublicationAttributeIssues(client, card.connection, card.name, categoryId, selectedAttributes, categoryName),
-    enabled: mappingReadinessEnabled,
-    retry: false,
-    staleTime: 15_000,
-    refetchInterval: query => freshSave.open && isAttributeListFetching(query.state.error) ? READINESS_WAIT_POLL_MS : false,
-    refetchIntervalInBackground: false
-  })
-  // A failed recheck never shows what the earlier answer found (react-query keeps the old data beside the error): only the failed check stands.
-  const readinessData = mappingReadinessEnabled && !mappingReadiness.isError ? mappingReadiness.data : undefined
+  const readiness = useMappingReadiness(client, card, categoryId, categoryName, selectedAttributes, mappingReadinessEnabled, { selected, onDeselect })
+  const { query: mappingReadiness, data: readinessData, failed: mappingCheckFailed, pending: mappingCheckPending, fetching: mappingFetching, waitedOut: mappingWaitedOut, fetchingLine } = readiness
   const requiredMappingIssues = readinessData?.requiredIssues ?? []
   const optionalMappingWarnings = readinessData?.optionalWarnings ?? []
-  const mappingCheckFailed = mappingReadinessEnabled && mappingReadiness.isError
-  const mappingFetching = mappingCheckFailed && freshSave.open && isAttributeListFetching(mappingReadiness.error)
-  const mappingWaitedOut = mappingCheckFailed && !mappingFetching && isAttributeListFetching(mappingReadiness.error)
-  const mappingCheckPending = mappingReadinessEnabled && mappingReadiness.isPending
   // The card shows its state once, when everything it rests on is in: the publish statuses (also the colour family's), the
   // editor's product and category requirements, the mapping check and (Shopify) the write permissions. Until then it is
   // masked ("Yayın durumu yükleniyor"), so no first state turns into another a moment later.
@@ -293,10 +278,6 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   const blockedIssues = publicationBlockingIssues(missingChecks, shopifyCapabilityIssues(card.connection.platformCode, shopifyWriteCapabilities.data, shopifyWriteCapabilities.isError), requiredMappingIssues, mappingCheckFailed && !mappingFetching ? mappingReadiness.error : null, card.name)
     .map(issue => mappingWaitedOut && issue.attribute === `${card.name} özellik kontrolü` ? { ...issue, detail: `${issue.detail} ${attributeListWaitedOutNote}` } : issue)
   const selectionBlocked = blockedIssues.length > 0 || mappingCheckPending || shopifyCapabilityCheckPending || mappingFetching
-  const fetchingLine = attributeListFetchingText(publishPlatformName(card.connection.platformCode))
-  useEffect(() => {
-    if (mappingFetching && selected) onDeselect()
-  }, [mappingFetching, onDeselect, selected])
   const issueListId = `publish-issues-${card.connection.id}`
   const issueDescriptionIds = [
     blockedIssues.length ? `${issueListId}-required` : '',
@@ -445,7 +426,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
       <div><dt>Bağlantı</dt><dd><span className="publish-platform-status active"><i aria-hidden="true" />Aktif Bağlantı</span></dd></div>
       {(productId || card.mode !== 'READ_ONLY') && <div className="publish-platform-fact-publication" aria-live="polite"><dt>Yayın Durumu</dt><dd><PublishIssueBadge variant="steps" id={`${issueListId}-popover`} label={stepsLabel} trigger={<PublishStatusSteps steps={publishSteps} fit={publishStepsFit(publishSteps)} unit={partialUnit} />} lead={statusLead} actions={statusActions} emptyText={stepsEmptyText} requiredCount={blockedIssues.length} heading={issueBadgeHeading} rows={hasRequiredPublicationBlock ? issueBadgeRows : []} moreText={hasRequiredPublicationBlock ? issueBadgeMore : undefined} {...optionalBadgeProps} />{jobRunning && <span className="sr-only">{jobView.message}</span>}</dd></div>}
     </dl>
-    {categoryFixOpen && categoryId && <CategoryMappingDialog connectionId={card.connection.id} platformName={card.name} categoryId={categoryId} categoryName={categoryName || 'Ürün'} onClose={() => setCategoryFixOpen(false)} onSaved={message => { setFixNoticeTitle('Kategori Eşlemesi Kaydedildi'); setValueFixNotice(message); freshSave.saved() }} />}
+    {categoryFixOpen && categoryId && <CategoryMappingDialog connectionId={card.connection.id} platformName={card.name} categoryId={categoryId} categoryName={categoryName || 'Ürün'} onClose={() => setCategoryFixOpen(false)} onSaved={message => { setFixNoticeTitle('Kategori Eşlemesi Kaydedildi'); setValueFixNotice(message); readiness.mappingSaved() }} />}
     {valueFixOpen && readinessCategoryScope && <MissingValueMappingDialog connectionId={card.connection.id} platformName={card.name} categoryScope={readinessCategoryScope} fixes={valueMappingFixes} onClose={() => setValueFixOpen(false)} onSaved={message => { setFixNoticeTitle('Değer Eşlemeleri Kaydedildi'); setValueFixNotice(message); appendNotification({ title: 'Değer Eşlemeleri Kaydedildi', message, kind: 'success', operation: 'Özellik değeri eşleştirme', platformCode: card.connection.platformCode, connectionId: card.connection.id, storeName: card.connection.displayName, target: { href: '/mappings/attributes', label: 'Eşleştirmelere Git' } }) }} />}
     {fieldsFix && fieldsWindowPlatform && categoryId && <Suspense fallback={null}><ProductCategoryFieldsDialog platformCode={fieldsWindowPlatform} connectionId={card.connection.id} localCategoryId={categoryId} focus={{ items: mappingFocus, initialExternalAttributeId: fieldsFix.externalAttributeId, initialFieldName: fieldsFix.fieldName, missing: fieldsFix.missing }} onClose={closeFieldsFix} /></Suspense>}
     {jobDetailOpen && lastJobId && <PublicationJobDialog jobId={lastJobId} platformCode={card.connection.platformCode} platformName={card.name} storeName={card.connection.displayName} onClose={() => setJobDetailOpen(false)} />}
