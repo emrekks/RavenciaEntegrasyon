@@ -185,5 +185,8 @@ export type ValueDraftStore = { drafts: ReadonlyMap<string, ValueDraft>; generat
 export const ValueDraftContext = createContext<ValueDraftStore | null>(null)
 // Which marks the field list shows now (only a mark that is in the list is explained in the footer's legend): a dot after the name for value choices not saved yet, a bar and a tinted row for a gap this product has here.
 export const FieldListMarksContext = createContext<{ unsaved: boolean; productGap: boolean }>({ unsaved: false, productGap: false })
+// The marks the list carries now: a row with unsaved value choices (a draft of its field in this category), a row with a gap this product has here.
+export const fieldListMarks = (entries: Array<{ key: string; remote?: { externalId: string } | null }>, drafts: ReadonlyMap<string, unknown>, categoryScope: string, gaps: ReadonlyMap<string, unknown>) =>
+  ({ unsaved: entries.some(entry => entry.remote && drafts.has(`${categoryScope}/${entry.remote.externalId}`)), productGap: entries.some(entry => gaps.has(entry.key)) })
 
 export const valueCollator = new Intl.Collator('tr-TR', { sensitivity: 'base', numeric: true })

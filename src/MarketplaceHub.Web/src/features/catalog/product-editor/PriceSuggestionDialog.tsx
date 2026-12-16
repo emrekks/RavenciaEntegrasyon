@@ -136,7 +136,8 @@ export function PriceSuggestionDialog({ fields, onClose, onApply }: { fields: Pr
         <div className="price-suggestion-price"><span>Önerilen Satış Fiyatı{fields.vatIncluded ? '' : ' (KDV Hariç)'}</span><strong data-testid="price-suggestion-price">{money(suggestion.price)}</strong>
           {!fields.vatIncluded && <small>Müşterinin ödediği {money(suggestion.grossPrice)}</small>}</div>
         <div className="price-suggestion-round">
-          <button type="button" className="rr-btn" disabled={!rounding} aria-pressed={roundOn && !!rounding} title={rounding ? undefined : 'Fiyat zaten 9,00 ile bitiyor.'} onClick={() => setRoundOn(on => !on)}>{roundOn && rounding ? 'Yuvarlamayı Kaldır' : rounding ? rounding.label : 'Yuvarla'}</button>
+          <button type="button" className="rr-btn" disabled={!rounding} aria-pressed={roundOn && !!rounding} title={rounding ? undefined : 'Fiyat zaten 9,00 ile bitiyor.'}
+            onClick={() => setRoundOn(on => !on)}>{roundOn && rounding ? 'Yuvarlamayı Kaldır' : rounding ? rounding.label : 'Yuvarla'}</button>
           <small data-testid="price-suggestion-calculated">{roundOn && rounding && calculated ? `Hesaplanan: ${money(calculated.price)}` : '\u00a0'}</small>
         </div>
       </div>

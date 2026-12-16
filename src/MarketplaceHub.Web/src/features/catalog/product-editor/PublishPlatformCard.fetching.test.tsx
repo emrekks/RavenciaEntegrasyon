@@ -50,7 +50,8 @@ import { queryKeys } from '../../../shared/api/query-keys'
 let container: HTMLDivElement
 let root: Root
 let client: QueryClient
-const card = { code: 'hepsiburada', name: 'Hepsiburada', initial: 'H', tone: 'hepsiburada', mode: 'PUBLISH' as const, connection: testConnection({ id: 'c1', platformCode: 'HEPSIBURADA', displayName: 'Mağaza', externalStoreId: '930112', status: 'ACTIVE' }) }
+const connection = testConnection({ id: 'c1', platformCode: 'HEPSIBURADA', displayName: 'Mağaza', externalStoreId: '930112', status: 'ACTIVE' })
+const card = { code: 'hepsiburada', name: 'Hepsiburada', initial: 'H', tone: 'hepsiburada', mode: 'PUBLISH' as const, connection }
 
 function tree(onDeselect = vi.fn()) {
   return <QueryClientProvider client={client}><MemoryRouter>

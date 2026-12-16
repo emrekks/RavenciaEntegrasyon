@@ -22,9 +22,8 @@ import {
 } from '../product-editor/publication-readiness'
 import type { Category, MarketplaceConnection, Product } from '../shared'
 import { bulkPublishChunks } from './bulk-publish-run'
-import { bulkPublishStatusBucket, productConnectionStatus } from './bulk-publish-status'
+import { bulkPublishPlatformName, bulkPublishStatusBucket, productConnectionStatus } from './bulk-publish-status'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { publishPlatformName } from '../product-editor/editor-helpers'
 import { attributeListFetchingText, isAttributeListFetching } from '../publication-readiness-wait'
 import { publicationReadinessFailureDetail } from '../publication-readiness-error'
 import type { PublicationProductGap } from '../product-editor/publication-product-gaps'
@@ -183,7 +182,7 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
     notPublished,
     issues: [
       ...publicationBlockingIssues(missingChecks, connectionGaps, mapping?.requiredIssues ?? [], waitingForFields ? null : mappingError, cardName),
-      ...(waitingForFields ? [{ attribute: `${cardName} özellik kontrolü`, detail: attributeListFetchingText(publishPlatformName(connection.platformCode)) }] : [])
+      ...(waitingForFields ? [{ attribute: `${cardName} özellik kontrolü`, detail: attributeListFetchingText(bulkPublishPlatformName(connection.platformCode)) }] : [])
     ],
     warnings: (mapping?.optionalWarnings ?? []).map(issue => ({ attribute: issue.attribute, detail: issue.detail, fixable: Boolean(issue.fix) })),
     fixes: fixableValueMappings(mapping),
