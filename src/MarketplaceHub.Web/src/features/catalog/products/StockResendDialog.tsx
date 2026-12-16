@@ -15,8 +15,8 @@ import { newIdempotencyKey, sendWindowRequest } from '../../../shared/idempotenc
 import { queryKeys } from '../../../shared/api/query-keys'
 import { RrError, RrIcon, RrLoading, RrLogo, RrModal } from '../../../shared/ui/rr-components'
 import {
-  bigPriceChangeMessage, chosenConnections, lastSentText, listPriceText, previewAnswersChoice, previewSummary, priceChangeSummary, priceChangeText, priceText, rideAlongTitle, rideAlongVariantsText,
-  rowPriceChange, rowShowsListPrice, rowStateText, sendButtonText, sendSummary, serverBehindMessage, stockResendJobResult, stockResendModes, stockResendOutcomeLines, stockResendRows,
+  bigPriceChangeMessage, chosenConnections, lastSentText, listPriceText, previewAnswersChoice, previewSummary, priceChangeSummary, priceText, rideAlongTitle, rideAlongVariantsText,
+  rowPriceChange, rowShowsListPrice, rowStateText, sendButtonText, sendChangeText, sendSummary, serverBehindMessage, stockChangeSummary, stockResendJobResult, stockResendModes, stockResendOutcomeLines, stockResendRows,
   type StockResendJobResult, type StockResendMode, type StockResendPreview, type StockResendQueued
 } from './stock-resend'
 import './stock-resend.css'
@@ -72,6 +72,8 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
   const answered = !!data && !preview.isPlaceholderData && !preview.isFetching
   const understood = answered && previewAnswersChoice(data, mode, chosen.map(connection => connection.connectionId))
   const prices = mode === 'price' && understood ? priceChangeSummary(chosen) : null
+  // The line above Gönder (owner, 16 Dec 2026): in how many rows the stock changes, then the price part on Stok ve Fiyat.
+  const changes = understood ? sendChangeText(stockChangeSummary(chosen), prices) : ''
 
   async function send() {
     if (!data || sending || needsConfirmation || !chosen.length || !understood) return
@@ -245,9 +247,9 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
             <td title={row.reason ?? row.priceNote ?? undefined}>{rowStateText(row)}{row.reason && row.state !== 'NOT_LINKED' && <small>{row.reason}</small>}{mode === 'price' && row.priceNote && <small>{row.priceNote}</small>}</td>
           </tr>)}</tbody>
         </table></div>
-        {prices && <div className="srs-prices" role="note" aria-label="Fiyat Değişikliği Özeti">
-          <p>{priceChangeText(prices)}</p>
-          {prices.big && <p className="rr-callout rr-warn"><RrIcon name="alert" /><b>{bigPriceChangeMessage}</b></p>}
+        {changes && <div className="srs-prices" role="note" aria-label="Değişiklik Özeti">
+          <p>{changes}</p>
+          {prices?.big &&<p className="rr-callout rr-warn"><RrIcon name="alert" /><b>{bigPriceChangeMessage}</b></p>}
         </div>}
       </>}
     </> : followed ? <section className="srs-result" aria-live="polite">
