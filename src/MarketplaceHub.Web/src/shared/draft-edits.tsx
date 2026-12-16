@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DockActions, useDockHost } from './components/dock-actions'
+import { RrModal } from './ui/rr-components'
 import './draft-edits.css'
 
 // Typing into a stock or price box only makes a draft; nothing is saved (and so nothing reaches a marketplace) until
@@ -43,22 +44,68 @@ export function useUnsavedChangesGuard(active: boolean) {
   }, [active])
 }
 
-// The foot's state text: a fixed two-line box (the text changes between the editing, confirming and leaving states, the box does
-// not); a line that does not fit ends in an ellipsis and its full text is the tooltip.
-function FootText({ first, second }: { first: ReactNode; second?: ReactNode }) {
-  const one = useRef<HTMLSpanElement>(null)
-  const two = useRef<HTMLElement>(null)
-  useLayoutEffect(() => {
-    for (const line of [one.current, two.current]) if (line) { const text = line.textContent ?? ''; if (line.title !== text) line.title = text }
-  })
-  return <span className="rr-note rv-draftbar-text rv-draftbar-text-foot" role="status"><span ref={one} className="rv-draftbar-l1">{first}</span><small ref={two}>{second}</small></span>
+// What a draft set holds, named in the dialog title ("Stok Kaydedilsin mi?") and in the result toast ("Stok Kaydedildi").
+export type DraftKind = 'stock' | 'price' | 'mixed'
+export const draftKindNoun: Record<DraftKind, string> = { stock: 'Stok', price: 'Fiyat', mixed: 'Değişiklikler' }
+export const draftKindOf = (stock: number, other: number): DraftKind => !stock === !other ? 'mixed' : stock ? 'stock' : 'price'
+
+// The foot's state: ONE line in one place (the text changes between the states, the line does not move); a line that does not fit
+// ends in an ellipsis and its full text is the tooltip. A failure is red, a save done has a small green tick.
+export type DraftResult = { text: string; tone?: 'ok' | 'error' }
+function FootText({ tone, children }: { tone?: 'ok' | 'error'; children: ReactNode }) {
+  const line = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => { const text = line.current?.textContent ?? ''; if (line.current && line.current.title !== text) line.current.title = text })
+  const toneClass = tone === 'error' ? ' rv-draftbar-warn' : tone === 'ok' ? ' rv-draftbar-ok' : ''
+  return <span className={`rr-note rv-draftbar-text rv-draftbar-text-foot${toneClass}`} role={tone === 'error' ? 'alert' : 'status'}>
+    <span ref={line} className="rv-draftbar-l1">{children}</span>
+  </span>
 }
 
-// The save bar of every in-place editor. In a window it is the window's own foot (variant "foot", the one place to save): the state
-// on the left ("3 Değişiklik · Kaydedilmedi", "Değişiklik Yok"), "Vazgeç" (drops the drafts; "Kapat" when there are none) and the
-// primary "Kaydet" on the right. Kaydet first shows one confirmation (what will change, where it goes); leaving with a draft asks
-// in the same place. On a page (variant "strip") it is a sticky strip with the same words.
-export function DraftSaveBar({ variant = 'strip', count, busy = false, invalid = '', lead, summary, notice, result, leaving = false, onSave, onDiscard, onStay, onLeave, onClose }: {
+// A small confirmation above the window (its own backdrop): Vazgeç goes back (Esc and a press outside too) and nothing is lost.
+// A save (enter) is also confirmed by Enter and Ctrl+Enter and starts on its primary button; leaving starts on the safe one.
+export function DraftConfirm({ title, lines = [], warnings = [], note, cancelLabel, confirmLabel, danger = false, enter = false, onCancel, onConfirm }: {
+  title: string; lines?: string[]; warnings?: string[]; note?: string; cancelLabel: string; confirmLabel: string; danger?: boolean; enter?: boolean; onCancel: () => void; onConfirm: () => void
+}) {
+  const done = useRef(false)
+  const confirm = () => { if (!done.current) { done.current = true; onConfirm() } }
+  const confirmRef = useRef(confirm)
+  confirmRef.current = confirm
+  useEffect(() => {
+    if (!enter) return
+    const press = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing) return
+      if (!(event.ctrlKey || event.metaKey) && event.target instanceof HTMLButtonElement) return
+      event.preventDefault(); confirmRef.current()
+    }
+    document.addEventListener('keydown', press)
+    return () => document.removeEventListener('keydown', press)
+  }, [enter])
+  const bodyId = useId()
+  return <RrModal title={title} size="sm" role="alertdialog" describedBy={bodyId} closeButton={false} modalClass="rv-draft-confirm" onClose={onCancel}
+    foot={<>
+      <span className="rr-note" />
+      <button type="button" className="rr-btn" data-autofocus={enter ? undefined : true} onClick={onCancel}>{cancelLabel}</button>
+      <button type="button" className={`rr-btn ${danger ? 'rr-danger' : 'rr-primary'}`} data-autofocus={enter ? true : undefined} onClick={confirm}>{confirmLabel}</button>
+    </>}>
+    <div id={bodyId} className="rv-draft-confirm-body">
+      {lines.map(line => <p key={line}>{line}</p>)}
+      {warnings.map(line => <p key={line} className="rv-draftbar-warn" role="alert">{line}</p>)}
+      {note && <p className="rr-note">{note}</p>}
+    </div>
+  </RrModal>
+}
+
+// The unsaved work of a window asks before it is thrown away: "Kapatırsanız 16 değişiklik silinir."
+export function DraftLeaveDialog({ count, onStay, onLeave }: { count?: number; onStay: () => void; onLeave: () => void }) {
+  const line = count ? `Kapatırsanız ${count} değişiklik silinir.` : 'Kapatırsanız bu penceredeki değişiklikler silinir.'
+  return <DraftConfirm title="Kaydedilmemiş Değişiklikler Var" lines={[line]} cancelLabel="Düzenlemeye Dön" confirmLabel="Sil ve Kapat" danger onCancel={onStay} onConfirm={onLeave} />
+}
+
+// The save bar of every in-place editor. In a window it is the window's own foot (variant "foot", the one place to save): one calm
+// line on the left ("Değişiklik yok", "3 değişiklik kaydedilmedi", the problem, "Kaydediliyor…", the result of the last save),
+// "Vazgeç" (drops the drafts; "Kapat" when there are none) and the primary "Kaydet" on the right. Kaydet opens one confirmation
+// dialog (what will change, where it goes). On a page (variant "strip"; no screen uses it today) it is a sticky strip with the same words.
+export function DraftSaveBar({ variant = 'strip', count, busy = false, invalid = '', lead, kind, facts, warnings, notice, result, onSave, onDiscard, onClose }: {
   variant?: 'strip' | 'foot'
   // A short phrase before the status on a phone ("5 Seçili"); it is not drawn on a wide screen.
   lead?: string
@@ -66,15 +113,15 @@ export function DraftSaveBar({ variant = 'strip', count, busy = false, invalid =
   busy?: boolean
   // Why Kaydet is off (a draft that does not pass its checks); empty when it can be saved.
   invalid?: string
-  summary: ReactNode
-  notice?: ReactNode
-  // The outcome of the last save, on the foot's second line (a foot has a fixed height, so it never moves the window); only while editing.
-  result?: ReactNode
-  leaving?: boolean
+  kind: DraftKind
+  // The dialog: what will change, the warnings (big price jumps) and where it goes.
+  facts: string[]
+  warnings?: string[]
+  notice?: string
+  // The outcome of the last save, in the foot's one line; only while editing.
+  result?: DraftResult
   onSave: () => void
   onDiscard: () => void
-  onStay?: () => void
-  onLeave?: () => void
   // "Kapat" while there is nothing to discard.
   onClose?: () => void
 }) {
@@ -83,44 +130,18 @@ export function DraftSaveBar({ variant = 'strip', count, busy = false, invalid =
   useEffect(() => { if (!count) setConfirming(false) }, [count])
   const foot = variant === 'foot'
   if (!count && !foot) return null
+  const state: DraftResult | undefined = busy ? { text: 'Kaydediliyor…' } : count && invalid ? { text: invalid, tone: 'error' } : result
+  const text = state ? state.text : <>{lead ? <span className="rv-draftbar-lead">{lead} · </span> : null}{count ? <><b>{count} değişiklik</b> kaydedilmedi</> : 'Değişiklik yok'}</>
+  const actions = <>
+    <button type="button" className="rr-btn" onClick={count ? onDiscard : onClose} disabled={busy}>{count ? 'Vazgeç' : 'Kapat'}</button>
+    <button type="button" className="rr-btn rr-primary rv-draftbar-save" disabled={busy || !count || Boolean(invalid)} title={invalid || undefined} onClick={() => setConfirming(true)}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
+  </>
   // A strip on a phone is not drawn in the page: Vazgeç / Kaydet go to the dock's task bar and the state to the strip above it.
-  const wrap = (text: ReactNode, actions: ReactNode, tone = '', second?: ReactNode) => !foot && dock?.phone
-    ? <DockActions label="Kaydedilmemiş değişiklikler" info={tone ? { start: text } : { end: text }}>{actions}</DockActions>
+  const bar = !foot && dock?.phone
+    ? <DockActions label="Kaydedilmemiş değişiklikler" info={{ end: text }}>{actions}</DockActions>
     : foot
-    ? <><FootText first={text} second={second} /><span className="rv-draftbar-actions">{actions}</span></>
-    : <div className={
-      `rv-draftbar${tone}`
-    }
-      role="region"
-      aria-label="Kaydedilmemiş değişiklikler">
-      <span className="rv-draftbar-text">{second ? <>{text}<small>{second}</small></> : text}</span>
-      <span className="rv-draftbar-actions">{actions}</span>
-    </div>
-  if (leaving && count) {
-    return wrap(
-      <><b>Kaydedilmemiş değişiklikler var.</b> Kapatırsanız {count} değişiklik silinir.</>,
-      <><button type="button" className="rr-btn" onClick={onStay}>Düzenlemeye Dön</button><button type="button" className="rr-btn rr-danger" onClick={onLeave}>Değişiklikleri Sil ve Kapat</button></>,
-      ' rv-draftbar-leave'
-    )
-  }
-  if (confirming && count) {
-    return wrap(
-      summary,
-      <>
-        <button type="button" className="rr-btn" onClick={() => setConfirming(false)} disabled={busy}>Geri Dön</button>
-        <button type="button" className="rr-btn rr-primary rv-draftbar-save" disabled={busy} onClick={() => { setConfirming(false); onSave() }}>Onayla ve Kaydet</button>
-      </>,
-      ' rv-draftbar-confirm',
-      notice
-    )
-  }
-  return wrap(
-    <>{lead ? <span className="rv-draftbar-lead">{lead} · </span> : null}{count ? <><b>{count} Değişiklik</b> · {invalid || 'Kaydedilmedi'}</> : <>Değişiklik Yok</>}</>,
-    <>
-      <button type="button" className="rr-btn" onClick={count ? onDiscard : onClose} disabled={busy}>{count ? 'Vazgeç' : 'Kapat'}</button>
-      <button type="button" className="rr-btn rr-primary rv-draftbar-save" disabled={busy || !count || Boolean(invalid)} title={invalid || undefined} onClick={() => setConfirming(true)}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
-    </>,
-    '',
-    result
-  )
+    ? <><FootText tone={state?.tone}>{text}</FootText><span className="rv-draftbar-actions">{actions}</span></>
+    : <div className="rv-draftbar" role="region" aria-label="Kaydedilmemiş değişiklikler"><span className="rv-draftbar-text">{text}</span><span className="rv-draftbar-actions">{actions}</span></div>
+  return <>{bar}{confirming && count > 0 && <DraftConfirm title={`${draftKindNoun[kind]} Kaydedilsin mi?`} lines={facts} warnings={warnings} note={notice} cancelLabel="Vazgeç" confirmLabel="Kaydet" enter
+    onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); onSave() }} />}</>
 }
