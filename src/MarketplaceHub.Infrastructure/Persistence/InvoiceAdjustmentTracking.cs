@@ -109,6 +109,18 @@ internal static class InvoiceAdjustmentTracking
         return flagged;
     }
 
+    /// <summary>
+    /// Whether a link the marketplace dropped stays off (16 Dec 2026): E-Faturam or the buyer refused the invoice, or its order sells
+    /// nothing of it any more, cancelled as a whole or every invoiced unit returned or cancelled (what FlagAdjustmentsAsync moves an
+    /// invoice to AdjustmentRequired for, true here also before its next scan). The link of a partial return is still due (owner, 5 Nov
+    /// 2026). Reads the saved order.
+    /// </summary>
+    public static async Task<bool> LinkNoLongerDueAsync(AppDbContext db, Invoice invoice, CancellationToken cancellationToken) =>
+        invoice.Status == InvoiceStatus.Rejected
+        || await db.Orders.AsNoTracking().AnyAsync(order => order.TenantId == invoice.TenantId && order.Id == invoice.OrderId
+            && (order.DerivedStatus == "CANCELLED" || order.DerivedStatus == "CANCELED"), cancellationToken)
+        || (await ReturnScopeAsync(db, invoice.TenantId, invoice.Id, invoice.OrderId, cancellationToken)).Scope == InvoiceReturnScope.Full;
+
     // How much of the invoice the order no longer sells, the affected products' names and the units cancelled after
     // issuing. Returned units are read as for an invoice not issued yet (InvoiceSaleReturns.ReturnedUnitsAsync: the
     // order and package lines' returned quantities, a returned package or order, and approved claims; an open claim does

@@ -391,7 +391,8 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
   `INVOICE_CANCELLATION_NOT_REQUESTED` verir, iş kendiliğinden çalışırsa aynı kodla engellenir; yeni iptal "Fatura İptal Et"ten istenir.
   Sağlayıcı yine önce okunur: faturayı zaten iptal gösteriyorsa panelde kapatılır, istek gönderilmez (`InvoiceCancellationRequests.cs` › `RefusalAsync`).
   Sipariş okuması iptal bekleyen ya da iptal edilmiş faturanın durumunu değiştirmez ve linkini yeniden göndermez; pazaryerinin
-  söylediği yalnız pakete ve iletim kaydına yazılır (`OrderIngestionService.OrderInvoiceState.cs` › `SetInvoiceDeliveryState`). İptali reddedilen fatura geçerli kalır: pazaryeri "fatura yok" derse, iptal edilmemiş tamamlanmış fatura gibi linki yeniden gönderilir.
+  söylediği yalnız pakete ve iletim kaydına yazılır (`OrderIngestionService.OrderInvoiceState.cs` › `SetInvoiceDeliveryState`). İptali reddedilen fatura geçerli kalır: pazaryeri "fatura yok" derse, iptal edilmemiş tamamlanmış fatura gibi linki yeniden gönderilir
+  (sipariş tamamen iade ya da iptal edildiyse gönderilmez).
 - **Pazaryeri Fatura Linkleri** paneli: iptal edilen faturanın linki kaldırılmadan aynı pakete yeni fatura iletilemez.
   Trendyol'da link belgelenmiş silme uç noktasıyla kaldırılır; Hepsiburada'da satıcı panelinden elle kaldırılır, panel
   doğrular; diğerlerinde yalnız talimat gösterilir. Her işlem açık onay ister.
@@ -405,6 +406,9 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
   kesilir; tamamı iade edildiyse kesilmez (sahibin uyarıyı onaylaması dışında); açık talepteki adetler faturaya girer; değişim iade sayılmaz.
 - **Faturalanmış siparişte iade** (`InvoiceReturnAdjustmentPolicy.cs` › `InvoiceReturnAdjustmentPolicy`): **kısmi iade** — fatura yerinde kalır, iletim
   sürer, ayrıca "İade Belgesi Gerekli" işi açılır; **tam iade** — fatura "Fatura Düzeltme Gerekli" olur ve iletim durur.
+  Pazaryeri sonradan "fatura yok" derse kısmi iadede link yeniden gönderilir, "İade Belgesi Gerekli" kalır. Tamamen iade ya da
+  iptal edilmiş siparişte ve E-Faturam'ın ya da alıcının reddettiği faturada link yeniden gönderilmez; fatura neyi beklediğini göstermeye
+  devam eder (`InvoiceAdjustmentTracking.cs` › `LinkNoLongerDueAsync`; `OrderIngestionService.OrderInvoiceState.cs` › `MergeMarketplaceInvoiceState`).
 
 **Belge indirme**: siparişte **Faturayı Gör** ve Faturalar'da **Mali Sağlayıcı Yerel PDF'sini Aç** son belgeyi açar. Belge
 E-Faturam'dan güvenli indiriciyle alınır: en çok 20 MB, 3 yönlendirme; içeriğine bakılarak PDF olduğu denetlenir (PDF

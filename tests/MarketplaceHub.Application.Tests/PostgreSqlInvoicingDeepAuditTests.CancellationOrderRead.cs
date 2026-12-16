@@ -177,13 +177,13 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         Assert.Equal(0, await db.IntegrationJobs.CountAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.MarketplaceDelivery));
     }
 
-    // The order read adds lines, allocations and events; they go before the rows DeleteTenantAsync knows.
+    // The order read adds allocations and status history; they go before the packages, lines and orders DeleteTenantAsync deletes.
     private async Task DeleteReadTenantAsync(Seed seed)
     {
         await using (var db = fixture.CreateContext())
         {
             await db.PackageLineAllocations.Where(row => row.TenantId == seed.Tenant.Id).ExecuteDeleteAsync();
-            await db.OrderLines.Where(row => row.TenantId == seed.Tenant.Id).ExecuteDeleteAsync();
+            await db.OrderStatusHistory.Where(row => row.TenantId == seed.Tenant.Id).ExecuteDeleteAsync();
         }
         await DeleteTenantAsync(seed.Tenant.Id);
     }

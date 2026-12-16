@@ -152,8 +152,8 @@ internal sealed partial class OrderIngestionService
             if (previouslyConfirmed || shouldMarkNotPresent || shouldQueueRedelivery)
             {
                 await RecordMarketplaceInvoiceDeliveryObservationAsync(invoice, package, "REVOKED", observedAt, cancellationToken);
-                await UpdateOrderInvoiceDeliveryStatusAsync(invoice, observedAt, cancellationToken,
-                    InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceNotPresentErrorCode);
+                if (await InvoiceAdjustmentTracking.LinkNoLongerDueAsync(db, invoice, cancellationToken)) return; // the invoice keeps saying what it waits for
+                await UpdateOrderInvoiceDeliveryStatusAsync(invoice, observedAt, cancellationToken, InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceNotPresentErrorCode);
                 await QueueAutomaticInvoiceRedelivery(invoice, package, cancellationToken);
             }
             else if (InvoiceDeliveryRecoveryPolicy.IsNeverDeliveredMarkedNotPresent(invoice.Status, invoice.LastErrorCode, hasDeliveryAttempt,
