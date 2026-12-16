@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { focusOnMount } from '../../../shared/focus'
 import { matchingKey } from '../../../shared/value-matching'
@@ -6,29 +6,57 @@ import { useDismissable } from '../../../shared/hooks/useDismissable'
 import './value-picker.css'
 import { SearchInput } from '../../../shared/components/SearchInput'
 
-// One marketplace value: its id, its name and the folded name the search compares (matchingKey, worked out once).
-export type PickerOption = { value: string; label: string; key: string }
+// One marketplace value: its id, its name and the folded name the search compares (matchingKey, worked out once). `short`: what the
+// closed cell shows when the name is a long path (the category itself; the path is its tooltip).
+export type PickerOption = { value: string; label: string; key: string; short?: string }
 
 const shownLimit = 200
+const none: readonly PickerOption[] = []
 
 export function pickerOptions(items: readonly { externalId: string; name: string }[]): PickerOption[] {
   return items.map(item => ({ value: item.externalId, label: item.name, key: matchingKey(item.name) }))
 }
 
 // The search hits, most fitting first: the value itself ("Sarı"), then values starting with it ("Sarı - Beyaz"), then
-// values with it as a word ("Açık Mavi - Sarı"), then the rest that only contain it ("01S-Sarı"); A–Z inside each.
+// values with it as a word ("Açık Mavi - Sarı"), then the rest that only contain it ("01S-Sarı"), then those that hold its words
+// apart ("kadın bluz" in "Kadın > Giyim > Bluz"); A–Z inside each.
 // Plain A–Z left the exact value behind hundreds of codes that contain it (26 Oct 2026, Hepsiburada Renk).
 export function rankPickerMatches(options: readonly PickerOption[], folded: string) {
-  const rank = (key: string) => key === folded ? 0 : key.startsWith(folded) ? 1 : ` ${key}`.includes(` ${folded}`) ? 2 : 3
-  return options.flatMap((option, index) => option.key.includes(folded) ? [{ option, index, rank: rank(option.key) }] : [])
+  const words = folded.split(' ').filter(Boolean)
+  const rank = (key: string) => key === folded ? 0 : key.startsWith(folded) ? 1 : ` ${key}`.includes(` ${folded}`) ? 2 : key.includes(folded) ? 3 : 4
+  return options.flatMap((option, index) => option.key.includes(folded) || (words.length > 1 && words.every(word => option.key.includes(word))) ? [{ option, index, rank: rank(option.key) }] : [])
     .sort((left, right) => left.rank - right.rank || left.index - right.index)
     .map(entry => entry.option)
+}
+
+// The width the longest name needs on one line (14 px text, the row's and the list's padding): the owner's rule for a field's list.
+function optionsWidth(options: readonly PickerOption[]) {
+  let longest = ''
+  for (const option of options) if (option.label.length > longest.length) longest = option.label
+  return Math.min(560, Math.ceil(longest.length * 7.4) + 48)
 }
 
 // A value cell of the mapping table. Closed it is only a button, so a table of hundreds of rows over a list of
 // thousands of marketplace values (Hepsiburada Renk: 17,254) stays light; open it searches the list (Turkish letters
 // and punctuation folded) and shows the first matches in the list's A–Z order.
-export function ValuePicker({ value, options, label, onChange }: { value: string; options: readonly PickerOption[]; label: string; onChange: (value: string) => void }) {
+// The publish window's "Eksikleri Gider" adds: `onOpen` (the list is read when the cell is opened first) with `notice` in the
+// list's place until it is here; `valueLabel`, the choice's name while the list is not; `suggest`, the likely values listed
+// first under `suggestTitle` (never chosen for the user); `fitOptions`, a list as wide as the cell unless an option needs more.
+export function ValuePicker({ value, options, label, onChange, placeholder = 'Seçin…', valueLabel, noun = 'değer', onOpen, notice, suggest, suggestTitle = 'Benzer Değerler', fitOptions = false, disabled = false }: {
+  value: string
+  options: readonly PickerOption[]
+  label: string
+  onChange: (value: string) => void
+  placeholder?: string
+  valueLabel?: string
+  noun?: string
+  onOpen?: () => void
+  notice?: ReactNode
+  suggest?: () => readonly PickerOption[]
+  suggestTitle?: string
+  fitOptions?: boolean
+  disabled?: boolean
+}) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -38,8 +66,12 @@ export function ValuePicker({ value, options, label, onChange }: { value: string
   // Looked up only when the value or the list changes (the list can hold 17,254 values, the table hundreds of rows).
   const selected = useMemo(() => value ? options.find(option => option.value === value) : undefined, [options, value])
   const folded = matchingKey(query)
-  const matches = folded ? rankPickerMatches(options, folded) : options
-  const shown = matches.slice(0, shownLimit)
+  // Worked out for the open list only: a table can hold hundreds of cells over thousands of values.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new `suggest` closure over the same list changes nothing
+  const suggested = useMemo(() => open && suggest ? suggest() : none, [open, options])
+  const first = folded ? none : suggested
+  const matches = useMemo(() => folded ? rankPickerMatches(options, folded) : first.length ? options.filter(option => !first.includes(option)) : options, [first, folded, options])
+  const shown = open ? [...first, ...matches.slice(0, shownLimit)] : none
 
   function place() {
     const rect = trigger.current?.getBoundingClientRect()
@@ -50,9 +82,11 @@ export function ValuePicker({ value, options, label, onChange }: { value: string
     const above = rect.top - 12
     const up = below < 360 && above > below
     const maxHeight = Math.max(160, Math.min(360, up ? above : below))
-    setBox({ left: rect.left, top: up ? rect.top - 4 : rect.bottom + 4, width: Math.max(rect.width, 280), up, maxHeight })
+    const width = fitOptions ? Math.min(Math.max(rect.width, optionsWidth(options)), window.innerWidth - 24) : Math.max(rect.width, 280)
+    const left = fitOptions ? Math.max(12, Math.min(rect.left, window.innerWidth - 12 - width)) : rect.left
+    setBox({ left, top: up ? rect.top - 4 : rect.bottom + 4, width, up, maxHeight })
   }
-  useLayoutEffect(() => { if (open) place() }, [open])
+  useLayoutEffect(() => { if (open) place() }, [open, options])
   useEffect(() => {
     if (!open) return
     const scrolled = (event: Event) => { if (!menu.current?.contains(event.target as Node)) setOpen(false) }
@@ -64,7 +98,7 @@ export function ValuePicker({ value, options, label, onChange }: { value: string
   useDismissable(open, [trigger, menu], () => setOpen(false), { triggerRef: trigger })
   useEffect(() => { menu.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: 'nearest' }) }, [active, open])
 
-  function openMenu() { setQuery(''); setActive(Math.max(0, options.findIndex(option => option.value === value))); setOpen(true) }
+  function openMenu() { setQuery(''); setActive(suggest ? 0 : Math.max(0, options.findIndex(option => option.value === value))); setOpen(true); onOpen?.() }
   function choose(next: string) { onChange(next); setOpen(false); trigger.current?.focus() }
   function keyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'ArrowDown') { event.preventDefault(); setActive(index => Math.min(index + 1, shown.length - 1)) }
@@ -73,8 +107,9 @@ export function ValuePicker({ value, options, label, onChange }: { value: string
   }
 
   return <>
-    <button ref={trigger} type="button" className={`vp-trigger${value ? '' : ' is-empty'}${open ? ' is-open' : ''}`} aria-label={label} aria-haspopup="listbox" aria-expanded={open} onClick={() => open ? setOpen(false) : openMenu()}>
-      <span>{selected?.label ?? (value ? 'Listede olmayan değer' : 'Seçin…')}</span>
+    <button ref={trigger} type="button" className={`vp-trigger${value ? '' : ' is-empty'}${open ? ' is-open' : ''}`} aria-label={label} aria-haspopup="listbox" aria-expanded={open} disabled={disabled}
+      onClick={() => open ? setOpen(false) : openMenu()}>
+      <span title={selected?.short ? selected.label : undefined}>{selected?.short ?? selected?.label ?? (value ? valueLabel ?? 'Listede olmayan değer' : placeholder)}</span>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </button>
     {open && box && createPortal(<div ref={menu} className={`vp-menu${box.up ? ' is-up' : ''}`} style={{ left: box.left, top: box.top, width: box.width, maxHeight: box.maxHeight }}>
@@ -87,7 +122,7 @@ export function ValuePicker({ value, options, label, onChange }: { value: string
         query
       }
         placeholder={
-        `${options.length.toLocaleString('tr-TR')} değer içinde ara`
+        options.length ? `${options.length.toLocaleString('tr-TR')} ${noun} içinde ara` : 'Ara…'
       }
         aria-label={
         `${label}: ara`
@@ -100,8 +135,9 @@ export function ValuePicker({ value, options, label, onChange }: { value: string
       } />
       <div className="vp-list" role="listbox" aria-label={label}>
         {value && <button type="button" className="vp-clear" onClick={() => choose('')}>Seçimi Kaldır</button>}
+        {!folded && first.length > 0 && <p className="vp-group" role="presentation">{suggestTitle}</p>}
         {
-          shown.length ? shown.map((
+          notice ?? (shown.length ? shown.map((
             option,
             index
           ) => <button type="button"
@@ -116,7 +152,7 @@ export function ValuePicker({ value, options, label, onChange }: { value: string
             index === active
           }
             className={
-            index === active ? 'is-active' : undefined
+            `${index === active ? 'is-active' : ''}${first.length && index === first.length ? ' is-after-group' : ''}`.trim() || undefined
           }
             onMouseEnter={
             () => setActive(index)
@@ -126,8 +162,8 @@ export function ValuePicker({ value, options, label, onChange }: { value: string
           }>
             {option.label}
           </button>)
-          : <p className="vp-none">Aramaya uyan değer yok.</p>}
-        {matches.length > shownLimit && <p className="vp-none">{(matches.length - shownLimit).toLocaleString('tr-TR')} değer daha var; daha fazla harf yazın.</p>}
+          : <p className="vp-none">Aramaya uyan {noun} yok.</p>)}
+        {!notice && matches.length > shownLimit && <p className="vp-none">{(matches.length - shownLimit).toLocaleString('tr-TR')} {noun} daha var; daha fazla harf yazın.</p>}
       </div>
     </div>, document.body)}
   </>

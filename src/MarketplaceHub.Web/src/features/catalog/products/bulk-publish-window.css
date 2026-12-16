@@ -1,0 +1,24 @@
+/* The bulk "Platformlarda Yayınla" window: one width for both tabs (four stores beside a category), the tabs under the title, the
+   selection's model codes on one line. "Eksikleri Gider" itself is styled in publish-gaps/publish-gaps.css. */
+@layer features {
+  .bulk-publish-window { grid-template-rows: auto auto minmax(0, 1fr); width: min(1128px, 100%); }
+  .bulk-publish-window > header { padding-bottom: 8px; border-bottom: 0; }
+  .bulk-publish-window > header > div { min-width: 0; }
+  .bulk-publish-window > header p { overflow: hidden; color: var(--rv-color-muted); text-overflow: ellipsis; white-space: nowrap; }
+
+  .publish-window-tabs { display: flex; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--rv-color-border); }
+  .publish-window-tabs > button { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 40px; min-height: 0; padding: 0 2px; color: var(--rv-color-muted); background: none; border: 0; border-radius: 0;
+    box-shadow: none; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .publish-window-tabs > button:hover, .publish-window-tabs > button[aria-selected="true"] { color: var(--rv-color-ink); background: none; }
+  .publish-window-tabs > button[aria-selected="true"]::after { content: ""; position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; background: var(--rv-color-primary); border-radius: 2px; }
+  .publish-window-tabs > button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; border-radius: 7px; }
+  .publish-window-tabs > button > span { min-width: 20px; padding: 0 6px; color: var(--rv-color-danger); background: color-mix(in srgb, var(--rv-color-danger) 14%, transparent); border-radius: 7px; font-size: 12px; line-height: 20px; text-align: center;
+    font-variant-numeric: tabular-nums; }
+
+  .publish-gap-pill { height: auto; box-shadow: none; cursor: pointer; }
+  .publish-gap-pill:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
+
+  @media (max-width: 760px) {
+    .publish-window-tabs { gap: 20px; padding: 0 16px; }
+  }
+}

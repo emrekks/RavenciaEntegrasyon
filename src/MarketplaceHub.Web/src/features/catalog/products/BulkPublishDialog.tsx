@@ -1,5 +1,5 @@
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
@@ -8,34 +8,29 @@ import { newIdempotencyKey, newSendCorrelationId, sendCorrelationHeader } from '
 import { followJobOutcomes, groupedOutcomeFeedback, outcomeTarget, type FollowedJob } from '../../../shared/job-outcome'
 import { followedOutcomeNotice } from '../../../shared/job-outcome-notice'
 import type { NotificationDetail } from '../../../shared/notifications'
-import { platformLogoClass, platformLogoSource } from '../../../shared/platform-logos'
+import { DraftLeaveDialog, useUnsavedChangesGuard } from '../../../shared/draft-edits'
 import type { MarketplaceConnection, Product } from '../shared'
 import { addBulkPublicationResult, bulkPublishFailureDetails, bulkPublishMissingVat, bulkPublishRequestBody, bulkPublishResultMessage, type BulkPublicationResult } from './bulk-publish-run'
-import { bulkPublishPlan, useBulkPublicationReadiness, type BulkConnectionReadiness } from './bulk-publish-readiness'
-import { bulkPublishModelTooltip, bulkPublishPlatformName, summarizeBulkPublishModels, summarizeBulkPublishStatus, type BulkPublishModelTooltip, type BulkPublishStatusSummary } from './bulk-publish-status'
-import { MissingValueMappingDialog } from '../MissingValueMappingDialog'
-import { CategoryMappingDialog } from '../CategoryMappingDialog'
-import { PublishIssueBadge } from '../PublishIssueBadge'
-import { publishPopoverBounds } from '../publish-popover-placement'
-import type { PublicationValueMappingFix } from '../publication-attribute-readiness'
+import { bulkPublishPlan } from './bulk-publish-readiness'
+import { useBulkPublicationReadiness } from './use-bulk-readiness'
+import { bulkPublishModelTooltip, bulkPublishPlatformName, summarizeBulkPublishModels, summarizeBulkPublishStatus } from './bulk-publish-status'
+import { BulkPublishPlatformCard, allRecordsBlocked } from './BulkPublishPlatformCard'
+import { BulkPublishTabs, type BulkPublishTab } from './BulkPublishTabs'
+import { productFamilyKey } from './product-family-key'
+import { collectPublishGaps, noGaps, productsFilter, readyRecords, type GapFilter } from './publish-gaps/collect-gaps'
+import { modelCodesText } from './publish-gaps/gap-texts'
+import { useGapChoices } from './publish-gaps/use-gap-choices'
 import './bulk-publish-model-tip.css'
+import './bulk-publish-window.css'
 import '../product-editor/product-editor-design-system.css'
 import '../product-editor/product-editor-hydration.css'
 import { queryKeys } from '../../../shared/api/query-keys'
 
 export type BulkPublishNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; details?: NotificationDetail[]; lines?: string[]; persistent?: boolean; record?: boolean }
 
-const emptyResult: BulkPublicationResult = { queued: 0, skipped: 0, failed: [] }
+const PublishGapsTab = lazy(() => import('./publish-gaps/PublishGapsTab'))
 
-// The card's frame and place, as on a product's own publish popup: not yet published first, then refused, in
-// progress, and live (all selected records on it) last.
-export function bulkPublishCardState(summary: BulkPublishStatusSummary | null): 'unpublished' | 'error' | 'working' | 'live' {
-  if (!summary) return 'unpublished'
-  if (summary.allLive || summary.tone === 'success') return 'live'
-  if (summary.tone === 'danger') return 'error'
-  if (summary.tone === 'info' || summary.tone === 'warning') return 'working'
-  return 'unpublished'
-}
+const emptyResult: BulkPublicationResult = { queued: 0, skipped: 0, failed: [] }
 
 // Product list "Platformlara Yayınla" for several cards: the same popup as a single product's "Platformlarda Yayınla"
 // (the editor's publish step), one card per connection with an on/off switch. Cards already on a marketplace (matched,
@@ -44,6 +39,8 @@ export function bulkPublishCardState(summary: BulkPublishStatusSummary | null): 
 // asks for no VAT. `products` (the selected records the list holds) feeds each card's "Yayın Durumu" summary, keeps a
 // model family in one slice and counts the records with no VAT anywhere. Refused records reach the notification center
 // with their reason.
+// Its second tab, "Eksikleri Gider", lists what holds the records back by cause and for every store at once, and maps it in place
+// (publish-gaps). What was chosen there stays while the tabs change and is asked about before the window closes.
 export function BulkPublishDialog({ productIds, cardCount, connections, products, onClose, onDone }: {
   productIds: string[]
   cardCount: number
@@ -53,7 +50,10 @@ export function BulkPublishDialog({ productIds, cardCount, connections, products
   onDone: (notice: BulkPublishNotice) => void
 }) {
   const client = useQueryClient()
-  const [connectionIds, setConnectionIds] = useState<string[]>([])
+  const [pickedIds, setPickedIds] = useState<string[]>([])
+  const [tab, setTab] = useState<BulkPublishTab>('stores')
+  const [gapFilter, setGapFilter] = useState<GapFilter>('')
+  const [confirmClose, setConfirmClose] = useState(false)
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState(0)
   const [result, setResult] = useState<BulkPublicationResult | null>(null)
@@ -75,7 +75,19 @@ export function BulkPublishDialog({ productIds, cardCount, connections, products
   const knownRecords = useMemo(() => (selectedRecords ?? []).filter((record): record is Product => record !== null), [selectedRecords])
   // The editor's publish checks on every selected record; the cards stay masked until all are checked.
   const readiness = useBulkPublicationReadiness(productIds, connections, selectedRecords)
-  const checking = !readiness.done
+  const checking = !readiness.done || readiness.rechecking.size > 0
+  // The gaps by cause. A store the checks hold back entirely is not published to, also when it was picked before they said so.
+  const gaps = useMemo(() => readiness.done ? collectPublishGaps(readiness.byConnection, connections) : noGaps, [connections, readiness.byConnection, readiness.done])
+  const gapWork = useGapChoices(gaps, readiness)
+  const connectionIds = pickedIds.filter(id => !allRecordsBlocked(readiness.byConnection.get(id)))
+  const ready = useMemo(() => readyRecords(readiness.byConnection, gaps, connections), [connections, gaps, readiness.byConnection])
+  const stores = useMemo(() => connections.map(connection => {
+    const name = bulkPublishPlatformName(connection.platformCode)
+    const shared = connections.filter(other => other.platformCode === connection.platformCode).length > 1
+    return { id: connection.id, platformCode: connection.platformCode, name: shared ? connection.displayName || name : name }
+  }), [connections])
+  useUnsavedChangesGuard(gapWork.count > 0)
+  const models = modelCodesText(knownRecords.map(record => ({ key: productFamilyKey(record), code: record.modelCode?.trim() || record.variants.map(variant => variant.modelCode?.trim()).find(Boolean) || record.title })))
   // A record the list has no status for, and whose publication status says it is not out there, counts as not published.
   const summaries = useMemo(() => new Map(connections.map(connection => {
     if (!selectedRecords) return [connection.id, null]
@@ -85,10 +97,16 @@ export function BulkPublishDialog({ productIds, cardCount, connections, products
   })), [connections, productIds, readiness.byConnection, selectedRecords])
   const resumable = resumeAt !== null
   const locked = running || Boolean(result) || resumable
-  const close = () => { if (!running) onClose() }
+  const close = () => {
+    if (running || gapWork.progress) return
+    if (gapWork.count) setConfirmClose(true)
+    else onClose()
+  }
+  // A store's red pill: its own decisions, or the product gaps when only those hold it back.
+  const showGaps = (connectionId: string) => { setGapFilter(gaps.byStore.has(connectionId) ? connectionId : productsFilter); setTab('gaps') }
 
   function toggle(connectionId: string) {
-    setConnectionIds(ids => ids.includes(connectionId) ? ids.filter(id => id !== connectionId) : [...ids, connectionId])
+    setPickedIds(ids => ids.includes(connectionId) ? ids.filter(id => id !== connectionId) : [...ids, connectionId])
   }
 
   async function publish(resume: boolean) {
@@ -154,14 +172,28 @@ export function BulkPublishDialog({ productIds, cardCount, connections, products
   const selectableIds = connections.filter(connection => !summaries.get(connection.id)?.allLive && !allRecordsBlocked(readiness.byConnection.get(connection.id))).map(connection => connection.id)
   const partlyHeldBack = connectionIds.some(id => (readiness.byConnection.get(id)?.blocked.length ?? 0) > 0)
   const allSelectableSelected = selectableIds.length > 0 && selectableIds.every(id => connectionIds.includes(id))
-  const toggleAll = () => setConnectionIds(allSelectableSelected ? [] : selectableIds)
+  const toggleAll = () => setPickedIds(allSelectableSelected ? [] : selectableIds)
   return createPortal(
     <div className="workspace-modal-backdrop product-publish-popup-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
-      <DialogSurface as="section" onClose={close} className="workspace-modal product-publish-popup-modal" aria-labelledby="bulk-publish-title" onMouseDown={event => event.stopPropagation()}>
-        <header><div><p className="eyebrow">Toplu İşlem</p><h2 id="bulk-publish-title">Platformlarda Yayınla<TitleHint label="Platformlarda Yayınla">Seçili ürün kartları seçtiğiniz pazar yerlerine gönderilir. Zaten yayında ya da işlemde olanlar atlanır.</TitleHint></h2><p>Seçili {cardCount.toLocaleString('tr-TR')} ürün kartı ({productIds.length.toLocaleString('tr-TR')} katalog kaydı) seçtiğiniz pazar yerlerine gönderilir.</p></div><button type="button" className="modal-close" onClick={close} disabled={running} aria-label="Yayın penceresini kapat"><UiIcon name="close" /></button></header>
-        <div className="product-publish-popup-body"><div className="product-add-page product-publish-popup"><section className="product-publish-step" aria-label="Toplu ürün yayınlama"><div className="product-publish-layout"><div className="product-publish-main">
+      <DialogSurface as="section" onClose={close} className="workspace-modal product-publish-popup-modal bulk-publish-window" aria-labelledby="bulk-publish-title" onMouseDown={event => event.stopPropagation()}>
+        <header>
+          <div>
+            <h2 id="bulk-publish-title">Platformlarda Yayınla<TitleHint label="Platformlarda Yayınla">Seçili ürün kartları seçtiğiniz pazar yerlerine gönderilir. Zaten yayında ya da işlemde olanlar atlanır.</TitleHint></h2>
+            <p title={models || undefined}>{models || `Seçili ${cardCount.toLocaleString('tr-TR')} ürün kartı (${productIds.length.toLocaleString('tr-TR')} katalog kaydı)`}</p>
+          </div>
+          <button type="button" className="modal-close" onClick={close} disabled={running} aria-label="Yayın penceresini kapat"><UiIcon name="close" /></button>
+        </header>
+        {connections.length > 0 && <BulkPublishTabs value={tab} gapCount={readiness.done ? gaps.total : null} onChange={setTab} />}
+        <div className="product-publish-popup-body" role={connections.length ? 'tabpanel' : undefined} id="bulk-publish-panel" aria-labelledby={connections.length ? `bulk-publish-tab-${tab}` : undefined}>
+          <div className="product-add-page product-publish-popup"><section className="product-publish-step" aria-label="Toplu ürün yayınlama"><div className="product-publish-layout"><div className="product-publish-main">
+          {tab === 'gaps' ? <Suspense fallback={null}><PublishGapsTab gaps={gaps} stores={stores} work={gapWork} filter={gapFilter} onFilter={setGapFilter} ready={ready}
+            checking={readiness.done ? null : { checked: readiness.checked, total: readiness.total }} busy={Boolean(gapWork.progress) || readiness.rechecking.size > 0}
+            onBack={() => setTab('stores')} onClose={close} /></Suspense> : <>
           {connections.length
-            ? <div className="publish-platform-grid" role="group" aria-label="Yayın platformları">{connections.map(connection => <BulkPublishPlatformCard key={connection.id} connection={connection} summary={summaries.get(connection.id) ?? null} modelTip={modelTips.get(connection.id) ?? null} readiness={checking ? null : readiness.byConnection.get(connection.id) ?? null} selected={connectionIds.includes(connection.id)} locked={locked} onToggle={() => toggle(connection.id)} onMappingsSaved={readiness.recheck} onCategorySaved={readiness.recheckAfterSave} />)}</div>
+            ? <div className="publish-platform-grid" role="group" aria-label="Yayın platformları">{connections.map(connection => <BulkPublishPlatformCard key={connection.id} connection={connection}
+              summary={summaries.get(connection.id) ?? null} modelTip={modelTips.get(connection.id) ?? null} selected={connectionIds.includes(connection.id)} locked={locked}
+              readiness={!readiness.done || readiness.rechecking.has(connection.id) ? null : readiness.byConnection.get(connection.id) ?? null}
+              onToggle={() => toggle(connection.id)} onShowGaps={() => showGaps(connection.id)} onMappingsSaved={() => void gapWork.recheckStore(connection.id)} />)}</div>
             : <div className="publish-connections-empty"><strong>Aktif Bağlantı Bulunamadı</strong><p>Yayınlama için önce Entegrasyonlar sayfasından aktif bir bağlantı oluşturun.</p></div>}
           {error && <div className="publish-platform-warning" role="alert"><UiIcon name="alert" /><div><strong>Yayın İşleri Oluşturulamadı</strong><p>{error}</p></div></div>}
           {missingVat > 0 && !result && <div className="bulk-publish-vat" role="note">
@@ -169,140 +201,17 @@ export function BulkPublishDialog({ productIds, cardCount, connections, products
             <small>{missingVat.toLocaleString('tr-TR')} kaydın ürün kartında KDV oranı yok; mağazanın varsayılan KDV oranı yoksa gönderilmez. Ürünü açıp KDV Oranı seçip kaydedin.</small>
           </div>}
           <div className="publish-selection-footer">
-            <div><strong>{result ? `${result.queued} kuyruğa alındı · ${result.skipped} atlandı · ${result.failed.length} gönderilemedi` : selectedCount ? `${selectedCount} platform seçildi` : 'Yayın platformu seçilmedi'}</strong><small>{running ? `${progress.toLocaleString('tr-TR')} / ${(planRef.current?.total ?? productIds.length).toLocaleString('tr-TR')} kayıt işlendi` : resumable ? `${progress.toLocaleString('tr-TR')} / ${(planRef.current?.total ?? productIds.length).toLocaleString('tr-TR')} kayıt gönderildi; kalanları yeniden gönderebilirsiniz.` : result ? (result.failed.length ? 'Gönderilemeyenler ve nedenleri bildirimlerde.' : 'Sonuçlar ürün listesinde güncellenir.') : checking ? `Yayın hazırlığı kontrol ediliyor: ${readiness.checked.toLocaleString('tr-TR')} / ${readiness.total.toLocaleString('tr-TR')} ürün kontrol edildi` : partlyHeldBack ? 'Zorunlu eksiği olan ürünler gönderilmez; yalnız hazır olanlar gönderilir.' : selectedCount ? '' : 'Yayınlanacak mağazaları kartların üstünden seçin.'}</small></div>
+            <div><strong>{result ? `${result.queued} kuyruğa alındı · ${result.skipped} atlandı · ${result.failed.length} gönderilemedi` : selectedCount ? `${selectedCount} platform seçildi` : 'Yayın platformu seçilmedi'}</strong><small>{running ? `${progress.toLocaleString('tr-TR')} / ${(planRef.current?.total ?? productIds.length).toLocaleString('tr-TR')} kayıt işlendi` : resumable ? `${progress.toLocaleString('tr-TR')} / ${(planRef.current?.total ?? productIds.length).toLocaleString('tr-TR')} kayıt gönderildi; kalanları yeniden gönderebilirsiniz.` : result ? (result.failed.length ? 'Gönderilemeyenler ve nedenleri bildirimlerde.' : 'Sonuçlar ürün listesinde güncellenir.') : checking && readiness.done ? 'Yeniden kontrol ediliyor…' : checking ? `Yayın hazırlığı kontrol ediliyor: ${readiness.checked.toLocaleString('tr-TR')} / ${readiness.total.toLocaleString('tr-TR')} ürün kontrol edildi` : partlyHeldBack ? 'Zorunlu eksiği olan ürünler gönderilmez; yalnız hazır olanlar gönderilir.' : selectedCount ? '' : 'Yayınlanacak mağazaları kartların üstünden seçin.'}</small></div>
             {!selectedCount && !result && <span className="publish-selection-warning"><UiIcon name="alert" /> En az bir platform seçin</span>}
             {!result && (checking || selectableIds.length > 0) && <button type="button" className="secondary publish-select-all" disabled={locked || checking} onClick={toggleAll}>{allSelectableSelected ? 'Seçimi Kaldır' : 'Tümünü Seç'}</button>}
             {resumable
               ? <button type="button" disabled={running} onClick={() => void publish(true)}>{running ? 'Kuyruğa Alınıyor…' : 'Kalanları Gönder'}</button>
-              : result && !running ? <button type="button" onClick={onClose}>Kapat</button> : <button type="button" disabled={running || checking || !selectedCount} onClick={() => void publish(false)}>{running ? 'Kuyruğa Alınıyor…' : 'Yayınla'}</button>}
+              : result && !running ? <button type="button" onClick={close}>Kapat</button> : <button type="button" disabled={running || checking || !selectedCount} onClick={() => void publish(false)}>{running ? 'Kuyruğa Alınıyor…' : 'Yayınla'}</button>}
           </div>
+          </>}
         </div></div></section></div></div>
+        {confirmClose && <DraftLeaveDialog count={gapWork.count} onStay={() => setConfirmClose(false)} onLeave={onClose} />}
       </DialogSurface>
     </div>,
     document.querySelector('main') ?? document.body)
-}
-
-// Every record that is not already out there has required gaps: nothing would go, so the card cannot be selected.
-function allRecordsBlocked(readiness: BulkConnectionReadiness | null | undefined) {
-  return Boolean(readiness && readiness.blocked.length > 0 && readiness.readyCount === 0)
-}
-
-// The value mappings the store's records lack, one group per marketplace category (the fix window maps one category's
-// values and shares them with the connection's other categories).
-function fixGroups(readiness: BulkConnectionReadiness | null) {
-  const groups = new Map<string, Map<string, PublicationValueMappingFix>>()
-  for (const entry of readiness?.entries ?? []) {
-    if (entry.skipped || !entry.categoryScope || !entry.fixes.length) continue
-    const fixes = groups.get(entry.categoryScope) ?? new Map<string, PublicationValueMappingFix>()
-    for (const fix of entry.fixes) fixes.set(`${fix.externalAttributeId}:${fix.localValueId}`, fix)
-    groups.set(entry.categoryScope, fixes)
-  }
-  return [...groups.entries()].map(([categoryScope, fixes]) => ({ categoryScope, fixes: [...fixes.values()] }))
-}
-
-// The optional warnings of the store's records, each once, with how many records have it.
-function warningRows(readiness: BulkConnectionReadiness | null) {
-  const rows = new Map<string, { attribute: string; detail: string; fixable: boolean; scope?: string; products: number }>()
-  for (const entry of readiness?.entries ?? []) {
-    if (entry.skipped) continue
-    for (const warning of entry.warnings ?? []) {
-      const key = `${warning.attribute}:${warning.detail}`
-      const row = rows.get(key) ?? { ...warning, scope: entry.categoryScope, products: 0 }
-      row.products += 1
-      rows.set(key, row)
-    }
-  }
-  return [...rows.entries()].map(([key, row]) => ({ key, title: row.attribute, detail: readiness && readiness.entries.length - readiness.skippedCount > 1 ? `${row.detail} (${row.products} ürün)` : row.detail, fixable: row.fixable, scope: row.scope }))
-}
-
-const shownBlockedProducts = 6
-
-function BulkPublishPlatformCard({ connection, summary, modelTip, readiness, selected, locked, onToggle, onMappingsSaved, onCategorySaved }: {
-  connection: MarketplaceConnection
-  summary: BulkPublishStatusSummary | null
-  modelTip: BulkPublishModelTooltip | null
-  // The editor's checks on the selected records; null while they run (the card is masked until then).
-  readiness: BulkConnectionReadiness | null
-  selected: boolean
-  locked: boolean
-  onToggle: () => void
-  onMappingsSaved: () => void
-  onCategorySaved: () => void
-}) {
-  const logo = platformLogoSource(connection.platformCode)
-  const platformName = bulkPublishPlatformName(connection.platformCode)
-  const storeName = connection.displayName || connection.externalStoreId || platformName
-  const settling = readiness === null
-  const blocked = readiness?.blocked ?? []
-  const checkedCount = (readiness?.entries.length ?? 0) - (readiness?.skippedCount ?? 0)
-  const allBlocked = allRecordsBlocked(readiness)
-  const someBlocked = blocked.length > 0 && !allBlocked
-  const allLive = Boolean(summary?.allLive) && !selected
-  const subtitle = settling ? 'Yayın hazırlığı kontrol ediliyor' : allLive ? 'Seçili kayıtların tümü zaten yayında' : allBlocked ? 'Zorunlu eksikler giderilmeden seçilemez' : someBlocked ? (selected ? 'Yayın için seçildi · yalnız hazır olanlar gönderilir' : 'Yalnız hazır olanlar gönderilir') : selected ? 'Yayın için seçildi' : 'Yayın için seçilmedi'
-  const statusId = `bulk-publish-status-${connection.id}`
-  const [fixScope, setFixScope] = useState<string | null>(null)
-  const [categoryToMap, setCategoryToMap] = useState<{ id: string; name: string } | null>(null)
-  const groups = fixGroups(readiness)
-  const warnings = warningRows(readiness)
-  // Each gap row opens its fix: a record's unmapped category or missing value mappings, a new check when the check could
-  // not read, else the record itself (its fields are fixed in the editor); an optional warning opens its value mappings
-  // or the attribute mappings page.
-  const entryFix = (entry: BulkConnectionReadiness['entries'][number]): { href?: string; onRun?: () => void } =>
-    entry.fetchingList ? {}
-      : entry.categoryMapping && entry.categoryId ? { onRun: () => setCategoryToMap({ id: entry.categoryId!, name: entry.categoryName || 'Ürün' }) }
-      : entry.fixes.length && entry.categoryScope ? { onRun: () => setFixScope(entry.categoryScope!) }
-        : entry.checkFailed ? { onRun: onMappingsSaved }
-          : { href: `/products/${entry.productId}` }
-  const optionalBadgeProps = { optionalCount: warnings.length || undefined, optionalHeading: warnings.length === 1 ? 'İsteğe bağlı özellik uyarısı' : `${warnings.length} isteğe bağlı özellik uyarısı`, optionalRows: warnings.map(({ fixable, scope, ...row }) => ({ ...row, ...(fixable && scope ? { onRun: () => setFixScope(scope) } : { href: '/mappings/categories' }) })) }
-  const openGroup = groups.find(group => group.categoryScope === fixScope)
-  const state = settling ? 'settling' : allBlocked ? 'error' : bulkPublishCardState(summary)
-  const format = (value: number) => value.toLocaleString('tr-TR')
-  const readinessDetail = blocked.length ? [`${format(readiness?.readyCount ?? 0)} hazır`, `${format(blocked.length)} eksik`, ...(readiness?.skippedCount ? [`${format(readiness.skippedCount)} zaten yayında`] : [])].join(' · ') : null
-  const detail = readinessDetail ?? summary?.detail
-  return <article className={`publish-platform-card is-state-${state}${selected && !settling ? ' selected' : ''}${settling ? ' is-settling' : ''}`} aria-busy={settling || undefined}>
-    <button type="button" className="publish-platform-card-head" onClick={onToggle} aria-pressed={selected} aria-describedby={statusId} disabled={locked || settling || allLive || allBlocked} title={allLive ? 'Seçili kayıtlar bu platformda zaten yayında.' : allBlocked ? 'Seçili ürünlerin hepsinde zorunlu eksik var.' : undefined}>
-      <span className={`publish-platform-mark ${connection.platformCode.trim().toLocaleLowerCase('tr-TR')}`}>{logo ? <img className={`publish-platform-logo ${platformLogoClass(connection.platformCode)}`} src={logo} alt="" aria-hidden="true" /> : <b aria-hidden="true">{storeName.trim().charAt(0).toLocaleUpperCase('tr-TR') || 'R'}</b>}</span>
-      <span><strong>{storeName}</strong><small>{subtitle}</small></span>
-      <i className={`publish-platform-toggle${selected && !settling ? ' on' : ''}`} aria-hidden="true"><b /></i>
-    </button>
-    <dl className="publish-platform-facts">
-      <div><dt>Mağaza</dt><dd title={connection.externalStoreId ? `Mağaza no: ${connection.externalStoreId}` : undefined}>{connection.displayName || connection.externalStoreId || '—'}</dd></div>
-      <div><dt>Platform</dt><dd>{platformName}</dd></div>
-      <div><dt>Bağlantı</dt><dd><span className="publish-platform-status active"><i aria-hidden="true" />Aktif Bağlantı</span></dd></div>
-      <div className="publish-platform-fact-publication"><dt>Yayın Durumu</dt><dd id={statusId}>{settling
-        ? <span className="publish-platform-status status-neutral"><i aria-hidden="true" />Kontrol ediliyor</span>
-        : blocked.length
-          ? <PublishIssueBadge id={`${statusId}-issues`} label={`${format(blocked.length)}/${format(checkedCount)} üründe zorunlu eksik`} requiredCount={blocked.length} {...optionalBadgeProps} heading="Zorunlu Eksiği Olan Ürünler" rows={blocked.slice(0, shownBlockedProducts).map(entry => ({ key: entry.productId, title: entry.title, ...entryFix(entry), detail: `${entry.issues[0].attribute}: ${entry.issues[0].detail}${entry.issues.length > 1 ? ` (+${entry.issues.length - 1})` : ''}` }))} moreText={blocked.length > shownBlockedProducts ? `ve ${format(blocked.length - shownBlockedProducts)} ürün daha` : undefined} />
-          : <>{summary ? <BulkPublishStatusPill summary={summary} modelTip={modelTip} platformName={storeName} tipId={`${statusId}-models`} /> : '—'}{warnings.length > 0 && !allLive && <PublishIssueBadge id={`${statusId}-warnings`} label={`${format(warnings.length)} uyarı`} heading="" rows={[]} {...optionalBadgeProps} />}</>}</dd>{!settling && detail && <small>{detail}</small>}</div>
-    </dl>
-    {categoryToMap && <CategoryMappingDialog connectionId={connection.id} platformName={storeName} categoryId={categoryToMap.id} categoryName={categoryToMap.name} onClose={() => setCategoryToMap(null)} onSaved={() => onCategorySaved()} />}
-    {openGroup && <MissingValueMappingDialog connectionId={connection.id} platformName={storeName} categoryScope={openGroup.categoryScope} fixes={openGroup.fixes} onClose={() => setFixScope(null)} onSaved={() => onMappingsSaved()} />}
-  </article>
-}
-
-// The "Yayın Durumu" pill: on hover or keyboard focus a tooltip lists each selected model code's live records on this
-// store, the incomplete ones first. It is drawn on the page body, fixed to the screen, so the card and the popup's
-// scrolling body never clip it.
-function BulkPublishStatusPill({ summary, modelTip, platformName, tipId }: { summary: BulkPublishStatusSummary; modelTip: BulkPublishModelTooltip | null; platformName: string; tipId: string }) {
-  const pillRef = useRef<HTMLSpanElement>(null)
-  const [place, setPlace] = useState<{ top: number; left: number; above: boolean } | null>(null)
-  const hasTip = Boolean(modelTip?.rows.length)
-  const show = () => {
-    if (!pillRef.current || !hasTip) return
-    // The room below ends at the popup's Yayınla bar, not at the window's edge.
-    const { bottom, anchor: rect } = publishPopoverBounds(pillRef.current)
-    const spaceBelow = bottom - rect.bottom
-    const above = spaceBelow < 300 && rect.top > spaceBelow
-    setPlace({ top: above ? rect.top - 8 : rect.bottom + 8, left: Math.min(window.innerWidth - 16, Math.max(rect.right, 16 + 320)), above })
-  }
-  const hide = () => setPlace(null)
-  return <>
-    {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex, jsx-a11y/no-static-element-interactions -- tooltip trigger: focusable so keyboards can read the per model list, Escape hides it */}
-    <span ref={pillRef} className={`publish-platform-status status-${summary.tone}${hasTip ? ' has-model-tip' : ''}`} tabIndex={hasTip ? 0 : undefined} aria-describedby={place ? tipId : undefined} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} onKeyDown={event => { if (event.key === 'Escape' && place) { event.stopPropagation(); hide() } }}><i aria-hidden="true" />{summary.label}</span>
-    {place && modelTip && createPortal(<div id={tipId} role="tooltip" className={`bulk-publish-model-tip${place.above ? ' is-above' : ''}`} style={{ top: place.top, left: place.left }}>
-      <strong>{platformName} · Model Kodlarına Göre</strong>
-      <ul>{modelTip.rows.map(row => <li key={row.modelCode} className={row.complete ? 'is-complete' : row.missing ? 'is-missing' : 'is-unknown'}><b>{row.modelCode}</b><span>{row.text}</span></li>)}</ul>
-      {modelTip.moreCount > 0 && <small>ve {modelTip.moreCount.toLocaleString('tr-TR')} model daha</small>}
-    </div>, document.body)}
-  </>
 }

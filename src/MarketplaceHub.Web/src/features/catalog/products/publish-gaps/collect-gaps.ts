@@ -24,6 +24,8 @@ const plain = (model: GapModel) => model
 export const categoryGapKey = (connectionId: string, categoryId: string) => `category:${connectionId}:${categoryId}`
 export const valueGapKey = (connectionId: string, scope: string, attributeId: string, valueId: string) => `value:${connectionId}:${scope}:${attributeId}:${valueId}`
 
+export const noGaps: PublishGaps = { categories: [], values: [], fields: [], products: [], images: [], connections: [], checks: [], waiting: [], total: 0, byStore: new Map(), productTotal: 0 }
+
 export function collectPublishGaps(readiness: Readiness, stores: readonly Store[]): PublishGaps {
   const categoryGaps = rows<CategoryGap>()
   const values = rows<ValueGap>()

@@ -8,12 +8,12 @@ import { ValuePicker, pickerOptions } from '../marketplace/mappings/ValuePicker'
 import { mappingSaveErrorMessage } from '../marketplace/mappings/mapping-refresh'
 import './missing-value-mapping-dialog.css'
 import { queryKeys } from '../../shared/api/query-keys'
+import { saveCategoryMapping, type SavedCategoryMapping } from './mapping-saves'
 
 type ReferenceCategories = { snapshotId: string; items: Array<{ externalId: string; name: string; path?: string | null; isLeaf: boolean; isActive: boolean }> }
-type CategoryMapping = { externalId: string; version: number; status?: string; snapshotId?: string }
 
 // Why a saved category mapping no longer counts (the publish check reads it the same way), or '' when it does.
-function savedCategoryMappingProblem(saved: CategoryMapping | null | undefined, references: ReferenceCategories | undefined, platformName: string) {
+function savedCategoryMappingProblem(saved: SavedCategoryMapping | null | undefined, references: ReferenceCategories | undefined, platformName: string) {
   if (!saved || !references) return ''
   const item = references.items.find(candidate => candidate.externalId === saved.externalId)
   if (!item || !item.isActive) return `Kayıtlı kategori artık ${platformName} kategori listesinde yok; yeni bir kategori seçin.`
@@ -41,7 +41,7 @@ export function CategoryMappingDialog({ connectionId, platformName, categoryId, 
   })
   const existing = useQuery({
     queryKey: queryKeys.categoryMapping(categoryId, connectionId),
-    queryFn: ({ signal }) => hubApi<CategoryMapping | null>(`/mappings/categories/${categoryId}?connectionId=${encodeURIComponent(connectionId)}`, { signal }),
+    queryFn: ({ signal }) => hubApi<SavedCategoryMapping | null>(`/mappings/categories/${categoryId}?connectionId=${encodeURIComponent(connectionId)}`, { signal }),
     retry: false
   })
   const [externalId, setExternalId] = useState('')
@@ -66,12 +66,7 @@ export function CategoryMappingDialog({ connectionId, platformName, categoryId, 
     const externalId = chosen
     setSaving(true); setError('')
     try {
-      // The version is read right before the save, so a mapping changed meanwhile is updated from its current version.
-      const current = await hubApi<CategoryMapping | null>(`/mappings/categories/${categoryId}?connectionId=${encodeURIComponent(connectionId)}`)
-      await hubApi(
-        `/mappings/categories/${categoryId}`,
-        { method: 'PUT', headers: current ? { 'If-Match': `"v${current.version}"` } : {}, body: JSON.stringify({ connectionId, snapshotId: references.data.snapshotId, externalId, status: 'VERIFIED' }) }
-      )
+      await saveCategoryMapping({ connectionId, categoryId, snapshotId: references.data.snapshotId, externalId })
       await Promise.all([
         client.invalidateQueries({ queryKey: queryKeys.categoryMapping(categoryId, connectionId) }),
         client.invalidateQueries({ queryKey: queryKeys.categoryMappings(connectionId) }),
