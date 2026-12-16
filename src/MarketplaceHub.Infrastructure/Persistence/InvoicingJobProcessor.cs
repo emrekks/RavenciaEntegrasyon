@@ -10,7 +10,7 @@ using Microsoft.Extensions.Configuration;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort provider, IInvoiceMarketplacePort marketplace, IPrivateFileStorage files, TimeProvider timeProvider,
-    IConfiguration configuration, IDataProtectionProvider dataProtection, InvoiceFollowUpJobs followUpJobs, InvoiceDueScan dueScan) : IInvoicingJobProcessor
+    IConfiguration configuration, IDataProtectionProvider dataProtection, InvoiceFollowUpJobs followUpJobs, InvoiceDueScan dueScan, ManualOrderInvoiceDelivery manualOrderDelivery) : IInvoicingJobProcessor
 {
     private readonly IDataProtector partyProtector = dataProtection.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1");
 
@@ -68,7 +68,7 @@ internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoicePro
                 InvoicingJobTypes.InvoiceReconcile => await Reconcile(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
                 InvoicingJobTypes.InvoiceDocumentFetch => await FetchDocument(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
                 InvoicingJobTypes.MarketplaceDelivery => await Deliver(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
-                InvoicingJobTypes.ManualOrderInvoiceDelivery => await DeliverManualOrderInvoiceDocument(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
+                InvoicingJobTypes.ManualOrderInvoiceDelivery => await manualOrderDelivery.DeliverManualOrderInvoiceDocument(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
                 InvoicingJobTypes.InvoiceCancellation => await Cancel(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
                 InvoicingJobTypes.InvoiceDueScan => await dueScan.ScanDue(tenantId, cancellationToken),
                 InvoicingJobTypes.StageCapabilityProbe => await StageCapabilityProbe(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),

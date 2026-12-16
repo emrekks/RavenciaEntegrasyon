@@ -1,0 +1,114 @@
+name: Mutation
+
+# Mutation testing (Stryker.NET, tests/mutation) of the five small classes that decide money and write permission.
+# Its own workflow, not a job of Validate: Deploy follows Validate only and ship.sh watches Validate only, so a slow or
+# red run here can never hold back a release.
+#   - A push that changes a class of the application or domain config, a test class of theirs or the mutation setup
+#     (the `paths` below; tests/ops/test-ci-mutation.sh keeps the list in step with the stryker-*.yaml files) runs
+#     those two configs: about two minutes each.
+#   - The infrastructure config (WritePermission, InvoiceLineArrangement) took 23.7 minutes on a developer machine
+#     (16 Dec 2026), too long for every push: it runs with the other two once a week and by hand.
+# A class whose score falls below its threshold (tests/mutation/thresholds.json) turns the run red; the HTML and JSON
+# reports are kept as artifacts.
+on:
+  push:
+    branches: [main, "codex/**"]
+    paths:
+      - src/MarketplaceHub.Application/MarketplaceInvoiceLinkPolicy.cs
+      - src/MarketplaceHub.Domain/InvoiceAmounts.cs
+      - src/MarketplaceHub.Domain/OrderLineOrdering.cs
+      - tests/MarketplaceHub.Application.Tests/InvoiceAmountsTests.cs
+      - tests/MarketplaceHub.Application.Tests/InvoiceLifecycleAuditTests.cs
+      - tests/MarketplaceHub.Application.Tests/InvoicePreIssueLineMatchTests.cs
+      - tests/MarketplaceHub.Application.Tests/InvoiceRecipientReviewTests.cs
+      - tests/MarketplaceHub.Application.Tests/MarketplaceInvoiceLinkPolicyTests.cs
+      - tests/MarketplaceHub.Application.Tests/OrderLineOrderingTests.cs
+      - tests/MarketplaceHub.Application.Tests/ShopifyLineVatRateTests.cs
+      - tests/MarketplaceHub.Application.Tests/ShopifyOrderAmountsTests.cs
+      - tests/mutation/**
+      - .github/workflows/mutation.yml
+  schedule:
+    - cron: "0 2 * * 0" # Sunday 05:00 Istanbul
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+# Actions are pinned by commit SHA (the comment names the release); Dependabot (.github/dependabot.yml) proposes updates.
+jobs:
+  # One config per production project (Stryker mutates one project per run), each on its own runner: they build the
+  # same test project, so they cannot share a checkout, and the slow one (infrastructure) does not hold the others.
+  stryker:
+    runs-on: ubuntu-latest
+    # Local runs (16 Dec 2026): application 1.5 min, domain 2 min, infrastructure 23.7 min. The Stryker step is cut at
+    # 50 minutes, so a hung run ends with a clear message before this limit.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # A push runs the two quick configs; the weekly and the manual run add the slow one.
+        config: ${{ fromJSON(github.event_name == 'push' && '["application", "domain"]' || '["application", "domain", "infrastructure"]') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.302
+
+      # Read-only, as in Validate: only main's nuget-cache job writes the NuGet cache.
+      - name: Restore NuGet cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/packages.lock.json', '.config/dotnet-tools.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Test the score check
+        run: node --test tests/mutation/check-scores.test.mjs
+
+      - name: Restore test project
+        run: dotnet restore tests/MarketplaceHub.Application.Tests/MarketplaceHub.Application.Tests.csproj --locked-mode
+
+      # Stryker has its own tool manifest in tests/mutation (5.2.0, rollForward off).
+      - name: Restore Stryker
+        working-directory: tests/mutation
+        run: dotnet tool restore
+
+      - name: Run Stryker (${{ matrix.config }})
+        working-directory: tests/mutation
+        env:
+          CONFIG: ${{ matrix.config }}
+        run: |
+          set -Eeuo pipefail
+          status=0
+          timeout 50m dotnet stryker -f "stryker-$CONFIG.yaml" -O StrykerOutput/ci || status=$?
+          if (( status == 124 )); then
+            echo "::error::Stryker ($CONFIG) did not finish in 50 minutes."
+          fi
+          exit "$status"
+
+      - name: Check the score of each class
+        env:
+          CONFIG: ${{ matrix.config }}
+        run: |
+          set -Eeuo pipefail
+          status=0
+          node tests/mutation/check-scores.mjs "$CONFIG" tests/mutation/StrykerOutput/ci/reports/mutation-report.json > "$RUNNER_TEMP/scores.md" || status=$?
+          cat "$RUNNER_TEMP/scores.md"
+          cat "$RUNNER_TEMP/scores.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Upload the mutation report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-report-${{ matrix.config }}
+          path: tests/mutation/StrykerOutput/ci/reports
+          retention-days: 14
+          if-no-files-found: ignore

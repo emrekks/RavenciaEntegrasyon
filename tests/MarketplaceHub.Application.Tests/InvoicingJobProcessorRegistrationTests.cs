@@ -14,7 +14,7 @@ namespace MarketplaceHub.Application.Tests;
 // scope's AppDbContext, TimeProvider and configuration, and the processor over the scope's ports.
 public sealed class InvoicingJobProcessorRegistrationTests
 {
-    private static readonly Type[] ScopedTypes = [typeof(IInvoicingJobProcessor), typeof(InvoiceDueScan), typeof(InvoiceRejectedReplacementWatch)];
+    private static readonly Type[] ScopedTypes = [typeof(IInvoicingJobProcessor), typeof(InvoiceDueScan), typeof(InvoiceRejectedReplacementWatch), typeof(ManualOrderInvoiceDelivery)];
 
     [Fact]
     public void WorkerCompositionBuildsTheFamilyPerScope()
@@ -71,6 +71,13 @@ public sealed class InvoicingJobProcessorRegistrationTests
         Assert.Same(provider.GetRequiredService<IDataProtectionProvider>(), Captured(processor, "dataProtection"));
         Assert.Same(dueScan, Captured(processor, "dueScan"));
 
+        // The manual-order delivery: the scope's own, over the scope's context, marketplace port and clock.
+        var manualOrderDelivery = provider.GetRequiredService<ManualOrderInvoiceDelivery>();
+        Assert.Same(manualOrderDelivery, Captured(processor, "manualOrderDelivery"));
+        Assert.Same(db, Captured(manualOrderDelivery, "db"));
+        Assert.Same(provider.GetRequiredService<IInvoiceMarketplacePort>(), Captured(manualOrderDelivery, "marketplace"));
+        Assert.Same(clock, Captured(manualOrderDelivery, "timeProvider"));
+
         // The due scan: the scope's context, clock and configuration, the scope's watch, a follow-up jobs of its own (two
         // follow-up jobs objects a scope, as the processor and the due scan each built one before).
         Assert.Same(db, Captured(dueScan, "db"));
@@ -90,5 +97,6 @@ public sealed class InvoicingJobProcessorRegistrationTests
         var otherProcessor = Assert.IsType<InvoicingJobProcessor>(other.ServiceProvider.GetRequiredService<IInvoicingJobProcessor>());
         Assert.NotSame(dueScan, Captured(otherProcessor, "dueScan"));
         Assert.NotSame(processorFollowUps, Captured(otherProcessor, "followUpJobs"));
+        Assert.NotSame(manualOrderDelivery, Captured(otherProcessor, "manualOrderDelivery"));
     }
 }

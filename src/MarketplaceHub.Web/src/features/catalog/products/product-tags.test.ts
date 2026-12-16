@@ -1,15 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { TagAssignPartialError, nextTagState, tagChanges, tagDisplayName, tagNameKey, tagNameProblem, tagPartialMessage, tagRequestChunks, tagStates } from './product-tag-edits'
+import { TagAssignPartialError, nextTagState, tagChanges, tagDisplayName, tagNameKey, tagNameProblem, tagPartialMessage, tagSearchKey, tagRequestChunks, tagStates } from './product-tag-edits'
 import { appendTagParams, parseTagFilter, rowTags, tagFilterValue, tagSelectAllLabel } from './product-tags'
 
 describe('product tag names', () => {
-  it('folds case, the Turkish İ/ı/I/i, accents and punctuation as the server key does', () => {
+  it('reads two names as one tag only by case (Turkish İ/i and I/ı), spacing or Unicode form, as the server key does', () => {
     expect(tagNameKey('Penye Bluz')).toBe(tagNameKey('penye bluz'))
-    expect(tagNameKey('PENYE-BLUZ')).toBe(tagNameKey('Penye Bluz'))
-    expect(tagNameKey('İnce Kumaş')).toBe(tagNameKey('ince kumas'))
+    expect(tagNameKey('  Penye   Bluz ')).toBe(tagNameKey('PENYE BLUZ'))
+    expect(tagNameKey('Şal')).toBe(tagNameKey('ŞAL'))
     expect(tagNameKey('IŞIK')).toBe(tagNameKey('ışık'))
-    expect(tagNameKey('ışık')).toBe(tagNameKey('isik'))
-    expect(tagNameKey('Gömlek')).not.toBe(tagNameKey('Gomlekler'))
+    expect(tagNameKey('İnce')).toBe(tagNameKey('ince'))
+    expect(tagNameKey('\u015Eal')).toBe(tagNameKey('S\u0327al'))
+    expect(tagNameKey('\u0130nce')).toBe(tagNameKey('i\u0307nce'))
+    // Owner, 16 Dec 2026: an accent, a punctuation mark or the other i makes another tag.
+    for (const [left, right] of [['Şal', 'Sal'], ['Kış', 'Kis'], ['Kış', 'Kiş'], ['40+', '40'], ['Penye-Bluz', 'Penye Bluz'], ['MINI', 'mini'], ['Gömlek', 'Gomlek']])
+      expect(tagNameKey(left), `${left} / ${right}`).not.toBe(tagNameKey(right))
+    expect(tagNameKey('Iğdır ilçesi 40+')).toBe('IĞDIR İLÇESİ 40+')
+  })
+
+  it('searches more loosely than it identifies: accents, case and punctuation do not matter in the search box', () => {
+    expect(tagSearchKey('sal')).toBe(tagSearchKey('Şal'))
+    expect(tagSearchKey('PENYE-BLUZ')).toBe(tagSearchKey('Penye Bluz'))
+    expect(tagSearchKey('ışık')).toBe(tagSearchKey('isik'))
+    expect(tagSearchKey('Gömlekler')).toContain(tagSearchKey('gomlek'))
   })
 
   it('keeps the name as typed, trimmed and with single spaces, and refuses an empty, too long or letterless one', () => {
@@ -17,6 +29,8 @@ describe('product tag names', () => {
     expect(tagNameProblem('   ')).toBe('Etiket adı boş olamaz.')
     expect(tagNameProblem('x'.repeat(41))).toBe('Etiket adı en fazla 40 karakter olabilir.')
     expect(tagNameProblem('!!!')).toBe('Etiket adı en az bir harf veya rakam içermeli.')
+    expect(tagNameProblem('40+')).toBeNull()
+    expect(tagDisplayName('S\u0327al')).toBe('\u015Eal')
     expect(tagNameProblem('Yazlık 2027')).toBeNull()
   })
 })

@@ -228,12 +228,12 @@ public sealed partial class PostgreSqlConnectionFullResetTests
         }
     }
 
-    // Ürün etiketleri, review M2: Marka Listesi alone. A model code two brands hold: its cards move to models of their own and the
-    // branded models go with their brands, which used to take the products' tags with them (the links cascade). The tags of the model
-    // a card leaves are copied to the model it joins, and the reset's reconcile carries them on to the one model of the code. A model
-    // only one brand holds keeps its id and its tags; another tenant's tags are not touched.
+    // Ürün etiketleri, review M2: Marka Listesi alone. A model code several models hold: the branded models go with their brands,
+    // which used to take the products' tags with them (the links cascade). The reset merges those models into one, so the model
+    // that is left holds the tags of all of them (PanelFactoryResetInventory copies them itself; since 16 Dec 2026 no card move
+    // carries a tag). A model only one brand holds keeps its id and its tags; another tenant's tags are not touched.
     [PostgreSqlFact]
-    public async Task TheBrandListReset_KeepsTheTagsOfProductsWhoseModelCodeTwoBrandsHold()
+    public async Task TheBrandListReset_KeepsTheTagsOfTheModelsItMergesIntoOne()
     {
         var now = fixture.Now;
         Tenant NewTenant(string code) => new() { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}", DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
@@ -252,7 +252,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests
                     db.Brands.Add(brand);
                     return brand.Id;
                 }
-                void Card(Guid tenantId, string key, Guid brandId, string modelCode)
+                void Card(Guid tenantId, string key, Guid? brandId, string modelCode)
                 {
                     var card = new Product { Id = Guid.CreateVersion7(), TenantId = tenantId, Title = key, BrandId = brandId, Status = ProductStatus.Active, CreatedAt = now.AddMinutes(cards.Count), UpdatedAt = now, Version = 1 };
                     db.Products.Add(card);
@@ -265,8 +265,11 @@ public sealed partial class PostgreSqlConnectionFullResetTests
                 Card(tenant.Id, "Mavi", ravencia, "MZ050");
                 Card(tenant.Id, "Bej", lavian, "MZ050");
                 Card(tenant.Id, "Tek", ravencia, "MZ060");
+                // MZ070: a model without a brand beside a branded one; the reset leaves the first and gives it the second's cards.
+                Card(tenant.Id, "Markasız", null, "MZ070");
+                Card(tenant.Id, "Markalı", lavian, "MZ070");
                 Card(other.Id, "Yabancı", foreign, "MZ050");
-                foreach (var (tenantId, name) in new[] { (tenant.Id, "Penye Bluz"), (tenant.Id, "Yazlık"), (tenant.Id, "Kışlık"), (other.Id, "Penye Bluz") })
+                foreach (var (tenantId, name) in new[] { (tenant.Id, "Penye Bluz"), (tenant.Id, "Yazlık"), (tenant.Id, "Kışlık"), (tenant.Id, "Keten"), (tenant.Id, "40+"), (other.Id, "Penye Bluz") })
                 {
                     var tag = new ProductTag { Id = Guid.CreateVersion7(), TenantId = tenantId, Name = name, NameKey = ProductTagNamePolicy.Key(name), CreatedAt = now, UpdatedAt = now };
                     db.Set<ProductTag>().Add(tag);
@@ -275,14 +278,18 @@ public sealed partial class PostgreSqlConnectionFullResetTests
                 await db.SaveChangesAsync();
                 foreach (var id in new[] { tenant.Id, other.Id }) await ProductModelLinks.ReconcileTenantAsync(db, id, DateTimeOffset.UtcNow, CancellationToken.None);
                 Assert.Equal(2, await db.ProductModels.CountAsync(x => x.TenantId == tenant.Id && x.ModelCodeKey == "MZ050"));
+                Assert.Equal(2, await db.ProductModels.CountAsync(x => x.TenantId == tenant.Id && x.ModelCodeKey == "MZ070"));
                 var service = new ProductTagService(db, TimeProvider.System);
                 // Ravencia's MZ050 holds Penye Bluz, Lavian's MZ050 Yazlık, the one-brand MZ060 Kışlık.
-                foreach (var (tenantId, card, tag) in new[] { (tenant.Id, "Siyah", "Penye Bluz"), (tenant.Id, "Bej", "Yazlık"), (tenant.Id, "Tek", "Kışlık"), (other.Id, "Yabancı", "other:Penye Bluz") })
+                foreach (var (tenantId, card, tag) in new[] { (tenant.Id, "Siyah", "Penye Bluz"), (tenant.Id, "Bej", "Yazlık"), (tenant.Id, "Tek", "Kışlık"), (tenant.Id, "Markasız", "Keten"), (tenant.Id, "Markalı", "40+"), (tenant.Id, "Markalı", "Yazlık"), (other.Id, "Yabancı", "other:Penye Bluz") })
                     Assert.True((await service.AssignAsync(tenantId, new([cards[card]], [tags[tag]], []), CancellationToken.None)).Succeeded);
             }
-            Guid oneBrandModel;
+            Guid oneBrandModel, brandlessModel;
             await using (var db = fixture.CreateContext())
+            {
                 oneBrandModel = (await db.Products.AsNoTracking().SingleAsync(x => x.Id == cards["Tek"])).FamilyId!.Value;
+                brandlessModel = (await db.Products.AsNoTracking().SingleAsync(x => x.Id == cards["Markasız"])).FamilyId!.Value;
+            }
 
             await using (var db = fixture.CreateContext())
             {
@@ -298,9 +305,11 @@ public sealed partial class PostgreSqlConnectionFullResetTests
             var families = await verification.Products.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.Id, x => x.FamilyId);
             Assert.All(new[] { "Siyah", "Mavi", "Bej" }, key => Assert.Equal(model.Id, families[cards[key]]));
             Assert.Equal(oneBrandModel, families[cards["Tek"]]);
+            Assert.All(new[] { "Markasız", "Markalı" }, key => Assert.Equal(brandlessModel, families[cards[key]]));
             var links = (await verification.Set<ProductModelTag>().AsNoTracking().Where(x => x.TenantId == tenant.Id).ToListAsync()).Select(x => (x.ModelId, x.TagId)).ToHashSet();
-            Assert.Equal(new HashSet<(Guid, Guid)> { (model.Id, tags["Penye Bluz"]), (model.Id, tags["Yazlık"]), (oneBrandModel, tags["Kışlık"]) }, links);
-            Assert.Equal(3, await verification.Set<ProductTag>().CountAsync(x => x.TenantId == tenant.Id));
+            Assert.Equal(new HashSet<(Guid, Guid)> { (model.Id, tags["Penye Bluz"]), (model.Id, tags["Yazlık"]), (oneBrandModel, tags["Kışlık"]),
+                (brandlessModel, tags["Keten"]), (brandlessModel, tags["40+"]), (brandlessModel, tags["Yazlık"]) }, links);
+            Assert.Equal(5, await verification.Set<ProductTag>().CountAsync(x => x.TenantId == tenant.Id));
             // The other tenant keeps its brand, its model and its tag.
             Assert.True(await verification.Brands.AnyAsync(x => x.TenantId == other.Id));
             var otherLink = await verification.Set<ProductModelTag>().AsNoTracking().SingleAsync(x => x.TenantId == other.Id);

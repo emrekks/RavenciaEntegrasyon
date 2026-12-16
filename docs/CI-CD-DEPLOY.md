@@ -947,7 +947,7 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
 
 ## Hız
 
-- `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-build`, `backend`, `backend-postgres`
+- `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-build`, `backend`, `doc-tests`, `backend-postgres`
   (iki şerit), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout`, `ui-design` (5 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
   Release); bin/obj bir `tar.zst` artefaktı olarak (1 gün) `backend` ve iki PostgreSQL şeridine geçer, onlar
   `--no-build` ile test eder (10 Kasım 2026'ya kadar üç iş ayrı ayrı 80–120 sn derliyordu). Backend testleri
@@ -984,6 +984,29 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
 - `backend` işi PostgreSQL'siz testlerle birlikte `DocReferenceTests`'i de koşar: bu belgede, `docs/ISLEYIS-KILAVUZU.md`'de ve kılavuzun
   `docs/kilavuz/` altındaki bölümlerinde geçen her dosya yolu depoda olmalı, `dosya` › `sembol` atfındaki sembol o dosyada geçmeli, `dosya.uzantı:satır` biçimi
   yasaktır (`DocReferenceTests.cs` › `DocReferenceTests`); atıf bozulursa Validate kırmızı olur.
+- **Belge testleri yalnız-belge değişikliğinde de koşar** (`doc-tests` işi, zorunlu; 16 Aralık 2026, bağımsız denetim): `docs/` backend girdisi
+  değildir ve öyle kalır (yalnız-belge değişikliği yalnız-web sürümdür), bu yüzden eskiden kılavuzu, bir bağlantıyı ya da atıf yapılan bir yolu bozan
+  commit backend işleri atlanırken yeşil geçiyordu. `doc-tests` yalnız `GuideStructureTests`, `GuideBehaviourTests` ve `DocReferenceTests`'i koşar
+  (`dotnet test --filter`, PostgreSQL yok; test projesini kendisi derler). Ne zaman: backend işleri atlanıyorsa (backend işareti var) **ve** bu ağacın
+  tamamı bu testlerden daha önce geçmediyse (`validated-docs-<ağaç hash'i>` işareti yok). Anahtar bütün ağaçtır (`release-scope.sh` ›
+  `doc_inputs_hash`), çünkü bu testler `docs/` ve `README.md` yanında belgelerin atıf yaptığı her dosyayı okur: `deploy/`, `.claude/`, `.github/`,
+  `tests/ops` ve web uygulaması (`App.tsx` menü ve rotaları, `job-presentation.ts`); yalnız-web ya da yalnız-deploy değişikliği de bir atfı bozabilir.
+  Backend işleri koşuyorsa `doc-tests` atlanır (aynı testler `backend` işinde zaten koşar, iki kez koşmaz); `gate` ikisinden biri geçince işareti yazar.
+  Süzgeç hiçbir test seçmezse `dotnet test` yeşil döner, bu yüzden adım koşan test sayısını TRX'ten okur ve 30'un altındaysa kırmızı olur (16 Aralık 2026'da 40 test) (sınıf adı
+  değişirse belgeler denetimsiz kalmaz). İş `gate`'in `needs` listesindedir; kuralı `tests/ops/test-ci-doc-tests.sh` sınar.
+  (`.github/workflows/ci.yml` › `doc-tests`)
+- **Mutasyon testi** (`Mutation` workflow'u, `.github/workflows/mutation.yml`; 16 Aralık 2026): Stryker.NET, para ve yazma iznine karar veren beş
+  küçük sınıfta (`InvoiceAmounts`, `OrderLineOrdering`, `MarketplaceInvoiceLinkPolicy`, `WritePermission`, `InvoiceLineArrangement`). Validate'in işi
+  **değildir**: ayrı workflow'dur, `gate`'e girmez; Deploy yalnız Validate'i izlediği için yavaş ya da kırmızı bir mutasyon koşusu sürümü tutamaz.
+  `main` ve `codex/**` push'unda, `application` ve `domain` yapılandırmalarının sınıflarından biri, onların test sınıflarından biri ya da
+  `tests/mutation/` değiştiğinde (`paths`) bu iki yapılandırma koşar (yerelde 1,5 ve 2 dk). `infrastructure` (`WritePermission`,
+  `InvoiceLineArrangement`) yerelde 23,7 dk sürdü, her push için fazla uzun: öteki ikisiyle birlikte haftada bir (pazar 05:00) ve elle koşar
+  (Actions → Mutation → Run workflow). Yapılandırmalar ayrı koşucularda paralel koşar; Stryker adımı 50 dakikada kesilir (iş sınırı 60 dk). Her sınıfın puanı `tests/mutation/thresholds.json`'daki eşiğiyle karşılaştırılır
+  (`check-scores.mjs` › `checkScores`): eşiğin altı koşuyu kırmızı yapar. Eşikler 16 Aralık 2026'da ölçülen puanın 0,5–4 puan altıdır
+  (ölçüm ve eşik tablosu `tests/mutation/README.md`'de); test
+  eklenip puan yükseldikçe eşik de yükseltilir, düşürmek için gerekçe gerekir. HTML ve JSON raporu `mutation-report-<yapılandırma>` adıyla 14 gün
+  saklanır, puan tablosu koşu özetine yazılır. `paths` listesinin `stryker-*.yaml` dosyalarıyla uyumunu `tests/ops/test-ci-mutation.sh` sınar.
+  Ayrıntı ve yerelde çalıştırma: `tests/mutation/README.md`.
 - **Yedek zinciri** (`backup-chain` işi, zorunlu): `BackupChainEndToEndTests` gerçek `backup.sh` (pg_dump), Worker'ın set
   denetimi ve tar'ı, gerçek `age`, sahte Drive'a yükleme, `offsite-drill.sh` (indirme tarafı: şifre çözme, denetimler) ve `pg_restore` ile
   uçtan uca koşar, geri yüklenen veritabanını kaynakla karşılaştırır. Bozuk bir halka, yanlış anahtar ya da hasarlı kopya sesle kırar.

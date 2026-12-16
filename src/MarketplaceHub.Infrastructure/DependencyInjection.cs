@@ -409,6 +409,7 @@ public static class DependencyInjection
         services.AddTransient<InvoiceFollowUpJobs>();
         services.AddScoped<InvoiceRejectedReplacementWatch>();
         services.AddScoped<InvoiceDueScan>();
+        services.AddScoped<ManualOrderInvoiceDelivery>();
     }
 
     // Queue phase 4, item 3: the worker's lease writes on a pool of their own (LeaseControlDatabase), registered by the worker

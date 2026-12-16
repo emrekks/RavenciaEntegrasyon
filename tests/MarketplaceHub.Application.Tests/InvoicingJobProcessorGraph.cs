@@ -14,7 +14,7 @@ internal static class InvoicingJobProcessorGraph
     public static InvoicingJobProcessor Create(AppDbContext db, IInvoiceProviderPort provider, IInvoiceMarketplacePort marketplace, IPrivateFileStorage files,
         TimeProvider timeProvider, IConfiguration configuration, IDataProtectionProvider dataProtection) =>
         new(db, provider, marketplace, files, timeProvider, configuration, dataProtection, new InvoiceFollowUpJobs(db, timeProvider, configuration),
-            DueScan(db, timeProvider, configuration));
+            DueScan(db, timeProvider, configuration), new ManualOrderInvoiceDelivery(db, marketplace, timeProvider));
 
     public static InvoiceDueScan DueScan(AppDbContext db, TimeProvider timeProvider, IConfiguration configuration) =>
         new(db, timeProvider, configuration, new InvoiceRejectedReplacementWatch(db), new InvoiceFollowUpJobs(db, timeProvider, configuration));

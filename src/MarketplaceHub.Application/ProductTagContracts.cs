@@ -2,15 +2,24 @@ using System.Text;
 
 namespace MarketplaceHub.Application;
 
-// Ürün etiketleri: a tag's name as the owner types it, and its identity key. The name is trimmed and every run of white space
-// becomes one space; the key is the catalog's one identity key (CatalogKeyNormalizer.Key: case, the Turkish İ/ı/I/i, accents
-// and punctuation folded), so "penye bluz", "PENYE BLUZ" and "Penye-Bluz" are one tag, shown as first typed.
+// Ürün etiketleri: a tag's name as the owner types it, and its identity key (owner, 16 Dec 2026: "Şal" and "Sal" are
+// separate tags). The name is trimmed, every run of white space becomes one space and it is stored in composed form (NFC).
+// Two names are the same tag only when they differ by
+//   - letter case, with the Turkish pairs: İ/i are one letter and I/ı are one letter ("IŞIK" is "ışık", "İnce" is "ince");
+//     "I" is not "i", so "MINI" (mını) and "mini" are two tags;
+//   - white space at the ends or repeated inside;
+//   - Unicode normalisation form ("ş" as one character or as "s" + a combining cedilla).
+// Everything else makes another tag: an accent ("Şal" / "Sal", "Kış" / "Kis"), a punctuation mark or a symbol ("40+" / "40",
+// "Penye-Bluz" / "Penye Bluz"). The tags have their own key: CatalogKeyNormalizer.Key (accents and punctuation folded) is
+// the catalogue's and is not changed. The key never reads the machine's culture.
 public static class ProductTagNamePolicy
 {
     public const int MaxLength = 40;
     public const int MaxTagsPerFilter = 20;
     public const int MaxTagsPerRequest = 50;
     public const int MaxProductsPerRequest = 2000;
+
+    private const char CombiningDotAbove = '\u0307';
 
     public static string Display(string? name)
     {
@@ -21,26 +30,64 @@ public static class ProductTagNamePolicy
             if (char.IsWhiteSpace(ch)) { if (builder.Length > 0 && builder[^1] != ' ') builder.Append(' '); }
             else builder.Append(ch);
         }
+        var display = builder.ToString();
+        // Half a surrogate pair cannot be normalised (Normalize throws); Problem refuses such a name.
+        return IsWellFormed(display) ? display.Normalize(NormalizationForm.FormC) : display;
+    }
+
+    // The upper case of the stored name, one character at a time with the invariant simple mapping (one UTF-16 unit in, one
+    // out, so the key is never longer than the name), except the four Turkish letters: i → İ, ı → I, İ and I stay. "i" + a
+    // combining dot above (what a lower-casing outside Turkish makes of "İ", and it looks like "i") is İ too. The migration
+    // ProductTagNameKeyExact computes the same key in SQL for the tags stored before it.
+    public static string Key(string? name)
+    {
+        var display = Display(name);
+        var builder = new StringBuilder(display.Length);
+        for (var index = 0; index < display.Length; index++)
+        {
+            var ch = display[index];
+            switch (ch)
+            {
+                case 'i':
+                    builder.Append('İ');
+                    if (index + 1 < display.Length && display[index + 1] == CombiningDotAbove) index++;
+                    break;
+                case 'ı': builder.Append('I'); break;
+                case 'İ' or 'I': builder.Append(ch); break;
+                default: builder.Append(char.ToUpperInvariant(ch)); break;
+            }
+        }
         return builder.ToString();
     }
 
-    public static string Key(string? name) => CatalogKeyNormalizer.Key(Display(name));
-
-    // The Turkish message for a name that cannot be a tag; null when it can.
+    // The Turkish message for a name that cannot be a tag; null when it can. "At least one letter or digit" stays after
+    // 16 Dec 2026: punctuation now counts for the key ("40+" is not "40"), but a name of punctuation or symbols alone
+    // ("+", "---", "★★★") is still refused.
     public static string? Problem(string? name)
     {
         var display = Display(name);
         if (display.Length == 0) return "Etiket adı boş olamaz.";
         if (display.Length > MaxLength) return $"Etiket adı en fazla {MaxLength} karakter olabilir.";
-        if (display.Any(IsInvisible)) return "Etiket adında görünmeyen karakter olamaz.";
-        if (Key(display).Length == 0) return "Etiket adı en az bir harf veya rakam içermeli.";
+        if (display.Any(IsInvisible) || !IsWellFormed(display)) return "Etiket adında görünmeyen karakter olamaz.";
+        if (!display.Any(char.IsLetterOrDigit)) return "Etiket adı en az bir harf veya rakam içermeli.";
         return null;
     }
 
     // Control characters and Unicode's Format category (zero-width space and joiners, the byte order mark, direction marks,
-    // the soft hyphen): none is seen, the key reads each as a separator and Trim() keeps them, so a name holding one would be
-    // a second tag that looks exactly like another ("Bluz" and "Bl<U+200B>uz").
+    // the soft hyphen): none is seen, each counts for the key and Trim() keeps them, so a name holding one would be a second
+    // tag that looks exactly like another ("Bluz" and "Bl<U+200B>uz").
     private static bool IsInvisible(char ch) => char.IsControl(ch) || char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.Format;
+
+    private static bool IsWellFormed(string value)
+    {
+        for (var index = 0; index < value.Length; index++)
+        {
+            if (!char.IsSurrogate(value[index])) continue;
+            if (!char.IsHighSurrogate(value[index]) || index + 1 >= value.Length || !char.IsLowSurrogate(value[index + 1])) return false;
+            index++;
+        }
+        return true;
+    }
 }
 
 // GET /products?tags=<id,id>&tagMatch=all: the list keeps the models that carry any (default) or all of the given tags.

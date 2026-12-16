@@ -7,9 +7,12 @@
 //   added      declarations that did not exist: `onNewHook` when the selector needs a class that no source mentioned
 //              before (markup and rule arrive together), `restyles` when the declaration beats an existing one with
 //              another value on an element both may match (listed with the beaten declaration), `plain` otherwise.
+//   moves      the layer moves of the change by file, layer before and layer after (cascade-allow.mjs): what a rule of
+//              cascade-allow.json is matched against.
 //   removed    declarations that are gone: harmless when they always lost on their own selector (`dominated`), cannot
 //              match (`dead`) or came back unchanged on another selector (`moved`); `changed` is the rest, listed.
 import { collect, compareCascades, competes, splitTopLevel, wins } from './cascade.mjs'
+import { layerMoves } from './cascade-allow.mjs'
 import { isDeadSelector, liveClassTest, requiredClasses } from './dead-selectors.mjs'
 
 // Which source files mention each class (as a whole word), or build it at runtime (`prefix-${value}` or 'prefix-' + value
@@ -94,6 +97,7 @@ export function analyse(beforeSource, afterSource, { indexHtml = '' } = {}) {
     declarationsAfter: after.declarations.length,
     changed,
     problems,
+    moves: layerMoves(before, after),
     added: addedBy,
     removed: { dominated: removed.length - live.length - dead.length, dead, moved, changed: changedRemovals },
   }
