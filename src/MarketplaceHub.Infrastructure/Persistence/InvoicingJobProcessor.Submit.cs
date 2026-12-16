@@ -394,66 +394,6 @@ internal sealed partial class InvoicingJobProcessor
         }
     }
 
-    // A submission whose answer was lost, read by the UUID its attempt sent (GET getEArchiveStatus /
-    // getOutgoingEInvoiceStatus only; nothing is ever posted from here):
-    // - found: the provider issued it; its reference is recorded and the normal status read takes over;
-    // - "not found" (the documented 404) at least NotFoundSettleDelay after the send: not issued. The invoice stays
-    //   uncertain with that code; a new submission still needs the operator's confirmation;
-    // - an attempt from before the UUID was sent: nothing to read, the operator checks the provider portal.
-    private async Task<bool> SettleUncertainSubmission(Guid tenantId, Guid connectionId, Invoice invoice, string payloadJson, string correlationId, CancellationToken cancellationToken)
-    {
-        var attempt = await db.InvoiceSubmissionAttempts
-            .Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id)
-            .OrderByDescending(x => x.AttemptNumber)
-            .FirstOrDefaultAsync(cancellationToken);
-        var uuid = attempt?.Outcome == "UNKNOWN" ? InvoiceProviderIdentityPolicy.UuidToRead(attempt.ExternalReference) : null;
-        if (attempt is null || uuid is null) return false;
-        var result = await provider.QueryStatusAsync(Context(tenantId, connectionId, correlationId, $"uncertain-read:{invoice.Id:N}"), new(uuid, uuid, invoice.InvoiceType), cancellationToken);
-        var now = timeProvider.GetUtcNow();
-        if (!result.IsSuccess)
-        {
-            if (result.Error!.Code != InvoiceProviderIdentityPolicy.NotFoundAtProviderCode) throw JobProcessingException.FromAdapter(result.Error);
-            if (!InvoiceProviderIdentityPolicy.NotFoundIsSettled(attempt.StartedAt, now))
-                throw new JobProcessingException(JobExecutionResult.Retry(InvoiceProviderIdentityPolicy.NotFoundAtProviderCode,
-                    "E-Faturam faturayı henüz göstermiyor; birkaç dakika sonra yeniden okunacak.", InvoiceProviderIdentityPolicy.NotFoundSettleDelay));
-            // On a connection where the provider was seen to keep its own reference instead of our UUID, "not found by
-            // UUID" does not mean "not issued" (scan D-2): the invoice is left uncertain under a code that says so.
-            var notFoundCode = await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.DedupeKey == InvoiceProviderIdentityPolicy.UuidMismatchIssueKey(connectionId), cancellationToken)
-                ? InvoiceProviderIdentityPolicy.UuidNotHonouredCode
-                : InvoiceProviderIdentityPolicy.NotFoundAtProviderCode;
-            if (invoice.LastErrorCode != notFoundCode)
-            {
-                InvoiceStatusTransition.SetErrorCode(invoice, notFoundCode);
-                invoice.UpdatedAt = now;
-                invoice.BumpVersion();
-                await db.SaveChangesAsync(cancellationToken);
-            }
-            return true;
-        }
-        InvoiceStatusTransition.SetExternalReference(invoice, uuid);
-        invoice.EttnUuid ??= result.Value!.EttnUuid ?? uuid;
-        invoice.InvoiceNumber ??= result.Value!.InvoiceNumber;
-        invoice.UpdatedAt = now;
-        invoice.BumpVersion();
-        // B14A-06 (second review): an earlier attempt of another day may have been the one that created it (the owner's
-        // "no invoice at the provider" was wrong), so the document may carry that day's date while the panel holds the
-        // last stamp. No read answers the issue date (getEArchiveStatus / getOutgoingEInvoiceStatus: status, gibStatus,
-        // invoiceUuid only), so the date stays unverified: the invoice goes to the owner, nothing goes to the marketplace.
-        var earlierStarts = await db.InvoiceSubmissionAttempts.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.Id != attempt.Id)
-            .Where(InvoiceBillingRules.MayHaveIssued)
-            .Select(x => x.StartedAt)
-            .ToListAsync(cancellationToken);
-        if (invoice.IssuedAt is { } stamp && earlierStarts.Any(started => !InvoiceIssueDatePolicy.SameDay(started, stamp)))
-        {
-            InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, InvoiceIssueDatePolicy.IssueDateUnverifiedCode);
-            await db.SaveChangesAsync(cancellationToken);
-            throw new JobProcessingException(JobExecutionResult.ManualReview(InvoiceIssueDatePolicy.IssueDateUnverifiedCode, InvoiceIssueDatePolicy.IssueDateUnverifiedMessage));
-        }
-        await db.SaveChangesAsync(cancellationToken);
-        return await Reconcile(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
-    }
-
     // A provider reference other than the UUID sent: a lasting warning on the provider connection (scan D-2). After a
     // saved success it is saved on its own, so a failure here never stands in the way of the submission's record; on
     // the uncertain path (saveNow false) it goes with that path's own save.
