@@ -69,7 +69,8 @@
 :is(main .rr.rr-products, .rr-layer) .rr-pc-card { display: flex; flex-direction: column; min-width: 0; overflow: clip; background: var(--rr-surface); border: 1px solid var(--rr-line); border-radius: 12px; }
 :is(main .rr.rr-products, .rr-layer) :is(.rr-pc-head, .rr-pc-row) { display: grid; grid-template-columns: var(--pc-cols); align-items: center; column-gap: 6px; padding-inline: 10px; }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-head { height: 38px; color: var(--rr-ink); background: var(--rv-color-table-head); font-size: 13px; }
-:is(main .rr.rr-products, .rr-layer) .rr-pc-color { grid-row: 1; display: flex; align-items: center; gap: 9px; min-width: 0; cursor: pointer; }
+/* The colour's name runs under the first column title's place until the title begins (its measured width, --pc-t), so it is cut only when it does not fit. */
+:is(main .rr.rr-products, .rr-layer) .rr-pc-color { grid-column: 1 / 3; grid-row: 1; padding-right: var(--pc-t, 0px); display: flex; align-items: center; gap: 9px; min-width: 0; cursor: pointer; }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-color > b { min-width: 0; overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-col { grid-row: 1; justify-self: end; padding-right: 9px; font-size: 12.5px; font-weight: 600; }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-row { min-height: 47px; padding-block: 5px; border-top: 1px solid var(--rr-line); cursor: pointer; }
@@ -93,8 +94,7 @@
   :is(main .rr.rr-products, .rr-layer) .rr-pc-chip { height: 36px; }
   :is(main .rr.rr-products, .rr-layer) :is(.rr-pc-head, .rr-pc-row) { padding-inline: 6px; column-gap: 4px; }
   :is(main .rr.rr-products, .rr-layer) .rr-pc-grid { gap: 8px; }
-  /* The colour's name runs under the first column title's place until the title begins (its measured width, --pc-t), so it is cut only when it does not fit. */
-  :is(main .rr.rr-products, .rr-layer) .rr-pc-color { grid-column: 1 / 3; align-self: stretch; padding-right: var(--pc-t, 0px); }
+  :is(main .rr.rr-products, .rr-layer) .rr-pc-color { align-self: stretch; }
   :is(main .rr.rr-products, .rr-layer) .rr-pc-head { height: 40px; }
   :is(main .rr.rr-products, .rr-layer) .rr-pc-col { padding-right: 7px; }
   :is(main .rr.rr-products, .rr-layer) :is(.rr-pc-size, .rr-pc-color) { column-gap: 6px; }

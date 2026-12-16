@@ -29,7 +29,7 @@ export function buildMatrix<T>(items: readonly T[], colorKeyOf: (item: T) => str
 }
 
 // What a phone measured on screen (px): the widest text of each value column in its own font (as shown or as typed), the widest colour name and
-// the first column title. A computer's cards need no measuring: its boxes are wide enough for every number the window can hold.
+// the first column title. A computer's cards measure only the title (the colour's name may run to it); its boxes are wide enough for every number the window can hold.
 export type Measured = { values: readonly number[]; name: number; title: number }
 
 // What a card needs at least (px): its widest row (tick, size or barcode, the boxes) and its head (tick, the colour's name, the columns). The cards
@@ -88,16 +88,17 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
   const root = useRef<HTMLDivElement>(null)
   const [measured, setMeasured] = useState<Measured>({ values: [], name: 0, title: 0 })
   useLayoutEffect(() => {
-    if (!root.current || !onPhoneScreen()) return
+    if (!root.current) return
+    const phone = onPhoneScreen()
     const host = document.createElement('span'); host.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden'
     const probe = document.createElement('span'); host.attachShadow({ mode: 'open' }).appendChild(probe); document.body.appendChild(host)
     const values: number[] = []
-    for (const element of root.current.querySelectorAll<HTMLElement>('.rr-mx-in, .rr-mx-follow')) {
+    for (const element of phone ? root.current.querySelectorAll<HTMLElement>('.rr-mx-in, .rr-mx-follow') : []) {
       const column = element instanceof HTMLInputElement ? Number(element.dataset.ms ?? 0) : Math.max(0, [...(element.parentElement?.classList.contains('rr-mx-pair') ? element.parentElement.children : [element])].indexOf(element))
       values[column] = Math.max(values[column] ?? 0, textWidth(host, probe, element, element instanceof HTMLInputElement ? element.value : element.textContent ?? ''))
     }
     host.remove()
-    const name = Math.max(0, ...[...root.current.querySelectorAll<HTMLElement>('.rr-pc-color > b')].map(element => element.scrollWidth))
+    const name = !phone ? 0 : Math.max(0, ...[...root.current.querySelectorAll<HTMLElement>('.rr-pc-color > b')].map(element => element.scrollWidth))
     const title = root.current.querySelector<HTMLElement>('.rr-pc-col')?.offsetWidth ?? 0
     const next = { values: values.map(value => Math.ceil(value)), name, title }
     if (JSON.stringify(next) !== JSON.stringify(measured)) setMeasured(next)
