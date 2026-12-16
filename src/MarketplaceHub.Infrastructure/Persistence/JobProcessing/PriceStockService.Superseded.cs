@@ -13,7 +13,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   until a later send of the same offers is confirmed for every field it carried; then the record is closed SUPERSEDED.
 internal sealed partial class PriceStockService
 {
-    private readonly record struct MovedMark(Guid OfferId, Guid VariantId, PriceInventorySendPolicy.SentFields Moved);
+    // LowersStock: the stock mark moved and the panel's quantity is now less than the late answer carried.
+    private readonly record struct MovedMark(Guid OfferId, Guid VariantId, PriceInventorySendPolicy.SentFields Moved, bool LowersStock);
 
     // Before the poll's save: the follow-up dispatches go in the same save as the marks they make up for. A send of the offer
     // still waiting for its own answer (another job's SUBMITTED row within the poll window) decides when that answer comes:
@@ -31,9 +32,9 @@ internal sealed partial class PriceStockService
                     && x.Result == PriceStockSendResults.Submitted && x.CreatedAt >= since)
                 .Select(x => x.OfferId).Distinct().ToListAsync(cancellationToken))
             .ToHashSet();
-        var variants = moved.Where(mark => PriceInventorySendPolicy.NeedsCompensation(mark.Moved, inFlight.Contains(mark.OfferId)))
-            .Select(mark => mark.VariantId).Distinct().ToArray();
-        await StockProjectionOutbox.EnqueueSupersededAsync(db, tenantId, connectionId, polledJobId, variants, now, cancellationToken);
+        var due = moved.Where(mark => PriceInventorySendPolicy.NeedsCompensation(mark.Moved, inFlight.Contains(mark.OfferId))).ToList();
+        await StockProjectionOutbox.EnqueueSupersededAsync(db, tenantId, connectionId, polledJobId, due.Select(mark => mark.VariantId).Distinct().ToArray(), now, cancellationToken,
+            lowered: due.Where(mark => mark.LowersStock).Select(mark => mark.VariantId).ToHashSet());
     }
 
     // After the poll's save. A failure here never fails the poll that was already recorded: it is logged and the next confirmed
