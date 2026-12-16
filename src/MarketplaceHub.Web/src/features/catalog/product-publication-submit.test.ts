@@ -396,6 +396,14 @@ describe('the tone of a save that only gives a hint', () => {
     expect(feedback.lines).toContain(hint)
   })
 
+  it('keeps "Ürün Kaydedildi" for success and hint, and says "Kısmen" when something asked failed', () => {
+    expect(productSaveFeedback(save({ publishRequested: false })).title).toBe('Ürün Kaydedildi')
+    expect(productSaveFeedback(save({ publishRequested: false, saveHints: [hint] })).title).toBe('Ürün Kaydedildi')
+    const failed = productSaveFeedback(save({ publishRequested: false, saveWarnings: ['Stok kaydedilemedi: SKU-1: stok değişti.'] }))
+    expect(failed).toMatchObject({ title: 'Ürün Kısmen Kaydedildi', kind: 'error' })
+    expect(productSaveFeedback(save({ publishRequested: false, saveHints: [hint], saveWarnings: ['Stok kaydedilemedi.'] })).title).toBe('Ürün Kısmen Kaydedildi')
+  })
+
   it('is a plain success when there is no hint', () => {
     expect(productSaveFeedback(save({ publishRequested: false })).kind).toBe('success')
   })

@@ -164,4 +164,14 @@ describe('what runMediaStep counts as added and removed (the toast says it in wo
     }), newMediaStepProgress())
     expect(result.galleryChanges).toEqual([{ label: 'bordo', added: 1, removed: 0 }, { label: 'siyah', added: 0, removed: 1 }])
   })
+
+  it('names a card of several colours by all of them, beside another card', async () => {
+    const family = {
+      id: 'p1', version: 2, mediaUrls: [url('b1'), url('b2')],
+      variants: [colourVariant('bordo', 'p1'), colourVariant('kahve', 'p1'), colourVariant('siyah', 'p2')],
+      familyGalleries: [{ productId: 'p1', mediaUrls: [url('b1'), url('b2')], variantMediaUrls: [], sizeChartUrl: null }, { productId: 'p2', mediaUrls: [url('s1'), url('s2')], variantMediaUrls: [], sizeChartUrl: null }]
+    } as unknown as Product
+    const result = await runMediaStep(input({ product: family, rows: [row('bordo', []), row('kahve', []), row('siyah', [])], mediaStrip: strip('b1', 's1'), pendingRemovalMediaKeys: new Set([key('b2'), key('s2')]) }), newMediaStepProgress())
+    expect(result.galleryChanges).toEqual([{ label: 'bordo + kahve', added: 0, removed: 1 }, { label: 'siyah', added: 0, removed: 1 }])
+  })
 })

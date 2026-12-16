@@ -257,6 +257,8 @@ export function productSaveFeedback(outcome: ProductSaveOutcome): ProductSaveFee
     : outcome.publishRequested && outcome.publications.some(publication => publication.enqueuedCards > 0)
   // A refusal is a finished result (the refused marketplace sends nothing more): kept in the history though it stays on
   // screen (D-8).
+  // Something asked failed: "Ürün Kaydedildi" would say the opposite of the icon.
+  if (refused && title === 'Ürün Kaydedildi') title = 'Ürün Kısmen Kaydedildi'
   if (refused) return { title, lines, report, kind: partlySent && !outcome.saveWarnings.length ? 'warning' : 'error', persistent: true, record: true }
   // The product was saved and nothing asked failed, only a hint follows: a warning, not an error. It stays until closed.
   if (hints.length) return { title, lines, report, kind: 'warning', persistent: true, record: true }

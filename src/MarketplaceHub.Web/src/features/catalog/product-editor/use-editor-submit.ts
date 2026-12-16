@@ -262,7 +262,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       const draftMissingItems = draftMissingSummary(draftMissing)
       const result: ProductSaveFeedback = saveDraft
         ? {
-            title: 'Taslak Kaydedildi',
+            title: warnings.length ? 'Taslak Kısmen Kaydedildi' : 'Taslak Kaydedildi',
             kind: warnings.length ? 'error' : hints.length ? 'warning' : 'success',
             persistent: autoDraft || draftMissingItems.count > 0 || warnings.length > 0 || hints.length > 0,
             lines: [

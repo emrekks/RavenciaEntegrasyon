@@ -156,12 +156,8 @@ export async function runMediaStep(input: MediaStepInput, progress: MediaStepPro
       removedKeys: input.pendingRemovalMediaKeys,
       chart: { url: sizeChartUrl, initialUrl: input.initialSizeChartUrl }
     })
-    const colourOfCard = (productId: string) => {
-      const variant = product.variants.find(item => (item.productId || product.id) === productId)
-      const row = variant ? bySku.get(skuKey(variant.sku)) : undefined
-      return Object.entries(row?.options ?? {}).find(([name, value]) => isColorOptionName(name) && value.trim())?.[1].trim() ?? ''
-    }
-    const coloursOfCard = (productId: string) => [...new Set(product.variants.filter(item => (item.productId || product.id) === productId).map(item => colourOfCard(item.productId || product.id)).filter(Boolean))]
+    const colourOfVariant = (sku: string) => Object.entries(bySku.get(skuKey(sku))?.options ?? {}).find(([name, value]) => isColorOptionName(name) && value.trim())?.[1].trim() ?? ''
+    const coloursOfCard = (productId: string) => [...new Set(product.variants.filter(item => (item.productId || product.id) === productId).map(item => colourOfVariant(item.sku)).filter(Boolean))]
     // A size chart made with "Kullan" is on no card yet and only the card it was made for may take it first; the other
     // colours then reference that copy.
     const galleryWrites = sizeChartUrl && !heldKeys.has(mediaImageKey(sizeChartUrl))
