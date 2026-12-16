@@ -71,9 +71,9 @@ describe('ProductQuickEditModal variant barcodes', () => {
   it('shows each variant barcode whole under its cell, and Barkod Yok when it has none', async () => {
     const withCodes: Product = { ...product, variants: product.variants.map((item, index) => ({ ...item, barcode: index === 3 ? null : `86900000000${index}` })) }
     await render([withCodes])
-    const lines = Array.from(document.body.querySelectorAll('.rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair .rr-cr-bc')).map(line => line.textContent)
+    const lines = Array.from(document.body.querySelectorAll('.rr-pc-row .rr-pc-bc')).map(line => line.textContent)
     expect(lines).toEqual(['869000000000', '869000000001', '869000000002', 'Barkod Yok'])
-    expect(document.body.querySelector('.rr-cr-hrow .rr-cr-bc')).toBeNull()
+    expect(document.body.querySelector('.rr-pc-head .rr-pc-bc')).toBeNull()
   })
 })
 
@@ -121,7 +121,7 @@ describe('ProductQuickEditModal variant selection', () => {
   it('a colour and a size ticked together take only where they meet, in either order; the boxes show what was ticked', async () => {
     await render()
     const columnBox = (size: string) => document.body.querySelector<HTMLInputElement>(`input[aria-label="${size} bedenindeki tüm varyantları seç"]`)!
-    const ticked = () => Array.from(document.body.querySelectorAll<HTMLInputElement>('.rr-cr-body .rr-cr-pair.rr-on input[type="checkbox"]')).map(item => item.getAttribute('aria-label'))
+    const ticked = () => Array.from(document.body.querySelectorAll<HTMLInputElement>('.rr-pc-row.rr-on input[type="checkbox"]')).map(item => item.getAttribute('aria-label'))
     const boxes = () => [groupBox('Bej'), groupBox('Siyah'), columnBox('S'), columnBox('XL')].map(item => item.checked ? 'on' : item.indeterminate ? 'mixed' : 'off')
     await click(groupBox('Bej'))
     expect(boxes()).toEqual(['on', 'off', 'mixed', 'mixed'])
@@ -147,75 +147,76 @@ describe('ProductQuickEditModal variant selection', () => {
     await render([{ ...product, variants: product.variants.filter(item => item.id !== 's-xl') }])
     await click(groupBox('Siyah'))
     await click(document.body.querySelector<HTMLInputElement>('input[aria-label="XL bedenindeki tüm varyantları seç"]')!)
-    expect(document.body.querySelectorAll('.rr-cr-pair.rr-on')).toHaveLength(0)
+    expect(document.body.querySelectorAll('.rr-pc-row.rr-on')).toHaveLength(0)
     expect(note()).toBe('Seçilen renklerde bu beden yok')
     expect(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).map(button => button.disabled)).toEqual([true])
   })
 
-  it('says above the list that colours and sizes ticked together select where they meet', async () => {
+  it('says above the cards how to select and what to type', async () => {
     await render()
-    expect(document.body.querySelector('.rr-lead-long')?.textContent).toContain('birlikte seçilince yalnız kesişenler seçilir')
+    expect(document.body.querySelector('.rr-lead')?.textContent).toBe('Satıra basarak seçin, stoğu kutuya yazın.')
   })
 
-  it('draws one line per colour with its sizes side by side in size order, a box beside each size label', async () => {
+  it('draws one card per colour with a row for each size in size order, a box on each row', async () => {
     await render()
-    expect(Array.from(document.body.querySelectorAll('.rr-cr-row .rr-cr-color b')).map(item => item.textContent)).toEqual(['Bej', 'Siyah'])
-    const sizesOf = (color: string) => Array.from(groupBox(color).closest('.rr-cr-row')!.querySelectorAll('.rr-cr-size span')).map(item => item.textContent)
+    expect(Array.from(document.body.querySelectorAll('.rr-pc-card .rr-pc-color b')).map(item => item.textContent)).toEqual(['Bej', 'Siyah'])
+    const sizesOf = (color: string) => Array.from(groupBox(color).closest('.rr-pc-card')!.querySelectorAll('.rr-pc-size b')).map(item => item.textContent)
     expect(sizesOf('Bej')).toEqual(['S', 'XL'])
     expect(sizesOf('Siyah')).toEqual(['S', 'XL'])
-    expect(document.body.querySelectorAll('.rr-cr-row input.rr-mx-in')).toHaveLength(4)
-    // No table, no opening groups, no shared header row far from the boxes.
-    expect(document.body.querySelector('table.rr-mx, th.rr-mx-size, .rr-vgroup, .rr-vg-t, .rr-qtable')).toBeNull()
-    expect(groupBox('Bej').classList.contains('rr-cr-round')).toBe(true)
-    // The single-variant tick is a drawn circle inside its pair (it was a screen-reader-only input that the global checkbox look
-    // drew outside the pair, on top of the previous box).
-    const tick = document.body.querySelector('.rr-cr-pair .rr-cr-tick')!
-    expect(tick.classList.contains('sr-only')).toBe(false)
-    expect(tick.closest('label.rr-cr-size')).not.toBeNull()
+    expect(document.body.querySelectorAll('.rr-pc-row input.rr-mx-in')).toHaveLength(4)
+    expect(Array.from(groupBox('Bej').closest('.rr-pc-card')!.querySelectorAll('.rr-pc-col')).map(item => item.textContent)).toEqual(['Stok'])
+    // No table and no matrix: the card is a group named by its colour.
+    expect(document.body.querySelector('table.rr-mx, th.rr-mx-size, .rr-vgroup, .rr-vg-t, .rr-qtable, .rr-cr')).toBeNull()
+    expect(groupBox('Bej').closest('[role="group"]')?.getAttribute('aria-label')).toBe('Bej')
+    expect(groupBox('Bej').classList.contains('rr-pc-tick')).toBe(true)
+    // The row is the tick's label: a press anywhere on it (but on a box) ticks the variant.
+    const tick = document.body.querySelector('.rr-pc-row .rr-pc-tick')!
+    expect(tick.closest('label.rr-pc-row')).not.toBeNull()
   })
 
-  it('draws no cell at all for a size a colour does not have', async () => {
+  it('draws no row at all for a size a colour does not have', async () => {
     const missing: Product = { ...product, variants: product.variants.filter(item => item.id !== 's-xl') }
     await render([missing])
-    expect(groupBox('Siyah').closest('.rr-cr-row')!.querySelectorAll('.rr-cr-pair')).toHaveLength(1)
-    expect(groupBox('Bej').closest('.rr-cr-row')!.querySelectorAll('.rr-cr-pair')).toHaveLength(2)
-    expect(document.body.querySelector('.rr-mx-none')).toBeNull()
-    expect(document.body.querySelectorAll('.rr-cr-row input.rr-mx-in')).toHaveLength(3)
+    expect(groupBox('Siyah').closest('.rr-pc-card')!.querySelectorAll('.rr-pc-row')).toHaveLength(1)
+    expect(groupBox('Bej').closest('.rr-pc-card')!.querySelectorAll('.rr-pc-row')).toHaveLength(2)
+    expect(document.body.querySelectorAll('.rr-pc-row input.rr-mx-in')).toHaveLength(3)
   })
 
-  it('the list frame starts with a header row on the rows own grid: a corner tick and one tick per size', async () => {
+  it('a line of pills under the picker holds Tümünü Seç and one pill per size', async () => {
     await render()
-    const head = document.body.querySelector('.rr-cr-list > .rr-cr-hrow')!
-    expect(head.querySelector('.rr-cr-hcolor')?.textContent).toBe('Tümünü Seç')
-    expect(Array.from(head.querySelectorAll('.rr-cr-hpair .rr-cr-size span')).map(item => item.textContent)).toEqual(['S', 'XL'])
-    expect(head.querySelectorAll('.rr-cr-hpair input.rr-cr-tick')).toHaveLength(2)
-    expect(document.body.querySelector('.rr-cr-bar, .rr-cr-chip, .rr-cr-sizebar')).toBeNull()
+    const chips = Array.from(document.body.querySelectorAll('.rr-pc-chips .rr-pc-chip'))
+    expect(chips.map(item => item.textContent)).toEqual(['Tümünü Seç', 'S', 'XL'])
+    expect(chips.every(item => item.querySelectorAll('input[type="checkbox"]').length === 1)).toBe(true)
   })
 
-  it('a size label ticks its variant and turns the pair purple', async () => {
+  it('a row ticks its variant and turns purple', async () => {
     await render()
-    const pair = document.body.querySelector('.rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair')!
-    expect(pair.classList.contains('rr-on')).toBe(false)
-    await click(pair.querySelector<HTMLInputElement>('input.rr-cr-tick')!)
-    expect(pair.classList.contains('rr-on')).toBe(true)
+    const row = document.body.querySelector('.rr-pc-row')!
+    expect(row.classList.contains('rr-on')).toBe(false)
+    await click(row.querySelector<HTMLInputElement>('input.rr-pc-tick')!)
+    expect(row.classList.contains('rr-on')).toBe(true)
     expect(note()).toContain('1 seçili varyanta')
   })
 
-  it('moves between the boxes with the arrow keys and Enter, skipping dashes', async () => {
+  it('moves down the sizes with Down, Up and Enter, over the next colour, and stays at the ends', async () => {
     await render()
     const box = (sku: string) => document.body.querySelector<HTMLInputElement>(`input[aria-label="${sku} stok"]`)!
     const press = async (element: HTMLElement, key: string) => { await act(async () => { element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })) }) }
     box('SKU-b-s').focus()
-    await press(box('SKU-b-s'), 'ArrowRight')
+    await press(box('SKU-b-s'), 'ArrowDown')
     expect(document.activeElement).toBe(box('SKU-b-xl'))
     await press(box('SKU-b-xl'), 'ArrowDown')
-    expect(document.activeElement).toBe(box('SKU-s-xl'))
-    await press(box('SKU-s-xl'), 'ArrowLeft')
     expect(document.activeElement).toBe(box('SKU-s-s'))
     await press(box('SKU-s-s'), 'ArrowUp')
-    expect(document.activeElement).toBe(box('SKU-b-s'))
-    await press(box('SKU-b-s'), 'Enter')
+    expect(document.activeElement).toBe(box('SKU-b-xl'))
+    await press(box('SKU-b-xl'), 'Enter')
     expect(document.activeElement).toBe(box('SKU-s-s'))
+    // One box a row: Left and Right stay, and the last Enter stays too (the window's form is not submitted).
+    await press(box('SKU-s-s'), 'ArrowRight')
+    expect(document.activeElement).toBe(box('SKU-s-s'))
+    box('SKU-s-xl').focus()
+    await press(box('SKU-s-xl'), 'Enter')
+    expect(document.activeElement).toBe(box('SKU-s-xl'))
   })
 })
 
@@ -259,21 +260,22 @@ describe('ProductQuickEditModal price mode tabs', () => {
     expect(texts).toContain('Panel Fiyatı')
     expect(texts.slice(1).every(text => text.endsWith('Fiyatı'))).toBe(true)
     expect(texts.some(text => /Satış|Liste/.test(text))).toBe(false)
-    // A marketplace that takes a list price shows both prices in every cell: two named boxes a variant.
-    expect(document.body.querySelectorAll('.rr-cr-row input.rr-mx-in')).toHaveLength(8)
-    expect(Array.from(document.body.querySelectorAll('.rr-cr-row .rr-mx-name')).slice(0, 2).map(item => item.textContent)).toEqual(['Satış', 'Liste'])
+    // A marketplace that takes a list price shows both prices on every row: two boxes a variant, the card head names them.
+    expect(document.body.querySelectorAll('.rr-pc-row input.rr-mx-in')).toHaveLength(8)
+    expect(Array.from(document.body.querySelectorAll('.rr-pc-card')[0].querySelectorAll('.rr-pc-col')).map(item => item.textContent)).toEqual(['Satış', 'Liste'])
   })
 
-  it('names the value in a band above the sizes and in step 2, and both follow the picked value', async () => {
+  it('names the value in the card heads and in step 2, and both follow the picked value', async () => {
     await renderPrices()
-    const band = () => document.body.querySelector('.rr-cr-band')?.textContent
-    expect(band()).toBe('Satış ve Liste Fiyatı (₺)')
+    const heads = () => Array.from(document.body.querySelector('.rr-pc-card')!.querySelectorAll('.rr-pc-col')).map(item => item.textContent)
+    expect(heads()).toEqual(['Satış', 'Liste'])
+    expect(document.body.querySelector('.rr-cr-band')).toBeNull()
     expect(document.body.textContent).toContain('Satış ve Liste Fiyatını Düzenle')
     expect(Array.from(document.body.querySelectorAll('.rr-qe-applyrow input.rr-in')).map(input => input.getAttribute('aria-label'))).toEqual(['Satış Fiyatı (₺)', 'Liste Fiyatı (₺)'])
     await pickValue('Trendyol')
-    expect(band()).toBe('Trendyol · Satış ve Liste Fiyatı (₺)')
+    expect(heads()).toEqual(['Satış', 'Liste'])
     await pickValue('Stok')
-    expect(band()).toBe('Stok (Adet)')
+    expect(heads()).toEqual(['Stok'])
   })
 
   it('keeps what was typed for a value when another value is shown, and marks it with a dot', async () => {
@@ -314,13 +316,13 @@ describe('ProductQuickEditModal on a family of colour cards', () => {
 
   it('shows each variant once, under its own colour', async () => {
     await render(cards)
-    for (const color of colors) expect(groupBox(color).closest('.rr-cr-row')!.querySelectorAll('input.rr-mx-in')).toHaveLength(1)
+    for (const color of colors) expect(groupBox(color).closest('.rr-pc-card')!.querySelectorAll('input.rr-mx-in')).toHaveLength(1)
     expect(note()).toContain('3 varyant')
     // One row per colour, each with its own variant in the one size column.
     const rowsOf =
       (color: string) =>
-      Array.from(document.body.querySelectorAll('.rr-cr-row')).filter(row =>
-      row.querySelector('.rr-cr-color b')?.textContent === color).flatMap(row =>
+      Array.from(document.body.querySelectorAll('.rr-pc-card')).filter(row =>
+      row.querySelector('.rr-pc-color b')?.textContent === color).flatMap(row =>
       Array.from(row.querySelectorAll('input.rr-mx-in')).map(input =>
       input.getAttribute('aria-label')))
     expect(rowsOf('Bordo')).toEqual(['SKU-v0 stok'])

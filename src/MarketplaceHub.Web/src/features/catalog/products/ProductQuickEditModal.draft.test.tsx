@@ -90,15 +90,15 @@ describe('ProductQuickEditModal opened from the product editor', () => {
     expect(document.body.textContent).not.toContain('Fiyat Kanalı')
     await click(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej rengindeki tüm varyantları seç"]')!)
     // One value shows at a time (named in the band above the sizes); what was typed for the others is kept and applied together.
-    expect(document.body.querySelector('.rr-cr-band')?.textContent).toBe('Stok (Adet)')
+    expect(Array.from(document.body.querySelector('.rr-pc-card')!.querySelectorAll('.rr-pc-col')).map(item => item.textContent)).toEqual(['Stok'])
     await type(field('Miktar (Adet)'), '8')
     await pickValue('Fiyat')
-    expect(document.body.querySelector('.rr-cr-band')?.textContent).toBe('Satış ve Liste Fiyatı (₺)')
+    expect(Array.from(document.body.querySelector('.rr-pc-card')!.querySelectorAll('.rr-pc-col')).map(item => item.textContent)).toEqual(['Satış', 'Liste'])
     expect(document.body.textContent).toContain('Satış ve Liste Fiyatını Düzenle')
     await type(field('Satış Fiyatı (₺)'), '150')
     await type(field('Liste Fiyatı (₺)'), '180')
     await pickValue('Maliyet')
-    expect(document.body.querySelector('.rr-cr-band')?.textContent).toBe('Maliyet (₺)')
+    expect(Array.from(document.body.querySelector('.rr-pc-card')!.querySelectorAll('.rr-pc-col')).map(item => item.textContent)).toEqual(['Maliyet'])
     await type(field('Maliyet (₺)'), '70')
     // A hand-typed cell is applied too; the tabs name the editable values.
     await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!.click() })
@@ -168,8 +168,7 @@ describe('the editor window with marketplace prices', () => {
     expect(document.body.querySelector('.pm-pop > .rr-opt-group')).toBeNull()
     expect(Array.from(document.body.querySelectorAll('[role="option"]')).map(item => item.textContent)).toEqual(['Stok', 'Maliyet', 'Fiyat', 'Trendyol Fiyatı'])
     await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent?.startsWith('Trendyol'))!.click() })
-    expect(document.body.querySelector('.rr-cr-band')?.textContent).toBe('Trendyol · Satış ve Liste Fiyatı (₺)')
-    expect(Array.from(document.body.querySelectorAll('.rr-mx-name')).slice(0, 2).map(item => item.textContent)).toEqual(['Satış', 'Liste'])
+    expect(Array.from(document.body.querySelector('.rr-pc-card')!.querySelectorAll('.rr-pc-col')).map(item => item.textContent)).toEqual(['Satış', 'Liste'])
   })
 
   it('shows a marketplace that follows the panel price read-only, with the card-level Özel Fiyat switch beside it', async () => {

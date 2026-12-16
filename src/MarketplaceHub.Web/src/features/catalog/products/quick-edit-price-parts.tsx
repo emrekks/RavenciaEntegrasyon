@@ -91,7 +91,6 @@ export function AdjustNotes({ operation, sale, list, takesListPrice, columnId, i
   return <>{adjustmentWarnings(adjust.operation, adjust.by, prices).map(text => <div key={text} className="rv-draftbar-warn" role="alert">{text}</div>)}</>
 }
 
-const sideName = (field: PriceSide) => field === 'list' ? 'Liste' : 'Satış'
 // One price cell: the read-only price of a marketplace that follows the panel (follow), else the box (or, for both prices,
 // the sale box above the list box; Tab, Enter and the arrow keys go sale, list, then the next cell, see QuickEditColorRows). A box holding a
 // draft carries the purple frame: of the two prices only the one that changed (rr-mx-changed), each on its own; Escape puts
@@ -104,9 +103,9 @@ export function QuickPriceCell({ fields, where, identity, name, follow, original
 }) {
   const pair = fields.length > 1
   if (follow) {
-    const shown = (field: PriceSide) => { const value = follow.value(field); return value != null ? formatPriceField(value) : '—' }
+    const shown = (field: PriceSide) => { const value = follow.value(field); return value != null ? shortOnPhone(formatPriceField(value)) : '—' }
     return pair
-      ? <span className="rr-mx-pair" title={follow.title}>{fields.map(field => <span key={field} className="rr-mx-line"><span className="rr-mx-name">{sideName(field)}</span><span className="rr-mx-follow">{shown(field)}</span></span>)}</span>
+      ? <span className="rr-mx-pair" title={follow.title}>{fields.map(field => <span key={field} className="rr-mx-follow">{shown(field)}</span>)}</span>
       : <span className="rr-mx-follow" title={follow.title}>{shown(fields[0])}</span>
   }
   const current = draftPair ?? original
@@ -119,7 +118,6 @@ export function QuickPriceCell({ fields, where, identity, name, follow, original
       placeholder={field === 'list' ? 'Liste' : 'Satış'} aria-label={`${name} ${field === 'list' ? 'liste' : 'satış'} fiyatı`} value={current[field]}
       onValue={value => onValue({ ...current, [field]: value })}
       onKeyDown={event => { if (event.key === 'Escape' && draftPair !== undefined) { event.preventDefault(); onRevert() } }} />
-  // Both prices: each box is named beside it (Satış above, Liste below), the name a label of its box.
-  return <span className={`rr-mx-box${pair ? ' rr-mx-pair' : fields.some(drafted) ? ' rr-draft' : ''}`}>{fields.map((field, index) => pair
-    ? <label key={field} className="rr-mx-line"><span className="rr-mx-name">{sideName(field)}</span>{box(field, index)}</label> : box(field, index))}</span>
+  // Both prices: the two boxes side by side, Satış then Liste (the card's head names the columns).
+  return pair ? <span className="rr-mx-pair">{fields.map(box)}</span> : <span className={`rr-mx-box${fields.some(drafted) ? ' rr-draft' : ''}`}>{fields.map(box)}</span>
 }
