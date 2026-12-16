@@ -213,6 +213,9 @@ kuralı eklenirse her tur ayrı onay ister.
   (Pazartesi 06:00 TR) actions, Docker (kök + `deploy/caddy`), compose (PostgreSQL), npm ve NuGet
   güncellemesi önerir; her PR Validate'ten geçer, hiçbiri otomatik birleşmez. PostgreSQL digest'i
   değişirse `ci.yml` servis imajı ve `deploy/backup/restore-drill.sh` elle eşitlenmelidir.
+- Validate, Docker Hub imajlarını önce açık kopyalarından çeker (`.github/scripts/docker-mirror.sh` → `mirror.gcr.io`; PostgreSQL
+  servis kabı → `public.ecr.aws`). Digest sabit olduğu için içerik değişmez. Neden: 16 Aralık 2026'da Docker Hub, GitHub
+  koşucularını bir saat reddetti ve hiçbir yayın denetimden geçemedi.
 
 ### Dependabot gözden geçirme rutini (haftalık, ~15 dk; OPS-014, 7 Aralık 2026)
 PR'lar birikmesin diye her Pazartesi öğleden önce (öneriler 06:00'da açılır):
@@ -224,7 +227,7 @@ PR'lar birikmesin diye her Pazartesi öğleden önce (öneriler 06:00'da açıl�
 3. **Major sürümler** (ör. TypeScript 7, `ignore` altında olanlar) ve **güvenlik denetimine giren paketler**
    (HtmlSanitizer, Npgsql, ASP.NET) ayrı bir dalda, kendi testleriyle ele alınır; PR doğrudan birleştirilmez.
 4. **PostgreSQL imajı** (compose PR'ı): yalnız minör/yama (18.x). Digest beş dosyada aynı olmalı: `deploy/compose/compose.yaml`
-   (üç servis), `.github/workflows/ci.yml` `backend-postgres` servisi, `deploy/backup/restore-drill.sh`,
+   (üç servis), `.github/workflows/ci.yml` `backend-postgres` servisi (adı `public.ecr.aws/docker/library/postgres`, digest aynı), `deploy/backup/restore-drill.sh`,
    `deploy/backup/restore-drill-pitr.sh` ve `deploy/backup/offsite-drill.sh`. Sıra: (a) dalda beş yerin hepsini yeni
    digest'e çek; (b) Validate'in PostgreSQL şeritleri yeni imajla yeşil; (c) ship; deploy postgres konteynerini yeni
    imajla yeniden yaratır (veri dizini aynı, minör sürümde dump/restore gerekmez); (d) aynı gün

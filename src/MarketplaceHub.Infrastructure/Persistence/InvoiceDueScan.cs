@@ -39,6 +39,7 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
             else { issue.LastSeenAt = now; issue.OccurrenceCount++; }
         }
         await InvoiceAdjustmentTracking.FlagAdjustmentsAsync(db, tenantId, now, cancellationToken);
+        await QueueLinksDueAgain(tenantId, now, cancellationToken);
         await QueuePendingMarketplaceDeliveryRecovery(tenantId, now, cancellationToken);
         await QueueDeliveryRetries(tenantId, now, cancellationToken);
         var watchNotices = await rejectedReplacementWatch.QueueRejectedReplacementWatch(tenantId, now, cancellationToken);
@@ -48,11 +49,31 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
         await db.SaveChangesAsync(cancellationToken); await InvoiceProblemNotices.RecordAsync(db, watchNotices); return true;
     }
 
+    // The link an order read held back because the whole order had come back goes out once the return is taken back (16 Dec 2026). Here and
+    // not in the read: this scan moved the invoice to AdjustmentRequired, sees every invoice whether its order is read again or not, and
+    // queues at most one delivery job (EnqueueAutomaticJob). No 14-day window: the invoice was delivered before, as for the read's own
+    // redelivery. With a write switch off the invoice waits for the recovery below, as any dropped link.
+    private async Task QueueLinksDueAgain(Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var dropped = await InvoiceAdjustmentTracking.LiftAdjustmentsAsync(db, tenantId, now, cancellationToken);
+        if (!IntegrationRuntimePolicy.AllowsAutomaticInvoiceMarketplaceDeliveryQueue(
+                configuration.GetValue<bool>("FeatureFlags:ExternalWrites"),
+                configuration.GetValue<bool>("FeatureFlags:InvoiceMarketplaceDeliveryWrites"))) return;
+        foreach (var invoice in dropped)
+        {
+            var permanentUrl = await db.InvoiceDocuments.AsNoTracking()
+                .Where(document => document.TenantId == tenantId && document.InvoiceId == invoice.Id && document.PermanentUrl != null)
+                .OrderByDescending(document => document.CreatedAt).Select(document => document.PermanentUrl).FirstOrDefaultAsync(cancellationToken);
+            await followUpJobs.QueueMarketplaceDeliveryAfterDocument(tenantId, invoice, permanentUrl, $"invoice-due-again:{invoice.Id:N}", cancellationToken, $"due-again:{invoice.Version}");
+        }
+    }
+
     // A delivery job that stopped for review (or gave up) while another job of the same invoice confirmed the
     // delivery has nothing left to do: it is closed here instead of waiting for an operator. Only targets whose
     // delivery state is CONFIRMED count (the job's package, or every package of an invoice-level job). The stopped
     // jobs are read newest first, a page at a time, so a backlog of older unsettled ones cannot keep new ones open;
-    // each closed job raises its "jobs" event so the job screens show it closed.
+    // each closed job raises its "jobs" event so the job screens show it closed. A Hepsiburada exchange re-send is not one of them
+    // (16 Dec 2026): its package was CONFIRMED before the job was made, so that does not say the re-send arrived; it stays with the owner.
     private async Task CloseDeliveryJobsSettledElsewhere(Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         const int pageSize = 200;
@@ -79,7 +100,7 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
             var query = db.IntegrationJobs
                 .Where(job => job.TenantId == tenantId && job.JobType == InvoicingJobTypes.MarketplaceDelivery
                     && (job.Status == JobStatus.ManualReview || job.Status == JobStatus.Blocked || job.Status == JobStatus.Dead)
-                    && job.CreatedAt >= since);
+                    && job.CreatedAt >= since && !job.JobDedupKey.StartsWith(ExchangeInvoiceResendPolicy.JobKeyPrefix));
             if (before is { } position)
                 query = query.Where(job => job.CreatedAt < position.CreatedAt || job.CreatedAt == position.CreatedAt && job.Id.CompareTo(position.Id) < 0);
             var stopped = await query.OrderByDescending(job => job.CreatedAt).ThenByDescending(job => job.Id).Take(pageSize).ToListAsync(cancellationToken);
@@ -134,6 +155,20 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
         }
     }
 
+    // The invoices whose dropped link is not to be sent now (DroppedLinkAsync): no delivery job is queued only to be refused, and no attempt
+    // is used up, while what the order says cannot be read.
+    private async Task<HashSet<Guid>> HeldDroppedLinksAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var dropped = await db.Invoices.AsNoTracking()
+            .Where(invoice => invoice.TenantId == tenantId && invoice.SequencePurpose == "SALE" && (invoice.Status == InvoiceStatus.MarketplacePending || invoice.Status == InvoiceStatus.MarketplaceFailed)
+                && db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == invoice.Id && state.Status == "REVOKED"))
+            .ToListAsync(cancellationToken);
+        var held = new HashSet<Guid>();
+        foreach (var invoice in dropped)
+            if (await InvoiceAdjustmentTracking.DroppedLinkAsync(db, invoice, cancellationToken) != DroppedLink.Due) held.Add(invoice.Id);
+        return held;
+    }
+
     private async Task QueuePendingMarketplaceDeliveryRecovery(Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (!IntegrationRuntimePolicy.AllowsAutomaticInvoiceMarketplaceDeliveryQueue(
@@ -141,6 +176,7 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
                 configuration.GetValue<bool>("FeatureFlags:InvoiceMarketplaceDeliveryWrites"))) return;
 
         var deliveryPlatforms = InvoiceMarketplaceAutoDeliveryPolicy.DeliveryPlatformCodes;
+        var heldBack = await HeldDroppedLinksAsync(tenantId, cancellationToken);
         var candidates = await (from state in db.MarketplaceDeliveryStates.AsNoTracking()
                                 join invoice in db.Invoices.AsNoTracking()
                                     on new { state.TenantId, Id = state.InvoiceId } equals new { invoice.TenantId, invoice.Id }
@@ -152,7 +188,7 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
                                     && invoice.SequencePurpose == "SALE"
                                     && (invoice.Status == InvoiceStatus.MarketplacePending || invoice.Status == InvoiceStatus.MarketplaceFailed)
                                     && (state.Status == "REVOKED" || state.Status == "UNKNOWN" || state.Status == "CONFIRMATION_RETRYABLE" || state.Status == "RETRYABLE_FAILURE")
-                                    && state.UpdatedAt <= now.AddMinutes(-2)
+                                    && state.UpdatedAt <= now.AddMinutes(-2) && !heldBack.Contains(invoice.Id)
                                     && connection.Status == "ACTIVE"
                                     && connection.Environment == "PRODUCTION"
                                     && deliveryPlatforms.Contains(connection.PlatformCode)

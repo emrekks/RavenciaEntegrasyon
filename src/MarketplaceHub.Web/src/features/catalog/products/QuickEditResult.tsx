@@ -4,3 +4,5 @@ export function QuickEditResult({ notice }: { notice: string }) {
   const failed = notice.startsWith('Başarısız:')
   return <span className={`rr-qe-result${failed ? ' rv-draftbar-warn' : ''}`} role={failed ? 'alert' : undefined} title={notice}>{notice}</span>
 }
+// The foot's tone for a result line: a refusal is red, a finished save gets the green tick, anything else stays plain.
+export const quickEditTone = (notice: string): 'ok' | 'error' | undefined => notice.startsWith('Başarısız:') ? 'error' : notice.endsWith('kaydedildi.') ? 'ok' : undefined
