@@ -22,7 +22,8 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         var refused = status == InvoiceStatus.CancellationRejected;
         var seed = NewDeliveredSeed($"adjust-{ended}-{(int)status}", refused ? status : InvoiceStatus.Completed);
         if (refused) seed.Invoice.LastErrorCode = code;
-        if (ended == "cancelled") seed.Order.DerivedStatus = "CANCELLED";
+        // The panel's own cancelled order: its package is cancelled too (a delivered one refuses the read's "Cancelled" and goes to review).
+        if (ended == "cancelled") (seed.Order.DerivedStatus, seed.Package.Status, seed.Package.RawStatus) = ("CANCELLED", ShipmentPackageStatus.Cancelled, "Cancelled");
         var delivered = await SeedDeliveredOrderAsync(seed, returnedA: ended == "returned", returnedB: ended == "returned");
         try
         {
@@ -164,14 +165,26 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         db.ReturnLines.AddRange(units.Select(item => new ReturnLine { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ClaimId = claim.Id, OrderLineId = item.Line.Id, ExternalLineId = item.Line.ExternalLineId, Quantity = item.Quantity, RawStatus = "Accepted" }));
     }
 
-    // The order as the marketplace answers it once the package holds no invoice, read and saved as an order job does.
-    private async Task ReadOrderAsync(Seed seed, string packageStatus)
+    // The order as the marketplace answers it once the package holds no invoice, read and saved as an order job does (alone, or as a
+    // page of orders). worker: what the worker does as soon as the read queues a delivery.
+    private async Task ReadOrderAsync(Seed seed, string packageStatus, bool page = false, Func<Task>? worker = null)
+    {
+        var remote = RemoteWithoutTheInvoice(seed, packageStatus);
+        await using var db = fixture.CreateContext();
+        IInvoicingBillingService billing = NewBillingService(db, OpenWrites);
+        if (worker is not null) billing = WorkerTakesTheDeliveryAtOnce.Over(billing, worker);
+        var service = new OrderIngestionService(db, new IssueRecorder(db), new SyncCursorStore(db), fixture.TimeProvider, billing, new JobRunContext());
+        if (page) await service.UpsertOrders(seed.Tenant.Id, seed.Marketplace.Id, [remote], CancellationToken.None);
+        else Assert.True(await service.UpsertOrder(seed.Tenant.Id, seed.Marketplace.Id, remote, CancellationToken.None));
+    }
+
+    private RemoteOrder RemoteWithoutTheInvoice(Seed seed, string packageStatus)
     {
         var readAt = fixture.TimeProvider.GetUtcNow();
         var cancelled = packageStatus == "Cancelled";
         var returned = packageStatus == "Returned";
         (string Id, decimal Quantity)[] lines = [("A", 1m), ("B", 2m)];
-        var remote = new RemoteOrder(seed.Order.ExternalOrderId, seed.Order.OrderNumber, seed.Order.OrderedAt, readAt, "TRY", 120m, 0m, 120m, "{}", "{}", "{}",
+        return new RemoteOrder(seed.Order.ExternalOrderId, seed.Order.OrderNumber, seed.Order.OrderedAt, readAt, "TRY", 120m, 0m, 120m, "{}", "{}", "{}",
             [.. lines.Select(line => new RemoteOrderLine(line.Id, $"SKU-{line.Id}", $"86800000000{line.Id}", $"line-{line.Id}", line.Quantity, 40m, 20m, packageStatus, """{"vatRate":20}""", CancelledQuantity: cancelled ? line.Quantity : 0m))],
             [new RemotePackage(seed.Package.ExternalPackageId!, null, packageStatus, readAt, "YKMP", null,
                 [.. lines.Select(line => cancelled
@@ -179,9 +192,6 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
                     : new RemotePackageAllocation(line.Id, line.Quantity, 0m, line.Quantity, line.Quantity, returned ? line.Quantity : 0m))],
                 GrossAmount: 120m, NetAmount: 120m, Invoice: new RemotePackageInvoiceObservation("NotInvoiced", null, null, readAt))],
             "{}");
-        await using var db = fixture.CreateContext();
-        var service = new OrderIngestionService(db, new IssueRecorder(db), new SyncCursorStore(db), fixture.TimeProvider, NewBillingService(db, OpenWrites), new JobRunContext());
-        Assert.True(await service.UpsertOrder(seed.Tenant.Id, seed.Marketplace.Id, remote, CancellationToken.None));
     }
 
     // The half-hourly invoice scan.

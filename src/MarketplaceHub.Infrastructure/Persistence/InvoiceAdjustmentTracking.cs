@@ -138,7 +138,7 @@ internal static class InvoiceAdjustmentTracking
     /// return was rejected or withdrawn after it was accepted), so the invoice is valid and goes back to what its deliveries say. Answers
     /// the invoices whose link the marketplace dropped meanwhile and an order read held back (LinkNoLongerDueAsync): the caller queues it.
     /// The invoice of a refused cancellation kept its own status while its link was held back; it is here for that link only. An invoice
-    /// with a line that names no order line cannot be measured and stays as it is.
+    /// with a line that names no order line, or of an order whose own state is in review, cannot be measured and stays as it is.
     /// InvoiceStateMachine names no such move: it would let the status read and the delivery jobs make it as well.
     /// </summary>
     public static async Task<IReadOnlyList<Invoice>> LiftAdjustmentsAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -148,6 +148,7 @@ internal static class InvoiceAdjustmentTracking
                 && (invoice.Status == InvoiceStatus.AdjustmentRequired
                     || invoice.Status == InvoiceStatus.CancellationRejected
                         && db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == invoice.Id && state.Status == "REVOKED"))
+                && db.Orders.Any(order => order.TenantId == tenantId && order.Id == invoice.OrderId && order.DerivedStatus != "MANUAL_REVIEW")
                 && db.InvoiceLines.Any(line => line.TenantId == tenantId && line.InvoiceId == invoice.Id)
                 && !db.InvoiceLines.Any(line => line.TenantId == tenantId && line.InvoiceId == invoice.Id && line.OrderLineId == null))
             .ToListAsync(cancellationToken);

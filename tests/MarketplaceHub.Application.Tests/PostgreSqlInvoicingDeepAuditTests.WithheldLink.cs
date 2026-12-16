@@ -1,7 +1,9 @@
+using System.Reflection;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -89,20 +91,22 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     }
 
     // What the panel does not take back by itself: an invoice in the owner's review keeps its status and only loses the notice that asked for its
-    // cancellation, and an invoice with a line that names no order line cannot be measured.
+    // cancellation; an invoice with a line that names no order line, or of an order whose own state is in review, cannot be measured.
     [PostgreSqlTheory]
-    [InlineData(InvoiceStatus.ManualReview, "rejected")]
-    [InlineData(InvoiceStatus.ManualReview, "withdrawn")]
-    [InlineData(InvoiceStatus.AdjustmentRequired, "rejected")]
-    public async Task AReturnTakenBack_LeavesTheOwnersAndTheUnmeasurableInvoice(InvoiceStatus status, string takenBack)
+    [InlineData(InvoiceStatus.ManualReview, "rejected", "")]
+    [InlineData(InvoiceStatus.ManualReview, "withdrawn", "")]
+    [InlineData(InvoiceStatus.AdjustmentRequired, "rejected", "line")]
+    [InlineData(InvoiceStatus.AdjustmentRequired, "rejected", "order")]
+    public async Task AReturnTakenBack_LeavesTheOwnersAndTheUnmeasurableInvoice(InvoiceStatus status, string takenBack, string unmeasurable)
     {
-        var seed = NewDeliveredSeed($"back-left-{(int)status}-{takenBack}", status);
+        var seed = NewDeliveredSeed($"back-left-{(int)status}-{takenBack}-{unmeasurable}", status);
+        if (unmeasurable == "order") (seed.Order.DerivedStatus, seed.Package.Status) = ("MANUAL_REVIEW", ShipmentPackageStatus.ManualReview);
         seed.Invoice.LastErrorCode = status == InvoiceStatus.ManualReview ? "PLATFORM_INVOICE_ALREADY_PRESENT" : AdjustmentCode;
         var before = (status, (string?)seed.Invoice.LastErrorCode);
         await SeedDeliveredOrderAsync(seed, returnedA: true, returnedB: true);
         try
         {
-            if (status == InvoiceStatus.AdjustmentRequired)
+            if (unmeasurable == "line")
                 await using (var db = fixture.CreateContext())
                     await db.InvoiceLines.Where(line => line.TenantId == seed.Tenant.Id && line.LineSequence == 2).ExecuteUpdateAsync(set => set.SetProperty(line => line.OrderLineId, (Guid?)null));
             await ScanAsync(seed);
@@ -115,6 +119,70 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
         finally
         {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
+    // The worker takes a queued delivery at once, before the read that queued it has ended. A read that brings the return with "no invoice"
+    // sends nothing; one that brings only "no invoice" sends the link, and the read itself is stored either way.
+    [PostgreSqlTheory]
+    [InlineData("Returned", false, 0)]
+    [InlineData("Returned", true, 0)]
+    [InlineData("Delivered", false, 1)]
+    [InlineData("Delivered", true, 1)]
+    public async Task ADeliveryJobThatRunsDuringItsOrderRead_SeesWhatTheReadBrought(string packageStatus, bool page, int sends)
+    {
+        var seed = NewDeliveredSeed($"during-{packageStatus}-{page}", InvoiceStatus.Completed);
+        await SeedDeliveredOrderAsync(seed, returnedA: false, returnedB: false);
+        try
+        {
+            var sent = 0;
+            await ReadOrderAsync(seed, packageStatus, page, async () => sent += await RunQueuedDeliveriesAsync(seed));
+            Assert.Equal(sends, sent);
+
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(packageStatus.ToUpperInvariant(), (await db.Orders.AsNoTracking().SingleAsync(order => order.Id == seed.Order.Id)).DerivedStatus);
+            await ScanAsync(seed);
+            Assert.Equal(sends == 0 ? (InvoiceStatus.AdjustmentRequired, AdjustmentCode) : (InvoiceStatus.Completed, null), await InvoiceStateAsync(seed));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
+    // Hepsiburada's order check looks at the packages' invoices first and stores the order, with its return, right after: the same holds.
+    [PostgreSqlTheory]
+    [InlineData("Returned", 0)]
+    [InlineData("Delivered", 1)]
+    public async Task ADeliveryJobThatRunsDuringTheHepsiburadaOrderCheck_SeesWhatTheReadBrought(string packageStatus, int sends)
+    {
+        var seed = NewDeliveredSeed($"during-hb-{packageStatus}", InvoiceStatus.Completed, "HEPSIBURADA");
+        // Read last before the day the check leaves an invoiced package alone.
+        seed.Package.MarketplaceInvoiceObservedAt = fixture.Now.AddDays(-2);
+        await SeedDeliveredOrderAsync(seed, returnedA: false, returnedB: false);
+        try
+        {
+            var sent = 0;
+            await using (var db = fixture.CreateContext())
+            {
+                var orders = Answering<IOrderPort>(nameof(IOrderPort.GetAsync), () => Task.FromResult(AdapterResult<RemoteOrder>.Success(RemoteWithoutTheInvoice(seed, packageStatus))));
+                var missing = Answering<IHepsiburadaInvoiceStatusPort>(nameof(IHepsiburadaInvoiceStatusPort.ListMissingInvoicePackagesAsync),
+                    () => Task.FromResult(AdapterResult<AdapterPageResult<RemoteMissingInvoicePackage>>.Success(new([], null, false, 0))));
+                var processor = new MarketplaceJobProcessor(db, null!, null!, null!, null!, orders, missing, null!, null!, null!, null!,
+                    new ConfigurationBuilder().Build(), fixture.TimeProvider, WorkerTakesTheDeliveryAtOnce.Over(NewBillingService(db, OpenWrites), async () => sent += await RunQueuedDeliveriesAsync(seed)));
+                var result = await processor.ProcessAsync(seed.Tenant.Id, seed.Marketplace.Id, MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation, "{}", "during-hb", CancellationToken.None);
+                Assert.True(result.Succeeded, $"{result.ErrorCode}: {result.ErrorSummary}");
+            }
+
+            Assert.Equal(sends, sent);
+            await ScanAsync(seed);
+            Assert.Equal(sends == 0 ? (InvoiceStatus.AdjustmentRequired, AdjustmentCode) : (InvoiceStatus.Completed, null), await InvoiceStateAsync(seed));
+        }
+        finally
+        {
+            await using (var db = fixture.CreateContext())
+                await db.SyncCursors.Where(row => row.TenantId == seed.Tenant.Id).ExecuteDeleteAsync();
             await DeleteReadTenantAsync(seed);
         }
     }
@@ -238,5 +306,52 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         await using var db = fixture.CreateContext();
         await db.IntegrationJobs.Where(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.MarketplaceDelivery && job.Status == JobStatus.Pending)
             .ExecuteUpdateAsync(set => set.SetProperty(job => job.Status, JobStatus.Succeeded));
+    }
+
+    // A port that answers one method; any other call fails the test.
+    private static T Answering<T>(string method, Func<object> answer) where T : class
+    {
+        var port = DispatchProxy.Create<T, OneAnswer>();
+        ((OneAnswer)(object)port).Set(method, answer);
+        return port;
+    }
+
+    public class OneAnswer : DispatchProxy
+    {
+        private string method = "";
+        private Func<object> answer = null!;
+
+        public void Set(string name, Func<object> result) => (method, answer) = (name, result);
+
+        protected override object? Invoke(MethodInfo? called, object?[]? args) =>
+            called!.Name == method ? answer() : throw new NotSupportedException(called.Name);
+    }
+
+    // The billing service of an order read whose queued delivery the worker takes at once.
+    public class WorkerTakesTheDeliveryAtOnce : DispatchProxy
+    {
+        private IInvoicingBillingService inner = null!;
+        private Func<Task> worker = null!;
+
+        public static IInvoicingBillingService Over(IInvoicingBillingService inner, Func<Task> worker)
+        {
+            var proxy = Create<IInvoicingBillingService, WorkerTakesTheDeliveryAtOnce>();
+            var self = (WorkerTakesTheDeliveryAtOnce)(object)proxy;
+            (self.inner, self.worker) = (inner, worker);
+            return proxy;
+        }
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            var result = method!.Invoke(inner, args);
+            return method.Name == nameof(IInvoicingBillingService.EnqueueDeliveryAsync) ? ThenWork((Task<ServiceResult<Guid>>)result!) : result;
+        }
+
+        private async Task<ServiceResult<Guid>> ThenWork(Task<ServiceResult<Guid>> queued)
+        {
+            var result = await queued;
+            await worker();
+            return result;
+        }
     }
 }

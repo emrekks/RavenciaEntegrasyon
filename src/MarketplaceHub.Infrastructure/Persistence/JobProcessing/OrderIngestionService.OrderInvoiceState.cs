@@ -54,10 +54,14 @@ internal sealed partial class OrderIngestionService
         }
     }
 
+    // The packages whose invoice this read found gone from the marketplace, with the invoice, until SettleDroppedInvoiceLinksAsync.
+    private readonly List<(Invoice Invoice, ShipmentPackage Package)> droppedInvoiceLinks = [];
+
     // discoverySource ("stream" or "reconciliation"), when given, counts which path first saw a
     // Trendyol package become invoiced (plan step 0.9: do invoices uploaded outside the panel reach
     // the order stream, or only the reconciliation sweep?).
-    internal async Task MergeMarketplaceInvoiceState(ShipmentPackage package, RemotePackage remotePackage, CancellationToken cancellationToken, string? discoverySource = null)
+    // orderReadUnsaved: the caller is storing a whole order read and settles the dropped links once it is saved (SaveOrderReadAsync).
+    internal async Task MergeMarketplaceInvoiceState(ShipmentPackage package, RemotePackage remotePackage, CancellationToken cancellationToken, string? discoverySource = null, bool orderReadUnsaved = false)
     {
         var wasInvoiced = package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Invoiced;
         var observedAt = timeProvider.GetUtcNow();
@@ -152,11 +156,8 @@ internal sealed partial class OrderIngestionService
             if (previouslyConfirmed || shouldMarkNotPresent || shouldQueueRedelivery)
             {
                 await RecordMarketplaceInvoiceDeliveryObservationAsync(invoice, package, "REVOKED", observedAt, cancellationToken);
-                if (await InvoiceAdjustmentTracking.LinkNoLongerDueAsync(db, invoice, cancellationToken)) return; // the invoice keeps saying what it waits for
-                // The link is on its way: the job waiting for it settles the invoice, which is not called undelivered meanwhile.
-                if (invoice.Status == InvoiceStatus.MarketplacePending && await InvoiceDeliveryJobHygiene.OpenJobAsync(db, invoice.TenantId, invoice.Id, cancellationToken) is not null) return;
-                await UpdateOrderInvoiceDeliveryStatusAsync(invoice, observedAt, cancellationToken, InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceNotPresentErrorCode);
-                await QueueAutomaticInvoiceRedelivery(invoice, package, cancellationToken);
+                droppedInvoiceLinks.Add((invoice, package));
+                if (!orderReadUnsaved) await SettleDroppedInvoiceLinksAsync(cancellationToken);
             }
             else if (InvoiceDeliveryRecoveryPolicy.IsNeverDeliveredMarkedNotPresent(invoice.Status, invoice.LastErrorCode, hasDeliveryAttempt,
                 await db.InvoiceDocuments.AsNoTracking().AnyAsync(document => document.TenantId == invoice.TenantId && document.InvoiceId == invoice.Id, cancellationToken)))
@@ -251,6 +252,35 @@ internal sealed partial class OrderIngestionService
                 invoice.UpdatedAt = observedAt;
                 invoice.BumpVersion();
             }
+        }
+    }
+
+    // An order read is saved first and its dropped links are settled after it (16 Dec 2026): queueing a delivery saves and wakes the worker at
+    // once, so one queued in the middle of the read ran beside an order without the return the same read brings, sent its link, and
+    // failed the read's own save (DbUpdateConcurrencyException). A read that ends between the two saves loses nothing: the delivery record
+    // says REVOKED, and the next read or the invoice scan goes on from there.
+    private async Task SaveOrderReadAsync(CancellationToken cancellationToken)
+    {
+        await db.SaveChangesAsync(cancellationToken);
+        if (droppedInvoiceLinks.Count == 0) return;
+        await SettleDroppedInvoiceLinksAsync(cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    // What becomes of an invoice whose link the marketplace dropped, judged on the stored order: sent again, once per invoice, unless it is
+    // no longer due.
+    private async Task SettleDroppedInvoiceLinksAsync(CancellationToken cancellationToken)
+    {
+        var dropped = droppedInvoiceLinks.Distinct().GroupBy(link => link.Invoice, link => link.Package).ToList();
+        droppedInvoiceLinks.Clear();
+        foreach (var packages in dropped)
+        {
+            var invoice = packages.Key;
+            if (await InvoiceAdjustmentTracking.LinkNoLongerDueAsync(db, invoice, cancellationToken)) continue; // the invoice keeps saying what it waits for
+            // The link is on its way: the job waiting for it settles the invoice, which is not called undelivered meanwhile.
+            if (invoice.Status == InvoiceStatus.MarketplacePending && await InvoiceDeliveryJobHygiene.OpenJobAsync(db, invoice.TenantId, invoice.Id, cancellationToken) is not null) continue;
+            await UpdateOrderInvoiceDeliveryStatusAsync(invoice, timeProvider.GetUtcNow(), cancellationToken, InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceNotPresentErrorCode);
+            foreach (var package in packages) await QueueAutomaticInvoiceRedelivery(invoice, package, cancellationToken);
         }
     }
 

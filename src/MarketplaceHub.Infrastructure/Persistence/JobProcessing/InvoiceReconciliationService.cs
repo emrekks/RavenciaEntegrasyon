@@ -56,8 +56,8 @@ internal sealed partial class InvoiceReconciliationService(
         OrderIngestionService.OrderIngestionBatch? batch = null, bool saveChanges = true, bool persistFinancialObservations = false) =>
         orderIngestion.UpsertOrder(tenantId, connectionId, remote, cancellationToken, batch, saveChanges, persistFinancialObservations);
 
-    private Task MergeMarketplaceInvoiceState(ShipmentPackage package, RemotePackage remotePackage, CancellationToken cancellationToken, string? discoverySource = null) =>
-        orderIngestion.MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, discoverySource);
+    private Task MergeMarketplaceInvoiceState(ShipmentPackage package, RemotePackage remotePackage, CancellationToken cancellationToken, string? discoverySource = null, bool orderReadUnsaved = false) =>
+        orderIngestion.MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, discoverySource, orderReadUnsaved);
 
     private Task<OrderLookupHint?> OrderHint(Guid tenantId, Guid connectionId, string externalOrderId, CancellationToken cancellationToken) =>
         orderRead.OrderHint(tenantId, connectionId, externalOrderId, cancellationToken);
@@ -1164,7 +1164,7 @@ internal sealed partial class InvoiceReconciliationService(
                 package.CargoTrackingNumber,
                 [],
                 Invoice: invoiceObservation);
-            await MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken);
+            await MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, orderReadUnsaved: true); // the order check stores the whole order next
         }
 
         return allPackagesObserved;

@@ -133,7 +133,7 @@ internal sealed partial class OrderIngestionService
         await AdoptLateMatchedLineStock(tenantId, connectionId, batch.LateMatchedLines, cancellationToken);
         await OrderLineCostSnapshot.TakeAsync(db, tenantId, batch.CostSnapshotLines, cancellationToken);
         await ProjectOrderReservations(tenantId, connectionId, batch.ReservationSources, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
+        await SaveOrderReadAsync(cancellationToken);
         foreach (var entry in db.ChangeTracker.Entries().Where(entry => entry.State == EntityState.Unchanged && !trackedBefore.Contains(entry.Entity)).ToList())
             entry.State = EntityState.Detached;
     }
@@ -229,7 +229,7 @@ internal sealed partial class OrderIngestionService
         var upsert = await BeginOrderUpsert(tenantId, connectionId, remote, batch, cancellationToken);
         if (await RefuseOrSkipOrderRead(upsert, cancellationToken) is { } outcome)
         {
-            if (saveChanges) await db.SaveChangesAsync(cancellationToken);
+            if (saveChanges) await SaveOrderReadAsync(cancellationToken);
             return outcome;
         }
         await RepairReviewedPackages(upsert, cancellationToken);
@@ -246,7 +246,7 @@ internal sealed partial class OrderIngestionService
         await ProjectStockAndNotices(upsert, cancellationToken);
         // The same order read again (overlap window, status scan) rewrites nothing and sends no event (SyncNoOpWrites).
         SyncNoOpWrites.DropUnchangedOrder(db, upsert.Order!, upsert.ExistingLines.Concat(upsert.Lines.Values), upsert.OrderPackages);
-        if (saveChanges) await db.SaveChangesAsync(cancellationToken);
+        if (saveChanges) await SaveOrderReadAsync(cancellationToken);
         return true;
     }
 
@@ -721,7 +721,7 @@ internal sealed partial class OrderIngestionService
             if (db.Entry(package).State != EntityState.Added) package.BumpVersion();
             run.UpdatedCount++;
         }
-        if (package is not null) await MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, isTrendyol ? "stream" : null);
+        if (package is not null) await MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, isTrendyol ? "stream" : null, orderReadUnsaved: true);
         if (package is not null && package.Status == ShipmentPackageStatus.ManualReview && package.RawStatus == remotePackage.RawStatus
             && target != ShipmentPackageStatus.ManualReview)
         {
@@ -900,7 +900,7 @@ internal sealed partial class OrderIngestionService
                 Version = 1
             };
             db.ShipmentPackages.Add(package); packagesByExternalId[remotePackage.ExternalPackageId] = package; run.InsertedCount++;
-            await MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, isTrendyol ? "stream" : null);
+            await MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, isTrendyol ? "stream" : null, orderReadUnsaved: true);
             await ApplyUnreadableLines(tenantId, connectionId, platformCode, order.OrderNumber, package, remotePackage, cancellationToken);
         }
         else if (accept) { package.Status = target; package.RawStatus = remotePackage.RawStatus; package.StatusOccurredAt = statusAt; package.BumpVersion(); }

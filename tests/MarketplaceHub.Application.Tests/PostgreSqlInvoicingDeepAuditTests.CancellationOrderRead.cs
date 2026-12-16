@@ -120,9 +120,9 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     }
 
     // An invoice whose link the marketplace shows; both connections may write.
-    private Seed NewDeliveredSeed(string code, InvoiceStatus status)
+    private Seed NewDeliveredSeed(string code, InvoiceStatus status, string platformCode = "TRENDYOL")
     {
-        var seed = NewSeed(code, status);
+        var seed = NewSeed(code, status, platformCode);
         seed.Provider.SettingsJson = seed.Marketplace.SettingsJson = JsonSerializer.Serialize(new { ExternalWritesEnabled = true });
         seed.Package.MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.Invoiced;
         seed.Package.MarketplaceInvoiceRawStatus = "Invoiced";

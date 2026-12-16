@@ -290,8 +290,8 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
         if (InvoiceDeliveryGuardPolicy.StateBlocksDelivery(state?.Status))
             throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.LinkRevocationOpenCode,
                 "Bu paketteki fatura linki kaldırma sürecinde veya kaldırıldı; pazaryerine yeniden gönderilmedi."));
-        // A link the marketplace dropped is not put back once the whole order came back: the read that queued this job may have brought both
-        // (OrderIngestionService.MergeMarketplaceInvoiceState judges the order as it was stored before the read).
+        // A link the marketplace dropped is not put back once the whole order came back: the return may have been stored after this job was
+        // queued (by the return read, or while the job waited for its retry).
         if (state?.Status == "REVOKED" && await InvoiceAdjustmentTracking.LinkNoLongerDueAsync(db, invoice, cancellationToken))
             throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode,
                 "Siparişin tüm ürünleri iade ya da iptal edildi; pazaryerinden kalkan fatura linki yeniden gönderilmedi. Kesilmiş faturanın e-Arşiv iptali gerekli."));
