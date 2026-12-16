@@ -133,7 +133,7 @@ internal sealed partial class OrderIngestionService
         await AdoptLateMatchedLineStock(tenantId, connectionId, batch.LateMatchedLines, cancellationToken);
         await OrderLineCostSnapshot.TakeAsync(db, tenantId, batch.CostSnapshotLines, cancellationToken);
         await ProjectOrderReservations(tenantId, connectionId, batch.ReservationSources, cancellationToken);
-        await SaveOrderReadAsync(cancellationToken);
+        await droppedLinks.SaveOrderReadAsync(cancellationToken);
         foreach (var entry in db.ChangeTracker.Entries().Where(entry => entry.State == EntityState.Unchanged && !trackedBefore.Contains(entry.Entity)).ToList())
             entry.State = EntityState.Detached;
     }
@@ -229,7 +229,7 @@ internal sealed partial class OrderIngestionService
         var upsert = await BeginOrderUpsert(tenantId, connectionId, remote, batch, cancellationToken);
         if (await RefuseOrSkipOrderRead(upsert, cancellationToken) is { } outcome)
         {
-            if (saveChanges) await SaveOrderReadAsync(cancellationToken);
+            if (saveChanges) await droppedLinks.SaveOrderReadAsync(cancellationToken);
             return outcome;
         }
         await RepairReviewedPackages(upsert, cancellationToken);
@@ -246,7 +246,7 @@ internal sealed partial class OrderIngestionService
         await ProjectStockAndNotices(upsert, cancellationToken);
         // The same order read again (overlap window, status scan) rewrites nothing and sends no event (SyncNoOpWrites).
         SyncNoOpWrites.DropUnchangedOrder(db, upsert.Order!, upsert.ExistingLines.Concat(upsert.Lines.Values), upsert.OrderPackages);
-        if (saveChanges) await SaveOrderReadAsync(cancellationToken);
+        if (saveChanges) await droppedLinks.SaveOrderReadAsync(cancellationToken);
         return true;
     }
 

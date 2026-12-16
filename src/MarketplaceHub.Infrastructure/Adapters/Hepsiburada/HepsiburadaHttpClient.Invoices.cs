@@ -131,9 +131,8 @@ public sealed partial class HepsiburadaHttpClient
         using var responseDocument = response.Value;
         if (!response.IsSuccess && response.Error!.HttpStatus == (int)HttpStatusCode.Conflict)
         {
-            // 409 "Pakete ait fatura eklenmiş" (guide page "Fatura Linki Gönderme"; its Swagger leaves it out): the package
-            // already has an invoice (another tool, or an earlier attempt of ours that landed).
-            // It is read back and handed to reconciliation instead of being recorded as a failed delivery.
+            // 409 "Pakete ait fatura eklenmiş" (guide page "Fatura Linki Gönderme"; its Swagger leaves it out): the package already has an
+            // invoice (another tool's, or our earlier attempt's). It is read back and handed to reconciliation, not recorded as a failed delivery.
             var current = await QueryDeliveryAsync(context, new(invoice.PackageNumber, invoice.OrderNumber), cancellationToken);
             if (current.IsSuccess && string.Equals(current.Value!.RawStatus, "INVOICED", StringComparison.Ordinal))
                 return AdapterResult<InvoiceDeliveryResult>

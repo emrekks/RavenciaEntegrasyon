@@ -54,13 +54,10 @@ internal sealed partial class OrderIngestionService
         }
     }
 
-    // The packages whose invoice this read found gone from the marketplace, with the invoice, until SettleDroppedInvoiceLinksAsync.
-    private readonly List<(Invoice Invoice, ShipmentPackage Package)> droppedInvoiceLinks = [];
-
     // discoverySource ("stream" or "reconciliation"), when given, counts which path first saw a
     // Trendyol package become invoiced (plan step 0.9: do invoices uploaded outside the panel reach
     // the order stream, or only the reconciliation sweep?).
-    // orderReadUnsaved: the caller is storing a whole order read and settles the dropped links once it is saved (SaveOrderReadAsync).
+    // orderReadUnsaved: the caller is storing a whole order read and settles the dropped links once it is saved (DroppedInvoiceLinks).
     internal async Task MergeMarketplaceInvoiceState(ShipmentPackage package, RemotePackage remotePackage, CancellationToken cancellationToken, string? discoverySource = null, bool orderReadUnsaved = false)
     {
         var wasInvoiced = package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Invoiced;
@@ -156,8 +153,8 @@ internal sealed partial class OrderIngestionService
             if (previouslyConfirmed || shouldMarkNotPresent || shouldQueueRedelivery)
             {
                 await RecordMarketplaceInvoiceDeliveryObservationAsync(invoice, package, "REVOKED", observedAt, cancellationToken);
-                droppedInvoiceLinks.Add((invoice, package));
-                if (!orderReadUnsaved) await SettleDroppedInvoiceLinksAsync(cancellationToken);
+                droppedLinks.Add(invoice, package);
+                if (!orderReadUnsaved) await droppedLinks.SettleAsync(cancellationToken);
             }
             else if (InvoiceDeliveryRecoveryPolicy.IsNeverDeliveredMarkedNotPresent(invoice.Status, invoice.LastErrorCode, hasDeliveryAttempt,
                 await db.InvoiceDocuments.AsNoTracking().AnyAsync(document => document.TenantId == invoice.TenantId && document.InvoiceId == invoice.Id, cancellationToken)))
@@ -176,7 +173,7 @@ internal sealed partial class OrderIngestionService
             && invoice.Status == InvoiceStatus.Completed)
         {
             await RecordMarketplaceInvoiceDeliveryObservationAsync(invoice, package, "REVIEW_REQUIRED", observedAt, cancellationToken);
-            await UpdateOrderInvoiceDeliveryStatusAsync(invoice, observedAt, cancellationToken);
+            await droppedLinks.UpdateOrderInvoiceDeliveryStatusAsync(invoice, observedAt, cancellationToken);
             return;
         }
 
@@ -199,7 +196,7 @@ internal sealed partial class OrderIngestionService
             if (exactProof)
             {
                 await RecordExactMarketplaceInvoiceProofAsync(invoice, package, observedAt, cancellationToken);
-                await UpdateOrderInvoiceDeliveryStatusAsync(invoice, observedAt, cancellationToken);
+                await droppedLinks.UpdateOrderInvoiceDeliveryStatusAsync(invoice, observedAt, cancellationToken);
             }
             else
             {
@@ -229,7 +226,7 @@ internal sealed partial class OrderIngestionService
                 if (sameAttemptProof && deliveryState is not null)
                 {
                     RecordAcceptedHepsiburadaReadbackProof(deliveryState, package, observedAt);
-                    await UpdateOrderInvoiceDeliveryStatusAsync(invoice, observedAt, cancellationToken);
+                    await droppedLinks.UpdateOrderInvoiceDeliveryStatusAsync(invoice, observedAt, cancellationToken);
                 }
                 else
                 {
@@ -253,60 +250,6 @@ internal sealed partial class OrderIngestionService
                 invoice.BumpVersion();
             }
         }
-    }
-
-    // An order read is saved first and its dropped links are settled after it (16 Dec 2026): queueing a delivery saves and wakes the worker at
-    // once, so one queued in the middle of the read ran beside an order without the return the same read brings, sent its link, and
-    // failed the read's own save (DbUpdateConcurrencyException). A read that ends between the two saves loses nothing: the delivery record
-    // says REVOKED, and the next read or the invoice scan goes on from there.
-    private async Task SaveOrderReadAsync(CancellationToken cancellationToken)
-    {
-        await db.SaveChangesAsync(cancellationToken);
-        if (droppedInvoiceLinks.Count == 0) return;
-        await SettleDroppedInvoiceLinksAsync(cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
-    }
-
-    // What becomes of an invoice whose link the marketplace dropped, judged on the stored order: sent again, once per invoice, unless it is
-    // no longer due.
-    private async Task SettleDroppedInvoiceLinksAsync(CancellationToken cancellationToken)
-    {
-        var dropped = droppedInvoiceLinks.Distinct().GroupBy(link => link.Invoice, link => link.Package).ToList();
-        droppedInvoiceLinks.Clear();
-        foreach (var packages in dropped)
-        {
-            var invoice = packages.Key;
-            if (await InvoiceAdjustmentTracking.LinkNoLongerDueAsync(db, invoice, cancellationToken)) continue; // the invoice keeps saying what it waits for
-            // The link is on its way: the job waiting for it settles the invoice, which is not called undelivered meanwhile.
-            if (invoice.Status == InvoiceStatus.MarketplacePending && await InvoiceDeliveryJobHygiene.OpenJobAsync(db, invoice.TenantId, invoice.Id, cancellationToken) is not null) continue;
-            await UpdateOrderInvoiceDeliveryStatusAsync(invoice, timeProvider.GetUtcNow(), cancellationToken, InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceNotPresentErrorCode);
-            foreach (var package in packages) await QueueAutomaticInvoiceRedelivery(invoice, package, cancellationToken);
-        }
-    }
-
-    private async Task QueueAutomaticInvoiceRedelivery(Invoice invoice, ShipmentPackage package, CancellationToken cancellationToken)
-    {
-        if (invoiceBilling is null) return;
-        // An invoice in review is the owner's, and a delivery job of this package that waits, runs or stopped for review
-        // already stands for it: no second job next to it under another time bucket (live 13 Oct 2026).
-        if (invoice.Status == InvoiceStatus.ManualReview
-            || await InvoiceDeliveryJobHygiene.AutomaticDeliveryHeldAsync(db, invoice.TenantId, invoice.Id, package.Id, reviewHolds: true, cancellationToken)) return;
-        var state = db.ChangeTracker.Entries<MarketplaceDeliveryState>()
-            .Where(entry => entry.Entity.TenantId == invoice.TenantId
-                && entry.Entity.InvoiceId == invoice.Id
-                && entry.Entity.PackageId == package.Id)
-            .Select(entry => entry.Entity)
-            .SingleOrDefault();
-        var stateVersion = state?.Version ?? await db.MarketplaceDeliveryStates.AsNoTracking()
-            .Where(item => item.TenantId == invoice.TenantId && item.InvoiceId == invoice.Id && item.PackageId == package.Id)
-            .Select(item => (long?)item.Version)
-            .SingleOrDefaultAsync(cancellationToken);
-        if (stateVersion is null) return;
-
-        var retryBucket = timeProvider.GetUtcNow().ToUnixTimeSeconds() / 900;
-        var idempotencyKey = $"invoice-reconcile-redelivery:{invoice.Id:N}:{package.Id:N}:{stateVersion.Value}:{retryBucket}";
-        await invoiceBilling.EnqueueDeliveryAsync(invoice.TenantId, invoice.Id, idempotencyKey,
-            $"invoice-reconcile:{invoice.Id:N}:{package.Id:N}", cancellationToken);
     }
 
     private async Task RecordMarketplaceInvoiceDeliveryObservationAsync(
@@ -425,41 +368,6 @@ internal sealed partial class OrderIngestionService
         state.UpdatedAt = observedAt;
         state.CompletedAt = observedAt;
         state.BumpVersion();
-    }
-
-    private async Task UpdateOrderInvoiceDeliveryStatusAsync(
-        Invoice invoice,
-        DateTimeOffset observedAt,
-        CancellationToken cancellationToken,
-        string? incompleteErrorCode = null)
-    {
-        var targetPackageIds = invoice.PackageId is { } legacyPackageId
-            ? new[] { legacyPackageId }
-            : await db.ShipmentPackages.AsNoTracking()
-                .Where(x => x.TenantId == invoice.TenantId && x.OrderId == invoice.OrderId && x.Status != ShipmentPackageStatus.Cancelled)
-                .Select(x => x.Id)
-                .ToArrayAsync(cancellationToken);
-        var states = await db.MarketplaceDeliveryStates
-            .Where(x => x.TenantId == invoice.TenantId && x.InvoiceId == invoice.Id
-                && x.PackageId != null && targetPackageIds.Contains(x.PackageId.Value))
-            .ToListAsync(cancellationToken);
-        var trackedStates = db.ChangeTracker.Entries<MarketplaceDeliveryState>()
-            .Where(entry => (entry.State is EntityState.Added or EntityState.Modified)
-                && entry.Entity.TenantId == invoice.TenantId && entry.Entity.InvoiceId == invoice.Id
-                && entry.Entity.PackageId.HasValue && targetPackageIds.Contains(entry.Entity.PackageId.Value))
-            .Select(entry => entry.Entity);
-        var confirmedPackageIds = states.Concat(trackedStates)
-            .DistinctBy(x => x.Id)
-            .Where(x => string.Equals(x.Status, "CONFIRMED", StringComparison.Ordinal) && x.PackageId.HasValue)
-            .Select(x => x.PackageId!.Value)
-            .ToHashSet();
-        var allConfirmed = MarketplaceInvoiceDeliveryEvidencePolicy.AllTargetsConfirmed(targetPackageIds, confirmedPackageIds);
-        SetInvoiceDeliveryState(invoice,
-            allConfirmed ? InvoiceStatus.Completed
-                : incompleteErrorCode is not null ? InvoiceStatus.MarketplaceFailed
-                : InvoiceStatus.MarketplacePending,
-            allConfirmed ? null : incompleteErrorCode,
-            observedAt);
     }
 
     // A read that finds the invoice as it already is writes nothing: Version and UpdatedAt move only on a real change,

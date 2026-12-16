@@ -1,0 +1,102 @@
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// The invoice links one order ingestion run found gone from the marketplace, and what becomes of their invoices. Its own class since 16 Dec
+// 2026: OrderIngestionService is at its size limit. The queueing and the invoice's delivery status came from there unchanged.
+internal sealed class DroppedInvoiceLinks(AppDbContext db, TimeProvider timeProvider, IInvoicingBillingService? invoiceBilling)
+{
+    private readonly List<(Invoice Invoice, ShipmentPackage Package)> links = [];
+
+    internal void Add(Invoice invoice, ShipmentPackage package) => links.Add((invoice, package));
+
+    // An order read is saved first and its dropped links are settled after it: queueing a delivery saves and wakes the worker at once, so
+    // one queued in the middle of the read ran beside an order without the return the same read brings, sent its link, and failed the
+    // read's own save (DbUpdateConcurrencyException). A read that ends between the two saves loses nothing: the delivery record says
+    // REVOKED, and the next read or the invoice scan goes on from there.
+    internal async Task SaveOrderReadAsync(CancellationToken cancellationToken)
+    {
+        await db.SaveChangesAsync(cancellationToken);
+        if (links.Count == 0) return;
+        await SettleAsync(cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    // Each invoice, judged on the stored order: its link is sent again, once, unless it is no longer due.
+    internal async Task SettleAsync(CancellationToken cancellationToken)
+    {
+        var dropped = links.Distinct().GroupBy(link => link.Invoice, link => link.Package).ToList();
+        links.Clear();
+        foreach (var packages in dropped)
+        {
+            var invoice = packages.Key;
+            if (await InvoiceAdjustmentTracking.LinkNoLongerDueAsync(db, invoice, cancellationToken)) continue; // the invoice keeps saying what it waits for
+            // The link is on its way: the job waiting for it settles the invoice, which is not called undelivered meanwhile.
+            if (invoice.Status == InvoiceStatus.MarketplacePending && await InvoiceDeliveryJobHygiene.OpenJobAsync(db, invoice.TenantId, invoice.Id, cancellationToken) is not null) continue;
+            await UpdateOrderInvoiceDeliveryStatusAsync(invoice, timeProvider.GetUtcNow(), cancellationToken, InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceNotPresentErrorCode);
+            foreach (var package in packages) await QueueAutomaticInvoiceRedelivery(invoice, package, cancellationToken);
+        }
+    }
+
+    private async Task QueueAutomaticInvoiceRedelivery(Invoice invoice, ShipmentPackage package, CancellationToken cancellationToken)
+    {
+        if (invoiceBilling is null) return;
+        // An invoice in review is the owner's, and a delivery job of this package that waits, runs or stopped for review
+        // already stands for it: no second job next to it under another time bucket (live 13 Oct 2026).
+        if (invoice.Status == InvoiceStatus.ManualReview
+            || await InvoiceDeliveryJobHygiene.AutomaticDeliveryHeldAsync(db, invoice.TenantId, invoice.Id, package.Id, reviewHolds: true, cancellationToken)) return;
+        var state = db.ChangeTracker.Entries<MarketplaceDeliveryState>()
+            .Where(entry => entry.Entity.TenantId == invoice.TenantId
+                && entry.Entity.InvoiceId == invoice.Id
+                && entry.Entity.PackageId == package.Id)
+            .Select(entry => entry.Entity)
+            .SingleOrDefault();
+        var stateVersion = state?.Version ?? await db.MarketplaceDeliveryStates.AsNoTracking()
+            .Where(item => item.TenantId == invoice.TenantId && item.InvoiceId == invoice.Id && item.PackageId == package.Id)
+            .Select(item => (long?)item.Version)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (stateVersion is null) return;
+
+        var retryBucket = timeProvider.GetUtcNow().ToUnixTimeSeconds() / 900;
+        var idempotencyKey = $"invoice-reconcile-redelivery:{invoice.Id:N}:{package.Id:N}:{stateVersion.Value}:{retryBucket}";
+        await invoiceBilling.EnqueueDeliveryAsync(invoice.TenantId, invoice.Id, idempotencyKey,
+            $"invoice-reconcile:{invoice.Id:N}:{package.Id:N}", cancellationToken);
+    }
+
+    internal async Task UpdateOrderInvoiceDeliveryStatusAsync(
+        Invoice invoice,
+        DateTimeOffset observedAt,
+        CancellationToken cancellationToken,
+        string? incompleteErrorCode = null)
+    {
+        var targetPackageIds = invoice.PackageId is { } legacyPackageId
+            ? new[] { legacyPackageId }
+            : await db.ShipmentPackages.AsNoTracking()
+                .Where(x => x.TenantId == invoice.TenantId && x.OrderId == invoice.OrderId && x.Status != ShipmentPackageStatus.Cancelled)
+                .Select(x => x.Id)
+                .ToArrayAsync(cancellationToken);
+        var states = await db.MarketplaceDeliveryStates
+            .Where(x => x.TenantId == invoice.TenantId && x.InvoiceId == invoice.Id
+                && x.PackageId != null && targetPackageIds.Contains(x.PackageId.Value))
+            .ToListAsync(cancellationToken);
+        var trackedStates = db.ChangeTracker.Entries<MarketplaceDeliveryState>()
+            .Where(entry => (entry.State is EntityState.Added or EntityState.Modified)
+                && entry.Entity.TenantId == invoice.TenantId && entry.Entity.InvoiceId == invoice.Id
+                && entry.Entity.PackageId.HasValue && targetPackageIds.Contains(entry.Entity.PackageId.Value))
+            .Select(entry => entry.Entity);
+        var confirmedPackageIds = states.Concat(trackedStates)
+            .DistinctBy(x => x.Id)
+            .Where(x => string.Equals(x.Status, "CONFIRMED", StringComparison.Ordinal) && x.PackageId.HasValue)
+            .Select(x => x.PackageId!.Value)
+            .ToHashSet();
+        var allConfirmed = MarketplaceInvoiceDeliveryEvidencePolicy.AllTargetsConfirmed(targetPackageIds, confirmedPackageIds);
+        OrderIngestionService.SetInvoiceDeliveryState(invoice,
+            allConfirmed ? InvoiceStatus.Completed
+                : incompleteErrorCode is not null ? InvoiceStatus.MarketplaceFailed
+                : InvoiceStatus.MarketplacePending,
+            allConfirmed ? null : incompleteErrorCode,
+            observedAt);
+    }
+}
