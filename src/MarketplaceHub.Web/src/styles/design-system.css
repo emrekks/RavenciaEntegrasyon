@@ -709,6 +709,10 @@
   .rich-text-tool:hover { color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-color-surface-soft)); }
   /* the description reads in normal weight (its field label is bold); <b>/<strong> in the HTML still show bold */
   .rich-text-canvas, .rich-text-html-editor { min-height: 220px; padding: var(--rv-space-4); color: var(--rv-color-ink); font-weight: 400; background: var(--rv-color-surface); }
+  /* Focus in the writing area (the visual canvas or the HTML box) is shown on the whole editor box, like a text field's ring: complete on all four sides and round at the corners.
+     Neither the browser's own black outline nor the text field's ring inside the box (its overflow: hidden cut it) is drawn; a toolbar button keeps its own mark. */
+  .rich-text-canvas:focus-visible, .rich-text-html-editor:focus-visible { outline: 0; }
+  .rich-text-editor:has(.rich-text-canvas:focus-visible, .rich-text-html-editor:focus-visible) { outline: 2px solid var(--rv-focus-ring); outline-offset: 0; }
   .product-media-header-actions { display: flex; align-items: center; gap: var(--rv-space-2); margin-left: auto; }
   .product-media-upload { display: grid; min-height: 144px; place-items: center; align-content: center; gap: var(--rv-space-2); padding: var(--rv-space-5); border: 1px dashed var(--rv-color-border-strong); border-radius: var(--rv-radius-md); text-align: center; cursor: pointer; }
   .product-media-upload:hover { border-color: var(--rv-color-border-strong); background: var(--rv-hover, color-mix(in srgb, var(--rv-color-ink) 7%, transparent)); }
