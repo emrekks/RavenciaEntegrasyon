@@ -213,7 +213,7 @@ main .rr, .rr-layer {
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-reason-tip:focus-visible .rr-badge { box-shadow: 0 0 0 3px rgb(139 92 246 / 18%); }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-prod-hover { position: relative; display: inline-block; max-width: 100%; outline: none; }
 /* The focusable tip triggers (outline none above) show where the keyboard is: the same ring as every other control. */
-:is(main .rr.rr, .rr-layer.rr-layer) :is(.rr-reason-tip, .rr-prod-hover, .rr-vhover, .rr-pm):focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; border-radius: 7px; }
+:is(main .rr.rr, .rr-layer.rr-layer) :is(.rr-reason-tip, .rr-prod-hover, .rr-varcell, .rr-pm):focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; border-radius: 7px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-prod-hover > .rr-tip { display: none; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-prod-hover:hover > .rr-tip,
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-prod-hover:focus-visible > .rr-tip { display: grid; }
