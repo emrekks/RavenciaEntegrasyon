@@ -216,6 +216,7 @@ yazması açıksa gider; bugün hepsinde açık.
 - **Değişimle kapanan Hepsiburada talebi**: daha önce iletilmiş **aynı fatura linki** Hepsiburada'ya kendiliğinden yeniden
   gönderilir; yeni fatura kesilmez, E-Faturam'a gidilmez. Paket kesin bilinmiyorsa ya da fatura iletim anahtarı kapalıysa
   hiçbir şey gönderilmez, sahibe not bırakılır (`HepsiburadaExchangeInvoiceResend.cs` › `HepsiburadaExchangeInvoiceResend`).
+  Hepsiburada'nın belgesine göre faturası olan pakete gönderilen link reddedilir (409, "Pakete ait fatura eklenmiş"); canlıda görülmedi, doğrulanmadı.
   Hepsiburada reddederse ya da denemeler biterse iş İşlem Takibi › İşler'de, not Sorunlar'ın "Diğer (Sayılmaz)" türünde açık kalır; iş **Manuel Yeniden Dene**
   ile yeniden gönderilebilir, başarılı gönderim ikisini de kapatır (`InvoiceDueScan.cs` › `CloseDeliveryJobsSettledElsewhere`).
 - **Pazaryeri talebi iptal ederse**: karar, kanıt ya da stok hareketi yoksa kayıt silinir; varsa "iptal" olarak saklanır ve

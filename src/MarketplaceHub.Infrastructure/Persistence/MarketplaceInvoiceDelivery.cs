@@ -97,6 +97,8 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
     /// No STARTED record stands before the send, so a lost answer (timeout, 5xx, a killed worker) is sent again by the job's own retry
     /// (six attempts at most). On purpose (16 Dec 2026): it is the same PUT of the same link to the same package, as this re-send already
     /// is, and no read can tell whether it arrived (the package holds the invoice either way), so a record could only stop it for good.
+    /// Hepsiburada's guide answers 409 for a package that already has an invoice ("Fatura Linki Gönderme"), which this one always is: a
+    /// refusal is the answer to expect, it stops the job and leaves the note; whether the same link is taken again has not been seen on live.
     /// </summary>
     private async Task<bool> ResendForExchange(Guid tenantId, Guid jobConnectionId, Guid claimId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {

@@ -99,8 +99,8 @@ public sealed partial class HepsiburadaHttpClient
         {
             // Owner decision (6 Nov 2026): after an exchange the SAME invoice link already on the package is sent again,
             // only through the automatic delivery gate. The package holds an invoice already, so neither the "empty
-            // before" check nor the read-back can prove anything here: Hepsiburada's 2xx is the result, a refusal (409
-            // too) is a failure the owner sees.
+            // before" check nor the read-back can prove anything here: Hepsiburada's 2xx is the result, a refusal (the 409
+            // its guide documents for such a package too) is a failure the owner sees.
             if (!(regularWriteAllowed && automaticInvoiceWriteAllowed))
                 return await Unsupported<InvoiceDeliveryResult>("Değişim sonrası fatura yeniden gönderimi yalnız otomatik fatura iletme izinleri açıkken yapılır.");
             var resendBody = HepsiburadaInvoiceDeliveryPolicy.Body(invoice!);
@@ -131,7 +131,8 @@ public sealed partial class HepsiburadaHttpClient
         using var responseDocument = response.Value;
         if (!response.IsSuccess && response.Error!.HttpStatus == (int)HttpStatusCode.Conflict)
         {
-            // 409: the package already has an invoice (another tool, or an earlier attempt of ours that landed).
+            // 409 "Pakete ait fatura eklenmiş" (guide page "Fatura Linki Gönderme"; its Swagger leaves it out): the package
+            // already has an invoice (another tool, or an earlier attempt of ours that landed).
             // It is read back and handed to reconciliation instead of being recorded as a failed delivery.
             var current = await QueryDeliveryAsync(context, new(invoice.PackageNumber, invoice.OrderNumber), cancellationToken);
             if (current.IsSuccess && string.Equals(current.Value!.RawStatus, "INVOICED", StringComparison.Ordinal))

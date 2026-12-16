@@ -235,9 +235,12 @@ Claims: NewRequest, AwaitingAction, InDispute, Accepted, Rejected, Refunded, Can
   or the invoice delivery switch off: no send, an OperationalIssue `hb-exchange-invoice:{claim}` for the owner.
   Open claim, refund, unknown outcome, no invoice / not delivered yet: nothing. Live had no exchange claims on 6 Nov 2026.
 - A re-send whose answer was lost (timeout, 5xx, a killed worker) is sent again by the job's retry, six attempts at most: the same
-  PUT (package, link, number), pinned by `AResendWithoutAnAnswerIsRetriedWithTheSameRequest`. HB documents only 204/400/401/500 for
-  this PUT (`hepsiburada-api-son.md:15643`) and nothing about a repeat, so what it answers to one is **unverified**; if it refused, the
-  owner's note would say "yeniden gönderilemedi" although the first one arrived.
+  PUT (package, link, number), pinned by `AResendWithoutAnAnswerIsRetriedWithTheSameRequest`.
+- What this PUT answers: the guide page "Fatura Linki Gönderme" (`hepsiburada-api-son.md:9893`) lists 400 (the link's content is no PDF), 403
+  (the package is another merchant's) and **409 "Conflict: Pakete ait fatura eklenmiş."** (the package already has an invoice); the Swagger of
+  the same PUT (:15643) lists only 204/400/401/500. An exchange re-send always goes to a package that has an invoice, so by the guide it is
+  refused with 409, the first time too; whether HB takes the same link again is **unverified** (no exchange on live up to 23 Nov 2026). A refusal
+  fails the job and the owner's note says "yeniden gönderilemedi"; after a lost answer it does not tell whether the first one arrived.
 
 ## Job types
 HEPSIBURADA_CONNECTION_TEST, _REFERENCE_SYNC, _PRODUCT_SYNC, _ORDER_SYNC, _ORDER_RECOVERY_SYNC (also reads packages,
