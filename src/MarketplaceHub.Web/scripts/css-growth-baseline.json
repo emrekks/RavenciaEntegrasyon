@@ -75,7 +75,7 @@
     "important": 29,
     "rootBumps": 10,
     "classRepeats": 52,
-    "unlayered": 323
+    "unlayered": 339
   },
   "src/features/catalog/products/bulk-field-dialog.css": {
     "important": 0,
@@ -111,7 +111,7 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 1,
-    "unlayered": 108
+    "unlayered": 121
   },
   "src/features/catalog/products/stock-resend.css": {
     "important": 0,
@@ -141,7 +141,7 @@
     "important": 3,
     "rootBumps": 0,
     "classRepeats": 17,
-    "unlayered": 385
+    "unlayered": 387
   },
   "src/features/invoicing/invoice-detail-ui.css": {
     "important": 0,
@@ -165,7 +165,7 @@
     "important": 67,
     "rootBumps": 0,
     "classRepeats": 99,
-    "unlayered": 170
+    "unlayered": 171
   },
   "src/features/invoicing/invoices-sade.css": {
     "important": 24,
@@ -255,7 +255,7 @@
     "important": 85,
     "rootBumps": 0,
     "classRepeats": 36,
-    "unlayered": 444
+    "unlayered": 445
   },
   "src/features/marketplace/mappings/brand-list-shrink.css": {
     "important": 0,
@@ -399,7 +399,7 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 37
+    "unlayered": 39
   },
   "src/features/operations/monitor-detail.css": {
     "important": 0,
@@ -423,7 +423,7 @@
     "important": 1,
     "rootBumps": 8,
     "classRepeats": 1,
-    "unlayered": 69
+    "unlayered": 76
   },
   "src/features/operations/queue-failures.css": {
     "important": 0,
@@ -453,7 +453,7 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 17,
-    "unlayered": 967
+    "unlayered": 968
   },
   "src/features/settings/settings-sade.css": {
     "important": 2,
@@ -519,7 +519,7 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 8,
-    "unlayered": 19
+    "unlayered": 21
   },
   "src/shared/touch-tips.css": {
     "important": 11,
@@ -551,7 +551,7 @@
     "important": 74,
     "rootBumps": 158,
     "classRepeats": 2141,
-    "unlayered": 1062
+    "unlayered": 1065
   },
   "src/styles/design-cleanup.css": {
     "important": 2,
@@ -586,7 +586,7 @@
     "rootBumps": 0,
     "classRepeats": 75,
     "unlayered": 1146,
-    "lines": 6739
+    "lines": 6736
   },
   "src/styles/info-hover.css": {
     "important": 0,

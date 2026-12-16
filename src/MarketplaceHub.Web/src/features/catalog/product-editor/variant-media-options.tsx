@@ -65,9 +65,9 @@ export function MediaOptionThumb({ option, selected, automatic = false, onClick 
     aria-label={automatic ? `${label}: ${SIZE_CHART_AUTOMATIC_NOTE}` : `${option.label}${selected ? ' seçimini kaldır' : ''}`}
     aria-pressed={ticked} aria-disabled={automatic || undefined} title={automatic ? SIZE_CHART_AUTOMATIC_HINT : undefined}
     onClick={automatic ? undefined : onClick}>
-    <span className="variant-media-option-image">{src && !failed ? <img src={src} alt="" onError={() => setFailed(true)} /> : <VariantImageIcon />}</span>
+    <span className="variant-media-option-image">{src && !failed ? <img src={src} alt="" onError={() => setFailed(true)} /> : <VariantImageIcon />}
+      {automatic && <span className="variant-media-option-note">{SIZE_CHART_AUTOMATIC_NOTE}</span>}</span>
     <span className="variant-media-option-label" title={label}>{label}</span>
-    {automatic && <span className="variant-media-option-note">{SIZE_CHART_AUTOMATIC_NOTE}</span>}
     <i aria-hidden="true">{ticked ? <UiIcon name="check" /> : null}</i>
   </button>
 }
