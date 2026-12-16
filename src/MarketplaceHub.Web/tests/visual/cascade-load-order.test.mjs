@@ -42,6 +42,26 @@ describe('cascade model load order equals the real build', () => {
     }
   })
 
+  it('states the layer order in the built page before every stylesheet and script, exactly as the model declares it', () => {
+    const { layerOrder } = facts
+    // One inline style, the statement: nothing else may come to sit ahead of it unnoticed.
+    expect(layerOrder.inlineStyles).toBe(1)
+    expect(layerOrder.statement.replace(/\s+/g, '').replace(/;$/, '')).toBe(`@layer${declaredLayers.join(',')}`)
+    expect(layerOrder.statementAt).toBeGreaterThan(-1)
+    // The shared chunk's sheet is the first stylesheet the page links (the entry's comes second): the statement precedes it,
+    // and every script, so no lazy chunk can append a stylesheet before it either.
+    expect(layerOrder.firstStylesheetAt).toBeGreaterThan(layerOrder.statementAt)
+    expect(layerOrder.firstScriptAt).toBeGreaterThan(layerOrder.statementAt)
+  })
+
+  it('uses only declared layers in every built stylesheet, first-load and lazy', () => {
+    const used = Object.entries(facts.layerOrder.layersByAsset).flatMap(([asset, names]) => names.map(name => [asset, name]))
+    expect(used.length).toBeGreaterThan(0)
+    expect(used.filter(([, name]) => !declaredLayers.includes(name.split('.')[0]))).toEqual([])
+    // No sub-layer (`legacy.features`): a layered block wrapped by another layer would change who it beats.
+    expect(used.filter(([, name]) => name.includes('.'))).toEqual([])
+  })
+
   it('declares the cascade layers the way layer-order.css does', () => {
     const declared = /@layer\s+([^;]+);/.exec(readFileSync(join(web, 'src/styles/layer-order.css'), 'utf8'))[1].split(',').map(name => name.trim())
     expect(declaredLayers).toEqual(declared)

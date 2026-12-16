@@ -115,9 +115,39 @@ describe('the older feature stylesheets', () => {
 })
 
 describe('the cascade layer order', () => {
-  it('is declared once in src/styles/layer-order.css, the first import of main.tsx, before any layered file relies on it', () => {
-    expect(files['src/styles/layer-order.css']).toMatch(/@layer reset, tokens, base, components, layouts, features, pages, responsive, utilities;/)
+  it('is declared in src/styles/layer-order.css, the first import of main.tsx, before any layered file relies on it', () => {
+    expect(files['src/styles/layer-order.css']).toMatch(/@layer reset, tokens, base, components, layouts, features, utilities, reference-typography, legacy, pages, responsive;/)
     expect(files['src/app.css']).not.toMatch(/@layer reset/)
     expect(readFileSync(join(web, 'src', 'main.tsx'), 'utf8').split(/\r?\n/)[0]).toBe("import './styles/layer-order.css'")
+  })
+
+  it('is written into index.html with the same names, as the first style of <head> and ahead of every stylesheet link', () => {
+    const html = readFileSync(join(web, 'index.html'), 'utf8')
+    const names = text => /@layer\s+([^;{]+);/.exec(text)[1].split(',').map(name => name.trim())
+    const inline = /<style data-layer-order>([^<]*)<\/style>/.exec(html)
+    expect(names(inline[1])).toEqual(names(files['src/styles/layer-order.css']))
+    expect(html.match(/<style\b/g)).toHaveLength(1)
+    expect(inline.index).toBeLessThan(html.search(/<link[^>]*rel="stylesheet"/))
+    expect(inline.index).toBeLessThan(html.indexOf('<script'))
+  })
+
+  it('names every layer any stylesheet uses: an undeclared layer would be appended above all the others', () => {
+    const declared = /@layer\s+([^;{]+);/.exec(files['src/styles/layer-order.css'])[1].split(',').map(name => name.trim())
+    expect(new Set(declared).size).toBe(declared.length)
+    const used = []
+    for (const [name, text] of Object.entries(files)) {
+      const code = text.replace(/\/\*[\s\S]*?\*\//g, '')
+      // An anonymous layer (`@layer { … }`, `@import … layer;`) is read as '' and fails as well: it has no place in the order either.
+      for (const match of code.matchAll(/@layer\b([^;{]*)[;{]/g)) for (const layer of match[1].split(',')) used.push([name, layer.trim()])
+      for (const match of code.matchAll(/@import\s[^;]*\slayer\b(?:\(([^)]*)\))?/g)) used.push([name, (match[1] ?? '').trim()])
+    }
+    expect(used.length).toBeGreaterThan(0)
+    expect(used.filter(([, layer]) => !declared.includes(layer))).toEqual([])
+  })
+
+  it('holds no rule yet in the layers kept for the old stylesheets and for the rules that must beat them', () => {
+    // P0 only declares them: `pages` and `responsive` moved above `utilities` and `reference-typography`, which changes nothing
+    // while they are empty. A rule put into one of them is a deliberate later step, taken with its own proof.
+    for (const [name, text] of Object.entries(files)) expect(text.replace(/\/\*[\s\S]*?\*\//g, ''), name).not.toMatch(/@layer\s+(legacy|pages|responsive)\b[^;{]*\{|\slayer\((legacy|pages|responsive)\b/)
   })
 })

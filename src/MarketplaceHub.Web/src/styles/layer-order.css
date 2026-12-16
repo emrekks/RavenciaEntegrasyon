@@ -1,8 +1,11 @@
 /*
- * Cascade layers, lowest first. The order of layers is fixed by the FIRST stylesheet of the page that names them, so this statement is
- * the first import of main.tsx, before every component that brings a stylesheet of its own (a layered component stylesheet that came
- * first would put its layer below `reset`). `pages` and `responsive` are reserved for page and breakpoint rules moved out of
- * unlayered feature files: a rule placed there no longer needs !important to beat a component rule. Unlayered rules (most feature
- * CSS today) still win over every layer, so new CSS is written inside one of these layers (check:css, scripts/css-growth-lib.mjs).
+ * Cascade layers, lowest first. The order of layers is fixed by the FIRST style of the page that names them. The built page links the
+ * shared chunk's stylesheet before the entry's, so this statement is also written into index.html as the first style of <head>: a
+ * layered rule in any stylesheet, first-load or lazy, finds the order already fixed. The Content-Security-Policy allows it (style-src
+ * 'self' 'unsafe-inline', deploy/caddy). Same list in both (css-growth-guard.test.mjs); the built page: cascade-load-order.test.mjs.
+ * The first eight layers hold the rules that are layered today, in the order they always had. `legacy` is reserved for the old
+ * unlayered stylesheets (above every layer they beat today); `pages` and `responsive` are for page and breakpoint rules that must
+ * beat them without !important. Unlayered rules (most feature CSS today) still win over every layer, so new CSS is written inside one
+ * of these layers (check:css, scripts/css-growth-lib.mjs).
  */
-@layer reset, tokens, base, components, layouts, features, pages, responsive, utilities;
+@layer reset, tokens, base, components, layouts, features, utilities, reference-typography, legacy, pages, responsive;
