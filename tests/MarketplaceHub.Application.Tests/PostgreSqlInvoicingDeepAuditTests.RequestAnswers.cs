@@ -198,12 +198,12 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     // the save and lost without a word when the database fails just then (InvoiceProblemNotices). Then the job's bell is the only one that says
     // "nobody knows whether this invoice was cut". With a notice of its own, open or closed by the owner, the job stays silent.
     [PostgreSqlTheory]
-    [InlineData("EFATURAM_CONTRACT_INVALID", "EFATURAM_CONTRACT_INVALID", false, null, true)]
-    [InlineData("INVOICE_PROVIDER_IDENTITY_TAKEN", "INVOICE_PROVIDER_IDENTITY_TAKEN", true, null, true)]
-    [InlineData("EFATURAM_CONTRACT_INVALID", "EFATURAM_CONTRACT_INVALID", false, "WARNING", false)]
-    [InlineData("EFATURAM_CONTRACT_INVALID", "EFATURAM_CONTRACT_INVALID", false, "INFO", false)]
-    [InlineData("INVOICE_SUBMISSION_OUTCOME_UNKNOWN", "OPERATOR_CONFIRMED_NO_REMOTE_INVOICE", false, null, false)]
-    public async Task AnInvoiceInTheOwnersReview_RingsThroughItsJob_WhenItHasNoNoticeOfItsOwn(string jobCode, string invoiceCode, bool issued, string? notice, bool rings)
+    [InlineData(InvoicingJobTypes.InvoiceReconcile, "REMOTE_STATUS_MAPPING_REQUIRED", "REMOTE_STATUS_MAPPING_REQUIRED", true, null, true)]
+    [InlineData(InvoicingJobTypes.InvoiceSubmit, "INVOICE_PROVIDER_IDENTITY_TAKEN", "INVOICE_PROVIDER_IDENTITY_TAKEN", true, null, true)]
+    [InlineData(InvoicingJobTypes.InvoiceReconcile, "REMOTE_STATUS_MAPPING_REQUIRED", "REMOTE_STATUS_MAPPING_REQUIRED", true, "WARNING", false)]
+    [InlineData(InvoicingJobTypes.InvoiceReconcile, "REMOTE_STATUS_MAPPING_REQUIRED", "REMOTE_STATUS_MAPPING_REQUIRED", true, "INFO", false)]
+    [InlineData(InvoicingJobTypes.InvoiceSubmit, "INVOICE_SUBMISSION_OUTCOME_UNKNOWN", "OPERATOR_CONFIRMED_NO_REMOTE_INVOICE", false, null, false)]
+    public async Task AnInvoiceInTheOwnersReview_RingsThroughItsJob_WhenItHasNoNoticeOfItsOwn(string jobType, string jobCode, string invoiceCode, bool issued, string? notice, bool rings)
     {
         var seed = NewSeed("review-unannounced", InvoiceStatus.ManualReview);
         seed.Invoice.LastErrorCode = invoiceCode;
@@ -212,7 +212,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         var jobId = Guid.Empty;
         await SeedAsync(seed, db =>
         {
-            var job = JobEnqueuer.Add(db, new IntegrationJobRequest(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceSubmit, InvoicePayload(seed), $"review:{seed.Invoice.Id}", "review", now.AddMinutes(-5)) { CreatedAt = now.AddMinutes(-5) });
+            var job = JobEnqueuer.Add(db, new IntegrationJobRequest(seed.Tenant.Id, seed.Provider.Id, jobType, InvoicePayload(seed), $"review:{seed.Invoice.Id}", "review", now.AddMinutes(-5)) { CreatedAt = now.AddMinutes(-5) });
             (jobId, job.Status, job.LastErrorCode, job.LastErrorSummary, job.CompletedAt) = (job.Id, JobStatus.ManualReview, jobCode, "Deneme özeti", now.AddMinutes(-1));
             if (notice is not null)
                 db.PanelNotifications.Add(new PanelNotification { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ClientKey = InvoiceProblemNoticePolicy.KeyStem(seed.Invoice.Id, InvoiceProblemNoticePolicy.State.ResultUnknown) + "1", Severity = notice, Category = "INVOICE", Title = "t", Message = "m", CreatedAt = now.AddMinutes(-1), UpdatedAt = now.AddMinutes(-1) });
