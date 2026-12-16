@@ -268,4 +268,44 @@ describe('DashboardPage', () => {
     expect(knownCount(false, 0)).toBe(0)
     expect(matrixJobsLink('HEPSIBURADA')).toBe('/jobs?durum=hata&aralik=7g&platform=hepsiburada')
   })
+  // Touch screens: the mark beside an operation card's name opens the card's store breakdown in place (owner, 16 Dec 2026:
+  // "i çalışmıyor mobilde"; the open list was hidden by a touch-only display: none, see the dashboard-touch-breakdown
+  // contract in tests/visual). A tap on the mark never follows the card's link.
+  it('opens a card\'s store breakdown from its mark and closes it on a second tap, a tap elsewhere and Esc', async () => {
+    await render()
+    const opcard = () => Array.from(container.querySelectorAll<HTMLElement>('.rr-opcard')).find(item => item.querySelector('small')?.textContent === 'Bekleyen Siparişler')!
+    const mark = () => opcard().querySelector<HTMLElement>('.rr-op-q')!
+    const tap = () => { const event = new MouseEvent('click', { bubbles: true, cancelable: true }); act(() => { mark().dispatchEvent(event) }); return event }
+    expect(mark().getAttribute('role')).toBe('button')
+    expect(mark().tabIndex).toBe(0)
+    expect(mark().getAttribute('aria-label')).toBe('Bekleyen Siparişler: mağazalara göre')
+    expect(mark().getAttribute('aria-expanded')).toBe('false')
+    // The mark names the list it opens, and the list is the card's own.
+    const tip = document.getElementById(mark().getAttribute('aria-controls') ?? '-')
+    expect(tip?.getAttribute('role')).toBe('tooltip')
+    expect(tip?.parentElement).toBe(opcard())
+    expect(tip?.textContent).toContain('Trendyol')
+
+    expect(tap().defaultPrevented).toBe(true)
+    expect(mark().getAttribute('aria-expanded')).toBe('true')
+    expect(opcard().classList.contains('rr-bd-open')).toBe(true)
+    tap()
+    expect(mark().getAttribute('aria-expanded')).toBe('false')
+    expect(opcard().classList.contains('rr-bd-open')).toBe(false)
+
+    tap()
+    act(() => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })) })
+    expect(opcard().classList.contains('rr-bd-open')).toBe(false)
+
+    act(() => { mark().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+    expect(mark().getAttribute('aria-expanded')).toBe('true')
+    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    expect(mark().getAttribute('aria-expanded')).toBe('false')
+    // Only one card is open at a time.
+    tap()
+    const other = Array.from(container.querySelectorAll<HTMLElement>('.rr-op-q')).find(item => item !== mark())!
+    act(() => { other.click() })
+    expect(container.querySelectorAll('.rr-opcard.rr-bd-open')).toHaveLength(1)
+    expect(mark().getAttribute('aria-expanded')).toBe('false')
+  })
 })

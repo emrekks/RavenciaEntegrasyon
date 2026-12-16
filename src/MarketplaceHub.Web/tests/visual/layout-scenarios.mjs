@@ -1,5 +1,6 @@
 import { pickProducts } from './scenarios.mjs'
 import { settle } from './settle.mjs'
+import { sales } from './fixtures/sales.mjs'
 
 // The screens the layout check measures (plan §3, page level: 1, 4, 5, 6, 9, 10). `ready` is what must be on screen
 // before measuring; `expect` names the containers the rules must find (a selector that finds nothing is a finding, so
@@ -332,6 +333,49 @@ export const layoutScenarios = [
     equalRows: [{ container: '.reports-payout-rows', align: [], heightTol: 1 }],
   },
 ]
+
+// Siparişler shows every product of an order in its row at every width (owner, 16 Dec 2026: the phone card showed three and
+// "N Ürün Daha"). The first order of the list gets 12 products and the second 5, in the fixture's own line shape.
+const orderList = sales.find(([matcher]) => matcher === 'GET /orders')[1]
+const manyLines = (order, count) => ({ ...order, lineCount: count, productQuantity: count, lines: Array.from({ length: count }, (_, index) => ({ ...order.lines[index % order.lines.length], id: `${order.id}-many-${index + 1}`, title: `${index + 1}. Ürün · ${order.lines[index % order.lines.length].title}` })) })
+export const manyLineOrders = ['GET /orders', context => { const page = orderList(context); return { ...page, items: page.items.map((order, index) => index === 0 && order.lines?.length ? manyLines(order, 12) : index === 1 && order.lines?.length ? manyLines(order, 5) : order) } }]
+/** Runs inside the page: the first row draws its 12 products (the second its 5) whole, in order, with equal thumbnails, no inner scroll and no "more" control. */
+export function manyLinesCheck() {
+  const out = []
+  const rows = [...document.querySelectorAll('main .rr-orders table.rr-tbl tbody tr')]
+  for (const [index, count] of [[0, 12], [1, 5]]) {
+    const row = rows[index]
+    if (!row) { out.push(`${index + 1}. sipariş satırı yok`); continue }
+    const name = `${index + 1}. sipariş (${count} ürün)`
+    const cell = row.querySelector('td[data-l="Bilgiler"]'), list = cell?.querySelector('.rr-plines')
+    const lines = [...(list?.querySelectorAll(':scope > .rr-pline') ?? [])]
+    if (lines.length !== count) out.push(`${name}: ${lines.length} ürün çiziliyor`)
+    if (row.querySelector('.rr-more-lines') || /Ürün Daha|Daha Az Göster/.test(row.textContent)) out.push(`${name}: "N Ürün Daha" düğmesi duruyor`)
+    const order = lines.map(line => Number.parseInt(line.querySelector('b')?.textContent ?? '', 10))
+    if (order.some((value, at) => value !== at + 1)) out.push(`${name}: ürünler geldiği sırada değil (${order.join(',')})`)
+    if (!cell || !list) continue
+    const box = cell.getBoundingClientRect()
+    for (const holder of [cell, list]) { const style = getComputedStyle(holder); if (holder.scrollHeight > holder.clientHeight + 1 || /auto|scroll|hidden|clip/.test(style.overflowY) || style.maxHeight !== 'none') out.push(`${name}: ${holder === cell ? 'hücre' : 'ürün listesi'} ürünleri kesiyor ya da kendi içinde kayıyor (içerik ${holder.scrollHeight} px, kutu ${holder.clientHeight} px, overflow-y ${style.overflowY}, max-height ${style.maxHeight})`) }
+    const thumbs = lines.map(line => line.firstElementChild?.getBoundingClientRect()).filter(Boolean)
+    lines.forEach((line, at) => {
+      const rect = line.getBoundingClientRect()
+      if (rect.height < 1 || rect.top < box.top - 0.5 || rect.bottom > box.bottom + 0.5 || rect.left < box.left - 0.5 || rect.right > box.right + 0.5) out.push(`${name}: ${at + 1}. ürün hücresinin dışında ya da görünmüyor`)
+      if (at && rect.top < lines[at - 1].getBoundingClientRect().bottom - 0.5) out.push(`${name}: ${at + 1}. ürün bir öncekinin üstüne biniyor`)
+    })
+    if (thumbs.some(thumb => Math.abs(thumb.width - thumbs[0].width) > 0.5 || Math.abs(thumb.height - thumbs[0].height) > 0.5 || thumb.width < 1)) out.push(`${name}: ürün görselleri aynı boyda değil (${[...new Set(thumbs.map(thumb => `${thumb.width.toFixed(0)}x${thumb.height.toFixed(0)}`))].join(', ')})`)
+    // The table (above 1024 px): the price column has one price per product.
+    if (innerWidth > 1024) {
+      const prices = row.querySelectorAll('.rr-prices > .rr-pr').length
+      if (prices !== count) out.push(`${name}: Birim Fiyat sütununda ${prices} fiyat`)
+    }
+  }
+  return out
+}
+layoutScenarios.push(
+  { ...listPage({ name: 'orders-many-lines', path: '/orders', table: 'table.rr-tbl', widths: [1440, 1024, 375], checks: [{ rule: 'K2', run: manyLinesCheck }] }), api: [manyLineOrders] },
+  // Genel Bakış on a phone with an operation card's store breakdown open from the mark beside its name (16 Dec 2026).
+  { name: 'dashboard-breakdown-open', path: '/dashboard', widths: [375], ready: ['.rr-opgrid .rr-op-q'], expect: [], act: async page => { await page.locator('.rr-opgrid .rr-op-q').first().tap(); await page.locator('.rr-opcard.rr-bd-open > .rr-tip.rr-bd').waitFor({ state: 'visible' }); await settle(page) } },
+)
 
 // The pages UX-001 measured sliding sideways at tablet widths (6 Dec 2026), measured only there.
 const tabletPage = (name, path) => ({ name, path, widths: tabletWidths, ready: ['.app-shell main section.content > *'], expect: [] })

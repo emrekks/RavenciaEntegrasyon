@@ -464,12 +464,14 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-mxt tbody tr:hover, :is(main .rr.rr-dashboard, .rr-layer) .rr-mxt tbody tr:hover td { background: none; }
 }
 /* The operation card's "?" (touch screens only): beside the card's name, it opens the store breakdown in place; a tap on
-   the rest of the card still opens its list. */
+   the rest of the card still opens its list. Its hit area is 36 px at every touch width (an invisible ::before centred on
+   the 16 px mark; phone-spacing.css gave it to phones only, a touch tablet had 16 px). */
 :is(main .rr.rr-dashboard, .rr-layer) .rr-op-q { display: none; }
 @media (hover: none) {
 :is(main .rr.rr-dashboard, .rr-layer) .rr-op-t small { display: inline-flex; align-items: center; gap: 4px; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-op-q > svg { width: 13px; height: 13px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-op-q { display: inline-grid; place-items: center; width: 16px; height: 16px; margin: -2px 0; color: var(--rr-subtle); border-radius: 999px; cursor: pointer; }
+:is(main .rr.rr-dashboard, .rr-layer) .rr-op-q { position: relative; display: inline-grid; place-items: center; width: 16px; height: 16px; margin: -2px 0; color: var(--rr-subtle); border-radius: 999px; cursor: pointer; }
+:is(main .rr.rr-dashboard, .rr-layer) .rr-op-q::before { content: ""; position: absolute; top: 50%; left: 50%; width: 36px; height: 36px; transform: translate(-50%, -50%); }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-opcard.rr-bd-open .rr-op-q { color: var(--rr-primary); }
 html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer) .rr-opcard.rr-bd-open > .rr-tip.rr-bd { display: grid; opacity: 1; visibility: visible; pointer-events: auto; transform: none; }
 }

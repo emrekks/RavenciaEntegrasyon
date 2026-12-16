@@ -21,6 +21,14 @@ Three tools for changing the panel's CSS without being able to sign in to the li
   style-snapshot screen and width (each class on an allowed tag, never a dead class, every two classes of one element
   allowed together) and every selector pair called apart by them; it must report 0 contradictions after a change to
   `cascade-markup.mjs`. `classElementTypes(...).why(name)` tells why a class is unknown.
+  `cascade-allow.json` approves pairs the model reports but the screens proved harmless. It holds **rules**, not pairs: one
+  rule per verified layer move (the declarations of one stylesheet that went from one layer into another in one commit,
+  pinned by their number and a fingerprint, with the style-snapshot evidence), and a short list of single pairs that
+  only shrinks. A rule approves a pair only in a comparison that moves exactly its declarations and only when nothing but
+  that layer changed on either side; a further move in the file, an `!important` flip, a reorder or an edited value is
+  reported. After layering a stylesheet and comparing its snapshots, `node tests/visual/cascade-check.mjs --base <rev>
+  --print-rules` writes the rule to add (fill in id, commit, what, why, verified; raise `rules` in
+  `cascade-allow-baseline.json`). `cascade-allow.test.mjs` guards the file's shape, the baseline and what a rule may approve.
 - **Style snapshot** (`npm run test:styles`, `npm run compare:styles`) is the same capture reduced to what a CSS refactor must keep:
   a sorted flat file per screen state and width (`element path TAB property TAB value`, every computed property of every
   element, `::before`/`::after` where they draw, the class attribute and the box), named hover, focus, theme, picker and

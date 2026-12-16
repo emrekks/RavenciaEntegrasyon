@@ -386,7 +386,10 @@ export function compareCascades(beforeCollection, afterCollection) {
       // A competitor that is gone or new is reported with the removed/added declarations.
       if (was === now || !before.byIdentity.has(otherKey) || !after.byIdentity.has(otherKey)) continue
       if (was === '?' && now === '?') continue
-      problems.push({ declaration: after.byIdentity.get(key)[0], other: after.byIdentity.get(otherKey)[0], before: was || 'no competition', after: now || 'no competition' })
+      // `sides` keeps every occurrence of both identities before and after: cascade-allow.mjs reads from them which
+      // cascade fact of which side the edit moved.
+      const sides = { own: { before: before.byIdentity.get(key), after: after.byIdentity.get(key) }, other: { before: before.byIdentity.get(otherKey), after: after.byIdentity.get(otherKey) } }
+      problems.push({ declaration: after.byIdentity.get(key)[0], other: after.byIdentity.get(otherKey)[0], before: was || 'no competition', after: now || 'no competition', sides })
     }
   }
   return { changed: changed.size, problems, added, removed }
