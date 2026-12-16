@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
-import { UiIcon } from '../../../../shared/components'
+import { UiIcon, SearchInput } from '../../../../shared/components'
 import { parseTrNumber } from '../../../../shared/tr-number'
 import { useDismissable } from '../../../../shared/hooks/useDismissable'
 import { PanelSelect } from '../../../../shared/PanelSelect'
@@ -69,7 +69,8 @@ export function PhoneSearch({ value, onSearch }: { value: string; onSearch: (val
     const timer = window.setTimeout(() => latest.current(text), 350)
     return () => window.clearTimeout(timer)
   }, [text, value])
-  return <input type="search" className="commission-search" aria-label="Ürün ara" placeholder="Ürün, barkod veya model kodu" value={text} onChange={event => setText(event.target.value)} />
+  return <SearchInput nativeClear className="commission-search" aria-label="Ürün ara" placeholder="Ürün, barkod veya model kodu" value={text} onChange={event => setText(event.target.value)}
+    onSearch={typed => { if (typed !== value) latest.current(typed) }} />
 }
 
 // Which products the list shows: the fields are typed first and applied with Filtrele (Enter too); Temizle
@@ -94,9 +95,9 @@ export function TariffFilters({ value, facets, onApply }: { value: TariffFilter;
     {open && <SheetScrim onClose={() => setOpen(false)} />}
   <form className={`commission-filters is-collapsible${open ? ' is-open' : ''}`} onSubmit={apply} aria-label="Ürün filtreleri">
     <SheetHead title="Filtre" />
-    <FilterField label="Ürün Adı"><input type="search" value={draft.name} onChange={set('name')} /></FilterField>
-    <FilterField label="Barkod"><input type="search" value={draft.barcode} onChange={set('barcode')} /></FilterField>
-    <FilterField label="Model Kodu"><input type="search" value={draft.model} onChange={set('model')} /></FilterField>
+    <FilterField label="Ürün Adı"><SearchInput nativeClear value={draft.name} onChange={set('name')} onSearch={() => apply()} /></FilterField>
+    <FilterField label="Barkod"><SearchInput nativeClear value={draft.barcode} onChange={set('barcode')} onSearch={() => apply()} /></FilterField>
+    <FilterField label="Model Kodu"><SearchInput nativeClear value={draft.model} onChange={set('model')} onSearch={() => apply()} /></FilterField>
     <FilterRange label="Stok" inputMode="numeric" min={draft.minStock} max={draft.maxStock} onMin={set('minStock')} onMax={set('maxStock')} minLabel="En az stok" maxLabel="En çok stok" />
     <FilterField label="Kategori">
       <PanelSelect ariaLabel="Kategori"

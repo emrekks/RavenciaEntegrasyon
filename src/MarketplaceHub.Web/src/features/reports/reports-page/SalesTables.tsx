@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { EmptyState, UiIcon } from '../../../shared/components'
+import { EmptyState, UiIcon, SearchInput } from '../../../shared/components'
 import {
   change,
   downloadCsv,
@@ -128,7 +128,7 @@ export function Cities({ data }: { data: ReportSales }) {
     <div className="is-wide">
       <DataTable title="İllere Göre Satış ve İade" empty={term ? 'Aramaya uyan il yok.' : undefined}
         tools={
-          <label className="reports-search"><UiIcon name="search" size={16} /><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="İl ara" aria-label="İl ara" /></label>
+          <label className="reports-search"><UiIcon name="search" size={16} /><SearchInput nativeClear value={search} onChange={event => setSearch(event.target.value)} placeholder="İl ara" aria-label="İl ara" /></label>
         }
           description={
           `Toplam ${formatNumber(total)} adet; ili okunamayan siparişler Bilinmiyor satırında. Satırı açınca ilçeler ve platformlar görünür.`

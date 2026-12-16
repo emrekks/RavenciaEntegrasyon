@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../shared/api'
-import { UiIcon, DialogSurface, TitleHint } from '../../shared/components'
+import { UiIcon, DialogSurface, TitleHint, SearchInput } from '../../shared/components'
 import type { PublicationValueMappingFix } from './publication-attribute-readiness'
 import { filterValueCandidates, rankValueCandidates } from './value-mapping-suggestions'
 import { mappingSaveErrorMessage, refreshMappingConflicts, saveAllMappings } from '../marketplace/mappings/mapping-refresh'
@@ -108,7 +108,7 @@ export function MissingValueMappingDialog({ connectionId, platformName, category
             {list?.isLoading ? <p className="missing-value-mapping-state">{platformName} değer listesi yükleniyor…</p>
               : list?.isError ? <p className="missing-value-mapping-state is-error">{platformName} değer listesi henüz alınmamış. Eşleştirmeler sayfasından bu özelliğin değerlerini eşitleyin.</p>
                 : <>
-                  <input type="search"
+                  <SearchInput nativeClear
                     value={
                     search
                   }

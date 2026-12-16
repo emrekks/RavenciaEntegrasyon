@@ -55,6 +55,29 @@ describe('brand reference picker', () => {
   })
   afterEach(() => cleanup())
 
+  it('the touch keyboard\'s search key searches at once, once; a second press picks the first brand', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+    try {
+      const onChange = vi.fn()
+      const { host } = render(<QueryClientProvider client={client}><BrandReferencePicker connectionId="conn-1" snapshot={snapshot} value="" placeholder="Platform Markası Seçin..." onChange={onChange} /></QueryClientProvider>)
+      act(() => host.querySelector<HTMLButtonElement>('.panel-category-picker-trigger')!.click())
+      await wait(20)
+      type(input(host), 'polo')
+      const enter = () => act(() => { input(host).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+      enter()
+      await wait(20)
+      const polo = () => searches().filter(path => path.includes('q=polo'))
+      expect(polo()).toHaveLength(1)
+      expect(onChange).not.toHaveBeenCalled()
+      expect(document.activeElement).not.toBe(input(host))
+      expect(host.querySelectorAll('[role="option"]')).toHaveLength(3)
+      await wait(350)
+      expect(polo()).toHaveLength(1)
+      enter()
+      expect(onChange).toHaveBeenCalledWith('2216217', expect.anything())
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('searches the server as the user types, debounced, and never downloads the whole list', async () => {
     const onChange = vi.fn()
     const { host } = render(<QueryClientProvider client={client}><BrandReferencePicker connectionId="conn-1" snapshot={snapshot} value="" placeholder="Platform Markası Seçin..." onChange={onChange} /></QueryClientProvider>)

@@ -3,7 +3,7 @@ import type { ApiAnswer } from '../../shared/api/api-answer'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../shared/api'
-import { TitleHint, UiIcon } from '../../shared/components'
+import { TitleHint, UiIcon, SearchInput } from '../../shared/components'
 import { PanelSelect } from '../../shared/PanelSelect'
 import { filterValueCandidates } from '../catalog/value-mapping-suggestions'
 import { productFieldLabel } from './product-field-sources'
@@ -156,7 +156,7 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
           </label>}
           {selected && !freeText && <label>
             <span>{platformLabel} Değeri</span>
-            <input type="search" value={search} placeholder={`${platformLabel} değerlerinde ara`} onChange={event => setSearch(event.target.value)} />
+            <SearchInput nativeClear value={search} placeholder={`${platformLabel} değerlerinde ara`} onChange={event => setSearch(event.target.value)} />
           </label>}
         </div>
         {selected && !freeText && (values.isLoading ? <p className="attribute-defaults-state">Değer listesi yükleniyor…</p>

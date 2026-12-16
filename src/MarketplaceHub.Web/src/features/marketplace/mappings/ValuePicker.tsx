@@ -4,6 +4,7 @@ import { focusOnMount } from '../../../shared/focus'
 import { matchingKey } from '../../../shared/value-matching'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
 import './value-picker.css'
+import { SearchInput } from '../../../shared/components/SearchInput'
 
 // One marketplace value: its id, its name and the folded name the search compares (matchingKey, worked out once).
 export type PickerOption = { value: string; label: string; key: string }
@@ -77,11 +78,11 @@ export function ValuePicker({ value, options, label, onChange }: { value: string
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </button>
     {open && box && createPortal(<div ref={menu} className={`vp-menu${box.up ? ' is-up' : ''}`} style={{ left: box.left, top: box.top, width: box.width, maxHeight: box.maxHeight }}>
-      <input ref={
+      <SearchInput ref={
         focusOnMount
       }
         className="vp-search"
-        type="search"
+        nativeClear
         value={
         query
       }

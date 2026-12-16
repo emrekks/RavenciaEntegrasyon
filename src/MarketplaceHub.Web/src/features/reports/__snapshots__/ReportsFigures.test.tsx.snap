@@ -2825,7 +2825,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=geo as before 
 <path d="m16 16 4 4">
 </path>
 </svg>
-<input placeholder="İl ara" aria-label="İl ara" type="search" value="">
+<input placeholder="İl ara" aria-label="İl ara" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-native-clear="true" type="search" value="" name="search">
 </label>
 <button type="button" class="secondary reports-csv">
 <svg class="ui-icon ui-icon-download" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
@@ -5287,7 +5287,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 <path d="m16 16 4 4">
 </path>
 </svg>
-<input placeholder="Sipariş no, ürün, barkod" aria-label="Sipariş ara" type="search" value="">
+<input placeholder="Sipariş no, ürün, barkod" aria-label="Sipariş ara" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-native-clear="true" type="search" value="" name="search">
 </label>
 </header>
 <div class="reports-order-sortbar">
@@ -6349,7 +6349,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 </path>
 </g>
 </svg>
-<input class="rr-in" style="padding-left: 34px;" aria-label="Sipariş veya fatura numarasıyla ara" placeholder="Sipariş, fatura veya kayıt no" value="">
+<input class="rr-in" style="padding-left: 34px;" aria-label="Sipariş veya fatura numarasıyla ara" placeholder="Sipariş, fatura veya kayıt no" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" type="search" value="" name="search">
 </span>
 </label>
 <div class="rr-fld">
