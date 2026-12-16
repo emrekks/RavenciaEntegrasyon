@@ -1,5 +1,6 @@
 using System.Data.Common;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam;
 using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -208,6 +209,52 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             await using var db = fixture.CreateContext();
             var version = (await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).Version;
             Assert.Single(await db.IntegrationOutboxEvents.AsNoTracking().Where(item => item.AggregateType == "Invoice" && item.AggregateId == seed.Invoice.Id && item.AggregateVersion == version).ToListAsync());
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // The job's summary says what happened and its readers say what follows (the dialog, the job's line in the panel with the time, the
+    // bell of a job that stopped): "yeniden denenecek" came two and three times, and a stopped job's bell still promised a try.
+    [PostgreSqlFact]
+    public async Task AFaultOfTheRun_IsSummedUpWithoutWhatFollows_AndTheAnswerSaysOnceThatItIsTriedAgain()
+    {
+        var (seed, jobId) = await SeedSubmitAsync("fault-text");
+        try
+        {
+            var provider = IssuingProvider("never-sent", "never-sent");
+            var outcome = await InlineRunAsync(seed, jobId, provider, new FaultAfterSubmit(provider, "before", 1));
+
+            Assert.Equal(("IN_PROGRESS", 0), (outcome.Status, provider.SubmitCalls));
+            Assert.StartsWith("Geçici bir sunucu hatası oluştu. ", outcome.Message, StringComparison.Ordinal);
+            Assert.Equal(2, outcome.Message.Split("eniden denenecek").Length);
+            await using var db = fixture.CreateContext();
+            var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(item => item.Id == jobId);
+            Assert.Equal((InlineJobRunner.FaultCode, "Geçici bir sunucu hatası oluştu."), (job.LastErrorCode, job.LastErrorSummary));
+            Assert.Equal("Fatura Kesimi işi denemeleri bittiği için durdu. Neden: Geçici bir sunucu hatası oluştu.",
+                JobFailureAlertPolicy.Message(JobFailureAlertPolicy.Kind.Dead, job.JobType, JobFailureAlertPolicy.Reason(job.LastErrorCode, job.LastErrorSummary)));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // A refusal whose own text already says it (E-Faturam's sign-in could not be opened) is not told twice either.
+    [PostgreSqlFact]
+    public async Task ARefusalThatSaysItIsTriedAgain_IsNotToldTwice()
+    {
+        var (seed, jobId) = await SeedSubmitAsync("refused-text");
+        try
+        {
+            var refusal = TrendyolEFaturamHttpClient.SignInFailure(new(AdapterErrorClass.Remote5xx, "EFATURAM_REMOTE_5XX", "down", 503, null, null));
+            var provider = new StepProvider { OnSubmit = _ => Task.FromResult(AdapterResult<InvoiceSubmissionResult>.Failure(refusal)) };
+            var outcome = await RequestRunAsync(seed, jobId, provider, new CommandHook(), CancellationToken.None);
+
+            Assert.Equal(("IN_PROGRESS", InvoiceSubmissionOutcomePolicy.SignInUnavailableCode, refusal.SafeMessage), (outcome!.Status, outcome.ErrorCode, outcome.Message));
+            Assert.Equal(2, outcome.Message.Split("eniden denenecek").Length);
         }
         finally
         {

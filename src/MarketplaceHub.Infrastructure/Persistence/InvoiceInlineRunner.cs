@@ -48,7 +48,7 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
             }
             catch (Exception)
             {
-                result = JobExecutionResult.Retry("INLINE_EXECUTION_FAILED", "Geçici bir hata oluştu; işlem otomatik olarak yeniden denenecek.");
+                result = JobExecutionResult.Retry(InlineJobRunner.FaultCode, InlineJobRunner.FaultSummary);
             }
             // The provider usually accepts an e-archive invoice within seconds; poll the read-only status check here instead
             // of leaving it for the worker's slow retry. The poll runs while this call still holds the job's lease (scan
@@ -131,7 +131,9 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
             var retrying = failure.Kind == JobCompletionKind.Retry;
             // The code goes apart (ErrorCode) for the panel's reasons table; the message is never the bare code.
             var message = failure.ErrorSummary ?? "Fatura işlemi tamamlanamadı.";
-            return new(retrying ? "IN_PROGRESS" : "FAILED", retrying ? $"{message} Otomatik olarak yeniden denenecek." : message, code);
+            // A summary that already says so (E-Faturam's sign-in could not be opened) is not told twice.
+            if (retrying && !message.Contains("yeniden denenecek", StringComparison.Ordinal)) message = $"{message} Otomatik olarak yeniden denenecek.";
+            return new(retrying ? "IN_PROGRESS" : "FAILED", message, code);
         }
         if (invoice is null) return new("IN_PROGRESS", "Fatura işlemi sürüyor.");
         return Describe(invoice.Status, invoice.LastErrorCode, invoice.InvoiceNumber, invoice.ExternalReference);
