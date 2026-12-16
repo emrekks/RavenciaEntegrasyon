@@ -40,18 +40,14 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
                 catch (Exception) { /* the lease expires and the worker takes the job then */ }
                 throw;
             }
-            // What a failed step left unsaved goes with it, as in the worker (which closes a job over a context of its own): saved along
-            // with the job's end, an issued invoice would read Submitted without the status read that follows it. A request that left
-            // has its STARTED attempt stored, so the next run reads the invoice by its UUID and never sends it again.
+            // A request that left has its STARTED attempt stored, so the next run reads the invoice by its UUID and never sends it again.
             catch (Exception exception) when (exception is System.Text.Json.JsonException or ArgumentException
                 || exception is InvalidOperationException invalid && !Jobs.InfrastructureFault.Is(invalid))
             {
-                db.ChangeTracker.Clear();
                 result = JobExecutionResult.Blocked("INVALID_JOB_STATE", $"İşlem verisi veya mevcut durum doğrulaması başarısız oldu. ({exception.GetType().Name}: {exception.Message.ReplaceLineEndings(" ")})");
             }
             catch (Exception)
             {
-                db.ChangeTracker.Clear();
                 result = JobExecutionResult.Retry("INLINE_EXECUTION_FAILED", "Geçici bir hata oluştu; işlem otomatik olarak yeniden denenecek.");
             }
             // The provider usually accepts an e-archive invoice within seconds; poll the read-only status check here instead
@@ -62,12 +58,12 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
                 try { result = await PollPendingAsync(leased, result, deadline, cancellationToken); }
                 catch (OperationCanceledException)
                 {
-                    await leases.CompleteAsync(leased.Id, leased.LeaseToken, result, CancellationToken.None);
+                    await CloseAsync(leased, result);
                     throw;
                 }
             }
             // The step ran (an invoice may have been cut): its outcome is recorded whatever happens to the request.
-            await leases.CompleteAsync(leased.Id, leased.LeaseToken, result, CancellationToken.None);
+            await CloseAsync(leased, result);
             if (!result.Succeeded) return await DescribeAsync(tenantId, invoiceId, result, cancellationToken);
             if (timeProvider.GetUtcNow() >= deadline) break;
 
@@ -76,6 +72,15 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
             jobId = next.Value;
         }
         return await DescribeAsync(tenantId, invoiceId, null, cancellationToken);
+    }
+
+    // The job's end alone, as in the worker (which closes a job over a context of its own). What a step, or one of the later status reads,
+    // left unsaved when it failed goes first: stored along with the job's end, an issued invoice would read Submitted without the status
+    // read that follows it, or Accepted without its document fetch.
+    private async Task CloseAsync(LeasedJob job, JobExecutionResult result)
+    {
+        db.ChangeTracker.Clear();
+        await leases.CompleteAsync(job.Id, job.LeaseToken, result, CancellationToken.None);
     }
 
     private async Task<JobExecutionResult> PollPendingAsync(LeasedJob job, JobExecutionResult pending, DateTimeOffset deadline, CancellationToken cancellationToken)

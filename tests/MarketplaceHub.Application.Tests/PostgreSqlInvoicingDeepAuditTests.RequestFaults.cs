@@ -1,5 +1,6 @@
 using System.Data.Common;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -128,6 +129,58 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
     }
 
+    // "Fatura Kes" reads the status again while E-Faturam still works on the invoice. One of those reads finds it accepted and its document
+    // fetch cannot be queued: the half of it that was not saved was stored with the job's end, an accepted invoice nothing fetched the
+    // document of and nothing delivered. Now the invoice stays as it was and the worker's next read does both.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFaultInALaterStatusRead_StoresNoAcceptanceWithoutItsDocumentFetch(bool stopped)
+    {
+        var seed = NewSeed($"poll-{(stopped ? "stop" : "fault")}", InvoiceStatus.Submitted);
+        var jobId = Guid.Empty;
+        await SeedAsync(seed, db =>
+        {
+            seed.Invoice.IssuedAt = fixture.TimeProvider.GetUtcNow();
+            jobId = JobEnqueuer.Add(db, new IntegrationJobRequest(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceReconcile, InvoicePayload(seed), $"poll:{seed.Invoice.Id}", "poll", fixture.Now.AddMinutes(-1))).Id;
+        });
+        try
+        {
+            using var stop = new CancellationTokenSource();
+            var provider = new StepProvider { OnStatus = read => read == 1 ? "PENDING" : "ACCEPTED" };
+            var faults = 0;
+            var hook = new CommandHook
+            {
+                Before = command =>
+                {
+                    if (provider.StatusReads < 2 || faults > 0 || !command.CommandText.StartsWith("SELECT EXISTS", StringComparison.Ordinal) || !command.CommandText.Contains("\"JobDedupKey\"", StringComparison.Ordinal)) return;
+                    faults++;
+                    if (!stopped) throw ConnectionLost();
+                    stop.Cancel();
+                    stop.Token.ThrowIfCancellationRequested();
+                }
+            };
+            await RequestRunAsync(seed, jobId, provider, hook, stop.Token, fixture.TimeProvider.GetUtcNow().AddSeconds(30));
+
+            Assert.Equal((1, 2), (faults, provider.StatusReads));
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.Equal(JobStatus.RetryScheduled, (await db.IntegrationJobs.AsNoTracking().SingleAsync(job => job.Id == jobId)).Status);
+                Assert.Equal(InvoiceStatus.Submitted, (await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).Status);
+                Assert.False(await db.IntegrationJobs.AnyAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceDocumentFetch));
+            }
+
+            await WorkerRunAsync(seed, jobId, provider, null);
+            await using var after = fixture.CreateContext();
+            Assert.Equal(InvoiceStatus.Accepted, (await after.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).Status);
+            Assert.True(await after.IntegrationJobs.AnyAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceDocumentFetch));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     private static bool InsertsAttempt(DbCommand command) => command.CommandText.Contains("INSERT INTO billing.invoice_submission_attempts", StringComparison.Ordinal);
 
     // The first command of the job's end: the lease service reads the job by its id (the lookups of other jobs never read the lease).
@@ -184,7 +237,10 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     private sealed class StepProvider : IInvoiceProviderPort
     {
         public Func<CancellationToken, Task<AdapterResult<InvoiceSubmissionResult>>>? OnSubmit { get; init; }
+        // The status of the n-th read (1, 2...).
+        public Func<int, string>? OnStatus { get; init; }
         public int SubmitCalls { get; private set; }
+        public int StatusReads { get; private set; }
 
         public Task<AdapterResult<InvoiceSubmissionResult>> SubmitAsync(AdapterContext context, InvoiceSubmission submission, CancellationToken cancellationToken)
         {
@@ -192,7 +248,12 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             return OnSubmit?.Invoke(cancellationToken) ?? throw new InvalidOperationException("No submission answer scripted.");
         }
 
-        public Task<AdapterResult<InvoiceRemoteStatus>> QueryStatusAsync(AdapterContext context, ExternalInvoiceReference reference, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<InvoiceRemoteStatus>> QueryStatusAsync(AdapterContext context, ExternalInvoiceReference reference, CancellationToken cancellationToken)
+        {
+            var status = OnStatus?.Invoke(++StatusReads) ?? throw new InvalidOperationException("No status answer scripted.");
+            return Task.FromResult(AdapterResult<InvoiceRemoteStatus>.Success(new(reference.ExternalReference, status, status, null, null, status != "PENDING")));
+        }
+
         public Task<AdapterResult<InvoiceCancellationResult>> CancelAsync(AdapterContext context, InvoiceCancellation command, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<AdapterResult<ConnectionIdentity>> TestConnectionAsync(AdapterContext context, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<AdapterResult<RemoteInvoiceDocument>> GetDocumentAsync(AdapterContext context, ExternalInvoiceReference reference, string documentKind, CancellationToken cancellationToken) => throw new NotSupportedException();
