@@ -2,16 +2,17 @@
 // first option when there is no colour, each group's values in size order.
 import { optionValueSortRank, preferredColorOption, variantOptionEntries, type Variant } from '../shared'
 
-type VariantDisplayValue = { label: string; quantity: number }
+// ids: the variants the number stands for (one, unless two variants of a colour share a size).
+type VariantDisplayValue = { label: string; quantity: number; ids: string[] }
 type VariantDisplayGroup = { label: string; values: VariantDisplayValue[]; valueSortLabel: string }
 export function productVariantDisplayGroups(variants: Variant[]) {
   const groups = new Map<string, VariantDisplayGroup>()
-  const add = (key: string, label: string, value: string, quantity: number, valueSortLabel = label) => {
+  const add = (key: string, label: string, value: string, { id, onHand: quantity }: Variant, valueSortLabel = label) => {
     const group = groups.get(key) ?? { label, values: [], valueSortLabel }
     const existing = group.values.find(item => item.label.localeCompare(value, 'tr', { sensitivity: 'accent' }) === 0)
     if (value) {
-      if (existing) existing.quantity += quantity
-      else group.values.push({ label: value, quantity })
+      if (existing) { existing.quantity += quantity; existing.ids.push(id) }
+      else group.values.push({ label: value, quantity, ids: [id] })
     }
     groups.set(key, group)
   }
@@ -20,13 +21,13 @@ export function productVariantDisplayGroups(variants: Variant[]) {
     const color = preferredColorOption(options)
     const size = options.find(option => ['BEDEN', 'SIZE', 'SIZ', 'NUMARA', 'NUMBER'].includes(option.name.replace(/\s+/g, '').toLocaleUpperCase('tr-TR')))
     if (color) {
-      add(`color:${color.value.toLocaleLowerCase('tr-TR')}`, color.value, size?.value ?? (options.filter(option => option !== color).map(option => `${option.name}: ${option.value}`).join(' · ') || variant.sku), variant.onHand, size?.name ?? 'Beden')
+      add(`color:${color.value.toLocaleLowerCase('tr-TR')}`, color.value, size?.value ?? (options.filter(option => option !== color).map(option => `${option.name}: ${option.value}`).join(' · ') || variant.sku), variant, size?.name ?? 'Beden')
     } else if (size) {
-      add('size', size.name, size.value, variant.onHand, size.name)
+      add('size', size.name, size.value, variant, size.name)
     } else if (options.length) {
-      add(`option:${options[0].name.toLocaleLowerCase('tr-TR')}`, options[0].name, options.map(option => `${option.name}: ${option.value}`).join(' · '), variant.onHand, options[0].name)
+      add(`option:${options[0].name.toLocaleLowerCase('tr-TR')}`, options[0].name, options.map(option => `${option.name}: ${option.value}`).join(' · '), variant, options[0].name)
     } else {
-      add('variant', 'Varyantlar', variant.sku, variant.onHand)
+      add('variant', 'Varyantlar', variant.sku, variant)
     }
   }
   return [...groups.values()].map(group => ({

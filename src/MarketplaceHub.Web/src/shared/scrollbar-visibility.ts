@@ -10,11 +10,11 @@ function overflowScrolls(value: string) {
 }
 
 // The element whose scrollbar is under the point, if any.
-function scrollbarAt(x: number, y: number): Element | null {
+export function scrollbarAt(x: number, y: number): Element | null {
   const root = document.documentElement
   if (root.scrollHeight > root.clientHeight && x >= root.clientWidth) return root
   if (root.scrollWidth > root.clientWidth && y >= root.clientHeight) return root
-  let element = document.elementFromPoint(x, y)
+  let element = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(x, y) : null
   while (element && element !== document.body && element !== root) {
     if (element instanceof HTMLElement) {
       const verticalBar = element.offsetWidth - element.clientWidth - element.clientLeft * 2

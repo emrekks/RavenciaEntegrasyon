@@ -247,7 +247,7 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
    strike on the key values only (order number, product title, unit price, invoice amounts). Labels and detail lines
    stay unstruck. Partly cancelled orders keep their per-line treatment. */
 :is(main .rr.rr-orders, .rr-layer) tr.is-cancelled :is(td, small, small b, .rr-cust b, .rr-on-no, .rr-invcell .rr-m > span) { color: var(--rr-muted); }
-:is(main .rr.rr-orders, .rr-layer) tr.is-cancelled :is(.rr-thumb, .rr-cargo-img) { opacity: .55; filter: grayscale(1); }
+:is(main .rr.rr-orders, .rr-layer) tr.is-cancelled :is(.rr-thumb, .rr-cargo-img) { opacity: .55; filter: var(--cargo-lift, ) grayscale(1); }
 :is(main .rr.rr-orders, .rr-layer) tr.is-cancelled :is(.rr-on-cut, .rr-ordercell small.rr-num, .rr-cust b, .rr-cargocell small.rr-num, .rr-pline-off > div > b, .rr-pr-off > b, .rr-invcell .rr-m b) { color: var(--rr-muted);
   text-decoration: line-through; text-decoration-thickness: 1px; text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); }
 :is(main .rr.rr-orders, .rr-layer) .rr-pline .rr-pline-cut { color: var(--rr-bad); }

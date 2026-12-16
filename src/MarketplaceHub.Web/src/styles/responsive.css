@@ -26,11 +26,11 @@
 
 /* Tablets: three operational metrics and two performance cards to a row. */
 
-/* Marketplace and cargo logos are dark artwork that vanishes on the dark cards. Without a badge,
+/* Marketplace logos are dark artwork that vanishes on the dark cards. Without a badge,
    the dark theme lightens them (invert, then turn the hue back so the orange stays orange); the
-   light theme shows them as they are. */
+   light theme shows them as they are. Cargo logos are lightened one by one (styles/cargo-logos.css). */
 @media (max-width: 1024px) {
-  :root:not([data-theme="light"]) .app-shell.stitch-shell main :is(.order-reference-row, .return-reference-row, .invoice-reference-row, .rv-question-card) :is(.order-platform-logo, .cargo-provider-icon) {
+  :root:not([data-theme="light"]) .app-shell.stitch-shell main :is(.order-reference-row, .return-reference-row, .invoice-reference-row, .rv-question-card) .order-platform-logo {
     filter: invert(1) hue-rotate(180deg);
   }
 }
