@@ -455,8 +455,8 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
 
     // The provider issued the invoice and the save fails: it is tried again after 1, 2, 4 and 8 seconds, from the stored invoice. A
     // fault that is none of the database's leaves the job at once, and the next run finds the attempt open. A commit that had happened
-    // and only its answer was lost is not recovered by the tries: the save's outbox row is still in the context and meets its stored self
-    // each time, so the exception leaves the job after the fifth; nothing is lost, the next run finds the invoice issued (pinned as it is).
+    // and only its answer was lost is found by the next try, which ends the job as done (16 Dec 2026; before, the save's outbox row, still in
+    // the context, met its stored self at every try and the exception left the job after the fifth); the next run finds the invoice issued.
     private async Task<World> SubmitSaveRetries()
     {
         var w = await SubmitWorld("TRENDYOL", Unsent("n", 4));
@@ -480,8 +480,8 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         await w.SubmitAsync("a-fault-that-is-not-the-database-s", "n3", new() { Submits = [Issued(3)], FailSaves = { [3] = () => new NotSupportedException("golden: not a database fault") } }, expectThrow: true);
         await w.SubmitAsync("the-next-run-finds-the-attempt-open", "n3", Answers(Issued(3)), correlation: "a-fault-that-is-not-the-database-s");
         var lost = new SubmitPorts { Submits = [Issued(4)], LoseCommitOfSave = 3 };
-        await w.SubmitAsync("the-commit-had-happened", "n4", lost, expectThrow: true);
-        Waited(lost, 3, 1, 2, 4, 8);
+        await w.SubmitAsync("the-commit-had-happened", "n4", lost);
+        Waited(lost, 3, 1);
         await w.SubmitAsync("the-next-run-finds-it-issued", "n4", Answers(Issued(4)), correlation: "the-commit-had-happened");
         return w;
     }

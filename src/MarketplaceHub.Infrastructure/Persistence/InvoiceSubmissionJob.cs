@@ -518,6 +518,10 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
                     await entry.ReloadAsync(CancellationToken.None);
                     if (entry.State == EntityState.Detached) return false;
                     var stored = string.Equals(invoice.ExternalReference, submitted.ExternalReference, StringComparison.Ordinal);
+                    // The commit had happened: the save's outbox event is stored with the invoice, and its key would refuse it at every try.
+                    if (stored)
+                        foreach (var announced in db.ChangeTracker.Entries<IntegrationOutboxEvent>().Where(x => x.State == EntityState.Added).ToList())
+                            announced.State = EntityState.Detached;
                     if (!stored && invoice.Status is (InvoiceStatus.Submitting or InvoiceStatus.UnknownResult) && string.IsNullOrWhiteSpace(invoice.ExternalReference))
                     {
                         ApplySubmissionSuccess(invoice, submitted, started);

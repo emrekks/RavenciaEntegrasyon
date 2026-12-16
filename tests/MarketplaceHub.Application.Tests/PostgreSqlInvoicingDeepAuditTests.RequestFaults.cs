@@ -181,6 +181,40 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
     }
 
+    // The save of the issued invoice was committed but its confirmation was lost. Everything is stored, so the next try must find that and
+    // end: it tried to write the save's outbox event a second time, all five tries failed on its key (some fifteen seconds) and the owner
+    // read a temporary error. Lost before the commit: the next try stores everything. Either way one event tells of the change.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ASaveOfTheIssuedInvoiceWhoseConfirmationIsLost_EndsAtTheNextTry_WithOneEvent(bool committed)
+    {
+        var (seed, jobId) = await SeedSubmitAsync($"lost-{(committed ? "after" : "before")}");
+        try
+        {
+            var (uuid, number) = (InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D"), NextInvoiceNumber());
+            var provider = IssuingProvider(uuid, number);
+            var saves = 0;
+            void LoseTheFirst(string sql)
+            {
+                if (provider.SubmitCalls > 0 && sql.Contains("UPDATE billing.invoice_submission_attempts", StringComparison.Ordinal) && ++saves == 1) throw ConnectionLost();
+            }
+            var outcome = await RequestRunAsync(seed, jobId, provider, committed ? new CommandHook { AfterCommit = LoseTheFirst } : new CommandHook { Before = command => LoseTheFirst(command.CommandText) }, CancellationToken.None);
+
+            Assert.Equal((true, 1), (saves > 0, provider.SubmitCalls));
+            Assert.Null(outcome!.ErrorCode);
+            Assert.Contains(number, outcome.Message, StringComparison.Ordinal);
+            await AssertStoredAsync(seed, jobId, JobStatus.Succeeded, InvoiceStatus.Submitted, uuid, number, "SUCCEEDED", "after-submit");
+            await using var db = fixture.CreateContext();
+            var version = (await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).Version;
+            Assert.Single(await db.IntegrationOutboxEvents.AsNoTracking().Where(item => item.AggregateType == "Invoice" && item.AggregateId == seed.Invoice.Id && item.AggregateVersion == version).ToListAsync());
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     private static bool InsertsAttempt(DbCommand command) => command.CommandText.Contains("INSERT INTO billing.invoice_submission_attempts", StringComparison.Ordinal);
 
     // The first command of the job's end: the lease service reads the job by its id (the lookups of other jobs never read the lease).
@@ -215,15 +249,25 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
     }
 
-    // A look at every command of the context before it runs, and after it ran (its rows are stored then).
-    private sealed class CommandHook : DbCommandInterceptor
+    // A look at every command of the context before it runs, and at the last one of a transaction once that has committed (what fails
+    // then is only the confirmation: everything is stored).
+    private sealed class CommandHook : DbCommandInterceptor, IDbTransactionInterceptor
     {
+        private string? last;
         public Action<DbCommand>? Before { get; init; }
+        public Action<string>? AfterCommit { get; init; }
 
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
             Before?.Invoke(command);
+            last = command.CommandText;
             return new(result);
+        }
+
+        public Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (last is not null) AfterCommit?.Invoke(last);
+            return Task.CompletedTask;
         }
 
         public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
