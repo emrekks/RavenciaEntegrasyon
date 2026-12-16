@@ -3,7 +3,9 @@ import { useMediaQuery } from '../../shared/hooks/useMediaQuery'
 import './product-lines.css'
 
 // Many products in one row of the order / return table (owner, 5 Dec 2026): desktop shows every product line at full
-// height and the row grows with them, no inner scroll. A phone card shows three and "N ürün daha" opens the rest.
+// height and the row grows with them, no inner scroll. A phone card of İadeler shows three and "N ürün daha" opens the
+// rest. Siparişler shows every product at every width (owner, 16 Dec 2026: "kaldır, hepsi gözüksün") and asks for
+// `all`: no limit, nothing hidden, no button.
 export const PHONE_LINES = 3
 
 export type ProductLinesView = {
@@ -15,8 +17,9 @@ export type ProductLinesView = {
   toggleExpanded: () => void
 }
 
-export function useProductLines(total: number): ProductLinesView {
-  const phone = useMediaQuery('(max-width: 760px)')
+export function useProductLines(total: number, { all = false }: { all?: boolean } = {}): ProductLinesView {
+  const narrow = useMediaQuery('(max-width: 760px)')
+  const phone = narrow && !all
   const [expanded, setExpanded] = useState(false)
   return {
     limit: phone && !expanded ? PHONE_LINES : total,

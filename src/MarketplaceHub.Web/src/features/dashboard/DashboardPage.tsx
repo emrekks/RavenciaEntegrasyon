@@ -11,6 +11,7 @@ import { UiIcon } from '../../shared/components/UiIcon'
 import { dashboardOperationalLinks, dayCancellationsLink } from '../../shared/dashboard-operational-links'
 import { pendingOrdersQuery } from '../../shared/order-navigation-count'
 import { RrIcon, RrLogo } from '../../shared/ui/rr-components'
+import { viewportBottomEdge } from '../../shared/viewport-clamp'
 import './dashboard-sade.css'
 import { formatIstanbul, istanbulDateKey } from '../../shared/format-date'
 import { formatMoney } from '../../shared/format-money'
@@ -62,14 +63,15 @@ function niceStep(max: number) {
 
 // The breakdown list is measured before it is placed: shown invisibly first, then put under the card, above it when
 // the screen has no room below, and against the card's right edge when it would run off the screen's right side. Done on
-// every hover or focus, so the very first opening already sits on the right side, fully visible.
+// every hover or focus, so the very first opening already sits on the right side, fully visible; and when a touch screen's
+// mark opens it (there the closed list cannot be measured). Room below ends at a phone's bottom dock.
 function placeBreakdown(card: HTMLElement) {
   const tip = card.querySelector<HTMLElement>(':scope > .rr-bd')
   if (!tip) return
   tip.style.cssText = 'display:grid;visibility:hidden'
   const { width, height } = tip.getBoundingClientRect()
   const box = card.getBoundingClientRect()
-  const below = innerHeight - box.bottom - 14
+  const below = viewportBottomEdge() - box.bottom - 14
   tip.style.cssText = !width ? '' : `${height > below && box.top > below ? 'top:auto;bottom:calc(100% + 6px);' : ''}${box.left + width > innerWidth - 8 ? 'left:auto;right:0' : ''}`
 }
 
@@ -77,8 +79,8 @@ const placeTip = (event: { currentTarget: HTMLElement }) => placeBreakdown(event
 const placeOnHover = { onMouseEnter: placeTip, onFocus: placeTip }
 
 // One breakdown per store, shown when the card is hovered.
-function Breakdown({ rows }: { rows: BreakdownRow[] }) {
-  return rows.length ? <div className="rr-tip rr-bd" role="tooltip">{rows.map(row => <div className={`rr-bd-r${row.total ? ' rr-bd-total' : ''}`} key={row.key}>{row.code ? <RrLogo code={row.code} /> : <i aria-hidden="true" />}<span>{row.name}</span><b className="rr-num">{row.value}</b></div>)}</div> : null
+function Breakdown({ rows, id }: { rows: BreakdownRow[]; id?: string }) {
+  return rows.length ? <div id={id} className="rr-tip rr-bd" role="tooltip">{rows.map(row => <div className={`rr-bd-r${row.total ? ' rr-bd-total' : ''}`} key={row.key}>{row.code ? <RrLogo code={row.code} /> : <i aria-hidden="true" />}<span>{row.name}</span><b className="rr-num">{row.value}</b></div>)}</div> : null
 }
 
 // Daily revenue: area and line for this period, dashed line for the previous one. The day tooltip follows the
@@ -178,10 +180,14 @@ export function DashboardPage() {
   const [breakdownOpen, setBreakdownOpen] = useState<string | null>(null)
   useEffect(() => {
     if (!breakdownOpen) return
+    const card = document.querySelector<HTMLElement>('.rr-opcard.rr-bd-open')
+    if (card) placeBreakdown(card)
     const close = (event: Event) => { if (!(event.target instanceof Element && event.target.closest('.rr-op-q'))) setBreakdownOpen(null) }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setBreakdownOpen(null) }
     document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', escape)
     window.addEventListener('scroll', close, { passive: true })
-    return () => { document.removeEventListener('pointerdown', close); window.removeEventListener('scroll', close) }
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape); window.removeEventListener('scroll', close) }
   }, [breakdownOpen])
   // The Yeniden Gönderim card: the same query and the same figure as the Siparişler page's card (resends not handed to the carrier,
   // hand-added ones included; an old typed count is not added since 23 Nov 2026).
@@ -331,8 +337,8 @@ export function DashboardPage() {
       const breakdownRows = Array.isArray(byConnection) ? byConnection : breakdown(byConnection)
       const toggleBreakdown = (event: ReactMouseEvent | ReactKeyboardEvent) => { event.preventDefault(); event.stopPropagation(); setBreakdownOpen(open => open === kind ? null : kind) }
       // On touch screens the card's "?" shows which stores the figure comes from, without opening the card's list.
-      const mark = breakdownRows.length ? <span className="rr-op-q" role="button" tabIndex={0} aria-label={`${label}: mağazalara göre`} aria-expanded={breakdownOpen === kind} onClick={toggleBreakdown} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') toggleBreakdown(event) }}><UiIcon name="alert" size={14} /></span> : null
-      const body = <><CardBackgroundIcon name={kind} tone={tone && value ? tone : undefined} /><span className="rr-op-t"><small>{label}{mark}</small><strong className={value == null ? 'rr-num rr-op-empty' : 'rr-num'}>{value == null ? '—' : count(value)}{value != null && detail && <span className="rr-op-x">{detail}</span>}</strong></span><RrIcon name="arrowR" /><Breakdown rows={breakdownRows} /></>
+      const mark = breakdownRows.length ? <span className="rr-op-q" role="button" tabIndex={0} aria-label={`${label}: mağazalara göre`} aria-controls={`rr-bd-${kind}`} aria-expanded={breakdownOpen === kind} onClick={toggleBreakdown} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') toggleBreakdown(event) }}><UiIcon name="alert" size={14} /></span> : null
+      const body = <><CardBackgroundIcon name={kind} tone={tone && value ? tone : undefined} /><span className="rr-op-t"><small>{label}{mark}</small><strong className={value == null ? 'rr-num rr-op-empty' : 'rr-num'}>{value == null ? '—' : count(value)}{value != null && detail && <span className="rr-op-x">{detail}</span>}</strong></span><RrIcon name="arrowR" /><Breakdown rows={breakdownRows} id={`rr-bd-${kind}`} /></>
       // The İptal card is red when it counts any, but its pulsing dot only marks orders cancelled in part.
       const className = `rr-opcard${tone && value ? ` rr-${tone}` : ''}${kind === 'packageX' && !partialCancels ? ' rr-nodot' : ''}${breakdownOpen === kind ? ' rr-bd-open' : ''}`
       // A narrow four-column grid leaves the second figure out (dashboard-sade.css); Faturalar keeps both under the pointer.
@@ -351,14 +357,14 @@ export function DashboardPage() {
       ] : []),
       ] : []
       const toggle = (event: ReactMouseEvent | ReactKeyboardEvent) => { event.preventDefault(); event.stopPropagation(); setBreakdownOpen(open => open === 'payout' ? null : 'payout') }
-      const mark = rows.length ? <span className="rr-op-q" role="button" tabIndex={0} aria-label={`${label}: pazaryerlerine göre`} aria-expanded={breakdownOpen === 'payout'} onClick={toggle} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') toggle(event) }}><UiIcon name="alert" size={14} /></span> : null
+      const mark = rows.length ? <span className="rr-op-q" role="button" tabIndex={0} aria-label={`${label}: pazaryerlerine göre`} aria-controls="rr-bd-payout" aria-expanded={breakdownOpen === 'payout'} onClick={toggle} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') toggle(event) }}><UiIcon name="alert" size={14} /></span> : null
       const note = payout.state === 'none' ? 'Bekleyen Hakediş Yok' : payout.state === 'unread' ? 'Hakediş Kayıtları Okunmadı' : null
       return <Link key="payout" className={`rr-opcard rr-op-payout${breakdownOpen === 'payout' ? ' rr-bd-open' : ''}`} to="/reports?view=payouts" {...placeOnHover}>
         <CardBackgroundIcon name="wallet" /><span className="rr-op-t"><small>{label}{mark}</small>
           {payout.state === 'known'
             ? <strong className="rr-num">{formatTl(payout.amount)}<span className="rr-op-x"><span className="rr-op-day" data-short={payoutDayShort(payout.day)}><span>{payoutDayText(payout.day)}</span></span>{payout.payers.length > 0 && <>{' '}<span className="rr-op-sep" aria-hidden="true">|</span>{' '}<span className="rr-op-mp">{payout.payers.map(code => <RrLogo key={code} code={code} />)}{payout.payers.length === 1 ? <span className="rr-op-mp-n">{platformName(payout.payers[0])}</span> : <span className="rr-op-mp-n">{payout.payers.length} Pazaryeri</span>}</span></>}</span></strong>
             : <strong className="rr-num rr-op-empty">—{note && <span className="rr-op-x">{note}</span>}</strong>}
-        </span><RrIcon name="arrowR" /><Breakdown rows={rows} />
+        </span><RrIcon name="arrowR" /><Breakdown rows={rows} id="rr-bd-payout" />
       </Link>
     })()}</div></section>
     <section className="rr-panel rr-pf" style={selected ? { ['--pf-accent' as string]: platformColor(selected.platformCode, 0) } : undefined}>

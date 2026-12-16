@@ -294,5 +294,60 @@ export function moreContracts(distribution) {
         { name: 'açık pencerede çubuk gizlenmez', css: '.rv-dock-layer[data-layer] { visibility: visible !important; pointer-events: auto !important; }', on: ['402'], expect: /açık pencere varken alt çubuk/ },
       ],
     },
+    {
+      id: 'dashboard-touch-breakdown',
+      note: 'Genel Bakış operasyon kartlarının adının yanındaki işaret (yalnız dokunmatik ekranda çizilir): dokununca kartın mağaza dökümü kartın altında açılır ve ekranın içinde kalır, kartın bağlantısı açılmaz; işarete yeniden ya da başka bir yere dokununca kapanır; dokunma alanı en az 36x36 px; açılmayan kartların dökümü gizli kalır (sahip, 16 Ara 2026: "i çalışmıyor mobilde". Dokunmatik ekranda bütün dökümleri gizleyen display: none !important kuralı açık kartınkini de gizliyordu)',
+      states: [
+        { name: '375', path: '/dashboard', width: 375, height: 812, touch: true, ready: '.rr-opgrid .rr-op-q' },
+        { name: '820', path: '/dashboard', width: 820, height: 1180, touch: true, ready: '.rr-opgrid .rr-op-q' },
+      ],
+      async measure(page) {
+        const found = []
+        await page.waitForTimeout(600)
+        const read = () => page.evaluate(() => {
+          const mark = document.querySelector('.rr-opgrid .rr-op-q')
+          const card = mark.closest('.rr-opcard')
+          const shown = tip => { const style = getComputedStyle(tip); const box = tip.getBoundingClientRect(); return style.display !== 'none' && style.visibility === 'visible' && Number(style.opacity) > 0.99 && box.width > 0 && box.height > 0 }
+          const tip = card.querySelector(':scope > .rr-tip.rr-bd')
+          const box = tip.getBoundingClientRect()
+          const own = card.getBoundingClientRect()
+          const centre = mark.getBoundingClientRect()
+          const x = centre.left + centre.width / 2, y = centre.top + centre.height / 2
+          const hit = [[-17, 0], [17, 0], [0, -17], [0, 17], [-17, -17], [17, 17]].every(([dx, dy]) => document.elementFromPoint(x + dx, y + dy)?.closest('.rr-op-q') === mark)
+          return { path: location.pathname, expanded: mark.getAttribute('aria-expanded'), shown: shown(tip), display: getComputedStyle(tip).display, left: box.left, right: box.right, top: box.top, bottom: box.bottom, cardBottom: own.bottom, cardTop: own.top, width: innerWidth, height: innerHeight, x, y, hit, mark: [centre.width, centre.height],
+            others: [...document.querySelectorAll('.rr-opcard > .rr-tip')].filter(item => item !== tip && shown(item)).length }
+        })
+        const before = await read()
+        if (before.shown) found.push('döküm dokunmadan açık')
+        if (!before.hit) found.push(`işaretin dokunma alanı 36x36 px değil (işaret ${before.mark.map(value => value.toFixed(0)).join('x')} px; merkezden 17 px ötede işaret bulunmuyor)`)
+        await page.touchscreen.tap(before.x, before.y)
+        await page.waitForTimeout(400)
+        const open = await read()
+        if (open.path !== '/dashboard') found.push(`işarete dokununca kartın bağlantısı açılıyor (${open.path})`)
+        if (!open.shown || open.expanded !== 'true') found.push(`işarete dokununca döküm açılmıyor (display ${open.display}, aria-expanded ${open.expanded})`)
+        else {
+          if (open.left < 0 || open.right > open.width + 0.5 || open.top < 0 || open.bottom > open.height + 0.5) found.push(`açık döküm ekranın dışına taşıyor (sol ${open.left.toFixed(0)}, sağ ${open.right.toFixed(0)}, üst ${open.top.toFixed(0)}, alt ${open.bottom.toFixed(0)}; ekran ${open.width}x${open.height})`)
+          if (open.top < open.cardBottom - 0.5 && open.bottom > open.cardTop + 0.5) found.push('açık döküm kendi kartının üstünü örtüyor')
+        }
+        if (open.others) found.push(`başka ${open.others} kartın dökümü de görünüyor`)
+        await page.touchscreen.tap(open.x, open.y)
+        await page.waitForTimeout(400)
+        const again = await read()
+        if (again.shown || again.expanded !== 'false') found.push('işarete yeniden dokununca döküm kapanmıyor')
+        await page.touchscreen.tap(again.x, again.y)
+        await page.waitForTimeout(400)
+        await page.touchscreen.tap(again.width / 2, 30)
+        await page.waitForTimeout(400)
+        const outside = await read()
+        if (outside.shown || outside.expanded !== 'false') found.push('başka bir yere dokununca döküm kapanmıyor')
+        if (outside.path !== '/dashboard') found.push(`dökümü kapatan dokunuş başka sayfa açıyor (${outside.path})`)
+        return { found, data: null }
+      },
+      seeded: [
+        { name: 'dokunmatik ekranda açık kartın dökümü de gizlenir (16 Ara 2026 öncesi kural)', css: '@media (hover: none) { .app-shell.stitch-shell main .rr-opcard .rr-tip { display: none !important; } }', on: ['375', '820'], expect: /döküm açılmıyor/ },
+        { name: 'işaretin görünmez dokunma alanı kalkar', css: '.rr-op-q::before { display: none !important; }', on: ['375', '820'], expect: /dokunma alanı 36x36 px değil/ },
+        { name: 'döküm sağdan taşar', css: '.rr-opgrid > .rr-opcard > .rr-tip.rr-bd { left: 300px !important; right: auto !important; }', on: ['375'], expect: /ekranın dışına taşıyor/ },
+      ],
+    },
   ]
 }

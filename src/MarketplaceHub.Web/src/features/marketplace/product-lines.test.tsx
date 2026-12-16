@@ -7,15 +7,15 @@ let container: HTMLDivElement
 let root: Root
 let originalMatchMedia: typeof window.matchMedia
 
-function Harness({ total }: { total: number }) {
-  const view = useProductLines(total)
+function Harness({ total, all }: { total: number; all?: boolean }) {
+  const view = useProductLines(total, { all })
   return <div>
     <div className="rr-plines">{Array.from({ length: view.limit }, (_, index) => <p key={index} className="line" />)}</div>
     {view.phone && view.hiddenOnPhone > 0 && <button type="button" id="more" onClick={view.toggleExpanded}>{view.expanded ? 'Daha Az Göster' : `${view.hiddenOnPhone} Ürün Daha`}</button>}
   </div>
 }
 
-async function show(total: number, phone: boolean) {
+async function show(total: number, phone: boolean, all = false) {
   window.matchMedia = (
     (query: string) => (
       {
@@ -31,7 +31,7 @@ async function show(total: number, phone: boolean) {
     )
   ) as unknown as typeof window.matchMedia
   root = createRoot(container)
-  await act(async () => { root.render(<Harness total={total} />) })
+  await act(async () => { root.render(<Harness total={total} all={all} />) })
 }
 
 beforeEach(() => {
@@ -70,5 +70,10 @@ describe('useProductLines', () => {
     await show(3, true)
     expect(container.querySelector('#more')).toBeNull()
     expect(container.querySelectorAll('.line')).toHaveLength(3)
+  })
+  it('draws every product on a phone card too when asked for all of them (Siparişler), with no button', async () => {
+    await show(12, true, true)
+    expect(container.querySelectorAll('.line')).toHaveLength(12)
+    expect(container.querySelector('#more')).toBeNull()
   })
 })
