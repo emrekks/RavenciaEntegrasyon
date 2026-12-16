@@ -692,7 +692,16 @@ html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > 
 /* The model's size chart: ticked and locked, it goes last with every variant by itself. */
 @layer features {
   .app-shell.stitch-shell main .variant-media-picker-grid > .variant-media-option.is-automatic { cursor: default; }
-  .variant-media-option-note { display: block; min-width: 0; overflow: hidden; color: var(--rv-color-primary); font-size: var(--rv-font-size-xs); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .variant-media-option-note { position: absolute; right: 6px; bottom: 6px; left: 6px; display: block; min-width: 0; overflow: hidden; padding: 3px 6px; color: var(--rv-color-primary); background: color-mix(in srgb, var(--rv-color-surface-raised) 92%, transparent);
+    border-radius: var(--rv-radius-sm); font-size: var(--rv-font-size-xs); font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+/* The 12 px scrollbar (design-system.css) sits inside the grid's right padding, so the cards end where the fields above end:
+   the gutter is always reserved and takes its share of the padding. Touch screens scroll with an overlay bar: no gutter, plain padding. */
+@layer features {
+  @media (hover: hover) and (pointer: fine) {
+    .variant-media-picker-modal .variant-media-picker-grid { padding-right: calc(var(--rv-space-6) - 12px); scrollbar-gutter: stable; }
+  }
 }
 
 @layer features {

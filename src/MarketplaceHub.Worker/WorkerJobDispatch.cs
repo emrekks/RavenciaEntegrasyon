@@ -9,9 +9,6 @@ namespace MarketplaceHub.Worker;
 // (class split W2). LeasedJobRunner.ExecuteLeasedJobAsync calls it directly.
 internal static class WorkerJobDispatch
 {
-    private static readonly string[] ConnectionFaultMessages =
-        ["connection is not open", "connection was closed", "connection is broken", "connection has been closed", "transient failure", "while reading from stream", "exception while connecting"];
-
     // Which runner takes a job type (one place, tested over every known type in WorkerJobRouteTests); null: none.
     internal enum JobRoute { Import, FactoryReset, ProductMedia, Marketplace, Invoicing }
 
@@ -92,13 +89,7 @@ internal static class WorkerJobDispatch
     private static string Describe(Exception exception) => $"{exception.GetType().Name}: {exception.Message.ReplaceLineEndings(" ")}";
 
     // An InvalidOperationException caused by the database connection or by shutdown, not by the job's data.
-    internal static bool IsInfrastructureFault(InvalidOperationException exception)
-    {
-        if (exception is ObjectDisposedException || string.Equals(exception.Source, "Npgsql", StringComparison.Ordinal)) return true;
-        for (Exception? inner = exception.InnerException; inner is not null; inner = inner.InnerException)
-            if (inner is NpgsqlException or IOException or System.Net.Sockets.SocketException or TimeoutException or ObjectDisposedException) return true;
-        return ConnectionFaultMessages.Any(text => exception.Message.Contains(text, StringComparison.OrdinalIgnoreCase));
-    }
+    internal static bool IsInfrastructureFault(InvalidOperationException exception) => MarketplaceHub.Infrastructure.Jobs.InfrastructureFault.Is(exception);
 
     private static PostgresException? DataConstraintViolation(Exception exception)
     {
