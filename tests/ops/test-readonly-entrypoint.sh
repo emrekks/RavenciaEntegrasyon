@@ -37,6 +37,9 @@ case "$1" in
     ;;
   logs) cat "$STUB_DIR/log.${*: -1}" 2>/dev/null || { echo "Error: No such container: ${*: -1}"; } ;;
   inspect) shift; shift; shift; printf 'img:%s\n' "$@" ;;
+  exec)
+    # printenv POSTGRES_DB answers the database name; psql keeps what it was handed on stdin.
+    if [[ "$*" == *printenv* ]]; then echo marketplacehub; else cat > "$STUB_DIR/psql-in"; fi ;;
   *) echo "unexpected docker $*" >&2; exit 1 ;;
 esac
 EOF
@@ -143,5 +146,43 @@ assert_eq "2" "$status" "a bad since is refused"
 status=0
 run restart api >/dev/null 2>&1 || status=$?
 assert_eq "2" "$status" "an unknown request is refused"
+
+
+# The sql request's second layer (the database role ravencia_ro is the boundary): the statement checks must hold for a
+# request of any size. The side-effect check used to be `printf "$body" | grep -q` under pipefail: with a body larger
+# than the pipe (64 KiB) grep left at its first match, printf died writing the rest, the pipeline counted as "no match"
+# and the statement went on to psql.
+echo "-- sql: the statement checks"
+sql_request() { rm -f "$STUB_DIR/psql-in"; reset; status=0; out="$(run sql 2>&1)" || status=$?; }
+# Lines of blanks: grep reads line by line, so only a match followed by further lines lets it leave early.
+padding() { head -c "$(( $1 * 1024 ))" /dev/zero | tr '\0' ' ' | fold -w 63; }
+sql_request <<<"SELECT 1;"
+assert_eq "0" "$status" "a SELECT is accepted ($out)"
+assert_eq $'BEGIN READ ONLY;\nSELECT 1;\n;\nROLLBACK;' "$(cat "$STUB_DIR/psql-in")" "and reaches psql inside BEGIN READ ONLY ... ROLLBACK"
+assert_contains "$(calls)" "default_transaction_read_only=on" "on a read-only session"
+assert_contains "$(calls)" "psql -U ravencia_ro" "as the read-only role"
+sql_request <<<"UPDATE t SET a = 1;"
+assert_eq "2" "$status" "a statement that is not a read is refused"
+assert_no_dir "$STUB_DIR/psql-in" "and never reaches psql"
+sql_request <<<"SELECT pg_terminate_backend(1);"
+assert_eq "2" "$status" "a function with side effects is refused"
+assert_contains "$out" "server functions with side effects are not allowed" "with the reason"
+assert_no_dir "$STUB_DIR/psql-in" "and never reaches psql"
+for kib in 60 66 100 300 1000; do
+  for round in 1 2 3; do
+    sql_request < <(printf 'SELECT pg_terminate_backend(1)\n'; padding "$kib"; printf ';\n')
+    if [[ "$status" == 2 && "$out" == *"server functions with side effects are not allowed"* && ! -e "$STUB_DIR/psql-in" ]]; then
+      pass "refused at the start of a $kib KiB request (round $round)"
+    else
+      fail "refused at the start of a $kib KiB request (round $round; exit $status, psql reached: $([[ -e "$STUB_DIR/psql-in" ]] && echo yes || echo no))"
+    fi
+  done
+  sql_request < <(printf 'SELECT 1\n'; padding "$kib"; printf ', set_config(%s, %s, false);\n' "'a.b'" "'c'")
+  assert_eq "2" "$status" "and at the end of a $kib KiB request"
+  assert_no_dir "$STUB_DIR/psql-in" "which never reaches psql"
+done
+sql_request < <(printf 'SELECT 1\n'; padding 1000; printf ';\n')
+assert_eq "0" "$status" "a harmless 1000 KiB request is still accepted (${out:0:200})"
+assert_contains "$(head -c 40 "$STUB_DIR/psql-in")" "BEGIN READ ONLY;" "and still runs read-only"
 
 finish "read-only entrypoint"
