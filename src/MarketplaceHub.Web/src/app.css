@@ -16,4 +16,4 @@
 @import './styles/info-hover.css';
 @import './styles/cargo-logos.css' layer(features);
 
-/* The cascade layer order is declared once, in styles/layer-order.css, the first import of main.tsx. */
+/* The cascade layer order is declared in styles/layer-order.css, the first import of main.tsx, and in index.html. */
