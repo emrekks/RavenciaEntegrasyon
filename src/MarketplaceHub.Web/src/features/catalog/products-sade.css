@@ -233,7 +233,7 @@
   .rr-vt-tot[data-counted="true"] { border-radius: 0 7px 7px 0; }
   .rr-vtab tr:has(> th > .rr-vt-r[data-counted="true"]) > td.rr-none { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--rr-ok) 22%, transparent); }
   .rr-vt-n:focus-visible, .rr-vt-r:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; }
-  @media (max-width: 760px) { .rr-vt-n, .rr-vt-r, .rr-vt-tot { margin-block: -7px; padding-block: 7px; } .rr-vt-n, .rr-vt-tot { margin-inline: 0; padding-inline: 0; } .rr-vt-r { margin-inline: 0 -4px; padding-inline: 4px; max-width: 112px; } .rr-vtab .rr-vt-sum { box-shadow: -1px 0 0 var(--rv-color-border); } }
+  @media (max-width: 760px) { .rr-vt-n, .rr-vt-r, .rr-vt-tot { margin-block: -7px; padding-block: 7px; } .rr-vt-n { margin-inline: 0; padding-inline: 0; } .rr-vt-tot, .rr-vtab th.rr-vt-sum > span { margin-inline: 0; padding-inline: 0 6px; } .rr-vt-r { margin-inline: 0 -4px; padding-inline: 4px; max-width: 112px; } .rr-vtab .rr-vt-sum { box-shadow: -1px 0 0 var(--rv-color-border); } }
   @media (hover: none) { .rr-vt-n, .rr-vt-r, .rr-vt-tot { padding-block: 0; line-height: 36px; } .rr-vt-n { min-width: 36px; } }
 }
 /* low-stock popup: closed model cards two to a row, colours that open on their own */
