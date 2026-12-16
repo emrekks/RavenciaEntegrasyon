@@ -297,7 +297,8 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
         if (state?.Status == "REVOKED" && await InvoiceAdjustmentTracking.DroppedLinkAsync(db, invoice, cancellationToken) is var link and not DroppedLink.Due)
             throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode, link == DroppedLink.Off
                 ? "Siparişin tüm ürünleri iade ya da iptal edildi; pazaryerinden kalkan fatura linki yeniden gönderilmedi. Kesilmiş faturanın e-Arşiv iptali gerekli."
-                : "Siparişin durumu incelemede ya da bir iadesinin durumu okunamıyor; pazaryerinden kalkan fatura linki, durum netleşene kadar gönderilmedi."));
+                : "Siparişin durumu incelemede ya da bir iadesinin durumu okunamıyor; pazaryerinden kalkan fatura linki, durum netleşene kadar gönderilmedi. "
+                    + "Siparişin ve iadenin durumunu pazaryeri panelinden kontrol edin; durum netleşince link kendiliğinden gider."));
         if (oneTimeAuthorization is not null
             && !await oneTimeAuthority.IsValidOneTimeInvoiceDeliveryAsync(tenantId, jobConnectionId, invoice, package, order?.OrderNumber, oneTimeAuthorization, state, cancellationToken))
             return false;

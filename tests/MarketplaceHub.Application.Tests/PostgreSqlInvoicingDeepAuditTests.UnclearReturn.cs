@@ -180,21 +180,96 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
     }
 
-    // The same from a read of the package alone (Trendyol's invoice check), which stores no status: the order's own read decides.
-    [PostgreSqlFact]
-    public async Task APackageReadThatCallsThePackageCancelled_SendsNoLink()
+    // The same from a read of the package alone (Trendyol's invoice check), which stores no status: the order's own read decides. Returned, and
+    // UnDeliveredAndReturned (the parcel came back to the seller), are the same as cancelled here.
+    [PostgreSqlTheory]
+    [InlineData("Cancelled")]
+    [InlineData("Returned")]
+    [InlineData("UnDeliveredAndReturned")]
+    public async Task APackageReadThatCallsThePackageCancelledOrReturned_SendsNoLink(string packageStatus)
     {
-        var seed = NewDeliveredSeed("cancel-package-read", InvoiceStatus.Completed);
+        var seed = NewDeliveredSeed($"cancel-package-read-{packageStatus}", InvoiceStatus.Completed);
         await SeedDeliveredOrderAsync(seed, returnedA: false, returnedB: false);
+        try
+        {
+            await ReadPackageAloneAsync(seed, packageStatus);
+            Assert.Equal((0, (InvoiceStatus.Completed, (string?)null)), (await RunQueuedDeliveriesAsync(seed), await InvoiceStateAsync(seed)));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
+    // A PARTIAL return is not that: its package is still Delivered and the sale stands, so the link the marketplace dropped goes out again
+    // (owner, 5 Nov 2026). This pins the other side of the Returned rule above.
+    [PostgreSqlFact]
+    public async Task APackageReadOfAPartialReturn_StillSendsTheLink()
+    {
+        var seed = NewDeliveredSeed("partial-package-read", InvoiceStatus.Completed);
+        await SeedDeliveredOrderAsync(seed, returnedA: true, returnedB: false);
+        try
+        {
+            await ReadPackageAloneAsync(seed, "Delivered");
+            Assert.Equal((1, (InvoiceStatus.Completed, (string?)null)), (await RunQueuedDeliveriesAsync(seed), await InvoiceStateAsync(seed)));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
+    private async Task ReadPackageAloneAsync(Seed seed, string packageStatus)
+    {
+        await using var db = fixture.CreateContext();
+        var service = new OrderIngestionService(db, new IssueRecorder(db), new SyncCursorStore(db), fixture.TimeProvider, NewBillingService(db, OpenWrites), new JobRunContext());
+        await service.MergeMarketplaceInvoiceState(await db.ShipmentPackages.SingleAsync(package => package.Id == seed.Package.Id), RemoteWithoutTheInvoice(seed, packageStatus).Packages[0], CancellationToken.None, "reconciliation");
+        await db.SaveChangesAsync();
+    }
+
+    // What the panel can read of the claims of one order (InvoiceSaleMeasure.Clear). The return of line A is accepted in every shape (and of line B
+    // unless said otherwise); the shape then changes one claim or line. Clear false: what the order says cannot be read, so nothing moves.
+    [PostgreSqlTheory]
+    [InlineData("other-claim-unreadable", false)]
+    [InlineData("claim-unknown-no-lines", false)]
+    [InlineData("claim-unknown-known-line-word", false)]
+    [InlineData("stored-line-with-open-quantity-notice", true)]
+    [InlineData("exchange-in-unknown-word", true)]
+    [InlineData("issue-created-raw", true)]
+    [InlineData("partial-pending-open", true)]
+    public async Task TheClaimsOfAnOrder_AreReadClearOnlyWhenEveryReturnCanBeRead(string shape, bool clear)
+    {
+        var seed = NewDeliveredSeed($"claim-shape-{shape}", InvoiceStatus.Completed);
+        await SeedDeliveredOrderAsync(seed, returnedA: true, returnedB: shape != "stored-line-with-open-quantity-notice");
         try
         {
             await using (var db = fixture.CreateContext())
             {
-                var service = new OrderIngestionService(db, new IssueRecorder(db), new SyncCursorStore(db), fixture.TimeProvider, NewBillingService(db, OpenWrites), new JobRunContext());
-                await service.MergeMarketplaceInvoiceState(await db.ShipmentPackages.SingleAsync(package => package.Id == seed.Package.Id), RemoteWithoutTheInvoice(seed, "Cancelled").Packages[0], CancellationToken.None, "reconciliation");
+                var claim = await db.ReturnClaims.SingleAsync(x => x.TenantId == seed.Tenant.Id);
+                var lines = await db.ReturnLines.Where(x => x.TenantId == seed.Tenant.Id).ToListAsync();
+                switch (shape)
+                {
+                    case "other-claim-unreadable":
+                        AddApprovedReturn(db, seed, (await db.OrderLines.FirstAsync(x => x.OrderId == seed.Order.Id), 1m));
+                        await db.SaveChangesAsync();
+                        await db.ReturnLines.Where(x => x.TenantId == seed.Tenant.Id && x.ClaimId != claim.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.RawStatus, "RefundInProgress"));
+                        break;
+                    // The claim itself reads Unknown: with no line, and with a line word the panel does know.
+                    case "claim-unknown-no-lines": db.ReturnLines.RemoveRange(lines); claim.Status = ReturnClaimStatus.Unknown; claim.RawStatus = "X"; break;
+                    case "claim-unknown-known-line-word": foreach (var line in lines) line.RawStatus = "WaitingInAction"; claim.Status = ReturnClaimStatus.Unknown; claim.RawStatus = "X"; break;
+                    // The quantity notice of a line that is stored is not a missing line.
+                    case "stored-line-with-open-quantity-notice":
+                        db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, DedupeKey = ReturnIngestionService.ReturnLineQuantityIssueKey(claim.ConnectionId, claim.ExternalClaimId, lines[0].ExternalLineId), Code = "RETURN_LINE_QUANTITY_UNKNOWN", Summary = "x", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 });
+                        break;
+                    case "exchange-in-unknown-word": foreach (var line in lines) line.RawStatus = "ExchangeShipped"; claim.ResolvedWith = "CHANGE"; break;
+                    case "issue-created-raw": foreach (var line in lines) line.RawStatus = "Rejected"; claim.Status = ReturnClaimStatus.Rejected; claim.RawStatus = "ISSUE_CREATED"; break;
+                    case "partial-pending-open": foreach (var line in lines) line.RawStatus = null; claim.Status = ReturnClaimStatus.ActionRequired; claim.RawStatus = "PARTIAL_LINE_DECISION_PENDING"; break;
+                }
                 await db.SaveChangesAsync();
             }
-            Assert.Equal((0, (InvoiceStatus.Completed, (string?)null)), (await RunQueuedDeliveriesAsync(seed), await InvoiceStateAsync(seed)));
+            await using var check = fixture.CreateContext();
+            var sale = await InvoiceSaleMeasure.ReadAsync(check, await check.Invoices.SingleAsync(x => x.Id == seed.Invoice.Id), CancellationToken.None);
+            Assert.Equal(clear, sale.Clear);
         }
         finally
         {
