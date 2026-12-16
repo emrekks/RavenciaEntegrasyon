@@ -15,10 +15,11 @@ import { formatPackageLabel } from '../../../../shared/package-label'
 import { Connection, Order, OrderLine, displayOrderNumber, orderDisplayShipment, productLineQuantity, returnDateText } from '../../shared'
 import { queryKeys } from '../../../../shared/api/query-keys'
 import { type IntegrationFeedbackHandler, customerDisplayName } from './order-page-helpers'
+import { formFieldText, notPersonalField } from '../../../../shared/not-personal-field'
 
 // An optional package field left empty is sent as null, so Hepsiburada's request leaves it out.
-function optionalText(value: FormDataEntryValue | null) {
-  return typeof value === 'string' && value.trim() ? value.trim() : null
+function optionalText(value: string | null) {
+  return value?.trim() || null
 }
 
 export function HepsiburadaPackageCreateModal({ item, onClose, onCreated }: { item: Order; onClose: () => void; onCreated: (packageNumber: string) => void }) {
@@ -34,7 +35,8 @@ export function HepsiburadaPackageCreateModal({ item, onClose, onCreated }: { it
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!selectedCount || saving) return
-    const data = new FormData(event.currentTarget)
+    const form = event.currentTarget
+    const data = new FormData(form)
     // Read in Turkish (shared/form-numbers.ts): "1.250" desi is 1250, never 1.25; "1e3" or "2,5" packages are refused.
     const deci = readFormMeasure(data.get('deci'), 'Desi', { min: 0, max: 10000 })
     const parcels = readFormCount(data.get('parcelQuantity'), 'Paket Adedi', { min: 1, max: 100 })
@@ -43,14 +45,14 @@ export function HepsiburadaPackageCreateModal({ item, onClose, onCreated }: { it
     setSaving(true)
     setError('')
     const body = JSON.stringify({
-      barcode: optionalText(data.get('barcode')),
-      cargoCompany: optionalText(data.get('cargoCompany')),
-      carrier: optionalText(data.get('carrier')),
-      creationReason: optionalText(data.get('creationReason')),
+      barcode: optionalText(formFieldText(form, 'barcode')),
+      cargoCompany: optionalText(formFieldText(form, 'cargoCompany')),
+      carrier: optionalText(formFieldText(form, 'carrier')),
+      creationReason: optionalText(formFieldText(form, 'creationReason')),
       deci: deci.value,
       parcelQuantity: parcels.value,
-      shippingAddressLabel: optionalText(data.get('shippingAddressLabel')),
-      shippingModel: optionalText(data.get('shippingModel')),
+      shippingAddressLabel: optionalText(formFieldText(form, 'shippingAddressLabel')),
+      shippingModel: optionalText(formFieldText(form, 'shippingModel')),
       lineItems,
     })
     try {
@@ -175,13 +177,10 @@ export function HepsiburadaPackageCreateModal({ item, onClose, onCreated }: { it
             <input className={
               `rr-in${type === 'number' ? ' rr-num' : ''}`
             }
-              name={
-              name as string
-            }
               type="text"
               autoComplete="off"
               {
-              ...(type === 'number' ? { inputMode: name === 'deci' ? 'decimal' as const : 'numeric' as const, defaultValue: 1 } : { maxLength: max as number })
+              ...(type === 'number' ? { name: name as string, inputMode: name === 'deci' ? 'decimal' as const : 'numeric' as const, defaultValue: 1 } : { ...notPersonalField, 'data-field': name as string, maxLength: max as number })
             }
               required={
               type === 'number'

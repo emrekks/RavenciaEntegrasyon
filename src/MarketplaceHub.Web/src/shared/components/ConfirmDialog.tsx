@@ -2,6 +2,7 @@ import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } 
 import { createPortal } from 'react-dom'
 import { Button, Modal } from './DesignSystem'
 import './prompt-dialog.css'
+import { notPersonalField } from '../not-personal-field'
 
 // The panel's own confirmation and short-answer windows, in place of the browser's confirm() and prompt(): they follow
 // the theme, trap focus, close on Escape and can say plainly what will happen. They open on the page body: asked from
@@ -60,7 +61,7 @@ function PromptForm({ options, onDone }: { options: PromptOptions; onDone: (valu
   </>}>
     <form ref={formRef} className="rv-prompt-form" onSubmit={submit} noValidate>
       <label className="rv-field" htmlFor={inputId}><span>{options.label}</span>
-        <input id={
+        <input {...notPersonalField} id={
           inputId
         }
           type={

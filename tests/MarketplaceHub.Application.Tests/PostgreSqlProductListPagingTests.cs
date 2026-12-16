@@ -679,6 +679,30 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
         var summary = await service.ProductSummaryAsync(tenantId, CancellationToken.None);
         Assert.Equal(low.Length, summary.LowStockCount);
         Assert.Equal(JsonSerializer.Serialize(await service.ProductSummaryInMemoryAsync(tenantId, CancellationToken.None)), JsonSerializer.Serialize(summary));
+
+        // The summary reads the stock once, as one grouped join of the variants and their MAIN stock rows: it was a sum per card
+        // and another per variant (live 16 Dec 2026: 1 015 + 3 268 sub-queries a summary). Four reads in all: the cards, the
+        // stock, the variants of the stocked models and the platform names.
+        var capture = new SummaryCommands();
+        await using var counted = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(capture).Options);
+        var countedSummary = await Service(counted, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System)).ProductSummaryAsync(tenantId, CancellationToken.None);
+        Assert.Equal(JsonSerializer.Serialize(summary), JsonSerializer.Serialize(countedSummary));
+        var stockRead = Assert.Single(capture.Commands, command => command.Contains("inventory_items", StringComparison.Ordinal));
+        Assert.Contains("INNER JOIN", stockRead, StringComparison.Ordinal);
+        Assert.Contains("GROUP BY", stockRead, StringComparison.Ordinal);
+        Assert.Equal(4, capture.Commands.Count);
+    }
+
+    private sealed class SummaryCommands : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public List<string> Commands { get; } = [];
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            Commands.Add(command.CommandText);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
     }
 
     private sealed class RecordingLogger : ILogger<CatalogService>

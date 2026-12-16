@@ -3,13 +3,14 @@ import type { ApiAnswer } from '../../shared/api/api-answer'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../shared/api'
-import { TitleHint, UiIcon } from '../../shared/components'
+import { TitleHint, UiIcon, SearchInput } from '../../shared/components'
 import { PanelSelect } from '../../shared/PanelSelect'
 import { filterValueCandidates } from '../catalog/value-mapping-suggestions'
 import { productFieldLabel } from './product-field-sources'
 import { dative } from '../../shared/job-outcome'
 import './attribute-defaults-panel.css'
 import { queryKeys } from '../../shared/api/query-keys'
+import { notPersonalField } from '../../shared/not-personal-field'
 
 type RemoteAttribute = { externalId: string; name: string; isActive: boolean; isRequired?: boolean | null; allowsCustomValue?: boolean | null }
 export type AttributeDefault = { externalAttributeId: string; attributeName: string; externalValueId: string | null; valueName: string | null; customValue: string | null; sourceField?: string | null; version: number }
@@ -152,11 +153,11 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
           </label>
           {selected && freeText && <label>
             <span>Gönderilecek Değer</span>
-            <input value={customValue} maxLength={320} placeholder="Değeri yazın" onChange={event => setCustomValue(event.target.value)} />
+            <input {...notPersonalField} value={customValue} maxLength={320} placeholder="Değeri yazın" onChange={event => setCustomValue(event.target.value)} />
           </label>}
           {selected && !freeText && <label>
             <span>{platformLabel} Değeri</span>
-            <input type="search" value={search} placeholder={`${platformLabel} değerlerinde ara`} onChange={event => setSearch(event.target.value)} />
+            <SearchInput nativeClear value={search} placeholder={`${platformLabel} değerlerinde ara`} onChange={event => setSearch(event.target.value)} />
           </label>}
         </div>
         {selected && !freeText && (values.isLoading ? <p className="attribute-defaults-state">Değer listesi yükleniyor…</p>

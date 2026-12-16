@@ -12,6 +12,7 @@ import { reauthBody } from '../user-management'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { useServerDraft } from '../../../shared/hooks/useServerDraft'
 import { formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar, SettingsSwitch, mfaErrorMessage, ReauthFields } from '../settings-ui'
+import { notPersonalField } from '../../../shared/not-personal-field'
 
 // Sistem Ayarları › Google Drive Yedeği (offsite-backup.ts, OffsiteBackupEndpoints): the worker sends the newest verified
 // backup set, encrypted to the owner's age PUBLIC key, to the owner's Google Drive twice a day. The owner's own Google OAuth
@@ -216,7 +217,7 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
           <button type="button" aria-pressed={draft.folderMode === 'NAME'} className={draft.folderMode === 'NAME' ? 'is-on' : undefined} onClick={() => update({ folderMode: 'NAME', folderValue: saved.folderMode === 'NAME' ? saved.folderValue : offsiteBackupDefaultFolder })}>Uygulama Klasörü</button>
           <button type="button" aria-pressed={draft.folderMode === 'ID'} className={draft.folderMode === 'ID' ? 'is-on' : undefined} onClick={() => update({ folderMode: 'ID', folderValue: saved.folderMode === 'ID' ? saved.folderValue : saved.folderId ?? '' })}>Klasör ID’si</button>
         </div>
-        <input className="ss-in" autoComplete="off" spellCheck={false} aria-label={draft.folderMode === 'NAME' ? 'Klasör Adı' : 'Klasör ID’si'} value={draft.folderValue} maxLength={draft.folderMode === 'NAME' ? 80 : 200} placeholder={draft.folderMode === 'NAME' ? offsiteBackupDefaultFolder : '1AbC…'} onChange={event => update({ folderValue: event.target.value })} />
+        <input {...notPersonalField} className="ss-in" spellCheck={false} aria-label={draft.folderMode === 'NAME' ? 'Klasör Adı' : 'Klasör ID’si'} value={draft.folderValue} maxLength={draft.folderMode === 'NAME' ? 80 : 200} placeholder={draft.folderMode === 'NAME' ? offsiteBackupDefaultFolder : '1AbC…'} onChange={event => update({ folderValue: event.target.value })} />
       </div>
     </div>
     <div className="ss-pair">

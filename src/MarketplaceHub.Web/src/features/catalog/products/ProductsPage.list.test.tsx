@@ -301,3 +301,39 @@ describe('ProductsPage on the slim list answer', () => {
     expect(nextPageRequests()).toEqual(['/products?limit=20&after=cursor-2'])
   })
 })
+
+describe('ProductsPage search on a touch keyboard', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  // Without the next page's read-ahead.
+  const searches = () => requested.filter(path => path.startsWith('/products?') && path.includes('search=') && !path.includes('after='))
+  async function typed(touch: boolean) {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: touch && query === '(pointer: coarse)', media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+    await render()
+    const field = container.querySelector<HTMLInputElement>('input[aria-label="Ürün ara"]')!
+    act(() => field.focus())
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'saç örgü')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => { field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+    return field
+  }
+
+  it('the search key asks for the results at once, once, and puts the keyboard away', async () => {
+    const field = await typed(true)
+    expect(searches()).toHaveLength(1)
+    expect(document.activeElement).not.toBe(field)
+    // The typing pause (250 ms) ends later with the same text: no second request.
+    await settleWhileBusy(busyClient, 1, 320)
+    expect(searches()).toHaveLength(1)
+    expect(field.value).toBe('saç örgü')
+  })
+
+  it('on a desktop Enter waits for the typing pause as before and keeps the focus', async () => {
+    const field = await typed(false)
+    expect(searches()).toHaveLength(0)
+    expect(document.activeElement).toBe(field)
+    await settleWhileBusy(busyClient, 1, 320)
+    expect(searches()).toHaveLength(1)
+  })
+})

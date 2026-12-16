@@ -5,6 +5,7 @@ import { ModelCodeHolderNotice } from '../model-code-holder'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { EditorFieldError, automaticCodeHelp, variantCodesReadOnlyTitle, RequiredLabel } from './EditorBits'
 import type { EditorContext } from './editor-context'
+import { notPersonalField } from '../../../shared/not-personal-field'
 
 export function EditorBasicsSection({ editor }: { editor: EditorContext }) {
   const {
@@ -36,7 +37,7 @@ export function EditorBasicsSection({ editor }: { editor: EditorContext }) {
         <div className="product-step-grid product-basics-grid">
           <label className="product-title-field">
             <RequiredLabel>Ürün Adı</RequiredLabel>
-            <input value={form.title} aria-invalid={fieldErrors.title || requiredFieldInvalid('title') ? true : undefined} onChange={event => updateField('title', event.target.value)} required maxLength={320} />
+            <input {...notPersonalField} value={form.title} aria-invalid={fieldErrors.title || requiredFieldInvalid('title') ? true : undefined} onChange={event => updateField('title', event.target.value)} required maxLength={320} />
             <EditorFieldError message={requiredError('title') ?? fieldErrors.title} />
           </label>
           <label htmlFor="product-editor-status">Satış Durumu<PanelSelect id="product-editor-status"

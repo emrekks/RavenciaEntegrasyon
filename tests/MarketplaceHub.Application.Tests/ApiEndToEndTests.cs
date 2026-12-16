@@ -29,6 +29,9 @@ public class ApiTestHost(string connectionString) : WebApplicationFactory<Sessio
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "marketplacehub-api-tests", Guid.NewGuid().ToString("N"));
 
+    // The API's background loops a test host does not start (TenantFilterShadowHostPostgreSqlTests runs their reads by hand).
+    internal static readonly Type?[] BackgroundLoopsLeftOut = [typeof(OperationsRealtimeBroadcaster), typeof(ApiIdempotencyRetentionService), typeof(MarketplaceHub.Api.Operations.PurgedFileRetentionService)];
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -42,9 +45,7 @@ public class ApiTestHost(string connectionString) : WebApplicationFactory<Sessio
         builder.ConfigureTestServices(services =>
         {
             // Background loops are not part of the request pipeline under test.
-            foreach (var hosted in services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService)
-                && (descriptor.ImplementationType == typeof(OperationsRealtimeBroadcaster) || descriptor.ImplementationType == typeof(ApiIdempotencyRetentionService)
-                    || descriptor.ImplementationType == typeof(MarketplaceHub.Api.Operations.PurgedFileRetentionService))).ToList())
+            foreach (var hosted in services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService) && BackgroundLoopsLeftOut.Contains(descriptor.ImplementationType)).ToList())
                 services.Remove(hosted);
             services.AddTransient<IStartupFilter, ClientAddressStartupFilter>();
             // Every host observes with the one process-wide tenant filter shadow, so EF keeps one internal service provider for them (ARC-011 F1).

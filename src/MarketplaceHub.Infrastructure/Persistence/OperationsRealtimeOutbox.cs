@@ -27,19 +27,19 @@ public sealed class OperationsRealtimeOutbox(AppDbContext db)
             .Take(250)
             .ToListAsync(cancellationToken);
 
-    public Task MarkPublishedAsync(Guid[] ids, DateTimeOffset now, CancellationToken cancellationToken) =>
-        db.IntegrationOutboxEvents.Where(x => ids.Contains(x.Id)).ExecuteUpdateAsync(update => update
+    public Task MarkPublishedAsync(Guid tenantId, Guid[] ids, DateTimeOffset now, CancellationToken cancellationToken) =>
+        db.IntegrationOutboxEvents.Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).ExecuteUpdateAsync(update => update
             .SetProperty(x => x.PublishedAt, now)
             .SetProperty(x => x.DispatchAttempts, x => x.DispatchAttempts + 1)
             .SetProperty(x => x.LastDispatchError, (string?)null), cancellationToken);
 
     // A tenant's batch that failed: nothing half-written for it may ride along with the next save, so the context is
     // cleared first; then each event counts the attempt and waits its backoff.
-    public async Task RecordFailureAsync(Guid[] ids, DateTimeOffset now, Exception exception, CancellationToken cancellationToken)
+    public async Task RecordFailureAsync(Guid tenantId, Guid[] ids, DateTimeOffset now, Exception exception, CancellationToken cancellationToken)
     {
         db.ChangeTracker.Clear();
         var safeError = exception.Message.Length > 512 ? exception.Message[..512] : exception.Message;
-        var events = await db.IntegrationOutboxEvents.Where(x => ids.Contains(x.Id)).ToListAsync(cancellationToken);
+        var events = await db.IntegrationOutboxEvents.Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).ToListAsync(cancellationToken);
         foreach (var item in events)
         {
             item.DispatchAttempts++;

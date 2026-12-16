@@ -3,7 +3,7 @@ import { memo, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, 
 import { useQuery } from '@tanstack/react-query'
 import { loadAllPages } from '../../../shared/api'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { TitleHint } from '../../../shared/components'
+import { TitleHint, SearchInput } from '../../../shared/components'
 import { EmptyState } from '../../../shared/components/EmptyState'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal, RrThumb } from '../../../shared/ui/rr-components'
@@ -314,7 +314,7 @@ export function LowStockDetailsModal({ products: lowProducts, loading: lowLoadin
           { position: 'relative' }
         }>
           <RrIcon name="search" style={{ position: 'absolute', left: 11, top: 10, color: 'var(--rr-subtle)' }} />
-          <input className="rr-in" style={{ paddingLeft: 34 }} value={search} onChange={event => setSearch(event.target.value)} placeholder="Model kodu, ürün veya renk ara" aria-label="Stok eksiklerinde ara" />
+          <SearchInput className="rr-in" style={{ paddingLeft: 34 }} value={search} onChange={event => setSearch(event.target.value)} placeholder="Model kodu, ürün veya renk ara" aria-label="Stok eksiklerinde ara" />
         </span>
         <PanelSelect ariaLabel="Kategori" value={categoryFilter} onChange={setCategoryFilter} width={220} options={[{ value: '', label: 'Tüm Kategoriler' }, ...categoryOptions.map(category => ({ value: category, label: category }))]} />
         <PanelSelect ariaLabel="Sıralama"

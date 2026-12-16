@@ -1,5 +1,6 @@
 // 5 Ürün Seçenekleri: the option groups and their values, Varyantları Oluştur, and (6) the variant groups.
-import { TitleHint, UiIcon } from '../../../shared/components'
+import { TitleHint, UiIcon, SearchInput } from '../../../shared/components'
+import { closeTouchKeyboard } from '../../../shared/focus'
 import { filterAttributeOptionValues, optionValueToAdd } from '../attribute-value-search'
 import { OptionValueAddButton } from './OptionValueAddButton'
 import { OptionValueChips, sortOptionValues } from './OptionValueChips'
@@ -41,9 +42,9 @@ export function EditorOptionsSection({ editor }: { editor: EditorContext }) {
                 {expanded && <div id={`option-values-${item.attributeId}`} className="attribute-builder-values">
                 {item.attribute.values.length ? (
                   <>
-                  <input
+                  <SearchInput
                     className="attribute-builder-value-search"
-                    type="search"
+                    nativeClear
                     aria-label={`${item.attribute.name} değerlerinde ara`}
                     placeholder={`${item.attribute.name} değerlerinde ara…`}
                     value={valueQuery}
@@ -54,6 +55,7 @@ export function EditorOptionsSection({ editor }: { editor: EditorContext }) {
                       event.preventDefault()
                       const newValue = optionValueToAdd(item.attribute.name, item.attribute.values, valueQuery)
                       if (newValue) void addOptionValue(item, newValue)
+                      else closeTouchKeyboard(event.currentTarget)
                     }}
                   />
                   <OptionValueAddButton attributeName={item.attribute.name} values={item.attribute.values} query={valueQuery} adding={addingOptionValueFor === item.attributeId} onAdd={newValue => void addOptionValue(item, newValue)} />

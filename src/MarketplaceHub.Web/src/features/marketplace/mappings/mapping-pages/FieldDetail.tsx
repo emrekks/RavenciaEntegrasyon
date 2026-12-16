@@ -1,7 +1,7 @@
 import { memo, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../../shared/api'
-import { ErrorBox } from '../../../../shared/components'
+import { ErrorBox, SearchInput } from '../../../../shared/components'
 import { ValuePicker, pickerOptions, type PickerOption } from '../ValuePicker'
 import { valueListQuery, valueMappingsQuery } from '../value-field-queries'
 import { failedLocalIds, groupSavedSelections, rebaseSelections, selectionsDiffer, withoutFailedRow, type FailedValuePair } from '../value-drafts'
@@ -305,7 +305,7 @@ function ValueTableSkeleton({ platformLabel, footerHint, onNext }: { platformLab
     <div className="cm-vtools" aria-hidden="true">
       <div className="cm-vtools-title"><h5>Değer Eşlemeleri</h5><span>… / …</span></div>
       <div className="cm-vtools-actions">
-        <input className="cm-search" type="search" placeholder="Değer ara" disabled tabIndex={-1} />
+        <SearchInput className="cm-search" nativeClear placeholder="Değer ara" disabled tabIndex={-1} />
         <button type="button" className="secondary cm-toggle" disabled tabIndex={-1}>Yalnızca Eksikler</button>
         <button type="button" className="secondary" disabled tabIndex={-1}>Birebir Eşle</button>
       </div>
@@ -486,7 +486,7 @@ function FieldValueTable({
     <div className="cm-vtools">
       <div className="cm-vtools-title"><h5>Değer Eşlemeleri</h5><span>{doneCount} / {localValues.length}</span></div>
       <div className="cm-vtools-actions">
-        <input className="cm-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Değer ara" aria-label="Panel değeri ara" />
+        <SearchInput className="cm-search" nativeClear value={search} onChange={event => setSearch(event.target.value)} placeholder="Değer ara" aria-label="Panel değeri ara" />
         <button type="button" className={`secondary cm-toggle${onlyMissing ? ' is-on' : ''}`} aria-pressed={onlyMissing} onClick={() => setOnlyMissing(value => !value)}>Yalnızca Eksikler</button>
         <button type="button" className="secondary" onClick={matchSameNames}>Birebir Eşle</button>
       </div>

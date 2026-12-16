@@ -15,6 +15,7 @@ import {
 import type { ValueChange } from './price-stock-send-log'
 import { ExcelExportButton, JobListPager, jobListPageSize } from './job-list-paging'
 import './job-changes.css'
+import { SearchInput } from '../../shared/components/SearchInput'
 
 // İş detayı › Gidenler ve Değişenler: the lines a price/stock job sent (old → new, the marketplace's answer) or the
 // variants a product import changed in the panel. Display only: it sends nothing and changes no setting.
@@ -142,7 +143,7 @@ export function JobChanges({ jobId, jobType, onOpenJob }: { jobId: string; jobTy
     </>}
     <label className="jc-search">
       <span className="sr-only">Satırlarda ara</span>
-      <input value={
+      <SearchInput value={
         searchText
       }
         maxLength={

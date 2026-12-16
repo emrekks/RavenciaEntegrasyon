@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { RrModal } from '../../../shared/ui/rr-components'
 import { PanelSelect } from '../../../shared/PanelSelect'
+import { notPersonalField } from '../../../shared/not-personal-field'
 
 export type VariantOptionEditField = {
   name: string
@@ -52,7 +53,7 @@ export function VariantOptionEditDialog({ label, fields, sameValueCount, onClose
             options={
             [...(field.values.some(value => value.value === field.value) ? [] : [{ value: field.value, label: field.value }]), ...field.values.map(value => ({ value: value.value, label: value.value }))]
           } />
-          : <input className="rr-in" value={draft[field.name] ?? ''} onChange={event => setDraft(current => ({ ...current, [field.name]: event.target.value }))} />}</label>
+          : <input {...notPersonalField} className="rr-in" value={draft[field.name] ?? ''} onChange={event => setDraft(current => ({ ...current, [field.name]: event.target.value }))} />}</label>
       </div>)}
     </div>
     <label className="variant-option-edit-switch">

@@ -5,3 +5,10 @@
 export function focusOnMount(element: HTMLElement | null) {
   element?.focus({ preventScroll: true })
 }
+
+export const onTouchScreen = () => window.matchMedia?.('(pointer: coarse)').matches ?? false
+
+/** On a touch screen puts the keyboard away (the field loses focus) so what lies under it is seen; nothing on a desktop. */
+export function closeTouchKeyboard(field: HTMLElement) {
+  if (onTouchScreen()) field.blur()
+}

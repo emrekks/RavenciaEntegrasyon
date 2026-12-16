@@ -12,6 +12,8 @@ import { RrIcon } from '../../../shared/ui/rr-components'
 import { TagAssignPartialError, assignProductTags, createProductTag, nextTagState, tagChanges, tagDisplayName, tagNameKey, tagNameProblem, tagSearchKey, tagPartialMessage, tagStates, type TagState } from './product-tag-edits'
 import { compareTagNames, loadProductTags, tagListKey, type TagCard } from './product-tags'
 import './product-tags-pop.css'
+import { SearchInput } from '../../../shared/components/SearchInput'
+import { closeTouchKeyboard } from '../../../shared/focus'
 
 export type TagAssignPopoverProps = {
   /** The catalog records the change reaches (each stands for its whole model). */
@@ -74,6 +76,7 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
     event.preventDefault()
     if (exact) { setStates(current => new Map(current).set(exact.id, 'on')); setSearch('') }
     else if (typed && !busy) void createTyped()
+    else closeTouchKeyboard(event.currentTarget)
   }
 
   async function apply() {
@@ -101,7 +104,7 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
   return <div className={embedded ? 'ptag-pop ptag-in' : 'rr-pop ptag-pop'} role={embedded ? undefined : 'dialog'} aria-label={embedded ? undefined : 'Etiketler'} data-testid="ptag-pop">
     <div className="ptag-search">
       <RrIcon name="search" />
-      <input ref={input} className="rr-in" style={{ paddingLeft: 32 }} aria-label="Etiket ara veya yeni etiket yaz" placeholder="Etiket ara veya yeni etiket yaz" maxLength={60} value={search} disabled={busy}
+      <SearchInput ref={input} className="rr-in" style={{ paddingLeft: 32 }} aria-label="Etiket ara veya yeni etiket yaz" placeholder="Etiket ara veya yeni etiket yaz" maxLength={60} value={search} disabled={busy}
         onChange={event => { setSearch(event.target.value); setProblem(null) }} onKeyDown={onKey} />
     </div>
     <div className="ptag-list" role="group" aria-label="Etiketler">
