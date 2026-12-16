@@ -112,6 +112,46 @@ public sealed class SaleStatusRequestPostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.Contains("1 model zaten satışa açık", nothing.Error.Message);
     }
 
+    // The product carries every card of its model code there: a colour the panel keeps as a draft and a card of the same code under
+    // another brand open with it too, so the window counts them and the request is kept on them.
+    [PostgreSqlFact]
+    public async Task OnPttAvmTheWindowCountsEveryCardTheProductCarries()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var cards = await store.AddModelAsync("MZ036", ["Siyah"], "77", Off);
+        var draft = await store.AddModelAsync("MZ036", ["Gri"], null, Off, status: ProductStatus.Draft);
+        var otherBrand = await store.AddModelAsync("MZ036", ["Kahve"], null, Off, brand: await store.AddBrandAsync("Baska"));
+        await store.AddModelAsync("MZ036", ["Turuncu"], "78", Off, brand: await store.AddBrandAsync("Ucuncu"), productCode: "MZ036-X");
+
+        var preview = await store.PreviewAsync([cards[0].Id]);
+        // The other brand's card names no number of its own: it goes by the product kept under its code, and both chosen are one request.
+        var byCode = await store.PreviewAsync([otherBrand[0].Id]);
+        var both = await store.PreviewAsync([otherBrand[0].Id, cards[0].Id]);
+        var queued = await store.AskAsync([cards[0].Id], close: false);
+
+        Assert.Equal(new SaleStatusDirection(1, 1, 6, 2, 0, 0, 0, null), preview.Open);
+        Assert.Equal(preview.Open, byCode.Open);
+        Assert.Equal(new SaleStatusDirection(2, 2, 6, 1, 0, 0, 0, null), both.Open);
+        Assert.Equal(cards.Concat(draft).Concat(otherBrand).Select(card => card.Id).Order(), Assert.Single((await store.PayloadAsync(queued.Value)).Units!).ProductIds);
+    }
+
+    // One colour may be a PTT AVM product of its own, kept under its variant's barcode: its number says nothing about the model's
+    // other colours, so pressing one of those never opens it.
+    [PostgreSqlFact]
+    public async Task OnPttAvmAColourIsNeverOpenedByAnotherProductsNumber()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var cards = await store.AddModelAsync("KENE01", ["Siyah", "Mavi"], "77", Off, productCode: "KENE01-S");
+
+        var preview = await store.PreviewAsync([cards[1].Id]);
+        var other = await store.AskAsync([cards[1].Id], close: false);
+        var own = await store.AskAsync([cards[0].Id], close: false, "click-2");
+
+        Assert.Equal((0, 1), (preview.Open.Models, preview.Open.BlockedModels));
+        Assert.Equal("SALE_STATUS_NOTHING_TO_CHANGE", other.Error?.Code);
+        Assert.Equal([cards[0].Id], Assert.Single((await store.PayloadAsync(own.Value)).Units!).ProductIds);
+    }
+
     // A double press answers with the job it queued, another press for the same product with the job on its way; the opposite is a new one.
     [PostgreSqlFact]
     public async Task ADuplicateClickQueuesOneJob()

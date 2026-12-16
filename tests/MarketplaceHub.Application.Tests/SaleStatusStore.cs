@@ -55,15 +55,17 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
     }
 
     // A model's colour cards, two sizes each, linked to the store. number: the marketplace's product number, on the first card
-    // only (a PTT AVM product is linked to one of its cards). saleState: what the store's list said last night.
-    public async Task<List<Card>> AddModelAsync(string model, string[] colors, string? number, string? saleState, bool linked = true, ProductStatus status = ProductStatus.Active, string offerStatus = "ACTIVE")
+    // only (a PTT AVM product is linked to one of its cards). saleState: what the store's list said last night. productCode: the
+    // product's own barcode there when it is not the model code.
+    public async Task<List<Card>> AddModelAsync(string model, string[] colors, string? number, string? saleState, bool linked = true, ProductStatus status = ProductStatus.Active, string offerStatus = "ACTIVE",
+        Guid? brand = null, string? productCode = null)
     {
         var now = Time.Now;
         var added = new List<Card>();
         await using var db = fixture.CreateContext();
         foreach (var (color, index) in colors.Select((color, index) => (color, index)))
         {
-            var card = new Product { Id = Guid.CreateVersion7(), TenantId = TenantId, BrandId = brandId, Title = $"{model} {color}", Description = "Açıklama", Status = status, CreatedAt = now.AddMinutes(index), UpdatedAt = now, VatRate = 10m, VatInclusion = "INCLUDED" };
+            var card = new Product { Id = Guid.CreateVersion7(), TenantId = TenantId, BrandId = brand ?? brandId, Title = $"{model} {color}", Description = "Açıklama", Status = status, CreatedAt = now.AddMinutes(index), UpdatedAt = now, VatRate = 10m, VatInclusion = "INCLUDED" };
             db.Products.Add(card);
             var variants = new List<(Guid, string)>();
             foreach (var (size, order) in new[] { "M", "L" }.Select((size, order) => (size, order)))
@@ -119,13 +121,22 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
                 db.ChannelOffers.Add(offer);
             }
             if (linked && index == 0 && number is not null)
-                db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = TenantId, ConnectionId = Connection.Id, ProductId = card.Id, ExternalId = number, ExternalCode = model });
+                db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = TenantId, ConnectionId = Connection.Id, ProductId = card.Id, ExternalId = number, ExternalCode = productCode ?? model });
             added.Add(new(card.Id, model, color, variants));
         }
         await db.SaveChangesAsync();
         Cards.AddRange(added);
         if (number is not null) Port.Models[number] = (model, colors, saleState);
         return added;
+    }
+
+    public async Task<Guid> AddBrandAsync(string name)
+    {
+        var id = Guid.CreateVersion7();
+        await using var db = fixture.CreateContext();
+        db.Brands.Add(new Brand { Id = id, TenantId = TenantId, Name = name, NormalizedName = name.ToUpperInvariant(), IsActive = true, CreatedAt = Time.Now, UpdatedAt = Time.Now, Version = 1 });
+        await db.SaveChangesAsync();
+        return id;
     }
 
     public SaleStatusService Service(AppDbContext db, bool globalWrites = true) => new(db, Settings(globalWrites), Time);

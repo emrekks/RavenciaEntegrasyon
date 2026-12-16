@@ -105,19 +105,28 @@ internal sealed class SaleStatusScope(AppDbContext db)
     }
 
     // PTT AVM: the model's one product, by its number (UrunId): the card's own product link, else the one its colours share, else
-    // the model's link an import recorded. A card whose colours hang on several products and that names none is not guessed.
+    // the model's link an import recorded, else the product kept under its model code. Colours share a product only when it is kept
+    // under that code, as the price and stock send takes it (PriceInventoryComposer.PttAvmProductCodesAsync): one kept under another
+    // code is a single colour's own. A card whose colours hang on several products and that names none is not guessed.
     private async Task<Scope> FamilyScopeAsync(Guid tenantId, Guid connectionId, Selection selection, List<Link> links, HashSet<Guid> linked, HashSet<int> notLinked, CancellationToken cancellationToken)
     {
         var cardIds = selection.Models.SelectMany(model => model.Cards).Distinct().ToArray();
         var numbers = await db.MarketplaceProductLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && cardIds.Contains(x.ProductId))
             .ToDictionaryAsync(x => x.ProductId, x => (Id: x.ExternalId, Code: x.ExternalCode), cancellationToken);
+        // The products kept under the selected models' codes, whichever card names them (another brand's card of the same code).
+        var labels = selection.Models.Select(model => model.Label).Distinct().ToArray();
+        var byCode = (await db.MarketplaceProductLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ExternalCode != null && labels.Contains(x.ExternalCode))
+                .Select(x => new { x.ExternalId, x.ExternalCode }).ToListAsync(cancellationToken))
+            .GroupBy(x => x.ExternalCode!, StringComparer.Ordinal).Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => (Id: group.First().ExternalId, Code: (string?)group.Key), StringComparer.Ordinal);
         var withoutNumber = new HashSet<int>();
         var groups = new Dictionary<int, (string? Code, string Label, HashSet<int> Models, HashSet<Guid> Cards)>();
         foreach (var model in selection.Models.Where(model => !notLinked.Contains(model.Index)))
         {
             var own = model.Cards.Where(numbers.ContainsKey).Select(card => numbers[card]).DistinctBy(x => x.Id).ToList();
-            (string Id, string? Code)? shared = own.Count == 1 ? own[0]
-                : own.Count == 0 && await MarketplaceModelLinks.ForCardAsync(db, tenantId, connectionId, model.FamilyId, cancellationToken) is { } modelLink ? (modelLink.ExternalId, modelLink.ExternalCode)
+            var carriesModel = own.Count == 1 && (string.IsNullOrWhiteSpace(own[0].Code) || string.Equals(own[0].Code!.Trim(), model.Label, StringComparison.OrdinalIgnoreCase));
+            (string Id, string? Code)? shared = carriesModel ? own[0]
+                : own.Count <= 1 && await MarketplaceModelLinks.ForCardAsync(db, tenantId, connectionId, model.FamilyId, cancellationToken) is { } modelLink ? (modelLink.ExternalId, modelLink.ExternalCode)
+                : own.Count == 0 && byCode.TryGetValue(model.Label, out var named) ? named
                 : null;
             foreach (var card in model.Cards.Where(linked.Contains))
             {
@@ -149,20 +158,31 @@ internal sealed class SaleStatusScope(AppDbContext db)
         return new(targets, notLinked, withoutNumber);
     }
 
-    // One PTT AVM product may hold more than one panel model (MarketplaceModelLinks): their cards open and close with it too.
+    // The product's cards outside the selected models open and close with it too: another panel model an import recorded under it
+    // (MarketplaceModelLinks), and every other linked card of its model code (another brand's card, a colour kept as a draft), which
+    // the import links to it and the stock resend counts by the same code. A card linked to another product is never one.
     private async Task AddOtherModelsAsync(Guid tenantId, Guid connectionId, Guid[] loaded, Dictionary<int, (string? Code, string Label, HashSet<int> Models, HashSet<Guid> Cards)> groups,
         List<Link> links, CancellationToken cancellationToken)
     {
         var ids = groups.Keys.Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-        var others = await (from modelLink in db.MarketplaceModelLinks.AsNoTracking()
-                            join product in db.Products.AsNoTracking() on new { modelLink.TenantId, ModelId = (Guid?)modelLink.ModelId } equals new { product.TenantId, ModelId = product.FamilyId }
-                            where modelLink.TenantId == tenantId && modelLink.ConnectionId == connectionId && ids.Contains(modelLink.ExternalId) && !loaded.Contains(product.Id)
-                            select new { modelLink.ExternalId, product.Id }).ToListAsync(cancellationToken);
+        var idByCode = groups.Where(group => !string.IsNullOrWhiteSpace(group.Value.Code)).GroupBy(group => group.Value.Code!.Trim(), StringComparer.Ordinal)
+            .Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => group.First().Key, StringComparer.Ordinal);
+        var codes = idByCode.Keys.ToArray();
+        var sameCode = await db.ProductVariants.AsNoTracking()
+            .Where(variant => variant.TenantId == tenantId && variant.ModelCode != null && codes.Contains(variant.ModelCode.Trim()) && !loaded.Contains(variant.ProductId)
+                && !db.MarketplaceProductLinks.Any(own => own.TenantId == tenantId && own.ConnectionId == connectionId && own.ProductId == variant.ProductId && !ids.Contains(own.ExternalId)))
+            .Select(variant => new { Code = variant.ModelCode!.Trim(), variant.ProductId }).Distinct().ToListAsync(cancellationToken);
+        var recorded = await (from modelLink in db.MarketplaceModelLinks.AsNoTracking()
+                              join product in db.Products.AsNoTracking() on new { modelLink.TenantId, ModelId = (Guid?)modelLink.ModelId } equals new { product.TenantId, ModelId = product.FamilyId }
+                              where modelLink.TenantId == tenantId && modelLink.ConnectionId == connectionId && ids.Contains(modelLink.ExternalId) && !loaded.Contains(product.Id)
+                              select new { modelLink.ExternalId, product.Id }).ToListAsync(cancellationToken);
+        var others = recorded.Select(x => (Number: PttAvmSaleStatusRules.ProductId(x.ExternalId), Card: x.Id)).Concat(sameCode.Select(x => (Number: (int?)idByCode[x.Code], Card: x.ProductId))).Distinct().ToList();
         if (others.Count == 0) return;
-        var added = await LinksAsync(tenantId, connectionId, others.Select(x => x.Id).Distinct().ToArray(), cancellationToken);
+        var added = await LinksAsync(tenantId, connectionId, others.Select(x => x.Card).Distinct().ToArray(), cancellationToken);
         links.AddRange(added);
-        foreach (var other in others.Where(other => added.Any(link => link.CardId == other.Id)))
-            if (PttAvmSaleStatusRules.ProductId(other.ExternalId) is { } id && groups.TryGetValue(id, out var group)) group.Cards.Add(other.Id);
+        var linked = added.Select(link => link.CardId).ToHashSet();
+        foreach (var (number, card) in others)
+            if (number is { } id && linked.Contains(card) && groups.TryGetValue(id, out var group)) group.Cards.Add(card);
     }
 
     // The links that name a listing the marketplace holds: not one it no longer knows, nor one the owner took apart.
