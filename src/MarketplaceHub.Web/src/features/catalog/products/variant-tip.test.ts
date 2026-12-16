@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CLOSE_DELAY, SHUT_ATTR, closeVariantTip, openVariantTipAnchor, toggleVariantTipPin, variantTipBlur, variantTipFocus, variantTipPointerEnter, variantTipPointerLeave } from './variant-tip'
+import { CLOSE_DELAY, SHUT_ATTR, closeVariantTip, keepVariantTip, openVariantTipAnchor, toggleVariantTipPin, variantTipBlur, variantTipFocus, variantTipPointerEnter, variantTipPointerLeave } from './variant-tip'
 
 // jsdom has no popover API and no :focus-visible: the tips carry a fake one, and the focus-visible state is set by hand.
 const shown = new WeakSet<Element>()
@@ -10,10 +10,10 @@ let touch = false
 
 function row() {
   const td = document.createElement('td')
-  td.innerHTML = '<span class="rr-vhover" tabindex="0"><span class="rr-varcell">3 seçenek</span><span class="rr-tip rr-vtip"><table><tbody><tr><td>S</td></tr></tbody></table></span></span>'
+  td.innerHTML = '<span class="rr-vhover"><span class="rr-varcell" role="button" tabindex="0">3 seçenek</span><span class="rr-tip rr-vtip"><table><tbody><tr><td>S</td></tr></tbody></table></span></span>'
   document.body.append(td)
   const anchor = td.querySelector<HTMLElement>('.rr-vhover')!
-  return { anchor, tip: anchor.querySelector<HTMLElement>('.rr-vtip')!, isOpen: () => shown.has(anchor.querySelector('.rr-vtip')!) }
+  return { anchor, button: anchor.querySelector<HTMLElement>('.rr-varcell')!, tip: anchor.querySelector<HTMLElement>('.rr-vtip')!, isOpen: () => shown.has(anchor.querySelector('.rr-vtip')!) }
 }
 
 beforeEach(() => {
@@ -87,18 +87,18 @@ describe('variant stock table open and close', () => {
 
   it('does not open on a focus that is not Tab (a dialog giving focus back, the window coming to the front)', () => {
     const a = row()
-    focusVisible.add(a.anchor)
+    focusVisible.add(a.button)
     variantTipFocus(a.anchor)
     expect(a.isOpen()).toBe(false)
   })
 
   it('opens on Tab focus and closes on blur', () => {
     const a = row()
-    focusVisible.add(a.anchor)
+    focusVisible.add(a.button)
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
     variantTipFocus(a.anchor)
     expect(a.isOpen()).toBe(true)
-    focusVisible.delete(a.anchor)
+    focusVisible.delete(a.button)
     variantTipBlur(a.anchor)
     expect(a.isOpen()).toBe(false)
   })
@@ -134,7 +134,7 @@ describe('variant stock table open and close', () => {
     const a = row()
     variantTipPointerEnter(a.anchor)
     toggleVariantTipPin(a.anchor)
-    expect(a.anchor.getAttribute('aria-expanded')).toBe('true')
+    expect(a.button.getAttribute('aria-expanded')).toBe('true')
     variantTipPointerLeave(a.anchor)
     variantTipBlur(a.anchor)
     vi.advanceTimersByTime(CLOSE_DELAY * 4)
@@ -155,7 +155,7 @@ describe('variant stock table open and close', () => {
       expect(a.isOpen()).toBe(true)
       close()
       expect(a.isOpen()).toBe(false)
-      expect(a.anchor.getAttribute('aria-expanded')).toBe('false')
+      expect(a.button.getAttribute('aria-expanded')).toBe('false')
     }
   })
 
@@ -171,6 +171,19 @@ describe('variant stock table open and close', () => {
     variantTipPointerLeave(b.anchor)
     vi.advanceTimersByTime(CLOSE_DELAY * 4)
     expect(b.isOpen()).toBe(true)
+  })
+
+  it('is shown again when a refresh moved its row in the list (a moved element leaves the top layer)', () => {
+    const a = row()
+    toggleVariantTipPin(a.anchor)
+    keepVariantTip()
+    expect(a.isOpen()).toBe(true)
+    shown.delete(a.tip)
+    keepVariantTip()
+    expect(a.isOpen()).toBe(true)
+    closeVariantTip()
+    keepVariantTip()
+    expect(a.isOpen()).toBe(false)
   })
 
   it('leaves touch screens to touch-tips (tap to toggle)', () => {

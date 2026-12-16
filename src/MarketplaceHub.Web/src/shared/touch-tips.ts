@@ -46,6 +46,12 @@ export const touchTipFamilies: TipFamily[] = [
 ]
 
 export const OPEN_ATTR = 'data-touch-tip-open'
+// On an element tip that holds something a person put in it (the counted marks of a variant table): a scroll leaves it where it is and
+// a resize places it again, instead of closing it.
+export const HELD_ATTR = 'data-tip-held'
+// Sent to the host of an element tip when its tip closes.
+export const TIP_CLOSE_EVENT = 'rv-tip-close'
+const isHeld = (tip: HTMLElement) => tip.hasAttribute(HELD_ATTR)
 const EDGE = 12
 const GAP = 6
 const SCROLL_SLOP = 8
@@ -116,7 +122,8 @@ export function placeBeside(anchor: Box, width: number, height: number, prefer: 
   }
   const below = prefer === 'below' ? fitsBelow : !fitsAbove
   return {
-    top: below ? anchor.bottom + GAP : anchor.top - GAP - height,
+    // Kept inside the room when the anchor itself is outside it (a held tip whose card has scrolled away).
+    top: Math.max(top, Math.min(below ? anchor.bottom + GAP : anchor.top - GAP - height, bottom - height)),
     left,
     maxHeight: null as number | null,
     maxWidth: width > maxWidth ? maxWidth : null,
@@ -128,9 +135,12 @@ export function placeBeside(anchor: Box, width: number, height: number, prefer: 
 // of its anchor (or cut in height) when it runs past the bottom of the window or under the sticky top bar.
 export function fitTip(anchor: HTMLElement, tip: HTMLElement) {
   unfitTip(tip)
+  // Measured without transitions: with reduced motion every property has a .01ms one, so a place just written (or just taken back) read as
+  // the old one and the tip was put there.
+  tip.style.setProperty('transition-property', 'none')
   let rect = tip.getBoundingClientRect()
-  if (rect.width === 0 && rect.height === 0) return
-  const styled: string[] = []
+  if (rect.width === 0 && rect.height === 0) { tip.style.removeProperty('transition-property'); return }
+  const styled = ['transition-property']
   const set = (property: string, value: string) => { tip.style.setProperty(property, value); styled.push(property) }
   const width = window.innerWidth, height = viewportBottomEdge()
   if (rect.width > width - 2 * EDGE) { set('max-width', `${width - 2 * EDGE}px`); rect = tip.getBoundingClientRect() }
@@ -147,7 +157,7 @@ export function fitTip(anchor: HTMLElement, tip: HTMLElement) {
   }
   if (dx || dy) set('translate', `${Math.round(dx)}px ${Math.round(dy)}px`)
   liftTip(tip, set)
-  if (styled.length) tip.dataset.touchTipStyled = styled.join(' ')
+  tip.dataset.touchTipStyled = styled.join(' ')
 }
 
 // What the browser's popover styles (Canvas background, a medium border, padding, centred in the window) would change
@@ -201,6 +211,7 @@ export function closeTouchTip() {
   if (open.bubble) { tip.remove(); if (host.getAttribute('aria-describedby') === tip.id) host.removeAttribute('aria-describedby') }
   else unfitTip(tip)
   open = null
+  host.dispatchEvent(new Event(TIP_CLOSE_EVENT))
 }
 
 // Takes back what fitTip set on a tip.
@@ -212,6 +223,11 @@ export function unfitTip(tip: HTMLElement) {
   }
   for (const property of tip.dataset.touchTipStyled?.split(' ') ?? []) tip.style.removeProperty(property)
   delete tip.dataset.touchTipStyled
+}
+
+/** The open tip, shown again when its row was moved in the list (a refresh in another order): a moved element leaves the top layer by itself. */
+export function keepTouchTip() {
+  if (open && !open.bubble && open.tip.dataset.touchTipLifted !== undefined && !open.tip.matches(':popover-open')) fitTip(open.host, open.tip)
 }
 
 function openTouchTip(found: NonNullable<ReturnType<typeof familyOf>>) {
@@ -248,11 +264,14 @@ function onKeyDown(event: KeyboardEvent) {
 function onScroll(event: Event) {
   if (!open) return
   // Scrolling the open tip's own list keeps it open.
-  if (event.target instanceof Node && open.tip.contains(event.target)) return
+  if (isHeld(open.tip) || (event.target instanceof Node && open.tip.contains(event.target))) return
   closeTouchTip()
 }
 
-const onResize = () => closeTouchTip()
+function onResize() {
+  if (open && isHeld(open.tip)) fitTip(open.host, open.tip)
+  else closeTouchTip()
+}
 const onPointerCancel = () => { start = null }
 
 let installed = 0

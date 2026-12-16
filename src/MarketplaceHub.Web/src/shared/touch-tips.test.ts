@@ -197,6 +197,9 @@ describe('placeBeside', () => {
     expect(place.top).toBe(660 - 6 - 120)
   })
   it('keeps a wide tip 12 px from both sides', () => {
+    // An anchor scrolled out of the window (a held tip placed again): the tip keeps to the room's edge.
+    expect(placeBeside({ ...anchor, top: -400, bottom: -380 }, 200, 100, 'below', view).top).toBe(12)
+    expect(placeBeside({ ...anchor, top: 2000, bottom: 2020 }, 200, 100, 'below', view).top).toBe(view.height - 12 - 100)
     const place = placeBeside(anchor, 500, 50, 'below', view)
     expect(place.left).toBe(12)
     expect(place.maxWidth).toBe(351)
