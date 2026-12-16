@@ -94,6 +94,11 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
     /// invoice link again to the package it was delivered to. No new invoice, no cancellation, no E-Faturam call; the
     /// invoice and its delivery record stay as they are. Everything is checked again here, since the claim, the invoice or
     /// the switches may have changed after the job was queued; a stop or a failure leaves a note for the owner.
+    /// No STARTED record stands before the send, so a lost answer (timeout, 5xx, a killed worker) is sent again by the job's own retry
+    /// (six attempts at most). On purpose (16 Dec 2026): it is the same PUT of the same link to the same package, as this re-send already
+    /// is, and no read can tell whether it arrived (the package holds the invoice either way), so a record could only stop it for good.
+    /// Hepsiburada's guide answers 409 for a package that already has an invoice ("Fatura Linki Gönderme"), which this one always is: a
+    /// refusal is the answer to expect, it stops the job and leaves the note; whether the same link is taken again has not been seen on live.
     /// </summary>
     private async Task<bool> ResendForExchange(Guid tenantId, Guid jobConnectionId, Guid claimId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
@@ -287,6 +292,13 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
         if (InvoiceDeliveryGuardPolicy.StateBlocksDelivery(state?.Status))
             throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.LinkRevocationOpenCode,
                 "Bu paketteki fatura linki kaldırma sürecinde veya kaldırıldı; pazaryerine yeniden gönderilmedi."));
+        // A link the marketplace dropped is not put back once the whole order came back: the return may have been stored after this job was
+        // queued (by the return read, or while the job waited for its retry). Nor while what the order says cannot be read.
+        if (state?.Status == "REVOKED" && await InvoiceAdjustmentTracking.DroppedLinkAsync(db, invoice, cancellationToken) is var link and not DroppedLink.Due)
+            throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode, link == DroppedLink.Off
+                ? "Siparişin tüm ürünleri iade ya da iptal edildi; pazaryerinden kalkan fatura linki yeniden gönderilmedi. Kesilmiş faturanın e-Arşiv iptali gerekli."
+                : "Siparişin durumu incelemede ya da bir iadesinin durumu okunamıyor; pazaryerinden kalkan fatura linki, durum netleşene kadar gönderilmedi. "
+                    + "Siparişin ve iadenin durumunu pazaryeri panelinden kontrol edin; durum netleşince link kendiliğinden gider."));
         if (oneTimeAuthorization is not null
             && !await oneTimeAuthority.IsValidOneTimeInvoiceDeliveryAsync(tenantId, jobConnectionId, invoice, package, order?.OrderNumber, oneTimeAuthorization, state, cancellationToken))
             return false;

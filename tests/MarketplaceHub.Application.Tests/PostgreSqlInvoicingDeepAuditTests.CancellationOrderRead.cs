@@ -120,9 +120,9 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     }
 
     // An invoice whose link the marketplace shows; both connections may write.
-    private Seed NewDeliveredSeed(string code, InvoiceStatus status)
+    private Seed NewDeliveredSeed(string code, InvoiceStatus status, string platformCode = "TRENDYOL")
     {
-        var seed = NewSeed(code, status);
+        var seed = NewSeed(code, status, platformCode);
         seed.Provider.SettingsJson = seed.Marketplace.SettingsJson = JsonSerializer.Serialize(new { ExternalWritesEnabled = true });
         seed.Package.MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.Invoiced;
         seed.Package.MarketplaceInvoiceRawStatus = "Invoiced";
@@ -155,12 +155,12 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     }
 
     // The order as the marketplace answers it once the package holds no invoice, read and saved as an order job does.
-    private async Task ReadOrderWithoutTheInvoiceAsync(Seed seed)
+    private async Task ReadOrderWithoutTheInvoiceAsync(Seed seed, string line = "line-1", decimal quantity = 1m)
     {
         var readAt = fixture.TimeProvider.GetUtcNow();
         var remote = new RemoteOrder(seed.Order.ExternalOrderId, seed.Order.OrderNumber, seed.Order.OrderedAt, readAt, "TRY", 120m, 0m, 120m, "{}", "{}", "{}",
-            [new RemoteOrderLine("line-1", "SKU-1", "868000000001", "Test ürün", 1m, 120m, 20m, "Delivered", """{"id":1}""")],
-            [new RemotePackage(seed.Package.ExternalPackageId!, null, "Delivered", seed.Package.StatusOccurredAt, "YKMP", null, [new RemotePackageAllocation("line-1", 1m, 0m, 1m, 1m, 0m)],
+            [new RemoteOrderLine(line, "SKU-1", "868000000001", "Test ürün", quantity, 120m / quantity, 20m, "Delivered", """{"id":1}""")],
+            [new RemotePackage(seed.Package.ExternalPackageId!, null, "Delivered", seed.Package.StatusOccurredAt, "YKMP", null, [new RemotePackageAllocation(line, quantity, 0m, quantity, quantity, 0m)],
                 GrossAmount: 120m, NetAmount: 120m, Invoice: new RemotePackageInvoiceObservation("NotInvoiced", null, null, readAt))],
             "{}");
         await using var db = fixture.CreateContext();
@@ -177,13 +177,13 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         Assert.Equal(0, await db.IntegrationJobs.CountAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.MarketplaceDelivery));
     }
 
-    // The order read adds lines, allocations and events; they go before the rows DeleteTenantAsync knows.
+    // The order read adds allocations and status history; they go before the packages, lines and orders DeleteTenantAsync deletes.
     private async Task DeleteReadTenantAsync(Seed seed)
     {
         await using (var db = fixture.CreateContext())
         {
             await db.PackageLineAllocations.Where(row => row.TenantId == seed.Tenant.Id).ExecuteDeleteAsync();
-            await db.OrderLines.Where(row => row.TenantId == seed.Tenant.Id).ExecuteDeleteAsync();
+            await db.OrderStatusHistory.Where(row => row.TenantId == seed.Tenant.Id).ExecuteDeleteAsync();
         }
         await DeleteTenantAsync(seed.Tenant.Id);
     }

@@ -17,4 +17,5 @@ internal sealed partial class OrderIngestionService(
     JobRunContext run)
 {
     public JobRunContext Run => run;
+    private readonly DroppedInvoiceLinks droppedLinks = new(db, timeProvider, invoiceBilling);
 }

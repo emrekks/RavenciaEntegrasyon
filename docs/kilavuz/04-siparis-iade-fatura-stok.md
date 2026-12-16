@@ -216,6 +216,9 @@ yazması açıksa gider; bugün hepsinde açık.
 - **Değişimle kapanan Hepsiburada talebi**: daha önce iletilmiş **aynı fatura linki** Hepsiburada'ya kendiliğinden yeniden
   gönderilir; yeni fatura kesilmez, E-Faturam'a gidilmez. Paket kesin bilinmiyorsa ya da fatura iletim anahtarı kapalıysa
   hiçbir şey gönderilmez, sahibe not bırakılır (`HepsiburadaExchangeInvoiceResend.cs` › `HepsiburadaExchangeInvoiceResend`).
+  Hepsiburada'nın belgesine göre faturası olan pakete gönderilen link reddedilir (409, "Pakete ait fatura eklenmiş"); canlıda görülmedi, doğrulanmadı.
+  Hepsiburada reddederse ya da denemeler biterse iş İşlem Takibi › İşler'de, not Sorunlar'ın "Diğer (Sayılmaz)" türünde açık kalır; iş **Manuel Yeniden Dene**
+  ile yeniden gönderilebilir, başarılı gönderim ikisini de kapatır (`InvoiceDueScan.cs` › `CloseDeliveryJobsSettledElsewhere`).
 - **Pazaryeri talebi iptal ederse**: karar, kanıt ya da stok hareketi yoksa kayıt silinir; varsa "iptal" olarak saklanır ve
   `RETURN_CLAIM_CANCELLED_WITH_HISTORY` sorunu açılır ("…Stoğa eklenen adetleri kontrol edin."); kapatılan sorun yeniden
   açılmaz (`CancelledReturnClaimCleanup.cs` › `RemoveOrRetainAsync`).
@@ -400,7 +403,8 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
   `INVOICE_CANCELLATION_NOT_REQUESTED` verir, iş kendiliğinden çalışırsa aynı kodla engellenir; yeni iptal "Fatura İptal Et"ten istenir.
   Sağlayıcı yine önce okunur: faturayı zaten iptal gösteriyorsa panelde kapatılır, istek gönderilmez (`InvoiceCancellationRequests.cs` › `RefusalAsync`).
   Sipariş okuması iptal bekleyen ya da iptal edilmiş faturanın durumunu değiştirmez ve linkini yeniden göndermez; pazaryerinin
-  söylediği yalnız pakete ve iletim kaydına yazılır (`OrderIngestionService.OrderInvoiceState.cs` › `SetInvoiceDeliveryState`). İptali reddedilen fatura geçerli kalır: pazaryeri "fatura yok" derse, iptal edilmemiş tamamlanmış fatura gibi linki yeniden gönderilir.
+  söylediği yalnız pakete ve iletim kaydına yazılır (`OrderIngestionService.OrderInvoiceState.cs` › `SetInvoiceDeliveryState`). İptali reddedilen fatura geçerli kalır: pazaryeri "fatura yok" derse, iptal edilmemiş tamamlanmış fatura gibi linki yeniden gönderilir
+  (sipariş tamamen iade ya da iptal edildiyse gönderilmez).
 - **Pazaryeri Fatura Linkleri** paneli: iptal edilen faturanın linki kaldırılmadan aynı pakete yeni fatura iletilemez.
   Trendyol'da link belgelenmiş silme uç noktasıyla kaldırılır; Hepsiburada'da satıcı panelinden elle kaldırılır, panel
   doğrular; diğerlerinde yalnız talimat gösterilir. Her işlem açık onay ister.
@@ -414,6 +418,21 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
   kesilir; tamamı iade edildiyse kesilmez (sahibin uyarıyı onaylaması dışında); açık talepteki adetler faturaya girer; değişim iade sayılmaz.
 - **Faturalanmış siparişte iade** (`InvoiceReturnAdjustmentPolicy.cs` › `InvoiceReturnAdjustmentPolicy`): **kısmi iade** — fatura yerinde kalır, iletim
   sürer, ayrıca "İade Belgesi Gerekli" işi açılır; **tam iade** — fatura "Fatura Düzeltme Gerekli" olur ve iletim durur.
+  Ölçü faturanın tuttuğu adettir: fatura kesilmeden önce iade ya da iptal edilen adet faturada yoktur, sayılmaz (2 adetten 1'i iade edilip kalan 1'e kesilen
+  fatura geçerlidir; o 1 de iade edilirse tam iadedir) (`InvoiceReturnAdjustmentPolicy.cs` › `RemovedUnits`).
+  Pazaryeri sonradan "fatura yok" derse kısmi iadede link yeniden gönderilir, "İade Belgesi Gerekli" kalır. Tamamen iade ya da
+  iptal edilmiş siparişte ve E-Faturam'ın ya da alıcının reddettiği faturada link yeniden gönderilmez; fatura neyi beklediğini göstermeye
+  devam eder (`InvoiceAdjustmentTracking.cs` › `DroppedLinkAsync`; `OrderIngestionService.OrderInvoiceState.cs` › `MergeMarketplaceInvoiceState`).
+  İade ile "fatura yok" aynı sipariş okumasında gelirse link yine gönderilmez: okuma önce kaydedilir, link ondan sonra değerlendirilip kuyruğa alınır
+  (`DroppedInvoiceLinks.cs` › `SaveOrderReadAsync`).
+  İade sonradan reddedilir ya da geri çekilirse fatura yeniden geçerlidir: sonraki fatura taraması "Fatura Düzeltme Gerekli"yi ve sorun kaydını kaldırır, faturayı
+  iletiminin bulunduğu duruma döndürür (linki pazaryerinde duruyorsa **Faturası Mevcut**) ve bekletilen linki bir kez kuyruğa alır; burada 14 günlük pencere
+  aranmaz. Tam iade kısmi iadeye dönerse aynı taramada "İade Belgesi Gerekli" açılır. İncelemedeki faturanın yalnız notu kapanır, durumu sahibindir
+  (`InvoiceAdjustmentTracking.cs` › `LiftAdjustmentsAsync`; `InvoiceDueScan.cs` › `QueueLinksDueAgain`).
+  **Okunamayan bilinmiyor kalır**: sipariş "İnceleme Gerekli"deyse, iade talebi ya da satırı panelin tanımadığı bir durumdaysa veya onaylanmış iadenin adedi ya da ürünü
+  saklanamadıysa tarama, sipariş okuması ve iletim işi faturayı olduğu gibi bırakır: "Fatura Düzeltme Gerekli" kalkmaz, not kapanmaz ya da değişmez, pazaryerinden
+  kalkan link gönderilmez; durum netleşince kaldığı yerden sürer (`InvoiceSaleMeasure.cs` › `ReadAsync`). Satırlarından biri hiçbir sipariş satırına bağlı olmayan
+  faturayı da tarama geri almaz. Pazaryeri teslim edilmiş pakete iptal derse panel bunu kabul etmez, sipariş incelemeye düşer ve link gönderilmez.
 
 **Belge indirme**: siparişte **Faturayı Gör** ve Faturalar'da **Mali Sağlayıcı Yerel PDF'sini Aç** son belgeyi açar. Belge
 E-Faturam'dan güvenli indiriciyle alınır: en çok 20 MB, 3 yönlendirme; içeriğine bakılarak PDF olduğu denetlenir (PDF

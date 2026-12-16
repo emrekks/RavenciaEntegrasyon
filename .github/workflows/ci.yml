@@ -543,8 +543,9 @@ jobs:
             filter: PostgreSqlLane=Load
     services:
       postgres:
-        # Same digest as deploy/compose/compose.yaml.
-        image: postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+        # Same digest as deploy/compose/compose.yaml, from Amazon's public copy of Docker Hub: a service container starts before
+        # any step could set up the mirror (.github/scripts/docker-mirror.sh).
+        image: public.ecr.aws/docker/library/postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
         env:
           POSTGRES_DB: marketplacehub_test
           POSTGRES_USER: marketplacehub
@@ -666,6 +667,9 @@ jobs:
           done
           age --version
 
+      - name: Docker Hub images come from its public mirror first
+        run: bash .github/scripts/docker-mirror.sh
+
       # The postgres image of deploy/compose/compose.yaml (name and digest read from it, so they cannot drift) is the server
       # and, through the shims, pg_dump and pg_restore. The work directory is mounted at the same path in the container so
       # the tools read and write the files the test names.
@@ -732,6 +736,9 @@ jobs:
           version="$(docker compose version --short)"
           [[ "$version" == "5.3.1" ]] || { echo "Docker CLI selected Compose $version, not the pinned 5.3.1." >&2; exit 1; }
 
+      - name: Docker Hub images come from its public mirror first
+        run: bash .github/scripts/docker-mirror.sh
+
       - name: PostgreSQL boots with the production command line, archives and recovers
         run: bash tests/ops/postgres-boot.sh
 
@@ -792,6 +799,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Docker Hub images come from its public mirror first
+        run: bash .github/scripts/docker-mirror.sh
 
       - name: Build application image (restore + publish stage)
         run: docker build --target build --tag marketplacehub-app:ci-build .
@@ -901,6 +911,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Docker Hub images come from its public mirror first
+        run: bash .github/scripts/docker-mirror.sh
 
       # Builds the bundle (with its .br/.zst copies) and runs `caddy adapt` on the Caddyfile. Typecheck, lint, tests
       # and the bundle budget run once, in the frontend job; gate needs both jobs.

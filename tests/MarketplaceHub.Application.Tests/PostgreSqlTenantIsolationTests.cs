@@ -2733,6 +2733,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var tenant = NewTenant("issue-retention-delete");
         await using var db = fixture.CreateContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
+        // Every tenant's old resolved issues go: what other classes left under a past clock is taken out of the count first (rolled back below).
+        await new OperationalIssueRetentionService(db, fixture.TimeProvider).DeleteResolvedAsync(TimeSpan.FromDays(30), CancellationToken.None);
         db.Tenants.Add(tenant);
         var oldResolved = NewIssue(tenant.Id, "old-resolved");
         oldResolved.Status = IssueStatus.Resolved;

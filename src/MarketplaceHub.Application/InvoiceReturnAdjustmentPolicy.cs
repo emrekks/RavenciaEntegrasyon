@@ -34,17 +34,21 @@ public static class InvoiceReturnAdjustmentPolicy
     }
 
     /// <summary>
-    /// The units of an invoice line the order no longer sells: those cancelled after issuing (the invoice holds more than
-    /// the order keeps, ordered less cancelled) and those returned (InvoiceSaleReturns.ReturnedUnitsAsync, counted on
-    /// what the order keeps), never more than the invoice holds. Scan D-1 (13 Nov 2026): a line cancelled in part after
-    /// issuing, or a return the marketplace recorded without an approved claim, left the invoice unflagged.
+    /// The units of an invoice line the order no longer sells: what the invoice holds beyond what the customer still keeps (ordered
+    /// less cancelled less returned, InvoiceSaleReturns.ReturnedUnitsAsync), never more than it holds. Scan D-1 (13 Nov 2026): a line
+    /// cancelled in part after issuing, or a return the marketplace recorded without an approved claim, left the invoice unflagged.
+    /// Units cancelled or returned BEFORE the invoice are not on it (InvoiceSaleReturns.Plan) and take nothing off it (16 Dec 2026: 1 of
+    /// 2 returned, then the other one invoiced, read as returned in full).
     /// </summary>
-    public static decimal RemovedUnits(decimal invoicedQuantity, decimal orderedQuantity, decimal cancelledQuantity, decimal returnedQuantity)
+    /// <param name="ofOnePackage">An old invoice of one package (Invoice.PackageId): it never held the line's units in the order's other
+    /// packages, so they say nothing about an earlier return, and every returned unit counts against it.</param>
+    public static decimal RemovedUnits(decimal invoicedQuantity, decimal orderedQuantity, decimal cancelledQuantity, decimal returnedQuantity, bool ofOnePackage = false)
     {
         if (invoicedQuantity <= 0) return 0;
-        var kept = Math.Max(0, orderedQuantity - Math.Max(0, cancelledQuantity));
-        var cancelledAfterIssue = Math.Max(0, invoicedQuantity - kept);
-        return Math.Min(invoicedQuantity, cancelledAfterIssue + Math.Max(0, returnedQuantity));
+        var ordered = Math.Max(0, orderedQuantity - Math.Max(0, cancelledQuantity));
+        var returned = Math.Max(0, returnedQuantity);
+        if (ofOnePackage) return Math.Min(invoicedQuantity, Math.Max(0, invoicedQuantity - ordered) + returned);
+        return Math.Max(0, invoicedQuantity - Math.Max(0, ordered - returned));
     }
 
     /// <summary>The cancelled-after-issue part of RemovedUnits.</summary>

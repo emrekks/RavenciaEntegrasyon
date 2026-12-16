@@ -64,6 +64,24 @@
 /* A toast is 400 px wide unless it names a width of its own (a result with a report: the whole column, toast-report.css). */
 .app-toast-stack > .app-toast { position: relative; top: auto; right: auto; flex: none; align-self: flex-end; width: var(--app-toast-width, min(400px, 100%)); pointer-events: auto; }
 @media (max-width: 600px) { .app-toast-stack { top: 16px; right: 16px; left: 16px; width: auto; --app-toast-width: 100%; } }
+/* "Yeni Sürüm Hazır" (app/NewBuildNotice.tsx) stands until it is closed, so it covers nothing one presses: one 50 px line in the empty part of the top bar, left of its
+   buttons (they end 248 px from the window's edge, 132 px on a small tablet); other toasts land below it. On a phone it is the line right above the dock, under the other toasts.
+   While a window, sheet or panel is open (html[data-rv-layer], useScrollLock.ts) it is not drawn: it would lie on the window's buttons; nor on a phone over the full-screen
+   menu or while one types. */
+.app-toast-stack > .app-toast-build { --app-toast-width: max-content; order: -1; display: flex; align-items: center; gap: 8px; margin: -4px 246px 0 0; padding: 6px 8px 6px 12px; white-space: nowrap; animation-name: app-toast-text; }
+.app-toast-build > svg { flex: none; color: var(--rv-color-primary); }
+.app-toast-build > strong { flex: 1 1 auto; min-width: 0; margin-right: 4px; overflow: hidden; color: var(--rv-color-ink); font-size: 13px; font-weight: 600; text-overflow: ellipsis; }
+.app-shell.stitch-shell main .app-toast .app-toast-action { flex: none; height: 36px; min-height: 0; padding: 0 14px; color: #fff; background: var(--rv-color-primary-fill); border: 0; border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 600; }
+.app-shell.stitch-shell main .app-toast .app-toast-action:hover { background: var(--rv-color-primary-fill-hover); }
+.app-shell.stitch-shell main .app-toast .app-toast-action:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
+.app-shell.stitch-shell main .app-toast-build .app-toast-close { flex: none; width: 36px; height: 36px; min-height: 0; }
+html:is([data-rv-layer], [data-rv-menu]) .app-toast-build { display: none; }
+@media (max-width: 768px) { .app-toast-stack > .app-toast-build { margin-right: 130px; } }
+@media (max-width: 760px) {
+  .app-toast-stack > .app-toast-build { --app-toast-width: 100%; order: 1; margin: 0; }
+  html[data-rv-typing] .app-toast-build { display: none; }
+  html[data-rv-new-build] body .app-shell.stitch-shell > main { padding-bottom: calc(var(--rv-bottom-nav-space) + 58px); }
+}
 @media (prefers-reduced-motion: reduce) {
   .app-toast, .app-toast *, .app-toast-icon { animation: none !important; }
   .app-toast-icon circle, .app-toast-icon .rv-tone-icon path { stroke-dashoffset: 0; }

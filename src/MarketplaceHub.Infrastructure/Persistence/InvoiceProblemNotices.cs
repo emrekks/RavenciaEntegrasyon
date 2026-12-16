@@ -105,6 +105,10 @@ internal static class InvoiceProblemNotices
                     if (candidate == after) continue;
                     if (InvoiceProblemNoticePolicy.Resolution(candidate, invoice.Status, invoice.LastErrorCode, becameIssued) is { } closing) close.Add((candidate, closing));
                 }
+                // Only the invoice scan takes an invoice from there back to its delivery (InvoiceAdjustmentTracking.LiftAdjustmentsAsync); the
+                // new status alone does not say so (a Completed one may come from review).
+                if (beforeStatus == InvoiceStatus.AdjustmentRequired && invoice.Status is InvoiceStatus.Accepted or InvoiceStatus.MarketplacePending or InvoiceStatus.MarketplaceFailed or InvoiceStatus.Completed)
+                    close.Add((State.AdjustmentRequired, InvoiceProblemNoticePolicy.AdjustmentLifted));
             }
             if (raise is null && !entered && close.Count == 0) continue;
             (changes ??= []).Add(new Change(invoice.TenantId, invoice.Id, invoice.OrderId, raise, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, close, entered));

@@ -42,6 +42,25 @@ public sealed class OwnerRulesNov5Tests
         Assert.Equal(0m, InvoiceReturnAdjustmentPolicy.RemovedUnits(0, 3, 0, 3));
     }
 
+    // 16 Dec 2026: the invoice of the units left after an earlier return (or cancellation) loses only what leaves it afterwards.
+    [Theory]
+    [InlineData(1, 2, 0, 1, 0)] // 2 ordered, 1 back before the invoice of the other one
+    [InlineData(1, 2, 0, 2, 1)] // and that one back too
+    [InlineData(2, 2, 0, 1, 1)] // both invoiced, 1 back afterwards
+    [InlineData(3, 5, 1, 1, 0)] // 1 cancelled and 1 back before the invoice of 3
+    [InlineData(3, 5, 2, 1, 1)] // 1 more cancelled afterwards
+    [InlineData(3, 5, 1, 4, 3)]
+    public void UnitsThatLeftTheOrderBeforeTheInvoiceAreNotRemovedFromIt(decimal invoiced, decimal ordered, decimal cancelled, decimal returned, decimal removed) =>
+        Assert.Equal(removed, InvoiceReturnAdjustmentPolicy.RemovedUnits(invoiced, ordered, cancelled, returned));
+
+    // An old invoice of one package (one unit each in two packages): which package the returned unit was in is not known, so it counts.
+    [Fact]
+    public void AReturnedUnitCountsAgainstAnInvoiceOfOnePackage()
+    {
+        Assert.Equal(1m, InvoiceReturnAdjustmentPolicy.RemovedUnits(1, 2, 0, 1, ofOnePackage: true));
+        Assert.Equal(0m, InvoiceReturnAdjustmentPolicy.RemovedUnits(1, 2, 0, 0, ofOnePackage: true));
+    }
+
     // Scan D-2: a provider reference other than the UUID sent is a mismatch; the same UUID in another case, or no
     // reference at all, is not.
     [Fact]
