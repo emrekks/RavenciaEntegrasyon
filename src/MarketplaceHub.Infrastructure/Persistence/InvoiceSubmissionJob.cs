@@ -425,7 +425,7 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
             attempt.Outcome = "SUCCEEDED"; attempt.ExternalReference = result.Value!.ExternalReference; attempt.RemoteRequestId = result.Value.RemoteRequestId;
             ApplySubmissionSuccess(invoice, result.Value, started);
             // From here on the provider holds the invoice: nothing may be cancelled before its reference is saved.
-            await followUpJobs.EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceReconcile, "after-submit", correlationId, CancellationToken.None);
+            await QueueStatusRead(tenantId, connectionId, invoice.Id, "after-submit", correlationId);
             var saved = await SaveSubmissionSuccess(tenantId, connectionId, invoice, result.Value, started, correlationId);
             await RecordUuidMismatchAsync(tenantId, connectionId, invoice.InvoiceNumber, providerUuid, result.Value.ExternalReference);
             if (!saved)
@@ -450,7 +450,7 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
                     InvoiceStatusTransition.SetExternalReference(invoice, partial.ExternalReference);
                     invoice.EttnUuid ??= partial.EttnUuid;
                     invoice.InvoiceNumber ??= partial.InvoiceNumber;
-                    await followUpJobs.EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceReconcile, "after-submit", correlationId, CancellationToken.None);
+                    await QueueStatusRead(tenantId, connectionId, invoice.Id, "after-submit", correlationId);
                 }
                 else
                     await QueueUncertainSubmissionRead(tenantId, connectionId, invoice.Id, attempt, correlationId);
@@ -521,7 +521,7 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
                         stored = true;
                     }
                     if (stored)
-                        await followUpJobs.EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceReconcile, "after-submit", correlationId, CancellationToken.None);
+                        await QueueStatusRead(tenantId, connectionId, invoice.Id, "after-submit", correlationId);
                 }
                 await db.SaveChangesAsync(CancellationToken.None);
                 return string.Equals(invoice.ExternalReference, submitted.ExternalReference, StringComparison.Ordinal);
@@ -555,6 +555,22 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
         invoice.UpdatedAt = timeProvider.GetUtcNow();
         invoice.BumpVersion();
         await db.SaveChangesAsync(CancellationToken.None);
+    }
+
+    // Queues the status read of an invoice the provider holds or may hold, in the save that records the answer, never after it: a stop
+    // between the two would leave the invoice without a read. Its lookups (is the key taken, which lane) never stand in the way of
+    // that save: when they fail the read is queued without them. The key is this answer's own, so only a save that stored the
+    // answer too can have taken it, and the unique index then refuses this one.
+    private async Task QueueStatusRead(Guid tenantId, Guid connectionId, Guid invoiceId, string suffix, string correlationId)
+    {
+        try
+        {
+            await followUpJobs.EnqueueAutomaticJob(tenantId, connectionId, invoiceId, InvoicingJobTypes.InvoiceReconcile, suffix, correlationId, CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is System.Data.Common.DbException or InvalidOperationException or TimeoutException)
+        {
+            followUpJobs.AddAutomaticJob(tenantId, connectionId, invoiceId, InvoicingJobTypes.InvoiceReconcile, suffix, correlationId, submitPriority: null);
+        }
     }
 
     // Queues the read of the UUID an uncertain attempt sent (InvoiceReconcile settles it by a status read, never by

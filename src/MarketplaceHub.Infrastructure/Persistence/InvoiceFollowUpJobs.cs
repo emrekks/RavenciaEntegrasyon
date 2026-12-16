@@ -92,7 +92,7 @@ internal sealed class InvoiceFollowUpJobs(AppDbContext db, TimeProvider timeProv
 
     internal async Task EnqueueAutomaticJob(Guid tenantId, Guid connectionId, Guid invoiceId, string jobType, string suffix, string correlationId, CancellationToken cancellationToken)
     {
-        var dedup = $"{jobType}:{invoiceId}:{suffix}";
+        var dedup = DedupKey(jobType, invoiceId, suffix);
         // The key first, then the delivery hold, then the priority lookup: a key already taken costs no further query.
         if (await Jobs.JobEnqueuer.KeyTakenAsync(db, tenantId, jobType, dedup, cancellationToken)) return;
         // At most one delivery job of an invoice waits, runs or sits in review at a time, whatever key started it: a
@@ -101,7 +101,6 @@ internal sealed class InvoiceFollowUpJobs(AppDbContext db, TimeProvider timeProv
         if (jobType == InvoicingJobTypes.MarketplaceDelivery
             && await InvoiceDeliveryJobHygiene.AutomaticDeliveryHeldAsync(db, tenantId, invoiceId, null,
                 reviewHolds: !suffix.Contains(":delivery-retry:manual:", StringComparison.Ordinal), cancellationToken)) return;
-        var payload = JsonSerializer.Serialize(new { invoiceId });
         // Status check, document and marketplace delivery follow a submission the user waits for, so they run in
         // the user lane, at the pace of that submission: a single click's chain stays ahead of a bulk confirmation,
         // and a bulk (or scheduler-started) chain yields to single user actions.
@@ -111,6 +110,14 @@ internal sealed class InvoiceFollowUpJobs(AppDbContext db, TimeProvider timeProv
             .OrderByDescending(job => job.CreatedAt)
             .Select(job => (int?)job.Priority)
             .FirstOrDefaultAsync(cancellationToken);
-        Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, jobType, payload, dedup, correlationId, timeProvider.GetUtcNow()) { Priority = JobPriorityPolicy.ForFollowUp(submitPriority), TriggerType = "user" });
+        AddAutomaticJob(tenantId, connectionId, invoiceId, jobType, suffix, correlationId, submitPriority);
     }
+
+    // The job alone, without the lookups above (InvoiceSubmissionJob.QueueStatusRead, when they fail): a key already taken is then
+    // refused by the unique index at the save, and an unknown pace (null) is the bulk one.
+    internal void AddAutomaticJob(Guid tenantId, Guid connectionId, Guid invoiceId, string jobType, string suffix, string correlationId, int? submitPriority) =>
+        Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, jobType, JsonSerializer.Serialize(new { invoiceId }), DedupKey(jobType, invoiceId, suffix), correlationId, timeProvider.GetUtcNow())
+        { Priority = JobPriorityPolicy.ForFollowUp(submitPriority), TriggerType = "user" });
+
+    private static string DedupKey(string jobType, Guid invoiceId, string suffix) => $"{jobType}:{invoiceId}:{suffix}";
 }
