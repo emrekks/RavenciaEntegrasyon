@@ -22,7 +22,6 @@ public sealed class InvoicingDeepAuditTests
     [Theory]
     [InlineData(InvoiceStatus.Cancelled)]
     [InlineData(InvoiceStatus.CancellationPending)]
-    [InlineData(InvoiceStatus.CancellationRejected)]
     [InlineData(InvoiceStatus.AdjustmentRequired)]
     [InlineData(InvoiceStatus.CancelledLocal)]
     [InlineData(InvoiceStatus.Rejected)]
@@ -91,6 +90,32 @@ public sealed class InvoicingDeepAuditTests
         // The read no longer marks a reviewed invoice "not present" (that queued a redelivery of it).
         Assert.False(InvoiceDeliveryRecoveryPolicy.ShouldMarkMarketplaceInvoiceNotPresent(InvoiceStatus.ManualReview,
             InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceIdentityMismatchErrorCode, MarketplaceInvoiceStatus.NotInvoiced));
+    }
+
+    // 16 Dec 2026: nor out of a waiting or finished cancellation, whose job and status read decide it (PostgreSqlInvoicingDeepAuditTests.CancellationOrderRead).
+    // A refused cancellation is not one: see A_marketplace_read_still_moves_an_invoice_whose_cancellation_was_refused.
+    [Theory]
+    [InlineData(InvoiceStatus.CancellationPending)]
+    [InlineData(InvoiceStatus.Cancelled)]
+    public void A_marketplace_read_never_moves_an_invoice_out_of_its_cancellation(InvoiceStatus status)
+    {
+        var invoice = new Invoice { InvoiceType = "EARSIVFATURA", SequencePurpose = "SALE", Currency = "TRY", Note = "", IdempotencyKey = "k", Status = status, Version = 7 };
+        Assert.False(OrderIngestionService.SetInvoiceDeliveryState(invoice, InvoiceStatus.MarketplaceFailed, InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceNotPresentErrorCode, DateTimeOffset.UnixEpoch));
+        Assert.False(OrderIngestionService.SetInvoiceDeliveryState(invoice, InvoiceStatus.Completed, null, DateTimeOffset.UnixEpoch));
+        Assert.Equal((status, null, 7L), (invoice.Status, invoice.LastErrorCode, invoice.Version));
+    }
+
+    // A refused cancellation leaves the invoice valid: the read moves it as it moves any delivered invoice (as before 0120b8823).
+    [Fact]
+    public void A_marketplace_read_still_moves_an_invoice_whose_cancellation_was_refused()
+    {
+        var notPresent = new Invoice { InvoiceType = "EARSIVFATURA", SequencePurpose = "SALE", Currency = "TRY", Note = "", IdempotencyKey = "k", Status = InvoiceStatus.CancellationRejected, LastErrorCode = "EFATURAM_REQUEST_REJECTED", Version = 7 };
+        Assert.True(OrderIngestionService.SetInvoiceDeliveryState(notPresent, InvoiceStatus.MarketplaceFailed, InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceNotPresentErrorCode, DateTimeOffset.UnixEpoch));
+        Assert.Equal((InvoiceStatus.MarketplaceFailed, InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceNotPresentErrorCode, 8L), (notPresent.Status, notPresent.LastErrorCode, notPresent.Version));
+
+        var shown = new Invoice { InvoiceType = "EARSIVFATURA", SequencePurpose = "SALE", Currency = "TRY", Note = "", IdempotencyKey = "k", Status = InvoiceStatus.CancellationRejected, LastErrorCode = "EFATURAM_REQUEST_REJECTED", Version = 7 };
+        Assert.True(OrderIngestionService.SetInvoiceDeliveryState(shown, InvoiceStatus.Completed, null, DateTimeOffset.UnixEpoch));
+        Assert.Equal((InvoiceStatus.Completed, null, 8L), (shown.Status, shown.LastErrorCode, shown.Version));
     }
 
     // G28: a package whose link or number names another invoice is never cleared.

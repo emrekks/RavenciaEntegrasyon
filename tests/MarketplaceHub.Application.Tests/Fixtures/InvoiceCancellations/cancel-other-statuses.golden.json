@@ -96,75 +96,47 @@
       "Step": "5. a-completed-invoice",
       "JobType": "INVOICE_CANCELLATION",
       "Result": {
-        "Kind": "Succeeded",
-        "ErrorCode": null,
-        "ErrorSummary": null,
+        "Kind": "Blocked",
+        "ErrorCode": "INVOICE_CANCELLATION_NOT_REQUESTED",
+        "ErrorSummary": "Bu faturanın bekleyen bir iptal isteği yok (durumu: Tamamlandı); iptal isteği gönderilmedi. İptal etmek istiyorsanız siparişin fatura menüsündeki Fatura İptal Et'i kullanın.",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
         "BackOffConnection": false,
-        "Succeeded": true,
+        "Succeeded": false,
         "Continues": false
       },
       "Thrown": null,
       "Events": [
-        "provider.QueryStatus key=cancel-check:invoice-c5 correlation=icr-a-completed-invoice op=Manual deadline=T+00:02:25 stageProbe=False {\"ExternalReference\":\"remote-c5\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
-        "save no-transaction: Added AuditLog x1, Added IntegrationOutboxEvent x1, Modified Invoice(Version) x1",
-        "provider.Cancel key=cancel:invoice-c5 correlation=icr-a-completed-invoice op=Manual deadline=T+00:02:27 stageProbe=False {\"ExternalReference\":\"remote-c5\",\"EttnUuid\":null,\"Reason\":\"OPERATOR_CONFIRMED\"}",
-        "save no-transaction: Added IntegrationJob x1, Added IntegrationOutboxEvent x1, Modified Invoice(Status,UpdatedAt,Version) x1"
+        "provider.QueryStatus key=cancel-check:invoice-c5 correlation=icr-a-completed-invoice op=Manual deadline=T+00:02:25 stageProbe=False {\"ExternalReference\":\"remote-c5\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}"
       ],
-      "ClockReads": 6
+      "ClockReads": 2
     },
     {
       "Step": "6. an-invoice-in-review",
       "JobType": "INVOICE_CANCELLATION",
       "Result": {
-        "Kind": "Succeeded",
-        "ErrorCode": null,
-        "ErrorSummary": null,
+        "Kind": "Blocked",
+        "ErrorCode": "INVOICE_CANCELLATION_NOT_REQUESTED",
+        "ErrorSummary": "Bu faturanın bekleyen bir iptal isteği yok (durumu: İnceleme Bekliyor); iptal isteği gönderilmedi. İncelemedeki fatura yalnız siparişi iptal edildiyse veya düzeltme uyarısı açıksa, siparişin fatura menüsündeki Fatura İptal Et ile iptal edilebilir.",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
         "BackOffConnection": false,
-        "Succeeded": true,
+        "Succeeded": false,
         "Continues": false
       },
       "Thrown": null,
       "Events": [
-        "provider.QueryStatus key=cancel-check:invoice-c6 correlation=icr-an-invoice-in-review op=Manual deadline=T+00:02:31 stageProbe=False {\"ExternalReference\":\"remote-c6\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
-        "save no-transaction: Added AuditLog x1, Added IntegrationOutboxEvent x1, Modified Invoice(Version) x1",
-        "provider.Cancel key=cancel:invoice-c6 correlation=icr-an-invoice-in-review op=Manual deadline=T+00:02:33 stageProbe=False {\"ExternalReference\":\"remote-c6\",\"EttnUuid\":null,\"Reason\":\"OPERATOR_CONFIRMED\"}",
-        "save no-transaction: Added IntegrationJob x1, Added IntegrationOutboxEvent x1, Modified Invoice(LastErrorCode,Status,UpdatedAt,Version) x1"
+        "provider.QueryStatus key=cancel-check:invoice-c6 correlation=icr-an-invoice-in-review op=Manual deadline=T+00:02:27 stageProbe=False {\"ExternalReference\":\"remote-c6\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}"
       ],
-      "ClockReads": 6
+      "ClockReads": 2
     }
   ],
   "Tables": [
     {
       "Table": "AuditLog",
       "Rows": [
-        {
-          "Action": "EFATURAM_CANCELLATION_REQUEST_SENT",
-          "ActorUserId": null,
-          "CorrelationId": "icr-a-completed-invoice",
-          "CreatedAt": "T+00:00:26",
-          "Id": "<sequence>",
-          "Reason": "efaturam-cancellation-request",
-          "TargetId": "invoice-c5",
-          "TargetType": "Invoice",
-          "TenantId": "tenant"
-        },
-        {
-          "Action": "EFATURAM_CANCELLATION_REQUEST_SENT",
-          "ActorUserId": null,
-          "CorrelationId": "icr-an-invoice-in-review",
-          "CreatedAt": "T+00:00:32",
-          "Id": "<sequence>",
-          "Reason": "efaturam-cancellation-request",
-          "TargetId": "invoice-c6",
-          "TargetType": "Invoice",
-          "TenantId": "tenant"
-        },
         {
           "Action": "EFATURAM_CANCELLATION_REQUEST_SENT",
           "ActorUserId": null,
@@ -425,92 +397,6 @@
           "TriggerType": "user",
           "Version": 1,
           "WaitingChecks": 0
-        },
-        {
-          "AttemptCount": 0,
-          "AvailableAt": "T+00:00:28",
-          "CompletedAt": null,
-          "ConflictCount": 0,
-          "ConnectionId": "provider-connection",
-          "CorrelationId": "icr-a-completed-invoice",
-          "CreatedAt": "<now>",
-          "EffectIdempotencyKey": "INVOICE_RECONCILE:invoice-c5:after-cancellation:F28F31B51093097C",
-          "HeartbeatAt": null,
-          "Id": "id4",
-          "JobDedupKey": "INVOICE_RECONCILE:invoice-c5:after-cancellation:F28F31B51093097C",
-          "JobType": "INVOICE_RECONCILE",
-          "LastErrorCode": null,
-          "LastErrorSummary": null,
-          "LeaseExpiresAt": null,
-          "LeaseTokenHash": null,
-          "LockGroup": null,
-          "MaxAttempts": 6,
-          "OperationType": "sync",
-          "PayloadHash": "<hash>",
-          "PayloadJson": {
-            "invoiceId": "invoice-c5"
-          },
-          "PayloadVersion": 1,
-          "Priority": -2,
-          "ProgressCurrent": 0,
-          "ProgressFailed": 0,
-          "ProgressLabel": null,
-          "ProgressPercent": null,
-          "ProgressProcessed": 0,
-          "ProgressReceived": 0,
-          "ProgressSkipped": 0,
-          "ProgressTotal": null,
-          "ResourceType": "invoices",
-          "RetriedAt": null,
-          "StartedAt": null,
-          "Status": "Pending",
-          "TenantId": "tenant",
-          "TriggerType": "user",
-          "Version": 1,
-          "WaitingChecks": 0
-        },
-        {
-          "AttemptCount": 0,
-          "AvailableAt": "T+00:00:34",
-          "CompletedAt": null,
-          "ConflictCount": 0,
-          "ConnectionId": "provider-connection",
-          "CorrelationId": "icr-an-invoice-in-review",
-          "CreatedAt": "<now>",
-          "EffectIdempotencyKey": "INVOICE_RECONCILE:invoice-c6:after-cancellation:FA5B70FBB3BDBB9B",
-          "HeartbeatAt": null,
-          "Id": "id5",
-          "JobDedupKey": "INVOICE_RECONCILE:invoice-c6:after-cancellation:FA5B70FBB3BDBB9B",
-          "JobType": "INVOICE_RECONCILE",
-          "LastErrorCode": null,
-          "LastErrorSummary": null,
-          "LeaseExpiresAt": null,
-          "LeaseTokenHash": null,
-          "LockGroup": null,
-          "MaxAttempts": 6,
-          "OperationType": "sync",
-          "PayloadHash": "<hash>",
-          "PayloadJson": {
-            "invoiceId": "invoice-c6"
-          },
-          "PayloadVersion": 1,
-          "Priority": -2,
-          "ProgressCurrent": 0,
-          "ProgressFailed": 0,
-          "ProgressLabel": null,
-          "ProgressPercent": null,
-          "ProgressProcessed": 0,
-          "ProgressReceived": 0,
-          "ProgressSkipped": 0,
-          "ProgressTotal": null,
-          "ResourceType": "invoices",
-          "RetriedAt": null,
-          "StartedAt": null,
-          "Status": "Pending",
-          "TenantId": "tenant",
-          "TriggerType": "user",
-          "Version": 1,
-          "WaitingChecks": 0
         }
       ]
     },
@@ -680,12 +566,12 @@
           "PayableTotal": 120.0000,
           "ProviderConnectionId": "provider-connection",
           "SequencePurpose": "SALE",
-          "Status": "CancellationPending",
+          "Status": "Completed",
           "TaxExclusiveTotal": 100.0000,
           "TaxTotal": 20.0000,
           "TenantId": "tenant",
-          "UpdatedAt": "T+00:00:29",
-          "Version": 3
+          "UpdatedAt": "T-02:00:00",
+          "Version": 1
         },
         {
           "CreatedAt": "T-03:00:00",
@@ -703,7 +589,7 @@
           "InvoicePolicyId": "policy",
           "InvoiceType": "EARSIVFATURA",
           "IssuedAt": "T-02:00:00",
-          "LastErrorCode": null,
+          "LastErrorCode": "OWNER_REVIEW",
           "LegalEntityProfileId": "profile",
           "NoInvoiceDueAcknowledgedAt": null,
           "Note": "golden",
@@ -714,12 +600,12 @@
           "PayableTotal": 120.0000,
           "ProviderConnectionId": "provider-connection",
           "SequencePurpose": "SALE",
-          "Status": "CancellationPending",
+          "Status": "ManualReview",
           "TaxExclusiveTotal": 100.0000,
           "TaxTotal": 20.0000,
           "TenantId": "tenant",
-          "UpdatedAt": "T+00:00:35",
-          "Version": 3
+          "UpdatedAt": "T-02:00:00",
+          "Version": 1
         }
       ]
     },
@@ -840,7 +726,7 @@
           "CreatedAt": "T+00:00:00",
           "Currency": "TRY",
           "CustomerSearchName": "Golden",
-          "CustomerSearchStamp": "id6",
+          "CustomerSearchStamp": "id4",
           "CustomerSnapshotJson": {
             "customerFirstName": "Golden"
           },
@@ -868,7 +754,7 @@
           "CreatedAt": "T+00:00:00",
           "Currency": "TRY",
           "CustomerSearchName": "Golden",
-          "CustomerSearchStamp": "id7",
+          "CustomerSearchStamp": "id5",
           "CustomerSnapshotJson": {
             "customerFirstName": "Golden"
           },
@@ -896,7 +782,7 @@
           "CreatedAt": "T+00:00:00",
           "Currency": "TRY",
           "CustomerSearchName": "Golden",
-          "CustomerSearchStamp": "id8",
+          "CustomerSearchStamp": "id6",
           "CustomerSnapshotJson": {
             "customerFirstName": "Golden"
           },
@@ -924,7 +810,7 @@
           "CreatedAt": "T+00:00:00",
           "Currency": "TRY",
           "CustomerSearchName": "Golden",
-          "CustomerSearchStamp": "id9",
+          "CustomerSearchStamp": "id7",
           "CustomerSnapshotJson": {
             "customerFirstName": "Golden"
           },
@@ -952,7 +838,7 @@
           "CreatedAt": "T+00:00:00",
           "Currency": "TRY",
           "CustomerSearchName": "Golden",
-          "CustomerSearchStamp": "id10",
+          "CustomerSearchStamp": "id8",
           "CustomerSnapshotJson": {
             "customerFirstName": "Golden"
           },
@@ -980,7 +866,7 @@
           "CreatedAt": "T+00:00:00",
           "Currency": "TRY",
           "CustomerSearchName": "Golden",
-          "CustomerSearchStamp": "id11",
+          "CustomerSearchStamp": "id9",
           "CustomerSnapshotJson": {
             "customerFirstName": "Golden"
           },
@@ -1235,7 +1121,7 @@
       "Rows": [
         "connections PlatformConnection created x2",
         "invoices Invoice created x6",
-        "invoices Invoice updated x12",
+        "invoices Invoice updated x8",
         "orders Order created x6",
         "orders ShipmentPackage created x6"
       ]

@@ -4,10 +4,10 @@ using MarketplaceHub.Domain;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The cancellation job (INVOICE_CANCELLATION): it CANCELS an issued e-Archive invoice at the provider, at the owner's request. The
-// provider is read first, and the request is fenced (InvoiceRunFences.FenceCancellationRequestAsync): a second run waits while the
-// first one's request may be in flight. Moved out of InvoicingJobProcessor unchanged (slice I-g); DI builds it (AddInvoicingJobClasses)
-// on the scope's context, provider port and clock. A run that stops throws a JobProcessingException with its result, which the processor's
-// ProcessAsync returns.
+// provider is read first, a request that no longer stands is not sent (InvoiceCancellationRequests), and the request is fenced
+// (InvoiceRunFences.FenceCancellationRequestAsync): a second run waits while the first one's request may be in flight. DI builds it
+// (AddInvoicingJobClasses) on the scope's context, provider port and clock. A run that stops throws a JobProcessingException with its
+// result, which the processor's ProcessAsync returns.
 internal sealed class InvoiceCancellationJob(AppDbContext db, IInvoiceProviderPort provider, TimeProvider timeProvider, InvoiceFollowUpJobs followUpJobs)
 {
     // Why the run's method answered false, as in InvoicingJobProcessor; reset at the start of every RunAsync.
@@ -46,6 +46,10 @@ internal sealed class InvoiceCancellationJob(AppDbContext db, IInvoiceProviderPo
             await InvoiceDeliveryJobHygiene.CloseStoppedJobsAfterCancellationAsync(db, tenantId, invoice.Id, invoice.Status, invoice.UpdatedAt, correlationId, cancellationToken);
             return true;
         }
+        // Only a request that still stands is sent: an old job run again cancels nothing. Checked on the invoice as read above; a
+        // change saved since then fails the fence's save on the invoice's version.
+        if (await InvoiceCancellationRequests.RefusalAsync(db, invoice, correlationId, cancellationToken) is { } refusal)
+            return Rejected(InvoiceCancellationOutcomePolicy.RequestNotStandingCode, refusal);
         await InvoiceRunFences.FenceCancellationRequestAsync(db, invoice, correlationId, timeProvider.GetUtcNow(), cancellationToken);
         var result = await provider.CancelAsync(Context(tenantId, connectionId, correlationId, $"cancel:{invoice.Id:N}"), new(invoice.ExternalReference, invoice.EttnUuid, "OPERATOR_CONFIRMED"), cancellationToken);
         if (result.IsSuccess)
