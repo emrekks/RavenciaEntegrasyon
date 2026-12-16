@@ -482,8 +482,10 @@
 
 /* The field detail has the same 18px on every side. */
 @media (min-width: 761px) { .app-shell .panel.mapping-step.cm-card.cm-card .cm-detail { padding: 18px; } }
-/* A field with value choices not saved yet: a yellow dot after its name (the window keeps them until Kaydet). */
-.cm-card .cm-item.is-unsaved .cm-name::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 7px; vertical-align: middle; background: var(--rv-color-warning); border-radius: 50%; }
+/* A field with value choices not saved yet: the one dot after its name, in the panel's accent so it never reads as the yellow gap (the window keeps them until Kaydet).
+   The footer's legend shows the same dot (.cm-mark-dot). */
+.cm-card .cm-item.is-unsaved .cm-name::after, .cm-card .cm-mark-dot { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 7px; vertical-align: middle; background: var(--rv-color-primary); border-radius: 50%; }
+.cm-card .cm-legend .cm-mark-dot { margin-left: 0; }
 /* A product's publish card opened the window: the fields its publish check found missing are marked (red for a required
    gap, yellow for an optional warning, with a halo so it never reads as the unsaved dot), and the list can be narrowed
    to them. A value gap's row in the value table carries a "Bu Üründe" tag. */
@@ -491,9 +493,10 @@
 .cm-card .cm-item.is-product-optional { --cm-product-tone: var(--rv-color-warning); }
 .app-shell .panel.mapping-step.cm-card .cm-item.has-product-issue, .cm-card .cm-item.has-product-issue { box-shadow: inset 3px 0 0 var(--cm-product-tone); }
 .app-shell .panel.mapping-step.cm-card .cm-item.has-product-issue:not(.is-selected), .cm-card .cm-item.has-product-issue:not(.is-selected) { background: color-mix(in srgb, var(--cm-product-tone) 7%, transparent); }
-/* The dot sits on the label's optical centre (about half its capital height above the baseline), not its x-height. */
-.cm-card .cm-product-issue { display: inline-block; width: 8px; height: 8px; margin-left: 7px; vertical-align: 0.07em; background: var(--cm-product-tone); border-radius: 50%;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cm-product-tone) 28%, transparent); }
+/* The gap needs no second mark beside the name: the coloured bar and tinted row say it. Its text stays for a screen reader. */
+.cm-card .cm-product-issue { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The legend's "Bu Üründe Eksik": a small bar like the row's, red (required) over yellow (optional). */
+.cm-card .cm-legend .cm-mark-bar { display: inline-block; width: 3px; height: 12px; background: linear-gradient(var(--rv-color-danger) 50%, var(--rv-color-warning) 50%); border-radius: 2px; }
 .cm-card .cm-product-note { margin: 0 0 12px; padding: 8px 12px; color: var(--rv-color-ink); font-size: 13px; line-height: 1.45; background: color-mix(in srgb, var(--cm-product-tone) 9%, transparent);
   border: 1px solid color-mix(in srgb, var(--cm-product-tone) 32%, transparent); border-radius: 7px; }
 .cm-card .cm-product-note.is-required { --cm-product-tone: var(--rv-color-danger); }
@@ -514,7 +517,7 @@
 /* The value table gets the height (3 Nov 2026: about 2.5 rows showed under the gap note): the blocks above it sit
    closer, the status legend moves into the footer row, value rows are 44 px around a 36 px picker. */
 .cm-card .cm-foot > .cm-legend { display: inline-flex; flex-wrap: nowrap; gap: 14px; margin-left: 12px; padding: 0; border: 0; white-space: nowrap; }
-@media (max-width: 1100px) { .cm-card .cm-foot > .cm-legend { display: none; } }
+@media (max-width: 1100px) { .cm-card .cm-foot > .cm-legend > span:not(.cm-legend-mark) { display: none; } .cm-card .cm-foot > .cm-legend:not(:has(.cm-legend-mark)) { display: none; } }
 .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-context { gap: 8px 20px; padding: 10px 20px; }
 .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-detail { padding: 12px 20px 20px; }
 .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-detail-head { margin-bottom: 8px; }
@@ -638,3 +641,5 @@
 .app-shell .panel.mapping-step.cm-card .cm-actions > button:first-child { flex: 0 0 var(--cm-lead-w); min-width: 0; }
 /* Phones: the context row is one column (above), so the Panel Kategorisi picker takes the full width instead of 168 px. */
 @media (max-width: 760px) { .cm-card .cm-context > label.cm-field { width: 100%; } }
+/* A phone has no room for the legend in the footer (as before: it is hidden up to 1100 px, now only its two mark items stay between 761 and 1100 px). */
+@media (max-width: 760px) { .cm-card .cm-foot > .cm-legend { display: none; } }
