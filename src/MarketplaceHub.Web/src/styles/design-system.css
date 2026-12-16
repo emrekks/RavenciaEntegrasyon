@@ -1372,10 +1372,10 @@
   .panel-attribute-modal-card > header, .panel-attribute-add-value, .panel-attribute-value-editor, .panel-attribute-category-search, .panel-attribute-category-list, .panel-attribute-category-modal-card > footer { padding-inline: var(--rv-space-4); }
   .panel-attribute-add-value { grid-template-columns: minmax(0, 1fr) auto; }
   .panel-attribute-add-value .panel-attribute-sort-actions { grid-column: 2; grid-row: 1; }
-  .variant-media-bulk-fields { grid-template-columns: 1fr; padding-inline: var(--rv-space-4); }
-  .app-shell.stitch-shell main .variant-media-picker-modal .variant-media-bulk-match-summary { margin-inline: var(--rv-space-4); }
+  html body .app-shell.stitch-shell main .variant-media-picker-modal[aria-modal="true"]:not(#sheet) > .variant-media-bulk-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: var(--rv-space-4); flex: none; overflow: visible; }
+  html body .app-shell.stitch-shell main .variant-media-picker-modal[aria-modal="true"]:not(#sheet) > .variant-media-bulk-match-summary { flex: none; overflow: visible; margin-inline: var(--rv-space-4); }
   .variant-media-picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: var(--rv-space-4); }
-  .variant-media-picker-modal > footer > button:first-child { margin-right: 0; }
+  html body .app-shell.stitch-shell main .variant-media-picker-modal[aria-modal="true"]:not(#sheet) > footer > button:not(:first-child) { flex: 1 1 auto; min-width: 0; }
   .variant-table-toolbar-actions > *, .product-submit-actions > * { flex: 1; }
   .publish-platform-facts { grid-template-columns: 1fr; gap: var(--rv-space-3); }
   .product-submit-sticky { padding: var(--rv-space-4); }
