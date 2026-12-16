@@ -10,13 +10,13 @@ namespace MarketplaceHub.Application.Tests;
 // Faz B, third step: the classes the invoicing job processor used to build with `new` (its follow-up jobs and due scan, and
 // the due scan's follow-up jobs and refused-and-replaced watch) come from DI. In the API's and the worker's composition,
 // built with ValidateOnBuild and ValidateScopes, the processor, the due scan and the watch are scoped (one a scope), and the
-// follow-up jobs transient, so the processor, the due scan, the status read and the cancellation each hold their own; every one of them works over the
-// scope's AppDbContext, TimeProvider and configuration, and the processor over the scope's ports.
+// follow-up jobs transient, so the due scan, the submission, the document, the status read and the cancellation each hold their own; every one of
+// them works over the scope's AppDbContext, TimeProvider and configuration, and the jobs over the scope's ports.
 public sealed class InvoicingJobProcessorRegistrationTests
 {
     private static readonly Type[] ScopedTypes = [typeof(IInvoicingJobProcessor), typeof(InvoiceDueScan), typeof(InvoiceRejectedReplacementWatch), typeof(ManualOrderInvoiceDelivery),
         typeof(InvoiceDeliveryConfirmation), typeof(OneTimeInvoiceDeliveryAuthority), typeof(InvoiceDeliverySend), typeof(MarketplaceInvoiceDelivery),
-        typeof(InvoiceReconcileJob), typeof(InvoiceCancellationJob)];
+        typeof(InvoiceReconcileJob), typeof(InvoiceCancellationJob), typeof(InvoiceSubmissionJob), typeof(InvoiceDocumentFetchJob), typeof(InvoiceStageProbeJob)];
 
     [Fact]
     public void WorkerCompositionBuildsTheFamilyPerScope()
@@ -60,15 +60,12 @@ public sealed class InvoicingJobProcessorRegistrationTests
         var configuration = provider.GetRequiredService<IConfiguration>();
         var dueScan = provider.GetRequiredService<InvoiceDueScan>();
         var watch = provider.GetRequiredService<InvoiceRejectedReplacementWatch>();
-        var processorFollowUps = Assert.IsType<InvoiceFollowUpJobs>(Captured(processor, "followUpJobs"));
         var scanFollowUps = Assert.IsType<InvoiceFollowUpJobs>(Captured(dueScan, "followUpJobs"));
 
-        // The processor: the scope's context, clock and ports, the scope's due scan, a follow-up jobs of its own.
+        // The processor: the scope's context, clock and provider port, the scope's due scan.
         Assert.Same(db, Captured(processor, "db"));
         Assert.Same(clock, Captured(processor, "timeProvider"));
         Assert.Same(provider.GetRequiredService<IInvoiceProviderPort>(), Captured(processor, "provider"));
-        Assert.Same(provider.GetRequiredService<IInvoiceMarketplacePort>(), Captured(processor, "marketplace"));
-        Assert.Same(provider.GetRequiredService<IPrivateFileStorage>(), Captured(processor, "files"));
         Assert.Same(dueScan, Captured(processor, "dueScan"));
 
         // The manual-order delivery: the scope's own, over the scope's context, marketplace port and clock.
@@ -99,13 +96,20 @@ public sealed class InvoicingJobProcessorRegistrationTests
         Assert.Same(oneTimeAuthority, Captured(marketplaceDelivery, "oneTimeAuthority"));
         Assert.Same(confirmation, Captured(send, "confirmation"));
 
-        // The status read and the cancellation: the scope's own, over the scope's context, provider port and clock, each with a
-        // follow-up jobs of its own.
+        // The submission, the document, the status read and the cancellation: the scope's own, over the scope's context, provider port and
+        // clock, each with a follow-up jobs of its own; the submission also over the scope's marketplace port and data protection, the
+        // document over its file store.
         var reconcileJob = provider.GetRequiredService<InvoiceReconcileJob>();
         var cancellationJob = provider.GetRequiredService<InvoiceCancellationJob>();
+        var submissionJob = provider.GetRequiredService<InvoiceSubmissionJob>();
+        var documentFetchJob = provider.GetRequiredService<InvoiceDocumentFetchJob>();
         Assert.Same(reconcileJob, Captured(processor, "reconcileJob"));
         Assert.Same(cancellationJob, Captured(processor, "cancellationJob"));
-        foreach (var job in new object[] { reconcileJob, cancellationJob })
+        Assert.Same(submissionJob, Captured(processor, "submissionJob"));
+        Assert.Same(documentFetchJob, Captured(processor, "documentFetchJob"));
+        Assert.Same(provider.GetRequiredService<IInvoiceMarketplacePort>(), Captured(submissionJob, "marketplace"));
+        Assert.Same(provider.GetRequiredService<IPrivateFileStorage>(), Captured(documentFetchJob, "files"));
+        foreach (var job in new object[] { reconcileJob, cancellationJob, submissionJob, documentFetchJob })
         {
             Assert.Same(db, Captured(job, "db"));
             Assert.Same(provider.GetRequiredService<IInvoiceProviderPort>(), Captured(job, "provider"));
@@ -113,15 +117,26 @@ public sealed class InvoicingJobProcessorRegistrationTests
         }
         var reconcileFollowUps = Assert.IsType<InvoiceFollowUpJobs>(Captured(reconcileJob, "followUpJobs"));
         var cancellationFollowUps = Assert.IsType<InvoiceFollowUpJobs>(Captured(cancellationJob, "followUpJobs"));
+        var submissionFollowUps = Assert.IsType<InvoiceFollowUpJobs>(Captured(submissionJob, "followUpJobs"));
+        var documentFollowUps = Assert.IsType<InvoiceFollowUpJobs>(Captured(documentFetchJob, "followUpJobs"));
 
-        // The due scan: the scope's context, clock and configuration, the scope's watch, a follow-up jobs of its own (four
+        // The stage probe: the scope's own, over the scope's context and clock and the very jobs the processor runs.
+        var stageProbeJob = provider.GetRequiredService<InvoiceStageProbeJob>();
+        Assert.Same(stageProbeJob, Captured(processor, "stageProbeJob"));
+        Assert.Same(db, Captured(stageProbeJob, "db"));
+        Assert.Same(clock, Captured(stageProbeJob, "timeProvider"));
+        Assert.Same(submissionJob, Captured(stageProbeJob, "submissionJob"));
+        Assert.Same(reconcileJob, Captured(stageProbeJob, "reconcileJob"));
+        Assert.Same(documentFetchJob, Captured(stageProbeJob, "documentFetchJob"));
+
+        // The due scan: the scope's context, clock and configuration, the scope's watch, a follow-up jobs of its own (five
         // follow-up jobs objects a scope, one for each class that queues them).
         Assert.Same(db, Captured(dueScan, "db"));
         Assert.Same(clock, Captured(dueScan, "timeProvider"));
         Assert.Same(configuration, Captured(dueScan, "configuration"));
         Assert.Same(watch, Captured(dueScan, "rejectedReplacementWatch"));
-        InvoiceFollowUpJobs[] allFollowUps = [processorFollowUps, scanFollowUps, reconcileFollowUps, cancellationFollowUps];
-        Assert.Equal(4, allFollowUps.Distinct(ReferenceEqualityComparer.Instance).Count());
+        InvoiceFollowUpJobs[] allFollowUps = [submissionFollowUps, documentFollowUps, scanFollowUps, reconcileFollowUps, cancellationFollowUps];
+        Assert.Equal(5, allFollowUps.Distinct(ReferenceEqualityComparer.Instance).Count());
         Assert.Same(db, Captured(watch, "db"));
         foreach (var followUps in allFollowUps)
         {
@@ -130,13 +145,15 @@ public sealed class InvoicingJobProcessorRegistrationTests
             Assert.Same(configuration, Captured(followUps, "configuration"));
         }
 
-        // The other scope's processor has its own due scan and follow-up jobs.
+        // The other scope's processor has its own due scan and jobs.
         var otherProcessor = Assert.IsType<InvoicingJobProcessor>(other.ServiceProvider.GetRequiredService<IInvoicingJobProcessor>());
         Assert.NotSame(dueScan, Captured(otherProcessor, "dueScan"));
-        Assert.NotSame(processorFollowUps, Captured(otherProcessor, "followUpJobs"));
         Assert.NotSame(manualOrderDelivery, Captured(otherProcessor, "manualOrderDelivery"));
         Assert.NotSame(marketplaceDelivery, Captured(otherProcessor, "marketplaceDelivery"));
         Assert.NotSame(reconcileJob, Captured(otherProcessor, "reconcileJob"));
         Assert.NotSame(cancellationJob, Captured(otherProcessor, "cancellationJob"));
+        Assert.NotSame(submissionJob, Captured(otherProcessor, "submissionJob"));
+        Assert.NotSame(documentFetchJob, Captured(otherProcessor, "documentFetchJob"));
+        Assert.NotSame(stageProbeJob, Captured(otherProcessor, "stageProbeJob"));
     }
 }

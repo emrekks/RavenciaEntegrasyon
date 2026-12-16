@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { assignedColoursByPicture, coloursWithMixedPictures, inheritAssignments, variantOutgoingRefs } from './family-gallery-save'
+import { assignedColoursByPicture, coloursWithMixedPictures, inheritAssignments, variantOutgoingRefs, rowsSharingGallery } from './family-gallery-save'
+import { variantMediaHint } from './variant-media-options'
 
 // Owner, 11.11.2026: "burdan atama yapıyorum onlar yazsın varyantta görsel olarak"; "neye atarsa onda duracak";
 // "bordoya atandı, 3 varyant eşlendi, 4. beden eklenirse o da eşlenmiş olsun renkle".
@@ -77,5 +78,62 @@ describe('what a row goes to the marketplace with (its icon count)', () => {
 
   it('names the colours whose sizes go with different lists (Trendyol keeps one list per colour)', () => {
     expect(coloursWithMixedPictures([{ colour: 'Siyah', refs: siyah }, { colour: 'Siyah', refs: [siyah[0]] }, { colour: 'Bordo', refs: bordo }, { colour: 'bordo', refs: bordo }])).toEqual(['Siyah'])
+  })
+})
+
+// Owner, 16.12.2026: a copy made new (one card, 21 pictures, 7 colours, none assigned) showed "21" on every row; "0 yazması
+// lazım". The icon's number only: an unassigned row shows its card's count when the pictures are its colour's alone.
+describe('the picture icon of an unassigned row (rowsSharingGallery + variantMediaHint)', () => {
+  const colours = ['Siyah', 'Bordo', 'Mavi', 'Yeşil', 'Kırmızı', 'Beyaz', 'Gri']
+  const pictures = Array.from({ length: 21 }, (_, index) => url(`mz072-${index + 1}`))
+  const oneCard = colours.flatMap(colour => ['S', 'M', 'L'].map(size => ({ key: `${colour}-${size}`, cardId: 'card-1', colour })))
+  const shown = (rows: Array<{ key: string; cardId: string; colour: string; refs?: string[] }>, persisted: boolean, strip: string[]) => {
+    const shared = rowsSharingGallery(rows, persisted)
+    const assigned = assignedColoursByPicture(rows.map(item => ({ colour: item.colour, refs: item.refs ?? [] })))
+    return new Map(rows.map(item => {
+      const outgoing = variantOutgoingRefs({ rowRefs: item.refs ?? [], rowCardId: item.cardId, rowColour: item.colour, strip, owners: null, assignedColours: assigned, chartRef: null })
+      return [item.key, variantMediaHint(outgoing, null, shared.has(item.key) ? { trimmed: false } : undefined).count]
+    }))
+  }
+
+  it('one card with 7 colours, none assigned: every row shows 0', () => {
+    expect([...shown(oneCard, true, pictures).values()].every(count => count === 0)).toBe(true)
+  })
+
+  it('some colours assigned: those show their count, the others 0', () => {
+    const rows = oneCard.map(item => item.colour === 'Siyah' ? { ...item, refs: pictures.slice(0, 3) } : item)
+    const counts = shown(rows, true, pictures)
+    expect(counts.get('Siyah-S')).toBe(3)
+    expect(counts.get('Bordo-S')).toBe(0)
+    expect(counts.get('Gri-L')).toBe(0)
+  })
+
+  it('separate cards (MZ051BYC shape): every unassigned row keeps its card’s 4 pictures', () => {
+    const card = (name: string) => ['S', 'M'].map(size => ({ key: `${name}-${size}`, cardId: `card-${name}`, colour: name }))
+    const rows = [...card('Siyah'), ...card('Bordo')]
+    const counts = shown(rows, true, [...siyah, ...bordo])
+    expect(rowsSharingGallery(rows, true).size).toBe(0)
+    expect(counts.get('Siyah-S')).toBe(5)
+  })
+
+  it('a card of one colour and a product with no colour option show the count', () => {
+    const one = [{ key: 'a', cardId: 'c', colour: 'Siyah' }, { key: 'b', cardId: 'c', colour: 'Siyah' }]
+    expect(rowsSharingGallery(one, true).size).toBe(0)
+    expect(rowsSharingGallery(one, false).size).toBe(0)
+    const none = [{ key: 'a', cardId: 'c', colour: '' }, { key: 'b', cardId: 'c', colour: '' }]
+    expect(rowsSharingGallery(none, true).size).toBe(0)
+    expect(rowsSharingGallery(none, false).size).toBe(0)
+  })
+
+  it('the create and copy form (no stored cards, every row its own "new:<colour>" card) with two colours shows 0', () => {
+    const rows = ['Siyah', 'Bordo'].flatMap(colour => ['S', 'M'].map(size => ({ key: `${colour}-${size}`, cardId: `new:${colour.toLocaleLowerCase('tr-TR')}`, colour })))
+    expect(rowsSharingGallery(rows, false).size).toBe(4)
+    expect([...shown(rows, false, [...siyah, ...bordo]).values()]).toEqual([0, 0, 0, 0])
+    expect(rowsSharingGallery(rows.slice(0, 2), false).size).toBe(0)
+  })
+
+  it('a new colour added to a family of separate cards is unchanged (its own card of one colour)', () => {
+    const rows = [{ key: 'a', cardId: 'card-siyah', colour: 'Siyah' }, { key: 'b', cardId: 'card-bordo', colour: 'Bordo' }, { key: 'c', cardId: 'new:mavi', colour: 'Mavi' }]
+    expect(rowsSharingGallery(rows, true).size).toBe(0)
   })
 })
