@@ -50,7 +50,9 @@ public static class JobFailureAlerts
         var stopped = await db.Database.SqlQuery<StoppedRow>($"""
             SELECT * FROM (
                 SELECT DISTINCT ON (job."TenantId", job."ConnectionId", job."JobType", coalesce(job."LastErrorCode", ''), raised.day, invoice.id)
-                       job."Id", job."TenantId", job."ConnectionId", job."JobType", job."Status", job."LastErrorCode", job."LastErrorSummary", job."CompletedAt", job."JobDedupKey", invoice.id AS "InvoiceId"
+                       job."Id", job."TenantId", job."ConnectionId", job."JobType", job."Status", job."LastErrorCode", job."LastErrorSummary", job."CompletedAt", job."JobDedupKey", invoice.id AS "InvoiceId",
+                       (invoice.id IS NOT NULL AND EXISTS (SELECT 1 FROM ops.panel_notifications n WHERE n."TenantId" = job."TenantId" AND n."UserId" IS NULL AND n."CreatedAt" >= job."CreatedAt"
+                           AND starts_with(n."ClientKey", {InvoiceProblemNoticePolicy.KeyPrefix} || replace(invoice.id, '-', '') || ':'))) AS "Announced"
                 FROM integration.jobs job
                 CROSS JOIN LATERAL (SELECT ((CASE WHEN job."Status" = 'BLOCKED' THEN job."CompletedAt" + {blockedFor} ELSE job."CompletedAt" END)
                     AT TIME ZONE 'Europe/Istanbul')::date AS day) raised
@@ -69,9 +71,10 @@ public static class JobFailureAlerts
         // that rang before stays until the owner marks it, as every review does (OpenJobFailures); the job itself is not touched.
         var reviewed = stopped.Where(job => job.Status == "MANUAL_REVIEW" && InvoiceOf(job) is not null).ToList();
         var (reviewTenants, reviewInvoices) = (reviewed.Select(job => job.TenantId).Distinct().ToArray(), reviewed.Select(job => InvoiceOf(job)!.Value).Distinct().ToArray());
-        var statuses = reviewed.Count == 0 ? [] : await db.Invoices.AsNoTracking().Where(x => reviewTenants.Contains(x.TenantId) && reviewInvoices.Contains(x.Id))
-            .Select(x => new { x.TenantId, x.Id, x.Status }).ToDictionaryAsync(x => (x.TenantId, x.Id), x => x.Status, cancellationToken);
-        var settled = reviewed.Where(job => statuses.TryGetValue((job.TenantId, InvoiceOf(job)!.Value), out var status) && !JobFailureAlertPolicy.ReviewStands(job.JobType, job.LastErrorCode, status)).ToHashSet();
+        var ofReviews = reviewed.Count == 0 ? [] : await db.Invoices.AsNoTracking().Where(x => reviewTenants.Contains(x.TenantId) && reviewInvoices.Contains(x.Id))
+            .Select(x => new { x.TenantId, x.Id, x.Status, x.LastErrorCode, x.ExternalReference, x.DeliveryRetryAttempts, x.DeliveryRetryNextAt }).ToDictionaryAsync(x => (x.TenantId, x.Id), cancellationToken);
+        var settled = reviewed.Where(job => ofReviews.TryGetValue((job.TenantId, InvoiceOf(job)!.Value), out var x) && !JobFailureAlertPolicy.ReviewStands(job.JobType, job.LastErrorCode, x.Status,
+            job.Announced ? null : InvoiceProblemNotices.StateOf(x.Status, x.LastErrorCode, x.ExternalReference, x.DeliveryRetryAttempts, x.DeliveryRetryNextAt))).ToHashSet();
         var candidates = stopped.Where(job => !settled.Contains(job))
             .Select(job =>
             {
@@ -184,7 +187,7 @@ public static class JobFailureAlerts
     // The invoice of a job that rings per invoice; null for every other job.
     private static Guid? InvoiceOf(StoppedRow job) => Guid.TryParse(job.InvoiceId, out var invoiceId) ? invoiceId : null;
 
-    private sealed record StoppedRow(Guid Id, Guid TenantId, Guid? ConnectionId, string JobType, string Status, string? LastErrorCode, string? LastErrorSummary, DateTimeOffset CompletedAt, string JobDedupKey, string? InvoiceId);
+    private sealed record StoppedRow(Guid Id, Guid TenantId, Guid? ConnectionId, string JobType, string Status, string? LastErrorCode, string? LastErrorSummary, DateTimeOffset CompletedAt, string JobDedupKey, string? InvoiceId, bool Announced);
 
     private static string? Clip(string? value, int maximum)
     {

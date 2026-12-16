@@ -32,9 +32,12 @@ public static class JobFailureAlertPolicy
     /// - A submission asks what became of its request: while the invoice is Submitting or its result is unknown.
     /// - A status read asks for the read it could not make: also while a sent invoice, or a cancellation, waits for it.
     /// - An invoice issued while its record moved on (StateChangedCode) has no other notice, whatever its status.
+    /// - unannounced: the invoice's own problem state when it has no notice of its own (that one is written after the save and may be lost).
+    ///   An unknown result, or an issued invoice that waits for the owner, then has this bell alone.
     /// </summary>
-    public static bool ReviewStands(string jobType, string? errorCode, InvoiceStatus invoiceStatus) =>
+    public static bool ReviewStands(string jobType, string? errorCode, InvoiceStatus invoiceStatus, InvoiceProblemNoticePolicy.State? unannounced) =>
         errorCode?.Trim() == InvoiceSubmissionOutcomePolicy.StateChangedCode
+        || unannounced is InvoiceProblemNoticePolicy.State.ResultUnknown or InvoiceProblemNoticePolicy.State.ReviewRequired
         || invoiceStatus is InvoiceStatus.Submitting or InvoiceStatus.UnknownResult
         || jobType == InvoicingJobTypes.InvoiceReconcile && invoiceStatus is (InvoiceStatus.Submitted or InvoiceStatus.CancellationPending);
 

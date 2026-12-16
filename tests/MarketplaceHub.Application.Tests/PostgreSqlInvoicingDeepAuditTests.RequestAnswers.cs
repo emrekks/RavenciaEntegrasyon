@@ -194,6 +194,83 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
     }
 
+    // 17 Dec 2026 (second review): an invoice that waits for the owner itself ("ManualReview") is not settled, and its own notice is written after
+    // the save and lost without a word when the database fails just then (InvoiceProblemNotices). Then the job's bell is the only one that says
+    // "nobody knows whether this invoice was cut". With a notice of its own, open or closed by the owner, the job stays silent.
+    [PostgreSqlTheory]
+    [InlineData("EFATURAM_CONTRACT_INVALID", "EFATURAM_CONTRACT_INVALID", false, null, true)]
+    [InlineData("INVOICE_PROVIDER_IDENTITY_TAKEN", "INVOICE_PROVIDER_IDENTITY_TAKEN", true, null, true)]
+    [InlineData("EFATURAM_CONTRACT_INVALID", "EFATURAM_CONTRACT_INVALID", false, "WARNING", false)]
+    [InlineData("EFATURAM_CONTRACT_INVALID", "EFATURAM_CONTRACT_INVALID", false, "INFO", false)]
+    [InlineData("INVOICE_SUBMISSION_OUTCOME_UNKNOWN", "OPERATOR_CONFIRMED_NO_REMOTE_INVOICE", false, null, false)]
+    public async Task AnInvoiceInTheOwnersReview_RingsThroughItsJob_WhenItHasNoNoticeOfItsOwn(string jobCode, string invoiceCode, bool issued, string? notice, bool rings)
+    {
+        var seed = NewSeed("review-unannounced", InvoiceStatus.ManualReview);
+        seed.Invoice.LastErrorCode = invoiceCode;
+        if (!issued) (seed.Invoice.ExternalReference, seed.Invoice.InvoiceNumber) = (null, null);
+        var now = DateTimeOffset.UtcNow;
+        var jobId = Guid.Empty;
+        await SeedAsync(seed, db =>
+        {
+            var job = JobEnqueuer.Add(db, new IntegrationJobRequest(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceSubmit, InvoicePayload(seed), $"review:{seed.Invoice.Id}", "review", now.AddMinutes(-5)) { CreatedAt = now.AddMinutes(-5) });
+            (jobId, job.Status, job.LastErrorCode, job.LastErrorSummary, job.CompletedAt) = (job.Id, JobStatus.ManualReview, jobCode, "Deneme özeti", now.AddMinutes(-1));
+            if (notice is not null)
+                db.PanelNotifications.Add(new PanelNotification { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ClientKey = InvoiceProblemNoticePolicy.KeyStem(seed.Invoice.Id, InvoiceProblemNoticePolicy.State.ResultUnknown) + "1", Severity = notice, Category = "INVOICE", Title = "t", Message = "m", CreatedAt = now.AddMinutes(-1), UpdatedAt = now.AddMinutes(-1) });
+        });
+        try
+        {
+            await using var db = fixture.CreateContext();
+            await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromHours(1), CancellationToken.None);
+            Assert.Equal(rings, await db.PanelNotifications.AnyAsync(item => item.TenantId == seed.Tenant.Id && item.Href == JobFailureAlertPolicy.Href(jobId)));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // A refusal whose save was not confirmed is now told as refused while its job still waits for its retry, so the owner may send again beside
+    // it. Whichever of the two runs first, and also when the old one runs while the new request is on its way: one request, its number kept.
+    [PostgreSqlTheory]
+    [InlineData("old-first")]
+    [InlineData("new-first")]
+    [InlineData("old-meanwhile")]
+    public async Task AResendBesideTheJobOfAnUnconfirmedRefusal_SendsOnce(string order)
+    {
+        var (seed, oldJob) = await SeedSubmitAsync($"beside-{order}");
+        try
+        {
+            var refusing = new StepProvider { OnSubmit = _ => Task.FromResult(AdapterResult<InvoiceSubmissionResult>.Failure(new(AdapterErrorClass.Validation, "EFATURAM_REQUEST_REJECTED", "refused", 400, null, null))) };
+            var losses = 0;
+            Assert.Equal("FAILED", (await RequestRunAsync(seed, oldJob, refusing, new CommandHook { AfterCommit = sql => { if (refusing.SubmitCalls > 0 && sql.Contains("UPDATE billing.invoice_submission_attempts", StringComparison.Ordinal) && losses++ == 0) throw ConnectionLost(); } }, CancellationToken.None)).Status);
+            var newJob = await ResendAsync(seed);
+            Assert.NotEqual(oldJob, newJob);
+
+            var (uuid, number) = (InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D"), NextInvoiceNumber());
+            var provider = new StepProvider
+            {
+                OnSubmit = async _ =>
+                {
+                    if (order == "old-meanwhile") await WorkerRunAsync(seed, oldJob, IssuingProvider("never-sent", "never-sent"), null);
+                    return AdapterResult<InvoiceSubmissionResult>.Success(new(uuid, number, uuid, "ACCEPTED", "req-beside"));
+                }
+            };
+            if (order == "old-first") await WorkerRunAsync(seed, oldJob, provider, null);
+            var outcome = await RequestRunAsync(seed, newJob, provider, new CommandHook(), CancellationToken.None);
+            if (order == "new-first") await WorkerRunAsync(seed, oldJob, provider, null);
+
+            Assert.Equal(1, provider.SubmitCalls);
+            Assert.Equal(new InlineInvoiceOutcome(InvoiceInlineRunner.SubmittedStatus, $"Fatura E-Faturam'a gönderildi ({number}); sonucu bekleniyor."), outcome);
+            await using var db = fixture.CreateContext();
+            var stored = await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id);
+            Assert.Equal((InvoiceStatus.Submitted, uuid, number), (stored.Status, stored.ExternalReference, stored.InvoiceNumber));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     // 17 Dec 2026 (review): an interrupted request whose UUID is known is being read by the worker, and the panel said "kimliği bilinmiyor…
     // oluşmadıysa yeniden gönderebilirsiniz", the sentence closest to a second invoice. What tells the two apart is the attempt's
     // ExternalReference: the UUID kept before the request left (the same field the read itself goes by); an attempt from before that
@@ -244,6 +321,11 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         await AgeInvoiceAsync(seed);
         await using (var db = fixture.CreateContext())
             Assert.True((await NewBillingService(db, OpenWrites).ConfirmNoRemoteInvoiceAsync(seed.Tenant.Id, seed.Order.Id, "resend", CancellationToken.None)).Succeeded);
+        return await ResendAsync(seed);
+    }
+
+    private async Task<Guid> ResendAsync(Seed seed)
+    {
         await using var resend = fixture.CreateContext();
         await resend.PlatformConnections.Where(item => item.Id == seed.Provider.Id).ExecuteUpdateAsync(setters => setters.SetProperty(item => item.SettingsJson, """{"ExternalWritesEnabled":true}"""));
         var version = (await resend.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).Version;

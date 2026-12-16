@@ -304,7 +304,8 @@ bir günden uzun engelli kalırsa zile bildirim düşer (`JobFailureAlertContrac
 türü, hata kodu ve gün için bir kez; **Fatura Kesimi** ve **Fatura Durumu** işlerinde ayrıca her fatura için bir kez (16 Ara 2026;
 `JobFailureAlertContracts.cs` › `PerInvoiceJobTypes`). Fatura zillerinin günlük payı ayrıdır: en çok 10 zil, fazlası fatura sayısıyla tek
 özette; diğer işlerin 30'luk payı ve zil listesindeki yeri bundan etkilenmez (`JobFailureAlertContracts.cs` › `InvoiceDailyCap`). İncelemeye düşen fatura işi, faturanın sonucu
-bu arada belli olduysa çalmaz (`JobFailureAlertContracts.cs` › `ReviewStands`).
+bu arada belli olduysa çalmaz; sonucu belirsiz ya da sizi bekleyen faturanın kendi bildirimi yazılamadıysa çalar
+(`JobFailureAlertContracts.cs` › `ReviewStands`).
 
 ## 2.4 Pazaryerleri tek tek: neler çekilir
 _Son doğrulama: 9 Aralık 2026._

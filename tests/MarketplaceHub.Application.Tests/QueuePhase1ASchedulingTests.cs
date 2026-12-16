@@ -507,6 +507,30 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         await transaction.RollbackAsync();
     }
 
+    // A pass reads 500 rows. The invoices' ones, one each, come last, so more stopped invoices than that leave no other job unread.
+    [PostgreSqlFact]
+    public async Task Item4_more_stopped_invoices_than_a_pass_reads_leave_no_other_job_unread()
+    {
+        Assert.NotNull(fixture);
+        await using var db = fixture.CreateStrictContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenantId, ids) = await SeedAsync(db, ("TRENDYOL_EFATURAM", Guid.CreateVersion7()), ("TRENDYOL", Guid.CreateVersion7()));
+        var now = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+        var orders = StoppedJob(tenantId, ids[1], MarketplaceJobTypes.OrderSync, JobStatus.Dead, "REMOTE_TIMEOUT", now.AddMinutes(-90));
+        db.IntegrationJobs.Add(orders);
+        db.IntegrationJobs.AddRange(Enumerable.Range(0, 500).Select(_ =>
+        {
+            var job = StoppedJob(tenantId, ids[0], InvoicingJobTypes.InvoiceSubmit, JobStatus.Dead, "TRANSIENT_EXECUTION_FAILURE", now.AddMinutes(-30));
+            job.PayloadJson = System.Text.Json.JsonSerializer.Serialize(new { invoiceId = Guid.CreateVersion7() });
+            return job;
+        }));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromHours(6), CancellationToken.None);
+        Assert.True(await db.PanelNotifications.AnyAsync(x => x.TenantId == tenantId && x.Href == JobFailureAlertPolicy.Href(orders.Id)));
+        await transaction.RollbackAsync();
+    }
+
     // Review O2: 600 superseded stops, older or newer, never hide a real failure from the pass.
     [PostgreSqlFact]
     public async Task Item4_a_bulk_of_superseded_stops_does_not_hide_a_real_failure()
