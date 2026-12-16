@@ -1,5 +1,5 @@
 // K15 durumlar arası sabitlik: Hızlı Stok / Hızlı Fiyat penceresi düzenleme → onay → kaydediliyor → kaydedildi / hata
-// durumlarından geçerken alt çubuk, iki düğme, ilk giriş kutusu, gövde ve pencere dikdörtgenleri ve kaydırma konumu
+// durumlarından geçerken (onay, pencerenin üstünde küçük bir iletişim kutusudur) alt çubuk, iki düğme, ilk giriş kutusu, gövde ve pencere dikdörtgenleri ve kaydırma konumu
 // değişmez (≤ 0,5 px); düğme sırası da aynı kalır. Kayıt isteği tutulur ki "Kaydediliyor…" ölçülsün.
 import { pickBothPrices } from './quick-edit-both.mjs'
 import { settle } from './settle.mjs'
@@ -21,6 +21,9 @@ const parts = {
   body: '.rr-modal.rr-qe-modal > .rr-m-body',
   input: '.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in',
 }
+
+// Kaydet's confirmation: a small dialog over the window; its primary button saves.
+const dialogSave = '[role="alertdialog"] .rr-btn.rr-primary'
 
 const measureParts = page => page.evaluate(selectors => {
   const out = {}
@@ -50,22 +53,22 @@ export async function runStability(page, { shots, tag, name, button, prepare, ho
   await input.focus(); await input.fill('7'); await input.blur()
   await take('1-duzenleme')
   await page.locator(parts.primary).click()
-  await page.locator(`${parts.primary}:has-text("Onayla")`).waitFor()
+  await page.locator(dialogSave).waitFor()
   await take('2-onay')
   hold.arm('ok')
-  await page.locator(parts.primary).click()
+  await page.locator(dialogSave).click()
   await page.locator(`${parts.primary}:has-text("Kaydediliyor")`).waitFor()
   await take('3-kaydediliyor')
   hold.release()
-  await page.locator('.rr-modal.rr-qe-modal > .rr-m-foot .rr-qe-result').waitFor()
+  await page.locator('.rr-modal.rr-qe-modal > .rr-m-foot .rv-draftbar-text-foot.rv-draftbar-ok').waitFor()
   await take('4-kaydedildi')
   await input.focus(); await input.fill('9'); await input.blur()
   await page.locator(parts.primary).click()
   hold.arm('fail')
-  await page.locator(parts.primary).click()
+  await page.locator(dialogSave).click()
   await page.locator(`${parts.primary}:has-text("Kaydediliyor")`).waitFor()
   hold.release()
-  await page.locator('.rr-modal.rr-qe-modal > .rr-m-foot .rr-qe-result.rv-draftbar-warn').waitFor()
+  await page.locator('.rr-modal.rr-qe-modal > .rr-m-foot .rv-draftbar-text-foot.rv-draftbar-warn').waitFor()
   await take('5-hata')
   return states
 }

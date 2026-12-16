@@ -486,19 +486,19 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         return w;
     }
 
-    // A read that fails after the request left: queueing the read of an uncertain invoice and raising the connection's warning stand in
-    // no one's way, but queueing the status read of an issued (or named) one comes before its save, so its failure leaves the job and
-    // the next run finds the attempt open (pinned as it is).
+    // A read that fails after the request left stands in no one's way: the status read of an issued, named or uncertain invoice is queued
+    // without its lookups, in the save of what the provider answered (16 Dec 2026; before, the failure left the job and the next run
+    // found the attempt open, or dropped the read of a lost answer), and the connection's warning waits for the next answer.
     private async Task<World> SubmitFailingLookups()
     {
         const string jobs = "integration.jobs", issues = "ops.operational_issues";
         var w = await SubmitWorld("TRENDYOL", Unsent("u", 5));
         await w.ReadyAsync(Codes("u", 1, 5));
-        await w.SubmitAsync("an-issued-invoice-s-status-read-cannot-be-queued", "u1", new() { Submits = [Issued(1)], FailReadsOf = jobs }, expectThrow: true);
-        await w.SubmitAsync("the-next-run-finds-the-attempt-open", "u1", Answers(Issued(1)), correlation: "an-issued-invoice-s-status-read-cannot-be-queued");
+        await w.SubmitAsync("an-issued-invoice-s-status-read-cannot-be-queued", "u1", new() { Submits = [Issued(1)], FailReadsOf = jobs });
+        await w.SubmitAsync("the-next-run-finds-it-issued", "u1", Answers(Issued(1)), correlation: "an-issued-invoice-s-status-read-cannot-be-queued");
         await w.SubmitAsync("a-lost-answer-s-read-cannot-be-queued", "u2", new() { SubmitThrows = () => new HttpRequestException("golden: the answer was lost"), FailReadsOf = jobs });
         var named = SubmitFails(AdapterErrorClass.Remote5xx, "GOLDEN_OPEN", partial: _ => new("the-provider-s-own-3", "GLD2030000000003", Ettn(3), "UNKNOWN", null));
-        await w.SubmitAsync("a-named-invoice-s-status-read-cannot-be-queued", "u3", new() { Submits = [named], FailReadsOf = jobs }, expectThrow: true);
+        await w.SubmitAsync("a-named-invoice-s-status-read-cannot-be-queued", "u3", new() { Submits = [named], FailReadsOf = jobs });
         await w.SubmitAsync("the-warning-cannot-be-read", "u4", new() { Submits = [Issued(4, "the-provider-s-own-4")], FailReadsOf = issues });
         var other = SubmitFails(AdapterErrorClass.Remote5xx, "GOLDEN_OPEN", partial: _ => new("the-provider-s-own-5", "GLD2030000000005", Ettn(5), "UNKNOWN", null));
         await w.SubmitAsync("the-warning-of-a-named-invoice-cannot-be-read", "u5", new() { Submits = [other], FailReadsOf = issues });

@@ -71,7 +71,7 @@ export const scenarios = [
     },
   },
   // The quick edit window with a typed panel price far below the saved one and Kaydet pressed: the draft cell and the
-  // price-jump line in the confirmation, in both themes (a colour slip in one theme went live once).
+  // price-jump line in the confirmation dialog, in both themes (a colour slip in one theme went live once).
   ...['dark', 'light'].map(theme => ({
     name: `products-quick-edit-confirm-${theme}`, path: '/products', widths: [375, 1280],
     act: async page => {
@@ -81,7 +81,7 @@ export const scenarios = [
       await cell.waitFor()
       await cell.focus(); await cell.fill('4,5'); await cell.blur()
       await page.locator('.rr-modal.rr-qe-modal .rv-draftbar-save').click()
-      await page.locator('.rr-modal.rr-qe-modal .rv-draftbar-warn').waitFor()
+      await page.locator('[role="alertdialog"] .rv-draftbar-warn').waitFor()
     },
   })),
   // The products list's selection bar (owner, 15 Dec 2026): two cards picked, the bar alone and each group menu open; 1024 px is a
