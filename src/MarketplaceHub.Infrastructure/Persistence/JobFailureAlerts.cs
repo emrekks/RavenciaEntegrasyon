@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // notification center's shared rows, the same way NewOrderNotice writes "Yeni Sipariş". It looks at the jobs that ended
 // DEAD or went to MANUAL_REVIEW within the lookback, and at the jobs whose BLOCKED state passed a day within the lookback,
 // so every stopped job is looked at in a few passes and then never again. A key already written (same connection, job
-// type, error code and day) is left as it is: one bell entry a day, whether the owner read or removed it. It writes the
+// type, error code and day, and the invoice for a submission or a status read) is left as it is: one bell entry a day, whether the owner read or removed it. It writes the
 // notification row alone; no job, order or marketplace state is touched.
 public static class JobFailureAlerts
 {
@@ -43,21 +43,24 @@ public static class JobFailureAlerts
         string[] invoiceJobTypes = [InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile, InvoicingJobTypes.InvoiceDocumentFetch, InvoicingJobTypes.MarketplaceDelivery];
         // Review of 27 Nov 2026 (O2): the filters and the one-per-key reduction run in the database, newest first, before the
         // limit; a bulk run of superseded or pre-send-blocked jobs can no longer fill the pass and hide a new failure.
-        // One row per tenant, connection, job type, error code and Istanbul day of the alert (the key), the latest job naming it.
+        // One row per tenant, connection, job type, error code and Istanbul day of the alert (the key), the latest job naming it; a
+        // submission or a status read of an invoice: one row per invoice too (JobFailureAlertPolicy.PerInvoiceJobTypes).
+        var perInvoice = JobFailureAlertPolicy.PerInvoiceJobTypes.ToArray();
         var stopped = await db.Database.SqlQuery<StoppedRow>($"""
             SELECT * FROM (
-                SELECT DISTINCT ON (job."TenantId", job."ConnectionId", job."JobType", coalesce(job."LastErrorCode", ''), raised.day)
-                       job."Id", job."TenantId", job."ConnectionId", job."JobType", job."Status", job."LastErrorCode", job."LastErrorSummary", job."CompletedAt", job."JobDedupKey"
+                SELECT DISTINCT ON (job."TenantId", job."ConnectionId", job."JobType", coalesce(job."LastErrorCode", ''), raised.day, invoice.id)
+                       job."Id", job."TenantId", job."ConnectionId", job."JobType", job."Status", job."LastErrorCode", job."LastErrorSummary", job."CompletedAt", job."JobDedupKey", invoice.id AS "InvoiceId"
                 FROM integration.jobs job
                 CROSS JOIN LATERAL (SELECT ((CASE WHEN job."Status" = 'BLOCKED' THEN job."CompletedAt" + {blockedFor} ELSE job."CompletedAt" END)
                     AT TIME ZONE 'Europe/Istanbul')::date AS day) raised
+                CROSS JOIN LATERAL (SELECT CASE WHEN job."JobType" = ANY({perInvoice}) THEN job."PayloadJson"::jsonb ->> 'invoiceId' END AS id) invoice
                 WHERE job."Id" = ANY({open})
                   AND (job."LastErrorCode" IS NULL OR NOT (job."LastErrorCode" = ANY({ownNotice})))
                   AND NOT (job."JobType" = ANY({invoiceJobTypes}) AND EXISTS (SELECT 1 FROM ops.panel_notifications n
                       WHERE n."TenantId" = job."TenantId" AND n."UserId" IS NULL
                         AND n."Severity" = ANY({openSeverities}) AND n."CreatedAt" >= job."CreatedAt"
                         AND starts_with(n."ClientKey", {InvoiceProblemNoticePolicy.KeyPrefix} || replace(job."PayloadJson"::jsonb ->> 'invoiceId', '-', '') || ':')))
-                ORDER BY job."TenantId", job."ConnectionId", job."JobType", coalesce(job."LastErrorCode", ''), raised.day, job."CompletedAt" DESC, job."Id" DESC) latest
+                ORDER BY job."TenantId", job."ConnectionId", job."JobType", coalesce(job."LastErrorCode", ''), raised.day, invoice.id, job."CompletedAt" DESC, job."Id" DESC) latest
             ORDER BY "CompletedAt" DESC
             LIMIT {MaximumJobsPerPass}
             """).ToListAsync(cancellationToken);
@@ -66,7 +69,7 @@ public static class JobFailureAlerts
             {
                 var kind = job.Status == "DEAD" ? JobFailureAlertPolicy.Kind.Dead : job.Status == "MANUAL_REVIEW" ? JobFailureAlertPolicy.Kind.ManualReview : JobFailureAlertPolicy.Kind.Blocked;
                 var raisedAt = kind == JobFailureAlertPolicy.Kind.Blocked ? job.CompletedAt + blockedFor : job.CompletedAt;
-                return (Job: job, Kind: kind, Key: JobFailureAlertPolicy.ClientKey(job.ConnectionId, job.JobType, job.LastErrorCode, raisedAt));
+                return (Job: job, Kind: kind, Key: JobFailureAlertPolicy.ClientKey(job.ConnectionId, job.JobType, job.LastErrorCode, raisedAt, Guid.TryParse(job.InvoiceId, out var invoiceId) ? invoiceId : null));
             })
             .GroupBy(item => (item.Job.TenantId, item.Key))
             .Select(group => group.First())
@@ -164,7 +167,7 @@ public static class JobFailureAlerts
             """, cancellationToken) > 0 && existing is null ? 1 : 0;
     }
 
-    private sealed record StoppedRow(Guid Id, Guid TenantId, Guid? ConnectionId, string JobType, string Status, string? LastErrorCode, string? LastErrorSummary, DateTimeOffset CompletedAt, string JobDedupKey);
+    private sealed record StoppedRow(Guid Id, Guid TenantId, Guid? ConnectionId, string JobType, string Status, string? LastErrorCode, string? LastErrorSummary, DateTimeOffset CompletedAt, string JobDedupKey, string? InvoiceId);
 
     private static string? Clip(string? value, int maximum)
     {

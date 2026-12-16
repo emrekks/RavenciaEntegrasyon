@@ -7,7 +7,8 @@ namespace MarketplaceHub.Application;
 // rows the "Yeni Sipariş" notices use (ops.panel_notifications, UserId null, server key "job-alert:", listed for the
 // bell by GET /notifications/new-orders). Raised for: a job that ended DEAD (its tries used up), a job that went to
 // MANUAL_REVIEW, and a job BLOCKED for more than a day. One notification per (connection, job type, error code) and
-// Istanbul day: ten dead order reads of one store with the same cause are one bell entry. Raised only for a job the
+// Istanbul day: ten dead order reads of one store with the same cause are one bell entry. A submission or a status read of an
+// invoice (PerInvoiceJobTypes) is one per invoice besides: each is a fiscal document of its own. Raised only for a job the
 // problem counters count (OpenJobFailures, scan 2 Dec 2026 WA-2): never for a job whose own retry later succeeded (it
 // ends SUCCEEDED, not DEAD), a block of the owner's settings (writes or the connection switched off), a write a newer
 // job replaced, a seen job or one a later success of the same target recovered from. No e-mail, no sound.
@@ -20,11 +21,15 @@ public static class JobFailureAlertPolicy
 
     public enum Kind { Dead, ManualReview, Blocked }
 
-    // Short enough for the bell's 120-character id: the day and a digest of what makes the alert one.
-    public static string ClientKey(Guid? connectionId, string jobType, string? errorCode, DateTimeOffset raisedAt)
+    // The jobs whose alert is one per invoice: whether a fiscal invoice was cut waits on each of them (16 Dec 2026).
+    public static readonly IReadOnlyList<string> PerInvoiceJobTypes = [InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile];
+
+    // Short enough for the bell's 120-character id: the day and a digest of what makes the alert one. invoiceId: of a job of
+    // PerInvoiceJobTypes only; without it the key is the one every other job has.
+    public static string ClientKey(Guid? connectionId, string jobType, string? errorCode, DateTimeOffset raisedAt, Guid? invoiceId = null)
     {
         var day = raisedAt.ToOffset(TurkeyClock.Offset).ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
-        var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{connectionId:N}|{jobType}|{errorCode?.Trim()}")))[..16];
+        var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{connectionId:N}|{jobType}|{errorCode?.Trim()}{(invoiceId is { } invoice ? $"|{invoice:N}" : "")}")))[..16];
         return $"{KeyPrefix}{day}:{digest}";
     }
 
