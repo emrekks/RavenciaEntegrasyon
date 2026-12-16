@@ -66,9 +66,43 @@ public sealed class InvoiceInlineRunnerTests(PostgreSqlTenantIsolationFixture fi
         Assert.Equal(["lease", "process", "process", "complete:Succeeded"], events);
     }
 
+    // 16 Dec 2026: a database fault, which EF hands on as an InvalidOperationException, is tried again as in the worker; a wrong state
+    // of the job's own data still stops it.
+    [PostgreSqlTheory]
+    [InlineData(true, "complete:Retry", "IN_PROGRESS")]
+    [InlineData(false, "complete:Blocked", "FAILED")]
+    public async Task A_database_fault_of_a_step_is_tried_again_and_a_wrong_state_stops_it(bool databaseFault, string completed, string status)
+    {
+        var events = new List<string>();
+        var job = new LeasedJob(Guid.CreateVersion7(), Guid.CreateVersion7(), null, InvoicingJobTypes.InvoiceSubmit, "{}", "corr", "token");
+        await using var db = fixture.CreateContext();
+        var fault = databaseFault
+            ? new InvalidOperationException("An exception has been raised that is likely due to a transient failure.", new Npgsql.NpgsqlException("Exception while reading from stream", new IOException()))
+            : new InvalidOperationException("Sequence contains no elements");
+        // A row the failed step had not saved is not saved with the job's end.
+        var failing = new Failing(() => { db.Tenants.Add(new Tenant { Id = Guid.CreateVersion7(), Code = "unsaved", DisplayName = "unsaved" }); throw fault; });
+        var left = -1;
+
+        var outcome = await new InvoiceInlineRunner(db, new RecordingLeases(job, events) { Completing = () => left = db.ChangeTracker.Entries().Count() }, failing, TimeProvider.System)
+            .RunAsync(job.TenantId, Guid.CreateVersion7(), job.Id, DateTimeOffset.UtcNow.AddSeconds(30), CancellationToken.None);
+
+        Assert.Equal(["lease", completed], events);
+        Assert.Equal((status, 0), (outcome.Status, left));
+    }
+
+    private sealed class Failing(Action fail) : IInvoicingJobProcessor
+    {
+        public Task<JobExecutionResult> ProcessAsync(Guid tenantId, Guid? connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken)
+        {
+            fail();
+            return Task.FromResult(JobExecutionResult.Success());
+        }
+    }
+
     private sealed class RecordingLeases(LeasedJob job, List<string> events) : IJobLeaseService
     {
         private bool leased;
+        public Action? Completing { get; init; }
 
         public Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null)
         {
@@ -80,6 +114,7 @@ public sealed class InvoiceInlineRunnerTests(PostgreSqlTenantIsolationFixture fi
 
         public Task<bool> CompleteAsync(Guid jobId, string leaseToken, JobExecutionResult result, CancellationToken cancellationToken, JobAttemptRun? run = null)
         {
+            Completing?.Invoke();
             events.Add($"complete:{result.Kind}");
             return Task.FromResult(true);
         }

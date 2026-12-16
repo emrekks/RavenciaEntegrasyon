@@ -37,9 +37,20 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
                 catch (Exception) { /* the lease expires and the worker takes the job then */ }
                 throw;
             }
-            catch (Exception exception) when (exception is System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
-            { result = JobExecutionResult.Blocked("INVALID_JOB_STATE", $"İşlem verisi veya mevcut durum doğrulaması başarısız oldu. ({exception.GetType().Name}: {exception.Message.ReplaceLineEndings(" ")})"); }
-            catch (Exception) { result = JobExecutionResult.Retry("INLINE_EXECUTION_FAILED", "Geçici bir hata oluştu; işlem otomatik olarak yeniden denenecek."); }
+            // What a failed step left unsaved goes with it, as in the worker (which closes a job over a context of its own): saved along
+            // with the job's end, an issued invoice would read Submitted without the status read that follows it. A request that left
+            // has its STARTED attempt stored, so the next run reads the invoice by its UUID and never sends it again.
+            catch (Exception exception) when (exception is System.Text.Json.JsonException or ArgumentException
+                || exception is InvalidOperationException invalid && !Jobs.InfrastructureFault.Is(invalid))
+            {
+                db.ChangeTracker.Clear();
+                result = JobExecutionResult.Blocked("INVALID_JOB_STATE", $"İşlem verisi veya mevcut durum doğrulaması başarısız oldu. ({exception.GetType().Name}: {exception.Message.ReplaceLineEndings(" ")})");
+            }
+            catch (Exception)
+            {
+                db.ChangeTracker.Clear();
+                result = JobExecutionResult.Retry("INLINE_EXECUTION_FAILED", "Geçici bir hata oluştu; işlem otomatik olarak yeniden denenecek.");
+            }
             // The provider usually accepts an e-archive invoice within seconds; poll the read-only status check here instead
             // of leaving it for the worker's slow retry. The poll runs while this call still holds the job's lease (scan
             // 25 Nov 2026 C-6: it used to run after the job was handed back, beside a worker that could lease it too).

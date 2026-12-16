@@ -99,6 +99,34 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
     }
 
+    // The same fault before the request: nothing was sent, so the worker's next run sends the invoice, once. It used to stop the job as a
+    // wrong state (BAŞARISIZ) until someone tried it again.
+    [PostgreSqlFact]
+    public async Task ADatabaseFaultBeforeTheRequest_IsTriedAgainByTheWorker_AndTheInvoiceIsSentOnce()
+    {
+        var (seed, jobId) = await SeedSubmitAsync("fault-inline-before");
+        try
+        {
+            var (uuid, number) = (InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D"), NextInvoiceNumber());
+            var provider = IssuingProvider(uuid, number);
+            var outcome = await InlineRunAsync(seed, jobId, provider, new FaultAfterSubmit(provider, "before", 1));
+
+            Assert.Equal((0, "IN_PROGRESS"), (provider.SubmitCalls, outcome.Status));
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.Equal(JobStatus.RetryScheduled, (await db.IntegrationJobs.AsNoTracking().SingleAsync(job => job.Id == jobId)).Status);
+                Assert.Equal(0, await db.InvoiceSubmissionAttempts.CountAsync(item => item.InvoiceId == seed.Invoice.Id));
+            }
+            await WorkerRunAsync(seed, jobId, provider, null);
+            Assert.Equal(1, provider.SubmitCalls);
+            await AssertStoredAsync(seed, jobId, JobStatus.Succeeded, InvoiceStatus.Submitted, uuid, number, "SUCCEEDED", "after-submit");
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     // An answer that leaves the result open but names the invoice: what it named is kept with the read that settles it.
     [PostgreSqlTheory]
     [InlineData("key", 1)]
@@ -306,8 +334,9 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     }
 
     // A database that fails once the fiscal request has left: the lookup named ("key": is the read's key taken, "lane": the submission's
-    // priority) the given number of times, or ("outage") every command until the job's completion asks for the job. The fault is what a
-    // broken connection gives; EF hands it on as an InvalidOperationException.
+    // priority) the given number of times, or ("outage") every command until the job's completion asks for the job. "before": the read of
+    // the invoice's lines, before the request leaves. The fault is what a broken connection gives; EF hands it on as an
+    // InvalidOperationException.
     private sealed class FaultAfterSubmit(ScriptedProvider provider, string lookup, int times) : DbCommandInterceptor
     {
         private bool restored;
@@ -316,7 +345,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
 
         private async Task FailAsync(DbCommand command)
         {
-            if (provider.SubmitCalls == 0 || restored || Faults >= times) return;
+            if (provider.SubmitCalls == 0 != (lookup == "before") || restored || Faults >= times) return;
             var ofJobs = command.CommandText.Contains("integration.jobs", StringComparison.Ordinal) && command.CommandText.StartsWith("SELECT", StringComparison.Ordinal);
             if (lookup == "outage") restored = ofJobs && command.CommandText.Contains("\"LeaseTokenHash\"", StringComparison.Ordinal);
             if (restored) return;
@@ -324,6 +353,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             {
                 "key" => ofJobs && command.CommandText.StartsWith("SELECT EXISTS", StringComparison.Ordinal) && command.CommandText.Contains("\"JobDedupKey\"", StringComparison.Ordinal),
                 "lane" => ofJobs && command.CommandText.StartsWith("SELECT j.\"Priority\"", StringComparison.Ordinal),
+                "before" => command.CommandText.Contains("billing.invoice_lines", StringComparison.Ordinal),
                 _ => true
             };
             if (!hit) return;
