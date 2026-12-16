@@ -54,10 +54,21 @@ function unlockRoot() {
   previousRootStyles = null
 }
 
+// A box that scrolls or clips its content on the block axis, which is what makes it the scroll container sticky children are computed against (overflow-x: clip with a visible
+// overflow-y, which main has on a phone, does not). jsdom does not fill overflow-y from the `overflow` shorthand, so the shorthand's last value is read too.
+function isScrollBox(element: HTMLElement) {
+  const style = getComputedStyle(element)
+  const scrolls = (value: string | undefined) => /hidden|auto|scroll/.test(value ?? '')
+  return scrolls(style.overflowY) || scrolls(style.overflow.split(' ').pop())
+}
+
 function acquire(lockMain: boolean, { root = false, layer = true, hold = true }: LockOptions = {}) {
   if (!activeLocks.size) previousBodyOverflow = unlocked(document.body.style.overflow)
 
-  const main = lockMain ? document.querySelector<HTMLElement>('.app-shell.stitch-shell > main') : null
+  // main is locked only when it is a box of its own (overflow hidden, auto, scroll). On a phone the DOCUMENT scrolls and main is overflow: visible: giving it overflow: hidden there turns it into the
+  // scroll container the sticky top bar is computed against, and the bar jumps to the page's start (owner, 16 Dec 2026: no dim and no bar over a scrolled page).
+  const mainCandidate = lockMain ? document.querySelector<HTMLElement>('.app-shell.stitch-shell > main') : null
+  const main = mainCandidate && isScrollBox(mainCandidate) ? mainCandidate : null
   if (main) {
     const state = mainLockStates.get(main)
     if (state) {
