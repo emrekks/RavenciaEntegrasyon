@@ -2411,9 +2411,9 @@ exports[`what a save sends and says (characterization, WEB-SAYFALAR-10) > update
     {
       "kind": "success",
       "lines": [
-        "Ürün bilgileri kaydedildi; görseller, modelin görsel sırası güncellendi.",
+        "Ürün bilgileri ve görsel sırası kaydedildi. Görseller: 2 eklendi.",
       ],
-      "message": "Ürün bilgileri kaydedildi; görseller, modelin görsel sırası güncellendi.",
+      "message": "Ürün bilgileri ve görsel sırası kaydedildi. Görseller: 2 eklendi.",
       "title": "Ürün Kaydedildi",
     },
   ],
@@ -2667,9 +2667,9 @@ exports[`what a save sends and says (characterization, WEB-SAYFALAR-10) > update
     {
       "kind": "success",
       "lines": [
-        "Ürün bilgileri kaydedildi; stok güncellendi.",
+        "Ürün bilgileri ve stok kaydedildi.",
       ],
-      "message": "Ürün bilgileri kaydedildi; stok güncellendi.",
+      "message": "Ürün bilgileri ve stok kaydedildi.",
       "title": "Ürün Kaydedildi",
     },
   ],

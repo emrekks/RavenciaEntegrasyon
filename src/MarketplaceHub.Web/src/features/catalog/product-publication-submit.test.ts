@@ -199,7 +199,7 @@ describe('product save feedback', () => {
 
   it('says a plain save saved the product, and when Yayınla had no marketplace selected', () => {
     expect(productSaveFeedback(save({ publishRequested: false, savedParts: ['stok'] }))).toEqual({
-      title: 'Ürün Kaydedildi', lines: ['Ürün bilgileri kaydedildi; stok güncellendi.'], kind: 'success', persistent: false, durationMs: 3500
+      title: 'Ürün Kaydedildi', lines: ['Ürün bilgileri ve stok kaydedildi.'], kind: 'success', persistent: false, durationMs: 3500
     })
     expect(productSaveFeedback(save({ publishRequested: false, productChanged: false })).lines).toEqual(['Kaydedilecek yeni değişiklik yoktu.'])
     expect(productSaveFeedback(save({})).lines).toEqual(['Ürün bilgileri kaydedildi.', 'Yayın için pazaryeri seçilmedi; ürün pazaryerlerine gönderilmedi.'])
@@ -220,7 +220,7 @@ describe('product save feedback', () => {
 
   it('names what a new product saved', () => {
     const feedback = productSaveFeedback(save({ created: true, savedParts: ['görseller', 'stok', 'kanal fiyatları'], publications: [publish({ enqueuedCards: 1, enqueuedVariants: 2 })] }))
-    expect(feedback.lines[0]).toBe('Ürün oluşturuldu; görseller, stok, kanal fiyatları kaydedildi.')
+    expect(feedback.lines[0]).toBe('Ürün oluşturuldu; görseller, stok ve kanal fiyatları kaydedildi.')
     expect(feedback.title).toBe('Aktarım Başladı')
   })
 
@@ -343,5 +343,68 @@ describe('a price/stock send with nothing new', () => {
     expect(feedback.lines).toEqual(['Hepsiburada: fiyat ve stok zaten güncel, gönderilecek değişiklik yok.'])
     expect(isNoExternalChanges({ code: 'NO_EXTERNAL_CHANGES' })).toBe(true)
     expect(isNoExternalChanges(new Error('x'))).toBe(false)
+  })
+})
+
+describe('the first line of the save toast', () => {
+  const line = (overrides: Partial<ProductSaveOutcome>) => productSaveFeedback(save({ publishRequested: false, ...overrides })).lines[0]
+
+  it('lists what an edit saved as a natural sentence, whatever the combination', () => {
+    expect(line({ savedParts: [] })).toBe('Ürün bilgileri kaydedildi.')
+    expect(line({ savedParts: ['görseller'] })).toBe('Ürün bilgileri ve görseller kaydedildi.')
+    expect(line({ savedParts: ['görseller', 'görsel sırası'] })).toBe('Ürün bilgileri, görseller ve görsel sırası kaydedildi.')
+    expect(line({ savedParts: ['beden tablosu', 'renk kartlarının görselleri (Siyah +1)', 'görsel sırası', 'stok'] })).toBe('Ürün bilgileri, beden tablosu, renk kartlarının görselleri (Siyah +1), görsel sırası ve stok kaydedildi.')
+    expect(line({ savedParts: ['diğer renklerin beden tablosu', 'stok'] })).toBe('Ürün bilgileri, diğer renklerin beden tablosu ve stok kaydedildi.')
+  })
+
+  it('says a removal as its own sentence, not as something saved', () => {
+    expect(line({ savedParts: ['beden tablosu işareti kaldırıldı', 'görsel sırası'] })).toBe('Ürün bilgileri ve görsel sırası kaydedildi. Beden tablosu işareti kaldırıldı.')
+    expect(line({ savedParts: ['görseller', '2 görsel modelden kaldırıldı'] })).toBe('Ürün bilgileri ve görseller kaydedildi. 2 görsel modelden kaldırıldı.')
+    expect(line({ savedParts: ['beden tablosu işareti kaldırıldı', '1 görsel modelden kaldırıldı'] })).toBe('Ürün bilgileri kaydedildi. Beden tablosu işareti kaldırıldı. 1 görsel modelden kaldırıldı.')
+  })
+
+  it('says what was saved even when the form itself held no change, and nothing when nothing was', () => {
+    expect(line({ productChanged: false, savedParts: ['görseller', 'görsel sırası'] })).toBe('Görseller ve görsel sırası kaydedildi.')
+    expect(line({ productChanged: false, savedParts: ['2 görsel modelden kaldırıldı'] })).toBe('2 görsel modelden kaldırıldı.')
+    expect(line({ productChanged: false, savedParts: [] })).toBe('Kaydedilecek yeni değişiklik yoktu.')
+  })
+
+  it('lists a new product the same way', () => {
+    expect(line({ created: true, savedParts: [] })).toBe('Ürün oluşturuldu.')
+    expect(line({ created: true, savedParts: ['görseller'] })).toBe('Ürün oluşturuldu; görseller kaydedildi.')
+    expect(line({ created: true, savedParts: ['görseller', 'stok'] })).toBe('Ürün oluşturuldu; görseller ve stok kaydedildi.')
+  })
+})
+
+describe('the tone of a save that only gives a hint', () => {
+  const hint = "Görsel atanmayan renk: Bordo. Atamazsanız galerideki 12 görselin hepsiyle gider. Seçeneklere Görsel Ata'dan ayırabilirsiniz."
+  it('is a warning, not an error, when the product was saved and only a hint follows', () => {
+    const feedback = productSaveFeedback(save({ publishRequested: false, saveHints: [hint] }))
+    expect(feedback).toMatchObject({ title: 'Ürün Kaydedildi', kind: 'warning', persistent: true, record: true })
+    expect(feedback.lines).toEqual(['Ürün bilgileri kaydedildi.', hint])
+  })
+
+  it('stays an error when something asked failed, hint or not', () => {
+    expect(productSaveFeedback(save({ publishRequested: false, saveHints: [hint], saveWarnings: ['Stok kaydedilemedi: SKU-1: stok değişti.'] })).kind).toBe('error')
+    expect(productSaveFeedback(save({ saveHints: [hint], publicationErrors: [{ platformName: 'N11', message: 'reddedildi' }], publications: [publish({})] })).kind).toBe('error')
+    expect(productSaveFeedback(save({ updates: [{ platformName: 'Shopify', queued: { productInformation: false, priceInventory: false }, error: 'başlatılamadı' }], saveHints: [hint] })).kind).toBe('error')
+  })
+
+  it('keeps the hint visible while the jobs it started are followed', () => {
+    const feedback = productSaveFeedback(save({ saveHints: [hint], publications: [publish({ enqueuedCards: 1, enqueuedVariants: 1 })] }))
+    expect(feedback).toMatchObject({ title: 'Aktarım Başladı', kind: 'warning', persistent: true })
+    expect(feedback.lines).toContain(hint)
+  })
+
+  it('keeps "Ürün Kaydedildi" for success and hint, and says "Kısmen" when something asked failed', () => {
+    expect(productSaveFeedback(save({ publishRequested: false })).title).toBe('Ürün Kaydedildi')
+    expect(productSaveFeedback(save({ publishRequested: false, saveHints: [hint] })).title).toBe('Ürün Kaydedildi')
+    const failed = productSaveFeedback(save({ publishRequested: false, saveWarnings: ['Stok kaydedilemedi: SKU-1: stok değişti.'] }))
+    expect(failed).toMatchObject({ title: 'Ürün Kısmen Kaydedildi', kind: 'error' })
+    expect(productSaveFeedback(save({ publishRequested: false, saveHints: [hint], saveWarnings: ['Stok kaydedilemedi.'] })).title).toBe('Ürün Kısmen Kaydedildi')
+  })
+
+  it('is a plain success when there is no hint', () => {
+    expect(productSaveFeedback(save({ publishRequested: false })).kind).toBe('success')
   })
 })

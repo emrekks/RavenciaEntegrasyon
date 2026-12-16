@@ -31,10 +31,16 @@ export function withoutChartOnly(refs: readonly string[], chartKey: string | nul
 // An unassigned row of a gallery shared by several colours (sharedGallery given) shows 0 (its pictures are not its colour's
 // alone; the list sent is unchanged), the hint naming the pictures it goes with: all the gallery's, or, when some are
 // assigned to other colours (trimmed), those no other colour holds, N always being the outgoing list's pictures.
+// The pictures a row goes with, the size chart left out: the N of the row's hint (the save's colour hint says the same N).
+export function outgoingPictureCount(outgoing: { refs: readonly string[] } | undefined, chartKey: string | null): number {
+  const refs = outgoing?.refs ?? []
+  return refs.length - (refs.some(ref => isSizeChartRef(ref, chartKey)) ? 1 : 0)
+}
+
 export function variantMediaHint(outgoing: { refs: readonly string[]; assigned: boolean } | undefined, chartKey: string | null, sharedGallery?: { trimmed: boolean }): { count: number; hint: string } {
   const refs = outgoing?.refs ?? []
   const withChart = refs.some(ref => isSizeChartRef(ref, chartKey))
-  const pictures = refs.length - (withChart ? 1 : 0)
+  const pictures = outgoingPictureCount(outgoing, chartKey)
   const said = withChart ? `${pictures} görsel + beden tablosu` : `${pictures} görsel`
   if (!outgoing?.assigned && sharedGallery && (pictures > 0 || sharedGallery.trimmed)) {
     const chartNote = withChart ? ' (beden tablosu sonda, otomatik)' : ''
