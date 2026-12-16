@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { variantOptionParts } from '../variant-option-label'
 import { colourFirstOptions } from '../variant-option-matching'
 import { hubApi } from '../../../shared/api'
@@ -179,9 +179,9 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   // (draft) edit Stok, Maliyet, Liste and Satış. Drafts of the tabs not shown are kept.
   type ValueTab = { id: string; label: string; kind: 'stock' | 'price' | 'draft' | 'draftChannel'; columnId?: string; field: 'stock' | 'sale' | 'list' | 'both' | 'costPrice' | 'listPrice' | 'salePrice' }
   const valueTabs: ValueTab[] = draft
-    ? [{ id: 'stock', label: 'Stok', kind: 'draft', field: 'stock' }, ...(costHidden ? [] : [{ id: 'costPrice', label: 'Maliyet', kind: 'draft', field: 'costPrice' } as ValueTab]), { id: 'listPrice', label: 'Liste Fiyatı', kind: 'draft', field: 'listPrice' }, { id: 'salePrice', label: 'Satış Fiyatı', kind: 'draft', field: 'salePrice' },
+    ? [{ id: 'stock', label: 'Stok', kind: 'draft', field: 'stock' }, ...(costHidden ? [] : [{ id: 'costPrice', label: 'Maliyet', kind: 'draft', field: 'costPrice' } as ValueTab]), { id: 'price', label: 'Fiyat', kind: 'draft', field: 'both' },
       ...draftChannels.flatMap((channel): ValueTab[] => channel.takesListPrice
-        ? [{ id: `${channel.connectionId}:sale`, label: `${channel.name} Satış Fiyatı`, kind: 'draftChannel', columnId: channel.connectionId, field: 'sale' }, { id: `${channel.connectionId}:list`, label: `${channel.name} Liste Fiyatı`, kind: 'draftChannel', columnId: channel.connectionId, field: 'list' }]
+        ? [{ id: `${channel.connectionId}:both`, label: `${channel.name} Fiyatı`, kind: 'draftChannel', columnId: channel.connectionId, field: 'both' }]
         : [{ id: `${channel.connectionId}:sale`, label: `${channel.name} Fiyatı`, kind: 'draftChannel', columnId: channel.connectionId, field: 'sale' }])]
     : [
       ...(showStockColumn ? [{ id: 'stock', label: 'Stok', kind: 'stock', field: 'stock' } as ValueTab] : []),
@@ -264,7 +264,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     if (!draft) return { ok: true, changes }
     const targets = new Set(targetIds)
     for (const channel of draftChannels) {
-      const typed = { list: bulk[`${channel.connectionId}:list`]?.list ?? '', sale: bulk[`${channel.connectionId}:sale`]?.sale ?? '' }
+      const typedBulk = bulk[`${channel.connectionId}:${channel.takesListPrice ? 'both' : 'sale'}`]; const typed = { list: typedBulk?.list ?? '', sale: typedBulk?.sale ?? '' }
       const hasTyped = typed.list.trim() !== '' || typed.sale.trim() !== ''
       if (hasTyped && !channel.custom) return { ok: false, message: `${channel.name} panel fiyatını izliyor; kendi fiyatını yazmak için Özel Fiyat anahtarını açın.` }
       const read = bulkEditValues({ showListPrice: channel.takesListPrice, listPrice: typed.list, salePrice: typed.sale, stockAmount: '' })
@@ -496,9 +496,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
         if (!channel) continue
         // A marketplace with no offer to edit (a new product, or no variant listed there) stays in the list, switched off, saying why.
         const reason = draft.isNewProduct ? 'Önce ürünü kaydedin' : !draft.rows.some(row => channelOriginal(row.key, channel.connectionId)) ? 'Bu pazaryerinde teklif yok' : ''
-        if (!rows.some(option => option.value === `__group:${channel.connectionId}`)) rows.push({ value: `__group:${channel.connectionId}`, text: channel.name, label: <span className="rr-mx-group"><PlatformSquareMark code={channel.platformCode} name={channel.name} size="sm" />{channel.name}</span> })
-        const short = tab.field === 'list' ? 'Liste Fiyatı' : channel.takesListPrice ? 'Satış Fiyatı' : 'Fiyatı'
-        rows.push({ value: tab.id, text: `${channel.name} ${short}`, disabled: reason !== '', label: <span className="rr-mx-opt rr-mx-sub" title={reason || undefined}>{short}{reason ? <small className="rr-mx-why"> · {reason}</small> : null}{dot(tab)}</span> })
+        rows.push({ value: tab.id, text: tab.label, disabled: reason !== '', label: <span className="rr-mx-opt" title={reason || undefined}><PlatformSquareMark code={channel.platformCode} name={channel.name} size="sm" />{tab.label}{reason ? <small className="rr-mx-why"> · {reason}</small> : null}{dot(tab)}</span> })
       }
       return rows
     }
@@ -519,26 +517,31 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       const channel = activeDraftChannel
       if (!channel) return null
       const original = channelOriginal(variant.id, channel.connectionId)
-      const field = activeTab.field as 'sale' | 'list'
+      const both = activeTab.field === 'both'; const sides = both ? ['sale', 'list'] as const : ['sale'] as const
+      // Both prices: each box is named beside it (Satış above, Liste below), as in the window's own price cells.
+      const named = (side: 'sale' | 'list', node: ReactNode) => both ? <label key={side} className="rr-mx-line"><span className="rr-mx-name">{side === 'list' ? 'Liste' : 'Satış'}</span>{node}</label> : node
       if (!original) return <span className="rr-mx-follow" title={draft?.isNewProduct ? `Önce ürünü kaydedin: pazaryeri fiyatı kayıttan sonra yazılır. · ${identity}` : `${channel.name}: bu varyantın bu pazaryerinde teklifi yok. · ${identity}`}>—</span>
       if (!channel.custom || followsInMixed(variant.id, channel)) {
         const panel = draftValues[variant.id]
-        if (channel.custom) return <span className="rr-mx-follow" title={`${channel.name}: bu varyantın Özel Fiyatı kapalı, panel fiyatıyla satılır. · ${identity}`}>{formatPriceField(field === 'list' ? panel.listPrice : panel.salePrice) || '—'}</span>
-        return <span className="rr-mx-follow" title={`${channel.name} panel fiyatını izliyor; kendi fiyatını yazmak için Özel Fiyat’ı açın. · ${identity}`}>{formatPriceField(field === 'list' ? panel.listPrice : panel.salePrice) || '—'}</span>
+        const title = channel.custom ? `${channel.name}: bu varyantın Özel Fiyatı kapalı, panel fiyatıyla satılır. · ${identity}` : `${channel.name} panel fiyatını izliyor; kendi fiyatını yazmak için Özel Fiyat’ı açın. · ${identity}`
+        const follow = (side: 'sale' | 'list') => named(side, <span className="rr-mx-follow" title={both ? undefined : title}>{formatPriceField(side === 'list' ? panel.listPrice : panel.salePrice) || '—'}</span>)
+        return both ? <span className="rr-mx-pair" title={title}>{sides.map(follow)}</span> : follow('sale')
       }
       const key = `${variant.id}|${channel.connectionId}`
       const current = channelDrafts[key] ?? original
       const drafted = channelDrafts[key] !== undefined && (channelDrafts[key].list !== original.list || channelDrafts[key].sale !== original.sale)
-      return <span className={`rr-mx-box${drafted ? ' rr-draft' : ''}`}><QuickPriceInput {...where} className="rr-in rr-num rr-mx-in" title={drafted ? `Kaydedilmedi · kayıtlı fiyat: ${original[field] || '—'} · ${identity}` : identity} aria-label={`${itemLabel(item)} ${channel.name} ${field === 'list' ? 'liste' : 'satış'} fiyatı`} value={current[field]} onValue={value => { setNotice(''); setChannelDrafts(cells => ({ ...cells, [key]: { ...current, [field]: value } })) }} /></span>
+      return <span className={`rr-mx-box${both ? ' rr-mx-pair' : drafted ? ' rr-draft' : ''}`}>{sides.map((side, index) => named(side, <QuickPriceInput key={side} {...where} data-ms={both ? index : undefined} className={`rr-in rr-num rr-mx-in${both && current[side] !== original[side] ? ' rr-mx-changed' : ''}`} title={drafted ? `Kaydedilmedi · kayıtlı fiyat: ${original[side] || '—'} · ${identity}` : identity} aria-label={`${itemLabel(item)} ${channel.name} ${side === 'list' ? 'liste' : 'satış'} fiyatı`} value={current[side]} onValue={value => { setNotice(''); setChannelDrafts(cells => ({ ...cells, [key]: { ...current, [side]: value } })) }} />))}</span>
     }
     if (activeTab.kind === 'draft') {
       const values = draftValues[variant.id]
-      const field = activeTab.field as keyof QuickEditDraftValues
+      const field = activeTab.field as keyof QuickEditDraftValues | 'both'
       const name = itemLabel(item)
-      const aria = `${name} ${field === 'stock' ? 'stok' : field === 'costPrice' ? 'maliyet' : field === 'listPrice' ? 'liste fiyatı' : 'satış fiyatı'}`
+      const aria = (key: string) => `${name} ${key === 'stock' ? 'stok' : key === 'costPrice' ? 'maliyet' : key === 'listPrice' ? 'liste fiyatı' : 'satış fiyatı'}`
+      // Fiyat: both prices of the row, each named beside its box (Satış above, Liste below).
+      if (field === 'both') return <span className="rr-mx-box rr-mx-pair">{(['salePrice', 'listPrice'] as const).map((key, index) => <label key={key} className="rr-mx-line"><span className="rr-mx-name">{key === 'listPrice' ? 'Liste' : 'Satış'}</span><QuickPriceInput {...where} data-ms={index} className="rr-in rr-num rr-mx-in" title={identity} aria-label={aria(key)} value={values[key]} onValue={value => setDraftValue(variant.id, key, value)} /></label>)}</span>
       return <span className="rr-mx-box">{field === 'stock'
-        ? <input {...where} className="rr-in rr-num rr-mx-in" title={identity} aria-label={aria} type="text" inputMode="numeric" autoComplete="off" value={values[field]} onChange={event => setDraftValue(variant.id, field, event.target.value)} />
-        : <QuickPriceInput {...where} className="rr-in rr-num rr-mx-in" title={identity} aria-label={aria} value={values[field]} onValue={value => setDraftValue(variant.id, field, value)} />}</span>
+        ? <input {...where} className="rr-in rr-num rr-mx-in" title={identity} aria-label={aria(field)} type="text" inputMode="numeric" autoComplete="off" value={values[field]} onChange={event => setDraftValue(variant.id, field, event.target.value)} />
+        : <QuickPriceInput {...where} className="rr-in rr-num rr-mx-in" title={identity} aria-label={aria(field)} value={values[field]} onValue={value => setDraftValue(variant.id, field, value)} />}</span>
     }
     if (activeTab.kind === 'stock') {
       const shown = quickStockCellValue(variant.onHand, savedStocks.current.get(variant.id) ?? null).value
