@@ -102,6 +102,14 @@ async function fetchWithCsrf(url: string, init?: RequestInit, refusedToken?: str
   return response
 }
 
+/**
+ * The panel's own page ("/", a static file) as the server has it now, past every cache (shared/new-build.ts). It is sent without the
+ * session, so a look at it from an open tab never keeps an idle session alive; a redirect is an error.
+ */
+export function fetchPanelShell(): Promise<Response> {
+  return fetch('/', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(10_000) })
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetchWithCsrf(`/api/v1/auth${path}`, init)
   if (!response.ok) {
