@@ -139,6 +139,75 @@ public sealed class OrderSummaryQueryShapePostgreSqlTests(PostgreSqlTenantIsolat
         finally { await CleanAsync(seed); }
     }
 
+    // The change stamp is one read (it was eight, one per table, on every summary and facets request), and it moves exactly
+    // when the table-by-table stamp it replaced moves: for a change of the tenant's orders (a label print too), packages,
+    // stores and hand-added resends, and for no change of another tenant.
+    [PostgreSqlFact]
+    public async Task TheChangeStampIsOneRead_AndMovesExactlyWhenTheTableByTableStampMoves()
+    {
+        var seed = await SeedAsync();
+        var other = await SeedAsync();
+        try
+        {
+            // A fixed clock: the stamp names the hour, which must not turn between two reads here.
+            var clock = new FixedClock(DateTimeOffset.UtcNow);
+            async Task<(string One, string ByTable)> StampsAsync()
+            {
+                var capture = new CommandCapture();
+                await using var db = Context(capture);
+                var queries = new MarketplaceSalesService(db, new CursorCodec(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), fixture.TimeProvider),
+                    new ConfigurationBuilder().Build(), null!, null!, null!, null!, clock).OrderQueries;
+                var one = await queries.OrderSummaryStampAsync(seed.TenantId, CancellationToken.None);
+                Assert.Single(capture.Commands);
+                Assert.True(IsStampRead(capture.Commands[0]));
+                return (one, await queries.OrderSummaryStampByTableAsync(seed.TenantId, CancellationToken.None));
+            }
+
+            var before = await StampsAsync();
+            Assert.Equal(before, await StampsAsync());
+
+            var later = DateTimeOffset.UtcNow.AddMinutes(5);
+            Guid orderId, storeId;
+            await using (var db = fixture.CreateContext())
+            {
+                orderId = await db.Orders.Where(row => row.TenantId == seed.TenantId).OrderBy(row => row.ExternalOrderId).Select(row => row.Id).FirstAsync();
+                storeId = await db.PlatformConnections.Where(row => row.TenantId == seed.TenantId).OrderBy(row => row.Id).Select(row => row.Id).FirstAsync();
+            }
+            var changes = new (string Name, Guid TenantId, Func<AppDbContext, Guid, Task> Apply)[]
+            {
+                ("an order's change time", seed.TenantId, (db, tenantId) => db.Orders.Where(row => row.TenantId == tenantId && row.Id == orderId).ExecuteUpdateAsync(set => set.SetProperty(row => row.UpdatedAt, later))),
+                ("a label print", seed.TenantId, (db, tenantId) => db.Orders.Where(row => row.TenantId == tenantId && row.Id == orderId).ExecuteUpdateAsync(set => set.SetProperty(row => row.LabelPrintedAt, later))),
+                ("a package's change time", seed.TenantId, (db, tenantId) => db.ShipmentPackages.Where(row => row.TenantId == tenantId && row.OrderId == orderId).ExecuteUpdateAsync(set => set.SetProperty(row => row.UpdatedAt, later))),
+                ("a removed package", seed.TenantId, (db, tenantId) => db.ShipmentPackages.Where(row => row.TenantId == tenantId && row.OriginExternalPackageId != null).ExecuteDeleteAsync()),
+                ("a store's version", seed.TenantId, (db, tenantId) => db.PlatformConnections.Where(row => row.TenantId == tenantId && row.Id == storeId).ExecuteUpdateAsync(set => set.SetProperty(row => row.Version, row => row.Version + 1))),
+                ("a hand-added resend's version", seed.TenantId, (db, tenantId) => db.ManualResends.Where(row => row.TenantId == tenantId && row.ShippedAt == null).ExecuteUpdateAsync(set => set.SetProperty(row => row.Version, row => row.Version + 1))),
+                ("a removed hand-added resend", seed.TenantId, (db, tenantId) => db.ManualResends.Where(row => row.TenantId == tenantId && row.ShippedAt != null).ExecuteDeleteAsync()),
+                // Another tenant's rows move neither stamp.
+                ("another tenant's orders", other.TenantId, (db, tenantId) => db.Orders.Where(row => row.TenantId == tenantId).ExecuteUpdateAsync(set => set.SetProperty(row => row.UpdatedAt, later.AddMinutes(1)))),
+                ("another tenant's resends", other.TenantId, (db, tenantId) => db.ManualResends.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync())
+            };
+            foreach (var change in changes)
+            {
+                await using (var db = fixture.CreateContext()) await change.Apply(db, change.TenantId);
+                var after = await StampsAsync();
+                var moves = change.TenantId == seed.TenantId;
+                Assert.True(after.ByTable != before.ByTable == moves, $"the table-by-table stamp after {change.Name}");
+                Assert.True(after.One != before.One == moves, $"the one-read stamp after {change.Name}");
+                before = after;
+            }
+        }
+        finally
+        {
+            await CleanAsync(seed);
+            await CleanAsync(other);
+        }
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
     // The change stamp's last read (OrderSummaryStampAsync): the hand-added resends' version sum.
     private static bool IsStampRead(string command) =>
         command.Contains("manual_resends", StringComparison.Ordinal) && command.Contains("sum(", StringComparison.OrdinalIgnoreCase);
