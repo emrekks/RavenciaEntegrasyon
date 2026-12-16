@@ -44,22 +44,55 @@ export function savedMediaOrder(stripRefs: readonly string[], storedUrlByFileId:
 // own card, which gets the pictures assigned to its variants and those without a colour (family-gallery-save.ts), so
 // without an assignment it has none of its own (owner, MZ051BYC Kahverengi and Mürdüm, 11.11.2026). Nothing is matched
 // by name or look: the owner assigns the pictures, the save says which colour lacks one.
-export function newColoursWithoutPictures(
-  rows: ReadonlyArray<{ key: string; options: Readonly<Record<string, string>>; mediaRefs: readonly string[] }>,
-  savedVariantIds: ReadonlySet<string>,
-  isColourOption: (name: string) => boolean
-): string[] {
-  const colours = new Map<string, { label: string; saved: boolean; pictured: boolean }>()
+type ColourRow = { key: string; options: Readonly<Record<string, string>>; mediaRefs: readonly string[] }
+function unpicturedColours(rows: ReadonlyArray<ColourRow>, savedVariantIds: ReadonlySet<string>, isColourOption: (name: string) => boolean) {
+  const colours = new Map<string, { label: string; rowKey: string; saved: boolean; pictured: boolean }>()
   for (const row of rows) {
     const label = Object.entries(row.options).find(([name, value]) => isColourOption(name) && value.trim())?.[1].trim()
     if (!label) continue
     const key = label.toLocaleLowerCase('tr-TR')
-    const colour = colours.get(key) ?? { label, saved: false, pictured: false }
+    const colour = colours.get(key) ?? { label, rowKey: row.key, saved: false, pictured: false }
     colour.saved ||= savedVariantIds.has(row.key)
     colour.pictured ||= row.mediaRefs.length > 0
     colours.set(key, colour)
   }
-  return [...colours.values()].filter(colour => !colour.saved && !colour.pictured).map(colour => colour.label)
+  return [...colours.values()].filter(colour => !colour.saved && !colour.pictured)
+}
+
+export function newColoursWithoutPictures(rows: ReadonlyArray<ColourRow>, savedVariantIds: ReadonlySet<string>, isColourOption: (name: string) => boolean): string[] {
+  return unpicturedColours(rows, savedVariantIds, isColourOption).map(colour => colour.label)
+}
+
+// What the save says about those colours (a hint: the product was saved, nothing failed). The facts are the picture icon's
+// (variantMediaHint): `outgoing` gives, for a colour's first row, the pictures its icon's hint counts and whether its card's
+// gallery is shared by several colours (and "trimmed" by pictures assigned to other colours). A colour on a shared gallery
+// goes with the gallery's pictures (all of them, or those no other colour holds); a colour on a card of its own goes with the
+// unassigned pictures only. Each colour's sentence is said once, the colours with the same one together.
+export function newColourPictureHint(
+  rows: ReadonlyArray<ColourRow>,
+  savedVariantIds: ReadonlySet<string>,
+  isColourOption: (name: string) => boolean,
+  outgoing: (rowKey: string) => { pictures: number; shared?: { trimmed: boolean } }
+): string | null {
+  const colours = unpicturedColours(rows, savedVariantIds, isColourOption)
+  if (!colours.length) return null
+  const groups = new Map<string, { labels: string[]; each: boolean; shared: boolean }>()
+  for (const colour of colours) {
+    const { pictures, shared } = outgoing(colour.rowKey)
+    const said = shared
+      ? pictures === 0 ? { text: 'gidecek görsel kalmaz, hepsi başka renklere atanmış', each: false, shared: false }
+        : shared.trimmed ? { text: `başka renge atanmamış ${pictures} görselle gider`, each: true, shared: true }
+          : { text: pictures === 1 ? 'galerideki görselle gider' : `galerideki ${pictures} görselin hepsiyle gider`, each: true, shared: true }
+      : pictures === 0 ? { text: 'kendi görselleri olmaz', each: false, shared: false } : { text: `yalnız atanmamış ${pictures} görselle gider`, each: true, shared: false }
+    const group = groups.get(said.text) ?? { labels: [], each: said.each, shared: said.shared }
+    group.labels.push(colour.label)
+    groups.set(said.text, group)
+  }
+  const goes = groups.size === 1
+    ? [...groups].map(([text, group]) => `${group.each && colours.length > 1 ? 'her biri ' : ''}${text}`)
+    : [...groups].map(([text, group]) => `${group.labels.join(', ')} ${text}`)
+  const separable = [...groups.values()].every(group => group.shared)
+  return `Görsel atanmayan ${colours.length > 1 ? 'renkler' : 'renk'}: ${colours.map(colour => colour.label).join(', ')}. Atamazsanız ${goes.join('; ')}. Seçeneklere Görsel Ata'dan ${separable ? 'ayırabilirsiniz' : 'atayabilirsiniz'}.`
 }
 
 // Runs the tasks at most `limit` at a time and keeps the results in input order; the first failure is thrown

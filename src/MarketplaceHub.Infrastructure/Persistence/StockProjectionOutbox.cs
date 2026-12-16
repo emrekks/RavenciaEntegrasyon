@@ -68,7 +68,9 @@ internal static class StockProjectionOutbox
     // of its connection, in the poll's own save, under the same rules as a change: the offer ACTIVE, the connection ACTIVE or
     // VERIFIED, its automatic price/stock writes open (decision A). The dispatch itself checks the switches and the order
     // freshness gate again (decision C) and builds from the marks as they are then, so a value taken meanwhile goes nowhere.
-    public static async Task EnqueueSupersededAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid polledJobId, IReadOnlyCollection<Guid> variantIds, DateTimeOffset now, CancellationToken cancellationToken)
+    // lowered: the variants of variantIds whose stock is now less than the late answer carried (a decrease; null: none).
+    public static async Task EnqueueSupersededAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid polledJobId, IReadOnlyCollection<Guid> variantIds, DateTimeOffset now, CancellationToken cancellationToken,
+        IReadOnlyCollection<Guid>? lowered = null)
     {
         if (variantIds.Count == 0) return;
         var operational = await db.PlatformConnections.AsNoTracking()
@@ -85,7 +87,8 @@ internal static class StockProjectionOutbox
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId) && x.Status == "ACTIVE")
             .Select(x => x.VariantId).Distinct().ToListAsync(cancellationToken);
         var targets = active.Order()
-            .Select(variantId => new StockProjectionTarget(connectionId, variantId, StockProjectionOutboxPolicy.SupersededSourceEvent(polledJobId), StockProjectionOutboxPolicy.SupersededDedupKey(connectionId, variantId, polledJobId)))
+            .Select(variantId => new StockProjectionTarget(connectionId, variantId, StockProjectionOutboxPolicy.SupersededSourceEvent(polledJobId), StockProjectionOutboxPolicy.SupersededDedupKey(connectionId, variantId, polledJobId),
+                LowersStock: lowered?.Contains(variantId) == true))
             .ToList();
         await AddDispatchesAsync(db, tenantId, targets, now, cancellationToken);
     }
@@ -97,6 +100,9 @@ internal static class StockProjectionOutbox
         foreach (var connectionId in judged.Distinct())
             await WriteGateShadow.Current.CompareAsync(db, null, path, tenantId, connectionId, open.Contains(connectionId), cancellationToken, WriteGateStage.ChangeEnqueue);
     }
+
+    // The correlation id of a variant's dispatch, which the send it makes carries on.
+    internal static string CorrelationId(Guid variantId) => $"stock:{variantId:N}";
 
     private static async Task AddDispatchesAsync(AppDbContext db, Guid tenantId, IReadOnlyList<StockProjectionTarget> targets, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -110,9 +116,9 @@ internal static class StockProjectionOutbox
         {
             if (existing.Contains(target.DedupKey) || db.IntegrationJobs.Local.Any(job => job.TenantId == tenantId && job.JobDedupKey == target.DedupKey)) continue;
             var payload = JsonSerializer.Serialize(new { variantId = target.VariantId, sourceEventId = target.SourceEventId });
-            Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, target.ConnectionId, MarketplaceJobTypes.StockProjectionDispatch, payload, target.DedupKey, $"stock:{target.VariantId:N}", now)
+            Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, target.ConnectionId, MarketplaceJobTypes.StockProjectionDispatch, payload, target.DedupKey, CorrelationId(target.VariantId), now)
             {
-                Priority = JobPriorityPolicy.For(MarketplaceJobTypes.StockProjectionDispatch, userInitiated: true),
+                Priority = JobPriorityPolicy.ForStockSend(target.LowersStock),
                 MaxAttempts = 10,
                 CreatedAt = now
             });

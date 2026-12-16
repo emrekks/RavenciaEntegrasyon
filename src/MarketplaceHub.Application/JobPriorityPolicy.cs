@@ -44,6 +44,11 @@ public static class JobPriorityPolicy
     public static int ForFollowUp(int? triggeringPriority) =>
         triggeringPriority is { } priority && priority <= UserAction ? UserAction : BulkUserAction;
 
+    // A store's automatic price and stock sends run one at a time, in this order. One that lowers the stock a marketplace may
+    // hold (a sale above all) goes ahead of every queued price edit and increase (owner, 16 Dec 2026: 1,344 price edits kept a
+    // sale's stock from Pazarama for over an hour, and the last unit could be sold twice meanwhile).
+    public static int ForStockSend(bool lowersStock) => lowersStock ? Realtime : Writes;
+
     public static int For(string jobType, bool userInitiated) => jobType switch
     {
         // A background sweep (deadlines, adjustments, delivery recovery): it must not share the first-import slot
