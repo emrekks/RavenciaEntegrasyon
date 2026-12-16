@@ -169,14 +169,35 @@ export function productsTableCheck() {
     counts.forEach((el, index) => { el.textContent = counted[index] })
     const scroll = wrap.scrollWidth - wrap.clientWidth
     if (innerWidth >= 1440 && scroll > 0.5) out.push(`ürün tablosu ${innerWidth} px'te sarmalayıcısına sığmıyor (${scroll} px kayıyor)`)
-    const most = { 1231: 111, 1262: 80, 1300: 51 }[innerWidth]
+    const most = { 1100: 242, 1231: 111, 1262: 80, 1280: 64, 1300: 51 }[innerWidth]
     if (scroll > most) out.push(`ürün tablosu ${innerWidth} px'te ${scroll} px kayıyor (sütunların gereği ${most} px)`)
     if (scroll > 0.5 && !/(auto|scroll)/.test(getComputedStyle(wrap).overflowX)) out.push('ürün tablosu taşıyor ama sarmalayıcısı kaydırmıyor')
     wrap.scrollLeft = wrap.scrollWidth
     const content = document.querySelector('.app-shell main section.content')
     if (document.documentElement.scrollWidth > innerWidth + 0.5 || (content && content.scrollWidth > content.clientWidth + 0.5)) out.push('ürün tablosu kayarken sayfa da yana kayıyor')
-    const last = [...table.querySelectorAll(':scope > tbody > tr:first-child > td:last-child .rr-trigger')].pop()
-    if (last && outside(last.getBoundingClientRect(), wrap.getBoundingClientRect()) > 0.5) out.push('sona kaydırılınca İşlemler düğmesi sarmalayıcının dışında kalıyor')
+    // İşlemler stays at the right edge while the table is wider than its box (owner's 1300 px window: its button was cut in half at rest): its header and
+    // button are whole and uncovered at rest and at the scroll's end, its cell is opaque, and at the end no other column is left under it.
+    const row = table.querySelector(':scope > tbody > tr'); const act = row.cells[6]
+    for (const [name, left] of [['başta', 0], ['sona kaydırılınca', wrap.scrollWidth]]) {
+      wrap.scrollLeft = left
+      for (const [what, el] of [['İşlemler başlığı', table.tHead.rows[0].cells[6].querySelector('.rr-hf')], ['İşlemler düğmesi', act.querySelector('.rr-trigger')]]) {
+        const cut = el ? outside(el.getBoundingClientRect(), wrap.getBoundingClientRect()) : 0
+        if (cut > 0.5) out.push(`${name} ${what} sarmalayıcının dışında kalıyor (${cut.toFixed(1)} px)`)
+      }
+    }
+    // Nothing of the sliding columns is drawn over it (a heading's filter button carries its own z-index): sampled across the column, at every scroll step.
+    if (scroll > 1) {
+      const steps = [0, 12, 24, 36, 48, scroll].filter(left => left <= scroll)
+      for (const cell of [table.tHead.rows[0].cells[6], act]) {
+        cell.scrollIntoView({ block: 'center' })
+        const over = steps.flatMap(left => { wrap.scrollLeft = left; const box = cell.getBoundingClientRect(); return [2, 8, 14, 22].filter(x => !cell.contains(document.elementFromPoint(box.left + x, box.top + box.height / 2))).map(x => `${left}/${x}`) })
+        if (over.length) out.push(`kayan sütunun öğesi İşlemler ${cell.tagName === 'TH' ? 'başlığının' : 'hücresinin'} üstüne çiziliyor (kaydırma/soldan px: ${over.join(', ')})`)
+      }
+    }
+    const style = getComputedStyle(act); const under = row.cells[5].getBoundingClientRect().right - act.getBoundingClientRect().left
+    if (under > 0.6) out.push(`sona kaydırılınca Durum sütunu İşlemler sütununun ${under.toFixed(1)} px altında kalıyor`)
+    if ((scroll > 1) !== (style.position === 'sticky')) out.push(`İşlemler sütunu ${scroll > 1 ? 'tablo taşarken sağda sabit değil' : 'tablo sığarken sabitlenmiş'} (position ${style.position})`)
+    if (scroll > 1 && /rgba?\([^)]*, 0(\.\d+)?\)|transparent|\/ 0?\.\d+\)/.test(style.backgroundColor)) out.push(`sabit İşlemler hücresi saydam: altından kayan sütun görünür (${style.backgroundColor})`)
     wrap.scrollLeft = 0
   }
   return out
@@ -255,7 +276,7 @@ export const layoutScenarios = [
       { rule: 'K11', selector: '.invoice-reference-head', desktop: true },
     ],
   })),
-  listPage({ name: 'products', path: '/products', table: 'table.rr-ptbl', widths: [...layoutWidths, fitWidth, 1262, 1300], checks: [{ rule: 'K1', run: fitWidthCheck }, { rule: 'K1', run: productsTableCheck }] }),
+  listPage({ name: 'products', path: '/products', table: 'table.rr-ptbl', widths: [...layoutWidths, 1100, fitWidth, 1262, 1280, 1300], checks: [{ rule: 'K1', run: fitWidthCheck }, { rule: 'K1', run: productsTableCheck }] }),
   // Ürün etiketleri: a row's Etiket Ata popover (ticked and plain tags, its footer), the Etiket filter open
   // with a tag picked (the list cut to the tagged rows, the "Bu Etikete Sahip Tüm Ürünleri Seç" link on the count line) and
   // Etiketleri Yönet.

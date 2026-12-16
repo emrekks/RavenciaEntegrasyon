@@ -323,6 +323,16 @@ main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-st { width: var(--rr-cw-st); 
 main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-status { width: var(--rr-cw-status); }
 main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-act { width: var(--rr-cw-act); }
 main .rr.rr-products .rr-tblwrap .rr-ptbl col.rr-c-pr { width: var(--rr-ptbl-pr); }
+/* Wider than its box (data-more-start / data-more-end, watchStripFade), and only then: İşlemler stays at the box's right edge and the other columns slide under it,
+   so a row's button is never cut in half (the owner's window is 1300 px). Its cells are opaque: each row state's colour lies over the panel's own. While something
+   is hidden under it, its left edge draws the column line (the one that slid away) and a soft shadow; at the scroll's end the column stands in its own place. */
+main .rr.rr-products .rr-tblwrap:is([data-more-start], [data-more-end]) .rr-ptbl > :is(thead, tbody) > tr > :nth-child(7) { position: sticky; right: 0; z-index: 2; }
+main .rr.rr-products .rr-tblwrap:is([data-more-start], [data-more-end]) .rr-ptbl > thead > tr > :nth-child(7) { z-index: 71; } /* over the other headings' filter buttons (70) */
+main .rr.rr-products .rr-tblwrap:is([data-more-start], [data-more-end]) .rr-ptbl > tbody > tr > td:nth-child(7) { background: linear-gradient(var(--rr-act-tint, transparent), var(--rr-act-tint, transparent)), var(--rr-surface); }
+main .rr.rr-products .rr-ptbl > tbody > tr.rr-sel { --rr-act-tint: var(--rr-hover); }
+main .rr.rr-products .rr-ptbl > tbody > tr:hover { --rr-act-tint: var(--rv-hover, var(--rr-hover)); }
+main .rr.rr-products .rr-tblwrap[data-more-end] .rr-ptbl > :is(thead, tbody) > tr > :nth-child(7)::after { content: ""; position: absolute; top: 0; bottom: -1px; left: -9px; width: 9px; pointer-events: none;
+  background: linear-gradient(to left, var(--rr-line) 1px, transparent 1px), linear-gradient(to left, rgb(0 0 0 / 16%), transparent); }
 /* More colours or variants than the column counts on stay centred: they take the same from both sides. */
 main .rr.rr-products .rr-ptbl .rr-vhover { margin-inline: -8px; }
 /* A heading's last icon stands 5 px inside its button: without those 5 px the words and icons are centred, not the button's empty edge. */

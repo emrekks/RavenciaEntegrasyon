@@ -63,6 +63,7 @@ import { ProductTagFilterField, TagSelectAllLink } from './ProductTagFilterField
 import { appendTagParams } from './product-tags'
 import { ListEmptyState } from '../../../shared/components/EmptyState'
 import { connectionQueries, queryKeys } from '../../../shared/api/query-keys'
+import { watchStripFade } from '../../../shared/tab-strip-scroll'
 import { groupByFamily } from './product-family-key'
 import { LowStockDetailsModal } from './LowStockDetailsModal'
 
@@ -270,7 +271,10 @@ function revealFocusedInTable(event: FocusEvent<HTMLDivElement>) {
   const box = wrap.getBoundingClientRect()
   const own = target.getBoundingClientRect()
   const gap = 12
-  if (own.right > box.right) wrap.scrollLeft += own.right - box.right + gap
+  // The İşlemler column stands over the box's right edge while the table is wider than it: a control under it is brought clear of it.
+  const act = wrap.querySelector<HTMLElement>('.rr-ptbl > thead > tr > :nth-child(7)')
+  const right = act && !target.closest('td:nth-child(7)') && getComputedStyle(act).position === 'sticky' ? act.getBoundingClientRect().left : box.right
+  if (own.right > right) wrap.scrollLeft += own.right - right + gap
   else if (own.left < box.left) wrap.scrollLeft -= box.left - own.left + gap
 }
 
@@ -340,7 +344,7 @@ export function ProductsPage() {
   const quickEditProducts = quickEdit ? quickEditQuery.data ?? quickEditPageCopies : []
   const selectedProductCardCount = useMemo(() => productRowsAsCards(Object.values(selectedProductCache)).length, [selectedProductCache])
   const nextPageCursor = query.data?.nextCursor ?? null
-  const productListRef = useRef<HTMLDivElement>(null)
+  const productListRef = useRef<HTMLDivElement>(null); useLayoutEffect(() => productListRef.current ? watchStripFade(productListRef.current) : undefined, [])
   const productPagerRef = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!productImportOpen || !activeProductSyncJobs.length) return

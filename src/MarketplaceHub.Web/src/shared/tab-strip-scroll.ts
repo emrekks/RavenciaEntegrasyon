@@ -38,6 +38,16 @@ export function updateStripFade(strip: HTMLElement) {
   strip.toggleAttribute('data-more-end', end)
 }
 
+/** Keeps a sideways scroller's data-more-start / data-more-end right while it scrolls and when its box or content changes; returns the stop. */
+export function watchStripFade(strip: HTMLElement) {
+  const refresh = () => updateStripFade(strip)
+  refresh()
+  strip.addEventListener('scroll', refresh, { passive: true })
+  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(refresh)
+  observer?.observe(strip)
+  return () => { strip.removeEventListener('scroll', refresh); observer?.disconnect() }
+}
+
 export function useTabStripScroll(ref: RefObject<HTMLElement | null>, activeValue: string) {
   useLayoutEffect(() => {
     revealActiveTab(ref.current, false)
@@ -52,13 +62,10 @@ export function useTabStripScroll(ref: RefObject<HTMLElement | null>, activeValu
   useEffect(() => {
     const strip = ref.current
     if (!strip) return
-    const refresh = () => updateStripFade(strip)
-    strip.addEventListener('scroll', refresh, { passive: true })
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(refresh)
-    observer?.observe(strip)
+    const stop = watchStripFade(strip)
     // Fonts and counts settle after the first paint and move the tabs: look again once they have.
     let cancelled = false
-    void document.fonts?.ready?.then(() => { if (!cancelled) { revealActiveTab(strip, false); refresh() } })
-    return () => { cancelled = true; strip.removeEventListener('scroll', refresh); observer?.disconnect() }
+    void document.fonts?.ready?.then(() => { if (!cancelled) { revealActiveTab(strip, false); updateStripFade(strip) } })
+    return () => { cancelled = true; stop() }
   }, [ref])
 }
