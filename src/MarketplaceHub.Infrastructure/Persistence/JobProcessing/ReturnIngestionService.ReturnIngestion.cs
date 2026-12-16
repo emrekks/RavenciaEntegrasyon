@@ -304,7 +304,7 @@ internal sealed partial class ReturnIngestionService
         var line = await db.ReturnLines.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ClaimId == claim.Id && x.ExternalLineId == remoteLine.ExternalLineId, cancellationToken);
         // A line whose returned quantity the marketplace did not say is not stored with a guessed quantity: an issue
         // is recorded, and a quantity read earlier is kept (report item 10).
-        var quantityIssueKey = $"return-line-quantity:{connectionId:N}:{claim.ExternalClaimId}:{remoteLine.ExternalLineId}";
+        var quantityIssueKey = ReturnLineQuantityIssueKey(connectionId, claim.ExternalClaimId, remoteLine.ExternalLineId);
         if (remoteLine.Quantity <= 0)
         {
             await RecordIssue(tenantId, quantityIssueKey, "RETURN_LINE_QUANTITY_UNKNOWN",
@@ -355,6 +355,9 @@ internal sealed partial class ReturnIngestionService
                 now, cancellationToken))
             await db.SaveChangesAsync(cancellationToken);
     }
+
+    internal static string ReturnLineQuantityIssueKey(Guid connectionId, string externalClaimId, string externalLineId) =>
+        $"return-line-quantity:{connectionId:N}:{externalClaimId}:{externalLineId}";
 
     internal static string ReturnLineUnlinkedIssueKey(Guid connectionId, string externalClaimId, string externalLineId) =>
         $"return-line-unlinked:{connectionId}:{externalClaimId}:{externalLineId}";

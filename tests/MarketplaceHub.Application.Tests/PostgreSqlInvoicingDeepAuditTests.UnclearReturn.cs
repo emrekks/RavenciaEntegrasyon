@@ -1,0 +1,204 @@
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// 16 Dec 2026, the second independent review: what the panel cannot read says nothing about an issued invoice. A return in a status word the
+// panel does not know, a return whose units it could not store and an order in review neither take an invoice back, close its notes nor
+// send its link, whoever looks: the invoice scan, the order read or the delivery job.
+public sealed partial class PostgreSqlInvoicingDeepAuditTests
+{
+    // The return was accepted and the invoice flagged; then the return reads as something the panel does not know. Nothing moves until a
+    // known word comes, which then settles it.
+    [PostgreSqlTheory]
+    [InlineData("line-word", false)]
+    [InlineData("line-word", true)]
+    [InlineData("claim-unknown", true)]
+    [InlineData("claim-word", true)]
+    [InlineData("lines-not-stored", true)]
+    [InlineData("quantity-not-said", true)]
+    public async Task AReturnThePanelCannotRead_LeavesTheInvoiceUntilAKnownWordComes(string unreadable, bool dropped)
+    {
+        var seed = NewDeliveredSeed($"unread-{unreadable}-{dropped}", InvoiceStatus.Completed);
+        await SeedDeliveredOrderAsync(seed, returnedA: true, returnedB: true);
+        try
+        {
+            await ScanAsync(seed);
+            if (dropped) await ReadOrderAsync(seed, "Delivered");
+            var flagged = await WhatTheOwnerSeesAsync(seed);
+            Assert.StartsWith($"{InvoiceStatus.AdjustmentRequired}/{AdjustmentCode}", flagged, StringComparison.Ordinal);
+
+            await MakeReturnUnreadableAsync(seed, unreadable);
+            await ScanAsync(seed);
+            if (dropped) await ReadOrderAsync(seed, "Delivered");
+            await ScanAsync(seed);
+            Assert.Equal((0, flagged), (await RunQueuedDeliveriesAsync(seed), await WhatTheOwnerSeesAsync(seed)));
+
+            if (unreadable is "lines-not-stored" or "quantity-not-said") return;
+            await TakeReturnBackAsync(seed, "rejected");
+            await ScanAsync(seed);
+            Assert.Equal((dropped ? 1 : 0, (InvoiceStatus.Completed, (string?)null)), (await RunQueuedDeliveriesAsync(seed), await InvoiceStateAsync(seed)));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
+    // An unreadable return flags nothing either: the invoice of a kept order stays as it is, and its dropped link waits for the word.
+    [PostgreSqlFact]
+    public async Task AReturnThePanelCannotRead_FlagsNothingAndKeepsTheDroppedLinkWaiting()
+    {
+        var seed = NewDeliveredSeed("unread-new", InvoiceStatus.Completed);
+        await SeedDeliveredOrderAsync(seed, returnedA: true, returnedB: true);
+        try
+        {
+            await MakeReturnUnreadableAsync(seed, "line-word");
+            await ScanAsync(seed);
+            await ReadOrderAsync(seed, "Delivered");
+            await ScanAsync(seed);
+            Assert.Equal((0, "Completed/ issues=[] bells=[]"), (await RunQueuedDeliveriesAsync(seed), await WhatTheOwnerSeesAsync(seed)));
+
+            await TakeReturnBackAsync(seed, "rejected");
+            await ReadOrderAsync(seed, "Delivered");
+            Assert.Equal((1, (InvoiceStatus.Completed, (string?)null)), (await RunQueuedDeliveriesAsync(seed), await InvoiceStateAsync(seed)));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
+    // The job was queued while the sale stood; the return became unreadable before the worker took it. Nor does a later scan queue another.
+    [PostgreSqlFact]
+    public async Task AQueuedLink_IsNotSentOnceTheReturnCannotBeRead()
+    {
+        var seed = NewDeliveredSeed("unread-queued", InvoiceStatus.Completed);
+        await SeedDeliveredOrderAsync(seed, returnedA: true, returnedB: true);
+        try
+        {
+            await ScanAsync(seed);
+            await ReadOrderAsync(seed, "Delivered");
+            await TakeReturnBackAsync(seed, "rejected");
+            await ScanAsync(seed);
+            await MakeReturnUnreadableAsync(seed, "line-word");
+            Assert.Equal(0, await RunQueuedDeliveriesAsync(seed));
+            await EndDeliveryJobsAsync(seed);
+
+            await using (var db = fixture.CreateContext())
+                await db.MarketplaceDeliveryStates.Where(state => state.TenantId == seed.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(state => state.UpdatedAt, fixture.Now.AddHours(-1)));
+            await ScanAsync(seed);
+            Assert.Equal(0, await RunQueuedDeliveriesAsync(seed));
+            await using var check = fixture.CreateContext();
+            Assert.Equal(1, await check.IntegrationJobs.CountAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.MarketplaceDelivery));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
+    // The open notes: "İade Belgesi Gerekli" of a partial return, the adjustment notice of an invoice in the owner's review.
+    [PostgreSqlTheory]
+    [InlineData(InvoiceStatus.Completed, InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode)]
+    [InlineData(InvoiceStatus.ManualReview, AdjustmentCode)]
+    public async Task AReturnThePanelCannotRead_ClosesNoNote(InvoiceStatus status, string code)
+    {
+        var seed = NewDeliveredSeed($"unread-note-{(int)status}", status);
+        if (status == InvoiceStatus.ManualReview) seed.Invoice.LastErrorCode = "PLATFORM_INVOICE_ALREADY_PRESENT";
+        await SeedDeliveredOrderAsync(seed, returnedA: true, returnedB: status == InvoiceStatus.ManualReview);
+        try
+        {
+            await ScanAsync(seed);
+            var noted = await WhatTheOwnerSeesAsync(seed);
+            Assert.Contains($"issues=[{code}:", noted, StringComparison.Ordinal);
+
+            await MakeReturnUnreadableAsync(seed, "line-word");
+            await ScanAsync(seed);
+            Assert.Equal(noted, await WhatTheOwnerSeesAsync(seed));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
+    // One of two returned products becomes unreadable: the note that names both is not rewritten to the other one.
+    [PostgreSqlFact]
+    public async Task AReturnThePanelCannotRead_LeavesTheNoteOfTheOtherProductsAsItIs()
+    {
+        var seed = NewDeliveredSeed("unread-one-of-two", InvoiceStatus.Completed);
+        var lines = new[] { NewOrderLine(seed, "A", 40m), NewOrderLine(seed, "B", 40m), NewOrderLine(seed, "C", 40m) };
+        await SeedAsync(seed, db =>
+        {
+            AddDelivered(db, seed, NewDeliveryState(seed, "CONFIRMED"));
+            db.OrderLines.AddRange(lines);
+            db.InvoiceLines.AddRange(lines.Select((line, index) => NewInvoiceLine(seed, line, index + 1)));
+            AddApprovedReturn(db, seed, (lines[0], 1m), (lines[1], 2m));
+        });
+        try
+        {
+            await ScanAsync(seed);
+            var note = await ReturnNoteAsync(seed);
+            Assert.Contains("2 ürünün iadesi kabul edildi (line-", note, StringComparison.Ordinal);
+            await using (var db = fixture.CreateContext())
+                await db.ReturnLines.Where(line => line.TenantId == seed.Tenant.Id && line.OrderLineId == lines[1].Id).ExecuteUpdateAsync(set => set.SetProperty(line => line.RawStatus, "RefundInProgress"));
+            await ScanAsync(seed);
+            Assert.Equal(note, await ReturnNoteAsync(seed));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
+    // The invoice's state, its open notes and the bell, as one text.
+    private async Task<string> WhatTheOwnerSeesAsync(Seed seed)
+    {
+        var (status, code) = await InvoiceStateAsync(seed);
+        await using var db = fixture.CreateContext();
+        var issues = await db.OperationalIssues.AsNoTracking().Where(issue => issue.TenantId == seed.Tenant.Id && issue.Status != IssueStatus.Resolved && !issue.DedupeKey.StartsWith("return-line-"))
+            .OrderBy(issue => issue.DedupeKey).Select(issue => $"{issue.Code}: {issue.Summary}").ToListAsync();
+        var bells = await db.PanelNotifications.AsNoTracking().Where(row => row.TenantId == seed.Tenant.Id).OrderBy(row => row.ClientKey).Select(row => $"{row.Severity} {row.Title}").ToListAsync();
+        return $"{status}/{code} issues=[{string.Join("; ", issues)}] bells=[{string.Join("; ", bells)}]";
+    }
+
+    // line-word: the claim stays Approved, its lines get a word the panel does not know. claim-unknown: the claim itself reads Unknown.
+    // claim-word: a claim the panel holds as rejected, whose lines say nothing, gets such a word. lines-not-stored, quantity-not-said: an
+    // accepted claim with a line the panel could not store (ReturnIngestionService.UpsertReturnLineAsync).
+    private async Task MakeReturnUnreadableAsync(Seed seed, string how)
+    {
+        const string word = "RefundInProgress";
+        await using var db = fixture.CreateContext();
+        var claims = db.ReturnClaims.Where(claim => claim.TenantId == seed.Tenant.Id);
+        var lines = db.ReturnLines.Where(line => line.TenantId == seed.Tenant.Id);
+        switch (how)
+        {
+            case "line-word":
+                await lines.ExecuteUpdateAsync(set => set.SetProperty(line => line.RawStatus, word));
+                break;
+            case "claim-unknown":
+                await lines.ExecuteUpdateAsync(set => set.SetProperty(line => line.RawStatus, (string?)null));
+                await claims.ExecuteUpdateAsync(set => set.SetProperty(claim => claim.Status, ReturnClaimStatus.Unknown).SetProperty(claim => claim.RawStatus, word));
+                break;
+            case "claim-word":
+                await lines.ExecuteUpdateAsync(set => set.SetProperty(line => line.RawStatus, (string?)null));
+                await claims.ExecuteUpdateAsync(set => set.SetProperty(claim => claim.Status, ReturnClaimStatus.Rejected).SetProperty(claim => claim.RawStatus, word));
+                break;
+            case "lines-not-stored":
+                await lines.ExecuteDeleteAsync();
+                break;
+            default:
+                var claim = await claims.SingleAsync();
+                var missing = await lines.FirstAsync(line => line.Quantity == 2m);
+                await lines.Where(line => line.Id == missing.Id).ExecuteDeleteAsync();
+                var now = fixture.TimeProvider.GetUtcNow();
+                db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, DedupeKey = $"return-line-quantity:{claim.ConnectionId:N}:{claim.ExternalClaimId}:{missing.ExternalLineId}", Code = "RETURN_LINE_QUANTITY_UNKNOWN", Summary = "adet bilinmiyor", Status = IssueStatus.Open, FirstSeenAt = now, LastSeenAt = now, OccurrenceCount = 1 });
+                await db.SaveChangesAsync();
+                break;
+        }
+    }
+}

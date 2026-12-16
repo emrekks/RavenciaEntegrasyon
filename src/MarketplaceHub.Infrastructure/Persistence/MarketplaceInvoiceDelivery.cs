@@ -293,10 +293,11 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
             throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.LinkRevocationOpenCode,
                 "Bu paketteki fatura linki kaldırma sürecinde veya kaldırıldı; pazaryerine yeniden gönderilmedi."));
         // A link the marketplace dropped is not put back once the whole order came back: the return may have been stored after this job was
-        // queued (by the return read, or while the job waited for its retry).
-        if (state?.Status == "REVOKED" && await InvoiceAdjustmentTracking.LinkNoLongerDueAsync(db, invoice, cancellationToken))
-            throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode,
-                "Siparişin tüm ürünleri iade ya da iptal edildi; pazaryerinden kalkan fatura linki yeniden gönderilmedi. Kesilmiş faturanın e-Arşiv iptali gerekli."));
+        // queued (by the return read, or while the job waited for its retry). Nor while what the order says cannot be read.
+        if (state?.Status == "REVOKED" && await InvoiceAdjustmentTracking.DroppedLinkAsync(db, invoice, cancellationToken) is var link and not DroppedLink.Due)
+            throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode, link == DroppedLink.Off
+                ? "Siparişin tüm ürünleri iade ya da iptal edildi; pazaryerinden kalkan fatura linki yeniden gönderilmedi. Kesilmiş faturanın e-Arşiv iptali gerekli."
+                : "Siparişin bir iadesinin durumu okunamıyor; pazaryerinden kalkan fatura linki, durum netleşene kadar gönderilmedi."));
         if (oneTimeAuthorization is not null
             && !await oneTimeAuthority.IsValidOneTimeInvoiceDeliveryAsync(tenantId, jobConnectionId, invoice, package, order?.OrderNumber, oneTimeAuthorization, state, cancellationToken))
             return false;

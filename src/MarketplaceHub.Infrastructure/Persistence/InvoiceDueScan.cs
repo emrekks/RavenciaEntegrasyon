@@ -155,6 +155,20 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
         }
     }
 
+    // The invoices whose dropped link is not to be sent now (DroppedLinkAsync): no delivery job is queued only to be refused, and no attempt
+    // is used up, while what the order says cannot be read.
+    private async Task<HashSet<Guid>> HeldDroppedLinksAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var dropped = await db.Invoices.AsNoTracking()
+            .Where(invoice => invoice.TenantId == tenantId && invoice.SequencePurpose == "SALE" && (invoice.Status == InvoiceStatus.MarketplacePending || invoice.Status == InvoiceStatus.MarketplaceFailed)
+                && db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == invoice.Id && state.Status == "REVOKED"))
+            .ToListAsync(cancellationToken);
+        var held = new HashSet<Guid>();
+        foreach (var invoice in dropped)
+            if (await InvoiceAdjustmentTracking.DroppedLinkAsync(db, invoice, cancellationToken) != DroppedLink.Due) held.Add(invoice.Id);
+        return held;
+    }
+
     private async Task QueuePendingMarketplaceDeliveryRecovery(Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (!IntegrationRuntimePolicy.AllowsAutomaticInvoiceMarketplaceDeliveryQueue(
@@ -162,6 +176,7 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
                 configuration.GetValue<bool>("FeatureFlags:InvoiceMarketplaceDeliveryWrites"))) return;
 
         var deliveryPlatforms = InvoiceMarketplaceAutoDeliveryPolicy.DeliveryPlatformCodes;
+        var heldBack = await HeldDroppedLinksAsync(tenantId, cancellationToken);
         var candidates = await (from state in db.MarketplaceDeliveryStates.AsNoTracking()
                                 join invoice in db.Invoices.AsNoTracking()
                                     on new { state.TenantId, Id = state.InvoiceId } equals new { invoice.TenantId, invoice.Id }
@@ -173,7 +188,7 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
                                     && invoice.SequencePurpose == "SALE"
                                     && (invoice.Status == InvoiceStatus.MarketplacePending || invoice.Status == InvoiceStatus.MarketplaceFailed)
                                     && (state.Status == "REVOKED" || state.Status == "UNKNOWN" || state.Status == "CONFIRMATION_RETRYABLE" || state.Status == "RETRYABLE_FAILURE")
-                                    && state.UpdatedAt <= now.AddMinutes(-2)
+                                    && state.UpdatedAt <= now.AddMinutes(-2) && !heldBack.Contains(invoice.Id)
                                     && connection.Status == "ACTIVE"
                                     && connection.Environment == "PRODUCTION"
                                     && deliveryPlatforms.Contains(connection.PlatformCode)

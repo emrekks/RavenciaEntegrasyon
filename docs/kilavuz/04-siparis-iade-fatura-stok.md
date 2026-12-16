@@ -413,12 +413,13 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
   fatura geçerlidir; o 1 de iade edilirse tam iadedir) (`InvoiceReturnAdjustmentPolicy.cs` › `RemovedUnits`).
   Pazaryeri sonradan "fatura yok" derse kısmi iadede link yeniden gönderilir, "İade Belgesi Gerekli" kalır. Tamamen iade ya da
   iptal edilmiş siparişte ve E-Faturam'ın ya da alıcının reddettiği faturada link yeniden gönderilmez; fatura neyi beklediğini göstermeye
-  devam eder (`InvoiceAdjustmentTracking.cs` › `LinkNoLongerDueAsync`; `OrderIngestionService.OrderInvoiceState.cs` › `MergeMarketplaceInvoiceState`).
+  devam eder (`InvoiceAdjustmentTracking.cs` › `DroppedLinkAsync`; `OrderIngestionService.OrderInvoiceState.cs` › `MergeMarketplaceInvoiceState`).
   İade ile "fatura yok" aynı sipariş okumasında gelirse link yine gönderilmez: okuma önce kaydedilir, link ondan sonra değerlendirilip kuyruğa alınır
   (`DroppedInvoiceLinks.cs` › `SaveOrderReadAsync`).
   İade sonradan reddedilir ya da geri çekilirse fatura yeniden geçerlidir: sonraki fatura taraması "Fatura Düzeltme Gerekli"yi ve sorun kaydını kaldırır, faturayı
   iletiminin bulunduğu duruma döndürür (linki pazaryerinde duruyorsa **Faturası Mevcut**) ve bekletilen linki bir kez kuyruğa alır; burada 14 günlük pencere
-  aranmaz. İncelemedeki faturanın yalnız notu kapanır, durumu sahibindir (`InvoiceAdjustmentTracking.cs` › `LiftAdjustmentsAsync`; `InvoiceDueScan.cs` › `QueueLinksDueAgain`).
+  aranmaz. İncelemedeki faturanın yalnız notu kapanır, durumu sahibindir
+  (`InvoiceAdjustmentTracking.cs` › `LiftAdjustmentsAsync`; `InvoiceDueScan.cs` › `QueueLinksDueAgain`).
 
 **Belge indirme**: siparişte **Faturayı Gör** ve Faturalar'da **Mali Sağlayıcı Yerel PDF'sini Aç** son belgeyi açar. Belge
 E-Faturam'dan güvenli indiriciyle alınır: en çok 20 MB, 3 yönlendirme; içeriğine bakılarak PDF olduğu denetlenir (PDF
