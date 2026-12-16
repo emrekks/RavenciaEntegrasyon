@@ -91,7 +91,7 @@ unknown": the docs list their types and titles only (`:447-460`, `:1034-1049`, `
   allow-list (the two gateway hosts + `TrendyolEFaturam:DocumentAllowedHosts`, env `MARKETPLACEHUB_EFATURAM_DOCUMENT_HOST`),
   public IPs only, up to 3 redirects, 20 MB, PDF signature `%PDF-` (a non-PDF answer = "not ready yet", retried in 2 min).
 - Stored in `billing.invoice_documents.PermanentUrl` (varchar 4096, migration `F4InvoicePermanentDocumentUrl`) on the
-  `PDF` row written by INVOICE_DOCUMENT_FETCH (`InvoicingJobProcessor.FetchDocument`) only after the download and the PDF
+  `PDF` row written by INVOICE_DOCUMENT_FETCH (`InvoiceDocumentFetchJob`) only after the download and the PDF
   checks passed. Until 17 Nov 2026 the row kept the URL after redirects (`FinalUrl`); since then it keeps the URL
   E-Faturam returned (identical when there is no redirect, as on live). A `MARKETPLACE_DELIVERY` row of the same table
   holds the panel's own public link (`InvoiceDocumentLink.Create`, `/api/v1/public/invoice-documents/{token}/content`,

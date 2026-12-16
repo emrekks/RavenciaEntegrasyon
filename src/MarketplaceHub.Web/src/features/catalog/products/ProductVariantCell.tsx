@@ -1,6 +1,8 @@
 // The Varyant cell of a products row: "7 seçenek / 33 varyant" and the stock table it opens (variant-tip.ts; touch-tips.ts on touch
 // screens). The owner counts the shelf with that table (16 Dec 2026): a press on a number strikes it through as counted, a second press
-// takes the mark off, and closing the table clears every mark. The marks live here only: nothing is stored or sent and no stock changes.
+// takes the mark off, and closing the table clears every mark. A press on a colour's name or on its total ("Toplam", the last column)
+// marks the whole row, or takes the whole row off when every number of it is marked already; the name and the total are one control
+// (the name is the button, the total only repeats its press for the mouse and is hidden from a screen reader). The marks live here only: nothing is stored or sent and no stock changes.
 // They are kept by variant id, so a refresh of the list leaves them where they are.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { HELD_ATTR, TIP_CLOSE_EVENT } from '../../../shared/touch-tips'
@@ -11,17 +13,17 @@ import { closeVariantTip, openVariantTipAnchor, pinVariantTip, variantCellActiva
 const none: ReadonlySet<string> = new Set()
 const isPress = (event: KeyboardEvent) => event.key === 'Enter' || event.key === ' '
 
-// The next number in the arrow's direction, over the sizes a colour does not have; the table is one Tab stop.
+// The next number (or colour name) in the arrow's direction, over the sizes a colour does not have; the table is one Tab stop.
 const steps: Record<string, [row: number, column: number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }
 function moveInTable(event: KeyboardEvent<HTMLElement>) {
   const step = steps[event.key]
-  const cell = event.currentTarget.closest('td'); const row = cell?.closest('tr')
+  const cell = event.currentTarget.closest<HTMLTableCellElement>('td, th'); const row = cell?.closest('tr')
   if (!step || !cell || !row) return
   event.preventDefault()
   for (let rowIndex = row.sectionRowIndex + step[0], column = cell.cellIndex + step[1]; ; rowIndex += step[0], column += step[1]) {
     const next = (row.parentElement as HTMLTableSectionElement).rows[rowIndex]?.cells[column]
     if (!next) return
-    const number = next.querySelector<HTMLElement>('.rr-vt-n')
+    const number = next.querySelector<HTMLElement>('.rr-vt-n, .rr-vt-r')
     if (number) { number.focus(); return }
   }
 }
@@ -45,6 +47,12 @@ export function ProductVariantCell({ title, productCount, variants, modelCode }:
     if (anchor.current) pinVariantTip(anchor.current)
   }
 
+  const markRow = (ids: readonly string[], all: boolean) => {
+    if (!ids.length) return
+    setCounted(current => new Set(all ? [...current].filter(id => !ids.includes(id)) : [...current, ...ids]))
+    if (anchor.current) pinVariantTip(anchor.current)
+  }
+
   return <span ref={anchor} className={groups.length ? 'rr-vhover' : 'rr-vhover rr-vhover-none'} onFocus={event => variantTipFocus(event.currentTarget)}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) variantTipBlur(event.currentTarget) }}>
     <span className="rr-varcell" role="button" tabIndex={0} aria-expanded="false" aria-label={`${title}: varyantları aç`} onMouseEnter={variantTipEnter} onMouseLeave={variantTipLeave}
@@ -54,8 +62,17 @@ export function ProductVariantCell({ title, productCount, variants, modelCode }:
     {groups.length > 0 && <span className="rr-tip rr-vtip" role="group" aria-label={`${title}: varyant stokları`} {...{ [HELD_ATTR]: counted.size ? '' : undefined }} onMouseEnter={variantTipEnter} onMouseLeave={variantTipLeave}>
       {modelCode !== '—' && <span className="rr-vt-model">Model Kodu: <b>{modelCode}</b></span>}
       <table className="rr-vtab">
-        <thead><tr><th scope="col" />{sizes.map(size => <th scope="col" key={size}>{size}</th>)}</tr></thead>
-        <tbody>{groups.map((group, row) => <tr key={group.label}><th title={group.label}>{group.label}</th>{sizes.map(size => {
+        <thead><tr><th scope="col" />{sizes.map(size => <th scope="col" key={size}>{size}</th>)}<th scope="col" className="rr-vt-sum"><span>Toplam</span></th></tr></thead>
+        <tbody>{groups.map((group, row) => {
+          const ids = group.values.flatMap(value => value.ids)
+          const marked = ids.filter(id => counted.has(id)).length
+          const state = marked === 0 ? 'false' : marked === ids.length ? 'true' : 'mixed'
+          const sum = group.values.reduce((total, value) => total + value.quantity, 0)
+          const press = () => markRow(ids, state === 'true')
+          return <tr key={group.label}><th title={group.label}>{ids.length ? <span className="rr-vt-r" role="button" tabIndex={-1} aria-pressed={state === 'mixed' ? 'mixed' : state === 'true'} data-counted={state}
+            aria-label={`${group.label}, toplam ${sum} adet, ${state === 'true' ? 'sayıldı, işareti kaldır' : 'satırı sayıldı işaretle'}`}
+            onClick={event => { event.stopPropagation(); press() }}
+            onKeyDown={event => { if (isPress(event)) { event.preventDefault(); press() } else moveInTable(event) }}>{group.label}</span> : group.label}</th>{sizes.map(size => {
           const value = group.values.find(entry => entry.label === size)
           if (!value) return <td key={size} className="rr-none">—</td>
           const on = value.ids.some(id => counted.has(id))
@@ -64,7 +81,10 @@ export function ProductVariantCell({ title, productCount, variants, modelCode }:
               onClick={event => { event.stopPropagation(); mark(value.ids) }}
               onKeyDown={event => { if (isPress(event)) { event.preventDefault(); mark(value.ids) } else moveInTable(event) }}>{value.quantity}</span>
           </td>
-        })}</tr>)}</tbody>
+        })}<td className={sum === 0 ? 'rr-vt-sum rr-empty' : 'rr-vt-sum'}>
+            <span className="rr-vt-tot" aria-hidden="true" data-counted={state} onClick={event => { event.stopPropagation(); press() }}>{sum}</span>
+          </td></tr>
+        })}</tbody>
       </table>
     </span>}
   </span>

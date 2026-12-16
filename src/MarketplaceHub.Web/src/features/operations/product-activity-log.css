@@ -86,6 +86,18 @@
   .app-shell.stitch-shell main .jobs-reference-page .pal-row .psl-product-text small { display: -webkit-box; overflow: hidden; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 }
 
+/* Phones: a long before → after (a description, a name, a stock code) takes the width the card has and is cut with an ellipsis (the whole change is the chip's title),
+   so it never runs under the time beside it. Stock, price and status values are short and stay as they are. */
+@media (max-width: 760px) {
+  .app-shell.stitch-shell main .jobs-reference-page .pal-change-cell { grid-template-columns: minmax(0, 1fr); }
+  .app-shell.stitch-shell main .jobs-reference-page .pal-change-cell small { overflow: hidden; text-overflow: ellipsis; }
+  .app-shell.stitch-shell main .jobs-reference-page .pal-change-line { min-width: 0; }
+  .app-shell.stitch-shell main .jobs-reference-page .pal-change-flow { min-width: 0; max-width: 100%; }
+  .app-shell.stitch-shell main .jobs-reference-page :is(.pal-change-from, .pal-change-to) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .app-shell.stitch-shell main .jobs-reference-page .pal-change-from { flex: none; max-width: 40%; }
+  .app-shell.stitch-shell main .jobs-reference-page :is(.pal-change-arrow, .pal-change-label) { flex: none; }
+}
+
 /* Phones: the list is one column that may shrink (a grid track of auto size grew to the widest filter or table
    content and pushed the cards past the screen). The toolbar is the İşler one (owner, 24 Nov 2026): the kind chips on the
    first line (a sideways slider), "Sayfa Başına" and Yenile on the line under it. */

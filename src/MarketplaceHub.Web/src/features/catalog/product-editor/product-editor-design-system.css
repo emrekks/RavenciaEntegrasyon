@@ -1410,3 +1410,9 @@ html body .app-shell .variant-bulk-edit-modal .variant-bulk-modes > button { hei
 @container product-steps (max-width: 560px) {
   .product-add-steptabs > :not(.is-active) .product-step-label { display: none; }
 }
+/* Focus in the description editor's writing area (the visual canvas or the HTML box) is shown on the whole editor box, like a text field's ring: complete on all
+   four sides and round at the corners. Neither the browser's own black outline nor a ring inside the box (its overflow: hidden cut it); a toolbar button keeps its own mark. */
+@layer features {
+  .rich-text-canvas:focus-visible, .rich-text-html-editor:focus-visible { outline: 0; }
+  .rich-text-editor:has(.rich-text-canvas:focus-visible, .rich-text-html-editor:focus-visible) { outline: 2px solid var(--rv-focus-ring); outline-offset: 0; }
+}
