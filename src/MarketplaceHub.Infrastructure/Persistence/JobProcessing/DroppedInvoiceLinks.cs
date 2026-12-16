@@ -14,8 +14,10 @@ internal sealed class DroppedInvoiceLinks(AppDbContext db, TimeProvider timeProv
 
     // An order read is saved first and its dropped links are settled after it: queueing a delivery saves and wakes the worker at once, so
     // one queued in the middle of the read ran beside an order without the return the same read brings, sent its link, and failed the
-    // read's own save (DbUpdateConcurrencyException). A read that ends between the two saves loses nothing: the delivery record says
-    // REVOKED, and the next read or the invoice scan goes on from there.
+    // read's own save (DbUpdateConcurrencyException). A read that ends between the two saves has only marked the delivery REVOKED. What goes
+    // on from there is the next read of the order: the retry of the job that did not finish, a later order read, the invoice check (which
+    // reads packages without an invoice again and again). The invoice scan takes it up only for an invoice that waits for its delivery,
+    // its adjustment or after a refused cancellation; a completed one it leaves.
     internal async Task SaveOrderReadAsync(CancellationToken cancellationToken)
     {
         await db.SaveChangesAsync(cancellationToken);

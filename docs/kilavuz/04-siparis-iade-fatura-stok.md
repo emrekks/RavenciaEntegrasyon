@@ -420,6 +420,10 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
   iletiminin bulunduğu duruma döndürür (linki pazaryerinde duruyorsa **Faturası Mevcut**) ve bekletilen linki bir kez kuyruğa alır; burada 14 günlük pencere
   aranmaz. Tam iade kısmi iadeye dönerse aynı taramada "İade Belgesi Gerekli" açılır. İncelemedeki faturanın yalnız notu kapanır, durumu sahibindir
   (`InvoiceAdjustmentTracking.cs` › `LiftAdjustmentsAsync`; `InvoiceDueScan.cs` › `QueueLinksDueAgain`).
+  **Okunamayan bilinmiyor kalır**: sipariş "İnceleme Gerekli"deyse, iade talebi ya da satırı panelin tanımadığı bir durumdaysa veya onaylanmış iadenin adedi ya da ürünü
+  saklanamadıysa tarama, sipariş okuması ve iletim işi faturayı olduğu gibi bırakır: "Fatura Düzeltme Gerekli" kalkmaz, not kapanmaz ya da değişmez, pazaryerinden
+  kalkan link gönderilmez; durum netleşince kaldığı yerden sürer (`InvoiceSaleMeasure.cs` › `ReadAsync`). Satırlarından biri hiçbir sipariş satırına bağlı olmayan
+  faturayı da tarama geri almaz. Pazaryeri teslim edilmiş pakete iptal derse panel bunu kabul etmez, sipariş incelemeye düşer ve link gönderilmez.
 
 **Belge indirme**: siparişte **Faturayı Gör** ve Faturalar'da **Mali Sağlayıcı Yerel PDF'sini Aç** son belgeyi açar. Belge
 E-Faturam'dan güvenli indiriciyle alınır: en çok 20 MB, 3 yönlendirme; içeriğine bakılarak PDF olduğu denetlenir (PDF

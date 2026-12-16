@@ -2,6 +2,7 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -257,6 +258,46 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         finally
         {
             await DeleteReadTenantAsync(seed);
+        }
+    }
+
+    // The order read is stored and the process ends before its dropped link is settled: the order's next read (the job's own retry, the
+    // next page, the invoice check) sends it. The invoice scan leaves a completed invoice alone.
+    [PostgreSqlFact]
+    public async Task AnOrderReadThatEndsBeforeItsLinkIsSettled_IsGoneOnWithByTheNextRead()
+    {
+        var seed = NewDeliveredSeed("stop-between", InvoiceStatus.Completed);
+        await SeedDeliveredOrderAsync(seed, returnedA: false, returnedB: false);
+        try
+        {
+            await using (var db = fixture.CreateContextWith(new StopAfterFirstSave()))
+            {
+                var service = new OrderIngestionService(db, new IssueRecorder(db), new SyncCursorStore(db), fixture.TimeProvider, NewBillingService(db, OpenWrites), new JobRunContext());
+                await Assert.ThrowsAsync<IOException>(() => service.UpsertOrder(seed.Tenant.Id, seed.Marketplace.Id, RemoteWithoutTheInvoice(seed, "Delivered"), CancellationToken.None));
+            }
+            await ScanAsync(seed);
+            Assert.Equal((0, InvoiceStatus.Completed), (await RunQueuedDeliveriesAsync(seed), (await InvoiceStateAsync(seed)).Status));
+
+            await ReadOrderAsync(seed, "Delivered");
+            Assert.Equal((1, (InvoiceStatus.Completed, (string?)null)), (await RunQueuedDeliveriesAsync(seed), await InvoiceStateAsync(seed)));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
+    private sealed class StopAfterFirstSave : SaveChangesInterceptor
+    {
+        private bool saved;
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+            saved ? throw new IOException("the process ends here") : base.SavingChangesAsync(eventData, result, cancellationToken);
+
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+        {
+            saved |= result > 0;
+            return base.SavedChangesAsync(eventData, result, cancellationToken);
         }
     }
 
