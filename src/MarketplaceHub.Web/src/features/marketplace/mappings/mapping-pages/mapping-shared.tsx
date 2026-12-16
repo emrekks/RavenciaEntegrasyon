@@ -183,5 +183,7 @@ export function categoryMappingStatus(item: CatalogMapping) {
 // `kept`: the fields whose drafts the last Kaydet kept (a request refused); their tables keep the choices.
 export type ValueDraftStore = { drafts: ReadonlyMap<string, ValueDraft>; generation: number; kept: ReadonlySet<string>; saving: boolean; put: (draft: ValueDraft) => void; drop: (valueScope: string) => void; saveAll: () => Promise<void> }
 export const ValueDraftContext = createContext<ValueDraftStore | null>(null)
+// Which marks the field list shows now (only a mark that is in the list is explained in the footer's legend): a dot after the name for value choices not saved yet, a bar and a tinted row for a gap this product has here.
+export const FieldListMarksContext = createContext<{ unsaved: boolean; productGap: boolean }>({ unsaved: false, productGap: false })
 
 export const valueCollator = new Intl.Collator('tr-TR', { sensitivity: 'base', numeric: true })

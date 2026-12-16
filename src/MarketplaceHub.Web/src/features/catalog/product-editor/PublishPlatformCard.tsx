@@ -11,6 +11,7 @@ import { connectionCapabilitiesQueryKey, loadConnectionCapabilities, loadPublica
 import { fixableValueMappings, type PublicationAttributeSelection } from '../publication-attribute-readiness'
 import { MissingValueMappingDialog } from '../MissingValueMappingDialog'
 import { CategoryMappingDialog } from '../CategoryMappingDialog'
+import { READINESS_WAIT_POLL_MS, attributeListFetchingText, attributeListWaitedOutNote, isAttributeListFetching, useFreshMappingSave } from '../publication-readiness-wait'
 import { PublishIssueBadge, type PublishIssueAction } from '../PublishIssueBadge'
 import { PublishStatusSteps } from './PublishStatusSteps'
 import { publishStatusSteps, publishStepsAriaLabel, publishStepsFit } from './publish-status-steps'
@@ -246,23 +247,32 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   const missingChecks = card.mode === 'PUBLISH' ? missingPublicationChecks(productChecks, card.connection.platformCode) : []
   const mappingReadinessEnabled = card.mode === 'PUBLISH' && (!productId || !publication.isPending)
     && (pttAvmRetry ? Boolean(categoryId) : shouldCheckPublicationAttributes(categoryId, selectionStatus, publication.data?.lastJobStatus))
+  // Right after a category mapping save the attribute list may still be on its way: the recheck then looks again by itself (3 s, up to 90 s;
+  // not in a hidden tab, and not once the card is gone), and the card says so instead of calling it a failure.
+  const freshSave = useFreshMappingSave()
   const mappingReadiness = useQuery({
     queryKey: publicationReadinessQueryKey(card.connection.id, categoryId, selectedAttributes),
     queryFn: () => loadPublicationAttributeIssues(client, card.connection, card.name, categoryId, selectedAttributes, categoryName),
     enabled: mappingReadinessEnabled,
     retry: false,
-    staleTime: 15_000
+    staleTime: 15_000,
+    refetchInterval: query => freshSave.open && isAttributeListFetching(query.state.error) ? READINESS_WAIT_POLL_MS : false,
+    refetchIntervalInBackground: false
   })
-  const requiredMappingIssues = mappingReadinessEnabled ? mappingReadiness.data?.requiredIssues ?? [] : []
-  const optionalMappingWarnings = mappingReadinessEnabled ? mappingReadiness.data?.optionalWarnings ?? [] : []
+  // A failed recheck never shows what the earlier answer found (react-query keeps the old data beside the error): only the failed check stands.
+  const readinessData = mappingReadinessEnabled && !mappingReadiness.isError ? mappingReadiness.data : undefined
+  const requiredMappingIssues = readinessData?.requiredIssues ?? []
+  const optionalMappingWarnings = readinessData?.optionalWarnings ?? []
   const mappingCheckFailed = mappingReadinessEnabled && mappingReadiness.isError
+  const mappingFetching = mappingCheckFailed && freshSave.open && isAttributeListFetching(mappingReadiness.error)
+  const mappingWaitedOut = mappingCheckFailed && !mappingFetching && isAttributeListFetching(mappingReadiness.error)
   const mappingCheckPending = mappingReadinessEnabled && mappingReadiness.isPending
   // The card shows its state once, when everything it rests on is in: the publish statuses (also the colour family's), the
   // editor's product and category requirements, the mapping check and (Shopify) the write permissions. Until then it is
   // masked ("Yayın durumu yükleniyor"), so no first state turns into another a moment later.
   const settling = statusSettling || mappingCheckPending || shopifyCapabilityCheckPending
-  const valueMappingFixes = mappingReadinessEnabled ? fixableValueMappings(mappingReadiness.data) : []
-  const readinessCategoryScope = mappingReadinessEnabled ? mappingReadiness.data?.categoryScope : undefined
+  const valueMappingFixes = fixableValueMappings(readinessData)
+  const readinessCategoryScope = readinessData?.categoryScope
   const [valueFixOpen, setValueFixOpen] = useState(false)
   const [categoryFixOpen, setCategoryFixOpen] = useState(false)
   // The category fields window ("Kategori Alanları ve Değerleri") opened from a gap: the marketplace field it opens on.
@@ -274,16 +284,23 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
     setFieldsFix(null)
     void client.invalidateQueries({ queryKey: queryKeys.publicationAttributeReadiness() })
   }
-  const categoryMappingGap = mappingReadinessEnabled ? mappingReadiness.data?.categoryMapping : undefined
+  const categoryMappingGap = readinessData?.categoryMapping
   // The status opens the API job behind it; a card whose required fields are missing keeps its issue tooltip instead.
   const [jobDetailOpen, setJobDetailOpen] = useState(false)
   const [valueFixNotice, setValueFixNotice] = useState('')
-  const blockedIssues = publicationBlockingIssues(missingChecks, shopifyCapabilityIssues(card.connection.platformCode, shopifyWriteCapabilities.data, shopifyWriteCapabilities.isError), requiredMappingIssues, mappingCheckFailed ? mappingReadiness.error : null, card.name)
-  const selectionBlocked = blockedIssues.length > 0 || mappingCheckPending || shopifyCapabilityCheckPending
+  // The toast names what was saved: the category mapping, or the value mappings.
+  const [fixNoticeTitle, setFixNoticeTitle] = useState('Değer Eşlemeleri Kaydedildi')
+  const blockedIssues = publicationBlockingIssues(missingChecks, shopifyCapabilityIssues(card.connection.platformCode, shopifyWriteCapabilities.data, shopifyWriteCapabilities.isError), requiredMappingIssues, mappingCheckFailed && !mappingFetching ? mappingReadiness.error : null, card.name)
+    .map(issue => mappingWaitedOut && issue.attribute === `${card.name} özellik kontrolü` ? { ...issue, detail: `${issue.detail} ${attributeListWaitedOutNote}` } : issue)
+  const selectionBlocked = blockedIssues.length > 0 || mappingCheckPending || shopifyCapabilityCheckPending || mappingFetching
+  const fetchingLine = attributeListFetchingText(publishPlatformName(card.connection.platformCode))
+  useEffect(() => {
+    if (mappingFetching && selected) onDeselect()
+  }, [mappingFetching, onDeselect, selected])
   const issueListId = `publish-issues-${card.connection.id}`
   const issueDescriptionIds = [
     blockedIssues.length ? `${issueListId}-required` : '',
-    mappingCheckPending ? `${issueListId}-pending` : '',
+    mappingCheckPending || mappingFetching ? `${issueListId}-pending` : '',
     shopifyCapabilityCheckPending ? `${issueListId}-shopify-pending` : '',
     optionalMappingWarnings.length ? `${issueListId}-optional` : ''
   ].filter(Boolean).join(' ') || undefined
@@ -356,7 +373,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   const lastJobKind = lastJobType?.trim().toUpperCase() ?? ''
   const publishSteps = publishStatusSteps({
     readOnly: card.mode === 'READ_ONLY',
-    settling,
+    settling: settling || mappingFetching,
     statusUnavailable: publicationCheckUnavailable,
     actualStatus: productId ? publication.data?.actualStatus : null,
     lastJobStatus: productId ? publication.data?.lastJobStatus : null,
@@ -416,7 +433,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
     <div className="publish-platform-card-top">
     <button type="button" className={`publish-platform-card-head${refreshAction ? ' has-refresh' : ''}`} onClick={onSelect} aria-pressed={selected} aria-describedby={issueDescriptionIds} title={card.mode === 'READ_ONLY' ? readOnlyTitle : alreadyPublished ? 'Ürün bu platformda zaten yayında.' : undefined} disabled={settling || card.mode === 'READ_ONLY' || isPublicationSelectionDisabled(selectionStatus, selected, publicationCheckPending, publicationCheckUnavailable, selectionBlocked)}>
       <span className={`publish-platform-mark ${card.tone}`}><img className={`publish-platform-logo ${platformLogoClass(card.connection.platformCode)}`} src={platformLogoSource(card.connection.platformCode) ?? '/platforms/trendyol.webp'} alt="" aria-hidden="true" /></span>
-      <span><strong>{card.name}</strong><small>{settling ? 'Yayın durumu yükleniyor' : card.mode === 'READ_ONLY' ? 'Dış yazma kapalı · yayın kuyruğu devre dışı' : alreadyPublished ? 'Zaten yayında · yeniden seçilemez' : publicationCheckPending ? 'Yayın durumu kontrol ediliyor…' : publicationCheckUnavailable ? 'Yayın durumu doğrulanamadı' : shopifyCapabilityCheckPending ? 'Shopify yazma izinleri kontrol ediliyor…' : selected ? 'Yayın için seçildi' : mappingCheckPending ? 'Zorunlu alanlar kontrol ediliyor…' : selectionBlocked ? 'Zorunlu eksikler giderilmeden seçilemez' : pttAvmRetry ? "Tekrar denemek için seçip Yayınla'ya basın" : 'Yayın için seçilmedi'}</small></span>
+      <span><strong>{card.name}</strong><small>{settling ? 'Yayın durumu yükleniyor' : mappingFetching ? fetchingLine : card.mode === 'READ_ONLY' ? 'Dış yazma kapalı · yayın kuyruğu devre dışı' : alreadyPublished ? 'Zaten yayında · yeniden seçilemez' : publicationCheckPending ? 'Yayın durumu kontrol ediliyor…' : publicationCheckUnavailable ? 'Yayın durumu doğrulanamadı' : shopifyCapabilityCheckPending ? 'Shopify yazma izinleri kontrol ediliyor…' : selected ? 'Yayın için seçildi' : mappingCheckPending ? 'Zorunlu alanlar kontrol ediliyor…' : selectionBlocked ? 'Zorunlu eksikler giderilmeden seçilemez' : pttAvmRetry ? "Tekrar denemek için seçip Yayınla'ya basın" : 'Yayın için seçilmedi'}</small></span>
       {refreshAction && <span className="publish-platform-head-gap" aria-hidden="true" />}
       <i className={`publish-platform-toggle ${selected && !settling ? 'on' : ''}`} aria-hidden="true"><b /></i>
     </button>
@@ -428,15 +445,16 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
       <div><dt>Bağlantı</dt><dd><span className="publish-platform-status active"><i aria-hidden="true" />Aktif Bağlantı</span></dd></div>
       {(productId || card.mode !== 'READ_ONLY') && <div className="publish-platform-fact-publication" aria-live="polite"><dt>Yayın Durumu</dt><dd><PublishIssueBadge variant="steps" id={`${issueListId}-popover`} label={stepsLabel} trigger={<PublishStatusSteps steps={publishSteps} fit={publishStepsFit(publishSteps)} unit={partialUnit} />} lead={statusLead} actions={statusActions} emptyText={stepsEmptyText} requiredCount={blockedIssues.length} heading={issueBadgeHeading} rows={hasRequiredPublicationBlock ? issueBadgeRows : []} moreText={hasRequiredPublicationBlock ? issueBadgeMore : undefined} {...optionalBadgeProps} />{jobRunning && <span className="sr-only">{jobView.message}</span>}</dd></div>}
     </dl>
-    {categoryFixOpen && categoryId && <CategoryMappingDialog connectionId={card.connection.id} platformName={card.name} categoryId={categoryId} categoryName={categoryName || 'Ürün'} onClose={() => setCategoryFixOpen(false)} onSaved={message => { setValueFixNotice(message) }} />}
-    {valueFixOpen && readinessCategoryScope && <MissingValueMappingDialog connectionId={card.connection.id} platformName={card.name} categoryScope={readinessCategoryScope} fixes={valueMappingFixes} onClose={() => setValueFixOpen(false)} onSaved={message => { setValueFixNotice(message); appendNotification({ title: 'Değer Eşlemeleri Kaydedildi', message, kind: 'success', operation: 'Özellik değeri eşleştirme', platformCode: card.connection.platformCode, connectionId: card.connection.id, storeName: card.connection.displayName, target: { href: '/mappings/attributes', label: 'Eşleştirmelere Git' } }) }} />}
+    {categoryFixOpen && categoryId && <CategoryMappingDialog connectionId={card.connection.id} platformName={card.name} categoryId={categoryId} categoryName={categoryName || 'Ürün'} onClose={() => setCategoryFixOpen(false)} onSaved={message => { setFixNoticeTitle('Kategori Eşlemesi Kaydedildi'); setValueFixNotice(message); freshSave.saved() }} />}
+    {valueFixOpen && readinessCategoryScope && <MissingValueMappingDialog connectionId={card.connection.id} platformName={card.name} categoryScope={readinessCategoryScope} fixes={valueMappingFixes} onClose={() => setValueFixOpen(false)} onSaved={message => { setFixNoticeTitle('Değer Eşlemeleri Kaydedildi'); setValueFixNotice(message); appendNotification({ title: 'Değer Eşlemeleri Kaydedildi', message, kind: 'success', operation: 'Özellik değeri eşleştirme', platformCode: card.connection.platformCode, connectionId: card.connection.id, storeName: card.connection.displayName, target: { href: '/mappings/attributes', label: 'Eşleştirmelere Git' } }) }} />}
     {fieldsFix && fieldsWindowPlatform && categoryId && <Suspense fallback={null}><ProductCategoryFieldsDialog platformCode={fieldsWindowPlatform} connectionId={card.connection.id} localCategoryId={categoryId} focus={{ items: mappingFocus, initialExternalAttributeId: fieldsFix.externalAttributeId, initialFieldName: fieldsFix.fieldName, missing: fieldsFix.missing }} onClose={closeFieldsFix} /></Suspense>}
     {jobDetailOpen && lastJobId && <PublicationJobDialog jobId={lastJobId} platformCode={card.connection.platformCode} platformName={card.name} storeName={card.connection.displayName} onClose={() => setJobDetailOpen(false)} />}
-    {valueFixNotice && <NoticeToast kind="success" title="Değer Eşlemeleri Kaydedildi" message={valueFixNotice} onClose={() => setValueFixNotice('')} durationMs={5500} />}
+    {valueFixNotice && <NoticeToast kind="success" title={fixNoticeTitle} message={valueFixNotice} onClose={() => setValueFixNotice('')} durationMs={5500} />}
     {card.mode === 'READ_ONLY' && <div className="publish-platform-warning" role="note"><UiIcon name="alert" /><div><strong>Shopify Dış Yazması Kapalı</strong><p>Ürün yayınını açmak için Entegrasyonlar bölümünde Shopify dış yazma anahtarını etkinleştirin; bağlantı testinde write_products, write_inventory, read_publications ve write_publications izinleri doğrulanmalıdır.</p></div></div>}
     {shopifyCapabilityCheckPending && <span id={`${issueListId}-shopify-pending`} className="sr-only">Shopify izinleri kontrol ediliyor.</span>}
     {blockedIssues.length > 0 && <span id={`${issueListId}-required`} className="sr-only">{blockedIssues.map(issue => `${issue.attribute}: ${issue.detail}`).join('. ')}</span>}
     {mappingCheckPending && <span id={`${issueListId}-pending`} className="sr-only">Yayın gereksinimleri kontrol ediliyor. Güncel zorunlu özellik eşlemeleri doğrulanıyor.</span>}
+    {mappingFetching && <span id={`${issueListId}-pending`} className="sr-only">{fetchingLine}</span>}
     {optionalMappingWarnings.length > 0 && <span id={`${issueListId}-optional`} className="sr-only">{optionalMappingWarnings.map(issue => `${issue.attribute}: ${issue.detail}`).join('. ')}</span>}
     
   </article>

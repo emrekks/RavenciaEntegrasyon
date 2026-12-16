@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { unitProfit } from '../../marketplace/integrations/unit-profit'
-import { appliedPrices, evaluatePrice, suggestPrice, type PriceSuggestionInput } from './price-suggestion'
+import { appliedPrices, evaluatePrice, psychologicalPrice, roundLabel, roundSuggestion, suggestPrice, type PriceSuggestionInput } from './price-suggestion'
 
 const base: PriceSuggestionInput = { cost: 200, targetRate: 50, basis: 'cost', commissionRate: 20, cargo: 62, serviceFee: 13.19, vatRate: 20, vatIncluded: true }
 
@@ -59,5 +59,59 @@ describe('a profit target in lira', () => {
       expect(Math.abs(found.profit - amount)).toBeLessThanOrEqual(0.02)
     }
     expect(suggestPrice({ ...base, cost: 0, targetKind: 'amount', targetRate: 50 })).not.toBeNull()
+  })
+})
+
+describe('psychologicalPrice (Yuvarla)', () => {
+  it.each([
+    [892.19, 899], [899, 899], [899.01, 909], [1243.5, 1249], [43.1, 49], [0.5, 9], [9, 9], [9.01, 19], [10, 19], [1234567.89, 1234569], [100, 109], [198.99, 199], [199, 199]
+  ])('%s becomes %s', (amount, expected) => { expect(psychologicalPrice(amount)).toBe(expected) })
+  it('never goes below the amount and always ends in 9 (a sweep of every kuruş from 0,01 to 3.000,00)', () => {
+    for (let cents = 1; cents <= 300_000; cents += 1) {
+      const result = psychologicalPrice(cents / 100)
+      if (result * 100 < cents || result % 10 !== 9 || result * 100 - cents >= 1000) throw new Error(`${cents} -> ${result}`)
+    }
+  })
+  it('names the result without a Turkish suffix', () => {
+    expect(roundLabel(899)).toBe('Yuvarla: 899 ₺')
+    expect(roundLabel(1249)).toBe('Yuvarla: 1.249 ₺')
+    expect(roundLabel(1234569)).toBe('Yuvarla: 1.234.569 ₺')
+  })
+})
+
+describe('roundSuggestion', () => {
+  it('rounds a VAT-included price up and costs it again with the same profit calculation', () => {
+    const raw = suggestPrice(base)!
+    const rounded = roundSuggestion(raw, base)!
+    expect(rounded.price).toBe(psychologicalPrice(raw.price))
+    expect(rounded.price % 10).toBe(9)
+    expect(rounded.profit).toBeGreaterThanOrEqual(raw.profit)
+    expect(rounded).toEqual(evaluatePrice(rounded.price, base))
+  })
+  it('rounds the gross the customer pays when VAT is excluded, so that gross is exactly ...9,00', () => {
+    const input = { ...base, vatIncluded: false }
+    const raw = suggestPrice(input)!
+    const rounded = roundSuggestion(raw, input)!
+    expect(rounded.grossPrice).toBe(psychologicalPrice(raw.grossPrice))
+    expect(rounded.grossPrice % 10).toBe(9)
+    expect(rounded.profit).toBeGreaterThanOrEqual(raw.profit)
+    expect(rounded).toEqual(evaluatePrice(rounded.price, input))
+  })
+  it('keeps the gross exactly ...9,00 and never lowers the profit over many costs, rates and VAT rates', () => {
+    for (const vatRate of [0, 1, 10, 20]) for (const vatIncluded of [true, false]) for (let cost = 31; cost < 700; cost += 13.37) {
+      const input = { ...base, cost, vatRate, vatIncluded }
+      const raw = suggestPrice(input)!
+      const rounded = roundSuggestion(raw, input)
+      if (!rounded) continue
+      const paid = vatIncluded ? rounded.price : rounded.grossPrice
+      expect(Math.round(paid * 100) % 1000).toBe(900)
+      expect(rounded.profit).toBeGreaterThanOrEqual(raw.profit)
+      expect(paid).toBeGreaterThanOrEqual(vatIncluded ? raw.price : raw.grossPrice)
+    }
+  })
+  it('is off when the price already ends in 9,00', () => {
+    const raw = evaluatePrice(899, base)
+    expect(roundSuggestion(raw, base)).toBeNull()
+    expect(roundSuggestion(evaluatePrice(899.01, base), base)!.price).toBe(909)
   })
 })

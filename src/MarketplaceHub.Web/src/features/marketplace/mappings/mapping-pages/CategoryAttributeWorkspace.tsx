@@ -30,7 +30,7 @@ import { nextMissingEntryKey, type MappingFocusItem } from '../mapping-focus'
 import { PanelSelect } from '../../../../shared/PanelSelect'
 import { EmptyState } from '../../../../shared/components/EmptyState'
 import { queryKeys } from '../../../../shared/api/query-keys'
-import { type LocalCategory, type LocalAttribute, type ReferenceItem, type ReferenceData, type CatalogMapping, wait, normalizedAttributeKey, isWebColorAttributeName, isPanelColorAttributeName, isVariantOptionAttributeName, isOptionAttribute, cleanMarketplaceCategoryPath, categoryMappingStatus, type ValueDraftStore, ValueDraftContext } from './mapping-shared'
+import { type LocalCategory, type LocalAttribute, type ReferenceItem, type ReferenceData, type CatalogMapping, wait, normalizedAttributeKey, isWebColorAttributeName, isPanelColorAttributeName, isVariantOptionAttributeName, isOptionAttribute, cleanMarketplaceCategoryPath, categoryMappingStatus, type ValueDraftStore, ValueDraftContext, FieldListMarksContext } from './mapping-shared'
 import { ProductBrandField, FieldHeading, FieldFooter, FieldDetail } from './FieldDetail'
 import { OptionMappingCard, WebColorMappingCard } from './ValueMappingEditors'
 import { notPersonalField } from '../../../../shared/not-personal-field'
@@ -586,6 +586,9 @@ export function CategoryAttributeWorkspace({ platformCode, connectionId, localCa
   const nextOpenEntry = [...mappingEntries.slice(activeIndex + 1), ...mappingEntries.slice(0, Math.max(0, activeIndex))].sort((left, right) => Number(right.required) - Number(left.required)).find(entry => entry.state !== 'done')
   const entryGroups = [{ title: 'Zorunlu', items: requiredEntries }, { title: 'İsteğe Bağlı', items: optionalEntries }]
     .filter(group => group.items.length > 0)
+  // The footer's legend explains a mark only while a row of the list carries it.
+  const listEntries = entryGroups.flatMap(group => group.items)
+  const fieldMarks = { unsaved: listEntries.some(entry => entry.remote && valueDrafts.drafts.has(`${categoryScope}/${entry.remote.externalId}`)), productGap: listEntries.some(entry => productIssueByKey.has(entry.key)) }
   const collapsedGroups = collapsedGroupsChoice ?? (optionalEntries.some(entry => entry.key === activeEntry?.key || productIssueByKey.has(entry.key)) ? [] : ['İsteğe Bağlı'])
   const requiredReady = requiredEntries.filter(entry => entry.state === 'done').length
   const openRequired = requiredEntries.length - requiredReady
@@ -629,6 +632,7 @@ export function CategoryAttributeWorkspace({ platformCode, connectionId, localCa
     </div>
     {dataLoading ? <Busy text="Kategori özellikleri ve eşlemeler yükleniyor…" /> : dataFailed ? <div className="unknown"><strong>Güncel kategori özellik verisi alınamadı</strong><p>Seçili {platformLabel} kategorisinin özellik listesini yeniden eşitleyin.</p><button type="button" disabled={sync.isPending} onClick={() => sync.mutate()}>{sync.isPending ? 'Kuyruğa Alınıyor…' : 'Kategori Özelliklerini Eşitle'}</button></div> : <>
       <ValueDraftContext.Provider value={valueDrafts}>
+      <FieldListMarksContext.Provider value={fieldMarks}>
       <div className="cm-layout">
         {/* Phones: the field list is one select above the field (the side list is hidden there). */}
         <label className="cm-nav-select" htmlFor="mapping-field-nav"><small>Alan</small><PanelSelect id="mapping-field-nav" ariaLabel="Eşlenecek alan" value={shownKey ?? ''} onChange={selectEntry} width={320} options={entryGroups.flatMap(group => [{ value: `__group:${group.title}`, label: <strong>{`${group.title} (${group.items.filter(entry => entry.state === 'done').length} / ${group.items.length})`}</strong>, text: group.title, disabled: true }, ...group.items.map(entry => ({ value: entry.key, label: `${entry.state === 'done' ? '✓' : entry.state === 'partial' ? '◐' : entry.state === 'unknown' ? '?' : '○'} ${entry.name} · ${entry.meta}` }))])} /></label>
@@ -655,6 +659,7 @@ export function CategoryAttributeWorkspace({ platformCode, connectionId, localCa
             </>}
         </section>
       </div>
+      </FieldListMarksContext.Provider>
       </ValueDraftContext.Provider>
     </>}
     {extraPanel === 'defaults' && <RrModal title="Platform Varsayılanları" hint={`Ürünlerde boş kalan alanlar için ${dative(platformLabel)} gönderilecek sabit değerler.`} size="lg" modalClass="cm-defaults-modal" onClose={() => setExtraPanel('')}>

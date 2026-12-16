@@ -1,3 +1,4 @@
+import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, click, render } from '../../../test/render'
 import { sizeChartKey } from './size-chart-order'
@@ -77,5 +78,45 @@ describe('the size chart tile of Varyant Görsellerini Seç (MZ051BYC Siyah)', (
       .toEqual({ count: 0, hint: 'Bu varyanta görsel atanmadı: gidecek görsel kalmadı, hepsi başka renklere atanmış. Renge göre ayırmak için Seçeneklere Görsel Ata.' })
     expect(variantMediaHint({ refs: [chartRef], assigned: false }, chartKey, { trimmed: true }).hint)
       .toBe('Bu varyanta görsel atanmadı: gidecek görsel kalmadı, hepsi başka renklere atanmış; yalnız beden tablosu gider. Renge göre ayırmak için Seçeneklere Görsel Ata.')
+  })
+})
+
+describe('the picture a tile loads (Seçeneklere Görsel Ata was slow: it loaded 33 originals)', () => {
+  const own = '/api/v1/files/product-media/0a1b2c3d-4e5f-6789-abcd-ef0123456789/content'
+  const tile = (option: ProductMediaOption) => render(<MediaOptionThumb option={option} selected={false} onClick={() => {}} />).host.querySelector('img')!
+
+  it('asks for the small copies of an own photo: 168 w by default, the 480 one on a dense screen, lazily and off the main thread', () => {
+    const image = tile({ value: `url|${own}`, url: own, label: 'Görsel 01' })
+    expect(image.getAttribute('src')).toBe(`${own}?w=168`)
+    expect(image.getAttribute('srcset')).toBe(`${own}?w=168 168w, ${own}?w=480 480w`)
+    expect(image.getAttribute('sizes')).toBe('(max-width: 760px) 148px, 117px')
+    expect(image.getAttribute('loading')).toBe('lazy')
+    expect(image.getAttribute('decoding')).toBe('async')
+  })
+
+  it("asks Trendyol's CDN for its resized copies, with the 480 one for these wide frames", () => {
+    const image = tile({ value: `url|${picture('siyah-1')}`, url: picture('siyah-1'), label: 'Görsel 01' })
+    expect(image.getAttribute('src')).toBe('https://cdn.dsmcdn.com/mnresize/256/384/mz051byc/siyah-1.jpg')
+    expect(image.getAttribute('srcset')).toBe('https://cdn.dsmcdn.com/mnresize/128/192/mz051byc/siyah-1.jpg 128w, https://cdn.dsmcdn.com/mnresize/256/384/mz051byc/siyah-1.jpg 256w, https://cdn.dsmcdn.com/mnresize/480/720/mz051byc/siyah-1.jpg 480w')
+  })
+
+  it('falls back to the original when the small copy fails, then to the icon; an address it cannot shrink loads as it is', () => {
+    const { host } = render(<MediaOptionThumb option={{ value: `url|${own}`, url: own, label: 'Görsel 01' }} selected={false} onClick={() => {}} />)
+    act(() => { host.querySelector('img')!.dispatchEvent(new Event('error')) })
+    const original = host.querySelector('img')!
+    expect(original.getAttribute('src')).toBe(own)
+    expect(original.hasAttribute('srcset')).toBe(false)
+    act(() => { original.dispatchEvent(new Event('error')) })
+    expect(host.querySelector('img')).toBeNull()
+    expect(host.querySelector('.variant-media-icon')).not.toBeNull()
+    expect(tile({ value: 'url|https://img.example.com/a.jpg', url: 'https://img.example.com/a.jpg', label: 'Görsel 02' }).getAttribute('src')).toBe('https://img.example.com/a.jpg')
+  })
+
+  it('keeps the object URL of a picked file', () => {
+    const create = vi.fn(() => 'blob:picked'); const revoke = vi.fn()
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke })
+    const image = tile({ value: 'file|a', file: new File(['x'], 'a.jpg'), label: 'Görsel 03' })
+    expect(image.getAttribute('src')).toBe('blob:picked')
+    expect(image.hasAttribute('srcset')).toBe(false)
   })
 })

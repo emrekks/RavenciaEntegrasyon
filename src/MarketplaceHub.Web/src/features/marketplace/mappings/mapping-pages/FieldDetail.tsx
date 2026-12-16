@@ -15,7 +15,7 @@ import { valueStillNeedsMapping } from '../../../catalog/value-mapping-rule'
 import { PanelSelect } from '../../../../shared/PanelSelect'
 import { EmptyState } from '../../../../shared/components/EmptyState'
 import { queryKeys } from '../../../../shared/api/query-keys'
-import { type LocalAttribute, type ReferenceItem, type ReferenceData, type CatalogMapping, isOptionAttribute, ValueDraftContext, valueCollator } from './mapping-shared'
+import { type LocalAttribute, type ReferenceItem, type ReferenceData, type CatalogMapping, isOptionAttribute, ValueDraftContext, FieldListMarksContext, valueCollator } from './mapping-shared'
 import { AttributeValueMappingEditor } from './ValueMappingEditors'
 import { fieldChoiceFailureMessage, fieldChoiceSteps, type FieldChoiceStep } from './field-choice'
 
@@ -51,6 +51,7 @@ export function FieldHeading({ name, required }: { name: string; required: boole
 export function FieldFooter({ hint, dirty = false, saving = false, onSave, onNext }: { hint: string; dirty?: boolean; saving?: boolean; onSave?: () => void; onNext?: () => void }) {
   // Kaydet saves the unsaved value choices of every field of the window (ValueDraftContext).
   const store = useContext(ValueDraftContext)
+  const marks = useContext(FieldListMarksContext)
   const pending = store?.drafts.size ?? 0
   const unsaved = dirty || pending > 0
   const busy = saving || store?.saving === true
@@ -58,7 +59,7 @@ export function FieldFooter({ hint, dirty = false, saving = false, onSave, onNex
   return <div className={`cm-foot${unsaved ? ' is-dirty' : ''}`}>
     <span>{unsaved ? pending > 1 ? `${pending} alanda kaydedilmemiş değişiklik var` : 'Kaydedilmemiş değişiklikler var' : hint}</span>
     {/* The status legend sits in the footer row instead of a row of its own under the window. */}
-    <span className="cm-legend" aria-label="Durum simgeleri"><span><MappingStateGlyph state="done" /> Tamam</span><span><MappingStateGlyph state="partial" /> Değerleri Eksik</span><span><MappingStateGlyph state="none" /> Eşlenmedi</span></span>
+    <span className="cm-legend" aria-label="Durum simgeleri"><span><MappingStateGlyph state="done" /> Tamam</span><span><MappingStateGlyph state="partial" /> Değerleri Eksik</span><span><MappingStateGlyph state="none" /> Eşlenmedi</span>{marks.unsaved && <span className="cm-legend-mark"><i className="cm-mark-dot" aria-hidden="true" /> Kaydedilmedi</span>}{marks.productGap && <span className="cm-legend-mark"><i className="cm-mark-bar" aria-hidden="true" /> Bu Üründe Eksik</span>}</span>
     <span className="cm-grow" />
     {onNext && <button type="button" className="secondary" onClick={onNext}>Sonraki Eksik</button>}
     <button type="button" disabled={!save || !unsaved || busy} onClick={save}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>

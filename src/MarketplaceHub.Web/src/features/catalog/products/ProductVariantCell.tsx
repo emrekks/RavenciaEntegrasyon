@@ -1,10 +1,10 @@
 // The Varyant cell of a products row: "7 seçenek / 33 varyant" and the stock table it opens (variant-tip.ts; touch-tips.ts on touch
 // screens). The owner counts the shelf with that table (16 Dec 2026): a press on a number strikes it through as counted, a second press
-// takes the mark off, and closing the table clears every mark. A press on a colour's name or on its total ("Top.", the last column)
+// takes the mark off, and closing the table clears every mark. A press on a colour's name or on its total ("Toplam", the last column)
 // marks the whole row, or takes the whole row off when every number of it is marked already; the name and the total are one control
 // (the name is the button, the total only repeats its press for the mouse and is hidden from a screen reader). The marks live here only: nothing is stored or sent and no stock changes.
 // They are kept by variant id, so a refresh of the list leaves them where they are.
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { HELD_ATTR, TIP_CLOSE_EVENT } from '../../../shared/touch-tips'
 import { compareOptionValues, type Variant } from '../shared'
 import { productVariantDisplayGroups } from './variant-display-groups'
@@ -70,8 +70,8 @@ export function ProductVariantCell({ title, productCount, variants, modelCode }:
       onKeyDown={event => { if (isPress(event)) { event.preventDefault(); variantCellActivate(event.currentTarget) } }}><b>{productCount} seçenek</b><small>{variants.length} varyant</small></span>
     {groups.length > 0 && <span className="rr-tip rr-vtip" role="group" aria-label={`${title}: varyant stokları`} {...{ [HELD_ATTR]: counted.size ? '' : undefined }} onMouseEnter={variantTipEnter} onMouseLeave={variantTipLeave}>
       {modelCode !== '—' && <span className="rr-vt-model">Model Kodu: <b>{modelCode}</b></span>}
-      <table className="rr-vtab" style={{ '--vt-digits': Math.max(...groups.map(group => String(sumOf(group)).length)) } as CSSProperties}>
-        <thead><tr><th scope="col" />{sizes.map(size => <th scope="col" key={size}>{size}</th>)}<th scope="col" className="rr-vt-sum" aria-label="Toplam" title="Toplam"><span>Top.</span></th></tr></thead>
+      <table className="rr-vtab">
+        <thead><tr><th scope="col" />{sizes.map(size => <th scope="col" key={size}>{size}</th>)}<th scope="col" className="rr-vt-sum"><span>Toplam</span></th></tr></thead>
         <tbody>{groups.map((group, row) => {
           const ids = group.values.flatMap(value => value.ids)
           const marked = ids.filter(id => counted.has(id)).length
@@ -91,7 +91,7 @@ export function ProductVariantCell({ title, productCount, variants, modelCode }:
               onKeyDown={event => { if (isPress(event)) { event.preventDefault(); mark(value.ids) } else moveInTable(event) }}>{value.quantity}</span>
           </td>
         })}<td className={sum === 0 ? 'rr-vt-sum rr-empty' : 'rr-vt-sum'}>
-            <span className="rr-vt-tot" aria-hidden="true" data-counted={state} onClick={event => { event.stopPropagation(); press() }}><span>{sum}</span></span>
+            <span className="rr-vt-tot" aria-hidden="true" data-counted={state} onClick={event => { event.stopPropagation(); press() }}>{sum}</span>
           </td></tr>
         })}</tbody>
       </table>
