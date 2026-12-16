@@ -47,11 +47,15 @@ cat > "$work/bin/flock" <<'EOF'
 #!/usr/bin/env bash
 [[ -z "${FLOCK_HELD:-}" ]]
 EOF
-# docker: ps lists two worker copies (the first one must encrypt), exec runs age on stdin.
+# docker: ps lists two worker copies (the first one must encrypt), exec runs age on stdin. The second copy is written a
+# moment after the first, in a write of its own: a reader that leaves after one line (head -n 1) breaks the pipe every
+# time, and under pipefail that failed the lookup now and then (Validate run 49640601150).
 cat > "$work/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
-  ps) printf '%s\n' "$*" > "$DOCKER_PS_FILE"; [[ -n "${NO_WORKER:-}" ]] || printf 'worker-one\nworker-two\n' ;;
+  ps)
+    printf '%s\n' "$*" > "$DOCKER_PS_FILE"
+    if [[ -z "${NO_WORKER:-}" ]]; then printf 'worker-one\n'; sleep 0.3; printf 'worker-two\n'; fi ;;
   exec) printf '%s\n' "$*" > "$DOCKER_EXEC_FILE"; printf 'age-encryption.org/v1\n'; cat ;;
 esac
 EOF

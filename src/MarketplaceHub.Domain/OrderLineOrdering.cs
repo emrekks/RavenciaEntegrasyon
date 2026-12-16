@@ -1,7 +1,8 @@
 namespace MarketplaceHub.Domain;
 
-// The one order of an order's lines on every screen that lists them (order list, order detail, returns), in memory after
-// the read: the database is not asked to sort by it (a numeric cast of a text line id would fail in PostgreSQL).
+// The one order of an order's lines on every screen that lists them (order list, order detail, returns, the cancelled
+// order notice's product list), in memory after the read: the database is not asked to sort by it (a numeric cast of a
+// text line id would fail in PostgreSQL).
 //   1. Lines whose ExternalLineId is a whole number (ASCII digits only; no sign, space or other digit) first, by its
 //      value. Any length: the digits are compared by length after the leading zeros, then digit by digit, so an id too
 //      long for a long sorts by its value too. Equal values ("7", "007") follow ordinal order.

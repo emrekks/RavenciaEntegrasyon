@@ -17,8 +17,10 @@ fi
 
 # The first running container of a compose service, found by its labels and never by name: a second worker copy is named
 # marketplacehub-worker-2, and any of them can encrypt. With one copy this is the same container as before.
+# sed reads the whole list where head would leave after the first line: under pipefail a docker still writing its second
+# line into the closed pipe fails the lookup of a container that is there.
 extra_service_container() {
-  "${sudo_cmd[@]}" docker ps -q --filter status=running --filter label=com.docker.compose.project=marketplacehub --filter "label=com.docker.compose.service=$1" | head -n 1
+  "${sudo_cmd[@]}" docker ps -q --filter status=running --filter label=com.docker.compose.project=marketplacehub --filter "label=com.docker.compose.service=$1" | sed -n 1p
 }
 
 # The backup volume's directory on the host.

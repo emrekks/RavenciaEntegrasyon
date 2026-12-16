@@ -20,7 +20,7 @@ postgres_image="$(sed -nE 's/^[[:space:]]*image: (postgres:[^[:space:]]+@sha256:
 
 api_container="$("${sudo_cmd[@]}" docker ps -q \
   --filter label=com.docker.compose.project=marketplacehub \
-  --filter label=com.docker.compose.service=api | head -n 1)"
+  --filter label=com.docker.compose.service=api | sed -n 1p)"
 [[ -n "$api_container" ]] || { echo "The API container is not running; its image is the drill's application image." >&2; exit 1; }
 app_image_id="$("${sudo_cmd[@]}" docker inspect --format '{{.Image}}' "$api_container")"
 
@@ -60,7 +60,7 @@ pitr_log="$(mktemp)"
 trap 'rm -f -- "$drill_log" "$offsite_log" "$pitr_log"' EXIT
 archive_mode=""
 postgres_container="$("${sudo_cmd[@]}" docker ps -q --filter label=com.docker.compose.project=marketplacehub \
-  --filter label=com.docker.compose.service=postgres | head -n 1)"
+  --filter label=com.docker.compose.service=postgres | sed -n 1p)"
 if [[ -n "$postgres_container" ]]; then
   archive_mode="$("${sudo_cmd[@]}" docker exec "$postgres_container" psql -X -U marketplacehub -d marketplacehub -Atc 'show archive_mode' 2>/dev/null || true)"
 fi

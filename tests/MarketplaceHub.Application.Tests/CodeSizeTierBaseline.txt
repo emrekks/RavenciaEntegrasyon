@@ -9,8 +9,7 @@ file800|src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.
 file800|src/MarketplaceHub.Infrastructure/Persistence/CommissionTariffService.cs|806
 file800|src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileRuns.cs|933
 file800|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationService.cs|1224
-file800|src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|1141
-file800|src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceWorkflow.cs|850
+file800|src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|847
 file800|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliverSinglePackage.cs|995
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|951
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs|1459
@@ -31,9 +30,6 @@ file800|src/MarketplaceHub.Infrastructure/Persistence/ReportBuilder.cs|918
 file800|src/MarketplaceHub.Infrastructure/Persistence/ReportsService.cs|1034
 file800|src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|1253
 file800|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|1400
-method200|src/MarketplaceHub.Infrastructure/Persistence/InvoiceDraftService.cs|CreateDraftAsync|267
-method200|src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|MaterializeWorkspacePageAsync|237
-method200|src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceWorkflow.cs|ConfirmWorkspaceInvoicesAsync|215
 method200|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.ManualOrderDelivery.cs|DeliverManualOrderInvoiceDocument|255
 method200|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Submit.cs|Submit|288
 method200|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|TryLeaseAsync|343

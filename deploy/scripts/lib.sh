@@ -258,7 +258,7 @@ running_service_image() {
   local container
   container="$("${sudo_cmd[@]}" docker ps -q \
     --filter label=com.docker.compose.project=marketplacehub \
-    --filter "label=com.docker.compose.service=$1" | head -n 1)"
+    --filter "label=com.docker.compose.service=$1" | sed -n 1p)"
   [[ -n "$container" ]] || return 0
   "${sudo_cmd[@]}" docker inspect --format '{{.Config.Image}}' "$container"
 }
@@ -268,7 +268,7 @@ running_service_image_id() {
   local container
   container="$("${sudo_cmd[@]}" docker ps -q \
     --filter label=com.docker.compose.project=marketplacehub \
-    --filter "label=com.docker.compose.service=$1" | head -n 1)"
+    --filter "label=com.docker.compose.service=$1" | sed -n 1p)"
   [[ -n "$container" ]] || return 0
   "${sudo_cmd[@]}" docker inspect --format '{{.Image}}' "$container"
 }
@@ -296,7 +296,7 @@ running_service_config_hash() {
   local container
   container="$("${sudo_cmd[@]}" docker ps -q \
     --filter label=com.docker.compose.project=marketplacehub \
-    --filter "label=com.docker.compose.service=$1" | head -n 1)"
+    --filter "label=com.docker.compose.service=$1" | sed -n 1p)"
   [[ -n "$container" ]] || return 0
   "${sudo_cmd[@]}" docker inspect --format '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$container"
 }
