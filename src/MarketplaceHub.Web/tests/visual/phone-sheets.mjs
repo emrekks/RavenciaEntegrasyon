@@ -199,6 +199,8 @@ function measureWindows({ phone }) {
         // The bar stays sharp: nothing blurred paints over its buttons (a backdrop's mask leaves a hole there).
         if (barShown) for (const over of document.elementsFromPoint(cx, cy)) { if (bar.contains(over) || over.contains(bar)) continue; if (getComputedStyle(over).backdropFilter !== 'none' && !holeAt(over, cy)) problems.push(`a blurred layer (${sig(over)}) paints over the top bar button at y ${Math.round(cy)}`) }
       }
+      // The strip behind the clock and the bar's button row are ONE surface under a layer (measured only while the bar sits in place: a bar sliding away or hidden leaves the backdrop whole): exactly one dim paints over each (the backdrop's, or the bar's own ::after where the backdrop leaves a hole), the same one.
+      if (insetTop > 0 && barShown && barRect.top > -0.5 && document.documentElement.dataset.rvTopbar !== 'hidden') { const dims = y => { let n = 0; for (const el of document.elementsFromPoint(3, y)) { if (bar.contains(el)) break; if (/rgba?\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(el).backgroundColor) || holeAt(el, y)) continue; n += 1 } return n + (parseFloat(getComputedStyle(bar, '::after').opacity) > 0 ? 1 : 0) }; const stripDim = dims(insetTop / 2), rowDim = dims(barRect.bottom - 31); if (stripDim !== 1 || rowDim !== 1) problems.push(`top bar strip and button row are not one surface (dims over the strip ${stripDim}, over the row ${rowDim}, want 1 and 1)`) }
       top = { sheetTop: Math.round(r.top), barBottom: Math.round(barRect.bottom), buttonsBottom: Math.round(buttonsBottom), overlap: Math.max(0, Math.round(buttonsBottom - r.top)), buttons: buttons.length, covered, blurred }
     }
     // One cheap open: the box only slides (translate) and its backdrop only fades; the first frame has the settled width, left, height and
@@ -278,6 +280,13 @@ function measureFilterSheets() {
           if (!(found && cy >= Number(found[1]) - 0.5 && cy <= Number(found[2]) + 0.5)) problems.push(`a blurred layer (${over.className}) paints over the top bar button at y ${Math.round(cy)}`)
         }
       }
+    }
+    // The strip behind the clock and the bar's button row are ONE surface under the scrim: exactly one dim paints over each.
+    if (bar && insetTop > 0 && bar.getBoundingClientRect().top > -0.5 && !bar.classList.contains('is-hidden') && document.documentElement.dataset.rvTopbar !== 'hidden') {
+      const holeAt = (el, y) => { const found = /rgba\(0, 0, 0, 0\) ([\d.]+)px, rgba\(0, 0, 0, 0\) ([\d.]+)px/.exec(getComputedStyle(el).maskImage || ''); return Boolean(found) && y >= Number(found[1]) - 0.5 && y <= Number(found[2]) + 0.5 }
+      const dims = y => { let n = 0; for (const el of document.elementsFromPoint(3, y)) { if (bar.contains(el)) break; if (/rgba?\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(el).backgroundColor) || holeAt(el, y)) continue; n += 1 } return n + (parseFloat(getComputedStyle(bar, '::after').opacity) > 0 ? 1 : 0) }
+      const stripDim = dims(insetTop / 2), rowDim = dims(bar.getBoundingClientRect().bottom - 31)
+      if (stripDim !== 1 || rowDim !== 1) problems.push(`top bar strip and button row are not one surface (dims over the strip ${stripDim}, over the row ${rowDim}, want 1 and 1)`)
     }
     const actions = sheet.querySelector('.rr-fbtns, .qf-actions, .commission-filter-actions')
     const buttons = actions ? [...actions.querySelectorAll('button')].map(b => b.getBoundingClientRect()) : []
