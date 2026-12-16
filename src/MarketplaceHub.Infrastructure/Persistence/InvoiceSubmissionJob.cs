@@ -7,11 +7,38 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-internal sealed partial class InvoicingJobProcessor
+// The submission job (INVOICE_SUBMIT): it ISSUES a fiscal invoice at the provider. It reads the marketplace and the taxpayer list right
+// before, keeps its attempt as STARTED before the request leaves (the fence between two runs, InvoiceRunFences), records the answer
+// so that an issued invoice is never lost and an open one never sent again, and queues the read of its status. Moved out of
+// InvoicingJobProcessor unchanged (slice I-h); DI builds it (AddInvoicingJobClasses) on the scope's context, ports, clock and data
+// protection. A run that stops throws a JobProcessingException with its result, which the processor's ProcessAsync returns.
+internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort provider, IInvoiceMarketplacePort marketplace, TimeProvider timeProvider,
+    IDataProtectionProvider dataProtection, InvoiceFollowUpJobs followUpJobs)
 {
+    private readonly IDataProtector partyProtector = dataProtection.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1");
+
+    private static readonly TimeSpan[] SubmissionSuccessSaveDelays = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8)];
+
+    // The note a run ended with, as in InvoicingJobProcessor; reset at the start of every RunAsync.
+    private JobExecutionResult? finished;
+
+    // One run of the job: what its method answered, with the note it ended with, which the processor (or the stage probe) takes over.
+    internal async Task<InvoiceDeliveryRun> RunAsync(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken, bool isStageCapabilityProbe = false)
+    {
+        finished = null;
+        var succeeded = await Submit(tenantId, connectionId, payloadJson, correlationId, cancellationToken, isStageCapabilityProbe);
+        return new(succeeded, null, finished);
+    }
+
+    private bool Finished(string code, string summary)
+    {
+        finished = JobExecutionResult.SuccessWithNote(code, summary);
+        return true;
+    }
+
     private async Task<bool> Submit(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken, bool isStageCapabilityProbe = false)
     {
-        var invoice = await FindInvoice(tenantId, payloadJson, cancellationToken);
+        var invoice = await InvoiceJobLookups.FindInvoice(db, tenantId, payloadJson, cancellationToken);
         if (invoice is null)
             throw new JobProcessingException(JobExecutionResult.Blocked("INVOICE_SUBMIT_INVOICE_NOT_FOUND", "Fatura gönderim isteği geçerli bir fatura kaydıyla eşleşmedi. Job payloadındaki fatura kimliğini kontrol edin."));
         if (invoice.ProviderConnectionId != connectionId)
@@ -439,6 +466,12 @@ internal sealed partial class InvoicingJobProcessor
         await db.SaveChangesAsync(cancellationToken);
         throw new JobProcessingException(JobExecutionResult.Blocked(errorCode, message));
     }
+
+    private async Task<int> NextAttempt(Guid tenantId, Guid invoiceId, CancellationToken cancellationToken) => await db.InvoiceSubmissionAttempts.CountAsync(x => x.TenantId == tenantId && x.InvoiceId == invoiceId, cancellationToken) + 1;
+
+    // The adapter context of a call, as InvoicingJobProcessor.Context builds it (two minutes from the clock's now).
+    private AdapterContext Context(Guid tenantId, Guid connectionId, string correlationId, string idempotencyKey, IntegrationOperation operation = IntegrationOperation.Manual) =>
+        new(tenantId, connectionId, correlationId, idempotencyKey, timeProvider.GetUtcNow().AddMinutes(2), Operation: operation);
 
     private static string SnapshotText(JsonElement root, string property, string fallback) =>
         root.ValueKind == JsonValueKind.Object && root.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String

@@ -687,7 +687,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     // ID-1 (audit 6 Dec 2026): the one change an invoice document takes. A PDF stored without its provider's permanent link
     // (rows from before the link was kept) gets that link once, when the document fetch reads the same bytes again
-    // (InvoicingJobProcessor.FetchDocument). Only that column moves, only from empty to a value: the bytes, hash, file,
+    // (InvoiceDocumentFetchJob). Only that column moves, only from empty to a value: the bytes, hash, file,
     // provider id and time stay as stored, and a link once set is never replaced or cleared.
     internal static bool IsMissingLinkFill(EntityEntry<InvoiceDocument> entry) =>
         entry.State == EntityState.Modified

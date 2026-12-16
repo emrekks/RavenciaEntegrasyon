@@ -67,7 +67,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     // - today: the stamp EnqueueSubmitAsync leaves (IssuedAt ??= now, error code cleared), the state of every queued submit. A keeps
     //   that stamp (B14A-06), clears no error and changes nothing else on its stale invoice. Before the fence of 11 Dec 2026 its new
     //   attempt row saved without a version check and A sent the same invoice (same UUID) again (2 provider calls); now the
-    //   STARTED save checks the invoice's version (InvoicingJobProcessor.Submit) and fails before the request.
+    //   STARTED save checks the invoice's version (InvoiceSubmissionJob) and fails before the request.
     [PostgreSqlTheory]
     [InlineData("earlierDay")]
     [InlineData("today")]
@@ -193,7 +193,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     // - earlierDay: A reads B's open attempt as possibly issuing and would stop the invoice for the owner's date review
     //   (ManualReview), under B's request in flight; B's accepted answer must still reach the invoice row (its reference),
     //   never "issued at the provider, no reference on the invoice".
-    // Both fail on the version B's STARTED save moved (InvoicingJobProcessor.Submit's fence).
+    // Both fail on the version B's STARTED save moved (InvoiceSubmissionJob's fence).
     [PostgreSqlTheory]
     [InlineData("today")]
     [InlineData("earlierDay")]

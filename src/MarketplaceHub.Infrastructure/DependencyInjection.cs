@@ -401,8 +401,9 @@ public static class DependencyInjection
     }
 
     // The classes the IInvoicingJobProcessor (registered in AddInvoicingServices) used to build: its due scan and the scan's
-    // refused-and-replaced watch scoped like the processor (one a scope), and the follow-up jobs transient, so the processor
-    // the due scan, the status read and the cancellation each hold their own. All over the scope's AppDbContext, TimeProvider and configuration.
+    // refused-and-replaced watch scoped like the processor (one a scope), and the follow-up jobs transient, so the due scan, the
+    // submission, the document, the status read and the cancellation each hold their own. All over the scope's AppDbContext, TimeProvider
+    // and configuration; the stage probe runs the scope's own submission, status read and document jobs.
     // Registered after the catalog classes so earlier positions stay.
     private static void AddInvoicingJobClasses(IServiceCollection services)
     {
@@ -416,6 +417,9 @@ public static class DependencyInjection
         services.AddScoped<MarketplaceInvoiceDelivery>();
         services.AddScoped<InvoiceReconcileJob>();
         services.AddScoped<InvoiceCancellationJob>();
+        services.AddScoped<InvoiceSubmissionJob>();
+        services.AddScoped<InvoiceDocumentFetchJob>();
+        services.AddScoped<InvoiceStageProbeJob>();
     }
 
     // Queue phase 4, item 3: the worker's lease writes on a pool of their own (LeaseControlDatabase), registered by the worker
