@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
 import { RrAnchor, RrColumnPop, RrFilterCard, RrIcon } from '../../shared/ui/rr-components'
 import './filter-fields.css'
+import { SearchInput } from '../../shared/components/SearchInput'
 
 // İşlem Takibi's filters in the panel's shared filter card (returns-ui: RrFilterCard, RrAnchor, rr-pop), the one the
 // Siparişler, İadeler and Faturalar pages use: labelled 36px fields in one card with Temizle and Filtrele at its end; on
@@ -202,7 +203,7 @@ export function SearchField({ label, value, onChange, onEnter, placeholder, aria
       { position: 'relative' }
     }>
       <RrIcon name="search" style={{ position: 'absolute', left: 11, top: 10, color: 'var(--rr-subtle)' }} />
-      <input className="rr-in" style={{ paddingLeft: 34 }} aria-label={ariaLabel} value={value} placeholder={placeholder} onChange={event => onChange(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') onEnter?.() }} />
+      <SearchInput className="rr-in" style={{ paddingLeft: 34 }} aria-label={ariaLabel} value={value} placeholder={placeholder} onChange={event => onChange(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') onEnter?.() }} />
     </span>
   </label>
 }

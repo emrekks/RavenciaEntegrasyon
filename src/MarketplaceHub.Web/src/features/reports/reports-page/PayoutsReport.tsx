@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { hubApi } from '../../../shared/api'
-import { Busy, CardBackgroundIcon, EmptyState, ErrorBox, Pager, UiIcon, type UiIconName } from '../../../shared/components'
+import { Busy, CardBackgroundIcon, EmptyState, ErrorBox, Pager, UiIcon, type UiIconName, SearchInput } from '../../../shared/components'
 import { DateRangePicker } from '../../../shared/DateRangePicker'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
 import { useMenuFlip } from '../../../shared/hooks/useMenuFlip'
@@ -225,7 +225,7 @@ ${otherText}` : ''}` },
       <div className="rr reports-payout-filters">
         <RrFilterCard active={activeCount}><div className="rr-filters reports-payout-filterbar">
           <label className="rr-fld rr-search"><small>Sipariş / Fatura No</small><span style={{ position: 'relative' }}><RrIcon name="search" style={{ position: 'absolute', left: 11, top: 10, color: 'var(--rr-subtle)' }} />
-            <input className="rr-in" style={{ paddingLeft: 34 }} aria-label="Sipariş veya fatura numarasıyla ara" placeholder="Sipariş, fatura veya kayıt no" value={draft.search}
+            <SearchInput className="rr-in" style={{ paddingLeft: 34 }} aria-label="Sipariş veya fatura numarasıyla ara" placeholder="Sipariş, fatura veya kayıt no" value={draft.search}
               onChange={event => setDraft({ ...draft, search: event.target.value })} onKeyDown={event => { if (event.key === 'Enter') apply(draft) }} /></span></label>
           <div className="rr-fld"><small>Pazaryeri</small><RrAnchor trigger={(isOpen, toggle) => <button type="button" className={`rr-trigger${isOpen ? ' rr-on' : ''}`} onClick={toggle}>
             <span>{draft.platforms.length === 0 ? 'Tümü' : draft.platforms.includes(RETURN_NO_PLATFORM) ? 'Hiçbiri' : draft.platforms.map(platformName).join(', ')}</span><RrIcon name="chev" /></button>}>

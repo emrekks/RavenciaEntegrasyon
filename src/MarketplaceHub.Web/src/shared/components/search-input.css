@@ -1,0 +1,7 @@
+/* A search field looks like the text field it is dressed as: no native search look (iOS gives its own fill, border and
+   radius), no magnifier gap, and the browser's clear cross only where the field asks for it (nativeClear). */
+@layer components {
+  input[type="search"][name="search"] { appearance: none; }
+  input[type="search"][name="search"]::-webkit-search-decoration,
+  input[type="search"][name="search"]:not([data-native-clear])::-webkit-search-cancel-button { display: none; }
+}

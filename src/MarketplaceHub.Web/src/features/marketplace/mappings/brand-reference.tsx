@@ -5,7 +5,7 @@ import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
-import { UiIcon } from '../../../shared/components'
+import { UiIcon, SearchInput } from '../../../shared/components'
 import { focusOnMount } from '../../../shared/focus'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
 import { useMenuFlip } from '../../../shared/hooks/useMenuFlip'
@@ -73,12 +73,12 @@ export function useDebouncedValue<T>(value: T, delayMs: number) {
     const timeout = window.setTimeout(() => setDebounced(value), delayMs)
     return () => window.clearTimeout(timeout)
   }, [value, delayMs])
-  return debounced
+  return [debounced, setDebounced] as const
 }
 
 /** The server-side brand search behind the pickers: debounced, cached for a day per snapshot and query. */
 export function useBrandReferenceSearch(connectionId: string, snapshot: BrandReferenceSlice | undefined, text: string, enabled: boolean) {
-  const term = useDebouncedValue(text.trim(), brandSearchDebounceMs)
+  const [term, setTerm] = useDebouncedValue(text.trim(), brandSearchDebounceMs)
   const query = useQuery({
     queryKey: [...brandReferenceKey(connectionId), 'search', ...snapshotKey(snapshot), term],
     queryFn: ({ signal }) => hubApi<BrandReferenceSlice>(brandReferencePath(connectionId, 'search', { q: term, limit: String(brandSearchLimit) }), { signal }),
@@ -89,7 +89,7 @@ export function useBrandReferenceSearch(connectionId: string, snapshot: BrandRef
     placeholderData: keepPreviousData
   })
   const settled = term === text.trim() && !query.isFetching
-  return { items: query.data?.items ?? [], searching: !settled, isError: query.isError }
+  return { items: query.data?.items ?? [], searching: !settled, isError: query.isError, searchNow: (typed: string) => setTerm(typed.trim()) }
 }
 
 type BrandPickerProps = {
@@ -133,7 +133,7 @@ export function BrandReferencePicker({ connectionId, snapshot, value, selectedNa
     <button type="button" className="panel-category-picker-trigger" aria-expanded={open} onClick={() => setOpen(current => !current)} disabled={disabled}><span>{value ? selectedName ?? value : placeholder}</span><UiIcon name="chevronDown" /></button>
     {open && <div className="panel-category-picker platform-category-picker brand-reference-picker" role="dialog" aria-label="Platform markası seçimi">
       <div>
-        <input ref={focusOnMount} aria-label="Platform markalarında ara" value={text} onChange={event => setText(event.target.value)} onKeyDown={keyDown} placeholder="Marka adı veya marka no ara..." />
+        <SearchInput ref={focusOnMount} aria-label="Platform markalarında ara" value={text} onChange={event => setText(event.target.value)} onKeyDown={keyDown} onSearch={search.searchNow} placeholder="Marka adı veya marka no ara..." />
         <button type="button" aria-label="Platform marka menüsünü kapat" onClick={() => setOpen(false)}><UiIcon name="close" /></button>
       </div>
       <div role="listbox"
@@ -190,7 +190,7 @@ export function BrandReferenceSelect({ label, platformLabel, connectionId, snaps
       }>
         <div className="searchable-select-search">
           <UiIcon name="search" />
-          <input ref={
+          <SearchInput ref={
             focusOnMount
           }
             role="combobox"
@@ -212,6 +212,9 @@ export function BrandReferenceSelect({ label, platformLabel, connectionId, snaps
           }
             onKeyDown={
             keyDown
+          }
+            onSearch={
+            search.searchNow
           }
             onChange={
             event => setText(event.target.value)

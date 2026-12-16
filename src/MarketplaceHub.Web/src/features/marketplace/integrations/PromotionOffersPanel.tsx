@@ -2,7 +2,7 @@ import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { Fragment, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
-import { Busy, ErrorBox, TitleHint, useConfirmDialog } from '../../../shared/components'
+import { Busy, ErrorBox, TitleHint, useConfirmDialog, SearchInput } from '../../../shared/components'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { compareOptionValues } from '../../catalog/shared'
 import { formatIstanbul } from '../../../shared/format-date'
@@ -294,9 +294,9 @@ function OfferFilters({ value, rows, columns, onApply }: { value: OfferFilter; r
     {open && <SheetScrim onClose={() => setOpen(false)} />}
   <form className={`commission-filters is-collapsible${open ? ' is-open' : ''}`} onSubmit={apply} aria-label="Ürün filtreleri">
     <SheetHead title="Filtre" />
-    <FilterField label="Ürün Adı"><input type="search" value={draft.name} onChange={set('name')} /></FilterField>
-    <FilterField label="Barkod"><input type="search" value={draft.barcode} onChange={set('barcode')} /></FilterField>
-    <FilterField label="Model Kodu"><input type="search" value={draft.model} onChange={set('model')} /></FilterField>
+    <FilterField label="Ürün Adı"><SearchInput nativeClear value={draft.name} onChange={set('name')} onSearch={() => apply()} /></FilterField>
+    <FilterField label="Barkod"><SearchInput nativeClear value={draft.barcode} onChange={set('barcode')} onSearch={() => apply()} /></FilterField>
+    <FilterField label="Model Kodu"><SearchInput nativeClear value={draft.model} onChange={set('model')} onSearch={() => apply()} /></FilterField>
     <FilterRange label="Stok" inputMode="numeric" min={draft.minStock} max={draft.maxStock} onMin={set('minStock')} onMax={set('maxStock')} minLabel="En az stok" maxLabel="En çok stok" />
     <FilterField label="Kategori">
       <PanelSelect ariaLabel="Kategori"

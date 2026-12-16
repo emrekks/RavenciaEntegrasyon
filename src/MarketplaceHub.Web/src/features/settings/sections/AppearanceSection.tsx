@@ -9,6 +9,7 @@ import { useDismissable } from '../../../shared/hooks/useDismissable'
 import { useMenuFlip } from '../../../shared/hooks/useMenuFlip'
 import { useLacksElevatedRole } from '../../elevated-role'
 import { type AppearanceSection, type SettingsGlyphState, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar } from '../settings-ui'
+import { notPersonalField } from '../../../shared/not-personal-field'
 
 function SettingsSwatches({ palette, large = false }: { palette: AppearancePalette; large?: boolean }) {
   return <span className={`ss-sws${large ? ' is-lg' : ''}`} aria-hidden="true">{[palette.bg, palette.surface, palette.primary, palette.accent].map((color, index) => <i key={index} style={{ backgroundColor: color }} />)}</span>
@@ -258,7 +259,7 @@ function AppearanceSettingsForm({ section, onStatus }: { section: AppearanceSect
       <SettingsPaneHead section="themes" description="Hazır paletleri saklayın, daha sonra yeniden uygulayın. Varsayılan tema korunur ve silinemez." />
       <div className="ss-body">
         {loadError}
-        <div className="ss-th-new"><input className="ss-in is-sm" value={newThemeName} maxLength={60} placeholder="Yeni tema adı" aria-label="Yeni tema adı" onChange={event => setNewThemeName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && newThemeName.trim() && !busy && !saveDenied) void saveColorTheme() }} /><button type="button" className="ss-btn is-primary" disabled={busy || saveDenied || !newThemeName.trim()} onClick={() => void saveColorTheme()}><SettingsIcon name="plus" />Renk Temasını Kaydet</button></div>
+        <div className="ss-th-new"><input {...notPersonalField} className="ss-in is-sm" value={newThemeName} maxLength={60} placeholder="Yeni tema adı" aria-label="Yeni tema adı" onChange={event => setNewThemeName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && newThemeName.trim() && !busy && !saveDenied) void saveColorTheme() }} /><button type="button" className="ss-btn is-primary" disabled={busy || saveDenied || !newThemeName.trim()} onClick={() => void saveColorTheme()}><SettingsIcon name="plus" />Renk Temasını Kaydet</button></div>
         <div className="ss-themes">{appearance.draft.colorThemes.map(theme => <div key={theme.id} className={`ss-th${visualTheme === 'dark' && selectedThemeId === theme.id ? ' is-on' : ''}`}><button type="button" className="ss-th-pick" onClick={() => applyColorTheme(theme)}><SettingsSwatches palette={theme.palette} large /><span><b>{theme.name}</b><small>{theme.builtIn ? 'Varsayılan Tema' : 'Kayıtlı Özel Tema'}</small></span></button>{theme.builtIn ? <span className="ss-th-prot" title="Varsayılan tema korunur ve silinemez" aria-label="Korunuyor"><SettingsIcon name="lock" /></span> : <button type="button" className="ss-btn is-danger is-quiet is-xs" disabled={busy || saveDenied} onClick={() => setThemeToDelete(theme)} aria-label={`${theme.name} temasını sil`}>Sil</button>}</div>)}</div>
       </div>
       {bar}

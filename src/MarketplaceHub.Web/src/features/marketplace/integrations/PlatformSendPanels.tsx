@@ -11,6 +11,7 @@ import { IntegrationFeedback } from '../shared'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { IntegrationFeedbackToast } from './IntegrationFeedbackToast'
+import { notPersonalField } from '../../../shared/not-personal-field'
 
 export function PazaramaSaleStatusPanel({ connectionId, writesEnabled, connectionActive }: { connectionId: string; writesEnabled: boolean; connectionActive: boolean }) {
   const [barcodes, setBarcodes] = useState('')
@@ -155,7 +156,7 @@ export function N11PublishSettingsPanel({
           }
             options={
             [{ value: '', label: 'Şablon Seçin' }, ...(template && !templateChoices.includes(template) ? [{ value: template, label: `${template} (N11’de bulunamadı)` }] : []), ...templateChoices.map(name => ({ value: name, label: name }))]
-          } /> : <input value={
+          } /> : <input {...notPersonalField} value={
             template
           }
             onChange={
@@ -166,8 +167,7 @@ export function N11PublishSettingsPanel({
           }
             placeholder={
             templates.isLoading ? 'N11’deki şablonlar yükleniyor…' : 'N11 satıcı panelindeki şablon adı'
-          }
-            autoComplete="off" />
+          } />
         }
         {templates.isError && <small className="connection-settings-field-help">N11’deki şablonlar okunamadı; adı elle yazabilirsiniz.</small>}
         {templates.isSuccess && !templateChoices.length && <small className="connection-settings-field-help">N11 panelinde kargo şablonu bulunamadı; önce N11’de bir şablon oluşturun.</small>}

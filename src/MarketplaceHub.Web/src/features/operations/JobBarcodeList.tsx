@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { UiIcon } from '../../shared/components'
+import { UiIcon, SearchInput } from '../../shared/components'
 import { barcodeGroupingThreshold, filterBarcodes, groupBarcodes, unknownModelLabel, type BarcodeModel } from './job-barcode-groups'
 
 // The barcodes one request carried. A short list is chips; a long one is a summary line, a search, a copy button and the
@@ -27,7 +27,7 @@ export function JobBarcodeList({ barcodes, models }: { barcodes: readonly string
       <b>{barcodes.length.toLocaleString('tr-TR')} barkod{modelCount ? ` · ${modelCount.toLocaleString('tr-TR')} model` : ''}</b>
       <button type="button" className="jobs-barcodes-copy" onClick={() => void copy()}>{copied ? 'Kopyalandı' : 'Tümünü Kopyala'}</button>
     </div>
-    <input type="search" className="jobs-barcodes-search" aria-label="Barkodlarda ara" placeholder={groups ? 'Barkod veya model kodu' : 'Barkod'} value={query} onChange={event => setQuery(event.target.value.slice(0, 100))} />
+    <SearchInput nativeClear className="jobs-barcodes-search" aria-label="Barkodlarda ara" placeholder={groups ? 'Barkod veya model kodu' : 'Barkod'} value={query} onChange={event => setQuery(event.target.value.slice(0, 100))} />
     <div className="jobs-barcodes-list">
       {flat && (flat.length > 0 ? <Chips barcodes={flat} /> : <p className="jobs-barcodes-empty">Eşleşen barkod yok.</p>)}
       {groups && groups.length === 0 && <p className="jobs-barcodes-empty">Eşleşen barkod yok.</p>}

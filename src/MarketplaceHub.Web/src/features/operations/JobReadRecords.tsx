@@ -8,6 +8,7 @@ import { ExcelExportButton, JobListPager, jobListPageSize } from './job-list-pag
 import { isReadProblem, readHeadings, readOutcome, readStatusLabel, type JobReadSummary } from './job-read-summary'
 import '../catalog/product-editor/publication-job-variants.css'
 import './job-write-detail.css'
+import { SearchInput } from '../../shared/components/SearchInput'
 
 // "Çekilen Kayıtlar": the read-side counterpart of "Gönderilen Bilgiler". Each order or claim the read pulled, with its
 // number, status and what the panel did with it. A job that did not record it says so plainly.
@@ -40,7 +41,8 @@ function ProductReadRecords({ jobId, sentence }: { jobId: string; sentence: stri
       </div>
     </div>
     <p className="publication-job-variants-summary">{sentence}</p>
-    <input className="publication-job-search" value={searchText} maxLength={100} placeholder="Model kodu veya barkod ara" aria-label="Çekilen kayıtlarda ara" onChange={event => setSearchText(event.target.value)} />
+    <SearchInput className="publication-job-search" value={searchText} maxLength={100} placeholder="Model kodu veya barkod ara" aria-label="Çekilen kayıtlarda ara"
+      onChange={event => setSearchText(event.target.value)} onSearch={text => { setSearch(text.trim()); setPage(1) }} />
     {query.isPending ? <Busy text="Kayıtlar yükleniyor…" /> : query.isError && !data ? <p role="alert" className="publication-job-note">Kayıtlar alınamadı.</p> : !data?.items.length
       ? <p className="publication-job-note">{search || problemsOnly ? 'Aramayla ve süzgeçle eşleşen kayıt bulunamadı.' : 'Pazaryerinden bu çalışmada kayıt gelmedi.'}</p>
       : <>

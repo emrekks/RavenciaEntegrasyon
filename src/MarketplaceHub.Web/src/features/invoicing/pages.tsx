@@ -21,6 +21,7 @@ import { buyerRejectedInvoiceStatus, invoiceStatusLabel, statusLabel } from '../
 import { appendNotification, notificationLinks, notificationPlatformName, type NotificationContext } from '../../shared/notifications'
 import { useJobOutcomeNotice } from '../../shared/job-outcome-notice'
 import { NoticeToast } from '../../shared/components/NoticeToast'
+import { SearchInput } from '../../shared/components/SearchInput'
 import { resolveInvoiceTab } from '../../shared/dashboard-operational-links'
 import { PlatformMark } from '../../shared/platform-mark'
 import { PlatformSquareMark } from '../../shared/platform-square-mark'
@@ -116,9 +117,9 @@ export function InvoicesPage() {
   function pickPlatformsNow(next: string[]) { const value = next.length ? next : null; setPlatformDraft(value); setSelectedPlatforms(value) }
   function clearFilters() { setSearch(''); setSearchFilter(''); setPlatformDraft(null); setSelectedPlatforms(null); setShipmentStatusFilter('ALL'); setCargoFilter('ALL'); setInvoiceStatusFilter('ALL'); setInvoiceActionFilter('ALL'); setDraftFrom(''); setDraftTo(''); setDateFrom(''); setDateTo('') }
   useEffect(() => { setTab(initialTab) }, [initialTab])
-  // A link that names an order (a bell notice's "Faturaya Git") while the page is open applies its search, as on Siparişler.
-  const requestedSearch = searchParams.get('q') ?? ''
-  useChangeEffect(requestedSearch, () => { setSearch(requestedSearch); setSearchFilter(requestedSearch.trim()) })
+  // A link that names an order (a bell notice's "Faturaya Git") while the page is open applies its search, as on Siparişler; the page's own
+  const requestedSearch = searchParams.get('q') ?? '' // applied search coming back from the address is not one (letters typed since would be lost)
+  useChangeEffect(requestedSearch, () => { if (requestedSearch === searchFilter) return; setSearch(requestedSearch); setSearchFilter(requestedSearch.trim()) })
   const [messageTitle, setMessageTitle] = useState<string | undefined>()
   function setMessage(value: string, kind: InvoiceNoticeKind = 'info', context?: NotificationContext) { setMessageState(value); setMessageKind(kind); setMessageTitle(context?.title); if (value && kind !== 'pending') appendNotification({ ...context, message: value, kind }) }
   useEffect(() => {
@@ -397,7 +398,7 @@ export function InvoicesPage() {
     <div className="invoice-reference-filter-shell">
       <ViewTabsWithMore className="invoice-reference-tabs" ariaLabel="Fatura görünümleri" value={tab} onChange={selectTab} items={tabs.map(([value, label]) => ({ value, label: viewTabLabel(({ ALL: 'all', REVIEW: 'attention', UNINVOICED: 'invoiceMissing', INVOICED: 'invoiceDone', DUE_SOON: 'due', [cancelledTab]: 'cancelled', [returnsTab]: 'return' } as const)[value], label, ({ INVOICED: 'Faturalandı', DUE_SOON: 'Süresi Yaklaşan' } as Record<string, string>)[value]), count: !pageData ? (query.isError ? unknownCount : undefined) : (value === 'ALL' ? counts.all : value === 'UNINVOICED' ? counts.unInvoiced : value === 'INVOICED' ? counts.invoiced : value === 'DUE_SOON' ? counts.dueSoon : value === reviewTab ? counts.review : value === cancelledTab ? counts.cancelled : counts.returns).toLocaleString('tr-TR') }))} />
       <div className="rr invoice-filter-scope" role="search" aria-label="Fatura filtreleri"><RrFilterCard active={cardFilterCount}><div className="rr-filters rr-has-sort invoice-filter-grid">
-        <label className="rr-fld rr-search"><small>Fatura Ara</small><span style={{ position: 'relative' }}><RrIcon name="search" style={{ position: 'absolute', left: 11, top: 10, color: 'var(--rr-subtle)' }} /><input className="rr-in" style={{ paddingLeft: 34 }} aria-label="Fatura Ara" placeholder="Sipariş, müşteri, fatura, takip no…" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') applyCardFilters() }} /></span></label>
+        <label className="rr-fld rr-search"><small>Fatura Ara</small><span style={{ position: 'relative' }}><RrIcon name="search" style={{ position: 'absolute', left: 11, top: 10, color: 'var(--rr-subtle)' }} /><SearchInput className="rr-in" style={{ paddingLeft: 34 }} aria-label="Fatura Ara" placeholder="Sipariş, müşteri, fatura, takip no…" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') applyCardFilters() }} /></span></label>
         <PlatformFilter options={platformOptions} counts={pageData ? pageData.platformCounts ?? undefined : null} selected={platformDraft ?? []} onChange={next => setPlatformDraft(next.length ? next : null)} allowNone />
         <DateRangePicker className="rr-fld rr-date" from={draftFrom} to={draftTo} onChange={range => { setDraftFrom(range.from); setDraftTo(range.to) }} label="Sipariş Tarihi" placeholder="Başlangıç – Bitiş" icon={<RrIcon name="cal" />} chevron={<RrIcon name="chev" />} />
         <InvoiceSortSelect value={sortDraft} onChange={setSortDraft} tab={tab} />

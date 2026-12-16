@@ -1,6 +1,6 @@
 import { moveListboxFocus } from '../../../shared/listbox-keys'
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { UiIcon } from '../../../shared/components'
+import { UiIcon, SearchInput } from '../../../shared/components'
 import { placePublishPopover } from '../publish-popover-placement'
 import { focusOnMount } from '../../../shared/focus'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
@@ -56,7 +56,7 @@ export function VariantFilterDropdown({
     </button>
     {open && <div className="variant-filter-dropdown-menu" style={menuStyle} role="listbox" aria-label={`${group.name} filtre değerleri`} tabIndex={-1} onKeyDown={moveListboxFocus}>
       <div className="variant-filter-dropdown-tools">
-        <input ref={touchScreen ? undefined : focusOnMount} value={search} onChange={event => setSearch(event.target.value)} placeholder="Değer ara..." aria-label={`${group.name} değerlerinde ara`} />
+        <SearchInput ref={touchScreen ? undefined : focusOnMount} value={search} onChange={event => setSearch(event.target.value)} placeholder="Değer ara..." aria-label={`${group.name} değerlerinde ara`} />
         <button type="button"
           className="variant-filter-clear-selection"
           onClick={

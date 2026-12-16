@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
 // List screens keep their page, page size and filters in the address (W16): going back from a detail page, a reload
@@ -67,4 +67,36 @@ export function useChangeEffect(key: string, effect: () => void) {
     previous.current = key
     latest.current()
   }, [key])
+}
+
+/**
+ * A text field whose value lives in the address. The router updates the address in a React transition, a moment after the key
+ * press: a field showing the address itself is set back to the older text meanwhile and the next letter lands on that ("saç örgü"
+ * came out as "gü"). So the field shows its own text, and the address follows once typing pauses (`applyNow`: at once).
+ * A text that comes from outside (Back, a link, a cleared filter) is taken over; the field's own late writes are not.
+ */
+export function useUrlText(address: string, write: (text: string) => void, pauseMs = 250) {
+  const [state, setState] = useState({ text: address, address, written: [] as readonly string[] })
+  if (state.address !== address) {
+    const own = state.written.lastIndexOf(address)
+    setState({ text: own < 0 ? address : state.text, address, written: own < 0 ? [] : state.written.slice(own + 1) })
+  }
+  const { text } = state
+  const applyNow = () => {
+    if (text === (state.written.at(-1) ?? address)) return
+    setState(current => ({ ...current, written: [...current.written, text] }))
+    write(text)
+  }
+  const pauseEnded = useEffectEvent(applyNow)
+  useEffect(() => {
+    const timer = window.setTimeout(() => pauseEnded(), pauseMs)
+    return () => window.clearTimeout(timer)
+  }, [text, pauseMs])
+  return {
+    value: text,
+    change: (next: string) => setState(current => ({ ...current, text: next })),
+    applyNow,
+    /** Empties the field for a write the caller makes itself (Temizle, with the other filters). */
+    reset: () => setState(current => ({ ...current, text: '', written: [...current.written, ''] }))
+  }
 }

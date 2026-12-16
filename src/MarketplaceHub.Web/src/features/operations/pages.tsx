@@ -8,6 +8,7 @@ import { hubApi, hubPoll, type Me } from '../../shared/api'
 import { RrLogo, RrPageSize } from '../../shared/ui/rr-components'
 import { ChoiceField, OpsFilterCard, SearchField, type FilterMenuGroup } from './filter-fields'
 import { PlatformFilter } from '../../shared/PlatformFilter'
+import { useUrlText } from '../../shared/list-url-state'
 import { marketplacePlatformLabel } from '../marketplace/marketplace-platform-support'
 import { Pagination, Tabs, TitleHint, UiIcon, type UiIconName, DialogSurface, useConfirmDialog } from '../../shared/components'
 import { Busy } from '../../shared/components/AsyncState'
@@ -406,10 +407,10 @@ export function JobsPage({ me }: { me: Me }) {
   const showPanelFeedback = (next: IntegrationFeedback) => setFeedback({ message: next.message, tone: next.kind === 'error' ? 'danger' : next.kind, context: { ...next.context, title: next.title ?? next.context?.title } })
   // A category tab starts from a clean list (owner, 11 Nov 2026): the status counts, the card's fields and the platforms
   // go back to their defaults, and the list to its first page.
-  const setCategory = (next: string) => setSearchParams(current => withPlatforms(writeJobsViewState(current, { category: next as JobCategory, direction: '', status: '', search: '', timeRange: '24h', chips: [], page: 1 }), []), { replace: true })
+  const setCategory = (next: string) => clearFilters({ category: next as JobCategory, chips: [], page: 1 })
   const setStatus = (next: '' | JobStatus) => updateView({ status: next })
   const setDirection = (next: '' | JobDirection) => updateView({ direction: next })
-  const setSearch = (next: string) => updateView({ search: next })
+  const searchText = useUrlText(search, next => updateView({ search: next }))
   const setTimeRange = (next: JobTimeRange) => updateView({ timeRange: next })
   const setPageSize = (next: number) => updateView({ pageSize: next })
   const setPageNumber = (next: number | ((current: number) => number)) => updateView({ page: typeof next === 'function' ? next(pageNumber) : next })
@@ -423,7 +424,7 @@ export function JobsPage({ me }: { me: Me }) {
   }
   const setPlatforms = (codes: string[]) => setSearchParams(current => withPlatforms(current, codes), { replace: true })
   // Temizle: the card's fields back to their defaults (the status counts above the list stay as they are).
-  const clearFilters = () => setSearchParams(current => withPlatforms(writeJobsViewState(current, { direction: '', status: '', search: '', timeRange: '24h' }), []), { replace: true })
+  const clearFilters = (also: Partial<JobsViewState> = {}) => { searchText.reset(); setSearchParams(current => withPlatforms(writeJobsViewState(current, { direction: '', status: '', search: '', timeRange: '24h', ...also }), []), { replace: true }) }
   const connections = useQuery({ ...connectionQueries.list<{ platformCode: string }>(), staleTime: 60_000 })
   const connectionPlatforms = connections.data?.items
   const platformOptions = useMemo(() => jobPlatformOptions((connectionPlatforms ?? []).map(connection => connection.platformCode), platform ? platform.split(',') : []), [connectionPlatforms, platform])
@@ -651,8 +652,8 @@ export function JobsPage({ me }: { me: Me }) {
         : mainTab === 'queue' ? <Suspense fallback={<Busy text="Kuyruk ölçümleri yükleniyor…" />}><QueueQuotaView onOpenJob={jobId => { setJobOverDialog(true); setSelectedId(jobId) }} /></Suspense>
         : mainTab === 'comparison' ? <Suspense fallback={<Busy text="Karşılaştırmalar yükleniyor…" />}><MarketplaceComparison headSlot={headSlot} /></Suspense>
         : mainTab === 'notifications' ? <Suspense fallback={<Busy text="Bildirimler yükleniyor…" />}><NotificationCenter /></Suspense> : <>
-      <OpsFilterCard label="İşlem filtreleri" active={cardFilterCount} clearCount={cardFilterCount + (search.trim() ? 1 : 0)} onClear={clearFilters} onApply={refreshJobs}>
-        <SearchField label="İşlem Ara" ariaLabel="Correlation ID ile işlem ara" placeholder="Correlation ID, iş numarası veya hata kodu" value={search} onChange={setSearch} />
+      <OpsFilterCard label="İşlem filtreleri" active={cardFilterCount} clearCount={cardFilterCount + (searchText.value.trim() ? 1 : 0)} onClear={() => clearFilters()} onApply={refreshJobs}>
+        <SearchField label="İşlem Ara" ariaLabel="Correlation ID ile işlem ara" placeholder="Correlation ID, iş numarası veya hata kodu" value={searchText.value} onChange={searchText.change} onEnter={searchText.applyNow} />
         <ChoiceField name="Zaman Aralığı" value={timeRange} options={jobTimeRangeOptions(timeRange)} onChange={value => setTimeRange(value as JobTimeRange)} />
         <PlatformFilter options={platformGroups[0]?.options ?? []} selected={platforms} onChange={setPlatforms} />
         <ChoiceField name="Yön" allValue="" value={direction} options={[{ value: '', label: 'Tüm Yönler' }, ...jobDirections.map(item => ({ value: item, label: item }))]} onChange={value => setDirection(value as '' | JobDirection)} />
