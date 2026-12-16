@@ -4,6 +4,7 @@ import { variantMediaHint } from './variant-media-options'
 
 // Owner, 11.11.2026: "burdan atama yapıyorum onlar yazsın varyantta görsel olarak"; "neye atarsa onda duracak";
 // "bordoya atandı, 3 varyant eşlendi, 4. beden eklenirse o da eşlenmiş olsun renkle".
+const refKeyOf = (ref: string) => ref.slice(4).toLowerCase()
 const url = (name: string) => `url|https://cdn.example.com/${name}.jpg`
 const bordo = [url('bordo-1'), url('bordo-2'), url('bordo-3')]
 const siyah = [url('siyah-1'), url('siyah-2')]
@@ -132,8 +133,64 @@ describe('the picture icon of an unassigned row (rowsSharingGallery + variantMed
     expect(rowsSharingGallery(rows.slice(0, 2), false).size).toBe(0)
   })
 
-  it('a new colour added to a family of separate cards is unchanged (its own card of one colour)', () => {
+  it('a new colour added to a saved one-card product: it shows 0 while the pictures it goes with also go to the saved colour', () => {
+    const rows = [{ key: 'a', cardId: 'card-1', colour: 'Siyah' }, { key: 'b', cardId: 'card-1', colour: 'Siyah' }, { key: 'c', cardId: 'new:mavi', colour: 'Mavi' }]
+    const gallery = pictures.slice(0, 12).map(refKeyOf)
+    expect(rowsSharingGallery(rows, true, new Map([['a', gallery], ['b', gallery], ['c', gallery]]))).toEqual(new Set(['c']))
+    // Siyah's rows hold 3 pictures of their own: the other 9 go to Mavi alone, its count stays.
+    const own = gallery.slice(0, 3)
+    expect(rowsSharingGallery(rows, true, new Map([['a', own], ['b', own], ['c', gallery.slice(3)]])).size).toBe(0)
+  })
+})
+
+// Owner, 16.12.2026 (MZ066): the variants of a saved one-card product deleted and created again showed a green 12 on
+// every new row, 0 after the save. A NEW row (card id new:...) shows 0 when no picture it goes with is its colour's alone.
+describe('the picture icon of a new row of an edited product (rowsSharingGallery with the outgoing pictures)', () => {
+  const gallery = Array.from({ length: 12 }, (_, index) => refKeyOf(url(`mz066-${index + 1}`)))
+  const recreated = (colours: string[]) => colours.flatMap(colour => ['S', 'M', 'L', 'XL'].map(size => ({ key: `${colour}-${size}`, cardId: `new:${colour.toLocaleLowerCase('tr-TR')}`, colour })))
+  const everyoneGoesWith = (rows: Array<{ key: string }>, keys: string[]) => new Map(rows.map(item => [item.key, keys]))
+
+  it('all variants created again (4 colours x 4 sizes), nothing assigned: every row shows 0', () => {
+    const rows = recreated(['Siyah', 'Bej', 'Mavi', 'Yeşil'])
+    expect(rowsSharingGallery(rows, true, everyoneGoesWith(rows, gallery)).size).toBe(16)
+  })
+
+  it('the same colours as before while the saved card still exists in the gallery list: still 0', () => {
+    const rows = recreated(['Siyah', 'Bej'])
+    expect(rowsSharingGallery(rows, true, everyoneGoesWith(rows, gallery)).size).toBe(8)
+  })
+
+  it('a single-colour product with its rows created again keeps its count', () => {
+    const rows = recreated(['Siyah'])
+    expect(rowsSharingGallery(rows, true, everyoneGoesWith(rows, gallery)).size).toBe(0)
+  })
+
+  it('a new size of a saved colour (an unassigned row of the same colour) is not a shared row of another colour', () => {
+    const rows = [{ key: 'a', cardId: 'card-1', colour: 'Siyah' }, { key: 'b', cardId: 'new:siyah', colour: 'Siyah' }]
+    expect(rowsSharingGallery(rows, true, everyoneGoesWith(rows, gallery)).size).toBe(0)
+  })
+
+  it('a new colour in a family of separate cards that only gets the new uploads (they go to every colour): 0', () => {
+    const upload = refKeyOf(url('yeni-yukleme'))
     const rows = [{ key: 'a', cardId: 'card-siyah', colour: 'Siyah' }, { key: 'b', cardId: 'card-bordo', colour: 'Bordo' }, { key: 'c', cardId: 'new:mavi', colour: 'Mavi' }]
-    expect(rowsSharingGallery(rows, true).size).toBe(0)
+    const outgoing = new Map([['a', [...siyah.map(refKeyOf), upload]], ['b', [...bordo.map(refKeyOf), upload]], ['c', [upload]]])
+    expect(rowsSharingGallery(rows, true, outgoing)).toEqual(new Set(['c']))
+  })
+
+  it('a colour renamed on a new row is judged by its new name', () => {
+    const rows = [...recreated(['Siyah']), { key: 'r', cardId: 'new:lacivert', colour: 'Lacivert' }]
+    expect(rowsSharingGallery(rows, true, everyoneGoesWith(rows, gallery)).size).toBe(5)
+  })
+
+  it('first creation / copy form: unassigned colours share the whole gallery (0); one colour left with its own pictures keeps its count', () => {
+    const rows = recreated(['Siyah', 'Bej'])
+    expect(rowsSharingGallery(rows, false, everyoneGoesWith(rows, gallery)).size).toBe(8)
+    const outgoing = new Map(rows.map(item => [item.key, item.colour === 'Siyah' ? gallery.slice(0, 3) : gallery.slice(3)]))
+    expect(rowsSharingGallery(rows, false, outgoing).size).toBe(0)
+  })
+
+  it('a new row with no picture to go with shows 0', () => {
+    const rows = recreated(['Siyah', 'Bej'])
+    expect(rowsSharingGallery(rows, true, everyoneGoesWith(rows, [])).size).toBe(8)
   })
 })

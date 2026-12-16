@@ -191,8 +191,12 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
   const assignedColours = assignedColoursByPicture(variantRows.map(row => ({ colour: rowColour(row), refs: row.mediaRefs })))
   const chartRef = sizeChartUrl ? mediaStrip.find(ref => ref.startsWith('url|') && mediaImageKey(ref.slice(4)) === mediaImageKey(sizeChartUrl)) ?? `url|${sizeChartUrl}` : null
   const outgoingByRow = new Map(variantRows.map(row => [row.key, variantOutgoingRefs({ rowRefs: row.mediaRefs, rowCardId: rowCardId(row), rowColour: rowColour(row), strip: mediaStrip, owners: pictureOwners, assignedColours, chartRef })]))
+  // The pictures each row goes with, chart aside: a new row is judged by them (rowsSharingGallery).
+  const chartPictureKey = chartRef ? mediaImageKey(chartRef.slice(4)) : null
+  const pictureKeyOf = (ref: string) => ref.startsWith('file|') ? ref : mediaImageKey(ref.slice(4))
+  const outgoingPictureKeys = new Map(variantRows.map(row => [row.key, (outgoingByRow.get(row.key)?.refs ?? []).filter(ref => !chartPictureKey || pictureKeyOf(ref) !== chartPictureKey).map(pictureKeyOf)]))
   // The rows whose card gallery several colours share; "trimmed" when pictures assigned to other colours were left out of what the row goes with.
-  const sharedGalleryRows = new Map([...rowsSharingGallery(variantRows.map(row => ({ key: row.key, cardId: rowCardId(row), colour: rowColour(row) })), Boolean(familyGalleries))].map(key => {
+  const sharedGalleryRows = new Map([...rowsSharingGallery(variantRows.map(row => ({ key: row.key, cardId: rowCardId(row), colour: rowColour(row) })), Boolean(familyGalleries), outgoingPictureKeys)].map(key => {
     const row = variantRows.find(item => item.key === key)!
     const whole = variantOutgoingRefs({ rowRefs: [], rowCardId: rowCardId(row), rowColour: rowColour(row), strip: mediaStrip, owners: pictureOwners, assignedColours: new Map(), chartRef }).refs
     return [key, { trimmed: whole.length > (outgoingByRow.get(key)?.refs.length ?? 0) }] as const

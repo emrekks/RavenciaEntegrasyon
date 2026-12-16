@@ -154,7 +154,13 @@ export function variantOutgoingRefs(input: {
 // false, every row is a "new:<colour>" card), a product with two or more colours. An unassigned such row shows 0 on its
 // picture icon, as its pictures are not its colour's alone; a card of one colour (or a product with no colour option)
 // shows the card's count. Only the icon's number: what is sent stays variantOutgoingRefs.
-export function rowsSharingGallery(rows: ReadonlyArray<{ key: string; cardId: string; colour: string }>, persisted: boolean): Set<string> {
+//
+// A NEW row of an edited product (card id "new:...", a row added or created again in this session, owner 16.12.2026,
+// MZ066: "yeni eklenen ürünlerin en sağında 12 yazıyor atama yapmadan, kaydedince 0 oluyor") is judged by its pictures
+// instead, when `outgoing` (the pictures, chart aside, each row goes with, by row key) is given: it shares its gallery
+// when no picture it goes with is its colour's alone, i.e. every one also goes to a row of another colour, or it has none.
+// Without `outgoing` the card rule above applies to every row.
+export function rowsSharingGallery(rows: ReadonlyArray<{ key: string; cardId: string; colour: string }>, persisted: boolean, outgoing?: ReadonlyMap<string, readonly string[]>): Set<string> {
   const norm = (colour: string) => colour.trim().toLocaleLowerCase('tr-TR')
   const coloursByCard = new Map<string, Set<string>>()
   const all = new Set<string>()
@@ -166,7 +172,12 @@ export function rowsSharingGallery(rows: ReadonlyArray<{ key: string; cardId: st
     set.add(colour)
     coloursByCard.set(item.cardId, set)
   }
-  return new Set(rows.filter(item => persisted ? (coloursByCard.get(item.cardId)?.size ?? 0) > 1 : all.size > 1).map(item => item.key))
+  const isNewRow = (item: { cardId: string }) => Boolean(outgoing) && item.cardId.startsWith('new:')
+  const ownPicture = (item: { key: string; colour: string }) => {
+    const others = new Set(rows.filter(other => norm(other.colour) !== norm(item.colour)).flatMap(other => outgoing?.get(other.key) ?? []))
+    return (outgoing?.get(item.key) ?? []).some(picture => !others.has(picture))
+  }
+  return new Set(rows.filter(item => isNewRow(item) ? !ownPicture(item) : persisted ? (coloursByCard.get(item.cardId)?.size ?? 0) > 1 : all.size > 1).map(item => item.key))
 }
 
 // A row added later starts with its pictures pre-selected (owner, 12.11.2026: "Renk seçip Bordoya yeni bir beden
