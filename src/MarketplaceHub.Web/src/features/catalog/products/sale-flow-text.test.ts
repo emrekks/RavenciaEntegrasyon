@@ -10,7 +10,7 @@ describe('what the owner is asked', () => {
     expect(question.lines).toEqual([
       'MZ036YNC: 4 renk kartındaki 24 varyant PttAVM’de satışa açılacak.',
       'PttAVM bir modelin tüm renklerini birlikte açar ya da kapatır. Bu satırda olmayan 3 renk kartı da birlikte açılacak.',
-      'Bekleyen fiyat ve stok değişikliği varsa açılışla birlikte gönderilir.',
+      'Bekleyen fiyat ve stok değişikliği varsa önce o gönderilir, ürün sonra açılır.',
       'Diğer pazaryerleri ve ürünün paneldeki satış durumu değişmez.'
     ])
   })
@@ -18,7 +18,11 @@ describe('what the owner is asked', () => {
   it('says what happens to price and stock while closed, and when the marketplace will not report the result', () => {
     expect(saleConfirmation('MZ036YNC', pttStore, true).lines).toContain('Kapalıyken fiyat ve stok güncellemeleri sürer.')
     const pazarama = saleConfirmation('MZ036YNC', pazaramaStore, true).lines
-    expect(pazarama).toContain('Kapalıyken Pazarama’ya fiyat ve stok gönderilmez; yeniden açtığınızda gönderilir.')
+    expect(pazarama).toContain('Kapalıyken Pazarama’ya fiyat ve stok gönderilmez. Yeniden buradan açın: Pazarama panelinden açılan ürüne stok gitmez.')
+    // Pazarama opens first and takes the stock after: said before he confirms.
+    expect(saleConfirmation('MZ036YNC', { ...pazaramaStore, open: pazaramaStore.close }, false).lines)
+      .toContain('Kapalıyken değişen fiyat ve stok açılıştan hemen sonra gönderilir; o gelene kadar Pazarama’da eski stokla satılabilir.')
+    expect(saleRow({ ...pazaramaStore, open: pazaramaStore.close }, false).note).toContain('o gelene kadar Pazarama’da eski stokla satılabilir.')
     expect(pazarama.at(-1)).toBe('Pazarama satış durumunu bildirmez; sonucu Pazarama panelinden kontrol edin.')
     expect(pazarama.join(' ')).not.toContain('tüm renklerini')
   })
@@ -35,7 +39,7 @@ describe('a store in the bulk window', () => {
     const row = saleRow(pttStore, false)
     expect(row).toMatchObject({ main: '2 model satışa açılacak', detail: '8 renk kartı · 48 varyant', facts: [['Zaten Satışta', 4], ['Bağlı Değil', 1]] })
     expect(row.note).toBe('Seçiminizde olmayan 5 renk kartı da birlikte açılacak: PttAVM bir modelin tüm renklerini birlikte açar ya da kapatır.')
-    expect(saleRow(pazaramaStore, true)).toMatchObject({ main: '7 model satışa kapatılacak', facts: [], note: 'Kapalıyken fiyat ve stok gönderilmez. Pazarama satış durumunu bildirmez; sonucu Pazarama panelinden kontrol edin.' })
+    expect(saleRow(pazaramaStore, true)).toMatchObject({ main: '7 model satışa kapatılacak', facts: [], note: 'Kapalıyken Pazarama’ya fiyat ve stok gönderilmez. Yeniden buradan açın: Pazarama panelinden açılan ürüne stok gitmez. Pazarama satış durumunu bildirmez; sonucu Pazarama panelinden kontrol edin.' })
     // Nothing to do there: no note about what would happen.
     expect(saleRow(pazaramaStore, false)).toMatchObject({ main: 'Satışa açılacak model yok', facts: [['Zaten Satışta', 7]], note: undefined })
   })

@@ -245,8 +245,11 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
 - **Kabul, sonuç değildir**: pazaryeri isteği kabul edince iş ürünü pazaryerinden geri okur (30 sn, 2 dk ve 10 dk arayla, en çok üç kez).
   Logonun rengi yalnız pazaryerinin bildirdiği durumla değişir; o ana kadar ipucunda "kontrol ediliyor" yazar, okuma tersini söylerse o da
   yazılır. Pazarama satış durumunu hiç bildirmez: iş "kabul edildi" notuyla biter, sonuç Pazarama panelinden bakılır.
-- **Fiyat ve stok**: PttAVM'de kapalıyken de gönderilmeye devam eder. Pazarama'da kapatınca durur; açınca bekleyen fiyat ve stok hemen
-  gönderilir (`SaleStatusJobService.cs` › `QueueDueStockAsync`).
+- **Fiyat ve stok**: PttAVM'de kapalıyken de gönderilmeye devam eder; açarken ürünün bekleyen fiyat ve stoğu varsa önce o gönderilir, ürün
+  ancak PttAVM onu alınca açılır. Gönderim başarısız olursa ürün açılmaz ve iş nedenini yazar (`SaleStatusJobService.cs` ›
+  `StockFirstAsync`). Pazarama'da kapatınca durur; kapalı ürünün stok aldığı bilinmediği için önce ürün açılır, bekleyen fiyat ve stok
+  hemen ardından gönderilir (`SaleStatusJobService.cs` › `QueueDueStockAsync`). Pazarama'nın kendi panelinden açılan ürüne stok gitmez;
+  buradan açılmalıdır.
 - **Panelden kapatılan kapalı kalır**: Yayınla, Güncelle, fiyat-stok gönderimi ve gece okumaları onu açmaz
   (`SaleStatusScope.cs` › `KeptSaleStateAsync`). PttAVM'nin kendisinin kapattığı üründe eski davranış sürer: Yayınla (yeni varyant dahil)
   ürünü açar, Güncelle satış durumuna dokunmaz.

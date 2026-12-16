@@ -474,20 +474,75 @@ public sealed class SaleStatusJobPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         Assert.Empty(await StockSendsAsync(store));
     }
 
-    // An offer an import made passive while the product was closed (its updates stopped): the opening brings it back and sends
-    // its stock at once, whatever its mark says.
+    // An offer an import made passive while the product was closed (its updates stopped): PTT AVM takes price and stock while
+    // closed, so they go first, whatever the marks say, and the product is opened only once PTT AVM holds them.
     [PostgreSqlFact]
-    public async Task OnPttAvmAPausedOfferIsSentRightAfterTheOpening()
+    public async Task OnPttAvmTheStockGoesBeforeTheOpening()
     {
         var (store, cards) = await PttAvmAsync(Off, offerStatus: "INACTIVE");
-        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+        var other = await store.AddModelAsync("HAZIR", ["Siyah"], "78", Off);
+        var job = (await store.AskAsync([cards[0].Id, other[0].Id], close: false)).Value;
 
-        await store.RunAsync(job);
+        var waiting = await store.RunAsync(job);
 
+        // A product that owes nothing does not wait for the other one's stock.
+        Assert.True(waiting.Continues, waiting.ErrorSummary);
+        Assert.Contains("1 ürünün fiyat ve stoğu", waiting.ErrorSummary);
+        Assert.Equal([("78", false)], store.Port.Calls);
         var send = Assert.Single(await StockSendsAsync(store));
         Assert.True(send.Manual);
         Assert.Equal(4, send.Lines.Count);
         Assert.All(send.Lines, line => Assert.Equal(5m, line.Quantity));
+        Assert.True((await store.RunAsync(job)).Continues);
+        Assert.Single(await StockSendsAsync(store));
+        Assert.Single(store.Port.Calls);
+
+        await EndStockSendAsync(store, JobStatus.Succeeded);
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
+        Assert.Equal([("78", false), ("2000755920", false)], store.Port.Calls);
+    }
+
+    // Its price and stock did not get through: it stays closed, the owner is told why, and starting the job again sends them anew.
+    [PostgreSqlFact]
+    public async Task OnPttAvmAProductWhoseStockDidNotGetThroughStaysClosed()
+    {
+        var (store, cards) = await PttAvmAsync(Off, offerStatus: "INACTIVE");
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+        await store.RunAsync(job);
+        await EndStockSendAsync(store, JobStatus.Blocked, "PttAVM fiyat-stok isteğini reddetti: Ürün kilitli.");
+
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Empty(store.Port.Calls);
+        Assert.Equal((JobCompletionKind.ManualReview, "PTTAVM_SALE_STATUS_STOCK_NOT_SENT"), (done.Kind, done.ErrorCode));
+        Assert.Contains("1 ürün açılmadı", done.ErrorSummary);
+        Assert.Contains("MZ036 · PttAVM fiyat-stok isteğini reddetti: Ürün kilitli", done.ErrorSummary);
+        Assert.All(await LinksAsync(store), link => Assert.Null(link.PanelSaleRequest));
+
+        Assert.True((await store.RunAsync(job)).Continues);
+        Assert.Equal(2, (await StockSendsAsync(store)).Count);
+        await EndStockSendAsync(store, JobStatus.Succeeded);
+        await store.FinishAsync(job);
+        Assert.Equal([("2000755920", false)], store.Port.Calls);
+    }
+
+    // A sale while the send waited: the newer values take its place, and the opening waits for those.
+    [PostgreSqlFact]
+    public async Task OnPttAvmTheOpeningWaitsForTheStockThatReplacedTheFirstSend()
+    {
+        var (store, cards) = await PttAvmAsync(Off, offerStatus: "INACTIVE");
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+        await store.RunAsync(job);
+        await ChangeStockAsync(store, cards[0].Variants[0].VariantId, 1);
+        await EndStockSendAsync(store, JobStatus.Cancelled, "Fiyat veya stok yeni bir sürüme geçti.", "PRICE_INVENTORY_SUPERSEDED");
+
+        Assert.True((await store.RunAsync(job)).Continues);
+
+        Assert.Empty(store.Port.Calls);
+        var second = (await StockSendsAsync(store))[1];
+        Assert.Equal(1m, second.Lines.Single(line => line.VariantId == cards[0].Variants[0].VariantId).Quantity);
     }
 
     // R2 on Pazarama: its updates stop with the closing (as before), so what changed meanwhile goes with the opening, before any
@@ -550,6 +605,14 @@ public sealed class SaleStatusJobPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         await using var db = fixture.CreateContext();
         await db.InventoryItems.Where(x => x.TenantId == store.TenantId && x.VariantId == variantId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.OnHand, quantity).SetProperty(x => x.Available, quantity).SetProperty(x => x.ProjectionVersion, x => x.ProjectionVersion + 1));
+    }
+
+    // The worker's end of the open price and stock sends.
+    private async Task EndStockSendAsync(SaleStatusStore store, JobStatus status, string? summary = null, string? code = null)
+    {
+        await using var db = fixture.CreateContext();
+        await db.IntegrationJobs.Where(x => x.TenantId == store.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.Status == JobStatus.Pending)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, status).SetProperty(x => x.LastErrorSummary, summary).SetProperty(x => x.LastErrorCode, code));
     }
 
     private async Task<List<PriceInventoryJobPayload>> StockSendsAsync(SaleStatusStore store)

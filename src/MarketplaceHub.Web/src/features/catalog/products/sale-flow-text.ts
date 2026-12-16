@@ -20,6 +20,11 @@ const familyNote = (store: SaleStore) => `${store.displayName} bir modelin tüm 
 
 const unreportedNote = (store: SaleStore) => `${store.displayName} satış durumunu bildirmez; sonucu ${store.displayName} panelinden kontrol edin.`
 
+// A marketplace not known to take price and stock while closed (Pazarama): they stop with the closing and go right after the opening.
+const pausedNote = (store: SaleStore, close: boolean) => close
+  ? `Kapalıyken ${dative(store.displayName)} fiyat ve stok gönderilmez. Yeniden buradan açın: ${store.displayName} panelinden açılan ürüne stok gitmez.`
+  : `Kapalıyken değişen fiyat ve stok açılıştan hemen sonra gönderilir; o gelene kadar ${locative(store.displayName)} eski stokla satılabilir.`
+
 /** The confirmation of one model on one marketplace: who it concerns, what else moves with it, what does not. */
 export function saleConfirmation(model: string, store: SaleStore, close: boolean): { title: string; lines: string[]; confirmLabel: string } {
   const plan = directionOf(store, close)
@@ -27,9 +32,8 @@ export function saleConfirmation(model: string, store: SaleStore, close: boolean
   const verb = close ? 'kapatılacak' : 'açılacak'
   const lines = [`${model}: ${cards > 1 ? `${count(cards)} renk kartındaki ` : ''}${count(plan.variants)} varyant ${locative(store.displayName)} satışa ${verb}.`]
   if (store.wholeFamily) lines.push(`${familyNote(store)}${plan.extraCards ? ` Bu satırda olmayan ${count(plan.extraCards)} renk kartı da birlikte ${verb}.` : ''}`)
-  if (!close) lines.push('Bekleyen fiyat ve stok değişikliği varsa açılışla birlikte gönderilir.')
-  else if (store.pausesPriceStock) lines.push(`Kapalıyken ${dative(store.displayName)} fiyat ve stok gönderilmez; yeniden açtığınızda gönderilir.`)
-  else lines.push('Kapalıyken fiyat ve stok güncellemeleri sürer.')
+  if (store.pausesPriceStock) lines.push(pausedNote(store, close))
+  else lines.push(close ? 'Kapalıyken fiyat ve stok güncellemeleri sürer.' : 'Bekleyen fiyat ve stok değişikliği varsa önce o gönderilir, ürün sonra açılır.')
   lines.push('Diğer pazaryerleri ve ürünün paneldeki satış durumu değişmez.')
   if (!store.reportsSaleState) lines.push(unreportedNote(store))
   return { title: `${locative(store.displayName)} Satışa ${close ? 'Kapatılsın' : 'Açılsın'} mı?`, lines, confirmLabel: `Satışa ${action(close)}` }
@@ -41,7 +45,7 @@ export function saleRow(store: SaleStore, close: boolean): SaleRow {
   const plan = directionOf(store, close)
   const verb = close ? 'kapatılacak' : 'açılacak'
   const facts: Array<[string, number]> = [[close ? 'Zaten Kapalı' : 'Zaten Satışta', plan.alreadyModels], ['İsteği Sürüyor', plan.waitingModels], ['Bağlı Değil', store.notLinkedModels], [close ? 'Kapatılamaz' : 'Açılamaz', plan.blockedModels]]
-  const pauses = close && store.pausesPriceStock ? 'Kapalıyken fiyat ve stok gönderilmez.' : ''
+  const pauses = store.pausesPriceStock ? pausedNote(store, close) : ''
   const unseen = store.reportsSaleState ? '' : unreportedNote(store)
   const notes = [plan.models ? [pauses, unseen].filter(Boolean).join(' ') : '', plan.extraCards ? `Seçiminizde olmayan ${count(plan.extraCards)} renk kartı da birlikte ${verb}: ${familyNote(store)}` : store.wholeFamily && plan.models ? familyNote(store) : '', plan.blockedReason ?? '']
   return {

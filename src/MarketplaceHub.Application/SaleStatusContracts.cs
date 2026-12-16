@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using MarketplaceHub.Domain;
 
 namespace MarketplaceHub.Application;
@@ -73,7 +74,7 @@ public static class PanelSaleRequests
 public sealed record SaleStatusUnit(string Key, string Label, IReadOnlyList<string> Codes, string ReadCode, IReadOnlyList<Guid> ProductIds)
 {
     // Null until the marketplace was asked: ACCEPTED, REFUSED, PARTIAL, UNCERTAIN, SUPERSEDED (a newer request names it) or
-    // NOT_SENT (the job stopped before it).
+    // NOT_SENT (the job stopped before it; Message set: its price and stock did not get through, so it was not opened).
     public string? Result { get; init; }
     public string? Message { get; init; }
     public DateTimeOffset? AnsweredAt { get; init; }
@@ -84,6 +85,9 @@ public sealed record SaleStatusUnit(string Key, string Label, IReadOnlyList<stri
     // The panel's own records (links, offers, the stock send of an opening) follow the answer in a save of their own.
     public bool Applied { get; init; }
     public string? StockNote { get; init; }
+    // The price and stock send an opening waits for (PTT AVM: what the product still owes goes first), and since when.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Guid? StockJobId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public DateTimeOffset? StockSince { get; init; }
     // What the marketplace's list said afterwards (PanelSaleRequests), null until a read named it; how many reads asked.
     public string? ReadBack { get; init; }
     public int ReadCount { get; init; }

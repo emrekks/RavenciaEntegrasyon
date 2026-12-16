@@ -89,7 +89,9 @@ may not repeat within 5 min (`PTTAVM_REPEAT_REQUEST_WAIT`). Price/stock ≤ 1000
 - `UpdateProductsV3`: only the publication's request (`PttAvmProductPayloadRules.ItemsXml`: Yayınla, a new variant of a
   model) carries `Active=true`, which reopens a closed product; since 16 Dec 2026 it leaves `Active` out for a product the
   owner closed from the panel. "Platformlarda Güncelle" (`PttAvmProductUpdateRules.ItemsXml`) never carries it.
-- A closed product takes price and stock: 594 closed cards got their updates and stayed closed (live, 16 Dec 2026).
+- A closed product takes price and stock: 594 closed cards got their updates and stayed closed (live, 16 Dec 2026). So an opening
+  from the panel sends what the product still owes first and calls `AktifYap` only once PTT AVM holds it
+  (`SaleStatusJobService.StockFirstAsync`).
 
 ## Statuses (SiparisDurumu, Turkish letters folded)
 kargo_yapilmasi_bekleniyor → Created; havale_onayi_bekleniyor / onay_surecinde → Awaiting (OnHold); gonderilmis /

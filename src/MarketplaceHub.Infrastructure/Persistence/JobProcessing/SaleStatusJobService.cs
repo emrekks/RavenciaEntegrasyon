@@ -12,8 +12,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   asked again; one whose call left no answer (a timeout, a worker that stopped) is unclear and is not asked again either.
 // - Slices of a minute (Continue): the job gives its lock and its place back between them, so a store's other product work and
 //   every sale's stock (a better priority, another lock) go in between. It takes its tokens from the marketplace's write quota.
-// - Stock and price (R2): where the marketplace takes them for a closed product (PTT AVM) they never stop. Where they were paused
-//   (Pazarama, or an offer an import made INACTIVE) an opening clears the stock mark and sends what is due at once.
+// - Stock and price (R2): where the marketplace takes them for a closed product (PTT AVM) they never stop, and what a product still
+//   owes (an offer an import made INACTIVE, a change on its way) goes before its opening: it is never opened with an old stock.
+//   Where they were paused (Pazarama, not known to take them while closed) an opening clears the stock mark and sends them at once.
 // - The shown state is never written here: only the list read afterwards changes it. The request is kept on the variant links.
 internal sealed class SaleStatusJobService(
     AppDbContext db,
@@ -29,6 +30,10 @@ internal sealed class SaleStatusJobService(
     internal static readonly TimeSpan SliceTime = TimeSpan.FromSeconds(60);
     // How long after the last call, and after each read that disagreed, the list is read (again).
     internal static readonly IReadOnlyList<TimeSpan> ReadWaits = [TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10)];
+    // How long an opening waits for its product's price and stock send (250 models that all owe theirs take about two hours in PTT
+    // AVM's write quota); the job looks again this often meanwhile.
+    internal static readonly TimeSpan StockWait = TimeSpan.FromHours(4);
+    private static readonly TimeSpan StockLook = TimeSpan.FromSeconds(20);
     // Two unclear answers in a row: the marketplace is not answering, so the rest is not sent into the dark.
     internal const int UnclearInARow = 2;
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
@@ -84,7 +89,7 @@ internal sealed class SaleStatusJobService(
     {
         for (var index = 0; index < state.Units.Count; index++)
             if (state.Units[index].Result is SaleStatusUnitResults.Refused or SaleStatusUnitResults.NotSent)
-                state.Units[index] = state.Units[index] with { Result = null, Message = null, AnsweredAt = null, Refused = [], Applied = false };
+                state.Units[index] = state.Units[index] with { Result = null, Message = null, AnsweredAt = null, Refused = [], Applied = false, StockJobId = null, StockSince = null };
         var again = state.Units.Any(unit => unit.Result is null);
         state.Store(state.Payload with { WrittenAt = again ? null : state.Payload.WrittenAt, ReadRound = state.Payload.ReadRound + 1, ReopenedAt = timeProvider.GetUtcNow() });
     }
@@ -102,18 +107,21 @@ internal sealed class SaleStatusJobService(
         {
             if (state.Units[index].Result is null)
             {
-                if (NotAnswering(state, index))
+                if (NotAnswering(state))
                 {
-                    for (var rest = index; rest < state.Units.Count; rest++)
+                    for (var rest = 0; rest < state.Units.Count; rest++)
                         if (state.Units[rest].Result is null) state.Units[rest] = state.Units[rest] with { Result = SaleStatusUnitResults.NotSent, Applied = true };
                     break;
                 }
+                if (await StockFirstAsync(state, index, newer, cancellationToken)) continue;
                 if (asked > 0 && timeProvider.GetUtcNow() - started >= SliceTime) return JobExecutionResult.Continue($"{state.Name} {state.Verb} sürüyor: {index}/{state.Units.Count} ürün işlendi.");
                 if (await AskAsync(state, index, newer, cancellationToken) is { } stop) return stop;
                 asked++;
             }
             if (!state.Units[index].Applied) await ApplyAsync(state, index, cancellationToken);
         }
+        if (state.Units.Count(unit => unit.Result is null) is > 0 and var waiting)
+            return JobExecutionResult.Continue($"{state.Name} {state.Verb} sürüyor: önce {waiting} ürünün fiyat ve stoğu gönderiliyor.", StockLook);
         state.Store(state.Payload with { WrittenAt = timeProvider.GetUtcNow() });
         await db.SaveChangesAsync(cancellationToken);
         return state.Units.Any(Asked) ? JobExecutionResult.Continue($"{state.Name} {state.Verb} istekleri gönderildi; ürün listesi kontrol ediliyor.", ReadWaits[0]) : null;
@@ -121,9 +129,52 @@ internal sealed class SaleStatusJobService(
 
     private static bool Asked(SaleStatusUnit unit) => unit.Accepted.Count + unit.Uncertain.Count > 0;
 
-    private static bool NotAnswering(State state, int index) =>
-        index >= UnclearInARow && Enumerable.Range(1, UnclearInARow).Select(back => state.Units[index - back])
-            .All(unit => unit.Result == SaleStatusUnitResults.Uncertain && (state.Payload.ReopenedAt is not { } reopened || unit.AnsweredAt >= reopened));
+    // By the time of the answers: a product that waits for its stock is asked after later ones.
+    private static bool NotAnswering(State state)
+    {
+        var last = state.Units.Select((unit, index) => (unit, index)).Where(item => item.unit.AnsweredAt is not null)
+            .OrderByDescending(item => item.unit.AnsweredAt).ThenByDescending(item => item.index).Take(UnclearInARow).ToList();
+        return last.Count == UnclearInARow
+            && last.All(item => item.unit.Result == SaleStatusUnitResults.Uncertain && (state.Payload.ReopenedAt is not { } reopened || item.unit.AnsweredAt >= reopened));
+    }
+
+    // R2 where the marketplace takes price and stock while closed: what the product still owes goes first. True: the opening waits
+    // for that send, or was given up because it did not get through (the product stays closed and the owner is told).
+    private async Task<bool> StockFirstAsync(State state, int index, HashSet<string> newer, CancellationToken cancellationToken)
+    {
+        var unit = state.Units[index];
+        if (state.Close || state.Platform.PausesPriceStock || unit.Codes.All(newer.Contains)) return false;
+        var now = timeProvider.GetUtcNow();
+        if (unit.StockJobId is { } id)
+        {
+            var sent = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == state.TenantId && x.Id == id)
+                .Select(x => new { x.Status, x.LastErrorCode, x.LastErrorSummary }).SingleOrDefaultAsync(cancellationToken);
+            if (sent?.Status == JobStatus.Succeeded) return false;
+            if (unit.StockSince is { } since && now - since > StockWait) return await GiveUpAsync("gönderim dört saatte bitmedi");
+            if (sent?.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled) return true;
+            // Newer values took its place: those are what the opening waits for now.
+            if (sent?.LastErrorCode != "PRICE_INVENTORY_SUPERSEDED") return await GiveUpAsync(sent?.LastErrorSummary);
+        }
+        var links = await LinksAsync(state, unit, [.. unit.Codes], cancellationToken);
+        await ApplyOffersAsync(state, unit, links, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        if (links.Count == 0) return false;
+        var (jobId, refusal) = await QueueDueStockAsync(state, links.Select(x => x.Card).Min(), cancellationToken);
+        if (refusal is not null) return await GiveUpAsync(refusal);
+        if (jobId is not { } queued) return false;
+        state.Units[index] = unit with { StockJobId = queued, StockSince = unit.StockSince ?? now };
+        state.Store();
+        await db.SaveChangesAsync(cancellationToken);
+        return await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == state.TenantId && x.Id == queued && x.Status != JobStatus.Succeeded, cancellationToken);
+
+        async Task<bool> GiveUpAsync(string? reason)
+        {
+            state.Units[index] = unit with { Result = SaleStatusUnitResults.NotSent, Applied = true, Message = string.IsNullOrWhiteSpace(reason) ? "fiyat ve stok gönderimi tamamlanmadı" : reason.Trim() };
+            state.Store();
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+    }
 
     private async Task<JobExecutionResult?> WritesOffAsync(State state, CancellationToken cancellationToken)
     {
@@ -252,7 +303,7 @@ internal sealed class SaleStatusJobService(
         if (!state.Close && touched.Count > 0)
         {
             var cards = links.Select(x => x.Card).Distinct().Order();
-            foreach (var card in state.Platform.WholeFamily ? cards.Take(1) : cards) note = await QueueDueStockAsync(state, card, cancellationToken) ?? note;
+            foreach (var card in state.Platform.WholeFamily ? cards.Take(1) : cards) note = (await QueueDueStockAsync(state, card, cancellationToken)).Refusal ?? note;
         }
         state.Units[index] = unit with { Applied = true, StockNote = note };
         state.Store();
@@ -307,19 +358,19 @@ internal sealed class SaleStatusJobService(
         }
     }
 
-    // R2: whatever price and stock the opened card's offers still owe goes now, as a send of the owner's own (he pressed the
-    // button), not with the next automatic round. Nothing due queues nothing. Returns why it could not be queued.
-    private async Task<string?> QueueDueStockAsync(State state, Guid card, CancellationToken cancellationToken)
+    // R2: whatever price and stock the card's offers still owe goes now, as a send of the owner's own (he pressed the button),
+    // not with the next automatic round. Nothing due queues nothing. Returns the job that carries it, or why none could be queued.
+    private async Task<(Guid? JobId, string? Refusal)> QueueDueStockAsync(State state, Guid card, CancellationToken cancellationToken)
     {
         var build = await new PriceInventoryComposer(db).BuildAsync(state.TenantId, state.ConnectionId, new() { ProductId = card }, cancellationToken);
-        if (!build.Succeeded) return build.Error!.Code == "NO_EXTERNAL_CHANGES" ? null : build.Error.Message;
+        if (!build.Succeeded) return (null, build.Error!.Code == "NO_EXTERNAL_CHANGES" ? null : build.Error.Message);
         var draft = build.Value!;
         var dedup = PriceInventoryOutboxPolicy.DedupKey(state.ConnectionId, draft.Lines);
         var id = Guid.CreateVersion7();
         var now = timeProvider.GetUtcNow();
         var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, state.ConnectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null, null, card,
             Manual: true, Trigger: PriceStockSendTriggers.PanelSend));
-        await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(state.TenantId, state.ConnectionId, MarketplaceJobTypes.PriceInventorySync, payload, dedup, state.CorrelationId, now)
+        var queued = await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(state.TenantId, state.ConnectionId, MarketplaceJobTypes.PriceInventorySync, payload, dedup, state.CorrelationId, now)
         {
             Id = id,
             EffectIdempotencyKey = $"{dedup}:{state.Job.Id:N}",
@@ -328,7 +379,7 @@ internal sealed class SaleStatusJobService(
             MaxAttempts = 10,
             CreatedAt = now
         }, JobDedupPolicy.ReuseHeldElseRetire, cancellationToken);
-        return null;
+        return (queued.JobId, null);
     }
 
     // ---- what the marketplace lists afterwards ----
@@ -395,19 +446,21 @@ internal sealed class SaleStatusJobService(
         var refused = units.Where(unit => unit.Refused.Count > 0).ToList();
         var unclear = units.Where(unit => unit.Uncertain.Count > 0 && !(unit.ReadBack == PanelSaleRequests.Confirmed && SpeaksForAll(state, unit))).ToList();
         var different = units.Where(unit => unit.ReadBack == PanelSaleRequests.Different && !unclear.Contains(unit)).ToList();
-        var notSent = units.Count(unit => unit.Result == SaleStatusUnitResults.NotSent);
+        var notSent = units.Count(unit => unit.Result == SaleStatusUnitResults.NotSent && unit.Message is null);
+        var unfed = units.Where(unit => unit.Result == SaleStatusUnitResults.NotSent && unit.Message is not null).ToList();
         var stock = units.Where(unit => unit.StockNote is not null).ToList();
         var parts = new List<string>();
         if (different.Count > 0) parts.Add($"{state.Name} isteği kabul etti ama {different.Count} ürünü hâlâ {(state.Close ? "satışta" : "satışa kapalı")} gösteriyor: {Labels(different)}.");
         if (unclear.Count > 0) parts.Add($"{unclear.Count} ürünün {state.Verb} sonucu belirsiz, yeniden gönderilmedi: {Labels(unclear)}. {state.Name} panelinden kontrol edin.");
         if (notSent > 0) parts.Add($"{state.Name} arka arkaya cevap vermediği için kalan {notSent} ürün gönderilmedi.");
         if (refused.Count > 0) parts.Add($"{state.Name} {refused.Count} ürün için {state.Verb} isteğini reddetti: {Labels(refused)}{Reason(refused[0].Message)}.");
+        if (unfed.Count > 0) parts.Add($"{unfed.Count} ürün açılmadı, çünkü önce gitmesi gereken fiyat ve stoğu gönderilemedi: {Labels(unfed)}{Reason(unfed[0].Message)}.");
         if (stock.Count > 0) parts.Add($"{stock.Count} ürün için istek kabul edildi ama fiyat ve stoğu gönderilemedi: {Labels(stock)}{Reason(stock[0].StockNote)}.");
         var text = string.Join(" ", parts);
         if (unclear.Count > 0 || notSent > 0) return JobExecutionResult.ManualReview(state.Code("RESULT_UNKNOWN"), text);
         if (different.Count > 0) return JobExecutionResult.ManualReview(state.Code("NOT_APPLIED"), text);
         if (refused.Count > 0) return JobExecutionResult.Blocked(state.Code(units.Any(unit => unit.Accepted.Count > 0) ? "PARTIAL_FAILURE" : "REJECTED"), text);
-        if (stock.Count > 0) return JobExecutionResult.ManualReview(state.Code("STOCK_NOT_SENT"), text);
+        if (stock.Count + unfed.Count > 0) return JobExecutionResult.ManualReview(state.Code("STOCK_NOT_SENT"), text);
         return Quiet(state);
     }
 

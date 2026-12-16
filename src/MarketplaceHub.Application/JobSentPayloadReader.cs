@@ -141,7 +141,7 @@ public static class JobSentPayloadReader
             SaleStatusUnitResults.Accepted => ("ACCEPTED", null),
             SaleStatusUnitResults.Refused => ("REJECTED", unit.Message),
             SaleStatusUnitResults.Superseded => ("SUPERSEDED", "Aynı ürün için daha yeni bir istek var."),
-            SaleStatusUnitResults.NotSent => ("FAILED", "Pazaryeri cevap vermediği için gönderilmedi."),
+            SaleStatusUnitResults.NotSent => ("FAILED", unit.Message ?? "Pazaryeri cevap vermediği için gönderilmedi."),
             _ => ("UNKNOWN", unit.Message)
         };
         return new(unit.Label, unit.Codes.Count > 1 ? $"{unit.Codes.Count} barkod" : unit.Codes[0], status, reason ?? unit.StockNote, unit.AnsweredAt);
