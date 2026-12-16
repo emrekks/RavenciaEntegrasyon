@@ -51,10 +51,9 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
     }
 
-    // A refused cancellation and a cancelled invoice are the cancellation's too.
+    // A waiting cancellation and a cancelled invoice are the cancellation's. A refused one is not: see StillSendsTheInvoiceOfARefusedCancellationAgain.
     [PostgreSqlTheory]
     [InlineData(InvoiceStatus.CancellationPending, null)]
-    [InlineData(InvoiceStatus.CancellationRejected, "EFATURAM_REQUEST_REJECTED")]
     [InlineData(InvoiceStatus.Cancelled, null)]
     public async Task AnOrderReadWithoutTheInvoice_MovesNoInvoiceOfACancellation(InvoiceStatus status, string? code)
     {
@@ -81,6 +80,29 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     public async Task AnOrderReadWithoutTheInvoice_StillSendsACompletedInvoiceAgain()
     {
         var seed = NewDeliveredSeed("cancel-read-none", InvoiceStatus.Completed);
+        var delivered = NewDeliveryState(seed, "CONFIRMED");
+        await SeedAsync(seed, db => AddDelivered(db, seed, delivered));
+        try
+        {
+            await ReadOrderWithoutTheInvoiceAsync(seed);
+
+            Assert.Equal(InvoiceStatus.MarketplacePending, (await InvoiceStateAsync(seed)).Status);
+            await using var verification = fixture.CreateContext();
+            Assert.Equal(1, await verification.IntegrationJobs.CountAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.MarketplaceDelivery));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
+    // After a REFUSED cancellation the invoice is still valid: a marketplace that reports no invoice leads, as for a completed invoice
+    // nobody cancels, to its link being sent again. It must not stay silently without its link.
+    [PostgreSqlFact]
+    public async Task AnOrderReadWithoutTheInvoice_StillSendsTheInvoiceOfARefusedCancellationAgain()
+    {
+        var seed = NewDeliveredSeed("cancel-read-refused", InvoiceStatus.CancellationRejected);
+        seed.Invoice.LastErrorCode = "EFATURAM_REQUEST_REJECTED";
         var delivered = NewDeliveryState(seed, "CONFIRMED");
         await SeedAsync(seed, db => AddDelivered(db, seed, delivered));
         try
