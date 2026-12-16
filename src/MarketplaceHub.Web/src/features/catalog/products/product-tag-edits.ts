@@ -1,7 +1,8 @@
 // Ürün etiketleri: what only the tag popovers and Etiketleri Yönet use, so it loads with them and not with the products list
-// (its chunk budget): the name rules, the tick states of Etiket Ata and the writes. The server keeps a tag name unique by a
-// folded key; the same fold here tells the popover that a typed name already exists, so Enter picks it instead of asking the
-// server for a duplicate.
+// (its chunk budget): the name rules, the tick states of Etiket Ata and the writes. The server keeps a tag name unique by its own
+// key (owner, 16 Dec 2026: "Şal" and "Sal" are separate tags); the same key here tells the popover that a typed name already
+// exists, so Enter picks it instead of asking the server for a duplicate. The search box folds more (accents, punctuation), so
+// "sal" still finds "Şal".
 import { hubApi } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { newIdempotencyKey } from '../../../shared/idempotency'
@@ -9,15 +10,23 @@ import type { TagCard } from './product-tags'
 
 export const TAG_NAME_MAX = 40
 
-/** The server's key (CatalogKeyNormalizer.Key): accents and case dropped, İ/ı/I/i one letter, other characters one gap. */
+/**
+ * The server's tag key (ProductTagNamePolicy.Key): two names are one tag only when they differ by letter case (the Turkish
+ * pairs İ/i and I/ı; "I" is not "i"), by white space or by Unicode form. An accent or a punctuation mark makes another tag.
+ */
 export function tagNameKey(name: string) {
+  return tagDisplayName(name).replace(/i\u0307/g, 'İ').replace(/i/g, 'İ').replace(/ı/g, 'I').toUpperCase()
+}
+
+/** What the tag search boxes compare: accents and case dropped, İ/ı/I/i one letter, other characters one gap. Not an identity. */
+export function tagSearchKey(name: string) {
   return name.normalize('NFD').replace(/\p{M}/gu, '').replace(/ı/g, 'i').toLocaleLowerCase('en-US')
     .replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '')
 }
 
-/** The name as it is stored: trimmed, white space runs as one space. */
+/** The name as it is stored: trimmed, white space runs as one space, in composed form (NFC). */
 export function tagDisplayName(name: string) {
-  return name.trim().replace(/\s+/g, ' ')
+  return name.trim().replace(/\s+/g, ' ').normalize('NFC')
 }
 
 /** Why a typed name cannot be a tag, or null. */
@@ -25,7 +34,7 @@ export function tagNameProblem(name: string) {
   const display = tagDisplayName(name)
   if (!display) return 'Etiket adı boş olamaz.'
   if (display.length > TAG_NAME_MAX) return `Etiket adı en fazla ${TAG_NAME_MAX} karakter olabilir.`
-  if (!tagNameKey(display)) return 'Etiket adı en az bir harf veya rakam içermeli.'
+  if (!/[\p{L}\p{N}]/u.test(display)) return 'Etiket adı en az bir harf veya rakam içermeli.'
   return null
 }
 

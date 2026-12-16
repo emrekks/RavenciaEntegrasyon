@@ -235,8 +235,15 @@ public static class PanelFactoryResetInventory
         //   (the first brought in, its colour word, its own model re-keyed), as the nightly reconcile did before B1.
         //   KATALOG-14 D5 step B2a: the model of its own opens with the values of the model the card leaves (description,
         //   category, VAT, warranty, delivery days, desi), never the card's copies; the name is the card's own.
-        // The pictures follow their card's model, and so do the card's tags (Ürün etiketleri: copied to the model of its own before
-        // the branded model goes with its brand; the reset's reconcile then carries them on, ProductTagCarry).
+        // The pictures follow their card's model.
+        // Ürün etiketleri: this reset is the one place outside the owner's own tag actions that writes tag links, and it is kept
+        // after 16 Dec 2026 ("a moved card carries no tag") because here no card is moved by the owner: the reset itself deletes
+        // the branded models of a shared code (they go with their brand, their tag links with them) and makes ONE model of the
+        // code out of their cards. Without the copy every tag of those products would be lost by a reset of the brand list.
+        // So the model that is left holds the tags of all the models merged into it: the tags of every branded model of the code
+        // are copied to the code's model without a brand when there is one (it takes the cards), and to the model of its own of
+        // every card of the code (the reconcile re-keys one of them into the code's model and the others go; whichever stays
+        // holds them all). A tag's name is never written.
         new("catalog.products", "catalog.brands", """
             UPDATE catalog.products SET "BrandId" = NULL WHERE "TenantId" = @tenant AND "BrandId" IS NOT NULL;
             UPDATE catalog.product_models m SET "BrandId" = NULL, "UpdatedAt" = now(), "Version" = m."Version" + 1
@@ -251,11 +258,20 @@ public static class PanelFactoryResetInventory
             WHERE p."TenantId" = @tenant AND m."BrandId" IS NOT NULL
             ON CONFLICT DO NOTHING;
             INSERT INTO catalog.product_model_tags ("TenantId", "ModelId", "TagId", "CreatedAt")
-            SELECT p."TenantId", o."Id", l."TagId", now()
-            FROM catalog.products p, catalog.product_models m, catalog.product_models o, catalog.product_model_tags l
-            WHERE p."TenantId" = @tenant AND m."TenantId" = p."TenantId" AND m."Id" = p."FamilyId" AND m."BrandId" IS NOT NULL
-              AND o."TenantId" = p."TenantId" AND o."BrandId" IS NULL AND o."ModelCodeKey" = '#' || replace(p."Id"::text, '-', '')
-              AND l."TenantId" = p."TenantId" AND l."ModelId" = m."Id"
+            SELECT DISTINCT m."TenantId", o."Id", l."TagId", now()
+            FROM catalog.product_models m
+            JOIN catalog.product_model_tags l ON l."TenantId" = m."TenantId" AND l."ModelId" = m."Id"
+            JOIN catalog.product_models s ON s."TenantId" = m."TenantId" AND s."BrandId" IS NOT NULL AND s."ModelCodeKey" = m."ModelCodeKey"
+            JOIN catalog.products p ON p."TenantId" = s."TenantId" AND p."FamilyId" = s."Id"
+            JOIN catalog.product_models o ON o."TenantId" = p."TenantId" AND o."BrandId" IS NULL AND o."ModelCodeKey" = '#' || replace(p."Id"::text, '-', '')
+            WHERE m."TenantId" = @tenant AND m."BrandId" IS NOT NULL
+            ON CONFLICT DO NOTHING;
+            INSERT INTO catalog.product_model_tags ("TenantId", "ModelId", "TagId", "CreatedAt")
+            SELECT DISTINCT m."TenantId", o."Id", l."TagId", now()
+            FROM catalog.product_models m
+            JOIN catalog.product_model_tags l ON l."TenantId" = m."TenantId" AND l."ModelId" = m."Id"
+            JOIN catalog.product_models o ON o."TenantId" = m."TenantId" AND o."BrandId" IS NULL AND o."ModelCodeKey" = m."ModelCodeKey"
+            WHERE m."TenantId" = @tenant AND m."BrandId" IS NOT NULL AND m."ModelCodeKey" NOT LIKE '#%'
             ON CONFLICT DO NOTHING;
             UPDATE catalog.products p SET "FamilyId" = o."Id"
             FROM catalog.product_models m, catalog.product_models o

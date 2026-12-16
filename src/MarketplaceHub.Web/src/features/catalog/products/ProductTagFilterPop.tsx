@@ -2,7 +2,7 @@
 // each, Herhangi Biri / Hepsi once two are picked, and Etiketleri Yönet.
 import { useState } from 'react'
 import { RrIcon } from '../../../shared/ui/rr-components'
-import { tagNameKey } from './product-tag-edits'
+import { tagSearchKey } from './product-tag-edits'
 import { tagFilterValue, type ProductTag } from './product-tags'
 import './product-tags-pop.css'
 
@@ -10,8 +10,8 @@ export type ProductTagFilterPopProps = { list: readonly ProductTag[]; ids: reado
 
 export function ProductTagFilterPop({ list, ids, all, loading, onChange, onManage }: ProductTagFilterPopProps) {
   const [search, setSearch] = useState('')
-  const key = tagNameKey(search)
-  const shown = key ? list.filter(tag => tagNameKey(tag.name).includes(key)) : list
+  const key = tagSearchKey(search)
+  const shown = key ? list.filter(tag => tagSearchKey(tag.name).includes(key)) : list
   const toggle = (id: string) => onChange(tagFilterValue(ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id], all))
   return <div className="rr-pop ptag-fpop" role="dialog" aria-label="Etiket filtresi">
     <div className="rr-ph"><span>Etiket</span>{ids.length > 0 && <button type="button" className="rr-btn rr-link" onClick={() => onChange('')}>Temizle</button>}</div>

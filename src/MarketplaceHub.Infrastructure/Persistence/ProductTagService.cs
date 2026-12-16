@@ -46,7 +46,7 @@ public sealed class ProductTagService(AppDbContext db, TimeProvider timeProvider
         return ServiceResult<ProductTagView>.Ok(new(tag.Id, tag.Name, 0, tag.UpdatedAt));
     }
 
-    // A rename to the name another tag holds is refused (never merged); a change of case or spacing of its own name is kept.
+    // A rename to the name another tag holds is refused (never merged); a change of case of its own name is kept.
     public async Task<ServiceResult<ProductTagView>> RenameAsync(Guid tenantId, Guid id, SaveProductTagCommand command, CancellationToken cancellationToken)
     {
         if (ProductTagNamePolicy.Problem(command.Name) is { } problem) return Invalid<ProductTagView>(problem);
@@ -141,10 +141,16 @@ public sealed class ProductTagService(AppDbContext db, TimeProvider timeProvider
 
     private static readonly string LimitMessage = $"Etiket işleminde 1-{ProductTagNamePolicy.MaxProductsPerRequest.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} ürün seçilebilir.";
 
-    // The name of the tag (other than except) that holds the key; null when none does.
-    private Task<string?> HolderAsync(Guid tenantId, string key, Guid? except, CancellationToken cancellationToken) =>
-        db.Set<ProductTag>().AsNoTracking().Where(tag => tag.TenantId == tenantId && tag.NameKey == key && (except == null || tag.Id != except))
-            .Select(tag => tag.Name).FirstOrDefaultAsync(cancellationToken);
+    // The name of the tag (other than except) that is the same tag as the key's name; null when none is. The tenant's names are
+    // read and keyed here (a tenant holds a handful of tags; the list reads them all too), so the answer never depends on how a
+    // stored NameKey was written (by the migration ProductTagNameKeyExact in SQL, or by the release before it during a deploy).
+    // The unique index on the stored key still decides between two requests that open the same name at once.
+    private async Task<string?> HolderAsync(Guid tenantId, string key, Guid? except, CancellationToken cancellationToken)
+    {
+        var names = await db.Set<ProductTag>().AsNoTracking().Where(tag => tag.TenantId == tenantId && (except == null || tag.Id != except))
+            .OrderBy(tag => tag.Id).Select(tag => tag.Name).ToListAsync(cancellationToken);
+        return names.FirstOrDefault(name => string.Equals(ProductTagNamePolicy.Key(name), key, StringComparison.Ordinal));
+    }
 
     private static bool IsNameTaken(DbUpdateException exception) =>
         exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };

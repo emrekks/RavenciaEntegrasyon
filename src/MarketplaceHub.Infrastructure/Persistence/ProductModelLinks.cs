@@ -473,11 +473,8 @@ public static class ProductModelLinks
 
         // The models cards leave in this run (an own model "#<id>" included, whose key is not reconciled here).
         var left = desired.Where(pair => pair.Value != CurrentFamily(pair.Key)).Select(pair => CurrentFamily(pair.Key)).OfType<Guid>().Distinct().ToArray();
-        // Ürün etiketleri: each moved card and the model it leaves, so its tags go with it (ProductTagCarry, before the deletes below).
-        // A fresh own model this save gave a new card (SaveScope.FreshModels) holds no tag yet: a new card joining its code's
-        // model is not a move, so a save or an import that only brings new cards sends no carry statement.
-        var moved = desired.Where(pair => pair.Value != CurrentFamily(pair.Key))
-            .SelectMany(pair => CurrentFamily(pair.Key) is Guid from && run.Save?.FreshModels?.Contains(from) != true ? [(pair.Key, from)] : Array.Empty<(Guid, Guid)>()).ToList();
+        // Ürün etiketleri (owner, 16 Dec 2026): a moved card carries no tag. It shows the tags of the model it joins; a model left
+        // without a card goes below with its own tag links (the key cascades). Nothing here writes a tag table.
         foreach (var group in desired.Where(pair => pair.Value != CurrentFamily(pair.Key)).GroupBy(pair => pair.Value))
         {
             var ids = group.Select(pair => pair.Key).ToArray();
@@ -500,7 +497,6 @@ public static class ProductModelLinks
         CatalogListGenerations.Bump(tenantId);
         // Faz 2: the pictures follow their card's model.
         await SyncMediaFamiliesAsync(db, tenantId, keyArray is null ? null : [.. desired.Keys], cancellationToken);
-        await ProductTagCarry.CarryAsync(db, tenantId, moved, now, cancellationToken);
         // Models left without a card go.
         await DeleteModelsWithoutCardsAsync(db, db.ProductModels.Where(x => x.TenantId == tenantId && (targetKeyArray.Contains(x.ModelCodeKey) || left.Contains(x.Id)) && !db.Products.Any(product => product.FamilyId == x.Id)), cancellationToken);
         if (keyArray is null)

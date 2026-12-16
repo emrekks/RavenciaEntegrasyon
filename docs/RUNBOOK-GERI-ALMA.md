@@ -986,8 +986,13 @@ yalnız bu iki tabloyu açar.
 listesinde etiket görünmez, etiketler yerinde durur). Geri alınmış kodda "Paneli Sıfırla" hiçbir şey silmeden durur
 ("Sınıflandırılmamış tablo: catalog.product_model_tags, catalog.product_tags"; `PanelFactoryResetService` canlı şemayı okur ve
 eski kodun envanterinde bu iki tablo yoktur). Bu durum migration'ın `Down`'u çalıştırılana ya da yeni kod geri gelene kadar
-sürer; bir deploy'un eski ve yeni kodun birlikte çalıştığı birkaç dakikasında da aynısı olur. Eski kodda bir ürünün model kodu
-ya da markası değişirse etiketi yeni modeline taşınmaz (taşıyan kod yeni sürümdedir, `ProductTagCarry.cs`); modeli silinen
-bağ da modelle birlikte gider.
+sürer; bir deploy'un eski ve yeni kodun birlikte çalıştığı birkaç dakikasında da aynısı olur. Bir ürünün model kodu ya da markası değişirse etiketi yeni modeline hiçbir sürümde taşınmaz (sahip kararı 16 Ara 2026); modeli
+silinen bağ da modelle birlikte gider.
+
+**Etiket anahtarı (migration `20261215232103_ProductTagNameKeyExact`):** yalnız veri: var olan etiketlerin `NameKey` değeri
+yeni kurala göre yeniden yazılır ("Şal" ve "Sal" ayrı etiket; yalnız büyük/küçük harf, boşluk ve Unicode biçimi birleştirir).
+Şema değişmez, `Down` hiçbir şey yazmaz. Kod geri alınırsa eski kod yeni anahtarlarla çalışır: eski kuralına göre aynı saydığı
+bir adı ("Sal" varken "Şal") yine reddeder ya da benzersizlik indeksine takılıp "zaten var" der; etiket ve bağ kaybolmaz. Eski
+kodun o sırada açtığı etiket eski anahtarla yazılır; yeni kod onu adından tanır, anahtarı ilk yeniden adlandırmada düzelir.
 **Tabloları kaldırmak:** `Down` iki tabloyu düşürür; etiket adları ve ürünlere verilmiş bütün etiketler kaybolur, geri
 getirmenin yolu yedekten dönmektir (§3). Yeni kod geri gelecekse `Down` çalıştırılmaz.

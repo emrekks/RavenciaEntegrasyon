@@ -121,7 +121,12 @@ describe('TagAssignPopover', () => {
   it('opens a typed name as a new tag on Enter and ticks it; an existing name in another case is picked, not opened again', async () => {
     await render(<TagAssignPopover productIds={['b1']} cards={[cards[1]]} rowCount={1} close={vi.fn()} />)
     const input = document.body.querySelector<HTMLInputElement>('.ptag-search input')!
+    // Owner, 16 Dec 2026: "yazlik" (dotted i, no accent) is another name than "Yazlık". The search still lists Yazlık, and the
+    // typed name is offered as a new tag.
     await typeInto(input, 'yazlik')
+    expect(box('Yazlık')).toBeTruthy()
+    expect(button('“yazlik” Etiketini Oluştur')).toBeTruthy()
+    await typeInto(input, ' YAZLIK ')
     expect(document.body.querySelector('.ptag-create')).toBeNull()
     await act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
     expect(box('Yazlık').checked).toBe(true)
