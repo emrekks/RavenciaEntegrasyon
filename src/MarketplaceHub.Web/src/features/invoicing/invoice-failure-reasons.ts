@@ -134,7 +134,7 @@ export function invoiceFailureGuidance(code: string | null) {
     EFATURAM_RECIPIENT_TAX_ID_INVALID: 'Alıcının vergi/T.C. kimlik numarasını pazaryerinde düzeltip siparişi yeniden eşitleyin.',
     EFATURAM_RECIPIENT_KIND_UNKNOWN: 'Hepsiburada satıcı panelinde siparişin fatura bilgilerini kontrol edin; faturayı E-Faturam portalında doğru alıcıya düzenleyip siparişe manuel belge olarak ekleyin.',
     EFATURAM_RECIPIENT_PLACEHOLDER_FOR_CORPORATE: 'Alıcı türünü pazaryeri panelinde kontrol edin; gerekirse faturayı E-Faturam portalında şirket adına düzenleyip siparişe manuel belge olarak ekleyin.',
-    INVOICE_SUBMISSION_OUTCOME_BEING_READ: 'Bekleyin; sonuç okununca faturanın durumu kendiliğinden güncellenir.',
+    INVOICE_SUBMISSION_OUTCOME_BEING_READ: 'Bekleyin; sonuç okununca faturanın durumu kendiliğinden güncellenir. Güncellenmezse İşlem Takibi’nde bu faturanın “Fatura Durumu” işini yeniden deneyin.',
     EFATURAM_SIGNIN_UNAVAILABLE: 'Bekleyin; geçmezse Entegrasyonlar ekranından E-Faturam bağlantısını test edin.',
     EFATURAM_OPERATION_FORBIDDEN: 'E-Faturam hesabında fatura oluşturma yetkisini açtırıp Tekrar dene seçeneğini kullanın.',
     INVOICE_ADJUSTMENT_REQUIRED: 'E-Arşiv iptal isteği gönderin veya iade faturasını E-Faturam portalında düzenleyin.'
