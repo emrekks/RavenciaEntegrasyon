@@ -153,6 +153,8 @@ internal sealed partial class OrderIngestionService
             {
                 await RecordMarketplaceInvoiceDeliveryObservationAsync(invoice, package, "REVOKED", observedAt, cancellationToken);
                 if (await InvoiceAdjustmentTracking.LinkNoLongerDueAsync(db, invoice, cancellationToken)) return; // the invoice keeps saying what it waits for
+                // The link is on its way: the job waiting for it settles the invoice, which is not called undelivered meanwhile.
+                if (invoice.Status == InvoiceStatus.MarketplacePending && await InvoiceDeliveryJobHygiene.OpenJobAsync(db, invoice.TenantId, invoice.Id, cancellationToken) is not null) return;
                 await UpdateOrderInvoiceDeliveryStatusAsync(invoice, observedAt, cancellationToken, InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceNotPresentErrorCode);
                 await QueueAutomaticInvoiceRedelivery(invoice, package, cancellationToken);
             }

@@ -33,6 +33,12 @@ internal static class InvoiceAdjustmentTracking
     public static async Task<int> FlagAdjustmentsAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var returnedStatuses = DashboardRevenuePolicy.ReturnedStatuses;
+        // A withdrawn return leaves no trace on the order (its claim is deleted): the invoices with an open note are looked at all the same.
+        var noted = (await db.OperationalIssues.AsNoTracking()
+                .Where(issue => issue.TenantId == tenantId && issue.Status != IssueStatus.Resolved
+                    && (issue.Code == AdjustmentRequiredCode || issue.Code == InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode))
+                .Select(issue => issue.DedupeKey).ToListAsync(cancellationToken))
+            .Select(key => Guid.TryParseExact(key[(key.LastIndexOf(':') + 1)..], "N", out var id) ? id : Guid.Empty).ToArray();
         var candidates = await (from invoice in db.Invoices
                                 join order in db.Orders on new { invoice.TenantId, Id = invoice.OrderId } equals new { order.TenantId, order.Id }
                                 where invoice.TenantId == tenantId
@@ -42,7 +48,7 @@ internal static class InvoiceAdjustmentTracking
                                     && (invoice.Status == InvoiceStatus.Accepted || invoice.Status == InvoiceStatus.MarketplacePending
                                         || invoice.Status == InvoiceStatus.MarketplaceFailed || invoice.Status == InvoiceStatus.Completed
                                         || invoice.Status == InvoiceStatus.ManualReview)
-                                    && (order.DerivedStatus == "CANCELLED" || order.DerivedStatus == "CANCELED"
+                                    && (order.DerivedStatus == "CANCELLED" || order.DerivedStatus == "CANCELED" || noted.Contains(invoice.Id)
                                         || returnedStatuses.Contains(order.DerivedStatus)
                                         || db.ReturnClaims.Any(claim => claim.TenantId == tenantId && claim.OrderId == order.Id && claim.Status != ReturnClaimStatus.Cancelled)
                                         // D-1: a line cancelled in part or returned on the marketplace (no claim needed), or a
@@ -89,9 +95,10 @@ internal static class InvoiceAdjustmentTracking
                 }
                 if (cancelled) continue;
             }
+            // The order still sells (part of) the invoice: what an earlier scan noted of more than that no longer holds.
+            if (scope != InvoiceReturnScope.Full) await ResolveIssueAsync(db, tenantId, AdjustmentIssueKey(invoice.Id), now, cancellationToken);
             if (scope == InvoiceReturnScope.None)
             {
-                // Nothing of the invoice came back (any more): a note an earlier scan left no longer holds.
                 await ResolveIssueAsync(db, tenantId, ReturnDocumentIssueKey(invoice.Id), now, cancellationToken);
                 continue;
             }
@@ -125,6 +132,51 @@ internal static class InvoiceAdjustmentTracking
         || await db.Orders.AsNoTracking().AnyAsync(order => order.TenantId == invoice.TenantId && order.Id == invoice.OrderId
             && (order.DerivedStatus == "CANCELLED" || order.DerivedStatus == "CANCELED"), cancellationToken)
         || (await ReturnScopeAsync(db, invoice, cancellationToken)).Scope == InvoiceReturnScope.Full;
+
+    /// <summary>
+    /// The way back from FlagAdjustmentsAsync, by the same measure (16 Dec 2026): the order sells at least part of the invoice again (the
+    /// return was rejected or withdrawn after it was accepted), so the invoice is valid and goes back to what its deliveries say. Answers
+    /// the invoices whose link the marketplace dropped meanwhile and an order read held back (LinkNoLongerDueAsync): the caller queues it.
+    /// The invoice of a refused cancellation kept its own status while its link was held back; it is here for that link only. An invoice
+    /// with a line that names no order line cannot be measured and stays as it is.
+    /// InvoiceStateMachine names no such move: it would let the status read and the delivery jobs make it as well.
+    /// </summary>
+    public static async Task<IReadOnlyList<Invoice>> LiftAdjustmentsAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var waiting = await db.Invoices
+            .Where(invoice => invoice.TenantId == tenantId && invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId == null
+                && (invoice.Status == InvoiceStatus.AdjustmentRequired
+                    || invoice.Status == InvoiceStatus.CancellationRejected
+                        && db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == invoice.Id && state.Status == "REVOKED"))
+                && db.InvoiceLines.Any(line => line.TenantId == tenantId && line.InvoiceId == invoice.Id)
+                && !db.InvoiceLines.Any(line => line.TenantId == tenantId && line.InvoiceId == invoice.Id && line.OrderLineId == null))
+            .ToListAsync(cancellationToken);
+        var dropped = new List<Invoice>();
+        foreach (var invoice in waiting)
+        {
+            if (await LinkNoLongerDueAsync(db, invoice, cancellationToken)) continue;
+            var packageIds = await InvoiceDeliveryRecoveryRules.DeliveryTargetPackages(db, tenantId, invoice).Select(package => package.Id).ToListAsync(cancellationToken);
+            var deliveries = await db.MarketplaceDeliveryStates.AsNoTracking()
+                .Where(state => state.TenantId == tenantId && state.InvoiceId == invoice.Id && state.PackageId != null && packageIds.Contains(state.PackageId.Value))
+                .Select(state => new { PackageId = state.PackageId!.Value, state.Status, state.ErrorCode }).ToListAsync(cancellationToken);
+            var revoked = deliveries.Any(state => state.Status == "REVOKED");
+            if (invoice.Status == InvoiceStatus.CancellationRejected && !revoked) continue;
+            var open = deliveries.Where(state => state.Status != "CONFIRMED").ToList();
+            var failed = open.FirstOrDefault(state => state.Status is "FAILED" or "RETRYABLE_FAILURE");
+            var (status, code) =
+                MarketplaceInvoiceDeliveryEvidencePolicy.AllTargetsConfirmed(packageIds, deliveries.Where(state => state.Status == "CONFIRMED").Select(state => state.PackageId)) ? (InvoiceStatus.Completed, null)
+                : revoked ? (InvoiceStatus.MarketplacePending, InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceNotPresentErrorCode)
+                : deliveries.Count == 0 ? (InvoiceStatus.Accepted, null)
+                : failed is not null ? (InvoiceStatus.MarketplaceFailed, failed.ErrorCode)
+                : (InvoiceStatus.MarketplacePending, open.FirstOrDefault()?.ErrorCode);
+            InvoiceStatusTransition.Move(invoice, status, code);
+            invoice.UpdatedAt = now;
+            invoice.BumpVersion();
+            await ResolveIssueAsync(db, tenantId, AdjustmentIssueKey(invoice.Id), now, cancellationToken);
+            if (revoked) dropped.Add(invoice);
+        }
+        return dropped;
+    }
 
     // How much of the invoice the order no longer sells, the affected products' names and the units cancelled after
     // issuing. Returned units are read as for an invoice not issued yet (InvoiceSaleReturns.ReturnedUnitsAsync: the

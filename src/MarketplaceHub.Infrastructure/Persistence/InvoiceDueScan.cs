@@ -39,6 +39,7 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
             else { issue.LastSeenAt = now; issue.OccurrenceCount++; }
         }
         await InvoiceAdjustmentTracking.FlagAdjustmentsAsync(db, tenantId, now, cancellationToken);
+        await QueueLinksDueAgain(tenantId, now, cancellationToken);
         await QueuePendingMarketplaceDeliveryRecovery(tenantId, now, cancellationToken);
         await QueueDeliveryRetries(tenantId, now, cancellationToken);
         var watchNotices = await rejectedReplacementWatch.QueueRejectedReplacementWatch(tenantId, now, cancellationToken);
@@ -46,6 +47,25 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
         // Catch-up for the cancel paths: stopped delivery jobs of an invoice cancelled for good close here too.
         await InvoiceDeliveryJobHygiene.CloseStoppedJobsOfCancelledInvoicesAsync(db, tenantId, null, now, "invoice-due-scan", cancellationToken);
         await db.SaveChangesAsync(cancellationToken); await InvoiceProblemNotices.RecordAsync(db, watchNotices); return true;
+    }
+
+    // The link an order read held back because the whole order had come back goes out once the return is taken back (16 Dec 2026). Here and
+    // not in the read: this scan moved the invoice to AdjustmentRequired, sees every invoice whether its order is read again or not, and
+    // queues at most one delivery job (EnqueueAutomaticJob). No 14-day window: the invoice was delivered before, as for the read's own
+    // redelivery. With a write switch off the invoice waits for the recovery below, as any dropped link.
+    private async Task QueueLinksDueAgain(Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var dropped = await InvoiceAdjustmentTracking.LiftAdjustmentsAsync(db, tenantId, now, cancellationToken);
+        if (!IntegrationRuntimePolicy.AllowsAutomaticInvoiceMarketplaceDeliveryQueue(
+                configuration.GetValue<bool>("FeatureFlags:ExternalWrites"),
+                configuration.GetValue<bool>("FeatureFlags:InvoiceMarketplaceDeliveryWrites"))) return;
+        foreach (var invoice in dropped)
+        {
+            var permanentUrl = await db.InvoiceDocuments.AsNoTracking()
+                .Where(document => document.TenantId == tenantId && document.InvoiceId == invoice.Id && document.PermanentUrl != null)
+                .OrderByDescending(document => document.CreatedAt).Select(document => document.PermanentUrl).FirstOrDefaultAsync(cancellationToken);
+            await followUpJobs.QueueMarketplaceDeliveryAfterDocument(tenantId, invoice, permanentUrl, $"invoice-due-again:{invoice.Id:N}", cancellationToken, $"due-again:{invoice.Version}");
+        }
     }
 
     // A delivery job that stopped for review (or gave up) while another job of the same invoice confirmed the
