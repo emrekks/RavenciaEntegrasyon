@@ -981,8 +981,8 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   sha256'sı GitHub sürümüyle aynı) checksum'la kurup sürümü doğrular; `deploy.sh` ve `install-marketplacehub.sh`
   de 5.3.1 ister. Sunucuda Compose güncellenirse bu üç yer birlikte değişir. Ayrıca
   birleşik compose dosyalarını ve journald sürücüsünü, systemd takvim ifadelerini denetler.
-- `backend` işi PostgreSQL'siz testlerle birlikte `DocReferenceTests`'i de koşar: bu belgede ve `docs/ISLEYIS-KILAVUZU.md`'de
-  geçen her dosya yolu depoda olmalı, `dosya` › `sembol` atfındaki sembol o dosyada geçmeli, `dosya.uzantı:satır` biçimi
+- `backend` işi PostgreSQL'siz testlerle birlikte `DocReferenceTests`'i de koşar: bu belgede, `docs/ISLEYIS-KILAVUZU.md`'de ve kılavuzun
+  `docs/kilavuz/` altındaki bölümlerinde geçen her dosya yolu depoda olmalı, `dosya` › `sembol` atfındaki sembol o dosyada geçmeli, `dosya.uzantı:satır` biçimi
   yasaktır (`DocReferenceTests.cs` › `DocReferenceTests`); atıf bozulursa Validate kırmızı olur.
 - **Yedek zinciri** (`backup-chain` işi, zorunlu): `BackupChainEndToEndTests` gerçek `backup.sh` (pg_dump), Worker'ın set
   denetimi ve tar'ı, gerçek `age`, sahte Drive'a yükleme, `offsite-drill.sh` (indirme tarafı: şifre çözme, denetimler) ve `pg_restore` ile

@@ -69,7 +69,7 @@ write_last() {
 service_container() {
   "${sudo_cmd[@]}" docker ps -aq \
     --filter label=com.docker.compose.project=marketplacehub \
-    --filter "label=com.docker.compose.service=$1" | head -n 1
+    --filter "label=com.docker.compose.service=$1" | sed -n 1p
 }
 container_health() {
   local id

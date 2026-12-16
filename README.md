@@ -50,7 +50,8 @@ npm run check:bundle
 
 ## Belgeler
 
-- [İşleyiş Kılavuzu](docs/ISLEYIS-KILAVUZU.md): panelin bugün nasıl çalıştığı, ekran ekran ve kural kural.
+- [İşleyiş Kılavuzu](docs/ISLEYIS-KILAVUZU.md): panelin bugün nasıl çalıştığı, ekran ekran ve kural kural (giriş ve içindekiler;
+  bölümler `docs/kilavuz/` altında).
 - [CI/CD ve Deploy](docs/CI-CD-DEPLOY.md): Validate, Deploy ve sunucuda yayın akışı.
 - Runbook'lar: [Olay](docs/RUNBOOK-OLAY.md), [Geri Alma](docs/RUNBOOK-GERI-ALMA.md), [Felaket](docs/RUNBOOK-FELAKET.md),
   [Kuyruk Dağıtıcı](docs/RUNBOOK-KUYRUK-DAGITICI.md).
