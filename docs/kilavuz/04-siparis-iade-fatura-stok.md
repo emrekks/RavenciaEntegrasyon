@@ -386,6 +386,10 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
 - **E-Arşiv iptali** (**E-Arşiv İptal İsteği Gönder** / **E-Arşiv İptalini Yeniden İste**): Accepted, Completed,
   AdjustmentRequired, CancellationRejected durumlarında istenebilir. Ağ hatası, kota ya da sunucu hatasında 5 dk sonra
   yeniden denenir; ret (400/422) "İptal Reddedildi" olur ve yeniden istenebilir (`InvoiceCancellationOutcomePolicy.cs` › `InvoiceCancellationOutcomePolicy`).
+  Eski bir iptal işi yalnız istek hâlâ geçerliyken iptal gönderir: fatura CancellationPending ya da CancellationRejected ise, ya da
+  ManualReview'a bu işin kendi cevabı yüzünden düştüyse. Başka her durumda (ör. sonradan tamamlanan fatura) **Manuel Yeniden Dene** 409
+  `INVOICE_CANCELLATION_NOT_REQUESTED` verir, iş kendiliğinden çalışırsa aynı kodla engellenir; yeni iptal "Fatura İptal Et"ten istenir.
+  Sağlayıcı yine önce okunur: faturayı zaten iptal gösteriyorsa panelde kapatılır, istek gönderilmez (`InvoiceCancellationRequests.cs` › `RefusalAsync`).
 - **Pazaryeri Fatura Linkleri** paneli: iptal edilen faturanın linki kaldırılmadan aynı pakete yeni fatura iletilemez.
   Trendyol'da link belgelenmiş silme uç noktasıyla kaldırılır; Hepsiburada'da satıcı panelinden elle kaldırılır, panel
   doğrular; diğerlerinde yalnız talimat gösterilir. Her işlem açık onay ister.

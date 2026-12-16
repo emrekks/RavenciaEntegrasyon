@@ -163,7 +163,7 @@ Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk ç
 **Elle müdahale** (İşlem Takibi › iş ayrıntısı; yalnız Sahip ve Yönetici görür ve yapabilir; `operations/pages.tsx` › `elevated`):
 
 - **Manuel Yeniden Dene**: yalnız Engellendi, İnceleme Bekliyor, Deneme Limiti Doldu durumunda; **bir** ek hak verir. Fatura işlerinde
-  faturanın durumu güvenli değilse reddedilir (`JobOperationsService.cs` › `RetryAsync`). Veri silen işler (`PANEL_FACTORY_RESET`,
+  faturanın durumu güvenli değilse (iptal işinde: iptal isteği artık geçerli değilse, 4.4) reddedilir (`JobOperationsService.cs` › `RetryAsync`). Veri silen işler (`PANEL_FACTORY_RESET`,
   `CONNECTION_FULL_RESET`; `JobTypeRegistry.DestructiveJobTypes`) için düğme yoktur ve sunucu 409
   `JOB_RETRY_NEEDS_CONFIRMATION` verir: yeni sıfırlama onay ve parolayla kendi ekranından başlatılır (IND-004).
 - **İptal Et** (çalışan işte **Durdur**): Başarılı, Deneme Limiti Doldu, İptal Edildi dışındaki her durumda (`JobOperationsService.cs` › `CancelAsync`).

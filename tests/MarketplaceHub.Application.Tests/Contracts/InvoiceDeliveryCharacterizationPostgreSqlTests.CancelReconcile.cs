@@ -123,7 +123,8 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         return w;
     }
 
-    // A status that cannot be read, or says anything but cancelled, changes nothing: the request decides, whatever the invoice's status.
+    // A status that cannot be read, or says anything but cancelled, changes nothing: the request decides. It is sent only while the
+    // owner's request stands (16 Dec 2026): a completed invoice, or one in review for another reason, is read and nothing more.
     private async Task<World> CancelOtherStatuses()
     {
         var w = await World.CreateAsync(fixture, "TRENDYOL", [
