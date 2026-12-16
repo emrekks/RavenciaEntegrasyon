@@ -179,6 +179,8 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.True((await RunOnceAsync(seed, marketplace, dispatch.Id, "follow-up-dispatch")).Succeeded);
         var send = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => !before.Contains(x.Id));
         Assert.Equal(PriceStockSendTriggers.Automatic, JsonSerializer.Deserialize<PriceInventoryJobPayload>(send.PayloadJson)!.Trigger);
+        // The send keeps the place of the dispatch that made it.
+        Assert.Equal(dispatch.Priority, send.Priority);
         Assert.Equal(JobCompletionKind.Retry, (await RunOnceAsync(seed, marketplace, send.Id, "follow-up-submit")).Kind);
         marketplace.Release(marketplace.Operations.Count);
         Assert.True((await RunOnceAsync(seed, marketplace, send.Id, "follow-up-poll")).Succeeded);
@@ -217,6 +219,8 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         var dispatch = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.StockProjectionDispatch));
         Assert.Equal(StockProjectionOutboxPolicy.SupersededDedupKey(seed.Run.Connection.Id, seed.VariantId, j1), dispatch.JobDedupKey);
         Assert.Equal(StockProjectionOutboxPolicy.SupersededSourceEvent(j1), JsonDocument.Parse(dispatch.PayloadJson).RootElement.GetProperty("sourceEventId").GetString());
+        // The marketplace may hold 5 while the panel has 4: a decrease, ahead of the queue (owner, 16 Dec 2026).
+        Assert.Equal(JobPriorityPolicy.Realtime, dispatch.Priority);
 
         // The same answer read again (a retried poll) queues nothing more.
         await RunOnceAsync(seed, marketplace, j1, "j1-poll-again");
@@ -228,6 +232,68 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal((2L, 4m), (settled.LastStockProjectionVersion, settled.LastSentQuantity));
         // The follow-up's own answer was current: no further dispatch.
         Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.StockProjectionDispatch));
+    }
+
+    // The follow-up of a late answer goes ahead of the queue only when it lowers what the marketplace may hold: more stock
+    // than the answer carried, or a price alone, waits as any other change. Pazarama records its answers on a path of its own.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL", "more-stock")]
+    [InlineData("TRENDYOL", "price-only")]
+    [InlineData("PAZARAMA", "more-stock")]
+    [InlineData("PAZARAMA", "price-only")]
+    public async Task AFollowUpThatCarriesMoreStockOrOnlyThePrice_WaitsInTheQueue(string platform, string change)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync(platform);
+        var marketplace = new Marketplace(platform);
+        var j1 = await QueueManualSendAsync(seed);
+        Assert.Equal(JobCompletionKind.Retry, (await RunOnceAsync(seed, marketplace, j1, "j1-submit")).Kind);
+        if (change == "more-stock") await SetStockAsync(seed, 6m, 2);
+        else
+        {
+            await using var db = fixture.CreateContext();
+            await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SalePrice, 110m).SetProperty(x => x.PriceVersion, 2L));
+        }
+        var j2 = await QueueManualSendAsync(seed);
+        Assert.Equal(JobCompletionKind.Retry, (await RunOnceAsync(seed, marketplace, j2, "j2-submit")).Kind);
+        marketplace.Release(2);
+        Assert.True((await RunOnceAsync(seed, marketplace, j2, "j2-poll")).Succeeded);
+        marketplace.Release(1);
+        Assert.True((await RunOnceAsync(seed, marketplace, j1, "j1-poll")).Succeeded);
+
+        var dispatch = Assert.Single(await FollowUpsAsync(seed));
+        Assert.Equal(JobPriorityPolicy.Writes, dispatch.Priority);
+        var sent = await RunFollowUpAsync(seed, marketplace, dispatch);
+        Assert.Equal(change == "more-stock" ? (6m, 120m) : (5m, 110m), (sent.Quantity, sent.SalePrice));
+    }
+
+    // The follow-up's values already wait in the queue behind the price edits (another change's dispatch queued them after the
+    // late answer): that job absorbs the follow-up, as before, and takes its place ahead of the queue.
+    [PostgreSqlFact]
+    public async Task AWaitingSendThatAbsorbsADecreasesFollowUp_IsRaised()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync("PAZARAMA");
+        var marketplace = new Marketplace("PAZARAMA");
+        var j1 = await QueueManualSendAsync(seed);
+        await RunOnceAsync(seed, marketplace, j1, "j1-submit");
+        await SetStockAsync(seed, 4m, 2);
+        var j2 = await QueueManualSendAsync(seed);
+        await RunOnceAsync(seed, marketplace, j2, "j2-submit");
+        marketplace.Release(2);
+        Assert.True((await RunOnceAsync(seed, marketplace, j2, "j2-poll")).Succeeded);
+        marketplace.Release(1);
+        Assert.True((await RunOnceAsync(seed, marketplace, j1, "j1-poll")).Succeeded);
+        var followUp = Assert.Single(await FollowUpsAsync(seed));
+
+        var before = (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Select(x => x.Id).ToHashSet();
+        await RunDispatchAsync(seed, marketplace, "another-change");
+        var waiting = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => !before.Contains(x.Id));
+        Assert.Equal((4m, JobPriorityPolicy.Writes), (Assert.Single(Lines(waiting)).Quantity, waiting.Priority));
+
+        Assert.True((await RunOnceAsync(seed, marketplace, followUp.Id, "follow-up-dispatch")).Succeeded);
+        var absorbed = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => !before.Contains(x.Id));
+        Assert.Equal((waiting.Id, JobStatus.Pending, JobPriorityPolicy.Realtime), (absorbed.Id, absorbed.Status, absorbed.Priority));
     }
 
     // Trendyol confirmed 4 (projection 1); a cancellation makes it 5 and that send waits for its answer; an order makes it 4
