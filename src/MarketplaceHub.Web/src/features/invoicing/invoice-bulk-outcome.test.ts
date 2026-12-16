@@ -28,7 +28,8 @@ describe('the open invoices of an answer', () => {
 
   it('names each one that may be cut or is tried again', () => {
     const open = 'Fatura kesilmiş olabilir; sonucu henüz bilinmiyor ve kontrol ediliyor. Kontrol bitmeden yeniden kesilmez.'
-    expect(texts([item('1', 'UNKNOWN_RESULT', { message: open }), item('2', 'UNKNOWN_RESULT', { message: open }), item('3', 'QUEUED', { errorCode: 'EFATURAM_RATE_LIMITED', message: 'Kota dolu. Fatura henüz kesilmedi; otomatik olarak yeniden denenecek.' })])).toEqual([
+    expect(texts([item('1', 'UNKNOWN_RESULT', { message: open }), item('2', 'UNKNOWN_RESULT', { message: open }),
+      item('3', 'QUEUED', { errorCode: 'EFATURAM_RATE_LIMITED', message: 'Kota dolu. Fatura henüz kesilmedi; otomatik olarak yeniden denenecek.' })])).toEqual([
       '#1 nolu siparişin faturası kesilmiş olabilir; sonucu henüz bilinmiyor ve kontrol ediliyor. Kontrol bitmeden yeniden kesilmez.',
       '#2 nolu siparişin faturası kesilmiş olabilir; sonucu henüz bilinmiyor ve kontrol ediliyor. Kontrol bitmeden yeniden kesilmez.',
       '#3 nolu sipariş: Kota dolu. Fatura henüz kesilmedi; otomatik olarak yeniden denenecek.'

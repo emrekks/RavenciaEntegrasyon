@@ -200,9 +200,8 @@ const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, 
 /**
  * The history newest first, each kind cut at its own 20. A kind over its limit gives up its oldest read entries first and
  * only then its oldest unread ones, so an entry nobody has seen is not dropped while a read one stays.
- */
+ * The job alerts of stopped invoices (one per invoice, JobFailureAlertPolicy.InvoiceKeyPart) are a kind of their own: they push no other job's out. */
 export function capNotificationHistory(history: AppNotification[]) {
-  // The job alerts of stopped invoices (JobFailureAlertPolicy.InvoiceKeyPart) are one per invoice: a kind of their own, so they push no other job's out.
   const kindOf = (notification: AppNotification) => /^job-alert:\d{8}:invoice:/u.test(notification.id) ? 'job-alert-invoice' : serverNoticePrefixes.find(prefix => notification.id.startsWith(prefix)) ?? ''
   const byKind = new Map<string, AppNotification[]>()
   for (const notification of history) byKind.set(kindOf(notification), [...(byKind.get(kindOf(notification)) ?? []), notification])

@@ -134,9 +134,11 @@ describe('InvoiceWorkspacePreviewModal', () => {
   // at E-Faturam, of one whose outcome was open and of one long cut that only waited for its delivery.
   it.each([
     ['queued', { status: 'QUEUED', message: 'Fatura sağlayıcıya güvenli kuyruğa alındı.' }, 'info', 'nolu siparişin faturası sıraya alındı; arka planda kesilecek. İlerlemeyi İşlem Takibi’nde görebilirsiniz.'],
-    ['tried again later', { status: 'QUEUED', errorCode: 'INLINE_EXECUTION_FAILED', message: 'Geçici bir sunucu hatası oluştu. Fatura henüz gönderilmedi; otomatik olarak yeniden denenecek.' }, 'pending', 'nolu sipariş: Geçici bir sunucu hatası oluştu. Fatura henüz gönderilmedi; otomatik olarak yeniden denenecek.'],
+    ['tried again later', { status: 'QUEUED', errorCode: 'INLINE_EXECUTION_FAILED', message: 'Geçici bir sunucu hatası oluştu. Fatura henüz gönderilmedi; otomatik olarak yeniden denenecek.' }, 'pending',
+      'nolu sipariş: Geçici bir sunucu hatası oluştu. Fatura henüz gönderilmedi; otomatik olarak yeniden denenecek.'],
     ['at E-Faturam', { status: 'SUBMITTED', message: "Fatura E-Faturam'a gönderildi (GIB2026000000001); sonucu bekleniyor." }, 'pending', "nolu siparişin faturası E-Faturam'a gönderildi (GIB2026000000001); sonucu bekleniyor."],
-    ['being checked', { status: 'UNKNOWN_RESULT', errorCode: 'EFATURAM_REMOTE_TIMEOUT', message: 'Fatura kesilmiş olabilir; sonucu henüz bilinmiyor ve kontrol ediliyor. Kontrol bitmeden yeniden kesilmez.' }, 'pending', 'nolu siparişin faturası kesilmiş olabilir; sonucu henüz bilinmiyor ve kontrol ediliyor. Kontrol bitmeden yeniden kesilmez.'],
+    ['being checked', { status: 'UNKNOWN_RESULT', errorCode: 'EFATURAM_REMOTE_TIMEOUT', message: 'Fatura kesilmiş olabilir; sonucu henüz bilinmiyor ve kontrol ediliyor. Kontrol bitmeden yeniden kesilmez.' }, 'pending',
+      'nolu siparişin faturası kesilmiş olabilir; sonucu henüz bilinmiyor ve kontrol ediliyor. Kontrol bitmeden yeniden kesilmez.'],
     ['only to be delivered', { status: 'QUEUED', action: 'DELIVERY_ONLY', message: 'Mali fatura mevcut. Yalnızca pazaryeri iletimi kuyruğa alındı.' }, 'info', 'nolu siparişin faturası zaten kesilmiş; pazaryerine iletimi sıraya alındı.']
   ])('says the true thing of an invoice that is %s', async (_state, answer, kind, text) => {
     confirmAnswer.value = { items: [{ packageId: 'pkg-1', invoiceId: 'inv-1', jobId: 'job-1', action: 'CREATE_AND_SUBMIT', errorCode: null, ...answer }] }
