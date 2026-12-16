@@ -15,6 +15,8 @@ export const PHONE_MAX_WIDTH = 768
 export const TOUCH_TARGET = 44
 /** From this viewport width up a scroller (overflow-x auto or scroll: a table wrapper) must not scroll sideways: the owner's rule is that tables are wide enough for their content while there is room (1262 px = a laptop with the menu open; narrower desktops may still scroll inside their card). */
 export const WRAP_CHECK_MIN_WIDTH = 1262
+/** Ürünler fits from a later width (owner, 16 Dec 2026: "Ürünler sayfasını cok daraltmayalım sağ sola kaymasına izin verelim"); below it productsTableCheck (layout-scenarios.mjs) holds how far its table may scroll. */
+export const WRAP_CHECK_OWN_WIDTHS = [['main .rr-products .rr-tblwrap', 1434]]
 export const RADII = [7, 12, 14]
 export const CHECKBOX_SIZE = 16
 
@@ -76,7 +78,7 @@ export const selectors = {
 /** Everything auditLayout() needs, as plain data (it runs inside the page). */
 export function auditConfig({ scope = null, expect = [], equalRows = [], allow = [] } = {}) {
   return {
-    tol: TOLERANCE, wrapMin: WRAP_CHECK_MIN_WIDTH, controlHeight: CONTROL_HEIGHT, phoneMax: PHONE_MAX_WIDTH, touch: TOUCH_TARGET, radii: RADII,
+    tol: TOLERANCE, wrapMin: WRAP_CHECK_MIN_WIDTH, wrapOwn: WRAP_CHECK_OWN_WIDTHS, controlHeight: CONTROL_HEIGHT, phoneMax: PHONE_MAX_WIDTH, touch: TOUCH_TARGET, radii: RADII,
     checkbox: CHECKBOX_SIZE, ...selectors, scope, expect, equalRows, allow,
   }
 }
@@ -182,6 +184,7 @@ export function auditLayout(cfg) {
     if (innerWidth >= cfg.wrapMin) {
       for (const el of all) {
         if (roots.includes(el) || !/(auto|scroll)/.test(css(el).overflowX) || el.scrollWidth <= el.clientWidth + tol) continue
+        if (cfg.wrapOwn.some(([selector, from]) => innerWidth < from && el.matches(selector))) continue
         add('K1', el, `${describe(el).split(' ')[0]} (kaydırma kutusu) yana kayıyor: scrollWidth ${el.scrollWidth} > ${el.clientWidth} px, ${innerWidth} px genişlikte`)
       }
     }
