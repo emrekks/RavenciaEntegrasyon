@@ -574,18 +574,11 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
     }
 
     // Queues the read of the UUID an uncertain attempt sent (InvoiceReconcile settles it by a status read, never by
-    // sending again). Queueing it never stands in the way of recording the uncertainty itself.
+    // sending again). Only this job reads that UUID: the panel asks for a status by the provider's reference.
     private async Task QueueUncertainSubmissionRead(Guid tenantId, Guid connectionId, Guid invoiceId, InvoiceSubmissionAttempt attempt, string correlationId)
     {
         if (InvoiceProviderIdentityPolicy.UuidToRead(attempt.ExternalReference) is null) return;
-        try
-        {
-            await followUpJobs.EnqueueAutomaticJob(tenantId, connectionId, invoiceId, InvoicingJobTypes.InvoiceReconcile, $"after-uncertain:{attempt.AttemptNumber}", correlationId, CancellationToken.None);
-        }
-        catch (Exception exception) when (exception is System.Data.Common.DbException or InvalidOperationException or TimeoutException)
-        {
-            // The invoice stays UnknownResult; the operator still sees it and nothing is sent.
-        }
+        await QueueStatusRead(tenantId, connectionId, invoiceId, $"after-uncertain:{attempt.AttemptNumber}", correlationId);
     }
 
     // A provider reference other than the UUID sent: a lasting warning on the provider connection (scan D-2). After a

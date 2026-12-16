@@ -486,9 +486,9 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         return w;
     }
 
-    // A read that fails after the request left stands in no one's way: the status read of an issued (or named) invoice is queued without
-    // its lookups, in the save of what the provider answered (16 Dec 2026; before, the failure left the job and the next run found the
-    // attempt open), and the connection's warning waits for the next answer.
+    // A read that fails after the request left stands in no one's way: the status read of an issued, named or uncertain invoice is queued
+    // without its lookups, in the save of what the provider answered (16 Dec 2026; before, the failure left the job and the next run
+    // found the attempt open, or dropped the read of a lost answer), and the connection's warning waits for the next answer.
     private async Task<World> SubmitFailingLookups()
     {
         const string jobs = "integration.jobs", issues = "ops.operational_issues";
