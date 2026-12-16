@@ -91,6 +91,9 @@ const api = vi.hoisted(() => {
     maxInFlight: 0,
     // Hepsiburada has no mapping of the panel category until the card's "Kategori Eşle" saves one.
     hbMapped: false,
+    // The attribute list the mapping save queued is not stored yet for this many reads (422 REFERENCE_SNAPSHOT_UNAVAILABLE).
+    listUnavailableReads: 0,
+    attributeListReads: 0,
     // The store's Renk (20) is mapped to the panel Renk, but "Kırmızı" has no value mapping: an optional warning.
     withWarnings: false,
     categoryPuts: [] as Array<{ path: string; body: Record<string, unknown> }>,
@@ -125,6 +128,10 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.startsWith('/reference-data/categories?')) return { snapshotId: 's1', items: [{ externalId: '411', name: 'Elbise', path: 'Giyim > Elbise', isActive: true, isLeaf: true }] }
     if (api.withWarnings && path.startsWith('/reference-data/categories/411/attribute-values?')) return { 20: { snapshotId: 'v1', items: [{ externalId: '301', isActive: true }] } }
     if (api.withWarnings && path.startsWith('/mappings/attribute-values/batch?')) return { 20: [] }
+    if (path.startsWith('/reference-data/categories/') && path.includes('/attributes?')) {
+      api.attributeListReads++
+      if (api.listUnavailableReads > 0) { api.listUnavailableReads--; throw new original.ApiRequestError('Liste yok', 422, 'REFERENCE_SNAPSHOT_UNAVAILABLE') }
+    }
     if (path.includes('/attributes?')) return path.startsWith('/reference-data')
       ? { snapshotId: 'a1', items: api.withWarnings ? [{ externalId: '20', name: 'Renk Tonu', isActive: true, isRequired: false }] : [] }
       : api.withWarnings ? [{ localId: 'a-renk', externalId: '20', snapshotId: 'a1', status: 'VERIFIED' }] : []
@@ -155,7 +162,7 @@ beforeEach(() => {
   container = document.createElement('main')
   document.body.append(container)
   root = createRoot(container)
-  api.gate = null; api.posts = []; api.inFlight = 0; api.maxInFlight = 0; api.hbMapped = false; api.categoryPuts = []; api.withWarnings = false; api.capabilities = []; api.capabilityReads = 0
+  api.gate = null; api.posts = []; api.inFlight = 0; api.maxInFlight = 0; api.hbMapped = false; api.categoryPuts = []; api.withWarnings = false; api.capabilities = []; api.capabilityReads = 0; api.listUnavailableReads = 0; api.attributeListReads = 0
 })
 
 afterEach(() => {
@@ -235,6 +242,37 @@ describe('BulkPublishDialog readiness', () => {
       running--
     }, () => false)
     expect(most).toBe(6)
+  })
+
+  it('right after a category mapping save, a list still being fetched is waited for (a calm line, not selectable, rechecked by itself) and then the real result shows', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const hepsiburada = testConnection({ id: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', externalStoreId: 'hb-1', status: 'ACTIVE', externalWritesEnabled: true })
+      await render(['p7'], [hepsiburada])
+      await settle()
+      api.listUnavailableReads = 2
+      await act(async () => { card().querySelector<HTMLButtonElement>('.publish-issue-trigger')!.click() })
+      await settle(2)
+      await act(async () => { document.querySelector<HTMLButtonElement>('.category-mapping-dialog .vp-trigger')!.click() })
+      await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.vp-list [role="option"]')].find(option => option.textContent === 'Giyim > Elbise')!.click() })
+      await act(async () => { button('Eşlemeyi Kaydet').click() })
+      await settle()
+      expect(card().querySelector('.publish-issue-required .publish-issue-chip')?.getAttribute('aria-label')).toContain('Hepsiburada kategori özellikleri alınıyor…')
+      expect(card().textContent).not.toContain('alınamadı')
+      expect(cardButton().disabled).toBe(true)
+      expect(api.attributeListReads).toBe(1)
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+      await settle()
+      expect(api.attributeListReads).toBe(2)
+      expect(card().querySelector('.publish-issue-required .publish-issue-chip')?.getAttribute('aria-label')).toContain('kategori özellikleri alınıyor')
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+      await settle()
+      expect(api.attributeListReads).toBe(3)
+      expect(card().querySelector('.publish-issue-trigger')).toBeNull()
+      expect(cardButton().disabled).toBe(false)
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+      expect(api.attributeListReads).toBe(3)
+    } finally { vi.useRealTimers() }
   })
 
   it('says the category is not mapped on Hepsiburada and maps it from the card', async () => {
