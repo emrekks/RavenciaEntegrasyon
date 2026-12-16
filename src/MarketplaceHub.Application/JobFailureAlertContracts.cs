@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using MarketplaceHub.Domain;
 
 namespace MarketplaceHub.Application;
 
@@ -24,6 +25,18 @@ public static class JobFailureAlertPolicy
 
     // The jobs whose alert is one per invoice: whether a fiscal invoice was cut waits on each of them (16 Dec 2026).
     public static readonly IReadOnlyList<string> PerInvoiceJobTypes = [InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile];
+
+    /// <summary>
+    /// Whether an invoice job in review (PerInvoiceJobTypes) still asks the owner something: "incelemenizi bekliyor" is false of a submission
+    /// whose invoice has its answer by now (17 Dec 2026). What the answer itself asks is the invoice's own notice (InvoiceProblemNoticePolicy).
+    /// - A submission asks what became of its request: while the invoice is Submitting or its result is unknown.
+    /// - A status read asks for the read it could not make: also while a sent invoice, or a cancellation, waits for it.
+    /// - An invoice issued while its record moved on (StateChangedCode) has no other notice, whatever its status.
+    /// </summary>
+    public static bool ReviewStands(string jobType, string? errorCode, InvoiceStatus invoiceStatus) =>
+        errorCode?.Trim() == InvoiceSubmissionOutcomePolicy.StateChangedCode
+        || invoiceStatus is InvoiceStatus.Submitting or InvoiceStatus.UnknownResult
+        || jobType == InvoicingJobTypes.InvoiceReconcile && invoiceStatus is (InvoiceStatus.Submitted or InvoiceStatus.CancellationPending);
 
     // Short enough for the bell's 120-character id: the day and a digest of what makes the alert one. invoiceId: of a job of
     // PerInvoiceJobTypes only; without it the key is the one every other job has.

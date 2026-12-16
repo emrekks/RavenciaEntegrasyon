@@ -145,7 +145,7 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
             // status read that stopped does not unmake the invoice, and a lost answer is not "could not be created".
             if (IsIssued(invoice.Status, invoice.ExternalReference) || invoice.Status is InvoiceStatus.Submitted or InvoiceStatus.UnknownResult)
                 return Describe(invoice.Status, invoice.LastErrorCode, invoice.InvoiceNumber, invoice.ExternalReference);
-            if (failure?.ErrorCode == InvoiceSubmissionJob.StateChangedCode)
+            if (failure?.ErrorCode == InvoiceSubmissionOutcomePolicy.StateChangedCode)
                 return new(DeliveryFailedStatus, "Fatura kesildi ama kaydı bu sırada başka bir işlemle değişti; Faturalar sayfasında inceleyin.", failure.ErrorCode);
             // Its request left and no answer is stored yet: the job's next run reads the invoice by its UUID. The last attempt says so, as it
             // does for that run (InvoiceSubmissionJob.SettleOpenAttempt). An UNKNOWN one is stored with UnknownResult (told above); on an invoice
@@ -195,7 +195,7 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
     // The fiscal request left, or may have, and no answer is stored. The job's next run, or the status read queued with the uncertainty,
     // settles it by itself; a job that stopped (a wrong state of its data) does not.
     private static InlineInvoiceOutcome OutcomeOpen(JobExecutionResult? failure) =>
-        failure is null || failure.Kind == JobCompletionKind.Retry || failure.ErrorCode == InvoiceSubmissionJob.OutcomeUnknownCode
+        failure is null || failure.Kind == JobCompletionKind.Retry || failure.ErrorCode == InvoiceSubmissionOutcomePolicy.OutcomeUnknownCode
             ? BeingChecked(failure?.ErrorCode)
             : new(UnknownResultStatus, "Fatura kesilmiş olabilir; sonucu henüz bilinmiyor. Yeniden kesmeden önce Faturalar sayfasından kontrol edin.", failure.ErrorCode);
 

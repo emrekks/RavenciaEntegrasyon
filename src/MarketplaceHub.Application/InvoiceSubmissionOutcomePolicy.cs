@@ -24,6 +24,12 @@ public static class InvoiceSubmissionOutcomePolicy
     // every other 409 stays an unknown outcome.
     public const string InsufficientCreditCode = "EFATURAM_INSUFFICIENT_CREDIT";
 
+    // A request whose answer was lost, or says nothing certain: the invoice is read by its UUID, never sent again.
+    public const string OutcomeUnknownCode = "INVOICE_SUBMISSION_OUTCOME_UNKNOWN";
+
+    // The provider issued the invoice while its record moved on: only the submission attempt keeps the provider's reference.
+    public const string StateChangedCode = "INVOICE_SUBMISSION_STATE_CHANGED";
+
     public static bool IsBeforeFiscalRequest(string? errorCode) => errorCode is SignInUnavailableCode;
 
     // A network, 5xx or conflict answer to the fiscal request itself may hide a created invoice, so the

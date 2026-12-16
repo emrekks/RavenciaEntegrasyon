@@ -1,4 +1,5 @@
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -149,6 +150,43 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             Assert.Equal((true, 0), (stop.IsCancellationRequested, provider.SubmitCalls));
             Assert.Equal(new InlineInvoiceOutcome("IN_PROGRESS", "Fatura işlemi sürüyor; sonuç birazdan güncellenecek."), outcome);
             await AssertUnsentAsync(seed, jobId, JobStatus.Leased);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // 17 Dec 2026 (review): a submission in review asks what became of its request. Once the invoice has its answer the question is gone, and
+    // "İş İnceleme Bekliyor" was false of it. It still rings while nothing answered it, when the panel lost hold of an issued invoice, and
+    // for a status read that stopped while the invoice still waits for what it would have read. The job's own record is not touched.
+    [PostgreSqlTheory]
+    [InlineData(InvoicingJobTypes.InvoiceSubmit, "INVOICE_SUBMISSION_OUTCOME_UNKNOWN", JobStatus.ManualReview, InvoiceStatus.Submitting, true)]
+    [InlineData(InvoicingJobTypes.InvoiceSubmit, "INVOICE_SUBMISSION_OUTCOME_UNKNOWN", JobStatus.ManualReview, InvoiceStatus.UnknownResult, true)]
+    [InlineData(InvoicingJobTypes.InvoiceSubmit, "INVOICE_SUBMISSION_OUTCOME_UNKNOWN", JobStatus.ManualReview, InvoiceStatus.Submitted, false)]
+    [InlineData(InvoicingJobTypes.InvoiceSubmit, "INVOICE_SUBMISSION_OUTCOME_UNKNOWN", JobStatus.ManualReview, InvoiceStatus.Completed, false)]
+    [InlineData(InvoicingJobTypes.InvoiceSubmit, "INVOICE_SUBMISSION_OUTCOME_UNKNOWN", JobStatus.ManualReview, InvoiceStatus.Rejected, false)]
+    [InlineData(InvoicingJobTypes.InvoiceSubmit, "INVOICE_SUBMISSION_STATE_CHANGED", JobStatus.ManualReview, InvoiceStatus.CancelledLocal, true)]
+    [InlineData(InvoicingJobTypes.InvoiceSubmit, "TRANSIENT_EXECUTION_FAILURE", JobStatus.Dead, InvoiceStatus.Submitted, true)]
+    [InlineData(InvoicingJobTypes.InvoiceReconcile, "EFATURAM_RESPONSE_INVALID", JobStatus.ManualReview, InvoiceStatus.Submitted, true)]
+    [InlineData(InvoicingJobTypes.InvoiceReconcile, "EFATURAM_RESPONSE_INVALID", JobStatus.ManualReview, InvoiceStatus.CancellationPending, true)]
+    [InlineData(InvoicingJobTypes.InvoiceReconcile, "EFATURAM_RESPONSE_INVALID", JobStatus.ManualReview, InvoiceStatus.Accepted, false)]
+    public async Task AnInvoiceJobInReview_RingsOnlyWhileItsQuestionStands(string jobType, string code, JobStatus jobStatus, InvoiceStatus invoiceStatus, bool rings)
+    {
+        var seed = NewSeed($"review-{invoiceStatus.ToString().ToLowerInvariant()[..8]}", invoiceStatus);
+        var now = DateTimeOffset.UtcNow;
+        var jobId = Guid.Empty;
+        await SeedAsync(seed, db =>
+        {
+            var job = JobEnqueuer.Add(db, new IntegrationJobRequest(seed.Tenant.Id, seed.Provider.Id, jobType, InvoicePayload(seed), $"review:{seed.Invoice.Id}", "review", now.AddMinutes(-5)));
+            (jobId, job.Status, job.LastErrorCode, job.LastErrorSummary, job.CompletedAt) = (job.Id, jobStatus, code, "Deneme özeti", now.AddMinutes(-1));
+        });
+        try
+        {
+            await using var db = fixture.CreateContext();
+            await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromHours(1), CancellationToken.None);
+            Assert.Equal(rings, await db.PanelNotifications.AnyAsync(item => item.TenantId == seed.Tenant.Id && item.Href == JobFailureAlertPolicy.Href(jobId)));
+            Assert.Equal((jobStatus, code), await db.IntegrationJobs.AsNoTracking().Where(item => item.Id == jobId).Select(item => new ValueTuple<JobStatus, string?>(item.Status, item.LastErrorCode)).SingleAsync());
         }
         finally
         {
