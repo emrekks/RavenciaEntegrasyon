@@ -19,8 +19,17 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
 
     private static readonly TimeSpan[] SubmissionSuccessSaveDelays = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8)];
 
+    // A request whose answer was lost, or says nothing certain: the invoice is read by its UUID, never sent again.
+    internal const string OutcomeUnknownCode = "INVOICE_SUBMISSION_OUTCOME_UNKNOWN";
+    // The provider issued the invoice while its record moved on: only the attempt keeps the provider's reference (SaveSubmissionSuccess).
+    internal const string StateChangedCode = "INVOICE_SUBMISSION_STATE_CHANGED";
+
     // The note a run ended with, as in InvoicingJobProcessor; reset at the start of every RunAsync.
     private JobExecutionResult? finished;
+
+    // The invoice of the last run while it is certain that nothing of it left: no earlier request is open and the run has not made its own.
+    // It changes nothing; the request that runs the job says it when the database can no longer be read (InvoiceInlineRunner).
+    internal Guid? NotSentInvoiceId { get; private set; }
 
     // One run of the job: what its method answered, with the note it ended with, which the processor (or the stage probe) takes over.
     internal async Task<InvoiceDeliveryRun> RunAsync(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken, bool isStageCapabilityProbe = false)
@@ -48,6 +57,7 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
                 ? Finished(InvoiceRunFences.AlreadySubmittedCode, InvoiceRunFences.AlreadySubmittedSummary) : throw new JobProcessingException(InvoiceRunFences.StateMismatch());
         var run = new SubmissionRun { TenantId = tenantId, ConnectionId = connectionId, CorrelationId = correlationId, IsStageCapabilityProbe = isStageCapabilityProbe, Invoice = invoice };
         await SettleOpenAttempt(run, cancellationToken);
+        NotSentInvoiceId = invoice.Id;
         await ReadOrder(run, cancellationToken);
         await StopWhenInvoicingIsOff(run, cancellationToken);
         using var frozenReceiver = await ReadDraft(run, cancellationToken);
@@ -77,14 +87,14 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
             var uncertainNow = timeProvider.GetUtcNow();
             var staleAttempt = await db.InvoiceSubmissionAttempts.SingleAsync(x => x.TenantId == tenantId && x.Id == previousAttempt.Id, cancellationToken);
             staleAttempt.Outcome = "UNKNOWN";
-            staleAttempt.ErrorCode = "INVOICE_SUBMISSION_OUTCOME_UNKNOWN";
+            staleAttempt.ErrorCode = OutcomeUnknownCode;
             staleAttempt.CompletedAt = uncertainNow;
             InvoiceStatusTransition.Move(invoice, InvoiceStatus.UnknownResult, staleAttempt.ErrorCode);
             invoice.UpdatedAt = uncertainNow;
             invoice.BumpVersion();
             await QueueUncertainSubmissionRead(tenantId, connectionId, invoice.Id, staleAttempt, correlationId);
             await db.SaveChangesAsync(cancellationToken);
-            throw new JobProcessingException(JobExecutionResult.ManualReview("INVOICE_SUBMISSION_OUTCOME_UNKNOWN", "Önceki mali gönderim yanıtı alınmadan kesildi. Sağlayıcıdan kesin yokluk doğrulanmadan yeni mali gönderim yapılmadı."));
+            throw new JobProcessingException(JobExecutionResult.ManualReview(OutcomeUnknownCode, "Önceki mali gönderim yanıtı alınmadan kesildi. Sağlayıcıdan kesin yokluk doğrulanmadan yeni mali gönderim yapılmadı."));
         }
     }
 
@@ -388,6 +398,7 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
         var (canonical, hash) = (run.Canonical, run.RequestHash);
         var context = Context(tenantId, connectionId, correlationId, invoice.IdempotencyKey) with { IsStageCapabilityProbe = isStageCapabilityProbe };
 
+        NotSentInvoiceId = null;
         AdapterResult<InvoiceSubmissionResult> result;
         try
         {
@@ -398,14 +409,14 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
             MarkSubmissionUnknown(invoice, attempt, "INVOICE_SUBMISSION_CANCELLED");
             await QueueUncertainSubmissionRead(tenantId, connectionId, invoice.Id, attempt, correlationId);
             await db.SaveChangesAsync(CancellationToken.None);
-            throw new JobProcessingException(JobExecutionResult.ManualReview("INVOICE_SUBMISSION_OUTCOME_UNKNOWN", "Mali fatura isteği sırasında bağlantı kesildi. Dış sonuç doğrulanmadan yeniden gönderilmedi."));
+            throw new JobProcessingException(JobExecutionResult.ManualReview(OutcomeUnknownCode, "Mali fatura isteği sırasında bağlantı kesildi. Dış sonuç doğrulanmadan yeniden gönderilmedi."));
         }
         catch (Exception)
         {
             MarkSubmissionUnknown(invoice, attempt, "INVOICE_SUBMISSION_TRANSPORT_UNKNOWN");
             await QueueUncertainSubmissionRead(tenantId, connectionId, invoice.Id, attempt, correlationId);
             await db.SaveChangesAsync(CancellationToken.None);
-            throw new JobProcessingException(JobExecutionResult.ManualReview("INVOICE_SUBMISSION_OUTCOME_UNKNOWN", "Mali sağlayıcı isteğinin sonucu kesinleşmedi. Dış sonuç doğrulanmadan yeniden gönderilmedi."));
+            throw new JobProcessingException(JobExecutionResult.ManualReview(OutcomeUnknownCode, "Mali sağlayıcı isteğinin sonucu kesinleşmedi. Dış sonuç doğrulanmadan yeniden gönderilmedi."));
         }
         return result;
     }
@@ -429,7 +440,7 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
             var saved = await SaveSubmissionSuccess(tenantId, connectionId, invoice, result.Value, started, correlationId);
             await RecordUuidMismatchAsync(tenantId, connectionId, invoice.InvoiceNumber, providerUuid, result.Value.ExternalReference);
             if (!saved)
-                throw new JobProcessingException(JobExecutionResult.ManualReview("INVOICE_SUBMISSION_STATE_CHANGED",
+                throw new JobProcessingException(JobExecutionResult.ManualReview(StateChangedCode,
                     "Sağlayıcı faturayı oluşturdu ancak fatura kaydı bu sırada başka bir işlemle değişti. Sağlayıcı referansı gönderim denemesinde saklandı; fatura incelenmeli.", result.Value.RemoteRequestId));
             return true;
         }
@@ -455,7 +466,7 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
                 else
                     await QueueUncertainSubmissionRead(tenantId, connectionId, invoice.Id, attempt, correlationId);
                 await db.SaveChangesAsync(CancellationToken.None);
-                throw new JobProcessingException(JobExecutionResult.ManualReview("INVOICE_SUBMISSION_OUTCOME_UNKNOWN",
+                throw new JobProcessingException(JobExecutionResult.ManualReview(OutcomeUnknownCode,
                     "Sağlayıcı yanıtı mali faturanın oluşup oluşmadığını kesinleştirmedi. Aynı fatura yeniden gönderilmedi.", error.RemoteRequestId));
             }
             attempt.Outcome = "FAILED";

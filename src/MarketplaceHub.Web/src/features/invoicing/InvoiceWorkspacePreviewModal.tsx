@@ -9,7 +9,7 @@ import { formatPackageLabel } from '../../shared/package-label'
 import { newIdempotencyKey } from '../../shared/idempotency'
 import { invoiceSendDeniedReason, useCanSendInvoices } from '../../shared/hooks/useCanSendInvoices'
 import { notificationError, notificationLinks, type NotificationContext } from '../../shared/notifications'
-import { bulkInvoiceNotice, followPendingInvoices, invoiceReadState, jobReadState, type BulkInvoiceFollow, type BulkInvoiceRead } from './invoice-bulk-outcome'
+import { bulkInvoiceNotice, confirmOutcomeUnknown, followPendingInvoices, invoiceReadState, jobReadState, type BulkInvoiceFollow, type BulkInvoiceRead } from './invoice-bulk-outcome'
 import { hasInvoiceFailureReason, invoiceFailureReason } from './invoice-failure-reasons'
 import { invoicePreviewSummary } from './invoice-preview-summary'
 import { invoiceEnvironmentLabel, invoiceTypeLabel, taxpayerStatusLabel } from './invoice-copy'
@@ -229,7 +229,10 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
       .catch(reason => {
         const failure = notificationError(reason, 'Bilinmeyen hata')
         const single = eligible.length === 1 ? eligible[0] : null
-        onNotice(`${single ? `${labels.get(single.packageId)} nolu siparişin faturası` : 'Faturalar'} oluşturulamadı: ${failure.message}`, 'error', { title: single ? 'Fatura Kesilemedi' : 'Faturalar Kesilemedi', operation: 'Fatura kesme', code: failure.code, platformCode: single?.platformCode, subject: single ? { kind: 'order', id: single.orderNumber, label: `#${single.orderNumber}`, href: notificationLinks.order(single.orderNumber) } : undefined })
+        const open = confirmOutcomeUnknown(reason)
+        const what = single ? `${labels.get(single.packageId)} nolu siparişin faturası` : 'Faturalar'
+        onNotice(open ? `${what} kesilmiş olabilir; sonucu henüz bilinmiyor. Yeniden kesmeden önce Faturalar sayfasından kontrol edin.` : `${what} oluşturulamadı: ${failure.message}`, open ? 'info' : 'error',
+          { title: open ? 'Fatura Sonucu Henüz Bilinmiyor' : single ? 'Fatura Kesilemedi' : 'Faturalar Kesilemedi', operation: 'Fatura kesme', code: failure.code, platformCode: single?.platformCode, subject: single ? { kind: 'order', id: single.orderNumber, label: `#${single.orderNumber}`, href: notificationLinks.order(single.orderNumber) } : undefined })
       })
       .finally(onComplete)
   }

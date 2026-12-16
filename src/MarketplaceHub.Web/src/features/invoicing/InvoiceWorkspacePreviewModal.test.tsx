@@ -129,4 +129,24 @@ describe('InvoiceWorkspacePreviewModal', () => {
     expect(notices[notices.length - 1]).toEqual(expected)
     expect(hubPollMock).not.toHaveBeenCalledWith('/invoices/inv-1')
   })
+
+  // 16 Dec 2026: a request without an answer may have cut the invoice; only a refusal the server wrote says it did not.
+  const mayBeCut = ['info', '#PTTEM-UTEST0001-181026 nolu siparişin faturası kesilmiş olabilir; sonucu henüz bilinmiyor. Yeniden kesmeden önce Faturalar sayfasından kontrol edin.']
+  it.each([
+    ['a server error', { status: 500 }, mayBeCut],
+    ['the server going away', { status: 503, code: 'INLINE_BUDGET_EXHAUSTED' }, mayBeCut],
+    ['no answer in time', { status: 0, code: 'CLIENT_TIMEOUT' }, mayBeCut],
+    ['a broken connection', {}, mayBeCut],
+    ['a repeat of a request still running', { status: 409, code: 'IDEMPOTENCY_IN_PROGRESS' }, mayBeCut],
+    ['a repeat of a request whose end is not known', { status: 409, code: 'IDEMPOTENCY_RESULT_UNKNOWN' }, mayBeCut],
+    ['a refusal', { status: 422, code: 'INVOICE_CONFIRM_ITEMS_INVALID' }, ['error', '#PTTEM-UTEST0001-181026 nolu siparişin faturası oluşturulamadı: Sunucunun cümlesi.']]
+  ])('never says "oluşturulamadı" of %s unless nothing was cut', async (_name, failure, expected) => {
+    const error = Object.assign(new Error('Sunucunun cümlesi.'), failure)
+    confirmAnswer.value = { then: (_done: unknown, fail: (reason: unknown) => void) => fail(error) }
+    const notices: Array<[string, string]> = []
+    await open('ADMINISTRATOR', (text, kind) => notices.push([kind, text]))
+    await act(async () => { confirmButton().click() })
+    await settleWhileBusy(busyClient, 1, 15)
+    expect(notices[notices.length - 1]).toEqual(expected)
+  })
 })

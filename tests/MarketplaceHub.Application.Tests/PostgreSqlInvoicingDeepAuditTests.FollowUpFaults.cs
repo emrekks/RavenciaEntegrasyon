@@ -72,7 +72,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     }
 
     // The database is away from the answer until the job is closed (all five tries of the save, some fifteen seconds): the request says
-    // "tried again", stores nothing half (an invoice Submitted without its status read would wait for someone to ask), and the worker's
+    // that the outcome is being checked, stores nothing half (an invoice Submitted without its status read would wait for someone to ask), and the worker's
     // next run settles the open attempt by a read of its UUID. Nothing is sent a second time.
     [PostgreSqlFact]
     public async Task ADatabaseAwayAfterTheRequestIssuedTheInvoice_IsTriedAgainByTheWorker_AndNeverSentAgain()
@@ -85,7 +85,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             var outcome = await InlineRunAsync(seed, jobId, provider, new FaultAfterSubmit(provider, "outage", Always));
 
             Assert.Equal(1, provider.SubmitCalls);
-            Assert.Equal("IN_PROGRESS", outcome.Status);
+            AssertBeingChecked(outcome);
             await AssertStoredAsync(seed, jobId, JobStatus.RetryScheduled, InvoiceStatus.Submitting, null, null, "STARTED");
 
             await WorkerRunAsync(seed, jobId, provider, null);

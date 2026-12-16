@@ -15,7 +15,7 @@ public sealed class InvoiceInlineRunnerTests(PostgreSqlTenantIsolationFixture fi
     {
         var unknown = InvoiceInlineRunner.Describe(InvoiceStatus.UnknownResult, "EFATURAM_TIMEOUT", null);
         Assert.Equal(InvoiceInlineRunner.UnknownResultStatus, unknown.Status);
-        Assert.StartsWith("Sonuç belirsiz", unknown.Message);
+        Assert.StartsWith("Fatura kesilmiş olabilir; sonucu henüz bilinmiyor", unknown.Message);
         Assert.Equal("EFATURAM_TIMEOUT", unknown.ErrorCode);
 
         var submitted = InvoiceInlineRunner.Describe(InvoiceStatus.Submitted, null, "GIB2026000000001");

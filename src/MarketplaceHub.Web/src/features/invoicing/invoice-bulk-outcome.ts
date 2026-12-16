@@ -9,6 +9,15 @@ export type BulkInvoiceState = 'done' | 'issued' | 'undelivered' | 'failed' | 'p
 export type BulkInvoiceFollow = { packageId: string; label: string; invoiceId: string | null; jobId: string | null }
 export type BulkInvoiceRead = { state: BulkInvoiceState; reason?: string }
 
+/**
+ * A "Fatura Kes" request that failed: whether an invoice may have been cut all the same. Only a refusal the server wrote (a 4xx)
+ * says that nothing was; no answer, a server error, or a repeat of a request whose end is not known leaves it open.
+ */
+export function confirmOutcomeUnknown(reason: unknown) {
+  const { status, code } = (reason ?? {}) as { status?: unknown; code?: unknown }
+  return typeof status !== 'number' || status < 400 || status >= 500 || code === 'IDEMPOTENCY_IN_PROGRESS' || code === 'IDEMPOTENCY_RESULT_UNKNOWN'
+}
+
 const failedStatuses = new Set(['FAILED', 'BLOCKED', 'VALIDATION_FAILED', 'PREVIEW_STALE', 'CONFLICT', 'REJECTED', 'MANUAL_REVIEW', 'CANCELLED', 'CANCELLED_LOCAL'])
 
 /**

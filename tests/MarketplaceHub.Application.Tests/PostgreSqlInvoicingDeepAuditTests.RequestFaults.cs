@@ -34,10 +34,10 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
                     stop.Token.ThrowIfCancellationRequested();
                 }
             };
-            await RequestRunAsync(seed, jobId, provider, hook, stop.Token);
+            var outcome = await RequestRunAsync(seed, jobId, provider, hook, stop.Token);
 
             Assert.True(stop.IsCancellationRequested);
-            Assert.Equal(0, provider.SubmitCalls);
+            Assert.Equal(("IN_PROGRESS", 0), (outcome.Status, provider.SubmitCalls));
             await AssertUnsentAsync(seed, jobId, JobStatus.RetryScheduled);
 
             await WorkerRunAsync(seed, jobId, provider, null);
@@ -81,7 +81,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
                     if (away) throw ConnectionLost();
                 }
             };
-            await RequestRunAsync(seed, jobId, provider, hook, stop.Token);
+            AssertBeingChecked(await RequestRunAsync(seed, jobId, provider, hook, stop.Token));
 
             Assert.Equal(("STARTED", 1), (whenItLeft, provider.SubmitCalls));
             await AssertStoredAsync(seed, jobId, JobStatus.RetryScheduled, InvoiceStatus.Submitting, null, null, "STARTED");
@@ -114,8 +114,9 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
                     return AdapterResult<InvoiceSubmissionResult>.Failure(new(AdapterErrorClass.Validation, "EFATURAM_REQUEST_REJECTED", "refused", 400, null, null));
                 }
             };
-            await RequestRunAsync(seed, jobId, provider, new CommandHook(), stop.Token);
+            var outcome = await RequestRunAsync(seed, jobId, provider, new CommandHook(), stop.Token);
 
+            Assert.Equal(new InlineInvoiceOutcome("FAILED", "refused", "EFATURAM_REQUEST_REJECTED"), outcome);
             await using var db = fixture.CreateContext();
             var attempt = await db.InvoiceSubmissionAttempts.AsNoTracking().SingleAsync(item => item.InvoiceId == seed.Invoice.Id);
             Assert.Equal(("FAILED", "EFATURAM_REQUEST_REJECTED"), (attempt.Outcome, attempt.ErrorCode));
@@ -203,7 +204,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             var outcome = await RequestRunAsync(seed, jobId, provider, committed ? new CommandHook { AfterCommit = LoseTheFirst } : new CommandHook { Before = command => LoseTheFirst(command.CommandText) }, CancellationToken.None);
 
             Assert.Equal((true, 1), (saves > 0, provider.SubmitCalls));
-            Assert.Null(outcome!.ErrorCode);
+            Assert.Null(outcome.ErrorCode);
             Assert.Contains(number, outcome.Message, StringComparison.Ordinal);
             await AssertStoredAsync(seed, jobId, JobStatus.Succeeded, InvoiceStatus.Submitted, uuid, number, "SUCCEEDED", "after-submit");
             await using var db = fixture.CreateContext();
@@ -253,13 +254,218 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             var provider = new StepProvider { OnSubmit = _ => Task.FromResult(AdapterResult<InvoiceSubmissionResult>.Failure(refusal)) };
             var outcome = await RequestRunAsync(seed, jobId, provider, new CommandHook(), CancellationToken.None);
 
-            Assert.Equal(("IN_PROGRESS", InvoiceSubmissionOutcomePolicy.SignInUnavailableCode, refusal.SafeMessage), (outcome!.Status, outcome.ErrorCode, outcome.Message));
+            Assert.Equal(("IN_PROGRESS", InvoiceSubmissionOutcomePolicy.SignInUnavailableCode, refusal.SafeMessage), (outcome.Status, outcome.ErrorCode, outcome.Message));
             Assert.Equal(2, outcome.Message.Split("eniden denenecek").Length);
         }
         finally
         {
             await DeleteTenantAsync(seed.Tenant.Id);
         }
+    }
+
+    // The database is away from the answer to the end of the request: the job cannot be closed and nothing can be read. The request used to
+    // fail and the panel said "oluşturulamadı" of an issued invoice. Now it says that the outcome is not known yet and is being checked; the
+    // job's lease runs out and the worker reads the invoice by its UUID, as before. One request to the provider.
+    [PostgreSqlFact]
+    public async Task ADatabaseAwayToTheEndOfTheRequest_SaysTheOutcomeIsBeingChecked_AndTheWorkerSettlesItAfterTheLease()
+    {
+        var (seed, jobId) = await SeedSubmitAsync("away-after");
+        try
+        {
+            var uuid = InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D");
+            var provider = IssuingProvider(uuid, NextInvoiceNumber());
+            var outcome = await RequestRunAsync(seed, jobId, provider, new CommandHook { Before = _ => { if (provider.SubmitCalls > 0) throw ConnectionLost(); } }, CancellationToken.None);
+
+            Assert.Equal(1, provider.SubmitCalls);
+            AssertBeingChecked(outcome);
+            await AssertStoredAsync(seed, jobId, JobStatus.Leased, InvoiceStatus.Submitting, null, null, "STARTED");
+
+            await LeaseRunsOutAsync();
+            await WorkerRunAsync(seed, jobId, provider, null);
+            Assert.Equal(1, provider.SubmitCalls);
+            await AssertStoredAsync(seed, jobId, JobStatus.ManualReview, InvoiceStatus.UnknownResult, null, null, "UNKNOWN", "after-uncertain:1");
+            await SettledByItsReadAsync(seed, uuid);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // The same, away before the request leaves: it surely did not leave, and the answer says that. The worker sends the invoice once.
+    [PostgreSqlFact]
+    public async Task ADatabaseAwayBeforeTheRequestToItsEnd_SaysItWasNotSent_AndTheWorkerSendsItOnce()
+    {
+        var (seed, jobId) = await SeedSubmitAsync("away-before");
+        try
+        {
+            var (uuid, number) = (InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D"), NextInvoiceNumber());
+            var provider = IssuingProvider(uuid, number);
+            var away = false;
+            var hook = new CommandHook
+            {
+                Before = command =>
+                {
+                    away |= command.CommandText.Contains("billing.invoice_lines", StringComparison.Ordinal);
+                    if (away) throw ConnectionLost();
+                }
+            };
+            var outcome = await RequestRunAsync(seed, jobId, provider, hook, CancellationToken.None);
+
+            Assert.Equal(0, provider.SubmitCalls);
+            Assert.Equal(new InlineInvoiceOutcome("IN_PROGRESS", "Geçici bir sunucu hatası oluştu. Fatura henüz gönderilmedi; otomatik olarak yeniden denenecek.", InlineJobRunner.FaultCode), outcome);
+            await AssertUnsentAsync(seed, jobId, JobStatus.Leased);
+
+            await LeaseRunsOutAsync();
+            await WorkerRunAsync(seed, jobId, provider, null);
+            Assert.Equal(1, provider.SubmitCalls);
+            await AssertStoredAsync(seed, jobId, JobStatus.Succeeded, InvoiceStatus.Submitted, uuid, number, "SUCCEEDED", "after-submit");
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // Away before this run could see whether an earlier request is still open: that is not "surely not sent".
+    [PostgreSqlFact]
+    public async Task ADatabaseAwayBeforeTheOpenAttemptIsRead_DoesNotClaimThatNothingWasSent()
+    {
+        var (seed, jobId) = await SeedSubmitAsync("away-open", extra: StartedAttempt);
+        try
+        {
+            var provider = IssuingProvider("never-sent", "never-sent");
+            var away = false;
+            var hook = new CommandHook
+            {
+                Before = command =>
+                {
+                    away |= command.CommandText.Contains("billing.invoice_submission_attempts", StringComparison.Ordinal);
+                    if (away) throw ConnectionLost();
+                }
+            };
+            AssertBeingChecked(await RequestRunAsync(seed, jobId, provider, hook, CancellationToken.None));
+            Assert.Equal(0, provider.SubmitCalls);
+
+            // With the database back the same attempt is seen and told the same way.
+            await LeaseRunsOutAsync();
+            await using (var ready = fixture.CreateContext())
+                await ready.IntegrationJobs.Where(job => job.Id == jobId).ExecuteUpdateAsync(setters => setters.SetProperty(job => job.AvailableAt, fixture.Now.AddMinutes(-1)));
+            AssertBeingChecked(await RequestRunAsync(seed, jobId, provider, new CommandHook(), CancellationToken.None));
+            Assert.Equal(0, provider.SubmitCalls);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // The invoice was issued and stored, then the database went away: the lookup of the next step, or everything after the save. The answer
+    // is what is known, never a failed request.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ADatabaseAwayAfterTheIssueWasStored_StillSaysItWasSent(bool beforeTheJobIsClosed)
+    {
+        var (seed, jobId) = await SeedSubmitAsync($"away-next-{(beforeTheJobIsClosed ? "close" : "follow")}");
+        try
+        {
+            var (uuid, number) = (InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D"), NextInvoiceNumber());
+            var provider = IssuingProvider(uuid, number);
+            var (closing, away) = (false, false);
+            var hook = new CommandHook
+            {
+                Before = command =>
+                {
+                    if (provider.SubmitCalls == 0) return;
+                    // The job's end is read by the lease; the next step's lookup comes after it.
+                    if (ClosesTheJob(command)) closing = true;
+                    away |= closing && (beforeTheJobIsClosed || command.CommandText.StartsWith("SELECT j.\"Id\", j.\"AvailableAt\"", StringComparison.Ordinal));
+                    if (away) throw ConnectionLost();
+                }
+            };
+            var outcome = await RequestRunAsync(seed, jobId, provider, hook, CancellationToken.None, fixture.TimeProvider.GetUtcNow().AddSeconds(30));
+
+            Assert.True(away);
+            Assert.Equal((1, (string?)null), (provider.SubmitCalls, outcome.ErrorCode));
+            Assert.StartsWith("Fatura E-Faturam'a gönderildi", outcome.Message, StringComparison.Ordinal);
+            await AssertStoredAsync(seed, jobId, beforeTheJobIsClosed ? JobStatus.Leased : JobStatus.Succeeded, InvoiceStatus.Submitted, uuid, number, "SUCCEEDED", "after-submit");
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // E-Faturam's answer was lost and everything was stored: the dialog said "oluşturulamadı" of an invoice that may exist.
+    [PostgreSqlFact]
+    public async Task ALostAnswerInTheRequest_IsBeingChecked_NotNotCreated()
+    {
+        var (seed, jobId) = await SeedSubmitAsync("lost-inline");
+        try
+        {
+            var provider = new ScriptedProvider();
+            AssertBeingChecked(await RequestRunAsync(seed, jobId, provider, new CommandHook(), CancellationToken.None));
+            Assert.Equal(1, provider.SubmitCalls);
+            await AssertStoredAsync(seed, jobId, JobStatus.ManualReview, InvoiceStatus.UnknownResult, null, null, "UNKNOWN", "after-uncertain:1");
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // A job that stops on a wrong state while its request is open is not run again by itself: the answer claims no check, and still never
+    // "not created".
+    [PostgreSqlFact]
+    public async Task AWrongStateWithAnOpenRequest_SendsTheOwnerToLook_AndClaimsNoCheck()
+    {
+        var (seed, jobId) = await SeedSubmitAsync("wrong-open", extra: StartedAttempt);
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var outcome = await new InvoiceInlineRunner(db, JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider), new WrongState(), fixture.TimeProvider)
+                .RunAsync(seed.Tenant.Id, seed.Invoice.Id, jobId, fixture.Now, CancellationToken.None);
+
+            Assert.Equal(new InlineInvoiceOutcome(InvoiceInlineRunner.UnknownResultStatus, "Fatura kesilmiş olabilir; sonucu henüz bilinmiyor. Yeniden kesmeden önce Faturalar sayfasından kontrol edin.", "INVALID_JOB_STATE"), outcome);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    private sealed class WrongState : IInvoicingJobProcessor
+    {
+        public Task<JobExecutionResult> ProcessAsync(Guid tenantId, Guid? connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Sequence contains no elements");
+    }
+
+    // An earlier run's request that is still open.
+    private void StartedAttempt(AppDbContext db, Seed seed) => db.InvoiceSubmissionAttempts.Add(new InvoiceSubmissionAttempt
+    {
+        Id = Guid.CreateVersion7(),
+        TenantId = seed.Tenant.Id,
+        InvoiceId = seed.Invoice.Id,
+        AttemptNumber = 1,
+        RequestHash = "still-open",
+        Outcome = "STARTED",
+        ExternalReference = InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D"),
+        StartedAt = fixture.Now.AddMinutes(-5)
+    });
+
+    private static void AssertBeingChecked(InlineInvoiceOutcome outcome)
+    {
+        Assert.Equal(InvoiceInlineRunner.UnknownResultStatus, outcome.Status);
+        Assert.Contains("kontrol ediliyor", outcome.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("oluşturulamadı", outcome.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("kesilemedi", outcome.Message, StringComparison.Ordinal);
+    }
+
+    private async Task LeaseRunsOutAsync()
+    {
+        var afterLease = new TwoWorkerClock(DateTimeOffset.UtcNow + JobRetryPolicy.DefaultLeaseDuration + TimeSpan.FromSeconds(5));
+        Assert.True(await TwoWorkerLeasesAsync("reaper", afterLease, leases => leases.ReapExpiredAsync(CancellationToken.None)) >= 1);
     }
 
     private static bool InsertsAttempt(DbCommand command) => command.CommandText.Contains("INSERT INTO billing.invoice_submission_attempts", StringComparison.Ordinal);
@@ -280,20 +486,12 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         Assert.Equal(0, await db.IntegrationJobs.CountAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceReconcile));
     }
 
-    // One "Fatura Kes" of the API: one context for the job and the lease service, and the request's own stop. Null: the run was stopped and
-    // gave no answer of its own (the invoice is answered as it was queued).
-    private async Task<InlineInvoiceOutcome?> RequestRunAsync(Seed seed, Guid jobId, IInvoiceProviderPort provider, IInterceptor hook, CancellationToken stop, DateTimeOffset? deadline = null)
+    // One "Fatura Kes" of the API: one context for the job and the lease service, and the request's own stop. It always answers.
+    private async Task<InlineInvoiceOutcome> RequestRunAsync(Seed seed, Guid jobId, IInvoiceProviderPort provider, IInterceptor hook, CancellationToken stop, DateTimeOffset? deadline = null)
     {
         await using var db = fixture.CreateContextWith(hook);
-        try
-        {
-            return await new InvoiceInlineRunner(db, JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider), NewProcessor(db, UnverifiedRead(), provider: provider), fixture.TimeProvider)
-                .RunAsync(seed.Tenant.Id, seed.Invoice.Id, jobId, deadline ?? fixture.Now, stop);
-        }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested)
-        {
-            return null;
-        }
+        return await new InvoiceInlineRunner(db, JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider), NewProcessor(db, UnverifiedRead(), provider: provider), fixture.TimeProvider)
+            .RunAsync(seed.Tenant.Id, seed.Invoice.Id, jobId, deadline ?? fixture.Now, stop);
     }
 
     // A look at every command of the context before it runs, and at the last one of a transaction once that has committed (what fails
