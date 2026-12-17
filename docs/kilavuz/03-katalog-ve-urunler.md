@@ -669,10 +669,17 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 - **Kategori Eşlemeleri**: panel kategorisi başına bir satır, eksiği olan mağaza başına bir sütun. Mağazanın kategori listesi
   seçici ilk açıldığında okunur; yalnız etkin, en alt düzey kategoriler yoluyla listelenir.
 - **Değer Eşlemeleri**: seçili ürünlerin kullandığı, o mağaza kategorisinde karşılığı olmayan panel değerleri. Seçim, Eksik Değer
-  Eşlemeleri penceresindeki gibi şablona da yazılır ve mağazanın öteki kategorilerini doldurur. Hiç eşlenmemiş alan **Alanı
-  Eşle** ile Kategori Özellikleri penceresini bu pencerenin üstünde açar.
-- **Boş Ürün Bilgileri** ve **Varyant Görselleri**: ürünün kendi eksiği, kaç mağaza isterse istesin bir kez yazılır; **Ürünü Aç**
-  yeni sekmede açar, dönünce o ürün yeniden kontrol edilir.
+  Eşlemeleri penceresindeki gibi şablona da yazılır ve mağazanın öteki kategorilerini doldurur; bu yüzden aynı mağazanın birkaç
+  kategorisinde eksik olan değer (XL) **tek satırdır**, alt satırında kategorileri yazar ve bir kez sayılır. Yalnız ortak değerler
+  listelenir. Bir kategori başka bir pazaryeri değeri istiyorsa ya da eşlemesi eskimişse kendi satırında kalır (`value-rows.ts` ›
+  `mergeCategories`). Hiç eşlenmemiş alan **Alanı Eşle** ile Kategori Özellikleri penceresini bu pencerenin üstünde açar.
+- **Boş Ürün Bilgileri**: ürünün kendi eksiği; kaç model, kategori ve mağaza isterse istesin alan başına bir satır. **Doldur**,
+  yayın kartının çipindeki küçük pencereyi satırın bütün modelleriyle açar (`FieldFillWindow.tsx` › `FieldFillWindow`): **Hepsine Aynı
+  Değer** ya da **Modele Göre**. Kaydedince yalnız yazılan modellerin seçili kayıtları yeniden kontrol edilir; yazılamayan model
+  nedeniyle satırında kalır. Yalnız formda doldurulan alan (açıklama, fiyat, kodlar) **Ürünü Aç** ile o alanda, yeni sekmede açılır;
+  dönünce o ürün yeniden kontrol edilir. Doldur sahip ve yöneticinindir, Operasyon bütün satırlarda Ürünü Aç görür.
+- **Varyant Görselleri**: model başına bir satır, **Ürünü Aç** görsel alanında açar.
+- Eksikler yayın kartındaki çiplerle aynı adı taşır; mağazanın alan adı başkaysa alt satırda parantez içinde yazar.
 - **Bağlantı ve Kontrol**: Shopify izni gibi mağazanın kendi sorunu ve okunamayan kontroller.
 - Hiçbir şey ada göre eşlenmez ve önceden seçilmez; benzer değerler yalnız listenin başında durur.
 - **Kaydet ve Yeniden Kontrol Et** seçimleri sırayla kaydeder (önce kategoriler); reddedilen seçim nedeniyle satırında kalır,
@@ -682,7 +689,7 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 - Eşleme kaydı pazaryerine ürün, fiyat ya da stok **göndermez**; yalnız o kategorinin alan ve değer listelerini okuyan iş açılır
   (`ReferenceDataService.cs` › `UpsertMappingAsync`; `ConnectionReferencePlan.cs` › `QueueForSavedCategoryMappingAsync`).
 - Eşlemeyi hesap sahibi, yönetici ve Operasyon kaydeder; öteki roller eksikleri seçicisiz görür (`elevated-role.ts` › `canSaveMappings`).
-- Kaydedilmemiş seçimler sekme değişince durur; pencere kapanırken sorulur.
+- Kaydedilmemiş seçimler sekme değişince ve Doldur penceresi açılıp kaydedilince durur; pencere kapanırken sorulur.
 
 **Hızlı Güncelle ve Platformlarda Güncelle:**
 
