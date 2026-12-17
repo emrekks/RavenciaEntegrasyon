@@ -13,10 +13,8 @@ export const maxDetailRows = 60
 const tr = (value: number) => value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })
 const money = (value: number) => value.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const signed = (value: number, format = tr) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${format(Math.abs(value))}`
-const byVariant = (info: (id: string) => VariantInfo) => (left: { id: string }, right: { id: string }) => {
-  const a = info(left.id); const b = info(right.id)
-  return a.color.localeCompare(b.color, 'tr') || a.size.localeCompare(b.size, 'tr', { numeric: true })
-}
+// The rows follow the window's own order of the variants (colours as it shows them, sizes S, M, L, XL by the panel's size order), given as the ids in that order.
+const byVariant = (order: readonly string[]) => (left: { id: string }, right: { id: string }) => order.indexOf(left.id) - order.indexOf(right.id)
 
 function stockSentence(model: string, changes: StockChange[]) {
   const up = changes.filter(change => change.after > change.before).length; const down = changes.filter(change => change.after < change.before).length
@@ -31,9 +29,9 @@ function priceSentence(model: string, changes: PriceChange[]) {
   return `${model} modelinde ${new Set(changes.map(change => change.id)).size} varyantın ${sale && list ? 'satış ve liste fiyatı' : list ? 'liste fiyatı' : 'satış fiyatı'} güncellendi${channel}.`
 }
 
-export function quickEditSaveReport(input: { product: { id: string; modelCode: string; title: string }; stock: StockChange[]; price: PriceChange[]; info: (id: string) => VariantInfo; id: string }) {
+export function quickEditSaveReport(input: { product: { id: string; modelCode: string; title: string }; stock: StockChange[]; price: PriceChange[]; info: (id: string) => VariantInfo; order: readonly string[]; id: string }) {
   const { product, info } = input
-  const stock = [...input.stock].sort(byVariant(info)); const price = [...input.price].sort(byVariant(info))
+  const stock = [...input.stock].sort(byVariant(input.order)); const price = [...input.price].sort(byVariant(input.order))
   const model = product.modelCode && product.modelCode !== '—' ? product.modelCode : product.title
   const hint = (id: string, extra = '') => [info(id).barcode || info(id).sku, extra].filter(Boolean).join(', ')
   const rows: Array<[string, NotificationChangeRow]> = [
