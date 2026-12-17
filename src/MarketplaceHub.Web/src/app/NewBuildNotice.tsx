@@ -7,7 +7,7 @@ import { useRootMark } from '../shared/root-mark'
 import { RrModal } from '../shared/ui/rr-components'
 
 // "Yeni Sürüm Hazır · Yenile" in the toast column when the server runs a newer build than this tab. It stays until it is closed (then
-// only a still newer build brings it back) and never reloads by itself. It stands in the empty part of the top bar, above the phone's
+// only a still newer build brings it back) and never reloads by itself. It is a small pill at the bottom centre of the screen, above the phone's
 // dock on a phone (the page then keeps room for it under its content: html[data-rv-new-build]), and is not drawn while a window or the
 // phone's menu is open (notice-toast.css). It is no notification: the bell does not keep it.
 
