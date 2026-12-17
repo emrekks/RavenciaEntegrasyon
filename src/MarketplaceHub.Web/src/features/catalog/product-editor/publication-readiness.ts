@@ -16,6 +16,7 @@ import { matchingVariantOptionValues, normalizeVariantOptionValue, parseVariantO
 import { queryKeys } from '../../../shared/api/query-keys'
 import { savedAttributeText } from './editor-number'
 import { attributeGapField, type PublicationProductGap } from './publication-product-gaps'
+import { publishGapIssues, type PublishGapIssue } from './publish-gap-issues'
 
 // The publish step's readiness check, in one place: the editor's cards run it on the form, the product list's bulk
 // publish runs it on each selected record (publicationReadinessDraftFromProduct fills the same input the editor's form
@@ -532,22 +533,16 @@ export function shopifyCapabilityIssues(platformCode: string, capabilities: Conn
   ]
 }
 
-// What keeps a card from publishing, in the card's order: the product checks, the connection's own gaps (the editor's
-// Shopify permission checks), the mapping check's required gaps, or that the check itself failed.
+// What keeps a card from publishing, one gap per field (publish-gap-issues.ts), in the card's order: the product checks, the
+// connection's own gaps (the editor's Shopify permission checks), the mapping check's required gaps, or that the check itself
+// failed. `attribute` is the field's name, what a chip and a row of the bulk window read.
 export function publicationBlockingIssues(
-  missingChecks: Array<{ title: string; detail: string }>,
+  missingChecks: ReadonlyArray<Pick<PublicationProductCheck, 'title' | 'detail' | 'gaps'>>,
   connectionIssues: Array<{ attribute: string; detail: string }>,
   requiredMappingIssues: PublicationAttributeIssue[],
   mappingError: unknown,
   cardName: string
-): Array<{
-  attribute: string;
-  detail: string
-}> {
-  return [
-    ...missingChecks.map(check => ({ attribute: check.title, detail: check.detail })),
-    ...connectionIssues,
-    ...requiredMappingIssues,
-    ...(mappingError ? [{ attribute: `${cardName} özellik kontrolü`, detail: publicationReadinessFailureDetail(cardName, mappingError) }] : [])
-  ]
+): PublishGapIssue[] {
+  return publishGapIssues(missingChecks, connectionIssues, requiredMappingIssues,
+    mappingError ? [{ attribute: `${cardName} özellik kontrolü`, detail: publicationReadinessFailureDetail(cardName, mappingError) }] : [])
 }

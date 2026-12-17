@@ -72,7 +72,7 @@ public static partial class CatalogEndpoints
         var api = endpoints.MapGroup("/api/v1").WithArgumentErrorsAnswered().WithGates(ApiGate.SignedIn, ApiGate.Operations);
         api.MapCommissionTariffEndpoints();
         api.MapProductTransferEndpoints();
-        api.MapProductTagEndpoints();
+        api.MapProductTagEndpoints().MapProductBulkAttributeEndpoints();
         MapTaxonomyEndpoints(api);
         MapProductEndpoints(api);
         MapProductJobEndpoints(api);

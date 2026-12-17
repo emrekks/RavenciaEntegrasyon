@@ -1,4 +1,4 @@
-import { attributeGapField, gapAttributeId, type PublicationProductGap } from '../../product-editor/publication-product-gaps'
+import { attributeGapField, attributeIdOfField, type PublicationProductGap } from '../../product-editor/publication-product-gaps'
 import { sortOptionValues } from '../../product-editor/option-value-order'
 import type { PublicationAttributeIssue } from '../../publication-attribute-readiness'
 import type { BulkConnectionReadiness, BulkProductReadiness } from '../bulk-publish-readiness'
@@ -129,7 +129,7 @@ function collectProductGap(found: Found, store: Store, entry: BulkProductReadine
     if (!entry.categoryMapping && !entry.fetchingList) addFieldMapping(found, store, entry, category, { fieldName: gap.label, detail: gap.detail, stale: false })
     return
   }
-  addProductField(found, store, entry, { field: gap.field, label: gap.label, problem: gap.problem, attributeId: gapAttributeId(gap.field) }, gap.detail)
+  addProductField(found, store, entry, { field: gap.field, label: gap.label, problem: gap.problem, attributeId: attributeIdOfField(gap.field) ?? undefined }, gap.detail)
 }
 
 // What the mapping check found: a value or a field the store's category lacks a mapping for, or a mapped field the product leaves empty.

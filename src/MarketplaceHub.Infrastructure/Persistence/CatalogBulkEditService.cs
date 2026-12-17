@@ -45,10 +45,10 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
         }
 
         var selected = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
-            .Select(x => new BulkFieldCard(x.Id, x.BrandId, x.Title)).ToListAsync(cancellationToken);
+            .Select(x => new BulkModelFamilies.Card(x.Id, x.BrandId, x.Title)).ToListAsync(cancellationToken);
         if (selected.Count != ids.Length) return ServiceResult<BulkProductFieldResult>.Fail("BULK_PRODUCT_NOT_FOUND", "Seçilen ürünlerden biri bulunamadı veya bu çalışma alanına ait değil.", 404);
         // A selected card's model is its brand's cards of its code (a model is its brand and its code, owner 17 Nov 2026).
-        var families = await BulkFieldFamiliesAsync(tenantId, selected, cancellationToken);
+        var families = await BulkModelFamilies.ResolveAsync(db, tenantId, selected, cancellationToken);
 
         var correlation = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId;
         var reason = $"Toplu Değer Ata: {BulkProductFields.Label(value.Field)} = {display}";
@@ -89,60 +89,7 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
         return ServiceResult<BulkProductFieldResult>.Ok(new(updated, unchanged, variantCount, failures, skipped, ModelMirror.ColoursReached(db.ModelMirrorReport)));
     }
 
-    private sealed record BulkFieldCard(Guid Id, Guid? BrandId, string Title);
-    private sealed record BulkFieldFamily(string Model, IReadOnlyList<Guid> ProductIds);
     private sealed record BulkFieldOutcome(int Updated, int Unchanged, int Variants, string? Note, IReadOnlyList<RequiredFieldsSkippedProduct> Skipped);
-
-    // The selected cards grouped by model (one brand and model code), each with every visible colour card of the model. A card without a model code is a model of its own, named by its title.
-    private async Task<List<BulkFieldFamily>> BulkFieldFamiliesAsync(Guid tenantId, IReadOnlyList<BulkFieldCard> selected, CancellationToken cancellationToken)
-    {
-        var selectedIds = selected.Select(x => x.Id).ToArray();
-        var codes = (await db.ProductVariants.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && selectedIds.Contains(x.ProductId) && x.ModelCode != null && x.ModelCode != "")
-                .Select(x => new { x.ProductId, x.ModelCode, x.SortOrder, x.Id }).ToListAsync(cancellationToken))
-            .GroupBy(x => x.ProductId)
-            .ToDictionary(group => group.Key, group => group.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).First().ModelCode!.Trim());
-        var candidatesByKey = new Dictionary<string, List<(Guid Id, Guid? BrandId, ProductStatus Status)>>(StringComparer.Ordinal);
-        if (codes.Count > 0)
-        {
-            // KATALOG-8: only the cards that may hold one of the selected keys are read; the key still decides below.
-            var candidates = ModelCodeOwnership.ProductIdsWithKeys(db, tenantId, ModelCodeUniquenessPolicy.Keys(codes.Values));
-            var rows = await (from variant in db.ProductVariants.AsNoTracking()
-                              join product in CatalogQueries.VisibleProducts(db, tenantId) on variant.ProductId equals product.Id
-                              where variant.TenantId == tenantId && variant.ModelCode != null && variant.ModelCode != "" && candidates.Contains(product.Id)
-                              select new { product.Id, product.BrandId, product.Status, variant.ModelCode }).Distinct().ToListAsync(cancellationToken);
-            foreach (var row in rows)
-            {
-                if (ProductFamilyKeyPolicy.ModelCodeKey(row.ModelCode) is not { } key) continue;
-                if (!candidatesByKey.TryGetValue(key, out var list)) candidatesByKey[key] = list = [];
-                list.Add((row.Id, row.BrandId, row.Status));
-            }
-        }
-
-        var families = new List<BulkFieldFamily>();
-        var placed = new HashSet<Guid>();
-        foreach (var card in selected)
-        {
-            if (placed.Contains(card.Id)) continue;
-            var code = codes.GetValueOrDefault(card.Id);
-            if (ProductFamilyKeyPolicy.ModelCodeKey(code) is not { } key)
-            {
-                placed.Add(card.Id);
-                families.Add(new(card.Title.Trim(), [card.Id]));
-                continue;
-            }
-            // The selected card always belongs to its model, even when another marketplace's link hides it from the list.
-            var members = new List<Guid> { card.Id };
-            members.AddRange((candidatesByKey.GetValueOrDefault(key) ?? [])
-                .Where(candidate => candidate.BrandId == card.BrandId)
-                .Select(candidate => candidate.Id));
-            members.AddRange(selected.Where(other => ProductFamilyKeyPolicy.ModelCodeKey(codes.GetValueOrDefault(other.Id)) == key && other.BrandId == card.BrandId).Select(other => other.Id));
-            var ids = members.Where(id => !placed.Contains(id)).Distinct().ToList();
-            placed.UnionWith(ids);
-            families.Add(new(code!, ids));
-        }
-        return families;
-    }
 
     private async Task<BulkFieldOutcome> ApplyBulkFieldAsync(Guid tenantId, IReadOnlyList<Guid> productIds, BulkProductFields.Value value, string reason, Guid? actorUserId, string correlation, CancellationToken cancellationToken)
     {

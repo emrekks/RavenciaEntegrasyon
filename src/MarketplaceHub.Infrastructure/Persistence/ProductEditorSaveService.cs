@@ -54,12 +54,12 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
             return ProductRequiredFields.Refusal<ProductView>(createGaps);
 
         var globalAssignments = command.Attributes ?? [];
-        var createAttributes = await AttributeLookupAsync(tenantId, globalAssignments.Concat(command.Variants.SelectMany(variant => variant.Attributes ?? [])), cancellationToken);
-        var globalAttributeValidation = await ValidateAttributeValuesAsync(tenantId, globalAssignments, cancellationToken, createAttributes);
+        var createAttributes = await ProductAttributeValueRules.LookupAsync(db, tenantId, globalAssignments.Concat(command.Variants.SelectMany(variant => variant.Attributes ?? [])), cancellationToken);
+        var globalAttributeValidation = await ProductAttributeValueRules.ValidateAsync(db, tenantId, globalAssignments, cancellationToken, createAttributes);
         if (globalAttributeValidation is not null) return ServiceResult<ProductView>.Fail(globalAttributeValidation.Code, globalAttributeValidation.Message, globalAttributeValidation.Status, globalAttributeValidation.FieldErrors);
         foreach (var variant in command.Variants)
         {
-            var variantAttributeValidation = await ValidateAttributeValuesAsync(tenantId, variant.Attributes ?? [], cancellationToken, createAttributes);
+            var variantAttributeValidation = await ProductAttributeValueRules.ValidateAsync(db, tenantId, variant.Attributes ?? [], cancellationToken, createAttributes);
             if (variantAttributeValidation is not null) return ServiceResult<ProductView>.Fail(variantAttributeValidation.Code, variantAttributeValidation.Message, variantAttributeValidation.Status, variantAttributeValidation.FieldErrors);
         }
         var optionValidation = await ValidateVariantOptionsAsync(tenantId, command.CategoryId, command.Variants, cancellationToken);
@@ -699,10 +699,10 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
         if (variantUpdates.Select(x => x.Id).Distinct().Count() != variantUpdates.Count || variantUpdates.Any(x => !existingVariants.Any(existing => existing.Id == x.Id)))
             return CatalogResults.Invalid<ProductView>("variantUpdates", "Güncellenecek varyant ürün kaydına ait değil.");
         var optionUpdates = variantUpdates.Where(x => x.Options is not null).ToList();
-        var updateAttributes = await AttributeLookupAsync(tenantId, optionUpdates.SelectMany(update => update.Attributes ?? []), cancellationToken);
+        var updateAttributes = await ProductAttributeValueRules.LookupAsync(db, tenantId, optionUpdates.SelectMany(update => update.Attributes ?? []), cancellationToken);
         foreach (var update in optionUpdates)
         {
-            var attributeValidation = await ValidateAttributeValuesAsync(tenantId, update.Attributes ?? [], cancellationToken, updateAttributes);
+            var attributeValidation = await ProductAttributeValueRules.ValidateAsync(db, tenantId, update.Attributes ?? [], cancellationToken, updateAttributes);
             if (attributeValidation is not null) return ServiceResult<ProductView>.Fail(attributeValidation.Code, attributeValidation.Message, attributeValidation.Status, attributeValidation.FieldErrors);
         }
         if (optionUpdates.Count > 0)
@@ -901,10 +901,10 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
         var (tenantId, command) = (save.TenantId, save.Command);
         var variantsToCreate = save.VariantsToCreate;
         var familyVariantProductIds = save.FamilyVariantProductIds;
-        var newRowAttributes = await AttributeLookupAsync(tenantId, variantsToCreate.SelectMany(variant => variant.Attributes ?? []), cancellationToken);
+        var newRowAttributes = await ProductAttributeValueRules.LookupAsync(db, tenantId, variantsToCreate.SelectMany(variant => variant.Attributes ?? []), cancellationToken);
         foreach (var variant in variantsToCreate)
         {
-            var variantAttributeValidation = await ValidateAttributeValuesAsync(tenantId, variant.Attributes ?? [], cancellationToken, newRowAttributes);
+            var variantAttributeValidation = await ProductAttributeValueRules.ValidateAsync(db, tenantId, variant.Attributes ?? [], cancellationToken, newRowAttributes);
             if (variantAttributeValidation is not null) return ServiceResult<ProductView>.Fail(variantAttributeValidation.Code, variantAttributeValidation.Message, variantAttributeValidation.Status, variantAttributeValidation.FieldErrors);
         }
         var optionValidation = await ValidateVariantOptionsAsync(tenantId, command.CategoryId, variantsToCreate, cancellationToken);
@@ -1261,7 +1261,7 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
     // requireAll: false for a draft, which may still lack the category's required attributes (the values sent are checked).
     private async Task<ServiceError?> ValidateAttributesAsync(Guid tenantId, Guid? categoryId, IReadOnlyList<ProductAttributeCommand> assignments, CancellationToken cancellationToken, bool requireAll = true)
     {
-        var valueValidation = await ValidateAttributeValuesAsync(tenantId, assignments, cancellationToken);
+        var valueValidation = await ProductAttributeValueRules.ValidateAsync(db, tenantId, assignments, cancellationToken);
         if (valueValidation is not null) return valueValidation;
         if (categoryId is Guid category && requireAll)
         {
@@ -1269,59 +1269,6 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
                 .Select(x => x.AttributeId).ToListAsync(cancellationToken);
             var supplied = assignments.Select(x => x.AttributeId).ToHashSet();
             if (required.Any(id => !supplied.Contains(id))) return new("REQUIRED_ATTRIBUTE_MISSING", "Kategori için zorunlu özellikler eksik.", 422, new Dictionary<string, string[]> { ["attributes"] = ["Tüm zorunlu kategori özelliklerini girin."] });
-        }
-        return null;
-    }
-
-    // KATALOG-9: the attribute definitions and selection values a save names, read once for all its rows (two queries)
-    // instead of once per row and once per value.
-    private sealed record AttributeLookup(Dictionary<Guid, AttributeDefinition> Definitions, HashSet<(Guid AttributeId, Guid ValueId)> Values);
-
-    private async Task<AttributeLookup> AttributeLookupAsync(Guid tenantId, IEnumerable<ProductAttributeCommand> assignments, CancellationToken cancellationToken)
-    {
-        var all = assignments.ToList();
-        var ids = all.Select(x => x.AttributeId).Distinct().ToArray();
-        var valueIds = all.Where(x => x.ValueId is not null).Select(x => x.ValueId!.Value).Distinct().ToArray();
-        var definitions = ids.Length == 0 ? [] : await db.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.Id) && x.IsActive).ToDictionaryAsync(x => x.Id, cancellationToken);
-        var values = valueIds.Length == 0
-            ? []
-            : (await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && valueIds.Contains(x.Id) && x.IsActive).Select(x => new { x.AttributeId, x.Id }).ToListAsync(cancellationToken))
-                .Select(x => (x.AttributeId, x.Id)).ToHashSet();
-        return new(definitions, values);
-    }
-
-    private async Task<ServiceError?> ValidateAttributeValuesAsync(Guid tenantId, IReadOnlyList<ProductAttributeCommand> assignments, CancellationToken cancellationToken, AttributeLookup? lookup = null)
-    {
-        if (assignments.Count == 0) return null;
-        lookup ??= await AttributeLookupAsync(tenantId, assignments, cancellationToken);
-        var ids = assignments.Select(x => x.AttributeId).Distinct().ToArray();
-        var definitions = lookup.Definitions;
-        if (ids.Any(id => !definitions.ContainsKey(id))) return new("ATTRIBUTE_INVALID", "Etkin olmayan veya bulunmayan ürün özelliği var.", 422,
-            new Dictionary<string, string[]> { ["attributes"] = ["Tüm özellikler etkin ve aynı tenant içinde olmalıdır."] });
-        foreach (var group in assignments.GroupBy(x => x.AttributeId))
-        {
-            var definition = definitions[group.Key];
-            if (definition.DataType != AttributeDataType.MultiSelect && group.Count() > 1) return new("ATTRIBUTE_ASSIGNMENT_AMBIGUOUS", $"'{definition.Name}' yalnız bir değer kabul eder.", 422);
-            var selectedValues = group.Where(x => x.ValueId is not null).Select(x => x.ValueId!.Value).ToList();
-            if (selectedValues.Distinct().Count() != selectedValues.Count) return new("ATTRIBUTE_VALUE_DUPLICATE", $"'{definition.Name}' içinde aynı değer tekrarlanamaz.", 422);
-        }
-        foreach (var assignment in assignments)
-        {
-            var textValue = string.IsNullOrWhiteSpace(assignment.TextValue) ? null : assignment.TextValue;
-            var count = new object?[] { assignment.ValueId, textValue, assignment.NumberValue, assignment.BooleanValue }.Count(x => x is not null);
-            if (count != 1) return new("ATTRIBUTE_TYPED_VALUE_REQUIRED", "Her özellik ataması tam bir tipli değer ister.", 422,
-                new Dictionary<string, string[]> { ["attributes"] = ["valueId, textValue, numberValue, booleanValue alanlarından tam biri dolu olmalıdır."] });
-            var definition = definitions[assignment.AttributeId];
-            var typeMatches = definition.DataType switch
-            {
-                AttributeDataType.Text => textValue is not null,
-                AttributeDataType.Number => assignment.NumberValue is not null,
-                AttributeDataType.Boolean => assignment.BooleanValue is not null,
-                AttributeDataType.SingleSelect or AttributeDataType.MultiSelect => assignment.ValueId is not null,
-                _ => false
-            };
-            if (!typeMatches) return new("ATTRIBUTE_TYPE_MISMATCH", "Özellik değeri tanımlı veri tipiyle eşleşmiyor.", 422);
-            if (assignment.ValueId is Guid valueId && !lookup.Values.Contains((assignment.AttributeId, valueId))) return new("ATTRIBUTE_VALUE_INVALID", "Seçim değeri özelliğe ait veya etkin değil.", 422);
         }
         return null;
     }

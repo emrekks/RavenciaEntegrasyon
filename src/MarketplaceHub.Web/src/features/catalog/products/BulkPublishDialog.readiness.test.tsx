@@ -68,6 +68,7 @@ const api = vi.hoisted(() => {
       brandId: 'b1',
       categoryId: 'c1',
       status: 'ACTIVE',
+      warrantyMonths: 0,
       updatedAt: '2026-11-01T10:00:00Z',
       variants: [variant(`${id}-v`, sku)],
       primaryImageUrl: null,

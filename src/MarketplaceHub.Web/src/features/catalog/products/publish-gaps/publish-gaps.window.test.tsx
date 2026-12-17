@@ -10,10 +10,10 @@ const api = vi.hoisted(() => {
   const attribute = (id: string, name: string, values: string[]) => ({ id, version: 1, code: `option-${id}`, name, dataType: 'LIST', roles: ['OPTION'], values: values.map(value => ({ id: `${id}-${value}`, value })) })
   const requirement = (item: ReturnType<typeof attribute>, displayOrder: number, isWebColor = false) => ({ attributeId: item.id, isRequired: true, allowsCustomValue: false, displayOrder, role: 'OPTION', isWebColor, attribute: item })
   const variant = (id: string, code: string, size: string) => ({
-    id: `${id}-${size}`, sku: `${code}-${size}`, barcode: `${id}${size}`, modelCode: code, optionSignature: '', options: { Renk: 'Siyah', Beden: size }, mediaUrls: ['https://cdn.example/a.jpg'], attributes: []
+    id: `${id}-${size}`, sku: `${code}-${size}`, barcode: `${id}${size}`, modelCode: code, optionSignature: '', options: { Renk: 'Siyah', Beden: size }, desi: 0.5, listPrice: 120, salePrice: 100, mediaUrls: ['https://cdn.example/a.jpg'], attributes: []
   })
   const product = (id: string, code: string, categoryId: string) => ({
-    id, title: `${code} ${id}`, description: 'Açıklama', brandId: 'b', categoryId, modelCode: code, familyKey: code,
+    id, title: `${code} ${id}`, description: 'Açıklama', brandId: 'b', categoryId, warrantyMonths: 0, modelCode: code, familyKey: code,
     variants: [variant(id, code, 'M'), variant(id, code, 'XL')], mediaUrls: ['https://cdn.example/a.jpg'], primaryImageUrl: null, attributes: []
   })
   return {

@@ -381,6 +381,15 @@ Kurallar (`CatalogBulkEditService.cs` › `BulkSetFieldAsync`):
 - Taslak buradan satışa açılamaz. Garanti "0 = garanti yok" boş olarak saklanır. Satış Durumu'nu Satışa Açık yapmak,
   zorunlu alanı eksik kapalı kartı açmaz: kart adıyla bildirilir ve bırakılır (`CatalogBulkEditService.cs` › `ApplyBulkFieldAsync`).
 
+**Tek kategori özelliği (17 Ara 2026):** Materyal gibi bir kategori özelliği de bütün modele yazılır
+(`POST /products/bulk-attribute`, `ProductBulkAttributeService.cs` › `SetAsync`); yayın kartının eksik bilgi penceresi (3.13)
+bunu kullanır. Bir istekte tüm modellere tek değer ya da model başına ayrı değer gider; sınır (1–500 kayıt) ve yetki (Sahip,
+Yönetici) Toplu Değer Ata'nınkidir. Düzenleyicinin kaydıyla aynı satırları bırakır: modelin her renk kartının özelliği, model
+kaydı, "yerel değişiklik var" işareti; kartta başka hiçbir şey değişmez, **pazaryerine bir şey gönderilmez**. Değer o özelliğin
+kendi değeri olmalıdır; Renk, Beden ve diğer seçenekler varyantındır, reddedilir. Kategorisinde o özellik olmayan model, iki
+rengine ayrı değer verilen model ve arada başka kayıtla değişen model adı ve nedeniyle bırakılır, diğerleri yazılır. Zaten bu
+değerde olan karta dokunulmaz.
+
 ## 3.9 Kategoriler, özellikler, markalar, seçenekler (panel tarafı)
 
 _Son doğrulama: 9 Aralık 2026._
@@ -632,10 +641,21 @@ seçili mağazalara kanal fiyatı yazar → her renk kartı için yayın işi a�
 atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da sürüyor sayılır, yeniden gönderilmez;
   `publication-status.ts` › `isPublicationStatusPending`) (`product-publication-submit.ts` › `marketplacePublishLines`; `ProductEditorSaveService.cs` › `UpdateProductAsync`).
 
-- Hazırlık kontrolleri: Temel Ürün Verileri, Görsel Kalitesi, Varyant Bilgileri, Kategori ve Seçenekler, Varyant Görselleri,
-  Web Color (Trendyol). Zorunlu eksiği olan kart seçilemez (**Zorunlu Eksik**); "Kategori Eşle" ve "Şimdi eşle" (**Eksik
-  Değer Eşlemeleri**) buradan açılır. Başlık uzunluğu, barkod biçimi, KDV gibi kurallar yalnız sunucuda denetlenir ve
-  gönderimden sonra hata olarak döner.
+- Hazırlık kontrolleri: temel ürün verileri, kaydın istediği zorunlu alanlar (3.2: desi, garanti, teslimat süresi, stok kodu,
+  fiyatlar, KDV), görseller, varyantlar, kategori özellikleri ve seçenekler, varyant görselleri, Web Color (Trendyol); Shopify
+  yalnız ad, açıklama, görsel, varyant ve kategori ister. Zorunlu eksiği olan kart seçilemez (**Zorunlu Eksik**); "Kategori
+  Eşle" ve "Şimdi eşle" (**Eksik Değer Eşlemeleri**) buradan açılır. Başlık uzunluğu, barkod biçimi gibi kurallar yalnız
+  sunucuda denetlenir ve gönderimden sonra hata olarak döner.
+- **Eksikler alan adıyla yazılır** (17 Ara 2026): her eksik alan bir çiptir (Materyal, Desi, Marka); panelin ve mağazanın birlikte
+  istediği alan tek çiptir (`publish-gap-issues.ts` › `publishGapIssues`). Toplu yayın satırları da aynı adları kullanır.
+  Çipe basınca (`use-publish-gap-fixes.tsx` › `usePublishGapFixes`):
+  - Kategori özelliği, KDV Oranı, Desi, Garanti Süresi, Teslimat Süresi ve Marka için değeri soran küçük bir pencere açılır
+    (`MissingFieldDialog.tsx`); hiçbir değer önceden seçili gelmez. **Ürün düzenleyicide** seçim açık forma yazılır, formdaki
+    diğer değişiklikler kalır ve normal **Kaydet** kaydeder. Ürünler listesinden açılan **Platformlarda Yayınla** penceresinde
+    değer modelin bütün renklerine kaydedilir ve kart yeniden kontrol edilir.
+  - Yalnız formda doldurulan alan (ürün adı, açıklama, görseller, varyantlar, fiyat, kodlar, kategori) düzenleyicide kendi
+    adımındaki alana götürür; pencereden ürünü yeni sekmede o alanda açar (`/products/{id}?alan=…`, `editor-gap-target.ts` › `productGapHref`).
+  - İşletme rolü modelin tümüne yazamaz (3.8); pencerede bütün çipleri ürünün formuna gider.
 - Yayın kartı adımları: **Hazırlık → Gönderim → Onay → Yayında**. Pazaryeri onayı 7 gün yoklanır: ilk 1 saat 15 dk, ilk 6 saat
   30 dk, ilk 48 saat 2 saat, sonra 6 saatte bir. Süre dolarsa `PRODUCT_APPROVAL_DEADLINE_EXPIRED` ile elle kontrole düşer
   ve zile bildirim gelir (`ProductApprovalReconciliationPolicy.cs` › `PendingRecheckDelay`).

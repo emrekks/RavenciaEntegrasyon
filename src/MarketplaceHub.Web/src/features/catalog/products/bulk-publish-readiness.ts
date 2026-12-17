@@ -20,6 +20,8 @@ import {
   type ConnectionCapability,
   type PublicationProductCheck
 } from '../product-editor/publication-readiness'
+import { productRequiredGaps } from '../product-editor/product-required-gaps'
+import { withRequiredFields } from '../product-editor/publish-gap-issues'
 import type { Category, MarketplaceConnection, Product } from '../shared'
 import { bulkPublishChunks } from './bulk-publish-run'
 import { bulkPublishPlatformName, bulkPublishStatusBucket, productConnectionStatus } from './bulk-publish-status'
@@ -129,7 +131,7 @@ export async function buildCheckedRecord(client: QueryClient, product: Product):
     categoryId,
     categoryName: categories?.items.find(item => item.id === categoryId)?.name ?? '',
     requirements,
-    productChecks: publicationProductChecks(draft, { items: requirements ?? [], isLoading: false, isError: Boolean(categoryId) && !requirements, isSuccess: Boolean(requirements) }),
+    productChecks: withRequiredFields(publicationProductChecks(draft, { items: requirements ?? [], isLoading: false, isError: Boolean(categoryId) && !requirements, isSuccess: Boolean(requirements) }), productRequiredGaps(product)),
     selectedAttributes: publicationAttributeSelectionsFor(draft, requirements ?? []),
     variantsWithoutMedia: draft.variantsWithoutMedia ?? 0,
     model: modelOf(product, product.id)

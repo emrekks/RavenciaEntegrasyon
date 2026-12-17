@@ -10,6 +10,7 @@ import { mediaImageKey, mediaStripRefs, mediaUrlsInPreferredOrder, uniqueMediaUr
 import { type VariantCodeMenuProps } from './VariantCodeMenu'
 import { buildSequentialVariantCodes, buildVariantGenerationDefaults, variantCodeChangeConfirmText, type VariantCodeTarget } from '../variant-generation'
 import { formatColorOptionValue, mergeVariantOptionValues } from '../variant-option-matching'
+import { withRequiredFields } from './publish-gap-issues'
 import { publicationAttributeSelectionsFor, publicationProductChecks, rowOptionValue, type PublicationReadinessDraft } from './publication-readiness'
 import { assignedColoursByPicture, coloursWithMixedPictures, variantOutgoingRefs, rowsSharingGallery, plannedCardIdOfNewRow, familyPictureOwners, pictureColourLabel } from './family-gallery-save'
 import { withLatestVariantLinks } from './publish-card-variants'
@@ -306,7 +307,8 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
     : variantMediaModal?.draftRefs ?? []
   const variantsWithoutMediaCount = variantRows.filter(row => !row.mediaRefs.length).length
   const publicationDraft: PublicationReadinessDraft = { variantsWithoutMedia: variantsWithoutMediaCount, title: form.title, description: form.description, brandId: form.brandId, modelCode: form.modelCode, barcode: form.barcode, categoryId: form.categoryId, automaticBarcodeGeneration, mediaCount: mediaUrls.length + mediaFiles.length, variantAttributeIds, variantRows, attributeSelections, attributeTextValues, webColorAutoEnabled, manualWebColorValueId }
-  const productChecks = publicationProductChecks(publicationDraft, { items: allRequirements, isLoading: requirements.isLoading, isError: requirements.isError, isSuccess: requirements.isSuccess })
+  const requirementsState = { items: allRequirements, isLoading: requirements.isLoading, isError: requirements.isError, isSuccess: requirements.isSuccess }
+  const productChecks = withRequiredFields(publicationProductChecks(publicationDraft, requirementsState), c.missingRequiredFields, Boolean(c.vatRateIssue))
   const publicationAttributeSelections = useMemo(() => publicationAttributeSelectionsFor({ title: '', description: '', brandId: '', modelCode: '', barcode: '', categoryId: '', automaticBarcodeGeneration: false, mediaCount: 0, variantAttributeIds: [], variantRows, attributeSelections, attributeTextValues, webColorAutoEnabled, manualWebColorValueId }, allRequirements), [allRequirements, attributeSelections, attributeTextValues, manualWebColorValueId, variantRows, webColorAutoEnabled])
   const canAddVariantCombinations = useMemo(() => {
     if (!variantAttributeIds.length || (automaticBarcodeGeneration && !form.modelCode.trim())) return false

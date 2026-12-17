@@ -34,7 +34,7 @@ export function EditorOptionsSection({ editor }: { editor: EditorContext }) {
               const sortedValues = sortOptionValues(item.attribute.name, item.attribute.values)
               const filteredValues = filterAttributeOptionValues(sortedValues, valueQuery)
               return (
-              <article className={`attribute-builder-card ${expanded ? 'is-open' : ''}`} key={item.attributeId}>
+              <article className={`attribute-builder-card ${expanded ? 'is-open' : ''}`} data-attribute-id={item.attributeId} key={item.attributeId}>
                 <button type="button" className="attribute-builder-disclosure" aria-expanded={expanded} aria-controls={expanded ? `option-values-${item.attributeId}` : undefined} disabled={!expandable} title={expanded ? 'Bütün seçenek gruplarını kapat' : 'Bütün seçenek gruplarını birlikte aç'} onClick={() => { if (window.matchMedia('(max-width: 760px)').matches) { setExpandedOptionGroupIds(current => ({ ...current, [item.attributeId]: !expanded })); return } setExpandedOptionGroupIds(Object.fromEntries(visibleOptionRequirements.map(other => [other.attributeId, !expanded]))) }}>
                   <span className="attribute-builder-disclosure-copy"><strong>{item.attribute.name}</strong></span>
                   <span className="attribute-builder-disclosure-meta"><small className={variantAttributeIds.includes(item.attributeId) ? 'attribute-builder-selected' : ''}>{`${attributeSelections[item.attributeId]?.length ?? 0} / ${item.attribute.values.length} Seçili`}</small>{expandable && <UiIcon name="chevronDown" />}</span>

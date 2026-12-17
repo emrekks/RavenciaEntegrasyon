@@ -3,7 +3,7 @@ import type { Me } from '../shared/api'
 import { queryKeys } from '../shared/api/query-keys'
 
 // The owner and administrators: the roles RoleAuthorizationMiddleware.ElevatedRoles lets write Toplu Değer Ata
-// (products/{id}/bulk-field) and the account's Görünüm and Kargo Etiketi settings (PUT settings/appearance,
+// (products/bulk-field, products/bulk-attribute) and the account's Görünüm and Kargo Etiketi settings (PUT settings/appearance,
 // settings/shipping-label); every other role gets 403 there. Keep the list in step with the middleware.
 export const ELEVATED_ROLES = ['OWNER', 'ADMINISTRATOR'] as const
 
