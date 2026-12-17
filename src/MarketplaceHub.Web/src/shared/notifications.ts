@@ -3,12 +3,9 @@ import { scopedStorageKey } from './storage-scope'
 import { platformDisplayNames } from './platform-names'
 import { isStillRunning, stillRunningTitle } from './idempotency'
 import { readToastReport, type ToastReportCarrier } from './toast-report'
-
+import { readChangeTable, type NotificationChangeTable } from './notification-changes'
 export type NotificationTarget = { href: string; label: string }
 export type NotificationDetail = { label: string; value: string; tone?: 'success' | 'error' }
-/** A small before/after table for the Ayrıntı of a save (the quick edit window): rows grouped under a header (a colour), each with its change as a pill. */
-export type NotificationChangeRow = { label: string; before: string; after: string; change: string; tone?: 'up' | 'down'; hint?: string }
-export type NotificationChangeTable = { groups: Array<{ title: string; rows: NotificationChangeRow[] }>; more?: number }
 
 // What a notification is about: a product, an order, an invoice… with the page that shows it when there is one.
 export type NotificationSubjectKind = 'product' | 'order' | 'package' | 'invoice' | 'return' | 'connection' | 'job' | 'mapping' | 'question' | 'import' | 'account'
@@ -37,8 +34,7 @@ export type AppNotification = {
   // The destination was derived from the message (inferNotificationTarget), so it is derived again on read.
   targetInferred?: boolean
   // Rows of the Ayrıntı section beyond the standard ones (for example one line per return with its outcome).
-  details?: NotificationDetail[]
-  changes?: NotificationChangeTable
+  details?: NotificationDetail[]; changes?: NotificationChangeTable
   // The operation and its outcome in a few words ("Yayın Durumu Sorgulanamadı"); derived from the message when absent.
   title?: string
   // The operation alone ("Yayın Durumu Sorgulama"), for the Ayrıntı rows.
@@ -80,8 +76,7 @@ export type NotificationContext = {
   subject?: NotificationSubject | null
   code?: string | null
   jobId?: string | null
-  details?: NotificationDetail[]
-  changes?: NotificationChangeTable
+  details?: NotificationDetail[]; changes?: NotificationChangeTable
   /** Notifications with the same key within a few minutes collapse into one with a count. */
   groupKey?: string
   /** The summary once several collapsed; "{count}" is replaced by their number. */
@@ -234,22 +229,6 @@ export function normalizeNotificationKind(message: string, kind: AppNotification
   if (/(hata|başarısız|kaydedilemedi|güncellenemedi|silinemedi|oluşturulamadı|alınamadı|bulunamadı|geçersiz|uygulanamadı|okunamadı|yenilenemedi|eşlenemedi|sorgulanamadı|aktarılamadı|gönderilemedi|inceleme bekliyor|reddi|reddedildi|yayın uyarısı|eşlemesi (?:yok|gerek)|zorunlu özellik)/u.test(normalized)) return 'error'
   if (/(kuyruğa\s+alındı|sıraya\s+alındı|aktarım\s+(?:başladı|sürüyor|sırada)|gönderiliyor|sonucu?\s+henüz\s+bilinmiyor|kuyrukta|işleniyor|sonucu\s+(?:henüz\s+)?bekleniyor|incelemesi\s+bekleniyor|onayı\s+bekleniyor|yeniden\s+kuyruğa|waiting(?:fraudcheck|[_\s-]*approval)|pending|processing|salt-okunur)/u.test(normalized)) return 'info'
   return kind
-}
-
-const maxChangeRows = 60
-function readChangeTable(value: unknown): NotificationChangeTable | undefined {
-  const table = value as { groups?: unknown; more?: unknown } | null
-  if (!table || !Array.isArray(table.groups)) return undefined
-  const str = (item: unknown, max: number) => typeof item === 'string' ? item.slice(0, max) : ''
-  let left = maxChangeRows
-  const groups = table.groups.flatMap(group => {
-    const entry = group as { title?: unknown; rows?: unknown }
-    if (!Array.isArray(entry.rows)) return []
-    const rows = entry.rows.slice(0, left).map((row): NotificationChangeRow => { const r = row as Record<string, unknown>; return { label: str(r.label, 40), before: str(r.before, 24), after: str(r.after, 24), change: str(r.change, 24), tone: r.tone === 'up' || r.tone === 'down' ? r.tone : undefined, hint: str(r.hint, 120) || undefined } })
-    left -= rows.length
-    return rows.length ? [{ title: str(entry.title, 60), rows }] : []
-  })
-  return groups.length ? { groups, more: typeof table.more === 'number' && table.more > 0 ? Math.floor(table.more) : undefined } : undefined
 }
 
 function readNotificationDetails(value: unknown): NotificationDetail[] | undefined {
@@ -577,8 +556,7 @@ export function appendNotification(input: string | NotificationInput, kind: AppN
     href: destination?.href,
     actionLabel: destination?.label,
     targetInferred: value.target === undefined && !subjectTarget && destination ? true : undefined,
-    details: value.details && value.details.length > 0 ? value.details.slice(0, 40) : undefined,
-    changes: readChangeTable(value.changes),
+    details: value.details && value.details.length > 0 ? value.details.slice(0, 40) : undefined, changes: readChangeTable(value.changes),
     title,
     operation: value.operation?.trim() || undefined,
     platformCode: value.platformCode?.trim().toUpperCase() || connection?.platformCode || undefined,

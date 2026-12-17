@@ -2,9 +2,8 @@ import { onPhoneScreen } from '../../../shared/focus'
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { parseTrEntry } from '../../../shared/tr-number'
-import { formatPriceField, quickInlinePrices } from '../quick-price-edit'
-import type { Product, Variant } from '../shared'
-import { adjustmentWarnings, isPercentOperation, priceOperationOptions, readPriceAdjustment, type PriceOperation } from './quick-price-adjust'
+import { formatPriceField } from '../quick-price-edit'
+import { isPercentOperation, priceOperationOptions, type PriceOperation } from './quick-price-operations'
 
 // The price pieces of the Toplu Düzenleme window (ProductQuickEditModal): a price cell (one price, or both in
 // "Satış ve Liste Fiyatı"), step 2's price fields with the İşlem choice, and the warning an adjustment gets before Uygula.
@@ -72,8 +71,8 @@ type FieldRenderer = (label: string, value: string, set: (value: string) => void
 // Step 2's price fields. Outside the product editor a price is written as typed (Değeri Yaz) or moved by a percent or an
 // amount from each variant's own value (İşlem); the field says which unit it takes. Changing İşlem empties the fields and
 // puts the cursor in the first, so a price typed before is never taken as a percent.
-// The phone's trigger shows the short name (% Artır) so it fits beside the two boxes and Uygula; the list keeps the full names.
-const shortOperation: Record<PriceOperation, string> = { SET: 'Değeri Yaz', PERCENT_UP: '% Artır', PERCENT_DOWN: '% Azalt', AMOUNT_UP: '₺ Artır', AMOUNT_DOWN: '₺ Azalt' }
+// The phone's trigger shows the short name (%+) so it fits beside the two boxes and Uygula; the list keeps the full names.
+const shortOperation: Record<PriceOperation, string> = { SET: 'Yaz', PERCENT_UP: '%+', PERCENT_DOWN: '%−', AMOUNT_UP: '₺+', AMOUNT_DOWN: '₺−' }
 export function PriceStepFields({ kind, heading, operation, onOperation, sale, list, onSale, onList, field, withOperation }: {
   kind: Exclude<ValueKind, 'stock' | 'cost'>; heading: string; operation: PriceOperation; onOperation: (operation: PriceOperation) => void
   sale: string; list: string; onSale: (value: string) => void; onList: (value: string) => void; field: FieldRenderer; withOperation: boolean
@@ -89,23 +88,6 @@ export function PriceStepFields({ kind, heading, operation, onOperation, sale, l
     {kind !== 'list' && field(kind === 'both' ? `Satış Fiyatı ${unit}` : heading.replace('(₺)', unit), sale, onSale, 'rr-qe-f140')}
     {kind !== 'sale' && field(`Liste Fiyatı ${unit}`, list, onList, 'rr-qe-f140')}
   </>
-}
-
-// An adjustment that would more than double a selected price or cut it by more than half is named before Uygula, from each
-// variant's price now (its cell's draft when it has one). A warning only; Uygula still runs.
-export function AdjustNotes({ operation, sale, list, takesListPrice, columnId, items, draftOf }: {
-  operation: PriceOperation; sale: string; list: string; takesListPrice: boolean; columnId: string
-  items: ReadonlyArray<{ product: Product; variant: Variant }>; draftOf: (variantId: string) => PriceTexts | undefined
-}) {
-  const adjust = readPriceAdjustment(operation, sale, list, takesListPrice)
-  if (!adjust?.ok || (adjust.by.sale == null && adjust.by.list == null)) return null
-  const prices = items.flatMap(item => {
-    const shown = quickInlinePrices(columnId, item.variant, item.product)
-    const drafted = draftOf(item.variant.id)
-    const current = drafted ? draftedPrices(drafted, shown) : shown
-    return current ? [{ key: item.variant.id, ...current }] : []
-  })
-  return <>{adjustmentWarnings(adjust.operation, adjust.by, prices).map(text => <div key={text} className="rv-draftbar-warn" role="alert">{text}</div>)}</>
 }
 
 // One price cell: the read-only price of a marketplace that follows the panel (follow), else the box (or, for both prices,

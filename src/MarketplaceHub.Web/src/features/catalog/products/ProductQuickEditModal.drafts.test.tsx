@@ -74,7 +74,7 @@ async function render(mode: 'stock' | 'price' = 'stock', connections: unknown[] 
 }
 
 async function click(element: HTMLElement) { await act(async () => { element.click() }) }
-const selectAll = () => click(document.body.querySelector<HTMLInputElement>('.rr-pc-chip-all input')!) // Design F: the value boxes live in the floating bar, shown while variants are selected
+const selectAll = async () => { await click(document.body.querySelector<HTMLInputElement>('.rr-pc-chip-all input')!); await vi.waitFor(() => expect(document.body.querySelector('.rr-qe-bar')).not.toBeNull()) }
 const valueTrigger = () => document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!
 // Opens the "Düzenlenen Değer" list and picks a row: 'Stok', or a marketplace group and the row under it ('Satış' / 'Liste' / none for a single row).
 async function pickValue(group: string, row?: string) {
@@ -710,7 +710,7 @@ describe('ProductQuickEditModal save and leave dialogs', () => {
     await click(barButton('Kaydet'))
     expect(dialog()!.querySelector('h2')!.textContent).toBe('Stok Kaydedilsin mi?')
     await click(dialogButton('Kaydet'))
-    expect(results).toEqual([['Stok Kaydedildi', expect.stringContaining('1 varyant · '), 'success']])
+    expect(results).toEqual([['Stok Kaydedildi', expect.stringContaining('1 varyantın stoğu'), 'success']])
     await act(async () => root.unmount())
     results.length = 0
     await render('price', [], [pricedOne])
@@ -718,7 +718,7 @@ describe('ProductQuickEditModal save and leave dialogs', () => {
     await click(barButton('Kaydet'))
     expect(dialog()!.querySelector('h2')!.textContent).toBe('Fiyat Kaydedilsin mi?')
     await click(dialogButton('Kaydet'))
-    expect(results[0]).toEqual(['Fiyat Kaydedildi', 'M1 · 1 varyantın satış fiyatı değişti', 'success'])
+    expect(results[0]).toEqual(['Fiyat Kaydedildi', 'M1 modelinde 1 varyantın satış fiyatı güncellendi.', 'success'])
     await act(async () => root.unmount())
     results.length = 0
     await render('price', [], [pricedOne])

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { onPhoneScreen } from '../../../shared/focus'
 
 // The quick edit windows' floating bar (design F, owner 17 Dec 2026): while variants are selected it sits at the bottom of the window's
 // scroll area, a few px above the foot: "6 Seçili" and what they are, the İşlem and the value boxes, Uygula and Seçimi Temizle. It slides
@@ -10,6 +11,9 @@ export function QuickEditBar({ open, count, lead, hideApply, title, summary, fie
 }) {
   const [mounted, setMounted] = useState(open)
   const [leaving, setLeaving] = useState(false)
+  // On a phone the count is a button: pressed, it shows what is selected and Seçimi Temizle in a small card over the bar (the bar stays one row).
+  const [peek, setPeek] = useState(false)
+  useEffect(() => { if (!open) setPeek(false) }, [open])
   // While it slides out the selection is gone already: the bar keeps showing what it showed.
   const last = useRef({ count, summary })
   if (open) last.current = { count, summary }
@@ -25,7 +29,10 @@ export function QuickEditBar({ open, count, lead, hideApply, title, summary, fie
   const shown = open ? { count, summary } : last.current
   return <div className={`rr-qe-bar${leaving ? ' rr-leaving' : ''}`} role="region" aria-label="Seçili varyantlara uygula" title={title}>
     <div className="rr-qe-applyrow">
-      <span className="rr-qe-scope"><b>{lead ?? `${shown.count} Seçili`}</b><small>{shown.summary}</small></span>
+      {onPhoneScreen()
+        ? <button type="button" className="rr-qe-scope" aria-expanded={peek} onClick={() => setPeek(value => !value)}><b>{lead ?? `${shown.count} Seçili`}</b><i className="rr-qe-chev" aria-hidden="true" /></button>
+        : <span className="rr-qe-scope"><b>{lead ?? `${shown.count} Seçili`}</b><small>{shown.summary}</small></span>}
+      {peek && <div className="rr-qe-pop" role="group" aria-label="Seçim"><span>{shown.summary}</span><button type="button" className="rr-btn" disabled={count === 0} onClick={() => { setPeek(false); onClear() }}>Seçimi Temizle</button></div>}
       {fields}
       {!hideApply && <button type="submit" className="rr-btn rr-primary rr-qe-apply" disabled={busy || !canApply} title="Değeri tablodaki hücrelere taslak olarak yazar; kaydetmez.">Uygula</button>}
       <button type="button" className="rr-btn rr-qe-clear" disabled={count === 0} onClick={onClear} aria-label="Seçimi Temizle"><span className="rr-qe-clear-t">Seçimi Temizle</span><span className="rr-qe-clear-x" aria-hidden="true">×</span></button>
@@ -34,8 +41,3 @@ export function QuickEditBar({ open, count, lead, hideApply, title, summary, fie
   </div>
 }
 
-// The window's head with the product's main picture at the left (owner, 17 Dec 2026); pressed, the picture is enlarged (the panel's image preview).
-export function QuickEditHead({ image, crumb, title, model, onEnlarge }: { image: string; crumb: string; title: string; model?: string; onEnlarge: () => void }) {
-  return <div className="rr-qe-head"><button type="button" className="rr-qe-thumb" aria-label="Ürün görselini büyüt" onClick={onEnlarge}><img src={image} alt="" /></button>
-    <div><div className="rr-crumb">{crumb}</div><h2 title={title}>{title}</h2>{model && <p>{model}</p>}</div></div>
-}

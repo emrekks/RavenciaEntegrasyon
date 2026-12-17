@@ -138,25 +138,41 @@
 :is(main .rr.rr-products, .rr-layer) .rr-qe-clear-x { display: none; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-none { margin: 0; }
 @media (min-width: 761px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow { flex-wrap: wrap; } :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-f200 { flex: 0 1 170px; } }
+/* A phone (owner, 17 Dec 2026): the sheet takes the whole screen, the head is compact, the step title and lead are gone, the chips are 32 px, the floating bar is ONE row
+   (the count opens a small card with the selection and Seçimi Temizle; short operation names; no field labels, placeholders and aria-labels instead). */
 @media (max-width: 760px) {
-  /* Two rows: the count and the clear cross, then İşlem, the boxes and Uygula. */
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar { bottom: -4px; margin-bottom: -4px; padding: 8px 10px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow { flex-wrap: wrap; gap: 6px 8px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow::before { content: ""; display: block; order: 2; flex: 0 0 100%; height: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-scope { display: flex; align-items: baseline; align-self: center; gap: 8px; min-height: 0; font-size: 14px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-clear { order: 1; width: auto; height: 32px; padding: 0 10px; font-size: 18px; line-height: 1; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-clear-t { display: none; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-clear-x { display: inline; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-fld { order: 3; flex: 1 1 0; width: auto; min-width: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-f200 { flex: 1.5 1 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-fld > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* The short label ("Satış (₺)" for "Satış Fiyatı (₺)") from the field's data-short, so two price boxes fit beside İşlem and Uygula. */
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-fld > small[data-short] { font-size: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-fld > small[data-short]::after { content: attr(data-short); font-size: 12px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-trigger { padding-inline: 8px; font-size: 14px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-apply { order: 4; flex: 0 0 70px; width: auto; height: 40px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-in, :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-trigger { height: 40px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-in { font-size: 16px; padding-inline: 8px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar { bottom: -4px; margin-bottom: -4px; padding: 8px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow { flex-wrap: nowrap; align-items: center; gap: 6px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow::before { display: none; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-scope { flex: none; display: inline-flex; align-items: center; gap: 4px; align-self: center; min-height: 0; height: 40px; margin: 0; padding: 0 8px; color: var(--rr-ink); background: transparent; border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 7px; font-size: 13px; font-weight: 650; white-space: nowrap; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-chev { width: 0; height: 0; border: 4px solid transparent; border-top-color: var(--rr-muted); border-bottom-width: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-fld { flex: 1 1 0; width: auto; min-width: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-fld > small { display: none; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-f200 { flex: 0 0 60px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-fstock { flex: 0 0 80px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-trigger { height: 40px; padding-inline: 8px; font-size: 14px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-in { height: 40px; padding-inline: 6px; font-size: 16px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-apply { order: 0; flex: 0 0 62px; width: auto; height: 40px; padding: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-clear { display: none; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-pop { position: absolute; bottom: calc(100% + 6px); left: 0; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 12px; color: var(--rr-ink); background: var(--rr-surface); border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / 30%); font-size: 13px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-pop .rr-btn { flex: none; height: 36px; min-height: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-pc-chip { height: 32px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-step > header { display: none; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-head { padding: 6px 12px 8px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-head .rr-crumb { display: none; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-head h2 { overflow: hidden; font-size: 15px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-head p { margin: 0; font-size: 12px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-thumb { width: 40px; height: 40px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-body { padding: 8px 12px 12px; gap: 8px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-step { gap: 8px; }
+  /* The footer's plain status line is not drawn on a phone (an outcome or a refusal still is); the change count goes into Kaydet: "Kaydet (3)". */
+  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot > .rv-draftbar-text-foot:not(.rv-draftbar-ok, .rv-draftbar-warn) { display: none; }
+  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot .rv-draftbar-save[data-count]::after { content: " (" attr(data-count) ")"; }
+  /* The sheet from the very top of the screen to its bottom (the grab handle stays); the footer is one row, Kapat and Kaydet. */
+  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) { top: 0; height: 100dvh; max-height: 100dvh; padding-top: var(--m-safe-top, env(safe-area-inset-top, 0px)); border-radius: 0; }
+  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot { flex-wrap: nowrap; padding: 8px 12px calc(8px + var(--m-safe-bottom, env(safe-area-inset-bottom, 0px))); }
+  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot > .rv-draftbar-actions { display: flex; flex: 1 1 auto; gap: 8px; }
+  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot .rv-draftbar-actions > .rr-btn { flex: 1 1 0; min-width: 0; }
 }
 
 /* The head's picture (owner, 17 Dec 2026): the product's main picture left of the crumb, title and model code, pressed to enlarge. */

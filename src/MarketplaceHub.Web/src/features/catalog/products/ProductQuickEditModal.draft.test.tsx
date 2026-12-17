@@ -11,7 +11,8 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { hubApi } from '../../../shared/api'
 import { ProductQuickEditModal } from './ProductQuickEditModal'
-import { applyQuickEditDraft, quickEditDraftValues, type QuickEditDraftChange, type QuickEditDraftRow } from './quick-edit-draft'
+import { quickEditDraftValues, type QuickEditDraftChange, type QuickEditDraftRow } from './quick-edit-draft'
+import { applyQuickEditDraft } from './quick-edit-draft-apply'
 
 const row = (
   key: string,
@@ -94,7 +95,6 @@ describe('ProductQuickEditModal opened from the product editor', () => {
     await type(field('Miktar (Adet)'), '8')
     await pickValue('Fiyat')
     expect(Array.from(document.body.querySelector('.rr-pc-card')!.querySelectorAll('.rr-pc-col')).map(item => item.textContent)).toEqual(['Satış', 'Liste'])
-    expect(document.body.textContent).toContain('Satış ve Liste Fiyatını Düzenle')
     await type(field('Satış Fiyatı (₺)'), '150')
     await type(field('Liste Fiyatı (₺)'), '180')
     await pickValue('Maliyet')

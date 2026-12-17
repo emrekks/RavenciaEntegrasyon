@@ -1,4 +1,4 @@
-import { notificationLinks, type NotificationChangeRow, type NotificationChangeTable } from '../../../shared/notifications'
+import type { NotificationChangeRow, NotificationChangeTable } from '../../../shared/notification-changes'
 import { parseTrEntry } from '../../../shared/tr-number'
 
 // What one Kaydet of the quick edit window tells the bell (owner, 17 Dec 2026): ONE entry per save, never merged with another save (its group key is its
@@ -37,12 +37,17 @@ export function quickEditSaveReport(input: { product: { id: string; modelCode: s
   const model = product.modelCode && product.modelCode !== '—' ? product.modelCode : product.title
   const hint = (id: string, extra = '') => [info(id).barcode || info(id).sku, extra].filter(Boolean).join(', ')
   const rows: Array<[string, NotificationChangeRow]> = [
-    ...stock.map((change): [string, NotificationChangeRow] => [info(change.id).color, { label: info(change.id).size, before: String(change.before), after: String(change.after), change: signed(change.after - change.before), tone: change.after >= change.before ? 'up' : 'down', hint: hint(change.id) }]),
+    ...stock.map((change): [string, NotificationChangeRow] => [info(change.id).color, {
+      label: info(change.id).size, before: String(change.before), after: String(change.after), change: signed(change.after - change.before), tone: change.after >= change.before ? 'up' : 'down', hint: hint(change.id)
+    }]),
     ...price.flatMap(change => (['sale', 'list'] as const).filter(side => change.before[side] !== change.after[side]).map((side): [string, NotificationChangeRow] => {
       const before = parseTrEntry(change.before[side]); const after = parseTrEntry(change.after[side]); const delta = before != null && after != null ? after - before : null
       const percent = delta != null && before ? `%${tr(Math.round(Math.abs(delta) / before * 1000) / 10)}` : ''
       const both = change.before.sale !== change.after.sale && change.before.list !== change.after.list
-      return [info(change.id).color, { label: `${info(change.id).size}${both ? (side === 'sale' ? ' Satış' : ' Liste') : ''}`.trim(), before: change.before[side] || '—', after: change.after[side], change: delta != null ? `${signed(delta, money)} ₺` : '', tone: delta != null && delta < 0 ? 'down' : 'up', hint: hint(change.id, percent) }]
+      return [info(change.id).color, {
+        label: `${info(change.id).size}${both ? (side === 'sale' ? ' Satış' : ' Liste') : ''}`.trim(), before: change.before[side] || '—', after: change.after[side],
+        change: delta != null ? `${signed(delta, money)} ₺` : '', tone: delta != null && delta < 0 ? 'down' : 'up', hint: hint(change.id, percent)
+      }]
     }))
   ]
   const shown = rows.slice(0, maxDetailRows)
@@ -50,5 +55,5 @@ export function quickEditSaveReport(input: { product: { id: string; modelCode: s
   for (const [title, row] of shown) { const last = groups.at(-1); if (last && last.title === title) last.rows.push(row); else groups.push({ title, rows: [row] }) }
   const changes: NotificationChangeTable = { groups, more: rows.length > maxDetailRows ? rows.length - maxDetailRows : undefined }
   const message = [stock.length ? stockSentence(model, stock) : '', price.length ? priceSentence(model, price) : ''].filter(Boolean).join(' ')
-  return { message, changes, target: { href: notificationLinks.product(product.id), label: 'Ürüne Git' }, groupKey: `quick-edit-save:${input.id}` }
+  return { message, changes, target: { href: `/products/${product.id}`, label: 'Ürüne Git' }, groupKey: `quick-edit-save:${input.id}` }
 }

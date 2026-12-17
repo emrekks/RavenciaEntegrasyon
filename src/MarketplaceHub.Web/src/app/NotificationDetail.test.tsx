@@ -6,8 +6,15 @@ import type { AppNotification } from '../shared/notifications'
 
 // Owner, 17 Dec 2026: a saved quick edit shows a clean before/after table and one muted sentence, no Sonuç or Ürün rows.
 const notification: AppNotification = {
-  id: 'n1', message: 'SLR008 modelinde 2 varyantın stoğu artırıldı (toplam +6 adet).', kind: 'success', createdAt: '2026-12-17T14:16:41.000Z', read: false, title: 'Stok Kaydedildi', operation: 'Hızlı Düzenleme', actor: 'Ravencia Admin',
-  changes: { groups: [{ title: 'Bej', rows: [{ label: 'L', before: '0', after: '4', change: '+4', tone: 'up', hint: '869003' }] }, { title: 'Siyah', rows: [{ label: 'S', before: '5', after: '3', change: '−2', tone: 'down', hint: '869001' }] }], more: 3 }
+  id: 'n1', message: 'SLR008 modelinde 2 varyantın stoğu artırıldı (toplam +6 adet).', kind: 'success', createdAt: '2026-12-17T14:16:41.000Z', read: false,
+  title: 'Stok Kaydedildi', operation: 'Hızlı Düzenleme', actor: 'Ravencia Admin',
+  changes: {
+    groups: [
+      { title: 'Bej', rows: [{ label: 'L', before: '0', after: '4', change: '+4', tone: 'up', hint: '869003' }] },
+      { title: 'Siyah', rows: [{ label: 'S', before: '5', after: '3', change: '−2', tone: 'down', hint: '869001' }] }
+    ],
+    more: 3
+  }
 }
 
 describe('the Ayrıntı of a saved quick edit', () => {

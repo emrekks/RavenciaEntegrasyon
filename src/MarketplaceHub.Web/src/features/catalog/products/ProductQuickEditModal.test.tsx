@@ -45,7 +45,7 @@ const stateOf = (box: HTMLInputElement) => box.checked ? 'on' : box.indeterminat
 const note = () => document.body.querySelector('.rr-qe-bar .rr-qe-scope, .rr-qe-none')?.textContent ?? ''
 const bar = () => document.body.querySelector('.rr-qe-bar')
 // Design F: the value boxes and Uygula are in the floating bar, shown while something is selected; "Tümü" selects every variant.
-const selectAllVariants = () => click(document.body.querySelector<HTMLInputElement>('.rr-pc-chip-all input')!)
+const selectAllVariants = async () => { await click(document.body.querySelector<HTMLInputElement>('.rr-pc-chip-all input')!); await vi.waitFor(() => expect(document.body.querySelector('.rr-qe-bar')).not.toBeNull()) }
 async function click(element: HTMLElement) { await act(async () => { element.click() }) }
 const valueTrigger = () => document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!
 const valueOptions = () => Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'))
@@ -210,7 +210,7 @@ describe('ProductQuickEditModal variant selection', () => {
     await click(document.body.querySelector<HTMLButtonElement>('button.rr-qe-apply')!)
     const line = document.body.querySelector('.rr-qe-applied')!
     expect(line.getAttribute('aria-live')).toBe('polite')
-    expect(line.textContent).toBe('Bej: 2 varyanta +3 adet eklendiKaydet’e basınca kaydedilir.')
+    expect(line.textContent).toBe('Bej: 2 varyanta +3 adet eklendi.Kaydet’e basınca kaydedilir.')
   })
 
   it('says above the cards how to select and what to type', async () => {
