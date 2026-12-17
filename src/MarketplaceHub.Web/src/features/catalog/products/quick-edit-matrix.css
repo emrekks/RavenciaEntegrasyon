@@ -188,3 +188,19 @@
 @media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-in::placeholder { font-size: 13px; } }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applied { display: grid; gap: 1px; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applied small { color: var(--rr-muted); font-size: 12px; font-weight: 400; }
+/* A phone's PRICE bar has two rows (owner, 17 Dec 2026: a price in a 45 px box cannot be read while typing): the count, the operation and Uygula, then
+   Satış and Liste each half the width. The stock bar keeps its one row (its Miktar box shows 6 digits and more). */
+@media (max-width: 760px) {
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock)) { flex-wrap: wrap; row-gap: 6px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock))::before { content: ""; display: block; order: 3; flex: 0 0 100%; height: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-qe-scope { order: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-qe-f200 { order: 1; flex: 1 1 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-qe-apply { order: 2; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-fld:not(.rr-qe-f200) { order: 4; flex: 1 1 calc(50% - 3px); }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-fld:not(.rr-qe-f200) .rr-in { height: 36px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-in::placeholder { font-size: 14px; }
+}
+/* The phone's top bar stays above the page's scrim by design; a sheet that fills the screen (rr-sheet-full) would have its header under it, so the bar is not drawn then. */
+@media (max-width: 760px) { html:has(.rr-sheet-full) .rv-topbar { visibility: hidden; pointer-events: none; } }
+/* The scrim leaves a transparent hole over the top bar's rows (phone-sheets.css); a full-screen sheet has its header there, so its overlay is not masked. */
+@media (max-width: 760px) { html:not([data-rv-topbar="hidden"]):root body :has(> .rr-sheet-full[aria-modal="true"]:not(#sheet):not(#qe)) { -webkit-mask-image: none; mask-image: none; } }
