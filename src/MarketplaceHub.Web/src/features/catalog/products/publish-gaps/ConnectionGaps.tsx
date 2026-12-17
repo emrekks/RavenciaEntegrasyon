@@ -13,7 +13,7 @@ export function ConnectionGaps({ gaps, stores, busy, onRetryStore, onRetryCheck 
   onRetryCheck: (check: FailedCheck) => void
 }) {
   const storeOf = (id: string | null) => stores.find(store => store.id === id)
-  return <GapSection title="Bağlantı ve Kontrol" total={gaps.connections.length + gaps.checks.length} hint="Giderilmeden o mağazanın öteki eksikleri bilinmez">
+  return <GapSection title="Bağlantı ve Kontrol" total={gaps.connections.length + gaps.checks.length} hint="Mağaza bağlantısı ve okunamayan bilgiler">
     {gaps.connections.map(gap => <div key={gap.key} className="pg-row pg-blocked" role="group" aria-label={gap.title}>
       <StoreName store={storeOf(gap.connectionId)} />
       <div className="pg-name"><strong>{gap.title}</strong><small>{gap.detail}</small></div>
