@@ -44,7 +44,7 @@ internal static class StockDecreaseFirst
             .Select(x => new { x.Id, x.PayloadJson })
             .ToListAsync(cancellationToken);
         var carrying = owners.Where(owner => LinesOf(owner.PayloadJson).Any(line => variantIds.Contains(line.VariantId))).Select(owner => owner.Id).ToArray();
-        if (carrying.Length > 0) await RaiseAsync(db.IntegrationJobs.Where(x => carrying.Contains(x.Id)), tier, cancellationToken);
+        if (carrying.Length > 0) await RaiseAsync(db.IntegrationJobs.Where(x => x.TenantId == stopped.TenantId && carrying.Contains(x.Id)), tier, cancellationToken);
     }
 
     // A late answer's correction (IND-001) lowers what a sale lowered when an order took units of the variant after the stale

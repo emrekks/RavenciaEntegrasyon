@@ -17,13 +17,13 @@ public sealed partial class PostgreSqlTenantIsolationTests
         var tenant = NewTenant("dispatch-origin");
         var other = NewTenant("dispatch-origin-other");
         var raised = NewJob(tenant.Id);
-        raised.Priority = JobPriorityPolicy.ForStockSend(lowersStock: true);
+        raised.Priority = JobPriorityPolicy.ForStockSend(StockSendTier.Sale);
         raised.Stamped();
         var plain = NewJob(tenant.Id);
-        plain.Priority = JobPriorityPolicy.ForStockSend(lowersStock: false);
+        plain.Priority = JobPriorityPolicy.ForStockSend(StockSendTier.PriceOrIncrease);
         plain.Stamped();
         var foreign = NewJob(other.Id);
-        foreign.Priority = JobPriorityPolicy.ForStockSend(lowersStock: true);
+        foreign.Priority = JobPriorityPolicy.ForStockSend(StockSendTier.Sale);
         foreign.Stamped();
         await using (var setup = fixture.CreateContext())
         {
@@ -36,11 +36,11 @@ public sealed partial class PostgreSqlTenantIsolationTests
         var polled = Guid.CreateVersion7();
         var lowered = await StockDispatchOrigin.ReadAsync(db, tenant.Id, StockProjectionOutboxPolicy.SupersededSourcePrefix + polled.ToString("N"), raised.Id, CancellationToken.None);
         Assert.NotNull(lowered);
-        Assert.True(lowered.LowersStock);
+        Assert.Equal(StockSendTier.Sale, lowered.Tier);
         Assert.Equal(polled, lowered.FollowUp?.PolledJobId);
         var ordinary = await StockDispatchOrigin.ReadAsync(db, tenant.Id, null, plain.Id, CancellationToken.None);
         Assert.NotNull(ordinary);
-        Assert.False(ordinary.LowersStock);
+        Assert.Equal(StockSendTier.PriceOrIncrease, ordinary.Tier);
         Assert.Null(ordinary.FollowUp);
         Assert.Null(await StockDispatchOrigin.ReadAsync(db, tenant.Id, null, foreign.Id, CancellationToken.None));
     }
