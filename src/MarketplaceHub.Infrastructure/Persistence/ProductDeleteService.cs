@@ -169,9 +169,12 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
         return jobs.Where(job => markers.Any(marker => job.JobDedupKey.Contains(marker, StringComparison.OrdinalIgnoreCase) || job.PayloadJson.Contains(marker, StringComparison.OrdinalIgnoreCase))).ToList();
     }
 
-    // A price/stock send that also carries other products' lines is theirs too: it is not cancelled with these.
-    private static bool JobCoversOnly(IntegrationJob job, HashSet<Guid> variantIds)
+    // A price/stock send that also carries other products' lines is theirs too, and so is a request to open or close other
+    // products on one marketplace (SaleStatusJobPayload): it is not cancelled with these.
+    private static bool JobCoversOnly(IntegrationJob job, HashSet<Guid> productIds, HashSet<Guid> variantIds)
     {
+        if (job.JobType == MarketplaceJobTypes.ProductArchive)
+            return SaleStatusScope.Read(job.PayloadJson)?.Units is not { } units || units.SelectMany(unit => unit.ProductIds).All(productIds.Contains);
         if (job.JobType != MarketplaceJobTypes.PriceInventorySync) return true;
         try
         {
@@ -230,9 +233,9 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
         var pendingJobs = await PendingProductJobsAsync(tenantId, targetIds, variantIds, tracked: true, cancellationToken);
         if (pendingJobs.Any(job => job.Status == JobStatus.Leased && !ReadOnlyProductJobTypes.Contains(job.JobType)))
             return CatalogResults.Conflict<ProductDeleteResult>("PRODUCT_DELETE_JOB_RUNNING", "Ürünün bir işi şu an pazar yerine gönderiliyor; birkaç saniye sonra tekrar deneyin.");
-        var variantSet = variantIds.ToHashSet();
-        if (pendingJobs.Any(job => !JobCoversOnly(job, variantSet)))
-            return CatalogResults.Conflict<ProductDeleteResult>("PRODUCT_DELETE_BLOCKED", "Ürün, başka ürünlerle birlikte bekleyen toplu bir fiyat-stok gönderimine bağlı; gönderim bitince tekrar deneyin.");
+        var (productSet, variantSet) = (targetIds.ToHashSet(), variantIds.ToHashSet());
+        if (pendingJobs.Any(job => !JobCoversOnly(job, productSet, variantSet)))
+            return CatalogResults.Conflict<ProductDeleteResult>("PRODUCT_DELETE_BLOCKED", "Ürün, başka ürünlerle birlikte bekleyen toplu bir gönderime bağlı; gönderim bitince tekrar deneyin.");
         var cancelledAt = timeProvider.GetUtcNow();
         foreach (var job in pendingJobs)
         {

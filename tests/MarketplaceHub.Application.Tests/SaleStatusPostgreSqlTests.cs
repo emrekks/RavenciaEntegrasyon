@@ -74,6 +74,24 @@ public sealed class SaleStatusRequestPostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.False(await db.AuditLogs.AnyAsync(x => x.TenantId == store.TenantId));
     }
 
+    // Deleting one product of a waiting bulk request must not drop the others' request with it.
+    [PostgreSqlFact]
+    public async Task DeletingAProductDoesNotCancelTheOthersRequest()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var first = await store.AddModelAsync("MDL1", ["Siyah"], "11", Off);
+        var second = await store.AddModelAsync("MDL2", ["Siyah"], "12", Off);
+        var job = (await store.AskAsync([first[0].Id, second[0].Id], close: false)).Value;
+
+        await using (var db = fixture.CreateContext())
+        {
+            var deleted = await new ProductDeleteService(db, store.Time).BulkDeleteProductsAsync(store.TenantId, new([first[0].Id]), CancellationToken.None);
+            Assert.Equal("PRODUCT_DELETE_BLOCKED", deleted.Error?.Code);
+        }
+        await using var after = fixture.CreateContext();
+        Assert.Equal(JobStatus.Pending, (await after.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == job)).Status);
+    }
+
     [PostgreSqlFact]
     public async Task AMarketplaceWithoutTheOperationIsRefused()
     {
