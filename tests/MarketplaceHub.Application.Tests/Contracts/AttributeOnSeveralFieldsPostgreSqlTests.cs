@@ -2,6 +2,7 @@ using System.Text.Json;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
@@ -325,6 +326,176 @@ public sealed class AttributeOnSeveralFieldsPostgreSqlTests(PostgreSqlTenantIsol
         await UpdateAsync(db => db.AttributeMappings.Where(x => x.Id == holder.Id), mapping => mapping.LocalId = cut);
         await ImportAsync();
         Assert.Equal(IssueStatus.Resolved, Assert.Single(await WarningsAsync()).Status);
+    }
+
+    // Committed rows of one Hepsiburada store with Tunik's current field list ("00005OH6" Kalıp, "kesim_kalibi" Kesim Kalıbı)
+    // and the panel attributes Kalıp and Kesim Kalıbı, for tests that use several units of work.
+    private sealed record FieldsSeed(Tenant Tenant, PlatformConnection Connection, ReferenceSnapshot Fields, ReferenceItem Category, ReferenceItem Cut, AttributeDefinition Fit, AttributeDefinition CutAttribute);
+
+    private async Task<FieldsSeed> SeedFieldsAsync()
+    {
+        var now = fixture.Now;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"fields-{Guid.NewGuid():N}"[..30], DisplayName = "fields", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var connection = new PlatformConnection
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            PublicId = Guid.CreateVersion7(),
+            PlatformCode = "HEPSIBURADA",
+            Environment = "PRODUCTION",
+            DisplayName = "Hepsiburada",
+            ExternalStoreId = $"store-{Guid.NewGuid():N}",
+            Status = "ACTIVE",
+            ApiVersion = "V1",
+            SettingsJson = "{}",
+            Version = 1
+        };
+        ReferenceSnapshot Snapshot(string type, string scope) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            ConnectionId = connection.Id,
+            ResourceType = type,
+            ScopeExternalId = scope,
+            SourceVersion = type,
+            ContentHash = $"hash-{Guid.NewGuid():N}",
+            FetchedAt = now,
+            IsCurrent = true,
+            ItemCount = 2
+        };
+        ReferenceItem Item(ReferenceSnapshot snapshot, string externalId, string name) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            ConnectionId = connection.Id,
+            SnapshotId = snapshot.Id,
+            ResourceType = snapshot.ResourceType,
+            ExternalId = externalId,
+            Name = name,
+            NormalizedName = name.ToUpperInvariant(),
+            Path = name,
+            Depth = 0,
+            IsLeaf = true,
+            IsActive = true,
+            PayloadHash = $"payload-{externalId}"
+        };
+        AttributeDefinition Attribute(string name) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Code = $"A-{Guid.NewGuid():N}"[..20], Name = name, DataType = AttributeDataType.SingleSelect, CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var (categories, fields) = (Snapshot("CATEGORIES", ""), Snapshot("CATEGORY_ATTRIBUTES", "12095591"));
+        var (category, cut) = (Item(categories, "12095591", "Tunik"), Item(fields, "kesim_kalibi", "Kesim Kalıbı"));
+        var (fit, cutAttribute) = (Attribute("Kalıp"), Attribute("Kesim Kalıbı"));
+        await using var db = fixture.CreateContext();
+        db.Tenants.Add(tenant);
+        db.PlatformConnections.Add(connection);
+        db.ReferenceSnapshots.AddRange(categories, fields);
+        db.ReferenceItems.AddRange(category, cut, Item(fields, "00005OH6", "Kalıp"));
+        db.AttributeDefinitions.AddRange(fit, cutAttribute);
+        await db.SaveChangesAsync();
+        return new(tenant, connection, fields, category, cut, fit, cutAttribute);
+    }
+
+    // Two attributes meet at one field held by an import's mapping (A: Kalıp holds "Kesim Kalıbı"; B: Kesim Kalıbı is kept out).
+    // In whatever order an import meets them, only B carries a warning; A's turn closes nothing of B's, so B's warning is not
+    // reopened (its Görüldü and open count stay). Retention's STALE close reopens it; the owner's USER close holds.
+    [PostgreSqlFact]
+    public async Task ImportWarning_FollowsTheFieldsHolder_InEitherOrder()
+    {
+        var seed = await SeedFieldsAsync();
+        var holder = new AttributeMapping { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, SnapshotId = seed.Fields.Id, LocalId = seed.Fit.Id, ScopeExternalId = "12095591", ExternalId = "kesim_kalibi", Status = "VERIFIED", VerifiedAt = fixture.Now, Source = MappingSources.Import, Version = 1 };
+        await using (var db = fixture.CreateContext())
+        {
+            db.AttributeMappings.Add(holder);
+            await db.SaveChangesAsync();
+        }
+        async Task RunAsync(params AttributeDefinition[] order)
+        {
+            await using var db = fixture.CreateContext();
+            foreach (var attribute in order)
+            {
+                var own = await db.AttributeMappings.SingleOrDefaultAsync(x => x.LocalId == attribute.Id && x.ExternalId == "kesim_kalibi");
+                var leaves = await AttributeFieldHolders.ImportLeavesFieldAsync(db, fixture.Now, seed.Tenant.Id, seed.Connection.Id, seed.Category, seed.Cut, attribute, own, CancellationToken.None);
+                Assert.Equal(attribute == seed.CutAttribute, leaves);
+            }
+            await db.SaveChangesAsync();
+        }
+        async Task<OperationalIssue> WarningAsync()
+        {
+            await using var db = fixture.CreateContext();
+            var warnings = await db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id && x.Code == AttributeFieldHolders.ImportFieldTakenCode).ToListAsync();
+            var warning = Assert.Single(warnings);
+            Assert.EndsWith(seed.CutAttribute.Id.ToString("N"), warning.DedupeKey, StringComparison.Ordinal);
+            return warning;
+        }
+        async Task SetAsync(Action<OperationalIssue> change)
+        {
+            await using var db = fixture.CreateContext();
+            change(await db.OperationalIssues.SingleAsync(x => x.TenantId == seed.Tenant.Id && x.Code == AttributeFieldHolders.ImportFieldTakenCode));
+            await db.SaveChangesAsync();
+        }
+
+        await RunAsync(seed.Fit, seed.CutAttribute);
+        var first = await WarningAsync();
+        Assert.Equal(IssueStatus.Open, first.Status);
+        await SetAsync(issue => issue.AcknowledgedAt = fixture.Now);
+        await RunAsync(seed.CutAttribute, seed.Fit);
+        await RunAsync(seed.Fit, seed.CutAttribute);
+        var steady = await WarningAsync();
+        // Still seen (Görüldü kept), never reopened (open count as at first), counted once per run.
+        Assert.Equal((IssueStatus.Open, first.OpenCount, true, 3), (steady.Status, steady.OpenCount, steady.AcknowledgedAt is not null, steady.OccurrenceCount));
+
+        // Closed by retention (STALE): the field is still kept from B, so the next import opens it again.
+        await SetAsync(issue => { issue.Status = IssueStatus.Resolved; issue.ResolutionKind = OperationalIssueKinds.ResolvedStale; issue.ResolvedAt = fixture.Now; });
+        await RunAsync(seed.CutAttribute, seed.Fit);
+        Assert.Equal(IssueStatus.Open, (await WarningAsync()).Status);
+
+        // Closed by the owner (USER): it stays closed whatever the order.
+        await SetAsync(issue => { issue.Status = IssueStatus.Resolved; issue.ResolutionKind = OperationalIssueKinds.ResolvedUser; issue.ResolvedAt = fixture.Now; });
+        await RunAsync(seed.Fit, seed.CutAttribute);
+        await RunAsync(seed.CutAttribute, seed.Fit);
+        Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedUser), (await WarningAsync()) is var held ? (held.Status, held.ResolutionKind) : default);
+    }
+
+    // A save that loses its field to a writer coming between its checks and its write is a named 409, not a 500: another
+    // attribute took the field (the field and that attribute named), or the same attribute's mapping of it was saved meanwhile.
+    [PostgreSqlFact]
+    public async Task MappingSave_LostRace_IsANamed409()
+    {
+        var seed = await SeedFieldsAsync();
+        AttributeMapping Row(Guid localId, string field) => new() { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, SnapshotId = seed.Fields.Id, LocalId = localId, ScopeExternalId = "12095591", ExternalId = field, Status = "VERIFIED", VerifiedAt = fixture.Now, Version = 1 };
+        async Task<ServiceResult<CatalogMappingView>> SaveWhileAnotherWritesAsync(Guid localId, string field, AttributeMapping raced)
+        {
+            var race = new WriteBeforeSave(async () =>
+            {
+                await using var other = fixture.CreateContext();
+                other.AttributeMappings.Add(raced);
+                await other.SaveChangesAsync();
+            });
+            await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(race).Options);
+            return await new ReferenceDataService(db, fixture.TimeProvider).UpsertMappingAsync(seed.Tenant.Id, "attributes", localId, null, new(seed.Connection.Id, seed.Fields.Id, field, "VERIFIED"), CancellationToken.None);
+        }
+
+        var taken = await SaveWhileAnotherWritesAsync(seed.CutAttribute.Id, "00005OH6", Row(seed.Fit.Id, "00005OH6"));
+        Assert.Equal((409, "ATTRIBUTE_MAPPING_AMBIGUOUS"), (taken.Error!.Status, taken.Error.Code));
+        Assert.Equal("Hepsiburada, Tunik kategorisi: 'Kalıp' alanı zaten 'Kalıp' panel özelliğine eşli. Önce o eşlemeyi kaldırın.", taken.Error.Message);
+        Assert.Equal(["00005OH6"], taken.Error.FieldErrors![AttributeFieldConflict.ExternalAttributeKey]);
+
+        var meanwhile = await SaveWhileAnotherWritesAsync(seed.CutAttribute.Id, "kesim_kalibi", Row(seed.CutAttribute.Id, "kesim_kalibi"));
+        Assert.Equal((409, "CONCURRENCY_CONFLICT"), (meanwhile.Error!.Status, meanwhile.Error.Code));
+    }
+
+    // Writes a row through another unit of work right before this unit of work's first save.
+    private sealed class WriteBeforeSave(Func<Task> write) : SaveChangesInterceptor
+    {
+        private bool _written;
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!_written)
+            {
+                _written = true;
+                await write();
+            }
+            return await base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
     }
 
     // The n11 connection's Kumaş (from the model golden's seed) and the rows a scenario adds.

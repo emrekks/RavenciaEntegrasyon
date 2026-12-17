@@ -278,7 +278,7 @@ internal sealed partial class CatalogAttributeService(
             ?? await db.AttributeMappings.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId
                 && x.LocalId == attribute.Id && x.ScopeExternalId == remoteCategory.ExternalId && x.ExternalId == remoteAttribute.ExternalId,
                 cancellationToken);
-        if (await AttributeFieldHolders.ImportLeavesFieldAsync(db, timeProvider.GetUtcNow(), tenantId, connectionId, remoteCategory, remoteAttribute, attribute, attributeMapping is not null, cancellationToken)) return;
+        if (await AttributeFieldHolders.ImportLeavesFieldAsync(db, timeProvider.GetUtcNow(), tenantId, connectionId, remoteCategory, remoteAttribute, attribute, attributeMapping, cancellationToken)) return;
         if (attributeMapping is null)
             db.AttributeMappings.Add(new AttributeMapping
             {

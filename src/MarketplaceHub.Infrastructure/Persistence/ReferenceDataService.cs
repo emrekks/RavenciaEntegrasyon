@@ -566,7 +566,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
             foreach (var issue in await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.DedupeKey == issueKey && x.Status != IssueStatus.Resolved).ToListAsync(cancellationToken))
                 (issue.Status, issue.ResolvedAt) = (IssueStatus.Resolved, timeProvider.GetUtcNow());
         }
-        await db.SaveChangesAsync(cancellationToken);
+        if (await AttributeFieldHolders.SaveMappingAsync(db, mappingType == "attributes", tenantId, command.ConnectionId, localId, scope, externalId, external.Name, cancellationToken) is { } raced) return raced;
         foreach (var gone in removed) await MappingTemplateStore.ForgetAttributeAsync(db, tenantId, command.ConnectionId, gone.ExternalId, gone.LocalId, gone.Id, cancellationToken); // as DeleteMappingAsync does
         // A newly mapped category inherits the attribute and value decisions made for the other
         // categories of this connection (see MappingTemplateFiller).

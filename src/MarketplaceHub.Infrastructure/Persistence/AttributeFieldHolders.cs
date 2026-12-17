@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -16,6 +17,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 internal static class AttributeFieldHolders
 {
     public const string ImportFieldTakenCode = "ATTRIBUTE_FIELD_TAKEN";
+    public const string FieldIndex = "UX_attribute_mappings_field";
+    public const string LocalFieldIndex = "UX_attribute_mappings_local_remote_scope";
 
     // The tenants whose import warnings this unit of work has read (once, then kept tracked).
     private static readonly ConditionalWeakTable<AppDbContext, HashSet<Guid>> LoadedWarnings = [];
@@ -62,19 +65,24 @@ internal static class AttributeFieldHolders
         return (null, onField);
     }
 
-    // A catalog import at a field (CatalogAttributeService.EnsureAttributeMappingAsync). True: do not map it. The import never
-    // removes a mapping, so a field another attribute has (saved, or added in this run) stays with it and nothing is picked
-    // for the person. It is worth a warning (ATTRIBUTE_FIELD_TAKEN, one per field and imported attribute) only while the
-    // field's holder is an import's own mapping: a person's choice (MANUAL, TEMPLATE) is the owner's decision, not a problem,
-    // and a row that holds nothing shows in the category fields window. The warning closes by itself when the imported
-    // attribute holds the field or the field's holder is no longer an import's, and one the owner closed is not opened again.
+    // A catalog import at a field (CatalogAttributeService.EnsureAttributeMappingAsync), with the imported attribute's own
+    // mapping of it when there is one. True: do not map it. The import never removes a mapping, so a field another attribute
+    // has (saved, or added in this run) stays with it and nothing is picked for the person.
+    // The warning (ATTRIBUTE_FIELD_TAKEN, one per field and imported attribute) follows the field's holder:
+    //   - the holder is a person's choice (MANUAL, TEMPLATE), a row that holds nothing, or nobody yet: no attribute is kept
+    //     out by an import, so every warning of the field closes;
+    //   - the holder is an import's own mapping: only the warning of the attribute holding the field closes (it is no longer
+    //     kept out), and the attribute kept out gets or keeps its own. The others are left alone, so two attributes of one
+    //     field never close each other's warning and the end state does not depend on the order they come in.
+    // A warning the owner closed (USER) stays closed; one closed by itself or by retention (AUTO, STALE) opens again.
     public static async Task<bool> ImportLeavesFieldAsync(AppDbContext db, DateTimeOffset now, Guid tenantId, Guid connectionId, ReferenceItem remoteCategory,
-        ReferenceItem remoteAttribute, AttributeDefinition attribute, bool holdsField, CancellationToken cancellationToken)
+        ReferenceItem remoteAttribute, AttributeDefinition attribute, AttributeMapping? ownMapping, CancellationToken cancellationToken)
     {
         var (scope, field) = (remoteCategory.ExternalId, remoteAttribute.ExternalId);
         var prefix = $"attribute-field-taken:{connectionId}:{scope}:{field}:";
+        var key = prefix + attribute.Id.ToString("N");
         await LoadWarningsAsync(db, tenantId, cancellationToken);
-        var other = holdsField ? null : db.AttributeMappings.Local
+        var other = ownMapping is not null ? null : db.AttributeMappings.Local
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == scope && x.ExternalId == field && x.LocalId != attribute.Id
                     && db.Entry(x).State != EntityState.Deleted)
                 .FirstOrDefault()
@@ -82,21 +90,52 @@ internal static class AttributeFieldHolders
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == scope && x.ExternalId == field && x.LocalId != attribute.Id)
                 .OrderBy(x => x.Id)
                 .FirstOrDefaultAsync(cancellationToken);
-        var importHolds = other is not null && other.Source == MappingSources.Import
-            && (db.Entry(other).State == EntityState.Added || await Holding(db, tenantId, connectionId, scope).AnyAsync(x => x.Id == other.Id, cancellationToken));
-        var key = prefix + attribute.Id.ToString("N");
-        foreach (var stale in db.OperationalIssues.Local.Where(x => x.TenantId == tenantId && x.Code == ImportFieldTakenCode && x.Status != IssueStatus.Resolved
-            && x.DedupeKey.StartsWith(prefix, StringComparison.Ordinal) && !(importHolds && x.DedupeKey == key)))
-            IssueRecorder.Close(stale, now);
-        if (!importHolds) return other is not null;
-        var warning = db.OperationalIssues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.DedupeKey == key);
-        if (warning is { Status: IssueStatus.Resolved } && warning.ResolutionKind != OperationalIssueKinds.ResolvedAuto) return true;
-        var holderName = db.AttributeDefinitions.Local.FirstOrDefault(x => x.Id == other!.LocalId)?.Name
-            ?? (await AttributeFieldConflict.AttributeNamesAsync(db, tenantId, [other!.LocalId], cancellationToken))[0];
+        // The field's holder: the imported attribute's own mapping (this import verifies it again on the current list), another
+        // row, or, when the field is free, the mapping this import is about to open (an import's).
+        var holder = ownMapping ?? other;
+        var importHolds = holder is null || holder.Source == MappingSources.Import
+            && (holder == ownMapping || db.Entry(holder).State == EntityState.Added || await Holding(db, tenantId, connectionId, scope).AnyAsync(x => x.Id == holder.Id, cancellationToken));
+        foreach (var warning in db.OperationalIssues.Local.Where(x => x.TenantId == tenantId && x.Code == ImportFieldTakenCode && x.Status != IssueStatus.Resolved
+            && x.DedupeKey.StartsWith(prefix, StringComparison.Ordinal) && (!importHolds || other is null && x.DedupeKey == key)))
+            IssueRecorder.Close(warning, now);
+        if (other is null) return false;
+        if (!importHolds) return true;
+        var own = db.OperationalIssues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.DedupeKey == key);
+        if (own is { Status: IssueStatus.Resolved, ResolutionKind: OperationalIssueKinds.ResolvedUser }) return true;
+        var holderName = db.AttributeDefinitions.Local.FirstOrDefault(x => x.Id == other.LocalId)?.Name
+            ?? (await AttributeFieldConflict.AttributeNamesAsync(db, tenantId, [other.LocalId], cancellationToken))[0];
         var summary = $"{await PlatformNameAsync(db, tenantId, connectionId, cancellationToken)}, {remoteCategory.Name.Trim()} kategorisi: '{remoteAttribute.Name.Trim()}' alanı zaten "
             + $"'{holderName.Trim()}' panel özelliğine eşli; içe aktarma '{attribute.Name.Trim()}' özelliğini bu alana eşlemedi. Hangisinin kalacağını kategori alanları penceresinde seçin.";
         await new IssueRecorder(db).RecordAsync(tenantId, key, ImportFieldTakenCode, summary, now, cancellationToken);
         return true;
+    }
+
+    // The mapping save's write. A writer that came between the save's checks and its write (another tab, an import) makes the
+    // database refuse it on one of the attribute mapping indexes: the person is told as the checks would have told them (the
+    // field and the attribute holding it, or that the record changed meanwhile), never a 500. Null: saved.
+    public static async Task<ServiceResult<CatalogMappingView>?> SaveMappingAsync(AppDbContext db, bool attributeMapping, Guid tenantId, Guid connectionId, Guid localId,
+        string scope, string externalId, string fieldName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return null;
+        }
+        catch (DbUpdateException exception) when (attributeMapping && exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } unique
+            && unique.ConstraintName is FieldIndex or LocalFieldIndex)
+        {
+            db.ChangeTracker.Clear();
+            var holder = await db.AttributeMappings.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == scope && x.ExternalId == externalId)
+                .OrderBy(x => x.LocalId == localId).ThenBy(x => x.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (holder is null || holder.LocalId == localId)
+                return ServiceResult<CatalogMappingView>.Fail("CONCURRENCY_CONFLICT", "Kayıt siz düzenlerken başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin.", 409);
+            var holderName = (await AttributeFieldConflict.AttributeNamesAsync(db, tenantId, [holder.LocalId], cancellationToken))[0];
+            var categoryName = await AttributeFieldConflict.CategoryNameAsync(db, tenantId, connectionId, scope, cancellationToken);
+            var message = AttributeFieldConflict.TakenMessage(await PlatformNameAsync(db, tenantId, connectionId, cancellationToken), categoryName, fieldName, holderName);
+            return ServiceResult<CatalogMappingView>.Fail(AttributeFieldConflict.Code, message, 409, AttributeFieldConflict.Fields(externalId, scope, [holder.LocalId, localId]));
+        }
     }
 
     // The tenant's import warnings, read once per unit of work and kept tracked, so each field after the first asks nothing.
