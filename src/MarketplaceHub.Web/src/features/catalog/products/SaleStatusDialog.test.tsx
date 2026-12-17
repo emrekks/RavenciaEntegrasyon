@@ -136,7 +136,11 @@ describe('Pazaryerinde Satışa Aç/Kapat… from a row', () => {
 
   it('says why a model cannot be asked before a direction is picked', async () => {
     const reason = 'Ürünün Trendyol barkodu panelde yok; Platformdan Ürün Çek ile eşleştirin.'
-    server.preview = salePreview({ ...pttStore, platformCode: 'TRENDYOL', displayName: 'Trendyol', open: { ...pttStore.open, models: 0, blockedModels: 1, blockedReason: reason }, close: { ...pttStore.close, models: 0, blockedModels: 1, blockedReason: reason }, withoutCodeVariants: 5 })
+    server.preview = salePreview({
+      ...pttStore, platformCode: 'TRENDYOL', displayName: 'Trendyol', withoutCodeVariants: 5,
+      open: { ...pttStore.open, models: 0, blockedModels: 1, blockedReason: reason },
+      close: { ...pttStore.close, models: 0, blockedModels: 1, blockedReason: reason },
+    })
     await openRow()
     expect(rows()[0].textContent).toContain('Açılacak ya da kapatılacak model yok')
     expect(rows()[0].textContent?.split(reason)).toHaveLength(2)
