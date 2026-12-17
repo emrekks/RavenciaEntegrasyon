@@ -88,3 +88,8 @@ html:is([data-rv-layer], [data-rv-menu]) .app-toast-build { display: none; }
   .app-toast, .app-toast *, .app-toast-icon { animation: none !important; }
   .app-toast-icon circle, .app-toast-icon .rv-tone-icon path { stroke-dashoffset: 0; }
 }
+
+/* The way to the fix ("Düzelt", owner 17 Dec 2026): the .app-toast-action button (as Yenile above) under the text, left aligned. */
+@layer features {
+  .app-toast-actions { display: flex; grid-column: 2 / -1; gap: 8px; min-width: 0; }
+}

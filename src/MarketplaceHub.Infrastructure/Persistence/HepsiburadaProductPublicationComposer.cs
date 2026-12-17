@@ -128,10 +128,10 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId
                 && x.SnapshotId == categorySnapshot.Id && x.Status == "VERIFIED")
             .ToListAsync(cancellationToken);
-        if (attributeMappings.GroupBy(x => x.ExternalId, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
-            return Fail("ATTRIBUTE_MAPPING_AMBIGUOUS", "Aynı Hepsiburada kategori özelliğine birden fazla yerel özellik eşlenmiş.", status: 409);
+        if (AttributeFieldConflict.Find(attributeMappings) is { } conflict)
+            return await AttributeFieldConflict.RefusalAsync<ProductPublicationDraft>(db, tenantId, connectionId, "Hepsiburada", categoryMapping.ExternalId, conflict, remoteAttributes, cancellationToken);
         var remoteById = remoteAttributes.ToDictionary(x => x.ExternalId, StringComparer.Ordinal);
-        var mappingsByLocalId = attributeMappings.GroupBy(x => x.LocalId).ToDictionary(group => group.Key, group => (IReadOnlyList<AttributeMapping>)group.ToList());
+        var mappingsByLocalId = AttributeFieldConflict.ByLocalId(attributeMappings);
         foreach (var mapping in attributeMappings)
         {
             if (!remoteById.ContainsKey(mapping.ExternalId)) return Fail("ATTRIBUTE_MAPPING_STALE", "Özellik eşlemesi güncel Hepsiburada kategori snapshot'ında bulunamadı.", status: 409);
@@ -308,7 +308,9 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         return Stage.Continue;
     }
 
-    // The card's (or the variant's own) attribute values, each under its mapped field's import key.
+    // The card's (or the variant's own) attribute values, each under its mapped field's import key. A panel attribute mapped
+    // to several fields of the category (Kalıp → "Kalıp" and "Kesim Kalıbı") fills each of them through that field's own value
+    // mapping, in field id order; one mapping builds exactly the item it always built.
     private async Task<Stage> AddAssignedAttributesAsync(HepsiburadaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, categoryMapping, mappingsByLocalId) = (state.TenantId, state.ConnectionId, state.CategoryMapping, state.MappingsByLocalId);
@@ -318,26 +320,28 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         foreach (var group in effectiveAssignments)
         {
             if (!mappingsByLocalId.TryGetValue(group.Key, out var mappings) || mappings.Count == 0) return Fail("ATTRIBUTE_MAPPING_REQUIRED", "Üründe kullanılan özellik için doğrulanmış Hepsiburada eşlemesi bulunamadı.");
-            if (mappings.Count != 1) return Fail("ATTRIBUTE_MAPPING_AMBIGUOUS", "Üründe kullanılan panel özelliği birden fazla Hepsiburada alanına eşlenmiş; tek bir alan seçilmelidir.", status: 409);
-            var mapping = mappings[0];
-            var remote = remoteById[mapping.ExternalId];
-            var importKey = AttributeImportKey(remote.ExternalId)!;
             var values = group.ToList();
-            if (values.Count > 1) return Fail("ATTRIBUTE_MULTIVALUE_UNSUPPORTED", $"'{remote.Name}' için Hepsiburada içe aktarma dosyasında birden fazla değerin güvenli gösterimi SIT fixture'ıyla doğrulanmamış.");
-            var payloadValues = new List<object?>();
-            foreach (var assignment in values)
+            foreach (var mapping in mappings)
             {
-                var value = await ResolveAttributeValueAsync(tenantId, connectionId, categoryMapping.ExternalId, mapping.ExternalId, assignment, remote, localValues, cancellationToken);
-                if (!value.Succeeded) return ServiceResult<ProductPublicationDraft>.Fail(value.Error!.Code, value.Error.Message, value.Error.Status, value.Error.FieldErrors);
-                payloadValues.Add(value.Value);
+                var remote = remoteById[mapping.ExternalId];
+                var importKey = AttributeImportKey(remote.ExternalId)!;
+                if (values.Count > 1) return Fail("ATTRIBUTE_MULTIVALUE_UNSUPPORTED", $"'{remote.Name}' için Hepsiburada içe aktarma dosyasında birden fazla değerin güvenli gösterimi SIT fixture'ıyla doğrulanmamış.");
+                var payloadValues = new List<object?>();
+                foreach (var assignment in values)
+                {
+                    var value = await ResolveAttributeValueAsync(tenantId, connectionId, categoryMapping.ExternalId, mapping.ExternalId, assignment, remote, localValues, cancellationToken);
+                    if (!value.Succeeded) return AttributeFieldConflict.ForField<string, ProductPublicationDraft>(value, remote.Name, mappings.Count > 1);
+                    payloadValues.Add(value.Value);
+                }
+                if (!emittedKeys.Add(importKey)) return Fail("ATTRIBUTE_MAPPING_AMBIGUOUS", $"'{remote.Name}' aktarım alanına birden fazla değer eşlenmiş.", status: 409);
+                importAttributes[importKey] = payloadValues[0];
             }
-            if (!emittedKeys.Add(importKey)) return Fail("ATTRIBUTE_MAPPING_AMBIGUOUS", $"'{remote.Name}' aktarım alanına birden fazla değer eşlenmiş.", status: 409);
-            importAttributes[importKey] = payloadValues[0];
         }
         return Stage.Continue;
     }
 
-    // The variant's options (Renk, Beden), each under its mapped field; an option replaces an assigned value of the field.
+    // The variant's options (Renk, Beden), each under its mapped field (every field when the option feeds several); an
+    // option replaces an assigned value of the field.
     private async Task<Stage> AddOptionAttributesAsync(HepsiburadaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, categoryMapping, mappingsByLocalId) = (state.TenantId, state.ConnectionId, state.CategoryMapping, state.MappingsByLocalId);
@@ -346,24 +350,26 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         {
             var localAttribute = localAttributes.FirstOrDefault(x => Normalize(option.Label) == Normalize(x.Name));
             if (localAttribute is null || !mappingsByLocalId.TryGetValue(localAttribute.Id, out var optionMappings)) return Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' varyant seçeneği için Hepsiburada özellik eşlemesi gerekir.");
-            if (optionMappings.Count != 1) return Fail("OPTION_MAPPING_AMBIGUOUS", $"'{option.Label}' varyant seçeneği birden fazla Hepsiburada alanına eşlenmiş; tek bir alan seçilmelidir.", status: 409);
-            var optionMapping = optionMappings[0];
-            if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' eşlemesi güncel Hepsiburada kategori snapshot'ında bulunamadı.");
-            var localValue = localValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));
-            string optionValue;
-            if (localValue is not null)
+            var several = optionMappings.Count > 1;
+            foreach (var optionMapping in optionMappings)
             {
-                var valueMapping = await ResolveMappedValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, localValue.Id, localValue.Value, cancellationToken);
-                if (!valueMapping.Succeeded) return ServiceResult<ProductPublicationDraft>.Fail(valueMapping.Error!.Code, valueMapping.Error.Message, valueMapping.Error.Status, valueMapping.Error.FieldErrors);
-                optionValue = valueMapping.Value!;
+                if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' eşlemesi güncel Hepsiburada kategori snapshot'ında bulunamadı.");
+                var localValue = localValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));
+                string optionValue;
+                if (localValue is not null)
+                {
+                    var valueMapping = await ResolveMappedValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, localValue.Id, localValue.Value, cancellationToken);
+                    if (!valueMapping.Succeeded) return AttributeFieldConflict.ForField<string, ProductPublicationDraft>(valueMapping, optionRemote.Name, several);
+                    optionValue = valueMapping.Value!;
+                }
+                else if (optionRemote.AllowsCustomValue == true) optionValue = option.ValueLabel.Trim();
+                else return Fail("OPTION_VALUE_MAPPING_REQUIRED", $"{(several ? $"'{optionRemote.Name}' alanı: " : "")}'{option.Label}: {option.ValueLabel}' seçeneği için güncel Hepsiburada değer eşlemesi gerekir.");
+                var optionImportKey = AttributeImportKey(optionRemote.ExternalId)!;
+                // The variant option is the field's truth: an attribute assignment of the same field (Beden held on each
+                // variant as well, live 27 Oct 2026) is replaced by it instead of stopping the publication.
+                emittedKeys.Add(optionImportKey);
+                importAttributes[optionImportKey] = optionValue;
             }
-            else if (optionRemote.AllowsCustomValue == true) optionValue = option.ValueLabel.Trim();
-            else return Fail("OPTION_VALUE_MAPPING_REQUIRED", $"'{option.Label}: {option.ValueLabel}' seçeneği için güncel Hepsiburada değer eşlemesi gerekir.");
-            var optionImportKey = AttributeImportKey(optionRemote.ExternalId)!;
-            // The variant option is the field's truth: an attribute assignment of the same field (Beden held on each
-            // variant as well, live 27 Oct 2026) is replaced by it instead of stopping the publication.
-            emittedKeys.Add(optionImportKey);
-            importAttributes[optionImportKey] = optionValue;
         }
         return Stage.Continue;
     }

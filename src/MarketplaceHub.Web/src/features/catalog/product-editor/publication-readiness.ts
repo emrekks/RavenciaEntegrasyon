@@ -395,6 +395,10 @@ export function attributeValueBatchPath(path: string, connectionId: string, cate
   return `${path}?connectionId=${connectionId}${withCategory ? `&categoryExternalId=${encodeURIComponent(categoryScope)}` : ''}&attributeIds=${attributeIds.map(encodeURIComponent).join(',')}`
 }
 
+// The marketplaces whose publication fills every field a panel attribute is mapped to (Hepsiburada, N11 and Pazarama
+// composers; owner, 17 Dec 2026). Trendyol sends one field per attribute, plus Web Color.
+const fillsEveryMappedField: Readonly<Record<string, true>> = { HEPSIBURADA: true, N11: true, PAZARAMA: true }
+
 // The card's mapping check: category mapping, the marketplace's required attributes and the value mappings of what the
 // product uses. `cardName` names the marketplace in the messages.
 // `categoryName` names the panel category in the "not mapped" gap.
@@ -489,6 +493,7 @@ export async function loadPublicationAttributeIssues(
     defaultedAttributeIds: [...attributeDefaults.map(item => item.externalAttributeId), ...brandAttributeIds],
     // N11 sends an unmapped value of a free-text field (Boy: Regular) as its own text (N11ProductPublicationComposer).
     sendsUnmappedValuesAsFreeText: connection.platformCode.trim().toUpperCase() === 'N11',
+    sendsEveryMappedField: fillsEveryMappedField[connection.platformCode.trim().toUpperCase()] === true,
     selectedAttributes,
     remoteAttributes: attributeReferences.items,
     attributeSnapshotId: attributeReferences.snapshotId,

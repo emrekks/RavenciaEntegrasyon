@@ -143,7 +143,9 @@ export function FieldDetail({
         else if (step === 'put-mapping') {
           const chosen = localAttributes.find(item => item.id === localId)
           const role = fixedRole ?? (categoryOptionIds.has(localId) || (chosen && isOptionAttribute(chosen)) ? 'OPTION' : 'ATTRIBUTE')
-          await hubApi<CatalogMapping>(`/mappings/attributes/${localId}`, { method: 'PUT', body: JSON.stringify({ connectionId, snapshotId, scopeExternalId: categoryScope, externalId: remote.externalId, status: 'VERIFIED', role }) })
+          // The attribute that held the field gives it up in the same save (fieldChoiceSteps).
+          const replaces = mapping && mapping.localId !== localId ? { replacesLocalId: mapping.localId, replacesVersion: mapping.version } : {}
+          await hubApi<CatalogMapping>(`/mappings/attributes/${localId}`, { method: 'PUT', body: JSON.stringify({ connectionId, snapshotId, scopeExternalId: categoryScope, externalId: remote.externalId, status: 'VERIFIED', role, ...replaces }) })
         }
         if (step === 'put-default' || step === 'put-mapping') newSourceSaved = true
       }

@@ -19,6 +19,7 @@ function StackedToast({ item, onDismiss }: { item: ToastItem; onDismiss: (id: st
     message={item.message}
     lines={item.lines}
     report={item.report}
+    action={item.action}
     onClose={() => onDismiss(id)}
     onExpandedChange={setHeld}
     durationMs={persistent || held ? undefined : durationMs}

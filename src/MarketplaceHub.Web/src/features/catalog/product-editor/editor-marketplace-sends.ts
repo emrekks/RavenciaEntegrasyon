@@ -9,6 +9,7 @@ import { notTakenSentence, platformUpdatePlan, productInformationLabel } from '.
 import { publishCardPlan } from './publish-card-variants'
 import { isPublicationLive, isSkippedByPublish } from '../publication-status'
 import { familyCardsInPanelOrder } from '../family-card-order'
+import { categoryFieldsFixFrom } from '../category-fields-fix'
 import { holdsFamilyAsOneProduct, isNoExternalChanges, type MarketplaceFamilyUpdate, type MarketplacePublishOutcome, type MarketplaceUpdateOutcome, type PublicationAccepted } from '../product-publication-submit'
 import { familyCardName, familyUpdatePlanWithLinks, updatesFamilyFromOneCard } from './family-update-plan'
 import { AcceptedJob, Product, preferredColorOption, variantOptionEntries } from '../shared'
@@ -207,6 +208,8 @@ export async function sendToMarketplaces({
         } catch (reason) {
           const failure = reason instanceof Error ? reason.message : 'Yayın işi oluşturulamadı.'
           familyFailures.set(failure, [...(familyFailures.get(failure) ?? []), familyIndex])
+          const fix = outcome.fix ? null : categoryFieldsFixFrom(reason, connectionId)
+          if (fix) outcome.fix = fix
         }
       }
       continue

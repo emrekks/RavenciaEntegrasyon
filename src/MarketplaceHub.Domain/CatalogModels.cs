@@ -423,7 +423,8 @@ public sealed class BrandMapping : CatalogMapping
 }
 public sealed class AttributeMapping : CatalogMapping
 {
-    // MANUAL: saved by a user (or by the import); TEMPLATE: filled from the connection-wide template.
+    // MANUAL: saved by a user (and every import-made mapping written before 17 Dec 2026); TEMPLATE: filled from the
+    // connection-wide template; IMPORT: opened by a catalog import (CatalogAttributeService.EnsureAttributeMappingAsync).
     public string Source { get; set; } = MappingSources.Manual;
 }
 
