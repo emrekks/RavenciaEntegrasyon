@@ -22,6 +22,7 @@ import { PlatformSquareMark } from '../../../shared/platform-square-mark'
 import { savePriceCellsFor, useSaveOnce, type PriceCellDraft } from './quick-edit-price-save'
 import { QuickEditResult, quickEditTone } from './QuickEditResult'
 import { useMatrixSelection } from './quick-edit-selection'
+import { QuickEditBar } from './QuickEditBar'
 import { QuickEditCards, buildMatrix, cardLayout, type MatrixLine } from './QuickEditCards'
 import './quick-edit-matrix.css'
 import { DraftLeaveDialog, DraftSaveBar, draftKindNoun, draftKindOf, useDraftEdits, useUnsavedChangesGuard } from '../../../shared/draft-edits'
@@ -53,6 +54,12 @@ function selectionChips(variants: Array<Pick<Variant, 'optionSignature' | 'sku'>
     groups.set(head, list)
   }
   return [...groups].map(([head, rest]) => rest.length ? `${head} · ${rest.join(' - ')}` : head)
+}
+// "Bordo · 6 varyant", or "3 renk · 14 varyant" when the selection spans several first options (the colours).
+function selectionSummary(variants: Array<Pick<Variant, 'optionSignature' | 'sku'>>) {
+  const heads = new Set(variants.map(variant => { const values = variantAxisParts(variant.optionSignature).map(part => part.value); return values.length > 1 ? values[0] : values.join(' · ') || variant.sku }))
+  const multi = variants.some(variant => variantAxisParts(variant.optionSignature).length > 1)
+  return `${heads.size === 1 ? [...heads][0] : `${heads.size} ${multi ? 'renk' : 'seçenek'}`} · ${variants.length} varyant`
 }
 export type QuickEditMode = 'stock' | 'price'
 // The product editor's rows, given instead of saved products: the window edits them on screen only (see quick-edit-draft.ts).
@@ -479,7 +486,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   // The value's column titles over the boxes of every card, and the width its boxes need.
   const valueHeads = valueKind === 'both' ? ['Satış', 'Liste'] : valueKind === 'stock' ? ['Stok'] : valueKind === 'cost' ? ['Maliyet'] : ['Fiyat']
   const valueNoun = valueKind === 'stock' ? 'stoğu' : valueKind === 'cost' ? 'maliyeti' : 'fiyatı'
-  const priceField = (label: string, value: string, set: (value: string) => void, className?: string) => <label className={`rr-fld${className ? ` ${className}` : ''}`}><small>{label}</small><input className="rr-in rr-num" type="text" inputMode="decimal" autoComplete="off" value={value} onChange={event => set(event.target.value)} placeholder="Değiştirme" aria-label={label} /></label>
+  const priceField = (label: string, value: string, set: (value: string) => void, className?: string) => <label className={`rr-fld${className ? ` ${className}` : ''}`}><small data-short={label.replace(' Fiyatı', '')}>{label}</small><input className="rr-in rr-num" type="text" inputMode="decimal" autoComplete="off" value={value} onChange={event => set(event.target.value)} placeholder="Değiştirme" aria-label={label} /></label>
   const valueFields = valueKind === 'stock' ? null : valueKind === 'cost' ? priceField(valueHeading, costAmount, setCostAmount, 'rr-qe-f140')
     : <PriceStepFields kind={valueKind} heading={valueHeading} operation={priceOperation} onOperation={value => { setNotice(''); setPriceOperation(value) }}
         sale={salePrice} list={listPrice} onSale={setSalePrice} onList={setListPrice} field={priceField} withOperation={!draft} />
@@ -509,7 +516,9 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   // The window is as wide as its sizes need (all on one line), never wider than the screen less 32 px.
   const barcodeChars = Math.max(0, ...variants.map(item => (item.variant.barcode ?? '').length))
   // As wide as the cards of the widest value (the price, two boxes) need, whatever value is shown, so the window never resizes when the value changes.
-  const priceCards = cardLayout(matrix.rows, matrix.sizes, barcodeChars, 2, 104)
+  // A price box (px) holds "1.000.000,00" (bold, 14.5 px, 6 px sides) on a computer; a phone's boxes measure their own values.
+  const priceBoxPx = onPhoneScreen() ? 104 : 112
+  const priceCards = cardLayout(matrix.rows, matrix.sizes, barcodeChars, 2, priceBoxPx)
   const cardColumns = Math.max(1, Math.min(priceCards.max, matrix.rows.length))
   const windowWidth = `min(calc(100vw - 32px), ${Math.max(720, cardColumns * Math.max(400, priceCards.min) + (cardColumns - 1) * 12 + 120)}px)`
   const itemLabel = (item: typeof variants[number]) => labelById.get(item.variant.id) ?? variantItemLabel(item)
@@ -575,19 +584,20 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     {draft && <UnsavedChangesGuard when={unsaved} message="Toplu Düzenleme penceresinde uygulanmamış değişiklikler var. Sayfadan çıkarsanız bu değişiklikler kaybolur." />}
     <form id="product-quick-edit-form" style={{ display: 'contents' }} onSubmit={apply}>
       <section className="rr-step"><header><span className="rr-stepn">1</span><div className="rr-h3">Varyantları Seç</div><small className="rr-lead">Satıra basarak seçin, {valueNoun} kutuya yazın.</small></header>
-        <QuickEditCards rows={matrix.rows} sizes={matrix.sizes} cells={matrix.cells} idOf={item => item.variant.id} labelOf={itemLabel} barcodeOf={item => item.variant.barcode} selection={selection} renderCell={renderCell} caption={`${contextTitle}: renk ve beden varyantları`} heads={valueHeads} boxPx={valueKind === 'stock' ? 64 : 116} head={<div className="rr-mx-tabs"><div className="rr-mx-pickfld"><PanelSelect ariaLabel="Düzenlenen Değer" value={activeTab?.id ?? ''} onChange={changeValue} width={240} options={valueOptions} triggerLabel={<span className="rr-mx-trig"><span className="rr-mx-trigk">Değer:</span>{activeTab ? valueText(activeTab) : ''}{valueTabs.some(tabHasDraft) && <i className="rr-mx-dot" aria-label="Kaydedilmemiş değişiklik var" />}</span>} /></div>
+        <QuickEditCards rows={matrix.rows} sizes={matrix.sizes} cells={matrix.cells} idOf={item => item.variant.id} labelOf={itemLabel} barcodeOf={item => item.variant.barcode} selection={selection} renderCell={renderCell} caption={`${contextTitle}: renk ve beden varyantları`} heads={valueHeads} boxPx={valueKind === 'stock' ? 64 : priceBoxPx} head={<div className="rr-mx-tabs"><div className="rr-mx-pickfld"><PanelSelect ariaLabel="Düzenlenen Değer" value={activeTab?.id ?? ''} onChange={changeValue} width={240} options={valueOptions} triggerLabel={<span className="rr-mx-trig"><span className="rr-mx-trigk">Değer:</span>{activeTab ? valueText(activeTab) : ''}{valueTabs.some(tabHasDraft) && <i className="rr-mx-dot" aria-label="Kaydedilmemiş değişiklik var" />}</span>} /></div>
           {activeDraftChannel && <div className="rr-mx-switchrow"><label className={`rr-qt-custom${activeDraftChannel.custom ? ' rr-on' : ''}`} title={activeDraftChannel.custom ? `${activeDraftChannel.name}: kendi fiyatıyla satılır; panel fiyatı değişince değişmez.` : `${activeDraftChannel.name}: panel fiyatını izliyor; kendi fiyatını yazmak için açın.`}><input type="checkbox" role="switch" className="rr-qt-switch" checked={activeDraftChannel.custom} onChange={() => activeDraftChannel.onToggleCustom()} aria-label={`${activeDraftChannel.name} özel fiyat`} /><span>Özel Fiyat</span></label><small className="rr-note">Tüm varyantlar için{activeDraftChannel.custom ? ' · panel fiyatından farklı yazılan fiyat o varyantta Özel Fiyat olur' : ' · Panel fiyatını izliyor'}</small></div>}
           {activeChannel && <div className="rr-mx-switchrow" title={customChannels[activeChannel.id] ? undefined : 'Panel fiyatını izliyor; kendi fiyatını yazmak için Özel Fiyat’ı açın.'}><QuickEditCustomToggle column={activeChannel} custom={customChannels[activeChannel.id]} mixed={channelMixed(activeChannel.id) ? { own: derivedMixed.get(activeChannel.id) ?? 0, total: variants.filter(item => channelOffer(item.variant, activeChannel.id)).length } : null} onChange={value => setCustomChannel(activeChannel.id, value)} compact /></div>}</div>} />
       </section>
-      <section className="rr-step"><header><span className="rr-stepn">2</span><div className="rr-h3">{stepTwoTitle}<TitleHint label={stepTwoTitle}>{draft ? 'Tablodaki hücreleri tek tek değiştirebilir, buradaki değerleri işaretli varyantlara (hiçbiri işaretli değilse tümüne) verebilirsiniz. Uygula yalnız ürün düzenleyicideki varyant tablosunu değiştirir; kalıcı olması için sayfadaki Kaydet’e basın.' : 'Değer işaretli varyantlara uygulanır; hiçbir varyant işaretli değilse tümüne uygulanır.'}</TitleHint></div></header>
+      {!draft && selection.nothing && <p className="rr-note rr-qe-none" role="status">{scopeText}</p>}
+      {draft ? <section className="rr-step"><header><span className="rr-stepn">2</span><div className="rr-h3">{stepTwoTitle}<TitleHint label={stepTwoTitle}>Tablodaki hücreleri tek tek değiştirebilir, buradaki değerleri işaretli varyantlara (hiçbiri işaretli değilse tümüne) verebilirsiniz. Uygula yalnız ürün düzenleyicideki varyant tablosunu değiştirir; kalıcı olması için sayfadaki Kaydet’e basın.</TitleHint></div></header>
         {activeSelection.length ? <div className="rr-chips">{selectionChips(activeSelection.map(id => itemById.get(id)!.variant)).map(chip => <span key={chip} className="rr-chip">{chip}</span>)}</div> : null}
-        
         {/* One value at a time, the one named above the sizes: its field (a stock change takes an action and an amount). */}
-        {draft ? <div className={`rr-dgrid rr-qe-row${valueKind === 'both' ? ' rr-qe-inline' : ''}`} style={{ '--qe-cols': valueKind === 'stock' ? 2 : 1 } as CSSProperties}>{valueKind === 'stock' ? stockFields : valueFields}</div>
-          : <div className="rr-qe-applyrow">{valueKind === 'stock' ? stockFields : valueFields}<span className="rr-note rr-qe-scope" title={scope.join('')}>{scopeText}</span><button type="submit" className="rr-btn rr-qe-apply" disabled={saving || !targetIds.length || !canApply} title="Değeri tablodaki hücrelere taslak olarak yazar; kaydetmez.">Uygula</button></div>}
-        {!draft && stepValue === 'price' && <AdjustNotes operation={priceOperation} sale={salePrice} list={listPrice} takesListPrice={showListPrice} columnId={priceConnectionId} items={targetIds.flatMap(id => itemById.get(id) ?? [])}
-          draftOf={id => { const key = priceKey(id, priceConnectionId); const entry = priceDrafts.get(key); return entry && livePriceDraft(key, entry).value }} />}
+        <div className={`rr-dgrid rr-qe-row${valueKind === 'both' ? ' rr-qe-inline' : ''}`} style={{ '--qe-cols': valueKind === 'stock' ? 2 : 1 } as CSSProperties}>{valueKind === 'stock' ? stockFields : valueFields}</div>
       </section>
+        : <QuickEditBar open={activeSelection.length > 0} count={activeSelection.length} summary={selectionSummary(activeSelection.flatMap(id => itemById.get(id)?.variant ?? []))} fields={valueKind === 'stock' ? stockFields : valueFields} canApply={targetIds.length > 0 && canApply} busy={saving}
+          onClear={() => selection.tickAll(false)}
+          notes={stepValue === 'price' ? <AdjustNotes operation={priceOperation} sale={salePrice} list={listPrice} takesListPrice={showListPrice} columnId={priceConnectionId} items={targetIds.flatMap(id => itemById.get(id) ?? [])}
+          draftOf={id => { const key = priceKey(id, priceConnectionId); const entry = priceDrafts.get(key); return entry && livePriceDraft(key, entry).value }} /> : null} />}
     </form>
   </RrModal>
 }
