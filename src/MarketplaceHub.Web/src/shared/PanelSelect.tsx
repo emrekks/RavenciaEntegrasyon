@@ -54,7 +54,11 @@ export function PanelSelect<T extends string>({ value, options, onChange, ariaLa
   </div>
 }
 
-/** The list itself: one radio row per option, the picked one first in focus. Also used under other triggers. A pick cancels the click's default: the row leaves the page while the click still travels, and a <label> around the select would otherwise forward that click to the trigger and open the list again (owner, 17 Dec 2026). */
+/**
+ * The list itself: one radio row per option, the picked one first in focus. Also used under other triggers. A pick cancels the click's default: the row
+ * leaves the page while the click still travels, and a <label> around the select would otherwise forward that click to the trigger and open the list
+ * again (owner, 17 Dec 2026).
+ */
 export function PanelSelectList<T extends string>({ title, ariaLabel, options, value, width, onPick }: { title?: string; ariaLabel?: string; options: ReadonlyArray<PanelSelectOption<T>>; value: T; width?: number; onPick: (value: T) => void }) {
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
