@@ -256,7 +256,7 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         await SellAsync(store, 1m);
         await RunUnleasedAsync(Assert.Single(await DispatchesAsync(store, "price")), ended: true);
         var send = Assert.Single(await SendsAsync(store));
-        Assert.Equal((JobPriorityPolicy.Writes, 9m), (send.Priority, Assert.Single(Payload(send.PayloadJson).Lines).Quantity));
+        Assert.Equal((JobPriorityPolicy.Interactive, 9m), (send.Priority, Assert.Single(Payload(send.PayloadJson).Lines).Quantity));
         return send;
     }
 

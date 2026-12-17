@@ -473,10 +473,17 @@ Hareketleri (3.14).
 - **Güvenlik Stoğu** teklif başına tutulur; bağlantının varsayılan değeri yeni tekliflere kopyalanır. Ürün düzenleyicide ve
   Toplu Değer Ata'da değişir, sınır 0–100.000.
 - Trendyol: barkod başına en çok 20.000; aynı istek 15 dk içinde tekrarlanamaz (`TrendyolStockRules.cs` › `TrendyolStockRules`).
-- **Stok düşüşü öne geçer** (sahip, 16 Ara 2026): satılabilir stoğu azaltan her hareket (satış, elle azaltma, düşük sayım, dosyadan ya da
-  pazaryerinden gelen düşük stok) her mağazada bekleyen fiyat ve stok gönderimlerinin önünde gider; stok artışı ve fiyat değişikliği sırasını
-  bekler. Giden değerler değişmez (`JobPriorityPolicy.cs` › `ForStockSend`; `StockMovementWriter.cs` › `StockMovementWriter`). Güvenlik
-  Stoğu'nu yükseltmek stok hareketi değildir, sırasını bekler.
+- **Stok düşüşü öne geçer** (sahip, 16 Ara 2026; satış ayrımı 17 Ara 2026): her mağazanın otomatik fiyat ve stok gönderimleri üç sırayla
+  gider; giden değerler değişmez, yalnız sıra değişir (`JobPriorityPolicy.cs` › `ForStockSend`):
+  1. **Satışın düşüşü**: bir siparişin satılabilir stoğu azaltması (`OrderIngestionService.OrderLineAllocation.cs` › `ProjectOrderReservations`).
+  2. **Diğer düşüşler**: elle azaltma, düşük sayım, ürün dosyasından ya da pazaryerinden gelen düşük stok. 300 varyantlık bir stok dosyası
+     da satışın önüne geçmez.
+  3. **Fiyat değişikliği ve stok artışı** (iptal, iade, yüksek sayım), Tam Stok Uzlaştırma ve 15 dakikalık kontrol taraması.
+
+  Bir kayıtta aynı varyantın hareketleri birlikte sayılır: geri verilen bir adetle satılan bir adet stoğu düşürmez (`PriceStockSendPolicies.cs`
+  › `FanOut`). Güvenlik Stoğu'nu yükseltmek stok hareketi değildir, sırasını bekler. Düşüşün değerleri kuyrukta daha geride, henüz
+  başlamamış bir işte bekliyorsa yeni iş eklenmez, o iş düşüşün sırasına alınır; sahibin **Gönder** ile ya da satışa açarken başlattığı
+  gönderim de (`StockDecreaseFirst.cs` › `RaiseSameValuesAsync`). Ayrıntı ve şerit sırası 6. bölümde.
 
 **Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026): bir bağlantıda üç şart birlikte gerekir — Dış Yazma Ana Anahtarı,
 Fiyat Gönderimleri, Stok Gönderimleri (`AutomaticPriceStockWrites.cs` › `AutomaticPriceStockWrites.OpenConnectionIdsAsync`). Kapalı bağlantıda stok dağıtım işi kuyruğa

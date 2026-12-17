@@ -145,9 +145,24 @@ Trendyol kargo bilgisi 30 dk, Trendyol açık sipariş durumu taraması 20 dk, d
 **Şeritler ve öncelik** (`WorkerLanes.cs` › `WorkerLanes`; `JobPriorityPolicy.cs` › `JobPriorityPolicy`). Aşağıdaki şerit tablosu `flexible`
 modelinindir (önceki 11 şerit, geri dönüş modeli); çalışan model 28 Kas 2026'dan beri `dispatcher`'dır, şeritleri 6.10'da. Öncelik küçük olan önce — kullanıcı eylemi
 −3, toplu kullanıcı işi −2, ilk veri çekimi −1, anlık 0, yazmalar 1, etkileşimli 2, varsayılan 3, mutabakat 4, katalog 5,
-kurtarma 6. Stok düşüşünün gönderim hazırlığı ve gönderimi 0'dır: mağazanın bekleyen fiyat işlerinin (1) önüne geçer. Aynı değerler kuyrukta 1
-ile bekliyorsa yeni iş eklenmez, bekleyen iş 0'a yükseltilir; çalışan, bitmiş ve elle başlatılan (−3) işe dokunulmaz
-(`StockDecreaseFirst.cs` › `RaiseSameValuesAsync`). Pazaryerine Yazma şeridi önce 0 ve üstünü, sonra −3'leri alır (`DispatcherLanes.cs` › `LeaseFilters`).
+kurtarma 6.
+
+**Fiyat-stok gönderim sırası** (4. bölümdeki "Stok düşüşü öne geçer"; `JobPriorityPolicy.cs` › `ForStockSend`). Bir değişikliğin gönderim
+hazırlığı (`STOCK_PROJECTION_DISPATCH`) ve onun kuyruğa koyduğu gönderim (`PRICE_INVENTORY_SYNC`) aynı önceliği taşır: satışın düşüşü 0,
+diğer düşüşler 1, fiyat değişikliği ve stok artışı 2 (Tam Stok Uzlaştırma ve 15 dakikalık kontrol taraması da 2). Üçü de Pazaryerine Yazma
+şeridindedir; aynı öncelikte eski iş önce gider. Geç gelen bir pazaryeri cevabının düzeltmesi (IND-001) stoğu düşürüyorsa, eski gönderim
+kuyruğa girdikten sonra bir sipariş o varyanttan adet aldıysa 0, almadıysa 1 olur; düşürmüyorsa 2 (`StockDecreaseFirst.cs` › `SoldSinceAsync`).
+
+- **Yükseltme**: düşüşün değerleri kuyrukta daha geride bekleyen bir işteyse yeni iş eklenmez, o iş düşüşün önceliğine alınır
+  (`StockDecreaseFirst.cs` › `RaiseSameValuesAsync`). Sahibin başlattığı −3 gönderim (**Gönder**, satışa açarken borçlu fiyat ve stok) de
+  henüz başlamamışsa (Bekliyor, Yeniden Denenecek) yükseltilir. Yükseltilen işin yalnız önceliği ve satır sürümü değişir: kimliği, yükü ve
+  "kullanıcı" tetiği aynı kalır, satışa açma aynı işi beklemeye devam eder. Çalışan ve bitmiş işe dokunulmaz.
+- **Devretme**: düşüşün gönderimi sırası geldiğinde değerler değişmiş bulursa (arada fiyat düzenlendi) gönderilmez; yerine geçen değişikliğin
+  gönderim hazırlığı ya da gönderimi düşüşün önceliğine alınır. Sahibin bu gönderimden sonra kuyruğa koyduğu ve aynı varyantı taşıyan −3
+  gönderimi de alınır (`StockDecreaseFirst.cs` › `RaiseReplacementsAsync`).
+- **Şerit sırası**: Pazaryerine Yazma şeridi önce 0 ve üstünü, sonra −3'leri alır (`DispatcherLanes.cs` › `LeaseFilters`). Toplu fiyat
+  yayını ürün başına bir −3 gönderim açar, bir seferde yüzlercesini; −3 önce alınsaydı hiçbir stok düşüşü o yığının önüne geçemezdi. Bu
+  yüzden "küçük önce" kuralının bu şeritteki tek istisnası −3'tür; düşüş taşıyan bir −3 gönderim yukarıdaki yükseltmeyle öne alınır.
 
 | Şerit | Yuva | Ne alır |
 |---|---|---|

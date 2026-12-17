@@ -529,8 +529,9 @@ internal sealed partial class OrderIngestionService
                 shippedLedger[sourceId] = consumedShipped + shipmentDelta;
             }
         }
-        // Every connection selling the variant gets the new stock, not only the one that sold it.
-        await StockProjectionOutbox.EnqueueAsync(db, tenantId, outbox, now, cancellationToken);
+        // Every connection selling the variant gets the new stock, not only the one that sold it; what an order lowers goes
+        // ahead of every other decrease (JobPriorityPolicy.ForStockSend).
+        await StockProjectionOutbox.EnqueueAsync(db, tenantId, [.. outbox.Select(change => change with { Sale = true })], now, cancellationToken);
     }
 
     // The units of an order line that stock could not give (positive) or that are no longer owed (negative). A marker, not

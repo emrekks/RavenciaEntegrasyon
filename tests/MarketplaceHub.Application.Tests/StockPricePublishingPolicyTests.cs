@@ -33,28 +33,52 @@ public sealed class StockPricePublishingPolicyTests
         Assert.Empty(StockProjectionOutboxPolicy.FanOut([new StockProjectionChange(Variant, 2, "manual:1")], [(OtherConnection, OtherVariant)]));
     }
 
-    // Owner, 16 Dec 2026: what the marketplace is sent goes ahead when it is less than before. The movements of one save count
-    // together, whatever their order in the list: the stock before the first against the stock after the last.
+    // Owner, 16 Dec 2026: what the marketplace is sent goes ahead when it is less than before; 17 Dec 2026: a sale's decrease
+    // ahead of any other. The movements of one save count together, whatever their order in the list: the stock before the
+    // first against the stock after the last.
     [Theory]
-    [InlineData(5, 4, true)]
-    [InlineData(5, 6, false)]
-    [InlineData(5, 5, false)]
-    [InlineData(0, 0, false)]
-    public void StockChange_GoesAheadOnlyWhenItLowersTheAvailableStock(int before, int after, bool ahead)
+    [InlineData(5, 4, false, StockSendTier.Decrease, JobPriorityPolicy.Writes)]
+    [InlineData(5, 4, true, StockSendTier.Sale, JobPriorityPolicy.Realtime)]
+    [InlineData(5, 6, false, StockSendTier.PriceOrIncrease, JobPriorityPolicy.Interactive)]
+    [InlineData(5, 6, true, StockSendTier.PriceOrIncrease, JobPriorityPolicy.Interactive)]
+    [InlineData(5, 5, true, StockSendTier.PriceOrIncrease, JobPriorityPolicy.Interactive)]
+    [InlineData(0, 0, false, StockSendTier.PriceOrIncrease, JobPriorityPolicy.Interactive)]
+    public void StockChange_GoesAheadOnlyWhenItLowersTheAvailableStock_ASalesFirst(int before, int after, bool sale, StockSendTier tier, int priority)
     {
-        var target = Assert.Single(StockProjectionOutboxPolicy.FanOut([new StockProjectionChange(Variant, 2, "manual:1", before, after)], [(OrderConnection, Variant)]));
-        Assert.Equal(ahead, target.LowersStock);
-        Assert.Equal(ahead ? JobPriorityPolicy.Realtime : JobPriorityPolicy.Writes, JobPriorityPolicy.ForStockSend(target.LowersStock));
+        var target = Assert.Single(StockProjectionOutboxPolicy.FanOut([new StockProjectionChange(Variant, 2, "manual:1", before, after, sale)], [(OrderConnection, Variant)]));
+        Assert.Equal((tier, priority), (target.Tier, JobPriorityPolicy.ForStockSend(target.Tier)));
+        Assert.Equal(tier, JobPriorityPolicy.StockSendTierOf(priority));
     }
 
     [Theory]
-    [InlineData(6, 5, false)]
-    [InlineData(6, 4, true)]
-    [InlineData(4, 6, false)]
-    public void StockChanges_OfOneSaveCountTogether(int between, int after, bool ahead)
+    [InlineData(6, 5, StockSendTier.PriceOrIncrease)]
+    [InlineData(6, 4, StockSendTier.Sale)]
+    [InlineData(4, 6, StockSendTier.PriceOrIncrease)]
+    public void StockChanges_OfOneSaveCountTogether(int between, int after, StockSendTier tier)
     {
-        StockProjectionChange[] changes = [new(Variant, 3, "order:b", between, after), new(Variant, 2, "order:a", 5m, between), new(OtherVariant, 9, "order:c", 1m, 0m)];
-        Assert.Equal(ahead, Assert.Single(StockProjectionOutboxPolicy.FanOut(changes, [(OrderConnection, Variant)])).LowersStock);
+        StockProjectionChange[] changes = [new(Variant, 3, "order:b", between, after, Sale: true), new(Variant, 2, "order:a", 5m, between, Sale: true), new(OtherVariant, 9, "order:c", 1m, 0m)];
+        Assert.Equal(tier, Assert.Single(StockProjectionOutboxPolicy.FanOut(changes, [(OrderConnection, Variant)])).Tier);
+    }
+
+    // A lowering is a sale's when an order made any of the save's movements of the variant; each variant is judged alone.
+    [Fact]
+    public void StockChanges_OfOneSave_AreASalesDecreaseOnlyForTheVariantAnOrderMoved()
+    {
+        StockProjectionChange[] changes = [new(Variant, 2, "manual:a", 5m, 4m), new(Variant, 3, "order:b", 4m, 3m, Sale: true), new(OtherVariant, 9, "manual:c", 5m, 1m)];
+        var targets = StockProjectionOutboxPolicy.FanOut(changes, [(OrderConnection, Variant), (OrderConnection, OtherVariant)]);
+        Assert.Equal([(Variant, StockSendTier.Sale), (OtherVariant, StockSendTier.Decrease)], targets.Select(target => (target.VariantId, target.Tier)).OrderBy(x => x.VariantId));
+    }
+
+    // The three tiers keep their order and stay in the hot range of the "yazma" lane; an owner's send (-3) is no tier of its own.
+    [Fact]
+    public void TheTiers_AreOrderedAndStayInTheWritesLane()
+    {
+        var priorities = Enum.GetValues<StockSendTier>().Select(JobPriorityPolicy.ForStockSend).ToArray();
+        Assert.Equal([JobPriorityPolicy.Realtime, JobPriorityPolicy.Writes, JobPriorityPolicy.Interactive], priorities);
+        Assert.All(priorities, priority => Assert.Equal(MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.Writes, MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.LaneFor(MarketplaceJobTypes.PriceInventorySync, priority)));
+        Assert.Equal(JobPriorityPolicy.Interactive, JobPriorityPolicy.For(MarketplaceJobTypes.PriceInventorySync, userInitiated: false));
+        Assert.Equal(JobPriorityPolicy.Interactive, JobPriorityPolicy.For(MarketplaceJobTypes.StockProjectionDispatch, userInitiated: false));
+        Assert.Equal(StockSendTier.PriceOrIncrease, JobPriorityPolicy.StockSendTierOf(JobPriorityPolicy.UserAction));
     }
 
     // The one writer says what the available stock was and is; the units reserved count as well, and a stock already at zero

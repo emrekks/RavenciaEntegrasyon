@@ -44,10 +44,25 @@ public static class JobPriorityPolicy
     public static int ForFollowUp(int? triggeringPriority) =>
         triggeringPriority is { } priority && priority <= UserAction ? UserAction : BulkUserAction;
 
-    // A store's automatic price and stock sends run one at a time, in this order. One that lowers the stock a marketplace may
-    // hold (a sale above all) goes ahead of every queued price edit and increase (owner, 16 Dec 2026: 1,344 price edits kept a
-    // sale's stock from Pazarama for over an hour, and the last unit could be sold twice meanwhile).
-    public static int ForStockSend(bool lowersStock) => lowersStock ? Realtime : Writes;
+    // A store's automatic price and stock sends run one at a time, in three tiers: a sale's decrease, then any other decrease
+    // (a stock file, a marketplace's lower stock taken over, a manual decrease, a lower count), then price edits and increases
+    // (owner, 16 Dec 2026: 1,344 price edits kept a sale's stock from Pazarama for over an hour, and the last unit could be
+    // sold twice meanwhile; 17 Dec 2026: a sale goes ahead of a stock file's decreases too). The tier sets only when a send
+    // goes, never what it carries; the dispatch of a change and the send it makes share it. All three stay in the hot range.
+    public static int ForStockSend(StockSendTier tier) => tier switch
+    {
+        StockSendTier.Sale => Realtime,
+        StockSendTier.Decrease => Writes,
+        _ => Interactive
+    };
+
+    // The tier a queued dispatch or send stands for. Any other priority (an owner's send at -3) is no decrease of its own.
+    public static StockSendTier StockSendTierOf(int priority) => priority switch
+    {
+        Realtime => StockSendTier.Sale,
+        Writes => StockSendTier.Decrease,
+        _ => StockSendTier.PriceOrIncrease
+    };
 
     public static int For(string jobType, bool userInitiated) => jobType switch
     {
@@ -60,7 +75,8 @@ public static class JobPriorityPolicy
             or MarketplaceJobTypes.ShipmentAction or MarketplaceJobTypes.CommonLabel
             or MarketplaceJobTypes.WebhookIngest or MarketplaceJobTypes.ShopifyWebhookIngest or MarketplaceJobTypes.HepsiburadaWebhookIngest => Realtime,
 
-        MarketplaceJobTypes.StockProjectionDispatch or MarketplaceJobTypes.PriceInventorySync => Writes,
+        // A price edit or an increase; a decrease is queued ahead of it (ForStockSend).
+        MarketplaceJobTypes.StockProjectionDispatch or MarketplaceJobTypes.PriceInventorySync => ForStockSend(StockSendTier.PriceOrIncrease),
 
         MarketplaceJobTypes.ProductCreate or MarketplaceJobTypes.ProductUpdate
             or MarketplaceJobTypes.ReturnSync or MarketplaceJobTypes.ReturnStatusSync or MarketplaceJobTypes.ReturnAction => Interactive,
@@ -92,4 +108,12 @@ public static class JobPriorityPolicy
 
         _ => Default
     };
+}
+
+// The place of an automatic price and stock send in its store's queue, first to last (JobPriorityPolicy.ForStockSend).
+public enum StockSendTier
+{
+    Sale,
+    Decrease,
+    PriceOrIncrease
 }
