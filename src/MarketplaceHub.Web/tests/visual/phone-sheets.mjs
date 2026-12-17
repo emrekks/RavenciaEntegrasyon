@@ -527,7 +527,7 @@ async function checkDesktopOrderDetail() {
       await page.locator('text=Detayları Aç').first().evaluate(element => element.click())
       await page.waitForTimeout(500)
       const box = await page.evaluate(() => {
-        const sheet = document.querySelector('.rr-sheet.rr-qe-fullscreen')
+        const sheet = document.querySelector('.rr-sheet.rr-sheet-full')
         if (!sheet) return null
         const r = sheet.getBoundingClientRect(); const cs = getComputedStyle(sheet); const layer = getComputedStyle(sheet.parentElement)
         return { rect: [r.left, r.top, r.width, r.height].map(Math.round), radius: cs.borderTopLeftRadius, layerBackground: layer.backgroundColor, layerPosition: layer.position }
