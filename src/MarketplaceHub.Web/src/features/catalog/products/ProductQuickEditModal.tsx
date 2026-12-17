@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { variantOptionParts } from '../variant-option-label'
 import { colourFirstOptions } from '../variant-option-matching'
 import { hubApi } from '../../../shared/api'
 import { newIdempotencyKey } from '../../../shared/idempotency'
-import { TitleHint, UnsavedChangesGuard } from '../../../shared/components'
+import { UnsavedChangesGuard } from '../../../shared/components'
 import { RrModal } from '../../../shared/ui/rr-components'
 import { type NotificationContext } from '../../../shared/notifications'
 import { quickEditSaveReport, type PriceChange, type StockChange, type VariantInfo } from './quick-edit-report'
@@ -44,24 +44,11 @@ export function variantAxisParts(signature: string | null | undefined) {
   return axes.length ? axes : parts.slice(0, 2)
 }
 
-// The selected variants as one chip per first option, the rest joined: "Bej · L - XL - 2XL" instead of a chip each.
-function selectionChips(variants: Array<Pick<Variant, 'optionSignature' | 'sku'>>) {
-  const groups = new Map<string, string[]>()
-  for (const variant of variants) {
-    const values = variantAxisParts(variant.optionSignature).map(part => part.value)
-    const head = values.length > 1 ? values[0] : values.join(' · ') || variant.sku
-    const rest = values.length > 1 ? values.slice(1).join(' · ') : ''
-    const list = groups.get(head) ?? []
-    if (rest && !list.includes(rest)) list.push(rest)
-    groups.set(head, list)
-  }
-  return [...groups].map(([head, rest]) => rest.length ? `${head} · ${rest.join(' - ')}` : head)
-}
-// "Bordo · 6 varyant", or "3 renk · 14 varyant" when the selection spans several first options (the colours).
+// "Bordo, 6 varyant", or "3 renk, 14 varyant" when the selection spans several first options (the colours).
 function selectionSummary(variants: Array<Pick<Variant, 'optionSignature' | 'sku'>>) {
   const heads = new Set(variants.map(variant => { const values = variantAxisParts(variant.optionSignature).map(part => part.value); return values.length > 1 ? values[0] : values.join(' · ') || variant.sku }))
   const multi = variants.some(variant => variantAxisParts(variant.optionSignature).length > 1)
-  return `${heads.size === 1 ? [...heads][0] : `${heads.size} ${multi ? 'renk' : 'seçenek'}`} · ${variants.length} varyant`
+  return `${heads.size === 1 ? [...heads][0] : `${heads.size} ${multi ? 'renk' : 'seçenek'}`}, ${variants.length} varyant`
 }
 // The variant's colour (its first option), size (the second, or the only one), barcode and SKU, for the bell entry of a save.
 function variantInfoOf(variant: Pick<Variant, 'optionSignature' | 'barcode' | 'sku'> | undefined): VariantInfo {
@@ -488,7 +475,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const saveFacts = [stockDrafts.count ? `${stockDrafts.count} varyantın stoğu değişecek.` : '', priceDrafts.count ? `${priceDrafts.count} fiyat hücresi değişecek.` : '', followDrafts.count ? `${followDrafts.count} kanalda Özel Fiyat seçimi değişecek.` : '', stockDelta ? `${stockDelta[0].toLocaleUpperCase('tr')}${stockDelta.slice(1)}.` : ''].filter(Boolean)
   const canApply = stepValue === 'price' ? (showListPrice && listPrice.trim() !== '') || salePrice.trim() !== '' : stepValue === 'stock' ? stockAmount.trim() !== '' : true
   // What the boxes show now: one value, named in the band above the sizes, in step 2's title and in its field.
-  const valueKind = valueKindOf(activeTab?.field); const { heading: valueHeading, title: stepTwoTitle } = valueLabels(valueKind)
+  const valueKind = valueKindOf(activeTab?.field); const { heading: valueHeading } = valueLabels(valueKind)
   const changeValue = (id: string) => setActiveTabId(id)
   // The value's column titles over the boxes of every card, and the width its boxes need.
   const valueHeads = valueKind === 'both' ? ['Satış', 'Liste'] : valueKind === 'stock' ? ['Stok'] : valueKind === 'cost' ? ['Maliyet'] : ['Fiyat']
@@ -497,7 +484,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const valueFields = valueKind === 'stock' ? null : valueKind === 'cost' ? priceField(valueHeading, costAmount, setCostAmount, 'rr-qe-f140')
     : <PriceStepFields kind={valueKind} heading={valueHeading} operation={priceOperation} onOperation={value => { setNotice(''); setPriceOperation(value) }}
         sale={salePrice} list={listPrice} onSale={setSalePrice} onList={setListPrice} field={priceField} withOperation={!draft} />
-  const stockFields = <><label className="rr-fld rr-qe-f200"><small>Stok İşlemi</small><PanelSelect ariaLabel="Stok İşlemi" value={stockAction} onChange={setStockAction} options={[{ value: 'SET', label: 'Bu Sayıya Eşitle' }, { value: 'ADD', label: 'Bu Kadar Ekle (+)' }, { value: 'SUBTRACT', label: 'Bu Kadar Çıkar (−)' }]} /></label><label className="rr-fld rr-qe-f120"><small>Miktar (Adet)</small><input className="rr-in rr-num" type="text" inputMode="numeric" autoComplete="off" value={stockAmount} onChange={event => setStockAmount(event.target.value)} placeholder="Miktar" aria-label="Miktar (Adet)" /></label></>
+  const stockFields = <><div className="rr-fld rr-qe-f200 rr-qe-fstock"><small>Stok İşlemi</small><PanelSelect ariaLabel="Stok İşlemi" value={stockAction} onChange={setStockAction} options={[{ value: 'SET', label: 'Bu Sayıya Eşitle' }, { value: 'ADD', label: 'Bu Kadar Ekle (+)' }, { value: 'SUBTRACT', label: 'Bu Kadar Çıkar (−)' }]} /></div><label className="rr-fld rr-qe-f120"><small>Miktar (Adet)</small><input className="rr-in rr-num" type="text" inputMode="numeric" autoComplete="off" value={stockAmount} onChange={event => setStockAmount(event.target.value)} placeholder="Miktar" aria-label="Miktar (Adet)" /></label></>
   const typedFor = (tab: ValueTab) => { const typed = bulk[draft && tab.kind !== 'draftChannel' ? 'draft' : tab.id] ?? emptyBulk; return (tab.field === 'stock' ? typed.stock : tab.field === 'costPrice' ? typed.cost : tab.field === 'listPrice' || tab.field === 'list' ? typed.list : tab.field === 'both' ? typed.sale + typed.list : typed.sale).trim() !== '' }
   const tabHasDraft = (tab: ValueTab) => typedFor(tab) || (tab.kind === 'draftChannel' && Object.entries(channelDrafts).some(([key, cell]) => { const [rowKey, connectionId] = key.split('|'); const original = channelOriginal(rowKey, connectionId); return connectionId === tab.columnId && original != null && (cell.list !== original.list || cell.sale !== original.sale) })) || (tab.kind === 'stock' ? stockDrafts.count > 0 : tab.kind === 'price' ? [...priceDrafts.entries].some(([key, entry]) => key.endsWith(`|${tab.columnId}`) && (tab.field === 'both' ? !samePriceDraft(entry.value, entry.original) : entry.value[tab.field as 'sale' | 'list'] !== entry.original[tab.field as 'sale' | 'list'])) : false)
   // The one list of what can be edited, grouped by marketplace (the panel first); a value holding a draft carries a dot.
@@ -588,7 +575,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const headImage = contextProduct?.primaryImageUrl || contextProduct?.mediaUrls?.[0] || null
   return <RrModal head={headImage ? <QuickEditHead image={headImage} crumb={crumbText} title={contextTitle} model={modelText} onEnlarge={() => setPreviewOpen(true)} /> : undefined} crumb={crumbText} title={contextTitle} desc={modelText} size="xl" modalClass={`rr-qe-modal${mode === 'stock' ? ' rr-qe-stock' : ''}`} locked={saving} modalStyle={onPhoneScreen() ? undefined : { width: windowWidth, maxWidth: 'calc(100vw - 32px)' }} onClose={onClose} onBeforeClose={() => { if (unsaved) { setConfirmClose(true); return false } return true }} foot={draft
     ? <><span className="rr-note" role="status">{notice ? <QuickEditResult notice={notice} /> : scopeText}</span><button type="button" className="rr-btn" onClick={requestClose} disabled={saving}>Vazgeç</button><button type="submit" form="product-quick-edit-form" className="rr-btn rr-primary" disabled={saving || !targetIds.length}>{saving ? 'Uygulanıyor…' : 'Varyantlara Uygula'}</button></>
-    : <DraftSaveBar variant="foot" lead={activeSelection.length ? `${activeSelection.length} Seçili` : undefined} count={draftCount} busy={saving} invalid={firstDraftError} kind={saveKind} facts={saveFacts} warnings={jumpLines} notice="Otomatik gönderimi açık pazaryerlerine de gider." result={notice ? { text: quickEditTone(notice) === 'ok' ? notice.slice(0, -1) : notice, tone: quickEditTone(notice) } : undefined} onSave={() => void saveDrafts()} onDiscard={() => { stockDrafts.revertAll(); priceDrafts.revertAll(); followDrafts.revertAll(); setRowErrors({}); setNotice('') }} onClose={onClose} />}>
+    : <DraftSaveBar variant="foot" count={draftCount} busy={saving} invalid={firstDraftError} kind={saveKind} facts={saveFacts} warnings={jumpLines} notice="Otomatik gönderimi açık pazaryerlerine de gider." result={notice ? { text: quickEditTone(notice) === 'ok' ? notice.slice(0, -1) : notice, tone: quickEditTone(notice) } : undefined} onSave={() => void saveDrafts()} onDiscard={() => { stockDrafts.revertAll(); priceDrafts.revertAll(); followDrafts.revertAll(); setRowErrors({}); setNotice('') }} onClose={onClose} />}>
     {previewOpen && headImage && <ImageLightboxModal image={{ url: headImage, title: contextTitle, modelCode: contextModelCode || null }} onClose={() => setPreviewOpen(false)} />}
     {confirmClose && unsaved && <DraftLeaveDialog count={draft ? undefined : draftCount} onStay={() => setConfirmClose(false)} onLeave={onClose} />}
     {draft && <UnsavedChangesGuard when={unsaved} message="Toplu Düzenleme penceresinde uygulanmamış değişiklikler var. Sayfadan çıkarsanız bu değişiklikler kaybolur." />}
@@ -599,15 +586,11 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
           {activeChannel && <div className="rr-mx-switchrow" title={customChannels[activeChannel.id] ? undefined : 'Panel fiyatını izliyor; kendi fiyatını yazmak için Özel Fiyat’ı açın.'}><QuickEditCustomToggle column={activeChannel} custom={customChannels[activeChannel.id]} mixed={channelMixed(activeChannel.id) ? { own: derivedMixed.get(activeChannel.id) ?? 0, total: variants.filter(item => channelOffer(item.variant, activeChannel.id)).length } : null} onChange={value => setCustomChannel(activeChannel.id, value)} compact /></div>}</div>} />
       </section>
       {!draft && selection.nothing && <p className="rr-note rr-qe-none" role="status">{scopeText}</p>}
-      {draft ? <section className="rr-step"><header><span className="rr-stepn">2</span><div className="rr-h3">{stepTwoTitle}<TitleHint label={stepTwoTitle}>Tablodaki hücreleri tek tek değiştirebilir, buradaki değerleri işaretli varyantlara (hiçbiri işaretli değilse tümüne) verebilirsiniz. Uygula yalnız ürün düzenleyicideki varyant tablosunu değiştirir; kalıcı olması için sayfadaki Kaydet’e basın.</TitleHint></div></header>
-        {activeSelection.length ? <div className="rr-chips">{selectionChips(activeSelection.map(id => itemById.get(id)!.variant)).map(chip => <span key={chip} className="rr-chip">{chip}</span>)}</div> : null}
-        {/* One value at a time, the one named above the sizes: its field (a stock change takes an action and an amount). */}
-        <div className={`rr-dgrid rr-qe-row${valueKind === 'both' ? ' rr-qe-inline' : ''}`} style={{ '--qe-cols': valueKind === 'stock' ? 2 : 1 } as CSSProperties}>{valueKind === 'stock' ? stockFields : valueFields}</div>
-      </section>
-        : <QuickEditBar open={activeSelection.length > 0} count={activeSelection.length} summary={selectionSummary(activeSelection.flatMap(id => itemById.get(id)?.variant ?? []))} fields={valueKind === 'stock' ? stockFields : valueFields} canApply={targetIds.length > 0 && canApply} busy={saving}
+      <QuickEditBar open={draft ? true : activeSelection.length > 0} count={activeSelection.length} lead={draft && !activeSelection.length ? 'Seçim Yok' : undefined} hideApply={Boolean(draft)} title={draft ? 'Değerler işaretli varyantlara (hiçbiri işaretli değilse tümüne) verilir. Kalıcı olması için sayfadaki Kaydet’e basın.' : undefined}
+        summary={activeSelection.length ? selectionSummary(activeSelection.flatMap(id => itemById.get(id)?.variant ?? [])) : `${targetIds.length} varyantın tümüne`} fields={valueKind === 'stock' ? stockFields : valueFields} canApply={targetIds.length > 0 && canApply} busy={saving}
           onClear={() => selection.tickAll(false)}
-          notes={<><p className="rr-qe-applied" role="status" aria-live="polite">{applied}</p>{stepValue === 'price' ? <AdjustNotes operation={priceOperation} sale={salePrice} list={listPrice} takesListPrice={showListPrice} columnId={priceConnectionId} items={targetIds.flatMap(id => itemById.get(id) ?? [])}
-          draftOf={id => { const key = priceKey(id, priceConnectionId); const entry = priceDrafts.get(key); return entry && livePriceDraft(key, entry).value }} /> : null}</>} />}
+          notes={<><p className="rr-qe-applied" role="status" aria-live="polite">{applied.split('\n').map((line, index) => index ? <small key={line}>{line}</small> : <span key={line}>{line}</span>)}</p>{stepValue === 'price' ? <AdjustNotes operation={priceOperation} sale={salePrice} list={listPrice} takesListPrice={showListPrice} columnId={priceConnectionId} items={targetIds.flatMap(id => itemById.get(id) ?? [])}
+          draftOf={id => { const key = priceKey(id, priceConnectionId); const entry = priceDrafts.get(key); return entry && livePriceDraft(key, entry).value }} /> : null}</>} />
     </form>
   </RrModal>
 }

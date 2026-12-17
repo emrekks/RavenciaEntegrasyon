@@ -6,7 +6,7 @@ export type AppliedInput =
 
 const tr = (value: number) => value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })
 export const appliedSame = 'Değer zaten aynı; değişiklik yok'
-const saveHint = ' · Kaydet’e basınca kaydedilir'
+const saveHint = '\nKaydet’e basınca kaydedilir.'
 
 /** `who`: the selection's head ("Siyah", "3 renk"); `count`: the variants that really changed (0: the values were the same already). */
 export function appliedText(who: string, count: number, input: AppliedInput) {
@@ -14,15 +14,15 @@ export function appliedText(who: string, count: number, input: AppliedInput) {
   const prefix = who ? `${who}: ` : ''
   if (input.kind === 'stock') {
     const body = input.action === 'ADD' ? `${count} varyanta +${tr(input.amount)} adet eklendi` : input.action === 'SUBTRACT' ? `${count} varyanttan ${tr(input.amount)} adet düşüldü` : `${count} varyantın stoğu ${tr(input.amount)} yapıldı`
-    return `${prefix}${body}${saveHint}`
+    return `${prefix}${body}.${saveHint}`
   }
   const what = `${count} varyantın ${input.label}`
   const body = input.operation === 'SET' ? `${what} ${input.text} yapıldı`
     : input.operation === 'PERCENT_UP' ? `${what} %${input.text} artırıldı` : input.operation === 'PERCENT_DOWN' ? `${what} %${input.text} azaltıldı`
       : input.operation === 'AMOUNT_UP' ? `${what} ₺${input.text} artırıldı` : `${what} ₺${input.text} azaltıldı`
-  return `${prefix}${body}${saveHint}`
+  return `${prefix}${body}.${saveHint}`
 }
 
 /** The window's line after Uygula: `summary` is the selection's "Bordo · 6 varyant" (its head leads the line). */
-export const appliedAfter = (summary: string, count: number, input: AppliedInput) => appliedText(summary.split(' · ')[0], count, input)
+export const appliedAfter = (summary: string, count: number, input: AppliedInput) => appliedText(summary.replace(/, \d+ varyant$/, ''), count, input)
 export const priceLabelOf = (kind: string, takesList: boolean) => kind === 'both' && takesList ? 'satış ve liste fiyatı' : kind === 'list' ? 'liste fiyatı' : 'satış fiyatı'

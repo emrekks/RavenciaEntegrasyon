@@ -72,6 +72,8 @@ type FieldRenderer = (label: string, value: string, set: (value: string) => void
 // Step 2's price fields. Outside the product editor a price is written as typed (Değeri Yaz) or moved by a percent or an
 // amount from each variant's own value (İşlem); the field says which unit it takes. Changing İşlem empties the fields and
 // puts the cursor in the first, so a price typed before is never taken as a percent.
+// The phone's trigger shows the short name (% Artır) so it fits beside the two boxes and Uygula; the list keeps the full names.
+const shortOperation: Record<PriceOperation, string> = { SET: 'Değeri Yaz', PERCENT_UP: '% Artır', PERCENT_DOWN: '% Azalt', AMOUNT_UP: '₺ Artır', AMOUNT_DOWN: '₺ Azalt' }
 export function PriceStepFields({ kind, heading, operation, onOperation, sale, list, onSale, onList, field, withOperation }: {
   kind: Exclude<ValueKind, 'stock' | 'cost'>; heading: string; operation: PriceOperation; onOperation: (operation: PriceOperation) => void
   sale: string; list: string; onSale: (value: string) => void; onList: (value: string) => void; field: FieldRenderer; withOperation: boolean
@@ -83,7 +85,7 @@ export function PriceStepFields({ kind, heading, operation, onOperation, sale, l
   }
   const options = priceOperationOptions.map(option => ({ value: option.value, label: option.label }))
   return <>
-    {withOperation && <label className="rr-fld rr-qe-f200"><small>İşlem</small><PanelSelect ariaLabel="İşlem" value={operation} onChange={choose} options={options} /></label>}
+    {withOperation && <div className="rr-fld rr-qe-f200"><small>İşlem</small><PanelSelect ariaLabel="İşlem" value={operation} onChange={choose} options={options} triggerLabel={onPhoneScreen() ? shortOperation[operation] : undefined} /></div>}
     {kind !== 'list' && field(kind === 'both' ? `Satış Fiyatı ${unit}` : heading.replace('(₺)', unit), sale, onSale, 'rr-qe-f140')}
     {kind !== 'sale' && field(`Liste Fiyatı ${unit}`, list, onList, 'rr-qe-f140')}
   </>

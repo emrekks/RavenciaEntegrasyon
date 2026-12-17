@@ -199,7 +199,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     const name = platformDisplayNames[code]
     const label = card?.label ?? `${name}: Ürün Eşleşmesi Bulunamadı`
     const asked = openSaleRequest(platformStatuses, code)
-    const tip = [platformMarkText(name, label, card?.breakdown ?? null, card?.reason), asked && saleRequestLine(name, asked)].filter(Boolean).join('\n')
+    const tip = [platformMarkText(name, label, card?.breakdown ?? null, card?.reason, card?.tone), asked && saleRequestLine(name, asked)].filter(Boolean).join('\n')
     const sale = takesSaleStatus(code) && !elevatedDenied ? saleChoices(name, card?.counts ?? { matched: 0, onSale: 0, offSale: 0 }, group.products.some(item => item.status === 'ACTIVE')) : undefined
     return { code, name, state: card?.tone ?? 'none', tip, sale }
   })

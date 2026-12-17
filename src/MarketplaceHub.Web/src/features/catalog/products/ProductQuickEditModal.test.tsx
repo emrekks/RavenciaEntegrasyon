@@ -166,11 +166,11 @@ describe('ProductQuickEditModal variant selection', () => {
     expect(document.body.textContent).not.toContain('Değeri Düzenle')
     await click(groupBox('Bej'))
     expect(bar()!.querySelector('.rr-qe-scope b')?.textContent).toBe('2 Seçili')
-    expect(bar()!.querySelector('.rr-qe-scope small')?.textContent).toBe('Bej · 2 varyant')
+    expect(bar()!.querySelector('.rr-qe-scope small')?.textContent).toBe('Bej, 2 varyant')
     expect(bar()!.querySelector('button.rr-qe-apply')?.textContent).toBe('Uygula')
     expect(bar()!.querySelector('button[aria-label="Seçimi Temizle"]')).not.toBeNull()
     await click(groupBox('Siyah'))
-    expect(bar()!.querySelector('.rr-qe-scope small')?.textContent).toBe('2 renk · 4 varyant')
+    expect(bar()!.querySelector('.rr-qe-scope small')?.textContent).toBe('2 renk, 4 varyant')
     await click(bar()!.querySelector<HTMLButtonElement>('button[aria-label="Seçimi Temizle"]')!)
     expect(document.body.querySelectorAll('.rr-pc-row.rr-on')).toHaveLength(0)
     expect(groupBox('Bej').checked).toBe(false)
@@ -210,7 +210,7 @@ describe('ProductQuickEditModal variant selection', () => {
     await click(document.body.querySelector<HTMLButtonElement>('button.rr-qe-apply')!)
     const line = document.body.querySelector('.rr-qe-applied')!
     expect(line.getAttribute('aria-live')).toBe('polite')
-    expect(line.textContent).toBe('Bej: 2 varyanta +3 adet eklendi · Kaydet’e basınca kaydedilir')
+    expect(line.textContent).toBe('Bej: 2 varyanta +3 adet eklendiKaydet’e basınca kaydedilir.')
   })
 
   it('says above the cards how to select and what to type', async () => {
