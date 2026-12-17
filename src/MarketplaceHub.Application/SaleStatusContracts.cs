@@ -145,7 +145,7 @@ public sealed record SaleStatusUnit(string Key, string Label, IReadOnlyList<stri
     public string? ReadBack { get; init; }
     public int ReadCount { get; init; }
     // The barcodes this round's read already found, with what they showed; the read goes on from the rest (a marketplace read
-    // barcode by barcode or in batches: SaleStatusPlatform.ReadBatch). Emptied when the round's answer is complete.
+    // barcode by barcode or in batches: SaleStatusPlatform.ReadBatch) in the next slice of the same round. Emptied when the round ends.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyDictionary<string, string?>? Seen { get; init; }
 }
 

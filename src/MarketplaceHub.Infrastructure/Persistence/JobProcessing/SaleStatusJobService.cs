@@ -618,8 +618,8 @@ internal sealed class SaleStatusJobService(
 
     // What the list says of the unit: its product (PTT AVM) or its first code (Pazarama, whose list says nothing of the state), else
     // every barcode that was asked, SaleStatusPlatform.ReadBatch a read (Trendyol 50), within the slice. A barcode read stays on the
-    // unit (Seen) until the round's answer is whole, so a read that fails or a slice that ends costs only what was not read yet; a
-    // barcode the list does not name leaves the answer open (null), which says nothing.
+    // unit (Seen) while its round goes on, so a slice that ends or a full quota costs only what was not read yet; a read that fails or
+    // a barcode the list does not name leaves this round's answer open (null), which says nothing, and the next round reads all again.
     private async Task<(JobExecutionResult? Stop, ListingVerificationService.SaleStateAnswer? Answer, int Reads)> ReadUnitAsync(State state, int index, DateTimeOffset started, int reads,
         CancellationToken cancellationToken)
     {
@@ -643,12 +643,14 @@ internal sealed class SaleStatusJobService(
             reads++;
             var read = await listings.ReadSaleStatesAsync(state.TenantId, state.ConnectionId, state.Platform, chunk, context, cancellationToken);
             if (read.Error is { Class: AdapterErrorClass.RateLimit } limited) { stop = JobExecutionResult.FromAdapterError(limited); break; }
-            // Any other failure leaves the rest unread in this round; what was read is kept for the next one.
+            // Any other failure leaves the rest unread: this round has no answer and the next one reads every barcode again.
             if (!read.IsSuccess) break;
             foreach (var (code, value) in read.Value!) seen[code] = value;
         }
         var whole = asked.All(seen.ContainsKey);
-        state.Units[index] = unit with { Seen = whole || seen.Count == 0 ? null : seen };
+        // Kept only for the rest of this round (a slice that ended, a full quota): a later round reads every barcode afresh, so a state
+        // read before a change on the marketplace is never mixed with one read after it.
+        state.Units[index] = unit with { Seen = stop is not null && !whole && seen.Count > 0 ? seen : null };
         if (stop is not null || !whole) return (stop, null, reads);
         var states = asked.Select(code => seen[code]).Distinct().ToList();
         return (null, new(asked.Count > 0, states.Count == 1 ? states[0] : null), reads);

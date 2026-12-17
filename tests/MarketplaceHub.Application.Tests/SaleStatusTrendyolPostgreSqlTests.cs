@@ -131,9 +131,9 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal(2, store.Port.Reads.Count);
     }
 
-    // A read that fails keeps what was read: the next round asks only the barcode still unknown.
+    // A read that fails leaves the round without an answer: the next round reads every barcode again, never a mix of two rounds.
     [PostgreSqlFact]
-    public async Task AFailedReadKeepsWhatWasReadAndTheNextRoundAsksTheRest()
+    public async Task AFailedReadLeavesTheRoundOpenAndTheNextRoundReadsAllAgain()
     {
         var (store, cards) = await TrendyolAsync();
         var (named, hidden) = (cards[0].Variants[1].Sku, cards[0].Variants[0].Sku);
@@ -146,7 +146,8 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
 
         Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
         var both = string.Join(',', new[] { named, hidden }.Order(StringComparer.Ordinal));
-        Assert.Equal([both, hidden, hidden, hidden], store.Port.Reads);
+        // A round's barcodes are read together: what round one found is not mixed with what round two finds.
+        Assert.Equal([both, hidden, both, hidden], store.Port.Reads);
         Assert.Null(Assert.Single((await store.PayloadAsync(job)).Units!).Seen);
     }
 
