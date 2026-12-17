@@ -22,4 +22,8 @@
   .rr-sale-count { color: var(--rr-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
   .rr-sale-note { color: var(--rr-muted); font-size: 12.5px; line-height: 1.45; }
   .rr-sale-fail { color: var(--rr-bad); font-size: 12.5px; line-height: 1.45; }
+  /* Phone: the 24 px mark that opens the menu takes the finger on a 28 x 36 px area around it; the mark itself does not move. */
+  @media (max-width: 760px) {
+    .rr-sale-anchor > .rr-pm::before { content: ''; position: absolute; left: 50%; top: 50%; width: 28px; height: 36px; transform: translate(-50%, -50%); }
+  }
 }
