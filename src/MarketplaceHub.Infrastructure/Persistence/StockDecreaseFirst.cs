@@ -57,13 +57,10 @@ internal static class StockDecreaseFirst
         var ids = variantIds.ToArray();
         return [.. await (from entry in db.StockLedgerEntries.AsNoTracking()
                           join item in db.InventoryItems.AsNoTracking() on new { entry.TenantId, Id = entry.InventoryItemId } equals new { item.TenantId, item.Id }
-                          where entry.TenantId == tenantId && ids.Contains(item.VariantId) && entry.SourceType == OrderLineSourceType
+                          where entry.TenantId == tenantId && ids.Contains(item.VariantId) && entry.SourceType == OrderInventoryStockPolicy.OrderLineSourceType
                               && entry.MovementType == ProductActivityTypes.OrderReceived && entry.QuantityDelta < 0 && entry.RecordedAt >= queuedAt
                           select item.VariantId).Distinct().ToListAsync(cancellationToken)];
     }
-
-    // The source type of an order line's stock rows (OrderIngestionService.OrderLineSource).
-    private const string OrderLineSourceType = "ORDER_LINE";
 
     // One statement: a job a worker is leasing at that moment holds its row lock, so the update waits and then finds it running
     // and leaves it; a lease meeting this update skips the row (SKIP LOCKED) and takes the raised job next. A job that runs or
