@@ -247,6 +247,46 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         }
     }
 
+    // Trendyol's own words are kept short in the job and the issue (it lists every failure reason of a barcode).
+    [PostgreSqlFact]
+    public async Task ALongRefusalIsKeptShort()
+    {
+        var (store, cards) = await TrendyolAsync();
+        var reason = string.Join("; ", Enumerable.Range(1, 40).Select(index => $"Hata nedeni {index}"));
+        store.Port.Line = code => new(code, false, null, "x", false, Reasons: [reason]);
+
+        var job = (await store.AskAsync([cards[0].Id], close: true)).Value;
+        await store.FinishAsync(job);
+
+        var unit = Assert.Single((await store.PayloadAsync(job)).Units!);
+        Assert.All(unit.Refused, item => Assert.Equal(300, item.Message!.Length));
+        Assert.EndsWith("…", unit.Message);
+    }
+
+    // A barcode longer than Trendyol takes (40) is no code to send: counted, never cut. One barcode on two links of a card goes once;
+    // the same barcode on another card is not that card's: the answer marks only the asked card.
+    [PostgreSqlFact]
+    public async Task BarcodesAreSentOnceAndOnlyTheAskedCardIsMarked()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.Trendyol).OpenAsync();
+        var shared = await store.AddModelAsync("MZ036", ["Siyah", "Mavi"], null, On, barcodeOf: sku => $"{sku[..6]}{sku[7..]}");
+        var once = await store.AddModelAsync("TEK", ["Siyah"], null, On, barcodeOf: sku => sku.Contains("-SL-", StringComparison.Ordinal) ? new string('8', 41) : "TEK-BARKOD");
+
+        var preview = await store.PreviewAsync([shared[0].Id, once[0].Id]);
+        var (done, _) = await store.FinishAsync((await store.AskAsync([shared[0].Id, once[0].Id], close: true)).Value);
+
+        Assert.Equal(1, preview.WithoutCodeVariants);
+        Assert.Equal((2, 3), (preview.Close.Models, preview.Close.Variants));
+        Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
+        Assert.Equal(["MZ036-L-", "MZ036-M-", "TEK-BARKOD"], store.Port.Calls.Select(call => call.Code.Length > 8 && call.Code.StartsWith("MZ036", StringComparison.Ordinal) ? call.Code[..8] : call.Code).Order(StringComparer.Ordinal));
+        await using var db = fixture.CreateContext();
+        var marked = await (from link in db.MarketplaceVariantLinks.AsNoTracking()
+                            join variant in db.ProductVariants.AsNoTracking() on link.VariantId equals variant.Id
+                            where link.TenantId == store.TenantId && link.PanelSaleRequest != null
+                            select variant.ProductId).Distinct().ToListAsync();
+        Assert.Equal([shared[0].Id, once[0].Id].Order(), marked.Order());
+    }
+
     // A link without its barcode is never guessed: it is left out and counted, and a card with no barcode at all cannot be asked.
     [PostgreSqlFact]
     public async Task ALinkWithoutItsBarcodeIsLeftOutAndCounted()

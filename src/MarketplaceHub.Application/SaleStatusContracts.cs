@@ -23,9 +23,10 @@ namespace MarketplaceHub.Application;
 // (SaleStatusScope.KeptSaleStateAsync). ClosedTakesPriceStock: the marketplace is seen to take price and stock of a closed product,
 // so a product pull that reads it closed does not stop its sends (SaleStatusScope.PulledOfferStatusAsync). ReadBatch: how many
 // barcodes one read of its product list may name, where each barcode lists its own state (ReportsSaleState, not WholeFamily).
+// MaxCodeLength: the longest code its request takes; a longer one is no code to send (counted, never cut).
 public sealed record SaleStatusPlatform(string Code, bool WholeFamily, string CodeField, bool PausesPriceStock, bool ReportsSaleState,
     SaleStatusLinkCode LinkCode = SaleStatusLinkCode.ExternalId, bool ClosesByArchive = false, bool ProductWriteReopens = false, bool ClosedTakesPriceStock = false,
-    int ReadBatch = 1)
+    int ReadBatch = 1, int? MaxCodeLength = null)
 {
     // What the listed sale state says of the panel's switch. A listing closed only because its stock is 0 is open as far as the
     // switch goes (owner, 6 Nov 2026: such a variant reads as on sale on every screen). Where closing archives, only an archived
@@ -47,6 +48,8 @@ public static class SaleStatusPlatforms
     // The approved v2 list takes at most 50 barcodes a read ("barcodes", offline trendyol-api-son.md "Ürün Filtreleme - Onaylı
     // Ürün v2", ~10175).
     public const int TrendyolReadBatch = 50;
+    // archive-state "barcode": at most 40 characters ("Ürün Arşivleme", Parametre Açıklamaları).
+    public const int TrendyolMaxBarcodeLength = 40;
 
     public static readonly IReadOnlyList<SaleStatusPlatform> All =
     [
@@ -57,7 +60,8 @@ public static class SaleStatusPlatforms
         // an opening sends what it owes first, then unarchives (as PTT AVM does). Trendyol names no error for a price and stock
         // send to an archived barcode, so none is told apart: a send that does not get through leaves the product closed with its
         // reason.
-        new(PlatformCodes.Trendyol, WholeFamily: false, "barcode", PausesPriceStock: true, ReportsSaleState: true, SaleStatusLinkCode.ExternalBarcode, ClosesByArchive: true, ReadBatch: TrendyolReadBatch),
+        new(PlatformCodes.Trendyol, WholeFamily: false, "barcode", PausesPriceStock: true, ReportsSaleState: true, SaleStatusLinkCode.ExternalBarcode, ClosesByArchive: true, ReadBatch: TrendyolReadBatch,
+            MaxCodeLength: TrendyolMaxBarcodeLength),
         // PTT AVM takes price and stock of a closed product and keeps it closed (live 16 Dec 2026: 594 closed cards).
         new(PlatformCodes.PttAvm, WholeFamily: true, "productId", PausesPriceStock: false, ReportsSaleState: true, ProductWriteReopens: true, ClosedTakesPriceStock: true),
         // Pazarama documents nothing about a closed product's price and stock, so they wait for the opening; its product list
@@ -76,7 +80,7 @@ public static class SaleStatusPlatforms
     public static string? CodeOf(SaleStatusPlatform platform, string externalId, string? externalBarcode)
     {
         var code = platform.LinkCode == SaleStatusLinkCode.ExternalBarcode ? externalBarcode : externalId;
-        return string.IsNullOrWhiteSpace(code) || MarketplaceVariantLinkHealth.IsListingPlaceholder(code) ? null : code.Trim();
+        return string.IsNullOrWhiteSpace(code) || MarketplaceVariantLinkHealth.IsListingPlaceholder(code) || code.Trim().Length > platform.MaxCodeLength ? null : code.Trim();
     }
 }
 

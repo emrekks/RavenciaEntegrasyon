@@ -102,10 +102,11 @@ internal sealed class SaleStatusScope(AppDbContext db)
     // One card's barcodes, at most a hundred a call (the adapter's own limit).
     internal const int MaxCodesPerUnit = 100;
 
+    // One card's codes, each once (two links holding one barcode send it once and both count as variants), at most a hundred a call.
     private static IEnumerable<Target> CardTargets(Model model, Guid card, IReadOnlyList<Link> links, bool openBlocked) =>
-        links.OrderBy(link => link.Code, StringComparer.Ordinal).Chunk(MaxCodesPerUnit).Select((chunk, index) =>
-            new Target(new SaleStatusUnit(index == 0 ? $"{card:N}" : $"{card:N}-{index + 1}", model.Label, [.. chunk.Select(link => link.Code!)], chunk[0].Code!, [card]),
-                new HashSet<int> { model.Index }, 1, 0, chunk.Length, StateOf(chunk), openBlocked));
+        links.GroupBy(link => link.Code!, StringComparer.OrdinalIgnoreCase).OrderBy(group => group.Key, StringComparer.Ordinal).Chunk(MaxCodesPerUnit).Select((chunk, index) =>
+            new Target(new SaleStatusUnit(index == 0 ? $"{card:N}" : $"{card:N}-{index + 1}", model.Label, [.. chunk.Select(group => group.Key)], chunk[0].Key, [card]),
+                new HashSet<int> { model.Index }, 1, 0, chunk.Sum(group => group.Count()), StateOf([.. chunk.SelectMany(group => group)]), openBlocked));
 
     private static string? StateOf(IReadOnlyCollection<Link> links)
     {

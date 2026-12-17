@@ -14,7 +14,7 @@ namespace MarketplaceHub.Infrastructure.Adapters.Trendyol;
 internal static class TrendyolArchiveState
 {
     internal const int MaxItems = 1000;
-    internal const int MaxBarcodeLength = 40;
+    internal const int MaxBarcodeLength = SaleStatusPlatforms.TrendyolMaxBarcodeLength;
     internal const string PayloadInvalidCode = "TRENDYOL_SALE_STATUS_PAYLOAD_INVALID";
 
     // Null when the request is one Trendyol's archive takes: 1-1,000 items, each exactly a barcode and the archived flag. Anything

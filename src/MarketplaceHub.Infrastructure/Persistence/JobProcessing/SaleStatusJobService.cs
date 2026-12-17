@@ -255,7 +255,7 @@ internal sealed class SaleStatusJobService(
     private async Task<JobExecutionResult?> AskAsync(State state, int index, HashSet<string> newer, CancellationToken cancellationToken)
     {
         var unit = state.Units[index];
-        var codes = unit.Codes.Where(code => !newer.Contains(code)).ToList();
+        var codes = unit.Codes.Where(code => !newer.Contains(code)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (codes.Count == 0) return await SaveAnswerAsync(state, index, unit with { Result = SaleStatusUnitResults.Superseded, Applied = true }, cancellationToken);
         var effectKey = state.EffectKey(unit);
         // Any record stops the send: the call was made and its answer never got here.
@@ -278,8 +278,8 @@ internal sealed class SaleStatusJobService(
             return await SaveAnswerAsync(state, index, unit with
             {
                 Result = SaleStatusUnitResults.Refused,
-                Message = send.Error.SafeMessage,
-                Refused = [.. codes.Select(code => new SaleStatusCodeResult(code, send.Error.Code, send.Error.SafeMessage))]
+                Message = Clip(send.Error.SafeMessage),
+                Refused = [.. codes.Select(code => new SaleStatusCodeResult(code, send.Error.Code, Clip(send.Error.SafeMessage)))]
             }, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         var stopped = JobExecutionResult.FromAdapterError(send.Error);
@@ -348,8 +348,8 @@ internal sealed class SaleStatusJobService(
             if (!lines.TryGetValue(code, out var line)) unclear.Add(new(code, state.Code("UNCONFIRMED"), null));
             else if (line.Succeeded) accepted.Add(code);
             // Trendyol names no error code, only its reasons in words: those are the message, the code is the panel's own.
-            else if (line.Reasons is { Count: > 0 } reasons) (line.Retryable ? unclear : refused).Add(new(code, null, string.Join("; ", reasons)));
-            else (line.Retryable ? unclear : refused).Add(new(code, line.ErrorCode, line.Status));
+            else if (line.Reasons is { Count: > 0 } reasons) (line.Retryable ? unclear : refused).Add(new(code, null, Clip(string.Join("; ", reasons))));
+            else (line.Retryable ? unclear : refused).Add(new(code, line.ErrorCode, Clip(line.Status)));
         }
         var result = refused.Count == 0 && unclear.Count == 0 ? SaleStatusUnitResults.Accepted
             : accepted.Count == 0 && unclear.Count == 0 ? SaleStatusUnitResults.Refused
@@ -410,6 +410,11 @@ internal sealed class SaleStatusJobService(
     private static string Reason(string? message) => string.IsNullOrWhiteSpace(message) ? "" : $" · {message.Trim().TrimEnd('.')}";
     private static string? SafeCode(string? code) => string.IsNullOrWhiteSpace(code) ? null : code.Trim()[..Math.Min(code.Trim().Length, 128)];
 
+    // A marketplace's own words in a message, at most MessageLength characters (Trendyol lists every failure reason of a barcode).
+    internal const int MessageLength = 300;
+    private static string? Clip(string? text) =>
+        string.IsNullOrWhiteSpace(text) ? text : text.Trim().Length <= MessageLength ? text.Trim() : $"{text.Trim()[..(MessageLength - 1)]}…";
+
     // The variant links under the answered codes: every colour card of a PTT AVM product, else the barcodes themselves (in the link's
     // own id, or beside it where the link keeps the marketplace's variant id: SaleStatusPlatform.LinkCode). B-10.5: the link may hold
     // the barcode in another letter case than the answer (K28), compared upper-cased and trimmed on both sides.
@@ -418,11 +423,15 @@ internal sealed class SaleStatusJobService(
         if (codes.Count == 0) return [];
         var upper = codes.Select(code => code.Trim().ToUpperInvariant()).Distinct(StringComparer.Ordinal).ToArray();
         var (wholeFamily, byBarcode, cards) = (state.Platform.WholeFamily, state.Platform.LinkCode == SaleStatusLinkCode.ExternalBarcode, unit.ProductIds.ToArray());
+        // The unit's own cards only (a job queued before 16 Dec 2026 names none), and only links that name a listing the marketplace holds.
+        var anyCard = cards.Length == 0;
         var rows = await (from link in db.MarketplaceVariantLinks
                           join variant in db.ProductVariants on new { link.TenantId, Id = link.VariantId } equals new { variant.TenantId, variant.Id }
-                          where link.TenantId == state.TenantId && link.ConnectionId == state.ConnectionId
-                              && (wholeFamily ? cards.Contains(variant.ProductId)
-                                  : byBarcode ? link.ExternalBarcode != null && upper.Contains(link.ExternalBarcode.Trim().ToUpper()) : upper.Contains(link.ExternalId.Trim().ToUpper()))
+                          where link.TenantId == state.TenantId && link.ConnectionId == state.ConnectionId && (anyCard || cards.Contains(variant.ProductId))
+                              && (link.HealthStatus == null || link.HealthStatus != MarketplaceVariantLinkHealth.NotFound && link.HealthStatus != MarketplaceVariantLinkHealth.Rejected
+                                  && link.HealthStatus != MarketplaceVariantLinkHealth.Unlinked)
+                              && (wholeFamily ||
+                                  (byBarcode ? link.ExternalBarcode != null && upper.Contains(link.ExternalBarcode.Trim().ToUpper()) : upper.Contains(link.ExternalId.Trim().ToUpper())))
                           select new { Link = link, Card = variant.ProductId }).ToListAsync(cancellationToken);
         return [.. rows.Select(x => (x.Link, x.Card))];
     }
