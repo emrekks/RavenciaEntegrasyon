@@ -543,7 +543,7 @@ internal sealed partial class PriceStockService(
             await shadow.CompareRepeatRuleAsync(db, tenantId, connectionId, "FOLLOW_UP", draft.Lines, followUpSends, cancellationToken);
             if (!followUpSends)
             {
-                if (StockDecreaseFirst.IsDecrease(tier)) await StockDecreaseFirst.RaiseSameValuesAsync(db, tenantId, dedup, tier, cancellationToken);
+                if (StockDecreaseFirst.IsDecrease(tier)) await StockDecreaseFirst.RaiseSameValuesAsync(db, tenantId, connectionId, dedup, draft.Lines, tier, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
                 return JobExecutionResult.Success();
             }
@@ -571,7 +571,7 @@ internal sealed partial class PriceStockService(
             await shadow.CompareRepeatRuleAsync(db, tenantId, connectionId, "EXISTING_KEY", draft.Lines, !keepsKey, cancellationToken);
             if (keepsKey)
             {
-                if (StockDecreaseFirst.IsDecrease(tier)) await StockDecreaseFirst.RaiseSameValuesAsync(db, tenantId, dedup, tier, cancellationToken);
+                if (StockDecreaseFirst.IsDecrease(tier)) await StockDecreaseFirst.RaiseSameValuesAsync(db, tenantId, connectionId, dedup, draft.Lines, tier, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
                 return JobExecutionResult.Success();
             }

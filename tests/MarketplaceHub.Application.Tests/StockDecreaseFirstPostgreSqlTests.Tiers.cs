@@ -1,4 +1,6 @@
+using System.Text.Json;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -113,6 +115,90 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         Assert.Equal((store.Variant.Id, 9m, 130m), (line.VariantId, line.Quantity, line.SalePrice));
         await using var check = database.CreateContext();
         Assert.Equal(JobPriorityPolicy.UserAction, await check.IntegrationJobs.Where(x => x.Id == earlier.Id).Select(x => x.Priority).SingleAsync());
+    }
+
+    // A stopped sale's send hands its place to the owner's later sends of its variant that carry the stock, chosen in the
+    // database: many waiting sends of other variants, a price-only one, one whose stock was left out as confirmed, one queued
+    // before the stopped send and one of another store stay where they are, and no more than OwnerSendCap are raised.
+    [PostgreSqlFact]
+    public async Task AStoppedSale_RaisesOnlyTheOwnersLaterSendsThatCarryItsStock_AtMostTheCap()
+    {
+        var store = await SeedStoreAsync("PAZARAMA");
+        var other = await AddConnectionAsync(store, "PTTAVM");
+        var stoppedAt = DateTimeOffset.UtcNow.AddMinutes(-30);
+        var stopped = new IntegrationJob
+        {
+            Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, ConnectionId = store.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = "{}", PayloadHash = "-",
+            JobDedupKey = "stopped", EffectIdempotencyKey = "stopped", CorrelationId = "stopped", Priority = JobPriorityPolicy.Realtime, CreatedAt = stoppedAt
+        };
+        var carrying = new List<Guid>();
+        var kept = new List<Guid>();
+        await using (var db = database.CreateContext())
+        {
+            Guid Add(Guid connection, Guid variant, DateTimeOffset at, bool quantityOmitted = false, bool stockHeld = false)
+            {
+                var id = Guid.CreateVersion7();
+                var line = new PriceInventoryPushLine(variant, Guid.CreateVersion7(), "869300000101", 9m, 150m, 120m, "TRY", 2, 1, "hash", QuantityOmitted: quantityOmitted, StockHeld: stockHeld);
+                var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connection, "SUBMIT", "hash", "{}", [line], null, null, variant, null, true));
+                JobEnqueuer.Add(db, new IntegrationJobRequest(store.Tenant.Id, connection, MarketplaceJobTypes.PriceInventorySync, payload, $"owner:{id:N}", "owner-send", at)
+                {
+                    Id = id, Priority = JobPriorityPolicy.UserAction, TriggerType = "user", CreatedAt = at
+                });
+                return id;
+            }
+            for (var number = 0; number < 300; number++) kept.Add(Add(store.Connection.Id, Guid.CreateVersion7(), stoppedAt.AddSeconds(1)));
+            for (var number = 0; number < StockDecreaseFirst.OwnerSendCap + 5; number++) carrying.Add(Add(store.Connection.Id, store.Variant.Id, stoppedAt.AddSeconds(10 + number)));
+            kept.Add(Add(store.Connection.Id, store.Variant.Id, stoppedAt.AddSeconds(2), stockHeld: true));
+            kept.Add(Add(store.Connection.Id, store.Variant.Id, stoppedAt.AddSeconds(3), quantityOmitted: true));
+            kept.Add(Add(store.Connection.Id, store.Variant.Id, stoppedAt.AddSeconds(-1)));
+            kept.Add(Add(other.Connection.Id, store.Variant.Id, stoppedAt.AddSeconds(4)));
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = database.CreateContext())
+            await StockDecreaseFirst.RaiseReplacementsAsync(db, stopped, [new PriceInventoryPushLine(store.Variant.Id, store.Offer.Id, "869300000101", 9m, 150m, 120m, "TRY", 2, 1, "hash")], CancellationToken.None);
+
+        await using var check = database.CreateContext();
+        var priorities = await check.IntegrationJobs.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Priority);
+        Assert.Equal(carrying.Take(StockDecreaseFirst.OwnerSendCap), carrying.Where(id => priorities[id] == JobPriorityPolicy.Realtime));
+        Assert.All(carrying.Skip(StockDecreaseFirst.OwnerSendCap), id => Assert.Equal(JobPriorityPolicy.UserAction, priorities[id]));
+        Assert.All(kept, id => Assert.Equal(JobPriorityPolicy.UserAction, priorities[id]));
+    }
+
+    // A sale's send stopped because a price edit came after it, and the owner then sent the product from "Platformlarda Güncelle".
+    // With the stock picked his send carries the lowered stock and takes the sale's place; with the price alone it carries no
+    // stock (StockHeld) and keeps its own.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADecreaseOvertakenByAPriceEdit_RaisesTheOwnersProductSendOnlyWhenItCarriesTheStock(bool stockPicked)
+    {
+        var store = await SeedStoreAsync("TRENDYOL");
+        await SellAsync(store, 1m);
+        await RunAsync((await LeaseNextWriteAsync())!);
+        var decrease = Assert.Single(await SendsAsync(store));
+        await EditPriceAsync(store, store.Offer.Id, 130m);
+        await using (var db = database.CreateContext())
+            await db.IntegrationJobs.Where(x => x.JobType == MarketplaceJobTypes.StockProjectionDispatch && x.ConnectionId == store.Connection.Id && x.Status == JobStatus.Pending).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
+        Guid owners;
+        await using (var db = database.CreateContext())
+        {
+            var queued = await Inventory(db).EnqueueProductPriceInventorySyncAsync(store.Tenant.Id, store.Product.Id, store.Connection.Id, $"owner-{Guid.NewGuid():N}", "owner-send", CancellationToken.None, price: true, stock: stockPicked);
+            Assert.True(queued.Succeeded, queued.Error?.Message);
+            owners = queued.Value;
+            var line = Assert.Single(Payload((await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == owners)).PayloadJson).Lines);
+            Assert.Equal(!stockPicked, line.StockHeld);
+        }
+        await QueuePriceJobsAsync(store, 3);
+
+        var overtaken = await LeaseNextWriteAsync();
+        Assert.Equal(decrease.Id, overtaken?.Id);
+        var result = await ProcessAsync(overtaken!);
+        Assert.Equal("PRICE_INVENTORY_SUPERSEDED", result.ErrorCode);
+        await CompleteAsync(overtaken!, result);
+
+        await using var check = database.CreateContext();
+        Assert.Equal(stockPicked ? JobPriorityPolicy.Realtime : JobPriorityPolicy.UserAction, await check.IntegrationJobs.Where(x => x.Id == owners).Select(x => x.Priority).SingleAsync());
     }
 
     // The owner's "Gönder" of one barcode on the store (InventoryService.EnqueuePriceInventorySyncAsync): the panel's own send at

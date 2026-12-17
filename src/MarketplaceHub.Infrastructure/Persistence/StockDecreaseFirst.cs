@@ -16,35 +16,53 @@ internal static class StockDecreaseFirst
 
     public static bool IsDecrease(StockSendTier tier) => tier != StockSendTier.PriceOrIncrease;
 
+    // At most this many owner's sends are raised by one decrease (one variant rarely has more than one waiting).
+    internal const int OwnerSendCap = 50;
+
     // The decrease's values already wait in a job of their own key or of a late answer's follow-up (SupersededMarker), behind
     // it: the decrease adds no second job, so that one is raised. An owner's send of the same values ("Gönder", the due stock of
-    // an opening) too: the write lane takes -3 after every automatic send (DispatcherLanes.LeaseFilters).
-    public static Task<int> RaiseSameValuesAsync(AppDbContext db, Guid tenantId, string valuesKey, StockSendTier tier, CancellationToken cancellationToken)
+    // an opening) too, when it carries the stock of one of the variants: the write lane takes -3 after every automatic send
+    // (DispatcherLanes.LeaseFilters).
+    public static async Task RaiseSameValuesAsync(AppDbContext db, Guid tenantId, Guid connectionId, string valuesKey, IEnumerable<PriceInventoryPushLine> lines, StockSendTier tier, CancellationToken cancellationToken)
     {
         var followUps = valuesKey + PriceInventoryOutboxPolicy.SupersededMarker;
-        return RaiseAsync(db.IntegrationJobs.Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync
+        await RaiseAsync(db.IntegrationJobs.Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync
             && (x.JobDedupKey == valuesKey || x.JobDedupKey.StartsWith(followUps))), tier, cancellationToken);
+        await RaiseOwnersAsync(db, tenantId, OwnerSendsCarryingStock(db, tenantId, lines.Select(line => line.VariantId))
+            .Where(x => x.ConnectionId == connectionId && (x.JobDedupKey == valuesKey || x.JobDedupKey.StartsWith(followUps))), tier, cancellationToken);
     }
 
     // A decrease's send found newer values at its turn (a price edit, another movement) and stopped. The newer change of one of
     // its variants (PTT AVM sends a product whole, so a sibling's edit counts) waits as a dispatch or as the send it made, and
     // carries the lowered stock as well: it is raised. Both carry the variant's correlation id (StockProjectionOutbox). So is an
-    // owner's send queued after the stopped one that carries one of the variants: its values were read after the decrease.
+    // owner's send queued after the stopped one that carries the stock of one of the variants: its values were read after the
+    // decrease.
     public static async Task RaiseReplacementsAsync(AppDbContext db, IntegrationJob stopped, IEnumerable<PriceInventoryPushLine> lines, CancellationToken cancellationToken)
     {
         var tier = TierOf(stopped.Priority);
         if (!IsDecrease(tier)) return;
-        var variantIds = lines.Select(line => line.VariantId).ToHashSet();
+        var variantIds = lines.Select(line => line.VariantId).Distinct().ToArray();
         var variants = variantIds.Select(StockProjectionOutbox.CorrelationId).ToArray();
         await RaiseAsync(db.IntegrationJobs.Where(x => x.TenantId == stopped.TenantId && x.ConnectionId == stopped.ConnectionId && variants.Contains(x.CorrelationId)
             && (x.JobType == MarketplaceJobTypes.StockProjectionDispatch || x.JobType == MarketplaceJobTypes.PriceInventorySync)), tier, cancellationToken);
-        var owners = await db.IntegrationJobs.AsNoTracking()
-            .Where(x => x.TenantId == stopped.TenantId && x.ConnectionId == stopped.ConnectionId && x.JobType == MarketplaceJobTypes.PriceInventorySync
-                && x.Priority == JobPriorityPolicy.UserAction && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled) && x.CreatedAt > stopped.CreatedAt)
-            .Select(x => new { x.Id, x.PayloadJson })
-            .ToListAsync(cancellationToken);
-        var carrying = owners.Where(owner => LinesOf(owner.PayloadJson).Any(line => variantIds.Contains(line.VariantId))).Select(owner => owner.Id).ToArray();
-        if (carrying.Length > 0) await RaiseAsync(db.IntegrationJobs.Where(x => x.TenantId == stopped.TenantId && carrying.Contains(x.Id)), tier, cancellationToken);
+        await RaiseOwnersAsync(db, stopped.TenantId, OwnerSendsCarryingStock(db, stopped.TenantId, variantIds)
+            .Where(x => x.ConnectionId == stopped.ConnectionId && x.CreatedAt > stopped.CreatedAt), tier, cancellationToken);
+    }
+
+    // The owner's waiting sends (-3) whose line of one of the variants carries its stock: neither left out as already confirmed
+    // (QuantityOmitted) nor held because he sent the price alone (StockHeld). A price-only "Platformlarda Güncelle" keeps its place.
+    // The payload is matched in the database, one containment per variant, so no payload is read here; the text column is cast to
+    // jsonb only on the owner's waiting sends of the tenant (CASE fixes that order).
+    private static IQueryable<IntegrationJob> OwnerSendsCarryingStock(AppDbContext db, Guid tenantId, IEnumerable<Guid> variantIds)
+    {
+        var lines = variantIds.Distinct().Select(variantId => JsonSerializer.Serialize(new { Lines = new[] { new { VariantId = variantId, QuantityOmitted = false, StockHeld = false } } })).ToArray();
+        return db.IntegrationJobs.FromSqlInterpolated($"""
+                SELECT * FROM integration.jobs
+                WHERE CASE WHEN "TenantId" = {tenantId} AND "JobType" = {MarketplaceJobTypes.PriceInventorySync} AND "Priority" = {JobPriorityPolicy.UserAction}
+                    AND "Status" IN ('PENDING', 'RETRY_SCHEDULED') THEN "PayloadJson"::jsonb @> ANY ({lines}::jsonb[]) ELSE false END
+                """)
+            .Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.Priority == JobPriorityPolicy.UserAction
+                && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled));
     }
 
     // A late answer's correction (IND-001) lowers what a sale lowered when an order took units of the variant after the stale
@@ -64,22 +82,27 @@ internal static class StockDecreaseFirst
 
     // One statement: a job a worker is leasing at that moment holds its row lock, so the update waits and then finds it running
     // and leaves it; a lease meeting this update skips the row (SKIP LOCKED) and takes the raised job next. A job that runs or
-    // has ended is never touched, nor one already at the tier or ahead of it; an owner's send (-3) only while it waits. Of a
-    // raised one only the priority and, as with every change of the row, its version change: its payload, id and trigger stay.
+    // has ended is never touched, nor one already at the tier or ahead of it. Of a raised one only the priority and, as with
+    // every change of the row, its version change: its payload, id and trigger stay.
     private static Task<int> RaiseAsync(IQueryable<IntegrationJob> jobs, StockSendTier tier, CancellationToken cancellationToken)
     {
         var priority = JobPriorityPolicy.ForStockSend(tier);
         var last = JobPriorityPolicy.ForStockSend(StockSendTier.PriceOrIncrease);
-        return jobs.Where(x => (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled)
-                && (x.Priority > priority && x.Priority <= last || x.Priority == JobPriorityPolicy.UserAction && x.JobType == MarketplaceJobTypes.PriceInventorySync))
-            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Priority, priority).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
+        return Raise(jobs.Where(x => x.Priority > priority && x.Priority <= last), priority, cancellationToken);
     }
 
-    private static IReadOnlyList<PriceInventoryPushLine> LinesOf(string payloadJson)
+    // The owner's sends chosen (at most OwnerSendCap), raised the same way while they still wait at -3.
+    private static async Task RaiseOwnersAsync(AppDbContext db, Guid tenantId, IQueryable<IntegrationJob> owners, StockSendTier tier, CancellationToken cancellationToken)
     {
-        try { return JsonSerializer.Deserialize<PriceInventoryJobPayload>(payloadJson)?.Lines ?? []; }
-        catch (JsonException) { return []; }
+        var ids = await owners.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Take(OwnerSendCap).Select(x => x.Id).ToListAsync(cancellationToken);
+        if (ids.Count == 0) return;
+        await Raise(db.IntegrationJobs.Where(x => x.TenantId == tenantId && ids.Contains(x.Id) && x.Priority == JobPriorityPolicy.UserAction),
+            JobPriorityPolicy.ForStockSend(tier), cancellationToken);
     }
+
+    private static Task<int> Raise(IQueryable<IntegrationJob> jobs, int priority, CancellationToken cancellationToken) =>
+        jobs.Where(x => x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Priority, priority).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
 }
 
 // What a dispatch's own run reads of its job row: the tier a change queued it at (the send it makes keeps that place), and, for
