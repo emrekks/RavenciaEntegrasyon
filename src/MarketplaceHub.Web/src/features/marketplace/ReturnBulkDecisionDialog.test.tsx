@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { byText, cleanup, click, render, waitFor } from '../../test/render'
 
 type BulkBody = { action: string; items: Array<{ claimId: string; expectedVersion: number; label: string; command: Record<string, unknown> }> }
-const api = vi.hoisted(() => ({ posts: [] as string[], body: null as BulkBody | null, keys: [] as string[], fail: false }))
+const api = vi.hoisted(() => ({ posts: [] as string[], body: null as BulkBody | null, keys: [] as string[], fail: null as Error | null }))
 
 vi.mock('../../shared/api', async importOriginal => ({
   ...(await importOriginal<typeof import('../../shared/api')>()),
@@ -13,7 +13,7 @@ vi.mock('../../shared/api', async importOriginal => ({
       api.posts.push(path)
       api.body = JSON.parse(String(init.body)) as BulkBody
       api.keys.push((init.headers as Record<string, string>)['Idempotency-Key']!)
-      if (api.fail) throw new Error('Sunucu yanıt vermedi.')
+      if (api.fail) throw api.fail
       return { runId: '0193f1b2-0000-7000-8000-000000000001', queued: [{ claimId: 'a', itemId: 'i-a', jobId: 'j-a' }], refused: [{ claimId: 'b', label: '#200', code: 'RETURN_ACTION_NOT_ALLOWED', message: 'İade artık karar beklemiyor.' }] }
     }
     if (path === '/returns/a') return { lines: [{ id: 'a-1', orderLineId: 'ol-a', quantity: 2, remainingQuantity: 2, status: 'ACTION_REQUIRED', hasInventoryMapping: false, title: 'Gömlek', imageUrl: null }] }
@@ -43,7 +43,7 @@ const items: BulkDecisionItem[] = [
   { id: 'b', connectionId: 'c1', version: 4, orderNumber: '#200', customerName: 'Mehmet', orderedAt: null, packageNumber: null, platformCode: 'TRENDYOL', platformName: 'Trendyol', reason: null, lines: [line('ol-b', 'Pantolon', 1)] }
 ]
 
-beforeEach(() => { api.posts = []; api.body = null; api.keys = []; api.fail = false; localStorage.clear() })
+beforeEach(() => { api.posts = []; api.body = null; api.keys = []; api.fail = null; localStorage.clear() })
 afterEach(cleanup)
 
 function renderDialog(onClose = vi.fn(), onDone = vi.fn()) {
@@ -101,12 +101,20 @@ describe('bulk return approval dialog', () => {
     expect(api.keys[0]).toMatch(/^return-bulk:/u)
   })
 
-  it('tells that nothing was sent when the start fails', async () => {
-    api.fail = true
-    const { onDone } = renderDialog()
+  // S-c: no answer may still have started the run: the owner is sent to Çalışanlar, never told that nothing was sent.
+  it('sends the owner to Çalışanlar when no answer came, and says nothing was sent only on a refusal', async () => {
+    api.fail = new Error('Failed to fetch')
+    const first = renderDialog()
     await confirmApproval()
-    await waitFor(() => onDone.mock.calls.length === 1)
-    expect(onDone.mock.calls[0]![0]).toEqual({ kind: 'error', title: 'Toplu İade Onayı Başlatılamadı', message: 'Hiçbir iade gönderilmedi: Sunucu yanıt vermedi.' })
+    await waitFor(() => first.onDone.mock.calls.length === 1)
+    expect(first.onDone.mock.calls[0]![0]).toEqual({ kind: 'error', title: 'Toplu İade Onayı Yanıtı Alınamadı', message: 'Cevap alınamadı; Çalışanlar sekmesine bakın.' })
+    cleanup()
+    api.posts = []
+    api.fail = Object.assign(new Error('Toplu kararda 1 ile 50 arasında iade olmalıdır.'), { status: 422, code: 'VALIDATION_FAILED' })
+    const second = renderDialog()
+    await confirmApproval()
+    await waitFor(() => second.onDone.mock.calls.length === 1)
+    expect(second.onDone.mock.calls[0]![0]).toEqual({ kind: 'error', title: 'Toplu İade Onayı Başlatılamadı', message: 'Hiçbir iade gönderilmedi: Toplu kararda 1 ile 50 arasında iade olmalıdır.' })
   })
 
   // Owner, 1 Dec 2026: "Toplu Stoğa Ekle'yi açabilmem lazım".

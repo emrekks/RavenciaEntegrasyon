@@ -246,3 +246,21 @@ describe('the Çalışanlar tab', () => {
     client.setQueryData(queryKeys.backgroundRuns(), [])
   })
 })
+
+describe('a Çalışanlar card', () => {
+  it('opens on its returns with where each stands and why one could not be done', async () => {
+    const run = { id: 'r2', kind: 'RETURN_BULK_APPROVE', title: 'Toplu İade Kabulü', status: 'RUNNING', total: 2, succeeded: 1, failed: 1, unknown: 0, running: 0, queued: 0 }
+    client.setQueryData(queryKeys.backgroundRuns(), [{ ...run, startedAt: now, platformCodes: ['TRENDYOL'], completedAt: null }])
+    client.setQueryData(queryKeys.backgroundRuns('detail', 'r2'), { run, items: [
+      { id: 'i1', subjectId: 's1', label: '#100', platformCode: 'TRENDYOL', status: 'SUCCEEDED', message: null, jobId: null, completedAt: now },
+      { id: 'i2', subjectId: 's2', label: '#200', platformCode: 'TRENDYOL', status: 'FAILED', message: 'İade artık karar beklemiyor.', jobId: null, completedAt: now }
+    ] })
+    const panel = render([])
+    act(() => panel.querySelectorAll<HTMLButtonElement>('.rv-notification-filters > button')[3]!.click())
+    const opener = await vi.waitFor(() => { const found = panel.querySelector<HTMLButtonElement>('.rv-running-card .rv-notification-more'); if (!found) throw new Error('not loaded yet'); return found })
+    act(() => opener.click())
+    const rows = Array.from(panel.querySelectorAll('.rv-running-items > li')).map(row => row.textContent)
+    expect(rows).toEqual(['#100Tamamlandı', '#200Hataİade artık karar beklemiyor.'])
+    client.setQueryData(queryKeys.backgroundRuns(), [])
+  })
+})

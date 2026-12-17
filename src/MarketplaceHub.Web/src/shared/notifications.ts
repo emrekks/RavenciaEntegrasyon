@@ -183,9 +183,8 @@ const notificationStorageKey = 'ravencia.notification-history'
 const notificationChangeEvent = 'ravencia:notification-change'
 const historyLimit = 20
 
-// The server's shared notices the bell pulls (GET /notifications/new-orders): "Yeni Sipariş", "Sipariş İptal Edildi" and
-// the job alerts. Each kind keeps its own 20 entries beside the 20 of everything else (owner, 28 Nov 2026), so a burst of
-// job alerts never pushes the order notices out of the bell.
+// The server's shared notices the bell pulls (GET /notifications/new-orders): "Yeni Sipariş", "Sipariş İptal Edildi", the job alerts, the others below and the end of a bulk return decision (background-runs.ts). Each kind
+// keeps its own 20 entries beside the 20 of everything else (owner, 28 Nov 2026), so a burst of job alerts never pushes the order notices out of the bell.
 export const newOrderNoticePrefix = 'new-orders:'
 export const cancelledOrderNoticePrefix = 'cancelled-orders:'
 export const jobAlertPrefix = 'job-alert:'
@@ -195,7 +194,8 @@ export const catchUpNoticePrefix = 'connection-catchup:'
 export const invoiceProblemPrefix = 'invoice-problem:'
 // An order the panel could not take in (OrderQuarantinePolicy, 3 Dec 2026): one per quarantined order, leading to Okunamayan Siparişler.
 export const orderQuarantinePrefix = 'order-quarantine:'
-const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix, catchUpNoticePrefix, invoiceProblemPrefix, orderQuarantinePrefix, 'background-run:'] as const
+export const backgroundRunPrefix = 'background-run:'
+const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix, catchUpNoticePrefix, invoiceProblemPrefix, orderQuarantinePrefix, backgroundRunPrefix] as const
 
 /**
  * The history newest first, each kind cut at its own 20. A kind over its limit gives up its oldest read entries first and
