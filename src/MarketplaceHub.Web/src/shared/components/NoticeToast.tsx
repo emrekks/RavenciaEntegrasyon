@@ -5,6 +5,7 @@ import { composeNotice } from '../notice-copy'
 import { isStillRunning, stillRunningTitle } from '../idempotency'
 import { isAbortedRequest } from '../api/abort'
 import type { ToastReport } from '../toast-report'
+import type { ToastAction } from '../toast-stack'
 import { ToastReportView } from './ToastReportView'
 import { ToneIcon } from './ToneIcon'
 import { ToastViewportContext } from './toast-stack-context'
@@ -15,7 +16,7 @@ export type NoticeToastKind = 'success' | 'error' | 'info' | 'warning' | 'pendin
 
 // A top-right notification of the panel. Inside the shell it is drawn into the shared toast column, below the toasts
 // already shown. Tone shows only in the icon tile and the countdown bar, the card itself always follows the theme.
-export function NoticeToast({ kind, message, lines, report, title, onClose, onExpandedChange, durationMs, className }: {
+export function NoticeToast({ kind, message, lines, report, title, action, onClose, onExpandedChange, durationMs, className }: {
   kind: NoticeToastKind
   message: string
   /** Several outcomes (one per marketplace) shown as a list instead of one run-on paragraph. */
@@ -23,6 +24,8 @@ export function NoticeToast({ kind, message, lines, report, title, onClose, onEx
   /** The same outcomes as one block per marketplace with short rows (toast-report.ts); drawn instead of `lines`. */
   report?: ToastReport
   title?: string
+  /** A button that leads to the fix ("Düzelt"): it runs, then the toast closes. */
+  action?: ToastAction
   onClose?: () => void
   /** Whether a row of the report is open, so the owner of the timer can hold it while it is read. */
   onExpandedChange?: (expanded: boolean) => void
@@ -64,6 +67,7 @@ export function NoticeToast({ kind, message, lines, report, title, onClose, onEx
     </div>
     {onClose && <button type="button" className="app-toast-close" onClick={onClose} aria-label="Bildirimi kapat"><UiIcon name="close" size={16} /></button>}
     {report && <ToastReportView report={report} onExpandedChange={onExpandedChange} />}
+    {action && <div className="app-toast-actions"><button type="button" className="app-toast-action" onClick={() => { action.run(); onClose?.() }}>{action.label}</button></div>}
     {(durationMs || kind === 'pending') && <span className="app-toast-track" aria-hidden="true"><span className="app-toast-progress" /></span>}
   </div>
   return viewport ? createPortal(toast, viewport) : toast

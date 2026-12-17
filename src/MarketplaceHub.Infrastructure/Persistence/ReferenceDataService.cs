@@ -456,8 +456,8 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         var mapping = await Query(mappingType).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.LocalId == localId && x.ConnectionId == command.ConnectionId && x.ScopeExternalId == scope && x.ExternalId == externalId, cancellationToken);
         if (mapping is null && mappingType != "attribute-values" && expectedVersion is not null)
         {
-            var legacyMapping = await Query(mappingType).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.LocalId == localId && x.ConnectionId == command.ConnectionId && x.ScopeExternalId == scope, cancellationToken);
-            if (legacyMapping is not null && legacyMapping.Version == expectedVersion) mapping = legacyMapping;
+            var legacyMappings = await Query(mappingType).Where(x => x.TenantId == tenantId && x.LocalId == localId && x.ConnectionId == command.ConnectionId && x.ScopeExternalId == scope).Take(2).ToListAsync(cancellationToken);
+            if (legacyMappings is [var legacyMapping] && legacyMapping.Version == expectedVersion) mapping = legacyMapping; // only a lone mapping moves (17 Dec 2026)
         }
         // K25: a category or brand maps to one remote record per scope (unique index); a second one is a
         // conflict the user resolves by editing the existing mapping, not a 500.
@@ -491,11 +491,11 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
             }
             await MappingTemplateFiller.RemoveDismissalAsync(db, tenantId, command.ConnectionId, MappingTemplateFiller.ValueKind, scope, localId, cancellationToken);
         }
+        IReadOnlyList<AttributeMapping> removed = [];
         if (mappingType == "attributes")
         {
             var role = NormalizeRequirementRole(command.Role);
             if (role is not ("ATTRIBUTE" or "OPTION")) return ServiceResult<CatalogMappingView>.Fail("MAPPING_ROLE_INVALID", "Özellik eşleme rolü ATTRIBUTE veya OPTION olmalıdır.", 422);
-
             // Every panel category mapped to this marketplace category lists the attribute, as the template filler does
             // (MappingTemplateFiller.FillAttributesAsync); an option group goes in only when every one of them has room
             // for it, checked before anything is written (scan, 13 Nov 2026: one category picked at random got it).
@@ -514,6 +514,8 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
                     if (optionCount >= 2) return ServiceResult<CatalogMappingView>.Fail("OPTION_LIMIT_EXCEEDED", "Bir kategoride en fazla 2 seçenek grubu tanımlanabilir.", 422);
                 }
             }
+            (var fieldRefusal, removed) = await AttributeFieldHolders.TakeForSaveAsync(db, timeProvider.GetUtcNow(), tenantId, command, localId, scope, externalId, external.Name, cancellationToken);
+            if (fieldRefusal is not null) return fieldRefusal;
 
             // Only now, every check passed: the template and the user's earlier removal go with this save (scan: a refused
             // mapping had already deleted the removal, so the next sync brought the removed mapping back).
@@ -562,12 +564,10 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         {
             var issueKey = ImportedBrandRule.IssueKey(command.ConnectionId, externalId);
             foreach (var issue in await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.DedupeKey == issueKey && x.Status != IssueStatus.Resolved).ToListAsync(cancellationToken))
-            {
-                issue.Status = IssueStatus.Resolved;
-                issue.ResolvedAt = timeProvider.GetUtcNow();
-            }
+                (issue.Status, issue.ResolvedAt) = (IssueStatus.Resolved, timeProvider.GetUtcNow());
         }
-        await db.SaveChangesAsync(cancellationToken);
+        if (await AttributeFieldHolders.SaveMappingAsync(db, mappingType == "attributes", tenantId, command.ConnectionId, localId, scope, externalId, external.Name, cancellationToken) is { } raced) return raced;
+        foreach (var gone in removed) await MappingTemplateStore.ForgetAttributeAsync(db, tenantId, command.ConnectionId, gone.ExternalId, gone.LocalId, gone.Id, cancellationToken); // as DeleteMappingAsync does
         // A newly mapped category inherits the attribute and value decisions made for the other
         // categories of this connection (see MappingTemplateFiller).
         if (mappingType == "categories")

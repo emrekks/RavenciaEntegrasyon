@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Call = { method: string; path: string; ifMatch: string | null; body: unknown }
-const api = vi.hoisted(() => ({ calls: [] as Call[], refusePut: new Set<string>(), valueMappings: [] as unknown[] }))
+const api = vi.hoisted(() => ({ calls: [] as Call[], refusePut: new Set<string>(), valueMappings: [] as unknown[], attributeMappings: [] as unknown[] }))
 
 const mapping = (
   localId: string,
@@ -22,11 +22,11 @@ vi.mock('../../../shared/api', async importOriginal => {
       if (method === 'PUT' && api.refusePut.has(path)) throw new original.ApiRequestError('Eşleme bu sırada değişti.', 409)
       if (method === 'PUT') return {}
       if (path.startsWith('/mappings/categories?')) return [mapping('k-same', 'ext-same'), mapping('k-other', 'ext-held'), mapping('k-old', 'ext-old', { snapshotId: 's0', version: 5 })]
-      if (path.startsWith('/mappings/attributes?')) return []
+      if (path.startsWith('/mappings/attributes?')) return api.attributeMappings
       if (path.startsWith('/mappings/attribute-values?')) return api.valueMappings
       if (path === '/catalog/attributes/a-renk/values') return { id: 'a-renk', code: 'option-renk', name: 'Renk', dataType: 'SINGLE_SELECT', roles: ['OPTION'], values: [{ id: 'v-siyah', value: 'Siyah' }, { id: 'v-mavi-new', value: 'Mavi' }] }
       if (path.includes('/attributes/remote-renk/values?')) return { snapshotId: 'sv1', items: [{ externalId: 'r-mavi' }, { externalId: 'r-siyah' }] }
-      if (path.includes('/attributes?')) return { snapshotId: 'sa1', items: [{ externalId: 'remote-renk' }] }
+      if (path.includes('/attributes?')) return { snapshotId: 'sa1', items: [{ externalId: 'remote-renk' }, { externalId: 'remote-web' }] }
       return null
     })
   }
@@ -48,7 +48,7 @@ const bundle: MappingTransferBundle = {
 }
 const selection = { categories: true, options: true, attributes: true, mappings: true }
 
-beforeEach(() => { api.calls.length = 0; api.refusePut.clear(); api.valueMappings = [] })
+beforeEach(() => { api.calls.length = 0; api.refusePut.clear(); api.valueMappings = []; api.attributeMappings = [] })
 
 describe('mapping backup import (A-7)', () => {
   it('reads each mapping first: skips an identical one, lists a different one, writes a stale one at its version and goes on past a refusal', async () => {
@@ -107,5 +107,27 @@ describe('mapping backup import (A-7)', () => {
       attributes: [renk]
     })
     expect(result).toMatchObject({ written: 0, unchanged: 0, unplaced: 2 })
+  })
+})
+
+// Owner, 17 Dec 2026: a panel attribute may hold several fields of a category; two attributes never share one.
+describe('mapping backup import of an attribute on several fields', () => {
+  const fields = [mapping('a-renk', 'remote-renk', { scopeExternalId: 'cat-1', snapshotId: 'sa1' }), mapping('a-renk', 'remote-web', { scopeExternalId: 'cat-1', snapshotId: 'sa1' })]
+  const attributeBundle = { ...bundle, categoryMappings: [], attributeValueMappings: [], attributeMappings: fields } as unknown as MappingTransferBundle
+  const attributesOnly = { categories: false, options: false, attributes: false, mappings: true }
+
+  it('writes the second field of an attribute beside its first instead of calling it a conflict', async () => {
+    api.attributeMappings = [fields[0]]
+    const result = await importMappingBundle({ bundle: attributeBundle, selection: attributesOnly, connectionId: 'c1', referenceSnapshotId: 's1', categories, attributes: [renk] })
+    const puts = api.calls.filter(call => call.method === 'PUT').map(call => [call.path, call.ifMatch, (call.body as { externalId: string }).externalId])
+    expect(puts).toEqual([['/mappings/attributes/a-renk', null, 'remote-web']])
+    expect(result).toMatchObject({ written: 1, unchanged: 1, conflicts: [] })
+  })
+
+  it('leaves a field another attribute holds as a conflict', async () => {
+    api.attributeMappings = [fields[0], mapping('a-other', 'remote-web', { scopeExternalId: 'cat-1', snapshotId: 'sa1' })]
+    const result = await importMappingBundle({ bundle: attributeBundle, selection: attributesOnly, connectionId: 'c1', referenceSnapshotId: 's1', categories, attributes: [renk] })
+    expect(api.calls.filter(call => call.method === 'PUT')).toEqual([])
+    expect(result).toMatchObject({ written: 0, unchanged: 1, conflicts: ['Renk'] })
   })
 })

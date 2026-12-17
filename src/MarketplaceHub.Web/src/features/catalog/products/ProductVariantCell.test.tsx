@@ -25,8 +25,8 @@ const variants = (onHand: Record<string, number> = stock) => Object.entries(onHa
 })
 const draw = (onHand?: Record<string, number>) => act(async () => {
   root.render(<table><tbody>
-    <tr onClick={rowClick}><td><ProductVariantCell title="Kazak" productCount={2} variants={variants(onHand)} modelCode="MZ1" /></td></tr>
-    <tr><td><ProductVariantCell title="Elbise" productCount={1} variants={variants()} modelCode="MZ2" /></td></tr>
+    <tr onClick={rowClick}><td><ProductVariantCell title="Kazak" variants={variants(onHand)} modelCode="MZ1" /></td></tr>
+    <tr><td><ProductVariantCell title="Elbise" variants={variants()} modelCode="MZ2" /></td></tr>
   </tbody></table>)
 })
 
@@ -71,6 +71,10 @@ const key = (target: Element, name: string) => fire(target, new KeyboardEvent('k
 const wait = (ms: number) => act(async () => { vi.advanceTimersByTime(ms) })
 
 describe('counting stock in the variant window', () => {
+  it('"N seçenek" counts the colours of the card, not the product cards (owner, 17 Dec 2026)', () => {
+    expect(cell().querySelector('b')?.textContent).toBe('2 seçenek')
+    expect(cell().querySelector('small')?.textContent).toBe('3 varyant')
+  })
   it('a press on a number marks it as counted, a second one takes the mark off; a size a colour does not have is no button', async () => {
     await press(cell())
     expect([...tip().querySelectorAll('.rr-vt-n')].map(item => item.getAttribute('aria-label'))).toEqual(['Bordo L, 3 adet', 'Bordo XL, 0 adet', 'Gri L, 12 adet'])

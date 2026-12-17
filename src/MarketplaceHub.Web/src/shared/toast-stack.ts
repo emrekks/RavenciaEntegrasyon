@@ -4,6 +4,8 @@ import type { ToastReport } from './toast-report'
 /** At most this many toasts stand in the top-right column; a newer one pushes the oldest timed one out. */
 export const MAX_VISIBLE_TOASTS = 4
 
+export type ToastAction = { label: string; run: () => void }
+
 export type ToastInput = {
   kind: NoticeToastKind
   message: string
@@ -16,6 +18,8 @@ export type ToastInput = {
   durationMs?: number
   /** A slot: a later toast with the same key takes this one's place (a running save becomes its result). */
   key?: string
+  /** A button that leads to the fix ("Düzelt"); pressing it runs `run` and closes the toast. */
+  action?: ToastAction
   /** The screen that showed it, so the screen can take back its own toasts (its errors once edited, its running ones). */
   owner?: string
 }

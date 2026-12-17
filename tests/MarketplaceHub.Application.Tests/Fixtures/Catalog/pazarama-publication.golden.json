@@ -1095,14 +1095,6 @@
     "PayloadJson": null
   },
   {
-    "Scenario": "two panel attributes on one field",
-    "Refusal": "ATTRIBUTE_MAPPING_AMBIGUOUS 409: Aynı Pazarama kategori özelliğine birden fazla yerel özellik eşlenmiş.",
-    "Draft": null,
-    "Skus": [],
-    "PayloadHash": null,
-    "PayloadJson": null
-  },
-  {
     "Scenario": "a mapping to a field not in the snapshot",
     "Refusal": "ATTRIBUTE_MAPPING_STALE 409: Özellik eşlemesi güncel Pazarama kategori snapshot'ında bulunamadı.",
     "Draft": null,
@@ -2317,7 +2309,7 @@
   },
   {
     "Scenario": "one panel attribute on two fields",
-    "Refusal": "ATTRIBUTE_MAPPING_AMBIGUOUS 409: Üründe kullanılan panel özelliği birden fazla Pazarama özelliğine eşlenmiş; tek bir özellik seçilmelidir.",
+    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Yaka Detayı' alanı: 'Bisiklet' değeri güncel Pazarama değer listesinde eşlenmemiş.",
     "Draft": null,
     "Skus": [],
     "PayloadHash": null,

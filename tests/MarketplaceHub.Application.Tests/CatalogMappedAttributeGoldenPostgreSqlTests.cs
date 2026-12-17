@@ -106,10 +106,10 @@ public sealed class CatalogMappedAttributeGoldenPostgreSqlTests(PostgreSqlTenant
             requirement|OLD_SIZE|True|True|False|True|OPTION|1|2
             requirement|TRD_500_1|True|True|False|True|ATTRIBUTE|4|2
             requirement|TRD_500_3|True|True|True|True|OPTION|2|3
-            mapping|OLD_SIZE|500|2|VERIFIED|True|True|MANUAL|2
-            mapping|TRD_500_1|500|1|VERIFIED|True|True|MANUAL|2
-            mapping|TRD_500_3|500|3|VERIFIED|True|True|MANUAL|1
-            mapping|TRD_500_3|500|4|VERIFIED|True|True|MANUAL|2
+            mapping|OLD_SIZE|500|2|VERIFIED|True|True|IMPORT|2
+            mapping|TRD_500_1|500|1|VERIFIED|True|True|IMPORT|2
+            mapping|TRD_500_3|500|3|VERIFIED|True|True|IMPORT|1
+            mapping|TRD_500_3|500|4|VERIFIED|True|True|IMPORT|2
             value-mapping|OLD_SIZE:L|500/2|v-L|VERIFIED|True|True|MANUAL|1
             value-mapping|OLD_SIZE:M|500/2|v-M|VERIFIED|True|True|MANUAL|2
             value-mapping|OLD_SIZE:Small|500/2|v-S|VERIFIED|True|True|MANUAL|3
