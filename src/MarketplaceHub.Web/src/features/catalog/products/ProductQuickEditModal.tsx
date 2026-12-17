@@ -3,6 +3,7 @@ import { variantOptionParts } from '../variant-option-label'
 import { colourFirstOptions } from '../variant-option-matching'
 import { hubApi } from '../../../shared/api'
 import { newIdempotencyKey } from '../../../shared/idempotency'
+import { useRootMark } from '../../../shared/root-mark'
 import { UnsavedChangesGuard } from '../../../shared/components'
 import { RrModal } from '../../../shared/ui/rr-components'
 import { type NotificationContext } from '../../../shared/notifications'
@@ -143,7 +144,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const savedStocks = useRef(new Map<string, SavedStock>())
   // What an action needs is fetched as soon as the window is on screen (a small separate file each), so the first press does not wait for it.
   useEffect(() => { for (const load of [() => import('./quick-price-adjust'), () => import('./quick-edit-applied'), () => import('./quick-edit-report')]) void load() }, [])
-  const [confirmClose, setConfirmClose] = useState(false); const [previewOpen, setPreviewOpen] = useState(false); const [applied, setApplied] = useState('')
+  useRootMark('data-rv-sheet-full', ''); const [confirmClose, setConfirmClose] = useState(false); const [previewOpen, setPreviewOpen] = useState(false); const [applied, setApplied] = useState('')
   useEffect(() => { if (!applied) return; const timer = window.setTimeout(() => setApplied(''), 3200); return () => window.clearTimeout(timer) }, [applied])
   const draftCount = stockDrafts.count + priceDrafts.count + followDrafts.count
   // The editor's window holds unapplied work: a cell or a marketplace price typed, a value typed below, a switch flipped.
