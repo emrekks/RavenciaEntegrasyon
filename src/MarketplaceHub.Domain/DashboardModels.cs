@@ -132,7 +132,7 @@ public static class IntegrationJobMetadataPolicy
     {
         "TRENDYOL_ORDER_SYNC" or "TRENDYOL_ORDER_RECOVERY_SYNC" or "ORDER_STATUS_SYNC" or "ORDER_RECONCILIATION" or "ORDER_INVOICE_RECONCILIATION" or "TRENDYOL_WEBHOOK_INGEST" or "HEPSIBURADA_ORDER_SYNC" or "HEPSIBURADA_ORDER_RECOVERY_SYNC" => new("orders", "sync", "scheduled"),
         "SHIPMENT_ACTION" or "TRENDYOL_COMMON_LABEL" => new("orders", "shipment_action", "manual"),
-        "RETURN_SYNC" or "RETURN_STATUS_SYNC" or "RETURN_RECONCILIATION" or "RETURN_ACTION" => new("returns", "sync", "scheduled"),
+        "RETURN_SYNC" or "RETURN_STATUS_SYNC" or "RETURN_RECONCILIATION" or "RETURN_ACTION" or "RETURN_BULK_ACTION" => new("returns", "sync", "scheduled"),
         "PRODUCT_SYNC" or "PRODUCT_CREATE" or "PRODUCT_APPROVAL_RECONCILE" or "PRODUCT_UPDATE" or "PRODUCT_ARCHIVE" or "HEPSIBURADA_PRODUCT_SYNC" => new("products", "sync", "scheduled"),
         "PRICE_INVENTORY_SYNC" or "STOCK_PROJECTION_DISPATCH" or "STOCK_RECONCILIATION" => new("inventory", "sync", "scheduled"),
         "INVOICE_SUBMIT" or "INVOICE_RECONCILE" or "INVOICE_DOCUMENT_FETCH" or "INVOICE_MARKETPLACE_DELIVERY" or "INVOICE_CANCELLATION" or "INVOICE_DUE_SCAN" => new("invoices", "sync", "scheduled"),

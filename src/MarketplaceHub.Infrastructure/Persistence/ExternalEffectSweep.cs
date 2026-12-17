@@ -61,8 +61,17 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
             && (job.Status == JobStatus.Leased
                 || (job.Status == JobStatus.Pending || job.Status == JobStatus.RetryScheduled) && job.AttemptCount < job.MaxAttempts));
 
-    internal static Task<bool> OwnerJobOpenAsync(AppDbContext db, ExternalEffectRecord effect, CancellationToken cancellationToken) =>
-        OpenOwnerJobs(db).AnyAsync(job => job.TenantId == effect.TenantId && job.JobType == effect.EffectType && job.EffectIdempotencyKey == effect.IdempotencyKey, cancellationToken);
+    // Z5 (review of 17 Dec 2026): a return of a bulk decision is sent by its job through the instant decision, so its record
+    // carries the instant type and the attempt's key ("return-bulk:{item}:a{n}", ReturnBulkActionPolicy), not the job's. While
+    // that job runs (it may wait up to ten minutes for Trendyol's quota before the request leaves) the record is its own: a
+    // read before the request leaves would take the decision for not applied. Only while it runs (LEASED): a job waiting for
+    // the outcome to be checked must not hold the check back.
+    internal static IQueryable<IntegrationJob> RunningBulkReturnJobs(AppDbContext db) =>
+        db.IntegrationJobs.AsNoTracking().Where(job => job.JobType == MarketplaceJobTypes.ReturnBulkAction && job.Status == JobStatus.Leased);
+
+    internal static async Task<bool> OwnerJobOpenAsync(AppDbContext db, ExternalEffectRecord effect, CancellationToken cancellationToken) =>
+        await OpenOwnerJobs(db).AnyAsync(job => job.TenantId == effect.TenantId && job.JobType == effect.EffectType && job.EffectIdempotencyKey == effect.IdempotencyKey, cancellationToken)
+        || await RunningBulkReturnJobs(db).AnyAsync(job => job.TenantId == effect.TenantId && effect.IdempotencyKey.StartsWith(job.JobDedupKey + ":"), cancellationToken);
 
     private static bool IsConnectionBlock(VerificationJob job) =>
         job.Status == JobStatus.Blocked && job.ErrorCode is { } code && ConnectionBlockCodes.Contains(code) && job.AttemptCount < job.MaxAttempts;
@@ -77,9 +86,11 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
         // quota) is still queued or running is not verified either: that job writes its outcome itself, and a
         // read made before its request went out would take the action for not applied and drop the record.
         var ownerJobs = OpenOwnerJobs(db);
+        var bulkJobs = RunningBulkReturnJobs(db);
         var candidates = await db.ExternalEffectRecords.AsNoTracking()
             .Where(x => x.CompletedAt == null && (x.SentAt ?? x.CreatedAt) <= verifyBefore
-                && !ownerJobs.Any(job => job.TenantId == x.TenantId && job.JobType == x.EffectType && job.EffectIdempotencyKey == x.IdempotencyKey))
+                && !ownerJobs.Any(job => job.TenantId == x.TenantId && job.JobType == x.EffectType && job.EffectIdempotencyKey == x.IdempotencyKey)
+                && !bulkJobs.Any(job => job.TenantId == x.TenantId && x.IdempotencyKey.StartsWith(job.JobDedupKey + ":")))
             .Select(x => new { x.Id, x.TenantId, x.CreatedAt, x.ConnectionId, Verifiable = x.ConnectionId != null && x.Action != null })
             .ToListAsync(cancellationToken);
         var verificationKeys = candidates.Where(x => x.Verifiable).SelectMany(x => VerificationKeys(x.Id)).ToArray();

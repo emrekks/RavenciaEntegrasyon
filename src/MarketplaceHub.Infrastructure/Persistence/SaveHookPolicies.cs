@@ -46,9 +46,12 @@ internal static class SaveHookPolicies
     private const int OneQuery = 500;
     private const int Several = 1000;
     private const int Write = 5000;
+    // The change detection grows with the rows a context tracks (a worker save may track thousands).
+    private const int Tracker = 250;
 
     public static readonly IReadOnlyList<SaveHookPolicy> All =
     [
+        new(SaveHooks.ChangeDetection, SaveHookFailure.Throws, Tracker, "Entity Framework's own change detection, once; a failure (a key conflict) fails the save as it did inside the first guard."),
         new(SaveHooks.AppendOnlyGuard, SaveHookFailure.Rejects, Memory, "Throws before any step has added or changed anything.", "SaveHookTracePostgreSqlTests.AFailedWrite_RunsTheFailureSteps_AndAThrowingGuardRunsNone"),
         new(SaveHooks.IntegrationJobMetadataCheck, SaveHookFailure.Rejects, Memory, "Throws for a job built without IntegrationJobFactory.New; nothing is filled in.",
              "SaveHookTracePostgreSqlTests.AJobBuiltByHand_IsRefusedBeforeAnyStepHasRun_AndTheFactorysJobIsNot"),
@@ -99,9 +102,16 @@ internal static class SaveHookBudget
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, RateLimitedLog> Limits = new(StringComparer.Ordinal);
     internal static readonly TimeSpan WarningInterval = TimeSpan.FromMinutes(1);
 
+    // The first save of a process pays its cold start (JIT, Entity Framework's first service and model set-up): 25 of the API's 27
+    // AppendOnlyGuard warnings of 10-17 Dec 2026 came 6-10 s after a start, on its first save. Its steps are measured and counted, not warned of.
+    private static int firstSaveTaken;
+
+    internal static bool TakeFirstSave() => Interlocked.Exchange(ref firstSaveTaken, 1) == 0;
+
     public static void Exceeded(string step, TimeSpan elapsed, int budgetMs, AppDbContext? db)
     {
         MarketplaceHubTelemetry.SaveHookOverBudget.Add(1, new KeyValuePair<string, object?>("hook", step));
+        if (db is { ColdSave: true }) return;
         var logger = (db?.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance).CreateLogger(typeof(SaveHookBudget));
         Warn(step, elapsed, budgetMs, Environment.TickCount64, logger);
     }

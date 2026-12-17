@@ -29,7 +29,7 @@ public static class JobPriorityPolicy
     /// when requested manually but stay in the background lane when the scheduler produces them.
     /// </param>
     public static bool IsUserAction(string jobType) => jobType is
-        MarketplaceJobTypes.ShipmentAction or MarketplaceJobTypes.ReturnAction or MarketplaceJobTypes.CommonLabel or MarketplaceJobTypes.PriceInventorySync
+        MarketplaceJobTypes.ShipmentAction or MarketplaceJobTypes.ReturnAction or MarketplaceJobTypes.ReturnBulkAction or MarketplaceJobTypes.CommonLabel or MarketplaceJobTypes.PriceInventorySync
         or MarketplaceJobTypes.OrderSync or MarketplaceJobTypes.ShopifyOrderSync or MarketplaceJobTypes.HepsiburadaOrderSync or MarketplaceJobTypes.N11OrderSync or MarketplaceJobTypes.PazaramaOrderSync or MarketplaceJobTypes.PttAvmOrderSync
         or InvoicingJobTypes.InvoiceSubmit or InvoicingJobTypes.MarketplaceDelivery or InvoicingJobTypes.ManualOrderInvoiceDelivery;
 
@@ -99,7 +99,7 @@ public static class JobPriorityPolicy
         // never held for its quota nor spread at startup.
         MarketplaceJobTypes.ProductCreate or MarketplaceJobTypes.ProductUpdate => Default,
 
-        MarketplaceJobTypes.ReturnSync or MarketplaceJobTypes.ReturnStatusSync or MarketplaceJobTypes.ReturnAction => Interactive,
+        MarketplaceJobTypes.ReturnSync or MarketplaceJobTypes.ReturnStatusSync or MarketplaceJobTypes.ReturnAction or MarketplaceJobTypes.ReturnBulkAction => Interactive,
 
         MarketplaceJobTypes.HepsiburadaOrderRecoverySync or MarketplaceJobTypes.N11OrderRecoverySync or MarketplaceJobTypes.PazaramaOrderRecoverySync or MarketplaceJobTypes.PttAvmOrderRecoverySync or MarketplaceJobTypes.HepsiburadaReturnSync =>
             userInitiated

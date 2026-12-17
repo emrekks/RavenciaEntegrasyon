@@ -5,7 +5,7 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// An invoice document is immutable (AppDbContext.GuardAppendOnlyAudit) but for one change (ID-1, audit 6 Dec 2026): a PDF
+// An invoice document is immutable (AppendOnlyRows.Check) but for one change (ID-1, audit 6 Dec 2026): a PDF
 // stored without its provider link gets that link once, NULL to a value, with no other column moving. Every other change is
 // still refused before the save reaches the database (the context below has none). The fetch that makes the allowed change
 // is DocumentFetch_AStoredDocumentWithoutItsLink_GetsTheLinkOnce_AndQueuesTheDelivery (PostgreSQL).
@@ -37,7 +37,7 @@ public sealed class InvoiceDocumentImmutabilityTests
         document.PermanentUrl = Link;
         db.ChangeTracker.DetectChanges();
         Assert.Equal(EntityState.Modified, entry.State);
-        Assert.True(AppDbContext.IsMissingLinkFill(entry));
+        Assert.True(AppendOnlyRows.IsMissingLinkFill(entry));
     }
 
     public static TheoryData<string, Action<InvoiceDocument>, string?, string> Refused() => new()
@@ -70,7 +70,7 @@ public sealed class InvoiceDocumentImmutabilityTests
         apply(document);
         db.ChangeTracker.DetectChanges();
         Assert.Equal(EntityState.Modified, entry.State);
-        Assert.False(AppDbContext.IsMissingLinkFill(entry), change);
+        Assert.False(AppendOnlyRows.IsMissingLinkFill(entry), change);
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
         Assert.Equal("Invoice documents are immutable.", failure.Message);
     }
@@ -94,7 +94,7 @@ public sealed class InvoiceDocumentImmutabilityTests
         var entry = db.InvoiceDocuments.Attach(document);
         document.PermanentUrl = Link;
         entry.Property(item => item.Sha256).IsModified = true;
-        Assert.False(AppDbContext.IsMissingLinkFill(entry));
+        Assert.False(AppendOnlyRows.IsMissingLinkFill(entry));
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
         Assert.Equal("Invoice documents are immutable.", failure.Message);
     }

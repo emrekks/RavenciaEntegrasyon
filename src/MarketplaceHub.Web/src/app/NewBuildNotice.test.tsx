@@ -35,7 +35,7 @@ afterEach(async () => {
 })
 
 describe('the new version notice', () => {
-  it('stands once in the toast column after a release, stays, and takes neither focus nor the bell\'s history', async () => {
+  it('stands once in the toast column (drawn as a pill at the bottom centre) after a release, stays, and takes neither focus nor the bell\'s history', async () => {
     await draw()
     const field = host.querySelector('input')!
     field.focus()

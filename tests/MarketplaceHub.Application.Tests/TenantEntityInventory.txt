@@ -11,6 +11,8 @@ AttributeValue|catalog.attribute_values|tenant|
 AttributeValueMapping|catalog.attribute_value_mappings|tenant|
 AttributeValueMappingTemplate|catalog.attribute_value_mapping_templates|tenant|
 AuditLog|ops.audit_logs|tenant-nullable|Security events (sign-in, MFA) happen before a workspace is chosen, and the installation writes some of its own: TenantId may be empty.
+BackgroundRun|ops.background_runs|tenant|
+BackgroundRunItem|ops.background_run_items|tenant|
 BootstrapState|iam.bootstrap_state|tenant|
 Brand|catalog.brands|tenant|
 BrandMapping|catalog.brand_mappings|tenant|

@@ -13,7 +13,7 @@ public sealed class SaveHookTracePostgreSqlTests(PostgreSqlTenantIsolationFixtur
 {
     internal static readonly string[] BeforeSave =
     [
-        "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck", "ResetReaddressedOfferMarks", "SyncCursorProgress",
+        "ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck", "ResetReaddressedOfferMarks", "SyncCursorProgress",
         "DataChangeOutbox", "ReturnCardColumnsBefore", "ProductModelLinkCapture", "CatalogListGenerationBump", "InvoiceProblemCapture",
     ];
 
@@ -119,7 +119,7 @@ public sealed class SaveHookTracePostgreSqlTests(PostgreSqlTenantIsolationFixtur
         entry.Reason = "changed";
         await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
         // The guard is the first step: it throws before any other has run.
-        Assert.Equal(["AppendOnlyGuard"], db.SaveHookTrace);
+        Assert.Equal(["ChangeDetection", "AppendOnlyGuard"], db.SaveHookTrace);
     }
 
     // The guard runs before every step that adds or changes something: a save it refuses leaves no outbox event in the tracker,
@@ -194,7 +194,7 @@ public sealed class SaveHookTracePostgreSqlTests(PostgreSqlTenantIsolationFixtur
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
 
         Assert.Contains("PRICE_INVENTORY_SYNC", error.Message, StringComparison.Ordinal);
-        Assert.Equal(["AppendOnlyGuard", "IntegrationJobMetadataCheck"], db.SaveHookTrace);
+        Assert.Equal(["ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck"], db.SaveHookTrace);
         Assert.Empty(db.ChangeTracker.Entries<IntegrationOutboxEvent>());
         Assert.Equal("jobs", byHand.ResourceType);
         // The same job from the factory carries the three fields and saves.

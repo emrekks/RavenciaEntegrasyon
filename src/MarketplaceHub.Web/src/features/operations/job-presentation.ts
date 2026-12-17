@@ -83,6 +83,7 @@ const catalogue: Record<string, JobPresentation> = {
   RETURN_STATUS_SYNC: job('Açık İade Takibi', 'return', READ, 'Açık İade Durumu Kontrolü', 'Sonuçlanmamış iade taleplerinin güncel durumu platformdan okunarak panelde güncellenir.'),
   RETURN_RECONCILIATION: job('İade Kontrolü', 'return', READ, 'İade Kontrolü', 'Paneldeki iadeler platform kayıtlarıyla karşılaştırılır; eksik veya farklı kayıtlar düzeltilir.'),
   RETURN_ACTION: job('İade Kararı', 'return', SEND, 'İade Kararı Gönderme', 'İade talebi için verilen onay veya ret kararı platforma iletilir.'),
+  RETURN_BULK_ACTION: job('Toplu İade Kararı', 'return', SEND, 'Toplu İade Kararı Gönderme', 'Toplu karardaki bir iadenin onay veya ret kararı arka planda platforma iletilir.'),
   EXTERNAL_EFFECT_RECONCILE: job('Gönderim Doğrulaması', 'connection', READ, 'Gönderim Sonucu Doğrulama', 'Sonucu belli olmayan bir gönderimin platformda uygulanıp uygulanmadığı kontrol edilir; uygulanmadıysa yeniden gönderilir.'),
   MARKETPLACE_QUESTION_SYNC: job('Müşteri Soruları', 'connection', READ, 'Müşteri Sorularını Çekme', 'Ürün ve sipariş soruları platformdan okunarak panele alınır. Platforma cevap gönderilmez.'),
   PAZARAMA_FINANCE_SYNC: job('Finans Hareketleri', 'invoice', READ, 'Sipariş Finans Hareketlerini Çekme', 'Son siparişlerin satış, iade ve komisyon hareketleri okunarak komisyon satış raporuna işlenir. Platforma veri gönderilmez.'),

@@ -505,7 +505,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     }
 
     // ID-1: a PDF stored once without its provider link (older rows) and read again with the same bytes gets that link on
-    // its own row, once (AppDbContext.IsMissingLinkFill, the one change an invoice document takes); its bytes, hash, file,
+    // its own row, once (AppendOnlyRows.IsMissingLinkFill, the one change an invoice document takes); its bytes, hash, file,
     // provider id and time stay as stored, no second row is added, and the delivery after the document is queued with the
     // link. It used to fail its save every time ("Invoice documents are immutable."): no link, no delivery. A row that has
     // its link keeps it when another link is read (DocumentFetch_QueuesTheDeliveryAfterTheDocument_UnderTheRetryKey_OrRecordsWhyNot).

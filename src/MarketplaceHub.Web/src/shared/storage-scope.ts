@@ -27,6 +27,8 @@ export const personalStorageKeyPrefixes = [
   'ravencia.notification-history', 'rv-tab-counts:', 'rv-question-sync-count', 'rv-appearance-settings',
   // Background notices already raised, and the store and tariff the commission tab last opened on.
   'ravencia.attention-notices', 'ravencia.new-order-notices', 'price-stock-monitor-notified', 'rv-commission-tariff-last',
+  // The background runs this person started here (their end notice also comes as a toast).
+  'rv-started-background-runs',
   // sessionStorage: "Sonra Karar Ver" on the workspace invitations window, for this tab until sign-out.
   'rv-invitations-later',
   // sessionStorage: the two-factor reminder strip's earlier tab-only hide (now rv-mfa-reminder-hidden:, below); cleared.

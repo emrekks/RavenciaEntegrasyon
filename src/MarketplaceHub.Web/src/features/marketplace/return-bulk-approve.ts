@@ -1,4 +1,7 @@
-// Texts of the bulk return approval: the question asked before the decisions are sent and the failure report after.
+// Texts and bodies of the bulk return decision: the question asked before the decisions are sent, the body of each return
+// and the notice of the start. The decisions themselves run on the server in the background (POST /returns/bulk-actions,
+// owner 17 Dec 2026); the server tells their end in one notice of its own.
+import type { StockLineRequest } from './return-stock-allocation'
 
 export type BulkApproveScope = { platformCode: string; orderNumber: string; units: number }
 
@@ -16,49 +19,37 @@ export function bulkApproveConfirmText(items: readonly BulkApproveScope[]): stri
 }
 
 /**
- * Names the orders whose approval failed, so the toast says which ones to look at after the popups close. A reason
- * shared by every failure is added once; differing reasons stay in the notification's per-order details.
+ * The decision of one return, the body POST /returns/{id}/actions takes (the bulk request carries it as it is): an approval
+ * with the Hepsiburada choice and the units chosen for stock, or a rejection with its reason. No line ids: the decision takes
+ * the return's waiting lines, as the instant decision does.
  */
-export function bulkApproveFailureText(failures: ReadonlyArray<{ orderNumber: string; message: string }>): string {
-  if (failures.length === 0) return ''
-  const orders = Array.from(new Set(failures.map(failure => failure.orderNumber))).join(', ')
-  const reasons = new Set(failures.map(failure => failure.message.trim()).filter(Boolean))
-  const reason = reasons.size === 1 ? ` Neden: ${[...reasons][0]!.replace(/[.\s]+$/u, '')}.` : ''
-  return `Onaylanamayan ${failures.length === 1 ? 'sipariş' : 'siparişler'}: ${orders}.${reason}`
+export function bulkDecisionCommand(approving: boolean, input: { finalizedWith: string | null; stockLines: readonly StockLineRequest[]; reasonCode: string; explanation: string }) {
+  return approving
+    ? { action: 'APPROVE' as const, reasonCode: null, explanation: null, evidenceAssetIds: [] as string[], finalizedWith: input.finalizedWith, stockLines: [...input.stockLines] }
+    : { action: 'REJECT' as const, reasonCode: input.reasonCode, explanation: input.explanation.trim(), evidenceAssetIds: [] as string[], finalizedWith: null }
 }
 
-/**
- * How many decisions of one store go out at once (owner, 1 Dec 2026: "İadeleri çok yavaş onaylıyor"). Each is a write
- * on the marketplace with its own idempotency key; the server's shared quota still holds what the marketplace allows
- * (Trendyol claim approve/reject 5 a minute), so this only stops one store's returns from queueing behind each other
- * and behind another store's. Different stores run side by side.
- */
-export const bulkDecisionParallelPerStore = 3
+export type BulkStartRefusal = { label: string; message: string }
+export type BulkStartNotice = { kind: 'info' | 'error'; title: string; message: string }
 
 /**
- * Runs task once for every item: up to `perGroup` at a time within a group (the store), every group side by side.
- * One failure never stops the others (task reports its own outcome); onEach sees every outcome as it arrives.
+ * The one notice of the start (owner, 17 Dec 2026: "orda başlatıldı desin"): how many returns went to the background, and the
+ * ones refused before anything was queued, by name and reason. The end is the server's own notice.
  */
-export async function runBoundedByGroup<T, R>(items: readonly T[], groupOf: (item: T) => string, perGroup: number, task: (item: T) => Promise<R>, onEach?: (item: T, result: R) => void): Promise<Map<T, R>> {
-  const results = new Map<T, R>()
-  const groups = new Map<string, T[]>()
-  for (const item of items) groups.set(groupOf(item), [...(groups.get(groupOf(item)) ?? []), item])
-  await Promise.all(Array.from(groups.values(), async group => {
-    const queue = [...group]
-    const worker = async () => {
-      for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
-        const result = await task(item)
-        results.set(item, result)
-        onEach?.(item, result)
-      }
-    }
-    await Promise.all(Array.from({ length: Math.max(1, Math.min(perGroup, group.length)) }, worker))
-  }))
-  return results
+export function bulkStartNotice(approving: boolean, queued: number, refused: readonly BulkStartRefusal[]): BulkStartNotice {
+  const what = approving ? 'Toplu İade Onayı' : 'Toplu İade Reddi'
+  const names = refused.map(item => `${item.label} (${item.message.trim().replace(/[.\s]+$/u, '')})`).join(', ')
+  if (queued === 0) return { kind: 'error', title: `${what} Başlatılamadı`, message: `Hiçbir iade başlatılamadı: ${names}.` }
+  const follow = 'Sonuç bildirimlere gelecek; Bildirimler içindeki Çalışanlar sekmesinden takip edebilirsiniz.'
+  if (refused.length === 0) return { kind: 'info', title: `${what} Başlatıldı`, message: `${queued.toLocaleString('tr-TR')} iade arka planda pazaryerine gönderiliyor. ${follow}` }
+  const total = queued + refused.length
+  const count = (value: number) => value.toLocaleString('tr-TR')
+  const message = `${count(total)} iadeden ${count(queued)} tanesi arka planda gönderiliyor; ${count(refused.length)} iade başlatılamadı: ${names}. ${follow}`
+  return { kind: 'error', title: `${what} Kısmen Başlatıldı`, message }
 }
 
-// One bulk decision sends one request per return, each a write on the marketplace. The selection
-// follows the page size (up to 200); a decision is capped so a single click never sends hundreds of writes.
+// One bulk decision sends one write per return. The selection follows the page size (up to 200); a decision is capped so a
+// single click never sends hundreds of writes (the server takes at most this many too).
 export const bulkDecisionLimit = 50
 
 /** Why the bulk decision buttons are off for this many selected returns; null while the count is within the cap. */

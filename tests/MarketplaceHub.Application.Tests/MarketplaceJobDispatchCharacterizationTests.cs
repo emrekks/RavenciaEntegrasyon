@@ -26,6 +26,7 @@ public sealed class MarketplaceJobDispatchCharacterizationTests
         [MarketplaceJobTypes.N11SettlementSync] = "Class:N11SettlementSyncJobHandler",
         [MarketplaceJobTypes.HepsiburadaFinanceSync] = "Class:HepsiburadaFinanceSyncJobHandler",
         [MarketplaceJobTypes.ConnectionFullReset] = "Class:ConnectionFullResetJobHandler",
+        [MarketplaceJobTypes.ReturnBulkAction] = "Class:ReturnBulkActionJobHandler",
 
         [MarketplaceJobTypes.ProductCreate] = "Direct:ProductJobRunHandler",
         [MarketplaceJobTypes.ProductApprovalReconcile] = "Direct:ProductJobRunHandler",

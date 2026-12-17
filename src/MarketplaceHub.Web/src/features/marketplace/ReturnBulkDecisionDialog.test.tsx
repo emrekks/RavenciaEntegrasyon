@@ -3,25 +3,27 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { byText, cleanup, click, render, waitFor } from '../../test/render'
 
-const api = vi.hoisted(() => ({ posts: [] as string[], bodies: {} as Record<string, unknown>, keys: [] as string[] }))
+type BulkBody = { action: string; items: Array<{ claimId: string; expectedVersion: number; label: string; command: Record<string, unknown> }> }
+const api = vi.hoisted(() => ({ posts: [] as string[], body: null as BulkBody | null, keys: [] as string[], fail: null as Error | null }))
 
 vi.mock('../../shared/api', async importOriginal => ({
   ...(await importOriginal<typeof import('../../shared/api')>()),
   hubApi: vi.fn(async (path: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
       api.posts.push(path)
-      api.bodies[path] = JSON.parse(String(init.body))
-      api.keys.push(`${path} ${(init.headers as Record<string, string>)['Idempotency-Key']}`)
-      if (path === '/returns/b/actions') throw new Error('Pazar yeri yanıt vermedi.')
-      return { status: 'APPROVED', lines: [] }
+      api.body = JSON.parse(String(init.body)) as BulkBody
+      api.keys.push((init.headers as Record<string, string>)['Idempotency-Key']!)
+      if (api.fail) throw api.fail
+      return { runId: '0193f1b2-0000-7000-8000-000000000001', queued: [{ claimId: 'a', itemId: 'i-a', jobId: 'j-a' }], refused: [{ claimId: 'b', label: '#200', code: 'RETURN_ACTION_NOT_ALLOWED', message: 'İade artık karar beklemiyor.' }] }
     }
     if (path === '/returns/a') return { lines: [{ id: 'a-1', orderLineId: 'ol-a', quantity: 2, remainingQuantity: 2, status: 'ACTION_REQUIRED', hasInventoryMapping: false, title: 'Gömlek', imageUrl: null }] }
     if (path === '/returns/b') return { lines: [{ id: 'b-1', orderLineId: 'ol-b', quantity: 1, remainingQuantity: 1, status: 'ACTION_REQUIRED', hasInventoryMapping: false, title: 'Pantolon', imageUrl: null }] }
-    return []
+    return { lines: [] }
   })
 }))
 
-import { bulkDecisionTitle, ReturnBulkDecisionDialog, type BulkDecisionItem } from './ReturnBulkDecisionDialog'
+import { ReturnBulkDecisionDialog, type BulkDecisionItem } from './ReturnBulkDecisionDialog'
+import { takeStartedRun } from '../../shared/background-runs'
 
 const line = (id: string, title: string, quantity: number) => ({ id, title, imageUrl: null, quantity, sku: `SKU-${id}`, barcode: null, color: null, size: null, modelCode: null, reason: null })
 const items: BulkDecisionItem[] = [
@@ -38,16 +40,26 @@ const items: BulkDecisionItem[] = [
     reason: { label: 'Bedeni/Ebatı Küçük Geldi', note: ['Müşteri Notu', 'Dar kalıp'], sellerFault: false },
     lines: [line('ol-a', 'Gömlek', 2)]
   },
-  { id: 'b', connectionId: 'c1', version: 1, orderNumber: '#200', customerName: 'Mehmet', orderedAt: null, packageNumber: null, platformCode: 'TRENDYOL', platformName: 'Trendyol', reason: null, lines: [line('ol-b', 'Pantolon', 1)] }
+  { id: 'b', connectionId: 'c1', version: 4, orderNumber: '#200', customerName: 'Mehmet', orderedAt: null, packageNumber: null, platformCode: 'TRENDYOL', platformName: 'Trendyol', reason: null, lines: [line('ol-b', 'Pantolon', 1)] }
 ]
 
-beforeEach(() => { api.posts = []; api.bodies = {}; api.keys = [] })
+beforeEach(() => { api.posts = []; api.body = null; api.keys = []; api.fail = null; localStorage.clear() })
 afterEach(cleanup)
 
 function renderDialog(onClose = vi.fn(), onDone = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={client}><ReturnBulkDecisionDialog mode="APPROVE" items={items} onClose={onClose} onDone={onDone} /></QueryClientProvider>)
   return { onClose, onDone, client }
+}
+
+async function confirmApproval() {
+  await waitFor(() => byText(document.body, '.rr-bcard-p', 'Gömlek').textContent?.includes('SKU-ol-a'))
+  await waitFor(() => !byText<HTMLButtonElement>(document.body, 'button', '2 İadeyi Onayla').disabled)
+  click(byText(document.body, 'button', '2 İadeyi Onayla'))
+  expect(api.posts).toEqual([])
+  const question = await waitFor(() => document.querySelector('.rr-confirm-q'))
+  await waitFor(() => question.textContent === '2 sipariş ve 3 ürün onaylanacak. Onaylamak istiyor musunuz?')
+  click(byText(document.querySelectorAll('.rr-modal')[1]!, 'button', 'Onayla'))
 }
 
 describe('bulk return approval dialog', () => {
@@ -59,63 +71,50 @@ describe('bulk return approval dialog', () => {
     expect(byText(document.body, '.rr-bcard-p', 'Pantolon').textContent).not.toContain('İade Sebebi')
   })
 
-  it('asks with the order and unit counts, then closes and reports the failed orders through the toast', async () => {
+  // Owner, 17 Dec 2026: "arka planda yapsın, yarıda kesilme olmaz; orda başlatıldı desin". Onayla closes the window at once
+  // and sends ONE request; the start names the returns refused before anything was queued.
+  it('asks with the order and unit counts, closes at once and starts the run with one request', async () => {
     const { onClose, onDone } = renderDialog()
-    await waitFor(() => byText(document.body, '.rr-bcard-p', 'Gömlek').textContent?.includes('SKU-ol-a'))
-    click(byText(document.body, 'button', '2 İadeyi Onayla'))
-    expect(api.posts).toEqual([])
-
-    const question = await waitFor(() => document.querySelector('.rr-confirm-q'))
-    await waitFor(() => question.textContent === '2 sipariş ve 3 ürün onaylanacak. Onaylamak istiyor musunuz?')
-    click(byText(document.querySelectorAll('.rr-modal')[1]!, 'button', 'Onayla'))
-
-    await waitFor(() => onClose.mock.calls.length === 1)
-    expect(api.posts).toEqual(['/returns/a/actions', '/returns/b/actions'])
-    expect(onDone).toHaveBeenCalledTimes(1)
-    const [message, kind] = onDone.mock.calls[0]!
-    // One of two refused is a failure to read, not a partial success (owner, 7 Nov 2026).
-    expect(kind).toBe('error')
-    expect(message).toContain('Onaylanamayan sipariş: #200. Neden: Pazar yeri yanıt vermedi.')
-    // One done and one refused is titled Kısmen Tamamlandı, still red (scan D-11).
-    const counts = onDone.mock.calls[0]![4]
-    expect(counts).toEqual({ done: 1, failed: 1 })
-    expect(bulkDecisionTitle('APPROVE', kind, counts)).toBe('Toplu İade Kabulü Kısmen Tamamlandı')
-    expect(bulkDecisionTitle('APPROVE', 'error', { done: 0, failed: 2 })).toBe('Toplu İade Kabulü İletilemedi')
-    expect(Array.from(document.querySelectorAll('button')).some(button => button.textContent === 'Kapat')).toBe(false)
+    await confirmApproval()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    await waitFor(() => onDone.mock.calls.length === 1)
+    expect(api.posts).toEqual(['/returns/bulk-actions'])
+    const [notice, details] = onDone.mock.calls[0]!
+    expect(notice).toEqual({ kind: 'error', title: 'Toplu İade Onayı Kısmen Başlatıldı', message: expect.stringContaining('#200 (İade artık karar beklemiyor)') })
+    expect(details).toEqual([{ label: '#200', value: 'İade artık karar beklemiyor.', tone: 'error' }])
+    // This browser started the run: its end notice also comes as a toast here.
+    expect(takeStartedRun('background-run:0193f1b2000070008000000000000001')).toBe(true)
   })
 
-  it('reads each decided return detail again, so its next action sends the new version (no 409)', async () => {
-    const { onClose, client } = renderDialog()
-    await waitFor(() => byText(document.body, '.rr-bcard-p', 'Gömlek').textContent?.includes('SKU-ol-a'))
-    await waitFor(() => client.getQueryState(['return', 'b'])?.status === 'success')
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
-    click(byText(document.body, 'button', '2 İadeyi Onayla'))
-    await waitFor(() => document.querySelector('.rr-confirm-q'))
-    click(byText(document.querySelectorAll('.rr-modal')[1]!, 'button', 'Onayla'))
-    await waitFor(() => onClose.mock.calls.length === 1)
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['return', 'a'] })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['return', 'b'] })
+  // Each return carries the body POST /returns/{id}/actions takes and the version shown, never line ids.
+  it('sends each return with the version shown and the instant decision body', async () => {
+    renderDialog()
+    await confirmApproval()
+    await waitFor(() => api.body !== null)
+    expect(api.body).toEqual({
+      action: 'APPROVE',
+      items: [
+        { claimId: 'a', expectedVersion: 1, label: '#100', command: { action: 'APPROVE', reasonCode: null, explanation: null, evidenceAssetIds: [], finalizedWith: null, stockLines: [] } },
+        { claimId: 'b', expectedVersion: 4, label: '#200', command: { action: 'APPROVE', reasonCode: null, explanation: null, evidenceAssetIds: [], finalizedWith: null, stockLines: [] } }
+      ]
+    })
+    expect(api.keys[0]).toMatch(/^return-bulk:/u)
   })
 
-  // Owner, 1 Dec 2026: the decisions now go side by side; a second run of the same selection (a retry) sends each claim
-  // with the same idempotency key, so the server answers the first decision instead of deciding twice.
-  it('sends every claim once per run and the same idempotency key again on a retry', async () => {
-    const runOnce = async () => {
-      const { onClose } = renderDialog()
-      await waitFor(() => byText(document.body, '.rr-bcard-p', 'Gömlek').textContent?.includes('SKU-ol-a'))
-      click(byText(document.body, 'button', '2 İadeyi Onayla'))
-      await waitFor(() => document.querySelector('.rr-confirm-q'))
-      click(byText(document.querySelectorAll('.rr-modal')[1]!, 'button', 'Onayla'))
-      await waitFor(() => onClose.mock.calls.length === 1)
-      cleanup()
-    }
-    await runOnce()
-    const first = [...api.keys].sort()
-    expect(first).toHaveLength(2)
-    expect(new Set(api.posts).size).toBe(2)
-    api.keys = []
-    await runOnce()
-    expect([...api.keys].sort()).toEqual(first)
+  // S-c: no answer may still have started the run: the owner is sent to Çalışanlar, never told that nothing was sent.
+  it('sends the owner to Çalışanlar when no answer came, and says nothing was sent only on a refusal', async () => {
+    api.fail = new Error('Failed to fetch')
+    const first = renderDialog()
+    await confirmApproval()
+    await waitFor(() => first.onDone.mock.calls.length === 1)
+    expect(first.onDone.mock.calls[0]![0]).toEqual({ kind: 'error', title: 'Toplu İade Onayı Yanıtı Alınamadı', message: 'Cevap alınamadı; Çalışanlar sekmesine bakın.' })
+    cleanup()
+    api.posts = []
+    api.fail = Object.assign(new Error('Toplu kararda 1 ile 50 arasında iade olmalıdır.'), { status: 422, code: 'VALIDATION_FAILED' })
+    const second = renderDialog()
+    await confirmApproval()
+    await waitFor(() => second.onDone.mock.calls.length === 1)
+    expect(second.onDone.mock.calls[0]![0]).toEqual({ kind: 'error', title: 'Toplu İade Onayı Başlatılamadı', message: 'Hiçbir iade gönderilmedi: Toplu kararda 1 ile 50 arasında iade olmalıdır.' })
   })
 
   // Owner, 1 Dec 2026: "Toplu Stoğa Ekle'yi açabilmem lazım".
@@ -145,57 +144,17 @@ describe('bulk return approval dialog', () => {
 // T2-O1 (5 Nov 2026): each Hepsiburada claim is approved as the customer asked (Para İadesi or Değişim), never as a
 // refund for all; a claim that does not say waits for the seller's choice.
 describe('bulk Hepsiburada approval', () => {
-  const hepsiburada: BulkDecisionItem[] = [
-    {
-      id: 'h1',
-      connectionId: 'c2',
-      version: 1,
-      orderNumber: '#300',
-      customerName: 'Zeynep',
-      orderedAt: null,
-      packageNumber: null,
-      platformCode: 'HEPSIBURADA',
-      platformName: 'Hepsiburada',
-      reason: null,
-      lines: [line('ol-h1', 'Elbise', 1)],
-      customerRequest: 'CHANGE'
-    },
-    {
-      id: 'h2',
-      connectionId: 'c2',
-      version: 1,
-      orderNumber: '#400',
-      customerName: 'Ali',
-      orderedAt: null,
-      packageNumber: null,
-      platformCode: 'HEPSIBURADA',
-      platformName: 'Hepsiburada',
-      reason: null,
-      lines: [line('ol-h2', 'Etek', 1)],
-      customerRequest: null
-    },
-    // Owner, 1 Dec 2026: a refund request offers no exchange; it is approved as a refund.
-    {
-      id: 'h3',
-      connectionId: 'c2',
-      version: 1,
-      orderNumber: '#500',
-      customerName: 'Can',
-      orderedAt: null,
-      packageNumber: null,
-      platformCode: 'HEPSIBURADA',
-      platformName: 'Hepsiburada',
-      reason: null,
-      lines: [line('ol-h3', 'Ceket', 1)],
-      customerRequest: 'REFUND'
-    }
-  ]
+  const hepsiburadaItem = (id: string, orderNumber: string, title: string, customerRequest: string | null): BulkDecisionItem => ({
+    id, connectionId: 'c2', version: 1, orderNumber, customerName: 'Zeynep', orderedAt: null, packageNumber: null, platformCode: 'HEPSIBURADA', platformName: 'Hepsiburada', reason: null, lines: [line(`ol-${id}`, title, 1)], customerRequest
+  })
+  // Owner, 1 Dec 2026: a refund request offers no exchange; it is approved as a refund.
+  const hepsiburada = [hepsiburadaItem('h1', '#300', 'Elbise', 'CHANGE'), hepsiburadaItem('h2', '#400', 'Etek', null), hepsiburadaItem('h3', '#500', 'Ceket', 'REFUND')]
   const choice = (orderNumber: string) => document.querySelector<HTMLButtonElement>(`button[aria-label^="${orderNumber} için Para İadesi / Değişim"]`)!
 
   it('preselects what each customer asked for and sends that choice per claim', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const onClose = vi.fn()
-    render(<QueryClientProvider client={client}><ReturnBulkDecisionDialog mode="APPROVE" items={hepsiburada} onClose={onClose} onDone={vi.fn()} /></QueryClientProvider>)
+    const onDone = vi.fn()
+    render(<QueryClientProvider client={client}><ReturnBulkDecisionDialog mode="APPROVE" items={hepsiburada} onClose={vi.fn()} onDone={onDone} /></QueryClientProvider>)
     expect(choice('#300').textContent).toBe('Değişim')
     expect(document.body.textContent).toContain('Müşteri İsteği: Değişim')
     expect(choice('#400').textContent).toBe('Seçin')
@@ -207,13 +166,11 @@ describe('bulk Hepsiburada approval', () => {
 
     act(() => { choice('#400').click() })
     act(() => { Array.from(document.querySelectorAll<HTMLButtonElement>('[role="option"]')).find(option => option.textContent === 'Para İadesi')!.click() })
-    expect(submit.disabled).toBe(false)
+    await waitFor(() => !submit.disabled)
     click(submit)
     await waitFor(() => document.querySelector('.rr-confirm-q'))
     click(byText(document.querySelectorAll('.rr-modal')[1]!, 'button', 'Onayla'))
-    await waitFor(() => onClose.mock.calls.length === 1)
-    expect(api.bodies['/returns/h1/actions']).toMatchObject({ action: 'APPROVE', finalizedWith: 'Change' })
-    expect(api.bodies['/returns/h2/actions']).toMatchObject({ action: 'APPROVE', finalizedWith: 'Refund' })
-    expect(api.bodies['/returns/h3/actions']).toMatchObject({ action: 'APPROVE', finalizedWith: 'Refund' })
+    await waitFor(() => onDone.mock.calls.length === 1)
+    expect(api.body!.items.map(item => [item.claimId, item.command.finalizedWith])).toEqual([['h1', 'Change'], ['h2', 'Refund'], ['h3', 'Refund']])
   })
 })

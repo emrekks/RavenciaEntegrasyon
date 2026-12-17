@@ -323,7 +323,7 @@ durur** ("KDV Oranı Bilinmiyor"). Oran asla 0 varsayılmaz; tahmini, 0 olan ya 
 - Fatura belgesi kaydı değişmezdir (silinmez, baytı, özeti, dosyası, sağlayıcı kimliği ve zamanı değişmez). Tek istisna (13 Ara
   2026): linksiz saklanmış eski bir PDF kaydı, belge okuması aynı baytları yeniden getirdiğinde E-Faturam linkini bir kez alır
   (boştan dolu değere; başka hiçbir alan değişmeden) ve iletim o linkle kuyruğa girer. Dolu link asla değişmez ya da silinmez;
-  farklı bir link gelirse saklı olan kalır (`AppDbContext.cs` › `IsMissingLinkFill`).
+  farklı bir link gelirse saklı olan kalır (`AppendOnlyRows.cs` › `IsMissingLinkFill`).
 - Ayar: `Invoicing:MarketplaceInvoiceLink` = `Provider` (varsayılan) ya da `Panel` (her pazaryerine panel linki); sunucuda
   `production.env` içindeki `MARKETPLACEHUB_INVOICE_LINK_SOURCE` ve yeniden deploy ile değişir. `Panel` dışındaki her değer
   varsayılan sayılır.

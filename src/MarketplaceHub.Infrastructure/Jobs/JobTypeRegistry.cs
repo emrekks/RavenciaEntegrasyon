@@ -53,7 +53,7 @@ public static class JobTypeRegistry
     // (JobRetentionService.EffectGuardJobTypes is derived from it), so a new writing job type is added here only.
     public static readonly IReadOnlyList<string> WritingJobTypes =
     [
-        MarketplaceJobTypes.ShipmentAction, MarketplaceJobTypes.ReturnAction, MarketplaceJobTypes.CommonLabel,
+        MarketplaceJobTypes.ShipmentAction, MarketplaceJobTypes.ReturnAction, MarketplaceJobTypes.ReturnBulkAction, MarketplaceJobTypes.CommonLabel,
         MarketplaceJobTypes.ProductCreate, MarketplaceJobTypes.ProductUpdate, MarketplaceJobTypes.ProductArchive,
         MarketplaceJobTypes.PriceInventorySync, MarketplaceJobTypes.StockProjectionDispatch, MarketplaceJobTypes.StageTestOrder,
         // The Trendyol capability probe sends a picking and a common label; the stage probe submits a test invoice.

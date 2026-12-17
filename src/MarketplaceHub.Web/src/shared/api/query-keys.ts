@@ -41,7 +41,10 @@ export const queryKeys = {
   // İadeler › Okunamayan İadeler and its count: read on their own schedule, as the order quarantine's.
   returnQuarantine: queryRoot('return-quarantine', []),
   // The bell's "Yeni Sipariş" notifications (GET /notifications/new-orders): an order change looks for a new one.
-  newOrderNotices: queryRoot('new-order-notices', ['orders']),
+  // The end of a background run ("background-run:") comes with them: a return change looks for it too.
+  newOrderNotices: queryRoot('new-order-notices', ['orders', 'returns']),
+  // The bell's Çalışanlar tab (GET /notifications/background-runs) and the returns its runs hold: a return job's change reads them again.
+  backgroundRuns: queryRoot('background-runs', ['returns']),
   invoiceWorkspacePage: queryRoot('invoice-workspace-page', ['orders', 'invoices', 'connections']),
   invoiceWorkspaceSummary: queryRoot('invoice-workspace-summary', ['orders', 'invoices', 'connections']),
   // The operational cards and menu badges: a cheap snapshot read every data change refreshes; the worker announces
