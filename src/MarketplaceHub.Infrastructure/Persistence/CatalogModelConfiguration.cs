@@ -561,6 +561,8 @@ internal static class CatalogModelConfiguration
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.Property(x => x.Source).HasMaxLength(16).HasDefaultValue(MappingSources.Manual);
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.LocalId, x.ScopeExternalId, x.ExternalId }).IsUnique().HasDatabaseName("UX_attribute_mappings_local_remote_scope");
+            // One panel attribute per marketplace field of a category (owner, 17 Dec 2026): two would send two values for one field.
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.ScopeExternalId, x.ExternalId }).IsUnique().HasDatabaseName("UX_attribute_mappings_field");
         });
         builder.Entity<AttributeMappingTemplate>(entity =>
         {

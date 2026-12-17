@@ -432,14 +432,6 @@
     "PayloadJson": null
   },
   {
-    "Scenario": "two panel attributes on one field",
-    "Refusal": "ATTRIBUTE_MAPPING_AMBIGUOUS 409: Hepsiburada, Bluz kategorisi: 'Kumaş' alanına iki panel özelliği eşli (Desen Sayısı, Kumaş). Birini kaldırın. externalAttributeId=[kumas_property];categoryExternalId=[60001234];localAttributeIds=[4b5e0d13-0000-7000-8000-000000000022|4b5e0d13-0000-7000-8000-000000000025]",
-    "Draft": null,
-    "Skus": [],
-    "PayloadHash": null,
-    "PayloadJson": null
-  },
-  {
     "Scenario": "a mapping to a field not in the snapshot",
     "Refusal": "ATTRIBUTE_MAPPING_STALE 409: Özellik eşlemesi güncel Hepsiburada kategori snapshot'ında bulunamadı.",
     "Draft": null,

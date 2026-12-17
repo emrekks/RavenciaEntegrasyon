@@ -1095,14 +1095,6 @@
     "PayloadJson": null
   },
   {
-    "Scenario": "two panel attributes on one field",
-    "Refusal": "ATTRIBUTE_MAPPING_AMBIGUOUS 409: Pazarama, Bluz kategorisi: 'Kumaş' alanına iki panel özelliği eşli (Doku, Kumaş). Birini kaldırın. externalAttributeId=[a1000000-0000-4000-8000-000000000001];categoryExternalId=[0f9b1b51-6a2f-4c55-9d4e-3a2c1e0b7a11];localAttributeIds=[5a2a0d13-0000-7000-8000-000000000021|5a2a0d13-0000-7000-8000-000000000101]",
-    "Draft": null,
-    "Skus": [],
-    "PayloadHash": null,
-    "PayloadJson": null
-  },
-  {
     "Scenario": "a mapping to a field not in the snapshot",
     "Refusal": "ATTRIBUTE_MAPPING_STALE 409: Özellik eşlemesi güncel Pazarama kategori snapshot'ında bulunamadı.",
     "Draft": null,

@@ -277,7 +277,9 @@ public sealed class PazaramaPublicationGoldenPostgreSqlTests(PostgreSqlTenantIso
         await Build("listing brand conflicts", () => db.ChannelListingProfiles.Where(x => x.Id == profile.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.ExternalBrandId, "22222222-2222-4222-8222-222222222222")));
         await Build("listing category and brand agree", () => db.ChannelListingProfiles.Where(x => x.Id == profile.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.ExternalCategoryId, CategoryRef).SetProperty(p => p.ExternalBrandId, BrandRef)));
         await Build("attribute snapshot not current", () => db.ReferenceSnapshots.Where(x => x.Id == attributes.Id).ExecuteUpdateAsync(x => x.SetProperty(s => s.IsCurrent, false)));
-        await Build("two panel attributes on one field", () => { Map(Definition("Doku", AttributeDataType.SingleSelect), FabricRef); return Task.CompletedTask; });
+        // "Two panel attributes on one field" is no scenario any more: the database refuses the second attribute (UX_attribute_mappings_field,
+        // AttributeOnSeveralFieldsPostgreSqlTests). Its two ids are still drawn, so the ids of the scenarios below stay as pinned.
+        _ = (NextId(), NextId());
         await Build("a mapping to a field not in the snapshot", () => { Map(Definition("Eski", AttributeDataType.SingleSelect), "a1000000-0000-4000-8000-000000000099"); return Task.CompletedTask; });
         await Build("a mapping to a field whose id is not a GUID", () =>
         {
