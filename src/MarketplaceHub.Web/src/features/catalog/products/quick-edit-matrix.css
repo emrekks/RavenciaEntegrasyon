@@ -158,3 +158,11 @@
   :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-in, :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-trigger { height: 40px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-in { font-size: 16px; padding-inline: 8px; }
 }
+
+/* The head's picture (owner, 17 Dec 2026): the product's main picture left of the crumb, title and model code, pressed to enlarge. */
+:is(main .rr.rr-products, .rr-layer) .rr-qe-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-head > div { flex: 1; min-width: 0; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-thumb { flex: none; width: 60px; height: 60px; min-height: 0; padding: 0; overflow: hidden; background: var(--rr-soft); border: 1px solid var(--rr-line); border-radius: 12px; cursor: zoom-in; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-thumb:focus-visible { outline: 2px solid var(--rr-primary); outline-offset: 2px; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-head { gap: 10px; } :is(main .rr.rr-products, .rr-layer) .rr-qe-thumb { width: 44px; height: 44px; border-radius: 10px; } }

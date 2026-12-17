@@ -187,6 +187,19 @@ describe('ProductQuickEditModal variant selection', () => {
     expect(document.body.querySelectorAll('.rr-pc-row.rr-on')).toHaveLength(4)
   })
 
+  it('shows the product picture left of the head and enlarges it on a press; without a picture there is no box', async () => {
+    await render()
+    expect(document.body.querySelector('.rr-qe-thumb')).toBeNull()
+    await act(async () => root.unmount())
+    await render([{ ...product, primaryImageUrl: 'https://img.test/a.jpg' }])
+    const thumb = document.body.querySelector<HTMLButtonElement>('.rr-qe-thumb')!
+    expect(thumb.getAttribute('aria-label')).toBe('Ürün görselini büyüt')
+    expect(thumb.querySelector('img')?.getAttribute('src')).toBe('https://img.test/a.jpg')
+    expect(document.body.querySelector('.rr-m-head h2')?.textContent).toBe('Gömlek')
+    await click(thumb)
+    expect(document.body.querySelectorAll('.rr-m-head').length).toBeGreaterThan(1)
+  })
+
   it('says above the cards how to select and what to type', async () => {
     await render()
     expect(document.body.querySelector('.rr-lead')?.textContent).toBe('Satıra basarak seçin, stoğu kutuya yazın.')

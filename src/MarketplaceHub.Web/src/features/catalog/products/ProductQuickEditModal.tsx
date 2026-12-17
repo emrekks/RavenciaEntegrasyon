@@ -26,7 +26,7 @@ import { QuickEditBar } from './QuickEditBar'
 import { QuickEditCards, buildMatrix, cardLayout, type MatrixLine } from './QuickEditCards'
 import './quick-edit-matrix.css'
 import { DraftLeaveDialog, DraftSaveBar, draftKindNoun, draftKindOf, useDraftEdits, useUnsavedChangesGuard } from '../../../shared/draft-edits'
-import { MarketplaceConnection, Product, Variant, compareLabelsAlphabetically, compareOptionValues, compareVariantOptionSignatures, formatCatalogOptionLabel, isVariantOptionName, preferredColorOption, variantColorKey, variantOptionEntries } from '../shared'
+import { ImageLightboxModal, MarketplaceConnection, Product, Variant, compareLabelsAlphabetically, compareOptionValues, compareVariantOptionSignatures, formatCatalogOptionLabel, isVariantOptionName, preferredColorOption, variantColorKey, variantOptionEntries } from '../shared'
 
 function compareVariantItemsAlphabetically(left: { variant: { optionSignature?: string | null; sku: string } }, right: { variant: { optionSignature?: string | null; sku: string } }) {
   const leftLabel = (left.variant.optionSignature || left.variant.sku).trim()
@@ -145,6 +145,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
   const savedStocks = useRef(new Map<string, SavedStock>())
   const [confirmClose, setConfirmClose] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const draftCount = stockDrafts.count + priceDrafts.count + followDrafts.count
   // The editor's window holds unapplied work: a cell or a marketplace price typed, a value typed below, a switch flipped.
   const [bulk, setBulk] = useState<Record<string, { list: string; sale: string; cost: string; stock: string }>>({})
@@ -577,9 +578,16 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       draftPair={entry ? rebasedPriceDraft(entry.value, entry.original, original).value : undefined} blocked={target.kind === 'blocked' ? target.reason : ''} error={cellError(`p:${key}`)} fallback={isPanel && panelPriceIsFallback(variant, item.product)}
       onValue={value => { setNotice(''); clearRowError(`p:${key}`); setPriceDraft(key, value, original) }} onRevert={() => { priceDrafts.revert(key); clearRowError(`p:${key}`) }} />
   }
-  return <RrModal crumb={!draft && mode === 'stock' ? 'Hızlı Stok Güncelleme' : 'Toplu Düzenleme'} title={contextTitle} desc={contextModelCode ? `Model Kodu: ${contextModelCode}` : undefined} size="xl" modalClass={`rr-qe-modal${mode === 'stock' ? ' rr-qe-stock' : ''}`} locked={saving} modalStyle={onPhoneScreen() ? undefined : { width: windowWidth, maxWidth: 'calc(100vw - 32px)' }} onClose={onClose} onBeforeClose={() => { if (unsaved) { setConfirmClose(true); return false } return true }} foot={draft
+  // The product's main picture at the left of the head, pressed to enlarge (the panel's image preview); no picture, no box.
+  const headImage = contextProduct?.primaryImageUrl || contextProduct?.mediaUrls?.[0] || null
+  const crumbText = !draft && mode === 'stock' ? 'Hızlı Stok Güncelleme' : 'Toplu Düzenleme'
+  const modelText = contextModelCode ? `Model Kodu: ${contextModelCode}` : undefined
+  const headWithImage = headImage ? <div className="rr-qe-head"><button type="button" className="rr-qe-thumb" aria-label="Ürün görselini büyüt" onClick={() => setPreviewOpen(true)}><img src={headImage} alt="" /></button>
+    <div><div className="rr-crumb">{crumbText}</div><h2 title={contextTitle}>{contextTitle}</h2>{modelText && <p>{modelText}</p>}</div></div> : undefined
+  return <RrModal head={headWithImage} crumb={crumbText} title={contextTitle} desc={modelText} size="xl" modalClass={`rr-qe-modal${mode === 'stock' ? ' rr-qe-stock' : ''}`} locked={saving} modalStyle={onPhoneScreen() ? undefined : { width: windowWidth, maxWidth: 'calc(100vw - 32px)' }} onClose={onClose} onBeforeClose={() => { if (unsaved) { setConfirmClose(true); return false } return true }} foot={draft
     ? <><span className="rr-note" role="status">{notice ? <QuickEditResult notice={notice} /> : scopeText}</span><button type="button" className="rr-btn" onClick={requestClose} disabled={saving}>Vazgeç</button><button type="submit" form="product-quick-edit-form" className="rr-btn rr-primary" disabled={saving || !targetIds.length}>{saving ? 'Uygulanıyor…' : 'Varyantlara Uygula'}</button></>
     : <DraftSaveBar variant="foot" lead={activeSelection.length ? `${activeSelection.length} Seçili` : undefined} count={draftCount} busy={saving} invalid={firstDraftError} kind={saveKind} facts={saveFacts} warnings={jumpLines} notice="Otomatik gönderimi açık pazaryerlerine de gider." result={notice ? { text: quickEditTone(notice) === 'ok' ? notice.slice(0, -1) : notice, tone: quickEditTone(notice) } : undefined} onSave={() => void saveDrafts()} onDiscard={() => { stockDrafts.revertAll(); priceDrafts.revertAll(); followDrafts.revertAll(); setRowErrors({}); setNotice('') }} onClose={onClose} />}>
+    {previewOpen && headImage && <ImageLightboxModal image={{ url: headImage, title: contextTitle, modelCode: contextModelCode || null }} onClose={() => setPreviewOpen(false)} />}
     {confirmClose && unsaved && <DraftLeaveDialog count={draft ? undefined : draftCount} onStay={() => setConfirmClose(false)} onLeave={onClose} />}
     {draft && <UnsavedChangesGuard when={unsaved} message="Toplu Düzenleme penceresinde uygulanmamış değişiklikler var. Sayfadan çıkarsanız bu değişiklikler kaybolur." />}
     <form id="product-quick-edit-form" style={{ display: 'contents' }} onSubmit={apply}>
