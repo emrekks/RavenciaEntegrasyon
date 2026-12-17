@@ -209,8 +209,8 @@ internal sealed class SaleStatusScope(AppDbContext db)
 
     // The codes of the connection's open sale-status jobs the marketplace was not asked about yet, or whose answer it still works
     // on (a Trendyol batch), with what is asked. A job that stopped (blocked, left for review) still counts with the batches it sent
-    // and nobody answered yet: a new click must not send them a second time.
-    internal async Task<IReadOnlyList<(Guid JobId, string Code, bool Close)>> WaitingAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    // and nobody answered yet, for PendingWait after they went (StillPending): a new click must not send them a second time.
+    internal async Task<IReadOnlyList<(Guid JobId, string Code, bool Close)>> WaitingAsync(Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var jobs = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.ProductArchive
@@ -219,14 +219,19 @@ internal sealed class SaleStatusScope(AppDbContext db)
             .OrderBy(x => x.CreatedAt).Select(x => new { x.Id, x.PayloadJson, Open = x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled })
             .ToListAsync(cancellationToken);
         return [.. jobs.Select(job => (job.Id, job.Open, Payload: Read(job.PayloadJson))).Where(job => job.Payload is not null)
-            .SelectMany(job => (job.Open ? UnaskedCodes(job.Payload!) : PendingCodes(job.Payload!)).Select(code => (job.Id, code, job.Payload!.Close)))];
+            .SelectMany(job => (job.Open ? UnaskedCodes(job.Payload!) : PendingCodes(job.Payload!, now)).Select(code => (job.Id, code, job.Payload!.Close)))];
     }
 
     internal static IEnumerable<string> UnaskedCodes(SaleStatusJobPayload payload) =>
         payload.Units is { } units ? units.Where(unit => unit.Result is null or SaleStatusUnitResults.Pending).SelectMany(unit => unit.Codes) : payload.SaleStatusBarcodes;
 
-    private static IEnumerable<string> PendingCodes(SaleStatusJobPayload payload) =>
-        (payload.Units ?? []).Where(unit => unit.Result == SaleStatusUnitResults.Pending).SelectMany(unit => unit.Codes);
+    private static IEnumerable<string> PendingCodes(SaleStatusJobPayload payload, DateTimeOffset now) =>
+        (payload.Units ?? []).Where(unit => StillPending(unit, jobOpen: false, now)).SelectMany(unit => unit.Codes);
+
+    // A sent request whose answer is not in yet holds its codes while its job runs, or for PendingWait after it went: a stopped job's
+    // older one holds nothing any more (its job says what became of it), and a dead or cancelled job never does.
+    internal static bool StillPending(SaleStatusUnit unit, bool jobOpen, DateTimeOffset now) =>
+        unit.Result == SaleStatusUnitResults.Pending && (jobOpen || unit.AnsweredAt is { } sent && now - sent < SaleStatusJobService.PendingWait);
 
     internal static SaleStatusJobPayload? Read(string payloadJson)
     {

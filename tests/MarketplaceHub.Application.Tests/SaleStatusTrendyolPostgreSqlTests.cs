@@ -190,6 +190,30 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.All(marked, link => Assert.Equal(closeFirst ? On : Off, link.PanelSaleRequest));
     }
 
+    // An older request's unanswered batch holds its barcodes only while that job runs or for PendingWait: a dead job, or one that
+    // stopped long ago, never blocks a new request.
+    [PostgreSqlTheory]
+    [InlineData("DEAD", 0)]
+    [InlineData("BLOCKED", 16)]
+    public async Task AnOlderBatchNobodyFollowsBlocksNothing(string status, int minutesLater)
+    {
+        var (store, cards) = await TrendyolAsync();
+        store.Port.PendingPolls = 1;
+        var first = (await store.AskAsync([cards[0].Id], close: true)).Value;
+        Assert.True((await store.RunAsync(first)).Continues);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == first).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, status == "DEAD" ? JobStatus.Dead : JobStatus.Blocked));
+        store.Time.Now += TimeSpan.FromMinutes(minutesLater) + TimeSpan.FromSeconds(5);
+
+        // The same closing again: the old batch is nobody's any more, so this one is sent.
+        var second = (await store.AskAsync([cards[0].Id], close: true, "click-2")).Value;
+        var (done, _) = await store.FinishAsync(second);
+
+        Assert.NotEqual(first, second);
+        Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
+        Assert.Equal(4, store.Port.Calls.Count(call => call.Close));
+    }
+
     // The write switch holds new sends only: a batch already at Trendyol is followed to its answer, applied and read back.
     [PostgreSqlFact]
     public async Task ABatchAlreadySentIsFollowedWithTheSwitchOff()

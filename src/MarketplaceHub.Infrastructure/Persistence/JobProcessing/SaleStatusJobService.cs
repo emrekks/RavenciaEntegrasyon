@@ -244,17 +244,17 @@ internal sealed class SaleStatusJobService(
             .SelectMany(payload => payload.Units?.SelectMany(unit => unit.Codes) ?? payload.SaleStatusBarcodes).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
-    // The codes an earlier request of the owner sent and whose answer the marketplace has not given yet (PENDING), whatever became
-    // of that job since: this one sends them only once that answer is in.
+    // The codes an earlier request of the owner sent and whose answer the marketplace has not given yet (PENDING): this one sends them
+    // only once that answer is in. A stopped job's unanswered batch holds them only for PendingWait (SaleStatusScope.StillPending).
     private async Task<HashSet<string>> OlderPendingAsync(State state, CancellationToken cancellationToken)
     {
-        var (created, id) = (state.Job.CreatedAt, state.Job.Id);
+        var (created, id, now) = (state.Job.CreatedAt, state.Job.Id, timeProvider.GetUtcNow());
         var jobs = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == state.TenantId && x.ConnectionId == state.ConnectionId && x.JobType == MarketplaceJobTypes.ProductArchive && x.CreatedAt < created && x.Id != id
-                && x.Status != JobStatus.Cancelled && x.PayloadJson.Contains(SaleStatusUnitResults.Pending))
-            .Select(x => x.PayloadJson).ToListAsync(cancellationToken);
-        return jobs.Select(SaleStatusScope.Read).OfType<SaleStatusJobPayload>()
-            .SelectMany(payload => (payload.Units ?? []).Where(unit => unit.Result == SaleStatusUnitResults.Pending).SelectMany(unit => unit.Sent ?? unit.Codes))
+                && x.Status != JobStatus.Cancelled && x.Status != JobStatus.Dead && x.PayloadJson.Contains(SaleStatusUnitResults.Pending))
+            .Select(x => new { x.PayloadJson, Open = x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled })
+            .ToListAsync(cancellationToken);
+        return jobs.SelectMany(job => (SaleStatusScope.Read(job.PayloadJson)?.Units ?? []).Where(unit => SaleStatusScope.StillPending(unit, job.Open, now)).SelectMany(unit => unit.Sent ?? unit.Codes))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 

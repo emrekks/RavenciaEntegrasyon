@@ -32,7 +32,7 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
             var platform = SaleStatusPlatforms.Of(connection.PlatformCode)!;
             var refusal = await RefusalAsync(connection, cancellationToken);
             var read = await scope.ReadAsync(tenantId, connection.Id, platform, selection.Value!, cancellationToken);
-            var waiting = await scope.WaitingAsync(tenantId, connection.Id, cancellationToken);
+            var waiting = await scope.WaitingAsync(tenantId, connection.Id, timeProvider.GetUtcNow(), cancellationToken);
             views.Add(new(connection.Id, connection.PlatformCode, connection.DisplayName, refusal is null, refusal?.Message, platform.WholeFamily, platform.PausesPriceStock, platform.ReportsSaleState,
                 read.NotLinked.Count, Plan(platform, selection.Value!, read, waiting, close: false).View, Plan(platform, selection.Value!, read, waiting, close: true).View,
                 platform.ClosesByArchive, read.WithoutCode));
@@ -52,7 +52,7 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
         var selection = selected.Value!;
         if (await ReplayAsync(tenantId, connection, command.Close, idempotencyKey, cancellationToken) is { } replay) return ServiceResult<Guid>.Ok(replay);
         var read = await scope.ReadAsync(tenantId, connection.Id, platform, selection, cancellationToken);
-        var waiting = await scope.WaitingAsync(tenantId, connection.Id, cancellationToken);
+        var waiting = await scope.WaitingAsync(tenantId, connection.Id, timeProvider.GetUtcNow(), cancellationToken);
         var plan = Plan(platform, selection, read, waiting, command.Close);
         if (plan.Changes.Count == 0)
         {
@@ -91,7 +91,7 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
                 $"Şu barkodlar panelde bir varyanta bağlı değil: {string.Join(", ", unknown.Take(5))}{(unknown.Count > 5 ? " …" : "")}. Önce {connection.DisplayName} ürün eşleştirmesini çalıştırın.", 404);
         if (await ReplayAsync(tenantId, connection, close, idempotencyKey, cancellationToken) is { } replay) return ServiceResult<Guid>.Ok(replay);
         // K1: the same barcodes asked again while a job for them waits get that job back.
-        var waiting = (await new SaleStatusScope(db).WaitingAsync(tenantId, connectionId, cancellationToken)).Where(x => x.Close == close).ToList();
+        var waiting = (await new SaleStatusScope(db).WaitingAsync(tenantId, connectionId, timeProvider.GetUtcNow(), cancellationToken)).Where(x => x.Close == close).ToList();
         if (waiting.GroupBy(x => x.JobId).FirstOrDefault(job => normalized.All(code => job.Any(x => string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase)))) is { } open)
             return ServiceResult<Guid>.Ok(open.Key);
         var units = normalized.GroupBy(code => cardOf[code].ProductId)
