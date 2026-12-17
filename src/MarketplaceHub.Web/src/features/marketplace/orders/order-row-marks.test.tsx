@@ -126,6 +126,7 @@ describe('buyer type tag', () => {
     ['Individual', 'Pazaryeri bireysel olarak işaretledi', 'Bireysel', 'rr-buyer-individual'],
     ['Corporate', 'Vergi numarası var', 'Kurumsal', 'rr-buyer-corporate'],
     ['CorporateTaxIdMissing', 'Şirket adı var, vergi numarası yok — fatura kesilirken sorulacak', 'Kurumsal · Vergi No Yok', 'rr-buyer-missing'],
+    ['CorporateTaxIdUnclear', 'Hepsiburada alıcı türünü açıkça bildirmedi (vergi bilgileri eksik ya da çelişkili) — fatura kesilmez, siz kontrol edersiniz', 'Kurumsal (Vergi No Belirsiz)', 'rr-buyer-missing'],
   ])('shows %s as its label without a tooltip', (kind, reason, label, tone) => {
     const { host } = render(<BuyerTypeTag buyerType={{ kind, reason }} />)
     const tag = host.querySelector('.rr-buyer-tag')

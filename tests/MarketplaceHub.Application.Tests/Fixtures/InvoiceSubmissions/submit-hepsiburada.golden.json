@@ -450,7 +450,7 @@
       "Table": "Order",
       "Rows": [
         {
-          "BuyerType": "CorporateTaxIdMissing",
+          "BuyerType": "CorporateTaxIdUnclear",
           "ConnectionId": "connection",
           "CreatedAt": "T+00:00:00",
           "Currency": "TRY",

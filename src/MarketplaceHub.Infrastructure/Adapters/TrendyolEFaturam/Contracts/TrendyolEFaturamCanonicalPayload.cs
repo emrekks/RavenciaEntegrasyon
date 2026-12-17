@@ -369,9 +369,9 @@ public static class TrendyolEFaturamCanonicalPayload
 
     /// <summary>
     /// The order's buyer kind for the order list and detail, by exactly the rule the invoice uses (report item 12):
-    /// Individual, Corporate, or CorporateTaxIdMissing when the buyer is corporate but no tax number is on the order
-    /// (the invoice then stops and asks the owner), with a short Turkish reason. Unreadable snapshots count as
-    /// individual, as they do for the invoice.
+    /// Individual, Corporate, CorporateTaxIdMissing (corporate, no tax number) or CorporateTaxIdUnclear (a number was sent
+    /// but cannot be used: never shown as missing); the last two stop the invoice for the owner. With a short Turkish
+    /// reason. Unreadable snapshots count as individual, as they do for the invoice.
     /// </summary>
     public static OrderBuyerTypeView ResolveBuyerType(string? customerSnapshotJson, string? invoiceAddressSnapshotJson)
     {
@@ -395,7 +395,7 @@ public static class TrendyolEFaturamCanonicalPayload
         }
 
         if (source == BuyerKindSource.Ambiguous)
-            return new(OrderBuyerTypeView.CorporateTaxIdMissing, "Hepsiburada alıcı türünü açıkça bildirmedi (vergi bilgileri eksik ya da çelişkili) — fatura kesilmez, siz kontrol edersiniz");
+            return new(OrderBuyerTypeView.CorporateTaxIdUnclear, "Hepsiburada alıcı türünü açıkça bildirmedi (vergi bilgileri eksik ya da çelişkili) — fatura kesilmez, siz kontrol edersiniz");
         if (!isCorporate)
             return new(OrderBuyerTypeView.Individual, source switch
             {
@@ -409,7 +409,7 @@ public static class TrendyolEFaturamCanonicalPayload
                 : "Şirket adı var, vergi numarası yok — fatura kesilirken sorulacak");
         // The invoice also checks the number's check digits (InvoiceDeliveryPolicies.RecipientTaxIdentityIsValid).
         if (!TurkishTaxIdentity.IsValid(taxId))
-            return new(OrderBuyerTypeView.CorporateTaxIdMissing, "Vergi numarası geçersiz — fatura kesilirken sorulacak");
+            return new(OrderBuyerTypeView.CorporateTaxIdUnclear, "Vergi numarası geçersiz — fatura kesilirken sorulacak");
         return new(OrderBuyerTypeView.Corporate, source == BuyerKindSource.MarketplaceFlag ? "Pazaryeri kurumsal olarak işaretledi" : "Vergi numarası var");
     }
 
@@ -431,8 +431,8 @@ public static class TrendyolEFaturamCanonicalPayload
     /// <summary>
     /// True when a Hepsiburada buyer's kind cannot be told from what the marketplace sent: next to its identity field
     /// (identityNo / turkishIdentityNumber) a tax number without a tax office, a tax office without a tax number, a tax
-    /// number that is not a valid VKN, or a tax number beside a real personal identity number. The owner's rule
-    /// ("unknown waits"): such an invoice stops for his review and never goes out as an individual e-Archive.
+    /// number that is neither a valid VKN nor a valid TCKN, or a tax number beside a real personal identity number. The
+    /// owner's rule ("unknown waits"): such an invoice stops for his review, never goes out as an individual e-Archive.
     /// </summary>
     public static bool IsRecipientKindAmbiguous(string? customerSnapshotJson, string? invoiceAddressSnapshotJson)
     {
@@ -537,11 +537,11 @@ public static class TrendyolEFaturamCanonicalPayload
     // Hepsiburada names no buyer kind (offline docs: taxNumber "Kurumsal müşterinin vergi numarası", identityNo /
     // turkishIdentityNumber "Müşterinin TCKN bilgisi"). Its invoice object carries the identity field always, so one
     // object holding it is judged on its own fields:
-    // - the placeholder 11111111111 with neither a tax number nor a tax office: an individual (34 of 37 live orders, 16 Nov
-    //   2026, and the documented sample);
-    // - a valid 10-digit VKN together with a tax office: a company, whatever the identity field says (2 live orders);
-    // - any other tax number or tax office beside the identity field (no tax office, an invalid or 11-digit number, a tax
-    //   office alone, or a real personal identity number next to a tax number): ambiguous, the owner decides;
+    // - the placeholder 11111111111 with neither tax number nor tax office: an individual (most live orders, documented);
+    // - a valid 10-digit VKN (2 live orders) or 11-digit TCKN (a sole proprietor's tax number; 4404029900, 18 Dec 2026,
+    //   seller panel "Kurumsal Müşteri") with a tax office: a company, the invoice goes to that number;
+    // - any other tax number or tax office beside the identity field (no tax office, a number whose check digits fail, a
+    //   tax office alone, or a real personal identity number next to a tax number): ambiguous, the owner decides;
     // - a real personal identity number without tax details: no statement, so the identity decides (an individual).
     // Null when the object has no Hepsiburada identity field.
     private static HepsiburadaBuyer? HepsiburadaBuyerEvidence(JsonElement node)
@@ -563,7 +563,7 @@ public static class TrendyolEFaturamCanonicalPayload
         if (identity == ConsumerPlaceholderIdentity)
         {
             if (taxNumber.Length == 0) return taxOffice.Length == 0 ? HepsiburadaBuyer.Individual : HepsiburadaBuyer.Ambiguous;
-            return TurkishTaxIdentity.IsValidVkn(taxNumber) && taxOffice.Length > 0 ? HepsiburadaBuyer.Corporate : HepsiburadaBuyer.Ambiguous;
+            return TurkishTaxIdentity.IsValid(taxNumber) && taxOffice.Length > 0 ? HepsiburadaBuyer.Corporate : HepsiburadaBuyer.Ambiguous;
         }
         return taxNumber.Length == 0 ? null : HepsiburadaBuyer.Ambiguous;
     }

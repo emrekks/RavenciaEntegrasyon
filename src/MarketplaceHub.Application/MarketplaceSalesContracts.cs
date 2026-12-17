@@ -65,13 +65,15 @@ public sealed record OrderListView(
 public sealed record OrderExchangeResendView(string? PackageId, string? CargoProviderName, string? CargoTrackingNumber, bool Shipped, string? CargoTrackingLink = null,
     Guid? ClaimId = null, long ClaimVersion = 0, string? ShippedSource = null);
 // The buyer kind of an order, decided by the same rule the invoice uses (TrendyolEFaturamCanonicalPayload.ResolveBuyerType,
-// report item 12): Individual, Corporate, or CorporateTaxIdMissing (a corporate buyer without a tax number: the invoice
-// stops and asks the owner). Reason is a short Turkish explanation of what decided it.
+// report item 12): Individual, Corporate, CorporateTaxIdMissing (a corporate buyer without a tax number) or
+// CorporateTaxIdUnclear (a tax number was sent but cannot be used: Hepsiburada's unclear tax details, or check digits that
+// fail); in the last two the invoice stops and asks the owner. Reason is a short Turkish explanation of what decided it.
 public sealed record OrderBuyerTypeView(string Kind, string Reason)
 {
     public const string Individual = "Individual";
     public const string Corporate = "Corporate";
     public const string CorporateTaxIdMissing = "CorporateTaxIdMissing";
+    public const string CorporateTaxIdUnclear = "CorporateTaxIdUnclear";
 }
 // Facts the marketplace states about an order, shown as icons in the order row. Each is set only from a field the
 // marketplace sent: a missing field leaves the mark out (unknown), it never means "no".

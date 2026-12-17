@@ -194,13 +194,15 @@ export function OrderRowMarkIcons({ marks, unreadableLines = 0, amountMayBeIncom
 
 // The buyer kind of the order (OrderBuyerTypeView on the API), decided by the invoice's own rule: the marketplace's
 // flag, then the tax number, then a company name. The tag has no tooltip (owner, 9 Nov 2026: hovering it showed two);
-// the reason is written beside it in the order's details.
+// the reason is written beside it in the order's details. A tax number that was sent but cannot be used is "Belirsiz",
+// never "Vergi No Yok" (18 Dec 2026).
 export type OrderBuyerType = { kind: string; reason: string }
 
 const buyerTypeLabels: Record<string, { label: string; tone: string }> = {
   Individual: { label: 'Bireysel', tone: 'individual' },
   Corporate: { label: 'Kurumsal', tone: 'corporate' },
   CorporateTaxIdMissing: { label: 'Kurumsal · Vergi No Yok', tone: 'missing' },
+  CorporateTaxIdUnclear: { label: 'Kurumsal (Vergi No Belirsiz)', tone: 'missing' },
 }
 
 export function buyerTypeLabel(kind: string | null | undefined) {

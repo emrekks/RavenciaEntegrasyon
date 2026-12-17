@@ -526,9 +526,10 @@ public sealed class Order : IConcurrencyVersioned
     public required string CustomerSnapshotJson { get; set; }
     public required string ShipmentAddressSnapshotJson { get; set; }
     public required string InvoiceAddressSnapshotJson { get; set; }
-    // The buyer kind of the order by the invoice's own rule (Individual, Corporate, CorporateTaxIdMissing), kept from
-    // the customer and invoice address snapshots on every save (OrderBuyerTypes) so the order list's "Fatura Türü"
-    // filter and the row label read one value; null only until the maintenance backfill reaches an older order.
+    // The buyer kind of the order by the invoice's own rule (OrderBuyerTypeView: Individual, Corporate, CorporateTaxIdMissing,
+    // CorporateTaxIdUnclear), kept from the customer and invoice address snapshots on every save (OrderBuyerTypes) so the
+    // order list's "Fatura Türü" filter and the row label read one value; null only until the maintenance backfill
+    // reaches an older order.
     public string? BuyerType { get; set; }
     // The customer name the order screens and the Returns search show (ResolveCustomerName over the three snapshots), kept
     // so the search is decided by the database (SIPARIS-STOK-9). Set with a new stamp on every tracked save that changes a
