@@ -710,7 +710,7 @@ describe('ProductQuickEditModal save and leave dialogs', () => {
     await click(barButton('Kaydet'))
     expect(dialog()!.querySelector('h2')!.textContent).toBe('Stok Kaydedilsin mi?')
     await click(dialogButton('Kaydet'))
-    expect(results).toEqual([['Stok Kaydedildi', '1 varyantın stoğu kaydedildi.', 'success']])
+    expect(results).toEqual([['Stok Kaydedildi', expect.stringContaining('1 varyant · '), 'success']])
     await act(async () => root.unmount())
     results.length = 0
     await render('price', [], [pricedOne])
@@ -718,7 +718,7 @@ describe('ProductQuickEditModal save and leave dialogs', () => {
     await click(barButton('Kaydet'))
     expect(dialog()!.querySelector('h2')!.textContent).toBe('Fiyat Kaydedilsin mi?')
     await click(dialogButton('Kaydet'))
-    expect(results[0]).toEqual(['Fiyat Kaydedildi', '1 fiyat hücresi kaydedildi.', 'success'])
+    expect(results[0]).toEqual(['Fiyat Kaydedildi', 'M1 · 1 varyantın satış fiyatı değişti', 'success'])
     await act(async () => root.unmount())
     results.length = 0
     await render('price', [], [pricedOne])

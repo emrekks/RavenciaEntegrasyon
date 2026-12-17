@@ -238,7 +238,7 @@ function readNotificationDetails(value: unknown): NotificationDetail[] | undefin
     const entry = item as Record<string, unknown>
     if (typeof entry.label !== 'string' || typeof entry.value !== 'string') return []
     return [{ label: entry.label.slice(0, 60), value: entry.value.slice(0, 240), tone: entry.tone === 'success' || entry.tone === 'error' ? entry.tone : undefined } satisfies NotificationDetail]
-  }).slice(0, 40)
+  }).slice(0, 61)
   return details.length > 0 ? details : undefined
 }
 
@@ -556,7 +556,7 @@ export function appendNotification(input: string | NotificationInput, kind: AppN
     href: destination?.href,
     actionLabel: destination?.label,
     targetInferred: value.target === undefined && !subjectTarget && destination ? true : undefined,
-    details: value.details && value.details.length > 0 ? value.details.slice(0, 40) : undefined,
+    details: value.details && value.details.length > 0 ? value.details.slice(0, 61) : undefined,
     title,
     operation: value.operation?.trim() || undefined,
     platformCode: value.platformCode?.trim().toUpperCase() || connection?.platformCode || undefined,
