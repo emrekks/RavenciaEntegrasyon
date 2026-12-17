@@ -33,7 +33,8 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             + "OfferWriteShadow.Decision.cs: the F2 per-platform DecideFrom switch and the model read the send decision uses when it is on (F3 re-homes them before the family is deleted)",
             "2.11",
             "Mirror on and no unexplained diff for 3 days, then F2 (readers move to the model, owner approval), then the shadow, the auditor and the table are deleted",
-            new DateOnly(2026, 12, 27), "Owner approved F2 on 13 Dec 2026 after a clean 3-day window (113 hourly scans, 0 divergence); F2 in progress, shadow code is removed when F3 lands",
+            new DateOnly(2026, 12, 27), "Owner approved F2 on 13 Dec 2026 after a clean 3-day window (113 hourly scans, 0 divergence); F2 in progress, shadow code is removed when F3 lands. "
+            + "Checked 17 Dec 2026: the model decides on live (worker line \"Offer write model decisions\": 0 fell back, 0 read failures); date kept, the owner's F2 target",
             // Raised 1240 -> 1419 on 11 Dec 2026 (plan of AMBIGUOUS lanes, options E and A): the duplicate-send check with its
             // currency guard and the deep nightly read that clears an AMBIGUOUS lane (OfferWriteShadow.ReadVerify.cs); both clear
             // the 37 lanes F2 would otherwise send once more, and leave with the family.
@@ -51,7 +52,8 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             "F1: writes the model's confirmed value in the same transaction as LastSent*, and the hourly scan that counts lanes where the two differ; decides nothing",
             "2.11",
             "Both scan numbers 0 for 3 days in a row (or every remaining offer explained, the 39 AMBIGUOUS lanes included) and no MIRROR_DIVERGED row, then F2 and deletion",
-            new DateOnly(2026, 12, 27), "Owner approved F2 on 13 Dec 2026 after a clean 3-day window (113 hourly scans, 0 divergence); F2 in progress, shadow code is removed when F3 lands",
+            new DateOnly(2026, 12, 27), "Owner approved F2 on 13 Dec 2026 after a clean 3-day window (113 hourly scans, 0 divergence); F2 in progress, shadow code is removed when F3 lands. "
+            + "Checked 17 Dec 2026: 134 hourly scans 13-17 Dec, every one 0 parted and 0 stuck; date kept, the owner's F2 target",
             // Raised 322 -> 353 on 11 Dec 2026: the hourly scan's third number (lanes stuck AMBIGUOUS or UNKNOWN, aged by the send
             // log) and its line kept byte for byte with the count at its end (OfferWriteMirrorAuditor.Report), same plan.
             // Raised 353 -> 360 on 14 Dec 2026 (F2, slice 3): the scan's "Kod Yok" count (ACTIVE offers without a code) at the end of its line.
@@ -61,7 +63,9 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             "Compares every send path's own gate decision with WritePermission's answer from the connection's recorded state (the paths call the shadow after deciding); decides nothing",
             "2.2",
             "3 days (a night and an hourly round included) with no write-gate mismatch, then the paths call WritePermission.Evaluate (owner approval; changes the write behaviour), then the shadow and its calls are deleted",
-            new DateOnly(2026, 12, 27), "Owner approved F2 on 13 Dec 2026 (33,485 comparisons, 0 difference on worker paths); API paths not yet measured, F2 in progress",
+            new DateOnly(2026, 12, 27), "Owner approved F2 on 13 Dec 2026 (33,485 comparisons, 0 difference on worker paths); F2 in progress. Checked 17 Dec 2026 (journal 13-17 Dec): "
+            + "shadow 0 different in 44,850 worker and 234 API comparisons, bound gates 0 different in 214,481 worker and 503 API decisions; 5 automatic paths bound, "
+            + "6 (PriceChangeEnqueue, panel send and submit, publication, invoice link, order action) still on their own gate; date kept, the owner's F2 target",
             // Raised 300 -> 412 on 14 Dec 2026: the comparisons of decisions taken inside a transaction run after the commit
             // (WriteGateShadowCommits, the API's blind spot: 427 decisions skipped on live 10-13 Dec), same plan. Raised 412 -> 448
             // the same day: the bound gates' comparison with their own checks (RecordBound, F2 with the roles swapped); 448 -> 452
@@ -76,7 +80,15 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             "Unknown (entity, caller) pairs 0 for 3 days in the api and the worker, then F2 (HasQueryFilter per entity, owner approval); the shadow evolves into F2 and is not simply deleted",
             // 528 (was 523), 17 Dec 2026: the background run sweep's five all-tenant reads (BackgroundRunSweep), listed so they are not counted as unknown.
             // 523 (was 515), 13 Dec 2026: five reviewed known paths (live unknown pairs whose query cannot take a tenant condition) and the async-lambda caller name fix.
-            new DateOnly(2026, 12, 20), "Exit criterion not met on 13 Dec 2026 (7 unknown pairs), known-path list being corrected, 3-day count restarts", 528),
+            // 20 -> 24 Dec 2026, measured 17 Dec 2026 (journal of both processes 13 Dec 14:27Z - 17 Dec 18:20Z, "Tenant filter shadow" lines): the
+            // 13 Dec pairs were reviewed (known paths or tenant conditions on main), but two newer pairs are still unknown: the worker's
+            // IntegrationJob@StockDispatchOrigin.ReadAsync (7 warnings 16 Dec 18:57Z - 17 Dec 17:51Z, a job read by id without TenantId) and the
+            // API's Brand@InventoryService.PreviewStockResendAsync (3 warnings 15-16 Dec, the brand join of the stock resend preview). The 3-day
+            // clean window starts once both are fixed on live (earliest 18 Dec: 18-21 Dec), plus the three days the first dates gave. The same
+            // change gives both reads their own tenant condition (StockDispatchOrigin.Job, StockResendCard.Query; no known-path entry).
+            new DateOnly(2026, 12, 24), "Exit not met on 17 Dec 2026: 2 unknown pairs open (IntegrationJob@StockDispatchOrigin.ReadAsync in the worker, last 17 Dec 17:51Z; "
+            + "Brand@InventoryService.PreviewStockResendAsync in the API, last 16 Dec 19:39Z), both given their tenant condition in the same change; "
+            + "then 3 clean days (18-21 Dec) and 3 to read them. F2 itself waits for the owner", 528),
         new("shared-reference-store",
             [Persistence + "SharedReferenceVerifier.cs"],
             "ARC-010 phase 1: compares the shared reference store with every connection's own current lists, entry by entry (a daily worker pass, off unless "
@@ -84,13 +96,21 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             "2.13",
             "Verify on in production and, for 7 days, 0 lists different and every list read since the deploy equal; then phase 2 (backfill of the lists not read again), "
             + "phase 3 (readers move kind by kind, owner approval) and, once phase 4 stops the per-connection writes, the verifier is deleted",
-            new DateOnly(2026, 12, 28), "Added 14 Dec 2026 with Verify off; two weeks for the release and one weekly brand read with the store writing, then the switch is decided", 147),
+            new DateOnly(2026, 12, 28), "Added 14 Dec 2026 with Verify off; two weeks for the release and one weekly brand read with the store writing, then the switch is decided. "
+            + "Checked 17 Dec 2026: Writes and Verify both off on live (integration.shared_reference_lists 0 rows, no verifier line in 100 h); the date is when "
+            + "turning Writes on is decided, kept", 147),
         new("save-hook-budgets",
             [Persistence + "SaveHookPolicies.cs"],
             "The failure-policy table and the per-step time budgets of SaveHooks.Pipeline; the budgets are start values, to be tightened by a week of live save_hook.duration readings",
             "6.11",
             "A week of live save_hook.duration is read and the budgets are tightened (owner step); the table stays, only the start budgets go",
-            new DateOnly(2026, 12, 21), "Added 10 Dec 2026 plus the guide's week (17 Dec) plus 3 days (no live counter existed to read an end date from)", 126),
+            // 21 -> 28 Dec 2026, measured 17 Dec 2026: the histogram has no exporter on live, so the week (10-17 Dec) was read from the over-budget
+            // warnings (at most one a minute per step, so a lower bound): API AppendOnlyGuard 27 (max 139 ms), DataChangeOutbox 1 (51 ms); worker
+            // AppendOnlyGuard 63 (max 338 ms), InvoiceProblemCapture 6 (88 ms), DataChangeOutbox 2 (83 ms), IntegrationJobMetadataCheck 2 (97 ms),
+            // all against 50 ms budgets. The start budgets are not loose for these steps, so "tighten" needs the owner's call first (raise
+            // AppendOnlyGuard's, or find why it is slow).
+            new DateOnly(2026, 12, 28), "Week 10-17 Dec 2026 read from the over-budget warnings (no histogram exporter on live): 101 warnings, AppendOnlyGuard 90 of them "
+            + "(max 338 ms against 50); the budgets are not loose, so the owner decides raise or investigate before any tightening", 126),
     ];
 
     // Files named like measurement code that are permanent features, with the reason.
