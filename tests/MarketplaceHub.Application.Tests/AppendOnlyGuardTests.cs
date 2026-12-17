@@ -194,4 +194,43 @@ public sealed class AppendOnlyGuardTests
         Assert.Throws<InvalidOperationException>(db.GuardAppendOnlyAudit);
         Assert.Equal(1, detections);
     }
+
+    // The save detects the changes once, in its ChangeDetection step, and the guard and the three checks read that result with
+    // automatic detection off: a change the tracker was not told of is still refused, one detection is all the refused save pays,
+    // and the context detects again afterwards.
+    [Fact]
+    public async Task A_save_detects_changes_once_before_the_guard_and_switches_detection_back()
+    {
+        await using var db = ModelOnlyContext();
+        for (var row = 0; row < 500; row++)
+            Track(db, Rules[row % Rules.Length].Type, EntityState.Unchanged);
+        var log = (AuditLog)Track(db, typeof(AuditLog), EntityState.Unchanged);
+        log.Reason = "changed without telling the tracker";
+        var detections = 0;
+        db.ChangeTracker.DetectingAllChanges += (_, _) => detections++;
+        db.SaveHookTrace = [];
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+
+        Assert.Equal("Audit log is append-only.", failure.Message);
+        Assert.Equal(1, detections);
+        Assert.Equal(["ChangeDetection", "AppendOnlyGuard"], db.SaveHookTrace);
+        Assert.True(db.ChangeTracker.AutoDetectChangesEnabled);
+    }
+
+    [Fact]
+    public async Task A_context_set_to_detect_nothing_is_left_so()
+    {
+        await using var db = ModelOnlyContext();
+        db.ChangeTracker.AutoDetectChangesEnabled = false;
+        Track(db, typeof(OrderStatusHistory), EntityState.Deleted);
+        var detections = 0;
+        db.ChangeTracker.DetectingAllChanges += (_, _) => detections++;
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+
+        Assert.Equal("Order status history is append-only.", failure.Message);
+        Assert.Equal(0, detections);
+        Assert.False(db.ChangeTracker.AutoDetectChangesEnabled);
+    }
 }

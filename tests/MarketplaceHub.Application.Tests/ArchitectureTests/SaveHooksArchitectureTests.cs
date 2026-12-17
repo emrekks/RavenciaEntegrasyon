@@ -18,7 +18,7 @@ public sealed class SaveHooksArchitectureTests
     // the reasons for the order stand beside the list in SaveHooks.
     private static readonly string[] Expected =
     [
-        "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck", "ResetReaddressedOfferMarks", "SyncCursorProgress",
+        "ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck", "ResetReaddressedOfferMarks", "SyncCursorProgress",
         "DataChangeOutbox", "ReturnCardColumnsBefore", "ProductModelLinkCapture", "CatalogListGenerationBump",
         "InvoiceProblemCapture", "ProductModelLock", "ProductModelGiveNewCards", "EntityFrameworkWrite", "CatalogListGenerationBumpAfter",
         "ReturnCardColumnsAfter", "ProductModelLinkAfterSave", "ProductModelSettleFresh", "DeferredModelValuesRefresh",
@@ -56,10 +56,12 @@ public sealed class SaveHooksArchitectureTests
     {
         int At(string step) => Array.IndexOf(Expected, step);
         // A guard that throws runs before any step that adds or changes something: it leaves nothing behind in the tracker.
-        Assert.Equal(0, At("AppendOnlyGuard"));
-        Assert.Equal(1, At("IntegrationJobMetadataCheck"));
-        Assert.Equal(2, At("OrderBuyerTypeCheck"));
-        Assert.Equal(3, At("OrderCustomerSearchNameCheck"));
+        // The changes are detected once before the checks, which read that result without detecting again.
+        Assert.Equal(0, At("ChangeDetection"));
+        Assert.Equal(1, At("AppendOnlyGuard"));
+        Assert.Equal(2, At("IntegrationJobMetadataCheck"));
+        Assert.Equal(3, At("OrderBuyerTypeCheck"));
+        Assert.Equal(4, At("OrderCustomerSearchNameCheck"));
         // The card columns a save writes onto a return claim raise no outbox event of their own.
         Assert.True(At("DataChangeOutbox") < At("ReturnCardColumnsBefore"));
         // Original values are gone after the write.

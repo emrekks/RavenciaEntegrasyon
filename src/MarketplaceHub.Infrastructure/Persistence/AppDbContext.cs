@@ -201,11 +201,21 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     {
         // ARC-002: every step below is named and ordered in SaveHooks.Pipeline (what it reads, what it does, why in this order);
         // SaveHooksArchitectureTests fails when this method and that list disagree.
-        // The two guards throw before any step below has added or changed anything (the outbox events, the order columns, the sent marks).
-        using (SaveHooks.Time(SaveHooks.AppendOnlyGuard, this)) GuardAppendOnlyAudit();
-        using (SaveHooks.Time(SaveHooks.IntegrationJobMetadataCheck, this)) JobEnqueuer.CheckBuiltByFactory(ChangeTracker);
-        using (SaveHooks.Time(SaveHooks.OrderBuyerTypeCheck, this)) OrderBuyerTypes.Check(ChangeTracker);
-        using (SaveHooks.Time(SaveHooks.OrderCustomerSearchNameCheck, this)) OrderCustomerSearchNames.Check(ChangeTracker);
+        // The changes are detected once, in a step of their own (they were paid inside the first guard, nine times over until 17 Dec 2026):
+        // the four checks read that one result with automatic detection off (they change nothing, so nothing is missed), and it is
+        // switched back before the steps that change the tracker. A context the caller set to detect nothing is left as it is.
+        var detectsChanges = ChangeTracker.AutoDetectChangesEnabled;
+        using (SaveHooks.Time(SaveHooks.ChangeDetection, this)) { if (detectsChanges) ChangeTracker.DetectChanges(); }
+        ChangeTracker.AutoDetectChangesEnabled = false;
+        try
+        {
+            // The guards throw before any step below has added or changed anything (the outbox events, the order columns, the sent marks).
+            using (SaveHooks.Time(SaveHooks.AppendOnlyGuard, this)) GuardAppendOnlyAudit();
+            using (SaveHooks.Time(SaveHooks.IntegrationJobMetadataCheck, this)) JobEnqueuer.CheckBuiltByFactory(ChangeTracker);
+            using (SaveHooks.Time(SaveHooks.OrderBuyerTypeCheck, this)) OrderBuyerTypes.Check(ChangeTracker);
+            using (SaveHooks.Time(SaveHooks.OrderCustomerSearchNameCheck, this)) OrderCustomerSearchNames.Check(ChangeTracker);
+        }
+        finally { ChangeTracker.AutoDetectChangesEnabled = detectsChanges; }
         using (SaveHooks.Time(SaveHooks.ResetReaddressedOfferMarks, this)) await ResetReaddressedOfferMarksAsync(cancellationToken);
         using (SaveHooks.Time(SaveHooks.SyncCursorProgress, this)) SyncCursorProgressTracker.Settle(ChangeTracker, _timeProvider.GetUtcNow());
         using (SaveHooks.Time(SaveHooks.DataChangeOutbox, this)) AppendDataChangeOutboxEvents();

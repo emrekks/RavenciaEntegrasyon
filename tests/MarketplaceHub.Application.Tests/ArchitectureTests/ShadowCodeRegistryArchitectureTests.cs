@@ -108,8 +108,10 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // AppendOnlyGuard 63 (max 338 ms), InvoiceProblemCapture 6 (88 ms), DataChangeOutbox 2 (83 ms), IntegrationJobMetadataCheck 2 (97 ms),
             // all against 50 ms budgets. The start budgets are not loose for these steps, so "tighten" needs the owner's call first (raise
             // AppendOnlyGuard's, or find why it is slow).
+            // 126 -> 129, 17 Dec 2026: why AppendOnlyGuard was slow was found (nine full change detections per save, and the first save of a
+            // process paying its cold start); the detection became its own step, ChangeDetection, with its own budget row (3 lines).
             new DateOnly(2026, 12, 28), "Week 10-17 Dec 2026 read from the over-budget warnings (no histogram exporter on live): 101 warnings, AppendOnlyGuard 90 of them "
-            + "(max 338 ms against 50); the budgets are not loose, so the owner decides raise or investigate before any tightening", 126),
+            + "(max 338 ms against 50); the budgets are not loose, so the owner decides raise or investigate before any tightening", 129),
     ];
 
     // Files named like measurement code that are permanent features, with the reason.

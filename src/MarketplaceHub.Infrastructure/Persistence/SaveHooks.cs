@@ -36,6 +36,7 @@ internal sealed record SaveHookStep(string Name, SaveHookPhase Phase, string Sou
 
 internal static class SaveHooks
 {
+    public const string ChangeDetection = nameof(ChangeDetection);
     public const string ResetReaddressedOfferMarks = nameof(ResetReaddressedOfferMarks);
     public const string SyncCursorProgress = nameof(SyncCursorProgress);
     public const string IntegrationJobMetadataCheck = nameof(IntegrationJobMetadataCheck);
@@ -71,6 +72,8 @@ internal static class SaveHooks
     // last, as the catch block stands); the OnCommit steps run in CommitHookTransaction. Why the order is what it is:
     //   - DataChangeOutbox runs before ReturnCardColumnsBefore: the card columns a save writes onto a return claim must raise
     //     no outbox event of their own (a claim changed only by them would look changed to the reports otherwise).
+    //   - ChangeDetection runs first: the tracker compares its rows with their snapshots once, and the four checks after it read that
+    //     result with automatic detection off (each Entries<T>() of theirs scanned every tracked row again until 17 Dec 2026).
     //   - AppendOnlyGuard, IntegrationJobMetadataCheck, OrderBuyerTypeCheck and OrderCustomerSearchNameCheck run first, before any step that adds or changes something: a guard that throws
     //     leaves no outbox event, order column or cleared sent mark behind in the tracker (the append-only guard ran after DataChangeOutbox
     //     until phase F2 of big job 7; the job metadata, a hook until then, is filled where the job is built and only checked here).
@@ -83,6 +86,9 @@ internal static class SaveHooks
     //     save opened; a notice is never written into a caller's transaction (InvoiceProblemRecord defers to its commit).
     public static readonly IReadOnlyList<SaveHookStep> Pipeline =
     [
+        new(ChangeDetection, SaveHookPhase.BeforeSave, "ChangeTracker.DetectChanges", [], "Every save whose context detects changes by itself (AutoDetectChangesEnabled, the default)",
+            "The tracker compares every tracked row with its snapshot once; AppendOnlyGuard and the three checks then run with automatic detection off " +
+            "(switched back after them, also when one throws), so they read this result instead of scanning the rows again; nothing is changed"),
         new(AppendOnlyGuard, SaveHookPhase.BeforeSave, "AppDbContext.GuardAppendOnlyAudit",
             [typeof(AuditLog), typeof(OrderStatusHistory), typeof(ProductChangeEntry), typeof(InvoiceLine), typeof(InvoicePartySnapshot), typeof(InvoiceDocument),
                 typeof(InvoiceSubmissionAttempt), typeof(MarketplaceDelivery), typeof(MarketplaceInvoiceReferenceHistory)], Always,

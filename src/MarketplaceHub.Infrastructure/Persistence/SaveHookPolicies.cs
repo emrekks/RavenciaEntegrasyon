@@ -46,9 +46,12 @@ internal static class SaveHookPolicies
     private const int OneQuery = 500;
     private const int Several = 1000;
     private const int Write = 5000;
+    // The change detection grows with the rows a context tracks (a worker save may track thousands).
+    private const int Tracker = 250;
 
     public static readonly IReadOnlyList<SaveHookPolicy> All =
     [
+        new(SaveHooks.ChangeDetection, SaveHookFailure.Throws, Tracker, "Entity Framework's own change detection, once; a failure (a key conflict) fails the save as it did inside the first guard."),
         new(SaveHooks.AppendOnlyGuard, SaveHookFailure.Rejects, Memory, "Throws before any step has added or changed anything.", "SaveHookTracePostgreSqlTests.AFailedWrite_RunsTheFailureSteps_AndAThrowingGuardRunsNone"),
         new(SaveHooks.IntegrationJobMetadataCheck, SaveHookFailure.Rejects, Memory, "Throws for a job built without IntegrationJobFactory.New; nothing is filled in.",
              "SaveHookTracePostgreSqlTests.AJobBuiltByHand_IsRefusedBeforeAnyStepHasRun_AndTheFactorysJobIsNot"),

@@ -15,6 +15,7 @@ public sealed class SaveHookPoliciesArchitectureTests
 {
     private static readonly (string Step, SaveHookFailure Failure)[] Matrix =
     [
+        ("ChangeDetection", SaveHookFailure.Throws),
         ("AppendOnlyGuard", SaveHookFailure.Rejects),
         ("IntegrationJobMetadataCheck", SaveHookFailure.Rejects),
         ("OrderBuyerTypeCheck", SaveHookFailure.Rejects),

@@ -272,7 +272,7 @@ public sealed class IntegrationJobMetadataCheckRowsPostgreSqlTests(PostgreSqlTen
                 db.SaveHookTrace = [];
                 await db.SaveChangesAsync();
 
-                Assert.Equal(["AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck"], db.SaveHookTrace.Take(3));
+                Assert.Equal(["ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck"], db.SaveHookTrace.Take(4));
                 Assert.Equal(1, db.SaveHookTrace.Count(x => x == "IntegrationJobMetadataCheck"));
             }
 
@@ -293,7 +293,7 @@ public sealed class IntegrationJobMetadataCheckRowsPostgreSqlTests(PostgreSqlTen
                 var error = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
 
                 Assert.Equal(Refusal(byHand), error.Message);
-                Assert.Equal(["AppendOnlyGuard", "IntegrationJobMetadataCheck"], db.SaveHookTrace);
+                Assert.Equal(["ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck"], db.SaveHookTrace);
                 Assert.Empty(db.ChangeTracker.Entries<IntegrationOutboxEvent>());
                 Assert.Equal(2, db.ChangeTracker.Entries().Count());
             }
