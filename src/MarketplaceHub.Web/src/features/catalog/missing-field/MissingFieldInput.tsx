@@ -6,7 +6,7 @@ import { sortOptionValues } from '../product-editor/OptionValueChips'
 import type { CategoryRequirement } from '../product-editor/publication-readiness'
 import { TURKISH_VAT_RATES } from '../product-editor-state'
 import { cleanOptionValue, type Brand } from '../shared'
-import type { MissingProductField } from './missing-field-save'
+import type { MissingProductField } from './missing-fields'
 import { ValueSelect } from './ValueSelect'
 
 type InputProps = { label: string; value: string; onChange: (value: string) => void; disabled?: boolean }

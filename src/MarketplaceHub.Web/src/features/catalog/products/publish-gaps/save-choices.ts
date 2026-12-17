@@ -13,16 +13,24 @@ export type ChoiceItem = { gap: CategoryGap | ValueGap; choice: GapChoice }
 export type RefusedChoice = { item: ChoiceItem; message: string; changedMeanwhile: boolean }
 export type SaveOutcome = { saved: ChoiceItem[]; refused: RefusedChoice[] }
 
-const valueScope = (gap: ValueGap) => `${gap.categoryScope}/${gap.externalAttributeId}`
+const valueScope = (gap: ValueGap, scope = gap.scopes[0]) => `${scope}/${gap.externalAttributeId}`
 export const choiceListKey = (gap: CategoryGap | ValueGap) => gap.kind === 'category' ? queryKeys.referenceCategories(gap.connectionId) : queryKeys.referenceAttributeValues(gap.connectionId, valueScope(gap))
 
 export function categoryGapsOf(gaps: Pick<PublishGaps, 'categories'>): CategoryGap[] {
   return gaps.categories.flatMap(row => [...row.cells.values()].flatMap(cell => cell.state === 'gap' ? [cell.gap] : []))
 }
 
+// What is kept about a row (its choice, a refusal) is kept under each of its keys: a value row goes on as the same row when one of its
+// categories leaves it or another joins.
+export const gapKeys = (gap: CategoryGap | ValueGap): readonly string[] => gap.kind === 'value' ? gap.keys : [gap.key]
+export function keptFor<T>(kept: ReadonlyMap<string, T>, gap: CategoryGap | ValueGap): T | undefined {
+  for (const key of gapKeys(gap)) { const item = kept.get(key); if (item !== undefined) return item }
+  return undefined
+}
+
 // The choices still waiting, categories first. A choice whose gap is gone (mapped elsewhere meanwhile) counts no more.
 export function waitingChoices(gaps: PublishGaps, choices: ReadonlyMap<string, GapChoice>): ChoiceItem[] {
-  return [...categoryGapsOf(gaps), ...gaps.values].flatMap(gap => { const choice = choices.get(gap.key); return choice ? [{ gap, choice }] : [] })
+  return [...categoryGapsOf(gaps), ...gaps.values].flatMap(gap => { const choice = keptFor(choices, gap); return choice ? [{ gap, choice }] : [] })
 }
 
 // Saves one after another. A refusal stays with its own choice and reason and stops nothing; a list that is no longer the store's
@@ -49,7 +57,7 @@ export async function saveChoices(client: QueryClient, items: readonly ChoiceIte
 // The other screens' copies of these mappings are out of date; none of them is read again before it is opened.
 async function refreshMappingScreens(client: QueryClient, items: readonly ChoiceItem[]) {
   for (const { gap } of items) {
-    if (gap.kind === 'value') { await client.invalidateQueries({ queryKey: queryKeys.attributeValueMappings(gap.connectionId, valueScope(gap)) }); continue }
+    if (gap.kind === 'value') { for (const scope of gap.scopes) await client.invalidateQueries({ queryKey: queryKeys.attributeValueMappings(gap.connectionId, valueScope(gap, scope)) }); continue }
     await client.invalidateQueries({ queryKey: queryKeys.categoryMapping(gap.categoryId, gap.connectionId) })
     await client.invalidateQueries({ queryKey: queryKeys.categoryMappings(gap.connectionId) })
   }

@@ -218,13 +218,14 @@ describe('BulkPublishDialog readiness', () => {
     expect(card().textContent).toContain('1/2 Üründe Zorunlu Eksik')
     expect(card().textContent).toContain('1 hazır · 1 eksik')
     expect(card().textContent).toContain('Yalnız hazır olanlar gönderilir')
-    // The red pill opens "Eksikleri Gider": the gap once, with the model it is about and its link in a new tab.
+    // The red pill opens "Eksikleri Gider": the gap once, with the model it is about and its link in a new tab,
+    // on the field.
     expect(pill()!.textContent).toBe('1/2 Üründe Zorunlu Eksik')
     expect(tab('gaps').textContent).toBe('Eksikleri Gider1')
     act(() => pill()!.click())
     expect(panel().textContent).toContain('Açıklama')
     expect(panel().textContent).toContain('1 modelde boş')
-    const link = panel().querySelector<HTMLAnchorElement>('a[href="/products/p6"]')!
+    const link = panel().querySelector<HTMLAnchorElement>('a[href="/products/p6?alan=description"]')!
     expect(link.target).toBe('_blank')
     expect(link.getAttribute('aria-label')).toBe('RYP006: ürünü yeni sekmede aç')
     act(() => tab('stores').click())

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { imageGapText, ofThem } from './gap-texts'
+import { categoriesText, filledText, imageGapText, ofThem, savedText } from './gap-texts'
 
 describe('gap texts', () => {
   it('writes the suffix the number is read with', () => {
@@ -8,5 +8,14 @@ describe('gap texts', () => {
   it('names the variants without a picture, or the missing product picture', () => {
     expect(imageGapText({ variantCount: 33, missingCount: 20 })).toBe("33 varyantın 20'sinde görsel yok")
     expect(imageGapText({ variantCount: 0, missingCount: 0 })).toBe('Ürün görseli yok')
+  })
+})
+
+describe('the foot and the categories of a row', () => {
+  it('say what was written, what was not, and four categories at most', () => {
+    expect([savedText(2, 0), savedText(1, 3), savedText(0, 0)]).toEqual(['2 seçim kaydedildi.', '1 seçim kaydedildi, 3 seçim kaydedilemedi; nedeni satırında.', ''])
+    expect([filledText('Desi', 4, 0), filledText('Desi', 0, 1)]).toEqual(['Desi 4 modele yazıldı.', 'Desi 1 modele yazılamadı; nedeni satırında.'])
+    expect(categoriesText(['Bluz', 'Elbise', 'Etek', 'Ceket'])).toBe('Bluz, Elbise, Etek, Ceket')
+    expect(categoriesText(['Bluz', 'Elbise', 'Etek', 'Ceket', 'Mont'])).toBe('Bluz, Elbise, Etek ve 2 kategori daha')
   })
 })

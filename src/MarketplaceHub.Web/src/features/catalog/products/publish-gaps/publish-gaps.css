@@ -47,6 +47,7 @@
   .pg-note.is-error { color: var(--rv-color-danger); }
 
   .pg-product { grid-template-columns: minmax(130px, 300px) minmax(0, 1fr); }
+  .pg-product.is-here { grid-template-columns: minmax(130px, 300px) minmax(0, 1fr) auto; }
   .pg-product > .pg-button { justify-self: end; }
   .pg-models { display: flex; flex-wrap: wrap; gap: 6px; }
   .pg-blocked { grid-template-columns: minmax(130px, 190px) minmax(0, 1fr) auto; }
@@ -103,8 +104,9 @@
     .pg-value > .pg-name { grid-template-columns: auto 1fr; gap: 8px; align-items: baseline; padding-bottom: 4px; }
     .pg-value > :is(.pg-local, .pg-problem) { grid-column: 1; }
     .pg-value > :is(.vp-trigger, .pg-settled, .pg-button) { grid-column: 2; }
-    .pg-product { grid-template-columns: minmax(0, 1fr) auto; }
+    .pg-product, .pg-product.is-here { grid-template-columns: minmax(0, 1fr) auto; }
     .pg-product > .pg-models { grid-column: 1 / -1; }
+    .pg-product.is-here > .pg-button { grid-area: 1 / 2; }
     .pg-actions { flex-wrap: wrap; }
     .pg-actions > .pg-button { flex: 1 1 auto; }
     .pg-waiting { align-items: flex-start; padding-inline: 12px; }

@@ -17,11 +17,9 @@ export function GapFooter({ work, ready, canSave, busy, checking, allReady, onRe
   const { progress, outcome } = work
   const unsaved = work.count > 0
   const readyText = ready.records ? `${count(ready.ready)} / ${count(ready.records)} kayıt yayına hazır` : 'Yayın bekleyen kayıt yok'
-  const saved = outcome && [outcome.saved && `${count(outcome.saved)} seçim kaydedildi`, outcome.refused && `${count(outcome.refused)} seçim kaydedilemedi; nedeni satırında`].filter(Boolean).join(', ')
   const status = progress ? `Kaydediliyor: ${count(progress.done)} / ${count(progress.total)}`
     : busy ? 'Yeniden kontrol ediliyor…'
-      : saved ? `${saved}.`
-        : canSave ? '' : 'Eşlemeleri yalnız sahip, yönetici ve operasyon rolleri kaydedebilir.'
+      : outcome || (canSave ? '' : 'Eşlemeleri yalnız sahip, yönetici ve operasyon rolleri kaydedebilir.')
   const line = checking ? 'Kontrol ediliyor…' : unsaved ? `${count(work.count)} seçim kaydedilmedi · ${readyText}` : readyText
   return <footer className="bulk-publish-foot">
     <div>

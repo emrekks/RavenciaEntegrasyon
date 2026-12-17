@@ -11,6 +11,8 @@ export type PublicationProductGap = {
   detail: string
   // Shopify wants it too (it takes fewer fields than the other marketplaces).
   shopify?: boolean
+  // The field of the product's form that fills it, when another: automatic Web Color misses a variant's Renk.
+  opens?: string
 }
 
 export const attributeGapField = (attributeId: string) => `attribute:${attributeId}`

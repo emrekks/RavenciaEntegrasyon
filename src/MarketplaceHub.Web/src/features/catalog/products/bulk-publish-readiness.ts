@@ -13,6 +13,7 @@ import {
   publicationProductChecks,
   publicationReadinessDraftFromProduct,
   publicationReadinessQueryKey,
+  publicationRequirementSets,
   readCategoryRequirements,
   shopifyCapabilityIssues,
   sortRequirements,
@@ -22,6 +23,7 @@ import {
 } from '../product-editor/publication-readiness'
 import { productRequiredGaps } from '../product-editor/product-required-gaps'
 import { withRequiredFields } from '../product-editor/publish-gap-issues'
+import { isFilledOnProduct } from '../missing-field/missing-fields'
 import type { Category, MarketplaceConnection, Product } from '../shared'
 import { bulkPublishChunks } from './bulk-publish-run'
 import { bulkPublishPlatformName, bulkPublishStatusBucket, productConnectionStatus } from './bulk-publish-status'
@@ -69,11 +71,15 @@ export type BulkProductReadiness = {
   categoryScopeName?: string
   savedCategoryId?: string
   missingValueLists?: string[]
+  valueLists?: PublicationAttributeIssues['valueLists']
+  // The category attributes the missing field window can write on this record, from a list of values or typed.
+  fillable?: FillableAttributes
   variantCount?: number
   variantsWithoutMedia?: number
 }
 export type BulkConnectionReadiness = { entries: BulkProductReadiness[]; blocked: BulkProductReadiness[]; readyCount: number; skippedCount: number }
 
+type FillableAttributes = ReadonlyMap<string, 'list' | 'typed'>
 export type Connection = Pick<MarketplaceConnection, 'id' | 'platformCode' | 'displayName'>
 
 // Whether a record needs the check on a connection: what the list knows first, else the publication status the editor's
@@ -103,6 +109,7 @@ export type CheckedRecord = {
   productChecks: PublicationProductCheck[]
   selectedAttributes: PublicationAttributeSelection[]
   variantsWithoutMedia: number
+  fillable: FillableAttributes
   model: { key: string; code: string }
 }
 
@@ -120,6 +127,11 @@ const modelOf = (record: Product | null, id: string) => ({
   code: record ? modelCodeOf(record) : 'Ürün kartı'
 })
 
+function fillableAttributes(requirements: CategoryRequirement[], variantAttributeIds: readonly string[]): FillableAttributes {
+  const webColorId = publicationRequirementSets(requirements).webColorRequirement?.attributeId
+  return new Map(requirements.filter(requirement => isFilledOnProduct(requirement, webColorId, variantAttributeIds)).map(requirement => [requirement.attributeId, requirement.attribute.values.length ? 'list' : 'typed']))
+}
+
 export async function buildCheckedRecord(client: QueryClient, product: Product): Promise<CheckedRecord> {
   const categoryId = product.categoryId ?? ''
   // The editor's category list (same query), for the category's name in the "not mapped" gap.
@@ -134,6 +146,7 @@ export async function buildCheckedRecord(client: QueryClient, product: Product):
     productChecks: withRequiredFields(publicationProductChecks(draft, { items: requirements ?? [], isLoading: false, isError: Boolean(categoryId) && !requirements, isSuccess: Boolean(requirements) }), productRequiredGaps(product)),
     selectedAttributes: publicationAttributeSelectionsFor(draft, requirements ?? []),
     variantsWithoutMedia: draft.variantsWithoutMedia ?? 0,
+    fillable: fillableAttributes(requirements ?? [], draft.variantAttributeIds),
     model: modelOf(product, product.id)
   }
 }
@@ -203,6 +216,8 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
     categoryScopeName: mapping?.categoryScopeName,
     savedCategoryId: mapping?.savedCategoryId,
     missingValueLists: mapping?.missingValueLists,
+    valueLists: mapping?.valueLists,
+    fillable: record.fillable,
     variantCount: product.variants.length,
     variantsWithoutMedia: record.variantsWithoutMedia
   }

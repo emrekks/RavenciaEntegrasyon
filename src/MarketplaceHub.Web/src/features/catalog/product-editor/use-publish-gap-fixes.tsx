@@ -7,16 +7,17 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { useLacksElevatedRole } from '../../elevated-role'
 import { MissingFieldDialog } from '../missing-field/MissingFieldDialog'
-import { isFillableRequirement, isMissingProductField, type MissingFieldOutcome } from '../missing-field/missing-field-save'
+import type { MissingFieldOutcome } from '../missing-field/missing-field-save'
+import { isFilledOnProduct, isMissingProductField } from '../missing-field/missing-fields'
 import type { EditorContext } from './editor-context'
 import { GAP_FIELD_PARAM, gapElementStep, productGapHref, showGapField } from './editor-gap-target'
-import { attributeGapField, attributeIdOfField } from './publication-product-gaps'
+import { attributeIdOfField } from './publication-product-gaps'
 import { gapNeedText, type PublishGapIssue } from './publish-gap-issues'
 
 export type PublishGapFix = { href?: string; onRun?: () => void; leaves?: boolean }
 
 export function usePublishGapFixes(editor: EditorContext) {
-  const { editProductId, publishOnly, client, form, allRequirements, colorOptionRequirement, webColorRequirement, variantAttributeIds, requirements, showFeedback } = editor
+  const { editProductId, publishOnly, client, form, allRequirements, webColorRequirement, variantAttributeIds, requirements, showFeedback } = editor
   const [open, setOpen] = useState<{ field: string; label: string; need: string } | null>(null)
   // Toplu Değer Ata's write, and the attribute's beside it, are the owner's and administrators': another role fills the
   // field in the product's own form.
@@ -25,8 +26,7 @@ export function usePublishGapFixes(editor: EditorContext) {
   const requirementOf = (field: string) => {
     const attributeId = attributeIdOfField(field)
     const requirement = attributeId ? allRequirements.find(item => item.attributeId === attributeId) : undefined
-    const own = requirement && requirement.attributeId !== webColorRequirement?.attributeId && !variantAttributeIds.includes(requirement.attributeId)
-    return own && isFillableRequirement(requirement) ? requirement : undefined
+    return isFilledOnProduct(requirement, webColorRequirement?.attributeId, variantAttributeIds) ? requirement : undefined
   }
 
   function goToField(field: string) {
@@ -52,8 +52,7 @@ export function usePublishGapFixes(editor: EditorContext) {
 
   function fixOf(issue: PublishGapIssue, platformName: string): PublishGapFix {
     const { gap } = issue
-    // Automatic Web Color misses a variant's Renk: that is given in Ürün Seçenekleri.
-    const field = issue.field === 'webColor' && gap?.problem === 'variants' && colorOptionRequirement ? attributeGapField(colorOptionRequirement.attributeId) : issue.field ?? ''
+    const field = gap?.opens ?? issue.field ?? ''
     if (gap?.problem === 'unread') return { onRun: () => { void requirements.refetch() } }
     // The panel's own attribute has no values yet: Eşleştirmeler defines it.
     if (gap?.problem === 'setup') return { href: '/mappings/categories' }

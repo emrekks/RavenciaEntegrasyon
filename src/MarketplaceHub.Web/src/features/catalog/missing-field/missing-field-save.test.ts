@@ -11,7 +11,8 @@ vi.mock('../../../shared/api', async importOriginal => ({
   })
 }))
 
-import { isFillableRequirement, missingFieldIssue, saveMissingField, type MissingFieldModel } from './missing-field-save'
+import { missingFieldIssue, saveMissingField, type MissingFieldModel } from './missing-field-save'
+import { isFillableRequirement } from './missing-fields'
 
 const requirement = (dataType: string, values: string[] = [], role: 'ATTRIBUTE' | 'OPTION' = 'ATTRIBUTE', name = 'Materyal') => ({
   attributeId: 'mat', isRequired: true, allowsCustomValue: true, displayOrder: 1, role, isWebColor: false,

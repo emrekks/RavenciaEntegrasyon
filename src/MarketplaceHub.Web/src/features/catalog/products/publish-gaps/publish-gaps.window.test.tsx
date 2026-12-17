@@ -4,67 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { testConnection } from '../../../../test/connection'
 
-// Four colour cards of three models in two panel categories, on Trendyol and Hepsiburada. Trendyol has both categories and lacks the
-// value XL; Hepsiburada has none. A saved Hepsiburada category brings its fields, and with them the value gap of XL there.
-const api = vi.hoisted(() => {
-  const attribute = (id: string, name: string, values: string[]) => ({ id, version: 1, code: `option-${id}`, name, dataType: 'LIST', roles: ['OPTION'], values: values.map(value => ({ id: `${id}-${value}`, value })) })
-  const requirement = (item: ReturnType<typeof attribute>, displayOrder: number, isWebColor = false) => ({ attributeId: item.id, isRequired: true, allowsCustomValue: false, displayOrder, role: 'OPTION', isWebColor, attribute: item })
-  const variant = (id: string, code: string, size: string) => ({
-    id: `${id}-${size}`, sku: `${code}-${size}`, barcode: `${id}${size}`, modelCode: code, optionSignature: '', options: { Renk: 'Siyah', Beden: size }, desi: 0.5, listPrice: 120, salePrice: 100, mediaUrls: ['https://cdn.example/a.jpg'], attributes: []
-  })
-  const product = (id: string, code: string, categoryId: string) => ({
-    id, title: `${code} ${id}`, description: 'Açıklama', brandId: 'b', categoryId, warrantyMonths: 0, modelCode: code, familyKey: code,
-    variants: [variant(id, code, 'M'), variant(id, code, 'XL')], mediaUrls: ['https://cdn.example/a.jpg'], primaryImageUrl: null, attributes: []
-  })
-  return {
-    requirements: [requirement(attribute('renk', 'Renk', ['Siyah']), 1, true), requirement(attribute('beden', 'Beden', ['M', 'XL']), 2)],
-    products: { a1: product('a1', 'MZ01', 'bluz'), a2: product('a2', 'MZ01', 'bluz'), b1: product('b1', 'MZ02', 'bluz'), c1: product('c1', 'MZ03', 'gomlek') } as Record<string, unknown>,
-    mapped: new Map<string, string>(),
-    values: new Set<string>(),
-    refuse: null as null | string,
-    calls: [] as string[]
-  }
-})
-
-vi.mock('../../../../shared/api', async importOriginal => {
-  const original = await importOriginal<typeof import('../../../../shared/api')>()
-  const respond = async (path: string, init?: RequestInit) => {
-    const url = new URL(path, 'http://x')
-    const method = init?.method ?? 'GET'
-    const store = url.searchParams.get('connectionId') ?? ''
-    api.calls.push(`${method} ${path}`)
-    const id = url.pathname.split('/').pop()!
-    if (/^\/products\/\w+$/.test(url.pathname)) return api.products[id]
-    if (url.pathname.endsWith('/attribute-requirements')) return api.requirements
-    if (url.pathname.includes('/publication-status/')) return { actualStatus: 'UNKNOWN', lastJobStatus: null }
-    if (url.pathname.startsWith('/mappings/categories/')) {
-      if (method === 'PUT') {
-        const body = JSON.parse(String(init!.body)) as { connectionId: string; externalId: string }
-        if (api.refuse === id) throw new original.ApiRequestError('Kategori kapalı.', 422, 'ACTIVE_LEAF_CATEGORY_REQUIRED')
-        api.mapped.set(`${body.connectionId}:${id}`, body.externalId)
-        return { version: 1 }
-      }
-      const externalId = api.mapped.get(`${store}:${id}`)
-      return externalId ? { externalId, snapshotId: 'cats', status: 'VERIFIED', version: 1 } : null
-    }
-    if (url.pathname === '/reference-data/categories') return { snapshotId: 'cats', items: [
-      { externalId: '10', name: 'Kadın Bluz', path: 'Giyim > Kadın Bluz', isActive: true, isLeaf: true }, { externalId: '20', name: 'Gömlek', path: 'Giyim > Gömlek', isActive: true, isLeaf: true }
-    ] }
-    if (/^\/reference-data\/categories\/\w+\/attributes$/.test(url.pathname)) return { snapshotId: 'attrs', items: [{ externalId: 'size', name: 'Beden', isActive: true, isRequired: true, allowsCustomValue: false }] }
-    if (url.pathname === '/mappings/attributes') return [{ localId: 'beden', externalId: 'size', snapshotId: 'attrs', status: 'VERIFIED' }]
-    const sizes = { snapshotId: 'sizes', items: [{ externalId: 's-m', name: 'M', isActive: true }, { externalId: 's-xl', name: 'XL', isActive: true }] }
-    if (url.pathname.startsWith('/reference-data/') && url.pathname.endsWith('/attribute-values')) return { size: sizes }
-    if (url.pathname.endsWith('/values')) return sizes
-    const mappedSize = (localId: string, externalId: string) => ({ localId, externalId, snapshotId: 'sizes', status: 'VERIFIED' })
-    if (url.pathname === '/mappings/attribute-values/batch') return { size: [mappedSize('beden-M', 's-m'), ...(api.values.has(store) ? [mappedSize('beden-XL', 's-xl')] : [])] }
-    if (url.pathname.startsWith('/mappings/attribute-values/') && method === 'PUT') { api.values.add((JSON.parse(String(init!.body)) as { connectionId: string }).connectionId); return { version: 1 } }
-    return []
-  }
-  const pages = async () => ({ items: [{ id: 'bluz', name: 'Bluz' }, { id: 'gomlek', name: 'Gömlek' }], nextCursor: null, hasMore: false })
-  return { ...original, hubApi: vi.fn(respond), hubPoll: vi.fn(respond), loadAllPages: vi.fn(pages) }
-})
+vi.mock('../../../../shared/api', async original => (await import('../../../../test/publish-gaps-world')).worldApi(await original<typeof import('../../../../shared/api')>()))
 
 import { queryKeys } from '../../../../shared/api/query-keys'
+import { resetWorld, world as api } from '../../../../test/publish-gaps-world'
 import { settleWhileBusy } from '../../../../test/render'
 import { BulkPublishDialog } from '../BulkPublishDialog'
 
@@ -77,7 +20,7 @@ let root: Root
 let client: QueryClient
 
 beforeEach(() => {
-  api.mapped = new Map([['ty:bluz', '10'], ['ty:gomlek', '20']]); api.values = new Set(); api.refuse = null; api.calls = []; onClose.mockReset()
+  resetWorld(); onClose.mockReset()
   main = document.createElement('main'); document.body.append(main); root = createRoot(main)
 })
 afterEach(() => { act(() => root.unmount()); main.remove() })
@@ -113,9 +56,10 @@ const gomlekHb = 'Gömlek için Hepsiburada kategorisi'
 describe('Eksikleri Gider', () => {
   it('counts decisions, not products, and reads a store’s category list only when its picker opens', async () => {
     await open()
-    // Two categories on Hepsiburada; XL on Trendyol once in each of its two categories.
-    expect(tab('gaps').textContent).toBe('Eksikleri Gider4')
-    expect([...panel().querySelectorAll('.pg-chip')].map(item => item.textContent)).toEqual(['Tümü4', 'Trendyol2', 'Hepsiburada2'])
+    // Two categories on Hepsiburada; XL on Trendyol, which its two categories wait for, once.
+    expect(tab('gaps').textContent).toBe('Eksikleri Gider3')
+    expect([...panel().querySelectorAll('.pg-chip')].map(item => item.textContent)).toEqual(['Tümü3', 'Trendyol1', 'Hepsiburada2'])
+    expect(panel().querySelector('.pg-value small')!.textContent).toBe('Trendyol · Gömlek, Kadın Bluz')
     expect(foot().textContent).toContain('0 / 4 kayıt yayına hazır')
     expect(api.calls.some(call => call === 'GET /reference-data/categories?connectionId=hb')).toBe(false)
     act(() => picker(bluzHb)!.click())
@@ -145,7 +89,7 @@ describe('Eksikleri Gider', () => {
     expect(foot().textContent).toContain('1 seçim kaydedildi.')
     expect(picker(bluzHb)).toBeNull()
     // The category left the list and Hepsiburada's own XL came with its fields.
-    expect(rowNames()).toEqual(['Gömlek', 'Beden', 'Beden', 'Beden'])
+    expect(rowNames()).toEqual(['Gömlek', 'Beden', 'Beden'])
     expect(picker('XL için Hepsiburada Beden değeri')).not.toBeNull()
     // No product is read again and Trendyol is not asked anything.
     expect(api.calls.filter(call => /\/products\/|connectionId=ty/.test(call))).toEqual([])
@@ -171,10 +115,11 @@ describe('Eksikleri Gider', () => {
     api.mapped = new Map([['ty:bluz', '10'], ['ty:gomlek', '20'], ['hb:bluz', '10'], ['hb:gomlek', '20']]); api.values = new Set(['hb'])
     await open()
     const xl = [...document.querySelectorAll<HTMLButtonElement>('.vp-trigger')]
-    expect(xl).toHaveLength(2)
+    expect(xl).toHaveLength(1)
     await pick('XL için Trendyol Beden değeri', 'XL')
     await save()
-    // One save serves both categories: the server fills the other from the template.
+    // One row and one save serve both categories: the server fills the other from the template.
+    expect(api.calls.filter(call => call.startsWith('PUT'))).toEqual(['PUT /mappings/attribute-values/beden-XL'])
     expect(panel().textContent).toContain('Hepsi hazır')
     act(() => buttonIn(foot(), 'Platformlara Dön').click())
     const heads = [...document.querySelectorAll<HTMLButtonElement>('.publish-platform-card-head')]
@@ -201,7 +146,7 @@ describe('Eksikleri Gider', () => {
     await open()
     act(() => tab('stores').click())
     act(() => [...document.querySelectorAll<HTMLButtonElement>('.publish-gap-pill')].find(item => item.getAttribute('aria-label')!.includes('Trendyol'))!.click())
-    expect(panel().querySelector('.pg-chip[aria-pressed="true"]')!.textContent).toBe('Trendyol2')
+    expect(panel().querySelector('.pg-chip[aria-pressed="true"]')!.textContent).toBe('Trendyol1')
     expect(panel().querySelector('.pg-cat')).toBeNull()
   })
 

@@ -26,7 +26,7 @@ export type PublicationMappingReference = {
 
 export type PublicationValueReferenceSet = {
   snapshotId: string
-  items: Array<{ externalId: string; isActive: boolean }>
+  items: Array<{ externalId: string; name?: string; isActive: boolean }>
   mappings: PublicationMappingReference[]
 }
 
@@ -69,6 +69,8 @@ export type PublicationAttributeIssues = {
   savedCategoryId?: string
   // Fields with a value gap whose value list the panel does not hold yet (the reference read stores them field by field).
   missingValueLists?: string[]
+  // The value lists it does hold of the fields with a value gap, by field: what tells one answer for two categories from two.
+  valueLists?: Record<string, PublicationValueReferenceSet['items']>
 }
 
 // Every distinct value mapping the card can offer to fix, required ones first.

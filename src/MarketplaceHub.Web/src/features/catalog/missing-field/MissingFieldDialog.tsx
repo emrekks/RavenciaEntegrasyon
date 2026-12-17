@@ -10,7 +10,8 @@ import { readCategoryRequirements, type CategoryRequirement } from '../product-e
 import { attributeIdOfField } from '../product-editor/publication-product-gaps'
 import type { Brand } from '../shared'
 import { AttributeInput, ProductFieldInput } from './MissingFieldInput'
-import { isFillableRequirement, isMissingProductField, missingFieldIssue, saveMissingField, type MissingFieldModel, type MissingFieldOutcome } from './missing-field-save'
+import { missingFieldIssue, saveMissingField, type MissingFieldModel, type MissingFieldOutcome } from './missing-field-save'
+import { isFillableRequirement, isMissingProductField } from './missing-fields'
 import './missing-field.css'
 
 type Mode = 'all' | 'each'
@@ -78,7 +79,8 @@ export function MissingFieldDialog({ field, label, models, need, requirement: gi
     setSaving(true); setError(''); setReasons({})
     const outcome = await saveMissingField(field, entries, requirement)
     setSaving(false)
-    if (outcome.saved.length) onSaved?.(outcome)
+    // A save that only met refusals is told too: the screen behind shows their reasons.
+    if (outcome.saved.length || outcome.failures.length) onSaved?.(outcome)
     const saved = new Set(outcome.saved.map(model => model.key))
     if (!outcome.error && !outcome.failures.length) { onClose(); return }
     const left = open.filter(model => !saved.has(model.key))

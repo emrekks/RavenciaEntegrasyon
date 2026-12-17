@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { collectPublishGaps, filterPublishGaps, productGapsHolding, productsFilter, readyRecords } from './collect-gaps'
+import { publicationBlockingIssues } from '../../product-editor/publication-readiness'
 import { emptyMaterial, entry, missingValue, readinessOf, unmapped } from '../../../../test/publish-gaps'
 
 const stores = [{ id: 'ty', platformCode: 'TRENDYOL', displayName: 'Trendyol' }, { id: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada' }, { id: 'n11', platformCode: 'N11', displayName: 'N11' }]
@@ -39,7 +40,7 @@ describe('collectPublishGaps', () => {
       ],
       hb: [entry('a1', 'A', { ...gomlek, mappingIssues: [missingValue('xl', 'XL')] })]
     }), stores)
-    expect(gaps.values.map(gap => [gap.connectionId, gap.categoryName, gap.valueLabel, gap.stale, gap.models.flatMap(model => model.productIds)])).toEqual([
+    expect(gaps.values.map(gap => [gap.connectionId, gap.categoryNames.join(), gap.valueLabel, gap.stale, gap.models.flatMap(model => model.productIds)])).toEqual([
       ['ty', 'Gömlek', 'XL', false, ['a1', 'a2']], ['ty', 'Gömlek', '2XL', false, ['a2']], ['ty', 'Gömlek', '3XL', false, ['a1']],
       ['ty', 'Kadın Bluz', 'XL', true, ['b1']],
       ['hb', 'Gömlek', 'XL', false, ['a1']]
@@ -65,6 +66,42 @@ describe('collectPublishGaps', () => {
     expect(gaps.products[0]).toMatchObject({ label: 'Materyal', attributeId: 'a-mat', problem: 'empty', connectionIds: ['ty', 'hb'] })
     expect(gaps.products[0].models.map(model => [model.code, model.productIds])).toEqual([['A', ['a1']], ['B', ['b1']]])
     expect([gaps.total, gaps.productTotal, gaps.byStore.size]).toEqual([1, 1, 0])
+  })
+
+  it('says who needs a field, and which models the missing field window can fill', () => {
+    const asked = { attribute: 'Kumaş Tipi', detail: 'Değer yok.', state: 'no-value' as const, externalAttributeId: '7', productAttribute: { id: 'a-mat', name: 'Materyal' } }
+    const desi = { field: 'desi', label: 'Desi', problem: 'empty' as const, detail: 'Desi boş.' }
+    const fillable = new Map([['a-mat', 'list' as const], ['a-not', 'typed' as const]])
+    const gaps = collectPublishGaps(readinessOf({
+      ty: [entry('a1', 'A', { fillable, productGaps: [emptyMaterial, desi] }), entry('b1', 'B', { ...gomlek, productGaps: [{ ...emptyMaterial, problem: 'variants' }] })],
+      hb: [entry('a1', 'A', { fillable, productGaps: [emptyMaterial, desi], mappingIssues: [asked] })]
+    }), stores)
+    const [material, size] = gaps.products
+    expect([material.panel, material.asking]).toEqual([true, [{ connectionId: 'hb', fieldName: 'Kumaş Tipi' }]])
+    expect(material.models.map(model => [model.code, model.categoryId, model.here])).toEqual([['A', 'bluz', true], ['B', 'gomlek', false]])
+    expect([size.panel, size.asking, size.models[0].here]).toEqual([true, [], true])
+    // A typed value the store refuses: the window helps only where there are values to choose.
+    const custom = (id: string, name: string) => ({ attribute: name, detail: 'Serbest değer alınmaz.', state: 'custom' as const, externalAttributeId: '7', productAttribute: { id, name } })
+    const typed = collectPublishGaps(readinessOf({ hb: [entry('a1', 'A', { fillable, mappingIssues: [custom('a-mat', 'Materyal'), custom('a-not', 'Not')] })] }), stores)
+    expect(typed.products.map(gap => [gap.label, gap.panel, gap.models[0].here])).toEqual([['Materyal', false, true], ['Not', false, false]])
+  })
+
+  it('names its gaps with the words of the publish card’s chips', () => {
+    const productGaps = [emptyMaterial, { field: 'desi', label: 'Desi', problem: 'empty' as const, detail: 'Desi boş.' }]
+    const mappingIssues = [
+      { attribute: 'Kumaş Tipi', detail: 'Değer yok.', state: 'no-value' as const, externalAttributeId: '7', productAttribute: { id: 'a-mat', name: 'Materyal' } },
+      // The panel's Kalıp, which the store calls Kalıp Tipi.
+      { ...missingValue('dar', 'Dar', '8'), attribute: 'Kalıp', fix: { externalAttributeId: '8', attributeName: 'Kalıp Tipi', localValueId: 'dar', valueLabel: 'Dar' } },
+      { attribute: 'Yaka', detail: 'Eşleme yok.', state: 'unmapped' as const, externalAttributeId: '9' },
+      // Mapped to an attribute the product's category does not have.
+      { attribute: 'Desen', detail: 'Değer yok.', state: 'no-value' as const, externalAttributeId: '10' }
+    ]
+    const card = publicationBlockingIssues([{ title: 'Kategori ve Seçenekler', detail: '', gaps: productGaps }], [], mappingIssues, null, 'Hepsiburada')
+    const gaps = collectPublishGaps(readinessOf({ hb: [entry('a1', 'A', { productGaps, mappingIssues })] }), stores)
+    const listed = [...gaps.products.map(gap => gap.label), ...gaps.values.map(gap => gap.name), ...gaps.fields.map(gap => gap.fieldName)]
+    expect(listed.sort()).toEqual(card.map(issue => issue.attribute).sort())
+    expect(gaps.total).toBe(card.length)
+    expect(gaps.fields.map(gap => [gap.fieldName, Boolean(gap.absent)])).toEqual([['Yaka', false], ['Desen', true]])
   })
 
   it('sums a model’s variants without a picture over its colours, the complete ones included', () => {

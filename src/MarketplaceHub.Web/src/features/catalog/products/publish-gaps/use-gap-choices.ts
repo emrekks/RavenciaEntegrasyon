@@ -1,52 +1,76 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { queryKeys } from '../../../../shared/api/query-keys'
+import type { MissingFieldOutcome } from '../../missing-field/missing-field-save'
 import type { BulkReadiness } from '../use-bulk-readiness'
-import { categoryGapsOf, recheckAfterSaves, saveChoices, waitingChoices, type GapChoice } from './save-choices'
-import type { PublishGaps } from './gap-types'
+import { categoryGapsOf, gapKeys, recheckAfterSaves, saveChoices, waitingChoices, type GapChoice } from './save-choices'
+import { filledText, savedText } from './gap-texts'
+import type { CategoryGap, ProductFieldGap, PublishGaps, ValueGap } from './gap-types'
 
 export type GapWork = ReturnType<typeof useGapChoices>
 
-// The choices made in "Eksikleri Gider" and what became of them. Held by the window, not by the tab, so going to Platformlar and back
-// keeps them.
+const without = <T,>(map: ReadonlyMap<string, T>, keys: Iterable<string>) => { const next = new Map(map); for (const key of keys) next.delete(key); return next }
+const withAll = <T,>(map: ReadonlyMap<string, T>, items: Iterable<readonly [string, T]>) => new Map([...map, ...items])
+export const fieldModelKey = (gap: Pick<ProductFieldGap, 'key'>, model: { key: string }) => `${gap.key}|${model.key}`
+
+// The choices made in "Eksikleri Gider" and what became of them, with what "Doldur" wrote. Held by the window, not by the tab, so going
+// to Platformlar and back keeps them, and so does the missing field window over the list.
 export function useGapChoices(gaps: PublishGaps, readiness: Pick<BulkReadiness, 'byConnection' | 'recheck' | 'recheckStore' | 'recheckProducts'>) {
   const client = useQueryClient()
   const [choices, setChoices] = useState<ReadonlyMap<string, GapChoice>>(new Map())
   const [refusals, setRefusals] = useState<ReadonlyMap<string, string>>(new Map())
+  // The models a "Doldur" could not write, with the reason, until they are written or leave the list.
+  const [fieldRefusals, setFieldRefusals] = useState<ReadonlyMap<string, string>>(new Map())
   // Saved and waiting for the check that takes the row off the list.
-  const [saved, setSaved] = useState<ReadonlySet<string>>(new Set())
+  const [saved, setSaved] = useState<ReadonlyMap<string, true>>(new Map())
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
-  const [outcome, setOutcome] = useState<{ saved: number; refused: number } | null>(null)
+  // What the last save did, for the foot.
+  const [outcome, setOutcome] = useState('')
   const waiting = useMemo(() => waitingChoices(gaps, choices), [choices, gaps])
 
-  const without = <T,>(map: ReadonlyMap<string, T>, keys: Iterable<string>) => { const next = new Map(map); for (const key of keys) next.delete(key); return next }
-  const choose = useCallback((key: string, choice: GapChoice | null) => {
-    setChoices(current => choice ? new Map(current).set(key, choice) : without(current, [key]))
-    setRefusals(current => current.has(key) ? without(current, [key]) : current)
-    setOutcome(null)
+  const choose = useCallback((gap: CategoryGap | ValueGap, choice: GapChoice | null) => {
+    const keys = gapKeys(gap)
+    setChoices(current => choice ? withAll(current, keys.map(key => [key, choice] as const)) : without(current, keys))
+    setRefusals(current => keys.some(key => current.has(key)) ? without(current, keys) : current)
+    setOutcome('')
   }, [])
-  const discard = useCallback(() => { setChoices(new Map()); setRefusals(new Map()); setOutcome(null) }, [])
+  const discard = useCallback(() => { setChoices(new Map()); setRefusals(new Map()); setOutcome('') }, [])
 
   const { byConnection, recheck, recheckStore, recheckProducts } = readiness
   const save = useCallback(async () => {
     if (!waiting.length) return
-    setOutcome(null); setRefusals(new Map())
+    setOutcome(''); setRefusals(new Map())
     setProgress({ done: 0, total: waiting.length })
     try {
       const result = await saveChoices(client, waiting, done => setProgress({ done, total: waiting.length }))
-      const savedKeys = result.saved.map(item => item.gap.key)
-      setSaved(new Set(savedKeys))
+      const savedKeys = result.saved.flatMap(item => gapKeys(item.gap))
+      setSaved(new Map(savedKeys.map(key => [key, true])))
       setChoices(current => without(current, savedKeys))
-      setRefusals(new Map(result.refused.map(refused => [refused.item.gap.key, refused.message])))
-      setOutcome({ saved: result.saved.length, refused: result.refused.length })
+      setRefusals(new Map(result.refused.flatMap(refused => gapKeys(refused.item.gap).map(key => [key, refused.message] as const))))
+      setOutcome(savedText(result.saved.length, result.refused.length))
       setProgress(null)
       const { targets, mapped } = recheckAfterSaves(result, byConnection)
       if (targets.length) await recheck(targets, { mapped })
-    } finally { setProgress(null); setSaved(new Set()) }
+    } finally { setProgress(null); setSaved(new Map()) }
   }, [byConnection, client, recheck, waiting])
+
+  // After "Doldur": the selected records of the written models are read and checked again, on every store, and no other. A write reaches
+  // every colour card of its model, so a colour that already had a value is read again too. The refused models keep their reasons.
+  const fieldFilled = useCallback(async (gap: ProductFieldGap, { saved: written, failures }: MissingFieldOutcome) => {
+    if (written.length || failures.length) setOutcome(filledText(gap.label, written.length, failures.length))
+    setFieldRefusals(current => withAll(without(current, written.map(model => fieldModelKey(gap, model))), failures.map(({ model, message }) => [fieldModelKey(gap, model), message] as const)))
+    if (!written.length) return
+    const models = new Set(written.map(model => model.key))
+    const ids = new Set([...byConnection.values()].flatMap(({ entries }) => entries.filter(entry => models.has(entry.model.key)).map(entry => entry.productId)))
+    // The other screens' copies of these products are out of date; the list behind this window reads itself again.
+    void client.invalidateQueries({ queryKey: queryKeys.products() })
+    await client.invalidateQueries({ queryKey: queryKeys.product(), refetchType: 'none' })
+    await recheckProducts([...ids])
+  }, [byConnection, client, recheckProducts])
 
   // Checks what the list still names, and only that: the products a product gap is about are read again, a store's own gaps by category.
   const recheckListed = useCallback(async (listed: PublishGaps) => {
-    setOutcome(null)
+    setOutcome('')
     const products = new Set([...listed.products.flatMap(gap => gap.models), ...listed.images.map(gap => gap.model)].flatMap(model => model.productIds))
     for (const check of listed.checks) if (!check.connectionId) for (const id of check.productIds) products.add(id)
     const targets = new Map<string, Set<string>>()
@@ -74,5 +98,5 @@ export function useGapChoices(gaps: PublishGaps, readiness: Pick<BulkReadiness, 
     return () => document.removeEventListener('visibilitychange', back)
   }, [recheckProducts])
 
-  return { choices, refusals, saved, progress, outcome, count: waiting.length, choose, discard, save, recheckListed, productOpened }
+  return { choices, refusals, fieldRefusals, saved, progress, outcome, count: waiting.length, choose, discard, save, fieldFilled, recheckListed, productOpened }
 }

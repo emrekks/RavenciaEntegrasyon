@@ -8,6 +8,7 @@ import { ValuePicker, pickerOptions, type PickerOption } from '../../../marketpl
 import { GapNote, GapSection, StoreName, type GapStore } from './GapParts'
 import { count } from './gap-texts'
 import type { CategoryCell, CategoryGap, CategoryRow } from './gap-types'
+import { keptFor, type GapChoice } from './save-choices'
 import type { GapWork } from './use-gap-choices'
 
 type CategoryChoices = { snapshotId: string; options: PickerOption[] }
@@ -49,16 +50,16 @@ export function CategoryGaps({ rows, stores, work, canSave, busy }: { rows: Cate
           return <div key={store.id} className={`pg-cell is-${cell.state}`}>
             <StoreName store={store} />
             <CategoryCellView cell={cell} store={store} list={list.data} listState={list.isError ? 'missing' : 'loading'}
-              choice={cell.state === 'gap' ? work.choices.get(cell.gap.key) : undefined} saved={cell.state === 'gap' && work.saved.has(cell.gap.key)}
+              choice={cell.state === 'gap' ? keptFor(work.choices, cell.gap) : undefined} saved={cell.state === 'gap' && keptFor(work.saved, cell.gap) === true}
               canSave={canSave} busy={busy} onOpen={open} onChoose={work.choose} />
           </div>
         })}
         {columns.map(store => {
           const cell = row.cells.get(store.id)
           if (cell?.state !== 'gap') return null
-          const refusal = work.refusals.get(cell.gap.key)
+          const refusal = keptFor(work.refusals, cell.gap)
           return refusal ? <GapNote key={store.id} store={store.name} tone="error">{refusal}</GapNote>
-            : cell.gap.stale && !work.saved.has(cell.gap.key) ? <GapNote key={store.id} store={store.name} tone="info">Kayıtlı eşleme güncel kategori listesine uymuyor; aynı kategoriyi ya da yenisini seçin.</GapNote> : null
+            : cell.gap.stale && !keptFor(work.saved, cell.gap) ? <GapNote key={store.id} store={store.name} tone="info">Kayıtlı eşleme güncel kategori listesine uymuyor; aynı kategoriyi ya da yenisini seçin.</GapNote> : null
         })}
       </div>)}
     </div>
@@ -70,7 +71,7 @@ const CategoryCellView = memo(function CategoryCellView({ cell, store, list, lis
   store: GapStore
   list: CategoryChoices | undefined
   listState: 'loading' | 'missing'
-  choice: ReturnType<GapWork['choices']['get']>
+  choice: GapChoice | undefined
   saved: boolean
   canSave: boolean
   busy: boolean
@@ -85,7 +86,7 @@ const CategoryCellView = memo(function CategoryCellView({ cell, store, list, lis
     placeholder={gap.stale ? 'Yeniden Seçin' : 'Kategori Seçin'} disabled={busy} onOpen={() => onOpen(store.id)}
     suggest={savedCategory(gap, list)} suggestTitle="Kayıtlı Eşleme"
     notice={list ? undefined : <p className="vp-none">{listState === 'missing' ? `${store.name} kategori listesi henüz alınmamış. Eşleştirmeler sayfasından kategori listesini eşitleyin.` : `${store.name} kategori listesi yükleniyor…`}</p>}
-    onChange={externalId => onChoose(gap.key, externalId && list ? { externalId, label: list.options.find(option => option.value === externalId)?.short ?? externalId, snapshotId: list.snapshotId } : null)} />
+    onChange={externalId => onChoose(gap, externalId && list ? { externalId, label: list.options.find(option => option.value === externalId)?.short ?? externalId, snapshotId: list.snapshotId } : null)} />
 })
 
 // A mapping that no longer counts is named on top of the list, so the same category can be saved again; it is not chosen.

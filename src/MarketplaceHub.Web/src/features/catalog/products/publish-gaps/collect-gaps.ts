@@ -2,9 +2,11 @@ import { attributeGapField, attributeIdOfField, type PublicationProductGap } fro
 import { sortOptionValues } from '../../product-editor/option-value-order'
 import type { PublicationAttributeIssue } from '../../publication-attribute-readiness'
 import type { BulkConnectionReadiness, BulkProductReadiness } from '../bulk-publish-readiness'
+import { isMissingProductField } from '../../missing-field/missing-fields'
 import type {
   CategoryCell, CategoryGap, CategoryRow, ConnectionGap, FailedCheck, FieldMappingGap, GapModel, ProductFieldGap, PublishGaps, ValueGap, VariantImageGap, WaitingCategory
 } from './gap-types'
+import { mergeCategories } from './value-rows'
 
 type Store = { id: string; platformCode: string; displayName: string }
 type Readiness = ReadonlyMap<string, BulkConnectionReadiness>
@@ -23,6 +25,7 @@ function addModel<T extends GapModel>(found: Found, gap: { key: string; models: 
   if (!model) { const added = make({ key: entry.model.key, code: entry.model.code, productIds: [] }); gap.models.push(added); found.models.set(key, added); model = added }
   const member = `${gap.key}#${entry.productId}`
   if (!found.members.has(member)) { found.members.add(member); model.productIds.push(entry.productId) }
+  return model as T
 }
 const plain = (model: GapModel) => model
 
@@ -41,13 +44,15 @@ export function collectPublishGaps(readiness: Readiness, stores: readonly Store[
     variants: new Map<string, Map<string, { all: number; missing: number }>>(),
     // Where each category stands on each store, for the cells of a category row that are not gaps.
     standing: new Map<string, CategoryCell>(),
+    // Each value row's list, as its category's check read it.
+    lists: new Map<string, ValueList>(),
     models: new Map<string, GapModel>(),
     members: new Set<string>()
   }
   for (const store of stores) for (const entry of readiness.get(store.id)?.entries ?? []) collectEntry(found, store, entry)
   return withTotals({
     categories: categoryRows(found.categories.list(), found.standing, stores),
-    values: sortValues(found.values.list(), stores),
+    values: sortValues(mergeCategories(found.values.list(), gap => found.lists.get(gap.key)), stores),
     fields: found.fields.list(),
     products: found.products.list(),
     images: found.images.list().map(row => {
@@ -60,11 +65,13 @@ export function collectPublishGaps(readiness: Readiness, stores: readonly Store[
   })
 }
 
+type ValueList = NonNullable<BulkProductReadiness['valueLists']>[string]
 type Found = {
   categories: Rows<CategoryGap>; values: Rows<ValueGap>; fields: Rows<FieldMappingGap>; products: Rows<ProductFieldGap>; images: Rows<VariantImageGap>
   connections: Rows<ConnectionGap>; checks: Rows<FailedCheck>; waiting: Rows<WaitingCategory>
   variants: Map<string, Map<string, { all: number; missing: number }>>
   standing: Map<string, CategoryCell>
+  lists: Map<string, ValueList>
   models: Map<string, GapModel>
   members: Set<string>
 }
@@ -100,14 +107,27 @@ function failedCheck(found: Found, key: string, connectionId: string | null, det
   if (category && !check.categories.some(item => item.id === category.id)) check.categories.push(category)
 }
 
-function addProductField(found: Found, store: Store, entry: BulkProductReadiness, field: Pick<ProductFieldGap, 'field' | 'label' | 'problem' | 'attributeId'>, detail: string) {
+// `asked`: the store's own field asks for it; without it the panel's check does.
+function addProductField(found: Found, store: Store, entry: BulkProductReadiness, field: Pick<ProductFieldGap, 'field' | 'label' | 'problem'> & { opens?: string }, detail: string, asked?: string) {
   const key = `product:${field.field}`
-  const gap = found.products.get(key, () => ({ kind: 'product', key, ...field, models: [], connectionIds: [] }))
-  addModel(found, gap, entry, model => ({ ...model, detail }))
+  const gap = found.products.get(key, () => ({ kind: 'product', key, ...field, attributeId: attributeIdOfField(field.field) ?? undefined, opens: field.opens ?? field.field, models: [], connectionIds: [], panel: false, asking: [] }))
+  const here = isFilledHere(entry, field)
+  const model = addModel(found, gap, entry, own => ({ ...own, detail, here, categoryId: entry.categoryId ?? '' }))
+  model.here &&= here
   if (!gap.connectionIds.includes(store.id)) gap.connectionIds.push(store.id)
+  if (asked === undefined) gap.panel = true
+  else if (!gap.asking.some(item => item.connectionId === store.id)) gap.asking.push({ connectionId: store.id, fieldName: asked })
 }
 
-function addFieldMapping(found: Found, store: Store, entry: BulkProductReadiness, category: { id: string; name: string }, field: Pick<FieldMappingGap, 'fieldName' | 'detail' | 'stale' | 'externalAttributeId'>) {
+// As a publish card's chip (usePublishGapFixes): a value the variants carry, or one that is set up elsewhere, is not the window's. A
+// typed value the store does not take is replaced only where the attribute has values to choose.
+function isFilledHere(entry: BulkProductReadiness, { field, problem }: Pick<ProductFieldGap, 'field' | 'problem'>) {
+  if (problem !== 'empty' && problem !== 'custom') return false
+  const value = entry.fillable?.get(attributeIdOfField(field) ?? '')
+  return isMissingProductField(field) || value === 'list' || (value === 'typed' && problem === 'empty')
+}
+
+function addFieldMapping(found: Found, store: Store, entry: BulkProductReadiness, category: { id: string; name: string }, field: Pick<FieldMappingGap, 'fieldName' | 'detail' | 'stale' | 'absent' | 'externalAttributeId'>) {
   const key = `field:${store.id}:${category.id}:${field.externalAttributeId ?? field.fieldName}`
   const gap = found.fields.get(key, () => ({ kind: 'field', key, connectionId: store.id, categoryId: category.id, categoryName: entry.categoryScopeName || category.name, ...field, models: [], issues: [] }))
   addModel(found, gap, entry, plain)
@@ -119,7 +139,7 @@ function collectProductGap(found: Found, store: Store, entry: BulkProductReadine
   if (gap.problem === 'unread') { failedCheck(found, `check:category:${gap.detail}`, null, gap.detail, entry, category); return }
   if (gap.field === 'images' || gap.field === 'variantImages') {
     const key = `images:${entry.model.key}`
-    const row = found.images.get(key, () => ({ kind: 'images', key, model: { ...entry.model, productIds: [] }, variantCount: 0, missingCount: 0, connectionIds: [] }))
+    const row = found.images.get(key, () => ({ kind: 'images', key, model: { ...entry.model, productIds: [] }, variantCount: 0, missingCount: 0, connectionIds: [], ...(gap.field === 'images' ? { noPicture: true } : {}) }))
     if (!row.model.productIds.includes(entry.productId)) row.model.productIds.push(entry.productId)
     if (!row.connectionIds.includes(store.id)) row.connectionIds.push(store.id)
     return
@@ -129,7 +149,7 @@ function collectProductGap(found: Found, store: Store, entry: BulkProductReadine
     if (!entry.categoryMapping && !entry.fetchingList) addFieldMapping(found, store, entry, category, { fieldName: gap.label, detail: gap.detail, stale: false })
     return
   }
-  addProductField(found, store, entry, { field: gap.field, label: gap.label, problem: gap.problem, attributeId: attributeIdOfField(gap.field) ?? undefined }, gap.detail)
+  addProductField(found, store, entry, { field: gap.field, label: gap.label, problem: gap.problem, opens: gap.opens }, gap.detail)
 }
 
 // What the mapping check found: a value or a field the store's category lacks a mapping for, or a mapped field the product leaves empty.
@@ -140,18 +160,22 @@ function collectMappingIssue(found: Found, store: Store, entry: BulkProductReadi
     if (entry.fetchingList && entry.missingValueLists?.includes(externalAttributeId)) return
     const key = valueGapKey(store.id, entry.categoryScope, externalAttributeId, localValueId)
     const gap = found.values.get(key, () => ({
-      kind: 'value', key, connectionId: store.id, categoryScope: entry.categoryScope!, categoryName: entry.categoryScopeName || category.name, categoryIds: [],
-      externalAttributeId, fieldName: attributeName, localValueId, valueLabel, stale: issue.state === 'stale', models: []
+      kind: 'value', key, keys: [key], connectionId: store.id, scopes: [entry.categoryScope!], categoryNames: [entry.categoryScopeName || category.name], categoryIds: [],
+      name: issue.attribute, externalAttributeId, fieldName: attributeName, localValueId, valueLabel, stale: issue.state === 'stale', models: []
     }))
+    const list = entry.valueLists?.[externalAttributeId]
+    if (list) found.lists.set(key, list)
     if (!gap.categoryIds.includes(category.id)) gap.categoryIds.push(category.id)
     addModel(found, gap, entry, plain)
-  } else if (issue.state === 'no-value' || issue.state === 'custom') {
-    const own = issue.productAttribute
-    addProductField(found, store, entry, {
-      field: own ? attributeGapField(own.id) : `external:${store.id}:${issue.externalAttributeId}`, label: own?.name ?? issue.attribute, problem: issue.state === 'custom' ? 'custom' : 'empty', attributeId: own?.id
-    }, issue.detail)
+  } else if (issue.productAttribute && (issue.state === 'no-value' || issue.state === 'custom')) {
+    const { id, name } = issue.productAttribute
+    addProductField(found, store, entry, { field: attributeGapField(id), label: name, problem: issue.state === 'custom' ? 'custom' : 'empty' }, issue.detail, issue.attribute)
   } else if (issue.externalAttributeId) {
-    const gap = addFieldMapping(found, store, entry, category, { fieldName: issue.fieldName ?? issue.attribute, detail: issue.detail, stale: issue.state === 'stale', externalAttributeId: issue.externalAttributeId })
+    // Mapped, but to an attribute the product's category does not have: no form holds it, so the mapping is what changes (as on the card).
+    const absent = issue.state === 'no-value'
+    const gap = addFieldMapping(found, store, entry, category, {
+      fieldName: issue.fieldName ?? issue.attribute, detail: issue.detail, stale: issue.state === 'stale', ...(absent ? { absent } : {}), externalAttributeId: issue.externalAttributeId
+    })
     if (!gap.issues.some(item => item.detail === issue.detail)) gap.issues.push(issue)
   }
 }
@@ -167,13 +191,16 @@ function categoryRows(gaps: CategoryGap[], standing: ReadonlyMap<string, Categor
   })).sort((left, right) => right.models - left.models || left.name.localeCompare(right.name, 'tr-TR'))
 }
 
+// The values of one field that share their categories: drawn under one name, from one list.
+export const valueGroupKey = (gap: ValueGap) => `${gap.connectionId}:${gap.externalAttributeId}:${gap.scopes.join(',')}`
+
 // Store by store, a field's values together and in their own order (XS S M L XL 2XL).
 function sortValues(gaps: ValueGap[], stores: readonly Store[]) {
   const groups = new Map<string, ValueGap[]>()
-  for (const gap of gaps) { const key = `${gap.connectionId}:${gap.categoryScope}:${gap.externalAttributeId}`; groups.set(key, [...(groups.get(key) ?? []), gap]) }
+  for (const gap of gaps) { const key = valueGroupKey(gap); groups.set(key, [...(groups.get(key) ?? []), gap]) }
   const order = new Map(stores.map((store, index) => [store.id, index]))
   return [...groups.values()]
-    .sort(([left], [right]) => order.get(left.connectionId)! - order.get(right.connectionId)! || left.categoryName.localeCompare(right.categoryName, 'tr-TR') || left.fieldName.localeCompare(right.fieldName, 'tr-TR'))
+    .sort(([left], [right]) => order.get(left.connectionId)! - order.get(right.connectionId)! || left.categoryNames[0].localeCompare(right.categoryNames[0], 'tr-TR') || left.fieldName.localeCompare(right.fieldName, 'tr-TR'))
     .flatMap(group => sortOptionValues(group[0].fieldName, group.map(gap => ({ id: gap.key, value: gap.valueLabel, gap }))).map(item => item.gap))
 }
 

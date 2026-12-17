@@ -82,19 +82,22 @@ export function useBulkPublicationReadiness(productIds: string[], connections: C
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apply, client, connectionKey, newRun])
 
-  // Products that could not be read: read again, on every store.
+  // Products that could not be read, were opened in their own tab or were filled from here: read again, on every store. Two of these can
+  // run at once (a second save in the window that fills them); the stores are free when the last one is done.
+  const productRuns = useRef(0)
   const recheckProducts = useCallback(async (ids: readonly string[]) => {
     await Promise.all(ids.map(id => client.invalidateQueries({ queryKey: queryKeys.product(id), refetchType: 'none' })))
     const state = work.current
     const readiness = newRun()
     const checked: Array<readonly [string, BulkProductReadiness]> = []
     setRechecking(new Set(connections.map(connection => connection.id)))
+    productRuns.current += 1
     await runLimited([...ids], bulkReadinessConcurrency, async id => {
       for (const entry of await checkProductReadiness(client, id, listById.current.get(id) ?? null, connections, readiness, record => state.records.set(id, record))) checked.push(entry)
-    }, () => work.current !== state)
+    }, () => work.current !== state).finally(() => { productRuns.current -= 1 })
     if (work.current !== state) return
     apply(checked)
-    setRechecking(new Set())
+    if (!productRuns.current) setRechecking(new Set())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apply, client, connectionKey, newRun])
 

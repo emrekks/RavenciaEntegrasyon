@@ -9,8 +9,9 @@ import { newIdempotencyKey } from '../../../shared/idempotency'
 import { bulkFieldIssue, bulkFieldPayloadValue } from '../bulk-field-run'
 import { productAttributePayload } from '../product-editor/editor-helpers'
 import { attributeNumberHelp, attributeNumberUnreadable } from '../product-editor/editor-number'
-import { isOptionRequirement, type CategoryRequirement } from '../product-editor/publication-readiness'
+import type { CategoryRequirement } from '../product-editor/publication-readiness'
 import { attributeIdOfField } from '../product-editor/publication-product-gaps'
+import { isMissingProductField } from './missing-fields'
 
 // A model the field is missing on. `productIds`: its selected records; any colour card stands for the whole model.
 export type MissingFieldModel = { key: string; code: string; title?: string; productIds: readonly string[] }
@@ -18,15 +19,6 @@ export type MissingFieldEntry = { model: MissingFieldModel; value: string }
 // What a save did: the models that hold the value now, those left with their reason, and the request that failed, if one did
 // (the models after it were not tried).
 export type MissingFieldOutcome = { saved: MissingFieldModel[]; failures: Array<{ model: MissingFieldModel; message: string }>; error: unknown }
-
-export const missingProductFields = ['brandId', 'vatRate', 'desi', 'warrantyMonths', 'deliveryDays'] as const
-export type MissingProductField = (typeof missingProductFields)[number]
-export const isMissingProductField = (field: string): field is MissingProductField => (missingProductFields as readonly string[]).includes(field)
-
-// A category attribute the window can fill: not an option (the variants' own) and one that takes a value at all.
-export function isFillableRequirement(requirement: CategoryRequirement | undefined): requirement is CategoryRequirement {
-  return Boolean(requirement && !isOptionRequirement(requirement) && (requirement.attribute.values.length > 0 || requirement.allowsCustomValue))
-}
 
 // Why the value cannot be saved, or null when it can.
 export function missingFieldIssue(field: string, value: string, requirement?: CategoryRequirement): string | null {

@@ -213,7 +213,7 @@ export function publicationProductChecks(draft: PublicationReadinessDraft, requi
   const webColorValidationIssues: PublicationProductGap[] = !draft.categoryId || !requirements.isSuccess ? [] : !webColorRequirement
     ? [webColorGap('setup', 'Web Color için kategori özelliği eşleştirilmemiş.')]
     : draft.webColorAutoEnabled
-      ? autoWebColorIssues(draft, colorOptionRequirement).map(detail => webColorGap('variants', detail))
+      ? autoWebColorIssues(draft, colorOptionRequirement).map(detail => ({ ...webColorGap('variants', detail), ...(colorOptionRequirement ? { opens: attributeGapField(colorOptionRequirement.attributeId) } : {}) }))
       : !draft.manualWebColorValueId ? [webColorGap('empty', 'Manuel Web Color için katalog rengi seçin.')]
         : webColorRequirement.attribute.values.some(value => value.id === draft.manualWebColorValueId) ? [] : [webColorGap('empty', 'Manuel Web Color değeri geçerli değil.')]
   // Web Color is a Trendyol field (no other marketplace's API has it): its check is a check of its own that only the
@@ -466,7 +466,7 @@ export async function loadPublicationAttributeIssues(
         () => hubApi<Record<string,
         {
           snapshotId: string;
-          items: Array<{ externalId: string; isActive: boolean }>
+          items: Array<{ externalId: string; name?: string; isActive: boolean }>
         }>>(attributeValueBatchPath(
           `/reference-data/categories/${encodeURIComponent(categoryScope)}/attribute-values`,
           connectionId,
@@ -494,8 +494,13 @@ export async function loadPublicationAttributeIssues(
     platformName: cardName,
     valueReferencesByAttribute
   })
-  const missingValueLists = [...new Set(fixableValueMappings(result).map(fix => fix.externalAttributeId))].filter(id => !valueListsByField[id])
-  return { ...result, categoryScope, categoryScopeName: mappedCategory.name, ...(missingValueLists.length ? { missingValueLists } : {}) }
+  const valueGapFields = [...new Set(fixableValueMappings(result).map(fix => fix.externalAttributeId))]
+  const missingValueLists = valueGapFields.filter(id => !valueListsByField[id])
+  const valueLists = Object.fromEntries(valueGapFields.flatMap(id => valueListsByField[id] ? [[id, valueListsByField[id].items]] : []))
+  return {
+    ...result, categoryScope, categoryScopeName: mappedCategory.name,
+    ...(missingValueLists.length ? { missingValueLists } : {}), ...(missingValueLists.length < valueGapFields.length ? { valueLists } : {})
+  }
 }
 
 // The card's product checks a marketplace needs (Shopify takes fewer; a check naming its marketplaces only those).
