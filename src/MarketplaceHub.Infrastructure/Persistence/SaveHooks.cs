@@ -172,7 +172,12 @@ internal static class SaveHooks
 
     // `using (SaveHooks.Time(SaveHooks.<Step>, this)) …;` around a step: records the call in the context's trace (tests), its duration
     // in the histogram when a metrics listener is attached, and a warning when it ran over its budget. No allocation.
-    public static SaveHookTiming Time(string step, AppDbContext db) => new(step, db.SaveHookTrace, db);
+    // Every save starts with ChangeDetection: whether it is the first save of the process is decided there (SaveHookBudget.TakeFirstSave).
+    public static SaveHookTiming Time(string step, AppDbContext db)
+    {
+        if (string.Equals(step, ChangeDetection, StringComparison.Ordinal)) db.ColdSave = SaveHookBudget.TakeFirstSave();
+        return new(step, db.SaveHookTrace, db);
+    }
 }
 
 internal readonly struct SaveHookTiming : IDisposable

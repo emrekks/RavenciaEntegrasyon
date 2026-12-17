@@ -102,9 +102,16 @@ internal static class SaveHookBudget
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, RateLimitedLog> Limits = new(StringComparer.Ordinal);
     internal static readonly TimeSpan WarningInterval = TimeSpan.FromMinutes(1);
 
+    // The first save of a process pays its cold start (JIT, Entity Framework's first service and model set-up): 25 of the API's 27
+    // AppendOnlyGuard warnings of 10-17 Dec 2026 came 6-10 s after a start, on its first save. Its steps are measured and counted, not warned of.
+    private static int firstSaveTaken;
+
+    internal static bool TakeFirstSave() => Interlocked.Exchange(ref firstSaveTaken, 1) == 0;
+
     public static void Exceeded(string step, TimeSpan elapsed, int budgetMs, AppDbContext? db)
     {
         MarketplaceHubTelemetry.SaveHookOverBudget.Add(1, new KeyValuePair<string, object?>("hook", step));
+        if (db is { ColdSave: true }) return;
         var logger = (db?.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance).CreateLogger(typeof(SaveHookBudget));
         Warn(step, elapsed, budgetMs, Environment.TickCount64, logger);
     }

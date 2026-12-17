@@ -110,8 +110,9 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // AppendOnlyGuard's, or find why it is slow).
             // 126 -> 129, 17 Dec 2026: why AppendOnlyGuard was slow was found (nine full change detections per save, and the first save of a
             // process paying its cold start); the detection became its own step, ChangeDetection, with its own budget row (3 lines).
+            // 129 -> 136, same day: the first save of a process is counted but not warned of (SaveHookBudget.TakeFirstSave, 7 lines).
             new DateOnly(2026, 12, 28), "Week 10-17 Dec 2026 read from the over-budget warnings (no histogram exporter on live): 101 warnings, AppendOnlyGuard 90 of them "
-            + "(max 338 ms against 50); the budgets are not loose, so the owner decides raise or investigate before any tightening", 129),
+            + "(max 338 ms against 50); the budgets are not loose, so the owner decides raise or investigate before any tightening", 136),
     ];
 
     // Files named like measurement code that are permanent features, with the reason.

@@ -125,6 +125,52 @@ public sealed class SaveHookPoliciesArchitectureTests
         SaveHookBudget.Forget();
     }
 
+    // The first save of a process pays its cold start: its steps over budget are counted but log no warning; every later save warns.
+    [Fact]
+    public void The_first_save_of_the_process_counts_but_does_not_warn()
+    {
+        SaveHookBudget.Forget();
+        const string step = "SaveHookPoliciesArchitectureTests-cold";
+        var factory = new RecordingLoggerFactory();
+        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").UseLoggerFactory(factory).Options);
+        var counted = 0;
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (instrument.Name == "marketplacehub.persistence.save_hook.over_budget") meterListener.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+        {
+            if (tags.ToArray().Any(x => x.Key == "hook" && x.Value as string == step)) Interlocked.Increment(ref counted);
+        });
+        listener.Start();
+
+        db.ColdSave = true;
+        SaveHookBudget.Exceeded(step, TimeSpan.FromSeconds(2), 500, db);
+        Assert.Equal(1, counted);
+        Assert.DoesNotContain(factory.Logger.Messages, x => x.Contains(step, StringComparison.Ordinal));
+
+        db.ColdSave = false;
+        SaveHookBudget.Exceeded(step, TimeSpan.FromSeconds(2), 500, db);
+        Assert.Equal(2, counted);
+        Assert.Contains(factory.Logger.Messages, x => x.Contains(step, StringComparison.Ordinal));
+        SaveHookBudget.Forget();
+    }
+
+    // Whether a save is the process's first is decided when its first step starts; a second save (here: of the same context) never is.
+    [Fact]
+    public void Only_one_save_of_the_process_is_its_first()
+    {
+        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
+        using (SaveHooks.Time(SaveHooks.ChangeDetection, db)) { }
+        using (SaveHooks.Time(SaveHooks.ChangeDetection, db)) { }
+        Assert.False(db.ColdSave);
+        // Another step does not decide it.
+        db.ColdSave = true;
+        using (SaveHooks.Time(SaveHooks.AppendOnlyGuard, db)) { }
+        Assert.True(db.ColdSave);
+    }
+
     // The measurement and the warning run when a step ends, also while the step's own exception is on its way: a logger factory that
     // throws must neither replace that exception nor fail a step that went well.
     private static AppDbContext ContextWithThrowingLogging()
@@ -177,6 +223,17 @@ public sealed class SaveHookPoliciesArchitectureTests
         public bool Armed { get; set; }
 
         public ILogger CreateLogger(string categoryName) => Armed ? throw new InvalidOperationException("logger factory failure") : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+
+        public void Dispose() { }
+    }
+
+    private sealed class RecordingLoggerFactory : ILoggerFactory
+    {
+        public RecordingLogger Logger { get; } = new();
+
+        public void AddProvider(ILoggerProvider provider) { }
+
+        public ILogger CreateLogger(string categoryName) => Logger;
 
         public void Dispose() { }
     }

@@ -346,6 +346,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     // ARC-002: the steps a save runs, in order, when a test sets it (SaveHooks.Time adds each step as it starts); null in production.
     internal List<string>? SaveHookTrace { get; set; }
 
+    // Whether the save running now (or last run) is the first of the process: set when its first step, ChangeDetection, starts
+    // (SaveHooks.Time); its steps over budget log no warning (SaveHookBudget.Exceeded).
+    internal bool ColdSave { get; set; }
+
     private void HookGiven()
     {
         if (_givenHooked) return;
