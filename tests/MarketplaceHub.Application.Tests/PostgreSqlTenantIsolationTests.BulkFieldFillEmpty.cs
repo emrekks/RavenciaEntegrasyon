@@ -15,7 +15,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
     private sealed record FillWorld(Tenant Tenant, Brand Brand, Brand OtherBrand, Category Category, Product[] Filled, Product[] Empty, string FilledCode, string EmptyCode);
 
     // Two models of two colour cards each (two sizes a colour): "Filled" holds every model field, "Empty" holds none.
-    private async Task<FillWorld> SeedFillWorldAsync(AppDbContext db, string code)
+    private async Task<FillWorld> SeedFillWorldAsync(AppDbContext db, string code, bool mixedDesi = false)
     {
         var tenant = NewTenant(code);
         var brand = new Brand { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Name = "Ravencia", NormalizedName = "RAVENCIA", IsActive = true, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 };
@@ -48,7 +48,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
             for (var index = 0; index < 2; index++)
             {
                 var sku = $"{modelCode}-{title}-{index}-{Guid.NewGuid():N}";
-                variants.Add(new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = card.Id, SortOrder = index, Sku = sku, SkuNormalized = sku.ToUpperInvariant(), ModelCode = modelCode, OptionSignature = $"Renk={title}|Beden={index}", Desi = desi, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 });
+                variants.Add(new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = card.Id, SortOrder = index, Sku = sku, SkuNormalized = sku.ToUpperInvariant(), ModelCode = modelCode, OptionSignature = $"Renk={title}|Beden={index}", Desi = mixedDesi && title == "Beyaz" && index == 0 ? 3m : desi, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 });
             }
             return card;
         }
@@ -161,7 +161,8 @@ public sealed partial class PostgreSqlTenantIsolationTests
         // The log names the cards whose held value was written over.
         var reasons = await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == world.Tenant.Id && x.Action == "PRODUCT_BULK_FIELD_SET").Select(x => x.Reason).ToListAsync();
         Assert.Equal(4, reasons.Count);
-        Assert.Equal(2, reasons.Count(reason => reason!.EndsWith("(dolu değerin üzerine yazıldı)", StringComparison.Ordinal)));
+        Assert.Equal(2, reasons.Count(reason => reason!.StartsWith("Toplu Değer Ata (üzerine yazıldı): ", StringComparison.Ordinal)));
+        Assert.Equal(2, reasons.Count(reason => reason!.StartsWith("Toplu Değer Ata: ", StringComparison.Ordinal)));
     }
 
     // Satış Durumu and Güvenlik Stoğu always hold a value, so they are set whatever the flag says.
@@ -243,5 +244,64 @@ public sealed partial class PostgreSqlTenantIsolationTests
         Assert.Equal("VALIDATION_FAILED", (await preview.PreviewAsync(world.Tenant.Id, new(both, "title", "x"), CancellationToken.None)).Error?.Code);
         Assert.Equal("BULK_PRODUCT_LIMIT", (await preview.PreviewAsync(world.Tenant.Id, new([], "desi", "1"), CancellationToken.None)).Error?.Code);
         Assert.Equal("BULK_PRODUCT_NOT_FOUND", (await preview.PreviewAsync(Guid.CreateVersion7(), new(both, "desi", "1"), CancellationToken.None)).Error?.Code);
+    }
+
+    // The desi is the model's one value: a model with a variant that holds another desi is left whole by a fill-only run (writing
+    // its empty variant would move the model's desi and mirror it over the held one); an overwrite sets it everywhere.
+    [PostgreSqlFact]
+    public async Task BulkField_AModelWithAHeldDesiIsDecidedWhole()
+    {
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var world = await SeedFillWorldAsync(db, "bulk-fill-desi-mixed", mixedDesi: true);
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        async Task<List<decimal?>> Desis() => await EffectiveCatalog.Variants(db).Where(x => x.ProductId == world.Empty[0].Id).OrderBy(x => x.SortOrder).Select(x => x.Desi).ToListAsync();
+        var before = await Desis();
+        Assert.Contains(3m, before);
+
+        var preview = await new ProductBulkFieldPreviewService(db).PreviewAsync(world.Tenant.Id, new BulkProductFieldPreviewCommand([world.Empty[0].Id], BulkProductFields.Desi, "5"), CancellationToken.None);
+        Assert.Equal(new(1, 0, 1), preview.Value);
+
+        var fillOnly = await service.BulkSetFieldAsync(world.Tenant.Id, new BulkProductFieldCommand([world.Empty[0].Id], BulkProductFields.Desi, "5"), CancellationToken.None);
+        Assert.True(fillOnly.Succeeded, fillOnly.Error?.Message);
+        Assert.Equal(0, fillOnly.Value!.UpdatedCount);
+        Assert.Equal(1, fillOnly.Value.LeftFilledModels);
+        Assert.Equal(0, fillOnly.Value.OverwrittenModels);
+        db.ChangeTracker.Clear();
+        Assert.Equal(before, await Desis());
+
+        var overwrite = await service.BulkSetFieldAsync(world.Tenant.Id, new BulkProductFieldCommand([world.Empty[0].Id], BulkProductFields.Desi, "5", Overwrite: true), CancellationToken.None);
+        Assert.True(overwrite.Succeeded, overwrite.Error?.Message);
+        Assert.Equal(1, overwrite.Value!.OverwrittenModels);
+        Assert.Equal(0, overwrite.Value.LeftFilledModels);
+        db.ChangeTracker.Clear();
+        Assert.Equal(new decimal?[] { 5m, 5m }, await Desis());
+    }
+
+    // The log row's overwrite mark leads the text: a long value (a deep category path) is cut at 512 characters, never the mark.
+    [PostgreSqlFact]
+    public async Task BulkField_TheOverwriteMarkOfTheLogRowSurvivesALongValue()
+    {
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var world = await SeedFillWorldAsync(db, "bulk-overwrite-long");
+        var path = string.Join(" > ", Enumerable.Range(0, 60).Select(index => $"Kategori{index}"));
+        Assert.True(path.Length > 512);
+        var deep = new Category { Id = Guid.CreateVersion7(), TenantId = world.Tenant.Id, Name = "Derin", NormalizedName = "DERIN", Path = path, IsLeaf = true, IsActive = true, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 };
+        db.Categories.Add(deep);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+
+        var result = await service.BulkSetFieldAsync(world.Tenant.Id, new BulkProductFieldCommand([world.Filled[0].Id], BulkProductFields.Category, deep.Id.ToString("D"), Overwrite: true), CancellationToken.None);
+        Assert.True(result.Succeeded, result.Error?.Message);
+        Assert.Equal(1, result.Value!.OverwrittenModels);
+        var reasons = await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == world.Tenant.Id && x.Action == "PRODUCT_BULK_FIELD_SET").Select(x => x.Reason).ToListAsync();
+        Assert.NotEmpty(reasons);
+        Assert.All(reasons, reason =>
+        {
+            Assert.Equal(512, reason!.Length);
+            Assert.StartsWith("Toplu Değer Ata (üzerine yazıldı): Kategori = Kategori0", reason, StringComparison.Ordinal);
+        });
     }
 }

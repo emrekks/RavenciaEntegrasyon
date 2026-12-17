@@ -16,6 +16,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeProvider)
 {
     public const string BulkFieldAuditAction = "PRODUCT_BULK_FIELD_SET";
+    private const string ReasonHead = "Toplu Değer Ata: ";
+    private const string OverwriteReasonHead = "Toplu Değer Ata (üzerine yazıldı): ";
     private const string BulkFieldChangedMeanwhile = "İşlem sırasında başka bir kayıtla değişti; yazılmadı. Sayfayı yenileyip tekrar deneyin.";
     private const string BulkFieldDraftLeft = "Taslak ürün kartı; satış durumu yalnız ürün düzenleme ekranından değişir.";
 
@@ -51,7 +53,7 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
         var families = await BulkModelFamilies.ResolveAsync(db, tenantId, selected, cancellationToken);
 
         var correlation = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId;
-        var reason = $"Toplu Değer Ata: {BulkProductFields.Label(value.Field)} = {display}";
+        var reason = $"{ReasonHead}{BulkProductFields.Label(value.Field)} = {display}";
         int updated = 0, unchanged = 0, variantCount = 0, leftFilled = 0, overwritten = 0;
         var failures = new List<BulkProductFieldFailure>();
         var skipped = new List<RequiredFieldsSkippedProduct>();
@@ -121,14 +123,19 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
 
         // Fill-empty (owner, 17 Dec 2026): a field that can be empty is written only where it is empty unless the request
         // overwrites. A model field is the model's and the same on every colour card: a model holding another value is left
-        // whole (a write to one colour reaches them all, ModelMirror), so it never half-changes. Desi is judged on each variant as shown.
+        // whole (a write to one colour reaches them all, ModelMirror), so it never half-changes. Desi is the model.s too (decided whole, below).
         var fillOnly = !overwrite && BulkProductFields.HasEmptyState(value.Field);
         var leftFilled = false;
         var overwrote = false;
         var heldIds = new HashSet<Guid>();
         var targets = products;
-        if (value.Field != BulkProductFields.Desi && BulkProductFields.HasEmptyState(value.Field)
-            && BulkFieldFill.HoldsOther(products.Select(Shown), value.Field, value))
+        // The desi is one value of the model too (GiveModelDesi, ModelMirror reaches every variant of it): a model whose variants
+        // hold a desi other than the given one is decided whole, like the other model fields, so a fill-only run never writes an
+        // empty variant and thereby moves the filled ones.
+        var heldOther = value.Field == BulkProductFields.Desi
+            ? BulkFieldFill.HoldsOtherDesi(variants!.Select(variant => shownDesi.GetValueOrDefault(variant.Id)), value)
+            : BulkProductFields.HasEmptyState(value.Field) && BulkFieldFill.HoldsOther(products.Select(Shown), value.Field, value);
+        if (heldOther)
         {
             if (fillOnly) { targets = []; leftFilled = true; heldIds.UnionWith(products.Select(product => product.Id)); }
             else overwrote = true;
@@ -159,13 +166,8 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
                 foreach (var product in targets) Set(product, Shown(product).CategoryId, value.Id, next => db.GiveModelCategory(product, next));
                 break;
             case BulkProductFields.Desi:
-                foreach (var variant in variants!.Where(variant => shownDesi.GetValueOrDefault(variant.Id) != value.Number))
+                foreach (var variant in variants!.Where(variant => !(fillOnly && heldOther) && shownDesi.GetValueOrDefault(variant.Id) != value.Number))
                 {
-                    if (BulkFieldFill.HoldsDesi(shownDesi.GetValueOrDefault(variant.Id)))
-                    {
-                        if (fillOnly) { leftFilled = true; heldIds.Add(variant.ProductId); continue; }
-                        overwrote = true;
-                    }
                     db.GiveModelDesi(variant, value.Number);
                     variant.UpdatedAt = now;
                     variant.BumpVersion();
@@ -216,8 +218,8 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
         var changedProducts = products.Where(product => changed.Contains(product.Id)).ToList();
         // A card whose held value was left is not "already this value": it is counted apart (LeftFilled).
         left += heldIds.Count(id => !changed.Contains(id));
-        // The log row says when a held value was written over.
-        if (overwrote) reason += " (dolu değerin üzerine yazıldı)";
+        // The log row says when a held value was written over; the mark leads the text, so the 512-character cut never takes it.
+        if (overwrote) reason = OverwriteReasonHead + reason[ReasonHead.Length..];
         foreach (var product in changedProducts)
         {
             // The status change bumps its cards itself; güvenlik stoğu is the offers' (each offer's version moved).
