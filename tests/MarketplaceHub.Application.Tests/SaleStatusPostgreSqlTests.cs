@@ -871,8 +871,8 @@ public sealed class SaleStatusJobPostgreSqlTests(PostgreSqlTenantIsolationFixtur
                             join variant in db.ProductVariants.AsNoTracking() on offer.VariantId equals variant.Id
                             where offer.TenantId == store.TenantId
                             select new { variant.Sku, offer.Status }).ToDictionaryAsync(x => x.Sku, x => x.Status);
-        // Only an accepted closing pauses the stock: a product that may still be selling keeps getting it.
-        Assert.Equal(("INACTIVE", "ACTIVE", "ACTIVE"), (offers[accepted], offers[refused], offers[unclear]));
+        // A closing pauses the stock before the call; a refused barcode gets it back, an unclear one stays paused until the list shows it.
+        Assert.Equal(("INACTIVE", "ACTIVE", "INACTIVE"), (offers[accepted], offers[refused], offers[unclear]));
         var links = (await LinksAsync(store)).ToDictionary(link => link.ExternalId);
         Assert.Equal((Off, null, Off), (links[accepted].PanelSaleRequest, links[refused].PanelSaleRequest, links[unclear].PanelSaleRequest));
     }

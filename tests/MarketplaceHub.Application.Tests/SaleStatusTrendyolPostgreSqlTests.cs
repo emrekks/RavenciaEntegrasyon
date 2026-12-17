@@ -26,6 +26,12 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         return await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == store.TenantId).ToListAsync();
     }
 
+    private async Task<Dictionary<Guid, string>> OffersOf(SaleStatusStore store)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == store.TenantId).ToDictionaryAsync(x => x.VariantId, x => x.Status);
+    }
+
     private async Task<PlatformSaleRequestView?> MarkAsync(SaleStatusStore store, Guid card)
     {
         await using var db = fixture.CreateContext();
@@ -57,6 +63,9 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal(SaleStatusUnitResults.Pending, pending.Result);
         Assert.Equal(barcodes, pending.Sent);
         Assert.All(await LinksAsync(store), link => Assert.Null(link.PanelSaleRequest));
+        // Paused before the call: no price or stock goes while Trendyol may be archiving it.
+        var paused = await OffersOf(store);
+        Assert.All(cards[0].Variants, variant => Assert.Equal("INACTIVE", paused[variant.VariantId]));
 
         var (done, _) = await store.FinishAsync(job);
 
@@ -168,6 +177,11 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         var asked = (await LinksAsync(store)).Where(link => cards[0].Variants.Any(variant => variant.Sku == link.ExternalBarcode)).ToList();
         Assert.All(asked, link => Assert.Null(link.PanelSaleRequest));
 
+        // An opening after the closing first sends the stock the closing paused; that send is taken here.
+        await store.RunAsync(second);
+        store.Time.Now += TimeSpan.FromSeconds(30);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.TenantId == store.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
         var (done, _) = await store.FinishAsync(second);
 
         Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
@@ -243,6 +257,9 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         {
             Assert.Equal((JobCompletionKind.ManualReview, "TRENDYOL_SALE_STATUS_STOCK_NOT_SENT"), (done.Kind, done.ErrorCode));
             Assert.Contains("Trendyol fiyat ve stoğu almadı", done.ErrorSummary);
+            // What the opening brought back for its stock is paused again: nothing flows to a barcode that stays archived.
+            var paused = await OffersOf(store);
+            Assert.All(cards[0].Variants, variant => Assert.Equal("INACTIVE", paused[variant.VariantId]));
             Assert.Empty(store.Port.Calls);
         }
     }
@@ -287,6 +304,26 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal(new[] { shared[0].Id, once[0].Id }.Order(), marked.Order());
     }
 
+    // An opening Trendyol refuses leaves the product archived: what it brought back for its stock is paused again.
+    [PostgreSqlFact]
+    public async Task ARefusedOpeningIsPausedAgain()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.Trendyol).OpenAsync();
+        var cards = await store.AddModelAsync("MZ036", ["Siyah"], null, Off, reason: ListingSaleState.Archived, offerStatus: "INACTIVE", barcodeOf: sku => sku);
+        store.Port.Line = code => new(code, false, null, "x", false, Reasons: ["Ürün arşivden çıkarılamadı"]);
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+        Assert.True((await store.RunAsync(job)).Continues);
+        store.Time.Now += TimeSpan.FromSeconds(30);
+        await using (var end = fixture.CreateContext())
+            await end.IntegrationJobs.Where(x => x.TenantId == store.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
+
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal((JobCompletionKind.Blocked, "TRENDYOL_SALE_STATUS_REJECTED"), (done.Kind, done.ErrorCode));
+        var offers = await OffersOf(store);
+        Assert.All(cards[0].Variants, variant => Assert.Equal("INACTIVE", offers[variant.VariantId]));
+    }
+
     // A link without its barcode is never guessed: it is left out and counted, and a card with no barcode at all cannot be asked.
     [PostgreSqlFact]
     public async Task ALinkWithoutItsBarcodeIsLeftOutAndCounted()
@@ -320,6 +357,9 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         (JobCompletionKind Kind, string? Code) expected = tookEffect ? (JobCompletionKind.Succeeded, null) : (JobCompletionKind.ManualReview, "TRENDYOL_SALE_STATUS_RESULT_UNKNOWN");
         Assert.Equal(expected, (done.Kind, done.ErrorCode));
         if (!tookEffect) Assert.Contains("Trendyol panelinden kontrol edin", done.ErrorSummary);
+        // Unclear stays paused until the list shows it: on sale there, its price and stock flow again.
+        var offers = await OffersOf(store);
+        Assert.All(cards[0].Variants, variant => Assert.Equal(tookEffect ? "INACTIVE" : "ACTIVE", offers[variant.VariantId]));
         Assert.Equal(2, store.Port.Calls.Count);
         // An unclear closing counts as asked: nothing may open it behind the owner's back.
         Assert.All((await LinksAsync(store)).Where(link => cards[0].Variants.Any(variant => variant.Sku == link.ExternalBarcode)), link => Assert.Equal(Off, link.PanelSaleRequest));
@@ -339,6 +379,9 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Contains("Ürün bulunamadı", done.ErrorSummary);
         var links = (await LinksAsync(store)).ToDictionary(link => link.ExternalBarcode!);
         Assert.Equal((null, Off), (links[refused].PanelSaleRequest, links[cards[0].Variants[1].Sku].PanelSaleRequest));
+        // The refused barcode gets its price and stock back; the archived one stays paused.
+        var offers = await OffersOf(store);
+        Assert.Equal(("ACTIVE", "INACTIVE"), (offers[cards[0].Variants[0].VariantId], offers[cards[0].Variants[1].VariantId]));
     }
 
     // A product pull that reads a Trendyol listing archived pauses its price and stock as it always did (PTT AVM's keep flowing),

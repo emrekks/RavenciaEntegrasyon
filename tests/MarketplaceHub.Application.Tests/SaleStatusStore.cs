@@ -208,9 +208,10 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
     // Until the job ends: every "run me again" is waited out on the clock and, as the worker does, the job's status follows.
     public async Task<(JobExecutionResult Result, int Runs)> FinishAsync(Guid jobId, int maximumRuns = 200, bool globalWrites = true)
     {
+        JobExecutionResult? last = null;
         for (var runs = 1; runs <= maximumRuns; runs++)
         {
-            var result = await RunAsync(jobId, globalWrites);
+            var result = last = await RunAsync(jobId, globalWrites);
             if (result.Kind != JobCompletionKind.Retry)
             {
                 await using var db = fixture.CreateContext();
@@ -220,7 +221,7 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
             }
             Time.Now += result.RetryAfter ?? TimeSpan.FromSeconds(2);
         }
-        throw new InvalidOperationException("The job did not end.");
+        throw new InvalidOperationException($"The job did not end: {last?.ErrorCode} {last?.ErrorSummary}");
     }
 
     public async Task<SaleStatusJobPayload> PayloadAsync(Guid jobId)

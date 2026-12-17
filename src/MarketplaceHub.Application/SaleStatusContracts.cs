@@ -138,6 +138,9 @@ public sealed record SaleStatusUnit(string Key, string Label, IReadOnlyList<stri
     // The price and stock send an opening waits for (PTT AVM: what the product still owes goes first), and since when.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Guid? StockJobId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public DateTimeOffset? StockSince { get; init; }
+    // The variants whose offers this request paused (a closing, before it is sent) or brought back (an opening, before its stock goes)
+    // where price and stock pause while closed: put back as they were when the marketplace did not do what was asked.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<Guid>? OffersMoved { get; init; }
     // What the marketplace's list said afterwards (PanelSaleRequests), null until a read named it; how many reads asked.
     public string? ReadBack { get; init; }
     public int ReadCount { get; init; }
