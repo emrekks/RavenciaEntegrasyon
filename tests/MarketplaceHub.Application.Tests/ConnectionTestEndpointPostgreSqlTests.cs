@@ -380,6 +380,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
                 // The worker runs it and the job says why it waits: a cut-off test gets its try back, an unexpected failure uses
                 // one of the two (the second is the only retry).
                 Assert.Equal((JobStatus.RetryScheduled, code, attempts), (job.Status, job.LastErrorCode, job.AttemptCount));
+                if (code == InlineJobRunner.FaultCode) Assert.Equal("Geçici bir sunucu hatası oluştu.", job.LastErrorSummary);
             }
         }
         finally { await DeleteConnectionAsync(id); }

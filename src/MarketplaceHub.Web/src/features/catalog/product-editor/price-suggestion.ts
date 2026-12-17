@@ -98,3 +98,34 @@ export function appliedPrices(suggested: number, listPrice: string): { salePrice
   const list = listPrice.trim() === '' ? 0 : readMoneyField('listPrice', listPrice)
   return { salePrice: sale, listPrice: listPrice.trim() === '' || !Number.isFinite(list) || list < kurus(suggested) ? sale : listPrice }
 }
+
+// Yuvarla (owner, 17 Dec 2026): the first whole lira ending in 9 that is not below the amount, 00 kuruş (892,19 → 899; 899,00 → 899;
+// 899,01 → 909). Worked in kuruş so no float error creeps in; never down, so the wanted profit is never reduced.
+export function psychologicalPrice(amount: number): number {
+  const lira = Math.ceil(Math.round(amount * 100) / 100)
+  return (lira + (9 - (lira % 10) + 10) % 10)
+}
+
+const endsInNine = (amount: number) => { const cents = Math.round(amount * 100); return cents % 1000 === 900 }
+
+// The number the customer pays is the psychological one: with VAT included that is the typed price, with VAT excluded it is the gross.
+const customerPays = (suggestion: PriceSuggestion, input: Pick<PriceSuggestionInput, 'vatIncluded'>) => input.vatIncluded ? suggestion.price : suggestion.grossPrice
+
+// The suggestion carried up to the next psychological price, costed again by evaluatePrice (the one profit calculation); null when it
+// already ends in 9,00. With VAT excluded the net price is derived from the rounded gross; a gross no whole-kuruş net reaches (the VAT
+// makes the gross step 1,1 to 1,2 kuruş) moves on to the next ending in 9.
+export function roundSuggestion(suggestion: PriceSuggestion, input: Omit<PriceSuggestionInput, 'targetRate' | 'basis' | 'targetKind'>): PriceSuggestion | null {
+  if (endsInNine(customerPays(suggestion, input))) return null
+  for (let target = psychologicalPrice(customerPays(suggestion, input)), tries = 0; tries < 20; target += 10, tries += 1) {
+    if (input.vatIncluded) return evaluatePrice(target, input)
+    const net = kurus(target * 100 / (100 + input.vatRate))
+    for (const step of [0, -0.01, 0.01, -0.02, 0.02]) {
+      const result = evaluatePrice(kurus(net + step), input)
+      if (Math.round(result.grossPrice * 100) === target * 100) return result
+    }
+  }
+  return null
+}
+
+// The "Yuvarla" button's label names the result: no suffix to get right ("899 ₺'ye", "1.249 ₺'ye", "9 ₺'ye" differ).
+export const roundLabel = (rounded: number) => `Yuvarla: ${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 }).format(rounded)} ₺`

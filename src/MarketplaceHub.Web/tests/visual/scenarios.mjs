@@ -94,7 +94,7 @@ export const scenarios = [
       if (group) await openProductSelectionGroup(page, group)
     },
   }))),
-  // Pazaryerine Gönder (StockResendDialog) from the selection bar: "Ne Gönderilsin?" on Stok and on Stok ve Fiyat, the marketplaces
+  // Zorla Yeniden Gönder (StockResendDialog) from the selection bar: "Ne Gönderilsin?" on Stok and on Stok ve Fiyat, the marketplaces
   // (a closed one off with its reason), the preview table with the price columns. Both themes; nothing is sent.
   ...['dark', 'light'].flatMap(theme => ['stock', 'price'].map(mode => ({
     name: `products-send-${mode}-${theme}`, path: '/products', widths: [375, 1280],
@@ -102,7 +102,7 @@ export const scenarios = [
       if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
       await pickProducts(page)
       await openProductSelectionGroup(page, 'Pazaryeri')
-      await page.getByRole('menuitem', { name: /Pazaryerine Gönder/ }).click()
+      await page.getByRole('menuitem', { name: /Zorla Yeniden Gönder/ }).click()
       await page.locator('.srs-modal .srs-markets').waitFor()
       // The window always opens on Stok; Stok ve Fiyat is chosen in it.
       if (mode === 'price') { await page.getByRole('radio', { name: 'Stok ve Fiyat' }).click(); await page.locator('.srs-modal .srs-prices').waitFor() }

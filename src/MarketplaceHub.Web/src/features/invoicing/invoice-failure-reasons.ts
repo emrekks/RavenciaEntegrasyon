@@ -25,6 +25,9 @@ export function invoiceFailureReason(code: string | null) {
     REMOTE_STATUS_105: 'E-Faturam durumu 105 (Reddedildi): alıcı ticari faturaya ret yanıtı verdi; fatura geçerli sayılmaz.',
     INVOICE_PROVIDER_IDENTITY_TAKEN: 'E-Faturam bu faturaya panelde başka bir faturada kayıtlı olan bir fatura numarası veya ETTN verdi; fatura yeniden gönderilmedi. İki faturayı E-Faturam portalında karşılaştırın.',
     INVOICE_SUBMISSION_OUTCOME_UNKNOWN:'Sağlayıcıya gönderim sonucu alınamadı. Faturanın kimliği bilinmiyor: E-Faturam portalından kontrol edin; oluşmadıysa yeniden gönderebilirsiniz.',
+    // The server shows these two instead of the code above when the attempt's own UUID is known (InvoiceSubmissionOutcomePolicy.ShownAttemptCode).
+    INVOICE_SUBMISSION_OUTCOME_BEING_READ: 'Gönderimin yanıtı alınamadı; fatura kesilmiş olabilir. Sonucu E-Faturam’dan faturanın kimliğiyle kontrol ediliyor; kontrol bitmeden yeniden kesmeyin.',
+    INVOICE_SUBMISSION_ANSWER_LOST: 'Bu gönderimin yanıtı alınamadı; sonucu için faturanın güncel durumuna bakın.',
     EFATURAM_UUID_NOT_HONOURED: 'E-Faturam bu bağlantıda faturaları kendi kimliğiyle kaydediyor; panelin kimliğiyle bulunamaması faturanın kesilmediğini göstermez. Yeniden göndermeden önce E-Faturam portalında sipariş numarasıyla arayın; aksi halde müşteriye ikinci fatura gider.',
     EFATURAM_INVOICE_NOT_FOUND_BY_UUID: 'E-Faturam bu faturanın kimliğiyle kayıt bulamadı; fatura kesilmemiş görünüyor. Yeniden göndermeden önce E-Faturam portalından kontrol edin; yeniden gönderim onayınızla yapılır.',
     PTTAVM_INVOICE_LINK_REPLACE_IN_SELLER_PANEL: 'PttAVM’de sipariş önceki (iptal edilen) faturayla işaretli; yeni fatura linki API ile gönderilmedi. Linki PttAVM satıcı panelinde eskisinin yerine yükleyip “Pazaryerinde Gördüm, Tamamla”yı seçin.',
@@ -131,6 +134,7 @@ export function invoiceFailureGuidance(code: string | null) {
     EFATURAM_RECIPIENT_TAX_ID_INVALID: 'Alıcının vergi/T.C. kimlik numarasını pazaryerinde düzeltip siparişi yeniden eşitleyin.',
     EFATURAM_RECIPIENT_KIND_UNKNOWN: 'Hepsiburada satıcı panelinde siparişin fatura bilgilerini kontrol edin; faturayı E-Faturam portalında doğru alıcıya düzenleyip siparişe manuel belge olarak ekleyin.',
     EFATURAM_RECIPIENT_PLACEHOLDER_FOR_CORPORATE: 'Alıcı türünü pazaryeri panelinde kontrol edin; gerekirse faturayı E-Faturam portalında şirket adına düzenleyip siparişe manuel belge olarak ekleyin.',
+    INVOICE_SUBMISSION_OUTCOME_BEING_READ: 'Bekleyin; sonuç okununca faturanın durumu kendiliğinden güncellenir. Güncellenmezse İşlem Takibi’nde bu faturanın “Fatura Durumu” işini yeniden deneyin.',
     EFATURAM_SIGNIN_UNAVAILABLE: 'Bekleyin; geçmezse Entegrasyonlar ekranından E-Faturam bağlantısını test edin.',
     EFATURAM_OPERATION_FORBIDDEN: 'E-Faturam hesabında fatura oluşturma yetkisini açtırıp Tekrar dene seçeneğini kullanın.',
     INVOICE_ADJUSTMENT_REQUIRED: 'E-Arşiv iptal isteği gönderin veya iade faturasını E-Faturam portalında düzenleyin.'

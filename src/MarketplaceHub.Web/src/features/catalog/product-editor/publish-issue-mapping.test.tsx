@@ -229,6 +229,12 @@ describe('publish gap chips open the category fields window', () => {
     // Red marks for the required gaps, yellow for the optional warnings; a field the product does not need stays plain.
     expect(marked('required')).toEqual(['Kesim Kalıbı', 'Kumaş Tipi'])
     expect(marked('optional')).toEqual(['Boy', 'Kalınlık'])
+    // One mark beside a name, never two: the gap is the bar and the tinted row; its text stays for a screen reader. The footer's legend explains the bar while such a row is in the list, and the unsaved dot only while a row has unsaved choices.
+    const legend = document.querySelector('.mapping-advanced-modal .cm-legend')!
+    expect(legend.textContent).toContain('Bu Üründe Eksik')
+    expect(legend.textContent).not.toContain('Kaydedilmedi')
+    expect(document.querySelector('.mapping-advanced-modal .cm-item.has-product-issue .cm-product-issue')?.getAttribute('aria-label')).toContain('Bu üründe')
+    expect(document.querySelector('.mapping-advanced-modal .cm-item.has-product-issue .cm-product-issue')?.textContent).toBe('')
 
     // Sonraki Eksik: the required gaps first, then the optional ones, in the publish check's order.
     await act(async () => { button('Sonraki Eksik').click() })

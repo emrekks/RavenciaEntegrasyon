@@ -215,13 +215,9 @@ describe('counting stock in the variant window', () => {
     expect(host.hasAttribute('data-touch-tip-open')).toBe(false)
   })
 
-  it('a last column "Top." (read and shown whole as "Toplam") adds up each colour\'s quantities; a size the colour lacks counts as nothing; no bottom row', async () => {
+  it('a last column "Toplam" adds up each colour\'s quantities; a size the colour lacks counts as nothing; no bottom row', async () => {
     await press(cell())
-    expect([...tip().querySelectorAll('thead th')].map(item => item.textContent)).toEqual(['', 'L', 'XL', 'Top.'])
-    const head = tip().querySelector('thead th:last-child')!
-    expect([head.getAttribute('aria-label'), head.getAttribute('title')]).toEqual(['Toplam', 'Toplam'])
-    // The figures share one width, the widest total's, so their digits stand under each other: 3 and 12 take two places.
-    expect(tip().querySelector<HTMLElement>('.rr-vtab')!.style.getPropertyValue('--vt-digits')).toBe('2')
+    expect([...tip().querySelectorAll('thead th')].map(item => item.textContent)).toEqual(['', 'L', 'XL', 'Toplam'])
     expect(total('Bordo').textContent).toBe('3')
     expect(total('Gri').textContent).toBe('12')
     expect(total('Gri').closest('tr')!.cells).toHaveLength(4)

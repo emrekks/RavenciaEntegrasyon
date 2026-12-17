@@ -3,6 +3,15 @@ import { hasInvoiceFailureReason, invoiceFailureGuidance, invoiceFailureReason }
 import { reviewReasonLabel } from './invoice-review-copy'
 
 describe('invoice failure reasons', () => {
+  // 17 Dec 2026 (second review): a read whose tries are used up leaves the invoice as it is, so "wait" alone would have the owner wait for nothing.
+  it('tells an invoice that is being read to wait, and what to do when the read never answers', () => {
+    expect(invoiceFailureReason('INVOICE_SUBMISSION_OUTCOME_BEING_READ')).toContain('kontrol bitmeden yeniden kesmeyin')
+    const guidance = invoiceFailureGuidance('INVOICE_SUBMISSION_OUTCOME_BEING_READ')
+    expect(guidance).toContain('kendiliğinden güncellenir')
+    expect(guidance).toContain('İşlem Takibi’nde bu faturanın “Fatura Durumu” işini yeniden deneyin')
+    expect(guidance).not.toMatch(/yeniden (gönder|kes)/iu)
+  })
+
   it('explains the fiscal gates that stop an invoice before it reaches the provider', () => {
     expect(invoiceFailureReason('EINVOICE_RECIPIENT_REQUIRES_EFATURA')).toContain('e-Fatura mükellefi')
     expect(invoiceFailureReason('INVOICE_EXPORT_FLOW_REQUIRED')).toContain('Mikro ihracat')
