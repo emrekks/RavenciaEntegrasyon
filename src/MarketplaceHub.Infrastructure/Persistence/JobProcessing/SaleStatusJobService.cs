@@ -214,7 +214,9 @@ internal sealed class SaleStatusJobService(
         {
             state.Units[index] = await UndoOffersAsync(state, unit, null, cancellationToken) with
             {
-                Result = SaleStatusUnitResults.NotSent, Applied = true, Message = string.IsNullOrWhiteSpace(reason) ? "fiyat ve stok gönderimi tamamlanmadı" : reason.Trim()
+                Result = SaleStatusUnitResults.NotSent,
+                Applied = true,
+                Message = string.IsNullOrWhiteSpace(reason) ? "fiyat ve stok gönderimi tamamlanmadı" : reason.Trim()
             };
             state.Store();
             await db.SaveChangesAsync(cancellationToken);
