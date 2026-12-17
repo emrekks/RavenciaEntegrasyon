@@ -276,6 +276,15 @@ _Son doğrulama: 9 Aralık 2026._
   eylemiyle olur: yeniden gönderim ya da kesilmiş e-Arşiv faturanın iptali (`InvoiceModels.cs` › `InvoiceStateMachine`).
 - **E-Faturam durum kodları**: 10, 20, 30, 40, 50, 100, 200 → bekliyor; 205 → kabul; 29, 105, 405 → ret; 305 → iptal;
   diğer her kod → inceleme (`TrendyolEFaturamStatusCatalog.cs` › `TrendyolEFaturamStatusCatalog`).
+- **"Onayla ve Faturayı Kes"in cevabı** her faturanın gerçek durumunu söyler (16 Ara 2026; `InvoiceInlineRunner.cs` › `DescribeAsync`;
+  `invoice-bulk-outcome.ts` › `openInvoiceNotices`): **sırada** ("sıraya alındı; arka planda kesilecek"), **gönderilemedi, yeniden denenecek**
+  ("henüz gönderilmedi; otomatik olarak yeniden denenecek"), **E-Faturam'da** ("E-Faturam'a gönderildi; sonucu bekleniyor"), **sonucu açık**
+  ("kesilmiş olabilir; sonucu henüz bilinmiyor ve kontrol ediliyor. Kontrol bitmeden yeniden kesilmez"), **kesildi** (iletiliyor ya da
+  iletilemedi), **kesilemedi** ("oluşturulamadı: neden"). İstek E-Faturam'a gitmiş olabilecekse "oluşturulamadı" denmez: veritabanı o sırada
+  erişilemezse, süre dolarsa ya da sunucu cevap vermezse de öyle (`invoice-bulk-outcome.ts` › `confirmOutcomeUnknown`). İş, kirası
+  dolunca Worker'da sürer ve faturayı kendi kimliğiyle okur; ikinci kez göndermez. Cevabı kaybolan ve kimliğiyle okunan faturada satır ve
+  ayrıntı "kontrol bitmeden yeniden kesmeyin" der; yalnız kimliği saklanmamış eski kayıt portala yönlendirir
+  (`InvoiceSubmissionOutcomePolicy.cs` › `IsBeingRead`).
 
 **e-Arşiv mi e-Fatura mı** (`EInvoiceRecipientPolicy.cs` › `EInvoiceRecipientPolicy`; `EInvoiceRecipientResolver.cs` › `ResolveAsync`):
 

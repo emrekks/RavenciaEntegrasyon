@@ -282,15 +282,15 @@ const products = [
   { name: 'prod-focus', path: '/products', act: tabbed(16) },
   { name: 'prod-focus-late', path: '/products', act: tabbed(30) },
   ...productCaptures,
-  { name: 'prod-quick-stock-typed', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); const cell = page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first(); await cell.waitFor(); await cell.fill('7'); await cell.blur(); await page.waitForTimeout(300) } },
-  { name: 'prod-quick-stock-invalid', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); const cell = page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first(); await cell.waitFor(); await cell.fill('-9'); await cell.blur(); await page.waitForTimeout(300) } },
-  { name: 'prod-quick-price-invalid', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click(); const cell = page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first(); await cell.waitFor(); await cell.fill('0'); await cell.blur(); await page.waitForTimeout(300) } },
-  { name: 'prod-quick-hover-cell', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click(); await page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first().waitFor() }, hover: '.rr-modal.rr-qe-modal .rr-cr-pair' },
+  { name: 'prod-quick-stock-typed', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); const cell = page.locator('.rr-modal.rr-qe-modal .rr-pc-row input.rr-mx-in').first(); await cell.waitFor(); await cell.fill('7'); await cell.blur(); await page.waitForTimeout(300) } },
+  { name: 'prod-quick-stock-invalid', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); const cell = page.locator('.rr-modal.rr-qe-modal .rr-pc-row input.rr-mx-in').first(); await cell.waitFor(); await cell.fill('-9'); await cell.blur(); await page.waitForTimeout(300) } },
+  { name: 'prod-quick-price-invalid', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click(); const cell = page.locator('.rr-modal.rr-qe-modal .rr-pc-row input.rr-mx-in').first(); await cell.waitFor(); await cell.fill('0'); await cell.blur(); await page.waitForTimeout(300) } },
+  { name: 'prod-quick-hover-cell', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click(); await page.locator('.rr-modal.rr-qe-modal .rr-pc-row input.rr-mx-in').first().waitFor() }, hover: '.rr-modal.rr-qe-modal .rr-pc-row' },
   // Toplu Düzenleme: two ticked cells, one typed (unsaved) price and the pointer over an unticked cell, in both themes (the ticked, hover and changed looks of a cell).
   ...['dark', 'light'].map(theme => ({ name: `prod-quick-selected-${theme}`, path: '/products', act: async page => {
     if (theme === 'light') await light(page)
     await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click()
-    const pairs = page.locator('.rr-modal.rr-qe-modal .rr-cr-body .rr-cr-pair'); await pairs.first().waitFor()
+    const pairs = page.locator('.rr-modal.rr-qe-modal .rr-pc-row'); await pairs.first().waitFor()
     await pairs.nth(1).locator('input[type=checkbox]').check(); await pairs.nth(2).locator('input[type=checkbox]').check()
     const cell = pairs.nth(0).locator('input.rr-mx-in'); await cell.click(); await page.keyboard.press('Control+a'); await page.keyboard.type('2100,90'); await cell.blur()
     await pairs.nth(4).hover(); await page.waitForTimeout(300)
@@ -299,7 +299,7 @@ const products = [
   ...['dark', 'light'].map(theme => ({ name: `prod-quick-wide-${theme}`, path: '/products', api: wideMatrixApi, act: async page => {
     if (theme === 'light') await light(page)
     await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click()
-    const pairs = page.locator('.rr-modal.rr-qe-modal .rr-cr-body .rr-cr-pair'); await pairs.first().waitFor()
+    const pairs = page.locator('.rr-modal.rr-qe-modal .rr-pc-row'); await pairs.first().waitFor()
     await pairs.nth(1).locator('input[type=checkbox]').check()
     const last = pairs.last().locator('input.rr-mx-in'); await last.focus(); await page.waitForTimeout(300)
   } })),
@@ -309,8 +309,8 @@ const products = [
     if (theme === 'light') await light(page)
     await openBothPrices(page); await bothPricesStates(page); await page.waitForTimeout(300)
   } }))),
-  { name: 'prod-quick-focus-cell', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); await page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first().focus() } },
-  { name: 'prod-quick-stock-light', path: '/products', act: async page => { await light(page); await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); await page.locator('.rr-modal.rr-qe-modal .rr-cr-pair').first().waitFor() } },
+  { name: 'prod-quick-focus-cell', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); await page.locator('.rr-modal.rr-qe-modal .rr-pc-row input.rr-mx-in').first().focus() } },
+  { name: 'prod-quick-stock-light', path: '/products', act: async page => { await light(page); await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); await page.locator('.rr-modal.rr-qe-modal .rr-pc-row').first().waitFor() } },
 ]
 
 const orders = [

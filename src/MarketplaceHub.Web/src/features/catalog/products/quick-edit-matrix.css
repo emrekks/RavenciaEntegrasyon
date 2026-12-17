@@ -1,152 +1,43 @@
-/* The quick edit windows' variant list: a value tab strip, then one line per colour with its sizes side by side. */
+/* The quick edit windows: the value picker with its Özel Fiyat switch, step 2 (the value boxes and the one Uygula button) and the variant cards (QuickEditCards). */
 :is(main .rr.rr-products, .rr-layer) .rr-mx-tabs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; min-width: 0; }
 /* "Düzenlenen Değer": one dropdown (grouped by marketplace), the Özel Fiyat switch beside it; as wide as its longest value ("Hepsiburada Satış ve Liste Fiyatı"). */
 :is(main .rr.rr-products, .rr-layer) .rr-mx-pickfld { flex: 0 0 320px; min-width: 0; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-pickfld .pm-select, :is(main .rr.rr-products, .rr-layer) .rr-mx-pickfld .pm-trigger { width: 100%; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-switchrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 36px; min-width: 0; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-trig, :is(main .rr.rr-products, .rr-layer) .rr-mx-opt { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-:is(main .rr.rr-products, .rr-layer) .rr-mx-sub { padding-left: 12px; }
-:is(main .rr.rr-products, .rr-layer) .rr-mx-group { display: inline-flex; align-items: center; gap: 8px; color: var(--rr-muted); font-size: 12px; font-weight: 600; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-dot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--rr-primary); }
-/* Tümünü Seç and the size shortcuts, on one line. */
-:is(main .rr.rr-products, .rr-layer) .rr-cr { display: grid; gap: 8px; min-width: 0; }
-/* One scroll in the window: the list runs its full height and the window body scrolls; the value picker and the ticks stay
-   at the top of the body. Each colour is one row, a thin line between colours. */
-:is(main .rr.rr-products, .rr-layer) .rr-cr-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-tabs { display: contents; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-switchrow { flex: none; }
 :is(main .rr.rr-products, .rr-layer) .rr-mx-trigk { margin-right: 6px; color: var(--rr-muted); }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-list { overflow: clip; border: 1px solid var(--rr-line); border-radius: 12px; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-row { display: grid; grid-template-columns: var(--cr-color, 168px) minmax(0, 1fr); align-items: center; gap: 8px 16px; padding: 8px 14px 8px 12px; background: var(--rr-surface); }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-row + .rr-cr-row { border-top: 1px solid var(--rr-line); }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-color { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13px; cursor: pointer; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-color > b { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-sizes { display: grid; grid-template-columns: repeat(auto-fill, var(--cr-cell, 120px)); justify-content: start; gap: 12px 16px; min-width: 0; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-gap { display: block; height: 36px; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-pair { display: grid; grid-template-columns: calc(var(--cr-label, 30px) + 22px) 88px; align-items: center; gap: 6px; margin: -5px; padding: 4px; border: 1px solid transparent; border-radius: 7px; transition: background-color .12s, border-color .12s; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-bc { grid-column: 1 / -1; min-width: 0; margin-top: -4px; padding: 0 2px; color: var(--rr-muted); font-family: var(--rv-font-mono, ui-monospace, monospace); font-size: 10px; line-height: 12px;
-  white-space: nowrap; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-bc-none { font-family: inherit; font-style: italic; opacity: .8; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-pair.rr-on { background: color-mix(in srgb, var(--rr-primary) var(--rv-select-fill), transparent); border-color: color-mix(in srgb, var(--rr-primary) var(--rv-select-line), transparent); }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-size { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; white-space: nowrap; color: var(--rr-muted); font-size: 12px; font-weight: 600;
-  cursor: pointer; text-align: right; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-pair.rr-on .rr-cr-size { color: var(--rr-ink); }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-pair:focus-within .rr-cr-size { color: var(--rr-primary); }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-round { border-radius: 50%; }
-:is(main .rr.rr-products, .rr-layer) .rr-mx-box { display: block; }
-/* "Satış ve Liste Fiyatı": a cell holds both prices, sale above list, each a 36 px box of the column's 88 px; the pair sits in the cell's one
-   rounded shape with the tick, the size and the barcode, and every cell of the row grows by the same second box. */
-:is(main .rr.rr-products, .rr-layer) .rr-mx-pair { display: grid; gap: 4px; }
-:is(main .rr.rr-products, .rr-layer) .rr-mx-in { width: 88px; height: 36px; min-height: 0; padding: 0 8px; box-shadow: none; text-align: right; font-variant-numeric: tabular-nums; }
-/* A box holding an unsaved value: a calm 1 px accent border on the input only (the shared 2 px ring is dropped above), inside the cell shape. */
-:is(main .rr.rr-products, .rr-layer) .rr-cr-pair .rr-mx-box.rr-draft > .rr-mx-in, :is(main .rr.rr-products, .rr-layer) .rr-cr-pair .rr-mx-box.rr-mx-pair > .rr-mx-in.rr-mx-changed { border-color: var(--rv-color-accent, #7c5cff); }
-/* A refused value is red, changed or not (the second selector outweighs the changed mark above). */
-:is(main .rr.rr-products, .rr-layer) .rr-cr .rr-in[aria-invalid="true"], :is(main .rr.rr-products, .rr-layer) .rr-cr .rr-cr-pair .rr-mx-box > .rr-in.rr-num.rr-mx-in[aria-invalid="true"] { border-color: var(--rr-bad); }
-:is(main .rr.rr-products, .rr-layer) .rr-mx-follow { display: block; width: 88px; color: var(--rr-subtle); line-height: 36px; text-align: right; font-variant-numeric: tabular-nums; }
-@media (max-width: 760px) {
-  :is(main .rr.rr-products, .rr-layer) .rr-mx-pickfld { flex: 1 1 100%; }
-  /* A phone: the picker row scrolls away with the list (no sticky), and the size chips run in one line that scrolls sideways only. */
-  /* A phone: the colour on its own line above, its sizes wrapping underneath. */
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px 10px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-sizes { gap: 6px 10px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-mx-in, :is(main .rr.rr-products, .rr-layer) .rr-mx-follow { padding: 0 6px; }
-}
-/* The header row of the list frame: a lightly darker band like a table head, 36 px, on the rows' own grid. */
-:is(main .rr.rr-products, .rr-layer) .rr-cr-hrow { min-height: 36px; color: var(--rr-muted); background: var(--rv-color-table-head); border-bottom: 1px solid var(--rr-line); font-size: 12px; font-weight: 500; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-hcolor { cursor: default; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-hcolor label { cursor: pointer; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-hpair .rr-cr-size { color: inherit; font-weight: inherit; }
 /* Step 2: the value boxes are short and the one Uygula button sits at the right end of the same row. */
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; min-width: 0; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-fld { flex: none; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-f120 { width: 120px; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-f140 { width: 140px; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-f200 { width: 200px; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-f140 { width: 120px; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-f200 { width: 170px; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-scope { flex: 1 1 auto; min-width: 0; margin-left: auto; padding-bottom: 8px; color: var(--rr-muted); font-size: 13px; text-align: right; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-scope b { color: var(--rr-ink); font-weight: 600; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-apply { flex: none; min-height: 0; height: 36px; }
-/* From 761 px the row stays ONE line: fields, Uygula, then the scope note pushed to the right edge. A wrapping row let the long
-   note take its whole text width and drop Uygula to a second line; now the note is the one that shrinks (ellipsis, full text in its title). */
+/* From 761 px the row is ONE line while the scope note fits: fields, Uygula, then the note at the right edge, whole. When it does not fit (a narrow
+   window) the note alone drops to a second line; Uygula stays with the fields and nothing is cut. */
 @media (min-width: 761px) {
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow { flex-wrap: nowrap; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow { flex-wrap: wrap; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-apply { order: 1; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-scope { order: 2; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-f200 { flex: 0 1 200px; min-width: 170px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-scope { order: 2; flex: 1 1 auto; white-space: nowrap; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-f200 { flex: 0 1 170px; min-width: 150px; }
 }
 @media (max-width: 760px) {
+  /* The hint under the step title is always its own line, so the part above the cards is the same height for every value. */
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-step > header { flex-wrap: wrap; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-lead { flex: 1 1 100%; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-fld { flex: 1 1 100%; width: auto; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-scope { flex: 1 1 100%; margin-left: 0; padding-bottom: 0; text-align: left; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-apply { flex: 1 1 100%; }
 }
-/* The heading of the value in the boxes, above the size columns; the rows fade in (150 ms) when the value changes. */
-:is(main .rr.rr-products, .rr-layer) .rr-cr-band { min-height: 32px; color: var(--rv-color-ink); background: var(--rv-color-table-head); font-size: 13px; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-band > b { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-band + .rr-cr-hrow { min-height: 32px; }
-@keyframes rr-cr-fade { from { opacity: 0; } to { opacity: 1; } }
-:is(main .rr.rr-products, .rr-layer) .rr-cr-body { animation: rr-cr-fade 150ms ease-out; }
-@media (prefers-reduced-motion: reduce) {
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-body { animation: none; }
-}
-@media (max-width: 640px) {
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-band > span { display: none; }
-}
-
-/* Phones (≤ 760 px), one layout for Hızlı Stok, Hızlı Fiyat and the editor's Toplu Düzenle, by CSS over the same markup:
-   a CELL is one field: the size label sits inside the box as a prefix on the left (a 44 px tappable zone with a thin divider, it picks
-   that one variant), the value on the right (16 px, no zoom on focus); no circles. A COLOUR is its name on the left and a small "Tümü"
-   on the right (all its sizes; "Bir Kısmı" when some are picked), the sizes under it in equal columns (3; 4 from 414 px). The head is
-   one line: a "Tümünü Seç" pill and one pill per size, scrolling sideways when they do not fit. One frame, thin lines between colours. */
 @media (max-width: 760px) {
-  :is(main .rr.rr-products, .rr-layer) .rr-lead-long { display: none; }
-  :is(main .rr.rr-products, .rr-layer) .rr-lead-short { display: inline; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-body { padding: 12px; }
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-modal .rr-step { padding-inline: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
   :is(main .rr.rr-products, .rr-layer) .rr-mx-pickfld { flex: 1 1 100%; }
-  /* The list's one column is the window's width, never its widest line (a model with many sizes made the head's pill line 450 px wide and the window slid sideways). */
-  :is(main .rr.rr-products, .rr-layer) .rr-cr { grid-template-columns: minmax(0, 1fr); }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-list { border: 0; border-radius: 0; }
-  /* The ticks stay in the page (labels toggle them) but are not drawn. */
-  :is(main .rr.rr-products, .rr-layer) .rr-cr :is(.rr-cr-tick, .rr-cr-round) { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row { grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 0; padding: 6px 0 10px; background: none; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row + .rr-cr-row { border-top: 1px solid var(--rr-line); }
-  /* Colour line: name left, "Tümü" right. */
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-color { position: relative; justify-content: space-between; min-height: 28px; margin-bottom: 6px; padding: 0 2px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-color::after { content: "Tümü"; padding: 0 4px 0 12px; color: var(--rr-muted); font-size: 12.5px; font-weight: 500; line-height: 28px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-color:has(input:checked)::after { color: var(--rr-primary); font-weight: 600; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-color:is(:has(input:indeterminate), :has(input:checked):has(+ .rr-cr-sizes > .rr-cr-pair:not(.rr-on)))::after { content: "Bir Kısmı"; color: var(--rr-primary); }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-sizes { grid-template-columns: repeat(3, minmax(0, 1fr)); justify-content: stretch; gap: 6px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-gap { display: none; }
-  /* A price needs more room than a stock count: two columns when the boxes hold prices (a clipped price is a wrong number). */
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-sizes:has(.rr-mx-in[inputmode="decimal"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  /* Cell: label and box share one grid cell; the label is the prefix inside the box. */
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 36px auto; gap: 0; margin: 0; padding: 0; background: none; border: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair > :not(.rr-cr-bc) { grid-area: 1 / 1; }
-  /* Both prices: the field is two boxes high; the size prefix stays in the first (sale) box, the list box under it keeps the same value column. */
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair:has(> .rr-mx-pair) { grid-template-rows: auto auto; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair:has(> .rr-mx-pair) .rr-cr-size { align-self: start; height: 36px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair > .rr-cr-bc { grid-area: 2 / 1; margin: 0; padding: 2px 2px 0; overflow: hidden; font-size: 10.5px; line-height: 13px; text-align: left;
-    text-overflow: ellipsis; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-size { z-index: 1; align-self: stretch; justify-self: start; justify-content: center; width: 38px; min-height: 0; padding: 0; color: var(--rr-muted);
-    font-size: 11.5px; font-weight: 500; line-height: 1; border-right: 1px solid var(--rr-line); border-radius: 7px 0 0 7px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair.rr-on .rr-cr-size { color: var(--rr-primary); background: var(--rr-primary-soft); border-right-color: var(--rr-primary); }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-pair.rr-on .rr-mx-in { border-color: var(--rr-primary); }
-  :is(main .rr.rr-products, .rr-layer) .rr-mx-box { width: 100%; }
-  :is(main .rr.rr-products, .rr-layer) .rr-mx-in { width: 100%; height: 36px; padding: 0 8px 0 44px; font-size: 16px; font-weight: 600; text-align: right; }
-  :is(main .rr.rr-products, .rr-layer) .rr-mx-follow { width: 100%; padding: 0 8px 0 44px; color: var(--rr-subtle); background: var(--rr-soft); border: 1px solid var(--rr-line); border-radius: 7px; font-size: 16px; line-height: 34px; }
-  /* Head: value band as a small title, then one line of pills. */
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-band { min-height: 28px; padding: 0 2px; background: none; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-band > span { display: none; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-band > b { font-size: 12px; font-weight: 500; color: var(--rr-muted); }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row.rr-cr-hrow { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 2px; overflow-x: auto; background: none; border-block: 0; scrollbar-width: none; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-sizes { display: flex; flex: none; gap: 6px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-hpair { position: relative; display: flex; flex: none; margin: 0; padding: 0; border: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-hpair > span[aria-hidden] { display: none; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-dup { display: none; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow :is(.rr-cr-hcolor, .rr-cr-hpair) label { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 12px; color: var(--rr-ink);
-    background: var(--rr-surface); border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 7px; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-hcolor { flex: none; padding: 0; min-height: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow :is(.rr-cr-hcolor, .rr-cr-hpair) label:has(input:checked) { color: var(--rr-primary); background: var(--rr-primary-soft); border-color: var(--rr-primary); font-weight: 600; }
   /* Step 2: stacked, full width, the scope text over the button. */
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-fld, :is(main .rr.rr-products, .rr-layer) .rr-qe-f120, :is(main .rr.rr-products, .rr-layer) .rr-qe-f140, :is(main .rr.rr-products, .rr-layer) .rr-qe-f200 { width: 100%;
@@ -155,36 +46,69 @@
   :is(main .rr.rr-products, .rr-layer) .rr-qe-scope { order: -1; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-apply { width: 100%; height: 36px; }
 }
-@media (max-width: 760px) and (min-width: 414px) {
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-sizes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-@media (min-width: 761px) { .rr-lead-short { display: none; } }
 /* Stable window: the scrollbar's lane is always kept (it never appears and shifts the boxes). The save result sits in the window's foot (fixed height). */
 :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-body { scrollbar-gutter: stable; }
-
-/* A cell's hover (pointer windows): it is the same rounded shape as a ticked cell, only lighter (never a ticked look). */
+/* The editor window's step 2 with both prices: the two fields side by side (two halves on a phone), as in the list window's row. */
+:is(main .rr.rr-products, .rr-layer) .rr-qe-row.rr-qe-inline { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-row.rr-qe-inline .rr-fld { width: 120px; }
+@media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-row.rr-qe-inline .rr-fld { width: calc(50% - 6px); } }
+/* The variant cards of the quick edit windows (QuickEditCards): the value picker, one line of pills, then one card a colour. A card is a head (the
+   colour's tick and name, the value's column titles) and one row a size (tick, size, barcode, the box or boxes). The cards share one width
+   (--pc-min, from their widest content) and sit side by side as far as they fit, at most --pc-max; one card fills the width. */
+:is(main .rr.rr-products, .rr-layer) .rr-pc { display: grid; gap: 10px; min-width: 0; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-pills { display: grid; gap: 8px; min-width: 0; }
+/* On a computer the colours that do not fit one line go to the next (none hidden); on a phone the line slides sideways, like the sizes. */
+@media (min-width: 761px) { :is(main .rr.rr-products, .rr-layer) .rr-pc-chips-color { flex-wrap: wrap; overflow-x: visible; } }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-chips { display: flex; gap: 8px; min-width: 0; padding: 1px 0; overflow-x: auto; overscroll-behavior: auto; scrollbar-width: none; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-chips::-webkit-scrollbar { display: none; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-chip { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; height: 32px; padding: 0 14px; color: var(--rr-ink); background: var(--rr-surface);
+  border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 7px; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-chip > input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-chip:has(> input:checked) { color: var(--rr-primary); background: var(--rr-primary-soft); border-color: var(--rr-primary); font-weight: 650; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-chip:has(> input:indeterminate) { color: var(--rr-primary); border-color: var(--rr-primary); }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-chip:has(> input:focus-visible) { outline: 2px solid var(--rr-primary); outline-offset: 2px; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(min(100%, var(--pc-min)), calc((100% - (var(--pc-max) - 1) * 12px) / var(--pc-max))), 1fr)); gap: 12px; min-width: 0; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-card { display: flex; flex-direction: column; min-width: 0; overflow: clip; background: var(--rr-surface); border: 1px solid var(--rr-line); border-radius: 12px; }
+:is(main .rr.rr-products, .rr-layer) :is(.rr-pc-head, .rr-pc-row) { display: grid; grid-template-columns: var(--pc-cols); align-items: center; column-gap: 6px; padding-inline: 10px; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-head { height: 38px; color: var(--rr-ink); background: var(--rv-color-table-head); font-size: 13px; }
+/* The colour's name runs under the first column title's place until the title begins (its measured width, --pc-t), so it is cut only when it does not fit. */
+:is(main .rr.rr-products, .rr-layer) .rr-pc-color { grid-column: 1 / 3; grid-row: 1; padding-right: var(--pc-t, 0px); display: flex; align-items: center; gap: 9px; min-width: 0; cursor: pointer; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-color > b { min-width: 0; overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-col { grid-row: 1; justify-self: end; padding-right: 9px; font-size: 12.5px; font-weight: 600; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-row { min-height: 47px; padding-block: 5px; border-top: 1px solid var(--rr-line); cursor: pointer; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-row.rr-on { background: color-mix(in srgb, var(--rr-primary) var(--rv-select-fill), transparent); }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-size { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; align-content: center; column-gap: 9px; min-width: 0; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-tick { margin: 1px 0 0; border-radius: 50%; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-size > b { min-width: 0; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-bc { grid-column: 2; min-width: 0; overflow: hidden; color: var(--rr-muted); font-family: var(--rv-font-mono, ui-monospace, monospace); font-size: 10.5px; line-height: 13px; text-overflow: ellipsis; white-space: nowrap; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-bc-none { font-family: inherit; font-style: italic; }
+/* The boxes: Satış bold and dark, Liste normal and softer; a read-only price (a marketplace that follows the panel) is the same box, muted. */
+:is(main .rr.rr-products, .rr-layer) .rr-mx-box { display: block; min-width: 0; }
+:is(main .rr.rr-products, .rr-layer) .rr-mx-pair { display: contents; }
+:is(main .rr.rr-products, .rr-layer) .rr-mx-in { width: 100%; min-width: 0; height: 36px; min-height: 0; padding: 0 8px; box-shadow: none; text-align: right; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+:is(main .rr.rr-products, .rr-layer) :is(.rr-mx-box, .rr-mx-pair) > .rr-mx-in:first-child { font-weight: 650; }
+:is(main .rr.rr-products, .rr-layer) .rr-mx-pair > .rr-mx-in:last-child { color: var(--rr-muted); font-weight: 400; }
+:is(main .rr.rr-products, .rr-layer) .rr-mx-follow { display: block; min-width: 0; height: 36px; padding: 0 9px 0 8px; color: var(--rr-subtle); background: var(--rr-soft); border: 1px solid var(--rr-line); border-radius: 7px; line-height: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+/* A box holding an unsaved value: a calm 1 px accent border; a refused value is red, changed or not. */
+:is(main .rr.rr-products, .rr-layer) .rr-pc-row .rr-mx-box.rr-draft > .rr-mx-in, :is(main .rr.rr-products, .rr-layer) .rr-pc-row .rr-mx-pair > .rr-mx-in.rr-mx-changed { border-color: var(--rv-color-accent, #7c5cff); }
+:is(main .rr.rr-products, .rr-layer) .rr-pc .rr-pc-row :is(.rr-mx-box, .rr-mx-pair) > .rr-in.rr-num.rr-mx-in[aria-invalid="true"] { border-color: var(--rr-bad); }
+@media (max-width: 760px) {
+  :is(main .rr.rr-products, .rr-layer) .rr-pc-chip { height: 36px; }
+  :is(main .rr.rr-products, .rr-layer) :is(.rr-pc-head, .rr-pc-row) { padding-inline: 6px; column-gap: 4px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-pc-grid { gap: 8px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-pc-color { align-self: stretch; }
+  :is(main .rr.rr-products, .rr-layer) .rr-pc-head { height: 40px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-pc-col { padding-right: 7px; }
+  :is(main .rr.rr-products, .rr-layer) :is(.rr-pc-size, .rr-pc-color) { column-gap: 6px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-pc-row { min-height: 54px; padding-block: 6px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-mx-in, :is(main .rr.rr-products, .rr-layer) .rr-mx-follow { height: 40px; padding-inline: 6px; font-size: 16px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-mx-follow { line-height: 38px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-pc-bc { font-size: 10px; }
+}
+/* A ticked row is shaded; the pointer over an unticked row shades it lighter (pointer windows). */
 @layer features {
-  @media (min-width: 761px) and (hover: hover) {
-    :is(main .rr.rr-products, .rr-layer) .rr-cr-body .rr-cr-pair:not(.rr-on):hover { background: color-mix(in srgb, var(--rr-primary) calc(var(--rv-select-fill) * .55), transparent); border-color: color-mix(in srgb, var(--rr-primary) calc(var(--rv-select-line) * .45), transparent); }
+  @media (hover: hover) {
+    :is(main .rr.rr-products, .rr-layer) .rr-pc-row:not(.rr-on):hover { background: color-mix(in srgb, var(--rr-primary) calc(var(--rv-select-fill) * .55), transparent); }
   }
-}
-
-/* Wide matrix (a colour with two variants of one size, many sizes): every colour stays ONE line, each size has as many columns as the widest
-   colour needs (the heading repeats over them, a missing variant leaves an empty slot), and the list scrolls sideways inside its own frame
-   while the colour column stays on the left. The window itself never scrolls sideways. */
-@media (min-width: 761px) {
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-list { overflow-x: auto; overflow-y: hidden; scroll-padding-left: calc(var(--cr-color, 168px) + 40px); scrollbar-width: thin; scrollbar-color: var(--rv-color-border-strong) transparent; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-list::-webkit-scrollbar-thumb { background-color: var(--rv-color-border-strong); }
-  /* The 16 px between the colour and the first size belongs to the colour column (11 px) and to the sizes (5 px, where a cell's shape reaches):
-     a cell scrolled to the left goes under the colour column whole, no strip of it shows between the two. The colour column also covers the row's
-     own 8 px above and below, where a ticked cell's shape reaches. */
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row { box-sizing: border-box; grid-template-columns: calc(var(--cr-color, 168px) + 23px) minmax(0, 1fr); column-gap: 0; min-width: max(100%, var(--cr-total, 0px)); padding-left: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row > :first-child { position: sticky; left: 0; z-index: 2; align-self: stretch; box-sizing: border-box; margin-block: -8px; padding: 8px 11px 8px 12px; background: inherit; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-row > :nth-child(2) { padding-left: 5px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-hcolor label { white-space: nowrap; }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-band > b { position: sticky; left: calc(var(--cr-color, 168px) + 28px); }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-sizes { grid-template-columns: repeat(var(--cr-n, 1), var(--cr-cell, 120px)); }
-}
-@media (min-width: 761px) {
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-band > b { justify-self: start; }
 }

@@ -12,7 +12,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { PriceSuggestionLink } from './PriceSuggestionDialog'
-import { suggestPrice } from './price-suggestion'
+import { psychologicalPrice, roundLabel, suggestPrice } from './price-suggestion'
 import { settleWhileBusy } from '../../../test/render'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -149,5 +149,55 @@ describe('PriceSuggestionDialog defaults', () => {
     expect(value('Hizmet Bedeli (₺)')).toBe('13,19')
     expect([...modal.querySelectorAll('input')].every(input => input.type === 'text')).toBe(true)
     expect([...modal.querySelectorAll('input')].some(input => input.value === '65')).toBe(true)
+  })
+})
+
+describe('PriceSuggestionDialog Yuvarla', () => {
+  const lira = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const shownPrice = () => document.querySelector('[data-testid="price-suggestion-price"]')!.textContent
+  const calculated = () => document.querySelector('[data-testid="price-suggestion-calculated"]')!.textContent!.trim()
+  const roundButton = () => document.querySelector<HTMLButtonElement>('.price-suggestion-round > button')!
+  const type = (label: string, value: string) => {
+    const input = [...document.querySelectorAll<HTMLLabelElement>('.price-suggestion-modal label')].find(item => item.textContent?.startsWith(label))!.control as HTMLInputElement
+    act(() => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })) })
+  }
+  const suggest = (cost: number) => suggestPrice({ cost, targetRate: 65, basis: 'cost', commissionRate: 21.5, cargo: 100, serviceFee: 13.19, vatRate: 20, vatIncluded: true })!.price
+
+  it('names the psychological price, shows it with 00 kuruş, keeps the calculated one in a line, and Fiyatı Uygula writes it', async () => {
+    await open()
+    const target = psychologicalPrice(suggest(200))
+    expect(roundButton().textContent).toBe(roundLabel(target))
+    expect(calculated()).toBe('')
+    act(() => roundButton().click())
+    expect(shownPrice()).toBe(`${lira.format(target)} ₺`)
+    expect(calculated()).toBe(`Hesaplanan: ${lira.format(suggest(200))} ₺`)
+    expect(roundButton().textContent).toBe('Yuvarlamayı Kaldır')
+    act(() => button('Fiyatı Uygula').click())
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="Satış Fiyatı"]')!.value).toBe(String(target))
+  })
+
+  it('stays on while an input changes and applies to the new result; taking it off restores the calculated price', async () => {
+    await open()
+    act(() => roundButton().click())
+    type('Maliyet', '300')
+    expect(roundButton().textContent).toBe('Yuvarlamayı Kaldır')
+    expect(shownPrice()).toBe(`${lira.format(psychologicalPrice(suggest(300)))} ₺`)
+    expect(calculated()).toBe(`Hesaplanan: ${lira.format(suggest(300))} ₺`)
+    act(() => roundButton().click())
+    expect(shownPrice()).toBe(`${lira.format(suggest(300))} ₺`)
+    expect(roundButton().textContent).toBe(roundLabel(psychologicalPrice(suggest(300))))
+  })
+
+  it('is off (disabled, no Hesaplanan line) when the calculated price already ends in 9,00', async () => {
+    let cost = 0
+    for (let cents = 10_000; cents < 40_000 && !cost; cents += 1) if (Math.round(suggest(cents / 100) * 100) % 1000 === 900) cost = cents / 100
+    expect(cost).toBeGreaterThan(0)
+    await open()
+    type('Maliyet', String(cost).replace('.', ','))
+    expect(shownPrice()).toMatch(/9,00 ₺$/)
+    expect(roundButton().disabled).toBe(true)
+    expect(calculated()).toBe('')
+    act(() => button('Fiyatı Uygula').click())
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="Satış Fiyatı"]')!.value).toBe(String(suggest(cost)).replace('.', ','))
   })
 })

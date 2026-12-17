@@ -103,6 +103,8 @@ public sealed class QueuePhase1ASchedulingTests
         Assert.NotEqual(key, JobFailureAlertPolicy.ClientKey(A, MarketplaceJobTypes.ReturnSync, "PTTAVM_TIMEOUT", at));
         Assert.NotEqual(key, JobFailureAlertPolicy.ClientKey(B, MarketplaceJobTypes.ReturnSync, "PTTAVM_NETWORK_ERROR", at));
         Assert.NotEqual(key, JobFailureAlertPolicy.ClientKey(A, MarketplaceJobTypes.PttAvmOrderSync, "PTTAVM_NETWORK_ERROR", at));
+        // The key as it is stored: a release must not ring again for what rang already.
+        Assert.Equal("job-alert:20261127:99ba940311928e4e", JobFailureAlertPolicy.ClientKey(new Guid("11111111-1111-1111-1111-111111111111"), MarketplaceJobTypes.PttAvmOrderSync, "PTTAVM_TIMEOUT", at));
         var message = JobFailureAlertPolicy.Message(JobFailureAlertPolicy.Kind.Dead, MarketplaceJobTypes.ReturnSync, "Pazaryeri · yanıt vermedi");
         Assert.Equal("İade Çekimi işi denemeleri bittiği için durdu. Neden: Pazaryeri, yanıt vermedi", message);
         Assert.DoesNotContain(" · ", message);
@@ -399,6 +401,139 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         // The bell's list (GET /notifications/new-orders) carries the alerts beside the order notices.
         var listed = await new PanelNotificationService(db, new FixedClock(now.AddDays(1).AddMinutes(2))).NewOrdersAsync(tenantId, Guid.NewGuid(), CancellationToken.None);
         Assert.Contains(listed, row => row.ClientKey.StartsWith(JobFailureAlertPolicy.KeyPrefix, StringComparison.Ordinal) && row.Severity == PanelNotificationSeverities.Error);
+        await transaction.RollbackAsync();
+    }
+
+    // 16 Dec 2026: a submission or a status read that stopped is one invoice's problem, so each invoice rings once (a second invoice that
+    // stopped the same day with the same code rang nothing); the same invoice again does not. Every other job keeps its old key.
+    [PostgreSqlFact]
+    public async Task Item4_every_invoice_whose_submission_or_status_read_stopped_rings_once()
+    {
+        Assert.NotNull(fixture);
+        await using var db = fixture.CreateStrictContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenantId, ids) = await SeedAsync(db, ("TRENDYOL_EFATURAM", Guid.CreateVersion7()));
+        var now = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+        var (first, second) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        IntegrationJob Stopped(string jobType, Guid invoiceId, int minutesAgo, string? payload = null)
+        {
+            var job = IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, ids[0], jobType, payload ?? System.Text.Json.JsonSerializer.Serialize(new { invoiceId }), $"test:{Guid.NewGuid():N}", "test", now.AddHours(-1)));
+            job.Status = JobStatus.Dead;
+            job.LastErrorCode = "TRANSIENT_EXECUTION_FAILURE";
+            job.CompletedAt = now.AddMinutes(-minutesAgo);
+            return job;
+        }
+        var stopped = new[]
+        {
+            Stopped(InvoicingJobTypes.InvoiceSubmit, first, 9), Stopped(InvoicingJobTypes.InvoiceSubmit, second, 8), Stopped(InvoicingJobTypes.InvoiceSubmit, first, 7),
+            Stopped(InvoicingJobTypes.InvoiceReconcile, first, 6), Stopped(InvoicingJobTypes.InvoiceReconcile, second, 5),
+            // A payload that names no invoice: as before.
+            Stopped(InvoicingJobTypes.InvoiceReconcile, first, 4, "{}"),
+            // The document and the delivery of an issued invoice keep one a day: the invoice's own notice names each.
+            Stopped(InvoicingJobTypes.InvoiceDocumentFetch, first, 3), Stopped(InvoicingJobTypes.InvoiceDocumentFetch, second, 2)
+        };
+        db.IntegrationJobs.AddRange(stopped);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        Assert.Equal(6, await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromHours(6), CancellationToken.None));
+        Assert.Equal(0, await JobFailureAlerts.RaiseAsync(db, now.AddMinutes(1), TimeSpan.FromHours(6), CancellationToken.None));
+        // Each leads to the last job of its invoice.
+        async Task<Dictionary<string, bool>> BellAsync() => await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenantId).ToDictionaryAsync(x => x.Href!, x => x.ReadAt != null);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 7 }.Select(index => JobFailureAlertPolicy.Href(stopped[index].Id)).Order(StringComparer.Ordinal), (await BellAsync()).Keys.Order(StringComparer.Ordinal));
+
+        // "Görüldü" on one invoice's job reads that invoice's bell and no other.
+        Assert.True((await JobAcknowledgements.MarkAsync(db, tenantId, Guid.NewGuid(), new([stopped[1].Id]), now, "test", CancellationToken.None)).Succeeded);
+        Assert.Equal([JobFailureAlertPolicy.Href(stopped[1].Id)], (await BellAsync()).Where(x => x.Value).Select(x => x.Key));
+        await transaction.RollbackAsync();
+    }
+
+    // 17 Dec 2026 (review): a hundred stopped invoices used up the day's alerts of everything, so a store whose orders stopped coming rang
+    // nothing. The invoices have a share of their own (InvoiceDailyCap), the rest of them counted in their own summary; the other jobs keep theirs.
+    [PostgreSqlFact]
+    public async Task Item4_a_hundred_stopped_invoices_do_not_silence_the_other_jobs()
+    {
+        Assert.NotNull(fixture);
+        await using var db = fixture.CreateStrictContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenantId, ids) = await SeedAsync(db, ("TRENDYOL_EFATURAM", Guid.CreateVersion7()), ("TRENDYOL", Guid.CreateVersion7()));
+        var now = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+        IntegrationJob Invoice(int minutesAgo)
+        {
+            var job = StoppedJob(tenantId, ids[0], InvoicingJobTypes.InvoiceSubmit, JobStatus.Dead, "TRANSIENT_EXECUTION_FAILURE", now.AddMinutes(-minutesAgo));
+            job.PayloadJson = System.Text.Json.JsonSerializer.Serialize(new { invoiceId = Guid.CreateVersion7() });
+            return job;
+        }
+        // The order read stopped before the invoices did, so it is the last of the pass.
+        var orders = StoppedJob(tenantId, ids[1], MarketplaceJobTypes.OrderSync, JobStatus.Dead, "REMOTE_TIMEOUT", now.AddMinutes(-90));
+        db.IntegrationJobs.Add(orders);
+        db.IntegrationJobs.AddRange(Enumerable.Range(0, 100).Select(_ => Invoice(30)));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromHours(6), CancellationToken.None);
+        Assert.Equal(0, await JobFailureAlerts.RaiseAsync(db, now.AddMinutes(1), TimeSpan.FromHours(6), CancellationToken.None));
+        async Task<List<PanelNotification>> BellAsync() => await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync();
+        var bell = await BellAsync();
+        Assert.Contains(bell, x => x.Href == JobFailureAlertPolicy.Href(orders.Id));
+        Assert.Equal(JobFailureAlertPolicy.InvoiceDailyCap, bell.Count(x => x.Message.StartsWith("Fatura Kesimi işi", StringComparison.Ordinal)));
+        var summary = Assert.Single(bell, x => x.ClientKey == JobFailureAlertPolicy.InvoiceSummaryKey("20261216"));
+        Assert.Equal((90, "Bugün tek tek bildirilen 10 faturanın ardından 90 faturanın daha kesimi ya da durum okuması durdu ya da incelemenizi bekliyor. Ayrıntılar İşlem Takibi'nde."), (summary.Count, summary.Message));
+        Assert.Equal(12, bell.Count);
+        // Each of them is listed once: the invoices' ones by their own limit, not among the other jobs' too.
+        var first = await new PanelNotificationService(db, new FixedClock(now.AddMinutes(1))).NewOrdersAsync(tenantId, Guid.NewGuid(), CancellationToken.None);
+        Assert.Equal(bell.Select(x => x.ClientKey).Order(StringComparer.Ordinal), first.Select(x => x.ClientKey).Order(StringComparer.Ordinal));
+
+        // The other jobs keep all of their own share, and one more invoice is counted once in the invoices' summary, though two jobs of it stopped.
+        db.IntegrationJobs.AddRange(Enumerable.Range(0, 35).Select(i => StoppedJob(tenantId, ids[1], MarketplaceJobTypes.ReturnSync, JobStatus.Dead, $"TEST_CODE_{i:00}", now.AddMinutes(2))));
+        var more = Invoice(-2);
+        var itsRead = StoppedJob(tenantId, ids[0], InvoicingJobTypes.InvoiceReconcile, JobStatus.Dead, "TRANSIENT_EXECUTION_FAILURE", now.AddMinutes(2));
+        itsRead.PayloadJson = more.PayloadJson;
+        db.IntegrationJobs.AddRange(more, itsRead);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await JobFailureAlerts.RaiseAsync(db, now.AddMinutes(3), TimeSpan.FromHours(6), CancellationToken.None);
+        bell = await BellAsync();
+        Assert.Equal(91, bell.Single(x => x.ClientKey == summary.ClientKey).Count);
+        Assert.Equal(6, bell.Single(x => x.ClientKey == JobFailureAlertPolicy.SummaryKey("20261216")).Count);
+        Assert.Equal(JobFailureAlertPolicy.DailyCap + 1 + JobFailureAlertPolicy.InvoiceDailyCap + 1, bell.Count);
+
+        // The bell's list: 20 of the other jobs beside all of the invoices'.
+        var listed = await new PanelNotificationService(db, new FixedClock(now.AddMinutes(5))).NewOrdersAsync(tenantId, Guid.NewGuid(), CancellationToken.None);
+        Assert.Equal((20, JobFailureAlertPolicy.InvoiceDailyCap + 1), (listed.Count(x => !JobFailureAlertPolicy.IsInvoiceKey(x.ClientKey)), listed.Count(x => JobFailureAlertPolicy.IsInvoiceKey(x.ClientKey))));
+
+        // "Görüldü" on the other jobs reads their summary though invoices are still unread, and leaves the invoices' one.
+        await db.PanelNotifications.Where(x => x.TenantId == tenantId && x.Href != JobFailureAlertPolicy.Href(orders.Id) && !x.ClientKey.StartsWith("job-alert:20261216:invoice:") && !x.ClientKey.EndsWith(":summary"))
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.ReadAt, now));
+        Assert.True((await JobAcknowledgements.MarkAsync(db, tenantId, Guid.NewGuid(), new([orders.Id]), now, "test", CancellationToken.None)).Succeeded);
+        db.ChangeTracker.Clear();
+        bell = await BellAsync();
+        Assert.NotNull(bell.Single(x => x.ClientKey == JobFailureAlertPolicy.SummaryKey("20261216")).ReadAt);
+        Assert.Null(bell.Single(x => x.ClientKey == summary.ClientKey).ReadAt);
+        await transaction.RollbackAsync();
+    }
+
+    // A pass reads 500 rows. The invoices' ones, one each, come last, so more stopped invoices than that leave no other job unread.
+    [PostgreSqlFact]
+    public async Task Item4_more_stopped_invoices_than_a_pass_reads_leave_no_other_job_unread()
+    {
+        Assert.NotNull(fixture);
+        await using var db = fixture.CreateStrictContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenantId, ids) = await SeedAsync(db, ("TRENDYOL_EFATURAM", Guid.CreateVersion7()), ("TRENDYOL", Guid.CreateVersion7()));
+        var now = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+        var orders = StoppedJob(tenantId, ids[1], MarketplaceJobTypes.OrderSync, JobStatus.Dead, "REMOTE_TIMEOUT", now.AddMinutes(-90));
+        db.IntegrationJobs.Add(orders);
+        db.IntegrationJobs.AddRange(Enumerable.Range(0, 500).Select(_ =>
+        {
+            var job = StoppedJob(tenantId, ids[0], InvoicingJobTypes.InvoiceSubmit, JobStatus.Dead, "TRANSIENT_EXECUTION_FAILURE", now.AddMinutes(-30));
+            job.PayloadJson = System.Text.Json.JsonSerializer.Serialize(new { invoiceId = Guid.CreateVersion7() });
+            return job;
+        }));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromHours(6), CancellationToken.None);
+        Assert.True(await db.PanelNotifications.AnyAsync(x => x.TenantId == tenantId && x.Href == JobFailureAlertPolicy.Href(orders.Id)));
         await transaction.RollbackAsync();
     }
 

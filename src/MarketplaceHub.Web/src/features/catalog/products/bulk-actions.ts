@@ -122,11 +122,11 @@ export const bulkActions: readonly BulkAction[] = [
   // Güncelle already is "pick what goes, then send": Fiyat, Stok, KDV and the product information, per store, only what differs
   // from what the store last confirmed (BulkPlatformUpdateDialog). Its description says so (owner, 15 Dec 2026).
   {
-    id: 'marketplace.update', group: 'marketplace', label: 'Güncelle', description: 'Değişen fiyat, stok veya ürün bilgisini seçip gönder', icon: 'refresh', order: 20,
+    id: 'marketplace.update', group: 'marketplace', label: 'Güncelle', description: 'Yalnız değişenleri gönder: fiyat, stok, ürün bilgisi', icon: 'refresh', order: 20,
     availability: context => context.updateMenu.disabled ? { enabled: false, text: context.updateMenu.detail } : { enabled: true }, run: context => context.open.update()
   },
   {
-    id: 'marketplace.send', group: 'marketplace', label: 'Pazaryerine Gönder', description: 'Stoğu ya da stok ve fiyatı seçtiğiniz pazaryerlerine yeniden yaz',
+    id: 'marketplace.send', group: 'marketplace', label: 'Zorla Yeniden Gönder', description: 'Pazaryerinde yanlış görünen stok ve fiyatı yeniden yaz',
     icon: 'stock', order: 30, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler gönderebilir.'), run: context => context.open.resendStock()
   },
   {

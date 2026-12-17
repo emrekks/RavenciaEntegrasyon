@@ -8,6 +8,7 @@ internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoicePro
     ManualOrderInvoiceDelivery manualOrderDelivery, MarketplaceInvoiceDelivery marketplaceDelivery, InvoiceReconcileJob reconcileJob, InvoiceCancellationJob cancellationJob,
     InvoiceSubmissionJob submissionJob, InvoiceDocumentFetchJob documentFetchJob, InvoiceStageProbeJob stageProbeJob) : IInvoicingJobProcessor
 {
+    public bool SubmissionNotSent(Guid invoiceId) => submissionJob.NotSentInvoiceId == invoiceId;
     // Why the run's method answered false (ARC-006); reset at the start of every ProcessAsync.
     private JobExecutionResult? rejection;
 
@@ -39,8 +40,7 @@ internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoicePro
             && jobType is not InvoicingJobTypes.ConnectionTest and not InvoicingJobTypes.StageCapabilityProbe
             && !await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connection && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken))
             return JobExecutionResult.Blocked("CONNECTION_INACTIVE", "Bağlantı pasif veya gizli olduğu için işlem çalıştırılmadı.");
-        rejection = null;
-        finished = null;
+        rejection = finished = null;
         try
         {
             var succeeded = jobType switch

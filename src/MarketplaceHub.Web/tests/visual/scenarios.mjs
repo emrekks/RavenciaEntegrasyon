@@ -60,14 +60,14 @@ export const scenarios = [
     name: 'products-quick-price', path: '/products', widths: [375, 1280],
     act: async page => {
       await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click()
-      await page.locator('.rr-modal.rr-qe-modal .rr-cr-list .rr-cr-pair').first().waitFor()
+      await page.locator('.rr-modal.rr-qe-modal .rr-pc-grid .rr-pc-row').first().waitFor()
     },
   },
   {
     name: 'products-quick-stock', path: '/products', widths: [375, 1280],
     act: async page => {
       await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click()
-      await page.locator('.rr-modal.rr-qe-modal .rr-cr-list .rr-cr-pair').first().waitFor()
+      await page.locator('.rr-modal.rr-qe-modal .rr-pc-grid .rr-pc-row').first().waitFor()
     },
   },
   // The quick edit window with a typed panel price far below the saved one and Kaydet pressed: the draft cell and the
@@ -77,7 +77,7 @@ export const scenarios = [
     act: async page => {
       if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
       await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click()
-      const cell = page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first()
+      const cell = page.locator('.rr-modal.rr-qe-modal .rr-pc-row input.rr-mx-in').first()
       await cell.waitFor()
       await cell.focus(); await cell.fill('4,5'); await cell.blur()
       await page.locator('.rr-modal.rr-qe-modal .rv-draftbar-save').click()
@@ -94,7 +94,7 @@ export const scenarios = [
       if (group) await openProductSelectionGroup(page, group)
     },
   }))),
-  // Pazaryerine Gönder (StockResendDialog) from the selection bar: "Ne Gönderilsin?" on Stok and on Stok ve Fiyat, the marketplaces
+  // Zorla Yeniden Gönder (StockResendDialog) from the selection bar: "Ne Gönderilsin?" on Stok and on Stok ve Fiyat, the marketplaces
   // (a closed one off with its reason), the preview table with the price columns. Both themes; nothing is sent.
   ...['dark', 'light'].flatMap(theme => ['stock', 'price'].map(mode => ({
     name: `products-send-${mode}-${theme}`, path: '/products', widths: [375, 1280],
@@ -102,7 +102,7 @@ export const scenarios = [
       if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
       await pickProducts(page)
       await openProductSelectionGroup(page, 'Pazaryeri')
-      await page.getByRole('menuitem', { name: /Pazaryerine Gönder/ }).click()
+      await page.getByRole('menuitem', { name: /Zorla Yeniden Gönder/ }).click()
       await page.locator('.srs-modal .srs-markets').waitFor()
       // The window always opens on Stok; Stok ve Fiyat is chosen in it.
       if (mode === 'price') { await page.getByRole('radio', { name: 'Stok ve Fiyat' }).click(); await page.locator('.srs-modal .srs-prices').waitFor() }

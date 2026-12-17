@@ -8,7 +8,7 @@ export type StockResendConnection = StockResendPreview['connections'][number]
 export type StockResendRow = StockResendConnection['variants'][number]
 export type StockResendQueued = ApiAnswer<'postProductsStockResend'>
 
-export const stockResendMenuLabel = 'Pazaryerine Gönder'
+export const stockResendMenuLabel = 'Zorla Yeniden Gönder'
 
 const count = (value: number) => value.toLocaleString('tr-TR')
 

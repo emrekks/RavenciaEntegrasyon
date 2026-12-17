@@ -1,4 +1,4 @@
-// Ürünler › İşlemler / seçim çubuğu › Pazaryeri › "Pazaryerine Gönder" (owner, 30 Nov 2026; choices 15 Dec 2026: "hem fiyat hem
+// Ürünler › İşlemler / seçim çubuğu › Pazaryeri › "Zorla Yeniden Gönder" (owner, 30 Nov 2026; choices 15 Dec 2026: "hem fiyat hem
 // stok seçip gönderelim"). The window asks what goes (Stok, or Stok ve Fiyat: the price in force with it; every opening starts on Stok)
 // and where (the eligible marketplaces, all ticked; a closed one shown off with its reason). Before anything is
 // sent the window shows, per marketplace whose automatic price/stock writes are open, every variant of the selected
@@ -150,7 +150,7 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
       </button>
     </>
 
-  return <RrModal crumb="Ürünler" title="Pazaryerine Gönder" desc={data ? previewSummary(data) : 'Seçili modellerin varyantları okunuyor…'} size="xl" modalClass="srs-modal" locked={sending} onClose={onClose} foot={foot}>
+  return <RrModal crumb="Ürünler" title="Zorla Yeniden Gönder" desc={data ? previewSummary(data) : 'Seçili modellerin varyantları okunuyor…'} size="xl" modalClass="srs-modal" locked={sending} onClose={onClose} foot={foot}>
     {preview.isLoading ? <RrLoading text="Gönderilecek stok hesaplanıyor…" /> : preview.isError ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : data && !followed ? <>
       <div className="rr-callout rr-warn srs-warn"
         role="note">

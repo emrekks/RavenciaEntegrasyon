@@ -51,7 +51,7 @@ describe('the selection bar registry', () => {
   it('orders the groups and their items, danger last, Diğer at the end', () => {
     expect(bulkMenu().map(entry => [entry.group.label, entry.actions.map(action => action.label)])).toEqual([
       ['Düzenle', ['Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata']],
-      ['Pazaryeri', ['Yayınla', 'Güncelle', 'Pazaryerine Gönder', 'Karşılaştır']],
+      ['Pazaryeri', ['Yayınla', 'Güncelle', 'Zorla Yeniden Gönder', 'Karşılaştır']],
       ['Etiket', ['Etiketler']],
       ['Durum', ['Satışa Aç', 'Pazaryerinde Satışa Aç', 'Satışa Kapat', 'Pazaryerinde Satışa Kapat']],
       ['Diğer', ['Seçili Ürünleri Sil']]
@@ -69,7 +69,7 @@ describe('the selection bar registry', () => {
   it('keeps each rule and says why an action is off', () => {
     const open = bulkContextFixture()
     expect(bulkActions.every(action => bulkItemState(action, open).enabled)).toBe(true)
-    expect(state('marketplace.update', open).text).toBe('Değişen fiyat, stok veya ürün bilgisini seçip gönder')
+    expect(state('marketplace.update', open).text).toBe('Yalnız değişenleri gönder: fiyat, stok, ürün bilgisi')
 
     const limited = bulkContextFixture({ elevatedDenied: true, deleteDenied: true })
     expect(state('edit.field', limited)).toEqual({ enabled: false, text: 'Toplu Değer Ata yalnız hesap sahibi ve yöneticiler içindir.' })
