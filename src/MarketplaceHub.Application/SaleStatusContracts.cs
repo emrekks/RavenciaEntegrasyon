@@ -18,14 +18,15 @@ namespace MarketplaceHub.Application;
 // takes no price or stock from the panel (its offers go INACTIVE) until it is opened again; off where they keep flowing while it
 // is closed, and then what it still owes goes before its opening. ReportsSaleState: its product list says whether a product is on
 // sale. LinkCode: where a variant link holds the code a unit sends. ClosesByArchive: closing archives the listing, so only an
-// archived listing is closed as far as the panel's switch goes. ProductWriteReopens: the panel's own product write opens a closed
+// archived listing is closed as far as the panel's switch goes. ProductWriteReopens: how the panel's own product write opens a closed
 // product unless told otherwise (PTT AVM's Active=true), so one closed from the panel is published without that
 // (SaleStatusScope.KeptSaleStateAsync). ClosedTakesPriceStock: the marketplace is seen to take price and stock of a closed product,
 // so a product pull that reads it closed does not stop its sends (SaleStatusScope.PulledOfferStatusAsync). ReadBatch: how many
 // barcodes one read of its product list may name, where each barcode lists its own state (ReportsSaleState, not WholeFamily).
 // MaxCodeLength: the longest code its request takes; a longer one is no code to send (counted, never cut).
 public sealed record SaleStatusPlatform(string Code, bool WholeFamily, string CodeField, bool PausesPriceStock, bool ReportsSaleState,
-    SaleStatusLinkCode LinkCode = SaleStatusLinkCode.ExternalId, bool ClosesByArchive = false, bool ProductWriteReopens = false, bool ClosedTakesPriceStock = false,
+    SaleStatusLinkCode LinkCode = SaleStatusLinkCode.ExternalId, bool ClosesByArchive = false, SaleStatusReopeningWrite ProductWriteReopens = SaleStatusReopeningWrite.None,
+    bool ClosedTakesPriceStock = false,
     int ReadBatch = 1, int? MaxCodeLength = null)
 {
     // What the listed sale state says of the panel's switch. A listing closed only because its stock is 0 is open as far as the
@@ -42,6 +43,10 @@ public sealed record SaleStatusPlatform(string Code, bool WholeFamily, string Co
 
 // ExternalBarcode: the link keeps the marketplace's own variant id as ExternalId and the barcode a request names beside it.
 public enum SaleStatusLinkCode { ExternalId, ExternalBarcode }
+
+// How the panel'"'"'s own product write opens a closed product, so a product closed from the panel is published without it. ActiveFlag:
+// the request carries the product'"'"'s Active flag (PTT AVM'"'"'s UpdateProductsV3), left out by PttAvmProductPayloadRules.KeepSaleState.
+public enum SaleStatusReopeningWrite { None, ActiveFlag }
 
 public static class SaleStatusPlatforms
 {
@@ -63,7 +68,8 @@ public static class SaleStatusPlatforms
         new(PlatformCodes.Trendyol, WholeFamily: false, "barcode", PausesPriceStock: true, ReportsSaleState: true, SaleStatusLinkCode.ExternalBarcode, ClosesByArchive: true, ReadBatch: TrendyolReadBatch,
             MaxCodeLength: TrendyolMaxBarcodeLength),
         // PTT AVM takes price and stock of a closed product and keeps it closed (live 16 Dec 2026: 594 closed cards).
-        new(PlatformCodes.PttAvm, WholeFamily: true, "productId", PausesPriceStock: false, ReportsSaleState: true, ProductWriteReopens: true, ClosedTakesPriceStock: true),
+        new(PlatformCodes.PttAvm, WholeFamily: true, "productId", PausesPriceStock: false, ReportsSaleState: true, ProductWriteReopens: SaleStatusReopeningWrite.ActiveFlag,
+            ClosedTakesPriceStock: true),
         // Pazarama documents nothing about a closed product's price and stock, so they wait for the opening; its product list
         // never carried the sale state (marketplace-docs/pazarama.md).
         new(PlatformCodes.Pazarama, WholeFamily: false, "barcode", PausesPriceStock: true, ReportsSaleState: false)

@@ -247,7 +247,7 @@ internal sealed class SaleStatusScope(AppDbContext db)
     // is sent as it always was. A marketplace whose product writes never touch the sale state (Trendyol's archive) needs nothing.
     internal static async Task<string> KeptSaleStateAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid productId, string? platformCode, string payloadJson, CancellationToken cancellationToken)
     {
-        if (SaleStatusPlatforms.Of(platformCode) is not { ProductWriteReopens: true } platform) return payloadJson;
+        if (SaleStatusPlatforms.Of(platformCode) is not { ProductWriteReopens: not SaleStatusReopeningWrite.None } platform) return payloadJson;
         var cards = platform.WholeFamily ? await new PriceInventoryComposer(db).ProductFamilyScopeAsync(tenantId, productId, cancellationToken) ?? [productId] : [productId];
         var asked = await (from link in db.MarketplaceVariantLinks.AsNoTracking()
                            join variant in db.ProductVariants.AsNoTracking() on new { link.TenantId, Id = link.VariantId } equals new { variant.TenantId, variant.Id }
@@ -258,10 +258,10 @@ internal sealed class SaleStatusScope(AppDbContext db)
             : payloadJson;
     }
 
-    // The platform's own way of leaving the sale state out of a product write.
-    private static string KeepClosed(SaleStatusPlatform platform, string payloadJson) => platform.Code switch
+    // The platform's own way of leaving the sale state out of a product write (SaleStatusPlatform.ProductWriteReopens).
+    private static string KeepClosed(SaleStatusPlatform platform, string payloadJson) => platform.ProductWriteReopens switch
     {
-        PlatformCodes.PttAvm => PttAvmProductPayloadRules.KeepSaleState(payloadJson),
+        SaleStatusReopeningWrite.ActiveFlag => PttAvmProductPayloadRules.KeepSaleState(payloadJson),
         _ => throw new InvalidOperationException($"{platform.Code}: a product write that opens a closed product needs its way of keeping it closed.")
     };
 
