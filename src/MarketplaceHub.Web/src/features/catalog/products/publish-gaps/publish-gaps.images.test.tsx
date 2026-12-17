@@ -74,7 +74,7 @@ describe('Eksikleri Gider › Görsel Ata', () => {
     // The model's pictures, the colour group, and the first colour with a variant without a picture.
     expect(picker()!.querySelectorAll('.variant-media-option')).toHaveLength(16)
     expect(value().textContent).toContain('Kahverengi')
-    expect(picker()!.querySelector('.variant-media-bulk-match-summary')!.textContent).toContain("3 varyant eşleşti · 3'ünde görsel yok")
+    expect(picker()!.querySelector('.variant-media-bulk-match-summary')!.textContent).toContain("3 varyant eşleşti, 3'ünde görsel yok")
     expect(save().textContent).toBe('Kaydedilecek Değişiklik Yok')
     expect(save().disabled).toBe(true)
     await press(tile(picture('Bej', 1)))

@@ -99,7 +99,7 @@ export function VariantMediaPickerModal({
             }
               role="status">
               <strong>{selectedGroup?.name}: {selectedValue.value}</strong>
-              <span>{matchedVariantCount ? `${matchedVariantCount} varyant eşleşti${matchNote ? ` · ${matchNote}` : ''}` : 'Bu değerle eşleşen varyant bulunamadı'}</span>
+              <span>{matchedVariantCount ? `${matchedVariantCount} varyant eşleşti${matchNote ? `, ${matchNote}` : ''}` : 'Bu değerle eşleşen varyant bulunamadı'}</span>
             </div>
           }
         </> : null
