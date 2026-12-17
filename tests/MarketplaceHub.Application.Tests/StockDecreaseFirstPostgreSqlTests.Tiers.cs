@@ -214,7 +214,8 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
     }
 
     // A price edit that has waited longer than PriceSendAging is leased as another decrease: ahead of a decrease queued after
-    // it, of its own store and of another; a younger one stays behind. A sale still goes first, and the stored priority stays.
+    // it, of its own store and of another (a fresh manual decrease too, by design); a younger one stays behind. A sale still goes
+    // first, and the stored priority stays.
     [PostgreSqlTheory]
     [InlineData("price-dispatch", 16, true)]
     [InlineData("price-send", 16, true)]
@@ -233,6 +234,11 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
             Add(store.Connection.Id, MarketplaceJobTypes.PriceInventorySync, JobPriorityPolicy.ForStockSend(StockSendTier.Decrease), "decrease", now.AddMinutes(-1));
             Add(other.Connection.Id, MarketplaceJobTypes.PriceInventorySync, JobPriorityPolicy.ForStockSend(StockSendTier.Decrease), "other-store-decrease", now.AddMinutes(-1));
             Add(store.Connection.Id, MarketplaceJobTypes.PriceInventorySync, JobPriorityPolicy.ForStockSend(StockSendTier.Sale), "sale", now);
+            // Waiting longer still, but none of them a price edit's or an increase's dispatch or send at 2: each keeps its own rank,
+            // behind a fresh decrease (they pin the job type and priority conditions of the rank; no dispatch is queued at 3 today).
+            Add(store.Connection.Id, MarketplaceJobTypes.ReturnAction, JobPriorityPolicy.Interactive, "return-action", now.AddMinutes(-20));
+            Add(store.Connection.Id, MarketplaceJobTypes.ProductUpdate, JobPriorityPolicy.For(MarketplaceJobTypes.ProductUpdate, userInitiated: true), "product-update", now.AddMinutes(-20));
+            Add(store.Connection.Id, MarketplaceJobTypes.StockProjectionDispatch, JobPriorityPolicy.Default, "dispatch-at-three", now.AddMinutes(-20));
             await db.SaveChangesAsync();
         }
 
@@ -246,6 +252,8 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         var ofStore = order.Where(key => key is "price" or "decrease").ToList();
         Assert.Equal(ahead ? ["price", "decrease"] : ["decrease", "price"], ofStore);
         Assert.Equal(ahead, order.IndexOf("price") < order.IndexOf("other-store-decrease"));
+        foreach (var kept in new[] { "return-action", "product-update", "dispatch-at-three" })
+            Assert.True(order.IndexOf(kept) > Math.Max(order.IndexOf("decrease"), order.IndexOf("other-store-decrease")), $"{kept}: {string.Join(", ", order)}");
         await using var check = database.CreateContext();
         Assert.Equal(JobPriorityPolicy.ForStockSend(StockSendTier.PriceOrIncrease), await check.IntegrationJobs.Where(x => x.JobDedupKey == "price").Select(x => x.Priority).SingleAsync());
     }
