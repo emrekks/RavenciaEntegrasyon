@@ -3,7 +3,7 @@
 import { UiIcon, StickyActionBar } from '../../../shared/components'
 import { manualPriceStockNote } from './PlatformUpdateDialog'
 import type { EditorContext } from './editor-context'
-import { editorStep, INFO_STEP, PUBLISH_STEP, type EditorWizardStep } from './editor-steps'
+import { editorStep, INFO_STEP, PUBLISH_STEP, VARIANTS_STEP, type EditorWizardStep } from './editor-steps'
 
 export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
   const {
@@ -27,6 +27,13 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
     startQuickPlatformUpdate,
     blockedByRequiredFields
   } = editor
+  // The variant codes are filled in on Ürün Varyantları, where the table's own notice lists what is missing: the other steps
+  // say in one sentence that the codes wait and lead there, instead of listing red counts nobody can fix from here (owner, 17 Dec 2026).
+  const codeGapsAway = Boolean(codeRuleSaveBlock) && wizardStep !== VARIANTS_STEP
+  // A new card, or a draft, whose required fields are empty is kept as a draft by Kaydet / Ürünü Oluştur (requiredFieldsOutcome):
+  // a draft may keep red codes, so only a save that cannot become a draft waits for them.
+  const savesAsDraft = missingRequiredFields.length > 0 && (!editProductId || editingDraftProduct)
+  const codeBlocksSave = Boolean(codeRuleSaveBlock) && !savesAsDraft
   // Phones: a warning goes to the strip above the dock's task bar (a chip that does what Kaydet's check does); the neutral summary is the first line of the Diğer list.
   const start = <>
     {
@@ -38,7 +45,7 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
         <UiIcon name="alert" size={14} />
         {missingRequiredFields.length} Zorunlu Alan Eksik</button> : null
     }
-    {codeRuleSaveBlock && <button type="button" className="rv-dock-chip is-warn" onClick={goToFirstVariantCodeIssue}><UiIcon name="alert" size={14} /><span>{codeRuleSaveBlock}</span></button>}
+    {codeGapsAway && <button type="button" className="rv-dock-chip is-warn" onClick={goToFirstVariantCodeIssue}><UiIcon name="alert" size={14} /><span>Varyant Kodlarını Tamamla</span></button>}
     {
       pendingFamilyMediaRemovals.length > 0 && <span className="rv-dock-chip">
         {pendingFamilyMediaRemovals.length} Görsel Kaydet’te Kaldırılacak<button type="button" className="rv-dock-chip-action" onClick={undoPendingFamilyMediaRemovals} disabled={submitting}>Geri Al</button>
@@ -50,7 +57,16 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
   const next = editorStep(Math.min(wizardStep + 1, PUBLISH_STEP) as EditorWizardStep)
   const toPublish = next.step === PUBLISH_STEP
   const previous = wizardStep > INFO_STEP && wizardStep < PUBLISH_STEP ? editorStep((wizardStep - 1) as EditorWizardStep) : null
-  const hasStart = Boolean((!editingDraftProduct && missingRequiredFields.length > 0) || codeRuleSaveBlock || pendingFamilyMediaRemovals.length > 0)
+  const headline = editingDraftProduct ? 'Taslak ürün, Kaydet ile satışa açılır'
+    : missingRequiredFields.length > 0 ? `${missingRequiredFields.length} zorunlu alan eksik`
+    : codeRuleSaveBlock ? `Varyant kodları tamamlanınca ${editProductId ? 'kaydedilebilir' : 'hazır'}`
+    : editProductId ? 'Ürün düzenlemeye hazır' : 'Ürün bilgileri hazır'
+  const summaryLine = [
+    !editingDraftProduct && missingRequiredFields.length > 0 ? (editProductId ? 'Kaydetmek için tamamlayın' : 'Taslak olarak kaydedilir') : '',
+    `${variantRows.length || 1} satış satırı`,
+    selectedChannelIds.length ? `${selectedChannelIds.length} seçili kanal` : ''
+  ].filter(Boolean).join(', ')
+  const hasStart = Boolean((!editingDraftProduct && missingRequiredFields.length > 0) || codeGapsAway || pendingFamilyMediaRemovals.length > 0)
   return <>
     <StickyActionBar label="Ürün kaydetme"
       className="product-submit-sticky"
@@ -58,16 +74,12 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
       wizardStep !== PUBLISH_STEP
     }
       info={
-      { start: hasStart ? start : null, end: `${editingDraftProduct ? 'Taslak Ürün · Kaydet İle Satışa Açılır · ' : ''}${variantRows.length || 1} Satış Satırı · ${selectedChannelIds.length} Kanal` }
+      { start: hasStart ? start : null, end: [editingDraftProduct ? 'Taslak Ürün, Kaydet İle Satışa Açılır' : '', `${variantRows.length || 1} Satış Satırı`, `${selectedChannelIds.length} Kanal`].filter(Boolean).join(', ') }
     }
       lead={
       <div>
-        <strong>{editingDraftProduct ? 'Taslak ürün · Kaydet ile satışa açılır' : missingRequiredFields.length > 0 ? `${missingRequiredFields.length} zorunlu alan eksik` : editProductId ? 'Ürün düzenlemeye hazır' : 'Ürün bilgileri hazır'}</strong>
-        <p>
-          {!editingDraftProduct && missingRequiredFields.length > 0 ? `${editProductId ? 'Kaydetmek için tamamlayın' : 'Taslak olarak kaydedilir'} · ` : ''}
-          {variantRows.length || 1} satış satırı · {selectedChannelIds.length} {!editingDraftProduct && missingRequiredFields.length > 0 ? 'kanal' : 'seçili kanal'}
-        </p>
-        {codeRuleSaveBlock && <button type="button" className="product-submit-code-block" onClick={goToFirstVariantCodeIssue}><UiIcon name="alert" size={14} /><span>{codeRuleSaveBlock}</span></button>}
+        <strong>{headline}</strong>
+        <p>{codeGapsAway && <button type="button" className="product-submit-code-block" onClick={goToFirstVariantCodeIssue}>Varyant Kodlarına Git</button>}{summaryLine}</p>
         {
           pendingFamilyMediaRemovals.length > 0 && <p className="product-submit-family-media-note"
             role="status">
@@ -78,7 +90,7 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
       </div>
     }>
       <div className={
-        `product-submit-actions${codeRuleSaveBlock ? ' is-code-blocked' : ''}`
+        `product-submit-actions${codeBlocksSave ? ' is-code-blocked' : ''}`
       }>
         {
           previous && <button type="button"
@@ -133,13 +145,13 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
             submitting
           }
             aria-disabled={
-            codeRuleSaveBlock ? true : undefined
+            codeBlocksSave ? true : undefined
           }
             title={
-            codeRuleSaveBlock || undefined
+            codeBlocksSave ? codeRuleSaveBlock : undefined
           }
             onClick={
-            event => { if (codeRuleSaveBlock) { event.preventDefault(); blockedByVariantCodeRules() } }
+            event => { if (codeBlocksSave) { event.preventDefault(); blockedByVariantCodeRules() } }
           }>
             {submitting ? 'Kaydediliyor…' : 'Kaydet'}
           </button> : <button type="submit"
@@ -153,13 +165,13 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
             submitting || Boolean(modelCodeCreateBlock)
           }
             aria-disabled={
-            codeRuleSaveBlock ? true : undefined
+            codeBlocksSave ? true : undefined
           }
             title={
-            modelCodeCreateBlock || codeRuleSaveBlock || undefined
+            modelCodeCreateBlock || (codeBlocksSave ? codeRuleSaveBlock : undefined) || undefined
           }
             onClick={
-            event => { if (codeRuleSaveBlock) { event.preventDefault(); blockedByVariantCodeRules() } }
+            event => { if (codeBlocksSave) { event.preventDefault(); blockedByVariantCodeRules() } }
           }>
             {submitting ? 'Oluşturuluyor…' : 'Ürünü Oluştur'}
           </button>

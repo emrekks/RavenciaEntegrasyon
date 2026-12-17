@@ -304,11 +304,11 @@ describe('the step a page opens on', () => {
     expect(stepErrorCounts({
       requiredFieldInvalid: field => field === 'desi' || field === 'title' ? true : undefined,
       fieldErrors: { title: 'x', variants: 'y' },
-      variantCodeIssueSummary: { missingBarcodes: 1, missingSkus: 0, ruleRows: 2, heldRows: 0, duplicateRows: 0, duplicateSkuRows: 0, rulePlatforms: [], title: '' }
+      variantCodeIssueSummary: { missingBarcodes: 1, missingSkus: 0, ruleRows: 2, heldRows: 0, duplicateRows: 0, duplicateSkuRows: 0, issueRows: 2, rulePlatforms: [], title: '' }
     })).toEqual({
       1: 2,
       2: 0,
-      3: 4,
+      3: 3,
       4: 0
     })
   })

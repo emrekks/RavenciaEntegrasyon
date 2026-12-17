@@ -8,7 +8,7 @@ import { missingUpdateRecordReason, pttAvmFamilyUpdateBlockReason, updateRecordR
 import type { PublicationStatus } from './editor-types'
 import { mediaImageKey } from '../product-media-editor'
 import { type VariantCodeMenuProps } from './VariantCodeMenu'
-import { buildSequentialVariantCodes, buildVariantGenerationDefaults, variantCodeChangeConfirmText, type VariantCodeTarget } from '../variant-generation'
+import { buildSequentialVariantCodes, buildVariantGenerationDefaults, isGeneratedVariantCode, variantCodeChangeConfirmText, type VariantCodeTarget } from '../variant-generation'
 import { withRequiredFields } from './publish-gap-issues'
 import { publicationAttributeSelectionsFor, publicationProductChecks, rowOptionValue, type PublicationReadinessDraft } from './publication-readiness'
 import { assignedColoursByPicture, coloursWithMixedPictures, variantOutgoingRefs, rowsSharingGallery, plannedCardIdOfNewRow, familyPictureOwners, pictureColourLabel } from './family-gallery-save'
@@ -250,7 +250,7 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
       // Saved rows keep their codes, so on a saved product only a missing combination makes "Ürünleri Ekle" do something.
       const automaticDefaultsOutOfDate = automaticBarcodeGeneration && !editProductId && sortVariantsAlphabetically(variantRows).some((row, index) => {
         const expected = buildVariantGenerationDefaults({ modelCode: form.modelCode, sequence: index + 1, automaticBarcodes: true, fallbackSalePrice, fallbackListPrice })
-        return row.sku !== expected.sku || row.barcode !== expected.barcode
+        return (row.sku !== expected.sku || row.barcode !== expected.barcode) && isGeneratedVariantCode(row.sku, form.modelCode) && isGeneratedVariantCode(row.barcode, form.modelCode)
       })
       return missingCombinations || automaticDefaultsOutOfDate
     } catch { return false }

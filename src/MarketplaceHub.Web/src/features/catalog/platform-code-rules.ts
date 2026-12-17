@@ -61,7 +61,7 @@ export function variantCodeFieldIssueText(issues: readonly PlatformCodeIssue[], 
   const ruleText = describePlatformCodeIssues(issues, field)
   if (value.trim() && duplicateOf) return `${value.trim()} ${field === 'barcode' ? 'barkodu' : 'stok kodu'} ${duplicateOf} varyantında da kullanılıyor`
   if (value.trim() && heldBy === SAME_SAVE_CODE_HOLDER) return `${value.trim()} iki varyantta kullanılıyor`
-  if (value.trim() && heldBy) return `${value.trim()} · '${heldBy}' ürününde kullanılıyor`
+  if (value.trim() && heldBy) return `${value.trim()} kodu '${heldBy}' ürününde kullanılıyor`
   if (value.trim()) return ruleText
   if (field === 'sku') return 'Stok kodu eksik'
   return ruleText ? 'Barkod eksik' : ''
@@ -103,9 +103,9 @@ export function variantCodeDuplicates(rows: readonly { key: string; barcode: str
   return result
 }
 
-export type VariantCodeIssueSummary = { missingBarcodes: number; missingSkus: number; ruleRows: number; heldRows: number; duplicateRows: number; duplicateSkuRows: number; rulePlatforms: string[]; title: string }
+export type VariantCodeIssueSummary = { missingBarcodes: number; missingSkus: number; ruleRows: number; heldRows: number; duplicateRows: number; duplicateSkuRows: number; issueRows: number; rulePlatforms: string[]; title: string }
 
-// The variant code callout: missing codes, codes another card holds and broken rules counted apart, the platforms
+// The variant code callout (issueRows: the rows with any red code field, the count the step tab shows): missing codes, codes another card holds and broken rules counted apart, the platforms
 // named only for the rules. `isHeld` says whether a refused save (or the live check) named a row's code as another
 // card's; `isDuplicate` whether another row of the table holds the same code (variantCodeDuplicates).
 export function summarizeVariantCodeIssues(
@@ -121,31 +121,39 @@ export function summarizeVariantCodeIssues(
   let missingSkus = 0
   let ruleRows = 0
   let heldRows = 0
+  let issueRows = 0
   const platforms = new Set<string>()
   for (const row of rows) {
     const issues = issuesByKey.get(row.key) ?? []
     const barcodeEmpty = !row.barcode.trim()
     const skuEmpty = !row.sku.trim()
     const duplicateSku = !skuEmpty && isDuplicate(row.key, 'sku')
-    if (duplicateSku || (!barcodeEmpty && isDuplicate(row.key, 'barcode'))) duplicateRows++
-    if (duplicateSku) duplicateSkuRows++
-    if ((!barcodeEmpty && isHeld('barcode', row.barcode)) || (!skuEmpty && isHeld('sku', row.sku))) heldRows++
-    if (barcodeEmpty && issues.some(issue => issue.field === 'barcode')) missingBarcodes++
-    if (skuEmpty) missingSkus++
+    const duplicate = duplicateSku || (!barcodeEmpty && isDuplicate(row.key, 'barcode'))
+    const held = (!barcodeEmpty && isHeld('barcode', row.barcode)) || (!skuEmpty && isHeld('sku', row.sku))
+    const barcodeMissing = barcodeEmpty && issues.some(issue => issue.field === 'barcode')
     const broken = issues.filter(issue => issue.field === 'barcode' ? !barcodeEmpty : !skuEmpty)
+    if (duplicate) duplicateRows++
+    if (duplicateSku) duplicateSkuRows++
+    if (held) heldRows++
+    if (barcodeMissing) missingBarcodes++
+    if (skuEmpty) missingSkus++
+    if (duplicate || held || barcodeMissing || skuEmpty || broken.length) issueRows++
     if (broken.length) {
       ruleRows++
       for (const issue of broken) platforms.add(platformCodeNames[issue.platformCode] ?? issue.platformCode)
     }
   }
+  // The same rows missing both codes (a table just made) read as one sentence, "Tüm varyantlarda" when it is every row of several.
+  const bothMissing = missingBarcodes > 0 && missingBarcodes === missingSkus
+  const missingRows = bothMissing && rows.length > 1 && missingBarcodes === rows.length ? 'Tüm varyantlarda' : `${missingBarcodes.toLocaleString('tr-TR')} varyantta`
   const parts = [
-    missingBarcodes ? `${missingBarcodes.toLocaleString('tr-TR')} varyantta barkod eksik` : '',
-    missingSkus ? `${missingSkus.toLocaleString('tr-TR')} varyantta stok kodu eksik` : '',
+    bothMissing ? `${missingRows} barkod ve stok kodu eksik` : missingBarcodes ? `${missingBarcodes.toLocaleString('tr-TR')} varyantta barkod eksik` : '',
+    bothMissing ? '' : missingSkus ? `${missingSkus.toLocaleString('tr-TR')} varyantta stok kodu eksik` : '',
     duplicateRows ? `${duplicateRows.toLocaleString('tr-TR')} varyantta yinelenen barkod/stok kodu` : '',
     heldRows ? `${heldRows.toLocaleString('tr-TR')} varyantın kodu başka üründe kullanılıyor` : '',
     ruleRows ? `${ruleRows.toLocaleString('tr-TR')} varyantın kodu platform kurallarına uymuyor` : '',
   ].filter(Boolean)
-  return parts.length ? { missingBarcodes, missingSkus, ruleRows, heldRows, duplicateRows, duplicateSkuRows, rulePlatforms: [...platforms], title: parts.join(' · ') } : null
+  return parts.length ? { missingBarcodes, missingSkus, ruleRows, heldRows, duplicateRows, duplicateSkuRows, issueRows, rulePlatforms: [...platforms], title: parts.join(', ') } : null
 }
 
 // "Hepsiburada: barkod en fazla 40 karakter; yalnız harf, rakam, nokta, tire, alt çizgi · Trendyol: …" for a field's issues.

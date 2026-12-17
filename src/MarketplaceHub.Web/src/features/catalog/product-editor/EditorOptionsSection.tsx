@@ -10,7 +10,7 @@ import { AttributeTextValueInput } from './AttributeTextValueInput'
 import type { EditorContext } from './editor-context'
 
 export function EditorOptionsSection({ editor }: { editor: EditorContext }) {
-  const { form, attributeSelections, attributeTextValues, setAttributeTextValues, variantAttributeIds, automaticBarcodeGeneration, setAutomaticBarcodeGeneration, attributeValueQueries, setAttributeValueQueries, expandedOptionGroupIds, setExpandedOptionGroupIds, editorHydrating, requirements, allRequirements, visibleOptionRequirements, canAddVariantCombinations, toggleAttributeValue, addingOptionValueFor, addOptionValue, generateVariants } = editor
+  const { form, attributeSelections, attributeTextValues, setAttributeTextValues, variantAttributeIds, automaticBarcodeSelected, automaticBarcodeGeneration, setAutomaticBarcodeGeneration, attributeValueQueries, setAttributeValueQueries, expandedOptionGroupIds, setExpandedOptionGroupIds, editorHydrating, requirements, allRequirements, visibleOptionRequirements, canAddVariantCombinations, toggleAttributeValue, addingOptionValueFor, addOptionValue, generateVariants } = editor
   return <>
       <section className="panel product-step-card product-options-card">
         <div className="editor-section-title product-options-header">
@@ -81,8 +81,9 @@ export function EditorOptionsSection({ editor }: { editor: EditorContext }) {
         <div className="attribute-variant-action">
           <div>
              <strong>Varyantları Oluştur</strong>
-             <small>{variantAttributeIds.length ? `${variantAttributeIds.map(id => allRequirements.find(item => item.attributeId === id)?.attribute.name).filter(Boolean).join(' × ')} · ${variantAttributeIds.reduce((total, id) => total * Math.max(1, attributeSelections[id]?.length ?? 0), 1)} kombinasyon` : 'Önce seçenek grubunu ve değerlerini işaretleyin.'}</small>
-             <label className="variant-auto-barcode-toggle"><input type="checkbox" checked={automaticBarcodeGeneration} onChange={event => setAutomaticBarcodeGeneration(event.target.checked)} /><span><strong>Barkodları Otomatik Oluştur</strong></span></label>
+             <small>{variantAttributeIds.length ? `${variantAttributeIds.map(id => allRequirements.find(item => item.attributeId === id)?.attribute.name).filter(Boolean).join(' × ')}, ${variantAttributeIds.reduce((total, id) => total * Math.max(1, attributeSelections[id]?.length ?? 0), 1)} kombinasyon` : 'Önce seçenek grubunu ve değerlerini işaretleyin.'}</small>
+             <label className="variant-auto-barcode-toggle"><input type="checkbox" checked={automaticBarcodeSelected} onChange={event => setAutomaticBarcodeGeneration(event.target.checked)} /><span><strong>Barkodları Otomatik Oluştur</strong></span></label>
+             {automaticBarcodeSelected && !automaticBarcodeGeneration && <small className="variant-auto-barcode-hint">Model kodu girilince barkod ve stok kodları oluşturulur.</small>}
           </div>
           <div className="attribute-variant-actions">
             <button type="button" onClick={() => generateVariants()} disabled={!canAddVariantCombinations}>{canAddVariantCombinations ? 'Ürünleri Ekle' : 'Seçenekler Güncel'}</button>
