@@ -24,7 +24,6 @@ public sealed partial class MarketplaceJobProcessor
     private OrderReadRunHandler OrderReadHandler => orderReadHandler ??= new(ServicesFor);
 
     private ReturnReadRunHandler? returnReadHandler;
-
     private ReturnReadRunHandler ReturnReadHandler => returnReadHandler ??= new(ServicesFor);
 
     // ISLEYICI-9 stage 5 step 1: the invoice checks, the cargo-info check, the listing verification and the connection tests.
@@ -123,7 +122,8 @@ public sealed partial class MarketplaceJobProcessor
         ([MarketplaceJobTypes.PazaramaFinanceSync], Class<Jobs.Handlers.PazaramaFinanceSyncJobHandler>()),
         ([MarketplaceJobTypes.N11SettlementSync], Class<Jobs.Handlers.N11SettlementSyncJobHandler>()),
         ([MarketplaceJobTypes.HepsiburadaFinanceSync], Class<Jobs.Handlers.HepsiburadaFinanceSyncJobHandler>()),
-        ([MarketplaceJobTypes.ConnectionFullReset], Class<Jobs.Handlers.ConnectionFullResetJobHandler>()), ([MarketplaceJobTypes.ReturnBulkAction], Class<Jobs.Handlers.ReturnBulkActionJobHandler>()),
+        ([MarketplaceJobTypes.ConnectionFullReset], Class<Jobs.Handlers.ConnectionFullResetJobHandler>()),
+        ([MarketplaceJobTypes.ReturnBulkAction], Class<Jobs.Handlers.ReturnBulkActionJobHandler>()),
         ([.. ProductJobRunHandler.Types], Direct(p => p.ProductJobHandler)),
         ([.. PriceStockRunHandler.Types], Direct(p => p.PriceStockHandler)),
         ([.. LabelJobRunHandler.Types], Direct(p => p.LabelJobHandler)),
