@@ -5,7 +5,7 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// AppDbContext.GuardAppendOnlyAudit, rule by rule: which tracked state of which append-only or immutable row is refused, with
+// AppendOnlyRows.Check (the AppendOnlyGuard step), rule by rule: which tracked state of which append-only or immutable row is refused, with
 // which message, and which message wins when one save breaks several rules (the order of the rules). Written against the guard as
 // it stood before its single-pass rewrite (17 Dec 2026) and kept as the proof that the rewrite refuses exactly what it refused.
 // The context has no database: the guard runs before anything is sent.
@@ -81,9 +81,9 @@ public sealed class AppendOnlyGuardTests
         Track(db, type, state);
         var expected = Expected(type, state);
         if (expected is null)
-            db.GuardAppendOnlyAudit();
+            AppendOnlyRows.Check(db.ChangeTracker);
         else
-            Assert.Equal(expected, Assert.Throws<InvalidOperationException>(db.GuardAppendOnlyAudit).Message);
+            Assert.Equal(expected, Assert.Throws<InvalidOperationException>(() => AppendOnlyRows.Check(db.ChangeTracker)).Message);
     }
 
     [Fact]
@@ -100,9 +100,9 @@ public sealed class AppendOnlyGuardTests
     {
         using var db = ModelOnlyContext();
         var entry = (ProductChangeEntry)Track(db, typeof(ProductChangeEntry), EntityState.Deleted);
-        db.GuardAppendOnlyAudit();
+        AppendOnlyRows.Check(db.ChangeTracker);
         db.Entry(entry).State = EntityState.Modified;
-        Assert.Equal("Product change entries are append-only.", Assert.Throws<InvalidOperationException>(db.GuardAppendOnlyAudit).Message);
+        Assert.Equal("Product change entries are append-only.", Assert.Throws<InvalidOperationException>(() => AppendOnlyRows.Check(db.ChangeTracker)).Message);
     }
 
     [Fact]
@@ -112,18 +112,18 @@ public sealed class AppendOnlyGuardTests
         var started = (InvoiceSubmissionAttempt)Track(db, typeof(InvoiceSubmissionAttempt), EntityState.Unchanged, "STARTED");
         started.Outcome = "SUCCEEDED";
         // The guard finds the change itself (the tracker is not told).
-        db.GuardAppendOnlyAudit();
+        AppendOnlyRows.Check(db.ChangeTracker);
         Assert.Equal(EntityState.Modified, db.Entry(started).State);
 
         using var done = ModelOnlyContext();
         var finished = (InvoiceSubmissionAttempt)Track(done, typeof(InvoiceSubmissionAttempt), EntityState.Unchanged, "SUCCEEDED");
         finished.Outcome = "FAILED";
-        Assert.Equal("Invoice submission attempts are append-only.", Assert.Throws<InvalidOperationException>(done.GuardAppendOnlyAudit).Message);
+        Assert.Equal("Invoice submission attempts are append-only.", Assert.Throws<InvalidOperationException>(() => AppendOnlyRows.Check(done.ChangeTracker)).Message);
 
         // A started attempt is never deleted.
         using var deleted = ModelOnlyContext();
         Track(deleted, typeof(InvoiceSubmissionAttempt), EntityState.Deleted, "STARTED");
-        Assert.Equal("Invoice submission attempts are append-only.", Assert.Throws<InvalidOperationException>(deleted.GuardAppendOnlyAudit).Message);
+        Assert.Equal("Invoice submission attempts are append-only.", Assert.Throws<InvalidOperationException>(() => AppendOnlyRows.Check(deleted.ChangeTracker)).Message);
     }
 
     [Fact]
@@ -132,11 +132,11 @@ public sealed class AppendOnlyGuardTests
         using var db = ModelOnlyContext();
         var document = (InvoiceDocument)Track(db, typeof(InvoiceDocument), EntityState.Unchanged);
         document.PermanentUrl = "https://documents.example.test/fetched.pdf";
-        db.GuardAppendOnlyAudit();
+        AppendOnlyRows.Check(db.ChangeTracker);
         Assert.Equal(EntityState.Modified, db.Entry(document).State);
 
         document.Sha256 = "DDEEFF";
-        Assert.Equal("Invoice documents are immutable.", Assert.Throws<InvalidOperationException>(db.GuardAppendOnlyAudit).Message);
+        Assert.Equal("Invoice documents are immutable.", Assert.Throws<InvalidOperationException>(() => AppendOnlyRows.Check(db.ChangeTracker)).Message);
     }
 
     // first: the rule whose message must win. Every rule from it to the last is broken, the rows tracked last rule first, so the
@@ -160,7 +160,7 @@ public sealed class AppendOnlyGuardTests
             Track(db, Rules[rule].Type, EntityState.Unchanged);
             Track(db, Rules[rule].Type, EntityState.Modified);
         }
-        Assert.Equal(Rules[first].Message, Assert.Throws<InvalidOperationException>(db.GuardAppendOnlyAudit).Message);
+        Assert.Equal(Rules[first].Message, Assert.Throws<InvalidOperationException>(() => AppendOnlyRows.Check(db.ChangeTracker)).Message);
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public sealed class AppendOnlyGuardTests
         Track(db, typeof(Order), EntityState.Modified);
         Track(db, typeof(Product), EntityState.Deleted);
         Track(db, typeof(IntegrationJob), EntityState.Modified);
-        db.GuardAppendOnlyAudit();
+        AppendOnlyRows.Check(db.ChangeTracker);
     }
 
     // The cost (17 Dec 2026): the guard ran one Entries<T>() per rule, and each ran a change detection over every tracked row
@@ -185,13 +185,13 @@ public sealed class AppendOnlyGuardTests
         Track(db, typeof(Order), EntityState.Modified);
         var detections = 0;
         db.ChangeTracker.DetectingAllChanges += (_, _) => detections++;
-        db.GuardAppendOnlyAudit();
+        AppendOnlyRows.Check(db.ChangeTracker);
         Assert.Equal(1, detections);
 
         // A refused save as well: the pass ends before it throws.
         Track(db, typeof(MarketplaceInvoiceReferenceHistory), EntityState.Deleted);
         detections = 0;
-        Assert.Throws<InvalidOperationException>(db.GuardAppendOnlyAudit);
+        Assert.Throws<InvalidOperationException>(() => AppendOnlyRows.Check(db.ChangeTracker));
         Assert.Equal(1, detections);
     }
 

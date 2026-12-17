@@ -89,7 +89,7 @@ internal static class SaveHooks
         new(ChangeDetection, SaveHookPhase.BeforeSave, "ChangeTracker.DetectChanges", [], "Every save whose context detects changes by itself (AutoDetectChangesEnabled, the default)",
             "The tracker compares every tracked row with its snapshot once; AppendOnlyGuard and the three checks then run with automatic detection off " +
             "(switched back after them, also when one throws), so they read this result instead of scanning the rows again; nothing is changed"),
-        new(AppendOnlyGuard, SaveHookPhase.BeforeSave, "AppDbContext.GuardAppendOnlyAudit",
+        new(AppendOnlyGuard, SaveHookPhase.BeforeSave, "AppendOnlyRows.Check",
             [typeof(AuditLog), typeof(OrderStatusHistory), typeof(ProductChangeEntry), typeof(InvoiceLine), typeof(InvoicePartySnapshot), typeof(InvoiceDocument),
                 typeof(InvoiceSubmissionAttempt), typeof(MarketplaceDelivery), typeof(MarketplaceInvoiceReferenceHistory)], Always,
             "Throws InvalidOperationException when one of these append-only or immutable rows is changed or deleted (no row is written, and no step below has run: " +
