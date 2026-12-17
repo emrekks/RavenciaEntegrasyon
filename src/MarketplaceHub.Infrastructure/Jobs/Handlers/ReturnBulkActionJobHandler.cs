@@ -1,3 +1,4 @@
+using System.Data;
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
@@ -44,9 +45,11 @@ public sealed class ReturnBulkActionJobHandler(IServiceScopeFactory scopes, Time
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var item = await db.Set<BackgroundRunItem>().SingleAsync(x => x.TenantId == request.TenantId && x.Id == itemId, cancellationToken);
-            if (answer.Changed)
-                return await ApplyAsync(db, item, new(ReturnBulkStep.Failed, ReturnBulkActionPolicy.ChangedSinceReviewCode, ReturnBulkActionPolicy.ChangedSinceReviewMessage), null, cancellationToken);
             var verdict = await BackgroundRuns.VerdictAsync(db, item, timeProvider.GetUtcNow(), cancellationToken);
+            // S-b: what the decision rows say comes first; only with none of them is the claim's change or removal the outcome.
+            if (verdict.Step == ReturnBulkStep.Send && (answer.Changed || answer.Gone))
+                return await ApplyAsync(db, item, answer.Gone ? BackgroundRuns.ClaimGone
+                    : new(ReturnBulkStep.Failed, ReturnBulkActionPolicy.ChangedSinceReviewCode, ReturnBulkActionPolicy.ChangedSinceReviewMessage), null, cancellationToken);
             // No decision row: the instant decision refused before it reserved anything, so nothing left the panel.
             if (verdict.Step == ReturnBulkStep.Send)
             {
@@ -60,10 +63,11 @@ public sealed class ReturnBulkActionJobHandler(IServiceScopeFactory scopes, Time
         }
     }
 
-    private sealed record SendAnswer(ServiceError? Error, bool Changed);
+    private sealed record SendAnswer(ServiceError? Error, bool Changed, bool Gone = false);
 
-    // The send, in scopes of its own: the snapshot is compared and the version read right before the call. A version that
-    // moved between the read and the call (a claim read saved meanwhile) is read once more.
+    // The send, in scopes of its own. Z-1: the snapshot is compared and the version read in ONE repeatable-read transaction
+    // right before the call, so the version sent belongs to the claim the snapshot saw; a claim read saved after it makes the
+    // instant decision answer CONCURRENCY_CONFLICT, and both are read once more.
     private async Task<SendAnswer> SendAsync(JobRequest request, Guid itemId, CancellationToken cancellationToken)
     {
         ServiceError? error = null;
@@ -73,9 +77,17 @@ public sealed class ReturnBulkActionJobHandler(IServiceScopeFactory scopes, Time
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var item = await db.Set<BackgroundRunItem>().AsNoTracking().SingleAsync(x => x.TenantId == request.TenantId && x.Id == itemId, cancellationToken);
             var actor = await db.Set<BackgroundRun>().AsNoTracking().Where(x => x.TenantId == request.TenantId && x.Id == item.RunId).Select(x => x.ActorUserId).SingleAsync(cancellationToken);
-            var snapshot = await BackgroundRuns.ReturnSnapshotAsync(db, request.TenantId, item.SubjectId, cancellationToken);
+            string? snapshot;
+            long version = 0;
+            await using (var read = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken))
+            {
+                snapshot = await BackgroundRuns.ReturnSnapshotAsync(db, request.TenantId, item.SubjectId, cancellationToken);
+                if (snapshot is not null)
+                    version = await db.ReturnClaims.AsNoTracking().Where(x => x.TenantId == request.TenantId && x.Id == item.SubjectId).Select(x => x.Version).SingleAsync(cancellationToken);
+                await read.CommitAsync(cancellationToken);
+            }
+            if (snapshot is null) return new(null, false, Gone: true);
             if (snapshot != item.SnapshotJson) return new(null, Changed: true);
-            var version = await db.ReturnClaims.AsNoTracking().Where(x => x.TenantId == request.TenantId && x.Id == item.SubjectId).Select(x => x.Version).SingleAsync(cancellationToken);
             var command = JsonSerializer.Deserialize<ReturnDecisionCommand>(item.CommandJson, Json)!;
             var sales = scope.ServiceProvider.GetRequiredService<IMarketplaceSalesService>();
             var answer = await sales.ProcessReturnActionInstantAsync(request.TenantId, actor, item.SubjectId, version, command,

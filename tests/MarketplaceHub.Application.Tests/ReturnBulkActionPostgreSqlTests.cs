@@ -16,40 +16,59 @@ public sealed class ReturnBulkActionPostgreSqlTests(PostgreSqlTenantIsolationFix
 {
     private static readonly ReturnDecisionCommand Approve = new("APPROVE", null, null, [], StockLines: null);
 
+    // The equivalence the design promised (S-d): on Trendyol (approval with stock, rejection), Hepsiburada (refund, exchange)
+    // and N11, the job sends the marketplace exactly what the instant decision sends, and stock and the decision end alike.
     [PostgreSqlFact]
-    public async Task The_job_sends_exactly_what_the_instant_decision_sends_and_the_run_ends_with_one_notice()
+    public Task A_Trendyol_approval_with_stock_is_sent_as_the_instant_decision_sends_it() =>
+        AssertSameAsInstantAsync("rb-ty", "TRENDYOL", null, seed => Approve with { StockLines = [new(seed.LineIds[1], 1m)] }, "1 iade onaylandı. Stok 1 adet artırıldı.");
+
+    [PostgreSqlFact]
+    public Task A_Trendyol_rejection_is_sent_as_the_instant_decision_sends_it() =>
+        AssertSameAsInstantAsync("rb-tyrej", "TRENDYOL", null, _ => new("REJECT", "R1", "Ürün kullanılmış geldi", []), "1 iade reddedildi.");
+
+    [PostgreSqlFact]
+    public Task A_Hepsiburada_refund_is_sent_as_the_instant_decision_sends_it() =>
+        AssertSameAsInstantAsync("rb-hbref", "HEPSIBURADA", null, _ => Approve with { FinalizedWith = "Refund" }, "1 iade onaylandı.");
+
+    [PostgreSqlFact]
+    public Task A_Hepsiburada_exchange_is_sent_as_the_instant_decision_sends_it() =>
+        AssertSameAsInstantAsync("rb-hbchg", "HEPSIBURADA", ReturnCustomerRequestPolicy.Change, _ => Approve with { FinalizedWith = "Change" }, "1 iade onaylandı.");
+
+    [PostgreSqlFact]
+    public Task An_N11_approval_is_sent_as_the_instant_decision_sends_it() =>
+        AssertSameAsInstantAsync("rb-n11", "N11", null, _ => Approve, "1 iade onaylandı.");
+
+    private async Task AssertSameAsInstantAsync(string code, string platform, string? customerRequest, Func<Seed, ReturnDecisionCommand> command, string message)
     {
-        var instant = await SeedAsync("rb-inst");
-        var bulk = await SeedAsync("rb-bulk");
+        var instant = await SeedAsync($"{code}-i", platform, customerRequest);
+        var bulk = await SeedAsync($"{code}-b", platform, customerRequest);
         var instantPort = new Port(instant.ExternalLineIds);
         var bulkPort = new Port(bulk.ExternalLineIds);
         try
         {
-            var instantCommand = Approve with { StockLines = [new(instant.LineIds[1], 1m)] };
             await using (var db = fixture.CreateContext())
                 Assert.Null((await Sales(db, instantPort).ProcessReturnActionInstantAsync(instant.TenantId, Guid.NewGuid(), instant.ClaimId, await VersionAsync(instant.ClaimId),
-                    instantCommand, "rb-inst:approve", "rb-inst", CancellationToken.None)).Error);
+                    command(instant), $"{code}:instant", code, CancellationToken.None)).Error);
 
-            var started = await StartAsync(bulk, Approve with { StockLines = [new(bulk.LineIds[1], 1m)] });
+            var started = await StartAsync(bulk, command(bulk));
             var queued = Assert.Single(started.Queued);
             Assert.Equal(JobExecutionResult.Success(), await RunJobAsync(bulk, bulkPort, queued.JobId));
 
             var sent = Assert.Single(bulkPort.Commands);
             var expected = Assert.Single(instantPort.Commands);
-            Assert.Equal((expected.ExternalClaimId, expected.Action, expected.ReasonCode, expected.Explanation, expected.FinalizedWith, expected.ReturnShipment),
-                (sent.ExternalClaimId, sent.Action, sent.ReasonCode, sent.Explanation, sent.FinalizedWith, sent.ReturnShipment));
+            Assert.Equal((expected.ExternalClaimId, expected.Action, expected.ReasonCode, expected.Explanation, expected.FinalizedWith, expected.ReturnShipment, expected.EvidenceFiles.Count),
+                (sent.ExternalClaimId, sent.Action, sent.ReasonCode, sent.Explanation, sent.FinalizedWith, sent.ReturnShipment, sent.EvidenceFiles.Count));
             // The same lines (the instant decision orders them by the panel's own line ids, which differ between the two seeds).
             Assert.Equal(expected.ExternalLineItemIds.Order(StringComparer.Ordinal), sent.ExternalLineItemIds.Order(StringComparer.Ordinal));
             Assert.Equal(ReturnBulkActionPolicy.DecisionKey(queued.ItemId, 0), Assert.Single(bulkPort.Keys));
             await using var verify = fixture.CreateContext();
             Assert.Equal(await OnHandAsync(verify, instant), await OnHandAsync(verify, bulk));
-            var item = await verify.Set<BackgroundRunItem>().AsNoTracking().SingleAsync(x => x.Id == queued.ItemId);
-            Assert.Equal((BackgroundRunItemStatuses.Succeeded, (decimal?)1m), (item.Status, item.StockAdded));
-            var run = await verify.Set<BackgroundRun>().AsNoTracking().SingleAsync(x => x.Id == started.RunId);
-            Assert.Equal(BackgroundRunStatuses.Completed, run.Status);
+            var decisions = await verify.ReturnDecisions.AsNoTracking().Where(x => x.TenantId == instant.TenantId || x.TenantId == bulk.TenantId).Select(x => new { x.TenantId, x.Status, x.Action, x.ReasonCode }).ToListAsync();
+            Assert.Equal(decisions.Single(x => x.TenantId == instant.TenantId) with { TenantId = Guid.Empty }, decisions.Single(x => x.TenantId == bulk.TenantId) with { TenantId = Guid.Empty });
+            Assert.Equal(BackgroundRunItemStatuses.Succeeded, (await verify.Set<BackgroundRunItem>().AsNoTracking().SingleAsync(x => x.Id == queued.ItemId)).Status);
+            Assert.Equal(BackgroundRunStatuses.Completed, (await verify.Set<BackgroundRun>().AsNoTracking().SingleAsync(x => x.Id == started.RunId)).Status);
             var notice = await verify.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == bulk.TenantId);
-            Assert.Equal((BackgroundRunPolicy.NoticeKey(run.Id), PanelNotificationSeverities.Success, "Toplu İade Kabulü Tamamlandı", "1 iade onaylandı. Stok 1 adet artırıldı.", (Guid?)null),
-                (notice.ClientKey, notice.Severity, notice.Title, notice.Message, notice.UserId));
+            Assert.Equal((BackgroundRunPolicy.NoticeKey(started.RunId!.Value), PanelNotificationSeverities.Success, message, (Guid?)null), (notice.ClientKey, notice.Severity, notice.Message, notice.UserId));
         }
         finally
         {
@@ -284,6 +303,192 @@ public sealed class ReturnBulkActionPostgreSqlTests(PostgreSqlTenantIsolationFix
         }
     }
 
+    // Z1/Z3: an outcome still being checked after 30 minutes ends the run as unknown; when the effect check settles it later,
+    // the sweep tells the new outcome in the same notice (no second one).
+    [PostgreSqlFact]
+    public async Task An_unknown_outcome_settled_later_updates_the_one_notice()
+    {
+        var seed = await SeedAsync("rb-unk");
+        try
+        {
+            var started = await StartAsync(seed, Approve);
+            var queued = Assert.Single(started.Queued);
+            var key = ReturnBulkActionPolicy.DecisionKey(queued.ItemId, 0);
+            await using (var db = fixture.CreateContext())
+            {
+                db.ReturnDecisions.Add(new ReturnDecision { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ClaimId = seed.ClaimId, Action = "APPROVE", IdempotencyKey = key,
+                    Status = "MANUAL_REVIEW", ErrorCode = "EXTERNAL_EFFECT_VERIFYING", ActorUserId = Guid.NewGuid(), CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-40) });
+                await db.SaveChangesAsync();
+            }
+            var port = new Port(seed.ExternalLineIds);
+            Assert.Equal(JobExecutionResult.Success(), await RunJobAsync(seed, port, queued.JobId));
+            Assert.Empty(port.Commands);
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.Equal(BackgroundRunItemStatuses.Unknown, (await db.Set<BackgroundRunItem>().AsNoTracking().SingleAsync(x => x.Id == queued.ItemId)).Status);
+                var first = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId);
+                Assert.Equal((PanelNotificationSeverities.Warning, "1 iadenin sonucu doğrulanıyor."), (first.Severity, first.Message));
+                await db.ReturnDecisions.Where(x => x.IdempotencyKey == key).ExecuteUpdateAsync(x => x.SetProperty(d => d.Status, "SUCCEEDED").SetProperty(d => d.ErrorCode, (string?)null));
+            }
+            await using (var db = fixture.CreateContext())
+                await BackgroundRunSweep.SweepAsync(db, TimeProvider.System, CancellationToken.None);
+            await using var verify = fixture.CreateContext();
+            var item = await verify.Set<BackgroundRunItem>().AsNoTracking().SingleAsync(x => x.Id == queued.ItemId);
+            Assert.Equal(BackgroundRunItemStatuses.Succeeded, item.Status);
+            Assert.NotNull(item.CheckedAt);
+            var notice = await verify.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId);
+            Assert.Equal((PanelNotificationSeverities.Success, "1 iade onaylandı."), (notice.Severity, notice.Message));
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
+    // Z11: a job is loaded by its own tenant and the item's id; another tenant's item is never touched.
+    [PostgreSqlFact]
+    public async Task A_job_never_works_on_another_tenants_item()
+    {
+        var owner = await SeedAsync("rb-own");
+        var other = await SeedAsync("rb-oth");
+        var port = new Port(owner.ExternalLineIds);
+        try
+        {
+            var queued = Assert.Single((await StartAsync(owner, Approve)).Queued);
+            string payload;
+            await using (var db = fixture.CreateContext())
+                payload = await db.IntegrationJobs.AsNoTracking().Where(x => x.Id == queued.JobId).Select(x => x.PayloadJson).SingleAsync();
+            var services = new ServiceCollection();
+            services.AddScoped(_ => fixture.CreateContext());
+            services.AddScoped<IMarketplaceSalesService>(provider => Sales(provider.GetRequiredService<AppDbContext>(), port));
+            await using var provider = services.BuildServiceProvider();
+            var outcome = await new ReturnBulkActionJobHandler(provider.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System)
+                .HandleAsync(new JobRequest(other.TenantId, other.ConnectionId, MarketplaceJobTypes.ReturnBulkAction, payload, "rb-oth", queued.JobId), CancellationToken.None);
+            Assert.Equal("RETURN_BULK_ITEM_GONE", outcome.Result.ErrorCode);
+            Assert.Empty(port.Commands);
+            await using var verify = fixture.CreateContext();
+            Assert.Equal(BackgroundRunItemStatuses.Queued, (await verify.Set<BackgroundRunItem>().AsNoTracking().SingleAsync(x => x.Id == queued.ItemId)).Status);
+        }
+        finally
+        {
+            await CleanupAsync(owner.TenantId);
+            await CleanupAsync(other.TenantId);
+        }
+    }
+
+    // Two jobs closing the last two items at once: the run row is locked, so exactly one writes the notice.
+    [PostgreSqlFact]
+    public async Task Two_items_closing_at_once_end_the_run_with_one_notice()
+    {
+        var seed = await SeedAsync("rb-race");
+        try
+        {
+            var run = await RunWithItemsAsync(seed, BackgroundRunStatuses.Running, DateTimeOffset.UtcNow, BackgroundRunItemStatuses.Succeeded, BackgroundRunItemStatuses.Failed);
+            var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ =>
+            {
+                await using var db = fixture.CreateContext();
+                return await BackgroundRuns.TryCompleteAsync(db, seed.TenantId, run, DateTimeOffset.UtcNow, CancellationToken.None);
+            }));
+            Assert.Single(results, done => done);
+            await using var verify = fixture.CreateContext();
+            Assert.Equal(1, await verify.PanelNotifications.CountAsync(x => x.TenantId == seed.TenantId));
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
+    // Z11: a finished run goes with its items after 30 days; a running one never, however old.
+    [PostgreSqlFact]
+    public async Task Retention_removes_old_finished_runs_with_their_items_and_never_a_running_one()
+    {
+        var seed = await SeedAsync("rb-ret");
+        try
+        {
+            var old = DateTimeOffset.UtcNow.AddDays(-31);
+            var finished = await RunWithItemsAsync(seed, BackgroundRunStatuses.Completed, old, BackgroundRunItemStatuses.Succeeded);
+            var running = await RunWithItemsAsync(seed, BackgroundRunStatuses.Running, old.AddDays(-9), BackgroundRunItemStatuses.Running);
+            await using (var db = fixture.CreateContext())
+                await db.IntegrationJobs.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await using (var db = fixture.CreateContext())
+                await BackgroundRunSweep.SweepAsync(db, TimeProvider.System, CancellationToken.None);
+            await using var verify = fixture.CreateContext();
+            Assert.False(await verify.Set<BackgroundRun>().AnyAsync(x => x.Id == finished));
+            Assert.False(await verify.Set<BackgroundRunItem>().AnyAsync(x => x.RunId == finished));
+            Assert.True(await verify.Set<BackgroundRun>().AnyAsync(x => x.Id == running));
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
+    // M4: a return whose claim and decisions were deleted (a reset) is told as unknown, never as "not sent".
+    [PostgreSqlFact]
+    public async Task A_return_deleted_before_its_job_ran_is_told_as_unknown()
+    {
+        var seed = await SeedAsync("rb-del");
+        var port = new Port(seed.ExternalLineIds);
+        try
+        {
+            var queued = Assert.Single((await StartAsync(seed, Approve)).Queued);
+            await using (var db = fixture.CreateContext())
+            {
+                await db.ReturnLines.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+                await db.ReturnClaims.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            }
+            Assert.Equal(JobExecutionResult.Success(), await RunJobAsync(seed, port, queued.JobId));
+            Assert.Empty(port.Commands);
+            await using var verify = fixture.CreateContext();
+            var item = await verify.Set<BackgroundRunItem>().AsNoTracking().SingleAsync(x => x.Id == queued.ItemId);
+            Assert.Equal((BackgroundRunItemStatuses.Unknown, "RETURN_CLAIM_DELETED", "İade kaydı silindi; kararın sonucu bilinmiyor."), (item.Status, item.ErrorCode, item.Message));
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
+    // S-a: what the instant decision would refuse is refused before anything is queued: a Hepsiburada approval without its
+    // refund or exchange choice, and an N11 rejection (the bulk window carries no return shipment).
+    [PostgreSqlFact]
+    public async Task What_the_instant_decision_would_refuse_is_never_queued()
+    {
+        var hepsiburada = await SeedAsync("rb-hbno", "HEPSIBURADA");
+        var n11 = await SeedAsync("rb-n11rej", "N11");
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var service = new ReturnBulkActionService(db, TimeProvider.System);
+            var approval = await service.StartAsync(hepsiburada.TenantId, Guid.NewGuid(), new("APPROVE", [new(hepsiburada.ClaimId, await VersionAsync(hepsiburada.ClaimId), "#hb", Approve)]), "rb", CancellationToken.None);
+            Assert.Equal("FINALIZED_WITH_REQUIRED", Assert.Single(approval.Value!.Refused).Code);
+            var reject = new ReturnDecisionCommand("REJECT", "R1", "Kullanılmış", []);
+            var rejection = await service.StartAsync(n11.TenantId, Guid.NewGuid(), new("REJECT", [new(n11.ClaimId, await VersionAsync(n11.ClaimId), "#n11", reject)]), "rb", CancellationToken.None);
+            Assert.Equal("N11_RETURN_SHIPMENT_REQUIRED", Assert.Single(rejection.Value!.Refused).Code);
+            Assert.False(await db.Set<BackgroundRun>().AnyAsync(x => x.TenantId == hepsiburada.TenantId || x.TenantId == n11.TenantId));
+        }
+        finally
+        {
+            await CleanupAsync(hepsiburada.TenantId);
+            await CleanupAsync(n11.TenantId);
+        }
+    }
+
+    // A run of the seed's tenant with one item per status (their subjects are new ids), as the sweep and the end find them.
+    private async Task<Guid> RunWithItemsAsync(Seed seed, string status, DateTimeOffset at, params string[] itemStatuses)
+    {
+        await using var db = fixture.CreateContext();
+        var run = new BackgroundRun { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ActorUserId = Guid.NewGuid(), Kind = BackgroundRunKinds.ReturnBulkApprove, Title = "Toplu İade Kabulü",
+            Status = status, Total = itemStatuses.Length, CreatedAt = at, CompletedAt = status == BackgroundRunStatuses.Completed ? at : null };
+        db.Set<BackgroundRun>().Add(run);
+        foreach (var (itemStatus, index) in itemStatuses.Select((value, index) => (value, index)))
+            db.Set<BackgroundRunItem>().Add(new BackgroundRunItem { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, RunId = run.Id, SubjectType = ReturnBulkActionPolicy.SubjectType, SubjectId = Guid.NewGuid(),
+                Label = $"#{index}", CommandJson = "{}", SnapshotJson = "{}", Status = itemStatus, CreatedAt = at, CompletedAt = BackgroundRunItemStatuses.IsOpen(itemStatus) ? null : at });
+        await db.SaveChangesAsync();
+        return run.Id;
+    }
+
     private async Task<ReturnBulkActionResult> StartAsync(Seed seed, ReturnDecisionCommand command)
     {
         await using var db = fixture.CreateContext();
@@ -328,13 +533,13 @@ public sealed class ReturnBulkActionPostgreSqlTests(PostgreSqlTenantIsolationFix
     }
 
     // A Trendyol test store's claim with three waiting lines, each mapped to its own stock row.
-    private async Task<Seed> SeedAsync(string code)
+    private async Task<Seed> SeedAsync(string code, string platform = "TRENDYOL", string? customerRequest = null)
     {
         var now = DateTimeOffset.UtcNow;
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}"[..20], DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
-        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "STAGE", DisplayName = code, ExternalStoreId = $"s-{Guid.NewGuid():N}"[..12], Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{\"ExternalWritesEnabled\":true}" };
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = platform, Environment = "STAGE", DisplayName = code, ExternalStoreId = $"s-{Guid.NewGuid():N}"[..12], Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{\"ExternalWritesEnabled\":true}" };
         var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = $"{code}-order", OrderNumber = $"{code}-order", Currency = "TRY", GrossAmount = 300m, NetAmount = 300m, OrderedAt = now.AddDays(-5), LastRemoteModifiedAt = now.AddDays(-5), CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived();
-        var claim = new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, OrderId = order.Id, ExternalClaimId = "RB-CLAIM", Status = ReturnClaimStatus.ActionRequired, RawStatus = "WaitingInAction", LastRemoteModifiedAt = now.AddDays(-1), CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var claim = new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, OrderId = order.Id, ExternalClaimId = "RB-CLAIM", Status = ReturnClaimStatus.ActionRequired, RawStatus = "WaitingInAction", CustomerRequest = customerRequest, LastRemoteModifiedAt = now.AddDays(-1), CreatedAt = now, UpdatedAt = now, Version = 1 };
         var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "İade ürünü", Description = "", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
         var variants = new List<ProductVariant>(); var orderLines = new List<OrderLine>(); var returnLines = new List<ReturnLine>(); var items = new List<InventoryItem>();
         for (var index = 1; index <= 3; index++)
@@ -411,7 +616,7 @@ public sealed class ReturnBulkActionPostgreSqlTests(PostgreSqlTenantIsolationFix
                 externalLineIds.Select(id => new RemoteReturnLine(id, id.Replace("CI-", "OL-", StringComparison.Ordinal), 2m, RawStatus: statuses[id])).ToList(), "{}")));
 
         public Task<AdapterResult<IReadOnlyList<ReturnIssueReason>>> IssueReasonsAsync(AdapterContext context, CancellationToken cancellationToken) =>
-            Task.FromResult(AdapterResult<IReadOnlyList<ReturnIssueReason>>.Success([]));
+            Task.FromResult(AdapterResult<IReadOnlyList<ReturnIssueReason>>.Success([new("R1", "Kullanılmış ürün", false)]));
 
         public Task<AdapterResult<AdapterPageResult<RemoteReturnClaim>>> PollAsync(AdapterContext context, ReturnPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken) => throw new NotSupportedException();
     }

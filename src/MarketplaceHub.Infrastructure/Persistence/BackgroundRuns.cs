@@ -40,8 +40,14 @@ internal static class BackgroundRuns
         var decisions = rows.Select(x => new ReturnBulkAttemptDecision(AttemptOf(x.IdempotencyKey, prefix), x.Status, x.ErrorCode, x.CreatedAt)).ToList();
         var status = await db.ReturnClaims.AsNoTracking().Where(x => x.TenantId == item.TenantId && x.Id == item.SubjectId)
             .Select(x => (ReturnClaimStatus?)x.Status).SingleOrDefaultAsync(cancellationToken);
+        // M4: the claim and every decision row gone (a reset or a deleted connection took them): what was sent is not known
+        // any more, so it is never told as "not sent".
+        if (status is null && decisions.Count == 0) return ClaimGone;
         return ReturnBulkActionPolicy.Decide(decisions, item.Attempt, status is null or ReturnClaimStatus.Cancelled, now);
     }
+
+    public static readonly ReturnBulkVerdict ClaimGone = new(ReturnBulkStep.Unknown, "RETURN_CLAIM_DELETED", "İade kaydı silindi; kararın sonucu bilinmiyor.");
+    private const int PayloadReasonLength = 200;
 
     private static int AttemptOf(string key, string prefix) =>
         key.Length > prefix.Length + 1 && key[prefix.Length] == 'a' && int.TryParse(key.AsSpan(prefix.Length + 1), out var attempt) ? attempt : -1;
@@ -100,17 +106,27 @@ internal static class BackgroundRuns
         var approve = run.Kind == BackgroundRunKinds.ReturnBulkApprove;
         var ordered = items.OrderBy(x => x.CreatedAt).ThenBy(x => x.Label, StringComparer.Ordinal).ToList();
         var notice = BackgroundRunNoticeText.ForReturns(approve, ordered.Select(x => new BackgroundRunNoticeText.ItemOutcome(x.SubjectId, x.Label, x.Status, x.Message, x.StockAdded)).ToList());
-        var subjects = ordered.Take(BackgroundRunPolicy.NoticeNamedItems).Select(x => new
-        {
-            kind = "return",
-            id = x.SubjectId,
-            label = x.Label,
-            href = $"/returns/{x.SubjectId}",
-            result = x.Status == BackgroundRunItemStatuses.Succeeded ? "success" : x.Status == BackgroundRunItemStatuses.Failed ? "error" : "skipped",
-            reason = x.Status == BackgroundRunItemStatuses.Succeeded ? null : x.Message
-        }).ToList();
+        // Z-2: the bell keeps at most PanelNotificationPolicy.MaximumPayloadLength characters of a payload. The returns not done
+        // come first, each reason cut to PayloadReasonLength; returns are left out from the end until it fits (the message
+        // still counts them all).
+        var subjects = ordered.OrderBy(x => x.Status == BackgroundRunItemStatuses.Failed ? 0 : x.Status == BackgroundRunItemStatuses.Unknown ? 1 : 2)
+            .Take(BackgroundRunPolicy.NoticeNamedItems).Select(x => new
+            {
+                kind = "return",
+                id = x.SubjectId,
+                label = x.Label,
+                href = $"/returns/{x.SubjectId}",
+                result = x.Status == BackgroundRunItemStatuses.Succeeded ? "success" : x.Status == BackgroundRunItemStatuses.Failed ? "error" : "skipped",
+                reason = x.Status == BackgroundRunItemStatuses.Succeeded ? null : Clip(x.Message, PayloadReasonLength)
+            }).ToList();
         var platforms = items.Select(x => x.PlatformCode).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal).ToList();
-        var payload = JsonSerializer.Serialize(new { operation = approve ? "Toplu iade kabulü" : "Toplu iade reddi", runId = run.Id, items = subjects }, Json);
+        var operation = approve ? "Toplu iade kabulü" : "Toplu iade reddi";
+        var payload = JsonSerializer.Serialize(new { operation, runId = run.Id, items = subjects }, Json);
+        while (payload.Length > PanelNotificationPolicy.MaximumPayloadLength && subjects.Count > 0)
+        {
+            subjects.RemoveAt(subjects.Count - 1);
+            payload = JsonSerializer.Serialize(new { operation, runId = run.Id, items = subjects }, Json);
+        }
         run.ResultJson = JsonSerializer.Serialize(new { notice.Succeeded, notice.Failed, notice.Unknown, notice.StockAdded }, Json);
         var row = existing ?? new PanelNotification
         {
