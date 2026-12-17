@@ -87,6 +87,7 @@ public sealed class CategoryLeafNameMappingPostgreSqlTests(PostgreSqlTenantIsola
     public void ACategoryMappingSavedByAnotherImport_IsNamedInTheModelsFailure()
     {
         Assert.Contains("Kategori eşlemesi", CatalogImportService.ImportFailureReason(new Npgsql.PostgresException("dup", "ERROR", "ERROR", Npgsql.PostgresErrorCodes.UniqueViolation, tableName: "category_mappings")));
+        Assert.Contains("Pazaryeri alanı", CatalogImportService.ImportFailureReason(new Npgsql.PostgresException("dup", "ERROR", "ERROR", Npgsql.PostgresErrorCodes.UniqueViolation, tableName: "attribute_mappings")));
         Assert.Null(CatalogImportService.ImportFailureReason(new Npgsql.PostgresException("dup", "ERROR", "ERROR", Npgsql.PostgresErrorCodes.UniqueViolation, tableName: "products")));
         Assert.Null(CatalogImportService.ImportFailureReason(new InvalidOperationException("x")));
     }
