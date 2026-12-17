@@ -24,6 +24,7 @@ import {
 import { productRequiredGaps } from '../product-editor/product-required-gaps'
 import { withRequiredFields } from '../product-editor/publish-gap-issues'
 import { isFilledOnProduct } from '../missing-field/missing-fields'
+import { savedModelHasPicture } from '../variant-pictures'
 import type { Category, MarketplaceConnection, Product } from '../shared'
 import { bulkPublishChunks } from './bulk-publish-run'
 import { bulkPublishPlatformName, bulkPublishStatusBucket, productConnectionStatus } from './bulk-publish-status'
@@ -74,8 +75,11 @@ export type BulkProductReadiness = {
   valueLists?: PublicationAttributeIssues['valueLists']
   // The category attributes the missing field window can write on this record, from a list of values or typed.
   fillable?: FillableAttributes
+  // The record's model (every colour card: GET /products/{id} answers them all), its variants without a picture (variant-pictures.ts),
+  // and whether it holds any picture at all to assign from.
   variantCount?: number
   variantsWithoutMedia?: number
+  modelHasPicture?: boolean
 }
 export type BulkConnectionReadiness = { entries: BulkProductReadiness[]; blocked: BulkProductReadiness[]; readyCount: number; skippedCount: number }
 
@@ -109,6 +113,7 @@ export type CheckedRecord = {
   productChecks: PublicationProductCheck[]
   selectedAttributes: PublicationAttributeSelection[]
   variantsWithoutMedia: number
+  modelHasPicture: boolean
   fillable: FillableAttributes
   model: { key: string; code: string }
 }
@@ -146,6 +151,7 @@ export async function buildCheckedRecord(client: QueryClient, product: Product):
     productChecks: withRequiredFields(publicationProductChecks(draft, { items: requirements ?? [], isLoading: false, isError: Boolean(categoryId) && !requirements, isSuccess: Boolean(requirements) }), productRequiredGaps(product)),
     selectedAttributes: publicationAttributeSelectionsFor(draft, requirements ?? []),
     variantsWithoutMedia: draft.variantsWithoutMedia ?? 0,
+    modelHasPicture: savedModelHasPicture(product),
     fillable: fillableAttributes(requirements ?? [], draft.variantAttributeIds),
     model: modelOf(product, product.id)
   }
@@ -219,7 +225,8 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
     valueLists: mapping?.valueLists,
     fillable: record.fillable,
     variantCount: product.variants.length,
-    variantsWithoutMedia: record.variantsWithoutMedia
+    variantsWithoutMedia: record.variantsWithoutMedia,
+    modelHasPicture: record.modelHasPicture
   }
 }
 

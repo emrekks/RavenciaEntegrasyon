@@ -4,8 +4,9 @@ import { queryKeys } from '../../../../shared/api/query-keys'
 import type { MissingFieldOutcome } from '../../missing-field/missing-field-save'
 import type { BulkReadiness } from '../use-bulk-readiness'
 import { categoryGapsOf, gapKeys, recheckAfterSaves, saveChoices, waitingChoices, type GapChoice } from './save-choices'
-import { filledText, savedText } from './gap-texts'
-import type { CategoryGap, ProductFieldGap, PublishGaps, ValueGap } from './gap-types'
+import { filledText, imagesAssignedText, savedText } from './gap-texts'
+import { refusalNotes, type GapImageOutcome } from './gap-images'
+import type { CategoryGap, ProductFieldGap, PublishGaps, ValueGap, VariantImageGap } from './gap-types'
 
 export type GapWork = ReturnType<typeof useGapChoices>
 
@@ -21,6 +22,8 @@ export function useGapChoices(gaps: PublishGaps, readiness: Pick<BulkReadiness, 
   const [refusals, setRefusals] = useState<ReadonlyMap<string, string>>(new Map())
   // The models a "Doldur" could not write, with the reason, until they are written or leave the list.
   const [fieldRefusals, setFieldRefusals] = useState<ReadonlyMap<string, string>>(new Map())
+  // The variants a "Görsel Ata" could not write, by model row, with the reasons, until the next save of that row.
+  const [imageRefusals, setImageRefusals] = useState<ReadonlyMap<string, ReturnType<typeof refusalNotes>>>(new Map())
   // Saved and waiting for the check that takes the row off the list.
   const [saved, setSaved] = useState<ReadonlyMap<string, true>>(new Map())
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
@@ -68,6 +71,18 @@ export function useGapChoices(gaps: PublishGaps, readiness: Pick<BulkReadiness, 
     await recheckProducts([...ids])
   }, [byConnection, client, recheckProducts])
 
+  // After "Görsel Ata": the selected records of the model are read and checked again, on every store. The writes reached the family's
+  // colour cards, so every selected record of the model is read, not only the ones the row named.
+  const imagesAssigned = useCallback(async (gap: VariantImageGap, { written, failures }: GapImageOutcome) => {
+    setOutcome(imagesAssignedText(gap.model.code, written, failures.length))
+    setImageRefusals(current => failures.length ? withAll(current, [[gap.key, refusalNotes(failures)]]) : without(current, [gap.key]))
+    if (!written) return
+    const ids = new Set([...byConnection.values()].flatMap(({ entries }) => entries.filter(entry => entry.model.key === gap.model.key).map(entry => entry.productId)))
+    void client.invalidateQueries({ queryKey: queryKeys.products() })
+    await client.invalidateQueries({ queryKey: queryKeys.product(), refetchType: 'none' })
+    await recheckProducts([...ids])
+  }, [byConnection, client, recheckProducts])
+
   // Checks what the list still names, and only that: the products a product gap is about are read again, a store's own gaps by category.
   const recheckListed = useCallback(async (listed: PublishGaps) => {
     setOutcome('')
@@ -98,5 +113,5 @@ export function useGapChoices(gaps: PublishGaps, readiness: Pick<BulkReadiness, 
     return () => document.removeEventListener('visibilitychange', back)
   }, [recheckProducts])
 
-  return { choices, refusals, fieldRefusals, saved, progress, outcome, count: waiting.length, choose, discard, save, fieldFilled, recheckListed, productOpened }
+  return { choices, refusals, fieldRefusals, imageRefusals, saved, progress, outcome, count: waiting.length, choose, discard, save, fieldFilled, imagesAssigned, recheckListed, productOpened }
 }

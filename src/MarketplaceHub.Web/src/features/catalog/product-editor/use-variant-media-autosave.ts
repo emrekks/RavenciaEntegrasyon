@@ -1,9 +1,7 @@
 // Picture assignments saved on their own on the edit page (WEB-SAYFALAR-9): Kaydet awaits the running one.
 import { useEffect, useEffectEvent } from 'react'
-import { hubApi } from '../../../shared/api'
-import { newIdempotencyKey } from '../../../shared/idempotency'
 import { pinSizeChartLast } from './size-chart-order'
-import { variantMediaReconcileRequests, variantOwnerProductId } from '../variant-media-assignments'
+import { saveVariantMedia, variantMediaReconcileRequests } from '../variant-media-assignments'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { baselineWithSavedMedia } from './editor-reducer'
 import type { EditorProps } from './editor-types'
@@ -52,14 +50,7 @@ export function useVariantMediaAutoSave(c: EditorProps & EditorStateResult & Edi
     mediaAutoSaveInFlight.current = true
     try {
       for (const request of requests) {
-        await hubApi(
-          '/files/product-media-reconcile',
-          {
-            method: 'PUT',
-            headers: { 'Idempotency-Key': newIdempotencyKey() },
-            body: JSON.stringify({ productId: variantOwnerProductId(product.variants, request.variantId, product.id), variantId: request.variantId, items: request.items, altText: `${product.title} · ${request.optionSignature}` })
-          }
-        )
+        await saveVariantMedia(product, request)
         initialEditVariantMediaRefs.current = { ...initialEditVariantMediaRefs.current, [request.variantId]: request.items.map(item => `url|${item.url}`) }
       }
       // A form with no other edits stays clean; other unsaved edits are left for the Kaydet button, the baseline moving

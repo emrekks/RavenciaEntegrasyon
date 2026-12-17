@@ -1,3 +1,6 @@
+import { hubApi } from '../../shared/api'
+import { newIdempotencyKey } from '../../shared/idempotency'
+
 export type VariantMediaAssignmentDrafts = Record<string, string[]>
 
 export function variantMediaAssignmentKey(groupId: string, valueId: string) {
@@ -46,4 +49,14 @@ export function variantMediaReconcileRequests(
     requests.push({ variantId: row.key, optionSignature: row.optionSignature, items: row.mediaRefs.map((reference, sortOrder) => ({ url: reference.slice(4), sortOrder })) })
   }
   return requests
+}
+
+// One variant's pictures saved on their own, without the rest of the form (the edit page's picture assignments, "Eksikleri Gider"'s
+// Görsel Ata), on the colour card the variant is saved on. The alt text names the opened card and the variant.
+export function saveVariantMedia(product: { id: string; title: string; variants: ReadonlyArray<{ id: string; productId?: string | null }> }, request: VariantMediaReconcileRequest) {
+  return hubApi('/files/product-media-reconcile', {
+    method: 'PUT',
+    headers: { 'Idempotency-Key': newIdempotencyKey() },
+    body: JSON.stringify({ productId: variantOwnerProductId(product.variants, request.variantId, product.id), variantId: request.variantId, items: request.items, altText: `${product.title} · ${request.optionSignature}` })
+  })
 }

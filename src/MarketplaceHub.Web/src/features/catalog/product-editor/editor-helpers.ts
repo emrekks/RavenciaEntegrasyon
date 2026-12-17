@@ -161,6 +161,6 @@ export function publishPlatformName(code: string) {
   return names[normalized] ?? code.charAt(0).toLocaleUpperCase('tr-TR') + code.slice(1).toLocaleLowerCase('tr-TR')
 }
 // Variant option helpers: pure functions of a draft row, shared by the variant media and filter memos.
-export function rowMatchesVariantMediaValue(row: VariantDraft, group: VariantMediaGroup, value: { id: string; value: string }) {
+export function rowMatchesVariantMediaValue(row: Pick<VariantDraft, 'options' | 'optionSignature' | 'attributeValueIds'>, group: VariantMediaGroup, value: { id: string; value: string }) {
   return Boolean((group.attributeId && row.attributeValueIds[group.attributeId] === value.id) || normalizeVariantOptionValue(rowOptionValue(row, group)) === normalizeVariantOptionValue(value.value))
 }

@@ -50,6 +50,11 @@
   .pg-product.is-here { grid-template-columns: minmax(130px, 300px) minmax(0, 1fr) auto; }
   .pg-product > .pg-button { justify-self: end; }
   .pg-models { display: flex; flex-wrap: wrap; gap: 6px; }
+  /* A model without variant pictures: its name on the left, Ürünü Aç and Görsel Ata on the right, under it when they do not fit. */
+  .pg-image { display: flex; flex-wrap: wrap; justify-content: space-between; }
+  .pg-image > .pg-name { flex: 1 1 220px; }
+  .pg-image > .pg-actions { flex: none; margin-left: auto; }
+  .pg-image > .pg-note { flex: 1 0 100%; }
   .pg-blocked { grid-template-columns: minmax(130px, 190px) minmax(0, 1fr) auto; }
   .pg-blocked > .pg-store { font-size: 14px; }
   .pg-actions { display: flex; gap: 8px; }
@@ -77,6 +82,14 @@
   @media (max-width: 1024px) {
     a.pg-button { height: 44px; }
     .pg-model { height: 36px; }
+  }
+
+  /* The body's 12 px scrollbar lane (design-system.css) is kept whether the list scrolls or not, and the list reaches into the body's
+     right padding by as much: it sits as far from the right edge as from the left (it stood 12 px further, 17 Dec). Touch screens
+     scroll with an overlay bar and keep the plain padding. */
+  @media (hover: hover) and (pointer: fine) {
+    .product-publish-popup-body.pg-body { scrollbar-gutter: stable; }
+    .pg-body > .publish-gaps { margin-right: -12px; }
   }
 
   /* The window keeps its height while rows leave the list and the chips change it, so nothing moves under the pointer. */
@@ -109,6 +122,8 @@
     .pg-product.is-here > .pg-button { grid-area: 1 / 2; }
     .pg-actions { flex-wrap: wrap; }
     .pg-actions > .pg-button { flex: 1 1 auto; }
+    .pg-image > .pg-actions { flex: 1 1 auto; }
+    .pg-image > .pg-actions > .pg-button { flex: 1 1 0; }
     .pg-waiting { align-items: flex-start; padding-inline: 12px; }
     .pg-waiting > svg { margin-top: 3px; }
   }
