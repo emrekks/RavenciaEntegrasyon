@@ -13,6 +13,13 @@ describe('a mark of the products table', () => {
     expect(saleChoices('PttAVM', { matched: 0, onSale: 0, offSale: 0 }, true)).toEqual({ open: false, close: false, reason: 'Bu ürün PttAVM’ye bağlı değil.' })
   })
 
+  it('takes a closure for a stock of 0 for open: nothing to open there, something to close', () => {
+    // Trendyol lists a variant without stock as not on sale; it is not archived, so the switch reads it open.
+    expect(saleChoices('Trendyol', { matched: 4, onSale: 1, offSale: 3, offSaleStockZero: 3 }, true)).toMatchObject({ open: false, close: true })
+    expect(saleChoices('Trendyol', { matched: 4, onSale: 1, offSale: 3, offSaleStockZero: 1 }, true)).toMatchObject({ open: true, close: true })
+    expect(saleChoices('Trendyol', { matched: 4, onSale: 0, offSale: 4, offSaleStockZero: 0 }, true)).toMatchObject({ open: true, close: false })
+  })
+
   it('does not open a product the panel itself keeps off sale, and says why', () => {
     const closed = saleChoices('PttAVM', { matched: 24, onSale: 0, offSale: 24 }, false)
     expect(closed).toMatchObject({ open: false, close: false })

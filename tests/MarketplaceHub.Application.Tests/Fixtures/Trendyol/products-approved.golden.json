@@ -109,8 +109,8 @@
             "InventoryLevels": null,
             "Desi": null,
             "FulfilledByMarketplace": null,
-            "SaleState": null,
-            "SaleStateReason": null,
+            "SaleState": "OFF_SALE",
+            "SaleStateReason": "ARCHIVED",
             "StockReadNote": null
           }
         ],

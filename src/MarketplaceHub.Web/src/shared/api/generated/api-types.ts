@@ -5301,6 +5301,8 @@ export type SaleStatusConnection = {
   notLinkedModels: number
   open: SaleStatusDirection
   close: SaleStatusDirection
+  closesByArchive: boolean
+  withoutCodeVariants: number
 }
 
 export type SaleStatusDirection = {

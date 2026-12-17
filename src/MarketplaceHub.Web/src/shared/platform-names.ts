@@ -22,7 +22,7 @@ export function readsQuestions(code: string | null | undefined): code is Marketp
 }
 
 /** The marketplaces that take "Satışa Aç" / "Satışa Kapat" from the panel, as the API has them (SaleStatusPlatforms). */
-export const saleStatusPlatformCodes: readonly MarketplaceCode[] = ['PTTAVM', 'PAZARAMA']
+export const saleStatusPlatformCodes: readonly MarketplaceCode[] = ['TRENDYOL', 'PTTAVM', 'PAZARAMA']
 
 /** Whether a product can be opened and closed for sale from the panel on an exact stored code. */
 export function takesSaleStatus(code: string | null | undefined): code is MarketplaceCode {
@@ -39,7 +39,7 @@ export const platformDisplayNames: Record<MarketplaceCode | typeof TRENDYOL_EFAT
   TRENDYOL_EFATURAM: 'Trendyol E-Faturam'
 }
 
-/** "PttAVM, Pazarama": the marketplaces of saleStatusPlatformCodes as the screen names them. */
+/** "Trendyol, PttAVM, Pazarama": the marketplaces of saleStatusPlatformCodes as the screen names them. */
 export const saleStatusPlatformNames = saleStatusPlatformCodes.map(code => platformDisplayNames[code]).join(', ')
 
 /** The display name of a platform code; null for a code the panel does not know. */

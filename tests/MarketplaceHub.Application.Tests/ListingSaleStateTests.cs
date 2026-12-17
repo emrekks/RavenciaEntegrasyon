@@ -26,7 +26,9 @@ public sealed class ListingSaleStateTests
               {"variantId":12,"barcode":"B12","stockCode":"S","onSale":false,"stock":{"quantity":0},"price":{"salePrice":10,"listPrice":10}},
               {"variantId":13,"barcode":"B13","stockCode":"S","onSale":false,"stock":{"quantity":5},"price":{"salePrice":10,"listPrice":10}},
               {"variantId":14,"barcode":"B14","stockCode":"S","onSale":false,"locked":true,"stock":{"quantity":5},"price":{"salePrice":10,"listPrice":10}},
-              {"variantId":15,"barcode":"B15","stockCode":"S","stock":{"quantity":5},"price":{"salePrice":10,"listPrice":10}}]}]}
+              {"variantId":15,"barcode":"B15","stockCode":"S","stock":{"quantity":5},"price":{"salePrice":10,"listPrice":10}},
+              {"variantId":16,"barcode":"B16","stockCode":"S","onSale":true,"archived":true,"stock":{"quantity":5},"price":{"salePrice":10,"listPrice":10}},
+              {"variantId":17,"barcode":"B17","stockCode":"S","archived":true,"stock":{"quantity":0},"price":{"salePrice":10,"listPrice":10}}]}]}
             """;
 
         var variants = Assert.Single(TrendyolJsonMapper.CatalogProducts(json).Items).Variants.ToDictionary(x => x.ExternalVariantId);
@@ -36,6 +38,9 @@ public sealed class ListingSaleStateTests
         Assert.Equal((ListingSaleState.OffSale, (string?)null), (variants["13"].SaleState, variants["13"].SaleStateReason));
         Assert.Equal((ListingSaleState.OffSale, ListingSaleState.Locked), (variants["14"].SaleState, variants["14"].SaleStateReason));
         Assert.Equal(((string?)null, (string?)null), (variants["15"].SaleState, variants["15"].SaleStateReason));
+        // An archived variant is hidden on Trendyol: the archive is read before onSale, and before a stock of 0.
+        Assert.Equal((ListingSaleState.OffSale, ListingSaleState.Archived), (variants["16"].SaleState, variants["16"].SaleStateReason));
+        Assert.Equal((ListingSaleState.OffSale, ListingSaleState.Archived), (variants["17"].SaleState, variants["17"].SaleStateReason));
     }
 
     [Fact]
