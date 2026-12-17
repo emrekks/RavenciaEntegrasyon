@@ -374,7 +374,7 @@ internal sealed partial class PriceStockService(
         if (decision == StockProjectionDispatchDecision.Skip) return JobExecutionResult.SuccessWithNote("AUTOMATIC_WRITES_OFF", "Otomatik fiyat-stok yazması kapalı; pazaryerine gönderilmedi.");
         if (!await db.ChannelOffers.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId && x.Status == "ACTIVE", cancellationToken)) return JobExecutionResult.Success();
         if (decision == StockProjectionDispatchDecision.Dispatch && await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) is { } wait) return wait;
-        var origin = await StockDispatchOrigin.ReadAsync(db, sourceEventId, jobId, cancellationToken);
+        var origin = await StockDispatchOrigin.ReadAsync(db, tenantId, sourceEventId, jobId, cancellationToken);
         try { return await DispatchStockProjectionVariant(tenantId, connectionId, variantId, decision, correlationId, trigger, cancellationToken, origin); }
         finally { await RecordShadowAsync(tenantId, connectionId, cancellationToken); }
     }

@@ -83,9 +83,11 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // 13 Dec pairs were reviewed (known paths or tenant conditions on main), but two newer pairs are still unknown: the worker's
             // IntegrationJob@StockDispatchOrigin.ReadAsync (7 warnings 16 Dec 18:57Z - 17 Dec 17:51Z, a job read by id without TenantId) and the
             // API's Brand@InventoryService.PreviewStockResendAsync (3 warnings 15-16 Dec, the brand join of the stock resend preview). The 3-day
-            // clean window starts once both are fixed on live (earliest 18 Dec: 18-21 Dec), plus the three days the first dates gave.
+            // clean window starts once both are fixed on live (earliest 18 Dec: 18-21 Dec), plus the three days the first dates gave. The same
+            // change gives both reads their own tenant condition (StockDispatchOrigin.Job, StockResendCard.Query; no known-path entry).
             new DateOnly(2026, 12, 24), "Exit not met on 17 Dec 2026: 2 unknown pairs open (IntegrationJob@StockDispatchOrigin.ReadAsync in the worker, last 17 Dec 17:51Z; "
-            + "Brand@InventoryService.PreviewStockResendAsync in the API, last 16 Dec 19:39Z); fix both, then 3 clean days and 3 to read them. F2 itself waits for the owner", 523),
+            + "Brand@InventoryService.PreviewStockResendAsync in the API, last 16 Dec 19:39Z), both given their tenant condition in the same change; "
+            + "then 3 clean days (18-21 Dec) and 3 to read them. F2 itself waits for the owner", 523),
         new("shared-reference-store",
             [Persistence + "SharedReferenceVerifier.cs"],
             "ARC-010 phase 1: compares the shared reference store with every connection's own current lists, entry by entry (a daily worker pass, off unless "
