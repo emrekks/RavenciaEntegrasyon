@@ -478,12 +478,17 @@ Hareketleri (3.14).
   1. **Satışın düşüşü**: bir siparişin satılabilir stoğu azaltması (`OrderIngestionService.OrderLineAllocation.cs` › `ProjectOrderReservations`).
   2. **Diğer düşüşler**: elle azaltma, düşük sayım, ürün dosyasından ya da pazaryerinden gelen düşük stok. 300 varyantlık bir stok dosyası
      da satışın önüne geçmez.
-  3. **Fiyat değişikliği ve stok artışı** (iptal, iade, yüksek sayım), Tam Stok Uzlaştırma ve 15 dakikalık kontrol taraması.
+  3. **Fiyat değişikliği ve stok artışı** (iptal, iade, yüksek sayım), Tam Stok Uzlaştırma ve 15 dakikalık kontrol taraması. 15 dakikadan
+     uzun bekleyen bir fiyat gönderimi diğer düşüşlerle aynı sıraya geçer, düşüşler onu sonsuza kadar bekletemez
+     (`JobPriorityPolicy.cs` › `LeaseRank`).
 
-  Bir kayıtta aynı varyantın hareketleri birlikte sayılır: geri verilen bir adetle satılan bir adet stoğu düşürmez (`PriceStockSendPolicies.cs`
-  › `FanOut`). Güvenlik Stoğu'nu yükseltmek stok hareketi değildir, sırasını bekler. Düşüşün değerleri kuyrukta daha geride, henüz
+  Ürün içeriği gönderimleri (yayın, ürün güncellemesi) bu üçünün arkasında gider; fiyatlar ürün yazımlarına sıra kaptırmaz.
+
+  Bir kayıtta aynı varyantın hareketleri birlikte sayılır: geri verilen bir adetle satılan bir adet stoğu düşürmez
+  (`PriceStockSendPolicies.cs` › `FanOut`). Güvenlik Stoğu'nu yükseltmek stok hareketi değildir, sırasını bekler. Düşüşün değerleri kuyrukta daha geride, henüz
   başlamamış bir işte bekliyorsa yeni iş eklenmez, o iş düşüşün sırasına alınır; sahibin **Gönder** ile ya da satışa açarken başlattığı
-  gönderim de (`StockDecreaseFirst.cs` › `RaiseSameValuesAsync`). Ayrıntı ve şerit sırası 6. bölümde.
+  gönderim de, o varyantın stoğunu taşıyorsa; yalnız fiyatı seçilmiş bir gönderim sırasında kalır
+  (`StockDecreaseFirst.cs` › `RaiseSameValuesAsync`). Ayrıntı ve şerit sırası 6. bölümde.
 
 **Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026): bir bağlantıda üç şart birlikte gerekir — Dış Yazma Ana Anahtarı,
 Fiyat Gönderimleri, Stok Gönderimleri (`AutomaticPriceStockWrites.cs` › `AutomaticPriceStockWrites.OpenConnectionIdsAsync`). Kapalı bağlantıda stok dağıtım işi kuyruğa
