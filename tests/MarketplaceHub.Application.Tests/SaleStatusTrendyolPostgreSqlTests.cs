@@ -114,8 +114,28 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         var (done, _) = await store.FinishAsync((await store.AskAsync([cards[0].Id], close: true)).Value);
 
         Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
-        // Each barcode of the card is read, the second time with the archive filter.
-        Assert.Equal([false, true, false, true], store.Port.ArchivedReads);
+        // The card's barcodes are read together, the second time with status=archived.
+        Assert.Equal([false, true], store.Port.ArchivedReads);
+        Assert.Equal(2, store.Port.Reads.Count);
+    }
+
+    // A read that fails keeps what was read: the next round asks only the barcode still unknown.
+    [PostgreSqlFact]
+    public async Task AFailedReadKeepsWhatWasReadAndTheNextRoundAsksTheRest()
+    {
+        var (store, cards) = await TrendyolAsync();
+        var (named, hidden) = (cards[0].Variants[1].Sku, cards[0].Variants[0].Sku);
+        store.Port.NotListedPlain.Add(hidden);
+        var fails = 1;
+        store.Port.ArchivedReadAnswer = () => fails-- > 0 ? new AdapterError(AdapterErrorClass.TransientNetwork, "TRENDYOL_TIMEOUT", "Trendyol zaman aşımı.", null, null, null) : null;
+
+        var job = (await store.AskAsync([cards[0].Id], close: true)).Value;
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
+        var both = string.Join(',', new[] { named, hidden }.Order(StringComparer.Ordinal));
+        Assert.Equal([both, hidden, hidden, hidden], store.Port.Reads);
+        Assert.Null(Assert.Single((await store.PayloadAsync(job)).Units!).Seen);
     }
 
     // A link without its barcode is never guessed: it is left out and counted, and a card with no barcode at all cannot be asked.

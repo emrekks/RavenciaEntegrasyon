@@ -564,6 +564,42 @@ internal sealed class ListingVerificationService(
             : answer;
     }
 
+    // Several barcodes at once where each lists its own state (Trendyol, at most SaleStatusPlatform.ReadBatch a read): the switch
+    // state of each barcode the list names, recorded on the links like any read. Where closing archives, the barcodes the plain read
+    // does not name are asked once more for archived products. A barcode neither read names is left out of the answer.
+    internal async Task<AdapterResult<IReadOnlyDictionary<string, string?>>> ReadSaleStatesAsync(Guid tenantId, Guid connectionId, SaleStatusPlatform platform, IReadOnlyList<string> codes,
+        AdapterContext context, CancellationToken cancellationToken)
+    {
+        var found = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var archivedOnly in platform.ClosesByArchive ? [false, true] : new[] { false })
+        {
+            var left = codes.Where(code => !found.ContainsKey(code)).ToList();
+            if (left.Count == 0) break;
+            TrackRequest();
+            var filter = left.Count == 1 ? new ProductReadFilter(null, Barcode: left[0], ArchivedOnly: archivedOnly) : new ProductReadFilter(null, ArchivedOnly: archivedOnly, Barcodes: left);
+            var result = await products.ListCatalogAsync(context, new(null, ListingVerifyPageSize), filter, cancellationToken);
+            if (!result.IsSuccess)
+            {
+                TrackResultFailure(result.Error);
+                // What the plain read found stands; the archived read is asked again with the barcodes still unknown.
+                return found.Count > 0 && result.Error!.Class != AdapterErrorClass.RateLimit
+                    ? AdapterResult<IReadOnlyDictionary<string, string?>>.Success(found)
+                    : AdapterResult<IReadOnlyDictionary<string, string?>>.Failure(result.Error!, result.RateLimit);
+            }
+            var page = result.Value!.Items;
+            foreach (var _ in page) TrackReceived(changed: false);
+            await MarkVariantLinksSeen(tenantId, connectionId, page, cancellationToken, heal: false);
+            var variants = page.SelectMany(product => product.Variants).ToList();
+            foreach (var code in left)
+            {
+                var states = variants.Where(variant => string.Equals(variant.ExternalVariantId.Trim(), code, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(variant.Barcode?.Trim(), code, StringComparison.OrdinalIgnoreCase)).Select(variant => platform.SwitchState(variant.SaleState, variant.SaleStateReason)).Distinct().ToList();
+                if (states.Count > 0) found[code] = states.Count == 1 ? states[0] : null;
+            }
+        }
+        return AdapterResult<IReadOnlyDictionary<string, string?>>.Success(found);
+    }
+
     private async Task<AdapterResult<SaleStateAnswer>> ReadSaleStateAsync(Guid tenantId, Guid connectionId, SaleStatusPlatform platform, string productId, string code, AdapterContext context, bool archivedOnly,
         CancellationToken cancellationToken)
     {

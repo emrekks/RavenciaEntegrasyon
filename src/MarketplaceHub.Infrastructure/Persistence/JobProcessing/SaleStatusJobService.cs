@@ -465,14 +465,19 @@ internal sealed class SaleStatusJobService(
         var reads = 0;
         for (var index = 0; index < state.Units.Count; index++)
         {
-            var unit = state.Units[index];
-            if (!ToRead(state, unit)) continue;
+            if (!ToRead(state, state.Units[index])) continue;
             if (reads > 0 && timeProvider.GetUtcNow() - started >= SliceTime) return JobExecutionResult.Continue($"{state.Name} ürün listesi kontrol ediliyor: {index}/{state.Units.Count} ürün.");
-            reads++;
-            var read = await ReadUnitAsync(state, unit, cancellationToken);
-            // A full quota waits; any other failed read leaves the product unread and the next round asks again.
-            if (read.Error is { Class: AdapterErrorClass.RateLimit } limited) return JobExecutionResult.FromAdapterError(limited);
-            var outcome = OutcomeOf(read.Value, state.Close);
+            var (stop, answer, made) = await ReadUnitAsync(state, index, started, reads, cancellationToken);
+            reads = made;
+            // A full quota or the slice's end: what was read so far stays on the unit and the next run reads on from there.
+            if (stop is not null)
+            {
+                state.Store();
+                await db.SaveChangesAsync(cancellationToken);
+                return stop;
+            }
+            var unit = state.Units[index];
+            var outcome = OutcomeOf(answer, state.Close);
             if (outcome == PanelSaleRequests.Confirmed) await SettleUnclearAsync(state, unit, cancellationToken);
             state.Units[index] = unit with { ReadBack = outcome, ReadCount = state.Payload.ReadRound + 1 };
             // A marketplace whose list does not carry the sale state answers the same for every product: it is asked once.
@@ -511,21 +516,41 @@ internal sealed class SaleStatusJobService(
     private static bool SpeaksForAll(State state, SaleStatusUnit unit) => state.Platform.WholeFamily || state.Platform.ReportsSaleState || unit.Codes.Count == 1;
 
     // What the list says of the unit: its product (PTT AVM) or its first code (Pazarama, whose list says nothing of the state), else
-    // every barcode that was asked, one read each; one the list does not name, or a read that fails, leaves the whole unit unread.
-    private async Task<AdapterResult<ListingVerificationService.SaleStateAnswer>> ReadUnitAsync(State state, SaleStatusUnit unit, CancellationToken cancellationToken)
+    // every barcode that was asked, SaleStatusPlatform.ReadBatch a read (Trendyol 50), within the slice. A barcode read stays on the
+    // unit (Seen) until the round's answer is whole, so a read that fails or a slice that ends costs only what was not read yet; a
+    // barcode the list does not name leaves the answer open (null), which says nothing.
+    private async Task<(JobExecutionResult? Stop, ListingVerificationService.SaleStateAnswer? Answer, int Reads)> ReadUnitAsync(State state, int index, DateTimeOffset started, int reads,
+        CancellationToken cancellationToken)
     {
+        var unit = state.Units[index];
         var context = Context(state, $"{state.EffectKey(unit)}:read");
         if (state.Platform.WholeFamily || !state.Platform.ReportsSaleState)
-            return await listings.ReadSaleStateAsync(state.TenantId, state.ConnectionId, state.Platform, unit.Key, unit.ReadCode, context, cancellationToken);
-        var states = new List<string?>();
-        foreach (var code in unit.Accepted.Concat(unit.Uncertain.Select(item => item.Code)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var read = await listings.ReadSaleStateAsync(state.TenantId, state.ConnectionId, state.Platform, unit.Key, code, context, cancellationToken);
-            if (read.Value is not { Listed: true } answer) return read;
-            states.Add(answer.State);
+            var read = await listings.ReadSaleStateAsync(state.TenantId, state.ConnectionId, state.Platform, unit.Key, unit.ReadCode, context, cancellationToken);
+            return read.Error is { Class: AdapterErrorClass.RateLimit } limited ? (JobExecutionResult.FromAdapterError(limited), null, reads + 1) : (null, read.Value, reads + 1);
         }
-        var distinct = states.Distinct().ToList();
-        return AdapterResult<ListingVerificationService.SaleStateAnswer>.Success(new(states.Count > 0, distinct.Count == 1 ? distinct[0] : null));
+        var asked = unit.Accepted.Concat(unit.Uncertain.Select(item => item.Code)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var seen = new Dictionary<string, string?>(unit.Seen ?? new Dictionary<string, string?>(), StringComparer.OrdinalIgnoreCase);
+        JobExecutionResult? stop = null;
+        foreach (var chunk in asked.Where(code => !seen.ContainsKey(code)).Chunk(Math.Max(1, state.Platform.ReadBatch)))
+        {
+            if (reads > 0 && timeProvider.GetUtcNow() - started >= SliceTime)
+            {
+                stop = JobExecutionResult.Continue($"{state.Name} ürün listesi kontrol ediliyor: {index}/{state.Units.Count} ürün.");
+                break;
+            }
+            reads++;
+            var read = await listings.ReadSaleStatesAsync(state.TenantId, state.ConnectionId, state.Platform, chunk, context, cancellationToken);
+            if (read.Error is { Class: AdapterErrorClass.RateLimit } limited) { stop = JobExecutionResult.FromAdapterError(limited); break; }
+            // Any other failure leaves the rest unread in this round; what was read is kept for the next one.
+            if (!read.IsSuccess) break;
+            foreach (var (code, value) in read.Value!) seen[code] = value;
+        }
+        var whole = asked.All(seen.ContainsKey);
+        state.Units[index] = unit with { Seen = whole || seen.Count == 0 ? null : seen };
+        if (stop is not null || !whole) return (stop, null, reads);
+        var states = asked.Select(code => seen[code]).Distinct().ToList();
+        return (null, new(asked.Count > 0, states.Count == 1 ? states[0] : null), reads);
     }
 
     // ---- what the owner is told ----

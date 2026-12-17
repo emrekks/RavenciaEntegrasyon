@@ -21,9 +21,11 @@ namespace MarketplaceHub.Application;
 // archived listing is closed as far as the panel's switch goes. ProductWriteReopens: the panel's own product write opens a closed
 // product unless told otherwise (PTT AVM's Active=true), so one closed from the panel is published without that
 // (SaleStatusScope.KeptSaleStateAsync). ClosedTakesPriceStock: the marketplace is seen to take price and stock of a closed product,
-// so a product pull that reads it closed does not stop its sends (SaleStatusScope.PulledOfferStatusAsync).
+// so a product pull that reads it closed does not stop its sends (SaleStatusScope.PulledOfferStatusAsync). ReadBatch: how many
+// barcodes one read of its product list may name, where each barcode lists its own state (ReportsSaleState, not WholeFamily).
 public sealed record SaleStatusPlatform(string Code, bool WholeFamily, string CodeField, bool PausesPriceStock, bool ReportsSaleState,
-    SaleStatusLinkCode LinkCode = SaleStatusLinkCode.ExternalId, bool ClosesByArchive = false, bool ProductWriteReopens = false, bool ClosedTakesPriceStock = false)
+    SaleStatusLinkCode LinkCode = SaleStatusLinkCode.ExternalId, bool ClosesByArchive = false, bool ProductWriteReopens = false, bool ClosedTakesPriceStock = false,
+    int ReadBatch = 1)
 {
     // What the listed sale state says of the panel's switch. A listing closed only because its stock is 0 is open as far as the
     // switch goes (owner, 6 Nov 2026: such a variant reads as on sale on every screen). Where closing archives, only an archived
@@ -42,6 +44,10 @@ public enum SaleStatusLinkCode { ExternalId, ExternalBarcode }
 
 public static class SaleStatusPlatforms
 {
+    // The approved v2 list takes at most 50 barcodes a read ("barcodes", offline trendyol-api-son.md "Ürün Filtreleme - Onaylı
+    // Ürün v2", ~10175).
+    public const int TrendyolReadBatch = 50;
+
     public static readonly IReadOnlyList<SaleStatusPlatform> All =
     [
         // Trendyol closes by archiving (owner, 17 Dec 2026): PUT products/archive-state by barcode, at most 1,000 a request, its
@@ -49,7 +55,7 @@ public static class SaleStatusPlatforms
         // Trendyol and not deleted; unarchived it is active again, on sale once it has stock. Whether a price and stock send
         // unarchives a product is not documented (the owner's first live try answers it): price and stock keep flowing while it
         // is closed and what it owes goes before its opening; a product pull that reads it archived pauses them, as it always did.
-        new(PlatformCodes.Trendyol, WholeFamily: false, "barcode", PausesPriceStock: false, ReportsSaleState: true, SaleStatusLinkCode.ExternalBarcode, ClosesByArchive: true),
+        new(PlatformCodes.Trendyol, WholeFamily: false, "barcode", PausesPriceStock: false, ReportsSaleState: true, SaleStatusLinkCode.ExternalBarcode, ClosesByArchive: true, ReadBatch: TrendyolReadBatch),
         // PTT AVM takes price and stock of a closed product and keeps it closed (live 16 Dec 2026: 594 closed cards).
         new(PlatformCodes.PttAvm, WholeFamily: true, "productId", PausesPriceStock: false, ReportsSaleState: true, ProductWriteReopens: true, ClosedTakesPriceStock: true),
         // Pazarama documents nothing about a closed product's price and stock, so they wait for the opening; its product list
@@ -129,6 +135,9 @@ public sealed record SaleStatusUnit(string Key, string Label, IReadOnlyList<stri
     // What the marketplace's list said afterwards (PanelSaleRequests), null until a read named it; how many reads asked.
     public string? ReadBack { get; init; }
     public int ReadCount { get; init; }
+    // The barcodes this round's read already found, with what they showed; the read goes on from the rest (a marketplace read
+    // barcode by barcode or in batches: SaleStatusPlatform.ReadBatch). Emptied when the round's answer is complete.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyDictionary<string, string?>? Seen { get; init; }
 }
 
 public sealed record SaleStatusCodeResult(string Code, string? ErrorCode, string? Message);

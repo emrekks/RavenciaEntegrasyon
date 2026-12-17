@@ -255,6 +255,8 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
         public bool HidesArchived { get; set; }
         public HashSet<string> OpensWithoutStock { get; } = new(StringComparer.Ordinal);
         public List<bool> ArchivedReads { get; } = [];
+        public HashSet<string> NotListedPlain { get; } = new(StringComparer.Ordinal);
+        public Func<AdapterError?> ArchivedReadAnswer { get; set; } = () => null;
         // How many result reads answer that the marketplace still works on the request (Trendyol's batch IN_PROGRESS).
         public int PendingPolls { get; set; }
         public int Polls { get; private set; }
@@ -293,9 +295,10 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
         public Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken)
         {
             if (Catalog is { } catalog) return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(catalog, null, false, catalog.Count, [])));
+            if ((filter.Barcodes ?? (filter.Barcode is { } single ? [single] : [])) is { Count: > 0 } asked && asked.Any(Barcodes.ContainsKey))
+                return Task.FromResult(Listing(filter, asked));
             Reads.Add(filter.Barcode!);
             if (ReadAnswer() is { } error) return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(error));
-            if (Barcodes.TryGetValue(filter.Barcode!, out var listed)) return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(Listing(filter, listed)));
             var found = Models.Where(model => model.Value.Model == filter.Barcode).ToList();
             List<RemoteCatalogProduct> items = found.Count > 0
                 ? [.. found.Select(model => new RemoteCatalogProduct(model.Key, model.Value.Model, model.Value.Model, "", null, null, null, null, [],
@@ -307,15 +310,24 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
             return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(items, null, false, items.Count, [])));
         }
 
-        private AdapterPageResult<RemoteCatalogProduct> Listing(ProductReadFilter filter, (string? State, string? Reason) listed)
+        // Trendyol's approved list asked by barcode(s): a plain read names each barcode (an archived one not while HidesArchived, one
+        // in NotListedPlain never); status=archived names only the archived ones. Each call is one entry in Reads.
+        private AdapterResult<AdapterPageResult<RemoteCatalogProduct>> Listing(ProductReadFilter filter, IReadOnlyList<string> asked)
         {
+            Reads.Add(string.Join(',', asked));
             ArchivedReads.Add(filter.ArchivedOnly);
-            if (HidesArchived && listed.Reason == ListingSaleState.Archived && !filter.ArchivedOnly) return new([], null, false, 0, []);
-            var code = filter.Barcode!;
-            List<RemoteCatalogProduct> items = [new($"content:{code}", code, code, "", null, null, null, null, [],
-                [new RemoteCatalogVariant($"v:{code}", code, code, null, new Dictionary<string, string>(), listed.Reason == ListingSaleState.Archived, null, null, null, null, "TRY", "{}", [],
-                    SaleState: listed.State, SaleStateReason: listed.Reason)], "{}")];
-            return new(items, null, false, items.Count, []);
+            if ((filter.ArchivedOnly ? ArchivedReadAnswer() : ReadAnswer()) is { } error) return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(error);
+            List<RemoteCatalogProduct> items = [];
+            foreach (var code in asked.Where(Barcodes.ContainsKey))
+            {
+                var listed = Barcodes[code];
+                var archived = listed.Reason == ListingSaleState.Archived;
+                if (filter.ArchivedOnly ? !archived : HidesArchived && archived || NotListedPlain.Contains(code)) continue;
+                items.Add(new($"content:{code}", code, code, "", null, null, null, null, [],
+                    [new RemoteCatalogVariant($"v:{code}", code, code, null, new Dictionary<string, string>(), archived, null, null, null, null, "TRY", "{}", [],
+                        SaleState: listed.State, SaleStateReason: listed.Reason)], "{}"));
+            }
+            return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(items, null, false, items.Count, []));
         }
 
         public Task<AdapterResult<RemoteOperationRef>> CreateAsync(AdapterContext context, ProductPublication publication, CancellationToken cancellationToken)

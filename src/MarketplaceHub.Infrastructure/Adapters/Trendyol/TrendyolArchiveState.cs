@@ -42,7 +42,9 @@ internal static class TrendyolArchiveState
         catch (JsonException) { return false; }
     }
 
-    // The approved v2 list's filter for archived products, asked only when a read says so (ProductReadFilter.ArchivedOnly).
-    internal static IEnumerable<string> Query(ProductReadFilter filter, bool pendingApproval) =>
-        filter.ArchivedOnly && !pendingApproval ? ["status=archived"] : [];
+    // A sale-status read's own filters on the approved v2 list: archived products only (ProductReadFilter.ArchivedOnly), and several
+    // barcodes in one read (ProductReadFilter.Barcodes, the "barcodes" parameter repeated, as the OpenAPI array query parameter of the
+    // same family is sent; at most 50). Never on the list of products awaiting approval.
+    internal static IEnumerable<string> Query(ProductReadFilter filter, bool pendingApproval) => pendingApproval ? [] :
+        [.. filter.ArchivedOnly ? ["status=archived"] : Array.Empty<string>(), .. (filter.Barcodes ?? []).Take(SaleStatusPlatforms.TrendyolReadBatch).Select(code => "barcodes=" + Uri.EscapeDataString(code.Trim()))];
 }

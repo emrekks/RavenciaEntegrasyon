@@ -34,7 +34,7 @@
         "Continues": false
       },
       "Calls": [
-        "products.ListCatalog key=pazarama-sale:connection-PAZARAMA:True:<sha256>:<sha256>:card-0:read {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869000000011\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":false,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false}"
+        "products.ListCatalog key=pazarama-sale:connection-PAZARAMA:True:<sha256>:<sha256>:card-0:read {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869000000011\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":false,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}"
       ]
     }
   ],

@@ -45,11 +45,15 @@ public sealed class TrendyolArchiveStateTests
 
     // status=archived only when a read asks for archived products, and never on the list of products awaiting approval.
     [Fact]
-    public void TheArchiveFilterIsAskedOnlyWhenAReadNeedsIt()
+    public void TheSaleReadFiltersAreAskedOnlyWhenAReadNeedsThem()
     {
         var barcode = new ProductReadFilter(null, Barcode: "MZ036-SM");
         Assert.DoesNotContain("status=archived", TrendyolHttpClient.CatalogQuery(TrendyolCatalogPass.Approved, null, 100, barcode));
         Assert.Contains("status=archived", TrendyolHttpClient.CatalogQuery(TrendyolCatalogPass.Approved, null, 100, barcode with { ArchivedOnly = true }));
         Assert.DoesNotContain("status=archived", TrendyolHttpClient.CatalogQuery(TrendyolCatalogPass.PendingApproval, null, 100, barcode with { ArchivedOnly = true }));
+        // Several barcodes in one read: the "barcodes" parameter once per barcode, at most 50.
+        var many = TrendyolHttpClient.CatalogQuery(TrendyolCatalogPass.Approved, null, 100, new ProductReadFilter(null, Barcodes: [.. Enumerable.Range(0, 60).Select(index => $"B {index}")]));
+        Assert.Equal(50, many.Count(part => part.StartsWith("barcodes=", StringComparison.Ordinal)));
+        Assert.Contains("barcodes=B%200", many);
     }
 }
