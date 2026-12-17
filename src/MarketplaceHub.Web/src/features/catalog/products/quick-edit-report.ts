@@ -1,43 +1,54 @@
-import { notificationLinks, type NotificationDetail, type NotificationSubject } from '../../../shared/notifications'
+import { notificationLinks, type NotificationChangeRow, type NotificationChangeTable } from '../../../shared/notifications'
+import { parseTrEntry } from '../../../shared/tr-number'
 
-// What one Kaydet of the quick edit window tells the bell (owner, 17 Dec 2026): ONE entry per save, never merged with another save (its group key is
-// its own), a summary line (the model is the entry's subject row, shown once) and, in Ayrıntı, one row per variant: colour · size, barcode and the value before → after. Only what is needed is kept.
+// What one Kaydet of the quick edit window tells the bell (owner, 17 Dec 2026): ONE entry per save, never merged with another save (its group key is its
+// own): a sentence ("SLR008 modelinde 4 varyantın stoğu artırıldı (toplam +16 adet).") and, in Ayrıntı, a small table grouped by colour with the old and the
+// new value and the change as a pill. The barcode is in each row's hint, not on screen. Only what is needed is kept.
 export type VariantInfo = { color: string; size: string; barcode: string | null; sku: string }
 export type StockChange = { id: string; before: number; after: number }
 export type PriceSides = { sale: string; list: string }
 export type PriceChange = { id: string; label: string; before: PriceSides; after: PriceSides }
 export const maxDetailRows = 60
 
-const side = (name: string, before: string, after: string) => before !== after ? `${name} ${before || '—'} → ${after}` : ''
-const priceText = (change: PriceChange) => [side('Satış', change.before.sale, change.after.sale), side('Liste', change.before.list, change.after.list), change.label === 'Panel Fiyatı' ? '' : change.label].filter(Boolean).join(' · ')
-const nameOf = (info: VariantInfo) => [info.color, info.size].filter(Boolean).join(' · ')
-
-const signed = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toLocaleString('tr-TR')}`
+const tr = (value: number) => value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })
+const money = (value: number) => value.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const signed = (value: number, format = tr) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${format(Math.abs(value))}`
 const byVariant = (info: (id: string) => VariantInfo) => (left: { id: string }, right: { id: string }) => {
   const a = info(left.id); const b = info(right.id)
   return a.color.localeCompare(b.color, 'tr') || a.size.localeCompare(b.size, 'tr', { numeric: true })
+}
+
+function stockSentence(model: string, changes: StockChange[]) {
+  const up = changes.filter(change => change.after > change.before).length; const down = changes.filter(change => change.after < change.before).length
+  const total = signed(changes.reduce((sum, change) => sum + change.after - change.before, 0))
+  const what = down === 0 ? `${up} varyantın stoğu artırıldı` : up === 0 ? `${down} varyantın stoğu azaltıldı` : `${up} varyant artırıldı, ${down} varyant azaltıldı`
+  return `${model} modelinde ${what} (toplam ${total} adet).`
+}
+
+function priceSentence(model: string, changes: PriceChange[]) {
+  const sale = changes.some(change => change.before.sale !== change.after.sale); const list = changes.some(change => change.before.list !== change.after.list)
+  const labels = new Set(changes.map(change => change.label)); const channel = labels.size === 1 && changes[0].label !== 'Panel Fiyatı' ? ` (${changes[0].label})` : ''
+  return `${model} modelinde ${new Set(changes.map(change => change.id)).size} varyantın ${sale && list ? 'satış ve liste fiyatı' : list ? 'liste fiyatı' : 'satış fiyatı'} güncellendi${channel}.`
 }
 
 export function quickEditSaveReport(input: { product: { id: string; modelCode: string; title: string }; stock: StockChange[]; price: PriceChange[]; info: (id: string) => VariantInfo; id: string }) {
   const { product, info } = input
   const stock = [...input.stock].sort(byVariant(info)); const price = [...input.price].sort(byVariant(info))
   const model = product.modelCode && product.modelCode !== '—' ? product.modelCode : product.title
-  const summary: string[] = []
-  if (stock.length) {
-    const colors = new Set(stock.map(change => info(change.id).color)).size
-    summary.push(`${stock.length} varyant · ${signed(stock.reduce((sum, change) => sum + change.after - change.before, 0))} adet${colors > 1 ? ` (${colors} renk)` : ''}`)
-  }
-  if (price.length) {
-    const sale = price.some(change => change.before.sale !== change.after.sale); const list = price.some(change => change.before.list !== change.after.list)
-    const channel = new Set(price.map(change => change.label)).size === 1 && price[0].label !== 'Panel Fiyatı' ? ` (${price[0].label})` : ''
-    summary.push(`${new Set(price.map(change => change.id)).size} varyantın ${sale && list ? 'satış ve liste fiyatı' : list ? 'liste fiyatı' : 'satış fiyatı'} değişti${channel}`)
-  }
-  const code = (id: string) => info(id).barcode || info(id).sku
-  const rows: NotificationDetail[] = [
-    ...stock.map(change => ({ label: nameOf(info(change.id)), value: `${code(change.id)} · ${change.before} → ${change.after} (${signed(change.after - change.before)})` })),
-    ...price.map(change => ({ label: nameOf(info(change.id)), value: `${code(change.id)} · ${priceText(change)}` }))
+  const hint = (id: string, extra = '') => [info(id).barcode || info(id).sku, extra].filter(Boolean).join(', ')
+  const rows: Array<[string, NotificationChangeRow]> = [
+    ...stock.map((change): [string, NotificationChangeRow] => [info(change.id).color, { label: info(change.id).size, before: String(change.before), after: String(change.after), change: signed(change.after - change.before), tone: change.after >= change.before ? 'up' : 'down', hint: hint(change.id) }]),
+    ...price.flatMap(change => (['sale', 'list'] as const).filter(side => change.before[side] !== change.after[side]).map((side): [string, NotificationChangeRow] => {
+      const before = parseTrEntry(change.before[side]); const after = parseTrEntry(change.after[side]); const delta = before != null && after != null ? after - before : null
+      const percent = delta != null && before ? `%${tr(Math.round(Math.abs(delta) / before * 1000) / 10)}` : ''
+      const both = change.before.sale !== change.after.sale && change.before.list !== change.after.list
+      return [info(change.id).color, { label: `${info(change.id).size}${both ? (side === 'sale' ? ' Satış' : ' Liste') : ''}`.trim(), before: change.before[side] || '—', after: change.after[side], change: delta != null ? `${signed(delta, money)} ₺` : '', tone: delta != null && delta < 0 ? 'down' : 'up', hint: hint(change.id, percent) }]
+    }))
   ]
-  const details = rows.length > maxDetailRows ? [...rows.slice(0, maxDetailRows), { label: '…', value: `+${rows.length - maxDetailRows} daha` }] : rows
-  const subject: NotificationSubject = { kind: 'product', id: product.id, label: model, href: notificationLinks.product(product.id) }
-  return { message: summary.join(' · '), details, subject, groupKey: `quick-edit-save:${input.id}` }
+  const shown = rows.slice(0, maxDetailRows)
+  const groups: NotificationChangeTable['groups'] = []
+  for (const [title, row] of shown) { const last = groups.at(-1); if (last && last.title === title) last.rows.push(row); else groups.push({ title, rows: [row] }) }
+  const changes: NotificationChangeTable = { groups, more: rows.length > maxDetailRows ? rows.length - maxDetailRows : undefined }
+  const message = [stock.length ? stockSentence(model, stock) : '', price.length ? priceSentence(model, price) : ''].filter(Boolean).join(' ')
+  return { message, changes, target: { href: notificationLinks.product(product.id), label: 'Ürüne Git' }, groupKey: `quick-edit-save:${input.id}` }
 }
