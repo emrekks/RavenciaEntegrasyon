@@ -19,20 +19,27 @@ describe('variant code callout', () => {
       heldRows: 0,
       duplicateRows: 0,
       duplicateSkuRows: 0,
+      issueRows: 3,
       rulePlatforms: ['Trendyol', 'Shopify'],
-      title: '2 varyantta barkod eksik · 1 varyantta stok kodu eksik · 1 varyantın kodu platform kurallarına uymuyor',
+      title: '2 varyantta barkod eksik, 1 varyantta stok kodu eksik, 1 varyantın kodu platform kurallarına uymuyor',
     })
   })
 
   it('says only what is missing when no rule is broken, and nothing when all is well', () => {
     const rows = [{ key: 'a', barcode: '', sku: '' }]
-    expect(summarizeVariantCodeIssues(rows, issuesFor(rows))).toMatchObject({ rulePlatforms: [], title: '1 varyantta barkod eksik · 1 varyantta stok kodu eksik' })
+    expect(summarizeVariantCodeIssues(rows, issuesFor(rows))).toMatchObject({ rulePlatforms: [], title: '1 varyantta barkod ve stok kodu eksik' })
     expect(summarizeVariantCodeIssues([{ key: 'a', barcode: '', sku: 'X' }], new Map())).toBeNull()
+  })
+
+  it('says it in one sentence when the same rows lack both codes, and for every row of several', () => {
+    const rows = [{ key: 'a', barcode: '', sku: '' }, { key: 'b', barcode: '', sku: '' }, { key: 'c', barcode: 'X-1', sku: 'X-1' }]
+    expect(summarizeVariantCodeIssues(rows, issuesFor(rows))).toMatchObject({ title: '2 varyantta barkod ve stok kodu eksik', issueRows: 2 })
+    expect(summarizeVariantCodeIssues(rows.slice(0, 2), issuesFor(rows.slice(0, 2)))).toMatchObject({ title: 'Tüm varyantlarda barkod ve stok kodu eksik' })
   })
 
   it('names the card holding a code a refused save reported, and counts such rows apart', () => {
     const rows = [{ key: 'a', barcode: 'MZ021Y-CD-01', sku: 'MZ021Y-CD-01' }]
-    expect(variantCodeFieldIssueText([], 'sku', 'MZ021Y-CD-01', 'İndigo Bluz')).toBe("MZ021Y-CD-01 · 'İndigo Bluz' ürününde kullanılıyor")
+    expect(variantCodeFieldIssueText([], 'sku', 'MZ021Y-CD-01', 'İndigo Bluz')).toBe("MZ021Y-CD-01 kodu 'İndigo Bluz' ürününde kullanılıyor")
     expect(summarizeVariantCodeIssues(rows, new Map(), (field, code) => field === 'sku' && code === 'MZ021Y-CD-01')).toMatchObject({ heldRows: 1, title: '1 varyantın kodu başka üründe kullanılıyor' })
   })
 

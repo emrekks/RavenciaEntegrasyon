@@ -50,6 +50,8 @@ public sealed class ProductBulkAttributeService(AppDbContext db, TimeProvider ti
 
         var cards = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).Select(x => new BulkModelFamilies.Card(x.Id, x.BrandId, x.Title)).ToListAsync(cancellationToken);
         if (cards.Count != ids.Length) return Fail("BULK_PRODUCT_NOT_FOUND", "Seçilen ürünlerden biri bulunamadı veya bu çalışma alanına ait değil.", 404);
+        // The models are written in the order of the request, not in the order the database happens to return the rows.
+        cards = [.. cards.OrderBy(card => Array.IndexOf(ids, card.Id))];
         var families = await BulkModelFamilies.ResolveAsync(db, tenantId, cards, cancellationToken);
         var values = await ValuesOfProductsAsync(tenantId, items, commands, cancellationToken);
 

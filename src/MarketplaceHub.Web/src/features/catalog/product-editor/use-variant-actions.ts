@@ -3,8 +3,7 @@ import { applyVariantBulkModes, variantBulkEditIssue, type VariantBulkEditField,
 import { generatedRowsReplacePlaceholder, mergeGeneratedVariantRows } from '../variant-generation'
 import { filterVariantsByOptions } from '../variant-filtering'
 import { inheritAssignments } from './family-gallery-save'
-import { readVariantMediaAssignmentDraft, variantMediaAssignmentKey } from '../variant-media-assignments'
-import { normalizeVariantOptionName } from '../shared'
+import { bulkVariantMediaAssignments, bulkVariantMediaDrafts, defaultVariantMediaGroup } from './variant-media-choices'
 import { VariantDraft, VariantFilterSelections } from './editor-types'
 import { sortVariantsAlphabetically, displayVariantOptionSignature, variantSignatureKey, variantBulkEditLabels, buildVariantMatrix, rowMatchesVariantMediaValue } from './editor-helpers'
 import type { EditorProps } from './editor-types'
@@ -207,14 +206,8 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
       setNotice(message); showFeedback('Seçenek Değeri Gerekli', message, 'error')
       return
     }
-    const group = groups.find(item => normalizeVariantOptionName(item.name) === 'RENK') ?? groups[0]
-    const draftsBySelection = Object.fromEntries(groups.flatMap(mediaGroup => mediaGroup.values.map(value => {
-      const assignedRefs = new Set(variantRows
-        .filter(row => rowMatchesVariantMediaValue(row, mediaGroup, value))
-        .flatMap(row => row.mediaRefs))
-      return [variantMediaAssignmentKey(mediaGroup.id, value.id), mediaChoices.filter(option => assignedRefs.has(option.value)).map(option => option.value)]
-    })))
-    setVariantMediaModal({ mode: 'bulk', draftsBySelection, groupId: group.id, valueId: group.values[0]?.id ?? '' })
+    const group = defaultVariantMediaGroup(groups)
+    setVariantMediaModal({ mode: 'bulk', draftsBySelection: bulkVariantMediaDrafts(groups, variantRows, mediaChoices), groupId: group.id, valueId: group.values[0]?.id ?? '' })
   }
   function applyVariantMediaSelection() {
     if (!variantMediaModal) return
@@ -227,11 +220,7 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
     }
     const group = bulkMediaGroups.find(item => item.id === variantMediaModal.groupId)
     if (!group) return
-    const assignments = group.values.map(value => ({
-      value,
-      refs: readVariantMediaAssignmentDraft(variantMediaModal.draftsBySelection, variantMediaAssignmentKey(group.id, value.id)),
-      matchingRows: variantRows.filter(row => rowMatchesVariantMediaValue(row, group, value))
-    })).filter(assignment => assignment.matchingRows.length > 0)
+    const assignments = bulkVariantMediaAssignments(group, variantRows, variantMediaModal.draftsBySelection)
     const matchingRowCount = new Set(assignments.flatMap(assignment => assignment.matchingRows.map(row => row.key))).size
     if (!matchingRowCount) {
       const message = `${group.name} değerleriyle eşleşen varyant satırı bulunamadı.`

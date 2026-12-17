@@ -33,6 +33,15 @@ export function buildSequentialVariantCode(modelCode: string, sequence: number):
   return codeWithSuffix(modelCode || 'URUN', `-${String(safeSequence).padStart(2, '0')}`, GeneratedBarcodeMaxLength)
 }
 
+// A code the model-code numbering made (MODEL-01) or none yet: automatic numbering may replace it. A code the user typed or
+// pasted (a real EAN) is not one, and is never overwritten by "Ürünleri Ekle".
+export function isGeneratedVariantCode(code: string, modelCode: string) {
+  const value = code.trim()
+  if (!value) return true
+  const prefix = `${buildSequentialVariantCode(modelCode, 1).slice(0, -3)}-`
+  return value.startsWith(prefix) && /^\d+$/.test(value.slice(prefix.length))
+}
+
 export function buildSequentialVariantCodes(modelCode: string, variantCount: number) {
   const count = Math.floor(variantCount)
   if (!modelCode.trim() || count < 1 || count > 1000) return []
@@ -189,6 +198,10 @@ export function mergeGeneratedVariantRows<T extends MergeableVariantRow>(current
   const rows = sort([...current, ...additions])
   // Renumbering changes only the codes: a row already in the table keeps the prices it has.
   return automaticBarcodes && !keepExisting
-    ? rows.map((row, index) => { const code = buildSequentialVariantCode(modelCode, index + 1); return { ...row, sku: code, barcode: code } })
+    ? rows.map((row, index) => {
+      if (!isGeneratedVariantCode(row.barcode, modelCode) || !isGeneratedVariantCode(row.sku, modelCode)) return row
+      const code = buildSequentialVariantCode(modelCode, index + 1)
+      return { ...row, sku: code, barcode: code }
+    })
     : rows
 }

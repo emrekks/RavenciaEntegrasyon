@@ -6,16 +6,15 @@ import { hubApi } from '../../../shared/api'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { missingUpdateRecordReason, pttAvmFamilyUpdateBlockReason, updateRecordRequired } from './update-record'
 import type { PublicationStatus } from './editor-types'
-import { mediaImageKey, mediaStripRefs, mediaUrlsInPreferredOrder, uniqueMediaUrls } from '../product-media-editor'
+import { mediaImageKey } from '../product-media-editor'
 import { type VariantCodeMenuProps } from './VariantCodeMenu'
-import { buildSequentialVariantCodes, buildVariantGenerationDefaults, variantCodeChangeConfirmText, type VariantCodeTarget } from '../variant-generation'
-import { formatColorOptionValue, mergeVariantOptionValues } from '../variant-option-matching'
+import { buildSequentialVariantCodes, buildVariantGenerationDefaults, isGeneratedVariantCode, variantCodeChangeConfirmText, type VariantCodeTarget } from '../variant-generation'
 import { withRequiredFields } from './publish-gap-issues'
 import { publicationAttributeSelectionsFor, publicationProductChecks, rowOptionValue, type PublicationReadinessDraft } from './publication-readiness'
 import { assignedColoursByPicture, coloursWithMixedPictures, variantOutgoingRefs, rowsSharingGallery, plannedCardIdOfNewRow, familyPictureOwners, pictureColourLabel } from './family-gallery-save'
 import { withLatestVariantLinks } from './publish-card-variants'
-import { pinSizeChartLast } from './size-chart-order'
-import { mediaPickerLabel, mediaPickerRefs } from './media-picker-order'
+import { defaultFamilyMediaOrder, editorMediaStrip, variantMediaChoices, variantMediaGroups } from './variant-media-choices'
+import { draftVariantsWithoutPicture } from '../variant-pictures'
 import { type ProductMediaOption } from './variant-media-options'
 import { isSizeOptionLabel } from './size-chart-measurements'
 import { platformCodeIssues, summarizeVariantCodeIssues, variantCodeDuplicates, variantCodeFieldKey } from '../platform-code-rules'
@@ -28,8 +27,7 @@ import { familyUpdatePlan, familyUpdatePlanWithLinks, familyUpdateReach } from '
 import { skuKey } from './submit-media-step'
 import { readVariantMediaAssignmentDraft, variantMediaAssignmentKey } from '../variant-media-assignments'
 import { useModelCodeHolder } from '../model-code-holder'
-import { sortOptionValues } from './OptionValueChips'
-import { MarketplaceConnection, VariantPlatformStatus, isColorOptionName, isProductPublicationConnection, isWebColorOptionName, productPublicationMode, variantOptionEntries } from '../shared'
+import { MarketplaceConnection, VariantPlatformStatus, isColorOptionName, isProductPublicationConnection, productPublicationMode } from '../shared'
 import { VariantMediaGroup, VariantDraft } from './editor-types'
 import { sortVariantsAlphabetically, isProductPublicationChannel, isSizeOptionName, displayVariantOptionSignature, variantSignatureKey, buildVariantMatrix, rowMatchesVariantMediaValue } from './editor-helpers'
 import type { EditorProps } from './editor-types'
@@ -158,13 +156,8 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
   const pendingRemovalMediaKeys = new Set(editProductId ? [...(stripProduct?.mediaUrls ?? []).map(mediaImageKey).filter(key => !draftMediaKeys.has(key)), ...pendingFamilyMediaRemovals.map(item => mediaImageKey(item.url))] : [])
   // The default strip is each colour's product-level pictures (familyMediaUrls); the items cover every family picture
   // a custom order can show, variant pictures included.
-  const defaultFamilyOrder = stripProduct?.familyOrderedMediaUrls?.length
-    ? stripProduct.familyOrderedMediaUrls
-    : [...(stripProduct?.familyMediaUrls ?? familyMediaItems.map(item => item.url)), ...mediaUrls]
-  // A picture the draft added by link (a size chart put in with "Kullan") shows even before the family lists know it.
-  const visibleMediaUrls = pinSizeChartLast(mediaUrlsInPreferredOrder(uniqueMediaUrls([...defaultFamilyOrder, ...mediaUrls]), familyMediaOrder.length ? familyMediaOrder : defaultFamilyOrder)
-    .filter(url => !pendingRemovalMediaKeys.has(mediaImageKey(url))), chartKey)
-  const mediaStrip = pinSizeChartLast(mediaStripRefs(visibleMediaUrls, mediaFiles.map(item => item.id), mediaStripOrder), chartKey)
+  const defaultFamilyOrder = defaultFamilyMediaOrder(stripProduct, mediaUrls)
+  const { visibleMediaUrls, mediaStrip } = editorMediaStrip({ defaultOrder: defaultFamilyOrder, mediaUrls, familyMediaOrder, pendingRemovalMediaKeys, mediaFileIds: mediaFiles.map(item => item.id), mediaStripOrder, chartKey })
   // Any saved picture of the model can be the size chart: the card's own uploads, pictures imported from a marketplace and
   // the other colours' pictures (owner, 15 Nov 2026: "kendi eklemediğim şeylerden de beden tablosu seçebileyim"). Kaydet
   // then writes it to every colour card and marks it there (family-gallery-save.ts). A file not uploaded yet cannot be.
@@ -197,7 +190,10 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
   // What each variant row goes to the marketplaces with (the server's rule): its icon shows that count.
   const assignedColours = assignedColoursByPicture(variantRows.map(row => ({ colour: rowColour(row), refs: row.mediaRefs })))
   const chartRef = sizeChartUrl ? mediaStrip.find(ref => ref.startsWith('url|') && mediaImageKey(ref.slice(4)) === mediaImageKey(sizeChartUrl)) ?? `url|${sizeChartUrl}` : null
-  const outgoingByRow = new Map(variantRows.map(row => [row.key, variantOutgoingRefs({ rowRefs: row.mediaRefs, rowCardId: rowCardId(row), rowColour: rowColour(row), strip: mediaStrip, owners: pictureOwners, assignedColours, chartRef })]))
+  const outgoingByRow = new Map(variantRows.map(row => [row.key, variantOutgoingRefs({
+    rowRefs: row.mediaRefs, rowCardId: rowCardId(row), rowColour: rowColour(row), strip: mediaStrip, owners: pictureOwners, assignedColours, chartRef,
+    cardRowRefs: variantRows.filter(other => rowCardId(other) === rowCardId(row)).flatMap(other => other.mediaRefs)
+  })]))
   // The pictures each row goes with, chart aside: a new row is judged by them (rowsSharingGallery).
   const chartPictureKey = chartRef ? mediaImageKey(chartRef.slice(4)) : null
   const pictureKeyOf = (ref: string) => ref.startsWith('file|') ? ref : mediaImageKey(ref.slice(4))
@@ -214,75 +210,9 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
     : []
   const hasMediaTiles = mediaUrls.length > 0 || mediaFiles.length > 0 || familyOnlyMediaItems.length > 0
   const mediaUploadHint = "Adet sınırı yok · JPEG, PNG veya WebP · WebP ve 6 MB üstü JPEG'e çevrilir"
-  // In the strip's order (Görseller), new uploads where they stand and the size chart last, so Görsel 01, 02… are the
-  // same pictures in the same places as on the page (media-picker-order.ts).
-  const mediaChoices: ProductMediaOption[] = mediaPickerRefs(mediaStrip, [...mediaUrls, ...familyMediaUrls.filter(url => !pendingRemovalMediaKeys.has(mediaImageKey(url))), ...assignedMediaUrls], chartKey)
-    .flatMap((ref): Omit<ProductMediaOption, 'label'>[] => {
-      if (!ref.startsWith('file|')) return [{ value: ref, url: ref.slice(4) }]
-      const item = mediaFiles.find(file => file.id === ref.slice(5))
-      return item ? [{ value: ref, file: item.file }] : []
-    })
-    .map((option, index) => ({ ...option, label: mediaPickerLabel(index, Boolean(option.file)) }))
-  const bulkMediaGroups = useMemo<VariantMediaGroup[]>(() => {
-    const groups: VariantMediaGroup[] = []
-    const groupsByName = new Map<string, VariantMediaGroup>()
-    const hasPanelColorSource = (productToEdit.data?.options ?? []).some(option => isColorOptionName(option.label) && !isWebColorOptionName(option.label))
-      || optionRequirements.some(item => isColorOptionName(item.attribute.name) && !isWebColorOptionName(item.attribute.name))
-      || variantRows.some(row => variantOptionEntries(row).some(option => isColorOptionName(option.name) && !isWebColorOptionName(option.name)))
-    const addGroup = (source: VariantMediaGroup) => {
-      // Persisted options and stale attribute selections can still list values whose
-      // variants were deleted; only offer values that some variant row still uses.
-      const group = variantRows.length
-        ? { ...source, values: source.values.filter(value => variantRows.some(row => rowMatchesVariantMediaValue(row, source, value))) }
-        : source
-      if (hasPanelColorSource && isWebColorOptionName(group.name)) return
-      const canonicalName = isColorOptionName(group.name) ? 'Renk' : group.name.trim()
-      const name = canonicalName.toLocaleLowerCase('tr-TR')
-      if (!group.values.length) return
-      const formatValues = (values: VariantMediaGroup['values']) => isColorOptionName(canonicalName)
-        ? values.map(value => ({ ...value, value: formatColorOptionValue(value.value) }))
-        : values
-      const existing = groupsByName.get(name)
-      if (existing) {
-        existing.values = sortOptionValues(canonicalName, formatValues(mergeVariantOptionValues(existing.values, group.values)))
-        existing.attributeId ??= group.attributeId
-        return
-      }
-      const mergedGroup = { ...group, name: canonicalName, values: sortOptionValues(canonicalName, formatValues(group.values)) }
-      groupsByName.set(name, mergedGroup)
-      groups.push(mergedGroup)
-    }
-    // Existing products expose their persisted option groups separately from
-    // category requirements. Prefer these IDs/values so imported variants such
-    // as “Beden: Tek Ebat” can be targeted even when the current category no
-    // longer exposes the original option requirement.
-    // When every variant was cleared the persisted options are stale; the option
-    // selections above on the page are the source of truth then.
-    const persistedOptions = variantRows.length || !removedVariantIds.length ? productToEdit.data?.options ?? [] : []
-    for (const option of persistedOptions) {
-      addGroup({ id: `product-option:${option.id}`, name: option.label, values: option.values.map(value => ({ id: value.id, value: value.label })) })
-    }
-    for (const item of optionRequirements) {
-      const selectedIds = attributeSelections[item.attributeId] ?? []
-      const values = item.attribute.values
-        .filter(value => selectedIds.includes(value.id) || variantRows.some(row => row.attributeValueIds[item.attributeId] === value.id || rowOptionValue(row, { name: item.attribute.name }).trim().toLocaleLowerCase('tr-TR') === value.value.trim().toLocaleLowerCase('tr-TR')))
-        .map(value => ({ id: value.id, value: value.value }))
-      addGroup({ id: `category-attribute:${item.attributeId}`, name: item.attribute.name, attributeId: item.attributeId, values })
-    }
-    const signatureValues = new Map<string, { name: string; values: Map<string, string> }>()
-    for (const row of variantRows) {
-      for (const option of variantOptionEntries(row)) {
-        const groupKey = option.name.trim().toLocaleLowerCase('tr-TR')
-        const group = signatureValues.get(groupKey) ?? { name: option.name.trim(), values: new Map<string, string>() }
-        group.values.set(option.value.trim().toLocaleLowerCase('tr-TR'), option.value.trim())
-        signatureValues.set(groupKey, group)
-      }
-    }
-    for (const group of signatureValues.values()) {
-      addGroup({ id: `variant-signature:${group.name.toLocaleLowerCase('tr-TR')}`, name: group.name, values: [...group.values].map(([id, value]) => ({ id, value })) })
-    }
-    return groups
-  }, [attributeSelections, optionRequirements, productToEdit.data?.options, removedVariantIds.length, variantRows])
+  const mediaChoices: ProductMediaOption[] = variantMediaChoices({ mediaStrip, extraUrls: [...mediaUrls, ...familyMediaUrls.filter(url => !pendingRemovalMediaKeys.has(mediaImageKey(url))), ...assignedMediaUrls], mediaFiles, chartKey })
+  const bulkMediaGroups = useMemo<VariantMediaGroup[]>(() => variantMediaGroups({ productOptions: productToEdit.data?.options, optionRequirements, attributeSelections, variantRows, removedVariantCount: removedVariantIds.length }),
+    [attributeSelections, optionRequirements, productToEdit.data?.options, removedVariantIds.length, variantRows])
   const variantFilterGroups = useMemo(() => bulkMediaGroups.filter(group => (isColorOptionName(group.name) || isSizeOptionName(group.name)) && variantRows.some(row => rowOptionValue(row, group).trim())), [bulkMediaGroups, variantRows])
   const variantBulkEditFilterGroups = variantFilterGroups.filter(group => isColorOptionName(group.name) || isSizeOptionName(group.name))
   const barcodeRowCount = variantRows.filter(row => row.barcode.trim()).length
@@ -305,7 +235,8 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
   const selectedVariantMediaRefs = variantMediaModal?.mode === 'bulk'
     ? readVariantMediaAssignmentDraft(variantMediaModal.draftsBySelection, selectedBulkMediaAssignmentKey)
     : variantMediaModal?.draftRefs ?? []
-  const variantsWithoutMediaCount = variantRows.filter(row => !row.mediaRefs.length).length
+  // The rows that would go out with no picture: the same rule as the bulk check and the server (variant-pictures.ts).
+  const variantsWithoutMediaCount = draftVariantsWithoutPicture(variantRows, outgoingByRow, chartKey).length
   const publicationDraft: PublicationReadinessDraft = { variantsWithoutMedia: variantsWithoutMediaCount, title: form.title, description: form.description, brandId: form.brandId, modelCode: form.modelCode, barcode: form.barcode, categoryId: form.categoryId, automaticBarcodeGeneration, mediaCount: mediaUrls.length + mediaFiles.length, variantAttributeIds, variantRows, attributeSelections, attributeTextValues, webColorAutoEnabled, manualWebColorValueId }
   const requirementsState = { items: allRequirements, isLoading: requirements.isLoading, isError: requirements.isError, isSuccess: requirements.isSuccess }
   const productChecks = withRequiredFields(publicationProductChecks(publicationDraft, requirementsState), c.missingRequiredFields, Boolean(c.vatRateIssue))
@@ -319,7 +250,7 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
       // Saved rows keep their codes, so on a saved product only a missing combination makes "Ürünleri Ekle" do something.
       const automaticDefaultsOutOfDate = automaticBarcodeGeneration && !editProductId && sortVariantsAlphabetically(variantRows).some((row, index) => {
         const expected = buildVariantGenerationDefaults({ modelCode: form.modelCode, sequence: index + 1, automaticBarcodes: true, fallbackSalePrice, fallbackListPrice })
-        return row.sku !== expected.sku || row.barcode !== expected.barcode
+        return (row.sku !== expected.sku || row.barcode !== expected.barcode) && isGeneratedVariantCode(row.sku, form.modelCode) && isGeneratedVariantCode(row.barcode, form.modelCode)
       })
       return missingCombinations || automaticDefaultsOutOfDate
     } catch { return false }

@@ -41,7 +41,13 @@ export function collectPublishGaps(readiness: Readiness, stores: readonly Store[
     categories: rows<CategoryGap>(), values: rows<ValueGap>(), fields: rows<FieldMappingGap>(), products: rows<ProductFieldGap>(), images: rows<VariantImageGap>(),
     connections: rows<ConnectionGap>(), checks: rows<FailedCheck>(), waiting: rows<WaitingCategory>(),
     // Every checked record of a model with its variants, so "33 varyantın 20'sinde" counts the colours whose pictures are complete too.
+    // A record is read with its whole family (GET /products/{id} answers every colour card's variants), so each record already counts
+    // the model's variants: the model's numbers are one record's, not their sum (the largest, should one be read at another moment).
     variants: new Map<string, Map<string, { all: number; missing: number }>>(),
+    // Whether each record's model holds no picture at all (the record's read says so; an older answer: the record itself has none,
+    // "Ürün Görseli"). A model without one has nothing to assign from.
+    bare: new Set<string>(),
+    modelBare: new Map<string, boolean>(),
     // Where each category stands on each store, for the cells of a category row that are not gaps.
     standing: new Map<string, CategoryCell>(),
     // Each value row's list, as its category's check read it.
@@ -57,7 +63,8 @@ export function collectPublishGaps(readiness: Readiness, stores: readonly Store[
     products: found.products.list(),
     images: found.images.list().map(row => {
       const records = [...found.variants.get(row.model.key)!.values()]
-      return { ...row, variantCount: records.reduce((sum, record) => sum + record.all, 0), missingCount: records.reduce((sum, record) => sum + record.missing, 0) }
+      const bare = row.model.productIds.every(id => found.modelBare.get(id) ?? found.bare.has(id))
+      return { ...row, variantCount: Math.max(...records.map(record => record.all)), missingCount: Math.max(...records.map(record => record.missing)), ...(bare ? { noPicture: true } : {}) }
     }),
     connections: found.connections.list(),
     checks: found.checks.list(),
@@ -70,6 +77,8 @@ type Found = {
   categories: Rows<CategoryGap>; values: Rows<ValueGap>; fields: Rows<FieldMappingGap>; products: Rows<ProductFieldGap>; images: Rows<VariantImageGap>
   connections: Rows<ConnectionGap>; checks: Rows<FailedCheck>; waiting: Rows<WaitingCategory>
   variants: Map<string, Map<string, { all: number; missing: number }>>
+  bare: Set<string>
+  modelBare: Map<string, boolean>
   standing: Map<string, CategoryCell>
   lists: Map<string, ValueList>
   models: Map<string, GapModel>
@@ -83,6 +92,7 @@ function collectEntry(found: Found, store: Store, entry: BulkProductReadiness) {
   if (entry.skipped) { if (!found.standing.has(place)) found.standing.set(place, { state: 'live' }); return }
   if (entry.unread) { failedCheck(found, 'check:products', null, entry.unread, entry); return }
   found.variants.set(entry.model.key, (found.variants.get(entry.model.key) ?? new Map()).set(entry.productId, { all: entry.variantCount ?? 0, missing: entry.variantsWithoutMedia ?? 0 }))
+  if (entry.modelHasPicture !== undefined) found.modelBare.set(entry.productId, !entry.modelHasPicture)
 
   for (const { attribute: title, detail } of entry.connectionGaps ?? []) {
     const key = `connection:${store.id}:${title}`
@@ -139,7 +149,8 @@ function collectProductGap(found: Found, store: Store, entry: BulkProductReadine
   if (gap.problem === 'unread') { failedCheck(found, `check:category:${gap.detail}`, null, gap.detail, entry, category); return }
   if (gap.field === 'images' || gap.field === 'variantImages') {
     const key = `images:${entry.model.key}`
-    const row = found.images.get(key, () => ({ kind: 'images', key, model: { ...entry.model, productIds: [] }, variantCount: 0, missingCount: 0, connectionIds: [], ...(gap.field === 'images' ? { noPicture: true } : {}) }))
+    const row = found.images.get(key, () => ({ kind: 'images', key, model: { ...entry.model, productIds: [] }, variantCount: 0, missingCount: 0, connectionIds: [] }))
+    if (gap.field === 'images') found.bare.add(entry.productId)
     if (!row.model.productIds.includes(entry.productId)) row.model.productIds.push(entry.productId)
     if (!row.connectionIds.includes(store.id)) row.connectionIds.push(store.id)
     return

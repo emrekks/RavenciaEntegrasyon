@@ -104,13 +104,29 @@ describe('collectPublishGaps', () => {
     expect(gaps.fields.map(gap => [gap.fieldName, Boolean(gap.absent)])).toEqual([['Yaka', false], ['Desen', true]])
   })
 
-  it('sums a model’s variants without a picture over its colours, the complete ones included', () => {
+  it('counts a model’s variants without a picture once, as every colour card reads the whole model', () => {
+    // GET /products/{id} answers every colour card's variants: each of MZ067-05's records counts its 33 variants and their 20 without
+    // a picture. A record read at another moment (a3) does not add up; the larger count stands until they are read again.
     const image = { field: 'variantImages', label: 'Varyant Görselleri', problem: 'variants' as const, detail: 'Varyant görseli yok.' }
     const colours = [
-      entry('a1', 'A', { productGaps: [image], variantCount: 11, variantsWithoutMedia: 11 }), entry('a2', 'A', { productGaps: [image], variantCount: 11, variantsWithoutMedia: 9 }), entry('a3', 'A', { variantCount: 11, variantsWithoutMedia: 0 })
+      entry('a1', 'MZ067-05', { productGaps: [image], variantCount: 33, variantsWithoutMedia: 20 }), entry('a2', 'MZ067-05', { productGaps: [image], variantCount: 33, variantsWithoutMedia: 20 }),
+      entry('a3', 'MZ067-05', { productGaps: [image], variantCount: 33, variantsWithoutMedia: 15 })
     ]
     const gaps = collectPublishGaps(readinessOf({ ty: colours, hb: colours }), stores)
-    expect(gaps.images).toEqual([{ kind: 'images', key: 'images:A', model: { key: 'A', code: 'A', productIds: ['a1', 'a2'] }, variantCount: 33, missingCount: 20, connectionIds: ['ty', 'hb'] }])
+    expect(gaps.images).toEqual([{ kind: 'images', key: 'images:MZ067-05', model: { key: 'MZ067-05', code: 'MZ067-05', productIds: ['a1', 'a2', 'a3'] }, variantCount: 33, missingCount: 20, connectionIds: ['ty', 'hb'] }])
+  })
+
+  it('calls a model picture-less only when none of its records has a picture', () => {
+    const bare = [{ field: 'images', label: 'Ürün Görseli', problem: 'empty' as const, detail: 'Ürün görseli yok.' }, { field: 'variantImages', label: 'Varyant Görselleri', problem: 'variants' as const, detail: 'Varyant görseli yok.' }]
+    const pictured = [bare[1]]
+    const imagesOf = (records: Parameters<typeof entry>[]) => collectPublishGaps(readinessOf({ ty: records.map(args => entry(...args)) }), stores).images
+    expect(imagesOf([['a1', 'MZ070', { productGaps: bare, variantCount: 6, variantsWithoutMedia: 6 }], ['a2', 'MZ070', { productGaps: bare, variantCount: 6, variantsWithoutMedia: 6 }]])[0].noPicture).toBe(true)
+    // One colour card has pictures: the model has something to assign from, whichever card was read first.
+    for (const order of [[bare, pictured], [pictured, bare]])
+      expect(imagesOf(order.map((productGaps, index) => [`a${index}`, 'MZ071', { productGaps, variantCount: 6, variantsWithoutMedia: 3 }] as Parameters<typeof entry>))[0].noPicture).toBeUndefined()
+    // The record's read says whether the model holds a picture on any colour card; that answer wins over its own card's.
+    expect(imagesOf([['a1', 'MZ072', { productGaps: bare, variantCount: 6, variantsWithoutMedia: 3, modelHasPicture: true }]])[0].noPicture).toBeUndefined()
+    expect(imagesOf([['a1', 'MZ073', { productGaps: pictured, variantCount: 6, variantsWithoutMedia: 6, modelHasPicture: false }]])[0].noPicture).toBe(true)
   })
 
   it('opens a field with no mapping as its own decision; Web Color waits until the category is mapped', () => {

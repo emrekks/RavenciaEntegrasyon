@@ -16,6 +16,12 @@ export function VariantMediaPickerModal({
   matchedVariantCount,
   matchedGroupVariantCount,
   assignedValueIds,
+  eyebrow = 'Varyant Görselleri',
+  hint,
+  matchNote,
+  applyLabel,
+  applyDisabled = false,
+  saving = false,
   onRefsChange,
   onGroupChange,
   onValueChange,
@@ -33,6 +39,14 @@ export function VariantMediaPickerModal({
   matchedVariantCount?: number
   matchedGroupVariantCount?: number
   assignedValueIds?: ReadonlyMap<string, number>
+  // "Eksikleri Gider" opens the window over a model of the bulk publish window: the model's code above the title, its own rule in
+  // the title's hint, the value's variants without a picture beside its match, and a save that says what it writes.
+  eyebrow?: string
+  hint?: string
+  matchNote?: string
+  applyLabel?: string
+  applyDisabled?: boolean
+  saving?: boolean
   onRefsChange: (values: string[]) => void
   onGroupChange?: (value: string) => void
   onValueChange?: (value: string) => void
@@ -48,17 +62,17 @@ export function VariantMediaPickerModal({
     <DialogSurface as="section" onClose={onClose} className={`workspace-modal variant-media-picker-modal${mode === 'bulk' ? ' is-bulk' : ''}`} aria-labelledby="variant-media-picker-title" onMouseDown={event => event.stopPropagation()}>
       <header>
         <div>
-          <p className="eyebrow">Varyant Görselleri</p>
+          <p className="eyebrow">{eyebrow}</p>
           <h2 id="variant-media-picker-title">
             {mode === 'bulk' ? 'Seçeneklere Görsel Ata' : 'Varyant Görsellerini Seç'}
             <TitleHint label={
               mode === 'bulk' ? 'Seçeneklere Görsel Ata' : 'Varyant Görsellerini Seç'
             }>
-              {mode === 'bulk' ? 'Seçenek değerlerine görsel atayın; değerler arasında geçince seçimler korunur, hepsi tek seferde kaydedilir.' : 'Bu varyanta ait görselleri seçin; sıra ürün görsellerindeki sırayla aynı kaydedilir.'}
+              {hint ?? (mode === 'bulk' ? 'Seçenek değerlerine görsel atayın; değerler arasında geçince seçimler korunur, hepsi tek seferde kaydedilir.' : 'Bu varyanta ait görselleri seçin; sıra ürün görsellerindeki sırayla aynı kaydedilir.')}
             </TitleHint>
           </h2>
         </div>
-        <button type="button" className="modal-close" onClick={onClose} aria-label="Pencereyi kapat"><UiIcon name="close" /></button>
+        <button type="button" className="modal-close" onClick={onClose} disabled={saving} aria-label="Pencereyi kapat"><UiIcon name="close" /></button>
       </header>
       {
         mode === 'bulk' && groups?.length ? <>
@@ -85,7 +99,7 @@ export function VariantMediaPickerModal({
             }
               role="status">
               <strong>{selectedGroup?.name}: {selectedValue.value}</strong>
-              <span>{matchedVariantCount ? `${matchedVariantCount} varyant eşleşti` : 'Bu değerle eşleşen varyant bulunamadı'}</span>
+              <span>{matchedVariantCount ? `${matchedVariantCount} varyant eşleşti${matchNote ? `, ${matchNote}` : ''}` : 'Bu değerle eşleşen varyant bulunamadı'}</span>
             </div>
           }
         </> : null
@@ -96,9 +110,10 @@ export function VariantMediaPickerModal({
           }
       </div>
       <footer>
-        <button type="button" className="secondary" onClick={() => onRefsChange([])}>{mode === 'bulk' ? 'Bu Değerin Görsellerini Kaldır' : 'Görselleri Kaldır'}</button>
-        <button type="button" className="secondary" onClick={onClose}>Vazgeç</button>
-        <button type="button" onClick={onApply} disabled={!options.length || (mode === 'bulk' && (!selectedGroupId || !selectedValueId || !matchedGroupVariantCount))}>{mode === 'bulk' ? 'Tüm Eşlemeleri Kaydet' : 'Görselleri Kaydet'}</button>
+        <button type="button" className="secondary" disabled={saving} onClick={() => onRefsChange([])}>{mode === 'bulk' ? 'Bu Değerin Görsellerini Kaldır' : 'Görselleri Kaldır'}</button>
+        <button type="button" className="secondary" disabled={saving} onClick={onClose}>Vazgeç</button>
+        <button type="button" onClick={onApply} aria-busy={saving || undefined}
+          disabled={saving || applyDisabled || !options.length || (mode === 'bulk' && (!selectedGroupId || !selectedValueId || !matchedGroupVariantCount))}>{applyLabel ?? (mode === 'bulk' ? 'Tüm Eşlemeleri Kaydet' : 'Görselleri Kaydet')}</button>
       </footer>
     </DialogSurface>
   </div>
