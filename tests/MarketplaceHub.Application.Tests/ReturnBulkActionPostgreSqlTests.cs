@@ -316,8 +316,18 @@ public sealed class ReturnBulkActionPostgreSqlTests(PostgreSqlTenantIsolationFix
             var key = ReturnBulkActionPolicy.DecisionKey(queued.ItemId, 0);
             await using (var db = fixture.CreateContext())
             {
-                db.ReturnDecisions.Add(new ReturnDecision { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ClaimId = seed.ClaimId, Action = "APPROVE", IdempotencyKey = key,
-                    Status = "MANUAL_REVIEW", ErrorCode = "EXTERNAL_EFFECT_VERIFYING", ActorUserId = Guid.NewGuid(), CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-40) });
+                db.ReturnDecisions.Add(new ReturnDecision
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = seed.TenantId,
+                    ClaimId = seed.ClaimId,
+                    Action = "APPROVE",
+                    IdempotencyKey = key,
+                    Status = "MANUAL_REVIEW",
+                    ErrorCode = "EXTERNAL_EFFECT_VERIFYING",
+                    ActorUserId = Guid.NewGuid(),
+                    CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-40)
+                });
                 await db.SaveChangesAsync();
             }
             var port = new Port(seed.ExternalLineIds);
@@ -479,12 +489,34 @@ public sealed class ReturnBulkActionPostgreSqlTests(PostgreSqlTenantIsolationFix
     private async Task<Guid> RunWithItemsAsync(Seed seed, string status, DateTimeOffset at, params string[] itemStatuses)
     {
         await using var db = fixture.CreateContext();
-        var run = new BackgroundRun { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ActorUserId = Guid.NewGuid(), Kind = BackgroundRunKinds.ReturnBulkApprove, Title = "Toplu İade Kabulü",
-            Status = status, Total = itemStatuses.Length, CreatedAt = at, CompletedAt = status == BackgroundRunStatuses.Completed ? at : null };
+        var run = new BackgroundRun
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = seed.TenantId,
+            ActorUserId = Guid.NewGuid(),
+            Kind = BackgroundRunKinds.ReturnBulkApprove,
+            Title = "Toplu İade Kabulü",
+            Status = status,
+            Total = itemStatuses.Length,
+            CreatedAt = at,
+            CompletedAt = status == BackgroundRunStatuses.Completed ? at : null
+        };
         db.Set<BackgroundRun>().Add(run);
         foreach (var (itemStatus, index) in itemStatuses.Select((value, index) => (value, index)))
-            db.Set<BackgroundRunItem>().Add(new BackgroundRunItem { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, RunId = run.Id, SubjectType = ReturnBulkActionPolicy.SubjectType, SubjectId = Guid.NewGuid(),
-                Label = $"#{index}", CommandJson = "{}", SnapshotJson = "{}", Status = itemStatus, CreatedAt = at, CompletedAt = BackgroundRunItemStatuses.IsOpen(itemStatus) ? null : at });
+            db.Set<BackgroundRunItem>().Add(new BackgroundRunItem
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = seed.TenantId,
+                RunId = run.Id,
+                SubjectType = ReturnBulkActionPolicy.SubjectType,
+                SubjectId = Guid.NewGuid(),
+                Label = $"#{index}",
+                CommandJson = "{}",
+                SnapshotJson = "{}",
+                Status = itemStatus,
+                CreatedAt = at,
+                CompletedAt = BackgroundRunItemStatuses.IsOpen(itemStatus) ? null : at
+            });
         await db.SaveChangesAsync();
         return run.Id;
     }
