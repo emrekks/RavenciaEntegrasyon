@@ -33,7 +33,7 @@
 
 /* Filter: four equal parts, each with its count. */
 .rv-notification-filters { display: grid; flex: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; margin: 0 12px 8px; padding: 3px; background: var(--rv-color-surface-soft, var(--rv-color-surface-raised)); border-radius: 12px; }
-.rv-notification-filters > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 32px; min-height: 0; padding: 0 6px; color: var(--rv-color-muted); background: transparent; border: 0;
+.rv-notification-filters > button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; height: 32px; min-height: 0; padding: 0 4px; color: var(--rv-color-muted); background: transparent; border: 0;
   border-radius: 7px; font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .rv-notification-filters > button > b { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rv-notification-filters > button.is-active { color: var(--rv-color-ink); background: var(--rv-color-surface); box-shadow: 0 0 0 1px var(--rv-color-border); }

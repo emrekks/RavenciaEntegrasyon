@@ -149,8 +149,8 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
     try {
       const answer = await hubApi<ApiAnswer<'postReturnsBulkActions'>>('/returns/bulk-actions', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('return-bulk') }, body })
       if (answer.runId) rememberStartedRun(answer.runId)
-      const refused = answer.refused.map(item => ({ label: item.label, message: item.message }))
-      onDone(bulkStartNotice(approving, answer.queued.length, refused), refused.map(item => ({ label: item.label, value: item.message, tone: 'error' as const })))
+      const refused = (answer.refused ?? []).map(item => ({ label: item.label, message: item.message }))
+      onDone(bulkStartNotice(approving, answer.queued?.length ?? 0, refused), refused.map(item => ({ label: item.label, value: item.message, tone: 'error' as const })))
     } catch (reason) {
       // Only a refusal the server wrote (a 4xx) says that nothing was started; no answer, or a server error, leaves it open: the
       // run may have started, so the owner looks at Çalışanlar instead of starting it again.

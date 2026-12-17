@@ -471,7 +471,7 @@ export function ReturnsPage() {
   // they were picked; the decision sends each claim's version, so one changed since is refused with its own message.
   // The returns a running bulk decision holds (GET /notifications/background-runs/subjects): not selectable, no second decision.
   const queuedSubjects = useQuery({ ...backgroundRunSubjectsQuery, staleTime: 10_000 })
-  const queuedIds = useMemo(() => new Set(queuedSubjects.data ?? []), [queuedSubjects.data])
+  const queuedIds = useMemo(() => new Set(Array.isArray(queuedSubjects.data) ? queuedSubjects.data : []), [queuedSubjects.data])
   const bulk = useListSelection<ReturnClaim>({ filterKey: listKey, rowOf: id => query.data?.items.find(claim => claim.id === id && bulkEligible(claim)) })
   const setBulkIds = bulk.set
   const [bulkMode, setBulkMode] = useState<'APPROVE' | 'REJECT' | null>(null)
@@ -585,7 +585,8 @@ export function ReturnDetailPage() {
   }, [notice, noticeKind])
   const query = useQuery({ queryKey: queryKeys.return(id), queryFn: ({ signal }) => hubApi<ApiAnswer<'getReturnsById'>>(`/returns/${id}`, { signal }) })
   // A return held by a running bulk decision takes no decision here either until the run has its result.
-  const queued = useQuery({ ...backgroundRunSubjectsQuery, staleTime: 10_000 }).data?.includes(id) ?? false
+  const queuedSubjects = useQuery({ ...backgroundRunSubjectsQuery, staleTime: 10_000 }).data
+  const queued = Array.isArray(queuedSubjects) && queuedSubjects.includes(id)
   // Each stock decision is its own request: a decision does not change the return's version, so a key
   // made from the version and the body would replay the first of two equal decisions (audit 2026-10-20 W11).
   // The key is kept per pending decision instead (sendStockDisposition): a resend after a lost answer replays it.

@@ -116,7 +116,9 @@ export function NotificationPanel({ notifications, onNavigate, onCleared }: Pane
   const opened = useOpened(headingRef)
   // Çalışanlar: the background runs going on now (a bulk return decision); read again on every return job's change and every 15 s while the panel is open.
   const runs = useQuery({ ...backgroundRunsQuery, refetchInterval: 15_000 })
-  const runningCount = (runs.data ?? []).filter(run => run.status === 'RUNNING').length
+  // A failed or odd answer never takes the bell down: no runs.
+  const runList = Array.isArray(runs.data) ? runs.data : []
+  const runningCount = runList.filter(run => run.status === 'RUNNING').length
   // On a phone the panel is a sheet over a dimmed page: the page behind does not scroll.
   useEffect(() => (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 760px)').matches ? lockPageScroll(true) : undefined), [])
   const unread = notifications.filter(notification => !notification.read)
@@ -184,7 +186,7 @@ export function NotificationPanel({ notifications, onNavigate, onCleared }: Pane
         </button>)
       }
     </div>
-    {filter === 'RUNNING' ? <Suspense fallback={null}><RunningWorkList runs={runs.data ?? []} loading={runs.isLoading} onOpen={onNavigate} /></Suspense> : visible.length === 0
+    {filter === 'RUNNING' ? <Suspense fallback={null}><RunningWorkList runs={runList} loading={runs.isLoading} onOpen={onNavigate} /></Suspense> : visible.length === 0
       ? <div className="rv-notification-history-empty"><UiIcon name="bell" size={28} /><strong>{notifications.length === 0 ? 'Bildirim Yok' : filter === 'UNREAD' ? 'Okunmamış Bildirim Yok' : 'Hata Bildirimi Yok'}</strong><p>{emptyText}</p></div>
       : <div className="rv-notification-history-list rv-notification-timeline">
         {drawn.map(([label, items, shown]) => <section key={label} className={`rv-notification-day ${dayKind(label)}`} aria-label={label}>

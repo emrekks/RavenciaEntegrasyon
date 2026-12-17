@@ -10,7 +10,7 @@ const itemStates: Record<string, string> = { QUEUED: 'Sırada', RUNNING: 'Gönde
 // and, when it could not be done, why.
 function RunItems({ runId }: { runId: string }) {
   const detail = useQuery({ ...backgroundRunDetailQuery(runId), refetchInterval: 15_000 })
-  if (!detail.data) return <p className="rv-running-counts">{detail.isError ? 'İadeler okunamadı.' : 'İadeler yükleniyor…'}</p>
+  if (!Array.isArray(detail.data?.items)) return <p className="rv-running-counts">{detail.isError ? 'İadeler okunamadı.' : 'İadeler yükleniyor…'}</p>
   return <ul className="rv-running-items">
     {detail.data.items.map(item => <li key={item.id} className={`is-${item.status.toLowerCase()}`}>
       <span className="rv-running-item-head"><b>{item.label}</b><span>{itemStates[item.status] ?? item.status}</span></span>

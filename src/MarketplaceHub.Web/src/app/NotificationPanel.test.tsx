@@ -264,3 +264,14 @@ describe('a Çalışanlar card', () => {
     client.setQueryData(queryKeys.backgroundRuns(), [])
   })
 })
+
+// A failed or odd answer of GET /notifications/background-runs never takes the bell down (Validate's mock answered an object).
+describe('an odd Çalışanlar answer', () => {
+  it('keeps the notifications and counts no run', () => {
+    client.setQueryData(queryKeys.backgroundRuns(), { items: [], totalCount: 0 })
+    const panel = render([{ id: 'x', message: 'Örnek', kind: 'error', createdAt: now, read: false, title: 'Hata' }])
+    expect(panel.querySelectorAll('.rv-notification-history-item')).toHaveLength(1)
+    expect(panel.querySelectorAll('.rv-notification-filters > button')[3]!.textContent).toBe('Çalışanlar0')
+    client.setQueryData(queryKeys.backgroundRuns(), [])
+  })
+})
