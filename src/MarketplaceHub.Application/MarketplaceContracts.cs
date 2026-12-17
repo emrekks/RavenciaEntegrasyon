@@ -33,6 +33,9 @@ public static class MarketplaceJobTypes
     public const string ReturnStatusSync = "RETURN_STATUS_SYNC";
     public const string ReturnReconciliation = "RETURN_RECONCILIATION";
     public const string ReturnAction = "RETURN_ACTION";
+    // One return of a bulk decision the owner started (POST /returns/bulk-actions): ReturnBulkActionJobHandler sends it through the
+    // instant decision (ProcessReturnActionInstantAsync) in the background.
+    public const string ReturnBulkAction = "RETURN_BULK_ACTION";
     public const string ExternalEffectReconcile = "EXTERNAL_EFFECT_RECONCILE";
     public const string WebhookIngest = "TRENDYOL_WEBHOOK_INGEST";
     public const string ProductCreate = "PRODUCT_CREATE";
@@ -105,7 +108,7 @@ public static class MarketplaceJobTypes
         OrderReconciliation, ShopifyOrderReconciliation,
         OrderInvoiceReconciliation, ShopifyOrderInvoiceReconciliation, HepsiburadaOrderInvoiceReconciliation,
         ShipmentAction, CommonLabel, CapabilityProbe, StageTestOrder,
-        ReturnSync, HepsiburadaReturnSync, ReturnStatusSync, ReturnReconciliation, ReturnAction,
+        ReturnSync, HepsiburadaReturnSync, ReturnStatusSync, ReturnReconciliation, ReturnAction, ReturnBulkAction,
         StockReconciliation,
         WebhookIngest, ShopifyWebhookIngest, HepsiburadaWebhookIngest,
         QuestionSync, CatalogStructureImport, TrendyolFinanceSync, PazaramaFinanceSync, N11SettlementSync, HepsiburadaFinanceSync,

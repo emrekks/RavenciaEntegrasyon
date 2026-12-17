@@ -43,7 +43,7 @@ public static class BackgroundRunPolicy
 }
 
 public sealed record BackgroundRunView(Guid Id, string Kind, string Title, string Status, int Total, int Succeeded, int Failed, int Unknown, int Running, int Queued,
-    DateTimeOffset StartedAt, string? ActorName, IReadOnlyList<string> PlatformCodes, DateTimeOffset? CompletedAt);
+    DateTimeOffset StartedAt, IReadOnlyList<string> PlatformCodes, DateTimeOffset? CompletedAt);
 
 public sealed record BackgroundRunItemView(Guid Id, Guid SubjectId, string Label, string? PlatformCode, string Status, string? Message, Guid? JobId, DateTimeOffset? CompletedAt);
 

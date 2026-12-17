@@ -135,7 +135,9 @@ public static class JobEnqueueSites
         new("StockProjectionOutbox.AddDispatchesAsync (a stock decrease)", "STOCK_PROJECTION_DISPATCH", 0, true, false, null, CallerChecked,
             "As above; the movement says whether it lowers the available stock (JobPriorityPolicy.ForStockSend)."),
         new("CatalogImportService.QueueProductImportRetryAsync", "PRODUCT_SYNC", 5, false, true, null, CallerChecked,
-            "A job of the type with the try's key in any status; the key names the connection, the model and the attempt (ISLEYICI-1).")
+            "A job of the type with the try's key in any status; the key names the connection, the model and the attempt (ISLEYICI-1)."),
+        new("ReturnBulkActionService.StartAsync", "RETURN_BULK_ACTION", -2, true, false, null, CallerChecked,
+            "One job per new bulk item (a new Guid in the key); the item itself is inserted with ON CONFLICT on the open-subject index first.")
     ];
 
     // How many job-creating calls (JobEnqueuer.EnqueueAsync / JobEnqueuer.Add / IntegrationJobFactory.New, or a raw insert)
@@ -147,6 +149,7 @@ public static class JobEnqueueSites
         ["src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs"] = 4,
         ["src/MarketplaceHub.Infrastructure/Persistence/ConnectionReferencePlan.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs"] = 1,
+        ["src/MarketplaceHub.Infrastructure/Persistence/ReturnBulkActionService.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/HepsiburadaExchangeInvoiceResend.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/InventoryService.PttAvmProductPriceInventory.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/InventoryService.StockResend.cs"] = 1,

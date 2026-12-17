@@ -81,7 +81,7 @@ public static class AttentionNoticePolicy
     private static readonly HashSet<string> ActionResources = new(StringComparer.Ordinal)
     {
         "CONNECTION_TEST", "PRODUCT_CREATE", "PRODUCT_UPDATE", "PRODUCT_ARCHIVE", "PRICE_INVENTORY", "STOCK_PROJECTION",
-        "SHIPMENT_ACTION", "RETURN_ACTION", "COMMON_LABEL", "CAPABILITY_PROBE", "STAGE_TEST_ORDER"
+        "SHIPMENT_ACTION", "RETURN_ACTION", "RETURN_BULK_ACTION", "COMMON_LABEL", "CAPABILITY_PROBE", "STAGE_TEST_ORDER"
     };
 
     // A reconciliation tier's own cursor (ReconciliationTierPolicy) repeats its flow's shared cursor: the shared one alone

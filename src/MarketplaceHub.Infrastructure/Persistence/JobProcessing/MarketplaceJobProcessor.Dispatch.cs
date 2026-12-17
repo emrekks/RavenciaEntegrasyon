@@ -124,6 +124,7 @@ public sealed partial class MarketplaceJobProcessor
         ([MarketplaceJobTypes.N11SettlementSync], Class<Jobs.Handlers.N11SettlementSyncJobHandler>()),
         ([MarketplaceJobTypes.HepsiburadaFinanceSync], Class<Jobs.Handlers.HepsiburadaFinanceSyncJobHandler>()),
         ([MarketplaceJobTypes.ConnectionFullReset], Class<Jobs.Handlers.ConnectionFullResetJobHandler>()),
+        ([MarketplaceJobTypes.ReturnBulkAction], Class<Jobs.Handlers.ReturnBulkActionJobHandler>()),
         ([.. ProductJobRunHandler.Types], Direct(p => p.ProductJobHandler)),
         ([.. PriceStockRunHandler.Types], Direct(p => p.PriceStockHandler)),
         ([.. LabelJobRunHandler.Types], Direct(p => p.LabelJobHandler)),
