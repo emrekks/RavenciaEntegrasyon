@@ -19,6 +19,10 @@ describe('the marketplace logo hover card', () => {
     expect(platformMarkText('Pazarama', 'Pazarama: Ürün Eşleşmesi Bulunamadı', null)).toBe('**Pazarama** · Ürün Eşleşmesi Bulunamadı')
     expect(platformMarkText('Pazarama', 'Pazarama: Ürün Eşleşmesi Bulunamadı', { ...base, variantCount: 6 })).toBe('**Pazarama** · Ürün Eşleşmesi Bulunamadı\n6 varyant: 6 eşleşmedi')
   })
+  it('sale state unknown: every matched variant is counted as unknown, none as on sale', () => {
+    expect(platformMarkText('Trendyol', 'Trendyol: Ürün Yayında (7/7)', { ...base, variantCount: 7, matched: 7 })).toBe('**Trendyol** · Ürün Yayında\n7 varyant: 7 eşleşti\nSatış Durumu: 7 bilinmiyor')
+    expect(platformMarkText('N11', 'N11: Kısmen Yayında (4/7)', { ...base, variantCount: 7, matched: 4, onSale: 1 })).toBe('**N11** · Kısmen Yayında\n7 varyant: 4 eşleşti, 3 eşleşmedi\nSatış Durumu: 1 satışta, 3 bilinmiyor')
+  })
   it('sale state known: on sale and closed; a stock of 0 is never a closure', () => {
     expect(platformMarkText('PttAVM', 'PttAVM: Kısmen Satışta · 5/13 Varyant Satışa Kapalı', { ...base, variantCount: 13, matched: 13, onSale: 8, offSale: 5 }))
       .toBe('**PttAVM** · Kısmen Satışta\n13 varyant: 13 eşleşti\nSatış Durumu: 8 satışta, 5 kapalı')

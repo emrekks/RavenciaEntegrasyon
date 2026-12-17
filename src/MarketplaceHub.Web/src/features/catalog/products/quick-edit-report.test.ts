@@ -9,7 +9,7 @@ const info = (id: string) => infos[id]
 describe('the bell entry of one quick edit save', () => {
   it('stock: a summary line with the model, variants, the sum and the colours, and one row a variant grouped by colour', () => {
     const report = quickEditSaveReport({ product, id: 'x1', info, price: [], stock: [{ id: 'a', before: 1, after: 5 }, { id: 'b', before: 3, after: 4 }, { id: 'c', before: 0, after: 7 }] })
-    expect(report.message).toBe('SLR008OTCD · 3 varyant · +12 adet (2 renk)')
+    expect(report.message).toBe('3 varyant · +12 adet (2 renk)')
     expect(report.details.map(row => row.label)).toEqual(['Bej · L', 'Bej · M', 'Siyah · S'])
     expect(report.details[0].value).toBe('869003 · 0 → 7 (+7)')
     expect(report.details[1].value).toBe('S-B · 3 → 4 (+1)')
@@ -17,7 +17,7 @@ describe('the bell entry of one quick edit save', () => {
   })
   it('price: "N varyantın satış fiyatı değişti" and the old → new price in each row', () => {
     const report = quickEditSaveReport({ product, id: 'x2', info, stock: [], price: [{ id: 'a', label: 'Panel Fiyatı', before: { sale: '899,00', list: '999,00' }, after: { sale: '949,00', list: '999,00' } }] })
-    expect(report.message).toBe('SLR008OTCD · 1 varyantın satış fiyatı değişti')
+    expect(report.message).toBe('1 varyantın satış fiyatı değişti')
     expect(report.details[0].value).toBe('869001 · Satış 899,00 → 949,00')
   })
   it('two saves are two entries: every save has its own group key', () => {
@@ -44,6 +44,6 @@ describe('the bell history of two quick edit saves', () => {
     const history = readNotificationHistory()
     expect(history).toHaveLength(2)
     expect(history.every(entry => (entry.count ?? 1) === 1 && entry.details?.length === 2)).toBe(true)
-    expect(history[0].message).toBe('SLR008OTCD · 2 varyant · +5 adet (2 renk)')
+    expect(history[0].message).toBe('2 varyant · +5 adet (2 renk)')
   })
 })

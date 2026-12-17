@@ -1,7 +1,7 @@
 import { notificationLinks, type NotificationDetail, type NotificationSubject } from '../../../shared/notifications'
 
 // What one Kaydet of the quick edit window tells the bell (owner, 17 Dec 2026): ONE entry per save, never merged with another save (its group key is
-// its own), a summary line and, in Ayrıntı, one row per variant: colour · size, barcode and the value before → after. Only what is needed is kept.
+// its own), a summary line (the model is the entry's subject row, shown once) and, in Ayrıntı, one row per variant: colour · size, barcode and the value before → after. Only what is needed is kept.
 export type VariantInfo = { color: string; size: string; barcode: string | null; sku: string }
 export type StockChange = { id: string; before: number; after: number }
 export type PriceSides = { sale: string; list: string }
@@ -39,5 +39,5 @@ export function quickEditSaveReport(input: { product: { id: string; modelCode: s
   ]
   const details = rows.length > maxDetailRows ? [...rows.slice(0, maxDetailRows), { label: '…', value: `+${rows.length - maxDetailRows} daha` }] : rows
   const subject: NotificationSubject = { kind: 'product', id: product.id, label: model, href: notificationLinks.product(product.id) }
-  return { message: `${model} · ${summary.join(' · ')}`, details, subject, groupKey: `quick-edit-save:${input.id}` }
+  return { message: summary.join(' · '), details, subject, groupKey: `quick-edit-save:${input.id}` }
 }
