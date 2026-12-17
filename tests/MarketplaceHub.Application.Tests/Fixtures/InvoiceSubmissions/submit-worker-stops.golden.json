@@ -102,19 +102,30 @@
       "ClockReads": 10
     },
     {
-      "Step": "5. the-refusal-is-not",
+      "Step": "5. the-refusal-is-stored",
       "JobType": "INVOICE_SUBMIT",
-      "Result": null,
-      "Thrown": "OperationCanceledException",
+      "Result": {
+        "Kind": "Blocked",
+        "ErrorCode": "GOLDEN_REFUSED",
+        "ErrorSummary": "golden: GOLDEN_REFUSED",
+        "RetryAfter": null,
+        "RemoteRequestId": "remote-refusal",
+        "RefundAttempt": false,
+        "BackOffConnection": false,
+        "Succeeded": false,
+        "Continues": false
+      },
+      "Thrown": null,
       "Events": [
-        "invoices.QueryDelivery token=job connection=connection key=invoice-precheck:invoice-v5:package-v5 correlation=isu-the-refusal-is-not op=Automatic deadline=T+00:02:42 stageProbe=False {\"ExternalReference\":\"PKG-v5\",\"OrderNumber\":\"v5\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+        "invoices.QueryDelivery token=job connection=connection key=invoice-precheck:invoice-v5:package-v5 correlation=isu-the-refusal-is-stored op=Automatic deadline=T+00:02:42 stageProbe=False {\"ExternalReference\":\"PKG-v5\",\"OrderNumber\":\"v5\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
         "save token=job no-transaction: Added IntegrationOutboxEvent x1, Modified ShipmentPackage(MarketplaceInvoiceObservedAt,MarketplaceInvoiceRawStatus,MarketplaceInvoiceStatus,UpdatedAt,Version) x1",
         "save token=job no-transaction: Added IntegrationOutboxEvent x1, Added InvoiceSubmissionAttempt x1, Modified Invoice(IssuedAt,UpdatedAt,Version) x1",
-        "provider.Submit token=job connection=provider-connection key=golden:v5 correlation=isu-the-refusal-is-not op=Manual deadline=T+00:02:47 stageProbe=False {\"InvoiceId\":\"invoice-v5\",\"LocalReferenceId\":\"invoice-v5\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayloadJson\":\"below\",\"RequestHash\":\"<sha256>\"}",
+        "provider.Submit token=job connection=provider-connection key=golden:v5 correlation=isu-the-refusal-is-stored op=Manual deadline=T+00:02:47 stageProbe=False {\"InvoiceId\":\"invoice-v5\",\"LocalReferenceId\":\"invoice-v5\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayloadJson\":\"below\",\"RequestHash\":\"<sha256>\"}",
         "provider.Submit payload {\"Id\":\"invoice-v5\",\"InvoiceUuid\":\"uuid-v5\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayableTotal\":120.0000,\"Note\":\"golden\",\"IncludeInternetSalesInfo\":false,\"TargetAlias\":null,\"IssuedAt\":\"2030-01-01T09:00:45+00:00\",\"MarketplacePlatformCode\":\"TRENDYOL\",\"MarketplaceDisplayName\":\"TRENDYOL\",\"MarketplaceExternalStoreId\":\"store-golden\",\"MarketplaceEnvironment\":\"PRODUCTION\",\"Order\":{\"OrderNumber\":\"v5\",\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"CustomerSnapshotJson\":\"{\\u0022customerFirstName\\u0022:\\u0022Golden\\u0022,\\u0022customerLastName\\u0022:\\u0022Buyer\\u0022,\\u0022micro\\u0022:false}\",\"InvoiceAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130stanbul\\u0022,\\u0022address1\\u0022:\\u0022\\u00D6rnek Cad. No:1\\u0022}\",\"ShipmentAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130zmir\\u0022}\"},\"Package\":{\"ExternalPackageId\":\"PKG-v5\",\"CargoProviderExternalId\":\"YKMP\",\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\"},\"Lines\":[{\"LineSequence\":1,\"DescriptionSnapshot\":\"\\u00C7izgili Ti\\u015F\\u00F6rt\",\"SkuSnapshot\":\"SKU-v5\",\"UnitSnapshot\":\"ADET\",\"Quantity\":2.0000,\"UnitPrice\":50.0000,\"DiscountAmount\":0.0000,\"VatRate\":20.0000,\"VatAmount\":20.0000,\"LineTotal\":120.0000}]}",
-        "save token=job no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice(LastErrorCode,Status,UpdatedAt,Version) x1, Modified InvoiceSubmissionAttempt(CompletedAt,ErrorClass,ErrorCode,Outcome,RemoteRequestId) x1"
+        "save token=job no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice(LastErrorCode,Status,UpdatedAt,Version) x1, Modified InvoiceSubmissionAttempt(CompletedAt,ErrorClass,ErrorCode,Outcome,RemoteRequestId) x1",
+        "save token=none no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice(LastErrorCode,Status,UpdatedAt,Version) x1, Modified InvoiceSubmissionAttempt(CompletedAt,ErrorClass,ErrorCode,Outcome,RemoteRequestId) x1"
       ],
-      "ClockReads": 8
+      "ClockReads": 9
     },
     {
       "Step": "6. stopped-before-the-request",
@@ -122,7 +133,7 @@
       "Result": null,
       "Thrown": "OperationCanceledException",
       "Events": [
-        "invoices.QueryDelivery token=job connection=connection key=invoice-precheck:invoice-v6:package-v6 correlation=isu-stopped-before-the-request op=Automatic deadline=T+00:02:50 stageProbe=False {\"ExternalReference\":\"PKG-v6\",\"OrderNumber\":\"v6\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+        "invoices.QueryDelivery token=job connection=connection key=invoice-precheck:invoice-v6:package-v6 correlation=isu-stopped-before-the-request op=Automatic deadline=T+00:02:51 stageProbe=False {\"ExternalReference\":\"PKG-v6\",\"OrderNumber\":\"v6\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
         "save token=job no-transaction: Added IntegrationOutboxEvent x1, Modified ShipmentPackage(MarketplaceInvoiceObservedAt,MarketplaceInvoiceRawStatus,MarketplaceInvoiceStatus,UpdatedAt,Version) x1"
       ],
       "ClockReads": 2
@@ -461,7 +472,7 @@
           "InvoicePolicyId": "policy",
           "InvoiceType": "EARSIVFATURA",
           "IssuedAt": "T+00:00:45",
-          "LastErrorCode": null,
+          "LastErrorCode": "GOLDEN_REFUSED",
           "LegalEntityProfileId": "profile",
           "NoInvoiceDueAcknowledgedAt": null,
           "Note": "golden",
@@ -472,12 +483,12 @@
           "PayableTotal": 120.0000,
           "ProviderConnectionId": "provider-connection",
           "SequencePurpose": "SALE",
-          "Status": "Submitting",
+          "Status": "Rejected",
           "TaxExclusiveTotal": 100.0000,
           "TaxTotal": 20.0000,
           "TenantId": "tenant",
-          "UpdatedAt": "T+00:00:45",
-          "Version": 2
+          "UpdatedAt": "T+00:00:49",
+          "Version": 3
         },
         {
           "CreatedAt": "T-03:00:00",
@@ -755,14 +766,14 @@
         },
         {
           "AttemptNumber": 1,
-          "CompletedAt": null,
-          "ErrorClass": null,
-          "ErrorCode": null,
+          "CompletedAt": "T+00:00:48",
+          "ErrorClass": "Validation",
+          "ErrorCode": "GOLDEN_REFUSED",
           "ExternalReference": "uuid-v5",
           "Id": "id9",
           "InvoiceId": "invoice-v5",
-          "Outcome": "STARTED",
-          "RemoteRequestId": null,
+          "Outcome": "FAILED",
+          "RemoteRequestId": "remote-refusal",
           "RequestHash": "<hash>",
           "StartedAt": "T+00:00:46",
           "TenantId": "tenant"
@@ -1200,6 +1211,31 @@
       ]
     },
     {
+      "Table": "PanelNotification",
+      "Rows": [
+        {
+          "ActionLabel": "Faturaya Git",
+          "Category": "INVOICE",
+          "ClientKey": "invoice-problem:invoice-v5:creation-refused:1",
+          "Count": 1,
+          "CreatedAt": "<now>",
+          "DismissedAt": null,
+          "Href": "/invoices?tab=ALL&q=v5",
+          "Id": "id17",
+          "Message": "Trendyol siparişinin faturası oluşturulamadı, hiçbir fatura kesilmedi. Neden: Fatura işlemi tamamlanamadı (GOLDEN_REFUSED). Faturalar sayfasında inceleyin; düzeltildikten sonra yeniden deneyebilirsiniz.",
+          "Payload": "{\"id\":\"invoice-problem:invoice-v5:creation-refused:\",\"message\":\"Trendyol sipari\\u015Finin faturas\\u0131 olu\\u015Fturulamad\\u0131, hi\\u00E7bir fatura kesilmedi. Neden: Fatura i\\u015Flemi tamamlanamad\\u0131 (GOLDEN_REFUSED). Faturalar sayfas\\u0131nda inceleyin; d\\u00FCzeltildikten sonra yeniden deneyebilirsiniz.\",\"kind\":\"error\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura Olu\\u015Fturulamad\\u0131\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=v5\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"TRENDYOL\",\"storeName\":\"TRENDYOL\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-v5\",\"label\":\"#v5\",\"href\":\"/invoices?tab=ALL\\u0026q=v5\"},\"groupKey\":\"invoice-problem:invoice-v5:creation-refused:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"GOLDEN_REFUSED\"}",
+          "PlatformCode": "TRENDYOL",
+          "ReadAt": null,
+          "Severity": "ERROR",
+          "StoreName": "TRENDYOL",
+          "TenantId": "tenant",
+          "Title": "Fatura Oluşturulamadı",
+          "UpdatedAt": "<now>",
+          "UserId": null
+        }
+      ]
+    },
+    {
       "Table": "PlatformConnection",
       "Rows": [
         {
@@ -1430,7 +1466,7 @@
       "Rows": [
         "connections PlatformConnection created x2",
         "invoices Invoice created x12",
-        "invoices Invoice updated x9",
+        "invoices Invoice updated x10",
         "orders Order created x12",
         "orders ShipmentPackage created x6",
         "orders ShipmentPackage updated x11"

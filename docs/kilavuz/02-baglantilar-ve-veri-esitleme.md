@@ -300,7 +300,12 @@ akışları zamanlama değil **izin anahtarıdır** (aralık 0); değiştirmek s
 başarı, son ilerleme. Sıklık penceresinde "İmleç Durumu", "Son İmleç İlerlemesi", "Durgunluk Takibi Başlangıcı".
 Sınıflama: hiç başarı yok → Bilinmiyor; son tur 0 kayıt → Veri Yok; imleç üç tur süresi kadar ilerlemediyse → Takıldı
 (`SynchronizationPolicies.cs` › `MarketplaceCursorProgressPolicy`). Bir iş denemelerini bitirip durursa (DEAD), incelemeye düşerse ya da
-bir günden uzun engelli kalırsa zile bildirim düşer (`JobFailureAlertContracts.cs` › `JobFailureAlertPolicy`; 7.4).
+bir günden uzun engelli kalırsa zile bildirim düşer (`JobFailureAlertContracts.cs` › `JobFailureAlertPolicy`; 7.4): aynı bağlantı, iş
+türü, hata kodu ve gün için bir kez; **Fatura Kesimi** ve **Fatura Durumu** işlerinde ayrıca her fatura için bir kez (16 Ara 2026;
+`JobFailureAlertContracts.cs` › `PerInvoiceJobTypes`). Fatura zillerinin günlük payı ayrıdır: en çok 10 zil, fazlası fatura sayısıyla tek
+özette; diğer işlerin 30'luk payı ve zil listesindeki yeri bundan etkilenmez (`JobFailureAlertContracts.cs` › `InvoiceDailyCap`). İncelemeye düşen fatura işi, faturanın sonucu
+bu arada belli olduysa çalmaz; sonucu belirsiz ya da sizi bekleyen faturanın kendi bildirimi yazılamadıysa çalar
+(`JobFailureAlertContracts.cs` › `ReviewStands`).
 
 ## 2.4 Pazaryerleri tek tek: neler çekilir
 _Son doğrulama: 9 Aralık 2026._

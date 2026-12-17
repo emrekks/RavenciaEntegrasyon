@@ -455,8 +455,8 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
 
     // The provider issued the invoice and the save fails: it is tried again after 1, 2, 4 and 8 seconds, from the stored invoice. A
     // fault that is none of the database's leaves the job at once, and the next run finds the attempt open. A commit that had happened
-    // and only its answer was lost is not recovered by the tries: the save's outbox row is still in the context and meets its stored self
-    // each time, so the exception leaves the job after the fifth; nothing is lost, the next run finds the invoice issued (pinned as it is).
+    // and only its answer was lost is found by the next try, which ends the job as done (16 Dec 2026; before, the save's outbox row, still in
+    // the context, met its stored self at every try and the exception left the job after the fifth); the next run finds the invoice issued.
     private async Task<World> SubmitSaveRetries()
     {
         var w = await SubmitWorld("TRENDYOL", Unsent("n", 4));
@@ -480,8 +480,8 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         await w.SubmitAsync("a-fault-that-is-not-the-database-s", "n3", new() { Submits = [Issued(3)], FailSaves = { [3] = () => new NotSupportedException("golden: not a database fault") } }, expectThrow: true);
         await w.SubmitAsync("the-next-run-finds-the-attempt-open", "n3", Answers(Issued(3)), correlation: "a-fault-that-is-not-the-database-s");
         var lost = new SubmitPorts { Submits = [Issued(4)], LoseCommitOfSave = 3 };
-        await w.SubmitAsync("the-commit-had-happened", "n4", lost, expectThrow: true);
-        Waited(lost, 3, 1, 2, 4, 8);
+        await w.SubmitAsync("the-commit-had-happened", "n4", lost);
+        Waited(lost, 3, 1);
         await w.SubmitAsync("the-next-run-finds-it-issued", "n4", Answers(Issued(4)), correlation: "the-commit-had-happened");
         return w;
     }
@@ -613,22 +613,23 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
     }
 
     // The worker stops while the request is on its way and the answer still comes: an issued invoice is stored all the same, as is an
-    // open answer; a refusal is not (its save takes the job's own token). Stopped before the request, nothing is sent.
+    // open answer and (since 16 Dec 2026, by a second save: the first takes the job's own token) a refusal. Stopped before the request,
+    // nothing is sent.
     private async Task<World> SubmitWorkerStops()
     {
         var w = await SubmitWorld("TRENDYOL", Unsent("v", 6));
         await w.ReadyAsync(Codes("v", 1, 6));
-        async Task Stopped(string label, string code, Func<InvoiceSubmission, AdapterResult<InvoiceSubmissionResult>> answer, bool expectThrow = false)
+        async Task Stopped(string label, string code, Func<InvoiceSubmission, AdapterResult<InvoiceSubmissionResult>> answer)
         {
             var port = Answers(answer);
             port.WhileSubmitting = () => { port.StopWorker(); return Task.CompletedTask; };
-            await w.SubmitAsync(label, code, port, expectThrow: expectThrow);
+            await w.SubmitAsync(label, code, port);
         }
         await Stopped("the-issued-invoice-is-stored", "v1", Issued(1));
         await Stopped("the-issued-invoice-and-its-warning-are-stored", "v2", Issued(2, "the-provider-s-own-2"));
         await Stopped("the-open-answer-is-stored", "v3", SubmitFails(AdapterErrorClass.Remote5xx, "GOLDEN_OPEN"));
         await Stopped("the-open-answer-s-reference-is-stored", "v4", SubmitFails(AdapterErrorClass.Remote5xx, "GOLDEN_OPEN", partial: submission => new(SentUuid(submission), null, null, "UNKNOWN", null)));
-        await Stopped("the-refusal-is-not", "v5", SubmitFails(AdapterErrorClass.Validation, "GOLDEN_REFUSED"), expectThrow: true);
+        await Stopped("the-refusal-is-stored", "v5", SubmitFails(AdapterErrorClass.Validation, "GOLDEN_REFUSED"));
         var reading = Answers(Issued(6));
         reading.WhileReading = _ => { reading.StopWorker(); return Task.CompletedTask; };
         await w.SubmitAsync("stopped-before-the-request", "v6", reading, expectThrow: true);

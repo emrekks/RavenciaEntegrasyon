@@ -60,14 +60,14 @@ export const scenarios = [
     name: 'products-quick-price', path: '/products', widths: [375, 1280],
     act: async page => {
       await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click()
-      await page.locator('.rr-modal.rr-qe-modal .rr-cr-list .rr-cr-pair').first().waitFor()
+      await page.locator('.rr-modal.rr-qe-modal .rr-pc-grid .rr-pc-row').first().waitFor()
     },
   },
   {
     name: 'products-quick-stock', path: '/products', widths: [375, 1280],
     act: async page => {
       await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click()
-      await page.locator('.rr-modal.rr-qe-modal .rr-cr-list .rr-cr-pair').first().waitFor()
+      await page.locator('.rr-modal.rr-qe-modal .rr-pc-grid .rr-pc-row').first().waitFor()
     },
   },
   // The quick edit window with a typed panel price far below the saved one and Kaydet pressed: the draft cell and the
@@ -77,7 +77,7 @@ export const scenarios = [
     act: async page => {
       if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
       await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click()
-      const cell = page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first()
+      const cell = page.locator('.rr-modal.rr-qe-modal .rr-pc-row input.rr-mx-in').first()
       await cell.waitFor()
       await cell.focus(); await cell.fill('4,5'); await cell.blur()
       await page.locator('.rr-modal.rr-qe-modal .rv-draftbar-save').click()

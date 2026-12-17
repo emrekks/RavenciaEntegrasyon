@@ -45,10 +45,10 @@ async function valueOptions(role: string) {
 
 describe('ProductQuickEditModal Maliyet value in the editor window', () => {
   it('is not offered to READONLY', async () => {
-    expect(await valueOptions('READONLY')).toEqual(['Stok', 'Liste Fiyatı', 'Satış Fiyatı'])
+    expect(await valueOptions('READONLY')).toEqual(['Stok', 'Fiyat'])
   })
 
   it('is still offered to the working roles', async () => {
-    expect(await valueOptions('OPERATIONS')).toEqual(['Stok', 'Maliyet', 'Liste Fiyatı', 'Satış Fiyatı'])
+    expect(await valueOptions('OPERATIONS')).toEqual(['Stok', 'Maliyet', 'Fiyat'])
   })
 })

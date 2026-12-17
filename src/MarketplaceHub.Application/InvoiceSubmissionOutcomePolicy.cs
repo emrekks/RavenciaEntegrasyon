@@ -1,3 +1,5 @@
+using MarketplaceHub.Domain;
+
 namespace MarketplaceHub.Application;
 
 /// <summary>Which fiscal-provider failures leave the outcome of an invoice submission unknown.</summary>
@@ -23,6 +25,28 @@ public static class InvoiceSubmissionOutcomePolicy
     // The adapter maps only this exact type, from the provider's own host, to this code (TrendyolEFaturamErrorMapper.ForSubmission);
     // every other 409 stays an unknown outcome.
     public const string InsufficientCreditCode = "EFATURAM_INSUFFICIENT_CREDIT";
+
+    // A request whose answer was lost, or says nothing certain: the invoice is read by its UUID, never sent again.
+    public const string OutcomeUnknownCode = "INVOICE_SUBMISSION_OUTCOME_UNKNOWN";
+
+    // What the panel shows in place of OutcomeUnknownCode, never stored (17 Dec 2026): that code alone does not say whether the invoice can be
+    // read back, and its sentence ("kimliği bilinmiyor; oluşmadıysa yeniden gönderebilirsiniz") is true only where it cannot. The attempt's
+    // ExternalReference says it for certain: the UUID stored before the request left, by which InvoiceReconcileJob settles the invoice
+    // (InvoiceProviderIdentityPolicy.UuidToRead). An attempt from before that carries none and keeps the stored code.
+    public const string OutcomeBeingReadCode = "INVOICE_SUBMISSION_OUTCOME_BEING_READ";
+    public const string AnswerLostCode = "INVOICE_SUBMISSION_ANSWER_LOST";
+
+    /// <summary>Whether the invoice waits for the read of its last attempt's UUID: a read that answered stores another status or code.</summary>
+    public static bool IsBeingRead(InvoiceStatus status, string? lastErrorCode, string? lastAttemptReference) =>
+        status == InvoiceStatus.UnknownResult && lastErrorCode == OutcomeUnknownCode && InvoiceProviderIdentityPolicy.UuidToRead(lastAttemptReference) is not null;
+
+    /// <summary>The code an attempt is shown with: being read, or only "its answer was lost" once the invoice tells its own state.</summary>
+    public static string? ShownAttemptCode(string? errorCode, string? attemptReference, bool invoiceIsBeingRead) =>
+        errorCode != OutcomeUnknownCode || InvoiceProviderIdentityPolicy.UuidToRead(attemptReference) is null ? errorCode
+            : invoiceIsBeingRead ? OutcomeBeingReadCode : AnswerLostCode;
+
+    // The provider issued the invoice while its record moved on: only the submission attempt keeps the provider's reference.
+    public const string StateChangedCode = "INVOICE_SUBMISSION_STATE_CHANGED";
 
     public static bool IsBeforeFiscalRequest(string? errorCode) => errorCode is SignInUnavailableCode;
 

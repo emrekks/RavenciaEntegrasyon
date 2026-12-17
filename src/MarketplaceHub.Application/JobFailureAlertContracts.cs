@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using MarketplaceHub.Domain;
 
 namespace MarketplaceHub.Application;
 
@@ -7,7 +8,9 @@ namespace MarketplaceHub.Application;
 // rows the "Yeni Sipariş" notices use (ops.panel_notifications, UserId null, server key "job-alert:", listed for the
 // bell by GET /notifications/new-orders). Raised for: a job that ended DEAD (its tries used up), a job that went to
 // MANUAL_REVIEW, and a job BLOCKED for more than a day. One notification per (connection, job type, error code) and
-// Istanbul day: ten dead order reads of one store with the same cause are one bell entry. Raised only for a job the
+// Istanbul day: ten dead order reads of one store with the same cause are one bell entry. A submission or a status read of an
+// invoice (PerInvoiceJobTypes) is one per invoice besides: each is a fiscal document of its own, and they have a daily share of
+// their own, so many stopped invoices never silence another job. Raised only for a job the
 // problem counters count (OpenJobFailures, scan 2 Dec 2026 WA-2): never for a job whose own retry later succeeded (it
 // ends SUCCEEDED, not DEAD), a block of the owner's settings (writes or the connection switched off), a write a newer
 // job replaced, a seen job or one a later success of the same target recovered from. No e-mail, no sound.
@@ -20,13 +23,38 @@ public static class JobFailureAlertPolicy
 
     public enum Kind { Dead, ManualReview, Blocked }
 
-    // Short enough for the bell's 120-character id: the day and a digest of what makes the alert one.
-    public static string ClientKey(Guid? connectionId, string jobType, string? errorCode, DateTimeOffset raisedAt)
+    // The jobs whose alert is one per invoice: whether a fiscal invoice was cut waits on each of them (16 Dec 2026).
+    public static readonly IReadOnlyList<string> PerInvoiceJobTypes = [InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile];
+
+    /// <summary>
+    /// Whether an invoice job in review (PerInvoiceJobTypes) still asks the owner something: "incelemenizi bekliyor" is false of a submission
+    /// whose invoice has its answer by now (17 Dec 2026). What the answer itself asks is the invoice's own notice (InvoiceProblemNoticePolicy).
+    /// - A submission asks what became of its request: while the invoice is Submitting or its result is unknown.
+    /// - A status read asks for the read it could not make: also while a sent invoice, or a cancellation, waits for it.
+    /// - An invoice issued while its record moved on (StateChangedCode) has no other notice, whatever its status.
+    /// - unannounced: the invoice's own problem state when it has no notice of its own (that one is written after the save and may be lost).
+    ///   An unknown result, or an issued invoice that waits for the owner, then has this bell alone.
+    /// </summary>
+    public static bool ReviewStands(string jobType, string? errorCode, InvoiceStatus invoiceStatus, InvoiceProblemNoticePolicy.State? unannounced) =>
+        errorCode?.Trim() == InvoiceSubmissionOutcomePolicy.StateChangedCode
+        || unannounced is InvoiceProblemNoticePolicy.State.ResultUnknown or InvoiceProblemNoticePolicy.State.ReviewRequired
+        || invoiceStatus is InvoiceStatus.Submitting or InvoiceStatus.UnknownResult
+        || jobType == InvoicingJobTypes.InvoiceReconcile && invoiceStatus is (InvoiceStatus.Submitted or InvoiceStatus.CancellationPending);
+
+    // Short enough for the bell's 120-character id: the day and a digest of what makes the alert one. invoiceId: of a job of
+    // PerInvoiceJobTypes only; without it the key is the one every other job has.
+    public static string ClientKey(Guid? connectionId, string jobType, string? errorCode, DateTimeOffset raisedAt, Guid? invoiceId = null)
     {
         var day = raisedAt.ToOffset(TurkeyClock.Offset).ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
-        var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{connectionId:N}|{jobType}|{errorCode?.Trim()}")))[..16];
-        return $"{KeyPrefix}{day}:{digest}";
+        var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{connectionId:N}|{jobType}|{errorCode?.Trim()}{(invoiceId is { } invoice ? $"|{invoice:N}" : "")}")))[..16];
+        return $"{KeyPrefix}{day}:{(invoiceId is null ? "" : InvoiceKeyPart)}{digest}";
     }
+
+    // An invoice's own alert, and the summary of those: told apart from the other jobs' by the key alone, where they are counted,
+    // listed and read.
+    public const string InvoiceKeyPart = "invoice:";
+    public static bool IsInvoiceKey(string clientKey) =>
+        clientKey.StartsWith(KeyPrefix, StringComparison.Ordinal) && clientKey.AsSpan(KeyPrefix.Length).IndexOf(":" + InvoiceKeyPart, StringComparison.Ordinal) == 8;
 
     // Review of 27 Nov 2026 (D1): at most DailyCap alerts per tenant and Istanbul day; past it ONE summary alert of the day
     // counts the rest ("… ve N iş daha"), so an outage cannot flood the bell.
@@ -37,6 +65,15 @@ public static class JobFailureAlertPolicy
     public const string SummaryHref = "/jobs";
 
     public static string SummaryKey(string day) => $"{KeyPrefix}{day}:summary";
+
+    // 17 Dec 2026: the invoices' own share of a day, beside DailyCap; the rest of them are counted, by invoice, in a summary of their own.
+    public const int InvoiceDailyCap = 10;
+    public const string InvoiceSummaryTitle = "Başka Faturaların İşi de Durdu";
+
+    public static string InvoiceSummaryKey(string day) => $"{KeyPrefix}{day}:{InvoiceKeyPart}summary";
+
+    public static string InvoiceSummaryMessage(int more) =>
+        $"Bugün tek tek bildirilen {InvoiceDailyCap} faturanın ardından {more} faturanın daha kesimi ya da durum okuması durdu ya da incelemenizi bekliyor. Ayrıntılar İşlem Takibi'nde.";
 
     // The Istanbul day (yyyyMMdd) a key belongs to.
     public static string DayOf(string clientKey) => clientKey.Substring(KeyPrefix.Length, 8);
