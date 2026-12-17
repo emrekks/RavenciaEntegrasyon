@@ -31,8 +31,8 @@ export function automaticCodeHelp(field: 'barcode' | 'stock') {
   const rule =
     'Model kodu büyük harfe çevrilir, Türkçe harfler sadeleşir (Ş→S, Ğ→G, İ→I), boşluklar “-” olur ve yalnız A-Z, 0-9, “.”, “-”, “_” kalır; sonuna “-” ve iki haneli sıra numarası eklenir: MZ070-01, MZ070-02 … Formda ya da katalogda kullanılan bir numara atlanır; kod en fazla 40 karakterdir.'
   return field === 'barcode'
-    ? <>Otomatik oluşturulur. {rule} Tek ürünün barkodu 01 numarasını alır.</>
-    : <>Otomatik oluşturulur; her varyantın stok kodu kendi barkoduyla aynıdır. {rule} Varyant tablosunda değiştirebilirsiniz.</>
+    ? <>Otomatik oluşturulur. {rule} Tek ürünün barkodu 01 numarasını alır. Kendi kodlarınızı girmek için Ürün Varyantları adımında “Barkodları Otomatik Oluştur” işaretini kaldırın.</>
+    : <>Otomatik oluşturulur; her varyantın stok kodu kendi barkoduyla aynıdır. {rule} Varyant tablosunda değiştirebilirsiniz. Otomatik oluşturmayı Ürün Varyantları adımındaki “Barkodları Otomatik Oluştur” işaretiyle kapatırsınız.</>
 }
 export const variantCodesReadOnlyTitle = 'Varyantlı üründe kodlar varyant tablosunda düzenlenir.'
 // A required field's label: its name and the red asterisk KDV Oranı has (required-fields.ts).

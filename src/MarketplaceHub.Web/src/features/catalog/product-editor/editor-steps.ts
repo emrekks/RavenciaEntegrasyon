@@ -42,7 +42,7 @@ export function stepErrorCounts(input: { requiredFieldInvalid: (field: RequiredE
   const info = new Set<string>(REQUIRED_EDITOR_FIELDS.filter(field => input.requiredFieldInvalid(field)))
   for (const key of infoFieldErrors) if (input.fieldErrors[key]) info.add(key)
   const summary = input.variantCodeIssueSummary
-  const codeIssues = summary ? summary.missingBarcodes + summary.missingSkus + summary.duplicateRows + summary.heldRows + summary.ruleRows : 0
+  const codeIssues = summary?.issueRows ?? 0
   const variants = codeIssues + variantFieldErrors.filter(key => input.fieldErrors[key]).length
   return { 1: info.size, 2: 0, 3: variants, 4: 0 }
 }

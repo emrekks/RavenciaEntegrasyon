@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildVariantGenerationDefaults, mergeGeneratedVariantRows } from './variant-generation'
+import { buildVariantGenerationDefaults, isGeneratedVariantCode, mergeGeneratedVariantRows } from './variant-generation'
 import { variantOptionSetKey } from './variant-option-matching'
 
 type Row = { key: string; optionSignature: string; sku: string; barcode: string; salePrice: number; listPrice: number }
@@ -13,6 +13,29 @@ const saved = ['Bordo', 'Füme', 'Gri', 'İndigo', 'Lacivert', 'Mor', 'Pembe', '
   .map((color, index) => row(`saved-${index}`, `Renk: ${color} | Beden: Standart`, { sku: `MZ028IH-${index + 1}`, barcode: `MZ028IH-${String(index + 1).padStart(2, '0')}`, salePrice: 700 + index }))
 const generated = [...saved.map(item => item.optionSignature.replace('SİYAH', 'Siyah')), 'Renk: Zümrüt | Beden: Standart']
   .map((signature, index) => row(`new-${index}`, signature.replace(/Renk: (.*) \| Beden: (.*)/, 'Renk:$1_Beden:$2')))
+
+// Barkodları Otomatik Oluştur is ticked on a new product from the start (owner, 17 Dec 2026), so Ürünleri Ekle must not
+// wipe the barcodes the user typed or pasted: it numbers only rows without a code of their own.
+describe('automatic codes on a new product', () => {
+  it('knows a model-code number from a code somebody typed', () => {
+    expect(isGeneratedVariantCode('', 'MZ070')).toBe(true)
+    expect(isGeneratedVariantCode('MZ070-01', 'MZ070')).toBe(true)
+    expect(isGeneratedVariantCode('mz070-12', 'MZ070')).toBe(false)
+    expect(isGeneratedVariantCode('8680001234567', 'MZ070')).toBe(false)
+    expect(isGeneratedVariantCode('MZ071-01', 'MZ070')).toBe(false)
+    expect(isGeneratedVariantCode('MZ070-01-X', 'MZ070')).toBe(false)
+  })
+
+  it('renumbers the rows it numbered and the empty ones, and leaves a typed barcode alone', () => {
+    const current = [row('a', 'Beden:L', { sku: 'MZ070-01', barcode: 'MZ070-01' }), row('b', 'Beden:M', { sku: '', barcode: '8680001234567' })]
+    const options = { key: variantOptionSetKey, sort: byKey, keepExisting: false, automaticBarcodes: true, modelCode: 'MZ070', fallbackSalePrice: 0, fallbackListPrice: 0 }
+    const merged = mergeGeneratedVariantRows(current, [row('a', 'Beden:L'), row('b', 'Beden:M'), row('c', 'Beden:S')], options)
+    const bySignature = Object.fromEntries(merged.map(item => [item.optionSignature, item]))
+    expect(bySignature['Beden:M']).toMatchObject({ barcode: '8680001234567', sku: '' })
+    expect(bySignature['Beden:L']).toMatchObject({ barcode: 'MZ070-01', sku: 'MZ070-01' })
+    expect(bySignature['Beden:S']).toMatchObject({ barcode: 'MZ070-03', sku: 'MZ070-03' })
+  })
+})
 
 describe('adding variant combinations', () => {
   it('reads a saved row and a generated combination of the same options as one', () => {
@@ -49,9 +72,9 @@ describe('adding variant combinations', () => {
     }
   })
 
-  it('numbers every row again on a new product with automatic barcodes', () => {
+  it('numbers every row it numbered before again on a new product with automatic barcodes', () => {
     const merged = mergeGeneratedVariantRows(
-      [row('x', 'Renk:Mor', { barcode: 'OLD' })],
+      [row('x', 'Renk:Mor', { sku: 'MC-07', barcode: 'MC-07' })],
       [row('y', 'Renk:Bordo')],
       { key: variantOptionSetKey, sort: byKey, keepExisting: false, automaticBarcodes: true, modelCode: 'MC', fallbackSalePrice: 0, fallbackListPrice: 0 }
     )
