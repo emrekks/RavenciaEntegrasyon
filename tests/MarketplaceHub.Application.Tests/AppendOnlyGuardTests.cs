@@ -172,4 +172,26 @@ public sealed class AppendOnlyGuardTests
         Track(db, typeof(IntegrationJob), EntityState.Modified);
         db.GuardAppendOnlyAudit();
     }
+
+    // The cost (17 Dec 2026): the guard ran one Entries<T>() per rule, and each ran a change detection over every tracked row
+    // (nine full scans per save, up to 338 ms on live in a worker save tracking thousands of rows). Counted, not timed: one
+    // detection per run of the guard, however many rows and rules.
+    [Fact]
+    public void One_run_of_the_guard_detects_changes_once()
+    {
+        using var db = ModelOnlyContext();
+        for (var row = 0; row < 2_000; row++)
+            Track(db, Rules[row % Rules.Length].Type, EntityState.Unchanged);
+        Track(db, typeof(Order), EntityState.Modified);
+        var detections = 0;
+        db.ChangeTracker.DetectingAllChanges += (_, _) => detections++;
+        db.GuardAppendOnlyAudit();
+        Assert.Equal(1, detections);
+
+        // A refused save as well: the pass ends before it throws.
+        Track(db, typeof(MarketplaceInvoiceReferenceHistory), EntityState.Deleted);
+        detections = 0;
+        Assert.Throws<InvalidOperationException>(db.GuardAppendOnlyAudit);
+        Assert.Equal(1, detections);
+    }
 }
