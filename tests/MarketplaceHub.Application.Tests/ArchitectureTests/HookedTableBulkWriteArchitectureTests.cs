@@ -29,6 +29,10 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
     [GeneratedRegex(@"\bEntries<(?<type>[A-Z]\w+)>", RegexOptions.CultureInvariant)]
     private static partial Regex TrackedEntries();
 
+    // An arm of the append-only guard's rule switch (GuardAppendOnlyAudit, one pass since 17 Dec 2026): "AuditLog _ => 0," or "ProductChangeEntry _ when … => 2,".
+    [GeneratedRegex(@"^[ \t]*(?<type>[A-Z]\w+)[ \t]+_(?:[ \t]+when\b[^\n]*)?[ \t]*=>[ \t]*\d+,", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex GuardRuleArm();
+
     [GeneratedRegex(@"\b(?<helper>[A-Z]\w+)\.\w+\(\s*(?:this|ChangeTracker)\b", RegexOptions.CultureInvariant)]
     private static partial Regex HookHelperCall();
 
@@ -69,7 +73,7 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
         foreach (var helper in HookHelperCall().Matches(context).Select(x => x.Groups["helper"].Value).Distinct())
             foreach (var (_, code) in files.Where(x => Regex.IsMatch(x.Value, $@"\bclass {helper}\b")))
                 others.UnionWith(TrackedEntries().Matches(code).Select(x => x.Groups["type"].Value));
-        var appendOnly = TrackedEntries().Matches(guard).Select(x => x.Groups["type"].Value).ToHashSet(StringComparer.Ordinal);
+        var appendOnly = TrackedEntries().Matches(guard).Concat(GuardRuleArm().Matches(guard)).Select(x => x.Groups["type"].Value).ToHashSet(StringComparer.Ordinal);
         var all = new HashSet<string>(others, StringComparer.Ordinal);
         all.UnionWith(appendOnly);
         appendOnly.ExceptWith(others);
