@@ -44,10 +44,14 @@ export type SaleRow = { main: string; detail: string; facts: Array<[string, numb
 export function saleRow(store: SaleStore, close: boolean): SaleRow {
   const plan = directionOf(store, close)
   const verb = close ? 'kapatılacak' : 'açılacak'
-  const facts: Array<[string, number]> = [[close ? 'Zaten Kapalı' : 'Zaten Satışta', plan.alreadyModels], ['İsteği Sürüyor', plan.waitingModels], ['Bağlı Değil', store.notLinkedModels], [close ? 'Kapatılamaz' : 'Açılamaz', plan.blockedModels]]
+  const facts: Array<[string, number]> = [
+    [close ? 'Zaten Kapalı' : 'Zaten Satışta', plan.alreadyModels], ['İsteği Sürüyor', plan.waitingModels],
+    ['Bağlı Değil', store.notLinkedModels], [close ? 'Kapatılamaz' : 'Açılamaz', plan.blockedModels]
+  ]
   const pauses = store.pausesPriceStock ? pausedNote(store, close) : ''
   const unseen = store.reportsSaleState ? '' : unreportedNote(store)
-  const notes = [plan.models ? [pauses, unseen].filter(Boolean).join(' ') : '', plan.extraCards ? `Seçiminizde olmayan ${count(plan.extraCards)} renk kartı da birlikte ${verb}: ${familyNote(store)}` : store.wholeFamily && plan.models ? familyNote(store) : '', plan.blockedReason ?? '']
+  const notes = [plan.models ? [pauses, unseen].filter(Boolean).join(' ') : '',
+    plan.extraCards ? `Seçiminizde olmayan ${count(plan.extraCards)} renk kartı da birlikte ${verb}: ${familyNote(store)}` : store.wholeFamily && plan.models ? familyNote(store) : '', plan.blockedReason ?? '']
   return {
     main: !store.ready ? store.notReadyReason ?? 'Mağaza şu anda istek almıyor.' : plan.models ? `${count(plan.models)} model satışa ${verb}` : `Satışa ${verb} model yok`,
     detail: store.ready && plan.models ? `${count(plan.cards + plan.extraCards)} renk kartı · ${count(plan.variants)} varyant` : '',

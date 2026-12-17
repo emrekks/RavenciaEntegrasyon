@@ -39,7 +39,10 @@ describe('a store in the bulk window', () => {
     const row = saleRow(pttStore, false)
     expect(row).toMatchObject({ main: '2 model satışa açılacak', detail: '8 renk kartı · 48 varyant', facts: [['Zaten Satışta', 4], ['Bağlı Değil', 1]] })
     expect(row.note).toBe('Seçiminizde olmayan 5 renk kartı da birlikte açılacak: PttAVM bir modelin tüm renklerini birlikte açar ya da kapatır.')
-    expect(saleRow(pazaramaStore, true)).toMatchObject({ main: '7 model satışa kapatılacak', facts: [], note: 'Kapalıyken Pazarama’ya fiyat ve stok gönderilmez. Yeniden buradan açın: Pazarama panelinden açılan ürüne stok gitmez. Pazarama satış durumunu bildirmez; sonucu Pazarama panelinden kontrol edin.' })
+    expect(saleRow(pazaramaStore, true)).toMatchObject({
+      main: '7 model satışa kapatılacak', facts: [],
+      note: 'Kapalıyken Pazarama’ya fiyat ve stok gönderilmez. Yeniden buradan açın: Pazarama panelinden açılan ürüne stok gitmez. Pazarama satış durumunu bildirmez; sonucu Pazarama panelinden kontrol edin.'
+    })
     // Nothing to do there: no note about what would happen.
     expect(saleRow(pazaramaStore, false)).toMatchObject({ main: 'Satışa açılacak model yok', facts: [['Zaten Satışta', 7]], note: undefined })
   })
