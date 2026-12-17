@@ -148,9 +148,9 @@
   :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-chev { width: 0; height: 0; border: 4px solid transparent; border-top-color: var(--rr-muted); border-bottom-width: 0; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-fld { flex: 1 1 0; width: auto; min-width: 0; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-fld > small { display: none; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-f200 { flex: 0 0 60px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-f200 { flex: 0 0 68px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-fstock { flex: 0 0 80px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-trigger { height: 40px; padding-inline: 8px; font-size: 14px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-trigger { height: 40px; padding-inline: 6px; gap: 2px; font-size: 14px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-in { height: 40px; padding-inline: 6px; font-size: 16px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-apply { order: 0; flex: 0 0 62px; width: auto; height: 40px; padding: 0; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-clear { display: none; }
@@ -184,3 +184,4 @@
 @media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-head { gap: 10px; } :is(main .rr.rr-products, .rr-layer) .rr-qe-thumb { width: 44px; height: 44px; border-radius: 10px; } }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applied { margin: 0; color: var(--rr-ok); font-size: 13px; font-weight: 600; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applied:empty { height: 0; margin-top: -8px; }
+@media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-in::placeholder { font-size: 13px; } }

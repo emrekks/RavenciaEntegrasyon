@@ -142,7 +142,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
   const savedStocks = useRef(new Map<string, SavedStock>())
   // What an action needs is fetched as soon as the window is on screen (a small separate file each), so the first press does not wait for it.
-  useEffect(() => { for (const load of [() => import('./quick-price-adjust'), () => import('./quick-edit-applied'), () => import('./quick-edit-report'), () => import('./QuickEditBar'), () => import('./quick-edit-draft-apply')]) void load() }, [])
+  useEffect(() => { for (const load of [() => import('./quick-price-adjust'), () => import('./quick-edit-applied'), () => import('./quick-edit-report')]) void load() }, [])
   const [confirmClose, setConfirmClose] = useState(false); const [previewOpen, setPreviewOpen] = useState(false); const [applied, setApplied] = useState('')
   useEffect(() => { if (!applied) return; const timer = window.setTimeout(() => setApplied(''), 3200); return () => window.clearTimeout(timer) }, [applied])
   const draftCount = stockDrafts.count + priceDrafts.count + followDrafts.count

@@ -173,7 +173,7 @@
 }
 @media (pointer: coarse) { .rv-notification-mark-read { opacity: 1; } }
 /* The before/after table of a saved quick edit (NotificationDetail): small, right-aligned tabular figures, the change as a pill. */
-.rv-notification-changes { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.rv-notification-changes { width: 100%; min-width: 0; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .rv-notification-changes th, .rv-notification-changes td { padding: 6px 8px; font-weight: 400; text-align: right; }
 .rv-notification-changes thead th { color: var(--rv-color-muted); font-size: 12px; font-weight: 500; border-bottom: 1px solid var(--rv-color-border); }
 .rv-notification-changes th:first-child, .rv-notification-changes td:first-child { padding-left: 0; text-align: left; }
