@@ -484,6 +484,8 @@ const synthetic = {
   'rr-modal, tall body, one button': `<div class="rr-layer"><div class="rr-overlay" role="presentation"><div class="rr-modal rr-lg" role="dialog" aria-modal="true"><header class="rr-m-head"><div><h2>Uzun İçerik</h2></div></header><div class="rr-m-body">${filler}</div><footer class="rr-m-foot"><button type="button" class="rr-btn rr-primary">Kapat</button></footer></div></div></div>`,
   'workspace-modal, tall body, two buttons': `<div class="workspace-modal-backdrop" role="presentation"><section class="workspace-modal" role="dialog" aria-modal="true"><header><div><h2>Pencere</h2></div><button type="button" class="modal-close" aria-label="Kapat">×</button></header><div class="workspace-modal-body">${filler}</div><footer><button type="button" class="secondary">Vazgeç</button><button type="button" class="primary">Kaydet</button></footer></section></div>`,
 }
+// A real window holds the page through useScrollLock, which marks <html data-rv-layer> (the mark the top bar's dim waits for); a rebuilt one has no React
+// behind it, so the harness sets the same mark while it is in the page and takes it away with it.
 async function runSynthetic() {
   for (const [width, height] of sizes) {
     const { context, page, phone } = await newPage(width, height)
@@ -491,7 +493,7 @@ async function runSynthetic() {
       await load(page, '/orders')
       for (const [name, html] of Object.entries(synthetic)) {
         await page.evaluate(markVisible)
-        await page.evaluate(markup => { const holder = document.createElement('div'); holder.id = 'synthetic-window'; holder.innerHTML = markup; document.body.append(holder) }, html)
+        await page.evaluate(markup => { const holder = document.createElement('div'); holder.id = 'synthetic-window'; holder.innerHTML = markup; document.body.append(holder); document.documentElement.setAttribute('data-rv-layer', '') }, html)
         await page.waitForTimeout(300)
         const windows = await page.evaluate(measureWindows, { phone })
         if (!windows.length) failures.push(`synthetic "${name}" did not render as a window`)
@@ -500,7 +502,7 @@ async function runSynthetic() {
           for (const problem of window_.problems) failures.push(`synthetic@${width} "${name}" -> ${window_.sig}: ${problem}`)
           if (shots) await page.screenshot({ path: resolve(shots, `synthetic-${slug(name)}.png`) }).catch(() => undefined)
         }
-        await page.evaluate(() => document.getElementById('synthetic-window')?.remove())
+        await page.evaluate(() => { document.getElementById('synthetic-window')?.remove(); document.documentElement.removeAttribute('data-rv-layer') })
       }
     } catch (error) { failures.push(`synthetic@${width}: ${String(error.message).split(/\r?\n/)[0]}`) }
     await context.close()

@@ -161,8 +161,9 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
 :is(main .rr.rr-orders, .rr-layer) .rr-actcell .rr-btn.rr-lbl.rr-printed:hover { opacity: 1; color: var(--rr-muted); }
 :is(main .rr.rr-orders, .rr-layer) .rr-tbl td.rr-mid > .rr-ring { justify-items: start; }
 @media (max-width: 760px) {
-/* the footer buttons share the row (the sheet's own footer layout is the shared one in phone-spacing.css) */
-:is(main .rr.rr-orders, .rr-layer) .rr-sheet-f > .rr-btn { min-width: 0; flex: 1 1 auto; height: 36px; min-height: 0; padding-inline: 10px; gap: 6px; font-size: 13px; }
+/* the footer buttons share the row (the sheet's own footer layout is the shared one in phone-spacing.css); the four of a printable order (İşlemler, İşleme Al, A4, Sticker)
+   must make two pairs on a 375 px phone, where a half row is 171.5 px: "Sticker Etiketi Yazdır" with its icon is 172.5 px at 10 px padding and a 6 px gap, 166.5 px at 8 px and 4 px */
+:is(main .rr.rr-orders, .rr-layer) .rr-sheet-f > .rr-btn { min-width: 0; flex: 1 1 auto; height: 36px; min-height: 0; padding-inline: 8px; gap: 4px; font-size: 13px; }
 :is(main .rr.rr-orders, .rr-layer) .rr-sheet-f > .rr-btn:not(.rr-primary) > .rr-ico:first-child { display: none; }
 :is(main .rr.rr-orders, .rr-layer) .rr-sheet-f > .rr-btn.rr-primary { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
 }
