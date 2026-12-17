@@ -46,7 +46,7 @@ public sealed class ModelFieldCopiesPostgreSqlTests(PostgreSqlTenantIsolationFix
         Assert.Equal(((decimal?)20m, "EXCLUDED", "Bayat kopya"), (after.VatRate, after.VatInclusion, after.Description));
 
         // Toplu Değer Ata: warranty 6, which every copy holds and the model (24) does not.
-        var bulk = await Service(db).BulkSetFieldAsync(seeded.Tenant.Id, new BulkProductFieldCommand([seeded.Cards[1].Id], BulkProductFields.WarrantyMonths, "6"), CancellationToken.None);
+        var bulk = await Service(db).BulkSetFieldAsync(seeded.Tenant.Id, new BulkProductFieldCommand([seeded.Cards[1].Id], BulkProductFields.WarrantyMonths, "6", Overwrite: true), CancellationToken.None);
         Assert.True(bulk.Succeeded, bulk.Error?.Message);
         db.ChangeTracker.Clear();
         Assert.Equal((int?)6, (await db.ProductModels.AsNoTracking().SingleAsync(x => x.Id == model.Id)).WarrantyMonths);
@@ -156,9 +156,9 @@ public sealed class ModelFieldCopiesPostgreSqlTests(PostgreSqlTenantIsolationFix
             new ApplyProductTransferCommand([], [new ProductTransferProductChange(second.Id, second.Version, null, 20m)]), $"b2b-{Guid.NewGuid():N}", CancellationToken.None);
         Assert.True(applied.Succeeded, applied.Error?.Message);
         db.ChangeTracker.Clear();
-        Assert.True((await Service(db).BulkSetFieldAsync(seeded.Tenant.Id, new BulkProductFieldCommand([seeded.Cards[2].Id], BulkProductFields.WarrantyMonths, "12"), CancellationToken.None)).Succeeded);
+        Assert.True((await Service(db).BulkSetFieldAsync(seeded.Tenant.Id, new BulkProductFieldCommand([seeded.Cards[2].Id], BulkProductFields.WarrantyMonths, "12", Overwrite: true), CancellationToken.None)).Succeeded);
         db.ChangeTracker.Clear();
-        Assert.True((await Service(db).BulkSetFieldAsync(seeded.Tenant.Id, new BulkProductFieldCommand([seeded.Cards[2].Id], BulkProductFields.Desi, "2"), CancellationToken.None)).Succeeded);
+        Assert.True((await Service(db).BulkSetFieldAsync(seeded.Tenant.Id, new BulkProductFieldCommand([seeded.Cards[2].Id], BulkProductFields.Desi, "2", Overwrite: true), CancellationToken.None)).Succeeded);
         db.ChangeTracker.Clear();
         card = await db.Products.AsNoTracking().SingleAsync(x => x.Id == seeded.Cards[0].Id);
         var options = new Dictionary<string, string> { ["Renk"] = "Haki", ["Beden"] = "M" };

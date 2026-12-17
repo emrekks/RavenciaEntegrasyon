@@ -6,7 +6,7 @@ import { hubApi } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import type { BulkProductAttributeValue } from '../../../shared/api/generated/api-types'
 import { newIdempotencyKey } from '../../../shared/idempotency'
-import { bulkFieldIssue, bulkFieldPayloadValue } from '../bulk-field-run'
+import { bulkFieldIssue, bulkFieldPayloadValue, bulkFieldRequest } from '../bulk-field-run'
 import { productAttributePayload } from '../product-editor/editor-helpers'
 import { attributeNumberHelp, attributeNumberUnreadable } from '../product-editor/editor-number'
 import type { CategoryRequirement } from '../product-editor/publication-readiness'
@@ -77,9 +77,10 @@ export async function saveMissingField(field: string, entries: readonly MissingF
         settle(part, model => answer.failures.find(failure => failure.productIds.some(id => model.productIds.includes(id)))?.message)
       }
     } else if (isMissingProductField(field)) {
-      // Toplu Değer Ata takes one value a request.
+      // Toplu Değer Ata takes one value a request. "Doldur" fills what is empty and never writes over a value: it asks for no
+      // overwrite, so a model that was filled meanwhile (another save, another window) is left as it is (the server checks).
       for (const [value, own] of byValue(entries)) for (const part of requests(own)) {
-        const answer = await post<ApiAnswer<'postProductsBulkField'>>('/products/bulk-field', { productIds: productIdsOf(part), field, value: bulkFieldPayloadValue(field, value) })
+        const answer = await post<ApiAnswer<'postProductsBulkField'>>('/products/bulk-field', bulkFieldRequest(productIdsOf(part), field, bulkFieldPayloadValue(field, value), false))
         const about = (failure: { model: string }, model: MissingFieldModel) => part.length === 1 || failure.model === model.code || failure.model === model.title
         settle(part, model => answer.failures.find(failure => about(failure, model))?.message)
         // A refusal that names none of the models is still said.

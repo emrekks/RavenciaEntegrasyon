@@ -397,6 +397,16 @@ Kurallar (`CatalogBulkEditService.cs` › `BulkSetFieldAsync`):
   markaya taşır; o markada aynı kodlu model varsa o model atlanır ve nedeni yazılır.
 - **Desi** modelin her varyantına; **Güvenlik Stoğu** her varyantın her pazaryeri teklifine yazılır.
 - Yalnız seçilen alan yazılır; kartın diğer alanları denetlenmez.
+- **Varsayılan yalnız boşları doldurur (17 Ara 2026):** KDV Oranı, KDV Dahil mi, Desi, Garanti, Teslimat, Marka, Kategori ve Açıklama'da
+  dolu değer olan model olduğu gibi bırakılır; boş olanlara yazılır. Dolu değerin üstüne yazmak için pencerede **Dolu Olanların da Üstüne
+  Yaz** işaretlenir (her açılışta ve her alan değişiminde işaretsizdir); işaretliyken pencere, üzerine yazılacak model sayısını
+  (`POST /products/bulk-field/preview`, `ProductBulkFieldPreviewService.cs`) Uygula'dan önce gösterir ve sayı gelmeden Uygula açılmaz.
+  Kural sunucudadır: istek `overwrite` bayrağını taşır (varsayılan `false`); bayraksız hiçbir istemci dolu değeri ezemez. "Dolu":
+  null olmayan değer (KDV %0 ve garanti 0 doludur), boş olmayan marka ve kategori, metni olan açıklama, 0'dan büyük desi
+  (`BulkFieldFill.cs`). Model değeri modelin ve tüm renklerinin ortak olduğundan model bütün halinde yazılır ya da bırakılır.
+  Sonuç "N model dolu olduğu için değişmedi" ve "N modelin dolu değerinin üzerine yazıldı" der; üzerine yazılan kartın etkinlik
+  kaydı bunu belirtir. Satış Durumu ve Güvenlik Stoğu hep bir değer taşıdığından bayraktan etkilenmez. Yayın kartının "Doldur"u
+  (3.13) `overwrite: false` ile aynı isteği kullanır.
 - **Pazaryerine hiçbir şey gönderilmez.** Değişen kartların bağlantıları "yerel değişiklik var" işaretlenir; gönderim için
   **Platformlara Güncelle** gerekir.
 - Arada başka kayıtla değişen (ya da aynı anda kaydedilip kilitlenen) model adıyla bildirilir ve atlanır; diğerleri yazılır.

@@ -99,8 +99,8 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         var service = Service(db);
 
         // Toplu Değer Ata: desi and VAT go to every colour and to the model.
-        Assert.True((await service.BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([siyah.Id], BulkProductFields.Desi, "3"), CancellationToken.None)).Succeeded);
-        Assert.True((await service.BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([mavi.Id], BulkProductFields.VatRate, "20"), CancellationToken.None)).Succeeded);
+        Assert.True((await service.BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([siyah.Id], BulkProductFields.Desi, "3", Overwrite: true), CancellationToken.None)).Succeeded);
+        Assert.True((await service.BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([mavi.Id], BulkProductFields.VatRate, "20", Overwrite: true), CancellationToken.None)).Succeeded);
         model = await ModelOfAsync(db, siyah.Id);
         Assert.Equal((3m, 20m), (model.Desi, model.VatRate));
 
@@ -754,10 +754,10 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         Assert.Contains(ModelMirror.NextUpdateSentence, warning.Summary);
 
         // Toplu Değer Ata writes the whole model (every colour of the selected card) and resolves the warning.
-        Assert.True((await Service(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([mavi.Id], BulkProductFields.Description, "Toplu açıklama"), CancellationToken.None)).Succeeded);
+        Assert.True((await Service(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([mavi.Id], BulkProductFields.Description, "Toplu açıklama", Overwrite: true), CancellationToken.None)).Succeeded);
         Assert.Equal("Toplu açıklama", (await ModelOfAsync(db, siyah.Id)).Description);
         Assert.Equal(["Toplu açıklama", "Toplu açıklama", "Toplu açıklama"], await DescriptionsAsync(db, siyah.Id, mavi.Id, gri.Id));
-        Assert.True((await Service(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([mavi.Id], BulkProductFields.VatRate, "20"), CancellationToken.None)).Succeeded);
+        Assert.True((await Service(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([mavi.Id], BulkProductFields.VatRate, "20", Overwrite: true), CancellationToken.None)).Succeeded);
         Assert.Equal(IssueStatus.Resolved, (await WarningAsync()).Status);
     }
 
@@ -1096,7 +1096,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
             () => new Npgsql.PostgresException("deadlock detected", "ERROR", "ERROR", Npgsql.PostgresErrorCodes.DeadlockDetected))
         { Fail = true };
         await using var db = ContextWith(tap);
-        var result = await Service(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([siyah.Id], BulkProductFields.VatRate, "20"), CancellationToken.None);
+        var result = await Service(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([siyah.Id], BulkProductFields.VatRate, "20", Overwrite: true), CancellationToken.None);
         Assert.True(result.Succeeded, result.Error?.Message);
         Assert.True(tap.Count > 0);
         Assert.Single(result.Value!.Failures);

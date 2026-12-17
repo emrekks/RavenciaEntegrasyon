@@ -65,8 +65,8 @@ describe('saving a missing product field', () => {
   it('writes it as Toplu Değer Ata does, one request a value', async () => {
     await saveMissingField('desi', [{ model: model('A'), value: '0,5' }, { model: model('B'), value: '2' }, { model: model('C'), value: '0,5' }])
     expect(api.posts.map(post => [post.path, post.body])).toEqual([
-      ['/products/bulk-field', { productIds: ['A-1', 'C-1'], field: 'desi', value: '0.5' }],
-      ['/products/bulk-field', { productIds: ['B-1'], field: 'desi', value: '2' }]
+      ['/products/bulk-field', { productIds: ['A-1', 'C-1'], field: 'desi', value: '0.5', overwrite: false }],
+      ['/products/bulk-field', { productIds: ['B-1'], field: 'desi', value: '2', overwrite: false }]
     ])
   })
 

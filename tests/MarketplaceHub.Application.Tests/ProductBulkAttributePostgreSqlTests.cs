@@ -369,7 +369,7 @@ public sealed class ProductBulkAttributePostgreSqlTests(PostgreSqlTenantIsolatio
         {
             await using var other = fixture.CreateContext();
             var catalog = CatalogServiceGraph.Create(other, null!, new ConfigurationBuilder().Build(), TimeProvider.System, new MemoryCache(new MemoryCacheOptions()));
-            Assert.Equal(1, (await catalog.BulkSetFieldAsync(world.TenantId, new BulkProductFieldCommand(moved.Cards, "categoryId", world.Dress.ToString("D")), CancellationToken.None)).Value?.UpdatedCount);
+            Assert.Equal(1, (await catalog.BulkSetFieldAsync(world.TenantId, new BulkProductFieldCommand(moved.Cards, "categoryId", world.Dress.ToString("D"), Overwrite: true), CancellationToken.None)).Value?.UpdatedCount);
             await other.MarketplaceProductLinks.Where(x => x.ProductId == gone.Cards[0]).ExecuteDeleteAsync();
             await other.ProductAttributeAssignments.Where(x => x.ProductId == gone.Cards[0]).ExecuteDeleteAsync();
             await other.ProductVariants.Where(x => x.ProductId == gone.Cards[0]).ExecuteDeleteAsync();
