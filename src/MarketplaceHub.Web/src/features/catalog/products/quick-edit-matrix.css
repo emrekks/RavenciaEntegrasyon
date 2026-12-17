@@ -163,15 +163,14 @@
   :is(main .rr.rr-products, .rr-layer) .rr-qe-thumb { width: 40px; height: 40px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-body { padding: 8px 12px 12px; gap: 8px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-step { gap: 8px; }
-  /* A phone's footer is the same in every state (K15): the status line floats over the foot's top edge in one fixed box (drawn only for a result or a refusal), so Kapat and Kaydet never move; the change count goes into Kaydet: "Kaydet (3)". */
-  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot { position: relative; }
-  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot > .rv-draftbar-text-foot { position: absolute; right: 12px; bottom: calc(100% + 4px); left: 12px; z-index: 6; display: block; height: 24px; padding: 0 12px; overflow: hidden; background: var(--rr-surface); border-radius: 12px; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
+  /* A phone's footer is the same in every state (K15): the status line has its own 24 px row above Kapat and Kaydet in every state (drawn only for a result or a refusal), so nothing moves and nothing overlaps; the change count goes into Kaydet: "Kaydet (3)". */
+  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot > .rv-draftbar-text-foot { order: -1; flex: 0 0 100%; display: block; min-height: 0; height: 24px; overflow: hidden; line-height: 24px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
   :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot > .rv-draftbar-text-foot:not(.rv-draftbar-ok, .rv-draftbar-warn) { visibility: hidden; }
   :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot .rv-draftbar-save[data-count]::after { content: " (" attr(data-count) ")"; }
   /* The sheet from the very top of the screen to its bottom (the grab handle stays); the footer is one row, Kapat and Kaydet. */
   :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) { top: 0; height: 100dvh; max-height: 100dvh; padding-top: var(--m-safe-top, env(safe-area-inset-top, 0px)); border-radius: 14px 14px 0 0; }
-  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot { flex-wrap: nowrap; padding: 8px 12px calc(8px + var(--m-safe-bottom, env(safe-area-inset-bottom, 0px))); }
-  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot > .rv-draftbar-actions { display: flex; flex: 1 1 auto; gap: 8px; }
+  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot { flex-wrap: wrap; gap: 0 8px; }
+  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot > .rv-draftbar-actions { display: flex; flex: 1 1 100%; gap: 8px; }
   :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot .rv-draftbar-actions > .rr-btn { flex: 0 0 calc(50% - 4px); width: calc(50% - 4px); min-width: 0; }
   :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-body { flex: 1 1 auto; }
 }
