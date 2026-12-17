@@ -388,7 +388,8 @@ Yönetici) Toplu Değer Ata'nınkidir. Düzenleyicinin kaydıyla aynı satırlar
 kaydı, "yerel değişiklik var" işareti; kartta başka hiçbir şey değişmez, **pazaryerine bir şey gönderilmez**. Değer o özelliğin
 kendi değeri olmalıdır; Renk, Beden ve diğer seçenekler varyantındır, reddedilir. Kategorisinde o özellik olmayan model, iki
 rengine ayrı değer verilen model ve arada başka kayıtla değişen model adı ve nedeniyle bırakılır, diğerleri yazılır. Zaten bu
-değerde olan karta dokunulmaz.
+değerde olan karta dokunulmaz; bir renginde **başka** değer olan model de bırakılır ve nedeninde o değer yazar (yalnız boş alan
+dolar, dolu değer ürünün formundan değişir).
 
 ## 3.9 Kategoriler, özellikler, markalar, seçenekler (panel tarafı)
 

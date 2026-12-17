@@ -159,11 +159,6 @@ public sealed class ProductBulkAttributePostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal((0, 3, 1), (again.UpdatedCount, again.UnchangedCount, again.ModelCount));
         Assert.Equal(after, await CardsAsync(model.Cards));
         await using (var db = fixture.CreateContext()) Assert.Equal(3, await db.AuditLogs.AsNoTracking().CountAsync(x => x.TenantId == world.TenantId));
-
-        // Another value replaces the old one instead of joining it.
-        await Ok(SetAsync(world, world.Material.Id, Item(model.Cards, Value(world.Material.ValueIds[1]))));
-        Assert.All(await CardsAsync(model.Cards), card => Assert.Contains("Materyal=Keten", card.Attributes));
-        Assert.All(await CardsAsync(model.Cards), card => Assert.DoesNotContain("Pamuk", card.Attributes));
     }
 
     // The same attribute filled through the product editor's save on a twin model: the cards' rows, the model's set, the link
@@ -267,6 +262,11 @@ public sealed class ProductBulkAttributePostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(("ATTRIBUTE_TYPED_VALUE_REQUIRED", 422), await Error(world.Note, Item(model.Cards, new BulkProductAttributeValue(TextValue: " "))));
         Assert.Equal(("ATTRIBUTE_VALUE_DUPLICATE", 422), await Error(world.Season.Id, Item(model.Cards, Value(world.Season.ValueIds[0]), Value(world.Season.ValueIds[0]))));
         Assert.Equal(("VALIDATION_FAILED", 422), await Error(world.Length, Item(model.Cards, new BulkProductAttributeValue(NumberValue: 1_000_000_000_000_000m))));
+        // A value, then the attribute itself, switched off in Eşleştirmeler.
+        await using (var db = fixture.CreateContext()) await db.AttributeValues.Where(x => x.Id == world.Cut.ValueIds[1]).ExecuteUpdateAsync(set => set.SetProperty(x => x.IsActive, false));
+        Assert.Equal(("ATTRIBUTE_VALUE_INVALID", 422), await Error(world.Cut.Id, Item(model.Cards, Value(world.Cut.ValueIds[1]))));
+        await using (var db = fixture.CreateContext()) await db.AttributeDefinitions.Where(x => x.Id == world.Cut.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.IsActive, false));
+        Assert.Equal(("ATTRIBUTE_INVALID", 422), await Error(world.Cut.Id, Item(model.Cards, Value(world.Cut.ValueIds[0]))));
         // Renk is the variants' own.
         Assert.Equal(("ATTRIBUTE_OPTION_NOT_SUPPORTED", 422), await Error(world.Colour.Id, Item(model.Cards, Value(world.Colour.ValueIds[1]))));
         // The request itself.
@@ -317,6 +317,85 @@ public sealed class ProductBulkAttributePostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.All(await CardsAsync(calm.Cards), card => Assert.Contains("Materyal=Pamuk", card.Attributes));
         await using var audits = fixture.CreateContext();
         Assert.Equal(calm.Cards[0].ToString("D"), (await audits.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == world.TenantId)).TargetId);
+    }
+
+    // The window asks for a field it was shown empty. A value another save gave the model since, or one colour's own that the
+    // window did not show, is never replaced: the model is left whole and the answer names the value it holds. That same value
+    // then fills the colours without one. A variant's own row of the attribute is no card's value: it neither stops the write nor goes.
+    [PostgreSqlFact]
+    public async Task AModelThatHoldsAnotherValueByNowIsLeftWithThatValueNamed()
+    {
+        var world = await WorldAsync("attr-held");
+        var filled = await ModelAsync(world, "HLD01", world.Blouse, "Siyah", "Beyaz");
+        var mixed = await ModelAsync(world, "HLD02", world.Blouse, "Siyah", "Beyaz");
+        var empty = await ModelAsync(world, "HLD03", world.Blouse, "Siyah");
+        var (cotton, linen) = (Value(world.Material.ValueIds[0]), Value(world.Material.ValueIds[1]));
+        await Ok(SetAsync(world, world.Material.Id, Item([filled.Cards[0]], linen)));
+        await using (var db = fixture.CreateContext())
+        {
+            db.ProductAttributeAssignments.Add(new ProductAttributeAssignment { Id = Guid.CreateVersion7(), TenantId = world.TenantId, ProductId = mixed.Cards[1], AttributeId = world.Material.Id, ValueId = world.Material.ValueIds[1], SortOrder = 9 });
+            db.ProductAttributeAssignments.Add(new ProductAttributeAssignment { Id = Guid.CreateVersion7(), TenantId = world.TenantId, ProductId = empty.Cards[0], VariantId = await db.ProductVariants.Where(x => x.ProductId == empty.Cards[0]).Select(x => x.Id).SingleAsync(), AttributeId = world.Material.Id, ValueId = world.Material.ValueIds[1], SortOrder = 0 });
+            await db.SaveChangesAsync();
+        }
+        var before = await CardsAsync([.. filled.Cards, .. mixed.Cards]);
+
+        var result = await Ok(SetAsync(world, world.Material.Id, Item([filled.Cards[0], mixed.Cards[0], empty.Cards[0]], cotton)));
+        Assert.Equal((1, 0, 1), (result.UpdatedCount, result.UnchangedCount, result.ModelCount));
+        Assert.Equal([("HLD01", "ALREADY_FILLED"), ("HLD02", "ALREADY_FILLED")], result.Failures.OrderBy(x => x.Model).Select(x => (x.Model, x.Code)));
+        Assert.All(result.Failures, failure => Assert.Equal("Modelde Materyal zaten dolu (Keten); yazılmadı. Aynı değeri seçin ya da ürünün formundan değiştirin.", failure.Message));
+        Assert.Equal(before, await CardsAsync([.. filled.Cards, .. mixed.Cards]));
+
+        Assert.Contains("Materyal=Pamuk", (await CardsAsync(empty.Cards))[0].Attributes);
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(world.Material.ValueIds[1], (await db.ProductAttributeAssignments.AsNoTracking().SingleAsync(x => x.ProductId == empty.Cards[0] && x.VariantId != null)).ValueId);
+
+        var same = await Ok(SetAsync(world, world.Material.Id, Item([mixed.Cards[0]], linen)));
+        Assert.Equal((1, 1, 1), (same.UpdatedCount, same.UnchangedCount, same.ModelCount));
+        Assert.All(await CardsAsync(mixed.Cards), card => Assert.Contains("Materyal=Keten", card.Attributes));
+    }
+
+    // A long request reaches its last model after others saved: one moved to a category without the attribute, or deleted, while
+    // the request ran is judged as it is then.
+    [PostgreSqlFact]
+    public async Task AModelMovedToAnotherCategoryOrDeletedWhileTheRequestRunsIsLeft()
+    {
+        var world = await WorldAsync("attr-late");
+        var first = await ModelAsync(world, "LTE01", world.Blouse, "Siyah");
+        var moved = await ModelAsync(world, "LTE02", world.Blouse, "Siyah");
+        var gone = await ModelAsync(world, "LTE03", world.Blouse, "Siyah");
+        var hook = new DuringFirstSave(async () =>
+        {
+            await using var other = fixture.CreateContext();
+            var catalog = CatalogServiceGraph.Create(other, null!, new ConfigurationBuilder().Build(), TimeProvider.System, new MemoryCache(new MemoryCacheOptions()));
+            Assert.Equal(1, (await catalog.BulkSetFieldAsync(world.TenantId, new BulkProductFieldCommand(moved.Cards, "categoryId", world.Dress.ToString("D")), CancellationToken.None)).Value?.UpdatedCount);
+            await other.MarketplaceProductLinks.Where(x => x.ProductId == gone.Cards[0]).ExecuteDeleteAsync();
+            await other.ProductAttributeAssignments.Where(x => x.ProductId == gone.Cards[0]).ExecuteDeleteAsync();
+            await other.ProductVariants.Where(x => x.ProductId == gone.Cards[0]).ExecuteDeleteAsync();
+            await other.Products.Where(x => x.Id == gone.Cards[0]).ExecuteDeleteAsync();
+        });
+        await using (var db = fixture.CreateContextWith(hook))
+        {
+            var result = await Ok(new ProductBulkAttributeService(db, TimeProvider.System).SetAsync(world.TenantId, new(world.Material.Id, [Item([first.Cards[0], moved.Cards[0], gone.Cards[0]], Value(world.Material.ValueIds[0]))]), CancellationToken.None));
+            Assert.Equal((1, 0, 1), (result.UpdatedCount, result.UnchangedCount, result.ModelCount));
+            Assert.Equal([("LTE02", "CATEGORY_MISMATCH"), ("LTE03", "CHANGED_MEANWHILE")], result.Failures.OrderBy(x => x.Model).Select(x => (x.Model, x.Code)));
+        }
+        Assert.DoesNotContain("Materyal", (await CardsAsync(moved.Cards))[0].Attributes);
+    }
+
+    // An attribute that is an option of the category, or one its form does not show, whatever its name: the variants' or no one's.
+    [PostgreSqlFact]
+    public async Task AnAttributeTheCategorysFormDoesNotShowAsAnAttributeIsNotWritten()
+    {
+        var world = await WorldAsync("attr-role");
+        var model = await ModelAsync(world, "ROL01", world.Blouse, "Siyah");
+        foreach (var (role, panel) in new[] { ("OPTION", true), ("ATTRIBUTE", false) })
+        {
+            await using (var db = fixture.CreateContext())
+                await db.CategoryAttributeRequirements.Where(x => x.TenantId == world.TenantId && x.AttributeId == world.Material.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Role, role).SetProperty(x => x.IsPanelScoped, panel));
+            var result = await Ok(SetAsync(world, world.Material.Id, Item(model.Cards, Value(world.Material.ValueIds[0]))));
+            Assert.Equal("CATEGORY_MISMATCH", Assert.Single(result.Failures).Code);
+        }
+        Assert.DoesNotContain("Materyal", (await CardsAsync(model.Cards))[0].Attributes);
     }
 
     private sealed class DuringFirstSave(Func<Task> change) : SaveChangesInterceptor

@@ -12,7 +12,7 @@ public sealed record BulkProductAttributeItem(IReadOnlyList<Guid>? ProductIds, I
 
 public sealed record BulkProductAttributeCommand(Guid AttributeId, IReadOnlyList<BulkProductAttributeItem>? Items);
 
-/// <summary>A model left as it was. ProductIds: the products of the request that stand for it. Code: CATEGORY_MISMATCH, VALUES_DIFFER or CHANGED_MEANWHILE.</summary>
+/// <summary>A model left as it was. ProductIds: the products of the request that stand for it. Code: CATEGORY_MISMATCH, VALUES_DIFFER, ALREADY_FILLED (a colour card holds another value; the message names it) or CHANGED_MEANWHILE.</summary>
 public sealed record BulkProductAttributeFailure(string Model, string Code, string Message, IReadOnlyList<Guid> ProductIds);
 
 /// <summary>UpdatedCount and UnchangedCount count colour cards, ModelCount the models whose cards now hold the value.</summary>
