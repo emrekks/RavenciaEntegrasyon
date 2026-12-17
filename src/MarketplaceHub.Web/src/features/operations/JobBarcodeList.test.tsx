@@ -23,7 +23,7 @@ const type = async (input: HTMLInputElement, value: string) => {
 describe('JobBarcodeList', () => {
   it('groups a long list by the server-given model, closed by default, the unknown ones apart', () => {
     act(() => root.render(<JobBarcodeList barcodes={barcodes} models={models} />))
-    expect(container.querySelector('.jobs-barcodes-bar b')?.textContent).toBe('20 barkod · 3 model')
+    expect(container.querySelector('.jobs-barcodes-bar b')?.textContent).toBe('20 barkod, 3 model')
     const rows = Array.from(container.querySelectorAll('.jobs-barcode-group > button'))
     expect(rows.map(row => row.querySelector('strong')?.textContent)).toEqual(['MZ1', 'MZ2', 'Model Bilinmiyor'])
     expect(rows.map(row => row.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false'])

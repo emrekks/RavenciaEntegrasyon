@@ -14,7 +14,7 @@ const returnChipLabels: Record<string, string> = { TAM_IADE: 'Tam İade', KISMI_
 export function cancelledLineText(line: { quantity: number; cancelledQuantity?: number | null }) {
   const cancelled = Math.max(0, line.cancelledQuantity ?? 0)
   if (cancelled <= 0) return null
-  return line.quantity <= 0 ? `${cancelled} adet · İptal` : `${line.quantity + cancelled} → ${line.quantity} adet · ${cancelled} iptal`
+  return line.quantity <= 0 ? `${cancelled} adet, iptal` : `${line.quantity + cancelled} → ${line.quantity} adet, ${cancelled} iptal`
 }
 
 export function returnChipLabel(chip: string | null | undefined) {

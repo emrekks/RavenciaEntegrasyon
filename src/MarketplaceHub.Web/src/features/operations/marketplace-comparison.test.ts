@@ -63,7 +63,7 @@ describe('marketplace comparison', () => {
     expect(outcomeChips({ same: 7, different: 2, skipped: 0, unmatched: 1, missing: 0, unreadable: 4, passiveOffer: 0, secondListing: 0, notApproved: 0, sameRowsDropped: false }).some(chip => chip.disabled)).toBe(false)
     expect([countText(null), countText(1250)]).toEqual(['—', '1.250'])
     // The marketplace's own total (Trendyol: contents) is not shown beside the listings read.
-    expect(progressText({ status: 'RUNNING', pagesRead: 3, listingsRead: 290, totalListings: 1013 })).toBe('3 sayfa · 290 ilan')
+    expect(progressText({ status: 'RUNNING', pagesRead: 3, listingsRead: 290, totalListings: 1013 })).toBe('3 sayfa, 290 ilan')
     expect(progressText({ status: 'PENDING', pagesRead: 0, listingsRead: 0, totalListings: null })).toBe('Sırada bekliyor')
   })
 

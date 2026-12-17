@@ -67,7 +67,7 @@ export function InvoiceManualConfirmationModal({ kind, item, onCancel, onConfirm
   }>
     <div className="invoice-confirm-order">
       <PlatformMark code={item.platformCode} name={item.platformDisplayName} />
-      <span><strong>{orderNumber}</strong><small>{invoiceCustomerDisplayName(item)}{item.invoiceNumber ? ` · ${item.invoiceNumber}` : ''}</small></span>
+      <span><strong>{orderNumber}</strong><small>{invoiceCustomerDisplayName(item)}{item.invoiceNumber ? `, ${item.invoiceNumber}` : ''}</small></span>
       <InvoiceStatusBadge icon={<InvoiceGlyph kind={invoiceGlyphKind(item.invoiceStatus)} />} status={item.invoiceStatus} />
     </div>
     <p className={`invoice-confirm-note is-${copy.tone}`}><UiIcon name="alert" />{copy.note}</p>

@@ -158,7 +158,7 @@ export function Cities({ data }: { data: ReportSales }) {
 }
 
 // A variant's options as the catalogue names them (Beden: M · Renk: Siyah); empty when the line has none.
-function variantText(product: ReportProduct) { const { colour, size } = variantColourAndSize(product.options); return [colour, size].filter(Boolean).join(' · ') }
+function variantText(product: ReportProduct) { const { colour, size } = variantColourAndSize(product.options); return [colour, size].filter(Boolean).join(', ') }
 
 // The product's picture, or a placeholder of its first letter.
 function ProductImage({ product }: { product: ReportProduct }) {
@@ -199,7 +199,7 @@ export function Movers({ items, tone, empty }: { items: ReportProduct[]; tone: '
   return <ul ref={ref} className={`reports-movers is-${tone}`} aria-label={tone === 'up' ? 'Yükselen ürünler' : 'Düşen ürünler'}>{rows.map((item, index) => {
     const before = item.previousSoldQuantity ?? 0
     const diff = item.soldQuantity - before
-    const detail = [item.modelCode, variantText(item)].filter(Boolean).join(' · ') || item.sku
+    const detail = [item.modelCode, variantText(item)].filter(Boolean).join(', ') || item.sku
     return <li key={item.variantId ?? item.sku}>
       <ProductImage product={item} />
       <span className="reports-mover-name"><strong title={item.title}>{item.title}</strong><small title={detail}>{detail}</small></span>
@@ -424,7 +424,7 @@ export function TimeOfDay({ data }: { data: ReportSales }) {
     { header: 'Gün', value: item => weekdays[item.weekday] }, ...Array.from({ length: 24 }, (_, hour): CsvColumn<{ weekday: number; row: number[] }> => ({ header: `${String(hour).padStart(2, '0')}:00`, value: item => item.row[hour] ?? 0 }))
   ]))
   const hours: ColumnPoint[] = byHour.map((value, hour) => ({ key: String(hour), short: String(hour).padStart(2, '0'), title: `${day === null ? '' : `${weekdays[day]} `}${hourRange(hour)}`, value, previous: null }))
-  const scope = `${chosen ? chosen.map(source => platformName(source.platformCode)).join(' + ') : 'Tüm platformlar'} · ${day === null ? 'tüm hafta' : weekdays[day]}`
+  const scope = `${chosen ? chosen.map(source => platformName(source.platformCode)).join(' + ') : 'Tüm platformlar'}, ${day === null ? 'tüm hafta' : weekdays[day]}`
   return <div className="reports-grid">
     <RevealPanel title="Gün ve Saate Göre Siparişler" description="İstanbul saatiyle; iptaller hariç. Platform ve gün seçerek daraltın." className="is-wide reports-time-panel"
       actions={<button type="button" className="secondary reports-csv" onClick={csv}><UiIcon name="download" size={16} />CSV</button>}>
@@ -436,11 +436,11 @@ export function TimeOfDay({ data }: { data: ReportSales }) {
         <div className="reports-time-days" role="group" aria-label="Gün">
           <button type="button" aria-pressed={day === null} onClick={() => setDay(null)} className="is-all"><span>Tüm Hafta</span><strong>{formatCount(week)}</strong></button>
           {byDay.map((value, weekday) => <button key={weekdays[weekday]} type="button" aria-pressed={day === weekday} onClick={() => setDay(current => current === weekday ? null : weekday)}
-            className={weekday === busiestDay && value > 0 ? 'is-busiest' : undefined} title={`${weekdays[weekday]} · ${formatCount(value)} sipariş`}>
+            className={weekday === busiestDay && value > 0 ? 'is-busiest' : undefined} title={`${weekdays[weekday]}, ${formatCount(value)} sipariş`}>
             <span>{weekdays[weekday]}</span><strong>{formatCount(value)}</strong><i aria-hidden="true"><b style={{ width: `${value / dayMax * 100}%` }} /></i>
           </button>)}
         </div>
-        <p className="reports-time-summary"><span>{scope}</span><b>{formatCount(total)} sipariş</b>{total > 0 && <em>En yoğun saat {hourRange(busiestHour)} · {formatCount(byHour[busiestHour])} sipariş</em>}</p>
+        <p className="reports-time-summary"><span>{scope}</span><b>{formatCount(total)} sipariş</b>{total > 0 && <em>En yoğun saat {hourRange(busiestHour)}, {formatCount(byHour[busiestHour])} sipariş</em>}</p>
         {
           total > 0 ? <Columns points={
             hours

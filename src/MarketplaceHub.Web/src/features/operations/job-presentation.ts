@@ -200,5 +200,5 @@ export function jobTypeCode(jobType: string, platform?: string | null) {
 /** "Okuma · Yeni Sipariş Çekme" */
 export function jobSubtitle(jobType: string, resource?: string | null) {
   const { direction, action } = jobPresentation(jobType, resource)
-  return `${direction} · ${action}`
+  return `${direction}: ${action}`
 }

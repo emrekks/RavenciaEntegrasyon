@@ -83,7 +83,7 @@ export function PayoutsReport({ platforms: pagePlatforms }: { platforms: string[
   const platformCards = none ? [] : (platforms.length ? everything.data?.platforms : result.data?.platforms) ?? []
   // A summary card in the metric card language: its mark and name, its balance, the next payout, its overdue part.
   type CardItem = { expected: number; nextDay: string | null; nextAmount: number | null; unknown: number }
-  const nextText = (item: CardItem) => item.nextDay ? `Sıradaki ${shortDay(item.nextDay, false)} · ${formatTl(item.nextAmount)}` : 'Sıradaki ödeme günü belli değil'
+  const nextText = (item: CardItem) => item.nextDay ? `Sıradaki ${shortDay(item.nextDay, false)}, ${formatTl(item.nextAmount)}` : 'Sıradaki ödeme günü belli değil'
   // Overdue sales wait for a payout; an overdue sum below zero is deductions waiting to come off the next one.
   // Phones show the short form (Gecikmiş / Kesinti, whole liras) so the chip fits the card.
   const overdueChip = (item: CardItem) => <>
@@ -97,7 +97,7 @@ export function PayoutsReport({ platforms: pagePlatforms }: { platforms: string[
         <span className="reports-payout-region-name"><PlatformSquareMark code={mark} name={platformName(mark)} />{name}
           {extra?.tag && <em className="reports-payout-chip is-region">{extra.tag}</em>}</span>
         <strong>{formatTl(item.expected)}</strong>
-        <span className="reports-payout-region-next">{item.nextDay ? <><span>Sıradaki {shortDay(item.nextDay, false)}</span><span className="reports-payout-next-dot"> · </span><span>{formatTl(item.nextAmount)}</span></> : nextText(item)}</span>
+        <span className="reports-payout-region-next">{item.nextDay ? <><span>Sıradaki {shortDay(item.nextDay, false)}</span><span className="reports-payout-next-dot">, </span><span>{formatTl(item.nextAmount)}</span></> : nextText(item)}</span>
         {overdueChip(item)}
       </button>
       {extra?.children}
@@ -146,7 +146,7 @@ ${otherText}` : ''}` },
       note: overdue < 0 ? 'Bekleyen kesinti' : overdue > 0 ? 'Ödeme bekliyor' : 'Yok',
       tip: `Vadesi geçmiş ama henüz bir ödemeye bağlanmamış bakiye; eksiyse sonraki ödemeden düşülecek kesintidir. Ödenmeyecek demek değildir. Sıradaki Ödeme'ye eklenmez.` },
     { key: 'early', label: 'Erken Ödeme', value: none ? 0 : data?.earlyPaymentsTaken ?? 0, format: formatTl, icon: 'banknote',
-      note: (data?.earlyPayments ?? 0) > 0 ? `Son ${data?.daysBack ?? 90} gün · ${formatCount(data?.earlyPayments ?? 0)} kayıt` : `Son ${data?.daysBack ?? 90} günde alınmadı`,
+      note: (data?.earlyPayments ?? 0) > 0 ? `Son ${data?.daysBack ?? 90} gün\n${formatCount(data?.earlyPayments ?? 0)} kayıt` : `Son ${data?.daysBack ?? 90} günde alınmadı`,
       tip: `Son ${data?.daysBack ?? 90} günde alınan erken ödemelerin toplamı.` }
   ]
   // A group netting to nothing pays nothing and is left out; one below zero (a marketplace's deductions) is no payout day:
@@ -293,7 +293,7 @@ ${otherText}` : ''}` },
         </>}
     </Panel></Deferred>
     <p className="reports-payout-coverage" role="note">
-      {read.length > 0 ? `Okunan mağazalar: ${read.map(store => `${platformName(store.platformCode)} · ${store.storeName}${store.lastSyncedAt ? ` (${formatIstanbul(store.lastSyncedAt, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })})` : ''}`).join(', ')}. ` : 'Henüz hiçbir mağazanın hakediş kaydı okunmadı. '}
+      {read.length > 0 ? `Okunan mağazalar: ${read.map(store => `${platformName(store.platformCode)}: ${store.storeName}${store.lastSyncedAt ? ` (${formatIstanbul(store.lastSyncedAt, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })})` : ''}`).join(', ')}. ` : 'Henüz hiçbir mağazanın hakediş kaydı okunmadı. '}
       {data?.coverage.some(store => store.state === 'NOT_SUPPORTED') && `Henüz okunmayanlar: ${[...new Set(data.coverage.filter(store => store.state === 'NOT_SUPPORTED').map(store => platformName(store.platformCode)))].join(', ')}. `}
       Gelecek ödemeler tahminidir; kesin tutar ödeme günü pazaryeri panelinde görünür.
     </p>

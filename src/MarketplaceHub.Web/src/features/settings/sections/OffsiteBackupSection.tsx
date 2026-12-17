@@ -185,7 +185,7 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
   const keyDone = !!saved && !!saved.ageRecipient
   const factsList = saved && <dl className="ss-ob-facts">
     <div><dt>Son Gönderim</dt><dd>{saved.lastSuccessAt ? formatSettingsDate(saved.lastSuccessAt) : '—'}</dd></div>
-    <div><dt>Set ve Boyut</dt><dd title={saved.lastSet ?? undefined}>{saved.lastSet ? formatBackupSize(saved.lastSize) : '—'}{saved.lastSet && <span className="ss-ob-set"> · {saved.lastSet}</span>}</dd></div>
+    <div><dt>Set ve Boyut</dt><dd title={saved.lastSet ?? undefined}>{saved.lastSet ? formatBackupSize(saved.lastSize) : '—'}{saved.lastSet && <span className="ss-ob-set"> ({saved.lastSet})</span>}</dd></div>
     <div><dt>Sonraki Gönderim</dt><dd>{saved.runningSince ? 'Şimdi gönderiliyor' : saved.nextRunAt ? formatSettingsDate(saved.nextRunAt) : '—'}</dd></div>
     <div><dt>Drive’daki Kopya</dt><dd>{saved.remoteCopies ?? '—'}</dd></div>
   </dl>
@@ -226,7 +226,7 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
     </div>
   </>
   const summaryRow = (id: 'client' | 'key' | 'folder', label: string, value: ReactNode, body: ReactNode) => <div className="ss-ob-row">
-    <div className="ss-ob-row-line"><b>{label}</b><span aria-hidden="true">·</span><span className="ss-ob-row-value">{value}</span><button type="button" className="ss-btn is-xs" aria-label={`${label} ${openRows.includes(id) ? 'Gizle' : 'Değiştir'}`} aria-expanded={openRows.includes(id)} onClick={() => toggleRow(id)}>{openRows.includes(id) ? 'Gizle' : 'Değiştir'}</button></div>
+    <div className="ss-ob-row-line"><b>{label}</b><span className="ss-ob-row-value">{value}</span><button type="button" className="ss-btn is-xs" aria-label={`${label} ${openRows.includes(id) ? 'Gizle' : 'Değiştir'}`} aria-expanded={openRows.includes(id)} onClick={() => toggleRow(id)}>{openRows.includes(id) ? 'Gizle' : 'Değiştir'}</button></div>
     {openRows.includes(id) && <div className="ss-ob-row-body">{body}</div>}
   </div>
  const ready = !!saved && saved.connected && !saved.authorizationInvalid && !!saved.ageRecipient
@@ -242,10 +242,10 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
       {query.isPending ? <LoadingState>Yedek ayarları yükleniyor…</LoadingState> : forbidden ? <div className="ss-callout" role="alert"><SettingsIcon name="lock" /><span>Google Drive yedeğini yalnız hesap sahibi ve yöneticiler görür ve değiştirir.</span></div> : query.isError || !saved || !draft || !state ? <div className="ss-callout is-danger" role="alert"><SettingsIcon name="alert" /><span>Yedek ayarları alınamadı.</span></div> : <>
         {setupDone ? <>
           <section className="ss-ob-status" aria-label="Yedek Durumu">
-            <div className="ss-ob-state"><span className="ss-tile"><SettingsIcon name="cloud" /></span><span className={`ss-tag is-lg${state.tone === 'done' ? ' is-ink' : ''}`}><SettingsGlyph state={state.tone} />{state.label}</span><span className="ss-ob-account"><span className="ss-ob-mail" title={saved.account ?? undefined}>{saved.account ?? 'Google hesabı'}</span>{saved.connectedAt ? <span className="ss-ob-since"><span className="ss-ob-dot"> · </span>bağlandı {formatSettingsDate(saved.connectedAt)}</span> : null}</span></div>
+            <div className="ss-ob-state"><span className="ss-tile"><SettingsIcon name="cloud" /></span><span className={`ss-tag is-lg${state.tone === 'done' ? ' is-ink' : ''}`}><SettingsGlyph state={state.tone} />{state.label}</span><span className="ss-ob-account"><span className="ss-ob-mail" title={saved.account ?? undefined}>{saved.account ?? 'Google hesabı'}</span>{saved.connectedAt ? <span className="ss-ob-since"><span className="ss-ob-dot">, </span>bağlandı {formatSettingsDate(saved.connectedAt)}</span> : null}</span></div>
             {saved.authorizationInvalid && <div className="ss-callout is-danger" role="alert"><SettingsIcon name="alert" /><span><b>Google yetkisi geçersiz; yedek gönderilmiyor.</b> {saved.authorizationError ?? ''} “Google ile Yeniden Bağlan”a basın.</span></div>}
             {factsList}
-            {saved.lastError && saved.consecutiveFailures > 0 && <div className="ss-callout is-danger"><SettingsIcon name="alert" /><span><b>Son hata{saved.lastErrorAt ? ` (${formatSettingsDate(saved.lastErrorAt)})` : ''}:</b> {saved.lastError}{saved.consecutiveFailures > 1 ? ` · ${saved.consecutiveFailures} deneme` : ''}</span></div>}
+            {saved.lastError && saved.consecutiveFailures > 0 && <div className="ss-callout is-danger"><SettingsIcon name="alert" /><span><b>Son hata{saved.lastErrorAt ? ` (${formatSettingsDate(saved.lastErrorAt)})` : ''}:</b> {saved.lastError}{saved.consecutiveFailures > 1 ? `, ${saved.consecutiveFailures} deneme` : ''}</span></div>}
             <div className="ss-alert-row">
               <button type="button" className={`ss-btn${saved.authorizationInvalid ? '' : ' is-primary'}`} disabled={busy !== null || dirty || !ready || !saved.enabled} title={!saved.enabled ? 'Önce otomatik gönderimi açıp kaydedin.' : undefined} onClick={() => void sendNow()}><SettingsIcon name="cloud" />{busy === 'run' ? 'İsteniyor…' : 'Şimdi Gönder'}</button>
               <button type="button" className="ss-btn" disabled={busy !== null} onClick={() => void testConnection()}><SettingsIcon name="info" />{busy === 'test' ? 'Deneniyor…' : 'Bağlantıyı Test Et'}</button>
@@ -260,7 +260,7 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
             <SettingsSwitch label="Otomatik Gönderim" checked={draft.enabled} onChange={enabled => update({ enabled })} />
             {summaryRow('key', 'Şifreleme Anahtarı', <><span className="ss-tag is-ink"><SettingsGlyph state="done" />Kayıtlı</span><code>{shortAgeKey(saved.ageRecipient)}</code></>, keyFields)}
             {summaryRow('client', 'Google İstemcisi', <span className="ss-tag is-ink"><SettingsGlyph state="done" />Kayıtlı</span>, clientFields)}
-            {summaryRow('folder', 'Klasör ve Saklama', `${draft.folderMode === 'NAME' ? (draft.folderValue.trim() || offsiteBackupDefaultFolder) : 'Klasör ID’si'} · ${draft.keepDays} gün / ${draft.keepMonths} ay`, folderFields)}
+            {summaryRow('folder', 'Klasör ve Saklama', `${draft.folderMode === 'NAME' ? (draft.folderValue.trim() || offsiteBackupDefaultFolder) : 'Klasör ID’si'}, ${draft.keepDays} gün / ${draft.keepMonths} ay`, folderFields)}
             {draftError && dirty && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{draftError}</span>}
           </section>
         </> : <>

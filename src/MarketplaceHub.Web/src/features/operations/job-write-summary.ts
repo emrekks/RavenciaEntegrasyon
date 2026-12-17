@@ -240,7 +240,7 @@ export const isSentProblem = (item: JobSentItem) => ['danger', 'warning'].includ
 // "12 kalem gönderildi · 2 sorunlu".
 export function sentItemSummary(items: readonly JobSentItem[]) {
   const problems = items.filter(isSentProblem).length
-  return `${items.length} kayıt${problems > 0 ? ` · ${problems} sorunlu` : ''}`
+  return `${items.length} kayıt${problems > 0 ? `, ${problems} sorunlu` : ''}`
 }
 
 // "Aynı gönderimdeki 6 kart tek istekte gitti (toplam 18 kalem); …": the part went in one marketplace request with the other cards of the same send.
