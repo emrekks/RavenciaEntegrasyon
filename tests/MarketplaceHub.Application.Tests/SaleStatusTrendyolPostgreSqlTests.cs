@@ -138,6 +138,41 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Null(Assert.Single((await store.PayloadAsync(job)).Units!).Seen);
     }
 
+    // The other direction pressed while Trendyol still works on the first request: the second waits for that answer before it
+    // sends, and the first answer writes no mark on the barcodes the second request owns. Either order.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ASecondClickWaitsForTheFirstBatchAndKeepsItsOwnMark(bool closeFirst)
+    {
+        var (store, cards) = closeFirst ? await TrendyolAsync() : await TrendyolAsync(Off, ListingSaleState.Archived);
+        store.Port.PendingPolls = int.MaxValue;
+        var first = (await store.AskAsync([cards[0].Id], close: closeFirst)).Value;
+        Assert.True((await store.RunAsync(first)).Continues);
+        store.Time.Now += TimeSpan.FromSeconds(5);
+        var second = (await store.AskAsync([cards[0].Id], close: !closeFirst, "click-2")).Value;
+        Assert.NotEqual(first, second);
+
+        var waiting = await store.RunAsync(second);
+
+        Assert.True(waiting.Continues, waiting.ErrorSummary);
+        Assert.Contains("önceki isteğin sonucu bekleniyor", waiting.ErrorSummary);
+        Assert.Equal(2, store.Port.Calls.Count);
+
+        store.Port.PendingPolls = 0;
+        store.Time.Now += TimeSpan.FromSeconds(10);
+        await store.FinishAsync(first);
+        var asked = (await LinksAsync(store)).Where(link => cards[0].Variants.Any(variant => variant.Sku == link.ExternalBarcode)).ToList();
+        Assert.All(asked, link => Assert.Null(link.PanelSaleRequest));
+
+        var (done, _) = await store.FinishAsync(second);
+
+        Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
+        Assert.Equal([.. Enumerable.Repeat(closeFirst, 2), .. Enumerable.Repeat(!closeFirst, 2)], store.Port.Calls.Select(call => call.Close));
+        var marked = (await LinksAsync(store)).Where(link => cards[0].Variants.Any(variant => variant.Sku == link.ExternalBarcode)).ToList();
+        Assert.All(marked, link => Assert.Equal(closeFirst ? On : Off, link.PanelSaleRequest));
+    }
+
     // A link without its barcode is never guessed: it is left out and counted, and a card with no barcode at all cannot be asked.
     [PostgreSqlFact]
     public async Task ALinkWithoutItsBarcodeIsLeftOutAndCounted()

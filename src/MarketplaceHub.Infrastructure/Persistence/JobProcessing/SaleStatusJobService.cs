@@ -104,6 +104,8 @@ internal sealed class SaleStatusJobService(
     {
         if (await WritesOffAsync(state, cancellationToken) is { } off) return off;
         var newer = await NewerRequestsAsync(state, cancellationToken);
+        var older = await OlderPendingAsync(state, cancellationToken);
+        var behind = 0;
         var started = timeProvider.GetUtcNow();
         var asked = 0;
         for (var index = 0; index < state.Units.Count; index++)
@@ -114,6 +116,9 @@ internal sealed class SaleStatusJobService(
                 if (await PollAsync(state, index, cancellationToken) is { } stop) return stop;
                 asked++;
             }
+            // A code an earlier request of the owner still has on its way (a Trendyol batch not answered yet) waits for that answer:
+            // two requests for one listing are never at the marketplace at once.
+            else if (state.Units[index].Result is null && state.Units[index].Codes.Any(older.Contains)) behind++;
             else if (state.Units[index].Result is null)
             {
                 if (NotAnswering(state))
@@ -128,10 +133,12 @@ internal sealed class SaleStatusJobService(
                 asked++;
             }
             // A batch the marketplace still works on has no answer to apply yet.
-            if (!state.Units[index].Applied && state.Units[index].Result != SaleStatusUnitResults.Pending) await ApplyAsync(state, index, cancellationToken);
+            if (state.Units[index] is { Applied: false, Result: not (null or SaleStatusUnitResults.Pending) }) await ApplyAsync(state, index, newer, cancellationToken);
         }
         if (state.Units.Count(unit => unit.Result == SaleStatusUnitResults.Pending) is > 0 and var working)
             return JobExecutionResult.Continue($"{state.Name} {state.Verb} sürüyor: {working} isteğin sonucu {state.Name} tarafında hazırlanıyor.", PollLook);
+        if (behind > 0)
+            return JobExecutionResult.Continue($"{state.Name} {state.Verb} sürüyor: {behind} ürün için önceki isteğin sonucu bekleniyor, sonra gönderilecek.", PollLook);
         if (state.Units.Count(unit => unit.Result is null) is > 0 and var waiting)
             return JobExecutionResult.Continue($"{state.Name} {state.Verb} sürüyor: önce {waiting} ürünün fiyat ve stoğu gönderiliyor.", StockLook);
         state.Store(state.Payload with { WrittenAt = timeProvider.GetUtcNow() });
@@ -214,6 +221,20 @@ internal sealed class SaleStatusJobService(
             .Select(x => x.PayloadJson).ToListAsync(cancellationToken);
         return jobs.Select(SaleStatusScope.Read).OfType<SaleStatusJobPayload>()
             .SelectMany(payload => payload.Units?.SelectMany(unit => unit.Codes) ?? payload.SaleStatusBarcodes).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    // The codes an earlier request of the owner sent and whose answer the marketplace has not given yet (PENDING), whatever became
+    // of that job since: this one sends them only once that answer is in.
+    private async Task<HashSet<string>> OlderPendingAsync(State state, CancellationToken cancellationToken)
+    {
+        var (created, id) = (state.Job.CreatedAt, state.Job.Id);
+        var jobs = await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == state.TenantId && x.ConnectionId == state.ConnectionId && x.JobType == MarketplaceJobTypes.ProductArchive && x.CreatedAt < created && x.Id != id
+                && x.Status != JobStatus.Cancelled && x.PayloadJson.Contains(SaleStatusUnitResults.Pending))
+            .Select(x => x.PayloadJson).ToListAsync(cancellationToken);
+        return jobs.Select(SaleStatusScope.Read).OfType<SaleStatusJobPayload>()
+            .SelectMany(payload => (payload.Units ?? []).Where(unit => unit.Result == SaleStatusUnitResults.Pending).SelectMany(unit => unit.Sent ?? unit.Codes))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     // One unit's call and its answer, saved together with the effect record. Not null: the job stops here and runs again later.
@@ -331,12 +352,14 @@ internal sealed class SaleStatusJobService(
 
     // ---- the panel's own records after an answer ----
 
-    private async Task ApplyAsync(State state, int index, CancellationToken cancellationToken)
+    // A later request of the owner (newer) owns its codes: this answer writes neither the request mark nor the offers of those links.
+    private async Task ApplyAsync(State state, int index, HashSet<string> newer, CancellationToken cancellationToken)
     {
         var unit = state.Units[index];
         var now = timeProvider.GetUtcNow();
         var touched = unit.Accepted.Concat(unit.Uncertain.Select(item => item.Code)).ToList();
-        var links = await LinksAsync(state, unit, touched, cancellationToken);
+        var links = (await LinksAsync(state, unit, touched, cancellationToken))
+            .Where(item => state.Platform.WholeFamily ? !unit.Codes.All(newer.Contains) : AnsweredCode(state, item.Link) is not { } code || !newer.Contains(code)).ToList();
         foreach (var (link, _) in links)
         {
             // An unclear call counts as asked: it may have closed the product, and nothing may open it behind the owner's back.
