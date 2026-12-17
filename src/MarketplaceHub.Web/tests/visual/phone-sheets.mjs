@@ -109,8 +109,8 @@ function measureWindows({ phone }) {
       if (Math.abs(r.left) > tol || Math.abs(r.width - view.w) > tol) problems.push(`not full width (left ${r.left.toFixed(0)}, width ${r.width.toFixed(0)} of ${view.w.toFixed(0)})`)
       if (Math.abs(r.bottom - view.h) > tol) problems.push(`not at the bottom (bottom ${r.bottom.toFixed(0)} of ${view.h.toFixed(0)})`)
       // A sheet that fills the whole screen (the quick edit windows, owner 17 Dec 2026: the list needs the height) has no strip above it and its header sits under the safe area.
-      // Only a sheet that says so (class rr-sheet-full) may fill the screen: it must really reach the top, and then has no strip above it.
-      const fullScreen = box.classList.contains('rr-sheet-full')
+      // Only a sheet that says so (class rr-qe-fullscreen) may fill the screen: it must really reach the top, and then has no strip above it.
+      const fullScreen = box.classList.contains('rr-qe-fullscreen')
       if (fullScreen && r.top > tol) problems.push(`marked full-screen sheet does not reach the top (top ${r.top.toFixed(0)})`)
       if (!fullScreen && r.top < 56 + insetTop - tol) problems.push(`no strip of the page above (top ${r.top.toFixed(0)}, want at least ${56 + insetTop})`)
       const tl = parseFloat(cs.borderTopLeftRadius), tr = parseFloat(cs.borderTopRightRadius), bl = parseFloat(cs.borderBottomLeftRadius), br = parseFloat(cs.borderBottomRightRadius)
@@ -198,7 +198,7 @@ function measureWindows({ phone }) {
       const buttons = getComputedStyle(bar).visibility === 'hidden' ? [] : [...bar.querySelectorAll('button')].filter(b => b.getBoundingClientRect().height > 0) // a bar that is not drawn (under a full-screen sheet) has no buttons to cover
       const buttonsBottom = Math.max(0, ...buttons.map(b => b.getBoundingClientRect().bottom))
       let covered = 0, blurred = 0
-      const fullScreenSheet = [...document.querySelectorAll('[aria-modal="true"].rr-sheet-full')].some(sheet => sheet.getBoundingClientRect().top <= 1)
+      const fullScreenSheet = [...document.querySelectorAll('[aria-modal="true"].rr-qe-fullscreen')].some(sheet => sheet.getBoundingClientRect().top <= 1)
       const holeAt = (el, y) => { const m = getComputedStyle(el).maskImage || ''; const found = /rgba\(0, 0, 0, 0\) ([\d.]+)px, rgba\(0, 0, 0, 0\) ([\d.]+)px/.exec(m); return Boolean(found) && y >= Number(found[1]) - 0.5 && y <= Number(found[2]) + 0.5 }
       const barShown = barRect.bottom > 0 && !bar.classList.contains('is-hidden')
       for (const b of buttons) {
@@ -241,7 +241,7 @@ function measureWindows({ phone }) {
       motion = { own: own.length, behind: behind.length }
     }
     const skel = el => [...el.children].map(child => `${child.tagName.toLowerCase()}${typeof child.className === 'string' && child.className.trim() ? '.' + child.className.trim().split(/s+/).slice(0, 2).join('.') : ''}`).join(' ')
-    out.push({ top, motion, inset: insetBottom, skel: skel(box), footSkel: foot ? skel(foot) : null, sig: sig(box), parent: sig(box.parentElement), rect: [r.left, r.top, r.width, r.height].map(Math.round), full: box.classList.contains('rr-sheet-full'), head: head ? sig(head) : null, body: bodyEl ? sig(bodyEl) : null, foot: footInfo ?? null, problems })
+    out.push({ top, motion, inset: insetBottom, skel: skel(box), footSkel: foot ? skel(foot) : null, sig: sig(box), parent: sig(box.parentElement), rect: [r.left, r.top, r.width, r.height].map(Math.round), full: box.classList.contains('rr-qe-fullscreen'), head: head ? sig(head) : null, body: bodyEl ? sig(bodyEl) : null, foot: footInfo ?? null, problems })
   }
   return out
 }
@@ -291,7 +291,7 @@ function measureFilterSheets() {
       }
     }
     // The strip behind the clock and the bar's button row are ONE surface under the scrim: exactly one dim paints over each (a sheet that fills the screen covers both: nothing to compare).
-    const coversTop = [...document.querySelectorAll('[aria-modal="true"].rr-sheet-full')].some(sheet => sheet.getBoundingClientRect().top <= 1)
+    const coversTop = [...document.querySelectorAll('[aria-modal="true"].rr-qe-fullscreen')].some(sheet => sheet.getBoundingClientRect().top <= 1)
     if (!coversTop && bar && insetTop > 0 && bar.getBoundingClientRect().top > -0.5 && !bar.classList.contains('is-hidden') && document.documentElement.dataset.rvTopbar !== 'hidden') {
       const holeAt = (el, y) => { const found = /rgba\(0, 0, 0, 0\) ([\d.]+)px, rgba\(0, 0, 0, 0\) ([\d.]+)px/.exec(getComputedStyle(el).maskImage || ''); return Boolean(found) && y >= Number(found[1]) - 0.5 && y <= Number(found[2]) + 0.5 }
       const dims = y => { let n = 0; for (const el of document.elementsFromPoint(3, y)) { if (bar.contains(el)) break; if (/rgba?\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(el).backgroundColor) || holeAt(el, y)) continue; n += 1 } return n + (parseFloat(getComputedStyle(bar, '::after').opacity) > 0 ? 1 : 0) }
@@ -490,7 +490,7 @@ const synthetic = {
   'rr-modal, three buttons, short labels': '<div class="rr-layer"><div class="rr-overlay" role="presentation"><div class="rr-modal rr-md" role="dialog" aria-modal="true"><header class="rr-m-head"><div><h2>Ürünü Kaydet</h2></div></header><div class="rr-m-body"><p>Kaydetmeden önce seçin.</p></div><footer class="rr-m-foot"><button type="button" class="rr-btn">Taslak Olarak Kaydet</button><button type="button" class="rr-btn">Vazgeç</button><button type="button" class="rr-btn rr-primary">Kaydet</button></footer></div></div></div>',
   'rr-modal, two long labels and a note': '<div class="rr-layer"><div class="rr-overlay" role="presentation"><div class="rr-modal rr-md" role="dialog" aria-modal="true"><header class="rr-m-head"><div><h2>Karşılaştırma</h2></div></header><div class="rr-m-body"><p>Metin.</p></div><footer class="rr-m-foot"><span class="rr-note">Bağlantı seçilmedi</span><button type="button" class="rr-btn">Vazgeç</button><button type="button" class="rr-btn rr-primary">Platformdan Ürünleri Karşılaştırmayı Başlat</button></footer></div></div></div>',
   'rr-modal, tall body, one button': `<div class="rr-layer"><div class="rr-overlay" role="presentation"><div class="rr-modal rr-lg" role="dialog" aria-modal="true"><header class="rr-m-head"><div><h2>Uzun İçerik</h2></div></header><div class="rr-m-body">${filler}</div><footer class="rr-m-foot"><button type="button" class="rr-btn rr-primary">Kapat</button></footer></div></div></div>`,
-  // Seeded: a sheet that is full screen WITHOUT the rr-sheet-full mark must still fail (the exemption is an opt-in, never read from the geometry).
+  // Seeded: a sheet that is full screen WITHOUT the rr-qe-fullscreen mark must still fail (the exemption is an opt-in, never read from the geometry).
   'seeded: rr-modal full screen without the mark': '<div class="rr-layer"><div class="rr-overlay" role="presentation"><div class="rr-modal rr-md" style="top:0 !important;height:100dvh !important;max-height:100dvh !important" role="dialog" aria-modal="true"><header class="rr-m-head"><div><h2>Tam Ekran</h2></div></header><div class="rr-m-body"><p>İçerik</p></div><footer class="rr-m-foot"><button type="button" class="rr-btn">Kapat</button></footer></div></div></div>',
   'workspace-modal, tall body, two buttons': `<div class="workspace-modal-backdrop" role="presentation"><section class="workspace-modal" role="dialog" aria-modal="true"><header><div><h2>Pencere</h2></div><button type="button" class="modal-close" aria-label="Kapat">×</button></header><div class="workspace-modal-body">${filler}</div><footer><button type="button" class="secondary">Vazgeç</button><button type="button" class="primary">Kaydet</button></footer></section></div>`,
 }
@@ -527,7 +527,7 @@ async function checkDesktopOrderDetail() {
       await page.locator('text=Detayları Aç').first().evaluate(element => element.click())
       await page.waitForTimeout(500)
       const box = await page.evaluate(() => {
-        const sheet = document.querySelector('.rr-sheet.rr-sheet-full')
+        const sheet = document.querySelector('.rr-sheet.rr-qe-fullscreen')
         if (!sheet) return null
         const r = sheet.getBoundingClientRect(); const cs = getComputedStyle(sheet); const layer = getComputedStyle(sheet.parentElement)
         return { rect: [r.left, r.top, r.width, r.height].map(Math.round), radius: cs.borderTopLeftRadius, layerBackground: layer.backgroundColor, layerPosition: layer.position }
