@@ -251,18 +251,21 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests(StockDecreaseFirst
 
     // The "yazma" lane tries its 0-and-above filter first and its -3 one after it: a bulk price publish queues hundreds of -3
     // sends at once (28 Nov 2026), and no decrease may wait behind them. So a sale's decrease goes first, then any other
-    // decrease, then the price edits and increases, and the owner's sends last (as before 16 Dec 2026; kept, not chosen here).
+    // decrease, then the price edits and increases, then a product's content (17 Dec 2026), and the owner's sends last (as
+    // before 16 Dec 2026; kept, not chosen here).
     // An owner's send that carries a decrease is raised to it instead (StockDecreaseFirst).
     [PostgreSqlFact]
-    public async Task InTheWritesLane_ASaleIsLeasedFirst_ThenAnotherDecrease_ThenAPriceEdit_ThenTheOwnersMinusThree()
+    public async Task InTheWritesLane_ASaleIsLeasedFirst_ThenAnotherDecrease_ThenAPriceEdit_ThenAProductUpdate_ThenTheOwnersMinusThree()
     {
         var store = await SeedStoreAsync("PAZARAMA");
         var second = await AddConnectionAsync(store, "PTTAVM");
         await using (var db = database.CreateContext())
         {
-            var at = DateTimeOffset.UtcNow.AddHours(-1);
-            void Add(Guid connection, int priority, string key, int minutes) =>
-                JobEnqueuer.Add(db, new IntegrationJobRequest(store.Tenant.Id, connection, MarketplaceJobTypes.PriceInventorySync, "{}", key, "test", at.AddMinutes(minutes)) { Priority = priority, CreatedAt = at });
+            // Five minutes ago: younger than PriceSendAging, so the price edit keeps its own place.
+            var at = DateTimeOffset.UtcNow.AddMinutes(-5);
+            void Add(Guid connection, int priority, string key, int minutes, string type = MarketplaceJobTypes.PriceInventorySync) =>
+                JobEnqueuer.Add(db, new IntegrationJobRequest(store.Tenant.Id, connection, type, "{}", key, "test", at.AddMinutes(minutes)) { Priority = priority, CreatedAt = at });
+            Add(store.Connection.Id, JobPriorityPolicy.For(MarketplaceJobTypes.ProductUpdate, userInitiated: true), "product", 0, MarketplaceJobTypes.ProductUpdate);
             Add(store.Connection.Id, JobPriorityPolicy.UserAction, "owner", 0);
             Add(second.Connection.Id, JobPriorityPolicy.UserAction, "owner-other-store", 0);
             Add(store.Connection.Id, JobPriorityPolicy.ForStockSend(StockSendTier.PriceOrIncrease), "price", 1);
@@ -276,8 +279,8 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests(StockDecreaseFirst
             await using (var db = database.CreateContext()) order.Add(await db.IntegrationJobs.Where(x => x.Id == job.Id).Select(x => x.JobDedupKey).SingleAsync());
             await CompleteAsync(job, JobExecutionResult.Success());
         }
-        Assert.Equal(["sale", "decrease", "price"], order.Take(3));
-        Assert.Equal(["owner", "owner-other-store"], order.Skip(3).Order());
+        Assert.Equal(["sale", "decrease", "price", "product"], order.Take(4));
+        Assert.Equal(["owner", "owner-other-store"], order.Skip(4).Order());
     }
 
     // A price edit of the sold product between the sale's send being queued and being sent: that send stops (its values are

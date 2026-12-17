@@ -234,11 +234,12 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
 
     // The queue.
 
-    // Price sends already waiting in the store's queue for an hour (each a product of its own).
+    // Price sends already waiting in the store's queue for ten minutes (each a product of its own): younger than
+    // JobPriorityPolicy.PriceSendAging, so they keep the price place.
     private async Task QueuePriceJobsAsync(Store store, int count)
     {
         await using var db = database.CreateContext();
-        var at = DateTimeOffset.UtcNow.AddHours(-1);
+        var at = DateTimeOffset.UtcNow.AddMinutes(-10);
         for (var number = 0; number < count; number++)
             JobEnqueuer.Add(db, new IntegrationJobRequest(store.Tenant.Id, store.Connection.Id, MarketplaceJobTypes.PriceInventorySync, "{}", $"queued-price:{store.Connection.Id:N}:{number}", "test", at.AddSeconds(number))
             {

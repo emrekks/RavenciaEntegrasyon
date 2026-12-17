@@ -128,8 +128,17 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         var stoppedAt = DateTimeOffset.UtcNow.AddMinutes(-30);
         var stopped = new IntegrationJob
         {
-            Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, ConnectionId = store.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = "{}", PayloadHash = "-",
-            JobDedupKey = "stopped", EffectIdempotencyKey = "stopped", CorrelationId = "stopped", Priority = JobPriorityPolicy.Realtime, CreatedAt = stoppedAt
+            Id = Guid.CreateVersion7(),
+            TenantId = store.Tenant.Id,
+            ConnectionId = store.Connection.Id,
+            JobType = MarketplaceJobTypes.PriceInventorySync,
+            PayloadJson = "{}",
+            PayloadHash = "-",
+            JobDedupKey = "stopped",
+            EffectIdempotencyKey = "stopped",
+            CorrelationId = "stopped",
+            Priority = JobPriorityPolicy.Realtime,
+            CreatedAt = stoppedAt
         };
         var carrying = new List<Guid>();
         var kept = new List<Guid>();
@@ -142,7 +151,10 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
                 var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connection, "SUBMIT", "hash", "{}", [line], null, null, variant, null, true));
                 JobEnqueuer.Add(db, new IntegrationJobRequest(store.Tenant.Id, connection, MarketplaceJobTypes.PriceInventorySync, payload, $"owner:{id:N}", "owner-send", at)
                 {
-                    Id = id, Priority = JobPriorityPolicy.UserAction, TriggerType = "user", CreatedAt = at
+                    Id = id,
+                    Priority = JobPriorityPolicy.UserAction,
+                    TriggerType = "user",
+                    CreatedAt = at
                 });
                 return id;
             }
@@ -199,6 +211,43 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
 
         await using var check = database.CreateContext();
         Assert.Equal(stockPicked ? JobPriorityPolicy.Realtime : JobPriorityPolicy.UserAction, await check.IntegrationJobs.Where(x => x.Id == owners).Select(x => x.Priority).SingleAsync());
+    }
+
+    // A price edit that has waited longer than PriceSendAging is leased as another decrease: ahead of a decrease queued after
+    // it, of its own store and of another; a younger one stays behind. A sale still goes first, and the stored priority stays.
+    [PostgreSqlTheory]
+    [InlineData("price-dispatch", 16, true)]
+    [InlineData("price-send", 16, true)]
+    [InlineData("price-send", 14, false)]
+    public async Task APriceEditWaitingLongerThanTheAging_IsLeasedAheadOfAFreshDecrease_AYoungerOneBehind(string kind, int waitedMinutes, bool ahead)
+    {
+        var store = await SeedStoreAsync("PAZARAMA");
+        var other = await AddConnectionAsync(store, "PTTAVM");
+        var now = DateTimeOffset.UtcNow;
+        var priceType = kind == "price-dispatch" ? MarketplaceJobTypes.StockProjectionDispatch : MarketplaceJobTypes.PriceInventorySync;
+        await using (var db = database.CreateContext())
+        {
+            void Add(Guid connection, string type, int priority, string key, DateTimeOffset at) =>
+                JobEnqueuer.Add(db, new IntegrationJobRequest(store.Tenant.Id, connection, type, "{}", key, "test", at) { Priority = priority, CreatedAt = at });
+            Add(store.Connection.Id, priceType, JobPriorityPolicy.ForStockSend(StockSendTier.PriceOrIncrease), "price", now.AddMinutes(-waitedMinutes));
+            Add(store.Connection.Id, MarketplaceJobTypes.PriceInventorySync, JobPriorityPolicy.ForStockSend(StockSendTier.Decrease), "decrease", now.AddMinutes(-1));
+            Add(other.Connection.Id, MarketplaceJobTypes.PriceInventorySync, JobPriorityPolicy.ForStockSend(StockSendTier.Decrease), "other-store-decrease", now.AddMinutes(-1));
+            Add(store.Connection.Id, MarketplaceJobTypes.PriceInventorySync, JobPriorityPolicy.ForStockSend(StockSendTier.Sale), "sale", now);
+            await db.SaveChangesAsync();
+        }
+
+        var order = new List<string>();
+        while (await LeaseNextWriteAsync() is { } job)
+        {
+            await using (var db = database.CreateContext()) order.Add(await db.IntegrationJobs.Where(x => x.Id == job.Id).Select(x => x.JobDedupKey).SingleAsync());
+            await CompleteAsync(job, JobExecutionResult.Success());
+        }
+        Assert.Equal("sale", order.First(key => key is "sale" or "price" or "decrease"));
+        var ofStore = order.Where(key => key is "price" or "decrease").ToList();
+        Assert.Equal(ahead ? ["price", "decrease"] : ["decrease", "price"], ofStore);
+        Assert.Equal(ahead, order.IndexOf("price") < order.IndexOf("other-store-decrease"));
+        await using var check = database.CreateContext();
+        Assert.Equal(JobPriorityPolicy.ForStockSend(StockSendTier.PriceOrIncrease), await check.IntegrationJobs.Where(x => x.JobDedupKey == "price").Select(x => x.Priority).SingleAsync());
     }
 
     // The owner's "Gönder" of one barcode on the store (InventoryService.EnqueuePriceInventorySyncAsync): the panel's own send at

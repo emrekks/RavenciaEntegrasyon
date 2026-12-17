@@ -81,6 +81,34 @@ public sealed class StockPricePublishingPolicyTests
         Assert.Equal(StockSendTier.PriceOrIncrease, JobPriorityPolicy.StockSendTierOf(JobPriorityPolicy.UserAction));
     }
 
+    // A price edit's or an increase's dispatch or send that has waited PriceSendAging ranks as another decrease when leased;
+    // nothing else does, and a younger one keeps its rank.
+    [Theory]
+    [InlineData(MarketplaceJobTypes.PriceInventorySync, JobPriorityPolicy.Interactive, 15, JobPriorityPolicy.Writes)]
+    [InlineData(MarketplaceJobTypes.StockProjectionDispatch, JobPriorityPolicy.Interactive, 16, JobPriorityPolicy.Writes)]
+    [InlineData(MarketplaceJobTypes.PriceInventorySync, JobPriorityPolicy.Interactive, 14, JobPriorityPolicy.Interactive)]
+    [InlineData(MarketplaceJobTypes.PriceInventorySync, JobPriorityPolicy.Writes, 60, JobPriorityPolicy.Writes)]
+    [InlineData(MarketplaceJobTypes.PriceInventorySync, JobPriorityPolicy.UserAction, 60, JobPriorityPolicy.UserAction)]
+    [InlineData(MarketplaceJobTypes.ReturnAction, JobPriorityPolicy.Interactive, 60, JobPriorityPolicy.Interactive)]
+    [InlineData(MarketplaceJobTypes.ProductUpdate, JobPriorityPolicy.Default, 60, JobPriorityPolicy.Default)]
+    public void APriceSendThatWaitedTheAging_RanksAsAnotherDecrease(string jobType, int priority, int waitedMinutes, int rank)
+    {
+        var now = DateTimeOffset.UnixEpoch.AddDays(1);
+        Assert.Equal(rank, JobPriorityPolicy.LeaseRank(jobType, priority, now.AddMinutes(-waitedMinutes), now));
+    }
+
+    // A product's content waits behind every price and stock send of its store and stays in the "yazma" lane.
+    [Fact]
+    public void AProductsContent_IsLeasedAfterThePriceSends_InTheWritesLane()
+    {
+        foreach (var type in new[] { MarketplaceJobTypes.ProductCreate, MarketplaceJobTypes.ProductUpdate })
+        {
+            var priority = JobPriorityPolicy.For(type, userInitiated: true);
+            Assert.True(priority > JobPriorityPolicy.ForStockSend(StockSendTier.PriceOrIncrease), type);
+            Assert.Equal(MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.Writes, MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.LaneFor(type, priority));
+        }
+    }
+
     // The one writer says what the available stock was and is; the units reserved count as well, and a stock already at zero
     // cannot go lower.
     [Fact]
