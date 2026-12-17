@@ -1,4 +1,5 @@
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.PttAvm;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -72,6 +73,55 @@ public sealed class SaleStatusRequestPostgreSqlTests(PostgreSqlTenantIsolationFi
         await using var db = fixture.CreateContext();
         Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == store.TenantId));
         Assert.False(await db.AuditLogs.AnyAsync(x => x.TenantId == store.TenantId));
+    }
+
+    // Another tenant's product or store in the request is not there: nothing of it is read, counted or queued.
+    [PostgreSqlFact]
+    public async Task AnotherTenantsProductsAndStoresAreNeverReached()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var mine = await store.AddModelAsync("MZ036", ["Siyah"], "77", Off);
+        var other = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var theirs = await other.AddModelAsync("BASKA", ["Siyah"], "78", Off);
+
+        Assert.Equal((404, "RESOURCE_NOT_FOUND"), (await store.AskAsync([theirs[0].Id], close: false)).Error is { } unknown ? (unknown.Status, unknown.Code) : default);
+        await using (var db = fixture.CreateContext())
+            Assert.Equal("SALE_STATUS_UNSUPPORTED", (await store.Service(db).EnqueueAsync(store.TenantId, store.UserId, new([mine[0].Id], other.Connection.Id, false), "click-2", "corr", CancellationToken.None)).Error?.Code);
+        await using (var db = fixture.CreateContext())
+            Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == store.TenantId || x.TenantId == other.TenantId));
+        var mixed = await store.AskAsync([mine[0].Id, theirs[0].Id], close: false, "click-3");
+        Assert.Equal(["77"], (await store.PayloadAsync(mixed.Value)).Units!.SelectMany(unit => unit.Codes));
+        Assert.Equal(1, (await store.PreviewAsync([mine[0].Id, theirs[0].Id])).Open.WaitingModels);
+    }
+
+    // A list over the limits is refused whole, never cut short.
+    [PostgreSqlFact]
+    public async Task ATooLongListIsRefusedWhole()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var cards = await store.AddModelAsync("MZ036", ["Siyah"], "77", Off);
+
+        var queued = await store.AskAsync([cards[0].Id, .. Enumerable.Range(0, SaleStatusScope.MaxCards).Select(_ => Guid.CreateVersion7())], close: false);
+
+        Assert.Equal((422, "SALE_STATUS_TOO_MANY"), (queued.Error?.Status, queued.Error?.Code));
+        await using var db = fixture.CreateContext();
+        Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == store.TenantId));
+    }
+
+    // A link the owner took apart, or one the marketplace no longer knows, names no listing there.
+    [PostgreSqlTheory]
+    [InlineData(MarketplaceVariantLinkHealth.Unlinked)]
+    [InlineData(MarketplaceVariantLinkHealth.NotFound)]
+    public async Task ABrokenLinkIsNotAListing(string health)
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.Pazarama).OpenAsync();
+        var cards = await store.AddModelAsync("MZ036", ["Siyah"], null, saleState: null);
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.VariantId == cards[0].Variants[0].VariantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.HealthStatus, health));
+
+        var queued = await store.AskAsync([cards[0].Id], close: true);
+
+        Assert.Equal([cards[0].Variants[1].Sku], Assert.Single((await store.PayloadAsync(queued.Value)).Units!).Codes);
     }
 
     // Deleting one product of a waiting bulk request must not drop the others' request with it.
@@ -417,6 +467,74 @@ public sealed class SaleStatusJobPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         Assert.Equal("PTTAVM_SALE_STATUS_RESULT_UNKNOWN", second.ErrorCode);
         Assert.DoesNotContain("MDL12", second.ErrorSummary);
         Assert.Equal(On, store.Port.Models["12"].State);
+    }
+
+    // A refused sign-in is the store's, not the product's: the job stops there, calls no product refused and goes on from it later.
+    [PostgreSqlFact]
+    public async Task ARefusedSignInStopsTheJobWithoutRefusingTheProducts()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var products = new List<Guid>();
+        foreach (var number in new[] { "11", "12", "13" }) products.AddRange((await store.AddModelAsync($"MDL{number}", ["Siyah"], number, Off)).Select(card => card.Id));
+        store.Port.Answer = code => code == "12" ? new(AdapterErrorClass.Authentication, "PTTAVM_CREDENTIALS_REJECTED", "PttAVM kullanıcı adı veya şifresi reddedildi.", 401, null, null) : null;
+        var job = (await store.AskAsync(products, close: false)).Value;
+
+        var (stopped, _) = await store.FinishAsync(job);
+
+        Assert.Equal((JobCompletionKind.Blocked, "PTTAVM_CREDENTIALS_REJECTED"), (stopped.Kind, stopped.ErrorCode));
+        Assert.Equal(["11", "12"], store.Port.Calls.Select(call => call.Code));
+        Assert.Equal([SaleStatusUnitResults.Accepted, null, null], (await store.PayloadAsync(job)).Units!.Select(unit => unit.Result));
+        store.Port.Answer = _ => null;
+        await store.FinishAsync(job);
+        Assert.Equal(["11", "12", "12", "13"], store.Port.Calls.Select(call => call.Code));
+    }
+
+    // PTT AVM's five-minute wait for a repeated request did not run: it goes again after it, and the store's other work goes on meanwhile.
+    [PostgreSqlFact]
+    public async Task ARepeatedRequestWaitsWithoutHoldingTheStore()
+    {
+        var (store, cards) = await PttAvmAsync();
+        store.Port.Answer = _ => PttAvmProductPayloadRules.RepeatRequestError(429);
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+
+        var waiting = await store.RunAsync(job);
+        store.Port.Answer = _ => null;
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal((JobCompletionKind.Retry, false, true), (waiting.Kind, waiting.BackOffConnection, waiting.RefundAttempt));
+        Assert.Equal((JobCompletionKind.Succeeded, 2), (done.Kind, store.Port.Calls.Count));
+    }
+
+    // A full read quota is waited out: the product is read afterwards, not given up as unread.
+    [PostgreSqlFact]
+    public async Task AFullReadQuotaIsWaitedOut()
+    {
+        var (store, cards) = await PttAvmAsync();
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+        await store.RunAsync(job);
+        store.Port.ReadAnswer = () => Quota;
+        var waiting = await store.RunAsync(job);
+        store.Port.ReadAnswer = () => null;
+        var (done, runs) = await store.FinishAsync(job);
+
+        Assert.Equal((JobCompletionKind.Retry, "PTTAVM_RATE_LIMITED"), (waiting.Kind, waiting.ErrorCode));
+        Assert.Equal((JobCompletionKind.Succeeded, null, 1), (done.Kind, done.ErrorCode, runs));
+    }
+
+    // The list could not be read: accepted is all that is known, and all that is said.
+    [PostgreSqlFact]
+    public async Task AnOpeningWhoseListCannotBeReadIsNotCalledDone()
+    {
+        var (store, cards) = await PttAvmAsync();
+        store.Port.ReadAnswer = () => Timeout;
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal((JobCompletionKind.Succeeded, "PTTAVM_SALE_STATUS_UNCONFIRMED"), (done.Kind, done.ErrorCode));
+        Assert.Contains("yeni durumu okunamadı", done.ErrorSummary);
+        Assert.Single(store.Port.Calls);
+        Assert.Equal(PanelSaleRequests.Checking, (await MarkAsync(store, cards[0].Id))?.Outcome);
     }
 
     // The owner's last click decides: a bulk opening still running leaves the product he closed meanwhile.
