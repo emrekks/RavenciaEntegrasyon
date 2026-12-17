@@ -658,7 +658,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         _ => null
     };
 
-    private void GuardAppendOnlyAudit()
+    internal void GuardAppendOnlyAudit()
     {
         if (ChangeTracker.Entries<AuditLog>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Audit log is append-only.");
