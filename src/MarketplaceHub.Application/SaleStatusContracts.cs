@@ -53,9 +53,11 @@ public static class SaleStatusPlatforms
         // Trendyol closes by archiving (owner, 17 Dec 2026): PUT products/archive-state by barcode, at most 1,000 a request, its
         // result read by the batchRequestId (offline trendyol-api-son.md "Ürün Arşivleme"). An archived product is hidden on
         // Trendyol and not deleted; unarchived it is active again, on sale once it has stock. Whether a price and stock send
-        // unarchives a product is not documented (the owner's first live try answers it): price and stock keep flowing while it
-        // is closed and what it owes goes before its opening; a product pull that reads it archived pauses them, as it always did.
-        new(PlatformCodes.Trendyol, WholeFamily: false, "barcode", PausesPriceStock: false, ReportsSaleState: true, SaleStatusLinkCode.ExternalBarcode, ClosesByArchive: true, ReadBatch: TrendyolReadBatch),
+        // unarchives a product is not documented, so a closing pauses its offers (no send can open it behind the owner's back) and
+        // an opening sends what it owes first, then unarchives (as PTT AVM does). Trendyol names no error for a price and stock
+        // send to an archived barcode, so none is told apart: a send that does not get through leaves the product closed with its
+        // reason.
+        new(PlatformCodes.Trendyol, WholeFamily: false, "barcode", PausesPriceStock: true, ReportsSaleState: true, SaleStatusLinkCode.ExternalBarcode, ClosesByArchive: true, ReadBatch: TrendyolReadBatch),
         // PTT AVM takes price and stock of a closed product and keeps it closed (live 16 Dec 2026: 594 closed cards).
         new(PlatformCodes.PttAvm, WholeFamily: true, "productId", PausesPriceStock: false, ReportsSaleState: true, ProductWriteReopens: true, ClosedTakesPriceStock: true),
         // Pazarama documents nothing about a closed product's price and stock, so they wait for the opening; its product list

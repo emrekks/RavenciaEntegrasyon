@@ -42,7 +42,8 @@ export function saleConfirmation(model: string, store: SaleStore, close: boolean
   const lines = [`${model}: ${cards > 1 ? `${count(cards)} renk kartındaki ` : ''}${count(plan.variants)} varyant ${locative(store.displayName)} satışa ${verb}.`]
   if (store.closesByArchive) lines.push(archiveNote(store, close))
   if (store.wholeFamily) lines.push(`${familyNote(store)}${plan.extraCards ? ` Bu satırda olmayan ${count(plan.extraCards)} renk kartı da birlikte ${verb}.` : ''}`)
-  if (store.pausesPriceStock) lines.push(pausedNote(store, close))
+  // Where closing archives (Trendyol) the paused price and stock go before the opening, as where they never stop.
+  if (store.pausesPriceStock && (close || !store.closesByArchive)) lines.push(pausedNote(store, close))
   else lines.push(close ? 'Kapalıyken fiyat ve stok güncellemeleri sürer.' : 'Bekleyen fiyat ve stok değişikliği varsa önce o gönderilir, ürün sonra açılır.')
   lines.push('Diğer pazaryerleri ve ürünün paneldeki satış durumu değişmez.')
   if (!store.reportsSaleState) lines.push(unreportedNote(store))
@@ -59,7 +60,7 @@ export function saleRow(store: SaleStore, close: boolean): SaleRow {
     [close ? 'Zaten Kapalı' : 'Zaten Satışta', plan.alreadyModels], ['İsteği Sürüyor', plan.waitingModels],
     ['Bağlı Değil', store.notLinkedModels], [close ? 'Kapatılamaz' : 'Açılamaz', plan.blockedModels]
   ]
-  const pauses = store.pausesPriceStock ? pausedNote(store, close) : ''
+  const pauses = store.pausesPriceStock && (close || !store.closesByArchive) ? pausedNote(store, close) : ''
   const unseen = store.reportsSaleState ? '' : unreportedNote(store)
   const archive = store.closesByArchive ? archiveNote(store, close) : ''
   const notes = [plan.models ? [archive, pauses, unseen].filter(Boolean).join(' ') : '',

@@ -67,9 +67,12 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.All(barcodes, code => Assert.Equal((Off, ListingSaleState.Archived, Off), (links[code].SaleState, links[code].SaleStateReason, links[code].PanelSaleRequest)));
         Assert.All(cards[1].Variants, variant => Assert.Null(links[variant.Sku].PanelSaleRequest));
         Assert.Null(await MarkAsync(store, cards[0].Id));
-        // Price and stock keep flowing while it is archived (whether Trendyol then opens it is the owner's first live try).
+        // A closed product takes no price or stock from the panel (no send may open it behind the owner's back); the other card does.
         await using var db = fixture.CreateContext();
-        Assert.All(await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == store.TenantId).ToListAsync(), offer => Assert.Equal("ACTIVE", offer.Status));
+        var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == store.TenantId).ToDictionaryAsync(x => x.VariantId, x => x.Status);
+        Assert.All(cards[0].Variants, variant => Assert.Equal("INACTIVE", offers[variant.VariantId]));
+        Assert.All(cards[1].Variants, variant => Assert.Equal("ACTIVE", offers[variant.VariantId]));
+        Assert.True(await SaleStatusScope.PausedByPanelAsync(db, store.TenantId, store.Connection.Id, cards[0].Variants[0].VariantId, CancellationToken.None));
     }
 
     // A variant without stock is not on sale on Trendyol but not archived: opening it changes nothing, closing it does. A block of
@@ -205,6 +208,43 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
 
         Assert.Equal(job, again.Value);
         Assert.Equal(2, store.Port.Calls.Count);
+    }
+
+    // An opening sends what the paused product owes first and unarchives it only once Trendyol took that; a send that does not get
+    // through leaves it archived with the reason.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnOpeningSendsWhatItOwesFirst(bool sent)
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.Trendyol).OpenAsync();
+        var cards = await store.AddModelAsync("MZ036", ["Siyah"], null, Off, reason: ListingSaleState.Archived, offerStatus: "INACTIVE", barcodeOf: sku => sku);
+        await using (var change = fixture.CreateContext())
+            await change.InventoryItems.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.OnHand, 2m).SetProperty(x => x.Available, 2m).SetProperty(x => x.ProjectionVersion, 4));
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+
+        var waiting = await store.RunAsync(job);
+
+        Assert.True(waiting.Continues, waiting.ErrorSummary);
+        Assert.Contains("fiyat ve stoğu", waiting.ErrorSummary);
+        Assert.Empty(store.Port.Calls);
+        store.Time.Now += TimeSpan.FromSeconds(30);
+        await using (var end = fixture.CreateContext())
+            await end.IntegrationJobs.Where(x => x.TenantId == store.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, sent ? JobStatus.Succeeded : JobStatus.Blocked).SetProperty(x => x.LastErrorSummary, sent ? null : "Trendyol fiyat ve stoğu almadı."));
+        var (done, _) = await store.FinishAsync(job);
+
+        if (sent)
+        {
+            Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
+            Assert.Equal(cards[0].Variants.Select(variant => (variant.Sku, false)).Order(), store.Port.Calls.Order());
+        }
+        else
+        {
+            Assert.Equal((JobCompletionKind.ManualReview, "TRENDYOL_SALE_STATUS_STOCK_NOT_SENT"), (done.Kind, done.ErrorCode));
+            Assert.Contains("Trendyol fiyat ve stoğu almadı", done.ErrorSummary);
+            Assert.Empty(store.Port.Calls);
+        }
     }
 
     // A link without its barcode is never guessed: it is left out and counted, and a card with no barcode at all cannot be asked.

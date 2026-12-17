@@ -256,9 +256,9 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   ancak PttAVM onu alınca açılır. Gönderim başarısız olursa ürün açılmaz ve iş nedenini yazar (`SaleStatusJobService.cs` ›
   `StockFirstAsync`). Pazarama'da kapatınca durur; kapalı ürünün stok aldığı bilinmediği için önce ürün açılır, bekleyen fiyat ve stok
   hemen ardından gönderilir (`SaleStatusJobService.cs` › `QueueDueStockAsync`). Pazarama'nın kendi panelinden açılan ürüne stok gitmez;
-  buradan açılmalıdır. Trendyol'da PttAVM gibi: kapalıyken sürer, açarken bekleyen önce gider; arşivdeki ürünü okuyan bir ürün çekimi
-  gönderimi eskisi gibi durdurur. Fiyat-stok gönderiminin arşivdeki ürünü Trendyol'da açıp açmadığı belgelenmemiştir; sahibin ilk canlı
-  denemesi bunu gösterecek.
+  buradan açılmalıdır. Trendyol'da kapatınca durur (fiyat-stok gönderiminin arşivdeki ürünü açıp açmadığı belgelenmemiştir, bu yüzden
+  hiçbir gönderim onu açamaz); açarken bekleyen fiyat ve stok önce arşivdeki barkoda gider, ürün ancak Trendyol onu alınca arşivden
+  çıkar. Gönderim başarısız olursa ürün arşivde kalır ve iş nedenini yazar.
 - **Panelden kapatılan kapalı kalır**: Yayınla, Güncelle, fiyat-stok gönderimi ve gece okumaları onu açmaz
   (`SaleStatusScope.cs` › `KeptSaleStateAsync`). PttAVM'nin kendisinin kapattığı üründe eski davranış sürer: Yayınla (yeni varyant dahil)
   ürünü açar, Güncelle satış durumuna dokunmaz.

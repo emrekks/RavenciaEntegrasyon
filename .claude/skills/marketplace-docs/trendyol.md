@@ -281,10 +281,11 @@ purpose (`TurkeyTime.cs`).
 - The variant's `archived` flag is read before `onSale`: archived with `onSale` true is not on sale (`TrendyolJsonMapper.SaleState`).
 - The panel's switch reads only an archive as closed: `onSale=false` for a stock of 0 is open (nothing to unarchive), a blacklist or
   lock leaves the switch unknown (`SaleStatusPlatform.SwitchState`). An unarchived product with stock 0 stays `onSale=false`.
-- **Open question for the owner's first live try**: whether a price-and-inventory send unarchives an archived barcode is not
-  documented. The panel keeps sending price and stock to a product it closed (R2, `PausesPriceStock` false) until a product pull
-  reads it archived, which pauses its offer as before (`ClosedTakesPriceStock` false). If the send does unarchive, switch
-  `PausesPriceStock` on for Trendyol.
+- Price and stock (review 17 Dec 2026): whether a price-and-inventory send unarchives an archived barcode is **not documented**, so
+  closing pauses the offers (`PausesPriceStock` true, no send can open it behind the owner's back) and opening sends what the
+  product owes to the archived barcode first, then unarchives (`SaleStatusJobService.StockFirstAsync`). Trendyol documents no error
+  for a price-and-inventory send to an archived barcode, so none is recognised: a send that does not get through leaves the product
+  archived with the send's reason. The owner's first live try shows whether such a send is taken.
 
 ## Statuses
 - Packages: shared mapping. The order uses the top-level package `status`, not `shipmentPackageStatus`.

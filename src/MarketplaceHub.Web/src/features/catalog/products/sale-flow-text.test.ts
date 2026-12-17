@@ -4,6 +4,17 @@ import { saleChanges, saleConfirmation, saleNothingText, saleOutcomeFeedback, sa
 import { pazaramaStore, pttStore } from './sale-request.fixture'
 
 describe('what the owner is asked', () => {
+  it('on Trendyol says what an archive is, pauses price and stock while closed and sends what is owed before opening', () => {
+    const trendyol = { ...pazaramaStore, platformCode: 'TRENDYOL', displayName: 'Trendyol', reportsSaleState: true, closesByArchive: true, open: { ...pazaramaStore.close } }
+    const closing = saleConfirmation('MZ036YNC', trendyol, true).lines
+    const opening = saleConfirmation('MZ036YNC', trendyol, false).lines
+    expect(closing).toContain('Trendyol’da kapatmak ürünü arşive alır; ürün silinmez, Trendyol’da görünmez olur.')
+    expect(closing.some(line => line.startsWith('Kapalıyken Trendyol’a fiyat ve stok gönderilmez.'))).toBe(true)
+    expect(opening).toContain('Bekleyen fiyat ve stok değişikliği varsa önce o gönderilir, ürün sonra açılır.')
+    expect(opening.join(' ')).not.toContain('açılıştan hemen sonra')
+    expect([...closing, ...opening].join(' ')).not.toContain(' · ')
+  })
+
   it('names the model, the marketplace, what is affected and what is not', () => {
     const question = saleConfirmation('MZ036YNC', { ...pttStore, open: { ...pttStore.open, models: 1, cards: 1, variants: 24, extraCards: 3 } }, false)
     expect(question.title).toBe('PttAVM’de Satışa Açılsın mı?')

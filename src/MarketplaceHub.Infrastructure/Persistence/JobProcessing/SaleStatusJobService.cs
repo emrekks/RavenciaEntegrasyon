@@ -14,7 +14,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   every sale's stock (a better priority, another lock) go in between. It takes its tokens from the marketplace's write quota.
 // - Stock and price (R2): where the marketplace takes them for a closed product (PTT AVM) they never stop, and what a product still
 //   owes (an offer an import made INACTIVE, a change on its way) goes before its opening: it is never opened with an old stock.
-//   Where they were paused (Pazarama, not known to take them while closed) an opening clears the stock mark and sends them at once.
+//   Where they were paused (Pazarama, not known to take them while closed) an opening clears the stock mark and sends them at once;
+//   where closing archives (Trendyol) they are paused too, and an opening sends what is owed first, then unarchives.
 // - The shown state is never written here: only the list read afterwards changes it. The request is kept on the variant links.
 internal sealed class SaleStatusJobService(
     AppDbContext db,
@@ -169,12 +170,13 @@ internal sealed class SaleStatusJobService(
             && last.All(item => item.unit.Result == SaleStatusUnitResults.Uncertain && (state.Payload.ReopenedAt is not { } reopened || item.unit.AnsweredAt >= reopened));
     }
 
-    // R2 where the marketplace takes price and stock while closed: what the product still owes goes first. True: the opening waits
+    // R2 where the marketplace takes price and stock while closed, and where closing archives (Trendyol: its paused offers' debt is
+    // sent to the archived barcode, then it is unarchived): what the product still owes goes first. True: the opening waits
     // for that send, or was given up because it did not get through (the product stays closed and the owner is told).
     private async Task<bool> StockFirstAsync(State state, int index, HashSet<string> newer, CancellationToken cancellationToken)
     {
         var unit = state.Units[index];
-        if (state.Close || state.Platform.PausesPriceStock || unit.Codes.All(newer.Contains)) return false;
+        if (state.Close || state.Platform.PausesPriceStock && !state.Platform.ClosesByArchive || unit.Codes.All(newer.Contains)) return false;
         var now = timeProvider.GetUtcNow();
         // Started again by the owner after it stopped while waiting (a switch that was off, a passive store): the send of then and
         // how long it waited are no answer of this run.
