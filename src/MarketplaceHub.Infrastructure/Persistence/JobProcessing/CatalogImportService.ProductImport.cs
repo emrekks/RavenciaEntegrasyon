@@ -1082,10 +1082,7 @@ internal sealed partial class CatalogImportService
     // B-5: the import itself never adds a second mapping of a panel category (CatalogAttributeService.FindCategoryMapping,
     // CategoryMappedToAnother); a duplicate can still come from another import of the connection saving the same mapping
     // at the same moment. Only that model fails, with this reason; the next run finds the saved mapping.
-    internal static string? ImportFailureReason(Exception root) =>
-        root is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, TableName: "category_mappings" }
-            ? "Kategori eşlemesi aynı anda başka bir aktarımda kaydedildi; ürün bir sonraki aktarımda alınır."
-            : null;
+    internal static string? ImportFailureReason(Exception root) => ImportFailureReasons.Of(root);
 
     // The rows a version conflict was about, read from the exception's entries before the change tracker is cleared:
     // table, primary key, state and the version the save expected, e.g. "catalog.products Id=… Modified Version=3".

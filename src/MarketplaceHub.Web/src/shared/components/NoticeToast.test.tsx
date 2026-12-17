@@ -25,6 +25,19 @@ afterEach(() => {
 })
 
 describe('notice toast', () => {
+  // Owner, 17 Dec 2026: a refusal leads to its fix; pressing Düzelt runs it and closes the toast.
+  it('draws the way to the fix as a button that runs it and closes the toast', () => {
+    const run = vi.fn()
+    const close = vi.fn()
+    const view = render(<NoticeToast kind="error" title="Yayın Başlatılamadı" message="Hepsiburada, Tunik kategorisi: alan çakışması." action={{ label: 'Düzelt', run }} onClose={close} />)
+    const button = view.querySelector<HTMLButtonElement>('.app-toast-actions .app-toast-action')
+    expect(button?.textContent).toBe('Düzelt')
+    act(() => button?.click())
+    expect(run).toHaveBeenCalledOnce()
+    expect(close).toHaveBeenCalledOnce()
+    expect(render(<NoticeToast kind="error" message="Mesaj" />).querySelector('.app-toast-action')).toBeNull()
+  })
+
   it('uses capitalised titles per state and announces failures assertively', () => {
     const titles = (['success', 'pending', 'error', 'info'] as const).map(kind => {
       const view = render(<NoticeToast kind={kind} message="Mesaj" />)

@@ -5915,6 +5915,8 @@ export type UpsertCatalogMappingCommand = {
   role?: string
   updateTemplate?: boolean
   externalName?: null | string
+  replacesLocalId?: null | string
+  replacesVersion?: null | number | string
 }
 
 export type UpsertChannelOfferCommand = {

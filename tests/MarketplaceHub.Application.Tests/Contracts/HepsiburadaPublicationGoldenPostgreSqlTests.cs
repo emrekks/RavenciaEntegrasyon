@@ -264,7 +264,9 @@ public sealed class HepsiburadaPublicationGoldenPostgreSqlTests(PostgreSqlTenant
         await Build("listing category agrees", () => db.ChannelListingProfiles.Where(x => x.Id == profile.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.ExternalCategoryId, "60001234")));
         await Build("category id not a number", () => db.CategoryMappings.Where(x => x.Id == categoryMapping.Id).ExecuteUpdateAsync(x => x.SetProperty(m => m.ExternalId, "6000-12")));
         await Build("attribute snapshot not current", () => db.ReferenceSnapshots.Where(x => x.Id == attributes.Id).ExecuteUpdateAsync(x => x.SetProperty(s => s.IsCurrent, false)));
-        await Build("two panel attributes on one field", () => { Map(pattern, "kumas_property"); return Task.CompletedTask; });
+        // "Two panel attributes on one field" is no scenario any more: the database refuses the second attribute (UX_attribute_mappings_field,
+        // AttributeOnSeveralFieldsPostgreSqlTests). Its id is still drawn, so the ids of the scenarios below stay as pinned.
+        _ = NextId();
         await Build("a mapping to a field not in the snapshot", () => { Map(Definition("Eski", AttributeDataType.Text), "eski_property"); return Task.CompletedTask; });
         await Build("a mapping to a standard field", () => { Map(Definition("Barkod", AttributeDataType.Text), "Barcode"); return Task.CompletedTask; });
         await Build("a mapping to a field whose key is unusable", () =>
@@ -363,6 +365,9 @@ public sealed class HepsiburadaPublicationGoldenPostgreSqlTests(PostgreSqlTenant
             db.ProductAttributeAssignments.Add(new ProductAttributeAssignment { Id = NextId(), TenantId = tenant.Id, ProductId = product.Id, VariantId = whiteMedium.Id, AttributeId = collar.Id, TextValue = "Bisiklet Yaka", SortOrder = 5, Version = 1 });
             return Task.CompletedTask;
         });
+        // Owner, 17 Dec 2026: each field takes the value through its own value mapping (MZ068BT: Kalıp → Kalıp, Kesim Kalıbı).
+        await Build("select attribute on two fields, each with its value", () => { Map(fabric, "kalip_property"); MapValue(cotton, "kalip_property", "kalip-02", "Slim"); return Task.CompletedTask; });
+        await Build("option on two fields, the second without a value mapping", () => { Map(colour, "kalip_property"); return Task.CompletedTask; });
         await transaction.RollbackAsync();
         return outcomes;
     }

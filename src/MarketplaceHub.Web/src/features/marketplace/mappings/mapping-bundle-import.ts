@@ -138,7 +138,10 @@ export async function importMappingBundle(input: {
       if (!targetLocalId || !snapshot.items.some(reference => reference.externalId === item.externalId)) { result.unplaced++; continue }
       const existing = await listOf(`/mappings/attributes?connectionId=${encodeURIComponent(connectionId)}&scopeExternalId=${encodeURIComponent(scope)}`)
       const role = isOptionAttribute(bundle.attributes.find(attribute => attribute.id === item.localId) ?? { code: '', name: '', roles: [] }) ? 'OPTION' : 'ATTRIBUTE'
-      await writeMapping(name, existing.find(mapping => mapping.localId === targetLocalId), item.externalId, snapshot.snapshotId, ifMatch =>
+      // A panel attribute may hold several fields of a category (owner, 17 Dec 2026), so its mapping is the one of this field; the
+      // field held by another attribute is a conflict (two attributes never share a field), left as the panel has it.
+      if (existing.some(mapping => mapping.externalId === item.externalId && mapping.localId !== targetLocalId)) { result.conflicts.push(name); continue }
+      await writeMapping(name, existing.find(mapping => mapping.localId === targetLocalId && mapping.externalId === item.externalId), item.externalId, snapshot.snapshotId, ifMatch =>
         hubApi(
           `/mappings/attributes/${targetLocalId}`,
           { method: 'PUT', headers: headers(ifMatch), body: JSON.stringify({ connectionId, snapshotId: snapshot.snapshotId, scopeExternalId: scope, externalId: item.externalId, status: 'VERIFIED', role }) }

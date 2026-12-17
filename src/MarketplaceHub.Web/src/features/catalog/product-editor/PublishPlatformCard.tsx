@@ -35,6 +35,7 @@ import { AcceptedJob, MarketplaceConnection } from '../shared'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { PublicationStatus, PublicationJobDetail } from './editor-types'
 import { publishPlatformName } from './editor-helpers'
+import { useCategoryFieldsFixRequests } from '../category-fields-fix'
 
 // The Eşleştirmeler page's "Kategori Alanları ve Değerleri" window, loaded with that page's code when a gap opens it.
 export const ProductCategoryFieldsDialog = lazy(() => import('../../marketplace/mappings/MappingPages').then(module => ({ default: module.ProductCategoryFieldsDialog })))
@@ -273,6 +274,9 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
     setFieldsFix(null)
     void client.invalidateQueries({ queryKey: queryKeys.publicationAttributeReadiness() })
   }
+  // A refusal toast's Düzelt (a publication refused over a field of this store) opens the same window on that field.
+  useCategoryFieldsFixRequests(card.connection.id, Boolean(fieldsWindowPlatform && categoryId),
+    request => setFieldsFix({ externalAttributeId: request.externalAttributeId, missing: { title: request.title, detail: request.detail } }))
   const categoryMappingGap = readinessData?.categoryMapping
   // The status opens the API job behind it; a card whose required fields are missing keeps its issue tooltip instead.
   const [jobDetailOpen, setJobDetailOpen] = useState(false)

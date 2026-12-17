@@ -9529,6 +9529,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasDefaultValue("MANUAL");
 
+                    b.HasIndex("TenantId", "ConnectionId", "ScopeExternalId", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_attribute_mappings_field");
+
                     b.HasIndex("TenantId", "ConnectionId", "LocalId", "ScopeExternalId", "ExternalId")
                         .IsUnique()
                         .HasDatabaseName("UX_attribute_mappings_local_remote_scope");
