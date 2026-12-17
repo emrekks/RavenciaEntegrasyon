@@ -230,9 +230,18 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
             await using var scope = scopeFactory.CreateAsyncScope();
             var changed = await scope.ServiceProvider.GetRequiredService<ExternalEffectSweep>().SweepAsync(token);
             if (changed > 0) logger.LogInformation("External effect sweep queued or closed {Count} open marketplace action(s)", changed);
-            // The background runs' items whose job ended without closing them, and their runs (BackgroundRunSweep).
-            var settled = await BackgroundRunSweep.SweepAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), TimeProvider.System, token);
-            if (settled > 0) logger.LogInformation("Background run sweep closed or ended {Count} item(s) or run(s)", settled);
+            // The background runs' items whose job ended without closing them, and their runs (BackgroundRunSweep): a scope and
+            // a failure of their own (logged under their own name), so a fault there never fails the effect sweep.
+            try
+            {
+                await using var runScope = scopeFactory.CreateAsyncScope();
+                var settled = await BackgroundRunSweep.SweepAsync(runScope.ServiceProvider.GetRequiredService<AppDbContext>(), TimeProvider.System, token);
+                if (settled > 0) logger.LogInformation("Background run sweep closed or ended {Count} item(s) or run(s)", settled);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.LogError(exception, "Background run sweep failed");
+            }
         }, exception => logger.LogError(exception, "External effect sweep failed"), stoppingToken, "external-effect-sweep");
 
     // Queue phase 1A, item 4: every minute the jobs that stopped (DEAD, MANUAL_REVIEW, BLOCKED for a day) raise one bell

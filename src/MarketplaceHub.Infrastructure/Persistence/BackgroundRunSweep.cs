@@ -21,7 +21,7 @@ public static class BackgroundRunSweep
         var now = timeProvider.GetUtcNow();
         var changed = await CloseOrphansAsync(db, now, cancellationToken);
         var running = await db.Set<BackgroundRun>().AsNoTracking().Where(x => x.Status == BackgroundRunStatuses.Running
-                && !db.Set<BackgroundRunItem>().Any(item => item.RunId == x.Id && (item.Status == BackgroundRunItemStatuses.Queued || item.Status == BackgroundRunItemStatuses.Running)))
+                && !db.Set<BackgroundRunItem>().Any(item => item.TenantId == x.TenantId && item.RunId == x.Id && (item.Status == BackgroundRunItemStatuses.Queued || item.Status == BackgroundRunItemStatuses.Running)))
             .Select(x => new { x.TenantId, x.Id }).Take(MaximumPerPass).ToListAsync(cancellationToken);
         foreach (var run in running)
             if (await BackgroundRuns.TryCompleteAsync(db, run.TenantId, run.Id, now, cancellationToken)) changed++;
@@ -77,14 +77,24 @@ public static class BackgroundRunSweep
         return changed;
     }
 
+    // Z-3: an UNKNOWN item is read again with a growing wait (a tenth of its age, two minutes to an hour), not every pass for a
+    // week; an item whose claim and decisions were deleted is never read again. A conflict with a job that saved meanwhile
+    // leaves the pass's changes for the next pass instead of failing the sweep (and its retention step).
+    internal static TimeSpan RecheckAfter(TimeSpan age) => TimeSpan.FromTicks(Math.Clamp(age.Ticks / 10, TimeSpan.FromMinutes(2).Ticks, TimeSpan.FromHours(1).Ticks));
+
     private static async Task<int> RefreshUnknownAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var since = now - RefreshUnknownFor;
-        var unknown = await db.Set<BackgroundRunItem>().Where(item => item.Status == BackgroundRunItemStatuses.Unknown && item.CompletedAt >= since)
-            .OrderBy(item => item.CompletedAt).Take(MaximumPerPass).ToListAsync(cancellationToken);
+        var unknown = (await db.Set<BackgroundRunItem>().Where(item => item.Status == BackgroundRunItemStatuses.Unknown && item.CompletedAt >= since
+                && item.ErrorCode != BackgroundRuns.ClaimGone.Code)
+            .OrderBy(item => item.CheckedAt ?? item.CompletedAt).Take(MaximumPerPass).ToListAsync(cancellationToken))
+            .Where(item => item.CheckedAt is null || now - item.CheckedAt >= RecheckAfter(now - item.CompletedAt!.Value)).ToList();
+        if (unknown.Count == 0) return 0;
         var runs = new HashSet<(Guid TenantId, Guid RunId)>();
         foreach (var item in unknown)
         {
+            item.CheckedAt = now;
+            item.BumpVersion();
             var verdict = await BackgroundRuns.VerdictAsync(db, item, now, cancellationToken);
             if (verdict.Step is not (ReturnBulkStep.Succeeded or ReturnBulkStep.Failed)) continue;
             await BackgroundRuns.CloseAsync(db, item, verdict, null, now, cancellationToken);
@@ -102,7 +112,15 @@ public static class BackgroundRunSweep
             if (notice is not null) BackgroundRuns.WriteNotice(db, run, current, now, notice);
             run.BumpVersion();
         }
-        if (runs.Count > 0) await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return 0;
+        }
         return runs.Count;
     }
 }
