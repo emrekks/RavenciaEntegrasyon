@@ -172,7 +172,8 @@
   :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) { top: 0; height: 100dvh; max-height: 100dvh; padding-top: var(--m-safe-top, env(safe-area-inset-top, 0px)); border-radius: 14px 14px 0 0; }
   :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot { flex-wrap: nowrap; padding: 8px 12px calc(8px + var(--m-safe-bottom, env(safe-area-inset-bottom, 0px))); }
   :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot > .rv-draftbar-actions { display: flex; flex: 1 1 auto; gap: 8px; }
-  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot .rv-draftbar-actions > .rr-btn { flex: 1 1 0; min-width: 0; }
+  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot .rv-draftbar-actions > .rr-btn { flex: 0 0 calc(50% - 4px); width: calc(50% - 4px); min-width: 0; }
+  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-body { flex: 1 1 auto; }
 }
 
 /* The head's picture (owner, 17 Dec 2026): the product's main picture left of the crumb, title and model code, pressed to enlarge. */
