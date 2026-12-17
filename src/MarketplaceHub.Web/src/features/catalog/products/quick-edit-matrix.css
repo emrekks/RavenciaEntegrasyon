@@ -186,3 +186,5 @@
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applied { margin: 0; color: var(--rr-ok); font-size: 13px; font-weight: 600; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applied:empty { height: 0; margin-top: -8px; }
 @media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-in::placeholder { font-size: 13px; } }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-applied { display: grid; gap: 1px; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-applied small { color: var(--rr-muted); font-size: 12px; font-weight: 400; }
