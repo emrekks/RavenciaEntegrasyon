@@ -223,6 +223,27 @@ public sealed class ProductBulkAttributePostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(before, await CardsAsync([.. dress.Cards, .. torn.Cards]));
     }
 
+    // "Eksikleri Gider" fills one field for the models of several categories together, from one category's value list.
+    [PostgreSqlFact]
+    public async Task ModelsOfTwoCategoriesTakeOneRequest_BothFormsOfferTheAttributesOwnValues()
+    {
+        var world = await WorldAsync("attr-two-cat");
+        var blouse = await ModelAsync(world, "TWC01", world.Blouse, "Siyah", "Beyaz");
+        var dress = await ModelAsync(world, "TWC02", world.Dress, "Siyah");
+        await using (var db = fixture.CreateContext())
+        {
+            var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), TimeProvider.System, new MemoryCache(new MemoryCacheOptions()));
+            async Task<Guid[]> ValuesAsync(Guid categoryId) => [.. (await service.GetRequirementsAsync(world.TenantId, categoryId, CancellationToken.None)).Value!.Single(x => x.AttributeId == world.Cut.Id).Attribute.Values.Select(x => x.Id)];
+            Assert.Equal(world.Cut.ValueIds, await ValuesAsync(world.Blouse));
+            Assert.Equal(world.Cut.ValueIds, await ValuesAsync(world.Dress));
+        }
+
+        var result = await Ok(SetAsync(world, world.Cut.Id, Item([blouse.Cards[0], dress.Cards[0]], Value(world.Cut.ValueIds[1]))));
+        Assert.Empty(result.Failures);
+        Assert.Equal((3, 0, 2), (result.UpdatedCount, result.UnchangedCount, result.ModelCount));
+        Assert.All(await CardsAsync([.. blouse.Cards, .. dress.Cards]), card => Assert.Contains("Kalıp=Bol", card.Attributes));
+    }
+
     [PostgreSqlFact]
     public async Task RefusesWhatTheEditorRefusesAndAnotherWorkspace_AndWritesNothing()
     {
