@@ -1,6 +1,6 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { NotificationDetail } from './NotificationDetail'
 import type { AppNotification } from '../shared/notifications'
 
@@ -22,6 +22,8 @@ describe('the Ayrıntı of a saved quick edit', () => {
     const host = document.createElement('div'); document.body.append(host)
     const root = createRoot(host)
     await act(async () => root.render(<NotificationDetail notification={notification} onOpen={() => undefined} />))
+    // The table is a lazy chunk: it is drawn once that has loaded.
+    await vi.waitFor(() => expect(host.querySelector('thead th')).not.toBeNull())
     expect(Array.from(host.querySelectorAll('thead th')).map(item => item.textContent)).toEqual(['Beden', 'Önce', 'Sonra', 'Değişim'])
     expect(Array.from(host.querySelectorAll('.rv-notification-changes-group th')).map(item => item.textContent)).toEqual(['Bej', 'Siyah'])
     expect(Array.from(host.querySelectorAll('.rv-notification-pill')).map(item => [item.textContent, item.className.includes('is-up'), item.className.includes('is-down')])).toEqual([['+4', true, false], ['−2', false, true]])

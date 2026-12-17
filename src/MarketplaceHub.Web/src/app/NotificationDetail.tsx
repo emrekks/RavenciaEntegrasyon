@@ -1,10 +1,12 @@
+import { lazy, Suspense } from 'react'
 import { UiIcon } from '../shared/components'
 import { describeNotification, notificationItemGroups, type NotificationItemGroup } from '../shared/notification-describe'
-import { formatIstanbul } from '../shared/format-date'
 import type { AppNotification } from '../shared/notifications'
-import type { NotificationChangeTable } from '../shared/notification-changes'
 import { NotificationStockReturns } from '../shared/notification-stock-returns'
 import { ToastReportView } from '../shared/components/ToastReportView'
+
+// A saved quick edit's Ayrıntı (its table and its CSS) is fetched only when such an entry is opened.
+const NotificationChanges = lazy(() => import('./NotificationChanges').then(module => ({ default: module.NotificationChanges })))
 
 // Where, who and when are small facts: two to a row under the rest, so the sentence and the result lead.
 const smallFacts = new Set(['Platform', 'Mağaza', 'Bölüm', 'İşlem', 'Başlatan', 'Kullanıcı', 'Kaynak', 'Süre', 'Zaman'])
@@ -46,27 +48,9 @@ function ItemRow({ group, onOpen }: { group: NotificationItemGroup; onOpen: (hre
  * The open Ayrıntı of a notification: its report, the sentence, the result rows, the affected records (a model's colour
  * cards as one row with a link per colour), the small facts in two columns and the way to the job.
  */
-// A save's before/after table (the quick edit window): a header row a colour, a row a size, the change as a small coloured pill.
-function ChangeTable({ table }: { table: NotificationChangeTable }) {
-  return <table className="rv-notification-changes">
-    <thead><tr><th scope="col">Beden</th><th scope="col">Önce</th><th scope="col">Sonra</th><th scope="col">Değişim</th></tr></thead>
-    {table.groups.map((group, index) => <tbody key={`${group.title}:${index}`}>
-      {group.title && <tr className="rv-notification-changes-group"><th scope="rowgroup" colSpan={4}>{group.title}</th></tr>}
-      {group.rows.map((row, rowIndex) => <tr key={`${row.label}:${rowIndex}`} title={row.hint}>
-        <th scope="row">{row.label}</th><td>{row.before}</td>
-        <td>{row.after}</td>
-        <td>{row.change && <span className={`rv-notification-pill${row.tone ? ` is-${row.tone}` : ''}`}>{row.change}</span>}</td></tr>)}
-    </tbody>)}
-    {table.more ? <tbody><tr><td colSpan={4} className="rv-notification-changes-more">+{table.more} varyant daha</td></tr></tbody> : null}
-  </table>
-}
-
 export function NotificationDetail({ notification, onOpen }: { notification: AppNotification; onOpen: (href: string) => void }) {
   // A saved quick edit: the table and one muted sentence say it all (who, with what, when); the product's button is the card's own.
-  if (notification.changes) return <div className="rv-notification-detail">
-    <ChangeTable table={notification.changes} />
-    <p className="rv-notification-who">{notification.actor ?? 'Panel'}, {notification.operation ?? 'Hızlı Düzenleme'} ile kaydetti, {formatIstanbul(new Date(notification.createdAt), { hour: '2-digit', minute: '2-digit' })}.</p>
-  </div>
+  if (notification.changes) return <div className="rv-notification-detail"><Suspense fallback={null}><NotificationChanges notification={notification} table={notification.changes} /></Suspense></div>
   const facts = describeNotification(notification)
   const list = notificationItemGroups(notification)
   const records = list.total > 1 ? facts.find(fact => fact.label === 'Etkilenen Kayıt') : undefined
