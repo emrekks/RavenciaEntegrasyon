@@ -78,4 +78,40 @@ public sealed class BulkProductFieldsTests
         var parsed = BulkProductFields.Parse("description", new string('a', BulkProductFields.MaxDescriptionLength + 1));
         Assert.Equal("value", parsed.ErrorField);
     }
+
+    // Fill-empty (owner, 17 Dec 2026): the fields that can be empty are filled only where empty unless the run overwrites;
+    // a state and a number that is 0 by default are set every time.
+    [Theory]
+    [InlineData("vatRate", true)]
+    [InlineData("vatInclusion", true)]
+    [InlineData("desi", true)]
+    [InlineData("warrantyMonths", true)]
+    [InlineData("deliveryDays", true)]
+    [InlineData("brandId", true)]
+    [InlineData("categoryId", true)]
+    [InlineData("description", true)]
+    [InlineData("status", false)]
+    [InlineData("safetyStock", false)]
+    public void NamesTheFieldsThatCanBeEmpty(string field, bool canBeEmpty)
+    {
+        Assert.Equal(canBeEmpty, BulkProductFields.HasEmptyState(field));
+        Assert.Contains(field, BulkProductFields.All);
+        Assert.Equal(field, BulkProductFields.Known($" {field.ToUpperInvariant()} "));
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("<p>&nbsp;</p>", false)]
+    [InlineData("  <br> ", false)]
+    [InlineData("<p>Pamuklu</p>", true)]
+    public void ADescriptionHoldsSomethingWhenItsTextIsNotBlank(string? html, bool holds) => Assert.Equal(holds, BulkProductFields.HasText(html));
+
+    [Fact]
+    public void AnUnknownFieldIsNotKnownAndAnOverwriteIsOffByDefault()
+    {
+        Assert.Null(BulkProductFields.Known("title"));
+        Assert.Null(BulkProductFields.Known(null));
+        Assert.False(new BulkProductFieldCommand([Guid.NewGuid()], "desi", "1").Overwrite);
+    }
 }

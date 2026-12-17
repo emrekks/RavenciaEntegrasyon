@@ -17,6 +17,8 @@ describe('the foot and the categories of a row', () => {
   it('say what was written, what was not, and four categories at most', () => {
     expect([savedText(2, 0), savedText(1, 3), savedText(0, 0)]).toEqual(['2 seçim kaydedildi.', '1 seçim kaydedildi, 3 seçim kaydedilemedi; nedeni satırında.', ''])
     expect([filledText('Desi', 4, 0), filledText('Desi', 0, 1)]).toEqual(['Desi 4 modele yazıldı.', 'Desi 1 modele yazılamadı; nedeni satırında.'])
+    // Doldur never overwrites: a model filled meanwhile is left as it is, and said so.
+    expect([filledText('Desi', 0, 0, 2), filledText('Desi', 3, 0, 1)]).toEqual(['2 model bu arada doldurulmuş, olduğu gibi bırakıldı.', 'Desi 3 modele yazıldı, 1 model bu arada doldurulmuş, olduğu gibi bırakıldı.'])
     expect([imagesAssignedText('MZ067-05', 20, 0), imagesAssignedText('MZ067-05', 4, 1), imagesAssignedText('MZ067-05', 0, 2)]).toEqual([
       'MZ067-05: 20 varyanta görsel atandı.', 'MZ067-05: 4 varyanta görsel atandı, 1 varyanta yazılamadı; nedeni satırında.', 'MZ067-05: 2 varyanta yazılamadı; nedeni satırında.'
     ])

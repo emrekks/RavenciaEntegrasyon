@@ -26,7 +26,7 @@ public sealed class ModelFieldCopiesReviewPostgreSqlTests(PostgreSqlTenantIsolat
         var other = new AfterFirstCommit(async () =>
         {
             await using var db = fixture.CreateContext();
-            var bulk = await Service(db).BulkSetFieldAsync(seeded.Tenant.Id, new BulkProductFieldCommand([seeded.Cards[1].Id], BulkProductFields.WarrantyMonths, "6"), CancellationToken.None);
+            var bulk = await Service(db).BulkSetFieldAsync(seeded.Tenant.Id, new BulkProductFieldCommand([seeded.Cards[1].Id], BulkProductFields.WarrantyMonths, "6", Overwrite: true), CancellationToken.None);
             Assert.True(bulk.Succeeded, bulk.Error?.Message);
         });
         await using (var editor = fixture.CreateContextWith(other))

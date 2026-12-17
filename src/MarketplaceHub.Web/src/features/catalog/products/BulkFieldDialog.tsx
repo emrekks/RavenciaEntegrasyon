@@ -15,9 +15,10 @@ import type { ChunkRunResult } from '../bulk-status-run'
 import { TURKISH_VAT_RATES } from '../product-editor-state'
 import type { Brand, Category } from '../shared'
 import {
-  bulkFieldChunks, bulkFieldInitialValues, bulkFieldIssue, bulkFieldLabel, bulkFieldOptions, bulkFieldPayloadValue, bulkFieldResultMessage, bulkFieldSummary,
-  bulkFieldValueLabel, bulkStatusOptions, bulkVatInclusionOptions, runBulkFieldChunks, type BulkFieldKey, type BulkFieldResponse
+  bulkFieldChunks, bulkFieldHasEmptyState, bulkFieldInitialValues, bulkFieldIssue, bulkFieldLabel, bulkFieldOptions, bulkFieldOverwriteNote, bulkFieldPayloadValue, bulkFieldRequest, bulkFieldResultMessage,
+  bulkFieldSummary, bulkFieldValueLabel, bulkStatusOptions, bulkVatInclusionOptions, runBulkFieldChunks, type BulkFieldKey, type BulkFieldResponse
 } from '../bulk-field-run'
+import { useBulkFieldOverwrite } from './use-bulk-field-overwrite'
 import './bulk-field-dialog.css'
 import { queryKeys } from '../../../shared/api/query-keys'
 
@@ -42,6 +43,8 @@ export function BulkFieldDialog({ groups, cardCount, variantCount, onClose, onDo
   const [field, setField] = useState<BulkFieldKey>('vatRate')
   const [values, setValues] = useState<Record<BulkFieldKey, string>>(bulkFieldInitialValues)
   const [error, setError] = useState('')
+  // "Dolu Olanların da Üstüne Yaz": off at every opening and for every field; the run fills the empty values only.
+  const [overwrite, setOverwrite] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const running = useRef(false)
   const value = values[field]
@@ -49,7 +52,10 @@ export function BulkFieldDialog({ groups, cardCount, variantCount, onClose, onDo
   const categories = useQuery({ queryKey: queryKeys.categories('new-product'), queryFn: ({ signal }) => loadAllPages<Category>('/catalog/categories', { signal }), enabled: field === 'categoryId' })
   const activeBrands = useMemo(() => (brands.data?.items ?? []).filter(item => item.isActive), [brands.data])
   const leafCategories = useMemo(() => (categories.data?.items ?? []).filter(item => item.isLeaf && item.isActive), [categories.data])
-  const summary = bulkFieldSummary(cardCount, variantCount, field, bulkFieldValueLabel(field, value, { brands: activeBrands, categories: leafCategories }))
+  const canBeEmpty = bulkFieldHasEmptyState(field)
+  const overwriting = overwrite && canBeEmpty
+  const overwriteCount = useBulkFieldOverwrite(groups, field, value, overwriting)
+  const summary = bulkFieldSummary(cardCount, variantCount, field, bulkFieldValueLabel(field, value, { brands: activeBrands, categories: leafCategories }), overwriting)
 
   function update(next: string) {
     setValues(current => ({ ...current, [field]: next }))
@@ -59,6 +65,8 @@ export function BulkFieldDialog({ groups, cardCount, variantCount, onClose, onDo
   async function apply() {
     const issue = bulkFieldIssue(field, value)
     if (issue) { setError(issue); return }
+    // With the tick the number of models to be written over is on screen first; without it the run cannot be confirmed.
+    if (overwriting && overwriteCount.state !== 'ready') return
     if (running.current || !groups.length) return
     running.current = true
     const chunks = bulkFieldChunks(groups)
@@ -69,11 +77,14 @@ export function BulkFieldDialog({ groups, cardCount, variantCount, onClose, onDo
     const payloadValue = bulkFieldPayloadValue(field, value)
     try {
       const result = await runBulkFieldChunks(chunks, async productIds => {
-        const response = await hubApi<ApiAnswer<'postProductsBulkField'>>('/products/bulk-field', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ productIds, field, value: payloadValue }) })
+        const body = JSON.stringify(bulkFieldRequest(productIds, field, payloadValue, overwriting))
+        const response = await hubApi<ApiAnswer<'postProductsBulkField'>>('/products/bulk-field', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body })
         counts.updatedCount += response?.updatedCount ?? 0
         counts.unchangedCount += response?.unchangedCount ?? 0
         counts.variantCount += response?.variantCount ?? 0
         counts.modelColours = (counts.modelColours ?? 0) + (response?.modelColours ?? 0)
+        counts.leftFilledModels = (counts.leftFilledModels ?? 0) + (response?.leftFilledModels ?? 0)
+        counts.overwrittenModels = (counts.overwrittenModels ?? 0) + (response?.overwrittenModels ?? 0)
         counts.failures.push(...(response?.failures ?? []))
         skipped.push(...(response?.skipped ?? []))
       }, (done, all) => setProgress({ done, total: all }))
@@ -85,6 +96,7 @@ export function BulkFieldDialog({ groups, cardCount, variantCount, onClose, onDo
   }
 
   const busy = progress != null
+  const confirming = overwriting && overwriteCount.state !== 'ready'
   const label = bulkFieldLabel(field)
   const invalid = error ? true : undefined
   let control
@@ -246,12 +258,17 @@ export function BulkFieldDialog({ groups, cardCount, variantCount, onClose, onDo
       <>
         <span className="rr-note bf-summary" role="status" title={progress ? undefined : summary}>{progress ? `${progress.done.toLocaleString('tr-TR')} / ${progress.total.toLocaleString('tr-TR')} kayıt gönderildi` : summary}</span>
         <button type="button" className="rr-btn" onClick={onClose} disabled={busy}>Vazgeç</button>
-        <button type="button" className="rr-btn rr-primary" onClick={() => void apply()} disabled={busy}>{busy ? 'Uygulanıyor…' : 'Uygula'}</button>
+        <button type="button" className="rr-btn rr-primary" onClick={() => void apply()} disabled={busy || confirming}>{busy ? 'Uygulanıyor…' : 'Uygula'}</button>
       </>
     }>
     <div className="bf-body">
-      <label className="rr-fld"><small>Atanacak Alan</small><PanelSelect ariaLabel="Atanacak Alan" value={field} disabled={busy} width={200} options={bulkFieldOptions} onChange={next => { setField(next); setError('') }} /></label>
+      <label className="rr-fld"><small>Atanacak Alan</small><PanelSelect ariaLabel="Atanacak Alan" value={field} disabled={busy} width={200} options={bulkFieldOptions} onChange={next => { setField(next); setOverwrite(false); setError('') }} />
+      </label>
       <div className="rr-fld" role="group" aria-label={label}><small>{label}</small>{control}{error ? <em className="rr-err" role="alert">{error}</em> : FIELD_HINTS[field] ? <em>{FIELD_HINTS[field]}</em> : null}</div>
+      {canBeEmpty && <div className="bf-overwrite">
+        <label><input type="checkbox" checked={overwrite} disabled={busy} onChange={event => setOverwrite(event.target.checked)} /><span>Dolu Olanların da Üstüne Yaz</span></label>
+        <em role="status" className={overwriting && overwriteCount.state === 'ready' && overwriteCount.count > 0 ? 'is-warn' : undefined}>{bulkFieldOverwriteNote(overwriting, overwriteCount)}</em>
+      </div>}
     </div>
   </RrModal>
 }
