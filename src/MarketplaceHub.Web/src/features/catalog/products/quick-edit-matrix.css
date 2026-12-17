@@ -128,34 +128,34 @@
 @keyframes rr-qe-bar-in { from { opacity: 0; transform: translateY(130%); } to { opacity: 1; transform: none; } }
 @keyframes rr-qe-bar-out { to { opacity: 0; transform: translateY(130%); } }
 @media (prefers-reduced-motion: reduce) { :is(main .rr.rr-products, .rr-layer) .rr-qe-bar, :is(main .rr.rr-products, .rr-layer) .rr-qe-bar.rr-leaving { animation: none; } }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow { display: flex; flex-wrap: nowrap; align-items: flex-end; gap: 8px 10px; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow::before { display: none; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-scope { order: -1; flex: 1 1 0; display: grid; align-self: flex-end; align-content: center; gap: 1px; min-width: 0; min-height: 36px; margin: 0; padding: 0; color: var(--rr-ink); font-size: 14px; text-align: left; white-space: nowrap; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-scope b { font-weight: 650; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-scope small { min-width: 0; overflow: hidden; color: var(--rr-muted); font-size: 12px; font-weight: 400; line-height: 15px; text-overflow: ellipsis; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-apply { order: 1; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-clear { order: 2; flex: none; min-height: 0; height: 36px; padding: 0 12px; color: var(--rr-muted); white-space: nowrap; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow { display: flex; flex-wrap: nowrap; align-items: flex-end; gap: 8px 10px; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow::before { display: none; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-scope { order: -1; flex: 1 1 0; display: grid; align-self: flex-end; align-content: center; gap: 1px; min-width: 0; min-height: 36px; margin: 0; padding: 0; color: var(--rr-ink); font-size: 14px; text-align: left; white-space: nowrap; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-scope b { font-weight: 650; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-scope small { min-width: 0; overflow: hidden; color: var(--rr-muted); font-size: 12px; font-weight: 400; line-height: 15px; text-overflow: ellipsis; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-apply { order: 1; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-clear { order: 2; flex: none; min-height: 0; height: 36px; padding: 0 12px; color: var(--rr-muted); white-space: nowrap; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-clear-x { display: none; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-none { margin: 0; }
-@media (min-width: 761px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow { flex-wrap: wrap; } :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-f200 { flex: 0 1 170px; } }
+@media (min-width: 761px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow { flex-wrap: wrap; } :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-f200 { flex: 0 1 170px; } }
 /* A phone (owner, 17 Dec 2026): the sheet takes the whole screen, the head is compact, the step title and lead are gone, the chips are 32 px, the floating bar is ONE row
    (the count opens a small card with the selection and Seçimi Temizle; short operation names; no field labels, placeholders and aria-labels instead). */
 @media (max-width: 760px) {
   :is(main .rr.rr-products, .rr-layer) .rr-qe-bar { bottom: -4px; margin-bottom: -4px; padding: 8px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow { flex-wrap: nowrap; align-items: center; gap: 6px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow::before { display: none; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-scope { flex: none; display: inline-flex; align-items: center; gap: 4px; align-self: center; min-height: 0; height: 40px; margin: 0; padding: 0 8px; color: var(--rr-ink); background: transparent; border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 7px; font-size: 13px; font-weight: 650; white-space: nowrap; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-chev { width: 0; height: 0; border: 4px solid transparent; border-top-color: var(--rr-muted); border-bottom-width: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-fld { flex: 1 1 0; width: auto; min-width: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-fld > small { display: none; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-f200 { flex: 0 0 68px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-fstock { flex: 0 0 80px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-trigger { height: 40px; padding-inline: 6px; gap: 2px; font-size: 14px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-in { height: 40px; padding-inline: 6px; font-size: 16px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-apply { order: 0; flex: 0 0 62px; width: auto; height: 40px; padding: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-clear { display: none; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-pop { position: absolute; bottom: calc(100% + 6px); left: 0; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 12px; color: var(--rr-ink); background: var(--rr-surface); border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / 30%); font-size: 13px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-pop .rr-btn { flex: none; height: 36px; min-height: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow { flex-wrap: nowrap; align-items: center; gap: 6px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow::before { display: none; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-scope { flex: none; display: inline-flex; align-items: center; gap: 4px; align-self: center; min-height: 0; height: 40px; margin: 0; padding: 0 8px; color: var(--rr-ink); background: transparent; border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 7px; font-size: 13px; font-weight: 650; white-space: nowrap; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-chev { width: 0; height: 0; border: 4px solid transparent; border-top-color: var(--rr-muted); border-bottom-width: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-fld { flex: 1 1 0; width: auto; min-width: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-fld > small { display: none; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-f200 { flex: 0 0 68px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-fstock { flex: 0 0 80px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-trigger { height: 40px; padding-inline: 6px; gap: 2px; font-size: 14px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-in { height: 40px; padding-inline: 6px; font-size: 16px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-apply { order: 0; flex: 0 0 62px; width: auto; height: 40px; padding: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-clear { display: none; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-pop { position: absolute; bottom: calc(100% + 6px); left: 0; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 12px; color: var(--rr-ink); background: var(--rr-surface); border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / 30%); font-size: 13px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-pop .rr-btn { flex: none; height: 36px; min-height: 0; }
   :is(main .rr.rr-products, .rr-layer) .rr-pc-chip { height: 32px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-step > header { display: none; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-head { padding: 6px 12px 8px; }
@@ -185,20 +185,19 @@
 @media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-head { gap: 10px; } :is(main .rr.rr-products, .rr-layer) .rr-qe-thumb { width: 44px; height: 44px; border-radius: 12px; } }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applied { margin: 0; color: var(--rr-ok); font-size: 13px; font-weight: 600; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applied:empty { height: 0; margin-top: -8px; }
-@media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-in::placeholder { font-size: 13px; } }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applied { display: grid; gap: 1px; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applied small { color: var(--rr-muted); font-size: 12px; font-weight: 400; }
 /* A phone's PRICE bar has two rows (owner, 17 Dec 2026: a price in a 45 px box cannot be read while typing): the count, the operation and Uygula, then
    Satış and Liste each half the width. The stock bar keeps its one row (its Miktar box shows 6 digits and more). */
 @media (max-width: 760px) {
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock)) { flex-wrap: wrap; row-gap: 6px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock))::before { content: ""; display: block; order: 3; flex: 0 0 100%; height: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-qe-scope { order: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-qe-f200 { order: 1; flex: 1 1 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-qe-apply { order: 2; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-fld:not(.rr-qe-f200) { order: 4; flex: 1 1 calc(50% - 3px); }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-fld:not(.rr-qe-f200) .rr-in { height: 36px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-in::placeholder { font-size: 14px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow:not(:has(.rr-qe-fstock)) { flex-wrap: wrap; row-gap: 6px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow:not(:has(.rr-qe-fstock))::before { content: ""; display: block; order: 3; flex: 0 0 100%; height: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-qe-scope { order: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-qe-f200 { order: 1; flex: 1 1 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-qe-apply { order: 2; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-fld:not(.rr-qe-f200) { order: 4; flex: 1 1 calc(50% - 3px); }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-fld:not(.rr-qe-f200) .rr-in { height: 36px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-in::placeholder { font-size: 14px; }
 }
 /* The phone's top bar stays above the page's scrim by design; a sheet that fills the screen (rr-sheet-full) would have its header under it, so the bar is not drawn then. */
 @media (max-width: 760px) { html:has(.rr-sheet-full) .rv-topbar { visibility: hidden; pointer-events: none; } }
