@@ -52,7 +52,9 @@ export type PublicationAttributeIssue = {
   localValueId?: string;
   state?: 'unmapped' | 'stale' | 'no-value' | 'values' | 'custom';
   panelAttribute?: string;
-  fieldName?: string
+  fieldName?: string;
+  // A 'no-value' or 'custom' gap: the panel attribute whose value the product lacks (or typed), by id and name.
+  productAttribute?: { id: string; name: string }
 }
 
 export type PublicationAttributeIssues = {
@@ -144,7 +146,14 @@ export function classifyPublicationAttributeIssues(input: {
       mappedLocalIds.has(selected.attributeId) && (selected.values.length > 0 || selected.hasCustomValue)
     )
     if (!hasSelectedValue) {
-      addIssue(true, { attribute: remote.name, detail: `Zorunlu ${platformName} özelliği için ürün veya varyant değeri seçilmemiş ya da girilmemiş.`, externalAttributeId: remote.externalId, state: 'no-value' })
+      const source = input.selectedAttributes.find(selected => mappedLocalIds.has(selected.attributeId))
+      addIssue(true, {
+        attribute: remote.name,
+        detail: `Zorunlu ${platformName} özelliği için ürün veya varyant değeri seçilmemiş ya da girilmemiş.`,
+        externalAttributeId: remote.externalId,
+        state: 'no-value',
+        ...(source ? { productAttribute: { id: source.attributeId, name: source.name } } : {})
+      })
     }
   }
 
@@ -199,7 +208,13 @@ export function classifyPublicationAttributeIssues(input: {
     }
 
     if (selected.hasCustomValue && remote.allowsCustomValue !== true) {
-      addIssue(required, { attribute: selected.name, detail: `${platformName} bu özellik için serbest değeri kabul etmiyor.`, externalAttributeId: remote.externalId, state: 'custom' })
+      addIssue(required, {
+        attribute: selected.name,
+        detail: `${platformName} bu özellik için serbest değeri kabul etmiyor.`,
+        externalAttributeId: remote.externalId,
+        state: 'custom',
+        productAttribute: { id: selected.attributeId, name: selected.name }
+      })
     }
 
     if (isCustomPanelColorName(remote.name)) continue
