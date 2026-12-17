@@ -480,9 +480,12 @@ Hareketleri (3.14).
      da satışın önüne geçmez.
   3. **Fiyat değişikliği ve stok artışı** (iptal, iade, yüksek sayım), Tam Stok Uzlaştırma ve 15 dakikalık kontrol taraması. 15 dakikadan
      uzun bekleyen bir fiyat gönderimi diğer düşüşlerle aynı sıraya geçer, düşüşler onu sonsuza kadar bekletemez
-     (`JobPriorityPolicy.cs` › `LeaseRank`).
+     (`JobPriorityPolicy.cs` › `LeaseRank`). Bu bilerek böyledir: 15 dakikadan uzun bekleyen fiyat gönderimi, yeni gelen elle azaltmanın
+     önüne geçer; satış düşüşü her zaman en öndedir.
 
-  Ürün içeriği gönderimleri (yayın, ürün güncellemesi) bu üçünün arkasında gider; fiyatlar ürün yazımlarına sıra kaptırmaz.
+  Ürün içeriği gönderimleri (yayın, ürün güncellemesi) kendi mağazasının bu üç sıradaki gönderimlerinin arkasında gider; fiyatlar ürün
+  yazımlarına sıra kaptırmaz. Başka bir mağazanın fiyat yığını ise bir mağazanın ürün güncellemesini bekletmez
+  (`JobPriorityPolicy.cs` › `ProductContentJobTypes`).
 
   Bir kayıtta aynı varyantın hareketleri birlikte sayılır: geri verilen bir adetle satılan bir adet stoğu düşürmez
   (`PriceStockSendPolicies.cs` › `FanOut`). Güvenlik Stoğu'nu yükseltmek stok hareketi değildir, sırasını bekler. Düşüşün değerleri kuyrukta daha geride, henüz
