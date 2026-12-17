@@ -201,6 +201,6 @@
 /* The phone's top bar stays above the page's scrim by design; a sheet that fills the screen (rr-qe-fullscreen, marked on <html> by the window) would have its header under it, so the bar is not drawn then. */
 @media (max-width: 760px) { html[data-rv-sheet-full] .rv-topbar { visibility: hidden; pointer-events: none; } }
 /* The scrim leaves a transparent hole over the top bar's rows (phone-sheets.css); a full-screen sheet has its header there, so its overlay is not masked. */
-@media (max-width: 760px) { html:not([data-rv-topbar="hidden"]):root body :has(> .rr-qe-fullscreen[aria-modal="true"]:not(#sheet):not(#qe)) { -webkit-mask-image: none; mask-image: none; } }
+@media (max-width: 760px) { html[data-rv-sheet-full]:not(#a):not(#b) body .rr-overlay { -webkit-mask-image: none; mask-image: none; } }
 /* A phone's body spreads its two rows (the list, the floating bar), so the bar rests on the footer even when the list is short. */
 @media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-body { align-content: space-between; } }
