@@ -6,7 +6,8 @@ import { hubPoll } from './api'
 import type { ApiAnswer } from './api/api-answer'
 import { queryKeys } from './api/query-keys'
 import { scopedStorageKey } from './storage-scope'
-import { backgroundRunPrefix } from './notifications'
+// The end notice's key (BackgroundRunPolicy.NoticeKeyPrefix); notifications.ts lists it among the server's notice keys.
+export const backgroundRunPrefix = 'background-run:'
 
 export type BackgroundRun = ApiAnswer<'getNotificationsBackgroundRuns'>[number]
 export type BackgroundRunDetail = ApiAnswer<'getNotificationsBackgroundRunsById'>

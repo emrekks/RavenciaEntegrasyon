@@ -195,9 +195,7 @@ export const catchUpNoticePrefix = 'connection-catchup:'
 export const invoiceProblemPrefix = 'invoice-problem:'
 // An order the panel could not take in (OrderQuarantinePolicy, 3 Dec 2026): one per quarantined order, leading to Okunamayan Siparişler.
 export const orderQuarantinePrefix = 'order-quarantine:'
-// The end of a background run the owner started (BackgroundRunPolicy, 17 Dec 2026): one per bulk return decision, naming the returns not decided.
-export const backgroundRunPrefix = 'background-run:'
-const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix, catchUpNoticePrefix, invoiceProblemPrefix, orderQuarantinePrefix, backgroundRunPrefix] as const
+const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix, catchUpNoticePrefix, invoiceProblemPrefix, orderQuarantinePrefix, 'background-run:'] as const
 
 /**
  * The history newest first, each kind cut at its own 20. A kind over its limit gives up its oldest read entries first and
@@ -786,8 +784,7 @@ function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification
   if (row.clientKey.startsWith(catchUpNoticePrefix)) return catchUpNotification(row, card, previous)
   const invoice = row.clientKey.startsWith(invoiceProblemPrefix)
   const quarantined = row.clientKey.startsWith(orderQuarantinePrefix)
-  const run = row.clientKey.startsWith(backgroundRunPrefix)
-  const fallbackHref = alert ? '/jobs' : invoice ? '/invoices?tab=REVIEW' : quarantined ? '/orders/unreadable' : run ? '/returns' : cancelled ? '/orders?status=CANCELLED' : '/orders?status=NEW'
+  const fallbackHref = alert ? '/jobs' : invoice ? '/invoices?tab=REVIEW' : quarantined ? '/orders/unreadable' : cancelled ? '/orders?status=CANCELLED' : '/orders?status=NEW'
   const href = typeof row.href === 'string' && row.href.startsWith('/') && !row.href.startsWith('//') ? row.href.slice(0, 300) : fallbackHref
   // Read on the server (another device) is read here; a notice that grew since this browser read it is new again.
   const read = row.readAt ? true : previous ? previous.read && previous.message === row.message : false
@@ -795,13 +792,13 @@ function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification
     id: row.clientKey.slice(0, 120),
     message: row.message,
     // A cancellation reads as a warning (its own tone and edge), never as a "Yeni Sipariş" notice.
-    kind: alert ? (row.severity?.toUpperCase() === 'ERROR' ? 'error' : 'warning') : invoice || quarantined || run ? severityKind(row.severity) : cancelled ? 'warning' : 'info',
+    kind: alert ? (row.severity?.toUpperCase() === 'ERROR' ? 'error' : 'warning') : cancelled ? 'warning' : row.clientKey.startsWith(newOrderNoticePrefix) ? 'info' : severityKind(row.severity),
     createdAt: row.createdAt,
     read,
     href,
-    actionLabel: text(row.actionLabel, 80) ?? (alert ? 'İşe Git' : invoice ? 'Faturaya Git' : quarantined ? 'Okunamayan Siparişler' : run ? 'İadelere Git' : cancelled ? 'İptallere Git' : 'Siparişlere Git'),
-    title: text(row.title, 80) ?? (alert ? 'Arka Plan İşi Durdu' : invoice ? 'Fatura Sorunu' : quarantined ? 'Sipariş İçeri Alınamadı' : run ? 'Toplu İade Kararı Tamamlandı' : cancelled ? 'Sipariş İptal Edildi' : 'Yeni Sipariş'),
-    operation: alert ? text(card.operation, 80) ?? 'İş Takibi' : invoice ? text(card.operation, 80) ?? 'Fatura takibi' : run ? text(card.operation, 80) ?? 'Toplu iade kararı' : 'Sipariş okuma',
+    actionLabel: text(row.actionLabel, 80) ?? (alert ? 'İşe Git' : invoice ? 'Faturaya Git' : quarantined ? 'Okunamayan Siparişler' : cancelled ? 'İptallere Git' : 'Siparişlere Git'),
+    title: text(row.title, 80) ?? (alert ? 'Arka Plan İşi Durdu' : invoice ? 'Fatura Sorunu' : quarantined ? 'Sipariş İçeri Alınamadı' : cancelled ? 'Sipariş İptal Edildi' : 'Yeni Sipariş'),
+    operation: alert ? text(card.operation, 80) ?? 'İş Takibi' : invoice ? text(card.operation, 80) ?? 'Fatura takibi' : text(card.operation, 80) ?? 'Sipariş okuma',
     code: alert || invoice || quarantined ? text(card.code, 80) : undefined,
     platformCode: text(row.platformCode, 40)?.toUpperCase(),
     connectionId: text(card.connectionId, 80),
@@ -810,7 +807,7 @@ function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification
     items: readSubjects(card.items),
     groupKey: row.clientKey.slice(0, 200),
     recorded: true,
-    source: run ? 'İadeler' : 'Otomatik',
+    source: 'Otomatik',
     outcome: cancelled ? readNotificationOutcome(card.outcome) : undefined,
     stockReturns: cancelled ? readStockReturns(card.stockReturns) : undefined
   }

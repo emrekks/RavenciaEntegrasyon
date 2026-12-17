@@ -492,7 +492,8 @@ export function ReturnsPage() {
   const cargoOptions = [...(summary.data?.cargoProviders ?? [])].sort((left, right) => left.localeCompare(right, 'tr-TR'))
   // Bulk approval is offered only for returns that wait for the seller; Hepsiburada's pre-approval review keeps its own step.
   // A Trendyol exchange request is decided in Trendyol's seller panel, never in a bulk decision here.
-  const bulkEligible = (claim: ReturnClaim) => status === 'ACTION_REQUIRED' && returnGroup(claim.status) === 'ACTION_REQUIRED' && claim.rawStatus.replace(/[_-]/gu, '').toUpperCase() !== 'AWAITINGPREAPPROVAL' && !isPanelApprovalBlocked(claim) && !queuedIds.has(claim.id)
+  const bulkEligible = (claim: ReturnClaim) => status === 'ACTION_REQUIRED' && returnGroup(claim.status) === 'ACTION_REQUIRED' && claim.rawStatus.replace(/[_-]/gu, '').toUpperCase() !== 'AWAITINGPREAPPROVAL' && !isPanelApprovalBlocked(claim)
+    && !queuedIds.has(claim.id)
   const bulkItems = visibleItems.filter(bulkEligible)
   const bulkSelected = bulk.selectedRows(visibleItems, claim => claim.id).filter(bulkEligible)
   const allBulkSelected = bulkItems.length > 0 && bulkItems.every(claim => bulk.has(claim.id))

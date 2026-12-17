@@ -231,13 +231,14 @@ describe('the day heading follows Istanbul', () => {
 
 // Owner, 17 Dec 2026: "bildirimlerde Çalışanlar gibi bir sekme olsun, gerekirse oradan takip edilsin".
 describe('the Çalışanlar tab', () => {
-  it('counts the running background runs and shows how far each got', () => {
-    client.setQueryData(queryKeys.backgroundRuns(), [{ id: 'r1', kind: 'RETURN_BULK_APPROVE', title: 'Toplu İade Kabulü', status: 'RUNNING', total: 12, succeeded: 4, failed: 1, unknown: 0, running: 1, queued: 6, startedAt: now, platformCodes: ['TRENDYOL'], completedAt: null }])
+  it('counts the running background runs and shows how far each got', async () => {
+    const run = { id: 'r1', kind: 'RETURN_BULK_APPROVE', title: 'Toplu İade Kabulü', status: 'RUNNING', total: 12, succeeded: 4, failed: 1, unknown: 0, running: 1, queued: 6 }
+    client.setQueryData(queryKeys.backgroundRuns(), [{ ...run, startedAt: now, platformCodes: ['TRENDYOL'], completedAt: null }])
     const panel = render([])
     const tabs = Array.from(panel.querySelectorAll<HTMLButtonElement>('.rv-notification-filters > button'))
     expect(tabs[3]!.textContent).toBe('Çalışanlar1')
     act(() => tabs[3]!.click())
-    const card = panel.querySelector('.rv-running-card')!
+    const card = await vi.waitFor(() => { const found = panel.querySelector('.rv-running-card'); if (!found) throw new Error('not loaded yet'); return found })
     expect(card.textContent).toContain('Toplu İade Kabulü')
     expect(card.textContent).toContain('Çalışıyor')
     expect(card.querySelector('.rv-running-counts')?.textContent).toBe('5 / 12 iade sonuçlandı, 1 hata')

@@ -43,7 +43,9 @@ export function bulkStartNotice(approving: boolean, queued: number, refused: rea
   const follow = 'Sonuç bildirimlere gelecek; Bildirimler içindeki Çalışanlar sekmesinden takip edebilirsiniz.'
   if (refused.length === 0) return { kind: 'info', title: `${what} Başlatıldı`, message: `${queued.toLocaleString('tr-TR')} iade arka planda pazaryerine gönderiliyor. ${follow}` }
   const total = queued + refused.length
-  return { kind: 'error', title: `${what} Kısmen Başlatıldı`, message: `${total.toLocaleString('tr-TR')} iadeden ${queued.toLocaleString('tr-TR')} tanesi arka planda gönderiliyor; ${refused.length.toLocaleString('tr-TR')} iade başlatılamadı: ${names}. ${follow}` }
+  const count = (value: number) => value.toLocaleString('tr-TR')
+  const message = `${count(total)} iadeden ${count(queued)} tanesi arka planda gönderiliyor; ${count(refused.length)} iade başlatılamadı: ${names}. ${follow}`
+  return { kind: 'error', title: `${what} Kısmen Başlatıldı`, message }
 }
 
 // One bulk decision sends one write per return. The selection follows the page size (up to 200); a decision is capped so a

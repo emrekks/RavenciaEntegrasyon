@@ -74,8 +74,9 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             "Reads the compiled query tree and counts the tenant-owned roots that carry no TenantId condition, classed by the known-paths list; changes and rejects nothing",
             "2.12",
             "Unknown (entity, caller) pairs 0 for 3 days in the api and the worker, then F2 (HasQueryFilter per entity, owner approval); the shadow evolves into F2 and is not simply deleted",
+            // 528 (was 523), 17 Dec 2026: the background run sweep's five all-tenant reads (BackgroundRunSweep), listed so they are not counted as unknown.
             // 523 (was 515), 13 Dec 2026: five reviewed known paths (live unknown pairs whose query cannot take a tenant condition) and the async-lambda caller name fix.
-            new DateOnly(2026, 12, 20), "Exit criterion not met on 13 Dec 2026 (7 unknown pairs), known-path list being corrected, 3-day count restarts", 523),
+            new DateOnly(2026, 12, 20), "Exit criterion not met on 13 Dec 2026 (7 unknown pairs), known-path list being corrected, 3-day count restarts", 528),
         new("shared-reference-store",
             [Persistence + "SharedReferenceVerifier.cs"],
             "ARC-010 phase 1: compares the shared reference store with every connection's own current lists, entry by entry (a daily worker pass, off unless "

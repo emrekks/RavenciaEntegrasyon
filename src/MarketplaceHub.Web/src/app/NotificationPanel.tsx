@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react'
 import { ToneIcon, UiIcon } from '../shared/components'
 import './notification-panel.css'
 import { presentNotification } from '../shared/notification-describe'
@@ -10,7 +10,8 @@ import { notificationCenterHref } from '../shared/notification-center'
 import { NotificationDetail } from './NotificationDetail'
 import { useQuery } from '@tanstack/react-query'
 import { backgroundRunsQuery } from '../shared/background-runs'
-import { RunningWorkList } from './RunningWorkList'
+// The Çalışanlar tab's list: its own chunk, loaded when the tab is opened.
+const RunningWorkList = lazy(() => import('./RunningWorkList').then(module => ({ default: module.RunningWorkList })))
 
 type Filter = 'ALL' | 'UNREAD' | 'ERROR' | 'RUNNING'
 
@@ -183,7 +184,7 @@ export function NotificationPanel({ notifications, onNavigate, onCleared }: Pane
         </button>)
       }
     </div>
-    {filter === 'RUNNING' ? <RunningWorkList runs={runs.data ?? []} loading={runs.isLoading} onOpen={onNavigate} /> : visible.length === 0
+    {filter === 'RUNNING' ? <Suspense fallback={null}><RunningWorkList runs={runs.data ?? []} loading={runs.isLoading} onOpen={onNavigate} /></Suspense> : visible.length === 0
       ? <div className="rv-notification-history-empty"><UiIcon name="bell" size={28} /><strong>{notifications.length === 0 ? 'Bildirim Yok' : filter === 'UNREAD' ? 'Okunmamış Bildirim Yok' : 'Hata Bildirimi Yok'}</strong><p>{emptyText}</p></div>
       : <div className="rv-notification-history-list rv-notification-timeline">
         {drawn.map(([label, items, shown]) => <section key={label} className={`rv-notification-day ${dayKind(label)}`} aria-label={label}>

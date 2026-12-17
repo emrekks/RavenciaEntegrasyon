@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261217165836_AddBackgroundRuns")]
+    [Migration("20261217175616_AddBackgroundRuns")]
     partial class AddBackgroundRuns
     {
         /// <inheritdoc />
@@ -9531,6 +9531,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasDefaultValue("MANUAL");
+
+                    b.HasIndex("TenantId", "ConnectionId", "ScopeExternalId", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_attribute_mappings_field");
 
                     b.HasIndex("TenantId", "ConnectionId", "LocalId", "ScopeExternalId", "ExternalId")
                         .IsUnique()

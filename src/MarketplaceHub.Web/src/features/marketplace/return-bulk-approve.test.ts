@@ -17,9 +17,11 @@ describe('bulk return approval texts', () => {
 
   // Owner, 17 Dec 2026: "orda başlatıldı desin". The start names the returns refused before anything was queued.
   it('tells the start, and names the returns that could not be started with their reason', () => {
-    expect(bulkStartNotice(true, 12, [])).toEqual({ kind: 'info', title: 'Toplu İade Onayı Başlatıldı', message: '12 iade arka planda pazaryerine gönderiliyor. Sonuç bildirimlere gelecek; Bildirimler içindeki Çalışanlar sekmesinden takip edebilirsiniz.' })
-    expect(bulkStartNotice(true, 10, [{ label: '#100', message: 'İade artık karar beklemiyor.' }, { label: '#200', message: 'Bu iade için başka bir toplu karar sürüyor.' }]).message)
-      .toBe('12 iadeden 10 tanesi arka planda gönderiliyor; 2 iade başlatılamadı: #100 (İade artık karar beklemiyor), #200 (Bu iade için başka bir toplu karar sürüyor). Sonuç bildirimlere gelecek; Bildirimler içindeki Çalışanlar sekmesinden takip edebilirsiniz.')
+    const follow = 'Sonuç bildirimlere gelecek; Bildirimler içindeki Çalışanlar sekmesinden takip edebilirsiniz.'
+    expect(bulkStartNotice(true, 12, [])).toEqual({ kind: 'info', title: 'Toplu İade Onayı Başlatıldı', message: `12 iade arka planda pazaryerine gönderiliyor. ${follow}` })
+    const refused = [{ label: '#100', message: 'İade artık karar beklemiyor.' }, { label: '#200', message: 'Bu iade için başka bir toplu karar sürüyor.' }]
+    expect(bulkStartNotice(true, 10, refused).message)
+      .toBe(`12 iadeden 10 tanesi arka planda gönderiliyor; 2 iade başlatılamadı: #100 (İade artık karar beklemiyor), #200 (Bu iade için başka bir toplu karar sürüyor). ${follow}`)
     expect(bulkStartNotice(false, 0, [{ label: '#100', message: 'Yazma kapalı' }])).toEqual({ kind: 'error', title: 'Toplu İade Reddi Başlatılamadı', message: 'Hiçbir iade başlatılamadı: #100 (Yazma kapalı).' })
     // Owner rule (17 Dec 2026): no middle dot between parts of a new text.
     expect(bulkStartNotice(true, 3, [{ label: '#1', message: 'x' }]).message).not.toContain('·')
