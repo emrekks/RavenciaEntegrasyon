@@ -163,7 +163,10 @@ public sealed class QueuePhase4ResilienceTests
     public void TheHandOverCoversTheMarketplaceWritesAndLeavesInvoicesAndProbesAsToday()
     {
         // An allow-list: only writes whose next run never re-sends a write that has a record. A new writing type stays as today.
-        string[] expected = [MarketplaceJobTypes.ShipmentAction, MarketplaceJobTypes.ReturnAction, MarketplaceJobTypes.CommonLabel, MarketplaceJobTypes.ProductUpdate, MarketplaceJobTypes.ProductArchive];
+        // RETURN_BULK_ACTION (17 Dec 2026) is handed over on purpose: its run may sit in a Trendyol quota wait (up to ten
+        // minutes) before the request leaves, and its next run reads the attempt's decision row first (ReturnBulkActionPolicy.Decide):
+        // a reserved or sent decision is checked, never sent again, so a restart costs it no attempt and no second write.
+        string[] expected = [MarketplaceJobTypes.ShipmentAction, MarketplaceJobTypes.ReturnAction, MarketplaceJobTypes.ReturnBulkAction, MarketplaceJobTypes.CommonLabel, MarketplaceJobTypes.ProductUpdate, MarketplaceJobTypes.ProductArchive];
         Assert.Equal(expected.Order(StringComparer.Ordinal), ShutdownHandover.HandedOverJobTypes.Order(StringComparer.Ordinal));
         Assert.All(ShutdownHandover.HandedOverJobTypes, type => Assert.True(JobTypeRegistry.IsShutdownProtected(type)));
         // Owner rule: the automatic price/stock sending is never broadened; a price/stock send re-opens its record on a re-run.
