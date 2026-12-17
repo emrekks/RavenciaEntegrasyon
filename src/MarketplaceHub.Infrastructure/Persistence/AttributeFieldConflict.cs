@@ -34,8 +34,9 @@ internal static class AttributeFieldConflict
         IGrouping<string, AttributeMapping> conflict, IEnumerable<ReferenceItem> remoteAttributes, CancellationToken cancellationToken)
     {
         var fieldName = remoteAttributes.FirstOrDefault(x => string.Equals(x.ExternalId, conflict.Key, StringComparison.OrdinalIgnoreCase))?.Name ?? conflict.Key;
-        var localIds = conflict.Select(x => x.LocalId).Distinct().ToArray();
-        var names = await AttributeNamesAsync(db, tenantId, localIds, cancellationToken);
+        // Named and listed by name, then id: the same conflict reads the same on every run.
+        var attributes = await OrderedAttributesAsync(db, tenantId, [.. conflict.Select(x => x.LocalId).Distinct()], cancellationToken);
+        var (localIds, names) = (attributes.Select(x => x.Id).ToArray(), attributes.Select(x => x.Name).ToArray());
         var categoryName = await CategoryNameAsync(db, tenantId, connectionId, categoryExternalId, cancellationToken);
         return ServiceResult<T>.Fail(Code, Message(platformName, categoryName, fieldName, names), 409, Fields(conflict.Key, categoryExternalId, localIds));
     }
@@ -58,13 +59,18 @@ internal static class AttributeFieldConflict
         [LocalAttributesKey] = [.. localIds.Select(id => id.ToString())]
     };
 
-    public static async Task<IReadOnlyList<string>> AttributeNamesAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> localIds, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<string>> AttributeNamesAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> localIds, CancellationToken cancellationToken) =>
+        [.. (await OrderedAttributesAsync(db, tenantId, localIds, cancellationToken)).Select(x => x.Name)];
+
+    // The panel attributes by name (Turkish order), then by id; an attribute not found is named by its id.
+    public static async Task<IReadOnlyList<(Guid Id, string Name)>> OrderedAttributesAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> localIds, CancellationToken cancellationToken)
     {
         var rows = await db.AttributeDefinitions.AsNoTracking()
             .Where(x => x.TenantId == tenantId && localIds.Contains(x.Id))
             .Select(x => new { x.Id, x.Name })
             .ToListAsync(cancellationToken);
-        return [.. localIds.Select(id => rows.FirstOrDefault(row => row.Id == id)?.Name.Trim() ?? id.ToString()).Order(StringComparer.Create(CultureInfo.GetCultureInfo("tr-TR"), false))];
+        return [.. localIds.Select(id => (Id: id, Name: rows.FirstOrDefault(row => row.Id == id)?.Name.Trim() ?? id.ToString()))
+            .OrderBy(x => x.Name, StringComparer.Create(CultureInfo.GetCultureInfo("tr-TR"), false)).ThenBy(x => x.Id)];
     }
 
     // The category's name in the store's current category list; its id when the list does not hold it.
@@ -83,7 +89,8 @@ internal static class AttributeFieldConflict
     public static ServiceResult<TOut> ForField<TIn, TOut>(ServiceResult<TIn> failed, string fieldName, bool severalFields)
     {
         var error = failed.Error!;
-        var message = severalFields ? $"'{fieldName}' alanı: {error.Message}" : error.Message;
+        // A message that already names the field ("'Kalıp' serbest değer kabul etmiyor") is not prefixed again.
+        var message = severalFields && !error.Message.Contains($"'{fieldName}'", StringComparison.Ordinal) ? $"'{fieldName}' alanı: {error.Message}" : error.Message;
         return ServiceResult<TOut>.Fail(error.Code, message, error.Status, error.FieldErrors);
     }
 }
