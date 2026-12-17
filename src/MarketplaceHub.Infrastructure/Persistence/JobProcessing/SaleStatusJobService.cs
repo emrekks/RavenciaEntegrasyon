@@ -34,6 +34,9 @@ internal sealed class SaleStatusJobService(
     // AVM's write quota); the job looks again this often meanwhile.
     internal static readonly TimeSpan StockWait = TimeSpan.FromHours(4);
     private static readonly TimeSpan StockLook = TimeSpan.FromSeconds(20);
+    // A batch the marketplace took and works on (Trendyol): its result is read this often, and given up as unclear after this long.
+    private static readonly TimeSpan PollLook = TimeSpan.FromSeconds(10);
+    internal static readonly TimeSpan PendingWait = TimeSpan.FromMinutes(15);
     // Two unclear answers in a row: the marketplace is not answering, so the rest is not sent into the dark.
     internal const int UnclearInARow = 2;
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
@@ -105,7 +108,13 @@ internal sealed class SaleStatusJobService(
         var asked = 0;
         for (var index = 0; index < state.Units.Count; index++)
         {
-            if (state.Units[index].Result is null)
+            if (state.Units[index].Result == SaleStatusUnitResults.Pending)
+            {
+                if (asked > 0 && timeProvider.GetUtcNow() - started >= SliceTime) return JobExecutionResult.Continue($"{state.Name} {state.Verb} sürüyor: {index}/{state.Units.Count} ürün işlendi.");
+                if (await PollAsync(state, index, cancellationToken) is { } stop) return stop;
+                asked++;
+            }
+            else if (state.Units[index].Result is null)
             {
                 if (NotAnswering(state))
                 {
@@ -118,8 +127,11 @@ internal sealed class SaleStatusJobService(
                 if (await AskAsync(state, index, newer, cancellationToken) is { } stop) return stop;
                 asked++;
             }
-            if (!state.Units[index].Applied) await ApplyAsync(state, index, cancellationToken);
+            // A batch the marketplace still works on has no answer to apply yet.
+            if (!state.Units[index].Applied && state.Units[index].Result != SaleStatusUnitResults.Pending) await ApplyAsync(state, index, cancellationToken);
         }
+        if (state.Units.Count(unit => unit.Result == SaleStatusUnitResults.Pending) is > 0 and var working)
+            return JobExecutionResult.Continue($"{state.Name} {state.Verb} sürüyor: {working} isteğin sonucu {state.Name} tarafında hazırlanıyor.", PollLook);
         if (state.Units.Count(unit => unit.Result is null) is > 0 and var waiting)
             return JobExecutionResult.Continue($"{state.Name} {state.Verb} sürüyor: önce {waiting} ürünün fiyat ve stoğu gönderiliyor.", StockLook);
         state.Store(state.Payload with { WrittenAt = timeProvider.GetUtcNow() });
@@ -255,8 +267,9 @@ internal sealed class SaleStatusJobService(
     private static SaleStatusUnit Unclear(SaleStatusUnit unit, IReadOnlyList<string> codes, string code, string? message) =>
         unit with { Result = SaleStatusUnitResults.Uncertain, Message = message, Uncertain = [.. codes.Select(item => new SaleStatusCodeResult(item, code, message))] };
 
-    // What the accepted call says of each code. B-4: a failed line the marketplace did not refuse (a timeout, a 5xx or a quota
-    // wait on its barcode, or an answer that does not name it) is unclear, never a refusal.
+    // What the accepted call says of each code. A marketplace that works on the request first (Trendyol's batch: IN_PROGRESS)
+    // leaves the unit PENDING, read again by PollAsync. B-4: a failed line the marketplace did not refuse (a timeout, a 5xx or a
+    // quota wait on its barcode, or an answer that does not name it) is unclear, never a refusal.
     private async Task<SaleStatusUnit> AcceptedAsync(State state, SaleStatusUnit unit, IReadOnlyList<string> codes, string effectKey, string operationId, CancellationToken cancellationToken)
     {
         run.TrackRequest();
@@ -264,15 +277,43 @@ internal sealed class SaleStatusJobService(
         if (!outcome.IsSuccess)
         {
             run.TrackResultFailure(outcome.Error);
-            return Unclear(unit, codes, state.Code("RESULT_UNKNOWN"), "İstek kabul edildi ama sonucu okunamadı.");
+            // The answer is read again by its id until PendingWait has passed (PollAsync), then it is unclear.
+            return Pending(unit, codes, operationId);
         }
-        var lines = outcome.Value!.Lines.GroupBy(line => line.ExternalKey.Trim(), StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key, group => group.Last(), StringComparer.OrdinalIgnoreCase);
+        return InProgress(outcome.Value!) ? Pending(unit, codes, operationId) : Answered(state, unit, codes, outcome.Value!);
+    }
+
+    private static SaleStatusUnit Pending(SaleStatusUnit unit, IReadOnlyList<string> codes, string operationId) =>
+        unit with { Result = SaleStatusUnitResults.Pending, OperationId = operationId, Sent = [.. codes] };
+
+    private static bool InProgress(RemoteOperationStatus status) => string.Equals(status.Status, "IN_PROGRESS", StringComparison.OrdinalIgnoreCase);
+
+    // A request the marketplace took and works on: its result once it is there. A quota answer waits; any other failed read waits
+    // too, until PendingWait has passed since the request went: then the result is unclear and it is never sent again by itself.
+    private async Task<JobExecutionResult?> PollAsync(State state, int index, CancellationToken cancellationToken)
+    {
+        var unit = state.Units[index];
+        var codes = unit.Sent ?? unit.Codes;
+        run.TrackRequest();
+        var outcome = await products.GetOperationAsync(Context(state, $"{state.EffectKey(unit)}:result"), unit.OperationId ?? "", cancellationToken);
+        if (!outcome.IsSuccess) run.TrackResultFailure(outcome.Error);
+        if (outcome.Error is { Class: AdapterErrorClass.RateLimit } limited) return JobExecutionResult.FromAdapterError(limited);
+        if (outcome.IsSuccess && !InProgress(outcome.Value!)) return await SaveAnswerAsync(state, index, Answered(state, unit, codes, outcome.Value!), cancellationToken);
+        if (unit.AnsweredAt is { } sent && timeProvider.GetUtcNow() - sent < PendingWait) return null;
+        return await SaveAnswerAsync(state, index, Unclear(unit, codes, state.Code("RESULT_UNKNOWN"), $"İstek kabul edildi ama {state.Name} sonucunu {PendingWait.TotalMinutes:0} dakikada bildirmedi."), cancellationToken);
+    }
+
+    private static SaleStatusUnit Answered(State state, SaleStatusUnit unit, IReadOnlyList<string> codes, RemoteOperationStatus outcome)
+    {
+        var lines = outcome.Lines.GroupBy(line => line.ExternalKey.Trim(), StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key, group => group.Last(), StringComparer.OrdinalIgnoreCase);
         List<string> accepted = [];
         List<SaleStatusCodeResult> refused = [], unclear = [];
         foreach (var code in codes)
         {
             if (!lines.TryGetValue(code, out var line)) unclear.Add(new(code, state.Code("UNCONFIRMED"), null));
             else if (line.Succeeded) accepted.Add(code);
+            // Trendyol names no error code, only its reasons in words: those are the message, the code is the panel's own.
+            else if (line.Reasons is { Count: > 0 } reasons) (line.Retryable ? unclear : refused).Add(new(code, null, string.Join("; ", reasons)));
             else (line.Retryable ? unclear : refused).Add(new(code, line.ErrorCode, line.Status));
         }
         var result = refused.Count == 0 && unclear.Count == 0 ? SaleStatusUnitResults.Accepted
@@ -428,7 +469,7 @@ internal sealed class SaleStatusJobService(
             if (!ToRead(state, unit)) continue;
             if (reads > 0 && timeProvider.GetUtcNow() - started >= SliceTime) return JobExecutionResult.Continue($"{state.Name} ürün listesi kontrol ediliyor: {index}/{state.Units.Count} ürün.");
             reads++;
-            var read = await listings.ReadSaleStateAsync(state.TenantId, state.ConnectionId, state.Platform, unit.Key, unit.ReadCode, Context(state, $"{state.EffectKey(unit)}:read"), cancellationToken);
+            var read = await ReadUnitAsync(state, unit, cancellationToken);
             // A full quota waits; any other failed read leaves the product unread and the next round asks again.
             if (read.Error is { Class: AdapterErrorClass.RateLimit } limited) return JobExecutionResult.FromAdapterError(limited);
             var outcome = OutcomeOf(read.Value, state.Close);
@@ -465,8 +506,27 @@ internal sealed class SaleStatusJobService(
         foreach (var item in unit.Uncertain) await issues.ResolveAsync(state.TenantId, IssueKey(state, item.Code), now, cancellationToken);
     }
 
-    // One read of a Pazarama card names one of its barcodes, so it proves nothing about the others.
-    private static bool SpeaksForAll(State state, SaleStatusUnit unit) => state.Platform.WholeFamily || unit.Codes.Count == 1;
+    // A whole-family product is read as one; a marketplace that lists each barcode's own state (Trendyol) has every asked barcode
+    // read; one read of a Pazarama card names one of its barcodes, so it proves nothing about the others.
+    private static bool SpeaksForAll(State state, SaleStatusUnit unit) => state.Platform.WholeFamily || state.Platform.ReportsSaleState || unit.Codes.Count == 1;
+
+    // What the list says of the unit: its product (PTT AVM) or its first code (Pazarama, whose list says nothing of the state), else
+    // every barcode that was asked, one read each; one the list does not name, or a read that fails, leaves the whole unit unread.
+    private async Task<AdapterResult<ListingVerificationService.SaleStateAnswer>> ReadUnitAsync(State state, SaleStatusUnit unit, CancellationToken cancellationToken)
+    {
+        var context = Context(state, $"{state.EffectKey(unit)}:read");
+        if (state.Platform.WholeFamily || !state.Platform.ReportsSaleState)
+            return await listings.ReadSaleStateAsync(state.TenantId, state.ConnectionId, state.Platform, unit.Key, unit.ReadCode, context, cancellationToken);
+        var states = new List<string?>();
+        foreach (var code in unit.Accepted.Concat(unit.Uncertain.Select(item => item.Code)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var read = await listings.ReadSaleStateAsync(state.TenantId, state.ConnectionId, state.Platform, unit.Key, code, context, cancellationToken);
+            if (read.Value is not { Listed: true } answer) return read;
+            states.Add(answer.State);
+        }
+        var distinct = states.Distinct().ToList();
+        return AdapterResult<ListingVerificationService.SaleStateAnswer>.Success(new(states.Count > 0, distinct.Count == 1 ? distinct[0] : null));
+    }
 
     // ---- what the owner is told ----
 

@@ -232,17 +232,23 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   Satışa Aç, Satışa Kapat, Pazaryerinde Satışa Kapat), **Diğer** (Seçili Ürünleri Sil: "Yerel katalogdan kalıcı olarak kaldır").
   Silinen ürünlerin görselleri ve beden tabloları silme işleminden sonra dosya temizliğine verilir.
 
-**Tek pazaryerinde satışa açma ve kapatma** (sahip onayı 16 Ara 2026; PttAVM ve Pazarama; `SaleStatusEndpoints.cs` ›
+**Tek pazaryerinde satışa açma ve kapatma** (sahip onayı 16 Ara 2026; Trendyol 17 Ara 2026; Trendyol, PttAVM ve Pazarama; `SaleStatusEndpoints.cs` ›
 `MapSaleStatusEndpoints`, `SaleStatusService.cs` › `SaleStatusService`, `SaleStatusJobService.cs` › `SaleStatusJobService`):
 
-- **Nereden**: Platform Durumu sütunundaki PttAVM ya da Pazarama logosuna tıklayınca açılan menü (tek model), satırın İşlemler ›
+- **Nereden**: Platform Durumu sütunundaki Trendyol, PttAVM ya da Pazarama logosuna tıklayınca açılan menü (tek model), satırın İşlemler ›
   **Pazaryerinde Satışa Aç/Kapat…** (o modelin bütün pazaryerlerini listeleyen pencere; yön pencerede seçilir) veya seçim çubuğunda Durum ›
   **Pazaryerinde Satışa Aç** / **Pazaryerinde Satışa Kapat** (pazaryeri seçilen pencere). Yalnız Sahip ve Yönetici; her istek onay ister.
   Pazarama bağlantısındaki barkodlu satış durumu paneli aynı servisi ve aynı işi kullanır.
 - **Neyi değiştirmez**: diğer pazaryerlerini ve ürünün paneldeki satış durumunu. Durum › Satışa Aç / Satışa Kapat ise paneldeki ürünü
   değiştirir; pazaryerindeki ilanı kapatmaz. Panelde satışta olmayan ürün pazaryerinde de açılamaz.
 - **PttAVM bir modelin bütün renklerini birlikte** açar ya da kapatır (orada hepsi tek üründür); pencere birlikte değişecek renk kartı
-  sayısını yazar. Pazarama'da istek kartın kendi barkodları içindir.
+  sayısını yazar. Trendyol ve Pazarama'da istek kartın kendi barkodları içindir.
+- **Trendyol'da kapatmak arşivlemektir** (sahip kararı 17 Ara 2026; `TrendyolArchiveState.cs`): kartın barkodları arşive alınır, ürün
+  silinmez, Trendyol'da görünmez olur; açmak arşivden çıkarır. Stoğu 0 olan varyant Trendyol'da satışta görünmez ama arşivde değildir: panel
+  onu açık sayar, açılacak bir şey yoktur, kapatılabilir. Trendyol'un kendi engeli (kara liste, kilit) arşiv hakkında bir şey söylemez, iki
+  yön de istenebilir. Barkodu panelde olmayan Trendyol eşleşmesi tahmin edilmez: gönderilmez, pencere kaç varyant olduğunu yazar. Trendyol
+  isteği bir toplu işlem olarak alır; iş sonucu hazır olana kadar 10 saniyede bir okur, 15 dakikada gelmezse sonuç belirsiz kalır ve istek
+  yinelenmez. Geri okumada liste ürünü göstermezse arşivdekiler de sorulur (`archived=true`).
 - **Kabul, sonuç değildir**: pazaryeri isteği kabul edince iş ürünü pazaryerinden geri okur (30 sn, 2 dk ve 10 dk arayla, en çok üç kez).
   Logonun rengi yalnız pazaryerinin bildirdiği durumla değişir; o ana kadar ipucunda "kontrol ediliyor" yazar, okuma tersini söylerse o da
   yazılır. Pazarama satış durumunu hiç bildirmez: iş "kabul edildi" notuyla biter, sonuç Pazarama panelinden bakılır.
@@ -250,7 +256,9 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   ancak PttAVM onu alınca açılır. Gönderim başarısız olursa ürün açılmaz ve iş nedenini yazar (`SaleStatusJobService.cs` ›
   `StockFirstAsync`). Pazarama'da kapatınca durur; kapalı ürünün stok aldığı bilinmediği için önce ürün açılır, bekleyen fiyat ve stok
   hemen ardından gönderilir (`SaleStatusJobService.cs` › `QueueDueStockAsync`). Pazarama'nın kendi panelinden açılan ürüne stok gitmez;
-  buradan açılmalıdır.
+  buradan açılmalıdır. Trendyol'da PttAVM gibi: kapalıyken sürer, açarken bekleyen önce gider; arşivdeki ürünü okuyan bir ürün çekimi
+  gönderimi eskisi gibi durdurur. Fiyat-stok gönderiminin arşivdeki ürünü Trendyol'da açıp açmadığı belgelenmemiştir; sahibin ilk canlı
+  denemesi bunu gösterecek.
 - **Panelden kapatılan kapalı kalır**: Yayınla, Güncelle, fiyat-stok gönderimi ve gece okumaları onu açmaz
   (`SaleStatusScope.cs` › `KeptSaleStateAsync`). PttAVM'nin kendisinin kapattığı üründe eski davranış sürer: Yayınla (yeni varyant dahil)
   ürünü açar, Güncelle satış durumuna dokunmaz.

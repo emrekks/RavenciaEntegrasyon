@@ -118,10 +118,10 @@ describe('ProductsPage on the slim list answer', () => {
   })
 
   // Only PttAVM and Pazarama take it, and only from the owner and administrators (the server refuses the others too).
-  it('opens the sale menu on the PttAVM and Pazarama marks, and leaves the other marks and roles as they were', async () => {
+  it('opens the sale menu on the Trendyol, PttAVM and Pazarama marks, and leaves the other marks and roles as they were', async () => {
     await render('OWNER')
     const marks = () => Array.from(container.querySelectorAll<HTMLElement>('tbody .rr-pm'))
-    expect(marks().filter(mark => mark.getAttribute('aria-haspopup') === 'menu').map(mark => mark.getAttribute('aria-label')?.split(':')[0])).toEqual(['Pazarama', 'PttAVM'])
+    expect(marks().filter(mark => mark.getAttribute('aria-haspopup') === 'menu').map(mark => mark.getAttribute('aria-label')?.split(':')[0])).toEqual(['Trendyol', 'Pazarama', 'PttAVM'])
     act(() => marks().find(mark => mark.getAttribute('aria-label')?.startsWith('PttAVM'))!.click())
     const menu = container.querySelector('tbody .rr-sale-menu')!
     expect(menu.textContent).toContain('Bu ürün PttAVM’ye bağlı değil.')
@@ -167,6 +167,9 @@ describe('ProductsPage on the slim list answer', () => {
     })
     it('opens on keyboard focus and on a tap, and Esc closes it', async () => {
       await render()
+      // A mark without the sale menu: a tap on a Trendyol, PttAVM or Pazarama mark opens that menu instead.
+      const logo = () => Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!.querySelector<HTMLElement>('.rr-pm[aria-label^="Hepsiburada"]')!
+      const tip = () => document.getElementById(logo().getAttribute('aria-describedby')!)!
       vi.spyOn(logo(), 'matches').mockReturnValue(true) // :focus-visible
       act(() => { logo().dispatchEvent(new FocusEvent('focusin', { bubbles: true })); logo().focus() })
       expect(tip().hidden).toBe(false)

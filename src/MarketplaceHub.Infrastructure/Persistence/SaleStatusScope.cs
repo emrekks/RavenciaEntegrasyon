@@ -206,7 +206,8 @@ internal sealed class SaleStatusScope(AppDbContext db)
             .Select(x => new Link(x.ProductId, x.VariantId, SaleStatusPlatforms.CodeOf(platform, x.ExternalId, x.ExternalBarcode), platform.SwitchState(x.SaleState, x.SaleStateReason), x.SaleStateReadAt,
                 x.PanelSaleRequest, x.PanelSaleRequestedAt))];
 
-    // The codes of the connection's open sale-status jobs the marketplace was not asked about yet, with what is asked.
+    // The codes of the connection's open sale-status jobs the marketplace was not asked about yet, or whose answer it still works
+    // on (a Trendyol batch), with what is asked.
     internal async Task<IReadOnlyList<(Guid JobId, string Code, bool Close)>> WaitingAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         var jobs = await db.IntegrationJobs.AsNoTracking()
@@ -218,7 +219,7 @@ internal sealed class SaleStatusScope(AppDbContext db)
     }
 
     internal static IEnumerable<string> UnaskedCodes(SaleStatusJobPayload payload) =>
-        payload.Units is { } units ? units.Where(unit => unit.Result is null).SelectMany(unit => unit.Codes) : payload.SaleStatusBarcodes;
+        payload.Units is { } units ? units.Where(unit => unit.Result is null or SaleStatusUnitResults.Pending).SelectMany(unit => unit.Codes) : payload.SaleStatusBarcodes;
 
     internal static SaleStatusJobPayload? Read(string payloadJson)
     {

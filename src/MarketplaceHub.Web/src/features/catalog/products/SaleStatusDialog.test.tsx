@@ -94,7 +94,7 @@ describe('Pazaryerinde Satışa Aç / Kapat', () => {
     cleanup()
     server.preview = salePreview()
     await open(true)
-    expect(document.querySelector('.rr-sale-modal')?.textContent).toContain('Bu işlemi alan bir mağaza bağlantısı (PttAVM, Pazarama) yok.')
+    expect(document.querySelector('.rr-sale-modal')?.textContent).toContain('Bu işlemi alan bir mağaza bağlantısı (Trendyol, PttAVM, Pazarama) yok.')
     expect(send().disabled).toBe(true)
   })
 })

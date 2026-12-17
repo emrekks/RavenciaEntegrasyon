@@ -26,6 +26,7 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
     public List<Card> Cards { get; } = [];
     public Marketplace Port { get; } = new();
     private Guid brandId;
+    private long variantNumber = 1_013_134_900;
 
     public async Task<SaleStatusStore> OpenAsync(string status = "ACTIVE", bool writes = true, bool manualWrites = true)
     {
@@ -56,9 +57,10 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
 
     // A model's colour cards, two sizes each, linked to the store. number: the marketplace's product number, on the first card
     // only (a PTT AVM product is linked to one of its cards). saleState: what the store's list said last night. productCode: the
-    // product's own barcode there when it is not the model code.
+    // product's own barcode there when it is not the model code. barcodeOf: the marketplace keeps its own variant id in the link and
+    // the barcode beside it (Trendyol); null leaves the link without one. reason: the listed closure's reason.
     public async Task<List<Card>> AddModelAsync(string model, string[] colors, string? number, string? saleState, bool linked = true, ProductStatus status = ProductStatus.Active, string offerStatus = "ACTIVE",
-        Guid? brand = null, string? productCode = null)
+        Guid? brand = null, string? productCode = null, Func<string, string?>? barcodeOf = null, string? reason = null)
     {
         var now = Time.Now;
         var added = new List<Card>();
@@ -95,7 +97,20 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
                 variants.Add((variant.Id, sku));
                 db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = TenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 5m, Available = 5m, ProjectionVersion = 3, Version = 1 });
                 if (!linked) continue;
-                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = TenantId, ConnectionId = Connection.Id, VariantId = variant.Id, ExternalId = sku, SaleState = saleState, SaleStateReadAt = saleState is null ? null : now.AddHours(-6) });
+                var barcode = barcodeOf?.Invoke(sku);
+                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = TenantId,
+                    ConnectionId = Connection.Id,
+                    VariantId = variant.Id,
+                    ExternalId = barcodeOf is null ? sku : $"{++variantNumber}",
+                    ExternalBarcode = barcode,
+                    SaleState = saleState,
+                    SaleStateReason = reason,
+                    SaleStateReadAt = saleState is null ? null : now.AddHours(-6)
+                });
+                if (barcode is not null) Port.Barcodes[barcode] = (saleState, reason);
                 var offer = new ChannelOffer
                 {
                     Id = Guid.CreateVersion7(),
@@ -234,6 +249,15 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
         // The whole list a product pull reads; null: one product, asked by its code.
         public IReadOnlyList<RemoteCatalogProduct>? Catalog { get; set; }
         public List<string> Created { get; } = [];
+        // Trendyol's shape: each barcode's own listing, archived or not; an archived one is listed only when asked with
+        // archived=true while HidesArchived. A barcode in OpensWithoutStock comes out of the archive with a stock of 0.
+        public Dictionary<string, (string? State, string? Reason)> Barcodes { get; } = new(StringComparer.Ordinal);
+        public bool HidesArchived { get; set; }
+        public HashSet<string> OpensWithoutStock { get; } = new(StringComparer.Ordinal);
+        public List<bool> ArchivedReads { get; } = [];
+        // How many result reads answer that the marketplace still works on the request (Trendyol's batch IN_PROGRESS).
+        public int PendingPolls { get; set; }
+        public int Polls { get; private set; }
 
         public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken)
         {
@@ -243,11 +267,26 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
             var error = Answer(items[0].Code);
             if (error is null ? Applies : AppliesUnclear)
                 foreach (var (code, close) in items)
+                {
                     if (Models.TryGetValue(code, out var model)) Models[code] = model with { State = close ? ListingSaleState.OffSale : ListingSaleState.OnSale };
+                    if (Barcodes.ContainsKey(code))
+                        Barcodes[code] = close ? (ListingSaleState.OffSale, ListingSaleState.Archived) : OpensWithoutStock.Contains(code) ? (ListingSaleState.OffSale, ListingSaleState.StockZero) : (ListingSaleState.OnSale, null);
+                }
             return Task.FromResult(error is not null ? AdapterResult<RemoteOperationRef>.Failure(error) : AdapterResult<RemoteOperationRef>.Success(new(string.Join('|', items.Select(item => item.Code)), "SALE_STATUS", DateTimeOffset.UtcNow)));
         }
 
-        public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken) =>
+        public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken)
+        {
+            Polls++;
+            if (PendingPolls > 0)
+            {
+                PendingPolls--;
+                return Task.FromResult(AdapterResult<RemoteOperationStatus>.Success(new(externalOperationId, "IN_PROGRESS", [])));
+            }
+            return GetCompletedAsync(externalOperationId);
+        }
+
+        private Task<AdapterResult<RemoteOperationStatus>> GetCompletedAsync(string externalOperationId) =>
             Task.FromResult(AdapterResult<RemoteOperationStatus>.Success(new(externalOperationId, "COMPLETED", [.. externalOperationId.Split('|').Select(code => Line(code) ?? new RemoteOperationLine(code, true, null, null, false))])));
 
         // PTT AVM's shape: a model under its barcode, its variants named by single colour and size values, the product's state on each.
@@ -256,6 +295,7 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
             if (Catalog is { } catalog) return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(catalog, null, false, catalog.Count, [])));
             Reads.Add(filter.Barcode!);
             if (ReadAnswer() is { } error) return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(error));
+            if (Barcodes.TryGetValue(filter.Barcode!, out var listed)) return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(Listing(filter, listed)));
             var found = Models.Where(model => model.Value.Model == filter.Barcode).ToList();
             List<RemoteCatalogProduct> items = found.Count > 0
                 ? [.. found.Select(model => new RemoteCatalogProduct(model.Key, model.Value.Model, model.Value.Model, "", null, null, null, null, [],
@@ -265,6 +305,17 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
                 : [new RemoteCatalogProduct($"code:{filter.Barcode}", filter.Barcode!, filter.Barcode!, "", null, null, null, null, [],
                     [new RemoteCatalogVariant(filter.Barcode!, filter.Barcode!, filter.Barcode, null, new Dictionary<string, string>(), false, null, null, null, null, "TRY", "{}", [])], "{}")];
             return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(items, null, false, items.Count, [])));
+        }
+
+        private AdapterPageResult<RemoteCatalogProduct> Listing(ProductReadFilter filter, (string? State, string? Reason) listed)
+        {
+            ArchivedReads.Add(filter.IncludeArchived);
+            if (HidesArchived && listed.Reason == ListingSaleState.Archived && !filter.IncludeArchived) return new([], null, false, 0, []);
+            var code = filter.Barcode!;
+            List<RemoteCatalogProduct> items = [new($"content:{code}", code, code, "", null, null, null, null, [],
+                [new RemoteCatalogVariant($"v:{code}", code, code, null, new Dictionary<string, string>(), listed.Reason == ListingSaleState.Archived, null, null, null, null, "TRY", "{}", [],
+                    SaleState: listed.State, SaleStateReason: listed.Reason)], "{}")];
+            return new(items, null, false, items.Count, []);
         }
 
         public Task<AdapterResult<RemoteOperationRef>> CreateAsync(AdapterContext context, ProductPublication publication, CancellationToken cancellationToken)

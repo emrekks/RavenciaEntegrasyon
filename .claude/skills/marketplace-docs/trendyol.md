@@ -195,7 +195,7 @@ purpose (`TurkeyTime.cs`).
 | Purpose | Call |
 |---|---|
 | Product create / updates | POST `product/sellers/{id}/v2/products`; `.../products/unapproved-bulk-update`, `content-bulk-update`, `variant-bulk-update`, `delivery-info-bulk-update` |
-| Archive | PUT `.../products/archive-state` |
+| Archive (the panel's Satışa Aç / Kapat) | PUT `.../products/archive-state` `{items:[{barcode, archived}]}`, ≤ 1,000 items, answer `batchRequestId` |
 | Products | GET `.../products/approved`, `.../products/unapproved` (`dateQueryType=VARIANT_MODIFIED_DATE`) |
 | Batch status | GET `product/sellers/{id}/products/batch-requests/{batchId}` |
 | Price and stock | POST `inventory/sellers/{id}/products/price-and-inventory` |
@@ -262,6 +262,25 @@ purpose (`TurkeyTime.cs`).
   "Satışa Kapalı") has not been seen yet. Source: live staging 2026-10-07 above; `TrendyolJsonMapper.SaleStateReason`.
 - Display rule (owner, 6 Nov 2026, all marketplaces): a STOCK_ZERO closure is no closure in the products list, the
   publish card or the Satışa Kapalı filter (`ListingSaleState.ClosedBeyondStock`, server `OffSaleReasonCounts`).
+
+## Satışa Aç / Kapat = archive (owner, 17 Dec 2026)
+- Closing a listing from the panel archives its barcodes, opening unarchives them (`TrendyolArchiveState.cs`,
+  `SaleStatusPlatforms`). Docs (offline `trendyol-api-son.md` "Ürün Arşivleme (archiveProducts)", ~3266-3370): PUT
+  `product/sellers/{id}/products/archive-state`, `items[].barcode` (≤ 40 chars) + `archived` (true archives, false unarchives), at
+  most 1,000 items a request; "Arşivlenen ürünler Trendyol'da görünmez hale gelir ancak tamamen silinmez", "Arşivden çıkarılan
+  ürünler tekrar aktif hale gelir"; the result is read with getBatchRequestResult (sample answer: `status` COMPLETED,
+  `batchRequestType` ProductArchiveUpdate, per item `requestItem.barcode`, `status` SUCCESS/FAILED, `failureReasons`). It counts in
+  the Product Integration Write group (200-600 req/min). An approved product archived for more than a day becomes deletable by
+  deleteProducts (~2784); the panel never calls delete.
+- The approved list filters `archived=true` for archived products (~3129); the sale-status read asks with it when the plain
+  barcode read does not name the product (`ProductReadFilter.IncludeArchived`). Live, plain full-list reads do return archived
+  variants (41 links ARCHIVED on 17 Dec 2026); whether a plain barcode read does is **unverified**.
+- The panel's switch reads only an archive as closed: `onSale=false` for a stock of 0 is open (nothing to unarchive), a blacklist or
+  lock leaves the switch unknown (`SaleStatusPlatform.SwitchState`). An unarchived product with stock 0 stays `onSale=false`.
+- **Open question for the owner's first live try**: whether a price-and-inventory send unarchives an archived barcode is not
+  documented. The panel keeps sending price and stock to a product it closed (R2, `PausesPriceStock` false) until a product pull
+  reads it archived, which pauses its offer as before (`ClosedTakesPriceStock` false). If the send does unarchive, switch
+  `PausesPriceStock` on for Trendyol.
 
 ## Statuses
 - Packages: shared mapping. The order uses the top-level package `status`, not `shipmentPackageStatus`.

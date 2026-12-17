@@ -350,7 +350,9 @@ public sealed record RemotePublicationStatus(string Barcode, string Status, stri
 public sealed record ProductReadFilter(DateTimeOffset? ModifiedAfter, string? Barcode = null, string? ProductMainId = null, string? ContentId = null, string? ProductUrl = null, bool IncludePendingApproval = false, bool CatalogStructure = false,
     // Shopify only (Pazaryeri Karşılaştırması): each variant's inventory levels are read beside the page, so the stock of
     // the location the send writes to is known (RemoteCatalogVariant.InventoryLevels, StockReadNote).
-    bool InventoryLevels = false);
+    bool InventoryLevels = false,
+    // Trendyol only (a sale-status read after an archive): archived products are asked for too (archived=true).
+    bool IncludeArchived = false);
 public sealed record PriceInventoryPushLine(Guid VariantId, Guid OfferId, string Barcode, decimal Quantity, decimal ListPrice, decimal SalePrice, string Currency, long ProjectionVersion, long PriceVersion, string PriceHash, string? MerchantSku = null, string? HepsiburadaSku = null, string? ExternalVariantId = null,
     // Fields left out of the request: the value equals the one the marketplace confirmed last (Trendyol), or the
     // marketplace keeps the stock itself (n11depom, Hepsiburada fulfilment). Both false is a full line.

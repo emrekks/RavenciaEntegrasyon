@@ -44,6 +44,12 @@ public static class SaleStatusPlatforms
 {
     public static readonly IReadOnlyList<SaleStatusPlatform> All =
     [
+        // Trendyol closes by archiving (owner, 17 Dec 2026): PUT products/archive-state by barcode, at most 1,000 a request, its
+        // result read by the batchRequestId (offline trendyol-api-son.md "Ürün Arşivleme"). An archived product is hidden on
+        // Trendyol and not deleted; unarchived it is active again, on sale once it has stock. Whether a price and stock send
+        // unarchives a product is not documented (the owner's first live try answers it): price and stock keep flowing while it
+        // is closed and what it owes goes before its opening; a product pull that reads it archived pauses them, as it always did.
+        new(PlatformCodes.Trendyol, WholeFamily: false, "barcode", PausesPriceStock: false, ReportsSaleState: true, SaleStatusLinkCode.ExternalBarcode, ClosesByArchive: true),
         // PTT AVM takes price and stock of a closed product and keeps it closed (live 16 Dec 2026: 594 closed cards).
         new(PlatformCodes.PttAvm, WholeFamily: true, "productId", PausesPriceStock: false, ReportsSaleState: true, ProductWriteReopens: true, ClosedTakesPriceStock: true),
         // Pazarama documents nothing about a closed product's price and stock, so they wait for the opening; its product list
@@ -97,13 +103,17 @@ public static class PanelSaleRequests
 }
 
 // One marketplace call of a sale-status job and what became of it. Key: the unit's own mark in the effect record. Codes: what is
-// sent (PTT AVM's product number, Pazarama barcodes). ReadCode: what the marketplace's list is asked by afterwards. ProductIds:
+// sent (PTT AVM's product number, Pazarama and Trendyol barcodes). ReadCode: what the marketplace's list is asked by afterwards. ProductIds:
 // the panel cards under it. Label: what the owner knows it by (the model code).
 public sealed record SaleStatusUnit(string Key, string Label, IReadOnlyList<string> Codes, string ReadCode, IReadOnlyList<Guid> ProductIds)
 {
     // Null until the marketplace was asked: ACCEPTED, REFUSED, PARTIAL, UNCERTAIN, SUPERSEDED (a newer request names it) or
-    // NOT_SENT (the job stopped before it; Message set: its price and stock did not get through, so it was not opened).
+    // NOT_SENT (the job stopped before it; Message set: its price and stock did not get through, so it was not opened). PENDING:
+    // the marketplace took the request and works on it (Trendyol's batch); OperationId reads its result, Sent names the codes it
+    // carried (a code a newer request took over is not one of them).
     public string? Result { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? OperationId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? Sent { get; init; }
     public string? Message { get; init; }
     public DateTimeOffset? AnsweredAt { get; init; }
     // The codes the marketplace accepted, refused and left unclear (one answer may hold all three: Pazarama).
@@ -131,6 +141,7 @@ public static class SaleStatusUnitResults
     public const string Uncertain = "UNCERTAIN";
     public const string Superseded = "SUPERSEDED";
     public const string NotSent = "NOT_SENT";
+    public const string Pending = "PENDING";
 }
 
 // It travels in a PRODUCT_ARCHIVE job and is told apart by SaleStatusBarcodes: the codes the owner knows the products by

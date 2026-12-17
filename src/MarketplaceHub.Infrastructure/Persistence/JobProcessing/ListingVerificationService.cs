@@ -554,11 +554,21 @@ internal sealed class ListingVerificationService(
 
     // A sale-status job's read after its call (SaleStatusJobService): one page of the list, asked by the product's code, recorded
     // on the links exactly as the nightly verification records it. It judges no link's health. productId: the marketplace's own
-    // number where a whole model is one product; otherwise the code names one barcode.
+    // number where a whole model is one product; otherwise the code names one barcode. Where closing archives (Trendyol), a list
+    // that does not name the barcode is asked once more for archived products, so an archived one is never read as missing.
     internal async Task<AdapterResult<SaleStateAnswer>> ReadSaleStateAsync(Guid tenantId, Guid connectionId, SaleStatusPlatform platform, string productId, string code, AdapterContext context, CancellationToken cancellationToken)
     {
+        var answer = await ReadSaleStateAsync(tenantId, connectionId, platform, productId, code, context, includeArchived: false, cancellationToken);
+        return answer is { IsSuccess: true, Value.Listed: false } && platform.ClosesByArchive
+            ? await ReadSaleStateAsync(tenantId, connectionId, platform, productId, code, context, includeArchived: true, cancellationToken)
+            : answer;
+    }
+
+    private async Task<AdapterResult<SaleStateAnswer>> ReadSaleStateAsync(Guid tenantId, Guid connectionId, SaleStatusPlatform platform, string productId, string code, AdapterContext context, bool includeArchived,
+        CancellationToken cancellationToken)
+    {
         TrackRequest();
-        var result = await products.ListCatalogAsync(context, new(null, ListingVerifyPageSize), new ProductReadFilter(null, Barcode: code), cancellationToken);
+        var result = await products.ListCatalogAsync(context, new(null, ListingVerifyPageSize), new ProductReadFilter(null, Barcode: code, IncludeArchived: includeArchived), cancellationToken);
         if (!result.IsSuccess)
         {
             TrackResultFailure(result.Error);
