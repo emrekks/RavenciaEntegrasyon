@@ -50,6 +50,7 @@ const changes: Record<string, JobChange> = {
   HEPSIBURADA_WEBHOOK_INGEST: { label: 'Yapılan İşlem', value: 'Anlık bildirim işleme', detail: 'Hepsiburada’nın gönderdiği anlık bildirim (webhook) panele işlendi.' },
   EXTERNAL_EFFECT_RECONCILE: { label: 'Tarama Türü', value: 'Gönderim sonucu doğrulaması', detail: 'Sonucu kesinleşmemiş bir pazaryeri işleminin uygulanıp uygulanmadığı pazaryerinden okundu.' },
   RETURN_ACTION: { label: 'Yapılan Değişiklik', value: 'İade kararı', detail: 'İade kararı pazaryerine gönderildi.' },
+  RETURN_BULK_ACTION: { label: 'Yapılan Değişiklik', value: 'İade kararı', detail: 'Toplu karardaki iade kararı pazaryerine gönderildi.' },
   TRENDYOL_COMMON_LABEL: { label: 'Yapılan Değişiklik', value: 'Ortak etiket', detail: 'Ortak kargo etiketi pazaryerinden istendi.' },
   CONNECTION_FULL_RESET: { label: 'Yapılan İşlem', value: 'Bağlantı verisi sıfırlama', detail: 'Bağlantının panelde tutulan verileri silindi; pazaryerine veri gönderilmedi.' },
   PRODUCT_MEDIA_ARCHIVE: { label: 'Yapılan İşlem', value: 'Görsel arşivi', detail: 'Ürün görsellerinin asılları kaynak adresten okunup panelin kendi deposuna kopyalandı; pazaryerine veri gönderilmedi, görsel adresleri değişmedi.' },

@@ -89,6 +89,9 @@ public sealed record PlatformProfile
     /// <summary>Whether an order read carries the order's own total; false (PTT AVM): the amount is the sum of the lines read.</summary>
     public required bool SendsOrderTotal { get; init; }
 
+    /// <summary>Whether a return approval names a refund or an exchange (Hepsiburada FinalizedWith): without one it is refused.</summary>
+    public bool ReturnApprovalChoosesRefundOrExchange { get; init; }
+
     /// <summary>The six marketplaces in the order the panel lists them.</summary>
     public static IReadOnlyList<PlatformProfile> All { get; } =
     [
@@ -109,6 +112,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Hepsiburada, DisplayName = "Hepsiburada", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = true, SendsOrderTotal = true,
+            ReturnApprovalChoosesRefundOrExchange = true,
             OrderCommissionSource = "Hepsiburada muhasebe kayıtlarından (komisyon faturası, iadesi ve düzeltmesi)",
             Questions = new()
             {

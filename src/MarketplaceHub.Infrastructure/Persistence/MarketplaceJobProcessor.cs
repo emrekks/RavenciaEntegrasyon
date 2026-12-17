@@ -262,7 +262,7 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
     internal static bool UsesForegroundQuota(string jobType) => jobType is
         MarketplaceJobTypes.OrderSync or MarketplaceJobTypes.ShopifyOrderSync or MarketplaceJobTypes.HepsiburadaOrderSync or MarketplaceJobTypes.N11OrderSync or MarketplaceJobTypes.PazaramaOrderSync or MarketplaceJobTypes.PttAvmOrderSync
         or MarketplaceJobTypes.WebhookIngest or MarketplaceJobTypes.ShopifyWebhookIngest or MarketplaceJobTypes.HepsiburadaWebhookIngest
-        or MarketplaceJobTypes.ShipmentAction or MarketplaceJobTypes.ReturnAction or MarketplaceJobTypes.ExternalEffectReconcile;
+        or MarketplaceJobTypes.ShipmentAction or MarketplaceJobTypes.ReturnAction or MarketplaceJobTypes.ReturnBulkAction or MarketplaceJobTypes.ExternalEffectReconcile;
 
     // The cursor a job's run telemetry is written to. Two jobs that may run at once (different lock groups) must not
     // share one: the cursor's Version is a concurrency token, so the second to finish failed its telemetry write and
@@ -305,7 +305,7 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
         MarketplaceJobTypes.TrendyolFinanceSync or MarketplaceJobTypes.PazaramaFinanceSync or MarketplaceJobTypes.N11SettlementSync or MarketplaceJobTypes.HepsiburadaFinanceSync => "FINANCE",
         MarketplaceJobTypes.WebhookIngest or MarketplaceJobTypes.ShopifyWebhookIngest or MarketplaceJobTypes.HepsiburadaWebhookIngest => "WEBHOOK_INGEST",
         MarketplaceJobTypes.ShipmentAction => "SHIPMENT_ACTION",
-        MarketplaceJobTypes.ReturnAction => "RETURN_ACTION",
+        MarketplaceJobTypes.ReturnAction or MarketplaceJobTypes.ReturnBulkAction => "RETURN_ACTION",
         MarketplaceJobTypes.CommonLabel => "COMMON_LABEL",
         MarketplaceJobTypes.CapabilityProbe => "CAPABILITY_PROBE",
         MarketplaceJobTypes.StageTestOrder => "STAGE_TEST_ORDER",

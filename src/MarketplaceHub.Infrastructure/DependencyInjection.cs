@@ -297,6 +297,10 @@ public static class DependencyInjection
         services.AddScoped<IHepsiburadaFinancePort>(provider => provider.GetRequiredService<MarketplaceHub.Infrastructure.Adapters.Hepsiburada.HepsiburadaHttpClient>());
         services.AddScoped<IN11SettlementPort>(provider => provider.GetRequiredService<MarketplaceHub.Infrastructure.Adapters.N11.N11HttpClient>());
         services.AddScoped<IJobHandler, MarketplaceHub.Infrastructure.Jobs.Handlers.ConnectionFullResetJobHandler>();
+        // A bulk return decision's returns, one job each (POST /returns/bulk-actions).
+        services.AddScoped<IJobHandler, MarketplaceHub.Infrastructure.Jobs.Handlers.ReturnBulkActionJobHandler>();
+        services.AddScoped<IReturnBulkActionService, ReturnBulkActionService>();
+        services.AddScoped<IBackgroundRunService, BackgroundRunService>();
         services.AddScoped<IMarketplaceJobProcessor, MarketplaceJobProcessor>();
     }
 

@@ -126,14 +126,14 @@ export function priceChangeSummary(connections: readonly StockResendConnection[]
 
 const percentText = (value: number) => value < 0.1 ? '%0,1’den az' : `%${value.toLocaleString('tr-TR', { maximumFractionDigits: value < 10 ? 1 : 0 })}`
 
-/** "128 fiyat değişiyor · en büyük artış %12 · en büyük düşüş %90 · 3 ilk fiyat" */
-export function priceChangeText(summary: PriceChangeSummary): string {
-  if (!summary.priced) return 'Fiyat gönderilecek satır yok.'
+/** The price part of the line above Gönder, one entry per fact: ["128 fiyat değişiyor", "en büyük artış %12", "en büyük düşüş %90", "3 ilk fiyat"]. */
+export function priceChangeParts(summary: PriceChangeSummary): string[] {
+  if (!summary.priced) return ['Fiyat gönderilecek satır yok.']
   const parts = [summary.changed ? `${count(summary.changed)} fiyat değişiyor` : 'Değişen fiyat yok']
   if (summary.maxUp > 0) parts.push(`en büyük artış ${percentText(summary.maxUp)}`)
   if (summary.maxDown > 0) parts.push(`en büyük düşüş ${percentText(summary.maxDown)}`)
   if (summary.first) parts.push(`${count(summary.first)} ilk fiyat`)
-  return parts.join(' · ')
+  return parts
 }
 
 // The same line counts the stock (owner, 16 Dec 2026): a row's "Gönderilecek" against its "Son Gönderilen". A line counts
@@ -163,17 +163,17 @@ export function stockChangeSummary(connections: readonly StockResendConnection[]
   return summary
 }
 
-/** "12 satırda stok değişiyor · 3 ilk stok"; empty when no line carries a stock. */
-export function stockChangeText(summary: StockChangeSummary): string {
-  if (!summary.stocked) return ''
+/** The stock part, one entry per fact: ["12 satırda stok değişiyor", "3 ilk stok"]; empty when no line carries a stock. */
+export function stockChangeParts(summary: StockChangeSummary): string[] {
+  if (!summary.stocked) return []
   const parts = [summary.changed ? `${count(summary.changed)} satırda stok değişiyor` : 'Değişen stok yok']
   if (summary.first) parts.push(`${count(summary.first)} ilk stok`)
-  return parts.join(' · ')
+  return parts
 }
 
-/** The one line above Gönder: the stock part, then the price part when the price goes too (prices null on Stok). */
-export function sendChangeText(stock: StockChangeSummary, prices: PriceChangeSummary | null): string {
-  return [stockChangeText(stock), prices ? priceChangeText(prices) : ''].filter(Boolean).join(' · ')
+/** The facts above Gönder: the stock part, then the price part when the price goes too (prices null on Stok). The window lays them side by side. */
+export function sendChangeParts(stock: StockChangeSummary, prices: PriceChangeSummary | null): string[] {
+  return [...stockChangeParts(stock), ...(prices ? priceChangeParts(prices) : [])]
 }
 
 // The marketplaces the window sends to: the eligible ones with something to send that the owner left ticked.

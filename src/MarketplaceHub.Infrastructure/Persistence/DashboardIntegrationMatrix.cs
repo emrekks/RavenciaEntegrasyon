@@ -39,7 +39,8 @@ public static class DashboardIntegrationMatrix
             null),
         ("stock", [MarketplaceJobTypes.StockProjectionDispatch, MarketplaceJobTypes.StockReconciliation, MarketplaceJobTypes.PriceInventorySync], null),
         ("price", [MarketplaceJobTypes.PriceInventorySync], null),
-        ("returns", [MarketplaceJobTypes.ReturnSync, MarketplaceJobTypes.HepsiburadaReturnSync, MarketplaceJobTypes.ReturnStatusSync, MarketplaceJobTypes.ReturnReconciliation, MarketplaceJobTypes.ReturnAction], TimeSpan.FromHours(12)),
+        ("returns", [MarketplaceJobTypes.ReturnSync, MarketplaceJobTypes.HepsiburadaReturnSync, MarketplaceJobTypes.ReturnStatusSync, MarketplaceJobTypes.ReturnReconciliation,
+            MarketplaceJobTypes.ReturnAction, MarketplaceJobTypes.ReturnBulkAction], TimeSpan.FromHours(12)),
         ("invoices",
             [InvoicingJobTypes.MarketplaceDelivery, InvoicingJobTypes.ManualOrderInvoiceDelivery, MarketplaceJobTypes.OrderInvoiceReconciliation,
                 MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation, MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation],
@@ -52,7 +53,7 @@ public static class DashboardIntegrationMatrix
     internal static readonly string[] EventDriven =
     [
         MarketplaceJobTypes.WebhookIngest, MarketplaceJobTypes.ShopifyWebhookIngest, MarketplaceJobTypes.HepsiburadaWebhookIngest,
-        MarketplaceJobTypes.ReturnAction, MarketplaceJobTypes.ReturnStatusSync, InvoicingJobTypes.MarketplaceDelivery, InvoicingJobTypes.ManualOrderInvoiceDelivery
+        MarketplaceJobTypes.ReturnAction, MarketplaceJobTypes.ReturnBulkAction, MarketplaceJobTypes.ReturnStatusSync, InvoicingJobTypes.MarketplaceDelivery, InvoicingJobTypes.ManualOrderInvoiceDelivery
     ];
 
     // Blocked jobs are failures too, except the ones a policy stopped on purpose (external writes switched off, a

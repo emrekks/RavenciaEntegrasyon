@@ -166,6 +166,7 @@ public static class JobFailureAlertPolicy
         ["RETURN_STATUS_SYNC"] = "Açık İade Takibi",
         ["RETURN_RECONCILIATION"] = "İade Kontrolü",
         ["RETURN_ACTION"] = "İade Kararı",
+        ["RETURN_BULK_ACTION"] = "Toplu İade Kararı",
         ["EXTERNAL_EFFECT_RECONCILE"] = "Gönderim Doğrulaması",
         ["MARKETPLACE_QUESTION_SYNC"] = "Müşteri Soruları",
         ["TRENDYOL_FINANCE_SYNC"] = "Cari Hesap Ekstresi",

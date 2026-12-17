@@ -78,6 +78,7 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             "Reads the compiled query tree and counts the tenant-owned roots that carry no TenantId condition, classed by the known-paths list; changes and rejects nothing",
             "2.12",
             "Unknown (entity, caller) pairs 0 for 3 days in the api and the worker, then F2 (HasQueryFilter per entity, owner approval); the shadow evolves into F2 and is not simply deleted",
+            // 528 (was 523), 17 Dec 2026: the background run sweep's five all-tenant reads (BackgroundRunSweep), listed so they are not counted as unknown.
             // 523 (was 515), 13 Dec 2026: five reviewed known paths (live unknown pairs whose query cannot take a tenant condition) and the async-lambda caller name fix.
             // 20 -> 24 Dec 2026, measured 17 Dec 2026 (journal of both processes 13 Dec 14:27Z - 17 Dec 18:20Z, "Tenant filter shadow" lines): the
             // 13 Dec pairs were reviewed (known paths or tenant conditions on main), but two newer pairs are still unknown: the worker's
@@ -87,7 +88,7 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // change gives both reads their own tenant condition (StockDispatchOrigin.Job, StockResendCard.Query; no known-path entry).
             new DateOnly(2026, 12, 24), "Exit not met on 17 Dec 2026: 2 unknown pairs open (IntegrationJob@StockDispatchOrigin.ReadAsync in the worker, last 17 Dec 17:51Z; "
             + "Brand@InventoryService.PreviewStockResendAsync in the API, last 16 Dec 19:39Z), both given their tenant condition in the same change; "
-            + "then 3 clean days (18-21 Dec) and 3 to read them. F2 itself waits for the owner", 523),
+            + "then 3 clean days (18-21 Dec) and 3 to read them. F2 itself waits for the owner", 528),
         new("shared-reference-store",
             [Persistence + "SharedReferenceVerifier.cs"],
             "ARC-010 phase 1: compares the shared reference store with every connection's own current lists, entry by entry (a daily worker pass, off unless "

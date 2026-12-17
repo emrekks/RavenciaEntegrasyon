@@ -212,6 +212,7 @@ _Son doğrulama: 9 Aralık 2026._
 | `RETURN_STATUS_SYNC` | Açık İade Durumu Kontrolü | Okuma | Zamanlayıcı; açık iade yoksa konmaz |
 | `RETURN_RECONCILIATION` | İade Kontrolü | Okuma | Zamanlayıcı |
 | `RETURN_ACTION` | İade Kararı Gönderme | Yazma | Kullanıcı |
+| `RETURN_BULK_ACTION` | Toplu İade Kararı Gönderme (iade başına bir iş, arka planda; sonucu tek bildirimle ve Bildirimler › Çalışanlar sekmesinde) | Yazma | Kullanıcı (İadeler › Toplu Onayla / Reddet) |
 | `EXTERNAL_EFFECT_RECONCILE` | Gönderim Sonucu Doğrulama | Okuma | Sistem (2 dk'da bir süpürme) |
 | `MARKETPLACE_QUESTION_SYNC` | Müşteri Sorularını Çekme | Okuma | Zamanlayıcı |
 | `TRENDYOL_FINANCE_SYNC` / `PAZARAMA_FINANCE_SYNC` / `N11_SETTLEMENT_SYNC` / `HEPSIBURADA_FINANCE_SYNC` | Cari Hesap Ekstresi Çekme / Sipariş Finans Hareketlerini Çekme / Hakediş Kayıtlarını Çekme / Muhasebe Kayıtlarını Çekme | Okuma | Zamanlayıcı (Cari Hesap ve Masraf Çekimi; yalnız canlı mağaza) |

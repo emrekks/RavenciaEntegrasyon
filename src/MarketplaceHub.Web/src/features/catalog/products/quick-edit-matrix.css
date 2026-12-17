@@ -63,12 +63,12 @@
 :is(main .rr.rr-products, .rr-layer) .rr-pc-chips { display: flex; gap: 8px; min-width: 0; padding: 1px 0; overflow-x: auto; overscroll-behavior: auto; scrollbar-width: none; }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-chips::-webkit-scrollbar { display: none; }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-chip { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; height: 32px; padding: 0 14px; color: var(--rr-ink); background: var(--rr-surface);
-  border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 7px; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 7px; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-chip > input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-chip:has(> input:checked) { color: var(--rr-primary); background: var(--rr-primary-soft); border-color: var(--rr-primary); font-weight: 650; }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-chip:has(> input:indeterminate) { color: var(--rr-primary); border-color: var(--rr-primary); }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-chip:has(> input:focus-visible) { outline: 2px solid var(--rr-primary); outline-offset: 2px; }
-:is(main .rr.rr-products, .rr-layer) .rr-pc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(min(100%, var(--pc-min)), calc((100% - (var(--pc-max) - 1) * 12px) / var(--pc-max))), 1fr)); gap: 12px; min-width: 0; }
+:is(main .rr.rr-products, .rr-layer) .rr-pc-grid { display: grid; align-items: start; grid-template-columns: repeat(auto-fit, minmax(max(min(100%, var(--pc-min)), calc((100% - (var(--pc-max) - 1) * 12px) / var(--pc-max))), 1fr)); gap: 12px; min-width: 0; }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-card { display: flex; flex-direction: column; min-width: 0; overflow: clip; background: var(--rr-surface); border: 1px solid var(--rr-line); border-radius: 12px; }
 :is(main .rr.rr-products, .rr-layer) :is(.rr-pc-head, .rr-pc-row) { display: grid; grid-template-columns: var(--pc-cols); align-items: center; column-gap: 6px; padding-inline: 10px; }
 :is(main .rr.rr-products, .rr-layer) .rr-pc-head { height: 38px; color: var(--rr-ink); background: var(--rv-color-table-head); font-size: 13px; }
