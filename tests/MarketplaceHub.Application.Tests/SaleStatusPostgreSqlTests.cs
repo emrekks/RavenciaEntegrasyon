@@ -140,6 +140,9 @@ public sealed class SaleStatusRequestPostgreSqlTests(PostgreSqlTenantIsolationFi
         }
         await using var after = fixture.CreateContext();
         Assert.Equal(JobStatus.Pending, (await after.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == job)).Status);
+        // The request ended, however it ended: nothing holds the delete any more.
+        await after.IntegrationJobs.Where(x => x.Id == job).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.ManualReview));
+        Assert.True((await new ProductDeleteService(after, store.Time).BulkDeleteProductsAsync(store.TenantId, new([first[0].Id]), CancellationToken.None)).Succeeded);
     }
 
     [PostgreSqlFact]
@@ -763,6 +766,60 @@ public sealed class SaleStatusJobPostgreSqlTests(PostgreSqlTenantIsolationFixtur
             await db.ChannelOffers.Where(x => x.TenantId == store.TenantId && x.VariantId == cards[1].Variants[0].VariantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastStockProjectionVersion, 4));
         await store.FinishAsync((await store.AskAsync([cards[0].Id], close: false, "click-2")).Value);
         Assert.Equal([("2000755920", false)], store.Port.Calls);
+    }
+
+    // A send that never ends does not hold the opening for ever: after four hours the product is given up, still closed, and he is told.
+    [PostgreSqlFact]
+    public async Task OnPttAvmAnOpeningDoesNotWaitForItsStockForEver()
+    {
+        var (store, cards) = await PttAvmAsync(Off, offerStatus: "INACTIVE");
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+        await store.RunAsync(job);
+        store.Time.Now += SaleStatusJobService.StockWait;
+        Assert.True((await store.RunAsync(job)).Continues);
+        store.Time.Now += TimeSpan.FromMinutes(1);
+
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Empty(store.Port.Calls);
+        Assert.Equal((JobCompletionKind.ManualReview, "PTTAVM_SALE_STATUS_STOCK_NOT_SENT"), (done.Kind, done.ErrorCode));
+        Assert.Contains("gönderim dört saatte bitmedi", done.ErrorSummary);
+    }
+
+    // He closes the product while its opening waits for the stock: the closing goes at once and the opening ends without a call.
+    [PostgreSqlFact]
+    public async Task OnPttAvmAClosingDoesNotWaitAndEndsTheWaitingOpening()
+    {
+        var (store, cards) = await PttAvmAsync(state: null, offerStatus: "INACTIVE");
+        var opening = (await store.AskAsync([cards[0].Id], close: false)).Value;
+        Assert.True((await store.RunAsync(opening)).Continues);
+        store.Time.Now += TimeSpan.FromSeconds(5);
+
+        await store.RunAsync((await store.AskAsync([cards[0].Id], close: true, "click-2")).Value);
+        var ended = await store.RunAsync(opening);
+
+        Assert.Equal([("2000755920", true)], store.Port.Calls);
+        Assert.Equal((JobCompletionKind.Succeeded, "SALE_STATUS_SUPERSEDED"), (ended.Kind, ended.ErrorCode));
+    }
+
+    // Two unclear answers in a row are told by when they came: a product that waited for its stock is asked after later ones of the list.
+    [PostgreSqlFact]
+    public async Task OnPttAvmTwoUnclearAnswersInARowStopTheRestInWhateverOrderTheyCame()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.PttAvm).OpenAsync();
+        var products = new List<Guid>();
+        foreach (var (model, number, offers) in new[] { ("MDL1", "11", "INACTIVE"), ("MDL2", "12", "ACTIVE"), ("MDL3", "13", "ACTIVE"), ("MDL4", "14", "INACTIVE") })
+            products.AddRange((await store.AddModelAsync(model, ["Siyah"], number, Off, offerStatus: offers)).Select(card => card.Id));
+        store.Port.Answer = code => code == "12" ? null : Timeout;
+        store.Port.OnCall = () => store.Time.Now += TimeSpan.FromSeconds(1);
+        var job = (await store.AskAsync(products, close: false)).Value;
+        await store.RunAsync(job);
+        await EndStockSendAsync(store, JobStatus.Succeeded);
+
+        await store.RunAsync(job);
+
+        Assert.Equal(["12", "13", "11"], store.Port.Calls.Select(call => call.Code));
+        Assert.Equal(SaleStatusUnitResults.NotSent, (await store.PayloadAsync(job)).Units!.Single(unit => unit.Label == "MDL4").Result);
     }
 
     // R2 on Pazarama: its updates stop with the closing (as before), so what changed meanwhile goes with the opening, before any
