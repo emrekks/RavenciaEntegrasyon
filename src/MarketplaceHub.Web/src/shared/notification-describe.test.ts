@@ -27,8 +27,9 @@ describe('describing a notification', () => {
       subject: { kind: 'product', id: 'p1', label: 'Saten Elbise (MZ054)', href: '/products/p1' }
     })
     const rows = describeNotification(notification)
-    expect(rows.map(row => row.label)).toEqual(['Platform', 'Mağaza', 'İşlem', 'Ürün', 'Sonuç', 'Kod', 'İlgili İş', 'Zaman'])
-    expect(rows.find(row => row.label === 'Ürün')).toMatchObject({ value: 'Saten Elbise (MZ054)', href: '/products/p1' })
+    expect(rows.map(row => row.label)).toEqual(['Platform', 'Mağaza', 'İşlem', 'Sonuç', 'Kod', 'İlgili İş', 'Zaman'])
+    // The product is the card's own row (with the page's button): Ayrıntı does not repeat it.
+    expect(rows.find(row => row.label === 'Ürün')).toBeUndefined()
     const presentation = presentNotification(notification)
     expect([presentation.title, presentation.platformName, presentation.storeName]).toEqual(['Yayın Durumu Sorgulanamadı', 'Pazarama', 'Ravencia'])
   })

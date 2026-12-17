@@ -60,7 +60,6 @@ const results: Array<[string, string, string]> = []
 const sent: Array<{ path: string; method?: string; body: { onHand?: number; expectedOnHand?: number } }> = []
 // The price saves of a Kaydet: one POST /variants/price-writes each (its single writes are recorded in sent / calls).
 const batches: Array<{ key?: string; cells: number }> = []
-
 async function render(mode: 'stock' | 'price' = 'stock', connections: unknown[] = [], products: Product[] = [product]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   root = createRoot(container)
@@ -75,6 +74,7 @@ async function render(mode: 'stock' | 'price' = 'stock', connections: unknown[] 
 }
 
 async function click(element: HTMLElement) { await act(async () => { element.click() }) }
+const selectAll = async () => { await click(document.body.querySelector<HTMLInputElement>('.rr-pc-chip-all input')!); await vi.waitFor(() => expect(document.body.querySelector('.rr-qe-bar')).not.toBeNull()) }
 const valueTrigger = () => document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!
 // Opens the "Düzenlenen Değer" list and picks a row: 'Stok', or a marketplace group and the row under it ('Satış' / 'Liste' / none for a single row).
 async function pickValue(group: string, row?: string) {
@@ -286,7 +286,7 @@ describe('ProductQuickEditModal drafts', () => {
   })
 
   it('Uygula sits at the end of the value row, is off while the boxes are empty and only writes drafts; there is one Kaydet', async () => {
-    await render()
+    await render(); await selectAll()
     const apply = document.body.querySelector<HTMLButtonElement>('button.rr-qe-apply')!
     expect(apply.textContent).toBe('Uygula')
     expect(apply.closest('.rr-qe-applyrow')).not.toBeNull()
@@ -302,7 +302,7 @@ describe('ProductQuickEditModal drafts', () => {
   })
 
   it('adding stock twice adds twice: add works on the cell’s draft, not on the saved stock', async () => {
-    await render()
+    await render(); await selectAll()
     await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="Stok İşlemi"]')!.click() })
     await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent?.startsWith('Bu Kadar Ekle'))!.click() })
     await type(document.body.querySelector<HTMLInputElement>('input[placeholder="Miktar"]')!, '3')
@@ -314,7 +314,7 @@ describe('ProductQuickEditModal drafts', () => {
   })
 
   it('a sale price applied after a list price keeps both drafts, and the check runs on the pair', async () => {
-    await render('price')
+    await render('price'); await selectAll()
     const applyValue = async (row: string, value: string) => {
       await pickValue('Panel', row)
       await type(document.body.querySelector<HTMLInputElement>(`.rr-qe-applyrow input[aria-label="${row === 'Satış' ? 'Satış' : 'Liste'} Fiyatı (₺)"]`)!, value)
@@ -351,7 +351,7 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
   const panelWrites = () => (sent as Array<{ path: string; body: Record<string, unknown> }>).filter(call => call.path.endsWith('/default-prices')).map(call => [call.path, call.body.listPrice, call.body.salePrice])
 
   it('Satış ve Liste Fiyatı shows both prices in each cell, applies both to the selection and saves them in one request', async () => {
-    await render('price', [], [priced])
+    await render('price', [], [priced]); await selectAll()
     await pickValue('Panel', 'Satış ve Liste')
     expect(document.body.querySelector('.rr-mx-pair')).not.toBeNull()
     expect(box('SKU-1', 'satış').value).toBe('450,00')
@@ -367,7 +367,7 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
   })
 
   it('in a two-price cell only the changed box is marked, and the keys go down the sizes (Left and Right between the boxes of a size); Enter in either box never applies step 2', async () => {
-    await render('price', [], [priced])
+    await render('price', [], [priced]); await selectAll()
     await pickValue('Panel', 'Satış ve Liste')
     await type(box('SKU-1', 'liste'), '650')
     expect([box('SKU-1', 'satış'), box('SKU-1', 'liste'), box('SKU-2', 'liste')].map(input => input.classList.contains('rr-mx-changed'))).toEqual([false, true, false])
@@ -393,7 +393,7 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
   })
 
   it('a field left empty leaves that price as it is; the list-not-below-sale check still holds', async () => {
-    await render('price', [], [priced])
+    await render('price', [], [priced]); await selectAll()
     await pickValue('Panel', 'Satış ve Liste')
     await type(stepField('Liste Fiyatı (₺)'), '510')
     await apply()
@@ -406,7 +406,7 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
 
   // One value a marketplace (no Satış / Liste split): an empty price box keeps that price, whatever the İşlem (what the old "Satış Fiyatı" value sent).
   describe('an empty price box keeps its price (one Fiyat value)', () => {
-    const again = async () => { sent.length = 0; await act(async () => root.unmount()); await render('price', [], [priced]) }
+    const again = async () => { sent.length = 0; await act(async () => root.unmount()); await render('price', [], [priced]); await selectAll() }
     it('opens on the panel price with Satış and Liste columns on the card head and no Satış / Liste choice in the list', async () => {
       await render('price', [], [priced]); expect(valueTrigger().textContent).toContain('Panel Fiyatı')
       expect(Array.from(document.body.querySelectorAll('.rr-pc-col')).map(item => item.textContent)).toEqual(['Satış', 'Liste'])
@@ -414,7 +414,7 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
       expect(Array.from(document.body.querySelectorAll('[role="option"]')).some(option => /Satış|Liste/.test(option.textContent ?? ''))).toBe(false)
     })
     it('a sale price typed in a cell, or Değeri Yaz with one box, leaves the other price as saved', async () => {
-      await render('price', [], [priced])
+      await render('price', [], [priced]); await selectAll()
       await type(box('SKU-1', 'satış'), '460'); await saveAll()
       expect(panelWrites()).toEqual([['/variants/v1/default-prices', 500, 460]])
       await again(); await type(stepField('Satış Fiyatı (₺)'), '480'); await apply(); await saveAll()
@@ -423,14 +423,14 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
       expect(panelWrites()).toEqual([['/variants/v1/default-prices', 900, 450], ['/variants/v2/default-prices', 900, 470]])
     })
     it('Yüzde Artır and Tutar Artır with one box move only that price', async () => {
-      await render('price', [], [priced]); await operation('Yüzde Artır')
+      await render('price', [], [priced]); await selectAll(); await operation('Yüzde Artır')
       await type(stepField('Satış Fiyatı (%)'), '10'); await apply(); await saveAll()
       expect(panelWrites()).toEqual([['/variants/v1/default-prices', 500, 495], ['/variants/v2/default-prices', 520, 517]])
       await again(); await operation('Tutar Artır (₺)'); await type(stepField('Liste Fiyatı (₺)'), '100'); await apply(); await saveAll()
       expect(panelWrites()).toEqual([['/variants/v1/default-prices', 600, 450], ['/variants/v2/default-prices', 620, 470]])
     })
     it('a sale above the list price, or a list under the sale price, is refused with the way to move both', async () => {
-      await render('price', [], [priced]); await type(stepField('Satış Fiyatı (₺)'), '600'); await apply()
+      await render('price', [], [priced]); await selectAll(); await type(stepField('Satış Fiyatı (₺)'), '600'); await apply()
       const notice = () => document.body.querySelector('.rr-m-foot .rv-draftbar-l1')!.textContent!
       expect(notice()).toContain('liste fiyatı satış fiyatından küçük olamaz')
       expect(notice()).toContain('Satış ve Liste Fiyatı kutularını birlikte doldurun; boş bıraktığınız fiyat değişmez.')
@@ -441,7 +441,7 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
   })
 
   it('Yüzde Artır moves each selected variant from its own price, keeping their difference', async () => {
-    await render('price', [], [priced])
+    await render('price', [], [priced]); await selectAll()
     await pickValue('Panel', 'Satış')
     await operation('Yüzde Artır')
     await type(stepField('Panel Satış Fiyatı (%)'.replace('Panel ', '')), '5')
@@ -455,7 +455,7 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
   })
 
   it('changing İşlem clears the typed value and puts the cursor in it, so 500 written as a price is never taken as 500 %', async () => {
-    await render('price', [], [priced])
+    await render('price', [], [priced]); await selectAll()
     await pickValue('Panel', 'Satış')
     await type(stepField('Satış Fiyatı (₺)'), '500')
     await operation('Yüzde Artır')
@@ -466,7 +466,7 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
   })
 
   it('warns before Uygula when an adjustment would double a price or cut it by more than half, and still applies', async () => {
-    await render('price', [], [priced])
+    await render('price', [], [priced]); await selectAll()
     await pickValue('Panel', 'Satış')
     await operation('Yüzde Artır')
     await type(stepField('Satış Fiyatı (%)'), '150')
@@ -481,7 +481,7 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
   })
 
   it('a sale price refused for passing the list price says once how to move both prices', async () => {
-    await render('price', [], [priced])
+    await render('price', [], [priced]); await selectAll()
     await pickValue('Panel', 'Satış')
     await operation('Yüzde Artır')
     await type(stepField('Satış Fiyatı (%)'), '20')
@@ -493,7 +493,7 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
   })
 
   it('Tutar Azalt refuses a cell whose price would reach zero; the others still get theirs', async () => {
-    await render('price', [], [priced])
+    await render('price', [], [priced]); await selectAll()
     await pickValue('Panel', 'Satış ve Liste')
     await operation('Tutar Azalt (₺)')
     await type(stepField('Satış Fiyatı (₺)'), '460')
@@ -710,7 +710,7 @@ describe('ProductQuickEditModal save and leave dialogs', () => {
     await click(barButton('Kaydet'))
     expect(dialog()!.querySelector('h2')!.textContent).toBe('Stok Kaydedilsin mi?')
     await click(dialogButton('Kaydet'))
-    expect(results).toEqual([['Stok Kaydedildi', '1 varyantın stoğu kaydedildi.', 'success']])
+    expect(results).toEqual([['Stok Kaydedildi', expect.stringContaining('1 varyantın stoğu'), 'success']])
     await act(async () => root.unmount())
     results.length = 0
     await render('price', [], [pricedOne])
@@ -718,7 +718,7 @@ describe('ProductQuickEditModal save and leave dialogs', () => {
     await click(barButton('Kaydet'))
     expect(dialog()!.querySelector('h2')!.textContent).toBe('Fiyat Kaydedilsin mi?')
     await click(dialogButton('Kaydet'))
-    expect(results[0]).toEqual(['Fiyat Kaydedildi', '1 fiyat hücresi kaydedildi.', 'success'])
+    expect(results[0]).toEqual(['Fiyat Kaydedildi', 'M1 modelinde 1 varyantın satış fiyatı güncellendi.', 'success'])
     await act(async () => root.unmount())
     results.length = 0
     await render('price', [], [pricedOne])
