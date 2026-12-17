@@ -8,8 +8,11 @@ import { platformLogoClass, platformLogoSource } from '../shared/platform-logos'
 import { formatDateTime, formatIstanbul } from '../shared/format-date'
 import { notificationCenterHref } from '../shared/notification-center'
 import { NotificationDetail } from './NotificationDetail'
+import { useQuery } from '@tanstack/react-query'
+import { backgroundRunsQuery } from '../shared/background-runs'
+import { RunningWorkList } from './RunningWorkList'
 
-type Filter = 'ALL' | 'UNREAD' | 'ERROR'
+type Filter = 'ALL' | 'UNREAD' | 'ERROR' | 'RUNNING'
 
 function relativeTime(iso: string) {
   const created = new Date(iso)
@@ -110,6 +113,9 @@ export function NotificationPanel({ notifications, onNavigate, onCleared }: Pane
   const [confirmClear, setConfirmClear] = useState(false)
   const headingRef = useRef<HTMLDivElement>(null)
   const opened = useOpened(headingRef)
+  // Çalışanlar: the background runs going on now (a bulk return decision); read again on every return job's change and every 15 s while the panel is open.
+  const runs = useQuery({ ...backgroundRunsQuery, refetchInterval: 15_000 })
+  const runningCount = (runs.data ?? []).filter(run => run.status === 'RUNNING').length
   // On a phone the panel is a sheet over a dimmed page: the page behind does not scroll.
   useEffect(() => (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 760px)').matches ? lockPageScroll(true) : undefined), [])
   const unread = notifications.filter(notification => !notification.read)
@@ -128,7 +134,7 @@ export function NotificationPanel({ notifications, onNavigate, onCleared }: Pane
     return [[label, items, shown] as const]
   })
   const dayKind = (label: string) => label === 'Bugün' ? 'is-today' : label === 'Dün' ? 'is-yesterday' : 'is-older'
-  const filters: Array<[Filter, string, number]> = [['ALL', 'Tümü', notifications.length], ['UNREAD', 'Okunmamış', unread.length], ['ERROR', 'Hatalar', errors.length]]
+  const filters: Array<[Filter, string, number]> = [['ALL', 'Tümü', notifications.length], ['UNREAD', 'Okunmamış', unread.length], ['ERROR', 'Hatalar', errors.length], ['RUNNING', 'Çalışanlar', runningCount]]
 
   const open = (notification: AppNotification) => (href: string) => {
     markNotificationRead(notification.id)
@@ -177,7 +183,7 @@ export function NotificationPanel({ notifications, onNavigate, onCleared }: Pane
         </button>)
       }
     </div>
-    {visible.length === 0
+    {filter === 'RUNNING' ? <RunningWorkList runs={runs.data ?? []} loading={runs.isLoading} onOpen={onNavigate} /> : visible.length === 0
       ? <div className="rv-notification-history-empty"><UiIcon name="bell" size={28} /><strong>{notifications.length === 0 ? 'Bildirim Yok' : filter === 'UNREAD' ? 'Okunmamış Bildirim Yok' : 'Hata Bildirimi Yok'}</strong><p>{emptyText}</p></div>
       : <div className="rv-notification-history-list rv-notification-timeline">
         {drawn.map(([label, items, shown]) => <section key={label} className={`rv-notification-day ${dayKind(label)}`} aria-label={label}>

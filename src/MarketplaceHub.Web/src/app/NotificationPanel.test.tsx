@@ -3,6 +3,14 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NotificationPanel, notificationPanelFirstFrameCards } from './NotificationPanel'
 import type { AppNotification } from '../shared/notifications'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { queryKeys } from '../shared/api/query-keys'
+
+// The panel reads the Çalışanlar tab's runs (GET /notifications/background-runs): none here, never fetched.
+const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+client.setQueryData(queryKeys.backgroundRuns(), [])
+const withClient = (node: ReactNode) => <QueryClientProvider client={client}>{node}</QueryClientProvider>
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -21,7 +29,7 @@ function render(notifications: AppNotification[], onNavigate = vi.fn()) {
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  act(() => root?.render(<NotificationPanel notifications={notifications} onNavigate={onNavigate} onCleared={() => undefined} />))
+  act(() => root?.render(withClient(<NotificationPanel notifications={notifications} onNavigate={onNavigate} onCleared={() => undefined} />)))
   return host
 }
 
@@ -188,7 +196,7 @@ describe('the box head, filter and empty state', () => {
   it('has two icon-only actions with names, and asks before clearing', () => {
     const cleared = vi.fn()
     host = document.createElement('div'); document.body.append(host); root = createRoot(host)
-    act(() => root?.render(<NotificationPanel notifications={[sample({})]} onNavigate={vi.fn()} onCleared={cleared} />))
+    act(() => root?.render(withClient(<NotificationPanel notifications={[sample({})]} onNavigate={vi.fn()} onCleared={cleared} />)))
     const markAll = host.querySelector<HTMLButtonElement>('button[aria-label="Tümünü Okundu Yap"]')!
     const clear = host.querySelector<HTMLButtonElement>('button[aria-label="Temizle"]')!
     expect(markAll.textContent).toBe(''); expect(clear.textContent).toBe('')
@@ -199,13 +207,13 @@ describe('the box head, filter and empty state', () => {
     expect(cleared).toHaveBeenCalledTimes(1)
   })
 
-  it('filters in three equal parts with their counts and says plainly when a part is empty', () => {
+  it('filters in four equal parts with their counts and says plainly when a part is empty', () => {
     const panel = render([sample({ id: 'a' }), sample({ id: 'b', kind: 'error', read: true })])
     const parts = Array.from(panel.querySelectorAll('.rv-notification-filters > button')).map(button => button.textContent)
-    expect(parts).toEqual(['Tümü2', 'Okunmamış1', 'Hatalar1'])
+    expect(parts).toEqual(['Tümü2', 'Okunmamış1', 'Hatalar1', 'Çalışanlar0'])
     act(() => panel.querySelectorAll<HTMLButtonElement>('.rv-notification-filters > button')[2].click())
     expect(panel.querySelectorAll('.rv-notification-history-item')).toHaveLength(1)
-    act(() => root?.render(<NotificationPanel notifications={[]} onNavigate={vi.fn()} onCleared={() => undefined} />))
+    act(() => root?.render(withClient(<NotificationPanel notifications={[]} onNavigate={vi.fn()} onCleared={() => undefined} />)))
     expect(panel.querySelector('.rv-notification-history-empty')?.textContent).toContain('Bildirim Yok')
     expect(panel.querySelector('.rv-notification-history-empty')?.textContent).toContain('Yeni sipariş, fatura ve hata bildirimleri burada görünür.')
   })
@@ -218,5 +226,22 @@ describe('the day heading follows Istanbul', () => {
     expect(dayLabel('2026-11-23T20:30:00Z', now)).toBe('Dün') // 23:30 on the 23rd in Istanbul
     expect(dayLabel('2026-11-23T21:10:00Z', now)).toBe('Bugün') // 00:10 on the 24th
     expect(dayLabel('2026-11-22T20:30:00Z', now)).not.toBe('Dün')
+  })
+})
+
+// Owner, 17 Dec 2026: "bildirimlerde Çalışanlar gibi bir sekme olsun, gerekirse oradan takip edilsin".
+describe('the Çalışanlar tab', () => {
+  it('counts the running background runs and shows how far each got', () => {
+    client.setQueryData(queryKeys.backgroundRuns(), [{ id: 'r1', kind: 'RETURN_BULK_APPROVE', title: 'Toplu İade Kabulü', status: 'RUNNING', total: 12, succeeded: 4, failed: 1, unknown: 0, running: 1, queued: 6, startedAt: now, platformCodes: ['TRENDYOL'], completedAt: null }])
+    const panel = render([])
+    const tabs = Array.from(panel.querySelectorAll<HTMLButtonElement>('.rv-notification-filters > button'))
+    expect(tabs[3]!.textContent).toBe('Çalışanlar1')
+    act(() => tabs[3]!.click())
+    const card = panel.querySelector('.rv-running-card')!
+    expect(card.textContent).toContain('Toplu İade Kabulü')
+    expect(card.textContent).toContain('Çalışıyor')
+    expect(card.querySelector('.rv-running-counts')?.textContent).toBe('5 / 12 iade sonuçlandı, 1 hata')
+    expect(card.textContent).not.toContain('·')
+    client.setQueryData(queryKeys.backgroundRuns(), [])
   })
 })
