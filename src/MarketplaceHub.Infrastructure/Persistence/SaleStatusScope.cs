@@ -233,6 +233,14 @@ internal sealed class SaleStatusScope(AppDbContext db)
             : payloadJson;
     }
 
+    // The status a product pull leaves an offer in. Where the marketplace takes price and stock of a closed product (PTT AVM), reading
+    // it closed does not stop its sends: it may be opened again on the marketplace's own panel.
+    internal static async Task<string> PulledOfferStatusAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid variantId, string? platformCode, string? current, bool closedThere, CancellationToken cancellationToken)
+    {
+        var stops = closedThere && !(current == "ACTIVE" && SaleStatusPlatforms.Of(platformCode) is { PausesPriceStock: false });
+        return stops || current == "INACTIVE" && await PausedByPanelAsync(db, tenantId, connectionId, variantId, cancellationToken) ? "INACTIVE" : "ACTIVE";
+    }
+
     // Whether an offer is paused because the owner closed its product from the panel on a marketplace that takes no price or
     // stock while closed: a product import, whose read may not say that it is closed, must not bring its sends back.
     internal static async Task<bool> PausedByPanelAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid variantId, CancellationToken cancellationToken)

@@ -330,10 +330,7 @@ internal sealed partial class CatalogImportService
         var cardVatRate = offer is null && remote.VatRate is null ? await CardOrModelVatRateAsync(tenantId, variant.ProductId, variant.ModelCode, cancellationToken) : null;
         var (vatRate, vatUnknown) = CatalogOfferVatRate(remote.VatRate, offer?.VatRate, cardVatRate);
         var importPlatformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
-        // Where the marketplace takes price and stock of a closed product (PTT AVM), reading it closed does not stop its sends: it may
-        // be opened again on the marketplace's own panel. Where it does not say that a product is closed, one the owner closed stays paused.
-        var closed = remote.Archived && !(offer is { Status: "ACTIVE" } && SaleStatusPlatforms.Of(importPlatformCode) is { PausesPriceStock: false });
-        var status = closed || offer is { Status: "INACTIVE" } && await SaleStatusScope.PausedByPanelAsync(db, tenantId, connectionId, variant.Id, cancellationToken) ? "INACTIVE" : "ACTIVE";
+        var status = await SaleStatusScope.PulledOfferStatusAsync(db, tenantId, connectionId, variant.Id, importPlatformCode, offer?.Status, remote.Archived, cancellationToken);
         var observationSource = CatalogImportSource(importPlatformCode, observeOnly);
         // "Fiyat ve Stokları Güncelle" (owner decision of 18 Nov 2026, the confirmed overwrite): the marketplace's price becomes
         // the panel price of an existing variant (a price of 0 or none changes nothing), unless this offer keeps its own
