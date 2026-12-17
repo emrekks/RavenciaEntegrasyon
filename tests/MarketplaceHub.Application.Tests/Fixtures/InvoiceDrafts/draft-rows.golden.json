@@ -2729,7 +2729,7 @@
           "507F2927DB0F SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
           "0888FB26175B SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
           "6B58F8016AC6 SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id",
-          "DA22FC437FF9 SELECT m.\"Id\", m.\"ConnectionId\", m.\"ExternalBarcode\", m.\"ExternalId\", m.\"ExternalSku\", m.\"",
+          "5700513A7732 SELECT m.\"Id\", m.\"ConnectionId\", m.\"ExternalBarcode\", m.\"ExternalId\", m.\"ExternalSku\", m.\"",
           "298AF72BAB87 SELECT p.\"Id\", p.\"Barcode\", p.\"BarcodeNormalized\", p.\"CostPrice\", p.\"CreatedAt\", p.\"Defaul"
         ]
       }

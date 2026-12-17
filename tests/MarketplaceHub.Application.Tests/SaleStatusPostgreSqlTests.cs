@@ -884,9 +884,10 @@ public sealed class SaleStatusJobPostgreSqlTests(PostgreSqlTenantIsolationFixtur
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.OnHand, quantity).SetProperty(x => x.Available, quantity).SetProperty(x => x.ProjectionVersion, x => x.ProjectionVersion + 1));
     }
 
-    // The worker's end of the open price and stock sends.
+    // The worker's end of the open price and stock sends, half a minute later: a send queued after it has a later creation time.
     private async Task EndStockSendAsync(SaleStatusStore store, JobStatus status, string? summary = null, string? code = null)
     {
+        store.Time.Now += TimeSpan.FromSeconds(30);
         await using var db = fixture.CreateContext();
         await db.IntegrationJobs.Where(x => x.TenantId == store.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.Status == JobStatus.Pending)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, status).SetProperty(x => x.LastErrorSummary, summary).SetProperty(x => x.LastErrorCode, code));
