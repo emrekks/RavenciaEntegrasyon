@@ -27,5 +27,10 @@ export const savedText = (saved: number, refused: number) =>
   sentence([saved && `${count(saved)} seçim kaydedildi`, refused && `${count(refused)} seçim kaydedilemedi; nedeni satırında`].filter((part): part is string => Boolean(part)))
 export const imagesAssignedText = (code: string, written: number, refused: number) =>
   sentence([written && `${code}: ${count(written)} varyanta görsel atandı`, refused && `${written ? '' : `${code}: `}${count(refused)} varyanta yazılamadı; nedeni satırında`].filter((part): part is string => Boolean(part)))
-export const filledText = (label: string, written: number, refused: number) =>
-  sentence([written && `${label} ${count(written)} modele yazıldı`, refused && `${written ? '' : `${label} `}${count(refused)} modele yazılamadı; nedeni satırında`].filter((part): part is string => Boolean(part)))
+// left: models the server left as they were because they were filled meanwhile (Doldur never overwrites); not counted in written.
+export const filledText = (label: string, written: number, refused: number, left = 0) =>
+  sentence([
+    written && `${label} ${count(written)} modele yazıldı`,
+    refused && `${written ? '' : `${label} `}${count(refused)} modele yazılamadı; nedeni satırında`,
+    left && `${count(left)} model bu arada doldurulmuş, olduğu gibi bırakıldı`
+  ].filter((part): part is string => Boolean(part)))

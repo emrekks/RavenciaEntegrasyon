@@ -122,7 +122,7 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
         db.ChangeTracker.Clear();
 
         // Toplu Değer Ata › Garanti Süresi 0: stored as 0, not emptied.
-        var bulk = await service.BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([card.Value!.Id], BulkProductFields.WarrantyMonths, "0"), CancellationToken.None);
+        var bulk = await service.BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([card.Value!.Id], BulkProductFields.WarrantyMonths, "0", Overwrite: true), CancellationToken.None);
         Assert.True(bulk.Succeeded, bulk.Error?.Message);
         Assert.Equal(1, bulk.Value!.UpdatedCount);
         Assert.Equal(0, await WarrantyAsync(card.Value.Id));
