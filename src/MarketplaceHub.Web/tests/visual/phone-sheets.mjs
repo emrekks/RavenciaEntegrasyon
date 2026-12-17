@@ -195,7 +195,7 @@ function measureWindows({ phone }) {
     let top = null
     if (phone && bar) {
       const barRect = bar.getBoundingClientRect()
-      const buttons = [...bar.querySelectorAll('button')].filter(b => b.getBoundingClientRect().height > 0)
+      const buttons = getComputedStyle(bar).visibility === 'hidden' ? [] : [...bar.querySelectorAll('button')].filter(b => b.getBoundingClientRect().height > 0) // a bar that is not drawn (under a full-screen sheet) has no buttons to cover
       const buttonsBottom = Math.max(0, ...buttons.map(b => b.getBoundingClientRect().bottom))
       let covered = 0, blurred = 0
       const fullScreenSheet = [...document.querySelectorAll('[aria-modal="true"].rr-sheet-full')].some(sheet => sheet.getBoundingClientRect().top <= 1)
