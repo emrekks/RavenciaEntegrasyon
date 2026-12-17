@@ -62,7 +62,8 @@ export function SaleStatusDialog({ productIds, close: asked, platformCode, onClo
     else void preview.refetch()
   }
   const leave = () => queued.current.length ? onQueued(queued.current, close) : onClose()
-  const pick = (closing: boolean) => { setPicked(closing); setFailures({}) }
+  // Another direction is another question: the stores ticked for the first one are not taken over.
+  const pick = (closing: boolean) => { if (closing !== picked) setToggled(new Set()); setPicked(closing); setFailures({}) }
 
   const title = direction === undefined ? 'Pazaryerinde Satışa Aç/Kapat' : `Pazaryerinde Satışa ${close ? 'Kapat' : 'Aç'}`
   return <RrModal crumb="Ürünler" title={title} desc={preview.data ? `${preview.data.modelCount.toLocaleString('tr-TR')} model seçili` : 'Seçili modeller okunuyor…'} size="md" modalClass="rr-sale-modal" locked={sending} onClose={leave} foot={<>

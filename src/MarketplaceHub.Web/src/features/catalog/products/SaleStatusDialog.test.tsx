@@ -150,6 +150,16 @@ describe('Pazaryerinde Satışa Aç/Kapat… from a row', () => {
     expect([choice('Satışa Aç'), choice('Satışa Kapat')].map(button => button.getAttribute('aria-checked'))).toEqual(['false', 'false'])
   })
 
+  it('does not carry the stores ticked for one direction over to the other', async () => {
+    await openRow()
+    click(choice('Satışa Kapat'))
+    click(box(0))
+    expect(box(0).checked).toBe(true)
+    click(choice('Satışa Aç'))
+    expect(rows().map(row => row.querySelector<HTMLInputElement>('input')!.checked)).toEqual([false, false])
+    expect(footButton().textContent).toBe('Mağaza Seçin')
+  })
+
   it('opens only what the owner picked', async () => {
     const { onQueued } = await openRow()
     click(choice('Satışa Aç'))
