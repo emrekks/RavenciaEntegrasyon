@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest'
+import { collectPublishGaps, filterPublishGaps, productGapsHolding, productsFilter, readyRecords } from './collect-gaps'
+import { emptyMaterial, entry, missingValue, readinessOf, unmapped } from '../../../../test/publish-gaps'
+
+const stores = [{ id: 'ty', platformCode: 'TRENDYOL', displayName: 'Trendyol' }, { id: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada' }, { id: 'n11', platformCode: 'N11', displayName: 'N11' }]
+const gomlek = { categoryId: 'gomlek', categoryName: 'Gömlek', categoryScope: '20', categoryScopeName: 'Gömlek' }
+const cellStates = (row: ReturnType<typeof collectPublishGaps>['categories'][number]) => Object.fromEntries([...row.cells].map(([id, cell]) => [id, cell.state]))
+
+describe('collectPublishGaps', () => {
+  it('counts decisions: one category over many products and colours is one row per store', () => {
+    const records = [['a1', 'A'], ['a2', 'A'], ['b1', 'B']] as const
+    const gaps = collectPublishGaps(readinessOf({
+      ty: records.map(([id, model]) => entry(id, model)),
+      hb: records.map(([id, model]) => entry(id, model, unmapped)),
+      n11: [...records.map(([id, model]) => entry(id, model, unmapped)), entry('c1', 'C', { ...gomlek, ...unmapped })]
+    }), stores)
+    expect(gaps.total).toBe(3)
+    expect([...gaps.byStore]).toEqual([['hb', 1], ['n11', 2]])
+    expect(gaps.categories.map(row => [row.name, row.models, cellStates(row)])).toEqual([
+      ['Bluz', 2, { ty: 'mapped', hb: 'gap', n11: 'gap' }],
+      ['Gömlek', 1, { ty: 'unknown', hb: 'unknown', n11: 'gap' }]
+    ])
+    const cell = gaps.categories[0].cells.get('hb')!
+    expect(cell.state === 'gap' && cell.gap.models).toEqual([{ key: 'A', code: 'A', productIds: ['a1', 'a2'] }, { key: 'B', code: 'B', productIds: ['b1'] }])
+  })
+
+  it('keeps a mapping that no longer counts apart from a missing one, with the category it was saved to', () => {
+    const gaps = collectPublishGaps(readinessOf({ hb: [entry('a1', 'A', { ...unmapped, categoryMapping: 'stale', savedCategoryId: '411' })] }), stores)
+    const cell = gaps.categories[0].cells.get('hb')!
+    expect(cell.state === 'gap' && [cell.gap.stale, cell.gap.savedCategoryId]).toEqual([true, '411'])
+  })
+
+  it('lists a value once per store, marketplace category and field, the sizes in size order', () => {
+    const gaps = collectPublishGaps(readinessOf({
+      ty: [
+        entry('a1', 'A', { ...gomlek, mappingIssues: [missingValue('3xl', '3XL'), missingValue('xl', 'XL')] }),
+        entry('a2', 'A', { ...gomlek, mappingIssues: [missingValue('xl', 'XL'), missingValue('2xl', '2XL')] }),
+        entry('b1', 'B', { mappingIssues: [missingValue('xl', 'XL', 'beden', 'stale')] })
+      ],
+      hb: [entry('a1', 'A', { ...gomlek, mappingIssues: [missingValue('xl', 'XL')] })]
+    }), stores)
+    expect(gaps.values.map(gap => [gap.connectionId, gap.categoryName, gap.valueLabel, gap.stale, gap.models.flatMap(model => model.productIds)])).toEqual([
+      ['ty', 'Gömlek', 'XL', false, ['a1', 'a2']], ['ty', 'Gömlek', '2XL', false, ['a2']], ['ty', 'Gömlek', '3XL', false, ['a1']],
+      ['ty', 'Kadın Bluz', 'XL', true, ['b1']],
+      ['hb', 'Gömlek', 'XL', false, ['a1']]
+    ])
+    expect(gaps.total).toBe(5)
+  })
+
+  it('asks nothing for a record already on the store, and says so in the category cell', () => {
+    const gaps = collectPublishGaps(readinessOf({ ty: [entry('a1', 'A', { skipped: true })], hb: [entry('a1', 'A', unmapped)] }), stores)
+    expect(gaps.total).toBe(1)
+    expect(cellStates(gaps.categories[0])).toEqual({ ty: 'live', hb: 'gap', n11: 'unknown' })
+    expect(readyRecords(readinessOf({ ty: [entry('a1', 'A', { skipped: true })] }), gaps, stores)).toEqual({ ready: 0, records: 0 })
+  })
+
+  it('names what is empty on the products once across the stores, whoever found it', () => {
+    // The panel's own required field, and the same attribute asked for by Hepsiburada's mapped Kumaş Tipi.
+    const asked = { attribute: 'Kumaş Tipi', detail: 'Zorunlu Hepsiburada özelliği için değer yok.', state: 'no-value' as const, externalAttributeId: '7', productAttribute: { id: 'a-mat', name: 'Materyal' } }
+    const gaps = collectPublishGaps(readinessOf({
+      ty: [entry('a1', 'A', { productGaps: [emptyMaterial] })],
+      hb: [entry('a1', 'A', { productGaps: [emptyMaterial], mappingIssues: [asked] }), entry('b1', 'B', { mappingIssues: [asked] })]
+    }), stores)
+    expect(gaps.products).toHaveLength(1)
+    expect(gaps.products[0]).toMatchObject({ label: 'Materyal', attributeId: 'a-mat', problem: 'empty', connectionIds: ['ty', 'hb'] })
+    expect(gaps.products[0].models.map(model => [model.code, model.productIds])).toEqual([['A', ['a1']], ['B', ['b1']]])
+    expect([gaps.total, gaps.productTotal, gaps.byStore.size]).toEqual([1, 1, 0])
+  })
+
+  it('sums a model’s variants without a picture over its colours, the complete ones included', () => {
+    const image = { field: 'variantImages', label: 'Varyant Görselleri', problem: 'variants' as const, detail: 'Varyant görseli yok.' }
+    const colours = [
+      entry('a1', 'A', { productGaps: [image], variantCount: 11, variantsWithoutMedia: 11 }), entry('a2', 'A', { productGaps: [image], variantCount: 11, variantsWithoutMedia: 9 }), entry('a3', 'A', { variantCount: 11, variantsWithoutMedia: 0 })
+    ]
+    const gaps = collectPublishGaps(readinessOf({ ty: colours, hb: colours }), stores)
+    expect(gaps.images).toEqual([{ kind: 'images', key: 'images:A', model: { key: 'A', code: 'A', productIds: ['a1', 'a2'] }, variantCount: 33, missingCount: 20, connectionIds: ['ty', 'hb'] }])
+  })
+
+  it('opens a field with no mapping as its own decision; Web Color waits until the category is mapped', () => {
+    const webColor = { field: 'webColor', label: 'Web Color', problem: 'setup' as const, detail: 'Web Color eşleştirilmemiş.' }
+    const field = { attribute: 'Kumaş Tipi', detail: 'Eşleme yok.', state: 'unmapped' as const, externalAttributeId: '7' }
+    const gaps = collectPublishGaps(readinessOf({
+      ty: [entry('a1', 'A', { productGaps: [webColor], mappingIssues: [field] }), entry('b1', 'B', { mappingIssues: [field] }), entry('c1', 'C', { ...gomlek, ...unmapped, productGaps: [webColor] })]
+    }), stores)
+    expect(gaps.fields.map(gap => [gap.fieldName, gap.externalAttributeId, gap.categoryId, gap.models.length, gap.issues.length])).toEqual([['Web Color', undefined, 'bluz', 1, 0], ['Kumaş Tipi', '7', 'bluz', 2, 1]])
+    expect(gaps.products).toEqual([])
+  })
+
+  it('gives a failed check, an unread product and a closed connection rows of their own', () => {
+    const gaps = collectPublishGaps(readinessOf({
+      ty: [entry('a1', 'A', { checkError: 'Trendyol özellik bilgisi alınamadı.' }), entry('b1', 'B', { ...gomlek, checkError: 'Trendyol özellik bilgisi alınamadı.' }), entry('x', 'X', { unread: 'Ürün okunamadı.' })],
+      hb: [entry('a1', 'A', { connectionGaps: [{ attribute: 'İzin', detail: 'Yok' }] }), entry('b1', 'B', { connectionGaps: [{ attribute: 'İzin', detail: 'Yok' }] }), entry('x', 'X', { unread: 'Ürün okunamadı.' })]
+    }), stores)
+    expect(gaps.checks.map(check => [check.connectionId, check.productIds, check.categories.map(category => category.name)])).toEqual([['ty', ['a1', 'b1'], ['Bluz', 'Gömlek']], [null, ['x'], []]])
+    expect(gaps.connections).toEqual([{ kind: 'connection', key: 'connection:hb:İzin', connectionId: 'hb', title: 'İzin', detail: 'Yok' }])
+    expect([gaps.total, gaps.productTotal]).toEqual([3, 1])
+    // Nothing can be made ready for a store that is closed itself: it is left out of the count.
+    expect(readyRecords(readinessOf({ ty: [entry('a1', 'A')], hb: [entry('a1', 'A', { connectionGaps: [{ attribute: 'İzin', detail: 'Yok' }] })] }), gaps, stores)).toEqual({ ready: 1, records: 1 })
+  })
+
+  it('counts a category whose fields are still on their way as waiting, and only holds back the values of lists not here yet', () => {
+    const gaps = collectPublishGaps(readinessOf({
+      n11: [entry('a1', 'A', { fetchingList: true, missingValueLists: ['renk'], mappingIssues: [missingValue('xl', 'XL'), missingValue('haki', 'Haki', 'renk')] })]
+    }), stores)
+    expect(gaps.waiting).toEqual([{ key: 'category:n11:bluz', connectionId: 'n11', categoryId: 'bluz', categoryName: 'Bluz' }])
+    expect(gaps.values.map(gap => gap.valueLabel)).toEqual(['XL'])
+    expect(gaps.total).toBe(1)
+  })
+})
+
+describe('filterPublishGaps', () => {
+  const gaps = collectPublishGaps(readinessOf({
+    ty: [entry('a1', 'A', { productGaps: [emptyMaterial], mappingIssues: [missingValue('xl', 'XL')] })],
+    hb: [entry('a1', 'A', { ...unmapped, productGaps: [emptyMaterial] })],
+    n11: [entry('a1', 'A', unmapped)]
+  }), stores)
+
+  it('lists one store’s own decisions, or what is missing on the products', () => {
+    expect(gaps.total).toBe(4)
+    const hb = filterPublishGaps(gaps, 'hb')
+    expect([hb.total, hb.categories.map(row => [...row.cells.keys()]), hb.values.length, hb.products.length]).toEqual([1, [['hb']], 0, 0])
+    const products = filterPublishGaps(gaps, productsFilter)
+    expect([products.total, products.products.length, products.categories.length]).toEqual([1, 1, 0])
+    expect(filterPublishGaps(gaps, '')).toBe(gaps)
+  })
+
+  it('says which product gaps hold a store back', () => {
+    expect(productGapsHolding(gaps, 'hb').products).toHaveLength(1)
+    expect(productGapsHolding(gaps, 'n11').products).toHaveLength(0)
+  })
+})

@@ -1,5 +1,6 @@
 import { UiIcon } from '../../../../shared/components'
 import { GapSection, StoreName, type GapStore } from './GapParts'
+import { count } from './gap-texts'
 import type { FailedCheck, PublishGaps } from './gap-types'
 
 // What stands before the gaps: a store's own connection (Shopify's permissions are given again in Entegrasyonlar) and what could not
@@ -23,7 +24,7 @@ export function ConnectionGaps({ gaps, stores, busy, onRetryStore, onRetryCheck 
     </div>)}
     {gaps.checks.map(check => <div key={check.key} className="pg-row pg-blocked" role="group" aria-label={check.detail}>
       <StoreName store={storeOf(check.connectionId)} />
-      <div className="pg-name"><strong>Kontrol edilemedi</strong><small>{check.detail}</small></div>
+      <div className="pg-name"><strong>{check.categories.length ? `${check.categories.map(category => category.name).join(', ')} kontrol edilemedi` : `${count(check.productIds.length)} kayıt okunamadı`}</strong><small>{check.detail}</small></div>
       <div className="pg-actions"><button type="button" className="pg-button" disabled={busy} onClick={() => onRetryCheck(check)}>Yeniden Dene</button></div>
     </div>)}
   </GapSection>

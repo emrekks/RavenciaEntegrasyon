@@ -625,7 +625,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
 
 ## 3.13 Yayınlama ve güncelleme
 
-_Son doğrulama: 9 Aralık 2026._
+_Son doğrulama: 17 Aralık 2026._
 
 **Yayınla** (4. adım): mağaza kartları seçilir; düğme **Yayınla** (yeni kartta **Ürünü Oluştur**). Sıra: ürünü kaydeder →
 seçili mağazalara kanal fiyatı yazar → her renk kartı için yayın işi açar; zaten yayında ya da yayını sürmekte olan kart
@@ -640,6 +640,29 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   30 dk, ilk 48 saat 2 saat, sonra 6 saatte bir. Süre dolarsa `PRODUCT_APPROVAL_DEADLINE_EXPIRED` ile elle kontrole düşer
   ve zile bildirim gelir (`ProductApprovalReconciliationPolicy.cs` › `PendingRecheckDelay`).
 - Toplu: Ürünler › **Platformlara Yayınla**; tek seferde en çok 1000 kart; eksik pazaryeri fiyatı genel fiyattan doldurulur.
+
+**Toplu yayında Eksikleri Gider** (sahip, 17 Ara 2026; `PublishGapsTab.tsx` › `PublishGapsTab`): birden çok kart seçilince açılan
+pencerenin ikinci sekmesi. Eksikler ürün ürün değil **nedenine göre** ve bütün mağazalar için tek listededir; sekmedeki ve
+mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.ts` › `collectPublishGaps`). Mağaza kartındaki kırmızı
+"N Üründe Zorunlu Eksik" sekmeyi o mağazaya süzülü açar.
+
+- **Kategori Eşlemeleri**: panel kategorisi başına bir satır, eksiği olan mağaza başına bir sütun. Mağazanın kategori listesi
+  seçici ilk açıldığında okunur; yalnız etkin, en alt düzey kategoriler yoluyla listelenir.
+- **Değer Eşlemeleri**: seçili ürünlerin kullandığı, o mağaza kategorisinde karşılığı olmayan panel değerleri. Seçim, Eksik Değer
+  Eşlemeleri penceresindeki gibi şablona da yazılır ve mağazanın öteki kategorilerini doldurur. Hiç eşlenmemiş alan **Alanı
+  Eşle** ile Kategori Özellikleri penceresini bu pencerenin üstünde açar.
+- **Boş Ürün Bilgileri** ve **Varyant Görselleri**: ürünün kendi eksiği, kaç mağaza isterse istesin bir kez yazılır; **Ürünü Aç**
+  yeni sekmede açar, dönünce o ürün yeniden kontrol edilir.
+- **Bağlantı ve Kontrol**: Shopify izni gibi mağazanın kendi sorunu ve okunamayan kontroller.
+- Hiçbir şey ada göre eşlenmez ve önceden seçilmez; benzer değerler yalnız listenin başında durur.
+- **Kaydet ve Yeniden Kontrol Et** seçimleri sırayla kaydeder (önce kategoriler); reddedilen seçim nedeniyle satırında kalır,
+  ötekiler kaydedilir (`save-choices.ts` › `saveChoices`). Sonra yalnız dokunulan mağaza ve kategoriler yeniden kontrol edilir
+  (`bulk-publish-recheck.ts` › `recheckTargets`). Eşlenen kategorinin özellik listesi pazaryerinden istenir: 3 saniyede bir, en
+  çok 90 saniye beklenir (`publication-readiness-wait.ts` › `READINESS_WAIT_LIMIT_MS`) ve yeni değer eksikleri kendiliğinden eklenir.
+- Eşleme kaydı pazaryerine ürün, fiyat ya da stok **göndermez**; yalnız o kategorinin alan ve değer listelerini okuyan iş açılır
+  (`ReferenceDataService.cs` › `UpsertMappingAsync`; `ConnectionReferencePlan.cs` › `QueueForSavedCategoryMappingAsync`).
+- Eşlemeyi hesap sahibi, yönetici ve Operasyon kaydeder; öteki roller eksikleri seçicisiz görür (`elevated-role.ts` › `canSaveMappings`).
+- Kaydedilmemiş seçimler sekme değişince durur; pencere kapanırken sorulur.
 
 **Hızlı Güncelle ve Platformlarda Güncelle:**
 

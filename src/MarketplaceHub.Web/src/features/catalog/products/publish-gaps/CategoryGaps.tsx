@@ -82,7 +82,7 @@ const CategoryCellView = memo(function CategoryCellView({ cell, store, list, lis
   if (saved) return <span className="pg-settled is-mapped"><UiIcon name="check" size={14} />Kaydedildi</span>
   if (!canSave) return <span className="pg-settled">{gap.stale ? 'Eşleme güncel değil' : 'Eşlenmemiş'}</span>
   return <ValuePicker value={choice?.externalId ?? ''} valueLabel={choice?.label} options={list?.options ?? []} label={`${gap.categoryName} için ${store.name} kategorisi`} noun="kategori" fitOptions
-    placeholder={gap.stale ? 'Yeniden seçin' : 'Kategori seçin'} disabled={busy} onOpen={() => onOpen(store.id)}
+    placeholder={gap.stale ? 'Yeniden Seçin' : 'Kategori Seçin'} disabled={busy} onOpen={() => onOpen(store.id)}
     suggest={savedCategory(gap, list)} suggestTitle="Kayıtlı Eşleme"
     notice={list ? undefined : <p className="vp-none">{listState === 'missing' ? `${store.name} kategori listesi henüz alınmamış. Eşleştirmeler sayfasından kategori listesini eşitleyin.` : `${store.name} kategori listesi yükleniyor…`}</p>}
     onChange={externalId => onChoose(gap.key, externalId && list ? { externalId, label: list.options.find(option => option.value === externalId)?.short ?? externalId, snapshotId: list.snapshotId } : null)} />

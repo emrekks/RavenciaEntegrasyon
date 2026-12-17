@@ -1,21 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { BulkConnectionReadiness } from '../bulk-publish-readiness'
-import type { RecheckTarget } from '../bulk-publish-recheck'
+import type { BulkReadiness } from '../use-bulk-readiness'
 import { categoryGapsOf, recheckAfterSaves, saveChoices, waitingChoices, type GapChoice } from './save-choices'
 import type { PublishGaps } from './gap-types'
-
-type Readiness = {
-  byConnection: ReadonlyMap<string, BulkConnectionReadiness>
-  recheck: (targets: readonly RecheckTarget[], options?: { mapped?: readonly RecheckTarget[]; quiet?: boolean }) => Promise<void>
-  recheckProducts: (ids: readonly string[]) => Promise<void>
-}
 
 export type GapWork = ReturnType<typeof useGapChoices>
 
 // The choices made in "Eksikleri Gider" and what became of them. Held by the window, not by the tab, so going to Platformlar and back
 // keeps them.
-export function useGapChoices(gaps: PublishGaps, readiness: Readiness) {
+export function useGapChoices(gaps: PublishGaps, readiness: Pick<BulkReadiness, 'byConnection' | 'recheck' | 'recheckStore' | 'recheckProducts'>) {
   const client = useQueryClient()
   const [choices, setChoices] = useState<ReadonlyMap<string, GapChoice>>(new Map())
   const [refusals, setRefusals] = useState<ReadonlyMap<string, string>>(new Map())
@@ -33,7 +26,7 @@ export function useGapChoices(gaps: PublishGaps, readiness: Readiness) {
   }, [])
   const discard = useCallback(() => { setChoices(new Map()); setRefusals(new Map()); setOutcome(null) }, [])
 
-  const { byConnection, recheck, recheckProducts } = readiness
+  const { byConnection, recheck, recheckStore, recheckProducts } = readiness
   const save = useCallback(async () => {
     if (!waiting.length) return
     setOutcome(null); setRefusals(new Map())
@@ -55,17 +48,17 @@ export function useGapChoices(gaps: PublishGaps, readiness: Readiness) {
   const recheckListed = useCallback(async (listed: PublishGaps) => {
     setOutcome(null)
     const products = new Set([...listed.products.flatMap(gap => gap.models), ...listed.images.map(gap => gap.model)].flatMap(model => model.productIds))
-    for (const check of listed.checks) for (const id of check.productIds) products.add(id)
+    for (const check of listed.checks) if (!check.connectionId) for (const id of check.productIds) products.add(id)
     const targets = new Map<string, Set<string>>()
     const add = (connectionId: string, categoryIds: readonly string[]) => targets.set(connectionId, new Set([...(targets.get(connectionId) ?? []), ...categoryIds]))
     for (const gap of categoryGapsOf(listed)) add(gap.connectionId, [gap.categoryId])
     for (const gap of listed.values) add(gap.connectionId, gap.categoryIds)
     for (const gap of listed.fields) add(gap.connectionId, [gap.categoryId])
-    for (const gap of listed.connections) add(gap.connectionId, categoriesOn(byConnection, gap.connectionId))
+    for (const check of listed.checks) if (check.connectionId) add(check.connectionId, check.categories.map(category => category.id))
     if (products.size) await recheckProducts([...products])
     if (targets.size) await recheck([...targets].map(([connectionId, categoryIds]) => ({ connectionId, categoryIds: [...categoryIds] })))
-  }, [byConnection, recheck, recheckProducts])
-  const recheckStore = useCallback((connectionId: string) => recheck([{ connectionId, categoryIds: categoriesOn(byConnection, connectionId) }]), [byConnection, recheck])
+    for (const { connectionId } of listed.connections) await recheckStore(connectionId)
+  }, [recheck, recheckProducts, recheckStore])
 
   // A product opened in its own tab is read again when the user comes back to this one.
   const opened = useRef(new Set<string>())
@@ -81,9 +74,5 @@ export function useGapChoices(gaps: PublishGaps, readiness: Readiness) {
     return () => document.removeEventListener('visibilitychange', back)
   }, [recheckProducts])
 
-  return { choices, refusals, saved, progress, outcome, count: waiting.length, choose, discard, save, recheckListed, recheckStore, productOpened }
-}
-
-function categoriesOn(byConnection: ReadonlyMap<string, BulkConnectionReadiness>, connectionId: string) {
-  return [...new Set((byConnection.get(connectionId)?.entries ?? []).flatMap(entry => entry.skipped ? [] : [entry.categoryId ?? '']))]
+  return { choices, refusals, saved, progress, outcome, count: waiting.length, choose, discard, save, recheckListed, productOpened }
 }

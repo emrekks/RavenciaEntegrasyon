@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { focusOnMount } from '../../../shared/focus'
 import { matchingKey } from '../../../shared/value-matching'
@@ -73,7 +73,7 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'Se
   const matches = useMemo(() => folded ? rankPickerMatches(options, folded) : first.length ? options.filter(option => !first.includes(option)) : options, [first, folded, options])
   const shown = open ? [...first, ...matches.slice(0, shownLimit)] : none
 
-  function place() {
+  const place = useEffectEvent(() => {
     const rect = trigger.current?.getBoundingClientRect()
     if (!rect) return
     // The list opens where it fits whole (up to 360 px); otherwise toward the larger space, cut to that space so its
@@ -85,14 +85,15 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'Se
     const width = fitOptions ? Math.min(Math.max(rect.width, optionsWidth(options)), window.innerWidth - 24) : Math.max(rect.width, 280)
     const left = fitOptions ? Math.max(12, Math.min(rect.left, window.innerWidth - 12 - width)) : rect.left
     setBox({ left, top: up ? rect.top - 4 : rect.bottom + 4, width, up, maxHeight })
-  }
+  })
   useLayoutEffect(() => { if (open) place() }, [open, options])
   useEffect(() => {
     if (!open) return
     const scrolled = (event: Event) => { if (!menu.current?.contains(event.target as Node)) setOpen(false) }
+    const resized = () => place()
     window.addEventListener('scroll', scrolled, true)
-    window.addEventListener('resize', place)
-    return () => { window.removeEventListener('scroll', scrolled, true); window.removeEventListener('resize', place) }
+    window.addEventListener('resize', resized)
+    return () => { window.removeEventListener('scroll', scrolled, true); window.removeEventListener('resize', resized) }
   }, [open])
   // Escape closes only the list (the hook catches it first), so the mapping window around it stays open.
   useDismissable(open, [trigger, menu], () => setOpen(false), { triggerRef: trigger })

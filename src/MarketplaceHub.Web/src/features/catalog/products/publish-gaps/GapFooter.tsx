@@ -17,14 +17,20 @@ export function GapFooter({ work, ready, canSave, busy, checking, allReady, onRe
   const { progress, outcome } = work
   const unsaved = work.count > 0
   const readyText = ready.records ? `${count(ready.ready)} / ${count(ready.records)} kayıt yayına hazır` : 'Yayın bekleyen kayıt yok'
+  const saved = outcome && [outcome.saved && `${count(outcome.saved)} seçim kaydedildi`, outcome.refused && `${count(outcome.refused)} seçim kaydedilemedi; nedeni satırında`].filter(Boolean).join(', ')
   const status = progress ? `Kaydediliyor: ${count(progress.done)} / ${count(progress.total)}`
     : busy ? 'Yeniden kontrol ediliyor…'
-      : outcome ? `${outcome.saved ? `${count(outcome.saved)} seçim kaydedildi` : ''}${outcome.saved && outcome.refused ? ', ' : ''}${outcome.refused ? `${count(outcome.refused)} seçim kaydedilemedi; nedeni satırında` : ''}.`
+      : saved ? `${saved}.`
         : canSave ? '' : 'Eşlemeleri yalnız sahip, yönetici ve operasyon rolleri kaydedebilir.'
-  return <div className="publish-selection-footer pg-footer">
-    <div><strong title={checking ? undefined : 'Seçili mağazaların hiçbirinde eksiği olmayan kayıtlar; bağlantısı kapalı mağaza sayılmaz.'}>{checking ? 'Kontrol ediliyor…' : unsaved ? `${count(work.count)} seçim kaydedilmedi · ${readyText}` : readyText}</strong>{status && <small role="status">{status}</small>}</div>
+  const line = checking ? 'Kontrol ediliyor…' : unsaved ? `${count(work.count)} seçim kaydedilmedi · ${readyText}` : readyText
+  return <footer className="bulk-publish-foot">
+    <div>
+      <strong title={checking ? undefined : 'Seçili mağazaların hiçbirinde eksiği olmayan kayıtlar; bağlantısı kapalı mağaza sayılmaz.'}>{line}</strong>
+      {status && <small role="status">{status}</small>}
+    </div>
     <button type="button" className="secondary" disabled={Boolean(progress)} onClick={unsaved ? work.discard : onClose}>{unsaved ? 'Vazgeç' : 'Kapat'}</button>
     {allReady ? <button type="button" onClick={onBack}>Platformlara Dön</button>
-      : <button type="button" disabled={busy || checking} aria-busy={busy || undefined} onClick={unsaved ? () => void work.save() : onRecheck}>{progress ? 'Kaydediliyor…' : unsaved ? 'Kaydet ve Yeniden Kontrol Et' : 'Yeniden Kontrol Et'}</button>}
-  </div>
+      : <button type="button" disabled={busy || checking} aria-busy={busy || undefined}
+        onClick={unsaved ? () => void work.save() : onRecheck}>{progress ? 'Kaydediliyor…' : unsaved ? 'Kaydet ve Yeniden Kontrol Et' : 'Yeniden Kontrol Et'}</button>}
+  </footer>
 }

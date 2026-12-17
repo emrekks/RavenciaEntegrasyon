@@ -27,7 +27,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { attributeListFetchingText, isAttributeListFetching } from '../publication-readiness-wait'
 import { publicationReadinessFailureDetail } from '../publication-readiness-error'
 import type { PublicationProductGap } from '../product-editor/publication-product-gaps'
-import { productFamilyKey } from './product-family-key'
+import { modelCodeOf, productFamilyKey } from './product-family-key'
 
 // The bulk publish popup runs the editor's publish checks on every selected record, a few at a time, so a card says
 // what the editor's card would say for each product: the same gaps, the same value mappings to complete.
@@ -115,7 +115,7 @@ export function readRequirements(client: QueryClient, categoryId: string) {
 
 const modelOf = (record: Product | null, id: string) => ({
   key: productFamilyKey(record ?? undefined, id),
-  code: record?.modelCode?.trim() || record?.variants.map(variant => variant.modelCode?.trim()).find(Boolean) || record?.title || 'Ürün kartı'
+  code: record ? modelCodeOf(record) : 'Ürün kartı'
 })
 
 export async function buildCheckedRecord(client: QueryClient, product: Product): Promise<CheckedRecord> {
@@ -237,6 +237,11 @@ export function summarizeConnectionReadiness(entries: BulkProductReadiness[]): B
   const blocked = entries.filter(entry => !entry.skipped && entry.issues.length > 0)
   const skippedCount = entries.filter(entry => entry.skipped).length
   return { entries, blocked, readyCount: entries.length - blocked.length - skippedCount, skippedCount }
+}
+
+// Every record that is not already out there has required gaps: nothing would go, so the card cannot be selected.
+export function allRecordsBlocked(readiness: BulkConnectionReadiness | null | undefined) {
+  return Boolean(readiness && readiness.blocked.length > 0 && readiness.readyCount === 0)
 }
 
 // Runs `task` over `items`, at most `limit` at once.

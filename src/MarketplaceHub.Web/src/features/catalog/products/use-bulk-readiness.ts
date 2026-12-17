@@ -3,8 +3,15 @@ import { useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { READINESS_WAIT_LIMIT_MS, READINESS_WAIT_POLL_MS } from '../publication-readiness-wait'
 import type { Product } from '../shared'
-import { bulkReadinessConcurrency, checkProductReadiness, runLimited, summarizeConnectionReadiness, type BulkProductReadiness, type CheckedRecord, type Connection, type ReadinessRun } from './bulk-publish-readiness'
-import { recheckPlace, recheckTargets, type ReadinessResults, type RecheckTarget } from './bulk-publish-recheck'
+import { bulkReadinessConcurrency, checkProductReadiness, runLimited, summarizeConnectionReadiness, type BulkConnectionReadiness, type BulkProductReadiness, type CheckedRecord, type Connection, type ReadinessRun } from './bulk-publish-readiness'
+import type { ReadinessResults, RecheckTarget } from './bulk-publish-recheck'
+
+export type BulkReadiness = ReturnType<typeof useBulkPublicationReadiness>
+const recheckPlace = (connectionId: string, categoryId: string) => `${connectionId}:${categoryId}`
+
+// `places`: how often each store and category was asked about, so a later answer wins over one still running.
+type Work = { results: ReadinessResults; records: Map<string, CheckedRecord>; places: Map<string, number> }
+const newWork = (): Work => ({ results: new Map(), records: new Map(), places: new Map() })
 
 // Results of a run reach the screen at most this often: a selection of 1000 records otherwise draws the window 1000 times.
 const drawEveryMs = 120
@@ -15,8 +22,8 @@ export function useBulkPublicationReadiness(productIds: string[], connections: C
   const client = useQueryClient()
   const [results, setResults] = useState<ReadinessResults>(new Map())
   const [rechecking, setRechecking] = useState<ReadonlySet<string>>(new Set())
-  // What the runs work on; `results` is the copy on screen.
-  const work = useRef<{ results: ReadinessResults; records: Map<string, CheckedRecord>; turn: number; places: Map<string, number> }>({ results: new Map(), records: new Map(), turn: 0, places: new Map() })
+  // What the runs work on; `results` is the copy on screen. Another selection, or the window's end, gives it a new one, which stops them.
+  const work = useRef(newWork())
   // A category mapped in the last 90 s: its lists may still be on their way, so they are waited for instead of called a failure.
   const waits = useRef(new Map<string, number>())
   const listById = useRef(new Map<string, Product>())
@@ -28,7 +35,7 @@ export function useBulkPublicationReadiness(productIds: string[], connections: C
   useEffect(() => {
     let stopped = false
     let timer = 0
-    const state = { results: new Map() as ReadinessResults, records: new Map<string, CheckedRecord>(), turn: work.current.turn + 1, places: new Map<string, number>() }
+    const state = newWork()
     work.current = state
     setResults(new Map())
     setRechecking(new Set())
@@ -41,7 +48,7 @@ export function useBulkPublicationReadiness(productIds: string[], connections: C
       if (state.results.size === productIds.length || Date.now() - drawn >= drawEveryMs) { window.clearTimeout(timer); draw() }
       else if (!timer) timer = window.setTimeout(draw, drawEveryMs)
     }, () => stopped)
-    return () => { stopped = true; window.clearTimeout(timer) }
+    return () => { stopped = true; window.clearTimeout(timer); work.current = newWork() }
     // The selection and the connections are the inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, productKey, connectionKey])
@@ -64,9 +71,10 @@ export function useBulkPublicationReadiness(productIds: string[], connections: C
     for (const target of targets) for (const categoryId of target.categoryIds) takeTurn(recheckPlace(target.connectionId, categoryId))
     if (!options.quiet) setRechecking(current => new Set([...current, ...stores]))
     try {
+      const { recheckTargets } = await import('./bulk-publish-recheck')
       await recheckTargets({
         client, records: state.records, results: state.results, connections, targets, run: newRun(), stopped,
-        apply: (place, connectionId, entries) => { if ((state.places.get(place) ?? 0) === (turns.get(place) ?? 0)) apply(entries.map(entry => [connectionId, entry] as const)) }
+        apply: (place, connectionId, entries) => { if (!turns.has(place) || state.places.get(place) === turns.get(place)) apply(entries.map(entry => [connectionId, entry] as const)) }
       })
     } finally {
       if (!options.quiet && !stopped()) setRechecking(current => new Set([...current].filter(id => !stores.includes(id))))
@@ -115,5 +123,9 @@ export function useBulkPublicationReadiness(productIds: string[], connections: C
     return () => window.clearTimeout(timer)
   }, [recheck, waiting])
 
-  return { checked: results.size, total: productIds.length, done, byConnection, rechecking, recheck, recheckProducts }
+  // Every category of one store: its permissions were given again, or a window over this one mapped something there.
+  const recheckStore = useCallback((connectionId: string) => recheck([{ connectionId, categoryIds: categoriesOn(byConnection.get(connectionId)) }]), [byConnection, recheck])
+  return { checked: results.size, total: productIds.length, done, byConnection, rechecking, recheck, recheckStore, recheckProducts }
 }
+
+const categoriesOn = (readiness: BulkConnectionReadiness | undefined) => [...new Set((readiness?.entries ?? []).flatMap(entry => entry.skipped ? [] : [entry.categoryId ?? '']))]

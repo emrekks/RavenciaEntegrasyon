@@ -6,7 +6,7 @@ import { buildCheckedRecord, bulkReadinessConcurrency, checkRecordOnConnection, 
 // What a save or a "Yeniden Dene" asks to be checked again: a store, and the panel categories on it.
 export type RecheckTarget = { connectionId: string; categoryIds: readonly string[] }
 export type ReadinessResults = Map<string, Map<string, BulkProductReadiness>>
-export const recheckPlace = (connectionId: string, categoryId: string) => `${connectionId}:${categoryId}`
+const recheckPlace = (connectionId: string, categoryId: string) => `${connectionId}:${categoryId}`
 
 const sameRequirements = (left: CheckedRecord['requirements'], right: CheckedRecord['requirements']) => JSON.stringify(left) === JSON.stringify(right)
 

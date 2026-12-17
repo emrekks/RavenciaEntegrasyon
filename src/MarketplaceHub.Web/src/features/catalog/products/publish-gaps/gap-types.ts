@@ -40,7 +40,7 @@ export type VariantImageGap = {
 // The store itself (a Shopify permission), not a product, is in the way.
 export type ConnectionGap = { kind: 'connection'; key: string; connectionId: string; title: string; detail: string }
 // What could not be read; nothing is known about the gaps behind it until it is. No store: the panel's own data.
-export type FailedCheck = { kind: 'check'; key: string; connectionId: string | null; detail: string; productIds: string[] }
+export type FailedCheck = { kind: 'check'; key: string; connectionId: string | null; detail: string; productIds: string[]; categories: Array<{ id: string; name: string }> }
 // A category mapped a moment ago whose fields the store is still being asked for: not a gap, its values may follow.
 export type WaitingCategory = { key: string; connectionId: string; categoryId: string; categoryName: string }
 
@@ -61,3 +61,6 @@ export type PublishGaps = {
   byStore: Map<string, number>
   productTotal: number
 }
+
+// What the tab tells the window: the number of decisions, the choices not saved yet, and whether a save is running.
+export type GapSummary = { total: number; unsaved: number; saving: boolean }

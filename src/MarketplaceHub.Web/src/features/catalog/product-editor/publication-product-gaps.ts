@@ -14,3 +14,4 @@ export type PublicationProductGap = {
 }
 
 export const attributeGapField = (attributeId: string) => `attribute:${attributeId}`
+export const gapAttributeId = (field: string) => field.startsWith('attribute:') ? field.slice('attribute:'.length) : undefined

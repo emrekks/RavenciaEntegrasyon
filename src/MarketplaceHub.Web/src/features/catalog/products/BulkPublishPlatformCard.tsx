@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { UiIcon } from '../../../shared/components'
 import { platformLogoClass, platformLogoSource } from '../../../shared/platform-logos'
 import type { MarketplaceConnection } from '../shared'
-import type { BulkConnectionReadiness } from './bulk-publish-readiness'
+import { allRecordsBlocked, type BulkConnectionReadiness } from './bulk-publish-readiness'
 import { bulkPublishPlatformName, type BulkPublishModelTooltip, type BulkPublishStatusSummary } from './bulk-publish-status'
 import { MissingValueMappingDialog } from '../MissingValueMappingDialog'
 import { PublishIssueBadge } from '../PublishIssueBadge'
@@ -18,11 +18,6 @@ export function bulkPublishCardState(summary: BulkPublishStatusSummary | null): 
   if (summary.tone === 'danger') return 'error'
   if (summary.tone === 'info' || summary.tone === 'warning') return 'working'
   return 'unpublished'
-}
-
-// Every record that is not already out there has required gaps: nothing would go, so the card cannot be selected.
-export function allRecordsBlocked(readiness: BulkConnectionReadiness | null | undefined) {
-  return Boolean(readiness && readiness.blocked.length > 0 && readiness.readyCount === 0)
 }
 
 // The value mappings the store's records lack, one group per marketplace category (the fix window maps one category's
@@ -94,10 +89,10 @@ export function BulkPublishPlatformCard({ connection, summary, modelTip, readine
     `${format(readiness?.readyCount ?? 0)} hazır`, `${format(blocked.length)} eksik`, ...(readiness?.skippedCount ? [`${format(readiness.skippedCount)} zaten yayında`] : [])
   ].join(' · ') : null
   const detail = readinessDetail ?? summary?.detail
-  const gapLabel = `${format(blocked.length)}/${format(checkedCount)} üründe zorunlu eksik`
+  const gapLabel = `${format(blocked.length)}/${format(checkedCount)} Üründe Zorunlu Eksik`
   const settledStatus = blocked.length
-    ? <button type="button" className="publish-platform-status status-danger publish-gap-pill" aria-label={`${gapLabel}. ${storeName} eksiklerini gider`} disabled={locked} onClick={onShowGaps}>
-      <i aria-hidden="true" />{gapLabel}<UiIcon name="chevronRight" size={12} />
+    ? <button type="button" className="publish-gap-pill" aria-label={`${gapLabel}. ${storeName} eksiklerini gider`} disabled={locked} onClick={onShowGaps}>
+      <i aria-hidden="true" /><span>{gapLabel}</span><UiIcon name="chevronRight" size={12} />
     </button>
     : summary ? <BulkPublishStatusPill summary={summary} modelTip={modelTip} platformName={storeName} tipId={`${statusId}-models`} /> : '—'
   // A warning opens its value mappings, or the attribute mappings page.

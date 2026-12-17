@@ -13,8 +13,9 @@ export function BulkPublishTabs({ value, gapCount, onChange }: { value: BulkPubl
     onChange(next)
     event.currentTarget.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`)?.focus()
   }
-  const tab = (name: BulkPublishTab, label: string) => <button type="button" role="tab" id={`bulk-publish-tab-${name}`} data-tab={name} aria-selected={value === name} aria-controls="bulk-publish-panel" tabIndex={value === name ? 0 : -1} onClick={() => onChange(name)}>
-    {label}{name === 'gaps' && gapCount !== null && gapCount > 0 && <span>{gapCount.toLocaleString('tr-TR')}</span>}
+  const tab = (name: BulkPublishTab, label: string) => <button type="button" role="tab" id={`bulk-publish-tab-${name}`} data-tab={name} aria-selected={value === name}
+    aria-controls="bulk-publish-panel" tabIndex={value === name ? 0 : -1} onClick={() => onChange(name)}>
+    <span>{label}{name === 'gaps' && gapCount !== null && gapCount > 0 && <b>{gapCount.toLocaleString('tr-TR')}</b>}</span>
   </button>
   // The tabs inside take focus (roving tabindex); the list only listens for their arrow keys.
   // eslint-disable-next-line jsx-a11y/interactive-supports-focus

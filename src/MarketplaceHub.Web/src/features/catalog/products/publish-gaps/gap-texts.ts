@@ -1,4 +1,4 @@
-import type { GapModel, VariantImageGap } from './gap-types'
+import type { VariantImageGap } from './gap-types'
 
 export const count = (value: number) => value.toLocaleString('tr-TR')
 
@@ -12,10 +12,4 @@ export function ofThem(value: number) {
 
 export function imageGapText(gap: Pick<VariantImageGap, 'variantCount' | 'missingCount'>) {
   return gap.variantCount && gap.missingCount ? `${count(gap.variantCount)} varyantın ${ofThem(gap.missingCount)} görsel yok` : 'Ürün görseli yok'
-}
-
-// "5 model seçili: MZ057, MZ067": the codes in the selection's order, each once.
-export function modelCodesText(models: readonly Pick<GapModel, 'key' | 'code'>[]) {
-  const codes = [...new Map(models.map(model => [model.key, model.code])).values()]
-  return codes.length ? `${count(codes.length)} model seçili: ${codes.join(', ')}` : ''
 }

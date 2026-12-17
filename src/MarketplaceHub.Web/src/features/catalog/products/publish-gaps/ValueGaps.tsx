@@ -11,8 +11,8 @@ import type { FieldMappingGap, PublishGaps, ValueGap } from './gap-types'
 import type { GapWork } from './use-gap-choices'
 
 type ValueList = { snapshotId: string; options: PickerOption[] }
-const toList = (answer: ApiAnswer<'getReferenceDataCategoriesByCategoryIdAttributesByAttributeIdValues'>): ValueList =>
-  ({ snapshotId: answer.snapshotId, options: pickerOptions(answer.items.filter(item => item.isActive)) })
+type ValueListAnswer = ApiAnswer<'getReferenceDataCategoriesByCategoryIdAttributesByAttributeIdValues'>
+const toList = (answer: ValueListAnswer): ValueList => ({ snapshotId: answer.snapshotId, options: pickerOptions(answer.items.filter(item => item.isActive)) })
 
 const groupKey = (gap: ValueGap) => `${gap.connectionId}:${gap.categoryScope}:${gap.externalAttributeId}`
 
@@ -39,7 +39,9 @@ export function ValueGaps({ gaps, stores, work, canSave, busy, onMapField }: {
         {canSave && <button type="button" className="pg-button" disabled={busy} onClick={() => onMapField(gap)}>Alanı Eşle</button>}
       </div>
     })}
-    {gaps.waiting.map(item => <p key={item.key} className="pg-waiting" role="status"><UiIcon name="loader" size={14} />{storeOf(item.connectionId)?.name} {item.categoryName} kategorisinin özellikleri alınıyor… Renk, beden gibi eksikler varsa buraya eklenecek.</p>)}
+    {gaps.waiting.map(item => <p key={item.key} className="pg-waiting" role="status">
+      <UiIcon name="loader" size={14} />{storeOf(item.connectionId)?.name} {item.categoryName} kategorisinin özellikleri alınıyor… Renk, beden gibi eksikler varsa buraya eklenecek.
+    </p>)}
   </GapSection>
 }
 
@@ -53,7 +55,9 @@ function ValueGroup({ values, store, work, canSave, busy }: { values: ValueGap[]
   const { connectionId, categoryScope, externalAttributeId, fieldName, categoryName } = values[0]
   const list = useQuery({
     queryKey: queryKeys.referenceAttributeValues(connectionId, `${categoryScope}/${externalAttributeId}`),
-    queryFn: ({ signal }) => hubApi<ApiAnswer<'getReferenceDataCategoriesByCategoryIdAttributesByAttributeIdValues'>>(`/reference-data/categories/${encodeURIComponent(categoryScope)}/attributes/${encodeURIComponent(externalAttributeId)}/values?connectionId=${encodeURIComponent(connectionId)}`, { signal }),
+    queryFn: ({ signal }) => hubApi<ValueListAnswer>(
+      `/reference-data/categories/${encodeURIComponent(categoryScope)}/attributes/${encodeURIComponent(externalAttributeId)}/values?connectionId=${encodeURIComponent(connectionId)}`, { signal }
+    ),
     enabled: opened,
     staleTime: 60_000,
     retry: false,
@@ -63,35 +67,47 @@ function ValueGroup({ values, store, work, canSave, busy }: { values: ValueGap[]
   const { isError, refetch } = list
   const open = useCallback(() => { setOpened(true); if (isError) void refetch() }, [isError, refetch])
   return <div className="pg-group" role="group" aria-label={`${store?.name} ${categoryName} ${fieldName}`}>
-    {values.map((gap, index) => <div key={gap.key} className={`pg-row pg-value${index ? ' is-next' : ''}`}>
-      {index === 0 && <FieldName name={fieldName} store={store} category={categoryName} />}
-      <span className="pg-local">{gap.valueLabel || 'Seçili değer'}</span>
-      <ValueCell gap={gap} store={store} list={list.data} listState={isError && !list.isFetching ? 'missing' : 'loading'} choice={work.choices.get(gap.key)} saved={work.saved.has(gap.key)} canSave={canSave} busy={busy} onOpen={open} onChoose={work.choose} />
-      {work.refusals.has(gap.key) && <GapNote tone="error">{work.refusals.get(gap.key)}</GapNote>}
-    </div>)}
+    {values.map((gap, index) => <ValueRow key={gap.key} gap={gap} first={index === 0} store={store} list={list.data} listState={isError && !list.isFetching ? 'missing' : 'loading'}
+      choice={work.choices.get(gap.key)} saved={work.saved.has(gap.key)} refusal={work.refusals.get(gap.key)} canSave={canSave} busy={busy} onOpen={open} onChoose={work.choose} />)}
   </div>
 }
 
-const ValueCell = memo(function ValueCell({ gap, store, list, listState, choice, saved, canSave, busy, onOpen, onChoose }: {
+type ValueRowProps = {
   gap: ValueGap
+  first: boolean
   store: GapStore | undefined
   list: ValueList | undefined
   listState: 'loading' | 'missing'
   choice: ReturnType<GapWork['choices']['get']>
   saved: boolean
+  refusal: string | undefined
   canSave: boolean
   busy: boolean
   onOpen: () => void
   onChoose: GapWork['choose']
-}) {
+}
+
+// A big selection has hundreds of rows: a choice draws its own row again, not the others.
+const ValueRow = memo(function ValueRow(props: ValueRowProps) {
+  const { gap, first, store, refusal } = props
+  return <div className={`pg-row pg-value${first ? '' : ' is-next'}`}>
+    {first && <FieldName name={gap.fieldName} store={store} category={gap.categoryName} />}
+    <span className="pg-local">{gap.valueLabel || 'Seçili değer'}</span>
+    <ValueCell {...props} />
+    {refusal && <GapNote tone="error">{refusal}</GapNote>}
+  </div>
+})
+
+function ValueCell({ gap, store, list, listState, choice, saved, canSave, busy, onOpen, onChoose }: ValueRowProps) {
   if (saved) return <span className="pg-settled is-mapped"><UiIcon name="check" size={14} />Kaydedildi</span>
   if (!canSave) return <span className="pg-settled">{gap.stale ? 'Eşleme güncel değil' : 'Eşlenmemiş'}</span>
   return <ValuePicker value={choice?.externalId ?? ''} valueLabel={choice?.label} options={list?.options ?? []} label={`${gap.valueLabel} için ${store?.name} ${gap.fieldName} değeri`} fitOptions
-    placeholder={gap.stale ? 'Yeniden seçin' : `${store?.name} değeri seçin`} disabled={busy} onOpen={onOpen}
+    placeholder={gap.stale ? 'Yeniden Seçin' : `${store?.name} Değeri Seçin`} disabled={busy} onOpen={onOpen}
     suggest={() => likelyValues(gap.valueLabel, list)}
-    notice={list ? undefined : <p className="vp-none">{listState === 'missing' ? `${store?.name} değer listesi henüz alınmamış. Biraz sonra yeniden açın ya da Eşleştirmeler sayfasından bu özelliğin değerlerini eşitleyin.` : `${store?.name} değer listesi yükleniyor…`}</p>}
+    notice={list ? undefined : <p className="vp-none">{listState === 'loading' ? `${store?.name} değer listesi yükleniyor…`
+      : `${store?.name} değer listesi henüz alınmamış. Biraz sonra yeniden açın ya da Eşleştirmeler sayfasından bu özelliğin değerlerini eşitleyin.`}</p>}
     onChange={externalId => onChoose(gap.key, externalId && list ? { externalId, label: list.options.find(option => option.value === externalId)?.label ?? externalId, snapshotId: list.snapshotId } : null)} />
-})
+}
 
 // The closest values first, as "Eksik Değer Eşlemeleri" offers them; the user still picks.
 function likelyValues(label: string, list: ValueList | undefined) {
