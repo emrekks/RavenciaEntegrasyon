@@ -92,8 +92,18 @@
     {
       "Step": "5. the-commit-had-happened",
       "JobType": "INVOICE_SUBMIT",
-      "Result": null,
-      "Thrown": "DbUpdateException",
+      "Result": {
+        "Kind": "Succeeded",
+        "ErrorCode": null,
+        "ErrorSummary": null,
+        "RetryAfter": null,
+        "RemoteRequestId": null,
+        "RefundAttempt": false,
+        "BackOffConnection": false,
+        "Succeeded": true,
+        "Continues": false
+      },
+      "Thrown": null,
       "Events": [
         "invoices.QueryDelivery token=job connection=connection key=invoice-precheck:invoice-n4:package-n4 correlation=isu-the-commit-had-happened op=Automatic deadline=T+00:02:40 stageProbe=False {\"ExternalReference\":\"PKG-n4\",\"OrderNumber\":\"n4\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
         "save token=job no-transaction: Added IntegrationOutboxEvent x1, Modified ShipmentPackage(MarketplaceInvoiceObservedAt,MarketplaceInvoiceRawStatus,MarketplaceInvoiceStatus,UpdatedAt,Version) x1",
@@ -102,12 +112,9 @@
         "provider.Submit payload {\"Id\":\"invoice-n4\",\"InvoiceUuid\":\"uuid-n4\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayableTotal\":120.0000,\"Note\":\"golden\",\"IncludeInternetSalesInfo\":false,\"TargetAlias\":null,\"IssuedAt\":\"2030-01-01T09:00:43+00:00\",\"MarketplacePlatformCode\":\"TRENDYOL\",\"MarketplaceDisplayName\":\"TRENDYOL\",\"MarketplaceExternalStoreId\":\"store-golden\",\"MarketplaceEnvironment\":\"PRODUCTION\",\"Order\":{\"OrderNumber\":\"n4\",\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"CustomerSnapshotJson\":\"{\\u0022customerFirstName\\u0022:\\u0022Golden\\u0022,\\u0022customerLastName\\u0022:\\u0022Buyer\\u0022,\\u0022micro\\u0022:false}\",\"InvoiceAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130stanbul\\u0022,\\u0022address1\\u0022:\\u0022\\u00D6rnek Cad. No:1\\u0022}\",\"ShipmentAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130zmir\\u0022}\"},\"Package\":{\"ExternalPackageId\":\"PKG-n4\",\"CargoProviderExternalId\":\"YKMP\",\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\"},\"Lines\":[{\"LineSequence\":1,\"DescriptionSnapshot\":\"\\u00C7izgili Ti\\u015F\\u00F6rt\",\"SkuSnapshot\":\"SKU-n4\",\"UnitSnapshot\":\"ADET\",\"Quantity\":2.0000,\"UnitPrice\":50.0000,\"DiscountAmount\":0.0000,\"VatRate\":20.0000,\"VatAmount\":20.0000,\"LineTotal\":120.0000}]}",
         "save token=none no-transaction: Added IntegrationJob x1, Added IntegrationOutboxEvent x1, Modified Invoice(EttnUuid,ExternalReference,InvoiceNumber,Status,UpdatedAt,Version) x1, Modified InvoiceSubmissionAttempt(CompletedAt,Outcome,RemoteRequestId) x1",
         "the commit happened, its answer was lost",
-        "save token=none no-transaction: Added IntegrationOutboxEvent x1, Modified InvoiceSubmissionAttempt(CompletedAt,Outcome,RemoteRequestId) x1",
-        "save token=none no-transaction: Added IntegrationOutboxEvent x1, Modified InvoiceSubmissionAttempt(CompletedAt,Outcome,RemoteRequestId) x1",
-        "save token=none no-transaction: Added IntegrationOutboxEvent x1, Modified InvoiceSubmissionAttempt(CompletedAt,Outcome,RemoteRequestId) x1",
-        "save token=none no-transaction: Added IntegrationOutboxEvent x1, Modified InvoiceSubmissionAttempt(CompletedAt,Outcome,RemoteRequestId) x1"
+        "save token=none no-transaction: Modified InvoiceSubmissionAttempt(CompletedAt,Outcome,RemoteRequestId) x1"
       ],
-      "ClockReads": 9
+      "ClockReads": 10
     },
     {
       "Step": "6. the-next-run-finds-it-issued",

@@ -4,6 +4,7 @@
 // ticked and locked, with "Otomatik eklenir (sonda)", and no click or Görselleri Kaldır changes it.
 import { useEffect, useState } from 'react'
 import { UiIcon } from '../../../shared/components'
+import { thumbnailImage } from '../../../shared/product-thumbnail'
 import { isSizeChartRef } from './size-chart-order'
 
 export type ProductMediaOption = { value: string; label: string; url?: string; file?: File }
@@ -55,23 +56,35 @@ export function variantMediaHint(outgoing: { refs: readonly string[]; assigned: 
   return { count: refs.length, hint }
 }
 
+// The window's frames are about 117 px wide on a desktop and 148 px on a phone: a small copy (thumbnailImage) is asked for, never the original (1200 x 1800, over 1 MB each).
+export const MEDIA_OPTION_FRAME_WIDTH = 148
+export const MEDIA_OPTION_SIZES = '(max-width: 760px) 148px, 117px'
+
 export function MediaOptionThumb({ option, selected, automatic = false, onClick }: { option: ProductMediaOption; selected: boolean; automatic?: boolean; onClick: () => void }) {
   const [src, setSrc] = useState(option.url ?? '')
-  const [failed, setFailed] = useState(false)
+  // 0: the small copy (own photos and Trendyol's CDN), 1: the original, then the icon. A picked file keeps its object URL.
+  const [stage, setStage] = useState(0)
   useEffect(() => {
     if (!option.file) return
     const objectUrl = URL.createObjectURL(option.file)
     setSrc(objectUrl)
-    setFailed(false)
+    setStage(0)
     return () => URL.revokeObjectURL(objectUrl)
   }, [option.file])
+  useEffect(() => { if (!option.file) { setSrc(option.url ?? ''); setStage(0) } }, [option.file, option.url])
+  const small = src && !option.file ? thumbnailImage(src, MEDIA_OPTION_FRAME_WIDTH) : null
+  const sources = [...new Set(small ? [small.src, src] : src ? [src] : [])]
+  const shown = sources[stage] ?? null
+  const srcSet = small && shown === small.src ? small.srcSet : undefined
   const ticked = automatic || selected
   const label = automatic ? `${option.label} · Beden Tablosu` : option.label
   return <button type="button" className={`variant-media-option ${ticked ? 'selected' : ''}${automatic ? ' is-automatic' : ''}`}
     aria-label={automatic ? `${label}: ${SIZE_CHART_AUTOMATIC_NOTE}` : `${option.label}${selected ? ' seçimini kaldır' : ''}`}
     aria-pressed={ticked} aria-disabled={automatic || undefined} title={automatic ? SIZE_CHART_AUTOMATIC_HINT : undefined}
     onClick={automatic ? undefined : onClick}>
-    <span className="variant-media-option-image">{src && !failed ? <img src={src} alt="" onError={() => setFailed(true)} /> : <VariantImageIcon />}
+    <span className="variant-media-option-image">{shown
+      ? <img key={shown} src={shown} srcSet={srcSet} sizes={srcSet ? MEDIA_OPTION_SIZES : undefined} alt="" loading="lazy" decoding="async" onError={() => setStage(value => value + 1)} />
+      : <VariantImageIcon />}
       {automatic && <span className="variant-media-option-note" title={SIZE_CHART_AUTOMATIC_NOTE}>Otomatik</span>}</span>
     <span className="variant-media-option-label" title={label}>{automatic ? 'Beden Tablosu' : label}</span>
     <i aria-hidden="true">{ticked ? <UiIcon name="check" /> : null}</i>

@@ -90,7 +90,7 @@ gerekirse yukarıdaki `rollback.sh` de olur; veritabanı değişikliği yoktur.
 | `ReferenceReads:Spread` (+ `WindowStartHour` 6, `WindowHours` 4) | Her bağlantının günlük referans okuması 06:00–10:00 İstanbul içinde kendi sabit dakikasında | Öğleden sonra günlük penceresi (14:00–17:00) |
 | `StartupSpread:Enabled` (+ `Seconds` 180) | Worker açılışında vadesi gelmiş arka plan okumaları 3 dk'ya yayılır | Hepsi aynı anda |
 | `HoldPollsWhileFailing:Enabled` | Zamanlanmış bir okuma pazaryeri kesintisiyle tekrar beklerken o bağlantıya yeni arka plan okuması açılmaz | Açılır (eski davranış) |
-| `JobFailureAlerts:Enabled` | Ölü / incelemedeki / bir gündür engelli iş zile düşer (günde en çok 30 + bir özet) | Uyarı yazılmaz |
+| `JobFailureAlerts:Enabled` | Ölü / incelemedeki / bir gündür engelli iş zile düşer (günde en çok 30 + bir özet; fatura kesimi ve fatura durumu işleri bundan ayrı en çok 10 + bir özet) | Uyarı yazılmaz |
 
 Kontrol: `.local-docs/kuyruk-faz1a-verify.sql` (salt okunur, `prod-sql` ile) önce/sonra sayıları verir.
 

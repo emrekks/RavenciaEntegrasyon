@@ -153,7 +153,7 @@
         "provider.Submit token=job connection=provider-connection key=golden:p6 correlation=isu-to-the-same-result op=Manual deadline=T+00:03:01 stageProbe=False {\"InvoiceId\":\"invoice-p6\",\"LocalReferenceId\":\"invoice-p6\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayloadJson\":\"below\",\"RequestHash\":\"<sha256>\"}",
         "provider.Submit payload {\"Id\":\"invoice-p6\",\"InvoiceUuid\":\"uuid-p6\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayableTotal\":120.0000,\"Note\":\"golden\",\"IncludeInternetSalesInfo\":false,\"TargetAlias\":null,\"IssuedAt\":\"2030-01-01T09:00:59+00:00\",\"MarketplacePlatformCode\":\"TRENDYOL\",\"MarketplaceDisplayName\":\"TRENDYOL\",\"MarketplaceExternalStoreId\":\"store-golden\",\"MarketplaceEnvironment\":\"PRODUCTION\",\"Order\":{\"OrderNumber\":\"p6\",\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"CustomerSnapshotJson\":\"{\\u0022customerFirstName\\u0022:\\u0022Golden\\u0022,\\u0022customerLastName\\u0022:\\u0022Buyer\\u0022,\\u0022micro\\u0022:false}\",\"InvoiceAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130stanbul\\u0022,\\u0022address1\\u0022:\\u0022\\u00D6rnek Cad. No:1\\u0022}\",\"ShipmentAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130zmir\\u0022}\"},\"Package\":{\"ExternalPackageId\":\"PKG-p6\",\"CargoProviderExternalId\":\"YKMP\",\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\"},\"Lines\":[{\"LineSequence\":1,\"DescriptionSnapshot\":\"\\u00C7izgili Ti\\u015F\\u00F6rt\",\"SkuSnapshot\":\"SKU-p6\",\"UnitSnapshot\":\"ADET\",\"Quantity\":2.0000,\"UnitPrice\":50.0000,\"DiscountAmount\":0.0000,\"VatRate\":20.0000,\"VatAmount\":20.0000,\"LineTotal\":120.0000}]}",
         "save token=none no-transaction: Added IntegrationJob x1, Added IntegrationOutboxEvent x1, Modified Invoice(EttnUuid,ExternalReference,InvoiceNumber,Status,UpdatedAt,Version) x1, Modified InvoiceSubmissionAttempt(CompletedAt,Outcome,RemoteRequestId) x1",
-        "save token=none no-transaction: Added IntegrationJob x1, Added IntegrationOutboxEvent x1, Modified InvoiceSubmissionAttempt(CompletedAt,Outcome,RemoteRequestId) x1"
+        "save token=none no-transaction: Added IntegrationJob x1, Modified InvoiceSubmissionAttempt(CompletedAt,Outcome,RemoteRequestId) x1"
       ],
       "ClockReads": 11
     },
@@ -1953,7 +1953,7 @@
       "Rows": [
         "connections PlatformConnection created x2",
         "invoices Invoice created x18",
-        "invoices Invoice updated x20",
+        "invoices Invoice updated x19",
         "orders Order created x18",
         "orders ShipmentPackage created x9",
         "orders ShipmentPackage updated x18"

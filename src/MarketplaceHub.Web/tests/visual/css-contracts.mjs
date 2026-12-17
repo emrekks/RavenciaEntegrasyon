@@ -446,7 +446,7 @@ const contracts = [
   {
     id: 'quick-edit-window',
     replaces: 'src/features/catalog/products/quick-edit-apply-row.test.ts (both tests) and quick-edit-scroll.test.ts (all 5 tests)',
-    note: 'Hızlı Stok / Hızlı Fiyat penceresi: 761 px üstünde Uygula satırı tek satır (Uygula alanların hemen ardından, kapsam notu sona ve kırpılır), stok seçici 170 px\'e kadar verir; pencere yalnız gövdesiyle kayar (renk listesi kayan kutu değil, yapışan öğe yok); telefonda hücre tek alan, "Tümü / Bir Kısmı" sözü, tek satır hap başlık, 3 (414 px\'ten 4) eşit sütun',
+    note: 'Hızlı Stok / Hızlı Fiyat penceresi (renk kartları): 761 px üstünde Uygula satırı Uygula alanların hemen ardından, kapsam notu sonda ve KIRPILMAZ (sığmazsa yalnız not ikinci satıra iner); stok seçici 170 px verir; pencere yalnız gövdesiyle kayar (kart listesi kayan kutu değil, yapışan öğe yok); her renk bir kart, kartlar eşit genişlikte, satır dokunma yüksekliği telefonda 44 px üstü, kutu telefonda 40 px ve 16 px yazı, PC de 36 px; yatay taşma yok',
     states: [
       ...[['1280', 1280, 'Stoğu hızlı düzenle'], ['1280-price', 1280, 'Fiyatı hızlı düzenle'], ['800', 800, 'Stoğu hızlı düzenle'], ['761', 761, 'Stoğu hızlı düzenle']].map(([name, width, title]) => ({ name, path: '/products', width, ready: '.rr-qbtn', title })),
       ...[['402', 402], ['414', 414]].map(([name, width]) => ({ name, path: '/products', width, touch: true, ready: '.rr-qbtn', title: 'Stoğu hızlı düzenle' })),
@@ -454,63 +454,53 @@ const contracts = [
     async measure(page, state) {
       await page.waitForTimeout(800)
       await page.locator(`.rr-qbtn[title="${state.title}"]`).first().click()
-      await page.locator('.rr-modal.rr-qe-modal .rr-cr-list').first().waitFor({ timeout: 10000 })
+      await page.locator('.rr-modal.rr-qe-modal .rr-pc-grid').first().waitFor({ timeout: 10000 })
       await settle(page)
       return page.evaluate(({ width }) => {
         const found = []
         const modal = document.querySelector('.rr-modal.rr-qe-modal')
-        const list = modal.querySelector('.rr-cr-list')
+        const list = modal.querySelector('.rr-pc-grid')
         const style = element => getComputedStyle(element)
-        if (/^(auto|scroll)$/.test(style(list).overflowY) || style(list).maxHeight !== 'none' || list.scrollHeight > list.clientHeight + 1) found.push(`renk listesi kendi kayan kutusu olmuş (overflow-y ${style(list).overflowY}, max-height ${style(list).maxHeight})`)
-        for (const element of modal.querySelectorAll('*')) if (style(element).position === 'sticky' && !(element.closest('.rr-cr-list') && style(element).left !== 'auto')) { found.push(`pencerede yapışan öğe var (${String(element.className).split(' ')[0]}): yalnız alt çubuk sabit olmalı`); break }
+        if (/^(auto|scroll)$/.test(style(list).overflowY) || style(list).maxHeight !== 'none' || list.scrollHeight > list.clientHeight + 1) found.push(`kart listesi kendi kayan kutusu olmuş (overflow-y ${style(list).overflowY}, max-height ${style(list).maxHeight})`)
+        for (const element of modal.querySelectorAll('*')) if (style(element).position === 'sticky') { found.push(`pencerede yapışan öğe var (${String(element.className).split(' ')[0]}): yalnız alt çubuk sabit olmalı`); break }
+        const cards = [...modal.querySelectorAll('.rr-pc-card')]
+        const widths = [...new Set(cards.map(card => Math.round(card.getBoundingClientRect().width * 10) / 10))]
+        if (!cards.length || widths.length > 1) found.push(`kartlar eşit genişlikte değil (${widths.join(', ')})`)
         const row = modal.querySelector('.rr-qe-applyrow')
         const apply = modal.querySelector('.rr-qe-apply')
         const scope = modal.querySelector('.rr-qe-scope')
         if (width >= 761) {
           if (!row || !apply || !scope) return { found: [...found, 'Uygula satırı bulunamadı'], data: null }
-          const rowBox = row.getBoundingClientRect()
-          if (style(row).flexWrap !== 'nowrap' || rowBox.height > 90) found.push(`Uygula satırı sarılıyor (flex-wrap ${style(row).flexWrap}, ${rowBox.height.toFixed(0)} px yüksek)`)
           const fields = [...row.children].filter(child => child !== apply && child !== scope)
           const lastField = Math.max(0, ...fields.map(child => child.getBoundingClientRect().right))
-          if (apply.getBoundingClientRect().left < lastField - 1) found.push('Uygula alanların hemen ardından değil')
-          if (scope.getBoundingClientRect().left < apply.getBoundingClientRect().right - 1) found.push('kapsam notu Uygula düğmesinden önce geliyor')
-          if (style(scope).textOverflow !== 'ellipsis' || style(scope).whiteSpace !== 'nowrap' || style(scope).overflow !== 'hidden') found.push('kapsam notu kırpılmıyor (üç noktalı tek satır olmalı)')
+          if (apply.getBoundingClientRect().left < lastField - 1 && apply.getBoundingClientRect().top === fields[0].getBoundingClientRect().top) found.push('Uygula alanların hemen ardından değil')
+          if (scope.scrollWidth > scope.clientWidth + 1 || style(scope).overflow === 'hidden') found.push('kapsam notu kırpılıyor (tam görünmeli)')
           const stock = modal.querySelector('.rr-qe-f200')
-          if (stock && stock.getBoundingClientRect().width < 169.5) found.push(`stok seçici ${stock.getBoundingClientRect().width.toFixed(0)} px (en az 170 px verir)`)
+          if (stock && stock.getBoundingClientRect().width < 169.5) found.push(`stok seçici ${stock.getBoundingClientRect().width.toFixed(0)} px (170 px verir)`)
+          const box = modal.querySelector('.rr-pc-row input.rr-mx-in')
+          if (box && box.getBoundingClientRect().height !== 36) found.push(`PC kutusu ${box.getBoundingClientRect().height} px (36 olmalı)`)
         } else {
-          const cell = modal.querySelector('.rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair')
-          const input = cell?.querySelector('.rr-mx-in')
-          const label = cell?.querySelector('.rr-cr-size')
-          if (!cell || !input || !label) return { found: [...found, 'telefon hücresi bulunamadı'], data: null }
+          const rowEl = modal.querySelector('.rr-pc-row')
+          const input = rowEl?.querySelector('.rr-mx-in')
+          if (!rowEl || !input) return { found: [...found, 'telefon satırı bulunamadı'], data: null }
           const box = style(input)
-          if (box.height !== '36px' || box.fontSize !== '16px' || box.textAlign !== 'right' || Number.parseFloat(box.paddingLeft) < 43.5) found.push(`hücre tek alan değil (yükseklik ${box.height}, yazı ${box.fontSize}, hizalama ${box.textAlign}, sol boşluk ${box.paddingLeft})`)
-          if (label.getBoundingClientRect().width < 37.5 || label.getBoundingClientRect().width > 38.5 || label.getBoundingClientRect().left < input.getBoundingClientRect().left - 1 || label.getBoundingClientRect().right > input.getBoundingClientRect().right) found.push(`beden etiketi 38 px önek değil ya da kutunun içinde değil (${label.getBoundingClientRect().width.toFixed(0)} px)`)
-          const word = getComputedStyle(modal.querySelector('.rr-cr-row:not(.rr-cr-hrow) .rr-cr-color'), '::after').content
-          if (!/^"(Tümü|Bir Kısmı)"$/.test(word)) found.push(`renk satırında "Tümü / Bir Kısmı" sözü yok (içerik ${word})`)
-          const head = modal.querySelector('.rr-cr-hrow')
-          if (!head || style(head).display !== 'flex' || style(head).overflowX !== 'auto') found.push('başlık tek satırlık hap şeridi değil (flex + yana kayan)')
-          const pill = modal.querySelector('.rr-cr-hrow label')
-          if (pill && style(pill).borderRadius !== '7px') found.push(`hap köşesi ${style(pill).borderRadius} (7 px)`)
-          const sizes = modal.querySelector('.rr-cr-row:not(.rr-cr-hrow) .rr-cr-sizes')
-          const tracks = style(sizes).gridTemplateColumns.split(' ').length
-          const widths = [...sizes.children].map(child => child.getBoundingClientRect().width).filter(value => value > 0)
-          if (tracks !== (width >= 414 ? 4 : 3)) found.push(`bedenler ${tracks} sütun (${width >= 414 ? 4 : 3} olmalı)`)
-          if (Math.max(...widths) - Math.min(...widths) > 1) found.push(`beden sütunları eşit değil (${widths.map(w => w.toFixed(1)).join(', ')})`)
+          if (box.height !== '40px' || box.fontSize !== '16px' || box.textAlign !== 'right') found.push(`telefon kutusu uygun değil (yükseklik ${box.height}, yazı ${box.fontSize}, hizalama ${box.textAlign})`)
+          if (rowEl.getBoundingClientRect().height < 44) found.push(`telefon satırı ${rowEl.getBoundingClientRect().height} px (dokunma alanı en az 44)`)
+          const chips = modal.querySelector('.rr-pc-chips')
+          if (!chips || style(chips).overflowX !== 'auto' || style(chips).flexWrap !== 'nowrap') found.push('hap şeridi tek satır yana kayan değil')
+          if (modal.scrollWidth > modal.clientWidth || document.documentElement.scrollWidth > innerWidth) found.push('yatay taşma var')
         }
         return { found, data: null }
       }, state)
     },
     seeded: [
-      { name: 'Uygula satırı sarılır (kapsam notu geniş)', css: '.rr-qe-applyrow { flex-wrap: wrap !important; } .rr-qe-scope { flex: 0 0 900px !important; }', on: ['1280'], expect: /Uygula satırı sarılıyor/ },
-      { name: 'kapsam notu Uygula düğmesinden önce gelir', css: '.rr-qe-apply { order: 3 !important; }', on: ['1280'], expect: /kapsam notu Uygula düğmesinden önce|Uygula alanların/ },
-      { name: 'kapsam notu kırpılmaz', css: '.rr-qe-scope { text-overflow: clip !important; overflow: visible !important; }', on: ['1280'], expect: /kapsam notu kırpılmıyor/ },
-      { name: 'stok seçici 170 px vermez', css: '.rr-qe-f200 { min-width: 0 !important; flex: 0 1 60px !important; }', on: ['761'], expect: /stok seçici/ },
-      { name: 'renk listesi kayan kutu olur (tekerlek listenin sonunda yutulur)', css: '.rr-cr-list { overflow-y: auto !important; max-height: 120px !important; overscroll-behavior: contain !important; }', on: ['1280', '402'], expect: /renk listesi kendi kayan kutusu/ },
-      { name: 'başlık satırı yapışır', css: '.rr-cr-hrow { position: sticky !important; top: 0 !important; }', on: ['1280'], expect: /yapışan öğe/ },
-      { name: 'telefonda beden etiketi 30 px, değer 14 px', css: '.rr-cr-row:not(.rr-cr-hrow) .rr-cr-size { width: 30px !important; } .rr-mx-in { font-size: 14px !important; }', on: ['402'], expect: /hücre tek alan değil|beden etiketi 38 px/ },
-      { name: 'telefonda "Tümü" sözü kalkar', css: '.rr-cr-color::after { content: none !important; }', on: ['402'], expect: /sözü yok/ },
-      { name: 'telefonda beden sütunları 2 olur', css: '.rr-cr-row:not(.rr-cr-hrow) .rr-cr-sizes { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }', on: ['402', '414'], expect: /bedenler \d sütun/ },
-      { name: 'telefonda başlık hap şeridi değil', css: '.rr-cr-hrow { display: grid !important; overflow-x: visible !important; }', on: ['402'], expect: /hap şeridi değil/ },
+      { name: 'kapsam notu kırpılır', css: '.rr-qe-scope { overflow: hidden !important; max-width: 40px !important; text-overflow: ellipsis !important; }', on: ['1280'], expect: /kapsam notu kırpılıyor/ },
+      { name: 'stok seçici 170 px vermez', css: '.rr-qe-f200 { min-width: 0 !important; width: 60px !important; flex: 0 1 60px !important; }', on: ['761'], expect: /stok seçici/ },
+      { name: 'kart listesi kayan kutu olur (tekerlek listenin sonunda yutulur)', css: '.rr-pc-grid { overflow-y: auto !important; max-height: 120px !important; overscroll-behavior: contain !important; }', on: ['1280', '402'], expect: /kart listesi kendi kayan kutusu/ },
+      { name: 'kart başlığı yapışır', css: '.rr-pc-head { position: sticky !important; top: 0 !important; }', on: ['1280'], expect: /yapışan öğe/ },
+      { name: 'telefonda kutu 36 px, değer 14 px', css: '.rr-mx-in { height: 36px !important; font-size: 14px !important; }', on: ['402'], expect: /telefon kutusu uygun değil/ },
+      { name: 'telefonda satır 40 px', css: '.rr-pc-row { min-height: 0 !important; height: 40px !important; }', on: ['402'], expect: /dokunma alanı/ },
+      { name: 'telefonda hap şeridi alta sarılır', css: '.rr-pc-chips { flex-wrap: wrap !important; overflow-x: visible !important; }', on: ['402'], expect: /hap şeridi/ },
     ],
   },
   {

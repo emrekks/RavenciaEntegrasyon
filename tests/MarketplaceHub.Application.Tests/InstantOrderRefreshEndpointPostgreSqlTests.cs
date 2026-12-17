@@ -507,6 +507,7 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
                 await using var db = NewContext();
                 var job = await db.IntegrationJobs.AsNoTracking().OrderByDescending(x => x.CreatedAt).FirstAsync(x => x.ConnectionId == seed.ConnectionId);
                 Assert.Equal((JobStatus.RetryScheduled, code, attempts), (job.Status, job.LastErrorCode, job.AttemptCount));
+                if (code == InlineJobRunner.FaultCode) Assert.Equal("Geçici bir sunucu hatası oluştu.", job.LastErrorSummary);
             }
         }
         finally { await CleanupAsync(seed); }

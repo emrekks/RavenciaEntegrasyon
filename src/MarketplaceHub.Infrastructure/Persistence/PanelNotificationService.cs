@@ -163,7 +163,10 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         var alertPattern = $"{CatalogText.EscapeLike(JobFailureAlertPolicy.KeyPrefix)}%";
         // Each kind has its own limit (review D1): alerts of an outage never push the order notices out of the list.
         var orders = await Shared(tenantId, userId, pattern, NewOrderNoticePolicy.ListLimit, cancellationToken);
-        var alerts = await Shared(tenantId, userId, alertPattern, NewOrderNoticePolicy.ListLimit, cancellationToken);
+        // The alerts of stopped invoice jobs are one per invoice: a limit of their own, so they take no other job's place.
+        var invoiceAlertPattern = $"{CatalogText.EscapeLike(JobFailureAlertPolicy.KeyPrefix)}________:{CatalogText.EscapeLike(JobFailureAlertPolicy.InvoiceKeyPart)}%";
+        var alerts = await Shared(tenantId, userId, alertPattern, NewOrderNoticePolicy.ListLimit, cancellationToken, except: invoiceAlertPattern);
+        var invoiceAlerts = await Shared(tenantId, userId, invoiceAlertPattern, JobFailureAlertPolicy.InvoiceDailyCap + 1, cancellationToken);
         // "Sipariş İptal Edildi" (CancelledOrderNoticePolicy, "cancelled-orders:") with a limit of its own too.
         var cancelled = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(CancelledOrderNoticePolicy.KeyPrefix)}%", CancelledOrderNoticePolicy.ListLimit, cancellationToken);
         // "Pasif Dönem Okuması Tamamlandı" (ReactivationCatchUpPolicy, "connection-catchup:"): one per re-activation.
@@ -175,12 +178,12 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         var canAct = await db.TenantMemberships.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.UserId == userId && x.Status == RecordStatus.Active
             && (x.Role == MembershipRole.Owner || x.Role == MembershipRole.Administrator), cancellationToken);
         var quarantined = !canAct ? [] : await Shared(tenantId, userId, $"{CatalogText.EscapeLike(OrderQuarantinePolicy.KeyPrefix)}%", OrderQuarantinePolicy.ListLimit, cancellationToken);
-        return [.. orders.Concat(alerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Select(View)];
+        return [.. orders.Concat(alerts).Concat(invoiceAlerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Select(View)];
     }
 
-    private Task<List<SeenNotification>> Shared(Guid tenantId, Guid userId, string pattern, int limit, CancellationToken cancellationToken) =>
+    private Task<List<SeenNotification>> Shared(Guid tenantId, Guid userId, string pattern, int limit, CancellationToken cancellationToken, string? except = null) =>
         Seen(tenantId, userId)
-            .Where(x => x.Row.UserId == null && EF.Functions.Like(x.Row.ClientKey, pattern, LikeEscape))
+            .Where(x => x.Row.UserId == null && EF.Functions.Like(x.Row.ClientKey, pattern, LikeEscape) && (except == null || !EF.Functions.Like(x.Row.ClientKey, except, LikeEscape)))
             .OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id)
             .Take(limit)
             .ToListAsync(cancellationToken);

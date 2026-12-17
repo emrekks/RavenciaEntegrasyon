@@ -2,7 +2,7 @@ import { useId, useMemo, useState, type ReactNode } from 'react'
 import { TitleHint } from '../../../shared/components'
 import { parseTrEntry, parseTrMeasure, parseTrPercent, trEntryHelp } from '../../../shared/tr-number'
 import { RrModal } from '../../../shared/ui/rr-components'
-import { DEFAULT_CARGO, DEFAULT_COMMISSION_RATE, DEFAULT_SERVICE_FEE, DEFAULT_VAT_RATE, appliedPrices, suggestPrice, type PriceTargetBasis, type PriceTargetKind } from './price-suggestion'
+import { DEFAULT_CARGO, DEFAULT_COMMISSION_RATE, DEFAULT_SERVICE_FEE, DEFAULT_VAT_RATE, appliedPrices, roundLabel, roundSuggestion, suggestPrice, type PriceTargetBasis, type PriceTargetKind } from './price-suggestion'
 import { cargoHint, commissionHint, serviceFeeHint, type HintContent } from './price-assumptions'
 import './price-suggestion.css'
 
@@ -74,7 +74,9 @@ export function PriceSuggestionDialog({ fields, onClose, onApply }: { fields: Pr
   const vatRate = rateOf(fields.vatRate) ?? DEFAULT_VAT_RATE
   const updateAssumption = (name: keyof Assumptions, value: string) => setAssumptions(current => { const next = { ...current, [name]: value }; writeAssumptions(next); return next })
 
-  const suggestion = useMemo(() => {
+  // Yuvarla: on, the result is carried up to the next price ending in 9,00 and stays so while an input changes.
+  const [roundOn, setRoundOn] = useState(false)
+  const calculated = useMemo(() => {
     const values = {
       cost: costValue,
       targetRate: targetKind === 'amount' ? numberOf(targetAmount) : rateOf(targetRate),
@@ -85,6 +87,13 @@ export function PriceSuggestionDialog({ fields, onClose, onApply }: { fields: Pr
     if (Object.values(values).some(value => value === null)) return null
     return suggestPrice({ cost: values.cost!, targetRate: values.targetRate!, basis, targetKind, commissionRate: values.commissionRate!, cargo: values.cargo!, serviceFee: values.serviceFee!, vatRate, vatIncluded: fields.vatIncluded })
   }, [costValue, targetRate, targetAmount, targetKind, assumptions, basis, vatRate, fields.vatIncluded])
+  const rounding = useMemo(() => {
+    if (!calculated) return null
+    const rounded = roundSuggestion(calculated, { cost: costValue!, commissionRate: rateOf(assumptions.commissionRate)!, cargo: numberOf(assumptions.cargo)!, serviceFee: numberOf(assumptions.serviceFee)!, vatRate, vatIncluded: fields.vatIncluded })
+    return rounded && { rounded, label: roundLabel(fields.vatIncluded ? rounded.price : rounded.grossPrice) }
+  }, [calculated, costValue, assumptions, vatRate, fields.vatIncluded])
+  // What the window shows and Fiyatı Uygula writes: the rounded result when Yuvarla is on and the calculated one is not ...9,00 already.
+  const suggestion = roundOn && rounding ? rounding.rounded : calculated
 
   const missing = cost.trim() !== '' && costValue === null ? `Maliyet: ${trEntryHelp}` : costValue === null || costValue <= 0 ? 'Maliyeti girin.' : (
     targetKind === 'amount' ? numberOf(targetAmount) : rateOf(targetRate)
@@ -123,8 +132,15 @@ export function PriceSuggestionDialog({ fields, onClose, onApply }: { fields: Pr
       </Field>
     </div>
     {suggestion ? <div className={`price-suggestion-result${suggestion.profit < 0 ? ' is-loss' : ''}`} aria-live="polite">
-      <div className="price-suggestion-price"><span>Önerilen Satış Fiyatı{fields.vatIncluded ? '' : ' (KDV Hariç)'}</span><strong data-testid="price-suggestion-price">{money(suggestion.price)}</strong>
-        {!fields.vatIncluded && <small>Müşterinin ödediği {money(suggestion.grossPrice)}</small>}</div>
+      <div className="price-suggestion-top">
+        <div className="price-suggestion-price"><span>Önerilen Satış Fiyatı{fields.vatIncluded ? '' : ' (KDV Hariç)'}</span><strong data-testid="price-suggestion-price">{money(suggestion.price)}</strong>
+          {!fields.vatIncluded && <small>Müşterinin ödediği {money(suggestion.grossPrice)}</small>}</div>
+        <div className="price-suggestion-round">
+          <button type="button" className="rr-btn" disabled={!rounding} aria-pressed={roundOn && !!rounding} title={rounding ? undefined : 'Fiyat zaten 9,00 ile bitiyor.'}
+            onClick={() => setRoundOn(on => !on)}>{roundOn && rounding ? 'Yuvarlamayı Kaldır' : rounding ? rounding.label : 'Yuvarla'}</button>
+          <small data-testid="price-suggestion-calculated">{roundOn && rounding && calculated ? `Hesaplanan: ${money(calculated.price)}` : '\u00a0'}</small>
+        </div>
+      </div>
       <dl>
         <div><dt>Kâr</dt><dd>{money(suggestion.profit)}</dd></div>
         <div><dt>Maliyete Göre</dt><dd>{percent(suggestion.onCost)}</dd></div>

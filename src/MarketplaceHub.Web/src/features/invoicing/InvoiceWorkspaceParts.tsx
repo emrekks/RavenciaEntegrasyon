@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { copyText } from '../../shared/copy-text'
 import { createPortal } from 'react-dom'
 import { ValueBadge } from '../../shared/components/ValueBadge'
@@ -10,6 +10,7 @@ import { returnedLineText, saleReturnTitle, type SaleReturnScope } from './invoi
 import { cancelledLineText } from './invoice-review-copy'
 import { useDismissable } from '../../shared/hooks/useDismissable'
 import { viewportBottomEdge } from '../../shared/viewport-clamp'
+import { thumbnailImage, thumbnailSources } from '../../shared/product-thumbnail'
 import { type InvoiceWorkspace, displayInvoiceOrderNumber } from './invoice-workspace-model'
 
 export function InvoiceOrderNumber({ item }: { item: InvoiceWorkspace }) {
@@ -65,17 +66,27 @@ export function InvoiceProductSummary({ item }: { item: InvoiceWorkspace }) {
       <small>{item.productCount} adet · {item.lines?.length ?? 1} çeşit</small><UiIcon name="chevronDown" size={12} />
     </button>
     {open && createPortal(<div ref={tooltipRef} className="invoice-reference-product-tooltip invoice-reference-product-tooltip-portal" id={tooltipId} role="dialog" aria-label="Paketteki ürünler" style={{ left: position.left, top: position.top }}>
-      {item.lines?.length ? item.lines.map((line, index) => <article key={`${line.sku}-${index}`} className={line.quantity <= 0 && (line.cancelledQuantity ?? 0) > 0 ? 'invoice-line-cancelled' : undefined}>{line.imageUrl || (index === 0 ? item.primaryImageUrl : null) ? <img src={line.imageUrl || (index === 0 ? item.primaryImageUrl ?? undefined : undefined)} alt="" /> : <span className="invoice-reference-product-image-placeholder"><UiIcon name="image" size={18} /></span>}<span><strong>{line.description || line.sku || 'Ürün'}</strong><small>{cancelledLineText(line) ?? `${line.quantity} adet · Birim ${formatMoney(line.unitPrice, item.currency)}`}</small>{returnedLineText(line) && <small className="invoice-line-returned">{returnedLineText(line)}</small>}<small>Stok Kodu: {line.sku || '—'} · Barkod: {line.barcode || '—'}</small></span></article>) : <p>Sipariş ürün ayrıntısı bu kayıtta bulunmuyor.</p>}
+      {item.lines?.length ? item.lines.map((line, index) => <article key={`${line.sku}-${index}`} className={line.quantity <= 0 && (line.cancelledQuantity ?? 0) > 0 ? 'invoice-line-cancelled' : undefined}>{line.imageUrl || (index === 0 ? item.primaryImageUrl : null) ? <InvoiceLineThumb url={(line.imageUrl || item.primaryImageUrl)!} frameWidth={40} height={60} /> : <span className="invoice-reference-product-image-placeholder"><UiIcon name="image" size={18} /></span>}<span><strong>{line.description || line.sku || 'Ürün'}</strong><small>{cancelledLineText(line) ?? `${line.quantity} adet · Birim ${formatMoney(line.unitPrice, item.currency)}`}</small>{returnedLineText(line) && <small className="invoice-line-returned">{returnedLineText(line)}</small>}<small>Stok Kodu: {line.sku || '—'} · Barkod: {line.barcode || '—'}</small></span></article>) : <p>Sipariş ürün ayrıntısı bu kayıtta bulunmuyor.</p>}
     </div>, document.body)}
   </>
 }
 
 export function Badge({ value, tone, label }: { value: string; tone?: 'good' | 'warn' | 'neutral'; label?: string }) { const normalized = value.trim().toUpperCase(); const resolvedTone = tone ?? (['READY', 'ACCEPTED', 'COMPLETED', 'ACTIVE', 'SUPPORTED', 'CANCELLED', 'DELIVERED', 'SUCCESS', 'CONFIRMED'].includes(normalized) ? 'good' : ['UNKNOWN_RESULT', 'VALIDATION_FAILED', 'MANUAL_REVIEW', 'UNAPPROVED', 'UNKNOWN', 'CANCELLATION_PENDING', 'FAILED', 'RETRYABLE_FAILURE', 'MARKETPLACE_FAILED'].includes(normalized) ? 'warn' : 'neutral'); return <ValueBadge value={value} tone={resolvedTone} label={label} icon={<InvoiceGlyph kind={badgeGlyphKind(value, resolvedTone)} />} /> }
+// A product photo of an invoice line in a small frame (frameWidth CSS px): the small copy first (thumbnailImage), the original when that does not load.
+export function InvoiceLineThumb({ url, frameWidth, height }: { url: string; frameWidth: number; height?: number }) {
+  const [stage, setStage] = useState(0)
+  useEffect(() => setStage(0), [url])
+  const shown = thumbnailSources(url)[stage]
+  if (!shown) return <UiIcon name="image" size={18} />
+  const image = shown === url ? { src: url } : thumbnailImage(url, frameWidth)
+  return <img key={shown} {...image} alt="" width={height ? frameWidth : undefined} height={height} loading="lazy" decoding="async" onError={() => setStage(value => value + 1)} />
+}
+
 export function InvoiceDetailLineImage({ url, title }: { url: string; title: string }) {
   const [previewOpen, setPreviewOpen] = useState(false)
   return <>
     <button type="button" className="invoice-detail-line-media invoice-detail-line-image-button" onClick={() => setPreviewOpen(true)} aria-label={`${title} görselini büyüt`} title="Büyütmek için tıklayın">
-      <img src={url} alt="" loading="lazy" decoding="async" />
+      <InvoiceLineThumb url={url} frameWidth={48} />
     </button>
     {previewOpen && <RrImagePreview title={title} sources={[url]} onClose={() => setPreviewOpen(false)} />}
   </>

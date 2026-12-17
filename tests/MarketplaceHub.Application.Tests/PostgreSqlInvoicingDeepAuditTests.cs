@@ -446,7 +446,8 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIs
         var seed = NewUnsentSeed($"b14a06-{expected}-{errorCode.ToLowerInvariant()[..12]}");
         seed.Provider.SettingsJson = JsonSerializer.Serialize(new { ExternalWritesEnabled = true });
         var now = DateTimeOffset.UtcNow;
-        var istanbulMidnight = new DateTimeOffset(now.ToOffset(TimeSpan.FromHours(3)).Date, TimeSpan.FromHours(3));
+        // As a UTC instant: in the first minute of an Istanbul day it is the stamp itself, and Npgsql stores offset 0 only.
+        var istanbulMidnight = new DateTimeOffset(now.ToOffset(TimeSpan.FromHours(3)).Date, TimeSpan.FromHours(3)).ToUniversalTime();
         var firstStamp = sameDay ? (now.AddMinutes(-1) > istanbulMidnight ? now.AddMinutes(-1) : istanbulMidnight) : now.AddDays(-2);
         seed.Invoice.IssuedAt = firstStamp;
         var uuid = InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D");
