@@ -8,6 +8,9 @@ import './row-tip.css'
 // bottom), kept 12 px inside the window and wrapping at 260 px. Hover, keyboard focus or a tap opens it.
 // A mark (an icon) is named by its tip; a tag or a status ring keeps its own text as its name (`named`) and the card
 // only describes it. onPress: a press opens the mark's own menu instead of the card, which then stays away (menuOpen).
+// **Bold** in a tip (the marketplace logo's name): drawn bold, and read without the marks.
+export const plainTip = (tip: string) => tip.replaceAll('**', '')
+const richTip = (tip: string) => tip.includes('**') ? tip.split('**').map((part, index) => index % 2 ? <b key={index}>{part}</b> : part) : tip
 type RowTipProps = { tip: string; className: string; named?: boolean; label?: string; role?: string; onPress?: () => void; menuOpen?: boolean; children: ReactNode }
 export function RowTip({ tip, className, named = false, label, role, onPress, menuOpen, children }: RowTipProps) {
   return <HelpMark as="span" onPress={onPress} menuOpen={menuOpen}
@@ -16,7 +19,7 @@ export function RowTip({ tip, className, named = false, label, role, onPress, me
   }
     idPrefix="rr-row-tip"
     ariaLabel={
-    label ?? (named ? undefined : tip)
+    label ?? (named ? undefined : plainTip(tip))
   }
     className={
     className
@@ -38,6 +41,6 @@ export function RowTip({ tip, className, named = false, label, role, onPress, me
     mark={
     children
   }>
-    {tip}
+    {richTip(tip)}
   </HelpMark>
 }
