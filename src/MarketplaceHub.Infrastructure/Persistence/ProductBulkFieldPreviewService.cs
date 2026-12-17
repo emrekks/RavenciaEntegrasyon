@@ -13,7 +13,7 @@ public sealed class ProductBulkFieldPreviewService(AppDbContext db)
         var ids = (command.ProductIds ?? []).Distinct().ToArray();
         if (ids.Length is 0 or > 500) return ServiceResult<BulkProductFieldPreview>.Fail("BULK_PRODUCT_LIMIT", "Toplu işlemde 1-500 ürün seçilebilir.", 422);
         if (BulkProductFields.Known(command.Field) is not { } field)
-            return ServiceResult<BulkProductFieldPreview>.Fail("VALIDATION_FAILED", "Atanacak alan geçersiz.", 400, new Dictionary<string, string[]> { ["field"] = ["Atanacak alan geçersiz."] });
+            return ServiceResult<BulkProductFieldPreview>.Fail("VALIDATION_FAILED", "Atanacak alan geçersiz.", 422, new Dictionary<string, string[]> { ["field"] = ["Atanacak alan geçersiz."] });
         // The value is optional: one still being typed (or unreadable) is no refusal, every held value then counts as overwritten.
         var value = string.IsNullOrWhiteSpace(command.Value) ? null : BulkProductFields.Parse(field, command.Value).Value;
 
