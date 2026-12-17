@@ -91,14 +91,16 @@ public sealed class ProductBulkAttributeService(AppDbContext db, TimeProvider ti
     // Writes the attribute's rows on the cards that do not hold them yet; returns how many, or why the model is left. The model is
     // judged by what it holds now, not at the request's start (a long request reaches its last model seconds later): the cards are
     // read first, so a save after that read stops this one by its version check.
-    private async Task<(int Changed, (string Code, string Message)? Left)> ApplyAsync(Guid tenantId, IReadOnlyList<Guid> productIds, AttributeDefinition attribute, HashSet<Guid> categoryIds, Values value, Guid? actorUserId, string correlation, CancellationToken cancellationToken)
+    private async Task<(int Changed, (string Code, string Message)? Left)> ApplyAsync(
+        Guid tenantId, IReadOnlyList<Guid> productIds, AttributeDefinition attribute, HashSet<Guid> categoryIds, Values value, Guid? actorUserId, string correlation, CancellationToken cancellationToken)
     {
         var (ids, attributeId) = (productIds.ToArray(), attribute.Id);
         var products = await db.Products.Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).ToListAsync(cancellationToken);
         if (products.Count != ids.Length) return (0, (ChangedMeanwhile, ChangedMeanwhileMessage));
         if ((await EffectiveCatalog.CardsAsync(db, tenantId, [ids[0]], cancellationToken)).GetValueOrDefault(ids[0])?.CategoryId is not { } categoryId || !categoryIds.Contains(categoryId))
             return (0, (CategoryMismatch, $"Modelin kategorisinde {attribute.Name} özelliği yok; yazılmadı."));
-        var current = (await db.ProductAttributeAssignments.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ProductId) && x.VariantId == null && x.AttributeId == attributeId).ToListAsync(cancellationToken)).ToLookup(x => x.ProductId);
+        var current = (await db.ProductAttributeAssignments.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && ids.Contains(x.ProductId) && x.VariantId == null && x.AttributeId == attributeId).ToListAsync(cancellationToken)).ToLookup(x => x.ProductId);
         if (current.FirstOrDefault(rows => KeyOf(rows) != value.Key) is { } held)
             return (0, (AlreadyFilled, $"Modelde {attribute.Name} zaten dolu ({CatalogText.Truncate(await HeldAsync(tenantId, held, cancellationToken), 120)}); yazılmadı. Aynı değeri seçin ya da ürünün formundan değiştirin."));
         // The attribute goes after the card's others.
