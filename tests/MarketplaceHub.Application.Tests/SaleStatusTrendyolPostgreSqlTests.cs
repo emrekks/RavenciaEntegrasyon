@@ -284,7 +284,7 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
                             join variant in db.ProductVariants.AsNoTracking() on link.VariantId equals variant.Id
                             where link.TenantId == store.TenantId && link.PanelSaleRequest != null
                             select variant.ProductId).Distinct().ToListAsync();
-        Assert.Equal([shared[0].Id, once[0].Id].Order(), marked.Order());
+        Assert.Equal(new[] { shared[0].Id, once[0].Id }.Order(), marked.Order());
     }
 
     // A link without its barcode is never guessed: it is left out and counted, and a card with no barcode at all cannot be asked.
