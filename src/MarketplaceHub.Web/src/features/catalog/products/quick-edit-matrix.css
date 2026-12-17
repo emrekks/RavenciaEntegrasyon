@@ -30,7 +30,7 @@
   /* The hint under the step title is always its own line, so the part above the cards is the same height for every value. */
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-step > header { flex-wrap: wrap; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-lead { flex: 1 1 100%; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-fld { flex: 1 1 100%; width: auto; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-fld { flex: 1 1 100%; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-scope { flex: 1 1 100%; margin-left: 0; padding-bottom: 0; text-align: left; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-apply { flex: 1 1 100%; }
 }
@@ -135,8 +135,6 @@
 :is(main .rr.rr-products, .rr-layer) .rr-qe-scope small { min-width: 0; overflow: hidden; color: var(--rr-muted); font-size: 12px; font-weight: 400; line-height: 15px; text-overflow: ellipsis; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-apply { order: 1; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-clear { order: 2; flex: none; min-height: 0; height: 36px; padding: 0 12px; color: var(--rr-muted); white-space: nowrap; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-clear-x { display: none; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-none { margin: 0; }
 @media (min-width: 761px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow { flex-wrap: wrap; } :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-f200 { flex: 0 1 170px; } }
 /* A phone (owner, 17 Dec 2026): the sheet takes the whole screen, the head is compact, the step title and lead are gone, the chips are 32 px, the floating bar is ONE row
    (the count opens a small card with the selection and Seçimi Temizle; short operation names; no field labels, placeholders and aria-labels instead). */
@@ -146,7 +144,7 @@
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow::before { display: none; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-scope { flex: none; display: inline-flex; align-items: center; gap: 4px; align-self: center; min-height: 0; height: 40px; margin: 0; padding: 0 8px; color: var(--rr-ink); background: transparent; border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 7px; font-size: 13px; font-weight: 650; white-space: nowrap; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-chev { width: 0; height: 0; border: 4px solid transparent; border-top-color: var(--rr-muted); border-bottom-width: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-fld { flex: 1 1 0; width: auto; min-width: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-fld { flex: 1 1 0; min-width: 0; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-fld > small { display: none; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-f200 { flex: 0 0 68px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-fstock { flex: 0 0 80px; }
@@ -165,8 +163,10 @@
   :is(main .rr.rr-products, .rr-layer) .rr-qe-thumb { width: 40px; height: 40px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-body { padding: 8px 12px 12px; gap: 8px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-step { gap: 8px; }
-  /* The footer's plain status line is not drawn on a phone (an outcome or a refusal still is); the change count goes into Kaydet: "Kaydet (3)". */
-  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot > .rv-draftbar-text-foot:not(.rv-draftbar-ok, .rv-draftbar-warn) { display: none; }
+  /* A phone's footer is the same in every state (K15): the status line floats over the foot's top edge in one fixed box (drawn only for a result or a refusal), so Kapat and Kaydet never move; the change count goes into Kaydet: "Kaydet (3)". */
+  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot { position: relative; }
+  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot > .rv-draftbar-text-foot { position: absolute; right: 12px; bottom: calc(100% + 4px); left: 12px; z-index: 6; display: block; height: 24px; padding: 0 12px; overflow: hidden; background: var(--rr-surface); border-radius: 12px; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
+  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot > .rv-draftbar-text-foot:not(.rv-draftbar-ok, .rv-draftbar-warn) { visibility: hidden; }
   :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot .rv-draftbar-save[data-count]::after { content: " (" attr(data-count) ")"; }
   /* The sheet from the very top of the screen to its bottom (the grab handle stays); the footer is one row, Kapat and Kaydet. */
   :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) { top: 0; height: 100dvh; max-height: 100dvh; padding-top: var(--m-safe-top, env(safe-area-inset-top, 0px)); border-radius: 14px 14px 0 0; }
@@ -190,13 +190,13 @@
 /* A phone's PRICE bar has two rows (owner, 17 Dec 2026: a price in a 45 px box cannot be read while typing): the count, the operation and Uygula, then
    Satış and Liste each half the width. The stock bar keeps its one row (its Miktar box shows 6 digits and more). */
 @media (max-width: 760px) {
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow:not(:has(.rr-qe-fstock)) { flex-wrap: wrap; row-gap: 6px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow:not(:has(.rr-qe-fstock))::before { content: ""; display: block; order: 3; flex: 0 0 100%; height: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-qe-scope { order: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-qe-f200 { order: 1; flex: 1 1 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-qe-apply { order: 2; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-fld:not(.rr-qe-f200) { order: 4; flex: 1 1 calc(50% - 3px); }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow:not(:has(.rr-qe-fstock)) .rr-fld:not(.rr-qe-f200) .rr-in { height: 36px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-two { flex-wrap: wrap; row-gap: 6px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-two::before { content: ""; display: block; order: 3; flex: 0 0 100%; height: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-two .rr-qe-scope { order: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-two .rr-qe-f200 { order: 1; flex: 1 1 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-two .rr-qe-apply { order: 2; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-two .rr-fld:not(.rr-qe-f200) { order: 4; flex: 1 1 calc(50% - 3px); }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-two .rr-fld:not(.rr-qe-f200) .rr-in { height: 36px; }
 }
 /* The phone's top bar stays above the page's scrim by design; a sheet that fills the screen (rr-qe-fullscreen, marked on <html> by the window) would have its header under it, so the bar is not drawn then. */
 @media (max-width: 760px) { html[data-rv-sheet-full] .rv-topbar { visibility: hidden; pointer-events: none; } }

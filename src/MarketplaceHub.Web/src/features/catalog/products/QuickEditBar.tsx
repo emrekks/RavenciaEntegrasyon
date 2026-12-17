@@ -4,10 +4,12 @@ import { onPhoneScreen } from '../../../shared/focus'
 // The quick edit windows' floating bar (design F, owner 17 Dec 2026): while variants are selected it sits at the bottom of the window's
 // scroll area, a few px above the foot: "6 Seçili" and what they are, the İşlem and the value boxes, Uygula and Seçimi Temizle. It slides
 // in and out (not under prefers-reduced-motion). It is in the flow at the end of the list, so the list needs room for it only while it is shown.
-export function QuickEditBar({ open, count, lead, hideApply, title, summary, fields, notes, canApply, busy, onClear }: {
+export function QuickEditBar({ open, count, lead, hideApply, two, title, summary, fields, notes, canApply, busy, onClear }: {
   open: boolean; count: number; summary: string; fields: ReactNode; notes?: ReactNode; canApply: boolean; busy: boolean; onClear: () => void
   /** The line's first words when not "N Seçili" (the editor's window with nothing selected); hideApply: no Uygula (that window's footer applies); title: its hint. */
   lead?: string; hideApply?: boolean; title?: string
+  /** A phone shows the price bar in two rows (the boxes under İşlem); the stock bar keeps one. */
+  two?: boolean
 }) {
   const [mounted, setMounted] = useState(open)
   const [leaving, setLeaving] = useState(false)
@@ -28,14 +30,14 @@ export function QuickEditBar({ open, count, lead, hideApply, title, summary, fie
   if (!mounted) return null
   const shown = open ? { count, summary } : last.current
   return <div className={`rr-qe-bar${leaving ? ' rr-leaving' : ''}`} role="region" aria-label="Seçili varyantlara uygula" title={title}>
-    <div className="rr-qe-applyrow">
+    <div className={`rr-qe-applyrow${two ? ' rr-qe-two' : ''}`}>
       {onPhoneScreen()
         ? <button type="button" className="rr-qe-scope" aria-expanded={peek} onClick={() => setPeek(value => !value)}><b>{lead ?? `${shown.count} Seçili`}</b><i className="rr-qe-chev" aria-hidden="true" /></button>
         : <span className="rr-qe-scope"><b>{lead ?? `${shown.count} Seçili`}</b><small>{shown.summary}</small></span>}
       {peek && <div className="rr-qe-pop" role="group" aria-label="Seçim"><span>{shown.summary}</span><button type="button" className="rr-btn" disabled={count === 0} onClick={() => { setPeek(false); onClear() }}>Seçimi Temizle</button></div>}
       {fields}
       {!hideApply && <button type="submit" className="rr-btn rr-primary rr-qe-apply" disabled={busy || !canApply} title="Değeri tablodaki hücrelere taslak olarak yazar; kaydetmez.">Uygula</button>}
-      <button type="button" className="rr-btn rr-qe-clear" disabled={count === 0} onClick={onClear} aria-label="Seçimi Temizle"><span className="rr-qe-clear-t">Seçimi Temizle</span><span className="rr-qe-clear-x" aria-hidden="true">×</span></button>
+      <button type="button" className="rr-btn rr-qe-clear" disabled={count === 0} onClick={onClear} aria-label="Seçimi Temizle">Seçimi Temizle</button>
     </div>
     {notes}
   </div>
