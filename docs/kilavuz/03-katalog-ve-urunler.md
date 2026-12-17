@@ -258,7 +258,9 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   hemen ardından gönderilir (`SaleStatusJobService.cs` › `QueueDueStockAsync`). Pazarama'nın kendi panelinden açılan ürüne stok gitmez;
   buradan açılmalıdır. Trendyol'da kapatınca durur (fiyat-stok gönderiminin arşivdeki ürünü açıp açmadığı belgelenmemiştir, bu yüzden
   hiçbir gönderim onu açamaz); açarken bekleyen fiyat ve stok önce arşivdeki barkoda gider, ürün ancak Trendyol onu alınca arşivden
-  çıkar. Gönderim başarısız olursa ürün arşivde kalır ve iş nedenini yazar.
+  çıkar. Gönderim başarısız olursa ya da Trendyol açmayı reddederse ürün arşivde kalır, fiyat-stok yine durur ve iş nedenini yazar.
+  İkisinde de kapatma isteği gitmeden önce fiyat-stok durur: reddedilirse geri açılır, sonuç belirsizse ürün listesi onu satışta gösterene
+  kadar durmaya devam eder (`SaleStatusJobService.cs` › `UndoOffersAsync`).
 - **Panelden kapatılan kapalı kalır**: Yayınla, Güncelle, fiyat-stok gönderimi ve gece okumaları onu açmaz
   (`SaleStatusScope.cs` › `KeptSaleStateAsync`). PttAVM'nin kendisinin kapattığı üründe eski davranış sürer: Yayınla (yeni varyant dahil)
   ürünü açar, Güncelle satış durumuna dokunmaz.
