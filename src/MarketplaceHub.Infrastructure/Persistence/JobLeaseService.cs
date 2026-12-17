@@ -152,10 +152,12 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                 CROSS JOIN LATERAL (
                 SELECT owner_pick."Id", owner_pick."TenantId", owner_pick."ConnectionId", owner_pick."Priority", owner_pick."AvailableAt", owner_pick."CreatedAt", owner_pick.rank_priority
                 FROM (
-                SELECT candidate."Id", candidate."TenantId", candidate."ConnectionId", candidate."Priority", candidate."AvailableAt", candidate."CreatedAt", candidate_rank.rank_priority,
-                       -- With connection fairness only the first job of each lock group is a candidate: two slots woken
-                       -- together would otherwise take the same connection's next job of a group the first slot is
-                       -- leasing (SKIP LOCKED), and that lease is deferred by the lock. Jobs without a group stand alone.
+                SELECT candidate."Id", candidate."TenantId", candidate."ConnectionId", candidate."Priority", candidate."AvailableAt", candidate."CreatedAt", -- a product's content waits (3) only
+                       CASE WHEN candidate."JobType" = ANY({JobPriorityPolicy.ProductContentJobTypes.ToArray()}::text[]) AND coalesce(min(CASE WHEN candidate."JobType" = ANY({JobPriorityPolicy.AgingStockSendJobTypes.ToArray()}::text[])
+                           THEN candidate_rank.rank_priority END) OVER (PARTITION BY candidate."ConnectionId"), {JobPriorityPolicy.Default}) > {JobPriorityPolicy.Interactive} -- behind its own store's price sends
+                           THEN least(candidate_rank.rank_priority, {JobPriorityPolicy.Interactive}) ELSE candidate_rank.rank_priority END AS rank_priority,
+                       -- With connection fairness only the first job of each lock group is a candidate: two slots woken together would otherwise take the
+                       -- same connection's next job of a group the first slot is leasing (SKIP LOCKED), and that lease is deferred by the lock. Jobs without a group stand alone.
                        row_number() OVER (
                            PARTITION BY coalesce(candidate."LockGroup", candidate_group.lock_group, candidate."Id"::text)
                            ORDER BY candidate_rank.rank_priority ASC, candidate."AvailableAt" ASC, candidate."CreatedAt" ASC) AS group_rank
@@ -220,8 +222,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                       WHERE backoff."ConnectionId" = candidate."ConnectionId"
                         AND backoff."LockGroup" = coalesce(candidate."LockGroup", candidate_group.lock_group)
                         AND backoff."Until" > {now})
-                  -- Queue phase 2, per-store cap: a capped job waits while its connection already runs the cap's number of
-                  -- capped jobs.
+                  -- Queue phase 2, per-store cap: a capped job waits while its connection already runs the cap's number of capped jobs.
                   AND NOT ({capOn}
                       AND candidate."ConnectionId" IS NOT NULL
                       AND EXISTS (
@@ -236,9 +237,8 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                       AND candidate."ConnectionId" IS NOT NULL
                       AND (candidate."ConnectionId", coalesce(candidate."LockGroup", candidate_group.lock_group, ''))
                           IN (SELECT deferring_pairs."ConnectionId", deferring_pairs.lock_group FROM deferring_pairs))
-                  -- Quota-aware leasing: a job whose marketplace quota is full right now waits in the queue, not in a slot.
-                  -- Background work only (never a user action, a new-order read, a webhook or a write), and never longer
-                  -- than the hold allows since the job became runnable.
+                  -- Quota-aware leasing: a job whose marketplace quota is full right now waits in the queue, not in a slot. Background work only
+                  -- (never a user action, a new-order read, a webhook or a write), and never longer than the hold allows since the job became runnable.
                   AND NOT (candidate."Priority" > {heldAbovePriority}
                       AND greatest(candidate."AvailableAt", candidate."CreatedAt") > {holdRunnableAfter}
                       AND EXISTS (
@@ -275,8 +275,8 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                 WHERE NOT {fair} OR owner_pick.group_rank = 1
                 ORDER BY owner_pick.rank_priority ASC, owner_pick."AvailableAt" ASC, owner_pick."CreatedAt" ASC
                 LIMIT {candidateLimit}) tenant_pick),
-            -- Connection fairness orders jobs of a connection only: user actions and jobs without a connection keep the
-            -- earlier order (priority, tenant load, age).
+            -- Connection fairness orders jobs of a connection only: user actions and jobs without a connection keep the earlier order (lease rank,
+            -- tenant load, age).
             fair_picks AS (
                 SELECT picks.*,
                        {fair} AND picks."Priority" > {JobPriorityPolicy.BulkUserAction} AND picks."ConnectionId" IS NOT NULL AS fair_job,

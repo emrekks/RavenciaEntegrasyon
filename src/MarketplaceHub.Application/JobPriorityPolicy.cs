@@ -64,6 +64,12 @@ public static class JobPriorityPolicy
 
     public static readonly IReadOnlyList<string> AgingStockSendJobTypes = [MarketplaceJobTypes.StockProjectionDispatch, MarketplaceJobTypes.PriceInventorySync];
 
+    // A product's content (create, update, at 3) waits only behind the price and stock sends of its own store: while none of
+    // them is a candidate of the lease, JobLeaseService ranks it 2, so one store's price backlog never holds another store's
+    // product writes (17 Dec 2026). A price send of the store that is running (its lock group busy) hides the ones queued
+    // behind it from the candidates; the product then takes a free slot beside it, which delays none of that store's prices.
+    public static readonly IReadOnlyList<string> ProductContentJobTypes = [MarketplaceJobTypes.ProductCreate, MarketplaceJobTypes.ProductUpdate];
+
     // The rank a queued job is leased by (JobLeaseService orders the candidates by it; the SQL there says the same). Only a price
     // edit's or an increase's dispatch or send that has waited PriceSendAging ranks as another decrease; its stored priority,
     // and so its tier, stays.
