@@ -53,6 +53,11 @@
   .rr-layer .srs-tbl td:first-child { white-space: nowrap; }
   .rr-layer .srs-result li { flex-wrap: wrap; }
   .rr-layer .srs-figs { flex-basis: 100%; }
+  /* The summary of what changes (Stok ve Fiyat) is not pinned over the list on a phone: pinned, it ate a third of the scrolling body and left
+     the choices a sliver. It scrolls with the body as a card between the marketplaces and the tables (a larger order puts those after it), so
+     the big-change warning is read before the tables, not hidden under them. */
+  .rr-layer .srs-modal .srs-prices { position: static; margin: 0; padding: 10px 12px; background: var(--rr-raised); border: 1px solid var(--rr-line-strong); border-radius: 12px; }
+  .rr-layer .srs-modal :is(.srs-bar, .srs-price, .srs-ride, .srs-tblwrap) { order: 1; }
 }
 /* "Ne Gönderilsin?" and "Hangi Pazaryerleri?" (owner, 15 Dec 2026): a two-choice segment and one round checkbox per
    marketplace; a closed one is shown off with its reason. */
@@ -73,6 +78,7 @@
   .rr-layer .srs-modal .srs-prices { position: sticky; bottom: -20px; z-index: 2; display: grid; gap: 8px; margin-bottom: -20px; padding: 10px 0 12px; color: var(--rr-ink); background: var(--rr-surface);
     border-top: 1px solid var(--rr-line); font-size: 13px; font-weight: 600; }
   .rr-layer .srs-modal .srs-prices > p { margin: 0; }
+  .rr-layer .srs-modal .srs-prices > ul { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
   .rr-layer .srs-modal .srs-tbl tr.srs-price-changed td { background: color-mix(in srgb, var(--rr-warn) 8%, var(--rr-surface)); }
   .rr-layer .srs-modal .srs-tbl tr.srs-price-changed td:nth-child(5) { color: var(--rr-warn); font-weight: 600; }
 }
