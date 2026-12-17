@@ -79,7 +79,7 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
       lead={
       <div>
         <strong>{headline}</strong>
-        <p>{codeGapsAway && <button type="button" className="product-submit-code-block" onClick={goToFirstVariantCodeIssue}>Varyant Kodlarına Git</button>}{summaryLine}</p>
+        <p>{codeGapsAway && <button type="button" className="product-submit-code-block" onClick={goToFirstVariantCodeIssue}>Varyant Kodlarına Git</button>}<span className="product-submit-summary">{summaryLine}</span></p>
         {
           pendingFamilyMediaRemovals.length > 0 && <p className="product-submit-family-media-note"
             role="status">

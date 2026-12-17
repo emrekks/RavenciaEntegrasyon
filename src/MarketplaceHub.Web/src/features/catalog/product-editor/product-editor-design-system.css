@@ -1212,10 +1212,12 @@ html body .app-shell .publication-job-modal > footer > :is(a, button) { box-sizi
   .app-shell.stitch-shell main .product-submit-sticky.rv-action-bar button { white-space: nowrap; }
 }
 /* Narrow tablet (UX-006): the three buttons leave the text box ~130 px at 800 px, so the title ("1 zorunlu alan eksik") may take its two
-   lines instead of ending in an ellipsis, and the summary line under it, which has no room, is left to the wider screens. */
+   lines instead of ending in an ellipsis, and the summary line under it, which has no room, is left to the wider screens; only the
+   link to the missing variant codes stays on that line. */
 @media (min-width: 761px) and (max-width: 900px) {
   .app-shell.stitch-shell main .product-submit-sticky.rv-action-bar > div:first-child > strong { overflow: visible; text-overflow: clip; white-space: normal; line-height: 1.25; }
-  .app-shell.stitch-shell main .product-submit-sticky.rv-action-bar > div:first-child > p:not(.product-submit-family-media-note) { display: none; }
+  .app-shell.stitch-shell main .product-submit-sticky.rv-action-bar > div:first-child > p:not(.product-submit-family-media-note):not(:has(> .product-submit-code-block)) { display: none; }
+  .app-shell.stitch-shell main .product-submit-sticky.rv-action-bar > div:first-child > p > .product-submit-summary { display: none; }
 }
 /* On a narrow tablet column the buttons take their short names (Taslak, Yayınla) so the text box keeps room. */
 @media (min-width: 761px) and (max-width: 1180px) {
