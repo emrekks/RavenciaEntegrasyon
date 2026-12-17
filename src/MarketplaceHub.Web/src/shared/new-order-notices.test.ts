@@ -209,6 +209,10 @@ describe('cancelled orders in the bell', () => {
     expect(byPrefix('new-orders:')).toHaveLength(20)
     expect(byPrefix('cancelled-orders:')).toHaveLength(20)
     expect(byPrefix('job-alert:')).toHaveLength(20)
+    // The alerts of stopped invoice jobs, one per invoice, take no place from the other jobs' (17 Dec 2026).
+    syncNewOrderNotices(Array.from({ length: 11 }, (_, index) => row('job-alert:20261128:invoice:', index + 300, { title: 'Arka Plan İşi Durdu', severity: 'ERROR' })))
+    expect(byPrefix('job-alert:20261128:invoice:')).toHaveLength(11)
+    expect(byPrefix('job-alert:')).toHaveLength(31)
     // The newest of each kind are the ones kept.
     expect(byPrefix('new-orders:')[0].id).toBe('new-orders:c1:24')
   })

@@ -1,7 +1,6 @@
 // The publish step: a card per marketplace connection and Yayınla.
 import { Link } from 'react-router'
 import { UiIcon, StickyActionBar, useDockHost } from '../../../shared/components'
-import { manualPriceStockNote } from './PlatformUpdateDialog'
 import { publishCardVariantLinks } from './publish-card-variants'
 import { PublishPlatformCardSkeletons, PublishPlatformCard } from './PublishPlatformCard'
 import type { EditorContext } from './editor-context'
@@ -82,7 +81,7 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
             <>
               <div>
                 <strong>{selectedChannelIds.length ? `${selectedChannelIds.length} platform seçildi` : 'Yayın platformu seçilmedi'}</strong>
-                <small>{selectedChannelIds.length ? `Seçilen her mağazada ayrı yayın kuyruğu ve kontrol listesi bulunur. ${manualPriceStockNote}` : 'Yayınlanacak mağazaları kartların üstünden seçin.'}</small>
+                {!selectedChannelIds.length && <small>Yayınlanacak mağazaları kartların üstünden seçin.</small>}
               </div>
               {!selectedChannelIds.length && <span className="publish-selection-warning"><UiIcon name="alert" /> En az bir platform seçin</span>}
             </>

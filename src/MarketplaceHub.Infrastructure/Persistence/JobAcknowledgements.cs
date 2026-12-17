@@ -102,8 +102,10 @@ public static class JobAcknowledgements
         foreach (var summary in summaries)
         {
             var dayPrefix = summary.ClientKey[..(summary.ClientKey.Length - ":summary".Length)] + ":";
+            // The invoices' alerts have a summary of their own ("…:invoice:summary"): the other jobs' one does not wait for them.
+            var invoicePrefix = JobFailureAlertPolicy.IsInvoiceKey(summary.ClientKey) ? null : dayPrefix + JobFailureAlertPolicy.InvoiceKeyPart;
             var openOfDay = await db.PanelNotifications.AnyAsync(notice => notice.TenantId == tenantId && notice.UserId == null && notice.ReadAt == null
-                && notice.ClientKey.StartsWith(dayPrefix) && notice.ClientKey != summary.ClientKey, cancellationToken);
+                && notice.ClientKey.StartsWith(dayPrefix) && notice.ClientKey != summary.ClientKey && (invoicePrefix == null || !notice.ClientKey.StartsWith(invoicePrefix)), cancellationToken);
             if (!openOfDay) summary.ReadAt = now;
         }
         foreach (var connectionId in marked.Where(job => job.ConnectionId != null).Select(job => job.ConnectionId!.Value).Distinct())

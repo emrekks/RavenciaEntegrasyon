@@ -19,7 +19,7 @@ const parts = {
   secondary: '.rr-modal.rr-qe-modal > .rr-m-foot .rv-draftbar-actions > .rr-btn:not(.rr-primary)',
   primary: '.rr-modal.rr-qe-modal > .rr-m-foot .rv-draftbar-actions > .rr-btn.rr-primary',
   body: '.rr-modal.rr-qe-modal > .rr-m-body',
-  input: '.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in',
+  input: '.rr-modal.rr-qe-modal .rr-pc-row input.rr-mx-in',
 }
 
 // Kaydet's confirmation: a small dialog over the window; its primary button saves.
@@ -49,6 +49,8 @@ export async function runStability(page, { shots, tag, name, button, prepare, ho
   const input = page.locator(parts.input).first()
   await input.waitFor()
   if (prepare) await prepare(page)
+  // On a phone the first focus scrolls the box to the middle (250 ms later, smoothly): let it settle before the states are compared.
+  await input.focus(); await page.waitForTimeout(800); await input.blur()
   await take('0-acik')
   await input.focus(); await input.fill('7'); await input.blur()
   await take('1-duzenleme')
@@ -110,7 +112,7 @@ export function singleScrollCheck() {
     if (/(auto|scroll)/.test(s.overflowY) && s.maxHeight !== 'none') out.push(`${name} yüksekliği sınırlı bir kaydırma kutusu (max-height ${s.maxHeight})`)
     if (s.overscrollBehaviorY !== 'auto' && /(auto|scroll)/.test(s.overflowY)) out.push(`${name} tekerleği tutuyor (overscroll-behavior ${s.overscrollBehaviorY})`)
     // The matrix's colour column is the one sticky thing (left edge of the sideways-scrolling list).
-    if (s.position === 'sticky' && !(el.closest('.rr-cr-list') && s.left !== 'auto')) out.push(`${name} yapışkan (position: sticky); yalnız pencere alt çubuğu sabit kalır`)
+    if (s.position === 'sticky' && !(false)) out.push(`${name} yapışkan (position: sticky); yalnız pencere alt çubuğu sabit kalır`)
   }
   return [...new Set(out)]
 }

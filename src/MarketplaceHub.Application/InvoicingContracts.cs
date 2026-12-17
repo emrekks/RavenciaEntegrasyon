@@ -767,5 +767,9 @@ public interface IInvoicingBillingService
 
 public interface IInvoicingJobProcessor
 {
+    /// <summary>Whether the last submission run here was this invoice's and it is certain that no fiscal request left (none of its own, no
+    /// earlier one open). False: one left, or it is not known.</summary>
+    bool SubmissionNotSent(Guid invoiceId) => false;
+
     Task<JobExecutionResult> ProcessAsync(Guid tenantId, Guid? connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken);
 }

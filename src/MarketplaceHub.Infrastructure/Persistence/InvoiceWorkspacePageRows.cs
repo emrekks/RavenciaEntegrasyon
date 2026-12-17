@@ -39,7 +39,8 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
         Dictionary<string, (string Code, string Summary)> InvoiceReadIssues,
         IReadOnlyDictionary<Guid, InvoiceDeliveryRetryReader.Entry> DeliveryRetries,
         IReadOnlyDictionary<Guid, string> ReturnDocumentNotes,
-        IReadOnlyDictionary<Guid, (decimal WithoutCancelled, decimal WithReturns, bool CancelUnverifiable, bool ReturnUnverifiable)> KeptShares);
+        IReadOnlyDictionary<Guid, (decimal WithoutCancelled, decimal WithReturns, bool CancelUnverifiable, bool ReturnUnverifiable)> KeptShares,
+        HashSet<Guid> InvoicesBeingRead);
 
     public async Task<IReadOnlyList<InvoiceWorkspaceItemView>> MaterializeAsync(Guid tenantId, IReadOnlyList<WorkspaceCandidate> candidates, CancellationToken cancellationToken)
     {
@@ -147,14 +148,30 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
         var returnDocumentNotes = await InvoiceAdjustmentTracking.ReturnDocumentNotesAsync(db, tenantId, invoiceIds, cancellationToken);
         var keptShares = await KeptAmountSharesAsync(tenantId, candidates, lines, cancellationToken);
         return new(orderSnapshots, packageDetails, previousPlatformReferencesByPackage, catalog, linesByOrder, invoiceDocumentIds, deliveredLinks, manualInvoiceDocuments,
-            manualInvoiceDeliveryStates, deliveryStates, deliveryAttempts, invoiceReadIssues, deliveryRetries, returnDocumentNotes, keptShares);
+            manualInvoiceDeliveryStates, deliveryStates, deliveryAttempts, invoiceReadIssues, deliveryRetries, returnDocumentNotes, keptShares,
+            await BeingReadAsync(tenantId, candidates, cancellationToken));
+    }
+
+    // The page's invoices whose interrupted submission is being read by its UUID (InvoiceSubmissionOutcomePolicy.IsBeingRead): asked only
+    // when a row has such a submission.
+    private async Task<HashSet<Guid>> BeingReadAsync(Guid tenantId, IReadOnlyList<WorkspaceCandidate> candidates, CancellationToken cancellationToken)
+    {
+        var interrupted = candidates.Where(candidate => candidate.Invoice is { Status: InvoiceStatus.UnknownResult, LastErrorCode: InvoiceSubmissionOutcomePolicy.OutcomeUnknownCode })
+            .Select(candidate => candidate.Invoice!.Id).Distinct().ToArray();
+        if (interrupted.Length == 0) return [];
+        var attempts = await db.InvoiceSubmissionAttempts.AsNoTracking().Where(attempt => attempt.TenantId == tenantId && interrupted.Contains(attempt.InvoiceId))
+            .Select(attempt => new { attempt.InvoiceId, attempt.AttemptNumber, attempt.ExternalReference }).ToListAsync(cancellationToken);
+        return attempts.GroupBy(attempt => attempt.InvoiceId)
+            .Where(group => InvoiceSubmissionOutcomePolicy.IsBeingRead(InvoiceStatus.UnknownResult, InvoiceSubmissionOutcomePolicy.OutcomeUnknownCode, group.MaxBy(attempt => attempt.AttemptNumber)!.ExternalReference))
+            .Select(group => group.Key).ToHashSet();
     }
 
     // One candidate as its row.
     private static InvoiceWorkspaceItemView Row(WorkspaceCandidate candidate, PageSources sources)
     {
         var (orderSnapshots, packageDetails, previousPlatformReferencesByPackage, catalog, linesByOrder, invoiceDocumentIds, deliveredLinks, manualInvoiceDocuments,
-            manualInvoiceDeliveryStates, deliveryStates, deliveryAttempts, invoiceReadIssues, deliveryRetries, returnDocumentNotes, keptShares) = sources;
+            manualInvoiceDeliveryStates, deliveryStates, deliveryAttempts, invoiceReadIssues, deliveryRetries, returnDocumentNotes, keptShares, invoicesBeingRead) = sources;
+        var invoiceErrorCode = candidate.Invoice is { } shown && invoicesBeingRead.Contains(shown.Id) ? InvoiceSubmissionOutcomePolicy.OutcomeBeingReadCode : candidate.Invoice?.LastErrorCode;
         var orderSnapshotsForItem = orderSnapshots.GetValueOrDefault(candidate.Order.Id);
         var packageDetailsForItem = packageDetails.GetValueOrDefault(candidate.Package.Id);
         var customerName = orderSnapshotsForItem is null
@@ -242,7 +259,7 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
             orderSnapshotsForItem?.ShipmentAddressSnapshotJson ?? candidate.Order.ShipmentAddressSnapshotJson,
             orderSnapshotsForItem?.InvoiceAddressSnapshotJson ?? candidate.Order.InvoiceAddressSnapshotJson,
             workspaceLines,
-            candidate.Invoice?.LastErrorCode,
+            invoiceErrorCode,
             deliveryStatus,
             deliveryState?.ExternalReference ?? deliveryAttempt?.ExternalReference,
             hasFiscalDocument,

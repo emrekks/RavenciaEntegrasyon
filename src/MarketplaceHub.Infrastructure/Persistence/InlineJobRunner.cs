@@ -27,6 +27,11 @@ internal sealed class InlineJobRunner(AppDbContext db, IJobLeaseService leases, 
     // One more than the try the request makes: only a lost lease (the server died mid-run) uses it.
     internal const int MaximumAttempts = 2;
 
+    // A step of a request (here and in InvoiceInlineRunner) that failed unexpectedly. The summary says what happened only: its readers (the
+    // dialog, the job's line with the time of the next try, the bell of a job that stopped) say what follows.
+    internal const string FaultCode = "INLINE_EXECUTION_FAILED";
+    internal const string FaultSummary = "Geçici bir sunucu hatası oluştu.";
+
     public async Task<JobExecutionResult> RunAsync(IntegrationJobRequest request, Func<LeasedJob, Task<JobExecutionResult>> run, CancellationToken cancellationToken, InlineRunSecrets.RunSecrets? secrets = null)
     {
         var leased = leases.AddLeased(request with { TriggerType = "user", MaxAttempts = MaximumAttempts }, JobRetryPolicy.DefaultLeaseDuration);
@@ -48,7 +53,7 @@ internal sealed class InlineJobRunner(AppDbContext db, IJobLeaseService leases, 
         }
         catch (Exception)
         {
-            await CompleteQuietlyAsync(leased, JobExecutionResult.Retry("INLINE_EXECUTION_FAILED", "Geçici bir hata oluştu; işlem otomatik olarak yeniden denenecek."));
+            await CompleteQuietlyAsync(leased, JobExecutionResult.Retry(FaultCode, FaultSummary));
             throw;
         }
 
