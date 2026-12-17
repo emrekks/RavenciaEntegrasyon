@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { bulkFieldChunks, bulkFieldIssue, bulkFieldOptions, bulkFieldPayloadValue, bulkFieldResultMessage, bulkFieldSummary, bulkFieldValueLabel, runBulkFieldChunks } from './bulk-field-run'
+import {
+  bulkFieldChunks, bulkFieldHasEmptyState, bulkFieldIssue, bulkFieldOptions, bulkFieldOverwriteNote, bulkFieldPayloadValue, bulkFieldRequest, bulkFieldResultMessage, bulkFieldSummary, bulkFieldValueLabel, runBulkFieldChunks
+} from './bulk-field-run'
 
 describe('Toplu Değer Ata', () => {
   it('offers the owner’s fields in his order, KDV once', () => {
@@ -44,10 +46,28 @@ describe('Toplu Değer Ata', () => {
   })
 
   it('names what will be written in one line', () => {
-    expect(bulkFieldSummary(3, 12, 'desi', bulkFieldValueLabel('desi', '0.5'))).toBe('3 ürün (12 varyant) için Desi = 0,5 atanacak')
+    expect(bulkFieldSummary(3, 12, 'desi', bulkFieldValueLabel('desi', '0.5'))).toBe('3 ürün (12 varyant) için Desi = 0,5 yalnız boş olanlara atanacak')
+    expect(bulkFieldSummary(3, 12, 'desi', bulkFieldValueLabel('desi', '0.5'), true)).toBe('3 ürün (12 varyant) için Desi = 0,5 atanacak; dolu olanların üzerine yazılacak')
+    // A state and a number that is 0 by default always hold a value: nothing to fill, every run sets them.
+    expect(bulkFieldSummary(3, 12, 'status', bulkFieldValueLabel('status', 'ACTIVE'), true)).toBe('3 ürün (12 varyant) için Satış Durumu = Satışa Açık atanacak')
     expect(bulkFieldValueLabel('brandId', 'b1', { brands: [{ id: 'b1', name: 'Ravencia' }] })).toBe('Ravencia')
     expect(bulkFieldValueLabel('status', 'ARCHIVED')).toBe('Satışa Kapalı')
     expect(bulkFieldValueLabel('warrantyMonths', '0')).toBe('0 (garanti yok)')
+  })
+
+  it('fills the empty values only unless the run overwrites, and always says which in the request', () => {
+    expect(bulkFieldOptions.filter(option => bulkFieldHasEmptyState(option.value)).map(option => option.value)).toEqual(['vatRate', 'vatInclusion', 'desi', 'warrantyMonths', 'deliveryDays', 'brandId', 'categoryId', 'description'])
+    expect(bulkFieldRequest(['p1'], 'desi', '0.5', false)).toEqual({ productIds: ['p1'], field: 'desi', value: '0.5', overwrite: false })
+    expect(bulkFieldRequest(['p1'], 'desi', '0.5', true)).toEqual({ productIds: ['p1'], field: 'desi', value: '0.5', overwrite: true })
+    expect(bulkFieldRequest(['p1'], 'status', 'ARCHIVED', true).overwrite).toBe(false)
+  })
+
+  it('names what the overwrite tick does and how many models it writes over', () => {
+    expect(bulkFieldOverwriteNote(false, { state: 'off', count: 0 })).toBe('Yalnız boş değerler doldurulur; dolu olanlara dokunulmaz.')
+    expect(bulkFieldOverwriteNote(true, { state: 'loading', count: 0 })).toBe('Üzerine yazılacak modeller sayılıyor…')
+    expect(bulkFieldOverwriteNote(true, { state: 'error', count: 0 })).toContain('okunamadı')
+    expect(bulkFieldOverwriteNote(true, { state: 'ready', count: 3 })).toBe('3 modelin dolu değerinin üzerine yazılacak.')
+    expect(bulkFieldOverwriteNote(true, { state: 'ready', count: 0 })).toBe('Üzerine yazılacak dolu model yok.')
   })
 
   it('keeps a model in one request', async () => {
@@ -62,6 +82,10 @@ describe('Toplu Değer Ata', () => {
     const done = { doneIds: ['a'], remainingIds: [], error: null }
     expect(bulkFieldResultMessage(done, { updatedCount: 4, unchangedCount: 0, variantCount: 16, failures: [] }, 'desi'))
       .toEqual({ title: 'Desi Atandı', message: '4 ürün kartı güncellendi (16 varyant). Pazar yerlerine bir şey gönderilmedi.', kind: 'success' })
+    expect(bulkFieldResultMessage(done, { updatedCount: 2, unchangedCount: 0, variantCount: 8, failures: [], leftFilledModels: 1, overwrittenModels: 0 }, 'desi').message)
+      .toBe('2 ürün kartı güncellendi (8 varyant); 1 model dolu olduğu için değişmedi. Pazar yerlerine bir şey gönderilmedi.')
+    expect(bulkFieldResultMessage(done, { updatedCount: 2, unchangedCount: 0, variantCount: 8, failures: [], leftFilledModels: 0, overwrittenModels: 1 }, 'desi').message)
+      .toBe('2 ürün kartı güncellendi (8 varyant); 1 modelin dolu değerinin üzerine yazıldı. Pazar yerlerine bir şey gönderilmedi.')
     const partial = bulkFieldResultMessage(done, { updatedCount: 1, unchangedCount: 1, variantCount: 4, failures: [{ model: 'RAB01', message: 'Taslak ürün kartı.' }] }, 'status')
     expect(partial.kind).toBe('error')
     expect(partial.title).toBe('Satış Durumu Kısmen Atandı')

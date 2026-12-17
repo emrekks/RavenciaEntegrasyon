@@ -65,9 +65,19 @@ describe('saving a missing product field', () => {
   it('writes it as Toplu Değer Ata does, one request a value', async () => {
     await saveMissingField('desi', [{ model: model('A'), value: '0,5' }, { model: model('B'), value: '2' }, { model: model('C'), value: '0,5' }])
     expect(api.posts.map(post => [post.path, post.body])).toEqual([
-      ['/products/bulk-field', { productIds: ['A-1', 'C-1'], field: 'desi', value: '0.5' }],
-      ['/products/bulk-field', { productIds: ['B-1'], field: 'desi', value: '2' }]
+      ['/products/bulk-field', { productIds: ['A-1', 'C-1'], field: 'desi', value: '0.5', overwrite: false }],
+      ['/products/bulk-field', { productIds: ['B-1'], field: 'desi', value: '2', overwrite: false }]
     ])
+  })
+
+  it('asks for no overwrite and counts the models the server left because they were filled meanwhile', async () => {
+    api.answer = () => ({ failures: [], leftFilledModels: 1 })
+    const outcome = await saveMissingField('warrantyMonths', [model('A'), model('B'), model('C')].map(item => ({ model: item, value: '12' })))
+    expect(api.posts.every(post => post.body.overwrite === false)).toBe(true)
+    expect(outcome.saved.map(item => item.code)).toEqual(['A', 'B', 'C'])
+    expect(outcome.leftFilled).toBe(1)
+    api.answer = () => ({ failures: [] })
+    expect((await saveMissingField('warrantyMonths', [{ model: model('A'), value: '12' }])).leftFilled).toBe(0)
   })
 
   it('never loses a refusal that names no model of the request', async () => {

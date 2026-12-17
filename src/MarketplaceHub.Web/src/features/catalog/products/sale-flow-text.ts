@@ -20,6 +20,15 @@ const familyNote = (store: SaleStore) => `${store.displayName} bir modelin tüm 
 
 const unreportedNote = (store: SaleStore) => `${store.displayName} satış durumunu bildirmez; sonucu ${store.displayName} panelinden kontrol edin.`
 
+// Where closing archives the listing (Trendyol): what that means there, in both directions.
+const archiveNote = (store: SaleStore, close: boolean) => close
+  ? `${locative(store.displayName)} kapatmak ürünü arşive alır; ürün silinmez, ${locative(store.displayName)} görünmez olur.`
+  : `${locative(store.displayName)} açmak ürünü arşivden çıkarır; stoğu 0 olan varyant satışa çıkmaz.`
+
+// Linked variants whose link holds no code to send (a Trendyol link without its barcode): left out, never guessed.
+const missingCodeNote = (store: SaleStore) =>
+  `${count(store.withoutCodeVariants)} varyantın ${store.displayName} barkodu panelde yok; bunlar gönderilmez. Platformdan Ürün Çek ile eşleştirin.`
+
 // A marketplace not known to take price and stock while closed (Pazarama): they stop with the closing and go right after the opening.
 const pausedNote = (store: SaleStore, close: boolean) => close
   ? `Kapalıyken ${dative(store.displayName)} fiyat ve stok gönderilmez. Yeniden buradan açın: ${store.displayName} panelinden açılan ürüne stok gitmez.`
@@ -31,11 +40,14 @@ export function saleConfirmation(model: string, store: SaleStore, close: boolean
   const cards = plan.cards + plan.extraCards
   const verb = close ? 'kapatılacak' : 'açılacak'
   const lines = [`${model}: ${cards > 1 ? `${count(cards)} renk kartındaki ` : ''}${count(plan.variants)} varyant ${locative(store.displayName)} satışa ${verb}.`]
+  if (store.closesByArchive) lines.push(archiveNote(store, close))
   if (store.wholeFamily) lines.push(`${familyNote(store)}${plan.extraCards ? ` Bu satırda olmayan ${count(plan.extraCards)} renk kartı da birlikte ${verb}.` : ''}`)
-  if (store.pausesPriceStock) lines.push(pausedNote(store, close))
+  // Where closing archives (Trendyol) the paused price and stock go before the opening, as where they never stop.
+  if (store.pausesPriceStock && (close || !store.closesByArchive)) lines.push(pausedNote(store, close))
   else lines.push(close ? 'Kapalıyken fiyat ve stok güncellemeleri sürer.' : 'Bekleyen fiyat ve stok değişikliği varsa önce o gönderilir, ürün sonra açılır.')
   lines.push('Diğer pazaryerleri ve ürünün paneldeki satış durumu değişmez.')
   if (!store.reportsSaleState) lines.push(unreportedNote(store))
+  if (store.withoutCodeVariants) lines.push(missingCodeNote(store))
   return { title: `${locative(store.displayName)} Satışa ${close ? 'Kapatılsın' : 'Açılsın'} mı?`, lines, confirmLabel: `Satışa ${action(close)}` }
 }
 
@@ -48,13 +60,16 @@ export function saleRow(store: SaleStore, close: boolean): SaleRow {
     [close ? 'Zaten Kapalı' : 'Zaten Satışta', plan.alreadyModels], ['İsteği Sürüyor', plan.waitingModels],
     ['Bağlı Değil', store.notLinkedModels], [close ? 'Kapatılamaz' : 'Açılamaz', plan.blockedModels]
   ]
-  const pauses = store.pausesPriceStock ? pausedNote(store, close) : ''
+  const pauses = store.pausesPriceStock && (close || !store.closesByArchive) ? pausedNote(store, close) : ''
   const unseen = store.reportsSaleState ? '' : unreportedNote(store)
-  const notes = [plan.models ? [pauses, unseen].filter(Boolean).join(' ') : '',
-    plan.extraCards ? `Seçiminizde olmayan ${count(plan.extraCards)} renk kartı da birlikte ${verb}: ${familyNote(store)}` : store.wholeFamily && plan.models ? familyNote(store) : '', plan.blockedReason ?? '']
+  const archive = store.closesByArchive ? archiveNote(store, close) : ''
+  const notes = [plan.models ? [archive, pauses, unseen].filter(Boolean).join(' ') : '',
+    plan.extraCards ? `Seçiminizde olmayan ${count(plan.extraCards)} renk kartı da birlikte ${verb}: ${familyNote(store)}` : store.wholeFamily && plan.models ? familyNote(store) : '', plan.blockedReason ?? '',
+    // A model left out whole says so in its blocked reason; the note counts what goes without the rest.
+    store.withoutCodeVariants && plan.models ? missingCodeNote(store) : '']
   return {
     main: !store.ready ? store.notReadyReason ?? 'Mağaza şu anda istek almıyor.' : plan.models ? `${count(plan.models)} model satışa ${verb}` : `Satışa ${verb} model yok`,
-    detail: store.ready && plan.models ? `${count(plan.cards + plan.extraCards)} renk kartı · ${count(plan.variants)} varyant` : '',
+    detail: store.ready && plan.models ? `${count(plan.cards + plan.extraCards)} renk kartı, ${count(plan.variants)} varyant` : '',
     facts: facts.filter(([, value]) => value > 0),
     note: store.ready ? notes.filter(Boolean).join(' ') || undefined : undefined
   }
@@ -87,4 +102,18 @@ export function saleOutcomeFeedback(outcomes: readonly JobOutcome[], jobs: reado
   if (has('review')) return { ...base, kind: 'warning', title: `Satışa ${close ? 'Kapatma' : 'Açma'} Kontrol Bekliyor` }
   if (has('cancelled')) return { ...base, kind: 'info', title: 'İstek Durduruldu' }
   return jobs.some(note) ? { ...base, kind: 'info', title: `${where} İstek Kabul Edildi` } : { ...base, kind: 'success', title: `${where} Satışa ${close ? 'Kapandı' : 'Açıldı'}` }
+}
+
+/** One store's row before the owner picked a direction (a row's İşlemler › Pazaryerinde Satışa Aç/Kapat…): both counts, nothing chosen. */
+export function saleRowUnchosen(store: SaleStore): SaleRow {
+  const [open, close] = [saleChanges(store, false), saleChanges(store, true)]
+  const main = !store.ready ? store.notReadyReason ?? 'Mağaza şu anda istek almıyor.'
+    : open || close ? [open ? `${count(open)} model açılabilir` : '', close ? `${count(close)} model kapatılabilir` : ''].filter(Boolean).join(', ')
+      : 'Açılacak ya da kapatılacak model yok'
+  const facts: Array<[string, number]> = [['Bağlı Değil', store.notLinkedModels]]
+  // Why a model cannot be asked (no barcode, not for sale in the panel), each reason once; then what goes without a code.
+  const blocked = [...new Set([store.open.blockedReason, store.close.blockedReason].filter((reason): reason is string => Boolean(reason)))]
+  const notes = [...blocked, store.withoutCodeVariants && (open || close) ? missingCodeNote(store) : ''].filter(Boolean)
+  const note = store.ready && notes.length ? notes.join(' ') : undefined
+  return { main, detail: '', facts: facts.filter(([, value]) => value > 0), note }
 }

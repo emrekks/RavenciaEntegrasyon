@@ -129,7 +129,7 @@ describe('publish gaps filled in the publish popup', () => {
     await type(dialog()!.querySelector<HTMLInputElement>('.mf-form input')!, '0,5')
     await press(save())
     await settleWhileBusy(client, 2, 5)
-    expect(posts().map(write => write.body)).toEqual([{ productIds: ['p1'], field: 'desi', value: '0.5' }])
+    expect(posts().map(write => write.body)).toEqual([{ productIds: ['p1'], field: 'desi', value: '0.5', overwrite: false }])
     expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain('başka bir kayıtla değişti')
     expect(names()).toContain('Desi')
   })

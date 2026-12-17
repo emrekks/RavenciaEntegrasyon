@@ -124,7 +124,7 @@ public sealed partial class TrendyolHttpClient
     internal static List<string> CatalogQuery(TrendyolCatalogPass pass, string? cursor, int limit, ProductReadFilter filter)
     {
         var pending = pass == TrendyolCatalogPass.PendingApproval;
-        var query = new List<string> { $"size={Math.Clamp(limit, 1, 100)}" };
+        List<string> query = [$"size={Math.Clamp(limit, 1, 100)}", .. TrendyolArchiveState.Query(filter, pending)];
         if (TryProductCursor(cursor, out var pageNumber, out var nextPageToken))
         {
             if (!string.IsNullOrWhiteSpace(nextPageToken)) query.Add("nextPageToken=" + Uri.EscapeDataString(nextPageToken));

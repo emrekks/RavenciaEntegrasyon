@@ -404,6 +404,7 @@ public static class DependencyInjection
         services.AddScoped<ProductEditorReadService>();
         services.AddScoped<ProductEditorSaveService>();
         services.AddScoped<ProductBulkAttributeService>();
+        services.AddScoped<ProductBulkFieldPreviewService>();
     }
 
     // The classes the IInvoicingJobProcessor (registered in AddInvoicingServices) used to build: its due scan and the scan's

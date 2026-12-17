@@ -83,6 +83,7 @@ export const queryKeys = {
   brandMappings: queryRoot('brand-mappings', []),
   brandUnmapped: queryRoot('brand-unmapped', []),
   brands: queryRoot('brands', []),
+  bulkFieldOverwrite: queryRoot('bulk-field-overwrite', []),
   candidates: queryRoot('candidates', []),
   capabilities: queryRoot('capabilities', []),
   categories: queryRoot('categories', []),

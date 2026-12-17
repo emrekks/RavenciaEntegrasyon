@@ -281,6 +281,7 @@ POST   /api/v1/products | gate=Operations | sameOrigin=no | anon=401 AUTHENTICAT
 POST   /api/v1/products/bulk-attribute | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 POST   /api/v1/products/bulk-delete | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 POST   /api/v1/products/bulk-field | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
+POST   /api/v1/products/bulk-field/preview | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 BULK_PRODUCT_LIMIT | ownerIfMatch=422 BULK_PRODUCT_LIMIT
 POST   /api/v1/products/bulk-publication-jobs | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 POST   /api/v1/products/bulk-status | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 POST   /api/v1/products/delete-preview | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 BULK_PRODUCT_LIMIT | ownerIfMatch=422 BULK_PRODUCT_LIMIT

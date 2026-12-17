@@ -20124,6 +20124,76 @@
         }
       }
     },
+    "/api/v1/products/bulk-field/preview": {
+      "post": {
+        "tags": [
+          "products"
+        ],
+        "operationId": "postProductsBulkFieldPreview",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkProductFieldPreviewCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkProductFieldPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/products/bulk-publication-jobs": {
       "post": {
         "tags": [
@@ -30810,6 +30880,10 @@
               "null",
               "string"
             ]
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -30828,13 +30902,64 @@
           }
         }
       },
+      "BulkProductFieldPreview": {
+        "required": [
+          "models",
+          "emptyModels",
+          "overwriteModels"
+        ],
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "emptyModels": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overwriteModels": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BulkProductFieldPreviewCommand": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "field": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "value": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "BulkProductFieldResult": {
         "required": [
           "updatedCount",
           "unchangedCount",
           "variantCount",
           "failures",
-          "modelColours"
+          "modelColours",
+          "leftFilledModels",
+          "overwrittenModels"
         ],
         "type": "object",
         "properties": {
@@ -30866,6 +30991,16 @@
             }
           },
           "modelColours": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "leftFilledModels": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "overwrittenModels": {
             "type": "integer",
             "format": "int32",
             "default": 0
@@ -54096,7 +54231,9 @@
           "reportsSaleState",
           "notLinkedModels",
           "open",
-          "close"
+          "close",
+          "closesByArchive",
+          "withoutCodeVariants"
         ],
         "type": "object",
         "properties": {
@@ -54137,6 +54274,13 @@
           },
           "close": {
             "$ref": "#/components/schemas/SaleStatusDirection"
+          },
+          "closesByArchive": {
+            "type": "boolean"
+          },
+          "withoutCodeVariants": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
