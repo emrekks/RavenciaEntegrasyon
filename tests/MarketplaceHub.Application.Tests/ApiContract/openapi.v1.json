@@ -16421,6 +16421,123 @@
         "x-paging": "cursor"
       }
     },
+    "/api/v1/notifications/background-runs": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "getNotificationsBackgroundRuns",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BackgroundRunView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/background-runs/subjects": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "getNotificationsBackgroundRunsSubjects",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/background-runs/{id}": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "getNotificationsBackgroundRunsById",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundRunDetailView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/notifications/dismiss": {
       "post": {
         "tags": [
@@ -19979,6 +20096,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BulkProductFieldResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/products/bulk-field/preview": {
+      "post": {
+        "tags": [
+          "products"
+        ],
+        "operationId": "postProductsBulkFieldPreview",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkProductFieldPreviewCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkProductFieldPreview"
                 }
               }
             }
@@ -24862,6 +25049,77 @@
           }
         },
         "x-paging": "cursor+page"
+      }
+    },
+    "/api/v1/returns/bulk-actions": {
+      "post": {
+        "tags": [
+          "returns"
+        ],
+        "operationId": "postReturnsBulkActions",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnBulkActionCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnBulkActionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
       }
     },
     "/api/v1/returns/summary": {
@@ -30242,6 +30500,148 @@
           }
         }
       },
+      "BackgroundRunDetailView": {
+        "required": [
+          "run",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/BackgroundRunView"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackgroundRunItemView"
+            }
+          }
+        }
+      },
+      "BackgroundRunItemView": {
+        "required": [
+          "id",
+          "subjectId",
+          "label",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subjectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "platformCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "jobId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "BackgroundRunView": {
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "status",
+          "total",
+          "succeeded",
+          "failed",
+          "unknown",
+          "running",
+          "queued",
+          "startedAt",
+          "platformCodes"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "succeeded": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unknown": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "running": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "platformCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "BrandListShrinkView": {
         "required": [
           "connectionId",
@@ -30480,6 +30880,10 @@
               "null",
               "string"
             ]
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -30498,13 +30902,64 @@
           }
         }
       },
+      "BulkProductFieldPreview": {
+        "required": [
+          "models",
+          "emptyModels",
+          "overwriteModels"
+        ],
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "emptyModels": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overwriteModels": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BulkProductFieldPreviewCommand": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "field": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "value": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "BulkProductFieldResult": {
         "required": [
           "updatedCount",
           "unchangedCount",
           "variantCount",
           "failures",
-          "modelColours"
+          "modelColours",
+          "leftFilledModels",
+          "overwrittenModels"
         ],
         "type": "object",
         "properties": {
@@ -30536,6 +30991,16 @@
             }
           },
           "modelColours": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "leftFilledModels": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "overwrittenModels": {
             "type": "integer",
             "format": "int32",
             "default": 0
@@ -52417,6 +52882,127 @@
           }
         }
       },
+      "ReturnBulkActionCommand": {
+        "required": [
+          "action",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnBulkActionItem"
+            }
+          }
+        }
+      },
+      "ReturnBulkActionItem": {
+        "required": [
+          "claimId",
+          "expectedVersion",
+          "label",
+          "command"
+        ],
+        "type": "object",
+        "properties": {
+          "claimId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "label": {
+            "type": "string"
+          },
+          "command": {
+            "$ref": "#/components/schemas/ReturnDecisionCommand"
+          }
+        }
+      },
+      "ReturnBulkActionResult": {
+        "required": [
+          "queued",
+          "refused"
+        ],
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "queued": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnBulkQueued"
+            }
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnBulkRefused"
+            }
+          }
+        }
+      },
+      "ReturnBulkQueued": {
+        "required": [
+          "claimId",
+          "itemId",
+          "jobId"
+        ],
+        "type": "object",
+        "properties": {
+          "claimId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ReturnBulkRefused": {
+        "required": [
+          "claimId",
+          "label",
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "claimId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "ReturnDecisionCommand": {
         "required": [
           "action"
@@ -53645,7 +54231,9 @@
           "reportsSaleState",
           "notLinkedModels",
           "open",
-          "close"
+          "close",
+          "closesByArchive",
+          "withoutCodeVariants"
         ],
         "type": "object",
         "properties": {
@@ -53686,6 +54274,13 @@
           },
           "close": {
             "$ref": "#/components/schemas/SaleStatusDirection"
+          },
+          "closesByArchive": {
+            "type": "boolean"
+          },
+          "withoutCodeVariants": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

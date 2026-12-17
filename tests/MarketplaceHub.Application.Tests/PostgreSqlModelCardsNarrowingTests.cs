@@ -76,7 +76,7 @@ public sealed class PostgreSqlModelCardsNarrowingTests(PostgreSqlTenantIsolation
         var seed = await SeedAsync(db);
         var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
-        var result = await service.BulkSetFieldAsync(seed.TenantId, new BulkProductFieldCommand([seed.Black.Id], BulkProductFields.VatRate, "20"), CancellationToken.None, Guid.CreateVersion7(), "model-narrow");
+        var result = await service.BulkSetFieldAsync(seed.TenantId, new BulkProductFieldCommand([seed.Black.Id], BulkProductFields.VatRate, "20", Overwrite: true), CancellationToken.None, Guid.CreateVersion7(), "model-narrow");
         Assert.True(result.Succeeded, result.Error?.Message);
         db.ChangeTracker.Clear();
 

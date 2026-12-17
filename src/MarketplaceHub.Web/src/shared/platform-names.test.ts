@@ -3,8 +3,8 @@ import { comparePlatformCodes, connectionTitle, isMarketplaceCode, knownPlatform
 
 describe('the marketplaces that open and close a product for sale from the panel', () => {
   it('are the ones the API takes (SaleStatusPlatforms)', () => {
-    expect(platformDisplayOrder.filter(takesSaleStatus)).toEqual(['PAZARAMA', 'PTTAVM'])
-    expect(saleStatusPlatformNames).toBe('PttAVM, Pazarama')
+    expect(platformDisplayOrder.filter(takesSaleStatus)).toEqual(['TRENDYOL', 'PAZARAMA', 'PTTAVM'])
+    expect(saleStatusPlatformNames).toBe('Trendyol, PttAVM, Pazarama')
   })
 })
 

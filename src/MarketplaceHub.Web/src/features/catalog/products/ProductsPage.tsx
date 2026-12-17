@@ -4,7 +4,7 @@ import type { ApiResponse } from '../../../shared/api/generated/api-types'
 import { readProductListPage, type ProductListItem } from '../product-list-item'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
-import { platformDisplayNames, platformDisplayOrder, takesSaleStatus } from '../../../shared/platform-names'
+import { platformDisplayNames, platformDisplayOrder, saleStatusPlatformNames, takesSaleStatus } from '../../../shared/platform-names'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll, loadAllPages } from '../../../shared/api'
@@ -137,11 +137,12 @@ type ProductRowActions = {
   setStatus: (group: ProductGroup, status: 'ACTIVE' | 'ARCHIVED') => void
   publish: (productId: string) => void
   resendStock: (group: ProductGroup) => void
-  sale: (group: ProductGroup, platformCode: string, close: boolean) => void
+  /** One marketplace from a mark's menu, or (no platform) the window that lists every marketplace for the row's model. */
+  sale: (group: ProductGroup, platformCode?: string, close?: boolean) => void
 }
 const ProductColorRows = memo(function ProductColorRows({ group, priority, selected, actions, elevatedDenied = false }: { group: ProductGroup; priority?: boolean; selected: boolean; actions: ProductRowActions; elevatedDenied?: boolean }) {
   const onSelect = () => actions.select(group); const onQuickEdit = (mode: QuickEditMode) => actions.quickEdit(group, mode); const onImageClick = actions.imageClick
-  const onDelete = () => actions.remove(group); const onDuplicate = () => actions.duplicate(group); const onSetStatus = (status: 'ACTIVE' | 'ARCHIVED') => actions.setStatus(group, status); const onPublish = actions.publish; const onResendStock = () => actions.resendStock(group)
+  const onDelete = () => actions.remove(group); const onDuplicate = () => actions.duplicate(group); const onSetStatus = (status: 'ACTIVE' | 'ARCHIVED') => actions.setStatus(group, status); const onPublish = actions.publish; const onResendStock = () => actions.resendStock(group); const onSaleWindow = () => actions.sale(group)
   const navigate = useNavigate()
   const product = group.primary
   const platformStatuses = group.products.flatMap(item => item.platformStatuses ?? [])
@@ -182,7 +183,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     // The tooltip breaks the group's variants down by state (owner, 14 Nov 2026); the dot keeps the state's colour.
     const breakdown = { variantCount: item.variantCount, matched: item.matchedVariantCount, missing: item.missing, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, rejected: item.rejected, pending: item.pending, resubmitted: item.resubmitted, updating: item.updating, review: item.review }
     const tone = productPlatformMarkTone(state, productPlatformWaits(item.statuses, item.pending), item.matchedVariantCount, item.variantCount)
-    return { platformCode: item.platformCode, label, breakdown, reason: item.rejectionReason, tone, counts: { matched: item.matchedVariantCount, onSale: item.onSale, offSale: item.offSale } }
+    return { platformCode: item.platformCode, label, breakdown, reason: item.rejectionReason, tone, counts: { matched: item.matchedVariantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero } }
   })
   const totalStock = group.products.reduce((sum, item) => sum + item.totalStock, 0)
   const statuses = new Set(group.products.map(item => item.status))
@@ -212,7 +213,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   const deleteDenied = elevatedDenied && !group.products.every(looksPlainDraft)
   const menuItems: Array<['edit' | 'export' | 'price' | 'dup' | 'on' | 'off' | 'trash' | 'stock', string, () => void, string?, boolean?] | 'hr'> = draft
     ? [['edit', 'Taslağı Tamamla', () => navigate(`/products/${product.id}`)], ['dup', 'Yeni Ürün Olarak Düzenle', onDuplicate], 'hr', ['trash', group.products.length > 1 ? 'Ürün Grubunu Sil' : 'Ürünü Sil', onDelete, 'rr-danger', deleteDenied]]
-    : [['edit', 'Ürünü Düzenle', () => navigate(`/products/${product.id}`)], ['dup', 'Yeni Ürün Olarak Düzenle', onDuplicate], 'hr', ['export', 'Platformlarda Yayınla', () => onPublish(product.id)], ['stock', stockResendMenuLabel, onResendStock, undefined, elevatedDenied], 'hr', status === 'ACTIVE' ? ['off', 'Satışa Kapat', () => onSetStatus('ARCHIVED')] : ['on', 'Satışa Aç', () => onSetStatus('ACTIVE')], 'hr', ['trash', group.products.length > 1 ? 'Ürün Grubunu Sil' : 'Ürünü Sil', onDelete, 'rr-danger', deleteDenied]]
+    : [['edit', 'Ürünü Düzenle', () => navigate(`/products/${product.id}`)], ['dup', 'Yeni Ürün Olarak Düzenle', onDuplicate], 'hr', ['export', 'Platformlarda Yayınla', () => onPublish(product.id)], ['stock', stockResendMenuLabel, onResendStock, undefined, elevatedDenied], ['on', 'Pazaryerinde Satışa Aç/Kapat…', onSaleWindow, undefined, elevatedDenied], 'hr', status === 'ACTIVE' ? ['off', 'Satışa Kapat', () => onSetStatus('ARCHIVED')] : ['on', 'Satışa Aç', () => onSetStatus('ACTIVE')], 'hr', ['trash', group.products.length > 1 ? 'Ürün Grubunu Sil' : 'Ürünü Sil', onDelete, 'rr-danger', deleteDenied]]
   // Phones select a card only through its round checkbox; a hold or a tap elsewhere on the card no longer selects it.
   return <tr className={selected ? 'rr-sel' : undefined}>
     <td className="rr-wide"><div className="rr-prodcell"><input type="checkbox" className="rr-cb" aria-label={`${product.title} ürün grubunu seç`} checked={selected} onChange={onSelect} /><RrThumb src={modelImage} alt={product.title} priority={priority} onOpen={modelImage ? () => onImageClick(modelImage, product.title, modelCode === '—' ? undefined : modelCode) : undefined} /><div><b title={product.title}>{product.title}</b><small><b className="rr-num" title="Model Kodu">{modelCode}</b>{modelCode !== '—' && <ModelCodeCopy value={modelCode} />}</small><ProductRowTags cards={group.products} title={product.title} /></div></div></td>
@@ -412,8 +413,8 @@ export function ProductsPage() {
     setStatus: (group, next) => { const plan = bulkStatusPlan(group.products.map(product => product.id), id => group.products.find(product => product.id === id)?.status, next); if (!plan.targetIds.length) return; setSelectedProductCache(current => ({ ...current, ...Object.fromEntries(group.products.map(product => [product.id, product])) })); setStatusRequest({ productIds: plan.targetIds, status: next, skippedCount: plan.alreadyIds.length, draftCount: plan.draftIds.length }) },
     publish: productId => setPublishProductId(productId),
     resendStock: group => setStockResendIds(group.products.map(product => product.id)),
-    sale: (group, code, close) => setSaleIntent({ productIds: group.products.map(product => product.id), close,
-      mark: { model: group.products.map(product => product.modelCode?.trim()).find(Boolean) ?? group.primary.title, platformCode: code } })
+    sale: (group, code, close) => setSaleIntent({ productIds: group.products.map(product => product.id), close, mark: code === undefined ? undefined :
+      { model: group.products.map(product => product.modelCode?.trim()).find(Boolean) ?? group.primary.title, platformCode: code } })
   })
   // A quick edit changes what the product editor shows too (panel price, channel prices, stock): both refresh.
   const refreshQuickEdit = () => Promise.all(QUICK_EDIT_SYNC_KEYS.map(queryKey => client.invalidateQueries({ queryKey })))
@@ -748,7 +749,7 @@ export function ProductsPage() {
       {(statusRequest.skippedCount ?? 0) > 0 && <p className="rr-lead">{(statusRequest.skippedCount ?? 0).toLocaleString('tr-TR')} kayıt zaten {statusRequest.status === 'ACTIVE' ? 'satışa açık' : 'satışa kapalı'}; bu kayıtlar gönderilmez.</p>}
       {(statusRequest.draftCount ?? 0) > 0 && <p className="rr-lead">{(statusRequest.draftCount ?? 0).toLocaleString('tr-TR')} taslak kayıt değişmez; taslaklar ürün düzenleme ekranında tamamlanıp Kaydet ile satışa açılır.</p>}
       {statusRequest.status === 'ACTIVE' && <p className="rr-lead">Zorunlu alanı eksik kartlar atlanır ve bildirimlerde eksik alanlarıyla listelenir; diğerleri satışa açılır.</p>}
-      {statusRequest.status === 'ARCHIVED' && <div className="rr-callout rr-warn"><RrIcon name="alert" /><span>Pazar yerlerindeki ilanlar bu işlemle kapanmaz; PttAVM ve Pazarama için Durum › Pazaryerinde Satışa Kapat’ı kullanın, diğerlerinde ürün düzenleme ekranından yayını durdurun.</span></div>}
+      {statusRequest.status === 'ARCHIVED' && <div className="rr-callout rr-warn"><RrIcon name="alert" /><span>Pazaryerlerindeki ilanlar bu işlemle kapanmaz; onları Durum › Pazaryerinde Satışa Kapat ile kapatın ({saleStatusPlatformNames}).</span></div>}
     </RrModal>}
     {quickEdit && <ProductQuickEditModal products={quickEditProducts} connections={publicationConnections} mode={quickEdit.mode} onChanged={refreshQuickEdit} onResult={showProductToast} onClose={() => setQuickEdit(null)} />}
     {deleteRequest && <ProductDeleteConfirmModal request={deleteRequest} deleting={deletingProducts} onClose={() => setDeleteRequest(null)} onConfirm={() => void confirmProductDelete()} />}

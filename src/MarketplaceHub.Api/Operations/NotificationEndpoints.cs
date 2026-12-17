@@ -34,6 +34,19 @@ public static class NotificationEndpoints
         api.MapGet("/new-orders", async (HttpContext http, IPanelNotificationService service, IOptions<JsonOptions> json) =>
             Tenant(http) is { } tenant ? RevalidatedJson.Answer(http, await service.NewOrdersAsync(tenant.TenantId, tenant.UserId, http.RequestAborted), json.Value.SerializerOptions) : Unauthorized(http))
             .Produces<IReadOnlyList<PanelNotificationView>>();
+        // The bell's Çalışanlar tab: the tenant's running background runs (a bulk return decision), with their counts, and the
+        // returns their open items hold (the returns list marks them "Sırada").
+        api.MapGet("/background-runs", async (HttpContext http, IBackgroundRunService service) =>
+            Tenant(http) is { } tenant ? Results.Ok(await service.ActiveAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http))
+            .Produces<IReadOnlyList<BackgroundRunView>>();
+        api.MapGet("/background-runs/subjects", async (HttpContext http, IBackgroundRunService service) =>
+            Tenant(http) is { } tenant ? Results.Ok(await service.OpenSubjectsAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http))
+            .Produces<IReadOnlyList<Guid>>();
+        api.MapGet("/background-runs/{id:guid}", async (Guid id, HttpContext http, IBackgroundRunService service) =>
+            Tenant(http) is not { } tenant ? Unauthorized(http)
+            : await service.DetailAsync(tenant.TenantId, id, http.RequestAborted) is { } detail ? Results.Ok(detail)
+            : Problem(http, new ServiceError("RESOURCE_NOT_FOUND", "Arka plan işlemi bulunamadı.", 404)))
+            .Produces<BackgroundRunDetailView>();
         api.MapPost("", async (HttpContext http, IPanelNotificationService service, SaveRequest request) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);

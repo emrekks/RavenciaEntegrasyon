@@ -201,11 +201,21 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     {
         // ARC-002: every step below is named and ordered in SaveHooks.Pipeline (what it reads, what it does, why in this order);
         // SaveHooksArchitectureTests fails when this method and that list disagree.
-        // The two guards throw before any step below has added or changed anything (the outbox events, the order columns, the sent marks).
-        using (SaveHooks.Time(SaveHooks.AppendOnlyGuard, this)) GuardAppendOnlyAudit();
-        using (SaveHooks.Time(SaveHooks.IntegrationJobMetadataCheck, this)) JobEnqueuer.CheckBuiltByFactory(ChangeTracker);
-        using (SaveHooks.Time(SaveHooks.OrderBuyerTypeCheck, this)) OrderBuyerTypes.Check(ChangeTracker);
-        using (SaveHooks.Time(SaveHooks.OrderCustomerSearchNameCheck, this)) OrderCustomerSearchNames.Check(ChangeTracker);
+        // The changes are detected once, in a step of their own (they were paid inside the first guard, nine times over until 17 Dec 2026):
+        // the four checks read that one result with automatic detection off (they change nothing, so nothing is missed), and it is
+        // switched back before the steps that change the tracker. A context the caller set to detect nothing is left as it is.
+        var detectsChanges = ChangeTracker.AutoDetectChangesEnabled;
+        using (SaveHooks.Time(SaveHooks.ChangeDetection, this)) { if (detectsChanges) ChangeTracker.DetectChanges(); }
+        ChangeTracker.AutoDetectChangesEnabled = false;
+        try
+        {
+            // The guards throw before any step below has added or changed anything (the outbox events, the order columns, the sent marks).
+            using (SaveHooks.Time(SaveHooks.AppendOnlyGuard, this)) AppendOnlyRows.Check(ChangeTracker);
+            using (SaveHooks.Time(SaveHooks.IntegrationJobMetadataCheck, this)) JobEnqueuer.CheckBuiltByFactory(ChangeTracker);
+            using (SaveHooks.Time(SaveHooks.OrderBuyerTypeCheck, this)) OrderBuyerTypes.Check(ChangeTracker);
+            using (SaveHooks.Time(SaveHooks.OrderCustomerSearchNameCheck, this)) OrderCustomerSearchNames.Check(ChangeTracker);
+        }
+        finally { ChangeTracker.AutoDetectChangesEnabled = detectsChanges; }
         using (SaveHooks.Time(SaveHooks.ResetReaddressedOfferMarks, this)) await ResetReaddressedOfferMarksAsync(cancellationToken);
         using (SaveHooks.Time(SaveHooks.SyncCursorProgress, this)) SyncCursorProgressTracker.Settle(ChangeTracker, _timeProvider.GetUtcNow());
         using (SaveHooks.Time(SaveHooks.DataChangeOutbox, this)) AppendDataChangeOutboxEvents();
@@ -335,6 +345,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     // ARC-002: the steps a save runs, in order, when a test sets it (SaveHooks.Time adds each step as it starts); null in production.
     internal List<string>? SaveHookTrace { get; set; }
+
+    // Whether the save running now (or last run) is the first of the process: set when its first step, ChangeDetection, starts
+    // (SaveHooks.Time); its steps over budget log no warning (SaveHookBudget.Exceeded).
+    internal bool ColdSave { get; set; }
 
     private void HookGiven()
     {
@@ -657,45 +671,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         MarketplaceQuestion value => (value.TenantId, "questions", "MarketplaceQuestion", value.Id, value.Version),
         _ => null
     };
-
-    private void GuardAppendOnlyAudit()
-    {
-        if (ChangeTracker.Entries<AuditLog>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
-            throw new InvalidOperationException("Audit log is append-only.");
-        if (ChangeTracker.Entries<OrderStatusHistory>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
-            throw new InvalidOperationException("Order status history is append-only.");
-        if (ChangeTracker.Entries<ProductChangeEntry>().Any(x => x.State == EntityState.Modified))
-            throw new InvalidOperationException("Product change entries are append-only.");
-        // ReturnDecision is the mutable lifecycle snapshot for a queued external
-        // action. Its evidence and audit records remain immutable; the decision
-        // itself must transition through its processing states.
-        if (ChangeTracker.Entries<InvoiceLine>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
-            throw new InvalidOperationException("Invoice lines are immutable snapshots.");
-        if (ChangeTracker.Entries<InvoicePartySnapshot>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
-            throw new InvalidOperationException("Invoice party snapshots are immutable.");
-        if (ChangeTracker.Entries<InvoiceDocument>().Any(x => x.State == EntityState.Deleted || x.State == EntityState.Modified && !IsMissingLinkFill(x)))
-            throw new InvalidOperationException("Invoice documents are immutable.");
-        // An attempt is written as STARTED before the provider call and completed exactly once with its outcome; after that it is immutable.
-        if (ChangeTracker.Entries<InvoiceSubmissionAttempt>().Any(x => x.State == EntityState.Deleted
-            || (x.State == EntityState.Modified && !string.Equals(x.OriginalValues.GetValue<string>(nameof(InvoiceSubmissionAttempt.Outcome)), "STARTED", StringComparison.Ordinal))))
-            throw new InvalidOperationException("Invoice submission attempts are append-only.");
-        if (ChangeTracker.Entries<MarketplaceDelivery>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
-            throw new InvalidOperationException("Marketplace delivery attempts are append-only.");
-        if (ChangeTracker.Entries<MarketplaceInvoiceReferenceHistory>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
-            throw new InvalidOperationException("Marketplace invoice reference history is append-only.");
-    }
-
-    // ID-1 (audit 6 Dec 2026): the one change an invoice document takes. A PDF stored without its provider's permanent link
-    // (rows from before the link was kept) gets that link once, when the document fetch reads the same bytes again
-    // (InvoiceDocumentFetchJob). Only that column moves, only from empty to a value: the bytes, hash, file,
-    // provider id and time stay as stored, and a link once set is never replaced or cleared.
-    internal static bool IsMissingLinkFill(EntityEntry<InvoiceDocument> entry) =>
-        entry.State == EntityState.Modified
-        && entry.Entity.DocumentType == "PDF"
-        && entry.Properties.Where(property => property.IsModified).Select(property => property.Metadata.Name)
-            .SequenceEqual([nameof(InvoiceDocument.PermanentUrl)])
-        && entry.OriginalValues.GetValue<string?>(nameof(InvoiceDocument.PermanentUrl)) is null
-        && !string.IsNullOrWhiteSpace(entry.Entity.PermanentUrl);
 
     private static void ConfigureIdentity(ModelBuilder builder)
     {

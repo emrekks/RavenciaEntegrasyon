@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; body: Record<string, unknown> }> }))
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; body: Record<string, unknown> }>, overwriteModels: 2, previewFails: false, leftFilled: 0 }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -12,7 +12,11 @@ vi.mock('../../../shared/api', async importOriginal => {
     hubApi: vi.fn(async (path: string, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
       apiState.calls.push({ path, body })
-      if (path === '/products/bulk-field') return { updatedCount: (body.productIds as string[]).length, unchangedCount: 0, variantCount: 6, failures: [] }
+      if (path === '/products/bulk-field/preview') {
+        if (apiState.previewFails) throw new Error('Sayılamadı.')
+        return { models: 3, emptyModels: 1, overwriteModels: apiState.overwriteModels }
+      }
+      if (path === '/products/bulk-field') return { updatedCount: (body.productIds as string[]).length, unchangedCount: 0, variantCount: 6, failures: [], leftFilledModels: apiState.leftFilled }
       throw new Error(`Test API fixture does not handle ${path}`)
     }),
     loadAllPages: vi.fn(async (path: string) => {
@@ -65,6 +69,9 @@ const apply = async () => {
 
 beforeEach(() => {
   apiState.calls.length = 0
+  apiState.overwriteModels = 2
+  apiState.previewFails = false
+  apiState.leftFilled = 0
   container = document.createElement('div')
   document.body.appendChild(container)
 })
@@ -89,7 +96,7 @@ describe('BulkFieldDialog', () => {
     await pick('Atanacak Alan', 'Marka')
     await settle()
     await pick('Marka', 'Ravencia')
-    expect(summary()).toBe('2 ürün (6 varyant) için Marka = Ravencia atanacak')
+    expect(summary()).toBe('2 ürün (6 varyant) için Marka = Ravencia yalnız boş olanlara atanacak')
     await act(async () => { trigger('Marka').click() })
     expect([...document.body.querySelectorAll('[role="option"]')].map(item => item.textContent?.trim())).not.toContain('Eski Marka')
 
@@ -100,15 +107,15 @@ describe('BulkFieldDialog', () => {
   it('names the value in the footer and sends only the chosen field, whole models per request', async () => {
     const onDone = await renderDialog()
     await pick('Atanacak Alan', 'Desi')
-    expect(summary()).toBe('2 ürün (6 varyant) için Desi = — atanacak')
+    expect(summary()).toBe('2 ürün (6 varyant) için Desi = — yalnız boş olanlara atanacak')
     await apply()
     expect(document.body.querySelector('.rr-err')?.textContent).toContain('Desi sıfırdan büyük')
     expect(apiState.calls).toHaveLength(0)
 
     await typeInto(document.body.querySelector<HTMLInputElement>('input[aria-label="Desi"]')!, '0,5')
-    expect(summary()).toBe('2 ürün (6 varyant) için Desi = 0,5 atanacak')
+    expect(summary()).toBe('2 ürün (6 varyant) için Desi = 0,5 yalnız boş olanlara atanacak')
     await apply()
-    expect(apiState.calls).toEqual([{ path: '/products/bulk-field', body: { productIds: ['p1', 'p2', 'p3'], field: 'desi', value: '0.5' } }])
+    expect(apiState.calls).toEqual([{ path: '/products/bulk-field', body: { productIds: ['p1', 'p2', 'p3'], field: 'desi', value: '0.5', overwrite: false } }])
     expect(onDone).toHaveBeenCalledTimes(1)
     expect(onDone.mock.calls[0][0]).toMatchObject({ title: 'Desi Atandı', kind: 'success' })
   })
@@ -119,7 +126,7 @@ describe('BulkFieldDialog', () => {
     await typeInto(document.body.querySelector<HTMLTextAreaElement>('textarea[aria-label="Açıklama HTML kodu"]')!, '<p>Yeni <b>bluz</b></p><script>alert(1)</script>')
     expect(document.body.querySelector('.bf-preview-body')?.innerHTML).toBe('<p>Yeni <b>bluz</b></p>')
     await apply()
-    expect(apiState.calls[0].body).toEqual({ productIds: ['p1', 'p2', 'p3'], field: 'description', value: '<p>Yeni <b>bluz</b></p>' })
+    expect(apiState.calls[0].body).toEqual({ productIds: ['p1', 'p2', 'p3'], field: 'description', value: '<p>Yeni <b>bluz</b></p>', overwrite: false })
   })
 
   it('sends Satış Durumu as the bulk sale switch does', async () => {
@@ -128,6 +135,93 @@ describe('BulkFieldDialog', () => {
     await pick('Satış Durumu', 'Satışa Kapalı')
     expect(summary()).toBe('2 ürün (6 varyant) için Satış Durumu = Satışa Kapalı atanacak')
     await apply()
-    expect(apiState.calls[0].body).toEqual({ productIds: ['p1', 'p2', 'p3'], field: 'status', value: 'ARCHIVED' })
+    expect(apiState.calls[0].body).toEqual({ productIds: ['p1', 'p2', 'p3'], field: 'status', value: 'ARCHIVED', overwrite: false })
+  })
+
+  // Fill-empty (owner, 17 Dec 2026): the run fills the empty values; writing over a held one is the owner's explicit tick.
+  describe('Dolu Olanların da Üstüne Yaz', () => {
+    const tick = () => document.body.querySelector<HTMLInputElement>('.bf-overwrite input[type="checkbox"]')!
+    const note = () => document.body.querySelector('.bf-overwrite > em')!.textContent
+    const previews = () => apiState.calls.filter(call => call.path === '/products/bulk-field/preview')
+    const applyButton = () => [...document.body.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(item => item.textContent === 'Uygula')!
+    const click = async (input: HTMLInputElement) => { await act(async () => { input.click() }); await settle() }
+
+    it('is unticked at every opening and says that only the empty values are filled', async () => {
+      await renderDialog()
+      expect(tick()).not.toBeNull()
+      expect(tick().checked).toBe(false)
+      expect(document.body.querySelector('.bf-overwrite > label')?.textContent).toBe('Dolu Olanların da Üstüne Yaz')
+      expect(note()).toBe('Yalnız boş değerler doldurulur; dolu olanlara dokunulmaz.')
+      // No count is asked for until the owner ticks it.
+      expect(previews()).toHaveLength(0)
+    })
+
+    it('sends overwrite false by default, so a value that is held is never written over by accident', async () => {
+      await renderDialog()
+      await pick('KDV Oranı', '%20')
+      await apply()
+      expect(apiState.calls).toEqual([{ path: '/products/bulk-field', body: { productIds: ['p1', 'p2', 'p3'], field: 'vatRate', value: '20', overwrite: false } }])
+    })
+
+    it('shows how many models would be written over before saving, then sends overwrite true', async () => {
+      const onDone = await renderDialog()
+      await pick('KDV Oranı', '%20')
+      await click(tick())
+      expect(tick().checked).toBe(true)
+      expect(previews()).toEqual([{ path: '/products/bulk-field/preview', body: { productIds: ['p1', 'p2', 'p3'], field: 'vatRate', value: '20' } }])
+      expect(note()).toBe('2 modelin dolu değerinin üzerine yazılacak.')
+      expect(document.body.querySelector('.bf-overwrite > em')?.className).toBe('is-warn')
+      expect(summary()).toBe('2 ürün (6 varyant) için KDV Oranı = %20 atanacak; dolu olanların üzerine yazılacak')
+      expect(apiState.calls.filter(call => call.path === '/products/bulk-field')).toHaveLength(0)
+
+      await apply()
+      expect(apiState.calls.filter(call => call.path === '/products/bulk-field')).toEqual([{ path: '/products/bulk-field', body: { productIds: ['p1', 'p2', 'p3'], field: 'vatRate', value: '20', overwrite: true } }])
+      expect(onDone).toHaveBeenCalledTimes(1)
+    })
+
+    it('says so when no model holds a value, and counts without a value while none is chosen', async () => {
+      apiState.overwriteModels = 0
+      await renderDialog()
+      await click(tick())
+      expect(previews()[0].body).toEqual({ productIds: ['p1', 'p2', 'p3'], field: 'vatRate', value: null })
+      expect(note()).toBe('Üzerine yazılacak dolu model yok.')
+      expect(document.body.querySelector('.bf-overwrite > em')?.className).toBe('')
+    })
+
+    it('holds Uygula back until the count is there and when it cannot be read', async () => {
+      apiState.previewFails = true
+      await renderDialog()
+      await pick('KDV Oranı', '%20')
+      await click(tick())
+      expect(note()).toContain('okunamadı')
+      expect(applyButton().disabled).toBe(true)
+      await apply()
+      expect(apiState.calls.filter(call => call.path === '/products/bulk-field')).toHaveLength(0)
+      // Unticking goes back to the fill-empty run, which needs no count.
+      await click(tick())
+      expect(applyButton().disabled).toBe(false)
+    })
+
+    it('goes off again when another field is chosen, and is not offered for Satış Durumu', async () => {
+      await renderDialog()
+      await click(tick())
+      expect(tick().checked).toBe(true)
+      await pick('Atanacak Alan', 'Garanti Süresi (Ay)')
+      expect(tick().checked).toBe(false)
+      await pick('Atanacak Alan', 'Satış Durumu')
+      expect(document.body.querySelector('.bf-overwrite')).toBeNull()
+      await pick('Atanacak Alan', 'Güvenlik Stoğu')
+      expect(document.body.querySelector('.bf-overwrite')).toBeNull()
+    })
+
+    it('names the models left because they held a value in the result', async () => {
+      apiState.leftFilled = 1
+      const onDone = await renderDialog()
+      await pick('Atanacak Alan', 'Desi')
+      await typeInto(document.body.querySelector<HTMLInputElement>('input[aria-label="Desi"]')!, '2')
+      await apply()
+      expect(onDone.mock.calls[0][0]).toMatchObject({ title: 'Desi Atandı', kind: 'success' })
+      expect(onDone.mock.calls[0][0].message).toContain('3 ürün kartı güncellendi (6 varyant); 1 model dolu olduğu için değişmedi.')
+    })
   })
 })

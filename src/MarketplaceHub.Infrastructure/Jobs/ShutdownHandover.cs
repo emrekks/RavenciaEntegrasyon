@@ -38,7 +38,7 @@ public static class ShutdownHandover
 
     public static readonly IReadOnlyList<string> HandedOverJobTypes =
     [
-        MarketplaceJobTypes.ShipmentAction, MarketplaceJobTypes.ReturnAction, MarketplaceJobTypes.CommonLabel,
+        MarketplaceJobTypes.ShipmentAction, MarketplaceJobTypes.ReturnAction, MarketplaceJobTypes.ReturnBulkAction, MarketplaceJobTypes.CommonLabel,
         MarketplaceJobTypes.ProductUpdate, MarketplaceJobTypes.ProductArchive
     ];
 

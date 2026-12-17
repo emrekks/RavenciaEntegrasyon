@@ -178,7 +178,9 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         var canAct = await db.TenantMemberships.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.UserId == userId && x.Status == RecordStatus.Active
             && (x.Role == MembershipRole.Owner || x.Role == MembershipRole.Administrator), cancellationToken);
         var quarantined = !canAct ? [] : await Shared(tenantId, userId, $"{CatalogText.EscapeLike(OrderQuarantinePolicy.KeyPrefix)}%", OrderQuarantinePolicy.ListLimit, cancellationToken);
-        return [.. orders.Concat(alerts).Concat(invoiceAlerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Select(View)];
+        // The end of a background run ("background-run:", BackgroundRunPolicy): one per bulk return decision, with a limit of its own.
+        var runs = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(BackgroundRunPolicy.NoticeKeyPrefix)}%", BackgroundRunPolicy.NoticeListLimit, cancellationToken);
+        return [.. orders.Concat(alerts).Concat(invoiceAlerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).Concat(runs).OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Select(View)];
     }
 
     private Task<List<SeenNotification>> Shared(Guid tenantId, Guid userId, string pattern, int limit, CancellationToken cancellationToken, string? except = null) =>

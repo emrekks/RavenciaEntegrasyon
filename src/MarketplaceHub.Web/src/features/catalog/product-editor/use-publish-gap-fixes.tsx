@@ -79,7 +79,8 @@ export function usePublishGapFixes(editor: EditorContext) {
   // The popup's hidden form fills again from the product the write left, and its cards check again.
   async function savedToModel(outcome: MissingFieldOutcome) {
     if (!outcome.saved.length) return
-    showFeedback(`${open?.label ?? 'Alan'} Kaydedildi`, 'Modelin tüm renklerine yazıldı; pazaryerine bir şey gönderilmedi.', 'success')
+    if (outcome.leftFilled) showFeedback(`${open?.label ?? 'Alan'} Değişmedi`, 'Model bu arada doldurulmuş, olduğu gibi bırakıldı.', 'success')
+    else showFeedback(`${open?.label ?? 'Alan'} Kaydedildi`, 'Modelin tüm renklerine yazıldı; pazaryerine bir şey gönderilmedi.', 'success')
     await Promise.all([
       client.invalidateQueries({ queryKey: queryKeys.product(editProductId) }),
       client.invalidateQueries({ queryKey: queryKeys.products() })

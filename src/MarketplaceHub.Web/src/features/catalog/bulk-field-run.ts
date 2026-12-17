@@ -29,6 +29,10 @@ export const bulkFieldOptions: ReadonlyArray<{ value: BulkFieldKey; label: strin
 
 export const bulkFieldLabel = (field: BulkFieldKey) => bulkFieldOptions.find(option => option.value === field)?.label ?? field
 
+// The fields that can be empty on a card (BulkProductFields.HasEmptyState): a run fills those only where they are empty
+// unless it overwrites (owner, 17 Dec 2026). Satış Durumu and Güvenlik Stoğu always hold a value, so every run sets them.
+export const bulkFieldHasEmptyState = (field: BulkFieldKey) => field !== 'status' && field !== 'safetyStock'
+
 export const bulkVatInclusionOptions: ReadonlyArray<{ value: string; label: string }> = [{ value: 'INCLUDED', label: 'Evet' }, { value: 'EXCLUDED', label: 'Hayır' }]
 export const bulkStatusOptions: ReadonlyArray<{ value: string; label: string }> = [{ value: 'ACTIVE', label: 'Satışa Açık' }, { value: 'ARCHIVED', label: 'Satışa Kapalı' }]
 
@@ -106,14 +110,27 @@ export function bulkFieldValueLabel(field: BulkFieldKey, value: string, names: {
   }
 }
 
-export function bulkFieldSummary(cardCount: number, variantCount: number, field: BulkFieldKey, valueLabel: string): string {
-  return `${cardCount.toLocaleString('tr-TR')} ürün (${variantCount.toLocaleString('tr-TR')} varyant) için ${bulkFieldLabel(field)} = ${valueLabel} atanacak`
+// Without the overwrite tick the run reaches the empty values only; with it, the held ones too.
+export function bulkFieldSummary(cardCount: number, variantCount: number, field: BulkFieldKey, valueLabel: string, overwrite = false): string {
+  const head = `${cardCount.toLocaleString('tr-TR')} ürün (${variantCount.toLocaleString('tr-TR')} varyant) için ${bulkFieldLabel(field)} = ${valueLabel}`
+  if (!bulkFieldHasEmptyState(field)) return `${head} atanacak`
+  return overwrite ? `${head} atanacak; dolu olanların üzerine yazılacak` : `${head} yalnız boş olanlara atanacak`
+}
+
+// The request of one chunk: the overwrite flag is always sent, never left to the server's default, and only a field that can
+// be empty can carry it.
+export function bulkFieldRequest(productIds: readonly string[], field: BulkFieldKey, value: string, overwrite: boolean) {
+  return { productIds, field, value, overwrite: overwrite && bulkFieldHasEmptyState(field) }
 }
 
 export type BulkFieldFailure = { model: string; message: string }
 // skipped: closed cards Satış Durumu = Satışa Açık left for a missing required field (required-fields-skip.ts).
 // modelColours (KATALOG-14 phase D5b): the colour cards of the models the value reached.
-export type BulkFieldResponse = { updatedCount: number; unchangedCount: number; variantCount: number; failures: BulkFieldFailure[]; skipped?: RequiredFieldsSkipped[]; modelColours?: number }
+// leftFilledModels: models that held a value and were left (no overwrite); overwrittenModels: models whose value was written over.
+export type BulkFieldResponse = {
+  updatedCount: number; unchangedCount: number; variantCount: number; failures: BulkFieldFailure[]; skipped?: RequiredFieldsSkipped[]; modelColours?: number
+  leftFilledModels?: number; overwrittenModels?: number
+}
 
 // The selected records in chunks of whole models: a model larger than the limit goes alone.
 export function bulkFieldChunks(groups: ReadonlyArray<ReadonlyArray<string>>, size = 500): string[][] {
@@ -148,7 +165,7 @@ export function bulkFieldResultMessage(result: ChunkRunResult, counts: BulkField
   const label = bulkFieldLabel(field)
   const reason = result.error instanceof Error ? result.error.message : 'Toplu değer ataması başarısız.'
   const done =
-    `${counts.updatedCount.toLocaleString('tr-TR')} ürün kartı güncellendi (${counts.variantCount.toLocaleString('tr-TR')} varyant)${counts.unchangedCount ? `, ${counts.unchangedCount.toLocaleString('tr-TR')} kart zaten bu değerdeydi` : ''}${counts.modelColours ? `; Model İçindeki ${counts.modelColours.toLocaleString('tr-TR')} Renge Uygulandı` : ''}`
+    `${counts.updatedCount.toLocaleString('tr-TR')} ürün kartı güncellendi (${counts.variantCount.toLocaleString('tr-TR')} varyant)${counts.unchangedCount ? `, ${counts.unchangedCount.toLocaleString('tr-TR')} kart zaten bu değerdeydi` : ''}${counts.modelColours ? `; Model İçindeki ${counts.modelColours.toLocaleString('tr-TR')} Renge Uygulandı` : ''}${counts.leftFilledModels ? `; ${counts.leftFilledModels.toLocaleString('tr-TR')} model dolu olduğu için değişmedi` : ''}${counts.overwrittenModels ? `; ${counts.overwrittenModels.toLocaleString('tr-TR')} modelin dolu değerinin üzerine yazıldı` : ''}`
   const failed = counts.failures.length ? ` Yazılamayanlar: ${counts.failures.map(failure => `${failure.model}: ${failure.message}`).join('; ')}` : ''
   const notice = requiredFieldsSkipNotice(counts.skipped ?? [])
   const skipped = notice ? ` ${notice.message}` : ''
@@ -158,4 +175,12 @@ export function bulkFieldResultMessage(result: ChunkRunResult, counts: BulkField
   if (result.remainingIds.length) return { title: `${label} Kısmen Atandı`, message: `${done}; kalan ${result.remainingIds.length.toLocaleString('tr-TR')} kayıt güncellenemedi: ${reason}.${failed}${skipped}`, kind: 'error', ...withSkipped }
   const partial = counts.failures.length > 0 || notice != null
   return { title: partial ? `${label} Kısmen Atandı` : `${label} Atandı`, message: `${done}.${failed}${skipped}${note}`, kind: partial ? 'error' : 'success', ...withSkipped }
+}
+
+// The line under the overwrite tick: what the run does, and with the tick the models it would write over.
+export function bulkFieldOverwriteNote(overwriting: boolean, overwrite: { state: 'off' | 'loading' | 'error' | 'ready'; count: number }): string {
+  if (!overwriting) return 'Yalnız boş değerler doldurulur; dolu olanlara dokunulmaz.'
+  if (overwrite.state === 'error') return 'Üzerine yazılacak model sayısı okunamadı; sayfayı yenileyip tekrar deneyin.'
+  if (overwrite.state !== 'ready') return 'Üzerine yazılacak modeller sayılıyor…'
+  return overwrite.count > 0 ? `${overwrite.count.toLocaleString('tr-TR')} modelin dolu değerinin üzerine yazılacak.` : 'Üzerine yazılacak dolu model yok.'
 }

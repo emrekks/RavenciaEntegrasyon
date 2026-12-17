@@ -25,6 +25,7 @@ public static class JobFailureAlerts
         var blockedSince = blockedBefore - lookback;
         var blockedFor = JobFailureAlertPolicy.BlockedFor;
         // A stop that raises its own notice (a brand list refused for shrinking) is not alerted a second time.
+        // A bulk return decision's job (RETURN_BULK_ACTION) is told by its run's one end notice (BackgroundRuns.TryCompleteAsync), never here.
         var ownNotice = JobFailureAlertPolicy.OwnNoticeCodes.ToArray();
         // A stopped invoice job whose invoice has an OPEN bell notice raised since the job was created (InvoiceProblemNoticePolicy,
         // "invoice-problem:") is not alerted a second time: that notice names the order and the reason. A closed or older
@@ -57,7 +58,7 @@ public static class JobFailureAlerts
                 CROSS JOIN LATERAL (SELECT ((CASE WHEN job."Status" = 'BLOCKED' THEN job."CompletedAt" + {blockedFor} ELSE job."CompletedAt" END)
                     AT TIME ZONE 'Europe/Istanbul')::date AS day) raised
                 CROSS JOIN LATERAL (SELECT CASE WHEN job."JobType" = ANY({perInvoice}) THEN job."PayloadJson"::jsonb ->> 'invoiceId' END AS id) invoice
-                WHERE job."Id" = ANY({open})
+                WHERE job."Id" = ANY({open}) AND job."JobType" <> {MarketplaceJobTypes.ReturnBulkAction}
                   AND (job."LastErrorCode" IS NULL OR NOT (job."LastErrorCode" = ANY({ownNotice})))
                   AND NOT (job."JobType" = ANY({invoiceJobTypes}) AND EXISTS (SELECT 1 FROM ops.panel_notifications n
                       WHERE n."TenantId" = job."TenantId" AND n."UserId" IS NULL

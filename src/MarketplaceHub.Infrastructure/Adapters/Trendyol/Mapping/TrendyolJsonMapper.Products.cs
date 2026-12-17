@@ -471,15 +471,15 @@ public static partial class TrendyolJsonMapper
             return "IN_PROGRESS";
         return "COMPLETED";
     }
-    // The approved list's onSale (Ürün Filtreleme - Onaylı Ürün v2): the variant is on sale now. A product still waiting
-    // for approval has no sale state; an answer without the field says nothing.
-    private static string? SaleState(JsonElement variant) => ListingSaleState.From(BoolAny(variant, "onSale"));
+    // The approved list's onSale (Ürün Filtreleme - Onaylı Ürün v2), read after its archived flag: an archived variant is hidden on
+    // Trendyol ("Ürün Arşivleme"), so it is off sale whatever onSale says. Pending approval has no sale state; no field says nothing.
+    private static string? SaleState(JsonElement variant) => BoolAny(variant, "archived") == true ? ListingSaleState.OffSale : ListingSaleState.From(BoolAny(variant, "onSale"));
 
     // Why a variant is off sale, from the same answer: blacklisted, locked or archived as Trendyol flags them, else a
     // stock of 0 in the same answer. Off sale with stock and no flag names no reason.
     private static string? SaleStateReason(JsonElement variant)
     {
-        if (BoolAny(variant, "onSale") != false) return null;
+        if (SaleState(variant) != ListingSaleState.OffSale) return null;
         if (BoolAny(variant, "blacklisted") == true) return ListingSaleState.Blacklisted;
         if (BoolAny(variant, "locked") == true) return ListingSaleState.Locked;
         if (BoolAny(variant, "archived") == true) return ListingSaleState.Archived;

@@ -27,6 +27,14 @@ public static class BulkProductFields
     public const int MaxSafetyStock = 100_000;
     public const int MaxDescriptionLength = 60_000;
 
+    // The fields that can be empty on a card: a bulk run fills those only where they are empty unless the request says it
+    // overwrites (BulkProductFieldCommand.Overwrite). Satış Durumu and Güvenlik Stoğu always hold a value (a state and a
+    // number, 0 included), so every run sets them.
+    public static bool HasEmptyState(string field) => field is VatRate or VatInclusion or Desi or WarrantyMonths or DeliveryDays or Brand or Category or Description;
+
+    // A description holds something when its text, tags aside, is not blank.
+    public static bool HasText(string? html) => !string.IsNullOrEmpty(html) && PlainText(html).Length > 0;
+
     public static string Label(string field) => field switch
     {
         VatRate => "KDV Oranı",
@@ -65,9 +73,12 @@ public static class BulkProductFields
         public static ParseResult Fail(string field, string message) => new(null, field, message);
     }
 
+    // The field's own name as listed in All, or null when it is not one.
+    public static string? Known(string? field) => All.FirstOrDefault(known => string.Equals(known, field?.Trim(), StringComparison.OrdinalIgnoreCase));
+
     public static ParseResult Parse(string? field, string? value)
     {
-        var name = All.FirstOrDefault(known => string.Equals(known, field?.Trim(), StringComparison.OrdinalIgnoreCase));
+        var name = Known(field);
         if (name is null) return ParseResult.Fail("field", "Atanacak alan geçersiz.");
         var text = value?.Trim() ?? "";
         switch (name)

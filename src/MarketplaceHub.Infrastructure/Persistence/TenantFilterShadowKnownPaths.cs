@@ -31,6 +31,10 @@ internal static class TenantFilterShadowKnownPaths
     {
         ["ApiIdempotencyRecord@ApiIdempotencyRetention.SweepAsync"] = (AllTenants, "The hourly sweep removes expired idempotency records of every tenant."),
         ["AuditLog@SignInDeviceHistory.IsNewDeviceAsync"] = (BeforeTenant, "A user's own sign-in history across workspaces (filtered by the user, not by a tenant)."),
+        ["BackgroundRun@BackgroundRunSweep.SweepAsync"] = (AllTenants, "The background run sweep ends and removes the runs of every tenant."),
+        ["BackgroundRunItem@BackgroundRunSweep.CloseOrphansAsync"] = (AllTenants, "The background run sweep closes the items of every tenant whose job ended."),
+        ["BackgroundRunItem@BackgroundRunSweep.RefreshUnknownAsync"] = (AllTenants, "The background run sweep settles the unknown items of every tenant."),
+        ["BackgroundRunItem@BackgroundRunSweep.SweepAsync"] = (AllTenants, "The background run sweep ends the runs of every tenant."),
         ["ConnectionSyncPolicy@ScheduledJobProducer.DisableExternalWriteAutomationAsync"] = (AllTenants, "The scheduler walks every tenant's connections, policies and jobs to enqueue due work."),
         ["ConnectionSyncPolicy@ScheduledJobProducer.EnqueueDueAsync"] = (AllTenants, "The scheduler walks every tenant's connections, policies and jobs to enqueue due work."),
         ["ConnectionSyncPolicy@ScheduledJobProducer.EnsureDefaultPoliciesAsync"] = (AllTenants, "The scheduler walks every tenant's connections, policies and jobs to enqueue due work."),
@@ -51,6 +55,7 @@ internal static class TenantFilterShadowKnownPaths
         ["IntegrationJob@ApiHealthProbes.JobQueueAsync"] = (AllTenants, "The health probe looks at the whole installation."),
         ["IntegrationJob@ApiHealthSignalsService.AttemptsAsync"] = (IdBound, "Jobs joined to the tenant's own attempts (the attempts carry the tenant condition)."),
         ["IntegrationJob@ApiHealthSignalsService.SignalsAsync"] = (IdBound, "Jobs joined to the tenant's own attempts (the attempts carry the tenant condition)."),
+        ["IntegrationJob@BackgroundRunSweep.CloseOrphansAsync"] = (AllTenants, "The background run sweep closes the items of every tenant whose job ended."),
         ["IntegrationJob@ExternalEffectSweep.SweepAsync"] = (AllTenants, "The sweep verifies unfinished external effects of every tenant."),
         ["IntegrationJob@FailedJobSweep.PagesAsync"] = (AllTenants, "The sweep pages the tenants and connections that have failed jobs."),
         ["IntegrationJob@JobFailureAlerts.RaiseAsync"] = (AllTenants, "The failure alert pass reads the stopped jobs of every tenant (OpenJobFailures.QueryAllTenants)."),

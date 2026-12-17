@@ -64,6 +64,14 @@ const notification = (id, severity, category, title, message, minutes, extra = {
   id, clientKey: `k-${id}`, severity, category, title, message, href: null, actionLabel: null, platformCode: null, storeName: null, count: 1, payload: null, shared: true,
   createdAt: minutesBefore(minutes), updatedAt: minutesBefore(minutes), readAt: null, dismissedAt: null, ...extra,
 })
+// A bulk return approval running in the background (BackgroundRunView): 12 returns, 7 done, 1 refused, 4 still to go.
+const backgroundRuns = [{ id: 'run-fixture-1', kind: 'RETURN_BULK_APPROVE', title: 'Toplu İade Kabulü', status: 'RUNNING', total: 12, succeeded: 7, failed: 1, unknown: 0, running: 1, queued: 3,
+  startedAt: minutesBefore(4), platformCodes: ['TRENDYOL'], completedAt: null }]
+const backgroundRunItems = [
+  { id: 'bri-1', subjectId: 'rt-fixture-1', label: '#10928374651', platformCode: 'TRENDYOL', status: 'SUCCEEDED', message: null, jobId: 'job-1', completedAt: minutesBefore(3) },
+  { id: 'bri-2', subjectId: 'rt-fixture-2', label: '#10928374652', platformCode: 'TRENDYOL', status: 'FAILED', message: 'İade artık karar beklemiyor.', jobId: 'job-2', completedAt: minutesBefore(2) },
+  { id: 'bri-3', subjectId: 'rt-fixture-3', label: '#10928374653', platformCode: 'TRENDYOL', status: 'QUEUED', message: null, jobId: 'job-3', completedAt: null },
+]
 const notifications = [
   notification('n1', 'ERROR', 'CONNECTION', 'Pazarama Yetkisi Doldu', 'Pazarama API anahtarı reddedildi; yeni anahtarı Entegrasyonlar bölümünden girin.', 12, { platformCode: 'PAZARAMA', storeName: 'Ravencia Moda Pazarama', href: '/integrations' }),
   notification('n2', 'WARNING', 'JOB', 'Stok Gönderimi Gecikiyor', 'Hepsiburada stok gönderimi hız sınırına takıldı; otomatik yeniden denenecek.', 55, { platformCode: 'HEPSIBURADA', storeName: 'Ravencia Moda Hepsiburada' }),
@@ -184,6 +192,11 @@ export const monitoring = [
   ['GET /manual-resends', { items: [] }],
   ['GET /orders/facets', orderFacets],
   ['GET /notifications/new-orders', newOrderNotices],
+  // Bildirimler › Çalışanlar (GET /notifications/background-runs): a bulk return approval going on, and the returns it holds.
+  ['GET /notifications/background-runs', backgroundRuns],
+  ['GET /notifications/background-runs/subjects', []],
+  ['^/notifications/background-runs/([^/]+)$', ({ match }) => ({ run: backgroundRuns.find(run => run.id === match[1]) ?? backgroundRuns[0], items: backgroundRunItems })],
+  ['POST /returns/bulk-actions', ({ body }) => ({ runId: 'run-fixture-2', queued: (JSON.parse(body ?? '{}').items ?? []).map((item, index) => ({ claimId: item.claimId, itemId: `item-${index}`, jobId: `job-${index}` })), refused: [] })],
   ['GET /notifications/summary', { total: notifications.length, unread: notifications.filter(item => !item.readAt).length, errors: 1 }],
   ['GET /notifications', { items: notifications, nextCursor: null, hasMore: false, totalCount: notifications.length, supportedFilters: null }],
   ['GET /product-activity/counts', activityCounts],

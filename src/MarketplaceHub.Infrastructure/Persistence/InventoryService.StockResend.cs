@@ -37,12 +37,7 @@ public sealed partial class InventoryService
             .ToListAsync(cancellationToken);
         var ordered = variants.OrderBy(x => x.ModelCode).ThenBy(x => x.ProductId).ThenBy(x => x.SortOrder).ThenBy(x => x.Id).ToList();
         var cardIds = variants.Select(x => x.ProductId).Distinct().ToArray();
-        var cards = await (from product in db.Products.AsNoTracking()
-                           join brand in db.Brands.AsNoTracking() on product.BrandId equals (Guid?)brand.Id into brands
-                           from brand in brands.DefaultIfEmpty()
-                           where product.TenantId == tenantId && cardIds.Contains(product.Id)
-                           select new { product.Id, product.Title, product.BrandId, BrandName = brand == null ? null : brand.Name, product.Status })
-            .ToDictionaryAsync(x => x.Id, cancellationToken);
+        var cards = await StockResendCard.Query(db, tenantId, cardIds).ToDictionaryAsync(x => x.Id, cancellationToken);
         var selectedBrands = models.ProductIds.Select(id => cards.TryGetValue(id, out var card) ? card.BrandId : null).ToHashSet();
         string? StatusTag(Guid productId) => cards.TryGetValue(productId, out var card) && card.Status == ProductStatus.Archived ? "ARCHIVED" : null;
         var available = await db.InventoryItems.AsNoTracking()

@@ -36,7 +36,8 @@ describe('realtime refresh map', () => {
     const roots = (resource: string) => (realtimeQueryKeysByResource[resource] ?? []).map(key => key.join('/')).sort()
     const sorted = (list: string[]) => [...list].sort()
     expect(roots('orders')).toEqual(sorted(['orders', 'shipment', 'invoice-workspace-page', 'invoice-workspace-summary', 'dashboard-bootstrap', 'new-order-notices']))
-    expect(roots('returns')).toEqual(sorted(['returns', 'return', 'dashboard-bootstrap']))
+    // A return job's change also reads the bell's server notices (a bulk decision's end) and its Çalışanlar tab again.
+    expect(roots('returns')).toEqual(sorted(['returns', 'return', 'dashboard-bootstrap', 'new-order-notices', 'background-runs']))
     expect(roots('products')).toEqual(sorted(['products', 'product', 'publication-status', 'dashboard-bootstrap']))
     expect(roots('inventory')).toEqual(sorted(['products', 'product', 'dashboard-bootstrap']))
     expect(roots('invoices')).toEqual(sorted(['invoice', 'invoice-viewer', 'invoice-workspace-page', 'invoice-workspace-summary', 'orders', 'dashboard-bootstrap']))

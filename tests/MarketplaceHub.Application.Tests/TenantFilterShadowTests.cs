@@ -256,6 +256,36 @@ public sealed class TenantFilterShadowTests
         Assert.Contains("unknown pairs: none", ticks[0].Message);
     }
 
+    // Live 15-17 Dec 2026: the two unknown pairs of the shadow's exit count, IntegrationJob@StockDispatchOrigin.ReadAsync (the worker) and
+    // Brand@InventoryService.PreviewStockResendAsync (the API). Both reads now carry the tenant condition themselves, not a known-path entry:
+    // the production queries compile with no unfiltered root, while their old shapes (a job by id alone, a brand joined by id alone) still count.
+    [Fact]
+    public void The_stock_dispatch_job_read_and_the_resend_preview_brand_join_carry_their_tenant_condition()
+    {
+        var (db, shadow) = Context();
+        using (db)
+        {
+            Compile(StockDispatchOrigin.Job(db, Tenant, Guid.NewGuid()).Select(x => new { x.Priority, x.CreatedAt }));
+            Compile(StockResendCard.Query(db, Tenant, [Guid.NewGuid()]));
+        }
+        Assert.Equal((2L, 2L, 0L), (shadow.QueriesCompiled, shadow.TenantScopedQueries, shadow.UnfilteredQueries));
+        Assert.Empty(shadow.Entries);
+
+        var (before, old) = Context();
+        using (before)
+        {
+            var id = Guid.NewGuid();
+            Compile(before.IntegrationJobs.AsNoTracking().Where(x => x.Id == id).Select(x => new { x.Priority, x.CreatedAt }));
+            var cardIds = new[] { Guid.NewGuid() };
+            Compile(from product in before.Products.AsNoTracking()
+                    join brand in before.Brands.AsNoTracking() on product.BrandId equals (Guid?)brand.Id into brands
+                    from brand in brands.DefaultIfEmpty()
+                    where product.TenantId == Tenant && cardIds.Contains(product.Id)
+                    select new { product.Id, BrandName = brand == null ? null : brand.Name });
+        }
+        Assert.Equal(["Brand", "IntegrationJob"], old.Entries.Select(x => x.Entity).Order(StringComparer.Ordinal).ToArray());
+    }
+
     [Fact]
     public void The_production_list_names_the_paths_the_live_log_showed_and_is_one_frozen_table()
     {

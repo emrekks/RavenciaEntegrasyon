@@ -33,23 +33,23 @@ public sealed class ProductFieldActivityPostgreSqlTests(PostgreSqlTenantIsolatio
         await using (var db = fixture.CreateContext())
         {
             var catalog = Catalog(db);
-            var desi = await catalog.BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([seed.ProductId], BulkProductFields.Desi, "2,5"), CancellationToken.None, userId, "corr-desi");
+            var desi = await catalog.BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([seed.ProductId], BulkProductFields.Desi, "2,5", Overwrite: true), CancellationToken.None, userId, "corr-desi");
             Assert.True(desi.Succeeded, desi.Error?.Message);
         }
         await using (var db = fixture.CreateContext())
         {
-            var brand = await Catalog(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([seed.ProductId], BulkProductFields.Brand, seed.NewBrandId.ToString("D")), CancellationToken.None, userId, "corr-brand");
+            var brand = await Catalog(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([seed.ProductId], BulkProductFields.Brand, seed.NewBrandId.ToString("D"), Overwrite: true), CancellationToken.None, userId, "corr-brand");
             Assert.True(brand.Succeeded, brand.Error?.Message);
         }
         await using (var db = fixture.CreateContext())
         {
             // KATALOG-12: KDV goes through Toplu Değer Ata (the old per-card bulk VAT endpoint is gone).
-            var vat = await Catalog(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([seed.ProductId], BulkProductFields.VatRate, "20"), CancellationToken.None, userId, "corr-vat");
+            var vat = await Catalog(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([seed.ProductId], BulkProductFields.VatRate, "20", Overwrite: true), CancellationToken.None, userId, "corr-vat");
             Assert.True(vat.Succeeded, vat.Error?.Message);
-            var inclusion = await Catalog(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([seed.ProductId], BulkProductFields.VatInclusion, "EXCLUDED"), CancellationToken.None, userId, "corr-vat-inclusion");
+            var inclusion = await Catalog(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([seed.ProductId], BulkProductFields.VatInclusion, "EXCLUDED", Overwrite: true), CancellationToken.None, userId, "corr-vat-inclusion");
             Assert.True(inclusion.Succeeded, inclusion.Error?.Message);
             // The same value again changes nothing and writes nothing.
-            var again = await Catalog(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([seed.ProductId], BulkProductFields.VatRate, "20"), CancellationToken.None, userId, "corr-vat-2");
+            var again = await Catalog(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([seed.ProductId], BulkProductFields.VatRate, "20", Overwrite: true), CancellationToken.None, userId, "corr-vat-2");
             Assert.True(again.Succeeded, again.Error?.Message);
         }
 

@@ -184,6 +184,7 @@ app.MapMarketplaceComparisonEndpoints();
 app.MapNotificationEndpoints();
 app.MapProductActivityEndpoints();
 app.MapMarketplaceEndpoints();
+app.MapReturnBulkEndpoints();
 app.MapQuestionEndpoints();
 app.MapInvoicingEndpoints();
 app.MapSettingsEndpoints();

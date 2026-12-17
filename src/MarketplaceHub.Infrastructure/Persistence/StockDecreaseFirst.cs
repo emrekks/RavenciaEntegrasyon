@@ -48,10 +48,14 @@ internal sealed record StockDispatchOrigin(bool LowersStock, StockDispatchOrigin
 {
     public sealed record LateAnswer(Guid PolledJobId, DateTimeOffset At);
 
-    public static async Task<StockDispatchOrigin?> ReadAsync(AppDbContext db, string? sourceEventId, Guid? jobId, CancellationToken cancellationToken)
+    // The dispatch's own job row, read on its tenant as well as its id (the job runs for that tenant, so the answer is the same), which
+    // gives the read its own tenant condition (ARC-011).
+    internal static IQueryable<IntegrationJob> Job(AppDbContext db, Guid tenantId, Guid id) => db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == id);
+
+    public static async Task<StockDispatchOrigin?> ReadAsync(AppDbContext db, Guid tenantId, string? sourceEventId, Guid? jobId, CancellationToken cancellationToken)
     {
         if (jobId is not { } id) return null;
-        var job = await db.IntegrationJobs.AsNoTracking().Where(x => x.Id == id).Select(x => new { x.Priority, x.CreatedAt }).SingleOrDefaultAsync(cancellationToken);
+        var job = await Job(db, tenantId, id).Select(x => new { x.Priority, x.CreatedAt }).SingleOrDefaultAsync(cancellationToken);
         if (job is null) return null;
         const string prefix = StockProjectionOutboxPolicy.SupersededSourcePrefix;
         var followUp = sourceEventId?.StartsWith(prefix, StringComparison.Ordinal) == true && Guid.TryParseExact(sourceEventId[prefix.Length..], "N", out var polledJobId)

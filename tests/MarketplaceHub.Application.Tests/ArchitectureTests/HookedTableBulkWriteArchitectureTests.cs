@@ -21,6 +21,7 @@ namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHelper output)
 {
     private const string Context = "src/MarketplaceHub.Infrastructure/Persistence/AppDbContext.cs";
+    private const string AppendOnlyRowsFile = "src/MarketplaceHub.Infrastructure/Persistence/AppendOnlyRows.cs";
     private const string Unresolved = "?";
 
     [GeneratedRegex(@"\b(?<type>[A-Z]\w+) value =>", RegexOptions.CultureInvariant)]
@@ -28,6 +29,14 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
 
     [GeneratedRegex(@"\bEntries<(?<type>[A-Z]\w+)>", RegexOptions.CultureInvariant)]
     private static partial Regex TrackedEntries();
+
+    // An arm of the append-only guard's rule switch (AppendOnlyRows.Check, one pass since 17 Dec 2026): "AuditLog _ => 0," or "ProductChangeEntry _ when … => 2,".
+    [GeneratedRegex(@"^[ \t]*(?<type>[A-Z]\w+)[ \t]+_(?:[ \t]+when\b[^\n]*)?[ \t]*=>[ \t]*\d+,", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex GuardRuleArm();
+
+    // Any arm of that switch that returns a rule number, however it is written (the check that GuardRuleArm reads them all).
+    [GeneratedRegex(@"=>[ \t]*\d+,", RegexOptions.CultureInvariant)]
+    private static partial Regex AnyGuardRuleArm();
 
     [GeneratedRegex(@"\b(?<helper>[A-Z]\w+)\.\w+\(\s*(?:this|ChangeTracker)\b", RegexOptions.CultureInvariant)]
     private static partial Regex HookHelperCall();
@@ -57,19 +66,19 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
     // The entity types a SaveChanges hook of AppDbContext reads from the change tracker, from the source: the outbox events
     // of AppendDataChangeOutboxEvents (OutboxChange), the append-only guards and the other Entries<T> of AppDbContext, and the
     // Entries<T> of every helper SaveChanges hands its tracker or itself to (OrderBuyerTypes, ReturnCardColumns, …).
-    // AppendOnlyOnly: the types only GuardAppendOnlyAudit watches (it stops updates and deletes, so an INSERT skips nothing).
+    // AppendOnlyOnly: the types only the append-only guard (AppendOnlyRows.Check) watches (it stops updates and deletes, so an INSERT skips nothing).
     internal static Hooks HookedTypes(IReadOnlyDictionary<string, string> files)
     {
         var context = files[Context];
         var outbox = Body(context, "OutboxChange(object entity)");
-        var guard = Body(context, "void GuardAppendOnlyAudit()");
+        var guard = Body(files[AppendOnlyRowsFile], "public static void Check(ChangeTracker changeTracker)");
         var types = OutboxArm().Matches(outbox).Select(x => x.Groups["type"].Value).ToHashSet(StringComparer.Ordinal);
         var others = new HashSet<string>(types, StringComparer.Ordinal);
         others.UnionWith(TrackedEntries().Matches(context.Replace(guard, "", StringComparison.Ordinal)).Select(x => x.Groups["type"].Value));
         foreach (var helper in HookHelperCall().Matches(context).Select(x => x.Groups["helper"].Value).Distinct())
             foreach (var (_, code) in files.Where(x => Regex.IsMatch(x.Value, $@"\bclass {helper}\b")))
                 others.UnionWith(TrackedEntries().Matches(code).Select(x => x.Groups["type"].Value));
-        var appendOnly = TrackedEntries().Matches(guard).Select(x => x.Groups["type"].Value).ToHashSet(StringComparer.Ordinal);
+        var appendOnly = TrackedEntries().Matches(guard).Concat(GuardRuleArm().Matches(guard)).Select(x => x.Groups["type"].Value).ToHashSet(StringComparer.Ordinal);
         var all = new HashSet<string>(others, StringComparer.Ordinal);
         all.UnionWith(appendOnly);
         appendOnly.ExceptWith(others);
@@ -80,7 +89,7 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
     private static string Body(string code, string signature)
     {
         var start = code.IndexOf(signature, StringComparison.Ordinal);
-        if (start < 0) throw new InvalidOperationException($"AppDbContext has no {signature}: point HookedTableBulkWriteArchitectureTests at the renamed hook.");
+        if (start < 0) throw new InvalidOperationException($"The hook source has no {signature}: point HookedTableBulkWriteArchitectureTests at the renamed hook.");
         var open = code.IndexOf('{', start);
         return code[start..(ArchitectureSource.Closing(code, open) + 1)];
     }
@@ -294,6 +303,19 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
             .Select(file => (Path.GetRelativePath(root, file).Replace('\\', '/'), File.ReadAllText(file)));
     }
 
+    // The append-only types are read from the guard's switch arms: an arm the pattern does not read (written without "_", say) would drop its
+    // type from the hooked set without a sound. Every arm is read, and what is read is the AppendOnlyGuard step's own list.
+    [Fact]
+    public void Every_rule_of_the_append_only_guard_is_read_from_its_source()
+    {
+        var files = ArchitectureSource.Files("src").ToDictionary(x => x.File, x => x.Code, StringComparer.Ordinal);
+        var guard = Body(files[AppendOnlyRowsFile], "public static void Check(ChangeTracker changeTracker)");
+        var read = GuardRuleArm().Matches(guard).Select(x => x.Groups["type"].Value).ToList();
+        Assert.Equal(AnyGuardRuleArm().Matches(guard).Count, read.Count);
+        var named = SaveHooks.Pipeline.Single(x => x.Name == SaveHooks.AppendOnlyGuard).Triggers.Select(x => x.Name);
+        Assert.Equal(named.Order(StringComparer.Ordinal), read.Order(StringComparer.Ordinal));
+    }
+
     internal static Hooks RepositoryHooks() => HookedTypes(ArchitectureSource.Files("src").ToDictionary(x => x.File, x => x.Code, StringComparer.Ordinal));
 
     [Fact]
@@ -326,7 +348,7 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
         Assert.All(outboxTypes, type => Assert.Contains(type, hooks.Types));
         // The other hooks SaveChangesHookArchitectureTests listed by hand (ReturnCardColumns, OrderBuyerTypes,
         // OrderCustomerSearchNames, InvoiceProblemNotices, ProductModelLinks, CatalogListGenerations, ChannelOfferSendMarks,
-        // TrackSyncCursorProgress, GuardAppendOnlyAudit).
+        // TrackSyncCursorProgress, the append-only guard).
         Assert.All(new[]
         {
             nameof(ReturnClaim), nameof(ReturnLine), nameof(ReturnDecision), nameof(Order), nameof(Invoice), nameof(ShipmentPackage),

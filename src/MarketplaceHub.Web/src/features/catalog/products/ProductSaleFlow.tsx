@@ -15,17 +15,20 @@ import { readSalePreview, requestSale, type QueuedSale } from './sale-api'
 import { saleChanges, saleConfirmation, saleNothingText, saleOutcomeFeedback } from './sale-flow-text'
 import { SaleStatusDialog } from './SaleStatusDialog'
 
-/** What was pressed: one model on one marketplace (a mark's menu) or the selection (the window picks the marketplaces). */
-export type SaleIntent = { productIds: string[]; close: boolean; mark?: { model: string; platformCode: string } }
+/**
+ * What was pressed: one model on one marketplace (a mark's menu), or a selection or a row's model in the window, which picks the
+ * marketplaces. close: the direction; left out (the row's İşlemler menu), the window lets the owner choose it.
+ */
+export type SaleIntent = { productIds: string[]; close?: boolean; mark?: { model: string; platformCode: string } }
 
 export function ProductSaleFlow({ intent, onDone, refresh }: { intent: SaleIntent; onDone: () => void; refresh: () => unknown }) {
-  const { productIds, close, mark } = intent
+  const { productIds, mark } = intent
   const [confirm, confirmDialog] = useConfirmDialog()
   const [windowOpen, setWindowOpen] = useState(!mark)
   const asked = useRef(false)
   const stack = useToastStack()
 
-  function follow(queued: readonly QueuedSale[]) {
+  function follow(queued: readonly QueuedSale[], close: boolean) {
     const jobs: FollowedJob[] = queued.map(item => ({ jobId: item.jobId, platformName: item.store.displayName, what: `satışa ${close ? 'kapatma' : 'açma'} isteği`, label: item.label }))
     const details = new Map<string, FollowedJobDetail>()
     const only = queued.length === 1 ? queued[0].store : undefined
@@ -44,6 +47,7 @@ export function ProductSaleFlow({ intent, onDone, refresh }: { intent: SaleInten
 
   // One model's mark: what the server says would change is what the confirmation asks, and only a yes sends it.
   async function ask({ model, platformCode }: NonNullable<SaleIntent['mark']>) {
+    const close = intent.close ?? false
     const name = platformDisplayName(platformCode)
     const say = (kind: 'error' | 'info', message: string) =>
       stack.show({ kind, title: kind === 'info' ? 'Değişen Bir Şey Yok' : `${locative(name)} Satışa ${close ? 'Kapatılamadı' : 'Açılamadı'}`, message, durationMs: 6000 })
@@ -56,7 +60,7 @@ export function ProductSaleFlow({ intent, onDone, refresh }: { intent: SaleInten
       else {
         const question = saleConfirmation(model, store, close)
         if (await confirm({ title: question.title, confirmLabel: question.confirmLabel, destructive: close, message: <>{question.lines.map(line => <p key={line}>{line}</p>)}</> }))
-          follow([{ jobId: (await requestSale(productIds, store, close, newIdempotencyKey())).jobId, store, label: model }])
+          follow([{ jobId: (await requestSale(productIds, store, close, newIdempotencyKey())).jobId, store, label: model }], close)
       }
     } catch (error) {
       say('error', notificationError(error, 'İstek gönderilemedi.').message)
@@ -72,6 +76,6 @@ export function ProductSaleFlow({ intent, onDone, refresh }: { intent: SaleInten
 
   return <>
     {confirmDialog}
-    {windowOpen && <SaleStatusDialog productIds={productIds} close={close} platformCode={mark?.platformCode} onClose={onDone} onQueued={queued => { follow(queued); onDone() }} />}
+    {windowOpen && <SaleStatusDialog productIds={productIds} close={intent.close} platformCode={mark?.platformCode} onClose={onDone} onQueued={(queued, closed) => { follow(queued, closed); onDone() }} />}
   </>
 }

@@ -232,16 +232,23 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   Satışa Aç, Satışa Kapat, Pazaryerinde Satışa Kapat), **Diğer** (Seçili Ürünleri Sil: "Yerel katalogdan kalıcı olarak kaldır").
   Silinen ürünlerin görselleri ve beden tabloları silme işleminden sonra dosya temizliğine verilir.
 
-**Tek pazaryerinde satışa açma ve kapatma** (sahip onayı 16 Ara 2026; PttAVM ve Pazarama; `SaleStatusEndpoints.cs` ›
+**Tek pazaryerinde satışa açma ve kapatma** (sahip onayı 16 Ara 2026; Trendyol 17 Ara 2026; Trendyol, PttAVM ve Pazarama; `SaleStatusEndpoints.cs` ›
 `MapSaleStatusEndpoints`, `SaleStatusService.cs` › `SaleStatusService`, `SaleStatusJobService.cs` › `SaleStatusJobService`):
 
-- **Nereden**: Platform Durumu sütunundaki PttAVM ya da Pazarama logosuna tıklayınca açılan menü (tek model) veya seçim çubuğunda Durum ›
+- **Nereden**: Platform Durumu sütunundaki Trendyol, PttAVM ya da Pazarama logosuna tıklayınca açılan menü (tek model), satırın İşlemler ›
+  **Pazaryerinde Satışa Aç/Kapat…** (o modelin bütün pazaryerlerini listeleyen pencere; yön pencerede seçilir) veya seçim çubuğunda Durum ›
   **Pazaryerinde Satışa Aç** / **Pazaryerinde Satışa Kapat** (pazaryeri seçilen pencere). Yalnız Sahip ve Yönetici; her istek onay ister.
   Pazarama bağlantısındaki barkodlu satış durumu paneli aynı servisi ve aynı işi kullanır.
 - **Neyi değiştirmez**: diğer pazaryerlerini ve ürünün paneldeki satış durumunu. Durum › Satışa Aç / Satışa Kapat ise paneldeki ürünü
   değiştirir; pazaryerindeki ilanı kapatmaz. Panelde satışta olmayan ürün pazaryerinde de açılamaz.
 - **PttAVM bir modelin bütün renklerini birlikte** açar ya da kapatır (orada hepsi tek üründür); pencere birlikte değişecek renk kartı
-  sayısını yazar. Pazarama'da istek kartın kendi barkodları içindir.
+  sayısını yazar. Trendyol ve Pazarama'da istek kartın kendi barkodları içindir.
+- **Trendyol'da kapatmak arşivlemektir** (sahip kararı 17 Ara 2026; `TrendyolArchiveState.cs`): kartın barkodları arşive alınır, ürün
+  silinmez, Trendyol'da görünmez olur; açmak arşivden çıkarır. Stoğu 0 olan varyant Trendyol'da satışta görünmez ama arşivde değildir: panel
+  onu açık sayar, açılacak bir şey yoktur, kapatılabilir. Trendyol'un kendi engeli (kara liste, kilit) arşiv hakkında bir şey söylemez, iki
+  yön de istenebilir. Barkodu panelde olmayan Trendyol eşleşmesi tahmin edilmez: gönderilmez, pencere kaç varyant olduğunu yazar. Trendyol
+  isteği bir toplu işlem olarak alır; iş sonucu hazır olana kadar 10 saniyede bir okur, 15 dakikada gelmezse sonuç belirsiz kalır ve istek
+  yinelenmez. Geri okumada liste ürünü göstermezse arşivdekiler ayrıca sorulur (`status=archived`).
 - **Kabul, sonuç değildir**: pazaryeri isteği kabul edince iş ürünü pazaryerinden geri okur (30 sn, 2 dk ve 10 dk arayla, en çok üç kez).
   Logonun rengi yalnız pazaryerinin bildirdiği durumla değişir; o ana kadar ipucunda "kontrol ediliyor" yazar, okuma tersini söylerse o da
   yazılır. Pazarama satış durumunu hiç bildirmez: iş "kabul edildi" notuyla biter, sonuç Pazarama panelinden bakılır.
@@ -249,7 +256,11 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   ancak PttAVM onu alınca açılır. Gönderim başarısız olursa ürün açılmaz ve iş nedenini yazar (`SaleStatusJobService.cs` ›
   `StockFirstAsync`). Pazarama'da kapatınca durur; kapalı ürünün stok aldığı bilinmediği için önce ürün açılır, bekleyen fiyat ve stok
   hemen ardından gönderilir (`SaleStatusJobService.cs` › `QueueDueStockAsync`). Pazarama'nın kendi panelinden açılan ürüne stok gitmez;
-  buradan açılmalıdır.
+  buradan açılmalıdır. Trendyol'da kapatınca durur (fiyat-stok gönderiminin arşivdeki ürünü açıp açmadığı belgelenmemiştir, bu yüzden
+  hiçbir gönderim onu açamaz); açarken bekleyen fiyat ve stok önce arşivdeki barkoda gider, ürün ancak Trendyol onu alınca arşivden
+  çıkar. Gönderim başarısız olursa ya da Trendyol açmayı reddederse ürün arşivde kalır, fiyat-stok yine durur ve iş nedenini yazar.
+  İkisinde de kapatma isteği gitmeden önce fiyat-stok durur: reddedilirse geri açılır, sonuç belirsizse ürün listesi onu satışta gösterene
+  kadar durmaya devam eder (`SaleStatusJobService.cs` › `UndoOffersAsync`).
 - **Panelden kapatılan kapalı kalır**: Yayınla, Güncelle, fiyat-stok gönderimi ve gece okumaları onu açmaz
   (`SaleStatusScope.cs` › `KeptSaleStateAsync`). PttAVM'nin kendisinin kapattığı üründe eski davranış sürer: Yayınla (yeni varyant dahil)
   ürünü açar, Güncelle satış durumuna dokunmaz.
@@ -397,6 +408,16 @@ Kurallar (`CatalogBulkEditService.cs` › `BulkSetFieldAsync`):
   markaya taşır; o markada aynı kodlu model varsa o model atlanır ve nedeni yazılır.
 - **Desi** modelin her varyantına; **Güvenlik Stoğu** her varyantın her pazaryeri teklifine yazılır.
 - Yalnız seçilen alan yazılır; kartın diğer alanları denetlenmez.
+- **Varsayılan yalnız boşları doldurur (17 Ara 2026):** KDV Oranı, KDV Dahil mi, Desi, Garanti, Teslimat, Marka, Kategori ve Açıklama'da
+  dolu değer olan model olduğu gibi bırakılır; boş olanlara yazılır. Dolu değerin üstüne yazmak için pencerede **Dolu Olanların da Üstüne
+  Yaz** işaretlenir (her açılışta ve her alan değişiminde işaretsizdir); işaretliyken pencere, üzerine yazılacak model sayısını
+  (`POST /products/bulk-field/preview`, `ProductBulkFieldPreviewService.cs`) Uygula'dan önce gösterir ve sayı gelmeden Uygula açılmaz.
+  Kural sunucudadır: istek `overwrite` bayrağını taşır (varsayılan `false`); bayraksız hiçbir istemci dolu değeri ezemez. "Dolu":
+  null olmayan değer (KDV %0 ve garanti 0 doludur), boş olmayan marka ve kategori, metni olan açıklama, 0'dan büyük desi
+  (`BulkFieldFill.cs`). Model değeri modelin ve tüm renklerinin ortak olduğundan model bütün halinde yazılır ya da bırakılır.
+  Sonuç "N model dolu olduğu için değişmedi" ve "N modelin dolu değerinin üzerine yazıldı" der; üzerine yazılan kartın etkinlik
+  kaydı bunu belirtir. Satış Durumu ve Güvenlik Stoğu hep bir değer taşıdığından bayraktan etkilenmez. Yayın kartının "Doldur"u
+  (3.13) `overwrite: false` ile aynı isteği kullanır.
 - **Pazaryerine hiçbir şey gönderilmez.** Değişen kartların bağlantıları "yerel değişiklik var" işaretlenir; gönderim için
   **Platformlara Güncelle** gerekir.
 - Arada başka kayıtla değişen (ya da aynı anda kaydedilip kilitlenen) model adıyla bildirilir ve atlanır; diğerleri yazılır.

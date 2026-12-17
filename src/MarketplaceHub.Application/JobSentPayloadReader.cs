@@ -13,7 +13,7 @@ public sealed record JobSentItemView(string Reference, string? Detail, string St
 public static class JobSentPayloadReader
 {
     public static bool AppliesTo(string jobType) => jobType is MarketplaceJobTypes.PriceInventorySync or MarketplaceJobTypes.StockProjectionDispatch
-        or MarketplaceJobTypes.ShipmentAction or MarketplaceJobTypes.ReturnAction or MarketplaceJobTypes.CommonLabel or MarketplaceJobTypes.StageTestOrder
+        or MarketplaceJobTypes.ShipmentAction or MarketplaceJobTypes.ReturnAction or MarketplaceJobTypes.ReturnBulkAction or MarketplaceJobTypes.CommonLabel or MarketplaceJobTypes.StageTestOrder
         or InvoicingJobTypes.InvoiceSubmit or InvoicingJobTypes.InvoiceCancellation or InvoicingJobTypes.MarketplaceDelivery or InvoicingJobTypes.ManualOrderInvoiceDelivery;
 
     // Opening and closing for sale on one marketplace (SaleStatusContracts) travels in a PRODUCT_ARCHIVE job; told apart by its codes.
@@ -35,6 +35,8 @@ public static class JobSentPayloadReader
                     "Bu iş pazaryerine istek göndermez: stok değişikliğini kontrol eder, gerekiyorsa ayrı bir Fiyat ve Stok gönderimi kuyruğa alır."),
                 MarketplaceJobTypes.ShipmentAction => Shipment(root),
                 MarketplaceJobTypes.ReturnAction => Summary([Fixed("RETURN_DECISION", Count(root, "returnLineIds"), ["decision", "returnLines"])], [], null, null),
+                // The decision itself is the item's (background_run_items.CommandJson); the job carries only the item's id.
+                MarketplaceJobTypes.ReturnBulkAction => Summary([Fixed("RETURN_DECISION", 1, ["decision", "returnLines"])], [], null, null),
                 MarketplaceJobTypes.CommonLabel => Summary([Fixed("COMMON_LABEL", 1, ["boxQuantity", "volumetricHeight", "format"])], [], null, null),
                 MarketplaceJobTypes.StageTestOrder => Summary([Fixed("STAGE_TEST_ORDER", 1, ["barcode"])], [], null, null),
                 InvoicingJobTypes.InvoiceSubmit => Summary([Fixed("INVOICE_SUBMIT", 1, ["invoiceLines", "recipient", "totals"])], [], null,
@@ -135,7 +137,7 @@ public static class JobSentPayloadReader
     {
         var (status, reason) = unit.Result switch
         {
-            null => ("PENDING", null),
+            null or SaleStatusUnitResults.Pending => ("PENDING", null),
             SaleStatusUnitResults.Accepted when unit.ReadBack == PanelSaleRequests.Confirmed => ("VERIFIED", null),
             SaleStatusUnitResults.Accepted when unit.ReadBack == PanelSaleRequests.Different => ("UNRESOLVED", "Pazaryeri isteği kabul etti ama ürün listesinde durum değişmedi."),
             SaleStatusUnitResults.Accepted => ("ACCEPTED", null),
