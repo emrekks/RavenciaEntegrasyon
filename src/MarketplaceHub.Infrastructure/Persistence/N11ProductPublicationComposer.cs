@@ -198,7 +198,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId
                 && x.SnapshotId == categorySnapshot.Id && x.Status == "VERIFIED")
             .ToListAsync(cancellationToken);
-        if (AttributeFieldConflict.Find(attributeMappings, StringComparer.Ordinal) is { } conflict)
+        if (AttributeFieldConflict.Find(attributeMappings) is { } conflict)
             return await AttributeFieldConflict.RefusalAsync<AttributeContext>(db, tenantId, connectionId, ListingVerificationPolicy.PlatformName(PlatformCodes.N11),
                 categoryMapping.ExternalId, conflict, remoteAttributes, cancellationToken);
         var remoteById = remoteAttributes.ToDictionary(x => x.ExternalId, StringComparer.Ordinal);

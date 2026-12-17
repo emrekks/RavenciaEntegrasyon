@@ -148,7 +148,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId
                 && x.SnapshotId == categorySnapshot.Id && x.Status == "VERIFIED")
             .ToListAsync(cancellationToken);
-        if (AttributeFieldConflict.Find(attributeMappings, StringComparer.OrdinalIgnoreCase) is { } conflict)
+        if (AttributeFieldConflict.Find(attributeMappings) is { } conflict)
             return await AttributeFieldConflict.RefusalAsync<ProductPublicationDraft>(db, tenantId, connectionId, "Pazarama", categoryMapping.ExternalId, conflict, remoteAttributes, cancellationToken);
         var remoteById = remoteAttributes.ToDictionary(x => x.ExternalId, StringComparer.OrdinalIgnoreCase);
         var mappingsByLocalId = AttributeFieldConflict.ByLocalId(attributeMappings);

@@ -17,9 +17,10 @@ internal static class AttributeFieldConflict
     public const string CategoryKey = "categoryExternalId";
     public const string LocalAttributesKey = "localAttributeIds";
 
-    // The first field (by id) that two or more panel attributes are mapped to, or null.
-    public static IGrouping<string, AttributeMapping>? Find(IEnumerable<AttributeMapping> mappings, StringComparer comparer) =>
-        mappings.GroupBy(x => x.ExternalId, comparer)
+    // The first field (by id) that two or more panel attributes are mapped to, or null. Field ids are exact strings, compared
+    // Ordinal as UX_attribute_mappings_field compares them (live had no two ids differing only in case, 17 Dec 2026).
+    public static IGrouping<string, AttributeMapping>? Find(IEnumerable<AttributeMapping> mappings) =>
+        mappings.GroupBy(x => x.ExternalId, StringComparer.Ordinal)
             .Where(group => group.Select(x => x.LocalId).Distinct().Count() > 1)
             .OrderBy(group => group.Key, StringComparer.Ordinal)
             .FirstOrDefault();
@@ -33,13 +34,23 @@ internal static class AttributeFieldConflict
     public static async Task<ServiceResult<T>> RefusalAsync<T>(AppDbContext db, Guid tenantId, Guid connectionId, string platformName, string categoryExternalId,
         IGrouping<string, AttributeMapping> conflict, IEnumerable<ReferenceItem> remoteAttributes, CancellationToken cancellationToken)
     {
-        var fieldName = remoteAttributes.FirstOrDefault(x => string.Equals(x.ExternalId, conflict.Key, StringComparison.OrdinalIgnoreCase))?.Name ?? conflict.Key;
-        // Named and listed by name, then id: the same conflict reads the same on every run.
         var attributes = await OrderedAttributesAsync(db, tenantId, [.. conflict.Select(x => x.LocalId).Distinct()], cancellationToken);
-        var (localIds, names) = (attributes.Select(x => x.Id).ToArray(), attributes.Select(x => x.Name).ToArray());
         var categoryName = await CategoryNameAsync(db, tenantId, connectionId, categoryExternalId, cancellationToken);
-        return ServiceResult<T>.Fail(Code, Message(platformName, categoryName, fieldName, names), 409, Fields(conflict.Key, categoryExternalId, localIds));
+        return Refusal<T>(platformName, categoryName, categoryExternalId, conflict.Key, remoteAttributes, attributes);
     }
+
+    // The refusal of a field two panel attributes hold, the attributes named and listed by name, then id, so the same conflict
+    // reads the same on every run.
+    public static ServiceResult<T> Refusal<T>(string platformName, string categoryName, string categoryExternalId, string fieldExternalId,
+        IEnumerable<ReferenceItem> remoteAttributes, IEnumerable<(Guid Id, string Name)> attributes)
+    {
+        var fieldName = remoteAttributes.FirstOrDefault(x => string.Equals(x.ExternalId, fieldExternalId, StringComparison.Ordinal))?.Name ?? fieldExternalId;
+        var ordered = Ordered(attributes);
+        return ServiceResult<T>.Fail(Code, Message(platformName, categoryName, fieldName, [.. ordered.Select(x => x.Name)]), 409, Fields(fieldExternalId, categoryExternalId, ordered.Select(x => x.Id)));
+    }
+
+    public static IReadOnlyList<(Guid Id, string Name)> Ordered(IEnumerable<(Guid Id, string Name)> attributes) =>
+        [.. attributes.OrderBy(x => x.Name, StringComparer.Create(CultureInfo.GetCultureInfo("tr-TR"), false)).ThenBy(x => x.Id)];
 
     // "Hepsiburada, Tunik kategorisi: 'Kalıp' alanına iki panel özelliği eşli (Kalıp, Kesim). Birini kaldırın."
     public static string Message(string platformName, string categoryName, string fieldName, IReadOnlyList<string> attributeNames)
@@ -69,8 +80,7 @@ internal static class AttributeFieldConflict
             .Where(x => x.TenantId == tenantId && localIds.Contains(x.Id))
             .Select(x => new { x.Id, x.Name })
             .ToListAsync(cancellationToken);
-        return [.. localIds.Select(id => (Id: id, Name: rows.FirstOrDefault(row => row.Id == id)?.Name.Trim() ?? id.ToString()))
-            .OrderBy(x => x.Name, StringComparer.Create(CultureInfo.GetCultureInfo("tr-TR"), false)).ThenBy(x => x.Id)];
+        return Ordered(localIds.Select(id => (Id: id, Name: rows.FirstOrDefault(row => row.Id == id)?.Name.Trim() ?? id.ToString())));
     }
 
     // The category's name in the store's current category list; its id when the list does not hold it.
