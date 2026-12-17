@@ -11,6 +11,7 @@
 // on the card the editor was opened from: the same screen gives the same writes from every colour row.
 
 import { mediaImageKey, uniqueMediaUrls } from '../product-media-editor'
+import { publishedPictures } from '../variant-pictures'
 
 export type FamilyCardPictures = { productId: string; mediaUrls: readonly string[]; variantMediaUrls: readonly string[]; sizeChartUrl: string | null }
 // A variant row's assignment with its card: refs ('url|…', 'file|<pending id>') before the uploads, urls after.
@@ -114,10 +115,11 @@ export function familyGalleryPlan(input: {
   return { galleryWrites, chartMarks }
 }
 
-// The pictures a variant row goes to the marketplaces with, the same rule as the server (PublicationVariantMedia): an
-// assigned row (Seçeneklere Görsel Ata or its own picture icon) with exactly its assignment; an unassigned row with its
-// card's gallery after the save minus the pictures assigned only to other colours; in the strip's order, the size chart
-// last. The row icon shows this list's count (owner, 11.11.2026: "onlar yazsın varyantta görsel olarak").
+// The pictures a variant row goes to the marketplaces with, the same rule as the server (PublicationVariantMedia, through
+// publishedPictures in variant-pictures.ts): an assigned row (Seçeneklere Görsel Ata or its own picture icon) with exactly its
+// assignment; an unassigned row with its card's gallery after the save minus the pictures assigned only to other colours, else the
+// whole gallery, else the pictures its card's rows are assigned (`cardRowRefs`); in the strip's order, the size chart last. The row
+// icon shows this list's count (owner, 11.11.2026: "onlar yazsın varyantta görsel olarak"), and the publish check reads it.
 export function variantOutgoingRefs(input: {
   rowRefs: readonly string[]
   rowCardId: string
@@ -126,6 +128,7 @@ export function variantOutgoingRefs(input: {
   owners: ReadonlyMap<string, ReadonlySet<string>> | null
   assignedColours: ReadonlyMap<string, ReadonlySet<string>>
   chartRef: string | null
+  cardRowRefs?: readonly string[]
 }): { refs: string[]; assigned: boolean } {
   const chartKey = input.chartRef ? refKey(input.chartRef) : null
   const rank = new Map(input.strip.map((ref, index) => [refKey(ref), index]))
@@ -139,14 +142,9 @@ export function variantOutgoingRefs(input: {
     const ordered = own.map((ref, index) => ({ ref, rank: rank.get(refKey(ref)) ?? Number.MAX_SAFE_INTEGER, index })).sort((left, right) => left.rank - right.rank || left.index - right.index).map(item => item.ref)
     return { refs: withChartLast(ordered), assigned: true }
   }
-  const colour = input.rowColour.toLocaleLowerCase('tr-TR')
-  const fromGallery = input.strip.filter(ref => {
-    const key = refKey(ref)
-    if (input.owners && !(input.owners.get(key)?.has(input.rowCardId) ?? false)) return false
-    const assigned = input.assignedColours.get(key)
-    return !assigned?.size || assigned.has(colour)
-  })
-  return { refs: fromGallery.length || chartKey ? withChartLast(fromGallery) : [], assigned: false }
+  const gallery = input.strip.filter(ref => !input.owners || (input.owners.get(refKey(ref))?.has(input.rowCardId) ?? false))
+  const sent = publishedPictures({ own: [], gallery, cardVariants: input.cardRowRefs ?? [], colour: input.rowColour.toLocaleLowerCase('tr-TR'), assignedColours: input.assignedColours })
+  return { refs: sent.length || chartKey ? withChartLast(sent) : [], assigned: false }
 }
 
 // The card a NEW row of an edited product is saved to: the server's ProductFamilyVariantPlacement.Place (the family's cards,

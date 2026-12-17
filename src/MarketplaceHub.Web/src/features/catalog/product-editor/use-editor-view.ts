@@ -190,7 +190,10 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
   // What each variant row goes to the marketplaces with (the server's rule): its icon shows that count.
   const assignedColours = assignedColoursByPicture(variantRows.map(row => ({ colour: rowColour(row), refs: row.mediaRefs })))
   const chartRef = sizeChartUrl ? mediaStrip.find(ref => ref.startsWith('url|') && mediaImageKey(ref.slice(4)) === mediaImageKey(sizeChartUrl)) ?? `url|${sizeChartUrl}` : null
-  const outgoingByRow = new Map(variantRows.map(row => [row.key, variantOutgoingRefs({ rowRefs: row.mediaRefs, rowCardId: rowCardId(row), rowColour: rowColour(row), strip: mediaStrip, owners: pictureOwners, assignedColours, chartRef })]))
+  const outgoingByRow = new Map(variantRows.map(row => [row.key, variantOutgoingRefs({
+    rowRefs: row.mediaRefs, rowCardId: rowCardId(row), rowColour: rowColour(row), strip: mediaStrip, owners: pictureOwners, assignedColours, chartRef,
+    cardRowRefs: variantRows.filter(other => rowCardId(other) === rowCardId(row)).flatMap(other => other.mediaRefs)
+  })]))
   // The pictures each row goes with, chart aside: a new row is judged by them (rowsSharingGallery).
   const chartPictureKey = chartRef ? mediaImageKey(chartRef.slice(4)) : null
   const pictureKeyOf = (ref: string) => ref.startsWith('file|') ? ref : mediaImageKey(ref.slice(4))
@@ -233,7 +236,7 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
     ? readVariantMediaAssignmentDraft(variantMediaModal.draftsBySelection, selectedBulkMediaAssignmentKey)
     : variantMediaModal?.draftRefs ?? []
   // The rows that would go out with no picture: the same rule as the bulk check and the server (variant-pictures.ts).
-  const variantsWithoutMediaCount = draftVariantsWithoutPicture({ rows: variantRows, cardOf: rowCardId, strip: mediaStrip, owners: pictureOwners, chartKey }).length
+  const variantsWithoutMediaCount = draftVariantsWithoutPicture(variantRows, outgoingByRow, chartKey).length
   const publicationDraft: PublicationReadinessDraft = { variantsWithoutMedia: variantsWithoutMediaCount, title: form.title, description: form.description, brandId: form.brandId, modelCode: form.modelCode, barcode: form.barcode, categoryId: form.categoryId, automaticBarcodeGeneration, mediaCount: mediaUrls.length + mediaFiles.length, variantAttributeIds, variantRows, attributeSelections, attributeTextValues, webColorAutoEnabled, manualWebColorValueId }
   const requirementsState = { items: allRequirements, isLoading: requirements.isLoading, isError: requirements.isError, isSuccess: requirements.isSuccess }
   const productChecks = withRequiredFields(publicationProductChecks(publicationDraft, requirementsState), c.missingRequiredFields, Boolean(c.vatRateIssue))
