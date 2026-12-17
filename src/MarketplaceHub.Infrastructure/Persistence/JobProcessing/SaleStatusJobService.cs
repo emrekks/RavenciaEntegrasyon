@@ -99,10 +99,12 @@ internal sealed class SaleStatusJobService(
 
     // ---- the calls ----
 
-    // Null once every unit has its answer (or was given up); otherwise the slice's end or the reason the job stops.
+    // Null once every unit has its answer (or was given up); otherwise the slice's end or the reason the job stops. The write switch
+    // holds only new sends: a batch already at the marketplace is still followed and applied, and the list read after it.
     private async Task<JobExecutionResult?> WriteAsync(State state, CancellationToken cancellationToken)
     {
-        if (await WritesOffAsync(state, cancellationToken) is { } off) return off;
+        var off = await WritesOffAsync(state, cancellationToken);
+        var held = 0;
         var newer = await NewerRequestsAsync(state, cancellationToken);
         var older = await OlderPendingAsync(state, cancellationToken);
         var behind = 0;
@@ -119,6 +121,7 @@ internal sealed class SaleStatusJobService(
             // A code an earlier request of the owner still has on its way (a Trendyol batch not answered yet) waits for that answer:
             // two requests for one listing are never at the marketplace at once.
             else if (state.Units[index].Result is null && state.Units[index].Codes.Any(older.Contains)) behind++;
+            else if (state.Units[index].Result is null && off is not null) held++;
             else if (state.Units[index].Result is null)
             {
                 if (NotAnswering(state))
@@ -129,7 +132,7 @@ internal sealed class SaleStatusJobService(
                 }
                 if (await StockFirstAsync(state, index, newer, cancellationToken)) continue;
                 if (asked > 0 && timeProvider.GetUtcNow() - started >= SliceTime) return JobExecutionResult.Continue($"{state.Name} {state.Verb} sürüyor: {index}/{state.Units.Count} ürün işlendi.");
-                if (await AskAsync(state, index, newer, cancellationToken) is { } stop) return stop;
+                if (await AskAsync(state, index, newer, cancellationToken) is { } stop) return Holding(state, stop);
                 asked++;
             }
             // A batch the marketplace still works on has no answer to apply yet.
@@ -137,6 +140,7 @@ internal sealed class SaleStatusJobService(
         }
         if (state.Units.Count(unit => unit.Result == SaleStatusUnitResults.Pending) is > 0 and var working)
             return JobExecutionResult.Continue($"{state.Name} {state.Verb} sürüyor: {working} isteğin sonucu {state.Name} tarafında hazırlanıyor.", PollLook);
+        if (held > 0 && off is not null) return off;
         if (behind > 0)
             return JobExecutionResult.Continue($"{state.Name} {state.Verb} sürüyor: {behind} ürün için önceki isteğin sonucu bekleniyor, sonra gönderilecek.", PollLook);
         if (state.Units.Count(unit => unit.Result is null) is > 0 and var waiting)
@@ -145,6 +149,14 @@ internal sealed class SaleStatusJobService(
         await db.SaveChangesAsync(cancellationToken);
         return state.Units.Any(Asked) ? JobExecutionResult.Continue($"{state.Name} {state.Verb} istekleri gönderildi; ürün listesi kontrol ediliyor.", ReadWaits[0]) : null;
     }
+
+
+    // A stop of a new send (a refused sign-in, a closed switch) never strands a batch already at the marketplace: while one waits
+    // for its answer the job keeps following it and stops only after; a quota or retry wait stays as it is.
+    private static JobExecutionResult Holding(State state, JobExecutionResult stop) =>
+        stop.Kind != JobCompletionKind.Retry && state.Units.Any(unit => unit.Result == SaleStatusUnitResults.Pending)
+            ? JobExecutionResult.Continue(stop.ErrorSummary ?? $"{state.Name} {state.Verb} durdu; gönderilen isteğin sonucu bekleniyor.", PollLook)
+            : stop;
 
     private static bool Asked(SaleStatusUnit unit) => unit.Accepted.Count + unit.Uncertain.Count > 0;
 

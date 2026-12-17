@@ -173,6 +173,40 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.All(marked, link => Assert.Equal(closeFirst ? On : Off, link.PanelSaleRequest));
     }
 
+    // The write switch holds new sends only: a batch already at Trendyol is followed to its answer, applied and read back.
+    [PostgreSqlFact]
+    public async Task ABatchAlreadySentIsFollowedWithTheSwitchOff()
+    {
+        var (store, cards) = await TrendyolAsync();
+        store.Port.PendingPolls = 2;
+        var job = (await store.AskAsync([cards[0].Id], close: true)).Value;
+        Assert.True((await store.RunAsync(job)).Continues);
+
+        var (done, _) = await store.FinishAsync(job, globalWrites: false);
+
+        Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
+        Assert.Equal(2, store.Port.Calls.Count);
+        Assert.All((await LinksAsync(store)).Where(link => cards[0].Variants.Any(variant => variant.Sku == link.ExternalBarcode)), link => Assert.Equal(Off, link.PanelSaleRequest));
+    }
+
+    // A job that stopped while its batch was unanswered still holds those barcodes: the same click again gets that job, nothing is resent.
+    [PostgreSqlFact]
+    public async Task AStoppedJobsUnansweredBatchIsNotSentAgain()
+    {
+        var (store, cards) = await TrendyolAsync();
+        store.Port.PendingPolls = int.MaxValue;
+        var job = (await store.AskAsync([cards[0].Id], close: true)).Value;
+        Assert.True((await store.RunAsync(job)).Continues);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == job).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Blocked));
+        store.Time.Now += TimeSpan.FromSeconds(5);
+
+        var again = await store.AskAsync([cards[0].Id], close: true, "click-2");
+
+        Assert.Equal(job, again.Value);
+        Assert.Equal(2, store.Port.Calls.Count);
+    }
+
     // A link without its barcode is never guessed: it is left out and counted, and a card with no barcode at all cannot be asked.
     [PostgreSqlFact]
     public async Task ALinkWithoutItsBarcodeIsLeftOutAndCounted()

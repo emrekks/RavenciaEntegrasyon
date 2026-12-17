@@ -207,19 +207,25 @@ internal sealed class SaleStatusScope(AppDbContext db)
                 x.PanelSaleRequest, x.PanelSaleRequestedAt))];
 
     // The codes of the connection's open sale-status jobs the marketplace was not asked about yet, or whose answer it still works
-    // on (a Trendyol batch), with what is asked.
+    // on (a Trendyol batch), with what is asked. A job that stopped (blocked, left for review) still counts with the batches it sent
+    // and nobody answered yet: a new click must not send them a second time.
     internal async Task<IReadOnlyList<(Guid JobId, string Code, bool Close)>> WaitingAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         var jobs = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.ProductArchive
-                && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
-            .OrderBy(x => x.CreatedAt).Select(x => new { x.Id, x.PayloadJson }).ToListAsync(cancellationToken);
-        return [.. jobs.Select(job => (job.Id, Payload: Read(job.PayloadJson))).Where(job => job.Payload is not null)
-            .SelectMany(job => UnaskedCodes(job.Payload!).Select(code => (job.Id, code, job.Payload!.Close)))];
+                && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled
+                    || (x.Status == JobStatus.Blocked || x.Status == JobStatus.ManualReview) && x.PayloadJson.Contains(SaleStatusUnitResults.Pending)))
+            .OrderBy(x => x.CreatedAt).Select(x => new { x.Id, x.PayloadJson, Open = x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled })
+            .ToListAsync(cancellationToken);
+        return [.. jobs.Select(job => (job.Id, job.Open, Payload: Read(job.PayloadJson))).Where(job => job.Payload is not null)
+            .SelectMany(job => (job.Open ? UnaskedCodes(job.Payload!) : PendingCodes(job.Payload!)).Select(code => (job.Id, code, job.Payload!.Close)))];
     }
 
     internal static IEnumerable<string> UnaskedCodes(SaleStatusJobPayload payload) =>
         payload.Units is { } units ? units.Where(unit => unit.Result is null or SaleStatusUnitResults.Pending).SelectMany(unit => unit.Codes) : payload.SaleStatusBarcodes;
+
+    private static IEnumerable<string> PendingCodes(SaleStatusJobPayload payload) =>
+        (payload.Units ?? []).Where(unit => unit.Result == SaleStatusUnitResults.Pending).SelectMany(unit => unit.Codes);
 
     internal static SaleStatusJobPayload? Read(string payloadJson)
     {
