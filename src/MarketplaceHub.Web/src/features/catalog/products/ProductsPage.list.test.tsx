@@ -131,6 +131,19 @@ describe('ProductsPage on the slim list answer', () => {
     expect(marks().some(mark => mark.hasAttribute('aria-haspopup'))).toBe(false)
   })
 
+  // The row's İşlemler menu opens the window that lists every marketplace for the model (owner, 17 Dec 2026).
+  it('offers Pazaryerinde Satışa Aç/Kapat… in the row menu, to the owner and administrators only', async () => {
+    const item = () => {
+      act(() => container.querySelector<HTMLButtonElement>('tbody .rr-actcell .rr-trigger')!.click())
+      return Array.from(container.querySelectorAll<HTMLButtonElement>('tbody .rr-menu [role="menuitem"]')).find(button => button.textContent === 'Pazaryerinde Satışa Aç/Kapat…')!
+    }
+    await render('OWNER')
+    expect(item().disabled).toBe(false)
+    act(() => root.unmount())
+    await render('OPERATOR')
+    expect(item().disabled).toBe(true)
+  })
+
   // The platform logos' tip is the shared body-level card (RowTip), so the list's scroll box cannot cut it.
   describe('platform logo tips', () => {
     const logo = () => Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!.querySelector<HTMLElement>('.rr-pm[aria-label^="Trendyol"]')!

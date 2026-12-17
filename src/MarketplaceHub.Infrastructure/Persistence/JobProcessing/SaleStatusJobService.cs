@@ -332,20 +332,26 @@ internal sealed class SaleStatusJobService(
     private static string Reason(string? message) => string.IsNullOrWhiteSpace(message) ? "" : $" · {message.Trim().TrimEnd('.')}";
     private static string? SafeCode(string? code) => string.IsNullOrWhiteSpace(code) ? null : code.Trim()[..Math.Min(code.Trim().Length, 128)];
 
-    // The variant links under the answered codes: every colour card of a PTT AVM product, else the barcodes themselves. B-10.5: the
-    // link may hold the barcode in another letter case than the answer (K28), compared upper-cased and trimmed on both sides.
+    // The variant links under the answered codes: every colour card of a PTT AVM product, else the barcodes themselves (in the link's
+    // own id, or beside it where the link keeps the marketplace's variant id: SaleStatusPlatform.LinkCode). B-10.5: the link may hold
+    // the barcode in another letter case than the answer (K28), compared upper-cased and trimmed on both sides.
     private async Task<List<(MarketplaceVariantLink Link, Guid Card)>> LinksAsync(State state, SaleStatusUnit unit, List<string> codes, CancellationToken cancellationToken)
     {
         if (codes.Count == 0) return [];
         var upper = codes.Select(code => code.Trim().ToUpperInvariant()).Distinct(StringComparer.Ordinal).ToArray();
-        var (wholeFamily, cards) = (state.Platform.WholeFamily, unit.ProductIds.ToArray());
+        var (wholeFamily, byBarcode, cards) = (state.Platform.WholeFamily, state.Platform.LinkCode == SaleStatusLinkCode.ExternalBarcode, unit.ProductIds.ToArray());
         var rows = await (from link in db.MarketplaceVariantLinks
                           join variant in db.ProductVariants on new { link.TenantId, Id = link.VariantId } equals new { variant.TenantId, variant.Id }
                           where link.TenantId == state.TenantId && link.ConnectionId == state.ConnectionId
-                              && (wholeFamily ? cards.Contains(variant.ProductId) : upper.Contains(link.ExternalId.Trim().ToUpper()))
+                              && (wholeFamily ? cards.Contains(variant.ProductId)
+                                  : byBarcode ? link.ExternalBarcode != null && upper.Contains(link.ExternalBarcode.Trim().ToUpper()) : upper.Contains(link.ExternalId.Trim().ToUpper()))
                           select new { Link = link, Card = variant.ProductId }).ToListAsync(cancellationToken);
         return [.. rows.Select(x => (x.Link, x.Card))];
     }
+
+    // What a unit's answer names the link by, upper-cased as the answers are compared.
+    private static string? AnsweredCode(State state, MarketplaceVariantLink link) =>
+        SaleStatusPlatforms.CodeOf(state.Platform, link.ExternalId, link.ExternalBarcode)?.ToUpperInvariant();
 
     // Price and stock stop only for a product whose closing was accepted on a marketplace not known to take them while closed.
     // An opening (an unclear one too: it may be selling already) brings paused offers back with their stock due.
@@ -353,7 +359,7 @@ internal sealed class SaleStatusJobService(
     {
         if (state.Close && !state.Platform.PausesPriceStock) return;
         var accepted = unit.Accepted.Select(code => code.Trim().ToUpperInvariant()).ToHashSet(StringComparer.Ordinal);
-        var variantIds = links.Where(x => !state.Close || accepted.Contains(x.Link.ExternalId.Trim().ToUpperInvariant())).Select(x => x.Link.VariantId).ToArray();
+        var variantIds = links.Where(x => !state.Close || AnsweredCode(state, x.Link) is { } code && accepted.Contains(code)).Select(x => x.Link.VariantId).ToArray();
         if (variantIds.Length == 0) return;
         var offers = await db.ChannelOffers.Where(x => x.TenantId == state.TenantId && x.ConnectionId == state.ConnectionId && variantIds.Contains(x.VariantId)).ToListAsync(cancellationToken);
         foreach (var offer in offers.Where(offer => offer.Status == (state.Close ? "ACTIVE" : "INACTIVE")))

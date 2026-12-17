@@ -20,6 +20,15 @@ const familyNote = (store: SaleStore) => `${store.displayName} bir modelin tüm 
 
 const unreportedNote = (store: SaleStore) => `${store.displayName} satış durumunu bildirmez; sonucu ${store.displayName} panelinden kontrol edin.`
 
+// Where closing archives the listing (Trendyol): what that means there, in both directions.
+const archiveNote = (store: SaleStore, close: boolean) => close
+  ? `${locative(store.displayName)} kapatmak ürünü arşive alır; ürün silinmez, ${locative(store.displayName)} görünmez olur.`
+  : `${locative(store.displayName)} açmak ürünü arşivden çıkarır; stoğu 0 olan varyant satışa çıkmaz.`
+
+// Linked variants whose link holds no code to send (a Trendyol link without its barcode): left out, never guessed.
+const missingCodeNote = (store: SaleStore) =>
+  `${count(store.withoutCodeVariants)} varyantın ${store.displayName} barkodu panelde yok; bunlar gönderilmez. Platformdan Ürün Çek ile eşleştirin.`
+
 // A marketplace not known to take price and stock while closed (Pazarama): they stop with the closing and go right after the opening.
 const pausedNote = (store: SaleStore, close: boolean) => close
   ? `Kapalıyken ${dative(store.displayName)} fiyat ve stok gönderilmez. Yeniden buradan açın: ${store.displayName} panelinden açılan ürüne stok gitmez.`
@@ -31,11 +40,13 @@ export function saleConfirmation(model: string, store: SaleStore, close: boolean
   const cards = plan.cards + plan.extraCards
   const verb = close ? 'kapatılacak' : 'açılacak'
   const lines = [`${model}: ${cards > 1 ? `${count(cards)} renk kartındaki ` : ''}${count(plan.variants)} varyant ${locative(store.displayName)} satışa ${verb}.`]
+  if (store.closesByArchive) lines.push(archiveNote(store, close))
   if (store.wholeFamily) lines.push(`${familyNote(store)}${plan.extraCards ? ` Bu satırda olmayan ${count(plan.extraCards)} renk kartı da birlikte ${verb}.` : ''}`)
   if (store.pausesPriceStock) lines.push(pausedNote(store, close))
   else lines.push(close ? 'Kapalıyken fiyat ve stok güncellemeleri sürer.' : 'Bekleyen fiyat ve stok değişikliği varsa önce o gönderilir, ürün sonra açılır.')
   lines.push('Diğer pazaryerleri ve ürünün paneldeki satış durumu değişmez.')
   if (!store.reportsSaleState) lines.push(unreportedNote(store))
+  if (store.withoutCodeVariants) lines.push(missingCodeNote(store))
   return { title: `${locative(store.displayName)} Satışa ${close ? 'Kapatılsın' : 'Açılsın'} mı?`, lines, confirmLabel: `Satışa ${action(close)}` }
 }
 
@@ -50,8 +61,10 @@ export function saleRow(store: SaleStore, close: boolean): SaleRow {
   ]
   const pauses = store.pausesPriceStock ? pausedNote(store, close) : ''
   const unseen = store.reportsSaleState ? '' : unreportedNote(store)
-  const notes = [plan.models ? [pauses, unseen].filter(Boolean).join(' ') : '',
-    plan.extraCards ? `Seçiminizde olmayan ${count(plan.extraCards)} renk kartı da birlikte ${verb}: ${familyNote(store)}` : store.wholeFamily && plan.models ? familyNote(store) : '', plan.blockedReason ?? '']
+  const archive = store.closesByArchive ? archiveNote(store, close) : ''
+  const notes = [plan.models ? [archive, pauses, unseen].filter(Boolean).join(' ') : '',
+    plan.extraCards ? `Seçiminizde olmayan ${count(plan.extraCards)} renk kartı da birlikte ${verb}: ${familyNote(store)}` : store.wholeFamily && plan.models ? familyNote(store) : '', plan.blockedReason ?? '',
+    store.withoutCodeVariants ? missingCodeNote(store) : '']
   return {
     main: !store.ready ? store.notReadyReason ?? 'Mağaza şu anda istek almıyor.' : plan.models ? `${count(plan.models)} model satışa ${verb}` : `Satışa ${verb} model yok`,
     detail: store.ready && plan.models ? `${count(plan.cards + plan.extraCards)} renk kartı · ${count(plan.variants)} varyant` : '',

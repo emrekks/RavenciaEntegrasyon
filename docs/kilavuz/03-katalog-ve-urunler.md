@@ -235,7 +235,8 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
 **Tek pazaryerinde satışa açma ve kapatma** (sahip onayı 16 Ara 2026; PttAVM ve Pazarama; `SaleStatusEndpoints.cs` ›
 `MapSaleStatusEndpoints`, `SaleStatusService.cs` › `SaleStatusService`, `SaleStatusJobService.cs` › `SaleStatusJobService`):
 
-- **Nereden**: Platform Durumu sütunundaki PttAVM ya da Pazarama logosuna tıklayınca açılan menü (tek model) veya seçim çubuğunda Durum ›
+- **Nereden**: Platform Durumu sütunundaki PttAVM ya da Pazarama logosuna tıklayınca açılan menü (tek model), satırın İşlemler ›
+  **Pazaryerinde Satışa Aç/Kapat…** (o modelin bütün pazaryerlerini listeleyen pencere; yön pencerede seçilir) veya seçim çubuğunda Durum ›
   **Pazaryerinde Satışa Aç** / **Pazaryerinde Satışa Kapat** (pazaryeri seçilen pencere). Yalnız Sahip ve Yönetici; her istek onay ister.
   Pazarama bağlantısındaki barkodlu satış durumu paneli aynı servisi ve aynı işi kullanır.
 - **Neyi değiştirmez**: diğer pazaryerlerini ve ürünün paneldeki satış durumunu. Durum › Satışa Aç / Satışa Kapat ise paneldeki ürünü

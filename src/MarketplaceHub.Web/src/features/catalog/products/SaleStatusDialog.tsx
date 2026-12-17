@@ -1,4 +1,5 @@
-// Ürünler › seçim çubuğu › Durum › "Pazaryerinde Satışa Aç" / "Pazaryerinde Satışa Kapat": which marketplaces, and what the
+// Ürünler › seçim çubuğu › Durum › "Pazaryerinde Satışa Aç" / "Pazaryerinde Satışa Kapat", and a row's İşlemler › "Pazaryerinde
+// Satışa Aç/Kapat…" (close left out: the window offers both directions, one at a time): which marketplaces, and what the
 // request would do there (POST /products/sale-status/preview): how many of the selected models change, are there already, are
 // not linked, and how many colour cards come along. Nothing is sent before its own button; each store gets its own job.
 import { useRef, useState } from 'react'
@@ -12,9 +13,9 @@ import { saleChanges, saleRow, saleSendLabel } from './sale-flow-text'
 import type { SaleStore } from './sale-request'
 import './sale-status.css'
 
-type Props = { productIds: string[]; close: boolean; platformCode?: string; onClose: () => void; onQueued: (queued: QueuedSale[]) => void }
+type Props = { productIds: string[]; close?: boolean; platformCode?: string; onClose: () => void; onQueued: (queued: QueuedSale[], close: boolean) => void }
 
-export function SaleStatusDialog({ productIds, close, platformCode, onClose, onQueued }: Props) {
+export function SaleStatusDialog({ productIds, close: asked, platformCode, onClose, onQueued }: Props) {
   const windowId = useRef(newIdempotencyKey())
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set())
   const [sending, setSending] = useState(false)
@@ -26,6 +27,10 @@ export function SaleStatusDialog({ productIds, close, platformCode, onClose, onQ
     staleTime: 0, gcTime: 0, retry: false
   })
   const stores = (preview.data?.connections ?? []).filter(store => !platformCode || store.platformCode === platformCode)
+  const [picked, setPicked] = useState<boolean>()
+  // Asked from a row: the owner's pick, else closing where only closing changes something, else opening.
+  const close = asked ?? picked ?? (!stores.some(store => saleChanges(store, false)) && stores.some(store => saleChanges(store, true)))
+  const choosing = asked === undefined
   const open = (store: SaleStore) => saleChanges(store, close) > 0 && !queued.current.some(item => item.store.connectionId === store.connectionId)
   const chosen = stores.filter(store => open(store) && !excluded.has(store.connectionId))
   const toggle = (id: string) => setExcluded(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next })
@@ -34,6 +39,7 @@ export function SaleStatusDialog({ productIds, close, platformCode, onClose, onQ
   async function send() {
     if (sending || !chosen.length) return
     setSending(true)
+    setPicked(close)
     const refused: Record<string, string> = {}
     for (const store of chosen) {
       try {
@@ -45,19 +51,24 @@ export function SaleStatusDialog({ productIds, close, platformCode, onClose, onQ
     }
     setSending(false)
     setFailures(refused)
-    if (!Object.keys(refused).length) onQueued(queued.current)
+    if (!Object.keys(refused).length) onQueued(queued.current, close)
     // What was refused is counted again: the next press confirms what the store says now.
     else void preview.refetch()
   }
-  const leave = () => queued.current.length ? onQueued(queued.current) : onClose()
+  const leave = () => queued.current.length ? onQueued(queued.current, close) : onClose()
+  const pick = (closing: boolean) => { setPicked(closing); setFailures({}) }
 
-  const title = `Pazaryerinde Satışa ${close ? 'Kapat' : 'Aç'}`
+  const title = choosing ? 'Pazaryerinde Satışa Aç veya Kapat' : `Pazaryerinde Satışa ${close ? 'Kapat' : 'Aç'}`
   return <RrModal crumb="Ürünler" title={title} desc={preview.data ? `${preview.data.modelCount.toLocaleString('tr-TR')} model seçili` : 'Seçili modeller okunuyor…'} size="md" modalClass="rr-sale-modal" locked={sending} onClose={leave} foot={<>
     <span className="rr-note" role="status">{Object.keys(failures).length ? 'Gönderilemeyen mağazanın nedeni satırında yazıyor.' : 'Sonucu bildirimlerde görürsünüz.'}</span>
     <button type="button" className="rr-btn" onClick={leave} disabled={sending}>Vazgeç</button>
     <button type="button" className={`rr-btn ${close ? 'rr-danger' : 'rr-primary'}`} onClick={() => void send()} disabled={sending || !chosen.length}>{sending ? 'Gönderiliyor…' : saleSendLabel(chosen, close)}</button>
   </>}>
     {preview.isLoading ? <RrLoading text="Pazaryerlerindeki durum okunuyor…" /> : preview.isError ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : <>
+      {choosing && <div className="rr-seg" role="radiogroup" aria-label="Yapılacak işlem">
+        {[false, true].map(closing => <button key={String(closing)} type="button" role="radio" aria-checked={close === closing} className={close === closing ? 'rr-on' : undefined}
+          disabled={sending || queued.current.length > 0} onClick={() => pick(closing)}>Satışa {closing ? 'Kapat' : 'Aç'}</button>)}
+      </div>}
       <div className="rr-callout" role="note"><RrIcon name="info" /><span>Yalnız seçtiğiniz pazaryerinde {close ? 'kapanır' : 'açılır'}; diğerleri ve paneldeki durum değişmez.</span></div>
       {stores.length === 0 && <p className="rr-lead">Bu işlemi alan bir mağaza bağlantısı ({saleStatusPlatformNames}) yok.</p>}
       <ul className="rr-sale-stores" aria-label="Pazaryerleri">{stores.map(store => {

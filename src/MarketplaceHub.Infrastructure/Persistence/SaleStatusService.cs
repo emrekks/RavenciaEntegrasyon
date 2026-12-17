@@ -14,7 +14,8 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
 {
     public const string AuditAction = "SALE_STATUS_REQUESTED";
     private const string NothingToChangeCode = "SALE_STATUS_NOTHING_TO_CHANGE";
-    // Pazarama opens and closes barcode by barcode in its read quota (about 24 a minute): this many take under two hours.
+    // The panel's own ceiling for one request, not a marketplace's: Pazarama opens and closes barcode by barcode in its read quota
+    // (about 24 a minute), so this many take under two hours there.
     internal const int MaxCodes = 2500;
 
     public async Task<ServiceResult<SaleStatusPreview>> PreviewAsync(Guid tenantId, SaleStatusPreviewRequest request, CancellationToken cancellationToken)
@@ -33,7 +34,8 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
             var read = await scope.ReadAsync(tenantId, connection.Id, platform, selection.Value!, cancellationToken);
             var waiting = await scope.WaitingAsync(tenantId, connection.Id, cancellationToken);
             views.Add(new(connection.Id, connection.PlatformCode, connection.DisplayName, refusal is null, refusal?.Message, platform.WholeFamily, platform.PausesPriceStock, platform.ReportsSaleState,
-                read.NotLinked.Count, Plan(selection.Value!, read, waiting, close: false).View, Plan(selection.Value!, read, waiting, close: true).View));
+                read.NotLinked.Count, Plan(platform, selection.Value!, read, waiting, close: false).View, Plan(platform, selection.Value!, read, waiting, close: true).View,
+                platform.ClosesByArchive, read.WithoutCode));
         }
         return ServiceResult<SaleStatusPreview>.Ok(new(selection.Value!.Models.Count, selection.Value.CardCount, views));
     }
@@ -51,7 +53,7 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
         if (await ReplayAsync(tenantId, connection, command.Close, idempotencyKey, cancellationToken) is { } replay) return ServiceResult<Guid>.Ok(replay);
         var read = await scope.ReadAsync(tenantId, connection.Id, platform, selection, cancellationToken);
         var waiting = await scope.WaitingAsync(tenantId, connection.Id, cancellationToken);
-        var plan = Plan(selection, read, waiting, command.Close);
+        var plan = Plan(platform, selection, read, waiting, command.Close);
         if (plan.Changes.Count == 0)
         {
             // The same click again, or a selection already on its way: the job that carries it answers.
@@ -62,15 +64,16 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
             return ServiceResult<Guid>.Fail("SALE_STATUS_CHANGED", $"{connection.DisplayName}: seçimdeki ürünlerin eşleşmesi ya da durumu siz onaylamadan önce değişti; bir şey gönderilmedi. Yeni sayıları kontrol edip yeniden onaylayın.", 409);
         var units = plan.Changes.Select(target => target.Unit).ToList();
         if (units.Sum(unit => unit.Codes.Count) > MaxCodes)
-            return ServiceResult<Guid>.Fail("SALE_STATUS_TOO_MANY", $"Seçimde {units.Sum(unit => unit.Codes.Count)} barkod var; {connection.DisplayName} bir seferde en fazla {MaxCodes} barkod alır. Seçimi küçültün.", 422);
+            return ServiceResult<Guid>.Fail("SALE_STATUS_TOO_MANY", $"{connection.DisplayName}: seçimde {units.Sum(unit => unit.Codes.Count)} barkod var; panel bir istekte en fazla {MaxCodes} barkod gönderir. Seçimi küçültün.", 422);
         return await QueueAsync(tenantId, actorUserId, connection, units, command.Close, plan.View, idempotencyKey, correlationId, cancellationToken);
     }
 
-    // The barcode panel on a connection's page (Pazarama): the barcodes as typed, whatever their state, one unit per card.
+    // The barcode panel on a connection's page (Pazarama): the barcodes as typed, whatever their state, one unit per card. Only a
+    // marketplace whose links keep the barcode as their own id takes it (a Trendyol link keeps its variantId there).
     internal async Task<ServiceResult<Guid>> EnqueueBarcodesAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, IReadOnlyList<string> barcodes, bool close, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
-        if (connection is null || SaleStatusPlatforms.Of(connection.PlatformCode) is not { WholeFamily: false } platform)
+        if (connection is null || SaleStatusPlatforms.Of(connection.PlatformCode) is not { WholeFamily: false, LinkCode: SaleStatusLinkCode.ExternalId } platform)
             return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Satışa açma/kapatma için barkodla çalışan aktif bir mağaza bağlantısı gerekir.", 422);
         if (await RefusalAsync(connection, cancellationToken) is { } refusal) return ServiceResult<Guid>.Fail(refusal.Code, refusal.Message, 422);
         var normalized = barcodes.Select(x => x?.Trim() ?? "").Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.Ordinal).ToList();
@@ -146,7 +149,7 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
 
     // Each selected model once: it changes (one of its units is not known to be there already), its request is on its way, it is
     // there already, or it cannot be asked.
-    internal static Decided Plan(SaleStatusScope.Selection selection, SaleStatusScope.Scope scope, IReadOnlyList<(Guid JobId, string Code, bool Close)> waiting, bool close)
+    internal static Decided Plan(SaleStatusPlatform platform, SaleStatusScope.Selection selection, SaleStatusScope.Scope scope, IReadOnlyList<(Guid JobId, string Code, bool Close)> waiting, bool close)
     {
         var desired = PanelSaleRequests.Of(close);
         // The last word on a code counts: a later job for the other direction makes an earlier one's promise void.
@@ -168,7 +171,7 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
         var reason = string.Join(" ", new[]
         {
             blockedModels > 0 ? "Panelde taslak ya da satışa kapalı olan ürün pazaryerinde açılmaz; önce panelde satışa açın." : null,
-            withoutNumber > 0 ? "Ürünün PttAVM ürün numarası panelde yok; Platformdan Ürün Çek ile eşleştirin." : null
+            withoutNumber > 0 ? $"Ürünün {MarketplaceDisplayNames.Of(platform.Code, platform.Code)} {(platform.WholeFamily ? "ürün numarası" : "barkodu")} panelde yok; Platformdan Ürün Çek ile eşleştirin." : null
         }.OfType<string>());
         return new(new(changeModels, changes.Sum(target => target.SelectedCards), changes.Sum(target => target.Variants), changes.Sum(target => target.ExtraCards), waitModels, alreadyModels,
             blockedModels + withoutNumber, reason.Length > 0 ? reason : null), changes, waits.Count > 0 ? asked[waits.First().Unit.Codes[0]].JobId : null);

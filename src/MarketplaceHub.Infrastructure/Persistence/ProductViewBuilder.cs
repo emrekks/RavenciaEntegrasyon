@@ -393,9 +393,12 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
     {
         var asked = links.Where(link => link.SaleRequest is not null).ToList();
         if (asked.Count == 0) return null;
-        var reports = SaleStatusPlatforms.Of(platformCode)?.ReportsSaleState ?? true;
+        var platform = SaleStatusPlatforms.Of(platformCode);
+        var reports = platform?.ReportsSaleState ?? true;
         var now = (clock ?? TimeProvider.System).GetUtcNow();
-        var open = asked.Select(link => (link, Outcome: PanelSaleRequests.Outcome(link.SaleRequest, link.SaleRequestedAt, link.SaleState, link.SaleStateReadAt, reports, now)))
+        // Compared as the switch reads the list: a Trendyol product opened with a stock of 0 is out of the archive, not "still closed".
+        var open = asked.Select(link => (link, Outcome: PanelSaleRequests.Outcome(link.SaleRequest, link.SaleRequestedAt,
+                platform is null ? link.SaleState : platform.SwitchState(link.SaleState, link.SaleStateReason), link.SaleStateReadAt, reports, now)))
             .Where(item => item.Outcome is not null and not PanelSaleRequests.Confirmed)
             .OrderBy(item => item.Outcome switch { PanelSaleRequests.Different => 0, PanelSaleRequests.Checking => 1, _ => 2 }).ThenByDescending(item => item.link.SaleRequestedAt)
             .ToList();

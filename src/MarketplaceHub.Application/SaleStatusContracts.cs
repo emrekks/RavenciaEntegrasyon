@@ -15,16 +15,37 @@ namespace MarketplaceHub.Application;
 
 // WholeFamily: one marketplace product carries every colour card of a model, so a unit is that product (PTT AVM); otherwise a
 // unit is one card's barcodes. CodeField: what the adapter's request names a unit's code. PausesPriceStock: a closed product
-// takes no price or stock from the panel (its offers go INACTIVE) until it is opened again; off where the marketplace is known to
-// take them while closed, so an opening finds them current. ReportsSaleState: its product list says whether a product is on sale.
-public sealed record SaleStatusPlatform(string Code, bool WholeFamily, string CodeField, bool PausesPriceStock, bool ReportsSaleState);
+// takes no price or stock from the panel (its offers go INACTIVE) until it is opened again; off where they keep flowing while it
+// is closed, and then what it still owes goes before its opening. ReportsSaleState: its product list says whether a product is on
+// sale. LinkCode: where a variant link holds the code a unit sends. ClosesByArchive: closing archives the listing, so only an
+// archived listing is closed as far as the panel's switch goes. ProductWriteReopens: the panel's own product write opens a closed
+// product unless told otherwise (PTT AVM's Active=true), so one closed from the panel is published without that
+// (SaleStatusScope.KeptSaleStateAsync). ClosedTakesPriceStock: the marketplace is seen to take price and stock of a closed product,
+// so a product pull that reads it closed does not stop its sends (SaleStatusScope.PulledOfferStatusAsync).
+public sealed record SaleStatusPlatform(string Code, bool WholeFamily, string CodeField, bool PausesPriceStock, bool ReportsSaleState,
+    SaleStatusLinkCode LinkCode = SaleStatusLinkCode.ExternalId, bool ClosesByArchive = false, bool ProductWriteReopens = false, bool ClosedTakesPriceStock = false)
+{
+    // What the listed sale state says of the panel's switch. A listing closed only because its stock is 0 is open as far as the
+    // switch goes (owner, 6 Nov 2026: such a variant reads as on sale on every screen). Where closing archives, only an archived
+    // listing is closed; a block of the marketplace's own (blacklisted, locked) or a closure without a reason says nothing of the
+    // archive, so the switch is unknown. Unknown stays unknown.
+    public string? SwitchState(string? state, string? reason)
+    {
+        if (state == ListingSaleState.OffSale && reason == ListingSaleState.StockZero) return ListingSaleState.OnSale;
+        if (!ClosesByArchive || state != ListingSaleState.OffSale) return state;
+        return reason == ListingSaleState.Archived ? ListingSaleState.OffSale : null;
+    }
+}
+
+// ExternalBarcode: the link keeps the marketplace's own variant id as ExternalId and the barcode a request names beside it.
+public enum SaleStatusLinkCode { ExternalId, ExternalBarcode }
 
 public static class SaleStatusPlatforms
 {
     public static readonly IReadOnlyList<SaleStatusPlatform> All =
     [
         // PTT AVM takes price and stock of a closed product and keeps it closed (live 16 Dec 2026: 594 closed cards).
-        new(PlatformCodes.PttAvm, WholeFamily: true, "productId", PausesPriceStock: false, ReportsSaleState: true),
+        new(PlatformCodes.PttAvm, WholeFamily: true, "productId", PausesPriceStock: false, ReportsSaleState: true, ProductWriteReopens: true, ClosedTakesPriceStock: true),
         // Pazarama documents nothing about a closed product's price and stock, so they wait for the opening; its product list
         // never carried the sale state (marketplace-docs/pazarama.md).
         new(PlatformCodes.Pazarama, WholeFamily: false, "barcode", PausesPriceStock: true, ReportsSaleState: false)
@@ -36,6 +57,13 @@ public static class SaleStatusPlatforms
     // The adapter's request: {"items":[{"<CodeField>":"…","archived":true}]}; archived closes the product for sale.
     public static string Request(SaleStatusPlatform platform, IEnumerable<string> codes, bool close) =>
         new JsonObject { ["items"] = new JsonArray([.. codes.Select(code => (JsonNode)new JsonObject { [platform.CodeField] = code, ["archived"] = close })]) }.ToJsonString();
+
+    // The code a unit sends for one variant link; null when the link holds none, which is never guessed.
+    public static string? CodeOf(SaleStatusPlatform platform, string externalId, string? externalBarcode)
+    {
+        var code = platform.LinkCode == SaleStatusLinkCode.ExternalBarcode ? externalBarcode : externalId;
+        return string.IsNullOrWhiteSpace(code) || MarketplaceVariantLinkHealth.IsListingPlaceholder(code) ? null : code.Trim();
+    }
 }
 
 // The owner's last request for a listing, kept on its variant links (PanelSaleRequest, PanelSaleRequestedAt) beside what the
@@ -143,8 +171,10 @@ public sealed record SaleStatusPreviewRequest(IReadOnlyList<Guid>? ProductIds);
 public sealed record SaleStatusDirection(int Models, int Cards, int Variants, int ExtraCards, int WaitingModels, int AlreadyModels, int BlockedModels, string? BlockedReason);
 
 // Ready false: the store takes no request now (NotReadyReason). WholeFamily: every colour card of a model goes together there.
+// ClosesByArchive: closing archives the listing there. WithoutCodeVariants: linked variants of the selection whose link holds no
+// code to send (a Trendyol link without its barcode): either request leaves them out, and the window says so.
 public sealed record SaleStatusConnection(Guid ConnectionId, string PlatformCode, string DisplayName, bool Ready, string? NotReadyReason, bool WholeFamily, bool PausesPriceStock,
-    bool ReportsSaleState, int NotLinkedModels, SaleStatusDirection Open, SaleStatusDirection Close);
+    bool ReportsSaleState, int NotLinkedModels, SaleStatusDirection Open, SaleStatusDirection Close, bool ClosesByArchive, int WithoutCodeVariants);
 
 public sealed record SaleStatusPreview(int ModelCount, int CardCount, IReadOnlyList<SaleStatusConnection> Connections);
 

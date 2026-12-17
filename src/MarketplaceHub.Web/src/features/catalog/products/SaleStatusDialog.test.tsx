@@ -33,7 +33,7 @@ async function open(close: boolean, platformCode?: string) {
 }
 const rows = () => Array.from(document.querySelectorAll<HTMLElement>('.rr-sale-stores > li'))
 const box = (index: number) => rows()[index].querySelector<HTMLInputElement>('input')!
-const send = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.rr-sale-modal button')).find(button => /Satışa (Aç|Kapat)$/.test(button.textContent ?? ''))!
+const send = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.rr-sale-modal button.rr-btn')).find(button => /Satışa (Aç|Kapat)$/.test(button.textContent ?? ''))!
 const sent = () => calls.filter(call => !call.path.endsWith('/preview'))
 
 describe('Pazaryerinde Satışa Aç / Kapat', () => {
@@ -96,5 +96,42 @@ describe('Pazaryerinde Satışa Aç / Kapat', () => {
     await open(true)
     expect(document.querySelector('.rr-sale-modal')?.textContent).toContain('Bu işlemi alan bir mağaza bağlantısı (PttAVM, Pazarama) yok.')
     expect(send().disabled).toBe(true)
+  })
+})
+
+describe('Pazaryerinde Satışa Aç/Kapat… from a row', () => {
+  async function openRow() {
+    const onQueued = vi.fn()
+    render(<QueryClientProvider client={new QueryClient()}><SaleStatusDialog productIds={['p1']} onClose={vi.fn()} onQueued={onQueued} /></QueryClientProvider>)
+    await waitFor(() => document.querySelector('.rr-sale-stores'))
+    return { onQueued }
+  }
+  const choice = (label: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('.rr-seg [role="radio"]')).find(button => button.textContent === label)!
+
+  it('lets the owner pick the direction, opening first where something opens, and sends only the picked one', async () => {
+    const { onQueued } = await openRow()
+    expect(document.querySelector('.rr-sale-modal')?.textContent).toContain('Pazaryerinde Satışa Aç veya Kapat')
+    expect(choice('Satışa Aç').getAttribute('aria-checked')).toBe('true')
+    expect(send().textContent).toBe('2 Modeli Satışa Aç')
+    click(choice('Satışa Kapat'))
+    expect(send().textContent).toBe('2 Mağazada Satışa Kapat')
+    click(send())
+    await waitFor(() => onQueued.mock.calls.length > 0)
+    expect(sent().every(call => (call.body as { close: boolean }).close)).toBe(true)
+    expect(onQueued.mock.calls[0][1]).toBe(true)
+  })
+
+  it('starts on closing where only closing changes something', async () => {
+    server.preview = salePreview(pazaramaStore)
+    await openRow()
+    expect(choice('Satışa Kapat').getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('says what an archive means and which variants go without a code', async () => {
+    server.preview = salePreview({ ...pttStore, connectionId: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', wholeFamily: false, closesByArchive: true, withoutCodeVariants: 2 })
+    await open(true)
+    expect(rows()[0].textContent).toContain('Trendyol’da kapatmak ürünü arşive alır; ürün silinmez, Trendyol’da görünmez olur.')
+    expect(rows()[0].textContent).toContain('2 varyantın Trendyol barkodu panelde yok; bunlar gönderilmez.')
+    expect(document.querySelector('.rr-seg')).toBeNull()
   })
 })

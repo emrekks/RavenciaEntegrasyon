@@ -53645,7 +53645,9 @@
           "reportsSaleState",
           "notLinkedModels",
           "open",
-          "close"
+          "close",
+          "closesByArchive",
+          "withoutCodeVariants"
         ],
         "type": "object",
         "properties": {
@@ -53686,6 +53688,13 @@
           },
           "close": {
             "$ref": "#/components/schemas/SaleStatusDirection"
+          },
+          "closesByArchive": {
+            "type": "boolean"
+          },
+          "withoutCodeVariants": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

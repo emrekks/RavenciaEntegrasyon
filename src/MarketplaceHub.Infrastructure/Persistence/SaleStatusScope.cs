@@ -26,15 +26,20 @@ internal sealed class SaleStatusScope(AppDbContext db)
         public bool Sellable(Guid card) => Statuses.TryGetValue(card, out var status) && status == ProductStatus.Active;
     }
 
-    // State: ON_SALE or OFF_SALE when the marketplace lists every linked variant so, null when they differ, one is unknown or a
-    // request came after the read. OpenBlocked: none of its selected cards is for sale in the panel.
+    // State: ON_SALE or OFF_SALE when the marketplace lists every linked variant so (as its switch goes: SaleStatusPlatform.
+    // SwitchState), null when they differ, one is unknown or a request came after the read. OpenBlocked: none of its selected cards
+    // is for sale in the panel.
     internal sealed record Target(SaleStatusUnit Unit, IReadOnlySet<int> Models, int SelectedCards, int ExtraCards, int Variants, string? State, bool OpenBlocked);
 
-    internal sealed record Scope(IReadOnlyList<Target> Targets, IReadOnlySet<int> NotLinked, IReadOnlySet<int> WithoutNumber);
+    // WithoutNumber: selected models nothing can be asked for (no product number, no code on any link). WithoutCode: linked variants
+    // of the selected cards whose link holds no code to send; they are left out and the window says how many.
+    internal sealed record Scope(IReadOnlyList<Target> Targets, IReadOnlySet<int> NotLinked, IReadOnlySet<int> WithoutNumber, int WithoutCode = 0);
 
-    private sealed record Link(Guid CardId, Guid VariantId, string ExternalId, string? SaleState, DateTimeOffset? ReadAt, string? Request, DateTimeOffset? RequestedAt)
+    // Code: what a request names the listing by (SaleStatusPlatforms.CodeOf), null when the link holds none. Switch: the listed
+    // sale state as the panel's switch reads it.
+    private sealed record Link(Guid CardId, Guid VariantId, string? Code, string? Switch, DateTimeOffset? ReadAt, string? Request, DateTimeOffset? RequestedAt)
     {
-        public string? Settled => RequestedAt is { } asked && (ReadAt is not { } read || read < asked) ? null : SaleState;
+        public string? Settled => RequestedAt is { } asked && (ReadAt is not { } read || read < asked) ? null : Switch;
     }
 
     internal async Task<ServiceResult<Selection>> SelectAsync(Guid tenantId, IReadOnlyList<Guid>? productIds, CancellationToken cancellationToken)
@@ -77,25 +82,29 @@ internal sealed class SaleStatusScope(AppDbContext db)
 
     internal async Task<Scope> ReadAsync(Guid tenantId, Guid connectionId, SaleStatusPlatform platform, Selection selection, CancellationToken cancellationToken)
     {
-        var links = await LinksAsync(tenantId, connectionId, selection.Models.SelectMany(model => model.Cards).Distinct().ToArray(), cancellationToken);
+        var links = await LinksAsync(tenantId, connectionId, platform, selection.Models.SelectMany(model => model.Cards).Distinct().ToArray(), cancellationToken);
         var linked = links.Select(link => link.CardId).ToHashSet();
         var notLinked = selection.Models.Where(model => !model.Selected.Any(linked.Contains)).Select(model => model.Index).ToHashSet();
         if (!platform.WholeFamily)
         {
             var byCard = links.ToLookup(link => link.CardId);
             var targets = selection.Models.SelectMany(model => model.Selected.Where(linked.Contains).Order()
-                .SelectMany(card => CardTargets(model, card, [.. byCard[card]], !selection.Sellable(card)))).ToList();
-            return new(targets, notLinked, new HashSet<int>());
+                .SelectMany(card => CardTargets(model, card, [.. byCard[card].Where(link => link.Code is not null)], !selection.Sellable(card)))).ToList();
+            // A link without a code to send is never guessed: it is counted, and a model with nothing else is one that cannot be asked.
+            var selected = selection.Models.SelectMany(model => model.Selected).ToHashSet();
+            var withoutCode = links.Count(link => link.Code is null && selected.Contains(link.CardId));
+            var withoutNumber = selection.Models.Where(model => !notLinked.Contains(model.Index) && !targets.Any(target => target.Models.Contains(model.Index))).Select(model => model.Index).ToHashSet();
+            return new(targets, notLinked, withoutNumber, withoutCode);
         }
-        return await FamilyScopeAsync(tenantId, connectionId, selection, links, linked, notLinked, cancellationToken);
+        return await FamilyScopeAsync(tenantId, connectionId, platform, selection, links, linked, notLinked, cancellationToken);
     }
 
     // One card's barcodes, at most a hundred a call (the adapter's own limit).
     internal const int MaxCodesPerUnit = 100;
 
     private static IEnumerable<Target> CardTargets(Model model, Guid card, IReadOnlyList<Link> links, bool openBlocked) =>
-        links.OrderBy(link => link.ExternalId, StringComparer.Ordinal).Chunk(MaxCodesPerUnit).Select((chunk, index) =>
-            new Target(new SaleStatusUnit(index == 0 ? $"{card:N}" : $"{card:N}-{index + 1}", model.Label, [.. chunk.Select(link => link.ExternalId.Trim())], chunk[0].ExternalId.Trim(), [card]),
+        links.OrderBy(link => link.Code, StringComparer.Ordinal).Chunk(MaxCodesPerUnit).Select((chunk, index) =>
+            new Target(new SaleStatusUnit(index == 0 ? $"{card:N}" : $"{card:N}-{index + 1}", model.Label, [.. chunk.Select(link => link.Code!)], chunk[0].Code!, [card]),
                 new HashSet<int> { model.Index }, 1, 0, chunk.Length, StateOf(chunk), openBlocked));
 
     private static string? StateOf(IReadOnlyCollection<Link> links)
@@ -108,7 +117,7 @@ internal sealed class SaleStatusScope(AppDbContext db)
     // the model's link an import recorded, else the product kept under its model code. Colours share a product only when it is kept
     // under that code, as the price and stock send takes it (PriceInventoryComposer.PttAvmProductCodesAsync): one kept under another
     // code is a single colour's own. A card whose colours hang on several products and that names none is not guessed.
-    private async Task<Scope> FamilyScopeAsync(Guid tenantId, Guid connectionId, Selection selection, List<Link> links, HashSet<Guid> linked, HashSet<int> notLinked, CancellationToken cancellationToken)
+    private async Task<Scope> FamilyScopeAsync(Guid tenantId, Guid connectionId, SaleStatusPlatform platform, Selection selection, List<Link> links, HashSet<Guid> linked, HashSet<int> notLinked, CancellationToken cancellationToken)
     {
         var cardIds = selection.Models.SelectMany(model => model.Cards).Distinct().ToArray();
         var numbers = await db.MarketplaceProductLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && cardIds.Contains(x.ProductId))
@@ -143,7 +152,7 @@ internal sealed class SaleStatusScope(AppDbContext db)
         }
         var selected = selection.Models.SelectMany(model => model.Selected).ToHashSet();
         foreach (var id in groups.Where(group => !group.Value.Cards.Any(selected.Contains)).Select(group => group.Key).ToList()) groups.Remove(id);
-        await AddOtherModelsAsync(tenantId, connectionId, cardIds, groups, links, cancellationToken);
+        await AddOtherModelsAsync(tenantId, connectionId, platform, cardIds, groups, links, cancellationToken);
         var byCard = links.ToLookup(link => link.CardId);
         var targets = groups.OrderBy(group => group.Value.Label, StringComparer.Ordinal).ThenBy(group => group.Key).Select(group =>
         {
@@ -161,7 +170,7 @@ internal sealed class SaleStatusScope(AppDbContext db)
     // The product's cards outside the selected models open and close with it too: another panel model an import recorded under it
     // (MarketplaceModelLinks), and every other linked card of its model code (another brand's card, a colour kept as a draft), which
     // the import links to it and the stock resend counts by the same code. A card linked to another product is never one.
-    private async Task AddOtherModelsAsync(Guid tenantId, Guid connectionId, Guid[] loaded, Dictionary<int, (string? Code, string Label, HashSet<int> Models, HashSet<Guid> Cards)> groups,
+    private async Task AddOtherModelsAsync(Guid tenantId, Guid connectionId, SaleStatusPlatform platform, Guid[] loaded, Dictionary<int, (string? Code, string Label, HashSet<int> Models, HashSet<Guid> Cards)> groups,
         List<Link> links, CancellationToken cancellationToken)
     {
         var ids = groups.Keys.Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
@@ -178,7 +187,7 @@ internal sealed class SaleStatusScope(AppDbContext db)
                               select new { modelLink.ExternalId, product.Id }).ToListAsync(cancellationToken);
         var others = recorded.Select(x => (Number: PttAvmSaleStatusRules.ProductId(x.ExternalId), Card: x.Id)).Concat(sameCode.Select(x => (Number: (int?)idByCode[x.Code], Card: x.ProductId))).Distinct().ToList();
         if (others.Count == 0) return;
-        var added = await LinksAsync(tenantId, connectionId, others.Select(x => x.Card).Distinct().ToArray(), cancellationToken);
+        var added = await LinksAsync(tenantId, connectionId, platform, others.Select(x => x.Card).Distinct().ToArray(), cancellationToken);
         links.AddRange(added);
         var linked = added.Select(link => link.CardId).ToHashSet();
         foreach (var (number, card) in others)
@@ -186,14 +195,16 @@ internal sealed class SaleStatusScope(AppDbContext db)
     }
 
     // The links that name a listing the marketplace holds: not one it no longer knows, nor one the owner took apart.
-    private async Task<List<Link>> LinksAsync(Guid tenantId, Guid connectionId, Guid[] cardIds, CancellationToken cancellationToken) =>
-        await (from link in db.MarketplaceVariantLinks.AsNoTracking()
-               join variant in db.ProductVariants.AsNoTracking() on new { link.TenantId, Id = link.VariantId } equals new { variant.TenantId, variant.Id }
-               where link.TenantId == tenantId && link.ConnectionId == connectionId && cardIds.Contains(variant.ProductId) && !link.ExternalId.StartsWith(MarketplaceVariantLinkHealth.ListingPlaceholderPrefix)
-                   && (link.HealthStatus == null || link.HealthStatus != MarketplaceVariantLinkHealth.NotFound && link.HealthStatus != MarketplaceVariantLinkHealth.Rejected
-                       && link.HealthStatus != MarketplaceVariantLinkHealth.Unlinked)
-               select new Link(variant.ProductId, link.VariantId, link.ExternalId, link.SaleState, link.SaleStateReadAt, link.PanelSaleRequest, link.PanelSaleRequestedAt))
-            .ToListAsync(cancellationToken);
+    private async Task<List<Link>> LinksAsync(Guid tenantId, Guid connectionId, SaleStatusPlatform platform, Guid[] cardIds, CancellationToken cancellationToken) =>
+        [.. (await (from link in db.MarketplaceVariantLinks.AsNoTracking()
+                    join variant in db.ProductVariants.AsNoTracking() on new { link.TenantId, Id = link.VariantId } equals new { variant.TenantId, variant.Id }
+                    where link.TenantId == tenantId && link.ConnectionId == connectionId && cardIds.Contains(variant.ProductId) && !link.ExternalId.StartsWith(MarketplaceVariantLinkHealth.ListingPlaceholderPrefix)
+                        && (link.HealthStatus == null || link.HealthStatus != MarketplaceVariantLinkHealth.NotFound && link.HealthStatus != MarketplaceVariantLinkHealth.Rejected
+                            && link.HealthStatus != MarketplaceVariantLinkHealth.Unlinked)
+                    select new { variant.ProductId, link.VariantId, link.ExternalId, link.ExternalBarcode, link.SaleState, link.SaleStateReason, link.SaleStateReadAt, link.PanelSaleRequest, link.PanelSaleRequestedAt })
+                .ToListAsync(cancellationToken))
+            .Select(x => new Link(x.ProductId, x.VariantId, SaleStatusPlatforms.CodeOf(platform, x.ExternalId, x.ExternalBarcode), platform.SwitchState(x.SaleState, x.SaleStateReason), x.SaleStateReadAt,
+                x.PanelSaleRequest, x.PanelSaleRequestedAt))];
 
     // The codes of the connection's open sale-status jobs the marketplace was not asked about yet, with what is asked.
     internal async Task<IReadOnlyList<(Guid JobId, string Code, bool Close)>> WaitingAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
@@ -218,26 +229,35 @@ internal sealed class SaleStatusScope(AppDbContext db)
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
-    // R3: the publication's request opens the product it writes (PTT AVM's Active=true). One the owner closed from the panel goes
-    // without it, whichever colour card is published; a product PTT AVM closed by itself is sent as it always was.
+    // R3: where the panel's own product write opens the product it writes (ProductWriteReopens: PTT AVM's Active=true), one the
+    // owner closed from the panel goes without that, whichever colour card is published; a product the marketplace closed by itself
+    // is sent as it always was. A marketplace whose product writes never touch the sale state (Trendyol's archive) needs nothing.
     internal static async Task<string> KeptSaleStateAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid productId, string? platformCode, string payloadJson, CancellationToken cancellationToken)
     {
-        if (SaleStatusPlatforms.Of(platformCode) is not { WholeFamily: true }) return payloadJson;
-        var family = await new PriceInventoryComposer(db).ProductFamilyScopeAsync(tenantId, productId, cancellationToken) ?? [productId];
+        if (SaleStatusPlatforms.Of(platformCode) is not { ProductWriteReopens: true } platform) return payloadJson;
+        var cards = platform.WholeFamily ? await new PriceInventoryComposer(db).ProductFamilyScopeAsync(tenantId, productId, cancellationToken) ?? [productId] : [productId];
         var asked = await (from link in db.MarketplaceVariantLinks.AsNoTracking()
                            join variant in db.ProductVariants.AsNoTracking() on new { link.TenantId, Id = link.VariantId } equals new { variant.TenantId, variant.Id }
-                           where link.TenantId == tenantId && link.ConnectionId == connectionId && family.Contains(variant.ProductId) && link.PanelSaleRequest == Off
-                           select new { link.PanelSaleRequest, link.PanelSaleRequestedAt, link.SaleState, link.SaleStateReadAt }).ToListAsync(cancellationToken);
-        return asked.Any(link => PanelSaleRequests.ClosedFromPanel(link.PanelSaleRequest, link.PanelSaleRequestedAt, link.SaleState, link.SaleStateReadAt))
-            ? PttAvmProductPayloadRules.KeepSaleState(payloadJson)
+                           where link.TenantId == tenantId && link.ConnectionId == connectionId && cards.Contains(variant.ProductId) && link.PanelSaleRequest == Off
+                           select new { link.PanelSaleRequest, link.PanelSaleRequestedAt, link.SaleState, link.SaleStateReason, link.SaleStateReadAt }).ToListAsync(cancellationToken);
+        return asked.Any(link => PanelSaleRequests.ClosedFromPanel(link.PanelSaleRequest, link.PanelSaleRequestedAt, platform.SwitchState(link.SaleState, link.SaleStateReason), link.SaleStateReadAt))
+            ? KeepClosed(platform, payloadJson)
             : payloadJson;
     }
 
-    // The status a product pull leaves an offer in. Where the marketplace takes price and stock of a closed product (PTT AVM), reading
-    // it closed does not stop its sends: it may be opened again on the marketplace's own panel.
+    // The platform's own way of leaving the sale state out of a product write.
+    private static string KeepClosed(SaleStatusPlatform platform, string payloadJson) => platform.Code switch
+    {
+        PlatformCodes.PttAvm => PttAvmProductPayloadRules.KeepSaleState(payloadJson),
+        _ => throw new InvalidOperationException($"{platform.Code}: a product write that opens a closed product needs its way of keeping it closed.")
+    };
+
+    // The status a product pull leaves an offer in. Where the marketplace is seen to take price and stock of a closed product (PTT
+    // AVM), reading it closed does not stop its sends: it may be opened again on the marketplace's own panel. Elsewhere a closed
+    // listing pauses them, as it always did.
     internal static async Task<string> PulledOfferStatusAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid variantId, string? platformCode, string? current, bool closedThere, CancellationToken cancellationToken)
     {
-        var stops = closedThere && !(current == "ACTIVE" && SaleStatusPlatforms.Of(platformCode) is { PausesPriceStock: false });
+        var stops = closedThere && !(current == "ACTIVE" && SaleStatusPlatforms.Of(platformCode) is { ClosedTakesPriceStock: true });
         return stops || current == "INACTIVE" && await PausedByPanelAsync(db, tenantId, connectionId, variantId, cancellationToken) ? "INACTIVE" : "ACTIVE";
     }
 
@@ -248,8 +268,8 @@ internal sealed class SaleStatusScope(AppDbContext db)
         var asked = await (from link in db.MarketplaceVariantLinks.AsNoTracking()
                            join connection in db.PlatformConnections.AsNoTracking() on new { link.TenantId, Id = link.ConnectionId } equals new { connection.TenantId, connection.Id }
                            where link.TenantId == tenantId && link.ConnectionId == connectionId && link.VariantId == variantId && link.PanelSaleRequest == Off
-                           select new { connection.PlatformCode, link.PanelSaleRequest, link.PanelSaleRequestedAt, link.SaleState, link.SaleStateReadAt }).SingleOrDefaultAsync(cancellationToken);
-        return asked is not null && SaleStatusPlatforms.Of(asked.PlatformCode) is { PausesPriceStock: true }
-            && PanelSaleRequests.ClosedFromPanel(asked.PanelSaleRequest, asked.PanelSaleRequestedAt, asked.SaleState, asked.SaleStateReadAt);
+                           select new { connection.PlatformCode, link.PanelSaleRequest, link.PanelSaleRequestedAt, link.SaleState, link.SaleStateReason, link.SaleStateReadAt }).SingleOrDefaultAsync(cancellationToken);
+        return asked is not null && SaleStatusPlatforms.Of(asked.PlatformCode) is { PausesPriceStock: true } platform
+            && PanelSaleRequests.ClosedFromPanel(asked.PanelSaleRequest, asked.PanelSaleRequestedAt, platform.SwitchState(asked.SaleState, asked.SaleStateReason), asked.SaleStateReadAt);
     }
 }

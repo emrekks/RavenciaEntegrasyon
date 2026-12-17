@@ -573,7 +573,8 @@ internal sealed class ListingVerificationService(
             ? page.Where(product => string.Equals(product.ExternalProductId.Trim(), productId, StringComparison.Ordinal)).SelectMany(product => product.Variants).ToList()
             : page.SelectMany(product => product.Variants).Where(variant => string.Equals(variant.ExternalVariantId.Trim(), code, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(variant.Barcode?.Trim(), code, StringComparison.OrdinalIgnoreCase)).ToList();
-        var states = variants.Select(variant => variant.SaleState).Distinct().ToList();
+        // As the panel's switch reads it (SaleStatusPlatform.SwitchState): a closure for a stock of 0 is no closing, an archive is.
+        var states = variants.Select(variant => platform.SwitchState(variant.SaleState, variant.SaleStateReason)).Distinct().ToList();
         return AdapterResult<SaleStateAnswer>.Success(new(variants.Count > 0, states.Count == 1 ? states[0] : null), result.RateLimit);
     }
 
