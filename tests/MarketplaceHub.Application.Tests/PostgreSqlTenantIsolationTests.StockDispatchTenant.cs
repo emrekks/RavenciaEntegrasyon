@@ -45,6 +45,62 @@ public sealed partial class PostgreSqlTenantIsolationTests
         Assert.Null(await StockDispatchOrigin.ReadAsync(db, tenant.Id, null, foreign.Id, CancellationToken.None));
     }
 
+    // A late answer's correction takes the sale's place only for the tenant's own order rows after its own stale send
+    // (StockDecreaseFirst.SoldSinceAsync): another tenant's sale, or another tenant's job id, makes nothing a sale.
+    [PostgreSqlFact]
+    public async Task SoldSince_CountsOnlyTheTenantsOwnOrderRowsAfterItsOwnSend()
+    {
+        var tenant = NewTenant("sold-since");
+        var other = NewTenant("sold-since-other");
+        var now = fixture.Now;
+        (Product Card, ProductVariant Variant, InventoryItem Item) Stock(Tenant owner, string sku)
+        {
+            var card = new Product { Id = Guid.CreateVersion7(), TenantId = owner.Id, Title = "Kazak", Description = "", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now, Version = 1 };
+            var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = owner.Id, ProductId = card.Id, Sku = sku, SkuNormalized = sku, ModelCode = sku, OptionSignature = "Beden=S", CreatedAt = now, UpdatedAt = now, Version = 1 };
+            var item = new InventoryItem { Id = Guid.CreateVersion7(), TenantId = owner.Id, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 4m, Available = 4m, ProjectionVersion = 2, Version = 1 };
+            return (card, variant, item);
+        }
+        StockLedgerEntry Sold(Tenant owner, InventoryItem item, DateTimeOffset at)
+        {
+            var key = $"order-stock-received:{Guid.NewGuid():N}";
+            return new StockLedgerEntry
+            {
+                Id = Guid.CreateVersion7(), TenantId = owner.Id, InventoryItemId = item.Id, MovementType = ProductActivityTypes.OrderReceived, QuantityDelta = -1m,
+                SourceType = OrderInventoryStockPolicy.OrderLineSourceType, SourceId = "line-1", SourceEventId = key, IdempotencyKey = key, OccurredAt = at, RecordedAt = at, CorrelationId = "order:test"
+            };
+        }
+        var own = Stock(tenant, "SOLD-OWN");
+        var foreign = Stock(other, "SOLD-FOREIGN");
+        var polled = NewJob(tenant.Id);
+        polled.CreatedAt = now.AddMinutes(-10);
+        var foreignPolled = NewJob(other.Id);
+        foreignPolled.CreatedAt = now.AddMinutes(-10);
+        await using (var setup = fixture.CreateContext())
+        {
+            setup.Tenants.AddRange(tenant, other);
+            setup.Products.AddRange(own.Card, foreign.Card);
+            setup.ProductVariants.AddRange(own.Variant, foreign.Variant);
+            setup.InventoryItems.AddRange(own.Item, foreign.Item);
+            setup.IntegrationJobs.AddRange(polled, foreignPolled);
+            setup.StockLedgerEntries.Add(Sold(other, foreign.Item, now.AddMinutes(-5)));
+            await setup.SaveChangesAsync();
+        }
+
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.Empty(await StockDecreaseFirst.SoldSinceAsync(db, tenant.Id, polled.Id, [own.Variant.Id, foreign.Variant.Id], CancellationToken.None));
+            Assert.Empty(await StockDecreaseFirst.SoldSinceAsync(db, tenant.Id, foreignPolled.Id, [own.Variant.Id, foreign.Variant.Id], CancellationToken.None));
+        }
+        await using (var setup = fixture.CreateContext())
+        {
+            setup.StockLedgerEntries.Add(Sold(tenant, own.Item, now.AddMinutes(-5)));
+            await setup.SaveChangesAsync();
+        }
+        await using var check = fixture.CreateContext();
+        Assert.Equal([own.Variant.Id], await StockDecreaseFirst.SoldSinceAsync(check, tenant.Id, polled.Id, [own.Variant.Id, foreign.Variant.Id], CancellationToken.None));
+        Assert.Empty(await StockDecreaseFirst.SoldSinceAsync(check, tenant.Id, foreignPolled.Id, [own.Variant.Id], CancellationToken.None));
+    }
+
     [PostgreSqlFact]
     public async Task StockResendCards_NameTheTenantsOwnBrand_AndACardWithoutABrand()
     {
