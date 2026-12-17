@@ -227,6 +227,8 @@ public sealed class ProductBulkAttributePostgreSqlTests(PostgreSqlTenantIsolatio
         var dress = await ModelAsync(world, "TWC02", world.Dress, "Siyah");
         await using (var db = fixture.CreateContext())
         {
+            // The write fills empty fields only, so the cards start without the Kalıp ModelAsync gives them.
+            await db.ProductAttributeAssignments.Where(x => x.AttributeId == world.Cut.Id).ExecuteDeleteAsync();
             var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), TimeProvider.System, new MemoryCache(new MemoryCacheOptions()));
             async Task<Guid[]> ValuesAsync(Guid categoryId) => [.. (await service.GetRequirementsAsync(world.TenantId, categoryId, CancellationToken.None)).Value!.Single(x => x.AttributeId == world.Cut.Id).Attribute.Values.Select(x => x.Id)];
             Assert.Equal(world.Cut.ValueIds, await ValuesAsync(world.Blouse));
