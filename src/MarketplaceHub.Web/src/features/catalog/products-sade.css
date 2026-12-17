@@ -227,14 +227,12 @@
   .rr-vt-tot[data-counted="true"] { color: color-mix(in srgb, var(--vt-c) 65%, var(--rr-ink)); }
   .rr-vt-r[data-counted="mixed"], .rr-vt-tot[data-counted="mixed"] { background-color: color-mix(in srgb, var(--rr-ok) 10%, transparent); }
   .rr-vt-r { margin-left: 0; padding-left: calc(4px - var(--vgl)); line-height: 19.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* "Toplam", the last column, stands apart behind a thin line (a shadow: the cell borders are reset with !important) and on a very light accent ground from the heading to the
-     last row (under the row hover and the green bar, which paint on the figures). The heading is small and lies over the cell's side padding; the column is as wide as the
-     heading or its widest figure, never less than a size column, and the figures are centred under the heading. Its figures and heading wear the accent (--vt-c); zero stays
-     red, and amber is never used here, so a total never reads as a low size. */
-  .rr-vtab .rr-vt-sum { box-shadow: -1px 0 0 var(--rr-line), inset 0 0 0 100vmax color-mix(in srgb, var(--rr-violet) 6%, transparent); }
-  .rr-vtab tr:has(> td > .rr-vt-tot[data-counted="true"]) > td.rr-vt-sum { box-shadow: none; }
-  .rr-vtab th.rr-vt-sum > span { display: block; margin-inline: -3px; color: var(--rr-violet); font-size: 10px; font-weight: 600; text-align: center; }
-  .rr-vt-tot { --vt-c: var(--rr-violet); color: color-mix(in srgb, var(--vt-c) 85%, var(--rr-ink)); font-weight: 700; text-align: center; }
+  /* "Toplam", the last column, stands apart behind a thin line (a shadow: the cell borders are reset with !important). Plain version (owner, 17 Dec 2026): no tint, the heading is
+     styled like the size headings, the figures are bold in the normal ink colour and zero stays red (never amber, so a total never reads as a low size). */
+  .rr-vtab .rr-vt-sum { box-shadow: -1px 0 0 var(--rr-line); }
+  .rr-vtab tr:has(> td > .rr-vt-tot[data-counted="true"]) > td.rr-vt-sum { box-shadow: -1px 0 0 var(--rr-line); }
+  .rr-vtab th.rr-vt-sum > span { display: block; text-align: center; }
+  .rr-vt-tot { --vt-c: var(--rr-ink); color: color-mix(in srgb, var(--vt-c) 85%, var(--rr-ink)); font-weight: 700; text-align: center; }
   .rr-empty > .rr-vt-tot { --vt-c: var(--rr-bad); }
   /* A fully marked row is one green bar: the joins between its pieces are square, a size it lacks ("—") is filled. */
   :where(.rr-vtab tr:has(> th > .rr-vt-r[data-counted="true"])) :is(.rr-vt-n, .rr-vt-x) { --vgl: 0px; --vgr: 0px; border-radius: 0; }
@@ -243,7 +241,7 @@
   .rr-vt-tot[data-counted="true"] { --vgl: 0px; border-radius: 0 8px 8px 0; }
   .rr-vtab tr:has(> th > .rr-vt-r[data-counted="true"]) .rr-vt-x { background-color: color-mix(in srgb, var(--rr-ok) 22%, transparent); }
   .rr-vt-n:focus-visible, .rr-vt-r:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: calc(-2px - var(--vgy)); }
-  @media (max-width: 760px) { .rr-vt-n, .rr-vt-r, .rr-vt-tot, .rr-vt-x { --vgy: 3px; margin-block: -7px; padding-block: calc(7px - var(--vgy)); } .rr-vt-n, .rr-vt-x { margin-inline: 0; padding-inline: 0; } .rr-vt-tot { margin-inline: 0; } .rr-vtab th.rr-vt-sum > span { margin-inline: 0; } .rr-vt-r { margin-inline: 0 -4px; padding-inline: calc(4px - var(--vgl)) calc(4px - var(--vgr)); } .rr-vtab .rr-vt-sum { box-shadow: -1px 0 0 var(--rv-color-border), inset 0 0 0 100vmax color-mix(in srgb, var(--rr-violet) 6%, transparent); } .rr-vtab tr:has(> td > .rr-vt-tot[data-counted="true"]) > td.rr-vt-sum { box-shadow: none; } }
+  @media (max-width: 760px) { .rr-vt-n, .rr-vt-r, .rr-vt-tot, .rr-vt-x { --vgy: 3px; margin-block: -7px; padding-block: calc(7px - var(--vgy)); } .rr-vt-n, .rr-vt-x { margin-inline: 0; padding-inline: 0; } .rr-vt-tot { margin-inline: 0; } .rr-vtab th.rr-vt-sum > span { margin-inline: 0; } .rr-vt-r { margin-inline: 0 -4px; padding-inline: calc(4px - var(--vgl)) calc(4px - var(--vgr)); } .rr-vtab .rr-vt-sum { box-shadow: -1px 0 0 var(--rv-color-border); } .rr-vtab tr:has(> td > .rr-vt-tot[data-counted="true"]) > td.rr-vt-sum { box-shadow: -1px 0 0 var(--rv-color-border); } }
   @media (hover: none) { .rr-vt-n, .rr-vt-r, .rr-vt-tot, .rr-vt-x { --vgy: 3px; padding-block: 0; line-height: calc(36px - 2 * var(--vgy)); } .rr-vt-n { min-width: 36px; } }
 }
 /* low-stock popup: closed model cards two to a row, colours that open on their own */

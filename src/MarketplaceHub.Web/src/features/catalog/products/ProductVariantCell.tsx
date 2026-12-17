@@ -1,4 +1,4 @@
-// The Varyant cell of a products row: "7 seçenek / 33 varyant" and the stock table it opens (variant-tip.ts; touch-tips.ts on touch
+// The Varyant cell of a products row: "7 seçenek / 33 varyant" (seçenek counts the colours, the table's rows, not the product cards) and the stock table it opens (variant-tip.ts; touch-tips.ts on touch
 // screens). The owner counts the shelf with that table (16 Dec 2026): a press on a number strikes it through as counted, a second press
 // takes the mark off, and closing the table clears every mark. A press on a colour's name or on its total ("Toplam", the last column)
 // marks the whole row, or takes the whole row off when every number of it is marked already; the name and the total are one control
@@ -37,7 +37,7 @@ function titleWhenCut(event: MouseEvent<HTMLElement>, label: string) {
   else head.removeAttribute('title')
 }
 
-export function ProductVariantCell({ title, productCount, variants, modelCode }: { title: string; productCount: number; variants: Variant[]; modelCode: string }) {
+export function ProductVariantCell({ title, variants, modelCode }: { title: string; variants: Variant[]; modelCode: string }) {
   const anchor = useRef<HTMLSpanElement>(null)
   const [counted, setCounted] = useState(none)
   const groups = productVariantDisplayGroups(variants)
@@ -67,7 +67,7 @@ export function ProductVariantCell({ title, productCount, variants, modelCode }:
     <span className="rr-varcell" role="button" tabIndex={0} aria-expanded="false" aria-label={`${title}: varyantları aç`} onMouseEnter={variantTipEnter} onMouseLeave={variantTipLeave}
       onPointerDown={event => { event.currentTarget.dataset.wasOpen = document.activeElement === event.currentTarget ? '1' : '' }}
       onClick={event => variantCellActivate(event.currentTarget)}
-      onKeyDown={event => { if (isPress(event)) { event.preventDefault(); variantCellActivate(event.currentTarget) } }}><b>{productCount} seçenek</b><small>{variants.length} varyant</small></span>
+      onKeyDown={event => { if (isPress(event)) { event.preventDefault(); variantCellActivate(event.currentTarget) } }}><b>{groups.length} seçenek</b><small>{variants.length} varyant</small></span>
     {groups.length > 0 && <span className="rr-tip rr-vtip" role="group" aria-label={`${title}: varyant stokları`} {...{ [HELD_ATTR]: counted.size ? '' : undefined }} onMouseEnter={variantTipEnter} onMouseLeave={variantTipLeave}>
       {modelCode !== '—' && <span className="rr-vt-model">Model Kodu: <b>{modelCode}</b></span>}
       <table className="rr-vtab">
