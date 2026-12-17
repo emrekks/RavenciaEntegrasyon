@@ -267,9 +267,8 @@ internal sealed partial class CatalogAttributeService(
     private async Task EnsureAttributeMappingAsync(Guid tenantId, Guid connectionId, ReferenceItem remoteCategory, ReferenceSnapshot attributeSnapshot,
         ReferenceItem remoteAttribute, AttributeDefinition attribute, CancellationToken cancellationToken)
     {
-        // Several marketplace fields (the real color slicer and Web Color) can share one panel attribute: the external field is
-        // part of the mapping identity, so both mappings stay, pending in this batch or not. Two panel attributes never share a
-        // field (AttributeFieldHolders.ImportLeavesFieldAsync: the holder keeps it and the import records a warning).
+        // Several fields (the real color slicer and Web Color) can share one panel attribute, so both mappings stay, pending in this
+        // batch or not; two attributes never share a field (AttributeFieldHolders.ImportLeavesFieldAsync, UX_attribute_mappings_field).
         var attributeMapping = db.AttributeMappings.Local.FirstOrDefault(x =>
                 x.TenantId == tenantId
                 && x.ConnectionId == connectionId
@@ -279,7 +278,7 @@ internal sealed partial class CatalogAttributeService(
             ?? await db.AttributeMappings.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId
                 && x.LocalId == attribute.Id && x.ScopeExternalId == remoteCategory.ExternalId && x.ExternalId == remoteAttribute.ExternalId,
                 cancellationToken);
-        if (attributeMapping is null && await AttributeFieldHolders.ImportLeavesFieldAsync(db, timeProvider.GetUtcNow(), tenantId, connectionId, remoteCategory, remoteAttribute, attribute, cancellationToken)) return;
+        if (await AttributeFieldHolders.ImportLeavesFieldAsync(db, timeProvider.GetUtcNow(), tenantId, connectionId, remoteCategory, remoteAttribute, attribute, attributeMapping is not null, cancellationToken)) return;
         if (attributeMapping is null)
             db.AttributeMappings.Add(new AttributeMapping
             {
@@ -291,6 +290,7 @@ internal sealed partial class CatalogAttributeService(
                 ScopeExternalId = remoteCategory.ExternalId,
                 ExternalId = remoteAttribute.ExternalId,
                 Status = "VERIFIED",
+                Source = MappingSources.Import,
                 VerifiedAt = timeProvider.GetUtcNow(),
                 Version = 1
             });

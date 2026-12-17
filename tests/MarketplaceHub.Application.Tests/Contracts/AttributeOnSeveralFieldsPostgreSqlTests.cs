@@ -41,7 +41,6 @@ public sealed class AttributeOnSeveralFieldsPostgreSqlTests(PostgreSqlTenantIsol
         await Build("one field taking free text, value unmapped", (db, seed) => seed.MapField(db, "2001", null, custom: true));
         await Build("two fields", (db, seed) => { seed.MapField(db, "2001", "98001"); seed.MapField(db, "2002", "98101"); });
         await Build("two fields, the second without a value mapping", (db, seed) => { seed.MapField(db, "2001", "98001"); seed.MapField(db, "2002", null); });
-        await Build("two panel attributes on one field", (db, seed) => { seed.MapField(db, "2001", "98001"); seed.MapOther(db, "2001"); });
         // A variant option (Beden) on one n11 field and on two, each through its own value mapping.
         await Build("option on one field", (db, seed) => { seed.AddSizeOption(db); seed.MapOptionField(db, "3001", withValues: true); });
         await Build("option on two fields", (db, seed) => { seed.AddSizeOption(db); seed.MapOptionField(db, "3001", withValues: true); seed.MapOptionField(db, "3002", withValues: true); });
@@ -109,7 +108,8 @@ public sealed class AttributeOnSeveralFieldsPostgreSqlTests(PostgreSqlTenantIsol
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);
         db.ReferenceSnapshots.AddRange(categories, fields);
-        db.ReferenceItems.AddRange(Item(categories, "12095591", "Tunik"), Item(fields, "00005OH6", "Kalıp"), Item(fields, "kesim_kalibi", "Kesim Kalıbı"));
+        db.ReferenceItems.AddRange(Item(categories, "12095591", "Tunik"), Item(fields, "00005OH6", "Kalıp"), Item(fields, "kesim_kalibi", "Kesim Kalıbı"),
+            Item(fields, "yaka_tipi", "Yaka Tipi"), Item(fields, "yaka_stili", "Yaka Stili"), Item(fields, "desen", "Desen"), Item(fields, "renk", "Renk"));
         db.AttributeDefinitions.AddRange(fit, cut);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
@@ -147,6 +147,53 @@ public sealed class AttributeOnSeveralFieldsPostgreSqlTests(PostgreSqlTenantIsol
         var mappings = await db.AttributeMappings.AsNoTracking().Where(x => x.TenantId == tenant.Id).OrderBy(x => x.ExternalId).Select(x => new { x.LocalId, x.ExternalId }).ToListAsync();
         Assert.Equal([new { LocalId = cut.Id, ExternalId = "00005OH6" }, new { LocalId = fit.Id, ExternalId = "kesim_kalibi" }], mappings);
         Assert.True(await db.MappingTemplateDismissals.AnyAsync(x => x.TenantId == tenant.Id && x.ScopeExternalId == "12095591" && x.LocalId == fit.Id));
+
+        // A row that holds nothing never blocks a save: an archived attribute on "Yaka Tipi" and a mapping of an older field list
+        // on "Yaka Stili" give their field to the attribute the person saves (one attribute per field, UX_attribute_mappings_field).
+        var archived = Attribute("Eski Yaka");
+        archived.IsActive = false;
+        var olderList = Snapshot("CATEGORY_ATTRIBUTES", "12095591");
+        olderList.IsCurrent = false;
+        db.AttributeDefinitions.Add(archived);
+        db.ReferenceSnapshots.Add(olderList);
+        db.AttributeMappings.AddRange(
+            new AttributeMapping { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = fields.Id, LocalId = archived.Id, ScopeExternalId = "12095591", ExternalId = "yaka_tipi", Status = "VERIFIED", VerifiedAt = now, Version = 1 },
+            new AttributeMapping { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = olderList.Id, LocalId = fit.Id, ScopeExternalId = "12095591", ExternalId = "yaka_stili", Status = "VERIFIED", VerifiedAt = now, Version = 1 });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        foreach (var ghostField in new[] { "yaka_tipi", "yaka_stili" })
+        {
+            var saved = await service.UpsertMappingAsync(tenant.Id, "attributes", cut.Id, null, Command(ghostField), CancellationToken.None);
+            db.ChangeTracker.Clear();
+            Assert.True(saved.Succeeded, saved.Error?.Message);
+            Assert.Equal([cut.Id], await db.AttributeMappings.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.ExternalId == ghostField).Select(x => x.LocalId).ToListAsync());
+        }
+
+        // An attribute on two fields saved for a third with the version it was read at (an If-Match field change): its mapping is
+        // the one of (attribute, field), so the third field is added and nothing fails; an attribute with one mapping still moves it.
+        var pattern = Attribute("Desen");
+        db.AttributeDefinitions.Add(pattern);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var onFit = await db.AttributeMappings.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.LocalId == cut.Id).OrderBy(x => x.ExternalId).FirstAsync();
+        var added = await service.UpsertMappingAsync(tenant.Id, "attributes", cut.Id, onFit.Version, Command("renk"), CancellationToken.None);
+        db.ChangeTracker.Clear();
+        Assert.True(added.Succeeded, added.Error?.Message);
+        Assert.Equal(4, await db.AttributeMappings.CountAsync(x => x.TenantId == tenant.Id && x.LocalId == cut.Id));
+        var patternSaved = await service.UpsertMappingAsync(tenant.Id, "attributes", pattern.Id, null, Command("desen"), CancellationToken.None);
+        db.ChangeTracker.Clear();
+        var moved = await service.UpsertMappingAsync(tenant.Id, "attributes", pattern.Id, patternSaved.Value!.Version, Command("kesim_kalibi", fit.Id, second.Value!.Version), CancellationToken.None);
+        db.ChangeTracker.Clear();
+        Assert.True(moved.Succeeded, moved.Error?.Message);
+        Assert.Equal(["kesim_kalibi"], await db.AttributeMappings.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.LocalId == pattern.Id).Select(x => x.ExternalId).ToListAsync());
+
+        // Whatever writes it, the database keeps one attribute per field (the last statement of this transaction: it aborts it).
+        db.AttributeMappings.Add(new AttributeMapping { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = fields.Id, LocalId = fit.Id, ScopeExternalId = "12095591", ExternalId = "desen", Status = "VERIFIED", VerifiedAt = now, Version = 1 });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        db.AttributeMappings.Add(new AttributeMapping { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = fields.Id, LocalId = pattern.Id, ScopeExternalId = "12095591", ExternalId = "desen", Status = "VERIFIED", VerifiedAt = now, Version = 1 });
+        var refusedByDatabase = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        Assert.Contains("UX_attribute_mappings_field", refusedByDatabase.InnerException?.Message, StringComparison.Ordinal);
         await transaction.RollbackAsync();
     }
 
@@ -201,8 +248,10 @@ public sealed class AttributeOnSeveralFieldsPostgreSqlTests(PostgreSqlTenantIsol
             IsActive = true,
             PayloadHash = "h"
         };
-        // The person mapped Hepsiburada's "Kesim Kalıbı" to the panel's Kalıp.
+        // The panel's Kalıp holds Hepsiburada's "Kesim Kalıbı"; "Kesim Kalıbı" from an import lands on a panel attribute of its
+        // own name, which may not take that field.
         var fit = new AttributeDefinition { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Code = $"KALIP-{Guid.NewGuid():N}"[..20], Name = "Kalıp", DataType = AttributeDataType.Text, IsActive = true, CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var holder = new AttributeMapping { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = fields.Id, LocalId = fit.Id, ScopeExternalId = "12095591", ExternalId = "kesim_kalibi", Status = "VERIFIED", VerifiedAt = now, Source = MappingSources.Import, Version = 1 };
         await using (var seed = fixture.CreateContext())
         {
             seed.Tenants.Add(tenant);
@@ -210,30 +259,72 @@ public sealed class AttributeOnSeveralFieldsPostgreSqlTests(PostgreSqlTenantIsol
             seed.Categories.Add(category);
             seed.ReferenceSnapshots.Add(fields);
             seed.AttributeDefinitions.Add(fit);
-            seed.AttributeMappings.Add(new AttributeMapping { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = fields.Id, LocalId = fit.Id, ScopeExternalId = "12095591", ExternalId = "kesim_kalibi", Status = "VERIFIED", VerifiedAt = now, Version = 1 });
+            seed.AttributeMappings.Add(holder);
             await seed.SaveChangesAsync();
         }
-
-        await using var db = fixture.CreateContext();
-        var service = new CatalogAttributeService(db, fixture.TimeProvider, null!, null!);
-        var library = new Dictionary<string, AttributeDefinition>(StringComparer.Ordinal);
-        var dbCategory = await db.Categories.SingleAsync(x => x.Id == category.Id);
         var remoteCategory = Item("CATEGORIES", "12095591", "Tunik");
-        // "Kesim Kalıbı" lands on a panel attribute of its own name, which may not take the field Kalıp holds.
-        var cut = await service.EnsureMappedAttribute(tenant.Id, connection.Id, dbCategory, remoteCategory, fields, Item("CATEGORY_ATTRIBUTES", "kesim_kalibi", "Kesim Kalıbı"), [], library, CancellationToken.None, "HB");
-        // "Kalıp" lands on Kalıp, which may hold a second field.
-        var fitField = await service.EnsureMappedAttribute(tenant.Id, connection.Id, dbCategory, remoteCategory, fields, Item("CATEGORY_ATTRIBUTES", "00005OH6", "Kalıp"), [], library, CancellationToken.None, "HB");
-        await db.SaveChangesAsync();
+        // One import run (its own unit of work, as a job has): "Kesim Kalıbı", then "Kalıp".
+        async Task<(Guid Cut, Guid Fit)> ImportAsync()
+        {
+            await using var db = fixture.CreateContext();
+            var service = new CatalogAttributeService(db, fixture.TimeProvider, null!, null!);
+            var library = new Dictionary<string, AttributeDefinition>(StringComparer.Ordinal);
+            var dbCategory = await db.Categories.SingleAsync(x => x.Id == category.Id);
+            var cut = await service.EnsureMappedAttribute(tenant.Id, connection.Id, dbCategory, remoteCategory, fields, Item("CATEGORY_ATTRIBUTES", "kesim_kalibi", "Kesim Kalıbı"), [], library, CancellationToken.None, "HB");
+            var fitField = await service.EnsureMappedAttribute(tenant.Id, connection.Id, dbCategory, remoteCategory, fields, Item("CATEGORY_ATTRIBUTES", "00005OH6", "Kalıp"), [], library, CancellationToken.None, "HB");
+            await db.SaveChangesAsync();
+            return (cut.Definition.Id, fitField.Definition.Id);
+        }
+        async Task<List<OperationalIssue>> WarningsAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return await db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.Code == "ATTRIBUTE_FIELD_TAKEN").ToListAsync();
+        }
+        async Task UpdateAsync<T>(Func<AppDbContext, IQueryable<T>> rows, Action<T> change) where T : class
+        {
+            await using var db = fixture.CreateContext();
+            foreach (var row in await rows(db).ToListAsync()) change(row);
+            await db.SaveChangesAsync();
+        }
 
-        Assert.NotEqual(fit.Id, cut.Definition.Id);
-        Assert.Equal(fit.Id, fitField.Definition.Id);
-        var mappings = await db.AttributeMappings.AsNoTracking().Where(x => x.TenantId == tenant.Id).OrderBy(x => x.ExternalId).Select(x => new { x.LocalId, x.ExternalId }).ToListAsync();
-        Assert.Equal([new { LocalId = fit.Id, ExternalId = "00005OH6" }, new { LocalId = fit.Id, ExternalId = "kesim_kalibi" }], mappings);
-        var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.Code == "ATTRIBUTE_FIELD_TAKEN");
-        Assert.Equal($"attribute-field-taken:{connection.Id}:12095591:kesim_kalibi", issue.DedupeKey);
+        // An import's own mapping holds the field: the field stays with it, Kalıp still takes its second field, and the
+        // import says so once per field and imported attribute.
+        var (cut, fitId) = await ImportAsync();
+        Assert.NotEqual(fit.Id, cut);
+        Assert.Equal(fit.Id, fitId);
+        await using (var check = fixture.CreateContext())
+        {
+            var mappings = await check.AttributeMappings.AsNoTracking().Where(x => x.TenantId == tenant.Id).OrderBy(x => x.ExternalId).Select(x => new { x.LocalId, x.ExternalId, x.Source }).ToListAsync();
+            Assert.Equal([new { LocalId = fit.Id, ExternalId = "00005OH6", Source = MappingSources.Import }, new { LocalId = fit.Id, ExternalId = "kesim_kalibi", Source = MappingSources.Import }], mappings);
+        }
+        var warning = Assert.Single(await WarningsAsync());
+        Assert.Equal($"attribute-field-taken:{connection.Id}:12095591:kesim_kalibi:{cut:N}", warning.DedupeKey);
+        Assert.Equal(IssueStatus.Open, warning.Status);
         Assert.Equal("Hepsiburada, Tunik kategorisi: 'Kesim Kalıbı' alanı zaten 'Kalıp' panel özelliğine eşli; içe aktarma 'Kesim Kalıbı' özelliğini bu alana eşlemedi. "
-            + "Hangisinin kalacağını kategori alanları penceresinde seçin.", issue.Summary);
-        Assert.DoesNotContain(" · ", issue.Summary, StringComparison.Ordinal);
+            + "Hangisinin kalacağını kategori alanları penceresinde seçin.", warning.Summary);
+        Assert.DoesNotContain(" · ", warning.Summary, StringComparison.Ordinal);
+
+        // The owner closes it (Çözüldü): the next import does not open it again.
+        await UpdateAsync(db => db.OperationalIssues.Where(x => x.Id == warning.Id), issue => { issue.Status = IssueStatus.Resolved; issue.ResolutionKind = OperationalIssueKinds.ResolvedUser; issue.ResolvedAt = now; });
+        await ImportAsync();
+        Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedUser, 1), Assert.Single(await WarningsAsync()) is var closed ? (closed.Status, closed.ResolutionKind, closed.OccurrenceCount) : default);
+
+        // Opened again by hand, then the holder becomes a person's decision (a template or a manual save): no problem any more,
+        // the warning closes by itself and is not recorded again.
+        await UpdateAsync(db => db.OperationalIssues.Where(x => x.Id == warning.Id), issue => { issue.Status = IssueStatus.Open; issue.ResolutionKind = null; });
+        await UpdateAsync(db => db.AttributeMappings.Where(x => x.Id == holder.Id), mapping => mapping.Source = MappingSources.Template);
+        await ImportAsync();
+        var settled = Assert.Single(await WarningsAsync());
+        Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto), (settled.Status, settled.ResolutionKind));
+
+        // An import's holder again and the warning open; then the imported attribute holds the field itself (the person moved
+        // it there): the warning closes by itself.
+        await UpdateAsync(db => db.AttributeMappings.Where(x => x.Id == holder.Id), mapping => mapping.Source = MappingSources.Import);
+        await ImportAsync();
+        Assert.Equal(IssueStatus.Open, Assert.Single(await WarningsAsync()).Status);
+        await UpdateAsync(db => db.AttributeMappings.Where(x => x.Id == holder.Id), mapping => mapping.LocalId = cut);
+        await ImportAsync();
+        Assert.Equal(IssueStatus.Resolved, Assert.Single(await WarningsAsync()).Status);
     }
 
     // The n11 connection's Kumaş (from the model golden's seed) and the rows a scenario adds.
@@ -305,14 +396,6 @@ public sealed class AttributeOnSeveralFieldsPostgreSqlTests(PostgreSqlTenantIsol
             db.ReferenceItems.Add(Item(values.Id, "ATTRIBUTE_VALUES", value ?? $"{field}99", value is null ? "Keten" : "Pamuk"));
             if (value is not null)
                 db.AttributeValueMappings.Add(new AttributeValueMapping { Id = NextId(), TenantId = _tenantId, ConnectionId = _connectionId, SnapshotId = values.Id, LocalId = _cottonId, ScopeExternalId = values.ScopeExternalId, ExternalId = value, Status = "VERIFIED", VerifiedAt = _now, Version = 1 });
-        }
-
-        // A second panel attribute ("Materyal") mapped to a field Kumaş already holds.
-        public void MapOther(AppDbContext db, string field)
-        {
-            var other = new AttributeDefinition { Id = NextId(), TenantId = _tenantId, Code = "MATERYAL", Name = "Materyal", DataType = AttributeDataType.SingleSelect, CreatedAt = _now, UpdatedAt = _now, Version = 1 };
-            db.AttributeDefinitions.Add(other);
-            db.AttributeMappings.Add(new AttributeMapping { Id = NextId(), TenantId = _tenantId, ConnectionId = _connectionId, SnapshotId = _fieldsSnapshotId, LocalId = other.Id, ScopeExternalId = "123", ExternalId = field, Status = "VERIFIED", VerifiedAt = _now, Version = 1 });
         }
 
         // The card's variants get a Beden option (M, L) and the panel a Beden attribute with the same values.
