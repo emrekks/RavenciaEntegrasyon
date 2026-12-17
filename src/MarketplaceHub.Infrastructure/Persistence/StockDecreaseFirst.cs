@@ -52,14 +52,18 @@ internal static class StockDecreaseFirst
     // The owner's waiting sends (-3) whose line of one of the variants carries its stock: neither left out as already confirmed
     // (QuantityOmitted) nor held because he sent the price alone (StockHeld). A price-only "Platformlarda Güncelle" keeps its place.
     // The payload is matched in the database, one containment per variant, so no payload is read here; the text column is cast to
-    // jsonb only on the owner's waiting sends of the tenant (CASE fixes that order).
+    // jsonb only on the owner's waiting sends of the tenant that name one of the variants and hold valid JSON (CASE fixes that
+    // order), so one malformed payload is skipped instead of failing every decrease (PostgreSQL 16 and later: pg_input_is_valid).
     private static IQueryable<IntegrationJob> OwnerSendsCarryingStock(AppDbContext db, Guid tenantId, IEnumerable<Guid> variantIds)
     {
-        var lines = variantIds.Distinct().Select(variantId => JsonSerializer.Serialize(new { Lines = new[] { new { VariantId = variantId, QuantityOmitted = false, StockHeld = false } } })).ToArray();
+        var ids = variantIds.Distinct().ToArray();
+        var lines = ids.Select(variantId => JsonSerializer.Serialize(new { Lines = new[] { new { VariantId = variantId, QuantityOmitted = false, StockHeld = false } } })).ToArray();
+        var names = ids.Select(variantId => variantId.ToString("D")).ToArray();
         return db.IntegrationJobs.FromSqlInterpolated($"""
                 SELECT * FROM integration.jobs
                 WHERE CASE WHEN "TenantId" = {tenantId} AND "JobType" = {MarketplaceJobTypes.PriceInventorySync} AND "Priority" = {JobPriorityPolicy.UserAction}
-                    AND "Status" IN ('PENDING', 'RETRY_SCHEDULED') THEN "PayloadJson"::jsonb @> ANY ({lines}::jsonb[]) ELSE false END
+                    AND "Status" IN ('PENDING', 'RETRY_SCHEDULED') AND EXISTS (SELECT 1 FROM unnest({names}::text[]) AS variant(id) WHERE strpos("PayloadJson", variant.id) > 0)
+                    AND pg_input_is_valid("PayloadJson", 'jsonb') THEN "PayloadJson"::jsonb @> ANY ({lines}::jsonb[]) ELSE false END
                 """)
             .Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.Priority == JobPriorityPolicy.UserAction
                 && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled));
