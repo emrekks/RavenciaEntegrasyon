@@ -24,11 +24,26 @@ export function draftedPrices(drafted: PriceTexts, saved: { listPrice?: number |
 // On a phone a whole price is shown without its ",00" so it fits a narrow cell (display only; the value is unchanged).
 const shortOnPhone = (text: string) => onPhoneScreen() ? text.replace(/,00$/, '') : text
 type QuickPriceInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & { value: string; onValue: (value: string) => void } & Record<string, unknown>
+// A value box peeks while it is focused (owner, 17 Dec 2026): the box is empty and shows its value faded as the placeholder, so typing starts a fresh value;
+// leaving it untouched keeps the old value and records nothing.
+function usePeek() {
+  const [peek, setPeek] = useState(false)
+  return { peek, begin: () => setPeek(true), end: () => setPeek(false) }
+}
 // A price field: the number as typed while focused, Turkish money digits ("1.249,90") otherwise.
 export function QuickPriceInput({ value, onValue, ...props }: QuickPriceInputProps) {
   const [focused, setFocused] = useState(false)
-  return <input {...props} type="text" inputMode="decimal" autoComplete="off" value={focused ? value : shortOnPhone(formatPriceField(value))}
-    onFocus={event => { setFocused(true); props.onFocus?.(event) }} onBlur={event => { setFocused(false); props.onBlur?.(event) }} onChange={event => onValue(event.target.value)} />
+  const { peek, begin, end } = usePeek()
+  const shown = shortOnPhone(formatPriceField(value))
+  return <input {...props} type="text" inputMode="decimal" autoComplete="off" value={focused ? (peek ? '' : value) : shown} placeholder={focused && peek ? shown : props.placeholder}
+    onFocus={event => { setFocused(true); begin(); props.onFocus?.(event) }} onBlur={event => { setFocused(false); end(); props.onBlur?.(event) }} onChange={event => { end(); onValue(event.target.value) }} />
+}
+// The stock box, the same way: a whole number.
+export function QuickStockInput({ value, onValue, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & { value: string; onValue: (value: string) => void } & Record<string, unknown>) {
+  const [focused, setFocused] = useState(false)
+  const { peek, begin, end } = usePeek()
+  return <input {...props} type="text" inputMode="numeric" autoComplete="off" value={focused && peek ? '' : value} placeholder={focused && peek ? value : props.placeholder}
+    onFocus={event => { setFocused(true); begin(); props.onFocus?.(event) }} onBlur={event => { setFocused(false); end(); props.onBlur?.(event) }} onChange={event => { end(); onValue(event.target.value) }} />
 }
 
 // What the boxes show: one value, named in the band above the sizes, in step 2's title and in its field. Both prices:

@@ -200,6 +200,19 @@ describe('ProductQuickEditModal variant selection', () => {
     expect(document.body.querySelectorAll('.rr-m-head').length).toBeGreaterThan(1)
   })
 
+  it('Uygula says in the window what it did, in a polite live line', async () => {
+    await render()
+    await click(groupBox('Bej'))
+    await click(document.body.querySelector<HTMLButtonElement>('button[aria-label^="Stok İşlemi"]')!)
+    await click(Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="option"]')).find(option => option.textContent === 'Bu Kadar Ekle (+)')!)
+    const amount = document.body.querySelector<HTMLInputElement>('input[placeholder="Miktar"]')!
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(amount, '3'); amount.dispatchEvent(new Event('input', { bubbles: true })) })
+    await click(document.body.querySelector<HTMLButtonElement>('button.rr-qe-apply')!)
+    const line = document.body.querySelector('.rr-qe-applied')!
+    expect(line.getAttribute('aria-live')).toBe('polite')
+    expect(line.textContent).toBe('Bej: 2 varyanta +3 adet eklendi · Kaydet’e basınca kaydedilir')
+  })
+
   it('says above the cards how to select and what to type', async () => {
     await render()
     expect(document.body.querySelector('.rr-lead')?.textContent).toBe('Satıra basarak seçin, stoğu kutuya yazın.')

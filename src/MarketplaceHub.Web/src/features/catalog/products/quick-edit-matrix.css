@@ -166,3 +166,5 @@
 :is(main .rr.rr-products, .rr-layer) .rr-qe-thumb:focus-visible { outline: 2px solid var(--rr-primary); outline-offset: 2px; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 @media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-head { gap: 10px; } :is(main .rr.rr-products, .rr-layer) .rr-qe-thumb { width: 44px; height: 44px; border-radius: 10px; } }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-applied { margin: 0; color: var(--rr-ok); font-size: 13px; font-weight: 600; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-applied:empty { height: 0; margin-top: -8px; }
