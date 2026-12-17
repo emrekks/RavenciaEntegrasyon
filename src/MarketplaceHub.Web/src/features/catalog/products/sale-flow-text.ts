@@ -64,7 +64,8 @@ export function saleRow(store: SaleStore, close: boolean): SaleRow {
   const archive = store.closesByArchive ? archiveNote(store, close) : ''
   const notes = [plan.models ? [archive, pauses, unseen].filter(Boolean).join(' ') : '',
     plan.extraCards ? `Seçiminizde olmayan ${count(plan.extraCards)} renk kartı da birlikte ${verb}: ${familyNote(store)}` : store.wholeFamily && plan.models ? familyNote(store) : '', plan.blockedReason ?? '',
-    store.withoutCodeVariants ? missingCodeNote(store) : '']
+    // A model left out whole says so in its blocked reason; the note counts what goes without the rest.
+    store.withoutCodeVariants && plan.models ? missingCodeNote(store) : '']
   return {
     main: !store.ready ? store.notReadyReason ?? 'Mağaza şu anda istek almıyor.' : plan.models ? `${count(plan.models)} model satışa ${verb}` : `Satışa ${verb} model yok`,
     detail: store.ready && plan.models ? `${count(plan.cards + plan.extraCards)} renk kartı · ${count(plan.variants)} varyant` : '',
@@ -100,4 +101,15 @@ export function saleOutcomeFeedback(outcomes: readonly JobOutcome[], jobs: reado
   if (has('review')) return { ...base, kind: 'warning', title: `Satışa ${close ? 'Kapatma' : 'Açma'} Kontrol Bekliyor` }
   if (has('cancelled')) return { ...base, kind: 'info', title: 'İstek Durduruldu' }
   return jobs.some(note) ? { ...base, kind: 'info', title: `${where} İstek Kabul Edildi` } : { ...base, kind: 'success', title: `${where} Satışa ${close ? 'Kapandı' : 'Açıldı'}` }
+}
+
+/** One store's row before the owner picked a direction (a row's İşlemler › Pazaryerinde Satışa Aç/Kapat…): both counts, nothing chosen. */
+export function saleRowUnchosen(store: SaleStore): SaleRow {
+  const [open, close] = [saleChanges(store, false), saleChanges(store, true)]
+  const main = !store.ready ? store.notReadyReason ?? 'Mağaza şu anda istek almıyor.'
+    : open || close ? [open ? `${count(open)} model açılabilir` : '', close ? `${count(close)} model kapatılabilir` : ''].filter(Boolean).join(', ')
+      : 'Açılacak ya da kapatılacak model yok'
+  const facts: Array<[string, number]> = [['Bağlı Değil', store.notLinkedModels]]
+  const note = store.ready && store.withoutCodeVariants && (open || close) ? missingCodeNote(store) : undefined
+  return { main, detail: '', facts: facts.filter(([, value]) => value > 0), note }
 }

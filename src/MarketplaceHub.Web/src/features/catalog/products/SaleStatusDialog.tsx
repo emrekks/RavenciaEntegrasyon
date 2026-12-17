@@ -1,7 +1,8 @@
 // Ürünler › seçim çubuğu › Durum › "Pazaryerinde Satışa Aç" / "Pazaryerinde Satışa Kapat", and a row's İşlemler › "Pazaryerinde
-// Satışa Aç/Kapat…" (close left out: the window offers both directions, one at a time): which marketplaces, and what the
-// request would do there (POST /products/sale-status/preview): how many of the selected models change, are there already, are
-// not linked, and how many colour cards come along. Nothing is sent before its own button; each store gets its own job.
+// Satışa Aç/Kapat…" (close left out: both directions are offered with their counts, none is chosen for the owner): which
+// marketplaces, and what the request would do there (POST /products/sale-status/preview): how many of the selected models change,
+// are there already, are not linked, and how many colour cards come along. Nothing is sent before its own button; each store gets
+// its own job.
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { newIdempotencyKey } from '../../../shared/idempotency'
@@ -9,7 +10,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { saleStatusPlatformNames } from '../../../shared/platform-names'
 import { RrError, RrIcon, RrLoading, RrLogo, RrModal } from '../../../shared/ui/rr-components'
 import { readSalePreview, requestSale, type QueuedSale } from './sale-api'
-import { saleChanges, saleRow, saleSendLabel } from './sale-flow-text'
+import { saleChanges, saleRow, saleRowUnchosen, saleSendLabel } from './sale-flow-text'
 import type { SaleStore } from './sale-request'
 import './sale-status.css'
 
@@ -17,7 +18,9 @@ type Props = { productIds: string[]; close?: boolean; platformCode?: string; onC
 
 export function SaleStatusDialog({ productIds, close: asked, platformCode, onClose, onQueued }: Props) {
   const windowId = useRef(newIdempotencyKey())
-  const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set())
+  // The stores the owner ticked off (from the selection bar every store that would change starts ticked) or, asked from a row
+  // where nothing is chosen for him, the ones he ticked on.
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set())
   const [sending, setSending] = useState(false)
   const [failures, setFailures] = useState<Record<string, string>>({})
   const queued = useRef<QueuedSale[]>([])
@@ -28,12 +31,15 @@ export function SaleStatusDialog({ productIds, close: asked, platformCode, onClo
   })
   const stores = (preview.data?.connections ?? []).filter(store => !platformCode || store.platformCode === platformCode)
   const [picked, setPicked] = useState<boolean>()
-  // Asked from a row: the owner's pick, else closing where only closing changes something, else opening.
-  const close = asked ?? picked ?? (!stores.some(store => saleChanges(store, false)) && stores.some(store => saleChanges(store, true)))
+  // Asked from a row, nothing is chosen for the owner: the direction is his pick, and until then nothing can be sent.
+  const direction = asked ?? picked
+  const close = direction ?? false
   const choosing = asked === undefined
-  const open = (store: SaleStore) => saleChanges(store, close) > 0 && !queued.current.some(item => item.store.connectionId === store.connectionId)
-  const chosen = stores.filter(store => open(store) && !excluded.has(store.connectionId))
-  const toggle = (id: string) => setExcluded(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next })
+  const ticked = (id: string) => choosing ? toggled.has(id) : !toggled.has(id)
+  const open = (store: SaleStore) => direction !== undefined && saleChanges(store, close) > 0 && !queued.current.some(item => item.store.connectionId === store.connectionId)
+  const models = (closing: boolean) => stores.reduce((sum, store) => sum + saleChanges(store, closing), 0)
+  const chosen = stores.filter(store => open(store) && ticked(store.connectionId))
+  const toggle = (id: string) => setToggled(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next })
 
   // Each store is its own request: one that is refused stays in the window with its reason, the others go on.
   async function send() {
@@ -58,25 +64,26 @@ export function SaleStatusDialog({ productIds, close: asked, platformCode, onClo
   const leave = () => queued.current.length ? onQueued(queued.current, close) : onClose()
   const pick = (closing: boolean) => { setPicked(closing); setFailures({}) }
 
-  const title = choosing ? 'Pazaryerinde Satışa Aç veya Kapat' : `Pazaryerinde Satışa ${close ? 'Kapat' : 'Aç'}`
+  const title = direction === undefined ? 'Pazaryerinde Satışa Aç/Kapat' : `Pazaryerinde Satışa ${close ? 'Kapat' : 'Aç'}`
   return <RrModal crumb="Ürünler" title={title} desc={preview.data ? `${preview.data.modelCount.toLocaleString('tr-TR')} model seçili` : 'Seçili modeller okunuyor…'} size="md" modalClass="rr-sale-modal" locked={sending} onClose={leave} foot={<>
     <span className="rr-note" role="status">{Object.keys(failures).length ? 'Gönderilemeyen mağazanın nedeni satırında yazıyor.' : 'Sonucu bildirimlerde görürsünüz.'}</span>
     <button type="button" className="rr-btn" onClick={leave} disabled={sending}>Vazgeç</button>
-    <button type="button" className={`rr-btn ${close ? 'rr-danger' : 'rr-primary'}`} onClick={() => void send()} disabled={sending || !chosen.length}>{sending ? 'Gönderiliyor…' : saleSendLabel(chosen, close)}</button>
+    <button type="button" className={`rr-btn ${direction ? 'rr-danger' : 'rr-primary'}`} onClick={() => void send()} disabled={sending || !chosen.length}>
+      {sending ? 'Gönderiliyor…' : direction === undefined ? 'İşlem Seçin' : choosing && !chosen.length ? 'Mağaza Seçin' : saleSendLabel(chosen, close)}</button>
   </>}>
     {preview.isLoading ? <RrLoading text="Pazaryerlerindeki durum okunuyor…" /> : preview.isError ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : <>
       {choosing && <div className="rr-seg" role="radiogroup" aria-label="Yapılacak işlem">
-        {[false, true].map(closing => <button key={String(closing)} type="button" role="radio" aria-checked={close === closing} className={close === closing ? 'rr-on' : undefined}
-          disabled={sending || queued.current.length > 0} onClick={() => pick(closing)}>Satışa {closing ? 'Kapat' : 'Aç'}</button>)}
+        {[false, true].map(closing => <button key={String(closing)} type="button" role="radio" aria-checked={direction === closing} className={direction === closing ? 'rr-on' : undefined}
+          disabled={sending || queued.current.length > 0 || !models(closing)} onClick={() => pick(closing)}>Satışa {closing ? 'Kapat' : 'Aç'}<span className="rr-sale-dir-count">{models(closing).toLocaleString('tr-TR')} model</span></button>)}
       </div>}
-      <div className="rr-callout" role="note"><RrIcon name="info" /><span>Yalnız seçtiğiniz pazaryerinde {close ? 'kapanır' : 'açılır'}; diğerleri ve paneldeki durum değişmez.</span></div>
+      <div className="rr-callout" role="note"><RrIcon name="info" /><span>Yalnız seçtiğiniz pazaryerinde {direction === undefined ? 'açılır ya da kapanır' : close ? 'kapanır' : 'açılır'}; diğerleri ve paneldeki durum değişmez.</span></div>
       {stores.length === 0 && <p className="rr-lead">Bu işlemi alan bir mağaza bağlantısı ({saleStatusPlatformNames}) yok.</p>}
       <ul className="rr-sale-stores" aria-label="Pazaryerleri">{stores.map(store => {
-        const row = saleRow(store, close)
+        const row = direction === undefined ? saleRowUnchosen(store) : saleRow(store, close)
         const enabled = open(store)
         return <li key={store.connectionId} className={enabled ? undefined : 'rr-sale-off'}>
           <label className="rr-sale-pick">
-            <input type="checkbox" className="rr-cb" disabled={!enabled || sending} checked={enabled && !excluded.has(store.connectionId)} onChange={() => toggle(store.connectionId)} />
+            <input type="checkbox" className="rr-cb" disabled={!enabled || sending} checked={enabled && ticked(store.connectionId)} onChange={() => toggle(store.connectionId)} />
             <RrLogo code={store.platformCode} />
             <span className="rr-sale-store"><span className="rr-sale-name">{store.displayName}</span><span className="rr-sale-line">{row.main}{row.detail && ` · ${row.detail}`}</span></span>
           </label>

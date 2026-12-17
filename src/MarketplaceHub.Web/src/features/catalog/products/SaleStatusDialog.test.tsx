@@ -106,14 +106,27 @@ describe('Pazaryerinde Satışa Aç/Kapat… from a row', () => {
     await waitFor(() => document.querySelector('.rr-sale-stores'))
     return { onQueued }
   }
-  const choice = (label: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('.rr-seg [role="radio"]')).find(button => button.textContent === label)!
+  const choice = (label: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('.rr-seg [role="radio"]')).find(button => button.textContent?.startsWith(label))!
 
-  it('lets the owner pick the direction, opening first where something opens, and sends only the picked one', async () => {
+  const footButton = () => document.querySelector<HTMLButtonElement>('.rr-sale-modal .rr-btn.rr-primary, .rr-sale-modal .rr-btn.rr-danger')!
+
+  it('chooses nothing for the owner: no direction and no store, nothing to send until he picks both', async () => {
     const { onQueued } = await openRow()
-    expect(document.querySelector('.rr-sale-modal')?.textContent).toContain('Pazaryerinde Satışa Aç veya Kapat')
-    expect(choice('Satışa Aç').getAttribute('aria-checked')).toBe('true')
-    expect(send().textContent).toBe('2 Modeli Satışa Aç')
+    expect(document.querySelector('.rr-sale-modal')?.textContent).toContain('Pazaryerinde Satışa Aç/Kapat')
+    expect([choice('Satışa Aç').textContent, choice('Satışa Kapat').textContent]).toEqual(['Satışa Aç2 model', 'Satışa Kapat11 model'])
+    expect([choice('Satışa Aç'), choice('Satışa Kapat')].map(button => button.getAttribute('aria-checked'))).toEqual(['false', 'false'])
+    expect(rows()[0].textContent).toContain('2 model açılabilir, 4 model kapatılabilir')
+    expect(rows().every(row => row.querySelector<HTMLInputElement>('input')!.disabled)).toBe(true)
+    expect(footButton().textContent).toBe('İşlem Seçin')
+    expect(footButton().disabled).toBe(true)
     click(choice('Satışa Kapat'))
+    expect(choice('Satışa Kapat').getAttribute('aria-checked')).toBe('true')
+    // Both stores would change and neither is ticked for him.
+    expect(rows().map(row => row.querySelector<HTMLInputElement>('input')!.checked)).toEqual([false, false])
+    expect(footButton().disabled).toBe(true)
+    expect(footButton().textContent).toBe('Mağaza Seçin')
+    click(box(0))
+    click(box(1))
     expect(send().textContent).toBe('2 Mağazada Satışa Kapat')
     click(send())
     await waitFor(() => onQueued.mock.calls.length > 0)
@@ -121,10 +134,21 @@ describe('Pazaryerinde Satışa Aç/Kapat… from a row', () => {
     expect(onQueued.mock.calls[0][1]).toBe(true)
   })
 
-  it('starts on closing where only closing changes something', async () => {
+  it('offers no direction that would change nothing, and still picks none', async () => {
     server.preview = salePreview(pazaramaStore)
     await openRow()
-    expect(choice('Satışa Kapat').getAttribute('aria-checked')).toBe('true')
+    expect(choice('Satışa Aç').disabled).toBe(true)
+    expect([choice('Satışa Aç'), choice('Satışa Kapat')].map(button => button.getAttribute('aria-checked'))).toEqual(['false', 'false'])
+  })
+
+  it('opens only what the owner picked', async () => {
+    const { onQueued } = await openRow()
+    click(choice('Satışa Aç'))
+    click(box(0))
+    expect(send().textContent).toBe('2 Modeli Satışa Aç')
+    click(send())
+    await waitFor(() => onQueued.mock.calls.length > 0)
+    expect(sent().map(call => call.body)).toEqual([{ productIds: ['p1'], connectionId: 'c-ptt', close: false, expected: { models: 2, cards: 8, variants: 48 } }])
   })
 
   it('says what an archive means and which variants go without a code', async () => {
