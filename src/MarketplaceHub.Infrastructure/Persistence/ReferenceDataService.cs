@@ -496,7 +496,6 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         {
             var role = NormalizeRequirementRole(command.Role);
             if (role is not ("ATTRIBUTE" or "OPTION")) return ServiceResult<CatalogMappingView>.Fail("MAPPING_ROLE_INVALID", "Özellik eşleme rolü ATTRIBUTE veya OPTION olmalıdır.", 422);
-
             // Every panel category mapped to this marketplace category lists the attribute, as the template filler does
             // (MappingTemplateFiller.FillAttributesAsync); an option group goes in only when every one of them has room
             // for it, checked before anything is written (scan, 13 Nov 2026: one category picked at random got it).
@@ -515,9 +514,8 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
                     if (optionCount >= 2) return ServiceResult<CatalogMappingView>.Fail("OPTION_LIMIT_EXCEEDED", "Bir kategoride en fazla 2 seçenek grubu tanımlanabilir.", 422);
                 }
             }
-            var field = await TakeFieldAsync(tenantId, command, localId, scope, externalId, external.Name, cancellationToken);
-            if (field.Refusal is { } fieldRefusal) return fieldRefusal;
-            replaced = field.Replaced;
+            (var fieldRefusal, replaced) = await AttributeFieldHolders.TakeForSaveAsync(db, timeProvider.GetUtcNow(), tenantId, command, localId, scope, externalId, external.Name, cancellationToken);
+            if (fieldRefusal is not null) return fieldRefusal;
 
             // Only now, every check passed: the template and the user's earlier removal go with this save (scan: a refused
             // mapping had already deleted the removal, so the next sync brought the removed mapping back).
@@ -566,15 +564,10 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         {
             var issueKey = ImportedBrandRule.IssueKey(command.ConnectionId, externalId);
             foreach (var issue in await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.DedupeKey == issueKey && x.Status != IssueStatus.Resolved).ToListAsync(cancellationToken))
-            {
-                issue.Status = IssueStatus.Resolved;
-                issue.ResolvedAt = timeProvider.GetUtcNow();
-            }
+                (issue.Status, issue.ResolvedAt) = (IssueStatus.Resolved, timeProvider.GetUtcNow());
         }
         await db.SaveChangesAsync(cancellationToken);
-        // The attribute the field was taken from leaves the template as a removal would (DeleteMappingAsync).
-        if (replaced is not null)
-            await MappingTemplateStore.ForgetAttributeAsync(db, tenantId, command.ConnectionId, replaced.ExternalId, replaced.LocalId, replaced.Id, cancellationToken);
+        if (replaced is not null) await MappingTemplateStore.ForgetAttributeAsync(db, tenantId, command.ConnectionId, replaced.ExternalId, replaced.LocalId, replaced.Id, cancellationToken); // as DeleteMappingAsync does
         // A newly mapped category inherits the attribute and value decisions made for the other
         // categories of this connection (see MappingTemplateFiller).
         if (mappingType == "categories")
@@ -586,37 +579,6 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
             await db.SaveChangesAsync(cancellationToken);
         }
         return ServiceResult<CatalogMappingView>.Ok(Map(mapping));
-    }
-
-    // Two panel attributes on one marketplace field of a category would send two values for it (owner, 17 Dec 2026): a save
-    // that would make it so is refused, naming the field and the attribute holding it. The attribute the person takes the
-    // field from (ReplacesLocalId, at the version they saw) is removed in the same save, with the removal remembered as
-    // DeleteMappingAsync does. One panel attribute on several fields is allowed: nothing here looks at the attribute's other fields.
-    private async Task<(ServiceResult<CatalogMappingView>? Refusal, AttributeMapping? Replaced)> TakeFieldAsync(Guid tenantId, UpsertCatalogMappingCommand command, Guid localId,
-        string scope, string externalId, string fieldName, CancellationToken cancellationToken)
-    {
-        var holders = await db.AttributeMappings
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == command.ConnectionId && x.ScopeExternalId == scope && x.ExternalId == externalId
-                && x.LocalId != localId && x.Status == "VERIFIED")
-            .OrderBy(x => x.Id)
-            .ToListAsync(cancellationToken);
-        var replaced = command.ReplacesLocalId is Guid replacesId ? holders.FirstOrDefault(x => x.LocalId == replacesId) : null;
-        if (replaced is not null && replaced.Version != command.ReplacesVersion)
-            return (ServiceResult<CatalogMappingView>.Fail("CONCURRENCY_CONFLICT", "Kayıt siz düzenlerken başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin.", 412), null);
-        if (holders.FirstOrDefault(x => x != replaced) is { } holder)
-        {
-            var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == command.ConnectionId).Select(x => x.PlatformCode).FirstOrDefaultAsync(cancellationToken);
-            var holderName = (await AttributeFieldConflict.AttributeNamesAsync(db, tenantId, [holder.LocalId], cancellationToken))[0];
-            var categoryName = await AttributeFieldConflict.CategoryNameAsync(db, tenantId, command.ConnectionId, scope, cancellationToken);
-            var message = AttributeFieldConflict.TakenMessage(ListingVerificationPolicy.PlatformName(platformCode), categoryName, fieldName, holderName);
-            return (ServiceResult<CatalogMappingView>.Fail(AttributeFieldConflict.Code, message, 409, AttributeFieldConflict.Fields(externalId, scope, [holder.LocalId, localId])), null);
-        }
-        if (replaced is not null)
-        {
-            db.AttributeMappings.Remove(replaced);
-            await MappingTemplateFiller.DismissAsync(db, tenantId, command.ConnectionId, MappingTemplateFiller.AttributeKind, scope, replaced.LocalId, timeProvider.GetUtcNow(), cancellationToken);
-        }
-        return (null, replaced);
     }
 
     // Platform bridge: on the other connections, which marketplace attribute names the panel

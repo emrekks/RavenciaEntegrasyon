@@ -28,7 +28,7 @@ public sealed class AttributeOnSeveralFieldsPostgreSqlTests(PostgreSqlTenantIsol
         {
             await using var db = fixture.CreateContext();
             await using var transaction = await db.Database.BeginTransactionAsync();
-            var seed = await N11Seed.LoadAsync(db, seeded.Tenant.Id, connection.Id, fixture.Now);
+            var seed = await N11Seed.LoadAsync(db, seeded.Tenant.Id, connection.Id, card.Id, fixture.Now);
             change(db, seed);
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
@@ -42,6 +42,10 @@ public sealed class AttributeOnSeveralFieldsPostgreSqlTests(PostgreSqlTenantIsol
         await Build("two fields", (db, seed) => { seed.MapField(db, "2001", "98001"); seed.MapField(db, "2002", "98101"); });
         await Build("two fields, the second without a value mapping", (db, seed) => { seed.MapField(db, "2001", "98001"); seed.MapField(db, "2002", null); });
         await Build("two panel attributes on one field", (db, seed) => { seed.MapField(db, "2001", "98001"); seed.MapOther(db, "2001"); });
+        // A variant option (Beden) on one n11 field and on two, each through its own value mapping.
+        await Build("option on one field", (db, seed) => { seed.AddSizeOption(db); seed.MapOptionField(db, "3001", withValues: true); });
+        await Build("option on two fields", (db, seed) => { seed.AddSizeOption(db); seed.MapOptionField(db, "3001", withValues: true); seed.MapOptionField(db, "3002", withValues: true); });
+        await Build("option on two fields, the second without a value mapping", (db, seed) => { seed.AddSizeOption(db); seed.MapOptionField(db, "3001", withValues: true); seed.MapOptionField(db, "3002", withValues: false); });
 
         ContractFixture.MatchesGolden("Catalog/n11-publication-attribute-fields.golden.json", ModelComposerGoldenPostgreSqlTests.Normalize(outcomes, seeded));
     }
@@ -146,20 +150,111 @@ public sealed class AttributeOnSeveralFieldsPostgreSqlTests(PostgreSqlTenantIsol
         await transaction.RollbackAsync();
     }
 
+    // A catalog import never puts a second panel attribute on a field another one holds: the holder keeps it and a warning
+    // names the marketplace, category, field and both attributes. One attribute on several fields still comes in.
+    [PostgreSqlFact]
+    public async Task CatalogImport_LeavesAFieldWithItsHolder_AndWarns()
+    {
+        var now = fixture.Now;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"import-{Guid.NewGuid():N}"[..30], DisplayName = "import", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var connection = new PlatformConnection
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            PublicId = Guid.CreateVersion7(),
+            PlatformCode = "HEPSIBURADA",
+            Environment = "PRODUCTION",
+            DisplayName = "Hepsiburada",
+            ExternalStoreId = $"store-{Guid.NewGuid():N}",
+            Status = "ACTIVE",
+            ApiVersion = "V1",
+            SettingsJson = "{}",
+            Version = 1
+        };
+        var category = new Category { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Name = "Tunik", NormalizedName = "TUNIK", Path = "Tunik", Depth = 0, IsLeaf = true, IsActive = true, CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var fields = new ReferenceSnapshot
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            ConnectionId = connection.Id,
+            ResourceType = "CATEGORY_ATTRIBUTES",
+            ScopeExternalId = "12095591",
+            SourceVersion = "v",
+            ContentHash = $"hash-{Guid.NewGuid():N}",
+            FetchedAt = now,
+            IsCurrent = true,
+            ItemCount = 2
+        };
+        ReferenceItem Item(string type, string externalId, string name) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            ConnectionId = connection.Id,
+            SnapshotId = fields.Id,
+            ResourceType = type,
+            ExternalId = externalId,
+            Name = name,
+            NormalizedName = name.ToUpperInvariant(),
+            Path = name,
+            Depth = 1,
+            IsLeaf = true,
+            IsActive = true,
+            PayloadHash = "h"
+        };
+        // The person mapped Hepsiburada's "Kesim Kalıbı" to the panel's Kalıp.
+        var fit = new AttributeDefinition { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Code = $"KALIP-{Guid.NewGuid():N}"[..20], Name = "Kalıp", DataType = AttributeDataType.Text, IsActive = true, CreatedAt = now, UpdatedAt = now, Version = 1 };
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(connection);
+            seed.Categories.Add(category);
+            seed.ReferenceSnapshots.Add(fields);
+            seed.AttributeDefinitions.Add(fit);
+            seed.AttributeMappings.Add(new AttributeMapping { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = fields.Id, LocalId = fit.Id, ScopeExternalId = "12095591", ExternalId = "kesim_kalibi", Status = "VERIFIED", VerifiedAt = now, Version = 1 });
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateContext();
+        var service = new CatalogAttributeService(db, fixture.TimeProvider, null!, null!);
+        var library = new Dictionary<string, AttributeDefinition>(StringComparer.Ordinal);
+        var dbCategory = await db.Categories.SingleAsync(x => x.Id == category.Id);
+        var remoteCategory = Item("CATEGORIES", "12095591", "Tunik");
+        // "Kesim Kalıbı" lands on a panel attribute of its own name, which may not take the field Kalıp holds.
+        var cut = await service.EnsureMappedAttribute(tenant.Id, connection.Id, dbCategory, remoteCategory, fields, Item("CATEGORY_ATTRIBUTES", "kesim_kalibi", "Kesim Kalıbı"), [], library, CancellationToken.None, "HB");
+        // "Kalıp" lands on Kalıp, which may hold a second field.
+        var fitField = await service.EnsureMappedAttribute(tenant.Id, connection.Id, dbCategory, remoteCategory, fields, Item("CATEGORY_ATTRIBUTES", "00005OH6", "Kalıp"), [], library, CancellationToken.None, "HB");
+        await db.SaveChangesAsync();
+
+        Assert.NotEqual(fit.Id, cut.Definition.Id);
+        Assert.Equal(fit.Id, fitField.Definition.Id);
+        var mappings = await db.AttributeMappings.AsNoTracking().Where(x => x.TenantId == tenant.Id).OrderBy(x => x.ExternalId).Select(x => new { x.LocalId, x.ExternalId }).ToListAsync();
+        Assert.Equal([new { LocalId = fit.Id, ExternalId = "00005OH6" }, new { LocalId = fit.Id, ExternalId = "kesim_kalibi" }], mappings);
+        var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.Code == "ATTRIBUTE_FIELD_TAKEN");
+        Assert.Equal($"attribute-field-taken:{connection.Id}:12095591:kesim_kalibi", issue.DedupeKey);
+        Assert.Equal("Hepsiburada, Tunik kategorisi: 'Kesim Kalıbı' alanı zaten 'Kalıp' panel özelliğine eşli; içe aktarma 'Kesim Kalıbı' özelliğini bu alana eşlemedi. "
+            + "Hangisinin kalacağını kategori alanları penceresinde seçin.", issue.Summary);
+        Assert.DoesNotContain(" · ", issue.Summary, StringComparison.Ordinal);
+    }
+
     // The n11 connection's Kumaş (from the model golden's seed) and the rows a scenario adds.
     private sealed class N11Seed
     {
-        private Guid _tenantId, _connectionId, _fabricId, _cottonId, _fieldsSnapshotId;
+        private Guid _tenantId, _connectionId, _productId, _fabricId, _cottonId, _fieldsSnapshotId, _sizeId;
+        private List<(Guid Id, string Sku)> _variants = [];
+        private readonly Dictionary<string, Guid> _sizeValues = new(StringComparer.Ordinal);
         private DateTimeOffset _now;
         private int _counter;
 
-        public static async Task<N11Seed> LoadAsync(AppDbContext db, Guid tenantId, Guid connectionId, DateTimeOffset now)
+        public static async Task<N11Seed> LoadAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid productId, DateTimeOffset now)
         {
             var fabric = await db.AttributeDefinitions.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Code == "KUMAS");
+            var variants = await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == productId).OrderBy(x => x.SortOrder).Select(x => new { x.Id, x.Sku }).ToListAsync();
             return new N11Seed
             {
                 _tenantId = tenantId,
                 _connectionId = connectionId,
+                _productId = productId,
+                _variants = [.. variants.Select(x => (x.Id, x.Sku))],
                 _fabricId = fabric.Id,
                 _cottonId = await db.AttributeValues.AsNoTracking().Where(x => x.AttributeId == fabric.Id).Select(x => x.Id).SingleAsync(),
                 _fieldsSnapshotId = await db.ReferenceSnapshots.AsNoTracking().Where(x => x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES").Select(x => x.Id).SingleAsync(),
@@ -218,6 +313,58 @@ public sealed class AttributeOnSeveralFieldsPostgreSqlTests(PostgreSqlTenantIsol
             var other = new AttributeDefinition { Id = NextId(), TenantId = _tenantId, Code = "MATERYAL", Name = "Materyal", DataType = AttributeDataType.SingleSelect, CreatedAt = _now, UpdatedAt = _now, Version = 1 };
             db.AttributeDefinitions.Add(other);
             db.AttributeMappings.Add(new AttributeMapping { Id = NextId(), TenantId = _tenantId, ConnectionId = _connectionId, SnapshotId = _fieldsSnapshotId, LocalId = other.Id, ScopeExternalId = "123", ExternalId = field, Status = "VERIFIED", VerifiedAt = _now, Version = 1 });
+        }
+
+        // The card's variants get a Beden option (M, L) and the panel a Beden attribute with the same values.
+        public void AddSizeOption(AppDbContext db)
+        {
+            var option = new ProductOption { Id = NextId(), TenantId = _tenantId, ProductId = _productId, Label = "Beden", NormalizedKey = "BEDEN", SortOrder = 0 };
+            db.ProductOptions.Add(option);
+            _sizeId = NextId();
+            db.AttributeDefinitions.Add(new AttributeDefinition { Id = _sizeId, TenantId = _tenantId, Code = "BEDEN-N11", Name = "Beden", DataType = AttributeDataType.SingleSelect, CreatedAt = _now, UpdatedAt = _now, Version = 1 });
+            foreach (var (variantId, sku, index) in _variants.Select((variant, index) => (variant.Id, variant.Sku, index)))
+            {
+                var label = sku.EndsWith('M') ? "M" : "L";
+                var optionValue = new ProductOptionValue { Id = NextId(), TenantId = _tenantId, OptionId = option.Id, Label = label, NormalizedKey = label, SortOrder = index };
+                db.ProductOptionValues.Add(optionValue);
+                db.VariantOptionValues.Add(new VariantOptionValue { Id = NextId(), TenantId = _tenantId, VariantId = variantId, OptionId = option.Id, OptionValueId = optionValue.Id });
+                var value = new AttributeValue { Id = NextId(), TenantId = _tenantId, AttributeId = _sizeId, Value = label, NormalizedValue = label, Version = 1 };
+                db.AttributeValues.Add(value);
+                _sizeValues[label] = value.Id;
+            }
+        }
+
+        // Beden mapped to the n11 field (3001 "Beden", 3002 "Beden Tipi"); M and L to the field's values when asked.
+        public void MapOptionField(AppDbContext db, string field, bool withValues)
+        {
+            db.ReferenceItems.Add(Item(_fieldsSnapshotId, "CATEGORY_ATTRIBUTES", field, field == "3001" ? "Beden" : "Beden Tipi"));
+            db.AttributeMappings.Add(new AttributeMapping { Id = NextId(), TenantId = _tenantId, ConnectionId = _connectionId, SnapshotId = _fieldsSnapshotId, LocalId = _sizeId, ScopeExternalId = "123", ExternalId = field, Status = "VERIFIED", VerifiedAt = _now, Version = 1 });
+            var values = ValueSnapshot(db, field);
+            foreach (var (label, suffix) in new[] { ("M", "1"), ("L", "2") })
+            {
+                db.ReferenceItems.Add(Item(values.Id, "ATTRIBUTE_VALUES", field + suffix, label));
+                if (withValues)
+                    db.AttributeValueMappings.Add(new AttributeValueMapping { Id = NextId(), TenantId = _tenantId, ConnectionId = _connectionId, SnapshotId = values.Id, LocalId = _sizeValues[label], ScopeExternalId = values.ScopeExternalId, ExternalId = field + suffix, Status = "VERIFIED", VerifiedAt = _now, Version = 1 });
+            }
+        }
+
+        private ReferenceSnapshot ValueSnapshot(AppDbContext db, string field)
+        {
+            var values = new ReferenceSnapshot
+            {
+                Id = NextId(),
+                TenantId = _tenantId,
+                ConnectionId = _connectionId,
+                ResourceType = "ATTRIBUTE_VALUES",
+                ScopeExternalId = $"123/{field}",
+                SourceVersion = "values",
+                ContentHash = $"hash-{field}",
+                FetchedAt = _now,
+                IsCurrent = true,
+                ItemCount = 2
+            };
+            db.ReferenceSnapshots.Add(values);
+            return values;
         }
     }
 }
