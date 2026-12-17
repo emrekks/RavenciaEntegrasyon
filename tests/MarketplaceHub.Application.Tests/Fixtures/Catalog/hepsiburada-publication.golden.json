@@ -433,7 +433,7 @@
   },
   {
     "Scenario": "two panel attributes on one field",
-    "Refusal": "ATTRIBUTE_MAPPING_AMBIGUOUS 409: Aynı Hepsiburada kategori özelliğine birden fazla yerel özellik eşlenmiş.",
+    "Refusal": "ATTRIBUTE_MAPPING_AMBIGUOUS 409: Hepsiburada, Bluz kategorisi: 'Kumaş' alanına iki panel özelliği eşli (Desen Sayısı, Kumaş). Birini kaldırın. externalAttributeId=[kumas_property];categoryExternalId=[60001234];localAttributeIds=[4b5e0d13-0000-7000-8000-000000000022|4b5e0d13-0000-7000-8000-000000000025]",
     "Draft": null,
     "Skus": [],
     "PayloadHash": null,
@@ -1644,11 +1644,99 @@
   },
   {
     "Scenario": "one panel attribute on two fields",
-    "Refusal": "ATTRIBUTE_MAPPING_AMBIGUOUS 409: Üründe kullanılan panel özelliği birden fazla Hepsiburada alanına eşlenmiş; tek bir alan seçilmelidir.",
-    "Draft": null,
-    "Skus": [],
-    "PayloadHash": null,
-    "PayloadJson": null
+    "Refusal": null,
+    "Draft": "profile listing, category 60001234, brand Ravencia",
+    "Skus": [
+      "MZ700-001/8690000001",
+      "MZ700-002/8690000002",
+      "MZ700-003/8690000003"
+    ],
+    "PayloadHash": "699C7FC7D7BD81B4634694DD5C09555129D0D97AA9EC9B167004BC4EA5148584",
+    "PayloadJson": [
+      {
+        "categoryId": 60001234,
+        "merchant": "hb-golden-merchant",
+        "attributes": {
+          "merchantSku": "MZ700-001",
+          "VaryantGroupID": "MZ700",
+          "Barcode": "8690000001",
+          "UrunAdi": "Ravencia Kadın Triko Bluz",
+          "UrunAciklamasi": "Yumuşak triko bluz, uzun kollu.",
+          "Marka": "Ravencia",
+          "tax_vat_rate": "10",
+          "price": "630,00",
+          "stock": "5",
+          "GarantiSuresi": 24,
+          "kg": "1.5",
+          "Image1": "https://cdn.example.com/mz700/1.jpg",
+          "Image2": "https://panel.example.test/api/v1/public/product-media/4b5e0d13-0000-7000-8000-000000000083/content-1800.jpg",
+          "kumas_property": "Pamuk",
+          "yaka2_property": "Hakim Yaka",
+          "yaka_property": "Hakim Yaka",
+          "desen_sayisi": "2.0000",
+          "beden_variant_property": "M",
+          "renk_variant_property": "Siyah",
+          "kalip_property": "Regular",
+          "mensei": "Türkiye",
+          "kombin_id": "MZ700"
+        }
+      },
+      {
+        "categoryId": 60001234,
+        "merchant": "hb-golden-merchant",
+        "attributes": {
+          "merchantSku": "MZ700-002",
+          "VaryantGroupID": "MZ700",
+          "Barcode": "8690000002",
+          "UrunAdi": "Ravencia Kadın Triko Bluz",
+          "UrunAciklamasi": "Yumuşak triko bluz, uzun kollu.",
+          "Marka": "Ravencia",
+          "tax_vat_rate": "10",
+          "price": "630,00",
+          "stock": "5",
+          "GarantiSuresi": 24,
+          "kg": "1.5",
+          "Image1": "https://cdn.example.com/mz700/1.jpg",
+          "Image2": "https://panel.example.test/api/v1/public/product-media/4b5e0d13-0000-7000-8000-000000000083/content-1800.jpg",
+          "kumas_property": "Pamuk",
+          "yaka2_property": "Hakim Yaka",
+          "yaka_property": "Hakim Yaka",
+          "desen_sayisi": "2.0000",
+          "beden_variant_property": "L",
+          "renk_variant_property": "Siyah",
+          "kalip_property": "Regular",
+          "mensei": "Türkiye",
+          "kombin_id": "MZ700"
+        }
+      },
+      {
+        "categoryId": 60001234,
+        "merchant": "hb-golden-merchant",
+        "attributes": {
+          "merchantSku": "MZ700-003",
+          "VaryantGroupID": "MZ700",
+          "Barcode": "8690000003",
+          "UrunAdi": "Ravencia Kadın Triko Bluz",
+          "UrunAciklamasi": "Yumuşak triko bluz, uzun kollu.",
+          "Marka": "Ravencia",
+          "tax_vat_rate": "10",
+          "price": "550,14",
+          "stock": "5",
+          "GarantiSuresi": 24,
+          "kg": "1.5",
+          "Image1": "https://cdn.example.com/mz700/beyaz.jpg",
+          "kumas_property": "Pamuk",
+          "yaka2_property": "Hakim Yaka",
+          "yaka_property": "Hakim Yaka",
+          "desen_sayisi": "2.0000",
+          "beden_variant_property": "M",
+          "renk_variant_property": "Beyaz (White)",
+          "kalip_property": "Regular",
+          "mensei": "Türkiye",
+          "kombin_id": "MZ700"
+        }
+      }
+    ]
   },
   {
     "Scenario": "two values of one attribute",
@@ -1814,5 +1902,106 @@
         }
       }
     ]
+  },
+  {
+    "Scenario": "select attribute on two fields, each with its value",
+    "Refusal": null,
+    "Draft": "profile listing, category 60001234, brand Ravencia",
+    "Skus": [
+      "MZ700-001/8690000001",
+      "MZ700-002/8690000002",
+      "MZ700-003/8690000003"
+    ],
+    "PayloadHash": "A928FD4F240401CE2CAD0BD871A885FC73179940E6B05049F28E13002C17C30D",
+    "PayloadJson": [
+      {
+        "categoryId": 60001234,
+        "merchant": "hb-golden-merchant",
+        "attributes": {
+          "merchantSku": "MZ700-001",
+          "VaryantGroupID": "MZ700",
+          "Barcode": "8690000001",
+          "UrunAdi": "Ravencia Kadın Triko Bluz",
+          "UrunAciklamasi": "Yumuşak triko bluz, uzun kollu.",
+          "Marka": "Ravencia",
+          "tax_vat_rate": "10",
+          "price": "630,00",
+          "stock": "5",
+          "GarantiSuresi": 24,
+          "kg": "1.5",
+          "Image1": "https://cdn.example.com/mz700/1.jpg",
+          "Image2": "https://panel.example.test/api/v1/public/product-media/4b5e0d13-0000-7000-8000-000000000083/content-1800.jpg",
+          "kalip_property": "Slim",
+          "kumas_property": "Pamuk",
+          "yaka_property": "Hakim Yaka",
+          "desen_sayisi": "2.0000",
+          "beden_variant_property": "M",
+          "renk_variant_property": "Siyah",
+          "mensei": "Türkiye",
+          "kombin_id": "MZ700"
+        }
+      },
+      {
+        "categoryId": 60001234,
+        "merchant": "hb-golden-merchant",
+        "attributes": {
+          "merchantSku": "MZ700-002",
+          "VaryantGroupID": "MZ700",
+          "Barcode": "8690000002",
+          "UrunAdi": "Ravencia Kadın Triko Bluz",
+          "UrunAciklamasi": "Yumuşak triko bluz, uzun kollu.",
+          "Marka": "Ravencia",
+          "tax_vat_rate": "10",
+          "price": "630,00",
+          "stock": "5",
+          "GarantiSuresi": 24,
+          "kg": "1.5",
+          "Image1": "https://cdn.example.com/mz700/1.jpg",
+          "Image2": "https://panel.example.test/api/v1/public/product-media/4b5e0d13-0000-7000-8000-000000000083/content-1800.jpg",
+          "kalip_property": "Slim",
+          "kumas_property": "Pamuk",
+          "yaka_property": "Hakim Yaka",
+          "desen_sayisi": "2.0000",
+          "beden_variant_property": "L",
+          "renk_variant_property": "Siyah",
+          "mensei": "Türkiye",
+          "kombin_id": "MZ700"
+        }
+      },
+      {
+        "categoryId": 60001234,
+        "merchant": "hb-golden-merchant",
+        "attributes": {
+          "merchantSku": "MZ700-003",
+          "VaryantGroupID": "MZ700",
+          "Barcode": "8690000003",
+          "UrunAdi": "Ravencia Kadın Triko Bluz",
+          "UrunAciklamasi": "Yumuşak triko bluz, uzun kollu.",
+          "Marka": "Ravencia",
+          "tax_vat_rate": "10",
+          "price": "550,14",
+          "stock": "5",
+          "GarantiSuresi": 24,
+          "kg": "1.5",
+          "Image1": "https://cdn.example.com/mz700/beyaz.jpg",
+          "kalip_property": "Slim",
+          "kumas_property": "Pamuk",
+          "yaka_property": "Hakim Yaka",
+          "desen_sayisi": "2.0000",
+          "beden_variant_property": "M",
+          "renk_variant_property": "Beyaz (White)",
+          "mensei": "Türkiye",
+          "kombin_id": "MZ700"
+        }
+      }
+    ]
+  },
+  {
+    "Scenario": "option on two fields, the second without a value mapping",
+    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Kalıp' alanı: Bu özellik değeri Hepsiburada'nın güncel değer listesinde eşlenmemiş; Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden eşleyin.",
+    "Draft": null,
+    "Skus": [],
+    "PayloadHash": null,
+    "PayloadJson": null
   }
 ]

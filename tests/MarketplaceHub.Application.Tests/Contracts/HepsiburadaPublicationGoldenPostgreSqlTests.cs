@@ -363,6 +363,9 @@ public sealed class HepsiburadaPublicationGoldenPostgreSqlTests(PostgreSqlTenant
             db.ProductAttributeAssignments.Add(new ProductAttributeAssignment { Id = NextId(), TenantId = tenant.Id, ProductId = product.Id, VariantId = whiteMedium.Id, AttributeId = collar.Id, TextValue = "Bisiklet Yaka", SortOrder = 5, Version = 1 });
             return Task.CompletedTask;
         });
+        // Owner, 17 Dec 2026: each field takes the value through its own value mapping (MZ068BT: Kalıp → Kalıp, Kesim Kalıbı).
+        await Build("select attribute on two fields, each with its value", () => { Map(fabric, "kalip_property"); MapValue(cotton, "kalip_property", "kalip-02", "Slim"); return Task.CompletedTask; });
+        await Build("option on two fields, the second without a value mapping", () => { Map(colour, "kalip_property"); return Task.CompletedTask; });
         await transaction.RollbackAsync();
         return outcomes;
     }

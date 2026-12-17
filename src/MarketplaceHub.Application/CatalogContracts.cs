@@ -518,7 +518,10 @@ public sealed record CatalogMappingView(Guid Id, Guid ConnectionId, Guid Snapsho
 // false keeps it to this category only.
 // ExternalName: the marketplace record's name as the user saw it when choosing it. A brand list is updated in place
 // (Kuyruk Faz 1B), so a brand mapping is refused (409 REFERENCE_ITEM_CHANGED) unless the current row still carries it.
-public sealed record UpsertCatalogMappingCommand(Guid ConnectionId, Guid SnapshotId, string ExternalId, string Status, string Role = "ATTRIBUTE", bool UpdateTemplate = true, string? ExternalName = null);
+// `ReplacesLocalId` / `ReplacesVersion` (attribute mappings): the panel attribute this save takes the field from, removed in
+// the same save (a field chosen for another panel attribute); without them a field another attribute holds is refused.
+public sealed record UpsertCatalogMappingCommand(Guid ConnectionId, Guid SnapshotId, string ExternalId, string Status, string Role = "ATTRIBUTE", bool UpdateTemplate = true, string? ExternalName = null,
+    Guid? ReplacesLocalId = null, long? ReplacesVersion = null);
 // A refused shrinking brand list read: the current list size, the refusal (its summary names both counts), and whether the owner
 // approved it (ApprovedAt) for the next read, which then applies it once until ApprovalExpiresAt.
 public sealed record BrandListShrinkView(Guid ConnectionId, int CurrentCount, DateTimeOffset LastSeenAt, string Summary, DateTimeOffset? ApprovedAt, DateTimeOffset? ApprovalExpiresAt);

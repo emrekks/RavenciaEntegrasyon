@@ -6,8 +6,9 @@ import { attributeFieldProgress } from './field-progress'
 // Scan 25 Nov 2026 (D-4): the mapping windows deleted an old mapping before the new one was saved, read an unknown
 // value progress as ready, and Birebir Eşle gave a panel value a second marketplace value.
 describe('field choice writes', () => {
-  it('saves the new panel attribute before it removes the old mapping', () => {
-    expect(fieldChoiceSteps({ hasMapping: true, hasFieldSource: false, chosenSource: null, chosenLocalId: 'renk' })).toEqual(['put-mapping', 'delete-mapping'])
+  // Owner, 17 Dec 2026: the save takes the field from the old attribute itself, so the field never holds two attributes.
+  it('replaces the old panel attribute within the save of the new one', () => {
+    expect(fieldChoiceSteps({ hasMapping: true, hasFieldSource: false, chosenSource: null, chosenLocalId: 'renk' })).toEqual(['put-mapping'])
   })
 
   it('saves the product field before it removes the panel attribute it replaces', () => {

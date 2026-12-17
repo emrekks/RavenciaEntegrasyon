@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo } from 'react'
 import { useToastStack } from '../../shared/components/toast-stack-context'
 import { appendNotification, normalizeNotificationKind, noticeRecord, type NotificationContext, type NotificationDetail } from '../../shared/notifications'
-import type { ToastInput } from '../../shared/toast-stack'
+import type { ToastAction, ToastInput } from '../../shared/toast-stack'
 import type { ToastReport } from '../../shared/toast-report'
 
 export const OPERATION_FEEDBACK_TOAST_DURATION_MS = 3500
@@ -25,6 +25,8 @@ export type OperationFeedback = {
    * wording policy then decides). Unset, a finished warning (a skipped card, a partial result) is kept.
    */
   record?: boolean
+  /** A button on the toast that leads to the fix ("Düzelt"); the history keeps the message only. */
+  action?: ToastAction
 }
 
 // One line per marketplace ("Pazarama: 3 kart kuyruğa alındı") becomes one Ayrıntı row named after the marketplace.
@@ -57,6 +59,7 @@ export function operationFeedbackToast(feedback: OperationFeedback): ToastInput 
     message: feedback.message,
     lines: feedback.lines,
     report: feedback.report,
+    ...(feedback.action ? { action: feedback.action } : {}),
     durationMs: feedback.persistent ? undefined : feedback.durationMs ?? OPERATION_FEEDBACK_TOAST_DURATION_MS,
     key: feedback.key
   }

@@ -43,14 +43,15 @@ export type PublicationValueMappingFix = {
 // `state`: what is missing — no mapping at all, a mapping on an older list (or not verified), no value on the product, a
 // panel value without a marketplace value, or a free value the field does not take; `panelAttribute`: the panel attribute
 // the field would map from, when one is known; `fieldName`: the marketplace field, when the gap is named after the panel
-// attribute (Materyal for Hepsiburada's Kumaş Tipi).
+// attribute (Materyal for Hepsiburada's Kumaş Tipi). 'conflict': two panel attributes are mapped to one field, which the
+// marketplace's publication refuses (AttributeFieldConflict); one of them has to go.
 export type PublicationAttributeIssue = {
   attribute: string;
   detail: string;
   fix?: PublicationValueMappingFix;
   externalAttributeId?: string;
   localValueId?: string;
-  state?: 'unmapped' | 'stale' | 'no-value' | 'values' | 'custom';
+  state?: 'unmapped' | 'stale' | 'no-value' | 'values' | 'custom' | 'conflict';
   panelAttribute?: string;
   fieldName?: string;
   // A 'no-value' or 'custom' gap: the panel attribute whose value the product lacks (or typed), by id and name.
@@ -113,6 +114,9 @@ export function classifyPublicationAttributeIssues(input: {
   defaultedAttributeIds?: readonly string[]
   // The marketplace sends a value with no mapped marketplace value as its own text where the field takes free text (N11).
   sendsUnmappedValuesAsFreeText?: boolean
+  // A panel attribute mapped to several fields of the category fills every one of them, each through its own value mapping
+  // (Hepsiburada, N11, Pazarama; owner, 17 Dec 2026). Trendyol sends one field per attribute (plus Web Color).
+  sendsEveryMappedField?: boolean
 }): PublicationAttributeIssues {
   const requiredIssues: PublicationAttributeIssue[] = []
   const optionalWarnings: PublicationAttributeIssue[] = []
@@ -128,6 +132,21 @@ export function classifyPublicationAttributeIssues(input: {
   const mappedExternalIds = new Set(currentAttributeMappings.map(mapping => mapping.externalId))
   // Unmapped marketplace fields by their name read through the synonym list (Kumaş Tipi ≈ Materyal).
   const unmappedRemoteByKey = new Map([...remoteById.values()].filter(remote => !mappedExternalIds.has(remote.externalId)).map(remote => [canonicalKey(remote.name), remote]))
+
+  // Two panel attributes on one field: the publication refuses it whichever product it is, so it is a gap of every card of
+  // the category. Panel attributes the product does not use are not named here; the window shows them.
+  for (const [externalId, localIds] of conflictingFields(currentAttributeMappings)) {
+    const remote = remoteById.get(externalId)!
+    const known = localIds.flatMap(localId => input.selectedAttributes.find(selected => selected.attributeId === localId)?.name ?? [])
+    const names = known.length === localIds.length ? known.join(', ') : [...known, 'başka bir panel özelliği'].join(', ')
+    addIssue(true, {
+      attribute: remote.name,
+      detail: `${platformName} kategorisinde “${remote.name}” alanına ${localIds.length === 2 ? 'iki' : localIds.length} panel özelliği eşli (${names}). Birini kaldırın.`,
+      externalAttributeId: externalId,
+      state: 'conflict',
+      fieldName: remote.name
+    })
+  }
 
   const defaulted = new Set(input.defaultedAttributeIds ?? [])
   for (const remote of remoteById.values()) {
@@ -214,25 +233,43 @@ export function classifyPublicationAttributeIssues(input: {
       }
     }
 
+    // The fields the value goes to: the first one, and on a marketplace that fills every mapped field the others too (Kalıp →
+    // "Kalıp" and "Kesim Kalıbı"), each checked against its own value mapping. Web Color was checked above.
+    const fields = input.sendsEveryMappedField
+      ? mappings.filter(candidate => candidate === mapping || !isWebColorAttributeName(remoteById.get(candidate.externalId)?.name ?? ''))
+      : [mapping]
+    const several = fields.length > 1
+    for (const field of fields) {
+      const fieldRemote = remoteById.get(field.externalId)!
+      checkFieldValues(selected, fieldRemote, field === mapping ? required : selected.isRequired || fieldRemote.isRequired === true, several)
+    }
+  }
+
+  return { requiredIssues, optionalWarnings }
+
+  // One field's checks for a panel attribute's values: a free value the field does not take, and a value without a current
+  // value mapping. With several fields the gap names the field, since the attribute alone would not say which one lacks it.
+  function checkFieldValues(selected: PublicationAttributeSelection, remote: PublicationAttributeReference, required: boolean, several: boolean) {
+    const fieldNote = several ? ` (${remote.name} alanı)` : ''
     if (selected.hasCustomValue && remote.allowsCustomValue !== true) {
       addIssue(required, {
         attribute: selected.name,
-        detail: `${platformName} bu özellik için serbest değeri kabul etmiyor.`,
+        detail: `${platformName} bu özellik için serbest değeri kabul etmiyor${fieldNote}.`,
         externalAttributeId: remote.externalId,
         state: 'custom',
         productAttribute: { id: selected.attributeId, name: selected.name }
       })
     }
 
-    if (isCustomPanelColorName(remote.name)) continue
-    if (input.sendsUnmappedValuesAsFreeText && remote.allowsCustomValue === true) continue
+    if (isCustomPanelColorName(remote.name)) return
+    if (input.sendsUnmappedValuesAsFreeText && remote.allowsCustomValue === true) return
     const references = input.valueReferencesByAttribute[remote.externalId]
     for (const value of selected.values) {
       const activeReference = references && currentValueMapping(references.mappings, value.id, references.snapshotId, externalId => references.items.some(item => item.externalId === externalId && item.isActive))
       if (!activeReference) {
         addIssue(required, {
           attribute: selected.name,
-          detail: `“${value.label || 'Seçili değer'}” için güncel ${platformName} değer eşlemesi yok.`,
+          detail: `“${value.label || 'Seçili değer'}” için güncel ${platformName} değer eşlemesi yok${fieldNote}.`,
           fix: { externalAttributeId: remote.externalId, attributeName: remote.name, localValueId: value.id, valueLabel: value.label },
           externalAttributeId: remote.externalId,
           localValueId: value.id,
@@ -241,6 +278,15 @@ export function classifyPublicationAttributeIssues(input: {
       }
     }
   }
+}
 
-  return { requiredIssues, optionalWarnings }
+// The fields two or more panel attributes are mapped to, each with those attributes (by id), in field order.
+export function conflictingFields(mappings: readonly PublicationMappingReference[]): Array<[string, string[]]> {
+  const byField = new Map<string, string[]>()
+  for (const mapping of mappings) {
+    const locals = byField.get(mapping.externalId) ?? []
+    if (!locals.includes(mapping.localId)) locals.push(mapping.localId)
+    byField.set(mapping.externalId, locals)
+  }
+  return [...byField.entries()].filter(([, locals]) => locals.length > 1).sort(([left], [right]) => left.localeCompare(right))
 }

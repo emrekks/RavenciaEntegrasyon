@@ -1,5 +1,6 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import type { ToastReport } from '../../shared/toast-report'
+import type { CategoryFieldsFixRequest } from './category-fields-fix'
 import { saveResultReport } from './save-result-report'
 import { cardsNote, enqueuedPhrase, familyRefusalScope, familyUpdateFailed, holdsFamilyAsOneProduct, mappingFixHint, productInformationText, refusalLines, skippedPhrase } from './publication-phrases'
 
@@ -32,6 +33,8 @@ export type MarketplacePublishOutcome = {
   openedCard?: number
   /** Refusal message → the cards (their places in the family's colour order) it stopped. */
   failures: ReadonlyMap<string, readonly number[]>
+  /** A refusal that names the marketplace field to fix (a mapping conflict): the toast's Düzelt opens the window on it. */
+  fix?: CategoryFieldsFixRequest
 }
 
 /** A colour group of variants Yayınla added to a card already there (publish-card-variants.ts PublishVariantGroup). */

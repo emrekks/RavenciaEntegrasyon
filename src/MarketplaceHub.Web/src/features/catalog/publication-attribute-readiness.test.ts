@@ -240,4 +240,70 @@ describe('publication attribute readiness', () => {
 
     expect(withoutFix(result.requiredIssues)).toEqual([{ attribute: 'Web Color', detail: '“Açık Kahve” için güncel Trendyol Web Color değer eşlemesi yok.' }])
   })
+
+  // Owner, 17 Dec 2026 (MZ068BT): Kalıp mapped to Hepsiburada's "Kalıp" and "Kesim Kalıbı" fills both, each through its own
+  // value mapping; two panel attributes on one field stay a gap the window fixes.
+  describe('one panel attribute on several fields', () => {
+    const fit = { attributeId: 'local-fit', name: 'Kalıp', isRequired: false, values: [{ id: 'relaxed', label: 'Relaxed' }], hasCustomValue: false }
+    const fields = [
+      { externalId: '00005OH6', name: 'Kalıp', isActive: true, isRequired: false, allowsCustomValue: false },
+      { externalId: 'kesim_kalibi', name: 'Kesim Kalıbı', isActive: true, isRequired: false, allowsCustomValue: false }
+    ]
+    const mapped = (externalId: string, localId = 'local-fit') => ({ localId, externalId, snapshotId: 'attributes-v2', status: 'VERIFIED' })
+    const values = (externalId: string, withRelaxed: boolean) => ({
+      snapshotId: `values-${externalId}`,
+      items: [{ externalId: `${externalId}-relaxed`, isActive: true }],
+      mappings: withRelaxed ? [{ localId: 'relaxed', externalId: `${externalId}-relaxed`, snapshotId: `values-${externalId}`, status: 'VERIFIED' }] : []
+    })
+    const input = (secondMapped: boolean, sendsEveryMappedField = true) => ({
+      ...baseInput,
+      platformName: 'Hepsiburada',
+      sendsEveryMappedField,
+      selectedAttributes: [fit],
+      remoteAttributes: fields,
+      attributeMappings: [mapped('00005OH6'), mapped('kesim_kalibi')],
+      valueReferencesByAttribute: { '00005OH6': values('00005OH6', true), kesim_kalibi: values('kesim_kalibi', secondMapped) }
+    })
+
+    it('needs nothing when every field has the value mapped', () => {
+      const result = classifyPublicationAttributeIssues(input(true))
+      expect(result.requiredIssues).toEqual([])
+      expect(result.optionalWarnings).toEqual([])
+    })
+
+    it('names the field that lacks the value, with a fix for that field', () => {
+      const result = classifyPublicationAttributeIssues(input(false))
+      expect(result.optionalWarnings).toEqual([expect.objectContaining({
+        attribute: 'Kalıp',
+        detail: '“Relaxed” için güncel Hepsiburada değer eşlemesi yok (Kesim Kalıbı alanı).',
+        externalAttributeId: 'kesim_kalibi',
+        fix: { externalAttributeId: 'kesim_kalibi', attributeName: 'Kesim Kalıbı', localValueId: 'relaxed', valueLabel: 'Relaxed' }
+      })])
+      expect(fixableValueMappings(result)).toHaveLength(1)
+    })
+
+    it('checks only the first field where the marketplace sends one field per attribute (Trendyol)', () => {
+      expect(classifyPublicationAttributeIssues(input(false, false)).optionalWarnings).toEqual([])
+    })
+
+    it('blocks two panel attributes on one field, naming them and the field', () => {
+      const result = classifyPublicationAttributeIssues({
+        ...input(true),
+        selectedAttributes: [fit, { attributeId: 'local-cut', name: 'Kesim', isRequired: false, values: [], hasCustomValue: false }],
+        attributeMappings: [mapped('00005OH6'), mapped('00005OH6', 'local-cut')]
+      })
+      expect(result.requiredIssues).toEqual([{
+        attribute: 'Kalıp',
+        detail: 'Hepsiburada kategorisinde “Kalıp” alanına iki panel özelliği eşli (Kalıp, Kesim). Birini kaldırın.',
+        externalAttributeId: '00005OH6',
+        state: 'conflict',
+        fieldName: 'Kalıp'
+      }])
+    })
+
+    it('says another panel attribute when the product does not use it', () => {
+      const result = classifyPublicationAttributeIssues({ ...input(true), attributeMappings: [mapped('00005OH6'), mapped('00005OH6', 'local-other')] })
+      expect(result.requiredIssues[0].detail).toBe('Hepsiburada kategorisinde “Kalıp” alanına iki panel özelliği eşli (Kalıp, başka bir panel özelliği). Birini kaldırın.')
+    })
+  })
 })

@@ -1096,7 +1096,7 @@
   },
   {
     "Scenario": "two panel attributes on one field",
-    "Refusal": "ATTRIBUTE_MAPPING_AMBIGUOUS 409: Aynı Pazarama kategori özelliğine birden fazla yerel özellik eşlenmiş.",
+    "Refusal": "ATTRIBUTE_MAPPING_AMBIGUOUS 409: Pazarama, Bluz kategorisi: 'Kumaş' alanına iki panel özelliği eşli (Doku, Kumaş). Birini kaldırın. externalAttributeId=[a1000000-0000-4000-8000-000000000001];categoryExternalId=[0f9b1b51-6a2f-4c55-9d4e-3a2c1e0b7a11];localAttributeIds=[5a2a0d13-0000-7000-8000-000000000021|5a2a0d13-0000-7000-8000-000000000101]",
     "Draft": null,
     "Skus": [],
     "PayloadHash": null,
@@ -2317,7 +2317,7 @@
   },
   {
     "Scenario": "one panel attribute on two fields",
-    "Refusal": "ATTRIBUTE_MAPPING_AMBIGUOUS 409: Üründe kullanılan panel özelliği birden fazla Pazarama özelliğine eşlenmiş; tek bir özellik seçilmelidir.",
+    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Yaka Detayı' alanı: 'Bisiklet' değeri güncel Pazarama değer listesinde eşlenmemiş.",
     "Draft": null,
     "Skus": [],
     "PayloadHash": null,
