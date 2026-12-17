@@ -145,21 +145,27 @@ internal sealed class SaleStatusJobService(
         var unit = state.Units[index];
         if (state.Close || state.Platform.PausesPriceStock || unit.Codes.All(newer.Contains)) return false;
         var now = timeProvider.GetUtcNow();
+        // Started again by the owner after it stopped while waiting (a switch that was off, a passive store): the send of then and
+        // how long it waited are no answer of this run.
+        if (state.Job.RetriedAt is { } restarted && unit.StockSince < restarted) unit = unit with { StockJobId = null, StockSince = null };
         if (unit.StockJobId is { } id)
         {
             var sent = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == state.TenantId && x.Id == id)
                 .Select(x => new { x.Status, x.LastErrorCode, x.LastErrorSummary }).SingleOrDefaultAsync(cancellationToken);
-            if (sent?.Status == JobStatus.Succeeded) return false;
-            if (unit.StockSince is { } since && now - since > StockWait) return await GiveUpAsync("gönderim dört saatte bitmedi");
-            if (sent?.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled) return true;
-            // Newer values took its place: those are what the opening waits for now.
-            if (sent?.LastErrorCode != "PRICE_INVENTORY_SUPERSEDED") return await GiveUpAsync(sent?.LastErrorSummary);
+            if (sent?.Status != JobStatus.Succeeded)
+            {
+                if (unit.StockSince is { } since && now - since > StockWait) return await GiveUpAsync("gönderim dört saatte bitmedi");
+                if (sent?.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled) return true;
+                // Newer values took its place: those are what the opening waits for now.
+                if (sent?.LastErrorCode != "PRICE_INVENTORY_SUPERSEDED") return await GiveUpAsync(sent?.LastErrorSummary);
+            }
+            // PTT AVM took what it carried; a sale since it was built (PRICE_INVENTORY_LINES_SUPERSEDED) is still owed and goes first too.
         }
         var links = await LinksAsync(state, unit, [.. unit.Codes], cancellationToken);
         await ApplyOffersAsync(state, unit, links, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         if (links.Count == 0) return false;
-        var (jobId, refusal) = await QueueDueStockAsync(state, links.Select(x => x.Card).Min(), cancellationToken);
+        var (jobId, refusal) = await QueueDueStockAsync(state, unit, links.Select(x => x.Card).Min(), cancellationToken);
         if (refusal is not null) return await GiveUpAsync(refusal);
         if (jobId is not { } queued) return false;
         state.Units[index] = unit with { StockJobId = queued, StockSince = unit.StockSince ?? now };
@@ -303,7 +309,7 @@ internal sealed class SaleStatusJobService(
         if (!state.Close && touched.Count > 0)
         {
             var cards = links.Select(x => x.Card).Distinct().Order();
-            foreach (var card in state.Platform.WholeFamily ? cards.Take(1) : cards) note = (await QueueDueStockAsync(state, card, cancellationToken)).Refusal ?? note;
+            foreach (var card in state.Platform.WholeFamily ? cards.Take(1) : cards) note = (await QueueDueStockAsync(state, unit, card, cancellationToken)).Refusal ?? note;
         }
         state.Units[index] = unit with { Applied = true, StockNote = note };
         state.Store();
@@ -360,10 +366,13 @@ internal sealed class SaleStatusJobService(
 
     // R2: whatever price and stock the card's offers still owe goes now, as a send of the owner's own (he pressed the button),
     // not with the next automatic round. Nothing due queues nothing. Returns the job that carries it, or why none could be queued.
-    private async Task<(Guid? JobId, string? Refusal)> QueueDueStockAsync(State state, Guid card, CancellationToken cancellationToken)
+    private async Task<(Guid? JobId, string? Refusal)> QueueDueStockAsync(State state, SaleStatusUnit unit, Guid card, CancellationToken cancellationToken)
     {
         var build = await new PriceInventoryComposer(db).BuildAsync(state.TenantId, state.ConnectionId, new() { ProductId = card }, cancellationToken);
-        if (!build.Succeeded) return (null, build.Error!.Code == "NO_EXTERNAL_CHANGES" ? null : build.Error.Message);
+        if (!build.Succeeded && build.Error!.Code != "NO_EXTERNAL_CHANGES") return (null, build.Error.Message);
+        if (!build.Succeeded)
+            return (null, state.Platform.WholeFamily && await StillOwesAsync(state, unit, cancellationToken)
+                ? $"değişen fiyat ve stok {state.Name} eşleştirmesi eksik olduğu için gönderilemiyor; Platformdan Ürün Çek ile eşleştirin" : null);
         var draft = build.Value!;
         var dedup = PriceInventoryOutboxPolicy.DedupKey(state.ConnectionId, draft.Lines);
         var id = Guid.CreateVersion7();
@@ -380,6 +389,21 @@ internal sealed class SaleStatusJobService(
             CreatedAt = now
         }, JobDedupPolicy.ReuseHeldElseRetire, cancellationToken);
         return (queued.JobId, null);
+    }
+
+    // "No change" is also what the build says of a product it cannot name (its PTT AVM barcode is not on the panel yet, so a product
+    // with variants waits for the next product pull: PriceInventoryComposer.PttAvmProduct). Whether the unit's own cards still owe.
+    private async Task<bool> StillOwesAsync(State state, SaleStatusUnit unit, CancellationToken cancellationToken)
+    {
+        var cards = unit.ProductIds.ToArray();
+        var rows = await (from offer in db.ChannelOffers.AsNoTracking()
+                          join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, Id = offer.VariantId } equals new { variant.TenantId, variant.Id }
+                          join link in db.MarketplaceVariantLinks.AsNoTracking() on new { offer.TenantId, offer.ConnectionId, offer.VariantId } equals new { link.TenantId, link.ConnectionId, link.VariantId }
+                          join inventory in db.InventoryItems.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { inventory.TenantId, inventory.VariantId }
+                          where offer.TenantId == state.TenantId && offer.ConnectionId == state.ConnectionId && offer.Status == "ACTIVE" && inventory.LocationCode == "MAIN" && cards.Contains(variant.ProductId)
+                          select new { Offer = offer, link.HealthStatus, inventory.ProjectionVersion }).ToListAsync(cancellationToken);
+        return rows.Any(row => !MarketplaceVariantLinkHealth.SkipsPush(row.HealthStatus, variantScoped: false)
+            && (row.Offer.LastStockProjectionVersion != row.ProjectionVersion || row.Offer.LastPriceHash != PriceInventoryComposer.CurrentPriceHash(state.Platform.Code, row.Offer)));
     }
 
     // ---- what the marketplace lists afterwards ----

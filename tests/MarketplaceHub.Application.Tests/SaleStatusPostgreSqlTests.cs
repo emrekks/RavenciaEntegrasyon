@@ -698,6 +698,73 @@ public sealed class SaleStatusJobPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         Assert.Equal(1m, second.Lines.Single(line => line.VariantId == cards[0].Variants[0].VariantId).Quantity);
     }
 
+    // A sale while PTT AVM's answer was on its way: the send succeeded (PRICE_INVENTORY_LINES_SUPERSEDED), but with the stock from
+    // before the sale. The sale's stock goes first too.
+    [PostgreSqlFact]
+    public async Task OnPttAvmASaleDuringTheSendGoesBeforeTheOpeningToo()
+    {
+        var (store, cards) = await PttAvmAsync(Off, offerStatus: "INACTIVE");
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+        await store.RunAsync(job);
+        await ChangeStockAsync(store, cards[0].Variants[0].VariantId, 0);
+        await EndStockSendAsync(store, JobStatus.Succeeded, "Pazar yeri tüm satırları aldı; 1 satırın stoğu değişti.", "PRICE_INVENTORY_LINES_SUPERSEDED");
+
+        Assert.True((await store.RunAsync(job)).Continues);
+
+        Assert.Empty(store.Port.Calls);
+        var sends = await StockSendsAsync(store);
+        Assert.Equal(2, sends.Count);
+        Assert.Equal(0m, sends[1].Lines.Single(line => line.VariantId == cards[0].Variants[0].VariantId).Quantity);
+        await EndStockSendAsync(store, JobStatus.Succeeded);
+        await store.FinishAsync(job);
+        Assert.Equal([("2000755920", false)], store.Port.Calls);
+    }
+
+    // The write switch went off while the opening waited: both jobs stopped. Started again hours later with the switch on, the send
+    // is queued anew; its old end and its old wait are not this run's answer.
+    [PostgreSqlFact]
+    public async Task OnPttAvmAnOpeningStartedAgainSendsItsStockAnew()
+    {
+        var (store, cards) = await PttAvmAsync(Off, offerStatus: "INACTIVE");
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+        await store.RunAsync(job);
+        await EndStockSendAsync(store, JobStatus.Blocked, "Dış yazma kapalı olduğu için fiyat-stok gönderimi çalıştırılmadı.", "EXTERNAL_WRITES_DISABLED");
+        Assert.Equal("EXTERNAL_WRITES_DISABLED", (await store.RunAsync(job, globalWrites: false)).ErrorCode);
+        store.Time.Now += TimeSpan.FromHours(5);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == job).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.RetriedAt, store.Time.Now));
+
+        var again = await store.RunAsync(job);
+
+        Assert.True(again.Continues, again.ErrorSummary);
+        Assert.Equal(2, (await StockSendsAsync(store)).Count);
+        await EndStockSendAsync(store, JobStatus.Succeeded);
+        await store.FinishAsync(job);
+        Assert.Equal([("2000755920", false)], store.Port.Calls);
+    }
+
+    // A product published from the panel has no PTT AVM barcode here until a product pull. A product with variants is sent by that
+    // barcode only, so the build leaves it out as "no change" although its stock changed: it is not opened over that.
+    [PostgreSqlFact]
+    public async Task OnPttAvmAProductWhoseStockCannotBeSentStaysClosed()
+    {
+        var (store, cards) = await PttAvmAsync();
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceProductLinks.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ExternalCode, (string?)null));
+        await ChangeStockAsync(store, cards[1].Variants[0].VariantId, 0);
+
+        var (done, _) = await store.FinishAsync((await store.AskAsync([cards[0].Id], close: false)).Value);
+
+        Assert.Empty(store.Port.Calls);
+        Assert.Equal((JobCompletionKind.ManualReview, "PTTAVM_SALE_STATUS_STOCK_NOT_SENT"), (done.Kind, done.ErrorCode));
+        Assert.Contains("Platformdan Ürün Çek", done.ErrorSummary);
+        // With nothing owed the missing barcode holds nothing back.
+        await using (var db = fixture.CreateContext())
+            await db.ChannelOffers.Where(x => x.TenantId == store.TenantId && x.VariantId == cards[1].Variants[0].VariantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastStockProjectionVersion, 4));
+        await store.FinishAsync((await store.AskAsync([cards[0].Id], close: false, "click-2")).Value);
+        Assert.Equal([("2000755920", false)], store.Port.Calls);
+    }
+
     // R2 on Pazarama: its updates stop with the closing (as before), so what changed meanwhile goes with the opening, before any
     // automatic round and whether or not the automatic writes are on.
     [PostgreSqlFact]
