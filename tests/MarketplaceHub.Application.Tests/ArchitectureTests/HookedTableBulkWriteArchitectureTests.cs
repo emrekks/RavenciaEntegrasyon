@@ -34,6 +34,10 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
     [GeneratedRegex(@"^[ \t]*(?<type>[A-Z]\w+)[ \t]+_(?:[ \t]+when\b[^\n]*)?[ \t]*=>[ \t]*\d+,", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex GuardRuleArm();
 
+    // Any arm of that switch that returns a rule number, however it is written (the check that GuardRuleArm reads them all).
+    [GeneratedRegex(@"=>[ \t]*\d+,", RegexOptions.CultureInvariant)]
+    private static partial Regex AnyGuardRuleArm();
+
     [GeneratedRegex(@"\b(?<helper>[A-Z]\w+)\.\w+\(\s*(?:this|ChangeTracker)\b", RegexOptions.CultureInvariant)]
     private static partial Regex HookHelperCall();
 
@@ -297,6 +301,19 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
                 && !file.Contains($"{separator}Migrations{separator}", StringComparison.Ordinal) && !file.Contains($"{separator}MarketplaceHub.Web{separator}", StringComparison.Ordinal))
             .Order(StringComparer.Ordinal)
             .Select(file => (Path.GetRelativePath(root, file).Replace('\\', '/'), File.ReadAllText(file)));
+    }
+
+    // The append-only types are read from the guard's switch arms: an arm the pattern does not read (written without "_", say) would drop its
+    // type from the hooked set without a sound. Every arm is read, and what is read is the AppendOnlyGuard step's own list.
+    [Fact]
+    public void Every_rule_of_the_append_only_guard_is_read_from_its_source()
+    {
+        var files = ArchitectureSource.Files("src").ToDictionary(x => x.File, x => x.Code, StringComparer.Ordinal);
+        var guard = Body(files[AppendOnlyRowsFile], "public static void Check(ChangeTracker changeTracker)");
+        var read = GuardRuleArm().Matches(guard).Select(x => x.Groups["type"].Value).ToList();
+        Assert.Equal(AnyGuardRuleArm().Matches(guard).Count, read.Count);
+        var named = SaveHooks.Pipeline.Single(x => x.Name == SaveHooks.AppendOnlyGuard).Triggers.Select(x => x.Name);
+        Assert.Equal(named.Order(StringComparer.Ordinal), read.Order(StringComparer.Ordinal));
     }
 
     internal static Hooks RepositoryHooks() => HookedTypes(ArchitectureSource.Files("src").ToDictionary(x => x.File, x => x.Code, StringComparer.Ordinal));

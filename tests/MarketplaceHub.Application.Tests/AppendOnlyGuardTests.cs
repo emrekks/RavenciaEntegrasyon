@@ -233,4 +233,29 @@ public sealed class AppendOnlyGuardTests
         Assert.Equal(0, detections);
         Assert.False(db.ChangeTracker.AutoDetectChangesEnabled);
     }
+
+    // The fourth and last check (OrderCustomerSearchNameCheck) still runs inside the block with automatic detection off: a save it
+    // refuses has paid one detection, so a check moved out of the block (and detecting again) fails here.
+    [Fact]
+    public async Task A_save_refused_by_the_last_check_detects_changes_once()
+    {
+        await using var db = ModelOnlyContext();
+        for (var row = 0; row < 500; row++)
+            Track(db, Rules[row % Rules.Length].Type, EntityState.Unchanged);
+        var order = (Order)Row(db, typeof(Order));
+        order.BuyerType = OrderBuyerTypes.Resolve(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson);
+        order.CustomerSearchName = "not the name its snapshots give";
+        order.CustomerSearchStamp = Guid.CreateVersion7();
+        db.Add(order);
+        var detections = 0;
+        db.ChangeTracker.DetectingAllChanges += (_, _) => detections++;
+        db.SaveHookTrace = [];
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+
+        Assert.Contains("customer search name", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(["ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck"], db.SaveHookTrace);
+        Assert.Equal(1, detections);
+        Assert.True(db.ChangeTracker.AutoDetectChangesEnabled);
+    }
 }
