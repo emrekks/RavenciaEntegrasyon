@@ -17,6 +17,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { savedAttributeText } from './editor-number'
 import { attributeGapField, type PublicationProductGap } from './publication-product-gaps'
 import { publishGapIssues, type PublishGapIssue } from './publish-gap-issues'
+import { savedVariantsWithoutPicture } from '../variant-pictures'
 
 // The publish step's readiness check, in one place: the editor's cards run it on the form, the product list's bulk
 // publish runs it on each selected record (publicationReadinessDraftFromProduct fills the same input the editor's form
@@ -121,7 +122,8 @@ export type PublicationReadinessDraft = {
   categoryId: string
   automaticBarcodeGeneration: boolean
   mediaCount: number
-  // Variant rows without a picture of their own (the editor's rows, or a saved record's variants); undefined when unknown.
+  // Variants that would go to the marketplaces with no picture (variantHasPicture, variant-pictures.ts: no picture of their own
+  // and none on their colour card), of the editor's rows or of a saved record's model; undefined when unknown.
   variantsWithoutMedia?: number
   variantAttributeIds: string[]
   variantRows: ReadinessRow[]
@@ -265,7 +267,7 @@ export function publicationProductChecks(draft: PublicationReadinessDraft, requi
       draft.variantsWithoutMedia ? [
         {
           title: 'Varyant Görselleri',
-          detail: `${draft.variantRows.length} varyanttan ${draft.variantsWithoutMedia} tanesine görsel seçilmedi. Varyant tablosundan veya “Seçeneklere görsel ata” ile görsel atayın.`,
+          detail: `${draft.variantRows.length} varyanttan ${draft.variantsWithoutMedia} tanesinin hiç görseli yok: kendine atanmış görseli de, renk kartında görsel de yok. Görsel yükleyin veya “Seçeneklere görsel ata” ile atayın.`,
           ok: false,
           gaps: [{ field: 'variantImages', label: 'Varyant Görselleri', problem: 'variants' as const, detail: 'Varyant görseli yok.' }],
           shopifyOk: true,
@@ -362,7 +364,7 @@ export function publicationReadinessDraftFromProduct(product: Product, allRequir
     barcode: primary?.barcode ?? '',
     categoryId: product.categoryId ?? '',
     automaticBarcodeGeneration: false,
-    variantsWithoutMedia: product.variants.filter(variant => !(variant.mediaUrls ?? []).length).length,
+    variantsWithoutMedia: savedVariantsWithoutPicture(product).length,
     // The form keeps the URLs as one text and splits it the same way.
     mediaCount: orderMediaUrlsByVariants(product.variants, product.mediaUrls ?? [], product.primaryImageUrl, product.hasCustomMediaOrder, product.id).join('\n').split(/\r?\n|[;|]/).map(item => item.trim()).filter(Boolean).length,
     variantAttributeIds,

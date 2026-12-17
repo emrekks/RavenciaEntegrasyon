@@ -4,7 +4,7 @@ import { useLacksElevatedRole } from '../../../elevated-role'
 import { productGapHref } from '../../product-editor/editor-gap-target'
 import { GapNote, GapSection, type GapStore } from './GapParts'
 import { count, imageGapText } from './gap-texts'
-import type { FieldGapModel, GapModel, ProductFieldGap, PublishGaps } from './gap-types'
+import type { FieldGapModel, GapModel, ProductFieldGap, PublishGaps, VariantImageGap } from './gap-types'
 import { fieldModelKey, type GapWork } from './use-gap-choices'
 
 const shownModels = 12
@@ -13,26 +13,32 @@ const opensInTab = 'Ürün yeni sekmede açılır, bu pencere açık kalır'
 // What the products themselves lack, each once whatever the number of stores: a field with its empty models, a model with its
 // variants without a picture. "Doldur" asks for the value in a small window over this one (the writes behind it are the owner's and
 // administrators'); a field only the product's own form holds opens there, in a tab of its own, so this window and its choices stay.
-export function ProductGaps({ gaps, stores, work, busy, onFill }: {
+// "Görsel Ata" assigns a model's variant pictures in the edit page's picture window over this one, for the roles that may write the
+// catalog (`canAssign`); a model with no picture at all has nothing to assign from and keeps only its product link.
+export function ProductGaps({ gaps, stores, work, busy, canAssign, imageRead, onFill, onAssign }: {
   gaps: Pick<PublishGaps, 'products' | 'images'>
   stores: readonly GapStore[]
-  work: Pick<GapWork, 'fieldRefusals' | 'productOpened'>
+  work: Pick<GapWork, 'fieldRefusals' | 'imageRefusals' | 'productOpened'>
   busy: boolean
+  canAssign: boolean
+  // The model whose pictures are being read for "Görsel Ata", and why the read failed.
+  imageRead: { key: string; error?: string } | null
   onFill: (gap: ProductFieldGap) => void
+  onAssign: (gap: VariantImageGap) => void
 }) {
   const formOnly = useLacksElevatedRole()
   const filled = (gap: ProductFieldGap) => formOnly ? [] : gap.models.filter(model => model.here)
   const here = gaps.products.filter(gap => filled(gap).length > 0)
   const all = here.length > 0 && here.every(gap => filled(gap).length === gap.models.length) && here.length === gaps.products.length
+  const assignable = canAssign ? gaps.images.filter(gap => !gap.noPicture) : []
+  const imagesHint = !assignable.length ? opensInTab : assignable.length === gaps.images.length ? 'Görsel Ata ile burada atanır' : 'Görsel Ata ile burada atanır; görseli olmayan ürün yeni sekmede açılır'
   return <>
     {gaps.products.length > 0 && <GapSection title="Boş Ürün Bilgileri" total={gaps.products.length} hint={all ? 'Burada doldurulur' : here.length ? 'Doldur ile burada doldurulur; ötekiler için ürün yeni sekmede açılır' : opensInTab}>
       {gaps.products.map(gap => <ProductFieldRow key={gap.key} gap={gap} here={filled(gap)} stores={stores} refusals={work.fieldRefusals} busy={busy} onFill={onFill} onOpened={work.productOpened} />)}
     </GapSection>}
-    {gaps.images.length > 0 && <GapSection title="Varyant Görselleri" total={gaps.images.length} hint={opensInTab}>
-      {gaps.images.map(gap => <div key={gap.key} className="pg-row pg-product" role="group" aria-label={gap.model.code}>
-        <div className="pg-name"><strong>{gap.model.code}</strong><small>{imageGapText(gap)}</small></div>
-        <OpenProduct model={gap.model} field={gap.noPicture ? 'images' : 'variantImages'} onOpened={work.productOpened} button />
-      </div>)}
+    {gaps.images.length > 0 && <GapSection title="Varyant Görselleri" total={gaps.images.length} hint={imagesHint}>
+      {gaps.images.map(gap => <ImageRow key={gap.key} gap={gap} assign={assignable.includes(gap)} read={imageRead?.key === gap.key ? imageRead : null} refusals={work.imageRefusals.get(gap.key) ?? []}
+        busy={busy || Boolean(imageRead && !imageRead.error)} onAssign={onAssign} onOpened={work.productOpened} />)}
     </GapSection>}
   </>
 }
@@ -72,6 +78,28 @@ function ProductFieldRow({ gap, here, stores, refusals, busy, onFill, onOpened }
         </div>}
     {here.length > 0 && <button type="button" className="pg-button" aria-label={`${gap.label}: ${count(here.length)} modelde doldur`} aria-haspopup="dialog" disabled={busy} onClick={() => onFill({ ...gap, models: here })}>Doldur</button>}
     {refused.map(({ model, reason }) => <GapNote key={model.key} store={model.code} tone="error">{reason}</GapNote>)}
+  </div>
+}
+
+function ImageRow({ gap, assign, read, refusals, busy, onAssign, onOpened }: {
+  gap: VariantImageGap
+  assign: boolean
+  read: { key: string; error?: string } | null
+  refusals: ReadonlyArray<{ labels: string; message: string }>
+  busy: boolean
+  onAssign: (gap: VariantImageGap) => void
+  onOpened: (ids: readonly string[]) => void
+}) {
+  const reading = Boolean(read && !read.error)
+  return <div className={`pg-row pg-product pg-image${assign ? ' is-here' : ''}`} role="group" aria-label={gap.model.code}>
+    <div className="pg-name"><strong>{gap.model.code}</strong><small>{imageGapText(gap)}</small></div>
+    <div className="pg-actions">
+      <OpenProduct model={gap.model} field={gap.noPicture ? 'images' : 'variantImages'} onOpened={onOpened} button />
+      {assign && <button type="button" className="pg-button" aria-label={`${gap.model.code}: varyant görsellerini ata`} aria-haspopup="dialog" aria-busy={reading || undefined} disabled={busy}
+        onClick={() => onAssign(gap)}>Görsel Ata</button>}
+    </div>
+    {read?.error && <GapNote tone="error">{read.error}</GapNote>}
+    {refusals.map(({ labels, message }) => <GapNote key={message} store={labels} tone="error">{message}</GapNote>)}
   </div>
 }
 
