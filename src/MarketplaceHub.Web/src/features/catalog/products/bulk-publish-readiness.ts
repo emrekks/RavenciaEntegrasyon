@@ -19,6 +19,8 @@ import {
   type CategoryRequirement,
   type ConnectionCapability
 } from '../product-editor/publication-readiness'
+import { productRequiredGaps } from '../product-editor/product-required-gaps'
+import { withRequiredFields } from '../product-editor/publish-gap-issues'
 import type { Category, MarketplaceConnection, Product } from '../shared'
 import { bulkPublishChunks } from './bulk-publish-run'
 import { bulkPublishStatusBucket, productConnectionStatus } from './bulk-publish-status'
@@ -103,7 +105,7 @@ export async function checkProductReadiness(client: QueryClient, productId: stri
     } catch { requirementsFailed = true }
   }
   const draft = publicationReadinessDraftFromProduct(product, requirements)
-  const productChecks = publicationProductChecks(draft, { items: requirements, isLoading: false, isError: requirementsFailed, isSuccess: Boolean(categoryId) && !requirementsFailed })
+  const productChecks = withRequiredFields(publicationProductChecks(draft, { items: requirements, isLoading: false, isError: requirementsFailed, isSuccess: Boolean(categoryId) && !requirementsFailed }), productRequiredGaps(product))
   const selectedAttributes = publicationAttributeSelectionsFor(draft, requirements)
   for (const connection of connections) {
     const standing = await marketplaceStanding(client, listRecord, productId, connection)

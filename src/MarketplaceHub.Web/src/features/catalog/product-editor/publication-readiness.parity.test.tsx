@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// One saved record with gaps the editor's publish card lists: no description, no image, no Web Color mapping in its
+// One saved record with gaps the editor's publish card lists: no description, no warranty, no image, no Web Color mapping in its
 // category and no category mapping on the store.
 const fixture = vi.hoisted(() => {
   const variant = {
@@ -128,8 +128,9 @@ describe('publish readiness parity', () => {
     expect(bulkIssues).toEqual(editorIssues)
     // The gaps themselves, so a change on either side shows here too.
     expect(bulkIssues).toEqual([
-      'Temel Ürün Verileri. Eksik alanlar: açıklama.',
-      'Görsel Kalitesi. En az bir yüksek çözünürlüklü görsel ekleyin.',
+      'Açıklama. Açıklama boş.',
+      'Garanti Süresi. Garanti Süresi boş.',
+      'Ürün Görseli. En az bir yüksek çözünürlüklü görsel ekleyin.',
       'Varyant Görselleri. 1 varyanttan 1 tanesine görsel seçilmedi. Varyant tablosundan veya “Seçeneklere görsel ata” ile görsel atayın.',
       'Web Color. Web Color için kategori özelliği eşleştirilmemiş.',
       'Kategori eşlemesi. Elbise kategorisinin Trendyol Mağaza karşılığı seçilmemiş; kategoriyi eşleyin.'

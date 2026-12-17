@@ -100,6 +100,7 @@ export function PublishIssueBadge({ id, label, heading, rows, requiredCount, opt
   })
 
   const run = (row: PublishIssueRow) => {
+    if (row.leaves) { setOpen(false); row.onRun?.(); return }
     returnTo.current = { key: row.key, sawWindow: false }
     setReturnWatch(value => value + 1)
     row.onRun?.()

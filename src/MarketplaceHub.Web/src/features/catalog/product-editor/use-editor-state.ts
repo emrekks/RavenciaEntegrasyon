@@ -18,6 +18,7 @@ import { type ChannelPricingDraft } from './marketplace-channel-pricing'
 import { Product, VariantPlatformStatus } from '../shared'
 import { ProductUpdateRequest, MediaRemovalConfirmation, PendingProductMediaFile, VariantMediaModalState, VariantDraft, PendingVariantCodeChange } from './editor-types'
 import type { EditorProps } from './editor-types'
+import { GAP_FIELD_PARAM, gapFieldStep } from './editor-gap-target'
 import { initialWizardStep, type EditorWizardStep } from './editor-steps'
 
 export function useEditorState(c: EditorProps) {
@@ -58,7 +59,10 @@ export function useEditorState(c: EditorProps) {
   const initializedEditProductKey = useRef<string | null>(null)
   const initializedEditOptionsKey = useRef<string | null>(null)
   const initializedEditWebColorKey = useRef<string | null>(null)
-  const [wizardStep, setWizardStep] = useState<EditorWizardStep>(() => initialWizardStep(publishOnly, routeState?.wizardStep))
+  const [wizardStep, setWizardStep] = useState<EditorWizardStep>(() => {
+    const gapField = publishOnly ? null : new URLSearchParams(c.location.search).get(GAP_FIELD_PARAM)
+    return gapField ? gapFieldStep(gapField) : initialWizardStep(publishOnly, routeState?.wizardStep)
+  })
   const [platformUpdateDialogOpen, setPlatformUpdateDialogOpen] = useState(false)
   const [platformUpdateConnectionIds, setPlatformUpdateConnectionIds] = useState<string[]>([])
   // The fields picked in "Platformlarda Güncelle" stay as they were left, for every product and device (kept per tenant on

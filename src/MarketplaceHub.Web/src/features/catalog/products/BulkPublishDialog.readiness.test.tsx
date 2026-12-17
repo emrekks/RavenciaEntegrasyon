@@ -68,6 +68,7 @@ const api = vi.hoisted(() => {
       brandId: 'b1',
       categoryId: 'c1',
       status: 'ACTIVE',
+      warrantyMonths: 0,
       updatedAt: '2026-11-01T10:00:00Z',
       variants: [variant(`${id}-v`, sku)],
       primaryImageUrl: null,
@@ -208,7 +209,7 @@ describe('BulkPublishDialog readiness', () => {
     const link = card().querySelector<HTMLAnchorElement>('.publish-issue-tooltip a.publish-issue-chip')!
     expect(link.textContent).toBe('Elbise RYP006')
     expect(link.getAttribute('href')).toBe('/products/p6')
-    expect(link.getAttribute('aria-label')).toContain('Temel Ürün Verileri')
+    expect(link.getAttribute('aria-label')).toContain('Açıklama: Açıklama boş.')
     act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
     expect(card().querySelector('.publish-issue-tooltip.is-open')).toBeNull()
     act(() => cardButton().click())

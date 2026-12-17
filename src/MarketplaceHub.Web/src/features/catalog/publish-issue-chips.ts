@@ -1,8 +1,9 @@
 // One gap of a publish card: pressing it opens its fix (`onRun`: the category fields window, a category mapping, a new
 // check) or goes to the page that fixes it (`href`); a gap with neither is only information. `values`: the panel values a
 // value-mapping gap is about (the colours Web Color has no value for).
-// `tip`: what else its accessible name says besides the values (see attributeIssueTip).
-export type PublishIssueRow = { key: string; title: string; detail: string; href?: string; onRun?: () => void; values?: string[]; tip?: string[] }
+// `tip`: what else its accessible name says besides the values (see attributeIssueTip). `leaves`: its fix goes to another
+// place of the page, so the popover closes behind it.
+export type PublishIssueRow = { key: string; title: string; detail: string; href?: string; onRun?: () => void; leaves?: boolean; values?: string[]; tip?: string[] }
 
 // The badge's popover shows one chip per title: gaps with the same title (two values of one field) share it, their details
 // joined for the screen reader and their values listed together; a title already among the required gaps
