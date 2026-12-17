@@ -262,7 +262,7 @@ _Son doğrulama: 9 Aralık 2026._
 | Sipariş işleri (işleme alma, paket vb.) | Sahip, Yönetici, İşletme | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | "Etiket yazdırıldı" kaydı | Sahip, Yönetici, İşletme, Muhasebe | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Ürün, katalog, stok, eşleştirme, iade ve soru işleri | Sahip, Yönetici, İşletme | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
-| Toplu Değer Ata | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Toplu Değer Ata | Sahip, Yönetici. Tek kategori özelliğini modele yazma da (3.8) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Ürünler sayfasından tek pazaryerinde satışa açma, kapatma | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Hızlı Güncelle seçiminin kaydı (`/settings/platform-update`) | Sahip, Yönetici, İşletme | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Fatura kesme, iptal, pazaryerine iletme, link kaldırma | Sahip, Yönetici (sahip kararı, 6 Kas) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |

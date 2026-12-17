@@ -4,6 +4,7 @@ import { hubApi } from '../../../shared/api'
 import { cleanOptionValue, isColorOptionName, isVariantOptionName, isWebColorOptionName, normalizeVariantOptionName, variantOptionEntries, type Attribute, type MarketplaceConnection, type Product, type Variant } from '../shared'
 import {
   classifyPublicationAttributeIssues,
+  fixableValueMappings,
   type PublicationAttributeIssue,
   type PublicationAttributeIssues,
   type PublicationAttributeSelection,
@@ -14,6 +15,8 @@ import { publicationReadinessFailureDetail, readPublicationReadinessSource } fro
 import { matchingVariantOptionValues, normalizeVariantOptionValue, parseVariantOptionSignature } from '../variant-option-matching'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { savedAttributeText } from './editor-number'
+import { attributeGapField, type PublicationProductGap } from './publication-product-gaps'
+import { publishGapIssues, type PublishGapIssue } from './publish-gap-issues'
 
 // The publish step's readiness check, in one place: the editor's cards run it on the form, the product list's bulk
 // publish runs it on each selected record (publicationReadinessDraftFromProduct fills the same input the editor's form
@@ -130,7 +133,10 @@ export type PublicationReadinessDraft = {
 // The category requirements query as the editor sees it.
 export type PublicationRequirementsState = { items: CategoryRequirement[]; isLoading: boolean; isError: boolean; isSuccess: boolean }
 // `platforms`: the marketplaces the check is about (Web Color: Trendyol only); without it every marketplace reads it.
-export type PublicationProductCheck = { title: string; detail: string; ok: boolean; shopifyOk?: boolean; shopifyDetail?: string; platforms?: readonly string[] }
+// `gaps`: the same finding field by field, for the bulk window's "Eksikleri Gider" list, which groups gaps by their cause.
+export type PublicationProductCheck = {
+  title: string; detail: string; ok: boolean; shopifyOk?: boolean; shopifyDetail?: string; platforms?: readonly string[]; gaps?: PublicationProductGap[]
+}
 
 export function sortRequirements(requirements: CategoryRequirement[] | undefined) {
   return (requirements ?? []).slice().sort((a, b) => a.displayOrder - b.displayOrder)
@@ -169,61 +175,65 @@ export function publicationProductChecks(draft: PublicationReadinessDraft, requi
   const hasProductMedia = mediaCount > 0
   const hasVariantData = variantAttributeIds.length === 0 || variantRows.length > 0
   const rowHasRequirementValue = (row: ReadinessRow, requirement: CategoryRequirement) => Boolean(row.attributeValueIds[requirement.attributeId]) || Boolean(rowOptionValue(row, { name: requirement.attribute.name }).trim())
-  const categoryValidationIssues = !draft.categoryId
-    ? ['Kategori seçilmedi.']
-    : requirements.isLoading
-      ? ['Kategori özellikleri kontrol ediliyor.']
-      : requirements.isError
-        ? ['Kategori özellikleri alınamadı.']
-        : allRequirements.filter(requirement =>
-          !isOptionRequirement(requirement)
-          && requirement.isRequired
-          && !mappedRequirements.some(item =>
-          item.attributeId === requirement.attributeId)).map(requirement =>
-          `${requirement.attribute.name} kategori özelliği eşleştirilmemiş.`).concat(mappedRequirements.filter(requirement =>
-          !isOptionRequirement(requirement)
-          && requirement.isRequired
-          && requirement.attributeId !== webColorRequirement?.attributeId).flatMap(requirement =>
-          {
-          if (variantAttributeIds.includes(requirement.attributeId)) return variantRows.length && variantRows.every(row => rowHasRequirementValue(row, requirement)) ? [] : [`${requirement.attribute.name} tüm varyantlarda seçilmelidir.`]
-          return (attributeSelections[requirement.attributeId]?.length ?? 0) || Boolean((attributeTextValues[requirement.attributeId] ?? '').trim()) ? [] : [`${requirement.attribute.name} zorunludur.`]
-        }))
-  const optionValidationIssues = !draft.categoryId || !requirements.isSuccess ? [
-    ]
-      : allRequirements.filter(requirement =>
-      isOptionRequirement(requirement)
-      && !isWebColorOptionName(requirement.attribute.name)
-      && !mappedRequirements.some(item =>
-      item.attributeId === requirement.attributeId)).map(requirement =>
-      `${requirement.attribute.name} seçenek eşleştirmesi eksik.`).concat(optionRequirements.flatMap(requirement =>
-      {
+  const attributeGap = (requirement: CategoryRequirement, problem: PublicationProductGap['problem'], detail: string): PublicationProductGap =>
+    ({ field: attributeGapField(requirement.attributeId), label: requirement.attribute.name, problem, detail })
+  const isMapped = (requirement: CategoryRequirement) => mappedRequirements.some(item => item.attributeId === requirement.attributeId)
+  const requiredValueGap = (requirement: CategoryRequirement): PublicationProductGap[] => {
+    const name = requirement.attribute.name
+    if (variantAttributeIds.includes(requirement.attributeId))
+      return variantRows.length && variantRows.every(row => rowHasRequirementValue(row, requirement)) ? [] : [attributeGap(requirement, 'variants', `${name} tüm varyantlarda seçilmelidir.`)]
+    const filled = (attributeSelections[requirement.attributeId]?.length ?? 0) || Boolean((attributeTextValues[requirement.attributeId] ?? '').trim())
+    return filled ? [] : [attributeGap(requirement, 'empty', `${name} zorunludur.`)]
+  }
+  const optionGap = (requirement: CategoryRequirement): PublicationProductGap[] => {
+    const name = requirement.attribute.name
     const selected = attributeSelections[requirement.attributeId]?.length ?? 0
     const represented = variantRows.some(row => rowHasRequirementValue(row, requirement))
-    if (!selected && !represented) return [`${requirement.attribute.name} için seçenek değeri seçilmemiş.`]
-    if (variantAttributeIds.includes(requirement.attributeId) && (!variantRows.length || variantRows.some(row => !rowHasRequirementValue(row, requirement)))) return [`${requirement.attribute.name} seçenekleri varyant satırlarına aktarılmamış.`]
-    return []
-  }))
-  const webColorValidationIssues = !draft.categoryId || !requirements.isSuccess ? [] : !webColorRequirement
-    ? ['Web Color için kategori özelliği eşleştirilmemiş.']
+    if (!selected && !represented) return [attributeGap(requirement, 'empty', `${name} için seçenek değeri seçilmemiş.`)]
+    const incomplete = variantAttributeIds.includes(requirement.attributeId) && (!variantRows.length || variantRows.some(row => !rowHasRequirementValue(row, requirement)))
+    return incomplete ? [attributeGap(requirement, 'variants', `${name} seçenekleri varyant satırlarına aktarılmamış.`)] : []
+  }
+  const requiredFields = allRequirements.filter(requirement => !isOptionRequirement(requirement) && requirement.isRequired)
+  const categoryValidationIssues: PublicationProductGap[] = !draft.categoryId
+    ? [{ field: 'category', label: 'Kategori', problem: 'empty', detail: 'Kategori seçilmedi.', shopify: true }]
+    : requirements.isLoading
+      ? [{ field: 'category', label: 'Kategori Özellikleri', problem: 'unread', detail: 'Kategori özellikleri kontrol ediliyor.' }]
+      : requirements.isError
+        ? [{ field: 'category', label: 'Kategori Özellikleri', problem: 'unread', detail: 'Kategori özellikleri alınamadı.' }]
+        : [
+          ...requiredFields.filter(requirement => !isMapped(requirement)).map(requirement => attributeGap(requirement, 'setup', `${requirement.attribute.name} kategori özelliği eşleştirilmemiş.`)),
+          ...mappedRequirements.filter(requirement => !isOptionRequirement(requirement) && requirement.isRequired && requirement.attributeId !== webColorRequirement?.attributeId).flatMap(requiredValueGap)
+        ]
+  const optionValidationIssues: PublicationProductGap[] = !draft.categoryId || !requirements.isSuccess ? [] : [
+    ...allRequirements.filter(requirement => isOptionRequirement(requirement) && !isWebColorOptionName(requirement.attribute.name) && !isMapped(requirement))
+      .map(requirement => attributeGap(requirement, 'setup', `${requirement.attribute.name} seçenek eşleştirmesi eksik.`)),
+    ...optionRequirements.flatMap(optionGap)
+  ]
+  const webColorGap = (problem: PublicationProductGap['problem'], detail: string): PublicationProductGap => ({ field: 'webColor', label: 'Web Color', problem, detail })
+  const webColorValidationIssues: PublicationProductGap[] = !draft.categoryId || !requirements.isSuccess ? [] : !webColorRequirement
+    ? [webColorGap('setup', 'Web Color için kategori özelliği eşleştirilmemiş.')]
     : draft.webColorAutoEnabled
-      ? autoWebColorIssues(draft, colorOptionRequirement)
-      : !draft.manualWebColorValueId ? ['Manuel Web Color için katalog rengi seçin.'] : webColorRequirement.attribute.values.some(value => value.id === draft.manualWebColorValueId) ? [] : ['Manuel Web Color değeri geçerli değil.']
+      ? autoWebColorIssues(draft, colorOptionRequirement).map(detail => ({ ...webColorGap('variants', detail), ...(colorOptionRequirement ? { opens: attributeGapField(colorOptionRequirement.attributeId) } : {}) }))
+      : !draft.manualWebColorValueId ? [webColorGap('empty', 'Manuel Web Color için katalog rengi seçin.')]
+        : webColorRequirement.attribute.values.some(value => value.id === draft.manualWebColorValueId) ? [] : [webColorGap('empty', 'Manuel Web Color değeri geçerli değil.')]
   // Web Color is a Trendyol field (no other marketplace's API has it): its check is a check of its own that only the
   // Trendyol cards read, so it never blocks Hepsiburada, N11, Pazarama or PttAVM.
   const catalogValidationIssues = [...categoryValidationIssues, ...optionValidationIssues]
-  const catalogValidationDetail = catalogValidationIssues.length ? catalogValidationIssues.join(' ') : 'Kategori özellikleri ve seçenekler yayınlamaya hazır.'
-  const basicProductMissingParts = [
-    !draft.title.trim() && 'ürün adı',
-    !draft.description.trim() && 'açıklama',
-    !draft.brandId && 'marka',
-    !draft.modelCode.trim() && 'model kodu',
-    !hasBarcodeData && 'barkod'
-  ].filter((part): part is string => Boolean(part))
+  const catalogValidationDetail = catalogValidationIssues.length ? catalogValidationIssues.map(gap => gap.detail).join(' ') : 'Kategori özellikleri ve seçenekler yayınlamaya hazır.'
+  const basicGap = (field: string, label: string, shopify = false): PublicationProductGap => ({ field, label, problem: 'empty', detail: `${label} boş.`, shopify })
+  const basicProductGaps = [
+    !draft.title.trim() && basicGap('title', 'Ürün Adı', true),
+    !draft.description.trim() && basicGap('description', 'Açıklama', true),
+    !draft.brandId && basicGap('brandId', 'Marka'),
+    !draft.modelCode.trim() && basicGap('modelCode', 'Model Kodu'),
+    !hasBarcodeData && basicGap('barcode', 'Barkod')
+  ].filter((gap): gap is PublicationProductGap => Boolean(gap))
   return [
     {
       title: 'Temel Ürün Verileri',
-      detail: hasBasicProductData ? 'İsim, açıklama, marka, model ve barkod bilgileri eksiksiz.' : `Eksik alanlar: ${basicProductMissingParts.join(', ')}.`,
+      detail: hasBasicProductData ? 'İsim, açıklama, marka, model ve barkod bilgileri eksiksiz.' : `Eksik alanlar: ${basicProductGaps.map(gap => gap.label.toLocaleLowerCase('tr-TR')).join(', ')}.`,
       ok: hasBasicProductData,
+      gaps: basicProductGaps,
       shopifyOk: Boolean(draft.title.trim() && draft.description.trim()),
       shopifyDetail: 'Shopify ürünü için ad ve açıklama gereklidir.'
     },
@@ -231,6 +241,7 @@ export function publicationProductChecks(draft: PublicationReadinessDraft, requi
       title: 'Görsel Kalitesi',
       detail: hasProductMedia ? `${mediaCount} adet ürün görseli eklendi.${mediaCount > 8 ? ' Trendyol için sıralamadaki ilk 8 görsel kullanılır.' : ''}` : 'En az bir yüksek çözünürlüklü görsel ekleyin.',
       ok: hasProductMedia,
+      gaps: [{ field: 'images', label: 'Ürün Görseli', problem: 'empty', detail: 'Ürün görseli yok.', shopify: true }],
       shopifyOk: hasProductMedia,
       shopifyDetail: 'Shopify yayını için en az bir geçerli HTTPS görseli gerekir.'
     },
@@ -238,6 +249,7 @@ export function publicationProductChecks(draft: PublicationReadinessDraft, requi
       title: 'Varyant Bilgileri',
       detail: hasVariantData ? 'Varyant yapısı yayınlanmaya hazır.' : 'Seçilen seçenekler için varyant satırlarını oluşturun.',
       ok: hasVariantData,
+      gaps: [{ field: 'variants', label: 'Varyantlar', problem: 'variants', detail: 'Varyant satırları oluşturulmamış.', shopify: true }],
       shopifyOk: hasVariantData,
       shopifyDetail: 'Shopify yayını için en az bir stok kodlu varyant oluşturun.'
     },
@@ -245,6 +257,7 @@ export function publicationProductChecks(draft: PublicationReadinessDraft, requi
       title: 'Kategori ve Seçenekler',
       detail: catalogValidationDetail,
       ok: catalogValidationIssues.length === 0,
+      gaps: catalogValidationIssues,
       shopifyOk: Boolean(draft.categoryId),
       shopifyDetail: 'Shopify yayını için ürün kategorisi seçilmeli ve Eşleştirmeler › Kategori Eşleme › Shopify sekmesinde bir ürün türüyle eşlenmelidir.'
     },
@@ -254,13 +267,20 @@ export function publicationProductChecks(draft: PublicationReadinessDraft, requi
           title: 'Varyant Görselleri',
           detail: `${draft.variantRows.length} varyanttan ${draft.variantsWithoutMedia} tanesine görsel seçilmedi. Varyant tablosundan veya “Seçeneklere görsel ata” ile görsel atayın.`,
           ok: false,
+          gaps: [{ field: 'variantImages', label: 'Varyant Görselleri', problem: 'variants' as const, detail: 'Varyant görseli yok.' }],
           shopifyOk: true,
           shopifyDetail: 'Shopify yayını varyant görseli olmadan da yapılır.'
         }
       ] : [
         ]
     ),
-    { title: 'Web Color', detail: webColorValidationIssues.length ? webColorValidationIssues.join(' ') : 'Web Color yayınlamaya hazır.', ok: webColorValidationIssues.length === 0, platforms: ['TRENDYOL'] }
+    {
+      title: 'Web Color',
+      detail: webColorValidationIssues.length ? webColorValidationIssues.map(gap => gap.detail).join(' ') : 'Web Color yayınlamaya hazır.',
+      ok: webColorValidationIssues.length === 0,
+      gaps: webColorValidationIssues,
+      platforms: ['TRENDYOL']
+    }
   ]
 }
 
@@ -406,10 +426,10 @@ export async function loadPublicationAttributeIssues(
   )
   const mappedCategory = categoryReferences.items.find(item => item.externalId === categoryScope && item.isActive && item.isLeaf)
   if (categoryMapping.snapshotId !== categoryReferences.snapshotId || !mappedCategory) {
-    return { requiredIssues: [{ attribute: 'Kategori eşlemesi', detail: `${cardName} kategori eşlemesi güncel değil; kategori eşlemesini yenileyin.` }], optionalWarnings: [], categoryMapping: 'stale' }
+    return { requiredIssues: [{ attribute: 'Kategori eşlemesi', detail: `${cardName} kategori eşlemesi güncel değil; kategori eşlemesini yenileyin.` }], optionalWarnings: [], categoryMapping: 'stale', savedCategoryId: categoryScope }
   }
   // PttAVM has no attribute service and Shopify maps product types only (the type is the whole category mapping).
-  if (['PTTAVM', 'SHOPIFY'].includes(connection.platformCode.trim().toUpperCase())) return { requiredIssues: [], optionalWarnings: [], categoryScope }
+  if (['PTTAVM', 'SHOPIFY'].includes(connection.platformCode.trim().toUpperCase())) return { requiredIssues: [], optionalWarnings: [], categoryScope, categoryScopeName: mappedCategory.name }
 
   const [attributeReferences, attributeMappings, attributeDefaults] = await Promise.all([
     readPublicationReadinessSource(
@@ -446,7 +466,7 @@ export async function loadPublicationAttributeIssues(
         () => hubApi<Record<string,
         {
           snapshotId: string;
-          items: Array<{ externalId: string; isActive: boolean }>
+          items: Array<{ externalId: string; name?: string; isActive: boolean }>
         }>>(attributeValueBatchPath(
           `/reference-data/categories/${encodeURIComponent(categoryScope)}/attribute-values`,
           connectionId,
@@ -474,7 +494,13 @@ export async function loadPublicationAttributeIssues(
     platformName: cardName,
     valueReferencesByAttribute
   })
-  return { ...result, categoryScope }
+  const valueGapFields = [...new Set(fixableValueMappings(result).map(fix => fix.externalAttributeId))]
+  const missingValueLists = valueGapFields.filter(id => !valueListsByField[id])
+  const valueLists = Object.fromEntries(valueGapFields.flatMap(id => valueListsByField[id] ? [[id, valueListsByField[id].items]] : []))
+  return {
+    ...result, categoryScope, categoryScopeName: mappedCategory.name,
+    ...(missingValueLists.length ? { missingValueLists } : {}), ...(missingValueLists.length < valueGapFields.length ? { valueLists } : {})
+  }
 }
 
 // The card's product checks a marketplace needs (Shopify takes fewer; a check naming its marketplaces only those).
@@ -484,7 +510,7 @@ export function missingPublicationChecks(productChecks: PublicationProductCheck[
   return productChecks
     .filter(check => !check.platforms || check.platforms.includes(platform))
     .filter(check => !(isShopify ? check.shopifyOk ?? check.ok : check.ok))
-    .map(check => ({ ...check, detail: isShopify ? check.shopifyDetail ?? check.detail : check.detail }))
+    .map(check => isShopify ? { ...check, detail: check.shopifyDetail ?? check.detail, gaps: check.gaps?.filter(gap => gap.shopify) } : check)
 }
 
 // The Shopify write permissions the server wants verified before it queues a publish (CatalogService
@@ -512,22 +538,16 @@ export function shopifyCapabilityIssues(platformCode: string, capabilities: Conn
   ]
 }
 
-// What keeps a card from publishing, in the card's order: the product checks, the connection's own gaps (the editor's
-// Shopify permission checks), the mapping check's required gaps, or that the check itself failed.
+// What keeps a card from publishing, one gap per field (publish-gap-issues.ts), in the card's order: the product checks, the
+// connection's own gaps (the editor's Shopify permission checks), the mapping check's required gaps, or that the check itself
+// failed. `attribute` is the field's name, what a chip and a row of the bulk window read.
 export function publicationBlockingIssues(
-  missingChecks: Array<{ title: string; detail: string }>,
+  missingChecks: ReadonlyArray<Pick<PublicationProductCheck, 'title' | 'detail' | 'gaps'>>,
   connectionIssues: Array<{ attribute: string; detail: string }>,
   requiredMappingIssues: PublicationAttributeIssue[],
   mappingError: unknown,
   cardName: string
-): Array<{
-  attribute: string;
-  detail: string
-}> {
-  return [
-    ...missingChecks.map(check => ({ attribute: check.title, detail: check.detail })),
-    ...connectionIssues,
-    ...requiredMappingIssues,
-    ...(mappingError ? [{ attribute: `${cardName} özellik kontrolü`, detail: publicationReadinessFailureDetail(cardName, mappingError) }] : [])
-  ]
+): PublishGapIssue[] {
+  return publishGapIssues(missingChecks, connectionIssues, requiredMappingIssues,
+    mappingError ? [{ attribute: `${cardName} özellik kontrolü`, detail: publicationReadinessFailureDetail(cardName, mappingError) }] : [])
 }

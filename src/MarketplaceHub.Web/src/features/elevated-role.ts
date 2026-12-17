@@ -3,7 +3,7 @@ import type { Me } from '../shared/api'
 import { queryKeys } from '../shared/api/query-keys'
 
 // The owner and administrators: the roles RoleAuthorizationMiddleware.ElevatedRoles lets write Toplu Değer Ata
-// (products/{id}/bulk-field) and the account's Görünüm and Kargo Etiketi settings (PUT settings/appearance,
+// (products/bulk-field, products/bulk-attribute) and the account's Görünüm and Kargo Etiketi settings (PUT settings/appearance,
 // settings/shipping-label); every other role gets 403 there. Keep the list in step with the middleware.
 export const ELEVATED_ROLES = ['OWNER', 'ADMINISTRATOR'] as const
 
@@ -32,4 +32,16 @@ export function isReadOnlyRole(role: string | null | undefined) {
 
 export function useIsReadOnlyRole() {
   return isReadOnlyRole(useQueryClient().getQueryData<Me>(queryKeys.me())?.role)
+}
+
+// Category and value mappings are written by the owner, administrators and operations (the catalog routes' write gate,
+// ApiGate.Operations in CatalogEndpoints); accounting and read-only roles get 403 there and see the gaps without pickers.
+const MAPPING_ROLES: readonly string[] = ['OWNER', 'ADMINISTRATOR', 'OPERATIONS']
+
+export function canSaveMappings(role: string | null | undefined) {
+  return role == null || role === '' || MAPPING_ROLES.includes(role.toUpperCase())
+}
+
+export function useCanSaveMappings() {
+  return canSaveMappings(useQueryClient().getQueryData<Me>(queryKeys.me())?.role)
 }

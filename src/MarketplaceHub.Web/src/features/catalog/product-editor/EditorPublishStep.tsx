@@ -5,6 +5,7 @@ import { publishCardVariantLinks } from './publish-card-variants'
 import { PublishPlatformCardSkeletons, PublishPlatformCard } from './PublishPlatformCard'
 import type { EditorContext } from './editor-context'
 import { editorStep, PUBLISH_STEP, VARIANTS_STEP } from './editor-steps'
+import { usePublishGapFixes } from './use-publish-gap-fixes'
 
 export function EditorPublishStep({ editor }: { editor: EditorContext }) {
   // On a phone the publish bar also offers the way back to the previous step (Ürün Varyantları), by the step's name.
@@ -33,7 +34,9 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
     publicationAttributeSelections,
     updateChannel
   } = editor
+  const gapFixes = usePublishGapFixes(editor)
   return <>
+    {gapFixes.dialog}
     <section className="product-publish-step" aria-label={editProductId ? 'Ürün yayınlama ve güncelleme' : 'Ürün yayınlama'}>
       <div className="product-publish-layout">
         <div className="product-publish-main">
@@ -55,7 +58,7 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
               onDeselect={() => setSelectedChannelIds(current => current.filter(id => id !== card.connection.id))}
               onBlockedChange={gaps => setBlockedPublishCards(current => (current[card.connection.id] ?? 0) === gaps ? current : { ...current, [card.connection.id]: gaps })}
               onFeedback={setFeedback}
-              onEditProductData={publishOnly ? undefined : () => setWizardStep(1)}
+              fixGap={gapFixes.fixOf}
             />) : <div className="publish-connections-empty">
               <strong>Aktif Bağlantı Bulunamadı</strong>
               <p>Yayınlama için önce Entegrasyonlar sayfasından aktif bir bağlantı oluşturun.</p>

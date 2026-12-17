@@ -65,14 +65,14 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
               variantRows.length > 1 ? 'Yeni eklenen varyantların ilk liste fiyatı; mevcut varyantların fiyatı değişmez.' : undefined
             }>
               <RequiredLabel>Liste Fiyatı</RequiredLabel>
-              <input value={form.listPrice} aria-invalid={requiredFieldInvalid('listPrice')} onChange={event => updateField('listPrice', event.target.value)} type="text" inputMode="decimal" placeholder="0,00" />
+              <input data-gap-field="listPrice" value={form.listPrice} aria-invalid={requiredFieldInvalid('listPrice')} onChange={event => updateField('listPrice', event.target.value)} type="text" inputMode="decimal" placeholder="0,00" />
               <EditorFieldError message={requiredError('listPrice')} />
             </label>
             <label title={
               variantRows.length > 1 ? 'Yeni eklenen varyantların ilk satış fiyatı; mevcut varyantların fiyatı değişmez.' : undefined
             }>
               <RequiredLabel>Satış Fiyatı</RequiredLabel>
-              <input value={form.salePrice} aria-invalid={requiredFieldInvalid('salePrice')} onChange={event => updateField('salePrice', event.target.value)} type="text" inputMode="decimal" placeholder="0,00" />
+              <input data-gap-field="salePrice" value={form.salePrice} aria-invalid={requiredFieldInvalid('salePrice')} onChange={event => updateField('salePrice', event.target.value)} type="text" inputMode="decimal" placeholder="0,00" />
               <EditorFieldError message={requiredError('salePrice') ?? fieldErrors.prices} />
             </label>
             {/* Review 23 Nov (iii): a phone keyboard set to Turkish may show only a point; on a touch screen the comma rule is said here. */}

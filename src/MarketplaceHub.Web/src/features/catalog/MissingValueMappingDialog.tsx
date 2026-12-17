@@ -9,9 +9,9 @@ import { filterValueCandidates, rankValueCandidates } from './value-mapping-sugg
 import { mappingSaveErrorMessage, refreshMappingConflicts, saveAllMappings } from '../marketplace/mappings/mapping-refresh'
 import './missing-value-mapping-dialog.css'
 import { queryKeys } from '../../shared/api/query-keys'
+import { saveAttributeValueMapping } from './mapping-saves'
 
 type ValueList = ApiAnswer<'getReferenceDataCategoriesByCategoryIdAttributesByAttributeIdValues'>
-type ValueMapping = ApiAnswer<'getMappingsAttributeValues'>[number]
 
 // "Şimdi eşle": maps the panel values a publish card reports as unmapped without leaving the
 // product page. Each value gets the closest marketplace values as suggestions plus a search over
@@ -55,15 +55,7 @@ export function MissingValueMappingDialog({ connectionId, platformName, category
     })
     // Every chosen value is attempted; a refused one is reported by name and the rest are still saved. The version
     // is read right before each save, so a mapping changed meanwhile is updated from its current version.
-    const result = await saveAllMappings(targets, async target => {
-      const existing = (await hubApi<ValueMapping[]>(`/mappings/attribute-values?connectionId=${encodeURIComponent(connectionId)}&scopeExternalId=${encodeURIComponent(target.scope)}`))
-        .find(mapping => mapping.localId === target.fix.localValueId && mapping.externalId === target.externalId)
-      await hubApi(`/mappings/attribute-values/${target.fix.localValueId}`, {
-        method: 'PUT',
-        headers: existing ? { 'If-Match': `"v${existing.version}"` } : {},
-        body: JSON.stringify({ connectionId, snapshotId: target.snapshotId, scopeExternalId: target.scope, externalId: target.externalId, status: 'VERIFIED', updateTemplate: true })
-      })
-    })
+    const result = await saveAllMappings(targets, target => saveAttributeValueMapping({ connectionId, scope: target.scope, snapshotId: target.snapshotId, localValueId: target.fix.localValueId, externalId: target.externalId }))
     try {
       for (const scope of new Set(targets.map(target => target.scope))) await client.invalidateQueries({ queryKey: queryKeys.attributeValueMappings(connectionId, scope) })
       await client.invalidateQueries({ queryKey: queryKeys.publicationAttributeReadiness() })

@@ -244,7 +244,7 @@ public sealed partial class GuideBehaviourTests
         { "\"Etiket yazdırıldı\" kaydı", ["POST /api/v1/orders/1/label-printed"] },
         { "Ürün, katalog, stok, eşleştirme, iade ve soru işleri",
             ["POST /api/v1/products", "POST /api/v1/catalog/categories", "POST /api/v1/inventory/adjustments", "POST /api/v1/mappings/categories", "POST /api/v1/returns/1/decision", "POST /api/v1/questions/1/answer"] },
-        { "Toplu Değer Ata", ["POST /api/v1/products/bulk-field"] },
+        { "Toplu Değer Ata", ["POST /api/v1/products/bulk-field", "POST /api/v1/products/bulk-attribute"] },
         { "Ürünler sayfasından tek pazaryerinde satışa açma, kapatma", ["POST /api/v1/products/sale-status", "POST /api/v1/products/sale-status/preview"] },
         { "Hızlı Güncelle seçiminin kaydı (`/settings/platform-update`)", ["PUT /api/v1/settings/platform-update"] },
         { "Fatura kesme, iptal, pazaryerine iletme, link kaldırma",
@@ -281,6 +281,27 @@ public sealed partial class GuideBehaviourTests
                 $"{GuideDocument.PartOf("7.5")} section 7.5, row \"{row}\": the guide allows {string.Join(", ", stated.Order(StringComparer.Ordinal))}; "
                 + $"RoleAuthorizationMiddleware ({sample}) allows {string.Join(", ", allowed.Order(StringComparer.Ordinal))}. {UpdateGuide}");
         }
+    }
+
+    // 3.13 Eksikleri Gider ------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Section_3_13_says_how_long_the_gap_tab_waits_and_who_saves_its_mappings()
+    {
+        const string waitFile = "src/MarketplaceHub.Web/src/features/catalog/publication-readiness-wait.ts";
+        const string roleFile = "src/MarketplaceHub.Web/src/features/elevated-role.ts";
+        var wait = GuideDocument.Read(waitFile);
+        var stated = Regex.Match(GuideDocument.Unwrapped(GuideDocument.Section("3.13")), @"(?<poll>\d+) saniyede bir, en çok (?<limit>\d+) saniye", RegexOptions.CultureInvariant);
+        Assert.True(stated.Success, $"{GuideDocument.PartOf("3.13")} section 3.13 no longer says \"N saniyede bir, en çok M saniye\" (the sentence was reworded: update this test).");
+        Assert.Equal((Milliseconds(wait, "READINESS_WAIT_POLL_MS"), Milliseconds(wait, "READINESS_WAIT_LIMIT_MS")),
+            (int.Parse(stated.Groups["poll"].Value, CultureInfo.InvariantCulture) * 1000, int.Parse(stated.Groups["limit"].Value, CultureInfo.InvariantCulture) * 1000));
+
+        // The pickers are hidden from exactly the roles the mapping routes refuse.
+        var roles = Regex.Match(GuideDocument.Read(roleFile), @"MAPPING_ROLES[^=]*= \[(?<roles>[^\]]+)\]", RegexOptions.CultureInvariant).Groups["roles"].Value.Split(',').Select(role => role.Trim(' ', '\''));
+        Assert.Equal(RoleAuthorizationMiddleware.RolesFor("PUT", "/api/v1/mappings/categories/1")!.Order(StringComparer.Ordinal), roles.Order(StringComparer.Ordinal));
+
+        static int Milliseconds(string source, string name) =>
+            int.Parse(Regex.Match(source, name + @" = (?<value>[\d_]+)", RegexOptions.CultureInvariant).Groups["value"].Value.Replace("_", string.Empty, StringComparison.Ordinal), CultureInfo.InvariantCulture);
     }
 
     // 1.1 Menü ve sayfalar ------------------------------------------------------------------------------------------------

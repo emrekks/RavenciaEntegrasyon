@@ -2,7 +2,8 @@
 // the dock), rounded on top only, header and footer fixed with only the body scrolling, and a footer of equal 36 px buttons
 // (two side by side, a third on its own row above them, a lone one full width). Opens every window the fixtures can reach
 // (a press on each opener of each route of routes.mjs, windows only: popovers and menus are not windows) and measures it.
-//   node tests/visual/phone-sheets.mjs [--dist dist] [--only products,orders] [--sizes 402x874] [--json out.json] [--shots dir] [--list]
+//   node tests/visual/phone-sheets.mjs [--dist dist] [--only products,orders] [--sizes 402x874] [--json out.json] [--shots dir] [--list] [--no-scrolled]
+// Every route also runs phone-scrolled-layers.mjs (the layers over a scrolled page, bar shown and slid away); --no-scrolled leaves it out.
 // --shots writes one PNG per window kind (first of its kind); --list prints every window kind found (also without failures).
 import { resolve } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -11,6 +12,7 @@ import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { routes } from './routes.mjs'
+import { checkScrolledLayers } from './phone-scrolled-layers.mjs'
 
 const argv = process.argv.slice(2)
 const option = name => { const index = argv.indexOf(`--${name}`); return index >= 0 && argv[index + 1] && !argv[index + 1].startsWith('--') ? argv[index + 1] : null }
@@ -410,6 +412,7 @@ async function worker() {
       const { selector, openers } = await page.evaluate(findOpeners, { max: 1, unsafeSource: unsafe.source })
       let dirty = false
       let dockChecked = false
+      let windowOpener = null
       for (const opener of openers) {
         try {
           if (dirty) { await load(page, path); dirty = false }
@@ -422,6 +425,7 @@ async function worker() {
           if (!page.url().includes(path.split('?')[0])) { dirty = true; continue }
           await page.evaluate(() => Promise.race([new Promise(done => setTimeout(done, 900)), Promise.all(document.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().iterations) && (a.effect?.target?.closest?.('[aria-modal="true"], .rr-fopen, .qf-card, .commission-filter-wrap') ?? false)).map(a => a.finished.catch(() => undefined)))]))
           const windows = await page.evaluate(measureWindows, { phone })
+          if (windows.length && !windowOpener) windowOpener = { selector, index: opener.index }
           for (const [i, window_] of windows.entries()) {
             records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, ...window_ })
             for (const problem of window_.problems) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${window_.sig}: ${problem}`)
@@ -465,6 +469,7 @@ async function worker() {
           dirty = windows.length > 0 || filterSheets.length > 0 || (await page.evaluate(sel => document.querySelectorAll(sel).length, selector)) !== at.count
         } catch (error) { failures.push(`${name}@${width} "${opener.text || opener.kind}": ${String(error.message).split(/\r?\n/)[0]}`); dirty = true }
       }
+      if (phone && !flag('no-scrolled')) await checkScrolledLayers({ browser, context, page, load, path, name, width, windowOpener, records, failures })
     } catch (error) { failures.push(`${name}@${width}: ${String(error.message).split(/\r?\n/)[0]}`) }
     await context.close()
   }
@@ -540,6 +545,6 @@ if (flag('top')) {
   for (const record of records) if (record.top && !seenTop.has(record.sig)) { seenTop.add(record.sig); const t = record.top; console.log(`top ${record.size} ${record.sig.slice(0, 60)}: sheet top ${t.sheetTop}, bar bottom ${t.barBottom}, bar buttons end ${t.buttonsBottom}, overlap ${t.overlap}px, buttons ${t.buttons}, under the dim ${t.covered}, blurred ${t.blurred}`) }
 }
 console.log(`${records.length} windows measured, ${kinds.size} kinds`)
-for (const failure of failures.filter(line => flag('all') || !line.includes(' -> ') || line.includes('-> dock:')).slice(0, flag('all') ? 500 : 20)) console.log(`  ${failure}`)
+for (const failure of failures.filter(line => flag('all') || !line.includes(' -> ') || line.includes('-> dock:') || line.includes(' scrolled ')).slice(0, flag('all') ? 500 : 20)) console.log(`  ${failure}`)
 console.log(failures.length ? `Phone sheet failures: ${failures.length}` : 'phone sheets ok')
 process.exitCode = failures.length ? 1 : 0

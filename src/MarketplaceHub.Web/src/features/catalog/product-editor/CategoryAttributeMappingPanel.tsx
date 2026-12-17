@@ -176,7 +176,7 @@ export function CategoryAttributeMappingPanel({
           const typedValue = attributeTextValues[item.attributeId] ?? ''
           const hasValue = item.attribute.values.length > 0 ? selectedValues.length > 0 : typedValue.trim().length > 0
           const displayName = item.attribute.name
-          return <article className={`category-attribute-field ${item.isRequired ? 'required' : ''} ${hasValue ? 'has-selection' : ''} ${item.isRequired && !hasValue ? 'is-missing' : ''}`} key={item.attributeId}>
+          return <article className={`category-attribute-field ${item.isRequired ? 'required' : ''} ${hasValue ? 'has-selection' : ''} ${item.isRequired && !hasValue ? 'is-missing' : ''}`} data-attribute-id={item.attributeId} key={item.attributeId}>
             <div className="category-attribute-field-head">
               <div>
                 <strong>{displayName}{item.isRequired && <b className="required-marker" aria-hidden="true"> *</b>}</strong>

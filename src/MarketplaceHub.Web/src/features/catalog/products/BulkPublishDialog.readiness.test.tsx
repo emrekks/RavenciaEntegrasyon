@@ -68,6 +68,7 @@ const api = vi.hoisted(() => {
       brandId: 'b1',
       categoryId: 'c1',
       status: 'ACTIVE',
+      warrantyMonths: 0,
       updatedAt: '2026-11-01T10:00:00Z',
       variants: [variant(`${id}-v`, sku)],
       primaryImageUrl: null,
@@ -175,6 +176,8 @@ async function settle(rounds = 8) {
 }
 
 async function render(productIds: string[], connections = [connection]) {
+  // The cards and "Eksikleri Gider" are chunks of their own; here they are there at once.
+  await Promise.all([import('./BulkPublishPlatformCard'), import('./publish-gaps/PublishGapsTab')])
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   busyClient = client
   await act(async () => {
@@ -184,6 +187,15 @@ async function render(productIds: string[], connections = [connection]) {
 
 const card = () => document.querySelector('article.publish-platform-card')!
 const cardButton = () => card().querySelector<HTMLButtonElement>('.publish-platform-card-head')!
+// "Eksikleri Gider": a store's red pill opens it on that store.
+const pill = () => card().querySelector<HTMLButtonElement>('.publish-gap-pill')
+const tab = (name: string) => document.querySelector<HTMLButtonElement>(`[role="tab"][data-tab="${name}"]`)!
+const panel = () => document.querySelector('.publish-gaps')!
+async function pickCategory(path: string) {
+  await act(async () => { panel().querySelector<HTMLButtonElement>('.vp-trigger')!.click() })
+  await settle(2)
+  await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.vp-list [role="option"]')].find(option => option.textContent === path)!.click() })
+}
 const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === label)!
 
 describe('BulkPublishDialog readiness', () => {
@@ -203,21 +215,20 @@ describe('BulkPublishDialog readiness', () => {
   it('says how many records have gaps, lists them with a link and sends only the ready ones', async () => {
     await render(['p6', 'p7'])
     await settle()
-    expect(card().textContent).toContain('1/2 üründe zorunlu eksik')
+    expect(card().textContent).toContain('1/2 Üründe Zorunlu Eksik')
     expect(card().textContent).toContain('1 hazır · 1 eksik')
     expect(card().textContent).toContain('Yalnız hazır olanlar gönderilir')
-    // The gaps sit in the red badge's popover: pressing the badge pins it, Escape closes it.
-    const badge = card().querySelector<HTMLButtonElement>('.publish-issue-trigger')!
-    act(() => badge.click())
-    expect(card().querySelector('.publish-issue-tooltip.is-open')).not.toBeNull()
-    expect(badge.getAttribute('aria-expanded')).toBe('true')
-    // A chip per record: its title only, the gap in its accessible name.
-    const link = card().querySelector<HTMLAnchorElement>('.publish-issue-tooltip a.publish-issue-chip')!
-    expect(link.textContent).toBe('Elbise RYP006')
-    expect(link.getAttribute('href')).toBe('/products/p6')
-    expect(link.getAttribute('aria-label')).toContain('Temel Ürün Verileri')
-    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
-    expect(card().querySelector('.publish-issue-tooltip.is-open')).toBeNull()
+    // The red pill opens "Eksikleri Gider": the gap once, with the model it is about and its link in a new tab,
+    // on the field.
+    expect(pill()!.textContent).toBe('1/2 Üründe Zorunlu Eksik')
+    expect(tab('gaps').textContent).toBe('Eksikleri Gider1')
+    act(() => pill()!.click())
+    expect(panel().textContent).toContain('Açıklama')
+    expect(panel().textContent).toContain('1 modelde boş')
+    const link = panel().querySelector<HTMLAnchorElement>('a[href="/products/p6?alan=description"]')!
+    expect(link.target).toBe('_blank')
+    expect(link.getAttribute('aria-label')).toBe('RYP006: ürünü yeni sekmede aç')
+    act(() => tab('stores').click())
     act(() => cardButton().click())
     expect(document.body.textContent).toContain('yalnız hazır olanlar gönderilir')
     await act(async () => { button('Yayınla').click() })
@@ -228,7 +239,7 @@ describe('BulkPublishDialog readiness', () => {
   it('locks a store where every record has gaps', async () => {
     await render(['p6'])
     await settle()
-    expect(card().textContent).toContain('1/1 üründe zorunlu eksik')
+    expect(card().textContent).toContain('1/1 Üründe Zorunlu Eksik')
     expect(card().textContent).toContain('Zorunlu eksikler giderilmeden seçilemez')
     expect(cardButton().disabled).toBe(true)
   })
@@ -251,48 +262,46 @@ describe('BulkPublishDialog readiness', () => {
       await render(['p7'], [hepsiburada])
       await settle()
       api.listUnavailableReads = 2
-      await act(async () => { card().querySelector<HTMLButtonElement>('.publish-issue-trigger')!.click() })
-      await settle(2)
-      await act(async () => { document.querySelector<HTMLButtonElement>('.category-mapping-dialog .vp-trigger')!.click() })
-      await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.vp-list [role="option"]')].find(option => option.textContent === 'Giyim > Elbise')!.click() })
-      await act(async () => { button('Eşlemeyi Kaydet').click() })
+      act(() => pill()!.click())
+      await pickCategory('Giyim > Elbise')
+      await act(async () => { button('Kaydet ve Yeniden Kontrol Et').click() })
       await settle()
-      expect(card().querySelector('.publish-issue-required .publish-issue-chip')?.getAttribute('aria-label')).toContain('Hepsiburada kategori özellikleri alınıyor…')
-      expect(card().textContent).not.toContain('alınamadı')
+      expect(panel().textContent).toContain('Hepsiburada Kazak kategorisinin özellikleri alınıyor…')
+      expect(panel().textContent).not.toContain('alınamadı')
+      act(() => tab('stores').click())
       expect(cardButton().disabled).toBe(true)
       expect(api.attributeListReads).toBe(1)
       await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
       await settle()
       expect(api.attributeListReads).toBe(2)
-      expect(card().querySelector('.publish-issue-required .publish-issue-chip')?.getAttribute('aria-label')).toContain('kategori özellikleri alınıyor')
+      expect(cardButton().disabled).toBe(true)
       await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
       await settle()
       expect(api.attributeListReads).toBe(3)
-      expect(card().querySelector('.publish-issue-trigger')).toBeNull()
+      expect(pill()).toBeNull()
       expect(cardButton().disabled).toBe(false)
       await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
       expect(api.attributeListReads).toBe(3)
     } finally { vi.useRealTimers() }
   })
 
-  it('says the category is not mapped on Hepsiburada and maps it from the card', async () => {
+  it('lists the category that is not mapped on Hepsiburada and maps it in the window', async () => {
     const hepsiburada = testConnection({ id: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', externalStoreId: 'hb-1', status: 'ACTIVE', externalWritesEnabled: true })
     await render(['p7'], [hepsiburada])
     await settle()
-    expect(card().querySelector('.publish-issue-required .publish-issue-chip')?.getAttribute('aria-label')).toContain('Kazak kategorisinin Hepsiburada karşılığı seçilmemiş; kategoriyi eşleyin.')
     expect(card().textContent).not.toContain('alınamadı')
-    // One record and one fix: pressing the badge opens Kategori Eşle directly; the card has no fix rows of its own.
-    expect(card().querySelector('.publish-platform-fix-mappings')).toBeNull()
-    await act(async () => { card().querySelector<HTMLButtonElement>('.publish-issue-trigger')!.click() })
-    await settle(2)
-    expect(document.body.textContent).toContain('Kazak kategorisinin Hepsiburada karşılığını seçin')
-    await act(async () => { document.querySelector<HTMLButtonElement>('.category-mapping-dialog .vp-trigger')!.click() })
-    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.vp-list [role="option"]')].find(option => option.textContent === 'Giyim > Elbise')!.click() })
-    await act(async () => { button('Eşlemeyi Kaydet').click() })
+    act(() => pill()!.click())
+    expect(panel().querySelector('.pg-cat .pg-row:not(.pg-head)')?.textContent).toContain('Kazak')
+    // Nothing is chosen for the user.
+    expect(panel().querySelector('.vp-trigger')?.textContent).toBe('Kategori Seçin')
+    await pickCategory('Giyim > Elbise')
+    await act(async () => { button('Kaydet ve Yeniden Kontrol Et').click() })
     await settle()
     expect(api.categoryPuts).toEqual([{ path: '/mappings/categories/c1', body: { connectionId: 'hb', snapshotId: 's1', externalId: '411', status: 'VERIFIED' } }])
-    // The check runs again: the record is ready on Hepsiburada now.
-    expect(card().querySelector('.publish-issue-trigger')).toBeNull()
+    // The check runs again: nothing is left, and the record is ready on Hepsiburada now.
+    expect(panel().textContent).toContain('Hepsi hazır')
+    await act(async () => { button('Platformlara Dön').click() })
+    expect(pill()).toBeNull()
     expect(cardButton().disabled).toBe(false)
   })
 
@@ -301,9 +310,12 @@ describe('BulkPublishDialog readiness', () => {
     api.capabilities = ['PRODUCT_WRITE', 'INVENTORY_WRITE', 'PUBLICATION_READ']
     await render(['p7'], [shopify])
     await settle()
-    expect(card().textContent).toContain('1/1 üründe zorunlu eksik')
-    expect(card().querySelector('.publish-issue-required .publish-issue-chip')?.getAttribute('aria-label')).toContain('PUBLICATION_WRITE')
+    expect(card().textContent).toContain('1/1 Üründe Zorunlu Eksik')
     expect(cardButton().disabled).toBe(true)
+    act(() => pill()!.click())
+    expect(panel().textContent).toContain('Shopify API izinleri')
+    expect(panel().textContent).toContain('PUBLICATION_WRITE')
+    expect(panel().querySelector<HTMLAnchorElement>('a[href="/integrations"]')!.target).toBe('_blank')
   })
 
   it('lets a Shopify store with every write permission verified through, reading them once', async () => {
@@ -311,7 +323,7 @@ describe('BulkPublishDialog readiness', () => {
     api.capabilities = ['PRODUCT_WRITE', 'INVENTORY_WRITE', 'PUBLICATION_READ', 'PUBLICATION_WRITE']
     await render(['p7', 'p8'], [shopify])
     await settle()
-    expect(card().querySelector('.publish-issue-trigger')).toBeNull()
+    expect(pill()).toBeNull()
     expect(cardButton().disabled).toBe(false)
     expect(api.capabilityReads).toBe(1)
   })

@@ -26,7 +26,7 @@ export type PublicationMappingReference = {
 
 export type PublicationValueReferenceSet = {
   snapshotId: string
-  items: Array<{ externalId: string; isActive: boolean }>
+  items: Array<{ externalId: string; name?: string; isActive: boolean }>
   mappings: PublicationMappingReference[]
 }
 
@@ -52,7 +52,9 @@ export type PublicationAttributeIssue = {
   localValueId?: string;
   state?: 'unmapped' | 'stale' | 'no-value' | 'values' | 'custom';
   panelAttribute?: string;
-  fieldName?: string
+  fieldName?: string;
+  // A 'no-value' or 'custom' gap: the panel attribute whose value the product lacks (or typed), by id and name.
+  productAttribute?: { id: string; name: string }
 }
 
 export type PublicationAttributeIssues = {
@@ -62,6 +64,13 @@ export type PublicationAttributeIssues = {
   // The product's category has no current mapping on the store (none, or one to a category the store no longer lists):
   // the card offers "Kategori Eşle".
   categoryMapping?: 'missing' | 'stale'
+  // The mapped category's name on the store, and the saved category of a mapping that no longer counts.
+  categoryScopeName?: string
+  savedCategoryId?: string
+  // Fields with a value gap whose value list the panel does not hold yet (the reference read stores them field by field).
+  missingValueLists?: string[]
+  // The value lists it does hold of the fields with a value gap, by field: what tells one answer for two categories from two.
+  valueLists?: Record<string, PublicationValueReferenceSet['items']>
 }
 
 // Every distinct value mapping the card can offer to fix, required ones first.
@@ -144,7 +153,14 @@ export function classifyPublicationAttributeIssues(input: {
       mappedLocalIds.has(selected.attributeId) && (selected.values.length > 0 || selected.hasCustomValue)
     )
     if (!hasSelectedValue) {
-      addIssue(true, { attribute: remote.name, detail: `Zorunlu ${platformName} özelliği için ürün veya varyant değeri seçilmemiş ya da girilmemiş.`, externalAttributeId: remote.externalId, state: 'no-value' })
+      const source = input.selectedAttributes.find(selected => mappedLocalIds.has(selected.attributeId))
+      addIssue(true, {
+        attribute: remote.name,
+        detail: `Zorunlu ${platformName} özelliği için ürün veya varyant değeri seçilmemiş ya da girilmemiş.`,
+        externalAttributeId: remote.externalId,
+        state: 'no-value',
+        ...(source ? { productAttribute: { id: source.attributeId, name: source.name } } : {})
+      })
     }
   }
 
@@ -199,7 +215,13 @@ export function classifyPublicationAttributeIssues(input: {
     }
 
     if (selected.hasCustomValue && remote.allowsCustomValue !== true) {
-      addIssue(required, { attribute: selected.name, detail: `${platformName} bu özellik için serbest değeri kabul etmiyor.`, externalAttributeId: remote.externalId, state: 'custom' })
+      addIssue(required, {
+        attribute: selected.name,
+        detail: `${platformName} bu özellik için serbest değeri kabul etmiyor.`,
+        externalAttributeId: remote.externalId,
+        state: 'custom',
+        productAttribute: { id: selected.attributeId, name: selected.name }
+      })
     }
 
     if (isCustomPanelColorName(remote.name)) continue

@@ -1,0 +1,48 @@
+/* The bulk "Platformlarda Yayınla" window: one width for both tabs (four stores beside a category), the tabs under the title, the
+   selection's model codes on one line. "Eksikleri Gider" itself is styled in publish-gaps/publish-gaps.css. */
+@layer features {
+  .bulk-publish-window { width: min(1128px, 100%); }
+  /* Title and cross, then the selection's models on a line of their own, then the tabs. */
+  .bulk-publish-window > header { flex-wrap: wrap; row-gap: 0; }
+  .bulk-publish-window > header > h2 { flex: 1 1 0; min-width: 0; margin: 0; }
+  .bulk-publish-window > header > small { flex: 1 0 100%; overflow: hidden; width: 0; margin-top: 2px; color: var(--rv-color-muted); font-size: 13px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* The strip ends the header: its line is the header's own. The mark is under the word, not under the button's padding, so the first
+     tab stands under the title. */
+  .publish-window-tabs { display: flex; flex: 1 0 100%; margin: 4px 0 calc(-1 * var(--m-pad, 12px)) -16px; }
+  .publish-window-tabs > button { height: 40px; min-height: 0; color: var(--rv-color-muted); background: none; border: 0; border-radius: 0; box-shadow: none; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .publish-window-tabs > button > span { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 40px; }
+  .publish-window-tabs > button:is(:hover, [aria-selected="true"]) { color: var(--rv-color-ink); background: none; }
+  .publish-window-tabs > button[aria-selected="true"] > span::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 2px; background: var(--rv-color-primary); border-radius: 2px; }
+  .publish-window-tabs > button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -4px; border-radius: 7px; }
+  .publish-window-tabs b { min-width: 20px; padding: 0 6px; color: var(--rv-color-danger); background: color-mix(in srgb, var(--rv-color-danger) 14%, transparent); border-radius: 7px; font-size: 12px; font-weight: 600; line-height: 20px; text-align: center;
+    font-variant-numeric: tabular-nums; }
+
+  /* Both tabs' footer is the window's own: the text takes the room the buttons leave. */
+  .bulk-publish-foot > div { display: grid; flex: 1 1 0; gap: 2px; min-width: 0; }
+  .bulk-publish-foot > div > strong { font-size: 14px; }
+  .bulk-publish-foot > div > small { color: var(--rv-color-muted); font-size: 13px; }
+  .bulk-publish-foot > button { flex: none; box-sizing: border-box; height: 36px; min-height: 0; }
+
+  /* A store's "6/11 Üründe Zorunlu Eksik": the red status pill, pressed to open the gaps. Two lines where the card is narrow. */
+  .publish-gap-pill { display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; max-width: 100%; height: auto; min-height: 30px; padding: 4px 10px; color: var(--rv-color-danger);
+    background: color-mix(in srgb, var(--rv-color-danger) 16%, var(--rv-color-surface-raised)); border: 1px solid color-mix(in srgb, var(--rv-color-danger) 48%, var(--rv-color-border)); border-radius: 7px; box-shadow: none;
+    font-size: 12px; font-weight: 600; line-height: 1.25; text-align: left; cursor: pointer; }
+  .publish-gap-pill > i { flex: none; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
+  .publish-gap-pill > span { min-width: 0; white-space: normal; }
+  .publish-gap-pill > svg { flex: none; }
+  .publish-gap-pill:hover:not(:disabled) { background: color-mix(in srgb, var(--rv-color-danger) 24%, var(--rv-color-surface-raised)); }
+  .publish-gap-pill:disabled { cursor: not-allowed; opacity: .5; }
+  .publish-gap-pill:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
+
+  /* Narrow: the connection and the publication status each take the card's whole width, and the note, which says again what the text beside it says, goes. */
+  @media (max-width: 1024px) {
+    .bulk-publish-window .publish-platform-facts > :nth-child(n + 3) { grid-column: 1 / -1; }
+    .bulk-publish-foot > .publish-selection-warning { display: none; }
+  }
+  /* The window header's own 12 px row gap and 16 px foot (design-step2.css) are taken back here. */
+  @media (min-width: 761px) {
+    .bulk-publish-window > header > small { margin-top: -14px; }
+    .publish-window-tabs { margin: -8px 0 -16px -14px; }
+  }
+}

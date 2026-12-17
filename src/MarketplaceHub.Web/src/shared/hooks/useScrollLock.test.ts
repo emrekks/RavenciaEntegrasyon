@@ -54,3 +54,70 @@ describe('page scroll lock', () => {
     expect(document.body.style.overflow).toBe('')
   })
 })
+
+describe('the application scroll owner (<main>)', () => {
+  const mount = (css: string) => {
+    const style = document.createElement('style')
+    style.textContent = css
+    const shell = document.createElement('div')
+    shell.className = 'app-shell stitch-shell'
+    const main = document.createElement('main')
+    shell.append(main)
+    document.head.append(style); document.body.append(shell)
+    return { main, remove: () => { style.remove(); shell.remove() } }
+  }
+
+  it('is left alone while the document scrolls (a phone: main is overflow: visible), so the sticky top bar stays where it is', () => {
+    const { main, remove } = mount('.app-shell.stitch-shell > main { overflow: visible; }')
+    const first = lockPageScroll(true)
+    const second = lockPageScroll(true)
+    expect(main.style.overflow).toBe('')
+    expect(document.body.style.overflow).toBe('hidden')
+    first(); second()
+    expect(main.style.overflow).toBe('')
+    expect(document.body.style.overflow).toBe('')
+    remove()
+  })
+
+  it('is held still while it is the scroll container (tablet and desktop) and given back as it was', () => {
+    const { main, remove } = mount('.app-shell.stitch-shell > main { overflow: hidden; }')
+    const first = lockPageScroll(true)
+    const second = lockPageScroll(true)
+    expect(main.style.overflow).toBe('hidden')
+    first()
+    expect(main.style.overflow).toBe('hidden')
+    second()
+    expect(main.style.overflow).toBe('')
+    remove()
+  })
+
+  it('puts back its own inline overflow after the last lock', () => {
+    const { main, remove } = mount('.app-shell.stitch-shell > main { overflow: auto; }')
+    main.style.overflow = 'auto'
+    const release = lockPageScroll(true)
+    expect(main.style.overflow).toBe('hidden')
+    release()
+    expect(main.style.overflow).toBe('auto')
+    remove()
+  })
+
+  it('does not lock main for a lock that did not ask for it', () => {
+    const { main, remove } = mount('.app-shell.stitch-shell > main { overflow: hidden; }')
+    const release = lockPageScroll(false)
+    expect(main.style.overflow).toBe('')
+    release()
+    remove()
+  })
+
+  it('clears a main lock style nobody holds, and keeps one that is held', () => {
+    const { main, remove } = mount('.app-shell.stitch-shell > main { overflow: hidden; }')
+    const release = lockPageScroll(true)
+    releaseOrphanedScrollLock()
+    expect(main.style.overflow).toBe('hidden')
+    release()
+    main.style.overflow = 'hidden'
+    releaseOrphanedScrollLock()
+    expect(main.style.overflow).toBe('')
+    remove()
+  })
+})

@@ -1,0 +1,18 @@
+/* The missing product field window (MissingFieldDialog.tsx): one input or one per model, the searched value list
+   (ValueSelect.tsx). The rest is the shared window and field look (rr-). */
+@layer features {
+  .mf-form { display: grid; gap: 12px; margin: 0; }
+  .mf-form > .rr-seg { justify-self: start; }
+  .mf-models { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .mf-models > li { display: grid; grid-template-columns: minmax(96px, 160px) minmax(0, 1fr); align-items: center; gap: 4px 12px; }
+  .mf-models > li > span:first-child { overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+  .mf-models > li > em { grid-column: 2; color: var(--rv-color-danger); font-size: 12px; font-style: normal; }
+
+  .mf-pop > input { margin: 0 0 6px; }
+  .mf-list { display: grid; align-content: start; max-height: min(300px, 50dvh); overflow-y: auto; overscroll-behavior: contain; }
+  .mf-list > p { padding: 8px 10px; font-size: 13px; }
+  @media (max-width: 560px) {
+    .mf-models > li { grid-template-columns: minmax(0, 1fr); }
+    .mf-models > li > em { grid-column: 1; }
+  }
+}

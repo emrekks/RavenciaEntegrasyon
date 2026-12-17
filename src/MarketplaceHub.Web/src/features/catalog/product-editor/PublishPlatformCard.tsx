@@ -8,7 +8,11 @@ import { NoticeToast } from '../../../shared/components/NoticeToast'
 import { platformLogoClass, platformLogoSource } from '../../../shared/platform-logos'
 import { appendNotification, notificationError } from '../../../shared/notifications'
 import { connectionCapabilitiesQueryKey, loadConnectionCapabilities, shopifyCapabilityIssues, missingPublicationChecks, publicationBlockingIssues } from './publication-readiness'
-import { fixableValueMappings, type PublicationAttributeSelection } from '../publication-attribute-readiness'
+import type { PublicationProductCheck } from './publication-readiness'
+import { productGapHref } from './editor-gap-target'
+import { gapNeedText, type PublishGapIssue } from './publish-gap-issues'
+import type { PublishGapFix } from './use-publish-gap-fixes'
+import { fixableValueMappings, type PublicationAttributeIssue, type PublicationAttributeSelection } from '../publication-attribute-readiness'
 import { MissingValueMappingDialog } from '../MissingValueMappingDialog'
 import { CategoryMappingDialog } from '../CategoryMappingDialog'
 import { attributeListWaitedOutNote } from '../publication-readiness-wait'
@@ -66,9 +70,9 @@ export function PublishPlatformCardSkeletons() {
   </article>)}</>
 }
 
-export function PublishPlatformCard({ card, selected, settling: pageSettling = false, productId, familyProductIds, variantLinks, lookupKeys, categoryId, categoryName = '', productChecks, selectedAttributes, onSelect, onDeselect, onBlockedChange, onFeedback: emitFeedback, onEditProductData }: {
-  // A gap in the product's own data: back to the form (the publish popup has no form, its gap links to the product).
-  onEditProductData?: () => void
+export function PublishPlatformCard({ card, selected, settling: pageSettling = false, productId, familyProductIds, variantLinks, lookupKeys, categoryId, categoryName = '', productChecks, selectedAttributes, onSelect, onDeselect, onBlockedChange, onFeedback: emitFeedback, fixGap }: {
+  /** Where a gap of the product's own data is fixed (usePublishGapFixes); without it the gap links to its field on the product's page. */
+  fixGap?: (issue: PublishGapIssue, platformName: string) => PublishGapFix
   /** The card's required gaps once known (0 when none, or while it is still reading them), so Yayınla can say why it left the card out. */
   onBlockedChange?: (requiredGaps: number) => void
   familyProductIds?: string[] | null
@@ -83,7 +87,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   categoryId: string
   /** The panel category's name, for the "not mapped" gap and "Kategori Eşle". */
   categoryName?: string
-  productChecks: Array<{ title: string; detail: string; ok: boolean; shopifyOk?: boolean; shopifyDetail?: string }>
+  productChecks: PublicationProductCheck[]
   selectedAttributes: PublicationAttributeSelection[]
   onSelect: () => void
   onDeselect: () => void
@@ -295,43 +299,34 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   useEffect(() => {
     onBlockedChange?.(requiredGaps)
   }, [requiredGaps, onBlockedChange])
-  // Each gap chip of the badge's popover opens its own fix: the category, the category fields window on the gap's
-  // marketplace field (where the store has one), the value mappings, a new check, or the attribute mappings page; a
-  // product field gap is information (the form above fixes it). The
-  // optional warnings (attributes the store would get without a value) sit below the required gaps; with no required gap
-  // a yellow "N uyarı" badge stands beside the status.
-  // A mapping gap's chip says what is missing, from the publish check's own finding: the panel values with no
-  // marketplace value (which colours, sizes, materials) and, in its tooltip, a field with no mapping or an outdated one.
-  const issueInfo = (issue: { attribute: string; detail: string }): { values?: string[]; tip?: string[] } => {
-    const found = [...requiredMappingIssues, ...optionalMappingWarnings].find(item => item.attribute === issue.attribute && item.detail === issue.detail)
-    if (!found) return {}
-    const label = found.fix?.valueLabel
-    return { values: label ? [label] : undefined, tip: attributeIssueTip(found) }
+  // Each gap chip of the badge's popover is one field and opens its own fix: the category, the category fields window on the
+  // gap's marketplace field (where the store has one), the value mappings, a new check, or (a field of the product itself)
+  // what `fixGap` says: a small window that asks for the value, or the field in the form. The optional warnings (attributes
+  // the store would get without a value) sit below the required gaps; with no required gap a yellow "N uyarı" badge stands
+  // beside the status.
+  // A mapping gap's chip says what is missing, from the publish check's own finding: the panel values with no marketplace
+  // value (which colours, sizes, materials) and, in its accessible name, a field with no mapping or an outdated one.
+  const mappingFix = (issue: PublicationAttributeIssue): PublishGapFix => {
+    const { externalAttributeId } = issue
+    if (fieldsWindowPlatform && categoryId && externalAttributeId) return { onRun: () => setFieldsFix({ externalAttributeId, missing: { title: issue.attribute, detail: issue.detail } }) }
+    return issue.fix && readinessCategoryScope ? { onRun: () => setValueFixOpen(true) } : { href: '/mappings/categories' }
   }
-  const issueFix = (issue: { attribute: string; detail: string }): { href?: string; onRun?: () => void } => {
-    const mappingIssue = [...requiredMappingIssues, ...optionalMappingWarnings].find(item => item.attribute === issue.attribute && item.detail === issue.detail)
-    const productCheck = missingChecks.find(check => check.title === issue.attribute && check.detail === issue.detail)
+  const issueFix = (issue: PublishGapIssue): PublishGapFix => {
     if (issue.attribute === 'Kategori eşlemesi' && categoryMappingGap && categoryId) return { onRun: () => setCategoryFixOpen(true) }
     if (mappingCheckFailed && issue.attribute === `${card.name} özellik kontrolü`) return { onRun: () => { void mappingReadiness.refetch() } }
     if (/^Shopify API izin/.test(issue.attribute)) return { href: '/integrations' }
-    const missing = { title: issue.attribute, detail: issue.detail }
-    // A marketplace field's gap opens the category fields window on that field.
-    if (mappingIssue) {
-      if (fieldsWindowPlatform && categoryId && mappingIssue.externalAttributeId) { const externalAttributeId = mappingIssue.externalAttributeId; return { onRun: () => setFieldsFix({ externalAttributeId, missing }) } }
-      if (mappingIssue.fix && readinessCategoryScope) return { onRun: () => setValueFixOpen(true) }
-      return { href: '/mappings/categories' }
-    }
-    // Trendyol's Web Color (only Trendyol cards read it) opens the window on Web Color, the Renk ↔ Web Color card.
-    if (productCheck?.title === 'Web Color') {
-      if (fieldsWindowPlatform && categoryId && !categoryMappingGap) return { onRun: () => setFieldsFix({ fieldName: 'Web Color', missing }) }
-      return { href: '/mappings/categories' }
-    }
-    // The product's own data (name, images, variants, the category's attributes and options) is fixed in its form.
-    if (productCheck) return onEditProductData ? { onRun: onEditProductData } : productId ? { href: `/products/${productId}` } : {}
-    if (categoryMappingGap && categoryId) return { onRun: () => setCategoryFixOpen(true) }
-    return { href: '/mappings/categories' }
+    // Trendyol's Web Color without a mapping opens the window on Web Color, the Renk ↔ Web Color card.
+    if (issue.gap?.field === 'webColor' && issue.gap.problem === 'setup' && fieldsWindowPlatform && categoryId && !categoryMappingGap)
+      return { onRun: () => setFieldsFix({ fieldName: 'Web Color', missing: { title: issue.attribute, detail: issue.detail } }) }
+    if (issue.field) return fixGap?.(issue, platformName) ?? (productId ? { href: productGapHref(productId, issue.field) } : {})
+    if (issue.mappings.length) return mappingFix(issue.mappings[0])
+    return categoryMappingGap && categoryId ? { onRun: () => setCategoryFixOpen(true) } : { href: '/mappings/categories' }
   }
-  const optionalBadgeProps = { optionalCount: optionalMappingWarnings.length || undefined, optionalHeading: optionalMappingWarnings.length === 1 ? 'İsteğe bağlı özellik uyarısı' : `${optionalMappingWarnings.length} isteğe bağlı özellik uyarısı`, optionalRows: optionalMappingWarnings.map((issue, index) => ({ key: `${issue.attribute}-${index}`, title: issue.attribute, detail: issue.detail, ...issueInfo(issue), ...issueFix(issue) })) }
+  const mappingInfo = (issues: readonly PublicationAttributeIssue[]) => ({
+    values: [...new Set(issues.flatMap(issue => issue.fix?.valueLabel ?? []))],
+    tip: [...new Set(issues.flatMap(issue => attributeIssueTip(issue)))]
+  })
+  const optionalBadgeProps = { optionalCount: optionalMappingWarnings.length || undefined, optionalHeading: optionalMappingWarnings.length === 1 ? 'İsteğe bağlı özellik uyarısı' : `${optionalMappingWarnings.length} isteğe bağlı özellik uyarısı`, optionalRows: optionalMappingWarnings.map((issue, index) => ({ key: `${issue.attribute}-${index}`, title: issue.attribute, detail: issue.detail, ...mappingInfo([issue]), ...mappingFix(issue) })) }
   // Partly live: the Yayında step is a ring of the live share and the pill reads "21/42"; the popover's top line says what
   // the rest would meet if sent, read from the same publish check: "Kalan 21 varyant yayına hazır", or "Kalan 21
   // varyantta 2 eksik" above the gap chips.
@@ -340,7 +335,12 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   const partialBlocked = familyPartial && hasRequiredPublicationBlock
   const partialReady = familyPartial && partialRest > 0 && card.mode === 'PUBLISH' && !hasRequiredPublicationBlock && !mappingCheckPending && !shopifyCapabilityCheckPending && !jobRunning
   const lastJobId = (!hasRequiredPublicationBlock || partialBlocked) && productId ? publication.data?.lastJobId ?? null : null
-  const issueBadgeRows = blockedIssues.slice(0, 8).map(issue => ({ key: `${issue.attribute}:${issue.detail}`, title: issue.attribute, detail: issue.detail, ...issueInfo(issue), ...issueFix(issue) }))
+  const issueBadgeRows = blockedIssues.slice(0, 8).map(issue => {
+    const asked = issue.mappings.some(mapping => mapping.state === 'no-value')
+    const { values, tip } = mappingInfo(issue.mappings.filter(mapping => mapping.state !== 'no-value' || !issue.field))
+    const own = asked && issue.field ? [gapNeedText(issue, platformName)] : issue.gap && issue.mappings.length ? [issue.gap.detail] : []
+    return { key: issue.attribute, title: issue.attribute, detail: issue.detail, values, tip: [...own, ...tip], ...issueFix(issue) }
+  })
   const issueBadgeHeading = blockedIssues.length === 1 ? 'Yayın için 1 eksik var' : `Yayın için ${blockedIssues.length} eksik var`
   const issueBadgeMore = blockedIssues.length > 8 ? `Ve ${blockedIssues.length - 8} eksik daha.` : undefined
   // A product that is not saved yet has no platform record: it shows what keeps it from publishing, or that it is not out yet.

@@ -292,11 +292,14 @@ describe('publish gap chips open the category fields window', () => {
     await waitFor(() => chips('optional').length === 2)
     // No chip is a dead end: each is a button or a link.
     const all = [...chips('required'), ...chips('optional')]
-    expect(all.map(item => item.textContent)).toEqual(expect.arrayContaining(['Temel Ürün Verileri', 'Görsel Kalitesi']))
+    expect(all.map(item => item.textContent)).toEqual(expect.arrayContaining(['Açıklama', 'Garanti Süresi', 'Ürün Görseli']))
     expect(all.map(item => item.textContent)).not.toContain('Web Color')
     expect(all.filter(item => !item.matches('button, a[href]')).map(item => item.textContent)).toEqual([])
-    // The product's own data is fixed in its form: from the publish popup that is the product's page.
-    expect(chip('required', 'Temel Ürün Verileri').getAttribute('href')).toBe('/products/p1')
+    // A field only the form takes is fixed there: from the publish popup a new tab on that field of the product's page.
+    expect(chip('required', 'Açıklama').getAttribute('href')).toBe('/products/p1?alan=description')
+    expect(chip('required', 'Ürün Görseli').getAttribute('href')).toBe('/products/p1?alan=images')
+    // One the panel can ask for right here opens its window.
+    expect(chip('required', 'Garanti Süresi').matches('button')).toBe(true)
   })
 
   it('opens Web Color on Trendyol for the Web Color gap', async () => {

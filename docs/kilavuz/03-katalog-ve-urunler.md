@@ -406,6 +406,16 @@ Kurallar (`CatalogBulkEditService.cs` › `BulkSetFieldAsync`):
 - Taslak buradan satışa açılamaz. Garanti "0 = garanti yok" boş olarak saklanır. Satış Durumu'nu Satışa Açık yapmak,
   zorunlu alanı eksik kapalı kartı açmaz: kart adıyla bildirilir ve bırakılır (`CatalogBulkEditService.cs` › `ApplyBulkFieldAsync`).
 
+**Tek kategori özelliği (17 Ara 2026):** Materyal gibi bir kategori özelliği de bütün modele yazılır
+(`POST /products/bulk-attribute`, `ProductBulkAttributeService.cs` › `SetAsync`); yayın kartının eksik bilgi penceresi (3.13)
+bunu kullanır. Bir istekte tüm modellere tek değer ya da model başına ayrı değer gider; sınır (1–500 kayıt) ve yetki (Sahip,
+Yönetici) Toplu Değer Ata'nınkidir. Düzenleyicinin kaydıyla aynı satırları bırakır: modelin her renk kartının özelliği, model
+kaydı, "yerel değişiklik var" işareti; kartta başka hiçbir şey değişmez, **pazaryerine bir şey gönderilmez**. Değer o özelliğin
+kendi değeri olmalıdır; Renk, Beden ve diğer seçenekler varyantındır, reddedilir. Kategorisinde o özellik olmayan model, iki
+rengine ayrı değer verilen model ve arada başka kayıtla değişen model adı ve nedeniyle bırakılır, diğerleri yazılır. Zaten bu
+değerde olan karta dokunulmaz; bir renginde **başka** değer olan model de bırakılır ve nedeninde o değer yazar (yalnız boş alan
+dolar, dolu değer ürünün formundan değişir).
+
 ## 3.9 Kategoriler, özellikler, markalar, seçenekler (panel tarafı)
 
 _Son doğrulama: 9 Aralık 2026._
@@ -650,21 +660,62 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
 
 ## 3.13 Yayınlama ve güncelleme
 
-_Son doğrulama: 9 Aralık 2026._
+_Son doğrulama: 17 Aralık 2026._
 
 **Yayınla** (4. adım): mağaza kartları seçilir; düğme **Yayınla** (yeni kartta **Ürünü Oluştur**). Sıra: ürünü kaydeder →
 seçili mağazalara kanal fiyatı yazar → her renk kartı için yayın işi açar; zaten yayında ya da yayını sürmekte olan kart
 atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da sürüyor sayılır, yeniden gönderilmez;
   `publication-status.ts` › `isPublicationStatusPending`) (`product-publication-submit.ts` › `marketplacePublishLines`; `ProductEditorSaveService.cs` › `UpdateProductAsync`).
 
-- Hazırlık kontrolleri: Temel Ürün Verileri, Görsel Kalitesi, Varyant Bilgileri, Kategori ve Seçenekler, Varyant Görselleri,
-  Web Color (Trendyol). Zorunlu eksiği olan kart seçilemez (**Zorunlu Eksik**); "Kategori Eşle" ve "Şimdi eşle" (**Eksik
-  Değer Eşlemeleri**) buradan açılır. Başlık uzunluğu, barkod biçimi, KDV gibi kurallar yalnız sunucuda denetlenir ve
-  gönderimden sonra hata olarak döner.
+- Hazırlık kontrolleri: temel ürün verileri, kaydın istediği zorunlu alanlar (3.2: desi, garanti, teslimat süresi, stok kodu,
+  fiyatlar, KDV), görseller, varyantlar, kategori özellikleri ve seçenekler, varyant görselleri, Web Color (Trendyol); Shopify
+  yalnız ad, açıklama, görsel, varyant ve kategori ister. Zorunlu eksiği olan kart seçilemez (**Zorunlu Eksik**); "Kategori
+  Eşle" ve "Şimdi eşle" (**Eksik Değer Eşlemeleri**) buradan açılır. Başlık uzunluğu, barkod biçimi gibi kurallar yalnız
+  sunucuda denetlenir ve gönderimden sonra hata olarak döner.
+- **Eksikler alan adıyla yazılır** (17 Ara 2026): her eksik alan bir çiptir (Materyal, Desi, Marka); panelin ve mağazanın birlikte
+  istediği alan tek çiptir (`publish-gap-issues.ts` › `publishGapIssues`). Toplu yayın satırları da aynı adları kullanır.
+  Çipe basınca (`use-publish-gap-fixes.tsx` › `usePublishGapFixes`):
+  - Kategori özelliği, KDV Oranı, Desi, Garanti Süresi, Teslimat Süresi ve Marka için değeri soran küçük bir pencere açılır
+    (`MissingFieldDialog.tsx`); hiçbir değer önceden seçili gelmez. **Ürün düzenleyicide** seçim açık forma yazılır, formdaki
+    diğer değişiklikler kalır ve normal **Kaydet** kaydeder. Ürünler listesinden açılan **Platformlarda Yayınla** penceresinde
+    değer modelin bütün renklerine kaydedilir ve kart yeniden kontrol edilir.
+  - Yalnız formda doldurulan alan (ürün adı, açıklama, görseller, varyantlar, fiyat, kodlar, kategori) düzenleyicide kendi
+    adımındaki alana götürür; pencereden ürünü yeni sekmede o alanda açar (`/products/{id}?alan=…`, `editor-gap-target.ts` › `productGapHref`).
+  - İşletme rolü modelin tümüne yazamaz (3.8); pencerede bütün çipleri ürünün formuna gider.
 - Yayın kartı adımları: **Hazırlık → Gönderim → Onay → Yayında**. Pazaryeri onayı 7 gün yoklanır: ilk 1 saat 15 dk, ilk 6 saat
   30 dk, ilk 48 saat 2 saat, sonra 6 saatte bir. Süre dolarsa `PRODUCT_APPROVAL_DEADLINE_EXPIRED` ile elle kontrole düşer
   ve zile bildirim gelir (`ProductApprovalReconciliationPolicy.cs` › `PendingRecheckDelay`).
 - Toplu: Ürünler › **Platformlara Yayınla**; tek seferde en çok 1000 kart; eksik pazaryeri fiyatı genel fiyattan doldurulur.
+
+**Toplu yayında Eksikleri Gider** (sahip, 17 Ara 2026; `PublishGapsTab.tsx` › `PublishGapsTab`): birden çok kart seçilince açılan
+pencerenin ikinci sekmesi. Eksikler ürün ürün değil **nedenine göre** ve bütün mağazalar için tek listededir; sekmedeki ve
+mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.ts` › `collectPublishGaps`). Mağaza kartındaki kırmızı
+"N Üründe Zorunlu Eksik" sekmeyi o mağazaya süzülü açar.
+
+- **Kategori Eşlemeleri**: panel kategorisi başına bir satır, eksiği olan mağaza başına bir sütun. Mağazanın kategori listesi
+  seçici ilk açıldığında okunur; yalnız etkin, en alt düzey kategoriler yoluyla listelenir.
+- **Değer Eşlemeleri**: seçili ürünlerin kullandığı, o mağaza kategorisinde karşılığı olmayan panel değerleri. Seçim, Eksik Değer
+  Eşlemeleri penceresindeki gibi şablona da yazılır ve mağazanın öteki kategorilerini doldurur; bu yüzden aynı mağazanın birkaç
+  kategorisinde eksik olan değer (XL) **tek satırdır**, alt satırında kategorileri yazar ve bir kez sayılır. Yalnız ortak değerler
+  listelenir. Bir kategori başka bir pazaryeri değeri istiyorsa ya da eşlemesi eskimişse kendi satırında kalır (`value-rows.ts` ›
+  `mergeCategories`). Hiç eşlenmemiş alan **Alanı Eşle** ile Kategori Özellikleri penceresini bu pencerenin üstünde açar.
+- **Boş Ürün Bilgileri**: ürünün kendi eksiği; kaç model, kategori ve mağaza isterse istesin alan başına bir satır. **Doldur**,
+  yayın kartının çipindeki küçük pencereyi satırın bütün modelleriyle açar (`FieldFillWindow.tsx` › `FieldFillWindow`): **Hepsine Aynı
+  Değer** ya da **Modele Göre**. Kaydedince yalnız yazılan modellerin seçili kayıtları yeniden kontrol edilir; yazılamayan model
+  nedeniyle satırında kalır. Yalnız formda doldurulan alan (açıklama, fiyat, kodlar) **Ürünü Aç** ile o alanda, yeni sekmede açılır;
+  dönünce o ürün yeniden kontrol edilir. Doldur sahip ve yöneticinindir, Operasyon bütün satırlarda Ürünü Aç görür.
+- **Varyant Görselleri**: model başına bir satır, **Ürünü Aç** görsel alanında açar.
+- Eksikler yayın kartındaki çiplerle aynı adı taşır; mağazanın alan adı başkaysa alt satırda parantez içinde yazar.
+- **Bağlantı ve Kontrol**: Shopify izni gibi mağazanın kendi sorunu ve okunamayan kontroller.
+- Hiçbir şey ada göre eşlenmez ve önceden seçilmez; benzer değerler yalnız listenin başında durur.
+- **Kaydet ve Yeniden Kontrol Et** seçimleri sırayla kaydeder (önce kategoriler); reddedilen seçim nedeniyle satırında kalır,
+  ötekiler kaydedilir (`save-choices.ts` › `saveChoices`). Sonra yalnız dokunulan mağaza ve kategoriler yeniden kontrol edilir
+  (`bulk-publish-recheck.ts` › `recheckTargets`). Eşlenen kategorinin özellik listesi pazaryerinden istenir: 3 saniyede bir, en
+  çok 90 saniye beklenir (`publication-readiness-wait.ts` › `READINESS_WAIT_LIMIT_MS`) ve yeni değer eksikleri kendiliğinden eklenir.
+- Eşleme kaydı pazaryerine ürün, fiyat ya da stok **göndermez**; yalnız o kategorinin alan ve değer listelerini okuyan iş açılır
+  (`ReferenceDataService.cs` › `UpsertMappingAsync`; `ConnectionReferencePlan.cs` › `QueueForSavedCategoryMappingAsync`).
+- Eşlemeyi hesap sahibi, yönetici ve Operasyon kaydeder; öteki roller eksikleri seçicisiz görür (`elevated-role.ts` › `canSaveMappings`).
+- Kaydedilmemiş seçimler sekme değişince ve Doldur penceresi açılıp kaydedilince durur; pencere kapanırken sorulur.
 
 **Hızlı Güncelle ve Platformlarda Güncelle:**
 
