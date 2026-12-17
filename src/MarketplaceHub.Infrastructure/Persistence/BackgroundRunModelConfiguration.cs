@@ -1,3 +1,4 @@
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,6 +19,8 @@ internal static class BackgroundRunModelConfiguration
             entity.Property(x => x.ResultJson).HasColumnType("text");
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.TenantId, x.Status, x.CreatedAt });
+            // The items name their run with their tenant (a composite key): an item can never hang under another tenant's run.
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<BackgroundRunItem>(entity =>
@@ -29,12 +32,12 @@ internal static class BackgroundRunModelConfiguration
             entity.Property(x => x.Status).HasMaxLength(20); entity.Property(x => x.ErrorCode).HasMaxLength(100); entity.Property(x => x.Message).HasMaxLength(500);
             entity.Property(x => x.StockAdded).HasPrecision(18, 3);
             entity.Property(x => x.Version).IsConcurrencyToken();
-            entity.HasIndex(x => new { x.RunId, x.SubjectId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.RunId, x.SubjectId }).IsUnique();
             // One open item per subject: a return never sits in two running bulk decisions (the endpoint inserts with ON CONFLICT).
-            entity.HasIndex(x => new { x.TenantId, x.SubjectType, x.SubjectId }).IsUnique().HasFilter("\"Status\" IN ('QUEUED','RUNNING')").HasDatabaseName("ux_background_run_items_open_subject");
+            entity.HasIndex(x => new { x.TenantId, x.SubjectType, x.SubjectId }).IsUnique().HasFilter(BackgroundRunItemStatuses.OpenSqlFilter).HasDatabaseName(BackgroundRunItemStatuses.OpenSubjectIndex);
             entity.HasIndex(x => new { x.TenantId, x.Status });
             // No key to the jobs (JobId): the job retention removes old jobs on its own schedule.
-            entity.HasOne<BackgroundRun>().WithMany().HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<BackgroundRun>().WithMany().HasForeignKey(x => new { x.TenantId, x.RunId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
     }

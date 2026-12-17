@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261217175616_AddBackgroundRuns")]
+    [Migration("20261217182023_AddBackgroundRuns")]
     partial class AddBackgroundRuns
     {
         /// <inheritdoc />
@@ -497,6 +497,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("Attempt")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("CheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("CommandJson")
                         .IsRequired()
                         .HasColumnType("text");
@@ -560,10 +563,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("RunId", "SubjectId")
-                        .IsUnique();
-
                     b.HasIndex("TenantId", "Status");
+
+                    b.HasIndex("TenantId", "RunId", "SubjectId")
+                        .IsUnique();
 
                     b.HasIndex("TenantId", "SubjectType", "SubjectId")
                         .IsUnique()
@@ -9652,16 +9655,17 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("MarketplaceHub.Domain.BackgroundRunItem", b =>
                 {
-                    b.HasOne("MarketplaceHub.Domain.BackgroundRun", null)
-                        .WithMany()
-                        .HasForeignKey("RunId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("MarketplaceHub.Domain.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketplaceHub.Domain.BackgroundRun", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RunId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

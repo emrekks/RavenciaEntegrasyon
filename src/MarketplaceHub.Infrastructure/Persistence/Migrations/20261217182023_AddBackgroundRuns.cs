@@ -11,7 +11,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
         // Background runs (17 Dec 2026, bulk return decision in the background): two NEW, empty tables and their keys only. No
         // existing table, column, index or row is changed and no row is written. The foreign keys to iam.tenants take a short
         // SHARE ROW EXCLUSIVE lock on that table while the new tables are created (no scan: they are empty). The items have no
-        // key to the jobs (the job retention removes jobs on its own). Down drops both tables (the items first).
+        // key to the jobs (the job retention removes jobs on its own); they name their run with its tenant (TenantId, RunId). Down drops
+        // both tables (the items first).
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -35,6 +36,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_background_runs", x => x.Id);
+                    table.UniqueConstraint("AK_background_runs_TenantId_Id", x => new { x.TenantId, x.Id });
                     table.CheckConstraint("ck_background_runs_status", "\"Status\" IN ('RUNNING','COMPLETED')");
                     table.ForeignKey(
                         name: "FK_background_runs_tenants_TenantId",
@@ -67,6 +69,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     StockAdded = table.Column<decimal>(type: "numeric(18,3)", precision: 18, scale: 3, nullable: true),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     CompletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    CheckedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     Version = table.Column<long>(type: "bigint", nullable: false)
                 },
                 constraints: table =>
@@ -74,11 +77,11 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     table.PrimaryKey("PK_background_run_items", x => x.Id);
                     table.CheckConstraint("ck_background_run_items_status", "\"Status\" IN ('QUEUED','RUNNING','SUCCEEDED','FAILED','UNKNOWN')");
                     table.ForeignKey(
-                        name: "FK_background_run_items_background_runs_RunId",
-                        column: x => x.RunId,
+                        name: "FK_background_run_items_background_runs_TenantId_RunId",
+                        columns: x => new { x.TenantId, x.RunId },
                         principalSchema: "ops",
                         principalTable: "background_runs",
-                        principalColumn: "Id",
+                        principalColumns: new[] { "TenantId", "Id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_background_run_items_tenants_TenantId",
@@ -90,10 +93,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_background_run_items_RunId_SubjectId",
+                name: "IX_background_run_items_TenantId_RunId_SubjectId",
                 schema: "ops",
                 table: "background_run_items",
-                columns: new[] { "RunId", "SubjectId" },
+                columns: new[] { "TenantId", "RunId", "SubjectId" },
                 unique: true);
 
             migrationBuilder.CreateIndex(

@@ -25,6 +25,10 @@ public static class BackgroundRunItemStatuses
     public const string Unknown = "UNKNOWN";
     public static readonly IReadOnlyList<string> Open = [Queued, Running];
     public static bool IsOpen(string status) => status is Queued or Running;
+    // M2 (migration review): the one SQL text of "open" for the unique open-subject index and the endpoint's
+    // ON CONFLICT … WHERE; PostgreSQL matches the two by text, so they cannot drift (42P10).
+    public const string OpenSqlFilter = "\"Status\" IN ('" + Queued + "','" + Running + "')";
+    public const string OpenSubjectIndex = "ux_background_run_items_open_subject";
 }
 
 public static class BackgroundRunPolicy

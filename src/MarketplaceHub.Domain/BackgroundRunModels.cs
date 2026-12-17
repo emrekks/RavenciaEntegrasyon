@@ -44,5 +44,7 @@ public sealed class BackgroundRunItem : IConcurrencyVersioned
     public decimal? StockAdded { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
+    // When the sweep last read an UNKNOWN item's decisions again; the next read waits longer the older the item is (BackgroundRunSweep).
+    public DateTimeOffset? CheckedAt { get; set; }
     public long Version { get; set; } = 1;
 }
