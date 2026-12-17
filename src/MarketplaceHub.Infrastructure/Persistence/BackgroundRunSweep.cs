@@ -20,8 +20,8 @@ public static class BackgroundRunSweep
     {
         var now = timeProvider.GetUtcNow();
         var changed = await CloseOrphansAsync(db, now, cancellationToken);
-        var running = await db.BackgroundRuns.AsNoTracking().Where(x => x.Status == BackgroundRunStatuses.Running
-                && !db.BackgroundRunItems.Any(item => item.RunId == x.Id && (item.Status == BackgroundRunItemStatuses.Queued || item.Status == BackgroundRunItemStatuses.Running)))
+        var running = await db.Set<BackgroundRun>().AsNoTracking().Where(x => x.Status == BackgroundRunStatuses.Running
+                && !db.Set<BackgroundRunItem>().Any(item => item.RunId == x.Id && (item.Status == BackgroundRunItemStatuses.Queued || item.Status == BackgroundRunItemStatuses.Running)))
             .Select(x => new { x.TenantId, x.Id }).Take(MaximumPerPass).ToListAsync(cancellationToken);
         foreach (var run in running)
             if (await BackgroundRuns.TryCompleteAsync(db, run.TenantId, run.Id, now, cancellationToken)) changed++;
@@ -29,14 +29,14 @@ public static class BackgroundRunSweep
         changed += await RefreshUnknownAsync(db, now, cancellationToken);
         // Z11: finished runs go after BackgroundRunPolicy.Retention (their items with them); a running one never.
         var cutoff = now - BackgroundRunPolicy.Retention;
-        await db.BackgroundRuns.Where(x => x.Status == BackgroundRunStatuses.Completed && x.CompletedAt < cutoff)
+        await db.Set<BackgroundRun>().Where(x => x.Status == BackgroundRunStatuses.Completed && x.CompletedAt < cutoff)
             .OrderBy(x => x.CompletedAt).Take(MaximumPerPass).ExecuteDeleteAsync(cancellationToken);
         return changed;
     }
 
     private static async Task<int> CloseOrphansAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var orphans = await db.BackgroundRunItems
+        var orphans = await db.Set<BackgroundRunItem>()
             .Where(item => (item.Status == BackgroundRunItemStatuses.Queued || item.Status == BackgroundRunItemStatuses.Running)
                 && !db.IntegrationJobs.Any(job => job.TenantId == item.TenantId && job.Id == item.JobId
                     && (job.Status == JobStatus.Pending || job.Status == JobStatus.Leased || job.Status == JobStatus.RetryScheduled)))
@@ -80,7 +80,7 @@ public static class BackgroundRunSweep
     private static async Task<int> RefreshUnknownAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var since = now - RefreshUnknownFor;
-        var unknown = await db.BackgroundRunItems.Where(item => item.Status == BackgroundRunItemStatuses.Unknown && item.CompletedAt >= since)
+        var unknown = await db.Set<BackgroundRunItem>().Where(item => item.Status == BackgroundRunItemStatuses.Unknown && item.CompletedAt >= since)
             .OrderBy(item => item.CompletedAt).Take(MaximumPerPass).ToListAsync(cancellationToken);
         var runs = new HashSet<(Guid TenantId, Guid RunId)>();
         foreach (var item in unknown)
@@ -92,11 +92,11 @@ public static class BackgroundRunSweep
         }
         foreach (var (tenantId, runId) in runs)
         {
-            var run = await db.BackgroundRuns.SingleAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
+            var run = await db.Set<BackgroundRun>().SingleAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
             if (run.Status != BackgroundRunStatuses.Completed) continue;
             var key = BackgroundRunPolicy.NoticeKey(runId);
             var notice = await db.PanelNotifications.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ClientKey == key, cancellationToken);
-            var items = await db.BackgroundRunItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.RunId == runId).ToListAsync(cancellationToken);
+            var items = await db.Set<BackgroundRunItem>().AsNoTracking().Where(x => x.TenantId == tenantId && x.RunId == runId).ToListAsync(cancellationToken);
             // The tracked items carry the new outcome; the rest come as stored.
             var current = items.Select(stored => unknown.FirstOrDefault(x => x.Id == stored.Id) ?? stored).ToList();
             if (notice is not null) BackgroundRuns.WriteNotice(db, run, current, now, notice);

@@ -13,12 +13,12 @@ internal sealed class BackgroundRunService(AppDbContext db, TimeProvider timePro
     public async Task<IReadOnlyList<BackgroundRunView>> ActiveAsync(Guid tenantId, CancellationToken cancellationToken)
     {
         var finishedSince = timeProvider.GetUtcNow() - BackgroundRunPolicy.FinishedVisibleFor;
-        var runs = await db.BackgroundRuns.AsNoTracking()
+        var runs = await db.Set<BackgroundRun>().AsNoTracking()
             .Where(x => x.TenantId == tenantId && (x.Status == BackgroundRunStatuses.Running || x.CompletedAt >= finishedSince))
             .OrderByDescending(x => x.CreatedAt).Take(MaximumListed).ToListAsync(cancellationToken);
         if (runs.Count == 0) return [];
         var runIds = runs.Select(x => x.Id).ToArray();
-        var items = await db.BackgroundRunItems.AsNoTracking().Where(x => x.TenantId == tenantId && runIds.Contains(x.RunId))
+        var items = await db.Set<BackgroundRunItem>().AsNoTracking().Where(x => x.TenantId == tenantId && runIds.Contains(x.RunId))
             .Select(x => new { x.RunId, x.Status, x.PlatformCode }).ToListAsync(cancellationToken);
         var byRun = items.ToLookup(x => x.RunId);
         return [.. runs.Select(run =>
@@ -29,15 +29,15 @@ internal sealed class BackgroundRunService(AppDbContext db, TimeProvider timePro
     }
 
     public async Task<IReadOnlyList<Guid>> OpenSubjectsAsync(Guid tenantId, CancellationToken cancellationToken) =>
-        await db.BackgroundRunItems.AsNoTracking()
+        await db.Set<BackgroundRunItem>().AsNoTracking()
             .Where(x => x.TenantId == tenantId && (x.Status == BackgroundRunItemStatuses.Queued || x.Status == BackgroundRunItemStatuses.Running))
             .Select(x => x.SubjectId).Distinct().ToListAsync(cancellationToken);
 
     public async Task<BackgroundRunDetailView?> DetailAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken)
     {
-        var run = await db.BackgroundRuns.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
+        var run = await db.Set<BackgroundRun>().AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
         if (run is null) return null;
-        var items = await db.BackgroundRunItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.RunId == runId)
+        var items = await db.Set<BackgroundRunItem>().AsNoTracking().Where(x => x.TenantId == tenantId && x.RunId == runId)
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.Label).ToListAsync(cancellationToken);
         return new(View(run, items.Select(x => x.Status).ToList(), items.Select(x => x.PlatformCode)),
             [.. items.Select(x => new BackgroundRunItemView(x.Id, x.SubjectId, x.Label, x.PlatformCode, x.Status, x.Message, x.JobId, x.CompletedAt))]);

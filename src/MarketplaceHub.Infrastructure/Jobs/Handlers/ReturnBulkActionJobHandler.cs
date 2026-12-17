@@ -30,7 +30,7 @@ public sealed class ReturnBulkActionJobHandler(IServiceScopeFactory scopes, Time
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var item = await db.BackgroundRunItems.SingleOrDefaultAsync(x => x.TenantId == request.TenantId && x.Id == itemId, cancellationToken);
+            var item = await db.Set<BackgroundRunItem>().SingleOrDefaultAsync(x => x.TenantId == request.TenantId && x.Id == itemId, cancellationToken);
             if (item is null) return JobExecutionResult.SuccessWithNote("RETURN_BULK_ITEM_GONE", "Toplu iade kararının satırı artık yok (sıfırlama); pazaryerine bir şey gönderilmedi.");
             if (!BackgroundRunItemStatuses.IsOpen(item.Status)) return await CompleteAsync(request.TenantId, item.RunId, cancellationToken);
             var verdict = await BackgroundRuns.VerdictAsync(db, item, timeProvider.GetUtcNow(), cancellationToken);
@@ -43,7 +43,7 @@ public sealed class ReturnBulkActionJobHandler(IServiceScopeFactory scopes, Time
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var item = await db.BackgroundRunItems.SingleAsync(x => x.TenantId == request.TenantId && x.Id == itemId, cancellationToken);
+            var item = await db.Set<BackgroundRunItem>().SingleAsync(x => x.TenantId == request.TenantId && x.Id == itemId, cancellationToken);
             if (answer.Changed)
                 return await ApplyAsync(db, item, new(ReturnBulkStep.Failed, ReturnBulkActionPolicy.ChangedSinceReviewCode, ReturnBulkActionPolicy.ChangedSinceReviewMessage), null, cancellationToken);
             var verdict = await BackgroundRuns.VerdictAsync(db, item, timeProvider.GetUtcNow(), cancellationToken);
@@ -71,8 +71,8 @@ public sealed class ReturnBulkActionJobHandler(IServiceScopeFactory scopes, Time
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var item = await db.BackgroundRunItems.AsNoTracking().SingleAsync(x => x.TenantId == request.TenantId && x.Id == itemId, cancellationToken);
-            var actor = await db.BackgroundRuns.AsNoTracking().Where(x => x.TenantId == request.TenantId && x.Id == item.RunId).Select(x => x.ActorUserId).SingleAsync(cancellationToken);
+            var item = await db.Set<BackgroundRunItem>().AsNoTracking().SingleAsync(x => x.TenantId == request.TenantId && x.Id == itemId, cancellationToken);
+            var actor = await db.Set<BackgroundRun>().AsNoTracking().Where(x => x.TenantId == request.TenantId && x.Id == item.RunId).Select(x => x.ActorUserId).SingleAsync(cancellationToken);
             var snapshot = await BackgroundRuns.ReturnSnapshotAsync(db, request.TenantId, item.SubjectId, cancellationToken);
             if (snapshot != item.SnapshotJson) return new(null, Changed: true);
             var version = await db.ReturnClaims.AsNoTracking().Where(x => x.TenantId == request.TenantId && x.Id == item.SubjectId).Select(x => x.Version).SingleAsync(cancellationToken);

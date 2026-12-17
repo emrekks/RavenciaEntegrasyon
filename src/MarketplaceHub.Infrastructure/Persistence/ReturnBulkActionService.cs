@@ -33,7 +33,7 @@ internal sealed class ReturnBulkActionService(AppDbContext db, TimeProvider time
         var claimIds = items.Select(item => item.ClaimId).ToArray();
         var claims = await (from claim in db.ReturnClaims.AsNoTracking()
                             join connection in db.PlatformConnections.AsNoTracking() on new { claim.TenantId, Id = claim.ConnectionId } equals new { connection.TenantId, connection.Id }
-                            where claim.TenantId == tenantId && claimIds.Contains(claim.Id) && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
+                            where claim.TenantId == tenantId && claimIds.Contains(claim.Id) && (connection.Status == ConnectionStatus.Active || connection.Status == ConnectionStatus.Verified)
                             select new { claim.Id, claim.Version, claim.Status, claim.ConnectionId, claim.CustomerRequest, connection.PlatformCode })
             .ToDictionaryAsync(x => x.Id, cancellationToken);
         var openDecisions = await db.ReturnDecisions.AsNoTracking()
@@ -48,9 +48,6 @@ internal sealed class ReturnBulkActionService(AppDbContext db, TimeProvider time
             if (claim.Version != item.ExpectedVersion) { refused.Add(new(item.ClaimId, label, "CONCURRENCY_CONFLICT", "İade siz incelerken güncellendi; listeyi yenileyip yeniden seçin.")); continue; }
             if (claim.Status != ReturnClaimStatus.ActionRequired) { refused.Add(new(item.ClaimId, label, "RETURN_ACTION_NOT_ALLOWED", "İade artık karar beklemiyor.")); continue; }
             if (openDecisions.Contains(item.ClaimId)) { refused.Add(new(item.ClaimId, label, "RETURN_DECISION_IN_PROGRESS", "Bu iade için gönderilmiş bir karar sonuçlanmayı bekliyor.")); continue; }
-            var hepsiburada = string.Equals(claim.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
-            if (action == "APPROVE" && hepsiburada && item.Command.FinalizedWith?.Trim() is not ("Refund" or "Change"))
-            { refused.Add(new(item.ClaimId, label, "HEPSIBURADA_FINALIZED_WITH_REQUIRED", "Hepsiburada iadesi için Para İadesi ya da Değişim seçilmelidir.")); continue; }
             if (action == "APPROVE" && ReturnCustomerRequestPolicy.ApprovalBlocked(claim.PlatformCode, claim.CustomerRequest))
             { refused.Add(new(item.ClaimId, label, ReturnCustomerRequestPolicy.TrendyolExchangeApproveBlockedCode, ReturnCustomerRequestPolicy.TrendyolExchangeApproveBlockedMessage)); continue; }
             var snapshot = await BackgroundRuns.ReturnSnapshotAsync(db, tenantId, item.ClaimId, cancellationToken);
@@ -73,7 +70,7 @@ internal sealed class ReturnBulkActionService(AppDbContext db, TimeProvider time
         };
         var queued = new List<ReturnBulkQueued>();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        db.BackgroundRuns.Add(run);
+        db.Set<BackgroundRun>().Add(run);
         await db.SaveChangesAsync(cancellationToken);
         foreach (var entry in accepted)
         {
@@ -111,7 +108,7 @@ internal sealed class ReturnBulkActionService(AppDbContext db, TimeProvider time
         await db.SaveChangesAsync(cancellationToken);
         var jobsByItem = queued.ToDictionary(x => x.ItemId, x => x.JobId);
         foreach (var (itemId, jobId) in jobsByItem)
-            await db.BackgroundRunItems.Where(x => x.TenantId == tenantId && x.Id == itemId).ExecuteUpdateAsync(x => x.SetProperty(item => item.JobId, jobId), cancellationToken);
+            await db.Set<BackgroundRunItem>().Where(x => x.TenantId == tenantId && x.Id == itemId).ExecuteUpdateAsync(x => x.SetProperty(item => item.JobId, jobId), cancellationToken);
         if (run.Total != queued.Count)
         {
             run.Total = queued.Count;

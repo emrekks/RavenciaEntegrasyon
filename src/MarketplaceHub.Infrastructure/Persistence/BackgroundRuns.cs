@@ -79,10 +79,10 @@ internal static class BackgroundRuns
     public static async Task<bool> TryCompleteAsync(AppDbContext db, Guid tenantId, Guid runId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var run = (await db.BackgroundRuns.FromSqlInterpolated($"""SELECT * FROM ops.background_runs WHERE "TenantId" = {tenantId} AND "Id" = {runId} FOR UPDATE""")
+        var run = (await db.Set<BackgroundRun>().FromSqlInterpolated($"""SELECT * FROM ops.background_runs WHERE "TenantId" = {tenantId} AND "Id" = {runId} FOR UPDATE""")
             .ToListAsync(cancellationToken)).SingleOrDefault();
         if (run is null || run.Status != BackgroundRunStatuses.Running) return false;
-        var items = await db.BackgroundRunItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.RunId == runId).ToListAsync(cancellationToken);
+        var items = await db.Set<BackgroundRunItem>().AsNoTracking().Where(x => x.TenantId == tenantId && x.RunId == runId).ToListAsync(cancellationToken);
         if (items.Any(x => BackgroundRunItemStatuses.IsOpen(x.Status))) return false;
         run.Status = BackgroundRunStatuses.Completed;
         run.CompletedAt = now;

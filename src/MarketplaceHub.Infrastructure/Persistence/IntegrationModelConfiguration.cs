@@ -15,6 +15,7 @@ internal static class IntegrationModelConfiguration
         ConfigureInboxEffectsAndMarks(builder);
         ConfigureFullStockReconcile(builder);
         ConfigurePriceStockWrites(builder);
+        builder.ConfigureBackgroundRunModels();
     }
 
     // Jobs, their attempts, per-variant results, reconciliation catches and read summaries.
