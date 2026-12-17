@@ -51,6 +51,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ReturnQuarantineEntry> ReturnQuarantine => Set<ReturnQuarantineEntry>();
     public DbSet<PanelNotification> PanelNotifications => Set<PanelNotification>();
     public DbSet<PanelNotificationUserState> PanelNotificationUserStates => Set<PanelNotificationUserState>();
+    public DbSet<BackgroundRun> BackgroundRuns => Set<BackgroundRun>();
+    public DbSet<BackgroundRunItem> BackgroundRunItems => Set<BackgroundRunItem>();
     // ARC-016 (audit 6 Dec 2026): FeatureFlags is read and written by nothing (UnusedTablesTests). Its table still holds one
     // stale row, so a later release drops it; reconciliation_runs and reconciliation_differences went with DropUnusedReconciliationTables.
     public DbSet<FeatureFlag> FeatureFlags => Set<FeatureFlag>();
@@ -798,6 +800,34 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.ToTable("panel_notification_user_states", "ops"); entity.HasKey(x => new { x.NotificationId, x.UserId });
             entity.HasIndex(x => new { x.TenantId, x.UserId });
             entity.HasOne<PanelNotification>().WithMany().HasForeignKey(x => x.NotificationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<BackgroundRun>(entity =>
+        {
+            // A background run (a bulk return decision) and its items; the Çalışanlar tab reads a tenant's running ones.
+            entity.ToTable("background_runs", "ops", table => table.HasCheckConstraint("ck_background_runs_status", "\"Status\" IN ('RUNNING','COMPLETED')"));
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Kind).HasMaxLength(40); entity.Property(x => x.Title).HasMaxLength(200); entity.Property(x => x.Status).HasMaxLength(20);
+            entity.Property(x => x.ResultJson).HasColumnType("text");
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.TenantId, x.Status, x.CreatedAt });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<BackgroundRunItem>(entity =>
+        {
+            entity.ToTable("background_run_items", "ops", table => table.HasCheckConstraint("ck_background_run_items_status", "\"Status\" IN ('QUEUED','RUNNING','SUCCEEDED','FAILED','UNKNOWN')"));
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.SubjectType).HasMaxLength(40); entity.Property(x => x.Label).HasMaxLength(120); entity.Property(x => x.PlatformCode).HasMaxLength(40);
+            entity.Property(x => x.CommandJson).HasColumnType("text"); entity.Property(x => x.SnapshotJson).HasColumnType("text");
+            entity.Property(x => x.Status).HasMaxLength(20); entity.Property(x => x.ErrorCode).HasMaxLength(100); entity.Property(x => x.Message).HasMaxLength(500);
+            entity.Property(x => x.StockAdded).HasPrecision(18, 3);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.RunId, x.SubjectId }).IsUnique();
+            // One open item per subject: a return never sits in two running bulk decisions (the endpoint inserts with ON CONFLICT).
+            entity.HasIndex(x => new { x.TenantId, x.SubjectType, x.SubjectId }).IsUnique().HasFilter("\"Status\" IN ('QUEUED','RUNNING')").HasDatabaseName("ux_background_run_items_open_subject");
+            entity.HasIndex(x => new { x.TenantId, x.Status });
+            // No key to the jobs (JobId): the job retention removes old jobs on its own schedule.
+            entity.HasOne<BackgroundRun>().WithMany().HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<OrderQuarantineEntry>(entity =>
