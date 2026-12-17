@@ -29,3 +29,13 @@ export function groupByFamily<T extends FamilyKeyRecord>(records: readonly T[]):
   }
   return [...groups].map(([id, members]) => ({ id, members }))
 }
+
+// "5 model seçili: MZ057, MZ067": the selection's model codes in its order, each once; a record without a code goes by its title.
+export function modelCodesText(records: ReadonlyArray<FamilyKeyRecord & { title: string }>) {
+  const codes = [...new Map(records.map(record => [productFamilyKey(record), modelCodeOf(record)])).values()]
+  return codes.length ? `${codes.length.toLocaleString('tr-TR')} model seçili: ${codes.join(', ')}` : ''
+}
+
+export function modelCodeOf(record: FamilyKeyRecord & { title: string }) {
+  return record.modelCode?.trim() || record.variants.map(variant => variant.modelCode?.trim()).find(Boolean) || record.title
+}

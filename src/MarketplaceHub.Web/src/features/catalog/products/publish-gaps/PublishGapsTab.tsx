@@ -1,0 +1,88 @@
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { useUnsavedChangesGuard } from '../../../../shared/draft-edits'
+import { UiIcon } from '../../../../shared/components'
+import { useCanSaveMappings } from '../../../elevated-role'
+import type { MarketplaceConnection } from '../../shared'
+import { bulkPublishPlatformName } from '../bulk-publish-status'
+import type { BulkReadiness } from '../use-bulk-readiness'
+import { collectPublishGaps, filterPublishGaps, noGaps, productGapsHolding, productsFilter, readyRecords, type GapFilter } from './collect-gaps'
+import { CategoryGaps } from './CategoryGaps'
+import { ConnectionGaps } from './ConnectionGaps'
+import { GapChips } from './GapChips'
+import { GapFooter } from './GapFooter'
+import type { GapStore } from './GapParts'
+import { ProductGaps } from './ProductGaps'
+import { ValueGaps } from './ValueGaps'
+import { count } from './gap-texts'
+import type { FieldMappingGap, GapSummary } from './gap-types'
+import { useGapChoices } from './use-gap-choices'
+import './publish-gaps.css'
+
+const FieldGapWindow = lazy(() => import('./FieldGapWindow'))
+
+// "Eksikleri Gider" of the bulk publish window (owner, 17 Dec 2026): what keeps the selected products off the stores, listed by cause
+// for every store at once instead of product by product. Category and value mappings are chosen here and saved together; nothing is
+// chosen for the user. A field with no mapping opens the category fields window over this one; what a product lacks opens the product
+// in a tab of its own.
+// The window keeps it mounted behind Platformlar (`active` false draws nothing), so its choices stay and the tab's count is there.
+export default function PublishGapsTab({ active, readiness, connections, filter, onFilter, onSummary, onBack, onClose }: {
+  active: boolean
+  readiness: BulkReadiness
+  connections: readonly Pick<MarketplaceConnection, 'id' | 'platformCode' | 'displayName'>[]
+  filter: GapFilter
+  onFilter: (filter: GapFilter) => void
+  onSummary: (summary: GapSummary) => void
+  onBack: () => void
+  onClose: () => void
+}) {
+  const { byConnection, done } = readiness
+  const gaps = useMemo(() => done ? collectPublishGaps(byConnection, connections) : noGaps, [byConnection, connections, done])
+  const ready = useMemo(() => readyRecords(byConnection, gaps, connections), [byConnection, connections, gaps])
+  const stores = useMemo(() => gapStores(connections), [connections])
+  const work = useGapChoices(gaps, readiness)
+  const saving = Boolean(work.progress)
+  useUnsavedChangesGuard(work.count > 0)
+  useEffect(() => { onSummary({ total: gaps.total, unsaved: work.count, saving }) }, [gaps.total, onSummary, saving, work.count])
+  // A save or a check asked for here is running: the choices hold still.
+  const busy = saving || readiness.rechecking.size > 0
+  const canSave = useCanSaveMappings()
+  const [fieldGap, setFieldGap] = useState<FieldMappingGap | null>(null)
+  const view = useMemo(() => filterPublishGaps(gaps, filter), [filter, gaps])
+  const store = stores.find(item => item.id === filter)
+  const holding = store ? productGapsHolding(gaps, store.id) : null
+  const held = holding ? holding.products.length + holding.images.length : 0
+  const allReady = done && gaps.total === 0 && gaps.waiting.length === 0
+
+
+  if (!active) return null
+  return <>
+    <div className="product-publish-popup-body" role="tabpanel" id="bulk-publish-panel" aria-labelledby="bulk-publish-tab-gaps"><div className={`publish-gaps${allReady ? ' is-ready' : ''}`}>
+    {!done ? <p className="pg-waiting is-alone" role="status"><UiIcon name="loader" size={14} />Yayın hazırlığı kontrol ediliyor: {count(readiness.checked)} / {count(readiness.total)} ürün</p>
+      : allReady ? <div className="pg-ready" role="status"><UiIcon name="circleCheck" size={28} /><strong>Hepsi hazır</strong><p>Eksik kalmadı; mağazaları Platformlar sekmesinde seçip yayınlayın.</p></div>
+        : <>
+          <GapChips gaps={gaps} stores={stores} filter={filter} onFilter={onFilter} />
+          {view.categories.length > 0 && <CategoryGaps rows={view.categories} stores={stores} work={work} canSave={canSave} busy={busy} />}
+          {view.values.length + view.fields.length + view.waiting.length > 0 && <ValueGaps gaps={view} stores={stores} work={work} canSave={canSave} busy={busy} onMapField={setFieldGap} />}
+          <ProductGaps gaps={view} stores={stores} onOpened={work.productOpened} />
+          {view.connections.length + view.checks.length > 0 && <ConnectionGaps gaps={view} stores={stores} busy={busy} onRetryStore={id => void readiness.recheckStore(id)}
+            onRetryCheck={check => void work.recheckListed({ ...view, categories: [], values: [], fields: [], products: [], images: [], connections: [], checks: [check] })} />}
+          {store && view.total === 0 && !view.waiting.length && <p className="pg-also">{store.name} için yapılacak eşleme kalmadı{held > 0 ? '; ürünlerde şu eksikler var:' : '.'}</p>}
+          {store && held > 0 && (view.total > 0 || view.waiting.length > 0
+            ? <p className="pg-also">{store.name} ayrıca {count(held)} ürün bilgisi eksiğini bekliyor. <button type="button" onClick={() => onFilter(productsFilter)}>Ürün Bilgisini Göster</button></p>
+            : <ProductGaps gaps={holding!} stores={stores} onOpened={work.productOpened} />)}
+          {filter === productsFilter && view.total === 0 && <p className="pg-also">Ürün bilgisi eksiği kalmadı.</p>}
+        </>}
+    </div></div>
+    <GapFooter work={work} ready={ready} canSave={canSave} busy={busy} checking={!done} allReady={allReady} onRecheck={() => void work.recheckListed(view)} onBack={onBack} onClose={onClose} />
+    {fieldGap && <Suspense fallback={null}><FieldGapWindow gap={fieldGap} gaps={gaps} platformCode={stores.find(item => item.id === fieldGap.connectionId)?.platformCode ?? ''}
+      onClose={() => { setFieldGap(null); void readiness.recheckStore(fieldGap.connectionId) }} /></Suspense>}
+  </>
+}
+
+// A store goes by its platform's name, or by its own where two stores share a platform.
+function gapStores(connections: readonly Pick<MarketplaceConnection, 'id' | 'platformCode' | 'displayName'>[]): GapStore[] {
+  return connections.map(({ id, platformCode, displayName }) => {
+    const name = bulkPublishPlatformName(platformCode)
+    return { id, platformCode, name: connections.filter(other => other.platformCode === platformCode).length > 1 ? displayName || name : name }
+  })
+}
