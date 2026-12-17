@@ -59,8 +59,8 @@ export function useGapChoices(gaps: PublishGaps, readiness: Pick<BulkReadiness, 
 
   // After "Doldur": the selected records of the written models are read and checked again, on every store, and no other. A write reaches
   // every colour card of its model, so a colour that already had a value is read again too. The refused models keep their reasons.
-  const fieldFilled = useCallback(async (gap: ProductFieldGap, { saved: written, failures }: MissingFieldOutcome) => {
-    if (written.length || failures.length) setOutcome(filledText(gap.label, written.length, failures.length))
+  const fieldFilled = useCallback(async (gap: ProductFieldGap, { saved: written, failures, leftFilled }: MissingFieldOutcome) => {
+    if (written.length || failures.length) setOutcome(filledText(gap.label, Math.max(0, written.length - leftFilled), failures.length, Math.min(leftFilled, written.length)))
     setFieldRefusals(current => withAll(without(current, written.map(model => fieldModelKey(gap, model))), failures.map(({ model, message }) => [fieldModelKey(gap, model), message] as const)))
     if (!written.length) return
     const models = new Set(written.map(model => model.key))
