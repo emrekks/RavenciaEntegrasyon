@@ -10,10 +10,10 @@ import { count } from './gap-texts'
 import type { CategoryCell, CategoryGap, CategoryRow } from './gap-types'
 import type { GapWork } from './use-gap-choices'
 
-type CategoryList = { snapshotId: string; options: PickerOption[] }
+type CategoryChoices = { snapshotId: string; options: PickerOption[] }
 
 // The categories a product can be listed in (active leaves) by their path; the closed cell shows the category's own name.
-const toList = (answer: ApiAnswer<'getReferenceDataCategories'>): CategoryList => {
+const toList = (answer: ApiAnswer<'getReferenceDataCategories'>): CategoryChoices => {
   const leaves = answer.items.filter(item => item.isLeaf && item.isActive)
   return { snapshotId: answer.snapshotId, options: pickerOptions(leaves.map(item => ({ externalId: item.externalId, name: item.path?.trim() || item.name }))).map((option, index) => ({ ...option, short: leaves[index].name })) }
 }
@@ -68,7 +68,7 @@ export function CategoryGaps({ rows, stores, work, canSave, busy }: { rows: Cate
 const CategoryCellView = memo(function CategoryCellView({ cell, store, list, listState, choice, saved, canSave, busy, onOpen, onChoose }: {
   cell: CategoryCell
   store: GapStore
-  list: CategoryList | undefined
+  list: CategoryChoices | undefined
   listState: 'loading' | 'missing'
   choice: ReturnType<GapWork['choices']['get']>
   saved: boolean
@@ -89,6 +89,6 @@ const CategoryCellView = memo(function CategoryCellView({ cell, store, list, lis
 })
 
 // A mapping that no longer counts is named on top of the list, so the same category can be saved again; it is not chosen.
-function savedCategory(gap: CategoryGap, list: CategoryList | undefined) {
+function savedCategory(gap: CategoryGap, list: CategoryChoices | undefined) {
   return gap.savedCategoryId ? () => (list?.options ?? []).filter(option => option.value === gap.savedCategoryId) : undefined
 }

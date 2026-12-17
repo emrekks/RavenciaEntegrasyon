@@ -72,6 +72,11 @@
   .pg-ready > strong { font-size: 16px; font-weight: 600; }
   .pg-ready > p { margin: 0; color: var(--rv-color-muted); font-size: 13.5px; }
 
+  /* Tablets and phones give every button 44 px; the links beside them follow. */
+  @media (max-width: 1024px) {
+    a.pg-button { height: 44px; }
+    .pg-model { height: 36px; }
+  }
 
   /* The window keeps its height while rows leave the list and the chips change it, so nothing moves under the pointer. */
   @media (min-width: 761px) {
@@ -83,6 +88,8 @@
     .pg-cat > .pg-row { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; row-gap: 12px; padding-block: 14px; }
     .pg-cat > .pg-row > .pg-name { grid-column: 1 / -1; grid-template-columns: auto 1fr; gap: 8px; align-items: baseline; }
     .pg-cell { display: grid; gap: 5px; }
+    .pg-blocked { grid-template-columns: minmax(110px, 150px) minmax(0, 1fr); }
+    .pg-blocked > .pg-actions { grid-column: 2; }
     .pg-cell > .pg-store { display: inline-flex; color: var(--rv-color-muted); font-size: 12.5px; }
   }
   @container publish-gaps (max-width: 599px) {
@@ -98,7 +105,8 @@
     .pg-value > :is(.vp-trigger, .pg-settled, .pg-button) { grid-column: 2; }
     .pg-product { grid-template-columns: minmax(0, 1fr) auto; }
     .pg-product > .pg-models { grid-column: 1 / -1; }
-    .pg-actions > .pg-button { flex: 1 1 0; }
+    .pg-actions { flex-wrap: wrap; }
+    .pg-actions > .pg-button { flex: 1 1 auto; }
     .pg-waiting { align-items: flex-start; padding-inline: 12px; }
     .pg-waiting > svg { margin-top: 3px; }
   }

@@ -10,9 +10,9 @@ import { GapNote, GapSection, type GapStore } from './GapParts'
 import type { FieldMappingGap, PublishGaps, ValueGap } from './gap-types'
 import type { GapWork } from './use-gap-choices'
 
-type ValueList = { snapshotId: string; options: PickerOption[] }
+type ValueChoices = { snapshotId: string; options: PickerOption[] }
 type ValueListAnswer = ApiAnswer<'getReferenceDataCategoriesByCategoryIdAttributesByAttributeIdValues'>
-const toList = (answer: ValueListAnswer): ValueList => ({ snapshotId: answer.snapshotId, options: pickerOptions(answer.items.filter(item => item.isActive)) })
+const toList = (answer: ValueListAnswer): ValueChoices => ({ snapshotId: answer.snapshotId, options: pickerOptions(answer.items.filter(item => item.isActive)) })
 
 const groupKey = (gap: ValueGap) => `${gap.connectionId}:${gap.categoryScope}:${gap.externalAttributeId}`
 
@@ -76,7 +76,7 @@ type ValueRowProps = {
   gap: ValueGap
   first: boolean
   store: GapStore | undefined
-  list: ValueList | undefined
+  list: ValueChoices | undefined
   listState: 'loading' | 'missing'
   choice: ReturnType<GapWork['choices']['get']>
   saved: boolean
@@ -110,7 +110,7 @@ function ValueCell({ gap, store, list, listState, choice, saved, canSave, busy, 
 }
 
 // The closest values first, as "Eksik Değer Eşlemeleri" offers them; the user still picks.
-function likelyValues(label: string, list: ValueList | undefined) {
+function likelyValues(label: string, list: ValueChoices | undefined) {
   if (!list) return []
   const byId = new Map(list.options.map(option => [option.value, option]))
   return rankValueCandidates(label, list.options.map(option => ({ externalId: option.value, name: option.label }))).flatMap(item => byId.get(item.externalId) ?? [])
