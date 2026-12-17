@@ -48,7 +48,7 @@ describe('what the owner is asked', () => {
 describe('a store in the bulk window', () => {
   it('counts what changes, what is there already, what is not linked and the colour cards that come along', () => {
     const row = saleRow(pttStore, false)
-    expect(row).toMatchObject({ main: '2 model satışa açılacak', detail: '8 renk kartı · 48 varyant', facts: [['Zaten Satışta', 4], ['Bağlı Değil', 1]] })
+    expect(row).toMatchObject({ main: '2 model satışa açılacak', detail: '8 renk kartı, 48 varyant', facts: [['Zaten Satışta', 4], ['Bağlı Değil', 1]] })
     expect(row.note).toBe('Seçiminizde olmayan 5 renk kartı da birlikte açılacak: PttAVM bir modelin tüm renklerini birlikte açar ya da kapatır.')
     expect(saleRow(pazaramaStore, true)).toMatchObject({
       main: '7 model satışa kapatılacak', facts: [],

@@ -39,7 +39,7 @@ const sent = () => calls.filter(call => !call.path.endsWith('/preview'))
 describe('Pazaryerinde Satışa Aç / Kapat', () => {
   it('says per store what would change and sends nothing before its button', async () => {
     await open(false)
-    expect(rows()[0].textContent).toContain('2 model satışa açılacak · 8 renk kartı · 48 varyant')
+    expect(rows()[0].textContent).toContain('2 model satışa açılacak (8 renk kartı, 48 varyant)')
     expect(rows()[0].textContent).toContain('Zaten Satışta 4')
     expect(rows()[0].textContent).toContain('Bağlı Değil 1')
     expect(rows()[0].textContent).toContain('PttAVM bir modelin tüm renklerini birlikte açar ya da kapatır.')
@@ -132,6 +132,15 @@ describe('Pazaryerinde Satışa Aç/Kapat… from a row', () => {
     await waitFor(() => onQueued.mock.calls.length > 0)
     expect(sent().every(call => (call.body as { close: boolean }).close)).toBe(true)
     expect(onQueued.mock.calls[0][1]).toBe(true)
+  })
+
+  it('says why a model cannot be asked before a direction is picked', async () => {
+    const reason = 'Ürünün Trendyol barkodu panelde yok; Platformdan Ürün Çek ile eşleştirin.'
+    server.preview = salePreview({ ...pttStore, platformCode: 'TRENDYOL', displayName: 'Trendyol', open: { ...pttStore.open, models: 0, blockedModels: 1, blockedReason: reason }, close: { ...pttStore.close, models: 0, blockedModels: 1, blockedReason: reason }, withoutCodeVariants: 5 })
+    await openRow()
+    expect(rows()[0].textContent).toContain('Açılacak ya da kapatılacak model yok')
+    expect(rows()[0].textContent?.split(reason)).toHaveLength(2)
+    expect(rows()[0].textContent).not.toContain('bunlar gönderilmez')
   })
 
   it('offers no direction that would change nothing, and still picks none', async () => {

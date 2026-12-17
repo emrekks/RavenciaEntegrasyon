@@ -85,7 +85,7 @@ export function SaleStatusDialog({ productIds, close: asked, platformCode, onClo
           <label className="rr-sale-pick">
             <input type="checkbox" className="rr-cb" disabled={!enabled || sending} checked={enabled && ticked(store.connectionId)} onChange={() => toggle(store.connectionId)} />
             <RrLogo code={store.platformCode} />
-            <span className="rr-sale-store"><span className="rr-sale-name">{store.displayName}</span><span className="rr-sale-line">{row.main}{row.detail && ` · ${row.detail}`}</span></span>
+            <span className="rr-sale-store"><span className="rr-sale-name">{store.displayName}</span><span className="rr-sale-line">{row.main}{row.detail && ` (${row.detail})`}</span></span>
           </label>
           {row.facts.length > 0 && <div className="rr-sale-facts">{row.facts.map(([label, value]) => <span key={label}>{label} <span className="rr-sale-count">{value.toLocaleString('tr-TR')}</span></span>)}</div>}
           {row.note && <div className="rr-sale-note">{row.note}</div>}

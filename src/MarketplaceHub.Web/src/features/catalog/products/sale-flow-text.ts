@@ -69,7 +69,7 @@ export function saleRow(store: SaleStore, close: boolean): SaleRow {
     store.withoutCodeVariants && plan.models ? missingCodeNote(store) : '']
   return {
     main: !store.ready ? store.notReadyReason ?? 'Mağaza şu anda istek almıyor.' : plan.models ? `${count(plan.models)} model satışa ${verb}` : `Satışa ${verb} model yok`,
-    detail: store.ready && plan.models ? `${count(plan.cards + plan.extraCards)} renk kartı · ${count(plan.variants)} varyant` : '',
+    detail: store.ready && plan.models ? `${count(plan.cards + plan.extraCards)} renk kartı, ${count(plan.variants)} varyant` : '',
     facts: facts.filter(([, value]) => value > 0),
     note: store.ready ? notes.filter(Boolean).join(' ') || undefined : undefined
   }
@@ -111,6 +111,9 @@ export function saleRowUnchosen(store: SaleStore): SaleRow {
     : open || close ? [open ? `${count(open)} model açılabilir` : '', close ? `${count(close)} model kapatılabilir` : ''].filter(Boolean).join(', ')
       : 'Açılacak ya da kapatılacak model yok'
   const facts: Array<[string, number]> = [['Bağlı Değil', store.notLinkedModels]]
-  const note = store.ready && store.withoutCodeVariants && (open || close) ? missingCodeNote(store) : undefined
+  // Why a model cannot be asked (no barcode, not for sale in the panel), each reason once; then what goes without a code.
+  const blocked = [...new Set([store.open.blockedReason, store.close.blockedReason].filter((reason): reason is string => Boolean(reason)))]
+  const notes = [...blocked, store.withoutCodeVariants && (open || close) ? missingCodeNote(store) : ''].filter(Boolean)
+  const note = store.ready && notes.length ? notes.join(' ') : undefined
   return { main, detail: '', facts: facts.filter(([, value]) => value > 0), note }
 }
