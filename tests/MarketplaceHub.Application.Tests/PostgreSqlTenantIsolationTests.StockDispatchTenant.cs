@@ -65,8 +65,18 @@ public sealed partial class PostgreSqlTenantIsolationTests
             var key = $"order-stock-received:{Guid.NewGuid():N}";
             return new StockLedgerEntry
             {
-                Id = Guid.CreateVersion7(), TenantId = owner.Id, InventoryItemId = item.Id, MovementType = ProductActivityTypes.OrderReceived, QuantityDelta = -1m,
-                SourceType = OrderInventoryStockPolicy.OrderLineSourceType, SourceId = "line-1", SourceEventId = key, IdempotencyKey = key, OccurredAt = at, RecordedAt = at, CorrelationId = "order:test"
+                Id = Guid.CreateVersion7(),
+                TenantId = owner.Id,
+                InventoryItemId = item.Id,
+                MovementType = ProductActivityTypes.OrderReceived,
+                QuantityDelta = -1m,
+                SourceType = OrderInventoryStockPolicy.OrderLineSourceType,
+                SourceId = "line-1",
+                SourceEventId = key,
+                IdempotencyKey = key,
+                OccurredAt = at,
+                RecordedAt = at,
+                CorrelationId = "order:test"
             };
         }
         var own = Stock(tenant, "SOLD-OWN");
