@@ -297,13 +297,23 @@ public sealed record BulkProductDeleteCommand(IReadOnlyList<Guid> ProductIds);
 public sealed record ProductDeleteResult(int DeletedCount, int CancelledJobCount);
 public sealed record ProductDeletePreview(int PendingJobCount);
 // Toplu Değer Ata: one field (BulkProductFields) set to one value on every colour card and variant of the selected
-// models. Only that field is written; nothing is sent to a marketplace.
-public sealed record BulkProductFieldCommand(IReadOnlyList<Guid>? ProductIds, string? Field, string? Value);
+// models. Only that field is written; nothing is sent to a marketplace. Overwrite (default false): a field that holds a value
+// is left as it is and only the empty ones are filled (BulkProductFields.HasEmptyState); true writes over the held values.
+public sealed record BulkProductFieldCommand(IReadOnlyList<Guid>? ProductIds, string? Field, string? Value, bool Overwrite = false);
+// What a bulk field run would overwrite, for its confirmation (POST /products/bulk-field/preview; it changes nothing). Value is
+// optional: without a readable one every model holding a value counts as overwritten.
+public sealed record BulkProductFieldPreviewCommand(IReadOnlyList<Guid>? ProductIds, string? Field, string? Value);
+// Models: the models of the selection. EmptyModels: those that hold nothing in the field (a run fills them either way).
+// OverwriteModels: those holding a value other than the given one (a run with Overwrite writes over it; without it they are left).
+public sealed record BulkProductFieldPreview(int Models, int EmptyModels, int OverwriteModels);
 // Model: the model code (or the card's name when it has none) the line is about.
 public sealed record BulkProductFieldFailure(string Model, string Message);
 // Skipped: the closed cards Satış Durumu = Satışa Açık left for a missing required field (also named in Failures).
 // ModelColours (KATALOG-14 phase D5b): the colour cards of the models a model field reached ("Model İçindeki N Renge Uygulandı").
-public sealed record BulkProductFieldResult(int UpdatedCount, int UnchangedCount, int VariantCount, IReadOnlyList<BulkProductFieldFailure> Failures, IReadOnlyList<RequiredFieldsSkippedProduct>? Skipped = null, int ModelColours = 0);
+// LeftFilledModels: models that held another value and were left because the run did not overwrite. OverwrittenModels: models
+// whose held value the run wrote over.
+public sealed record BulkProductFieldResult(int UpdatedCount, int UnchangedCount, int VariantCount, IReadOnlyList<BulkProductFieldFailure> Failures, IReadOnlyList<RequiredFieldsSkippedProduct>? Skipped = null, int ModelColours = 0,
+    int LeftFilledModels = 0, int OverwrittenModels = 0);
 // Variant ekleme append-only'dir: envanter veya dış listeye bağlı mevcut satış satırları sessizce silinmez.
 // Product list "Platformlara Yayınla": every selected card to every selected marketplace. A new offer takes its VAT
 // from the product card (Product.VatRate/VatInclusion), then a sibling offer of the same variant, then the connection's

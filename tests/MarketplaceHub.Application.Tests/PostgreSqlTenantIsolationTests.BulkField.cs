@@ -82,7 +82,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
         async Task<BulkProductFieldResult> Set(string field, string value)
         {
             var before = new[] { await BulkFieldStateAsync(db, black.Id), await BulkFieldStateAsync(db, red.Id) };
-            var result = await service.BulkSetFieldAsync(tenant.Id, new BulkProductFieldCommand([black.Id], field, value), CancellationToken.None, Guid.CreateVersion7(), "bulk-field-test");
+            var result = await service.BulkSetFieldAsync(tenant.Id, new BulkProductFieldCommand([black.Id], field, value, Overwrite: true), CancellationToken.None, Guid.CreateVersion7(), "bulk-field-test");
             Assert.True(result.Succeeded, result.Error?.Message);
             db.ChangeTracker.Clear();
             var after = new[] { await BulkFieldStateAsync(db, black.Id), await BulkFieldStateAsync(db, red.Id) };
@@ -174,7 +174,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
         db.ChangeTracker.Clear();
         var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
-        var desi = await service.BulkSetFieldAsync(tenant.Id, new BulkProductFieldCommand([card.Id], "desi", "2.5"), CancellationToken.None);
+        var desi = await service.BulkSetFieldAsync(tenant.Id, new BulkProductFieldCommand([card.Id], "desi", "2.5", Overwrite: true), CancellationToken.None);
         Assert.True(desi.Succeeded, desi.Error?.Message);
         Assert.Equal(1, desi.Value!.UpdatedCount);
         Assert.Equal(1, desi.Value.VariantCount);

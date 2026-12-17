@@ -118,10 +118,10 @@ describe('ProductsPage on the slim list answer', () => {
   })
 
   // Only PttAVM and Pazarama take it, and only from the owner and administrators (the server refuses the others too).
-  it('opens the sale menu on the PttAVM and Pazarama marks, and leaves the other marks and roles as they were', async () => {
+  it('opens the sale menu on the Trendyol, PttAVM and Pazarama marks, and leaves the other marks and roles as they were', async () => {
     await render('OWNER')
     const marks = () => Array.from(container.querySelectorAll<HTMLElement>('tbody .rr-pm'))
-    expect(marks().filter(mark => mark.getAttribute('aria-haspopup') === 'menu').map(mark => mark.getAttribute('aria-label')?.split(':')[0])).toEqual(['Pazarama', 'PttAVM'])
+    expect(marks().filter(mark => mark.getAttribute('aria-haspopup') === 'menu').map(mark => mark.getAttribute('aria-label')?.split(':')[0])).toEqual(['Trendyol', 'Pazarama', 'PttAVM'])
     act(() => marks().find(mark => mark.getAttribute('aria-label')?.startsWith('PttAVM'))!.click())
     const menu = container.querySelector('tbody .rr-sale-menu')!
     expect(menu.textContent).toContain('Bu ürün PttAVM’ye bağlı değil.')
@@ -129,6 +129,19 @@ describe('ProductsPage on the slim list answer', () => {
     act(() => root.unmount())
     await render('OPERATOR')
     expect(marks().some(mark => mark.hasAttribute('aria-haspopup'))).toBe(false)
+  })
+
+  // The row's İşlemler menu opens the window that lists every marketplace for the model (owner, 17 Dec 2026).
+  it('offers Pazaryerinde Satışa Aç/Kapat… in the row menu, to the owner and administrators only', async () => {
+    const item = () => {
+      act(() => container.querySelector<HTMLButtonElement>('tbody .rr-actcell .rr-trigger')!.click())
+      return Array.from(container.querySelectorAll<HTMLButtonElement>('tbody .rr-menu [role="menuitem"]')).find(button => button.textContent === 'Pazaryerinde Satışa Aç/Kapat…')!
+    }
+    await render('OWNER')
+    expect(item().disabled).toBe(false)
+    act(() => root.unmount())
+    await render('OPERATOR')
+    expect(item().disabled).toBe(true)
   })
 
   // The platform logos' tip is the shared body-level card (RowTip), so the list's scroll box cannot cut it.
@@ -154,6 +167,9 @@ describe('ProductsPage on the slim list answer', () => {
     })
     it('opens on keyboard focus and on a tap, and Esc closes it', async () => {
       await render()
+      // A mark without the sale menu: a tap on a Trendyol, PttAVM or Pazarama mark opens that menu instead.
+      const logo = () => Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!.querySelector<HTMLElement>('.rr-pm[aria-label^="Hepsiburada"]')!
+      const tip = () => document.getElementById(logo().getAttribute('aria-describedby')!)!
       vi.spyOn(logo(), 'matches').mockReturnValue(true) // :focus-visible
       act(() => { logo().dispatchEvent(new FocusEvent('focusin', { bubbles: true })); logo().focus() })
       expect(tip().hidden).toBe(false)

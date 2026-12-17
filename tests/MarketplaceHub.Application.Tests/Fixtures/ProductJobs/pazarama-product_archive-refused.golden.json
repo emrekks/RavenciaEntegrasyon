@@ -1527,7 +1527,7 @@
           "VariantId": "variant-MZ300-0L",
           "VatInclusion": "INCLUDED",
           "VatRate": 10.0000,
-          "Version": 1
+          "Version": 3
         },
         {
           "ConnectionId": "connection-PAZARAMA",
@@ -1551,7 +1551,7 @@
           "VariantId": "variant-MZ300-0M",
           "VatInclusion": "INCLUDED",
           "VatRate": 10.0000,
-          "Version": 1
+          "Version": 3
         },
         {
           "ConnectionId": "connection-PAZARAMA",
@@ -2173,7 +2173,7 @@
                 ],
                 "Result": "REFUSED",
                 "Message": "golden: REMOTE_VALIDATION",
-                "AnsweredAt": "2030-01-01T09:00:06+00:00",
+                "AnsweredAt": "2030-01-01T09:00:07+00:00",
                 "Accepted": [],
                 "Refused": [
                   {
@@ -2190,11 +2190,12 @@
                 "Uncertain": [],
                 "Applied": true,
                 "StockNote": null,
+                "OffersMoved": [],
                 "ReadBack": null,
                 "ReadCount": 0
               }
             ],
-            "WrittenAt": "2030-01-01T09:00:08+00:00",
+            "WrittenAt": "2030-01-01T09:00:09+00:00",
             "ReadRound": 0,
             "ReopenedAt": null
           },
@@ -2633,11 +2634,11 @@
           "Code": "REMOTE_VALIDATION",
           "ConnectionId": null,
           "DedupeKey": "pazarama-sale-status:connection-PAZARAMA:869000000011",
-          "FirstSeenAt": "T+00:00:07",
+          "FirstSeenAt": "T+00:00:08",
           "Id": "id42",
           "Kind": null,
           "LastJobId": null,
-          "LastSeenAt": "T+00:00:07",
+          "LastSeenAt": "T+00:00:08",
           "NotifiedOpenCount": 0,
           "OccurrenceCount": 1,
           "OpenCount": 1,
@@ -2658,11 +2659,11 @@
           "Code": "REMOTE_VALIDATION",
           "ConnectionId": null,
           "DedupeKey": "pazarama-sale-status:connection-PAZARAMA:869000000111",
-          "FirstSeenAt": "T+00:00:07",
+          "FirstSeenAt": "T+00:00:08",
           "Id": "id43",
           "Kind": null,
           "LastJobId": null,
-          "LastSeenAt": "T+00:00:07",
+          "LastSeenAt": "T+00:00:08",
           "NotifiedOpenCount": 0,
           "OccurrenceCount": 1,
           "OpenCount": 1,
@@ -3734,7 +3735,7 @@
           "LastCursorAdvancedAt": null,
           "LastDurationMs": "<duration>",
           "LastError": "PAZARAMA_SALE_STATUS_REJECTED",
-          "LastErrorAt": "T+00:00:10",
+          "LastErrorAt": "T+00:00:11",
           "LastFailedCount": 2,
           "LastInsertedCount": 0,
           "LastModifiedWatermark": null,

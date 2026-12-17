@@ -16,6 +16,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeProvider)
 {
     public const string BulkFieldAuditAction = "PRODUCT_BULK_FIELD_SET";
+    private const string ReasonHead = "Toplu Değer Ata: ";
+    private const string OverwriteReasonHead = "Toplu Değer Ata (üzerine yazıldı): ";
     private const string BulkFieldChangedMeanwhile = "İşlem sırasında başka bir kayıtla değişti; yazılmadı. Sayfayı yenileyip tekrar deneyin.";
     private const string BulkFieldDraftLeft = "Taslak ürün kartı; satış durumu yalnız ürün düzenleme ekranından değişir.";
 
@@ -51,20 +53,22 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
         var families = await BulkModelFamilies.ResolveAsync(db, tenantId, selected, cancellationToken);
 
         var correlation = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId;
-        var reason = $"Toplu Değer Ata: {BulkProductFields.Label(value.Field)} = {display}";
-        int updated = 0, unchanged = 0, variantCount = 0;
+        var reason = $"{ReasonHead}{BulkProductFields.Label(value.Field)} = {display}";
+        int updated = 0, unchanged = 0, variantCount = 0, leftFilled = 0, overwritten = 0;
         var failures = new List<BulkProductFieldFailure>();
         var skipped = new List<RequiredFieldsSkippedProduct>();
         foreach (var family in families)
         {
             try
             {
-                var outcome = await ApplyBulkFieldAsync(tenantId, family.ProductIds, value, reason, actorUserId, correlation, cancellationToken);
+                var outcome = await ApplyBulkFieldAsync(tenantId, family.ProductIds, value, command.Overwrite, reason, actorUserId, correlation, cancellationToken);
                 await ProductFieldChangeRecorder.RecordAsync(db, tenantId, ProductChangeSources.BulkEdit, actorUserId, correlation, timeProvider.GetUtcNow(), cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
                 updated += outcome.Updated;
                 unchanged += outcome.Unchanged;
                 variantCount += outcome.Variants;
+                if (outcome.LeftFilled) leftFilled++;
+                if (outcome.Overwrote) overwritten++;
                 if (outcome.Note is { } note) failures.Add(new(family.Model, note));
                 skipped.AddRange(outcome.Skipped);
             }
@@ -86,12 +90,12 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
                 db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             }
         }
-        return ServiceResult<BulkProductFieldResult>.Ok(new(updated, unchanged, variantCount, failures, skipped, ModelMirror.ColoursReached(db.ModelMirrorReport)));
+        return ServiceResult<BulkProductFieldResult>.Ok(new(updated, unchanged, variantCount, failures, skipped, ModelMirror.ColoursReached(db.ModelMirrorReport), leftFilled, overwritten));
     }
 
-    private sealed record BulkFieldOutcome(int Updated, int Unchanged, int Variants, string? Note, IReadOnlyList<RequiredFieldsSkippedProduct> Skipped);
+    private sealed record BulkFieldOutcome(int Updated, int Unchanged, int Variants, string? Note, IReadOnlyList<RequiredFieldsSkippedProduct> Skipped, bool LeftFilled = false, bool Overwrote = false);
 
-    private async Task<BulkFieldOutcome> ApplyBulkFieldAsync(Guid tenantId, IReadOnlyList<Guid> productIds, BulkProductFields.Value value, string reason, Guid? actorUserId, string correlation, CancellationToken cancellationToken)
+    private async Task<BulkFieldOutcome> ApplyBulkFieldAsync(Guid tenantId, IReadOnlyList<Guid> productIds, BulkProductFields.Value value, bool overwrite, string reason, Guid? actorUserId, string correlation, CancellationToken cancellationToken)
     {
         var ids = productIds.ToArray();
         var products = await db.Products.Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).ToListAsync(cancellationToken);
@@ -117,32 +121,52 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
         var shownDesi = value.Field is BulkProductFields.Desi ? await EffectiveCatalog.DesiOfAsync(db, tenantId, variants!.Select(x => x.Id), cancellationToken) : [];
         var variantCount = variants?.Count ?? await db.ProductVariants.AsNoTracking().CountAsync(x => x.TenantId == tenantId && ids.Contains(x.ProductId), cancellationToken);
 
+        // Fill-empty (owner, 17 Dec 2026): a field that can be empty is written only where it is empty unless the request
+        // overwrites. A model field is the model's and the same on every colour card: a model holding another value is left
+        // whole (a write to one colour reaches them all, ModelMirror), so it never half-changes. Desi is the model.s too (decided whole, below).
+        var fillOnly = !overwrite && BulkProductFields.HasEmptyState(value.Field);
+        var leftFilled = false;
+        var overwrote = false;
+        var heldIds = new HashSet<Guid>();
+        var targets = products;
+        // The desi is one value of the model too (GiveModelDesi, ModelMirror reaches every variant of it): a model whose variants
+        // hold a desi other than the given one is decided whole, like the other model fields, so a fill-only run never writes an
+        // empty variant and thereby moves the filled ones.
+        var heldOther = value.Field == BulkProductFields.Desi
+            ? BulkFieldFill.HoldsOtherDesi(variants!.Select(variant => shownDesi.GetValueOrDefault(variant.Id)), value)
+            : BulkProductFields.HasEmptyState(value.Field) && BulkFieldFill.HoldsOther(products.Select(Shown), value.Field, value);
+        if (heldOther)
+        {
+            if (fillOnly) { targets = []; leftFilled = true; heldIds.UnionWith(products.Select(product => product.Id)); }
+            else overwrote = true;
+        }
+
         switch (value.Field)
         {
             case BulkProductFields.VatRate:
-                foreach (var product in products) Set(product, Shown(product).VatRate, value.Number, next => db.GiveModelVat(product, next, Shown(product).VatInclusion));
+                foreach (var product in targets) Set(product, Shown(product).VatRate, value.Number, next => db.GiveModelVat(product, next, Shown(product).VatInclusion));
                 break;
             case BulkProductFields.VatInclusion:
-                foreach (var product in products) Set(product, Shown(product).VatInclusion, value.Text, next => db.GiveModelVat(product, Shown(product).VatRate, next));
+                foreach (var product in targets) Set(product, Shown(product).VatInclusion, value.Text, next => db.GiveModelVat(product, Shown(product).VatRate, next));
                 break;
             case BulkProductFields.WarrantyMonths:
                 // 0 = garanti yok, kept as 0 (an empty warranty is "not filled", which a bulk value never writes).
-                foreach (var product in products) Set(product, Shown(product).WarrantyMonths, value.Integer, next => db.GiveModelWarranty(product, next));
+                foreach (var product in targets) Set(product, Shown(product).WarrantyMonths, value.Integer, next => db.GiveModelWarranty(product, next));
                 break;
             case BulkProductFields.DeliveryDays:
-                foreach (var product in products) Set(product, Shown(product).DeliveryDays, value.Integer, next => db.GiveModelDeliveryDays(product, next));
+                foreach (var product in targets) Set(product, Shown(product).DeliveryDays, value.Integer, next => db.GiveModelDeliveryDays(product, next));
                 break;
             case BulkProductFields.Description:
-                foreach (var product in products) Set(product, Shown(product).Description, value.Text!, next => db.GiveModelDescription(product, next));
+                foreach (var product in targets) Set(product, Shown(product).Description, value.Text!, next => db.GiveModelDescription(product, next));
                 break;
             case BulkProductFields.Brand:
-                foreach (var product in products) Set(product, product.BrandId, value.Id, next => product.BrandId = next);
+                foreach (var product in targets) Set(product, product.BrandId, value.Id, next => product.BrandId = next);
                 break;
             case BulkProductFields.Category:
-                foreach (var product in products) Set(product, Shown(product).CategoryId, value.Id, next => db.GiveModelCategory(product, next));
+                foreach (var product in targets) Set(product, Shown(product).CategoryId, value.Id, next => db.GiveModelCategory(product, next));
                 break;
             case BulkProductFields.Desi:
-                foreach (var variant in variants!.Where(variant => shownDesi.GetValueOrDefault(variant.Id) != value.Number))
+                foreach (var variant in variants!.Where(variant => !(fillOnly && heldOther) && shownDesi.GetValueOrDefault(variant.Id) != value.Number))
                 {
                     db.GiveModelDesi(variant, value.Number);
                     variant.UpdatedAt = now;
@@ -192,6 +216,10 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
         }
 
         var changedProducts = products.Where(product => changed.Contains(product.Id)).ToList();
+        // A card whose held value was left is not "already this value": it is counted apart (LeftFilled).
+        left += heldIds.Count(id => !changed.Contains(id));
+        // The log row says when a held value was written over; the mark leads the text, so the 512-character cut never takes it.
+        if (overwrote) reason = OverwriteReasonHead + reason[ReasonHead.Length..];
         foreach (var product in changedProducts)
         {
             // The status change bumps its cards itself; güvenlik stoğu is the offers' (each offer's version moved).
@@ -214,7 +242,7 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
         }
         if (value.Field is not (BulkProductFields.Status or BulkProductFields.SafetyStock) && changedProducts.Count > 0)
             await CatalogLocalEdits.MarkLinksDirtyAsync(db, tenantId, [.. changedProducts.Select(product => product.Id)], CatalogLocalEdits.ProductField, cancellationToken);
-        return new(changedProducts.Count, products.Count - changedProducts.Count - left, variantCount, note, skipped);
+        return new(changedProducts.Count, products.Count - changedProducts.Count - left, variantCount, note, skipped, leftFilled, overwrote && changedProducts.Count > 0);
     }
 
     public async Task<ServiceResult<BulkProductStatusResult>> BulkSetStatusAsync(Guid tenantId, BulkProductStatusCommand command, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null)

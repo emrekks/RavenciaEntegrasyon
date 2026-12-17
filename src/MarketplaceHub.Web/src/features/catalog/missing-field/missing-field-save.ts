@@ -6,7 +6,7 @@ import { hubApi } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import type { BulkProductAttributeValue } from '../../../shared/api/generated/api-types'
 import { newIdempotencyKey } from '../../../shared/idempotency'
-import { bulkFieldIssue, bulkFieldPayloadValue } from '../bulk-field-run'
+import { bulkFieldIssue, bulkFieldPayloadValue, bulkFieldRequest } from '../bulk-field-run'
 import { productAttributePayload } from '../product-editor/editor-helpers'
 import { attributeNumberHelp, attributeNumberUnreadable } from '../product-editor/editor-number'
 import type { CategoryRequirement } from '../product-editor/publication-readiness'
@@ -17,8 +17,9 @@ import { isMissingProductField } from './missing-fields'
 export type MissingFieldModel = { key: string; code: string; title?: string; productIds: readonly string[] }
 export type MissingFieldEntry = { model: MissingFieldModel; value: string }
 // What a save did: the models that hold the value now, those left with their reason, and the request that failed, if one did
-// (the models after it were not tried).
-export type MissingFieldOutcome = { saved: MissingFieldModel[]; failures: Array<{ model: MissingFieldModel; message: string }>; error: unknown }
+// (the models after it were not tried). leftFilled: how many of the saved models the server left as they were because they were
+// filled meanwhile (the write never overwrites); they hold a value either way, so they are in `saved` too.
+export type MissingFieldOutcome = { saved: MissingFieldModel[]; failures: Array<{ model: MissingFieldModel; message: string }>; error: unknown; leftFilled: number }
 
 // Why the value cannot be saved, or null when it can.
 export function missingFieldIssue(field: string, value: string, requirement?: CategoryRequirement): string | null {
@@ -59,7 +60,7 @@ const productIdsOf = (entries: readonly MissingFieldEntry[]) => entries.flatMap(
 const post = <T,>(path: string, body: unknown) => hubApi<T>(path, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify(body) })
 
 export async function saveMissingField(field: string, entries: readonly MissingFieldEntry[], requirement?: CategoryRequirement): Promise<MissingFieldOutcome> {
-  const outcome: MissingFieldOutcome = { saved: [], failures: [], error: null }
+  const outcome: MissingFieldOutcome = { saved: [], failures: [], error: null, leftFilled: 0 }
   const settle = (sent: readonly MissingFieldEntry[], reasonOf: (model: MissingFieldModel) => string | undefined) => {
     for (const { model } of sent) {
       const message = reasonOf(model)
@@ -77,9 +78,11 @@ export async function saveMissingField(field: string, entries: readonly MissingF
         settle(part, model => answer.failures.find(failure => failure.productIds.some(id => model.productIds.includes(id)))?.message)
       }
     } else if (isMissingProductField(field)) {
-      // Toplu Değer Ata takes one value a request.
+      // Toplu Değer Ata takes one value a request. "Doldur" fills what is empty and never writes over a value: it asks for no
+      // overwrite, so a model that was filled meanwhile (another save, another window) is left as it is (the server checks).
       for (const [value, own] of byValue(entries)) for (const part of requests(own)) {
-        const answer = await post<ApiAnswer<'postProductsBulkField'>>('/products/bulk-field', { productIds: productIdsOf(part), field, value: bulkFieldPayloadValue(field, value) })
+        const answer = await post<ApiAnswer<'postProductsBulkField'>>('/products/bulk-field', bulkFieldRequest(productIdsOf(part), field, bulkFieldPayloadValue(field, value), false))
+        outcome.leftFilled += answer.leftFilledModels ?? 0
         const about = (failure: { model: string }, model: MissingFieldModel) => part.length === 1 || failure.model === model.code || failure.model === model.title
         settle(part, model => answer.failures.find(failure => about(failure, model))?.message)
         // A refusal that names none of the models is still said.

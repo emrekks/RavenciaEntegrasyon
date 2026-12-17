@@ -14,3 +14,11 @@
 .rr-layer.rr-layer .bf-modal .bf-preview-body { color: var(--rr-ink); font-size: 14px; line-height: 21px; overflow-wrap: anywhere; }
 .rr-layer.rr-layer .bf-modal .bf-preview-body :is(p, ul, ol) { margin: 0 0 8px; }
 .rr-layer.rr-layer .bf-modal .bf-preview-body img { max-width: 100%; height: auto; }
+/* "Dolu Olanların da Üstüne Yaz" (owner, 17 Dec 2026): one round checkbox row under the value, the line under it saying what
+   the run does or, ticked, how many models it writes over. */
+@layer features {
+  .rr-layer .bf-modal .bf-overwrite { display: grid; gap: 4px; }
+  .rr-layer .bf-modal .bf-overwrite > label { display: flex; align-items: center; gap: 10px; min-height: 36px; color: var(--rr-ink); font-size: 14px; font-weight: 500; cursor: pointer; }
+  .rr-layer .bf-modal .bf-overwrite > em { color: var(--rr-muted); font-size: 12px; font-style: normal; line-height: 18px; }
+  .rr-layer .bf-modal .bf-overwrite > em.is-warn { color: var(--rr-warn); font-weight: 600; }
+}

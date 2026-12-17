@@ -135,7 +135,7 @@ public static class JobSentPayloadReader
     {
         var (status, reason) = unit.Result switch
         {
-            null => ("PENDING", null),
+            null or SaleStatusUnitResults.Pending => ("PENDING", null),
             SaleStatusUnitResults.Accepted when unit.ReadBack == PanelSaleRequests.Confirmed => ("VERIFIED", null),
             SaleStatusUnitResults.Accepted when unit.ReadBack == PanelSaleRequests.Different => ("UNRESOLVED", "Pazaryeri isteği kabul etti ama ürün listesinde durum değişmedi."),
             SaleStatusUnitResults.Accepted => ("ACCEPTED", null),
