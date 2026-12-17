@@ -272,9 +272,13 @@ purpose (`TurkeyTime.cs`).
   `batchRequestType` ProductArchiveUpdate, per item `requestItem.barcode`, `status` SUCCESS/FAILED, `failureReasons`). It counts in
   the Product Integration Write group (200-600 req/min). An approved product archived for more than a day becomes deletable by
   deleteProducts (~2784); the panel never calls delete.
-- The approved list filters `archived=true` for archived products (~3129); the sale-status read asks with it when the plain
-  barcode read does not name the product (`ProductReadFilter.IncludeArchived`). Live, plain full-list reads do return archived
-  variants (41 links ARCHIVED on 17 Dec 2026); whether a plain barcode read does is **unverified**.
+- The approved **v2** list (`products/approved`, offline `trendyol-api-son.md` "Ürün Filtreleme - Onaylı Ürün v2", ~10139-10360) has
+  no `archived` parameter: it filters with `status` = archived, blacklisted, locked, onSale or notOnSale, and multi-barcode reads with
+  `barcodes` (at most 50). The `archived=true` parameter (~3129) belonged to the v1 filterProducts, retired 15 Oct 2026. The
+  sale-status read asks `status=archived` when the plain barcode read does not name the product (`ProductReadFilter.ArchivedOnly`).
+  Live, plain full-list reads do return archived variants (41 links ARCHIVED on 17 Dec 2026); whether a plain barcode read does is
+  **unverified**.
+- The variant's `archived` flag is read before `onSale`: archived with `onSale` true is not on sale (`TrendyolJsonMapper.SaleState`).
 - The panel's switch reads only an archive as closed: `onSale=false` for a stock of 0 is open (nothing to unarchive), a blacklist or
   lock leaves the switch unknown (`SaleStatusPlatform.SwitchState`). An unarchived product with stock 0 stays `onSale=false`.
 - **Open question for the owner's first live try**: whether a price-and-inventory send unarchives an archived barcode is not

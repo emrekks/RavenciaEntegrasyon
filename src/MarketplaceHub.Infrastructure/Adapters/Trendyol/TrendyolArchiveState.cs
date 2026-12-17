@@ -8,7 +8,9 @@ namespace MarketplaceHub.Infrastructure.Adapters.Trendyol;
 // {"items":[{"barcode":"…","archived":true}]}, archived true closes, false opens; at most 1,000 items a request, a barcode of at most
 // 40 characters; the answer is a batchRequestId whose result (getBatchRequestResult) names each barcode SUCCESS or FAILED with its
 // failureReasons. Source: offline trendyol-api-son.md "Ürün Arşivleme (archiveProducts)" and its sample answer. An archived product
-// is hidden on Trendyol and not deleted; the approved list carries "archived" and is asked for archived ones with archived=true.
+// is hidden on Trendyol and not deleted; the approved v2 list carries "archived" per variant and filters archived ones with
+// status=archived (the status filter takes archived, blacklisted, locked, onSale, notOnSale: "Ürün Filtreleme - Onaylı Ürün v2",
+// offline trendyol-api-son.md ~10139-10360; the archived=true parameter belonged to the v1 filterProducts).
 internal static class TrendyolArchiveState
 {
     internal const int MaxItems = 1000;
@@ -40,7 +42,7 @@ internal static class TrendyolArchiveState
         catch (JsonException) { return false; }
     }
 
-    // The approved list's filter for archived products, asked only when a read says so (ProductReadFilter.IncludeArchived).
+    // The approved v2 list's filter for archived products, asked only when a read says so (ProductReadFilter.ArchivedOnly).
     internal static IEnumerable<string> Query(ProductReadFilter filter, bool pendingApproval) =>
-        filter.IncludeArchived && !pendingApproval ? ["archived=true"] : [];
+        filter.ArchivedOnly && !pendingApproval ? ["status=archived"] : [];
 }

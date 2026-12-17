@@ -248,7 +248,7 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   onu açık sayar, açılacak bir şey yoktur, kapatılabilir. Trendyol'un kendi engeli (kara liste, kilit) arşiv hakkında bir şey söylemez, iki
   yön de istenebilir. Barkodu panelde olmayan Trendyol eşleşmesi tahmin edilmez: gönderilmez, pencere kaç varyant olduğunu yazar. Trendyol
   isteği bir toplu işlem olarak alır; iş sonucu hazır olana kadar 10 saniyede bir okur, 15 dakikada gelmezse sonuç belirsiz kalır ve istek
-  yinelenmez. Geri okumada liste ürünü göstermezse arşivdekiler de sorulur (`archived=true`).
+  yinelenmez. Geri okumada liste ürünü göstermezse arşivdekiler ayrıca sorulur (`status=archived`).
 - **Kabul, sonuç değildir**: pazaryeri isteği kabul edince iş ürünü pazaryerinden geri okur (30 sn, 2 dk ve 10 dk arayla, en çok üç kez).
   Logonun rengi yalnız pazaryerinin bildirdiği durumla değişir; o ana kadar ipucunda "kontrol ediliyor" yazar, okuma tersini söylerse o da
   yazılır. Pazarama satış durumunu hiç bildirmez: iş "kabul edildi" notuyla biter, sonuç Pazarama panelinden bakılır.

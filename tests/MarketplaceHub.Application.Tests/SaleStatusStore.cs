@@ -309,8 +309,8 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
 
         private AdapterPageResult<RemoteCatalogProduct> Listing(ProductReadFilter filter, (string? State, string? Reason) listed)
         {
-            ArchivedReads.Add(filter.IncludeArchived);
-            if (HidesArchived && listed.Reason == ListingSaleState.Archived && !filter.IncludeArchived) return new([], null, false, 0, []);
+            ArchivedReads.Add(filter.ArchivedOnly);
+            if (HidesArchived && listed.Reason == ListingSaleState.Archived && !filter.ArchivedOnly) return new([], null, false, 0, []);
             var code = filter.Barcode!;
             List<RemoteCatalogProduct> items = [new($"content:{code}", code, code, "", null, null, null, null, [],
                 [new RemoteCatalogVariant($"v:{code}", code, code, null, new Dictionary<string, string>(), listed.Reason == ListingSaleState.Archived, null, null, null, null, "TRY", "{}", [],

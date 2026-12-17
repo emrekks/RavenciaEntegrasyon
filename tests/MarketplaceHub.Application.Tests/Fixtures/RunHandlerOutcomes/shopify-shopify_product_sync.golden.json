@@ -15,7 +15,7 @@
         "Continues": false
       },
       "Calls": [
-        "products.ListCatalog key=product-sync:0 {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":null,\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":false,\"CatalogStructure\":false,\"InventoryLevels\":false,\"IncludeArchived\":false}"
+        "products.ListCatalog key=product-sync:0 {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":null,\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":false,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false}"
       ]
     },
     {
@@ -33,7 +33,7 @@
         "Continues": false
       },
       "Calls": [
-        "products.ListCatalog key=product-sync:0 {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":null,\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":false,\"CatalogStructure\":false,\"InventoryLevels\":false,\"IncludeArchived\":false}"
+        "products.ListCatalog key=product-sync:0 {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":null,\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":false,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false}"
       ]
     }
   ],

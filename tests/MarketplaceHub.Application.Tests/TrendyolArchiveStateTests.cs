@@ -43,13 +43,13 @@ public sealed class TrendyolArchiveStateTests
         Assert.False(TrendyolArchiveState.Valid(Items([.. Enumerable.Range(0, 1001).Select(index => ($"B{index}", true))])));
     }
 
-    // archived=true only when a read asks for archived products, and never on the list of products awaiting approval.
+    // status=archived only when a read asks for archived products, and never on the list of products awaiting approval.
     [Fact]
     public void TheArchiveFilterIsAskedOnlyWhenAReadNeedsIt()
     {
         var barcode = new ProductReadFilter(null, Barcode: "MZ036-SM");
-        Assert.DoesNotContain("archived=true", TrendyolHttpClient.CatalogQuery(TrendyolCatalogPass.Approved, null, 100, barcode));
-        Assert.Contains("archived=true", TrendyolHttpClient.CatalogQuery(TrendyolCatalogPass.Approved, null, 100, barcode with { IncludeArchived = true }));
-        Assert.DoesNotContain("archived=true", TrendyolHttpClient.CatalogQuery(TrendyolCatalogPass.PendingApproval, null, 100, barcode with { IncludeArchived = true }));
+        Assert.DoesNotContain("status=archived", TrendyolHttpClient.CatalogQuery(TrendyolCatalogPass.Approved, null, 100, barcode));
+        Assert.Contains("status=archived", TrendyolHttpClient.CatalogQuery(TrendyolCatalogPass.Approved, null, 100, barcode with { ArchivedOnly = true }));
+        Assert.DoesNotContain("status=archived", TrendyolHttpClient.CatalogQuery(TrendyolCatalogPass.PendingApproval, null, 100, barcode with { ArchivedOnly = true }));
     }
 }

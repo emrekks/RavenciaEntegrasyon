@@ -558,17 +558,17 @@ internal sealed class ListingVerificationService(
     // that does not name the barcode is asked once more for archived products, so an archived one is never read as missing.
     internal async Task<AdapterResult<SaleStateAnswer>> ReadSaleStateAsync(Guid tenantId, Guid connectionId, SaleStatusPlatform platform, string productId, string code, AdapterContext context, CancellationToken cancellationToken)
     {
-        var answer = await ReadSaleStateAsync(tenantId, connectionId, platform, productId, code, context, includeArchived: false, cancellationToken);
+        var answer = await ReadSaleStateAsync(tenantId, connectionId, platform, productId, code, context, archivedOnly: false, cancellationToken);
         return answer is { IsSuccess: true, Value.Listed: false } && platform.ClosesByArchive
-            ? await ReadSaleStateAsync(tenantId, connectionId, platform, productId, code, context, includeArchived: true, cancellationToken)
+            ? await ReadSaleStateAsync(tenantId, connectionId, platform, productId, code, context, archivedOnly: true, cancellationToken)
             : answer;
     }
 
-    private async Task<AdapterResult<SaleStateAnswer>> ReadSaleStateAsync(Guid tenantId, Guid connectionId, SaleStatusPlatform platform, string productId, string code, AdapterContext context, bool includeArchived,
+    private async Task<AdapterResult<SaleStateAnswer>> ReadSaleStateAsync(Guid tenantId, Guid connectionId, SaleStatusPlatform platform, string productId, string code, AdapterContext context, bool archivedOnly,
         CancellationToken cancellationToken)
     {
         TrackRequest();
-        var result = await products.ListCatalogAsync(context, new(null, ListingVerifyPageSize), new ProductReadFilter(null, Barcode: code, IncludeArchived: includeArchived), cancellationToken);
+        var result = await products.ListCatalogAsync(context, new(null, ListingVerifyPageSize), new ProductReadFilter(null, Barcode: code, ArchivedOnly: archivedOnly), cancellationToken);
         if (!result.IsSuccess)
         {
             TrackResultFailure(result.Error);
