@@ -1,0 +1,419 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++[
++  {
++    "Scenario": "individual-earchive",
++    "Row": {
++      "OrderId": "6f1e0000-0000-7000-8000-000100000006",
++      "PackageId": "6f1e0000-0000-7000-8000-000100000007",
++      "ProviderConnectionId": "6f1e0000-0000-7000-8000-000100000004",
++      "OrderNumber": "wf-golden-1-order",
++      "PlatformCode": "TRENDYOL",
++      "PlatformName": "TRENDYOL karakterizasyon",
++      "Environment": "PRODUCTION",
++      "CustomerType": "Bireysel",
++      "CustomerName": "Test Müşteri",
++      "TaxIdentityNumber": "11111111111",
++      "InvoiceAddressJson": {},
++      "InvoiceType": "EARSIVFATURA",
++      "Currency": "TRY",
++      "TaxExclusiveTotal": 100.00,
++      "DiscountTotal": 0,
++      "TaxTotal": 20.00,
++      "PayableTotal": 120.0000,
++      "Lines": [
++        {
++          "Description": "Karakterizasyon ürünü",
++          "Sku": "GOLD-1-0",
++          "Quantity": 1.0000,
++          "Unit": "ADET",
++          "VatRate": 20.0000,
++          "UnitPrice": 100,
++          "DiscountAmount": 0,
++          "VatAmount": 20.00,
++          "Total": 120.00,
++          "InvoiceUnitPrice": 100,
++          "LineExtensionAmount": 100.00,
++          "TaxableAmount": 100.00
++        }
++      ],
++      "CanConfirm": true,
++      "BlockedReason": null,
++      "PreviewDigest": "42BA952A2E764E489CD3A52ADC92128F1C59441DC0011B228034DC1001C54AFD",
++      "ExistingInvoiceId": null,
++      "ExistingInvoiceStatus": null,
++      "NextAction": "CREATE_AND_SUBMIT",
++      "IncludeInternetSalesInfo": true,
++      "TargetPackageNumbers": [
++        "wf-golden-1-package"
++      ],
++      "DeliveryCarrierName": "Yurtiçi Kargo Marketplace",
++      "DeliverySentAt": "2026-11-19T09:00:00+00:00",
++      "DeliveryPackageNumber": "wf-golden-1-package",
++      "TaxpayerStatus": null,
++      "TaxpayerTitle": null,
++      "TargetAlias": null,
++      "InternetSalesInfoBlockedReason": null,
++      "ReturnedLines": [],
++      "NoInvoiceDue": null,
++      "NoInvoiceDueAcknowledged": false,
++      "NoInvoiceDueMayBeTemporary": false,
++      "DeliverySentAtNote": "Paketin kargoya veriliş kaydı yok; gönderim tarihi olarak paketin son durum tarihi (19.11.2026) kullanılacak.",
++      "Recipient": {
++        "BuyerType": {
++          "Kind": "Individual",
++          "Reason": "Bilgi yok, bireysel sayıldı"
++        },
++        "PartyKind": "PERSON",
++        "FirstName": "Test",
++        "Surname": "Müşteri",
++        "CompanyTitle": null,
++        "IdentityKind": "CONSUMER",
++        "IdentityNumber": "11111111111",
++        "TaxOffice": null,
++        "AddressLine": null,
++        "District": null,
++        "City": null,
++        "PostalCode": null,
++        "CountryCode": "TR",
++        "InvoiceType": "EARSIVFATURA",
++        "TaxpayerStatus": "NOT_REQUIRED",
++        "TaxpayerTitle": null,
++        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
++        "FromIssuedInvoice": false
++      },
++      "Totals": {
++        "LineExtensionAmount": 100.00,
++        "AllowanceTotalAmount": 0,
++        "TaxExclusiveAmount": 100.00,
++        "Taxes": [
++          {
++            "VatRate": 20.0000,
++            "TaxableAmount": 100.00,
++            "VatAmount": 20.00
++          }
++        ],
++        "TaxTotal": 20.00,
++        "TaxInclusiveAmount": 120.00,
++        "PayableAmount": 120.00,
++        "AmountInWords": "YALNIZ: YÜZ YİRMİ TÜRK LİRASI"
++      },
++      "InternetSale": {
++        "PurchaseUrl": "https://www.trendyol.com",
++        "PaymentAgentName": "Trendyol",
++        "PaymentMeans": "MEDIATOR",
++        "PaymentDate": "2026-11-17T09:00:00+00:00"
++      },
++      "OrderDate": "2026-11-17",
++      "IssueDate": "2026-12-18",
++      "InvoiceTypeCode": "SATIS",
++      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon"
++    }
++  },
+@ 2-110 "individual-earchive"→"corporate-einvoice"  [corporate-einvoice]
+=3
+~      "OrderId": "6f1e0000-0000-7000-8000-000200000006",
+~      "PackageId": "6f1e0000-0000-7000-8000-000200000007",
+~      "ProviderConnectionId": "6f1e0000-0000-7000-8000-000200000004",
+~      "OrderNumber": "wf-golden-2-order",
+~      "PlatformCode": "HEPSIBURADA",
+~      "PlatformName": "HEPSIBURADA karakterizasyon",
+=1
+~      "CustomerType": "Kurumsal",
+~      "CustomerName": "ÖRNEK TİCARET LİMİTED ŞİRKETİ",
+~      "TaxIdentityNumber": "9876543217",
+~      "InvoiceAddressJson": {
+~        "address": "Örnek Mah. Deneme Sk. No:1",
++        "addressId": "a-synthetic",
++        "alternatePhoneNumber": "",
++        "city": "İstanbul",
++        "countryCode": "TR",
++        "directions": null,
++        "district": "Örnek",
++        "email": "fatura@example.test",
++        "name": "ÖRNEK TİCARET LİMİTED ŞİRKETİ",
++        "phoneNumber": "",
++        "postalCode": "34000",
++        "taxNumber": "9876543217",
++        "taxOffice": "ÖRNEKVD",
++        "town": "Kadıköy",
++        "turkishIdentityNumber": "11111111111"
++      },
++      "InvoiceType": "TEMELFATURA",
+=8
+~          "Sku": "GOLD-2-0",
+=14
+~      "PreviewDigest": "8BE2A7A694E440ACD2A6DEA7FC8FFD0D0F164B136548D832C70E191E8BE6D441",
+=5
+~        "wf-golden-2-package"
+=1
+~      "DeliveryCarrierName": null,
+~      "DeliverySentAt": null,
+~      "DeliveryPackageNumber": null,
+~      "TaxpayerStatus": "REGISTERED",
+~      "TaxpayerTitle": "ÖRNEK TİCARET",
+~      "TargetAlias": "urn:mail:defaultpk@example.test",
+=5
+~      "DeliverySentAtNote": null,
+=2
+~          "Kind": "Corporate",
+~          "Reason": "Vergi numarası var"
+=1
+~        "PartyKind": "COMPANY",
+~        "FirstName": null,
+~        "Surname": null,
+~        "CompanyTitle": "ÖRNEK TİCARET LİMİTED ŞİRKETİ",
+~        "IdentityKind": "VKN",
+~        "IdentityNumber": "9876543217",
+~        "TaxOffice": "ÖRNEKVD",
+~        "AddressLine": "Örnek Mah. Deneme Sk. No:1",
+~        "District": "Örnek",
+~        "City": "İstanbul",
+~        "PostalCode": "34000",
+=1
+~        "InvoiceType": "TEMELFATURA",
+~        "TaxpayerStatus": "REGISTERED",
+~        "TaxpayerTitle": "ÖRNEK TİCARET",
+~        "StopCode": null,
+=18
+~      "InternetSale": null,
+-        "PurchaseUrl": "https://www.trendyol.com",
+-        "PaymentAgentName": "Trendyol",
+-        "PaymentMeans": "MEDIATOR",
+-        "PaymentDate": "2026-11-17T09:00:00+00:00"
+-      },
+=6
+@ 2-110 "individual-earchive"→"partial-return"  [partial-return]
+=3
+~      "OrderId": "6f1e0000-0000-7000-8000-000300000006",
+~      "PackageId": "6f1e0000-0000-7000-8000-000300000007",
+~      "ProviderConnectionId": "6f1e0000-0000-7000-8000-000300000004",
+~      "OrderNumber": "wf-golden-3-order",
+=9
+~      "TaxExclusiveTotal": 50.00,
+=1
+~      "TaxTotal": 10.00,
+~      "PayableTotal": 60.00,
+=2
+~          "Description": "Kalan ürün",
+~          "Sku": "GOLD-3-1",
+=3
+~          "UnitPrice": 50,
+=1
+~          "VatAmount": 10.00,
+~          "Total": 60.00,
+~          "InvoiceUnitPrice": 50,
+~          "LineExtensionAmount": 50.00,
+~          "TaxableAmount": 50.00
+=4
+~      "PreviewDigest": "DE7CA055135692530D1DFFC1687AA8D17B21674E365538314727A5ADE0DE10C0",
+=5
+~        "wf-golden-3-package"
+=3
+~      "DeliveryPackageNumber": "wf-golden-3-package",
+=4
+~      "ReturnedLines": [
++        {
++          "Description": "İade edilen ürün",
++          "Sku": "GOLD-3-0",
++          "Quantity": 1.0000,
++          "ReturnedQuantity": 1.0000
++        }
++      ],
+=28
+~        "LineExtensionAmount": 50.00,
+=1
+~        "TaxExclusiveAmount": 50.00,
+=3
+~            "TaxableAmount": 50.00,
+~            "VatAmount": 10.00
+=2
+~        "TaxTotal": 10.00,
+~        "TaxInclusiveAmount": 60.00,
+~        "PayableAmount": 60.00,
+~        "AmountInWords": "YALNIZ: ALTMIŞ TÜRK LİRASI"
+=13
+@ 2-110 "individual-earchive"→"cancelled-acknowledged"  [cancelled-acknowledged]
+=3
+~      "OrderId": "6f1e0000-0000-7000-8000-000400000006",
+~      "PackageId": "6f1e0000-0000-7000-8000-000400000007",
+~      "ProviderConnectionId": "6f1e0000-0000-7000-8000-000400000004",
+~      "OrderNumber": "wf-golden-4-order",
+=16
+~          "Sku": "GOLD-4-0",
+=14
+~      "PreviewDigest": "895D8CE21797FD5D43418728A54CD3BB27A4E712A9FEC32CD44F933C83E304B7",
+=5
+~        "wf-golden-4-package"
+=3
+~      "DeliveryPackageNumber": "wf-golden-4-package",
+=5
+~      "NoInvoiceDue": "CANCELLED",
+~      "NoInvoiceDueAcknowledged": true,
+~      "NoInvoiceDueMayBeTemporary": true,
+=52
+@ 2-110 "individual-earchive"→"multi-package"  [multi-package]
+=3
+~      "OrderId": "6f1e0000-0000-7000-8000-000500000006",
+~      "PackageId": "6f1e0000-0000-7000-8000-000500000007",
+~      "ProviderConnectionId": "6f1e0000-0000-7000-8000-000500000004",
+~      "OrderNumber": "wf-golden-5-order",
+=15
+~          "Description": "Birinci paket ürünü",
+~          "Sku": "GOLD-5-0",
+=3
+~          "UnitPrice": 50,
+=1
+~          "VatAmount": 10.00,
+~          "Total": 60.00,
+~          "InvoiceUnitPrice": 50,
+~          "LineExtensionAmount": 50.00,
+~          "TaxableAmount": 50.00
++        },
++        {
++          "Description": "İkinci paket ürünü",
++          "Sku": "GOLD-5-1",
++          "Quantity": 1.0000,
++          "Unit": "ADET",
++          "VatRate": 20.0000,
++          "UnitPrice": 50,
++          "DiscountAmount": 0,
++          "VatAmount": 10.00,
++          "Total": 60.00,
++          "InvoiceUnitPrice": 50,
++          "LineExtensionAmount": 50.00,
++          "TaxableAmount": 50.00
+=4
+~      "PreviewDigest": "626326668628843B25BD4E826F85EDF48D874D6FF615533EDD9F2B6D5BD286FD",
+=5
+~        "wf-golden-5-package",
++        "wf-golden-5-second"
+=3
+~      "DeliveryPackageNumber": "wf-golden-5-package",
+=60
++  {
++    "Scenario": "existing-accepted",
++    "Row": {
++      "OrderId": "6f1e0000-0000-7000-8000-000600000006",
++      "PackageId": "6f1e0000-0000-7000-8000-000600000007",
++      "ProviderConnectionId": "6f1e0000-0000-7000-8000-000600000004",
++      "OrderNumber": "wf-golden-6-order",
++      "PlatformCode": "TRENDYOL",
++      "PlatformName": "TRENDYOL karakterizasyon",
++      "Environment": "PRODUCTION",
++      "CustomerType": "Bireysel",
++      "CustomerName": "Test Müşteri",
++      "TaxIdentityNumber": "11111111111",
++      "InvoiceAddressJson": {},
++      "InvoiceType": "EARSIVFATURA",
++      "Currency": "TRY",
++      "TaxExclusiveTotal": 100.00,
++      "DiscountTotal": 0,
++      "TaxTotal": 20.00,
++      "PayableTotal": 120.0000,
+@ 367-382 "4"→"6"  [existing-accepted].Row.Lines
+=11
+~          "InvoiceUnitPrice": null,
+~          "LineExtensionAmount": null,
+~          "TaxableAmount": null
+=2
++      "CanConfirm": true,
++      "BlockedReason": null,
++      "PreviewDigest": "9E2964C93026FB170B6EAE86AD8B7DAD47EBF6820AAD88D737D97D460EDB5AF6",
++      "ExistingInvoiceId": "6f1e0000-0000-7000-8000-000600000060",
++      "ExistingInvoiceStatus": "ACCEPTED",
++      "NextAction": "DELIVERY_ONLY",
++      "IncludeInternetSalesInfo": true,
++      "TargetPackageNumbers": [
++        "wf-golden-6-package"
++      ],
++      "DeliveryCarrierName": null,
++      "DeliverySentAt": null,
++      "DeliveryPackageNumber": null,
++      "TaxpayerStatus": null,
++      "TaxpayerTitle": null,
++      "TargetAlias": null,
++      "InternetSalesInfoBlockedReason": null,
++      "ReturnedLines": [],
++      "NoInvoiceDue": null,
++      "NoInvoiceDueAcknowledged": false,
++      "NoInvoiceDueMayBeTemporary": false,
++      "DeliverySentAtNote": null,
++      "Recipient": null,
++      "Totals": null,
++      "InternetSale": null,
++      "OrderDate": "2026-11-17",
++      "IssueDate": "2026-12-18",
++      "InvoiceTypeCode": "SATIS",
++      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon"
++    }
++  },
+@ 2-110 "individual-earchive"→"unknown-carrier"  [unknown-carrier]
+=3
+~      "OrderId": "6f1e0000-0000-7000-8000-000700000006",
+~      "PackageId": "6f1e0000-0000-7000-8000-000700000007",
+~      "ProviderConnectionId": "6f1e0000-0000-7000-8000-000700000004",
+~      "OrderNumber": "wf-golden-7-order",
+=16
+~          "Sku": "GOLD-7-0",
+=12
+~      "CanConfirm": false,
+~      "BlockedReason": "E-Arşiv için gönderim tarihi ve E-Faturam kataloğunda doğrulanmış kargo firması gerekli. Sipariş paketini yeniden eşitleyin.",
+~      "PreviewDigest": "26518C60A18DEE31A03C143FDE603654E2687C9DA9B5F2CA23CFF1555A6A8261",
+=3
+~      "IncludeInternetSalesInfo": false,
+=1
+~        "wf-golden-7-package"
+=1
+~      "DeliveryCarrierName": null,
+~      "DeliverySentAt": null,
+~      "DeliveryPackageNumber": null,
+=3
+~      "InternetSalesInfoBlockedReason": "Taşıyıcı henüz belli değil (PttAVM'de takip numarası, Shopify'da gönderim gelmeden bulunamaz); internet satış bilgisi gönderimden sonra eklenebilir.",
+=4
+~      "DeliverySentAtNote": null,
+=39
+~      "InternetSale": null,
+-        "PurchaseUrl": "https://www.trendyol.com",
+-        "PaymentAgentName": "Trendyol",
+-        "PaymentMeans": "MEDIATOR",
+-        "PaymentDate": "2026-11-17T09:00:00+00:00"
+-      },
+=6
+@ 2-110 "individual-earchive"→"vat-unknown"  [vat-unknown]
+=3
+~      "OrderId": "6f1e0000-0000-7000-8000-000800000006",
+~      "PackageId": "6f1e0000-0000-7000-8000-000800000007",
+~      "ProviderConnectionId": "6f1e0000-0000-7000-8000-000800000004",
+~      "OrderNumber": "wf-golden-8-order",
+=16
+~          "Sku": "GOLD-8-0",
+=12
+~      "CanConfirm": false,
+~      "BlockedReason": "Trendyol siparişin en az bir ürün satırında KDV oranını bildirmedi ve satırın ürün kartında da KDV oranı yok (KDV Oranı Bilinmiyor). KDV oranı bilinmeyen satırla fatura kesilmez; ürün kartına KDV oranını girip önizlemeyi yeniden açın ya da faturayı E-Faturam portalında doğru KDV ile düzenleyip siparişe manuel belge olarak ekleyin.",
+~      "PreviewDigest": "0C99D61493251013A709A3FE4B7C5DC18B37E3E7432E2470D0B21A956FAE8C21",
+=5
+~        "wf-golden-8-package"
+=3
+~      "DeliveryPackageNumber": "wf-golden-8-package",
+=60
+@ 751-859 "vat-unknown"→"manual-document"  [manual-document]
+=3
+~      "OrderId": "6f1e0000-0000-7000-8000-000900000006",
+~      "PackageId": "6f1e0000-0000-7000-8000-000900000007",
+~      "ProviderConnectionId": "6f1e0000-0000-7000-8000-000900000004",
+~      "OrderNumber": "wf-golden-9-order",
+=16
+~          "Sku": "GOLD-9-0",
+=13
+~      "BlockedReason": "Siparişe manuel fatura belgesi eklendi. İkinci mali fatura kesilmedi; aynı belgeyi platforma iletin veya yeni sürümle değiştirin.",
+~      "PreviewDigest": "7592CAAF91ACD9A2EEBBA45D179A24154E0B09F82740AD28E6162B0158E3A03E",
+=2
+~      "NextAction": "MANUAL_DOCUMENT_PRESENT",
+=2
+~        "wf-golden-9-package"
+=3
+~      "DeliveryPackageNumber": "wf-golden-9-package",
+=59
+~  }
++]
++

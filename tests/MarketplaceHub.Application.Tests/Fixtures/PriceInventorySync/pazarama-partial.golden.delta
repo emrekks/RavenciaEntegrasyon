@@ -1,0 +1,153 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=9  Runs[1. send-0].Result.RemoteRequestId
+~        "RemoteRequestId": "p:id-p:2|s:id-s:2",
+=7  Runs[1. send-0].Calls[0]
+~        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"price\\\":[{\\\"code\\\":\\\"869200000001\\\",\\\"listPrice\\\":150.00,\\\"salePrice\\\":120.00},{\\\"code\\\":\\\"869200000002\\\",\\\"listPrice\\\":150.00,\\\"salePrice\\\":120.00}],\\\"stock\\\":[{\\\"code\\\":\\\"869200000001\\\",\\\"stockCount\\\":5}]}\""
+=12  Runs[2. send-1].Result.Kind
+~        "Kind": "ManualReview",
+~        "ErrorCode": "PRICE_INVENTORY_PARTIAL_FAILURE",
+~        "ErrorSummary": "<message:PRICE_INVENTORY_PARTIAL_FAILURE>",
+~        "RetryAfter": null,
+~        "RemoteRequestId": "p:id-p:2|s:id-s:2",
+=7  Runs[2. send-1].Calls[0]
+~        "products.GetOperation key=price-inventory:job-1:poll \"p:id-p:2|s:id-s:2\""
+=3  Runs[2. send-1].Saves[1]
+~        "no-transaction: Added OperationalIssue x1, Modified ChannelOffer x2, Modified PriceStockSendLog x2",
+-      ],
+-      "ClockReads": 4
+-    },
+-    {
+-      "Step": "3. send-2",
+-      "Result": {
+-        "Kind": "Succeeded",
+-        "ErrorCode": null,
+-        "ErrorSummary": null,
+-        "RetryAfter": null,
+-        "RemoteRequestId": null,
+-        "RefundAttempt": false,
+-        "BackOffConnection": false,
+-        "Succeeded": true,
+-        "Continues": false
+-      },
+-      "Thrown": null,
+-      "Calls": [
+-        "products.GetOperation key=price-inventory:job-1:poll \"batch-golden-1\""
+-      ],
+-      "Saves": [
+-        "no-transaction: Modified SyncCursor x1",
+-        "no-transaction: Modified ChannelOffer x2, Modified PriceStockSendLog x2",
+=3  Runs[2. send-1].ClockReads
+~      "ClockReads": 7
+=36  Tables[ChannelOffer].Rows[1].LastSentAt
+~          "LastSentAt": "T-01:00:00",
+=1  Tables[ChannelOffer].Rows[1].LastSentListPrice
+~          "LastSentListPrice": 130.0000,
+=1  Tables[ChannelOffer].Rows[1].LastSentSalePrice
+~          "LastSentSalePrice": 100.0000,
+=102  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+~            "PayloadHash": "0D0F12F8D1389CAAD21F1B72F9C8703629FB7483F0C377E7D0C696DD7EEE5FF9",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.price
+~              "price": [
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.price[0].code
+~                  "code": "869200000001",
+~                  "listPrice": 150.00,
+~                  "salePrice": 120.00
+-                  "listPrice": 150.00
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.price[1].code
+~                  "code": "869200000002",
+~                  "listPrice": 150.00,
+~                  "salePrice": 120.00
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.price
++              ],
++              "stock": [
++                {
++                  "code": "869200000001",
++                  "stockCount": 5
++                }
+=13  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].PriceHash
+~                "PriceHash": "C6E7AF5672626C835F744179903D60DB10A97C02C546BBA5290977E60BAFFC8C",
+~                "MerchantSku": null,
+~                "HepsiburadaSku": null,
+=17  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].PriceHash
+~                "PriceHash": "C6E7AF5672626C835F744179903D60DB10A97C02C546BBA5290977E60BAFFC8C",
+~                "MerchantSku": null,
+~                "HepsiburadaSku": null,
+=8  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
+~            "ExternalOperationId": "p:id-p:2|s:id-s:2",
+=113  Tables[OperationalIssue].Table
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "PAZARAMA_PRICE_REJECTED",
++          "ConnectionId": null,
++          "DedupeKey": "price-inventory:connection:869200000002:PAZARAMA_PRICE_REJECTED",
++          "FirstSeenAt": "T+00:00:41",
++          "Id": "id2",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:00:41",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "Pazarama fiyat güncellemesini almadı: 869200000002 — Fiyat reddedildi.",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=5  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "PAZARAMA",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "PAZARAMA",
+=15  Tables[PriceStockSendLog].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:40",
+=5  Tables[PriceStockSendLog].Rows[0].ExternalRequestId
+~          "ExternalRequestId": "p:id-p:2|s:id-s:2",
+~          "Id": "id3",
+=5  Tables[PriceStockSendLog].Rows[0].PlatformCode
+~          "PlatformCode": "PAZARAMA",
+=4  Tables[PriceStockSendLog].Rows[0].StockCode
+~          "StockCode": null,
+=6  Tables[PriceStockSendLog].Rows[1].CompletedAt
+~          "CompletedAt": "T+00:00:40",
+=3  Tables[PriceStockSendLog].Rows[1].ErrorCode
+~          "ErrorCode": "PAZARAMA_PRICE_REJECTED",
+~          "ErrorMessage": "Pazarama fiyat güncellemesini almadı: 869200000002 — Fiyat reddedildi.",
+~          "ExternalRequestId": "p:id-p:2|s:id-s:2",
+~          "Id": "id4",
+=5  Tables[PriceStockSendLog].Rows[1].PlatformCode
+~          "PlatformCode": "PAZARAMA",
+=3  Tables[PriceStockSendLog].Rows[1].Result
+~          "Result": "REJECTED",
+~          "StockCode": null,
+=19  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id5",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id5",
+=69  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 1,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id6",
+~          "LastAttemptAt": "T+00:00:37",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "PRICE_INVENTORY_PARTIAL_FAILURE",
+~          "LastErrorAt": "T+00:00:43",
+~          "LastFailedCount": 1,
+=5  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 1,
+=1  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:06",
+~          "LastSuccessAt": null,
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 5
+=14

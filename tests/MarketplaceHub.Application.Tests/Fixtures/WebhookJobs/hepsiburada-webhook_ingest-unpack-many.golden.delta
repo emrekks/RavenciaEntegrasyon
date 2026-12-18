@@ -1,0 +1,83 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-webhook_ingest-unreadable.golden.json
+=7  Runs[ingest].Result.ErrorCode
+~        "ErrorCode": "REMOTE_ORDER_NOT_FOUND",
+~        "ErrorSummary": "golden: REMOTE_ORDER_NOT_FOUND",
+=7  Runs[ingest].Calls
+~      "Calls": [
++        "orders.Get key=hepsiburada-order-get:4000000101 \"4000000101\""
++      ]
+=6  Runs[ingest-again].Result.ErrorCode
+~        "ErrorCode": "REMOTE_ORDER_NOT_FOUND",
+~        "ErrorSummary": "golden: REMOTE_ORDER_NOT_FOUND",
+=7  Runs[ingest-again].Calls
+~      "Calls": [
++        "orders.Get key=hepsiburada-order-get:4000000101 \"4000000101\""
++      ]
+=7  Tables[InboxMessage].Rows[0].ExternalMessageId
+~          "ExternalMessageId": "golden-connection:order_event:packages/PKG-UNPACK/unpack:h3",
+=10  Tables[IntegrationJob].Table
++      "Table": "IntegrationJob",
++      "Rows": [
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:00:02",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection",
++          "CorrelationId": "rjg-ingest",
++          "CreatedAt": "T+00:00:02",
++          "EffectIdempotencyKey": "hepsiburada-webhook-order:connection:<sha256>",
++          "HeartbeatAt": null,
++          "Id": "id1",
++          "JobDedupKey": "hepsiburada-webhook-order:connection:<sha256>",
++          "JobType": "HEPSIBURADA_ORDER_SYNC",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 6,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "connectionId": "connection",
++            "externalOrderId": "4000000112",
++            "packageNumber": null
++          },
++          "PayloadVersion": 1,
++          "Priority": 0,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "orders",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Pending",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 1,
++          "WaitingChecks": 0
++        },
+@ 58-102 "id1"→"id2"  Tables[IntegrationJob].Rows[1]
+=23
+~            "externalOrderId": "4000000111",
+=20
+~        }
++      ]
++    },
++    {
+=30  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id3",
+~          "LastAttemptAt": "T+00:01:05",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "REMOTE_ORDER_NOT_FOUND",
+~          "LastErrorAt": "T+00:01:08",
+~          "LastFailedCount": 2,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 1,
+=21

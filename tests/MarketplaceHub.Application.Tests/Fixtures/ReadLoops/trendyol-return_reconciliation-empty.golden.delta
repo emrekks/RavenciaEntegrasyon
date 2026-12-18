@@ -1,0 +1,29 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-order_reconciliation-empty.golden.json
+=1  JobType
+~  "JobType": "RETURN_RECONCILIATION",
+=8  Runs[first].Calls.Head[0]
+~          "returns.Poll key=return-reconcile:3:TR:0 window=2026-11-13T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=TR status=- statusWindow=-..- cursor=0 limit=200",
+~          "returns.Poll key=return-reconcile:3:TR:1 window=2026-11-13T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=TR status=- statusWindow=-..- cursor=1 limit=200"
+=11  Runs[empty].Calls.Head[0]
+~          "returns.Poll key=return-reconcile:3:TR:0 window=2026-11-13T09:10:07.000Z..2026-11-16T09:10:07.000Z storefront=TR status=- statusWindow=-..- cursor=0 limit=200"
+=7  Cursors[0].ResourceType
+~      "ResourceType": "RETURN_RECONCILIATION",
+=1  Cursors[0].LastSuccess
+~      "LastSuccess": "2026-11-16T09:10:09.000Z",
+=1  Cursors[0].Version
+-      "Version": 4
+-    },
+-    {
+-      "ResourceType": "ORDER_RECONCILIATION",
+-      "Watermark": null,
+-      "LastSuccess": "2026-11-16T09:10:10.000Z",
+-      "OpaqueCursor": null,
+=1  Cursors[0]
+-    },
+-    {
+-      "ResourceType": "TRENDYOL_STOREFRONTS",
+-      "Watermark": null,
+-      "LastSuccess": null,
+-      "OpaqueCursor": null,
+-      "Version": 1
+=5

@@ -1,0 +1,4 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-only-change.golden.json
+=5  Request.items[0].variantId
++        "variantId": "gid://shopify/ProductVariant/1001",
+=19

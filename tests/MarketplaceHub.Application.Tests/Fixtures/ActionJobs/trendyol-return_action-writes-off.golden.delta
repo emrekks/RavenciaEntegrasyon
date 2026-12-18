@@ -1,0 +1,30 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_action-decision-succeeded.golden.json
+=6  Runs[send].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "EXTERNAL_WRITE_POLICY_DISABLED",
+~        "ErrorSummary": "<message:EXTERNAL_WRITE_POLICY_DISABLED#1>",
+=4  Runs[send].Result.Succeeded
+~        "Succeeded": false,
+=8  Runs[same-job-again].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "EXTERNAL_WRITE_POLICY_DISABLED",
+~        "ErrorSummary": "<message:EXTERNAL_WRITE_POLICY_DISABLED#1>",
+=4  Runs[same-job-again].Result.Succeeded
+~        "Succeeded": false,
+=272  Tables[PlatformConnection].Rows[0].SettingsJson
+~          "SettingsJson": {},
+-            "ExternalWritesEnabled": true
+-          },
+=63  Tables[ReturnDecision].Rows[0].Status
+~          "Status": "PENDING",
+=78  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 2,
+=7  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "EXTERNAL_WRITE_POLICY_DISABLED",
+~          "LastErrorAt": "T+00:01:04",
+~          "LastFailedCount": 1,
+=5  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 1,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": null,
+=20

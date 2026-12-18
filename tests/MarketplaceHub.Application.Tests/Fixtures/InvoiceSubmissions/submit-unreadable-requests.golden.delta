@@ -1,0 +1,168 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: submit-outside-the-marketplaces.golden.json
+=3  Runs[1. not-json].Step
+~      "Step": "1. not-json",
+=2  Runs[1. not-json].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "INVOICE_SUBMIT_INVOICE_NOT_FOUND",
+~        "ErrorSummary": "Fatura gönderim isteği geçerli bir fatura kaydıyla eşleşmedi. Job payloadındaki fatura kimliğini kontrol edin.",
+=4  Runs[1. not-json].Result.Succeeded
+~        "Succeeded": false,
+=3  Runs[1. not-json].Events
+~      "Events": [],
+~      "ClockReads": 0
+~    },
+~    {
+~      "Step": "2. not-an-object",
+~      "JobType": "INVOICE_SUBMIT",
+~      "Result": null,
++      "Thrown": "InvalidOperationException",
++      "Events": [],
++      "ClockReads": 0
++    },
+@ 3-20 "1. not-json"→"3. no-invoice-id"  Runs[3. no-invoice-id]
+=18
+@ 29-46 "3. no-invoice"→"4. invoice-id-not-an"  Runs[4. invoice-id-not-an-id]
+=18
+@ 21-28 "2. not-an-object"→"5. invoice-id-a-number"  Runs[5. invoice-id-a-number]
+=8
+@ 47-64 "4. invoice-id-not-an-id"→"6. no-such-invoice"  Runs[6. no-such-invoice]
+=16
+~      "ClockReads": 1
+=1
++    {
++      "Step": "7. the-provider-s-connection-is-off",
++      "JobType": "INVOICE_SUBMIT",
+@ 76-86 "INVOICE_SUBMIT_INVOICE_NOT_FOUND"→"CONNECTION_INACTIVE"  Runs[7. the-provider-s-connection-is-off].Result
+=3
+~        "ErrorSummary": "Bağlantı pasif veya gizli olduğu için işlem çalıştırılmadı.",
+=7
++      "Thrown": null,
++      "Events": [],
++      "ClockReads": 0
+=4  Tables[Invoice].Table
+-      "Table": "IntegrationJob",
+-      "Rows": [
+-        {
+-          "AttemptCount": 0,
+-          "AvailableAt": "T+00:00:07",
+-          "CompletedAt": null,
+-          "ConflictCount": 0,
+-          "ConnectionId": "provider-connection",
+-          "CorrelationId": "isu-sent-without-a-marketplace-read",
+-          "CreatedAt": "<now>",
+-          "EffectIdempotencyKey": "INVOICE_RECONCILE:invoice-o1:after-submit",
+-          "HeartbeatAt": null,
+-          "Id": "id1",
+-          "JobDedupKey": "INVOICE_RECONCILE:invoice-o1:after-submit",
+-          "JobType": "INVOICE_RECONCILE",
+-          "LastErrorCode": null,
+-          "LastErrorSummary": null,
+-          "LeaseExpiresAt": null,
+-          "LeaseTokenHash": null,
+-          "LockGroup": null,
+-          "MaxAttempts": 6,
+-          "OperationType": "sync",
+-          "PayloadHash": "<hash>",
+-          "PayloadJson": {
+-            "invoiceId": "invoice-o1"
+-          },
+-          "PayloadVersion": 1,
+-          "Priority": -2,
+-          "ProgressCurrent": 0,
+-          "ProgressFailed": 0,
+-          "ProgressLabel": null,
+-          "ProgressPercent": null,
+-          "ProgressProcessed": 0,
+-          "ProgressReceived": 0,
+-          "ProgressSkipped": 0,
+-          "ProgressTotal": null,
+-          "ResourceType": "invoices",
+-          "RetriedAt": null,
+-          "StartedAt": null,
+-          "Status": "Pending",
+-          "TenantId": "tenant",
+-          "TriggerType": "user",
+-          "Version": 1,
+-          "WaitingChecks": 0
+-        }
+-      ]
+-    },
+-    {
+=9  Tables[Invoice].Rows[0].EttnUuid
+~          "EttnUuid": null,
+~          "ExternalReference": null,
+~          "Id": "invoice-g1",
+~          "IdempotencyKey": "golden:g1",
+=1  Tables[Invoice].Rows[0].InvoiceNumber
+~          "InvoiceNumber": null,
+=2  Tables[Invoice].Rows[0].IssuedAt
+~          "IssuedAt": null,
+=5  Tables[Invoice].Rows[0].OrderId
+~          "OrderId": "order-g1",
+=5  Tables[Invoice].Rows[0].Status
+~          "Status": "Submitting",
+=3  Tables[Invoice].Rows[0].UpdatedAt
+~          "UpdatedAt": "T-02:00:00",
+~          "Version": 1
+=9  Tables[InvoiceLine].Rows[0].Id
+~          "Id": "invoice-line-g1",
+~          "InvoiceId": "invoice-g1",
+=2  Tables[InvoiceLine].Rows[0].OrderLineId
+~          "OrderLineId": "order-line-g1",
+=1  Tables[InvoiceLine].Rows[0].SkuSnapshot
+~          "SkuSnapshot": "SKU-g1",
+=14  Tables[InvoicePartySnapshot].Rows[0].Id
+~          "Id": "receiver-g1",
+~          "InvoiceId": "invoice-g1",
+~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJnMSIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1nMSIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
+=25  Tables[LegalEntityProfile].Table
+-      "Table": "InvoiceSubmissionAttempt",
+-      "Rows": [
+-        {
+-          "AttemptNumber": 1,
+-          "CompletedAt": "T+00:00:05",
+-          "ErrorClass": null,
+-          "ErrorCode": null,
+-          "ExternalReference": "uuid-o1",
+-          "Id": "id2",
+-          "InvoiceId": "invoice-o1",
+-          "Outcome": "SUCCEEDED",
+-          "RemoteRequestId": "remote-submit-1",
+-          "RequestHash": "<hash>",
+-          "StartedAt": "T+00:00:03",
+-          "TenantId": "tenant"
+-        }
+-      ]
+-    },
+-    {
+=26  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id1",
+=7  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "g1",
+=1  Tables[Order].Rows[0].Id
+~          "Id": "order-g1",
+=8  Tables[Order].Rows[0].OrderNumber
+~          "OrderNumber": "g1",
+=23  Tables[OrderLine].Rows[0].ExternalLineId
+~          "ExternalLineId": "line-g1",
+~          "Id": "order-line-g1",
+~          "OrderId": "order-g1",
+=5  Tables[OrderLine].Rows[0].Sku
+~          "Sku": "SKU-g1",
+=28  Tables[PlatformConnection].Rows[0].Status
+~          "Status": "PASSIVE",
+=6  Tables[PlatformConnection].Rows[1].DisplayName
+~          "DisplayName": "TRENDYOL",
+=7  Tables[PlatformConnection].Rows[1].PlatformCode
+~          "PlatformCode": "TRENDYOL",
+=19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "PKG-g1",
+=1  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "package-g1",
+=8  Tables[ShipmentPackage].Rows[0].OrderId
+~          "OrderId": "order-g1",
+=16  Tables[IntegrationOutboxEvent (counted)].Rows[1]
++        "connections PlatformConnection updated x1",
+=1  Tables[IntegrationOutboxEvent (counted)].Rows[3]
+-        "invoices Invoice updated x2",
+=8

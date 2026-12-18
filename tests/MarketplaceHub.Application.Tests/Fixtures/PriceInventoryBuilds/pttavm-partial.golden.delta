@@ -1,0 +1,862 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Steps": [
++    {
++      "Build": "automatic",
++      "Succeeded": true,
++      "Error": null,
++      "Payload": "{\"items\":[{\"barcode\":\"PQ-ONE\",\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5}]},{\"barcode\":\"PQ-TWO\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":5.00}]},{\"barcode\":\"PQ-THREE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Ye\\u015Fil\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Ye\\u015Fil\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]},{\"barcode\":\"PQ-FOUR\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Sar\\u0131\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Sar\\u0131\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]},{\"barcode\":\"PQ-FIVE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mor\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mor\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]}]}",
++      "Lines": [
++        {
++          "VariantId": "variant-PP-1S",
++          "OfferId": "offer-PP-1S",
++          "Barcode": "PP1S",
++          "Quantity": 5,
++          "ListPrice": 120.00,
++          "SalePrice": 120.00,
++          "Currency": "TRY",
++          "ProjectionVersion": 2,
++          "PriceVersion": 1,
++          "PriceHash": "98570BE346E2D776C6EB9E0E7EF6013AB155308DE4FFF014A22A5DCD45FDA75D",
++          "MerchantSku": null,
++          "HepsiburadaSku": null,
++          "ExternalVariantId": "PQ-ONE",
++          "QuantityOmitted": false,
++          "PriceOmitted": true,
++          "SafetyStock": 0.0000,
++          "PriceHeld": false,
++          "StockHeld": false
++        },
+@ 9-28 "1S"→"2S"  Steps[0].Lines[1]
+=13
+~          "ExternalVariantId": "PQ-TWO",
+=1
+~          "PriceOmitted": false,
+=4
+@ 29-48 "2S"→"2M"  Steps[0].Lines[2]
+=5
+~          "ListPrice": 125.00,
+~          "SalePrice": 125.00,
+=3
+~          "PriceHash": "BAAA67FB7B79F8EE20F47014C76B1523A1B8628FC93DB63C2149282DA2F9EF1F",
+=9
+@ 29-48 "2S"→"3S"  Steps[0].Lines[3]
+=13
+~          "ExternalVariantId": "PQ-THREE",
+=6
+@ 69-88 "3S"→"3M"  Steps[0].Lines[4]
+=20
+@ 89-108 "3M"→"4S"  Steps[0].Lines[5]
+=13
+~          "ExternalVariantId": "PQ-FOUR",
+=6
+@ 109-128 "4S"→"4M"  Steps[0].Lines[6]
+=20
+@ 129-148 "4M"→"5S"  Steps[0].Lines[7]
+=13
+~          "ExternalVariantId": "PQ-FIVE",
+=6
+@ 149-168 "5S"→"5M"  Steps[0].Lines[8]
+=19
+~        }
++      ],
++      "MissingInventorySkus": [],
++      "DraftInvalidOffers": [],
++      "PttAvmPartial": [
++        {
++          "ProductCode": "PQ-ONE",
++          "SentVariantIds": [
++            "variant-PP-1S"
++          ],
++          "SentQuantity": 5,
++          "FamilyQuantity": 15,
++          "PreviousFamilyQuantity": 15,
++          "SentPreviousQuantity": 5,
++          "SentCodes": [
++            "PP1S"
++          ],
++          "FamilyVariantIds": [
++            "variant-PP-1S",
++            "variant-PP-1M",
++            "variant-PP-1L"
++          ]
++        }
++      ],
++      "PttAvmMixedPrices": null,
++      "InvalidOffers": [],
++      "ListingPendingSkus": [],
++      "FirstPricesHeld": [],
++      "Statements": [
++        "SELECT integration.platform_connections",
++        "SELECT integration.sync_cursors",
++        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_variant_links inventory.inventory_items",
++        "SELECT catalog.marketplace_product_links",
++        "SELECT catalog.marketplace_product_links catalog.product_variants",
++        "SELECT catalog.products catalog.product_models",
++        "SELECT catalog.products"
++      ],
++      "ClockReads": 1
++    },
+@ 3-226 "automatic"→"automatic-named"  Steps[1]
+=4
+~      "Payload": "{\"items\":[{\"barcode\":\"PQ-ONE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"L\"}],\"quantity\":5,\"price\":0.00}]},{\"barcode\":\"PQ-TWO\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":5.00}]},{\"barcode\":\"PQ-THREE\",\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Ye\\u015Fil\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5}]},{\"barcode\":\"PQ-FOUR\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Sar\\u0131\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Sar\\u0131\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]},{\"barcode\":\"PQ-FIVE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mor\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mor\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]}]}",
+=16
+~          "PriceOmitted": false,
+=5
+~          "VariantId": "variant-PP-1M",
+~          "OfferId": "offer-PP-1M",
+~          "Barcode": "PP1M",
+=9
+~          "ExternalVariantId": "PQ-ONE",
+=7
+~          "VariantId": "variant-PP-1L",
+~          "OfferId": "offer-PP-1L",
+~          "Barcode": "PP1L",
+=1
+~          "ListPrice": 120.00,
+~          "SalePrice": 120.00,
+=3
+~          "PriceHash": "98570BE346E2D776C6EB9E0E7EF6013AB155308DE4FFF014A22A5DCD45FDA75D",
+=2
+~          "ExternalVariantId": "PQ-ONE",
+=7
+~          "VariantId": "variant-PP-2S",
+~          "OfferId": "offer-PP-2S",
+~          "Barcode": "PP2S",
+=9
+~          "ExternalVariantId": "PQ-TWO",
+=7
+~          "VariantId": "variant-PP-2M",
+~          "OfferId": "offer-PP-2M",
+~          "Barcode": "PP2M",
+=1
++          "ListPrice": 125.00,
++          "SalePrice": 125.00,
++          "Currency": "TRY",
++          "ProjectionVersion": 2,
++          "PriceVersion": 1,
++          "PriceHash": "BAAA67FB7B79F8EE20F47014C76B1523A1B8628FC93DB63C2149282DA2F9EF1F",
++          "MerchantSku": null,
++          "HepsiburadaSku": null,
++          "ExternalVariantId": "PQ-TWO",
++          "QuantityOmitted": false,
++          "PriceOmitted": false,
++          "SafetyStock": 0.0000,
++          "PriceHeld": false,
++          "StockHeld": false
++        },
++        {
++          "VariantId": "variant-PP-3S",
++          "OfferId": "offer-PP-3S",
++          "Barcode": "PP3S",
++          "Quantity": 5,
+=10
+~          "PriceOmitted": true,
+=89
+~          "ProductCode": "PQ-THREE",
+=1
+~            "variant-PP-3S"
+=2
+~          "FamilyQuantity": 10,
+~          "PreviousFamilyQuantity": 10,
+=2
+~            "PP3S"
+=2
+~            "variant-PP-3S",
+~            "variant-PP-3M"
+-            "variant-PP-1L"
+=18
+@ 227-469 "named"→"named-none"  Steps[2]
+=4
+~      "Payload": "{\"items\":[{\"barcode\":\"PQ-ONE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"L\"}],\"quantity\":5,\"price\":0.00}]},{\"barcode\":\"PQ-TWO\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":5.00}]},{\"barcode\":\"PQ-THREE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Ye\\u015Fil\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Ye\\u015Fil\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]},{\"barcode\":\"PQ-FOUR\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Sar\\u0131\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Sar\\u0131\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]},{\"barcode\":\"PQ-FIVE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mor\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mor\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]}]}",
+=116
+~          "PriceOmitted": false,
+=5
++          "VariantId": "variant-PP-3M",
++          "OfferId": "offer-PP-3M",
++          "Barcode": "PP3M",
++          "Quantity": 5,
++          "ListPrice": 120.00,
++          "SalePrice": 120.00,
++          "Currency": "TRY",
++          "ProjectionVersion": 2,
++          "PriceVersion": 1,
++          "PriceHash": "98570BE346E2D776C6EB9E0E7EF6013AB155308DE4FFF014A22A5DCD45FDA75D",
++          "MerchantSku": null,
++          "HepsiburadaSku": null,
++          "ExternalVariantId": "PQ-THREE",
++          "QuantityOmitted": false,
++          "PriceOmitted": false,
++          "SafetyStock": 0.0000,
++          "PriceHeld": false,
++          "StockHeld": false
++        },
++        {
+=82
+~      "PttAvmPartial": null,
+-        {
+-          "ProductCode": "PQ-THREE",
+-          "SentVariantIds": [
+-            "variant-PP-3S"
+-          ],
+-          "SentQuantity": 5,
+-          "FamilyQuantity": 10,
+-          "PreviousFamilyQuantity": 10,
+-          "SentPreviousQuantity": 5,
+-          "SentCodes": [
+-            "PP3S"
+-          ],
+-          "FamilyVariantIds": [
+-            "variant-PP-3S",
+-            "variant-PP-3M"
+-          ]
+-        }
+-      ],
+=15
+@ 470-714 "automatic-named-none"→"manual"  Steps[3]
+=243
+~      "ClockReads": 0
+=1
++    {
++      "Edit": "partial-proven"
++    },
+@ 3-226 "automatic"→"automatic-after-trial"  Steps[5]
+=4
+~      "Payload": "{\"items\":[{\"barcode\":\"PQ-ONE\",\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5}]},{\"barcode\":\"PQ-TWO\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":5.00}]},{\"barcode\":\"PQ-THREE\",\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Ye\\u015Fil\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5}]},{\"barcode\":\"PQ-FOUR\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Sar\\u0131\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Sar\\u0131\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]},{\"barcode\":\"PQ-FIVE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mor\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mor\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]}]}",
+=76
+~          "PriceOmitted": true,
+=5
+-          "VariantId": "variant-PP-3M",
+-          "OfferId": "offer-PP-3M",
+-          "Barcode": "PP3M",
+-          "Quantity": 5,
+-          "ListPrice": 120.00,
+-          "SalePrice": 120.00,
+-          "Currency": "TRY",
+-          "ProjectionVersion": 2,
+-          "PriceVersion": 1,
+-          "PriceHash": "98570BE346E2D776C6EB9E0E7EF6013AB155308DE4FFF014A22A5DCD45FDA75D",
+-          "MerchantSku": null,
+-          "HepsiburadaSku": null,
+-          "ExternalVariantId": "PQ-THREE",
+-          "QuantityOmitted": false,
+-          "PriceOmitted": false,
+-          "SafetyStock": 0.0000,
+-          "PriceHeld": false,
+-          "StockHeld": false
+-        },
+-        {
+=100
++        },
++        {
++          "ProductCode": "PQ-THREE",
++          "SentVariantIds": [
++            "variant-PP-3S"
++          ],
++          "SentQuantity": 5,
++          "FamilyQuantity": 10,
++          "PreviousFamilyQuantity": 10,
++          "SentPreviousQuantity": 5,
++          "SentCodes": [
++            "PP3S"
++          ],
++          "FamilyVariantIds": [
++            "variant-PP-3S",
++            "variant-PP-3M"
++          ]
+=2
+~      "PttAvmMixedPrices": [
++        "PQ-TWO"
++      ],
+=14
++    {
++      "Edit": "partial-unsafe"
++    },
+@ 715-959 "manual"→"automatic-unsafe"  Steps[7]
+=244
+~    }
++  ],
++  "Tables": [
++    {
++      "Table": "ChannelOffer",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "Currency": "TRY",
++          "FollowsPanelPrice": null,
++          "Id": "offer-PP-1L",
++          "LastPriceHash": "<hash>",
++          "LastSentAt": "T-01:00:00",
++          "LastSentCode": "PP1L",
++          "LastSentListPrice": null,
++          "LastSentQuantity": 5.0000,
++          "LastSentSalePrice": 120.0000,
++          "LastStockProjectionVersion": 2,
++          "ListPrice": 150.0000,
++          "PriceVersion": 1,
++          "RoundingMode": "HALF_EVEN",
++          "SafetyStock": 0.0000,
++          "SalePrice": 120.0000,
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "VariantId": "variant-PP-1L",
++          "VatInclusion": "INCLUDED",
++          "VatRate": 20.0000,
++          "Version": 1
++        },
+@ 1439-1462 "1L"→"1M"  Tables[ChannelOffer].Rows[1]
+=24
+@ 1463-1486 "1M"→"1S"  Tables[ChannelOffer].Rows[2]
+=11
+~          "LastStockProjectionVersion": 1,
+=12
+@ 1463-1486 "1M"→"2M"  Tables[ChannelOffer].Rows[3]
+=10
+~          "LastSentSalePrice": 125.0000,
+=5
+~          "SalePrice": 125.0000,
+=7
+@ 1487-1510 "1S"→"2S"  Tables[ChannelOffer].Rows[4]
+=24
+@ 1463-1486 "1M"→"3M"  Tables[ChannelOffer].Rows[5]
+=24
+@ 1535-1558 "2S"→"3S"  Tables[ChannelOffer].Rows[6]
+=24
+@ 1559-1582 "3M"→"4M"  Tables[ChannelOffer].Rows[7]
+=10
+~          "LastSentSalePrice": 99.0000,
+=13
+@ 1583-1606 "3S"→"4S"  Tables[ChannelOffer].Rows[8]
+=24
+@ 1631-1654 "4S"→"5M"  Tables[ChannelOffer].Rows[9]
+=24
+@ 1655-1678 "5M"→"5S"  Tables[ChannelOffer].Rows[10]
+=23
+~        }
++      ]
++    },
++    {
++      "Table": "InventoryItem",
++      "Rows": [
++        {
++          "Available": 5.0000,
++          "Id": "inventory-PP-1L",
++          "LocationCode": "MAIN",
++          "ObservedRemoteAt": null,
++          "ObservedRemoteQuantity": null,
++          "OnHand": 5.0000,
++          "ProjectionVersion": 2,
++          "ReconciledAt": null,
++          "Reserved": 0.0000,
++          "TenantId": "tenant",
++          "VariantId": "variant-PP-1L",
++          "Version": 1
++        },
+@ 1708-1721 "1L"→"1M"  Tables[InventoryItem].Rows[1]
+=14
+@ 1722-1735 "1M"→"1S"  Tables[InventoryItem].Rows[2]
+=14
+@ 1736-1749 "1S"→"2M"  Tables[InventoryItem].Rows[3]
+=14
+@ 1750-1763 "2M"→"2S"  Tables[InventoryItem].Rows[4]
+=14
+@ 1764-1777 "2S"→"3M"  Tables[InventoryItem].Rows[5]
+=14
+@ 1778-1791 "3M"→"3S"  Tables[InventoryItem].Rows[6]
+=14
+@ 1792-1805 "3S"→"4M"  Tables[InventoryItem].Rows[7]
+=14
+@ 1806-1819 "4M"→"4S"  Tables[InventoryItem].Rows[8]
+=14
+@ 1820-1833 "4S"→"5M"  Tables[InventoryItem].Rows[9]
+=14
+@ 1834-1847 "5M"→"5S"  Tables[InventoryItem].Rows[10]
+=13
+~        }
++      ]
++    },
++    {
++      "Table": "MarketplaceProductLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "DirtyFieldsJson": null,
++          "ExternalCode": "PQ-FIVE",
++          "ExternalId": "ptt-Q5",
++          "Id": "product-link-Q5",
++          "LastError": null,
++          "LastImportedAt": null,
++          "LastImportedPayloadHash": null,
++          "LastImportedProductVersion": 0,
++          "LastPublishedAt": null,
++          "LastPublishedProductVersion": 0,
++          "ProductId": "card-Q5",
++          "SyncStatus": "SYNCED",
++          "TenantId": "tenant",
++          "Version": 1
++        },
+@ 1867-1883 "FIVE"→"FOUR"  Tables[MarketplaceProductLink].Rows[1]
+=4
+~          "ExternalId": "ptt-Q4",
+~          "Id": "product-link-Q4",
+=6
+~          "ProductId": "card-Q4",
+=4
+@ 1884-1900 "FOUR"→"ONE"  Tables[MarketplaceProductLink].Rows[2]
+=4
+~          "ExternalId": "ptt-Q1",
+~          "Id": "product-link-Q1",
+=6
+~          "ProductId": "card-Q1",
+=4
+@ 1901-1917 "ONE"→"THREE"  Tables[MarketplaceProductLink].Rows[3]
+=4
+~          "ExternalId": "ptt-Q3",
+~          "Id": "product-link-Q3",
+=6
+~          "ProductId": "card-Q3",
+=4
+@ 1918-1934 "THREE"→"TWO"  Tables[MarketplaceProductLink].Rows[4]
+=4
+~          "ExternalId": "ptt-Q2",
+~          "Id": "product-link-Q2",
+=6
+~          "ProductId": "card-Q2",
+=3
+~        }
++      ]
++    },
++    {
++      "Table": "MarketplaceVariantLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "ExternalBarcode": "PP1L",
++          "ExternalId": "PP1L",
++          "ExternalSku": "PP-1L",
++          "FulfilledByMarketplace": null,
++          "HealthChangedAt": null,
++          "HealthReason": null,
++          "HealthStatus": null,
++          "Id": "link-PP-1L",
++          "LastLookupAt": null,
++          "LastLookupOutcome": null,
++          "LastSeenAt": null,
++          "PanelSaleRequest": null,
++          "PanelSaleRequestedAt": null,
++          "SaleState": null,
++          "SaleStateReadAt": null,
++          "SaleStateReason": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-PP-1L",
++          "Version": 1
++        },
+@ 1957-1978 "PP1L"→"PP1M"  Tables[MarketplaceVariantLink].Rows[1]
+=4
+~          "ExternalSku": "PP-1M",
+=4
+~          "Id": "link-PP-1M",
+=9
+~          "VariantId": "variant-PP-1M",
+=2
+@ 1979-2000 "PP1M"→"PP1S"  Tables[MarketplaceVariantLink].Rows[2]
+=4
+~          "ExternalSku": "PP-1S",
+=4
+~          "Id": "link-PP-1S",
+=9
+~          "VariantId": "variant-PP-1S",
+=2
+@ 2001-2022 "PP1S"→"PP2M"  Tables[MarketplaceVariantLink].Rows[3]
+=4
+~          "ExternalSku": "PP-2M",
+=4
+~          "Id": "link-PP-2M",
+=9
+~          "VariantId": "variant-PP-2M",
+=2
+@ 2023-2044 "PP2M"→"PP2S"  Tables[MarketplaceVariantLink].Rows[4]
+=4
+~          "ExternalSku": "PP-2S",
+=4
+~          "Id": "link-PP-2S",
+=9
+~          "VariantId": "variant-PP-2S",
+=2
+@ 2045-2066 "PP2S"→"PP3M"  Tables[MarketplaceVariantLink].Rows[5]
+=4
+~          "ExternalSku": "PP-3M",
+=4
+~          "Id": "link-PP-3M",
+=9
+~          "VariantId": "variant-PP-3M",
+=2
+@ 2067-2088 "PP3M"→"PP3S"  Tables[MarketplaceVariantLink].Rows[6]
+=4
+~          "ExternalSku": "PP-3S",
+=4
+~          "Id": "link-PP-3S",
+=9
+~          "VariantId": "variant-PP-3S",
+=2
+@ 2089-2110 "PP3S"→"PP4M"  Tables[MarketplaceVariantLink].Rows[7]
+=4
+~          "ExternalSku": "PP-4M",
+=4
+~          "Id": "link-PP-4M",
+=9
+~          "VariantId": "variant-PP-4M",
+=2
+@ 2111-2132 "PP4M"→"PP4S"  Tables[MarketplaceVariantLink].Rows[8]
+=4
+~          "ExternalSku": "PP-4S",
+=4
+~          "Id": "link-PP-4S",
+=9
+~          "VariantId": "variant-PP-4S",
+=2
+@ 2133-2154 "PP4S"→"PP5M"  Tables[MarketplaceVariantLink].Rows[9]
+=4
+~          "ExternalSku": "PP-5M",
+=4
+~          "Id": "link-PP-5M",
+=9
+~          "VariantId": "variant-PP-5M",
+=2
+@ 2155-2176 "PP5M"→"PP5S"  Tables[MarketplaceVariantLink].Rows[10]
+=4
+~          "ExternalSku": "PP-5S",
+=4
+~          "Id": "link-PP-5S",
+=9
+~          "VariantId": "variant-PP-5S",
+=1
+~        }
++      ]
++    },
++    {
++      "Table": "PlatformConnection",
++      "Rows": [
++        {
++          "ApiVersion": "V1",
++          "DisabledAt": null,
++          "DisplayName": "PTTAVM",
++          "Environment": "PRODUCTION",
++          "ExternalStoreId": "store-golden",
++          "Id": "connection",
++          "LastErrorClass": null,
++          "LastErrorCode": null,
++          "LastSuccessAt": null,
++          "LastTestedAt": null,
++          "PlatformCode": "PTTAVM",
++          "PublicId": "connection-public",
++          "SettingsJson": {
++            "ExternalWritesEnabled": true
++          },
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "Product",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "BrandId": null,
++          "CategoryId": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "DeliveryDays": 1,
++          "Description": "golden",
++          "DescriptionOverride": null,
++          "FamilyId": "id1",
++          "Id": "card-Q1",
++          "SourcePolicyVersion": 1,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "Title": "Kart Q1",
++          "TitleOverride": null,
++          "TrendyolWebColorValueId": null,
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": null,
++          "VatRate": null,
++          "Version": 1,
++          "WarrantyMonths": 0
++        },
+@ 2229-2252 "id1"→"id2"  Tables[Product].Rows[1]
+=11
+~          "Id": "card-Q2",
+=3
+~          "Title": "Kart Q2",
+=8
+@ 2253-2276 "id2"→"id3"  Tables[Product].Rows[2]
+=11
+~          "Id": "card-Q3",
+=3
+~          "Title": "Kart Q3",
+=8
+@ 2277-2300 "id3"→"id4"  Tables[Product].Rows[3]
+=11
+~          "Id": "card-Q4",
+=3
+~          "Title": "Kart Q4",
+=8
+@ 2301-2324 "id4"→"id5"  Tables[Product].Rows[4]
+=11
+~          "Id": "card-Q5",
+=3
+~          "Title": "Kart Q5",
+=7
+~        }
++      ]
++    },
++    {
++      "Table": "ProductModel",
+@ 2228-2349 "ArchivedAt"→"AttributesSavedAt"  Tables[ProductModel].Rows
+=6
+-          "DefaultListPrice": null,
+-          "DefaultSalePrice": null,
+=2
+~          "Desi": null,
+~          "FieldsSavedAt": null,
+~          "Id": "id5",
+~          "ModelCode": "PQ-FIVE",
+~          "ModelCodeKey": "PQ-FIVE",
+=1
+~          "Title": "Kart Q5",
+~          "TitleColor": null,
+-          "TrendyolWebColorValueId": null,
+=11
+-          "DefaultListPrice": null,
+-          "DefaultSalePrice": null,
+=2
+~          "Desi": null,
+~          "FieldsSavedAt": null,
+~          "Id": "id4",
+~          "ModelCode": "PQ-FOUR",
+~          "ModelCodeKey": "PQ-FOUR",
+=1
+~          "Title": "Kart Q4",
+~          "TitleColor": null,
+-          "TrendyolWebColorValueId": null,
+=11
+-          "DefaultListPrice": null,
+-          "DefaultSalePrice": null,
+=2
+~          "Desi": null,
+~          "FieldsSavedAt": null,
+~          "Id": "id1",
+~          "ModelCode": "PQ-ONE",
+~          "ModelCodeKey": "PQ-ONE",
+=1
+~          "Title": "Kart Q1",
+~          "TitleColor": null,
+-          "TrendyolWebColorValueId": null,
+=11
+-          "DefaultListPrice": null,
+-          "DefaultSalePrice": null,
+=2
+~          "Desi": null,
+~          "FieldsSavedAt": null,
+~          "Id": "id3",
+~          "ModelCode": "PQ-THREE",
+~          "ModelCodeKey": "PQ-THREE",
+=1
+~          "Title": "Kart Q3",
+~          "TitleColor": null,
+-          "TrendyolWebColorValueId": null,
+=11
+-          "DefaultListPrice": null,
+-          "DefaultSalePrice": null,
+=2
+~          "Desi": null,
+~          "FieldsSavedAt": null,
+~          "Id": "id2",
+~          "ModelCode": "PQ-TWO",
+~          "ModelCodeKey": "PQ-TWO",
+=1
+~          "Title": "Kart Q2",
+~          "TitleColor": null,
+-          "TrendyolWebColorValueId": null,
+=7
++    },
++    {
++      "Table": "ProductVariant",
++      "Rows": [
++        {
++          "Barcode": "PP1L",
++          "BarcodeNormalized": "PP1L",
++          "CostPrice": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "Height": null,
++          "Id": "variant-PP-1L",
++          "Length": null,
++          "ModelCode": "PQ-ONE",
++          "OptionSignature": "Renk=Siyah|Beden=L",
++          "ProductId": "card-Q1",
++          "Sku": "PP-1L",
++          "SkuNormalized": "PP-1L",
++          "SortOrder": 3,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1,
++          "Weight": null,
++          "Width": null
++        },
+@ 2464-2486 "PP1L"→"PP1M"  Tables[ProductVariant].Rows[1]
+=8
+~          "Id": "variant-PP-1M",
+=2
+~          "OptionSignature": "Renk=Siyah|Beden=M",
+=1
+~          "Sku": "PP-1M",
+~          "SkuNormalized": "PP-1M",
+~          "SortOrder": 2,
+=7
+@ 2487-2509 "PP1M"→"PP1S"  Tables[ProductVariant].Rows[2]
+=8
+~          "Id": "variant-PP-1S",
+=2
+~          "OptionSignature": "Renk=Siyah|Beden=S",
+=1
+~          "Sku": "PP-1S",
+~          "SkuNormalized": "PP-1S",
+~          "SortOrder": 1,
+=7
+@ 2510-2532 "PP1S"→"PP2M"  Tables[ProductVariant].Rows[3]
+=8
+~          "Id": "variant-PP-2M",
+=1
+~          "ModelCode": "PQ-TWO",
+~          "OptionSignature": "Renk=Mavi|Beden=M",
+~          "ProductId": "card-Q2",
+~          "Sku": "PP-2M",
+~          "SkuNormalized": "PP-2M",
+~          "SortOrder": 5,
+=7
+@ 2533-2555 "PP2M"→"PP2S"  Tables[ProductVariant].Rows[4]
+=8
+~          "Id": "variant-PP-2S",
+=2
+~          "OptionSignature": "Renk=Mavi|Beden=S",
+=1
+~          "Sku": "PP-2S",
+~          "SkuNormalized": "PP-2S",
+~          "SortOrder": 4,
+=7
+@ 2556-2578 "PP2S"→"PP3M"  Tables[ProductVariant].Rows[5]
+=8
+~          "Id": "variant-PP-3M",
+=1
+~          "ModelCode": "PQ-THREE",
+~          "OptionSignature": "Renk=Yeşil|Beden=M",
+~          "ProductId": "card-Q3",
+~          "Sku": "PP-3M",
+~          "SkuNormalized": "PP-3M",
+~          "SortOrder": 7,
+=7
+@ 2579-2601 "PP3M"→"PP3S"  Tables[ProductVariant].Rows[6]
+=8
+~          "Id": "variant-PP-3S",
+=2
+~          "OptionSignature": "Renk=Yeşil|Beden=S",
+=1
+~          "Sku": "PP-3S",
+~          "SkuNormalized": "PP-3S",
+~          "SortOrder": 6,
+=7
+@ 2602-2624 "PP3S"→"PP4M"  Tables[ProductVariant].Rows[7]
+=8
+~          "Id": "variant-PP-4M",
+=1
+~          "ModelCode": "PQ-FOUR",
+~          "OptionSignature": "Renk=Sarı|Beden=M",
+~          "ProductId": "card-Q4",
+~          "Sku": "PP-4M",
+~          "SkuNormalized": "PP-4M",
+~          "SortOrder": 9,
+=7
+@ 2625-2647 "PP4M"→"PP4S"  Tables[ProductVariant].Rows[8]
+=8
+~          "Id": "variant-PP-4S",
+=2
+~          "OptionSignature": "Renk=Sarı|Beden=S",
+=1
+~          "Sku": "PP-4S",
+~          "SkuNormalized": "PP-4S",
+~          "SortOrder": 8,
+=7
+@ 2648-2670 "PP4S"→"PP5M"  Tables[ProductVariant].Rows[9]
+=8
+~          "Id": "variant-PP-5M",
+=1
+~          "ModelCode": "PQ-FIVE",
+~          "OptionSignature": "Renk=Mor|Beden=M",
+~          "ProductId": "card-Q5",
+~          "Sku": "PP-5M",
+~          "SkuNormalized": "PP-5M",
+~          "SortOrder": 11,
+=7
+@ 2671-2693 "PP5M"→"PP5S"  Tables[ProductVariant].Rows[10]
+=8
+~          "Id": "variant-PP-5S",
+=2
+~          "OptionSignature": "Renk=Mor|Beden=S",
+=1
+~          "Sku": "PP-5S",
+~          "SkuNormalized": "PP-5S",
+~          "SortOrder": 10,
+=6
+~        }
++      ]
++    },
++    {
++      "Table": "SyncCursor",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 0,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id6",
++          "LastAttemptAt": null,
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": "T+00:00:00",
++          "LastDurationMs": null,
++          "LastError": null,
++          "LastErrorAt": "T+00:00:00",
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 0,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": null,
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": "{\"Verified\":5,\"Streak\":5}",
++          "ResourceType": "PTTAVM_PARTIAL_VARIANT_STATE",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "connections PlatformConnection created x1",
++        "inventory InventoryItem created x11",
++        "products Product created x5"
++      ]
++    }
++  ]
++}
++

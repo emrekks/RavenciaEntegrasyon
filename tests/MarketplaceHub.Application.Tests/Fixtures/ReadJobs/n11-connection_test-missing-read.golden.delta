@@ -1,0 +1,42 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-connection_test-verified.golden.json
+=4  Runs[test].JobType
+~      "JobType": "N11_CONNECTION_TEST",
+=1  Runs[test].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "N11_REQUIRED_READ_CAPABILITY",
+~        "ErrorSummary": "<message:N11_REQUIRED_READ_CAPABILITY>",
+=4  Runs[test].Result.Succeeded
+~        "Succeeded": false,
+=9  Runs[test-again].JobType
+~      "JobType": "N11_CONNECTION_TEST",
+=1  Runs[test-again].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "N11_REQUIRED_READ_CAPABILITY",
+~        "ErrorSummary": "<message:N11_REQUIRED_READ_CAPABILITY>",
+=4  Runs[test-again].Result.Succeeded
+~        "Succeeded": false,
+=18  Tables[PlatformCapability].Rows[0].EvidenceNote
+~          "EvidenceNote": "golden ORDER_READ UNSUPPORTED",
+=6  Tables[PlatformCapability].Rows[0].SupportLevel
+~          "SupportLevel": "Unknown",
+=30  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "N11",
+=3  Tables[PlatformConnection].Rows[0].LastErrorClass
+~          "LastErrorClass": "NotSupported",
+~          "LastErrorCode": "N11_REQUIRED_READ_CAPABILITY",
+~          "LastSuccessAt": null,
+=1  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "N11",
+=2  Tables[PlatformConnection].Rows[0].Status
+~          "Status": "DRAFT",
+=10  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 2,
+=7  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "N11_REQUIRED_READ_CAPABILITY",
+~          "LastErrorAt": "T+00:01:08",
+~          "LastFailedCount": 1,
+=5  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 1,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": null,
+=18

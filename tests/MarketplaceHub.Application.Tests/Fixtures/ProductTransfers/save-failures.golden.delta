@@ -1,0 +1,228 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: draft-and-required.golden.json
+=5  Runs[0].Refusal
+~      "Refusal": "409 PRODUCT_TRANSFER_BUSY: Aynı modellerin ürünleri şu anda başka bir işlemde (Toplu Değer Ata, pazaryeri çekimi) kaydediliyor; hiçbir değişiklik kaydedilmedi. Birkaç saniye sonra dosyayı yeniden yükleyin.",
+~      "Saves": 1,
+~      "Transactions": "begun 1, committed 0, rolled back 1",
+=5  Runs[1].Refusal
+~      "Refusal": "409 PRODUCT_TRANSFER_BARCODE_TAKEN: Yazılmak istenen bir barkod kayıt sırasında başka bir varyanta verildi; hiçbir değişiklik kaydedilmedi. Dosyayı yeniden yükleyin.",
+~      "Saves": 1,
+~      "Transactions": "begun 1, committed 0, rolled back 1",
+=5  Runs[2].Refusal
+~      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı kayıtlar kayıt sırasında değişti; hiçbir değişiklik kaydedilmedi. Dosyayı yeniden yükleyin.",
+~      "Saves": 1,
+~      "Transactions": "begun 1, committed 0, rolled back 1",
+~      "State": "bc50e88eddd62c96"
+=3  Runs[3].Value
+~      "Value": null,
+~      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı kayıtlar kayıt sırasında değişti; hiçbir değişiklik kaydedilmedi. Dosyayı yeniden yükleyin.",
+-        "CostsUpdated": 0,
+-        "CostsCleared": 1,
+-        "DesiUpdated": 0,
+-        "DesiCleared": 1,
+-        "StocksUpdated": 0,
+-        "PricesUpdated": 0,
+-        "Products": 1,
+-        "TitlesUpdated": 0,
+-        "BarcodesUpdated": 0,
+-        "ModelCodesUpdated": 0,
+-        "ModelCodesCleared": 1,
+-        "PanelPricesUpdated": 0,
+-        "VatUpdated": 0,
+-        "BrandsUpdated": 0,
+-        "BrandsCreated": 0,
+-        "ModelColours": 0,
+-        "DescriptionsUpdated": 0
+-      },
+-      "Refusal": null,
+=1  Runs[3].Transactions
+~      "Transactions": "begun 1, committed 0, rolled back 1",
+~      "State": "2b2221d1233d6b8a"
+=5  Runs[4].Value.CostsUpdated
+~        "CostsUpdated": 1,
+=5  Runs[4].Value.Products
+~        "Products": 2,
+~        "TitlesUpdated": 2,
+~        "BarcodesUpdated": 1,
+~        "ModelCodesUpdated": 0,
+=2  Runs[4].Value.VatUpdated
+~        "VatUpdated": 2,
+=2  Runs[4].Value.ModelColours
+~        "ModelColours": 2,
+=5  Runs[4].State
+~      "State": "43840a0eda45c41c"
+=12  Tables[AuditLog].Rows[0].Reason
+~          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (2 ürün); maliyet 1 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 2; açıklama 0; barkod 1; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 2; marka 0 ürün kartı (0 yeni marka).",
+=3  Tables[AuditLog].Rows[0]
+-        },
+-        {
+-          "Action": "PRODUCT_TRANSFER_IMPORTED",
+-          "ActorUserId": "user",
+-          "CorrelationId": "golden-correlation",
+-          "CreatedAt": "T+00:00:00",
+-          "Id": "<sequence>",
+-          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 1 silindi; desi 0 güncellendi, 1 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+-          "TargetId": null,
+-          "TargetType": "ProductVariant",
+-          "TenantId": "tenant"
+=439  Tables[MarketplaceProductLink].Rows[0].ExternalId
+~          "ExternalId": "TY-A",
+~          "Id": "link:A@TRENDYOL",
+=6  Tables[MarketplaceProductLink].Rows[0].ProductId
+~          "ProductId": "card:A",
+=6  Tables[MarketplaceProductLink].Rows[1].DirtyFieldsJson
+~          "DirtyFieldsJson": [
++            "product"
++          ],
+=1  Tables[MarketplaceProductLink].Rows[1].ExternalId
+~          "ExternalId": "TY-B",
+~          "Id": "link:B@TRENDYOL",
+=6  Tables[MarketplaceProductLink].Rows[1].ProductId
+~          "ProductId": "card:B",
+~          "SyncStatus": "LOCAL_CHANGES_PENDING",
+=1  Tables[MarketplaceProductLink].Rows[1].Version
+~          "Version": 2
+=131  Tables[Product].Rows[2].Title
+~          "Title": "Kadın Siyah Etek Yeni",
+=4  Tables[Product].Rows[2].VatRate
+~          "VatRate": 12.0000,
+~          "Version": 12,
+=17  Tables[Product].Rows[3].Title
+~          "Title": "Kadın Mavi Etek Yeni",
+=4  Tables[Product].Rows[3].VatRate
+~          "VatRate": 12.0000,
+~          "Version": 2,
+=12  Tables[Product].Rows[4].FamilyId
+~          "FamilyId": "model:DR1:Ravencia",
+=10  Tables[Product].Rows[4].Version
+~          "Version": 1,
+=35  Tables[ProductChangeEntry].Rows[0].Field
+~          "Field": "BARCODE",
+=5  Tables[ProductChangeEntry].Rows[0].NewValue
+~          "NewValue": "8690000777001",
+=5  Tables[ProductChangeEntry].Rows[0].PreviousValue
+~          "PreviousValue": "869000000001",
+~          "ProductId": "card:A",
+=2  Tables[ProductChangeEntry].Rows[0].VariantId
+~          "VariantId": "variant:A-M"
+=5  Tables[ProductChangeEntry].Rows[1].Field
+~          "Field": "COST",
+=5  Tables[ProductChangeEntry].Rows[1].NewValue
+~          "NewValue": "77,00 ₺",
+=5  Tables[ProductChangeEntry].Rows[1].PreviousValue
+~          "PreviousValue": "100,00 ₺",
+~          "ProductId": "card:A",
+=2  Tables[ProductChangeEntry].Rows[1].VariantId
+~          "VariantId": "variant:A-M"
+=5  Tables[ProductChangeEntry].Rows[2].Field
+~          "Field": "TITLE",
+=5  Tables[ProductChangeEntry].Rows[2].NewValue
+~          "NewValue": "Kadın Mavi Etek Yeni",
+~          "Note": "Modelden uygulandı: aynı modelin başka bir rengi dosyada değişti.",
+=4  Tables[ProductChangeEntry].Rows[2].PreviousValue
+~          "PreviousValue": "Kadın Mavi Etek",
+~          "ProductId": "card:B",
+=2  Tables[ProductChangeEntry].Rows[2].VariantId
+~          "VariantId": null
+=5  Tables[ProductChangeEntry].Rows[3].Field
+~          "Field": "TITLE",
+=5  Tables[ProductChangeEntry].Rows[3].NewValue
+~          "NewValue": "Kadın Siyah Etek Yeni",
+=5  Tables[ProductChangeEntry].Rows[3].PreviousValue
+~          "PreviousValue": "Kadın Siyah Etek",
+~          "ProductId": "card:A",
+=2  Tables[ProductChangeEntry].Rows[3].VariantId
+~          "VariantId": null
++        },
+@ 808-829 "TITLE"→"VAT_RATE"  Tables[ProductChangeEntry].Rows[4]
+=5
+~          "Id": "id5",
+=4
+~          "NewValue": "%12",
+=5
+~          "PreviousValue": "%10",
+=5
++        {
++          "ActorUserId": "user",
++          "ConnectionId": null,
++          "CorrelationId": "golden-correlation",
++          "Field": "VAT_RATE",
++          "Id": "id6",
++          "Kind": "FIELD",
++          "NewListPrice": null,
++          "NewSalePrice": null,
++          "NewStatus": null,
++          "NewValue": "%12",
++          "Note": null,
++          "OccurredAt": "T+00:00:00",
++          "PreviousListPrice": null,
++          "PreviousSalePrice": null,
++          "PreviousStatus": null,
++          "PreviousValue": "%10",
++          "ProductId": "card:A",
++          "Source": "FILE_IMPORT",
++          "TenantId": "tenant",
++          "VariantId": null
+=61  Tables[ProductModel].Rows[2].Title
+~          "Title": "Kadın Siyah Etek Yeni",
+=3  Tables[ProductModel].Rows[2].VatRate
+~          "VatRate": 12.0000,
+~          "Version": 3,
+=11  Tables[ProductModel].Rows[3].Id
+~          "Id": "model:DR1:Ravencia",
+~          "ModelCode": "DR1",
+~          "ModelCodeKey": "DR1",
+=36  Tables[ProductVariant].Rows[0].Barcode
+-          "Barcode": "869000000001",
+-          "BarcodeNormalized": "869000000001",
+-          "CostPrice": 100.0000,
+-          "CreatedAt": "T+00:00:00",
+-          "DefaultListPrice": 900.0000,
+-          "DefaultSalePrice": 630.0000,
+-          "Height": null,
+-          "Id": "variant:A-M",
+-          "Length": null,
+-          "ModelCode": "MZ300",
+-          "OptionSignature": "Renk: Siyah | Beden: M",
+-          "ProductId": "card:A",
+-          "Sku": "SKU-A-M",
+-          "SkuNormalized": "SKU-A-M",
+-          "SortOrder": 0,
+-          "Status": "Active",
+-          "TenantId": "tenant",
+-          "UpdatedAt": "T+00:00:00",
+-          "Version": 1,
+-          "Weight": null,
+-          "Width": null
+-        },
+-        {
+=117  Tables[ProductVariant].Rows[5].CostPrice
+~          "CostPrice": 90.0000,
+=6  Tables[ProductVariant].Rows[5].ModelCode
+~          "ModelCode": "DR1",
+=8  Tables[ProductVariant].Rows[5].Version
+~          "Version": 1,
+=48  Tables[ProductVariant].Rows[7]
++        },
++        {
++          "Barcode": "8690000777001",
++          "BarcodeNormalized": "8690000777001",
++          "CostPrice": 77.0000,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": 900.0000,
++          "DefaultSalePrice": 630.0000,
++          "Height": null,
++          "Id": "variant:A-M",
++          "Length": null,
++          "ModelCode": "MZ300",
++          "OptionSignature": "Renk: Siyah | Beden: M",
++          "ProductId": "card:A",
++          "Sku": "SKU-A-M",
++          "SkuNormalized": "SKU-A-M",
++          "SortOrder": 0,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 12,
++          "Weight": null,
++          "Width": null
+=32

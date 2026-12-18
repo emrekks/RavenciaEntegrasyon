@@ -1,6 +1,7 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -90,6 +91,35 @@ public sealed class InvoiceInlineRunnerTests(PostgreSqlTenantIsolationFixture fi
         Assert.Equal((status, 0), (outcome.Status, left));
     }
 
+    // A stopped step whose lease release then fails with any fault (not only the store's) is still noted under its own job type, and
+    // the request is still answered.
+    [PostgreSqlFact]
+    public async Task A_release_that_fails_after_a_stop_is_noted_under_its_step_and_the_request_is_answered()
+    {
+        var events = new List<string>();
+        var job = new LeasedJob(Guid.CreateVersion7(), Guid.CreateVersion7(), null, InvoicingJobTypes.InvoiceSubmit, "{}", "corr", "token");
+        var leases = new RecordingLeases(job, events) { Releasing = () => throw new InvalidCastException("release fault") };
+        var logger = new ListLogger();
+        await using var db = fixture.CreateContext();
+
+        var outcome = await new InvoiceInlineRunner(db, leases, new Failing(() => throw new OperationCanceledException()), TimeProvider.System, logger)
+            .RunAsync(job.TenantId, Guid.CreateVersion7(), job.Id, DateTimeOffset.UtcNow.AddSeconds(30), CancellationToken.None);
+
+        Assert.Equal("IN_PROGRESS", outcome.Status);
+        Assert.Equal(["lease"], events);
+        var line = Assert.Single(logger.Lines);
+        Assert.IsType<InvalidCastException>(line.Exception);
+        Assert.Contains(InvoicingJobTypes.InvoiceSubmit, line.Message);
+    }
+
+    private sealed class ListLogger : ILogger<InvoiceInlineRunner>
+    {
+        public List<(string Message, Exception? Exception)> Lines { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => Lines.Add((formatter(state, exception), exception));
+    }
+
     private sealed class Failing(Action fail) : IInvoicingJobProcessor
     {
         public Task<JobExecutionResult> ProcessAsync(Guid tenantId, Guid? connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken)
@@ -103,6 +133,7 @@ public sealed class InvoiceInlineRunnerTests(PostgreSqlTenantIsolationFixture fi
     {
         private bool leased;
         public Action? Completing { get; init; }
+        public Action? Releasing { get; init; }
 
         public Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null)
         {
@@ -121,7 +152,11 @@ public sealed class InvoiceInlineRunnerTests(PostgreSqlTenantIsolationFixture fi
 
         public Task<bool> HeartbeatAsync(Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<int> ReapExpiredAsync(CancellationToken cancellationToken) => Task.FromResult(0);
-        public Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken)
+        {
+            Releasing?.Invoke();
+            return Task.FromResult(true);
+        }
         public Task<bool> ParkForQuotaAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(true);
     }
 

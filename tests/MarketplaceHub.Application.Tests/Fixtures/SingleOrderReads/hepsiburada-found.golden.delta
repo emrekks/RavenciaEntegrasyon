@@ -1,0 +1,85 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-found-with-package.golden.json
+=17  Runs[single].Calls[0]
+~        "orders.Get key=hepsiburada-order-get:4000000001 \"4000000001\""
+-        "packages.Tracking key=hepsiburada-package-status:PKG-1 \"PKG-1\""
+=16  Tables[OperationalIssue].Rows[0].FirstSeenAt
+~          "FirstSeenAt": "T+00:00:08",
+=3  Tables[OperationalIssue].Rows[0].LastSeenAt
+~          "LastSeenAt": "T+00:00:08",
+=19  Tables[Order].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:03",
+=8  Tables[Order].Rows[0].DerivedStatus
+~          "DerivedStatus": "NEW",
+=37  Tables[Order].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:03",
+=35  Tables[PlatformConnection].Table
+-      "Table": "OrderStatusHistory",
+-      "Rows": [
+-        {
+-          "CanonicalStatus": "DELIVERED",
+-          "Id": "id8",
+-          "OccurredAt": "T+00:00:04",
+-          "OrderId": "id3",
+-          "PackageId": "id9",
+-          "RawStatus": "Delivered",
+-          "RecordedAt": "T+00:00:05",
+-          "SourceEventId": "PKG-1:1893488404000",
+-          "TenantId": "tenant"
+-        }
+-      ]
+-    },
+-    {
+=23  Tables[SyncCursor].Table
+-      "Table": "ShipmentPackage",
+-      "Rows": [
+-        {
+-          "CargoBarcode": null,
+-          "CargoProviderExternalId": "HepsiJet",
+-          "CargoTrackingNumber": "TRK1",
+-          "ConnectionId": "connection",
+-          "CreatedAt": "T+00:00:05",
+-          "CreatedBy": null,
+-          "DiscountAmount": 0.0000,
+-          "ExternalPackageId": "PKG-1",
+-          "GrossAmount": 0.0000,
+-          "Id": "id9",
+-          "ManualInvoiceStatus": null,
+-          "MarketplaceInvoiceNumber": null,
+-          "MarketplaceInvoiceObservedAt": null,
+-          "MarketplaceInvoiceRawStatus": null,
+-          "MarketplaceInvoiceSourceUpdatedAt": null,
+-          "MarketplaceInvoiceStatus": "Unknown",
+-          "MarketplaceInvoiceUrl": null,
+-          "NetAmount": 0.0000,
+-          "OrderId": "id3",
+-          "OriginExternalPackageId": null,
+-          "RawStatus": "Delivered",
+-          "RemoteVersion": null,
+-          "Status": "Delivered",
+-          "StatusOccurredAt": "T+00:00:04",
+-          "TenantId": "tenant",
+-          "UnreadableLineCount": 0,
+-          "UpdatedAt": "T+00:00:05",
+-          "Version": 1
+-        }
+-      ]
+-    },
+-    {
+=7  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id8",
+=1  Tables[SyncCursor].Rows[0].LastChangedCount
+~          "LastChangedCount": 1,
+=5  Tables[SyncCursor].Rows[0].LastInsertedCount
+~          "LastInsertedCount": 2,
+=2  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 1,
+~          "LastRequestCount": 1,
+=3  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:00:10",
+=11  Tables[SyncCursor].Rows[1].Id
+~          "Id": "id9",
+~          "LastAttemptAt": "T+00:00:07",
+=27  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "orders Order created x1"
+-        "orders ShipmentPackage created x1"
+=5

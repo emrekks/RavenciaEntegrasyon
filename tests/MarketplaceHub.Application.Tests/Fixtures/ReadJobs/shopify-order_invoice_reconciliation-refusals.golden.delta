@@ -1,0 +1,185 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: shopify-order_invoice_reconciliation-targeted.golden.json
+=6  Runs[first].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "ORDER_INVOICE_RECONCILIATION_FAILED",
+~        "ErrorSummary": "<message:ORDER_INVOICE_RECONCILIATION_FAILED#2>",
+=4  Runs[first].Result.Succeeded
+~        "Succeeded": false,
+=3  Runs[first].Calls[0]
++        "orders.Get key=order-invoice-reconciliation:1001 \"1001\"",
+=18  Runs[next].Calls[0]
++        "orders.Get key=order-invoice-reconciliation:1001 \"1001\"",
+=6  Tables[OperationalIssue].Table
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE",
++          "ConnectionId": "connection",
++          "DedupeKey": "order-invoice-reconciliation-unreadable:connection",
++          "FirstSeenAt": "T+00:00:09",
++          "Id": "id1",
++          "Kind": "INVOICE_READ_FAILING",
++          "LastJobId": null,
++          "LastSeenAt": "T+00:01:20",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 2,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": "ORDER_INVOICE_RECONCILIATION",
++          "Summary": "<message:ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE#2>",
++          "TenantId": "tenant"
++        },
+@ 46-70 "ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE"→"REMOTE_5XX"  Tables[OperationalIssue].Rows[1]
+=7
+~          "ConnectionId": null,
+~          "DedupeKey": "order-invoice-reconciliation:connection:1001",
+~          "FirstSeenAt": "T+00:00:05",
+~          "Id": "id2",
+~          "Kind": null,
+=1
+~          "LastSeenAt": "T+00:01:16",
+=7
+~          "Subject": null,
+~          "Summary": "<message:REMOTE_5XX#1>",
+=2
+@ 71-95 "REMOTE_5XX"→"REMOTE_ORDER_NOT_FOUND"  Tables[OperationalIssue].Rows[2]
+=8
+~          "DedupeKey": "order-invoice-reconciliation:connection:1002",
+~          "FirstSeenAt": "T+00:00:08",
+~          "Id": "id3",
+=2
+~          "LastSeenAt": "T+00:01:19",
+=8
+~          "Summary": "<message:REMOTE_ORDER_NOT_FOUND#2>",
+=1
+~        }
++      ]
++    },
++    {
+=8  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id4",
+=47  Tables[Order].Rows[1].CustomerSearchStamp
+~          "CustomerSearchStamp": "id5",
+=23  Tables[Order].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:00",
+~          "Version": 1
+=7  Tables[Order].Rows[2].CustomerSearchStamp
+~          "CustomerSearchStamp": "id6",
+=35  Tables[OrderFinancialAllocation].Rows[0].Id
+~          "Id": "id7",
+=9  Tables[OrderFinancialAllocation].Rows[1].Id
+~          "Id": "id8",
+=9  Tables[OrderFinancialAllocation].Rows[2].Id
+~          "Id": "id9",
+=9  Tables[OrderFinancialAllocation].Rows[3].Id
+~          "Id": "id10",
+=9  Tables[OrderFinancialAllocation].Rows[4].Id
+~          "Id": "id11",
+=9  Tables[OrderFinancialAllocation].Rows[5].Id
+~          "Id": "id12",
+=9  Tables[OrderFinancialAllocation].Rows[6].Id
+~          "Id": "id13",
+=9  Tables[OrderFinancialAllocation].Rows[7].Id
+~          "Id": "id14",
+=9  Tables[OrderFinancialAllocation].Rows[8].Id
+~          "Id": "id15",
+=9  Tables[OrderFinancialAllocation].Rows[9].Id
+~          "Id": "id16",
+=18  Tables[OrderLine].Rows[0].Id
+~          "Id": "id17",
+=24  Tables[OrderLine].Rows[1].Id
+~          "Id": "id18",
+=24  Tables[OrderLine].Rows[2].Id
+~          "Id": "id19",
+=24  Tables[OrderLine].Rows[3].Id
+~          "Id": "id20",
+=14  Tables[OrderLine].Rows[3].Version
+~          "Version": 1
+=9  Tables[OrderLine].Rows[4].Id
+~          "Id": "id21",
+=14  Tables[OrderLine].Rows[4].Version
+~          "Version": 1
+=8  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id22",
+=2  Tables[OrderStatusHistory].Rows[0].PackageId
+~          "PackageId": "id23",
+=7  Tables[OrderStatusHistory].Rows[1].Id
+~          "Id": "id24",
+=2  Tables[OrderStatusHistory].Rows[1].PackageId
+~          "PackageId": "id25",
+=7  Tables[OrderStatusHistory].Rows[2].Id
+~          "Id": "id26",
+=2  Tables[OrderStatusHistory].Rows[2].PackageId
+~          "PackageId": "id27",
+=7  Tables[OrderStatusHistory].Rows[3].Id
+~          "Id": "id28",
+=2  Tables[OrderStatusHistory].Rows[3].PackageId
+~          "PackageId": "id29",
+=14  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id30",
+~          "OrderLineId": "id21",
+~          "PackageId": "id25",
+=9  Tables[PackageLineAllocation].Rows[1].Id
+~          "Id": "id31",
+~          "OrderLineId": "id18",
+~          "PackageId": "id23",
+=9  Tables[PackageLineAllocation].Rows[2].Id
+~          "Id": "id32",
+~          "OrderLineId": "id19",
+~          "PackageId": "id27",
+=9  Tables[PackageLineAllocation].Rows[3].Id
+~          "Id": "id33",
+~          "OrderLineId": "id20",
+~          "PackageId": "id25",
+=9  Tables[PackageLineAllocation].Rows[4].Id
+~          "Id": "id34",
+~          "OrderLineId": "id17",
+~          "PackageId": "id29",
+=43  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "id29",
+=29  Tables[ShipmentPackage].Rows[1].Id
+~          "Id": "id25",
+=1  Tables[ShipmentPackage].Rows[1].MarketplaceInvoiceNumber
+~          "MarketplaceInvoiceNumber": null,
+~          "MarketplaceInvoiceObservedAt": null,
+~          "MarketplaceInvoiceRawStatus": null,
+~          "MarketplaceInvoiceSourceUpdatedAt": null,
+~          "MarketplaceInvoiceStatus": "Unknown",
+~          "MarketplaceInvoiceUrl": null,
+=9  Tables[ShipmentPackage].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:00",
+~          "Version": 1
+=11  Tables[ShipmentPackage].Rows[2].Id
+~          "Id": "id23",
+=29  Tables[ShipmentPackage].Rows[3].Id
+~          "Id": "id27",
+=29  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id35",
+=1  Tables[SyncCursor].Rows[0].LastChangedCount
+~          "LastChangedCount": 0,
+~          "LastCursorAdvancedAt": "T+00:00:00",
+=3  Tables[SyncCursor].Rows[0].LastFailedCount
+~          "LastFailedCount": 1,
+=3  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 0,
+~          "LastRequestCount": 2,
+~          "LastRetryCount": 1,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:21",
+~          "LastUpdatedCount": 0,
+~          "OpaqueCursor": "\"order-1002\"",
+=2  Tables[SyncCursor].Rows[0].Version
+~          "Version": 9
+=8  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+~        "orders ShipmentPackage created x4"
+-        "orders ShipmentPackage created x4",
+-        "orders ShipmentPackage updated x1"
+=5

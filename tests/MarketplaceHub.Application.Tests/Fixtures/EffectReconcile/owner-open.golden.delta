@@ -1,0 +1,81 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: already-completed.golden.json
+=6  Runs[check].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "SLICE_CONTINUES",
+~        "ErrorSummary": "<message:SLICE_CONTINUES#1>",
+~        "RetryAfter": "00:00:30",
+=1  Runs[check].Result.RefundAttempt
+~        "RefundAttempt": true,
+=1  Runs[check].Result.Succeeded
+~        "Succeeded": false,
+~        "Continues": true
+=2  Runs[check]
++    },
+@ 3-18 "check"→"check-1"  Runs[check-1]
+=16
+@ 3-18 "check"→"check-2"  Runs[check-2]
+=16
+@ 35-50 "2"→"3"  Runs[check-3]
+=16
+@ 35-50 "2"→"4"  Runs[check-4]
+=16
+@ 67-82 "4"→"5"  Runs[check-5]
+=16
++    {
++      "Run": "check-6",
++      "JobType": "EXTERNAL_EFFECT_RECONCILE",
+@ 86-96  Runs[check-6].Result
+=11
++      "Calls": []
+=8  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+~          "CompletedAt": null,
+=7  Tables[ExternalEffectRecord].Rows[0].Outcome
+~          "Outcome": null,
+=9  Tables[IntegrationJob].Table
++      "Table": "IntegrationJob",
++      "Rows": [
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:00:00",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection",
++          "CorrelationId": "owner",
++          "CreatedAt": "T-00:20:00",
++          "EffectIdempotencyKey": "golden-effect:picking",
++          "HeartbeatAt": null,
++          "Id": "owner-job",
++          "JobDedupKey": "golden-owner",
++          "JobType": "SHIPMENT_ACTION",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 6,
++          "OperationType": "shipment_action",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {},
++          "PayloadVersion": 1,
++          "Priority": 0,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "orders",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Pending",
++          "TenantId": "tenant",
++          "TriggerType": "manual",
++          "Version": 1,
++          "WaitingChecks": 0
++        }
++      ]
++    },
++    {
+=168

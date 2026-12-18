@@ -1,0 +1,340 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=3  Runs[1. run-cancelled].Step
+~      "Step": "1. run-cancelled",
+=1  Runs[1. run-cancelled].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": "FULL_STOCK_BATCH_WITHDRAWN",
+~        "ErrorSummary": "Stok ve fiyat kontrolü çalışmıyor (durduruldu ya da bitti); parti pazaryerine gönderilmedi.",
+~        "RetryAfter": null,
+~        "RemoteRequestId": null,
+=2  Runs[1. run-cancelled].Result.Succeeded
+~        "Succeeded": true,
+=3  Runs[1. run-cancelled].Calls
+~      "Calls": [],
+-        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869200000001\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00},{\\\"barcode\\\":\\\"869200000002\\\",\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00}]}\""
+-      ],
+=2  Runs[1. run-cancelled].Saves[1]
+~        "no-transaction: Modified IntegrationJob x1",
+-        "no-transaction: Added PriceStockSendLog x2, Modified ExternalEffectRecord x1, Modified IntegrationJob x1",
+=2  Runs[1. run-cancelled].ClockReads
+~      "ClockReads": 3
+=2  Runs[2. run-paused].Step
+~      "Step": "2. run-paused",
+=1  Runs[2. run-paused].Result.Kind
+-        "Kind": "Retry",
+-        "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
+-        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
+-        "RetryAfter": "00:00:20",
+-        "RemoteRequestId": "batch-golden-1",
+-        "RefundAttempt": false,
+-        "BackOffConnection": false,
+-        "Succeeded": false,
+-        "Continues": false
+-      },
+-      "Thrown": null,
+-      "Calls": [
+-        "products.GetOperation key=price-inventory:job-1:poll \"batch-golden-1\""
+-      ],
+-      "Saves": [
+-        "no-transaction: Modified SyncCursor x1",
+-        "no-transaction: Modified SyncCursor x1"
+-      ],
+-      "ClockReads": 4
+-    },
+-    {
+-      "Step": "3. send-2",
+-      "Result": {
+=1  Runs[2. run-paused].Result.ErrorCode
+~        "ErrorCode": "FULL_STOCK_BATCH_WITHDRAWN",
+~        "ErrorSummary": "Stok ve fiyat kontrolü çalışmıyor (durduruldu ya da bitti); parti pazaryerine gönderilmedi.",
+=8  Runs[2. run-paused].Calls
+~      "Calls": [],
+-        "products.GetOperation key=price-inventory:job-1:poll \"batch-golden-1\""
+-      ],
+=2  Runs[2. run-paused].Saves[1]
+~        "no-transaction: Modified FullStockReconcileRun x1, Modified IntegrationJob x1",
+-        "no-transaction: ",
+=2  Runs[2. run-paused].ClockReads
+~      "ClockReads": 3
+=12  Tables[ChannelOffer].Rows[0].LastSentAt
+~          "LastSentAt": "T-01:00:00",
+=2  Tables[ChannelOffer].Rows[0].LastSentQuantity
+~          "LastSentQuantity": 3.0000,
+=1  Tables[ChannelOffer].Rows[0].LastStockProjectionVersion
+~          "LastStockProjectionVersion": 0,
+=10  Tables[ChannelOffer].Rows[0].Version
+~          "Version": 1
+=7  Tables[ChannelOffer].Rows[1].LastSentAt
+~          "LastSentAt": "T-01:00:00",
+=1  Tables[ChannelOffer].Rows[1].LastSentListPrice
+~          "LastSentListPrice": 130.0000,
+=1  Tables[ChannelOffer].Rows[1].LastSentSalePrice
+~          "LastSentSalePrice": 100.0000,
+=11  Tables[ChannelOffer].Rows[1].Version
+~          "Version": 1
+=41  Tables[FullStockReconcileRun].Table
+~      "Table": "FullStockReconcileRun",
+=2  Tables[FullStockReconcileRun].Rows[0].AppliedCount
+~          "AppliedCount": 0,
+~          "BatchSize": 2,
+~          "Breaker": null,
+~          "ClosedCount": null,
+~          "CompletedAt": null,
+~          "ConnectionId": "connection",
+~          "CreatedAt": "T+00:00:00",
+~          "CurrentJobId": "job-1",
+~          "CurrentJobLines": 2,
+~          "Cursor": 0,
+~          "Cycle": null,
+~          "DiffCount": null,
++          "DiffPriceCount": null,
++          "DiffStockCount": null,
++          "ExcludedJson": null,
++          "FallbackReason": null,
++          "HeldPriceDiffCount": null,
++          "Id": "run-CANCELLED",
++          "ListingsRead": null,
++          "MissingCount": 0,
++          "MissingJson": null,
++          "Mode": "FULL",
++          "NeverSentCount": 0,
++          "NotProvenCount": null,
++          "OpenDiffCount": null,
++          "OutcomeJson": null,
++          "PaceHalved": false,
++          "PauseReason": null,
++          "PausedAt": null,
++          "PausedSeconds": 0,
++          "Phase": null,
++          "PhaseChangedAt": null,
++          "PlannedCount": 2,
++          "PlannedJson": [],
++          "PriceHeldCount": 0,
++          "PriceHeldJson": null,
++          "PriceHeldReason": null,
++          "PriceMode": "STOCK",
++          "ProcessedCount": 0,
++          "ReadComparisonRunId": null,
++          "RecoveryRunId": null,
++          "RejectedCount": 0,
++          "RequestKey": "golden-CANCELLED",
++          "RequestedByUserId": null,
++          "SameCount": null,
++          "SentCount": 0,
++          "SkippedCount": 0,
++          "Status": "CANCELLED",
+=1  Tables[FullStockReconcileRun].Rows[0].Trigger
+~          "Trigger": "MANUAL",
+~          "UnitCount": 2,
++          "UnknownCount": 0,
++          "UnreadableNotSendableCount": null,
++          "UnreadableSentCount": null,
++          "UpdatedAt": "T+00:00:00",
++          "VerifyAttempts": 0,
++          "VerifyComparisonRunId": null,
++          "VerifyDueAt": null,
++          "Version": 1,
++          "WouldSendCount": null,
++          "ZeroCount": 0
++        },
++        {
++          "AppliedCount": 0,
++          "BatchSize": 2,
++          "Breaker": null,
++          "ClosedCount": null,
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "CurrentJobId": null,
++          "CurrentJobLines": 0,
++          "Cursor": 2,
++          "Cycle": null,
++          "DiffCount": null,
++          "DiffPriceCount": null,
++          "DiffStockCount": null,
++          "ExcludedJson": null,
++          "FallbackReason": null,
++          "HeldPriceDiffCount": null,
++          "Id": "run-PAUSED",
++          "ListingsRead": null,
++          "MissingCount": 0,
++          "MissingJson": null,
++          "Mode": "FULL",
++          "NeverSentCount": 0,
++          "NotProvenCount": null,
++          "OpenDiffCount": null,
++          "OutcomeJson": null,
++          "PaceHalved": false,
++          "PauseReason": null,
++          "PausedAt": null,
++          "PausedSeconds": 0,
++          "Phase": null,
++          "PhaseChangedAt": null,
++          "PlannedCount": 2,
++          "PlannedJson": [],
++          "PriceHeldCount": 0,
++          "PriceHeldJson": null,
++          "PriceHeldReason": null,
++          "PriceMode": "STOCK",
++          "ProcessedCount": 0,
++          "ReadComparisonRunId": null,
++          "RecoveryRunId": null,
++          "RejectedCount": 0,
++          "RequestKey": "golden-PAUSED",
++          "RequestedByUserId": null,
++          "SameCount": null,
++          "SentCount": 0,
++          "SkippedCount": 0,
++          "Status": "PAUSED",
++          "TenantId": "tenant",
++          "Trigger": "MANUAL",
++          "UnitCount": 2,
++          "UnknownCount": 0,
++          "UnreadableNotSendableCount": null,
++          "UnreadableSentCount": null,
++          "UpdatedAt": "T+00:00:05",
++          "VerifyAttempts": 0,
++          "VerifyComparisonRunId": null,
++          "VerifyDueAt": null,
++          "Version": 2,
++          "WouldSendCount": null,
++          "ZeroCount": 0
+=17  Tables[IntegrationJob].Rows[0].JobDedupKey
+~          "JobDedupKey": "full-stock-reconcile:run-CANCELLED:batch:0:retired:job-1",
+=12  Tables[IntegrationJob].Rows[0].PayloadJson.Phase
+~            "Phase": "SUBMIT",
+~            "PayloadHash": "6522FE27C53BACDEA3A35109E406AA64DB1343835C33D7CD7EF95E72AF105D96",
+=10  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1].quantity
++                  "quantity": 5,
+=40  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].QuantityOmitted
+~                "QuantityOmitted": false,
+=6  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
+~            "ExternalOperationId": null,
+~            "SubmittedAt": null,
+=4  Tables[IntegrationJob].Rows[0].PayloadJson.Trigger
+~            "Trigger": "FULL_RECONCILE",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.HoldStock
+~            "HoldStock": false,
++            "ResendVariantIds": [
++              "variant-PS-1",
++              "variant-PS-2"
++            ],
++            "ResendPrice": true
+=19  Tables[IntegrationJob].Rows[0]
++        },
++        {
++          "AttemptCount": 1,
++          "AvailableAt": "T+00:00:00",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection",
++          "CorrelationId": "golden",
++          "CreatedAt": "T+00:00:00",
++          "EffectIdempotencyKey": "price-inventory:job-2",
++          "HeartbeatAt": null,
++          "Id": "job-2",
++          "JobDedupKey": "full-stock-reconcile:run-PAUSED:batch:2:retired:job-2",
++          "JobType": "PRICE_INVENTORY_SYNC",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 5,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
+@ 294-371  Tables[IntegrationJob].Rows[1].PayloadJson
+=1
+~            "JobId": "job-2",
+=76
++          "PayloadVersion": 1,
++          "Priority": 0,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "inventory",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Leased",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 1,
++          "WaitingChecks": 0
+=111  Tables[Product].Table
+-      "Table": "PriceStockSendLog",
+-      "Rows": [
+-        {
+-          "Barcode": "869200000001",
+-          "CompletedAt": "T+00:01:14",
+-          "ConnectionId": "connection",
+-          "CreatedAt": "T+00:00:05",
+-          "Currency": "TRY",
+-          "ErrorCode": null,
+-          "ErrorMessage": null,
+-          "ExternalRequestId": "batch-golden-1",
+-          "Id": "id2",
+-          "JobId": "job-1",
+-          "NewListPrice": 150.0000,
+-          "NewQuantity": 5.0000,
+-          "NewSalePrice": 120.0000,
+-          "OfferId": "offer-PS-1",
+-          "PlatformCode": "TRENDYOL",
+-          "PreviousListPrice": 150.0000,
+-          "PreviousQuantity": 3.0000,
+-          "PreviousSalePrice": 120.0000,
+-          "Result": "APPLIED",
+-          "StockCode": "PS-1",
+-          "TenantId": "tenant",
+-          "Trigger": "AUTOMATIC",
+-          "VariantId": "variant-PS-1"
+-        },
+-        {
+-          "Barcode": "869200000002",
+-          "CompletedAt": "T+00:01:14",
+-          "ConnectionId": "connection",
+-          "CreatedAt": "T+00:00:05",
+-          "Currency": "TRY",
+-          "ErrorCode": null,
+-          "ErrorMessage": null,
+-          "ExternalRequestId": "batch-golden-1",
+-          "Id": "id3",
+-          "JobId": "job-1",
+-          "NewListPrice": 150.0000,
+-          "NewQuantity": null,
+-          "NewSalePrice": 120.0000,
+-          "OfferId": "offer-PS-2",
+-          "PlatformCode": "TRENDYOL",
+-          "PreviousListPrice": 130.0000,
+-          "PreviousQuantity": 5.0000,
+-          "PreviousSalePrice": 100.0000,
+-          "Result": "APPLIED",
+-          "StockCode": "PS-2",
+-          "TenantId": "tenant",
+-          "Trigger": "AUTOMATIC",
+-          "VariantId": "variant-PS-2"
+-        }
+-      ]
+-    },
+-    {
+=12  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id1",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id1",
+=72  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id2",
+~          "LastAttemptAt": "T+00:00:04",
+~          "LastChangedCount": 0,
+=8  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 0,
+~          "LastRequestCount": 0,
+=2  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": null,
+~          "LastSuccessAt": "T+00:00:06",
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 5
+=14

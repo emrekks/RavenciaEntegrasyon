@@ -1,0 +1,98 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-trendyol_order_cargo_info_reconciliation-refusals.golden.json
+=7  Runs[first].Result.ErrorCode
+~        "ErrorCode": "CARGO_INFO_NOT_APPLICABLE",
+~        "ErrorSummary": "<message:CARGO_INFO_NOT_APPLICABLE>",
+=7  Runs[first].Calls
+~      "Calls": []
+-        "orders.GetPackageLookup key=trendyol-cargo-info:9001 \"9001\" {\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-28T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-28T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":false}",
+-        "orders.GetPackageLookup key=trendyol-cargo-info:9002 \"9002\" {\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-28T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-28T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":false}"
+-      ]
+=6  Runs[next].Result.ErrorCode
+~        "ErrorCode": "CARGO_INFO_NOT_APPLICABLE",
+~        "ErrorSummary": "<message:CARGO_INFO_NOT_APPLICABLE>",
+=7  Runs[next].Calls
+~      "Calls": []
+-        "orders.GetPackageLookup key=trendyol-cargo-info:9003 \"9003\" {\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-28T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-28T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":false}",
+-        "orders.GetPackageLookup key=trendyol-cargo-info:9001 \"9001\" {\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-28T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-28T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":false}"
+-      ]
+=4  Tables[Order].Table
+-      "Table": "OperationalIssue",
+-      "Rows": [
+-        {
+-          "AcknowledgedAt": null,
+-          "AcknowledgedByName": null,
+-          "AcknowledgedByUserId": null,
+-          "AcknowledgedStateAt": null,
+-          "AcknowledgedStateCode": null,
+-          "Code": "REMOTE_5XX",
+-          "ConnectionId": null,
+-          "DedupeKey": "trendyol-cargo-info:connection:9001",
+-          "FirstSeenAt": "T+00:00:04",
+-          "Id": "id1",
+-          "Kind": null,
+-          "LastJobId": null,
+-          "LastSeenAt": "T+00:10:11",
+-          "NotifiedOpenCount": 0,
+-          "OccurrenceCount": 2,
+-          "OpenCount": 1,
+-          "ReopenedAt": null,
+-          "ResolutionKind": null,
+-          "ResolvedAt": null,
+-          "Status": "Open",
+-          "Subject": null,
+-          "Summary": "<message:REMOTE_5XX#4>",
+-          "TenantId": "tenant"
+-        }
+-      ]
+-    },
+-    {
+=8  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id1",
+=27  Tables[Order].Rows[1].CustomerSearchStamp
+~          "CustomerSearchStamp": "id2",
+=27  Tables[Order].Rows[2].CustomerSearchStamp
+~          "CustomerSearchStamp": "id3",
+=29  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "HEPSIBURADA",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=111  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id4",
+~          "LastAttemptAt": "T+00:10:03",
+=5  Tables[SyncCursor].Rows[0].LastFailedCount
+-          "LastFailedCount": 1,
+-          "LastInsertedCount": 0,
+-          "LastModifiedWatermark": null,
+-          "LastRateLimitCount": 0,
+-          "LastReceivedCount": 0,
+-          "LastRequestCount": 2,
+-          "LastRetryCount": 1,
+-          "LastSkippedCount": 0,
+-          "LastSliceAt": null,
+-          "LastSuccessAt": "T+00:10:12",
+-          "LastUpdatedCount": 0,
+-          "OpaqueCursor": null,
+-          "ResourceType": "ORDER_CARGO_INFO_RECONCILIATION",
+-          "TenantId": "tenant",
+-          "Version": 5
+-        },
+-        {
+-          "ConnectionId": "connection",
+-          "ConsecutiveFailureCount": 0,
+-          "CoveredThrough": null,
+-          "CursorStagnantSince": null,
+-          "Id": "id6",
+-          "LastAttemptAt": "T+00:10:08",
+-          "LastChangedCount": 0,
+-          "LastCursorAdvancedAt": "T+00:00:00",
+-          "LastDurationMs": null,
+-          "LastError": null,
+-          "LastErrorAt": null,
+=9  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:10:04",
+=1  Tables[SyncCursor].Rows[0].OpaqueCursor
+~          "OpaqueCursor": null,
+~          "ResourceType": "ORDER_CARGO_INFO_RECONCILIATION",
+=1  Tables[SyncCursor].Rows[0].Version
+~          "Version": 5
+=14

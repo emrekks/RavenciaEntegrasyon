@@ -1,0 +1,637 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Runs": [
++    {
++      "Step": "1. pending-after-delivery",
++      "JobType": "INVOICE_CANCELLATION",
++      "Result": {
++        "Kind": "Succeeded",
++        "ErrorCode": null,
++        "ErrorSummary": null,
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": true,
++        "Continues": false
++      },
++      "Thrown": null,
++      "Events": [
++        "provider.QueryStatus key=cancel-check:invoice-a1 correlation=icr-pending-after-delivery op=Manual deadline=T+00:02:01 stageProbe=False {\"ExternalReference\":\"remote-a1\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
++        "save no-transaction: Added AuditLog x1, Added IntegrationOutboxEvent x1, Modified Invoice(Version) x1",
++        "provider.Cancel key=cancel:invoice-a1 correlation=icr-pending-after-delivery op=Manual deadline=T+00:02:03 stageProbe=False {\"ExternalReference\":\"remote-a1\",\"EttnUuid\":null,\"Reason\":\"OPERATOR_CONFIRMED\"}",
++        "save no-transaction: Added IntegrationJob x1, Added IntegrationOutboxEvent x1, Modified Invoice(UpdatedAt,Version) x1"
++      ],
++      "ClockReads": 6
++    },
+@ 3-25 "1. pending-after-delivery"→"2. the-same-request-again"  Runs[2. the-same-request-again]
+=16
+~        "provider.QueryStatus key=cancel-check:invoice-a1 correlation=icr-pending-after-delivery op=Manual deadline=T+00:02:07 stageProbe=False {\"ExternalReference\":\"remote-a1\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+=1
+~        "provider.Cancel key=cancel:invoice-a1 correlation=icr-pending-after-delivery op=Manual deadline=T+00:02:09 stageProbe=False {\"ExternalReference\":\"remote-a1\",\"EttnUuid\":null,\"Reason\":\"OPERATOR_CONFIRMED\"}",
+~        "save no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice(UpdatedAt,Version) x1"
+=1
+~      "ClockReads": 5
+=1
+@ 3-25 "1. pending-after-delivery"→"3. a-later-request"  Runs[3. a-later-request]
+=16
+~        "provider.QueryStatus key=cancel-check:invoice-a1 correlation=icr-a-later-request op=Manual deadline=T+00:02:12 stageProbe=False {\"ExternalReference\":\"remote-a1\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+=1
+~        "provider.Cancel key=cancel:invoice-a1 correlation=icr-a-later-request op=Manual deadline=T+00:02:14 stageProbe=False {\"ExternalReference\":\"remote-a1\",\"EttnUuid\":null,\"Reason\":\"OPERATOR_CONFIRMED\"}",
+=4
+@ 49-71 "3. a-later-request"→"4. cancelled-at-once-after-delivery"  Runs[4. cancelled-at-once-after-delivery]
+=16
+~        "provider.QueryStatus key=cancel-check:invoice-a2 correlation=icr-cancelled-at-once-after-delivery op=Manual deadline=T+00:02:18 stageProbe=False {\"ExternalReference\":\"remote-a2\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+=1
+~        "provider.Cancel key=cancel:invoice-a2 correlation=icr-cancelled-at-once-after-delivery op=Manual deadline=T+00:02:20 stageProbe=False {\"ExternalReference\":\"remote-a2\",\"EttnUuid\":null,\"Reason\":\"OPERATOR_CONFIRMED\"}",
+~        "save no-transaction: Added IntegrationOutboxEvent x2, Added MarketplaceDelivery x1, Added OperationalIssue x1, Modified IntegrationJob(CompletedAt,LastErrorCode,LastErrorSummary,Status,Version) x1, Modified Invoice(Status,UpdatedAt,Version) x1, Modified MarketplaceDeliveryState(AttemptNumber,ErrorCode,Status,UpdatedAt,Version) x1",
++        "save no-transaction: Added AuditLog x2, Added IntegrationOutboxEvent x2, Modified IntegrationJob(CompletedAt,LastErrorCode,LastErrorSummary,Status,Version) x2"
+=3
+@ 49-71 "3. a-later-request"→"5. cancelled-at-once-never-delivered"  Runs[5. cancelled-at-once-never-delivered]
+=16
+~        "provider.QueryStatus key=cancel-check:invoice-a3 correlation=icr-cancelled-at-once-never-delivered op=Manual deadline=T+00:02:24 stageProbe=False {\"ExternalReference\":\"remote-a3\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+=1
+~        "provider.Cancel key=cancel:invoice-a3 correlation=icr-cancelled-at-once-never-delivered op=Manual deadline=T+00:02:26 stageProbe=False {\"ExternalReference\":\"remote-a3\",\"EttnUuid\":null,\"Reason\":\"OPERATOR_CONFIRMED\"}",
+~        "save no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice(Status,UpdatedAt,Version) x1"
+=3
+@ 49-71 "3. a-later-request"→"6. an-unknown-answer-waits"  Runs[6. an-unknown-answer-waits]
+=16
+~        "provider.QueryStatus key=cancel-check:invoice-a4 correlation=icr-an-unknown-answer-waits op=Manual deadline=T+00:02:30 stageProbe=False {\"ExternalReference\":\"remote-a4\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+=1
+~        "provider.Cancel key=cancel:invoice-a4 correlation=icr-an-unknown-answer-waits op=Manual deadline=T+00:02:32 stageProbe=False {\"ExternalReference\":\"remote-a4\",\"EttnUuid\":null,\"Reason\":\"OPERATOR_CONFIRMED\"}",
+=3
+~    }
++  ],
++  "Tables": [
++    {
++      "Table": "AuditLog",
++      "Rows": [
++        {
++          "Action": "EFATURAM_CANCELLATION_REQUEST_SENT",
++          "ActorUserId": null,
++          "CorrelationId": "icr-a-later-request",
++          "CreatedAt": "T+00:00:13",
++          "Id": "<sequence>",
++          "Reason": "efaturam-cancellation-request",
++          "TargetId": "invoice-a1",
++          "TargetType": "Invoice",
++          "TenantId": "tenant"
++        },
+@ 147-157 "a-later-request"→"an-unknown-answer-waits"  Tables[AuditLog].Rows[1]
+=4
+~          "CreatedAt": "T+00:00:31",
+=2
+~          "TargetId": "invoice-a4",
+=3
+@ 158-168 "an-unknown-answer-waits"→"cancelled-at-once-after-delivery"  Tables[AuditLog].Rows[2]
+=4
+~          "CreatedAt": "T+00:00:19",
+=2
+~          "TargetId": "invoice-a2",
+=3
+@ 169-179 "after-delivery"→"never-delivered"  Tables[AuditLog].Rows[3]
+=4
+~          "CreatedAt": "T+00:00:25",
+=2
+~          "TargetId": "invoice-a3",
+=3
+@ 147-157 "a-later-request"→"pending-after-delivery"  Tables[AuditLog].Rows[4]
+=4
+~          "CreatedAt": "T+00:00:02",
+=6
+@ 191-201 "02"→"08"  Tables[AuditLog].Rows[5]
+=11
++        {
++          "Action": "INVOICE_DELIVERY_STOPPED_JOB_CLOSED_INVOICE_CANCELLED",
++          "ActorUserId": null,
++          "CorrelationId": "icr-cancelled-at-once-after-delivery",
++          "CreatedAt": "T+00:00:22",
++          "Id": "<sequence>",
++          "Reason": "invoice:invoice-a2:Cancelled:was:Blocked:GOLDEN_STOPPED",
++          "TargetId": "job-a2-Blocked",
++          "TargetType": "IntegrationJob",
++          "TenantId": "tenant"
++        },
+@ 213-223 "Blocked"→"ManualReview"  Tables[AuditLog].Rows[7]
+=10
+~        }
++      ]
++    },
++    {
++      "Table": "FileAsset",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "Classification": "INVOICE_DOCUMENT",
++          "CreatedAt": "T+00:00:00",
++          "Id": "asset-a1",
++          "MimeType": "application/pdf",
++          "OriginalNameSafe": null,
++          "RelativePath": "golden/a1.pdf",
++          "Sha256": "<sha256>",
++          "SizeBytes": 10,
++          "Status": "ACTIVE",
++          "TenantId": "tenant"
++        },
+@ 240-252 "a1"→"a2"  Tables[FileAsset].Rows[1]
+=13
+@ 240-252 "a1"→"a3"  Tables[FileAsset].Rows[2]
+=13
+@ 266-278 "a3"→"a4"  Tables[FileAsset].Rows[3]
+=12
+~        }
++      ]
++    },
++    {
++      "Table": "IntegrationJob",
++      "Rows": [
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:00:00",
++          "CompletedAt": "T+00:00:06",
++          "ConflictCount": 0,
++          "ConnectionId": "connection",
++          "CorrelationId": "golden",
++          "CreatedAt": "T+00:00:00",
++          "EffectIdempotencyKey": "INVOICE_MARKETPLACE_DELIVERY:invoice-a1:golden-RetryScheduled",
++          "HeartbeatAt": null,
++          "Id": "job-a1-RetryScheduled",
++          "JobDedupKey": "INVOICE_MARKETPLACE_DELIVERY:invoice-a1:golden-RetryScheduled",
++          "JobType": "INVOICE_MARKETPLACE_DELIVERY",
++          "LastErrorCode": "INVOICE_DELIVERY_CONFIRMED_BY_ANOTHER_JOB",
++          "LastErrorSummary": "Fatura pazaryerine başka bir işle iletildi ve doğrulandı; bu iş otomatik kapatıldı.",
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 6,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "invoiceId": "invoice-a1"
++          },
++          "PayloadVersion": 1,
++          "Priority": 0,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "invoices",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Cancelled",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 2,
++          "WaitingChecks": 0
++        },
+@ 297-339 "06"→"21"  Tables[IntegrationJob].Rows[1]
+=8
+~          "EffectIdempotencyKey": "INVOICE_MARKETPLACE_DELIVERY:invoice-a2:golden-Pending",
+=1
+~          "Id": "job-a2-Pending",
+~          "JobDedupKey": "INVOICE_MARKETPLACE_DELIVERY:invoice-a2:golden-Pending",
+=1
+~          "LastErrorCode": "INVOICE_DELIVERY_CANCELLED_BY_INVOICE_STATE",
+~          "LastErrorSummary": "Fatura iptal sürecine girdiği için pazaryeri teslimi durduruldu.",
+=7
+~            "invoiceId": "invoice-a2"
+=20
+@ 340-382 "21"→"22"  Tables[IntegrationJob].Rows[2]
+=8
+~          "EffectIdempotencyKey": "INVOICE_MARKETPLACE_DELIVERY:invoice-a2:golden-Blocked",
+=1
+~          "Id": "job-a2-Blocked",
+~          "JobDedupKey": "INVOICE_MARKETPLACE_DELIVERY:invoice-a2:golden-Blocked",
+=2
+~          "LastErrorSummary": "Fatura iptal edildi veya iptal ya da düzeltme sürecinde; bekleyen pazaryeri iletimi kapatıldı.",
+=28
+@ 383-425 "Blocked"→"ManualReview"  Tables[IntegrationJob].Rows[3]
+=43
+@ 297-339 "\"T+00:00:06\""→"null"  Tables[IntegrationJob].Rows[4]
+=8
+~          "EffectIdempotencyKey": "INVOICE_MARKETPLACE_DELIVERY:invoice-a1:golden-ManualReview",
+=1
+~          "Id": "job-a1-ManualReview",
+~          "JobDedupKey": "INVOICE_MARKETPLACE_DELIVERY:invoice-a1:golden-ManualReview",
+=1
+~          "LastErrorCode": "GOLDEN_STOPPED",
+~          "LastErrorSummary": null,
+=22
+~          "Status": "ManualReview",
+=2
+~          "Version": 1,
+=2
+@ 469-511  Tables[IntegrationJob].Rows[5]
+=2
+~          "AvailableAt": "T+00:00:04",
+=2
+~          "ConnectionId": "provider-connection",
+~          "CorrelationId": "icr-pending-after-delivery",
+~          "CreatedAt": "<now>",
+~          "EffectIdempotencyKey": "INVOICE_RECONCILE:invoice-a1:after-cancellation:5B2D996B579FDA23",
+=1
+~          "Id": "id1",
+~          "JobDedupKey": "INVOICE_RECONCILE:invoice-a1:after-cancellation:5B2D996B579FDA23",
+~          "JobType": "INVOICE_RECONCILE",
+~          "LastErrorCode": null,
+=11
+~          "Priority": -2,
+=11
+~          "Status": "Pending",
+=1
+~          "TriggerType": "user",
+=3
+@ 512-554 "04"→"15"  Tables[IntegrationJob].Rows[6]
+=6
+~          "CorrelationId": "icr-a-later-request",
+=1
+~          "EffectIdempotencyKey": "INVOICE_RECONCILE:invoice-a1:after-cancellation:E1EF6F9E1900A92C",
+=1
+~          "Id": "id2",
+~          "JobDedupKey": "INVOICE_RECONCILE:invoice-a1:after-cancellation:E1EF6F9E1900A92C",
+=31
+@ 555-597 "15"→"33"  Tables[IntegrationJob].Rows[7]
+=6
+~          "CorrelationId": "icr-an-unknown-answer-waits",
+=1
+~          "EffectIdempotencyKey": "INVOICE_RECONCILE:invoice-a4:after-cancellation:55B228007D9B4CA9",
+=1
+~          "Id": "id3",
+~          "JobDedupKey": "INVOICE_RECONCILE:invoice-a4:after-cancellation:55B228007D9B4CA9",
+=10
+~            "invoiceId": "invoice-a4"
+=19
+~        }
++      ]
++    },
++    {
++      "Table": "Invoice",
++      "Rows": [
++        {
++          "CreatedAt": "T-03:00:00",
++          "Currency": "TRY",
++          "DeliveryRetryAttempts": 0,
++          "DeliveryRetryNextAt": null,
++          "DiscountTotal": 0.0000,
++          "DueAt": null,
++          "EttnUuid": null,
++          "ExternalReference": "remote-a1",
++          "Id": "invoice-a1",
++          "IdempotencyKey": "golden:a1",
++          "IncludeInternetSalesInfo": false,
++          "InvoiceNumber": "DAP2030000000001",
++          "InvoicePolicyId": "policy",
++          "InvoiceType": "EARSIVFATURA",
++          "IssuedAt": "T-02:00:00",
++          "LastErrorCode": null,
++          "LegalEntityProfileId": "profile",
++          "NoInvoiceDueAcknowledgedAt": null,
++          "Note": "golden",
++          "OrderFiscalGuarded": true,
++          "OrderId": "order-a1",
++          "OriginalInvoiceId": null,
++          "PackageId": null,
++          "PayableTotal": 120.0000,
++          "ProviderConnectionId": "provider-connection",
++          "SequencePurpose": "SALE",
++          "Status": "CancellationPending",
++          "TaxExclusiveTotal": 100.0000,
++          "TaxTotal": 20.0000,
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:16",
++          "Version": 7
++        },
+@ 646-679 "a1"→"a2"  Tables[Invoice].Rows[1]
+=12
+~          "InvoiceNumber": "DAP2030000000002",
+=14
+~          "Status": "Cancelled",
+=3
+~          "UpdatedAt": "T+00:00:22",
+~          "Version": 3
+=1
+@ 680-713 "a2"→"a3"  Tables[Invoice].Rows[2]
+=12
+~          "InvoiceNumber": "DAP2030000000003",
+=18
+~          "UpdatedAt": "T+00:00:28",
+=2
+@ 646-679 "a1"→"a4"  Tables[Invoice].Rows[3]
+=12
+~          "InvoiceNumber": "DAP2030000000004",
+=18
+~          "UpdatedAt": "T+00:00:34",
+~          "Version": 3
+~        }
++      ]
++    },
++    {
++      "Table": "InvoiceDocument",
++      "Rows": [
++        {
++          "CreatedAt": "T+00:00:00",
++          "DocumentType": "PDF",
++          "ExternalDocumentId": null,
++          "FileAssetId": "asset-a1",
++          "Id": "pdf-a1",
++          "InvoiceId": "invoice-a1",
++          "PermanentUrl": "https://efaturam.example.test/documents/a1/invoice",
++          "Sha256": "<sha256>",
++          "TenantId": "tenant"
++        },
+@ 787-797 "a1"→"a2"  Tables[InvoiceDocument].Rows[1]
+=11
+@ 787-797 "a1"→"a3"  Tables[InvoiceDocument].Rows[2]
+=11
+@ 809-819 "a3"→"a4"  Tables[InvoiceDocument].Rows[3]
+=10
+~        }
++      ]
++    },
++    {
++      "Table": "InvoicePolicy",
++      "Rows": [
++        {
++          "AdjustmentRule": "REJECT_OVER_ONE_KURUS",
++          "AutoSubmit": false,
++          "CreatedAt": "T+00:00:00",
++          "DueRule": "IMMEDIATE",
++          "Id": "policy",
++          "PackageScope": "SHIPMENT_PACKAGE",
++          "ProviderConnectionId": "provider-connection",
++          "RoundingRule": "LINE_HALF_AWAY_FROM_ZERO",
++          "TenantId": "tenant",
++          "TriggerState": "MANUAL_CONFIRMED",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "LegalEntityProfile",
++      "Rows": [
++        {
++          "AddressSnapshotJson": {},
++          "ContactSnapshotJson": {},
++          "CreatedAt": "T+00:00:00",
++          "Id": "profile",
++          "MaskedTaxId": "E-Faturam",
++          "ProtectedTaxId": "protected",
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Title": "profile",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "MarketplaceDelivery",
++      "Rows": [
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": "T+00:00:21",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:21",
++          "DeliveryType": "LINK",
++          "ErrorCode": "INVOICE_MARKETPLACE_LINK_REVOCATION_REQUIRED",
++          "ExternalIdempotencyKey": "delivery:invoice-a2:package-a2",
++          "ExternalReference": "PKG-a2",
++          "Id": "id4",
++          "IdempotencyKey": "delivery-event:state-a2:2",
++          "InvoiceId": "invoice-a2",
++          "PackageId": "package-a2",
++          "RequestHash": "<hash>",
++          "Status": "REVOCATION_REQUIRED",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
++      "Table": "MarketplaceDeliveryState",
++      "Rows": [
++        {
++          "AttemptNumber": 1,
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T-01:00:00",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-a1:package-a1",
++          "ExternalReference": "PKG-a1",
++          "Id": "state-a1",
++          "InvoiceId": "invoice-a1",
++          "InvoiceLink": "https://efaturam.example.test/documents/a1/invoice",
++          "PackageId": "package-a1",
++          "RequestHash": "<hash>",
++          "Status": "CONFIRMED",
++          "TenantId": "tenant",
++          "UpdatedAt": "T-01:00:00",
++          "Version": 1
++        },
+@ 895-913 "a1:package-a1"→"a4:package-a4"  Tables[MarketplaceDeliveryState].Rows[1]
+=8
+~          "ExternalReference": "PKG-a4",
+~          "Id": "state-a4",
+~          "InvoiceId": "invoice-a4",
+~          "InvoiceLink": "https://efaturam.example.test/documents/a4/invoice",
+~          "PackageId": "package-a4",
+=1
+~          "Status": "RETRYABLE_FAILURE",
+=4
+@ 895-913 "1"→"2"  Tables[MarketplaceDeliveryState].Rows[2]
+=4
+~          "CreatedAt": "T-01:00:00",
+=1
+~          "ErrorCode": "INVOICE_MARKETPLACE_LINK_REVOCATION_REQUIRED",
+=7
+~          "Status": "REVOCATION_REQUIRED",
+=1
+~          "UpdatedAt": "T+00:00:21",
+=1
+~        }
++      ]
++    },
++    {
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "INVOICE_MARKETPLACE_LINK_REVOCATION_REQUIRED",
++          "ConnectionId": null,
++          "DedupeKey": "invoice-link-revocation:invoice-a2",
++          "FirstSeenAt": "T+00:00:21",
++          "Id": "id5",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:00:21",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "<message:INVOICE_MARKETPLACE_LINK_REVOCATION_REQUIRED>",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
++      "Table": "Order",
++      "Rows": [
++        {
++          "BuyerType": "Individual",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "Currency": "TRY",
++          "CustomerSearchName": "Golden",
++          "CustomerSearchStamp": "id6",
++          "CustomerSnapshotJson": {
++            "customerFirstName": "Golden"
++          },
++          "DerivedStatus": "DELIVERED",
++          "DiscountAmount": 0.0000,
++          "ExternalOrderId": "a1",
++          "GrossAmount": 100.0000,
++          "Id": "order-a1",
++          "InvoiceAddressSnapshotJson": {},
++          "LabelPrintedAt": null,
++          "LastRemoteModifiedAt": "T-3.00:00:00",
++          "NetAmount": 100.0000,
++          "OrderNumber": "a1",
++          "OrderedAt": "T-3.00:00:00",
++          "ShipmentAddressSnapshotJson": {},
++          "ShipmentDueAt": null,
++          "StoreFrontCode": null,
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        },
+@ 987-1014 "id6"→"id7"  Tables[Order].Rows[1]
+=12
+~          "ExternalOrderId": "a2",
+=1
+~          "Id": "order-a2",
+=4
+~          "OrderNumber": "a2",
+=8
+@ 1015-1042 "id7"→"id8"  Tables[Order].Rows[2]
+=12
+~          "ExternalOrderId": "a3",
+=1
+~          "Id": "order-a3",
+=4
+~          "OrderNumber": "a3",
+=8
+@ 1043-1070 "id8"→"id9"  Tables[Order].Rows[3]
+=12
+~          "ExternalOrderId": "a4",
+=1
+~          "Id": "order-a4",
+=4
+~          "OrderNumber": "a4",
+=7
+~        }
++      ]
++    },
++    {
++      "Table": "PlatformConnection",
++      "Rows": [
++        {
++          "ApiVersion": "1.0.0",
++          "DisabledAt": null,
++          "DisplayName": "E-Faturam",
++          "Environment": "PRODUCTION",
++          "ExternalStoreId": "efaturam-golden",
++          "Id": "provider-connection",
++          "LastErrorClass": null,
++          "LastErrorCode": null,
++          "LastSuccessAt": null,
++          "LastTestedAt": null,
++          "PlatformCode": "TRENDYOL_EFATURAM",
++          "PublicId": "provider-public",
++          "SettingsJson": {},
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        },
+@ 1104-1121 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+=3
+~          "DisplayName": "TRENDYOL",
+=1
+~          "ExternalStoreId": "store-golden",
+~          "Id": "connection",
+=4
+~          "PlatformCode": "TRENDYOL",
+~          "PublicId": "connection-public",
+=4
+~        }
++      ]
++    },
++    {
++      "Table": "ShipmentPackage",
++      "Rows": [
++        {
++          "CargoBarcode": null,
++          "CargoProviderExternalId": null,
++          "CargoTrackingNumber": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "CreatedBy": null,
++          "DiscountAmount": 0.0000,
++          "ExternalPackageId": "PKG-a1",
++          "GrossAmount": 100.0000,
++          "Id": "package-a1",
++          "ManualInvoiceStatus": null,
++          "MarketplaceInvoiceNumber": null,
++          "MarketplaceInvoiceObservedAt": null,
++          "MarketplaceInvoiceRawStatus": null,
++          "MarketplaceInvoiceSourceUpdatedAt": null,
++          "MarketplaceInvoiceStatus": "Unknown",
++          "MarketplaceInvoiceUrl": null,
++          "NetAmount": 100.0000,
++          "OrderId": "order-a1",
++          "OriginExternalPackageId": null,
++          "RawStatus": "Delivered",
++          "RemoteVersion": null,
++          "Status": "Delivered",
++          "StatusOccurredAt": "T-1.00:00:00",
++          "TenantId": "tenant",
++          "UnreadableLineCount": 0,
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        },
+@ 1145-1174 "a1"→"a2"  Tables[ShipmentPackage].Rows[1]
+=30
+@ 1175-1204 "a2"→"a3"  Tables[ShipmentPackage].Rows[2]
+=30
+@ 1205-1234 "a3"→"a4"  Tables[ShipmentPackage].Rows[3]
+=29
+~        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "connections PlatformConnection created x2",
++        "invoices Invoice created x5",
++        "invoices Invoice updated x11",
++        "jobs IntegrationJob bulk x1",
++        "jobs IntegrationJob sync x3",
++        "orders Order created x4",
++        "orders ShipmentPackage created x4"
++      ]
++    }
++  ]
++}
++

@@ -1,0 +1,99 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Items": [
++    {
++      "ExternalClaimId": "98765",
++      "ExternalOrderId": "205412345678",
++      "RawStatus": "WaitingInAction",
++      "ReasonCode": "DEFECTIVE",
++      "ReasonText": "Ürün kusurlu",
++      "ActionDueAt": null,
++      "LastModifiedAt": "2026-10-09T21:00:00+00:00",
++      "Lines": [
++        {
++          "ExternalLineId": "98765",
++          "ExternalOrderLineId": "",
++          "Quantity": 2,
++          "AlternateExternalOrderLineIds": null,
++          "RawStatus": "WaitingInAction",
++          "AcceptDetail": null,
++          "Note": null,
++          "Resolved": null,
++          "AcceptedBySeller": null,
++          "ProductCode": "4455667788",
++          "StockCode": null
++        }
++      ],
++      "RawJson": "<raw 295 chars sha256:dacaf31b5b60>",
++      "CargoProviderName": "Yurtiçi Kargo",
++      "CargoTrackingNumber": "YK123",
++      "CargoTrackingLink": null,
++      "OrderCreatedAt": "2026-10-09T21:00:00+00:00",
++      "ActionDueAtEstimated": false,
++      "RejectedPackageState": null,
++      "DecidedAt": null,
++      "CustomerRequest": null,
++      "ResolvedWith": null,
++      "RequestedAt": "2026-10-09T21:00:00+00:00",
++      "ReplacementPackage": null,
++      "ReplacementInfoPresent": null,
++      "RefundAmount": null
++    },
+@ 3-40 "98765"→"98766"  Items[1]
+=2
+~      "ExternalOrderId": "205412345679",
+=1
+~      "ReasonCode": "WRONG_SIZE",
+~      "ReasonText": "Beden uymadı",
+=1
+~      "LastModifiedAt": "2026-10-10T21:00:00+00:00",
+=4
+~          "Quantity": 0,
+=6
+~          "ProductCode": "4455667799",
+=3
+~      "RawJson": "<raw 219 chars sha256:5c3588642946>",
+~      "CargoProviderName": null,
+~      "CargoTrackingNumber": null,
+=1
+~      "OrderCreatedAt": "2026-10-10T21:00:00+00:00",
+=5
+~      "RequestedAt": "2026-10-10T21:00:00+00:00",
+=4
+@ 41-78 "98766"→"98767"  Items[2]
+=2
+~      "ExternalOrderId": "205412345680",
+~      "RawStatus": "SOME_FUTURE_STATE",
+~      "ReasonCode": null,
+~      "ReasonText": null,
+=1
+~      "LastModifiedAt": "2026-10-11T21:00:00+00:00",
+=4
+~          "Quantity": 1,
+=1
+~          "RawStatus": "SOME_FUTURE_STATE",
+=4
+~          "ProductCode": "4455667700",
+=3
+~      "RawJson": "<raw 150 chars sha256:faa019b74e06>",
+=3
+~      "OrderCreatedAt": "2026-10-11T21:00:00+00:00",
+=5
+~      "RequestedAt": "2026-10-11T21:00:00+00:00",
+=3
+~    }
++  ],
++  "NextCursor": "1",
++  "HasMore": true,
++  "TotalCount": 4,
++  "Issues": [
++    {
++      "Code": "RETURN_CLAIM_WITHOUT_ORDER",
++      "Identity": "unknown",
++      "Message": "<message:RETURN_CLAIM_WITHOUT_ORDER>",
++      "RereadOrderId": null
++    }
++  ],
++  "LastModifiedSeen": null
++}
++

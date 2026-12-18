@@ -1,0 +1,577 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Runs": [
++    {
++      "Step": "1. cancelled-before-the-send",
++      "Result": {
++        "Kind": "Blocked",
++        "ErrorCode": "INVOICE_DELIVERY_INVOICE_NOT_DELIVERABLE",
++        "ErrorSummary": "<message:INVOICE_DELIVERY_INVOICE_NOT_DELIVERABLE>",
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": false,
++        "Continues": false
++      },
++      "Thrown": null,
++      "Calls": [
++        "invoices.QueryDelivery key=delivery-precheck:invoice-g1:package-g1 op=Automatic {\"ExternalReference\":\"PKG-g1\",\"OrderNumber\":\"g1\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
++      ],
++      "Saves": [
++        "no-transaction: Added IntegrationOutboxEvent x1, Modified ShipmentPackage x1",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Added MarketplaceDeliveryState x1",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified MarketplaceDeliveryState x1"
++      ],
++      "ClockReads": 5
++    },
+@ 3-26 "1. cancelled-before"→"2. cancelled-during"  Runs[2. cancelled-during-the-send]
+=5
+~        "ErrorSummary": "<message:INVOICE_DELIVERY_INVOICE_NOT_DELIVERABLE#2>",
+=9
+~        "invoices.QueryDelivery key=delivery-precheck:invoice-g2:package-g2 op=Automatic {\"ExternalReference\":\"PKG-g2\",\"OrderNumber\":\"g2\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
++        "invoices.Deliver key=delivery:invoice-g2:package-g2 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-g2\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-g2\\\",\\\"invoiceLink\\\":\\\"https://efaturam.example.test/documents/g2/invoice\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000002\\\",\\\"micro\\\":true}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}"
+=4
+~        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified MarketplaceDeliveryState x1",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Added OperationalIssue x1, Modified MarketplaceDeliveryState x1"
+=1
+~      "ClockReads": 7
+=1
+@ 3-26 "1. cancelled-before"→"3. cancelling-during"  Runs[3. cancelling-during-the-send]
+=5
+~        "ErrorSummary": "<message:INVOICE_DELIVERY_INVOICE_NOT_DELIVERABLE#2>",
+=9
+~        "invoices.QueryDelivery key=delivery-precheck:invoice-g3:package-g3 op=Automatic {\"ExternalReference\":\"PKG-g3\",\"OrderNumber\":\"g3\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
++        "invoices.Deliver key=delivery:invoice-g3:package-g3 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-g3\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-g3\\\",\\\"invoiceLink\\\":\\\"https://efaturam.example.test/documents/g3/invoice\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000003\\\",\\\"micro\\\":true}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}"
+=6
+~      "ClockReads": 6
+=1
+@ 53-77 "3. cancelling-during-the"→"4. cancelled-during-a-refused"  Runs[4. cancelled-during-a-refused-send]
+=15
+~        "invoices.QueryDelivery key=delivery-precheck:invoice-g4:package-g4 op=Automatic {\"ExternalReference\":\"PKG-g4\",\"OrderNumber\":\"g4\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+~        "invoices.Deliver key=delivery:invoice-g4:package-g4 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-g4\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-g4\\\",\\\"invoiceLink\\\":\\\"https://efaturam.example.test/documents/g4/invoice\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000004\\\",\\\"micro\\\":true}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}"
+=7
+~    }
++  ],
++  "Tables": [
++    {
++      "Table": "FileAsset",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "Classification": "INVOICE_DOCUMENT",
++          "CreatedAt": "T+00:00:00",
++          "Id": "asset-g1",
++          "MimeType": "application/pdf",
++          "OriginalNameSafe": null,
++          "RelativePath": "golden/g1.pdf",
++          "Sha256": "<sha256>",
++          "SizeBytes": 10,
++          "Status": "ACTIVE",
++          "TenantId": "tenant"
++        },
+@ 108-120 "g1"→"g2"  Tables[FileAsset].Rows[1]
+=13
+@ 121-133 "g2"→"g3"  Tables[FileAsset].Rows[2]
+=13
+@ 134-146 "g3"→"g4"  Tables[FileAsset].Rows[3]
+=12
+~        }
++      ]
++    },
++    {
++      "Table": "Invoice",
++      "Rows": [
++        {
++          "CreatedAt": "T-03:00:00",
++          "Currency": "TRY",
++          "DeliveryRetryAttempts": 0,
++          "DeliveryRetryNextAt": null,
++          "DiscountTotal": 0.0000,
++          "DueAt": null,
++          "EttnUuid": null,
++          "ExternalReference": "remote-g1",
++          "Id": "invoice-g1",
++          "IdempotencyKey": "golden:g1",
++          "IncludeInternetSalesInfo": false,
++          "InvoiceNumber": "DAP2030000000001",
++          "InvoicePolicyId": "policy",
++          "InvoiceType": "EARSIVFATURA",
++          "IssuedAt": "T-02:00:00",
++          "LastErrorCode": null,
++          "LegalEntityProfileId": "profile",
++          "NoInvoiceDueAcknowledgedAt": null,
++          "Note": "golden",
++          "OrderFiscalGuarded": true,
++          "OrderId": "order-g1",
++          "OriginalInvoiceId": null,
++          "PackageId": null,
++          "PayableTotal": 120.0000,
++          "ProviderConnectionId": "provider-connection",
++          "SequencePurpose": "SALE",
++          "Status": "CancellationPending",
++          "TaxExclusiveTotal": 100.0000,
++          "TaxTotal": 20.0000,
++          "TenantId": "tenant",
++          "UpdatedAt": "T-02:00:00",
++          "Version": 2
++        },
+@ 165-198 "g1"→"g2"  Tables[Invoice].Rows[1]
+=12
+~          "InvoiceNumber": "DAP2030000000002",
+=14
+~          "Status": "Cancelled",
+=6
+@ 165-198 "g1"→"g3"  Tables[Invoice].Rows[2]
+=12
+~          "InvoiceNumber": "DAP2030000000003",
+=21
+@ 199-232 "g2"→"g4"  Tables[Invoice].Rows[3]
+=12
+~          "InvoiceNumber": "DAP2030000000004",
+=20
+~        }
++      ]
++    },
++    {
++      "Table": "InvoiceDocument",
++      "Rows": [
++        {
++          "CreatedAt": "T+00:00:00",
++          "DocumentType": "PDF",
++          "ExternalDocumentId": null,
++          "FileAssetId": "asset-g1",
++          "Id": "pdf-g1",
++          "InvoiceId": "invoice-g1",
++          "PermanentUrl": "https://efaturam.example.test/documents/g1/invoice",
++          "Sha256": "<sha256>",
++          "TenantId": "tenant"
++        },
+@ 306-316 "g1"→"g2"  Tables[InvoiceDocument].Rows[1]
+=11
+@ 317-327 "g2"→"g3"  Tables[InvoiceDocument].Rows[2]
+=11
+@ 328-338 "g3"→"g4"  Tables[InvoiceDocument].Rows[3]
+=10
+~        }
++      ]
++    },
++    {
++      "Table": "InvoicePolicy",
++      "Rows": [
++        {
++          "AdjustmentRule": "REJECT_OVER_ONE_KURUS",
++          "AutoSubmit": false,
++          "CreatedAt": "T+00:00:00",
++          "DueRule": "IMMEDIATE",
++          "Id": "policy",
++          "PackageScope": "SHIPMENT_PACKAGE",
++          "ProviderConnectionId": "provider-connection",
++          "RoundingRule": "LINE_HALF_AWAY_FROM_ZERO",
++          "TenantId": "tenant",
++          "TriggerState": "MANUAL_CONFIRMED",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "LegalEntityProfile",
++      "Rows": [
++        {
++          "AddressSnapshotJson": {},
++          "ContactSnapshotJson": {},
++          "CreatedAt": "T+00:00:00",
++          "Id": "profile",
++          "MaskedTaxId": "E-Faturam",
++          "ProtectedTaxId": "protected",
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Title": "profile",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "MarketplaceDelivery",
++      "Rows": [
++        {
++          "AttemptNumber": 1,
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:03",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-g1:package-g1",
++          "ExternalReference": null,
++          "Id": "id1",
++          "IdempotencyKey": "delivery-event:id2:1",
++          "InvoiceId": "invoice-g1",
++          "PackageId": "package-g1",
++          "RequestHash": "<hash>",
++          "Status": "STARTED",
++          "TenantId": "tenant"
++        },
+@ 392-408 "03"→"08"  Tables[MarketplaceDelivery].Rows[1]
+=7
+~          "ExternalIdempotencyKey": "delivery:invoice-g2:package-g2",
+=1
+~          "Id": "id3",
+~          "IdempotencyKey": "delivery-event:id4:1",
+~          "InvoiceId": "invoice-g2",
+~          "PackageId": "package-g2",
+=4
+@ 409-425 "08"→"15"  Tables[MarketplaceDelivery].Rows[2]
+=7
+~          "ExternalIdempotencyKey": "delivery:invoice-g3:package-g3",
+=1
+~          "Id": "id5",
+~          "IdempotencyKey": "delivery-event:id6:1",
+~          "InvoiceId": "invoice-g3",
+~          "PackageId": "package-g3",
+=4
+@ 426-442 "15"→"21"  Tables[MarketplaceDelivery].Rows[3]
+=7
+~          "ExternalIdempotencyKey": "delivery:invoice-g4:package-g4",
+=1
+~          "Id": "id7",
+~          "IdempotencyKey": "delivery-event:id8:1",
+~          "InvoiceId": "invoice-g4",
+~          "PackageId": "package-g4",
+=4
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": "T+00:00:04",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:04",
++          "DeliveryType": "LINK",
++          "ErrorCode": "INVOICE_DELIVERY_INVOICE_NOT_DELIVERABLE",
++          "ExternalIdempotencyKey": "delivery:invoice-g1:package-g1",
++          "ExternalReference": null,
++          "Id": "id9",
++          "IdempotencyKey": "delivery-event:id2:2",
++          "InvoiceId": "invoice-g1",
++          "PackageId": "package-g1",
++          "RequestHash": "<hash>",
++          "Status": "FAILED",
++          "TenantId": "tenant"
++        },
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": "T+00:00:10",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:10",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-g2:package-g2",
++          "ExternalReference": "PKG-g2",
++          "Id": "id10",
++          "IdempotencyKey": "delivery-event:id4:2",
++          "InvoiceId": "invoice-g2",
++          "PackageId": "package-g2",
++          "RequestHash": "<hash>",
++          "Status": "SUBMITTED",
++          "TenantId": "tenant"
++        },
+@ 477-493 "10"→"17"  Tables[MarketplaceDelivery].Rows[6]
+=7
+~          "ExternalIdempotencyKey": "delivery:invoice-g3:package-g3",
+~          "ExternalReference": "PKG-g3",
+~          "Id": "id11",
+~          "IdempotencyKey": "delivery-event:id6:2",
+~          "InvoiceId": "invoice-g3",
+~          "PackageId": "package-g3",
+=4
+@ 460-476 "04"→"23"  Tables[MarketplaceDelivery].Rows[7]
+=6
+~          "ErrorCode": "TRENDYOL_INVOICE_LINK_BODY_INVALID",
+~          "ExternalIdempotencyKey": "delivery:invoice-g4:package-g4",
+=1
+~          "Id": "id12",
+~          "IdempotencyKey": "delivery-event:id8:2",
+~          "InvoiceId": "invoice-g4",
+~          "PackageId": "package-g4",
+=4
++        {
++          "AttemptNumber": 3,
++          "CompletedAt": "T+00:00:11",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:11",
++          "DeliveryType": "LINK",
++          "ErrorCode": "INVOICE_MARKETPLACE_LINK_REVOCATION_REQUIRED",
++          "ExternalIdempotencyKey": "delivery:invoice-g2:package-g2",
++          "ExternalReference": "PKG-g2",
++          "Id": "id13",
++          "IdempotencyKey": "delivery-event:id4:3",
++          "InvoiceId": "invoice-g2",
++          "PackageId": "package-g2",
++          "RequestHash": "<hash>",
++          "Status": "REVOCATION_REQUIRED",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
++      "Table": "MarketplaceDeliveryState",
++      "Rows": [
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": "T+00:00:04",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:03",
++          "DeliveryType": "LINK",
++          "ErrorCode": "INVOICE_DELIVERY_INVOICE_NOT_DELIVERABLE",
++          "ExternalIdempotencyKey": "delivery:invoice-g1:package-g1",
++          "ExternalReference": null,
++          "Id": "id2",
++          "InvoiceId": "invoice-g1",
++          "InvoiceLink": "https://efaturam.example.test/documents/g1/invoice",
++          "PackageId": "package-g1",
++          "RequestHash": "<hash>",
++          "Status": "FAILED",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:04",
++          "Version": 3
++        },
+@ 550-568 "04"→"23"  Tables[MarketplaceDeliveryState].Rows[1]
+=4
+~          "CreatedAt": "T+00:00:21",
+=1
+~          "ErrorCode": "TRENDYOL_INVOICE_LINK_BODY_INVALID",
+~          "ExternalIdempotencyKey": "delivery:invoice-g4:package-g4",
+=1
+~          "Id": "id8",
+~          "InvoiceId": "invoice-g4",
+~          "InvoiceLink": "https://efaturam.example.test/documents/g4/invoice",
+~          "PackageId": "package-g4",
+=6
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:15",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-g3:package-g3",
++          "ExternalReference": "PKG-g3",
++          "Id": "id6",
++          "InvoiceId": "invoice-g3",
++          "InvoiceLink": "https://efaturam.example.test/documents/g3/invoice",
++          "PackageId": "package-g3",
++          "RequestHash": "<hash>",
++          "Status": "SUBMITTED",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:17",
++          "Version": 3
++        },
++        {
++          "AttemptNumber": 3,
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:08",
++          "DeliveryType": "LINK",
++          "ErrorCode": "INVOICE_MARKETPLACE_LINK_REVOCATION_REQUIRED",
++          "ExternalIdempotencyKey": "delivery:invoice-g2:package-g2",
++          "ExternalReference": "PKG-g2",
++          "Id": "id4",
++          "InvoiceId": "invoice-g2",
++          "InvoiceLink": "https://efaturam.example.test/documents/g2/invoice",
++          "PackageId": "package-g2",
++          "RequestHash": "<hash>",
++          "Status": "REVOCATION_REQUIRED",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:11",
++          "Version": 4
++        }
++      ]
++    },
++    {
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "INVOICE_MARKETPLACE_LINK_REVOCATION_REQUIRED",
++          "ConnectionId": null,
++          "DedupeKey": "invoice-link-revocation:invoice-g2",
++          "FirstSeenAt": "T+00:00:11",
++          "Id": "id14",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:00:11",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "<message:INVOICE_MARKETPLACE_LINK_REVOCATION_REQUIRED>",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
++      "Table": "Order",
++      "Rows": [
++        {
++          "BuyerType": "Individual",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "Currency": "TRY",
++          "CustomerSearchName": "Golden",
++          "CustomerSearchStamp": "id15",
++          "CustomerSnapshotJson": {
++            "customerFirstName": "Golden"
++          },
++          "DerivedStatus": "DELIVERED",
++          "DiscountAmount": 0.0000,
++          "ExternalOrderId": "g1",
++          "GrossAmount": 100.0000,
++          "Id": "order-g1",
++          "InvoiceAddressSnapshotJson": {},
++          "LabelPrintedAt": null,
++          "LastRemoteModifiedAt": "T-3.00:00:00",
++          "NetAmount": 100.0000,
++          "OrderNumber": "g1",
++          "OrderedAt": "T-3.00:00:00",
++          "ShipmentAddressSnapshotJson": {},
++          "ShipmentDueAt": null,
++          "StoreFrontCode": null,
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        },
+@ 661-688 "id15"→"id16"  Tables[Order].Rows[1]
+=12
+~          "ExternalOrderId": "g2",
+=1
+~          "Id": "order-g2",
+=4
+~          "OrderNumber": "g2",
+=8
+@ 689-716 "id16"→"id17"  Tables[Order].Rows[2]
+=12
+~          "ExternalOrderId": "g3",
+=1
+~          "Id": "order-g3",
+=4
+~          "OrderNumber": "g3",
+=8
+@ 717-744 "id17"→"id18"  Tables[Order].Rows[3]
+=12
+~          "ExternalOrderId": "g4",
+=1
+~          "Id": "order-g4",
+=4
+~          "OrderNumber": "g4",
+=7
+~        }
++      ]
++    },
++    {
++      "Table": "PlatformConnection",
++      "Rows": [
++        {
++          "ApiVersion": "1.0.0",
++          "DisabledAt": null,
++          "DisplayName": "E-Faturam",
++          "Environment": "PRODUCTION",
++          "ExternalStoreId": "efaturam-golden",
++          "Id": "provider-connection",
++          "LastErrorClass": null,
++          "LastErrorCode": null,
++          "LastSuccessAt": null,
++          "LastTestedAt": null,
++          "PlatformCode": "TRENDYOL_EFATURAM",
++          "PublicId": "provider-public",
++          "SettingsJson": {},
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        },
+@ 778-795 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+=3
+~          "DisplayName": "TRENDYOL",
+=1
+~          "ExternalStoreId": "store-golden",
+~          "Id": "connection",
+=4
+~          "PlatformCode": "TRENDYOL",
+~          "PublicId": "connection-public",
+=4
+~        }
++      ]
++    },
++    {
++      "Table": "ShipmentPackage",
++      "Rows": [
++        {
++          "CargoBarcode": null,
++          "CargoProviderExternalId": null,
++          "CargoTrackingNumber": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "CreatedBy": null,
++          "DiscountAmount": 0.0000,
++          "ExternalPackageId": "PKG-g1",
++          "GrossAmount": 100.0000,
++          "Id": "package-g1",
++          "ManualInvoiceStatus": null,
++          "MarketplaceInvoiceNumber": null,
++          "MarketplaceInvoiceObservedAt": "T+00:00:02",
++          "MarketplaceInvoiceRawStatus": "NotInvoiced",
++          "MarketplaceInvoiceSourceUpdatedAt": null,
++          "MarketplaceInvoiceStatus": "NotInvoiced",
++          "MarketplaceInvoiceUrl": null,
++          "NetAmount": 100.0000,
++          "OrderId": "order-g1",
++          "OriginExternalPackageId": null,
++          "RawStatus": "Delivered",
++          "RemoteVersion": null,
++          "Status": "Delivered",
++          "StatusOccurredAt": "T-1.00:00:00",
++          "TenantId": "tenant",
++          "UnreadableLineCount": 0,
++          "UpdatedAt": "T+00:00:02",
++          "Version": 2
++        },
+@ 819-848 "g1"→"g2"  Tables[ShipmentPackage].Rows[1]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:00:07",
+=13
+~          "UpdatedAt": "T+00:00:07",
+=2
+@ 849-878 "g2"→"g3"  Tables[ShipmentPackage].Rows[2]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:00:14",
+=13
+~          "UpdatedAt": "T+00:00:14",
+=2
+@ 879-908 "g3"→"g4"  Tables[ShipmentPackage].Rows[3]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:00:20",
+=13
+~          "UpdatedAt": "T+00:00:20",
+=1
+~        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "connections PlatformConnection created x2",
++        "invoices Invoice created x13",
++        "orders Order created x4",
++        "orders ShipmentPackage created x4",
++        "orders ShipmentPackage updated x4"
++      ]
++    }
++  ]
++}
++

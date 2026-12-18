@@ -1,0 +1,10 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-refused.golden.json
+=4  Runs[single].JobType
+~      "JobType": "TRENDYOL_ORDER_SYNC",
+=12  Runs[single].Calls[0]
+~        "orders.GetHinted key=order-get:10654411111 \"10654411111\" null"
+=10  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "TRENDYOL",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "TRENDYOL",
+=50

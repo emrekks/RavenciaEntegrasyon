@@ -1,0 +1,54 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_action-decision-succeeded.golden.json
+=16  Runs[send].Calls
+~      "Calls": [
++        "returns.Get key=golden-return-decision:verify \"fixture-id1\""
++      ]
+=20  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": "RETURN_APPROVE",
++          "CompletedAt": "T-01:00:00",
++          "ConnectionId": "connection",
++          "CreatedAt": "T-02:00:00",
++          "EffectType": "RETURN_ACTION",
++          "ExpectedValue": null,
++          "Id": "effect",
++          "IdempotencyKey": "golden-return-decision",
++          "LastCheckedAt": null,
++          "Outcome": "UNRESOLVED",
++          "SentAt": "T-02:00:00",
++          "TargetId": "claim",
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
+=280  Tables[ReturnClaim].Rows[0].ApprovedAt
+~          "ApprovedAt": "T+00:00:04",
+=10  Tables[ReturnClaim].Rows[0].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-00:01:00",
+=1  Tables[ReturnClaim].Rows[0].RawStatus
+~          "RawStatus": "Accepted",
+=13  Tables[ReturnClaim].Rows[0].Status
+~          "Status": "Approved",
+~          "TabGroup": "APPROVED",
+=1  Tables[ReturnClaim].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:04",
+~          "Version": 2
+=10  Tables[ReturnDecision].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:04",
+=28  Tables[ReturnLine].Rows[0].RawStatus
+~          "RawStatus": "Accepted",
+=12  Tables[ReturnLine].Rows[1].RawStatus
+~          "RawStatus": "Accepted",
+=49  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:01:06",
+=14  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:07",
+=14  Tables[IntegrationOutboxEvent (counted)].Rows[3]
+~        "returns ReturnClaim created x1",
++        "returns ReturnClaim updated x1"
+=5

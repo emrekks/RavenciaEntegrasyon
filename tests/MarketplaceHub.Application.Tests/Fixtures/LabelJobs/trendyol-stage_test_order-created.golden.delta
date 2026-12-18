@@ -1,0 +1,47 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-stage_test_order-listing-ambiguous.golden.json
+=6  Runs[create].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[create].Result.Succeeded
+~        "Succeeded": true,
+=2  Runs[create].Calls
+~      "Calls": [
++        "orders.CreateStageTestOrder key=stage-test-order:job stageProbe \"8690000000001\""
++      ]
+=4  Tables[AuditLog].Table
++      "Table": "AuditLog",
++      "Rows": [
++        {
++          "Action": "STAGE_TEST_ORDER_CREATED",
++          "ActorUserId": "actor",
++          "CorrelationId": "rjg-create",
++          "CreatedAt": "T+00:00:03",
++          "Id": "<sequence>",
++          "Reason": "fresh-label-write-fixture:TRENDYOL",
++          "TargetId": "7202",
++          "TargetType": "StageTestOrder",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=5  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "TRENDYOL",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "TRENDYOL",
+=15  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=4  Tables[SyncCursor].Rows[0].LastChangedCount
+~          "LastChangedCount": 1,
+=2  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=3  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 1,
+~          "LastRequestCount": 1,
+~          "LastRetryCount": 0,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:00:04",
+=17

@@ -1,0 +1,38 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-webhook_ingest-unreadable.golden.json
+=4  Runs[ingest].JobType
+~      "JobType": "SHOPIFY_WEBHOOK_INGEST",
+=1  Runs[ingest].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "REMOTE_5XX",
+~        "ErrorSummary": "golden: REMOTE_5XX",
+=7  Runs[ingest].Calls
+~      "Calls": [
++        "orders.Get key=shopify-webhook:connection:sh-msg-1 \"1001\""
++      ]
+=3  Runs[ingest-again].JobType
+~      "JobType": "SHOPIFY_WEBHOOK_INGEST",
+=1  Runs[ingest-again].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "REMOTE_5XX",
+~        "ErrorSummary": "golden: REMOTE_5XX",
+=7  Runs[ingest-again].Calls
+~      "Calls": [
++        "orders.Get key=shopify-webhook:connection:sh-msg-1 \"1001\""
++      ]
+=7  Tables[InboxMessage].Rows[0].ExternalMessageId
+~          "ExternalMessageId": "sh-msg-1",
+=4  Tables[InboxMessage].Rows[0].Source
+~          "Source": "SHOPIFY_WEBHOOK",
+=10  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "SHOPIFY",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "SHOPIFY",
+=17  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:01:04",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "REMOTE_5XX",
+~          "LastErrorAt": "T+00:01:06",
+=5  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 1,
+~          "LastRetryCount": 3,
+=20

@@ -1,0 +1,367 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: submit-outside-the-marketplaces.golden.json
+=3  Runs[1. invoicing-is-off].Step
+~      "Step": "1. invoicing-is-off",
+=2  Runs[1. invoicing-is-off].Result.Kind
++        "Kind": "Blocked",
++        "ErrorCode": "INVOICE_CREATION_DISABLED",
++        "ErrorSummary": "Bu pazaryeri için fatura oluşturma izni kapalı. Bağlantı ayarlarında izin verilmeden fatura gönderilmedi.",
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": false,
++        "Continues": false
++      },
++      "Thrown": null,
++      "Events": [
++        "save token=job no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice(LastErrorCode,UpdatedAt,Version) x1"
++      ],
++      "ClockReads": 2
++    },
++    {
++      "Step": "2. invoicing-is-on",
++      "JobType": "INVOICE_SUBMIT",
++      "Result": {
+=12  Runs[2. invoicing-is-on].Events[0]
++        "invoices.QueryDelivery token=job connection=connection key=invoice-precheck:invoice-s1:package-s1 correlation=isu-invoicing-is-on op=Automatic deadline=T+00:02:03 stageProbe=False {\"ExternalReference\":\"PKG-s1\",\"OrderNumber\":\"5550001\",\"ExternalOrderId\":\"gid://shopify/Order/5550001\",\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
++        "save token=job no-transaction: Added IntegrationOutboxEvent x1, Modified ShipmentPackage(MarketplaceInvoiceObservedAt,MarketplaceInvoiceRawStatus,MarketplaceInvoiceStatus,UpdatedAt,Version) x1",
++        "save token=job no-transaction: Added IntegrationOutboxEvent x1, Added InvoiceSubmissionAttempt x1, Modified Invoice(IssuedAt,LastErrorCode,UpdatedAt,Version) x1",
++        "provider.Submit token=job connection=provider-connection key=golden:s1 correlation=isu-invoicing-is-on op=Manual deadline=T+00:02:08 stageProbe=False {\"InvoiceId\":\"invoice-s1\",\"LocalReferenceId\":\"invoice-s1\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayloadJson\":\"below\",\"RequestHash\":\"<sha256>\"}",
++        "provider.Submit payload {\"Id\":\"invoice-s1\",\"InvoiceUuid\":\"uuid-s1\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayableTotal\":120.0000,\"Note\":\"golden\",\"IncludeInternetSalesInfo\":false,\"TargetAlias\":null,\"IssuedAt\":\"2030-01-01T09:00:06+00:00\",\"MarketplacePlatformCode\":\"SHOPIFY\",\"MarketplaceDisplayName\":\"SHOPIFY\",\"MarketplaceExternalStoreId\":\"store-golden\",\"MarketplaceEnvironment\":\"PRODUCTION\",\"Order\":{\"OrderNumber\":\"5550001\",\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"CustomerSnapshotJson\":\"{\\u0022customerFirstName\\u0022:\\u0022Golden\\u0022,\\u0022customerLastName\\u0022:\\u0022Buyer\\u0022,\\u0022micro\\u0022:false}\",\"InvoiceAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130stanbul\\u0022,\\u0022address1\\u0022:\\u0022\\u00D6rnek Cad. No:1\\u0022}\",\"ShipmentAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130zmir\\u0022}\"},\"Package\":{\"ExternalPackageId\":\"PKG-s1\",\"CargoProviderExternalId\":\"YKMP\",\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\"},\"Lines\":[{\"LineSequence\":1,\"DescriptionSnapshot\":\"\\u00C7izgili Ti\\u015F\\u00F6rt\",\"SkuSnapshot\":\"SKU-s1\",\"UnitSnapshot\":\"ADET\",\"Quantity\":2.0000,\"UnitPrice\":50.0000,\"DiscountAmount\":0.0000,\"VatRate\":20.0000,\"VatAmount\":20.0000,\"LineTotal\":120.0000}]}",
++        "save token=none no-transaction: Added IntegrationJob x1, Added IntegrationOutboxEvent x1, Modified Invoice(EttnUuid,ExternalReference,InvoiceNumber,Status,UpdatedAt,Version) x1, Modified InvoiceSubmissionAttempt(CompletedAt,Outcome,RemoteRequestId) x1"
++      ],
++      "ClockReads": 10
++    },
++    {
++      "Step": "3. an-order-id-that-is-no-number",
++      "JobType": "INVOICE_SUBMIT",
+@ 26-36  Runs[3. an-order-id-that-is-no-number].Result
+=11
++      "Thrown": null,
++      "Events": [
++        "invoices.QueryDelivery token=job connection=connection key=invoice-precheck:invoice-s2:package-s2 correlation=isu-an-order-id-that-is-no-number op=Automatic deadline=T+00:02:13 stageProbe=False {\"ExternalReference\":\"PKG-s2\",\"OrderNumber\":\"s2\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
++        "save token=job no-transaction: Added IntegrationOutboxEvent x1, Modified ShipmentPackage(MarketplaceInvoiceObservedAt,MarketplaceInvoiceRawStatus,MarketplaceInvoiceStatus,UpdatedAt,Version) x1",
+=1  Runs[3. an-order-id-that-is-no-number].Events[3]
+~        "provider.Submit token=job connection=provider-connection key=golden:s2 correlation=isu-an-order-id-that-is-no-number op=Manual deadline=T+00:02:18 stageProbe=False {\"InvoiceId\":\"invoice-s2\",\"LocalReferenceId\":\"invoice-s2\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayloadJson\":\"below\",\"RequestHash\":\"<sha256>\"}",
+~        "provider.Submit payload {\"Id\":\"invoice-s2\",\"InvoiceUuid\":\"uuid-s2\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayableTotal\":120.0000,\"Note\":\"golden\",\"IncludeInternetSalesInfo\":false,\"TargetAlias\":null,\"IssuedAt\":\"2030-01-01T09:00:16+00:00\",\"MarketplacePlatformCode\":\"SHOPIFY\",\"MarketplaceDisplayName\":\"SHOPIFY\",\"MarketplaceExternalStoreId\":\"store-golden\",\"MarketplaceEnvironment\":\"PRODUCTION\",\"Order\":{\"OrderNumber\":\"s2\",\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"CustomerSnapshotJson\":\"{\\u0022customerFirstName\\u0022:\\u0022Golden\\u0022,\\u0022customerLastName\\u0022:\\u0022Buyer\\u0022,\\u0022micro\\u0022:false}\",\"InvoiceAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130stanbul\\u0022,\\u0022address1\\u0022:\\u0022\\u00D6rnek Cad. No:1\\u0022}\",\"ShipmentAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130zmir\\u0022}\"},\"Package\":{\"ExternalPackageId\":\"PKG-s2\",\"CargoProviderExternalId\":\"YKMP\",\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\"},\"Lines\":[{\"LineSequence\":1,\"DescriptionSnapshot\":\"\\u00C7izgili Ti\\u015F\\u00F6rt\",\"SkuSnapshot\":\"SKU-s2\",\"UnitSnapshot\":\"ADET\",\"Quantity\":2.0000,\"UnitPrice\":50.0000,\"DiscountAmount\":0.0000,\"VatRate\":20.0000,\"VatAmount\":20.0000,\"LineTotal\":120.0000}]}",
+=2  Runs[3. an-order-id-that-is-no-number].ClockReads
+~      "ClockReads": 10
+=8  Tables[IntegrationJob].Rows[0].AvailableAt
+~          "AvailableAt": "T+00:00:11",
+=3  Tables[IntegrationJob].Rows[0].CorrelationId
+~          "CorrelationId": "isu-invoicing-is-on",
+=1  Tables[IntegrationJob].Rows[0].EffectIdempotencyKey
+~          "EffectIdempotencyKey": "INVOICE_RECONCILE:invoice-s1:after-submit",
+=2  Tables[IntegrationJob].Rows[0].JobDedupKey
+~          "JobDedupKey": "INVOICE_RECONCILE:invoice-s1:after-submit",
+=10  Tables[IntegrationJob].Rows[0].PayloadJson.invoiceId
+~            "invoiceId": "invoice-s1"
+=19  Tables[IntegrationJob].Rows[0]
++        },
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:00:21",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "provider-connection",
++          "CorrelationId": "isu-an-order-id-that-is-no-number",
++          "CreatedAt": "<now>",
++          "EffectIdempotencyKey": "INVOICE_RECONCILE:invoice-s2:after-submit",
++          "HeartbeatAt": null,
++          "Id": "id2",
++          "JobDedupKey": "INVOICE_RECONCILE:invoice-s2:after-submit",
++          "JobType": "INVOICE_RECONCILE",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 6,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "invoiceId": "invoice-s2"
++          },
++          "PayloadVersion": 1,
++          "Priority": -2,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "invoices",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Pending",
++          "TenantId": "tenant",
++          "TriggerType": "user",
++          "Version": 1,
++          "WaitingChecks": 0
+=13  Tables[Invoice].Rows[0].EttnUuid
+~          "EttnUuid": "uuid-s1",
+~          "ExternalReference": "uuid-s1",
+~          "Id": "invoice-s1",
+~          "IdempotencyKey": "golden:s1",
+=4  Tables[Invoice].Rows[0].IssuedAt
+~          "IssuedAt": "T+00:00:06",
+=5  Tables[Invoice].Rows[0].OrderId
+~          "OrderId": "order-s1",
+=9  Tables[Invoice].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:10",
++          "Version": 4
++        },
++        {
++          "CreatedAt": "T-03:00:00",
++          "Currency": "TRY",
++          "DeliveryRetryAttempts": 0,
++          "DeliveryRetryNextAt": null,
++          "DiscountTotal": 0.0000,
++          "DueAt": null,
++          "EttnUuid": "uuid-s2",
++          "ExternalReference": "uuid-s2",
++          "Id": "invoice-s2",
++          "IdempotencyKey": "golden:s2",
++          "IncludeInternetSalesInfo": false,
++          "InvoiceNumber": "GLD2030000000002",
++          "InvoicePolicyId": "policy",
++          "InvoiceType": "EARSIVFATURA",
++          "IssuedAt": "T+00:00:16",
++          "LastErrorCode": null,
++          "LegalEntityProfileId": "profile",
++          "NoInvoiceDueAcknowledgedAt": null,
++          "Note": "golden",
++          "OrderFiscalGuarded": true,
++          "OrderId": "order-s2",
++          "OriginalInvoiceId": null,
++          "PackageId": null,
++          "PayableTotal": 120.0000,
++          "ProviderConnectionId": "provider-connection",
++          "SequencePurpose": "SALE",
++          "Status": "Submitted",
++          "TaxExclusiveTotal": 100.0000,
++          "TaxTotal": 20.0000,
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:20",
+=10  Tables[InvoiceLine].Rows[0].Id
+~          "Id": "invoice-line-s1",
+~          "InvoiceId": "invoice-s1",
+=2  Tables[InvoiceLine].Rows[0].OrderLineId
+~          "OrderLineId": "order-line-s1",
+=1  Tables[InvoiceLine].Rows[0].SkuSnapshot
+~          "SkuSnapshot": "SKU-s1",
+=5  Tables[InvoiceLine].Rows[0]
++        },
++        {
++          "DescriptionSnapshot": "Çizgili Tişört",
++          "DiscountAmount": 0.0000,
++          "Id": "invoice-line-s2",
++          "InvoiceId": "invoice-s2",
++          "LineSequence": 1,
++          "LineTotal": 120.0000,
++          "OrderLineId": "order-line-s2",
++          "Quantity": 2.0000,
++          "SkuSnapshot": "SKU-s2",
++          "TenantId": "tenant",
++          "UnitPrice": 50.0000,
++          "UnitSnapshot": "ADET",
++          "VatAmount": 20.0000,
++          "VatRate": 20.0000
+=9  Tables[InvoicePartySnapshot].Rows[0].Id
+~          "Id": "receiver-s1",
+~          "InvoiceId": "invoice-s1",
+~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiI1NTUwMDAxIiwiT3JkZXJlZEF0IjoiMjAyOS0xMi0yOVQwOTowMDowMCswMDowMCIsIkN1c3RvbWVyU25hcHNob3RKc29uIjoie1x1MDAyMmN1c3RvbWVyRmlyc3ROYW1lXHUwMDIyOlx1MDAyMkdvbGRlblx1MDAyMixcdTAwMjJjdXN0b21lckxhc3ROYW1lXHUwMDIyOlx1MDAyMkJ1eWVyXHUwMDIyLFx1MDAyMm1pY3JvXHUwMDIyOmZhbHNlfSIsIkludm9pY2VBZGRyZXNzU25hcHNob3RKc29uIjoie1x1MDAyMmZ1bGxOYW1lXHUwMDIyOlx1MDAyMkdvbGRlbiBCdXllclx1MDAyMixcdTAwMjJjaXR5XHUwMDIyOlx1MDAyMlx1MDEzMHN0YW5idWxcdTAwMjIsXHUwMDIyYWRkcmVzczFcdTAwMjI6XHUwMDIyXHUwMEQ2cm5layBDYWQuIE5vOjFcdTAwMjJ9IiwiU2hpcG1lbnRBZGRyZXNzU25hcHNob3RKc29uIjoie1x1MDAyMmZ1bGxOYW1lXHUwMDIyOlx1MDAyMkdvbGRlbiBCdXllclx1MDAyMixcdTAwMjJjaXR5XHUwMDIyOlx1MDAyMlx1MDEzMHptaXJcdTAwMjJ9IiwiRmlzY2FsRGVsaXZlcnlQYWNrYWdlIjp7IkV4dGVybmFsUGFja2FnZUlkIjoiUEtHLXMxIiwiQ2FyZ29Qcm92aWRlckV4dGVybmFsSWQiOiJZS01QIiwiU3RhdHVzT2NjdXJyZWRBdCI6IjIwMjktMTItMzFUMDk6MDA6MDArMDA6MDAifX0",
+=2  Tables[InvoicePartySnapshot].Rows[0]
++        },
++        {
++          "ContentHash": "<hash>",
++          "CreatedAt": "T+00:00:00",
++          "Id": "receiver-s2",
++          "InvoiceId": "invoice-s2",
++          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJzMiIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1zMiIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
++          "Role": "RECEIVER",
++          "TenantId": "tenant"
+=27  Tables[InvoiceSubmissionAttempt].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:09",
+=2  Tables[InvoiceSubmissionAttempt].Rows[0].ExternalReference
+~          "ExternalReference": "uuid-s1",
+~          "Id": "id3",
+~          "InvoiceId": "invoice-s1",
+=3  Tables[InvoiceSubmissionAttempt].Rows[0].StartedAt
+~          "StartedAt": "T+00:00:07",
+=1  Tables[InvoiceSubmissionAttempt].Rows[0]
++        },
++        {
++          "AttemptNumber": 1,
++          "CompletedAt": "T+00:00:19",
++          "ErrorClass": null,
++          "ErrorCode": null,
++          "ExternalReference": "uuid-s2",
++          "Id": "id4",
++          "InvoiceId": "invoice-s2",
++          "Outcome": "SUCCEEDED",
++          "RemoteRequestId": "remote-submit-2",
++          "RequestHash": "<hash>",
++          "StartedAt": "T+00:00:17",
++          "TenantId": "tenant"
+=30  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id5",
+=7  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "5550001",
+=1  Tables[Order].Rows[0].Id
+~          "Id": "order-s1",
+=8  Tables[Order].Rows[0].OrderNumber
+~          "OrderNumber": "5550001",
+=10  Tables[Order].Rows[0]
++        },
++        {
++          "BuyerType": "Individual",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "Currency": "TRY",
++          "CustomerSearchName": "Golden Buyer",
++          "CustomerSearchStamp": "id6",
+@ 379-383  Tables[Order].Rows[1].CustomerSnapshotJson
+=5
++          "DerivedStatus": "DELIVERED",
++          "DiscountAmount": 0.0000,
++          "ExternalOrderId": "s2",
++          "GrossAmount": 120.0000,
++          "Id": "order-s2",
+@ 389-393  Tables[Order].Rows[1].InvoiceAddressSnapshotJson
+=5
++          "LabelPrintedAt": null,
++          "LastRemoteModifiedAt": "T-3.00:00:00",
++          "NetAmount": 120.0000,
++          "OrderNumber": "s2",
++          "OrderedAt": "T-3.00:00:00",
++          "ShipmentAddressSnapshotJson": {
++            "fullName": "Golden Buyer",
++            "city": "İzmir"
++          },
++          "ShipmentDueAt": null,
++          "StoreFrontCode": null,
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
+=13  Tables[OrderLine].Rows[0].ExternalLineId
+~          "ExternalLineId": "line-s1",
+~          "Id": "order-line-s1",
+~          "OrderId": "order-s1",
+=5  Tables[OrderLine].Rows[0].Sku
+~          "Sku": "SKU-s1",
+~          "SourceSnapshotJson": "<raw 27 chars sha256:9a4cfee4572c>",
+=7  Tables[OrderLine].Rows[0]
++        },
++        {
++          "Barcode": null,
++          "CancelSeenAt": null,
++          "CancelledAt": null,
++          "CancelledQuantity": 0.0000,
++          "DeliveredQuantity": 0.0000,
++          "DesiSnapshot": null,
++          "ExternalLineId": "line-s2",
++          "Id": "order-line-s2",
++          "OrderId": "order-s2",
++          "OrderedQuantity": 2.0000,
++          "PlatformDiscount": null,
++          "RawStatus": "Delivered",
++          "ReturnedQuantity": 0.0000,
++          "ShippedQuantity": 0.0000,
++          "Sku": "SKU-s2",
++          "SourceSnapshotJson": "<raw 27 chars sha256:9a4cfee4572c>",
++          "TenantId": "tenant",
++          "TitleSnapshot": "Çizgili Tişört",
++          "UnitCostSnapshot": null,
++          "UnitPrice": 60.0000,
++          "VariantId": null,
++          "VatRate": 20.0000,
++          "Version": 1
+=4  Tables[PanelNotification].Table
++      "Table": "PanelNotification",
++      "Rows": [
++        {
++          "ActionLabel": "Faturaya Git",
++          "Category": "INVOICE",
++          "ClientKey": "invoice-problem:invoice-s1:creation-refused:1",
++          "Count": 1,
++          "CreatedAt": "<now>",
++          "DismissedAt": null,
++          "Href": "/invoices?tab=ALL&q=5550001",
++          "Id": "id7",
++          "Message": "Shopify siparişinin önceki fatura bildirimi (Fatura Oluşturulamadı) artık geçerli değil. Fatura sonucu okundu: fatura E-Faturam'da kesilmiş.",
++          "Payload": "{\"id\":\"invoice-problem:invoice-s1:creation-refused:\",\"message\":\"Shopify sipari\\u015Finin \\u00F6nceki fatura bildirimi (Fatura Olu\\u015Fturulamad\\u0131) art\\u0131k ge\\u00E7erli de\\u011Fil. Fatura sonucu okundu: fatura E-Faturam\\u0027da kesilmi\\u015F.\",\"kind\":\"success\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura Sorunu \\u00C7\\u00F6z\\u00FCld\\u00FC\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=5550001\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"SHOPIFY\",\"storeName\":\"SHOPIFY\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-s1\",\"label\":\"#5550001\",\"href\":\"/invoices?tab=ALL\\u0026q=5550001\"},\"groupKey\":\"invoice-problem:invoice-s1:creation-refused:\",\"recorded\":true,\"source\":\"Otomatik\"}",
++          "PlatformCode": "SHOPIFY",
++          "ReadAt": null,
++          "Severity": "SUCCESS",
++          "StoreName": "SHOPIFY",
++          "TenantId": "tenant",
++          "Title": "Fatura Sorunu Çözüldü",
++          "UpdatedAt": "<now>",
++          "UserId": null
++        }
++      ]
++    },
++    {
+=23  Tables[PlatformConnection].Rows[1].DisplayName
+~          "DisplayName": "SHOPIFY",
+=7  Tables[PlatformConnection].Rows[1].PlatformCode
+~          "PlatformCode": "SHOPIFY",
+=1  Tables[PlatformConnection].Rows[1].SettingsJson
+~          "SettingsJson": {
++            "InvoiceCreationEnabled": true
++          },
+=17  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "PKG-s1",
+=1  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "package-s1",
+=2  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceObservedAt
+~          "MarketplaceInvoiceObservedAt": "T+00:00:04",
+~          "MarketplaceInvoiceRawStatus": "NotInvoiced",
+=1  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceStatus
+~          "MarketplaceInvoiceStatus": "NotInvoiced",
+=2  Tables[ShipmentPackage].Rows[0].OrderId
+~          "OrderId": "order-s1",
+=7  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:04",
+~          "Version": 2
++        },
++        {
++          "CargoBarcode": null,
++          "CargoProviderExternalId": "YKMP",
++          "CargoTrackingNumber": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "CreatedBy": null,
++          "DiscountAmount": 0.0000,
++          "ExternalPackageId": "PKG-s2",
++          "GrossAmount": 120.0000,
++          "Id": "package-s2",
++          "ManualInvoiceStatus": null,
++          "MarketplaceInvoiceNumber": null,
++          "MarketplaceInvoiceObservedAt": "T+00:00:14",
++          "MarketplaceInvoiceRawStatus": "NotInvoiced",
++          "MarketplaceInvoiceSourceUpdatedAt": null,
++          "MarketplaceInvoiceStatus": "NotInvoiced",
++          "MarketplaceInvoiceUrl": null,
++          "NetAmount": 120.0000,
++          "OrderId": "order-s2",
++          "OriginExternalPackageId": null,
++          "RawStatus": "Delivered",
++          "RemoteVersion": null,
++          "Status": "Delivered",
++          "StatusOccurredAt": "T-1.00:00:00",
++          "TenantId": "tenant",
++          "UnreadableLineCount": 0,
++          "UpdatedAt": "T+00:00:14",
++          "Version": 2
+=7  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "connections PlatformConnection updated x1",
+~        "invoices Invoice created x4",
+~        "invoices Invoice updated x5",
+~        "orders Order created x4",
+~        "orders ShipmentPackage created x2",
++        "orders ShipmentPackage updated x4"
+=5

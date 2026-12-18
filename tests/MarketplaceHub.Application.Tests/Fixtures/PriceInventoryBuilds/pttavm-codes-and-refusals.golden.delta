@@ -1,0 +1,1025 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Steps": [
++    {
++      "Build": "automatic",
++      "Succeeded": true,
++      "Error": null,
++      "Payload": "{\"items\":[{\"barcode\":\"PT-ONE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":10.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Beyaz\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00}]},{\"barcode\":\"PC4\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"quantity\":5},{\"barcode\":\"PT-ATTR\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Gri\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00}]}]}",
++      "Lines": [
++        {
++          "VariantId": "variant-PC-1S",
++          "OfferId": "offer-PC-1S",
++          "Barcode": "PC1S",
++          "Quantity": 5,
++          "ListPrice": 120.00,
++          "SalePrice": 120.00,
++          "Currency": "TRY",
++          "ProjectionVersion": 2,
++          "PriceVersion": 1,
++          "PriceHash": "98570BE346E2D776C6EB9E0E7EF6013AB155308DE4FFF014A22A5DCD45FDA75D",
++          "MerchantSku": null,
++          "HepsiburadaSku": null,
++          "ExternalVariantId": "PT-ONE",
++          "QuantityOmitted": false,
++          "PriceOmitted": false,
++          "SafetyStock": 0.0000,
++          "PriceHeld": false,
++          "StockHeld": false
++        },
+@ 9-28 "1S"→"1M"  Steps[0].Lines[1]
+=5
+~          "ListPrice": 130.00,
+~          "SalePrice": 130.00,
+=3
+~          "PriceHash": "0B10A038D7E14D32D12760A328A919088EA36083D901DE907210F400026AC803",
+=9
+@ 9-28 "1S"→"3S"  Steps[0].Lines[2]
+=20
+@ 49-68 "3S"→"4"  Steps[0].Lines[3]
+=13
+~          "ExternalVariantId": "PC4",
+=6
+@ 49-68 "3S"→"6S"  Steps[0].Lines[4]
+=13
+~          "ExternalVariantId": "PT-ATTR",
+=5
+~        }
++      ],
++      "MissingInventorySkus": [],
++      "DraftInvalidOffers": [
++        {
++          "VariantId": "variant-PC-6X",
++          "Sku": "PC-6X",
++          "Code": "CHANNEL_OFFER_INVALID",
++          "Message": "'PC-6X' PttAVM'de PT-ATTR ürününün varyantı; PttAVM varyantı renk ve beden değeriyle tanır, bu varyantta renk veya beden seçeneği yok. Fiyat ve stok gönderilmedi."
++        },
++        {
++          "VariantId": "variant-PC-11A",
++          "Sku": "PC-11A",
++          "Code": "CHANNEL_OFFER_INVALID",
++          "Message": "'PC-11A' PttAVM'de PT-NOATTR ürününün varyantı; PttAVM varyantı renk ve beden değeriyle tanır, bu varyantta renk veya beden seçeneği yok. Fiyat ve stok gönderilmedi."
++        },
+@ 118-123 "11A"→"11B"  Steps[0].DraftInvalidOffers[2]
+=6
++        {
++          "VariantId": "variant-PC-7S",
++          "Sku": "PC-7S",
++          "Code": "CHANNEL_OFFER_INVALID",
++          "Message": "'PC-7S': PttAVM bir ürünün stoğunu varyantlarının toplamı olarak tutar ve en fazla 9999 kabul eder; PT-MANY ürününün varyant stokları toplamı 10500. Fiyat ve stok gönderilmedi."
++        },
+@ 130-135 "7S"→"7M"  Steps[0].DraftInvalidOffers[4]
+=6
++        {
++          "VariantId": "variant-PC-8S",
++          "Sku": "PC-8S",
++          "Code": "CHANNEL_OFFER_INVALID",
++          "Message": "'PC-8S' için PttAVM teklifinde TRY para birimi ve 1'den büyük satış fiyatı gerekir."
++        },
++        {
++          "VariantId": "variant-PC-9S",
++          "Sku": "PC-9S",
++          "Code": "CHANNEL_OFFER_INVALID",
++          "Message": "'PC-9S' için PttAVM kodu boş veya 250 karakterden uzun."
++        }
++      ],
++      "PttAvmPartial": null,
++      "PttAvmMixedPrices": null,
++      "InvalidOffers": [
+@ 112-117  Steps[0].InvalidOffers[0]
+=6
+@ 124-129 "11B"→"11A"  Steps[0].InvalidOffers[1]
+=6
+@ 164-169 "11A"→"11B"  Steps[0].InvalidOffers[2]
+=6
+@ 136-141 "7M"→"7S"  Steps[0].InvalidOffers[3]
+=6
+@ 176-181 "7S"→"7M"  Steps[0].InvalidOffers[4]
+=6
+@ 142-147  Steps[0].InvalidOffers[5]
+=6
+@ 148-153  Steps[0].InvalidOffers[6]
+=6
++      ],
++      "ListingPendingSkus": [],
++      "FirstPricesHeld": [],
++      "Statements": [
++        "SELECT integration.platform_connections",
++        "SELECT integration.sync_cursors",
++        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_variant_links inventory.inventory_items",
++        "SELECT catalog.marketplace_product_links",
++        "SELECT catalog.marketplace_product_links catalog.product_variants",
++        "SELECT catalog.products catalog.product_models",
++        "SELECT catalog.marketplace_model_links",
++        "SELECT catalog.marketplace_model_links",
++        "SELECT catalog.marketplace_model_links",
++        "SELECT catalog.products"
++      ],
++      "ClockReads": 1
++    },
++    {
++      "Build": "manual-bulk",
++      "Succeeded": false,
++      "Error": {
++        "Code": "CHANNEL_OFFER_INVALID",
++        "Message": "'PC-6X' PttAVM'de PT-ATTR ürününün varyantı; PttAVM varyantı renk ve beden değeriyle tanır, bu varyantta renk veya beden seçeneği yok. Fiyat ve stok gönderilmedi.",
++        "Status": 422
++      },
++      "Payload": null,
++      "Lines": null,
++      "MissingInventorySkus": null,
++      "DraftInvalidOffers": null,
++      "PttAvmPartial": null,
++      "PttAvmMixedPrices": null,
++      "InvalidOffers": [],
++      "ListingPendingSkus": [],
++      "FirstPricesHeld": [],
+@ 203-214  Steps[1].Statements
+=12
++      "ClockReads": 0
++    },
+@ 217-247 "bulk"→"attributes"  Steps[2]
+=20
++        "SELECT catalog.product_variants",
++        "SELECT catalog.product_variants",
+=4
+-        "SELECT catalog.marketplace_model_links",
+-        "SELECT catalog.marketplace_model_links",
+-        "SELECT catalog.marketplace_model_links",
+=4
+@ 248-277 "attributes"→"limit"  Steps[3]
+=5
+~        "Message": "'PC-7S': PttAVM bir ürünün stoğunu varyantlarının toplamı olarak tutar ve en fazla 9999 kabul eder; PT-MANY ürününün varyant stokları toplamı 10500. Fiyat ve stok gönderilmedi.",
+=24
+@ 278-307 "limit"→"cheap"  Steps[4]
+=5
+~        "Message": "'PC-8S' için PttAVM teklifinde TRY para birimi ve 1'den büyük satış fiyatı gerekir.",
+=24
+@ 308-337 "cheap"→"long-code"  Steps[5]
+=5
+~        "Message": "'PC-9S' için PttAVM kodu boş veya 250 karakterden uzun.",
+=24
++    {
++      "Build": "manual-model-product",
++      "Succeeded": true,
++      "Error": null,
++      "Payload": "{\"items\":[{\"barcode\":\"PT-ONE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":10.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Beyaz\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00}]}]}",
++      "Lines": [
+@ 49-68 "3S"→"1S"  Steps[6].Lines[0]
+=20
+@ 29-48  Steps[6].Lines[1]
+=20
+@ 374-393 "1S"→"3S"  Steps[6].Lines[2]
+=19
+~        }
++      ],
++      "MissingInventorySkus": [],
++      "DraftInvalidOffers": [],
++      "PttAvmPartial": null,
++      "PttAvmMixedPrices": null,
++      "InvalidOffers": [],
++      "ListingPendingSkus": [],
++      "FirstPricesHeld": [],
+@ 355-365  Steps[6].Statements
+=9
++        "SELECT catalog.marketplace_model_links",
+=2
++      "ClockReads": 0
++    },
+@ 368-455 "model-product"→"variant"  Steps[7]
+=79
++        "SELECT catalog.product_variants",
+=9
+@ 338-367 "long-code"→"unknown-variant"  Steps[8]
+=4
+~        "Code": "LIVE_OFFER_REQUIRED",
+~        "Message": "PttAVM fiyat-stok gönderimi için PttAVM'ye bağlı varyant ve ACTIVE PttAVM teklifi gerekir.",
+=14
+~        "SELECT catalog.product_variants"
+-        "SELECT catalog.product_variants",
+-        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_variant_links inventory.inventory_items",
+-        "SELECT catalog.marketplace_product_links",
+-        "SELECT catalog.marketplace_product_links catalog.product_variants",
+-        "SELECT catalog.products catalog.product_models",
+-        "SELECT catalog.products"
+=3
+@ 338-367 "manual-long"→"resend-no-product"  Steps[9]
+=5
+~        "Message": "PttAVM ürün kodu henüz eşleşmedi; PttAVM ürün eşleştirmesi bekleniyor, gönderilmedi.",
+=8
+~      "InvalidOffers": [
++        {
++          "VariantId": "variant-PC-5S",
++          "Sku": "PC-5S",
++          "Code": "CHANNEL_OFFER_INVALID",
++          "Message": "PttAVM ürün kodu henüz eşleşmedi; PttAVM ürün eşleştirmesi bekleniyor, gönderilmedi."
++        },
++        {
++          "VariantId": "variant-PC-5M",
++          "Sku": "PC-5M",
++          "Code": "CHANNEL_OFFER_INVALID",
++          "Message": "PttAVM ürün kodu henüz eşleşmedi; PttAVM ürün eşleştirmesi bekleniyor, gönderilmedi."
++        }
++      ],
+=7
++        "SELECT catalog.product_variants",
+=4
++        "SELECT catalog.marketplace_model_links",
++        "SELECT catalog.products",
+=4
+@ 569-614 "no-product-code"→"cheap-sibling"  Steps[10]
+=5
+~        "Message": "'PC-8S' için PttAVM teklifinde TRY para birimi ve 1'den büyük satış fiyatı gerekir.",
+=10
+~          "VariantId": "variant-PC-8S",
+~          "Sku": "PC-8S",
+=1
+~          "Message": "'PC-8S' için PttAVM teklifinde TRY para birimi ve 1'den büyük satış fiyatı gerekir."
+=2
+~          "VariantId": "variant-PC-8M",
+~          "Sku": "PC-8M",
+=1
+~          "Message": "Aynı PttAVM ürünündeki PC-8S gönderilemediği için PttAVM ürünü gönderilmedi."
+=14
+-        "SELECT catalog.marketplace_model_links",
+=5
++    {
++      "Build": "resend-single",
++      "Succeeded": true,
++      "Error": null,
++      "Payload": "{\"items\":[{\"barcode\":\"PC4\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"quantity\":5}]}",
++      "Lines": [
+@ 69-88  Steps[11].Lines[0]
+=19
+~        }
++      ],
++      "MissingInventorySkus": [],
++      "DraftInvalidOffers": [],
++      "PttAvmPartial": null,
++      "PttAvmMixedPrices": null,
++      "InvalidOffers": [],
++      "ListingPendingSkus": [],
++      "FirstPricesHeld": [],
+@ 599-612  Steps[11].Statements
+=14
++      "ClockReads": 0
++    }
++  ],
++  "Tables": [
++    {
++      "Table": "ChannelOffer",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "Currency": "TRY",
++          "FollowsPanelPrice": null,
++          "Id": "offer-PC-10",
++          "LastPriceHash": null,
++          "LastSentAt": null,
++          "LastSentCode": null,
++          "LastSentListPrice": null,
++          "LastSentQuantity": null,
++          "LastSentSalePrice": null,
++          "LastStockProjectionVersion": null,
++          "ListPrice": 150.0000,
++          "PriceVersion": 1,
++          "RoundingMode": "HALF_EVEN",
++          "SafetyStock": 0.0000,
++          "SalePrice": 120.0000,
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "VariantId": "variant-PC-10",
++          "VatInclusion": "INCLUDED",
++          "VatRate": 20.0000,
++          "Version": 1
++        },
+@ 715-738 "10"→"11A"  Tables[ChannelOffer].Rows[1]
+=24
+@ 739-762 "11A"→"11B"  Tables[ChannelOffer].Rows[2]
+=24
+@ 763-786 "11B"→"1M"  Tables[ChannelOffer].Rows[3]
+=16
+~          "SalePrice": 130.0000,
+=7
+@ 763-786 "11B"→"1S"  Tables[ChannelOffer].Rows[4]
+=24
+@ 811-834 "1S"→"3S"  Tables[ChannelOffer].Rows[5]
+=24
+@ 835-858 "3S"→"4"  Tables[ChannelOffer].Rows[6]
+=24
+@ 859-882 "4"→"5M"  Tables[ChannelOffer].Rows[7]
+=24
+@ 883-906 "5M"→"5S"  Tables[ChannelOffer].Rows[8]
+=24
+@ 907-930 "5S"→"6S"  Tables[ChannelOffer].Rows[9]
+=24
+@ 931-954 "6S"→"6X"  Tables[ChannelOffer].Rows[10]
+=24
+@ 955-978 "6X"→"7M"  Tables[ChannelOffer].Rows[11]
+=24
+@ 979-1002 "7M"→"7S"  Tables[ChannelOffer].Rows[12]
+=24
+@ 1003-1026 "7S"→"8M"  Tables[ChannelOffer].Rows[13]
+=24
+@ 1027-1050 "8M"→"8S"  Tables[ChannelOffer].Rows[14]
+=12
+~          "ListPrice": 1.0000,
+=3
+~          "SalePrice": 1.0000,
+=7
+@ 1027-1050 "8M"→"9M"  Tables[ChannelOffer].Rows[15]
+=24
+@ 1075-1098 "9M"→"9S"  Tables[ChannelOffer].Rows[16]
+=23
+~        }
++      ]
++    },
++    {
++      "Table": "InventoryItem",
++      "Rows": [
++        {
++          "Available": 4500.0000,
++          "Id": "inventory-PC-7M",
++          "LocationCode": "MAIN",
++          "ObservedRemoteAt": null,
++          "ObservedRemoteQuantity": null,
++          "OnHand": 4500.0000,
++          "ProjectionVersion": 2,
++          "ReconciledAt": null,
++          "Reserved": 0.0000,
++          "TenantId": "tenant",
++          "VariantId": "variant-PC-7M",
++          "Version": 1
++        },
+@ 1128-1141 "4500"→"5"  Tables[InventoryItem].Rows[1]
+=2
+~          "Id": "inventory-PC-10",
+=8
+~          "VariantId": "variant-PC-10",
+=2
+@ 1142-1155 "10"→"11A"  Tables[InventoryItem].Rows[2]
+=14
+@ 1156-1169 "11A"→"11B"  Tables[InventoryItem].Rows[3]
+=14
+@ 1170-1183 "11B"→"1M"  Tables[InventoryItem].Rows[4]
+=14
+@ 1184-1197 "1M"→"1S"  Tables[InventoryItem].Rows[5]
+=14
+@ 1198-1211 "1S"→"3S"  Tables[InventoryItem].Rows[6]
+=14
+@ 1212-1225 "3S"→"4"  Tables[InventoryItem].Rows[7]
+=14
+@ 1226-1239 "4"→"5M"  Tables[InventoryItem].Rows[8]
+=14
+@ 1240-1253 "5M"→"5S"  Tables[InventoryItem].Rows[9]
+=14
+@ 1254-1267 "5S"→"6S"  Tables[InventoryItem].Rows[10]
+=14
+@ 1268-1281 "6S"→"6X"  Tables[InventoryItem].Rows[11]
+=14
+@ 1282-1295 "6X"→"8M"  Tables[InventoryItem].Rows[12]
+=14
+@ 1296-1309 "8M"→"8S"  Tables[InventoryItem].Rows[13]
+=14
+@ 1310-1323 "8S"→"9M"  Tables[InventoryItem].Rows[14]
+=14
+@ 1324-1337 "9M"→"9S"  Tables[InventoryItem].Rows[15]
+=14
+@ 1338-1351 "5"→"6000"  Tables[InventoryItem].Rows[16]
+=2
+~          "Id": "inventory-PC-7S",
+=8
+~          "VariantId": "variant-PC-7S",
+=1
+~        }
++      ]
++    },
++    {
++      "Table": "MarketplaceProductLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "DirtyFieldsJson": [
++            "product"
++          ],
++          "ExternalCode": "PT-ONE",
++          "ExternalId": "ptt-P1",
++          "Id": "product-link-P1",
++          "LastError": null,
++          "LastImportedAt": null,
++          "LastImportedPayloadHash": null,
++          "LastImportedProductVersion": 0,
++          "LastPublishedAt": null,
++          "LastPublishedProductVersion": 0,
++          "ProductId": "card-P1",
++          "SyncStatus": "LOCAL_CHANGES_PENDING",
++          "TenantId": "tenant",
++          "Version": 2
++        },
++        {
++          "ConnectionId": "connection",
++          "DirtyFieldsJson": null,
++          "ExternalCode": "PC4",
++          "ExternalId": "ptt-P10",
++          "Id": "product-link-P10",
++          "LastError": null,
++          "LastImportedAt": null,
++          "LastImportedPayloadHash": null,
++          "LastImportedProductVersion": 0,
++          "LastPublishedAt": null,
++          "LastPublishedProductVersion": 0,
++          "ProductId": "card-P10",
++          "SyncStatus": "SYNCED",
++          "TenantId": "tenant",
++          "Version": 1
++        },
+@ 1390-1406 "PC4"→"PT-ATTR"  Tables[MarketplaceProductLink].Rows[2]
+=4
+~          "ExternalId": "ptt-P6",
+~          "Id": "product-link-P6",
+=6
+~          "ProductId": "card-P6",
+=4
+@ 1407-1423 "ATTR"→"CHEAP"  Tables[MarketplaceProductLink].Rows[3]
+=4
+~          "ExternalId": "ptt-P8",
+~          "Id": "product-link-P8",
+=6
+~          "ProductId": "card-P8",
+=4
+@ 1424-1440 "CHEAP"→"LONG"  Tables[MarketplaceProductLink].Rows[4]
+=4
+~          "ExternalId": "ptt-P9",
+~          "Id": "product-link-P9",
+=6
+~          "ProductId": "card-P9",
+=4
+@ 1441-1457 "LONG"→"MANY"  Tables[MarketplaceProductLink].Rows[5]
+=4
+~          "ExternalId": "ptt-P7",
+~          "Id": "product-link-P7",
+=6
+~          "ProductId": "card-P7",
+=4
+@ 1458-1474 "MANY"→"NOATTR"  Tables[MarketplaceProductLink].Rows[6]
+=4
+~          "ExternalId": "ptt-P11",
+~          "Id": "product-link-P11",
+=6
+~          "ProductId": "card-P11",
+=3
+~        }
++      ]
++    },
++    {
++      "Table": "MarketplaceVariantLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "ExternalBarcode": "99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999",
++          "ExternalId": "99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999",
++          "ExternalSku": "PC-9S",
++          "FulfilledByMarketplace": null,
++          "HealthChangedAt": null,
++          "HealthReason": null,
++          "HealthStatus": null,
++          "Id": "link-PC-9S",
++          "LastLookupAt": null,
++          "LastLookupOutcome": null,
++          "LastSeenAt": null,
++          "PanelSaleRequest": null,
++          "PanelSaleRequestedAt": null,
++          "SaleState": null,
++          "SaleStateReadAt": null,
++          "SaleStateReason": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-PC-9S",
++          "Version": 1
++        },
+@ 1497-1518 "99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"→"PC11A"  Tables[MarketplaceVariantLink].Rows[1]
+=4
+~          "ExternalSku": "PC-11A",
+=4
+~          "Id": "link-PC-11A",
+=9
+~          "VariantId": "variant-PC-11A",
+=2
+@ 1519-1540 "PC11A"→"PC11B"  Tables[MarketplaceVariantLink].Rows[2]
+=4
+~          "ExternalSku": "PC-11B",
+=4
+~          "Id": "link-PC-11B",
+=9
+~          "VariantId": "variant-PC-11B",
+=2
+@ 1541-1562 "PC11B"→"PC1M"  Tables[MarketplaceVariantLink].Rows[3]
+=4
+~          "ExternalSku": "PC-1M",
+=4
+~          "Id": "link-PC-1M",
+=9
+~          "VariantId": "variant-PC-1M",
+=2
+@ 1563-1584 "PC1M"→"PC1S"  Tables[MarketplaceVariantLink].Rows[4]
+=4
+~          "ExternalSku": "PC-1S",
+=4
+~          "Id": "link-PC-1S",
+=9
+~          "VariantId": "variant-PC-1S",
+=2
+@ 1585-1606 "PC1S"→"PC3S"  Tables[MarketplaceVariantLink].Rows[5]
+=4
+~          "ExternalSku": "PC-3S",
+=4
+~          "Id": "link-PC-3S",
+=9
+~          "VariantId": "variant-PC-3S",
+=2
+@ 1607-1628 "PC3S"→"PC4"  Tables[MarketplaceVariantLink].Rows[6]
+=4
+~          "ExternalSku": "PC-4",
+=4
+~          "Id": "link-PC-4",
+=9
+~          "VariantId": "variant-PC-4",
+=2
+@ 1629-1650 "PC4"→"PC5M"  Tables[MarketplaceVariantLink].Rows[7]
+=4
+~          "ExternalSku": "PC-5M",
+=4
+~          "Id": "link-PC-5M",
+=9
+~          "VariantId": "variant-PC-5M",
+=2
+@ 1651-1672 "PC5M"→"PC5S"  Tables[MarketplaceVariantLink].Rows[8]
+=4
+~          "ExternalSku": "PC-5S",
+=4
+~          "Id": "link-PC-5S",
+=9
+~          "VariantId": "variant-PC-5S",
+=2
+@ 1673-1694 "PC5S"→"PC6S"  Tables[MarketplaceVariantLink].Rows[9]
+=4
+~          "ExternalSku": "PC-6S",
+=4
+~          "Id": "link-PC-6S",
+=9
+~          "VariantId": "variant-PC-6S",
+=2
+@ 1695-1716 "PC6S"→"PC6X"  Tables[MarketplaceVariantLink].Rows[10]
+=4
+~          "ExternalSku": "PC-6X",
+=4
+~          "Id": "link-PC-6X",
+=9
+~          "VariantId": "variant-PC-6X",
+=2
+@ 1717-1738 "PC6X"→"PC7M"  Tables[MarketplaceVariantLink].Rows[11]
+=4
+~          "ExternalSku": "PC-7M",
+=4
+~          "Id": "link-PC-7M",
+=9
+~          "VariantId": "variant-PC-7M",
+=2
+@ 1739-1760 "PC7M"→"PC7S"  Tables[MarketplaceVariantLink].Rows[12]
+=4
+~          "ExternalSku": "PC-7S",
+=4
+~          "Id": "link-PC-7S",
+=9
+~          "VariantId": "variant-PC-7S",
+=2
+@ 1761-1782 "PC7S"→"PC8M"  Tables[MarketplaceVariantLink].Rows[13]
+=4
+~          "ExternalSku": "PC-8M",
+=4
+~          "Id": "link-PC-8M",
+=9
+~          "VariantId": "variant-PC-8M",
+=2
+@ 1783-1804 "PC8M"→"PC8S"  Tables[MarketplaceVariantLink].Rows[14]
+=4
+~          "ExternalSku": "PC-8S",
+=4
+~          "Id": "link-PC-8S",
+=9
+~          "VariantId": "variant-PC-8S",
+=2
+@ 1805-1826 "PC8S"→"PC9M"  Tables[MarketplaceVariantLink].Rows[15]
+=4
+~          "ExternalSku": "PC-9M",
+=4
+~          "Id": "link-PC-9M",
+=9
+~          "VariantId": "variant-PC-9M",
+=2
+@ 1827-1848 "PC9M"→"pc4"  Tables[MarketplaceVariantLink].Rows[16]
+=4
+~          "ExternalSku": "PC-10",
+=4
+~          "Id": "link-PC-10",
+=9
+~          "VariantId": "variant-PC-10",
+=1
+~        }
++      ]
++    },
++    {
++      "Table": "PlatformConnection",
++      "Rows": [
++        {
++          "ApiVersion": "V1",
++          "DisabledAt": null,
++          "DisplayName": "PTTAVM",
++          "Environment": "PRODUCTION",
++          "ExternalStoreId": "store-golden",
++          "Id": "connection",
++          "LastErrorClass": null,
++          "LastErrorCode": null,
++          "LastSuccessAt": null,
++          "LastTestedAt": null,
++          "PlatformCode": "PTTAVM",
++          "PublicId": "connection-public",
++          "SettingsJson": {
++            "ExternalWritesEnabled": true
++          },
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "Product",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "BrandId": null,
++          "CategoryId": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "DeliveryDays": 1,
++          "Description": "golden",
++          "DescriptionOverride": null,
++          "FamilyId": "id1",
++          "Id": "card-P1",
++          "SourcePolicyVersion": 1,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "Title": "Kart P3",
++          "TitleOverride": null,
++          "TrendyolWebColorValueId": null,
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": null,
++          "VatRate": null,
++          "Version": 1,
++          "WarrantyMonths": 0
++        },
+@ 1901-1924 "id1"→"id2"  Tables[Product].Rows[1]
+=11
+~          "Id": "card-P10",
+=3
+~          "Title": "Kart P10",
+=8
+@ 1925-1948 "id2"→"id3"  Tables[Product].Rows[2]
+=11
+~          "Id": "card-P11",
+=3
+~          "Title": "Kart P11",
+=8
+@ 1901-1924 "P1"→"P3"  Tables[Product].Rows[3]
+=24
+@ 1973-1996 "id1"→"id4"  Tables[Product].Rows[4]
+=11
+~          "Id": "card-P4",
+=3
+~          "Title": "Kart P4",
+=8
+@ 1997-2020 "id4"→"id5"  Tables[Product].Rows[5]
+=11
+~          "Id": "card-P5",
+=3
+~          "Title": "Kart P5",
+=8
+@ 2021-2044 "id5"→"id6"  Tables[Product].Rows[6]
+=11
+~          "Id": "card-P6",
+=3
+~          "Title": "Kart P6",
+=8
+@ 2045-2068 "id6"→"id7"  Tables[Product].Rows[7]
+=11
+~          "Id": "card-P7",
+=3
+~          "Title": "Kart P7",
+=8
+@ 2069-2092 "id7"→"id8"  Tables[Product].Rows[8]
+=11
+~          "Id": "card-P8",
+=3
+~          "Title": "Kart P8",
+=8
+@ 2093-2116 "id8"→"id9"  Tables[Product].Rows[9]
+=11
+~          "Id": "card-P9",
+=3
+~          "Title": "Kart P9",
+=7
+~        }
++      ]
++    },
++    {
++      "Table": "ProductModel",
++      "Rows": [
++        {
++          "AttributesSavedAt": null,
++          "BrandId": null,
++          "CategoryId": null,
++          "CreatedAt": "T+00:00:00",
++          "DeliveryDays": 1,
++          "Description": "golden",
++          "Desi": null,
++          "FieldsSavedAt": null,
++          "Id": "id2",
++          "ModelCode": "PC-10-MODEL",
++          "ModelCodeKey": "PC-10-MODEL",
++          "TenantId": "tenant",
++          "Title": "Kart P10",
++          "TitleColor": null,
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": null,
++          "VatRate": null,
++          "Version": 1,
++          "WarrantyMonths": 0
++        },
+@ 2146-2166 "id2"→"id4"  Tables[ProductModel].Rows[1]
+=10
+~          "ModelCode": "PC-4-MODEL",
+~          "ModelCodeKey": "PC-4-MODEL",
+=1
+~          "Title": "Kart P4",
+=7
+@ 2167-2187 "id4"→"id5"  Tables[ProductModel].Rows[2]
+=10
+~          "ModelCode": "PC-5-MODEL",
+~          "ModelCodeKey": "PC-5-MODEL",
+=1
+~          "Title": "Kart P5",
+=7
+@ 2188-2208 "id5"→"id6"  Tables[ProductModel].Rows[3]
+=10
+~          "ModelCode": "PT-ATTR",
+~          "ModelCodeKey": "PT-ATTR",
+=1
+~          "Title": "Kart P6",
+=7
+@ 2209-2229 "id6"→"id8"  Tables[ProductModel].Rows[4]
+=10
+~          "ModelCode": "PT-CHEAP",
+~          "ModelCodeKey": "PT-CHEAP",
+=1
+~          "Title": "Kart P8",
+=7
+@ 2230-2250 "id8"→"id9"  Tables[ProductModel].Rows[5]
+=10
+~          "ModelCode": "PT-LONG",
+~          "ModelCodeKey": "PT-LONG",
+=1
+~          "Title": "Kart P9",
+=7
+@ 2251-2271 "id9"→"id7"  Tables[ProductModel].Rows[6]
+=10
+~          "ModelCode": "PT-MANY",
+~          "ModelCodeKey": "PT-MANY",
+=1
+~          "Title": "Kart P7",
+=7
+@ 2272-2292 "id7"→"id3"  Tables[ProductModel].Rows[7]
+=10
+~          "ModelCode": "PT-NOATTR",
+~          "ModelCodeKey": "PT-NOATTR",
+=1
+~          "Title": "Kart P11",
+=7
+@ 2293-2313 "id3"→"id1"  Tables[ProductModel].Rows[8]
+=10
+~          "ModelCode": "PT-ONE",
+~          "ModelCodeKey": "PT-ONE",
+=1
+~          "Title": "Kart P3",
+=6
+~        }
++      ]
++    },
++    {
++      "Table": "ProductVariant",
++      "Rows": [
++        {
++          "Barcode": "PC10",
++          "BarcodeNormalized": "PC10",
++          "CostPrice": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "Height": null,
++          "Id": "variant-PC-10",
++          "Length": null,
++          "ModelCode": "PC-10-MODEL",
++          "OptionSignature": "Renk=Yeşil",
++          "ProductId": "card-P10",
++          "Sku": "PC-10",
++          "SkuNormalized": "PC-10",
++          "SortOrder": 5,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1,
++          "Weight": null,
++          "Width": null
++        },
+@ 2340-2362 "PC10"→"PC11A"  Tables[ProductVariant].Rows[1]
+=8
+~          "Id": "variant-PC-11A",
+=1
+~          "ModelCode": "PT-NOATTR",
+~          "OptionSignature": "Desen=Düz",
+~          "ProductId": "card-P11",
+~          "Sku": "PC-11A",
+~          "SkuNormalized": "PC-11A",
+~          "SortOrder": 10,
+=7
+@ 2363-2385 "PC11A"→"PC11B"  Tables[ProductVariant].Rows[2]
+=8
+~          "Id": "variant-PC-11B",
+=2
+~          "OptionSignature": "Desen=Çizgili",
+=1
+~          "Sku": "PC-11B",
+~          "SkuNormalized": "PC-11B",
+~          "SortOrder": 11,
+=7
+@ 2386-2408 "PC11B"→"PC1M"  Tables[ProductVariant].Rows[3]
+=8
+~          "Id": "variant-PC-1M",
+=1
+~          "ModelCode": "PT-ONE",
+~          "OptionSignature": "Renk=Siyah|Beden=M",
+~          "ProductId": "card-P1",
+~          "Sku": "PC-1M",
+~          "SkuNormalized": "PC-1M",
+~          "SortOrder": 2,
+=7
+@ 2409-2431 "PC1M"→"PC1S"  Tables[ProductVariant].Rows[4]
+=8
+~          "Id": "variant-PC-1S",
+=2
+~          "OptionSignature": "Renk=Siyah|Beden=S",
+=1
+~          "Sku": "PC-1S",
+~          "SkuNormalized": "PC-1S",
+~          "SortOrder": 1,
+=7
+@ 2432-2454 "PC1S"→"PC3S"  Tables[ProductVariant].Rows[5]
+=8
+~          "Id": "variant-PC-3S",
+=2
+~          "OptionSignature": "Renk=Beyaz|Beden=S",
+~          "ProductId": "card-P3",
+~          "Sku": "PC-3S",
+~          "SkuNormalized": "PC-3S",
+~          "SortOrder": 3,
+=7
+@ 2455-2477 "PC3S"→"PC4"  Tables[ProductVariant].Rows[6]
+=8
+~          "Id": "variant-PC-4",
+=1
+~          "ModelCode": "PC-4-MODEL",
+~          "OptionSignature": "Renk=Yeşil",
+~          "ProductId": "card-P4",
+~          "Sku": "PC-4",
+~          "SkuNormalized": "PC-4",
+~          "SortOrder": 4,
+=7
+@ 2478-2500 "PC4"→"PC5M"  Tables[ProductVariant].Rows[7]
+=8
+~          "Id": "variant-PC-5M",
+=1
+~          "ModelCode": "PC-5-MODEL",
+~          "OptionSignature": "Renk=Mor|Beden=M",
+~          "ProductId": "card-P5",
+~          "Sku": "PC-5M",
+~          "SkuNormalized": "PC-5M",
+~          "SortOrder": 7,
+=7
+@ 2501-2523 "PC5M"→"PC5S"  Tables[ProductVariant].Rows[8]
+=8
+~          "Id": "variant-PC-5S",
+=2
+~          "OptionSignature": "Renk=Mor|Beden=S",
+=1
+~          "Sku": "PC-5S",
+~          "SkuNormalized": "PC-5S",
+~          "SortOrder": 6,
+=7
+@ 2524-2546 "PC5S"→"PC6S"  Tables[ProductVariant].Rows[9]
+=8
+~          "Id": "variant-PC-6S",
+=1
+~          "ModelCode": "PT-ATTR",
+~          "OptionSignature": "Renk=Gri|Beden=S",
+~          "ProductId": "card-P6",
+~          "Sku": "PC-6S",
+~          "SkuNormalized": "PC-6S",
+~          "SortOrder": 8,
+=7
+@ 2547-2569 "PC6S"→"PC6X"  Tables[ProductVariant].Rows[10]
+=8
+~          "Id": "variant-PC-6X",
+=2
+~          "OptionSignature": "Desen=Düz",
+=1
+~          "Sku": "PC-6X",
+~          "SkuNormalized": "PC-6X",
+~          "SortOrder": 9,
+=7
+@ 2570-2592 "PC6X"→"PC7M"  Tables[ProductVariant].Rows[11]
+=8
+~          "Id": "variant-PC-7M",
+=1
+~          "ModelCode": "PT-MANY",
+~          "OptionSignature": "Renk=Lacivert|Beden=M",
+~          "ProductId": "card-P7",
+~          "Sku": "PC-7M",
+~          "SkuNormalized": "PC-7M",
+~          "SortOrder": 13,
+=7
+@ 2593-2615 "PC7M"→"PC7S"  Tables[ProductVariant].Rows[12]
+=8
+~          "Id": "variant-PC-7S",
+=2
+~          "OptionSignature": "Renk=Lacivert|Beden=S",
+=1
+~          "Sku": "PC-7S",
+~          "SkuNormalized": "PC-7S",
+~          "SortOrder": 12,
+=7
+@ 2616-2638 "PC7S"→"PC8M"  Tables[ProductVariant].Rows[13]
+=8
+~          "Id": "variant-PC-8M",
+=1
+~          "ModelCode": "PT-CHEAP",
+~          "OptionSignature": "Renk=Pembe|Beden=M",
+~          "ProductId": "card-P8",
+~          "Sku": "PC-8M",
+~          "SkuNormalized": "PC-8M",
+~          "SortOrder": 15,
+=7
+@ 2639-2661 "PC8M"→"PC8S"  Tables[ProductVariant].Rows[14]
+=8
+~          "Id": "variant-PC-8S",
+=2
+~          "OptionSignature": "Renk=Pembe|Beden=S",
+=1
+~          "Sku": "PC-8S",
+~          "SkuNormalized": "PC-8S",
+~          "SortOrder": 14,
+=7
+@ 2662-2684 "PC8S"→"PC9M"  Tables[ProductVariant].Rows[15]
+=8
+~          "Id": "variant-PC-9M",
+=1
+~          "ModelCode": "PT-LONG",
+~          "OptionSignature": "Renk=Turuncu|Beden=M",
+~          "ProductId": "card-P9",
+~          "Sku": "PC-9M",
+~          "SkuNormalized": "PC-9M",
+~          "SortOrder": 17,
+=7
+@ 2685-2707 "PC9M"→"PC9S"  Tables[ProductVariant].Rows[16]
+=8
+~          "Id": "variant-PC-9S",
+=2
+~          "OptionSignature": "Renk=Turuncu|Beden=S",
+=1
+~          "Sku": "PC-9S",
+~          "SkuNormalized": "PC-9S",
+~          "SortOrder": 16,
+=6
+~        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "connections PlatformConnection created x1",
++        "inventory InventoryItem created x17",
++        "products Product created x10"
++      ]
++    }
++  ]
++}
++

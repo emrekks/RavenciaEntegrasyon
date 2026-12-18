@@ -1,0 +1,70 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-shipment_action-accepted.golden.json
+=6  Runs[send].Result.Kind
+~        "Kind": "ManualReview",
+~        "ErrorCode": "EXTERNAL_EFFECT_UNRESOLVED",
+~        "ErrorSummary": "<message:EXTERNAL_EFFECT_UNRESOLVED>",
+=4  Runs[send].Result.Succeeded
+~        "Succeeded": false,
+=3  Runs[send].Calls[0]
+~        "orders.GetHinted key=shipment-action:job:verify \"5001\" {\"OrderedAt\":\"2029-12-31T09:00:00+00:00\",\"LastModifiedAt\":\"2030-01-01T06:00:00+00:00\",\"StoreFrontCode\":\"TR\"}"
+-        "orders.GetHinted key=shipment-action:job:readback \"5001\" {\"OrderedAt\":\"2029-12-31T09:00:00+00:00\",\"LastModifiedAt\":\"2030-01-01T06:00:00+00:00\",\"StoreFrontCode\":\"TR\"}"
+=6  Runs[same-job-again].Result.Kind
+~        "Kind": "ManualReview",
+~        "ErrorCode": "EXTERNAL_EFFECT_UNRESOLVED",
+~        "ErrorSummary": "<message:EXTERNAL_EFFECT_UNRESOLVED>",
+=4  Runs[same-job-again].Result.Succeeded
+~        "Succeeded": false,
+=2  Runs[same-job-again].Calls
+~      "Calls": [
++        "orders.GetHinted key=shipment-action:job:verify \"5001\" {\"OrderedAt\":\"2029-12-31T09:00:00+00:00\",\"LastModifiedAt\":\"2030-01-01T06:00:00+00:00\",\"StoreFrontCode\":\"TR\"}"
++      ]
+=8  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+~          "CompletedAt": "T-01:00:00",
+=1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
+~          "CreatedAt": "T-02:00:00",
+=2  Tables[ExternalEffectRecord].Rows[0].Id
+~          "Id": "effect",
+=2  Tables[ExternalEffectRecord].Rows[0].Outcome
+~          "Outcome": "UNRESOLVED",
+~          "SentAt": "T-02:00:00",
+=74  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id1",
+=3  Tables[Order].Rows[0].DerivedStatus
+~          "DerivedStatus": "NEW",
+=18  Tables[Order].Rows[0].UpdatedAt
+~          "UpdatedAt": "T-00:30:00",
+~          "Version": 1
+=18  Tables[OrderLine].Rows[0].RawStatus
+~          "RawStatus": "Created",
+=10  Tables[OrderLine].Rows[0].Version
+~          "Version": 1
+=8  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id2",
+=17  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id3",
+=58  Tables[ShipmentPackage].Rows[0].RawStatus
+~          "RawStatus": "Created",
+=1  Tables[ShipmentPackage].Rows[0].Status
+~          "Status": "New",
+=3  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T-00:30:00",
+~          "Version": 1
+=8  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 2,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id4",
+~          "LastAttemptAt": "T+00:01:04",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "EXTERNAL_EFFECT_UNRESOLVED",
+~          "LastErrorAt": "T+00:01:06",
+~          "LastFailedCount": 2,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 1,
+~          "LastRetryCount": 2,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": null,
+=13  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+~        "orders ShipmentPackage created x1"
+-        "orders ShipmentPackage created x1",
+-        "orders ShipmentPackage updated x1"
+=5

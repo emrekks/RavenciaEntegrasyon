@@ -1,0 +1,22 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_reconciliation.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "RETURN_SYNC",
+=12  Runs[quiet].Calls[0]
+~        "returns.Poll key=return-sync:TR:0 {\"ModifiedAfter\":\"2029-10-01T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"TR\",\"Status\":null,\"StatusModifiedAfter\":null,\"StatusModifiedBefore\":null} {\"Cursor\":\"0\",\"Limit\":200}"
+=4  Runs[failing].JobType
+~      "JobType": "RETURN_SYNC",
+=12  Runs[failing].Calls[0]
+~        "returns.Poll key=return-sync:TR:0 {\"ModifiedAfter\":\"2030-01-01T08:45:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:05:07+00:00\",\"StoreFrontCode\":\"TR\",\"Status\":null,\"StatusModifiedAfter\":null,\"StatusModifiedBefore\":null} {\"Cursor\":\"0\",\"Limit\":200}"
+=19  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "RETURN_SYNC",
+=40  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "RETURN_SYNC",
+=99  Tables[SyncCursor].Rows[0].LastCursorAdvancedAt
+~          "LastCursorAdvancedAt": "T+00:00:00",
+=5  Tables[SyncCursor].Rows[0].LastModifiedWatermark
+~          "LastModifiedWatermark": "T+00:00:02",
+=9  Tables[SyncCursor].Rows[0].ResourceType
+~          "ResourceType": "RETURNS",
+=1  Tables[SyncCursor].Rows[0].Version
+~          "Version": 6
+=12

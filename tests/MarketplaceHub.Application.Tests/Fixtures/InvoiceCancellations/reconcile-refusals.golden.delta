@@ -1,0 +1,67 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: cancel-refusals.golden.json
+=4  Runs[1. another-connection].JobType
+~      "JobType": "INVOICE_RECONCILE",
+=2  Runs[1. another-connection].Result.ErrorCode
+~        "ErrorCode": "INVOICE_NOT_AT_PROVIDER",
+~        "ErrorSummary": "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait ya da sağlayıcıda kaydı yok; durum okunmadı.",
+=12  Runs[2. no-provider-reference].Step
+~      "Step": "2. no-provider-reference",
+~      "JobType": "INVOICE_RECONCILE",
+=2  Runs[2. no-provider-reference].Result.ErrorCode
+~        "ErrorCode": "INVOICE_NOT_AT_PROVIDER",
+~        "ErrorSummary": "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait ya da sağlayıcıda kaydı yok; durum okunmadı.",
+=12  Runs[3. uncertain-of-another-connection].Step
+~      "Step": "3. uncertain-of-another-connection",
+~      "JobType": "INVOICE_RECONCILE",
+=2  Runs[3. uncertain-of-another-connection].Result.ErrorCode
+~        "ErrorCode": "INVOICE_NOT_AT_PROVIDER",
+~        "ErrorSummary": "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait ya da sağlayıcıda kaydı yok; durum okunmadı.",
+=13  Runs[4. not-json].JobType
+~      "JobType": "INVOICE_RECONCILE",
+=2  Runs[4. not-json].Result.ErrorCode
+~        "ErrorCode": "INVOICE_NOT_AT_PROVIDER",
+~        "ErrorSummary": "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait ya da sağlayıcıda kaydı yok; durum okunmadı.",
+=13  Runs[5. not-an-object].JobType
+~      "JobType": "INVOICE_RECONCILE",
+=7  Runs[6. no-invoice-id].JobType
+~      "JobType": "INVOICE_RECONCILE",
+=2  Runs[6. no-invoice-id].Result.ErrorCode
+~        "ErrorCode": "INVOICE_NOT_AT_PROVIDER",
+~        "ErrorSummary": "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait ya da sağlayıcıda kaydı yok; durum okunmadı.",
+=13  Runs[7. invoice-id-not-an-id].JobType
+~      "JobType": "INVOICE_RECONCILE",
+=2  Runs[7. invoice-id-not-an-id].Result.ErrorCode
+~        "ErrorCode": "INVOICE_NOT_AT_PROVIDER",
+~        "ErrorSummary": "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait ya da sağlayıcıda kaydı yok; durum okunmadı.",
+=13  Runs[8. invoice-id-a-number].JobType
+~      "JobType": "INVOICE_RECONCILE",
+=7  Runs[9. no-such-invoice].JobType
+~      "JobType": "INVOICE_RECONCILE",
+=2  Runs[9. no-such-invoice].Result.ErrorCode
+~        "ErrorCode": "INVOICE_NOT_AT_PROVIDER",
+~        "ErrorSummary": "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait ya da sağlayıcıda kaydı yok; durum okunmadı.",
+=68  Tables[Invoice].Rows[0].ExternalReference
+~          "ExternalReference": "",
+~          "Id": "invoice-f2",
+~          "IdempotencyKey": "golden:f2",
+=1  Tables[Invoice].Rows[0].InvoiceNumber
+~          "InvoiceNumber": "DAP2030000000002",
+=8  Tables[Invoice].Rows[0].OrderId
+~          "OrderId": "order-f2",
+=5  Tables[Invoice].Rows[0].Status
+~          "Status": "Submitted",
+=33  Tables[Invoice].Rows[1].Status
+~          "Status": "Submitted",
+=14  Tables[Invoice].Rows[2].ExternalReference
+~          "ExternalReference": null,
+~          "Id": "invoice-f3",
+~          "IdempotencyKey": "golden:f3",
+=1  Tables[Invoice].Rows[2].InvoiceNumber
+~          "InvoiceNumber": null,
+=1  Tables[Invoice].Rows[2].InvoiceType
+~          "InvoiceType": "EARSIVFATURA",
+=6  Tables[Invoice].Rows[2].OrderId
+~          "OrderId": "order-f3",
+=5  Tables[Invoice].Rows[2].Status
+~          "Status": "UnknownResult",
+=321

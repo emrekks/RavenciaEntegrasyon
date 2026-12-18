@@ -1,0 +1,240 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: cancelled-batch.golden.json
+=19  Runs[b1-0].Run
+~      "Run": "b1-0",
++      "JobType": "PRICE_INVENTORY_SYNC",
++      "Result": {
++        "Kind": "Retry",
++        "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
++        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
++        "RetryAfter": "00:00:15",
++        "RemoteRequestId": "batch-1",
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": false,
++        "Continues": false
++      },
++      "Calls": [
++        "inventory.Push key=full-stock-reconcile:run-1:batch:0:job:job-2-PRICE_INVENTORY_SYNC op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869700000001\\\",\\\"quantity\\\":0,\\\"salePrice\\\":500.00,\\\"listPrice\\\":600.00}]}\""
++      ]
++    },
+@ 3-18 "r1-0"→"b1-1"  Runs[b1-1]
+=2
+~      "JobType": "PRICE_INVENTORY_SYNC",
+=2
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=7
+~      "Calls": [
++        "products.GetOperation key=full-stock-reconcile:run-1:batch:0:job:job-2-PRICE_INVENTORY_SYNC:poll \"batch-1\""
++      ]
+=1
++    {
++      "Run": "r2-not-running-0",
+=3  Runs[r2-not-running-0].Result.ErrorCode
++        "ErrorCode": "FULL_STOCK_RECONCILE_NOT_RUNNING",
++        "ErrorSummary": "Stok ve fiyat kontrolü çalışmıyor; bu tur bir şey göndermedi.",
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": true,
++        "Continues": false
++      },
++      "Calls": []
++    },
++    {
++      "Run": "r3-writes-off-0",
++      "JobType": "STOCK_RECONCILIATION",
++      "Result": {
++        "Kind": "Succeeded",
+=1  Runs[r3-writes-off-0].Result.ErrorSummary
+~        "ErrorSummary": "Bağlantının dış yazma ana anahtarı kapalı.",
+=60  Tables[ChannelOffer].Rows[1].LastSentAt
+~          "LastSentAt": "T+00:01:00",
+~          "LastSentCode": "869700000001",
+~          "LastSentListPrice": 600.0000,
+~          "LastSentQuantity": 0.0000,
+~          "LastSentSalePrice": 500.0000,
+=11  Tables[ChannelOffer].Rows[1].Version
+~          "Version": 3
+=65  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": null,
++          "CompletedAt": "T+00:01:08",
++          "ConnectionId": null,
++          "CreatedAt": "T+00:01:06",
++          "EffectType": "PRICE_INVENTORY_SYNC",
++          "ExpectedValue": null,
++          "Id": "id1",
++          "IdempotencyKey": "full-stock-reconcile:run-1:batch:0:job:job-2-PRICE_INVENTORY_SYNC",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:01:08",
++          "TargetId": null,
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
+=7  Tables[FullStockReconcileRun].Rows[0].CompletedAt
+~          "CompletedAt": "T+01:02:52",
+=2  Tables[FullStockReconcileRun].Rows[0].CurrentJobId
+~          "CurrentJobId": "job-2-PRICE_INVENTORY_SYNC",
+~          "CurrentJobLines": 1,
+=18  Tables[FullStockReconcileRun].Rows[0].PauseReason
+~          "PauseReason": "Bağlantının dış yazma ana anahtarı kapalı.",
+=27  Tables[FullStockReconcileRun].Rows[0].SentCount
+~          "SentCount": 1,
+~          "SkippedCount": 0,
+=7  Tables[FullStockReconcileRun].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+01:02:52",
+=3  Tables[FullStockReconcileRun].Rows[0].Version
+~          "Version": 3,
+=11  Tables[IntegrationJob].Rows[0].CompletedAt
++          "CompletedAt": "T+01:02:52",
++          "ConflictCount": 0,
++          "ConnectionId": "connection",
++          "CorrelationId": "t",
++          "CreatedAt": "T+02:00:00",
++          "EffectIdempotencyKey": "e-golden-chain-round",
++          "HeartbeatAt": null,
++          "Id": "job-4-STOCK_RECONCILIATION",
++          "JobDedupKey": "full-stock-reconcile:run-1:round:id2",
++          "JobType": "STOCK_RECONCILIATION",
++          "LastErrorCode": "FULL_STOCK_RECONCILE_CANCELLED",
++          "LastErrorSummary": "Stok ve fiyat kontrolü durduğu için bu tur çalıştırılmadı.",
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 6,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "connectionId": "connection",
++            "fullStockRunId": "run-1"
++          },
++          "PayloadVersion": 1,
++          "Priority": 0,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "inventory",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Succeeded",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 2,
++          "WaitingChecks": 0
++        },
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:00:00",
+=5  Tables[IntegrationJob].Rows[1].EffectIdempotencyKey
+~          "EffectIdempotencyKey": "full-stock-reconcile:run-1:round:id3",
+=2  Tables[IntegrationJob].Rows[1].JobDedupKey
+~          "JobDedupKey": "full-stock-reconcile:run-1:round:id3",
+=56  Tables[IntegrationJob].Rows[2].PayloadJson.Phase
+~            "Phase": "POLL",
+=33  Tables[IntegrationJob].Rows[2].PayloadJson.ExternalOperationId
+~            "ExternalOperationId": "batch-1",
+~            "SubmittedAt": "2030-01-01T09:01:00+00:00",
+=26  Tables[IntegrationJob].Rows[2].Status
+~          "Status": "Succeeded",
+=8  Tables[IntegrationJob].Rows[3].CompletedAt
+~          "CompletedAt": null,
+=4  Tables[IntegrationJob].Rows[3].EffectIdempotencyKey
+~          "EffectIdempotencyKey": "full-stock-reconcile:run-1:round:id4",
+=2  Tables[IntegrationJob].Rows[3].JobDedupKey
+~          "JobDedupKey": "full-stock-reconcile:run-1:round:id4",
+=1  Tables[IntegrationJob].Rows[3].LastErrorCode
+~          "LastErrorCode": null,
+~          "LastErrorSummary": null,
+=26  Tables[IntegrationJob].Rows[3].Version
+~          "Version": 1,
+=130  Tables[PanelNotification].Rows[0].CreatedAt
+~          "CreatedAt": "T+01:02:52",
+=2  Tables[PanelNotification].Rows[0].Id
+~          "Id": "id5",
+~          "Message": "Stok ve fiyat kontrolü iptal edildi. Neden: Bağlantının dış yazma ana anahtarı kapalı. 1 teklif gönderildi, 2 teklif kaldı. Yeniden göndermek için yeni bir kontrol başlatın.",
+~          "Payload": "{\"id\":\"job-alert:fullstock:run-1:cancelled\",\"message\":\"Stok ve fiyat kontrol\\u00FC iptal edildi. Neden: Ba\\u011Flant\\u0131n\\u0131n d\\u0131\\u015F yazma ana anahtar\\u0131 kapal\\u0131. 1 teklif g\\u00F6nderildi, 2 teklif kald\\u0131. Yeniden g\\u00F6ndermek i\\u00E7in yeni bir kontrol ba\\u015Flat\\u0131n.\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T10:02:52+00:00\",\"read\":false,\"title\":\"Stok ve Fiyat Kontrol\\u00FC \\u0130ptal Edildi\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:run-1:cancelled\",\"recorded\":true,\"source\":\"Otomatik\"}",
+=6  Tables[PanelNotification].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+01:02:52",
+=21  Tables[PlatformConnection].Rows[0].SettingsJson.ExternalWritesEnabled
+~            "ExternalWritesEnabled": false
+=8  Tables[PriceStockSendLog].Table
++      "Table": "PriceStockSendLog",
++      "Rows": [
++        {
++          "Barcode": "869700000001",
++          "CompletedAt": "T+00:01:44",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:01:09",
++          "Currency": "TRY",
++          "ErrorCode": null,
++          "ErrorMessage": null,
++          "ExternalRequestId": "batch-1",
++          "Id": "id6",
++          "JobId": "job-2-PRICE_INVENTORY_SYNC",
++          "NewListPrice": 600.0000,
++          "NewQuantity": 0.0000,
++          "NewSalePrice": 500.0000,
++          "OfferId": "offer-FSR001-AS",
++          "PlatformCode": "TRENDYOL",
++          "PreviousListPrice": null,
++          "PreviousQuantity": null,
++          "PreviousSalePrice": null,
++          "Result": "APPLIED",
++          "StockCode": "FSR001-AS",
++          "TenantId": "tenant",
++          "Trigger": "FULL_RECONCILE",
++          "VariantId": "variant-FSR001-AS"
++        }
++      ]
++    },
++    {
+=160  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id7",
+~          "LastAttemptAt": "T+00:01:41",
++          "LastChangedCount": 1,
++          "LastCursorAdvancedAt": null,
++          "LastDurationMs": "<duration>",
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 1,
++          "LastRequestCount": 1,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": "T+00:01:10",
++          "LastSuccessAt": "T+00:01:47",
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": null,
++          "ResourceType": "PRICE_INVENTORY",
++          "TenantId": "tenant",
++          "Version": 5
++        },
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 0,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id8",
++          "LastAttemptAt": "T+01:02:51",
+=14  Tables[SyncCursor].Rows[1].LastSuccessAt
+~          "LastSuccessAt": "T+01:02:53",
+=4  Tables[SyncCursor].Rows[1].Version
+~          "Version": 7
+=15
