@@ -100,6 +100,16 @@ internal static class OrderSnapshotReader
 
     internal static readonly HashSet<string> FastDeliveryTypes = new(["TodayDelivery", "SameDayShipping", "FastDelivery"], StringComparer.OrdinalIgnoreCase);
 
+    // Whether an order's customer snapshot marks a same-day ("Bugün Kargoda") package, as RowMarks reads it.
+    // RowMarks parses the snapshot twice (~90 µs for ~4.5 KB), and live 18 Dec 2026 the Hakediş summary ran it on every
+    // open Trendyol order (744-872 a call, ~80 ms of the summary's 242 ms median) for 89-161 same-day ones. A snapshot that
+    // does not hold the word, in any letter case (RowMarks takes the type case-blind and trimmed; the stored JSON never
+    // escapes ASCII letters), cannot be one, so it is not parsed. Filtering in SQL was tried and is slower: ILIKE over the
+    // snapshots took 90 ms on live against 11 ms for reading them whole.
+    internal static bool SameDayShipping(string customerJson) =>
+        customerJson.Contains("SameDayShipping", StringComparison.OrdinalIgnoreCase)
+        && RowMarks(PlatformCodes.Trendyol, null, customerJson, "{}")?.FastDeliveryType == "SameDayShipping";
+
     // The order row's marks, read from the package fields the marketplace sent (top level of the customer snapshot only,
     // never from a line). A field that is missing or holds another value leaves its mark out.
     // - Micro export: the one micro-export rule (MicroExportRule, the "Mikro İhracat" label's and the invoice's). micro

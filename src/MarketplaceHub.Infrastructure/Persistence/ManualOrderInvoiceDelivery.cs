@@ -12,7 +12,25 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // and clock. A run that stops throws a JobProcessingException with its result, which the processor's ProcessAsync returns.
 internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarketplacePort marketplace, TimeProvider timeProvider)
 {
+    // The job's stages, in the order they always ran: read the payload; load the document, package and order; the stops that
+    // need no marketplace call; the marketplace's read before the write; the delivery's request; the delivery state marked
+    // STARTED; the send; and its confirmation or read-back. A stage that ends the job returns its answer (a stop throws).
     internal async Task<bool> DeliverManualOrderInvoiceDocument(Guid tenantId, Guid jobConnectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
+    {
+        if (ReadDeliveryPayload(payloadJson) is not { } request) return false;
+        var run = await LoadDeliveryAsync(tenantId, jobConnectionId, correlationId, request, cancellationToken);
+        if (run is null) return false;
+        if (await StopBeforeTheReadAsync(run, cancellationToken) is { } stoppedBeforeTheRead) return stoppedBeforeTheRead;
+        if (await PrecheckMarketplaceAsync(run, cancellationToken) is { } settledByThePrecheck) return settledByThePrecheck;
+        var (payloadJsonValue, deliveryRequestHash) = await BuildDeliveryRequestAsync(run, cancellationToken);
+        if (await MarkDeliveryStartedAsync(run, cancellationToken) is { } alreadyConfirmed) return alreadyConfirmed;
+        var (stoppedBySend, submitted) = await SendDeliveryAsync(run, payloadJsonValue, deliveryRequestHash, cancellationToken);
+        if (stoppedBySend is { } stopped) return stopped;
+        return await ConfirmOrReadBackAsync(run, submitted!, cancellationToken);
+    }
+
+    // The job's payload: the document, the package and whether only a read-back may run. Null when it cannot be read.
+    private static ManualDeliveryRequest? ReadDeliveryPayload(string payloadJson)
     {
         Guid documentId;
         Guid packageId;
@@ -26,12 +44,20 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
                 || !Guid.TryParse(documentValue.GetString(), out documentId)
                 || !root.TryGetProperty("packageId", out var packageValue)
                 || packageValue.ValueKind != JsonValueKind.String
-                || !Guid.TryParse(packageValue.GetString(), out packageId)) return false;
+                || !Guid.TryParse(packageValue.GetString(), out packageId)) return null;
             inspectionOnly = root.TryGetProperty("inspectionOnly", out var inspectionValue)
                 && inspectionValue.ValueKind == JsonValueKind.True;
         }
-        catch (JsonException) { return false; }
+        catch (JsonException) { return null; }
+        return new(documentId, packageId, inspectionOnly);
+    }
 
+    // The active document, the package (not cancelled) and its order, all of the job's connection. Null when one is missing or
+    // they do not belong together, or the document has no public https link.
+    private async Task<ManualDeliveryRun?> LoadDeliveryAsync(Guid tenantId, Guid jobConnectionId, string correlationId, ManualDeliveryRequest request,
+        CancellationToken cancellationToken)
+    {
+        var (documentId, packageId, inspectionOnly) = request;
         var document = await db.ManualOrderInvoiceDocuments.SingleOrDefaultAsync(
             item => item.TenantId == tenantId && item.Id == documentId,
             cancellationToken);
@@ -45,19 +71,28 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
             || document.OrderId != order.Id || package.OrderId != order.Id
             || document.ConnectionId != package.ConnectionId || package.ConnectionId != jobConnectionId
             || string.IsNullOrWhiteSpace(document.DocumentUrl)
-            || !ProductPublicationComposer.IsPublicHttpsUrl(document.DocumentUrl)) return false;
+            || !ProductPublicationComposer.IsPublicHttpsUrl(document.DocumentUrl)) return null;
+        return new(tenantId, correlationId, document, package, order) { InspectionOnly = inspectionOnly };
+    }
 
+    // The stops that need no marketplace call: the delivery state is read, then a cancelled order, a changed document, a
+    // missing invoice date and a marketplace that cannot take this document each stop the job. Sets the run's platform facts.
+    private async Task<bool?> StopBeforeTheReadAsync(ManualDeliveryRun run, CancellationToken cancellationToken)
+    {
+        var (tenantId, document, package, order) = (run.TenantId, run.Document, run.Package, run.Order);
         var state = await db.ManualOrderInvoiceDeliveryStates.SingleOrDefaultAsync(
             item => item.TenantId == tenantId && item.DocumentId == document.Id && item.PackageId == package.Id,
             cancellationToken);
-        inspectionOnly |= ManualInvoiceDeliveryPolicy.RequiresReadOnlyInspection(state?.Status);
+        run.State = state;
+        run.InspectionOnly |= ManualInvoiceDeliveryPolicy.RequiresReadOnlyInspection(state?.Status);
         // A fully cancelled order's document is not sent (scan A-2, as the delivery endpoint): a job queued before the
         // cancellation stops here, and only the read-back of a delivery whose earlier result is uncertain still runs. Its
         // state leaves "sırada" for FAILED with the reason, so the owner does not see a delivery waiting for ever.
-        if (!inspectionOnly && !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus))
+        if (!run.InspectionOnly && !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus))
             return await StopManualOrderInvoiceDelivery(state, "FAILED", InvoiceDeliveryGuardPolicy.OrderCancelledCode, null,
                 "Sipariş iptal edildi; manuel fatura belgesi pazaryerine gönderilmedi.", cancellationToken);
         var documentHash = InvoiceJobReadRules.Hash($"{document.DocumentUrl}\n{document.InvoiceNumber}\n{document.IssuedAt:O}");
+        run.DocumentHash = documentHash;
         if (state is not null && !string.Equals(state.RequestHash, documentHash, StringComparison.Ordinal))
         {
             return await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", "MANUAL_INVOICE_DELIVERY_DOCUMENT_CHANGED", null,
@@ -74,6 +109,7 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
             .Where(connection => connection.TenantId == tenantId && connection.Id == package.ConnectionId)
             .Select(connection => connection.PlatformCode)
             .SingleOrDefaultAsync(cancellationToken);
+        run.PlatformCode = platformCode;
         if (!ManualInvoiceDeliveryPolicy.SupportsManualDocument(platformCode)
             || platformCode is PlatformCodes.Shopify or PlatformCodes.N11 && string.IsNullOrWhiteSpace(document.InvoiceNumber))
         {
@@ -82,9 +118,17 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
         }
         // n11, Pazarama and PTT AVM cannot read an invoice back before the write (report item 11): their read answers
         // UNVERIFIED (PTT AVM: true once its lines hold an API invoice), and the owner's local state decides.
-        var readsUnverified = ManualInvoiceDeliveryPolicy.ReadsUnverified(platformCode);
-        var resendReplacesLink = InvoiceDeliveryAutoRetryPolicy.ResendReplacesLink(platformCode);
+        run.ReadsUnverified = ManualInvoiceDeliveryPolicy.ReadsUnverified(platformCode);
+        run.ResendReplacesLink = InvoiceDeliveryAutoRetryPolicy.ResendReplacesLink(platformCode);
+        return null;
+    }
 
+    // What the marketplace holds before the write. An invoice that is this document confirms the delivery; anything that is
+    // not a clear "no invoice" (or a delivery that may only be inspected) stops the job. Null when the document may be sent.
+    private async Task<bool?> PrecheckMarketplaceAsync(ManualDeliveryRun run, CancellationToken cancellationToken)
+    {
+        var (tenantId, correlationId, document, package, order, state) = (run.TenantId, run.CorrelationId, run.Document, run.Package, run.Order, run.State);
+        var (platformCode, readsUnverified, resendReplacesLink) = (run.PlatformCode, run.ReadsUnverified, run.ResendReplacesLink);
         var deliveryContext = Context(tenantId, package.ConnectionId, correlationId,
             state?.IdempotencyKey ?? $"manual-invoice-delivery:{document.Id:N}:{package.Id:N}");
         var reference = new ExternalInvoiceDeliveryReference(
@@ -94,6 +138,8 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
             readsUnverified ? null : document.InvoiceNumber,
             readsUnverified ? null : document.DocumentUrl,
             InvoiceJobReadRules.LookupFor(order.OrderedAt, order.LastRemoteModifiedAt, order.StoreFrontCode, package));
+        run.DeliveryContext = deliveryContext;
+        run.Reference = reference;
         var before = await marketplace.QueryDeliveryAsync(deliveryContext, reference, cancellationToken);
         if (!before.IsSuccess)
         {
@@ -112,7 +158,7 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
             // No invoice is visible: on n11 and Pazarama a new link replaces any earlier one, and PTT AVM's lines say no
             // API invoice is there (an earlier uncertain send did not land), so the document is sent.
             beforeStatus = MarketplaceInvoiceStatus.NotInvoiced;
-            if (resendReplacesLink || platformCode == PlatformCodes.PttAvm) inspectionOnly = false;
+            if (resendReplacesLink || platformCode == PlatformCodes.PttAvm) run.InspectionOnly = false;
         }
         // PTT AVM: an earlier uncertain send of this document that its lines now show (IsInvoice=true; the package was
         // read without an invoice right before it) is this delivery.
@@ -134,18 +180,25 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
             return await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", "MARKETPLACE_INVOICE_PRECHECK_NOT_CLEAR", before.Value.ExternalReference,
                 "Pazaryeri açık bir 'fatura yok' cevabı vermedi; belge gönderilmedi.", cancellationToken);
         }
+        var inspectionOnly = run.InspectionOnly;
         var resendSettlesUncertainty = readsUnverified && !inspectionOnly && beforeStatus == MarketplaceInvoiceStatus.NotInvoiced;
         if (inspectionOnly || !resendSettlesUncertainty && !ManualInvoiceDeliveryPolicy.CanSubmitAfterPrecheck(state?.Status, beforeStatus))
         {
             return await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", "MANUAL_INVOICE_DELIVERY_ABSENCE_REQUIRES_REVIEW", before.Value.ExternalReference,
                 "Önceki iletimin sonucu belirsizdi ve pazaryerinde fatura görünmüyor; yeni gönderim yapılmadı, inceleme gerekiyor.", cancellationToken);
         }
+        return null;
+    }
 
+    // The delivery's request: the fields every marketplace takes and each marketplace's own, serialized, with its hash.
+    private async Task<(string PayloadJson, string RequestHash)> BuildDeliveryRequestAsync(ManualDeliveryRun run, CancellationToken cancellationToken)
+    {
+        var (tenantId, document, package, order, platformCode) = (run.TenantId, run.Document, run.Package, run.Order, run.PlatformCode);
         var deliveryPayload = new Dictionary<string, object?>
         {
             ["shipmentPackageId"] = package.ExternalPackageId,
             ["invoiceLink"] = document.DocumentUrl,
-            ["invoiceDateTime"] = document.IssuedAt.Value.ToUnixTimeMilliseconds(),
+            ["invoiceDateTime"] = document.IssuedAt!.Value.ToUnixTimeMilliseconds(),
             ["invoiceNumber"] = document.InvoiceNumber,
             ["micro"] = InvoiceJobReadRules.NeedsMicroExportInvoiceFields(platformCode, order.StoreFrontCode, order.CustomerSnapshotJson)
         };
@@ -168,6 +221,14 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
                 .ToListAsync(cancellationToken);
         var payloadJsonValue = JsonSerializer.Serialize(deliveryPayload);
         var deliveryRequestHash = InvoiceJobReadRules.Hash(payloadJsonValue);
+        return (payloadJsonValue, deliveryRequestHash);
+    }
+
+    // The delivery state before the send: created STARTED, or an earlier one set STARTED again with one more attempt, and
+    // saved. True when an earlier run already confirmed it (nothing is sent); null when the send goes ahead.
+    private async Task<bool?> MarkDeliveryStartedAsync(ManualDeliveryRun run, CancellationToken cancellationToken)
+    {
+        var (tenantId, document, package, state, documentHash) = (run.TenantId, run.Document, run.Package, run.State, run.DocumentHash);
         if (state is null)
         {
             state = new ManualOrderInvoiceDeliveryState
@@ -186,6 +247,7 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
                 Version = 1
             };
             db.ManualOrderInvoiceDeliveryStates.Add(state);
+            run.State = state;
         }
         else
         {
@@ -198,7 +260,15 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
             state.BumpVersion();
         }
         await db.SaveChangesAsync(cancellationToken);
+        return null;
+    }
 
+    // The send, as an explicit manual delivery. A timeout, an exception or a refusal stops the job (a safe temporary error
+    // is retried); the answer is null and the result is returned when the marketplace accepted it.
+    private async Task<(bool? Stopped, AdapterResult<InvoiceDeliveryResult>? Submitted)> SendDeliveryAsync(ManualDeliveryRun run, string payloadJsonValue,
+        string deliveryRequestHash, CancellationToken cancellationToken)
+    {
+        var (tenantId, correlationId, package, order, state) = (run.TenantId, run.CorrelationId, run.Package, run.Order, run.State!);
         AdapterResult<InvoiceDeliveryResult> submitted;
         try
         {
@@ -211,13 +281,13 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return await StopManualOrderInvoiceDelivery(state, "UNKNOWN", "MANUAL_INVOICE_DELIVERY_TIMEOUT", null,
-                "Fatura iletimi zaman aşımına uğradı; sonuç doğrulanmadan yeniden gönderilmedi.", CancellationToken.None);
+            return (await StopManualOrderInvoiceDelivery(state, "UNKNOWN", "MANUAL_INVOICE_DELIVERY_TIMEOUT", null,
+                "Fatura iletimi zaman aşımına uğradı; sonuç doğrulanmadan yeniden gönderilmedi.", CancellationToken.None), null);
         }
         catch (Exception)
         {
-            return await StopManualOrderInvoiceDelivery(state, "UNKNOWN", "MANUAL_INVOICE_DELIVERY_RESULT_UNKNOWN", null,
-                "Fatura iletiminin sonucu kesinleşmedi; yeniden gönderilmedi.", CancellationToken.None);
+            return (await StopManualOrderInvoiceDelivery(state, "UNKNOWN", "MANUAL_INVOICE_DELIVERY_RESULT_UNKNOWN", null,
+                "Fatura iletiminin sonucu kesinleşmedi; yeniden gönderilmedi.", CancellationToken.None), null);
         }
 
         if (!submitted.IsSuccess)
@@ -237,12 +307,19 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
                     "Pazaryeri faturayı kesin olarak kabul etmedi; güvenli geçici hata yeniden denenecek.",
                     submitted.Error.RetryAfter ?? TimeSpan.FromSeconds(30), state.IdempotencyKey));
             }
-            return await StopManualOrderInvoiceDelivery(state, newState, submitted.Error.Code, submitted.Value?.ExternalReference,
+            return (await StopManualOrderInvoiceDelivery(state, newState, submitted.Error.Code, submitted.Value?.ExternalReference,
                 newState == "FAILED"
                     ? "Pazaryeri fatura iletimini reddetti; yeniden gönderilmedi."
-                    : "Pazaryerinin fatura iletimine cevabı kesinleşmedi; yeniden gönderilmedi.", cancellationToken);
+                    : "Pazaryerinin fatura iletimine cevabı kesinleşmedi; yeniden gönderilmedi.", cancellationToken), null);
         }
+        return (null, submitted);
+    }
 
+    // After an accepted send: the same attempt's verified invoice, or the marketplace read again, confirms the delivery; an
+    // invoice that cannot be verified leaves it UNKNOWN for review, never sent again.
+    private async Task<bool> ConfirmOrReadBackAsync(ManualDeliveryRun run, AdapterResult<InvoiceDeliveryResult> submitted, CancellationToken cancellationToken)
+    {
+        var (tenantId, document, package, state, deliveryContext, reference) = (run.TenantId, run.Document, run.Package, run.State, run.DeliveryContext, run.Reference);
         if (submitted.Value!.SameAttemptVerified)
         {
             await ConfirmManualOrderInvoiceDelivery(tenantId, package, state,
@@ -266,6 +343,28 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
         var readbackCode = !after.IsSuccess ? after.Error!.Code : "MANUAL_INVOICE_DELIVERY_READBACK_UNVERIFIED";
         return await StopManualOrderInvoiceDelivery(state, "UNKNOWN", readbackCode, submitted.Value.ExternalReference,
             "Pazaryeri iletimi kabul etti ancak fatura siparişte doğrulanamadı; yeniden gönderilmedi.", cancellationToken);
+    }
+
+    // The job payload's fields.
+    private readonly record struct ManualDeliveryRequest(Guid DocumentId, Guid PackageId, bool InspectionOnly);
+
+    // One run's facts, passed from stage to stage: the records, then what the stages learn (the delivery state, whether only a
+    // read-back may run, the document's hash, the platform facts, the read's context and reference).
+    private sealed class ManualDeliveryRun(Guid tenantId, string correlationId, ManualOrderInvoiceDocument document, ShipmentPackage package, Order order)
+    {
+        public Guid TenantId { get; } = tenantId;
+        public string CorrelationId { get; } = correlationId;
+        public ManualOrderInvoiceDocument Document { get; } = document;
+        public ShipmentPackage Package { get; } = package;
+        public Order Order { get; } = order;
+        public ManualOrderInvoiceDeliveryState? State { get; set; }
+        public bool InspectionOnly { get; set; }
+        public string DocumentHash { get; set; } = "";
+        public string? PlatformCode { get; set; }
+        public bool ReadsUnverified { get; set; }
+        public bool ResendReplacesLink { get; set; }
+        public AdapterContext DeliveryContext { get; set; } = null!;
+        public ExternalInvoiceDeliveryReference Reference { get; set; } = null!;
     }
 
     // A manual-order delivery that did not end in a verified invoice is not a success: the job ends in review, or blocked

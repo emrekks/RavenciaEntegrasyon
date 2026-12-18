@@ -50,7 +50,7 @@ describe('FullStockFlowRow', () => {
     const done = { ...item, run: { id: 'r1', status: 'COMPLETED', createdAt: '2030-01-02T11:05:00Z', completedAt: '2030-01-02T11:05:00Z', sent: 4800, applied: 4788, mode: 'FULL', trigger: 'SCHEDULED', nightly: null } }
     const state = { item: done, flow: fullStockFlow(done as never), saving: false, setEnabled: () => Promise.resolve() } as unknown as FullStockFlowState
     await act(async () => { root.render(<FullStockFlowRow state={state} open={false} onToggle={() => undefined} onFeedback={() => undefined} />) })
-    expect(container.querySelector('.cs-fsub')!.textContent).toMatch(/^Her gün 02:10 · Son Tur: .* · 4\.800 gönderildi · 4\.788 uygulandı$/)
+    expect(container.querySelector('.cs-fsub')!.textContent).toMatch(/^Her gün 02:10, Son Tur: .*, 4\.800 gönderildi, 4\.788 uygulandı$/)
   })
 
   it('needs the owner while a run runs, is paused or finished incompletely', () => {

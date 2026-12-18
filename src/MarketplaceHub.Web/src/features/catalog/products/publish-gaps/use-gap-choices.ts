@@ -26,10 +26,12 @@ export function useGapChoices(gaps: PublishGaps, readiness: Pick<BulkReadiness, 
   const [imageRefusals, setImageRefusals] = useState<ReadonlyMap<string, ReturnType<typeof refusalNotes>>>(new Map())
   // Saved and waiting for the check that takes the row off the list.
   const [saved, setSaved] = useState<ReadonlyMap<string, true>>(new Map())
+  // The mapped categories whose "Değiştir" was pressed: their picker stands in the cell, empty until a category is chosen.
+  const [changing, setChanging] = useState<ReadonlySet<string>>(new Set())
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   // What the last save did, for the foot.
   const [outcome, setOutcome] = useState('')
-  const waiting = useMemo(() => waitingChoices(gaps, choices), [choices, gaps])
+  const waiting = useMemo(() => waitingChoices(gaps, choices, changing), [changing, choices, gaps])
 
   const choose = useCallback((gap: CategoryGap | ValueGap, choice: GapChoice | null) => {
     const keys = gapKeys(gap)
@@ -37,7 +39,14 @@ export function useGapChoices(gaps: PublishGaps, readiness: Pick<BulkReadiness, 
     setRefusals(current => keys.some(key => current.has(key)) ? without(current, keys) : current)
     setOutcome('')
   }, [])
-  const discard = useCallback(() => { setChoices(new Map()); setRefusals(new Map()); setOutcome('') }, [])
+  const discard = useCallback(() => { setChoices(new Map()); setRefusals(new Map()); setChanging(new Set()); setOutcome('') }, [])
+  const startChange = useCallback((gap: CategoryGap) => setChanging(current => new Set([...current, gap.key])), [])
+  // Back to the mapped category: the change's choice goes too.
+  const stopChange = useCallback((gap: CategoryGap) => {
+    setChanging(current => { const next = new Set(current); next.delete(gap.key); return next })
+    setChoices(current => without(current, [gap.key]))
+    setRefusals(current => current.has(gap.key) ? without(current, [gap.key]) : current)
+  }, [])
 
   const { byConnection, recheck, recheckStore, recheckProducts } = readiness
   const save = useCallback(async () => {
@@ -49,6 +58,7 @@ export function useGapChoices(gaps: PublishGaps, readiness: Pick<BulkReadiness, 
       const savedKeys = result.saved.flatMap(item => gapKeys(item.gap))
       setSaved(new Map(savedKeys.map(key => [key, true])))
       setChoices(current => without(current, savedKeys))
+      setChanging(current => new Set([...current].filter(key => !savedKeys.includes(key))))
       setRefusals(new Map(result.refused.flatMap(refused => gapKeys(refused.item.gap).map(key => [key, refused.message] as const))))
       setOutcome(savedText(result.saved.length, result.refused.length))
       setProgress(null)
@@ -113,5 +123,5 @@ export function useGapChoices(gaps: PublishGaps, readiness: Pick<BulkReadiness, 
     return () => document.removeEventListener('visibilitychange', back)
   }, [recheckProducts])
 
-  return { choices, refusals, fieldRefusals, imageRefusals, saved, progress, outcome, count: waiting.length, choose, discard, save, fieldFilled, imagesAssigned, recheckListed, productOpened }
+  return { choices, refusals, fieldRefusals, imageRefusals, saved, changing, progress, outcome, count: waiting.length, choose, discard, startChange, stopChange, save, fieldFilled, imagesAssigned, recheckListed, productOpened }
 }

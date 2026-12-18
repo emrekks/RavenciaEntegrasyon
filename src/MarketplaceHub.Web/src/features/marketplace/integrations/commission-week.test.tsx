@@ -73,7 +73,7 @@ describe('commission tariff 7-day view', () => {
     // The second period's rows are read by the page's barcodes.
     expect(apiState.calls.some(call => call.path.includes('/t4/rows?') && call.path.includes('barcodes=RYP00101'))).toBe(true)
     const card = variantCard()
-    expect(weekLines(card)).toEqual(['3 Gün · %20,6', '4 Gün · %15,8'])
+    expect(weekLines(card)).toEqual(['3 Gün, %20,6', '4 Gün, %15,8'])
     // (3 × 100 + 4 × 135) / 7 = 120.
     expect(card.querySelector('.commission-week-average')?.textContent).toBe('7 Gün ortalaması: 120,00 ₺ Kâr')
 
@@ -91,7 +91,7 @@ describe('commission tariff 7-day view', () => {
     await until(() => apiState.calls.some(call => call.path.includes('/t4/rows')) && (variantCard()?.textContent?.includes('Yükleniyor') ?? false), 'the held second-period read')
     const card = variantCard()
     // The second period's rate is not known yet: the card says so and shows no week average.
-    expect(weekLines(card)).toEqual(['3 Gün · %20,6', '4 Gün'])
+    expect(weekLines(card)).toEqual(['3 Gün, %20,6', '4 Gün'])
     expect(card.querySelector('.commission-week-average')?.textContent).toBe('7 Gün ortalaması: hesaplanamadı')
     const pick = card.querySelector<HTMLButtonElement>('.commission-switch')!
     expect(pick.disabled).toBe(true)
@@ -99,7 +99,7 @@ describe('commission tariff 7-day view', () => {
 
     act(() => release())
     await until(() => !variantCard().textContent!.includes('Yükleniyor'), 'the second period on the card')
-    expect(weekLines(variantCard())).toEqual(['3 Gün · %20,6', '4 Gün · %15,8'])
+    expect(weekLines(variantCard())).toEqual(['3 Gün, %20,6', '4 Gün, %15,8'])
     expect(variantCard().classList.contains('is-picked')).toBe(false)
     act(() => variantCard().querySelector<HTMLButtonElement>('.commission-switch')!.click())
     await until(() => saved('t4').length > 0, 'the pick saved for the second period')

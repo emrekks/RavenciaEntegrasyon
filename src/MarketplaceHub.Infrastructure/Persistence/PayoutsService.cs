@@ -170,7 +170,7 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
             .Select(order => new { order.ConnectionId, order.OrderNumber, order.CustomerSnapshotJson })
             .ToListAsync(cancellationToken);
         var sameDay = snapshots
-            .Where(x => OrderSnapshotReader.RowMarks(PlatformCodes.Trendyol, null, x.CustomerSnapshotJson, "{}")?.FastDeliveryType == "SameDayShipping")
+            .Where(x => OrderSnapshotReader.SameDayShipping(x.CustomerSnapshotJson))
             .Select(x => (x.ConnectionId, x.OrderNumber))
             .ToHashSet();
         return new(tariffs,

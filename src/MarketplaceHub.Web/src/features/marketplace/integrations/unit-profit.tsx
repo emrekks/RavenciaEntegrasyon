@@ -40,7 +40,7 @@ export function profitText(profit: number, costs: UnitProfitCosts | null | undef
 // The same in a narrow band card: "100,85 ₺ · %63,03" ("Kâr" / "Zarar" stays in the badge's name and hint).
 export function compactProfitText(profit: number, costs: UnitProfitCosts | null | undefined) {
   const share = onCost(profit, costs)
-  return share === null ? `${money(profit)} ${profit < 0 ? 'Zarar' : 'Kâr'}` : `${money(profit)} · ${percent(share)}`
+  return share === null ? `${money(profit)} ${profit < 0 ? 'Zarar' : 'Kâr'}` : `${money(profit)}, ${percent(share)}`
 }
 
 export type ProfitPrice = { price: number; rate: number | null; commission: number | null; remaining: number | null; costs?: UnitProfitCosts | null }
@@ -59,7 +59,7 @@ export function ProfitBadge({ price, title, tag, aside, missing, label, compact 
   const short = compact && label === undefined
   return <>
     <button type="button" className={`unit-profit-badge${price.remaining < 0 ? ' is-loss' : ''}`} onClick={event => { event.stopPropagation(); setOpen(true) }}
-      title={short ? `${full} · nasıl hesaplandığını görmek için tıklayın` : 'Nasıl hesaplandığını görmek için tıklayın'} aria-label={short ? full : undefined}>
+      title={short ? `${full}, nasıl hesaplandığını görmek için tıklayın` : 'Nasıl hesaplandığını görmek için tıklayın'} aria-label={short ? full : undefined}>
       {label ?? (short ? compactProfitText(price.remaining, price.costs) : full)}<span aria-hidden="true">›</span>
     </button>
     {/* Out of the table cell, so the card's styles do not reach it. */}
