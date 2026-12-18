@@ -81,4 +81,84 @@ public sealed class JobPriorityPolicyTests
     {
         Assert.Equal(expected, JobPriorityPolicy.ForFollowUp(submitPriority));
     }
+
+    // Every job a user waits for runs in the user lane at -3 when he asks for it; any other job asked from the panel keeps the
+    // priority of a requested run (a manual Hepsiburada recovery read is faster than the scheduled one).
+    [Theory]
+    [InlineData(MarketplaceJobTypes.ShipmentAction)]
+    [InlineData(MarketplaceJobTypes.ReturnAction)]
+    [InlineData(MarketplaceJobTypes.ReturnBulkAction)]
+    [InlineData(MarketplaceJobTypes.CommonLabel)]
+    [InlineData(MarketplaceJobTypes.PriceInventorySync)]
+    [InlineData(MarketplaceJobTypes.OrderSync)]
+    [InlineData(MarketplaceJobTypes.ShopifyOrderSync)]
+    [InlineData(MarketplaceJobTypes.HepsiburadaOrderSync)]
+    [InlineData(MarketplaceJobTypes.N11OrderSync)]
+    [InlineData(MarketplaceJobTypes.PazaramaOrderSync)]
+    [InlineData(MarketplaceJobTypes.PttAvmOrderSync)]
+    [InlineData(InvoicingJobTypes.InvoiceSubmit)]
+    [InlineData(InvoicingJobTypes.MarketplaceDelivery)]
+    [InlineData(InvoicingJobTypes.ManualOrderInvoiceDelivery)]
+    public void AJobTheUserWaitsFor_RunsInTheUserLane(string jobType)
+    {
+        Assert.True(JobPriorityPolicy.IsUserAction(jobType));
+        Assert.Equal(JobPriorityPolicy.UserAction, JobPriorityPolicy.ForUser(jobType));
+    }
+
+    [Fact]
+    public void AnyOtherJobAskedFromThePanel_KeepsTheRequestedRunsPriority()
+    {
+        Assert.False(JobPriorityPolicy.IsUserAction(MarketplaceJobTypes.HepsiburadaOrderRecoverySync));
+        Assert.Equal(JobPriorityPolicy.Interactive, JobPriorityPolicy.ForUser(MarketplaceJobTypes.HepsiburadaOrderRecoverySync));
+        Assert.Equal(JobPriorityPolicy.Catalog, JobPriorityPolicy.ForUser(MarketplaceJobTypes.ProductSync));
+    }
+
+    // Each job type's place in the queue (lower runs first).
+    [Theory]
+    [InlineData(MarketplaceJobTypes.ReturnSync, JobPriorityPolicy.Interactive)]
+    [InlineData(MarketplaceJobTypes.ReturnStatusSync, JobPriorityPolicy.Interactive)]
+    [InlineData(MarketplaceJobTypes.ReturnAction, JobPriorityPolicy.Interactive)]
+    [InlineData(MarketplaceJobTypes.ReturnBulkAction, JobPriorityPolicy.Interactive)]
+    [InlineData(MarketplaceJobTypes.OrderReconciliation, JobPriorityPolicy.Reconciliation)]
+    [InlineData(MarketplaceJobTypes.ShopifyOrderReconciliation, JobPriorityPolicy.Reconciliation)]
+    [InlineData(MarketplaceJobTypes.ReturnReconciliation, JobPriorityPolicy.Reconciliation)]
+    [InlineData(MarketplaceJobTypes.StockReconciliation, JobPriorityPolicy.Reconciliation)]
+    [InlineData(MarketplaceJobTypes.ProductArchive, JobPriorityPolicy.Reconciliation)]
+    [InlineData(MarketplaceJobTypes.ProductApprovalReconcile, JobPriorityPolicy.Reconciliation)]
+    [InlineData(MarketplaceJobTypes.TrendyolFinanceSync, JobPriorityPolicy.Reconciliation)]
+    [InlineData(MarketplaceJobTypes.PazaramaFinanceSync, JobPriorityPolicy.Reconciliation)]
+    [InlineData(MarketplaceJobTypes.N11SettlementSync, JobPriorityPolicy.Reconciliation)]
+    [InlineData(MarketplaceJobTypes.HepsiburadaFinanceSync, JobPriorityPolicy.Reconciliation)]
+    [InlineData(MarketplaceJobTypes.ProductSync, JobPriorityPolicy.Catalog)]
+    [InlineData(MarketplaceJobTypes.ShopifyProductSync, JobPriorityPolicy.Catalog)]
+    [InlineData(MarketplaceJobTypes.HepsiburadaProductSync, JobPriorityPolicy.Catalog)]
+    [InlineData(MarketplaceJobTypes.ReferenceSync, JobPriorityPolicy.Catalog)]
+    [InlineData(MarketplaceJobTypes.HepsiburadaReferenceSync, JobPriorityPolicy.Catalog)]
+    [InlineData(MarketplaceJobTypes.N11ReferenceSync, JobPriorityPolicy.Catalog)]
+    [InlineData(MarketplaceJobTypes.PazaramaReferenceSync, JobPriorityPolicy.Catalog)]
+    [InlineData(MarketplaceJobTypes.PttAvmReferenceSync, JobPriorityPolicy.Catalog)]
+    [InlineData(MarketplaceJobTypes.CatalogStructureImport, JobPriorityPolicy.Catalog)]
+    [InlineData(MarketplaceJobTypes.OrderRecoverySync, JobPriorityPolicy.Recovery)]
+    [InlineData(MarketplaceJobTypes.ShopifyOrderRecoverySync, JobPriorityPolicy.Recovery)]
+    [InlineData(MarketplaceJobTypes.ListingVerify, JobPriorityPolicy.Recovery)]
+    [InlineData(MarketplaceJobTypes.ListingLookup, JobPriorityPolicy.Recovery)]
+    public void EachJobTypeHasItsPlaceInTheQueue(string jobType, int expected) =>
+        Assert.Equal(expected, JobPriorityPolicy.For(jobType, userInitiated: false));
+
+    // A price edit's or an increase's dispatch or send that waited PriceSendAging (15 minutes) is leased as another decrease; a
+    // younger one, another job type at the same priority and a decrease or a sale keep their own rank.
+    [Fact]
+    public void APriceSendThatWaitedFifteenMinutes_IsLeasedAsADecrease()
+    {
+        var now = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
+        var price = JobPriorityPolicy.ForStockSend(StockSendTier.PriceOrIncrease);
+        var decrease = JobPriorityPolicy.ForStockSend(StockSendTier.Decrease);
+
+        Assert.Equal(decrease, JobPriorityPolicy.LeaseRank(MarketplaceJobTypes.PriceInventorySync, price, now.AddMinutes(-15), now));
+        Assert.Equal(decrease, JobPriorityPolicy.LeaseRank(MarketplaceJobTypes.StockProjectionDispatch, price, now.AddHours(-2), now));
+        Assert.Equal(price, JobPriorityPolicy.LeaseRank(MarketplaceJobTypes.PriceInventorySync, price, now.AddMinutes(-15).AddSeconds(1), now));
+        Assert.Equal(price, JobPriorityPolicy.LeaseRank(MarketplaceJobTypes.ReturnAction, price, now.AddHours(-2), now));
+        Assert.Equal(JobPriorityPolicy.Realtime, JobPriorityPolicy.LeaseRank(MarketplaceJobTypes.PriceInventorySync, JobPriorityPolicy.Realtime, now.AddHours(-2), now));
+        Assert.Equal(JobPriorityPolicy.UserAction, JobPriorityPolicy.LeaseRank(MarketplaceJobTypes.PriceInventorySync, JobPriorityPolicy.UserAction, now.AddHours(-2), now));
+    }
 }

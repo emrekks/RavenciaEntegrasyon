@@ -1,11 +1,13 @@
-# Mutation testing, Application project: MarketplaceInvoiceLinkPolicy. How to run: README.md in this folder.
+# Mutation testing, Application project: MarketplaceInvoiceLinkPolicy, JobPriorityPolicy and SaleStatusContracts. How to run: README.md in this folder.
 stryker-config:
   project: MarketplaceHub.Application.csproj
   test-projects:
     - ../MarketplaceHub.Application.Tests/MarketplaceHub.Application.Tests.csproj
   mutate:
     - "**/MarketplaceInvoiceLinkPolicy.cs"
-  test-case-filter: "FullyQualifiedName~MarketplaceInvoiceLinkPolicy"
+    - "**/JobPriorityPolicy.cs"
+    - "**/SaleStatusContracts.cs"
+  test-case-filter: "FullyQualifiedName~MarketplaceInvoiceLinkPolicy|FullyQualifiedName~JobPriorityPolicyTests|FullyQualifiedName~SaleStatusContractsTests"
   coverage-analysis: perTest
   reporters: [json, html, progress]
   thresholds: { high: 90, low: 80, break: 0 }
