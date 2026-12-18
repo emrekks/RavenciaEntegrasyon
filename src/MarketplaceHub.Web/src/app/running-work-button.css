@@ -1,0 +1,21 @@
+/* The top bar's Çalışanlar button (right of the bell): still when idle; with background work running, the icon turns slowly
+   and a count shows like the bell's. The popover's head is here, its list is running-work.css (a chunk of its own). */
+@layer features {
+  .rv-topbar-running-trigger.is-running { color: var(--rv-color-primary-text); border-color: color-mix(in srgb, var(--rv-color-primary) 45%, var(--rv-color-border)); }
+  .rv-topbar-running-trigger .ui-icon { transform-origin: 50% 50%; }
+  .rv-topbar-running-count { position: absolute; top: -5px; right: -5px; display: grid; min-width: 19px; height: 19px; place-items: center; padding: 0 4px; color: #fff; background: var(--rv-color-primary-fill);
+    border: 2px solid var(--rv-color-surface); border-radius: 999px; font-size: 10px; font-weight: 850; line-height: 1; }
+  @keyframes rv-running-spin { to { transform: rotate(360deg); } }
+  /* Reduced motion: the icon stays still, the colour and the count say that something runs. */
+  @media (prefers-reduced-motion: no-preference) {
+    .rv-topbar-running-trigger.is-running .ui-icon { animation: rv-running-spin 2.8s linear infinite; }
+  }
+
+  /* Popover head: one line, 52 px, like the bell's. */
+  .rv-running-heading { display: flex; flex: none; align-items: center; min-height: 52px; padding: 0 16px; }
+  .rv-running-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+  .rv-running-title strong { font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .rv-running-title b { display: inline-grid; box-sizing: border-box; min-width: 22px; height: 20px; place-items: center; padding: 0 6px; color: var(--rv-color-primary-text); background: var(--rv-color-primary-soft);
+    border-radius: 10px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .rv-running-popover:focus-visible { outline: 0; }
+}

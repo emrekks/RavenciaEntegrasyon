@@ -190,7 +190,7 @@ describe('DashboardPage', () => {
     expect(cancel.querySelector('strong')?.firstChild?.textContent).toBe('3')
     expect(cancel.querySelector('.rr-op-partial')?.textContent).toBe('1 Kısmi İptal')
     expect(cancel.getAttribute('href')).toBe('/orders?status=CANCELLED&cancelFrom=2026-11-01&cancelTo=2026-11-01')
-    expect(Array.from(cancel.querySelectorAll('.rr-bd-r')).map(row => row.textContent)).toEqual(['Trendyol2 sipariş · 1 kısmi', 'Hepsiburada · Zamanı Bilinmiyor1 sipariş'])
+    expect(Array.from(cancel.querySelectorAll('.rr-bd-r')).map(row => row.textContent)).toEqual(['Trendyol2 sipariş, 1 kısmi', 'Hepsiburada (Zamanı Bilinmiyor)1 sipariş'])
   })
 
   it('shows unread cancellations as unknown, not 0', async () => {
@@ -202,7 +202,7 @@ describe('DashboardPage', () => {
   it('opens the performance panel on today', async () => {
     await render()
     expect(container.querySelector('.rr-seg [aria-checked="true"]')?.textContent).toBe('Bugün')
-    expect(container.querySelector('.rr-pf-h p')?.textContent).toBe('Bugün · Tüm Platformlar')
+    expect(container.querySelector('.rr-pf-h p')?.textContent).toBe('Bugün, Tüm Platformlar')
   })
 
   const pendingCard = () => Array.from(container.querySelectorAll<HTMLAnchorElement>('a.rr-opcard')).find(item => item.querySelector('small')?.textContent === 'Bekleyen Siparişler')!
@@ -211,7 +211,7 @@ describe('DashboardPage', () => {
     await render()
     expect(pendingCard().querySelector('strong')?.textContent).toBe('4Paket | 35 Adet Ürün')
     expect(pendingCard().getAttribute('href')).toBe('/orders?status=PENDING')
-    expect(Array.from(pendingCard().querySelectorAll('.rr-bd-r')).map(row => row.textContent)).toEqual(['Trendyol3 paket · 34 adet', 'Hepsiburada1 paket · 1 adet'])
+    expect(Array.from(pendingCard().querySelectorAll('.rr-bd-r')).map(row => row.textContent)).toEqual(['Trendyol3 paket, 34 adet', 'Hepsiburada1 paket, 1 adet'])
   })
 
   // Owner, 6 Nov 2026: the badge said 13 while the card still said 12 from the worker's snapshot. The card now reads the
@@ -222,7 +222,7 @@ describe('DashboardPage', () => {
     await act(async () => { client.setQueryData(pendingOrdersQuery.queryKey, { new: 13, processing: 0, pending: 13, pendingByConnection: { ty: 13 }, pendingUnitsByConnection: { ty: 17 } }) })
     await settleWhileBusy(client, 1, 30)
     expect(pendingCard().querySelector('strong')?.textContent).toBe('13Paket | 17 Adet Ürün')
-    expect(Array.from(pendingCard().querySelectorAll('.rr-bd-r')).map(row => row.textContent)).toEqual(['Trendyol13 paket · 17 adet'])
+    expect(Array.from(pendingCard().querySelectorAll('.rr-bd-r')).map(row => row.textContent)).toEqual(['Trendyol13 paket, 17 adet'])
   })
 
   it('leaves the units out while they are unknown, never as 0', async () => {

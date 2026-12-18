@@ -199,4 +199,20 @@ public sealed class PayoutTrendyolEstimateTests
         // A cargo invoice whose parcels are Avrupa orders stands in Avrupa.
         Assert.Equal(PayoutBuilder.Europe, PayoutBuilder.Line(skipped with { RegionOverride = PayoutBuilder.Europe }, Today).Region);
     }
+
+    // The summary parses only the snapshots that hold the word (OrderSnapshotReader.SameDayShipping, a perf pre-check of 18 Dec
+    // 2026): whatever a snapshot holds, it marks a same-day package exactly when RowMarks does.
+    [Theory]
+    [InlineData("""{"fastDeliveryType":"SameDayShipping","fastDelivery":true}""")]
+    [InlineData("""{"fastDeliveryType":" SAMEDAYSHIPPING "}""")]
+    [InlineData("""{"fastDeliveryType":"SameDayShipping","fastDelivery":false}""")]
+    [InlineData("""{"fastDeliveryType":"FastDelivery","note":"SameDayShipping"}""")]
+    [InlineData("""{"fastDeliveryType":"TodayDelivery"}""")]
+    [InlineData("""{"customer":"Ay\u015Fe"}""")]
+    [InlineData("""["SameDayShipping"]""")]
+    [InlineData("SameDayShipping {")]
+    [InlineData("{}")]
+    [InlineData("")]
+    public void The_same_day_pre_check_marks_exactly_what_row_marks_marks(string snapshot) =>
+        Assert.Equal(OrderSnapshotReader.RowMarks("TRENDYOL", null, snapshot, "{}")?.FastDeliveryType == "SameDayShipping", OrderSnapshotReader.SameDayShipping(snapshot));
 }

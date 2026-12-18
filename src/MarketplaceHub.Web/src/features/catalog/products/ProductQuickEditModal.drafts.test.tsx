@@ -220,7 +220,7 @@ describe('ProductQuickEditModal drafts', () => {
 
   it('a panel price typed in a cell is a draft too: nothing goes out until Kaydet is confirmed', async () => {
     await render('price')
-    const sale = document.body.querySelector<HTMLInputElement>('input[aria-label="Bej · S satış fiyatı"]')!
+    const sale = document.body.querySelector<HTMLInputElement>('input[aria-label="Bej S satış fiyatı"]')!
     await act(async () => { sale.focus() })
     await type(sale, '460')
     await act(async () => { sale.blur() })
@@ -237,7 +237,7 @@ describe('ProductQuickEditModal drafts', () => {
 
   it('a double click on Kaydet in the dialog saves once', async () => {
     await render('price')
-    const sale = document.body.querySelector<HTMLInputElement>('input[aria-label="Bej · S satış fiyatı"]')!
+    const sale = document.body.querySelector<HTMLInputElement>('input[aria-label="Bej S satış fiyatı"]')!
     await type(sale, '460')
     await click(barButton('Kaydet'))
     const confirm = dialogButton('Kaydet')
@@ -324,9 +324,9 @@ describe('ProductQuickEditModal drafts', () => {
     await applyValue('Satış', '700')
     expect(document.body.textContent).not.toContain('liste fiyatı satış fiyatından küçük olamaz')
     await pickValue('Panel', 'Liste')
-    expect(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej · S liste fiyatı"]')!.value).toContain('800')
+    expect(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej S liste fiyatı"]')!.value).toContain('800')
     await pickValue('Panel', 'Satış')
-    expect(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej · S satış fiyatı"]')!.value).toContain('700')
+    expect(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej S satış fiyatı"]')!.value).toContain('700')
   })
 
   it('closing without a draft closes at once', async () => {
@@ -340,7 +340,7 @@ describe('ProductQuickEditModal drafts', () => {
 describe('ProductQuickEditModal both prices and price adjustments', () => {
   // SKU-1 sells at 450 (list 500), SKU-2 at 470 (list 520): an adjustment keeps their difference.
   const priced: Product = { ...product, variants: product.variants.map(item => item.id === 'v2' ? { ...item, defaultListPrice: 520, defaultSalePrice: 470 } : item) }
-  const box = (sku: string, side: 'satış' | 'liste') => document.body.querySelector<HTMLInputElement>(`input[aria-label="${sku === 'SKU-1' ? 'Bej · S' : 'Bej · XL'} ${side} fiyatı"]`)!
+  const box = (sku: string, side: 'satış' | 'liste') => document.body.querySelector<HTMLInputElement>(`input[aria-label="${sku === 'SKU-1' ? 'Bej S' : 'Bej XL'} ${side} fiyatı"]`)!
   const stepField = (label: string) => document.body.querySelector<HTMLInputElement>(`.rr-qe-applyrow input[aria-label="${label}"]`)!
   const operation = async (label: string) => {
     await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="İşlem"]')!.click() })
@@ -380,13 +380,13 @@ describe('ProductQuickEditModal both prices and price adjustments', () => {
       return { prevented: event.defaultPrevented, focus: document.activeElement?.getAttribute('aria-label') }
     }
     // Down and Enter go to the same box of the next size, Up to the previous one; Left and Right between the two boxes of a row (at the text's edge).
-    expect(await press(box('SKU-1', 'satış'), 'ArrowDown')).toEqual({ prevented: true, focus: 'Bej · XL satış fiyatı' })
-    expect(await press(box('SKU-1', 'liste'), 'Enter')).toEqual({ prevented: true, focus: 'Bej · XL liste fiyatı' })
+    expect(await press(box('SKU-1', 'satış'), 'ArrowDown')).toEqual({ prevented: true, focus: 'Bej XL satış fiyatı' })
+    expect(await press(box('SKU-1', 'liste'), 'Enter')).toEqual({ prevented: true, focus: 'Bej XL liste fiyatı' })
     // The last size of the last colour: Enter is still taken (the window's form is not submitted), the cursor stays.
-    expect(await press(box('SKU-2', 'liste'), 'Enter')).toEqual({ prevented: true, focus: 'Bej · XL liste fiyatı' })
-    expect(await press(box('SKU-2', 'liste'), 'ArrowUp')).toEqual({ prevented: true, focus: 'Bej · S liste fiyatı' })
-    expect(await press(box('SKU-1', 'satış'), 'ArrowRight')).toEqual({ prevented: true, focus: 'Bej · S liste fiyatı' })
-    expect(await press(box('SKU-2', 'liste'), 'ArrowLeft')).toEqual({ prevented: true, focus: 'Bej · XL satış fiyatı' })
+    expect(await press(box('SKU-2', 'liste'), 'Enter')).toEqual({ prevented: true, focus: 'Bej XL liste fiyatı' })
+    expect(await press(box('SKU-2', 'liste'), 'ArrowUp')).toEqual({ prevented: true, focus: 'Bej S liste fiyatı' })
+    expect(await press(box('SKU-1', 'satış'), 'ArrowRight')).toEqual({ prevented: true, focus: 'Bej S liste fiyatı' })
+    expect(await press(box('SKU-2', 'liste'), 'ArrowLeft')).toEqual({ prevented: true, focus: 'Bej XL satış fiyatı' })
     // Step 2's 725 was not applied (a box not in focus shows its money text).
     expect([box('SKU-1', 'satış').value, box('SKU-2', 'liste').value]).toEqual(['450,00', '520,00'])
     expect(bar()?.textContent).toContain('2 değişiklik kaydedilmedi')
@@ -548,7 +548,7 @@ describe('ProductQuickEditModal price conflicts and per-offer following', () => 
   it('after a version conflict sends the edited list price with the sale price another user saved meanwhile', async () => {
     await render('price', trendyol, [ownOffer(1, 450)])
     await pickValue('Trendyol', 'Liste')
-    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej · S liste fiyatı"]')!, '550')
+    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej S liste fiyatı"]')!, '550')
     await click(barButton('Kaydet'))
     await click(dialogButton('Kaydet'))
     expect(calls.map(call => [call.path, call.ifMatch, call.body.listPrice, call.body.salePrice])).toEqual([['/channel-offers/o-v1', '"v1"', 550, 450]])
@@ -562,7 +562,7 @@ describe('ProductQuickEditModal price conflicts and per-offer following', () => 
   it('after a version conflict stops with the validation message when the fresh sale price is above the edited list price', async () => {
     await render('price', trendyol, [ownOffer(1, 450)])
     await pickValue('Trendyol', 'Liste')
-    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej · S liste fiyatı"]')!, '550')
+    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej S liste fiyatı"]')!, '550')
     await click(barButton('Kaydet'))
     await click(dialogButton('Kaydet'))
     await redraw([{ ...ownOffer(2, 600), variants: ownOffer(2, 600).variants.map(item => ({ ...item, platformStatuses: item.platformStatuses!.map(status => ({ ...status, listPrice: 650 })) })) }])
@@ -575,7 +575,7 @@ describe('ProductQuickEditModal price conflicts and per-offer following', () => 
   it('drops a price draft whose sides all equal the stored prices read again, counting and sending nothing', async () => {
     await render('price', trendyol, [ownOffer(1, 450)])
     await pickValue('Trendyol', 'Satış')
-    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej · S satış fiyatı"]')!, '470')
+    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej S satış fiyatı"]')!, '470')
     expect(bar()?.textContent).toContain('1 değişiklik kaydedilmedi')
     // Another user saved the same 470 meanwhile.
     await redraw([ownOffer(2, 470)])
@@ -602,7 +602,7 @@ describe('ProductQuickEditModal price conflicts and per-offer following', () => 
       }
     ])
     await pickValue('Panel', 'Satış')
-    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej · S satış fiyatı"]')!, '480')
+    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej S satış fiyatı"]')!, '480')
     await click(barButton('Kaydet'))
     await click(dialogButton('Kaydet'))
     expect(calls.slice(1).map(call => [call.path, call.method])).toEqual([['/variants/v1/default-prices', 'PATCH']])
@@ -633,7 +633,7 @@ describe('ProductQuickEditModal price conflicts and per-offer following', () => 
     }
     await render('price', trendyol, [mixed])
     await pickValue('Panel', 'Satış')
-    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej · XL satış fiyatı"]')!, '480')
+    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej XL satış fiyatı"]')!, '480')
     await click(barButton('Kaydet'))
     await click(dialogButton('Kaydet'))
     expect(calls.map(call => [call.path, call.method, call.ifMatch, call.body.listPrice, call.body.salePrice, call.body.followsPanelPrice])).toEqual([
@@ -714,7 +714,7 @@ describe('ProductQuickEditModal save and leave dialogs', () => {
     await act(async () => root.unmount())
     results.length = 0
     await render('price', [], [pricedOne])
-    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej · S satış fiyatı"]')!, '460')
+    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej S satış fiyatı"]')!, '460')
     await click(barButton('Kaydet'))
     expect(dialog()!.querySelector('h2')!.textContent).toBe('Fiyat Kaydedilsin mi?')
     await click(dialogButton('Kaydet'))
@@ -725,7 +725,7 @@ describe('ProductQuickEditModal save and leave dialogs', () => {
     await pickValue('Stok')
     await type(stockBox('SKU-1'), '9')
     await pickValue('Panel', 'Satış')
-    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej · S satış fiyatı"]')!, '460')
+    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej S satış fiyatı"]')!, '460')
     await click(barButton('Kaydet'))
     expect(dialog()!.querySelector('h2')!.textContent).toBe('Değişiklikler Kaydedilsin mi?')
     await click(dialogButton('Kaydet'))
@@ -734,7 +734,7 @@ describe('ProductQuickEditModal save and leave dialogs', () => {
 
   it('a price jump is named in the dialog in the warning tone', async () => {
     await render('price', [], [pricedOne])
-    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej · S satış fiyatı"]')!, '100')
+    await type(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej S satış fiyatı"]')!, '100')
     await click(barButton('Kaydet'))
     const warn = dialog()!.querySelectorAll('.rv-draftbar-warn')
     expect(warn).toHaveLength(1)

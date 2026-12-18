@@ -89,9 +89,9 @@ export function matrixJobsLink(platformCode: string) {
  * as seen in İşlem Takibi do not count (the server leaves them out). */
 export function matrixCellTitle(label: string, cell: CellView) {
   const late = cell.state === 'warn'
-    ? `\nSon Başarılı: ${cell.lastSuccessAt ? minuteText(cell.lastSuccessAt) : 'Yok'} · ${cell.nextAttemptAt ? `Sıradaki Deneme: ${minuteText(cell.nextAttemptAt)}` : 'Beklenen aralıktan uzun süredir çalışmadı'}`
+    ? `\nSon Başarılı: ${cell.lastSuccessAt ? minuteText(cell.lastSuccessAt) : 'Yok'}\n${cell.nextAttemptAt ? `Sıradaki Deneme: ${minuteText(cell.nextAttemptAt)}` : 'Beklenen aralıktan uzun süredir çalışmadı'}`
     : ''
-  return `${label} · ${CELL_STATE[cell.state]}${late}`
+  return `${label}: ${CELL_STATE[cell.state]}${late}`
 }
 const minuteText = (value: string) => formatIstanbul(value, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
@@ -265,10 +265,10 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
     <div className="rr-mx-foot">
       <span>Son 24 saatte <b className="rr-num">
           {loadingValue(metrics?.recentJobCount)}
-        </b> istek · Açıkta kalan: <Link className="rr-mx-foot-link"
+        </b> istek, Açıkta kalan: <Link className="rr-mx-foot-link"
           to="/jobs?statu=DEAD&aralik=tum"
           title="Deneme hakkı dolan, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır">
-          <b className="rr-num">{loadingValue(metrics?.deadJobCount)}</b> tamamlanamayan</Link> · <Link className="rr-mx-foot-link"
+          <b className="rr-num">{loadingValue(metrics?.deadJobCount)}</b> tamamlanamayan</Link>, <Link className="rr-mx-foot-link"
           to="/jobs?statu=MANUAL_REVIEW&aralik=tum"
           title="Kararınızı bekleyen, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır">
           <b className="rr-num">{loadingValue(metrics?.manualReviewJobCount)}</b> karar bekleyen iş</Link>
@@ -305,7 +305,7 @@ function NightlyCheckFoot() {
   })
   const line = nightlyCheckLine(summary.data)
   if (!line) return null
-  return <> · Gece kontrolü: <Link className="rr-mx-foot-link"
+  return <>, Gece kontrolü: <Link className="rr-mx-foot-link"
       to={
       line.open > 0 ? '/jobs?sekme=sorunlar' : '/integrations'
     }
@@ -313,7 +313,7 @@ function NightlyCheckFoot() {
       line.title
     }>
       {line.open > 0 ? <><b className="rr-num">{line.open.toLocaleString('tr-TR')}</b> kapanmayan fark</> : 'kapanmayan fark yok'}
-      {line.notProven > 0 ? <> · <b className="rr-num">{line.notProven.toLocaleString('tr-TR')}</b> kanıtlanamadı</> : null}
+      {line.notProven > 0 ? <>, <b className="rr-num">{line.notProven.toLocaleString('tr-TR')}</b> kanıtlanamadı</> : null}
     </Link>
   </>
 }

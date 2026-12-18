@@ -30,4 +30,3 @@ file800|src/MarketplaceHub.Infrastructure/Persistence/ReportsService.cs|1034
 file800|src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|1253
 file800|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|1400
 method200|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|TryLeaseAsync|343
-method200|src/MarketplaceHub.Infrastructure/Persistence/ManualOrderInvoiceDelivery.cs|DeliverManualOrderInvoiceDocument|255

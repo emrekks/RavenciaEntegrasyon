@@ -17,8 +17,8 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
     {
         await RefuseManuallyUploadedInvoice(run, cancellationToken);
         var beforeDelivery = await ReadMarketplaceBeforeDelivery(run, cancellationToken);
-        if (await JudgeMarketplaceBeforeDelivery(run, beforeDelivery, cancellationToken) is { } judged) return judged;
-        if (await CheckLinkToSend(run, cancellationToken) is { } unsent) return unsent;
+        if (await JudgeMarketplaceBeforeDelivery(run, beforeDelivery, cancellationToken) is { Stops: true } judged) return judged.Answer;
+        if (await CheckLinkToSend(run, cancellationToken) is { Stops: true } unsent) return unsent.Answer;
         await BuildDeliveryPayload(run, cancellationToken);
         await AdoptDeliveryIdentity(run, cancellationToken);
         await CheckDeliveryEnvironments(run, cancellationToken);
@@ -85,7 +85,7 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
     }
 
     // What the read says: an invoice shown (this one: confirmed; another one or no clear status: review) or an explicit "not invoiced", which lets the delivery go on.
-    private async Task<bool?> JudgeMarketplaceBeforeDelivery(PackageDelivery run, AdapterResult<InvoiceDeliveryStatus> beforeDelivery, CancellationToken cancellationToken)
+    private async Task<StageOutcome<bool>> JudgeMarketplaceBeforeDelivery(PackageDelivery run, AdapterResult<InvoiceDeliveryStatus> beforeDelivery, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
         var invoice = run.Invoice;
@@ -167,7 +167,7 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
                     AppendDeliveryHistory(state, "CONFIRMED", latestMarketplaceInvoice.ExternalReference, null, observedAt);
                     await confirmation.SetInvoiceDeliveryOutcome(tenantId, invoice, cancellationToken, observedAt);
                     await db.SaveChangesAsync(cancellationToken);
-                    return true;
+                    return StageOutcome.Stop(true);
                 }
 
                 var presentButDifferent = package.MarketplaceInvoiceStatus is MarketplaceInvoiceStatus.Invoiced or MarketplaceInvoiceStatus.Received;
@@ -193,11 +193,11 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
             }
         }
         run.State = state;
-        return null;
+        return StageOutcome.Continue();
     }
 
     // The saved package read, E-Faturam's URL missing or unusable (nothing is sent, the panel link is not put in its place) and the https link itself.
-    private async Task<bool?> CheckLinkToSend(PackageDelivery run, CancellationToken cancellationToken)
+    private async Task<StageOutcome<bool>> CheckLinkToSend(PackageDelivery run, CancellationToken cancellationToken)
     {
         var invoice = run.Invoice;
         var platformCode = run.PlatformCode;
@@ -216,9 +216,9 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
             await db.SaveChangesAsync(cancellationToken);
             throw new JobProcessingException(JobExecutionResult.Blocked(rejection.Code, rejection.Message));
         }
-        if (string.IsNullOrWhiteSpace(permanentUrl) || !Uri.TryCreate(permanentUrl, UriKind.Absolute, out var link) || link.Scheme != Uri.UriSchemeHttps) return false;
+        if (string.IsNullOrWhiteSpace(permanentUrl) || !Uri.TryCreate(permanentUrl, UriKind.Absolute, out var link) || link.Scheme != Uri.UriSchemeHttps) return StageOutcome.Stop(false);
         run.Link = link;
-        return null;
+        return StageOutcome.Continue();
     }
 
     // The body the marketplace gets: the package, the link, the invoice's number and date and what each marketplace attaches the link to.
