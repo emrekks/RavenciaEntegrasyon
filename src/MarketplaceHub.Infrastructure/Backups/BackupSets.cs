@@ -55,6 +55,10 @@ public interface IBackupSetSource
 
     // The host-made parts (<backup root>/offsite-extra), or null.
     string? ExtraRoot => null;
+
+    // When the newest set marked verified started (its name), without reading its files; null when unknown. The nightly
+    // copy waits for tonight's set with it (OffsiteBackupRules.AwaitsTonightsSet).
+    DateTimeOffset? NewestVerifiedSetTime() => null;
 }
 
 // The worker mounts the backup volume read-only (deploy/compose/compose.yaml, OffsiteBackup:BackupRoot). backup.sh
@@ -72,6 +76,21 @@ public sealed class BackupSetDirectory(string root) : IBackupSetSource
     public string? MediaStoreRoot => Path.Combine(Root, "media-archive");
 
     public string? ExtraRoot => Path.Combine(Root, ExtraFolder);
+
+    public DateTimeOffset? NewestVerifiedSetTime()
+    {
+        try
+        {
+            if (!Directory.Exists(Root)) return null;
+            foreach (var name in Directory.EnumerateDirectories(Root).Select(Path.GetFileName).OfType<string>().OrderDescending(StringComparer.Ordinal))
+                if (OffsiteBackupRules.TryParseSetTime(name, out var time) && File.Exists(Path.Combine(Root, name, VerifiedMarker))) return time;
+            return DateTimeOffset.MinValue;
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
 
     public async Task<(VerifiedBackupSet? Set, IReadOnlyList<string> Notes)> OpenNewestVerifiedAsync(CancellationToken cancellationToken)
     {
@@ -156,7 +175,8 @@ public sealed class BackupSetDirectory(string root) : IBackupSetSource
     // Only files named *.age that start with the age header are taken: a plain file is never sent, whatever its name.
     // A part that is incomplete, unreadable or does not match its checksums is left out; the set itself still goes.
     // The 15-minute WAL deltas (wal-delta, wal-archive.sh delta) never ride in a set: they grow all day and go to Drive on
-    // their own (OffsiteWalDeltaCopier); the twice-daily WAL archive (wal) and the escrow still do.
+    // their own (OffsiteWalDeltaCopier); the WAL archive (wal, published twice a day; the nightly copy
+    // takes the newest) and the escrow still do.
     public const string ExtraFolder = "offsite-extra";
     private static readonly byte[] AgeHeader = "age-encryption.org/v1\n"u8.ToArray();
 

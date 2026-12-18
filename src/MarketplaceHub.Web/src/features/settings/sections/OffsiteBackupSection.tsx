@@ -15,7 +15,7 @@ import { formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, Sett
 import { notPersonalField } from '../../../shared/not-personal-field'
 
 // Sistem Ayarları › Google Drive Yedeği (offsite-backup.ts, OffsiteBackupEndpoints): the worker sends the newest verified
-// backup set, encrypted to the owner's age PUBLIC key, to the owner's Google Drive twice a day. The owner's own Google OAuth
+// backup set, encrypted to the owner's age PUBLIC key, to the owner's Google Drive once a night. The owner's own Google OAuth
 // client connects it ("Google ile Bağlan"); the client secret and the Google token are write-only (never shown again).
 // Saving, connecting and disconnecting take the password again (and the authenticator code when it is on). The key pair is
 // made in the browser and a copy is opened in the browser (offsite-backup-crypto.ts): no extra program is needed.
@@ -237,7 +237,7 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
 
   return <>
     {notice && <SettingsNotice {...notice} />}
-    <SettingsPaneHead section="offsite" description="Sunucudaki doğrulanmış yedek, şifreleme anahtarınızla şifrelenip günde iki kez (12:30 ve 00:30) Google Drive’ınıza gönderilir. Özel anahtar sunucuya hiç girmez; yedeği yalnız siz açabilirsiniz." />
+    <SettingsPaneHead section="offsite" description="Sunucudaki doğrulanmış yedek, şifreleme anahtarınızla şifrelenip her gece 00:00’da bir kez Google Drive’ınıza gönderilir. Özel anahtar sunucuya hiç girmez; yedeği yalnız siz açabilirsiniz." />
     <div className="ss-body">
       {query.isPending ? <LoadingState>Yedek ayarları yükleniyor…</LoadingState> : forbidden ? <div className="ss-callout" role="alert"><SettingsIcon name="lock" /><span>Google Drive yedeğini yalnız hesap sahibi ve yöneticiler görür ve değiştirir.</span></div> : query.isError || !saved || !draft || !state ? <div className="ss-callout is-danger" role="alert"><SettingsIcon name="alert" /><span>Yedek ayarları alınamadı.</span></div> : <>
         {setupDone ? <>
