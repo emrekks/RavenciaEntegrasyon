@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
@@ -60,15 +59,11 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
             // stored with the release, and the next run would read a request that never left as one whose outcome is unknown. One
             // that did leave was stored before.
             db.ChangeTracker.Clear();
-            // What the release can throw is the store's: Npgsql's (DbException), EF's (DbUpdateException; InvalidOperationException for a
-            // closed or disposed context, the retry limit or a row read twice), a timeout, and a stored lease hash that is not hex
-            // (FormatException). The lease expires and the worker takes the job then.
+            // Kept broad on purpose: whatever the release throws, the step is noted under its own job type and RunAsync still learns that
+            // it was stopped (a narrower catch would hand an unexpected fault to RunAsync's net, which knows only the step before). The
+            // lease expires and the worker takes the job then.
             try { await leases.ReleaseAsync(leased.Id, leased.LeaseToken, CancellationToken.None); }
-            catch (DbException exception) { Note(exception, invoiceId, leased.JobType); }
-            catch (DbUpdateException exception) { Note(exception, invoiceId, leased.JobType); }
-            catch (InvalidOperationException exception) { Note(exception, invoiceId, leased.JobType); }
-            catch (TimeoutException exception) { Note(exception, invoiceId, leased.JobType); }
-            catch (FormatException exception) { Note(exception, invoiceId, leased.JobType); }
+            catch (Exception exception) { Note(exception, invoiceId, leased.JobType); }
             return null;
         }
         // A request that left has its STARTED attempt stored, so the next run reads the invoice by its UUID and never sends it again.
