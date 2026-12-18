@@ -5,7 +5,6 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <div>
 <p class="eyebrow">Analiz</p>
 <h1>Raporlar</h1>
-<p class="reports-lead">Satış, iade, iptal, kargo ve kârlılık; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p>
 </div>    </div>
 <div class="reports-filters" role="search" aria-label="Rapor filtreleri">
 <div class="reports-field reports-period-field" role="group" aria-label="Dönem">
@@ -1570,7 +1569,6 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 <div>
 <p class="eyebrow">Analiz</p>
 <h1>Raporlar</h1>
-<p class="reports-lead">Satış, iade, iptal, kargo ve kârlılık; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p>
 </div>    </div>
 <div class="reports-filters" role="search" aria-label="Rapor filtreleri">
 <div class="reports-field reports-period-field" role="group" aria-label="Dönem">
@@ -2193,7 +2191,6 @@ exports[`Raporlar figures > renders every figure of /reports?view=geo as before 
 <div>
 <p class="eyebrow">Analiz</p>
 <h1>Raporlar</h1>
-<p class="reports-lead">Satış, iade, iptal, kargo ve kârlılık; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p>
 </div>    </div>
 <div class="reports-filters" role="search" aria-label="Rapor filtreleri">
 <div class="reports-field reports-period-field" role="group" aria-label="Dönem">
@@ -2947,7 +2944,6 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cancel
 <div>
 <p class="eyebrow">Analiz</p>
 <h1>Raporlar</h1>
-<p class="reports-lead">Satış, iade, iptal, kargo ve kârlılık; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p>
 </div>    </div>
 <div class="reports-filters" role="search" aria-label="Rapor filtreleri">
 <div class="reports-field reports-period-field" role="group" aria-label="Dönem">
@@ -3478,7 +3474,6 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cargo 
 <div>
 <p class="eyebrow">Analiz</p>
 <h1>Raporlar</h1>
-<p class="reports-lead">Satış, iade, iptal, kargo ve kârlılık; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p>
 </div>    </div>
 <div class="reports-filters" role="search" aria-label="Rapor filtreleri">
 <div class="reports-field reports-period-field" role="group" aria-label="Dönem">
@@ -4015,7 +4010,6 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=invoic
 <div>
 <p class="eyebrow">Analiz</p>
 <h1>Raporlar</h1>
-<p class="reports-lead">Satış, iade, iptal, kargo ve kârlılık; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p>
 </div>    </div>
 <div class="reports-filters" role="search" aria-label="Rapor filtreleri">
 <div class="reports-field reports-period-field" role="group" aria-label="Dönem">
@@ -4456,7 +4450,6 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=return
 <div>
 <p class="eyebrow">Analiz</p>
 <h1>Raporlar</h1>
-<p class="reports-lead">Satış, iade, iptal, kargo ve kârlılık; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p>
 </div>    </div>
 <div class="reports-filters" role="search" aria-label="Rapor filtreleri">
 <div class="reports-field reports-period-field" role="group" aria-label="Dönem">
@@ -5078,7 +5071,6 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 <div>
 <p class="eyebrow">Analiz</p>
 <h1>Raporlar</h1>
-<p class="reports-lead">Satış, iade, iptal, kargo ve kârlılık; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p>
 </div>    </div>
 <div class="reports-filters" role="search" aria-label="Rapor filtreleri">
 <div class="reports-field reports-period-field" role="group" aria-label="Dönem">
@@ -5798,7 +5790,6 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 <div>
 <p class="eyebrow">Analiz</p>
 <h1>Raporlar</h1>
-<p class="reports-lead">Satış, iade, iptal, kargo ve kârlılık; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p>
 </div>    </div>
 <div class="reports-filters" role="search" aria-label="Rapor filtreleri">
 <div class="reports-field reports-period-field" role="group" aria-label="Dönem">
@@ -6674,7 +6665,6 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <div>
 <p class="eyebrow">Analiz</p>
 <h1>Raporlar</h1>
-<p class="reports-lead">Satış, iade, iptal, kargo ve kârlılık; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p>
 </div>    </div>
 <div class="reports-filters" role="search" aria-label="Rapor filtreleri">
 <div class="reports-field reports-period-field" role="group" aria-label="Dönem">
@@ -7794,7 +7784,6 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <div>
 <p class="eyebrow">Analiz</p>
 <h1>Raporlar</h1>
-<p class="reports-lead">Satış, iade, iptal, kargo ve kârlılık; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p>
 </div>    </div>
 <div class="reports-filters" role="search" aria-label="Rapor filtreleri">
 <div class="reports-field reports-period-field" role="group" aria-label="Dönem">
@@ -8744,7 +8733,6 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 <div>
 <p class="eyebrow">Analiz</p>
 <h1>Raporlar</h1>
-<p class="reports-lead">Satış, iade, iptal, kargo ve kârlılık; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p>
 </div>    </div>
 <div class="reports-filters" role="search" aria-label="Rapor filtreleri">
 <div class="reports-field reports-period-field" role="group" aria-label="Dönem">
@@ -9813,7 +9801,6 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <div>
 <p class="eyebrow">Analiz</p>
 <h1>Raporlar</h1>
-<p class="reports-lead">Satış, iade, iptal, kargo ve kârlılık; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p>
 </div>    </div>
 <div class="reports-filters" role="search" aria-label="Rapor filtreleri">
 <div class="reports-field reports-period-field" role="group" aria-label="Dönem">

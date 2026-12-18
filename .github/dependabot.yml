@@ -1,5 +1,6 @@
 # Weekly update proposals. Every PR runs Validate; nothing is merged or deployed
-# automatically. Minor/patch updates are grouped per ecosystem to keep the PR count low.
+# automatically. Minor/patch updates are grouped per ecosystem to keep the PR count low; a major version that cannot
+# land yet is ignored here (with the reason) instead of sitting open, so the list only holds PRs that can be acted on.
 version: 2
 updates:
   # Actions are pinned by commit SHA in .github/workflows; Dependabot bumps the SHA and the version comment.
@@ -14,6 +15,14 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Istanbul }
+    open-pull-requests-limit: 3
+    ignore:
+      # The .NET 11 move is one planned change (global.json, target framework, lock files, the System.Text.Json 11
+      # advisory), not an image bump: an 11 image alone cannot restore the 10.0.302 SDK pin.
+      - dependency-name: dotnet/sdk
+        update-types: [version-update:semver-major]
+      - dependency-name: dotnet/aspnet
+        update-types: [version-update:semver-major]
     groups:
       dotnet-images:
         patterns: ["*"]
@@ -23,6 +32,7 @@ updates:
   - package-ecosystem: docker
     directory: /deploy/caddy
     schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Istanbul }
+    open-pull-requests-limit: 3
     groups:
       edge-images:
         patterns: ["*"]
@@ -33,6 +43,7 @@ updates:
   - package-ecosystem: docker-compose
     directory: /deploy/compose
     schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Istanbul }
+    open-pull-requests-limit: 2
     ignore:
       # A PostgreSQL major upgrade needs a dump/restore plan, not a PR.
       - dependency-name: postgres
@@ -43,8 +54,20 @@ updates:
     schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Istanbul }
     open-pull-requests-limit: 5
     ignore:
-      # typescript-eslint does not run on TypeScript 7 yet (lint stops with "does not support TS 7.0").
+      # typescript-eslint does not run on TypeScript 7 yet (its peer range is still <6.1.0 at 8.76.0).
       - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      # ESLint 10: typescript-eslint, eslint-plugin-jsx-a11y and eslint-plugin-react-hooks must declare it first
+      # (npm ci stops with ERESOLVE today). @eslint/js moves together with eslint.
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
+      - dependency-name: "@eslint/js"
+        update-types: [version-update:semver-major]
+      # The SignalR client follows the server's .NET major; the server stays on .NET 10.
+      - dependency-name: "@microsoft/signalr"
+        update-types: [version-update:semver-major]
+      # jsdom 31 drops css-tree (tests/visual/cascade-selector.mjs imports it) and breaks 42 component tests.
+      - dependency-name: jsdom
         update-types: [version-update:semver-major]
     groups:
       web-minor-patch:
@@ -56,6 +79,19 @@ updates:
     directory: /
     schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Istanbul }
     open-pull-requests-limit: 5
+    ignore:
+      # Packages that move with the .NET major stay on 10 until the planned .NET 11 move. Serilog.AspNetCore 11 also
+      # pulls System.Text.Json 11.0.0 (NU1903 high-severity advisory), which Validate treats as an error.
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: [version-update:semver-major]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: [version-update:semver-major]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: [version-update:semver-major]
+      - dependency-name: Npgsql.EntityFrameworkCore.PostgreSQL
+        update-types: [version-update:semver-major]
+      - dependency-name: Serilog.AspNetCore
+        update-types: [version-update:semver-major]
     groups:
       nuget-minor-patch:
         patterns: ["*"]

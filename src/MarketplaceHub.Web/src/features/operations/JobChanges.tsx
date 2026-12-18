@@ -133,7 +133,6 @@ export function JobChanges({ jobId, jobType, onOpenJob }: { jobId: string; jobTy
         }
       </ul>
       {outcome && <p className="jc-note" role="status">{outcome}</p>}
-      {productImport && <p className="jc-hint">Liste, bu çekimin çalıştığı süre içinde aynı mağazadan panele işlenen stok ve mağaza fiyatı değişikliklerinden oluşur (Ürün Hareketleri).</p>}
       {spawned.length > 0 && <nav className="jc-spawned" aria-label="Doğan gönderim işleri">
         <small>Doğan Gönderim İşleri</small>
         {spawned.map(job => <button key={job.id} type="button" className="jc-spawned-link" onClick={() => onOpenJob?.(job.id)} disabled={!onOpenJob}>

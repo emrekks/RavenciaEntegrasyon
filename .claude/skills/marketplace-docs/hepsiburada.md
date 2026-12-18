@@ -141,14 +141,16 @@ Turkey time (`HepsiburadaJsonMapper.QueryTime`). Migration `20261019140000_Corre
   calls go on. A refused sign-in or access (401/403), a quota (429) or the panel's own circuit stops them: the listings not
   asked yet are "not sent" (`SaleStatusAnswers.NotSentCode`), never unclear; the job asks them again as a unit of their own
   (`SaleStatusJobService.SplitUnsentAsync`), and "Manuel Yeniden Dene" sends a refused unit again under a new effect record
-  (`SaleStatusUnit.Attempt`); a partly refused unit hands its refused listings to a unit of their own on that retry. Two unclear
+  (`SaleStatusUnit.Attempt`); a partly refused unit hands its refused listings to a unit of their own on that retry, with
+  the offers this request moved for them (`SaleStatusOffers.SplitOffAsync`; the unit left behind reads by a code it still holds). Two unclear
   answers in a row stop the calls the same way. The split-off listings are never asked in the same turn: the job waits the
   quota's Retry-After (carried on the not-sent line), 2 min after unclear answers, else 30 s. Error bodies: code and message
   fields (an "errors" list too) or a short text, with links, e-mail addresses, phone numbers and token-like strings masked.
 - An opening whose owed stock already went and whose own call then fails at call level (401/403, 429, circuit) keeps its
   brought-back offers and says "listing stok gönderimiyle açılmış olabilir, stok gönderimi sürüyor" (job and issue): the stock
   send may have opened it. A refused opening is read after the usual 30 s; the final undo of an opening the list still shows
-  closed touches only the asked listings (a refused one read open keeps its sends).
+  closed touches only the asked listings (a refused one read open keeps its sends). An opening given up after the four-hour stock
+  wait while its stock send is still queued or running keeps its brought-back offers too, and says so.
 - A price and stock send opens a closed listing by itself (`SaleStatusPlatform.StockSendOpens`): a refused opening keeps its
   brought-back offers until the list is read, and pauses them again only when it reads the listing closed (BY_SELLER);
   read on sale, the sends go on and the owner is told. A closing the list still shows on sale after the read rounds keeps

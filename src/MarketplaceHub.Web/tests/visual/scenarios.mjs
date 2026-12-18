@@ -99,6 +99,9 @@ export const scenarios = [
       await openProductSelectionGroup(page, 'Pazaryeri')
       await page.getByRole('menuitem', { name: /Stok ve Fiyatı Yeniden Gönder/ }).click()
       await page.locator('.srs-modal .srs-markets').waitFor()
+      // From 1024 px up every marketplace tab is whole on one line: the bar never scrolls.
+      const overflow = await page.locator('.srs-modal .srs-tablist').evaluate(el => el.scrollWidth - el.clientWidth)
+      if ((page.viewportSize()?.width ?? 0) >= 1024 && overflow > 0) throw new Error(`The marketplace tabs overflow by ${overflow} px`)
       // The window always opens on Stok; Fiyat or Stok ve Fiyat is chosen in it.
       if (mode !== 'stock') {
         await page.getByRole('radio', { name: mode === 'price' ? 'Fiyat' : 'Stok ve Fiyat', exact: true }).click()

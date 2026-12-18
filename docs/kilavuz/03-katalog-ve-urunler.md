@@ -281,7 +281,7 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   hiçbir gönderim onu açamaz); açarken bekleyen fiyat ve stok önce arşivdeki barkoda gider, ürün ancak Trendyol onu alınca arşivden
   çıkar. Gönderim başarısız olursa ya da Trendyol açmayı reddederse ürün arşivde kalır, fiyat-stok yine durur ve iş nedenini yazar.
   İkisinde de kapatma isteği gitmeden önce fiyat-stok durur: reddedilirse geri açılır, sonuç belirsizse ürün listesi onu satışta gösterene
-  kadar durmaya devam eder (`SaleStatusJobService.cs` › `UndoOffersAsync`). Hepsiburada Trendyol gibidir: fiyat-stok gönderimi kapalı
+  kadar durmaya devam eder (`SaleStatusOffers.cs` › `UndoAsync`). Hepsiburada Trendyol gibidir: fiyat-stok gönderimi kapalı
   listingi kendiliğinden açtığı için kapalıyken durur; Hepsiburada stoğu ya da fiyatı 0 olan listingi açmadığı için açarken bekleyen fiyat
   ve stok önce gider, listing sonra açılır. Önce giden stok listingi kendiliğinden açabildiği için Hepsiburada açmayı reddederse
   fiyat-stok ancak ürün listesi listingi kapalı okursa yeniden durur; satışta okursa gönderim sürer ve iş bunu yazar. Hepsiburada'nın
