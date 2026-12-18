@@ -176,19 +176,21 @@ public static class N11ReturnMapper
             .Select(x => x!.Value)
             .ToList();
         var requested = Date(N11HttpClient.Child(element, "requestDate"));
+        var trackingNumber = N11HttpClient.Child(element, "trackingNumber");
+        var status = ClaimStatus(rawStatus, trackingNumber);
         var raw = JsonSerializer.Serialize(element.Elements().GroupBy(x => x.Name.LocalName).ToDictionary(x => x.Key, x => x.First().Value.Trim()));
         return new RemoteReturnClaim(
             claimId,
             orderNumber,
-            CanonicalStatus(rawStatus),
+            status,
             N11HttpClient.Child(element, "returnReasonType"),
             N11HttpClient.Child(element, "returnReasonDescription"),
             null,
             dates.Count > 0 ? dates.Max() : null,
-            [new RemoteReturnLine(claimId, "", quantity, RawStatus: CanonicalStatus(rawStatus), ProductCode: N11HttpClient.Child(element, "productId"))],
+            [new RemoteReturnLine(claimId, "", quantity, RawStatus: status, ProductCode: N11HttpClient.Child(element, "productId"))],
             raw,
             N11HttpClient.Child(element, "shipmentCompany"),
-            N11HttpClient.Child(element, "trackingNumber"),
+            trackingNumber,
             null,
             requested,
             // n11 dates the decision itself (approvedDate/deniedDate), often as a plain Turkey day.
@@ -202,11 +204,19 @@ public static class N11ReturnMapper
     }
 
     // n11 claim states (iade-talepleri-servisi's full list), named as the shared return status canonicalizer understands them.
-    // REQUESTED is "İade Talebi Geldi", the claim waiting for the seller's Onayla/Ret/Erteleme in n11's "Onay Bekleyenler":
-    // it waits for the seller like PENDING/PENDED (before 9 Dec 2026 it read as Created, so such claims sat under "Talep
-    // Oluşturuldu" without actions). APPROVAL_WAITING is a filter n11 never answers with; it is mapped all the same.
+    // REQUESTED is "İade Talebi Geldi". With the buyer's return shipment it waits for the seller's Onayla/Ret/Erteleme in
+    // n11's "Onay Bekleyenler", like PENDING/PENDED (owner, 9 Dec 2026, order 291859426420, which carried a trackingNumber).
+    // Without one (no return trackingNumber yet) it is only a request: n11's panel shows it as "Talep Oluşturuldu" (owner,
+    // 18 Dec 2026, claim 28671165 of order 225433966425, no shipment), so it reads as Created and moves to "Aksiyon
+    // Bekleyen" once n11 reports the shipment. The docs name no field for this; the tracking number is the only difference
+    // the claims carried. APPROVAL_WAITING is a filter n11 never answers with; it is mapped all the same.
     // Any other word stays unknown; one the shared canonicalizer would read as a known word is marked as n11's, so an
     // undocumented n11 state never passes for another marketplace's word.
+    public static string ClaimStatus(string n11Status, string? trackingNumber) =>
+        string.Equals(n11Status.Trim(), "REQUESTED", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(trackingNumber)
+            ? "Created"
+            : CanonicalStatus(n11Status);
+
     public static string CanonicalStatus(string n11Status) => n11Status.Trim().ToUpperInvariant() switch
     {
         "REQUESTED" or "APPROVAL_WAITING" or "PENDING" or "PENDED" => "WaitingInAction",

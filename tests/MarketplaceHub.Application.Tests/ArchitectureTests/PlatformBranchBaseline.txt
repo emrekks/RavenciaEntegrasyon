@@ -96,7 +96,8 @@ src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.cs
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductJobService.ProductCreate.cs|37
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductJobService.ProductUpdate.cs|8
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ReferenceSyncService.References.cs|1
-src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ReturnIngestionService.ReturnIngestion.cs|2
+# why (19 Dec 2026): IsN11RequestBeforeShipment moves an n11 claim stored as waiting before the REQUESTED-without-shipment fix back to Talep Oluşturuldu; Trendyol also speaks Created/WaitingInAction, so the step is held to n11.
+src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ReturnIngestionService.ReturnIngestion.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ReturnReadService.ReturnLifecycle.cs|7
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ReturnReadService.ReturnSync.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/WebhookIngestService.WebhookIngest.cs|2
