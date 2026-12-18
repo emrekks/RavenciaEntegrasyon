@@ -79,7 +79,7 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
                 {
                     await db.CommissionTariffs.Where(x => x.TenantId == tenantId && x.Id == existingId)
                         .ExecuteUpdateAsync(set => set.SetProperty(x => x.PeriodStart, periodStart).SetProperty(x => x.PeriodEnd, periodEnd), cancellationToken);
-                    moved.Add($"{CommissionTariffValidity.Text(existing.PeriodStart, existing.PeriodEnd)} → {CommissionTariffValidity.Text(periodStart, periodEnd)}");
+                    moved.Add($"{CommissionTariffValidity.MomentText(existing.PeriodStart, existing.PeriodEnd)} → {CommissionTariffValidity.MomentText(periodStart, periodEnd)}");
                 }
                 backfilled += await FillFactsAsync(tenantId, existingId, period.Rows, cancellationToken);
                 // The period's name ("3 Gün") for a tariff stored before it was read.
@@ -189,8 +189,8 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
     }
 
     // The days a tariff is valid for, picked by the seller: the period alone (it may not overlap the file's other
-    // periods), or with wholeFile the outer bounds of every period of its file. The file's own period text is kept (the
-    // Excel of the picks matches the file's rows by it).
+    // periods), or with wholeFile the outer bounds of every period of its file, on the file's own clock read again from
+    // its period text (CommissionTariffValidity.FileClock). The file's own period text is kept (the Excel matches by it).
     public async Task<ServiceResult<IReadOnlyList<CommissionTariffView>>> UpdatePeriodAsync(Guid tenantId, Guid? userId, Guid connectionId,
         Guid tariffId, CommissionTariffValidDays validDays, bool wholeFile, string correlationId, CancellationToken cancellationToken)
     {
@@ -203,20 +203,20 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
         var before = periods.Select(x => (x.Id, x.PeriodStart, x.PeriodEnd)).ToList();
         if (wholeFile || periods.Count == 1)
         {
-            var picked = CommissionTariffValidity.Outer(periods.Select(x => (x.PeriodStart, x.PeriodEnd)).ToList(), validDays.From, validDays.To);
+            var picked = CommissionTariffValidity.Outer(periods.Select(x => (x.PeriodStart, x.PeriodEnd)).ToList(), validDays.From, validDays.To, CommissionTariffValidity.FileClock(periods));
             if (!picked.Succeeded) return ServiceResult<IReadOnlyList<CommissionTariffView>>.Fail(picked.Error!.Code, picked.Error.Message, picked.Error.Status);
             for (var index = 0; index < periods.Count; index++) (periods[index].PeriodStart, periods[index].PeriodEnd) = picked.Value![index];
         }
         else
         {
             var own = periods.Single(x => x.Id == tariffId);
-            var picked = CommissionTariffValidity.Single(validDays.From, validDays.To, periods.Where(x => x.Id != tariffId).Select(x => (x.PeriodStart, x.PeriodEnd)));
+            var picked = CommissionTariffValidity.Single(validDays.From, validDays.To, periods.Where(x => x.Id != tariffId).Select(x => (x.PeriodStart, x.PeriodEnd)), CommissionTariffValidity.FileBounds(own));
             if (!picked.Succeeded) return ServiceResult<IReadOnlyList<CommissionTariffView>>.Fail(picked.Error!.Code, picked.Error.Message, picked.Error.Status);
             (own.PeriodStart, own.PeriodEnd) = picked.Value;
         }
         var now = timeProvider.GetUtcNow();
         var changes = before.Zip(periods, (old, current) => (Old: old, Current: current)).Where(x => x.Old.PeriodStart != x.Current.PeriodStart || x.Old.PeriodEnd != x.Current.PeriodEnd)
-            .Select(x => $"{CommissionTariffValidity.Text(x.Old.PeriodStart, x.Old.PeriodEnd)} → {CommissionTariffValidity.Text(x.Current.PeriodStart, x.Current.PeriodEnd)}").ToList();
+            .Select(x => $"{CommissionTariffValidity.MomentText(x.Old.PeriodStart, x.Old.PeriodEnd)} → {CommissionTariffValidity.MomentText(x.Current.PeriodStart, x.Current.PeriodEnd)}").ToList();
         if (changes.Count > 0)
         {
             db.AuditLogs.Add(new AuditLog
@@ -257,10 +257,8 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
     // A period's length as the file gives it ("3 Günlük Fiyat" in the Excel of the picks), read from the file's own
     // period text: the seller may have changed the days the tariff is valid for. The stored days stand in when the text
     // does not read.
-    private static int FileDays(CommissionTariff tariff) =>
-        CommissionTariffFileParser.TryParsePeriod(tariff.PeriodText, tariff.UploadedAt, out var start, out var end)
-            ? TrendyolTariffWorkbook.PeriodDays(start, end)
-            : TrendyolTariffWorkbook.PeriodDays(tariff.PeriodStart, tariff.PeriodEnd);
+    private static int FileDays(CommissionTariff tariff) => CommissionTariffValidity.FileBounds(tariff) is { } file
+        ? TrendyolTariffWorkbook.PeriodDays(file.Start, file.End) : TrendyolTariffWorkbook.PeriodDays(tariff.PeriodStart, tariff.PeriodEnd);
 
     // The tariffs as listed, each with the file it came from: the periods of one file share the Id of its first period.
     private async Task<List<CommissionTariffView>> ViewsAsync(Guid tenantId, Guid connectionId, IReadOnlyList<CommissionTariff> tariffs, DateTimeOffset now, CancellationToken cancellationToken)
@@ -725,8 +723,9 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
                 && (db.ProductVariants.Any(variant => variant.TenantId == tariff.TenantId && (variant.Barcode == row.Barcode || row.SellerSku != null && variant.Sku == row.SellerSku))
                     || db.MarketplaceVariantLinks.Any(link => link.TenantId == tariff.TenantId && link.ConnectionId == tariff.ConnectionId && link.ExternalBarcode == row.Barcode)))
             .CountAsync(cancellationToken);
+        var file = CommissionTariffValidity.FileBounds(tariff);
         return new(tariff.Id, tariff.PlatformCode, tariff.PeriodStart, tariff.PeriodEnd, tariff.PeriodText, tariff.FileName, tariff.UploadedAt, tariff.RowCount, matched,
-            now >= tariff.PeriodStart && now < tariff.PeriodEnd, tariff.PeriodLabel, groupId);
+            now >= tariff.PeriodStart && now < tariff.PeriodEnd, tariff.PeriodLabel, groupId, file?.Start, file?.End);
     }
 
     private async Task<HashSet<string>> PanelMatchesAsync(Guid tenantId, Guid connectionId, string[] barcodes, string[] skus, CancellationToken cancellationToken)

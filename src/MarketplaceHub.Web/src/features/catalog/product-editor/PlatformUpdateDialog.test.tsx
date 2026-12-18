@@ -104,7 +104,8 @@ describe('PlatformUpdateDialog', () => {
     expect(extraChipsOf('TRENDYOL Mağaza')).toEqual([])
     expect(card('TRENDYOL Mağaza')?.querySelector('.platform-update-sends dd')?.getAttribute('title')).toBe('Ürün Adı, Liste Fiyatı, Satış Fiyatı')
     expect(sendsOf('TRENDYOL Mağaza')).not.toContain('aynı istekte birlikte gider')
-    expect(chipsOf('HEPSIBURADA Mağaza')).toEqual(['Ürün Adı', 'Açıklama', 'Görseller', 'Kategori Özellikleri', 'Garanti Süresi', 'Desi', 'KDV Oranı', 'Satış Fiyatı', 'Renk / Beden', 'Menşei', 'Barkod'])
+    // Hepsiburada's price takes the panel stock with it (inventory-uploads needs both, review of 18 Dec 2026): Stok rides along.
+    expect(chipsOf('HEPSIBURADA Mağaza')).toEqual(['Ürün Adı', 'Açıklama', 'Görseller', 'Kategori Özellikleri', 'Garanti Süresi', 'Desi', 'KDV Oranı', 'Satış Fiyatı', 'Renk / Beden', 'Menşei', 'Barkod', 'Stok'])
     expect(chipsOf('SHOPIFY Mağaza')).toEqual([])
     expect(sendsOf('SHOPIFY Mağaza')).toContain('—')
     act(() => root?.unmount()); root = undefined

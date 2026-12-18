@@ -3,7 +3,7 @@ import type { KeyboardEvent } from 'react'
 export type BulkPublishTab = 'stores' | 'gaps'
 const tabs: readonly BulkPublishTab[] = ['stores', 'gaps']
 
-// The window's two tabs. The count is the number of decisions in "Eksikleri Gider", not of products; while the first check runs there
+// The window's two tabs. The count is the number of steps left in "Eksikleri Gider", not of products; while the first check runs there
 // is none yet.
 export function BulkPublishTabs({ value, gapCount, onChange }: { value: BulkPublishTab; gapCount: number | null; onChange: (tab: BulkPublishTab) => void }) {
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {

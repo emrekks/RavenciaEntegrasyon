@@ -32244,6 +32244,20 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "filePeriodStart": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "filePeriodEnd": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -35794,6 +35808,116 @@
           }
         }
       },
+      "InvoiceRecipientSummaryView": {
+        "required": [
+          "buyerType",
+          "partyKind",
+          "fromIssuedInvoice"
+        ],
+        "type": "object",
+        "properties": {
+          "buyerType": {
+            "$ref": "#/components/schemas/OrderBuyerTypeView"
+          },
+          "partyKind": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "surname": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "companyTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "identityKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "identityNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "taxOffice": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "addressLine": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "district": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "city": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "postalCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "countryCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "invoiceType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "taxpayerStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "taxpayerTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stopCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fromIssuedInvoice": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "InvoiceReplacedView": {
         "required": [
           "replaced"
@@ -36446,6 +36570,26 @@
               "null",
               "string"
             ]
+          },
+          "buyerType": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderBuyerTypeView"
+              }
+            ]
+          },
+          "recipient": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InvoiceRecipientSummaryView"
+              }
+            ]
           }
         }
       },
@@ -36715,6 +36859,32 @@
           }
         }
       },
+      "InvoiceWorkspacePreviewInternetSale": {
+        "required": [
+          "purchaseUrl",
+          "paymentMeans",
+          "paymentDate"
+        ],
+        "type": "object",
+        "properties": {
+          "purchaseUrl": {
+            "type": "string"
+          },
+          "paymentAgentName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "paymentMeans": {
+            "type": "string"
+          },
+          "paymentDate": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "InvoiceWorkspacePreviewItem": {
         "required": [
           "orderId",
@@ -36922,6 +37092,62 @@
               "null",
               "string"
             ]
+          },
+          "recipient": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InvoiceRecipientSummaryView"
+              }
+            ]
+          },
+          "totals": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InvoiceWorkspacePreviewTotals"
+              }
+            ]
+          },
+          "internetSale": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InvoiceWorkspacePreviewInternetSale"
+              }
+            ]
+          },
+          "orderDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "issueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "invoiceTypeCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "providerName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -36972,6 +37198,27 @@
           },
           "total": {
             "type": "number",
+            "format": "double"
+          },
+          "invoiceUnitPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "lineExtensionAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "taxableAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
             "format": "double"
           }
         }
@@ -37044,6 +37291,76 @@
           "acknowledgeNoInvoiceDue": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "InvoiceWorkspacePreviewTax": {
+        "required": [
+          "vatRate",
+          "taxableAmount",
+          "vatAmount"
+        ],
+        "type": "object",
+        "properties": {
+          "vatRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "taxableAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "vatAmount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "InvoiceWorkspacePreviewTotals": {
+        "required": [
+          "lineExtensionAmount",
+          "allowanceTotalAmount",
+          "taxExclusiveAmount",
+          "taxes",
+          "taxTotal",
+          "taxInclusiveAmount",
+          "payableAmount",
+          "amountInWords"
+        ],
+        "type": "object",
+        "properties": {
+          "lineExtensionAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "allowanceTotalAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "taxExclusiveAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "taxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceWorkspacePreviewTax"
+            }
+          },
+          "taxTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "taxInclusiveAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "payableAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "amountInWords": {
+            "type": "string"
           }
         }
       },
@@ -55331,7 +55648,9 @@
           "eligible",
           "sendCount",
           "variants",
-          "priceCount"
+          "priceCount",
+          "writesStock",
+          "writesPrice"
         ],
         "type": "object",
         "properties": {
@@ -55383,6 +55702,14 @@
             "type": "integer",
             "format": "int32",
             "default": 0
+          },
+          "writesStock": {
+            "type": "boolean",
+            "default": true
+          },
+          "writesPrice": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -55396,7 +55723,8 @@
           "priceNote",
           "connections",
           "requiresRideAlongAcknowledgement",
-          "includePrice"
+          "includePrice",
+          "kind"
         ],
         "type": "object",
         "properties": {
@@ -55435,6 +55763,10 @@
           "includePrice": {
             "type": "boolean",
             "default": false
+          },
+          "kind": {
+            "type": "string",
+            "default": "STOCK"
           }
         }
       },
@@ -55528,6 +55860,12 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -55685,6 +56023,46 @@
             ]
           },
           "priceNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "marketQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "marketQuantityAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "marketQuantitySource": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "marketSalePrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "marketPriceAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "marketPriceSource": {
             "type": [
               "null",
               "string"

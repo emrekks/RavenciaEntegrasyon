@@ -110,6 +110,11 @@ export function fetchPanelShell(): Promise<Response> {
   return fetch('/', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(10_000) })
 }
 
+/** The release notes of the build the server runs now (shared/release-notes.ts), past every cache and without the session, as the shell. */
+export function fetchReleaseNotes(): Promise<Response> {
+  return fetch('/release-notes.json', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(10_000) })
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetchWithCsrf(`/api/v1/auth${path}`, init)
   if (!response.ok) {

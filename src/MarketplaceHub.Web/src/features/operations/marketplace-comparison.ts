@@ -141,7 +141,7 @@ export function runTime(value: string | null | undefined): string {
   return new Date(value).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-/** The models (cards) of the chosen rows, for "Stoğu Pazaryerlerine Yeniden Gönder": rows whose stock differs (a run
+/** The models (cards) of the chosen rows, for "Stok ve Fiyatı Yeniden Gönder": rows whose stock differs (a run
  *  before the other fields names no differing fields; its stock rows are stock differences). */
 export function resendProductIds(rows: ReadonlyArray<Pick<ComparisonRow, 'productId' | 'field' | 'outcome' | 'differingFields'>>): string[] {
   const stockDiffers = (row: Pick<ComparisonRow, 'field' | 'differingFields'>) => row.differingFields ? row.differingFields.includes('STOCK') : row.field === 'STOCK'

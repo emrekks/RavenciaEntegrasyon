@@ -344,6 +344,10 @@ public interface IInvoiceProviderPort
     // without a documented lookup answers Unknown, which stops a corporate buyer's invoice.
     Task<EInvoiceTaxpayerLookup> LookupTaxpayerAsync(AdapterContext context, string taxId, bool fresh, CancellationToken cancellationToken) =>
         Task.FromResult(EInvoiceTaxpayerLookup.Unknown("EINVOICE_TAXPAYER_LOOKUP_UNSUPPORTED"));
+
+    // The answer an earlier lookup left (the preview's day-long cache), without asking the provider; null when there is none.
+    // The Faturalar list reads it for "Fatura Alıcısı": a buyer never looked up reads "Sorgulanmadı", never a guess.
+    EInvoiceTaxpayerLookup? CachedTaxpayer(Guid connectionId, string taxId) => null;
 }
 
 public interface IInvoiceMarketplacePort
@@ -451,7 +455,11 @@ public sealed record InvoiceWorkspacePreviewRequest(IReadOnlyList<InvoiceWorkspa
 public sealed record InvoiceWorkspacePreviewTarget(Guid OrderId, Guid PackageId, Guid ProviderConnectionId, bool AcknowledgeNoInvoiceDue = false);
 public sealed record InvoiceWorkspacePreviewConfirmRequest(IReadOnlyList<InvoiceWorkspacePreviewConfirmation> Items, bool IncludeInternetSalesInfo = false);
 public sealed record InvoiceWorkspacePreviewConfirmation(Guid OrderId, Guid PackageId, Guid ProviderConnectionId, string PreviewDigest, bool AcknowledgeNoInvoiceDue = false);
-public sealed record InvoiceWorkspacePreviewLine(string Description, string? Sku, decimal Quantity, string Unit, decimal VatRate, decimal UnitPrice, decimal DiscountAmount, decimal VatAmount, decimal Total);
+// The invoice draft's line as E-Faturam receives it (TrendyolEFaturamInvoicePayload.Figures): InvoiceUnitPrice the VAT-exclusive
+// unit price before the discount, LineExtensionAmount quantity times it, TaxableAmount after the discount (the VAT base).
+// UnitPrice stays the order's VAT-inclusive price.
+public sealed record InvoiceWorkspacePreviewLine(string Description, string? Sku, decimal Quantity, string Unit, decimal VatRate, decimal UnitPrice, decimal DiscountAmount, decimal VatAmount, decimal Total,
+    decimal? InvoiceUnitPrice = null, decimal? LineExtensionAmount = null, decimal? TaxableAmount = null);
 public sealed record InvoiceWorkspacePreviewItem(
     Guid OrderId,
     Guid PackageId,
@@ -501,7 +509,18 @@ public sealed record InvoiceWorkspacePreviewItem(
     bool NoInvoiceDueMayBeTemporary = false,
     // B14A-09: why DeliverySentAt is not a recorded "shipped" status (the package was not handed over yet, or no such record
     // was read) and which time stands in for it; null when it is the first "shipped" status.
-    string? DeliverySentAtNote = null);
+    string? DeliverySentAtNote = null,
+    // The draft as it will be sent (owner, 18 Dec 2026: "gerçek fatura taslağı gibi"): who it is issued to, the totals block,
+    // the internet sale info when it is added, the order date as the invoice writes it (Istanbul day), the issue day if it
+    // were sent now (the invoice is dated the moment it is sent, InvoiceSubmissionJob.StampIssueTime), the type code and the
+    // E-Faturam connection that issues it (the seller's details are the ones on that E-Faturam account).
+    InvoiceRecipientSummaryView? Recipient = null,
+    InvoiceWorkspacePreviewTotals? Totals = null,
+    InvoiceWorkspacePreviewInternetSale? InternetSale = null,
+    DateOnly? OrderDate = null,
+    DateOnly? IssueDate = null,
+    string? InvoiceTypeCode = null,
+    string? ProviderName = null);
 // A line of the order whose returned units the sale invoice leaves out: Quantity units ordered, ReturnedQuantity back.
 public sealed record InvoiceWorkspacePreviewReturnedLine(string Description, string? Sku, decimal Quantity, decimal ReturnedQuantity);
 public sealed record InvoiceWorkspaceConfirmResult(IReadOnlyList<InvoiceWorkspaceConfirmItemResult> Items);
@@ -597,7 +616,11 @@ public sealed record InvoiceWorkspaceItemView(
     string? IssueBlockCode = null,
     // The fiscal invoice's type (EARSIVFATURA, TEMELFATURA); null without one. The web offers the re-issue of a refused
     // invoice only where the server can allow it (InvoiceProviderRejectionPolicy: never an e-Archive).
-    string? InvoiceType = null);
+    string? InvoiceType = null,
+    // Bireysel / Kurumsal by the rule the Siparişler list uses (OrderBuyerTypes.Label over sales.orders."BuyerType").
+    OrderBuyerTypeView? BuyerType = null,
+    // Who the invoice is (or would be) issued to, for "Fatura Alıcısı" in the row's details (InvoiceRecipientSummaries).
+    InvoiceRecipientSummaryView? Recipient = null);
 
 public sealed record MarketplaceInvoiceReferenceHistoryView(
     string? InvoiceNumber,

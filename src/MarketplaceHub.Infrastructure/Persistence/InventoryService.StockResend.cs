@@ -5,29 +5,29 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// Ürünler › "Stoğu Pazaryerlerine Yeniden Gönder" (StockResendPolicy, owner 30 Nov 2026). A selected card is its whole
+// Ürünler › "Stok ve Fiyatı Yeniden Gönder" (StockResendPolicy, owner 30 Nov 2026). A selected card is its whole
 // model (every colour card and variant, drafts left out), as the list's rows are. The window first reads what would go
 // (PreviewStockResendAsync, no write, no marketplace call), then Gönder queues one PRICE_INVENTORY_SYNC job per marketplace
 // whose automatic price/stock writes are open, built by the normal composer for exactly those variants with their stock
 // marks bypassed (PriceInventoryComposer resendVariantIds); the marks themselves are not touched, so no other offer and
 // no automatic pass sees anything new. The worker rebuilds the request the same way, waits for the order read the
-// automatic send waits for, and records the send log with the trigger RESEND.
+// automatic send waits for, and records the send log with the trigger RESEND; the kind only picks its options (BuildOptions).
 public sealed partial class InventoryService
 {
     private const string StockResendAuditAction = "STOCK_RESEND_REQUESTED";
     private static readonly string[] StockResendPlatforms = [PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.N11, PlatformCodes.Pazarama, PlatformCodes.PttAvm, PlatformCodes.Shopify];
 
-    private sealed record StockResendScope(int ModelCount, int CardCount, IReadOnlyList<Guid> VariantIds, IReadOnlyList<Guid> ProductIds);
+    private sealed record StockResendScope(int ModelCount, int CardCount, IReadOnlyList<Guid> VariantIds, IReadOnlyList<Guid> ProductIds, string Kind);
 
-    private sealed record StockResendBuild(PlatformConnection Connection, string? SkipReason, PriceInventoryDraft? Draft, IReadOnlyList<InvalidPriceInventoryOffer> Invalid, IReadOnlyList<string> MissingInventory, bool HoldPrice);
+    private sealed record StockResendBuild(PlatformConnection Connection, string? SkipReason, PriceInventoryDraft? Draft, IReadOnlyList<InvalidPriceInventoryOffer> Invalid, IReadOnlyList<string> MissingInventory, StockResendBuildOptions Options);
 
     public async Task<ServiceResult<StockResendPreview>> PreviewStockResendAsync(Guid tenantId, StockResendRequest request, CancellationToken cancellationToken)
     {
         var scope = await StockResendScopeAsync(tenantId, request, cancellationToken);
         if (!scope.Succeeded) return ServiceResult<StockResendPreview>.Fail(scope.Error!.Code, scope.Error.Message, scope.Error.Status);
-        var models = scope.Value!;
+        var (models, kind) = (scope.Value!, scope.Value!.Kind);
         // The window shows what goes once the owner confirms the cards a PTT AVM product carries beyond the selection.
-        var builds = await StockResendBuildsAsync(tenantId, models.VariantIds, rideAlong: true, request, cancellationToken);
+        var builds = await StockResendBuildsAsync(tenantId, models.VariantIds, rideAlong: true, request, kind, cancellationToken);
         var selectedIds = models.VariantIds.ToHashSet();
         var lineVariantIds = builds.SelectMany(build => build.Draft?.Lines ?? []).Select(line => line.VariantId).Distinct().ToArray();
         var allVariantIds = models.VariantIds.Concat(lineVariantIds).Distinct().ToArray();
@@ -47,12 +47,13 @@ public sealed partial class InventoryService
         foreach (var build in builds)
         {
             var connection = build.Connection;
-            var priceNote = request.IncludePrice ? StockResendPolicy.WithPriceNote : StockResendPolicy.SendsPrice(connection.PlatformCode) ? StockResendPolicy.PttAvmPriceNote : null;
+            var (priceNote, writesStock, writesPrice) = (StockResendPolicy.StoreNote(kind, connection.PlatformCode), StockResendPolicy.WritesStock(kind, connection.PlatformCode), StockResendPolicy.WritesPrice(kind, connection.PlatformCode));
             if (build.SkipReason is not null)
             {
-                connections.Add(new(connection.Id, connection.PlatformCode, connection.DisplayName, false, build.SkipReason, priceNote, 0, []));
+                connections.Add(new(connection.Id, connection.PlatformCode, connection.DisplayName, false, build.SkipReason, priceNote, 0, [], WritesStock: writesStock, WritesPrice: writesPrice));
                 continue;
             }
+            var known = await StockResendKnownValues.ReadAsync(db, tenantId, connection.Id, allVariantIds, cancellationToken);
             var offers = (await db.ChannelOffers.AsNoTracking()
                     .Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id && allVariantIds.Contains(x.VariantId))
                     .Select(x => new { x.VariantId, x.Status, x.SafetyStock, x.LastSentQuantity, x.LastSentAt, x.LastSentSalePrice, x.LastSentListPrice })
@@ -80,25 +81,26 @@ public sealed partial class InventoryService
                 var cardStatus = StatusTag(variant.ProductId);
                 if (lines.TryGetValue(variant.Id, out var line))
                 {
-                    var row = new StockResendVariantRow(variant.Id, variant.Sku, variant.ModelCode, publishable, line.QuantityOmitted ? null : line.Quantity, offer?.LastSentQuantity, offer?.LastSentAt, StockResendRowStates.Send, null,
+                    var row = known.Apply(new StockResendVariantRow(variant.Id, variant.Sku, variant.ModelCode, publishable, line.QuantityOmitted ? null : line.Quantity, offer?.LastSentQuantity, offer?.LastSentAt, StockResendRowStates.Send, null,
                         line.PriceOmitted ? null : line.SalePrice, line.PriceOmitted ? null : line.ListPrice, offer?.LastSentSalePrice, offer?.LastSentListPrice, cardStatus,
-                        line.PriceOmitted && !line.QuantityOmitted ? line.PriceNote : null);
+                        line.PriceOmitted && !line.QuantityOmitted ? line.PriceNote : null));
                     if (selected) rows.Add(row); else rideAlong.Add((variant.ProductId, row));
                     continue;
                 }
                 if (offer is null || !string.Equals(offer.Status, "ACTIVE", StringComparison.Ordinal) || !linked.Contains(variant.Id))
                 {
-                    rows.Add(new(variant.Id, variant.Sku, variant.ModelCode, publishable, null, offer?.LastSentQuantity, offer?.LastSentAt,
+                    rows.Add(known.Apply(new(variant.Id, variant.Sku, variant.ModelCode, publishable, null, offer?.LastSentQuantity, offer?.LastSentAt,
                         StockResendRowStates.NotLinked, "Bağlı değil", LastSentSalePrice: offer?.LastSentSalePrice,
-                        LastSentListPrice: offer?.LastSentListPrice, CardStatus: cardStatus));
+                        LastSentListPrice: offer?.LastSentListPrice, CardStatus: cardStatus)));
                     continue;
                 }
                 var reason = invalid.TryGetValue(variant.Id, out var message) ? message
                     : !available.ContainsKey(variant.Id) ? "Panelde bu varyantın stok kaydı yok; gönderilmez."
+                    : !writesStock ? StockResendPolicy.PriceOnlyNotSentReason
                     : "Gönderilmez: ilan bu mağazada canlı değil, kod pazaryerinde reddedilmiş ya da stok pazaryeri deposunda.";
-                rows.Add(new(variant.Id, variant.Sku, variant.ModelCode, publishable, null, offer.LastSentQuantity, offer.LastSentAt,
+                rows.Add(known.Apply(new(variant.Id, variant.Sku, variant.ModelCode, publishable, null, offer.LastSentQuantity, offer.LastSentAt,
                     StockResendRowStates.NotSent, reason, LastSentSalePrice: offer.LastSentSalePrice, LastSentListPrice: offer.LastSentListPrice,
-                    CardStatus: cardStatus));
+                    CardStatus: cardStatus)));
             }
             var rideAlongCards = rideAlong.GroupBy(x => x.ProductId).Select(group =>
             {
@@ -106,23 +108,22 @@ public sealed partial class InventoryService
                 return new StockResendRideAlongCard(group.Key, card?.Title ?? "Ürün kartı", card?.BrandName, !selectedBrands.Contains(card?.BrandId), StatusTag(group.Key), group.Select(x => x.Row).ToList());
             }).ToList();
             connections.Add(new(connection.Id, connection.PlatformCode, connection.DisplayName, true, null, priceNote, lines.Count, rows, rideAlongCards,
-                lines.Values.Count(line => !line.PriceOmitted)));
+                lines.Values.Count(line => !line.PriceOmitted), writesStock, writesPrice));
         }
-        var writing = connections.Where(x => x.Eligible && x.SendCount > 0).Select(x => x.PlatformCode).ToList();
-        var note = request.IncludePrice ? StockResendPolicy.WithPriceNote : StockResendPolicy.PriceNote(writing);
-        return ServiceResult<StockResendPreview>.Ok(new(models.ModelCount, models.CardCount, models.VariantIds.Count, StockResendPolicy.MaxModels, StockResendPolicy.Warning, note, connections,
-            connections.Any(x => x.RideAlong is { Count: > 0 }), request.IncludePrice));
+        return ServiceResult<StockResendPreview>.Ok(new(models.ModelCount, models.CardCount, models.VariantIds.Count, StockResendPolicy.MaxModels, StockResendPolicy.RequestWarning(kind, connections),
+            StockResendPolicy.RequestNote(kind, connections.Where(x => x.Eligible && x.SendCount > 0).Select(x => x.PlatformCode)), connections,
+            connections.Any(x => x.RideAlong is { Count: > 0 }), StockResendKinds.CarriesPrice(kind), kind));
     }
 
     public async Task<ServiceResult<StockResendQueued>> EnqueueStockResendAsync(Guid tenantId, Guid? actorUserId, StockResendRequest request, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
         var scope = await StockResendScopeAsync(tenantId, request, cancellationToken);
         if (!scope.Succeeded) return ServiceResult<StockResendQueued>.Fail(scope.Error!.Code, scope.Error.Message, scope.Error.Status);
-        var models = scope.Value!;
+        var (models, kind) = (scope.Value!, scope.Value!.Kind);
         // The chosen marketplaces are part of the request (a stock-only request's hash is as before).
         var chosen = StockResendPolicy.ChosenConnectionIds(request);
         var requestHash = Hash(chosen.Length == 0 ? idempotencyKey.Trim() : $"{idempotencyKey.Trim()}|{string.Join(",", chosen)}")[..32];
-        var requestPrefix = StockResendPolicy.RequestPrefix(requestHash, request.IncludePrice);
+        var requestPrefix = StockResendPolicy.RequestPrefix(requestHash, kind);
         // Review of 30 Nov 2026 (four parallel requests opened eight jobs): the replay, the open-job check and the insert run
         // under the tenant's resend lock, so a second request at the same moment waits and is then refused.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -140,7 +141,7 @@ public sealed partial class InventoryService
         if (await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey.StartsWith(prefix)
                 && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled), cancellationToken))
             return ServiceResult<StockResendQueued>.Fail(StockResendPolicy.InProgressCode, StockResendPolicy.InProgressMessage, 409);
-        var builds = await StockResendBuildsAsync(tenantId, models.VariantIds, request.AcknowledgeRideAlong, request, cancellationToken);
+        var builds = await StockResendBuildsAsync(tenantId, models.VariantIds, request.AcknowledgeRideAlong, request, kind, cancellationToken);
         var now = timeProvider.GetUtcNow();
         var queued = new List<StockResendQueuedJob>();
         var skipped = new List<StockResendSkippedConnection>();
@@ -152,13 +153,13 @@ public sealed partial class InventoryService
             foreach (var code in new[] { StockResendPolicy.PttAvmDraftSiblingCode, StockResendPolicy.PttAvmRideAlongCode })
                 if (build.Invalid.FirstOrDefault(x => x.Code == code) is { } held) skipped.Add(new(connection.Id, connection.PlatformCode, connection.DisplayName, held.Message));
             if (build.Draft is not { Lines.Count: > 0 } draft) { skipped.Add(new(connection.Id, connection.PlatformCode, connection.DisplayName, "Seçili modellerin bu mağazada gönderilebilecek bağlı varyantı yok.")); continue; }
-            var dedup = StockResendPolicy.DedupKey(requestHash, connection.Id, request.IncludePrice);
+            var dedup = StockResendPolicy.DedupKey(requestHash, connection.Id, kind);
             var id = Guid.CreateVersion7();
             // Automatic: the worker asks the same strict price and stock policies as an automatic send and rebuilds the request
             // the composer's automatic way (an offer it cannot send is left out and reported, not a failure of the batch).
             var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connection.Id, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null,
-                Automatic: true, Trigger: PriceStockSendTriggers.Resend, HoldPrice: build.HoldPrice, ResendVariantIds: models.VariantIds, ResendRideAlong: request.AcknowledgeRideAlong,
-                ResendPrice: request.IncludePrice));
+                Automatic: true, Trigger: PriceStockSendTriggers.Resend, HoldPrice: build.Options.HoldPrice, HoldStock: build.Options.HoldStock, ResendVariantIds: models.VariantIds,
+                ResendRideAlong: request.AcknowledgeRideAlong, ResendPrice: build.Options.ResendPrice, ResendKind: kind));
             var enqueued = await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connection.Id, MarketplaceJobTypes.PriceInventorySync, payload, dedup, correlationId, now)
             {
                 Id = id,
@@ -171,8 +172,8 @@ public sealed partial class InventoryService
             queued.Add(new(connection.Id, connection.PlatformCode, connection.DisplayName, enqueued.JobId, draft.Lines.Count));
         }
         if (queued.Count == 0)
-            return ServiceResult<StockResendQueued>.Fail(StockResendPolicy.NothingToSendCode, StockResendPolicy.NothingToSendPrefix + string.Join(" · ", skipped.Select(x => $"{x.DisplayName}: {x.Reason}")), 422);
-        var what = request.IncludePrice ? ", stok ve fiyat" : "";
+            return ServiceResult<StockResendQueued>.Fail(StockResendPolicy.NothingToSendCode, StockResendPolicy.NothingToSendPrefix + string.Join("; ", skipped.Select(x => $"{x.DisplayName}: {x.Reason}")), 422);
+        var what = kind switch { StockResendKinds.StockAndPrice => ", stok ve fiyat", StockResendKinds.Price => ", fiyat", _ => "" };
         var sent = string.Join(", ", queued.Select(x => $"{x.DisplayName} {x.LineCount} satır"));
         var reason = $"{models.ModelCount} model, {models.VariantIds.Count} varyant{what}; {sent}{(request.AcknowledgeRideAlong ? "; seçilmeyen kartlar onaylandı" : "")}";
         db.AuditLogs.Add(new AuditLog
@@ -204,7 +205,7 @@ public sealed partial class InventoryService
     {
         var selected = (request.ProductIds ?? []).Where(id => id != Guid.Empty).Distinct().ToArray();
         if (selected.Length == 0) return ServiceResult<StockResendScope>.Fail("VALIDATION_FAILED", "En az bir ürün seçin.", 422);
-        if (StockResendPolicy.ChoiceIsEmpty(request)) return ServiceResult<StockResendScope>.Fail("VALIDATION_FAILED", StockResendPolicy.NoMarketplaceChosenMessage, 422);
+        if (StockResendPolicy.Refusal(request) is { } refused) return ServiceResult<StockResendScope>.Fail("VALIDATION_FAILED", refused, 422);
         if (selected.Length > StockResendPolicy.MaxCards) return ServiceResult<StockResendScope>
             .Fail(StockResendPolicy.TooManyModelsCode,
                 $"Bir seferde en fazla {StockResendPolicy.MaxCards} ürün kartı seçilebilir; tüm ürünler için gönderim ayrı bir karardır.", 422);
@@ -229,17 +230,16 @@ public sealed partial class InventoryService
         // One request carries every line in one marketplace request (1,000 lines at most on each), so the variants are capped too.
         if (variantIds.Count > StockResendPolicy.MaxVariants) return ServiceResult<StockResendScope>
             .Fail(StockResendPolicy.TooManyModelsCode,
-                $"Seçimde {variantIds.Count} varyant var; bir seferde en fazla {StockResendPolicy.MaxVariants} varyantın stoğu yeniden gönderilir.",
+                $"Seçimde {variantIds.Count} varyant var; bir seferde en fazla {StockResendPolicy.MaxVariants} varyant yeniden gönderilir.",
                 422);
         var modelCount = families.Count(family => family.Any(productIds.Contains));
-        return ServiceResult<StockResendScope>.Ok(new(modelCount, productIds.Length, variantIds, productIds));
+        return ServiceResult<StockResendScope>.Ok(new(modelCount, productIds.Length, variantIds, productIds, StockResendPolicy.KindOf(request)!));
     }
 
     // Every marketplace connection of the tenant (or the ones the window chose), each either skipped with its reason or built
     // for the variants. A chosen id that is not one of the tenant's resend connections is refused by name, never dropped.
-    // IncludePrice: the line carries the price in force (HoldPrice off, ResendPrice on), exactly as the owner-started "Stok ve
-    // Fiyat Kontrolü" builds its batches (PriceStockService.FullStockReconcile), so the composer's price rules hold unchanged.
-    private async Task<List<StockResendBuild>> StockResendBuildsAsync(Guid tenantId, IReadOnlyList<Guid> variantIds, bool rideAlong, StockResendRequest request, CancellationToken cancellationToken)
+    // Options: StockResendPolicy.BuildOptions (the price in force as "Stok ve Fiyat Kontrolü" builds it; "Fiyat" holds the stock).
+    private async Task<List<StockResendBuild>> StockResendBuildsAsync(Guid tenantId, IReadOnlyList<Guid> variantIds, bool rideAlong, StockResendRequest request, string kind, CancellationToken cancellationToken)
     {
         var chosen = StockResendPolicy.ChosenConnectionIds(request).ToHashSet();
         var connections = await db.PlatformConnections.AsNoTracking()
@@ -250,16 +250,16 @@ public sealed partial class InventoryService
         var builds = new List<StockResendBuild>();
         foreach (var unknown in chosen.Where(id => connections.All(connection => connection.Id != id)).Order())
             builds.Add(new(new PlatformConnection { Id = unknown, TenantId = tenantId, PlatformCode = "", DisplayName = "", Environment = "", ExternalStoreId = "", Status = "", ApiVersion = "" },
-                StockResendPolicy.ConnectionNotFoundMessage, null, [], [], false));
+                StockResendPolicy.ConnectionNotFoundMessage, null, [], [], StockResendPolicy.BuildOptions(StockResendKinds.Stock, "")));
         foreach (var connection in connections)
         {
             var skip = StockResendSkipReason(connection, open.Contains(connection.Id));
-            var holdPrice = StockResendPolicy.HoldsPriceInRequest(connection.PlatformCode) && !request.IncludePrice;
-            if (skip is not null) { builds.Add(new(connection, skip, null, [], [], holdPrice)); continue; }
+            var options = StockResendPolicy.BuildOptions(kind, connection.PlatformCode);
+            if (skip is not null) { builds.Add(new(connection, skip, null, [], [], options)); continue; }
             var composer = new PriceInventoryComposer(db);
             var build = await composer.BuildAsync(tenantId, connection.Id,
-                new() { Automatic = true, HoldPrice = holdPrice, ResendVariantIds = variantIds, ResendRideAlong = rideAlong, ResendPrice = request.IncludePrice }, cancellationToken);
-            builds.Add(new(connection, null, build.Succeeded ? build.Value : null, composer.InvalidOffers, build.Value?.MissingInventorySkus ?? [], holdPrice));
+                new() { Automatic = true, HoldPrice = options.HoldPrice, HoldStock = options.HoldStock, ResendVariantIds = variantIds, ResendRideAlong = rideAlong, ResendPrice = options.ResendPrice }, cancellationToken);
+            builds.Add(new(connection, null, build.Succeeded ? build.Value : null, composer.InvalidOffers, build.Value?.MissingInventorySkus ?? [], options));
         }
         return builds;
     }

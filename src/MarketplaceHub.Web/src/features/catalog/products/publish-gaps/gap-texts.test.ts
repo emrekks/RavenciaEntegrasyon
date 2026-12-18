@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { categoriesText, filledText, imageGapText, imagesAssignedText, ofThem, parentPath, savedText } from './gap-texts'
+import { categoriesText, codesText, filledText, imageGapText, imagesAssignedText, ofThem, parentPath, pathParts, theirOwn, yourValueText } from './gap-texts'
 
 describe('gap texts', () => {
   it('names the path above a mapped category, whatever the store separates it with', () => {
@@ -18,9 +18,8 @@ describe('gap texts', () => {
   })
 })
 
-describe('the foot and the categories of a row', () => {
+describe('the toasts and the categories of a row', () => {
   it('say what was written, what was not, and four categories at most', () => {
-    expect([savedText(2, 0), savedText(1, 3), savedText(0, 0)]).toEqual(['2 seçim kaydedildi.', '1 seçim kaydedildi, 3 seçim kaydedilemedi; nedeni satırında.', ''])
     expect([filledText('Desi', 4, 0), filledText('Desi', 0, 1)]).toEqual(['Desi 4 modele yazıldı.', 'Desi 1 modele yazılamadı; nedeni satırında.'])
     // Doldur never overwrites: a model filled meanwhile is left as it is, and said so.
     expect([filledText('Desi', 0, 0, 2), filledText('Desi', 3, 0, 1)]).toEqual(['2 model bu arada doldurulmuş, olduğu gibi bırakıldı.', 'Desi 3 modele yazıldı, 1 model bu arada doldurulmuş, olduğu gibi bırakıldı.'])
@@ -29,5 +28,21 @@ describe('the foot and the categories of a row', () => {
     ])
     expect(categoriesText(['Bluz', 'Elbise', 'Etek', 'Ceket'])).toBe('Bluz, Elbise, Etek, Ceket')
     expect(categoriesText(['Bluz', 'Elbise', 'Etek', 'Ceket', 'Mont'])).toBe('Bluz, Elbise, Etek ve 2 kategori daha')
+  })
+})
+
+describe('the steps', () => {
+  it('count the steps done as "3 adımın 1\'i" reads', () => {
+    expect([0, 1, 2, 3, 6, 9, 10, 20, 40, 100, 1000].map(theirOwn)).toEqual(["0'ı", "1'i", "2'si", "3'ü", "6'sı", "9'u", "10'u", "20'si", "40'ı", "100'ü", "1.000'i"])
+  })
+  it('show a mapped category by its whole path, its own name last', () => {
+    expect(pathParts({ externalId: '1', name: 'Gömlek & Bluz', path: 'Bebek Giyim / Kız Bebek / Gömlek & Bluz' })).toEqual(['Bebek Giyim', 'Kız Bebek', 'Gömlek & Bluz'])
+    expect(pathParts({ externalId: '2', name: 'Kadın Bluz', path: 'Giyim > Kadın' })).toEqual(['Giyim', 'Kadın', 'Kadın Bluz'])
+    expect(pathParts({ externalId: '3', name: 'Bluz' })).toEqual(['Bluz'])
+  })
+  it('name the models of a row and the panel’s own values', () => {
+    expect(codesText(['MZ066', 'MZ072'])).toBe('MZ066, MZ072')
+    expect(codesText(['A', 'B', 'C', 'D', 'E'])).toBe('A, B, C ve 2 model daha')
+    expect([yourValueText('Beden'), yourValueText('Renk'), yourValueText('Materyal')]).toEqual(['Sizin Bedeniniz', 'Sizin Renginiz', 'Sizin Değeriniz'])
   })
 })

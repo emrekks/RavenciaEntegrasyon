@@ -238,7 +238,7 @@
   .app-shell.stitch-shell main .invoices-page.invoices-page .invoice-reference-row > :is(.invoice-reference-buyer, .invoice-reference-amount, .invoice-reference-products, .invoice-reference-shipment, .invoice-reference-status, .invoice-reference-actions) { min-width: 0;
     margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
   .app-shell.stitch-shell main .invoices-page.invoices-page .invoice-reference-row > .invoice-reference-buyer { justify-items: start !important; justify-content: start !important; text-align: left !important; align-self: start; }
-  .app-shell.stitch-shell main .invoices-page.invoices-page .invoice-reference-row > .invoice-reference-buyer :is(strong, b, span) { font-size: 13px; text-align: left; }
+  .app-shell.stitch-shell main .invoices-page.invoices-page .invoice-reference-row > .invoice-reference-buyer :is(strong, b, span):not(:where(.rr-buyer-tag, .rr-buyer-tag *)) { font-size: 13px; text-align: left; }
   .app-shell.stitch-shell main .invoices-page.invoices-page .invoice-reference-row > .invoice-reference-amount { justify-self: end; align-self: center; justify-items: end; text-align: right; }
   .app-shell.stitch-shell main .invoices-page.invoices-page .invoice-reference-row > .invoice-reference-products { display: flex !important; align-items: center; justify-content: flex-start !important; gap: 8px; }
   .app-shell.stitch-shell main .invoices-page.invoices-page .invoice-reference-row > .invoice-reference-products img { width: auto; height: 16px; }

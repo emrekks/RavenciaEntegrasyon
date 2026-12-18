@@ -123,16 +123,19 @@ fresh_wal
 status=0; output="$(RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS=0 watch)" || status=$?
 assert_eq "1" "$status" "the limit is a named variable"
 
-# 4. The Google Drive copy: stale, without WAL, with an old WAL, not set up.
-status=0; output="$(DRIVE_STATE="$((14 * hours)) $((14 * hours))" watch)" || status=$?
-assert_eq "1" "$status" "a 14-hour-old Drive copy is a problem"
-assert_contains "$(last)" "the last full backup copy on Google Drive is 14h old (limit 13h)" "reported by its age"
+# 4. The Google Drive copy: stale, without WAL, with an old WAL, not set up. One copy a night (21:00 UTC, 18 Dec 2026): just
+# before the next one the copy is ~24 h old, ~25 h when it waited an hour for a late set, and its WAL (20:45 UTC) 15 min more.
+status=0; output="$(DRIVE_STATE="$((25 * hours + 600)) $((25 * hours + 1500))" watch)" || status=$?
+assert_eq "0" "$status" "a copy from last night with its WAL is fine just before tonight's copy ($output)"
+status=0; output="$(DRIVE_STATE="$((27 * hours)) $((27 * hours))" watch)" || status=$?
+assert_eq "1" "$status" "a 27-hour-old Drive copy (a missed night) is a problem"
+assert_contains "$(last)" "the last full backup copy on Google Drive is 27h old (limit 26h)" "reported by its age"
 status=0; output="$(DRIVE_STATE="$((2 * hours)) -1" watch)" || status=$?
 assert_eq "1" "$status" "a Drive copy without WAL is a problem"
 assert_contains "$(last)" "the last Google Drive copy carries no WAL archive" "and says so"
-status=0; output="$(DRIVE_STATE="$((2 * hours)) $((15 * hours))" watch)" || status=$?
+status=0; output="$(DRIVE_STATE="$((2 * hours)) $((27 * hours))" watch)" || status=$?
 assert_eq "1" "$status" "a Drive copy with an old WAL is a problem"
-assert_contains "$(last)" "the WAL archive in the last Google Drive copy is 15h old" "and says so"
+assert_contains "$(last)" "the WAL archive in the last Google Drive copy is 27h old" "and says so"
 # The record written by a worker version that did not know lastWalShippedAt (the key is absent: "-2", the live false alarm of
 # 12 Dec 2026): unknown stays unknown, no problem, only a note. A key that is there but empty ("-1") stays the real fault above.
 status=0; output="$(DRIVE_STATE="$((2 * hours)) -2" watch)" || status=$?
@@ -140,9 +143,9 @@ assert_eq "0" "$status" "a Drive record without the WAL field is not a problem (
 assert_contains "$output" "Note: Drive copy state predates the WAL field" "the run says so"
 assert_contains "$(last)" "note: Drive copy state predates the WAL field" "and last.txt keeps the note"
 assert_contains "$(last)" " ok (failing runs in a row: 0)" "next to an ok verdict"
-status=0; output="$(DRIVE_STATE="$((14 * hours)) -2" watch)" || status=$?
+status=0; output="$(DRIVE_STATE="$((27 * hours)) -2" watch)" || status=$?
 assert_eq "1" "$status" "a stale copy is still reported when the WAL field is absent"
-assert_contains "$(last)" "the last full backup copy on Google Drive is 14h old" "by its age"
+assert_contains "$(last)" "the last full backup copy on Google Drive is 27h old" "by its age"
 assert_eq "" "$(drive_copy_problem 7200 -2 13)" "drive_copy_problem: an absent field is not judged"
 assert_contains "$(drive_copy_problem 7200 -1 13)" "carries no WAL archive" "drive_copy_problem: an empty field is the fault"
 assert_contains "$(drive_copy_problem 7200 $((15 * hours)) 13)" "15h old" "drive_copy_problem: an old WAL is reported"

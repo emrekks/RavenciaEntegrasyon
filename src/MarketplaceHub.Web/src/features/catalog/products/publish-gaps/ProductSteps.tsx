@@ -1,0 +1,136 @@
+import { useState } from 'react'
+import { UiIcon } from '../../../../shared/components'
+import { useLacksElevatedRole } from '../../../elevated-role'
+import { productGapHref } from '../../product-editor/editor-gap-target'
+import { fieldNeedText } from '../../product-editor/publish-gap-issues'
+import { GapNote, ModelThumb, type GapStore, type ModelPictures } from './GapParts'
+import { count, imageGapText } from './gap-texts'
+import type { FieldGapModel, GapModel, ProductFieldGap, VariantImageGap } from './gap-types'
+import { fieldModelKey, type GapWork } from './use-gap-choices'
+
+const shownModels = 12
+
+// Who asks for a product field: the panel's own check, and the stores whose mapped field asks for it ("N11 istiyor; panelde zorunlu değil.").
+export function fieldNeed(gap: ProductFieldGap, stores: readonly GapStore[]) {
+  const asking = gap.asking.flatMap(({ connectionId, fieldName }) => {
+    const store = stores.find(item => item.id === connectionId)
+    return store ? [{ name: store.name, fieldName: fieldName === gap.label ? undefined : fieldName }] : []
+  })
+  return fieldNeedText(gap.panel, asking)
+}
+
+// "2 ürünün Materyal bilgisi boş", or the fields when a store's step holds several.
+export function productStepText(gaps: readonly ProductFieldGap[]) {
+  if (gaps.length === 1) return `${count(gaps[0].models.length)} ürünün ${gaps[0].label} bilgisi ${gaps[0].problem === 'empty' ? 'boş' : 'eksik'}`
+  return `${gaps.map(gap => gap.label).join(', ')} eksik`
+}
+
+// What the products lack, a row per model with its picture: "Doldur" asks for the value in a small window over this one (the writes
+// behind it are the owner's and administrators'), for one model or for all of them at once; a field only the product's own form holds
+// opens there, in a tab of its own, so this window and its choices stay.
+export function ProductFieldBody({ gaps, stores, titled, work, busy, pictures, onFill }: {
+  gaps: readonly ProductFieldGap[]
+  stores: readonly GapStore[]
+  // A store's step holds several fields: each under its name.
+  titled: boolean
+  work: Pick<GapWork, 'fieldRefusals' | 'productOpened'>
+  busy: boolean
+  pictures: ModelPictures
+  onFill: (gap: ProductFieldGap) => void
+}) {
+  const formOnly = useLacksElevatedRole()
+  return <>{gaps.map(gap => <ProductFieldTable key={gap.key} gap={gap} need={titled ? fieldNeed(gap, stores) : null} here={formOnly ? [] : gap.models.filter(model => model.here)} refusals={work.fieldRefusals}
+    busy={busy} pictures={pictures} onFill={onFill} onOpened={work.productOpened} />)}</>
+}
+
+function ProductFieldTable({ gap, need, here, refusals, busy, pictures, onFill, onOpened }: {
+  gap: ProductFieldGap
+  // Who asks for it, when the step holds several fields and each goes under its name.
+  need: string | null
+  // The models "Doldur" writes; the row's others are filled in their own form.
+  here: FieldGapModel[]
+  refusals: GapWork['fieldRefusals']
+  busy: boolean
+  pictures: ModelPictures
+  onFill: (gap: ProductFieldGap) => void
+  onOpened: (ids: readonly string[]) => void
+}) {
+  const [all, setAll] = useState(false)
+  const models = all ? gap.models : gap.models.slice(0, shownModels)
+  const writable = new Set(here.map(model => model.key))
+  const inForm = gap.models.length - here.length
+  const hint = gap.problem === 'setup' ? 'Bu bilgi Eşleştirmeler sayfasında tamamlanır.'
+    : here.length ? `Doldur, ürünün ${gap.label} alanına yazar ve hemen yeniden kontrol eder.${inForm > 0 ? ` ${count(inForm)} model kendi sayfasında doldurulur.` : ''}`
+      : 'Ürün yeni sekmede açılır, bu pencere açık kalır.'
+  return <div className="pg-ptable" role="group" aria-label={gap.label}>
+    {need !== null && <p className="pg-ptitle"><b>{gap.label}</b>{need && <small>{need}</small>}</p>}
+    <div className="pg-prow is-head" aria-hidden="true"><span>Ürün</span><span>Durum</span><span /></div>
+    {models.map(model => {
+      const reason = refusals.get(fieldModelKey(gap, model))
+      return <div key={model.key} className="pg-prow" role="group" aria-label={model.code}>
+        <ModelName model={model} pictures={pictures} />
+        <span className="pg-state"><span className="pg-dot" aria-hidden="true" />{gap.problem === 'empty' ? `${gap.label} boş` : model.detail}</span>
+        <span className="pg-actions">{gap.problem === 'setup'
+          ? <a className="pg-button" href="/mappings/categories" target="_blank" rel="noreferrer" onClick={() => onOpened(model.productIds)}>Eşleştirmeleri Aç<UiIcon name="externalLink" size={14} /></a>
+          : writable.has(model.key)
+            ? <button type="button" className="pg-button" aria-label={`${model.code}: ${gap.label} doldur`} aria-haspopup="dialog" disabled={busy} onClick={() => onFill({ ...gap, models: [model] })}>Doldur</button>
+            : <OpenProduct model={model} field={gap.opens} onOpened={onOpened} />}</span>
+        {reason && <GapNote store={model.code} tone="error">{reason}</GapNote>}
+      </div>
+    })}
+    {models.length < gap.models.length && <button type="button" className="pg-more" onClick={() => setAll(true)}>{count(gap.models.length - models.length)} Model Daha</button>}
+    <div className="pg-step-save">
+      <small>{hint}</small>
+      {here.length > 1 && <button type="button" className="pg-button is-primary" aria-label={`${gap.label}: ${count(here.length)} modelde doldur`} aria-haspopup="dialog" disabled={busy}
+        onClick={() => onFill({ ...gap, models: here })}>{here.length === 2 ? 'İkisini Birden Doldur' : `${count(here.length)} Modeli Birden Doldur`}</button>}
+    </div>
+  </div>
+}
+
+// A model with variants that have no picture of their own: "Görsel Ata" assigns them in the edit page's picture window over this one, for
+// the roles that may write the catalog (`canAssign`); a model with no picture at all has nothing to assign from and keeps its product link.
+export function ImageBody({ gaps, work, busy, canAssign, read, pictures, onAssign }: {
+  gaps: readonly VariantImageGap[]
+  work: Pick<GapWork, 'imageRefusals' | 'productOpened'>
+  busy: boolean
+  canAssign: boolean
+  // The model whose pictures are being read for "Görsel Ata", and why the read failed.
+  read: { key: string; error?: string } | null
+  pictures: ModelPictures
+  onAssign: (gap: VariantImageGap) => void
+}) {
+  const assignable = canAssign ? gaps.filter(gap => !gap.noPicture) : []
+  const hint = !assignable.length ? 'Ürün yeni sekmede açılır, bu pencere açık kalır.'
+    : assignable.length === gaps.length ? 'Görsel Ata ile burada atanır.' : 'Görsel Ata ile burada atanır; görseli olmayan ürün yeni sekmede açılır.'
+  const reading = Boolean(read && !read.error)
+  return <div className="pg-ptable">
+    {gaps.map(gap => {
+      const assign = assignable.includes(gap)
+      const own = read?.key === gap.key ? read : null
+      return <div key={gap.key} className="pg-prow pg-image" role="group" aria-label={gap.model.code}>
+        <ModelName model={gap.model} pictures={pictures} />
+        <span className="pg-state"><span className="pg-dot" aria-hidden="true" />{imageGapText(gap)}</span>
+        <span className="pg-actions">
+          <OpenProduct model={gap.model} field={gap.noPicture ? 'images' : 'variantImages'} onOpened={work.productOpened} />
+          {assign && <button type="button" className="pg-button" aria-label={`${gap.model.code}: varyant görsellerini ata`} aria-haspopup="dialog" aria-busy={own && !own.error ? true : undefined}
+            disabled={busy || reading} onClick={() => onAssign(gap)}>Görsel Ata</button>}
+        </span>
+        {own?.error && <GapNote tone="error">{own.error}</GapNote>}
+        {(work.imageRefusals.get(gap.key) ?? []).map(({ labels, message }) => <GapNote key={message} store={labels} tone="error">{message}</GapNote>)}
+      </div>
+    })}
+    <div className="pg-step-save"><small>{hint}</small></div>
+  </div>
+}
+
+// The model's picture (a press enlarges it), its code and its title.
+function ModelName({ model, pictures }: { model: GapModel; pictures: ModelPictures }) {
+  const title = pictures.title(model)
+  return <span className="pg-model-name"><ModelThumb model={model} pictures={pictures} /><span><b>{model.code}</b>{title && <small title={title}>{title}</small>}</span></span>
+}
+
+function OpenProduct({ model, field, onOpened }: { model: GapModel; field: string; onOpened: (ids: readonly string[]) => void }) {
+  return <a className="pg-button" href={productGapHref(model.productIds[0], field)} target="_blank" rel="noreferrer" aria-label={`${model.code}: ürünü yeni sekmede aç`} onClick={() => onOpened(model.productIds)}>
+    Ürünü Aç<UiIcon name="externalLink" size={14} />
+  </a>
+}

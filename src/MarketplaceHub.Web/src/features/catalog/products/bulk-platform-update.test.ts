@@ -42,9 +42,9 @@ describe('bulkPlatformUpdateRequests', () => {
       { kind: 'product', productId: 'b', connectionId: 'ty', fields: ['IMAGES'], sendGroupId: 'group-1' },
       { kind: 'priceInventory', productId: 'a', connectionId: 'ty', price: true, stock: false },
       { kind: 'priceInventory', productId: 'b', connectionId: 'ty', price: true, stock: false },
-      // Hepsiburada takes the pictures in its product package; only product a is on it.
+      // Hepsiburada takes the pictures in its product package; only product a is on it. Its price goes with the panel stock.
       { kind: 'product', productId: 'a', connectionId: 'hb', fields: ['IMAGES'] },
-      { kind: 'priceInventory', productId: 'a', connectionId: 'hb', price: true, stock: false }
+      { kind: 'priceInventory', productId: 'a', connectionId: 'hb', price: true, stock: true }
     ])
   })
 

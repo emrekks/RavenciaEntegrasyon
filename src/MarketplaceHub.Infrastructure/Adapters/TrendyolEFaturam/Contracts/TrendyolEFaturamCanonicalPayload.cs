@@ -59,7 +59,7 @@ public static class TrendyolEFaturamCanonicalPayload
 
     // Trendyol order feeds store invoiceAddress as the snapshot root, while other marketplace/local snapshots may wrap it
     // in invoiceAddress or address. Accept both shapes so valid recipient details reach the fiscal payload.
-    private static JsonElement UnwrapAddress(JsonElement addressRoot)
+    internal static JsonElement UnwrapAddress(JsonElement addressRoot)
     {
         var address = addressRoot;
         for (var depth = 0; depth < 3; depth++)
@@ -73,7 +73,7 @@ public static class TrendyolEFaturamCanonicalPayload
     // E-Faturam requires recipientInfo.name. Hepsiburada stores the recipient's full name as `name` on the flat
     // invoice-address snapshot, rather than splitting it into firstName/lastName. Null when no name of two letters is found.
     // A corporate buyer under an 11-digit TCKN is a person (RecipientPersonName); a VKN keeps the company name.
-    private static (string Name, string? Surname)? RecipientName(JsonElement customer, JsonElement addressRoot, JsonElement address, bool isCorporate, string taxId)
+    internal static (string Name, string? Surname)? RecipientName(JsonElement customer, JsonElement addressRoot, JsonElement address, bool isCorporate, string taxId)
     {
         if (isCorporate && RecipientPersonName.IsPersonTaxId(taxId)) return RecipientPersonName.Of(customer, addressRoot, address);
         var recipientFirstName = isCorporate
@@ -132,7 +132,7 @@ public static class TrendyolEFaturamCanonicalPayload
         return "";
     }
 
-    private static (string TaxId, bool IsCorporate) RecipientTaxIdentity(JsonElement customer, JsonElement addressRoot, string invoiceType)
+    internal static (string TaxId, bool IsCorporate) RecipientTaxIdentity(JsonElement customer, JsonElement addressRoot, string invoiceType)
     {
         var taxId = FindTaxId(addressRoot);
         if (!ValidTaxId(taxId))
@@ -160,26 +160,19 @@ public static class TrendyolEFaturamCanonicalPayload
             var address = UnwrapAddress(addressRoot);
             var invoiceType = RequiredText(root, "InvoiceType");
             var (taxId, isCorporate) = RecipientTaxIdentity(customer.RootElement, addressRoot, invoiceType);
-            // The last line of defence (16 Nov 2026): a buyer of unknown kind, or a company's VKN on the order while the
-            // recipient would be the consumer placeholder, never reaches the provider.
-            if (StatedBuyerKind(customer.RootElement, addressRoot).Ambiguous)
-                throw new JsonException(RecipientKindUnknownCode);
-            if (taxId == ConsumerPlaceholderIdentity
-                && (HoldsCorporateTaxNumber(addressRoot, 0) || HoldsCorporateTaxNumber(customer.RootElement, 0)))
-                throw new JsonException(PlaceholderForCorporateCode);
-            if (!ValidTaxId(taxId))
-                throw new JsonException("EFATURAM_RECIPIENT_TAX_ID_REQUIRED");
+            if (TrendyolEFaturamRecipientReader.Stop(customer.RootElement, addressRoot, taxId) is { } stop)
+                throw new JsonException(stop);
 
             var (recipientName, recipientSurname) = RecipientName(customer.RootElement, addressRoot, address, isCorporate, taxId)
-                ?? throw new JsonException("EFATURAM_RECIPIENT_NAME_REQUIRED");
+                ?? throw new JsonException(TrendyolEFaturamRecipientReader.NameRequiredCode);
 
             var lines = RequiredArray(root, "Lines").EnumerateArray().Select(line =>
             {
                 var total = Decimal(line, "LineTotal");
                 var vat = Decimal(line, "VatAmount");
-                return new EfaturamInvoiceLine(
+                return TrendyolEFaturamInvoicePayload.Line(
                     RequiredText(line, "DescriptionSnapshot"), Unit(Text(line, "UnitSnapshot")), Decimal(line, "Quantity"), Decimal(line, "UnitPrice"),
-                    decimal.Round(total - vat, 2, MidpointRounding.AwayFromZero), vat, Decimal(line, "VatRate"), Decimal(line, "DiscountAmount"), total);
+                    total, vat, Decimal(line, "VatRate"), Decimal(line, "DiscountAmount"));
             }).ToArray();
 
             var orderedAt = DateTimeOffset.Parse(RequiredText(order, "OrderedAt"), CultureInfo.InvariantCulture);
@@ -204,10 +197,7 @@ public static class TrendyolEFaturamCanonicalPayload
             var source = new EfaturamInvoicePayloadSource(
                 RequiredText(root, "Id"), invoiceType, RequiredText(root, "Currency"), RequiredText(root, "Note"), RequiredText(order, "OrderNumber"),
                 EfaturamTurkeyTime.Day(orderedAt), DateTimeOffset.Parse(RequiredText(root, "IssuedAt"), CultureInfo.InvariantCulture),
-                new(taxId, Text(address, "countryCode") is { Length: > 0 } country ? country : "TR", Text(address, "city", "cityName", "province"), Text(address, "district", "districtName", "town", "county"),
-                    WithoutMarketplaceIds(Text(address, "fullAddress", "address1", "addressText", "address")), NullText(address, "postalCode"), NullText(address, "phone"),
-                    NullText(address, "email") ?? NullText(customer.RootElement, "customerEmail"), recipientName,
-                    recipientSurname, NullText(address, "taxOffice") ?? NullText(addressRoot, "taxOffice") ?? NullText(customer.RootElement, "taxOffice")),
+                TrendyolEFaturamRecipientReader.Of(customer.RootElement, addressRoot, address, taxId, recipientName, recipientSurname),
                 lines, payment, delivery, targetAlias,
                 NullText(root, "InvoiceUuid") is { } invoiceUuid ? (Guid.TryParse(invoiceUuid, out var parsedUuid) ? parsedUuid : throw new JsonException("EFATURAM_INVOICE_UUID_INVALID")) : null);
             return TrendyolEFaturamInvoicePayload.Create(account, source);
@@ -305,7 +295,7 @@ public static class TrendyolEFaturamCanonicalPayload
         parent.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
             ? value.GetBoolean()
             : fallback;
-    private static JsonDocument NormalizeAddressSnapshot(JsonElement snapshot)
+    internal static JsonDocument NormalizeAddressSnapshot(JsonElement snapshot)
     {
         if (snapshot.ValueKind == JsonValueKind.Object)
             return JsonDocument.Parse(snapshot.GetRawText());
@@ -334,13 +324,10 @@ public static class TrendyolEFaturamCanonicalPayload
     private static string RequiredText(JsonElement parent, string name) => Text(parent, name) is { Length: > 0 } value ? value : throw new JsonException($"{name} missing");
     // A null or text amount is a missing amount (a validation error), not an InvalidOperationException from TryGetDecimal.
     private static decimal Decimal(JsonElement parent, string name) => parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number) ? number : throw new JsonException($"{name} missing");
-    private static bool ValidTaxId(string value) => value.Length is 10 or 11 && value.All(char.IsAsciiDigit);
+    internal static bool ValidTaxId(string value) => value.Length is 10 or 11 && value.All(char.IsAsciiDigit);
 
     /// <summary>The fixed identifier of a consumer e-Archive recipient (and Hepsiburada's identity for a buyer without one).</summary>
     public const string ConsumerPlaceholderIdentity = "11111111111";
-
-    private const string RecipientKindUnknownCode = InvoiceIssuePolicy.RecipientKindUnknownCode;
-    private const string PlaceholderForCorporateCode = InvoiceIssuePolicy.RecipientPlaceholderForCorporateCode;
 
     // Report item 12, one rule for every marketplace: the buyer kind the marketplace states decides (Trendyol commercial,
     // n11 and Pazarama invoiceType, PTT AVM FaturaTip). Hepsiburada states no kind; its 11111111111 identity only means that
@@ -467,7 +454,7 @@ public static class TrendyolEFaturamCanonicalPayload
 
     private static readonly string[] CorporateTaxNumberFields = ["taxNumber", "customerTaxNumber", "invoiceTaxNumber", "taxId", "taxIdentityNumber", "taxIdentifier", "vkn"];
 
-    private static bool HoldsCorporateTaxNumber(JsonElement node, int depth)
+    internal static bool HoldsCorporateTaxNumber(JsonElement node, int depth)
     {
         if (depth > 5) return false;
         if (node.ValueKind == JsonValueKind.Array)
@@ -488,6 +475,7 @@ public static class TrendyolEFaturamCanonicalPayload
     private readonly record struct BuyerStatement(bool? Kind, bool FromTaxEvidence, bool Ambiguous);
 
     // The customer snapshot first, then the invoice address, as before.
+    internal static bool IsKindAmbiguous(JsonElement customer, JsonElement address) => StatedBuyerKind(customer, address).Ambiguous;
     private static BuyerStatement StatedBuyerKind(JsonElement customer, JsonElement address)
     {
         var fromCustomer = StatedBuyerKind(customer);
@@ -755,7 +743,7 @@ public static class TrendyolEFaturamCanonicalPayload
     private static readonly System.Text.RegularExpressions.Regex MarketplaceId = new(@"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*[,;:-]?\s*",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     // Marketplace feeds sometimes prefix the street text with the address record id; it must not reach the fiscal document.
-    private static string WithoutMarketplaceIds(string value) => MarketplaceId.Replace(value, string.Empty).Trim();
+    internal static string WithoutMarketplaceIds(string value) => MarketplaceId.Replace(value, string.Empty).Trim();
     // The first of the keys that holds a valid number: a blank or unusable field earlier in the list does not hide a
     // number a later key of the same object carries (scan 25 Nov 2026 C-11). With none valid, the first present text.
     private static string TaxIdText(JsonElement parent, params string[] names)
@@ -766,7 +754,7 @@ public static class TrendyolEFaturamCanonicalPayload
                 return text;
         return Text(parent, names);
     }
-    private static string Text(JsonElement parent, params string[] names)
+    internal static string Text(JsonElement parent, params string[] names)
     {
         foreach (var name in names)
             if (TryGetProperty(parent, name, out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))

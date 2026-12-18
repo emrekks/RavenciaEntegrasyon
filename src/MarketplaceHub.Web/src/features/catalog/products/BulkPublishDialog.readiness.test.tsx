@@ -228,7 +228,7 @@ describe('BulkPublishDialog readiness', () => {
     expect(tab('gaps').textContent).toBe('Eksikleri Gider1')
     act(() => pill()!.click())
     expect(panel().textContent).toContain('Açıklama')
-    expect(panel().textContent).toContain('1 modelde boş')
+    expect(panel().textContent).toContain('1 ürünün Açıklama bilgisi boş')
     const link = panel().querySelector<HTMLAnchorElement>('a[href="/products/p6?alan=description"]')!
     expect(link.target).toBe('_blank')
     expect(link.getAttribute('aria-label')).toBe('RYP006: ürünü yeni sekmede aç')
@@ -268,7 +268,7 @@ describe('BulkPublishDialog readiness', () => {
       api.listUnavailableReads = 2
       act(() => pill()!.click())
       await pickCategory('Giyim > Elbise')
-      await act(async () => { button('Kaydet ve Yeniden Kontrol Et').click() })
+      await act(async () => { button('Kaydet').click() })
       await settle()
       expect(panel().textContent).toContain('Hepsiburada Kazak kategorisinin özellikleri alınıyor…')
       expect(panel().textContent).not.toContain('alınamadı')
@@ -295,11 +295,11 @@ describe('BulkPublishDialog readiness', () => {
     await settle()
     expect(card().textContent).not.toContain('alınamadı')
     act(() => pill()!.click())
-    expect(panel().querySelector('.pg-cat .pg-row:not(.pg-head)')?.textContent).toContain('Kazak')
+    expect(panel().querySelector('.pg-crow')?.textContent).toContain('Kazak')
     // Nothing is chosen for the user.
-    expect(panel().querySelector('.vp-trigger')?.textContent).toBe('Kategori Seçin')
+    expect(panel().querySelector('.vp-trigger')?.textContent).toBe('Hepsiburada Kategorisi Seçin')
     await pickCategory('Giyim > Elbise')
-    await act(async () => { button('Kaydet ve Yeniden Kontrol Et').click() })
+    await act(async () => { button('Kaydet').click() })
     await settle()
     expect(api.categoryPuts).toEqual([{ path: '/mappings/categories/c1', body: { connectionId: 'hb', snapshotId: 's1', externalId: '411', status: 'VERIFIED' } }])
     // The check runs again: nothing is left, and the record is ready on Hepsiburada now.

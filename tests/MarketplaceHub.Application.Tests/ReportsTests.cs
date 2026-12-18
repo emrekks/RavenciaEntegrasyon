@@ -30,13 +30,72 @@ public sealed class ReportsTests
         IReadOnlyList<(DateTimeOffset, DateTimeOffset)> periods = [(new DateTimeOffset(2026, 10, 29, 8, 0, 0, istanbul).ToUniversalTime(), boundary), (boundary, new DateTimeOffset(2026, 11, 5, 8, 0, 0, istanbul).ToUniversalTime())];
         var outer = Infrastructure.Imports.CommissionTariffValidity.Outer(periods, new DateOnly(2026, 10, 28), new DateOnly(2026, 11, 6));
         Assert.True(outer.Succeeded);
-        Assert.Equal([(new DateTimeOffset(2026, 10, 27, 21, 0, 0, TimeSpan.Zero), boundary), (boundary, new DateTimeOffset(2026, 11, 6, 21, 0, 0, TimeSpan.Zero))], outer.Value!);
+        // The picked days keep the file's clock: 28 Ekim 08:00 to 6 Kasım 07:59.
+        Assert.Equal([(new DateTimeOffset(2026, 10, 28, 5, 0, 0, TimeSpan.Zero), boundary), (boundary, new DateTimeOffset(2026, 11, 6, 5, 0, 0, TimeSpan.Zero))], outer.Value!);
         // Days that leave the boundary between the periods outside are refused.
         Assert.Equal("COMMISSION_TARIFF_PERIOD_INVALID", Infrastructure.Imports.CommissionTariffValidity.Outer(periods, new DateOnly(2026, 11, 2), new DateOnly(2026, 11, 6)).Error?.Code);
         Assert.Equal("COMMISSION_TARIFF_PERIOD_INVALID", Infrastructure.Imports.CommissionTariffValidity.Outer(periods, new DateOnly(2026, 10, 28), new DateOnly(2026, 10, 31)).Error?.Code);
         // One period moved alone may not overlap the other.
         Assert.True(Infrastructure.Imports.CommissionTariffValidity.Single(new DateOnly(2026, 10, 27), new DateOnly(2026, 10, 31), [periods[1]]).Succeeded);
         Assert.Equal("COMMISSION_TARIFF_PERIOD_INVALID", Infrastructure.Imports.CommissionTariffValidity.Single(new DateOnly(2026, 10, 27), new DateOnly(2026, 11, 1), [periods[1]]).Error?.Code);
+        // With its file's clock it runs up to 1 Kasım 07:59, next to the 4-day period; one day more overlaps it.
+        Assert.Equal((new DateTimeOffset(2026, 10, 27, 5, 0, 0, TimeSpan.Zero), boundary), Infrastructure.Imports.CommissionTariffValidity.Single(new DateOnly(2026, 10, 27), new DateOnly(2026, 11, 1), [periods[1]], periods[0]).Value);
+        Assert.Equal("COMMISSION_TARIFF_PERIOD_INVALID", Infrastructure.Imports.CommissionTariffValidity.Single(new DateOnly(2026, 10, 27), new DateOnly(2026, 11, 2), [periods[1]], periods[0]).Error?.Code);
+        // One day with a clock of 08:00 – 07:59 leaves no time.
+        Assert.Equal("COMMISSION_TARIFF_PERIOD_INVALID", Infrastructure.Imports.CommissionTariffValidity.Single(new DateOnly(2026, 10, 27), new DateOnly(2026, 10, 27), [], periods[0]).Error?.Code);
+    }
+
+    // Trendyol's file of 17 Dec 2026: "15 Aralık 08.00-18 Aralık 07.59" (3 Gün) and "18 Aralık 08.00-22 Aralık 07.59" (4 Gün).
+    // Picking the file's own days, 15–22 Aralık, keeps its seven days: 15 Aralık 08:00 to 22 Aralık 07:59 in Istanbul
+    // (+03, no daylight saving), never 15 Aralık 00:00 to 22 Aralık 23:59 (eight days).
+    [Fact]
+    public void Picked_days_of_an_eight_oclock_week_keep_its_seven_days_and_half_open_bounds()
+    {
+        var now = new DateTimeOffset(2026, 12, 17, 20, 6, 53, TimeSpan.Zero);
+        Assert.True(Infrastructure.Imports.CommissionTariffFileParser.TryParsePeriod("15 Aralık 08.00-18 Aralık 07.59", now, out var start3, out var end3));
+        Assert.True(Infrastructure.Imports.CommissionTariffFileParser.TryParsePeriod("18 Aralık 08.00-22 Aralık 07.59", now, out var start4, out var end4));
+        Assert.Equal(new DateTimeOffset(2026, 12, 15, 5, 0, 0, TimeSpan.Zero), start3);
+        Assert.Equal(new DateTimeOffset(2026, 12, 18, 5, 0, 0, TimeSpan.Zero), end3);
+        Assert.Equal(end3, start4);
+        Assert.Equal(new DateTimeOffset(2026, 12, 22, 5, 0, 0, TimeSpan.Zero), end4);
+
+        var outer = Infrastructure.Imports.CommissionTariffValidity.Outer([(start3, end3), (start4, end4)], new DateOnly(2026, 12, 15), new DateOnly(2026, 12, 22));
+        Assert.True(outer.Succeeded);
+        Assert.Equal([(start3, end3), (start4, end4)], outer.Value!);
+        Assert.All(outer.Value!, period => Assert.Equal(TimeSpan.Zero, period.Start.Offset));
+        Assert.Equal(TimeSpan.FromDays(7), outer.Value![^1].End - outer.Value[0].Start);
+        Assert.Equal(TimeSpan.FromDays(3), end3 - start3);
+        Assert.Equal(TimeSpan.FromDays(4), end4 - start4);
+        Assert.Equal("15 Aralık 08:00 – 22 Aralık 2026 07:59", Infrastructure.Imports.CommissionTariffValidity.MomentText(start3, end4));
+        // The days the fields open on for the stored week are the same days again.
+        Assert.Equal((new DateOnly(2026, 12, 15), new DateOnly(2026, 12, 22)), Infrastructure.Imports.CommissionTariffValidity.Days(start3, end4));
+
+        // Which period an instant is in, [start, end): Istanbul 07:59 on the 18th is the 3-day band, 08:00 the 4-day one;
+        // 07:59 on the 22nd is still the 4-day band, 08:00 is outside the week.
+        static DateTimeOffset At(int day, int hour, int minute) => new DateTimeOffset(2026, 12, day, hour, minute, 0, TimeSpan.FromHours(3)).ToUniversalTime();
+        string? In(DateTimeOffset at) => outer.Value!.Select((period, index) => (period, index)).Where(x => x.period.Start <= at && x.period.End > at).Select(x => x.index == 0 ? "3 Gün" : "4 Gün").SingleOrDefault();
+        Assert.Null(In(At(15, 7, 59)));
+        Assert.Equal("3 Gün", In(At(15, 8, 0)));
+        Assert.Equal("3 Gün", In(At(18, 0, 0)));
+        Assert.Equal("3 Gün", In(At(18, 7, 59)));
+        Assert.Equal("4 Gün", In(At(18, 8, 0)));
+        Assert.Equal("4 Gün", In(At(21, 23, 59)));
+        Assert.Equal("4 Gün", In(At(22, 0, 0)));
+        Assert.Equal("4 Gün", In(At(22, 7, 59)));
+        Assert.Null(In(At(22, 8, 0)));
+        Assert.Null(In(At(22, 23, 59)));
+
+        // The whole-day bounds stored before this change (15 Aralık 00:00 – 23 Aralık 00:00) read back as the same days, so
+        // saving them again with the file's clock puts the week back on its seven days.
+        var stored = Infrastructure.Imports.CommissionTariffValidity.Bounds(new DateOnly(2026, 12, 15), new DateOnly(2026, 12, 22));
+        Assert.Equal(TimeSpan.FromDays(8), stored.End - stored.Start);
+        Assert.Equal((new DateOnly(2026, 12, 15), new DateOnly(2026, 12, 22)), Infrastructure.Imports.CommissionTariffValidity.Days(stored.Start, stored.End));
+        var resaved = Infrastructure.Imports.CommissionTariffValidity.Outer([(stored.Start, end3), (start4, stored.End)], new DateOnly(2026, 12, 15), new DateOnly(2026, 12, 22), (start3, end4));
+        Assert.Equal([(start3, end3), (start4, end4)], resaved.Value!);
+
+        // A file of whole days (00.00 – 23.59) still gives whole days.
+        var midnight = Infrastructure.Imports.CommissionTariffValidity.Bounds(new DateOnly(2026, 12, 15), new DateOnly(2026, 12, 21), At(15, 0, 0), At(22, 0, 0));
+        Assert.Equal((At(15, 0, 0), At(22, 0, 0)), midnight);
     }
 
     [Theory]
