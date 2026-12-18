@@ -37,11 +37,11 @@ public static class PublicationStatusRefreshPolicy
         return $"{store} bağlantısı etkin değil (durum: {status}); yayın durumu yalnız etkin veya doğrulanmış bağlantıda sorgulanabilir.";
     }
 
-    // "Pazarama · Ravencia", or only the platform when the store carries the platform's own name.
+    // "Pazarama (Ravencia)", or only the platform when the store carries the platform's own name.
     private static string StoreLabel(PlatformConnection connection)
     {
         var platform = PlatformName(connection.PlatformCode);
         var store = connection.DisplayName?.Trim();
-        return string.IsNullOrEmpty(store) || string.Equals(store, platform, StringComparison.OrdinalIgnoreCase) ? platform : $"{platform} · {store}";
+        return string.IsNullOrEmpty(store) || string.Equals(store, platform, StringComparison.OrdinalIgnoreCase) ? platform : $"{platform} ({store})";
     }
 }

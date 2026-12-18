@@ -429,7 +429,7 @@ internal sealed class SaleStatusJobService(
 
     private static string IssueKey(State state, string code) => $"{state.Platform.Code.ToLowerInvariant()}-sale-status:{state.ConnectionId:N}:{code}";
     private static string Shown(State state, SaleStatusUnit unit, string code) => state.Platform.WholeFamily ? unit.Label : code;
-    private static string Reason(string? message) => string.IsNullOrWhiteSpace(message) ? "" : $" · {message.Trim().TrimEnd('.')}";
+    private static string Reason(string? message) => string.IsNullOrWhiteSpace(message) ? "" : $"; nedeni: {message.Trim().TrimEnd('.')}";
     private static string? SafeCode(string? code) => string.IsNullOrWhiteSpace(code) ? null : code.Trim()[..Math.Min(code.Trim().Length, 128)];
 
     // A marketplace's own words in a message, at most MessageLength characters (Trendyol lists every failure reason of a barcode).

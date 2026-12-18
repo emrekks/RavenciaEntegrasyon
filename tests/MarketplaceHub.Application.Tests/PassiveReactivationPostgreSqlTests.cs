@@ -150,7 +150,7 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
             + $"siparişler {reach} sonrası okundu, {Day(disabledAt.AddHours(-2))}–{reach} arası okunamadı", note.Message);
         Assert.Contains($"iadeler {reach} sonrası okundu, {Day(disabledAt.AddDays(-5))}–{reach} arası okunamadı", note.Message);
         Assert.Contains($"müşteri soruları {reach} sonrası okundu, {Day(disabledAt.AddDays(-1))}–{reach} arası okunamadı", note.Message);
-        Assert.Contains("; hakedişler okundu. Pasifken durdurulan 2 yazma işi: Paket Durumu Gönderimi (2); kendiliğinden yeniden gönderilmez, elle Tekrar Gönder gerekir.", note.Message);
+        Assert.Contains("; hakedişler okundu. Pasifken durdurulan 2 yazma işi (Paket Durumu Gönderimi: 2) kendiliğinden yeniden gönderilmez;", note.Message);
         Assert.Equal(("/jobs?yon=yazma&statu=BLOCKED&aralik=tum&ara=CONNECTION_INACTIVE&platform=trendyol", ReactivationCatchUpPolicy.ActionLabel, 2), (note.Href, note.ActionLabel, note.Count));
         Assert.Equal(8, await check.IntegrationJobs.CountAsync(x => x.TenantId == tenant.Id));
         Assert.Contains(await new PanelNotificationService(check, fixture.TimeProvider).NewOrdersAsync(tenant.Id, Guid.CreateVersion7(), CancellationToken.None), x => x.ClientKey == note.ClientKey);

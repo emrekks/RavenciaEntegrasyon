@@ -131,8 +131,8 @@ public static class ReactivationCatchUpPolicy
         text += string.Join("; ", parts.Select(Describe)) + ".";
         var count = stopped.Sum(group => group.Count);
         if (count > 0)
-            text += $" Pasifken durdurulan {count} yazma işi: {string.Join(", ", stopped.Select(group => $"{group.JobName} ({group.Count})"))}; kendiliğinden yeniden gönderilmez, elle Tekrar Gönder gerekir."
-                + " İşlem Takibi'nde Durduruldu durumunda CONNECTION_INACTIVE koduyla listelenir; orada aynı pazaryerinin başka mağazalarının ya da daha eski dönemlerin işleri de görünebilir.";
+            text += $" Pasifken durdurulan {count} yazma işi ({string.Join(", ", stopped.Select(group => $"{group.JobName}: {group.Count}"))}) kendiliğinden yeniden gönderilmez;"
+                + " İşlem Takibi'nde Durduruldu durumunda CONNECTION_INACTIVE koduyla listelenen bu işleri elle Tekrar Gönder ile gönderin (listede aynı pazaryerinin başka mağazalarının ya da daha eski dönemlerin işleri de görünebilir).";
         return text;
     }
 

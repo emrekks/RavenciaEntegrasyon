@@ -75,12 +75,13 @@ const unitCount = (rows: ReturnApproveRow[]) => rows.reduce((sum, row) => sum + 
 
 // The approval dialog: order summary on top, then one framed row per product with a unit dropdown
 // and its own "put back in stock" switch, and a single confirmation.
-// The stock sentence of the approval notice. SIPARIS-STOK-5: when the approval went through but its stock could not be
-// written now (the answer's stockPendingNextSync), the next read of the return adds it.
+// The stock clause of the approval notice, joined into its one sentence ("… iletildi ve stok 2 adet artırıldı."; owner,
+// 18 Dec 2026). SIPARIS-STOK-5: when the approval went through but its stock could not be written now (the answer's
+// stockPendingNextSync), the next read of the return adds it.
 export function approvalStockSentence(stockRequested: boolean, added: number, pendingNextSync: boolean) {
   if (!stockRequested) return ''
-  if (added > 0) return ` Stok ${added.toLocaleString('tr-TR')} adet artırıldı.`
-  return pendingNextSync ? ' Stok bir sonraki eşitlemede eklenecek.' : ' Stok artırılamadı; stok kararını iade detayından verin.'
+  if (added > 0) return ` ve stok ${added.toLocaleString('tr-TR')} adet artırıldı`
+  return pendingNextSync ? ', stok bir sonraki eşitlemede eklenecek' : ' ama stok artırılamadı; stok kararını iade detayından verin'
 }
 
 export function ReturnApproveDialog({ open, claimId, version, marketplaceName, order, rows, loading, error, wholeClaim = false, finalizedWithChoice = false, customerRequest = null, onClose, onDone }: Props) {
@@ -142,7 +143,7 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
       const added = stockedUnits(result, stockRequests.map(request => request.returnLineId))
       const stockShort = stockRequests.length > 0 && added < stockQuantity
       const stock = approvalStockSentence(stockRequests.length > 0, added, result.stockPendingNextSync === true)
-      onDone(`${order.orderNumber} siparişinin iade kabul kararı ${marketplaceName}’a iletildi.${stock}`, stockShort ? 'info' : 'success', [
+      onDone(`${order.orderNumber} siparişinin iade kabul kararı ${marketplaceName}’a iletildi${stock}.`, stockShort ? 'info' : 'success', [
         { label: 'Sipariş', value: `${order.orderNumber}, ${order.customer}`, tone: 'success' },
         ...chosenRows.map(row => ({ label: 'Ürün', value: `${row.title} (${row.quantity} adet)` })),
         ...(stockRequests.length > 0 ? [{ label: 'Stok', value: `+${added.toLocaleString('tr-TR')} / ${stockQuantity.toLocaleString('tr-TR')} adet stoğa eklendi`, tone: stockShort ? 'error' as const : 'success' as const }] : [])

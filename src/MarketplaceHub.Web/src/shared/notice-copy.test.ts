@@ -57,7 +57,7 @@ describe('notification detail rows', () => {
     const value = (label: string) => rows.find(row => row.label === label)
     expect(value('Kullanıcı')?.value).toBe('Ayşe Yılmaz')
     expect(value('Kaynak')?.value).toBe('Faturalar Sayfası')
-    expect(value('Etkilenen Kayıt')?.value).toBe('12 sipariş · 10 başarılı, 1 atlandı, 1 hatalı')
+    expect(value('Etkilenen Kayıt')?.value).toBe('12 sipariş (10 başarılı, 1 atlandı, 1 hatalı)')
     expect(value('Durum')?.value).toBe('Fatura bekliyor → Faturası yüklendi')
     expect(value('İlgili İş')).toMatchObject({ href: '/jobs?ara=job-7' })
     expect(value('Süre')?.value).toBe('2,3 sn')

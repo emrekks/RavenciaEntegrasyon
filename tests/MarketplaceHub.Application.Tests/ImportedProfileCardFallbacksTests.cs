@@ -14,7 +14,7 @@ public sealed class ImportedProfileCardFallbacksTests
     public void Trendyol_DeliveryFromTheCard_IsNamedWithItsValue()
     {
         var notice = Assert.Single(ImportedProfileCardFallbacks.Notices("TRENDYOL", "Trendyol", Label, Imported, null, null, 3, null, null));
-        Assert.Equal("RYP003T (Kadın Haki Kazak) · Trendyol: pazaryerinden oluşturulan yayın profilinde Teslimat Süresi yok; ürün kartındaki 3 gün gönderildi.", notice);
+        Assert.Equal("Trendyol'da RYP003T (Kadın Haki Kazak) için pazaryerinden oluşturulan yayın profilinde Teslimat Süresi yok; ürün kartındaki 3 gün gönderildi.", notice);
         Assert.Single(ImportedProfileCardFallbacks.Notices("TRENDYOL", "Trendyol", Label, Imported, null, null, 3, null, [ProductUpdateFields.Delivery]));
         // Delivery not picked: nothing of it goes, nothing to say.
         Assert.Empty(ImportedProfileCardFallbacks.Notices("TRENDYOL", "Trendyol", Label, Imported, null, null, 3, null, [ProductUpdateFields.Title]));

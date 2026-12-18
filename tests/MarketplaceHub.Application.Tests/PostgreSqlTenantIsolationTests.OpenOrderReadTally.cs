@@ -337,7 +337,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
 
     private static void AssertNoteWithoutCount(string? label)
     {
-        Assert.Contains(" · bazı siparişler okunamadı", label);
+        Assert.Contains(", bazı siparişler okunamadı", label);
         Assert.DoesNotMatch("[0-9]+ sipariş okunamadı", label!);
     }
 

@@ -236,7 +236,8 @@ public static class ImportedProfileCardFallbacks
         var picked = fields?.Select(field => field?.Trim().ToUpperInvariant()).Where(field => !string.IsNullOrEmpty(field)).ToHashSet(StringComparer.Ordinal);
         bool Picked(string field) => picked is null || picked.Contains(field);
         var notices = new List<string>();
-        var prefix = $"{productLabel} · {platformName}: pazaryerinden oluşturulan yayın profilinde";
+        // One sentence naming the marketplace inside it (no " · ": the bell cuts a message there; owner 18 Dec 2026).
+        var prefix = $"{NoticeTurkish.Locative(platformName)} {productLabel} için pazaryerinden oluşturulan yayın profilinde";
         if (platform is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.PttAvm && Picked(ProductUpdateFields.Delivery) && profileDeliveryDays is not > 0 && cardDeliveryDays is > 0)
             notices.Add($"{prefix} Teslimat Süresi yok; ürün kartındaki {cardDeliveryDays} gün gönderildi.");
         // Görseller alone is the narrow request (ProductUpdateFields.Sections.PicturesOnly): hbSku, merchantSku and the images

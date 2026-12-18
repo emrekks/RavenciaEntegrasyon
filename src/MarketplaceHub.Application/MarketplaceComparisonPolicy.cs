@@ -134,7 +134,7 @@ public static class MarketplaceComparisonPolicy
         if (sendPending) notes.Add("Panel stoğu değişti, gönderim bekliyor");
         if (lastSentAt is { } sent && sent >= runStartedAt) notes.Add("Okuma sırasında stok gönderildi");
         if (lastOrderActivityAt is { } activity && activity >= runStartedAt - OrderActivityMargin) notes.Add("Okuma sırasında sipariş veya iptal var: fark geçici olabilir");
-        return notes.Count == 0 ? null : string.Join(" · ", notes);
+        return notes.Count == 0 ? null : string.Join("; ", notes);
     }
 }
 

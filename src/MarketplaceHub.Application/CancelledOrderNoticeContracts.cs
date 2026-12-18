@@ -48,42 +48,40 @@ public static class CancelledOrderNoticePolicy
 
     public static bool IsRecent(DateTimeOffset orderedAt, DateTimeOffset now) => now - orderedAt.ToUniversalTime() <= MaximumOrderAge;
 
-    // "2 Trendyol siparişi iptal edildi, 1 siparişte kısmi iptal var; 3 adet ürün stoğa geri eklendi." No order number: the
-    // card's subject row and its link carry it. No " · " in it (the bell cuts the text there).
+    // One flowing sentence (owner, 18 Dec 2026): "2 Trendyol siparişi iptal edildi, 1 siparişte kısmi iptal var ve 3 adet ürün
+    // stoğa geri eklendi; kesilmiş faturası için … gerekiyor." No order number: the card's subject row and its link carry it.
     // restoredUnits: the units this run's cancellations put back into panel stock, read from the stock ledger
     // (CancelledOrderNotice); 0 says the stock did not change, null (the read failed) says nothing about stock.
     public static string Message(string platformName, int cancelled, int partial, decimal? restoredUnits, int invoiced)
     {
-        var mixed = cancelled > 0 && partial > 0;
         var text = cancelled > 0
             ? $"{cancelled} {platformName} siparişi iptal edildi{(partial > 0 ? $", {partial} siparişte kısmi iptal var" : "")}"
             : $"{Math.Max(1, partial)} {platformName} siparişinde kısmi iptal var";
-        var joiner = mixed ? "; " : ", ";
         text += restoredUnits switch
         {
-            > 0m => $"{joiner}{NoticeTurkish.Quantity(restoredUnits.Value)} adet ürün stoğa geri eklendi.",
-            0m => $"{joiner}stok değişmedi.",
-            _ => "."
+            > 0m => $" ve {NoticeTurkish.Quantity(restoredUnits.Value)} adet ürün stoğa geri eklendi",
+            0m => " ve stok değişmedi",
+            _ => ""
         };
         if (invoiced > 0)
             text += cancelled + partial == 1
-                ? " Kesilmiş faturası için e-Arşiv iptali veya iade faturası gerekiyor."
-                : $" {invoiced} siparişin kesilmiş faturası için e-Arşiv iptali veya iade faturası gerekiyor.";
-        return text;
+                ? "; kesilmiş faturası için e-Arşiv iptali veya iade faturası gerekiyor"
+                : $"; {invoiced} siparişin kesilmiş faturası için e-Arşiv iptali veya iade faturası gerekiyor";
+        return text + ".";
     }
 
     // The detail's "Sonuç" (owner, 8 Dec 2026): the outcome of the cancellation itself, not the notice's warning tone (the
-    // bell read every warning as "Kısmen tamamlandı · Dikkat gerekiyor", although the job that stored it succeeded).
-    // Success tone only when units went back and no invoice waits for the owner.
+    // bell read every warning as partly done, although the job that stored it succeeded). Success tone only when units went
+    // back and no invoice waits for the owner. One sentence, no " · " (owner, 18 Dec 2026).
     public static (string Value, string? Tone) Outcome(decimal? restoredUnits, int invoiced)
     {
         var value = "İptal işlendi" + restoredUnits switch
         {
-            > 0m => $" · {NoticeTurkish.Quantity(restoredUnits.Value)} adet stoğa eklendi",
-            0m => " · Stok değişmedi",
+            > 0m => $" ve {NoticeTurkish.Quantity(restoredUnits.Value)} adet stoğa eklendi",
+            0m => ", stok değişmedi",
             _ => ""
         };
-        if (invoiced > 0) value += " · Fatura için işlem gerekiyor";
+        if (invoiced > 0) value += "; fatura için işlem gerekiyor";
         return (value, restoredUnits > 0m && invoiced == 0 ? "success" : null);
     }
 

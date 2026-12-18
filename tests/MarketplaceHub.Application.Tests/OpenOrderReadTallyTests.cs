@@ -68,8 +68,8 @@ public sealed class OpenOrderReadTallyTests
     [Fact]
     public void TheNoteIsOnlyOnOpenOrderScansAndHasNoCount()
     {
-        Assert.Equal(" · bazı siparişler okunamadı", MarketplaceJobProcessor.OpenOrderScanNote(MarketplaceJobTypes.PazaramaOrderStatusSync, true));
-        Assert.Equal(" · bazı siparişler okunamadı", MarketplaceJobProcessor.OpenOrderScanNote(MarketplaceJobTypes.OrderStatusSync, true));
+        Assert.Equal(", bazı siparişler okunamadı", MarketplaceJobProcessor.OpenOrderScanNote(MarketplaceJobTypes.PazaramaOrderStatusSync, true));
+        Assert.Equal(", bazı siparişler okunamadı", MarketplaceJobProcessor.OpenOrderScanNote(MarketplaceJobTypes.OrderStatusSync, true));
         Assert.Equal("", MarketplaceJobProcessor.OpenOrderScanNote(MarketplaceJobTypes.PazaramaOrderStatusSync, false));
         Assert.Equal("", MarketplaceJobProcessor.OpenOrderScanNote(MarketplaceJobTypes.PazaramaOrderSync, true));
         Assert.Equal("", MarketplaceJobProcessor.OpenOrderScanNote(MarketplaceJobTypes.OrderRecoverySync, true));

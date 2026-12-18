@@ -178,7 +178,7 @@ public static class NightlyDiffPolicy
                     var unknown = row.Cells.Where(cell => cell.Outcome == MarketplaceComparisonOutcomes.Unreadable).ToList();
                     // A row-level unknown (PTT AVM lists a model by its values): the send can still write it.
                     var sendable = unknown.Count == 0 ? SendCanChange(new("", MarketplaceComparisonOutcomes.Unreadable, null, null, row.Note)) : unknown.Any(SendCanChange);
-                    var note = unknown.Count == 0 ? row.Note : string.Join(" · ", unknown.Select(cell => cell.Note).Where(text => text is not null).Distinct());
+                    var note = unknown.Count == 0 ? row.Note : string.Join("; ", unknown.Select(cell => cell.Note).Where(text => text is not null).Distinct());
                     var unknownFields = unknown.Count == 0 ? null : $",{string.Join(',', unknown.Where(SendCanChange).Select(cell => cell.Field))},";
                     return sendable
                         ? new(row.VariantId, NightlyReadKinds.UnreadableSent, unknownFields == ",," ? null : unknownFields, note)
@@ -331,7 +331,7 @@ public static class NightlySummaryText
 {
     private static string Tr(int value) => value.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
 
-    // "3.012 okundu · 41 fark (30 stok / 14 fiyat) · 3.012 gönderildi · 39 kapandı · 2 kapanmadı · …". Unknown counts are
+    // "3.012 okundu, 41 fark (30 stok / 14 fiyat), 3.012 gönderildi, 39 kapandı, 2 kapanmadı, …". Unknown counts are
     // left out (never written as 0); a run that fell back says so with its reason.
     public static string Line(string mode, int sent, FullStockReconcileNightlyView nightly)
     {
@@ -346,9 +346,9 @@ public static class NightlySummaryText
         var unreadable = (nightly.UnreadableSent ?? 0) + (nightly.UnreadableNotSendable ?? 0);
         if (nightly.UnreadableSent is not null || nightly.UnreadableNotSendable is not null) parts.Add($"{Tr(unreadable)} okunamadı");
         if (nightly.HeldPriceDiff is > 0) parts.Add($"{Tr(nightly.HeldPriceDiff.Value)} fiyat onay bekliyor");
-        if (mode == FullStockReconcileModes.Shadow && nightly.MissedByDiff is { } missed) parts.Add($"fark dışında {Tr(nightly.OutsideDiff ?? 0)}, kaçak {Tr(missed)}");
+        if (mode == FullStockReconcileModes.Shadow && nightly.MissedByDiff is { } missed) parts.Add($"fark dışında {Tr(nightly.OutsideDiff ?? 0)} (kaçak {Tr(missed)})");
         if (nightly.FallbackReason is { } reason) parts.Add($"tam gönderime döndü: {reason.TrimEnd('.')}");
-        return string.Join(" · ", parts);
+        return string.Join(", ", parts);
     }
 
     public static string IssueSummary(int count) => $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmadı.";

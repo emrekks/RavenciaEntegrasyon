@@ -73,13 +73,13 @@ public static class JobFailureAlertPolicy
     public static string InvoiceSummaryKey(string day) => $"{KeyPrefix}{day}:{InvoiceKeyPart}summary";
 
     public static string InvoiceSummaryMessage(int more) =>
-        $"Bugün tek tek bildirilen {InvoiceDailyCap} faturanın ardından {more} faturanın daha kesimi ya da durum okuması durdu ya da incelemenizi bekliyor. Ayrıntılar İşlem Takibi'nde.";
+        $"Bugün tek tek bildirilen {InvoiceDailyCap} faturanın ardından {more} faturanın daha kesimi ya da durum okuması durdu ya da incelemenizi bekliyor; ayrıntılar İşlem Takibi'nde.";
 
     // The Istanbul day (yyyyMMdd) a key belongs to.
     public static string DayOf(string clientKey) => clientKey.Substring(KeyPrefix.Length, 8);
 
     public static string SummaryMessage(int more) =>
-        $"Bugün tek tek bildirilen {DailyCap} işin ardından {more} iş daha durdu ya da incelemenizi bekliyor. Ayrıntılar İşlem Takibi'nde.";
+        $"Bugün tek tek bildirilen {DailyCap} işin ardından {more} iş daha durdu ya da incelemenizi bekliyor; ayrıntılar İşlem Takibi'nde.";
 
     // Stops that already raise their own notice: a brand list read refused for shrinking (Kuyruk Faz 1B, the
     // "reference-list-shrank:" operational issue waits for the owner's approval). One signal is enough; it would otherwise

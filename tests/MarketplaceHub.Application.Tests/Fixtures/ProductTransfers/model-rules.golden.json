@@ -3,7 +3,7 @@
     {
       "Step": 1,
       "Value": null,
-      "Refusal": "409 MODEL_CODE_TAKEN_IN_BRAND: Bu Markada Aynı Model Kodu Zaten Var (Lavian · MZ300); modelin markası değiştirilmedi, hiçbir şey birleştirilmedi.",
+      "Refusal": "409 MODEL_CODE_TAKEN_IN_BRAND: Bu Markada Aynı Model Kodu Zaten Var (Lavian, MZ300); modelin markası değiştirilmedi, hiçbir şey birleştirilmedi.",
       "Saves": 1,
       "Transactions": "begun 1, committed 0, rolled back 1",
       "State": "fd74de823c066b70"
