@@ -10,8 +10,9 @@ public static partial class TrendyolJsonMapper
         using var document = JsonDocument.Parse(json); var root = document.RootElement; var rows = new List<RemoteReferenceItem>();
         if (resourceType == "BRANDS")
         {
-            var array = root.TryGetProperty("brands", out var brands) ? brands : root;
-            if (array.ValueKind == JsonValueKind.Array) foreach (var item in array.EnumerateArray()) rows.Add(Reference(resourceType, item, "id", "name", null, 0, true));
+            // {"brands": [...]} (offline docs getBrands); a body without that list is a contract error, not 0 brands (18 Dec 2026).
+            var array = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("brands", out var brands) ? brands : root;
+            foreach (var item in array.ValueKind == JsonValueKind.Array ? array.EnumerateArray() : throw new JsonException("Trendyol brand page has no brands list.")) rows.Add(Reference(resourceType, item, "id", "name", null, 0, true));
         }
         else if (resourceType == "CATEGORY_ATTRIBUTES" && root.TryGetProperty("categoryAttributes", out var attributes) && attributes.ValueKind == JsonValueKind.Array)
         {
@@ -39,8 +40,7 @@ public static partial class TrendyolJsonMapper
         }
     }
 
-    private static RemoteReferenceItem Reference(string type, JsonElement item, string idName, string nameName, string? parent, int depth,
-        bool leaf)
+    private static RemoteReferenceItem Reference(string type, JsonElement item, string idName, string nameName, string? parent, int depth, bool leaf)
     {
         var name = Text(item, nameName); return new(type, Text(item, idName), parent, name, name, depth, leaf, true, item.GetRawText());
     }

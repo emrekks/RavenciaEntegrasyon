@@ -102,16 +102,16 @@ internal sealed partial class ReferenceSyncService
     }
 
     // A complete read that lacks more of the current list than the shrink rule allows is not taken (unless the owner
-    // approved the shrink): the stored list stays, the shrink issue is raised (operational_issues) and the job ends
-    // blocked with its cause, so the sync row counts the failure. Both write paths (the diff and the full copy) ask here.
+    // approved the shrink): the stored list stays; the job's first tries are read again later (BrandListShrinkRetry), its
+    // last raises the shrink issue (operational_issues) and ends blocked. Both write paths (diff, full copy) ask here.
     private async Task RefuseUntrustedBrandListAsync(Guid tenantId, Guid connectionId, int currentCount, int readCount, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (IsTrustedBrandListSize(readCount, currentCount)) return;
-        var shrinkApproved = IsLiveShrinkApproval(await db.OperationalIssues.AsNoTracking()
+        if (IsLiveShrinkApproval(await db.OperationalIssues.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.DedupeKey == BrandListShrankIssueKey(connectionId))
             .OrderByDescending(x => x.LastSeenAt)
-            .FirstOrDefaultAsync(cancellationToken), now);
-        if (shrinkApproved) return;
+            .FirstOrDefaultAsync(cancellationToken), now)) return;
+        if (await BrandListShrinkRetry.RetryAsync(db, tenantId, run.JobId, currentCount, readCount, cancellationToken) is { } retry) throw new JobProcessingException(retry);
         var summary = BrandListShrinkSummary(currentCount, readCount);
         if (issues is not null)
         {
