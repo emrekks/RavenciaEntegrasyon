@@ -58,7 +58,7 @@ describe('PttAVM REST probe texts', () => {
       fields: [],
       note: null
     }))
-      .toBe('A2 · HTTP Basic · integration-api.pttavm.com/api/v1/products/get-by-barcodes · HTTP yanıtı yok · Zaman aşımı · 0 bayt')
+      .toBe('A2, HTTP Basic, integration-api.pttavm.com/api/v1/products/get-by-barcodes, HTTP yanıtı yok, Zaman aşımı, 0 bayt')
     const sample = {
       kind: 'VARIANT',
       barcode: 'MDL-1-S',
@@ -108,7 +108,7 @@ describe('PttAvmRestProbeButton', () => {
     expect(state.calls).toEqual([{ path: '/connections/c1/pttavm-rest-probe', method: 'POST' }])
     const text = document.body.textContent ?? ''
     expect(text).toContain('Kimlik reddedildi')
-    expect(text).toContain('A1 · Belgelenen başlıklar · integration-api.pttavm.com/api/v1/products/get-by-barcodes · HTTP 401')
+    expect(text).toContain('A1, Belgelenen başlıklar, integration-api.pttavm.com/api/v1/products/get-by-barcodes, HTTP 401')
     expect(text).toContain('Örnek barkodlar: model MDL-1, varyant MDL-1-S')
     expect(text).toContain('PTTAVM_REST_PROBE')
   })

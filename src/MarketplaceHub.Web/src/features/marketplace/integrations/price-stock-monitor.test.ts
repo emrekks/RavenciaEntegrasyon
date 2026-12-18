@@ -67,8 +67,8 @@ describe('price/stock monitor summary and tones', () => {
 describe('price/stock monitor helpers', () => {
   it('names the automatic write state of a connection', () => {
     expect(priceStockWriteState({ masterSwitchOn: true, priceWriteEnabled: true, stockWriteEnabled: true, automaticWritesOpen: true })).toEqual({ label: 'Açık', tone: 'on' })
-    expect(priceStockWriteState({ masterSwitchOn: false, priceWriteEnabled: true, stockWriteEnabled: true, automaticWritesOpen: false }).label).toBe('Kapalı · Ana Anahtar')
-    expect(priceStockWriteState({ masterSwitchOn: true, priceWriteEnabled: false, stockWriteEnabled: true, automaticWritesOpen: false })).toEqual({ label: 'Bekletiliyor · Fiyat Kapalı', tone: 'partial' })
+    expect(priceStockWriteState({ masterSwitchOn: false, priceWriteEnabled: true, stockWriteEnabled: true, automaticWritesOpen: false }).label).toBe('Kapalı (Ana Anahtar)')
+    expect(priceStockWriteState({ masterSwitchOn: true, priceWriteEnabled: false, stockWriteEnabled: true, automaticWritesOpen: false })).toEqual({ label: 'Bekletiliyor (Fiyat Kapalı)', tone: 'partial' })
     expect(priceStockWriteState({ masterSwitchOn: true, priceWriteEnabled: false, stockWriteEnabled: false, automaticWritesOpen: false }).tone).toBe('off')
   })
 
@@ -103,8 +103,8 @@ describe('price/stock monitor helpers', () => {
 
   it('keeps the order-source details in a tooltip sentence', () => {
     const now = Date.parse('2026-11-07T12:00:00Z')
-    expect(orderSourceHint({ orderSource: 'WEBHOOK', orderReadIntervalSeconds: 480, lastNotificationAt: '2026-11-07T11:00:00Z' }, now)).toBe('Yeni siparişler bildirimle gelir · yedek okuma 8 dakikada bir · son bildirim 1 saat önce')
-    expect(orderSourceHint({ orderSource: 'POLLING', orderReadIntervalSeconds: 120, lastNotificationAt: null }, now)).toBe('Bu bağlantıda bildirim yok · siparişler 2 dakikada bir okunuyor')
+    expect(orderSourceHint({ orderSource: 'WEBHOOK', orderReadIntervalSeconds: 480, lastNotificationAt: '2026-11-07T11:00:00Z' }, now)).toBe('Yeni siparişler bildirimle gelir, yedek okuma 8 dakikada bir, son bildirim 1 saat önce')
+    expect(orderSourceHint({ orderSource: 'POLLING', orderReadIntervalSeconds: 120, lastNotificationAt: null }, now)).toBe('Bu bağlantıda bildirim yok, siparişler 2 dakikada bir okunuyor')
     expect(orderSourceHint({ orderSource: undefined as never, orderReadIntervalSeconds: null, lastNotificationAt: null }, now)).toBe('Sipariş kaynağı bildirilmedi.')
   })
 

@@ -95,7 +95,7 @@ function PriceCard({ price, label, highlight, heading, current }: { price: Promo
     <PhoneHead heading={heading} current={current} />
     <strong>{money(price.price)}</strong>
     {label && <small>{label}</small>}
-    <span>{price.rate === null ? 'Komisyon oranı bilinmiyor' : `${rateText(price.rate)} komisyon · ${money(price.commission ?? 0)}`}</span>
+    <span>{price.rate === null ? 'Komisyon oranı bilinmiyor' : `${rateText(price.rate)} komisyon, ${money(price.commission ?? 0)}`}</span>
     <PriceProfit price={price} title={money(price.price)} tag={typeof label === 'string' ? label : undefined} />
   </div>
 }
@@ -112,7 +112,7 @@ function ProductCell({ row, detail, code }: { row: OfferProduct; detail: ReactNo
 }
 
 const none = <span className="commission-choice-none">—</span>
-const modelLine = (row: OfferProduct, size?: string | null) => [row.modelCode, row.color, size].filter(Boolean).join(' · ') || '—'
+const modelLine = (row: OfferProduct, size?: string | null) => [row.modelCode, row.color, size].filter(Boolean).join(', ') || '—'
 
 export function PromotionOffersPanel({ connectionId, kind }: { connectionId: string; kind: PromotionKind }) {
   const client = useQueryClient()
@@ -183,7 +183,7 @@ export function PromotionOffersPanel({ connectionId, kind }: { connectionId: str
     </div>
     <div className={`commission-dropzone${dragging ? ' is-dragging' : ''}`} onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
       <strong>{upload.isPending ? 'Dosya okunuyor…' : `${promotionTitles[kind]} dosyasını buraya bırakın`}</strong>
-      <span>Trendyol satıcı panelinden indirilen .xlsx dosyası · en fazla 10 MiB</span>
+      <span>Trendyol satıcı panelinden indirilen .xlsx dosyası, en fazla 10 MiB</span>
       <small className="commission-validity-note">Yeni dosya yüklenince önceki dosya ve satırları silinir.</small>
       <button type="button" className="secondary" disabled={upload.isPending} onClick={() => input.current?.click()}>Dosya Seç</button>
       <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={event => { choose(event.target.files?.[0]); event.target.value = '' }} />
@@ -210,11 +210,11 @@ export function PromotionOffersPanel({ connectionId, kind }: { connectionId: str
             summary.rowCount.toLocaleString('tr-TR')
           } {
             kind === 'FLASH' ? 'model' : 'ürün'
-          } · {
+          }, {
             summary.matchedRowCount.toLocaleString('tr-TR')
-          } barkod panelde eşleşti · {
+          } barkod panelde eşleşti, {
             summary.fileName
-          } · {
+          }, {
             formatIstanbul(summary.uploadedAt, { dateStyle: 'medium', timeStyle: 'short' })
           }
         </small>
@@ -395,7 +395,7 @@ function OfferCards<T extends OfferProduct>({ groups, label, now, stocks, nowNot
         <ProductImage url={first.imageUrl} title={name} initial={(first.productName ?? '?').slice(0, 1)} />
         <span>
           <span className="commission-card-name">{name}</span>
-          <small>{modelLine(first)}{single ? <> · {label.title(first)}</> : null} · Stok {stockText(stocks(rows))}</small>
+          <small>{modelLine(first)}{single ? <>, {label.title(first)}</> : null}, Stok {stockText(stocks(rows))}</small>
           <small className="promotion-code">{single ? label.code(first, costHidden) : `${rows.length.toLocaleString('tr-TR')} ${label.unit}`}</small>
         </span>
       </div>
@@ -406,7 +406,7 @@ function OfferCards<T extends OfferProduct>({ groups, label, now, stocks, nowNot
       {nowNote?.(rows)}
       <div className="commission-ruler" role="group" aria-label={`${name} teklifleri`}>{single ? cards(first) : groupCards(rows)}</div>
       {!single && open && <div className="commission-sizes">{rows.map(row => <div key={label.key(row)} className="commission-size">
-        <span className="commission-size-head"><b>{label.title(row)}</b><span>{priceText([row])} · Stok {stockText([row.stock])}</span></span>
+        <span className="commission-size-head"><b>{label.title(row)}</b><span>{priceText([row])}, Stok {stockText([row.stock])}</span></span>
         <small className="promotion-code">{label.code(row, costHidden)}</small>
         <div className="commission-ruler" role="group" aria-label={`${label.key(row)} teklifleri`}>{cards(row)}</div>
       </div>)}</div>}
@@ -464,7 +464,7 @@ function GroupedRows<T extends OfferProduct>({ groups, label, cells, groupCells 
       key
     }>
       <td className="commission-expand" />
-      <th scope="row"><ProductCell row={rows[0]} detail={<>{modelLine(rows[0])} · {label.title(rows[0])}</>} code={label.code(rows[0], costHidden)} /></th>
+      <th scope="row"><ProductCell row={rows[0]} detail={<>{modelLine(rows[0])}, {label.title(rows[0])}</>} code={label.code(rows[0], costHidden)} /></th>
       {cells(rows[0])}
     </tr>
     const first = rows.find(row => row.imageUrl) ?? rows[0]
@@ -498,7 +498,7 @@ function Pager({ listing }: { listing: Listing }) {
 const sizeLabel: RowLabel<{ barcode: string; size: string | null; costPrice: number | null }> = {
   key: row => row.barcode, unit: 'beden', more: count => `${count.toLocaleString('tr-TR')} Bedeni Ayrı Gör`, less: 'Bedenleri Gizle',
   title: row => row.size ?? row.barcode,
-  code: (row, costHidden) => <>{row.barcode}{costHidden ? '' : ` · ${row.costPrice !== null ? `Maliyet ${money(row.costPrice)}` : 'Maliyet girilmemiş'}`}</>
+  code: (row, costHidden) => <>{row.barcode}{costHidden ? '' : `, ${row.costPrice !== null ? `Maliyet ${money(row.costPrice)}` : 'Maliyet girilmemiş'}`}</>
 }
 const byBarcode = (row: { barcode: string }) => row.barcode
 
@@ -516,7 +516,7 @@ function PlusTable({ rows }: { rows: PlusOffer[] }) {
   return <div className="commission-rows">
     <ListingHead listing={listing} rows={rows} columns={plusColumns} phone={phone}
       summary={
-        costHidden ? `${listing.shown.length.toLocaleString('tr-TR')} ürün` : `${listing.shown.length.toLocaleString('tr-TR')} ürün · Plus’ta ${gains.toLocaleString('tr-TR')} ürün daha çok, ${losses.toLocaleString('tr-TR')} ürün daha az bırakıyor`
+        costHidden ? `${listing.shown.length.toLocaleString('tr-TR')} ürün` : `${listing.shown.length.toLocaleString('tr-TR')} ürün, Plus’ta ${gains.toLocaleString('tr-TR')} ürün daha çok, ${losses.toLocaleString('tr-TR')} ürün daha az bırakıyor`
       } />
     {phone ? <OfferCards groups={listing.groups} label={sizeLabel} now={row => row.now} stocks={group => group.map(row => row.stock)}
       cards={row => <>
@@ -577,7 +577,7 @@ function AdvantageTable({ rows }: { rows: AdvantageOffer[] }) {
   const phone = useMediaQuery(phoneQuery)
   return <div className="commission-rows">
     <ListingHead listing={listing} rows={rows} columns={advantageColumns} phone={phone}
-      summary={`${listing.shown.length.toLocaleString('tr-TR')} ürün · şu an ${(listing.shown.length - unstarred).toLocaleString('tr-TR')} ürün etiketli, ${unstarred.toLocaleString('tr-TR')} ürün etiketsiz`} />
+      summary={`${listing.shown.length.toLocaleString('tr-TR')} ürün, şu an ${(listing.shown.length - unstarred).toLocaleString('tr-TR')} ürün etiketli, ${unstarred.toLocaleString('tr-TR')} ürün etiketsiz`} />
     {/* On a phone the label a product has now is its card's Şu An tag (the table marks it as the picked card). */}
     {phone ? <OfferCards groups={listing.groups} label={sizeLabel} now={row => row.now} stocks={group => group.map(row => row.stock)}
       nowNote={group => stars(group.map(row => row.currentStars))}
@@ -632,8 +632,8 @@ const flashLabel: RowLabel<FlashOffer> = {
     row,
     costHidden
   ) => <>
-    {row.barcodes.length} beden{row.campaign ? ' · Kampanyalı' : ''}
-    {costHidden ? '' : ` · ${row.costLow !== null && row.costHigh !== null ? `Maliyet ${row.costLow === row.costHigh ? money(row.costLow) : `${money(row.costLow)} – ${money(row.costHigh)}`}` : 'Maliyet eksik'}`}
+    {row.barcodes.length} beden{row.campaign ? ', Kampanyalı' : ''}
+    {costHidden ? '' : `, ${row.costLow !== null && row.costHigh !== null ? `Maliyet ${row.costLow === row.costHigh ? money(row.costLow) : `${money(row.costLow)} – ${money(row.costHigh)}`}` : 'Maliyet eksik'}`}
   </>
 }
 
@@ -646,7 +646,7 @@ function FlashTable({ rows }: { rows: FlashOffer[] }) {
   const costHidden = useIsReadOnlyRole()
   return <div className="commission-rows">
     <ListingHead listing={listing} rows={rows} columns={slots.map(name => [name, `${name} Flaş`] as [string, string])} phone={phone}
-      summary={costHidden ? `${listing.shown.length.toLocaleString('tr-TR')} flaş teklifi` : `${listing.shown.length.toLocaleString('tr-TR')} flaş teklifi · ${losses.toLocaleString('tr-TR')} teklif flaş fiyatında zarar ediyor`} />
+      summary={costHidden ? `${listing.shown.length.toLocaleString('tr-TR')} flaş teklifi` : `${listing.shown.length.toLocaleString('tr-TR')} flaş teklifi, ${losses.toLocaleString('tr-TR')} teklif flaş fiyatında zarar ediyor`} />
     {/* A colour's stock is the same on each of its offers: counted once. */}
     {phone ? <OfferCards groups={listing.groups} label={flashLabel} now={row => row.now} stocks={group => [group[0].stock]}
       cards={row => slots.map(name => {

@@ -130,7 +130,7 @@ function RevenueChart({ points, previous, currency, value = point => point.amoun
       {previous.length === 1 && points.length === 1 && <circle className="rr-hp rr-hp-prev" cx={x(0)} cy={y(value(previous[0]))} r="3.5" />}
       {hover && point && <><line className="rr-hl" x1={x(hover.index)} x2={x(hover.index)} y1={T} y2={H - B} /><circle className="rr-hp" cx={x(hover.index)} cy={y(value(point))} r="4.5" /></>}
     </svg>
-    {hover && point && <div ref={tipRef} className="rr-ctip" style={{ visibility: 'hidden' }}><b>{point.label ? `${dayLong(point.day.slice(0, 10))} · ${point.label}–${point.label.slice(0, 2)}:59` : dayLong(point.day)}</b><table><thead><tr><th scope="col" /><th scope="col">{hourly ? 'Bu Saat' : 'Seçilen Gün'}</th><th scope="col">{hourly ? 'Önceki Gün Aynı Saat' : 'Önceki Gün'}</th></tr></thead><tbody>
+    {hover && point && <div ref={tipRef} className="rr-ctip" style={{ visibility: 'hidden' }}><b>{point.label ? `${dayLong(point.day.slice(0, 10))}, ${point.label}–${point.label.slice(0, 2)}:59` : dayLong(point.day)}</b><table><thead><tr><th scope="col" /><th scope="col">{hourly ? 'Bu Saat' : 'Seçilen Gün'}</th><th scope="col">{hourly ? 'Önceki Gün Aynı Saat' : 'Önceki Gün'}</th></tr></thead><tbody>
       <tr><td>Sipariş</td><td className="rr-num">{count(point.orderCount)}</td><td className="rr-num">{before ? count(before.orderCount) : '—'}</td></tr>
       <tr><td>Ürün (Adet)</td><td className="rr-num">{count(point.productQuantity)}</td><td className="rr-num">{before ? count(before.productQuantity) : '—'}</td></tr>
       <tr><td>Kargo (Paket)</td><td className="rr-num">{count(point.packageCount)}</td><td className="rr-num">{before ? count(before.packageCount) : '—'}</td></tr>
@@ -147,7 +147,7 @@ function KpiCell({ icon: cardIcon, label, hint, tip, value: readValue, noSource,
   const value = noSource ? '—' : readValue
   return <div className={`rr-kc${on ? ' rr-on' : ''}${onPick ? ' rr-pick' : ''}${loading ? ' rr-kc-wait' : ''}`} title={tip} role={onPick ? 'tab' : undefined} aria-selected={onPick ? Boolean(on) : undefined} tabIndex={onPick ? 0 : undefined} onClick={onPick} onKeyDown={event => { if (onPick && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onPick() } }}>
     <CardBackgroundIcon name={cardIcon} />
-    <small>{label}{hint && <span className="rr-kc-hint"> · {hint}</span>}</small><strong className={value === '—' ? 'rr-num rr-op-empty' : 'rr-num'}>{loading ? <span className="rr-kc-skel" role="status" aria-label="Yükleniyor" /> : <>{value}{unit && <span className="rr-op-x">{unit}</span>}</>}</strong>
+    <small>{label}{hint && <span className="rr-kc-hint">, {hint}</span>}</small><strong className={value === '—' ? 'rr-num rr-op-empty' : 'rr-num'}>{loading ? <span className="rr-kc-skel" role="status" aria-label="Yükleniyor" /> : <>{value}{unit && <span className="rr-op-x">{unit}</span>}</>}</strong>
     {noPrevious ? <span className="rr-trend"><ChangePill change={null} noData /></span>
       : delta ? <span className="rr-trend"><ChangePill change={trendChange(delta)} title="Önceki döneme göre" /></span>
       : note !== undefined ? <span className="rr-trend"><em>{note}</em></span> : <span className="rr-trend"><ChangePill change={null} /><em>önceki dönem</em></span>}
@@ -277,7 +277,7 @@ export function DashboardPage() {
     .map(key => ({ key, orders: pending?.pendingByConnection?.[key], units: pendingUnits?.[key] }))
     .filter(item => (item.orders ?? 0) > 0 || (item.units ?? 0) > 0)
     .sort((left, right) => (right.orders ?? 0) - (left.orders ?? 0) || (right.units ?? 0) - (left.units ?? 0))
-    .map(item => { const shop = channels.get(item.key); return { key: item.key, code: shop?.platformCode ?? '', name: shop?.displayName ?? 'Kaldırılmış mağaza', value: [item.orders === undefined ? '' : `${count(item.orders)} paket`, item.units === undefined ? '' : `${count(item.units)} adet`].filter(Boolean).join(' · ') } })
+    .map(item => { const shop = channels.get(item.key); return { key: item.key, code: shop?.platformCode ?? '', name: shop?.displayName ?? 'Kaldırılmış mağaza', value: [item.orders === undefined ? '' : `${count(item.orders)} paket`, item.units === undefined ? '' : `${count(item.units)} adet`].filter(Boolean).join(', ') } })
   const breakdown = (counts: Record<string, number> | undefined) => Object.entries(counts ?? {}).filter(([, value]) => value > 0).sort((left, right) => right[1] - left[1])
     .map(([connectionId, value]) => { const store = channels.get(connectionId); return { key: connectionId, code: store?.platformCode ?? '', name: store?.displayName ?? 'Kaldırılmış mağaza', value: `${count(value)} adet` } })
   const store = (connectionId: string) => channels.get(connectionId)
@@ -293,8 +293,8 @@ export function DashboardPage() {
     const name = store(row.connectionId)?.displayName ?? 'Kaldırılmış mağaza', code = store(row.connectionId)?.platformCode ?? ''
     const known = row.cancelledOrders + row.partialOrders
     return [
-      ...(known ? [{ key: row.connectionId, code, name, value: [...(row.cancelledOrders ? [`${count(row.cancelledOrders)} sipariş`] : []), ...(row.partialOrders ? [`${count(row.partialOrders)} kısmi`] : [])].join(' · ') }] : []),
-      ...(row.unknownTimeOrders ? [{ key: `${row.connectionId}-unknown`, code, name: `${name} · Zamanı Bilinmiyor`, value: `${count(row.unknownTimeOrders)} sipariş` }] : []),
+      ...(known ? [{ key: row.connectionId, code, name, value: [...(row.cancelledOrders ? [`${count(row.cancelledOrders)} sipariş`] : []), ...(row.partialOrders ? [`${count(row.partialOrders)} kısmi`] : [])].join(', ') }] : []),
+      ...(row.unknownTimeOrders ? [{ key: `${row.connectionId}-unknown`, code, name: `${name} (Zamanı Bilinmiyor)`, value: `${count(row.unknownTimeOrders)} sipariş` }] : []),
     ]
   })
   const dueSoon = knownCount(invoiceSummary.isLoading, invoiceSummary.data?.dueSoonCount)
@@ -368,7 +368,7 @@ export function DashboardPage() {
       </Link>
     })()}</div></section>
     <section className="rr-panel rr-pf" style={selected ? { ['--pf-accent' as string]: platformColor(selected.platformCode, 0) } : undefined}>
-      <div className="rr-pf-h"><div><h2>Performans</h2><p>{periodText} · {channel === 'ALL' ? 'Tüm Platformlar' : selectedName}</p></div><div className="rr-pf-tools">
+      <div className="rr-pf-h"><div><h2>Performans</h2><p>{periodText}, {channel === 'ALL' ? 'Tüm Platformlar' : selectedName}</p></div><div className="rr-pf-tools">
         {range === 'custom' && <DateRangePicker className="rr-date" from={custom.from} to={custom.to} onChange={value => setCustom({ from: value.from, to: value.to })} label="Rapor Tarihi" placeholder="Başlangıç – Bitiş" chevron={<RrIcon name="chev" />} />}
         <div className="rr-seg" role="radiogroup" aria-label="Dönem">{PERIODS.map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={range === value} className={range === value ? 'rr-on' : undefined} onClick={() => setRange(value)}><span>{value === 'custom' ? 'Özel' : label}</span></button>)}</div>
       </div></div>
@@ -386,7 +386,7 @@ export function DashboardPage() {
         <span>Tüm mağazalarda <b className="rr-num">{count(data!.unreadableLineOrders!)}</b> siparişte okunamayan ürün satırı var; bu siparişlerin adetleri eksik, PttAVM&apos;de tutarı da eksik olabilir. Siparişler yeniden okunuyor.</span>
       </p>}
       <div className="rr-pf-body">
-        <div className="rr-pf-chart"><b className="rr-pf-label">{chartValues[metric][2]}{channel === 'ALL' ? '' : ` · ${selectedName}`}</b>
+        <div className="rr-pf-chart"><b className="rr-pf-label">{chartValues[metric][2]}{channel === 'ALL' ? '' : `: ${selectedName}`}</b>
           {loading ? <div className="rr-chart rr-chart-wait" aria-hidden="true" style={{ aspectRatio: '760 / 260' }} /> : series.some(point => chartValues[metric][0](point) > 0) ? <RevenueChart key={metric} hourly={hourly} points={series} previous={previousSeries} currency={currency} value={chartValues[metric][0]} axis={chartValues[metric][1]} /> : <EmptyState icon="chart" title="Gelir Verisi Yok">Bu dönem için gelir verisi bulunmuyor.</EmptyState>}
           <div className="rr-legend"><span><i className="rr-lg-cur" />Bu Dönem</span><span><i className="rr-lg-prev" />Önceki Dönem</span></div></div>
         <div className="rr-pf-chan">

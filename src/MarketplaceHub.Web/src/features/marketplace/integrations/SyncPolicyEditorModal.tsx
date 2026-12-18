@@ -134,7 +134,7 @@ export function SyncPolicyEditorModal({ policy, platformCode, label, intervals, 
         </div>
         {
           cadence && <p className="sync-policy-modal-cadence">
-            <strong>{cadence.heldReason ? `Şu an çalışmıyor · ${cadence.heldReason}.` : `Şu an ${cadenceShortText(cadence.effectiveIntervalSeconds)} arayla çalışıyor${cadenceNote(cadence) ? ` · ${cadenceNote(cadence)}` : ''}.`}</strong>
+            <strong>{cadence.heldReason ? `Şu an çalışmıyor (${cadence.heldReason}).` : `Şu an ${cadenceShortText(cadence.effectiveIntervalSeconds)} arayla çalışıyor${cadenceNote(cadence) ? `, ${cadenceNote(cadence)}` : ''}.`}</strong>
             <span>Seçilebilen aralık {cadenceShortText(cadence.minimumIntervalSeconds)} – {cadenceShortText(cadence.maximumIntervalSeconds)}; varsayılan {cadenceShortText(cadence.defaultIntervalSeconds)}. {cadence.basis}
               {policy.jitterSeconds > 0 ? ` Yük dağılsın diye bu bağlantının çalışma anı sabit bir payla, en çok ${cadenceShortText(policy.jitterSeconds)} kaydırılır.` : ""}
             </span>
@@ -189,14 +189,14 @@ export function SyncPolicyEditorModal({ policy, platformCode, label, intervals, 
               <div><dt>Tekrar / HTTP 429</dt>{pairCell(policy.lastRetryCount, policy.lastRateLimitCount)}</div>
               <div>
                 <dt>Kurtarma Aralığı</dt>
-                <dd className={recoveryGapLabel === 'Bilinmiyor' ? 'is-empty' : undefined}>{recoveryGapLabel}{policy.recoveryGapDays == null ? '' : ` · ${number(Math.round(policy.recoveryGapDays * 10) / 10)} gün`}</dd>
+                <dd className={recoveryGapLabel === 'Bilinmiyor' ? 'is-empty' : undefined}>{recoveryGapLabel}{policy.recoveryGapDays == null ? '' : `, ${number(Math.round(policy.recoveryGapDays * 10) / 10)} gün`}</dd>
               </div>
             </dl> : <p className="cs-empty">Henüz ölçüm yok; akış ilk kez çalıştığında son çalışmanın süresi, istek ve kayıt sayıları burada görünür.</p>
           }
         </section>
         <section className="sync-policy-modal-telemetry sync-policy-modal-backlog"
           aria-label="Bağlantı kuyruğu">
-          <h3>Bağlantı Kuyruğu · Tüm Akışlar</h3>
+          <h3>Bağlantı Kuyruğu: Tüm Akışlar</h3>
           {
             backlogEmpty ? <p className="cs-empty">Kuyrukta iş yok; inceleme bekleyen ve son 24 saatte deneme limiti dolan iş de yok.</p> : <dl>
               <div><dt>Açık Kuyruk İşi</dt>{countCell(policy.connectionBacklogCount)}</div>

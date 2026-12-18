@@ -102,13 +102,13 @@ describe('syncPolicyHealthPresentation', () => {
   })
 
   it('shows an open-return scan with no open return as waiting, not late', () => {
-    expect(syncPolicyHealthPresentation({ enabled: true, healthStatus: 'PAUSED_NO_OPEN_RETURNS', lastSuccessAt: '2026-10-01T10:00:00Z' })).toEqual({ label: 'Beklemede · Açık iade yok', tone: 'paused', stalled: false })
+    expect(syncPolicyHealthPresentation({ enabled: true, healthStatus: 'PAUSED_NO_OPEN_RETURNS', lastSuccessAt: '2026-10-01T10:00:00Z' })).toEqual({ label: 'Beklemede (açık iade yok)', tone: 'paused', stalled: false })
   })
 
   // Live 2 Dec 2026: Pazarama's open-order scan read "Güncelleme gecikti" 13 days after its last package was delivered.
   it('shows an open-order status scan with no open package as waiting, never as late or needing attention', () => {
     const policy = { enabled: true, healthStatus: 'PAUSED_NO_OPEN_PACKAGES', lastSuccessAt: '2026-11-18T23:14:05Z' }
-    expect(syncPolicyHealthPresentation(policy)).toEqual({ label: 'Beklemede · Açık paket yok', tone: 'paused', stalled: false })
+    expect(syncPolicyHealthPresentation(policy)).toEqual({ label: 'Beklemede (açık paket yok)', tone: 'paused', stalled: false })
     expect(flowsNeedingAttention([policy])).toEqual([])
   })
 

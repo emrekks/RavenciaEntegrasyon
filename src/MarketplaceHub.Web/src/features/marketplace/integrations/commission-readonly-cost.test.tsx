@@ -111,6 +111,6 @@ describe('commission tariff rows for READONLY', () => {
 
   it('still shows the product cost on a phone card to a working role', async () => {
     await show('ACCOUNTING', true)
-    expect(container.querySelector('.commission-card .technical-text')?.textContent).toBe('B1 · Maliyet 154,00 ₺')
+    expect(container.querySelector('.commission-card .technical-text')?.textContent).toBe('B1, Maliyet 154,00 ₺')
   })
 })

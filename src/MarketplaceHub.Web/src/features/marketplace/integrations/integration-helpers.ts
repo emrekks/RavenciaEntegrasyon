@@ -81,7 +81,7 @@ export function orderSourceHint(row: Pick<PriceStockConnectionMonitor, 'orderSou
   else if (row.orderSource === 'POLLING') parts.push('Bu bağlantıda bildirim yok', cadence ? `siparişler ${cadence} okunuyor` : 'sipariş okuması kapalı')
   else return 'Sipariş kaynağı bildirilmedi.'
   if (age) parts.push(`son bildirim ${age}`)
-  return parts.filter(Boolean).join(' · ')
+  return parts.filter(Boolean).join(', ')
 }
 
 export type PriceStockMonitor = { generatedAt: string; connections: PriceStockConnectionMonitor[] }
@@ -131,8 +131,8 @@ export function relativeAgeText(value: string | null | undefined, now = Date.now
 /** The automatic write state of a connection in words: open, held (one policy on) or off, and why. */
 export function priceStockWriteState(row: Pick<PriceStockConnectionMonitor, 'masterSwitchOn' | 'priceWriteEnabled' | 'stockWriteEnabled' | 'automaticWritesOpen'>): { label: string; tone: 'on' | 'partial' | 'off' } {
   if (row.automaticWritesOpen) return { label: 'Açık', tone: 'on' }
-  if (!row.masterSwitchOn) return { label: 'Kapalı · Ana Anahtar', tone: 'off' }
-  if (row.priceWriteEnabled !== row.stockWriteEnabled) return { label: row.stockWriteEnabled ? 'Bekletiliyor · Fiyat Kapalı' : 'Bekletiliyor · Stok Kapalı', tone: 'partial' }
+  if (!row.masterSwitchOn) return { label: 'Kapalı (Ana Anahtar)', tone: 'off' }
+  if (row.priceWriteEnabled !== row.stockWriteEnabled) return { label: row.stockWriteEnabled ? 'Bekletiliyor (Fiyat Kapalı)' : 'Bekletiliyor (Stok Kapalı)', tone: 'partial' }
   return { label: 'Kapalı', tone: 'off' }
 }
 

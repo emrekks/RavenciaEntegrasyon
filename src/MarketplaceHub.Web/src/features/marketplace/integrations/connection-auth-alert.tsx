@@ -80,7 +80,7 @@ export function connectionAuthSummary(item: AuthAlertConnection, flows?: Connect
   const seenAt = item.lastErrorAt ?? item.lastTestedAt
   if (!problem) return { title: 'Yeniden açmak için yeni test gerekli', action: 'Bağlantı pasife alındıktan sonra test edilmedi. Bağlantıyı Test Et’e basın; test başarılı olunca bağlantıyı etkinleştirebilirsiniz.', tone: 'info' as const, meta: null }
   const presentation = presentations[problem]
-  return { title: presentation.title, action: presentation.action, tone: presentation.tone, meta: `${seenAt ? `Son görülme: ${formatDateTime(seenAt)}` : 'Zamanı bilinmiyor'} · Kod: ${item.lastErrorCode}` }
+  return { title: presentation.title, action: presentation.action, tone: presentation.tone, meta: `${seenAt ? `Son görülme: ${formatDateTime(seenAt)}` : 'Zamanı bilinmiyor'}, Kod: ${item.lastErrorCode}` }
 }
 
 /**
@@ -136,7 +136,7 @@ export function ConnectionAuthAlert({ item, detail, onTest, testing = false, com
       <strong>{presentation.title}</strong>
       <p>{presentation.action}</p>
       {!compact && hint && <p className="connection-auth-alert-hint">{hint}</p>}
-      <small>{seenAt ? `Son görülme: ${formatDateTime(seenAt)}` : 'Zamanı bilinmiyor'} · Kod: {item.lastErrorCode}</small>
+      <small>{seenAt ? `Son görülme: ${formatDateTime(seenAt)}` : 'Zamanı bilinmiyor'}, Kod: {item.lastErrorCode}</small>
       {needsTest && <small>Pasif bağlantıyı yeniden açmak için de yeni bir başarılı test gerekir.</small>}
     </div>
     {testButton}

@@ -14,7 +14,7 @@ function stateLabel({ item, flow }: FullStockFlowState): string {
   const run = item.run
   if (flow.closed) return flow.label
   if (run?.status === 'RUNNING') return phaseText(run) || `Sürüyor %${runPercent(run)}`
-  if (run?.status === 'INCOMPLETE' && !run.recoveryRunId) return `Eksik Bitti · ${(run.missing ?? 0).toLocaleString('tr-TR')} eksik`
+  if (run?.status === 'INCOMPLETE' && !run.recoveryRunId) return `Eksik Bitti (${(run.missing ?? 0).toLocaleString('tr-TR')} eksik)`
   return flow.label
 }
 
@@ -39,7 +39,7 @@ export function FullStockFlowRow({ state, open, onToggle, onFeedback, children }
       }>
         <span className="cs-fcol">
           <span className="cs-ftitle">{fullStockTitleFor(item.schedule.frequency)}</span>
-          <span className="cs-fsub" title={lastRound || undefined}>{scheduleText(item.schedule, item.automaticWritesOpen)}{lastRound && ` · Son Tur: ${lastRound}`}</span>
+          <span className="cs-fsub" title={lastRound || undefined}>{scheduleText(item.schedule, item.automaticWritesOpen)}{lastRound && `, Son Tur: ${lastRound}`}</span>
         </span>
       </button>
       <span className="cs-fmeta">

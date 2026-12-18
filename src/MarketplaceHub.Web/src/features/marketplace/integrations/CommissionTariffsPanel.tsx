@@ -229,7 +229,7 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
     <div className={`commission-dropzone${dragging ? ' is-dragging' : ''}`} onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
       <ValidityFields days={uploadDays} onChange={setUploadDays} disabled={upload.isPending} />
       <strong>{upload.isPending ? 'Tarife okunuyor…' : 'Tarife dosyasını buraya bırakın'}</strong>
-      <span>{platformName} satıcı panelinden indirilen .xlsx dosyası · en fazla 10 MiB</span>
+      <span>{platformName} satıcı panelinden indirilen .xlsx dosyası, en fazla 10 MiB</span>
       <small className="commission-validity-note">Yeni dosya yüklenince önceki dosya ve satırları silinir; yürürlükteki başka haftanın tarifesi bitene kadar kalır.</small>
       <button type="button" className="secondary" disabled={upload.isPending || uploadProblem !== null} onClick={() => input.current?.click()}>Dosya Seç</button>
       {uploadProblem && <small className="commission-validity-hint">{uploadProblem}</small>}
@@ -259,8 +259,8 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
           <button type="button" className="commission-period-main" aria-pressed={on} onClick={() => { setSelected(defaultPeriod(group.periods)?.id ?? null); setWeek(false); setPage(0) }}>
             <span className="commission-period-title">{periodLabel(group.periods)}{group.periods.some(period => period.isCurrent) && <em className="commission-badge is-current">Geçerli</em>}</span>
             <small>
-              {many ? `${group.periods.length.toLocaleString('tr-TR')} dönem (${group.periods.map(period => period.periodLabel?.trim() || period.periodText).join(', ')}) · ` : ''}
-              {first.rowCount.toLocaleString('tr-TR')} ürün · {first.matchedRowCount.toLocaleString('tr-TR')} panelde eşleşti · {first.fileName} · {formatIstanbul(first.uploadedAt, { dateStyle: 'medium', timeStyle: 'short' })}
+              {many ? `${group.periods.length.toLocaleString('tr-TR')} dönem (${group.periods.map(period => period.periodLabel?.trim() || period.periodText).join(', ')}), ` : ''}
+              {first.rowCount.toLocaleString('tr-TR')} ürün, {first.matchedRowCount.toLocaleString('tr-TR')} panelde eşleşti, {first.fileName}, {formatIstanbul(first.uploadedAt, { dateStyle: 'medium', timeStyle: 'short' })}
             </small>
           </button>
           <div className="commission-period-actions">

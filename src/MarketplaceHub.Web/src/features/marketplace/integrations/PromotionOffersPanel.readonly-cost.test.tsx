@@ -96,7 +96,7 @@ describe('promotion offers for READONLY', () => {
 
   it('Plus: a working role sees the cost beside the barcode and opens the calculation', async () => {
     await show('OPERATIONS', 'PLUS')
-    expect(table().querySelector('.promotion-code')?.textContent).toBe('B1 · Maliyet 160,00 ₺')
+    expect(table().querySelector('.promotion-code')?.textContent).toBe('B1, Maliyet 160,00 ₺')
     expect(table().querySelectorAll('button.unit-profit-badge')).toHaveLength(1)
     expect([...table().querySelectorAll('thead th')].map(cell => cell.textContent)).toContain('Fark')
     expect(container.textContent).toContain('Kolon Seçimi')
@@ -104,6 +104,6 @@ describe('promotion offers for READONLY', () => {
 
   it('Flash: a working role sees the cost range', async () => {
     await show('OWNER', 'FLASH')
-    expect(table().querySelector('.promotion-code')?.textContent).toContain('2 beden · Maliyet 150,00 ₺ – 170,00 ₺')
+    expect(table().querySelector('.promotion-code')?.textContent).toContain('2 beden, Maliyet 150,00 ₺ – 170,00 ₺')
   })
 })

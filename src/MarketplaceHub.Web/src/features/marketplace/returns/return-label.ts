@@ -23,7 +23,7 @@ export function returnLabelContent(item: ReturnLabelSource, lines: OrderLine[]) 
   const trackingNumber = item.cargoTrackingNumber?.trim() || ''
   const barcodeValue = trackingNumber || packageLabel || item.externalClaimId
   return {
-    eyebrow: `${returnPlatformName(item.platformCode)} · İade Paketi`,
+    eyebrow: `${returnPlatformName(item.platformCode)}, İade Paketi`,
     title: `Sipariş ${displayOrderNumber(item.orderNumber)}`,
     status: titleTr(statusLabel(item.status)),
     fields: [
@@ -34,6 +34,6 @@ export function returnLabelContent(item: ReturnLabelSource, lines: OrderLine[]) 
       ...(isVirtualPackage(item.packageNumber) ? [] : [['Paket No', packageLabel || '—']])
     ] as Array<[string, string]>,
     barcodeValue,
-    products: lines.map(line => ({ key: line.id, text: `${line.title} · ${productLineQuantity(line)} adet${line.sku ? ` · ${line.sku}` : ''}` }))
+    products: lines.map(line => ({ key: line.id, text: `${line.title}, ${productLineQuantity(line)} adet${line.sku ? `, ${line.sku}` : ''}` }))
   }
 }

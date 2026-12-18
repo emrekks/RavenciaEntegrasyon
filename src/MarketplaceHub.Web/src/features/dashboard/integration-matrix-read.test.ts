@@ -3,15 +3,15 @@ import { matrixCellTitle, readIntegrationMatrix } from './IntegrationStatusPanel
 
 describe('the Entegrasyon Durumu cell title', () => {
   it('names the state', () => {
-    expect(matrixCellTitle('Ürün', { state: 'ok', lastSuccessAt: null, lastProblemAt: null })).toBe('Ürün · Güncel')
+    expect(matrixCellTitle('Ürün', { state: 'ok', lastSuccessAt: null, lastProblemAt: null })).toBe('Ürün: Güncel')
   })
 
   // A late flow says why: its last success and the retry's next try, or that it has not run for longer than expected.
   it('tells a late cell its last success and next try', () => {
     expect(matrixCellTitle('Stok', { state: 'warn', lastSuccessAt: '2026-12-01T07:00:00Z', lastProblemAt: null, nextAttemptAt: '2026-12-01T07:20:00Z' }))
-      .toBe('Stok · Gecikiyor\nSon Başarılı: 01.12.2026 10:00 · Sıradaki Deneme: 01.12.2026 10:20')
+      .toBe('Stok: Gecikiyor\nSon Başarılı: 01.12.2026 10:00\nSıradaki Deneme: 01.12.2026 10:20')
     expect(matrixCellTitle('Sipariş', { state: 'warn', lastSuccessAt: '2026-12-01T07:00:00Z', lastProblemAt: null }))
-      .toBe('Sipariş · Gecikiyor\nSon Başarılı: 01.12.2026 10:00 · Beklenen aralıktan uzun süredir çalışmadı')
+      .toBe('Sipariş: Gecikiyor\nSon Başarılı: 01.12.2026 10:00\nBeklenen aralıktan uzun süredir çalışmadı')
   })
 })
 

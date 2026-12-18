@@ -35,5 +35,5 @@ export function panelPriceOfferSummary(preview: PanelPriceOfferPreview): { text:
   if (preview.missingVat > 0) parts.push(`${count(preview.missingVat)} KDV yok`)
   if (preview.followingAtOtherPrice > 0) parts.push(`panel fiyatından farklı ${count(preview.followingAtOtherPrice)} teklif`)
   if (!parts.length) return null
-  return { text: parts.join(' · '), canOpen: preview.opensOffers && preview.openable > 0 }
+  return { text: parts.join(', '), canOpen: preview.opensOffers && preview.openable > 0 }
 }

@@ -30,7 +30,7 @@ describe('panel price offers (owner rule, 18 Nov 2026)', () => {
   })
 
   it('offers "Eksik Teklifleri Aç" only when something can open', () => {
-    expect(panelPriceOfferSummary(preview({ linkedWithoutOffer: 5, openable: 4, missingPanelPrice: 1 }))).toEqual({ text: 'Teklifsiz bağlı 5 beden · 4 panel fiyatıyla açılabilir · 1 panel fiyatı yok', canOpen: true })
+    expect(panelPriceOfferSummary(preview({ linkedWithoutOffer: 5, openable: 4, missingPanelPrice: 1 }))).toEqual({ text: 'Teklifsiz bağlı 5 beden, 4 panel fiyatıyla açılabilir, 1 panel fiyatı yok', canOpen: true })
     expect(panelPriceOfferSummary(preview({ linkedWithoutOffer: 5, missingPanelPrice: 5 }))?.canOpen).toBe(false)
     expect(panelPriceOfferSummary(preview({ followingAtOtherPrice: 2 }))).toEqual({ text: 'panel fiyatından farklı 2 teklif', canOpen: false })
     expect(panelPriceOfferSummary(preview({}))).toBeNull()

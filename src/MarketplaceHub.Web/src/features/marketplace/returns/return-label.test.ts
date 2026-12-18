@@ -15,7 +15,7 @@ describe('return label content', () => {
     const label = returnLabelContent(claim, [line])
     expect(Object.fromEntries(label.fields)['Kargo Takip No']).toBe('Henüz İletilmedi')
     expect(label.barcodeValue).toContain('PK-77')
-    expect(label.products[0].text).toBe('Gömlek · 2 adet · SKU-9')
+    expect(label.products[0].text).toBe('Gömlek, 2 adet, SKU-9')
   })
 
   it('barcodes the tracking number once there is one', () => {

@@ -143,7 +143,7 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
       const stockShort = stockRequests.length > 0 && added < stockQuantity
       const stock = approvalStockSentence(stockRequests.length > 0, added, result.stockPendingNextSync === true)
       onDone(`${order.orderNumber} siparişinin iade kabul kararı ${marketplaceName}’a iletildi.${stock}`, stockShort ? 'info' : 'success', [
-        { label: 'Sipariş', value: `${order.orderNumber} · ${order.customer}`, tone: 'success' },
+        { label: 'Sipariş', value: `${order.orderNumber}, ${order.customer}`, tone: 'success' },
         ...chosenRows.map(row => ({ label: 'Ürün', value: `${row.title} (${row.quantity} adet)` })),
         ...(stockRequests.length > 0 ? [{ label: 'Stok', value: `+${added.toLocaleString('tr-TR')} / ${stockQuantity.toLocaleString('tr-TR')} adet stoğa eklendi`, tone: stockShort ? 'error' as const : 'success' as const }] : [])
       ], { href: `/returns?status=APPROVED&search=${encodeURIComponent(order.orderNumber.replace(/^#/, ''))}`, label: 'İadeyi Gör' })
@@ -157,7 +157,7 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
     onError: reason => {
       const message = reason instanceof Error ? reason.message : 'İade kararı başlatılamadı.'
       onDone(`${order.orderNumber} siparişinin iade kabul kararı ${marketplaceName}’a iletilemedi: ${message}`, 'error', [
-        { label: 'Sipariş', value: `${order.orderNumber} · ${order.customer}` },
+        { label: 'Sipariş', value: `${order.orderNumber}, ${order.customer}` },
         { label: 'Entegrasyon', value: order.platformName },
         { label: 'Neden', value: message, tone: 'error' }
       ], isExternalWriteMessage(message) ? integrationNotificationTarget(order.connectionId, order.platformName) : { href: `/returns?search=${encodeURIComponent(order.orderNumber.replace(/^#/, ''))}`, label: 'İadeyi Gör' })
