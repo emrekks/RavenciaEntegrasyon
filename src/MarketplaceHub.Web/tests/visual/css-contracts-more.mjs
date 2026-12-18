@@ -168,7 +168,7 @@ export function moreContracts(distribution) {
     {
       id: 'variant-tip',
       replaces: 'src/features/catalog/products/variant-tip-css.test.ts (all 5 tests: they pinned the CSS of the first hover design; the tip is JS-driven since then, variant-tip.ts, and a click pins it)',
-      note: 'Ürünler listesinde "N seçenek" tablosu: üst katmanda (popover="manual") açılır, böylece yapışkan kart, sekme çubuğu ya da yan menü onu örtemez ya da kesemez; yalnız "N seçenek" yazısının üstüne gelince açılır, hücrenin kalanında açılmaz; yazı sürüklenince seçilmez; basılı tutulunca ölçeklenmez (sabit konumlu ipucu oynamaz)',
+      note: 'Ürünler listesinde "N seçenek" tablosu: üst katmanda (popover="manual") açılır, böylece yapışkan kart, sekme çubuğu ya da yan menü onu örtemez ya da kesemez; yalnız "N seçenek" hücresine tıklayınca açılır (üstüne gelmek açmaz), dışarı tıklayınca kapanır; yazı sürüklenince seçilmez; basılı tutulunca ölçeklenmez (sabit konumlu ipucu oynamaz)',
       states: [{ name: '1262', path: '/products', width: 1262, ready: '.rr-qbtn' }],
       async measure(page) {
         await page.waitForTimeout(800)
@@ -179,31 +179,30 @@ export function moreContracts(distribution) {
         const found = []
         await page.mouse.move(2, 2)
         await page.waitForTimeout(300)
-        const edge = await holder.evaluate(el => { const box = el.closest('td').getBoundingClientRect(); return { x: box.left + 3, y: box.top + box.height / 2 } })
         await cell.hover()
+        await page.waitForTimeout(500)
+        const hovered = await read()
+        if (hovered && (hovered.open || hovered.display !== 'none')) found.push(`üstüne gelince ipucu açılıyor (açık ${hovered.open}, display ${hovered.display}); yalnız tıklayınca açılmalı`)
+        await cell.click()
         await page.waitForTimeout(400)
         const over = await read()
-        if (!over || over.popover !== 'manual' || !over.open || over.display === 'none') found.push(`yazının üstündeyken ipucu açılmıyor ya da üst katmanda değil (popover ${over?.popover}, açık ${over?.open}, display ${over?.display})`)
+        if (!over || over.popover !== 'manual' || !over.open || over.display === 'none') found.push(`tıklayınca ipucu açılmıyor ya da üst katmanda değil (popover ${over?.popover}, açık ${over?.open}, display ${over?.display})`)
         const selectable = await cell.evaluate(el => getComputedStyle(el).userSelect)
         if (selectable !== 'none') found.push(`"N seçenek" yazısı sürüklenince seçilir (user-select ${selectable})`)
         await page.mouse.down()
         const pressed = await holder.evaluate(el => { const style = getComputedStyle(el); return { transform: style.transform, scale: style.scale } })
         await page.mouse.up()
         if ((pressed.transform !== 'none' && !/^matrix\(1, 0, 0, 1, 0, 0\)$/.test(pressed.transform)) || !['none', '1'].includes(pressed.scale)) found.push(`basılıyken ölçekleniyor (transform ${pressed.transform}, scale ${pressed.scale}); sabit konumlu ipucu oynar`)
-        await page.mouse.move(2, 2)
-        await page.waitForTimeout(500)
         await page.mouse.click(2, 2)
         await page.waitForTimeout(300)
-        await page.mouse.move(edge.x, edge.y)
-        await page.waitForTimeout(500)
         const outside = await read()
-        if (outside && (outside.open || outside.display !== 'none')) found.push(`hücrenin yazı dışındaki yerinde ipucu açılıyor (açık ${outside.open}, display ${outside.display})`)
+        if (outside && (outside.open || outside.display !== 'none')) found.push(`dışarı tıklayınca ipucu kapanmıyor (açık ${outside.open}, display ${outside.display})`)
         return { found, data: null }
       },
       seeded: [
         { name: 'yazı seçilebilir', css: '.rr-varcell { user-select: text !important; }', on: ['1262'], expect: /sürüklenince seçilir/ },
         { name: 'basılıyken ölçeklenir', css: '.rr-vhover:active { transform: scale(.9) !important; }', on: ['1262'], expect: /basılıyken ölçekleniyor/ },
-        { name: 'ipucu her zaman çizilir (hücrenin kalanında da)', css: '.rr-vhover > .rr-vtip { display: grid !important; }', on: ['1262'], expect: /yazı dışındaki yerinde ipucu açılıyor/ },
+        { name: 'ipucu her zaman çizilir (hücrenin kalanında da)', css: '.rr-vhover > .rr-vtip { display: grid !important; }', on: ['1262'], expect: /üstüne gelince ipucu açılıyor/ },
       ],
     },
     {
