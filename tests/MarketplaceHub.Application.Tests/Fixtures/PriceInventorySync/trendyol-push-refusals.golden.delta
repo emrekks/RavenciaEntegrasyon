@@ -1,0 +1,180 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=3  Runs[1. rate-limited].Step
+~      "Step": "1. rate-limited",
+=2  Runs[1. rate-limited].Result.ErrorCode
++        "ErrorCode": "TRENDYOL_RATE_LIMIT",
++        "ErrorSummary": "golden: TRENDYOL_RATE_LIMIT",
++        "RetryAfter": "00:00:30",
++        "RemoteRequestId": null,
++        "RefundAttempt": true,
++        "BackOffConnection": true,
++        "Succeeded": false,
++        "Continues": false
++      },
++      "Thrown": null,
++      "Calls": [
++        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869200000001\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00},{\\\"barcode\\\":\\\"869200000002\\\",\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00}]}\""
++      ],
++      "Saves": [
++        "no-transaction: Added SyncCursor x1",
++        "no-transaction: Added ExternalEffectRecord x1",
++        "no-transaction: Deleted ExternalEffectRecord x1",
++        "no-transaction: Modified SyncCursor x1"
++      ],
++      "ClockReads": 5
++    },
+@ 3-27 "1. rate-limited"→"2. validation-refused"  Runs[2. validation-refused]
+=3
+~        "Kind": "Blocked",
+~        "ErrorCode": "TRENDYOL_VALIDATION",
+~        "ErrorSummary": "golden: TRENDYOL_VALIDATION",
+~        "RetryAfter": null,
+=1
+~        "RefundAttempt": false,
+~        "BackOffConnection": false,
+=8
+~        "no-transaction: Modified SyncCursor x1",
+=1
+~        "no-transaction: Added PriceStockSendLog x2, Deleted ExternalEffectRecord x1",
+=2
+~      "ClockReads": 6
+=1
+@ 28-52 "2. validation"→"3. authentication"  Runs[3. authentication-refused]
+=4
+~        "ErrorCode": "TRENDYOL_UNAUTHORIZED",
+~        "ErrorSummary": "golden: TRENDYOL_UNAUTHORIZED",
+~        "RetryAfter": "00:05:00",
+=2
+~        "BackOffConnection": true,
+=15
+@ 28-52 "2. validation-refused"→"4. business-conflict"  Runs[4. business-conflict]
+=4
+~        "ErrorCode": "TRENDYOL_CONFLICT",
+~        "ErrorSummary": "golden: TRENDYOL_CONFLICT",
+=19
++    {
++      "Step": "5. sent-at-last-0",
++      "Result": {
++        "Kind": "Retry",
+=14  Runs[5. sent-at-last-0].Saves[0]
+~        "no-transaction: Modified SyncCursor x1",
+=7  Runs[6. sent-at-last-1].Step
+~      "Step": "6. sent-at-last-1",
+=22  Runs[7. sent-at-last-2].Step
+~      "Step": "7. sent-at-last-2",
+=120  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:27",
+=1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:25",
+=6  Tables[ExternalEffectRecord].Rows[0].SentAt
+~          "SentAt": "T+00:00:27",
+=216  Tables[PlatformConnection].Rows[0].LastErrorClass
+~          "LastErrorClass": "Authentication",
+~          "LastErrorCode": "TRENDYOL_UNAUTHORIZED",
+=18  Tables[PriceStockSendLog].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:10",
+=1  Tables[PriceStockSendLog].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:10",
+=1  Tables[PriceStockSendLog].Rows[0].ErrorCode
++          "ErrorCode": "TRENDYOL_VALIDATION",
++          "ErrorMessage": "golden: TRENDYOL_VALIDATION",
++          "ExternalRequestId": null,
++          "Id": "id2",
++          "JobId": "job-1",
++          "NewListPrice": 150.0000,
++          "NewQuantity": 5.0000,
++          "NewSalePrice": 120.0000,
++          "OfferId": "offer-PS-1",
++          "PlatformCode": "TRENDYOL",
++          "PreviousListPrice": 150.0000,
++          "PreviousQuantity": 3.0000,
++          "PreviousSalePrice": 120.0000,
++          "Result": "FAILED",
++          "StockCode": "PS-1",
++          "TenantId": "tenant",
++          "Trigger": "AUTOMATIC",
++          "VariantId": "variant-PS-1"
++        },
+@ 517-541 "10"→"16"  Tables[PriceStockSendLog].Rows[1]
+=6
+~          "ErrorCode": "TRENDYOL_UNAUTHORIZED",
+~          "ErrorMessage": "golden: TRENDYOL_UNAUTHORIZED",
+=1
+~          "Id": "id3",
+=15
+@ 542-566 "16"→"22"  Tables[PriceStockSendLog].Rows[2]
+=6
+~          "ErrorCode": "TRENDYOL_CONFLICT",
+~          "ErrorMessage": "golden: TRENDYOL_CONFLICT",
+=1
+~          "Id": "id4",
+=15
++        {
++          "Barcode": "869200000001",
++          "CompletedAt": "T+00:01:37",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:28",
++          "Currency": "TRY",
+=3  Tables[PriceStockSendLog].Rows[3].Id
+~          "Id": "id5",
+=17  Tables[PriceStockSendLog].Rows[4].CompletedAt
+~          "CompletedAt": "T+00:00:10",
+=1  Tables[PriceStockSendLog].Rows[4].CreatedAt
+~          "CreatedAt": "T+00:00:10",
+=1  Tables[PriceStockSendLog].Rows[4].ErrorCode
++          "ErrorCode": "TRENDYOL_VALIDATION",
++          "ErrorMessage": "golden: TRENDYOL_VALIDATION",
++          "ExternalRequestId": null,
++          "Id": "id6",
++          "JobId": "job-1",
++          "NewListPrice": 150.0000,
++          "NewQuantity": null,
++          "NewSalePrice": 120.0000,
++          "OfferId": "offer-PS-2",
++          "PlatformCode": "TRENDYOL",
++          "PreviousListPrice": 130.0000,
++          "PreviousQuantity": 5.0000,
++          "PreviousSalePrice": 100.0000,
++          "Result": "FAILED",
++          "StockCode": "PS-2",
++          "TenantId": "tenant",
++          "Trigger": "AUTOMATIC",
++          "VariantId": "variant-PS-2"
++        },
+@ 617-641 "10"→"16"  Tables[PriceStockSendLog].Rows[5]
+=6
+~          "ErrorCode": "TRENDYOL_UNAUTHORIZED",
+~          "ErrorMessage": "golden: TRENDYOL_UNAUTHORIZED",
+=1
+~          "Id": "id7",
+=8
+~          "PreviousSalePrice": 100.0000,
+=6
+@ 642-666 "16"→"22"  Tables[PriceStockSendLog].Rows[6]
+=6
+~          "ErrorCode": "TRENDYOL_CONFLICT",
+~          "ErrorMessage": "golden: TRENDYOL_CONFLICT",
+=1
+~          "Id": "id8",
+=15
++        {
++          "Barcode": "869200000002",
++          "CompletedAt": "T+00:01:37",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:28",
++          "Currency": "TRY",
+=3  Tables[PriceStockSendLog].Rows[7].Id
+~          "Id": "id9",
+=30  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id10",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id10",
+=72  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id11",
+~          "LastAttemptAt": "T+00:01:34",
+=13  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:01:03",
+~          "LastSuccessAt": "T+00:01:39",
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 15
+=14

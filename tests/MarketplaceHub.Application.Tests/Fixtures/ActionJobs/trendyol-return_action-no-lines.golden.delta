@@ -1,0 +1,32 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_action-decision-succeeded.golden.json
+=6  Runs[send].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "RETURN_LINES_REQUIRED",
+~        "ErrorSummary": "<message:RETURN_LINES_REQUIRED>",
+=4  Runs[send].Result.Succeeded
+~        "Succeeded": false,
+=8  Runs[same-job-again].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "RETURN_LINES_REQUIRED",
+~        "ErrorSummary": "<message:RETURN_LINES_REQUIRED>",
+=4  Runs[same-job-again].Result.Succeeded
+~        "Succeeded": false,
+=329  Tables[ReturnDecision].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:01:05",
+=1  Tables[ReturnDecision].Rows[0].ErrorCode
+~          "ErrorCode": "RETURN_LINES_REQUIRED",
+=6  Tables[ReturnDecision].Rows[0].Status
+~          "Status": "FAILED",
+=78  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 2,
+=3  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:01:04",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "RETURN_LINES_REQUIRED",
+~          "LastErrorAt": "T+00:01:06",
+~          "LastFailedCount": 1,
+=5  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 1,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": null,
+=20

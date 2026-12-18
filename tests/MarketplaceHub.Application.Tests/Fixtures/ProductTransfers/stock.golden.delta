@@ -1,0 +1,330 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: draft-and-required.golden.json
+=4  Runs[0].Value
+~      "Value": {
+~        "Variants": 3,
+~        "CostsUpdated": 0,
+~        "CostsCleared": 0,
+~        "DesiUpdated": 0,
++        "DesiCleared": 0,
++        "StocksUpdated": 3,
++        "PricesUpdated": 0,
++        "Products": 3,
++        "TitlesUpdated": 0,
++        "BarcodesUpdated": 0,
++        "ModelCodesUpdated": 0,
++        "ModelCodesCleared": 0,
++        "PanelPricesUpdated": 0,
++        "VatUpdated": 0,
++        "BrandsUpdated": 0,
++        "BrandsCreated": 0,
++        "ModelColours": 0,
++        "DescriptionsUpdated": 0
++      },
++      "Refusal": null,
++      "Saves": 1,
++      "Transactions": "begun 1, committed 1, rolled back 0",
++      "State": "7ed35adbbe8537a0"
+=4  Runs[1].Refusal
+~      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı varyantlar önizlemeden sonra değişti; dosyayı yeniden yükleyin.",
+=2  Runs[1].State
+~      "State": "7ed35adbbe8537a0"
+=3  Runs[2].Value
+-      "Value": null,
+-      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-A-M stok kodlu varyantın ürünü taslak değil; Desi zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
+-      "Saves": 0,
+-      "Transactions": "begun 0, committed 0, rolled back 0",
+-      "State": "fd74de823c066b70"
+-    },
+-    {
+-      "Step": 4,
+=1  Runs[2].Value.Variants
+~        "Variants": 0,
+=1  Runs[2].Value.CostsCleared
+~        "CostsCleared": 0,
+=1  Runs[2].Value.DesiCleared
+~        "DesiCleared": 0,
+=2  Runs[2].Value.Products
+~        "Products": 0,
+=3  Runs[2].Value.ModelCodesCleared
+~        "ModelCodesCleared": 0,
+=8  Runs[2].Saves
+~      "Saves": 0,
+~      "Transactions": "begun 1, committed 0, rolled back 0",
+~      "State": "7ed35adbbe8537a0"
+=2  Runs[3].Step
+~      "Step": 4,
+=2  Runs[3].Value.CostsUpdated
+~        "CostsUpdated": 1,
+=3  Runs[3].Value.StocksUpdated
+~        "StocksUpdated": 1,
+=4  Runs[3].Value.ModelCodesUpdated
+~        "ModelCodesUpdated": 0,
+=11  Runs[3].State
+~      "State": "c513f84f102b375d"
+=12  Tables[AuditLog].Rows[0].Reason
+~          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 1 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 1; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+=10  Tables[AuditLog].Rows[1].Reason
+~          "Reason": "Ürün dosyası içe aktarıldı: 3 varyant (3 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 3; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+=303  Tables[IntegrationJob].Table
++      "Table": "IntegrationJob",
++      "Rows": [
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:00:00",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection:TRENDYOL",
++          "CorrelationId": "stock:variant:A-M",
++          "CreatedAt": "T+00:00:00",
++          "EffectIdempotencyKey": "stock-projection:connection:TRENDYOL:variant:A-M:v2",
++          "HeartbeatAt": null,
++          "Id": "id1",
++          "JobDedupKey": "stock-projection:connection:TRENDYOL:variant:A-M:v2",
++          "JobType": "STOCK_PROJECTION_DISPATCH",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 10,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "variantId": "variant:A-M",
++            "sourceEventId": "manual:product-transfer:id2:variant:A-M"
++          },
++          "PayloadVersion": 1,
++          "Priority": 1,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "inventory",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Pending",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 1,
++          "WaitingChecks": 0
++        },
+@ 420-463 "v2"→"v3"  Tables[IntegrationJob].Rows[1]
+=10
+~          "Id": "id3",
+=12
+~            "sourceEventId": "manual:product-transfer:id4:variant:A-M"
+=2
+~          "Priority": 2,
+=17
+@ 464-507  Tables[IntegrationJob].Rows[2]
+=6
+~          "CorrelationId": "stock:variant:B-M",
+=1
+~          "EffectIdempotencyKey": "stock-projection:connection:TRENDYOL:variant:B-M:v2",
+=1
+~          "Id": "id5",
+~          "JobDedupKey": "stock-projection:connection:TRENDYOL:variant:B-M:v2",
+=10
+~            "variantId": "variant:B-M",
+~            "sourceEventId": "manual:product-transfer:id2:variant:B-M"
+=19
+~        }
++      ]
++    },
++    {
+=3  Tables[InventoryItem].Rows[0].Available
+~          "Available": 0.0000,
+~          "Id": "inventory:C-M",
+=3  Tables[InventoryItem].Rows[0].OnHand
+~          "OnHand": 0.0000,
+~          "ProjectionVersion": 2,
+=3  Tables[InventoryItem].Rows[0].VariantId
+~          "VariantId": "variant:C-M",
+~          "Version": 2
+=3  Tables[InventoryItem].Rows[1].Id
+~          "Id": "inventory:A-L",
+=8  Tables[InventoryItem].Rows[1].VariantId
+~          "VariantId": "variant:A-L",
+=32  Tables[InventoryItem].Rows[4].Id
+~          "Id": "inventory:D-1",
+=8  Tables[InventoryItem].Rows[4].VariantId
+~          "VariantId": "variant:D-1",
+=4  Tables[InventoryItem].Rows[5].Id
+~          "Id": "inventory:E-1",
+=8  Tables[InventoryItem].Rows[5].VariantId
+~          "VariantId": "variant:E-1",
+=4  Tables[InventoryItem].Rows[6].Id
+~          "Id": "inventory:F-1",
+=8  Tables[InventoryItem].Rows[6].VariantId
+~          "VariantId": "variant:F-1",
+=3  Tables[InventoryItem].Rows[7].Available
+~          "Available": 8.0000,
+~          "Id": "inventory:A-M",
+=3  Tables[InventoryItem].Rows[7].OnHand
+~          "OnHand": 8.0000,
+~          "ProjectionVersion": 3,
+=3  Tables[InventoryItem].Rows[7].VariantId
+~          "VariantId": "variant:A-M",
+~          "Version": 3
+=2  Tables[InventoryItem].Rows[8].Available
+~          "Available": 9.0000,
+=4  Tables[InventoryItem].Rows[8].OnHand
+~          "OnHand": 12.0000,
+~          "ProjectionVersion": 2,
+=4  Tables[InventoryItem].Rows[8].Version
+~          "Version": 2
+=215  Tables[Product].Rows[4].FamilyId
+~          "FamilyId": "model:DR1:Ravencia",
+=10  Tables[Product].Rows[4].Version
+~          "Version": 1,
+=36  Tables[ProductChangeEntry].Rows[0].Id
+~          "Id": "id6",
+=4  Tables[ProductChangeEntry].Rows[0].NewValue
+~          "NewValue": "111,00 ₺",
+=5  Tables[ProductChangeEntry].Rows[0].PreviousValue
+~          "PreviousValue": "100,00 ₺",
+~          "ProductId": "card:A",
+=2  Tables[ProductChangeEntry].Rows[0].VariantId
+~          "VariantId": "variant:A-M"
+-        },
+-        {
+-          "ActorUserId": "user",
+-          "ConnectionId": null,
+-          "CorrelationId": "golden-correlation",
+-          "Field": "DESI",
+-          "Id": "id2",
+-          "Kind": "FIELD",
+-          "NewListPrice": null,
+-          "NewSalePrice": null,
+-          "NewStatus": null,
+-          "NewValue": null,
+-          "Note": null,
+-          "OccurredAt": "T+00:00:00",
+-          "PreviousListPrice": null,
+-          "PreviousSalePrice": null,
+-          "PreviousStatus": null,
+-          "PreviousValue": "1,5",
+-          "ProductId": "card:D",
+-          "Source": "FILE_IMPORT",
+-          "TenantId": "tenant",
+-          "VariantId": "variant:D-1"
+-        },
+-        {
+-          "ActorUserId": "user",
+-          "ConnectionId": null,
+-          "CorrelationId": "golden-correlation",
+-          "Field": "MODEL_CODE",
+-          "Id": "id3",
+-          "Kind": "FIELD",
+-          "NewListPrice": null,
+-          "NewSalePrice": null,
+-          "NewStatus": null,
+-          "NewValue": "DR2",
+-          "Note": null,
+-          "OccurredAt": "T+00:00:00",
+-          "PreviousListPrice": null,
+-          "PreviousSalePrice": null,
+-          "PreviousStatus": null,
+-          "PreviousValue": null,
+-          "ProductId": "card:D",
+-          "Source": "FILE_IMPORT",
+-          "TenantId": "tenant",
+-          "VariantId": "variant:D-1"
+-        },
+-        {
+-          "ActorUserId": "user",
+-          "ConnectionId": null,
+-          "CorrelationId": "golden-correlation",
+-          "Field": "MODEL_CODE",
+-          "Id": "id4",
+-          "Kind": "FIELD",
+-          "NewListPrice": null,
+-          "NewSalePrice": null,
+-          "NewStatus": null,
+-          "NewValue": null,
+-          "Note": null,
+-          "OccurredAt": "T+00:00:00",
+-          "PreviousListPrice": null,
+-          "PreviousSalePrice": null,
+-          "PreviousStatus": null,
+-          "PreviousValue": "DR1",
+-          "ProductId": "card:D",
+-          "Source": "FILE_IMPORT",
+-          "TenantId": "tenant",
+-          "VariantId": "variant:D-1"
+=78  Tables[ProductModel].Rows[3].Id
+~          "Id": "model:DR1:Ravencia",
+~          "ModelCode": "DR1",
+~          "ModelCodeKey": "DR1",
+=38  Tables[ProductVariant].Rows[0].CostPrice
+~          "CostPrice": 111.0000,
+=15  Tables[ProductVariant].Rows[0].Version
+~          "Version": 2,
+=121  Tables[ProductVariant].Rows[6].CostPrice
+~          "CostPrice": 90.0000,
+=6  Tables[ProductVariant].Rows[6].ModelCode
+~          "ModelCode": "DR1",
+=8  Tables[ProductVariant].Rows[6].Version
+~          "Version": 1,
+=52  Tables[StockLedgerEntry].Table
++      "Table": "StockLedgerEntry",
++      "Rows": [
++        {
++          "ActorUserId": "user",
++          "CorrelationId": "golden-correlation",
++          "Id": "id7",
++          "IdempotencyKey": "product-transfer:id2:variant:A-M",
++          "InventoryItemId": "inventory:A-M",
++          "MovementType": "MANUAL_ADJUSTMENT",
++          "OccurredAt": "T+00:00:00",
++          "QuantityDelta": -3.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "product-transfer:id2:variant:A-M",
++          "SourceId": "Ürün dosyası içe aktarma",
++          "SourceType": "MANUAL",
++          "TenantId": "tenant"
++        },
+@ 1289-1303 "id7"→"id8"  Tables[StockLedgerEntry].Rows[1]
+=4
+~          "IdempotencyKey": "product-transfer:id4:variant:A-M",
+=3
+~          "QuantityDelta": 1.0000,
+=1
+~          "SourceEventId": "product-transfer:id4:variant:A-M",
+=4
+@ 1304-1318 "id8"→"id9"  Tables[StockLedgerEntry].Rows[2]
+=4
+~          "IdempotencyKey": "product-transfer:id2:variant:B-M",
+~          "InventoryItemId": "inventory:B-M",
+=2
+~          "QuantityDelta": 2.0000,
+=1
+~          "SourceEventId": "product-transfer:id2:variant:B-M",
+=4
++        {
++          "ActorUserId": "user",
++          "CorrelationId": "golden-correlation",
++          "Id": "id10",
++          "IdempotencyKey": "product-transfer:id2:variant:C-M",
++          "InventoryItemId": "inventory:C-M",
++          "MovementType": "MANUAL_ADJUSTMENT",
++          "OccurredAt": "T+00:00:00",
++          "QuantityDelta": -10.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "product-transfer:id2:variant:C-M",
++          "SourceId": "Ürün dosyası içe aktarma",
++          "SourceType": "MANUAL",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=20  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "inventory InventoryItem created x13",
+=1  Tables[IntegrationOutboxEvent (counted)].Rows[3]
+~        "products Product updated x1"
+=5

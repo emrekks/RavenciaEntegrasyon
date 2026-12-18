@@ -306,6 +306,19 @@ public sealed class WritePermissionTests
         Assert.Equal(5_184 * WritePermission.Pairs.Count, evaluated);
     }
 
+    // The reasons come in the order the send meets its gates: a change is held at its enqueue (the price switch) before the
+    // dispatch meets the server's flag; a publication at the service (a VERIFIED connection is not activated) before the job
+    // meets that flag.
+    [Fact]
+    public void TheReasonsFollowTheOrderTheSendMeetsTheGates()
+    {
+        static string[] Codes(GateState state, WriteResource resource, WriteTrigger trigger) =>
+            [.. WritePermission.Evaluate(state.Snapshot(), resource, trigger).Reasons.Select(x => x.Code)];
+
+        Assert.Equal(["PRICE_WRITE_POLICY_OFF", "GLOBAL_WRITES_OFF"], Codes(new GateState("TRENDYOL", Global: false, Price: false), WriteResource.Price, WriteTrigger.ChangeDispatch));
+        Assert.Equal(["CONNECTION_NOT_ACTIVATED", "GLOBAL_WRITES_OFF"], Codes(new GateState("TRENDYOL", Status: "VERIFIED", Global: false), WriteResource.Publication, WriteTrigger.Publication));
+    }
+
     private static string Shape(WritePermissionResult result) =>
         $"{result.State}|{string.Join(",", result.Reasons.Select(x => x.Code))}|{string.Join(",", result.SendTimeChecks.Select(x => x.Code))}|{result.DelaySeconds}";
 

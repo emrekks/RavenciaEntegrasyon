@@ -1,0 +1,14 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-webhook_ingest-unreadable.golden.json
+=4  Runs[ingest].JobType
+~      "JobType": "TRENDYOL_WEBHOOK_INGEST",
+=15  Runs[ingest-again].JobType
+~      "JobType": "TRENDYOL_WEBHOOK_INGEST",
+=19  Tables[InboxMessage].Rows[0].ExternalMessageId
+~          "ExternalMessageId": "ty-msg-2",
+=4  Tables[InboxMessage].Rows[0].Source
+~          "Source": "TRENDYOL_WEBHOOK",
+=10  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "TRENDYOL",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "TRENDYOL",
+=50

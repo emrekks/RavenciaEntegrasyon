@@ -67,7 +67,11 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
 :is(main .rr.rr-orders, .rr-layer) .rr-divider::before,
 :is(main .rr.rr-orders, .rr-layer) .rr-divider::after { content: ""; flex: 1; height: 1px; background: var(--rr-line); }
 :is(main .rr.rr-orders, .rr-layer) .rr-two-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-:is(main .rr.rr-orders, .rr-layer) .rr-two-cards .rr-kv { grid-template-columns: 110px minmax(0, 1fr); }
+:is(main .rr.rr-orders, .rr-layer) .rr-two-cards .rr-kv,
+:is(main .rr.rr-orders, .rr-layer) .rr-kv.rr-kv-contact { grid-template-columns: 128px minmax(0, 1fr); align-content: start; }
+:is(main .rr.rr-orders, .rr-layer) .rr-two-cards .rr-dsec { grid-template-rows: auto minmax(0, 1fr); align-content: start; }
+:is(main .rr.rr-orders, .rr-layer) .rr-two-cards .rr-dsec > .rr-kv { align-self: stretch; }
+:is(main .rr.rr-orders, .rr-layer) .rr-two-cards .rr-kv dt { white-space: nowrap; }
 :is(main .rr.rr-orders, .rr-layer) .rr-rlabel.rr-sticker { width: min(380px, 100%); }
 :is(main .rr.rr-orders, .rr-layer) .rr-sheet { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); width: min(375px, 100%); height: 640px; overflow: hidden; background: var(--rr-bg);
   border: 1px solid var(--rr-line-strong); border-radius: 14px; }
@@ -83,6 +87,14 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
 :is(main .rr.rr-orders, .rr-layer) .rr-srcs,
 :is(main .rr.rr-orders, .rr-layer) .rr-two-cards { grid-template-columns: 1fr; }
 :is(main .rr.rr-orders, .rr-layer) .rr-ph .rr-acts { width: 100%; }
+:is(main .rr.rr-orders, .rr-layer) .rr-two-cards .rr-kv,
+:is(main .rr.rr-orders, .rr-layer) .rr-kv.rr-kv-contact { grid-template-columns: minmax(0, 1fr); }
+:is(main .rr.rr-orders, .rr-layer) .rr-two-cards .rr-kv > dt,
+:is(main .rr.rr-orders, .rr-layer) .rr-kv.rr-kv-contact > dt { padding-bottom: 0; }
+:is(main .rr.rr-orders, .rr-layer) .rr-two-cards .rr-kv > dd,
+:is(main .rr.rr-orders, .rr-layer) .rr-kv.rr-kv-contact > dd { border-top: 0; padding-top: 2px; }
+:is(main .rr.rr-orders, .rr-layer) .rr-two-cards .rr-kv > dt:not(:first-child),
+:is(main .rr.rr-orders, .rr-layer) .rr-kv.rr-kv-contact > dt:not(:first-child) { border-top: 1px solid var(--rr-line); }
 }
 @media (min-width: 1281px) {
 :is(main .rr.rr-orders, .rr-layer) .rr-tbl col.rr-c-buyer { width: 8%; }

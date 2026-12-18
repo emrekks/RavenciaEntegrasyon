@@ -1,0 +1,101 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "catalog": {
++    "Items": [
++      {
++        "ExternalProductId": "PRODUCT-ANON-002",
++        "ProductMainId": "PRODUCT-ANON-002",
++        "Title": "Fake Reddedilen Ürün",
++        "Description": "",
++        "BrandExternalId": null,
++        "BrandName": null,
++        "CategoryExternalId": null,
++        "CategoryName": null,
++        "ImageUrls": [],
++        "Variants": [
++          {
++            "ExternalVariantId": "BARCODE-ANON-002",
++            "Sku": "SKU-ANON-002",
++            "Barcode": "BARCODE-ANON-002",
++            "ModelCode": "PRODUCT-ANON-002",
++            "Options": {},
++            "Archived": false,
++            "SalePrice": null,
++            "ListPrice": null,
++            "VatRate": null,
++            "StockQuantity": null,
++            "Currency": null,
++            "RawJson": "<raw 457 chars sha256:f54859b8da26>",
++            "ImageUrls": null,
++            "InventoryLevels": null,
++            "Desi": null,
++            "FulfilledByMarketplace": null,
++            "SaleState": null,
++            "SaleStateReason": null,
++            "StockReadNote": null
++          }
++        ],
++        "RawJson": "<raw 457 chars sha256:f54859b8da26>",
++        "IsDraft": false,
++        "IsPendingApproval": true,
++        "ApprovalStatus": "REJECTED",
++        "RejectionReason": "ANONYMIZED_CONTENT_REJECTION · Görsel kalitesi yetersiz."
++      },
+@ 4-42 "002"→"003"  catalog.Items[1]
+=3
+~        "Title": "Fake Onay Bekleyen Ürün",
+=19
+~            "RawJson": "<raw 224 chars sha256:3965573e655a>",
+=9
+~        "RawJson": "<raw 224 chars sha256:3965573e655a>",
+=2
+~        "ApprovalStatus": "PENDING_APPROVAL",
+~        "RejectionReason": null
+=1
+@ 43-81 "003"→"004"  catalog.Items[2]
+=3
+~        "Title": "Fake Durumsuz Ürün",
+=19
+~            "RawJson": "<raw 184 chars sha256:8f51bf6508cc>",
+=9
+~        "RawJson": "<raw 184 chars sha256:8f51bf6508cc>",
+=2
+~        "ApprovalStatus": null,
+=1
+~      }
++    ],
++    "NextCursor": null,
++    "HasMore": false,
++    "TotalCount": 3,
++    "Issues": null,
++    "LastModifiedSeen": null
++  },
++  "states": [
++    {
++      "Barcode": "BARCODE-ANON-002",
++      "Status": "REJECTED",
++      "ExternalProductId": null,
++      "ExternalVariantId": null,
++      "RejectionCode": "ANONYMIZED_CONTENT_REJECTION",
++      "RawJson": "<raw 457 chars sha256:f54859b8da26>"
++    },
++    {
++      "Barcode": "BARCODE-ANON-003",
++      "Status": "PENDING_APPROVAL",
++      "ExternalProductId": null,
++      "ExternalVariantId": null,
++      "RejectionCode": null,
++      "RawJson": "<raw 224 chars sha256:3965573e655a>"
++    },
++    {
++      "Barcode": "BARCODE-ANON-004",
++      "Status": "UNKNOWN",
++      "ExternalProductId": null,
++      "ExternalVariantId": null,
++      "RejectionCode": null,
++      "RawJson": "<raw 184 chars sha256:8f51bf6508cc>"
++    }
++  ],
++  "counts": "(none)=1, pendingApproval=1, rejected=1"
++}
++

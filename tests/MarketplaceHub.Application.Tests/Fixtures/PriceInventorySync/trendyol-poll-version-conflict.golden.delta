@@ -1,0 +1,35 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=3  Runs[1. submit].Step
+~      "Step": "1. submit",
+=24  Runs[2. poll-meets-another-writer].Step
+~      "Step": "2. poll-meets-another-writer",
+~      "Result": null,
+~      "Thrown": "DbUpdateConcurrencyException",
+-        "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
+-        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
+-        "RetryAfter": "00:00:20",
+-        "RemoteRequestId": "batch-golden-1",
+-        "RefundAttempt": false,
+-        "BackOffConnection": false,
+-        "Succeeded": false,
+-        "Continues": false
+-      },
+-      "Thrown": null,
+=5  Runs[2. poll-meets-another-writer].Saves[1]
++        "no-transaction: Modified ChannelOffer x2, Modified PriceStockSendLog x2",
+=2  Runs[2. poll-meets-another-writer].ClockReads
+~      "ClockReads": 5
+=2  Runs[3. poll-again].Step
+~      "Step": "3. poll-again",
+=50  Tables[ChannelOffer].Rows[0].Version
+~          "Version": 3
+=315  Tables[PriceStockSendLog].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:01:15",
+=24  Tables[PriceStockSendLog].Rows[1].CompletedAt
+~          "CompletedAt": "T+00:01:15",
+=139  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:01:12",
+=13  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:06",
+~          "LastSuccessAt": "T+00:01:17",
+=19

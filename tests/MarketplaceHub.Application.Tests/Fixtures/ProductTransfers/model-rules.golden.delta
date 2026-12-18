@@ -1,0 +1,437 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: draft-and-required.golden.json
+=5  Runs[0].Refusal
+~      "Refusal": "409 MODEL_CODE_TAKEN_IN_BRAND: Bu Markada Aynı Model Kodu Zaten Var (Lavian · MZ300); modelin markası değiştirilmedi, hiçbir şey birleştirilmedi.",
+~      "Saves": 1,
+~      "Transactions": "begun 1, committed 0, rolled back 1",
+=5  Runs[1].Refusal
+~      "Refusal": "409 PRODUCT_TRANSFER_MODEL_CODE_TAKEN: Dosyadaki yeni bir model kodu 'Kadın Siyah Etek' ürününde kullanılıyor; yazılırsa iki ürün tek ürünün renkleri gibi birleşir. Dosyayı düzeltip yeniden yükleyin.",
+=7  Runs[2].Refusal
+~      "Refusal": "422 MODEL_CODE_MIXED: Model kodu bir kartın tüm satırlarında birlikte değişir; dosya bir kartın yalnız bazı satırlarına yeni model kodu yazıyor. Hiçbir değişiklik kaydedilmedi; ürünün tüm satırlarına aynı model kodunu yazıp yeniden yükleyin.",
+=7  Runs[3].Value.Variants
+~        "Variants": 4,
+=1  Runs[3].Value.CostsCleared
+~        "CostsCleared": 0,
+=1  Runs[3].Value.DesiCleared
+~        "DesiCleared": 0,
+=2  Runs[3].Value.Products
+~        "Products": 2,
+=2  Runs[3].Value.ModelCodesUpdated
+~        "ModelCodesUpdated": 4,
+~        "ModelCodesCleared": 0,
+=10  Runs[3].State
+~      "State": "94ac1f8ea5d797b7"
+=3  Runs[4].Value
++      "Value": null,
++      "Refusal": "422 PRODUCT_TRANSFER_MODEL_FIELD_MIXED: Aynı modelin (MZ301) satırlarında farklı ürün adı var; ürün adı modelin tüm renklerinde aynıdır, tüm satırlara aynı değeri yazın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
++      "Saves": 0,
++      "Transactions": "begun 0, committed 0, rolled back 0",
++      "State": "94ac1f8ea5d797b7"
++    },
++    {
++      "Step": 6,
++      "Value": null,
++      "Refusal": "422 PRODUCT_TRANSFER_MODEL_FIELD_MIXED: Aynı modelin (MZ301) satırlarında farklı KDV oranı var; KDV oranı modelin tüm renklerinde aynıdır, tüm satırlara aynı değeri yazın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
++      "Saves": 0,
++      "Transactions": "begun 0, committed 0, rolled back 0",
++      "State": "94ac1f8ea5d797b7"
++    },
+@ 62-69 "6"→"7"  Runs[6]
+=3
+~      "Refusal": "422 PRODUCT_TRANSFER_MODEL_FIELD_MIXED: Aynı modelin (MZ301) satırlarında farklı açıklama var; açıklama modelin tüm renklerinde aynıdır, tüm satırlara aynı değeri yazın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
+=4
+@ 62-69 "6"→"8"  Runs[7]
+=3
+~      "Refusal": "422 PRODUCT_TRANSFER_MODEL_FIELD_MIXED: Aynı modelin (MZ301) satırlarında farklı desi var; desi modelin tüm renklerinde aynıdır, tüm satırlara aynı değeri yazın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
+=4
++    {
++      "Step": 9,
+=1  Runs[8].Value.Variants
+~        "Variants": 2,
+=2  Runs[8].Value.DesiUpdated
+~        "DesiUpdated": 2,
+=3  Runs[8].Value.Products
+~        "Products": 2,
+=2  Runs[8].Value.ModelCodesUpdated
+~        "ModelCodesUpdated": 0,
+=5  Runs[8].Value.ModelColours
++        "ModelColours": 2,
++        "DescriptionsUpdated": 0
++      },
++      "Refusal": null,
++      "Saves": 1,
++      "Transactions": "begun 1, committed 1, rolled back 0",
++      "State": "3ac9fb96d4e6fab9"
++    },
++    {
++      "Step": 10,
++      "Value": {
++        "Variants": 2,
++        "CostsUpdated": 0,
++        "CostsCleared": 0,
++        "DesiUpdated": 0,
++        "DesiCleared": 0,
++        "StocksUpdated": 0,
++        "PricesUpdated": 0,
++        "Products": 2,
++        "TitlesUpdated": 0,
++        "BarcodesUpdated": 0,
++        "ModelCodesUpdated": 2,
++        "ModelCodesCleared": 0,
++        "PanelPricesUpdated": 0,
++        "VatUpdated": 0,
++        "BrandsUpdated": 2,
++        "BrandsCreated": 0,
+=6  Runs[9].State
+~      "State": "fca56c5269c929c3"
++    },
++    {
++      "Step": 11,
+@ 115-134  Runs[10].Value
+=16
+~        "BrandsCreated": 1,
+=3
++      "Refusal": null,
++      "Saves": 1,
++      "Transactions": "begun 1, committed 1, rolled back 0",
++      "State": "e3f582c5a2d844cc"
+=12  Tables[AuditLog].Rows[0].Reason
+~          "Reason": "Ürün dosyası içe aktarıldı: 2 varyant (2 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 2 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 2 ürün kartı (0 yeni marka).",
+=10  Tables[AuditLog].Rows[1].Reason
+~          "Reason": "Ürün dosyası içe aktarıldı: 2 varyant (2 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 2 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 2 ürün kartı (1 yeni marka).",
+=3  Tables[AuditLog].Rows[1]
++        },
+@ 183-193 "0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 2 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 2 ürün kartı (1"→"2 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0"  Tables[AuditLog].Rows[2]
+=11
++        {
++          "Action": "PRODUCT_TRANSFER_IMPORTED",
++          "ActorUserId": "user",
++          "CorrelationId": "golden-correlation",
++          "CreatedAt": "T+00:00:00",
++          "Id": "<sequence>",
++          "Reason": "Ürün dosyası içe aktarıldı: 4 varyant (2 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 4 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
++          "TargetId": null,
++          "TargetType": "ProductVariant",
++          "TenantId": "tenant"
+=8  Tables[Brand].Rows[0].Id
++          "Id": "id1",
++          "IsActive": true,
++          "Name": "Marka Yeni",
++          "NormalizedName": "MARKA-YENI",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        },
++        {
++          "CreatedAt": "T+00:00:00",
+=431  Tables[MarketplaceProductLink].Rows[0].ExternalId
+~          "ExternalId": "TY-A",
+~          "Id": "link:A@TRENDYOL",
+=6  Tables[MarketplaceProductLink].Rows[0].ProductId
+~          "ProductId": "card:A",
+=6  Tables[MarketplaceProductLink].Rows[1].DirtyFieldsJson
+~          "DirtyFieldsJson": [
++            "product"
++          ],
+=1  Tables[MarketplaceProductLink].Rows[1].ExternalId
+~          "ExternalId": "TY-B",
+~          "Id": "link:B@TRENDYOL",
+=6  Tables[MarketplaceProductLink].Rows[1].ProductId
+~          "ProductId": "card:B",
+~          "SyncStatus": "LOCAL_CHANGES_PENDING",
+=1  Tables[MarketplaceProductLink].Rows[1].Version
+~          "Version": 2
+=70  Tables[Product].Rows[0].BrandId
+~          "BrandId": "id1",
+=1  Tables[Product].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:14:00",
+~          "DefaultListPrice": 900.0000,
+~          "DefaultSalePrice": 630.0000,
+=1  Tables[Product].Rows[0].Description
+~          "Description": "Kadın Siyah Etek açıklaması",
+=1  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "model:MZ311:?",
+~          "Id": "card:A",
+=3  Tables[Product].Rows[0].Title
+~          "Title": "Kadın Siyah Etek",
+=5  Tables[Product].Rows[0].Version
+~          "Version": 4,
+=4  Tables[Product].Rows[1].BrandId
+~          "BrandId": "id1",
+=1  Tables[Product].Rows[1].CreatedAt
+~          "CreatedAt": "T+00:19:00",
+=5  Tables[Product].Rows[1].FamilyId
+~          "FamilyId": "model:MZ311:?",
+~          "Id": "card:B",
+=3  Tables[Product].Rows[1].Title
+~          "Title": "Kadın Mavi Etek",
+=5  Tables[Product].Rows[1].Version
+~          "Version": 4,
+=4  Tables[Product].Rows[2].BrandId
+~          "BrandId": "brand:Lavian",
+=1  Tables[Product].Rows[2].CreatedAt
+~          "CreatedAt": "T+00:25:00",
+~          "DefaultListPrice": 1200.0000,
+~          "DefaultSalePrice": 800.0000,
+=1  Tables[Product].Rows[2].Description
+~          "Description": "Kadın Gri Tulum açıklaması",
+=1  Tables[Product].Rows[2].FamilyId
+~          "FamilyId": "model:TL200:Lavian",
+~          "Id": "card:C",
+=3  Tables[Product].Rows[2].Title
+~          "Title": "Kadın Gri Tulum",
+=10  Tables[Product].Rows[3].BrandId
+~          "BrandId": "brand:Lavian",
+=1  Tables[Product].Rows[3].CreatedAt
+~          "CreatedAt": "T+00:36:00",
+=5  Tables[Product].Rows[3].FamilyId
+~          "FamilyId": "model:MZ300:Lavian",
+~          "Id": "card:F",
+=3  Tables[Product].Rows[3].Title
+~          "Title": "Kadın Siyah Etek",
+=18  Tables[Product].Rows[4].FamilyId
+~          "FamilyId": "model:DR1:Ravencia",
+=10  Tables[Product].Rows[4].Version
+~          "Version": 1,
+=35  Tables[ProductChangeEntry].Rows[0].Field
+~          "Field": "BRAND",
+~          "Id": "id2",
+=4  Tables[ProductChangeEntry].Rows[0].NewValue
+~          "NewValue": "Lavian",
++          "Note": "Modelden uygulandı: aynı modelin başka bir rengi dosyada değişti.",
++          "OccurredAt": "T+00:00:00",
++          "PreviousListPrice": null,
++          "PreviousSalePrice": null,
++          "PreviousStatus": null,
++          "PreviousValue": "Ravencia",
++          "ProductId": "card:B",
++          "Source": "FILE_IMPORT",
++          "TenantId": "tenant",
++          "VariantId": null
++        },
++        {
++          "ActorUserId": "user",
++          "ConnectionId": null,
++          "CorrelationId": "golden-correlation",
++          "Field": "BRAND",
++          "Id": "id3",
++          "Kind": "FIELD",
++          "NewListPrice": null,
++          "NewSalePrice": null,
++          "NewStatus": null,
++          "NewValue": "Lavian",
+=5  Tables[ProductChangeEntry].Rows[1].PreviousValue
+~          "PreviousValue": "Ravencia",
+~          "ProductId": "card:A",
+=2  Tables[ProductChangeEntry].Rows[1].VariantId
+~          "VariantId": null
+=5  Tables[ProductChangeEntry].Rows[2].Field
++          "Field": "BRAND",
++          "Id": "id4",
++          "Kind": "FIELD",
++          "NewListPrice": null,
++          "NewSalePrice": null,
++          "NewStatus": null,
++          "NewValue": "Silinmiş kayıt",
++          "Note": "Modelden uygulandı: aynı modelin başka bir rengi dosyada değişti.",
++          "OccurredAt": "T+00:00:00",
++          "PreviousListPrice": null,
++          "PreviousSalePrice": null,
++          "PreviousStatus": null,
++          "PreviousValue": "Lavian",
++          "ProductId": "card:A",
++          "Source": "FILE_IMPORT",
++          "TenantId": "tenant",
++          "VariantId": null
++        },
+@ 956-977 "id4"→"id5"  Tables[ProductChangeEntry].Rows[3]
+=11
+~          "Note": null,
+=5
+~          "ProductId": "card:B",
+=4
++        {
++          "ActorUserId": "user",
++          "ConnectionId": null,
++          "CorrelationId": "golden-correlation",
+=1  Tables[ProductChangeEntry].Rows[4].Id
+~          "Id": "id6",
+=4  Tables[ProductChangeEntry].Rows[4].NewValue
+~          "NewValue": "2",
++          "Note": "Modelden uygulandı: aynı modelin başka bir rengi dosyada değişti.",
++          "OccurredAt": "T+00:00:00",
++          "PreviousListPrice": null,
++          "PreviousSalePrice": null,
++          "PreviousStatus": null,
++          "PreviousValue": "1",
++          "ProductId": "card:A",
++          "Source": "FILE_IMPORT",
++          "TenantId": "tenant",
++          "VariantId": "variant:A-L"
++        },
+@ 1000-1021 "id6"→"id7"  Tables[ProductChangeEntry].Rows[5]
+=17
+~          "ProductId": "card:B",
+=2
+~          "VariantId": "variant:B-L"
+=1
++        {
++          "ActorUserId": "user",
++          "ConnectionId": null,
++          "CorrelationId": "golden-correlation",
++          "Field": "DESI",
++          "Id": "id8",
++          "Kind": "FIELD",
++          "NewListPrice": null,
++          "NewSalePrice": null,
++          "NewStatus": null,
++          "NewValue": "2",
+=5  Tables[ProductChangeEntry].Rows[6].PreviousValue
+~          "PreviousValue": "1",
+~          "ProductId": "card:A",
+=2  Tables[ProductChangeEntry].Rows[6].VariantId
+~          "VariantId": "variant:A-M"
+=5  Tables[ProductChangeEntry].Rows[7].Field
++          "Field": "DESI",
++          "Id": "id9",
++          "Kind": "FIELD",
++          "NewListPrice": null,
++          "NewSalePrice": null,
++          "NewStatus": null,
++          "NewValue": "2",
++          "Note": null,
++          "OccurredAt": "T+00:00:00",
++          "PreviousListPrice": null,
++          "PreviousSalePrice": null,
++          "PreviousStatus": null,
++          "PreviousValue": "1",
++          "ProductId": "card:B",
++          "Source": "FILE_IMPORT",
++          "TenantId": "tenant",
++          "VariantId": "variant:B-M"
++        },
++        {
++          "ActorUserId": "user",
++          "ConnectionId": null,
++          "CorrelationId": "golden-correlation",
+=1  Tables[ProductChangeEntry].Rows[8].Id
+~          "Id": "id10",
+=4  Tables[ProductChangeEntry].Rows[8].NewValue
+~          "NewValue": "MZ301",
+=5  Tables[ProductChangeEntry].Rows[8].PreviousValue
+~          "PreviousValue": "MZ300",
+~          "ProductId": "card:A",
+=2  Tables[ProductChangeEntry].Rows[8].VariantId
+~          "VariantId": "variant:A-L"
+=6  Tables[ProductChangeEntry].Rows[9].Id
+~          "Id": "id11",
+=4  Tables[ProductChangeEntry].Rows[9].NewValue
+~          "NewValue": "MZ301",
+=5  Tables[ProductChangeEntry].Rows[9].PreviousValue
+~          "PreviousValue": "MZ300",
+~          "ProductId": "card:A",
+=2  Tables[ProductChangeEntry].Rows[9].VariantId
+~          "VariantId": "variant:A-M"
++        },
+@ 1110-1131 "id11"→"id12"  Tables[ProductChangeEntry].Rows[10]
+=17
+~          "ProductId": "card:B",
+=2
+~          "VariantId": "variant:B-L"
+=1
+@ 1132-1153 "id12"→"id13"  Tables[ProductChangeEntry].Rows[11]
+=20
+~          "VariantId": "variant:B-M"
+=1
+@ 1088-1109 "id10"→"id14"  Tables[ProductChangeEntry].Rows[12]
+=10
+~          "NewValue": "MZ310",
+=5
+~          "PreviousValue": "MZ301",
+=5
+@ 1176-1197 "id14"→"id15"  Tables[ProductChangeEntry].Rows[13]
+=20
+~          "VariantId": "variant:A-M"
+=1
+@ 1132-1153 "id12"→"id16"  Tables[ProductChangeEntry].Rows[14]
+=10
+~          "NewValue": "MZ311",
+=5
+~          "PreviousValue": "MZ310",
+=5
++        {
++          "ActorUserId": "user",
++          "ConnectionId": null,
++          "CorrelationId": "golden-correlation",
++          "Field": "MODEL_CODE",
++          "Id": "id17",
++          "Kind": "FIELD",
++          "NewListPrice": null,
++          "NewSalePrice": null,
++          "NewStatus": null,
++          "NewValue": "MZ311",
++          "Note": null,
++          "OccurredAt": "T+00:00:00",
++          "PreviousListPrice": null,
++          "PreviousSalePrice": null,
++          "PreviousStatus": null,
++          "PreviousValue": "MZ310",
++          "ProductId": "card:B",
++          "Source": "FILE_IMPORT",
++          "TenantId": "tenant",
++          "VariantId": "variant:B-M"
+=8  Tables[ProductModel].Rows[0].BrandId
+~          "BrandId": "id1",
+=3  Tables[ProductModel].Rows[0].Description
+~          "Description": "Kadın Siyah Etek açıklaması",
+=2  Tables[ProductModel].Rows[0].Id
+~          "Id": "model:MZ311:?",
+~          "ModelCode": "MZ311",
+~          "ModelCodeKey": "MZ311",
+=1  Tables[ProductModel].Rows[0].Title
+~          "Title": "Kadın Siyah Etek",
+~          "TitleColor": "Siyah",
+=3  Tables[ProductModel].Rows[0].Version
+~          "Version": 1,
+=8  Tables[ProductModel].Rows[1].Description
+~          "Description": "Kadın Gri Tulum açıklaması",
+~          "Desi": 2.0000,
+=1  Tables[ProductModel].Rows[1].Id
+~          "Id": "model:TL200:Lavian",
+~          "ModelCode": "TL200",
+~          "ModelCodeKey": "TL200",
+=1  Tables[ProductModel].Rows[1].Title
+~          "Title": "Kadın Gri Tulum",
+~          "TitleColor": "Gri",
+=8  Tables[ProductModel].Rows[2].BrandId
+~          "BrandId": "brand:Lavian",
+=6  Tables[ProductModel].Rows[2].Id
+~          "Id": "model:MZ300:Lavian",
+=20  Tables[ProductModel].Rows[3].Id
+~          "Id": "model:DR1:Ravencia",
+~          "ModelCode": "DR1",
+~          "ModelCodeKey": "DR1",
+=45  Tables[ProductVariant].Rows[0].ModelCode
+~          "ModelCode": "MZ311",
+=8  Tables[ProductVariant].Rows[0].Version
+~          "Version": 4,
+=13  Tables[ProductVariant].Rows[1].ModelCode
+~          "ModelCode": "MZ311",
+=8  Tables[ProductVariant].Rows[1].Version
+~          "Version": 3,
+=13  Tables[ProductVariant].Rows[2].ModelCode
+~          "ModelCode": "MZ311",
+=8  Tables[ProductVariant].Rows[2].Version
+~          "Version": 4,
+=13  Tables[ProductVariant].Rows[3].ModelCode
+~          "ModelCode": "MZ311",
+=8  Tables[ProductVariant].Rows[3].Version
+~          "Version": 3,
+=52  Tables[ProductVariant].Rows[6].CostPrice
+~          "CostPrice": 90.0000,
+=6  Tables[ProductVariant].Rows[6].ModelCode
+~          "ModelCode": "DR1",
+=8  Tables[ProductVariant].Rows[6].Version
+~          "Version": 1,
+=74  Tables[IntegrationOutboxEvent (counted)].Rows[3]
+~        "products Product updated x8"
+=5

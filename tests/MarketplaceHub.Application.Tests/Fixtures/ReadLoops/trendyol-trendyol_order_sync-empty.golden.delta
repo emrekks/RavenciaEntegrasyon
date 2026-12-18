@@ -1,0 +1,35 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-order_reconciliation-empty.golden.json
+=1  JobType
+~  "JobType": "TRENDYOL_ORDER_SYNC",
+=6  Runs[first].Calls.Count
+~        "Count": 23,
+=1  Runs[first].Calls.Head[0]
+~          "orders.Poll key=order-sync:TR:0 window=2026-11-02T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=TR cursor=- limit=200",
+~          "orders.Poll key=order-sync:TR:1 window=2026-11-02T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=TR cursor=1 limit=200",
++          "orders.Poll key=order-sync:AE:0 window=2026-11-02T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=AE cursor=- limit=200",
++          "orders.Poll key=order-sync:SA:0 window=2026-11-02T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=SA cursor=- limit=200",
++          "orders.Poll key=order-sync:GR:0 window=2026-11-02T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=GR cursor=- limit=200"
+=1  Runs[first].Calls.Tail
+~        "Tail": [
++          "orders.Poll key=order-sync:SK:1 window=2026-11-02T08:58:02.000Z..2026-11-02T09:00:01.999Z storefront=SK cursor=- limit=200",
++          "orders.Poll key=order-sync:RO:1 window=2026-11-02T08:58:02.000Z..2026-11-02T09:00:01.999Z storefront=RO cursor=- limit=200",
++          "orders.Poll key=order-sync:CZ:1 window=2026-11-02T08:58:02.000Z..2026-11-02T09:00:01.999Z storefront=CZ cursor=- limit=200"
++        ]
+=9  Runs[empty].Calls.Head[0]
+~          "orders.Poll key=order-sync:TR:0 window=2026-11-16T08:58:02.000Z..2026-11-16T09:10:32.000Z storefront=TR cursor=- limit=200"
+=7  Cursors[0].ResourceType
+~      "ResourceType": "ORDERS_HOT",
+~      "Watermark": "2026-11-16T09:10:32.000Z",
+~      "LastSuccess": "2026-11-16T09:10:38.000Z",
+=1  Cursors[0].Version
+~      "Version": 29
+=2  Cursors[1].ResourceType
+~      "ResourceType": "ORDER_LINE_REMATCH",
+=1  Cursors[1].LastSuccess
+~      "LastSuccess": null,
+=1  Cursors[1].Version
+~      "Version": 1
+=5  Cursors[2].OpaqueCursor
+~      "OpaqueCursor": "{\"TR\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2026-11-16T09:10:32+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2026-11-16T09:10:32+00:00\"},\"AE\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2026-11-16T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2026-11-16T09:00:02+00:00\"},\"SA\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2026-11-16T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2026-11-16T09:00:02+00:00\"},\"GR\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2026-11-16T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2026-11-16T09:00:02+00:00\"},\"DE\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2026-11-16T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2026-11-16T09:00:02+00:00\"},\"BG\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2026-11-16T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2026-11-16T09:00:02+00:00\"},\"KW\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2026-11-16T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2026-11-16T09:00:02+00:00\"},\"AZ\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2026-11-16T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2026-11-16T09:00:02+00:00\"},\"SK\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2026-11-16T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2026-11-16T09:00:02+00:00\"},\"RO\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2026-11-16T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2026-11-16T09:00:02+00:00\"},\"CZ\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2026-11-16T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2026-11-16T09:00:02+00:00\"}}",
+~      "Version": 25
+=5

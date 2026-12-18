@@ -1,0 +1,175 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: instant-trendyol-lines-settled.golden.json
+=3  Runs[confirm-with-extras].Run
+~      "Run": "confirm-with-extras",
+=3  Runs[confirm-with-extras].Result.Error.Code
+~          "Code": "VALIDATION_FAILED",
+~          "Message": "Hepsiburada ön onay incelemesi ek kabul, ret veya kanıt alanı almaz.",
+~          "Status": 422,
+~          "FieldErrors": {
++            "action": [
++              "Hepsiburada ön onay incelemesi ek kabul, ret veya kanıt alanı almaz."
++            ]
++          }
+=4  Runs[confirm-with-extras]
++    },
++    {
++      "Run": "confirm",
++      "Result": {
++        "Value": {
++          "Id": "claim",
++          "ExternalClaimId": "R-CLAIM",
++          "OrderNumber": "R-ORDER",
++          "Status": "UNKNOWN",
++          "RawStatus": "AwaitingShipment",
++          "ReasonCode": "R-REASON",
++          "ReasonText": "Neden metni",
++          "ActionDueAt": "2030-01-03T09:00:00+00:00",
++          "AllowedActions": [],
++          "Version": 4,
++          "CustomerName": "Golden",
++          "OrderedAt": "2029-12-27T09:00:00+00:00",
++          "OrderAmount": 100.0000,
++          "Currency": "TRY",
++          "CargoProviderName": null,
++          "CargoTrackingNumber": null,
++          "Lines": [
++            {
++              "Id": "return-line-1",
++              "ExternalLineId": "CI-1",
++              "OrderLineId": "order-line-1",
++              "Sku": "R-SKU-1",
++              "Barcode": null,
++              "Title": "Ürün 1",
++              "Quantity": 2.0000,
++              "DisposedQuantity": 0,
++              "RemainingQuantity": 2.0000,
++              "UnitPrice": 50.0000,
++              "ImageUrl": "/api/v1/orders/product-image?barcode=R-SKU-1&connectionId=connection",
++              "HasInventoryMapping": true,
++              "OptionSignature": "Beden=1",
++              "ModelCode": null,
++              "Status": "ACTION_REQUIRED",
++              "ReturnAmounts": null,
++              "AcceptDetail": null,
++              "MarketplaceNote": null,
++              "Resolved": null,
++              "AcceptedBySeller": null,
++              "DecisionPending": true,
++              "StockDispositionAvailable": false,
++              "StockPending": false,
++              "FallbackImageUrl": null
++            },
+@ 42-67 "1"→"2"  Runs[confirm].Result.Value.Lines[1]
+=11
+~              "ImageUrl": "/api/v1/orders/product-image?barcode=R-SKU-2&connectionId=connection",
+~              "HasInventoryMapping": false,
+=12
+~            }
++          ],
++          "StockDispositionAvailable": false,
++          "ApprovedAt": null,
++          "ExternalWritesEnabled": true,
++          "DecisionPending": true,
++          "PlatformCode": "HEPSIBURADA",
++          "CargoTrackingLink": null,
++          "ActionDueAtEstimated": false,
++          "ReturnAmounts": null,
++          "CustomerRequest": null,
++          "WholeClaimDecision": true,
++          "RejectNeedsReturnShipment": false,
++          "StockPendingNextSync": false,
++          "ExchangeApproved": false,
++          "ExchangeMarkAvailable": false,
++          "ExchangeMarkedByOwner": false
++        },
++        "Error": null,
++        "Succeeded": true
++      },
++      "Calls": [
++        "returns.Execute key=golden-pre-2 {\"ExternalClaimId\":\"R-CLAIM\",\"ExternalLineItemIds\":[\"CI-1\",\"CI-2\"],\"Action\":\"PREAPPROVAL_CONFIRM\",\"ReasonCode\":null,\"Explanation\":null,\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":null}",
++        "returns.Get key=golden-pre-2:readback \"R-CLAIM\""
++      ]
+=25  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": "RETURN_PREAPPROVAL_CONFIRM",
++          "CompletedAt": "T+00:01:02",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:01:01",
++          "EffectType": "HEPSIBURADA_INSTANT_RETURN_ACTION",
++          "ExpectedValue": null,
++          "Id": "id2",
++          "IdempotencyKey": "golden-pre-2",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:01:02",
++          "TargetId": "claim",
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
+=71  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id3",
+=84  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "HEPSIBURADA",
+~          "Environment": "STAGE",
+=6  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=23  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id4",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id4",
+=68  Tables[ReturnClaim].Rows[0].ActionDueAt
+~          "ActionDueAt": "T+2.00:00:00",
+=12  Tables[ReturnClaim].Rows[0].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-00:05:00",
+=1  Tables[ReturnClaim].Rows[0].RawStatus
+~          "RawStatus": "AwaitingShipment",
+~          "ReasonCode": "R-REASON",
+~          "ReasonText": "Neden metni",
+=11  Tables[ReturnClaim].Rows[0].Status
+~          "Status": "Unknown",
+~          "TabGroup": "REVIEW",
+=1  Tables[ReturnClaim].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:01:04",
+~          "Version": 4
+=4  Tables[ReturnDecision].Table
++      "Table": "ReturnDecision",
++      "Rows": [
++        {
++          "Action": "PREAPPROVAL_CONFIRM",
++          "ActorUserId": "actor",
++          "ClaimId": "claim",
++          "CompletedAt": null,
++          "CreatedAt": "T+00:01:01",
++          "ErrorCode": null,
++          "Explanation": null,
++          "ExternalOperationId": "return-op-1",
++          "Id": "id5",
++          "IdempotencyKey": "golden-pre-2",
++          "ReasonCode": null,
++          "ReturnLineIds": [
++            "return-line-1",
++            "return-line-2"
++          ],
++          "Status": "SUBMITTED",
++          "StockLinesJson": null,
++          "StockSettledAt": null,
++          "StockStatus": null,
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=11  Tables[ReturnLine].Rows[0].RawStatus
+~          "RawStatus": "WaitingInAction",
+=12  Tables[ReturnLine].Rows[1].RawStatus
+~          "RawStatus": "WaitingInAction",
+=12  Tables[IntegrationOutboxEvent (counted)].Rows[4]
+~        "returns ReturnClaim created x1",
++        "returns ReturnClaim updated x3"
+=5

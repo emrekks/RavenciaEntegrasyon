@@ -1,0 +1,118 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: panel-link-setting.golden.json
+=17  Runs[1. deliver].Calls[0]
+~        "invoices.QueryDelivery key=delivery-precheck:invoice-p1:package-p1 op=Automatic {\"ExternalReference\":\"PKG-p1\",\"OrderNumber\":\"p1\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+~        "invoices.Deliver key=delivery:invoice-p1:package-p1 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-p1\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-p1\\\",\\\"invoiceLink\\\":\\\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000001\\\",\\\"micro\\\":false,\\\"orderNumber\\\":\\\"p1\\\",\\\"lineItemIds\\\":[\\\"L1\\\",\\\"L3\\\"]}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}",
+~        "invoices.QueryDelivery key=delivery-confirm:id1 op=Manual {\"ExternalReference\":\"PKG-p1\",\"OrderNumber\":\"p1\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"DAP2030000000001\",\"InvoiceLink\":\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
+=3  Runs[1. deliver].Saves[1]
+~        "no-transaction: ",
+=15  Tables[FileAsset].Rows[0].Id
+~          "Id": "asset-p1",
+=2  Tables[FileAsset].Rows[0].RelativePath
+~          "RelativePath": "golden/p1.pdf",
+=18  Tables[Invoice].Rows[0].ExternalReference
+~          "ExternalReference": "remote-p1",
+~          "Id": "invoice-p1",
+~          "IdempotencyKey": "golden:p1",
+=10  Tables[Invoice].Rows[0].OrderId
+~          "OrderId": "order-p1",
+=21  Tables[InvoiceDocument].Rows[0].FileAssetId
+~          "FileAssetId": "asset-p1",
+~          "Id": "pdf-p1",
+~          "InvoiceId": "invoice-p1",
+~          "PermanentUrl": "https://efaturam.example.test/documents/p1/invoice",
+=7  Tables[InvoiceDocument].Rows[1].FileAssetId
+~          "FileAssetId": "asset-p1",
+=1  Tables[InvoiceDocument].Rows[1].InvoiceId
+~          "InvoiceId": "invoice-p1",
+=53  Tables[MarketplaceDelivery].Rows[0].ExternalIdempotencyKey
+~          "ExternalIdempotencyKey": "delivery:invoice-p1:package-p1",
+=3  Tables[MarketplaceDelivery].Rows[0].InvoiceId
+~          "InvoiceId": "invoice-p1",
+~          "PackageId": "package-p1",
+=11  Tables[MarketplaceDelivery].Rows[1].ExternalIdempotencyKey
+~          "ExternalIdempotencyKey": "delivery:invoice-p1:package-p1",
+~          "ExternalReference": "PKG-p1",
+=2  Tables[MarketplaceDelivery].Rows[1].InvoiceId
+~          "InvoiceId": "invoice-p1",
+~          "PackageId": "package-p1",
+=11  Tables[MarketplaceDelivery].Rows[2].ExternalIdempotencyKey
+~          "ExternalIdempotencyKey": "delivery:invoice-p1:package-p1",
+~          "ExternalReference": "PKG-p1",
+=2  Tables[MarketplaceDelivery].Rows[2].InvoiceId
+~          "InvoiceId": "invoice-p1",
+~          "PackageId": "package-p1",
+=16  Tables[MarketplaceDeliveryState].Rows[0].ExternalIdempotencyKey
+~          "ExternalIdempotencyKey": "delivery:invoice-p1:package-p1",
+~          "ExternalReference": "PKG-p1",
+=1  Tables[MarketplaceDeliveryState].Rows[0].InvoiceId
+~          "InvoiceId": "invoice-p1",
+=1  Tables[MarketplaceDeliveryState].Rows[0].PackageId
+~          "PackageId": "package-p1",
+=23  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "p1",
+=1  Tables[Order].Rows[0].Id
+~          "Id": "order-p1",
+=4  Tables[Order].Rows[0].OrderNumber
+~          "OrderNumber": "p1",
+=11  Tables[OrderLine].Table
++      "Table": "OrderLine",
++      "Rows": [
++        {
++          "Barcode": null,
++          "CancelSeenAt": null,
++          "CancelledAt": null,
++          "CancelledQuantity": 0.0000,
++          "DeliveredQuantity": 0.0000,
++          "DesiSnapshot": null,
++          "ExternalLineId": "L1",
++          "Id": "id7",
++          "OrderId": "order-p1",
++          "OrderedQuantity": 1.0000,
++          "PlatformDiscount": null,
++          "RawStatus": "Created",
++          "ReturnedQuantity": 0.0000,
++          "ShippedQuantity": 0.0000,
++          "Sku": "SKU-L1",
++          "SourceSnapshotJson": null,
++          "TenantId": "tenant",
++          "TitleSnapshot": "line",
++          "UnitCostSnapshot": null,
++          "UnitPrice": 10.0000,
++          "VariantId": null,
++          "VatRate": 0.0000,
++          "Version": 1
++        },
+@ 270-294  Tables[OrderLine].Rows[1]
+=4
+~          "CancelledQuantity": 1.0000,
+=2
+~          "ExternalLineId": "L2",
+~          "Id": "id8",
+=6
+~          "Sku": "SKU-L2",
+=9
+@ 295-319 "L2"→"L3"  Tables[OrderLine].Rows[2]
+=8
+~          "Id": "id9",
+=1
+~          "OrderedQuantity": 2.0000,
+=13
+~        }
++      ]
++    },
++    {
+=23  Tables[PlatformConnection].Rows[1].DisplayName
+~          "DisplayName": "PTTAVM",
+=7  Tables[PlatformConnection].Rows[1].PlatformCode
+~          "PlatformCode": "PTTAVM",
+=19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "PKG-p1",
+=1  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "package-p1",
+=8  Tables[ShipmentPackage].Rows[0].OrderId
+~          "OrderId": "order-p1",
+=8  Tables[ShipmentPackage].Rows[0].Version
+~          "Version": 2
+=10  Tables[IntegrationOutboxEvent (counted)].Rows[4]
+~        "orders ShipmentPackage updated x1"
+=5

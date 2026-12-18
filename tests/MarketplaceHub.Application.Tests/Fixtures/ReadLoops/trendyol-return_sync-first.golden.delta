@@ -1,0 +1,16 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-return_status_sync-first.golden.json
+=1  JobType
+~  "JobType": "RETURN_SYNC",
+=6  Runs[first].Calls.Count
+~        "Count": 2,
+~        "Head": [
++          "returns.Poll key=return-sync:TR:0 window=2026-08-16T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=TR status=- statusWindow=-..- cursor=0 limit=200",
++          "returns.Poll key=return-sync:TR:1 window=2026-08-16T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=TR status=- statusWindow=-..- cursor=1 limit=200"
++        ],
+=6  Cursors[0].ResourceType
+~      "ResourceType": "RETURNS",
+~      "Watermark": "2026-11-16T09:00:02.000Z",
+~      "LastSuccess": "2026-11-16T09:00:05.000Z",
+=1  Cursors[0].Version
+~      "Version": 5
+=5

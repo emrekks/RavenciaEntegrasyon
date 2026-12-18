@@ -1,0 +1,23 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-return_status_sync-first.golden.json
+=1  JobType
+~  "JobType": "SHOPIFY_ORDER_SYNC",
+=6  Runs[first].Calls.Count
+~        "Count": 2,
+~        "Head": [
++          "orders.Poll key=shopify-order-sync:0 window=2026-08-16T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=- cursor=- limit=100",
++          "orders.Poll key=shopify-order-sync:1 window=2026-08-16T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=- cursor=1 limit=100"
++        ],
+=6  Cursors[0].ResourceType
+~      "ResourceType": "ORDERS_HOT",
++      "Watermark": "2026-11-16T08:59:02.000Z",
++      "LastSuccess": "2026-11-16T09:00:09.000Z",
++      "OpaqueCursor": null,
++      "Version": 5
++    },
++    {
++      "ResourceType": "ORDER_LINE_REMATCH",
+=1  Cursors[1].LastSuccess
+~      "LastSuccess": null,
+=1  Cursors[1].Version
+~      "Version": 1
+=5

@@ -1,0 +1,116 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-price_inventory_sync-repeat-request.golden.json
+=3  Runs[automatic].Run
+~      "Run": "automatic",
+~      "JobType": "STOCK_PROJECTION_DISPATCH",
+=1  Runs[automatic].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[automatic].Result.Succeeded
+~        "Succeeded": true,
+=2  Runs[automatic].Calls
+~      "Calls": []
+~    },
+~    {
++      "Run": "automatic-again",
++      "JobType": "STOCK_PROJECTION_DISPATCH",
+@ 6-16  Runs[automatic-again].Result
+=11
++      "Calls": []
+=63  Tables[ConnectionSyncPolicy].Rows[0].Id
+~          "Id": "policy-PRICE_WRITE",
+=6  Tables[ConnectionSyncPolicy].Rows[0].ResourceType
+~          "ResourceType": "PRICE_WRITE",
+=3  Tables[ConnectionSyncPolicy].Rows[0]
++        },
++        {
++          "ConnectionId": "connection",
++          "Enabled": true,
++          "EnabledAt": null,
++          "Id": "policy-STOCK_WRITE",
++          "IdleBackoffEnabled": true,
++          "IdleIntervalSeconds": null,
++          "IntervalSeconds": 0,
++          "JitterSeconds": 0,
++          "LastScheduledAt": null,
++          "OverlapSeconds": 0,
++          "ResourceType": "STOCK_WRITE",
++          "TenantId": "tenant",
++          "UserDefined": true,
++          "Version": 1
+=8  Tables[IntegrationJob].Rows[0].AvailableAt
+~          "AvailableAt": "T+00:00:04",
+=3  Tables[IntegrationJob].Rows[0].CorrelationId
+~          "CorrelationId": "rjg-automatic",
+~          "CreatedAt": "T+00:00:04",
+~          "EffectIdempotencyKey": "price-inventory:connection:revision:<sha256>",
+=1  Tables[IntegrationJob].Rows[0].Id
+~          "Id": "id1",
+~          "JobDedupKey": "price-inventory:connection:revision:<sha256>",
+=6  Tables[IntegrationJob].Rows[0].MaxAttempts
+~          "MaxAttempts": 10,
+=3  Tables[IntegrationJob].Rows[0].PayloadJson.JobId
+~            "JobId": "id1",
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+~            "PayloadHash": "6B34F6CFBB0D715B9BB4F88CB12D3CBC8BD372DF245748B35556E3C44E709BF9",
+=7  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0]
+-                },
+-                {
+-                  "barcode": "869200000002",
+-                  "quantity": 5,
+-                  "salePrice": 120.00,
+-                  "listPrice": 150.00
+=23  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0]
+-              },
+-              {
+-                "VariantId": "variant-PS-2",
+-                "OfferId": "offer-PS-2",
+-                "Barcode": "869200000002",
+-                "Quantity": 5,
+-                "ListPrice": 150.00,
+-                "SalePrice": 120.00,
+-                "Currency": "TRY",
+-                "ProjectionVersion": 1,
+-                "PriceVersion": 1,
+-                "PriceHash": "4B5E1BC1D699ACCC48D3DA7DF48BFA7E440B9D2C1BC98F8DBEDBB51B63B7E220",
+-                "MerchantSku": "PS-2",
+-                "HepsiburadaSku": "869200000002",
+-                "ExternalVariantId": null,
+-                "QuantityOmitted": false,
+-                "PriceOmitted": false,
+-                "SafetyStock": 0.0000,
+-                "PriceHeld": false,
+-                "StockHeld": false
+=4  Tables[IntegrationJob].Rows[0].PayloadJson.VariantId
+~            "VariantId": "variant-PS-1",
+~            "ProductId": null,
+~            "Manual": false,
+~            "Automatic": true,
+~            "Trigger": "STOCK_CHANGE",
+=4  Tables[IntegrationJob].Rows[0].Priority
+~          "Priority": 2,
+=11  Tables[IntegrationJob].Rows[0].Status
+~          "Status": "Pending",
+=127  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id2",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id2",
+=69  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id3",
+~          "LastAttemptAt": "T+00:01:06",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 0,
+~          "LastRetryCount": 0,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:10",
+=2  Tables[SyncCursor].Rows[0].ResourceType
+~          "ResourceType": "STOCK_PROJECTION",
+=1  Tables[SyncCursor].Rows[0].Version
+~          "Version": 5
+=14

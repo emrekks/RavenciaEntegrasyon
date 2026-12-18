@@ -1,0 +1,488 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: save-races.golden.json
+=3  Runs[1. not-found].Step
+~      "Step": "1. not-found",
+=3  Runs[1. not-found].Error.Status
+~        "Status": 404,
+~        "Code": "RESOURCE_NOT_FOUND",
+~        "Message": "Kayıt bulunamadı.",
+=6  Runs[2. stale-version].Step
+~      "Step": "2. stale-version",
+=9  Runs[2. stale-version].Saves
+~      "Saves": []
+-        "transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1"
+-      ]
+=2  Runs[3. negative-list].Step
+~      "Step": "3. negative-list",
+=3  Runs[3. negative-list].Error.Status
+~        "Status": 422,
+~        "Code": "VALIDATION_FAILED",
+~        "Message": "Fiyat negatif olamaz.",
+~        "FieldErrors": {
++          "prices": [
++            "Fiyat negatif olamaz."
++          ]
++        }
+=2  Runs[3. negative-list].Saves
+~      "Saves": []
+-        "transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1, Modified ProductVariant x2"
+-      ]
+=2  Runs[4. negative-sale].Step
+~      "Step": "4. negative-sale",
+=3  Runs[4. negative-sale].Error.Status
+~        "Status": 422,
+~        "Code": "VALIDATION_FAILED",
+~        "Message": "Fiyat negatif olamaz.",
+~        "FieldErrors": {
++          "prices": [
++            "Fiyat negatif olamaz."
++          ]
++        }
+=2  Runs[4. negative-sale].Saves
+~      "Saves": []
+-        "transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1"
+-      ]
+=2  Runs[5. warranty-range].Step
+~      "Step": "5. warranty-range",
+=3  Runs[5. warranty-range].Error.Status
+~        "Status": 422,
+~        "Code": "VALIDATION_FAILED",
+~        "Message": "Garanti süresi 0-240 ay arasında olmalıdır.",
+~        "FieldErrors": {
++          "warrantyMonths": [
++            "Garanti süresi 0-240 ay arasında olmalıdır."
++          ]
++        }
+=2  Runs[5. warranty-range].Saves
+~      "Saves": []
+-        "transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1"
+-      ]
+=2  Runs[6. warranty-clear-conflict].Step
+~      "Step": "6. warranty-clear-conflict",
+=3  Runs[6. warranty-clear-conflict].Error.Status
+~        "Status": 422,
+~        "Code": "VALIDATION_FAILED",
+~        "Message": "Garanti süresi aynı kayıtta hem girilip hem boşaltılamaz.",
+~        "FieldErrors": {
++          "warrantyMonths": [
++            "Garanti süresi aynı kayıtta hem girilip hem boşaltılamaz."
++          ]
++        }
+=2  Runs[6. warranty-clear-conflict].Saves
+~      "Saves": []
+-        "transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1"
+-      ]
+=2  Runs[7. delivery-days].Step
+~      "Step": "7. delivery-days",
+=3  Runs[7. delivery-days].Error.Status
++        "Status": 422,
++        "Code": "VALIDATION_FAILED",
++        "Message": "Teslimat süresi 1-30 gün arasında tam sayı olmalıdır.",
++        "FieldErrors": {
++          "deliveryDays": [
++            "Teslimat süresi 1-30 gün arasında tam sayı olmalıdır."
++          ]
++        }
++      },
++      "Result": null,
++      "Saves": []
++    },
+@ 97-113 "7. delivery-days"→"8. status-unknown"  Runs[8. status-unknown]
+=7
+~        "Message": "Durum ACTIVE, ARCHIVED veya DRAFT olmalıdır.",
+=1
+~          "status": [
+~            "Durum ACTIVE, ARCHIVED veya DRAFT olmalıdır."
+=6
++    {
++      "Step": "9. active-to-draft",
++      "Succeeded": false,
++      "Thrown": null,
++      "Error": {
+=1  Runs[9. active-to-draft].Error.Code
+~        "Code": "PRODUCT_DRAFT_NOT_ALLOWED",
+~        "Message": "Yalnız yeni ürünler ve taslaklar taslak olarak kaydedilebilir; satışa açık veya kapalı bir ürün taslağa alınamaz.",
+=3  Runs[9. active-to-draft].Saves
+~      "Saves": []
+-        "transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1"
+-      ]
+=2  Runs[10. vat-required].Step
+~      "Step": "10. vat-required",
+=3  Runs[10. vat-required].Error.Status
+~        "Status": 422,
+~        "Code": "VALIDATION_FAILED",
+~        "Message": "KDV oranı zorunludur.",
+=1  Runs[10. vat-required].Error.FieldErrors.vatRate
+~          "vatRate": [
+~            "KDV oranı zorunludur."
+=4  Runs[10. vat-required].Saves
+~      "Saves": []
+-        "transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1"
+-      ]
+=2  Runs[11. vat-inclusion-required].Step
+~      "Step": "11. vat-inclusion-required",
+~      "Succeeded": false,
+~      "Thrown": null,
+~      "Error": {
++        "Status": 422,
++        "Code": "VALIDATION_FAILED",
++        "Message": "KDV dahil bilgisi zorunludur.",
++        "FieldErrors": {
++          "vatInclusion": [
++            "KDV dahil bilgisi zorunludur."
++          ]
++        }
++      },
+=1  Runs[11. vat-inclusion-required].Saves
+~      "Saves": []
+-        "transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1"
+-      ]
+=2  Runs[12. vat-range].Step
+~      "Step": "12. vat-range",
+=3  Runs[12. vat-range].Error.Status
+~        "Status": 422,
+~        "Code": "VALIDATION_FAILED",
+~        "Message": "KDV oranı 0 ile 100 arasında olmalıdır.",
+~        "FieldErrors": {
++          "vatRate": [
++            "KDV oranı 0 ile 100 arasında olmalıdır."
++          ]
++        }
+=2  Runs[12. vat-range].Saves
++      "Saves": []
++    },
+@ 161-177 "11. vat-inclusion-required"→"13. vat-inclusion-word"  Runs[13. vat-inclusion-word]
+=7
+~        "Message": "KDV dahil bilgisi INCLUDED veya EXCLUDED olmalıdır.",
+=2
+~            "KDV dahil bilgisi INCLUDED veya EXCLUDED olmalıdır."
+=6
+@ 195-211 "13. vat-inclusion-word"→"14. web-color-missing"  Runs[14. web-color-missing]
+=7
+~        "Message": "Trendyol Web Color değeri bulunamadı.",
+=1
+~          "trendyolWebColorValueId": [
+~            "Trendyol Web Color değeri bulunamadı."
+=6
+@ 46-62 "4. negative"→"15. list-below"  Runs[15. list-below-sale]
+=7
+~        "Message": "Liste fiyatı satış fiyatından küçük olamaz.",
+=2
+~            "Liste fiyatı satış fiyatından küçük olamaz."
+=6
+@ 229-245 "15. list-below-sale"→"16. title-empty"  Runs[16. title-empty]
+=6
+~        "Code": "PRODUCT_VALIDATION_FAILED",
+~        "Message": "Ürün başlığı geçersizdir.",
+=1
+~          "title": [
+~            "Başlık zorunludur ve en fazla 320 karakterdir."
+=6
+@ 246-262 "16. title-empty"→"17. title-too-long"  Runs[17. title-too-long]
+=17
+@ 263-279 "17. title-too-long"→"18. category-not-leaf"  Runs[18. category-not-leaf]
+=6
+~        "Code": "CATEGORY_LEAF_REQUIRED",
+~        "Message": "Yalnız etkin yaprak kategori seçilebilir.",
+=1
+~          "categoryId": [
+~            "Kategori etkin bir yaprak olmalıdır."
+=6
+@ 280-296 "18. category-not-leaf"→"19. brand-inactive"  Runs[19. brand-inactive]
+=6
+~        "Code": "BRAND_ACTIVE_REQUIRED",
+~        "Message": "Seçilen marka etkin değildir.",
+=1
+~          "brandId": [
+~            "Etkin marka seçin."
+=6
+@ 297-313 "19. brand-inactive"→"20. required-brand-missing"  Runs[20. required-brand-missing]
+=6
+~        "Code": "PRODUCT_REQUIRED_FIELDS_MISSING",
+~        "Message": "Zorunlu alanları doldurun: Marka.",
+=2
+~            "Marka zorunludur."
+=6
+@ 229-245 "15. list"→"21. draft-prices-list"  Runs[21. draft-prices-list-below-sale]
+=17
++    {
++      "Step": "22. draft-needs-no-vat",
++      "Succeeded": true,
++      "Thrown": null,
++      "Error": null,
++      "Result": {
++        "Id": "card:D",
++        "Title": "Taslak Bluz",
++        "Description": "Açıklama",
++        "Status": "DRAFT",
++        "Version": 2,
++        "BrandId": "brand:Ravencia",
++        "CategoryId": "category:Bluz",
++        "VatRate": null,
++        "VatInclusion": null,
++        "WarrantyMonths": null,
++        "DeliveryDays": 1,
++        "DefaultListPrice": 20.0000,
++        "DefaultSalePrice": 10.0000,
++        "TrendyolWebColorValueId": null,
++        "FamilyProductIds": [
++          "card:D"
++        ],
++        "FamilyVersions": [
++          {
++            "Card": "card:D",
++            "Version": 2
++          }
++        ],
++        "Attributes": [],
++        "Variants": [
++          {
++            "Id": "variant:TSL-SY-L",
++            "Sku": "TSL-SY-L",
++            "Barcode": "BC-TSL-SY-L",
++            "ModelCode": "TSL",
++            "OptionSignature": "Renk: Siyah | Beden: L",
++            "Status": "DRAFT",
++            "Version": 1,
++            "Desi": 1.0000,
++            "CostPrice": 50.0000,
++            "OnHand": 5.0000,
++            "DefaultListPrice": null,
++            "DefaultSalePrice": null,
++            "Attributes": null
++          },
+@ 379-393  Runs[22. draft-needs-no-vat].Result.Variants[1]
+=1
+~            "Id": "variant:TSL-SY-M",
+~            "Sku": "TSL-SY-M",
+~            "Barcode": "BC-TSL-SY-M",
+=1
+~            "OptionSignature": "Renk: Siyah | Beden: M",
+=8
+~          }
++        ]
++      },
+=1  Runs[22. draft-needs-no-vat].Saves[0]
+~        "no-transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1"
+=224  Tables[InventoryItem].Rows[0].Id
+~          "Id": "inventory:variant:BLZ-SY-L",
+=8  Tables[InventoryItem].Rows[0].VariantId
+~          "VariantId": "variant:BLZ-SY-L",
+=4  Tables[InventoryItem].Rows[1].Id
+~          "Id": "inventory:variant:BLZ-SY-M",
+=8  Tables[InventoryItem].Rows[1].VariantId
+~          "VariantId": "variant:BLZ-SY-M",
+=4  Tables[InventoryItem].Rows[2].Id
+~          "Id": "inventory:variant:TSL-SY-L",
+=8  Tables[InventoryItem].Rows[2].VariantId
+~          "VariantId": "variant:TSL-SY-L",
+=4  Tables[InventoryItem].Rows[3].Id
+~          "Id": "inventory:variant:TSL-SY-M",
+=8  Tables[InventoryItem].Rows[3].VariantId
+~          "VariantId": "variant:TSL-SY-M",
+=42  Tables[Product].Rows[0].Version
+~          "Version": 1,
+=6  Tables[Product].Rows[1].CreatedAt
+~          "CreatedAt": "T+00:00:00",
+~          "DefaultListPrice": 20.0000,
+~          "DefaultSalePrice": 10.0000,
+~          "DeliveryDays": 1,
+=2  Tables[Product].Rows[1].FamilyId
+~          "FamilyId": "model:TSL",
+~          "Id": "card:D",
+=1  Tables[Product].Rows[1].Status
+~          "Status": "Draft",
+=1  Tables[Product].Rows[1].Title
+~          "Title": "Taslak Bluz",
+=3  Tables[Product].Rows[1].VatInclusion
+~          "VatInclusion": null,
+~          "VatRate": null,
+~          "Version": 2,
+~          "WarrantyMonths": null
+=4  Tables[ProductChangeEntry].Table
++      "Table": "ProductChangeEntry",
++      "Rows": [
++        {
++          "ActorUserId": "actor",
++          "ConnectionId": null,
++          "CorrelationId": "corr-22",
++          "Field": null,
++          "Id": "id4",
++          "Kind": "DEFAULT_PRICE",
++          "NewListPrice": 20.0000,
++          "NewSalePrice": 10.0000,
++          "NewStatus": null,
++          "NewValue": null,
++          "Note": null,
++          "OccurredAt": "T+00:00:00",
++          "PreviousListPrice": null,
++          "PreviousSalePrice": null,
++          "PreviousStatus": null,
++          "PreviousValue": null,
++          "ProductId": "card:D",
++          "Source": "EDITOR",
++          "TenantId": "tenant",
++          "VariantId": null
++        }
++      ]
++    },
++    {
+=7  Tables[ProductModel].Rows[0].DeliveryDays
++          "DeliveryDays": 1,
++          "Description": "Açıklama",
++          "Desi": 1.0000,
++          "FieldsSavedAt": null,
++          "Id": "model:TSL",
++          "ModelCode": "TSL",
++          "ModelCodeKey": "TSL",
++          "TenantId": "tenant",
++          "Title": "Taslak Bluz",
++          "TitleColor": null,
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": null,
++          "VatRate": null,
++          "Version": 2,
++          "WarrantyMonths": null
++        },
++        {
++          "AttributesSavedAt": null,
++          "BrandId": "brand:Ravencia",
++          "CategoryId": "category:Bluz",
++          "CreatedAt": "T+00:00:00",
+=36  Tables[ProductOption].Rows[1]
++        },
+@ 837-844 "A"→"D"  Tables[ProductOption].Rows[2]
+=8
++        {
++          "Id": "option:card:D/RENK",
++          "Label": "Renk",
++          "NormalizedKey": "RENK",
++          "ProductId": "card:D",
++          "SortOrder": 0,
++          "TenantId": "tenant"
+=29  Tables[ProductOptionValue].Rows[2]
++        },
+@ 874-881 "A"→"D"  Tables[ProductOptionValue].Rows[3]
+=8
+@ 882-889 "A"→"D"  Tables[ProductOptionValue].Rows[4]
+=8
++        {
++          "Id": "option-value:option:card:D/RENK/SIYAH",
++          "Label": "Siyah",
++          "NormalizedKey": "SIYAH",
++          "OptionId": "option:card:D/RENK",
++          "SortOrder": 0,
++          "TenantId": "tenant"
+=7  Tables[ProductVariant].Rows[0].Barcode
+~          "Barcode": "BC-BLZ-SY-L",
+~          "BarcodeNormalized": "BC-BLZ-SY-L",
+=5  Tables[ProductVariant].Rows[0].Id
+~          "Id": "variant:BLZ-SY-L",
+=2  Tables[ProductVariant].Rows[0].OptionSignature
+~          "OptionSignature": "Renk: Siyah | Beden: L",
+~          "ProductId": "card:A",
+~          "Sku": "BLZ-SY-L",
+~          "SkuNormalized": "BLZ-SY-L",
+=9  Tables[ProductVariant].Rows[1].Barcode
+~          "Barcode": "BC-BLZ-SY-M",
+~          "BarcodeNormalized": "BC-BLZ-SY-M",
+=5  Tables[ProductVariant].Rows[1].Id
+~          "Id": "variant:BLZ-SY-M",
+=2  Tables[ProductVariant].Rows[1].OptionSignature
+~          "OptionSignature": "Renk: Siyah | Beden: M",
+~          "ProductId": "card:A",
+~          "Sku": "BLZ-SY-M",
+~          "SkuNormalized": "BLZ-SY-M",
+=9  Tables[ProductVariant].Rows[2].Barcode
+~          "Barcode": "BC-TSL-SY-L",
+~          "BarcodeNormalized": "BC-TSL-SY-L",
+=2  Tables[ProductVariant].Rows[2].DefaultListPrice
+~          "DefaultListPrice": null,
+~          "DefaultSalePrice": null,
+=1  Tables[ProductVariant].Rows[2].Id
+~          "Id": "variant:TSL-SY-L",
+=1  Tables[ProductVariant].Rows[2].ModelCode
+~          "ModelCode": "TSL",
+=1  Tables[ProductVariant].Rows[2].ProductId
+~          "ProductId": "card:D",
+~          "Sku": "TSL-SY-L",
+~          "SkuNormalized": "TSL-SY-L",
+=1  Tables[ProductVariant].Rows[2].Status
+~          "Status": "Draft",
+=7  Tables[ProductVariant].Rows[3].Barcode
+~          "Barcode": "BC-TSL-SY-M",
+~          "BarcodeNormalized": "BC-TSL-SY-M",
+=2  Tables[ProductVariant].Rows[3].DefaultListPrice
+~          "DefaultListPrice": null,
+~          "DefaultSalePrice": null,
+=1  Tables[ProductVariant].Rows[3].Id
+~          "Id": "variant:TSL-SY-M",
+=1  Tables[ProductVariant].Rows[3].ModelCode
+~          "ModelCode": "TSL",
+=1  Tables[ProductVariant].Rows[3].ProductId
+~          "ProductId": "card:D",
+~          "Sku": "TSL-SY-M",
+~          "SkuNormalized": "TSL-SY-M",
+=1  Tables[ProductVariant].Rows[3].Status
+~          "Status": "Draft",
+=14  Tables[StockLedgerEntry].Rows[0].Id
+~          "Id": "id5",
+=14  Tables[StockLedgerEntry].Rows[1].Id
+~          "Id": "id6",
+=10  Tables[StockLedgerEntry].Rows[1]
++        },
+@ 1039-1053  Tables[StockLedgerEntry].Rows[2]
+=2
+~          "CorrelationId": "seed-D",
+~          "Id": "id7",
+~          "IdempotencyKey": "editor-opening:variant:TSL-SY-L",
+~          "InventoryItemId": "inventory:variant:TSL-SY-L",
+=4
+~          "SourceEventId": "editor-opening:variant:TSL-SY-L",
+=4
++        {
++          "ActorUserId": "actor",
++          "CorrelationId": "seed-D",
++          "Id": "id8",
++          "IdempotencyKey": "editor-opening:variant:TSL-SY-M",
++          "InventoryItemId": "inventory:variant:TSL-SY-M",
++          "MovementType": "IMPORT_OPENING",
++          "OccurredAt": "T+00:00:00",
++          "QuantityDelta": 5.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "editor-opening:variant:TSL-SY-M",
++          "SourceId": "İlk ürün stoğu",
++          "SourceType": "PRODUCT_EDITOR",
++          "TenantId": "tenant"
+=33  Tables[VariantOptionValue].Rows[3]
++        },
++        {
++          "Id": "variant-option:variant:TSL-SY-L/option:card:D/BEDEN",
++          "OptionId": "option:card:D/BEDEN",
++          "OptionValueId": "option-value:option:card:D/BEDEN/L",
++          "TenantId": "tenant",
++          "VariantId": "variant:TSL-SY-L"
++        },
++        {
++          "Id": "variant-option:variant:TSL-SY-L/option:card:D/RENK",
++          "OptionId": "option:card:D/RENK",
++          "OptionValueId": "option-value:option:card:D/RENK/SIYAH",
++          "TenantId": "tenant",
++          "VariantId": "variant:TSL-SY-L"
++        },
++        {
++          "Id": "variant-option:variant:TSL-SY-M/option:card:D/BEDEN",
++          "OptionId": "option:card:D/BEDEN",
++          "OptionValueId": "option-value:option:card:D/BEDEN/M",
++          "TenantId": "tenant",
++          "VariantId": "variant:TSL-SY-M"
++        },
++        {
++          "Id": "variant-option:variant:TSL-SY-M/option:card:D/RENK",
++          "OptionId": "option:card:D/RENK",
++          "OptionValueId": "option-value:option:card:D/RENK/SIYAH",
++          "TenantId": "tenant",
++          "VariantId": "variant:TSL-SY-M"
+=7  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "products Product created x2",
++        "products Product updated x1"
+=5

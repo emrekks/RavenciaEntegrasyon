@@ -1,0 +1,30 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: already-completed.golden.json
+=16  Runs[check].Calls
+~      "Calls": [
++        "orders.GetHinted key=golden-effect:picking:verify \"5001\" {\"OrderedAt\":\"2029-12-31T09:00:00+00:00\",\"LastModifiedAt\":\"2030-01-01T06:00:00+00:00\",\"StoreFrontCode\":null}"
++      ]
+=8  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:01",
+=6  Tables[ExternalEffectRecord].Rows[0].LastCheckedAt
+~          "LastCheckedAt": "T+00:00:01",
+=22  Tables[Order].Rows[0].DerivedStatus
+~          "DerivedStatus": "PROCESSING",
+=18  Tables[Order].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:03",
+~          "Version": 2
+=18  Tables[OrderLine].Rows[0].RawStatus
+~          "RawStatus": "Picking",
+=10  Tables[OrderLine].Rows[0].Version
+~          "Version": 2
+=83  Tables[ShipmentPackage].Rows[0].RawStatus
+~          "RawStatus": "Picking",
+=1  Tables[ShipmentPackage].Rows[0].Status
+~          "Status": "Processing",
+=3  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:03",
+~          "Version": 2
+=8  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+~        "orders Order updated x1",
++        "orders ShipmentPackage created x1",
++        "orders ShipmentPackage updated x1"
+=5

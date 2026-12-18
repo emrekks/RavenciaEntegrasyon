@@ -1,0 +1,27 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-order_reconciliation-empty.golden.json
+=1  JobType
+~  "JobType": "PTTAVM_ORDER_SYNC",
+=6  Runs[first].Calls.Count
+~        "Count": 1,
+=1  Runs[first].Calls.Head[0]
+~          "orders.Poll key=pttavm-order-sync:20261113 window=2026-11-12T21:00:00.000Z..2026-11-16T21:00:00.000Z storefront=- cursor=- limit=0"
+-          "orders.Poll key=order-reconcile:TR:0:1 window=2026-11-15T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=TR cursor=1 limit=200"
+=11  Runs[empty].Calls.Head[0]
+~          "orders.Poll key=pttavm-order-sync:20261114 window=2026-11-13T21:00:00.000Z..2026-11-16T21:00:00.000Z storefront=- cursor=- limit=0"
+=7  Cursors[0].ResourceType
+~      "ResourceType": "ORDERS_HOT",
+~      "Watermark": "2026-11-16T09:10:10.000Z",
+~      "LastSuccess": "2026-11-16T09:10:16.000Z",
+=1  Cursors[0].Version
+~      "Version": 7
+=2  Cursors[1].ResourceType
+~      "ResourceType": "ORDER_LINE_REMATCH",
+=1  Cursors[1].LastSuccess
+-      "LastSuccess": "2026-11-16T09:10:10.000Z",
+-      "OpaqueCursor": null,
+-      "Version": 5
+-    },
+-    {
+-      "ResourceType": "TRENDYOL_STOREFRONTS",
+-      "Watermark": null,
+=8

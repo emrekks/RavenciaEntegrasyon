@@ -1,0 +1,166 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_reconciliation.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "HEPSIBURADA_ORDER_STATUS_SYNC",
+=11  Runs[quiet].Calls
+~      "Calls": []
+-        "returns.Poll key=return-reconcile:3:TR:0 {\"ModifiedAfter\":\"2029-12-29T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"TR\",\"Status\":null,\"StatusModifiedAfter\":null,\"StatusModifiedBefore\":null} {\"Cursor\":\"0\",\"Limit\":200}"
+-      ]
+=3  Runs[failing].JobType
+~      "JobType": "HEPSIBURADA_ORDER_STATUS_SYNC",
+=1  Runs[failing].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[failing].Result.Succeeded
+~        "Succeeded": true,
+=2  Runs[failing].Calls
+~      "Calls": []
+-        "returns.Poll key=return-reconcile:3:TR:0 {\"ModifiedAfter\":\"2029-12-29T09:05:07+00:00\",\"ModifiedBefore\":\"2030-01-01T09:05:07+00:00\",\"StoreFrontCode\":\"TR\",\"Status\":null,\"StatusModifiedAfter\":null,\"StatusModifiedBefore\":null} {\"Cursor\":\"0\",\"Limit\":200}"
+-      ]
+=18  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "HEPSIBURADA_ORDER_STATUS_SYNC",
+=6  Tables[IntegrationJob].Rows[0].OperationType
+~          "OperationType": "execute",
+=6  Tables[IntegrationJob].Rows[0].ProgressLabel
+~          "ProgressLabel": "Pazaryerinden yeni kayıt gelmedi",
+=5  Tables[IntegrationJob].Rows[0].ResourceType
+~          "ResourceType": "jobs",
+=4  Tables[IntegrationJob].Rows[0].TriggerType
+~          "TriggerType": "system",
+=15  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "HEPSIBURADA_ORDER_STATUS_SYNC",
+=6  Tables[IntegrationJob].Rows[1].OperationType
+~          "OperationType": "execute",
+=12  Tables[IntegrationJob].Rows[1].ResourceType
+~          "ResourceType": "jobs",
+=4  Tables[IntegrationJob].Rows[1].TriggerType
+~          "TriggerType": "system",
+=13  Tables[JobReadSummary].Rows[0].Kind
+~          "Kind": "ORDER",
+=7  Tables[JobReadSummary].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:05:18"
+=6  Tables[JobReadSummary].Rows[1].Kind
+~          "Kind": "ORDER",
+=7  Tables[JobReadSummary].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:09"
+=4  Tables[OperationalIssue].Table
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "CANCELLED_ORDER_LIST_UNSUPPORTED",
++          "ConnectionId": null,
++          "DedupeKey": "hepsiburada-cancelled:connection",
++          "FirstSeenAt": "T+00:00:05",
++          "Id": "id3",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:05:14",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 2,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "Hepsiburada iptal edilen sipariş listesi okunamadı; açık siparişler tek tek taranmaya devam ediyor. Bu pazaryeri iptal edilen sipariş listesi vermiyor.",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=5  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "HEPSIBURADA",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=13  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id4",
+~          "LastAttemptAt": "T+00:05:10",
+=1  Tables[SyncCursor].Rows[0].LastCursorAdvancedAt
+~          "LastCursorAdvancedAt": "T+00:00:00",
+=1  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 1,
+=1  Tables[SyncCursor].Rows[0].LastModifiedWatermark
+~          "LastModifiedWatermark": "T+00:05:16",
+=3  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 0,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:05:17",
+=2  Tables[SyncCursor].Rows[0].ResourceType
+~          "ResourceType": "ORDER_LIFECYCLE",
+=1  Tables[SyncCursor].Rows[0].Version
+~          "Version": 7
++        },
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 0,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id5",
++          "LastAttemptAt": null,
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": null,
++          "LastDurationMs": null,
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 0,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": "T+00:00:06",
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": null,
++          "ResourceType": "HEPSIBURADA_PACKAGE_STATUS_RECONCILIATION",
++          "TenantId": "tenant",
++          "Version": 2
++        },
+@ 243-270 "id5"→"id6"  Tables[SyncCursor].Rows[2]
+=21
+~          "LastSuccessAt": null,
+=2
+~          "ResourceType": "ORDER_CANCELLATIONS",
+=1
+~          "Version": 1
+=1
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 0,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id7",
++          "LastAttemptAt": null,
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": null,
++          "LastDurationMs": null,
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 0,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": null,
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": null,
++          "ResourceType": "ORDER_CANCELLATIONS_WIDE",
++          "TenantId": "tenant",
++          "Version": 1
+=12

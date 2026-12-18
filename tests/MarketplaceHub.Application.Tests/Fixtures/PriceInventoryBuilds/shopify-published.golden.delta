@@ -1,0 +1,417 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Steps": [
++    {
++      "Build": "hold-stock",
++      "Succeeded": false,
++      "Error": {
++        "Code": "PRICE_INVENTORY_FIELDS_UNSUPPORTED",
++        "Message": "Bu pazaryeri fiyatı ve stoğu ayrı ayrı göndermeyi desteklemiyor.",
++        "Status": 422
++      },
++      "Payload": null,
++      "Lines": null,
++      "MissingInventorySkus": null,
++      "DraftInvalidOffers": null,
++      "PttAvmPartial": null,
++      "PttAvmMixedPrices": null,
++      "InvalidOffers": [],
++      "ListingPendingSkus": [],
++      "FirstPricesHeld": [],
++      "Statements": [
++        "SELECT integration.platform_connections"
++      ],
++      "ClockReads": 0
++    },
++    {
++      "Build": "hold-price",
++      "Succeeded": true,
++      "Error": null,
++      "Payload": "{\"items\":[{\"barcode\":\"8690000000310\",\"variantId\":\"gid://shopify/ProductVariant/7001\",\"quantity\":5},{\"barcode\":\"8690000000320\",\"variantId\":null,\"quantity\":5},{\"barcode\":\"gid://shopify/ProductVariant/7003\",\"variantId\":\"gid://shopify/ProductVariant/7003\",\"quantity\":5}]}",
++      "Lines": [
++        {
++          "VariantId": "variant-SP-A",
++          "OfferId": "offer-SP-A",
++          "Barcode": "8690000000310",
++          "Quantity": 5,
++          "ListPrice": 150.00,
++          "SalePrice": 120.00,
++          "Currency": "TRY",
++          "ProjectionVersion": 2,
++          "PriceVersion": 1,
++          "PriceHash": "4B5E1BC1D699ACCC48D3DA7DF48BFA7E440B9D2C1BC98F8DBEDBB51B63B7E220",
++          "MerchantSku": "SP-A",
++          "HepsiburadaSku": "gid://shopify/ProductVariant/7001",
++          "ExternalVariantId": "gid://shopify/ProductVariant/7001",
++          "QuantityOmitted": false,
++          "PriceOmitted": true,
++          "SafetyStock": 0.0000,
++          "PriceHeld": true,
++          "StockHeld": false
++        },
+@ 31-50 "A"→"B"  Steps[1].Lines[1]
+=3
+~          "Barcode": "8690000000320",
+=6
+~          "PriceHash": "4B5E1BC1D699ACCC48D3DA7DF48BFA7E440B9D2C1BC98F8DBEDBB51B63B7E220",
+~          "MerchantSku": null,
+~          "HepsiburadaSku": null,
+~          "ExternalVariantId": null,
+=6
+@ 51-70 "B"→"C"  Steps[1].Lines[2]
+=3
+~          "Barcode": "gid://shopify/ProductVariant/7003",
+=6
+~          "PriceHash": "4B5E1BC1D699ACCC48D3DA7DF48BFA7E440B9D2C1BC98F8DBEDBB51B63B7E220",
+~          "MerchantSku": "SP-C",
+~          "HepsiburadaSku": "gid://shopify/ProductVariant/7003",
+~          "ExternalVariantId": "gid://shopify/ProductVariant/7003",
+=5
+~        }
++      ],
++      "MissingInventorySkus": [],
++      "DraftInvalidOffers": [],
++      "PttAvmPartial": null,
++      "PttAvmMixedPrices": null,
++      "InvalidOffers": [],
++      "ListingPendingSkus": [],
++      "FirstPricesHeld": [],
++      "Statements": [
++        "SELECT integration.platform_connections",
++        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_listing_states catalog.channel_listing_profiles catalog.channel_listing_variants catalog.marketplace_variant_links inventory.inventory_items",
++        "SELECT catalog.channel_listing_profiles catalog.channel_listing_variants",
++        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_variant_links inventory.inventory_items",
++        "SELECT catalog.products"
++      ],
++      "ClockReads": 0
++    },
+@ 25-107 "hold-price"→"automatic"  Steps[2]
+=4
+~      "Payload": "{\"items\":[{\"barcode\":\"8690000000310\",\"variantId\":\"gid://shopify/ProductVariant/7001\",\"quantity\":5,\"salePrice\":120.00,\"listPrice\":150.00},{\"barcode\":\"8690000000320\",\"variantId\":null,\"quantity\":5,\"salePrice\":120.00,\"listPrice\":150.00},{\"barcode\":\"gid://shopify/ProductVariant/7003\",\"variantId\":\"gid://shopify/ProductVariant/7003\",\"quantity\":5,\"salePrice\":120.00,\"listPrice\":150.00}]}",
+=16
+~          "PriceOmitted": false,
+=1
+~          "PriceHeld": false,
+=17
+~          "PriceOmitted": false,
+=1
+~          "PriceHeld": false,
+=17
+~          "PriceOmitted": false,
+=1
+~          "PriceHeld": false,
+=18
+~    }
++  ],
++  "Tables": [
++    {
++      "Table": "ChannelListingProfile",
++      "Rows": [
++        {
++          "ActualStatus": "LIVE",
++          "CargoProfile": null,
++          "ConnectionId": "connection",
++          "DeliveryTimeDays": null,
++          "DescriptionOverride": null,
++          "DesiredStatus": "LIVE",
++          "Enabled": true,
++          "ExternalBrandId": null,
++          "ExternalCategoryId": null,
++          "Id": "profile-S1",
++          "LastRejectionCode": null,
++          "Origin": null,
++          "PackageContent": null,
++          "ProductId": "card-S1",
++          "Source": null,
++          "TenantId": "tenant",
++          "TitleOverride": null,
++          "VatOverride": null,
++          "Version": 1,
++          "Warranty": null
++        }
++      ]
++    },
++    {
++      "Table": "ChannelListingVariant",
++      "Rows": [
++        {
++          "ActualStatus": "LIVE",
++          "DesiredStatus": "LIVE",
++          "ExternalBarcode": "8690000000310",
++          "ExternalSku": null,
++          "Id": "listing-SP-A",
++          "ProfileId": "profile-S1",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-SP-A"
++        },
+@ 223-233 "8690000000310"→"8690000000320"  Tables[ChannelListingVariant].Rows[1]
+=5
+~          "Id": "listing-SP-B",
+=3
+~          "VariantId": "variant-SP-B"
+~        }
++      ]
++    },
++    {
++      "Table": "ChannelOffer",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "Currency": "TRY",
++          "FollowsPanelPrice": null,
++          "Id": "offer-SP-A",
++          "LastPriceHash": "<hash>",
++          "LastSentAt": "T-01:00:00",
++          "LastSentCode": "8690000000310",
++          "LastSentListPrice": null,
++          "LastSentQuantity": 5.0000,
++          "LastSentSalePrice": 120.0000,
++          "LastStockProjectionVersion": 1,
++          "ListPrice": 150.0000,
++          "PriceVersion": 1,
++          "RoundingMode": "HALF_EVEN",
++          "SafetyStock": 0.0000,
++          "SalePrice": 120.0000,
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "VariantId": "variant-SP-A",
++          "VatInclusion": "INCLUDED",
++          "VatRate": 20.0000,
++          "Version": 1
++        },
+@ 250-273  Tables[ChannelOffer].Rows[1]
+=4
+~          "Id": "offer-SP-B",
+=2
+~          "LastSentCode": "8690000000320",
+=3
+~          "LastStockProjectionVersion": 2,
+=7
+~          "VariantId": "variant-SP-B",
+=4
+@ 274-297 "B"→"C"  Tables[ChannelOffer].Rows[2]
+=7
+~          "LastSentCode": "8690000000330",
+=3
+~          "LastStockProjectionVersion": 1,
+=11
+~        }
++      ]
++    },
++    {
++      "Table": "InventoryItem",
++      "Rows": [
++        {
++          "Available": 5.0000,
++          "Id": "inventory-SP-A",
++          "LocationCode": "MAIN",
++          "ObservedRemoteAt": null,
++          "ObservedRemoteQuantity": null,
++          "OnHand": 5.0000,
++          "ProjectionVersion": 2,
++          "ReconciledAt": null,
++          "Reserved": 0.0000,
++          "TenantId": "tenant",
++          "VariantId": "variant-SP-A",
++          "Version": 1
++        },
+@ 327-340  Tables[InventoryItem].Rows[1]
+=2
+~          "Id": "inventory-SP-B",
+=8
+~          "VariantId": "variant-SP-B",
+=2
+@ 341-354 "B"→"C"  Tables[InventoryItem].Rows[2]
+=13
+~        }
++      ]
++    },
++    {
++      "Table": "MarketplaceListingState",
++      "Rows": [
++        {
++          "ActualStatus": "LIVE",
++          "ConnectionId": "connection",
++          "DesiredStatus": "LIVE",
++          "Id": "listing-state-SP-A",
++          "LastRejectionCode": null,
++          "PayloadHash": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-SP-A",
++          "Version": 1
++        },
+@ 374-384 "A"→"B"  Tables[MarketplaceListingState].Rows[1]
+=1
+~          "ActualStatus": "LIVE",
+=8
+~        }
++      ]
++    },
++    {
++      "Table": "MarketplaceVariantLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "ExternalBarcode": "8690000000310",
++          "ExternalId": "gid://shopify/ProductVariant/7001",
++          "ExternalSku": "SP-A",
++          "FulfilledByMarketplace": null,
++          "HealthChangedAt": null,
++          "HealthReason": null,
++          "HealthStatus": null,
++          "Id": "link-SP-A",
++          "LastLookupAt": null,
++          "LastLookupOutcome": null,
++          "LastSeenAt": null,
++          "PanelSaleRequest": null,
++          "PanelSaleRequestedAt": null,
++          "SaleState": null,
++          "SaleStateReadAt": null,
++          "SaleStateReason": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-SP-A",
++          "Version": 1
++        },
+@ 401-422 "\"8690000000310\""→"null"  Tables[MarketplaceVariantLink].Rows[1]
+=3
+~          "ExternalId": "gid://shopify/ProductVariant/7003",
+~          "ExternalSku": "SP-C",
+=4
+~          "Id": "link-SP-C",
+=9
+~          "VariantId": "variant-SP-C",
+=1
+~        }
++      ]
++    },
++    {
++      "Table": "PlatformConnection",
++      "Rows": [
++        {
++          "ApiVersion": "V1",
++          "DisabledAt": null,
++          "DisplayName": "SHOPIFY",
++          "Environment": "PRODUCTION",
++          "ExternalStoreId": "store-golden",
++          "Id": "connection",
++          "LastErrorClass": null,
++          "LastErrorCode": null,
++          "LastSuccessAt": null,
++          "LastTestedAt": null,
++          "PlatformCode": "SHOPIFY",
++          "PublicId": "connection-public",
++          "SettingsJson": {
++            "ExternalWritesEnabled": true
++          },
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "Product",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "BrandId": null,
++          "CategoryId": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "DeliveryDays": 1,
++          "Description": "golden",
++          "DescriptionOverride": null,
++          "FamilyId": "id1",
++          "Id": "card-S1",
++          "SourcePolicyVersion": 1,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "Title": "Kart S1",
++          "TitleOverride": null,
++          "TrendyolWebColorValueId": null,
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": null,
++          "VatRate": null,
++          "Version": 1,
++          "WarrantyMonths": 0
++        }
++      ]
++    },
+@ 472-500 "Product"→"ProductModel"  Tables[ProductModel]
+=4
+~          "AttributesSavedAt": null,
+=3
+-          "DefaultListPrice": null,
+-          "DefaultSalePrice": null,
+=2
+~          "Desi": null,
+~          "FieldsSavedAt": null,
+~          "Id": "id1",
+~          "ModelCode": "CB-MODEL",
+~          "ModelCodeKey": "CB-MODEL",
+=2
+~          "TitleColor": null,
+-          "TrendyolWebColorValueId": null,
+=8
++    {
++      "Table": "ProductVariant",
++      "Rows": [
++        {
++          "Barcode": "8690000000310",
++          "BarcodeNormalized": "8690000000310",
++          "CostPrice": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "Height": null,
++          "Id": "variant-SP-A",
++          "Length": null,
++          "ModelCode": "CB-MODEL",
++          "OptionSignature": "Renk=Siyah|Beden=A",
++          "ProductId": "card-S1",
++          "Sku": "SP-A",
++          "SkuNormalized": "SP-A",
++          "SortOrder": 1,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1,
++          "Weight": null,
++          "Width": null
++        },
+@ 530-552 "8690000000310"→"8690000000320"  Tables[ProductVariant].Rows[1]
+=8
+~          "Id": "variant-SP-B",
+=2
+~          "OptionSignature": "Renk=Siyah|Beden=B",
+=1
+~          "Sku": "SP-B",
+~          "SkuNormalized": "SP-B",
+~          "SortOrder": 2,
+=7
+@ 553-575 "8690000000320"→"8690000000330"  Tables[ProductVariant].Rows[2]
+=8
+~          "Id": "variant-SP-C",
+=2
+~          "OptionSignature": "Renk=Siyah|Beden=C",
+=1
+~          "Sku": "SP-C",
+~          "SkuNormalized": "SP-C",
+~          "SortOrder": 3,
+=6
+~        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "connections PlatformConnection created x1",
++        "inventory InventoryItem created x3",
++        "products Product created x1"
++      ]
++    }
++  ]
++}
++

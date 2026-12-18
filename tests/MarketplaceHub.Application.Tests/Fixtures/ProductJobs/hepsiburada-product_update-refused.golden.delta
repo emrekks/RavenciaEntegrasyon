@@ -1,0 +1,595 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-product_update_poll-poll-refused.golden.json
+=6  Runs[update-0].Result.Kind
+-        "Kind": "Retry",
+-        "ErrorCode": "PRODUCT_UPDATE_BATCH_PENDING",
+-        "ErrorSummary": "<message:PRODUCT_UPDATE_BATCH_PENDING#3>",
+-        "RetryAfter": "00:02:00",
+-        "RemoteRequestId": "product-op-1",
+-        "RefundAttempt": false,
+-        "BackOffConnection": false,
+-        "Succeeded": false,
+-        "Continues": false
+-      },
+-      "Calls": [
+-        "products.UpdateUnapproved key=product-update:connection-TRENDYOL:card-0:<sha256>:<sha256>:SUBMIT_UNAPPROVED {\"ProductId\":\"card-0\",\"Mode\":\"UNAPPROVED\",\"PayloadHash\":\"<sha256>\",\"UnapprovedPayloadJson\":\"{\\\"items\\\":[{\\\"barcode\\\":\\\"869000000011\\\",\\\"title\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\",\\\"description\\\":\\\"Yumu\\\\u015Fak triko bluz, uzun kollu.\\\",\\\"productMainId\\\":\\\"MZ300\\\",\\\"brandId\\\":456,\\\"categoryId\\\":123,\\\"stockCode\\\":\\\"MZ300-0M\\\",\\\"dimensionalWeight\\\":1.0000,\\\"vatRate\\\":10,\\\"deliveryOption\\\":{\\\"deliveryDuration\\\":2},\\\"images\\\":[{\\\"url\\\":\\\"https://cdn.example.com/MZ300/0.jpg\\\"}],\\\"attributes\\\":[]},{\\\"barcode\\\":\\\"869000000111\\\",\\\"title\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\",\\\"description\\\":\\\"Yumu\\\\u015Fak triko bluz, uzun kollu.\\\",\\\"productMainId\\\":\\\"MZ300\\\",\\\"brandId\\\":456,\\\"categoryId\\\":123,\\\"stockCode\\\":\\\"MZ300-0L\\\",\\\"dimensionalWeight\\\":1.0000,\\\"vatRate\\\":10,\\\"deliveryOption\\\":{\\\"deliveryDuration\\\":2},\\\"images\\\":[{\\\"url\\\":\\\"https://cdn.example.com/MZ300/0.jpg\\\"}],\\\"attributes\\\":[]}]}\",\"ApprovedContentPayloadJson\":\"{\\\"items\\\":[]}\",\"ApprovedVariantPayloadJson\":\"{\\\"items\\\":[]}\",\"ApprovedDeliveryPayloadJson\":\"{\\\"items\\\":[]}\"}"
+-      ]
+-    },
+-    {
+-      "Run": "update-1",
+-      "JobType": "PRODUCT_UPDATE",
+-      "Result": {
+=11  Runs[update-0].Calls[0]
+~        "products.UpdateUnapproved key=product-update:connection-HEPSIBURADA:card-0:<sha256>:<sha256>:SUBMIT_UNAPPROVED {\"ProductId\":\"card-0\",\"Mode\":\"UNAPPROVED\",\"PayloadHash\":\"<sha256>\",\"UnapprovedPayloadJson\":\"{\\\"merchantId\\\":\\\"store-id1\\\",\\\"items\\\":[{\\\"hbSku\\\":\\\"HB869000000011\\\",\\\"merchantSku\\\":\\\"MZ300-0M\\\",\\\"productName\\\":\\\"Ravencia Kad\\\\u0131n Siyah Triko Bluz\\\",\\\"productDescription\\\":\\\"Yumu\\\\u015Fak triko bluz, uzun kollu.\\\",\\\"barcode\\\":\\\"869000000011\\\",\\\"attributes\\\":{},\\\"kdv\\\":\\\"10\\\",\\\"warrantyPeriod\\\":\\\"24\\\",\\\"desi\\\":\\\"1\\\",\\\"image1\\\":\\\"https://cdn.example.com/MZ300/0.jpg\\\"},{\\\"hbSku\\\":\\\"HB869000000111\\\",\\\"merchantSku\\\":\\\"MZ300-0L\\\",\\\"productName\\\":\\\"Ravencia Kad\\\\u0131n Siyah Triko Bluz\\\",\\\"productDescription\\\":\\\"Yumu\\\\u015Fak triko bluz, uzun kollu.\\\",\\\"barcode\\\":\\\"869000000111\\\",\\\"attributes\\\":{},\\\"kdv\\\":\\\"10\\\",\\\"warrantyPeriod\\\":\\\"24\\\",\\\"desi\\\":\\\"1\\\",\\\"image1\\\":\\\"https://cdn.example.com/MZ300/0.jpg\\\"}]}\",\"ApprovedContentPayloadJson\":\"{\\\"items\\\":[]}\",\"ApprovedVariantPayloadJson\":\"{\\\"items\\\":[]}\",\"ApprovedDeliveryPayloadJson\":\"{\\\"merchantId\\\":\\\"store-id1\\\",\\\"items\\\":[{\\\"hepsiburadaSku\\\":\\\"HB869000000011\\\",\\\"merchantSku\\\":\\\"MZ300-0M\\\",\\\"dispatchTime\\\":2},{\\\"hepsiburadaSku\\\":\\\"HB869000000111\\\",\\\"merchantSku\\\":\\\"MZ300-0L\\\",\\\"dispatchTime\\\":2}]}\"}"
+=11  Tables[AttributeDefinition].Rows[0].Id
+~          "Id": "id2",
+=14  Tables[AttributeValue].Rows[0].AttributeId
+~          "AttributeId": "id2",
+~          "Id": "id3",
+=14  Tables[Brand].Rows[0].Id
+~          "Id": "id4",
+=15  Tables[BrandMapping].Rows[0].Id
+~          "Id": "id5",
+~          "LocalId": "id4",
+=1  Tables[BrandMapping].Rows[0].SnapshotId
+~          "SnapshotId": "id6",
+=9  Tables[BrandMapping].Rows[1].Id
+~          "Id": "id7",
+~          "LocalId": "id4",
+=1  Tables[BrandMapping].Rows[1].SnapshotId
+~          "SnapshotId": "id8",
+=8  Tables[BrandMapping].Rows[2].ExternalId
+~          "ExternalId": "id9",
+~          "Id": "id10",
+~          "LocalId": "id4",
+=1  Tables[BrandMapping].Rows[2].SnapshotId
+~          "SnapshotId": "id11",
+=9  Tables[BrandMapping].Rows[3].Id
+~          "Id": "id12",
+~          "LocalId": "id4",
+=1  Tables[BrandMapping].Rows[3].SnapshotId
+~          "SnapshotId": "id13",
+=9  Tables[BrandMapping].Rows[4].Id
+~          "Id": "id14",
+~          "LocalId": "id4",
+=1  Tables[BrandMapping].Rows[4].SnapshotId
+~          "SnapshotId": "id15",
+=9  Tables[BrandMapping].Rows[5].Id
+~          "Id": "id16",
+~          "LocalId": "id4",
+=1  Tables[BrandMapping].Rows[5].SnapshotId
+~          "SnapshotId": "id17",
+=14  Tables[CatalogMapping].Rows[0].Id
+~          "Id": "id18",
+~          "LocalId": "id19",
+=1  Tables[CatalogMapping].Rows[0].SnapshotId
+~          "SnapshotId": "id20",
+=8  Tables[CatalogMapping].Rows[1].Id
+~          "Id": "id5",
+~          "LocalId": "id4",
+=1  Tables[CatalogMapping].Rows[1].SnapshotId
+~          "SnapshotId": "id6",
+=8  Tables[CatalogMapping].Rows[2].Id
+~          "Id": "id21",
+~          "LocalId": "id19",
+=1  Tables[CatalogMapping].Rows[2].SnapshotId
+~          "SnapshotId": "id22",
+=8  Tables[CatalogMapping].Rows[3].Id
+~          "Id": "id7",
+~          "LocalId": "id4",
+=1  Tables[CatalogMapping].Rows[3].SnapshotId
+~          "SnapshotId": "id8",
+=7  Tables[CatalogMapping].Rows[4].ExternalId
+~          "ExternalId": "id9",
+~          "Id": "id10",
+~          "LocalId": "id4",
+=1  Tables[CatalogMapping].Rows[4].SnapshotId
+~          "SnapshotId": "id11",
+=7  Tables[CatalogMapping].Rows[5].ExternalId
+~          "ExternalId": "id23",
+~          "Id": "id24",
+~          "LocalId": "id19",
+=1  Tables[CatalogMapping].Rows[5].SnapshotId
+~          "SnapshotId": "id25",
+=8  Tables[CatalogMapping].Rows[6].Id
+~          "Id": "id26",
+~          "LocalId": "id19",
+=1  Tables[CatalogMapping].Rows[6].SnapshotId
+~          "SnapshotId": "id27",
+=8  Tables[CatalogMapping].Rows[7].Id
+~          "Id": "id12",
+~          "LocalId": "id4",
+=1  Tables[CatalogMapping].Rows[7].SnapshotId
+~          "SnapshotId": "id13",
+=8  Tables[CatalogMapping].Rows[8].Id
+~          "Id": "id28",
+~          "LocalId": "id19",
+=1  Tables[CatalogMapping].Rows[8].SnapshotId
+~          "SnapshotId": "id29",
+=8  Tables[CatalogMapping].Rows[9].Id
+~          "Id": "id14",
+~          "LocalId": "id4",
+=1  Tables[CatalogMapping].Rows[9].SnapshotId
+~          "SnapshotId": "id15",
+=8  Tables[CatalogMapping].Rows[10].Id
+~          "Id": "id30",
+~          "LocalId": "id19",
+=1  Tables[CatalogMapping].Rows[10].SnapshotId
+~          "SnapshotId": "id31",
+=8  Tables[CatalogMapping].Rows[11].Id
+~          "Id": "id16",
+~          "LocalId": "id4",
+=1  Tables[CatalogMapping].Rows[11].SnapshotId
+~          "SnapshotId": "id17",
+=13  Tables[Category].Rows[0].Id
+~          "Id": "id19",
+=18  Tables[CategoryMapping].Rows[0].Id
+~          "Id": "id18",
+~          "LocalId": "id19",
+=1  Tables[CategoryMapping].Rows[0].SnapshotId
+~          "SnapshotId": "id20",
+=8  Tables[CategoryMapping].Rows[1].Id
+~          "Id": "id21",
+~          "LocalId": "id19",
+=1  Tables[CategoryMapping].Rows[1].SnapshotId
+~          "SnapshotId": "id22",
+=7  Tables[CategoryMapping].Rows[2].ExternalId
+~          "ExternalId": "id23",
+~          "Id": "id24",
+~          "LocalId": "id19",
+=1  Tables[CategoryMapping].Rows[2].SnapshotId
+~          "SnapshotId": "id25",
+=8  Tables[CategoryMapping].Rows[3].Id
+~          "Id": "id26",
+~          "LocalId": "id19",
+=1  Tables[CategoryMapping].Rows[3].SnapshotId
+~          "SnapshotId": "id27",
+=8  Tables[CategoryMapping].Rows[4].Id
+~          "Id": "id28",
+~          "LocalId": "id19",
+=1  Tables[CategoryMapping].Rows[4].SnapshotId
+~          "SnapshotId": "id29",
+=8  Tables[CategoryMapping].Rows[5].Id
+~          "Id": "id30",
+~          "LocalId": "id19",
+=1  Tables[CategoryMapping].Rows[5].SnapshotId
+~          "SnapshotId": "id31",
+=13  Tables[ChannelListingProfile].Rows[0].ConnectionId
+~          "ConnectionId": "connection-N11",
+=6  Tables[ChannelListingProfile].Rows[0].Id
+~          "Id": "profile-connection-N11-card-0",
+=14  Tables[ChannelListingProfile].Rows[1].ConnectionId
+~          "ConnectionId": "connection-N11",
+=6  Tables[ChannelListingProfile].Rows[1].Id
+~          "Id": "profile-connection-N11-card-1",
+=14  Tables[ChannelListingProfile].Rows[2].ConnectionId
+~          "ConnectionId": "connection-N11",
+=6  Tables[ChannelListingProfile].Rows[2].Id
+~          "Id": "profile-connection-N11-card-2",
+=14  Tables[ChannelListingProfile].Rows[3].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=6  Tables[ChannelListingProfile].Rows[3].Id
+~          "Id": "profile-connection-PAZARAMA-card-0",
+=14  Tables[ChannelListingProfile].Rows[4].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=6  Tables[ChannelListingProfile].Rows[4].Id
+~          "Id": "profile-connection-PAZARAMA-card-1",
+=14  Tables[ChannelListingProfile].Rows[5].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=6  Tables[ChannelListingProfile].Rows[5].Id
+~          "Id": "profile-connection-PAZARAMA-card-2",
+=14  Tables[ChannelListingProfile].Rows[6].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=6  Tables[ChannelListingProfile].Rows[6].Id
+~          "Id": "profile-connection-PTTAVM-card-0",
+=14  Tables[ChannelListingProfile].Rows[7].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=6  Tables[ChannelListingProfile].Rows[7].Id
+~          "Id": "profile-connection-PTTAVM-card-1",
+=14  Tables[ChannelListingProfile].Rows[8].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=6  Tables[ChannelListingProfile].Rows[8].Id
+~          "Id": "profile-connection-PTTAVM-card-2",
+=14  Tables[ChannelListingProfile].Rows[9].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=6  Tables[ChannelListingProfile].Rows[9].Id
+~          "Id": "profile-connection-SHOPIFY-card-0",
+=14  Tables[ChannelListingProfile].Rows[10].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=6  Tables[ChannelListingProfile].Rows[10].Id
+~          "Id": "profile-connection-SHOPIFY-card-1",
+=14  Tables[ChannelListingProfile].Rows[11].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=6  Tables[ChannelListingProfile].Rows[11].Id
+~          "Id": "profile-connection-SHOPIFY-card-2",
+=14  Tables[ChannelListingProfile].Rows[12].ConnectionId
+~          "ConnectionId": "connection-TRENDYOL",
+=6  Tables[ChannelListingProfile].Rows[12].Id
+~          "Id": "profile-connection-TRENDYOL-card-0",
+=14  Tables[ChannelListingProfile].Rows[13].ConnectionId
+~          "ConnectionId": "connection-TRENDYOL",
+=6  Tables[ChannelListingProfile].Rows[13].Id
+~          "Id": "profile-connection-TRENDYOL-card-1",
+=14  Tables[ChannelListingProfile].Rows[14].ConnectionId
+~          "ConnectionId": "connection-TRENDYOL",
+=6  Tables[ChannelListingProfile].Rows[14].Id
+~          "Id": "profile-connection-TRENDYOL-card-2",
+=14  Tables[ChannelListingProfile].Rows[15].ConnectionId
+~          "ConnectionId": "connection-HEPSIBURADA",
+=6  Tables[ChannelListingProfile].Rows[15].Id
+~          "Id": "profile-connection-HEPSIBURADA-card-1",
+=14  Tables[ChannelListingProfile].Rows[16].ConnectionId
+~          "ConnectionId": "connection-HEPSIBURADA",
+=6  Tables[ChannelListingProfile].Rows[16].Id
+~          "Id": "profile-connection-HEPSIBURADA-card-2",
+=12  Tables[ChannelListingProfile].Rows[17].ActualStatus
+~          "ActualStatus": "UPDATE_BLOCKED",
+=1  Tables[ChannelListingProfile].Rows[17].ConnectionId
+~          "ConnectionId": "connection-HEPSIBURADA",
+=6  Tables[ChannelListingProfile].Rows[17].Id
+~          "Id": "profile-connection-HEPSIBURADA-card-0",
+=8  Tables[ChannelListingProfile].Rows[17].Version
+~          "Version": 3,
+=12  Tables[ChannelListingVariant].Rows[0].Id
+-          "Id": "listing-profile-connection-HEPSIBURADA-card-0-MZ300-0M",
+-          "ProfileId": "profile-connection-HEPSIBURADA-card-0",
+-          "RejectionCode": null,
+-          "TenantId": "tenant",
+-          "VariantId": "variant-MZ300-0M"
+-        },
+-        {
+-          "ActualStatus": "LIVE",
+-          "DesiredStatus": "ACTIVE",
+-          "ExternalBarcode": "869000000011",
+-          "ExternalSku": "MZ300-0M",
+=42  Tables[ChannelListingVariant].Rows[4].ExternalBarcode
+~          "ExternalBarcode": "869000000011",
+~          "ExternalSku": "MZ300-0M",
+~          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0M",
+~          "ProfileId": "profile-connection-TRENDYOL-card-0",
+=2  Tables[ChannelListingVariant].Rows[4].VariantId
+~          "VariantId": "variant-MZ300-0M"
+=48  Tables[ChannelListingVariant].Rows[9].ExternalBarcode
++          "ExternalBarcode": "869000000111",
++          "ExternalSku": "MZ300-0L",
++          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0L",
++          "ProfileId": "profile-connection-TRENDYOL-card-0",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0L"
++        },
++        {
++          "ActualStatus": "LIVE",
++          "DesiredStatus": "ACTIVE",
+=262  Tables[ChannelListingVariant].Rows[34].ActualStatus
+~          "ActualStatus": "UPDATE_BLOCKED",
+=3  Tables[ChannelListingVariant].Rows[34].Id
+~          "Id": "listing-profile-connection-HEPSIBURADA-card-0-MZ300-0M",
+~          "ProfileId": "profile-connection-HEPSIBURADA-card-0",
+=5  Tables[ChannelListingVariant].Rows[35].ActualStatus
+~          "ActualStatus": "UPDATE_BLOCKED",
+=3  Tables[ChannelListingVariant].Rows[35].Id
+~          "Id": "listing-profile-connection-HEPSIBURADA-card-0-MZ300-0L",
+~          "ProfileId": "profile-connection-HEPSIBURADA-card-0",
+=876  Tables[FileAsset].Table
+-      "Table": "ExternalEffectRecord",
+-      "Rows": [
+-        {
+-          "Action": null,
+-          "CompletedAt": "T+00:00:04",
+-          "ConnectionId": null,
+-          "CreatedAt": "T+00:00:02",
+-          "EffectType": "PRODUCT_UPDATE:SUBMIT_UNAPPROVED",
+-          "ExpectedValue": null,
+-          "Id": "id31",
+-          "IdempotencyKey": "product-update:connection-TRENDYOL:card-0:<sha256>:<sha256>:SUBMIT_UNAPPROVED",
+-          "LastCheckedAt": null,
+-          "Outcome": null,
+-          "SentAt": "T+00:00:04",
+-          "TargetId": null,
+-          "TenantId": "tenant",
+-          "UnclearChecks": 0,
+-          "VerificationSeconds": 0
+-        }
+-      ]
+-    },
+-    {
+=51  Tables[IntegrationJob].Rows[0].ConnectionId
+~          "ConnectionId": "connection-HEPSIBURADA",
+=2  Tables[IntegrationJob].Rows[0].EffectIdempotencyKey
+~          "EffectIdempotencyKey": "product-update:connection-HEPSIBURADA:card-0:<sha256>:<sha256>",
+=2  Tables[IntegrationJob].Rows[0].JobDedupKey
+~          "JobDedupKey": "product-update:connection-HEPSIBURADA:card-0:<sha256>",
+=12  Tables[IntegrationJob].Rows[0].PayloadJson.ProfileId
+~            "ProfileId": "profile-connection-HEPSIBURADA-card-0",
+~            "Phase": "SUBMIT_UNAPPROVED",
+=3  Tables[IntegrationJob].Rows[0].PayloadJson.UnapprovedPayloadJson.merchantId
++              "merchantId": "store-id1",
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.UnapprovedPayloadJson.items[0].hbSku
++                  "hbSku": "HB869000000011",
++                  "merchantSku": "MZ300-0M",
++                  "productName": "Ravencia Kadın Siyah Triko Bluz",
++                  "productDescription": "Yumuşak triko bluz, uzun kollu.",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.UnapprovedPayloadJson.items[0].attributes
+~                  "attributes": {},
+~                  "kdv": "10",
+~                  "warrantyPeriod": "24",
+~                  "desi": "1",
+~                  "image1": "https://cdn.example.com/MZ300/0.jpg"
+-                  "stockCode": "MZ300-0M",
+-                  "dimensionalWeight": 1.0000,
+-                  "vatRate": 10,
+-                  "deliveryOption": {
+-                    "deliveryDuration": 2
+-                  },
+-                  "images": [
+-                    {
+-                      "url": "https://cdn.example.com/MZ300/0.jpg"
+-                    }
+-                  ],
+-                  "attributes": []
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.UnapprovedPayloadJson.items[1].hbSku
++                  "hbSku": "HB869000000111",
++                  "merchantSku": "MZ300-0L",
++                  "productName": "Ravencia Kadın Siyah Triko Bluz",
++                  "productDescription": "Yumuşak triko bluz, uzun kollu.",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.UnapprovedPayloadJson.items[1].attributes
+~                  "attributes": {},
+~                  "kdv": "10",
+~                  "warrantyPeriod": "24",
+~                  "desi": "1",
+~                  "image1": "https://cdn.example.com/MZ300/0.jpg"
+-                  "stockCode": "MZ300-0L",
+-                  "dimensionalWeight": 1.0000,
+-                  "vatRate": 10,
+-                  "deliveryOption": {
+-                    "deliveryDuration": 2
+-                  },
+-                  "images": [
+-                    {
+-                      "url": "https://cdn.example.com/MZ300/0.jpg"
+-                    }
+-                  ],
+-                  "attributes": []
+=10  Tables[IntegrationJob].Rows[0].PayloadJson.ApprovedDeliveryPayloadJson.merchantId
+~              "merchantId": "store-id1",
++              "items": [
++                {
++                  "hepsiburadaSku": "HB869000000011",
++                  "merchantSku": "MZ300-0M",
++                  "dispatchTime": 2
++                },
++                {
++                  "hepsiburadaSku": "HB869000000111",
++                  "merchantSku": "MZ300-0L",
++                  "dispatchTime": 2
++                }
++              ]
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
+~            "ExternalOperationId": null,
+~            "SubmittedAt": null,
+=123  Tables[MarketplaceListingState].Rows[0].ConnectionId
+~          "ConnectionId": "connection-HEPSIBURADA",
+=10  Tables[MarketplaceListingState].Rows[1].ConnectionId
+~          "ConnectionId": "connection-HEPSIBURADA",
+=10  Tables[MarketplaceListingState].Rows[2].ConnectionId
+~          "ConnectionId": "connection-HEPSIBURADA",
+=10  Tables[MarketplaceListingState].Rows[3].ConnectionId
+~          "ConnectionId": "connection-HEPSIBURADA",
+=10  Tables[MarketplaceListingState].Rows[4].ConnectionId
+~          "ConnectionId": "connection-HEPSIBURADA",
+=10  Tables[MarketplaceListingState].Rows[5].ConnectionId
+~          "ConnectionId": "connection-HEPSIBURADA",
+=280  Tables[PlatformCapability].Table
++      "Table": "PlatformCapability",
++      "Rows": [
++        {
++          "ApiVersion": "V1",
++          "Code": "INVENTORY_WRITE",
++          "ConnectionId": "connection-HEPSIBURADA",
++          "ConstraintsJson": null,
++          "Environment": "PRODUCTION",
++          "EvidenceNote": null,
++          "FixtureChecksum": null,
++          "Id": "capability-INVENTORY_WRITE",
++          "RequiredScope": null,
++          "SourceUrl": "https://developers.hepsiburada.com/docs",
++          "SourceVersion": "V1",
++          "StoreScope": "store-id1",
++          "SupportLevel": "Supported",
++          "TenantId": "tenant",
++          "VerifiedAt": "T-1.00:00:00",
++          "Version": 1
++        },
+@ 2658-2675 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
+=17
+~        }
++      ]
++    },
++    {
+=7  Tables[PlatformConnection].Rows[0].ExternalStoreId
+~          "ExternalStoreId": "store-id1",
+=7  Tables[PlatformConnection].Rows[0].SettingsJson
+~          "SettingsJson": {
++            "ExternalWritesEnabled": true
++          },
+=9  Tables[PlatformConnection].Rows[1].ExternalStoreId
+~          "ExternalStoreId": "store-id47",
+=19  Tables[PlatformConnection].Rows[2].ExternalStoreId
+~          "ExternalStoreId": "store-id48",
+=17  Tables[PlatformConnection].Rows[3].ExternalStoreId
+~          "ExternalStoreId": "store-id49",
+=17  Tables[PlatformConnection].Rows[4].ExternalStoreId
+~          "ExternalStoreId": "store-id50",
+=17  Tables[PlatformConnection].Rows[5].ExternalStoreId
+~          "ExternalStoreId": "store-id51",
+=7  Tables[PlatformConnection].Rows[5].SettingsJson
+~          "SettingsJson": {},
+-            "ExternalWritesEnabled": true
+-          },
+=11  Tables[Product].Rows[0].BrandId
+~          "BrandId": "id4",
+~          "CategoryId": "id19",
+=6  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id52",
+=15  Tables[Product].Rows[1].BrandId
+~          "BrandId": "id4",
+~          "CategoryId": "id19",
+=6  Tables[Product].Rows[1].FamilyId
+~          "FamilyId": "id52",
+=15  Tables[Product].Rows[2].BrandId
+~          "BrandId": "id4",
+~          "CategoryId": "id19",
+=6  Tables[Product].Rows[2].FamilyId
+~          "FamilyId": "id52",
+=19  Tables[ProductAttributeAssignment].Rows[0].AttributeId
+~          "AttributeId": "id2",
+=1  Tables[ProductAttributeAssignment].Rows[0].Id
+~          "Id": "id53",
+=5  Tables[ProductAttributeAssignment].Rows[0].ValueId
+~          "ValueId": "id3",
+=4  Tables[ProductAttributeAssignment].Rows[1].AttributeId
+~          "AttributeId": "id2",
+=1  Tables[ProductAttributeAssignment].Rows[1].Id
+~          "Id": "id54",
+=5  Tables[ProductAttributeAssignment].Rows[1].ValueId
+~          "ValueId": "id3",
+=4  Tables[ProductAttributeAssignment].Rows[2].AttributeId
+~          "AttributeId": "id2",
+=1  Tables[ProductAttributeAssignment].Rows[2].Id
+~          "Id": "id55",
+=5  Tables[ProductAttributeAssignment].Rows[2].ValueId
+~          "ValueId": "id3",
+=10  Tables[ProductMedia].Rows[0].FamilyId
+~          "FamilyId": "id52",
+=1  Tables[ProductMedia].Rows[0].Id
+~          "Id": "id56",
+=9  Tables[ProductMedia].Rows[1].FamilyId
+~          "FamilyId": "id52",
+=1  Tables[ProductMedia].Rows[1].Id
+~          "Id": "id57",
+=9  Tables[ProductMedia].Rows[2].FamilyId
+~          "FamilyId": "id52",
+=1  Tables[ProductMedia].Rows[2].Id
+~          "Id": "id58",
+=14  Tables[ProductModel].Rows[0].BrandId
+~          "BrandId": "id4",
+~          "CategoryId": "id19",
+=5  Tables[ProductModel].Rows[0].Id
+~          "Id": "id52",
+=17  Tables[ProductModelAttribute].Rows[0].AttributeId
+~          "AttributeId": "id2",
+=1  Tables[ProductModelAttribute].Rows[0].Id
+~          "Id": "id59",
+~          "ModelId": "id52",
+=4  Tables[ProductModelAttribute].Rows[0].ValueId
+~          "ValueId": "id3"
+=8  Tables[ProductModelSizeChart].Rows[0].Id
+~          "Id": "id60",
+=13  Tables[ProductModelSizeChart].Rows[0].ModelId
+~          "ModelId": "id52",
+=10  Tables[ProductSizeChart].Rows[0].Id
+~          "Id": "id61",
+=21  Tables[ProductSizeChart].Rows[1].Id
+~          "Id": "id62",
+=21  Tables[ProductSizeChart].Rows[2].Id
+~          "Id": "id63",
+=173  Tables[ReferenceItem].Rows[0].Id
+~          "Id": "id64",
+=9  Tables[ReferenceItem].Rows[0].SnapshotId
+~          "SnapshotId": "id20",
+=9  Tables[ReferenceItem].Rows[1].Id
+~          "Id": "id65",
+=9  Tables[ReferenceItem].Rows[1].SnapshotId
+~          "SnapshotId": "id6",
+=9  Tables[ReferenceItem].Rows[2].Id
+~          "Id": "id66",
+=9  Tables[ReferenceItem].Rows[2].SnapshotId
+~          "SnapshotId": "id22",
+=9  Tables[ReferenceItem].Rows[3].Id
+~          "Id": "id67",
+=9  Tables[ReferenceItem].Rows[3].SnapshotId
+~          "SnapshotId": "id8",
+=8  Tables[ReferenceItem].Rows[4].ExternalId
+~          "ExternalId": "id23",
+~          "Id": "id68",
+=9  Tables[ReferenceItem].Rows[4].SnapshotId
+~          "SnapshotId": "id25",
+=8  Tables[ReferenceItem].Rows[5].ExternalId
+~          "ExternalId": "id9",
+~          "Id": "id69",
+=9  Tables[ReferenceItem].Rows[5].SnapshotId
+~          "SnapshotId": "id11",
+=9  Tables[ReferenceItem].Rows[6].Id
+~          "Id": "id70",
+=9  Tables[ReferenceItem].Rows[6].SnapshotId
+~          "SnapshotId": "id27",
+=9  Tables[ReferenceItem].Rows[7].Id
+~          "Id": "id71",
+=9  Tables[ReferenceItem].Rows[7].SnapshotId
+~          "SnapshotId": "id13",
+=9  Tables[ReferenceItem].Rows[8].Id
+~          "Id": "id72",
+=9  Tables[ReferenceItem].Rows[8].SnapshotId
+~          "SnapshotId": "id29",
+=9  Tables[ReferenceItem].Rows[9].Id
+~          "Id": "id73",
+=9  Tables[ReferenceItem].Rows[9].SnapshotId
+~          "SnapshotId": "id15",
+=9  Tables[ReferenceItem].Rows[10].Id
+~          "Id": "id74",
+=9  Tables[ReferenceItem].Rows[10].SnapshotId
+~          "SnapshotId": "id31",
+=9  Tables[ReferenceItem].Rows[11].Id
+~          "Id": "id75",
+=9  Tables[ReferenceItem].Rows[11].SnapshotId
+~          "SnapshotId": "id17",
+=13  Tables[ReferenceSnapshot].Rows[0].Id
+~          "Id": "id6",
+=12  Tables[ReferenceSnapshot].Rows[1].Id
+~          "Id": "id20",
+=12  Tables[ReferenceSnapshot].Rows[2].Id
+~          "Id": "id76",
+=12  Tables[ReferenceSnapshot].Rows[3].Id
+~          "Id": "id8",
+=12  Tables[ReferenceSnapshot].Rows[4].Id
+~          "Id": "id22",
+=12  Tables[ReferenceSnapshot].Rows[5].Id
+~          "Id": "id77",
+=12  Tables[ReferenceSnapshot].Rows[6].Id
+~          "Id": "id11",
+=12  Tables[ReferenceSnapshot].Rows[7].Id
+~          "Id": "id25",
+=12  Tables[ReferenceSnapshot].Rows[8].Id
+~          "Id": "id78",
+=3  Tables[ReferenceSnapshot].Rows[8].ScopeExternalId
+~          "ScopeExternalId": "id23",
+=8  Tables[ReferenceSnapshot].Rows[9].Id
+~          "Id": "id13",
+=12  Tables[ReferenceSnapshot].Rows[10].Id
+~          "Id": "id27",
+=12  Tables[ReferenceSnapshot].Rows[11].Id
+~          "Id": "id79",
+=12  Tables[ReferenceSnapshot].Rows[12].Id
+~          "Id": "id15",
+=12  Tables[ReferenceSnapshot].Rows[13].Id
+~          "Id": "id29",
+=12  Tables[ReferenceSnapshot].Rows[14].Id
+~          "Id": "id80",
+=12  Tables[ReferenceSnapshot].Rows[15].Id
+~          "Id": "id17",
+=12  Tables[ReferenceSnapshot].Rows[16].Id
+~          "Id": "id31",
+=12  Tables[ReferenceSnapshot].Rows[17].Id
+~          "Id": "id81",
+=13  Tables[SyncCursor].Rows[0].ConnectionId
+~          "ConnectionId": "connection-HEPSIBURADA",
+=3  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id82",
+~          "LastAttemptAt": "T+00:00:01",
+=4  Tables[SyncCursor].Rows[0].LastErrorAt
+~          "LastErrorAt": "T+00:00:05",
+=8  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": null,
+=5  Tables[SyncCursor].Rows[0].Version
+~          "Version": 3
+=14
