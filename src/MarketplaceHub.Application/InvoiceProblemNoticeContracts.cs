@@ -209,13 +209,13 @@ public static class InvoiceProblemNoticePolicy
             // No "Tekrar Gönder" here: the same gate that skipped it refuses a manual send while its cause stands.
             State.DeliveryFailed when InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode) =>
                 $"Sorun fatura tarihinden sonraki {(int)InvoiceMarketplaceAutoDeliveryPolicy.NeverQueuedRecoveryWindow.TotalDays} gün içinde giderilirse fatura kendiliğinden iletilir; daha sonra giderilirse Faturalar sayfasından elle göndermeniz gerekir.",
-            State.DeliveryFailed => $"Faturalar sayfasında inceleyin{(resend ? "; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz" : "")}. Yeni fatura kesilmez.",
+            State.DeliveryFailed => $"Faturalar sayfasında inceleyin{(resend ? "; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz, yeni fatura kesilmez." : "; yeni fatura kesilmez.")}",
             State.RetriesStopped => "Pazaryeri panelinde kontrol edin; fatura yoksa Faturalar sayfasından Tekrar Gönder ile iletin.",
             State.ResultUnknown when lastErrorCode == RemoteStatusMappingRequiredCode => "E-Faturam portalında ve Faturalar sayfasında inceleyin.",
             State.ResultUnknown when status == InvoiceStatus.ManualReview && string.IsNullOrWhiteSpace(externalReference) =>
                 "E-Faturam portalında ve Faturalar sayfasında inceleyin; yeniden gönderim yalnız onayınızla yapılır.",
             State.ResultUnknown => "Faturalar sayfasında inceleyin.",
-            State.ReviewRequired => "Faturalar sayfasında inceleyin. Yeni fatura kesilmez.",
+            State.ReviewRequired => "Faturalar sayfasında inceleyin; yeni fatura kesilmez.",
             State.AdjustmentRequired => "Faturalar sayfasında inceleyin.",
             State.CreationRefused when lastErrorCode == BuyerRejectedCode => BuyerRejectedNext,
             _ => "Faturalar sayfasında inceleyin; düzeltildikten sonra yeniden deneyebilirsiniz."
@@ -270,7 +270,12 @@ public static class InvoiceProblemNoticePolicy
     public const string BuyerRejectedNext = "Alıcıyla görüşün; yeni bir fatura gerekiyorsa E-Faturam portalında düzenleyip Faturalar sayfasında İşlemler menüsündeki Manuel Fatura Ekle ile bu siparişe ekleyin. Panel bu sipariş için yeni fatura kesmez.";
 
     public static string ResolvedMessage(State state, string platformName, string? orderNumber, string resolution) =>
-        $"{Order(platformName, orderNumber)} siparişinin önceki fatura bildirimi ({Title(state)}) artık geçerli değil. {resolution}";
+        $"{Order(platformName, orderNumber)} siparişinin önceki fatura bildirimi ({Title(state)}) artık geçerli değil; {Lowered(resolution)}";
+
+    // A resolution sentence continued after "; " (owner, 18 Dec 2026: one flowing sentence): its first letter in lower case,
+    // unless it opens a name written in capitals ("E-Faturam").
+    private static string Lowered(string text) =>
+        text.Length > 1 && char.IsUpper(text[0]) && char.IsLower(text[1]) ? text[..1].ToLower(System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) + text[1..] : text;
 
 
     /// <summary>

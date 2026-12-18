@@ -61,7 +61,7 @@ public sealed class SaleStatusAdapterTests
         Assert.Equal([("HBCV1", false, false), ("HBCV2", true, false), ("HBCV3", false, false), ("HBCV4", false, true)], lines.Select(line => (line.ExternalKey, line.Succeeded, line.Retryable)));
         Assert.Contains("listing bulamadı (HTTP 404)", lines[0].Status);
         Assert.Contains("Hepsiburada: message=Listing stoğu 0 | code=LST-12", lines[2].Status);
-        Assert.Contains("Neden stoğun ya da fiyatın 0 olması olabilir", lines[2].Status);
+        Assert.Contains("; neden stoğun ya da fiyatın 0 olması olabilir", lines[2].Status);
         Assert.DoesNotContain(" · ", lines[2].Status);
         Assert.Equal("HEPSIBURADA_REMOTE_ERROR", lines[3].ErrorCode);
         var closing = HepsiburadaSaleStatus.Explained(new(AdapterErrorClass.Validation, "HEPSIBURADA_REQUEST_REJECTED", "x", 400, null, null), close: true);

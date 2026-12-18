@@ -87,17 +87,34 @@ function workspaceItem(item) {
     noInvoiceDue: item.noInvoiceDue ?? null,
     returnChip: item.returnChip ?? null,
     movedToReturns: item.movedToReturns ?? false,
+    // Bireysel / Kurumsal and "Fatura Alıcısı" (InvoiceRecipientSummaryView); rows without them show no tag, as on live.
+    buyerType: item.recipient?.buyerType ?? null,
+    recipient: item.recipient ?? null,
     tab: item.tab,
   }
 }
 
 const line = (sku, barcode, description, quantity, unitPrice, imageUrl = null, vatRate = 20, cancelledQuantity = 0) => ({ sku, barcode, description, quantity, unitPrice, vatRate, imageUrl, cancelledQuantity })
 
+// The three kinds of invoice recipient (owner, 18 Dec 2026): a person on an e-Arşiv (the consumer identity), a company with a VKN
+// that the e-Fatura lookup found registered, and a company without a tax number (the invoice stops).
+const recipients = {
+  person: { buyerType: { kind: 'Individual', reason: 'Bilgi yok, bireysel sayıldı' }, partyKind: 'PERSON', firstName: 'Zeynep', surname: 'Kaya', companyTitle: null, identityKind: 'CONSUMER',
+    identityNumber: '11111111111', taxOffice: null, addressLine: 'Bağdat Cad. No:214 D:6 Suadiye', district: 'Kadıköy', city: 'İstanbul', postalCode: '34740', countryCode: 'TR', invoiceType: 'EARSIVFATURA',
+    taxpayerStatus: 'NOT_REQUIRED', taxpayerTitle: null, stopCode: null },
+  company: { buyerType: { kind: 'Corporate', reason: 'Vergi numarası var' }, partyKind: 'COMPANY', firstName: null, surname: null, companyTitle: 'Demir Tekstil Sanayi ve Ticaret Ltd. Şti.', identityKind: 'VKN',
+    identityNumber: '9876543217', taxOffice: 'Çankaya', addressLine: 'Kızılay Mah. Atatürk Blv. No:91/4', district: 'Çankaya', city: 'Ankara', postalCode: '06420', countryCode: 'TR', invoiceType: 'TEMELFATURA',
+    taxpayerStatus: 'REGISTERED', taxpayerTitle: 'DEMİR TEKSTİL SANAYİ VE TİCARET LİMİTED ŞİRKETİ', stopCode: null },
+  missing: { buyerType: { kind: 'CorporateTaxIdMissing', reason: 'Şirket adı var, vergi numarası yok — fatura kesilirken sorulacak' }, partyKind: 'COMPANY', firstName: null, surname: null,
+    companyTitle: 'Arslan Tasarım', identityKind: null, identityNumber: null, taxOffice: null, addressLine: 'Nilüfer Köyü Sk. No:7 Görükle', district: 'Nilüfer', city: 'Bursa', postalCode: null, countryCode: 'TR',
+    invoiceType: null, taxpayerStatus: null, taxpayerTitle: null, stopCode: 'EFATURAM_CORPORATE_TAX_ID_REQUIRED' },
+}
+
 const invoiceRows = [
-  workspaceItem({ tab: 'UNINVOICED', key: 'ty-10400000012', platformCode: 'TRENDYOL', orderNumber: '10400000012', packageNumber: '3280000003', customerName: 'Zeynep Kaya', orderedAt: '2026-10-13T07:15:00Z', shipmentStatus: 'DELIVERED', deliveredAt: '2026-10-15T11:20:00Z', invoiceDueAt: '2026-10-20T20:59:00Z', isDueSoon: true, amount: 1249.9, cargoProviderName: 'MNG Kargo', cargoTrackingNumber: '7330000000005', invoiceStatus: 'FATURA_BEKLIYOR', canCreateInvoice: true, invoiceCreationEnabled: false, shipmentAddressJson: address('Bağdat Cad. No:214 D:6 Suadiye', 'Kadıköy', 'İstanbul'), lines: [line('RV-KZK-001-S', '8690000000017', 'Yün Karışımlı Kazak · Lacivert · S', 1, 749.9, productImage), line('RV-ATK-014', '8690000000024', 'Örme Atkı · Gri', 1, 500, null), line('RV-ELD-003', '8690000000277', 'Deri Eldiven · Siyah', 0, 320, null, 20, 1)] }),
-  workspaceItem({ tab: 'UNINVOICED', key: 'hb-4570000002', platformCode: 'HEPSIBURADA', orderNumber: '4570000002', packageNumber: 'HB4570000002', customerName: 'Mehmet Demir', orderedAt: '2026-10-17T13:05:00Z', shipmentStatus: 'SHIPPED', invoiceDueAt: '2026-10-24T20:59:00Z', amount: 389.5, cargoProviderName: 'Sendeo', cargoTrackingNumber: 'SND2026101700451', invoiceStatus: 'FATURA_BEKLIYOR', canCreateInvoice: true, shipmentAddressJson: address('Kızılay Mah. Atatürk Blv. No:91/4', 'Çankaya', 'Ankara'), lines: [line('RV-TSH-210-M', '8690000000031', 'Basic Tişört · Beyaz · M', 2, 194.75, productImageSmall)] }),
+  workspaceItem({ tab: 'UNINVOICED', key: 'ty-10400000012', recipient: recipients.person, platformCode: 'TRENDYOL', orderNumber: '10400000012', packageNumber: '3280000003', customerName: 'Zeynep Kaya', orderedAt: '2026-10-13T07:15:00Z', shipmentStatus: 'DELIVERED', deliveredAt: '2026-10-15T11:20:00Z', invoiceDueAt: '2026-10-20T20:59:00Z', isDueSoon: true, amount: 1249.9, cargoProviderName: 'MNG Kargo', cargoTrackingNumber: '7330000000005', invoiceStatus: 'FATURA_BEKLIYOR', canCreateInvoice: true, invoiceCreationEnabled: false, shipmentAddressJson: address('Bağdat Cad. No:214 D:6 Suadiye', 'Kadıköy', 'İstanbul'), lines: [line('RV-KZK-001-S', '8690000000017', 'Yün Karışımlı Kazak · Lacivert · S', 1, 749.9, productImage), line('RV-ATK-014', '8690000000024', 'Örme Atkı · Gri', 1, 500, null), line('RV-ELD-003', '8690000000277', 'Deri Eldiven · Siyah', 0, 320, null, 20, 1)] }),
+  workspaceItem({ tab: 'UNINVOICED', key: 'hb-4570000002', recipient: recipients.company, platformCode: 'HEPSIBURADA', orderNumber: '4570000002', packageNumber: 'HB4570000002', customerName: 'Mehmet Demir', orderedAt: '2026-10-17T13:05:00Z', shipmentStatus: 'SHIPPED', invoiceDueAt: '2026-10-24T20:59:00Z', amount: 389.5, cargoProviderName: 'Sendeo', cargoTrackingNumber: 'SND2026101700451', invoiceStatus: 'FATURA_BEKLIYOR', canCreateInvoice: true, shipmentAddressJson: address('Kızılay Mah. Atatürk Blv. No:91/4', 'Çankaya', 'Ankara'), lines: [line('RV-TSH-210-M', '8690000000031', 'Basic Tişört · Beyaz · M', 2, 194.75, productImageSmall)] }),
   workspaceItem({ tab: 'UNINVOICED', key: 'n11-221000002', platformCode: 'N11', orderNumber: '221000002', customerName: 'Elif Şahin', orderedAt: '2026-10-16T18:30:00Z', shipmentStatus: 'DELIVERED', deliveredAt: '2026-10-18T10:12:00Z', invoiceDueAt: '2026-10-23T20:59:00Z', amount: 2140, cargoProviderName: 'UPS Kargo', cargoTrackingNumber: '1Z84A7F20412', invoiceId: 'inv-n11-2207', invoiceNumber: 'RVN2026000000412', invoiceStatus: 'FATURA_PLATFORMA_AKTARILMADI', invoiceErrorCode: 'REMOTE_INVOICE_NOT_PRESENT', deliveryStatus: 'RETRYABLE_FAILURE', invoiceDocumentAvailable: true, reviewReason: 'delivery-failed', shipmentAddressJson: address('Alsancak Mah. Kıbrıs Şehitleri Cad. No:38', 'Konak', 'İzmir'), lines: [line('RV-MNT-330-L', '8690000000048', 'Kaşe Mont · Camel · L', 1, 2140, productImage)] }),
-  workspaceItem({ tab: 'UNINVOICED', key: 'shp-rv1048', platformCode: 'SHOPIFY', orderNumber: 'RV-1048', customerName: 'Selin Arslan', orderedAt: '2026-10-18T09:50:00Z', shipmentStatus: 'READY_TO_SHIP', invoiceDueAt: '2026-10-25T20:59:00Z', amount: 1675, cargoProviderName: 'Kargoist', cargoTrackingNumber: 'KGI-0048-2611', invoiceStatus: 'FATURA_INCELENECEK', fiscalStatus: 'NONE', reviewReason: 'shopify-unconfirmed', shipmentAddressJson: address('Nilüfer Köyü Sk. No:7 Görükle', 'Nilüfer', 'Bursa'), lines: [line('RV-ELB-077-38', '8690000000055', 'Keten Elbise · Haki · 38', 1, 1150, productImage), line('RV-KMR-008', '8690000000062', 'Deri Kemer · Kahverengi', 1, 525, null)] }),
+  workspaceItem({ tab: 'UNINVOICED', key: 'shp-rv1048', recipient: recipients.missing, platformCode: 'SHOPIFY', orderNumber: 'RV-1048', customerName: 'Selin Arslan', orderedAt: '2026-10-18T09:50:00Z', shipmentStatus: 'READY_TO_SHIP', invoiceDueAt: '2026-10-25T20:59:00Z', amount: 1675, cargoProviderName: 'Kargoist', cargoTrackingNumber: 'KGI-0048-2611', invoiceStatus: 'FATURA_INCELENECEK', fiscalStatus: 'NONE', reviewReason: 'shopify-unconfirmed', shipmentAddressJson: address('Nilüfer Köyü Sk. No:7 Görükle', 'Nilüfer', 'Bursa'), lines: [line('RV-ELB-077-38', '8690000000055', 'Keten Elbise · Haki · 38', 1, 1150, productImage), line('RV-KMR-008', '8690000000062', 'Deri Kemer · Kahverengi', 1, 525, null)] }),
   workspaceItem({ tab: 'UNINVOICED', key: 'pzr-PZ20261014', platformCode: 'PAZARAMA', orderNumber: 'PZ202610140931', customerName: 'Burak Yıldız', orderedAt: '2026-10-14T10:10:00Z', shipmentStatus: 'DELIVERED', deliveredAt: '2026-10-16T14:40:00Z', invoiceDueAt: '2026-10-21T20:59:00Z', amount: 459.9, cargoProviderName: 'MNG Kargo', cargoTrackingNumber: '7330000000006', invoiceId: 'inv-pzr-0931', invoiceNumber: 'RVN2026000000398', invoiceStatus: 'FATURA_ISLENIYOR', deliveryStatus: 'SUBMITTED', shipmentAddressJson: address('Cumhuriyet Mah. İnönü Cad. No:12', 'Tepebaşı', 'Eskişehir'), lines: [line('RV-PNT-115-32', '8690000000079', 'Chino Pantolon · Bej · 32', 1, 459.9, productImageSmall)] }),
   workspaceItem({ tab: 'UNINVOICED', key: 'hb-4570000001', platformCode: 'HEPSIBURADA', orderNumber: '4570000001', packageNumber: 'HB4570000001', customerName: 'Ayşe Çelik', orderedAt: '2026-10-12T16:45:00Z', shipmentStatus: 'DELIVERED', deliveredAt: '2026-10-14T09:05:00Z', invoiceDueAt: '2026-10-21T08:00:00Z', isDueSoon: true, amount: 899, cargoProviderName: 'Sendeo', cargoTrackingNumber: 'SND2026101200317', invoiceId: 'inv-hb-3310', invoiceStatus: 'FATURA_BELIRSIZ', invoiceErrorCode: 'INVOICE_SUBMISSION_OUTCOME_UNKNOWN', deliveryStatus: 'UNKNOWN', reviewReason: 'result-unknown', reviewMark: { note: 'E-Faturam portalında kesildiği görüldü.', markedByName: 'Ravencia Sahibi', markedAt: '2026-10-20T07:30:00Z' }, shipmentAddressJson: address('Fevzi Çakmak Mah. Gazi Cad. No:55', 'Karatay', 'Konya'), lines: [line('RV-GML-402-L', '8690000000086', 'Oxford Gömlek · Mavi · L', 2, 449.5, productImage)] }),
   workspaceItem({ tab: 'UNINVOICED', key: 'ty-10400000013', platformCode: 'TRENDYOL', orderNumber: '10400000013', packageNumber: '3290000001', customerName: 'Can Öztürk', orderedAt: '2026-10-19T19:20:00Z', shipmentStatus: 'CREATED', amount: 329.99, invoiceStatus: 'FATURA_BEKLIYOR', canCreateInvoice: true, invoiceCreationEnabled: false, shipmentAddressJson: address('Yenişehir Mah. Kıbrıs Cad. No:3', 'Akdeniz', 'Mersin'), lines: [line('RV-BRT-019', '8690000000093', 'Triko Bere · Siyah', 1, 329.99, null)] }),
@@ -123,6 +140,52 @@ const invoiceRows = [
 // The İncelenecekler card and its REVIEW tab (InvoiceReviewPolicy): rows with a review reason no mark has settled; the
 // tab's "Çözüldü Olarak İşaretlenenler" filter shows the marked ones.
 const isReview = row => row.tab !== 'HIDDEN' && Boolean(row.reviewReason) && !row.reviewMark
+
+// "Fatura Oluşturma Önizlemesi" (POST /invoice-workspace/preview) as the server writes it: the lines and totals of the
+// E-Faturam request (VAT inside the sale price, worked out here only to stand in for the server), the recipient, the dates.
+const kurus = value => Math.round(value * 100) / 100
+function invoicePreview({ body }) {
+  const request = JSON.parse(body ?? '{}')
+  return (request.items ?? []).map(target => {
+    const row = invoiceRows.find(item => item.orderId === target.orderId) ?? invoiceRows[0]
+    const recipient = row.recipient ?? recipients.person
+    // A corporate buyer without a usable tax number never gets a draft: in a bulk preview it is a blocked row with the reason.
+    if (recipient.stopCode === 'EFATURAM_CORPORATE_TAX_ID_REQUIRED') return {
+      orderId: row.orderId, packageId: row.packageId, providerConnectionId: 'c-ef', orderNumber: row.orderNumber, platformCode: row.platformCode, platformName: platformNames[row.platformCode], environment: '',
+      customerType: '', customerName: '', taxIdentityNumber: '', invoiceAddressJson: '{}', invoiceType: '', currency: 'TRY', taxExclusiveTotal: 0, discountTotal: 0, taxTotal: 0, payableTotal: 0, lines: [],
+      canConfirm: false, blockedReason: 'Kurumsal müşteri için geçerli 10 haneli vergi numarası veya 11 haneli T.C. kimlik numarası eksik ya da kontrol hanesi hatalı.', previewDigest: '',
+      existingInvoiceId: null, existingInvoiceStatus: null, nextAction: null, includeInternetSalesInfo: false, returnedLines: [],
+    }
+    const invoiceType = recipient.invoiceType ?? 'EARSIVFATURA'
+    const lines = row.lines.filter(item => item.quantity > 0).map(item => {
+      const total = kurus(item.unitPrice * item.quantity)
+      const vatAmount = kurus(total * item.vatRate / (100 + item.vatRate))
+      const taxableAmount = kurus(total - vatAmount)
+      return { description: item.description, sku: item.sku, quantity: item.quantity, unit: 'ADET', vatRate: item.vatRate, unitPrice: item.unitPrice, discountAmount: 0, vatAmount, total,
+        invoiceUnitPrice: Math.round(taxableAmount / item.quantity * 1_000_000) / 1_000_000, lineExtensionAmount: taxableAmount, taxableAmount }
+    })
+    const sum = key => kurus(lines.reduce((total, item) => total + item[key], 0))
+    const rates = [...new Set(lines.map(item => item.vatRate))]
+    const eArchive = invoiceType === 'EARSIVFATURA'
+    const internetSale = eArchive && request.includeInternetSalesInfo
+      ? { purchaseUrl: `https://www.${row.platformCode === 'HEPSIBURADA' ? 'hepsiburada' : 'trendyol'}.com`, paymentAgentName: platformNames[row.platformCode], paymentMeans: 'MEDIATOR', paymentDate: row.orderedAt }
+      : null
+    return {
+      orderId: row.orderId, packageId: row.packageId, providerConnectionId: 'c-ef', orderNumber: row.orderNumber, platformCode: row.platformCode, platformName: platformNames[row.platformCode], environment: 'PRODUCTION',
+      customerType: recipient.partyKind === 'PERSON' ? 'Bireysel' : 'Kurumsal', customerName: row.customerName, taxIdentityNumber: recipient.identityNumber ?? '—', invoiceAddressJson: row.invoiceAddressJson ?? '{}',
+      invoiceType, currency: 'TRY', taxExclusiveTotal: sum('taxableAmount'), discountTotal: 0, taxTotal: sum('vatAmount'), payableTotal: sum('total'), lines,
+      canConfirm: !recipient.stopCode, blockedReason: recipient.stopCode ? 'Kurumsal müşteri için geçerli 10 haneli vergi numarası veya 11 haneli T.C. kimlik numarası eksik ya da kontrol hanesi hatalı.' : null,
+      previewDigest: `digest-${row.orderId}`, existingInvoiceId: null, existingInvoiceStatus: null, nextAction: recipient.stopCode ? 'REVIEW' : 'CREATE_AND_SUBMIT', includeInternetSalesInfo: Boolean(internetSale),
+      targetPackageNumbers: row.externalPackageNumber ? [row.externalPackageNumber] : [], deliveryCarrierName: eArchive ? row.cargoProviderName : null, deliverySentAt: eArchive ? row.orderedAt : null,
+      deliveryPackageNumber: eArchive ? row.externalPackageNumber : null, taxpayerStatus: recipient.taxpayerStatus === 'NOT_REQUIRED' ? null : recipient.taxpayerStatus, taxpayerTitle: recipient.taxpayerTitle,
+      targetAlias: invoiceType === 'TEMELFATURA' ? 'urn:mail:defaultpk@demirtekstil.example' : null, internetSalesInfoBlockedReason: null, returnedLines: [],
+      recipient, internetSale, orderDate: row.orderedAt.slice(0, 10), issueDate: '2026-10-20', invoiceTypeCode: 'SATIS', providerName: 'Ravencia E-Faturam',
+      totals: { lineExtensionAmount: sum('lineExtensionAmount'), allowanceTotalAmount: 0, taxExclusiveAmount: sum('taxableAmount'),
+        taxes: rates.map(rate => ({ vatRate: rate, taxableAmount: kurus(lines.filter(item => item.vatRate === rate).reduce((total, item) => total + item.taxableAmount, 0)), vatAmount: kurus(lines.filter(item => item.vatRate === rate).reduce((total, item) => total + item.vatAmount, 0)) })),
+        taxTotal: sum('vatAmount'), taxInclusiveAmount: sum('total'), payableAmount: sum('total'), amountInWords: `YALNIZ: ${sum('total').toLocaleString('tr-TR', { minimumFractionDigits: 2 })} TÜRK LİRASI` },
+    }
+  })
+}
 const isReviewListed = (row, filter) => row.tab !== 'HIDDEN' && Boolean(row.reviewReason) && (filter === 'REVIEW_MARKED' ? Boolean(row.reviewMark) : filter?.startsWith('REVIEW:') ? !row.reviewMark && row.reviewReason === filter.slice(7) : !row.reviewMark)
 const tabCounts = {
   uninvoicedCount: invoiceRows.filter(row => row.tab === 'UNINVOICED').length,
@@ -414,6 +477,7 @@ export const backOffice = [
   // Faturalar
   ['^/invoice-workspace/page$', invoiceWorkspacePage],
   ['^/invoices/([^/]+)$', invoiceDetail],
+  ['POST /invoice-workspace/preview', invoicePreview],
   ['PUT /invoice-workspace/manual-status', ({ body }) => ({ updatedCount: JSON.parse(body ?? '{}').packageIds?.length ?? 1 })],
   ['PUT /invoice-workspace/hidden', ({ body }) => ({ updatedCount: JSON.parse(body ?? '{}').packageIds?.length ?? 1 })],
   // Ürün Soruları

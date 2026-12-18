@@ -101,12 +101,12 @@ internal sealed class HepsiburadaSaleStatus(HepsiburadaHttpClient client, Hepsib
         var http = $"HTTP {error.HttpStatus}{(string.IsNullOrWhiteSpace(said) ? "" : $"; Hepsiburada: {said}")}";
         return error.Class switch
         {
-            AdapterErrorClass.NotFound => error with { SafeMessage = $"Hepsiburada bu SKU ile bir listing bulamadı ({http}). SKU eşleşmesini Platformdan Ürün Çek ile yenileyin." },
+            AdapterErrorClass.NotFound => error with { SafeMessage = $"Hepsiburada bu SKU ile bir listing bulamadı ({http}), SKU eşleşmesini Platformdan Ürün Çek ile yenileyin." },
             AdapterErrorClass.Validation or AdapterErrorClass.BusinessConflict => error with
             {
                 SafeMessage = close
                     ? $"Hepsiburada listingi satışa kapatmayı kabul etmedi ({http})."
-                    : $"Hepsiburada listingi satışa açmayı kabul etmedi ({http}). Neden stoğun ya da fiyatın 0 olması olabilir: Hepsiburada stoğu ya da fiyatı 0 olan listingi açmaz."
+                    : $"Hepsiburada listingi satışa açmayı kabul etmedi ({http}); neden stoğun ya da fiyatın 0 olması olabilir, Hepsiburada stoğu ya da fiyatı 0 olan listingi açmaz."
             },
             _ => error
         };

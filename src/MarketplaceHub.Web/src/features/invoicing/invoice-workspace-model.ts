@@ -159,6 +159,21 @@ export function addressLines(value: string | null | undefined) {
   } catch { return [] }
 }
 
+/**
+ * An address card of the row's details (owner, 18 Dec 2026: an address block, not "Adres satırı: / İl: / İlçe:" lines): the
+ * street lines (a neighbourhood the street text does not already hold first), then "İlçe / İl", then the postal code and
+ * the country; the phone apart. The same fields addressLines reads, nothing else.
+ */
+export function addressBlock(value: string | null | undefined) {
+  const lines = addressLines(value)
+  const pick = (...labels: string[]) => lines.filter(line => labels.includes(line.label)).map(line => line.value)
+  const streets = pick('Adres', 'Adres satırı', 'Cadde / sokak')
+  const neighbourhoods = pick('Mahalle').filter(value => !streets.some(street => normalizeAddressText(street).includes(normalizeAddressText(value))))
+  const place = [pick('İlçe')[0], pick('İl')[0]].filter(Boolean).join(' / ')
+  const postal = [pick('Posta kodu')[0], pick('Ülke')[0]].filter(Boolean).join(' ')
+  return { lines: [...neighbourhoods, ...streets, place, postal].filter(Boolean), phone: pick('Telefon')[0] ?? null }
+}
+
 export type ManualConfirmationKind = 'delivered' | 'reviewDelivered' | 'replace' | 'replaceRejected' | 'noRemote' | 'retryDelivery'
 // A delivery the marketplace read sent to review (REVIEW_REQUIRED): the operator checked the seller panel. Only the
 // panel record changes; nothing is sent to the marketplace or to E-Faturam.

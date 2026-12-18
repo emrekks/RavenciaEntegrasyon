@@ -336,7 +336,7 @@ public sealed class HourlyReconcilePolicyTests
     {
         var view = new FullStockReconcileNightlyView(FullStockReconcilePhases.Done, null, null, 0, null, 3930, 3900, 2, 2, 0, null, 1, 2, null, null, null, null, null, [],
             Cycle: FullStockReconcileCycles.Hourly, WaitingConfirmation: 1, InFlight: 0, Damped: 0, UnreadableHeld: 3);
-        Assert.Equal("3.930 okundu · 3.900 aynı · 2 fark (2 stok / 0 fiyat) · 1 gönderildi · 1 doğrulama bekliyor · 3 okunamadı", HourlySummaryText.Line(FullStockReconcileModes.Diff, 1, view));
+        Assert.Equal("3.930 okundu, 3.900 aynı, 2 fark (2 stok / 0 fiyat), 1 gönderildi, 1 doğrulama bekliyor, 3 okunamadı", HourlySummaryText.Line(FullStockReconcileModes.Diff, 1, view));
         Assert.Contains("gönderilirdi 2 (gölge, gönderilmedi)", HourlySummaryText.Line(FullStockReconcileModes.Shadow, 0, view), StringComparison.Ordinal);
         Assert.EndsWith(HourlyBreakers.Label(HourlyBreakers.DiffCap), HourlySummaryText.Line(FullStockReconcileModes.Diff, 0, view with { Breaker = HourlyBreakers.DiffCap }), StringComparison.Ordinal);
     }

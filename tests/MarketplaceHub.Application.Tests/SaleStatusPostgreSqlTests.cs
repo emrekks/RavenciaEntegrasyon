@@ -675,7 +675,7 @@ public sealed class SaleStatusJobPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         Assert.Empty(store.Port.Calls);
         Assert.Equal((JobCompletionKind.ManualReview, "PTTAVM_SALE_STATUS_STOCK_NOT_SENT"), (done.Kind, done.ErrorCode));
         Assert.Contains("1 ürün açılmadı", done.ErrorSummary);
-        Assert.Contains("MZ036 (PttAVM fiyat-stok isteğini reddetti: Ürün kilitli)", done.ErrorSummary);
+        Assert.Contains("MZ036; nedeni: PttAVM fiyat-stok isteğini reddetti: Ürün kilitli", done.ErrorSummary);
         Assert.All(await LinksAsync(store), link => Assert.Null(link.PanelSaleRequest));
 
         Assert.True((await store.RunAsync(job)).Continues);

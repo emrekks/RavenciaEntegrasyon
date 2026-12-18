@@ -67,8 +67,8 @@ public sealed class ReactivationCatchUpPolicyTests
             + "iadeler 29.08.2026 sonrası okundu, 01.07.2026–29.08.2026 arası okunamadı (bu okuma 29.08.2026 öncesine gidemiyor; pazaryeri panelinden kontrol edin); "
             + "müşteri soruları 29.08.2026 sonrası okundu, 01.07.2026–29.08.2026 arası okunamadı (bu okuma 29.08.2026 öncesine gidemiyor; pazaryeri panelinden kontrol edin); "
             + "hakedişler okundu. "
-            + "Pasifken durdurulan 3 yazma işi: Paket Durumu Gönderimi (2), Fatura Gönderimi (1); kendiliğinden yeniden gönderilmez, elle Tekrar Gönder gerekir. "
-            + "İşlem Takibi'nde Durduruldu durumunda CONNECTION_INACTIVE koduyla listelenir; orada aynı pazaryerinin başka mağazalarının ya da daha eski dönemlerin işleri de görünebilir.",
+            + "Pasifken durdurulan 3 yazma işi (Paket Durumu Gönderimi: 2, Fatura Gönderimi: 1) kendiliğinden yeniden gönderilmez; "
+            + "İşlem Takibi'nde Durduruldu durumunda CONNECTION_INACTIVE koduyla listelenen bu işleri elle Tekrar Gönder ile gönderin (listede aynı pazaryerinin başka mağazalarının ya da daha eski dönemlerin işleri de görünebilir).",
             ReactivationCatchUpPolicy.Message("Trendyol", parts, stopped));
         Assert.Equal((ReactivationCatchUpPolicy.DoneTitle, PanelNotificationSeverities.Warning), (ReactivationCatchUpPolicy.Title(parts), ReactivationCatchUpPolicy.Severity(parts, stopped)));
 

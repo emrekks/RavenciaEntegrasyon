@@ -241,7 +241,7 @@
 =50
 @ 863-870 "two stock codes alike once normalised"→"price inactive"  [price inactive]
 =2
-~    "Refusal": "CHANNEL_OFFER_REQUIRED 422: Her varyant için etkin Hepsiburada fiyat teklifi gerekir; 1 varyantın teklifi duraklatılmış (ürün Hepsiburada'da satışa kapalı olabilir). Önce Pazaryerinde Satışa Aç ile açın, sonra güncelleyin.",
+~    "Refusal": "CHANNEL_OFFER_REQUIRED 422: Her varyant için etkin Hepsiburada fiyat teklifi gerekir; 1 varyantın teklifi duraklatılmış, ürün Hepsiburada'da satışa kapalı olabilir, önce Pazaryerinde Satışa Aç ile açıp sonra güncelleyin.",
 =5
 @ 964-971 "price inactive"→"no MAIN stock row"  [no MAIN stock row]
 =2

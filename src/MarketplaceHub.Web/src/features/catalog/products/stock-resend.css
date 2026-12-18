@@ -21,8 +21,13 @@
 .rr-layer .srs-ride-card .srs-tag { margin-left: 0; }
 .rr-layer .srs-tag-warn { color: var(--rr-warn); border-color: color-mix(in srgb, var(--rr-warn) 45%, var(--rr-line-strong)); }
 .rr-layer .srs-ack { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; color: var(--rr-ink); font-weight: 600; cursor: pointer; }
-.rr-layer .srs-basis { margin: 0; color: var(--rr-muted); font-size: 12.5px; }
-.rr-layer .srs-tblwrap { flex: 1 1 280px; min-height: 200px; overflow: auto; border: 1px solid var(--rr-line-strong); border-radius: 12px; }
+.rr-layer .srs-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.rr-layer .srs-basis { color: var(--rr-muted); font-size: 12.5px; }
+/* One scroll: the window body. The table stays in the flow and its head sticks to the top of the body. */
+.rr-layer .srs-tblwrap { overflow: clip; border: 1px solid var(--rr-line-strong); border-radius: 12px; }
+.rr-layer .srs-warn-body { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; min-width: 0; }
+.rr-layer .srs-warn-body summary { color: var(--rr-muted); font-weight: 600; cursor: pointer; }
+.rr-layer .srs-warn-body details[open] { flex-basis: 100%; }
 .rr-layer .srs-tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
 /* The head stays in view as one block (the two-row head of Stok ve Fiyat included). */
 .rr-layer .srs-tbl thead { position: sticky; top: 0; z-index: 1; }
@@ -69,7 +74,7 @@
      the choices a sliver. It scrolls with the body as a card between the marketplaces and the tables (a larger order puts those after it), so
      the big-change warning is read before the tables, not hidden under them. */
   .rr-layer .srs-modal .srs-prices { position: static; margin: 0; padding: 10px 12px; background: var(--rr-raised); border: 1px solid var(--rr-line-strong); border-radius: 12px; }
-  .rr-layer .srs-modal :is(.srs-bar, .srs-price, .srs-ride, .srs-tblwrap) { order: 1; }
+  .rr-layer .srs-modal :is(.srs-bar, .srs-price, .srs-ride, .srs-tools, .srs-tblwrap) { order: 1; }
 }
 /* "Ne Gönderilsin?" and "Hangi Pazaryerleri?" (owner, 15 Dec 2026): a two-choice segment and one round checkbox per
    marketplace; a closed one is shown off with its reason. */
@@ -80,10 +85,9 @@
   .rr-layer .srs-modal .srs-choice > small { color: var(--rr-muted); font-size: 12px; }
   /* "Fiyat": the stores that take the price only with the panel stock, said plainly (owner, 18 Dec 2026). */
   .rr-layer .srs-modal .srs-choice > .srs-with-stock { color: var(--rr-warn); font-weight: 600; }
-  .rr-layer .srs-modal .srs-markets { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-  .rr-layer .srs-modal .srs-markets > legend { grid-column: 1 / -1; margin-bottom: 0; }
-  .rr-layer .srs-modal .srs-market { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 36px; padding: 8px 12px; border: 1px solid var(--rr-line); border-radius: 12px; cursor: pointer; }
-  .rr-layer .srs-modal .srs-market > span { display: grid; min-width: 0; }
+  .rr-layer .srs-modal .srs-markets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .rr-layer .srs-modal .srs-markets > legend { flex: 0 0 100%; margin-bottom: 0; }
+  .rr-layer .srs-modal .srs-market { display: inline-flex; align-items: center; gap: 8px; min-width: 0; height: 36px; padding: 0 12px; border: 1px solid var(--rr-line); border-radius: 12px; cursor: pointer; }
   .rr-layer .srs-modal .srs-market b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
   .rr-layer .srs-modal .srs-market small { color: var(--rr-muted); font-size: 12px; }
   .rr-layer .srs-modal .srs-market-off { cursor: default; opacity: .6; }

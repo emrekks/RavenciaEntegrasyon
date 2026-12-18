@@ -171,7 +171,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var view = Assert.Single((await Service(db).OverviewAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None)).Value!);
         var figures = view.Run!.Nightly!;
         Assert.Equal((FullStockReconcileCycles.Hourly, 1, 1, 0), (figures.Cycle, figures.WouldSend, figures.WaitingConfirmation, figures.UnreadableHeld));
-        Assert.Equal("3 okundu · 1 aynı · 2 fark (2 stok / 0 fiyat) · gönderilirdi 1 (gölge, gönderilmedi) · 1 doğrulama bekliyor", figures.Line);
+        Assert.Equal("3 okundu, 1 aynı, 2 fark (2 stok / 0 fiyat), gönderilirdi 1 (gölge, gönderilmedi), 1 doğrulama bekliyor", figures.Line);
         Assert.Null(view.LastNightly);
         Assert.Equal(0, view.Gate!.Nights);
     }

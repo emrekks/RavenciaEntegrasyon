@@ -203,15 +203,16 @@ internal sealed partial class CatalogImportService
                 : existingOnly
                     ? isShopify ? "Ekli barkodlar güncelleniyor" : "Ekli model kodları güncelleniyor"
                     : "Yeni ve değişen ürünler taranıyor";
-        var archiveLabel = includeArchived ? " · Arşiv ürünleri dahil" : " · Arşiv ürünleri hariç";
-        var draftLabel = includeDrafts ? " · Taslak ürünleri dahil" : " · Taslak ürünleri hariç";
+        // The run's words as one comma list (no " · ", owner 18 Dec 2026): "Tam katalog taraması, arşiv ürünleri hariç, …".
+        var archiveLabel = includeArchived ? ", arşiv ürünleri dahil" : ", arşiv ürünleri hariç";
+        var draftLabel = includeDrafts ? ", taslak ürünleri dahil" : ", taslak ürünleri hariç";
         var lifecycleLabel = isShopify
-            ? includeArchived ? " · Arşiv ve taslak ürünler dahil" : " · Arşiv ve taslak ürünler hariç"
-            : archiveLabel + draftLabel + (includePendingApproval ? " · Onay bekleyen ürünler dahil" : " · Onay bekleyen ürünler hariç");
+            ? includeArchived ? ", arşiv ve taslak ürünler dahil" : ", arşiv ve taslak ürünler hariç"
+            : archiveLabel + draftLabel + (includePendingApproval ? ", onay bekleyen ürünler dahil" : ", onay bekleyen ürünler hariç");
         var contentLabel = optionsOnly
-            ? " · yalnızca varyant seçenekleri değişecek"
+            ? ", yalnızca varyant seçenekleri değişecek"
             : !newOnly && !mappingOnly
-            ? updateExistingProducts ? " · Mevcut ürün bilgileri güncellenecek" : " · Mevcut ürün bilgileri korunacak"
+            ? updateExistingProducts ? ", mevcut ürün bilgileri güncellenecek" : ", mevcut ürün bilgileri korunacak"
             : "";
         // A run that reads the products' information (full scan, the incremental scan, "Mevcut ürünleri güncelle", a single
         // lookup) completes the listing profiles of the products it matched; new-only, mapping-only and options-only runs
@@ -219,7 +220,7 @@ internal sealed partial class CatalogImportService
         // Prices and/or stock alone, without "Mevcut Ürün Bilgilerini Güncelle" (ProductImportScanPolicy.FocusedPriceStock).
         var focusedPriceStock = ProductImportScanPolicy.FocusedPriceStock(connection.PlatformCode, existingOnly, singleLookup, newOnly, mappingOnly, optionsOnly, updateExistingProducts, updatePrices, updateStock);
         if (focusedPriceStock)
-            contentLabel = updatePrices && updateStock ? " · Yalnız fiyat ve stok güncellenecek" : updatePrices ? " · Yalnız fiyat güncellenecek" : " · Yalnız stok güncellenecek";
+            contentLabel = updatePrices && updateStock ? ", yalnız fiyat ve stok güncellenecek" : updatePrices ? ", yalnız fiyat güncellenecek" : ", yalnız stok güncellenecek";
         run.ImportSummaryMode = focusedPriceStock ? ImportSummaryMode.FocusedPriceStock
             : mappingOnly && !isPttAvm ? ImportSummaryMode.Mapping
             : newOnly && !isShopify && !isHepsiburada && !flatCatalog ? ImportSummaryMode.NewOnly
@@ -349,7 +350,7 @@ internal sealed partial class CatalogImportService
             : null;
         sync.PageNumber = importSession.PageNumber;
         if (jobId is { } currentJob && scanRequired)
-            await UpdateProductSyncProgressAsync(tenantId, currentJob, sync.ReceivedProducts, sync.TotalProducts, null, scanLabel + lifecycleLabel + contentLabel + " · Ürün çekim havuzu hazırlanıyor", cancellationToken);
+            await UpdateProductSyncProgressAsync(tenantId, currentJob, sync.ReceivedProducts, sync.TotalProducts, null, scanLabel + lifecycleLabel + contentLabel + ", ürün çekim havuzu hazırlanıyor", cancellationToken);
         while (scanRequired)
         {
             sync.PageNumber++;
@@ -377,7 +378,7 @@ internal sealed partial class CatalogImportService
                 sync.TotalProducts is { } knownTotal && knownTotal > 0
                     ? Math.Clamp((int)Math.Floor(sync.ReceivedProducts * 100d / knownTotal), 0, 99)
                     : null,
-                $"{scanLabel}{lifecycleLabel} · {sync.PageNumber}. sayfa okunuyor · Alınan {TrCount(sync.ReceivedProducts)} · İşlenen {TrCount(run.ImportProcessedCount)} · Atlanan {TrCount(run.ImportSkippedCount)} · Hatalı {TrCount(run.ImportFailedCount)}",
+                $"{scanLabel}{lifecycleLabel}, {sync.PageNumber}. sayfa okunuyor; Alınan: {TrCount(sync.ReceivedProducts)}, İşlenen: {TrCount(run.ImportProcessedCount)}, Atlanan: {TrCount(run.ImportSkippedCount)}, Hatalı: {TrCount(run.ImportFailedCount)}",
                 cancellationToken);
         }
         TrackRequest();
@@ -1043,21 +1044,22 @@ internal sealed partial class CatalogImportService
 
     private string ProductImportProgressLabel(int? total, int received, bool mappingOnly)
     {
-        var failedPart = $" · Hatalı {TrCount(run.ImportFailedCount)}";
+        // Label and count pairs as a comma list ("Alınan: 120, İşlenen: 118, …"; no " · ", owner 18 Dec 2026).
+        var failedPart = $", Hatalı: {TrCount(run.ImportFailedCount)}";
         switch (run.ImportSummaryMode)
         {
             case ImportSummaryMode.FocusedPriceStock:
-                return $"Alınan {TrCount(received)} · Fiyatı değişen {TrCount(run.PriceChangedVariantIds.Count)} varyant · Stoğu değişen {TrCount(run.StockChangedVariantIds.Count)} varyant · Değişmeyen {TrCount(run.UnchangedVariantCount)} · Yeni beden {TrCount(run.UnaddedSizeCount)}{failedPart}";
+                return $"Alınan: {TrCount(received)}, Fiyatı değişen: {TrCount(run.PriceChangedVariantIds.Count)} varyant, Stoğu değişen: {TrCount(run.StockChangedVariantIds.Count)} varyant, Değişmeyen: {TrCount(run.UnchangedVariantCount)}, Yeni beden: {TrCount(run.UnaddedSizeCount)}{failedPart}";
             case ImportSummaryMode.NewOnly:
-                return $"Alınan {TrCount(received)} · Yeni ürün {TrCount(run.NewProductCount)} · Yeni beden {TrCount(run.NewSizeCount)} · Zaten panelde {TrCount(run.AlreadyInPanelCount)}{failedPart}";
+                return $"Alınan: {TrCount(received)}, Yeni ürün: {TrCount(run.NewProductCount)}, Yeni beden: {TrCount(run.NewSizeCount)}, Zaten panelde: {TrCount(run.AlreadyInPanelCount)}{failedPart}";
             case ImportSummaryMode.Mapping:
                 // "Eşlenen" also tells the panel's job card to name its counters for mapping.
-                return $"Alınan {TrCount(received)} · Eşlenen {TrCount(run.MappedCount)} · Zaten eşli {TrCount(run.AlreadyMappedCount)} · Panelde karşılığı yok {TrCount(run.NoCounterpartCount)} · Çakışma {TrCount(run.MappingConflictCount)}{failedPart}";
+                return $"Alınan: {TrCount(received)}, Eşlenen: {TrCount(run.MappedCount)}, Zaten eşli: {TrCount(run.AlreadyMappedCount)}, Panelde karşılığı yok: {TrCount(run.NoCounterpartCount)}, Çakışma: {TrCount(run.MappingConflictCount)}{failedPart}";
         }
         var processedLabel = mappingOnly ? "Eşlenen" : "İşlenen";
         var skippedLabel = mappingOnly ? "Eşleşmeyen" : "Atlanan";
-        var unaddedPart = run.UnaddedSizeCount > 0 ? $" · Eklenmeyen yeni beden {TrCount(run.UnaddedSizeCount)}" : "";
-        return $"Alınan {TrCount(received)} · {processedLabel} {TrCount(run.ImportProcessedCount)} · {skippedLabel} {TrCount(run.ImportSkippedCount)} · Hatalı {TrCount(run.ImportFailedCount)}{unaddedPart}";
+        var unaddedPart = run.UnaddedSizeCount > 0 ? $", Eklenmeyen yeni beden: {TrCount(run.UnaddedSizeCount)}" : "";
+        return $"Alınan: {TrCount(received)}, {processedLabel}: {TrCount(run.ImportProcessedCount)}, {skippedLabel}: {TrCount(run.ImportSkippedCount)}, Hatalı: {TrCount(run.ImportFailedCount)}{unaddedPart}";
     }
 
     internal static string UnaddedSizesNote(int count) =>

@@ -24,7 +24,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         var row = Assert.Single(await CancelNoticesAsync(tenant.Id));
         Assert.Null(row.UserId);
         Assert.Equal(("ORDER", "WARNING", "Sipariş İptal Edildi", 1), (row.Category, row.Severity, row.Title, row.Count));
-        Assert.Equal(("1 Pazarama siparişi iptal edildi, stok değişmedi.", "/orders?search=CNC-A-0001", "Siparişe Git"), (row.Message, row.Href, row.ActionLabel));
+        Assert.Equal(("1 Pazarama siparişi iptal edildi ve stok değişmedi.", "/orders?search=CNC-A-0001", "Siparişe Git"), (row.Message, row.Href, row.ActionLabel));
         // The card shows the order on its subject row; the sentence does not repeat it.
         Assert.DoesNotContain("CNC-A-0001", row.Message, StringComparison.Ordinal);
         Assert.Equal("CNC-A-0001", System.Text.Json.JsonDocument.Parse(row.Payload!).RootElement.GetProperty("subject").GetProperty("label").GetString());
@@ -91,7 +91,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         var rows = await CancelNoticesAsync(tenant.Id);
         Assert.Equal(2, rows.Count);
         var many = rows.Single(x => x.ClientKey.Contains(first.Id.ToString("N"), StringComparison.Ordinal));
-        Assert.Equal(("2 Pazarama siparişi iptal edildi, stok değişmedi.", CancelledOrderNoticePolicy.CancelledTabHref), (many.Message, many.Href));
+        Assert.Equal(("2 Pazarama siparişi iptal edildi ve stok değişmedi.", CancelledOrderNoticePolicy.CancelledTabHref), (many.Message, many.Href));
         Assert.Equal("İkinci Mağaza", rows.Single(x => x != many).StoreName);
     }
 
@@ -112,7 +112,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             Assert.True(await db.OrderLines.AnyAsync(x => x.OrderId == order.Id && x.CancelledQuantity > 0));
         }
         var partial = Assert.Single(await CancelNoticesAsync(tenant.Id));
-        Assert.Equal("1 Pazarama siparişinde kısmi iptal var, stok değişmedi.", partial.Message);
+        Assert.Equal("1 Pazarama siparişinde kısmi iptal var ve stok değişmedi.", partial.Message);
 
         // Read again: nothing.
         await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-K-0001", now.AddHours(-5), now.AddMinutes(-15), "Created", cancelSecond: true));
@@ -122,7 +122,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-K-0001", now.AddHours(-5), now.AddMinutes(-10), "Cancelled", cancelSecond: true, cancelFirst: true));
         var rows = await CancelNoticesAsync(tenant.Id);
         Assert.Equal(2, rows.Count);
-        Assert.Contains(rows, row => row.Message == "1 Pazarama siparişi iptal edildi, stok değişmedi.");
+        Assert.Contains(rows, row => row.Message == "1 Pazarama siparişi iptal edildi ve stok değişmedi.");
     }
 
     // Owner, 6 Dec 2026: the notice says whether the cancelled units went back to panel stock, from the ledger rows the run
@@ -140,7 +140,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         await RunAsync(tenant.Id, connection.Id, Remote("CNC-S-0001", now.AddHours(-3), now.AddMinutes(-5), "Cancelled"));
         Assert.Equal(10m, await OnHandAsync(item));
         var row = Assert.Single(await CancelNoticesAsync(tenant.Id));
-        Assert.Equal("1 Pazarama siparişi iptal edildi, 1 adet ürün stoğa geri eklendi.", row.Message);
+        Assert.Equal("1 Pazarama siparişi iptal edildi ve 1 adet ürün stoğa geri eklendi.", row.Message);
     }
 
     [PostgreSqlFact]
@@ -156,7 +156,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-SK-0001", now.AddHours(-5), now.AddMinutes(-20), "Created", cancelSecond: true));
         Assert.Equal(5m, await OnHandAsync(item));
         var row = Assert.Single(await CancelNoticesAsync(tenant.Id));
-        Assert.Equal("1 Pazarama siparişinde kısmi iptal var, 1 adet ürün stoğa geri eklendi.", row.Message);
+        Assert.Equal("1 Pazarama siparişinde kısmi iptal var ve 1 adet ürün stoğa geri eklendi.", row.Message);
     }
 
     [PostgreSqlFact]
@@ -175,7 +175,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-SU-0001", now.AddHours(-5), now.AddMinutes(-10), "Cancelled", cancelSecond: true, cancelFirst: true));
         Assert.Equal(5m, await OnHandAsync(item));
         var row = Assert.Single(await CancelNoticesAsync(tenant.Id));
-        Assert.Equal("1 Pazarama siparişi iptal edildi, stok değişmedi.", row.Message);
+        Assert.Equal("1 Pazarama siparişi iptal edildi ve stok değişmedi.", row.Message);
     }
 
     [PostgreSqlFact]
@@ -221,7 +221,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         }
         await RunAsync(tenant.Id, connection.Id, Remote("CNC-F-0001", now.AddHours(-6), now.AddMinutes(-4), "Cancelled"));
         var row = Assert.Single(await CancelNoticesAsync(tenant.Id));
-        Assert.Equal("1 Pazarama siparişi iptal edildi, stok değişmedi. Kesilmiş faturası için e-Arşiv iptali veya iade faturası gerekiyor.", row.Message);
+        Assert.Equal("1 Pazarama siparişi iptal edildi ve stok değişmedi; kesilmiş faturası için e-Arşiv iptali veya iade faturası gerekiyor.", row.Message);
         // The invoice itself is left to its own flow.
         await using var check = fixture.CreateContext();
         Assert.Equal(InvoiceStatus.Completed, (await check.Invoices.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).Status);
@@ -244,7 +244,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         await using var db = fixture.CreateContext();
         var service = new PanelNotificationService(db, fixture.TimeProvider);
         var listedA = (await service.NewOrdersAsync(tenantA.Id, user, CancellationToken.None)).Where(x => x.ClientKey.StartsWith(CancelledOrderNoticePolicy.KeyPrefix, StringComparison.Ordinal)).ToList();
-        Assert.Equal("1 Pazarama siparişi iptal edildi, stok değişmedi.", Assert.Single(listedA).Message);
+        Assert.Equal("1 Pazarama siparişi iptal edildi ve stok değişmedi.", Assert.Single(listedA).Message);
         Assert.True(listedA[0].Shared);
         Assert.DoesNotContain(await service.NewOrdersAsync(tenantB.Id, user, CancellationToken.None), x => (x.Href ?? "").Contains("CNC-I-0001", StringComparison.Ordinal));
     }
@@ -337,7 +337,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         await RunAsync(tenant.Id, connection.Id, Remote("CNC-L-0001", now.AddHours(-3)));
         await RunAsync(tenant.Id, connection.Id, Remote("CNC-L-0001", now.AddHours(-3), now.AddMinutes(-5), "Cancelled"));
         var card = Card(Assert.Single(await CancelNoticesAsync(tenant.Id)));
-        Assert.Equal(("İptal işlendi · 1 adet stoğa eklendi", "success"), (card.GetProperty("outcome").GetProperty("value").GetString(), card.GetProperty("outcome").GetProperty("tone").GetString()));
+        Assert.Equal(("İptal işlendi ve 1 adet stoğa eklendi", "success"), (card.GetProperty("outcome").GetProperty("value").GetString(), card.GetProperty("outcome").GetProperty("tone").GetString()));
         var order = Assert.Single(card.GetProperty("stockReturns").EnumerateArray());
         Assert.Equal("CNC-L-0001", order.GetProperty("orderNumber").GetString());
         var line = Assert.Single(order.GetProperty("lines").EnumerateArray());
@@ -358,7 +358,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-LN-0001", now.AddHours(-5), now.AddHours(-5), "Created", cancelSecond: true));
         await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-LN-0001", now.AddHours(-5), now.AddMinutes(-10), "Cancelled", cancelSecond: true, cancelFirst: true));
         var card = Card(Assert.Single(await CancelNoticesAsync(tenant.Id)));
-        Assert.Equal("İptal işlendi · Stok değişmedi", card.GetProperty("outcome").GetProperty("value").GetString());
+        Assert.Equal("İptal işlendi, stok değişmedi", card.GetProperty("outcome").GetProperty("value").GetString());
         Assert.False(card.GetProperty("outcome").TryGetProperty("tone", out _));
         var lines = Assert.Single(card.GetProperty("stockReturns").EnumerateArray()).GetProperty("lines").EnumerateArray().ToList();
         Assert.Equal(2, lines.Count);
@@ -391,7 +391,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         await RunAsync(tenant.Id, connection.Id, Remote("CNC-G-0001", now.AddHours(-4)), Remote("CNC-G-0002", now.AddHours(-3)));
         await RunAsync(tenant.Id, connection.Id, Remote("CNC-G-0001", now.AddHours(-4), now.AddMinutes(-3), "Cancelled"), Remote("CNC-G-0002", now.AddHours(-3), now.AddMinutes(-3), "Cancelled"));
         var row = Assert.Single(await CancelNoticesAsync(tenant.Id));
-        Assert.Equal("2 Pazarama siparişi iptal edildi, 2 adet ürün stoğa geri eklendi.", row.Message);
+        Assert.Equal("2 Pazarama siparişi iptal edildi ve 2 adet ürün stoğa geri eklendi.", row.Message);
         var groups = Card(row).GetProperty("stockReturns").EnumerateArray().ToList();
         Assert.Equal(["CNC-G-0002", "CNC-G-0001"], groups.Select(x => x.GetProperty("orderNumber").GetString()));
         Assert.All(groups, group => Assert.Equal(1m, Assert.Single(group.GetProperty("lines").EnumerateArray()).GetProperty("returned").GetDecimal()));
@@ -422,10 +422,10 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
     [Fact]
     public void TheOutcomeIsTheCancellationsOwn()
     {
-        Assert.Equal(("İptal işlendi · 2 adet stoğa eklendi", "success"), CancelledOrderNoticePolicy.Outcome(2m, 0));
-        Assert.Equal(("İptal işlendi · Stok değişmedi", (string?)null), CancelledOrderNoticePolicy.Outcome(0m, 0));
+        Assert.Equal(("İptal işlendi ve 2 adet stoğa eklendi", "success"), CancelledOrderNoticePolicy.Outcome(2m, 0));
+        Assert.Equal(("İptal işlendi, stok değişmedi", (string?)null), CancelledOrderNoticePolicy.Outcome(0m, 0));
         Assert.Equal(("İptal işlendi", (string?)null), CancelledOrderNoticePolicy.Outcome(null, 0));
-        Assert.Equal(("İptal işlendi · 1 adet stoğa eklendi · Fatura için işlem gerekiyor", (string?)null), CancelledOrderNoticePolicy.Outcome(1m, 1));
+        Assert.Equal(("İptal işlendi ve 1 adet stoğa eklendi; fatura için işlem gerekiyor", (string?)null), CancelledOrderNoticePolicy.Outcome(1m, 1));
     }
 
     [Fact]

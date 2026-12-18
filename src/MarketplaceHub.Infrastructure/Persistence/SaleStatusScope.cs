@@ -294,7 +294,7 @@ internal sealed class SaleStatusScope(AppDbContext db)
             .CountAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "INACTIVE", cancellationToken);
         return paused == 0
             ? $"Her varyant için etkin {store} fiyat teklifi gerekir."
-            : $"Her varyant için etkin {store} fiyat teklifi gerekir; {paused} varyantın teklifi duraklatılmış (ürün {store}{locative} satışa kapalı olabilir). Önce Pazaryerinde Satışa Aç ile açın, sonra güncelleyin.";
+            : $"Her varyant için etkin {store} fiyat teklifi gerekir; {paused} varyantın teklifi duraklatılmış, ürün {store}{locative} satışa kapalı olabilir, önce Pazaryerinde Satışa Aç ile açıp sonra güncelleyin.";
     }
 
     // Whether an offer is paused because the owner closed its product from the panel on a marketplace that takes no price or

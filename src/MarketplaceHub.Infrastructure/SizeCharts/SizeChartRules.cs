@@ -46,9 +46,9 @@ public static class SizeChartRules
             var texts = new List<string>(values.Count);
             for (var index = 0; index < values.Count; index++)
             {
-                if (values[index] is not { } value) return (null, $"'{size}' · {columns[index]}: ölçü boş olamaz.");
-                if (value <= 0 || value > 500) return (null, $"'{size}' · {columns[index]}: ölçü 0'dan büyük ve en fazla 500 cm olmalı.");
-                if (decimal.Round(value, 1) != value) return (null, $"'{size}' · {columns[index]}: ölçü en fazla bir ondalık basamak içerebilir.");
+                if (values[index] is not { } value) return (null, $"'{size}' bedeninde {columns[index]} ölçüsü boş olamaz.");
+                if (value <= 0 || value > 500) return (null, $"'{size}' bedeninde {columns[index]} ölçüsü 0'dan büyük ve en fazla 500 cm olmalı.");
+                if (decimal.Round(value, 1) != value) return (null, $"'{size}' bedeninde {columns[index]} ölçüsü en fazla bir ondalık basamak içerebilir.");
                 texts.Add(Format(value));
             }
             table.Add(new SizeChartRow(size, texts));

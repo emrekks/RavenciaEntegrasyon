@@ -82,9 +82,36 @@
 +        "ReturnChip": null,
 +        "MovedToReturns": false,
 +        "IssueBlockCode": null,
-+        "InvoiceType": null
++        "InvoiceType": null,
++        "BuyerType": {
++          "Kind": "Individual",
++          "Reason": "Bilgi yok, bireysel sayıldı"
++        },
++        "Recipient": {
++          "BuyerType": {
++            "Kind": "Individual",
++            "Reason": "Bilgi yok, bireysel sayıldı"
++          },
++          "PartyKind": "PERSON",
++          "FirstName": "Test",
++          "Surname": "Müşteri",
++          "CompanyTitle": null,
++          "IdentityKind": "CONSUMER",
++          "IdentityNumber": "11111111111",
++          "TaxOffice": null,
++          "AddressLine": null,
++          "District": null,
++          "City": null,
++          "PostalCode": null,
++          "CountryCode": "TR",
++          "InvoiceType": "EARSIVFATURA",
++          "TaxpayerStatus": "NOT_REQUIRED",
++          "TaxpayerTitle": null,
++          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
++          "FromIssuedInvoice": false
++        }
 +      },
-@ 4-85 "020000000006"→"020000000100"  All.Items[1]
+@ 4-112 "020000000006"→"020000000100"  All.Items[1]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000101",
 ~        "OrderNumber": "wf-page-plain",
@@ -100,45 +127,86 @@
 =37
 ~        "ExternalOrderId": "wf-page-plain",
 ~        "ExternalPackageNumber": "wf-page-plain-package",
-=16
-@ 86-167 "020000000100"→"020000000103"  All.Items[2]
-=2
-~        "PackageId": "6f1e0000-0000-7000-8000-020000000104",
-~        "OrderNumber": "wf-page-linked-by-document",
-=1
-~        "OrderedAt": "2026-11-17T07:00:00+00:00",
-=1
-~        "DeliveredAt": "2026-11-19T07:00:00+00:00",
-~        "InvoiceDueAt": "2026-11-26T07:00:00+00:00",
-=7
-~        "InvoiceId": "6f1e0000-0000-7000-8000-020000000106",
-~        "InvoiceStatus": "FATURA_KONTROLDE",
-~        "InvoiceNumber": "GIB2026002000106",
-~        "CanCreateInvoice": false,
+=43
++      {
++        "OrderId": "6f1e0000-0000-7000-8000-020000000103",
++        "PackageId": "6f1e0000-0000-7000-8000-020000000104",
++        "OrderNumber": "wf-page-linked-by-document",
++        "CustomerName": "Test Müşteri",
++        "OrderedAt": "2026-11-17T07:00:00+00:00",
++        "ShipmentStatus": "DELIVERED",
++        "DeliveredAt": "2026-11-19T07:00:00+00:00",
++        "InvoiceDueAt": "2026-11-26T07:00:00+00:00",
++        "IsDueSoon": false,
++        "Currency": "TRY",
++        "Amount": 120.0000,
++        "ProductCount": 1,
++        "PrimaryImageUrl": null,
++        "CargoProviderName": "YKMP",
++        "CargoTrackingNumber": null,
++        "InvoiceId": "6f1e0000-0000-7000-8000-020000000106",
++        "InvoiceStatus": "FATURA_KONTROLDE",
++        "InvoiceNumber": "GIB2026002000106",
++        "CanCreateInvoice": false,
++        "ShipmentAddressJson": {},
++        "InvoiceAddressJson": {},
+@ 135-147 "plain"→"linked-by-document"  All.Items[2].Lines
 =4
-~            "Sku": "PAGE-linked-by-document-0",
-=1
 ~            "Description": "Belgeli ürün",
-=9
-~        "InvoiceDeliveryStatus": "CONFIRMED",
-~        "InvoiceDeliveryReference": "golden-state-reference",
-~        "InvoiceDocumentAvailable": true,
-=6
-~        "MarketplaceInvoiceUrl": "https://efaturam.example.test/doc/newer",
-=7
-~        "FiscalStatus": "COMPLETED",
-=1
-~        "DeliveryStatus": "CONFIRMED",
-~        "CurrentPlatformInvoiceUrl": "https://efaturam.example.test/doc/newer",
-=3
-~          "DELIVER_EXISTING"
-=3
-~        "ExternalOrderId": "wf-page-linked-by-document",
-~        "ExternalPackageNumber": "wf-page-linked-by-document-package",
-=14
-~        "InvoiceType": "EARSIVFATURA"
-=1
-@ 168-249 "020000000103"→"020000000114"  All.Items[3]
+=8
++        "InvoiceErrorCode": null,
++        "InvoiceDeliveryStatus": "CONFIRMED",
++        "InvoiceDeliveryReference": "golden-state-reference",
++        "InvoiceDocumentAvailable": true,
++        "PlatformCode": "TRENDYOL",
++        "PlatformDisplayName": "TRENDYOL karakterizasyon",
++        "InvoiceCreationEnabled": true,
++        "MarketplaceInvoiceReadErrorCode": null,
++        "MarketplaceInvoiceReadErrorSummary": null,
++        "Environment": "PRODUCTION",
++        "MarketplaceInvoiceUrl": "https://efaturam.example.test/doc/newer",
++        "ManualInvoiceDocumentId": null,
++        "ManualInvoiceDocumentType": null,
++        "ManualInvoiceDocumentUrl": null,
++        "ManualInvoiceNumber": null,
++        "ManualInvoiceIssuedAt": null,
++        "ManualInvoiceDeliveryStatus": null,
++        "ManualInvoiceDeliveryErrorCode": null,
++        "FiscalStatus": "COMPLETED",
++        "PlatformInvoiceStatus": "NOTINVOICED",
++        "DeliveryStatus": "CONFIRMED",
++        "CurrentPlatformInvoiceUrl": "https://efaturam.example.test/doc/newer",
++        "LastSuccessfulCheckAt": null,
++        "AllowedActions": [
++          "CHECK_PLATFORM",
++          "DELIVER_EXISTING"
++        ],
++        "PreviousPlatformInvoiceReferences": [],
++        "MarketplaceConnectionId": "6f1e0000-0000-7000-8000-020000000002",
++        "ExternalOrderId": "wf-page-linked-by-document",
++        "ExternalPackageNumber": "wf-page-linked-by-document-package",
++        "DeliveryRetry": null,
++        "ReturnDocumentNote": null,
++        "ManualInvoiceStatus": null,
++        "SaleReturnScope": null,
++        "SaleReturnNote": null,
++        "InvoiceProblem": null,
++        "ReviewReason": null,
++        "ReviewMark": null,
++        "ReviewKey": null,
++        "ReviewReasonHelp": null,
++        "NoInvoiceDue": null,
++        "ReturnChip": null,
++        "MovedToReturns": false,
++        "IssueBlockCode": null,
++        "InvoiceType": "EARSIVFATURA",
++        "BuyerType": {
++          "Kind": "Individual",
++          "Reason": "Bilgi yok, bireysel sayıldı"
++        },
++        "Recipient": null
++      },
+@ 222-308 "020000000103"→"020000000114"  All.Items[3]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000115",
 ~        "OrderNumber": "wf-page-linked-by-state",
@@ -164,8 +232,8 @@
 =7
 ~        "ExternalOrderId": "wf-page-linked-by-state",
 ~        "ExternalPackageNumber": "wf-page-linked-by-state-package",
-=16
-@ 86-167 "020000000100"→"020000000122"  All.Items[4]
+=21
+@ 309-395 "020000000114"→"020000000122"  All.Items[4]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000123",
 ~        "OrderNumber": "wf-page-attempts-only",
@@ -178,8 +246,7 @@
 ~        "InvoiceId": "6f1e0000-0000-7000-8000-020000000125",
 ~        "InvoiceStatus": "FATURA_PLATFORMA_AKTARILMADI",
 ~        "InvoiceNumber": "GIB2026002000125",
-~        "CanCreateInvoice": false,
-=4
+=5
 ~            "Sku": "PAGE-attempts-only-0",
 =1
 ~            "Description": "İletilemeyen ürün",
@@ -187,13 +254,17 @@
 ~        "InvoiceErrorCode": "HEPSIBURADA_REMOTE_ERROR",
 ~        "InvoiceDeliveryStatus": "UNKNOWN",
 ~        "InvoiceDeliveryReference": "golden-second-attempt",
-=15
+~        "InvoiceDocumentAvailable": false,
+=6
+~        "MarketplaceInvoiceUrl": null,
+=7
 ~        "FiscalStatus": "MARKETPLACEFAILED",
 =1
 ~        "DeliveryStatus": "UNKNOWN",
-=3
+~        "CurrentPlatformInvoiceUrl": null,
+=2
 ~          "CHECK_PLATFORM"
--          "CREATE_FISCAL_INVOICE"
+-          "DELIVER_EXISTING"
 =3
 ~        "ExternalOrderId": "wf-page-attempts-only",
 ~        "ExternalPackageNumber": "wf-page-attempts-only-package",
@@ -211,10 +282,8 @@
 =1
 ~        "ReviewKey": "delivery-failed:HEPSIBURADA_REMOTE_ERROR",
 ~        "ReviewReasonHelp": "Fatura kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada fatura iletimini kabul etmedi. Ne yapmalı: pazaryerinin satıcı panelinde faturaya bakın. Orada görüyorsanız Çözüldü Olarak İşaretle'yi seçin; yoksa İşlemler menüsündeki Tekrar Gönder ile yeniden iletin. Yeni fatura kesilmez.",
-=4
-~        "InvoiceType": "EARSIVFATURA"
-=1
-@ 86-167 "020000000100"→"020000000128"  All.Items[5]
+=11
+@ 113-221 "020000000100"→"020000000128"  All.Items[5]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000129",
 ~        "OrderNumber": "wf-page-manual-delivered",
@@ -245,8 +314,8 @@
 =3
 ~        "ExternalOrderId": "wf-page-manual-delivered",
 ~        "ExternalPackageNumber": "wf-page-manual-delivered-package",
-=16
-@ 86-167 "020000000100"→"020000000132"  All.Items[6]
+=43
+@ 113-221 "020000000100"→"020000000132"  All.Items[6]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000133",
 ~        "OrderNumber": "wf-page-manual-and-remote",
@@ -299,8 +368,8 @@
 =1
 ~        "ExternalOrderId": "wf-page-manual-and-remote",
 ~        "ExternalPackageNumber": "wf-page-manual-and-remote-package",
-=16
-@ 86-167 "020000000100"→"020000000136"  All.Items[7]
+=43
+@ 113-221 "020000000100"→"020000000136"  All.Items[7]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000137",
 ~        "OrderNumber": "wf-page-package-read-issue",
@@ -322,8 +391,8 @@
 =3
 ~        "ExternalOrderId": "wf-page-package-read-issue",
 ~        "ExternalPackageNumber": "wf-page-package-read-issue-package",
-=16
-@ 596-676 "020000000136"→"020000000140"  All.Items[8]
+=43
+@ 719-826 "020000000136"→"020000000140"  All.Items[8]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000141",
 ~        "OrderNumber": "wf-page-order-reconciliation-issue",
@@ -342,8 +411,8 @@
 =19
 ~        "ExternalOrderId": "wf-page-order-reconciliation-issue",
 ~        "ExternalPackageNumber": "wf-page-order-reconciliation-issue-package",
-=16
-@ 677-757 "020000000140"→"020000000144"  All.Items[9]
+=43
+@ 827-934 "020000000140"→"020000000144"  All.Items[9]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000145",
 ~        "OrderNumber": "wf-page-hidden-read-issue",
@@ -362,8 +431,8 @@
 =19
 ~        "ExternalOrderId": "wf-page-hidden-read-issue",
 ~        "ExternalPackageNumber": "wf-page-hidden-read-issue-package",
-=16
-@ 86-167 "020000000100"→"020000000148"  All.Items[10]
+=43
+@ 113-221 "020000000100"→"020000000148"  All.Items[10]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000149",
 ~        "OrderNumber": "wf-page-resolved-read-issue",
@@ -379,8 +448,8 @@
 =37
 ~        "ExternalOrderId": "wf-page-resolved-read-issue",
 ~        "ExternalPackageNumber": "wf-page-resolved-read-issue-package",
-=16
-@ 839-920 "020000000148"→"020000000152"  All.Items[11]
+=43
+@ 1043-1151 "020000000148"→"020000000152"  All.Items[11]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000153",
 ~        "OrderNumber": "wf-page-line-cancelled",
@@ -412,8 +481,8 @@
 =31
 ~        "ExternalOrderId": "wf-page-line-cancelled",
 ~        "ExternalPackageNumber": "wf-page-line-cancelled-package",
-=16
-@ 921-1013 "020000000152"→"020000000156"  All.Items[12]
+=43
+@ 1152-1271 "020000000152"→"020000000156"  All.Items[12]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000157",
 ~        "OrderNumber": "wf-page-line-returned",
@@ -445,8 +514,8 @@
 ~        "SaleReturnNote": "İade edilen ürünler faturaya girmez: İade edilen ürün (1 adet).",
 =6
 ~        "ReturnChip": "KISMI_IPTAL",
-=4
-@ 921-1013 "020000000152"→"020000000161"  All.Items[13]
+=31
+@ 1152-1271 "020000000152"→"020000000161"  All.Items[13]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000162",
 ~        "OrderNumber": "wf-page-two-packages",
@@ -472,15 +541,15 @@
 =31
 ~        "ExternalOrderId": "wf-page-two-packages",
 ~        "ExternalPackageNumber": "wf-page-two-packages-package",
-=16
-@ 1107-1199 "020000000162"→"020000000165"  All.Items[14]
+=43
+@ 1392-1511 "020000000162"→"020000000165"  All.Items[14]
 =7
 ~        "DeliveredAt": "2026-11-18T19:50:00+00:00",
 ~        "InvoiceDueAt": "2026-11-25T19:50:00+00:00",
 =67
 ~        "ExternalPackageNumber": "wf-page-two-packages-second",
-=16
-@ 758-838 "020000000144"→"020000000168"  All.Items[15]
+=43
+@ 935-1042 "020000000144"→"020000000168"  All.Items[15]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000169",
 ~        "OrderNumber": "wf-page-remote-only",
@@ -505,7 +574,7 @@
 =7
 ~        "ExternalOrderId": "wf-page-remote-only",
 ~        "ExternalPackageNumber": "wf-page-remote-only-package",
-=15
+=42
 ~      }
 +    ],
 +    "TotalCount": 16,
@@ -542,10 +611,10 @@
 +  },
 +  "Invoiced": {
 +    "Items": [
-@ 502-595  Invoiced.Items[0]
-=94
-@ 1293-1373  Invoiced.Items[1]
-=81
+@ 598-718  Invoiced.Items[0]
+=121
+@ 1632-1739  Invoiced.Items[1]
+=108
 +    ],
 +    "TotalCount": 2,
 +    "PageNumber": 1,
@@ -624,7 +693,7 @@
 +    "482A29A9A291 SELECT o.\"DedupeKey\", o.\"Summary\", o.\"Status\" FROM ops.operational_issues AS o WHERE o.\"Te",
 +    "08486820614A SELECT s.\"Id\", s.\"ExternalPackageId\", s.\"OrderId\", s.\"ConnectionId\", s.\"CargoProviderExter",
 +    "71F3237C9CFE SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
-+    "27AAF28AE327 SELECT o.\"Id\", o.\"ConnectionId\", o.\"ExternalOrderId\", o.\"OrderNumber\", o.\"OrderedAt\", o.\"C",
++    "0E24B2F309FE SELECT o.\"Id\", o.\"ConnectionId\", o.\"ExternalOrderId\", o.\"OrderNumber\", o.\"OrderedAt\", o.\"C",
 +    "6379B7FA4CC4 SELECT s.\"Id\", s.\"ExternalPackageId\", s.\"NetAmount\", s.\"CargoTrackingNumber\", s.\"Marketpla",
 +    "31C47CF91A01 SELECT m.\"PackageId\", m.\"InvoiceNumber\", m.\"InvoiceUrl\", m.\"ChangeReason\", m.\"ChangedAt\" F",
 +    "5700513A7732 SELECT m.\"Id\", m.\"ConnectionId\", m.\"ExternalBarcode\", m.\"ExternalId\", m.\"ExternalSku\", m.\"",
@@ -662,7 +731,7 @@
 +    "482A29A9A291 SELECT o.\"DedupeKey\", o.\"Summary\", o.\"Status\" FROM ops.operational_issues AS o WHERE o.\"Te",
 +    "08486820614A SELECT s.\"Id\", s.\"ExternalPackageId\", s.\"OrderId\", s.\"ConnectionId\", s.\"CargoProviderExter",
 +    "71F3237C9CFE SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
-+    "27AAF28AE327 SELECT o.\"Id\", o.\"ConnectionId\", o.\"ExternalOrderId\", o.\"OrderNumber\", o.\"OrderedAt\", o.\"C",
++    "0E24B2F309FE SELECT o.\"Id\", o.\"ConnectionId\", o.\"ExternalOrderId\", o.\"OrderNumber\", o.\"OrderedAt\", o.\"C",
 +    "6379B7FA4CC4 SELECT s.\"Id\", s.\"ExternalPackageId\", s.\"NetAmount\", s.\"CargoTrackingNumber\", s.\"Marketpla",
 +    "31C47CF91A01 SELECT m.\"PackageId\", m.\"InvoiceNumber\", m.\"InvoiceUrl\", m.\"ChangeReason\", m.\"ChangedAt\" F",
 +    "5700513A7732 SELECT m.\"Id\", m.\"ConnectionId\", m.\"ExternalBarcode\", m.\"ExternalId\", m.\"ExternalSku\", m.\"",

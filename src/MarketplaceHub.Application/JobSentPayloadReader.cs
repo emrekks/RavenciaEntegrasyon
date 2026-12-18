@@ -181,15 +181,15 @@ public static class JobSentRequestId
         return value.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or ':' or '.' or '/' or '|' or '=' or '!') ? value : null;
     }
 
-    // "Stok 4 · Satış 699,00 TRY · Liste 799,00 TRY"; a value left out of the request is not listed.
+    // "Stok: 4, Satış: 699,00 TRY, Liste: 799,00 TRY"; a value left out of the request is not listed.
     public static string? PriceStockValues(decimal? quantity, decimal? salePrice, decimal? listPrice, string currency)
     {
         var culture = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
         var parts = new List<string>();
-        if (quantity is { } stock) parts.Add($"Stok {stock.ToString("0.##", culture)}");
-        if (salePrice is { } sale) parts.Add($"Satış {sale.ToString("N2", culture)} {currency}");
-        if (listPrice is { } list) parts.Add($"Liste {list.ToString("N2", culture)} {currency}");
-        return parts.Count == 0 ? null : string.Join(" · ", parts);
+        if (quantity is { } stock) parts.Add($"Stok: {stock.ToString("0.##", culture)}");
+        if (salePrice is { } sale) parts.Add($"Satış: {sale.ToString("N2", culture)} {currency}");
+        if (listPrice is { } list) parts.Add($"Liste: {list.ToString("N2", culture)} {currency}");
+        return parts.Count == 0 ? null : string.Join(", ", parts);
     }
 
     // A package action's or label's external-effect record: the marketplace accepted the call (CompletedAt), a later read

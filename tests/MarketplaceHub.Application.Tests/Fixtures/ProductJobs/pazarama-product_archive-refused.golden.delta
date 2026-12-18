@@ -375,7 +375,7 @@
 +          "ResolvedAt": null,
 +          "Status": "Open",
 +          "Subject": null,
-+          "Summary": "Pazarama satışa kapatma işlemini reddetti: 869000000011 (golden: REMOTE_VALIDATION)",
++          "Summary": "Pazarama satışa kapatma işlemini reddetti: 869000000011; nedeni: golden: REMOTE_VALIDATION",
 +          "TenantId": "tenant"
 +        },
 @ 2628-2652 "869000000011"→"869000000111"  Tables[OperationalIssue].Rows[1]

@@ -195,7 +195,7 @@ public sealed class SaleStatusOtherMarketplacesPostgreSqlTests(PostgreSqlTenantI
         var (store, cards) = await ListedAsync(PlatformCodes.Hepsiburada, ListingSaleState.BySeller);
         (store.Port.AnswersAtOnce, store.Port.ByLine) = (true, true);
         var skus = cards[0].Variants.Select(variant => variant.Sku).Order(StringComparer.Ordinal).ToList();
-        store.Port.Line = code => code == skus[0] ? Refused(code, "Hepsiburada bu SKU ile bir listing bulamadı (HTTP 404). SKU eşleşmesini Platformdan Ürün Çek ile yenileyin.") : null;
+        store.Port.Line = code => code == skus[0] ? Refused(code, "Hepsiburada bu SKU ile bir listing bulamadı (HTTP 404), SKU eşleşmesini Platformdan Ürün Çek ile yenileyin.") : null;
 
         var (done, _) = await store.FinishAsync((await store.AskAsync([cards[0].Id], close: true)).Value);
 
@@ -254,7 +254,7 @@ public sealed class SaleStatusOtherMarketplacesPostgreSqlTests(PostgreSqlTenantI
         (store.Port.AnswersAtOnce, store.Port.ByLine) = (true, true);
         var skus = cards[0].Variants.Select(variant => variant.Sku).Order(StringComparer.Ordinal).ToList();
         store.Port.Line = code => code == skus[0]
-            ? Refused(code, "Hepsiburada listingi satışa açmayı kabul etmedi (HTTP 400). Neden stoğun ya da fiyatın 0 olması olabilir: Hepsiburada stoğu ya da fiyatı 0 olan listingi açmaz.")
+            ? Refused(code, "Hepsiburada listingi satışa açmayı kabul etmedi (HTTP 400); neden stoğun ya da fiyatın 0 olması olabilir, Hepsiburada stoğu ya da fiyatı 0 olan listingi açmaz.")
             : null;
         store.Port.OnCall = () =>
         {
@@ -309,7 +309,7 @@ public sealed class SaleStatusOtherMarketplacesPostgreSqlTests(PostgreSqlTenantI
             CancellationToken.None);
         var missing = await SaleStatusScope.OfferRequiredMessageAsync(db, store.TenantId, store.Connection.Id, [Guid.NewGuid()], PlatformCodes.Hepsiburada, "'da", CancellationToken.None);
 
-        Assert.Equal("Her varyant için etkin Hepsiburada fiyat teklifi gerekir; 2 varyantın teklifi duraklatılmış (ürün Hepsiburada'da satışa kapalı olabilir). Önce Pazaryerinde Satışa Aç ile açın, sonra güncelleyin.", paused);
+        Assert.Equal("Her varyant için etkin Hepsiburada fiyat teklifi gerekir; 2 varyantın teklifi duraklatılmış, ürün Hepsiburada'da satışa kapalı olabilir, önce Pazaryerinde Satışa Aç ile açıp sonra güncelleyin.", paused);
         Assert.Equal("Her varyant için etkin Hepsiburada fiyat teklifi gerekir.", missing);
     }
 

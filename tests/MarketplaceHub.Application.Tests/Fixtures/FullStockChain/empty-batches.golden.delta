@@ -352,8 +352,8 @@
 ~          "CreatedAt": "T+01:01:10",
 =2  Tables[PanelNotification].Rows[0].Id
 ~          "Id": "id9",
-~          "Message": "Stok ve fiyat kontrolü bitti; 0 teklifin stoğu ve fiyatı gönderildi; 0 uygulandı, 0 reddedildi, 0 belirsiz.",
-~          "Payload": "{\"id\":\"job-alert:fullstock:run-1:done\",\"message\":\"Stok ve fiyat kontrol\\u00FC bitti; 0 teklifin sto\\u011Fu ve fiyat\\u0131 g\\u00F6nderildi; 0 uyguland\\u0131, 0 reddedildi, 0 belirsiz.\",\"kind\":\"success\",\"createdAt\":\"2030-01-01T10:01:10+00:00\",\"read\":false,\"title\":\"Stok ve Fiyat Kontrol\\u00FC Tamamland\\u0131\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:run-1:done\",\"recorded\":true,\"source\":\"Otomatik\"}",
+~          "Message": "Stok ve fiyat kontrolü bitti ve 0 teklifin stoğu ve fiyatı gönderildi: 0 uygulandı, 0 reddedildi, 0 belirsiz.",
+~          "Payload": "{\"id\":\"job-alert:fullstock:run-1:done\",\"message\":\"Stok ve fiyat kontrol\\u00FC bitti ve 0 teklifin sto\\u011Fu ve fiyat\\u0131 g\\u00F6nderildi: 0 uyguland\\u0131, 0 reddedildi, 0 belirsiz.\",\"kind\":\"success\",\"createdAt\":\"2030-01-01T10:01:10+00:00\",\"read\":false,\"title\":\"Stok ve Fiyat Kontrol\\u00FC Tamamland\\u0131\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:run-1:done\",\"recorded\":true,\"source\":\"Otomatik\"}",
 =2  Tables[PanelNotification].Rows[0].Severity
 ~          "Severity": "SUCCESS",
 =2  Tables[PanelNotification].Rows[0].Title

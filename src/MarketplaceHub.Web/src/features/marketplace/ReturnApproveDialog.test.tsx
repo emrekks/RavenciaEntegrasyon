@@ -143,8 +143,8 @@ describe('ReturnApproveDialog', () => {
   // SIPARIS-STOK-5: the approval notice's stock sentence, the third case being the stock the next read of the return adds.
   it('says the stock is added at the next sync when the answer says so', () => {
     expect(approvalStockSentence(false, 0, false)).toBe('')
-    expect(approvalStockSentence(true, 2, false)).toBe(' Stok 2 adet artırıldı.')
-    expect(approvalStockSentence(true, 0, false)).toBe(' Stok artırılamadı; stok kararını iade detayından verin.')
-    expect(approvalStockSentence(true, 0, true)).toBe(' Stok bir sonraki eşitlemede eklenecek.')
+    expect(approvalStockSentence(true, 2, false)).toBe(' ve stok 2 adet artırıldı')
+    expect(approvalStockSentence(true, 0, false)).toBe(' ama stok artırılamadı; stok kararını iade detayından verin')
+    expect(approvalStockSentence(true, 0, true)).toBe(', stok bir sonraki eşitlemede eklenecek')
   })
 })

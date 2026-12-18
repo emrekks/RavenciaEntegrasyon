@@ -12,11 +12,11 @@ public sealed class WritePermissionService(AppDbContext db, IConfiguration confi
     // Price and stock go in one request on every marketplace, so their lines are one ("Fiyat ve Stok").
     internal static readonly IReadOnlyList<(string Key, string Label, WriteResource[] Resources, WriteTrigger Trigger)> Lines =
     [
-        ("price-stock-change", "Fiyat ve Stok · Anlık Gönderim", [WriteResource.Price, WriteResource.Stock], WriteTrigger.ChangeDispatch),
-        ("price-stock-catch-up", "Fiyat ve Stok · Bekleyen Gönderim Taraması", [WriteResource.Price, WriteResource.Stock], WriteTrigger.CatchUpScan),
-        ("price-stock-hourly", "Fiyat ve Stok · Saatlik Kontrol", [WriteResource.Price, WriteResource.Stock], WriteTrigger.HourlyReconcile),
-        ("price-stock-nightly", "Fiyat ve Stok · Gece Kontrolü", [WriteResource.Price, WriteResource.Stock], WriteTrigger.NightlyReconcile),
-        ("price-stock-manual", "Fiyat ve Stok · Platformlarda Güncelle", [WriteResource.Price, WriteResource.Stock], WriteTrigger.ManualPanelSend),
+        ("price-stock-change", "Fiyat ve Stok, Anlık Gönderim", [WriteResource.Price, WriteResource.Stock], WriteTrigger.ChangeDispatch),
+        ("price-stock-catch-up", "Fiyat ve Stok, Bekleyen Gönderim Taraması", [WriteResource.Price, WriteResource.Stock], WriteTrigger.CatchUpScan),
+        ("price-stock-hourly", "Fiyat ve Stok, Saatlik Kontrol", [WriteResource.Price, WriteResource.Stock], WriteTrigger.HourlyReconcile),
+        ("price-stock-nightly", "Fiyat ve Stok, Gece Kontrolü", [WriteResource.Price, WriteResource.Stock], WriteTrigger.NightlyReconcile),
+        ("price-stock-manual", "Fiyat ve Stok, Platformlarda Güncelle", [WriteResource.Price, WriteResource.Stock], WriteTrigger.ManualPanelSend),
         ("publication", "Ürün Yayını", [WriteResource.Publication], WriteTrigger.Publication),
         ("invoice-link", "Fatura Linki", [WriteResource.InvoiceLink], WriteTrigger.InvoiceLinkDelivery),
         ("shipment", "Kargo İşlemleri", [WriteResource.Shipment], WriteTrigger.OrderAction),

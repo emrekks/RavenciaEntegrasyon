@@ -523,7 +523,7 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         Assert.All(ptt.Variants, row => Assert.Equal(StockResendPolicy.PttAvmDraftSiblingMessage, row.Reason));
         Assert.DoesNotContain(ptt.Variants, row => draft.Contains(row.VariantId));
         Assert.Equal(StockResendPolicy.NothingToSendCode, resend.Error?.Code);
-        Assert.Contains(StockResendPolicy.PttAvmDraftSiblingMessage, resend.Error!.Message);
+        Assert.Contains(StockResendPolicy.PttAvmDraftSiblingMessage.TrimEnd('.'), resend.Error!.Message);
         Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == seed.TenantId));
     }
 

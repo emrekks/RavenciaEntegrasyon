@@ -308,7 +308,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     }
   })
 
-  it('shows recognizable labels for structured address fields in invoice details', async () => {
+  it('writes the structured address fields of the invoice details as an address block', async () => {
     const row = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row'))
       .find(item => item.textContent?.includes('SH-1001'))!
     act(() => row.querySelector<HTMLButtonElement>('.invoice-reference-details-trigger')!.click())
@@ -316,10 +316,10 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
 
     const addresses = container.querySelector('.invoice-detail-addresses')!
     expect(addresses.textContent).toContain('Teslimat Adresi')
-    expect(addresses.textContent).toContain('Adres satırı: Yakacık mahallesi çeltik sokak 3/27')
-    expect(addresses.textContent).toContain('İlçe: Keçiören')
-    expect(addresses.textContent).toContain('İl: Ankara')
-    expect(addresses.textContent).toContain('Posta kodu: 06000')
+    expect(addresses.querySelector('address p.is-street')?.textContent).toBe('Yakacık mahallesi çeltik sokak 3/27')
+    expect(addresses.textContent).not.toMatch(/Adres satırı:|İlçe:|İl:/)
+    expect(addresses.textContent).toContain('Keçiören / Ankara')
+    expect(addresses.textContent).toContain('06000')
     expect(container.textContent).not.toContain('Manuel Fatura Belgesi Ekle')
     expect(Array.from(document.body.querySelectorAll('button')).some(item => item.textContent?.includes('Siparişi Gizle'))).toBe(false)
   })

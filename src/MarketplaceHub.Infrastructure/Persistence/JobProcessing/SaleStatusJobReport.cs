@@ -35,7 +35,8 @@ internal static class SaleStatusJobReport
 
     internal static string StockMayHaveOpenedNote(string name) => $"{name} listingi stok gönderimiyle açılmış olabilir, stok gönderimi sürüyor";
 
-    internal static string Reason(string? message) => string.IsNullOrWhiteSpace(message) ? "" : $" ({message.Trim().TrimEnd('.')})";
+    // The marketplace's own words after a semicolon, one sentence with what it explains (no " · ", owner 18 Dec 2026).
+    internal static string Reason(string? message) => string.IsNullOrWhiteSpace(message) ? "" : $"; nedeni: {message.Trim().TrimEnd('.')}";
 
     internal static JobExecutionResult Finish(Scope state)
     {
@@ -50,12 +51,12 @@ internal static class SaleStatusJobReport
         var unread = units.Where(unit => unit.Recheck is { Count: > 0 }).ToList();
         var parts = new List<string>();
         if (different.Count > 0)
-            parts.Add($"{state.Name} isteği kabul etti ama {different.Count} ürünü hâlâ {(state.Close ? "satışta" : "satışa kapalı")} gösteriyor: {Labels(different)}."
-                + (state.Close && state.Platform.StockSendOpens ? $" Fiyat ve stok gönderimi duraklatılmış kaldı, çünkü gönderim listingi kendiliğinden açardı; {state.Name} panelinden kontrol edin." : ""));
+            parts.Add($"{state.Name} isteği kabul etti ama {different.Count} ürünü hâlâ {(state.Close ? "satışta" : "satışa kapalı")} gösteriyor: {Labels(different)}"
+                + (state.Close && state.Platform.StockSendOpens ? $"; fiyat ve stok gönderimi duraklatılmış kaldı, çünkü gönderim listingi kendiliğinden açardı, {state.Name} panelinden kontrol edin" : "") + ".");
         if (unclear.Count > 0) parts.Add($"{unclear.Count} ürünün {state.Verb} sonucu belirsiz, yeniden gönderilmedi: {Labels(unclear)}. {state.Name} panelinden kontrol edin.");
         if (notSent > 0)
-            parts.Add($"{state.Name} arka arkaya cevap vermediği için kalan {notSent} ürün gönderilmedi."
-                + (units.Any(unit => unit.Result == SaleStatusUnitResults.NotSent && unit.Message is null && StockMayHaveOpened(state.Platform, state.Close, unit)) ? $" {StockMayHaveOpenedNote(state.Name)}." : ""));
+            parts.Add($"{state.Name} arka arkaya cevap vermediği için kalan {notSent} ürün gönderilmedi"
+                + (units.Any(unit => unit.Result == SaleStatusUnitResults.NotSent && unit.Message is null && StockMayHaveOpened(state.Platform, state.Close, unit)) ? $"; {StockMayHaveOpenedNote(state.Name)}" : "") + ".");
         if (refused.Count > 0) parts.Add($"{state.Name} {refused.Count} ürün için {state.Verb} isteğini reddetti: {Labels(refused)}{Reason(refused[0].Message)}.");
         if (shownOpen.Count > 0)
             parts.Add($"{state.Name} açmayı reddettiği {shownOpen.Count} ürünü yine de satışta gösteriyor (önce giden fiyat ve stok açmış olabilir); fiyat ve stok gönderimi sürüyor: {Labels(shownOpen)}.");

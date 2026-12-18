@@ -50,13 +50,13 @@ internal static class JobChangesExportRows
 
     private static readonly Dictionary<string, string> Results = new(StringComparer.Ordinal)
     {
-        [PriceStockSendResults.Submitted] = "Gönderildi · Yanıt Bekleniyor",
-        [PriceStockSendResults.Applied] = "Gönderildi · Kabul Edildi",
+        [PriceStockSendResults.Submitted] = "Gönderildi, Yanıt Bekleniyor",
+        [PriceStockSendResults.Applied] = "Gönderildi, Kabul Edildi",
         [PriceStockSendResults.Unchanged] = "Zaten Güncel",
         [PriceStockSendResults.Rejected] = "Reddedildi",
         [PriceStockSendResults.Failed] = "Gönderilemedi",
         [PriceStockSendResults.Superseded] = "Yeni Sürüm Geldi",
-        [PriceStockSendResults.Unknown] = "Belirsiz · Yeniden Denenecek",
+        [PriceStockSendResults.Unknown] = "Belirsiz, Yeniden Denenecek",
         [JobChangeResults.Changed] = "Panelde Güncellendi"
     };
 
@@ -95,7 +95,7 @@ internal static class JobChangesExportRows
         var source = line.Result == JobChangeResults.Changed ? Sources.GetValueOrDefault(line.Source, line.Source) : Triggers.GetValueOrDefault(line.Source, line.Source);
         if (string.IsNullOrWhiteSpace(source)) source = jobType;
         var result = line.Result == PriceStockSendResults.Unknown && line.ErrorCode == PriceStockSendResults.UnrecordedCode
-            ? "Belirsiz · Sonuç Kaydı Tamamlanamadı"
+            ? "Belirsiz, Sonuç Kaydı Tamamlanamadı"
             : Results.GetValueOrDefault(line.Result, line.Result);
         var refused = line.Result is PriceStockSendResults.Rejected or PriceStockSendResults.Failed or PriceStockSendResults.Unknown;
         var reason = refused ? line.ErrorMessage ?? line.ErrorCode : null;

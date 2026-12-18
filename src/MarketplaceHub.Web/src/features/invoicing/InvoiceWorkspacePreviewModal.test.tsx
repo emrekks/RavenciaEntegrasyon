@@ -4,6 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const virtualPackage = 'order:PTTEM-UTEST0001-181026'
+const draftLine = { description: 'Yün Kazak', sku: 'RV-KZK-001-S', quantity: 1, unit: 'ADET', vatRate: 20, unitPrice: 749.9, discountAmount: 0, vatAmount: 124.98, total: 749.9,
+  invoiceUnitPrice: 624.916667, lineExtensionAmount: 624.92, taxableAmount: 624.92 }
+const draftTotals = { lineExtensionAmount: 624.92, allowanceTotalAmount: 0, taxExclusiveAmount: 624.92, taxes: [{ vatRate: 20, taxableAmount: 624.92, vatAmount: 124.98 }], taxTotal: 124.98,
+  taxInclusiveAmount: 749.9, payableAmount: 749.9, amountInWords: 'YALNIZ: YEDİYÜZKIRKDOKUZ TÜRK LİRASI DOKSAN KURUŞ' }
 const hubPollMock = vi.hoisted(() => vi.fn())
 const confirmAnswer = vi.hoisted(() => ({ value: null as unknown }))
 const previewExtra = vi.hoisted(() => ({ value: {} as Record<string, unknown> }))
@@ -59,10 +63,12 @@ afterEach(() => {
 
 describe('InvoiceWorkspacePreviewModal', () => {
   it('never shows a virtual package key: no chip and no package fact for it', async () => {
+    previewExtra.value = { lines: [draftLine], totals: draftTotals }
     await open()
 
     expect(document.body.querySelector('.invoice-workspace-preview-package')).toBeNull()
-    expect(document.body.querySelector('.invoice-workspace-preview-facts .is-package')).toBeNull()
+    expect(document.body.querySelector('.inv-draft')).not.toBeNull()
+    expect(document.body.textContent).not.toContain('Gönderi Paketi')
     expect(document.body.textContent).not.toContain('order:')
   })
 
@@ -70,9 +76,45 @@ describe('InvoiceWorkspacePreviewModal', () => {
   // e-Archive will carry and why, right under the date.
   it('says which time stands in for the sent date of a package not handed to the carrier yet', async () => {
     const note = 'Paket henüz kargoya verilmedi; gönderim tarihi olarak paketin son durum tarihi (05.12.2026) kullanılacak.'
-    previewExtra.value = { deliveryCarrierName: 'Yurtiçi Kargo', deliverySentAt: '2026-12-05T09:00:00Z', deliverySentAtNote: note }
+    previewExtra.value = { lines: [draftLine], totals: draftTotals, deliveryCarrierName: 'Yurtiçi Kargo', deliverySentAt: '2026-12-05T09:00:00Z', deliverySentAtNote: note }
     await open()
-    expect(document.body.querySelector('.invoice-workspace-preview-facts .is-date small')?.textContent).toBe(note)
+    expect(document.body.querySelector('[aria-label="Gönderim Bilgileri"] dd small')?.textContent).toBe(note)
+  })
+
+  // Owner, 18 Dec 2026: the preview is the invoice draft; every figure is the server's (the E-Faturam request's), the
+  // buyer reads "Sayın" with the number the invoice carries, and the internet sale info shows when it is added.
+  it('lays the preview out as the invoice draft with the request figures as the server sent them', async () => {
+    previewExtra.value = {
+      lines: [draftLine], providerName: 'Trendyol E-Faturam', issueDate: '2026-12-18', orderDate: '2026-12-15', invoiceTypeCode: 'SATIS', invoiceType: 'EARSIVFATURA',
+      recipient: { buyerType: { kind: 'Individual', reason: 'TC kimlik numarası var' }, partyKind: 'PERSON', firstName: 'Zeynep', surname: 'Kaya', identityKind: 'CONSUMER', identityNumber: '11111111111',
+        addressLine: 'Bağdat Cad. No:214', district: 'Kadıköy', city: 'İstanbul', postalCode: '34740', countryCode: 'TR', invoiceType: 'EARSIVFATURA', taxpayerStatus: 'NOT_REQUIRED', stopCode: null },
+      totals: { lineExtensionAmount: 624.92, allowanceTotalAmount: 0, taxExclusiveAmount: 624.92, taxes: [{ vatRate: 20, taxableAmount: 624.92, vatAmount: 124.98 }], taxTotal: 124.98, taxInclusiveAmount: 749.9,
+        payableAmount: 749.9, amountInWords: 'YALNIZ: YEDİYÜZKIRKDOKUZ TÜRK LİRASI DOKSAN KURUŞ' },
+      internetSale: { purchaseUrl: 'https://www.trendyol.com', paymentAgentName: 'Trendyol', paymentMeans: 'MEDIATOR', paymentDate: '2026-12-15T07:15:00Z' },
+    }
+    await open()
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('Sayın')
+    expect(text).toContain('Zeynep Kaya')
+    expect(text).toContain('11111111111')
+    expect(text).toContain('nihai tüketici')
+    expect(text).toContain('Trendyol E-Faturam')
+    expect(text).toContain('Satış')
+    expect(document.body.querySelector('.inv-draft-lines td[data-l="Birim Fiyat"]')?.textContent).toMatch(/624,916667/)
+    expect(document.body.querySelector('.inv-draft-lines td[data-l="Mal Hizmet Tutarı"]')?.textContent).toMatch(/624,92/)
+    expect(document.body.querySelector('.inv-draft-totals .is-payable dd')?.textContent).toMatch(/749,90/)
+    expect(text).toContain('Hesaplanan KDV (%20)')
+    expect(text).toContain('YALNIZ: YEDİYÜZKIRKDOKUZ')
+    expect(text).toContain('İnternet Satış Bilgileri')
+    expect(text).toContain('Aracı Hizmet Sağlayıcı')
+  })
+
+  it('says in plain Turkish when the recipient would stop the invoice', async () => {
+    previewExtra.value = { lines: [draftLine], totals: draftTotals, recipient: { buyerType: { kind: 'CorporateTaxIdMissing', reason: 'Şirket adı var, vergi numarası yok' }, partyKind: 'COMPANY', companyTitle: 'Numarasız Ltd',
+      identityKind: null, identityNumber: null, invoiceType: null, taxpayerStatus: null, stopCode: 'EFATURAM_CORPORATE_TAX_ID_REQUIRED' } }
+    await open()
+    expect(document.body.querySelector('.inv-draft-stop')?.textContent).toContain('Kurumsal alıcının geçerli vergi numarası')
+    expect(document.body.querySelector('.inv-draft .rr-buyer-tag')?.textContent).toBe('Kurumsal (Vergi No Yok)')
   })
 
   // Owner, 16 Nov 2026: the selection is kept across pages, so the approval window says up front how many orders the

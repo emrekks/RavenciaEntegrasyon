@@ -355,7 +355,7 @@ internal sealed class SaleStatusJobService(
         state.Store();
         await db.SaveChangesAsync(cancellationToken);
         var stopped = JobExecutionResult.FromAdapterError(send.Error);
-        if (kept) stopped = stopped with { ErrorSummary = $"{stopped.ErrorSummary?.Trim().TrimEnd('.')}. {StockMayHaveOpenedNote(state.Name)}." };
+        if (kept) stopped = stopped with { ErrorSummary = $"{stopped.ErrorSummary?.Trim().TrimEnd('.')}; {StockMayHaveOpenedNote(state.Name)}." };
         // PTT AVM's five-minute wait for a repeated request holds this request only, not the connection's other jobs.
         return send.Error.Code == PttAvmProductPayloadRules.RepeatRequestWaitCode ? stopped with { BackOffConnection = false } : stopped;
     }
@@ -365,7 +365,7 @@ internal sealed class SaleStatusJobService(
         var now = timeProvider.GetUtcNow();
         foreach (var code in unit.Codes)
             await issues.RecordAsync(state.TenantId, IssueKey(state, code), state.Code("NOT_SENT_STOCK_SENT"),
-                $"{state.Name} {state.Verb} isteği gönderilemedi: {Shown(state, unit, code)}{Reason(why)}. {StockMayHaveOpenedNote(state.Name)}.", now, cancellationToken);
+                $"{state.Name} {state.Verb} isteği gönderilemedi: {Shown(state, unit, code)}{Reason(why)}; {StockMayHaveOpenedNote(state.Name)}.", now, cancellationToken);
     }
 
     private static bool StopsTheJob(AdapterError error) =>

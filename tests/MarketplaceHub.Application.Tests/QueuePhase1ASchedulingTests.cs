@@ -478,7 +478,7 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         Assert.Contains(bell, x => x.Href == JobFailureAlertPolicy.Href(orders.Id));
         Assert.Equal(JobFailureAlertPolicy.InvoiceDailyCap, bell.Count(x => x.Message.StartsWith("Fatura Kesimi işi", StringComparison.Ordinal)));
         var summary = Assert.Single(bell, x => x.ClientKey == JobFailureAlertPolicy.InvoiceSummaryKey("20261216"));
-        Assert.Equal((90, "Bugün tek tek bildirilen 10 faturanın ardından 90 faturanın daha kesimi ya da durum okuması durdu ya da incelemenizi bekliyor. Ayrıntılar İşlem Takibi'nde."), (summary.Count, summary.Message));
+        Assert.Equal((90, "Bugün tek tek bildirilen 10 faturanın ardından 90 faturanın daha kesimi ya da durum okuması durdu ya da incelemenizi bekliyor; ayrıntılar İşlem Takibi'nde."), (summary.Count, summary.Message));
         Assert.Equal(12, bell.Count);
         // Each of them is listed once: the invoices' ones by their own limit, not among the other jobs' too.
         var first = await new PanelNotificationService(db, new FixedClock(now.AddMinutes(1))).NewOrdersAsync(tenantId, Guid.NewGuid(), CancellationToken.None);

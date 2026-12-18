@@ -20,23 +20,50 @@ internal static class EInvoiceRecipientResolver
         bool fresh,
         CancellationToken cancellationToken)
     {
+        var subject = Subject(platformCode, customerSnapshotJson, invoiceAddressSnapshotJson);
+        if (subject.Decided is { } decided) return decided;
+        var lookup = provider is null
+            ? EInvoiceTaxpayerLookup.Unknown("EINVOICE_TAXPAYER_LOOKUP_UNAVAILABLE")
+            : await provider.LookupTaxpayerAsync(providerContext, subject.TaxId, fresh, cancellationToken);
+        return Decide(subject, lookup, customerSnapshotJson, invoiceAddressSnapshotJson);
+    }
+
+    /// <summary>
+    /// The same decision without asking the provider (the Faturalar list's "Fatura Alıcısı"): the answer an earlier lookup
+    /// left (<paramref name="cachedLookup"/>) stands in for the lookup; null when a lookup is needed and none is at hand,
+    /// so the type is left to the preview instead of being guessed.
+    /// </summary>
+    public static EInvoiceRecipientDecision? ResolveWithoutAsking(string? platformCode, string customerSnapshotJson, string invoiceAddressSnapshotJson,
+        Func<string, EInvoiceTaxpayerLookup?> cachedLookup)
+    {
+        var subject = Subject(platformCode, customerSnapshotJson, invoiceAddressSnapshotJson);
+        if (subject.Decided is { } decided) return decided;
+        return cachedLookup(subject.TaxId) is { } lookup ? Decide(subject, lookup, customerSnapshotJson, invoiceAddressSnapshotJson) : null;
+    }
+
+    // What the decision rests on before any lookup: the marketplace's document type, the buyer kind and the number a lookup
+    // would ask about; Decided when no lookup is needed (or the buyer's kind is unknown).
+    private sealed record RecipientSubject(string MarketplaceType, bool Corporate, string TaxId, EInvoiceRecipientDecision? Decided);
+
+    private static RecipientSubject Subject(string? platformCode, string customerSnapshotJson, string invoiceAddressSnapshotJson)
+    {
         var marketplaceType = InvoiceAmounts.InvoiceDocumentType(platformCode, customerSnapshotJson, invoiceAddressSnapshotJson);
         // A Hepsiburada buyer whose kind is not clear waits for the owner (16 Nov 2026): no lookup, no invoice.
         if (TrendyolEFaturamCanonicalPayload.IsRecipientKindAmbiguous(customerSnapshotJson, invoiceAddressSnapshotJson))
-            return new(marketplaceType, null, null, null, InvoiceIssuePolicy.RecipientKindUnknown);
+            return new(marketplaceType, true, "", new(marketplaceType, null, null, null, InvoiceIssuePolicy.RecipientKindUnknown));
         // The identity the e-Invoice would be sent to (never the consumer placeholder) and the buyer kind. The kind the
         // marketplace states decides (report item 12); without it the wider reading (a VKN, a company name next to a tax
         // or identity number) still asks the taxpayer lookup.
         var (taxId, corporateRecipient) = TrendyolEFaturamCanonicalPayload.ResolveRecipientTaxIdentity(customerSnapshotJson, invoiceAddressSnapshotJson, EInvoiceRecipientPolicy.EInvoiceType);
         var corporate = TrendyolEFaturamCanonicalPayload.ExplicitBuyerKind(customerSnapshotJson, invoiceAddressSnapshotJson)
             ?? corporateRecipient || InvoiceAmounts.IsCorporateBuyer(customerSnapshotJson, invoiceAddressSnapshotJson);
-        if (!EInvoiceRecipientPolicy.RequiresLookup(marketplaceType, corporate))
-            return WithPlaceholderGuard(EInvoiceRecipientDecision.WithoutLookup(marketplaceType), customerSnapshotJson, invoiceAddressSnapshotJson);
-        var lookup = provider is null
-            ? EInvoiceTaxpayerLookup.Unknown("EINVOICE_TAXPAYER_LOOKUP_UNAVAILABLE")
-            : await provider.LookupTaxpayerAsync(providerContext, taxId, fresh, cancellationToken);
-        return WithPlaceholderGuard(EInvoiceRecipientPolicy.Decide(marketplaceType, corporate, lookup), customerSnapshotJson, invoiceAddressSnapshotJson);
+        return EInvoiceRecipientPolicy.RequiresLookup(marketplaceType, corporate)
+            ? new(marketplaceType, corporate, taxId, null)
+            : new(marketplaceType, corporate, taxId, WithPlaceholderGuard(EInvoiceRecipientDecision.WithoutLookup(marketplaceType), customerSnapshotJson, invoiceAddressSnapshotJson));
     }
+
+    private static EInvoiceRecipientDecision Decide(RecipientSubject subject, EInvoiceTaxpayerLookup lookup, string customerSnapshotJson, string invoiceAddressSnapshotJson) =>
+        WithPlaceholderGuard(EInvoiceRecipientPolicy.Decide(subject.MarketplaceType, subject.Corporate, lookup), customerSnapshotJson, invoiceAddressSnapshotJson);
 
     // The guard of 16 Nov 2026 for every marketplace, at preview and at issue alike: an invoice whose recipient would be
     // the consumer placeholder 11111111111 while the order holds a company's valid VKN is refused.

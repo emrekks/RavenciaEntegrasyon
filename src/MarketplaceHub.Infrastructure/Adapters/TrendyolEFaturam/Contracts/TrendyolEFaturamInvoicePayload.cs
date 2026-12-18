@@ -13,12 +13,51 @@ public sealed record EfaturamInvoicePayloadSource(string LocalReferenceId, strin
     DateOnly OrderDate, DateTimeOffset IssuedAt, EfaturamRecipient Recipient, IReadOnlyList<EfaturamInvoiceLine> Lines,
     EfaturamPayment? Payment = null, EfaturamDelivery? Delivery = null, string? TargetAlias = null, Guid? InvoiceUuid = null);
 
+// The recipient TrendyolEFaturamRecipientReader.ReadRecipient reads: StopCode is the code the request would stop with for it.
+public sealed record EfaturamRecipientReading(EfaturamRecipient Recipient, bool IsCorporate, bool IsPerson, string? StopCode);
+// The figures of the request in lira (its kuruş / 100), line by line and in total, as Create writes them (Figures).
+public sealed record EfaturamLineFigures(decimal UnitPriceAmount, decimal TotalAmount, decimal DiscountAmount, decimal TaxableAmount, decimal TaxAmount, decimal TaxPercent, decimal PayableAmount);
+public sealed record EfaturamTaxFigure(decimal Percent, decimal TaxableAmount, decimal TaxAmount);
+public sealed record EfaturamInvoiceFigures(IReadOnlyList<EfaturamLineFigures> Lines, decimal LineExtensionAmount, decimal AllowanceTotalAmount, decimal TaxExclusiveAmount,
+    IReadOnlyList<EfaturamTaxFigure> Taxes, decimal TaxTotal, decimal TaxInclusiveAmount, decimal PayableAmount);
+
 public static class TrendyolEFaturamInvoicePayload
 {
+    // invoiceInfo.invoiceTypeCode of every sale invoice the panel issues.
+    public const string SaleTypeCode = "SATIS";
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
+
+    /// <summary>
+    /// An invoice line as the request carries it: its stored total (VAT included) and VAT, the VAT base being their
+    /// difference in kuruş. The preview's lines go through it too (InvoiceWorkspaceWorkflow), so the draft shows what is sent.
+    /// </summary>
+    public static EfaturamInvoiceLine Line(string description, string unitCode, decimal quantity, decimal unitPrice, decimal lineTotal, decimal vatAmount, decimal vatRate, decimal discountAmount) =>
+        new(description, unitCode, quantity, unitPrice, decimal.Round(lineTotal - vatAmount, 2, MidpointRounding.AwayFromZero), vatAmount, vatRate, discountAmount, lineTotal);
+
+    /// <summary>
+    /// The amounts <see cref="Create"/> writes for these lines, in lira (owner, 18 Dec 2026: the preview is the invoice draft,
+    /// every figure as it is sent): per line unitPriceAmount (VAT-exclusive, before the discount), totalAmount (quantity times
+    /// it), totalDiscountAmount, taxableAmount, taxAmount and taxPercent; the VAT per rate (totalTax.subTotalTaxes) and
+    /// invoiceTotal. The same formulas as Create, kept equal by
+    /// InvoiceRecipientSummaryTests.The_draft_figures_equal_the_request_line_by_line_and_in_total.
+    /// </summary>
+    public static EfaturamInvoiceFigures Figures(IReadOnlyList<EfaturamInvoiceLine> lines)
+    {
+        var rows = lines.Select(line => new EfaturamLineFigures(
+            line.Quantity > 0 ? KurusDecimal((line.TaxableAmount + line.DiscountAmount) / line.Quantity) / 100m : 0m,
+            Money(line.TaxableAmount + line.DiscountAmount), Money(line.DiscountAmount), Money(line.TaxableAmount), Money(line.VatAmount),
+            decimal.ToInt32(line.VatRate), Money(line.PayableAmount))).ToArray();
+        var taxExclusive = lines.Sum(x => x.TaxableAmount);
+        var taxTotal = lines.Sum(x => x.VatAmount);
+        var discountTotal = lines.Sum(x => x.DiscountAmount);
+        var payable = lines.Sum(x => x.PayableAmount);
+        var taxes = lines.GroupBy(x => x.VatRate).Select(group => new EfaturamTaxFigure(group.Key, Money(group.Sum(x => x.TaxableAmount)), Money(group.Sum(x => x.VatAmount)))).ToArray();
+        return new(rows, Money(taxExclusive + discountTotal), Money(discountTotal), Money(taxExclusive), taxes, Money(taxTotal), Money(taxExclusive + taxTotal), Money(payable));
+    }
 
     public static string Create(EfaturamFiscalAccount account, EfaturamInvoicePayloadSource source)
     {
@@ -78,7 +117,7 @@ public static class TrendyolEFaturamInvoicePayload
             currencyInfo = new { currency = source.Currency, hasExchange = false },
             // invoiceInfo.invoiceUuid: "Faturanın ettn numarası istenilen durumda bu alana girilebilir" (createEArchive /
             // createOutgoingEInvoice). The panel chooses it before sending so a lost answer is read by it, never resent.
-            invoiceInfo = new { invoiceType = source.InvoiceType, invoiceTypeCode = "SATIS", invoiceUuid = source.InvoiceUuid?.ToString("D") },
+            invoiceInfo = new { invoiceType = source.InvoiceType, invoiceTypeCode = SaleTypeCode, invoiceUuid = source.InvoiceUuid?.ToString("D") },
             invoiceLines = lineRows,
             totalTax = new { totalTaxAmount = Kurus(taxTotal), subTotalTaxes = taxes },
             invoiceTotal = new

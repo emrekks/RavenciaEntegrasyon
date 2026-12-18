@@ -164,9 +164,23 @@ public static class PersonalDataVisibility
                 {
                     CustomerName = MaskName(item.CustomerName),
                     ShipmentAddressJson = MaskOptionalAddressJson(item.ShipmentAddressJson),
-                    InvoiceAddressJson = MaskOptionalAddressJson(item.InvoiceAddressJson)
+                    InvoiceAddressJson = MaskOptionalAddressJson(item.InvoiceAddressJson),
+                    Recipient = MaskRecipient(item.Recipient)
                 }).ToList()
             };
+
+    // "Fatura Alıcısı": the names to initials, the number and the street and postal code masked; the buyer kind, the tax
+    // office, the place names, the document type and the lookup stay (they say nothing of the person).
+    public static InvoiceRecipientSummaryView? MaskRecipient(InvoiceRecipientSummaryView? recipient) => recipient is null ? null : recipient with
+    {
+        FirstName = MaskOptionalName(recipient.FirstName),
+        Surname = MaskOptionalName(recipient.Surname),
+        CompanyTitle = MaskOptionalName(recipient.CompanyTitle),
+        IdentityNumber = MaskIdentity(recipient.IdentityNumber),
+        AddressLine = MaskText(recipient.AddressLine),
+        PostalCode = MaskText(recipient.PostalCode),
+        TaxpayerTitle = MaskOptionalName(recipient.TaxpayerTitle)
+    };
 
     public static IReadOnlyList<MarketplaceQuestionView>? ForRole(IReadOnlyList<MarketplaceQuestionView>? questions, string? role) =>
         CanSee(role) || questions is null ? questions : questions.Select(question => ForRole(question, role)!).ToList();
