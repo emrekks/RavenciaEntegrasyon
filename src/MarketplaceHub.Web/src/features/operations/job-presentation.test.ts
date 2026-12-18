@@ -5,9 +5,9 @@ import { jobPresentation, jobSubtitle, jobTitle, jobTypeCode } from './job-prese
 describe('job presentation', () => {
   it('names the platform first and says which way the data goes', () => {
     expect(jobTitle('N11_ORDER_SYNC', 'N11')).toBe('N11 Sipariş Çekimi')
-    expect(jobSubtitle('N11_ORDER_SYNC')).toBe('Okuma · Yeni Sipariş Çekme')
+    expect(jobSubtitle('N11_ORDER_SYNC')).toBe('Okuma: Yeni Sipariş Çekme')
     expect(jobTitle('INVOICE_SUBMIT', 'E-Faturam')).toBe('E-Faturam Fatura Kesimi')
-    expect(jobSubtitle('INVOICE_SUBMIT')).toBe('Yazma · Fatura Oluşturma')
+    expect(jobSubtitle('INVOICE_SUBMIT')).toBe('Yazma: Fatura Oluşturma')
   })
 
   it('tells the stock retry pass from a round of the stock and price check (Stok ve Fiyat Kontrolü)', () => {
@@ -21,7 +21,7 @@ describe('job presentation', () => {
     expect(jobTitle('IMPORT_APPLY', 'Ravencia')).toBe('Dosya İçe Aktarma')
     expect(jobTitle('HEPSIBURADA_ORDER_SYNC')).toBe('Hepsiburada Sipariş Çekimi')
     expect(jobTitle('PTTAVM_CONNECTION_TEST')).toBe('PttAVM Bağlantı Testi')
-    expect(jobSubtitle('PTTAVM_CONNECTION_TEST')).toBe('Okuma · Bağlantı Testi')
+    expect(jobSubtitle('PTTAVM_CONNECTION_TEST')).toBe('Okuma: Bağlantı Testi')
   })
 
   it('describes every known job type in its own words', () => {
@@ -44,11 +44,11 @@ describe('job presentation', () => {
 describe('reference sync names the list it reads', () => {
   it('tells the category job from the brand job by the payload resource type', () => {
     expect(jobTitle('TRENDYOL_REFERENCE_SYNC', 'Trendyol', 'CATEGORIES')).toBe('Trendyol Kategori Listesi')
-    expect(jobSubtitle('TRENDYOL_REFERENCE_SYNC', 'CATEGORIES')).toBe('Okuma · Kategori ve Özellik Listesi Çekme')
+    expect(jobSubtitle('TRENDYOL_REFERENCE_SYNC', 'CATEGORIES')).toBe('Okuma: Kategori ve Özellik Listesi Çekme')
     expect(jobTitle('TRENDYOL_REFERENCE_SYNC', 'Trendyol', 'BRANDS')).toBe('Trendyol Marka Listesi')
-    expect(jobSubtitle('TRENDYOL_REFERENCE_SYNC', 'BRANDS')).toBe('Okuma · Marka Listesi Çekme')
+    expect(jobSubtitle('TRENDYOL_REFERENCE_SYNC', 'BRANDS')).toBe('Okuma: Marka Listesi Çekme')
     expect(jobPresentation('TRENDYOL_REFERENCE_SYNC', 'BRANDS').description).toContain('marka')
-    for (const resource of ['ATTRIBUTES', 'CATEGORY_ATTRIBUTES', 'ATTRIBUTE_VALUES']) expect(jobSubtitle('N11_REFERENCE_SYNC', resource)).toBe('Okuma · Kategori Özellikleri Çekme')
+    for (const resource of ['ATTRIBUTES', 'CATEGORY_ATTRIBUTES', 'ATTRIBUTE_VALUES']) expect(jobSubtitle('N11_REFERENCE_SYNC', resource)).toBe('Okuma: Kategori Özellikleri Çekme')
     expect(jobTitle('TRENDYOL_REFERENCE_SYNC', 'Trendyol')).toBe('Trendyol Kategori ve Marka Listeleri')
     expect(jobTitle('TRENDYOL_ORDER_SYNC', 'Trendyol', 'BRANDS')).toBe('Trendyol Sipariş Çekimi')
   })

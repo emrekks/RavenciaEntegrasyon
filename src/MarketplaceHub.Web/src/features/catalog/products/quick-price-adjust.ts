@@ -4,15 +4,8 @@ import { parseTrEntry, parseTrPercent } from '../../../shared/tr-number'
 // variant's own price by a percent or an amount, so variants with different prices keep their differences. Each result is
 // worked out in whole kuruş (integers, never binary fractions) and rounded half away from zero to the kuruş: +5 % on
 // 799,00 is 838,95; +25 ₺ on 799,00 is 824,00. Nothing here saves; the results become the cells' drafts.
-export type PriceOperation = 'SET' | 'PERCENT_UP' | 'PERCENT_DOWN' | 'AMOUNT_UP' | 'AMOUNT_DOWN'
-export const priceOperationOptions: ReadonlyArray<{ value: PriceOperation; label: string }> = [
-  { value: 'SET', label: 'Değeri Yaz' },
-  { value: 'PERCENT_UP', label: 'Yüzde Artır' },
-  { value: 'PERCENT_DOWN', label: 'Yüzde Azalt' },
-  { value: 'AMOUNT_UP', label: 'Tutar Artır (₺)' },
-  { value: 'AMOUNT_DOWN', label: 'Tutar Azalt (₺)' },
-]
-export const isPercentOperation = (operation: PriceOperation) => operation === 'PERCENT_UP' || operation === 'PERCENT_DOWN'
+import { isPercentOperation, type PriceOperation } from './quick-price-operations'
+export { isPercentOperation, priceOperationOptions, type PriceOperation } from './quick-price-operations'
 
 // The number typed for an adjustment: a percent ("5", "7,5", "%5") or an amount in lira ("25", "12,50"), above zero.
 export function readAdjustment(operation: Exclude<PriceOperation, 'SET'>, text: string): { ok: true; value: number | null } | { ok: false; message: string } {

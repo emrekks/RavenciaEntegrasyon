@@ -189,7 +189,7 @@ export function shouldLoadTowardsPage(requestedPage: number, totalPages: number,
 export function jobListSummary({ page, pageSize, shown, rows, jobs, moreOnServer, serverJobs }: { page: number; pageSize: number; shown: number; rows: number; jobs: number; moreOnServer: boolean; serverJobs: number | null }) {
   const range = pagerSummary({ page, pageSize, shown, total: moreOnServer ? null : rows })
   const jobTotal = moreOnServer ? serverJobs : jobs > rows ? jobs : null
-  return jobTotal === null ? range : `${range} · Toplam ${jobTotal.toLocaleString('tr-TR')} iş`
+  return jobTotal === null ? range : `${range}, Toplam ${jobTotal.toLocaleString('tr-TR')} iş`
 }
 
 export function jobDetailPollInterval(status: string | undefined): number | false {

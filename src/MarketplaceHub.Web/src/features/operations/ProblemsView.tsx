@@ -76,7 +76,7 @@ function useProblemActions(onUnlinked: (connectionId: string, variantId: string)
   return { ack, resolve, unlink, noProblem, pending: ack.isPending || resolve.isPending || unlink.isPending || noProblem.isPending, error: ack.error ?? resolve.error ?? unlink.error ?? noProblem.error }
 }
 
-const seenTitle = (problem: Problem) => problem.acknowledgedAt ? `Görüldü · ${problem.acknowledgedByName ? `${problem.acknowledgedByName}, ` : ''}${formatDateTime(problem.acknowledgedAt)}` : ''
+const seenTitle = (problem: Problem) => problem.acknowledgedAt ? `Görüldü: ${problem.acknowledgedByName ? `${problem.acknowledgedByName}, ` : ''}${formatDateTime(problem.acknowledgedAt)}` : ''
 
 /** The problem list: tabs Açık / Görülenler / Geçmiş, a marketplace and a kind filter, a row per problem. */
 export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?: string; onOpenJob?: (jobId: string) => void; links?: ReactNode }) {
@@ -220,7 +220,7 @@ function ProblemRow({
       <span className="md-err pb-what">
         <b>{problemSubject(problem)}</b>
         <span>{problem.headline}</span>
-        <small><span className="pb-kind">{problemKindName(problem.kind)} · </span>{problemSpan(problem, Date.now())}{problem.errorCode ? ` · ${problem.errorCode}` : ''}</small>
+        <small><span className="pb-kind">{problemKindName(problem.kind)}: </span>{problemSpan(problem, Date.now())}{problem.errorCode ? `, ${problem.errorCode}` : ''}</small>
       </span>
     </td>
     <td className="md-nowrap pb-cell-state"><StatusBadge tone={state.tone} title={state.label === 'Görüldü' ? seenTitle(problem) : undefined}>{state.label}</StatusBadge></td>
@@ -273,7 +273,7 @@ function ProblemRow({
 
 /** The Sorun cell's window: one connection's problems. */
 export function ProblemsDialog({ connectionId, displayName, onClose, onOpenJob, links }: { connectionId: string; displayName: string; onClose: () => void; onOpenJob?: (jobId: string) => void; links?: ReactNode }) {
-  return <RrModal crumb="API Sağlık" title={`Sorunlar · ${displayName}`} size="xl" modalClass="md-modal" onClose={onClose} foot={<button type="button" className="rr-btn" onClick={onClose}>Kapat</button>}>
+  return <RrModal crumb="API Sağlık" title={`Sorunlar: ${displayName}`} size="xl" modalClass="md-modal" onClose={onClose} foot={<button type="button" className="rr-btn" onClick={onClose}>Kapat</button>}>
     <ProblemsList connectionId={connectionId} onOpenJob={onOpenJob} links={links} />
   </RrModal>
 }

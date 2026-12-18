@@ -518,7 +518,7 @@ internal sealed partial class PriceStockService(
             // Already sent or not live on this connection: nothing to send now.
             return JobExecutionResult.Success();
         }
-        return await QueueAutomaticPushAsync(tenantId, connectionId, build.Value!, variantId, correlationId, trigger, cancellationToken, followUp: origin?.FollowUp, lowersStock: origin?.LowersStock == true);
+        return await QueueAutomaticPushAsync(tenantId, connectionId, build.Value!, variantId, correlationId, trigger, cancellationToken, followUp: origin?.FollowUp, tier: origin?.Tier ?? StockSendTier.PriceOrIncrease);
     }
 
     // One automatic PRICE_INVENTORY_SYNC job for a built draft (one variant's change or a reconcile batch). Offers the
@@ -528,8 +528,9 @@ internal sealed partial class PriceStockService(
     // followUp: the send of a poll's follow-up dispatch (IND-001). Every job of the same values decides first
     // (PriceInventoryOutboxPolicy.DecideFollowUp): one carrying every field that went after the stale answer or has not gone
     // yet absorbs it; one that ended refused (or failed within the hour) withholds it; otherwise it goes under its own key.
-    // lowersStock: the send goes ahead of the queued ones, and so does a waiting job that already carries its values.
-    private async Task<JobExecutionResult> QueueAutomaticPushAsync(Guid tenantId, Guid connectionId, PriceInventoryDraft draft, Guid? variantId, string correlationId, string trigger, CancellationToken cancellationToken, IReadOnlyList<Guid>? resendVariantIds = null, IReadOnlyList<string>? pttAvmPartialAllowed = null, bool holdFirstPrices = false, StockDispatchOrigin.LateAnswer? followUp = null, bool lowersStock = false)
+    // tier: the send's place in the store's queue (JobPriorityPolicy.ForStockSend); a decrease raises a waiting job that already
+    // carries its values to its own place (StockDecreaseFirst.RaiseSameValuesAsync).
+    private async Task<JobExecutionResult> QueueAutomaticPushAsync(Guid tenantId, Guid connectionId, PriceInventoryDraft draft, Guid? variantId, string correlationId, string trigger, CancellationToken cancellationToken, IReadOnlyList<Guid>? resendVariantIds = null, IReadOnlyList<string>? pttAvmPartialAllowed = null, bool holdFirstPrices = false, StockDispatchOrigin.LateAnswer? followUp = null, StockSendTier tier = StockSendTier.PriceOrIncrease)
     {
         foreach (var invalid in draft.InvalidOffers)
             await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
@@ -542,7 +543,7 @@ internal sealed partial class PriceStockService(
             await shadow.CompareRepeatRuleAsync(db, tenantId, connectionId, "FOLLOW_UP", draft.Lines, followUpSends, cancellationToken);
             if (!followUpSends)
             {
-                if (lowersStock) await StockDecreaseFirst.RaiseSameValuesAsync(db, tenantId, dedup, cancellationToken);
+                if (StockDecreaseFirst.IsDecrease(tier)) await StockDecreaseFirst.RaiseSameValuesAsync(db, tenantId, connectionId, dedup, draft.Lines, tier, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
                 return JobExecutionResult.Success();
             }
@@ -570,7 +571,7 @@ internal sealed partial class PriceStockService(
             await shadow.CompareRepeatRuleAsync(db, tenantId, connectionId, "EXISTING_KEY", draft.Lines, !keepsKey, cancellationToken);
             if (keepsKey)
             {
-                if (lowersStock) await StockDecreaseFirst.RaiseSameValuesAsync(db, tenantId, dedup, cancellationToken);
+                if (StockDecreaseFirst.IsDecrease(tier)) await StockDecreaseFirst.RaiseSameValuesAsync(db, tenantId, connectionId, dedup, draft.Lines, tier, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
                 return JobExecutionResult.Success();
             }
@@ -580,7 +581,7 @@ internal sealed partial class PriceStockService(
         var jobPayload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null, variantId, Automatic: true, Trigger: trigger,
             ResendVariantIds: resendVariantIds, ResendRideAlong: resendVariantIds is not null, PttAvmPartial: draft.PttAvmPartial, PttAvmPartialAllowed: pttAvmPartialAllowed, HoldFirstPrices: holdFirstPrices));
         var writeDelay = await ExternalWriteDelaySecondsAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Stock, cancellationToken);
-        Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, jobPayload, dedup, correlationId, now.AddSeconds(writeDelay)) { Id = id, Priority = JobPriorityPolicy.ForStockSend(lowersStock), MaxAttempts = 10, CreatedAt = now });
+        Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, jobPayload, dedup, correlationId, now.AddSeconds(writeDelay)) { Id = id, Priority = JobPriorityPolicy.ForStockSend(tier), MaxAttempts = 10, CreatedAt = now });
         await db.SaveChangesAsync(cancellationToken);
         return JobExecutionResult.Success();
     }

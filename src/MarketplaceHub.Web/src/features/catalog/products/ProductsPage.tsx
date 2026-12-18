@@ -15,8 +15,9 @@ import { CountUp } from '../../../shared/components/CountUp'
 import { productStatusLabel } from '../../../shared/status-labels'
 import { RrAnchor, RrBadge, RrColumnPop, RrError, RrFilterCard, RrHeadCell, RrIcon, RrLoading, RrLogo, RrModal, RrPageSize, RrRing, RrThumb, titleTr, type RingTone } from '../../../shared/ui/rr-components'
 import { appendNotification, noticeRecord, notificationError, productNotificationSubject, type NotificationContext } from '../../../shared/notifications'
-import { productPlatformMarkTip, productPlatformMarkTone, productPlatformWaits } from '../product-platform-status'
-import { productPlatformBreakdownTip, productPlatformDisplayLabel, productPlatformDisplayState, withProductPlatformSaleState, withProductPlatformWork } from '../product-platform-status'
+import { productPlatformMarkTone, productPlatformWaits } from '../product-platform-status'
+import { platformMarkText } from '../platform-mark-text'
+import { productPlatformDisplayLabel, productPlatformDisplayState, withProductPlatformSaleState, withProductPlatformWork } from '../product-platform-status'
 import { readStickySort, rememberSort, storedPageSize } from '../../../shared/sticky-sort'
 import { nextProductCatalogSort, parseProductCatalogSort, productCatalogSortOptions, productCatalogSortValue, type ProductCatalogSort } from '../product-catalog-sorting'
 import { productSyncLabel, productSyncPercent } from '../product-sync-progress'
@@ -180,9 +181,9 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     // The sale state goes over the publication state (a stock of 0 is never a closure; see withProductPlatformSaleState).
     const { state, label } = withProductPlatformSaleState(item.platform, publicationState, publicationLabel, { matched: item.matchedVariantCount, variantCount: item.variantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, reasons: item.reasons })
     // The tooltip breaks the group's variants down by state (owner, 14 Nov 2026); the dot keeps the state's colour.
-    const tip = productPlatformBreakdownTip(item.platform, { variantCount: item.variantCount, matched: item.matchedVariantCount, missing: item.missing, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, rejected: item.rejected, pending: item.pending, resubmitted: item.resubmitted, updating: item.updating, review: item.review }, item.rejectionReason)
+    const breakdown = { variantCount: item.variantCount, matched: item.matchedVariantCount, missing: item.missing, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, rejected: item.rejected, pending: item.pending, resubmitted: item.resubmitted, updating: item.updating, review: item.review }
     const tone = productPlatformMarkTone(state, productPlatformWaits(item.statuses, item.pending), item.matchedVariantCount, item.variantCount)
-    return { platformCode: item.platformCode, label, tip, tone, counts: { matched: item.matchedVariantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero } }
+    return { platformCode: item.platformCode, label, breakdown, reason: item.rejectionReason, tone, counts: { matched: item.matchedVariantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero } }
   })
   const totalStock = group.products.reduce((sum, item) => sum + item.totalStock, 0)
   const statuses = new Set(group.products.map(item => item.status))
@@ -199,7 +200,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     const name = platformDisplayNames[code]
     const label = card?.label ?? `${name}: Ürün Eşleşmesi Bulunamadı`
     const asked = openSaleRequest(platformStatuses, code)
-    const tip = [productPlatformMarkTip(label, card?.tip), asked && saleRequestLine(name, asked)].filter(Boolean).join('\n')
+    const tip = [platformMarkText(name, label, card?.breakdown ?? null, card?.reason, card?.tone), asked && saleRequestLine(name, asked)].filter(Boolean).join('\n')
     const sale = takesSaleStatus(code) && !elevatedDenied ? saleChoices(name, card?.counts ?? { matched: 0, onSale: 0, offSale: 0 }, group.products.some(item => item.status === 'ACTIVE')) : undefined
     return { code, name, state: card?.tone ?? 'none', tip, sale }
   })

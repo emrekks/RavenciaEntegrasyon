@@ -6,9 +6,11 @@ using MarketplaceHub.Domain;
 namespace MarketplaceHub.Application;
 
 // AvailableBefore and AvailableAfter: the variant's available stock on either side of the movement (StockMovementWriter).
-public sealed record StockProjectionChange(Guid VariantId, long ProjectionVersion, string SourceEventId, decimal AvailableBefore = 0m, decimal AvailableAfter = 0m);
-// LowersStock: the send carries less than the marketplace may hold, so it goes ahead (JobPriorityPolicy.ForStockSend).
-public sealed record StockProjectionTarget(Guid ConnectionId, Guid VariantId, string SourceEventId, string DedupKey, bool LowersStock = false);
+// Sale: an order read made the movement (OrderIngestionService); a decrease of a sale goes ahead of every other one.
+public sealed record StockProjectionChange(Guid VariantId, long ProjectionVersion, string SourceEventId, decimal AvailableBefore = 0m, decimal AvailableAfter = 0m, bool Sale = false);
+// Tier: the send's place in its store's queue (JobPriorityPolicy.ForStockSend); a send that carries less than the marketplace
+// may hold goes ahead of price edits and increases, a sale's ahead of any other decrease.
+public sealed record StockProjectionTarget(Guid ConnectionId, Guid VariantId, string SourceEventId, string DedupKey, StockSendTier Tier = StockSendTier.PriceOrIncrease);
 
 public enum StockProjectionDispatchDecision { Skip, HoldForPricePolicy, Dispatch }
 
@@ -20,14 +22,20 @@ public static class StockProjectionOutboxPolicy
     // A stock change reaches every connection that sells the variant (an ACTIVE offer), not only the
     // connection whose order caused it; a manual adjustment or a return restock has no connection of
     // its own. The dispatch sends the current projection, so the latest version per variant is enough. Movements of one
-    // variant in one save count together: a unit given back and a unit sold lower nothing.
+    // variant in one save count together: a unit given back and a unit sold lower nothing; what they lower is a sale's when
+    // any of them came from an order.
     public static IReadOnlyList<StockProjectionTarget> FanOut(IEnumerable<StockProjectionChange> changes, IEnumerable<(Guid ConnectionId, Guid VariantId)> activeOffers)
     {
         ArgumentNullException.ThrowIfNull(changes);
         ArgumentNullException.ThrowIfNull(activeOffers);
         var latest = changes
             .GroupBy(change => change.VariantId)
-            .ToDictionary(group => group.Key, group => (Last: group.MaxBy(change => change.ProjectionVersion)!, group.MinBy(change => change.ProjectionVersion)!.AvailableBefore));
+            .ToDictionary(group => group.Key, group =>
+            {
+                var last = group.MaxBy(change => change.ProjectionVersion)!;
+                var lowers = last.AvailableAfter < group.MinBy(change => change.ProjectionVersion)!.AvailableBefore;
+                return (Last: last, Tier: !lowers ? StockSendTier.PriceOrIncrease : group.Any(change => change.Sale) ? StockSendTier.Sale : StockSendTier.Decrease);
+            });
         return activeOffers
             .Distinct()
             .Where(offer => latest.ContainsKey(offer.VariantId))
@@ -35,9 +43,8 @@ public static class StockProjectionOutboxPolicy
             .ThenBy(offer => offer.VariantId)
             .Select(offer =>
             {
-                var (change, before) = latest[offer.VariantId];
-                return new StockProjectionTarget(offer.ConnectionId, offer.VariantId, change.SourceEventId, DedupKey(offer.ConnectionId, offer.VariantId, change.ProjectionVersion),
-                    LowersStock: change.AvailableAfter < before);
+                var (change, tier) = latest[offer.VariantId];
+                return new StockProjectionTarget(offer.ConnectionId, offer.VariantId, change.SourceEventId, DedupKey(offer.ConnectionId, offer.VariantId, change.ProjectionVersion), tier);
             })
             .ToList();
     }

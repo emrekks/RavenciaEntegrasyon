@@ -29,7 +29,7 @@ export function marketplaceResetTotal(chosen: string[], counts: Record<string, n
 export function progressText(progress: BulkResetProgress | undefined) {
   if (!progress) return null
   if (progress.state === 'waiting') return 'Sırada bekliyor'
-  if (progress.state === 'running') return `${progress.label ?? 'Sıfırlama başlatıldı'}${progress.percent !== null ? ` · %${progress.percent}` : ''}`
+  if (progress.state === 'running') return `${progress.label ?? 'Sıfırlama başlatıldı'}${progress.percent !== null ? ` (%${progress.percent})` : ''}`
   if (progress.state === 'done') return 'Tamamlandı'
   return progress.message
 }

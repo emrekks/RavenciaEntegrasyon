@@ -129,7 +129,7 @@ export function progressText(run: Pick<ComparisonRun, 'status' | 'pagesRead' | '
   if (run.status === 'PENDING') return 'Sırada bekliyor'
   // The marketplace's own total counts its items (Trendyol: contents, each with several variants), not the listings read:
   // it is not shown beside them.
-  return `${count(run.pagesRead)} sayfa · ${count(run.listingsRead)} ilan`
+  return `${count(run.pagesRead)} sayfa, ${count(run.listingsRead)} ilan`
 }
 
 export function isOpen(run: Pick<ComparisonRun, 'status'>): boolean {

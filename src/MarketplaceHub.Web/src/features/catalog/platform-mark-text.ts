@@ -1,0 +1,52 @@
+import type { ProductPlatformBreakdownCounts } from './product-platform-status'
+
+// The text of a marketplace logo's hover card in the products list (owner, 17 Dec 2026: it repeated itself; no " · " between parts). Every fact stands once:
+//   **Hepsiburada** {{part|Kısmen Yayında}}        the name (bold) and ONE overall state as a small coloured badge (RowTip draws the marks)
+//   18 varyant: 13 eşleşti, 5 onay bekliyor          the variants by state, only the parts that hold any
+//   Satış Durumu: 13 bilinmiyor                      only when it adds information (8 satışta, 5 kapalı)
+// Kept apart from the state words (product-platform-status.ts) and the logo (PlatformSaleMark.tsx) so each can change on its own.
+
+/** The overall state of a label ("Hepsiburada: Kısmen Yayında · Onay Bekliyor (13/18)"): without the name, the (n/m) and what the lines below say. */
+export function platformStateWord(platform: string, label: string, rejectionReason?: string | null) {
+  let word = label.startsWith(`${platform}: `) ? label.slice(platform.length + 2) : label.startsWith(`${platform} `) ? label.slice(platform.length + 1) : label
+  word = word.replace(/\s*\(\d+\/\d+(?: Varyant)?\)/g, '').replace(/^\d+\/\d+ Varyant Eşleşmesi Var · /, '')
+  const reason = rejectionReason?.trim()
+  if (reason) word = word.replace(` · ${reason}`, '')
+  // The closed count of a partly closed state stands in the sale line (a reason after it stays here: only this line has it).
+  word = word.replace(/ · \d+\/\d+ Varyant Satışa Kapalı$/, '')
+  // "Onay Bekliyor" is a count of the variants line, not part of the state.
+  const waiting = / · Onay Bekliyor$/.test(word)
+  return { state: word.replace(/ · Onay Bekliyor$/, '').replaceAll(' · ', ', '), waiting }
+}
+
+const pieces = (parts: Array<[number, string]>) => parts.filter(([count]) => count > 0).map(([count, text]) => `${count} ${text}`).join(', ')
+
+/** Line 2: how the variants stand on the marketplace. Matched ones include those on sale, closed or of unknown sale state (line 3 splits those). */
+export function platformVariantsLine(counts: ProductPlatformBreakdownCounts, rejectionReason?: string | null, waitingUncounted = false) {
+  const resubmitted = counts.resubmitted ?? 0; const review = counts.review ?? 0
+  const passive = Math.max(0, counts.variantCount - counts.matched - counts.missing - counts.rejected - counts.pending - resubmitted - review)
+  const reason = rejectionReason?.trim()
+  const parts = pieces([
+    [counts.matched, 'eşleşti'], [counts.updating ?? 0, 'güncelleniyor'], [counts.pending, 'onay bekliyor'], [resubmitted, 'yeniden onaya gönderildi'],
+    [counts.rejected, reason ? `reddedildi (${reason})` : 'reddedildi'], [review, 'incelemede'], [counts.missing, 'bulunamadı'], [passive, 'eşleşmedi']
+  ])
+  return `${counts.variantCount} varyant: ${parts}${waitingUncounted && counts.pending === 0 ? ', onay bekliyor' : ''}`
+}
+
+/** Line 3: the sale state of the matched variants, when some are not simply on sale (a stock of 0 is never a closure). */
+export function platformSaleLine(counts: ProductPlatformBreakdownCounts) {
+  if (counts.matched <= 0) return null
+  const onSale = counts.onSale + counts.offSaleStockZero
+  const closed = Math.max(0, counts.offSale - counts.offSaleStockZero)
+  const unknown = Math.max(0, counts.matched - counts.onSale - counts.offSale)
+  if (closed === 0 && unknown === 0) return null
+  return `Satış Durumu: ${pieces([[onSale, 'satışta'], [closed, 'kapalı'], [unknown, 'bilinmiyor']])}`
+}
+
+/** `tone`: the mark's colour (on, part, busy, err, off, none), which colours the state badge. */
+export function platformMarkText(platform: string, label: string, counts: ProductPlatformBreakdownCounts | null, rejectionReason?: string | null, tone = 'none') {
+  const { state, waiting } = platformStateWord(platform, label, rejectionReason)
+  const head = `**${platform}** {{${tone}|${state}}}`
+  if (!counts || counts.variantCount <= 0) return head
+  return [head, platformVariantsLine(counts, rejectionReason, waiting), platformSaleLine(counts)].filter(Boolean).join('\n')
+}

@@ -219,8 +219,9 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         var dispatch = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.StockProjectionDispatch));
         Assert.Equal(StockProjectionOutboxPolicy.SupersededDedupKey(seed.Run.Connection.Id, seed.VariantId, j1), dispatch.JobDedupKey);
         Assert.Equal(StockProjectionOutboxPolicy.SupersededSourceEvent(j1), JsonDocument.Parse(dispatch.PayloadJson).RootElement.GetProperty("sourceEventId").GetString());
-        // The marketplace may hold 5 while the panel has 4: a decrease, ahead of the queue (owner, 16 Dec 2026).
-        Assert.Equal(JobPriorityPolicy.Realtime, dispatch.Priority);
+        // The marketplace may hold 5 while the panel has 4: a decrease, ahead of the price edits (owner, 16 Dec 2026); no order
+        // took the unit, so not ahead of a sale (17 Dec 2026).
+        Assert.Equal(JobPriorityPolicy.Writes, dispatch.Priority);
 
         // The same answer read again (a retried poll) queues nothing more.
         await RunOnceAsync(seed, marketplace, j1, "j1-poll-again");
@@ -232,6 +233,59 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal((2L, 4m), (settled.LastStockProjectionVersion, settled.LastSentQuantity));
         // The follow-up's own answer was current: no further dispatch.
         Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.StockProjectionDispatch));
+    }
+
+    // The same two answers in reverse order, the unit taken by an order: the correction lowers what a sale lowered, so it goes
+    // ahead of every other decrease (17 Dec 2026). An order taken before the stale send was queued was in its values already
+    // and is no cause of the correction.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL", true)]
+    [InlineData("PAZARAMA", true)]
+    [InlineData("PAZARAMA", false)]
+    public async Task ALateAnswersCorrectionOfASale_TakesTheSalesPlace(string platform, bool soldAfterTheStaleSend)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync(platform);
+        var marketplace = new Marketplace(platform);
+        var j1 = await QueueManualSendAsync(seed);
+        Assert.Equal(JobCompletionKind.Retry, (await RunOnceAsync(seed, marketplace, j1, "j1-submit")).Kind);
+        await SetStockAsync(seed, 4m, 2);
+        await RecordOrderTookAUnitAsync(seed, soldAfterTheStaleSend ? Start.AddSeconds(1) : Start.AddMinutes(-1));
+        var j2 = await QueueManualSendAsync(seed);
+        Assert.Equal(JobCompletionKind.Retry, (await RunOnceAsync(seed, marketplace, j2, "j2-submit")).Kind);
+        marketplace.Release(2);
+        Assert.True((await RunOnceAsync(seed, marketplace, j2, "j2-poll")).Succeeded);
+        marketplace.Release(1);
+        Assert.True((await RunOnceAsync(seed, marketplace, j1, "j1-poll")).Succeeded);
+
+        var dispatch = Assert.Single(await FollowUpsAsync(seed));
+        Assert.Equal(soldAfterTheStaleSend ? JobPriorityPolicy.Realtime : JobPriorityPolicy.Writes, dispatch.Priority);
+        var sent = await RunFollowUpAsync(seed, marketplace, dispatch);
+        Assert.Equal(4m, sent.Quantity);
+    }
+
+    // The stock row an order read writes when it takes a unit (OrderIngestionService.OrderLineSource), recorded at the time given.
+    private async Task RecordOrderTookAUnitAsync(Seed seed, DateTimeOffset at)
+    {
+        await using var db = fixture.CreateContext();
+        var item = await db.InventoryItems.AsNoTracking().SingleAsync(x => x.VariantId == seed.VariantId && x.LocationCode == "MAIN");
+        var key = $"order-stock-received:{item.Id:N}:{Guid.NewGuid():N}";
+        db.StockLedgerEntries.Add(new StockLedgerEntry
+        {
+            Id = seed.Run.NewId(),
+            TenantId = seed.Run.Tenant.Id,
+            InventoryItemId = item.Id,
+            MovementType = ProductActivityTypes.OrderReceived,
+            QuantityDelta = -1m,
+            SourceType = "ORDER_LINE",
+            SourceId = "line-1",
+            SourceEventId = key,
+            IdempotencyKey = key,
+            OccurredAt = at,
+            RecordedAt = at,
+            CorrelationId = "order:test"
+        });
+        await db.SaveChangesAsync();
     }
 
     // The follow-up of a late answer goes ahead of the queue only when it lowers what the marketplace may hold: more stock
@@ -262,7 +316,7 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.True((await RunOnceAsync(seed, marketplace, j1, "j1-poll")).Succeeded);
 
         var dispatch = Assert.Single(await FollowUpsAsync(seed));
-        Assert.Equal(JobPriorityPolicy.Writes, dispatch.Priority);
+        Assert.Equal(JobPriorityPolicy.Interactive, dispatch.Priority);
         var sent = await RunFollowUpAsync(seed, marketplace, dispatch);
         Assert.Equal(change == "more-stock" ? (6m, 120m) : (5m, 110m), (sent.Quantity, sent.SalePrice));
     }
@@ -289,11 +343,11 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         var before = (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Select(x => x.Id).ToHashSet();
         await RunDispatchAsync(seed, marketplace, "another-change");
         var waiting = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => !before.Contains(x.Id));
-        Assert.Equal((4m, JobPriorityPolicy.Writes), (Assert.Single(Lines(waiting)).Quantity, waiting.Priority));
+        Assert.Equal((4m, JobPriorityPolicy.Interactive), (Assert.Single(Lines(waiting)).Quantity, waiting.Priority));
 
         Assert.True((await RunOnceAsync(seed, marketplace, followUp.Id, "follow-up-dispatch")).Succeeded);
         var absorbed = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => !before.Contains(x.Id));
-        Assert.Equal((waiting.Id, JobStatus.Pending, JobPriorityPolicy.Realtime), (absorbed.Id, absorbed.Status, absorbed.Priority));
+        Assert.Equal((waiting.Id, JobStatus.Pending, JobPriorityPolicy.Writes), (absorbed.Id, absorbed.Status, absorbed.Priority));
     }
 
     // Trendyol confirmed 4 (projection 1); a cancellation makes it 5 and that send waits for its answer; an order makes it 4

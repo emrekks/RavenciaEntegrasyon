@@ -55,12 +55,11 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         var fairLeasedAt = fairness?.LastLeasedAt.ToArray() ?? [];
         var agedBefore = fairness is null ? DateTimeOffset.MinValue : now - fairness.Aging;
         var candidateLimit = fair ? FairCandidateLimit : CandidateLimit;
-        // Bulkheads (JobBulkhead): at most N running jobs of a class, or of the leasing lane, per marketplace. The count is read
-        // under READ COMMITTED, so two slots leasing at the same instant may both see N - 1 and run N + 1 for a moment. Left so
-        // (24 Nov 2026): a class's jobs of one connection share a lock group (the busy check and the processor's advisory lock
-        // keep them apart), live has one connection per tenant and marketplace (no overlapping class job in 7 days), and the
-        // marketplace's request rate is kept by its quota limiter, not by this cap. Serialising the lease (an advisory lock
-        // and a recount) would cost every lease a round trip for a case that cannot happen today.
+        // Bulkheads (JobBulkhead): at most N running jobs of a class, or of the leasing lane, per marketplace. The count is read under READ COMMITTED, so two
+        // slots leasing at the same instant may both see N - 1 and run N + 1 for a moment. Left so (24 Nov 2026): a class's jobs of one connection share a lock
+        // group (the busy check and the processor's advisory lock keep them apart), live has one connection per tenant and marketplace (no overlapping class job
+        // in 7 days), and the marketplace's request rate is kept by its quota limiter, not by this cap. Serialising the lease (an advisory lock and a recount)
+        // would cost every lease a round trip for a case that cannot happen today.
         var bulk = bulkhead is { IsEmpty: false } ? bulkhead : null;
         var bulkJobTypes = bulk?.JobTypes.ToArray() ?? [];
         var bulkClasses = bulk?.Classes.ToArray() ?? [];
@@ -72,16 +71,14 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         var bulkOn = bulk is not null;
         var heldAbovePriority = Math.Max(JobPriorityPolicy.BulkUserAction, hold.HeldAbovePriority);
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
-        // A job whose connection already runs a job of the same execution-lock group, or whose connection and
-        // group wait out a quota backoff, is skipped here instead of being leased and then deferred, so the slot
-        // takes the next job at once. Two slots leasing at the same instant can still collide; the processor's
-        // advisory lock remains the final guard. A job's stored LockGroup wins over its type's group, so the
-        // lease checks the same group the lock takes.
-        // Each tenant with runnable jobs contributes only its first CandidateLimit runnable rows in (Priority,
-        // AvailableAt) order (a top-N sort per tenant instead of sorting every eligible row), and the tenant
-        // fairness order is applied to those: one tenant's hundreds of older jobs can no longer fill the whole
-        // candidate list and keep the other tenants out of it. The status, availability and attempt conditions
-        // are repeated on the locked row so a row another slot leased meanwhile is re-checked after its lock is taken.
+        // A job whose connection already runs a job of the same execution-lock group, or whose connection and group wait out a quota
+        // backoff, is skipped here instead of being leased and then deferred, so the slot takes the next job at once. Two slots leasing
+        // at the same instant can still collide; the processor's advisory lock remains the final guard. A job's stored LockGroup wins
+        // over its type's group, so the lease checks the same group the lock takes. Each tenant with runnable jobs contributes only its
+        // first CandidateLimit runnable rows in (lease rank, AvailableAt) order (a top-N sort per tenant instead of sorting every
+        // eligible row), and the tenant fairness order is applied to those: one tenant's hundreds of older jobs can no longer fill the
+        // whole candidate list and keep the other tenants out of it. The status, availability and attempt conditions are repeated on
+        // the locked row so a row another slot leased meanwhile is re-checked after its lock is taken.
         var job = await db.IntegrationJobs.FromSqlInterpolated($"""
             WITH busy AS (
                 SELECT DISTINCT running."ConnectionId", coalesce(running."LockGroup", running_group.lock_group) AS lock_group
@@ -153,20 +150,25 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                 SELECT tenant_pick.*
                 FROM queued_tenants
                 CROSS JOIN LATERAL (
-                SELECT owner_pick."Id", owner_pick."TenantId", owner_pick."ConnectionId", owner_pick."Priority", owner_pick."AvailableAt", owner_pick."CreatedAt"
+                SELECT owner_pick."Id", owner_pick."TenantId", owner_pick."ConnectionId", owner_pick."Priority", owner_pick."AvailableAt", owner_pick."CreatedAt", owner_pick.rank_priority
                 FROM (
-                SELECT candidate."Id", candidate."TenantId", candidate."ConnectionId", candidate."Priority", candidate."AvailableAt", candidate."CreatedAt",
-                       -- With connection fairness only the first job of each lock group is a candidate: two slots woken
-                       -- together would otherwise take the same connection's next job of a group the first slot is
-                       -- leasing (SKIP LOCKED), and that lease is deferred by the lock. Jobs without a group stand alone.
+                SELECT candidate."Id", candidate."TenantId", candidate."ConnectionId", candidate."Priority", candidate."AvailableAt", candidate."CreatedAt", -- a product's content waits (3) only
+                       CASE WHEN candidate."JobType" = ANY({JobPriorityPolicy.ProductContentJobTypes.ToArray()}::text[]) AND coalesce(min(CASE WHEN candidate."JobType" = ANY({JobPriorityPolicy.AgingStockSendJobTypes.ToArray()}::text[])
+                           THEN candidate_rank.rank_priority END) OVER (PARTITION BY candidate."ConnectionId"), {JobPriorityPolicy.Default}) > {JobPriorityPolicy.Interactive} -- behind its own store's price sends
+                           THEN least(candidate_rank.rank_priority, {JobPriorityPolicy.Interactive}) ELSE candidate_rank.rank_priority END AS rank_priority,
+                       -- With connection fairness only the first job of each lock group is a candidate: two slots woken together would otherwise take the
+                       -- same connection's next job of a group the first slot is leasing (SKIP LOCKED), and that lease is deferred by the lock. Jobs without a group stand alone.
                        row_number() OVER (
                            PARTITION BY coalesce(candidate."LockGroup", candidate_group.lock_group, candidate."Id"::text)
-                           ORDER BY candidate."Priority" ASC, candidate."AvailableAt" ASC, candidate."CreatedAt" ASC) AS group_rank
+                           ORDER BY candidate_rank.rank_priority ASC, candidate."AvailableAt" ASC, candidate."CreatedAt" ASC) AS group_rank
                 FROM integration.jobs candidate
                 LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS candidate_group(job_type, lock_group)
                   ON candidate_group.job_type = candidate."JobType"
                 LEFT JOIN integration.platform_connections candidate_connection
                   ON {bulkOn} AND candidate_connection."Id" = candidate."ConnectionId"
+                CROSS JOIN LATERAL (SELECT CASE WHEN candidate."Priority" = {JobPriorityPolicy.ForStockSend(StockSendTier.PriceOrIncrease)} -- the lease rank (JobPriorityPolicy.LeaseRank)
+                    AND candidate."JobType" = ANY({JobPriorityPolicy.AgingStockSendJobTypes.ToArray()}::text[]) AND greatest(candidate."AvailableAt", candidate."CreatedAt") <= {now - JobPriorityPolicy.PriceSendAging}
+                    THEN {JobPriorityPolicy.ForStockSend(StockSendTier.Decrease)} ELSE candidate."Priority" END AS rank_priority) AS candidate_rank
                 WHERE candidate."TenantId" = queued_tenants."TenantId"
                   AND (NOT {fair} OR candidate."ConnectionId" IS NOT DISTINCT FROM queued_tenants."ConnectionId")
                   -- Bulkheads, per tenant and marketplace (a marketplace's quota is the seller account's, so one tenant
@@ -220,8 +222,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                       WHERE backoff."ConnectionId" = candidate."ConnectionId"
                         AND backoff."LockGroup" = coalesce(candidate."LockGroup", candidate_group.lock_group)
                         AND backoff."Until" > {now})
-                  -- Queue phase 2, per-store cap: a capped job waits while its connection already runs the cap's number of
-                  -- capped jobs.
+                  -- Queue phase 2, per-store cap: a capped job waits while its connection already runs the cap's number of capped jobs.
                   AND NOT ({capOn}
                       AND candidate."ConnectionId" IS NOT NULL
                       AND EXISTS (
@@ -236,9 +237,8 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                       AND candidate."ConnectionId" IS NOT NULL
                       AND (candidate."ConnectionId", coalesce(candidate."LockGroup", candidate_group.lock_group, ''))
                           IN (SELECT deferring_pairs."ConnectionId", deferring_pairs.lock_group FROM deferring_pairs))
-                  -- Quota-aware leasing: a job whose marketplace quota is full right now waits in the queue, not in a slot.
-                  -- Background work only (never a user action, a new-order read, a webhook or a write), and never longer
-                  -- than the hold allows since the job became runnable.
+                  -- Quota-aware leasing: a job whose marketplace quota is full right now waits in the queue, not in a slot. Background work only
+                  -- (never a user action, a new-order read, a webhook or a write), and never longer than the hold allows since the job became runnable.
                   AND NOT (candidate."Priority" > {heldAbovePriority}
                       AND greatest(candidate."AvailableAt", candidate."CreatedAt") > {holdRunnableAfter}
                       AND EXISTS (
@@ -273,10 +273,10 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                           OR (panel_reset."CreatedAt", panel_reset."Id") < (candidate."CreatedAt", candidate."Id")))
                 ) owner_pick
                 WHERE NOT {fair} OR owner_pick.group_rank = 1
-                ORDER BY owner_pick."Priority" ASC, owner_pick."AvailableAt" ASC, owner_pick."CreatedAt" ASC
+                ORDER BY owner_pick.rank_priority ASC, owner_pick."AvailableAt" ASC, owner_pick."CreatedAt" ASC
                 LIMIT {candidateLimit}) tenant_pick),
-            -- Connection fairness orders jobs of a connection only: user actions and jobs without a connection keep the
-            -- earlier order (priority, tenant load, age).
+            -- Connection fairness orders jobs of a connection only: user actions and jobs without a connection keep the earlier order (lease rank,
+            -- tenant load, age).
             fair_picks AS (
                 SELECT picks.*,
                        {fair} AND picks."Priority" > {JobPriorityPolicy.BulkUserAction} AND picks."ConnectionId" IS NOT NULL AS fair_job,
@@ -303,7 +303,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             WHERE job."Status" IN ('PENDING', 'RETRY_SCHEDULED')
               AND job."AttemptCount" < job."MaxAttempts"
               AND job."AvailableAt" <= {now}
-            ORDER BY picks."Priority" ASC,
+            ORDER BY picks.rank_priority ASC,
               -- No starvation: a job runnable for the fairness aging time goes ahead, oldest first.
               picks.aged DESC,
               CASE WHEN picks.aged THEN greatest(picks."AvailableAt", picks."CreatedAt") END ASC,

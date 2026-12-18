@@ -224,7 +224,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </span>
 <span class="reports-kpi-note">
 <span class="reports-kpi-part">Toplam ₺827.194</span>
-<i class="reports-kpi-sep"> · </i>
+<i class="reports-kpi-sep">, </i>
 <span class="reports-kpi-part">İade ₺61.274</span>
 </span>
 <span class="reports-sr">Satıcı indirimi düşülmüş satış tutarından iadeler düşülünce kalan; iptaller sayılmaz. Kâr Hesabı'ndaki Satış Tutarı − İade Edilen Tutar. Alttaki toplam, iadeler düşülmeden önceki satış tutarıdır. Önceki dönem: ₺784.890,00</span>
@@ -362,7 +362,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </span>
 <span class="reports-kpi-note">
 <span class="reports-kpi-part">31 iptal</span>
-<i class="reports-kpi-sep"> · </i>
+<i class="reports-kpi-sep">, </i>
 <span class="reports-kpi-part">sepet ₺1.063</span>
 </span>
 <span class="reports-sr">Dönemde gelen sipariş sayısı; iptal edilenler sayılmaz, tutarı okunmayan ve TL dışındaki siparişler sayılır. Ana sayfadaki Toplam Sipariş yalnız tutarı olanları sayar; sepet de tutarı olan siparişlere bölünür. Önceki dönem: 786</span>
@@ -404,7 +404,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </span>
 <span class="reports-kpi-note">
 <span class="reports-kpi-part">Net 973</span>
-<i class="reports-kpi-sep"> · </i>
+<i class="reports-kpi-sep">, </i>
 <span class="reports-kpi-part">40 iade</span>
 </span>
 <span class="reports-sr">Dönemde satılan ürün adedi; iptaller sayılmaz, iadeler düşülmez. Net adet, iadeler düşülünce müşteride kalandır. Önceki dönem: 1.023</span>
@@ -687,7 +687,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <span role="tooltip" class="reports-hover-tip">
 <b>Pazaryeri Masrafları</b>
 <span>Pazaryerlerinin komisyonu ve hizmet bedelleri. Oranı bilinmeyen satışlardan komisyon düşülmedi.</span>
-<span>Komisyon ₺160.843,00 · Hizmet Bedeli ₺17.355,34</span>
+<span>Komisyon ₺160.843,00, Hizmet Bedeli ₺17.355,34</span>
 </span>
 </li>
 <li class="reports-tip-host is-minus">
@@ -1254,12 +1254,12 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </li>
 </ul>
 </section>
-<section class="reports-card reports-hero-card is-ads is-shown" aria-label="Reklam · Trendyol">
+<section class="reports-card reports-hero-card is-ads is-shown" aria-label="Reklam (Trendyol)">
 <div class="reports-hero-top reports-tip-host">
 <div class="reports-hero-head">
 <h2 class="reports-hero-title">
 <i aria-hidden="true">
-</i>Reklam · Trendyol</h2>
+</i>Reklam (Trendyol)</h2>
 <span class="reports-hero-badge">payı %1,1</span>
 </div>
 <div class="reports-hero">
@@ -2002,7 +2002,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 <span>Tüm Hafta</span>
 <strong>808</strong>
 </button>
-<button type="button" aria-pressed="false" title="Pazartesi · 125 sipariş">
+<button type="button" aria-pressed="false" title="Pazartesi, 125 sipariş">
 <span>Pazartesi</span>
 <strong>125</strong>
 <i aria-hidden="true">
@@ -2010,7 +2010,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </b>
 </i>
 </button>
-<button type="button" aria-pressed="false" class="is-busiest" title="Salı · 126 sipariş">
+<button type="button" aria-pressed="false" class="is-busiest" title="Salı, 126 sipariş">
 <span>Salı</span>
 <strong>126</strong>
 <i aria-hidden="true">
@@ -2018,7 +2018,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </b>
 </i>
 </button>
-<button type="button" aria-pressed="false" title="Çarşamba · 92 sipariş">
+<button type="button" aria-pressed="false" title="Çarşamba, 92 sipariş">
 <span>Çarşamba</span>
 <strong>92</strong>
 <i aria-hidden="true">
@@ -2026,7 +2026,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </b>
 </i>
 </button>
-<button type="button" aria-pressed="false" title="Perşembe · 103 sipariş">
+<button type="button" aria-pressed="false" title="Perşembe, 103 sipariş">
 <span>Perşembe</span>
 <strong>103</strong>
 <i aria-hidden="true">
@@ -2034,7 +2034,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </b>
 </i>
 </button>
-<button type="button" aria-pressed="false" title="Cuma · 118 sipariş">
+<button type="button" aria-pressed="false" title="Cuma, 118 sipariş">
 <span>Cuma</span>
 <strong>118</strong>
 <i aria-hidden="true">
@@ -2042,7 +2042,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </b>
 </i>
 </button>
-<button type="button" aria-pressed="false" title="Cumartesi · 122 sipariş">
+<button type="button" aria-pressed="false" title="Cumartesi, 122 sipariş">
 <span>Cumartesi</span>
 <strong>122</strong>
 <i aria-hidden="true">
@@ -2050,7 +2050,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </b>
 </i>
 </button>
-<button type="button" aria-pressed="false" title="Pazar · 122 sipariş">
+<button type="button" aria-pressed="false" title="Pazar, 122 sipariş">
 <span>Pazar</span>
 <strong>122</strong>
 <i aria-hidden="true">
@@ -2060,9 +2060,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </button>
 </div>
 <p class="reports-time-summary">
-<span>Tüm platformlar · tüm hafta</span>
+<span>Tüm platformlar, tüm hafta</span>
 <b>808 sipariş</b>
-<em>En yoğun saat 22:00–23:00 · 51 sipariş</em>
+<em>En yoğun saat 22:00–23:00, 51 sipariş</em>
 </p>
 <div class="reports-columns">
 <div class="reports-columns-axis" aria-hidden="true">
@@ -2075,7 +2075,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </i>
 <i class="reports-columns-grid" style="bottom: calc(24px + 0.5 * (100% - 24px));" aria-hidden="true">
 </i>
-<ol role="img" aria-label="Tüm platformlar · tüm hafta: saatlere göre siparişler">
+<ol role="img" aria-label="Tüm platformlar, tüm hafta: saatlere göre siparişler">
 <li class="">
 <span class="reports-column" style="height: 11%; transition-delay: 0ms;">
 </span>
@@ -2398,7 +2398,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=geo as before 
 </circle>
 <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20">
 </path>
-</svg>Dünya · İhracat</button>
+</svg>Dünya İhracat</button>
 </div>
 <div class="reports-map-switches">
 <div class="reports-map-seg-group">
@@ -2458,7 +2458,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=geo as before 
 <div>
 <dt>Lider İl</dt>
 <dd>İstanbul</dd>
-<small>₺9.000 · %50,0</small>
+<small>₺9.000, %50,0</small>
 </div>
 <div>
 <dt>İlk 3 Payı</dt>
@@ -2692,7 +2692,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=geo as before 
 <strong>₺9.000</strong>
 <span class="reports-map-bar" aria-hidden="true" style="width: 100%;">
 </span>
-<small>10 sipariş · <em class="is-up">Yeni</em>
+<small>10 sipariş, <em class="is-up">Yeni</em>
 </small>
 </button>
 </li>
@@ -2703,7 +2703,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=geo as before 
 <strong>₺9.000</strong>
 <span class="reports-map-bar" aria-hidden="true" style="width: 100%;">
 </span>
-<small>10 sipariş · <em class="is-up">Yeni</em>
+<small>10 sipariş, <em class="is-up">Yeni</em>
 </small>
 </button>
 </li>
@@ -6217,7 +6217,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 <strong>₺368.120,40</strong>
 <span class="reports-payout-region-next">
 <span>Sıradaki 12 Kas</span>
-<span class="reports-payout-next-dot"> · </span>
+<span class="reports-payout-next-dot">, </span>
 <span>₺187.233,90</span>
 </span>
 <em class="reports-payout-chip is-overdue">
@@ -6240,7 +6240,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 <button type="button" aria-pressed="false">
 <span>Türkiye, Körfez</span>
 <strong>₺301.220,40</strong>
-<small>Sıradaki 12 Kas · ₺187.233,90</small>
+<small>Sıradaki 12 Kas, ₺187.233,90</small>
 <em class="reports-payout-chip is-overdue">
 <span class="reports-payout-chip-long">Vadesi Geçmiş ₺12.000,00</span>
 <span class="reports-payout-chip-short">Gecikmiş ₺12.000</span>
@@ -6249,7 +6249,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 <button type="button" aria-pressed="false">
 <span>Avrupa</span>
 <strong>₺52.900,00</strong>
-<small>Sıradaki 28 Kas · ₺52.900,00</small>
+<small>Sıradaki 28 Kas, ₺52.900,00</small>
 <em class="reports-payout-chip is-overdue">
 <span class="reports-payout-chip-long">Vadesi Geçmiş ₺6.236,40</span>
 <span class="reports-payout-chip-short">Gecikmiş ₺6.236</span>
@@ -6258,7 +6258,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 <button type="button" aria-pressed="false">
 <span>Azerbaycan</span>
 <strong>₺14.000,00</strong>
-<small>Sıradaki 19 Kas · ₺14.000,00</small>
+<small>Sıradaki 19 Kas, ₺14.000,00</small>
 </button>
 </div>
 </li>
@@ -6279,7 +6279,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 <strong>₺32.111,50</strong>
 <span class="reports-payout-region-next">
 <span>Sıradaki 14 Kas</span>
-<span class="reports-payout-next-dot"> · </span>
+<span class="reports-payout-next-dot">, </span>
 <span>₺21.100,00</span>
 </span>
 </button>
@@ -6301,7 +6301,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 <strong>₺8.120,45</strong>
 <span class="reports-payout-region-next">
 <span>Sıradaki 13 Kas</span>
-<span class="reports-payout-next-dot"> · </span>
+<span class="reports-payout-next-dot">, </span>
 <span>₺8.120,45</span>
 </span>
 </button>
@@ -6323,7 +6323,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 <strong>₺4.515,00</strong>
 <span class="reports-payout-region-next">
 <span>Sıradaki 10 Kas</span>
-<span class="reports-payout-next-dot"> · </span>
+<span class="reports-payout-next-dot">, </span>
 <span>₺4.515,00</span>
 </span>
 </button>
@@ -6664,7 +6664,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 </div>
 </div>
 </section>
-<p class="reports-payout-coverage" role="note">Okunan mağazalar: Trendyol · Ravencia (07 Kas 12:00). Gelecek ödemeler tahminidir; kesin tutar ödeme günü pazaryeri panelinde görünür.</p>
+<p class="reports-payout-coverage" role="note">Okunan mağazalar: Trendyol: Ravencia (07 Kas 12:00). Gelecek ödemeler tahminidir; kesin tutar ödeme günü pazaryeri panelinde görünür.</p>
 </div>
 </div>"
 `;
@@ -7178,7 +7178,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <i class="reports-product-image" aria-hidden="true">Y</i>
 <span class="reports-mover-name">
 <strong title="Yün Kaban">Yün Kaban</strong>
-<small title="MZ029YD · Bej · L">MZ029YD · Bej · L</small>
+<small title="MZ029YD, Bej, L">MZ029YD, Bej, L</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 12.5%; transition-delay: 0ms;">
@@ -7195,7 +7195,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <i class="reports-product-image" aria-hidden="true">K</i>
 <span class="reports-mover-name">
 <strong title="Kadın Ceket">Kadın Ceket</strong>
-<small title="RYP001 · Siyah · S">RYP001 · Siyah · S</small>
+<small title="RYP001, Siyah, S">RYP001, Siyah, S</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 33.33333333333333%; transition-delay: 50ms;">
@@ -7212,7 +7212,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <i class="reports-product-image" aria-hidden="true">Ş</i>
 <span class="reports-mover-name">
 <strong title="Şişme Yelek">Şişme Yelek</strong>
-<small title="SLR009BYD · Lacivert · S">SLR009BYD · Lacivert · S</small>
+<small title="SLR009BYD, Lacivert, S">SLR009BYD, Lacivert, S</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 0%; transition-delay: 100ms;">
@@ -7229,7 +7229,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <i class="reports-product-image" aria-hidden="true">D</i>
 <span class="reports-mover-name">
 <strong title="Deri Mont">Deri Mont</strong>
-<small title="SG1461 · Kahverengi · M">SG1461 · Kahverengi · M</small>
+<small title="SG1461, Kahverengi, M">SG1461, Kahverengi, M</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 58.333333333333336%; transition-delay: 150ms;">
@@ -7246,7 +7246,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <i class="reports-product-image" aria-hidden="true">K</i>
 <span class="reports-mover-name">
 <strong title="Kapüşonlu Yağmurluk">Kapüşonlu Yağmurluk</strong>
-<small title="MZ025DY · Lacivert · M">MZ025DY · Lacivert · M</small>
+<small title="MZ025DY, Lacivert, M">MZ025DY, Lacivert, M</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 37.5%; transition-delay: 200ms;">
@@ -7263,7 +7263,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <i class="reports-product-image" aria-hidden="true">U</i>
 <span class="reports-mover-name">
 <strong title="Uzun Trençkot">Uzun Trençkot</strong>
-<small title="MZ031YRYD · Siyah · L">MZ031YRYD · Siyah · L</small>
+<small title="MZ031YRYD, Siyah, L">MZ031YRYD, Siyah, L</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 50%; transition-delay: 250ms;">
@@ -7303,7 +7303,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <i class="reports-product-image" aria-hidden="true">K</i>
 <span class="reports-mover-name">
 <strong title="Kaşe Palto">Kaşe Palto</strong>
-<small title="KM1833 · Haki · S">KM1833 · Haki · S</small>
+<small title="KM1833, Haki, S">KM1833, Haki, S</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 44%; transition-delay: 0ms;">
@@ -7320,7 +7320,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <i class="reports-product-image" aria-hidden="true">P</i>
 <span class="reports-mover-name">
 <strong title="Polar Sweat">Polar Sweat</strong>
-<small title="FK5404 · Haki · M">FK5404 · Haki · M</small>
+<small title="FK5404, Haki, M">FK5404, Haki, M</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 80%; transition-delay: 50ms;">
@@ -7337,7 +7337,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <i class="reports-product-image" aria-hidden="true">T</i>
 <span class="reports-mover-name">
 <strong title="Triko Hırka">Triko Hırka</strong>
-<small title="MZ043DDC · Mor · S">MZ043DDC · Mor · S</small>
+<small title="MZ043DDC, Mor, S">MZ043DDC, Mor, S</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 100%; transition-delay: 100ms;">
@@ -8298,7 +8298,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <i class="reports-product-image" aria-hidden="true">Y</i>
 <span class="reports-mover-name">
 <strong title="Yün Kaban">Yün Kaban</strong>
-<small title="MZ029YD · Bej · L">MZ029YD · Bej · L</small>
+<small title="MZ029YD, Bej, L">MZ029YD, Bej, L</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 12.5%; transition-delay: 0ms;">
@@ -8315,7 +8315,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <i class="reports-product-image" aria-hidden="true">K</i>
 <span class="reports-mover-name">
 <strong title="Kadın Ceket">Kadın Ceket</strong>
-<small title="RYP001 · Siyah · S">RYP001 · Siyah · S</small>
+<small title="RYP001, Siyah, S">RYP001, Siyah, S</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 33.33333333333333%; transition-delay: 50ms;">
@@ -8332,7 +8332,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <i class="reports-product-image" aria-hidden="true">Ş</i>
 <span class="reports-mover-name">
 <strong title="Şişme Yelek">Şişme Yelek</strong>
-<small title="SLR009BYD · Lacivert · S">SLR009BYD · Lacivert · S</small>
+<small title="SLR009BYD, Lacivert, S">SLR009BYD, Lacivert, S</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 0%; transition-delay: 100ms;">
@@ -8349,7 +8349,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <i class="reports-product-image" aria-hidden="true">D</i>
 <span class="reports-mover-name">
 <strong title="Deri Mont">Deri Mont</strong>
-<small title="SG1461 · Kahverengi · M">SG1461 · Kahverengi · M</small>
+<small title="SG1461, Kahverengi, M">SG1461, Kahverengi, M</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 58.333333333333336%; transition-delay: 150ms;">
@@ -8366,7 +8366,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <i class="reports-product-image" aria-hidden="true">K</i>
 <span class="reports-mover-name">
 <strong title="Kapüşonlu Yağmurluk">Kapüşonlu Yağmurluk</strong>
-<small title="MZ025DY · Lacivert · M">MZ025DY · Lacivert · M</small>
+<small title="MZ025DY, Lacivert, M">MZ025DY, Lacivert, M</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 37.5%; transition-delay: 200ms;">
@@ -8383,7 +8383,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <i class="reports-product-image" aria-hidden="true">U</i>
 <span class="reports-mover-name">
 <strong title="Uzun Trençkot">Uzun Trençkot</strong>
-<small title="MZ031YRYD · Siyah · L">MZ031YRYD · Siyah · L</small>
+<small title="MZ031YRYD, Siyah, L">MZ031YRYD, Siyah, L</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 50%; transition-delay: 250ms;">
@@ -8423,7 +8423,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <i class="reports-product-image" aria-hidden="true">K</i>
 <span class="reports-mover-name">
 <strong title="Kaşe Palto">Kaşe Palto</strong>
-<small title="KM1833 · Haki · S">KM1833 · Haki · S</small>
+<small title="KM1833, Haki, S">KM1833, Haki, S</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 44%; transition-delay: 0ms;">
@@ -8440,7 +8440,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <i class="reports-product-image" aria-hidden="true">P</i>
 <span class="reports-mover-name">
 <strong title="Polar Sweat">Polar Sweat</strong>
-<small title="FK5404 · Haki · M">FK5404 · Haki · M</small>
+<small title="FK5404, Haki, M">FK5404, Haki, M</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 80%; transition-delay: 50ms;">
@@ -8457,7 +8457,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <i class="reports-product-image" aria-hidden="true">T</i>
 <span class="reports-mover-name">
 <strong title="Triko Hırka">Triko Hırka</strong>
-<small title="MZ043DDC · Mor · S">MZ043DDC · Mor · S</small>
+<small title="MZ043DDC, Mor, S">MZ043DDC, Mor, S</small>
 </span>
 <span class="reports-mover-bars" aria-hidden="true">
 <i class="is-before" style="width: 100%; transition-delay: 100ms;">
@@ -11039,7 +11039,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <i class="reports-product-image" aria-hidden="true">B</i>
 <span class="reports-stock-item">
 <strong>Bluz Beyaz</strong>
-<small>M1 · Beyaz / M</small>
+<small>M1, Beyaz / M</small>
 </span>
 </span>
 </td>
