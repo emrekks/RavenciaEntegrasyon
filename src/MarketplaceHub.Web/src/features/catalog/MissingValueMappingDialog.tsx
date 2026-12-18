@@ -42,7 +42,10 @@ export function MissingValueMappingDialog({ connectionId, platformName, category
   const listFor = (fix: PublicationValueMappingFix) => lists[attributeIds.indexOf(fix.externalAttributeId)]
   // The picker's options of each field, made once per list.
   const read = lists.map(list => list.dataUpdatedAt).join(',')
-  const optionLists = useMemo(() => new Map(lists.map((list, index) => [attributeIds[index], list.data ? pickerOptions(list.data.items.filter(item => item.isActive).map(item => ({ externalId: item.externalId, name: item.name ?? item.externalId }))) : []] as const)),
+  const optionLists = useMemo(() => new Map(lists.map((list, index) => [
+    attributeIds[index],
+    list.data ? pickerOptions(list.data.items.filter(item => item.isActive).map(item => ({ externalId: item.externalId, name: item.name ?? item.externalId }))) : []
+  ] as const)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `read` says when a list's data changed
     [attributeIds, read])
 

@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../shared/api')>()
   const respond = async (path: string) => path.endsWith('/values?connectionId=ty')
-    ? { snapshotId: 's1', items: [{ externalId: 'v3', name: 'Yıkamalı', isActive: true }, { externalId: 'v1', name: 'Bağcıklı', isActive: true }, { externalId: 'v2', name: 'Cepli', isActive: true }, { externalId: 'v9', name: 'Kapalı', isActive: false }] }
+    ? { snapshotId: 's1', items: [
+      { externalId: 'v3', name: 'Yıkamalı', isActive: true }, { externalId: 'v1', name: 'Bağcıklı', isActive: true },
+      { externalId: 'v2', name: 'Cepli', isActive: true }, { externalId: 'v9', name: 'Kapalı', isActive: false }] }
     : null
   return { ...original, hubApi: vi.fn(respond) }
 })
