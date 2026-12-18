@@ -107,7 +107,7 @@ describe('ProductQuickEditModal variant selection', () => {
     await render()
     const columnBox = (size: string) => document.body.querySelector<HTMLInputElement>(`input[aria-label="${size} bedenindeki tüm varyantları seç"]`)!
     const cellBox = (sku: string) => document.body.querySelector<HTMLInputElement>(`input[aria-label="${sku} varyantını seç"]`)!
-    const corner = document.body.querySelector<HTMLInputElement>('input[aria-label="Tüm varyantları seç"]')!
+    const corner = document.body.querySelector<HTMLInputElement>('.rr-pc-chips:not(.rr-pc-chips-color) .rr-pc-chip-all input')!
     await click(columnBox('XL'))
     expect(note()).toContain('2 Seçili')
     expect(groupBox('Bej').indeterminate).toBe(true)
@@ -246,14 +246,51 @@ describe('ProductQuickEditModal variant selection', () => {
   it('two lines of pills under the picker: Tümü and one pill per colour above, one pill per size below', async () => {
     await render()
     const lines = Array.from(document.body.querySelectorAll('.rr-pc-pills .rr-pc-chips')).map(line => Array.from(line.querySelectorAll('.rr-pc-chip')).map(item => item.textContent))
-    expect(lines).toEqual([['Tümü', 'Bej', 'Siyah'], ['S', 'XL']])
-    expect(document.body.querySelectorAll('.rr-pc-chips .rr-pc-chip input[type="checkbox"]')).toHaveLength(5)
+    expect(lines).toEqual([['Tümü', 'Bej', 'Siyah'], ['Tümü', 'S', 'XL']])
+    expect(document.body.querySelectorAll('.rr-pc-chips .rr-pc-chip input[type="checkbox"]')).toHaveLength(6)
   })
 
   it('a model with one colour has one line of pills, Tümü among the sizes', async () => {
     await render([{ ...product, variants: product.variants.filter(item => item.options?.Renk === 'Bej') }])
     expect(document.body.querySelector('.rr-pc-chips-color')).toBeNull()
     expect(Array.from(document.body.querySelectorAll('.rr-pc-chips .rr-pc-chip')).map(item => item.textContent)).toEqual(['Tümü', 'S', 'XL'])
+  })
+
+  it('each line has its own Tümü: colours, sizes, both, with one colour, and clearing', async () => {
+    await render()
+    const all = (axis: 'color' | 'size') => document.body.querySelector<HTMLInputElement>(`.rr-pc-chips${axis === 'color' ? '.rr-pc-chips-color' : ':not(.rr-pc-chips-color)'} .rr-pc-chip-all input`)!
+    const rows = () => document.body.querySelectorAll('.rr-pc-row.rr-on').length
+    await click(all('color'))
+    expect(rows()).toBe(4); expect(stateOf(all('color'))).toBe('on'); expect(stateOf(all('size'))).toBe('off')
+    await click(all('color'))
+    expect(rows()).toBe(0)
+    await click(all('size'))
+    expect(rows()).toBe(4); expect(stateOf(all('size'))).toBe('on')
+    await click(all('color'))
+    expect(rows()).toBe(4); expect(stateOf(all('color'))).toBe('on')
+    await click(all('size'))
+    expect(rows()).toBe(4); expect(stateOf(all('size'))).toBe('off')
+    await click(all('color'))
+    await click(colorPill('Bej'))
+    expect(stateOf(all('color'))).toBe('mixed')
+    await click(all('size'))
+    expect(rows()).toBe(2); expect(stateOf(all('size'))).toBe('on')
+    await click(all('size'))
+    expect(rows()).toBe(2)
+  })
+
+  it('the bar can be hidden to a pill that keeps the count, stays hidden on a new selection and comes back on its button', async () => {
+    await render()
+    await click(colorPill('Bej'))
+    const hide = document.body.querySelector<HTMLButtonElement>('.rr-qe-hide')!
+    expect(hide.getAttribute('aria-label')).toBeTruthy()
+    await click(hide)
+    expect(document.body.querySelector('.rr-qe-pill')?.textContent).toBe('2 Seçili')
+    expect(document.body.querySelector('.rr-qe-applyrow')).toBeNull()
+    await click(colorPill('Siyah'))
+    expect(document.body.querySelector('.rr-qe-pill')?.textContent).toBe('4 Seçili')
+    await click(document.body.querySelector<HTMLButtonElement>('.rr-qe-pill')!)
+    expect(document.body.querySelector('.rr-qe-applyrow')).not.toBeNull()
   })
 
   it('a colour pill is the tick in that colour\'s card head: same state, same result, half ticked and all', async () => {

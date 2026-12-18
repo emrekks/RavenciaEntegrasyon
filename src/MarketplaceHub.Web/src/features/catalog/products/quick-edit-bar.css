@@ -1,0 +1,7 @@
+/* The bar can be hidden (owner, 18 Dec 2026): a small tab on its top edge hides it, a pill at the bottom right ("N Seçili" and a chevron) brings it back. The pill sits in the flow like the bar, so it never covers a box. */
+:is(main .rr.rr-products, .rr-layer) .rr-qe-bar > .rr-qe-hide { position: absolute; top: -13px; right: 14px; display: grid; place-items: center; width: 28px; min-width: 0; height: 24px; min-height: 0; padding: 0; color: var(--rr-muted); background: var(--rr-surface); border: 1px solid var(--rr-primary); border-radius: 12px; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-tri { width: 0; height: 0; border: 4px solid transparent; border-top-color: currentcolor; border-bottom-width: 0; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-tri.rr-up { border-top-width: 0; border-top-color: transparent; border-bottom-width: 4px; border-bottom-color: currentcolor; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-bar.rr-qe-min { justify-self: end; width: fit-content; margin-left: auto; padding: 0; background: transparent; border: 0; box-shadow: none; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-pill { display: inline-flex; align-items: center; gap: 8px; height: 36px; min-height: 0; padding: 0 14px; color: var(--rr-ink); background: var(--rr-surface); border: 1px solid var(--rr-primary); border-radius: 18px; box-shadow: 0 8px 24px rgb(0 0 0 / 35%); font-size: 13px; }
+@media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-bar > .rr-qe-hide { right: 10px; } }
