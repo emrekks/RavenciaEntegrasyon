@@ -20,7 +20,7 @@ public sealed class ReturnBulkActionPostgreSqlTests(PostgreSqlTenantIsolationFix
     // and N11, the job sends the marketplace exactly what the instant decision sends, and stock and the decision end alike.
     [PostgreSqlFact]
     public Task A_Trendyol_approval_with_stock_is_sent_as_the_instant_decision_sends_it() =>
-        AssertSameAsInstantAsync("rb-ty", "TRENDYOL", null, seed => Approve with { StockLines = [new(seed.LineIds[1], 1m)] }, "1 iade onaylandı. Stok 1 adet artırıldı.");
+        AssertSameAsInstantAsync("rb-ty", "TRENDYOL", null, seed => Approve with { StockLines = [new(seed.LineIds[1], 1m)] }, "1 iade onaylandı ve stok 1 adet artırıldı.");
 
     [PostgreSqlFact]
     public Task A_Trendyol_rejection_is_sent_as_the_instant_decision_sends_it() =>

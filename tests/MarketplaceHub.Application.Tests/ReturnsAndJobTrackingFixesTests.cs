@@ -264,7 +264,7 @@ public sealed class ReturnsAndJobTrackingFixesTests
         Assert.False(MarketplaceJobProcessor.RecordsReadProgress(MarketplaceJobTypes.ProductSync));
         Assert.False(MarketplaceJobProcessor.RecordsReadProgress(MarketplaceJobTypes.ShipmentAction));
         Assert.Equal("Pazaryerinden yeni kayıt gelmedi", MarketplaceJobProcessor.ReadProgressLabel(0, 0, 0));
-        Assert.Equal("12 kayıt alındı · 2 yeni · 3 güncellendi", MarketplaceJobProcessor.ReadProgressLabel(12, 2, 3));
+        Assert.Equal("12 kayıt alındı, 2 yeni, 3 güncellendi", MarketplaceJobProcessor.ReadProgressLabel(12, 2, 3));
     }
 
     private static ReturnClaim Claim(Guid tenantId, Guid connectionId, ReturnClaimStatus status, string rawStatus) => new()

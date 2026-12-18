@@ -151,7 +151,7 @@ describe('cancelled orders in the bell', () => {
   afterEach(() => localStorage.clear())
 
   const cancellation: NewOrderNoticeRow = {
-    clientKey: 'cancelled-orders:c1:r9', severity: 'WARNING', title: 'Sipariş İptal Edildi', message: '1 Trendyol siparişi iptal edildi, 1 adet ürün stoğa geri eklendi.',
+    clientKey: 'cancelled-orders:c1:r9', severity: 'WARNING', title: 'Sipariş İptal Edildi', message: '1 Trendyol siparişi iptal edildi ve 1 adet ürün stoğa geri eklendi.',
     href: '/orders?search=TST-0200', actionLabel: 'Siparişe Git', platformCode: 'TRENDYOL', storeName: 'Deneme Mağaza',
     createdAt: '2026-11-28T09:00:00Z', updatedAt: '2026-11-28T09:00:00Z', readAt: null,
     payload: JSON.stringify({ connectionId: 'c1', subject: { kind: 'order', id: 'o200', label: 'TST-0200', href: '/orders?search=TST-0200' } })
@@ -174,9 +174,9 @@ describe('cancelled orders in the bell', () => {
     const stockReturns = [
       { orderNumber: 'TST-0200', lines: [{ quantity: 1, returned: 1, modelCode: 'MZ1', name: 'Bluz', variant: 'Mavi / M', barcode: '869' }, { quantity: 1, returned: 0, name: 'Eşleşmemiş', note: 'Ürün eşleşmemiş' }, { name: 'bozuk' }] }
     ]
-    syncNewOrderNotices([{ ...cancellation, payload: JSON.stringify({ connectionId: 'c1', outcome: { value: 'İptal işlendi · 1 adet stoğa eklendi', tone: 'success' }, stockReturns }) }])
+    syncNewOrderNotices([{ ...cancellation, payload: JSON.stringify({ connectionId: 'c1', outcome: { value: 'İptal işlendi ve 1 adet stoğa eklendi', tone: 'success' }, stockReturns }) }])
     const [entry] = byPrefix('cancelled-orders:')
-    expect(entry.outcome).toEqual({ value: 'İptal işlendi · 1 adet stoğa eklendi', tone: 'success' })
+    expect(entry.outcome).toEqual({ value: 'İptal işlendi ve 1 adet stoğa eklendi', tone: 'success' })
     // A malformed line is left out; the rest come through as stored.
     expect(entry.stockReturns).toEqual([{ orderNumber: 'TST-0200', lines: [
       { quantity: 1, returned: 1, modelCode: 'MZ1', name: 'Bluz', variant: 'Mavi / M', barcode: '869', note: undefined },
@@ -338,9 +338,9 @@ describe('order notice sentences in the bell', () => {
   const sentences: Array<[string, string, string, 'info' | 'warning']> = [
     ['new-orders:c1:s1', 'Yeni Sipariş', "Trendyol'dan 1 yeni sipariş geldi.", 'info'],
     ['new-orders:c1:s2', 'Yeni Sipariş', "PttAVM'den 3 yeni sipariş geldi.", 'info'],
-    ['cancelled-orders:c1:s3', 'Sipariş İptal Edildi', '1 Trendyol siparişi iptal edildi, 1 adet ürün stoğa geri eklendi.', 'warning'],
-    ['cancelled-orders:c1:s4', 'Sipariş İptal Edildi', '1 N11 siparişinde kısmi iptal var, stok değişmedi.', 'warning'],
-    ['cancelled-orders:c1:s5', 'Sipariş İptal Edildi', '2 Hepsiburada siparişi iptal edildi, 1 siparişte kısmi iptal var; 3 adet ürün stoğa geri eklendi.', 'warning']
+    ['cancelled-orders:c1:s3', 'Sipariş İptal Edildi', '1 Trendyol siparişi iptal edildi ve 1 adet ürün stoğa geri eklendi.', 'warning'],
+    ['cancelled-orders:c1:s4', 'Sipariş İptal Edildi', '1 N11 siparişinde kısmi iptal var ve stok değişmedi.', 'warning'],
+    ['cancelled-orders:c1:s5', 'Sipariş İptal Edildi', '2 Hepsiburada siparişi iptal edildi, 1 siparişte kısmi iptal var ve 3 adet ürün stoğa geri eklendi.', 'warning']
   ]
 
   it.each(sentences)('%s keeps its sentence and kind', (clientKey, title, message, kind) => {

@@ -284,7 +284,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             var code = skipped.Any(x => x.Reason.EndsWith(FullStockReconcilePolicy.AlreadyRunningMessage, StringComparison.Ordinal)) ? FullStockReconcilePolicy.AlreadyRunningCode : FullStockReconcilePolicy.NothingToSendCode;
-            return ServiceResult<FullStockReconcileStarted>.Fail(code, string.Join(" · ", skipped.Select(x => x.Reason)), code == FullStockReconcilePolicy.AlreadyRunningCode ? 409 : 422);
+            return ServiceResult<FullStockReconcileStarted>.Fail(code, string.Join(" ", skipped.Select(x => x.Reason.TrimEnd('.') + ".")), code == FullStockReconcilePolicy.AlreadyRunningCode ? 409 : 422);
         }
         foreach (var run in started)
             Audit(tenantId, actorUserId, run.ConnectionId, run.Mode == FullStockReconcileModes.Full

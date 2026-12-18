@@ -86,7 +86,7 @@ public sealed class JobSentPayloadReaderTests
         Assert.Equal("abc-1", JobSentRequestId.Displayable(" abc-1 "));
         Assert.Null(JobSentRequestId.Displayable("""{"title":"Bad Request","detail":"x"}"""));
         Assert.Null(JobSentRequestId.Displayable(null));
-        Assert.Equal("Stok 4 · Satış 1.299,50 TRY", JobSentRequestId.PriceStockValues(4, 1299.5m, null, "TRY"));
+        Assert.Equal("Stok: 4, Satış: 1.299,50 TRY", JobSentRequestId.PriceStockValues(4, 1299.5m, null, "TRY"));
         Assert.Null(JobSentRequestId.PriceStockValues(null, null, null, "TRY"));
         Assert.Equal("VERIFIED", JobSentRequestId.EffectStatus("APPLIED", DateTimeOffset.UtcNow));
         Assert.Equal("ACCEPTED", JobSentRequestId.EffectStatus(null, DateTimeOffset.UtcNow));

@@ -75,7 +75,7 @@ public static class FullStockReconcilePolicy
     public const string IncompleteTitle = "Stok ve Fiyat Kontrolü Eksik Bitti";
     public static string IncompleteKey(Guid runId) => $"{NoticeKeyPrefix}{runId:N}:incomplete";
     public static string IncompleteMessage(int missing) =>
-        $"Stok ve fiyat kontrolü eksik bitti; {Tr(missing)} teklif gönderilemedi. Eksikleri Gönder ile yalnız onları gönderebilirsiniz.";
+        $"Stok ve fiyat kontrolü eksik bitti ve {Tr(missing)} teklif gönderilemedi; Eksikleri Gönder ile yalnız onları gönderebilirsiniz.";
     public const string MissingRequestPrefix = "missing:";
 
     public const string ManualTrigger = "MANUAL";
@@ -236,17 +236,17 @@ public static class FullStockReconcilePolicy
         return $"{NoticeKeyPrefix}{connectionId:N}:{kind}:{hash}";
     }
     public static string PttHeldMessage(int variants) =>
-        $"{Tr(variants)} teklifin fiyatı ilk kez gidecek ya da sınırın üstünde değişiyor; PttAVM stoğu fiyatsız almadığı için bu ürünler gece hiç gönderilmedi. Onaylamak için özeti görüp elle başlatın.";
+        $"{Tr(variants)} teklifin fiyatı ilk kez gidecek ya da sınırın üstünde değişiyor; PttAVM stoğu fiyatsız almadığı için bu ürünler gece hiç gönderilmedi; onaylamak için özeti görüp elle başlatın.";
     // First-ever prices held by "Bekleyen Stok ve Fiyat Gönderimi": one notice per unchanged held set (HeldSetKey with this kind).
     public const string FirstPriceKeyKind = "first-price";
     public const string FirstPriceTitle = "Fiyat Onayınızı Bekliyor";
     public static string RetryFirstPriceMessage(int count) =>
-        $"{Tr(count)} teklifin fiyatı ilk gönderim için onayınızı bekliyor. Bekleyen Stok ve Fiyat Gönderimi bu fiyatları kendiliğinden göndermez, yalnız stokları gönderir; fiyat, bedenin bir sonraki panel değişikliğinde ya da elle gönderimde gider.";
+        $"{Tr(count)} teklifin fiyatı ilk gönderim için onayınızı bekliyor; Bekleyen Stok ve Fiyat Gönderimi bu fiyatları kendiliğinden göndermez, yalnız stokları gönderir ve fiyat, bedenin bir sonraki panel değişikliğinde ya da elle gönderimde gider.";
     public static string FirstPriceHeldText(int count) => $"{Tr(count)} teklifin fiyatı ilk gönderim için onayınızı bekliyor.";
     public const string PriceGuardTitle = "Stok ve Fiyat Kontrolü Onay Bekliyor";
     public static string PriceGuardKey(Guid connectionId, DateTimeOffset slot) => $"{NoticeKeyPrefix}{connectionId:N}:price-guard:{slot.ToUniversalTime():yyyyMMddHHmm}";
     public static string PriceGuardMessage(int changes, double largestShare) =>
-        $"Fiyat değişikliği beklenenden fazla, onayınız gerekiyor. Bu gecenin planında {Tr(changes)} teklifin fiyatı değişiyordu, en büyük değişiklik yüzde {Math.Round(largestShare * 100):0}. Zamanlanmış çalışma yalnız stokları gönderiyor, hiçbir fiyatı göndermiyor; fiyatlar için özeti görüp elle başlatabilirsiniz.";
+        $"Bu gecenin planında {Tr(changes)} teklifin fiyatı beklenenden fazla değiştiği için (en büyük değişiklik yüzde {Math.Round(largestShare * 100):0}) onayınız gerekiyor; zamanlanmış çalışma yalnız stokları gönderiyor, fiyatlar için özeti görüp elle başlatabilirsiniz.";
     public static bool PriceGuardTrips(int changes, double largestShare, int limit, double maxShare) => changes > limit || largestShare > maxShare;
 
     public const string AlreadyRunningCode = "FULL_STOCK_RECONCILE_RUNNING";
@@ -344,16 +344,16 @@ public static class FullStockReconcilePolicy
     public const string AlreadyPausedMessage = "Kontrol zaten duraklatılmış; Devam Et ile sürdürün ya da Çalışmayı Bitir ile sonlandırın.";
 
     public static string CancelledMessage(string reason, int sent, int left) =>
-        $"Stok ve fiyat kontrolü iptal edildi. Neden: {reason.TrimEnd('.')}. {Tr(sent)} teklif gönderildi, {Tr(left)} teklif kaldı. Yeniden göndermek için yeni bir kontrol başlatın.";
+        $"Stok ve fiyat kontrolü iptal edildi (neden: {reason.TrimEnd('.')}); {Tr(sent)} teklif gönderildi, {Tr(left)} teklif kaldı ve yeniden göndermek için yeni bir kontrol başlatmanız gerekiyor.";
 
     public const string DoneTitle = "Stok ve Fiyat Kontrolü Tamamlandı";
     public const string PausedTitle = "Stok ve Fiyat Kontrolü Duraklatıldı";
 
     public static string DoneMessage(int sent, int applied, int rejected, int unknown) =>
-        $"Stok ve fiyat kontrolü bitti; {Tr(sent)} teklifin stoğu ve fiyatı gönderildi; {Tr(applied)} uygulandı, {Tr(rejected)} reddedildi, {Tr(unknown)} belirsiz.";
+        $"Stok ve fiyat kontrolü bitti ve {Tr(sent)} teklifin stoğu ve fiyatı gönderildi: {Tr(applied)} uygulandı, {Tr(rejected)} reddedildi, {Tr(unknown)} belirsiz.";
 
     public static string PausedMessage(int lines, int refused) =>
-        $"Stok ve fiyat kontrolü duraklatıldı; son partideki {lines} satırın {refused} tanesi reddedildi ya da sonucu belirsiz kaldı. Nedenleri İşlem Takibi’nde; uygunsa Devam Et ile sürdürün.";
+        $"Stok ve fiyat kontrolü duraklatıldı; son partideki {lines} satırın {refused} tanesi reddedildi ya da sonucu belirsiz kaldı; nedenleri İşlem Takibi’nde, uygunsa Devam Et ile sürdürün.";
 }
 
 // Mode: how a manual start works (FullStockReconcileModes); null is FULL.

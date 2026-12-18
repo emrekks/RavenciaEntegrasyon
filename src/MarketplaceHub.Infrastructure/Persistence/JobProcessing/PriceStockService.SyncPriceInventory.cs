@@ -678,7 +678,7 @@ internal sealed partial class PriceStockService
                 // either). The issue stays open with what was refused; the next send that happens anyway carries the row's
                 // stock without that price (PriceInventoryComposer), until the price to send changes or Trendyol takes one.
                 failed++;
-                var reason = string.Join(" · ", found.Remote.Reasons ?? [found.Remote.ErrorCode!]);
+                var reason = string.Join("; ", found.Remote.Reasons ?? [found.Remote.ErrorCode!]);
                 var fingerprint = TrendyolPriceRefusal.Fingerprint(line.Barcode, line.PriceHash, line.SalePrice, line.ListPrice);
                 var summary = TrendyolPriceRefusal.Summary(line.Barcode, line.SalePrice, line.ListPrice, reason, fingerprint);
                 await RecordIssue(tenantId, TrendyolPriceRefusal.Key(connectionId, line.VariantId), TrendyolPriceRefusal.Code, summary, cancellationToken);

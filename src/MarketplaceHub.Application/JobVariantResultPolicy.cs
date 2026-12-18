@@ -70,22 +70,22 @@ public static class JobVariantResultPolicy
         };
     }
 
-    // The marketplace's reasons for a refused line, verbatim and joined; null when it gave none.
+    // The marketplace's reasons for a refused line, verbatim and joined by "; " (no " · ", owner 18 Dec 2026); null when it gave none.
     public static string? Reason(IEnumerable<string?> reasons)
     {
         var parts = reasons.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()).Distinct(StringComparer.Ordinal).ToList();
         if (parts.Count == 0) return null;
-        var text = string.Join(" · ", parts);
+        var text = string.Join("; ", parts);
         return text.Length <= ReasonMaxLength ? text : text[..(ReasonMaxLength - 1)] + "…";
     }
 
-    // "Beden: L · Renk: Bordo" from the variant's options in their order.
+    // "Beden: L, Renk: Bordo" from the variant's options in their order.
     public static string? OptionsText(IEnumerable<(int SortOrder, string Label, string Value)> options)
     {
         var parts = options.OrderBy(x => x.SortOrder).ThenBy(x => x.Label, StringComparer.Ordinal)
             .Where(x => !string.IsNullOrWhiteSpace(x.Value))
             .Select(x => $"{x.Label.Trim()}: {x.Value.Trim()}")
             .ToList();
-        return parts.Count == 0 ? null : string.Join(" · ", parts);
+        return parts.Count == 0 ? null : string.Join(", ", parts);
     }
 }

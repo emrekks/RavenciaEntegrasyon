@@ -28,7 +28,7 @@ public static class PttAvmErrorAdvice
         if (string.IsNullOrWhiteSpace(message)) return message;
         var squeezed = System.Text.RegularExpressions.Regex.Replace(message, @"\s+", " ");
         foreach (var (contains, hint) in Rules)
-            if (squeezed.Contains(contains, StringComparison.OrdinalIgnoreCase)) return $"{message} · {hint}";
+            if (squeezed.Contains(contains, StringComparison.OrdinalIgnoreCase)) return message.TrimEnd().EndsWith('.') || message.TrimEnd().EndsWith('!') ? $"{message.TrimEnd()} Öneri: {hint}" : $"{message.TrimEnd()}. Öneri: {hint}";
         return message;
     }
 }

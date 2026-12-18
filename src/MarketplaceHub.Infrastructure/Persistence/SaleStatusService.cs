@@ -182,8 +182,9 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
         var parts = new List<string>();
         if (counts.AlreadyModels > 0) parts.Add($"{counts.AlreadyModels} model zaten satışa {(close ? "kapalı" : "açık")}");
         if (scope.NotLinked.Count > 0) parts.Add($"{scope.NotLinked.Count} model bu mağazaya bağlı değil");
-        if (counts.BlockedModels > 0) parts.Add(counts.BlockedReason!);
-        return $"{store}: satışa {(close ? "kapatılacak" : "açılacak")} ürün yok. {string.Join(" · ", parts)}".TrimEnd();
+        // One sentence for the counts (no " · ", owner 18 Dec 2026); the blocked reason keeps its own advice after it.
+        var head = $"{store}: satışa {(close ? "kapatılacak" : "açılacak")} ürün yok{(parts.Count > 0 ? $"; {string.Join(", ", parts)}" : "")}.";
+        return counts.BlockedModels > 0 ? $"{head} {counts.BlockedReason}" : head;
     }
 
     // Why the store takes no sale-status request now: passive, its writes off, or (PTT AVM) its manual writes off. The job asks

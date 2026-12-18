@@ -122,12 +122,12 @@ public static class AttentionNoticePolicy
     public const string FailingTitle = "Senkronizasyon Art Arda Başarısız";
 
     public static string FailingMessage(string resourceType, int failures, string? lastError) =>
-        $"{ResourceLabel(resourceType)} art arda {failures} kez başarısız oldu{(string.IsNullOrWhiteSpace(lastError) ? "" : $" (son hata: {lastError.Trim()})")}. Başarılı ilk çalışmada bu bildirim kendiliğinden kalkar.";
+        $"{ResourceLabel(resourceType)} art arda {failures} kez başarısız oldu{(string.IsNullOrWhiteSpace(lastError) ? "" : $" (son hata: {lastError.Trim().TrimEnd('.')})")}; bu bildirim ilk başarılı çalışmada kendiliğinden kalkar.";
 
     public static string ExpiredTitle(string marketplaceName) => $"{marketplaceName} Onayı Sonuçlanmadı";
 
     public static string ExpiredMessage(string marketplaceName, int products) =>
-        $"{products} ürünün {marketplaceName} onayı kontrol süresi içinde sonuçlanmadı; onaylandığı ya da reddedildiği bilinmiyor. Barkodları {marketplaceName} satıcı panelinden kontrol edip ürün kartından yayın durumunu yeniden sorgulayın.";
+        $"{products} ürünün {marketplaceName} onayı kontrol süresi içinde sonuçlanmadı ve onaylandığı ya da reddedildiği bilinmiyor; barkodları {marketplaceName} satıcı panelinden kontrol edip ürün kartından yayın durumunu yeniden sorgulayın.";
 
     public static string PlatformName(string platformCode) => MarketplaceDisplayNames.Of(platformCode.ToUpperInvariant(), platformCode);
 }

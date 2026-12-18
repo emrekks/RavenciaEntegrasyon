@@ -39,7 +39,7 @@
 +        "IsDraft": false,
 +        "IsPendingApproval": true,
 +        "ApprovalStatus": "REJECTED",
-+        "RejectionReason": "ANONYMIZED_CONTENT_REJECTION · Görsel kalitesi yetersiz."
++        "RejectionReason": "ANONYMIZED_CONTENT_REJECTION; Görsel kalitesi yetersiz."
 +      },
 @ 4-42 "002"→"003"  catalog.Items[1]
 =3

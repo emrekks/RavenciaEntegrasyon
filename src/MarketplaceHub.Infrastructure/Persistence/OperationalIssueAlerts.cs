@@ -127,8 +127,8 @@ public static class OperationalIssueAlerts
             }
             var listing = group.Key.Kind == OperationalIssueKinds.ListingMissing;
             var message = issues.Count == 1 ? NoticeTurkish.Capitalize(issues[0].Summary)
-                : listing ? $"{issues.Count} varyantın ilanı {NoticeTurkish.Locative(platformName)} bulunamıyor ya da kodu reddedildi. Ayrıntı ve Eşleştirmeyi Kaldır Sorunlar'da."
-                : $"{issues.Count} teklif otomatik fiyat-stok gönderimine alınamıyor. Ayrıntı ve Sorun Yok Sorunlar'da.";
+                : listing ? $"{issues.Count} varyantın ilanı {NoticeTurkish.Locative(platformName)} bulunamıyor ya da kodu reddedildi; ayrıntı ve Eşleştirmeyi Kaldır Sorunlar'da."
+                : $"{issues.Count} teklif otomatik fiyat-stok gönderimine alınamıyor; ayrıntı ve Sorun Yok Sorunlar'da.";
             entries.Add(new Entry(group.Key.TenantId, issues, Title(listing ? "İlan Bulunamadı" : "Teklif Gönderilemiyor", issues), message, PanelNotificationSeverities.Warning, platformCode, store));
         }
         var written = 0;
@@ -233,7 +233,7 @@ public static class OperationalIssueAlerts
         var count = tokens.Count;
         string? payload = JsonSerializer.Serialize(new { operation = "Sorunlar", issues = tokens.Order(StringComparer.Ordinal).ToArray() }, PayloadJson);
         if (payload.Length > PanelNotificationPolicy.MaximumPayloadLength) payload = null;
-        var message = $"Bugün tek tek bildirilen {DailyCap} sorunun ardından {count} sorun daha açıldı. Ayrıntılar İşlem Takibi › Sorunlar'da.";
+        var message = $"Bugün tek tek bildirilen {DailyCap} sorunun ardından {count} sorun daha açıldı; ayrıntılar İşlem Takibi › Sorunlar'da.";
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO ops.panel_notifications AS current ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
                 "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")

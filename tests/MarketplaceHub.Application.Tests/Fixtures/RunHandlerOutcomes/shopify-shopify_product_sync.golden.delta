@@ -12,7 +12,7 @@
 =6  Tables[IntegrationJob].Rows[0].OperationType
 ~          "OperationType": "execute",
 =6  Tables[IntegrationJob].Rows[0].ProgressLabel
-~          "ProgressLabel": "Yeni ve değişen ürünler taranıyor · Arşiv ve taslak ürünler hariç · 1. sayfa okunuyor · Alınan 0 · İşlenen 0 · Atlanan 0 · Hatalı 0",
+~          "ProgressLabel": "Yeni ve değişen ürünler taranıyor, arşiv ve taslak ürünler hariç, 1. sayfa okunuyor; Alınan: 0, İşlenen: 0, Atlanan: 0, Hatalı: 0",
 =5  Tables[IntegrationJob].Rows[0].ResourceType
 ~          "ResourceType": "jobs",
 =4  Tables[IntegrationJob].Rows[0].TriggerType
@@ -22,7 +22,7 @@
 =6  Tables[IntegrationJob].Rows[1].OperationType
 ~          "OperationType": "execute",
 =6  Tables[IntegrationJob].Rows[1].ProgressLabel
-~          "ProgressLabel": "Alınan 0 · İşlenen 0 · Atlanan 0 · Hatalı 0",
+~          "ProgressLabel": "Alınan: 0, İşlenen: 0, Atlanan: 0, Hatalı: 0",
 ~          "ProgressPercent": 100,
 =3  Tables[IntegrationJob].Rows[1].ProgressTotal
 ~          "ProgressTotal": 0,

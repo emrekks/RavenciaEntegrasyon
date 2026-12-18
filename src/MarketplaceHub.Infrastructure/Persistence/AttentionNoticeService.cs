@@ -103,7 +103,7 @@ public sealed class AttentionNoticeService(AppDbContext db) : IAttentionNoticeSe
         if (since is null && WalDeltaStaleNotice(state, DateTimeOffset.UtcNow) is { } stale) notices.Insert(0, stale);
         if (since is not { } failingSince) return notices;
         var message = state.AuthInvalidAt is not null
-            ? $"Google Drive yedeği durdu: {state.AuthError ?? "Google yetkisi geçersiz."} Sistem Ayarları › Google Drive Yedeği'nden Google ile yeniden bağlanın."
+            ? $"Google Drive yedeği durdu ({(state.AuthError ?? "Google yetkisi geçersiz").Trim().TrimEnd('.')}); Sistem Ayarları › Google Drive Yedeği'nden Google ile yeniden bağlanın."
             : $"Google Drive yedeği {state.ConsecutiveFailures} denemedir gönderilemiyor: {state.LastError}";
         notices.Insert(0, new AttentionNoticeView(
             AttentionNoticePolicy.OffsiteBackupKey,

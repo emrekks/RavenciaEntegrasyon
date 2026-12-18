@@ -52,7 +52,7 @@
 @ 55-70 "r2-paused"→"r3-end"  Runs[r3-end-0]
 =5
 ~        "ErrorCode": "FULL_STOCK_RECONCILE_INCOMPLETE",
-~        "ErrorSummary": "Stok ve fiyat kontrolü eksik bitti; 6 teklif gönderilemedi. Eksikleri Gönder ile yalnız onları gönderebilirsiniz.",
+~        "ErrorSummary": "Stok ve fiyat kontrolü eksik bitti ve 6 teklif gönderilemedi; Eksikleri Gönder ile yalnız onları gönderebilirsiniz.",
 =8
 ~    }
 +  ],
@@ -674,8 +674,8 @@
 +          "DismissedAt": null,
 +          "Href": "/integrations?baglanti=connection&sekme=akis&ac=tam-uzlastirma",
 +          "Id": "id11",
-+          "Message": "Stok ve fiyat kontrolü eksik bitti; 6 teklif gönderilemedi. Eksikleri Gönder ile yalnız onları gönderebilirsiniz.",
-+          "Payload": "{\"id\":\"job-alert:fullstock:run-1:incomplete\",\"message\":\"Stok ve fiyat kontrol\\u00FC eksik bitti; 6 teklif g\\u00F6nderilemedi. Eksikleri G\\u00F6nder ile yaln\\u0131z onlar\\u0131 g\\u00F6nderebilirsiniz.\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T10:02:57+00:00\",\"read\":false,\"title\":\"Stok ve Fiyat Kontrol\\u00FC Eksik Bitti\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:run-1:incomplete\",\"recorded\":true,\"source\":\"Otomatik\"}",
++          "Message": "Stok ve fiyat kontrolü eksik bitti ve 6 teklif gönderilemedi; Eksikleri Gönder ile yalnız onları gönderebilirsiniz.",
++          "Payload": "{\"id\":\"job-alert:fullstock:run-1:incomplete\",\"message\":\"Stok ve fiyat kontrol\\u00FC eksik bitti ve 6 teklif g\\u00F6nderilemedi; Eksikleri G\\u00F6nder ile yaln\\u0131z onlar\\u0131 g\\u00F6nderebilirsiniz.\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T10:02:57+00:00\",\"read\":false,\"title\":\"Stok ve Fiyat Kontrol\\u00FC Eksik Bitti\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:run-1:incomplete\",\"recorded\":true,\"source\":\"Otomatik\"}",
 +          "PlatformCode": "TRENDYOL",
 +          "ReadAt": null,
 +          "Severity": "WARNING",
@@ -690,8 +690,8 @@
 ~          "CreatedAt": "T+00:02:24",
 =2
 ~          "Id": "id12",
-~          "Message": "Stok ve fiyat kontrolü duraklatıldı; son partideki 6 satırın 6 tanesi reddedildi ya da sonucu belirsiz kaldı. Nedenleri İşlem Takibi’nde; uygunsa Devam Et ile sürdürün.",
-~          "Payload": "{\"id\":\"job-alert:fullstock:run-1:paused:6\",\"message\":\"Stok ve fiyat kontrol\\u00FC duraklat\\u0131ld\\u0131; son partideki 6 sat\\u0131r\\u0131n 6 tanesi reddedildi ya da sonucu belirsiz kald\\u0131. Nedenleri \\u0130\\u015Flem Takibi\\u2019nde; uygunsa Devam Et ile s\\u00FCrd\\u00FCr\\u00FCn.\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T09:02:24+00:00\",\"read\":false,\"title\":\"Stok ve Fiyat Kontrol\\u00FC Duraklat\\u0131ld\\u0131\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:run-1:paused:6\",\"recorded\":true,\"source\":\"Otomatik\"}",
+~          "Message": "Stok ve fiyat kontrolü duraklatıldı; son partideki 6 satırın 6 tanesi reddedildi ya da sonucu belirsiz kaldı; nedenleri İşlem Takibi’nde, uygunsa Devam Et ile sürdürün.",
+~          "Payload": "{\"id\":\"job-alert:fullstock:run-1:paused:6\",\"message\":\"Stok ve fiyat kontrol\\u00FC duraklat\\u0131ld\\u0131; son partideki 6 sat\\u0131r\\u0131n 6 tanesi reddedildi ya da sonucu belirsiz kald\\u0131; nedenleri \\u0130\\u015Flem Takibi\\u2019nde, uygunsa Devam Et ile s\\u00FCrd\\u00FCr\\u00FCn.\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T09:02:24+00:00\",\"read\":false,\"title\":\"Stok ve Fiyat Kontrol\\u00FC Duraklat\\u0131ld\\u0131\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:run-1:paused:6\",\"recorded\":true,\"source\":\"Otomatik\"}",
 =5
 ~          "Title": "Stok ve Fiyat Kontrolü Duraklatıldı",
 ~          "UpdatedAt": "T+00:02:24",

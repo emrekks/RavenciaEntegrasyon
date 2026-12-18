@@ -172,7 +172,7 @@ public sealed partial class InventoryService
             queued.Add(new(connection.Id, connection.PlatformCode, connection.DisplayName, enqueued.JobId, draft.Lines.Count));
         }
         if (queued.Count == 0)
-            return ServiceResult<StockResendQueued>.Fail(StockResendPolicy.NothingToSendCode, StockResendPolicy.NothingToSendPrefix + string.Join("; ", skipped.Select(x => $"{x.DisplayName}: {x.Reason}")), 422);
+            return ServiceResult<StockResendQueued>.Fail(StockResendPolicy.NothingToSendCode, StockResendPolicy.NothingToSendPrefix + string.Join("; ", skipped.Select(x => $"{x.DisplayName}: {x.Reason.TrimEnd('.')}")) + ".", 422);
         var what = kind switch { StockResendKinds.StockAndPrice => ", stok ve fiyat", StockResendKinds.Price => ", fiyat", _ => "" };
         var sent = string.Join(", ", queued.Select(x => $"{x.DisplayName} {x.LineCount} satır"));
         var reason = $"{models.ModelCount} model, {models.VariantIds.Count} varyant{what}; {sent}{(request.AcknowledgeRideAlong ? "; seçilmeyen kartlar onaylandı" : "")}";

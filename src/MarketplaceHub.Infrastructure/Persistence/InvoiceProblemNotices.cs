@@ -245,7 +245,7 @@ internal static class InvoiceProblemNotices
     // A refusal's notice closed because its order needs no invoice (any more): the stored mark of the last classification the
     // bell acted on, so only a real move between "no invoice needed" and "needs an invoice" acts again.
     internal const string NoInvoiceDueClosedTitle = "Fatura Gerekmiyor";
-    private const string NoInvoiceDueClosedText = "Siparişin bütün ürünleri iptal edildi veya iade edildi. Satış faturası kesilmesi gerekmez.";
+    private const string NoInvoiceDueClosedText = "Siparişin bütün ürünleri iptal ya da iade edildiği için satış faturası kesilmesi gerekmez.";
     // The time of the stop is the invoice's save time (the application's clock); the notice's is the database's.
     private static readonly TimeSpan StopClockTolerance = TimeSpan.FromMinutes(2);
 

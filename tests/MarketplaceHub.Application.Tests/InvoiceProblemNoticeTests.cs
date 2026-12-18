@@ -290,10 +290,10 @@ public sealed class InvoiceProblemNoticeTests
     {
         static string Text(InvoiceProblemNoticePolicy.State state, InvoiceStatus status, string? code, string? reference = "remote") =>
             InvoiceProblemNoticePolicy.Message(state, "Hepsiburada", null, status, code, reference);
-        Assert.Equal("Hepsiburada siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada fatura iletimini kabul etmedi. Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.",
+        Assert.Equal("Hepsiburada siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada fatura iletimini kabul etmedi. Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz, yeni fatura kesilmez.",
             Text(InvoiceProblemNoticePolicy.State.DeliveryFailed, InvoiceStatus.MarketplaceFailed, "HEPSIBURADA_REMOTE_ERROR"));
         // "Tekrar Gönder" only where the panel offers it.
-        Assert.Equal("Hepsiburada siparişinin faturası E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: Pazaryerinde bu pakete ait bir fatura zaten görünüyor; üzerine yazılmadı. Pazaryeri panelinde kontrol edin. Faturalar sayfasında inceleyin. Yeni fatura kesilmez.",
+        Assert.Equal("Hepsiburada siparişinin faturası E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: Pazaryerinde bu pakete ait bir fatura zaten görünüyor; üzerine yazılmadı. Pazaryeri panelinde kontrol edin. Faturalar sayfasında inceleyin; yeni fatura kesilmez.",
             Text(InvoiceProblemNoticePolicy.State.ReviewRequired, InvoiceStatus.ManualReview, "PLATFORM_INVOICE_ALREADY_PRESENT"));
         // A skip: what is off, that it goes by itself within 14 days of the invoice once fixed, and never "Tekrar Gönder"
         // (the same gate refuses a manual send while its cause stands).
@@ -358,7 +358,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             await UpdateAsync(seed.InvoiceId, invoice => invoice.Status = InvoiceStatus.Completed);
             var closed = Assert.Single(await NoticesAsync(seed.TenantId));
             Assert.Equal(("SUCCESS", "Fatura Sorunu Çözüldü"), (closed.Severity, closed.Title));
-            Assert.Equal("Trendyol siparişinin önceki fatura bildirimi (Fatura İletilemedi) artık geçerli değil. Fatura pazaryerine iletildi.", closed.Message);
+            Assert.Equal("Trendyol siparişinin önceki fatura bildirimi (Fatura İletilemedi) artık geçerli değil; fatura pazaryerine iletildi.", closed.Message);
             Assert.Equal($"#{seed.OrderNumber}", System.Text.Json.JsonDocument.Parse(closed.Payload!).RootElement.GetProperty("subject").GetProperty("label").GetString());
 
             // A new refusal after it was settled is a new notice.
@@ -517,7 +517,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             await UpdateAsync(unknown.InvoiceId, invoice => { invoice.Status = InvoiceStatus.ManualReview; invoice.LastErrorCode = InvoiceProblemNoticePolicy.OperatorConfirmedNoRemoteInvoiceCode; });
             var closed = Assert.Single(await NoticesAsync(unknown.TenantId));
             Assert.Equal(("INFO", "Fatura Yeniden Gönderime Açıldı"), (closed.Severity, closed.Title));
-            Assert.Equal("Trendyol siparişinin önceki fatura bildirimi (Fatura Sonucu Belirsiz) artık geçerli değil. Faturanın E-Faturam'da olmadığını siz onayladınız; yeniden gönderim açıldı, sipariş şu an faturasız.", closed.Message);
+            Assert.Equal("Trendyol siparişinin önceki fatura bildirimi (Fatura Sonucu Belirsiz) artık geçerli değil; faturanın E-Faturam'da olmadığını siz onayladınız; yeniden gönderim açıldı, sipariş şu an faturasız.", closed.Message);
             Assert.DoesNotContain("okundu", closed.Message);
 
             await UpdateAsync(adjustment.InvoiceId, invoice => { invoice.Status = InvoiceStatus.AdjustmentRequired; invoice.LastErrorCode = "INVOICE_ADJUSTMENT_REQUIRED"; });
@@ -626,7 +626,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             await UpdateAsync(seed.InvoiceId, invoice => invoice.Status = InvoiceStatus.CancelledLocal);
             var row = Assert.Single(await NoticesAsync(seed.TenantId));
             Assert.Equal(("INFO", "Fatura Kaydı İptal Edildi"), (row.Severity, row.Title));
-            Assert.Contains("Fatura kaydı iptal edildi; sipariş şu an faturasız.", row.Message, StringComparison.Ordinal);
+            Assert.Contains("fatura kaydı iptal edildi; sipariş şu an faturasız.", row.Message, StringComparison.Ordinal);
         }
         finally { await DeleteAsync(seed.TenantId); }
     }
@@ -842,7 +842,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
                 Assert.Equal((InvoiceStatus.AdjustmentRequired, "INVOICE_ADJUSTMENT_REQUIRED", 2L), (invoice.Status, invoice.LastErrorCode, invoice.Version));
                 var notice = Assert.Single(await NoticesAsync(seed.TenantId));
                 Assert.Equal(("INFO", "Sahibi Çözüldü Olarak İşaretledi"), (notice.Severity, notice.Title));
-                Assert.Contains("Sahibi çözüldü olarak işaretledi; fatura durumu değişmedi.", notice.Message, StringComparison.Ordinal);
+                Assert.Contains("sahibi çözüldü olarak işaretledi; fatura durumu değişmedi.", notice.Message, StringComparison.Ordinal);
                 Assert.Equal(2, await check.OperationalIssues.CountAsync(x => x.TenantId == seed.TenantId && x.Status == IssueStatus.Resolved));
                 Assert.Equal(2, await check.AuditLogs.CountAsync(x => x.TenantId == seed.TenantId && x.Action == "INVOICE_REVIEW_MARKED" && x.ActorUserId == userId));
                 // The daily adjustment pass does not open the marked return note again while it says the same.

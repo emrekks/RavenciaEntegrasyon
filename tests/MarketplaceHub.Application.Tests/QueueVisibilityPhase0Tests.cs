@@ -185,7 +185,7 @@ public sealed class QueueVisibilityPhase0Tests(ITestOutputHelper output)
     {
         var catalog = new QuotaBucketCatalog(new TrendyolOptions(), new N11Options(), new PazaramaOptions(), new PttAvmOptions());
         var (foreground, background) = TrendyolResilienceHandler.OrderQuotaSplit(new TrendyolOptions());
-        Assert.Equal(new QuotaBucketCatalog.Bucket("TRENDYOL", "TRENDYOL:ORDERS_FG", "Sipariş Okuma · Ön Plan", foreground, BaseLimit: true), catalog.Describe("trendyol:orders:apigw.trendyol.com:111:fg"));
+        Assert.Equal(new QuotaBucketCatalog.Bucket("TRENDYOL", "TRENDYOL:ORDERS_FG", "Sipariş Okuma (Ön Plan)", foreground, BaseLimit: true), catalog.Describe("trendyol:orders:apigw.trendyol.com:111:fg"));
         Assert.Equal(background, catalog.Describe("trendyol:orders:apigw.trendyol.com:111:bg")!.LimitPerMinute);
         // Queue phase 1A: the order quota's number is the code's base tier (the worker learns the real one), labelled so.
         Assert.True(catalog.Describe("trendyol:orders:apigw.trendyol.com:111:bg")!.BaseLimit);
@@ -196,7 +196,7 @@ public sealed class QueueVisibilityPhase0Tests(ITestOutputHelper output)
         Assert.Equal(5, catalog.Describe("trendyol:claim-actions:apigw.trendyol.com:111")!.LimitPerMinute);
         var global = catalog.Describe("trendyol:global:apigw.trendyol.com:111 - Agent:order:claims")!;
         Assert.Equal(("TRENDYOL:GLOBAL:ORDER:CLAIMS", 300d), (global.Code, global.LimitPerMinute));
-        Assert.Equal(new QuotaBucketCatalog.Bucket("HEPSIBURADA", "HEPSIBURADA:CATALOG", "Katalog · Sunucu IP'si Ortak", 180, Shared: true), catalog.Describe("hepsiburada:egress:catalog"));
+        Assert.Equal(new QuotaBucketCatalog.Bucket("HEPSIBURADA", "HEPSIBURADA:CATALOG", "Katalog (Sunucu IP'si Ortak)", 180, Shared: true), catalog.Describe("hepsiburada:egress:catalog"));
         Assert.Equal(100, catalog.Describe("hepsiburada:ABCDEF:listing")!.LimitPerMinute);
         Assert.Equal(600, catalog.Describe("hepsiburada:ABCDEF:oms")!.LimitPerMinute);
         Assert.Equal(600, catalog.Describe("n11:ABCDEF:orders")!.LimitPerMinute);
