@@ -224,10 +224,11 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             nextAction = "REVIEW";
             blockedReason = "Sipariş düzeyinde korunan eski bir mali fatura kaydı paketle ilişkili. Kayıt eşlemesi incelenmeden yeni işlem başlatılmadı.";
         }
+        var (draftLines, totals) = PreviewDraftFigures(lines, calculated.PayableTotal);
         var view = new InvoiceWorkspacePreviewItem(order.Id, package.Id, provider.Id, order.OrderNumber, marketplace.PlatformCode,
             marketplace.DisplayName, marketplace.Environment, customerType, customerName, taxIdentity,
             string.IsNullOrWhiteSpace(order.InvoiceAddressSnapshotJson) ? "{}" : order.InvoiceAddressSnapshotJson,
-            invoiceType, order.Currency, taxExclusive, calculated.DiscountTotal, taxTotal, packageTotal, lines,
+            invoiceType, order.Currency, taxExclusive, calculated.DiscountTotal, taxTotal, packageTotal, draftLines,
             canConfirm,
             blockedReason, digest, existing?.Id, existing?.Status.ToString().ToUpperInvariant(), nextAction, includeInternetSalesInfo,
             activePackages.Select(item => item.ExternalPackageId).Where(value => !string.IsNullOrWhiteSpace(value)).ToArray(),
@@ -244,9 +245,43 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             noInvoiceDueAcknowledged ? InvoiceNoInvoiceDuePolicy.Wire(wholeSale ? NoInvoiceDueKind.Cancelled : NoInvoiceDueKind.Returned) : null,
             noInvoiceDueAcknowledged,
             wholeSale && await SplitChildPendingAsync(tenantId, order.Id, cancellationToken),
-            deliverySentAtNote);
+            deliverySentAtNote,
+            InvoiceRecipientSummaries.Build(order.BuyerType, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, marketplace.PlatformCode, recipient),
+            totals,
+            PreviewInternetSale(existing, includeInternetSalesInfo, invoiceType, marketplace, order),
+            EfaturamTurkeyTime.Day(order.OrderedAt),
+            EfaturamTurkeyTime.Day(timeProvider.GetUtcNow()),
+            TrendyolEFaturamInvoicePayload.SaleTypeCode,
+            provider.DisplayName);
         return ServiceResult<InvoiceWorkspacePreviewItem>.Ok(view);
     }
+
+    // The draft's lines and totals block as the E-Faturam request writes them (TrendyolEFaturamInvoicePayload.Figures over
+    // the lines the request is built from, TrendyolEFaturamCanonicalPayload.InvoiceLine), with the note "YALNIZ: ..." of
+    // the amount the draft stores (InvoiceDraftService: InvoiceAmounts.TurkishInvoiceNote of the calculated total).
+    private static (InvoiceWorkspacePreviewLine[] Lines, InvoiceWorkspacePreviewTotals Totals) PreviewDraftFigures(InvoiceWorkspacePreviewLine[] lines, decimal payableTotal)
+    {
+        var figures = TrendyolEFaturamInvoicePayload.Figures(lines.Select(line => TrendyolEFaturamCanonicalPayload.InvoiceLine(
+            line.Description, line.Unit, line.Quantity, line.UnitPrice, line.Total, line.VatAmount, line.VatRate, line.DiscountAmount)).ToArray());
+        var draftLines = lines.Zip(figures.Lines, (line, figure) => line with
+        {
+            InvoiceUnitPrice = figure.UnitPriceAmount,
+            LineExtensionAmount = figure.TotalAmount,
+            TaxableAmount = figure.TaxableAmount
+        }).ToArray();
+        var totals = new InvoiceWorkspacePreviewTotals(figures.LineExtensionAmount, figures.AllowanceTotalAmount, figures.TaxExclusiveAmount,
+            figures.Taxes.Select(tax => new InvoiceWorkspacePreviewTax(tax.Percent, tax.TaxableAmount, tax.TaxAmount)).ToArray(),
+            figures.TaxTotal, figures.TaxInclusiveAmount, figures.PayableAmount, payableTotal >= 0 ? InvoiceAmounts.TurkishInvoiceNote(payableTotal) : "");
+        return (draftLines, totals);
+    }
+
+    // The E-Arşiv internet sale info a new invoice carries when the option is on (TrendyolEFaturamCanonicalPayload.Create:
+    // paymentInfo, paid on the order date); null when it is off, the invoice is not an e-Archive or one is already on the order.
+    private static InvoiceWorkspacePreviewInternetSale? PreviewInternetSale(Invoice? existing, bool includeInternetSalesInfo, string invoiceType, PlatformConnection marketplace, Order order) =>
+        existing is null && includeInternetSalesInfo && invoiceType == EInvoiceRecipientPolicy.EArchiveType
+            && TrendyolEFaturamCanonicalPayload.InternetSalePayment(marketplace.PlatformCode, order.CustomerSnapshotJson, order.OrderedAt, out _) is { } payment
+            ? new(payment.PurchaseUrl, payment.PaymentAgentName, payment.PaymentMeans, payment.PaymentDate)
+            : null;
 
     // A stage's refusal as the preview's answer: the same error, unchanged.
     private static ServiceResult<InvoiceWorkspacePreviewItem> Relay<T>(ServiceResult<T> refused) => new(null, refused.Error);
@@ -390,12 +425,10 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         // order is still shown as it is.
         if (TrendyolEFaturamCanonicalPayload.IsRecipientKindAmbiguous(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson) && existing is null)
             return ServiceResult<PreviewRecipient>.Fail(InvoiceIssuePolicy.RecipientKindUnknownCode, InvoiceIssuePolicy.RecipientKindUnknown.Message, 422);
-        var taxIdentity = ReadTaxIdentity(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson);
-        var corporate = TrendyolEFaturamCanonicalPayload.IsCorporateRecipient(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, taxIdentity);
+        var (taxIdentity, corporate, taxIdentityInvalid) = InvoiceRecipientSummaries.PreviewIdentity(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson);
         var customerType = corporate ? "Kurumsal" : "Bireysel";
-        if (!corporate) taxIdentity = "11111111111";
-        else if (!TurkishTaxIdentity.IsValid(taxIdentity))
-            return ServiceResult<PreviewRecipient>.Fail("EFATURAM_CORPORATE_TAX_ID_REQUIRED", "Kurumsal müşteri için geçerli 10 haneli vergi numarası veya 11 haneli T.C. kimlik numarası eksik ya da kontrol hanesi hatalı.", 422);
+        if (taxIdentityInvalid)
+            return ServiceResult<PreviewRecipient>.Fail(InvoiceRecipientSummaries.CorporateTaxIdRequiredCode, InvoiceRecipientSummaries.CorporateTaxIdRequiredMessage, 422);
         // The name the invoice is issued to (the invoice address before the account holder), as E-Faturam receives it.
         var customerName = TrendyolEFaturamCanonicalPayload.ResolveRecipientName(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, invoiceType)
             ?? InvoiceWorkspaceLabels.InvoiceWorkspaceCustomerName(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentAddressSnapshotJson);

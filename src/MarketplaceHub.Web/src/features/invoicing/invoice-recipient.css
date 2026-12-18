@@ -1,0 +1,102 @@
+/* "Fatura Alıcısı", the address cards and the preview's invoice draft (owner, 18 Dec 2026). Layered (pages): the older
+   unlayered invoice sheets keep their own rules; these classes are new, so nothing there competes with them. */
+@layer pages {
+  /* The buyer kind tag (BuyerTypeTag, order-row-marks.css) reads the Siparişler tokens; outside .rr they come from the theme. */
+  :is(.invoice-recipient, .invoice-reference-buyer, .inv-draft) {
+    --rr-muted: var(--rv-color-muted); --rr-line-strong: var(--rv-color-border-strong); --rr-primary: var(--rv-color-primary);
+    --rr-primary-soft: var(--rv-color-primary-soft); --rr-warn: var(--rv-color-warning);
+  }
+  .invoice-reference-buyer > .rr-buyer-tag { justify-self: start; margin-top: 2px; }
+
+  /* "Fatura Alıcısı": the title with the tag beside it, the rule's reason on the right; an odd last fact spans the row. */
+  .invoice-recipient-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+  .invoice-recipient-reason { min-width: 0; text-align: right; }
+  .invoice-recipient-number { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  @media (min-width: 761px) {
+    .invoice-recipient-facts > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  }
+  @media (max-width: 760px) {
+    .invoice-recipient-reason { flex-basis: 100%; text-align: left; }
+  }
+
+  /* An address card as an address: the street in the ink colour, "İlçe / İl" and the postal code under it, the phone apart. */
+  .invoice-address-block { display: grid; gap: 1px; margin: 0; font-style: normal; font-size: 13px; line-height: 1.45; }
+  .invoice-address-block > p { margin: 0; color: var(--rv-color-muted); overflow-wrap: anywhere; }
+  .invoice-address-block > p.is-street { color: var(--rv-color-ink); }
+  .invoice-address-block > p.is-phone { margin-top: 4px; font-size: 12px; }
+
+  /* The invoice draft: a document on its own sheet, the issuer and the document on top, "Sayın" under them. */
+  .inv-draft { display: grid; gap: 16px; padding: 18px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong);
+    border-radius: 12px; box-shadow: 0 1px 2px color-mix(in srgb, var(--rv-color-ink) 6%, transparent); }
+  .inv-draft h4 { margin: 0 0 6px; color: var(--rv-color-muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+  .inv-draft p { margin: 0; }
+  .inv-draft-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 24px; }
+  .inv-draft-party, .inv-draft-doc { display: grid; align-content: start; gap: 2px; min-width: 0; }
+  .inv-draft-party.is-buyer { grid-column: 1 / -1; padding-top: 14px; border-top: 1px dashed var(--rv-color-border-strong); }
+  .inv-draft-doc { padding: 12px 14px; background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 12px; }
+  .inv-draft-doc > h4 { color: var(--rv-color-ink); font-size: 15px; letter-spacing: .02em; }
+  .inv-draft-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--rv-color-ink); font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+  .inv-draft-muted { color: var(--rv-color-muted); font-size: 12px; line-height: 1.45; }
+  .inv-draft-address { color: var(--rv-color-muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+  .inv-draft-meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 16px; margin: 8px 0 0; }
+  .inv-draft-doc .inv-draft-meta { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin: 0; }
+  .inv-draft-meta > div { display: grid; align-content: start; gap: 1px; min-width: 0; }
+  .inv-draft-meta > div.is-wide { grid-column: 1 / -1; }
+  .inv-draft-meta dt { margin: 0; color: var(--rv-color-muted); font-size: 12px; font-weight: 400; }
+  .inv-draft-meta dd { margin: 0; color: var(--rv-color-ink); font-size: 13px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+  .inv-draft-meta dd > small { display: block; color: var(--rv-color-muted); font-size: 12px; font-weight: 400; }
+  .inv-draft-carrier { display: flex; align-items: center; min-height: 24px; }
+  .inv-draft-carrier .cargo-provider-icon { width: auto; max-width: 96px; height: 22px; object-fit: contain; object-position: left center; }
+
+  .inv-draft-stop { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; color: var(--rv-color-ink); font-size: 13px; line-height: 1.45;
+    background: color-mix(in srgb, var(--rv-color-danger) 8%, var(--rv-color-surface)); border: 1px solid color-mix(in srgb, var(--rv-color-danger) 40%, var(--rv-color-border-strong)); border-radius: 7px; }
+  .inv-draft-stop > .ui-icon { flex: none; margin-top: 2px; color: var(--rv-color-danger); }
+
+  /* The lines: the e-invoice columns, amounts right aligned; on a phone each line is a small card of label and value. */
+  .inv-draft-lines-wrap { overflow-x: auto; border: 1px solid var(--rv-color-border); border-radius: 12px; }
+  .inv-draft-lines { width: 100%; min-width: 0; border-collapse: collapse; font-size: 13px; }
+  .inv-draft-lines th { height: 36px; padding: 0 10px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border-bottom: 1px solid var(--rv-color-border);
+    font-size: 12px; font-weight: 500; text-align: right; white-space: nowrap; }
+  .inv-draft-lines td { padding: 10px; border-bottom: 1px solid var(--rv-color-border); text-align: right; vertical-align: middle; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .inv-draft-lines :is(th, td):nth-child(-n + 2) { text-align: left; }
+  .inv-draft-lines td:nth-child(2) { width: 100%; white-space: normal; }
+  .inv-draft-lines tbody tr:last-child td { border-bottom: 0; }
+  .inv-draft-lines tbody tr:hover td { background: none; }
+  .inv-draft-product { display: flex; align-items: center; gap: 10px; min-width: 200px; }
+  .inv-draft-product > span:last-child { display: grid; gap: 2px; min-width: 0; }
+  .inv-draft-product strong { font-weight: 500; line-height: 1.35; }
+  .inv-draft-product small { color: var(--rv-color-muted); font-size: 12px; }
+  .inv-draft-thumb { display: grid; flex: none; place-items: center; width: 36px; height: 54px; overflow: hidden; color: var(--rv-color-subtle); background: var(--rv-color-surface-soft);
+    border: 1px solid var(--rv-color-border); border-radius: 7px; }
+  .inv-draft-thumb > img { width: 100%; height: 100%; object-fit: cover; }
+
+  /* The foot: the note, the delivery and internet sale details on the left, the totals block on the right. */
+  .inv-draft-foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 16px 24px; align-items: start; }
+  .inv-draft-foot.is-notes-only { grid-template-columns: minmax(0, 1fr); }
+  .inv-draft-notes { display: grid; gap: 14px; min-width: 0; }
+  .inv-draft-words { color: var(--rv-color-ink); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+  .inv-draft-words > strong { font-weight: 600; }
+  .inv-draft-totals { display: grid; margin: 0; overflow: hidden; border: 1px solid var(--rv-color-border); border-radius: 12px; }
+  .inv-draft-totals > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 12px; border-top: 1px solid var(--rv-color-border); }
+  .inv-draft-totals > div:first-child { border-top: 0; }
+  .inv-draft-totals dt { margin: 0; color: var(--rv-color-muted); font-size: 13px; }
+  .inv-draft-totals dd { margin: 0; color: var(--rv-color-ink); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .inv-draft-totals > div.is-payable { background: var(--rv-color-primary-soft); }
+  .inv-draft-totals > div.is-payable :is(dt, dd) { color: var(--rv-color-ink); font-size: 15px; font-weight: 700; }
+
+  @media (max-width: 760px) {
+    .inv-draft { gap: 14px; padding: 14px; }
+    .inv-draft-head, .inv-draft-foot { grid-template-columns: minmax(0, 1fr); }
+    .inv-draft-meta, .inv-draft-doc .inv-draft-meta { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .inv-draft-lines-wrap { overflow: visible; border: 0; border-radius: 0; }
+    .inv-draft-lines thead { display: none; }
+    .inv-draft-lines, .inv-draft-lines tbody { display: grid; gap: 10px; }
+    .inv-draft-lines tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; padding: 10px 12px; border: 1px solid var(--rv-color-border); border-radius: 12px; }
+    .inv-draft-lines td { display: grid; gap: 1px; padding: 0; border: 0; text-align: left; white-space: normal; }
+    .inv-draft-lines td::before { content: attr(data-l); color: var(--rv-color-muted); font-size: 12px; }
+    .inv-draft-lines td:first-child { display: none; }
+    .inv-draft-lines td:nth-child(2) { grid-column: 1 / -1; width: auto; }
+    .inv-draft-lines td:nth-child(2)::before { content: none; }
+    .inv-draft-product { min-width: 0; }
+  }
+}

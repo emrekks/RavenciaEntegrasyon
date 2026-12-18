@@ -160,26 +160,19 @@ public static class TrendyolEFaturamCanonicalPayload
             var address = UnwrapAddress(addressRoot);
             var invoiceType = RequiredText(root, "InvoiceType");
             var (taxId, isCorporate) = RecipientTaxIdentity(customer.RootElement, addressRoot, invoiceType);
-            // The last line of defence (16 Nov 2026): a buyer of unknown kind, or a company's VKN on the order while the
-            // recipient would be the consumer placeholder, never reaches the provider.
-            if (StatedBuyerKind(customer.RootElement, addressRoot).Ambiguous)
-                throw new JsonException(RecipientKindUnknownCode);
-            if (taxId == ConsumerPlaceholderIdentity
-                && (HoldsCorporateTaxNumber(addressRoot, 0) || HoldsCorporateTaxNumber(customer.RootElement, 0)))
-                throw new JsonException(PlaceholderForCorporateCode);
-            if (!ValidTaxId(taxId))
-                throw new JsonException("EFATURAM_RECIPIENT_TAX_ID_REQUIRED");
+            if (RecipientStop(customer.RootElement, addressRoot, taxId) is { } stop)
+                throw new JsonException(stop);
 
             var (recipientName, recipientSurname) = RecipientName(customer.RootElement, addressRoot, address, isCorporate, taxId)
-                ?? throw new JsonException("EFATURAM_RECIPIENT_NAME_REQUIRED");
+                ?? throw new JsonException(RecipientNameRequiredCode);
 
             var lines = RequiredArray(root, "Lines").EnumerateArray().Select(line =>
             {
                 var total = Decimal(line, "LineTotal");
                 var vat = Decimal(line, "VatAmount");
-                return new EfaturamInvoiceLine(
+                return InvoiceLine(
                     RequiredText(line, "DescriptionSnapshot"), Unit(Text(line, "UnitSnapshot")), Decimal(line, "Quantity"), Decimal(line, "UnitPrice"),
-                    decimal.Round(total - vat, 2, MidpointRounding.AwayFromZero), vat, Decimal(line, "VatRate"), Decimal(line, "DiscountAmount"), total);
+                    total, vat, Decimal(line, "VatRate"), Decimal(line, "DiscountAmount"));
             }).ToArray();
 
             var orderedAt = DateTimeOffset.Parse(RequiredText(order, "OrderedAt"), CultureInfo.InvariantCulture);
@@ -204,10 +197,7 @@ public static class TrendyolEFaturamCanonicalPayload
             var source = new EfaturamInvoicePayloadSource(
                 RequiredText(root, "Id"), invoiceType, RequiredText(root, "Currency"), RequiredText(root, "Note"), RequiredText(order, "OrderNumber"),
                 EfaturamTurkeyTime.Day(orderedAt), DateTimeOffset.Parse(RequiredText(root, "IssuedAt"), CultureInfo.InvariantCulture),
-                new(taxId, Text(address, "countryCode") is { Length: > 0 } country ? country : "TR", Text(address, "city", "cityName", "province"), Text(address, "district", "districtName", "town", "county"),
-                    WithoutMarketplaceIds(Text(address, "fullAddress", "address1", "addressText", "address")), NullText(address, "postalCode"), NullText(address, "phone"),
-                    NullText(address, "email") ?? NullText(customer.RootElement, "customerEmail"), recipientName,
-                    recipientSurname, NullText(address, "taxOffice") ?? NullText(addressRoot, "taxOffice") ?? NullText(customer.RootElement, "taxOffice")),
+                RecipientOf(customer.RootElement, addressRoot, address, taxId, recipientName, recipientSurname),
                 lines, payment, delivery, targetAlias,
                 NullText(root, "InvoiceUuid") is { } invoiceUuid ? (Guid.TryParse(invoiceUuid, out var parsedUuid) ? parsedUuid : throw new JsonException("EFATURAM_INVOICE_UUID_INVALID")) : null);
             return TrendyolEFaturamInvoicePayload.Create(account, source);
@@ -217,6 +207,62 @@ public static class TrendyolEFaturamCanonicalPayload
             customer.Dispose();
             addressSnapshot.Dispose();
         }
+    }
+
+    /// <summary>
+    /// An invoice line as the request carries it: its stored total (VAT included) and VAT, the VAT base being their
+    /// difference in kuruş. The preview's lines go through it too (InvoiceWorkspaceWorkflow), so the draft shows what is sent.
+    /// </summary>
+    public static EfaturamInvoiceLine InvoiceLine(string description, string unitCode, decimal quantity, decimal unitPrice, decimal lineTotal, decimal vatAmount, decimal vatRate, decimal discountAmount) =>
+        new(description, unitCode, quantity, unitPrice, decimal.Round(lineTotal - vatAmount, 2, MidpointRounding.AwayFromZero), vatAmount, vatRate, discountAmount, lineTotal);
+
+    public const string RecipientNameRequiredCode = "EFATURAM_RECIPIENT_NAME_REQUIRED";
+    public const string RecipientTaxIdRequiredCode = "EFATURAM_RECIPIENT_TAX_ID_REQUIRED";
+
+    // The last line of defence (16 Nov 2026): a buyer of unknown kind, or a company's VKN on the order while the recipient
+    // would be the consumer placeholder, never reaches the provider; nor an invoice without a 10- or 11-digit number.
+    private static string? RecipientStop(JsonElement customer, JsonElement addressRoot, string taxId)
+    {
+        if (StatedBuyerKind(customer, addressRoot).Ambiguous) return RecipientKindUnknownCode;
+        if (taxId == ConsumerPlaceholderIdentity
+            && (HoldsCorporateTaxNumber(addressRoot, 0) || HoldsCorporateTaxNumber(customer, 0)))
+            return PlaceholderForCorporateCode;
+        return ValidTaxId(taxId) ? null : RecipientTaxIdRequiredCode;
+    }
+
+    // recipientInfo before EfaturamRecipientNormalizer fits it: the invoice address's fields, its e-mail or the customer's, and
+    // the tax office from the address, its wrapper or the customer.
+    private static EfaturamRecipient RecipientOf(JsonElement customer, JsonElement addressRoot, JsonElement address, string taxId, string? name, string? surname) =>
+        new(taxId, Text(address, "countryCode") is { Length: > 0 } country ? country : "TR", Text(address, "city", "cityName", "province"), Text(address, "district", "districtName", "town", "county"),
+            WithoutMarketplaceIds(Text(address, "fullAddress", "address1", "addressText", "address")), NullText(address, "postalCode"), NullText(address, "phone"),
+            NullText(address, "email") ?? NullText(customer, "customerEmail"), name,
+            surname, NullText(address, "taxOffice") ?? NullText(addressRoot, "taxOffice") ?? NullText(customer, "taxOffice"));
+
+    /// <summary>
+    /// The recipient an invoice of this type would carry, read by the code <see cref="Create"/> writes it with (owner, 18 Dec
+    /// 2026: "Fatura Alıcısı" and the preview's buyer block show exactly what is sent): recipientInfo as
+    /// EfaturamRecipientNormalizer fits it, whether the buyer is corporate, whether the party is a person (an individual, or a
+    /// buyer under an 11-digit TCKN: RecipientPersonName) and the code the request would stop with for this recipient (null
+    /// when nothing in the recipient stops it). Null when the snapshots cannot be read at all.
+    /// </summary>
+    public static EfaturamRecipientReading? ReadRecipient(string? customerSnapshotJson, string? invoiceAddressSnapshotJson, string invoiceType)
+    {
+        try
+        {
+            using var customer = JsonDocument.Parse(string.IsNullOrWhiteSpace(customerSnapshotJson) ? "{}" : customerSnapshotJson);
+            using var addressSnapshot = JsonDocument.Parse(string.IsNullOrWhiteSpace(invoiceAddressSnapshotJson) ? "{}" : invoiceAddressSnapshotJson);
+            using var normalizedAddress = NormalizeAddressSnapshot(addressSnapshot.RootElement);
+            var addressRoot = normalizedAddress.RootElement;
+            var address = UnwrapAddress(addressRoot);
+            var (taxId, isCorporate) = RecipientTaxIdentity(customer.RootElement, addressRoot, invoiceType);
+            var name = RecipientName(customer.RootElement, addressRoot, address, isCorporate, taxId);
+            var stop = RecipientStop(customer.RootElement, addressRoot, taxId) ?? (name is null ? RecipientNameRequiredCode : null);
+            var recipient = RecipientOf(customer.RootElement, addressRoot, address, taxId, name?.Name, name?.Surname);
+            try { recipient = EfaturamRecipientNormalizer.Normalize(recipient); }
+            catch (ArgumentException exception) { stop ??= exception.Message; }
+            return new(recipient, isCorporate, !isCorporate || RecipientPersonName.IsPersonTaxId(taxId), stop);
+        }
+        catch (JsonException) { return null; }
     }
 
     private static JsonDocument ParseSnapshot(JsonElement parent, string name) => JsonDocument.Parse(RequiredText(parent, name));

@@ -9,7 +9,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The read side of the Faturalar workspace: the page (tabs, filters, sorting, review rows), the full list, the menu
 // counters and the candidate reads they share. It writes nothing.
-internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeProvider)
+// invoiceProvider: only for the answers earlier taxpayer lookups left (IInvoiceProviderPort.CachedTaxpayer, the rows'
+// "Fatura Alıcısı"); the reader never asks the provider.
+internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeProvider, IInvoiceProviderPort? invoiceProvider = null)
 {
     private const int WorkspaceCandidateScanBatchSize = 100_000;
 
@@ -150,7 +152,8 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
             if (lastPageSize == 0 && filteredCount > 0) lastPageSize = pageSize;
             pageCandidates = lastPageCandidates.TakeLast(lastPageSize).ToList();
         }
-        var items = await new InvoiceWorkspacePageRows(db, timeProvider).MaterializeAsync(tenantId, pageCandidates, cancellationToken);
+        var items = await new InvoiceWorkspacePageRows(db, timeProvider, await CachedTaxpayerAsync(tenantId, pageCandidates.Count, cancellationToken))
+            .MaterializeAsync(tenantId, pageCandidates, cancellationToken);
         // HiddenCount stays in the contract at 0 (Gizlenenler removed, 1 Dec 2026).
         return new(items, filteredCount, pageNumber, pageSize, totalPages, selectedUninvoiced, selectedInvoiced, selectedDueSoon, 0, selectedTotal, hasPendingMarketplaceInvoices,
             shipmentStatuses.Order(StringComparer.Ordinal).ToArray(), cargoProviders.Order(StringComparer.OrdinalIgnoreCase).ToArray(), invoiceStatuses.Order(StringComparer.Ordinal).ToArray(),
@@ -229,6 +232,17 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
             "AMOUNT_ASC" => candidates.OrderBy(candidate => candidate.Amount).ThenBy(candidate => candidate.Package.Id),
             _ => byDelivery
         };
+    }
+
+    // The answers the preview's taxpayer lookups left for the tenant's E-Faturam connections (no provider is asked); null
+    // without a provider or rows.
+    private async Task<Func<string, EInvoiceTaxpayerLookup?>?> CachedTaxpayerAsync(Guid tenantId, int rows, CancellationToken cancellationToken)
+    {
+        if (invoiceProvider is not { } provider || rows == 0) return null;
+        var providers = await db.PlatformConnections.AsNoTracking()
+            .Where(connection => connection.TenantId == tenantId && connection.PlatformCode == "TRENDYOL_EFATURAM" && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
+            .Select(connection => connection.Id).ToListAsync(cancellationToken);
+        return taxId => providers.Select(id => provider.CachedTaxpayer(id, taxId)).FirstOrDefault(lookup => lookup is not null);
     }
 
     // The named packages read by the list's own rules (connections, exclusions), so a mark is made for what the list shows.

@@ -8,10 +8,12 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The rows of one page of the Faturalar workspace: what the page's candidates (InvoiceWorkspaceReader picks and orders them)
 // need beyond their own projection is read once for the whole page, then each candidate becomes its row. It writes nothing.
-internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider timeProvider)
+// cachedTaxpayer: the answer an earlier taxpayer lookup left for a number (the preview's cache), for the rows' "Fatura Alıcısı";
+// without it a buyer who needs a lookup shows the type as open.
+internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider timeProvider, Func<string, EInvoiceTaxpayerLookup?>? cachedTaxpayer = null)
 {
     private sealed record OrderSnapshot(Guid Id, Guid ConnectionId, string ExternalOrderId, string OrderNumber, DateTimeOffset OrderedAt, string Currency, decimal NetAmount,
-        string CustomerSnapshotJson, string InvoiceAddressSnapshotJson, string ShipmentAddressSnapshotJson);
+        string CustomerSnapshotJson, string InvoiceAddressSnapshotJson, string ShipmentAddressSnapshotJson, string? BuyerType);
 
     private sealed record PackageDetail(Guid Id, string ExternalPackageId, decimal NetAmount, string? CargoTrackingNumber, string? MarketplaceInvoiceNumber, string? MarketplaceInvoiceUrl);
 
@@ -46,7 +48,7 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
     {
         if (candidates.Count == 0) return [];
         var sources = await LoadSourcesAsync(tenantId, candidates, cancellationToken);
-        return candidates.Select(candidate => Row(candidate, sources)).ToList();
+        return candidates.Select(candidate => Row(candidate, sources, cachedTaxpayer)).ToList();
     }
 
     // The page's reads, in the order they have always run: the orders' lines and snapshots, the packages, the earlier
@@ -71,7 +73,8 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
                 order.NetAmount,
                 order.CustomerSnapshotJson,
                 order.InvoiceAddressSnapshotJson,
-                order.ShipmentAddressSnapshotJson))
+                order.ShipmentAddressSnapshotJson,
+                order.BuyerType))
             .ToDictionaryAsync(order => order.Id, cancellationToken);
         var packageDetails = await db.ShipmentPackages.AsNoTracking()
             .Where(package => package.TenantId == tenantId && packageIds.Contains(package.Id))
@@ -167,7 +170,7 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
     }
 
     // One candidate as its row.
-    private static InvoiceWorkspaceItemView Row(WorkspaceCandidate candidate, PageSources sources)
+    private static InvoiceWorkspaceItemView Row(WorkspaceCandidate candidate, PageSources sources, Func<string, EInvoiceTaxpayerLookup?>? cachedTaxpayer)
     {
         var (orderSnapshots, packageDetails, previousPlatformReferencesByPackage, catalog, linesByOrder, invoiceDocumentIds, deliveredLinks, manualInvoiceDocuments,
             manualInvoiceDeliveryStates, deliveryStates, deliveryAttempts, invoiceReadIssues, deliveryRetries, returnDocumentNotes, keptShares, invoicesBeingRead) = sources;
@@ -177,6 +180,8 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
         var customerName = orderSnapshotsForItem is null
             ? candidate.CustomerName
             : InvoiceWorkspaceLabels.InvoiceWorkspaceCustomerName(orderSnapshotsForItem.CustomerSnapshotJson, orderSnapshotsForItem.InvoiceAddressSnapshotJson, orderSnapshotsForItem.ShipmentAddressSnapshotJson);
+        // Without the order's snapshots the buyer is unknown: no tag, no recipient (never "Bireysel" from a missing record).
+        var recipient = orderSnapshotsForItem is null ? null : RecipientSummary(candidate, orderSnapshotsForItem, cachedTaxpayer);
         // Owner, 1 Dec 2026: a cancelled line is not removed; it is listed (struck through, as on Siparişler) after the lines
         // still ordered, with Quantity 0 for a line cancelled whole, and it is left out of the count and the amount.
         var allOrderLines = (linesByOrder.GetValueOrDefault(candidate.Order.Id) ?? [])
@@ -305,7 +310,20 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
             candidate.Invoice is null && !HasMarketplaceInvoiceObservation(candidate) && keptShares.TryGetValue(candidate.Order.Id, out var check)
                 && (saleReturnScope == "PARTIAL" ? check.ReturnUnverifiable : check.CancelUnverifiable)
                 ? InvoiceSaleReturnPolicy.DiscountNotAllocatableCode : null,
-            InvoiceType: candidate.Invoice?.InvoiceType);
+            InvoiceType: candidate.Invoice?.InvoiceType,
+            BuyerType: recipient?.BuyerType,
+            Recipient: recipient);
+    }
+
+    // The row's "Fatura Alıcısı" (InvoiceRecipientSummaries): an invoice already on the order that can no longer be drafted
+    // again keeps its own type, as the preview shows it; otherwise the recipient decision without asking the provider.
+    private static InvoiceRecipientSummaryView RecipientSummary(WorkspaceCandidate candidate, OrderSnapshot order, Func<string, EInvoiceTaxpayerLookup?>? cachedTaxpayer)
+    {
+        var decision = candidate.Invoice is { InvoiceType: { Length: > 0 } recordedType } invoice
+            && !InvoiceDeliveryPolicies.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference)
+                ? EInvoiceRecipientDecision.WithoutLookup(recordedType)
+                : EInvoiceRecipientResolver.ResolveWithoutAsking(candidate.Connection.PlatformCode, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, cachedTaxpayer ?? (_ => null));
+        return InvoiceRecipientSummaries.Build(order.BuyerType, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, candidate.Connection.PlatformCode, decision);
     }
 
     // The share of a partly returned order's amount its kept units make (owner's rule of 6 Nov 2026): the kept-units

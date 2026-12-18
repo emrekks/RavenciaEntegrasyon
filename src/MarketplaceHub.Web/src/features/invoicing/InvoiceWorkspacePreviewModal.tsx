@@ -1,10 +1,7 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { hubApi, hubPoll } from '../../shared/api'
-import { Busy, CargoProviderIcon, ErrorBox, UiIcon, DialogSurface } from '../../shared/components'
-import { productImageFallbackUrls, productImageThumbnailLookup } from '../marketplace/product-image-lookups'
-import { formatDate } from '../../shared/format-date'
-import { formatMoney } from '../../shared/format-money'
+import { Busy, ErrorBox, UiIcon, DialogSurface } from '../../shared/components'
 import { formatPackageLabel } from '../../shared/package-label'
 import { newIdempotencyKey } from '../../shared/idempotency'
 import { invoiceSendDeniedReason, useCanSendInvoices } from '../../shared/hooks/useCanSendInvoices'
@@ -12,14 +9,19 @@ import { notificationError, notificationLinks, type NotificationContext } from '
 import { bulkInvoiceNotice, confirmOutcomeUnknown, followPendingInvoices, invoiceReadState, invoiceSentence, jobReadState, openInvoiceNotices, type BulkInvoiceFollow, type BulkInvoiceRead } from './invoice-bulk-outcome'
 import { hasInvoiceFailureReason, invoiceFailureReason } from './invoice-failure-reasons'
 import { invoicePreviewSummary } from './invoice-preview-summary'
-import { invoiceEnvironmentLabel, invoiceTypeLabel, taxpayerStatusLabel } from './invoice-copy'
-import { personName } from '../../shared/person-name'
+import { invoiceEnvironmentLabel, invoiceTypeLabel } from './invoice-copy'
 import { PlatformSquareMark } from '../../shared/platform-square-mark'
 import { noInvoiceDueAcknowledgedText, pendingNoInvoiceDue } from './invoice-no-invoice-due'
+import { InvoiceDraftDocument, type DraftInternetSale, type DraftLine, type DraftTotals } from './InvoiceDraftDocument'
+import type { InvoiceRecipient } from './invoice-recipient'
 
 export type InvoicePreviewTarget = { orderId: string; packageId: string; providerConnectionId: string }
-type PreviewLine = { description: string; sku: string | null; quantity: number; unit: string; vatRate: number; unitPrice: number; discountAmount: number; vatAmount: number; total: number }
+type PreviewLine = DraftLine
 type PreviewItem = {
+  // The invoice draft as it will be sent (owner, 18 Dec 2026): the recipient, the totals block, the internet sale info, the
+  // dates, the type code and the E-Faturam connection that issues it (InvoiceWorkspacePreviewItem).
+  recipient?: InvoiceRecipient | null; totals?: DraftTotals | null; internetSale?: DraftInternetSale | null
+  orderDate?: string | null; issueDate?: string | null; invoiceTypeCode?: string | null; providerName?: string | null
   orderId: string; packageId: string; providerConnectionId: string; orderNumber: string; platformCode: string; platformName: string; environment: string
   customerType: string; customerName: string; taxIdentityNumber: string; invoiceAddressJson: string; invoiceType: string; currency: string
   taxExclusiveTotal: number; discountTotal: number; taxTotal: number; payableTotal: number; lines: PreviewLine[]; canConfirm: boolean; blockedReason: string | null
@@ -102,14 +104,6 @@ export function addressLines(json: string) {
     const lines = [find(['fullAddress', 'address1', 'addressText', 'address']), find(['district']), find(['city']), find(['countryCode', 'country']), find(['postalCode'])]
     return [...new Set(lines.filter((value): value is string => Boolean(value)))]
   } catch { return [] }
-}
-function PreviewLineImage({ sku, name }: { sku: string | null; name: string }) {
-  // The 44x66 frame asks for the CDN's small copy first (~10 KB instead of the ~145 KB full photo), then the original.
-  const sources = useMemo(() => [...new Set(productImageFallbackUrls([sku], null, name).flatMap(url => [productImageThumbnailLookup(url), url]))], [sku, name])
-  const [index, setIndex] = useState(0)
-  useEffect(() => setIndex(0), [sources])
-  const src = sources[index]
-  return <span className="invoice-workspace-preview-thumb">{src ? <img src={src} alt={`${name} görseli`} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setIndex(current => current + 1)} /> : <UiIcon name="image" size={18} />}</span>
 }
 function actionLabel(action: string | null) {
   return action === 'DELIVERY_ONLY' ? 'Yalnız Platforma İletim'
@@ -256,13 +250,10 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
           {error && <ErrorBox error={error} />}
           {previews.length > 0 && <p className="invoice-detail-muted" role="status">{invoicePreviewSummary(previews)}</p>}
           {previews.map(item => {
-            const address = addressLines(item.invoiceAddressJson)
             return <article className="invoice-workspace-preview-card" key={item.orderId}>
-              <div className="invoice-workspace-preview-heading"><div><strong><PlatformSquareMark code={item.platformCode} name={item.platformName} size="sm" /> {item.platformName} #{item.orderNumber}</strong><span>{invoiceEnvironmentLabel(item.environment)}, {item.customerType}, {invoiceTypeLabel(item.invoiceType)}</span></div><span className={`badge ${item.canConfirm ? 'good' : 'neutral'}`}><i aria-hidden="true" />{actionLabel(item.nextAction)}</span></div>
+              <div className="invoice-workspace-preview-heading"><div><strong><PlatformSquareMark code={item.platformCode} name={item.platformName} size="sm" /> {item.platformName} #{item.orderNumber}</strong><span>{[invoiceEnvironmentLabel(item.environment), item.customerType, item.invoiceType && invoiceTypeLabel(item.invoiceType)].filter(Boolean).join(', ')}</span></div><span className={`badge ${item.canConfirm ? 'good' : 'neutral'}`}><i aria-hidden="true" />{actionLabel(item.nextAction)}</span></div>
               <div className="invoice-workspace-preview-targets"><span className="invoice-workspace-preview-targets-label">Tek mali fatura kesilir ve {(item.targetPackageNumbers?.length ?? 0) || 1} pakete iletilir</span>{(item.targetPackageNumbers?.length ? item.targetPackageNumbers : []).filter(number => formatPackageLabel(number)).map(number => <span className="invoice-workspace-preview-package" key={number}><UiIcon name="box" size={14} />{formatPackageLabel(number)}</span>)}{!item.targetPackageNumbers?.length && <span className="invoice-workspace-preview-package">Paket numarası yok</span>}</div>
-              <dl className="invoice-workspace-preview-facts"><div className="is-name"><dt>Alıcı / Unvan</dt><dd>{personName(item.customerName) || '—'}</dd></div><div className="is-tax"><dt>TC / Vergi No</dt><dd>{item.taxIdentityNumber || '—'}</dd></div><div className="is-address"><dt>Fatura Adresi</dt><dd>{address.length ? address.join(', ') : 'Adres bilgisi yok'}</dd></div><div className="is-type"><dt>Fatura Türü</dt><dd>{invoiceTypeLabel(item.invoiceType)}</dd></div>{taxpayerStatusLabel(item.taxpayerStatus) && <div className="is-taxpayer"><dt>e-Fatura Sorgusu</dt><dd>{taxpayerStatusLabel(item.taxpayerStatus)}{item.targetAlias && <small className="invoice-workspace-preview-alias">Etiket: {item.targetAlias}</small>}</dd></div>}{formatPackageLabel(item.deliveryPackageNumber) && <div className="is-package"><dt>Gönderi Paketi</dt><dd>{formatPackageLabel(item.deliveryPackageNumber)}</dd></div>}{item.deliveryCarrierName && <div className="is-carrier"><dt>Kargo Firması</dt><dd className="invoice-workspace-preview-carrier"><CargoProviderIcon value={item.deliveryCarrierName} fallbackText /></dd></div>}{item.deliverySentAt && <div className="is-date"><dt>Gönderim Tarihi</dt><dd>{formatDate(item.deliverySentAt)}{item.deliverySentAtNote && <small className="invoice-workspace-preview-alias">{item.deliverySentAtNote}</small>}</dd></div>}</dl>
-              <div className="invoice-workspace-preview-lines" role="table" aria-label={`Sipariş ${item.orderNumber} fatura kalemleri`}><div role="row" className="invoice-workspace-preview-line invoice-workspace-preview-line-head"><strong>Ürün</strong><strong>Miktar</strong><strong>Birim Fiyat</strong><strong>İndirim</strong><strong>KDV</strong><strong>Toplam</strong></div>{item.lines.map((line, index) => <div role="row" className="invoice-workspace-preview-line" key={`${line.sku ?? line.description}-${index}`}><span className="invoice-workspace-preview-product"><PreviewLineImage sku={line.sku} name={line.description} /><span><strong>{line.description}</strong><small>{line.sku || 'Stok kodu yok'}, %{line.vatRate} KDV</small></span></span><span>{line.quantity} {line.unit}</span><span>{formatMoney(line.unitPrice, item.currency)}</span><span>{formatMoney(line.discountAmount, item.currency)}</span><span>{formatMoney(line.vatAmount, item.currency)}</span><strong>{formatMoney(line.total, item.currency)}</strong></div>)}</div>
-              <div className="invoice-workspace-preview-total"><span>Ara Toplam <strong>{formatMoney(item.taxExclusiveTotal, item.currency)}</strong></span><span>KDV <strong>{formatMoney(item.taxTotal, item.currency)}</strong></span><span>İndirim <strong>{formatMoney(item.discountTotal, item.currency)}</strong></span><span>Fatura Toplamı <strong>{formatMoney(item.payableTotal, item.currency)}</strong></span></div>
+              {item.lines.length > 0 && <InvoiceDraftDocument item={item} />}
               {item.returnedLines && item.returnedLines.length > 0 && <div className="invoice-workspace-preview-returned" role="status"><strong>İade Edilenler Faturaya Girmez</strong><ul>{item.returnedLines.map((line, index) => <li key={`${line.sku ?? line.description}-${index}`}>{line.description}: {line.returnedQuantity >= line.quantity ? `${line.quantity} adedin tümü iade edildi` : `${line.quantity} adetten ${line.returnedQuantity} adet iade edildi`}</li>)}</ul></div>}
               {item.noInvoiceDueAcknowledged && <p className="invoice-workspace-preview-blocked" role="status">{noInvoiceDueAcknowledgedText}</p>}
               {item.blockedReason && <p className="invoice-workspace-preview-blocked" role="status">{item.blockedReason}</p>}
