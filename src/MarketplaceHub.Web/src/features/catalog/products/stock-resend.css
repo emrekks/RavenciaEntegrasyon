@@ -1,4 +1,6 @@
 /* Ürünler › "Stok ve Fiyatı Yeniden Gönder" (StockResendDialog). Scoped to the window's own classes. */
+/* Wide enough for six marketplaces on one line (owner: windows are as wide as their content). */
+.rr-layer .rr-modal.rr-xl.srs-modal[role] { width: min(1160px, 100%); }
 .rr-layer .srs-modal .rr-m-body { display: flex; flex-direction: column; gap: 12px; }
 .rr-layer .srs-modal .rr-m-body > * { min-width: 0; max-width: 100%; }
 .rr-layer .srs-skipped { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -60,6 +62,8 @@
 
 @media (max-width: 760px) {
   .rr-layer .srs-modal .srs-tab { flex: 0 0 auto; }
+  /* The bar scrolls sideways on a phone; its right edge fades so the cut-off last tab reads as more to come. */
+  .rr-layer .srs-modal .srs-tablist { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
   .rr-layer .srs-skip { flex: 1 1 100%; flex-wrap: wrap; }
   .rr-layer .srs-filters { flex-wrap: wrap; gap: 0 16px; }
   .rr-layer .srs-tbl th, .rr-layer .srs-tbl td { padding: 8px; }
@@ -86,7 +90,7 @@
   /* One bar for the marketplaces: a tick (sends or not) and a tab (shows its table) in each item; one line, scrolls sideways when it does not fit. */
   .rr-layer .srs-modal .srs-tablist { display: flex; flex-wrap: nowrap; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .rr-layer .srs-modal .srs-tablist::-webkit-scrollbar { display: none; }
-  .rr-layer .srs-modal .srs-tab { display: inline-flex; flex: 1 1 0; min-width: max-content; align-items: center; gap: 6px; height: 36px; padding: 0 2px 0 8px; border: 1px solid var(--rr-line); border-radius: 12px; }
+  .rr-layer .srs-modal .srs-tab { display: inline-flex; flex: 1 1 auto; align-items: center; gap: 6px; height: 36px; padding: 0 2px 0 8px; border: 1px solid var(--rr-line); border-radius: 12px; }
   .rr-layer .srs-modal .srs-tab.rr-on { background: var(--rr-primary-soft); border-color: var(--rr-violet-line); }
   .rr-layer .srs-modal .srs-tab button { display: inline-flex; flex: 1 1 auto; align-items: center; gap: 6px; height: 34px; min-height: 0; padding: 0 6px 0 0; color: var(--rr-ink); white-space: nowrap; background: transparent; border: 0; cursor: pointer; }
   .rr-layer .srs-modal .srs-tab b { font-size: 13px; font-weight: 600; }
