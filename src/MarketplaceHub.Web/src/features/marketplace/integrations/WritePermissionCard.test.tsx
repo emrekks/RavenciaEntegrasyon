@@ -12,10 +12,10 @@ const view: WritePermissionView = {
   evaluatedAt: '2026-12-08T10:00:00Z',
   note: 'Satırlar bağlantı düzeyindeki kapıları gösterir.',
   lines: [
-    { key: 'price-stock-change', label: 'Fiyat ve Stok · Anlık Gönderim', state: 'CHECKED_AT_SEND', reasons: [], sendTimeChecks: [{ code: 'ORDER_READ_FRESHNESS', message: 'Sipariş okuması beklenir.' }], delaySeconds: 60 },
+    { key: 'price-stock-change', label: 'Fiyat ve Stok, Anlık Gönderim', state: 'CHECKED_AT_SEND', reasons: [], sendTimeChecks: [{ code: 'ORDER_READ_FRESHNESS', message: 'Sipariş okuması beklenir.' }], delaySeconds: 60 },
     {
       key: 'price-stock-hourly',
-      label: 'Fiyat ve Stok · Saatlik Kontrol',
+      label: 'Fiyat ve Stok, Saatlik Kontrol',
       state: 'CLOSED',
       reasons: [{ code: 'HOURLY_CYCLE_SHADOW', message: 'Saatlik tur Gölge yönteminde.' }, { code: 'GLOBAL_WRITES_OFF', message: 'Sunucu anahtarı kapalı.' }],
       sendTimeChecks: [{ code: 'RUN_IN_PROGRESS', message: 'Tur sürüyor.' }],
@@ -50,7 +50,7 @@ describe('write permission line', () => {
     await act(async () => { root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><WritePermissionCard connectionId="c1" /></QueryClientProvider>) })
     await vi.waitFor(() => expect(container.querySelectorAll('[data-write-line]')).toHaveLength(3))
     const titles = [...container.querySelectorAll('[data-write-line] b')].map(node => node.textContent)
-    expect(titles).toEqual(['Fiyat ve Stok · Anlık Gönderim: Gönderim Anında Kontrol Edilir', 'Fiyat ve Stok · Saatlik Kontrol: Kapalı', 'Ürün Yayını: Açık'])
+    expect(titles).toEqual(['Fiyat ve Stok, Anlık Gönderim: Gönderim Anında Kontrol Edilir', 'Fiyat ve Stok, Saatlik Kontrol: Kapalı', 'Ürün Yayını: Açık'])
     expect(container.querySelector('[data-write-line="price-stock-hourly"] small')?.textContent).toBe('Saatlik tur Gölge yönteminde. Sunucu anahtarı kapalı.')
     expect(container.textContent).toContain(view.note)
     act(() => root.unmount())

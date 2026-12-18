@@ -13,10 +13,10 @@ describe('commission product photo', () => {
     const rowClick = vi.fn()
     const url = 'https://cdn.dsmcdn.com/ty1/prod/photo.jpg'
     document.body.addEventListener('click', rowClick)
-    act(() => root.render(<ProductImage url={url} title="Penye Bluz · Lacivert" initial="P" />))
+    act(() => root.render(<ProductImage url={url} title="Penye Bluz, Lacivert" initial="P" />))
     expect(host.querySelector('img')?.getAttribute('src')).toContain('/mnresize/256/384/')
 
-    const button = host.querySelector<HTMLButtonElement>('button[aria-label="Penye Bluz · Lacivert görselini büyüt"]')!
+    const button = host.querySelector<HTMLButtonElement>('button[aria-label="Penye Bluz, Lacivert görselini büyüt"]')!
     act(() => button.click())
 
     expect(rowClick).not.toHaveBeenCalled()
@@ -24,7 +24,7 @@ describe('commission product photo', () => {
     const preview = document.querySelector<HTMLImageElement>('.rr-img-preview img')
     expect(preview?.getAttribute('src')).toBe('https://cdn.dsmcdn.com/mnresize/480/720/ty1/prod/photo.jpg')
     expect(preview?.getAttribute('srcset')).toContain(url + ' 1200w')
-    expect(preview?.alt).toBe('Penye Bluz · Lacivert')
+    expect(preview?.alt).toBe('Penye Bluz, Lacivert')
   })
 
   it('shows the first letter when there is no photo', () => {

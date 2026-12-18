@@ -123,7 +123,7 @@ describe('ConnectionFullResetPanel', () => {
   })
 
   it('names how far a running reset is and why a finished one failed', () => {
-    expect(fullResetStatusText({ jobId: 'j', status: 'LEASED', progressLabel: 'Finans hareketleri siliniyor', progressPercent: 50, createdAt: '2026-10-30T09:00:00Z' })).toBe('Sıfırlama sürüyor · %50: Finans hareketleri siliniyor')
+    expect(fullResetStatusText({ jobId: 'j', status: 'LEASED', progressLabel: 'Finans hareketleri siliniyor', progressPercent: 50, createdAt: '2026-10-30T09:00:00Z' })).toBe('Sıfırlama sürüyor (%50): Finans hareketleri siliniyor')
     expect(fullResetStatusText({ jobId: 'j', status: 'DEAD', progressLabel: 'Bağlantı bulunamadı.', progressPercent: null, createdAt: '2026-10-30T09:00:00Z' })).toBe('Son tam sıfırlama tamamlanamadı: Bağlantı bulunamadı.')
     expect(fullResetStatusText(null)).toBeNull()
   })

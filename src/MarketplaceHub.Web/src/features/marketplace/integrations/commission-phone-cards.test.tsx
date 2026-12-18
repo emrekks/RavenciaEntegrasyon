@@ -174,7 +174,7 @@ describe('commission tariff phone cards', () => {
     type(own, '500')
     const shown = card('Tek Ürün').querySelector('.commission-own-card')!
     // 500 ₺ is in band 3 (457,01 – 510,41) at %19,3: 96,50 ₺ of commission.
-    expect(shown.querySelector('small')!.textContent).toContain('3. fiyat aralığı · %19,3')
+    expect(shown.querySelector('small')!.textContent).toContain('3. fiyat aralığı, %19,3')
     // Its profit as Kendi Fiyatın works it out (ownChoice), shown short with the full text as the badge's name.
     const expected = ownChoice(rows[0], 500)!
     expect(shown.querySelector('.unit-profit-badge')!.getAttribute('aria-label')).toBe(profitText(expected.remaining!, expected.costs))
@@ -192,7 +192,7 @@ describe('commission tariff phone cards', () => {
     expect(toggle.textContent).toBe('2 Bedeni Ayrı Seç')
     act(() => toggle.click())
     const sizes = [...card('Penye Bluz').querySelectorAll<HTMLElement>('.commission-size')]
-    expect(sizes.map(size => size.querySelector('.commission-size-head')!.textContent)).toEqual(['M625,00 ₺ · Stok 5', 'XL615,00 ₺ · Stok 5'])
+    expect(sizes.map(size => size.querySelector('.commission-size-head')!.textContent)).toEqual(['M625,00 ₺, Stok 5', 'XL615,00 ₺, Stok 5'])
     const secondBand = (size: HTMLElement) => size.querySelectorAll('.commission-ruler > .commission-choice')[1].querySelector('.unit-profit-badge')!.textContent
     expect(secondBand(sizes[0])).toContain(profitText(173.49, costs))
     expect(secondBand(sizes[1])).toContain(profitText(160, costs))

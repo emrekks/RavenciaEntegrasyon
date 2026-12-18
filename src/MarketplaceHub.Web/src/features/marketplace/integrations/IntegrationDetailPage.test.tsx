@@ -175,7 +175,7 @@ describe('IntegrationDetailPage credentials (W10)', () => {
 
   it('names the environment in Turkish and offers the test order without a fixed store number (W32)', async () => {
     await renderPage()
-    expect(container.textContent).toContain('Test Ortamı · Mağaza 9999')
+    expect(container.textContent).toContain('Test Ortamı, Mağaza 9999')
     expect(container.textContent).not.toContain('Stage ·')
     openSection('Araçlar')
     expect(container.textContent).toContain('Test Siparişi Oluştur')
