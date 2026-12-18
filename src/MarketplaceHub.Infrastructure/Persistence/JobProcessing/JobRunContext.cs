@@ -9,6 +9,9 @@ internal sealed record ReconciliationCatchSource(string Kind, string JobType, st
 
 internal sealed class JobRunContext
 {
+    // The job this run belongs to (null for a run outside the queue): a brand list read that shrank retries only while its
+    // job has tries left (BrandListShrinkRetry).
+    public Guid? JobId { get; init; }
     // A reconciliation tier's own cursor (ReconciliationTierPolicy.TierResource): the run's telemetry is written to it as
     // well as to the flow's shared cursor. Null for every other job.
     public string? TierResource;

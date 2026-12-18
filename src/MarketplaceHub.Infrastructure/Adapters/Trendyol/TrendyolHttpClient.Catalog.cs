@@ -14,7 +14,7 @@ public sealed partial class TrendyolHttpClient
         var authorized = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken); if (authorized is null) return AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Failure(TrendyolErrorMapper.Configuration());
         var type = resource.ResourceType.Trim().ToUpperInvariant(); string endpoint;
         if (type == "CATEGORIES") endpoint = TrendyolEndpoints.Categories;
-        else if (type == "BRANDS") endpoint = TrendyolEndpoints.Brands + $"?page={Page(page.Cursor)}&size={page.Limit}";
+        else if (type == "BRANDS") endpoint = TrendyolEndpoints.Brands + $"?page={TrendyolReferencePaging.BrandCursor.Parse(page.Cursor).Page}&size={page.Limit}";
         else if (type == "CATEGORY_ATTRIBUTES" && !string.IsNullOrWhiteSpace(resource.ParentExternalId)) endpoint = TrendyolEndpoints.CategoryAttributes(resource.ParentExternalId);
         else if (type == "ATTRIBUTE_VALUES" && TryParts(resource.ParentExternalId, out var categoryId, out var attributeId)) endpoint = TrendyolEndpoints.AttributeValues(categoryId, attributeId) + $"?page={Page(page.Cursor)}&size={page.Limit}";
         else return AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Failure(TrendyolErrorMapper.Unsupported("Reference resource için resmî V2 endpoint doğrulanmadı."));
@@ -31,9 +31,9 @@ public sealed partial class TrendyolHttpClient
                     .ToHashSet(StringComparer.Ordinal);
                 items = items.Select(item => item with { IsRequired = requiredIds.Contains(item.ExternalId) }).ToList();
             }
-            var hasMore = type is "BRANDS" or "ATTRIBUTE_VALUES" && items.Count >= page.Limit;
-            var next = hasMore ? (Page(page.Cursor) + 1).ToString(CultureInfo.InvariantCulture) : null;
-            return AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Success(new(items, next, hasMore), response.RateLimit);
+            var step = TrendyolReferencePaging.Next(type, page, items.Count, response.Value!, context.ConnectionId, logger);
+            return step.Inconsistency is null ? AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Success(new(items, step.NextCursor, step.HasMore), response.RateLimit)
+                : AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Failure(TrendyolReferencePaging.InconsistentError(), response.RateLimit);
         }
         catch (JsonException) { return AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Failure(TrendyolErrorMapper.Contract()); }
     }
