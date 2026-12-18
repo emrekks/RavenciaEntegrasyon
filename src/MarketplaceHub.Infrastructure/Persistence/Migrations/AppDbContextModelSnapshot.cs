@@ -1983,27 +1983,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.ToTable("external_identifier_aliases", "catalog");
                 });
 
-            modelBuilder.Entity("MarketplaceHub.Domain.FeatureFlag", b =>
-                {
-                    b.Property<string>("Key")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
-
-                    b.Property<bool>("Enabled")
-                        .HasColumnType("boolean");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<long>("Version")
-                        .IsConcurrencyToken()
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Key");
-
-                    b.ToTable("feature_flags", "ops");
-                });
-
             modelBuilder.Entity("MarketplaceHub.Domain.FieldProvenance", b =>
                 {
                     b.Property<Guid>("Id")
