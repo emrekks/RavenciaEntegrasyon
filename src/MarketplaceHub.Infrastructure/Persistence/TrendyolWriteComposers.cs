@@ -173,10 +173,10 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         var connection = new { PlatformCode = platformCode, ExternalStoreId = externalStoreId };
         // Only a send from the panel for one variant tries a twice-refused code again.
         var variantScoped = variantId is not null && !automatic;
-        // n11, Pazarama and PTT AVM are not offered a partial send (their requests are built whole), and a Shopify line
-        // always sets the stock.
+        // n11, Pazarama and PTT AVM are not offered a partial send (their requests are built whole); a Shopify line always sets
+        // the stock, and a Hepsiburada inventory-uploads line needs it beside the price (PriceStockParts).
         var code = platformCode.ToUpperInvariant();
-        if ((holdPrice || holdStock) && code is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm || holdStock && code == PlatformCodes.Shopify)
+        if ((holdPrice || holdStock) && code is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm || holdStock && code is PlatformCodes.Shopify or PlatformCodes.Hepsiburada)
             return ServiceResult<PriceInventoryDraft>.Fail("PRICE_INVENTORY_FIELDS_UNSUPPORTED", "Bu pazaryeri fiyatı ve stoğu ayrı ayrı göndermeyi desteklemiyor.", 422);
         // PTT AVM widens a product to its model family itself (its request is built per PTT AVM product).
         if (string.Equals(connection.PlatformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase))

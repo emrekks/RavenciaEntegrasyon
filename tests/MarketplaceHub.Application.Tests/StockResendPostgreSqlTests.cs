@@ -1004,6 +1004,36 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         }
     }
 
+    // Review of 18 Dec 2026 (F3): Hepsiburada's inventory-uploads requires availableStock beside price and the adapter has no
+    // price-only upload, so "Platformlarda Güncelle" with the price alone sends the panel stock with it there (one full job,
+    // no held stock), while Trendyol still gets the price alone; a held stock on Hepsiburada is refused by the composer, so no
+    // line with a price and no stock is ever built for it.
+    [PostgreSqlFact]
+    public async Task PanelPriceOnly_Hepsiburada_SendsThePanelStockWithIt_AndAHeldStockIsRefused()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("HEPSIBURADA"), new ConnectionSpec("TRENDYOL"));
+        await using var db = fixture.CreateContext();
+        // The offers due again (the baseline marked them sent), so the panel send has something to build.
+        await db.ChannelOffers.Where(x => x.TenantId == seed.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastPriceHash, (string?)null).SetProperty(x => x.LastStockProjectionVersion, (long?)null));
+
+        var hepsiburada = await Service(db).EnqueueProductPriceInventorySyncAsync(seed.TenantId, seed.CardA, seed.Connections["HEPSIBURADA"], $"k-{Guid.NewGuid():N}", "test", CancellationToken.None, price: true, stock: false);
+        var trendyol = await Service(db).EnqueueProductPriceInventorySyncAsync(seed.TenantId, seed.CardA, seed.Connections["TRENDYOL"], $"k-{Guid.NewGuid():N}", "test", CancellationToken.None, price: true, stock: false);
+        var held = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.Connections["HEPSIBURADA"], new() { ProductId = seed.CardA, HoldStock = true }, CancellationToken.None);
+
+        Assert.True(hepsiburada.Succeeded, hepsiburada.Error?.Message);
+        var hbJob = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == hepsiburada.Value);
+        var hbPayload = JsonSerializer.Deserialize<PriceInventoryJobPayload>(hbJob.PayloadJson)!;
+        Assert.Equal((false, false), (hbPayload.HoldPrice, hbPayload.HoldStock));
+        Assert.False(hbJob.JobDedupKey.EndsWith(":price", StringComparison.Ordinal));
+        Assert.NotEmpty(hbPayload.Lines);
+        Assert.All(hbPayload.Lines, line => Assert.False(line.QuantityOmitted || line.PriceOmitted || line.StockHeld));
+        Assert.Contains("AvailableStock", hbPayload.PayloadJson, StringComparison.OrdinalIgnoreCase);
+        var tyPayload = JsonSerializer.Deserialize<PriceInventoryJobPayload>((await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == trendyol.Value)).PayloadJson)!;
+        Assert.True(tyPayload.HoldStock);
+        Assert.All(tyPayload.Lines, line => Assert.True(line.QuantityOmitted && !line.PriceOmitted));
+        Assert.Equal("PRICE_INVENTORY_FIELDS_UNSUPPORTED", held.Error?.Code);
+    }
+
     // Through the worker (Trendyol): a stock-and-price job rebuilds its request with the price (RebuildAsync carries
     // ResendPrice), passes the automatic write gates as the stock resend does, sends price and stock in one request, logs the
     // trigger and records the price Trendyol confirmed. With the automatic price policy off the job is blocked: nothing goes.

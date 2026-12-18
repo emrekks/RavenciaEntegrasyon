@@ -163,4 +163,18 @@ public sealed class StockResendPolicyTests
         var before = JsonSerializer.Serialize(payload with { ResendVariantIds = [Guid.NewGuid()], ResendPrice = true });
         Assert.Null(JsonSerializer.Deserialize<PriceInventoryJobPayload>(before)!.ResendKind);
     }
+
+    // "Platformlarda Güncelle" with the price alone (review of 18 Dec 2026, F3): only Trendyol gets the price alone; elsewhere,
+    // Hepsiburada included, the panel stock goes with it. A pick of the stock, or of nothing, is left as it was.
+    [Theory]
+    [InlineData("TRENDYOL", true, false, false)]
+    [InlineData("HEPSIBURADA", true, false, true)]
+    [InlineData("N11", true, false, true)]
+    [InlineData("PAZARAMA", true, false, true)]
+    [InlineData("SHOPIFY", true, false, true)]
+    [InlineData("HEPSIBURADA", false, true, true)]
+    [InlineData("HEPSIBURADA", true, true, true)]
+    [InlineData("TRENDYOL", false, true, true)]
+    public void APriceAlone_TakesThePanelStockAlong_ExceptOnTrendyol(string platform, bool price, bool stock, bool expected) =>
+        Assert.Equal(expected, PriceStockParts.Stock(platform, price, stock));
 }

@@ -127,7 +127,13 @@ describe('platform update fields', () => {
     expect(desi.sends).toEqual(['Ürün Adı', 'Açıklama', 'Görseller', 'Kategori Özellikleri', 'Garanti Süresi', 'Desi', 'KDV Oranı'])
     expect(desi.extras).toEqual(['Renk / Beden', 'Menşei', 'Barkod'])
     expect(desi.productFields).toEqual(['DESI'])
-    expect(platformUpdatePlan('HEPSIBURADA', ['PRICE']).sends).toEqual(['Satış Fiyatı'])
+    // Review of 18 Dec 2026 (F3): Hepsiburada's inventory-uploads needs the stock beside the price, so a price pick sends the
+    // panel stock too and says so; the stock alone still goes alone (stock-uploads).
+    const price = platformUpdatePlan('HEPSIBURADA', ['PRICE'])
+    expect([price.sends, price.extras, price.price, price.stock]).toEqual([['Satış Fiyatı'], ['Stok'], true, true])
+    const stock = platformUpdatePlan('HEPSIBURADA', ['STOCK'])
+    expect([stock.sends, stock.extras, stock.price, stock.stock]).toEqual([['Stok'], [], false, true])
+    expect([platformUpdatePlan('TRENDYOL', ['PRICE']).price, platformUpdatePlan('TRENDYOL', ['PRICE']).stock]).toEqual([true, false])
     const delivery = platformUpdatePlan('HEPSIBURADA', ['DELIVERY'])
     expect(delivery.fields).toEqual(['DELIVERY'])
     expect(delivery.sends).toEqual(['Teslimat Süresi'])

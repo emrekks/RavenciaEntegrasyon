@@ -49,8 +49,9 @@ const salesPartKeys = new Set<PlatformUpdateField>(['PRICE', 'STOCK'])
 const fieldLabel = new Map(platformUpdateGroups.flatMap(group => group.fields.map(field => [field.key, field.label] as const)))
 
 // One request of a marketplace: its fields always go together. sends: the dialog's fields as the card names them (list
-// and sale price apart); extra: what the request also carries that is not a pick of the dialog.
-type PlatformUpdateRequest = { fields: PlatformUpdateField[]; sends: string[]; extra?: string[] }
+// and sale price apart); extra: what the request also carries that is not a pick of the dialog; carries: the sales parts
+// (price, stock) it sends along although not picked (Hepsiburada's price takes the panel stock with it, PriceStockParts).
+type PlatformUpdateRequest = { fields: PlatformUpdateField[]; sends: string[]; extra?: string[]; carries?: PlatformUpdateField[] }
 // wholeCard: the marketplace takes the product in one request (price and stock included), so whatever is picked goes as the
 // product request and nothing goes to the separate price and stock send.
 // picturesAlone: the request that goes in place of the one holding Görseller when Görseller is the only product field
@@ -66,8 +67,9 @@ type PlatformUpdateProfile = { requests: PlatformUpdateRequest[]; note?: string;
 // - Hepsiburada: one product update per hbSku with name, description, barcode, attributes, VAT, warranty, desi and
 //   images (Görseller alone, no other product field picked: a narrow item with hbSku, merchantSku and the pictures,
 //   which needs no category mapping; HepsiburadaProductUpdateComposer.PicturesItem); the listing shipping-info upload takes the dispatch time (DispatchTime, the card's Teslimat Süresi) alone;
-//   inventory-uploads takes the sale price and the stock apart. (The update has a video slot, but the publication never
-//   fills it, so no video goes.)
+//   inventory-uploads needs the stock beside the sale price, so a price pick sends the panel stock too, while stock-uploads
+//   takes the stock alone (review of 18 Dec 2026, F3). (The update has a video slot, but the publication never fills it,
+//   so no video goes.)
 // - Shopify: the publication productSet again, under the handle the panel gave the product: title, description, images,
 //   the colour/size options, the product type, price and stock of the whole model family in one request.
 // - Pazarama: product/vatRate/bulk takes the VAT rate per barcode; it has no content update API. Price and stock go by
@@ -105,7 +107,7 @@ const profiles: Record<string, PlatformUpdateProfile> = {
         extra: ['Renk / Beden', 'Menşei', 'Barkod']
       },
       { fields: ['DELIVERY'], sends: ['Teslimat Süresi'] },
-      { fields: ['PRICE'], sends: ['Satış Fiyatı'] },
+      { fields: ['PRICE'], sends: ['Satış Fiyatı'], extra: ['Stok'], carries: ['STOCK'] },
       { fields: ['STOCK'], sends: ['Stok'] }
     ],
     picturesAlone: { fields: ['IMAGES'], sends: ['Görseller'] },
@@ -229,7 +231,7 @@ export function platformUpdatePlan(platformCode: string, picked: Iterable<Platfo
     skipped: platformUpdateFieldKeys.filter(field => selection.has(field) && !going.has(field)),
     productFields: profile?.wholeCard ? fields : fields.filter(field => !salesPartKeys.has(field) && selection.has(field)),
     price: !profile?.wholeCard && going.has('PRICE'),
-    stock: !profile?.wholeCard && going.has('STOCK')
+    stock: !profile?.wholeCard && (going.has('STOCK') || requests.some(request => request.carries?.includes('STOCK') ?? false))
   }
 }
 

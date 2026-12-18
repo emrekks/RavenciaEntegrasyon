@@ -92,10 +92,12 @@ public sealed record PlatformProfile
     /// <summary>Whether a return approval names a refund or an exchange (Hepsiburada FinalizedWith): without one it is refused.</summary>
     public bool ReturnApprovalChoosesRefundOrExchange { get; init; }
     /// <summary>
-    /// Whether a price/stock line may carry the price without the stock (StockResendPolicy.TakesPriceAlone, owner 18 Dec 2026).
-    /// Trendyol only: "Sadece stok veya fiyat bilgilerinden biri güncelleneceği zaman diğer alanın gönderilmesi zorunlu
-    /// değildir" (offline trendyol-api-son.md ~2732). Hepsiburada's listing upload needs every field but the name, shipping
-    /// profile and maximum quantity (offline :3806); n11, PTT AVM and Shopify carry both; a Pazarama request is built whole.
+    /// Whether the panel's price/stock send may carry the price without the stock (StockResendPolicy.TakesPriceAlone,
+    /// PriceStockParts; owner 18 Dec 2026). Trendyol only: "Sadece stok veya fiyat bilgilerinden biri güncelleneceği zaman
+    /// diğer alanın gönderilmesi zorunlu değildir" (offline trendyol-api-son.md ~2732). Hepsiburada has a documented
+    /// price-only endpoint (price-uploads, offline hepsiburada-api-son.md :5313, :6688-6710), but the adapter writes price and
+    /// stock through inventory-uploads, which requires both (:3805, :6380-6384); so the stock goes with the price there because
+    /// of the adapter, not of Hepsiburada. n11, PTT AVM and Shopify lines carry both; a Pazarama request is built whole.
     /// </summary>
     public bool TakesPriceWithoutStock { get; init; }
 
