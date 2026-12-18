@@ -253,7 +253,7 @@ describe('StockResendDialog', () => {
     expect(apiState.calls.map(call => call.path)).toEqual(['/products/stock-resend/preview'])
     expect(apiState.calls[0].body).toMatchObject({ kind: 'STOCK' })
     const text = document.body.textContent ?? ''
-    expect(document.querySelector('.rr-m-head, .rr-modal')?.textContent).toContain('Stok ve Fiyatı Yeniden Gönder')
+    expect(document.querySelector('.rr-m-head, .rr-modal')?.textContent).toContain('Stok ve Fiyatı Gönder')
     expect(text).toContain('1 model, 2 renk kartı, 4 varyant')
     expect(text).toContain('Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.')
     expect(market('Hepsiburada').closest('.srs-tab')!.getAttribute('title')).toBe('Otomatik fiyat-stok yazması kapalı; atlandı.')

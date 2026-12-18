@@ -252,7 +252,7 @@ describe('the selection bar\'s Etiket group', () => {
       { id: 'a2', familyKey: 'model:a', tags: [{ id: 't1', name: 'Penye Bluz' }, { id: 't2', name: 'Yazlık' }] },
       { id: 'b1', familyKey: 'model:b', tags: [{ id: 't1', name: 'Penye Bluz' }] }
     ],
-    open: { publish: vi.fn(), update: vi.fn(), resendStock: vi.fn(), compare: vi.fn(), editPrice: vi.fn(), editStock: vi.fn(), assignField: vi.fn(), activate: vi.fn(), archive: vi.fn(), remove: vi.fn(), openSale: vi.fn(), closeSale: vi.fn() }
+    open: { publish: vi.fn(), update: vi.fn(), resendStock: vi.fn(), compare: vi.fn(), editPrice: vi.fn(), editStock: vi.fn(), assignField: vi.fn(), activate: vi.fn(), archive: vi.fn(), remove: vi.fn(), updateSale: vi.fn() }
   }
   const trigger = () => [...container.querySelectorAll<HTMLButtonElement>('.pbulk-anchor:not(.pbulk-medium) > .pbulk-trigger')].find(item => item.textContent === 'Etiket')!
   const panel = () => container.querySelector('.pbulk-panel[role="dialog"][aria-label="Etiketler"]')

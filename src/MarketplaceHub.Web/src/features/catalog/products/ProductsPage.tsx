@@ -59,7 +59,7 @@ const ProductSaleFlow = lazy(() => import('./ProductSaleFlow').then(module => ({
 // Pazaryeriyle Karşılaştır: İşlem Takibi's comparison start window for the chosen products' models (a small entry; the window loads behind it).
 const ProductComparison = lazy(() => import('../../operations/ProductComparisonEntry'))
 // The menu item of the window (the same text as stock-resend.ts stockResendMenuLabel, kept here so the list's chunk does not carry that module).
-const stockResendMenuLabel = 'Stok ve Fiyatı Yeniden Gönder'
+const stockResendMenuLabel = 'Stok ve Fiyatı Gönder'
 import { cardCountText, toneAbove } from '../../../shared/metric-value'
 import { useMetricSource } from '../../marketplace/use-metric-source'
 import { ImageLightboxModal, LightboxImage, MarketplaceConnection, Product, Variant, isProductPublicationConnection } from '../shared'
@@ -212,8 +212,8 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   // Deleting for good: the owner and administrators any card, other roles a plain draft only (B14B review).
   const deleteDenied = elevatedDenied && !group.products.every(looksPlainDraft)
   const menuItems: Array<['edit' | 'export' | 'price' | 'dup' | 'on' | 'off' | 'trash' | 'stock', string, () => void, string?, boolean?] | 'hr'> = draft
-    ? [['edit', 'Taslağı Tamamla', () => navigate(`/products/${product.id}`)], ['dup', 'Yeni Ürün Olarak Düzenle', onDuplicate], 'hr', ['trash', group.products.length > 1 ? 'Ürün Grubunu Sil' : 'Ürünü Sil', onDelete, 'rr-danger', deleteDenied]]
-    : [['edit', 'Ürünü Düzenle', () => navigate(`/products/${product.id}`)], ['dup', 'Yeni Ürün Olarak Düzenle', onDuplicate], 'hr', ['export', 'Platformlarda Yayınla', () => onPublish(product.id)], ['stock', stockResendMenuLabel, onResendStock, undefined, elevatedDenied], ['on', 'Pazaryerinde Satışa Aç/Kapat…', onSaleWindow, undefined, elevatedDenied], 'hr', status === 'ACTIVE' ? ['off', 'Satışa Kapat', () => onSetStatus('ARCHIVED')] : ['on', 'Satışa Aç', () => onSetStatus('ACTIVE')], 'hr', ['trash', group.products.length > 1 ? 'Ürün Grubunu Sil' : 'Ürünü Sil', onDelete, 'rr-danger', deleteDenied]]
+    ? [['edit', 'Taslağı Tamamla', () => navigate(`/products/${product.id}`)], ['dup', 'Yeni Ürün Olarak Oluştur', onDuplicate], 'hr', ['trash', group.products.length > 1 ? 'Ürün Grubunu Sil' : 'Ürünü Sil', onDelete, 'rr-danger', deleteDenied]]
+    : [['edit', 'Ürünü Düzenle', () => navigate(`/products/${product.id}`)], ['dup', 'Yeni Ürün Olarak Oluştur', onDuplicate], 'hr', ['export', 'Platformlarda Yayınla', () => onPublish(product.id)], ['stock', stockResendMenuLabel, onResendStock, undefined, elevatedDenied], ['on', 'Satış Durumunu Güncelle…', onSaleWindow, undefined, elevatedDenied], 'hr', status === 'ACTIVE' ? ['off', 'Satışa Kapat', () => onSetStatus('ARCHIVED')] : ['on', 'Satışa Aç', () => onSetStatus('ACTIVE')], 'hr', ['trash', group.products.length > 1 ? 'Ürün Grubunu Sil' : 'Ürünü Sil', onDelete, 'rr-danger', deleteDenied]]
   // Phones select a card only through its round checkbox; a hold or a tap elsewhere on the card no longer selects it.
   return <tr className={selected ? 'rr-sel' : undefined}>
     <td className="rr-wide"><div className="rr-prodcell"><input type="checkbox" className="rr-cb" aria-label={`${product.title} ürün grubunu seç`} checked={selected} onChange={onSelect} /><RrThumb src={modelImage} alt={product.title} priority={priority} onOpen={modelImage ? () => onImageClick(modelImage, product.title, modelCode === '—' ? undefined : modelCode) : undefined} /><div><b title={product.title}>{product.title}</b><small><b className="rr-num" title="Model Kodu">{modelCode}</b>{modelCode !== '—' && <ModelCodeCopy value={modelCode} />}</small><ProductRowTags cards={group.products} title={product.title} /></div></div></td>
@@ -706,7 +706,7 @@ export function ProductsPage() {
     publish: () => setBulkPublishOpen(true), update: () => setBulkUpdateOpen(true), resendStock: () => setStockResendIds(selectedProductIds), compare: () => setCompareIds(selectedProductIds),
     editPrice: () => setQuickEdit({ productIds: selectedProductIds, mode: 'price' }), editStock: () => setQuickEdit({ productIds: selectedProductIds, mode: 'stock' }), assignField: () => setBulkFieldOpen(true),
     activate: () => requestBulkStatus('ACTIVE'), archive: () => requestBulkStatus('ARCHIVED'), remove: () => bulkDeleteProducts(),
-    openSale: () => setSaleIntent({ productIds: selectedProductIds, close: false }), closeSale: () => setSaleIntent({ productIds: selectedProductIds, close: true }) })
+    updateSale: () => setSaleIntent({ productIds: selectedProductIds }) })
   const statusRequestGroups = statusRequest ? productRowsAsCards(statusRequest.productIds.map(id => selectedProductCache[id] ?? products.find(product => product.id === id)).filter((product): product is Product => Boolean(product))) : []
   return <section className="content f3 rr rr-products">{confirmImportDialog}{saleIntent && <Suspense fallback={null}><ProductSaleFlow intent={saleIntent} refresh={refresh} onDone={() => setSaleIntent(null)} /></Suspense>}
     <div className="rr-ph"><div><div className="rr-crumb">Katalog</div><h1>Ürünler</h1></div><div className="rr-acts"><button type="button" className="rr-btn" onClick={() => setTransferOpen(true)} aria-haspopup="dialog"><RrIcon name="export" /><span className="rr-lbl-long">İçe / Dışa Aktar</span><span className="rr-lbl-short">Excel</span></button><button type="button" className="rr-btn" onClick={openProductImport}><RrIcon name="import" /><span className="rr-lbl-long">Platformdan Ürün Çek</span><span className="rr-lbl-short">Ürün Çek</span></button><Link className="rr-btn rr-primary" to="/products/new"><RrIcon name="plus" /><span className="rr-lbl-long">Yeni Ürün Ekle</span><span className="rr-lbl-short">Yeni Ürün</span></Link></div></div>
@@ -749,7 +749,7 @@ export function ProductsPage() {
       {(statusRequest.skippedCount ?? 0) > 0 && <p className="rr-lead">{(statusRequest.skippedCount ?? 0).toLocaleString('tr-TR')} kayıt zaten {statusRequest.status === 'ACTIVE' ? 'satışa açık' : 'satışa kapalı'}; bu kayıtlar gönderilmez.</p>}
       {(statusRequest.draftCount ?? 0) > 0 && <p className="rr-lead">{(statusRequest.draftCount ?? 0).toLocaleString('tr-TR')} taslak kayıt değişmez; taslaklar ürün düzenleme ekranında tamamlanıp Kaydet ile satışa açılır.</p>}
       {statusRequest.status === 'ACTIVE' && <p className="rr-lead">Zorunlu alanı eksik kartlar atlanır ve bildirimlerde eksik alanlarıyla listelenir; diğerleri satışa açılır.</p>}
-      {statusRequest.status === 'ARCHIVED' && <div className="rr-callout rr-warn"><RrIcon name="alert" /><span>Pazaryerlerindeki ilanlar bu işlemle kapanmaz; onları Durum › Pazaryerinde Satışa Kapat ile kapatın ({saleStatusPlatformNames}).</span></div>}
+      {statusRequest.status === 'ARCHIVED' && <div className="rr-callout rr-warn"><RrIcon name="alert" /><span>Pazaryerlerindeki ilanlar bu işlemle kapanmaz; onları Durum › Satış Durumunu Güncelle ile kapatın ({saleStatusPlatformNames}).</span></div>}
     </RrModal>}
     {quickEdit && <ProductQuickEditModal products={quickEditProducts} connections={publicationConnections} mode={quickEdit.mode} onChanged={refreshQuickEdit} onResult={showProductToast} onClose={() => setQuickEdit(null)} />}
     {deleteRequest && <ProductDeleteConfirmModal request={deleteRequest} deleting={deletingProducts} onClose={() => setDeleteRequest(null)} onConfirm={() => void confirmProductDelete()} />}

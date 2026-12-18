@@ -14,7 +14,7 @@ function contextFixture(overrides: Partial<BulkContext> = {}): BulkContext {
     archive: { targets: 1, already: 1, drafts: 0 },
     deleteDenied: false,
     tagCards: [],
-    open: { publish: vi.fn(), update: vi.fn(), resendStock: vi.fn(), compare: vi.fn(), editPrice: vi.fn(), editStock: vi.fn(), assignField: vi.fn(), activate: vi.fn(), archive: vi.fn(), remove: vi.fn(), openSale: vi.fn(), closeSale: vi.fn() },
+    open: { publish: vi.fn(), update: vi.fn(), resendStock: vi.fn(), compare: vi.fn(), editPrice: vi.fn(), editStock: vi.fn(), assignField: vi.fn(), activate: vi.fn(), archive: vi.fn(), remove: vi.fn(), updateSale: vi.fn() },
     ...overrides
   }
 }
@@ -56,8 +56,8 @@ describe('the selection bar', () => {
   it('lists each group\'s actions in order, with their descriptions', () => {
     draw(<ProductSelectionGroups context={contextFixture()} />)
     const expected: Record<string, string[]> = {
-      Düzenle: ['Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata'], Pazaryeri: ['Yayınla', 'Güncelle', 'Stok ve Fiyatı Yeniden Gönder', 'Karşılaştır'],
-      Durum: ['Satışa Aç', 'Pazaryerinde Satışa Aç', 'Satışa Kapat', 'Pazaryerinde Satışa Kapat'], Diğer: ['Seçili Ürünleri Sil']
+      Düzenle: ['Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata'], Pazaryeri: ['Yayınla', 'Pazaryerinde Güncelle', 'Stok ve Fiyatı Gönder', 'Karşılaştır'],
+      Durum: ['Satışa Aç', 'Satış Durumunu Güncelle', 'Satışa Kapat'], Diğer: ['Seçili Ürünleri Sil']
     }
     for (const [group, actions] of Object.entries(expected)) {
       act(() => trigger(group).click())
@@ -69,13 +69,13 @@ describe('the selection bar', () => {
     act(() => trigger('Pazaryeri').click())
     // The read-only Karşılaştır sits apart, below the actions that write.
     expect(item('Karşılaştır').previousElementSibling?.tagName).toBe('HR')
-    expect(item('Stok ve Fiyatı Yeniden Gönder').querySelector('small')?.textContent).toBe('Pazaryerinde yanlış görünen stok ve fiyatı yeniden yaz')
+    expect(item('Stok ve Fiyatı Gönder').querySelector('small')?.textContent).toBe('Pazaryerinde yanlış görünen stok ve fiyatı yeniden yaz')
   })
 
   it('calls the very handler of each action once and closes the menu', () => {
     const handlerOf: Record<string, keyof BulkContext['open']> = {
       'Fiyat Düzenle': 'editPrice', 'Stok Düzenle': 'editStock', 'Değer Ata': 'assignField',
-      Yayınla: 'publish', Güncelle: 'update', 'Stok ve Fiyatı Yeniden Gönder': 'resendStock', Karşılaştır: 'compare', 'Satışa Aç': 'activate', 'Satışa Kapat': 'archive', 'Seçili Ürünleri Sil': 'remove'
+      Yayınla: 'publish', 'Pazaryerinde Güncelle': 'update', 'Stok ve Fiyatı Gönder': 'resendStock', Karşılaştır: 'compare', 'Satışa Aç': 'activate', 'Satışa Kapat': 'archive', 'Seçili Ürünleri Sil': 'remove'
     }
     const groupOf = Object.fromEntries(bulkActions.map(action => [action.label, bulkGroups.find(group => group.id === action.group)!.label]))
     for (const [label, handler] of Object.entries(handlerOf)) {
@@ -123,7 +123,7 @@ describe('the selection bar', () => {
     ])
     act(() => container.querySelector<HTMLButtonElement>('.pbulk-medium > .pbulk-trigger')!.click())
     expect(Array.from(container.querySelectorAll('.pbulk-title')).map(title => title.textContent)).toEqual(['Etiket', 'Durum', 'Diğer'])
-    expect(labels()).toEqual(['Etiketler', 'Satışa Aç', 'Pazaryerinde Satışa Aç', 'Satışa Kapat', 'Pazaryerinde Satışa Kapat', 'Seçili Ürünleri Sil'])
+    expect(labels()).toEqual(['Etiketler', 'Satışa Aç', 'Satış Durumunu Güncelle', 'Satışa Kapat', 'Seçili Ürünleri Sil'])
     // Etiketler is a panel item: it stays in the menu's place (the list comes back with the panel's own close).
     expect(item('Etiketler').getAttribute('aria-haspopup')).toBe('dialog')
   })

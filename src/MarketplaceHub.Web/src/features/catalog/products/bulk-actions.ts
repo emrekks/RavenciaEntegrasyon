@@ -43,8 +43,7 @@ export type BulkHandlers = {
   assignField: () => void
   activate: () => void
   archive: () => void
-  openSale: () => void
-  closeSale: () => void
+  updateSale: () => void
   remove: () => void
 }
 export type BulkContext = BulkSelection & { open: BulkHandlers }
@@ -122,11 +121,11 @@ export const bulkActions: readonly BulkAction[] = [
   // Güncelle already is "pick what goes, then send": Fiyat, Stok, KDV and the product information, per store, only what differs
   // from what the store last confirmed (BulkPlatformUpdateDialog). Its description says so (owner, 15 Dec 2026).
   {
-    id: 'marketplace.update', group: 'marketplace', label: 'Güncelle', description: 'Yalnız değişenleri gönder: fiyat, stok, ürün bilgisi', icon: 'refresh', order: 20,
+    id: 'marketplace.update', group: 'marketplace', label: 'Pazaryerinde Güncelle', description: 'Ürün bilgisi, kargo, fiyat ve stokta değişenleri pazaryerine gönder', icon: 'refresh', order: 20,
     availability: context => context.updateMenu.disabled ? { enabled: false, text: context.updateMenu.detail } : { enabled: true }, run: context => context.open.update()
   },
   {
-    id: 'marketplace.send', group: 'marketplace', label: 'Stok ve Fiyatı Yeniden Gönder', description: 'Pazaryerinde yanlış görünen stok ve fiyatı yeniden yaz',
+    id: 'marketplace.send', group: 'marketplace', label: 'Stok ve Fiyatı Gönder', description: 'Pazaryerinde yanlış görünen stok ve fiyatı yeniden yaz',
     icon: 'stock', order: 30, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler gönderebilir.'), run: context => context.open.resendStock()
   },
   {
@@ -146,16 +145,12 @@ export const bulkActions: readonly BulkAction[] = [
   // On chosen marketplaces only (SaleStatusDialog): the panel product keeps its own state. The window says what changes where. Each
   // sits beside its panel twin, the two that open first (danger last).
   {
-    id: 'status.sale-open', group: 'status', label: 'Pazaryerinde Satışa Aç', description: `Yalnız seçtiğiniz pazaryerinde aç (${saleStatusPlatformNames})`, icon: 'on', order: 15,
-    availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler açabilir.'), run: context => context.open.openSale()
+    id: 'status.sale-update', group: 'status', label: 'Satış Durumunu Güncelle', description: `Seçtiğiniz pazaryerinde satışa aç ya da kapat (${saleStatusPlatformNames})`, icon: 'refresh',
+    order: 15, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler değiştirebilir.'), run: context => context.open.updateSale()
   },
   {
     id: 'status.archive', group: 'status', label: 'Satışa Kapat', description: 'Seçili ürünleri arşive al', icon: 'off', tone: 'danger', order: 20,
     availability: context => saleStateAvailability(context.archive, 'ARCHIVED'), run: context => context.open.archive()
-  },
-  {
-    id: 'status.sale-close', group: 'status', label: 'Pazaryerinde Satışa Kapat', description: `Yalnız seçtiğiniz pazaryerinde kapat (${saleStatusPlatformNames})`, icon: 'off', tone: 'danger',
-    order: 40, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler kapatabilir.'), run: context => context.open.closeSale()
   },
   // Diğer: rare and destructive.
   {

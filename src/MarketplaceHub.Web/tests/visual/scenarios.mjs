@@ -94,7 +94,7 @@ export const scenarios = [
       if (group) await openProductSelectionGroup(page, group)
     },
   }))),
-  // Stok ve Fiyatı Yeniden Gönder (StockResendDialog) from the selection bar: "Ne Gönderilsin?" on Stok, Fiyat and Stok ve Fiyat, the
+  // Stok ve Fiyatı Gönder (StockResendDialog) from the selection bar: "Ne Gönderilsin?" on Stok, Fiyat and Stok ve Fiyat, the
   // marketplaces (a closed one off with its reason), the change table (Pazaryerinde Şu An → Gönderilecek). Both themes; nothing is sent.
   ...['dark', 'light'].flatMap(theme => ['stock', 'price', 'both'].map(mode => ({
     name: `products-send-${mode}-${theme}`, path: '/products', widths: [375, 1280],
@@ -102,7 +102,7 @@ export const scenarios = [
       if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
       await pickProducts(page)
       await openProductSelectionGroup(page, 'Pazaryeri')
-      await page.getByRole('menuitem', { name: /Stok ve Fiyatı Yeniden Gönder/ }).click()
+      await page.getByRole('menuitem', { name: /Stok ve Fiyatı Gönder/ }).click()
       await page.locator('.srs-modal .srs-markets').waitFor()
       // The window always opens on Stok; Fiyat or Stok ve Fiyat is chosen in it.
       if (mode !== 'stock') {
@@ -131,7 +131,8 @@ export const scenarios = [
       } else {
         await pickProducts(page)
         await openProductSelectionGroup(page, 'Durum')
-        await page.getByRole('menuitem', { name: step === 'open' ? /Pazaryerinde Satışa Aç/ : /Pazaryerinde Satışa Kapat/ }).click()
+        await page.getByRole('menuitem', { name: /Satış Durumunu Güncelle/ }).click()
+        await page.getByRole('radio', { name: step === 'open' ? /^Satışa Aç/ : /^Satışa Kapat/ }).click()
         await page.locator('.rr-sale-modal .rr-sale-stores').waitFor()
       }
       await page.waitForTimeout(300)
