@@ -8,11 +8,15 @@ vi.mock('../../../../shared/api', async original => (await import('../../../../t
 
 import { queryKeys } from '../../../../shared/api/query-keys'
 import { resetWorld, world as api } from '../../../../test/publish-gaps-world'
+import {
+  WithToasts, buttonIn, foot, footLine, headNote, panel, selectSide, side, sideLabels, step, stepHead, stepNote, stepState, stepTitles, toasts
+} from '../../../../test/publish-gaps-ui'
 import { settleWhileBusy } from '../../../../test/render'
 import { BulkPublishDialog } from '../BulkPublishDialog'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
+// Two stores: Trendyol has both panel categories (Bluz, Gömlek) and lacks the value XL in each; Hepsiburada has neither (publish-gaps-world).
 const stores = [testConnection({ id: 'ty', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağaza', status: 'ACTIVE' }), testConnection({ id: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada Mağaza', status: 'ACTIVE' })]
 const onClose = vi.fn()
 let main: HTMLElement
@@ -20,7 +24,7 @@ let root: Root
 let client: QueryClient
 
 beforeEach(() => {
-  resetWorld(); onClose.mockReset()
+  resetWorld(); onClose.mockReset(); toasts.length = 0
   main = document.createElement('main'); document.body.append(main); root = createRoot(main)
 })
 afterEach(() => { act(() => root.unmount()); main.remove() })
@@ -31,115 +35,156 @@ async function open(role = 'OWNER') {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(queryKeys.me(), { role })
   await act(async () => {
-    root.render(<QueryClientProvider client={client}>
+    root.render(<QueryClientProvider client={client}><WithToasts>
       <BulkPublishDialog productIds={['a1', 'a2', 'b1', 'c1']} cardCount={3} connections={stores} products={[]} onClose={onClose} onDone={vi.fn()} />
-    </QueryClientProvider>)
+    </WithToasts></QueryClientProvider>)
   })
   await settle()
   act(() => tab('gaps').click())
 }
 const tab = (name: string) => document.querySelector<HTMLButtonElement>(`[role="tab"][data-tab="${name}"]`)!
-const panel = () => document.querySelector('.publish-gaps')!
-const foot = () => document.querySelector('.bulk-publish-foot')!
-const buttonIn = (root: ParentNode, text: string) => [...root.querySelectorAll('button')].find(item => item.textContent === text)!
 const picker = (label: string) => document.querySelector<HTMLButtonElement>(`.vp-trigger[aria-label="${label}"]`)
 async function pick(label: string, option: string) {
   act(() => picker(label)!.click())
   await settle()
   act(() => [...document.querySelectorAll<HTMLButtonElement>('.vp-list [role="option"]')].find(item => item.textContent === option)!.click())
 }
-async function save() { await act(async () => { buttonIn(foot(), 'Kaydet ve Yeniden Kontrol Et').click() }); await settle() }
-const rowNames = () => [...panel().querySelectorAll('.pg-name strong')].map(item => item.textContent)
+async function saveStep(title: string) { await act(async () => { buttonIn(step(title), 'Kaydet').click() }); await settle() }
+const paths = () => [...step('Kategori').querySelectorAll('.pg-crow')].map(row => [row.querySelector('.pg-who-text > b')!.textContent, row.querySelector('.pg-path')?.textContent])
 const bluzHb = 'Bluz için Hepsiburada kategorisi'
 const gomlekHb = 'Gömlek için Hepsiburada kategorisi'
+const xlTy = 'XL için Trendyol Beden değeri'
 
-describe('Eksikleri Gider', () => {
-  it('counts decisions, not products, and reads a store’s category list only when its picker opens', async () => {
+describe('Eksikleri Gider, step by step', () => {
+  it('lists the stores with a plain status and opens the first with steps left on its numbered steps', async () => {
     await open()
-    // Two categories on Hepsiburada; XL on Trendyol, which its two categories wait for, once.
-    expect(tab('gaps').textContent).toBe('Eksikleri Gider3')
-    expect([...panel().querySelectorAll('.pg-chip')].map(item => item.textContent)).toEqual(['Tümü3', 'Trendyol1', 'Hepsiburada2'])
-    expect([...panel().querySelectorAll('.pg-value small > span')].map(item => item.textContent)).toEqual(['Trendyol', 'Gömlek, Kadın Bluz'])
+    // Trendyol's values (XL in both categories, one decision) and Hepsiburada's categories: two steps left.
+    expect(tab('gaps').textContent).toBe('Eksikleri Gider2')
+    expect(sideLabels()).toEqual(['Trendyol: 1 adım kaldı', 'Hepsiburada: Kategori seçilmeli'])
+    expect(side('Trendyol').getAttribute('aria-pressed')).toBe('true')
+    // Nothing the products lack: no "Ürün Bilgileri".
+    expect(panel().textContent).not.toContain('Ürün Bilgileri')
+    expect(stepTitles()).toEqual(['Kategori', 'Beden Değerleri'])
+    expect(headNote()).toBe("2 adımın 1'i tamam")
+    expect([stepState('Kategori'), stepState('Beden Değerleri')]).toEqual(['is-done', 'is-open'])
+    // Where each panel category stands on Trendyol, by its whole path, with the models it serves.
+    expect(paths()).toEqual([['Bluz', 'Giyim›Kadın Bluz'], ['Gömlek', 'Giyim›Gömlek']])
+    expect(step('Kategori').querySelector('.pg-who-text small')!.textContent).toBe('MZ01, MZ02')
+    expect(stepNote('Beden Değerleri')).toBe('Kategori: Gömlek, Kadın Bluz')
+    expect([...step('Beden Değerleri').querySelectorAll('.pg-vrow.is-head > span')].map(item => item.textContent)).toEqual(['Sizin Bedeniniz', 'Trendyol’daki Karşılığı'])
+    expect(picker(xlTy)!.textContent).toBe('Seçin')
+    expect(footLine()).toBe('Trendyol için 1 / 2 adım tamam')
     expect(panel().textContent).not.toContain(' · ')
-    expect(foot().textContent).toContain('0 / 4 kayıt yayına hazır')
+  })
+
+  it('shows each model’s picture and opens it large in the product list’s preview', async () => {
+    await open()
+    const thumb = step('Kategori').querySelector<HTMLAnchorElement>('a.pg-thumb[aria-label="MZ01 MZ01 a1 görselini büyüt"]')!
+    // A link to the picture itself (a new tab with the middle button); a press opens the preview.
+    expect(thumb.getAttribute('href')).toContain('cdn.example/a.jpg')
+    expect(thumb.querySelector('img')!.getAttribute('src')).toContain('cdn.example/a.jpg')
+    act(() => thumb.click())
+    const preview = document.querySelector('.rr-layer .rr-modal')!
+    expect(preview.querySelector('h2')!.textContent).toBe('MZ01 a1')
+    expect(preview.querySelector('.rr-m-head p')!.textContent).toBe('Model Kodu: MZ01')
+    expect(preview.querySelector('.rr-img-preview img')!.getAttribute('src')).toContain('cdn.example/a.jpg')
+  })
+
+  it('reads a store’s category list only when a picker opens, and chooses nothing', async () => {
+    await open()
+    selectSide('Hepsiburada')
+    expect(stepTitles()).toEqual(['Kategori'])
+    expect(stepNote('Kategori')).toBe('2 panel kategorisi için Hepsiburada kategorisini seçin')
     expect(api.calls.some(call => call === 'GET /reference-data/categories?connectionId=hb')).toBe(false)
     act(() => picker(bluzHb)!.click())
     await settle()
     expect(api.calls.filter(call => call === 'GET /reference-data/categories?connectionId=hb')).toHaveLength(1)
-    // No suggestion by name for a category, and nothing is chosen.
     expect(document.querySelector('.vp-group')).toBeNull()
-    expect(picker(bluzHb)!.textContent).toBe('Kategori Seçin')
+    expect(picker(bluzHb)!.textContent).toBe('Hepsiburada Kategorisi Seçin')
   })
 
-  it('offers the likely values first without choosing one', async () => {
+  it('saves a step by itself, says so, ticks it and opens the values the categories bring; the step count stays', async () => {
     await open()
-    act(() => picker('XL için Trendyol Beden değeri')!.click())
-    await settle()
-    expect(document.querySelector('.vp-group')!.textContent).toBe('Benzer Değerler')
-    expect(document.querySelector('.vp-list [role="option"]')!.textContent).toBe('XL')
-    expect(picker('XL için Trendyol Beden değeri')!.textContent).toBe('Trendyol Değeri Seçin')
-  })
-
-  it('saves what was chosen, checks only that store and category again and brings its new value gaps', async () => {
-    await open()
-    await pick(bluzHb, 'Giyim > Kadın Bluz')
-    expect(picker(bluzHb)!.textContent).toBe('Kadın Bluz')
-    expect([...foot().querySelectorAll('.pg-foot-line > span')].map(item => item.textContent)).toEqual(['0 / 4 kayıt yayına hazır', '1 seçim kaydedilmedi'])
-    api.calls = []
-    await save()
-    expect(foot().textContent).toContain('1 seçim kaydedildi.')
-    expect(picker(bluzHb)).toBeNull()
-    // The category left the list and Hepsiburada's own XL came with its fields.
-    // Bluz now stands with the mapped categories, Gömlek still lacks Hepsiburada.
-    expect(rowNames()).toEqual(['Gömlek', 'Bluz', 'Beden', 'Beden'])
-    expect(picker('XL için Hepsiburada Beden değeri')).not.toBeNull()
-    // No product is read again and Trendyol is not asked anything.
-    expect(api.calls.filter(call => /\/products\/|connectionId=ty/.test(call))).toEqual([])
-    expect(api.calls.filter(call => call.startsWith('PUT'))).toEqual(['PUT /mappings/categories/bluz'])
-    expect(api.calls.length).toBeLessThan(14)
-  })
-
-  it('shows a refusal on its own row, keeps that choice and saves the others', async () => {
-    api.refuse = 'bluz'
-    await open()
+    selectSide('Hepsiburada')
     await pick(bluzHb, 'Giyim > Kadın Bluz')
     await pick(gomlekHb, 'Giyim > Gömlek')
-    await save()
-    const row = [...panel().querySelectorAll('.pg-cat .pg-row')].find(item => item.textContent!.includes('Bluz'))!
-    expect(row.querySelector('[role="alert"]')!.textContent).toBe('Hepsiburada: Kategori kapalı.')
-    expect(picker(bluzHb)!.textContent).toBe('Kadın Bluz')
-    expect(picker(gomlekHb)).toBeNull()
-    expect(foot().textContent).toContain('1 seçim kaydedilmedi')
-    expect(foot().textContent).toContain('1 seçim kaydedildi, 1 seçim kaydedilemedi; nedeni satırında.')
+    expect(step('Kategori').querySelector('.pg-tag.is-warning')!.textContent).toBe('Kaydedilmedi')
+    expect(foot().querySelector('.pg-unsaved')!.textContent).toBe('2 seçim kaydedilmedi')
+    api.calls = []
+    await saveStep('Kategori')
+    expect(toasts).toEqual(['Hepsiburada: 2 kategori kaydedildi'])
+    expect(api.calls.filter(call => call.startsWith('PUT'))).toEqual(['PUT /mappings/categories/bluz', 'PUT /mappings/categories/gomlek'])
+    // Only Hepsiburada was checked again, and no product was read.
+    expect(api.calls.filter(call => /\/products\/|connectionId=ty/.test(call))).toEqual([])
+    // The category step stays, ticked, with the paths; Hepsiburada's own XL came with the fields and is the step open now.
+    expect(stepTitles()).toEqual(['Kategori', 'Beden Değerleri'])
+    expect([stepState('Kategori'), stepState('Beden Değerleri')]).toEqual(['is-done', 'is-open'])
+    expect(paths()).toEqual([['Bluz', 'Giyim›Kadın Bluz'], ['Gömlek', 'Giyim›Gömlek']])
+    expect(picker('XL için Hepsiburada Beden değeri')).not.toBeNull()
+    expect(headNote()).toBe("2 adımın 1'i tamam")
+    expect(sideLabels()).toEqual(['Trendyol: 1 adım kaldı', 'Hepsiburada: 1 adım kaldı'])
+    expect(foot().querySelector('.pg-unsaved')).toBeNull()
+  })
+
+  it('keeps a finished step on the list, ticked, and calls the store ready', async () => {
+    await open()
+    await pick(xlTy, 'XL')
+    await saveStep('Beden Değerleri')
+    // One row and one save serve both categories: the server fills the other from the template.
+    expect(api.calls.filter(call => call.startsWith('PUT'))).toEqual(['PUT /mappings/attribute-values/beden-XL'])
+    expect(toasts).toEqual(['Trendyol Beden değeri kaydedildi'])
+    expect(stepTitles()).toEqual(['Kategori', 'Beden Değerleri'])
+    expect(stepState('Beden Değerleri')).toBe('is-done')
+    expect(stepNote('Beden Değerleri')).toBe('Tamamlandı')
+    expect(headNote()).toBe("2 adımın 2'si tamam")
+    expect(footLine()).toBe('Trendyol için 2 / 2 adım tamam')
+    expect(sideLabels()[0]).toBe('Trendyol: Hazır')
+    expect(panel().querySelector('.pg-ready-line')!.textContent).toContain('Trendyol hazır')
   })
 
   it('reaches "Hepsi hazır" and leads back to stores that can be picked', async () => {
     api.mapped = new Map([['ty:bluz', '10'], ['ty:gomlek', '20'], ['hb:bluz', '10'], ['hb:gomlek', '20']]); api.values = new Set(['hb'])
     await open()
-    const xl = [...document.querySelectorAll<HTMLButtonElement>('.vp-trigger')]
-    expect(xl).toHaveLength(1)
-    await pick('XL için Trendyol Beden değeri', 'XL')
-    await save()
-    // One row and one save serve both categories: the server fills the other from the template.
-    expect(api.calls.filter(call => call.startsWith('PUT'))).toEqual(['PUT /mappings/attribute-values/beden-XL'])
+    await pick(xlTy, 'XL')
+    await saveStep('Beden Değerleri')
     expect(panel().textContent).toContain('Hepsi hazır')
+    expect(footLine()).toBe('Hepsi hazır')
     act(() => buttonIn(foot(), 'Platformlara Dön').click())
     const heads = [...document.querySelectorAll<HTMLButtonElement>('.publish-platform-card-head')]
     expect(heads.map(head => head.disabled)).toEqual([false, false])
   })
 
-  it('keeps the choices while the tabs change and asks before the window closes', async () => {
+  it('shows a refusal on its own row, keeps that choice and saves the others', async () => {
+    api.refuse = 'bluz'
     await open()
+    selectSide('Hepsiburada')
     await pick(bluzHb, 'Giyim > Kadın Bluz')
+    await pick(gomlekHb, 'Giyim > Gömlek')
+    await saveStep('Kategori')
+    const row = step('Kategori').querySelector('.pg-crow[aria-label="Bluz"]')!
+    expect(row.querySelector('[role="alert"]')!.textContent).toBe('Kategori kapalı.')
+    expect(picker(bluzHb)!.textContent).toBe('Kadın Bluz')
+    expect(picker(gomlekHb)).toBeNull()
+    expect(toasts).toEqual(['Hepsiburada kategorisi kaydedildi', '1 seçim kaydedilemedi; nedeni satırında.'])
+    expect(foot().querySelector('.pg-unsaved')!.textContent).toBe('1 seçim kaydedilmedi')
+  })
+
+  it('keeps the choices while the stores and the tabs change, asks before the window closes, and a step’s Vazgeç drops its own', async () => {
+    await open()
+    selectSide('Hepsiburada')
+    await pick(bluzHb, 'Giyim > Kadın Bluz')
+    selectSide('Trendyol')
+    expect(picker(bluzHb)).toBeNull()
     act(() => tab('stores').click())
     act(() => tab('gaps').click())
+    selectSide('Hepsiburada')
     expect(picker(bluzHb)!.textContent).toBe('Kadın Bluz')
     act(() => document.querySelector<HTMLButtonElement>('.bulk-publish-window .modal-close')!.click())
     expect(onClose).not.toHaveBeenCalled()
     expect(document.body.textContent).toContain('Kapatırsanız 1 değişiklik silinir.')
     act(() => buttonIn(document.body, 'Düzenlemeye Dön').click())
-    act(() => buttonIn(foot(), 'Vazgeç').click())
-    expect(picker(bluzHb)!.textContent).toBe('Kategori Seçin')
+    act(() => buttonIn(step('Kategori'), 'Vazgeç').click())
+    expect(picker(bluzHb)!.textContent).toBe('Hepsiburada Kategorisi Seçin')
     act(() => document.querySelector<HTMLButtonElement>('.bulk-publish-window .modal-close')!.click())
     expect(onClose).toHaveBeenCalledTimes(1)
   })
@@ -147,74 +192,61 @@ describe('Eksikleri Gider', () => {
   it('opens on the store whose red pill was pressed', async () => {
     await open()
     act(() => tab('stores').click())
-    act(() => [...document.querySelectorAll<HTMLButtonElement>('.publish-gap-pill')].find(item => item.getAttribute('aria-label')!.includes('Trendyol'))!.click())
-    expect(panel().querySelector('.pg-chip[aria-pressed="true"]')!.textContent).toBe('Trendyol1')
-    // Trendyol lacks no category; its mapped ones stand there to be changed, no picker open.
-    expect([...panel().querySelectorAll('.pg-cat .pg-current-name strong')].map(item => item.textContent)).toEqual(['Kadın Bluz', 'Gömlek'])
-    expect(panel().querySelector('.pg-cat .vp-trigger')).toBeNull()
+    act(() => [...document.querySelectorAll<HTMLButtonElement>('.publish-gap-pill')].find(item => item.getAttribute('aria-label')!.includes('Hepsiburada'))!.click())
+    expect(side('Hepsiburada').getAttribute('aria-pressed')).toBe('true')
+    expect(picker(bluzHb)).not.toBeNull()
   })
 
-  it('shows the gaps without pickers to a role that may not save mappings', async () => {
+  it('shows the steps without pickers to a role that may not save mappings', async () => {
     await open('ACCOUNTING')
     expect(panel().querySelector('.vp-trigger')).toBeNull()
-    expect(panel().textContent).toContain('Eşlenmemiş')
+    expect(panel().querySelector('.pg-step-save button')).toBeNull()
+    expect(step('Beden Değerleri').textContent).toContain('Eşlenmemiş')
     expect(foot().textContent).toContain('Eşlemeleri yalnız sahip, yönetici ve operasyon rolleri kaydedebilir.')
   })
 
-  it('changes a mapped category: the picker comes empty, Vazgeç brings the mapping back, a choice is saved over the old one and checked again', async () => {
+  it('changes a mapped category: the picker comes empty, the values wait locked, X brings the mapping back, a choice is saved and checked again', async () => {
     await open()
     const tyBluz = 'Bluz için Trendyol kategorisi'
-    const current = () => [...panel().querySelectorAll('.pg-cat .pg-row')].find(row => row.textContent!.includes('Kadın Bluz'))!
-    expect(current().querySelector('.pg-current-name small')!.textContent).toBe('Giyim')
-    act(() => buttonIn(current(), 'Değiştir').click())
+    await pick(xlTy, 'XL')
+    act(() => buttonIn(step('Kategori').querySelector('.pg-crow[aria-label="Bluz"]')!, 'Değiştir').click())
     await settle()
-    // Nothing is chosen for the user, and leaving the change keeps the mapping.
+    // Nothing is chosen for the user; the values of the category being changed wait for it, their choice out of the count.
     expect(picker(tyBluz)!.textContent).toBe('Yeni Kategori Seçin')
-    expect(foot().textContent).not.toContain('kaydedilmedi')
-    act(() => document.querySelector<HTMLButtonElement>(`[aria-label="Bluz için Trendyol kategorisini değiştirmekten vazgeç"]`)!.click())
+    expect(step('Kategori').querySelector('.pg-was')!.textContent).toBe('Şu an: Giyim›Kadın Bluz')
+    expect(stepState('Kategori')).toBe('is-open')
+    expect(stepState('Beden Değerleri')).toBe('is-locked')
+    expect(stepHead('Beden Değerleri').disabled).toBe(true)
+    expect(stepNote('Beden Değerleri')).toBe('Kategoriyi kaydedince açılır; Beden değerleri seçtiğiniz kategoriye göre listelenir.')
+    expect(foot().querySelector('.pg-unsaved')).toBeNull()
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="Bluz için Trendyol kategorisini değiştirmekten vazgeç"]')!.click())
     expect(picker(tyBluz)).toBeNull()
-    act(() => buttonIn(panel(), 'Değiştir').click())
+    expect(stepState('Beden Değerleri')).toBe('is-open')
+    expect(picker(xlTy)!.textContent).toBe('XL')
+    expect(foot().querySelector('.pg-unsaved')!.textContent).toBe('1 seçim kaydedilmedi')
+    act(() => buttonIn(step('Kategori').querySelector('.pg-crow[aria-label="Bluz"]')!, 'Değiştir').click())
     await pick(tyBluz, 'Giyim > Gömlek')
-    expect(foot().textContent).toContain('1 seçim kaydedilmedi')
+    // A category chosen and not saved keeps its values locked too.
+    expect(stepState('Beden Değerleri')).toBe('is-locked')
     api.calls = []
-    await save()
+    await saveStep('Kategori')
     expect(api.calls.filter(call => call.startsWith('PUT'))).toEqual(['PUT /mappings/categories/bluz'])
     expect(api.mapped.get('ty:bluz')).toBe('20')
-    // Checked again on Trendyol: Bluz now stands on Gömlek, with its mapping to change again.
+    expect(toasts).toEqual(['Trendyol kategorisi kaydedildi'])
     expect(api.calls.some(call => call.includes('connectionId=ty'))).toBe(true)
-    const rows = [...panel().querySelectorAll('.pg-cat .pg-row')].filter(row => row.querySelector('.pg-name strong')?.textContent === 'Bluz')
-    expect(rows[0].querySelector('.pg-current-name strong')!.textContent).toBe('Gömlek')
+    expect(paths()[0]).toEqual(['Bluz', 'Giyim›Gömlek'])
   })
 
-  it('holds the values of a category being changed: no picker, no Birebir Eşle, their choices out of the count until X', async () => {
-    await open()
-    const xl = 'XL için Trendyol Beden değeri'
-    await pick(xl, 'XL')
-    expect(foot().textContent).toContain('1 seçim kaydedilmedi')
-    const bluz = [...panel().querySelectorAll('.pg-cat .pg-row')].find(row => row.textContent!.includes('Kadın Bluz'))!
-    act(() => buttonIn(bluz, 'Değiştir').click())
-    await settle()
-    expect(picker(xl)!.disabled).toBe(true)
-    expect(buttonIn(panel(), 'Birebir Eşle').disabled).toBe(true)
-    expect(panel().querySelector('.pg-value .pg-note[role="status"]')!.textContent).toBe('Önce yeni kategoriyi kaydedin; değerler yeni kategoriye göre listelenecek.')
-    expect(foot().textContent).not.toContain('kaydedilmedi')
-    act(() => document.querySelector<HTMLButtonElement>('[aria-label="Bluz için Trendyol kategorisini değiştirmekten vazgeç"]')!.click())
-    expect(picker(xl)!.disabled).toBe(false)
-    expect(picker(xl)!.textContent).toBe('XL')
-    expect(panel().querySelector('.pg-value .pg-note')).toBeNull()
-    expect(foot().textContent).toContain('1 seçim kaydedilmedi')
-  })
-
-  it('"Birebir Eşle" picks the same-named store values in their rows and saves nothing until Kaydet', async () => {
+  it('"Aynı Adlıları Seç" fills the same-named store values in their pickers and saves nothing until the step’s Kaydet', async () => {
     await open()
     api.calls = []
-    await act(async () => { buttonIn(panel(), 'Birebir Eşle').click() })
+    await act(async () => { buttonIn(step('Beden Değerleri'), 'Aynı Adlıları Seç').click() })
     await settle()
-    expect(picker('XL için Trendyol Beden değeri')!.textContent).toBe('XL')
-    expect(panel().querySelector('.pg-value .pg-note[role="status"]')!.textContent).toBe("1 değer aynı adlı Trendyol değeriyle seçildi; kontrol edip Kaydet ve Yeniden Kontrol Et'e basın.")
+    expect(picker(xlTy)!.textContent).toBe('XL')
+    expect(step('Beden Değerleri').querySelector('.pg-note[role="status"]')!.textContent).toBe('1 değer aynı adlı Trendyol değeriyle seçildi; kontrol edip Kaydet’e basın.')
     expect(api.calls.filter(call => call.startsWith('PUT'))).toEqual([])
-    expect(foot().textContent).toContain('1 seçim kaydedilmedi')
-    await save()
+    expect(step('Beden Değerleri').querySelector('.pg-tag.is-warning')!.textContent).toBe('Kaydedilmedi')
+    await saveStep('Beden Değerleri')
     expect(api.calls.filter(call => call.startsWith('PUT'))).toEqual(['PUT /mappings/attribute-values/beden-XL'])
   })
 })

@@ -1,35 +1,19 @@
 import { count } from './gap-texts'
-import type { GapWork } from './use-gap-choices'
 
-// The tab's one foot: what is not saved yet and how many records are ready, Vazgeç (drops the choices; Kapat when there are none) and
-// the save, which checks again what it touched. With nothing chosen it checks the listed gaps again, with none left it leads back.
-export function GapFooter({ work, ready, canSave, busy, checking, allReady, onRecheck, onBack, onClose }: {
-  work: GapWork
-  ready: { ready: number; records: number }
-  canSave: boolean
-  busy: boolean
-  checking: boolean
+// The tab's foot: one sentence ("N11 için 1 / 3 adım tamam"), what is running under it, the choices not saved yet anywhere, and the way
+// back to the stores. Each step saves itself; the window's cross closes it (and asks first while a choice is not saved).
+export function GapFooter({ sentence, status, unsaved, allReady, onBack }: {
+  sentence: string
+  status: string
+  unsaved: number
   allReady: boolean
-  onRecheck: () => void
   onBack: () => void
-  onClose: () => void
 }) {
-  const { progress, outcome } = work
-  const unsaved = work.count > 0
-  const readyText = ready.records ? `${count(ready.ready)} / ${count(ready.records)} kayıt yayına hazır` : 'Yayın bekleyen kayıt yok'
-  const status = progress ? `Kaydediliyor: ${count(progress.done)} / ${count(progress.total)}`
-    : busy ? 'Yeniden kontrol ediliyor…'
-      : outcome || (canSave ? '' : 'Eşlemeleri yalnız sahip, yönetici ve operasyon rolleri kaydedebilir.')
-  return <footer className="bulk-publish-foot">
+  return <footer className="bulk-publish-foot pg-foot">
     <div>
-      <strong className="pg-foot-line" title={checking ? undefined : 'Seçili mağazaların hiçbirinde eksiği olmayan kayıtlar; bağlantısı kapalı mağaza sayılmaz.'}>
-        {checking ? 'Kontrol ediliyor…' : <><span>{readyText}</span>{unsaved && <span className="pg-unsaved">{count(work.count)} seçim kaydedilmedi</span>}</>}
-      </strong>
+      <strong className="pg-foot-line"><span>{sentence}</span>{unsaved > 0 && <span className="pg-unsaved">{count(unsaved)} seçim kaydedilmedi</span>}</strong>
       {status && <small role="status">{status}</small>}
     </div>
-    <button type="button" className="secondary" disabled={Boolean(progress)} onClick={unsaved ? work.discard : onClose}>{unsaved ? 'Vazgeç' : 'Kapat'}</button>
-    {allReady && !unsaved ? <button type="button" onClick={onBack}>Platformlara Dön</button>
-      : <button type="button" disabled={busy || checking} aria-busy={busy || undefined}
-        onClick={unsaved ? () => void work.save() : onRecheck}>{progress ? 'Kaydediliyor…' : unsaved ? 'Kaydet ve Yeniden Kontrol Et' : 'Yeniden Kontrol Et'}</button>}
+    <button type="button" className={allReady ? undefined : 'secondary'} onClick={onBack}>Platformlara Dön</button>
   </footer>
 }
