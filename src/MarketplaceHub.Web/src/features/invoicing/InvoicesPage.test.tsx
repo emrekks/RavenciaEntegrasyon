@@ -216,7 +216,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
         act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
         return Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
       }
-      expect([...row('TY-MARK').querySelectorAll('.invoice-review-mark-line > span')].map(line => line.textContent)).toEqual(['Çözüldü İşaretlendi', '20.11.2026 · Test Sahibi'])
+      expect([...row('TY-MARK').querySelectorAll('.invoice-review-mark-line > span')].map(line => line.textContent)).toEqual(['Çözüldü İşaretlendi', '20.11.2026, Test Sahibi'])
       expect(row('TY-REVW').querySelector('.invoice-review-mark-line')).toBeNull()
       // The owner's note opens from the line (hover, focus or a tap), not only a browser title.
       const markLine = row('TY-MARK').querySelector<HTMLElement>('.invoice-review-mark-line')!
@@ -375,7 +375,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     await settle()
     const callout = Array.from(container.querySelectorAll<HTMLElement>('.invoice-return-document')).find(item => item.textContent?.includes('Kısmi İade'))
     expect(callout?.textContent).toContain('İade edilen ürünler faturaya girmez: Kısmi iade ürünü (1 adet).')
-    expect(container.querySelector('.invoice-detail-line .invoice-line-returned')?.textContent).toBe('1 adet iade edildi · Faturaya 1 adet girer')
+    expect(container.querySelector('.invoice-detail-line .invoice-line-returned')?.textContent).toBe('1 adet iade edildi, faturaya 1 adet girer')
   })
 
   it('does not present a stale marketplace document link while the platform says invoice pending', () => {

@@ -1,6 +1,7 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
+using static MarketplaceHub.Application.OrderInventoryStockPolicy;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -69,9 +70,9 @@ internal sealed partial class OrderIngestionService
         foreach (var item in db.InventoryItems.Local.Where(x => x.TenantId == tenantId && x.LocationCode == "MAIN" && variantIds.Contains(x.VariantId))) itemByVariant.TryAdd(item.VariantId, item.Id);
         var sourceKeys = settled.ToDictionary(line => line.Id, line => new[] { line.Id.ToString("D"), OrderInventoryStockPolicy.ResetCarryKey(connectionId, orders[line.OrderId].ExternalOrderId, line.ExternalLineId) });
         var sourceIds = sourceKeys.Values.SelectMany(keys => keys).Distinct(StringComparer.Ordinal).ToArray();
-        var recorded = (await db.StockLedgerEntries.AsNoTracking().Where(x => x.TenantId == tenantId && x.SourceType == "ORDER_LINE" && sourceIds.Contains(x.SourceId)).Select(x => x.SourceId).Distinct().ToListAsync(cancellationToken))
-            .Concat(await db.StockReservations.AsNoTracking().Where(x => x.TenantId == tenantId && x.SourceType == "ORDER_LINE" && sourceIds.Contains(x.SourceId)).Select(x => x.SourceId).Distinct().ToListAsync(cancellationToken))
-            .Concat(db.StockLedgerEntries.Local.Where(x => x.TenantId == tenantId && x.SourceType == "ORDER_LINE" && sourceIds.Contains(x.SourceId)).Select(x => x.SourceId))
+        var recorded = (await db.StockLedgerEntries.AsNoTracking().Where(x => x.TenantId == tenantId && x.SourceType == OrderLineSourceType && sourceIds.Contains(x.SourceId)).Select(x => x.SourceId).Distinct().ToListAsync(cancellationToken))
+            .Concat(await db.StockReservations.AsNoTracking().Where(x => x.TenantId == tenantId && x.SourceType == OrderLineSourceType && sourceIds.Contains(x.SourceId)).Select(x => x.SourceId).Distinct().ToListAsync(cancellationToken))
+            .Concat(db.StockLedgerEntries.Local.Where(x => x.TenantId == tenantId && x.SourceType == OrderLineSourceType && sourceIds.Contains(x.SourceId)).Select(x => x.SourceId))
             .ToHashSet(StringComparer.Ordinal);
         var now = timeProvider.GetUtcNow();
         foreach (var line in settled)
@@ -399,7 +400,7 @@ internal sealed partial class OrderIngestionService
         var reservations = itemIds.Length == 0
             ? []
             : await db.StockReservations
-                .Where(x => x.TenantId == tenantId && x.SourceType == "ORDER_LINE" && itemIds.Contains(x.InventoryItemId) && sourceIds.Contains(x.SourceId))
+                .Where(x => x.TenantId == tenantId && x.SourceType == OrderLineSourceType && itemIds.Contains(x.InventoryItemId) && sourceIds.Contains(x.SourceId))
                 .ToListAsync(cancellationToken);
         var reservationsByKey = reservations.ToDictionary(x => (x.InventoryItemId, x.SourceId), x => x);
         List<StockLedgerEntry> orderLedgerRows = itemIds.Length == 0
@@ -529,8 +530,9 @@ internal sealed partial class OrderIngestionService
                 shippedLedger[sourceId] = consumedShipped + shipmentDelta;
             }
         }
-        // Every connection selling the variant gets the new stock, not only the one that sold it.
-        await StockProjectionOutbox.EnqueueAsync(db, tenantId, outbox, now, cancellationToken);
+        // Every connection selling the variant gets the new stock, not only the one that sold it; what an order lowers goes
+        // ahead of every other decrease (JobPriorityPolicy.ForStockSend).
+        await StockProjectionOutbox.EnqueueAsync(db, tenantId, [.. outbox.Select(change => change with { Sale = true })], now, cancellationToken);
     }
 
     // The units of an order line that stock could not give (positive) or that are no longer owed (negative). A marker, not
@@ -540,7 +542,7 @@ internal sealed partial class OrderIngestionService
 
     // An order line's stock ledger row (SIPARIS-STOK-8: written through StockMovementWriter).
     private static StockLedgerSource OrderLineSource(string movementType, string sourceId, string sourceEventId, string idempotencyKey, Guid orderId, DateTimeOffset occurredAt, DateTimeOffset now) =>
-        new(movementType, "ORDER_LINE", sourceId, sourceEventId, idempotencyKey, occurredAt, now, $"order:{orderId:N}");
+        new(movementType, OrderLineSourceType, sourceId, sourceEventId, idempotencyKey, occurredAt, now, $"order:{orderId:N}");
 
     // A catalog read's stock row (an opening number or a marketplace-authoritative change): the event id is the key.
     internal static StockLedgerSource CatalogStockSource(string movementType, Guid connectionId, string eventId, DateTimeOffset occurredAt, DateTimeOffset now) =>
@@ -580,10 +582,10 @@ internal sealed partial class OrderIngestionService
         var keys = carryKeys.Values.Distinct(StringComparer.Ordinal).ToArray();
         var itemIds = unprojected.Select(line => itemsByVariant[line.VariantId!.Value].Id).Distinct().ToArray();
         var carriedLedger = await db.StockLedgerEntries
-            .Where(x => x.TenantId == tenantId && x.SourceType == "ORDER_LINE" && itemIds.Contains(x.InventoryItemId) && keys.Contains(x.SourceId))
+            .Where(x => x.TenantId == tenantId && x.SourceType == OrderLineSourceType && itemIds.Contains(x.InventoryItemId) && keys.Contains(x.SourceId))
             .ToListAsync(cancellationToken);
         var carriedReservations = await db.StockReservations
-            .Where(x => x.TenantId == tenantId && x.SourceType == "ORDER_LINE" && itemIds.Contains(x.InventoryItemId) && keys.Contains(x.SourceId))
+            .Where(x => x.TenantId == tenantId && x.SourceType == OrderLineSourceType && itemIds.Contains(x.InventoryItemId) && keys.Contains(x.SourceId))
             .ToListAsync(cancellationToken);
         if (carriedLedger.Count == 0 && carriedReservations.Count == 0) return;
         foreach (var line in unprojected)

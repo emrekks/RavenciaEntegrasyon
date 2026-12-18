@@ -566,12 +566,12 @@ describe('SystemSettingsPage', () => {
     expect(paneTitle()).toContain('Google Drive Yedeği')
     expect(container.textContent).toContain('Çalışıyor')
     expect(container.textContent).toContain('owner@gmail.com')
-    expect(container.textContent).toContain('150 MB · 20261113T085901Z')
+    expect(container.textContent).toContain('150 MB (20261113T085901Z)')
     // Set up and connected: the compact view with one summary line per part; "Değiştir" opens a part in place.
     expect(container.querySelector('.ss-ob-wizard')).toBeNull()
     expect(container.querySelector('input[aria-label="age Açık Anahtarı"]')).toBeNull()
     expect(container.querySelector('.ss-ob-rows')?.textContent).toContain('Klasör ve Saklama')
-    expect(container.querySelector('.ss-ob-rows')?.textContent).toContain('Ravencia Yedek · 14 gün / 12 ay')
+    expect(container.querySelector('.ss-ob-rows')?.textContent).toContain('Ravencia Yedek, 14 gün / 12 ay')
     expect(container.querySelector('.ss-bar, [class*="settings-bar"]')).toBeNull()
     click(container.querySelector<HTMLButtonElement>('button[aria-label="Google İstemcisi Değiştir"]')!)
     expect(container.querySelector('input[aria-label="İstemci Gizli Anahtarı"]')).toBeNull()
@@ -686,7 +686,7 @@ describe('SystemSettingsPage', () => {
     expect(paneTitle()).toContain('Yapay Zekâ')
     expect(container.querySelector('input[type="password"]')).toBeNull()
     expect(container.textContent).toContain('Kayıtlı')
-    expect(container.textContent).toContain('Güncel Değil · Sürüm 3')
+    expect(container.textContent).toContain('Güncel Değil, Sürüm 3')
     expect(button('Beceriyi Güncelle')).toBeTruthy()
     expect(container.querySelector('.ss-ai-usage')?.textContent).toContain('$0.0104')
 
@@ -704,7 +704,7 @@ describe('SystemSettingsPage', () => {
 
   it('Beceriyi Güncelle uploads the chosen .skill file and says which copy is active', async () => {
     await renderPage('/settings?tab=ai')
-    expect(container.textContent).toContain('Güncel Değil · Sürüm 3 · Panelle gelen eski sürüm')
+    expect(container.textContent).toContain('Güncel Değil, Sürüm 3, Panelle gelen eski sürüm')
     const picker = container.querySelector<HTMLInputElement>('input[type="file"]')!
     expect(picker.accept).toBe('.skill,.zip')
     const pick = (file: File) => act(() => {
@@ -722,7 +722,7 @@ describe('SystemSettingsPage', () => {
     const upload = apiState.calls.find(call => call.path === '/settings/ai/skills/beden-tablosu/upload')!
     expect(upload.method).toBe('POST')
     expect(apiState.uploadedFile).toBe('ravencia-beden-tablosu.skill')
-    expect(container.textContent).toContain('Yüklendi · Sürüm skver_9 · ravencia-beden-tablosu.skill')
+    expect(container.textContent).toContain('Yüklendi, Sürüm skver_9, ravencia-beden-tablosu.skill')
   })
 
   it('shows the lock callout to roles that may not see the AI settings', async () => {

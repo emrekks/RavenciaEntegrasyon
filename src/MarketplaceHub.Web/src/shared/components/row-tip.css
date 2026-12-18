@@ -6,3 +6,11 @@
 .rr-omark-tip[hidden] { display: none; }
 /* A tag or status ring that is a RowTip trigger is focusable: a thin outline for keyboard focus, like the marks. */
 .rr-buyer-tag:focus-visible, .status-ring:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
+.rr-omark-tip b { font-weight: 700; }
+.rr-omark-tip .rr-tip-plain { font-weight: 400; }
+.rr-omark-tip .rr-tip-badge { display: inline-block; margin-left: 2px; padding: 1px 8px; font-size: 11.5px; font-weight: 600; line-height: 1.5; vertical-align: 1px; color: var(--rr-tip-tone, var(--rv-color-muted)); background: color-mix(in srgb, var(--rr-tip-tone, var(--rv-color-muted)) 16%, transparent); border-radius: 99px; }
+.rr-omark-tip .rr-tip-badge-on { --rr-tip-tone: var(--rv-color-accent); }
+.rr-omark-tip .rr-tip-badge-part { --rr-tip-tone: var(--rv-color-warning); }
+.rr-omark-tip .rr-tip-badge-busy { --rr-tip-tone: var(--rv-color-info); }
+.rr-omark-tip .rr-tip-badge-err { --rr-tip-tone: var(--rv-color-danger); }
+.rr-omark-tip .rr-tip-badge-off { --rr-tip-tone: var(--rv-color-warning); }

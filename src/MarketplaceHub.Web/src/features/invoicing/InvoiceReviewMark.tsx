@@ -83,5 +83,5 @@ export function ReviewReasonLine({ reason, help, code }: { reason: string; help?
 export function ReviewMarkLine({ mark }: { mark: { markedAt: string; markedByName?: string | null; note?: string | null } }) {
   const day = formatIstanbul(mark.markedAt, { day: '2-digit', month: '2-digit', year: 'numeric' })
   const tip = [`Çözüldü olarak işaretlendi: ${day}${mark.markedByName ? `, ${mark.markedByName}` : ''}.`, mark.note ? `Not: ${mark.note}` : null].filter(Boolean).join(' ')
-  return <RowTip tip={tip} named className="invoice-review-mark-line"><span>Çözüldü İşaretlendi</span><span className="invoice-review-mark-who">{day}{mark.markedByName ? ` · ${mark.markedByName}` : ''}</span></RowTip>
+  return <RowTip tip={tip} named className="invoice-review-mark-line"><span>Çözüldü İşaretlendi</span><span className="invoice-review-mark-who">{day}{mark.markedByName ? `, ${mark.markedByName}` : ''}</span></RowTip>
 }

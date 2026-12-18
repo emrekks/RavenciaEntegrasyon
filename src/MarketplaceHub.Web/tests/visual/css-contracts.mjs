@@ -148,7 +148,7 @@ const contracts = [
         if (data.seven !== data.container >= 1052) found.push(`sütun sayısı kutuya uymuyor: kutu ${data.container} px, ${data.seven ? 'yedi' : 'altı'} sütun (eşik 1052 px)`)
         if (data.seven && data.container >= 1560) {
           const prod = data.widths.prod
-          if (prod < 420 || prod > 480) found.push(`Bilgiler sütunu ${prod.toFixed(0)} px (geniş tabloda 420-480 px olmalı)`)
+          if (prod < 420 || prod > 540) found.push(`Bilgiler sütunu ${prod.toFixed(0)} px (geniş tabloda 420-540 px olmalı)`)
         }
       }
       return { found, data }
@@ -162,10 +162,11 @@ const contracts = [
       if (below.length && above.length) {
         const low = below.at(-1)
         const high = above.at(-1)
+        // 18 Dec: the order column is content-bound (its share shrinks as the table widens), so only price, cargo and invoice keep a constant share; the extra goes to Bilgiler (up to 540 px).
         // From a table box of 1560 px the Actions column takes a little from the Customer column; the other columns keep their share.
         if (!(share(high, 'act') > share(low, 'act') + 0.005)) found.push(`1560 px üstünde Eylemler sütunu pay kazanmıyor (${share(low, 'act').toFixed(3)} -> ${share(high, 'act').toFixed(3)})`)
         if (!(share(high, 'buyer') < share(low, 'buyer') - 0.005)) found.push(`1560 px üstünde Alıcı sütunu pay vermiyor (${share(low, 'buyer').toFixed(3)} -> ${share(high, 'buyer').toFixed(3)})`)
-        for (const column of ['order', 'price', 'cargo', 'inv']) {
+        for (const column of ['price', 'cargo', 'inv']) {
           if (Math.abs(share(high, column) - share(low, column)) > 0.012) found.push(`1560 px geçişinde ${column} sütununun payı değişiyor (${share(low, column).toFixed(3)} -> ${share(high, column).toFixed(3)})`)
         }
       }
@@ -446,7 +447,7 @@ const contracts = [
   {
     id: 'quick-edit-window',
     replaces: 'src/features/catalog/products/quick-edit-apply-row.test.ts (both tests) and quick-edit-scroll.test.ts (all 5 tests)',
-    note: 'Hızlı Stok / Hızlı Fiyat penceresi (renk kartları): 761 px üstünde Uygula satırı Uygula alanların hemen ardından, kapsam notu sonda ve KIRPILMAZ (sığmazsa yalnız not ikinci satıra iner); stok seçici 170 px verir; pencere yalnız gövdesiyle kayar (kart listesi kayan kutu değil, yapışan öğe yok); her renk bir kart, kartlar eşit genişlikte, satır dokunma yüksekliği telefonda 44 px üstü, kutu telefonda 40 px ve 16 px yazı, PC de 36 px; yatay taşma yok',
+    note: 'Hızlı Stok / Hızlı Fiyat penceresi (renk kartları): 761 px üstünde Uygula satırı Uygula alanların hemen ardından, kapsam notu sonda ve KIRPILMAZ (sığmazsa yalnız not ikinci satıra iner); stok seçici en az 150 px verir; seçim varken yüzen işlem çubuğu alt çubuğun 8 px üstünde, bilgisayarda tek satır; pencere yalnız gövdesiyle kayar (kart listesi kayan kutu değil, yapışan öğe yok); her renk bir kart, kartlar eşit genişlikte, satır dokunma yüksekliği telefonda 44 px üstü, kutu telefonda 40 px ve 16 px yazı, PC de 36 px; yatay taşma yok',
     states: [
       ...[['1280', 1280, 'Stoğu hızlı düzenle'], ['1280-price', 1280, 'Fiyatı hızlı düzenle'], ['800', 800, 'Stoğu hızlı düzenle'], ['761', 761, 'Stoğu hızlı düzenle']].map(([name, width, title]) => ({ name, path: '/products', width, ready: '.rr-qbtn', title })),
       ...[['402', 402], ['414', 414]].map(([name, width]) => ({ name, path: '/products', width, touch: true, ready: '.rr-qbtn', title: 'Stoğu hızlı düzenle' })),
@@ -455,6 +456,10 @@ const contracts = [
       await page.waitForTimeout(800)
       await page.locator(`.rr-qbtn[title="${state.title}"]`).first().click()
       await page.locator('.rr-modal.rr-qe-modal .rr-pc-grid').first().waitFor({ timeout: 10000 })
+      // Design F (17 Dec 2026): the value row is a floating bar that exists while variants are selected: "Tümü" selects them all.
+      await page.locator('.rr-modal.rr-qe-modal .rr-pc-chip-all').first().click()
+      await page.locator('.rr-modal.rr-qe-modal .rr-qe-bar').waitFor({ timeout: 10000 })
+      await page.waitForTimeout(450)
       await settle(page)
       return page.evaluate(({ width }) => {
         const found = []
@@ -462,7 +467,10 @@ const contracts = [
         const list = modal.querySelector('.rr-pc-grid')
         const style = element => getComputedStyle(element)
         if (/^(auto|scroll)$/.test(style(list).overflowY) || style(list).maxHeight !== 'none' || list.scrollHeight > list.clientHeight + 1) found.push(`kart listesi kendi kayan kutusu olmuş (overflow-y ${style(list).overflowY}, max-height ${style(list).maxHeight})`)
-        for (const element of modal.querySelectorAll('*')) if (style(element).position === 'sticky') { found.push(`pencerede yapışan öğe var (${String(element.className).split(' ')[0]}): yalnız alt çubuk sabit olmalı`); break }
+        for (const element of modal.querySelectorAll('*')) if (style(element).position === 'sticky' && !element.classList.contains('rr-qe-bar')) { found.push(`pencerede yapışan öğe var (${String(element.className).split(' ')[0]}): yalnız alt çubuk ve yüzen işlem çubuğu sabit olmalı`); break }
+        const barEl = modal.querySelector('.rr-qe-bar'); const foot = modal.querySelector('.rr-m-foot')
+        if (!barEl) found.push('seçim varken yüzen işlem çubuğu yok')
+        else if (foot) { const gap = foot.getBoundingClientRect().top - barEl.getBoundingClientRect().bottom; if (Math.abs(gap - 8) > 1.5) found.push(`yüzen çubuk alt çubuğun ${gap.toFixed(1)} px üstünde (8 px olmalı)`) }
         const cards = [...modal.querySelectorAll('.rr-pc-card')]
         const widths = [...new Set(cards.map(card => Math.round(card.getBoundingClientRect().width * 10) / 10))]
         if (!cards.length || widths.length > 1) found.push(`kartlar eşit genişlikte değil (${widths.join(', ')})`)
@@ -476,7 +484,9 @@ const contracts = [
           if (apply.getBoundingClientRect().left < lastField - 1 && apply.getBoundingClientRect().top === fields[0].getBoundingClientRect().top) found.push('Uygula alanların hemen ardından değil')
           if (scope.scrollWidth > scope.clientWidth + 1 || style(scope).overflow === 'hidden') found.push('kapsam notu kırpılıyor (tam görünmeli)')
           const stock = modal.querySelector('.rr-qe-f200')
-          if (stock && stock.getBoundingClientRect().width < 169.5) found.push(`stok seçici ${stock.getBoundingClientRect().width.toFixed(0)} px (170 px verir)`)
+          if (stock && stock.getBoundingClientRect().width < 149.5) found.push(`stok seçici ${stock.getBoundingClientRect().width.toFixed(0)} px (en az 150 px)`)
+          const tops = [...row.children].filter(child => child.getBoundingClientRect().height).map(child => Math.round(child.getBoundingClientRect().bottom / 20))
+          if (width >= 1280 && new Set(tops).size > 1) found.push('işlem çubuğu tek satır değil (bilgisayarda alanlar, Uygula ve Seçimi Temizle tek satırda)')
           const box = modal.querySelector('.rr-pc-row input.rr-mx-in')
           if (box && box.getBoundingClientRect().height !== 36) found.push(`PC kutusu ${box.getBoundingClientRect().height} px (36 olmalı)`)
         } else {
@@ -495,7 +505,7 @@ const contracts = [
     },
     seeded: [
       { name: 'kapsam notu kırpılır', css: '.rr-qe-scope { overflow: hidden !important; max-width: 40px !important; text-overflow: ellipsis !important; }', on: ['1280'], expect: /kapsam notu kırpılıyor/ },
-      { name: 'stok seçici 170 px vermez', css: '.rr-qe-f200 { min-width: 0 !important; width: 60px !important; flex: 0 1 60px !important; }', on: ['761'], expect: /stok seçici/ },
+      { name: 'stok seçici 150 px vermez', css: '.rr-qe-f200 { min-width: 0 !important; width: 60px !important; flex: 0 1 60px !important; }', on: ['761'], expect: /stok seçici/ },
       { name: 'kart listesi kayan kutu olur (tekerlek listenin sonunda yutulur)', css: '.rr-pc-grid { overflow-y: auto !important; max-height: 120px !important; overscroll-behavior: contain !important; }', on: ['1280', '402'], expect: /kart listesi kendi kayan kutusu/ },
       { name: 'kart başlığı yapışır', css: '.rr-pc-head { position: sticky !important; top: 0 !important; }', on: ['1280'], expect: /yapışan öğe/ },
       { name: 'telefonda kutu 36 px, değer 14 px', css: '.rr-mx-in { height: 36px !important; font-size: 14px !important; }', on: ['402'], expect: /telefon kutusu uygun değil/ },

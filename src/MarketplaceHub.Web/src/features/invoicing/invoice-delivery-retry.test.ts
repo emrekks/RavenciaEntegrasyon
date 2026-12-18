@@ -7,7 +7,7 @@ describe('invoice delivery retry copy', () => {
     expect(invoiceDeliveryRetryText({ state: 'SCHEDULED', attempts: 1, maxAttempts: 5, nextAttemptAt: '2026-11-02T21:30:00Z', lastErrorCode: 'DOCUMENT_CONTENT_TYPE_INVALID', need: 'FETCH_DOCUMENT' }))
       .toMatch(/^Yeniden denenecek: 03\.11\.2026 00:30/)
     expect(invoiceDeliveryRetryDetail({ state: 'SCHEDULED', attempts: 1, maxAttempts: 5, nextAttemptAt: null, lastErrorCode: 'DOCUMENT_CONTENT_TYPE_INVALID', need: 'FETCH_DOCUMENT' }))
-      .toBe('1/5 otomatik deneme · Son hata: Belge alınamadı: E-Faturam PDF yerine başka bir yanıt verdi.')
+      .toBe('1/5 otomatik deneme, son hata: Belge alınamadı: E-Faturam PDF yerine başka bir yanıt verdi.')
   })
 
   it('asks for the manual retry once the attempts are used up', () => {

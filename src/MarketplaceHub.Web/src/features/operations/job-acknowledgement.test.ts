@@ -14,7 +14,7 @@ describe('"Görüldü Olarak İşaretle" in İşlem Takibi', () => {
     ]
     expect(jobs.filter(isUnseenFailure).map(job => job.id)).toEqual(['a', 'c'])
     expect(groupAcknowledgement(jobs)).toEqual({ unseen: ['a', 'c'], seen: ['b'] })
-    expect(acknowledgedTitle(jobs[1])).toBe('Görüldü · Emre, 01.12.2026 10:00')
+    expect(acknowledgedTitle(jobs[1])).toBe('Görüldü: Emre, 01.12.2026 10:00')
   })
 
   it('counts the unseen failures for Hata and the seen ones apart', () => {

@@ -84,7 +84,7 @@ describe('İş Takibi model rows', () => {
     expect(rows).toHaveLength(1)
     const row = rows[0]
     expect(row.textContent).toContain('Hepsiburada Ürün Oluşturma')
-    expect(row.textContent).toContain('MZ900 · 3 Renk · 9 Varyant · Örnek Elbise')
+    expect(row.textContent).toContain('MZ900, 3 Renk, 9 Varyant, Örnek Elbise')
     // One failed card: the row is the failure, with the counts; never the green "Başarılı".
     expect(row.querySelector('.jobs-reference-status')!.className).toContain('error')
     expect(row.querySelector('.jobs-reference-status')!.textContent).toBe('Deneme Limiti Doldu')
@@ -92,11 +92,11 @@ describe('İş Takibi model rows', () => {
     expect(row.querySelector<HTMLElement>('.jobs-reference-status')!.title).toContain('Başarısız')
     expect(row.querySelector('.jobs-model-group-state small')).toBeNull()
     expect(row.querySelector('.jobs-ack-mark')!.getAttribute('aria-label')).toBe('Görüldü Olarak İşaretle')
-    expect(row.querySelector<HTMLElement>('.jobs-reference-status')!.title).toContain('2\u00a0Başarılı · 1\u00a0Başarısız')
+    expect(row.querySelector<HTMLElement>('.jobs-reference-status')!.title).toContain('2\u00a0Başarılı, 1\u00a0Başarısız')
     // The marketplace tracking ids stay inside.
     expect(row.textContent).not.toContain('track-')
     // The footer counts rows and says how many jobs they are.
-    expect(container.querySelector('.rr-pager-sum')!.textContent).toBe('1–1 / 1 kayıt · Toplam 3 iş')
+    expect(container.querySelector('.rr-pager-sum')!.textContent).toBe('1–1 / 1 kayıt, Toplam 3 iş')
   })
 
   it('marks the group’s unseen failed cards as seen from its row, without opening it', async () => {
@@ -116,7 +116,7 @@ describe('İş Takibi model rows', () => {
     expect(toggle.title).toBe('Tümünü Kapat')
     const cardRows = Array.from(container.querySelectorAll('.jobs-model-card-row'))
     expect(cardRows.map(row => row.querySelector('strong')!.textContent)).toEqual(['Siyah', 'Beyaz', 'Mavi'])
-    expect(cardRows[1].textContent).toContain('3 Varyant · track-card-beyaz')
+    expect(cardRows[1].textContent).toContain('3 Varyant, track-card-beyaz')
     expect(cardRows[1].textContent).toContain('Deneme Limiti Doldu')
     await act(async () => { (cardRows[1] as HTMLElement).click() })
     await settle()

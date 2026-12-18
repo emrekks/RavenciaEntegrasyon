@@ -79,7 +79,7 @@ describe('InvoiceWorkspacePreviewModal', () => {
   // server read again, how many it will invoice and what they come to.
   it('sums up every previewed order before the approval', async () => {
     await open()
-    expect(document.body.querySelector('[role="status"].invoice-detail-muted')?.textContent).toMatch(/^1 sipariş okundu · 1 sipariş faturalanacak · Fatura Toplamı .*699,00/)
+    expect(document.body.querySelector('[role="status"].invoice-detail-muted')?.textContent).toMatch(/^1 sipariş okundu, 1 sipariş faturalanacak, Fatura Toplamı .*699,00/)
   })
 
   // Issuing the previewed invoices is for the owner and administrators; the preview itself stays open to the others.

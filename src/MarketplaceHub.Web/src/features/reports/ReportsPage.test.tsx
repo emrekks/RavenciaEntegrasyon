@@ -157,7 +157,7 @@ const texts = (page: HTMLElement, selector: string) => [...page.querySelectorAll
 // A metric card's rows as "name value", without the explanation shown under the pointer.
 // A figure card's large figure as "name value", its tiles as "name value", and a tile's explanation.
 const heroCard = (page: HTMLElement, card: string) => page.querySelector(`.reports-hero-card.is-${card}`)!
-const hero = (page: HTMLElement, card: string) => `${heroCard(page, card).querySelector('.reports-hero-value strong')?.textContent} · ${heroCard(page, card).querySelector('.reports-hero-aside')?.textContent}`
+const hero = (page: HTMLElement, card: string) => `${heroCard(page, card).querySelector('.reports-hero-value strong')?.textContent} / ${heroCard(page, card).querySelector('.reports-hero-aside')?.textContent}`
 const heroTiles = (page: HTMLElement, card: string) => [...heroCard(page, card).querySelectorAll('.reports-hero-row')].map(row => `${row.querySelector('.reports-hero-row-label')?.textContent} ${row.querySelector('strong')?.textContent}`)
 const tipOf = (page: HTMLElement, card: string, label: string) => [...heroCard(page, card).querySelectorAll('.reports-hero-rows > li')].find(item => item.querySelector('.reports-hero-row-label')?.textContent === label)?.querySelector('.reports-hover-tip')?.textContent
 // The bridge's rows as "name amount", without their explanations.
@@ -188,11 +188,11 @@ describe('ReportsPage', () => {
     // explanation, so no change chip opens it.
     expect(page.querySelectorAll('.reports-kpis .reports-kpi-note')).toHaveLength(6)
     expect(page.querySelector('.reports-kpis .reports-kpi-delta-toggle')).toBeNull()
-    expect(figures[0]).toContain('Toplam ₺350 · İade ₺100')
+    expect(figures[0]).toContain('Toplam ₺350, İade ₺100')
     expect(figures[0]).toContain('Önceki dönem: ₺200')
     expect(figures[1]).toContain('Sipariş başına ₺42')
     expect(figures[3]).toContain('Ürün maliyeti ₺80')
-    expect(figures[4]).toContain('1 iptal · sepet ₺117')
+    expect(figures[4]).toContain('1 iptal, sepet ₺117')
     // O5: the overview's Ciro has the returns in it, Net Ciro not; the margin says which amount it is over.
     expect(figures[0]).toContain('iadeler düşülünce kalan')
     expect(figures[2]).toContain("Net kârın Net Ciro'ya oranı")
@@ -208,7 +208,7 @@ describe('ReportsPage', () => {
     expect(figures[4]).toContain('+%100')
     // Satılan Adet: 5 sold (returns not taken off), the 4 kept and 1 return under it; the Satış card leads with it too.
     expect(figures[5]).toContain('Satılan Adet (İade Dahil)5')
-    expect(figures[5]).toContain('Net 4 · 1 iade')
+    expect(figures[5]).toContain('Net 4, 1 iade')
     expect(figures[5]).toContain('iptaller sayılmaz, iadeler düşülmez')
     // Every figure against the previous period: the profit against its 160, the margin against 80,0 % (160 over 200 of Net Ciro) (a rate's change
     // written in per cent, not points); every change on its own line, so the notes under them start level.
@@ -249,42 +249,42 @@ describe('ReportsPage', () => {
     expect(days.querySelector('.reports-period-facts')?.textContent).toContain('1 Ekim, Perşembe')
     expect(days.querySelector('.reports-period-facts')?.textContent).toContain('1 gün önde, 0 gün geride; toplam 1 gün')
     // The figure cards (design A): nine cards, one large figure each with its tiles; the numbers are the metric rows'.
-    expect(texts(page, '.reports-hero-card h2')).toEqual(['Satış', 'Sipariş ve Müşteri', 'Kârlılık', 'Pazaryeri Kesintileri', 'Reklam · Trendyol', 'Kargo ve Teslimat', 'İade', 'İptal', 'Yapılacaklar'])
+    expect(texts(page, '.reports-hero-card h2')).toEqual(['Satış', 'Sipariş ve Müşteri', 'Kârlılık', 'Pazaryeri Kesintileri', 'Reklam (Trendyol)', 'Kargo ve Teslimat', 'İade', 'İptal', 'Yapılacaklar'])
     // Satılan Adet: 5 sold (returns not taken off), the 4 kept and 1 return in its explanation, 2 variants under it.
-    expect(hero(page, 'sales')).toBe('5 adet · 2 farklı varyant')
+    expect(hero(page, 'sales')).toBe('5 adet / 2 farklı varyant')
     expect(heroCard(page, 'sales').querySelector('.reports-hero-head .reports-delta')).not.toBeNull()
     expect(heroCard(page, 'sales').querySelector('.reports-hero-top > .reports-hover-tip')?.textContent).toBe('Satılan AdetDönemde satılan ürün adedi ve satılan farklı varyant sayısı; iptaller sayılmaz, iadeler düşülmez.Önceki dönem: 5')
     expect(heroTiles(page, 'sales')).toEqual(['Net Satılan Adet 4', 'Adet Başına Satış ₺70,00', 'KDV Hariç Net Satış ₺227,27', 'Satıcı İndirimi %7,9'])
     expect(tipOf(page, 'sales', 'Satıcı İndirimi')).toContain('yalnız Trendyol ve Hepsiburada')
-    expect(hero(page, 'orders')).toBe('₺116,67 · sepet ortalaması')
+    expect(hero(page, 'orders')).toBe('₺116,67 / sepet ortalaması')
     expect(heroTiles(page, 'orders')).toEqual(['Sipariş Başına Adet 1,25', 'Tekrar Gelen Müşteri %50,0', 'Müşteri Başına Sipariş 1,5'])
-    expect(hero(page, 'profit')).toBe('— · reklam öncesi marj')
+    expect(hero(page, 'profit')).toBe('— / reklam öncesi marj')
     expect(heroTiles(page, 'profit')).toEqual(['Adet Başına Kâr ₺31,75', 'Sipariş Başına Kâr ₺42,33', 'Adet Başına Maliyet ₺20,00'])
-    expect(hero(page, 'fees')).toBe('₺14,33 · sipariş başına')
+    expect(hero(page, 'fees')).toBe('₺14,33 / sipariş başına')
     // Without Trendyol's statement the cargo and the return cargo are unknown, never ₺0.
     expect(heroTiles(page, 'fees')).toEqual(['Komisyon Oranı %21,5', 'Sipariş Başına Kargo —', 'Adet Başına Kargo —'])
-    expect(hero(page, 'ads')).toBe('— · reklam harcaması')
+    expect(hero(page, 'ads')).toBe('— / reklam harcaması')
     expect(heroTiles(page, 'ads')).toEqual(['Sipariş Başına Reklam —', 'Reklam Raporu Yüklenmedi'])
     expect(page.querySelector('.reports-hero-card.is-ads')?.textContent).not.toContain('Reklam Cirosu ve ROAS')
     // Without Trendyol's statement there is nothing tied to no order to list.
     expect(page.querySelector('.reports-card-unlinked')).toBeNull()
     // The late share against its 4 % line: a bar with the threshold tick, in the warning colour above it.
-    expect(hero(page, 'cargo')).toBe('%100,0 · 1 paket gecikti')
+    expect(hero(page, 'cargo')).toBe('%100,0 / 1 paket gecikti')
     expect(heroCard(page, 'cargo').querySelector('.reports-hero-badge.is-warn')?.textContent).toBe('eşik %4')
     expect(page.querySelector('.reports-hero-card.is-cargo .reports-hero-value strong.is-warn')).not.toBeNull()
     expect(page.querySelector('.reports-hero-card.is-cargo .reports-hero-bar.is-warn b')).not.toBeNull()
     expect(heroTiles(page, 'cargo')).toEqual(['Kargoya Verme Süresi 24 sa', `Teslim Süresi ${formatHours(48)}`, 'Ölçülen Paket 1'])
     // The amount returned is what the customers paid, the İade Edilen Tutar of the bridge (₺100), not the list price;
     // the change names the previous rate.
-    expect(hero(page, 'returns')).toMatch(/^%20,0 · önceki dönem %/u)
+    expect(hero(page, 'returns')).toMatch(/^%20,0 \/ önceki dönem %/u)
     expect(page.querySelector('.reports-hero-card.is-returns .reports-delta')?.getAttribute('title')).toMatch(/^Önceki dönem: /)
     expect(heroTiles(page, 'returns')).toEqual(['İade Edilen Adet 1', 'İade Talebi 1', 'İade Edilen Tutar ₺100', 'İade Kargo Bedeli —', 'Yurt Dışı Operasyon İade Bedeli —', 'Toplam İade Maliyeti —', 'En Sık Neden Beden uymadı (%100,0)'])
-    expect(hero(page, 'cancels')).toBe('%20,0 · 1 sipariş iptal')
+    expect(hero(page, 'cancels')).toBe('%20,0 / 1 sipariş iptal')
     expect(page.querySelector('.reports-hero-card.is-cancels .reports-hero-value strong.is-warn')).not.toBeNull()
     expect(heroTiles(page, 'cancels')).toEqual(['İptal Edilen Adet 1', 'İptal Edilen Tutar ₺120'])
     // No known cancel reason: no line for it.
     expect(heroCard(page, 'cancels').textContent).not.toContain('En Sık Neden')
-    expect(hero(page, 'todo')).toBe('1 · 22 günde faturasız paket')
+    expect(hero(page, 'todo')).toBe('1 / 22 günde faturasız paket')
     expect(page.querySelector('.reports-hero-card.is-todo.is-alert')).not.toBeNull()
     expect(heroTiles(page, 'todo')).toEqual(['Stok Riski 0 ürün', 'Soru Yanıt Süresi —'])
     // Every figure explains itself under the pointer.
@@ -363,15 +363,15 @@ describe('ReportsPage', () => {
     // The previous period read no statement, so its profit is not set against this one.
     expect(loss.textContent).toContain('Önceki dönem: ₺0')
     // The advertising spend is told from the deductions tied to no order.
-    expect(hero(page, 'ads')).toBe('₺5.000 · sınır %5')
+    expect(hero(page, 'ads')).toBe('₺5.000 / sınır %5')
     // TACoS: the spend over Trendyol's net revenue (₺250), not every platform's.
     expect(heroCard(page, 'ads').querySelector('.reports-hero-badge.is-warn')?.textContent).toBe(`payı ${formatPercent(5000 / 250)}`)
     expect(heroCard(page, 'ads').querySelector('.reports-hero-value strong.is-warn')).not.toBeNull()
     // The spend over Trendyol's 3 orders with an amount; the margin before it gives the advertising back to the profit.
     expect(heroTiles(page, 'ads')[0]).toBe('Sipariş Başına Reklam ₺1.667')
-    expect(hero(page, 'profit')).toMatch(/^−?%-?[\d.,]+ · reklam öncesi marj$/u)
+    expect(hero(page, 'profit')).toMatch(/^−?%-?[\d.,]+ \/ reklam öncesi marj$/u)
     // The commission (41,50) and the service fee and withholding tax (1.092,04 + 449,01) over 3 orders, as on the bridge.
-    expect(hero(page, 'fees')).toBe('₺527,52 · sipariş başına')
+    expect(hero(page, 'fees')).toBe('₺527,52 / sipariş başına')
     // The billed return cargo (20) and the return operation fee (5), Trendyol's only, apart and in all on the İade card;
     // Kesintiler no longer repeats them and shows the cargo per kept unit beside the cargo per order.
     expect(heroTiles(page, 'returns').slice(3, 6)).toEqual(['İade Kargo Bedeli ₺20,00', 'Yurt Dışı Operasyon İade Bedeli ₺5,00', 'Toplam İade Maliyeti ₺25,00'])
@@ -544,7 +544,7 @@ describe('ReportsPage', () => {
     expect(row.querySelector('b')?.textContent).toBe('+ ₺53,17')
     await act(async () => { row.querySelector<HTMLButtonElement>('.reports-tip-trigger')!.click() })
     const total = document.querySelector('.reports-bridge-modal li.is-total')!
-    expect(total.textContent).toBe('Toplam · Kâra Eklenir+ ₺53,17')
+    expect(total.textContent).toBe('Toplam (Kâra Eklenir)+ ₺53,17')
     expect([...document.querySelectorAll('.reports-bridge-modal li:not(.is-total) > b')].map(cell => cell.textContent)).toEqual(['₺22,73', '− ₺7,27', '− ₺68,63'])
   })
 
@@ -775,8 +775,8 @@ describe('ReportsPage', () => {
     expect(figures[1]).toContain('Sipariş başına ₺0')
     expect(figures[2]).toContain('Reklam öncesi %0')
     expect(figures[3]).toContain('Ürün maliyeti ₺0')
-    expect(figures[4]).toContain('0 iptal · sepet ₺0')
-    expect(figures[5]).toContain('Net 0 · 0 iade')
+    expect(figures[4]).toContain('0 iptal, sepet ₺0')
+    expect(figures[5]).toContain('Net 0, 0 iade')
     expect([...page.querySelectorAll('.reports-kpis > div > strong')].map(strong => strong.textContent ?? '').map(text => text.slice(0, text === '—' ? 1 : text.length / 2))).toEqual(['₺0', '₺0', '—', '—', '0', '0'])
     expect(page.querySelector('.reports-kpis .reports-delta.is-flat')?.textContent).toBe('■ %0')
     for (const badge of page.querySelectorAll('.rv-tab-count')) expect(badge.textContent).not.toBe('—')
@@ -881,7 +881,7 @@ describe('ReportsPage', () => {
     const press = async (group: string, label: string) => {
       await act(async () => { [...panel.querySelectorAll<HTMLButtonElement>(`[aria-label="${group}"] button`)].find(button => button.textContent?.startsWith(label))!.click() })
     }
-    expect(summary()).toContain('Tüm platformlar · tüm hafta')
+    expect(summary()).toContain('Tüm platformlar, tüm hafta')
     expect(summary()).toContain('3 sipariş')
     // Monday has no orders; Thursday has all three, at noon.
     await press('Gün', 'Pazartesi')
@@ -892,7 +892,7 @@ describe('ReportsPage', () => {
     expect(panel.querySelector('.reports-columns li.is-peak small, .reports-columns li.is-peak')).not.toBeNull()
     // Shopify alone brought one of them; with Trendyol picked too, the two count together.
     await press('Platform', 'Shopify')
-    expect(summary()).toContain('Shopify · Perşembe')
+    expect(summary()).toContain('Shopify, Perşembe')
     expect(summary()).toContain('1 sipariş')
     await press('Platform', 'Trendyol')
     expect(summary()).toContain('Trendyol + Shopify')

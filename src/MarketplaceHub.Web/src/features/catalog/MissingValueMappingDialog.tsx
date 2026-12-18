@@ -3,9 +3,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../shared/api'
-import { UiIcon, DialogSurface, TitleHint, SearchInput } from '../../shared/components'
+import { UiIcon, DialogSurface, TitleHint } from '../../shared/components'
 import type { PublicationValueMappingFix } from './publication-attribute-readiness'
-import { filterValueCandidates, rankValueCandidates } from './value-mapping-suggestions'
+import { rankValueCandidates } from './value-mapping-suggestions'
+import { ValuePicker, pickerOptions, type PickerOption } from '../marketplace/mappings/ValuePicker'
 import { mappingSaveErrorMessage, refreshMappingConflicts, saveAllMappings } from '../marketplace/mappings/mapping-refresh'
 import './missing-value-mapping-dialog.css'
 import { queryKeys } from '../../shared/api/query-keys'
@@ -14,8 +15,9 @@ import { saveAttributeValueMapping } from './mapping-saves'
 type ValueList = ApiAnswer<'getReferenceDataCategoriesByCategoryIdAttributesByAttributeIdValues'>
 
 // "Şimdi eşle": maps the panel values a publish card reports as unmapped without leaving the
-// product page. Each value gets the closest marketplace values as suggestions plus a search over
-// the whole list; saving also updates the connection-wide template, so other categories inherit it.
+// product page. Each value has the shared value picker: the whole marketplace list A–Z as soon as it is opened, the closest
+// values on top (never chosen), narrowed as the user types; saving also updates the connection-wide template, so other categories
+// inherit it.
 export function MissingValueMappingDialog({ connectionId, platformName, categoryScope, fixes, onClose, onSaved }: {
   connectionId: string
   platformName: string
@@ -34,11 +36,18 @@ export function MissingValueMappingDialog({ connectionId, platformName, category
     }))
   })
   const [choices, setChoices] = useState<Record<string, string>>({})
-  const [searches, setSearches] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const keyOf = (fix: PublicationValueMappingFix) => `${fix.externalAttributeId}:${fix.localValueId}`
   const listFor = (fix: PublicationValueMappingFix) => lists[attributeIds.indexOf(fix.externalAttributeId)]
+  // The picker's options of each field, made once per list.
+  const read = lists.map(list => list.dataUpdatedAt).join(',')
+  const optionLists = useMemo(() => new Map(lists.map((list, index) => [
+    attributeIds[index],
+    list.data ? pickerOptions(list.data.items.filter(item => item.isActive).map(item => ({ externalId: item.externalId, name: item.name ?? item.externalId }))) : []
+  ] as const)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `read` says when a list's data changed
+    [attributeIds, read])
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape' && !saving) onClose() }
@@ -82,11 +91,9 @@ export function MissingValueMappingDialog({ connectionId, platformName, category
         {fixes.map(fix => {
           const key = keyOf(fix)
           const list = listFor(fix)
-          const items = (list?.data?.items ?? []).filter(item => item.isActive)
-          const search = searches[key] ?? ''
-          const candidates = search.trim() ? filterValueCandidates(search, items) : rankValueCandidates(fix.valueLabel, items)
+          const options = optionLists.get(fix.externalAttributeId) ?? []
           const chosen = choices[key]
-          const chosenName = items.find(item => item.externalId === chosen)?.name
+          const chosenName = options.find(option => option.value === chosen)?.label
           return <div className={`missing-value-mapping-item${chosenName ? ' is-chosen' : ''}`} key={key}>
             <div className="missing-value-mapping-target">
               <span>{fix.attributeName}</span>
@@ -99,42 +106,8 @@ export function MissingValueMappingDialog({ connectionId, platformName, category
             </div>
             {list?.isLoading ? <p className="missing-value-mapping-state">{platformName} değer listesi yükleniyor…</p>
               : list?.isError ? <p className="missing-value-mapping-state is-error">{platformName} değer listesi henüz alınmamış. Eşleştirmeler sayfasından bu özelliğin değerlerini eşitleyin.</p>
-                : <>
-                  <SearchInput nativeClear
-                    value={
-                    search
-                  }
-                    placeholder={
-                    `${platformName} değerlerinde ara`
-                  }
-                    aria-label={
-                    `${fix.valueLabel} için ${platformName} değeri ara`
-                  }
-                    onChange={
-                    event => setSearches(current => ({ ...current, [key]: event.target.value }))
-                  } />
-                  <div className="missing-value-mapping-candidates" role="listbox" aria-label={`${fix.valueLabel} için ${platformName} değerleri`}>
-                    {
-                      candidates.map(candidate => <button type="button"
-                        role="option"
-                        aria-selected={
-                        chosen === candidate.externalId
-                      }
-                        key={
-                        candidate.externalId
-                      }
-                        className={
-                        chosen === candidate.externalId ? 'is-chosen' : undefined
-                      }
-                        onClick={
-                        () => setChoices(current => ({ ...current, [key]: candidate.externalId }))
-                      }>
-                        {candidate.name}
-                      </button>)
-                    }
-                    {!candidates.length && <p className="missing-value-mapping-state">{search.trim() ? 'Aramayla eşleşen değer yok.' : 'Benzer adlı değer bulunamadı; aramayla seçin.'}</p>}
-                  </div>
-                </>}
+                : <ValuePicker value={chosen ?? ''} options={options} label={`${fix.valueLabel || fix.attributeName} için ${platformName} değeri`} placeholder={`${platformName} Değeri Seçin`} fitOptions
+                  suggest={() => likelyValues(fix.valueLabel, options)} onChange={externalId => setChoices(current => ({ ...current, [key]: externalId }))} />}
           </div>
         })}
       </div>
@@ -145,4 +118,10 @@ export function MissingValueMappingDialog({ connectionId, platformName, category
       </footer>
     </DialogSurface>
   </div>, document.body)
+}
+
+// The closest values first, as the picker's "Benzer Değerler"; the user still picks.
+function likelyValues(label: string, options: readonly PickerOption[]) {
+  const byId = new Map(options.map(option => [option.value, option]))
+  return rankValueCandidates(label, options.map(option => ({ externalId: option.value, name: option.label }))).flatMap(item => byId.get(item.externalId) ?? [])
 }

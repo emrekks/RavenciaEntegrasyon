@@ -3,7 +3,7 @@ import { onPhoneScreen } from '../../../shared/focus'
 import type { HeadState, MatrixSelectionControl } from './quick-edit-selection'
 
 // The variants of a product for every quick edit value (Stok, Maliyet, Fiyat; the list, the stock window, the bulk bar and the product
-// editor's window): the value picker, one line of pills (Tümünü Seç and the sizes), then one card a colour. A card's head ticks the whole colour
+// editor's window): the value picker, one line of pills (Tümü and the sizes), then one card a colour. A card's head ticks the whole colour
 // and names the value's columns ("Satış" and "Liste", "Stok", "Maliyet", "Fiyat"); each size is one row: its tick, size and barcode on the
 // left, its box or boxes on the right. A row ticks its variant (a press anywhere but on a box). The cards sit side by side as far as they fit
 // (a phone: one, or two when the cards are narrow), every card the same width.
@@ -46,7 +46,7 @@ export function cardLayout(rows: readonly MatrixLine[], sizes: readonly string[]
   const nameChars = Math.max(0, ...rows.map(row => row.label.length)); const sizeChars = Math.max(0, ...sizes.map(size => size.length))
   const boxesPx = boxes.reduce((sum, box) => sum + box, 0) + (columns - 1) * gap
   const tick = phone ? 22 : 25
-  const info = tick + Math.max(sizeChars * 7.6, barcodeChars * (phone ? 6 : 6.2))
+  const info = tick + Math.max(sizeChars * 7.6, barcodeChars * (phone ? 7.6 : 6.2))
   const name = Math.min(phone && measured?.name ? Math.ceil(measured.name) + 1 : nameChars * 7.2, 200)
   const head = tick + name - (phone ? Math.max(0, gap + boxes[0] - (measured?.title || 47)) : 0)
   const first = Math.ceil(Math.max(info, head))
@@ -140,11 +140,11 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
     <div className="rr-pc-picker">{head}</div>
     <div className="rr-pc-pills">
       {rows.length > 1 && <div className="rr-pc-chips rr-pc-chips-color">
-        <Pill state={selection.all} label="Tüm varyantları seç" onChange={selection.tickAll}>Tümünü Seç</Pill>
+        <Pill state={selection.all} label="Tüm varyantları seç" onChange={selection.tickAll} command>Tümü</Pill>
         {rows.map(row => <Pill key={row.key} state={selection.head('color', row.key)} label={`${row.label} rengindeki tüm varyantları seç`} onChange={checked => selection.tickHead('color', row.key, checked)}>{row.label}</Pill>)}
       </div>}
       <div className="rr-pc-chips">
-        {rows.length <= 1 && <Pill state={selection.all} label="Tüm varyantları seç" onChange={selection.tickAll}>Tümünü Seç</Pill>}
+        {rows.length <= 1 && <Pill state={selection.all} label="Tüm varyantları seç" onChange={selection.tickAll} command>Tümü</Pill>}
         {sizes.map(size => <Pill key={size} state={selection.head('size', size)} label={`${size} bedenindeki tüm varyantları seç`} onChange={checked => selection.tickHead('size', size, checked)}>{size}</Pill>)}
       </div>
     </div>
@@ -179,9 +179,13 @@ function BarcodeLine({ value }: { value: string | null | undefined }) {
 
 // A pill of the lines under the picker (colours above, sizes below; one line when the model has one colour):
 // ticks (or, half ticked, ticks the rest of) a colour's variants in every size, or a size's in every colour, exactly as the box in a card's head does.
-function Pill({ state, label, onChange, children }: { state: HeadState; label: string; onChange: (checked: boolean) => void; children: ReactNode }) {
-  return <label className="rr-pc-chip">
+// `command`: "Tümü", the select-all command chip: neutral (no fill, muted text, a small icon, a thin line after it), a subtle tick when the whole row is selected.
+function Pill({ state, label, onChange, children, command = false }: { state: HeadState; label: string; onChange: (checked: boolean) => void; children: ReactNode; command?: boolean }) {
+  return <label className={`rr-pc-chip${command ? ' rr-pc-chip-all' : ''}`}>
     <input ref={element => { if (element) element.indeterminate = state === 'mixed' }} type="checkbox" checked={state === 'on'} aria-label={label} onChange={event => onChange(event.currentTarget.checked)} />
+    {command && <svg className="rr-pc-chip-ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={state === 'on' ? 'M3 8.5l3.2 3L13 4.8' : 'M5.5 5.5h8v8h-8zM10.5 3H3v7.5'} />
+    </svg>}
     {children}
   </label>
 }

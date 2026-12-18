@@ -41,7 +41,11 @@ async function render(products: Product[] = [product]) {
 const groupBox = (color: string) => document.body.querySelector<HTMLInputElement>(`.rr-pc-card input[aria-label="${color} rengindeki tüm varyantları seç"]`)!
 const colorPill = (color: string) => document.body.querySelector<HTMLInputElement>(`.rr-pc-chips-color input[aria-label="${color} rengindeki tüm varyantları seç"]`)!
 const stateOf = (box: HTMLInputElement) => box.checked ? 'on' : box.indeterminate ? 'mixed' : 'off'
-const note = () => document.body.querySelector('.rr-note')?.textContent ?? ''
+// What the floating bar says about the selection ("2 Seçili" and what they are), or the note shown when a colour and a size meet nowhere.
+const note = () => document.body.querySelector('.rr-qe-bar .rr-qe-scope, .rr-qe-none')?.textContent ?? ''
+const bar = () => document.body.querySelector('.rr-qe-bar')
+// Design F: the value boxes and Uygula are in the floating bar, shown while something is selected; "Tümü" selects every variant.
+const selectAllVariants = async () => { await click(document.body.querySelector<HTMLInputElement>('.rr-pc-chip-all input')!); await vi.waitFor(() => expect(document.body.querySelector('.rr-qe-bar')).not.toBeNull()) }
 async function click(element: HTMLElement) { await act(async () => { element.click() }) }
 const valueTrigger = () => document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!
 const valueOptions = () => Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'))
@@ -88,13 +92,13 @@ describe('ProductQuickEditModal variant selection', () => {
     for (let round = 0; round < 3; round++) {
       await click(groupBox('Bej'))
       expect(groupBox('Bej').checked).toBe(true)
-      expect(note()).toContain('2 seçili varyanta')
+      expect(note()).toContain('2 Seçili')
       await click(groupBox('Siyah'))
-      expect(note()).toContain('4 seçili varyanta')
+      expect(note()).toContain('4 Seçili')
       await click(groupBox('Bej'))
       expect(groupBox('Bej').checked).toBe(false)
       await click(groupBox('Siyah'))
-      expect(note()).toContain('Seçim yok: 4 varyantın tümüne')
+      expect(bar()).toBeNull()
     }
     expect(errors).toEqual([])
   })
@@ -105,18 +109,18 @@ describe('ProductQuickEditModal variant selection', () => {
     const cellBox = (sku: string) => document.body.querySelector<HTMLInputElement>(`input[aria-label="${sku} varyantını seç"]`)!
     const corner = document.body.querySelector<HTMLInputElement>('input[aria-label="Tüm varyantları seç"]')!
     await click(columnBox('XL'))
-    expect(note()).toContain('2 seçili varyanta')
+    expect(note()).toContain('2 Seçili')
     expect(groupBox('Bej').indeterminate).toBe(true)
     expect(groupBox('Bej').checked).toBe(false)
     await click(cellBox('Bej · S'))
     expect(groupBox('Bej').checked).toBe(true)
-    expect(note()).toContain('3 seçili varyanta')
+    expect(note()).toContain('3 Seçili')
     await click(corner)
-    expect(note()).toContain('4 seçili varyanta')
+    expect(note()).toContain('4 Seçili')
     expect(corner.checked).toBe(true)
     await click(corner)
-    expect(note()).toContain('Seçim yok: 4 varyantın tümüne')
-    expect(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).map(button => button.textContent)).toEqual(['Uygula'])
+    expect(bar()).toBeNull()
+    expect(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).map(button => button.textContent)).toEqual([])
     expect(errors).toEqual([])
   })
 
@@ -130,14 +134,14 @@ describe('ProductQuickEditModal variant selection', () => {
     expect(boxes()).toEqual(['on', 'off', 'mixed', 'mixed'])
     await click(columnBox('S'))
     expect(ticked()).toEqual(['Bej · S varyantını seç'])
-    expect(note()).toContain('1 seçili varyanta')
+    expect(note()).toContain('1 Seçili')
     expect(boxes()).toEqual(['on', 'off', 'on', 'off'])
     await click(columnBox('XL'))
     expect(ticked()).toEqual(['Bej · S varyantını seç', 'Bej · XL varyantını seç'])
     await click(columnBox('S'))
     expect(ticked()).toEqual(['Bej · XL varyantını seç'])
     await click(columnBox('XL'))
-    expect(note()).toContain('2 seçili varyanta')
+    expect(note()).toContain('2 Seçili')
     await click(groupBox('Bej'))
     // The size first.
     await click(columnBox('XL'))
@@ -152,7 +156,61 @@ describe('ProductQuickEditModal variant selection', () => {
     await click(document.body.querySelector<HTMLInputElement>('input[aria-label="XL bedenindeki tüm varyantları seç"]')!)
     expect(document.body.querySelectorAll('.rr-pc-row.rr-on')).toHaveLength(0)
     expect(note()).toBe('Seçilen renklerde bu beden yok')
-    expect(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).map(button => button.disabled)).toEqual([true])
+    expect(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).map(button => button.disabled)).toEqual([])
+  })
+
+  // Owner, 17 Dec 2026 (design F): the value step is a floating bar that exists only while variants are selected.
+  it('shows the floating bar only while something is selected: count, what it is, İşlem boxes, Uygula and Seçimi Temizle', async () => {
+    await render()
+    expect(bar()).toBeNull()
+    expect(document.body.textContent).not.toContain('Değeri Düzenle')
+    await click(groupBox('Bej'))
+    expect(bar()!.querySelector('.rr-qe-scope b')?.textContent).toBe('2 Seçili')
+    expect(bar()!.querySelector('.rr-qe-scope small')?.textContent).toBe('Bej, 2 varyant')
+    expect(bar()!.querySelector('button.rr-qe-apply')?.textContent).toBe('Uygula')
+    expect(bar()!.querySelector('button[aria-label="Seçimi Temizle"]')).not.toBeNull()
+    await click(groupBox('Siyah'))
+    expect(bar()!.querySelector('.rr-qe-scope small')?.textContent).toBe('2 renk, 4 varyant')
+    await click(bar()!.querySelector<HTMLButtonElement>('button[aria-label="Seçimi Temizle"]')!)
+    expect(document.body.querySelectorAll('.rr-pc-row.rr-on')).toHaveLength(0)
+    expect(groupBox('Bej').checked).toBe(false)
+    await vi.waitFor(() => expect(bar()).toBeNull())
+  })
+
+  it('"Tümü" is the command chip that selects every variant', async () => {
+    await render()
+    const all = document.body.querySelector<HTMLElement>('.rr-pc-chip-all')!
+    expect(all.textContent).toBe('Tümü')
+    expect(all.querySelector('svg')).not.toBeNull()
+    await selectAllVariants()
+    expect(note()).toContain('4 Seçili')
+    expect(document.body.querySelectorAll('.rr-pc-row.rr-on')).toHaveLength(4)
+  })
+
+  it('shows the product picture left of the head and enlarges it on a press; without a picture there is no box', async () => {
+    await render()
+    expect(document.body.querySelector('.rr-qe-thumb')).toBeNull()
+    await act(async () => root.unmount())
+    await render([{ ...product, primaryImageUrl: 'https://img.test/a.jpg' }])
+    const thumb = document.body.querySelector<HTMLButtonElement>('.rr-qe-thumb')!
+    expect(thumb.getAttribute('aria-label')).toBe('Ürün görselini büyüt')
+    expect(thumb.querySelector('img')?.getAttribute('src')).toBe('https://img.test/a.jpg')
+    expect(document.body.querySelector('.rr-m-head h2')?.textContent).toBe('Gömlek')
+    await click(thumb)
+    expect(document.body.querySelectorAll('.rr-m-head').length).toBeGreaterThan(1)
+  })
+
+  it('Uygula says in the window what it did, in a polite live line', async () => {
+    await render()
+    await click(groupBox('Bej'))
+    await click(document.body.querySelector<HTMLButtonElement>('button[aria-label^="Stok İşlemi"]')!)
+    await click(Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="option"]')).find(option => option.textContent === 'Bu Kadar Ekle (+)')!)
+    const amount = document.body.querySelector<HTMLInputElement>('input[placeholder="Miktar"]')!
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(amount, '3'); amount.dispatchEvent(new Event('input', { bubbles: true })) })
+    await click(document.body.querySelector<HTMLButtonElement>('button.rr-qe-apply')!)
+    const line = document.body.querySelector('.rr-qe-applied')!
+    expect(line.getAttribute('aria-live')).toBe('polite')
+    expect(line.textContent).toBe('Bej: 2 varyanta +3 adet eklendi.Kaydet’e basınca kaydedilir.')
   })
 
   it('says above the cards how to select and what to type', async () => {
@@ -185,17 +243,17 @@ describe('ProductQuickEditModal variant selection', () => {
     expect(document.body.querySelectorAll('.rr-pc-row input.rr-mx-in')).toHaveLength(3)
   })
 
-  it('two lines of pills under the picker: Tümünü Seç and one pill per colour above, one pill per size below', async () => {
+  it('two lines of pills under the picker: Tümü and one pill per colour above, one pill per size below', async () => {
     await render()
     const lines = Array.from(document.body.querySelectorAll('.rr-pc-pills .rr-pc-chips')).map(line => Array.from(line.querySelectorAll('.rr-pc-chip')).map(item => item.textContent))
-    expect(lines).toEqual([['Tümünü Seç', 'Bej', 'Siyah'], ['S', 'XL']])
+    expect(lines).toEqual([['Tümü', 'Bej', 'Siyah'], ['S', 'XL']])
     expect(document.body.querySelectorAll('.rr-pc-chips .rr-pc-chip input[type="checkbox"]')).toHaveLength(5)
   })
 
-  it('a model with one colour has one line of pills, Tümünü Seç among the sizes', async () => {
+  it('a model with one colour has one line of pills, Tümü among the sizes', async () => {
     await render([{ ...product, variants: product.variants.filter(item => item.options?.Renk === 'Bej') }])
     expect(document.body.querySelector('.rr-pc-chips-color')).toBeNull()
-    expect(Array.from(document.body.querySelectorAll('.rr-pc-chips .rr-pc-chip')).map(item => item.textContent)).toEqual(['Tümünü Seç', 'S', 'XL'])
+    expect(Array.from(document.body.querySelectorAll('.rr-pc-chips .rr-pc-chip')).map(item => item.textContent)).toEqual(['Tümü', 'S', 'XL'])
   })
 
   it('a colour pill is the tick in that colour\'s card head: same state, same result, half ticked and all', async () => {
@@ -241,7 +299,7 @@ describe('ProductQuickEditModal variant selection', () => {
     expect(row.classList.contains('rr-on')).toBe(false)
     await click(row.querySelector<HTMLInputElement>('input.rr-pc-tick')!)
     expect(row.classList.contains('rr-on')).toBe(true)
-    expect(note()).toContain('1 seçili varyanta')
+    expect(note()).toContain('1 Seçili')
   })
 
   it('moves down the sizes with Down, Up and Enter, over the next colour, and stays at the ends', async () => {
@@ -316,7 +374,8 @@ describe('ProductQuickEditModal price mode tabs', () => {
     const heads = () => Array.from(document.body.querySelector('.rr-pc-card')!.querySelectorAll('.rr-pc-col')).map(item => item.textContent)
     expect(heads()).toEqual(['Satış', 'Liste'])
     expect(document.body.querySelector('.rr-cr-band')).toBeNull()
-    expect(document.body.textContent).toContain('Satış ve Liste Fiyatını Düzenle')
+    expect(bar()).toBeNull()
+    await selectAllVariants()
     expect(Array.from(document.body.querySelectorAll('.rr-qe-applyrow input.rr-in')).map(input => input.getAttribute('aria-label'))).toEqual(['Satış Fiyatı (₺)', 'Liste Fiyatı (₺)'])
     await pickValue('Trendyol')
     expect(heads()).toEqual(['Satış', 'Liste'])
@@ -326,6 +385,7 @@ describe('ProductQuickEditModal price mode tabs', () => {
 
   it('keeps what was typed for a value when another value is shown, and marks it with a dot', async () => {
     await renderPrices()
+    await selectAllVariants()
     const amount = () => document.body.querySelector<HTMLInputElement>('.rr-qe-applyrow input[aria-label="Satış Fiyatı (₺)"]')!
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(amount(), '150'); amount().dispatchEvent(new Event('input', { bubbles: true })) })
     await pickValue('Trendyol')
@@ -363,6 +423,7 @@ describe('ProductQuickEditModal on a family of colour cards', () => {
   it('shows each variant once, under its own colour', async () => {
     await render(cards)
     for (const color of colors) expect(groupBox(color).closest('.rr-pc-card')!.querySelectorAll('input.rr-mx-in')).toHaveLength(1)
+    await selectAllVariants()
     expect(note()).toContain('3 varyant')
     // One row per colour, each with its own variant in the one size column.
     const rowsOf =
@@ -383,8 +444,9 @@ describe('ProductQuickEditModal on a family of colour cards', () => {
       if (init?.method === 'PUT' && path.startsWith('/inventory/')) calls.push({ path, body: JSON.parse(String(init.body)) })
       return {} as never
     })
-    // Nothing ticked: the stock goes to every variant of the window.
+    // Every variant ticked with Tümü: the stock goes to all of them.
     await render(cards)
+    await selectAllVariants()
     const amount = document.body.querySelector<HTMLInputElement>('input[placeholder="Miktar"]')!
     await click(document.body.querySelector<HTMLButtonElement>('button[aria-label^="Stok İşlemi"]')!)
     await click(Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="option"]')).find(option => option.textContent === 'Bu Kadar Ekle (+)')!)
@@ -394,9 +456,9 @@ describe('ProductQuickEditModal on a family of colour cards', () => {
     })
     await act(async () => { document.body.querySelector<HTMLFormElement>('#product-quick-edit-form')!.requestSubmit() })
     expect(calls).toEqual([])
-    const bar = () => document.body.querySelector('.rr-m-foot')!
-    expect(bar().textContent).toContain('3 hücre taslak oldu')
-    await click(Array.from(bar().querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Kaydet')!)
+    const foot = () => document.body.querySelector('.rr-m-foot')!
+    expect(foot().textContent).toContain('3 hücre taslak oldu')
+    await click(Array.from(foot().querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Kaydet')!)
     expect(calls).toEqual([])
     await click(Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')).find(button => button.textContent === 'Kaydet')!)
     expect(calls.map(call => call.path).sort()).toEqual(['/inventory/v0/on-hand', '/inventory/v1/on-hand', '/inventory/v2/on-hand'])

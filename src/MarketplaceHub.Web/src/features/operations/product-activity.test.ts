@@ -36,10 +36,10 @@ describe('product activity change chip', () => {
   })
 
   it('shows the stock before → after with the amount, and only the after when the before is unknown', () => {
-    expect(activityChange(entry({ quantityDelta: 1, stockBefore: 4, stockAfter: 5 }))).toMatchObject({ text: '+1 · 4 → 5', delta: '+1', from: '4', to: '5', tone: 'up' })
-    expect(activityChange(entry({ type: 'ORDER_RECEIVED', quantityDelta: -2, stockBefore: 3, stockAfter: 1 }))).toMatchObject({ text: '−2 · 3 → 1', from: '3', to: '1', tone: 'down' })
+    expect(activityChange(entry({ quantityDelta: 1, stockBefore: 4, stockAfter: 5 }))).toMatchObject({ text: '+1, 4 → 5', delta: '+1', from: '4', to: '5', tone: 'up' })
+    expect(activityChange(entry({ type: 'ORDER_RECEIVED', quantityDelta: -2, stockBefore: 3, stockAfter: 1 }))).toMatchObject({ text: '−2, 3 → 1', from: '3', to: '1', tone: 'down' })
     const unknownBefore = activityChange(entry({ quantityDelta: 6, stockBefore: null, stockAfter: 2 }))
-    expect(unknownBefore).toMatchObject({ text: '+6 · Stok 2', to: '2', tone: 'up' })
+    expect(unknownBefore).toMatchObject({ text: '+6, Stok 2', to: '2', tone: 'up' })
     expect(unknownBefore.from).toBeUndefined()
   })
 
@@ -147,7 +147,7 @@ describe('product activity movement and first-price filters', () => {
 describe('activityProductLines', () => {
   it('names the model code and the barcode, and gives the variant its own line', () => {
     expect(activityProductLines({ modelCode: 'MZ029YD', barcode: '8680000000012', sku: 'MZ029YD69-B', optionText: 'Renk: Mürdüm | Beden: 5XL' }))
-      .toEqual({ codes: 'Model: MZ029YD · Barkod: 8680000000012', variant: 'Varyant: Mürdüm / 5XL' })
+      .toEqual({ codes: 'Model: MZ029YD, Barkod: 8680000000012', variant: 'Varyant: Mürdüm / 5XL' })
     expect(activityProductLines({ modelCode: null, barcode: null, sku: 'S-1', optionText: null })).toEqual({ codes: 'Stok Kodu: S-1', variant: null })
     expect(activityProductLines({ modelCode: null, barcode: null, sku: null, optionText: null })).toEqual({ codes: null, variant: null })
   })

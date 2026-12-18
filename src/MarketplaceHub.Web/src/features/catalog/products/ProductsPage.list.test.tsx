@@ -121,7 +121,7 @@ describe('ProductsPage on the slim list answer', () => {
   it('opens the sale menu on the Trendyol, PttAVM and Pazarama marks, and leaves the other marks and roles as they were', async () => {
     await render('OWNER')
     const marks = () => Array.from(container.querySelectorAll<HTMLElement>('tbody .rr-pm'))
-    expect(marks().filter(mark => mark.getAttribute('aria-haspopup') === 'menu').map(mark => mark.getAttribute('aria-label')?.split(':')[0])).toEqual(['Trendyol', 'Pazarama', 'PttAVM'])
+    expect(marks().filter(mark => mark.getAttribute('aria-haspopup') === 'menu').map(mark => mark.getAttribute('aria-label')?.split(',')[0])).toEqual(['Trendyol', 'Pazarama', 'PttAVM'])
     act(() => marks().find(mark => mark.getAttribute('aria-label')?.startsWith('PttAVM'))!.click())
     const menu = container.querySelector('tbody .rr-sale-menu')!
     expect(menu.textContent).toContain('Bu ürün PttAVM’ye bağlı değil.')
@@ -158,11 +158,11 @@ describe('ProductsPage on the slim list answer', () => {
       enter()
       expect(tip().hidden).toBe(false)
       const lines = tip().textContent ?? ''
-      // the state's own words first (what the dot's colour means), then the breakdown
-      expect(lines).toMatch(/^Trendyol: Ürün Yayında[^\n]*\nTrendyol · /)
+      // one line with the name and the state, then the variants (every fact once)
+      expect(lines).toMatch(/^Trendyol Ürün Yayında\n\d+ varyant: /)
       // the accessible name still reads the same text on one line
       expect(logo().getAttribute('aria-label')).toMatch(/^Trendyol/)
-      expect(logo().getAttribute('aria-label')).toBe(lines.replace('\n', '. ').replaceAll('\n', ', '))
+      expect(logo().getAttribute('aria-label')).toMatch(/^Trendyol, Ürün Yayında\. \d+ varyant: /)
       expect(logo().getAttribute('aria-describedby')).toBe(tip().id)
     })
     it('opens on keyboard focus and on a tap, and Esc closes it', async () => {

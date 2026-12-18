@@ -1,0 +1,57 @@
+import type { NotificationChangeRow, NotificationChangeTable } from '../../../shared/notification-changes'
+import { parseTrEntry } from '../../../shared/tr-number'
+
+// What one Kaydet of the quick edit window tells the bell (owner, 17 Dec 2026): ONE entry per save, never merged with another save (its group key is its
+// own): a sentence ("SLR008 modelinde 4 varyantın stoğu artırıldı (toplam +16 adet).") and, in Ayrıntı, a small table grouped by colour with the old and the
+// new value and the change as a pill. The barcode is in each row's hint, not on screen. Only what is needed is kept.
+export type VariantInfo = { color: string; size: string; barcode: string | null; sku: string }
+export type StockChange = { id: string; before: number; after: number }
+export type PriceSides = { sale: string; list: string }
+export type PriceChange = { id: string; label: string; before: PriceSides; after: PriceSides }
+export const maxDetailRows = 60
+
+const tr = (value: number) => value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })
+const money = (value: number) => value.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const signed = (value: number, format = tr) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${format(Math.abs(value))}`
+// The rows follow the window's own order of the variants (colours as it shows them, sizes S, M, L, XL by the panel's size order), given as the ids in that order.
+const byVariant = (order: readonly string[]) => (left: { id: string }, right: { id: string }) => order.indexOf(left.id) - order.indexOf(right.id)
+
+function stockSentence(model: string, changes: StockChange[]) {
+  const up = changes.filter(change => change.after > change.before).length; const down = changes.filter(change => change.after < change.before).length
+  const total = signed(changes.reduce((sum, change) => sum + change.after - change.before, 0))
+  const what = down === 0 ? `${up} varyantın stoğu artırıldı` : up === 0 ? `${down} varyantın stoğu azaltıldı` : `${up} varyant artırıldı, ${down} varyant azaltıldı`
+  return `${model} modelinde ${what} (toplam ${total} adet).`
+}
+
+function priceSentence(model: string, changes: PriceChange[]) {
+  const sale = changes.some(change => change.before.sale !== change.after.sale); const list = changes.some(change => change.before.list !== change.after.list)
+  const labels = new Set(changes.map(change => change.label)); const channel = labels.size === 1 && changes[0].label !== 'Panel Fiyatı' ? ` (${changes[0].label})` : ''
+  return `${model} modelinde ${new Set(changes.map(change => change.id)).size} varyantın ${sale && list ? 'satış ve liste fiyatı' : list ? 'liste fiyatı' : 'satış fiyatı'} güncellendi${channel}.`
+}
+
+export function quickEditSaveReport(input: { product: { id: string; modelCode: string; title: string }; stock: StockChange[]; price: PriceChange[]; info: (id: string) => VariantInfo; order: readonly string[]; id: string }) {
+  const { product, info } = input
+  const stock = [...input.stock].sort(byVariant(input.order)); const price = [...input.price].sort(byVariant(input.order))
+  const model = product.modelCode && product.modelCode !== '—' ? product.modelCode : product.title
+  const hint = (id: string, extra = '') => [info(id).barcode || info(id).sku, extra].filter(Boolean).join(', ')
+  const rows: Array<[string, NotificationChangeRow]> = [
+    ...stock.map((change): [string, NotificationChangeRow] => [info(change.id).color, {
+      label: info(change.id).size, before: String(change.before), after: String(change.after), change: signed(change.after - change.before), tone: change.after >= change.before ? 'up' : 'down', hint: hint(change.id)
+    }]),
+    ...price.flatMap(change => (['sale', 'list'] as const).filter(side => change.before[side] !== change.after[side]).map((side): [string, NotificationChangeRow] => {
+      const before = parseTrEntry(change.before[side]); const after = parseTrEntry(change.after[side]); const delta = before != null && after != null ? after - before : null
+      const percent = delta != null && before ? `%${tr(Math.round(Math.abs(delta) / before * 1000) / 10)}` : ''
+      const both = change.before.sale !== change.after.sale && change.before.list !== change.after.list
+      return [info(change.id).color, {
+        label: `${info(change.id).size}${both ? (side === 'sale' ? ' Satış' : ' Liste') : ''}`.trim(), before: change.before[side] || '—', after: change.after[side],
+        change: delta != null ? `${signed(delta, money)} ₺` : '', tone: delta != null && delta < 0 ? 'down' : 'up', hint: hint(change.id, percent)
+      }]
+    }))
+  ]
+  const shown = rows.slice(0, maxDetailRows)
+  const groups: NotificationChangeTable['groups'] = []
+  for (const [title, row] of shown) { const last = groups.at(-1); if (last && last.title === title) last.rows.push(row); else groups.push({ title, rows: [row] }) }
+  const changes: NotificationChangeTable = { groups, more: rows.length > maxDetailRows ? rows.length - maxDetailRows : undefined }
+  const message = [stock.length ? stockSentence(model, stock) : '', price.length ? priceSentence(model, price) : ''].filter(Boolean).join(' ')
+  return { message, changes, target: { href: `/products/${product.id}`, label: 'Ürüne Git' }, groupKey: `quick-edit-save:${input.id}` }
+}

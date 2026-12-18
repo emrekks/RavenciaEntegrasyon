@@ -26,7 +26,7 @@ export const isUnseenFailure = (job: AckState) => isAcknowledgeable(job) && !job
 export function acknowledgedTitle(job: AckState) {
   if (!job.acknowledgedAt) return ''
   const when = formatIstanbul(job.acknowledgedAt, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-  return `Görüldü · ${job.acknowledgedBy ? `${job.acknowledgedBy}, ` : ''}${when}`
+  return `Görüldü: ${job.acknowledgedBy ? `${job.acknowledgedBy}, ` : ''}${when}`
 }
 
 /** A group's cards to mark (its unseen failures) and to take back (its marked ones). */

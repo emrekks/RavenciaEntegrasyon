@@ -32,7 +32,7 @@ export function jobModelGroupState(jobs: readonly MemberState[]): JobModelGroupS
   const tally: Record<Bucket, number> = { success: 0, running: 0, error: 0, cancelled: 0 }
   for (const job of jobs) tally[bucket(job)] += 1
   const mixed = (Object.values(tally).filter(count => count > 0).length > 1)
-  const counts = mixed ? (['success', 'running', 'error', 'cancelled'] as const).filter(key => tally[key] > 0).map(key => `${tally[key]}\u00a0${bucketWords[key]}`).join(' · ') : null
+  const counts = mixed ? (['success', 'running', 'error', 'cancelled'] as const).filter(key => tally[key] > 0).map(key => `${tally[key]}\u00a0${bucketWords[key]}`).join(', ') : null
   if (tally.error > 0) {
     const worst = failureOrder.find(status => jobs.some(job => job.status === status)) ?? 'DEAD'
     return { tone: 'error', label: jobStatusLabel(worst), counts }
@@ -57,5 +57,5 @@ export function jobModelCardColour(card: Pick<JobModelGroupCard, 'optionSignatur
 /** "MZ900 · 7 Renk · 21 Varyant · Model Adı": code and counts first, so a narrow column cuts the name; the variant
  * count only when every card's payload said it. */
 export function jobModelGroupLine(group: Pick<JobModelGroup, 'title' | 'modelCode' | 'cardCount' | 'variantCount'>) {
-  return [group.modelCode?.trim(), `${group.cardCount} Renk`, group.variantCount != null ? `${group.variantCount} Varyant` : null, group.title?.trim()].filter(Boolean).join(' · ')
+  return [group.modelCode?.trim(), `${group.cardCount} Renk`, group.variantCount != null ? `${group.variantCount} Varyant` : null, group.title?.trim()].filter(Boolean).join(', ')
 }

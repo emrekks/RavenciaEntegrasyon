@@ -134,7 +134,8 @@ export function DraftSaveBar({ variant = 'strip', count, busy = false, invalid =
   const text = state ? state.text : <>{lead ? <span className="rv-draftbar-lead">{lead} · </span> : null}{count ? <><b>{count} değişiklik</b> kaydedilmedi</> : 'Değişiklik yok'}</>
   const actions = <>
     <button type="button" className="rr-btn" onClick={count ? onDiscard : onClose} disabled={busy}>{count ? 'Vazgeç' : 'Kapat'}</button>
-    <button type="button" className="rr-btn rr-primary rv-draftbar-save" disabled={busy || !count || Boolean(invalid)} title={invalid || undefined} onClick={() => setConfirming(true)}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
+    <button type="button" className="rr-btn rr-primary rv-draftbar-save" disabled={busy || !count || Boolean(invalid)} title={invalid || undefined}
+      data-count={count || undefined} onClick={() => setConfirming(true)}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
   </>
   // A strip on a phone is not drawn in the page: Vazgeç / Kaydet go to the dock's task bar and the state to the strip above it.
   const bar = !foot && dock?.phone

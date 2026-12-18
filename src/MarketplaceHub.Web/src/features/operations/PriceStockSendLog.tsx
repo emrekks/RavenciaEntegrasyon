@@ -48,12 +48,12 @@ function ResultPill({ entry }: { entry: PriceStockSendLogEntry }) {
 }
 
 function ProductCell({ entry }: { entry: PriceStockSendLogEntry }) {
-  const codes = [entry.barcode, entry.stockCode && entry.stockCode !== entry.barcode ? entry.stockCode : null].filter(Boolean).join(' · ')
+  const codes = [entry.barcode, entry.stockCode && entry.stockCode !== entry.barcode ? entry.stockCode : null].filter(Boolean).join(', ')
   return <div className="psl-product">
     <ProductThumb url={entry.imageUrl} title={entry.productTitle ?? 'Ürün'} />
     <span className="psl-product-text">
       <strong title={entry.productTitle ?? undefined}>{entry.productTitle ?? 'Ürün bilgisi yok'}</strong>
-      <small>{codes}{entry.modelCode ? ` · ${entry.modelCode}` : ''}</small>
+      <small>{codes}{entry.modelCode ? `, ${entry.modelCode}` : ''}</small>
     </span>
   </div>
 }

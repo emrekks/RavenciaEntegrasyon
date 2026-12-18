@@ -97,11 +97,14 @@ describe('value picker', () => {
     expect(rankPickerMatches(options, 'sari')).toHaveLength(304)
   })
 
-  it('draws only the first two hundred values of a long list', () => {
+  it('draws only the first three hundred values of a long list, A–Z, and asks for letters for the rest', () => {
     const options = pickerOptions(Array.from({ length: 1500 }, (_, index) => ({ externalId: `v${index}`, name: `Renk ${index}` })))
     render(<ValuePicker value="v3" options={options} label="Renk" onChange={() => undefined} />)
     click(document.querySelector<HTMLButtonElement>('.vp-trigger')!)
-    expect(document.querySelectorAll('.vp-list [role="option"]').length).toBe(200)
+    const drawn = [...document.querySelectorAll('.vp-list [role="option"]')].map(item => item.textContent)
+    expect(drawn).toHaveLength(300)
+    expect(drawn.slice(0, 3)).toEqual(['Renk 0', 'Renk 1', 'Renk 2'])
+    expect(document.querySelector('.vp-list .vp-none:last-child')!.textContent).toBe('1.200 değer daha var; daha fazlası için yazın.')
     expect(document.querySelector('.vp-clear')?.textContent).toBe('Seçimi Kaldır')
   })
 })

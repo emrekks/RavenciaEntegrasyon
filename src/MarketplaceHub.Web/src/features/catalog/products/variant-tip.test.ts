@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CLOSE_DELAY, SHUT_ATTR, closeVariantTip, keepVariantTip, openVariantTipAnchor, toggleVariantTipPin, variantTipBlur, variantTipFocus, variantTipPointerEnter, variantTipPointerLeave } from './variant-tip'
+import { closeVariantTip, keepVariantTip, openVariantTipAnchor, toggleVariantTip, variantCellActivate } from './variant-tip'
 
 // jsdom has no popover API and no :focus-visible: the tips carry a fake one, and the focus-visible state is set by hand.
 const shown = new WeakSet<Element>()
@@ -53,129 +53,77 @@ afterEach(() => {
 })
 
 describe('variant stock table open and close', () => {
-  it('opens on hover and closes a moment after the pointer leaves', () => {
+  it('opens on a click and closes on a second click on the cell, with aria-expanded', () => {
     const a = row()
-    variantTipPointerEnter(a.anchor)
+    variantCellActivate(a.button)
     expect(a.isOpen()).toBe(true)
-    variantTipPointerLeave(a.anchor)
-    expect(a.isOpen()).toBe(true)
-    vi.advanceTimersByTime(CLOSE_DELAY)
+    expect(a.button.getAttribute('aria-expanded')).toBe('true')
+    variantCellActivate(a.button)
     expect(a.isOpen()).toBe(false)
+    expect(a.button.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('stays open while the pointer moves from "N seçenek" onto the table, and closes when it leaves both', () => {
+  it('does not open or close on the pointer or the keyboard focus', () => {
     const a = row()
-    variantTipPointerEnter(a.anchor)
-    variantTipPointerLeave(a.anchor)
-    vi.advanceTimersByTime(CLOSE_DELAY / 2)
-    variantTipPointerEnter(a.anchor)
-    vi.advanceTimersByTime(CLOSE_DELAY * 2)
-    expect(a.isOpen()).toBe(true)
-    variantTipPointerLeave(a.anchor)
-    vi.advanceTimersByTime(CLOSE_DELAY)
+    a.button.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    focusVisible.add(a.button)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+    a.button.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
     expect(a.isOpen()).toBe(false)
+    variantCellActivate(a.button)
+    a.button.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }))
+    a.button.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    vi.advanceTimersByTime(5000)
+    expect(a.isOpen()).toBe(true)
   })
 
-  it('keeps one table open: another row closes the first at once', () => {
+  it('keeps one table open: another row\'s click closes the first at once', () => {
     const a = row(), b = row()
-    variantTipPointerEnter(a.anchor)
-    variantTipPointerEnter(b.anchor)
+    variantCellActivate(a.button)
+    variantCellActivate(b.button)
     expect(a.isOpen()).toBe(false)
     expect(b.isOpen()).toBe(true)
     expect(openVariantTipAnchor()).toBe(b.anchor)
   })
 
-  it('does not open on a focus that is not Tab (a dialog giving focus back, the window coming to the front)', () => {
-    const a = row()
-    focusVisible.add(a.button)
-    variantTipFocus(a.anchor)
-    expect(a.isOpen()).toBe(false)
-  })
-
-  it('opens on Tab focus and closes on blur', () => {
-    const a = row()
-    focusVisible.add(a.button)
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
-    variantTipFocus(a.anchor)
-    expect(a.isOpen()).toBe(true)
-    focusVisible.delete(a.button)
-    variantTipBlur(a.anchor)
-    expect(a.isOpen()).toBe(false)
-  })
-
-  it('closes on Esc, a scroll, a press outside, a resize and the window losing focus, and hides the :hover copy', () => {
+  it('closes on Esc, a press outside, a resize and the window losing focus', () => {
     const a = row()
     const events: Array<() => void> = [
       () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
-      () => document.body.dispatchEvent(new Event('scroll')),
       () => document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })),
       () => window.dispatchEvent(new Event('resize')),
       () => window.dispatchEvent(new Event('blur'))
     ]
     for (const fire of events) {
-      variantTipPointerEnter(a.anchor)
+      toggleVariantTip(a.anchor)
       expect(a.isOpen()).toBe(true)
-      expect(a.anchor.hasAttribute(SHUT_ATTR)).toBe(false)
       fire()
-      expect(a.isOpen()).toBe(false)
-      expect(a.anchor.hasAttribute(SHUT_ATTR)).toBe(true)
-    }
-  })
-
-  it('stays open on a scroll inside the table and a press on its own cell', () => {
-    const a = row()
-    variantTipPointerEnter(a.anchor)
-    a.tip.dispatchEvent(new Event('scroll'))
-    a.anchor.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
-    expect(a.isOpen()).toBe(true)
-  })
-
-  it('a click pins the table: the pointer leaving or the focus going does not close it, and aria-expanded says so', () => {
-    const a = row()
-    variantTipPointerEnter(a.anchor)
-    toggleVariantTipPin(a.anchor)
-    expect(a.button.getAttribute('aria-expanded')).toBe('true')
-    variantTipPointerLeave(a.anchor)
-    variantTipBlur(a.anchor)
-    vi.advanceTimersByTime(CLOSE_DELAY * 4)
-    expect(a.isOpen()).toBe(true)
-    // text inside can be selected: a press on the table itself keeps it
-    a.tip.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
-    expect(a.isOpen()).toBe(true)
-  })
-
-  it('a press outside, Esc or a second click on the cell closes a pinned table', () => {
-    const a = row()
-    for (const close of [
-      () => document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })),
-      () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
-      () => toggleVariantTipPin(a.anchor)
-    ]) {
-      toggleVariantTipPin(a.anchor)
-      expect(a.isOpen()).toBe(true)
-      close()
       expect(a.isOpen()).toBe(false)
       expect(a.button.getAttribute('aria-expanded')).toBe('false')
     }
   })
 
-  it('pins one row at a time: a pointer passing another row does not take the pin, a click on it moves it', () => {
-    const a = row(), b = row()
-    toggleVariantTipPin(a.anchor)
-    variantTipPointerEnter(b.anchor)
+  it('stays open on a scroll inside the table and a press on its own cell, and follows its row on a scroll elsewhere', () => {
+    const a = row()
+    toggleVariantTip(a.anchor)
+    a.tip.dispatchEvent(new Event('scroll'))
+    a.anchor.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
     expect(a.isOpen()).toBe(true)
-    expect(b.isOpen()).toBe(false)
-    toggleVariantTipPin(b.anchor)
+    // jsdom lays nothing out: a row with no box counts as out of the window and closes it
+    document.body.dispatchEvent(new Event('scroll'))
     expect(a.isOpen()).toBe(false)
-    expect(b.isOpen()).toBe(true)
-    variantTipPointerLeave(b.anchor)
-    vi.advanceTimersByTime(CLOSE_DELAY * 4)
-    expect(b.isOpen()).toBe(true)
+  })
+
+  it('a press on the table itself keeps it open (text inside can be selected)', () => {
+    const a = row()
+    toggleVariantTip(a.anchor)
+    a.tip.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    expect(a.isOpen()).toBe(true)
   })
 
   it('is shown again when a refresh moved its row in the list (a moved element leaves the top layer)', () => {
     const a = row()
-    toggleVariantTipPin(a.anchor)
+    toggleVariantTip(a.anchor)
     keepVariantTip()
     expect(a.isOpen()).toBe(true)
     shown.delete(a.tip)
@@ -189,7 +137,7 @@ describe('variant stock table open and close', () => {
   it('leaves touch screens to touch-tips (tap to toggle)', () => {
     touch = true
     const a = row()
-    variantTipPointerEnter(a.anchor)
+    variantCellActivate(a.button)
     expect(a.isOpen()).toBe(false)
   })
 })
@@ -202,19 +150,19 @@ describe('variant stock table height', () => {
   it('adds the borders to the content height so a table that fits has no inner scroll', () => {
     const a = row()
     content(a.tip, 200)
-    variantTipPointerEnter(a.anchor)
+    toggleVariantTip(a.anchor)
     expect(a.tip.style.maxHeight).toBe('202px')
   })
   it('still cuts a table taller than the window, near the window height', () => {
     const a = row()
     content(a.tip, 5000)
-    variantTipPointerEnter(a.anchor)
+    toggleVariantTip(a.anchor)
     expect(a.tip.style.maxHeight).toBe(`${window.innerHeight - 16}px`)
   })
   it('keeps the 96 px minimum', () => {
     const a = row()
     content(a.tip, 40)
-    variantTipPointerEnter(a.anchor)
+    toggleVariantTip(a.anchor)
     expect(a.tip.style.maxHeight).toBe('96px')
   })
 })

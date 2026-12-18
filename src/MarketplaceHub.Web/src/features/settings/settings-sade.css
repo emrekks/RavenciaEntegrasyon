@@ -716,7 +716,7 @@
 .ss-page .ss-ob-step-head h3 { margin: 0; color: var(--rv-color-ink); font-size: 15px; font-weight: 600; }
 .ss-page .ss-ob-step-body, .ss-page .ss-ob-row-body, .ss-page .ss-ob-adv-body { display: grid; gap: 12px; min-width: 0; }
 .ss-page .ss-ob-row-line > b { color: var(--rv-color-ink); font-size: 13px; font-weight: 500; white-space: nowrap; }
-.ss-page .ss-ob-row-line > span[aria-hidden] { color: var(--rv-color-subtle); }
+.ss-page .ss-ob-row-line > b::after { content: ":"; }
 .ss-page .ss-ob-row-value { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; color: var(--rv-color-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .ss-page .ss-ob-row-value code { padding: 0; color: var(--rv-color-muted); background: none; border: 0; font: inherit; line-height: inherit; }
 .ss-page .ss-ob-how > summary, .ss-page .ss-ob-adv > summary { cursor: pointer; color: var(--rv-color-primary); font-size: 13px; font-weight: 600; }
@@ -734,7 +734,6 @@
   .ss-page .ss-ob-folder { grid-template-columns: 1fr; }
   .ss-page .ss-ob-inline > .ss-btn { flex: 1 1 100%; }
   .ss-page .ss-ob-row-line { flex-wrap: wrap; }
-  .ss-page .ss-ob-row-line > span[aria-hidden] { display: none; }
   .ss-page .ss-ob-row-value { order: 3; flex: 1 0 100%; white-space: normal; overflow-wrap: anywhere; }
 }
 .ss-page .ss-ob-steps { display: grid; gap: 4px; margin: 0; padding-left: 20px; color: var(--rv-color-muted); font-size: 13px; line-height: 1.5; }

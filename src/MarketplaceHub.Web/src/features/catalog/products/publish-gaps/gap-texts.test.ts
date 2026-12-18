@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { categoriesText, filledText, imageGapText, imagesAssignedText, ofThem, savedText } from './gap-texts'
+import { categoriesText, filledText, imageGapText, imagesAssignedText, ofThem, parentPath, savedText } from './gap-texts'
 
 describe('gap texts', () => {
+  it('names the path above a mapped category, whatever the store separates it with', () => {
+    expect(parentPath({ externalId: '1', name: 'Gömlek & Bluz', path: 'Bebek Giyim / Kız Bebek / Gömlek & Bluz' })).toBe('Bebek Giyim / Kız Bebek')
+    expect(parentPath({ externalId: '2', name: 'Kadın Bluz', path: 'Giyim > Kadın Bluz' })).toBe('Giyim')
+    expect(parentPath({ externalId: '3', name: 'Bluz' })).toBe('')
+  })
   it('writes the suffix the number is read with', () => {
     expect([1, 2, 3, 5, 6, 9, 10, 20, 30, 40, 70, 100, 121, 1000].map(ofThem)).toEqual(["1'inde", "2'sinde", "3'ünde", "5'inde", "6'sında", "9'unda", "10'unda", "20'sinde", "30'unda", "40'ında", "70'inde", "100'ünde", "121'inde", "1.000'inde"])
   })

@@ -42,7 +42,7 @@ const SYNC_RESOURCES: Record<string, string> = {
 /** What the problem is about: the job, the product of a missing listing, or the read that fails. */
 export function problemSubject(problem: Pick<Problem, 'kind' | 'subject' | 'productTitle' | 'variantLabel' | 'sku'>) {
   if (problem.kind === 'JOB_FAILED' || problem.kind === 'JOB_PARTIAL') return problem.subject ? jobTitle(problem.subject) : 'Arka Plan İşi'
-  if (problem.kind === 'LISTING_MISSING' || problem.kind === 'OFFER_UNSENDABLE') return [problem.productTitle ?? 'Ürün', problem.variantLabel, problem.sku].filter(Boolean).join(' · ')
+  if (problem.kind === 'LISTING_MISSING' || problem.kind === 'OFFER_UNSENDABLE') return [problem.productTitle ?? 'Ürün', problem.variantLabel, problem.sku].filter(Boolean).join(', ')
   if (problem.kind === 'SYNC_FAILING') return (problem.subject && SYNC_RESOURCES[problem.subject]) ?? 'Okuma'
   if (problem.kind === 'READ_STALLED') return 'Sipariş Çekimi'
   if (problem.kind === 'INVOICE_READ_FAILING') return 'Sipariş Fatura Kontrolü'
@@ -70,7 +70,7 @@ export function problemSpan(problem: Pick<Problem, 'kind' | 'occurrenceCount' | 
     || problem.kind === OTHER_KIND
     ? null
     : `${problem.occurrenceCount.toLocaleString('tr-TR')} kez`
-  return [count, `${formatDate(since)} tarihinden beri`, age].filter(Boolean).join(' · ')
+  return [count, `${formatDate(since)} tarihinden beri`, age].filter(Boolean).join(', ')
 }
 
 /** The row's state word: open (new or reopened), seen, or how it closed. */

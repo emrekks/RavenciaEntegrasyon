@@ -219,7 +219,7 @@ function OverviewFigures({ data, money, costHidden }: { data: ReportSales; money
     .sort((left, right) => right.value - left.value).map(item => ({ key: item.row.key, label: platformName(item.row.label), value: format(item.value) }))
   const items: Kpi[] = [
     { key: 'net', label: 'Net Ciro', value: noAmount && !empty ? null : now.netRevenue, format: formatTl, delta: noAmount && !empty ? null : change(now.netRevenue, then.netRevenue),
-      note: noAmount && !empty ? previousText(null, '₺0') : `Toplam ${formatTl(now.grossSales)} · İade ${formatTl(now.returnedAmount)}`,
+      note: noAmount && !empty ? previousText(null, '₺0') : `Toplam ${formatTl(now.grossSales)}\nİade ${formatTl(now.returnedAmount)}`,
       tip: `${costHidden ? netSalesTip.replace(" Kâr Hesabı'ndaki Satış Tutarı − İade Edilen Tutar.", "") : netSalesTip} Alttaki toplam, iadeler düşülmeden önceki satış tutarıdır.\n${previousLine(then.ordersWithAmount > 0 ? formatTl(then.netRevenue) : null, '₺0')}`,
       split: split(row => row.ordersWithAmount > 0 ? row.netRevenue : null, formatTl)
       },
@@ -235,7 +235,7 @@ function OverviewFigures({ data, money, costHidden }: { data: ReportSales; money
     { key: 'cost', label: 'Maliyete Göre Kâr', value: onCost, format: percent, delta: change(onCost, earlierOnCost, 'rate'),
       note: `Ürün maliyeti ${money?.cost && money.profit !== null ? formatTl(money.cost) : '₺0'}`,
       tip: `Net kârın ürün maliyetine oranı: ürüne harcanan her liranın getirdiği kâr.${estimateLine(money)}\n${previousRate(earlierOnCost, then.ordersWithAmount > 0)}`, tone: (onCost ?? 0) < 0 ? 'bad' : undefined },
-    { key: 'orders', label: 'Sipariş', value: now.orders, format: formatCount, delta: change(now.orders, then.orders), note: `${formatCount(now.cancelledOrders)} iptal · sepet ${noAmount ? '₺0' : formatTl(now.averageOrderValue)}`,
+    { key: 'orders', label: 'Sipariş', value: now.orders, format: formatCount, delta: change(now.orders, then.orders), note: `${formatCount(now.cancelledOrders)} iptal\nsepet ${noAmount ? '₺0' : formatTl(now.averageOrderValue)}`,
       tip: `Dönemde gelen sipariş sayısı; iptal edilenler sayılmaz, tutarı okunmayan ve TL dışındaki siparişler sayılır. Ana sayfadaki Toplam Sipariş yalnız tutarı olanları sayar; sepet de tutarı olan siparişlere bölünür.\n${previousLine(formatCount(then.orders))}`,
       split: split(row => row.orders, formatCount)
       },
@@ -243,7 +243,7 @@ function OverviewFigures({ data, money, costHidden }: { data: ReportSales; money
     // the Satış card under the strip leads with the same figure (owner, 7 Nov 2026: the strip as 3 + 3).
     // C-11: beside Net Ciro (returns taken off) the label says this count keeps the returns in.
     { key: 'sold', label: 'Satılan Adet (İade Dahil)', value: now.soldQuantity, delta: change(now.soldQuantity, then.soldQuantity),
-      note: `Net ${formatNumber(now.keptQuantity)} · ${formatNumber(now.returnedQuantity)} iade`,
+      note: `Net ${formatNumber(now.keptQuantity)}\n${formatNumber(now.returnedQuantity)} iade`,
       tip: `Dönemde satılan ürün adedi; iptaller sayılmaz, iadeler düşülmez. Net adet, iadeler düşülünce müşteride kalandır.\n${previousLine(formatNumber(then.soldQuantity))}`,
       split: split(row => row.soldQuantity, formatNumber) }
   ]
@@ -445,7 +445,7 @@ function returnMetrics(data: ReportSales): Metric[] {
       detail: 'returns',
       note: `${returnRateTip}\n${previousLine(formatPercent(before.returnRate), '%0')}` },
     // The amount the customers paid for what they sent back: the İade Edilen Tutar taken off on Kâr Köprüsü.
-    { key: 'returned', label: 'İade Edilen', value: valueWithUnit(now.returnedQuantity, 'adet', formatNumber), sub: `${formatCount(now.returnClaims)} talep · ${formatTl(now.returnedAmount)}`, detail: 'returns',
+    { key: 'returned', label: 'İade Edilen', value: valueWithUnit(now.returnedQuantity, 'adet', formatNumber), sub: `${formatCount(now.returnClaims)} talep, ${formatTl(now.returnedAmount)}`, detail: 'returns',
       note: 'Müşterilerin iade ettiği ürün adedi; reddedilen ve iptal edilen talepler sayılmaz.' },
     { key: 'cargo', label: 'İade Kargo Zararı', value: returnCargo === null ? '—' : formatTl(returnCargo), sub: returnCargo === null ? undefined : 'yalnız Trendyol', detail: 'returns',
       note: 'İadelerin faturası gelen kargo ve operasyon maliyeti, yalnız Trendyol.' },
@@ -460,7 +460,7 @@ function returnMetrics(data: ReportSales): Metric[] {
       note: `İade taleplerinde en sık bildirilen neden${topReason ? `: ${topReason.reason}` : ''}.` },
     { key: 'cancel', label: 'İptal Oranı', value: formatPercent(now.cancelRate), tone: (now.cancelRate ?? 0) > warning ? 'warn' : undefined, detail: 'cancellations',
       note: `Sipariş edilen ürün adedinin yüzde kaçının iptal edildiği. ${formatPercent(warning)} eşiğini geçince uyarı rengiyle yazılır.` },
-    { key: 'cancelled', label: 'İptal Edilen', value: valueWithUnit(now.cancelledOrders, 'sipariş', formatCount), sub: `${formatNumber(data.cancellations.cancelledQuantity)} adet · ${formatTl(cancelled ?? 0)}`, detail: 'cancellations',
+    { key: 'cancelled', label: 'İptal Edilen', value: valueWithUnit(now.cancelledOrders, 'sipariş', formatCount), sub: `${formatNumber(data.cancellations.cancelledQuantity)} adet, ${formatTl(cancelled ?? 0)}`, detail: 'cancellations',
       note: 'İptal edilen sipariş, adet ve liste fiyatıyla tutar; satışa girmez.' }
   ]
 }
@@ -650,7 +650,7 @@ function overviewCards(data: ReportSales, money: Money | null, ads: AdReports | 
           note: 'Maliyeti girili ürünlerin adet başına ortalama alış maliyeti.' }] },
     { key: 'fees', title: 'Pazaryeri Kesintileri', tipTitle: 'Sipariş Başına Kesinti', value: metric(order, 'fees').value, aside: 'sipariş başına', note: metric(order, 'fees').note,
       rows: [line(cost, 'commission', 'Komisyon Oranı'), line(order, 'cargo', 'Sipariş Başına Kargo'), line(order, 'unitCargo', 'Adet Başına Kargo')] },
-    { key: 'ads', title: 'Reklam · Trendyol', tipTitle: 'Trendyol Reklamı', value: spend === null ? '—' : formatTlWhole(spend),
+    { key: 'ads', title: 'Reklam (Trendyol)', tipTitle: 'Trendyol Reklamı', value: spend === null ? '—' : formatTlWhole(spend),
       aside: tacos === null ? 'reklam harcaması' : `sınır ${limitText(tacosLine)}`,
       badge: tacos === null ? undefined : `payı ${formatPercent(tacos)}`, badgeTone: over(tacos, tacosLine) ? 'warn' : undefined,
       note: `${costHidden ? metric(cost, 'spend').note.replace(" Net Kâr'dan düşülür.", '') : metric(cost, 'spend').note}\nPayı, Trendyol net cirosuna oranıdır; ${formatPercent(tacosLine)} sınırını geçince uyarı rengiyle yazılır.`,

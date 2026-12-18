@@ -84,9 +84,9 @@ function stockChange(entry: ProductActivityEntry, amount: string): ActivityChang
   const signed = delta > 0 ? `+${amount}` : delta < 0 ? `−${amount}` : '0'
   if (!known(entry.stockAfter)) return { text: `${signed} Stok`, tone }
   const to = quantityFormat.format(entry.stockAfter)
-  if (!known(entry.stockBefore)) return { text: `${signed} · Stok ${to}`, tone, delta: signed, label: 'Stok', to, title: 'Önceki stok bilinmiyor: kayıtlar bu hareketin öncesini tutmuyor.' }
+  if (!known(entry.stockBefore)) return { text: `${signed}, Stok ${to}`, tone, delta: signed, label: 'Stok', to, title: 'Önceki stok bilinmiyor: kayıtlar bu hareketin öncesini tutmuyor.' }
   const from = quantityFormat.format(entry.stockBefore)
-  return { text: `${signed} · ${from} → ${to}`, tone, delta: signed, from, to, title: `Stok ${from} iken ${to} oldu.` }
+  return { text: `${signed}, ${from} → ${to}`, tone, delta: signed, from, to, title: `Stok ${from} iken ${to} oldu.` }
 }
 
 /** Ürün Bilgisi: each information field the server keeps (ProductChangeFields), in the panel's words. */
@@ -318,7 +318,7 @@ export function activityCountsQueryString(filters: ActivityFilters, now = Date.n
  * code only when there is no barcode), and the variant on a line of its own.
  */
 export function activityProductLines(entry: Pick<ProductActivityEntry, 'modelCode' | 'barcode' | 'sku' | 'optionText'>) {
-  const codes = [entry.modelCode && `Model: ${entry.modelCode}`, entry.barcode ? `Barkod: ${entry.barcode}` : entry.sku && `Stok Kodu: ${entry.sku}`].filter(Boolean).join(' · ')
+  const codes = [entry.modelCode && `Model: ${entry.modelCode}`, entry.barcode ? `Barkod: ${entry.barcode}` : entry.sku && `Stok Kodu: ${entry.sku}`].filter(Boolean).join(', ')
   return { codes: codes || null, variant: activityVariantText(entry.optionText) }
 }
 

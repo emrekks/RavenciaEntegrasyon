@@ -41,8 +41,8 @@ function fileSize(bytes: number) {
 function aiSkillState(skill: AiSkillView) {
   const uploaded = skill.uploaded
   if (!uploaded) return 'Yüklenmedi'
-  if (uploaded.source === 'FILE') return `Yüklendi · Sürüm ${uploaded.version} · ${uploaded.fileName ?? 'beceri dosyası'} · ${formatSettingsDate(uploaded.uploadedAt)}`
-  return skill.upToDate ? `Yüklendi · Sürüm ${uploaded.version} · Panelle gelen sürüm · ${formatSettingsDate(uploaded.uploadedAt)}` : `Güncel Değil · Sürüm ${uploaded.version} · Panelle gelen eski sürüm`
+  if (uploaded.source === 'FILE') return `Yüklendi, Sürüm ${uploaded.version}, ${uploaded.fileName ?? 'beceri dosyası'}, ${formatSettingsDate(uploaded.uploadedAt)}`
+  return skill.upToDate ? `Yüklendi, Sürüm ${uploaded.version}, Panelle gelen sürüm, ${formatSettingsDate(uploaded.uploadedAt)}` : `Güncel Değil, Sürüm ${uploaded.version}, Panelle gelen eski sürüm`
 }
 
 // Settings → Yapay Zekâ: the Claude API key every AI feature of the panel uses (the size chart is the first), the default
@@ -112,7 +112,7 @@ export function AiSettingsSection() {
     if (file && !/\.(skill|zip)$/i.test(file.name)) { setSkillResult({ key: skill.key, kind: 'bad', message: `${file.name}: yalnız .skill ya da .zip dosyası yüklenebilir.` }); return }
     if (file && (file.size === 0 || file.size > maxSkillFileBytes)) { setSkillResult({ key: skill.key, kind: 'bad', message: `${file.name} (${fileSize(file.size)}): dosya boş olamaz ve en fazla 10 MB olabilir.` }); return }
     setBusy(`skill:${skill.key}`)
-    setSkillFile(file ? { key: skill.key, label: `${file.name} · ${fileSize(file.size)}` } : null)
+    setSkillFile(file ? { key: skill.key, label: `${file.name} (${fileSize(file.size)})` } : null)
     try {
       let body: FormData | undefined
       if (file) { body = new FormData(); body.append('file', file, file.name) }

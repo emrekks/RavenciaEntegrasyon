@@ -108,7 +108,11 @@ function measureWindows({ phone }) {
     if (phone) {
       if (Math.abs(r.left) > tol || Math.abs(r.width - view.w) > tol) problems.push(`not full width (left ${r.left.toFixed(0)}, width ${r.width.toFixed(0)} of ${view.w.toFixed(0)})`)
       if (Math.abs(r.bottom - view.h) > tol) problems.push(`not at the bottom (bottom ${r.bottom.toFixed(0)} of ${view.h.toFixed(0)})`)
-      if (r.top < 56 + insetTop - tol) problems.push(`no strip of the page above (top ${r.top.toFixed(0)}, want at least ${56 + insetTop})`)
+      // A sheet that fills the whole screen (the quick edit windows, owner 17 Dec 2026: the list needs the height) has no strip above it and its header sits under the safe area.
+      // Only a sheet that says so (class rr-qe-fullscreen) may fill the screen: it must really reach the top, and then has no strip above it.
+      const fullScreen = box.classList.contains('rr-qe-fullscreen')
+      if (fullScreen && r.top > tol) problems.push(`marked full-screen sheet does not reach the top (top ${r.top.toFixed(0)})`)
+      if (!fullScreen && r.top < 56 + insetTop - tol) problems.push(`no strip of the page above (top ${r.top.toFixed(0)}, want at least ${56 + insetTop})`)
       const tl = parseFloat(cs.borderTopLeftRadius), tr = parseFloat(cs.borderTopRightRadius), bl = parseFloat(cs.borderBottomLeftRadius), br = parseFloat(cs.borderBottomRightRadius)
       if (Math.abs(tl - 14) > 0.5 || Math.abs(tr - 14) > 0.5 || bl > 0.5 || br > 0.5) problems.push(`corners ${tl}/${tr}/${bl}/${br} (want 14/14/0/0)`)
       const handle = getComputedStyle(box, '::before')
@@ -158,7 +162,9 @@ function measureWindows({ phone }) {
         const cross = head.querySelector('.modal-close, [aria-label*="Kapat"]')
         if (cross) { const c = cross.getBoundingClientRect(); if (c.width > 44.5 || c.height > 44.5) problems.push(`close cross is ${c.width.toFixed(0)}x${c.height.toFixed(0)} px`) }
       }
-      if (head && head.getBoundingClientRect().top - r.top > 40) problems.push(`header not at the sheet's top (${(head.getBoundingClientRect().top - r.top).toFixed(0)} px under it)`)
+      const headGap = head ? head.getBoundingClientRect().top - r.top - (fullScreen ? insetTop : 0) : 0
+      if (fullScreen && head && head.getBoundingClientRect().top < insetTop - tol) problems.push('header under the clock (inside the safe area)')
+      if (head && headGap > 40) problems.push(`header not at the sheet's top (${headGap.toFixed(0)} px under it)`)
       if (r.height < view.h - 40 && bodyEl && bodyEl.scrollHeight > bodyEl.clientHeight + 4 && r.top > 56 + insetTop + tol + 2) problems.push('short sheet scrolls inside (room left above)')
     }
     // The end of the body clears the phone's rounded corners and home bar: scrolled to its end, the last content ends 12 px (plus the
@@ -189,9 +195,10 @@ function measureWindows({ phone }) {
     let top = null
     if (phone && bar) {
       const barRect = bar.getBoundingClientRect()
-      const buttons = [...bar.querySelectorAll('button')].filter(b => b.getBoundingClientRect().height > 0)
+      const buttons = getComputedStyle(bar).visibility === 'hidden' ? [] : [...bar.querySelectorAll('button')].filter(b => b.getBoundingClientRect().height > 0) // a bar that is not drawn (under a full-screen sheet) has no buttons to cover
       const buttonsBottom = Math.max(0, ...buttons.map(b => b.getBoundingClientRect().bottom))
       let covered = 0, blurred = 0
+      const fullScreenSheet = [...document.querySelectorAll('[aria-modal="true"].rr-qe-fullscreen')].some(sheet => sheet.getBoundingClientRect().top <= 1)
       const holeAt = (el, y) => { const m = getComputedStyle(el).maskImage || ''; const found = /rgba\(0, 0, 0, 0\) ([\d.]+)px, rgba\(0, 0, 0, 0\) ([\d.]+)px/.exec(m); return Boolean(found) && y >= Number(found[1]) - 0.5 && y <= Number(found[2]) + 0.5 }
       const barShown = barRect.bottom > 0 && !bar.classList.contains('is-hidden')
       for (const b of buttons) {
@@ -202,7 +209,7 @@ function measureWindows({ phone }) {
         if (barShown) for (const over of document.elementsFromPoint(cx, cy)) { if (bar.contains(over) || over.contains(bar)) continue; if (getComputedStyle(over).backdropFilter !== 'none' && !holeAt(over, cy)) problems.push(`a blurred layer (${sig(over)}) paints over the top bar button at y ${Math.round(cy)}`) }
       }
       // The strip behind the clock and the bar's button row are ONE surface under a layer (measured only while the bar sits in place: a bar sliding away or hidden leaves the backdrop whole): exactly one dim paints over each (the backdrop's, or the bar's own ::after where the backdrop leaves a hole), the same one.
-      if (insetTop > 0 && barShown && barRect.top > -0.5 && document.documentElement.dataset.rvTopbar !== 'hidden') { const dims = y => { let n = 0; for (const el of document.elementsFromPoint(3, y)) { if (bar.contains(el)) break; if (/rgba?\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(el).backgroundColor) || holeAt(el, y)) continue; n += 1 } return n + (parseFloat(getComputedStyle(bar, '::after').opacity) > 0 ? 1 : 0) }; const stripDim = dims(insetTop / 2), rowDim = dims(barRect.bottom - 31); if (stripDim !== 1 || rowDim !== 1) problems.push(`top bar strip and button row are not one surface (dims over the strip ${stripDim}, over the row ${rowDim}, want 1 and 1)`) }
+      if (insetTop > 0 && !fullScreenSheet && barShown && barRect.top > -0.5 && document.documentElement.dataset.rvTopbar !== 'hidden') { const dims = y => { let n = 0; for (const el of document.elementsFromPoint(3, y)) { if (bar.contains(el)) break; if (/rgba?\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(el).backgroundColor) || holeAt(el, y)) continue; n += 1 } return n + (parseFloat(getComputedStyle(bar, '::after').opacity) > 0 ? 1 : 0) }; const stripDim = dims(insetTop / 2), rowDim = dims(barRect.bottom - 31); if (stripDim !== 1 || rowDim !== 1) problems.push(`top bar strip and button row are not one surface (dims over the strip ${stripDim}, over the row ${rowDim}, want 1 and 1)`) }
       top = { sheetTop: Math.round(r.top), barBottom: Math.round(barRect.bottom), buttonsBottom: Math.round(buttonsBottom), overlap: Math.max(0, Math.round(buttonsBottom - r.top)), buttons: buttons.length, covered, blurred }
     }
     // One cheap open: the box only slides (translate) and its backdrop only fades; the first frame has the settled width, left, height and
@@ -234,7 +241,7 @@ function measureWindows({ phone }) {
       motion = { own: own.length, behind: behind.length }
     }
     const skel = el => [...el.children].map(child => `${child.tagName.toLowerCase()}${typeof child.className === 'string' && child.className.trim() ? '.' + child.className.trim().split(/s+/).slice(0, 2).join('.') : ''}`).join(' ')
-    out.push({ top, motion, inset: insetBottom, skel: skel(box), footSkel: foot ? skel(foot) : null, sig: sig(box), parent: sig(box.parentElement), rect: [r.left, r.top, r.width, r.height].map(Math.round), head: head ? sig(head) : null, body: bodyEl ? sig(bodyEl) : null, foot: footInfo ?? null, problems })
+    out.push({ top, motion, inset: insetBottom, skel: skel(box), footSkel: foot ? skel(foot) : null, sig: sig(box), parent: sig(box.parentElement), rect: [r.left, r.top, r.width, r.height].map(Math.round), full: box.classList.contains('rr-qe-fullscreen'), head: head ? sig(head) : null, body: bodyEl ? sig(bodyEl) : null, foot: footInfo ?? null, problems })
   }
   return out
 }
@@ -283,8 +290,9 @@ function measureFilterSheets() {
         }
       }
     }
-    // The strip behind the clock and the bar's button row are ONE surface under the scrim: exactly one dim paints over each.
-    if (bar && insetTop > 0 && bar.getBoundingClientRect().top > -0.5 && !bar.classList.contains('is-hidden') && document.documentElement.dataset.rvTopbar !== 'hidden') {
+    // The strip behind the clock and the bar's button row are ONE surface under the scrim: exactly one dim paints over each (a sheet that fills the screen covers both: nothing to compare).
+    const coversTop = [...document.querySelectorAll('[aria-modal="true"].rr-qe-fullscreen')].some(sheet => sheet.getBoundingClientRect().top <= 1)
+    if (!coversTop && bar && insetTop > 0 && bar.getBoundingClientRect().top > -0.5 && !bar.classList.contains('is-hidden') && document.documentElement.dataset.rvTopbar !== 'hidden') {
       const holeAt = (el, y) => { const found = /rgba\(0, 0, 0, 0\) ([\d.]+)px, rgba\(0, 0, 0, 0\) ([\d.]+)px/.exec(getComputedStyle(el).maskImage || ''); return Boolean(found) && y >= Number(found[1]) - 0.5 && y <= Number(found[2]) + 0.5 }
       const dims = y => { let n = 0; for (const el of document.elementsFromPoint(3, y)) { if (bar.contains(el)) break; if (/rgba?\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(el).backgroundColor) || holeAt(el, y)) continue; n += 1 } return n + (parseFloat(getComputedStyle(bar, '::after').opacity) > 0 ? 1 : 0) }
       const stripDim = dims(insetTop / 2), rowDim = dims(bar.getBoundingClientRect().bottom - 31)
@@ -449,7 +457,7 @@ async function worker() {
             await page.waitForTimeout(500)
             const openWindows = (await page.evaluate(measureWindows, { phone })).length + (await page.evaluate(measureFilterSheets)).length
             for (const family of [...windows, ...filterSheets].slice(0, 1)) {
-              if (openWindows) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${family.sig}: a tap in the strip above did not close it`)
+              if (openWindows && !family.full) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${family.sig}: a tap in the strip above did not close it`)
               records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, sig: family.sig, stripClose: !openWindows, problems: [] })
             }
             if (!openWindows) {
@@ -482,6 +490,8 @@ const synthetic = {
   'rr-modal, three buttons, short labels': '<div class="rr-layer"><div class="rr-overlay" role="presentation"><div class="rr-modal rr-md" role="dialog" aria-modal="true"><header class="rr-m-head"><div><h2>Ürünü Kaydet</h2></div></header><div class="rr-m-body"><p>Kaydetmeden önce seçin.</p></div><footer class="rr-m-foot"><button type="button" class="rr-btn">Taslak Olarak Kaydet</button><button type="button" class="rr-btn">Vazgeç</button><button type="button" class="rr-btn rr-primary">Kaydet</button></footer></div></div></div>',
   'rr-modal, two long labels and a note': '<div class="rr-layer"><div class="rr-overlay" role="presentation"><div class="rr-modal rr-md" role="dialog" aria-modal="true"><header class="rr-m-head"><div><h2>Karşılaştırma</h2></div></header><div class="rr-m-body"><p>Metin.</p></div><footer class="rr-m-foot"><span class="rr-note">Bağlantı seçilmedi</span><button type="button" class="rr-btn">Vazgeç</button><button type="button" class="rr-btn rr-primary">Platformdan Ürünleri Karşılaştırmayı Başlat</button></footer></div></div></div>',
   'rr-modal, tall body, one button': `<div class="rr-layer"><div class="rr-overlay" role="presentation"><div class="rr-modal rr-lg" role="dialog" aria-modal="true"><header class="rr-m-head"><div><h2>Uzun İçerik</h2></div></header><div class="rr-m-body">${filler}</div><footer class="rr-m-foot"><button type="button" class="rr-btn rr-primary">Kapat</button></footer></div></div></div>`,
+  // Seeded: a sheet that is full screen WITHOUT the rr-qe-fullscreen mark must still fail (the exemption is an opt-in, never read from the geometry).
+  'seeded: rr-modal full screen without the mark': '<div class="rr-layer"><div class="rr-overlay" role="presentation"><div class="rr-modal rr-md" style="top:0 !important;height:100dvh !important;max-height:100dvh !important" role="dialog" aria-modal="true"><header class="rr-m-head"><div><h2>Tam Ekran</h2></div></header><div class="rr-m-body"><p>İçerik</p></div><footer class="rr-m-foot"><button type="button" class="rr-btn">Kapat</button></footer></div></div></div>',
   'workspace-modal, tall body, two buttons': `<div class="workspace-modal-backdrop" role="presentation"><section class="workspace-modal" role="dialog" aria-modal="true"><header><div><h2>Pencere</h2></div><button type="button" class="modal-close" aria-label="Kapat">×</button></header><div class="workspace-modal-body">${filler}</div><footer><button type="button" class="secondary">Vazgeç</button><button type="button" class="primary">Kaydet</button></footer></section></div>`,
 }
 // A real window holds the page through useScrollLock, which marks <html data-rv-layer> (the mark the top bar's dim waits for); a rebuilt one has no React
@@ -499,6 +509,7 @@ async function runSynthetic() {
         if (!windows.length) failures.push(`synthetic "${name}" did not render as a window`)
         for (const window_ of windows) {
           records.push({ route: 'synthetic', size: `${width}x${height}`, opener: name, ...window_ })
+          if (name.startsWith('seeded:')) { if (!window_.problems.some(problem => problem.startsWith('no strip of the page above'))) failures.push(`seeded check "${name}" did not fail: an unmarked full-screen sheet passed the gate`); continue }
           for (const problem of window_.problems) failures.push(`synthetic@${width} "${name}" -> ${window_.sig}: ${problem}`)
           if (shots) await page.screenshot({ path: resolve(shots, `synthetic-${slug(name)}.png`) }).catch(() => undefined)
         }

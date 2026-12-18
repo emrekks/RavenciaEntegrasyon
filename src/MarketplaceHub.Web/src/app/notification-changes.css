@@ -1,0 +1,14 @@
+/* The before/after table of a saved quick edit (NotificationDetail): small, right-aligned tabular figures, the change as a pill. */
+@layer features {
+  .rv-notification-changes { width: 100%; min-width: 0; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .rv-notification-changes th, .rv-notification-changes td { padding: 6px 8px; font-weight: 400; text-align: right; }
+  .rv-notification-changes thead th { color: var(--rv-color-muted); font-size: 12px; font-weight: 500; border-bottom: 1px solid var(--rv-color-border); }
+  .rv-notification-changes th:first-child, .rv-notification-changes td:first-child { padding-left: 0; text-align: left; }
+  .rv-notification-changes tbody th[scope="row"] { color: var(--rv-color-ink); }
+  .rv-notification-changes-group th { padding: 10px 0 2px; color: var(--rv-color-ink); font-size: 12.5px; font-weight: 650; text-align: left; }
+  .rv-notification-changes-more { color: var(--rv-color-muted); }
+  .rv-notification-pill { display: inline-block; min-width: 38px; padding: 1px 8px; color: var(--rv-color-muted); background: color-mix(in srgb, var(--rv-color-muted) 14%, transparent); border-radius: 99px; font-size: 12px; font-weight: 600; text-align: center; }
+  .rv-notification-pill.is-up { color: var(--rv-color-accent); background: color-mix(in srgb, var(--rv-color-accent) 16%, transparent); }
+  .rv-notification-pill.is-down { color: var(--rv-color-danger); background: color-mix(in srgb, var(--rv-color-danger) 16%, transparent); }
+  .rv-notification-who { margin: 0; color: var(--rv-color-muted); font-size: 12.5px; }
+}

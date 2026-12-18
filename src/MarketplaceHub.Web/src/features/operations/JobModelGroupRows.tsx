@@ -59,7 +59,7 @@ export default function JobModelGroupRows({ group, open, onToggle, title, attemp
         </div>
       </td>
       <td className="jobs-reference-attempt">{attempts}</td>
-      <td><div className="jobs-reference-time"><strong>{time.time}</strong><small>{time.day} · {group.cards.length} iş</small></div></td>
+      <td><div className="jobs-reference-time"><strong>{time.time}</strong><small>{time.day}, {group.cards.length} iş</small></div></td>
       <td><span className="jobs-reference-correlation" title={correlationId}>{correlationId}</span></td>
     </tr>
     {open && group.cards.map(card => renderCard(card.job, jobModelCardColour(card), card.variantCount))}

@@ -25,7 +25,7 @@
       "Refusal": null,
       "Saves": 1,
       "Transactions": "begun 1, committed 1, rolled back 0",
-      "State": "b5d2e9e690a6ce9b"
+      "State": "82f1348aa4c997c0"
     },
     {
       "Step": 2,
@@ -52,7 +52,7 @@
       "Refusal": null,
       "Saves": 0,
       "Transactions": "begun 1, committed 0, rolled back 0",
-      "State": "b5d2e9e690a6ce9b"
+      "State": "82f1348aa4c997c0"
     },
     {
       "Step": 3,
@@ -79,7 +79,7 @@
       "Refusal": null,
       "Saves": 1,
       "Transactions": "begun 1, committed 1, rolled back 0",
-      "State": "e717cd3972d95707"
+      "State": "23525b6bce219afe"
     }
   ],
   "Tables": [
@@ -500,7 +500,7 @@
             "sourceEventId": "price:offer:A-M@TRENDYOL:p2"
           },
           "PayloadVersion": 1,
-          "Priority": 1,
+          "Priority": 2,
           "ProgressCurrent": 0,
           "ProgressFailed": 0,
           "ProgressLabel": null,
@@ -544,7 +544,7 @@
             "sourceEventId": "price:offer:B-M@TRENDYOL:p2"
           },
           "PayloadVersion": 1,
-          "Priority": 1,
+          "Priority": 2,
           "ProgressCurrent": 0,
           "ProgressFailed": 0,
           "ProgressLabel": null,
@@ -588,7 +588,7 @@
             "sourceEventId": "price:offer:D-1@TRENDYOL:p2"
           },
           "PayloadVersion": 1,
-          "Priority": 1,
+          "Priority": 2,
           "ProgressCurrent": 0,
           "ProgressFailed": 0,
           "ProgressLabel": null,
@@ -632,7 +632,7 @@
             "sourceEventId": "price:offer:E-1@TRENDYOL:p2"
           },
           "PayloadVersion": 1,
-          "Priority": 1,
+          "Priority": 2,
           "ProgressCurrent": 0,
           "ProgressFailed": 0,
           "ProgressLabel": null,

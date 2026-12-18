@@ -80,7 +80,11 @@ export default function PublishGapsTab({ active, readiness, connections, filter,
   return <>
     <div className="product-publish-popup-body pg-body" role="tabpanel" id="bulk-publish-panel" aria-labelledby="bulk-publish-tab-gaps"><div className={`publish-gaps${allReady ? ' is-ready' : ''}`}>
     {!done ? <p className="pg-waiting is-alone" role="status"><UiIcon name="loader" size={14} />Yayın hazırlığı kontrol ediliyor: {count(readiness.checked)} / {count(readiness.total)} ürün</p>
-      : allReady ? <div className="pg-ready" role="status"><UiIcon name="circleCheck" size={28} /><strong>Hepsi hazır</strong><p>Eksik kalmadı; mağazaları Platformlar sekmesinde seçip yayınlayın.</p></div>
+      : allReady ? <>
+        <div className="pg-ready" role="status"><UiIcon name="circleCheck" size={28} /><strong>Hepsi hazır</strong><p>Eksik kalmadı; mağazaları Platformlar sekmesinde seçip yayınlayın.</p></div>
+        {/* A category mapped to the wrong place is changed here too, whatever else is ready. */}
+        {view.categories.length > 0 && <CategoryGaps rows={view.categories} stores={stores} work={work} canSave={canSave} busy={busy} />}
+      </>
         : <>
           <GapChips gaps={gaps} stores={stores} filter={filter} onFilter={onFilter} />
           {view.categories.length > 0 && <CategoryGaps rows={view.categories} stores={stores} work={work} canSave={canSave} busy={busy} />}

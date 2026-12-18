@@ -14,7 +14,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timeProvider)
 {
     // Ledger sources written by order and return flows; such a movement is stock history that a delete must keep.
-    private static readonly string[] OrderMovementSourceTypes = ["ORDER_LINE", "RETURN_CLAIM"];
+    private static readonly string[] OrderMovementSourceTypes = [OrderInventoryStockPolicy.OrderLineSourceType, "RETURN_CLAIM"];
 
     private static readonly string[] PendingCatalogWriteJobTypes =
     [

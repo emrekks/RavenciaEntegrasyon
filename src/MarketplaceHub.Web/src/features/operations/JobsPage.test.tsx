@@ -250,7 +250,7 @@ describe('JobsPage cursor paging', () => {
     expect(rowCount()).toBe(20)
     expect(pageRequests().some(params => params.get('after') === 'cursor-1')).toBe(false)
     // Older pages wait on the server: the rows read are named, the jobs come from the server counts (2 + 1 + 1).
-    expect(container.querySelector('.rr-pager-sum')!.textContent).toBe('1–20 kayıt · Toplam 4 iş')
+    expect(container.querySelector('.rr-pager-sum')!.textContent).toBe('1–20 kayıt, Toplam 4 iş')
     expect(container.querySelector('nav.rr-pager .rr-pages-gap[title="Daha eski kayıtlar var"]')).not.toBeNull()
 
     await act(async () => { container.querySelector<HTMLButtonElement>('nav.rr-pager button[aria-label="Sonraki"]')!.click() })

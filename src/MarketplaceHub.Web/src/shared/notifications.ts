@@ -3,7 +3,7 @@ import { scopedStorageKey } from './storage-scope'
 import { platformDisplayNames } from './platform-names'
 import { isStillRunning, stillRunningTitle } from './idempotency'
 import { readToastReport, type ToastReportCarrier } from './toast-report'
-
+import { readChangeTable, type NotificationChangeTable } from './notification-changes'
 export type NotificationTarget = { href: string; label: string }
 export type NotificationDetail = { label: string; value: string; tone?: 'success' | 'error' }
 
@@ -34,7 +34,7 @@ export type AppNotification = {
   // The destination was derived from the message (inferNotificationTarget), so it is derived again on read.
   targetInferred?: boolean
   // Rows of the Ayrıntı section beyond the standard ones (for example one line per return with its outcome).
-  details?: NotificationDetail[]
+  details?: NotificationDetail[]; changes?: NotificationChangeTable
   // The operation and its outcome in a few words ("Yayın Durumu Sorgulanamadı"); derived from the message when absent.
   title?: string
   // The operation alone ("Yayın Durumu Sorgulama"), for the Ayrıntı rows.
@@ -76,7 +76,7 @@ export type NotificationContext = {
   subject?: NotificationSubject | null
   code?: string | null
   jobId?: string | null
-  details?: NotificationDetail[]
+  details?: NotificationDetail[]; changes?: NotificationChangeTable
   /** Notifications with the same key within a few minutes collapse into one with a count. */
   groupKey?: string
   /** The summary once several collapsed; "{count}" is replaced by their number. */
@@ -485,7 +485,7 @@ export function readNotificationHistory(): AppNotification[] {
         href: inferred ? inferred.href : typeof value.href === 'string' ? value.href : undefined,
         actionLabel: inferred ? inferred.label : typeof value.actionLabel === 'string' ? value.actionLabel : undefined,
         targetInferred: inferred ? true : undefined,
-        details: readNotificationDetails(value.details),
+        details: readNotificationDetails(value.details), changes: readChangeTable(value.changes),
         title,
         operation: text(value.operation, 80),
         platformCode: text(value.platformCode, 40),
@@ -556,7 +556,7 @@ export function appendNotification(input: string | NotificationInput, kind: AppN
     href: destination?.href,
     actionLabel: destination?.label,
     targetInferred: value.target === undefined && !subjectTarget && destination ? true : undefined,
-    details: value.details && value.details.length > 0 ? value.details.slice(0, 40) : undefined,
+    details: value.details && value.details.length > 0 ? value.details.slice(0, 40) : undefined, changes: readChangeTable(value.changes),
     title,
     operation: value.operation?.trim() || undefined,
     platformCode: value.platformCode?.trim().toUpperCase() || connection?.platformCode || undefined,

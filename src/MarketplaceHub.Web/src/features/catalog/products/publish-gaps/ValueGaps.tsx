@@ -1,21 +1,24 @@
-import { memo, useCallback, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../../shared/api'
 import type { ApiAnswer } from '../../../../shared/api/api-answer'
 import { queryKeys } from '../../../../shared/api/query-keys'
 import { UiIcon } from '../../../../shared/components'
 import { ValuePicker, pickerOptions, type PickerOption } from '../../../marketplace/mappings/ValuePicker'
 import { rankValueCandidates } from '../../value-mapping-suggestions'
+import { planDirectReferenceValues } from '../../../marketplace/attribute-value-mapping'
 import { valueGroupKey } from './collect-gaps'
 import { GapNote, GapSection, type GapStore } from './GapParts'
-import { categoriesText } from './gap-texts'
+import { categoriesText, count } from './gap-texts'
 import type { FieldMappingGap, PublishGaps, ValueGap } from './gap-types'
-import { keptFor, type GapChoice } from './save-choices'
+import { keptFor, waitsForCategory, type GapChoice } from './save-choices'
 import type { GapWork } from './use-gap-choices'
 
 type ValueChoices = { snapshotId: string; options: PickerOption[] }
 type ValueListAnswer = ApiAnswer<'getReferenceDataCategoriesByCategoryIdAttributesByAttributeIdValues'>
 const toList = (answer: ValueListAnswer): ValueChoices => ({ snapshotId: answer.snapshotId, options: pickerOptions(answer.items.filter(item => item.isActive)) })
+
+const heldNote = { text: 'Önce yeni kategoriyi kaydedin; değerler yeni kategoriye göre listelenecek.', tone: 'info' as const }
 
 // "Değer Eşlemeleri": the panel values of the selected products a store's category has no value for, field by field, then the
 // fields nothing is mapped to, then the categories whose fields are still on their way.
@@ -50,31 +53,59 @@ export function ValueGaps({ gaps, stores, work, canSave, busy, onMapField }: {
 function FieldName({ name, field = name, store, categories }: { name: string; field?: string; store: GapStore | undefined; categories: readonly string[] }) {
   const text = categoriesText(categories)
   const all = categories.join(', ')
-  return <div className="pg-name"><strong>{name}</strong><small title={all === text ? undefined : all}>{store?.name}{field !== name && ` (${field})`} · {text}</small></div>
+  return <div className="pg-name"><strong>{name}</strong><small className="pg-where" title={all === text ? undefined : all}><span>{store?.name}{field !== name && ` (${field})`}</span><span>{text}</span></small></div>
 }
 
 // One field in the categories that share its values: the list is read when a picker of it is opened first (17,254 colours on Hepsiburada).
+// "Birebir Eşle", as on the Eşleştirmeler page's field (FieldDetail): the rows still open whose panel value has a store value of the
+// same name get it chosen in their pickers, where the user sees and can change each before Kaydet; nothing is saved by the press.
 function ValueGroup({ values, store, work, canSave, busy }: { values: ValueGap[]; store: GapStore | undefined; work: GapWork; canSave: boolean; busy: boolean }) {
+  const client = useQueryClient()
   const [opened, setOpened] = useState(false)
+  const [matched, setMatched] = useState<{ text: string; tone: 'info' | 'error' } | null>(null)
+  const [matching, setMatching] = useState(false)
   const { connectionId, scopes, externalAttributeId, name, categoryNames, offered } = values[0]
   const categoryScope = scopes[0]
-  const list = useQuery({
+  const listQuery = {
     queryKey: queryKeys.referenceAttributeValues(connectionId, `${categoryScope}/${externalAttributeId}`),
-    queryFn: ({ signal }) => hubApi<ValueListAnswer>(
+    queryFn: ({ signal }: { signal: AbortSignal }) => hubApi<ValueListAnswer>(
       `/reference-data/categories/${encodeURIComponent(categoryScope)}/attributes/${encodeURIComponent(externalAttributeId)}/values?connectionId=${encodeURIComponent(connectionId)}`, { signal }
     ),
-    enabled: opened,
     staleTime: 60_000,
-    retry: false,
-    select: toList
-  })
+    retry: false
+  }
+  const list = useQuery({ ...listQuery, enabled: opened, select: toList })
   // A list that was not there yet is asked for again when a picker is opened again.
   const { isError, refetch } = list
   const choices = useMemo(() => list.data && offered ? { ...list.data, options: list.data.options.filter(option => offered.has(option.value)) } : list.data, [list.data, offered])
   const open = useCallback(() => { setOpened(true); if (isError) void refetch() }, [isError, refetch])
+  const unchosen = values.filter(gap => !keptFor(work.choices, gap) && keptFor(work.saved, gap) !== true)
+  // The store's category of these values is being changed: they wait for the new one (its own values are listed once it is saved).
+  const held = values.some(gap => waitsForCategory(gap, work.changing))
+  async function matchSameNames() {
+    setMatching(true); setMatched(null); setOpened(true)
+    try {
+      const all = toList(await client.fetchQuery(listQuery))
+      const options = offered ? all.options.filter(option => offered.has(option.value)) : all.options
+      const plan = planDirectReferenceValues(unchosen.map(gap => ({ id: gap.key, value: gap.valueLabel })), options.map(option => ({ externalId: option.value, name: option.label })))
+      const byKey = new Map(unchosen.map(gap => [gap.key, gap]))
+      for (const item of plan.mappings) {
+        const gap = byKey.get(item.localId)
+        if (gap) work.choose(gap, { externalId: item.externalId, label: options.find(option => option.value === item.externalId)?.label ?? item.externalId, snapshotId: all.snapshotId })
+      }
+      setMatched(plan.mappings.length
+        ? { text: `${count(plan.mappings.length)} değer aynı adlı ${store?.name} değeriyle seçildi; kontrol edip Kaydet ve Yeniden Kontrol Et'e basın.`, tone: 'info' }
+        : { text: `Aynı adlı ${store?.name} değeri bulunamadı; değerleri listeden seçin.`, tone: 'info' })
+    } catch {
+      setMatched({ text: `${store?.name} değer listesi henüz alınmamış. Biraz sonra yeniden deneyin ya da Eşleştirmeler sayfasından bu özelliğin değerlerini eşitleyin.`, tone: 'error' })
+    } finally { setMatching(false) }
+  }
+  const quick = canSave && <button type="button" className="pg-button pg-quick" title={`Aynı adlı panel ve ${store?.name} değerlerini seçer; kaydetmeden önce satırlarda görürsünüz.`}
+    disabled={busy || held || matching || !unchosen.length} onClick={() => void matchSameNames()}><UiIcon name="equal" size={14} />{matching ? 'Eşleştiriliyor…' : 'Birebir Eşle'}</button>
   return <div className="pg-group" role="group" aria-label={`${store?.name} ${categoryNames.join(', ')} ${name}`}>
     {values.map((gap, index) => <ValueRow key={gap.key} gap={gap} first={index === 0} store={store} list={choices} listState={isError && !list.isFetching ? 'missing' : 'loading'}
-      choice={keptFor(work.choices, gap)} saved={keptFor(work.saved, gap) === true} refusal={keptFor(work.refusals, gap)} canSave={canSave} busy={busy} onOpen={open} onChoose={work.choose} />)}
+      choice={keptFor(work.choices, gap)} saved={keptFor(work.saved, gap) === true} refusal={keptFor(work.refusals, gap)} canSave={canSave} busy={busy || held} onOpen={open} onChoose={work.choose}
+      quick={index === 0 ? quick : undefined} note={index > 0 ? undefined : held ? heldNote : matched ?? undefined} />)}
   </div>
 }
 
@@ -91,15 +122,20 @@ type ValueRowProps = {
   busy: boolean
   onOpen: () => void
   onChoose: GapWork['choose']
+  // The group's "Birebir Eşle" and what it did, on its first row.
+  quick?: ReactNode
+  note?: { text: string; tone: 'info' | 'error' }
 }
 
 // A big selection has hundreds of rows: a choice draws its own row again, not the others.
 const ValueRow = memo(function ValueRow(props: ValueRowProps) {
-  const { gap, first, store, refusal } = props
+  const { gap, first, store, refusal, quick, note } = props
   return <div className={`pg-row pg-value${first ? '' : ' is-next'}`}>
     {first && <FieldName name={gap.name} field={gap.fieldName} store={store} categories={gap.categoryNames} />}
     <span className="pg-local">{gap.valueLabel || 'Seçili değer'}</span>
     <ValueCell {...props} />
+    {quick}
+    {note && <p className={`pg-note is-${note.tone}`} role="status">{note.text}</p>}
     {refusal && <GapNote tone="error">{refusal}</GapNote>}
   </div>
 })

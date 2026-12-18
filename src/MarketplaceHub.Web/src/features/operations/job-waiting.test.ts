@@ -5,8 +5,8 @@ const attempt = (patch: Partial<{ completedAt: string | null; succeeded: boolean
 
 describe('waiting checks', () => {
   it('shows a batch still running as a check, not a failure', () => {
-    expect(jobAttemptResultLabel(attempt({ errorCode: 'PRODUCT_BATCH_PENDING', outcome: 'WAITING' }))).toBe('Kontrol Edildi · İşleniyor')
-    expect(jobAttemptResultLabel(attempt({ errorCode: 'PRODUCT_APPROVAL_PENDING', outcome: 'WAITING' }))).toBe('Kontrol Edildi · Onay Bekleniyor')
+    expect(jobAttemptResultLabel(attempt({ errorCode: 'PRODUCT_BATCH_PENDING', outcome: 'WAITING' }))).toBe('Kontrol Edildi, İşleniyor')
+    expect(jobAttemptResultLabel(attempt({ errorCode: 'PRODUCT_APPROVAL_PENDING', outcome: 'WAITING' }))).toBe('Kontrol Edildi, Onay Bekleniyor')
   })
 
   it('keeps real failures, successes and runs as they are', () => {

@@ -62,6 +62,8 @@ const userActionCopy: Record<UserAction, { label: string; hint: string; icon: Se
   enable: { label: 'Etkinleştir', hint: 'Bu çalışma alanına yeniden girebilir.', icon: 'reset', confirm: 'Etkinleştir' }
 }
 
+const managedDesc = (user: ManagedUser) => [user.email, userRoleLabel(user.role)].filter(Boolean).join(', ')
+
 function userStatusTag(user: ManagedUser) {
   if (!user.active) return <span className="ss-tag"><SettingsGlyph state="none" />Pasif</span>
   if (user.lockedOut) return <span className="ss-tag"><SettingsGlyph state="bad" />Kilitli</span>
@@ -197,8 +199,8 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
         : query.isError || !list ? <div className="ss-body"><div className="ss-callout is-danger" role="alert"><SettingsIcon name="alert" /><span>Kullanıcılar alınamadı.</span></div></div>
           : <div className="ss-body is-flush">
             <div className="ss-sess-sub">Etkin <span className="ss-count">{activeCount}</span>
-              {list.items.length > activeCount ? <> · Pasif <span className="ss-count">{list.items.length - activeCount}</span></> : null}
-              {list.invitations.length ? <> · Davet Bekliyor <span className="ss-count">{list.invitations.length}</span></> : null}
+              {list.items.length > activeCount ? <>, Pasif <span className="ss-count">{list.items.length - activeCount}</span></> : null}
+              {list.invitations.length ? <>, Davet Bekliyor <span className="ss-count">{list.invitations.length}</span></> : null}
             </div>
             <table className="ss-users">
               <thead><tr><th scope="col">Ad Soyad ve E-posta</th><th scope="col">Rol</th><th scope="col">2FA</th><th scope="col">Son Giriş</th><th scope="col">Durum</th><th scope="col" aria-label="İşlemler" /></tr></thead>
@@ -215,7 +217,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
                 <td className="ss-users-name"><span><b title={invitation.displayName}>{invitation.displayName}</b></span><small title={invitation.email}>{invitation.email}</small></td>
                 <td data-label="Rol">{userRoleLabel(invitation.role)}</td>
                 <td data-label="2FA">—</td>
-                <td data-label="Son Giriş" className="is-num" title={`Davet: ${formatSettingsDate(invitation.invitedAt)} · Son geçerlilik: ${formatSettingsDate(invitation.expiresAt)}`}>Hiç Girmedi</td>
+                <td data-label="Son Giriş" className="is-num" title={`Davet: ${formatSettingsDate(invitation.invitedAt)}, Son geçerlilik: ${formatSettingsDate(invitation.expiresAt)}`}>Hiç Girmedi</td>
                 <td data-label="Durum">{invitation.expired
                   ? <span className="ss-tag" title="Kabul süresi doldu; yeniden ekleyerek daveti yenileyebilirsiniz."><SettingsGlyph state="none" />Süresi Doldu</span>
                   : <span className="ss-tag" title={`Davet ${formatSettingsDate(invitation.expiresAt)} tarihine kadar geçerli; kişi kendi hesabıyla girip kabul edince katılır.`}><SettingsGlyph state="pending" />Bekliyor</span>}</td>
@@ -272,7 +274,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
       </form>
     </Modal>
 
-    {dialog?.kind === 'manage' && managed && <RrModal title={managed.displayName} desc={`${managed.email ?? ''} · ${userRoleLabel(managed.role)}`} size="md" locked={busy} container={document.querySelector('main')} layerClass="ss-page" onClose={close}
+    {dialog?.kind === 'manage' && managed && <RrModal title={managed.displayName} desc={managedDesc(managed)} size="md" locked={busy} container={document.querySelector('main')} layerClass="ss-page" onClose={close}
       foot={
         step ? <>
           <span className="rr-note" />
