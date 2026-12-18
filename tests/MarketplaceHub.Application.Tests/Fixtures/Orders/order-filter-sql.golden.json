@@ -556,7 +556,7 @@
     "Sql": [
       "SELECT o.\"Id\", o.\"BuyerType\", o.\"ConnectionId\", o.\"CreatedAt\", o.\"CreatedByJobId\", o.\"Currency\", o.\"CustomerSearchName\", o.\"CustomerSearchStamp\", o.\"CustomerSnapshotJson\", o.\"DerivedStatus\", o.\"DiscountAmount\", o.\"ExternalOrderId\", o.\"GrossAmount\", o.\"InvoiceAddressSnapshotJson\", o.\"LabelPrintedAt\", o.\"LastRemoteModifiedAt\", o.\"NetAmount\", o.\"OrderNumber\", o.\"OrderedAt\", o.\"ShipmentAddressSnapshotJson\", o.\"ShipmentDueAt\", o.\"StoreFrontCode\", o.\"TenantId\", o.\"UpdatedAt\", o.\"Version\"",
       "FROM sales.orders AS o",
-      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"BuyerType\" IN ('Corporate', 'CorporateTaxIdMissing')"
+      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"BuyerType\" IN ('Corporate', 'CorporateTaxIdMissing', 'CorporateTaxIdUnclear')"
     ]
   },
   {
@@ -565,6 +565,14 @@
       "SELECT o.\"Id\", o.\"BuyerType\", o.\"ConnectionId\", o.\"CreatedAt\", o.\"CreatedByJobId\", o.\"Currency\", o.\"CustomerSearchName\", o.\"CustomerSearchStamp\", o.\"CustomerSnapshotJson\", o.\"DerivedStatus\", o.\"DiscountAmount\", o.\"ExternalOrderId\", o.\"GrossAmount\", o.\"InvoiceAddressSnapshotJson\", o.\"LabelPrintedAt\", o.\"LastRemoteModifiedAt\", o.\"NetAmount\", o.\"OrderNumber\", o.\"OrderedAt\", o.\"ShipmentAddressSnapshotJson\", o.\"ShipmentDueAt\", o.\"StoreFrontCode\", o.\"TenantId\", o.\"UpdatedAt\", o.\"Version\"",
       "FROM sales.orders AS o",
       "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"BuyerType\" = 'CorporateTaxIdMissing'"
+    ]
+  },
+  {
+    "Name": "invoice-type KURUMSAL_VERGI_NO_BELIRSIZ",
+    "Sql": [
+      "SELECT o.\"Id\", o.\"BuyerType\", o.\"ConnectionId\", o.\"CreatedAt\", o.\"CreatedByJobId\", o.\"Currency\", o.\"CustomerSearchName\", o.\"CustomerSearchStamp\", o.\"CustomerSnapshotJson\", o.\"DerivedStatus\", o.\"DiscountAmount\", o.\"ExternalOrderId\", o.\"GrossAmount\", o.\"InvoiceAddressSnapshotJson\", o.\"LabelPrintedAt\", o.\"LastRemoteModifiedAt\", o.\"NetAmount\", o.\"OrderNumber\", o.\"OrderedAt\", o.\"ShipmentAddressSnapshotJson\", o.\"ShipmentDueAt\", o.\"StoreFrontCode\", o.\"TenantId\", o.\"UpdatedAt\", o.\"Version\"",
+      "FROM sales.orders AS o",
+      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"BuyerType\" = 'CorporateTaxIdUnclear'"
     ]
   },
   {
@@ -1863,7 +1871,7 @@
       "    WHERE i0.\"TenantId\" = o.\"TenantId\" AND i0.\"OrderId\" = o.\"Id\" AND i0.\"OriginalInvoiceId\" IS NULL AND EXISTS (",
       "        SELECT 1",
       "        FROM integration.platform_connections AS p7",
-      "        WHERE p7.\"TenantId\" = o.\"TenantId\" AND p7.\"Id\" = i0.\"ProviderConnectionId\" AND p7.\"Status\" IN ('ACTIVE', 'VERIFIED'))))))) AND o.\"BuyerType\" IN ('Corporate', 'CorporateTaxIdMissing') AND o.\"Id\" IN (",
+      "        WHERE p7.\"TenantId\" = o.\"TenantId\" AND p7.\"Id\" = i0.\"ProviderConnectionId\" AND p7.\"Status\" IN ('ACTIVE', 'VERIFIED'))))))) AND o.\"BuyerType\" IN ('Corporate', 'CorporateTaxIdMissing', 'CorporateTaxIdUnclear') AND o.\"Id\" IN (",
       "    SELECT s17.\"Value\"",
       "    FROM (",
       "        SELECT b.\"Id\" AS \"Value\"",

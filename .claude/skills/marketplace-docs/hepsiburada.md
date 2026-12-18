@@ -256,10 +256,15 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   `taxOffice`, and was wrongly issued an e-Arşiv to 11111111111.
 - Shapes of all 37 live Hepsiburada orders (read-only SQL, 16 Nov 2026): 34 placeholder + `taxNumber` "" + `taxOffice`
   null; 1 placeholder alone (no tax fields); 2 placeholder + valid VKN + tax office. No real personal TCKN seen.
+- Sole proprietors (18 Dec 2026): order 4404029900 came with the placeholder `turkishIdentityNumber`, an 11-digit
+  `taxNumber` that is a valid TCKN (a real-person taxpayer's tax number) and a `taxOffice`; Hepsiburada's seller panel
+  showed it as "Kurumsal Müşteri" with "<number>/<office>" under Fatura Bilgileri. Live shapes then (read-only SQL, 81
+  orders): 78 individual, 2 placeholder + VKN + office, 1 placeholder + 11-digit TCKN + office.
 - Rule (`TrendyolEFaturamCanonicalPayload.HepsiburadaBuyerEvidence`): beside the identity field, placeholder with no tax
-  number and no tax office = individual; valid VKN + tax office = corporate (lookup decides e-Fatura/e-Arşiv, recipient =
-  VKN); anything else (VKN without office, office alone, invalid or 11-digit tax number, real TCKN + tax number) =
-  unclear, the invoice stops with EFATURAM_RECIPIENT_KIND_UNKNOWN for the owner.
+  number and no tax office = individual; valid VKN or valid 11-digit TCKN + tax office = corporate (lookup decides
+  e-Fatura/e-Arşiv, recipient = that number); anything else (a number without office, office alone, a number whose check
+  digits fail, real TCKN + tax number) = unclear, labelled "Kurumsal (Vergi No Belirsiz)" (never "Vergi No Yok"), and the
+  invoice stops with EFATURAM_RECIPIENT_KIND_UNKNOWN for the owner.
 - Guard on every marketplace (16 Nov 2026, `TrendyolEFaturamCanonicalPayload.SendsPlaceholderToCorporateTaxNumber`):
   an invoice whose recipient would be 11111111111 while the order's snapshots hold a company's valid VKN stops with
   EFATURAM_RECIPIENT_PLACEHOLDER_FOR_CORPORATE (`InvoiceIssuePolicy`).
