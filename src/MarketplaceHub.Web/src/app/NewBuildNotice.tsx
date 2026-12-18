@@ -2,6 +2,7 @@ import { useContext, useEffect, useLayoutEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ToastViewportContext } from '../shared/components/toast-stack-context'
 import { UiIcon } from '../shared/components/UiIcon'
+import { useMediaQuery } from '../shared/hooks/useMediaQuery'
 import { ownBuildEntry, watchForNewBuild } from '../shared/new-build'
 import { knownReleaseNoteIds, readNewReleaseNotes } from '../shared/release-notes'
 import { useRootMark } from '../shared/root-mark'
@@ -14,8 +15,8 @@ import './new-build-notice.css'
 // leave the card without its list. It is not drawn while a window or the phone's menu is open (new-build-notice.css), and the bell
 // does not keep it.
 
-/** The lines the card shows before "+N Değişiklik Daha". */
-export const releaseNoteLinesShown = 4
+/** The lines the card shows before "+N Değişiklik Daha": four, two on a phone so the card stays compact (18 Dec 2026). */
+export const releaseNoteLinesShown = { wide: 4, phone: 2 }
 
 const reloadPage = () => window.location.reload()
 
@@ -55,6 +56,7 @@ export function NewBuildNotice({ own = ownBuildEntry, reload = reloadPage, known
   const [open, setOpen] = useState(false)
   const [asking, setAsking] = useState(false)
   const [card, setCard] = useState<HTMLElement | null>(null)
+  const shownLines = useMediaQuery('(max-width: 760px)') ? releaseNoteLinesShown.phone : releaseNoteLinesShown.wide
   useEffect(() => own ? watchForNewBuild(own, setWaiting) : undefined, [own])
   useEffect(() => {
     if (!waiting) return
@@ -73,8 +75,8 @@ export function NewBuildNotice({ own = ownBuildEntry, reload = reloadPage, known
   useCardSpace(shown && viewport ? card : null)
   if (!viewport || !shown) return null
   const lines = notes.lines
-  const hidden = lines.length - releaseNoteLinesShown
-  const visible = open || hidden <= 0 ? lines : lines.slice(0, releaseNoteLinesShown)
+  const hidden = lines.length - shownLines
+  const visible = open || hidden <= 0 ? lines : lines.slice(0, shownLines)
   return <>
     {createPortal(<section ref={setCard} className={`rv-build-card${lines.length ? ' has-notes' : ''}`} role="status" aria-label="Yeni Sürüm Hazır">
       <div className="rv-build-head">

@@ -133,6 +133,22 @@ describe('the new version notice', () => {
     expect(notice()!.getAttribute('role')).toBe('status')
   })
 
+  it('on a phone shows two lines before +N Değişiklik Daha', async () => {
+    const wide = window.matchMedia
+    window.matchMedia = (query: string) => ({ ...wide(query), matches: query === '(max-width: 760px)' || wide(query).matches })
+    try {
+      notes = [note('2026-12-19-c', 'Satır 1', 'Satır 2', 'Satır 3'), note('2026-12-18-b', 'Satır 4')]
+      await draw()
+      running = 'NEW22222'
+      await pass()
+      expect(noteLines()).toEqual(['Satır 1', 'Satır 2'])
+      await click(button('+2 Değişiklik Daha')!)
+      expect(noteLines()).toEqual(['Satır 1', 'Satır 2', 'Satır 3', 'Satır 4'])
+    } finally {
+      window.matchMedia = wide
+    }
+  })
+
   it('without readable notes (a failed fetch, a broken list, nothing new) shows the card without the list, never an error', async () => {
     notesFail = true
     await draw()
