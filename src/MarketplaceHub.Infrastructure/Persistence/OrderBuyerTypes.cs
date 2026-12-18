@@ -86,6 +86,7 @@ internal static class OrderBuyerTypes
         {
             OrderBuyerTypeView.Corporate => "Kurumsal olarak kayıtlı",
             OrderBuyerTypeView.CorporateTaxIdMissing => "Kurumsal olarak kayıtlı, vergi numarası yok — fatura kesilirken sorulacak",
+            OrderBuyerTypeView.CorporateTaxIdUnclear => "Kurumsal olarak kayıtlı, vergi bilgileri belirsiz — fatura kesilirken sorulacak",
             _ => "Bireysel olarak kayıtlı"
         });
     }

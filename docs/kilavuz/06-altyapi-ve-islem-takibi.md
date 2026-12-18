@@ -145,9 +145,37 @@ Trendyol kargo bilgisi 30 dk, Trendyol açık sipariş durumu taraması 20 dk, d
 **Şeritler ve öncelik** (`WorkerLanes.cs` › `WorkerLanes`; `JobPriorityPolicy.cs` › `JobPriorityPolicy`). Aşağıdaki şerit tablosu `flexible`
 modelinindir (önceki 11 şerit, geri dönüş modeli); çalışan model 28 Kas 2026'dan beri `dispatcher`'dır, şeritleri 6.10'da. Öncelik küçük olan önce — kullanıcı eylemi
 −3, toplu kullanıcı işi −2, ilk veri çekimi −1, anlık 0, yazmalar 1, etkileşimli 2, varsayılan 3, mutabakat 4, katalog 5,
-kurtarma 6. Stok düşüşünün gönderim hazırlığı ve gönderimi 0'dır: mağazanın bekleyen fiyat işlerinin (1) önüne geçer. Aynı değerler kuyrukta 1
-ile bekliyorsa yeni iş eklenmez, bekleyen iş 0'a yükseltilir; çalışan, bitmiş ve elle başlatılan (−3) işe dokunulmaz
-(`StockDecreaseFirst.cs` › `RaiseSameValuesAsync`). Pazaryerine Yazma şeridi önce 0 ve üstünü, sonra −3'leri alır (`DispatcherLanes.cs` › `LeaseFilters`).
+kurtarma 6. Fiyat-stok gönderimleri 0–2 arasındadır, ürün içeriği (oluşturma, güncelleme) 3, satışa açma-kapama 4; ayrıntısı aşağıda.
+
+**Fiyat-stok gönderim sırası** (4. bölümdeki "Stok düşüşü öne geçer"; `JobPriorityPolicy.cs` › `ForStockSend`). Bir değişikliğin gönderim
+hazırlığı (`STOCK_PROJECTION_DISPATCH`) ve onun kuyruğa koyduğu gönderim (`PRICE_INVENTORY_SYNC`) aynı önceliği taşır: satışın düşüşü 0,
+diğer düşüşler 1, fiyat değişikliği ve stok artışı 2 (Tam Stok Uzlaştırma ve 15 dakikalık kontrol taraması da 2). Üçü de Pazaryerine Yazma
+şeridindedir; aynı öncelikte eski iş önce gider. Fiyat değişikliği ve artış (2) bu şeritte otomatik iade işlemleriyle aynı
+önceliktedir ve onlarla yaşa göre sıralanır (yuva yarışı; kilit beklemesi değil, ayrı kilit grupları). Ürün içeriği (`PRODUCT_CREATE`,
+`PRODUCT_UPDATE`) 3 ile kendi mağazasının fiyat-stok gönderimlerinin arkasındadır: mağazanın kuyrukta aday bir fiyat-stok gönderimi
+yoksa kiralama onu 2 sayar, böylece A mağazasının fiyat yığını B mağazasının ürün güncellemesini bekletmez
+(`JobPriorityPolicy.cs` › `ProductContentJobTypes`; mağazanın çalışan bir fiyat gönderimi arkasındakileri adaylardan gizler, ürün o sırada boş bir yuvayı alır, bu
+mağazanın fiyatlarını geciktirmez). Şerit onu türünden alır, 3 sıcak tavanın üstünde olsa da Pazaryerine Yazma şeridinde kalır ve
+yazma olduğu için kota bekletmesine ve açılış yayılmasına girmez (geri dönüş modeli `flexible`de sıcak şerit yerine arka plan şeridine
+düşer). Geç gelen bir pazaryeri cevabının düzeltmesi (IND-001) stoğu düşürüyorsa, eski gönderim
+kuyruğa girdikten sonra bir sipariş o varyanttan adet aldıysa 0, almadıysa 1 olur; düşürmüyorsa 2 (`StockDecreaseFirst.cs` › `SoldSinceAsync`).
+
+- **Yükseltme**: düşüşün değerleri kuyrukta daha geride bekleyen bir işteyse yeni iş eklenmez, o iş düşüşün önceliğine alınır
+  (`StockDecreaseFirst.cs` › `RaiseSameValuesAsync`). Sahibin başlattığı −3 gönderim (**Gönder**, satışa açarken borçlu fiyat ve stok) de
+  henüz başlamamışsa (Bekliyor, Yeniden Denenecek) ve o varyantın stoğunu gerçekten taşıyorsa yükseltilir: yalnız fiyatı seçilmiş
+  **Platformlarda Güncelle** ya da stoğu pazaryerinin onayladığı değer olduğu için dışarıda bırakılmış bir satır yükseltilmez. Seçim
+  veritabanında yapılır, bir düşüş en çok 50 sahip gönderimini yükseltir; yükü bozuk (geçerli JSON olmayan) bir gönderim atlanır, düşüşü
+  durdurmaz. Yükseltilen işin yalnız önceliği ve satır sürümü değişir: kimliği, yükü ve
+  "kullanıcı" tetiği aynı kalır, satışa açma aynı işi beklemeye devam eder. Çalışan ve bitmiş işe dokunulmaz.
+- **Devretme**: düşüşün gönderimi sırası geldiğinde değerler değişmiş bulursa (arada fiyat düzenlendi) gönderilmez; yerine geçen değişikliğin
+  gönderim hazırlığı ya da gönderimi düşüşün önceliğine alınır. Sahibin bu gönderimden sonra kuyruğa koyduğu ve aynı varyantın stoğunu
+  taşıyan −3 gönderimi de aynı kuralla alınır (`StockDecreaseFirst.cs` › `RaiseReplacementsAsync`).
+- **Yaşlanma**: 15 dakikadan uzun bekleyen fiyat değişikliği ya da artış (gönderim hazırlığı ve gönderimi, ölçü işin çalışabilir olduğu
+  an) kiralanırken diğer düşüşlerle (1) aynı sırada sayılır; sürekli gelen düşüşler onu sonsuza kadar bekletemez. Bu bilerek böyledir:
+  15 dakikadan uzun bekleyen fiyat gönderimi, yeni gelen elle azaltmanın önüne geçer; satış düşüşü her zaman en öndedir. Kayıtlı öncelik değişmez, yalnız kiralama sırası (`JobPriorityPolicy.cs` › `LeaseRank`; `JobLeaseService.cs` › `TryLeaseAsync`).
+- **Şerit sırası**: Pazaryerine Yazma şeridi önce 0 ve üstünü, sonra −3'leri alır (`DispatcherLanes.cs` › `LeaseFilters`). Toplu fiyat
+  yayını ürün başına bir −3 gönderim açar, bir seferde yüzlercesini; −3 önce alınsaydı hiçbir stok düşüşü o yığının önüne geçemezdi. Bu
+  yüzden "küçük önce" kuralının bu şeritteki tek istisnası −3'tür; düşüş taşıyan bir −3 gönderim yukarıdaki yükseltmeyle öne alınır.
 
 | Şerit | Yuva | Ne alır |
 |---|---|---|

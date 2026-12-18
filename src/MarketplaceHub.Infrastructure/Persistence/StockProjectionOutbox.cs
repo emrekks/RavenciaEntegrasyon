@@ -68,7 +68,8 @@ internal static class StockProjectionOutbox
     // of its connection, in the poll's own save, under the same rules as a change: the offer ACTIVE, the connection ACTIVE or
     // VERIFIED, its automatic price/stock writes open (decision A). The dispatch itself checks the switches and the order
     // freshness gate again (decision C) and builds from the marks as they are then, so a value taken meanwhile goes nowhere.
-    // lowered: the variants of variantIds whose stock is now less than the late answer carried (a decrease; null: none).
+    // lowered: the variants of variantIds whose stock is now less than the late answer carried (a decrease; null: none). Such a
+    // correction takes the place of what lowered the stock: a sale's when an order took units after the stale send was queued.
     public static async Task EnqueueSupersededAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid polledJobId, IReadOnlyCollection<Guid> variantIds, DateTimeOffset now, CancellationToken cancellationToken,
         IReadOnlyCollection<Guid>? lowered = null)
     {
@@ -86,9 +87,11 @@ internal static class StockProjectionOutbox
         var active = await db.ChannelOffers.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId) && x.Status == "ACTIVE")
             .Select(x => x.VariantId).Distinct().ToListAsync(cancellationToken);
+        var decreases = active.Where(variantId => lowered?.Contains(variantId) == true).ToArray();
+        var sold = await StockDecreaseFirst.SoldSinceAsync(db, tenantId, polledJobId, decreases, cancellationToken);
         var targets = active.Order()
             .Select(variantId => new StockProjectionTarget(connectionId, variantId, StockProjectionOutboxPolicy.SupersededSourceEvent(polledJobId), StockProjectionOutboxPolicy.SupersededDedupKey(connectionId, variantId, polledJobId),
-                LowersStock: lowered?.Contains(variantId) == true))
+                !decreases.Contains(variantId) ? StockSendTier.PriceOrIncrease : sold.Contains(variantId) ? StockSendTier.Sale : StockSendTier.Decrease))
             .ToList();
         await AddDispatchesAsync(db, tenantId, targets, now, cancellationToken);
     }
@@ -118,7 +121,7 @@ internal static class StockProjectionOutbox
             var payload = JsonSerializer.Serialize(new { variantId = target.VariantId, sourceEventId = target.SourceEventId });
             Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, target.ConnectionId, MarketplaceJobTypes.StockProjectionDispatch, payload, target.DedupKey, CorrelationId(target.VariantId), now)
             {
-                Priority = JobPriorityPolicy.ForStockSend(target.LowersStock),
+                Priority = JobPriorityPolicy.ForStockSend(target.Tier),
                 MaxAttempts = 10,
                 CreatedAt = now
             });

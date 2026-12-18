@@ -83,18 +83,21 @@ Bir sipariş durumu sekmede, satırdaki halkada, dışa aktarmada ve Shopify dur
 
 **Filtreler** (`OrdersPage.tsx`): Kargo; Fatura durumu (Fatura Bekliyor, Fatura İletiliyor, Fatura İletilemedi,
 İnceleme Gerekli, Faturası Mevcut, Fatura Oluşturulamadı ya da Alıcı Reddetti, Fatura Sonucu Belirsiz, Fatura İptal); Fatura Türü (Bireysel,
-Kurumsal, Kurumsal · Vergi No Yok); Bölge (Türkiye, Mikro İhracat, Belirsiz); Kısmi İptali Olanlar; Etiketi Yazdırılanlar /
+Kurumsal, Kurumsal (Vergi No Yok), Kurumsal (Vergi No Belirsiz)); Bölge (Türkiye, Mikro İhracat, Belirsiz); Kısmi İptali Olanlar; Etiketi Yazdırılanlar /
 Yazdırılmayanlar. Arama: sipariş numarası, ürün adı, stok kodu, barkod. **Rakamlardan oluşan arama müşteri kaydında
 aranmaz** (kimlik ve telefon numarası güvenliği; `OrderQueryService.OrderList.cs` › `SearchesCustomerSnapshot`).
 
-**Alıcı tipi** ("Bireysel", "Kurumsal", "Kurumsal · Vergi No Yok"): faturanın kendi kuralıyla hesaplanır ve siparişe
+**Alıcı tipi** ("Bireysel", "Kurumsal", "Kurumsal (Vergi No Yok)", "Kurumsal (Vergi No Belirsiz)"): faturanın kendi kuralıyla hesaplanır ve siparişe
 kaydedilir; filtre ve etiket aynı değeri okur (`OrderBuyerTypes.cs` › `OrderBuyerTypes`). Pazaryerinin açıkça bildirdiği tür önce gelir
-(Trendyol `commercial`; N11/Pazarama `invoiceType`; PttAVM `FaturaTip`). Vergi numarası olmayan ya da sağlama hanesi
-tutmayan kurumsal alıcı "Kurumsal · Vergi No Yok" olur.
+(Trendyol `commercial`; N11/Pazarama `invoiceType`; PttAVM `FaturaTip`). Vergi numarası olmayan kurumsal alıcı
+"Kurumsal (Vergi No Yok)" olur; vergi numarası gelmiş ama kullanılamayan (sağlama hanesi tutmayan ya da Hepsiburada'nın
+belirsiz vergi bilgisi) alıcı "Kurumsal (Vergi No Belirsiz)" olur (18 Ara 2026): gelen numara hiçbir zaman "yok" diye gösterilmez.
 
 **Hepsiburada** alıcı türü bildirmez; `11111111111` kimliği tek başına "bireysel" demek değildir (16 Kas 2026). Fatura
 nesnesine göre: yer tutucu `11111111111` + vergi numarası ve vergi dairesi yok → bireysel; yer tutucu kimlik + geçerli 10 haneli VKN + vergi
-dairesi → kurumsal; başka her bileşim (dairesiz VKN, yalnız daire, geçersiz ya da 11 haneli
+dairesi → kurumsal; yer tutucu kimlik + geçerli 11 haneli numara (şahıs şirketinin vergi numarası olarak TCKN'si) + vergi
+dairesi → kurumsal (18 Ara 2026, sipariş 4404029900: Hepsiburada panelinde "Kurumsal Müşteri"), fatura o numaraya kesilir
+ve e-Fatura/e-Arşiv mükellef sorgusuyla seçilir; başka her bileşim (dairesiz numara, yalnız daire, sağlama hanesi tutmayan
 numara, gerçek TCKN + vergi numarası) → belirsiz, fatura `EFATURAM_RECIPIENT_KIND_UNKNOWN` ile durur ve sahip karar verir
 (`TrendyolEFaturamCanonicalPayload.cs` › `HepsiburadaBuyerEvidence`). Her pazaryerinde ek koruma: siparişte geçerli şirket
 VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIENT_PLACEHOLDER_FOR_CORPORATE`;
@@ -473,10 +476,25 @@ Hareketleri (3.14).
 - **Güvenlik Stoğu** teklif başına tutulur; bağlantının varsayılan değeri yeni tekliflere kopyalanır. Ürün düzenleyicide ve
   Toplu Değer Ata'da değişir, sınır 0–100.000.
 - Trendyol: barkod başına en çok 20.000; aynı istek 15 dk içinde tekrarlanamaz (`TrendyolStockRules.cs` › `TrendyolStockRules`).
-- **Stok düşüşü öne geçer** (sahip, 16 Ara 2026): satılabilir stoğu azaltan her hareket (satış, elle azaltma, düşük sayım, dosyadan ya da
-  pazaryerinden gelen düşük stok) her mağazada bekleyen fiyat ve stok gönderimlerinin önünde gider; stok artışı ve fiyat değişikliği sırasını
-  bekler. Giden değerler değişmez (`JobPriorityPolicy.cs` › `ForStockSend`; `StockMovementWriter.cs` › `StockMovementWriter`). Güvenlik
-  Stoğu'nu yükseltmek stok hareketi değildir, sırasını bekler.
+- **Stok düşüşü öne geçer** (sahip, 16 Ara 2026; satış ayrımı 17 Ara 2026): her mağazanın otomatik fiyat ve stok gönderimleri üç sırayla
+  gider; giden değerler değişmez, yalnız sıra değişir (`JobPriorityPolicy.cs` › `ForStockSend`):
+  1. **Satışın düşüşü**: bir siparişin satılabilir stoğu azaltması (`OrderIngestionService.OrderLineAllocation.cs` › `ProjectOrderReservations`).
+  2. **Diğer düşüşler**: elle azaltma, düşük sayım, ürün dosyasından ya da pazaryerinden gelen düşük stok. 300 varyantlık bir stok dosyası
+     da satışın önüne geçmez.
+  3. **Fiyat değişikliği ve stok artışı** (iptal, iade, yüksek sayım), Tam Stok Uzlaştırma ve 15 dakikalık kontrol taraması. 15 dakikadan
+     uzun bekleyen bir fiyat gönderimi diğer düşüşlerle aynı sıraya geçer, düşüşler onu sonsuza kadar bekletemez
+     (`JobPriorityPolicy.cs` › `LeaseRank`). Bu bilerek böyledir: 15 dakikadan uzun bekleyen fiyat gönderimi, yeni gelen elle azaltmanın
+     önüne geçer; satış düşüşü her zaman en öndedir.
+
+  Ürün içeriği gönderimleri (yayın, ürün güncellemesi) kendi mağazasının bu üç sıradaki gönderimlerinin arkasında gider; fiyatlar ürün
+  yazımlarına sıra kaptırmaz. Başka bir mağazanın fiyat yığını ise bir mağazanın ürün güncellemesini bekletmez
+  (`JobPriorityPolicy.cs` › `ProductContentJobTypes`).
+
+  Bir kayıtta aynı varyantın hareketleri birlikte sayılır: geri verilen bir adetle satılan bir adet stoğu düşürmez
+  (`PriceStockSendPolicies.cs` › `FanOut`). Güvenlik Stoğu'nu yükseltmek stok hareketi değildir, sırasını bekler. Düşüşün değerleri kuyrukta daha geride, henüz
+  başlamamış bir işte bekliyorsa yeni iş eklenmez, o iş düşüşün sırasına alınır; sahibin **Gönder** ile ya da satışa açarken başlattığı
+  gönderim de, o varyantın stoğunu taşıyorsa; yalnız fiyatı seçilmiş bir gönderim sırasında kalır
+  (`StockDecreaseFirst.cs` › `RaiseSameValuesAsync`). Ayrıntı ve şerit sırası 6. bölümde.
 
 **Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026): bir bağlantıda üç şart birlikte gerekir — Dış Yazma Ana Anahtarı,
 Fiyat Gönderimleri, Stok Gönderimleri (`AutomaticPriceStockWrites.cs` › `AutomaticPriceStockWrites.OpenConnectionIdsAsync`). Kapalı bağlantıda stok dağıtım işi kuyruğa

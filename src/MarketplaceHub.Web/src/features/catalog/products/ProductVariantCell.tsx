@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from
 import { HELD_ATTR, TIP_CLOSE_EVENT } from '../../../shared/touch-tips'
 import { compareOptionValues, type Variant } from '../shared'
 import { productVariantDisplayGroups } from './variant-display-groups'
-import { closeVariantTip, openVariantTipAnchor, pinVariantTip, variantCellActivate, variantTipBlur, variantTipEnter, variantTipFocus, variantTipLeave } from './variant-tip'
+import { closeVariantTip, openVariantTipAnchor, variantCellActivate } from './variant-tip'
 
 const none: ReadonlySet<string> = new Set()
 const isPress = (event: KeyboardEvent) => event.key === 'Enter' || event.key === ' '
@@ -48,27 +48,24 @@ export function ProductVariantCell({ title, variants, modelCode }: { title: stri
     if (!host) return
     const clear = () => setCounted(none)
     host.addEventListener(TIP_CLOSE_EVENT, clear)
-    // A row that leaves the list takes its open table along: a pinned one would keep every other row's shut.
+    // A row that leaves the list takes its open table along.
     return () => { host.removeEventListener(TIP_CLOSE_EVENT, clear); if (openVariantTipAnchor() === host) closeVariantTip() }
   }, [])
   const mark = (ids: readonly string[]) => {
     setCounted(current => new Set(ids.some(id => current.has(id)) ? [...current].filter(id => !ids.includes(id)) : [...current, ...ids]))
-    if (anchor.current) pinVariantTip(anchor.current)
   }
 
   const markRow = (ids: readonly string[], all: boolean) => {
     if (!ids.length) return
     setCounted(current => new Set(all ? [...current].filter(id => !ids.includes(id)) : [...current, ...ids]))
-    if (anchor.current) pinVariantTip(anchor.current)
   }
 
-  return <span ref={anchor} className={groups.length ? 'rr-vhover' : 'rr-vhover rr-vhover-none'} onFocus={event => variantTipFocus(event.currentTarget)}
-    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) variantTipBlur(event.currentTarget) }}>
-    <span className="rr-varcell" role="button" tabIndex={0} aria-expanded="false" aria-label={`${title}: varyantları aç`} onMouseEnter={variantTipEnter} onMouseLeave={variantTipLeave}
+  return <span ref={anchor} className={groups.length ? 'rr-vhover' : 'rr-vhover rr-vhover-none'}>
+    <span className="rr-varcell" role="button" tabIndex={0} aria-expanded="false" aria-label={`${title}: varyantları aç`}
       onPointerDown={event => { event.currentTarget.dataset.wasOpen = document.activeElement === event.currentTarget ? '1' : '' }}
       onClick={event => variantCellActivate(event.currentTarget)}
       onKeyDown={event => { if (isPress(event)) { event.preventDefault(); variantCellActivate(event.currentTarget) } }}><b>{groups.length} seçenek</b><small>{variants.length} varyant</small></span>
-    {groups.length > 0 && <span className="rr-tip rr-vtip" role="group" aria-label={`${title}: varyant stokları`} {...{ [HELD_ATTR]: counted.size ? '' : undefined }} onMouseEnter={variantTipEnter} onMouseLeave={variantTipLeave}>
+    {groups.length > 0 && <span className="rr-tip rr-vtip" role="group" aria-label={`${title}: varyant stokları`} {...{ [HELD_ATTR]: counted.size ? '' : undefined }}>
       {modelCode !== '—' && <span className="rr-vt-model">Model Kodu: <b>{modelCode}</b></span>}
       <table className="rr-vtab">
         <thead><tr><th scope="col" />{sizes.map(size => <th scope="col" key={size}>{size}</th>)}<th scope="col" className="rr-vt-sum"><span>Toplam</span></th></tr></thead>

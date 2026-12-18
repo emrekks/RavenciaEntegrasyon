@@ -95,7 +95,7 @@ internal static class CancelledOrderNotice
             var keys = run.RestoredStockMovementKeys.ToArray();
             var restored = lineIds.Length == 0 ? 0m : await db.StockLedgerEntries.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && keys.Contains(x.IdempotencyKey) && x.MovementType == "ORDER_RECEIVED"
-                    && x.SourceType == "ORDER_LINE" && x.QuantityDelta > 0 && lineIds.Contains(x.SourceId))
+                    && x.SourceType == OrderInventoryStockPolicy.OrderLineSourceType && x.QuantityDelta > 0 && lineIds.Contains(x.SourceId))
                 .SumAsync(x => x.QuantityDelta, cancellationToken);
             if (transaction is not null) await transaction.ReleaseSavepointAsync(RestoredReadSavepoint, cancellationToken);
             return restored;
@@ -157,7 +157,7 @@ internal static class CancelledOrderNotice
                 .Select(x => x.VariantId).ToListAsync(cancellationToken)).ToHashSet();
             var sourceIds = lines.Select(x => x.Id.ToString("D")).ToArray();
             var ledger = sourceIds.Length == 0 ? [] : await db.StockLedgerEntries.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.SourceType == "ORDER_LINE" && sourceIds.Contains(x.SourceId)
+                .Where(x => x.TenantId == tenantId && x.SourceType == OrderInventoryStockPolicy.OrderLineSourceType && sourceIds.Contains(x.SourceId)
                     && (x.MovementType == "ORDER_RECEIVED" || x.MovementType == OrderInventoryStockPolicy.ShortfallMovementType))
                 .Select(x => new { x.SourceId, x.MovementType, x.QuantityDelta, x.IdempotencyKey })
                 .ToListAsync(cancellationToken);

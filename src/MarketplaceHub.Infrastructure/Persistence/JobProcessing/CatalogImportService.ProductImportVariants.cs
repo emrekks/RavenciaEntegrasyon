@@ -533,7 +533,7 @@ internal sealed partial class CatalogImportService
     {
         var readAt = MarketplaceStockReadAt(now);
         var orderReserved = await db.StockReservations.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.InventoryItemId == inventory.Id && x.SourceType == "ORDER_LINE" && x.Status == ReservationStatus.Active)
+            .Where(x => x.TenantId == tenantId && x.InventoryItemId == inventory.Id && x.SourceType == OrderInventoryStockPolicy.OrderLineSourceType && x.Status == ReservationStatus.Active)
             .SumAsync(x => (decimal?)x.Quantity, cancellationToken) ?? 0m;
         var afterRead = await db.StockLedgerEntries.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.InventoryItemId == inventory.Id && x.RecordedAt > readAt

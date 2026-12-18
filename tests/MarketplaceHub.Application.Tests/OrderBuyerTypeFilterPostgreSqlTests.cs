@@ -29,6 +29,10 @@ public sealed class OrderBuyerTypeFilterPostgreSqlTests(PostgreSqlTenantIsolatio
             // Hepsiburada: 11111111111 for an individual even with a company name; a tax number otherwise.
             ("HEPSIBURADA", "{}", """{"companyName":"Test User","identityNo":"11111111111","taxNumber":""}""", OrderBuyerTypeView.Individual),
             ("HEPSIBURADA", "{}", """{"companyName":"Firma Ltd","taxNumber":"1234567890","taxOffice":"Şişli"}""", OrderBuyerTypeView.Corporate),
+            // A sole proprietor (18 Dec 2026): the placeholder, a valid 11-digit tax number and a tax office.
+            ("HEPSIBURADA", "{}", """{"name":"Ahmet Esnaf","turkishIdentityNumber":"11111111111","taxNumber":"10000000146","taxOffice":"Kadıköy"}""", OrderBuyerTypeView.Corporate),
+            // A tax number was sent but cannot be used: unclear, not missing.
+            ("TRENDYOL", """{"commercial":true}""", """{"company":"Firma A.Ş.","taxNumber":"1234567891"}""", OrderBuyerTypeView.CorporateTaxIdUnclear),
             // n11, Pazarama, PTT AVM: the marketplace's invoice type.
             ("N11", """{"billingAddress":{"invoiceType":2,"taxId":"1234567890","taxHouse":"Beşiktaş"}}""", "{}", OrderBuyerTypeView.Corporate),
             ("PAZARAMA", "{}", """{"invoiceType":"1","companyName":"X"}""", OrderBuyerTypeView.Individual),
@@ -85,13 +89,16 @@ public sealed class OrderBuyerTypeFilterPostgreSqlTests(PostgreSqlTenantIsolatio
             var individual = await sales.OrdersAsync(tenant.Id, 100, 1, null, new OrderListQuery(InvoiceType: "BIREYSEL"), CancellationToken.None);
             var corporate = await sales.OrdersAsync(tenant.Id, 100, 1, null, new OrderListQuery(InvoiceType: "KURUMSAL"), CancellationToken.None);
             var taxIdMissing = await sales.OrdersAsync(tenant.Id, 100, 1, null, new OrderListQuery(InvoiceType: "KURUMSAL_VERGI_NO_YOK"), CancellationToken.None);
+            var taxIdUnclear = await sales.OrdersAsync(tenant.Id, 100, 1, null, new OrderListQuery(InvoiceType: "KURUMSAL_VERGI_NO_BELIRSIZ"), CancellationToken.None);
 
             Assert.Equal(all.Items.Where(row => row.BuyerType!.Kind == OrderBuyerTypeView.Individual).Select(row => row.Id).Order(), individual.Items.Select(row => row.Id).Order());
             Assert.Equal(all.Items.Where(row => row.BuyerType!.Kind != OrderBuyerTypeView.Individual).Select(row => row.Id).Order(), corporate.Items.Select(row => row.Id).Order());
             Assert.Equal(all.Items.Where(row => row.BuyerType!.Kind == OrderBuyerTypeView.CorporateTaxIdMissing).Select(row => row.Id).Order(), taxIdMissing.Items.Select(row => row.Id).Order());
+            Assert.Equal(all.Items.Where(row => row.BuyerType!.Kind == OrderBuyerTypeView.CorporateTaxIdUnclear).Select(row => row.Id).Order(), taxIdUnclear.Items.Select(row => row.Id).Order());
             Assert.Equal(4, individual.TotalCount);
-            Assert.Equal(6, corporate.TotalCount);
+            Assert.Equal(8, corporate.TotalCount);
             Assert.Equal(3, taxIdMissing.TotalCount);
+            Assert.Equal(1, taxIdUnclear.TotalCount);
             Assert.All(individual.Items, row => Assert.Equal("BIREYSEL", row.OrderType));
             Assert.All(corporate.Items, row => Assert.Equal("KURUMSAL", row.OrderType));
 
@@ -179,6 +186,91 @@ public sealed class OrderBuyerTypeFilterPostgreSqlTests(PostgreSqlTenantIsolatio
                 var after = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.Id, x => new { x.BuyerType, x.Version });
                 Assert.Equal(cases.Select(item => item.Expected), orders.Select(order => after[order.Id].BuyerType));
                 Assert.All(orders, order => Assert.Equal(versions[order.Id], after[order.Id].Version));
+            }
+        }
+        finally
+        {
+            await using var db = fixture.CreateContext();
+            await db.IntegrationOutboxEvents.Where(row => row.TenantId == tenant.Id).ExecuteDeleteAsync();
+            await db.Orders.Where(row => row.TenantId == tenant.Id).ExecuteDeleteAsync();
+            await db.PlatformConnections.Where(row => row.TenantId == tenant.Id).ExecuteDeleteAsync();
+            await db.Tenants.Where(row => row.Id == tenant.Id).ExecuteDeleteAsync();
+        }
+    }
+
+    // 18 Dec 2026: the migration RecomputeTaxIdMissingBuyerType clears only the orders stored CorporateTaxIdMissing (the
+    // only kind the new rule can change) and the backfill stores the new answer: the Hepsiburada sole proprietor becomes
+    // Corporate, a number with failing check digits CorporateTaxIdUnclear, a corporate buyer with no number stays
+    // CorporateTaxIdMissing; another kind and every order's version stay as they were.
+    [PostgreSqlFact]
+    public async Task TheTaxIdMissingRelabelClearsOnlyThatKindAndTheBackfillStoresTheNewRule()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"tm-{Guid.NewGuid():N}"[..16], DisplayName = "tm", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var hepsiburada = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "HEPSIBURADA", Environment = "STAGE", DisplayName = "hb", ExternalStoreId = $"s-{Guid.NewGuid():N}"[..12], Status = "ACTIVE", ApiVersion = "V1" };
+        var trendyol = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "STAGE", DisplayName = "ty", ExternalStoreId = $"s-{Guid.NewGuid():N}"[..12], Status = "ACTIVE", ApiVersion = "V1" };
+        var cases = new (PlatformConnection Connection, string Customer, string Address, string Stored, string? Cleared, string Expected)[]
+        {
+            (hepsiburada, """{"customerId":"c1","name":"Hesap Sahibi"}""", """{"name":"Ahmet Esnaf","turkishIdentityNumber":"11111111111","taxNumber":"10000000146","taxOffice":"Kadıköy"}""",
+                OrderBuyerTypeView.CorporateTaxIdMissing, null, OrderBuyerTypeView.Corporate),
+            (trendyol, """{"commercial":true}""", """{"company":"Firma A.Ş.","taxNumber":"1234567891"}""", OrderBuyerTypeView.CorporateTaxIdMissing, null, OrderBuyerTypeView.CorporateTaxIdUnclear),
+            (trendyol, """{"commercial":true}""", """{"company":"Firma A.Ş.","taxNumber":""}""", OrderBuyerTypeView.CorporateTaxIdMissing, null, OrderBuyerTypeView.CorporateTaxIdMissing),
+            // Stored Individual on purpose (not what the rule gives): the migration must leave it alone.
+            (trendyol, """{"commercial":true}""", """{"company":"Firma A.Ş.","taxNumber":"1234567890","taxOffice":"Kadıköy"}""", OrderBuyerTypeView.Individual, OrderBuyerTypeView.Individual, OrderBuyerTypeView.Individual),
+        };
+        var orders = cases.Select((item, index) => new Order
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            ConnectionId = item.Connection.Id,
+            ExternalOrderId = $"tm-{index}",
+            OrderNumber = $"TM{index}",
+            Currency = "TRY",
+            OrderedAt = now.AddMinutes(-index),
+            LastRemoteModifiedAt = now,
+            CustomerSnapshotJson = item.Customer,
+            ShipmentAddressSnapshotJson = "{}",
+            InvoiceAddressSnapshotJson = item.Address,
+            DerivedStatus = "NEW",
+            CreatedAt = now,
+            UpdatedAt = now,
+            Version = 1
+        }.Derived()).ToList();
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                db.Tenants.Add(tenant);
+                db.PlatformConnections.AddRange(hepsiburada, trendyol);
+                db.Orders.AddRange(orders);
+                await db.SaveChangesAsync();
+                // As live held them before the fix.
+                for (var index = 0; index < orders.Count; index++)
+                {
+                    var (id, stored) = (orders[index].Id, cases[index].Stored);
+                    await db.Orders.Where(x => x.Id == id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.BuyerType, stored));
+                }
+            }
+            await using (var db = fixture.CreateContext())
+            {
+                var versions = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.Id, x => x.Version);
+                // The migration's statement, kept to this test's tenant so parallel tests are not touched.
+                Assert.Equal(3, await db.Database.ExecuteSqlRawAsync(
+                    MarketplaceHub.Infrastructure.Persistence.Migrations.RecomputeTaxIdMissingBuyerType.Clear + " AND o.\"TenantId\" = {0}", tenant.Id));
+                var cleared = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.Id, x => x.BuyerType);
+                Assert.Equal(cases.Select(item => item.Cleared), orders.Select(order => cleared[order.Id]));
+
+                Assert.True(await OrderBuyerTypes.BackfillAsync(db, CancellationToken.None) >= 3);
+                var after = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.Id, x => new { x.BuyerType, x.Version });
+                Assert.Equal(cases.Select(item => item.Expected), orders.Select(order => after[order.Id].BuyerType));
+                Assert.All(orders, order => Assert.Equal(versions[order.Id], after[order.Id].Version));
+
+                // Down: the kinds the new rule can have written (Corporate, CorporateTaxIdUnclear) are cleared for the old
+                // code's backfill; a missing tax number and the Individual order stay.
+                Assert.Equal(2, await db.Database.ExecuteSqlRawAsync(
+                    MarketplaceHub.Infrastructure.Persistence.Migrations.RecomputeTaxIdMissingBuyerType.ClearForOldRule + " AND o.\"TenantId\" = {0}", tenant.Id));
+                var down = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.Id, x => x.BuyerType);
+                Assert.Equal([null, null, OrderBuyerTypeView.CorporateTaxIdMissing, OrderBuyerTypeView.Individual], orders.Select(order => down[order.Id]));
             }
         }
         finally
