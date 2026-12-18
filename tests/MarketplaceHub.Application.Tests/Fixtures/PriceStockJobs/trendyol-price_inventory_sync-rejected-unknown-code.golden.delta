@@ -1,0 +1,219 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-price_inventory_sync-repeat-request.golden.json
+=6  Runs[run-0].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
+~        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
+~        "RetryAfter": "00:00:15",
+~        "RemoteRequestId": "batch-golden-1",
+=8  Runs[run-0]
++    },
+@ 3-20 "0"→"1"  Runs[run-1]
+=7
+~        "RetryAfter": "00:00:20",
+=7
+~        "products.GetOperation key=price-inventory:job:poll \"batch-golden-1\""
+=2
++    {
++      "Run": "run-2",
++      "JobType": "PRICE_INVENTORY_SYNC",
+@ 24-34 "Retry"→"ManualReview"  Runs[run-2].Result
+=2
+~        "ErrorCode": "PRICE_INVENTORY_PARTIAL_FAILURE",
+~        "ErrorSummary": "<message:PRICE_INVENTORY_PARTIAL_FAILURE>",
+~        "RetryAfter": null,
+=6
++      "Calls": [
++        "products.GetOperation key=price-inventory:job:poll \"batch-golden-1\""
++      ]
+=11  Tables[ChannelOffer].Rows[0].LastPriceHash
+~          "LastPriceHash": "<hash>",
+~          "LastSentAt": "T+00:01:00",
+~          "LastSentCode": "869200000001",
+~          "LastSentListPrice": 150.0000,
+~          "LastSentQuantity": 5.0000,
+~          "LastSentSalePrice": 120.0000,
+~          "LastStockProjectionVersion": 1,
+=10  Tables[ChannelOffer].Rows[0].Version
+~          "Version": 2
+=49  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": null,
++          "CompletedAt": "T+00:00:04",
++          "ConnectionId": null,
++          "CreatedAt": "T+00:00:02",
++          "EffectType": "PRICE_INVENTORY_SYNC",
++          "ExpectedValue": null,
++          "Id": "id1",
++          "IdempotencyKey": "price-inventory:job",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:00:04",
++          "TargetId": null,
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
+=26  Tables[IntegrationJob].Rows[0].PayloadJson.Phase
+~            "Phase": "POLL",
+=59  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
+~            "ExternalOperationId": "batch-golden-1",
+~            "SubmittedAt": "2030-01-01T09:01:00+00:00",
+=26  Tables[IntegrationJob].Rows[0]
++        },
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:01:17",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection",
++          "CorrelationId": "listing-lookup:connection",
++          "CreatedAt": "T+00:01:17",
++          "EffectIdempotencyKey": "listing-lookup:connection:push:variant-PS-2:87661",
++          "HeartbeatAt": null,
++          "Id": "id2",
++          "JobDedupKey": "listing-lookup:connection:push:variant-PS-2:87661",
++          "JobType": "LISTING_LOOKUP",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 6,
++          "OperationType": "verify",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "ConnectionId": "connection",
++            "VariantIds": [
++              "variant-PS-2"
++            ],
++            "Source": "PUSH",
++            "ObserveOnly": false,
++            "RunJobId": null,
++            "NotFoundVariantIds": null,
++            "Found": 0,
++            "NotFound": 0,
++            "Unknown": 0,
++            "RunSummary": null
++          },
++          "PayloadVersion": 1,
++          "Priority": 6,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "products",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Pending",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 1,
++          "WaitingChecks": 0
+=67  Tables[MarketplaceVariantLink].Rows[1].HealthChangedAt
+~          "HealthChangedAt": "T+00:01:16",
+~          "HealthReason": "Ürün bulunamadı",
+~          "HealthStatus": "SUSPECT",
+=16  Tables[OperationalIssue].Table
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "TRENDYOL_BARCODE_NOT_FOUND",
++          "ConnectionId": null,
++          "DedupeKey": "price-inventory:connection:869200000002:TRENDYOL_BARCODE_NOT_FOUND",
++          "FirstSeenAt": "T+00:01:15",
++          "Id": "id3",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:01:15",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "<message:TRENDYOL_BARCODE_NOT_FOUND#1>",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=25  Tables[PriceStockSendLog].Table
++      "Table": "PriceStockSendLog",
++      "Rows": [
++        {
++          "Barcode": "869200000001",
++          "CompletedAt": "T+00:01:14",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:05",
++          "Currency": "TRY",
++          "ErrorCode": null,
++          "ErrorMessage": null,
++          "ExternalRequestId": "batch-golden-1",
++          "Id": "id4",
++          "JobId": "job",
++          "NewListPrice": 150.0000,
++          "NewQuantity": 5.0000,
++          "NewSalePrice": 120.0000,
++          "OfferId": "offer-PS-1",
++          "PlatformCode": "TRENDYOL",
++          "PreviousListPrice": null,
++          "PreviousQuantity": null,
++          "PreviousSalePrice": null,
++          "Result": "APPLIED",
++          "StockCode": "PS-1",
++          "TenantId": "tenant",
++          "Trigger": "PANEL_SEND",
++          "VariantId": "variant-PS-1"
++        },
+@ 467-491 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+=6
+~          "ErrorCode": "TRENDYOL_BARCODE_NOT_FOUND",
+~          "ErrorMessage": "<message:TRENDYOL_BARCODE_NOT_FOUND#2>",
+=1
+~          "Id": "id5",
+=4
+~          "OfferId": "offer-PS-2",
+=4
+~          "Result": "REJECTED",
+~          "StockCode": "PS-2",
+=2
+~          "VariantId": "variant-PS-2"
+~        }
++      ]
++    },
++    {
+=12  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id6",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id6",
+=72  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id7",
+~          "LastAttemptAt": "T+00:01:11",
+~          "LastChangedCount": 1,
+=2  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "PRICE_INVENTORY_PARTIAL_FAILURE",
+~          "LastErrorAt": "T+00:01:18",
+~          "LastFailedCount": 1,
+=3  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 1,
+=3  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:40",
+=5  Tables[SyncCursor].Rows[0].Version
+~          "Version": 7
+=14

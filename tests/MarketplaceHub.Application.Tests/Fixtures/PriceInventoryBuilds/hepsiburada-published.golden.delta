@@ -1,0 +1,548 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Steps": [
++    {
++      "Build": "manual-bulk",
++      "Succeeded": false,
++      "Error": {
++        "Code": "HEPSIBURADA_LISTING_LINK_REQUIRED",
++        "Message": "'HP-B' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir.",
++        "Status": 409
++      },
++      "Payload": null,
++      "Lines": null,
++      "MissingInventorySkus": null,
++      "DraftInvalidOffers": null,
++      "PttAvmPartial": null,
++      "PttAvmMixedPrices": null,
++      "InvalidOffers": [],
++      "ListingPendingSkus": [],
++      "FirstPricesHeld": [],
++      "Statements": [
++        "SELECT integration.platform_connections",
++        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_listing_states catalog.channel_listing_profiles catalog.channel_listing_variants catalog.marketplace_variant_links inventory.inventory_items",
++        "SELECT catalog.channel_listing_profiles catalog.channel_listing_variants",
++        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_variant_links inventory.inventory_items",
++        "SELECT catalog.products"
++      ],
++      "ClockReads": 0
++    },
+@ 3-28 "manual-bulk"→"resend-fulfilled"  Steps[1]
+=4
+~        "Code": "NO_EXTERNAL_CHANGES",
+~        "Message": "Pazaryerine gönderilecek yeni fiyat veya stok değişikliği yok.",
+=20
++    {
++      "Build": "resend-fulfilled-price",
++      "Succeeded": true,
++      "Error": null,
++      "Payload": "{\"merchantId\":\"store-golden\",\"items\":[{\"hepsiburadaSku\":\"HBV00000HPEGOLD\",\"merchantSku\":\"HP-E\",\"price\":120.00},{\"hepsiburadaSku\":\"HBV00000HPFGOLD\",\"merchantSku\":\"HP-F\",\"price\":120.00}]}",
++      "Lines": [
++        {
++          "VariantId": "variant-HP-E",
++          "OfferId": "offer-HP-E",
++          "Barcode": "8690000000250",
++          "Quantity": 5,
++          "ListPrice": 150.00,
++          "SalePrice": 120.00,
++          "Currency": "TRY",
++          "ProjectionVersion": 2,
++          "PriceVersion": 1,
++          "PriceHash": "4B5E1BC1D699ACCC48D3DA7DF48BFA7E440B9D2C1BC98F8DBEDBB51B63B7E220",
++          "MerchantSku": "HP-E",
++          "HepsiburadaSku": "HBV00000HPEGOLD",
++          "ExternalVariantId": null,
++          "QuantityOmitted": true,
++          "PriceOmitted": false,
++          "SafetyStock": 0.0000,
++          "PriceHeld": false,
++          "StockHeld": false
++        },
+@ 61-80 "E"→"F"  Steps[2].Lines[1]
+=3
+~          "Barcode": "8690000000260",
+=6
+~          "PriceHash": "4B5E1BC1D699ACCC48D3DA7DF48BFA7E440B9D2C1BC98F8DBEDBB51B63B7E220",
+=2
+~          "ExternalVariantId": null,
+=5
+~        }
++      ],
++      "MissingInventorySkus": [],
++      "DraftInvalidOffers": [],
++      "PttAvmPartial": null,
++      "PttAvmMixedPrices": null,
++      "InvalidOffers": [],
++      "ListingPendingSkus": [],
++      "FirstPricesHeld": [],
+@ 46-52  Steps[2].Statements
+=7
++      "ClockReads": 0
++    },
+@ 55-117 "resend-fulfilled-price"→"automatic"  Steps[3]
+=4
+~      "Payload": "{\"merchantId\":\"store-golden\",\"items\":[{\"hepsiburadaSku\":\"HBV00000HPAGOLD\",\"merchantSku\":\"HP-A\",\"price\":120.00,\"availableStock\":5},{\"hepsiburadaSku\":\"HBV00000HPEGOLD\",\"merchantSku\":\"HP-E\",\"price\":120.00}]}",
+=2
+~          "VariantId": "variant-HP-A",
+~          "OfferId": "offer-HP-A",
+~          "Barcode": "8690000000210",
+=7
+~          "MerchantSku": "HP-A",
+~          "HepsiburadaSku": "HBV00000HPAGOLD",
+=1
+~          "QuantityOmitted": false,
+=6
+~          "VariantId": "variant-HP-E",
+~          "OfferId": "offer-HP-E",
+~          "Barcode": "8690000000250",
+=7
+~          "MerchantSku": "HP-E",
+~          "HepsiburadaSku": "HBV00000HPEGOLD",
+=9
+~      "DraftInvalidOffers": [
++        {
++          "VariantId": "variant-HP-B",
++          "Sku": "HP-B",
++          "Code": "HEPSIBURADA_LISTING_LINK_REQUIRED",
++          "Message": "'HP-B' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir."
++        },
++        {
++          "VariantId": "variant-HP-C",
++          "Sku": "HP-C",
++          "Code": "HEPSIBURADA_LISTING_LINK_REQUIRED",
++          "Message": "'HP-C' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir."
++        }
++      ],
+=2
+~      "InvalidOffers": [
++        {
++          "VariantId": "variant-HP-B",
++          "Sku": "HP-B",
++          "Code": "HEPSIBURADA_LISTING_LINK_REQUIRED",
++          "Message": "'HP-B' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir."
++        },
++        {
++          "VariantId": "variant-HP-C",
++          "Sku": "HP-C",
++          "Code": "HEPSIBURADA_LISTING_LINK_REQUIRED",
++          "Message": "'HP-C' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir."
++        }
++      ],
+=7
+~        "SELECT catalog.products",
++        "UPDATE inventory.channel_offers"
+=3
+@ 118-207 "automatic"→"automatic-again"  Steps[4]
+=85
+~        "SELECT catalog.products"
+-        "UPDATE inventory.channel_offers"
+=2
+~    }
++  ],
++  "Tables": [
++    {
++      "Table": "ChannelListingProfile",
++      "Rows": [
++        {
++          "ActualStatus": "LIVE",
++          "CargoProfile": null,
++          "ConnectionId": "connection",
++          "DeliveryTimeDays": null,
++          "DescriptionOverride": null,
++          "DesiredStatus": "LIVE",
++          "Enabled": true,
++          "ExternalBrandId": null,
++          "ExternalCategoryId": null,
++          "Id": "profile-H1",
++          "LastRejectionCode": null,
++          "Origin": null,
++          "PackageContent": null,
++          "ProductId": "card-H1",
++          "Source": null,
++          "TenantId": "tenant",
++          "TitleOverride": null,
++          "VatOverride": null,
++          "Version": 1,
++          "Warranty": null
++        }
++      ]
++    },
++    {
++      "Table": "ChannelListingVariant",
++      "Rows": [
++        {
++          "ActualStatus": "LIVE",
++          "DesiredStatus": "LIVE",
++          "ExternalBarcode": "8690000000210",
++          "ExternalSku": "HP-A",
++          "Id": "listing-HP-A",
++          "ProfileId": "profile-H1",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-HP-A"
++        },
++        {
++          "ActualStatus": "LIVE",
++          "DesiredStatus": "LIVE",
++          "ExternalBarcode": "8690000000220",
++          "ExternalSku": "HP-B",
++          "Id": "listing-HP-B",
++          "ProfileId": "profile-H1",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-HP-B"
++        },
++        {
++          "ActualStatus": "LIVE",
++          "DesiredStatus": "LIVE",
++          "ExternalBarcode": "8690000000230",
++          "ExternalSku": "HP-C-OTHER",
++          "Id": "listing-HP-C",
++          "ProfileId": "profile-H1",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-HP-C"
++        }
++      ]
++    },
++    {
++      "Table": "ChannelOffer",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "Currency": "TRY",
++          "FollowsPanelPrice": null,
++          "Id": "offer-HP-A",
++          "LastPriceHash": "<hash>",
++          "LastSentAt": "T-01:00:00",
++          "LastSentCode": "8690000000210",
++          "LastSentListPrice": null,
++          "LastSentQuantity": 5.0000,
++          "LastSentSalePrice": 120.0000,
++          "LastStockProjectionVersion": 1,
++          "ListPrice": 150.0000,
++          "PriceVersion": 1,
++          "RoundingMode": "HALF_EVEN",
++          "SafetyStock": 0.0000,
++          "SalePrice": 120.0000,
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "VariantId": "variant-HP-A",
++          "VatInclusion": "INCLUDED",
++          "VatRate": 20.0000,
++          "Version": 1
++        },
+@ 367-390  Tables[ChannelOffer].Rows[1]
+=4
+~          "Id": "offer-HP-B",
+=2
+~          "LastSentCode": "8690000000220",
+=11
+~          "VariantId": "variant-HP-B",
+=4
+@ 391-414 "B"→"C"  Tables[ChannelOffer].Rows[2]
+=7
+~          "LastSentCode": "8690000000230",
+=16
+@ 391-414 "B"→"D"  Tables[ChannelOffer].Rows[3]
+=7
+~          "LastSentCode": "8690000000240",
+=16
+@ 391-414 "B"→"E"  Tables[ChannelOffer].Rows[4]
+=7
+~          "LastSentCode": "8690000000250",
+=3
+~          "LastStockProjectionVersion": 2,
+=12
+@ 391-414 "B"→"F"  Tables[ChannelOffer].Rows[5]
+=7
+~          "LastSentCode": "8690000000260",
+=3
+~          "LastStockProjectionVersion": 2,
+=10
+~          "Version": 2
+~        }
++      ]
++    },
++    {
++      "Table": "InventoryItem",
++      "Rows": [
++        {
++          "Available": 5.0000,
++          "Id": "inventory-HP-A",
++          "LocationCode": "MAIN",
++          "ObservedRemoteAt": null,
++          "ObservedRemoteQuantity": null,
++          "OnHand": 5.0000,
++          "ProjectionVersion": 2,
++          "ReconciledAt": null,
++          "Reserved": 0.0000,
++          "TenantId": "tenant",
++          "VariantId": "variant-HP-A",
++          "Version": 1
++        },
+@ 516-529  Tables[InventoryItem].Rows[1]
+=2
+~          "Id": "inventory-HP-B",
+=8
+~          "VariantId": "variant-HP-B",
+=2
+@ 530-543 "B"→"C"  Tables[InventoryItem].Rows[2]
+=14
+@ 530-543 "B"→"D"  Tables[InventoryItem].Rows[3]
+=14
+@ 558-571 "D"→"E"  Tables[InventoryItem].Rows[4]
+=14
+@ 572-585 "E"→"F"  Tables[InventoryItem].Rows[5]
+=13
+~        }
++      ]
++    },
++    {
++      "Table": "MarketplaceListingState",
++      "Rows": [
++        {
++          "ActualStatus": "LIVE",
++          "ConnectionId": "connection",
++          "DesiredStatus": "LIVE",
++          "Id": "listing-state-HP-A",
++          "LastRejectionCode": null,
++          "PayloadHash": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-HP-A",
++          "Version": 1
++        },
+@ 605-615 "A"→"B"  Tables[MarketplaceListingState].Rows[1]
+=1
+~          "ActualStatus": "LIVE",
+=9
+@ 616-626 "B"→"C"  Tables[MarketplaceListingState].Rows[2]
+=10
+~        }
++      ]
++    },
++    {
++      "Table": "MarketplaceVariantLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "ExternalBarcode": "8690000000210",
++          "ExternalId": "HBV00000HPAGOLD",
++          "ExternalSku": "HP-A",
++          "FulfilledByMarketplace": null,
++          "HealthChangedAt": null,
++          "HealthReason": null,
++          "HealthStatus": null,
++          "Id": "link-HP-A",
++          "LastLookupAt": null,
++          "LastLookupOutcome": null,
++          "LastSeenAt": null,
++          "PanelSaleRequest": null,
++          "PanelSaleRequestedAt": null,
++          "SaleState": null,
++          "SaleStateReadAt": null,
++          "SaleStateReason": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-HP-A",
++          "Version": 1
++        },
+@ 643-664 "8690000000210"→"8690000000230"  Tables[MarketplaceVariantLink].Rows[1]
+=3
+~          "ExternalId": "HBV00000HPCGOLD",
+~          "ExternalSku": null,
+=4
+~          "Id": "link-HP-C",
+=9
+~          "VariantId": "variant-HP-C",
+=2
+@ 665-686 "8690000000230"→"8690000000240"  Tables[MarketplaceVariantLink].Rows[2]
+=3
+~          "ExternalId": "HP-D",
+~          "ExternalSku": "HP-D",
+=4
+~          "Id": "link-HP-D",
+=9
+~          "VariantId": "variant-HP-D",
+=2
+@ 687-708 "8690000000240"→"8690000000250"  Tables[MarketplaceVariantLink].Rows[3]
+=3
+~          "ExternalId": "HBV00000HPEGOLD",
+~          "ExternalSku": "HP-E",
+~          "FulfilledByMarketplace": true,
+=3
+~          "Id": "link-HP-E",
+=9
+~          "VariantId": "variant-HP-E",
+=2
+@ 709-730 "8690000000250"→"8690000000260"  Tables[MarketplaceVariantLink].Rows[4]
+=3
+~          "ExternalId": "HBV00000HPFGOLD",
+~          "ExternalSku": "HP-F",
+=4
+~          "Id": "link-HP-F",
+=9
+~          "VariantId": "variant-HP-F",
+=1
+~        }
++      ]
++    },
++    {
++      "Table": "PlatformConnection",
++      "Rows": [
++        {
++          "ApiVersion": "V1",
++          "DisabledAt": null,
++          "DisplayName": "HEPSIBURADA",
++          "Environment": "PRODUCTION",
++          "ExternalStoreId": "store-golden",
++          "Id": "connection",
++          "LastErrorClass": null,
++          "LastErrorCode": null,
++          "LastSuccessAt": null,
++          "LastTestedAt": null,
++          "PlatformCode": "HEPSIBURADA",
++          "PublicId": "connection-public",
++          "SettingsJson": {
++            "ExternalWritesEnabled": true
++          },
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "Product",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "BrandId": null,
++          "CategoryId": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "DeliveryDays": 1,
++          "Description": "golden",
++          "DescriptionOverride": null,
++          "FamilyId": "id1",
++          "Id": "card-H1",
++          "SourcePolicyVersion": 1,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "Title": "Kart H1",
++          "TitleOverride": null,
++          "TrendyolWebColorValueId": null,
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": null,
++          "VatRate": null,
++          "Version": 1,
++          "WarrantyMonths": 0
++        }
++      ]
++    },
+@ 780-808 "Product"→"ProductModel"  Tables[ProductModel]
+=4
+~          "AttributesSavedAt": null,
+=3
+-          "DefaultListPrice": null,
+-          "DefaultSalePrice": null,
+=2
+~          "Desi": null,
+~          "FieldsSavedAt": null,
+~          "Id": "id1",
+~          "ModelCode": "CB-MODEL",
+~          "ModelCodeKey": "CB-MODEL",
+=2
+~          "TitleColor": null,
+-          "TrendyolWebColorValueId": null,
+=8
++    {
++      "Table": "ProductVariant",
++      "Rows": [
++        {
++          "Barcode": "8690000000210",
++          "BarcodeNormalized": "8690000000210",
++          "CostPrice": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "Height": null,
++          "Id": "variant-HP-A",
++          "Length": null,
++          "ModelCode": "CB-MODEL",
++          "OptionSignature": "Renk=Siyah|Beden=A",
++          "ProductId": "card-H1",
++          "Sku": "HP-A",
++          "SkuNormalized": "HP-A",
++          "SortOrder": 1,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1,
++          "Weight": null,
++          "Width": null
++        },
+@ 838-860 "8690000000210"→"8690000000220"  Tables[ProductVariant].Rows[1]
+=8
+~          "Id": "variant-HP-B",
+=2
+~          "OptionSignature": "Renk=Siyah|Beden=B",
+=1
+~          "Sku": "HP-B",
+~          "SkuNormalized": "HP-B",
+~          "SortOrder": 2,
+=7
+@ 861-883 "8690000000220"→"8690000000230"  Tables[ProductVariant].Rows[2]
+=8
+~          "Id": "variant-HP-C",
+=2
+~          "OptionSignature": "Renk=Siyah|Beden=C",
+=1
+~          "Sku": "HP-C",
+~          "SkuNormalized": "HP-C",
+~          "SortOrder": 3,
+=7
+@ 884-906 "8690000000230"→"8690000000240"  Tables[ProductVariant].Rows[3]
+=8
+~          "Id": "variant-HP-D",
+=2
+~          "OptionSignature": "Renk=Siyah|Beden=D",
+=1
+~          "Sku": "HP-D",
+~          "SkuNormalized": "HP-D",
+~          "SortOrder": 4,
+=7
+@ 907-929 "8690000000240"→"8690000000250"  Tables[ProductVariant].Rows[4]
+=8
+~          "Id": "variant-HP-E",
+=2
+~          "OptionSignature": "Renk=Siyah|Beden=E",
+=1
+~          "Sku": "HP-E",
+~          "SkuNormalized": "HP-E",
+~          "SortOrder": 5,
+=7
+@ 930-952 "8690000000250"→"8690000000260"  Tables[ProductVariant].Rows[5]
+=8
+~          "Id": "variant-HP-F",
+=2
+~          "OptionSignature": "Renk=Siyah|Beden=F",
+=1
+~          "Sku": "HP-F",
+~          "SkuNormalized": "HP-F",
+~          "SortOrder": 6,
+=6
+~        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "connections PlatformConnection created x1",
++        "inventory InventoryItem created x6",
++        "products Product created x1"
++      ]
++    }
++  ]
++}
++

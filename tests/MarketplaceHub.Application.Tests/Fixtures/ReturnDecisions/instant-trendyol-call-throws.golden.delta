@@ -1,0 +1,125 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: instant-trendyol-lines-settled.golden.json
+=7  Runs[approve].Result.Error.Code
+~          "Code": "EXTERNAL_EFFECT_VERIFYING",
+~          "Message": "Pazaryerinin yanıtı kesinleşmedi; sonuç birkaç saniye içinde pazaryerinden okunup panel güncellenecek. İşlemi yeniden göndermeyin.",
+=5  Runs[approve].Calls
+~      "Calls": [
++        "returns.Execute key=golden-throws {\"ExternalClaimId\":\"R-CLAIM\",\"ExternalLineItemIds\":[\"CI-1\",\"CI-2\"],\"Action\":\"APPROVE\",\"ReasonCode\":null,\"Explanation\":null,\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":null}"
++      ]
+=25  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": "RETURN_APPROVE",
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:01",
++          "EffectType": "TRENDYOL_INSTANT_RETURN_ACTION",
++          "ExpectedValue": null,
++          "Id": "id2",
++          "IdempotencyKey": "golden-throws",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": null,
++          "TargetId": "claim",
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
+=44  Tables[IntegrationJob].Table
++      "Table": "IntegrationJob",
++      "Rows": [
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:00:18",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection",
++          "CorrelationId": "effect-reconcile:id2",
++          "CreatedAt": "T+00:00:03",
++          "EffectIdempotencyKey": "effect-reconcile:id2",
++          "HeartbeatAt": null,
++          "Id": "id3",
++          "JobDedupKey": "effect-reconcile:id2",
++          "JobType": "EXTERNAL_EFFECT_RECONCILE",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": "returns",
++          "MaxAttempts": 6,
++          "OperationType": "execute",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "effectId": "id2"
++          },
++          "PayloadVersion": 1,
++          "Priority": -3,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "jobs",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Pending",
++          "TenantId": "tenant",
++          "TriggerType": "user",
++          "Version": 1,
++          "WaitingChecks": 0
++        }
++      ]
++    },
++    {
+=27  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id4",
+=116  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id5",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id5",
+=100  Tables[ReturnClaim].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:01",
+~          "Version": 2
+=4  Tables[ReturnDecision].Table
++      "Table": "ReturnDecision",
++      "Rows": [
++        {
++          "Action": "APPROVE",
++          "ActorUserId": "actor",
++          "ClaimId": "claim",
++          "CompletedAt": "T+00:00:02",
++          "CreatedAt": "T+00:00:01",
++          "ErrorCode": "EXTERNAL_EFFECT_VERIFYING",
++          "Explanation": null,
++          "ExternalOperationId": null,
++          "Id": "id6",
++          "IdempotencyKey": "golden-throws",
++          "ReasonCode": null,
++          "ReturnLineIds": [
++            "return-line-1",
++            "return-line-2"
++          ],
++          "Status": "MANUAL_REVIEW",
++          "StockLinesJson": null,
++          "StockSettledAt": null,
++          "StockStatus": null,
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=11  Tables[ReturnLine].Rows[0].RawStatus
+~          "RawStatus": "WaitingInAction",
+=12  Tables[ReturnLine].Rows[1].RawStatus
+~          "RawStatus": "WaitingInAction",
+=12  Tables[IntegrationOutboxEvent (counted)].Rows[4]
+~        "returns ReturnClaim created x1",
++        "returns ReturnClaim updated x1"
+=5

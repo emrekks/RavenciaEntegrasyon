@@ -1,0 +1,428 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-already-delivered.golden.json
+=3  Runs[1. first-package-waits].Step
+~      "Step": "1. first-package-waits",
+=2  Runs[1. first-package-waits].Result.ErrorCode
+~        "ErrorCode": "UNCERTAIN_DELIVERY_RESEND_SCHEDULED",
+~        "ErrorSummary": "<message:UNCERTAIN_DELIVERY_RESEND_SCHEDULED#2>",
+=10  Runs[1. first-package-waits].ClockReads
+~      "ClockReads": 2
+=2  Runs[2. first-send-is-uncertain].Step
+~      "Step": "2. first-send-is-uncertain",
+=1  Runs[2. first-send-is-uncertain].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": "UNCERTAIN_DELIVERY_RESEND_SCHEDULED",
+~        "ErrorSummary": "<message:UNCERTAIN_DELIVERY_RESEND_SCHEDULED>",
+=4  Runs[2. first-send-is-uncertain].Result.Succeeded
+~        "Succeeded": true,
+=3  Runs[2. first-send-is-uncertain].Calls
+~      "Calls": [
+~        "invoices.QueryDelivery key=delivery-precheck:invoice-m2:package-m2 op=Automatic {\"ExternalReference\":\"PKG-m2\",\"OrderNumber\":\"m2\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+~        "invoices.Deliver key=delivery:invoice-m2:package-m2 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-m2\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-m2\\\",\\\"invoiceLink\\\":\\\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000002\\\",\\\"micro\\\":false,\\\"orderNumber\\\":\\\"m2\\\"}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}"
++      ],
++      "Saves": [
++        "no-transaction: Added IntegrationOutboxEvent x1, Added InvoiceDocument x1",
++        "no-transaction: ",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Added MarketplaceDeliveryState x1",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1"
++      ],
++      "ClockReads": 8
+=2  Runs[3. both-packages].Step
+~      "Step": "3. both-packages",
+=1  Runs[3. both-packages].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[3. both-packages].Result.Succeeded
+~        "Succeeded": true,
+=3  Runs[3. both-packages].Calls
+~      "Calls": [
+~        "invoices.QueryDelivery key=delivery-precheck:invoice-m3:package-m3 op=Automatic {\"ExternalReference\":\"PKG-m3\",\"OrderNumber\":\"m3\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+~        "invoices.Deliver key=delivery:invoice-m3:package-m3 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-m3\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-m3\\\",\\\"invoiceLink\\\":\\\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000003\\\",\\\"micro\\\":false,\\\"orderNumber\\\":\\\"m3\\\"}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}",
++        "invoices.QueryDelivery key=delivery-confirm:id1 op=Manual {\"ExternalReference\":\"PKG-m3\",\"OrderNumber\":\"m3\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"DAP2030000000003\",\"InvoiceLink\":\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
++        "invoices.QueryDelivery key=delivery-precheck:invoice-m3:package-m3-2 op=Automatic {\"ExternalReference\":\"PKG-m3-2\",\"OrderNumber\":\"m3\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
++        "invoices.Deliver key=delivery:invoice-m3:package-m3-2 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-m3-2\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-m3-2\\\",\\\"invoiceLink\\\":\\\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000003\\\",\\\"micro\\\":false,\\\"orderNumber\\\":\\\"m3\\\"}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}",
++        "invoices.QueryDelivery key=delivery-confirm:id2 op=Manual {\"ExternalReference\":\"PKG-m3-2\",\"OrderNumber\":\"m3\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"DAP2030000000003\",\"InvoiceLink\":\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
++      ],
++      "Saves": [
++        "no-transaction: Added IntegrationOutboxEvent x1, Added InvoiceDocument x1",
++        "no-transaction: ",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Added MarketplaceDeliveryState x1",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1",
++        "no-transaction: Added IntegrationOutboxEvent x2, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1, Modified ShipmentPackage x1",
++        "no-transaction: ",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Added MarketplaceDeliveryState x1",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1",
++        "no-transaction: Added IntegrationOutboxEvent x2, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1, Modified ShipmentPackage x1"
++      ],
++      "ClockReads": 22
+=10  Tables[FileAsset].Rows[0].Id
+~          "Id": "asset-m1",
+=2  Tables[FileAsset].Rows[0].RelativePath
+~          "RelativePath": "golden/m1.pdf",
+=9  Tables[FileAsset].Rows[1].Id
+~          "Id": "asset-m2",
+=2  Tables[FileAsset].Rows[1].RelativePath
+~          "RelativePath": "golden/m2.pdf",
+=9  Tables[FileAsset].Rows[2].Id
+~          "Id": "asset-m3",
+=2  Tables[FileAsset].Rows[2].RelativePath
+~          "RelativePath": "golden/m3.pdf",
+=18  Tables[Invoice].Rows[0].ExternalReference
+~          "ExternalReference": "remote-m1",
+~          "Id": "invoice-m1",
+~          "IdempotencyKey": "golden:m1",
+=10  Tables[Invoice].Rows[0].OrderId
+~          "OrderId": "order-m1",
+=5  Tables[Invoice].Rows[0].Status
+~          "Status": "MarketplacePending",
+=14  Tables[Invoice].Rows[1].ExternalReference
+~          "ExternalReference": "remote-m2",
+~          "Id": "invoice-m2",
+~          "IdempotencyKey": "golden:m2",
+=5  Tables[Invoice].Rows[1].LastErrorCode
+~          "LastErrorCode": "N11_5XX",
+=4  Tables[Invoice].Rows[1].OrderId
+~          "OrderId": "order-m2",
+=5  Tables[Invoice].Rows[1].Status
+~          "Status": "MarketplacePending",
+=3  Tables[Invoice].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:09",
+~          "Version": 2
+=9  Tables[Invoice].Rows[2].ExternalReference
+~          "ExternalReference": "remote-m3",
+~          "Id": "invoice-m3",
+~          "IdempotencyKey": "golden:m3",
+=10  Tables[Invoice].Rows[2].OrderId
+~          "OrderId": "order-m3",
+=9  Tables[Invoice].Rows[2].UpdatedAt
+~          "UpdatedAt": "T+00:00:31",
+~          "Version": 5
+=10  Tables[InvoiceDocument].Rows[0].FileAssetId
+~          "FileAssetId": "asset-m1",
+~          "Id": "pdf-m1",
+~          "InvoiceId": "invoice-m1",
+~          "PermanentUrl": "https://efaturam.example.test/documents/m1/invoice",
+=7  Tables[InvoiceDocument].Rows[1].FileAssetId
+~          "FileAssetId": "asset-m2",
+~          "Id": "pdf-m2",
+~          "InvoiceId": "invoice-m2",
+~          "PermanentUrl": "https://efaturam.example.test/documents/m2/invoice",
+=7  Tables[InvoiceDocument].Rows[2].FileAssetId
+~          "FileAssetId": "asset-m3",
+~          "Id": "pdf-m3",
+~          "InvoiceId": "invoice-m3",
+~          "PermanentUrl": "https://efaturam.example.test/documents/m3/invoice",
+=2  Tables[InvoiceDocument].Rows[2]
++        },
++        {
++          "CreatedAt": "T+00:00:03",
++          "DocumentType": "MARKETPLACE_DELIVERY",
++          "ExternalDocumentId": null,
++          "FileAssetId": "asset-m2",
++          "Id": "id3",
++          "InvoiceId": "invoice-m2",
++          "PermanentUrl": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
++          "Sha256": "<sha256>",
++          "TenantId": "tenant"
++        },
+@ 271-281 "03"→"11"  Tables[InvoiceDocument].Rows[4]
+=4
+~          "FileAssetId": "asset-m3",
+~          "Id": "id4",
+~          "InvoiceId": "invoice-m3",
+=4
++        {
++          "CreatedAt": "T+00:01:00",
++          "DocumentType": "MARKETPLACE_DELIVERY",
++          "ExternalDocumentId": null,
++          "FileAssetId": "asset-m1",
++          "Id": "panel-document-m1",
++          "InvoiceId": "invoice-m1",
++          "PermanentUrl": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
++          "Sha256": "<sha256>",
++          "TenantId": "tenant"
+=41  Tables[MarketplaceDelivery].Table
+~      "Table": "MarketplaceDelivery",
+=5  Tables[MarketplaceDelivery].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:06",
+=2  Tables[MarketplaceDelivery].Rows[0].ExternalIdempotencyKey
+~          "ExternalIdempotencyKey": "delivery:invoice-m2:package-m2",
+~          "ExternalReference": null,
+~          "Id": "id5",
+~          "IdempotencyKey": "delivery-event:id6:1",
+~          "InvoiceId": "invoice-m2",
+~          "PackageId": "package-m2",
+=1  Tables[MarketplaceDelivery].Rows[0].Status
++          "Status": "STARTED",
++          "TenantId": "tenant"
++        },
+@ 346-362 "06"→"14"  Tables[MarketplaceDelivery].Rows[1]
+=7
+~          "ExternalIdempotencyKey": "delivery:invoice-m3:package-m3",
+=1
+~          "Id": "id7",
+~          "IdempotencyKey": "delivery-event:id1:1",
+~          "InvoiceId": "invoice-m3",
+~          "PackageId": "package-m3",
+=4
+@ 363-379 "14"→"24"  Tables[MarketplaceDelivery].Rows[2]
+=7
+~          "ExternalIdempotencyKey": "delivery:invoice-m3:package-m3-2",
+=1
+~          "Id": "id8",
+~          "IdempotencyKey": "delivery-event:id2:1",
+=1
+~          "PackageId": "package-m3-2",
+=4
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": "T+00:00:08",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:08",
++          "DeliveryType": "LINK",
++          "ErrorCode": "N11_5XX",
++          "ExternalIdempotencyKey": "delivery:invoice-m2:package-m2",
++          "ExternalReference": null,
++          "Id": "id9",
++          "IdempotencyKey": "delivery-event:id6:2",
++          "InvoiceId": "invoice-m2",
++          "PackageId": "package-m2",
++          "RequestHash": "<hash>",
++          "Status": "UNKNOWN",
++          "TenantId": "tenant"
++        },
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": "T+00:00:16",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:16",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-m3:package-m3",
++          "ExternalReference": "PKG-m3",
++          "Id": "id10",
++          "IdempotencyKey": "delivery-event:id1:2",
++          "InvoiceId": "invoice-m3",
++          "PackageId": "package-m3",
++          "RequestHash": "<hash>",
++          "Status": "SUBMITTED",
++          "TenantId": "tenant"
++        },
+@ 414-430 "16"→"26"  Tables[MarketplaceDelivery].Rows[5]
+=7
+~          "ExternalIdempotencyKey": "delivery:invoice-m3:package-m3-2",
+~          "ExternalReference": "PKG-m3-2",
+~          "Id": "id11",
+~          "IdempotencyKey": "delivery-event:id2:2",
+=1
+~          "PackageId": "package-m3-2",
+=4
++        {
++          "AttemptNumber": 3,
++          "CompletedAt": "T+00:00:20",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:20",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-m3:package-m3",
++          "ExternalReference": "PKG-m3",
++          "Id": "id12",
++          "IdempotencyKey": "delivery-event:id1:3",
++          "InvoiceId": "invoice-m3",
++          "PackageId": "package-m3",
++          "RequestHash": "<hash>",
+=1  Tables[MarketplaceDelivery].Rows[6].TenantId
+~          "TenantId": "tenant"
+-          "UpdatedAt": "T-01:00:00",
+-          "Version": 1
+=2  Tables[MarketplaceDelivery].Rows[7].AttemptNumber
++          "AttemptNumber": 3,
++          "CompletedAt": "T+00:00:30",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:30",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-m3:package-m3-2",
++          "ExternalReference": "PKG-m3-2",
++          "Id": "id13",
++          "IdempotencyKey": "delivery-event:id2:3",
++          "InvoiceId": "invoice-m3",
++          "PackageId": "package-m3-2",
++          "RequestHash": "<hash>",
++          "Status": "CONFIRMED",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
++      "Table": "MarketplaceDeliveryState",
++      "Rows": [
++        {
+=3  Tables[MarketplaceDeliveryState].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:00",
+=2  Tables[MarketplaceDeliveryState].Rows[0].ExternalIdempotencyKey
+~          "ExternalIdempotencyKey": "delivery:invoice-m1:package-m1",
+~          "ExternalReference": "PKG-m1",
+~          "Id": "state-m1",
+~          "InvoiceId": "invoice-m1",
+~          "InvoiceLink": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
+~          "PackageId": "package-m1",
+=1  Tables[MarketplaceDeliveryState].Rows[0].Status
+~          "Status": "UNKNOWN",
+=1  Tables[MarketplaceDeliveryState].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:00",
+=1  Tables[MarketplaceDeliveryState].Rows[0]
++        },
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:06",
++          "DeliveryType": "LINK",
++          "ErrorCode": "N11_5XX",
++          "ExternalIdempotencyKey": "delivery:invoice-m2:package-m2",
++          "ExternalReference": null,
++          "Id": "id6",
++          "InvoiceId": "invoice-m2",
++          "InvoiceLink": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
++          "PackageId": "package-m2",
++          "RequestHash": "<hash>",
++          "Status": "UNKNOWN",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:08",
++          "Version": 3
++        },
++        {
++          "AttemptNumber": 3,
++          "CompletedAt": "T+00:00:20",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:14",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-m3:package-m3",
++          "ExternalReference": "PKG-m3",
++          "Id": "id1",
++          "InvoiceId": "invoice-m3",
++          "InvoiceLink": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
++          "PackageId": "package-m3",
++          "RequestHash": "<hash>",
++          "Status": "CONFIRMED",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:20",
++          "Version": 4
++        },
++        {
++          "AttemptNumber": 3,
++          "CompletedAt": "T+00:00:30",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:24",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-m3:package-m3-2",
++          "ExternalReference": "PKG-m3-2",
++          "Id": "id2",
++          "InvoiceId": "invoice-m3",
++          "InvoiceLink": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
++          "PackageId": "package-m3-2",
++          "RequestHash": "<hash>",
++          "Status": "CONFIRMED",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:30",
++          "Version": 4
+=12  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id14",
+=5  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "m1",
+=1  Tables[Order].Rows[0].Id
+~          "Id": "order-m1",
+=4  Tables[Order].Rows[0].OrderNumber
+~          "OrderNumber": "m1",
+=14  Tables[Order].Rows[1].CustomerSearchStamp
+~          "CustomerSearchStamp": "id15",
+=5  Tables[Order].Rows[1].ExternalOrderId
+~          "ExternalOrderId": "m2",
+=1  Tables[Order].Rows[1].Id
+~          "Id": "order-m2",
+=4  Tables[Order].Rows[1].OrderNumber
+~          "OrderNumber": "m2",
+=14  Tables[Order].Rows[2].CustomerSearchStamp
+~          "CustomerSearchStamp": "id16",
+=5  Tables[Order].Rows[2].ExternalOrderId
+~          "ExternalOrderId": "m3",
+=1  Tables[Order].Rows[2].Id
+~          "Id": "order-m3",
+=4  Tables[Order].Rows[2].OrderNumber
+~          "OrderNumber": "m3",
+=34  Tables[PlatformConnection].Rows[1].DisplayName
+~          "DisplayName": "N11",
+=7  Tables[PlatformConnection].Rows[1].PlatformCode
+~          "PlatformCode": "N11",
+=19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "PKG-m1",
+=1  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "package-m1",
+=8  Tables[ShipmentPackage].Rows[0].OrderId
+~          "OrderId": "order-m1",
+=18  Tables[ShipmentPackage].Rows[1].ExternalPackageId
+~          "ExternalPackageId": "PKG-m1-2",
+=1  Tables[ShipmentPackage].Rows[1].Id
+~          "Id": "package-m1-2",
+=8  Tables[ShipmentPackage].Rows[1].OrderId
+~          "OrderId": "order-m1",
+=18  Tables[ShipmentPackage].Rows[2].ExternalPackageId
+~          "ExternalPackageId": "PKG-m2",
+=1  Tables[ShipmentPackage].Rows[2].Id
+~          "Id": "package-m2",
+=8  Tables[ShipmentPackage].Rows[2].OrderId
+~          "OrderId": "order-m2",
+=9  Tables[ShipmentPackage].Rows[2]
++        },
+@ 728-757 "m1"→"m2"  Tables[ShipmentPackage].Rows[3]
+=30
+@ 758-787 "m2"→"m3"  Tables[ShipmentPackage].Rows[4]
+=12
+~          "MarketplaceInvoiceNumber": "DAP2030000000003",
+~          "MarketplaceInvoiceObservedAt": "T+00:00:19",
+~          "MarketplaceInvoiceRawStatus": "INVOICED",
+=1
+~          "MarketplaceInvoiceStatus": "Invoiced",
+~          "MarketplaceInvoiceUrl": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
+=9
+~          "UpdatedAt": "T+00:00:19",
+~          "Version": 2
+=1
++        {
++          "CargoBarcode": null,
++          "CargoProviderExternalId": null,
++          "CargoTrackingNumber": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "CreatedBy": null,
++          "DiscountAmount": 0.0000,
++          "ExternalPackageId": "PKG-m3-2",
++          "GrossAmount": 100.0000,
++          "Id": "package-m3-2",
++          "ManualInvoiceStatus": null,
++          "MarketplaceInvoiceNumber": "DAP2030000000003",
++          "MarketplaceInvoiceObservedAt": "T+00:00:29",
++          "MarketplaceInvoiceRawStatus": "INVOICED",
++          "MarketplaceInvoiceSourceUpdatedAt": null,
++          "MarketplaceInvoiceStatus": "Invoiced",
++          "MarketplaceInvoiceUrl": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
++          "NetAmount": 100.0000,
++          "OrderId": "order-m3",
++          "OriginExternalPackageId": null,
++          "RawStatus": "Delivered",
++          "RemoteVersion": null,
++          "Status": "Delivered",
++          "StatusOccurredAt": "T-1.00:00:00",
++          "TenantId": "tenant",
++          "UnreadableLineCount": 0,
++          "UpdatedAt": "T+00:00:29",
++          "Version": 2
+=7  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "invoices Invoice created x13",
+=1  Tables[IntegrationOutboxEvent (counted)].Rows[3]
+~        "orders ShipmentPackage created x6",
++        "orders ShipmentPackage updated x2"
+=5

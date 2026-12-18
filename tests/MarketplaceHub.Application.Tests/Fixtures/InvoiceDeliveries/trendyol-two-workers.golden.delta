@@ -1,0 +1,330 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-already-delivered.golden.json
+=3  Runs[1. the-other-worker-started].Step
+~      "Step": "1. the-other-worker-started",
++      "Result": null,
++      "Thrown": "DbUpdateException",
++      "Calls": [
++        "invoices.QueryDelivery key=delivery-precheck:invoice-c1:package-c1 op=Automatic {\"ExternalReference\":\"PKG-c1\",\"OrderNumber\":\"c1\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
++      ],
++      "Saves": [
++        "no-transaction: Added IntegrationOutboxEvent x1, Modified ShipmentPackage x1",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Added MarketplaceDeliveryState x1"
++      ],
++      "ClockReads": 3
++    },
++    {
++      "Step": "2. run-again-after-the-other-worker-started",
+=1  Runs[2. run-again-after-the-other-worker-started].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "DELIVERY_RESULT_UNKNOWN",
+~        "ErrorSummary": "<message:DELIVERY_RESULT_UNKNOWN>",
+~        "RetryAfter": "00:02:00",
+~        "RemoteRequestId": "delivery:invoice-c1:package-c1",
+=2  Runs[2. run-again-after-the-other-worker-started].Result.Succeeded
+~        "Succeeded": false,
+=4  Runs[2. run-again-after-the-other-worker-started].Saves
+~      "Saves": [
+~        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified MarketplaceDeliveryState x1"
++      ],
++      "ClockReads": 2
+=2  Runs[3. the-other-worker-delivers].Step
+~      "Step": "3. the-other-worker-delivers",
+=1  Runs[3. the-other-worker-delivers].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[3. the-other-worker-delivers].Result.Succeeded
+~        "Succeeded": true,
+=3  Runs[3. the-other-worker-delivers].Calls
+~      "Calls": [
+~        "invoices.QueryDelivery key=delivery-precheck:invoice-c2:package-c2 op=Automatic {\"ExternalReference\":\"PKG-c2\",\"OrderNumber\":\"c2\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+~        "invoices.Deliver key=delivery:invoice-c2:package-c2 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-c2\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-c2\\\",\\\"invoiceLink\\\":\\\"https://efaturam.example.test/documents/c2/invoice\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000002\\\",\\\"micro\\\":true}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}",
++        "invoices.QueryDelivery key=delivery-confirm:id1 op=Manual {\"ExternalReference\":\"PKG-c2\",\"OrderNumber\":\"c2\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"DAP2030000000002\",\"InvoiceLink\":\"https://efaturam.example.test/documents/c2/invoice\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
++      ],
++      "Saves": [
++        "no-transaction: Added IntegrationOutboxEvent x1, Modified ShipmentPackage x1",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Added MarketplaceDeliveryState x1",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1",
++        "no-transaction: Added IntegrationOutboxEvent x2, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1, Modified ShipmentPackage x1"
++      ],
++      "ClockReads": 11
+=2  Runs[4. the-other-worker-delivered].Step
+~      "Step": "4. the-other-worker-delivered",
++      "Result": null,
++      "Thrown": "DbUpdateConcurrencyException",
++      "Calls": [
++        "invoices.QueryDelivery key=delivery-precheck:invoice-c2:package-c2 op=Automatic {\"ExternalReference\":\"PKG-c2\",\"OrderNumber\":\"c2\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
++      ],
++      "Saves": [
++        "no-transaction: Added IntegrationOutboxEvent x1, Modified ShipmentPackage x1"
++      ],
++      "ClockReads": 13
++    },
++    {
++      "Step": "5. run-again-after-the-other-worker-delivered",
+=1  Runs[5. run-again-after-the-other-worker-delivered].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[5. run-again-after-the-other-worker-delivered].Result.Succeeded
+~        "Succeeded": true,
+=6  Runs[5. run-again-after-the-other-worker-delivered]
++    },
++    {
++      "Step": "6. the-other-worker-changed-the-record",
++      "Result": null,
++      "Thrown": "DbUpdateConcurrencyException",
++      "Calls": [
++        "invoices.QueryDelivery key=delivery-precheck:invoice-c3:package-c3 op=Automatic {\"ExternalReference\":\"PKG-c3\",\"OrderNumber\":\"c3\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
++      ],
++      "Saves": [
++        "no-transaction: Added IntegrationOutboxEvent x1, Modified ShipmentPackage x1",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified MarketplaceDeliveryState x1"
++      ],
++      "ClockReads": 3
+=10  Tables[FileAsset].Rows[0].Id
+~          "Id": "asset-c1",
+=2  Tables[FileAsset].Rows[0].RelativePath
+~          "RelativePath": "golden/c1.pdf",
+=9  Tables[FileAsset].Rows[1].Id
+~          "Id": "asset-c2",
+=2  Tables[FileAsset].Rows[1].RelativePath
+~          "RelativePath": "golden/c2.pdf",
+=9  Tables[FileAsset].Rows[2].Id
+~          "Id": "asset-c3",
+=2  Tables[FileAsset].Rows[2].RelativePath
+~          "RelativePath": "golden/c3.pdf",
+=18  Tables[Invoice].Rows[0].ExternalReference
+~          "ExternalReference": "remote-c1",
+~          "Id": "invoice-c1",
+~          "IdempotencyKey": "golden:c1",
+=10  Tables[Invoice].Rows[0].OrderId
+~          "OrderId": "order-c1",
+=5  Tables[Invoice].Rows[0].Status
+~          "Status": "MarketplacePending",
+=14  Tables[Invoice].Rows[1].ExternalReference
+~          "ExternalReference": "remote-c2",
+~          "Id": "invoice-c2",
+~          "IdempotencyKey": "golden:c2",
+=10  Tables[Invoice].Rows[1].OrderId
+~          "OrderId": "order-c2",
+=9  Tables[Invoice].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:16",
+~          "Version": 3
+=9  Tables[Invoice].Rows[2].ExternalReference
+~          "ExternalReference": "remote-c3",
+~          "Id": "invoice-c3",
+~          "IdempotencyKey": "golden:c3",
+=10  Tables[Invoice].Rows[2].OrderId
+~          "OrderId": "order-c3",
+=5  Tables[Invoice].Rows[2].Status
+~          "Status": "MarketplacePending",
+=15  Tables[InvoiceDocument].Rows[0].FileAssetId
+~          "FileAssetId": "asset-c1",
+~          "Id": "pdf-c1",
+~          "InvoiceId": "invoice-c1",
+~          "PermanentUrl": "https://efaturam.example.test/documents/c1/invoice",
+=7  Tables[InvoiceDocument].Rows[1].FileAssetId
+~          "FileAssetId": "asset-c2",
+~          "Id": "pdf-c2",
+~          "InvoiceId": "invoice-c2",
+~          "PermanentUrl": "https://efaturam.example.test/documents/c2/invoice",
+=7  Tables[InvoiceDocument].Rows[2].FileAssetId
+~          "FileAssetId": "asset-c3",
+~          "Id": "pdf-c3",
+~          "InvoiceId": "invoice-c3",
+~          "PermanentUrl": "https://efaturam.example.test/documents/c3/invoice",
+=43  Tables[MarketplaceDelivery].Table
+~      "Table": "MarketplaceDelivery",
+=5  Tables[MarketplaceDelivery].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:09",
+=2  Tables[MarketplaceDelivery].Rows[0].ExternalIdempotencyKey
+~          "ExternalIdempotencyKey": "delivery:invoice-c2:package-c2",
+~          "ExternalReference": null,
+~          "Id": "id2",
+~          "IdempotencyKey": "delivery-event:id1:1",
+~          "InvoiceId": "invoice-c2",
+~          "PackageId": "package-c2",
+=1  Tables[MarketplaceDelivery].Rows[0].Status
+~          "Status": "STARTED",
+~          "TenantId": "tenant"
+-          "UpdatedAt": "T-01:00:00",
+-          "Version": 1
+=2  Tables[MarketplaceDelivery].Rows[1].AttemptNumber
++          "AttemptNumber": 2,
++          "CompletedAt": "T+00:00:04",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:04",
++          "DeliveryType": "LINK",
++          "ErrorCode": "DELIVERY_ATTEMPT_INTERRUPTED",
++          "ExternalIdempotencyKey": "delivery:invoice-c1:package-c1",
++          "ExternalReference": null,
++          "Id": "id3",
++          "IdempotencyKey": "delivery-event:other-worker-state:2",
++          "InvoiceId": "invoice-c1",
++          "PackageId": "package-c1",
++          "RequestHash": "<hash>",
++          "Status": "UNKNOWN",
++          "TenantId": "tenant"
++        },
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": "T+00:00:11",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:11",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-c2:package-c2",
++          "ExternalReference": "PKG-c2",
++          "Id": "id4",
++          "IdempotencyKey": "delivery-event:id1:2",
++          "InvoiceId": "invoice-c2",
++          "PackageId": "package-c2",
++          "RequestHash": "<hash>",
++          "Status": "SUBMITTED",
++          "TenantId": "tenant"
++        },
++        {
++          "AttemptNumber": 3,
++          "CompletedAt": "T+00:00:15",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:15",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-c2:package-c2",
++          "ExternalReference": "PKG-c2",
++          "Id": "id5",
++          "IdempotencyKey": "delivery-event:id1:3",
++          "InvoiceId": "invoice-c2",
++          "PackageId": "package-c2",
++          "RequestHash": "<hash>",
++          "Status": "CONFIRMED",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
++      "Table": "MarketplaceDeliveryState",
++      "Rows": [
++        {
+=6  Tables[MarketplaceDeliveryState].Rows[0].ExternalIdempotencyKey
+~          "ExternalIdempotencyKey": "delivery:invoice-c3:package-c3",
+~          "ExternalReference": "PKG-c3",
+~          "Id": "state-c3",
+~          "InvoiceId": "invoice-c3",
+~          "InvoiceLink": "https://efaturam.example.test/documents/c3/invoice",
+~          "PackageId": "package-c3",
+=4  Tables[MarketplaceDeliveryState].Rows[0].Version
+~          "Version": 2
++        },
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "DeliveryType": "LINK",
++          "ErrorCode": "DELIVERY_ATTEMPT_INTERRUPTED",
++          "ExternalIdempotencyKey": "delivery:invoice-c1:package-c1",
++          "ExternalReference": null,
++          "Id": "other-worker-state",
++          "InvoiceId": "invoice-c1",
++          "InvoiceLink": null,
++          "PackageId": "package-c1",
++          "RequestHash": "<hash>",
++          "Status": "UNKNOWN",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:04",
++          "Version": 2
++        },
++        {
++          "AttemptNumber": 3,
++          "CompletedAt": "T+00:00:15",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:09",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-c2:package-c2",
++          "ExternalReference": "PKG-c2",
++          "Id": "id1",
++          "InvoiceId": "invoice-c2",
++          "InvoiceLink": "https://efaturam.example.test/documents/c2/invoice",
++          "PackageId": "package-c2",
++          "RequestHash": "<hash>",
++          "Status": "CONFIRMED",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:15",
++          "Version": 4
+=12  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id6",
+=5  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "c1",
+=1  Tables[Order].Rows[0].Id
+~          "Id": "order-c1",
+=4  Tables[Order].Rows[0].OrderNumber
+~          "OrderNumber": "c1",
+=14  Tables[Order].Rows[1].CustomerSearchStamp
+~          "CustomerSearchStamp": "id7",
+=5  Tables[Order].Rows[1].ExternalOrderId
+~          "ExternalOrderId": "c2",
+=1  Tables[Order].Rows[1].Id
+~          "Id": "order-c2",
+=4  Tables[Order].Rows[1].OrderNumber
+~          "OrderNumber": "c2",
+=14  Tables[Order].Rows[2].CustomerSearchStamp
+~          "CustomerSearchStamp": "id8",
+=5  Tables[Order].Rows[2].ExternalOrderId
+~          "ExternalOrderId": "c3",
+=1  Tables[Order].Rows[2].Id
+~          "Id": "order-c3",
+=4  Tables[Order].Rows[2].OrderNumber
+~          "OrderNumber": "c3",
+=62  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "PKG-c1",
+=1  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "package-c1",
+=2  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceObservedAt
+~          "MarketplaceInvoiceObservedAt": "T+00:00:02",
+~          "MarketplaceInvoiceRawStatus": "NotInvoiced",
+=1  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceStatus
+~          "MarketplaceInvoiceStatus": "NotInvoiced",
+=2  Tables[ShipmentPackage].Rows[0].OrderId
+~          "OrderId": "order-c1",
+=7  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:02",
+~          "Version": 2
+=9  Tables[ShipmentPackage].Rows[1].ExternalPackageId
+~          "ExternalPackageId": "PKG-c2",
+=1  Tables[ShipmentPackage].Rows[1].Id
+~          "Id": "package-c2",
+=1  Tables[ShipmentPackage].Rows[1].MarketplaceInvoiceNumber
+~          "MarketplaceInvoiceNumber": "DAP2030000000002",
+~          "MarketplaceInvoiceObservedAt": "T+00:00:14",
+~          "MarketplaceInvoiceRawStatus": "INVOICED",
+=1  Tables[ShipmentPackage].Rows[1].MarketplaceInvoiceStatus
+~          "MarketplaceInvoiceStatus": "Invoiced",
+~          "MarketplaceInvoiceUrl": "https://efaturam.example.test/documents/c2/invoice",
+=1  Tables[ShipmentPackage].Rows[1].OrderId
+~          "OrderId": "order-c2",
+=7  Tables[ShipmentPackage].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:14",
+~          "Version": 3
+=9  Tables[ShipmentPackage].Rows[2].ExternalPackageId
+~          "ExternalPackageId": "PKG-c3",
+=1  Tables[ShipmentPackage].Rows[2].Id
+~          "Id": "package-c3",
+=2  Tables[ShipmentPackage].Rows[2].MarketplaceInvoiceObservedAt
+~          "MarketplaceInvoiceObservedAt": "T+00:00:21",
+~          "MarketplaceInvoiceRawStatus": "NotInvoiced",
+=1  Tables[ShipmentPackage].Rows[2].MarketplaceInvoiceStatus
+~          "MarketplaceInvoiceStatus": "NotInvoiced",
+=2  Tables[ShipmentPackage].Rows[2].OrderId
+~          "OrderId": "order-c3",
+=7  Tables[ShipmentPackage].Rows[2].UpdatedAt
+~          "UpdatedAt": "T+00:00:21",
+~          "Version": 2
+=7  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "invoices Invoice created x8",
+=1  Tables[IntegrationOutboxEvent (counted)].Rows[3]
+~        "orders ShipmentPackage created x3",
++        "orders ShipmentPackage updated x4"
+=5

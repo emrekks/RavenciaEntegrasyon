@@ -1,0 +1,17 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-order_reconciliation-empty.golden.json
+=4  Runs[failing].Run
+~      "Run": "failing",
+~      "Result": "Retry",
+~      "ErrorCode": "GOLDEN_UNAVAILABLE",
+=10  Runs[resumed].Run
+~      "Run": "resumed",
+=3  Runs[resumed].Calls.Count
+~        "Count": 2,
+=1  Runs[resumed].Calls.Head[0]
+~          "orders.Poll key=order-reconcile:TR:0:1 window=2026-11-15T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=TR cursor=1 limit=200",
++          "orders.Poll key=order-reconcile:TR:0:2 window=2026-11-15T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=TR cursor=2 limit=200"
+=11  Cursors[0].Version
+~      "Version": 5
+=4  Cursors[1].LastSuccess
+~      "LastSuccess": "2026-11-16T09:01:12.000Z",
+=14

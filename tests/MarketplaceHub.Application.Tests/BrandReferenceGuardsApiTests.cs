@@ -140,6 +140,26 @@ public sealed class BrandReferenceGuardsApiTests(ApiEndToEndFixture fixture) : I
                 var audit = await db.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.Action == "REFERENCE_LIST_SHRINK_APPROVED" && x.TargetId == connectionId.ToString());
                 Assert.NotNull(audit.ActorUserId);
             }
+
+            // "Onayı Geri Al": owners and administrators only; the issue is open again and the view carries no approval.
+            using (var revokeForbidden = await operations.SendAsync(ApiTestHost.Json(HttpMethod.Delete, $"/api/v1/reference-data/brands/shrink/approval?connectionId={connectionId}", operationsCsrf, new { })))
+                Assert.Equal(HttpStatusCode.Forbidden, revokeForbidden.StatusCode);
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                using var revoked = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Delete, $"/api/v1/reference-data/brands/shrink/approval?connectionId={connectionId}", csrf, new { }));
+                Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+                var view = JsonDocument.Parse(await revoked.Content.ReadAsStringAsync()).RootElement;
+                Assert.Equal(JsonValueKind.Null, view.GetProperty("approvedAt").ValueKind);
+                Assert.Equal(JsonValueKind.Null, view.GetProperty("approvalExpiresAt").ValueKind);
+            }
+            await using (var scope = fixture.Host!.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.DedupeKey == ReferenceSyncService.BrandListShrankIssueKey(connectionId));
+                Assert.Equal(IssueStatus.Open, issue.Status);
+                var revokedAudit = await db.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.Action == "REFERENCE_LIST_SHRINK_APPROVAL_REVOKED" && x.TargetId == connectionId.ToString());
+                Assert.NotNull(revokedAudit.ActorUserId);
+            }
         }
     }
 }

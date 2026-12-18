@@ -1,0 +1,135 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-price_inventory_sync-repeat-request.golden.json
+=3  Runs[automatic].Run
+~      "Run": "automatic",
+~      "JobType": "STOCK_RECONCILIATION",
+=1  Runs[automatic].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[automatic].Result.Succeeded
+~        "Succeeded": true,
+=2  Runs[automatic].Calls
+~      "Calls": []
+~    },
+~    {
++      "Run": "automatic-again",
++      "JobType": "STOCK_RECONCILIATION",
+@ 6-16  Runs[automatic-again].Result
+=2
+~        "ErrorCode": "PRICE_INVENTORY_PUSH_IN_FLIGHT",
+~        "ErrorSummary": "<message:PRICE_INVENTORY_PUSH_IN_FLIGHT>",
+=7
++      "Calls": []
+=63  Tables[ConnectionSyncPolicy].Rows[0].Id
+~          "Id": "policy-PRICE_WRITE",
+=6  Tables[ConnectionSyncPolicy].Rows[0].ResourceType
+~          "ResourceType": "PRICE_WRITE",
+=3  Tables[ConnectionSyncPolicy].Rows[0]
++        },
++        {
++          "ConnectionId": "connection",
++          "Enabled": true,
++          "EnabledAt": null,
++          "Id": "policy-STOCK_WRITE",
++          "IdleBackoffEnabled": true,
++          "IdleIntervalSeconds": null,
++          "IntervalSeconds": 0,
++          "JitterSeconds": 0,
++          "LastScheduledAt": null,
++          "OverlapSeconds": 0,
++          "ResourceType": "STOCK_WRITE",
++          "TenantId": "tenant",
++          "UserDefined": true,
++          "Version": 1
+=8  Tables[IntegrationJob].Rows[0].AvailableAt
+~          "AvailableAt": "T+00:00:05",
+=3  Tables[IntegrationJob].Rows[0].CorrelationId
+~          "CorrelationId": "rjg-automatic",
+~          "CreatedAt": "T+00:00:05",
+~          "EffectIdempotencyKey": "price-inventory:connection:revision:<sha256>",
+=1  Tables[IntegrationJob].Rows[0].Id
+~          "Id": "id1",
+~          "JobDedupKey": "price-inventory:connection:revision:<sha256>",
+=6  Tables[IntegrationJob].Rows[0].MaxAttempts
+~          "MaxAttempts": 10,
+=3  Tables[IntegrationJob].Rows[0].PayloadJson.JobId
+~            "JobId": "id1",
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+~            "PayloadHash": "3D71687AE514EB62E488D1F24C48311C3DD321F829C9D312F88B8DFCC48FB30D",
+=4  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].quantity
+~                  "quantity": 5
+-                  "salePrice": 120.00,
+-                  "listPrice": 150.00
+=3  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1].quantity
+~                  "quantity": 5
+-                  "salePrice": 120.00,
+-                  "listPrice": 150.00
+=19  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].PriceOmitted
+~                "PriceOmitted": true,
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].PriceHeld
+~                "PriceHeld": true,
+=17  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].PriceOmitted
+~                "PriceOmitted": true,
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].PriceHeld
+~                "PriceHeld": true,
+=6  Tables[IntegrationJob].Rows[0].PayloadJson.ProductId
+~            "ProductId": null,
+~            "Manual": false,
+~            "Automatic": true,
+~            "Trigger": "RECONCILE",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.HoldStock
+~            "HoldStock": false,
++            "HoldFirstPrices": true
+=2  Tables[IntegrationJob].Rows[0].Priority
+~          "Priority": 2,
+=11  Tables[IntegrationJob].Rows[0].Status
+~          "Status": "Pending",
+=90  Tables[PanelNotification].Table
++      "Table": "PanelNotification",
++      "Rows": [
++        {
++          "ActionLabel": "Bağlantıya Git",
++          "Category": "JOB",
++          "ClientKey": "job-alert:fullstock:connection:first-price:<held-set>",
++          "Count": 1,
++          "CreatedAt": "T+00:00:03",
++          "DismissedAt": null,
++          "Href": "/integrations?baglanti=connection&sekme=akis&ac=tam-uzlastirma",
++          "Id": "id2",
++          "Message": "<message:job-alert:fullstock:connection:first-price:<held-set>#2>",
++          "Payload": "{\"id\":\"job-alert:fullstock:connection:first-price:<held-set>\",\"message\":\"<message:job-alert:fullstock:connection:first-price:<held-set>#2>\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T09:00:03+00:00\",\"read\":false,\"title\":\"<message:job-alert:fullstock:connection:first-price:<held-set>#1>\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:connection:first-price:<held-set>\",\"recorded\":true,\"source\":\"Otomatik\"}",
++          "PlatformCode": "TRENDYOL",
++          "ReadAt": null,
++          "Severity": "WARNING",
++          "StoreName": "TRENDYOL",
++          "TenantId": "tenant",
++          "Title": "<message:job-alert:fullstock:connection:first-price:<held-set>#1>",
++          "UpdatedAt": "T+00:00:03",
++          "UserId": null
++        }
++      ]
++    },
++    {
+=37  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id3",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id3",
+=69  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id4",
+~          "LastAttemptAt": "T+00:01:07",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 0,
+~          "LastRetryCount": 0,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:08",
+=2  Tables[SyncCursor].Rows[0].ResourceType
+~          "ResourceType": "STOCK_RECONCILIATION",
+=1  Tables[SyncCursor].Rows[0].Version
+~          "Version": 5
+=14

@@ -17,9 +17,9 @@ const RunningWorkList = lazy(() => loadRunningWorkList().then(module => ({ defau
 // (a return job's change reads them again at once, queryKeys.backgroundRuns is part of the returns' key family).
 const idlePoll = pollUnlessRealtime(60_000, realtimeBellBackupPollMs)
 
-// The Çalışanlar button (owner, 18 Dec 2026: "Çalışanları bir başka icon yap, bildirimlerin sağında olsun, animasyonu olsun
-// dönsün"): right of the bell. Idle it is a still icon; while background work runs the icon turns slowly and a count shows
-// like the bell's. A press opens a small popover of the same family as the bell's (Esc and a press outside close it); like
+// The Çalışanlar button (owner, 18 Dec 2026: an icon of its own right of the bell, "arka plan işlemi gibi" animation): the
+// "background tasks" glyph stays still; while background work runs a thin ring turns around it (a static partial ring under
+// reduced motion) and a count shows like the bell's. A press opens a small popover of the same family as the bell's (Esc and a press outside close it); like
 // the bell's it is drawn on the document body: the top bar moves with a transform, which would make "fixed" follow the bar.
 export function RunningWorkButton({ onNavigate }: { onNavigate: (href: string) => void }) {
   const [open, setOpen] = useState(false)
@@ -43,15 +43,19 @@ export function RunningWorkButton({ onNavigate }: { onNavigate: (href: string) =
     <button type="button"
       className={`rv-topbar-notification-trigger rv-topbar-running-trigger${running > 0 ? ' is-running' : ''}`}
       aria-label="Çalışanlar"
-      title="Çalışanlar"
+      title={running > 0 ? `Çalışanlar: ${running} iş sürüyor` : 'Çalışan iş yok'}
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-controls="rv-running-popover"
       onPointerEnter={preload}
       onFocus={preload}
       onClick={() => setOpen(current => !current)}>
-      <UiIcon name="refresh" size={18} />
-      {running > 0 && <span className="rv-topbar-running-count" aria-label={`${running} çalışan işlem`}>{running > 99 ? '99+' : running}</span>}
+      {running > 0 && <svg className="rv-running-ring" viewBox="0 0 36 36" aria-hidden="true" focusable="false">
+        <circle className="rv-running-ring-track" cx="18" cy="18" r="15" />
+        <circle className="rv-running-ring-arc" cx="18" cy="18" r="15" />
+      </svg>}
+      <UiIcon name="tasks" size={18} />
+      {running > 0 && <span key={running} className="rv-topbar-running-count" aria-label={`${running} çalışan işlem`}>{running > 99 ? '99+' : running}</span>}
     </button>
     {open && createPortal(<>
       <div className="rv-notification-dim" aria-hidden="true" onClick={() => setOpen(false)} />

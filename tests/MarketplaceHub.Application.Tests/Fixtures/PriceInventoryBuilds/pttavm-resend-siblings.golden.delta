@@ -1,0 +1,572 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Steps": [
++    {
++      "Build": "nothing-due",
++      "Succeeded": false,
++      "Error": {
++        "Code": "NO_EXTERNAL_CHANGES",
++        "Message": "Pazaryerine gönderilecek yeni fiyat veya stok değişikliği yok.",
++        "Status": 409
++      },
++      "Payload": null,
++      "Lines": null,
++      "MissingInventorySkus": null,
++      "DraftInvalidOffers": null,
++      "PttAvmPartial": null,
++      "PttAvmMixedPrices": null,
++      "InvalidOffers": [],
++      "ListingPendingSkus": [],
++      "FirstPricesHeld": [],
++      "Statements": [
++        "SELECT integration.platform_connections",
++        "SELECT integration.sync_cursors",
++        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_variant_links inventory.inventory_items",
++        "SELECT catalog.marketplace_product_links",
++        "SELECT catalog.marketplace_product_links catalog.product_variants",
++        "SELECT catalog.products catalog.product_models",
++        "SELECT catalog.marketplace_model_links",
++        "SELECT catalog.marketplace_model_links",
++        "SELECT catalog.products"
++      ],
++      "ClockReads": 1
++    },
+@ 3-32 "nothing-due"→"resend-draft-sibling"  Steps[1]
+=4
+~        "Code": "PTTAVM_RESEND_DRAFT_SIBLING",
+~        "Message": "PttAVM ürünü taslak bir kartın varyantlarını da içeriyor; gönderilmedi.",
+~        "Status": 422
+=7
+~      "InvalidOffers": [
++        {
++          "VariantId": "variant-RS-1S",
++          "Sku": "RS-1S",
++          "Code": "PTTAVM_RESEND_DRAFT_SIBLING",
++          "Message": "PttAVM ürünü taslak bir kartın varyantlarını da içeriyor; gönderilmedi."
++        }
++      ],
+=5
++        "SELECT catalog.product_variants",
++        "SELECT catalog.product_variants",
++        "SELECT catalog.product_variants",
+=5
+~        "SELECT catalog.products",
+=2
+~      "ClockReads": 0
+=1
+@ 33-72 "draft-sibling"→"ride-along-unconfirmed"  Steps[2]
+=4
+~        "Code": "PTTAVM_RESEND_RIDE_ALONG_UNCONFIRMED",
+~        "Message": "PttAVM ürünü seçmediğiniz kartların varyantlarını da içeriyor; onaylanmadığı için gönderilmedi.",
+=10
+~          "VariantId": "variant-SS-1S",
+~          "Sku": "SS-1S",
+~          "Code": "PTTAVM_RESEND_RIDE_ALONG_UNCONFIRMED",
+~          "Message": "PttAVM ürünü seçmediğiniz kartların varyantlarını da içeriyor; onaylanmadığı için gönderilmedi."
+=20
++    {
++      "Build": "resend-ride-along",
++      "Succeeded": true,
++      "Error": null,
++      "Payload": "{\"items\":[{\"barcode\":\"PS-ONE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Ye\\u015Fil\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00}]}]}",
++      "Lines": [
++        {
++          "VariantId": "variant-SS-1S",
++          "OfferId": "offer-SS-1S",
++          "Barcode": "SS1S",
++          "Quantity": 5,
++          "ListPrice": 120.00,
++          "SalePrice": 120.00,
++          "Currency": "TRY",
++          "ProjectionVersion": 2,
++          "PriceVersion": 1,
++          "PriceHash": "98570BE346E2D776C6EB9E0E7EF6013AB155308DE4FFF014A22A5DCD45FDA75D",
++          "MerchantSku": null,
++          "HepsiburadaSku": null,
++          "ExternalVariantId": "PS-ONE",
++          "QuantityOmitted": false,
++          "PriceOmitted": false,
++          "SafetyStock": 0.0000,
++          "PriceHeld": false,
++          "StockHeld": false
++        },
+@ 119-138 "1S"→"1M"  Steps[3].Lines[1]
+=20
+@ 139-158 "1M"→"2S"  Steps[3].Lines[2]
+=19
+~        }
++      ],
++      "MissingInventorySkus": [],
++      "DraftInvalidOffers": [],
++      "PttAvmPartial": null,
++      "PttAvmMixedPrices": null,
++      "InvalidOffers": [],
++      "ListingPendingSkus": [],
++      "FirstPricesHeld": [],
+@ 97-110  Steps[3].Statements
+=14
++      "ClockReads": 0
++    },
+@ 113-202 "ride-along"→"whole-selection"  Steps[4]
+=90
+@ 3-32 "nothing-due"→"manual-product"  Steps[5]
+=20
++        "SELECT catalog.product_variants",
++        "SELECT catalog.product_variants",
+=5
+-        "SELECT catalog.marketplace_model_links",
+=2
+~      "ClockReads": 0
+~    }
++  ],
++  "Tables": [
++    {
++      "Table": "ChannelOffer",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "Currency": "TRY",
++          "FollowsPanelPrice": null,
++          "Id": "offer-RS-1M",
++          "LastPriceHash": "<hash>",
++          "LastSentAt": "T-01:00:00",
++          "LastSentCode": "RS1M",
++          "LastSentListPrice": null,
++          "LastSentQuantity": 5.0000,
++          "LastSentSalePrice": 120.0000,
++          "LastStockProjectionVersion": 2,
++          "ListPrice": 150.0000,
++          "PriceVersion": 1,
++          "RoundingMode": "HALF_EVEN",
++          "SafetyStock": 0.0000,
++          "SalePrice": 120.0000,
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "VariantId": "variant-RS-1M",
++          "VatInclusion": "INCLUDED",
++          "VatRate": 20.0000,
++          "Version": 1
++        },
+@ 329-352 "1M"→"1S"  Tables[ChannelOffer].Rows[1]
+=24
+@ 353-376 "1S"→"2S"  Tables[ChannelOffer].Rows[2]
+=24
+@ 377-400 "2S"→"3S"  Tables[ChannelOffer].Rows[3]
+=24
+@ 329-352 "RS"→"SS"  Tables[ChannelOffer].Rows[4]
+=24
+@ 425-448 "1M"→"1S"  Tables[ChannelOffer].Rows[5]
+=24
+@ 449-472 "1S"→"2S"  Tables[ChannelOffer].Rows[6]
+=24
+@ 473-496 "2S"→"3M"  Tables[ChannelOffer].Rows[7]
+=24
+@ 497-520 "3M"→"3S"  Tables[ChannelOffer].Rows[8]
+=23
+~        }
++      ]
++    },
++    {
++      "Table": "InventoryItem",
++      "Rows": [
++        {
++          "Available": 5.0000,
++          "Id": "inventory-RS-1M",
++          "LocationCode": "MAIN",
++          "ObservedRemoteAt": null,
++          "ObservedRemoteQuantity": null,
++          "OnHand": 5.0000,
++          "ProjectionVersion": 2,
++          "ReconciledAt": null,
++          "Reserved": 0.0000,
++          "TenantId": "tenant",
++          "VariantId": "variant-RS-1M",
++          "Version": 1
++        },
+@ 550-563 "1M"→"1S"  Tables[InventoryItem].Rows[1]
+=14
+@ 564-577 "1S"→"2S"  Tables[InventoryItem].Rows[2]
+=14
+@ 578-591 "2S"→"3S"  Tables[InventoryItem].Rows[3]
+=14
+@ 592-605 "RS-3S"→"SS-1M"  Tables[InventoryItem].Rows[4]
+=14
+@ 606-619 "1M"→"1S"  Tables[InventoryItem].Rows[5]
+=14
+@ 620-633 "1S"→"2S"  Tables[InventoryItem].Rows[6]
+=14
+@ 634-647 "2S"→"3M"  Tables[InventoryItem].Rows[7]
+=14
+@ 648-661 "3M"→"3S"  Tables[InventoryItem].Rows[8]
+=13
+~        }
++      ]
++    },
++    {
++      "Table": "MarketplaceProductLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "DirtyFieldsJson": [
++            "product"
++          ],
++          "ExternalCode": "PR-ONE",
++          "ExternalId": "ptt-R1",
++          "Id": "product-link-R1",
++          "LastError": null,
++          "LastImportedAt": null,
++          "LastImportedPayloadHash": null,
++          "LastImportedProductVersion": 0,
++          "LastPublishedAt": null,
++          "LastPublishedProductVersion": 0,
++          "ProductId": "card-R1",
++          "SyncStatus": "LOCAL_CHANGES_PENDING",
++          "TenantId": "tenant",
++          "Version": 2
++        },
+@ 681-699 "PR-ONE"→"PS-OTHER"  Tables[MarketplaceProductLink].Rows[1]
+=6
+~          "ExternalId": "ptt-S3",
+~          "Id": "product-link-S3",
+=6
+~          "ProductId": "card-S3",
+=4
++        {
++          "ConnectionId": "connection",
++          "DirtyFieldsJson": null,
++          "ExternalCode": "PS-ONE",
++          "ExternalId": "ptt-S1",
++          "Id": "product-link-S1",
++          "LastError": null,
++          "LastImportedAt": null,
++          "LastImportedPayloadHash": null,
++          "LastImportedProductVersion": 0,
++          "LastPublishedAt": null,
++          "LastPublishedProductVersion": 0,
++          "ProductId": "card-S1",
++          "SyncStatus": "SYNCED",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "MarketplaceVariantLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "ExternalBarcode": "RS1M",
++          "ExternalId": "RS1M",
++          "ExternalSku": "RS-1M",
++          "FulfilledByMarketplace": null,
++          "HealthChangedAt": null,
++          "HealthReason": null,
++          "HealthStatus": null,
++          "Id": "link-RS-1M",
++          "LastLookupAt": null,
++          "LastLookupOutcome": null,
++          "LastSeenAt": null,
++          "PanelSaleRequest": null,
++          "PanelSaleRequestedAt": null,
++          "SaleState": null,
++          "SaleStateReadAt": null,
++          "SaleStateReason": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-RS-1M",
++          "Version": 1
++        },
+@ 741-762 "RS1M"→"RS1S"  Tables[MarketplaceVariantLink].Rows[1]
+=4
+~          "ExternalSku": "RS-1S",
+=4
+~          "Id": "link-RS-1S",
+=9
+~          "VariantId": "variant-RS-1S",
+=2
+@ 763-784 "RS1S"→"RS2S"  Tables[MarketplaceVariantLink].Rows[2]
+=4
+~          "ExternalSku": "RS-2S",
+=4
+~          "Id": "link-RS-2S",
+=9
+~          "VariantId": "variant-RS-2S",
+=2
+@ 785-806 "RS2S"→"RS3S"  Tables[MarketplaceVariantLink].Rows[3]
+=4
+~          "ExternalSku": "RS-3S",
+=4
+~          "Id": "link-RS-3S",
+=9
+~          "VariantId": "variant-RS-3S",
+=2
+@ 807-828 "RS3S"→"SS1M"  Tables[MarketplaceVariantLink].Rows[4]
+=4
+~          "ExternalSku": "SS-1M",
+=4
+~          "Id": "link-SS-1M",
+=9
+~          "VariantId": "variant-SS-1M",
+=2
+@ 829-850 "SS1M"→"SS1S"  Tables[MarketplaceVariantLink].Rows[5]
+=4
+~          "ExternalSku": "SS-1S",
+=4
+~          "Id": "link-SS-1S",
+=9
+~          "VariantId": "variant-SS-1S",
+=2
+@ 851-872 "SS1S"→"SS2S"  Tables[MarketplaceVariantLink].Rows[6]
+=4
+~          "ExternalSku": "SS-2S",
+=4
+~          "Id": "link-SS-2S",
+=9
+~          "VariantId": "variant-SS-2S",
+=2
+@ 873-894 "SS2S"→"SS3M"  Tables[MarketplaceVariantLink].Rows[7]
+=4
+~          "ExternalSku": "SS-3M",
+=4
+~          "Id": "link-SS-3M",
+=9
+~          "VariantId": "variant-SS-3M",
+=2
+@ 895-916 "SS3M"→"SS3S"  Tables[MarketplaceVariantLink].Rows[8]
+=4
+~          "ExternalSku": "SS-3S",
+=4
+~          "Id": "link-SS-3S",
+=9
+~          "VariantId": "variant-SS-3S",
+=1
+~        }
++      ]
++    },
++    {
++      "Table": "PlatformConnection",
++      "Rows": [
++        {
++          "ApiVersion": "V1",
++          "DisabledAt": null,
++          "DisplayName": "PTTAVM",
++          "Environment": "PRODUCTION",
++          "ExternalStoreId": "store-golden",
++          "Id": "connection",
++          "LastErrorClass": null,
++          "LastErrorCode": null,
++          "LastSuccessAt": null,
++          "LastTestedAt": null,
++          "PlatformCode": "PTTAVM",
++          "PublicId": "connection-public",
++          "SettingsJson": {
++            "ExternalWritesEnabled": true
++          },
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "Product",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "BrandId": null,
++          "CategoryId": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "DeliveryDays": 1,
++          "Description": "golden",
++          "DescriptionOverride": null,
++          "FamilyId": "id1",
++          "Id": "card-R1",
++          "SourcePolicyVersion": 1,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "Title": "Kart R2",
++          "TitleOverride": null,
++          "TrendyolWebColorValueId": null,
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": null,
++          "VatRate": null,
++          "Version": 1,
++          "WarrantyMonths": 0
++        },
+@ 969-992 "R1"→"R2"  Tables[Product].Rows[1]
+=24
+@ 969-992 "R1"→"R3"  Tables[Product].Rows[2]
+=13
+~          "Status": "Draft",
+=10
+@ 993-1016 "id1"→"id2"  Tables[Product].Rows[3]
+=11
+~          "Id": "card-S1",
+=3
+~          "Title": "Kart S1",
+=8
+@ 1041-1064  Tables[Product].Rows[4]
+=11
+~          "Id": "card-S2",
+=12
+@ 1065-1088 "S2"→"S3"  Tables[Product].Rows[5]
+=23
+~        }
++      ]
++    },
++    {
++      "Table": "ProductModel",
++      "Rows": [
++        {
++          "AttributesSavedAt": null,
++          "BrandId": null,
++          "CategoryId": null,
++          "CreatedAt": "T+00:00:00",
++          "DeliveryDays": 1,
++          "Description": "golden",
++          "Desi": null,
++          "FieldsSavedAt": null,
++          "Id": "id1",
++          "ModelCode": "PR-ONE",
++          "ModelCodeKey": "PR-ONE",
++          "TenantId": "tenant",
++          "Title": "Kart R2",
++          "TitleColor": null,
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": null,
++          "VatRate": null,
++          "Version": 1,
++          "WarrantyMonths": 0
++        },
+@ 1118-1138 "id1"→"id2"  Tables[ProductModel].Rows[1]
+=10
+~          "ModelCode": "PS-ONE",
+~          "ModelCodeKey": "PS-ONE",
+=1
+~          "Title": "Kart S1",
+=6
+~        }
++      ]
++    },
++    {
++      "Table": "ProductVariant",
++      "Rows": [
++        {
++          "Barcode": "RS1M",
++          "BarcodeNormalized": "RS1M",
++          "CostPrice": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "Height": null,
++          "Id": "variant-RS-1M",
++          "Length": null,
++          "ModelCode": "PR-ONE",
++          "OptionSignature": "Renk=Siyah|Beden=M",
++          "ProductId": "card-R1",
++          "Sku": "RS-1M",
++          "SkuNormalized": "RS-1M",
++          "SortOrder": 2,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1,
++          "Weight": null,
++          "Width": null
++        },
+@ 1165-1187 "RS1M"→"RS1S"  Tables[ProductVariant].Rows[1]
+=8
+~          "Id": "variant-RS-1S",
+=2
+~          "OptionSignature": "Renk=Siyah|Beden=S",
+=1
+~          "Sku": "RS-1S",
+~          "SkuNormalized": "RS-1S",
+~          "SortOrder": 1,
+=7
+@ 1188-1210 "RS1S"→"RS2S"  Tables[ProductVariant].Rows[2]
+=8
+~          "Id": "variant-RS-2S",
+=2
+~          "OptionSignature": "Renk=Beyaz|Beden=S",
+~          "ProductId": "card-R2",
+~          "Sku": "RS-2S",
+~          "SkuNormalized": "RS-2S",
+~          "SortOrder": 3,
+=7
+@ 1211-1233 "RS2S"→"RS3S"  Tables[ProductVariant].Rows[3]
+=8
+~          "Id": "variant-RS-3S",
+=2
+~          "OptionSignature": "Renk=Kırmızı|Beden=S",
+~          "ProductId": "card-R3",
+~          "Sku": "RS-3S",
+~          "SkuNormalized": "RS-3S",
+~          "SortOrder": 4,
+=7
+@ 1234-1256 "RS3S"→"SS1M"  Tables[ProductVariant].Rows[4]
+=8
+~          "Id": "variant-SS-1M",
+=1
+~          "ModelCode": "PS-ONE",
+~          "OptionSignature": "Renk=Mavi|Beden=M",
+~          "ProductId": "card-S1",
+~          "Sku": "SS-1M",
+~          "SkuNormalized": "SS-1M",
+~          "SortOrder": 6,
+=7
+@ 1257-1279 "SS1M"→"SS1S"  Tables[ProductVariant].Rows[5]
+=8
+~          "Id": "variant-SS-1S",
+=2
+~          "OptionSignature": "Renk=Mavi|Beden=S",
+=1
+~          "Sku": "SS-1S",
+~          "SkuNormalized": "SS-1S",
+~          "SortOrder": 5,
+=7
+@ 1280-1302 "SS1S"→"SS2S"  Tables[ProductVariant].Rows[6]
+=8
+~          "Id": "variant-SS-2S",
+=2
+~          "OptionSignature": "Renk=Yeşil|Beden=S",
+~          "ProductId": "card-S2",
+~          "Sku": "SS-2S",
+~          "SkuNormalized": "SS-2S",
+~          "SortOrder": 7,
+=7
+@ 1303-1325 "SS2S"→"SS3M"  Tables[ProductVariant].Rows[7]
+=8
+~          "Id": "variant-SS-3M",
+=2
+~          "OptionSignature": "Renk=Mor|Beden=M",
+~          "ProductId": "card-S3",
+~          "Sku": "SS-3M",
+~          "SkuNormalized": "SS-3M",
+~          "SortOrder": 9,
+=7
+@ 1326-1348 "SS3M"→"SS3S"  Tables[ProductVariant].Rows[8]
+=8
+~          "Id": "variant-SS-3S",
+=2
+~          "OptionSignature": "Renk=Mor|Beden=S",
+=1
+~          "Sku": "SS-3S",
+~          "SkuNormalized": "SS-3S",
+~          "SortOrder": 8,
+=6
+~        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "connections PlatformConnection created x1",
++        "inventory InventoryItem created x9",
++        "products Product created x6"
++      ]
++    }
++  ]
++}
++

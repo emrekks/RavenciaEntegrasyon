@@ -1,0 +1,233 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Steps": [
++    {
++      "Build": "n11-hold-price",
++      "Succeeded": false,
++      "Error": {
++        "Code": "PRICE_INVENTORY_FIELDS_UNSUPPORTED",
++        "Message": "Bu pazaryeri fiyatı ve stoğu ayrı ayrı göndermeyi desteklemiyor.",
++        "Status": 422
++      },
++      "Payload": null,
++      "Lines": null,
++      "MissingInventorySkus": null,
++      "DraftInvalidOffers": null,
++      "PttAvmPartial": null,
++      "PttAvmMixedPrices": null,
++      "InvalidOffers": [],
++      "ListingPendingSkus": [],
++      "FirstPricesHeld": [],
++      "Statements": [
++        "SELECT integration.platform_connections"
++      ],
++      "ClockReads": 0
++    },
+@ 3-24 "price"→"stock"  Steps[1]
+=22
+@ 25-46 "stock"→"both"  Steps[2]
+=4
+~        "Code": "PRICE_INVENTORY_FIELDS_REQUIRED",
+~        "Message": "Fiyat veya stoktan en az biri seçilmelidir.",
+=11
+~      "Statements": [],
+-        "SELECT integration.platform_connections"
+-      ],
+=2
++    {
++      "Edit": "pazarama"
++    },
+@ 25-46 "n11"→"pazarama"  Steps[4]
+=22
++    {
++      "Edit": "pttavm"
++    },
+@ 70-91 "pazarama-hold-stock"→"pttavm-hold-price"  Steps[6]
+=21
+~    }
++  ],
++  "Tables": [
++    {
++      "Table": "ChannelOffer",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "Currency": "TRY",
++          "FollowsPanelPrice": null,
++          "Id": "offer-UH-A",
++          "LastPriceHash": "<hash>",
++          "LastSentAt": "T-01:00:00",
++          "LastSentCode": "8690000000410",
++          "LastSentListPrice": null,
++          "LastSentQuantity": 5.0000,
++          "LastSentSalePrice": 120.0000,
++          "LastStockProjectionVersion": 1,
++          "ListPrice": 150.0000,
++          "PriceVersion": 1,
++          "RoundingMode": "HALF_EVEN",
++          "SafetyStock": 0.0000,
++          "SalePrice": 120.0000,
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "VariantId": "variant-UH-A",
++          "VatInclusion": "INCLUDED",
++          "VatRate": 20.0000,
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "InventoryItem",
++      "Rows": [
++        {
++          "Available": 5.0000,
++          "Id": "inventory-UH-A",
++          "LocationCode": "MAIN",
++          "ObservedRemoteAt": null,
++          "ObservedRemoteQuantity": null,
++          "OnHand": 5.0000,
++          "ProjectionVersion": 2,
++          "ReconciledAt": null,
++          "Reserved": 0.0000,
++          "TenantId": "tenant",
++          "VariantId": "variant-UH-A",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "MarketplaceVariantLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "ExternalBarcode": "8690000000410",
++          "ExternalId": "8690000000410",
++          "ExternalSku": "UH-A",
++          "FulfilledByMarketplace": null,
++          "HealthChangedAt": null,
++          "HealthReason": null,
++          "HealthStatus": null,
++          "Id": "link-UH-A",
++          "LastLookupAt": null,
++          "LastLookupOutcome": null,
++          "LastSeenAt": null,
++          "PanelSaleRequest": null,
++          "PanelSaleRequestedAt": null,
++          "SaleState": null,
++          "SaleStateReadAt": null,
++          "SaleStateReason": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-UH-A",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "PlatformConnection",
++      "Rows": [
++        {
++          "ApiVersion": "V1",
++          "DisabledAt": null,
++          "DisplayName": "N11",
++          "Environment": "PRODUCTION",
++          "ExternalStoreId": "store-golden",
++          "Id": "connection",
++          "LastErrorClass": null,
++          "LastErrorCode": null,
++          "LastSuccessAt": null,
++          "LastTestedAt": null,
++          "PlatformCode": "PTTAVM",
++          "PublicId": "connection-public",
++          "SettingsJson": {
++            "ExternalWritesEnabled": true
++          },
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "Product",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "BrandId": null,
++          "CategoryId": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "DeliveryDays": 1,
++          "Description": "golden",
++          "DescriptionOverride": null,
++          "FamilyId": "id1",
++          "Id": "card-U1",
++          "SourcePolicyVersion": 1,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "Title": "Kart U1",
++          "TitleOverride": null,
++          "TrendyolWebColorValueId": null,
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": null,
++          "VatRate": null,
++          "Version": 1,
++          "WarrantyMonths": 0
++        }
++      ]
++    },
+@ 219-247 "Product"→"ProductModel"  Tables[ProductModel]
+=4
+~          "AttributesSavedAt": null,
+=3
+-          "DefaultListPrice": null,
+-          "DefaultSalePrice": null,
+=2
+~          "Desi": null,
+~          "FieldsSavedAt": null,
+~          "Id": "id1",
+~          "ModelCode": "CB-MODEL",
+~          "ModelCodeKey": "CB-MODEL",
+=2
+~          "TitleColor": null,
+-          "TrendyolWebColorValueId": null,
+=8
++    {
++      "Table": "ProductVariant",
++      "Rows": [
++        {
++          "Barcode": "8690000000410",
++          "BarcodeNormalized": "8690000000410",
++          "CostPrice": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "Height": null,
++          "Id": "variant-UH-A",
++          "Length": null,
++          "ModelCode": "CB-MODEL",
++          "OptionSignature": "Renk=Siyah|Beden=A",
++          "ProductId": "card-U1",
++          "Sku": "UH-A",
++          "SkuNormalized": "UH-A",
++          "SortOrder": 1,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1,
++          "Weight": null,
++          "Width": null
++        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "connections PlatformConnection created x1",
++        "inventory InventoryItem created x1",
++        "products Product created x1"
++      ]
++    }
++  ]
++}
++

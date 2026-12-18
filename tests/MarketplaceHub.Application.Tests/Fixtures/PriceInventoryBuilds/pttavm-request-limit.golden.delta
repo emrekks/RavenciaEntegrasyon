@@ -1,0 +1,492 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Steps": [
++    {
++      "Build": "automatic",
++      "Succeeded": true,
++      "Error": null,
++      "Payload": {
++        "Length": 74011,
++        "Start": "{\"items\":[{\"barcode\":\"PL0001\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"quantity\":5},{\"barcode\":\"PL0002\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"quantity\":5},{\"barcode\":\"PL0003\",\"priceWithVat\":120.00,",
++        "End": "iceWithVat\":120.00,\"vatRate\":20.0000,\"quantity\":5},{\"barcode\":\"PL0999\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"quantity\":5},{\"barcode\":\"PL1000\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"quantity\":5}]}"
++      },
++      "Lines": {
++        "Count": 1000,
++        "First": {
++          "VariantId": "variant-PL-0001",
++          "OfferId": "offer-PL-0001",
++          "Barcode": "PL0001",
++          "Quantity": 5,
++          "ListPrice": 120.00,
++          "SalePrice": 120.00,
++          "Currency": "TRY",
++          "ProjectionVersion": 2,
++          "PriceVersion": 1,
++          "PriceHash": "98570BE346E2D776C6EB9E0E7EF6013AB155308DE4FFF014A22A5DCD45FDA75D",
++          "MerchantSku": null,
++          "HepsiburadaSku": null,
++          "ExternalVariantId": "PL0001",
++          "QuantityOmitted": false,
++          "PriceOmitted": false,
++          "SafetyStock": 0.0000,
++          "PriceHeld": false,
++          "StockHeld": false
++        },
++        "Last": {
++          "VariantId": "variant-PL-1000",
++          "OfferId": "offer-PL-1000",
++          "Barcode": "PL1000",
++          "Quantity": 5,
++          "ListPrice": 120.00,
++          "SalePrice": 120.00,
++          "Currency": "TRY",
++          "ProjectionVersion": 2,
++          "PriceVersion": 1,
++          "PriceHash": "98570BE346E2D776C6EB9E0E7EF6013AB155308DE4FFF014A22A5DCD45FDA75D",
++          "MerchantSku": null,
++          "HepsiburadaSku": null,
++          "ExternalVariantId": "PL1000",
++          "QuantityOmitted": false,
++          "PriceOmitted": false,
++          "SafetyStock": 0.0000,
++          "PriceHeld": false,
++          "StockHeld": false
++        }
++      },
++      "MissingInventorySkus": [],
++      "DraftInvalidOffers": [
++        {
++          "VariantId": "variant-PW-001",
++          "Sku": "PW-001",
++          "Code": "CHANNEL_OFFER_INVALID",
++          "Message": "'PW-001': PttAVM bir üründe en fazla 100 varyant tutar; PL-WIDE ürününde 101 varyant gönderilecekti. Fiyat ve stok gönderilmedi."
++        },
+@ 57-62 "001"→"002"  Steps[0].DraftInvalidOffers[1]
+=6
+@ 63-68 "002"→"003"  Steps[0].DraftInvalidOffers[2]
+=6
+@ 69-74 "003"→"004"  Steps[0].DraftInvalidOffers[3]
+=6
+@ 75-80 "004"→"005"  Steps[0].DraftInvalidOffers[4]
+=6
+@ 81-86 "005"→"006"  Steps[0].DraftInvalidOffers[5]
+=6
+@ 87-92 "006"→"007"  Steps[0].DraftInvalidOffers[6]
+=6
+@ 93-98 "007"→"008"  Steps[0].DraftInvalidOffers[7]
+=6
+@ 99-104 "008"→"009"  Steps[0].DraftInvalidOffers[8]
+=6
+@ 105-110 "009"→"010"  Steps[0].DraftInvalidOffers[9]
+=6
+@ 111-116 "010"→"011"  Steps[0].DraftInvalidOffers[10]
+=6
+@ 117-122 "011"→"012"  Steps[0].DraftInvalidOffers[11]
+=6
+@ 123-128 "012"→"013"  Steps[0].DraftInvalidOffers[12]
+=6
+@ 129-134 "013"→"014"  Steps[0].DraftInvalidOffers[13]
+=6
+@ 135-140 "014"→"015"  Steps[0].DraftInvalidOffers[14]
+=6
+@ 141-146 "015"→"016"  Steps[0].DraftInvalidOffers[15]
+=6
+@ 147-152 "016"→"017"  Steps[0].DraftInvalidOffers[16]
+=6
+@ 153-158 "017"→"018"  Steps[0].DraftInvalidOffers[17]
+=6
+@ 159-164 "018"→"019"  Steps[0].DraftInvalidOffers[18]
+=6
+@ 165-170 "019"→"020"  Steps[0].DraftInvalidOffers[19]
+=6
+@ 171-176 "020"→"021"  Steps[0].DraftInvalidOffers[20]
+=6
+@ 177-182 "021"→"022"  Steps[0].DraftInvalidOffers[21]
+=6
+@ 183-188 "022"→"023"  Steps[0].DraftInvalidOffers[22]
+=6
+@ 189-194 "023"→"024"  Steps[0].DraftInvalidOffers[23]
+=6
+@ 195-200 "024"→"025"  Steps[0].DraftInvalidOffers[24]
+=6
+@ 201-206 "025"→"026"  Steps[0].DraftInvalidOffers[25]
+=6
+@ 207-212 "026"→"027"  Steps[0].DraftInvalidOffers[26]
+=6
+@ 213-218 "027"→"028"  Steps[0].DraftInvalidOffers[27]
+=6
+@ 219-224 "028"→"029"  Steps[0].DraftInvalidOffers[28]
+=6
+@ 225-230 "029"→"030"  Steps[0].DraftInvalidOffers[29]
+=6
+@ 231-236 "030"→"031"  Steps[0].DraftInvalidOffers[30]
+=6
+@ 237-242 "031"→"032"  Steps[0].DraftInvalidOffers[31]
+=6
+@ 243-248 "032"→"033"  Steps[0].DraftInvalidOffers[32]
+=6
+@ 249-254 "033"→"034"  Steps[0].DraftInvalidOffers[33]
+=6
+@ 255-260 "034"→"035"  Steps[0].DraftInvalidOffers[34]
+=6
+@ 261-266 "035"→"036"  Steps[0].DraftInvalidOffers[35]
+=6
+@ 267-272 "036"→"037"  Steps[0].DraftInvalidOffers[36]
+=6
+@ 273-278 "037"→"038"  Steps[0].DraftInvalidOffers[37]
+=6
+@ 279-284 "038"→"039"  Steps[0].DraftInvalidOffers[38]
+=6
+@ 285-290 "039"→"040"  Steps[0].DraftInvalidOffers[39]
+=6
+@ 291-296 "040"→"041"  Steps[0].DraftInvalidOffers[40]
+=6
+@ 297-302 "041"→"042"  Steps[0].DraftInvalidOffers[41]
+=6
+@ 303-308 "042"→"043"  Steps[0].DraftInvalidOffers[42]
+=6
+@ 309-314 "043"→"044"  Steps[0].DraftInvalidOffers[43]
+=6
+@ 315-320 "044"→"045"  Steps[0].DraftInvalidOffers[44]
+=6
+@ 321-326 "045"→"046"  Steps[0].DraftInvalidOffers[45]
+=6
+@ 327-332 "046"→"047"  Steps[0].DraftInvalidOffers[46]
+=6
+@ 333-338 "047"→"048"  Steps[0].DraftInvalidOffers[47]
+=6
+@ 339-344 "048"→"049"  Steps[0].DraftInvalidOffers[48]
+=6
+@ 345-350 "049"→"050"  Steps[0].DraftInvalidOffers[49]
+=6
+@ 351-356 "050"→"051"  Steps[0].DraftInvalidOffers[50]
+=6
+@ 357-362 "051"→"052"  Steps[0].DraftInvalidOffers[51]
+=6
+@ 363-368 "052"→"053"  Steps[0].DraftInvalidOffers[52]
+=6
+@ 369-374 "053"→"054"  Steps[0].DraftInvalidOffers[53]
+=6
+@ 375-380 "054"→"055"  Steps[0].DraftInvalidOffers[54]
+=6
+@ 381-386 "055"→"056"  Steps[0].DraftInvalidOffers[55]
+=6
+@ 387-392 "056"→"057"  Steps[0].DraftInvalidOffers[56]
+=6
+@ 393-398 "057"→"058"  Steps[0].DraftInvalidOffers[57]
+=6
+@ 399-404 "058"→"059"  Steps[0].DraftInvalidOffers[58]
+=6
+@ 405-410 "059"→"060"  Steps[0].DraftInvalidOffers[59]
+=6
+@ 411-416 "060"→"061"  Steps[0].DraftInvalidOffers[60]
+=6
+@ 417-422 "061"→"062"  Steps[0].DraftInvalidOffers[61]
+=6
+@ 423-428 "062"→"063"  Steps[0].DraftInvalidOffers[62]
+=6
+@ 429-434 "063"→"064"  Steps[0].DraftInvalidOffers[63]
+=6
+@ 435-440 "064"→"065"  Steps[0].DraftInvalidOffers[64]
+=6
+@ 441-446 "065"→"066"  Steps[0].DraftInvalidOffers[65]
+=6
+@ 447-452 "066"→"067"  Steps[0].DraftInvalidOffers[66]
+=6
+@ 453-458 "067"→"068"  Steps[0].DraftInvalidOffers[67]
+=6
+@ 459-464 "068"→"069"  Steps[0].DraftInvalidOffers[68]
+=6
+@ 465-470 "069"→"070"  Steps[0].DraftInvalidOffers[69]
+=6
+@ 471-476 "070"→"071"  Steps[0].DraftInvalidOffers[70]
+=6
+@ 477-482 "071"→"072"  Steps[0].DraftInvalidOffers[71]
+=6
+@ 483-488 "072"→"073"  Steps[0].DraftInvalidOffers[72]
+=6
+@ 489-494 "073"→"074"  Steps[0].DraftInvalidOffers[73]
+=6
+@ 495-500 "074"→"075"  Steps[0].DraftInvalidOffers[74]
+=6
+@ 501-506 "075"→"076"  Steps[0].DraftInvalidOffers[75]
+=6
+@ 507-512 "076"→"077"  Steps[0].DraftInvalidOffers[76]
+=6
+@ 513-518 "077"→"078"  Steps[0].DraftInvalidOffers[77]
+=6
+@ 519-524 "078"→"079"  Steps[0].DraftInvalidOffers[78]
+=6
+@ 525-530 "079"→"080"  Steps[0].DraftInvalidOffers[79]
+=6
+@ 531-536 "080"→"081"  Steps[0].DraftInvalidOffers[80]
+=6
+@ 537-542 "081"→"082"  Steps[0].DraftInvalidOffers[81]
+=6
+@ 543-548 "082"→"083"  Steps[0].DraftInvalidOffers[82]
+=6
+@ 549-554 "083"→"084"  Steps[0].DraftInvalidOffers[83]
+=6
+@ 555-560 "084"→"085"  Steps[0].DraftInvalidOffers[84]
+=6
+@ 561-566 "085"→"086"  Steps[0].DraftInvalidOffers[85]
+=6
+@ 567-572 "086"→"087"  Steps[0].DraftInvalidOffers[86]
+=6
+@ 573-578 "087"→"088"  Steps[0].DraftInvalidOffers[87]
+=6
+@ 579-584 "088"→"089"  Steps[0].DraftInvalidOffers[88]
+=6
+@ 585-590 "089"→"090"  Steps[0].DraftInvalidOffers[89]
+=6
+@ 591-596 "090"→"091"  Steps[0].DraftInvalidOffers[90]
+=6
+@ 597-602 "091"→"092"  Steps[0].DraftInvalidOffers[91]
+=6
+@ 603-608 "092"→"093"  Steps[0].DraftInvalidOffers[92]
+=6
+@ 609-614 "093"→"094"  Steps[0].DraftInvalidOffers[93]
+=6
+@ 615-620 "094"→"095"  Steps[0].DraftInvalidOffers[94]
+=6
+@ 621-626 "095"→"096"  Steps[0].DraftInvalidOffers[95]
+=6
+@ 627-632 "096"→"097"  Steps[0].DraftInvalidOffers[96]
+=6
+@ 633-638 "097"→"098"  Steps[0].DraftInvalidOffers[97]
+=6
+@ 639-644 "098"→"099"  Steps[0].DraftInvalidOffers[98]
+=6
+@ 645-650 "099"→"100"  Steps[0].DraftInvalidOffers[99]
+=6
+@ 645-650 "099"→"101"  Steps[0].DraftInvalidOffers[100]
+=5
+~        }
++      ],
++      "PttAvmPartial": null,
++      "PttAvmMixedPrices": null,
++      "InvalidOffers": [
+@ 645-650 "099"→"001"  Steps[0].InvalidOffers[0]
+=6
+@ 667-672 "001"→"002"  Steps[0].InvalidOffers[1]
+=6
+@ 673-678 "002"→"003"  Steps[0].InvalidOffers[2]
+=6
+@ 679-684 "003"→"004"  Steps[0].InvalidOffers[3]
+=6
+@ 685-690 "004"→"005"  Steps[0].InvalidOffers[4]
+=6
+@ 691-696 "005"→"006"  Steps[0].InvalidOffers[5]
+=6
+@ 697-702 "006"→"007"  Steps[0].InvalidOffers[6]
+=6
+@ 703-708 "007"→"008"  Steps[0].InvalidOffers[7]
+=6
+@ 709-714 "008"→"009"  Steps[0].InvalidOffers[8]
+=6
+@ 715-720 "009"→"010"  Steps[0].InvalidOffers[9]
+=6
+@ 721-726 "010"→"011"  Steps[0].InvalidOffers[10]
+=6
+@ 727-732 "011"→"012"  Steps[0].InvalidOffers[11]
+=6
+@ 733-738 "012"→"013"  Steps[0].InvalidOffers[12]
+=6
+@ 739-744 "013"→"014"  Steps[0].InvalidOffers[13]
+=6
+@ 745-750 "014"→"015"  Steps[0].InvalidOffers[14]
+=6
+@ 751-756 "015"→"016"  Steps[0].InvalidOffers[15]
+=6
+@ 757-762 "016"→"017"  Steps[0].InvalidOffers[16]
+=6
+@ 763-768 "017"→"018"  Steps[0].InvalidOffers[17]
+=6
+@ 769-774 "018"→"019"  Steps[0].InvalidOffers[18]
+=6
+@ 775-780 "019"→"020"  Steps[0].InvalidOffers[19]
+=6
+@ 781-786 "020"→"021"  Steps[0].InvalidOffers[20]
+=6
+@ 787-792 "021"→"022"  Steps[0].InvalidOffers[21]
+=6
+@ 793-798 "022"→"023"  Steps[0].InvalidOffers[22]
+=6
+@ 799-804 "023"→"024"  Steps[0].InvalidOffers[23]
+=6
+@ 805-810 "024"→"025"  Steps[0].InvalidOffers[24]
+=6
+@ 811-816 "025"→"026"  Steps[0].InvalidOffers[25]
+=6
+@ 817-822 "026"→"027"  Steps[0].InvalidOffers[26]
+=6
+@ 823-828 "027"→"028"  Steps[0].InvalidOffers[27]
+=6
+@ 829-834 "028"→"029"  Steps[0].InvalidOffers[28]
+=6
+@ 835-840 "029"→"030"  Steps[0].InvalidOffers[29]
+=6
+@ 841-846 "030"→"031"  Steps[0].InvalidOffers[30]
+=6
+@ 847-852 "031"→"032"  Steps[0].InvalidOffers[31]
+=6
+@ 853-858 "032"→"033"  Steps[0].InvalidOffers[32]
+=6
+@ 859-864 "033"→"034"  Steps[0].InvalidOffers[33]
+=6
+@ 865-870 "034"→"035"  Steps[0].InvalidOffers[34]
+=6
+@ 871-876 "035"→"036"  Steps[0].InvalidOffers[35]
+=6
+@ 877-882 "036"→"037"  Steps[0].InvalidOffers[36]
+=6
+@ 883-888 "037"→"038"  Steps[0].InvalidOffers[37]
+=6
+@ 889-894 "038"→"039"  Steps[0].InvalidOffers[38]
+=6
+@ 895-900 "039"→"040"  Steps[0].InvalidOffers[39]
+=6
+@ 901-906 "040"→"041"  Steps[0].InvalidOffers[40]
+=6
+@ 907-912 "041"→"042"  Steps[0].InvalidOffers[41]
+=6
+@ 913-918 "042"→"043"  Steps[0].InvalidOffers[42]
+=6
+@ 919-924 "043"→"044"  Steps[0].InvalidOffers[43]
+=6
+@ 925-930 "044"→"045"  Steps[0].InvalidOffers[44]
+=6
+@ 931-936 "045"→"046"  Steps[0].InvalidOffers[45]
+=6
+@ 937-942 "046"→"047"  Steps[0].InvalidOffers[46]
+=6
+@ 943-948 "047"→"048"  Steps[0].InvalidOffers[47]
+=6
+@ 949-954 "048"→"049"  Steps[0].InvalidOffers[48]
+=6
+@ 955-960 "049"→"050"  Steps[0].InvalidOffers[49]
+=6
+@ 961-966 "050"→"051"  Steps[0].InvalidOffers[50]
+=6
+@ 967-972 "051"→"052"  Steps[0].InvalidOffers[51]
+=6
+@ 973-978 "052"→"053"  Steps[0].InvalidOffers[52]
+=6
+@ 979-984 "053"→"054"  Steps[0].InvalidOffers[53]
+=6
+@ 985-990 "054"→"055"  Steps[0].InvalidOffers[54]
+=6
+@ 991-996 "055"→"056"  Steps[0].InvalidOffers[55]
+=6
+@ 997-1002 "056"→"057"  Steps[0].InvalidOffers[56]
+=6
+@ 1003-1008 "057"→"058"  Steps[0].InvalidOffers[57]
+=6
+@ 1009-1014 "058"→"059"  Steps[0].InvalidOffers[58]
+=6
+@ 1015-1020 "059"→"060"  Steps[0].InvalidOffers[59]
+=6
+@ 1021-1026 "060"→"061"  Steps[0].InvalidOffers[60]
+=6
+@ 1027-1032 "061"→"062"  Steps[0].InvalidOffers[61]
+=6
+@ 1033-1038 "062"→"063"  Steps[0].InvalidOffers[62]
+=6
+@ 1039-1044 "063"→"064"  Steps[0].InvalidOffers[63]
+=6
+@ 1045-1050 "064"→"065"  Steps[0].InvalidOffers[64]
+=6
+@ 1051-1056 "065"→"066"  Steps[0].InvalidOffers[65]
+=6
+@ 1057-1062 "066"→"067"  Steps[0].InvalidOffers[66]
+=6
+@ 1063-1068 "067"→"068"  Steps[0].InvalidOffers[67]
+=6
+@ 1069-1074 "068"→"069"  Steps[0].InvalidOffers[68]
+=6
+@ 1075-1080 "069"→"070"  Steps[0].InvalidOffers[69]
+=6
+@ 1081-1086 "070"→"071"  Steps[0].InvalidOffers[70]
+=6
+@ 1087-1092 "071"→"072"  Steps[0].InvalidOffers[71]
+=6
+@ 1093-1098 "072"→"073"  Steps[0].InvalidOffers[72]
+=6
+@ 1099-1104 "073"→"074"  Steps[0].InvalidOffers[73]
+=6
+@ 1105-1110 "074"→"075"  Steps[0].InvalidOffers[74]
+=6
+@ 1111-1116 "075"→"076"  Steps[0].InvalidOffers[75]
+=6
+@ 1117-1122 "076"→"077"  Steps[0].InvalidOffers[76]
+=6
+@ 1123-1128 "077"→"078"  Steps[0].InvalidOffers[77]
+=6
+@ 1129-1134 "078"→"079"  Steps[0].InvalidOffers[78]
+=6
+@ 1135-1140 "079"→"080"  Steps[0].InvalidOffers[79]
+=6
+@ 1141-1146 "080"→"081"  Steps[0].InvalidOffers[80]
+=6
+@ 1147-1152 "081"→"082"  Steps[0].InvalidOffers[81]
+=6
+@ 1153-1158 "082"→"083"  Steps[0].InvalidOffers[82]
+=6
+@ 1159-1164 "083"→"084"  Steps[0].InvalidOffers[83]
+=6
+@ 1165-1170 "084"→"085"  Steps[0].InvalidOffers[84]
+=6
+@ 1171-1176 "085"→"086"  Steps[0].InvalidOffers[85]
+=6
+@ 1177-1182 "086"→"087"  Steps[0].InvalidOffers[86]
+=6
+@ 1183-1188 "087"→"088"  Steps[0].InvalidOffers[87]
+=6
+@ 1189-1194 "088"→"089"  Steps[0].InvalidOffers[88]
+=6
+@ 1195-1200 "089"→"090"  Steps[0].InvalidOffers[89]
+=6
+@ 1201-1206 "090"→"091"  Steps[0].InvalidOffers[90]
+=6
+@ 1207-1212 "091"→"092"  Steps[0].InvalidOffers[91]
+=6
+@ 1213-1218 "092"→"093"  Steps[0].InvalidOffers[92]
+=6
+@ 1219-1224 "093"→"094"  Steps[0].InvalidOffers[93]
+=6
+@ 1225-1230 "094"→"095"  Steps[0].InvalidOffers[94]
+=6
+@ 1231-1236 "095"→"096"  Steps[0].InvalidOffers[95]
+=6
+@ 1237-1242 "096"→"097"  Steps[0].InvalidOffers[96]
+=6
+@ 1243-1248 "097"→"098"  Steps[0].InvalidOffers[97]
+=6
+@ 1249-1254 "098"→"099"  Steps[0].InvalidOffers[98]
+=6
+@ 1255-1260 "099"→"100"  Steps[0].InvalidOffers[99]
+=6
+@ 1255-1260 "099"→"101"  Steps[0].InvalidOffers[100]
+=5
+~        }
++      ],
++      "ListingPendingSkus": [],
++      "FirstPricesHeld": [],
++      "Statements": [
++        "SELECT integration.platform_connections",
++        "SELECT integration.sync_cursors",
++        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_variant_links inventory.inventory_items",
++        "SELECT catalog.marketplace_product_links",
++        "SELECT catalog.marketplace_product_links catalog.product_variants",
++        "SELECT catalog.products catalog.product_models",
++        "SELECT catalog.products"
++      ],
++      "ClockReads": 1
++    }
++  ],
++  "Tables": {
++    "ChannelOffers": 1102,
++    "Settled": 0
++  }
++}
++

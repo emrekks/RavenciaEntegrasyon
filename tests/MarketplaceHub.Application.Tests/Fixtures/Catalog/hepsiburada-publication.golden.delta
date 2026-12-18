@@ -1,0 +1,435 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++[
++  {
++    "Scenario": "whole",
++    "Refusal": null,
++    "Draft": "profile listing, category 60001234, brand Ravencia",
++    "Skus": [
++      "MZ700-001/8690000001",
++      "MZ700-002/8690000002",
++      "MZ700-003/8690000003"
++    ],
++    "PayloadHash": "E21D793877E9CF6216813F92C8BA32F012919E4792DE3E7B540EF7D22253D058",
++    "PayloadJson": [
++      {
++        "categoryId": 60001234,
++        "merchant": "hb-golden-merchant",
++        "attributes": {
++          "merchantSku": "MZ700-001",
++          "VaryantGroupID": "MZ700",
++          "Barcode": "8690000001",
++          "UrunAdi": "Ravencia Kadın Triko Bluz",
++          "UrunAciklamasi": "Yumuşak triko bluz, uzun kollu.",
++          "Marka": "Ravencia",
++          "tax_vat_rate": "10",
++          "price": "630,00",
++          "stock": "5",
++          "GarantiSuresi": 24,
++          "kg": "1.5",
++          "Image1": "https://cdn.example.com/mz700/1.jpg",
++          "Image2": "https://panel.example.test/api/v1/public/product-media/4b5e0d13-0000-7000-8000-000000000083/content-1800.jpg",
++          "kumas_property": "Pamuk",
++          "yaka_property": "Hakim Yaka",
++          "desen_sayisi": "2.0000",
++          "beden_variant_property": "M",
++          "renk_variant_property": "Siyah",
++          "kalip_property": "Regular",
++          "mensei": "Türkiye",
++          "kombin_id": "MZ700"
++        }
++      },
+@ 13-39 "001"→"002"  [whole].PayloadJson[1]
+=1
+~        "categoryId": 60001234,
+=18
+~          "beden_variant_property": "L",
+=6
+@ 40-66 "002"→"003"  [whole].PayloadJson[2]
+=11
+~          "price": "550,14",
+=3
+~          "Image1": "https://cdn.example.com/mz700/beyaz.jpg",
+-          "Image2": "https://panel.example.test/api/v1/public/product-media/4b5e0d13-0000-7000-8000-000000000083/content-1800.jpg",
+=3
+~          "beden_variant_property": "M",
+~          "renk_variant_property": "Beyaz (White)",
+=4
+~      }
++    ]
++  },
+@ 2-94 "whole"→"whole again, the JPEG copy already made"  [whole again, the JPEG copy already made]
+=93
+@ 95-187 "whole again, the JPEG copy already made"→"adding send, the first variant already there"  [adding send, the first variant already there]
+=5
+-      "MZ700-001/8690000001",
+=3
+~    "PayloadHash": "18C7FCBA4D85BDE66D1DA04F26B6A43157FD6CF56C42BF05CBC2366C1A1954BA",
+=5
+-          "merchantSku": "MZ700-001",
+-          "VaryantGroupID": "MZ700",
+-          "Barcode": "8690000001",
+-          "UrunAdi": "Ravencia Kadın Triko Bluz",
+-          "UrunAciklamasi": "Yumuşak triko bluz, uzun kollu.",
+-          "Marka": "Ravencia",
+-          "tax_vat_rate": "10",
+-          "price": "630,00",
+-          "stock": "5",
+-          "GarantiSuresi": 24,
+-          "kg": "1.5",
+-          "Image1": "https://cdn.example.com/mz700/1.jpg",
+-          "Image2": "https://panel.example.test/api/v1/public/product-media/4b5e0d13-0000-7000-8000-000000000083/content-1800.jpg",
+-          "kumas_property": "Pamuk",
+-          "yaka_property": "Hakim Yaka",
+-          "desen_sayisi": "2.0000",
+-          "beden_variant_property": "M",
+-          "renk_variant_property": "Siyah",
+-          "kalip_property": "Regular",
+-          "mensei": "Türkiye",
+-          "kombin_id": "MZ700"
+-        }
+-      },
+-      {
+-        "categoryId": 60001234,
+-        "merchant": "hb-golden-merchant",
+-        "attributes": {
+=51
++  {
++    "Scenario": "adding send, every variant there",
++    "Refusal": "PRODUCT_ALREADY_LIVE 409: Kartın bütün varyantları Hepsiburada'da zaten var; gönderilecek yeni varyant yok.",
++    "Draft": null,
++    "Skus": [],
++    "PayloadHash": null,
++    "PayloadJson": null
++  },
+@ 253-260 "adding send, every variant there"→"unknown card"  [unknown card]
+=2
+~    "Refusal": "RESOURCE_NOT_FOUND 404: Kayıt bulunamadı.",
+=5
+@ 261-268 "unknown"→"archived"  [archived card]
+=2
+~    "Refusal": "PRODUCT_ARCHIVED 422: Arşivlenmiş ürün yayınlanamaz.",
+=5
+@ 269-276 "archived"→"draft"  [draft card]
+=2
+~    "Refusal": "PRODUCT_DRAFT 422: Taslak ürün pazaryerine gönderilemez. Önce zorunlu alanları tamamlayıp ürünü Kaydet ile kaydedin.",
+=5
+@ 261-268 "unknown card"→"not a Hepsiburada store"  [not a Hepsiburada store]
+=8
+@ 285-292 "not a Hepsiburada store"→"no listing record"  [no listing record]
+=2
+~    "Refusal": "LISTING_PROFILE_REQUIRED 422: Bu ürünün Hepsiburada yayın kaydı yok. Ürün bu mağazada zaten satışta ise Ürünler sayfasında İçe / Dışa Aktar > Platformdan Ürün Çek ile bu mağaza için ürün bilgilerini okuyan bir çekim çalıştırın (Mevcut Ürünleri Güncelle ya da Tam Katalog Taraması); çekim yayın kaydını oluşturur, sonra güncellemeyi tekrar deneyin. Ürün orada yoksa önce Yayınla ile gönderin.",
+=5
+@ 293-300 "no listing record"→"listing record disabled"  [listing record disabled]
+=2
+~    "Refusal": "LISTING_PROFILE_DISABLED 422: Bu mağazadaki yayın kaydı devre dışı; yayın işi oluşturulamaz.",
+=5
+@ 301-308 "listing record disabled"→"no category mapping"  [no category mapping]
+=2
+~    "Refusal": "CATEGORY_MAPPING_REQUIRED 422: Hepsiburada kategori eşlemesi yok: Eşleştirmeler › Kategori Eşleme › Hepsiburada sekmesinde 'Bluz' kategorisini eşleyin. categoryId=[Hepsiburada kategori eşlemesi yok: Eşleştirmeler › Kategori Eşleme › Hepsiburada sekmesinde 'Bluz' kategorisini eşleyin.]",
+=5
+@ 309-316 "no category mapping"→"listing category conflicts"  [listing category conflicts]
+=2
+~    "Refusal": "LISTING_MAPPING_CONFLICT 409: Yayın kaydındaki kategori, güncel doğrulanmış Hepsiburada eşlemesiyle çelişiyor.",
+=5
+@ 95-187 "whole again, the JPEG copy already made"→"listing category agrees"  [listing category agrees]
+=93
+@ 317-324 "listing category conflicts"→"category id not a number"  [category id not a number]
+=2
+~    "Refusal": "CATEGORY_MAPPING_INVALID 422: Hepsiburada kategori kimliği pozitif bir tam sayı olmalıdır. categoryId=[Hepsiburada kategori kimliği pozitif bir tam sayı olmalıdır.]",
+=5
+@ 418-425 "category id not a number"→"attribute snapshot not current"  [attribute snapshot not current]
+=2
+~    "Refusal": "ATTRIBUTE_SNAPSHOT_REQUIRED 422: Seçilen Hepsiburada kategorisinin güncel özellik listesi gerekir; Eşleştirmeler › Kategori Eşleme'de kategorinin özelliklerini Pazaryerinden Güncelle ile okuyun.",
+=5
+@ 426-433 "attribute snapshot not current"→"a mapping to a field not in the snapshot"  [a mapping to a field not in the snapshot]
+=2
+~    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: Özellik eşlemesi Hepsiburada kategorisinin güncel alan listesinde bulunamadı.",
+=5
+@ 434-441 "field not in the snapshot"→"standard field"  [a mapping to a standard field]
+=2
+~    "Refusal": "ATTRIBUTE_IMPORT_KEY_INVALID 422: Hepsiburada kategori özelliğinin aktarım alanı anahtarı geçersiz veya standart alanla çakışıyor.",
+=5
+@ 442-449 "standard field"→"field whose key is unusable"  [a mapping to a field whose key is unusable]
+=8
+@ 450-457 "a mapping to a field whose key is unusable"→"required field unmapped"  [required field unmapped]
+=2
+~    "Refusal": "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED 422: Zorunlu Hepsiburada özelliği 'Kumaş' eşlenmemiş.",
+=5
+@ 325-417 "listing category agrees"→"required field unmapped, a connection default fills it"  [required field unmapped, a connection default fills it]
+=9
+~    "PayloadHash": "B4DB2FF3F3F7AB76F92698FECC925F92792ED1287293517F7DDC5ABE6A671240",
+=18
+-          "kumas_property": "Pamuk",
+=5
++          "kumas_property": "Viskon",
+=21
+-          "kumas_property": "Pamuk",
+=5
++          "kumas_property": "Viskon",
+=20
+-          "kumas_property": "Pamuk",
+=5
++          "kumas_property": "Viskon",
+=6
+@ 458-465 "unmapped"→"unmapped, its list default not offered"  [required field unmapped, its list default not offered]
+=8
+@ 325-417 "listing category agrees"→"free-text default on a list field"  [free-text default on a list field]
+=9
+~    "PayloadHash": "22E075E8926B8848F4162D10A58102ABFF394A17D40CDD1CFC158818C4E0D7D4",
+=23
+-          "kalip_property": "Regular",
+=26
+-          "kalip_property": "Regular",
+=25
+-          "kalip_property": "Regular",
+=6
+@ 559-566 "required field unmapped, its list default not offered"→"brand inactive"  [brand inactive]
+=2
+~    "Refusal": "BRAND_REQUIRED 422: Hepsiburada ürün aktarımı için etkin bir yerel marka seçilmelidir. brandId=[Hepsiburada ürün aktarımı için etkin bir yerel marka seçilmelidir.]",
+=5
+@ 657-664 "brand inactive"→"every variant archived"  [every variant archived]
+=2
+~    "Refusal": "PRODUCT_VARIANT_REQUIRED 422: Yayın için en az bir etkin varyant gerekir.",
+=5
+@ 188-252 "adding send, the first variant already there"→"one variant archived"  [one variant archived]
+=5
+~      "MZ700-001/8690000001",
+=2
+~    "PayloadHash": "6223FB2E5E1F0FED1DBCA5C3735CDC18DDFD99A08F07220A22DA28045527B4D0",
+=5
+~          "merchantSku": "MZ700-001",
+=1
+~          "Barcode": "8690000001",
+=13
+~          "beden_variant_property": "M",
+=34
+@ 665-672 "every variant archived"→"barcode with a space"  [barcode with a space]
+=2
+~    "Refusal": "BARCODE_INVALID 422: Hepsiburada ürün aktarımında tüm varyantların barkodu olmalı: en fazla 40 karakter; yalnız harf, rakam, nokta, tire, alt çizgi.",
+=5
+@ 325-417 "listing category agrees"→"seller's own barcode"  [seller's own barcode]
+=6
+~      "MZ700-002/RYP004-01",
+=2
+~    "PayloadHash": "8EA3EBFC697E11ECF76D286718866C82EC2C3E86F8AD94A1163B30E17BF27F22",
+=34
+~          "Barcode": "RYP004-01",
+=48
+@ 738-745 "barcode with a space"→"two variants with one barcode"  [two variants with one barcode]
+=2
+~    "Refusal": "BARCODE_DUPLICATE 422: Hepsiburada ürün aktarımındaki barkodlar benzersiz olmalıdır.",
+=5
+@ 839-846 "two variants with one barcode"→"barcode held by another card on this store"  [barcode held by another card on this store]
+=2
+~    "Refusal": "BARCODE_DUPLICATE 409: '8690000002' kodu bu bağlantıda başka bir ürünün varyantında kullanılıyor; aynı mağazada iki ürün aynı barkodu veya stok kodunu kullanamaz.",
+=5
+@ 847-854 "barcode held by another card on this store"→"stock code blank"  [stock code blank]
+=2
+~    "Refusal": "MERCHANT_SKU_INVALID 422: Hepsiburada merchantSku boş olmamalı ve boşluk yerine noktalama kullanılmalıdır.",
+=5
+@ 855-862 "stock code blank"→"two stock codes alike once normalised"  [two stock codes alike once normalised]
+=2
+~    "Refusal": "MERCHANT_SKU_DUPLICATE 422: Büyük harf/boşluksuz dönüşüm sonrası merchantSku değerleri benzersiz olmalıdır.",
+=5
+@ 325-417 "listing category agrees"→"stock code with inner spaces"  [stock code with inner spaces]
+=6
+~      "MZ700-B-002/8690000002",
+=2
+~    "PayloadHash": "1C25D5D4039404371098D601FCBACA75F71A1D12A7A9BEB14E81FB112B676656",
+=32
+~          "merchantSku": "MZ700-B-002",
+=50
+@ 863-870 "two stock codes alike once normalised"→"price inactive"  [price inactive]
+=2
+~    "Refusal": "CHANNEL_OFFER_REQUIRED 422: Her varyant için etkin Hepsiburada fiyat teklifi gerekir.",
+=5
+@ 964-971 "price inactive"→"no MAIN stock row"  [no MAIN stock row]
+=2
+~    "Refusal": "INVENTORY_REQUIRED 422: Her varyant için MAIN stok kaydı gerekir.",
+=5
+@ 972-979 "no MAIN stock row"→"price in another currency"  [price in another currency]
+=2
+~    "Refusal": "CHANNEL_OFFER_INVALID 422: ' mz700-001 ' için TRY para birimi ve listPrice >= salePrice > 0 kuralı sağlanmalıdır.",
+=5
+@ 980-987 "price in another currency"→"vat rate with a fraction"  [vat rate with a fraction]
+=2
+~    "Refusal": "VAT_RATE_INVALID 422: ' mz700-001 ' için KDV oranı 0-100 arasında tam sayı olmalıdır.",
+=5
+@ 325-417 "listing category agrees"→"stock under the safety stock"  [stock under the safety stock]
+=9
+~    "PayloadHash": "C8742E94BAD7309DBEDE2738D3A45AC68B8CCE548FC70DDEC4C8A48CFF13DC5A",
+=40
+~          "stock": "0",
+=42
+@ 325-417 "listing category agrees"→"title override with the brand in front"  [title override with the brand in front]
+=9
+~    "PayloadHash": "FFC6DEB4142BB91558A43BCA230CB7292F87EBA4C1E47EF08B0772C912B8D018",
+=8
+~          "UrunAdi": "RAVENCİA Özel Bluz",
+=26
+~          "UrunAdi": "RAVENCİA Özel Bluz",
+=26
+~          "UrunAdi": "RAVENCİA Özel Bluz",
+=20
+@ 988-995 "vat rate with a fraction"→"title too long"  [title too long]
+=2
+~    "Refusal": "PRODUCT_TITLE_INVALID 422: Hepsiburada ürün başlığı 1-200 karakter olmalıdır.",
+=5
+@ 1182-1189 "title too long"→"description override blank"  [description override blank]
+=2
+~    "Refusal": "PRODUCT_DESCRIPTION_INVALID 422: Hepsiburada ürün açıklaması 1-30000 karakter olmalıdır.",
+=5
+@ 1190-1197 "description override blank"→"no picture"  [no picture]
+=2
+~    "Refusal": "PRODUCT_MEDIA_PUBLIC_URL_REQUIRED 422: ' mz700-001 ' için en az bir herkese açık HTTPS ürün görseli gerekir.",
+=5
+@ 1198-1205 "no picture"→"linked picture over http"  [linked picture over http]
+=2
+~    "Refusal": "PRODUCT_MEDIA_PUBLIC_URL_INVALID 422: ' mz700-001 ' için görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır.",
+=5
+@ 1206-1213 "linked picture over http"→"stored picture not JPEG or PNG"  [stored picture not JPEG or PNG]
+=2
+~    "Refusal": "PRODUCT_MEDIA_MIME_INVALID 422: ' mz700-001 ' ürün görselleri JPEG veya PNG olmalıdır.",
+=5
+@ 1214-1221 "not JPEG or PNG"→"is not a picture"  [stored picture is not a picture]
+=2
+~    "Refusal": "PRODUCT_MEDIA_COPY_FAILED 422: ' mz700-001 ' için 3. görselin Hepsiburada kopyası (1800 px JPEG) hazırlanamadı: görsel dosyası okunamıyor ya da bozuk. Açılmayan bir görsel bağlantısı gönderilmez; görseli ürün kartında yeniden yükleyip tekrar deneyin.",
+=5
+@ 1222-1229 "picture is not a picture"→"picture's file is gone"  [stored picture's file is gone]
+=8
+@ 325-417 "listing category agrees"→"six pictures"  [six pictures]
+=9
+~    "PayloadHash": "B3D8C70824D06144944DF0406225FA352188215F526FD9AB1FE5DDF96B862C99",
+=18
++          "Image3": "https://cdn.example.com/mz700/extra-0.jpg",
++          "Image4": "https://cdn.example.com/mz700/extra-1.jpg",
++          "Image5": "https://cdn.example.com/mz700/extra-2.jpg",
+=27
++          "Image3": "https://cdn.example.com/mz700/extra-0.jpg",
++          "Image4": "https://cdn.example.com/mz700/extra-1.jpg",
++          "Image5": "https://cdn.example.com/mz700/extra-2.jpg",
+=38
+@ 325-417 "category agrees"→"warranty"  [listing warranty]
+=9
+~    "PayloadHash": "B42F20B460C038E776970C72F2F963DFA6AEBC6C8A180F6D1C5977B71B86F4F0",
+=14
+~          "GarantiSuresi": 36,
+=26
+~          "GarantiSuresi": 36,
+=26
+~          "GarantiSuresi": 36,
+=14
+@ 1230-1237 "stored picture's file is gone"→"listing warranty not a number"  [listing warranty not a number]
+=2
+~    "Refusal": "WARRANTY_INVALID 422: Garanti süresi ay cinsinden tam sayı olmalıdır.",
+=5
+@ 1337-1429 "listing warranty"→"warranty zero on the card"  [warranty zero on the card]
+=9
+~    "PayloadHash": "92958F4DD36488F9EA0AE9FF8C1566028866C221ABABF18E419A90AA4A696F6F",
+=14
+~          "GarantiSuresi": 0,
+=26
+~          "GarantiSuresi": 0,
+=26
+~          "GarantiSuresi": 0,
+=14
+@ 1430-1437 "listing warranty not a number"→"no warranty anywhere"  [no warranty anywhere]
+=2
+~    "Refusal": "WARRANTY_REQUIRED 422: Garanti Süresi boş; ürün kartında Garanti Süresi girin (0 = garanti yok).",
+=5
+@ 1531-1538 "no warranty anywhere"→"desi with three decimals"  [desi with three decimals]
+=2
+~    "Refusal": "DESI_PRECISION_INVALID 422: ' mz700-001 ' desi değeri en fazla iki ondalık basamak içermelidir.",
+=5
+@ 325-417 "listing category agrees"→"no desi"  [no desi]
+=9
+~    "PayloadHash": "E0EA8ACA0014825F418C21D5D383E4492B3FA71A16A86BB07E956EBD91532623",
+=15
+-          "kg": "1.5",
+=26
+-          "kg": "1.5",
+=26
+-          "kg": "1.5",
+=13
+@ 325-417 "listing category agrees"→"one panel attribute on two fields"  [one panel attribute on two fields]
+=9
+~    "PayloadHash": "699C7FC7D7BD81B4634694DD5C09555129D0D97AA9EC9B167004BC4EA5148584",
+=19
++          "yaka2_property": "Hakim Yaka",
+=27
++          "yaka2_property": "Hakim Yaka",
+=26
++          "yaka2_property": "Hakim Yaka",
+=11
+@ 1539-1546 "desi with three decimals"→"two values of one attribute"  [two values of one attribute]
+=2
+~    "Refusal": "ATTRIBUTE_MULTIVALUE_UNSUPPORTED 422: 'Kumaş' için Hepsiburada içe aktarma dosyasında birden fazla değerin güvenli gösterimi SIT fixture'ıyla doğrulanmamış.",
+=5
+@ 1733-1740 "two values of one attribute"→"attribute value without a value mapping"  [attribute value without a value mapping]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Kumaş: Pamuk' için doğrulanmış Hepsiburada değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Hepsiburada değeriyle eşleyin.",
+=5
+@ 1741-1748 "without a value mapping"→"no longer active"  [attribute value no longer active]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_INVALID 422: 'Kumaş' için seçilen yerel değer bulunamadı.",
+=5
+@ 1749-1756 "attribute value no longer active"→"free text on a field that takes none"  [free text on a field that takes none]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Yaka Tipi' serbest değer kabul etmiyor ('Hakim Yaka'); listeden bir değer seçip eşleyin.",
+=5
+@ 1757-1764 "free text on a field that takes none"→"option without a mapped panel attribute"  [option without a mapped panel attribute]
+=2
+~    "Refusal": "OPTION_MAPPING_REQUIRED 422: 'Renk Tonu' varyant seçeneği için Hepsiburada özellik eşlemesi gerekir.",
+=5
+@ 1765-1772 "without a mapped panel attribute"→"value without a panel value, field takes no free text"  [option value without a panel value, field takes no free text]
+=2
+~    "Refusal": "OPTION_VALUE_MAPPING_REQUIRED 422: 'Beden:  L ' seçeneği için güncel Hepsiburada değer eşlemesi gerekir.",
+=5
+@ 1773-1780 "panel value, field takes no free text"→"value mapping"  [option value without a value mapping]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Renk: Siyah' için doğrulanmış Hepsiburada değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Hepsiburada değeriyle eşleyin.",
+=5
+@ 1781-1788 "without a value mapping"→"mapped to two values"  [option value mapped to two values]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS 422: 'Renk: Siyah' birden fazla Hepsiburada değerine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin.",
+=5
+@ 1789-1796 "option value mapped to two values"→"required field left empty"  [required field left empty]
+=2
+~    "Refusal": "REQUIRED_ATTRIBUTE_MISSING 422: ' mz700-001 ' için Hepsiburada zorunlu özelliği 'Kumaş' değeri eksik.",
+=5
+@ 996-1088 "stock under the safety stock"→"variant's own attribute value"  [variant's own attribute value]
+=9
+~    "PayloadHash": "51A4EA482A40E1C34860540AF3C9AC7621E93E3F1483BD2236C1C89584D88D35",
+=40
+~          "stock": "5",
+=31
+~          "yaka_property": "Bisiklet Yaka",
+=10
+@ 1805-1897 "variant's own attribute"→"select attribute on two fields, each with its"  [select attribute on two fields, each with its value]
+=9
+~    "PayloadHash": "A928FD4F240401CE2CAD0BD871A885FC73179940E6B05049F28E13002C17C30D",
+=18
++          "kalip_property": "Slim",
+=5
+-          "kalip_property": "Regular",
+=21
++          "kalip_property": "Slim",
+=5
+-          "kalip_property": "Regular",
+=20
++          "kalip_property": "Slim",
+=1
+~          "yaka_property": "Hakim Yaka",
+=3
+-          "kalip_property": "Regular",
+=6
++  {
++    "Scenario": "option on two fields, the second without a value mapping",
++    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Kalıp: Siyah' için doğrulanmış Hepsiburada değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Hepsiburada değeriyle eşleyin.",
++    "Draft": null,
++    "Skus": [],
++    "PayloadHash": null,
++    "PayloadJson": null
++  }
++]
++

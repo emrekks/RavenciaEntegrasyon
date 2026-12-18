@@ -1,0 +1,68 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_action-decision-succeeded.golden.json
+=6  Runs[send].Result.Kind
+~        "Kind": "ManualReview",
+~        "ErrorCode": "EXTERNAL_EFFECT_AMBIGUOUS",
+~        "ErrorSummary": "<message:EXTERNAL_EFFECT_AMBIGUOUS#1>",
+=4  Runs[send].Result.Succeeded
+~        "Succeeded": false,
+=2  Runs[send].Calls
+~      "Calls": [
++        "returns.Execute key=golden-return-decision {\"ExternalClaimId\":\"fixture-id1\",\"ExternalLineItemIds\":[\"fixture-id3\",\"fixture-id2\"],\"Action\":\"APPROVE\",\"ReasonCode\":null,\"Explanation\":\"golden karar\",\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":null}"
++      ]
+=5  Runs[same-job-again].Result.Kind
+~        "Kind": "ManualReview",
+~        "ErrorCode": "NETWORK_TIMEOUT",
+~        "ErrorSummary": "<message:NETWORK_TIMEOUT#1>",
+=4  Runs[same-job-again].Result.Succeeded
+~        "Succeeded": false,
+=7  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": "RETURN_APPROVE",
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:02",
++          "EffectType": "RETURN_ACTION",
++          "ExpectedValue": null,
++          "Id": "id1",
++          "IdempotencyKey": "golden-return-decision",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:00:04",
++          "TargetId": "claim",
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
+=8  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id2",
+=200  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id3",
+=17  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id4",
+=11  Tables[PackageLineAllocation].Rows[1].Id
+~          "Id": "id5",
+=82  Tables[ReturnDecision].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:05",
+=1  Tables[ReturnDecision].Rows[0].ErrorCode
+~          "ErrorCode": "NETWORK_TIMEOUT",
+=6  Tables[ReturnDecision].Rows[0].Status
+~          "Status": "MANUAL_REVIEW",
+=78  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 2,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id6",
+~          "LastAttemptAt": "T+00:01:07",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "NETWORK_TIMEOUT",
+~          "LastErrorAt": "T+00:01:08",
+~          "LastFailedCount": 1,
+=5  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 1,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": null,
+=20

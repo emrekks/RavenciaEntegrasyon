@@ -1,0 +1,17 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: instant-trendyol-lines-settled.golden.json
+=7  Runs[approve].Result.Error.Code
+~          "Code": "HEPSIBURADA_MISSING_INVOICE_MANUAL",
+~          "Message": "Eksik fatura taleplerinin kabul işlemi Hepsiburada panelinden yapılmalıdır.",
+=187  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "HEPSIBURADA",
+~          "Environment": "STAGE",
+=6  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=135  Tables[ReturnClaim].Rows[0].RawStatus
+~          "RawStatus": "Open",
+~          "ReasonCode": "MissingInvoice",
+=32  Tables[ReturnLine].Rows[0].RawStatus
+~          "RawStatus": "WaitingInAction",
+=12  Tables[ReturnLine].Rows[1].RawStatus
+~          "RawStatus": "WaitingInAction",
+=18

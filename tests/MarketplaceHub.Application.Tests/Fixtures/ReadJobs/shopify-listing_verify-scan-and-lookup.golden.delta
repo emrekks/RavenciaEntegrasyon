@@ -1,0 +1,93 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-listing_verify-scan-and-lookup.golden.json
+=8  Runs[scan].Result.ErrorSummary
+~        "ErrorSummary": "<message:LISTING_VERIFY_COMPLETED#1>",
+=50  Tables[IntegrationJob].Table
+-      "Table": "ChannelListingProfile",
+-      "Rows": [
+-        {
+-          "ActualStatus": "UNKNOWN",
+-          "CargoProfile": null,
+-          "ConnectionId": "connection",
+-          "DeliveryTimeDays": null,
+-          "DescriptionOverride": null,
+-          "DesiredStatus": "LIVE",
+-          "Enabled": true,
+-          "ExternalBrandId": null,
+-          "ExternalCategoryId": null,
+-          "Id": "id1",
+-          "LastRejectionCode": null,
+-          "Origin": null,
+-          "PackageContent": null,
+-          "ProductId": "product-LV-SEEN",
+-          "Source": "MARKETPLACE_IMPORT",
+-          "TenantId": "tenant",
+-          "TitleOverride": null,
+-          "VatOverride": null,
+-          "Version": 1,
+-          "Warranty": null
+-        }
+-      ]
+-    },
+-    {
+-      "Table": "ChannelListingVariant",
+-      "Rows": [
+-        {
+-          "ActualStatus": "UNKNOWN",
+-          "DesiredStatus": "LIVE",
+-          "ExternalBarcode": "869100000001",
+-          "ExternalSku": "869100000001",
+-          "Id": "id2",
+-          "ProfileId": "id1",
+-          "RejectionCode": null,
+-          "TenantId": "tenant",
+-          "VariantId": "variant-LV-SEEN"
+-        }
+-      ]
+-    },
+-    {
+=35  Tables[IntegrationJob].Rows[0].PayloadJson.RunSummary
+~            "RunSummary": "Shopify doğrulama taraması: 2 ürün okundu, bağlı 2 koddan 1 tanesi görüldü; 1 kod ilk kez görülmedi, 0 kod bulunamadı işaretlendi, 2 kod tekil sorguya alındı (1 tanesi bulunamadı kodun yeniden sorgusu)."
+=23  Tables[MarketplaceVariantLink].Table
+-      "Table": "MarketplaceListingState",
+-      "Rows": [
+-        {
+-          "ActualStatus": "UNKNOWN",
+-          "ConnectionId": "connection",
+-          "DesiredStatus": "LIVE",
+-          "Id": "id3",
+-          "LastRejectionCode": null,
+-          "PayloadHash": null,
+-          "TenantId": "tenant",
+-          "VariantId": "variant-LV-SEEN",
+-          "Version": 1
+-        }
+-      ]
+-    },
+-    {
+=83  Tables[OperationalIssue].Rows[0].Id
+~          "Id": "id1",
+=11  Tables[OperationalIssue].Rows[0].Summary
+~          "Summary": "<message:LISTING_NOT_FOUND#1>",
+=10  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "SHOPIFY",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "SHOPIFY",
+=21  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id2",
+=23  Tables[Product].Rows[1].FamilyId
+~          "FamilyId": "id3",
+=23  Tables[Product].Rows[2].FamilyId
+~          "FamilyId": "id4",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id4",
+=20  Tables[ProductModel].Rows[1].Id
+~          "Id": "id3",
+=20  Tables[ProductModel].Rows[2].Id
+~          "Id": "id2",
+=95  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id5",
+=27  Tables[SyncCursor].Rows[1].Id
+~          "Id": "id6",
+=27  Tables[SyncCursor].Rows[2].Id
+~          "Id": "id7",
+=34

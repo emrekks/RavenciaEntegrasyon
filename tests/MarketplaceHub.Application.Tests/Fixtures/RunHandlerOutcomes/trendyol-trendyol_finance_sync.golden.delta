@@ -1,0 +1,63 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_reconciliation.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "TRENDYOL_FINANCE_SYNC",
+=1  Runs[quiet].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "F3_JOB_REJECTED",
+~        "ErrorSummary": "TRENDYOL_FINANCE_SYNC: iş, verisi ya da kaydın şu anki durumu nedeniyle çalıştırılmadı.",
+=4  Runs[quiet].Result.Succeeded
+~        "Succeeded": false,
+=2  Runs[quiet].Calls
+~      "Calls": []
+-        "returns.Poll key=return-reconcile:3:TR:0 {\"ModifiedAfter\":\"2029-12-29T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"TR\",\"Status\":null,\"StatusModifiedAfter\":null,\"StatusModifiedBefore\":null} {\"Cursor\":\"0\",\"Limit\":200}"
+-      ]
+=3  Runs[failing].JobType
+~      "JobType": "TRENDYOL_FINANCE_SYNC",
+=2  Runs[failing].Result.ErrorCode
+~        "ErrorCode": "F3_JOB_REJECTED",
+~        "ErrorSummary": "TRENDYOL_FINANCE_SYNC: iş, verisi ya da kaydın şu anki durumu nedeniyle çalıştırılmadı.",
+=7  Runs[failing].Calls
+~      "Calls": []
+-        "returns.Poll key=return-reconcile:3:TR:0 {\"ModifiedAfter\":\"2029-12-29T09:05:07+00:00\",\"ModifiedBefore\":\"2030-01-01T09:05:07+00:00\",\"StoreFrontCode\":\"TR\",\"Status\":null,\"StatusModifiedAfter\":null,\"StatusModifiedBefore\":null} {\"Cursor\":\"0\",\"Limit\":200}"
+-      ]
+=18  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "TRENDYOL_FINANCE_SYNC",
+=6  Tables[IntegrationJob].Rows[0].OperationType
+~          "OperationType": "execute",
+=12  Tables[IntegrationJob].Rows[0].ResourceType
+~          "ResourceType": "jobs",
+=4  Tables[IntegrationJob].Rows[0].TriggerType
+~          "TriggerType": "system",
+=15  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "TRENDYOL_FINANCE_SYNC",
+=6  Tables[IntegrationJob].Rows[1].OperationType
+~          "OperationType": "execute",
+=6  Tables[IntegrationJob].Rows[1].ProgressLabel
+~          "ProgressLabel": null,
+=5  Tables[IntegrationJob].Rows[1].ResourceType
+~          "ResourceType": "jobs",
+=4  Tables[IntegrationJob].Rows[1].TriggerType
+~          "TriggerType": "system",
+=13  Tables[JobReadSummary].Rows[0].Kind
+~          "Kind": "FINANCE",
+=7  Tables[JobReadSummary].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:05:06"
+=6  Tables[JobReadSummary].Rows[1].Kind
+~          "Kind": "FINANCE",
+=7  Tables[JobReadSummary].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:03"
+=31  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 2,
+=3  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:05:04",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "F3_JOB_REJECTED",
+~          "LastErrorAt": "T+00:05:05",
+~          "LastFailedCount": 1,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 0,
+=3  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": null,
+=2  Tables[SyncCursor].Rows[0].ResourceType
+~          "ResourceType": "FINANCE",
+=14

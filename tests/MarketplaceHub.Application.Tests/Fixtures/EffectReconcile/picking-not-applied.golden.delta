@@ -1,0 +1,38 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: already-completed.golden.json
+=16  Runs[check].Calls
+~      "Calls": [
++        "orders.GetHinted key=golden-effect:picking:verify \"5001\" {\"OrderedAt\":\"2029-12-31T09:00:00+00:00\",\"LastModifiedAt\":\"2030-01-01T06:00:00+00:00\",\"StoreFrontCode\":null}"
++      ]
+=4  Tables[OperationalIssue].Table
+~      "Table": "OperationalIssue",
+=2  Tables[OperationalIssue].Rows[0].AcknowledgedAt
+~          "AcknowledgedAt": null,
+~          "AcknowledgedByName": null,
+~          "AcknowledgedByUserId": null,
+~          "AcknowledgedStateAt": null,
+~          "AcknowledgedStateCode": null,
+~          "Code": "EXTERNAL_EFFECT_NOT_APPLIED",
+~          "ConnectionId": null,
+~          "DedupeKey": "external-effect:effect",
+~          "FirstSeenAt": "T+00:00:05",
+~          "Id": "id1",
+~          "Kind": null,
+~          "LastJobId": null,
+~          "LastSeenAt": "T+00:00:05",
+~          "NotifiedOpenCount": 0,
+~          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "<message:EXTERNAL_EFFECT_NOT_APPLIED>",
++          "TenantId": "tenant"
+=12  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id2",
+=62  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id3",
+=17  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id4",
+=78

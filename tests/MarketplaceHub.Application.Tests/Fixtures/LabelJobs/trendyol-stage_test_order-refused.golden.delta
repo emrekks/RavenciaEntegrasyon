@@ -1,0 +1,19 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-stage_test_order-listing-ambiguous.golden.json
+=7  Runs[create].Result.ErrorCode
+~        "ErrorCode": "STAGE_BARCODE_UNKNOWN",
+~        "ErrorSummary": "golden: STAGE_BARCODE_UNKNOWN",
+=7  Runs[create].Calls
+~      "Calls": [
++        "orders.CreateStageTestOrder key=stage-test-order:job stageProbe \"8690000000001\""
++      ]
+=9  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "TRENDYOL",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "TRENDYOL",
+=23  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "STAGE_BARCODE_UNKNOWN",
+~          "LastErrorAt": "T+00:00:03",
+~          "LastFailedCount": 2,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 1,
+=21

@@ -1,0 +1,243 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: instant-trendyol-lines-settled.golden.json
+=5  Runs[approve].Result.Value
++        "Value": {
++          "Id": "claim",
++          "ExternalClaimId": "R-CLAIM",
++          "OrderNumber": "R-ORDER",
++          "Status": "APPROVED",
++          "RawStatus": "Accepted",
++          "ReasonCode": "R-REASON",
++          "ReasonText": "Neden metni",
++          "ActionDueAt": "2030-01-03T09:00:00+00:00",
++          "AllowedActions": [],
++          "Version": 4,
++          "CustomerName": "Golden",
++          "OrderedAt": "2029-12-27T09:00:00+00:00",
++          "OrderAmount": 100.0000,
++          "Currency": "TRY",
++          "CargoProviderName": "ARAS",
++          "CargoTrackingNumber": "TRK-R",
++          "Lines": [
++            {
++              "Id": "return-line-1",
++              "ExternalLineId": "CI-1",
++              "OrderLineId": "order-line-1",
++              "Sku": "R-SKU-1",
++              "Barcode": null,
++              "Title": "Ürün 1",
++              "Quantity": 2.0000,
++              "DisposedQuantity": 1.0000,
++              "RemainingQuantity": 1.0000,
++              "UnitPrice": 50.0000,
++              "ImageUrl": "/api/v1/orders/product-image?barcode=R-SKU-1&connectionId=connection",
++              "HasInventoryMapping": true,
++              "OptionSignature": "Beden=1",
++              "ModelCode": null,
++              "Status": "APPROVED",
++              "ReturnAmounts": null,
++              "AcceptDetail": null,
++              "MarketplaceNote": null,
++              "Resolved": null,
++              "AcceptedBySeller": null,
++              "DecisionPending": false,
++              "StockDispositionAvailable": true,
++              "StockPending": false,
++              "FallbackImageUrl": null
++            },
+@ 24-49 "1"→"2"  Runs[approve].Result.Value.Lines[1]
+=8
+~              "DisposedQuantity": 0,
+=2
+~              "ImageUrl": "/api/v1/orders/product-image?barcode=R-SKU-2&connectionId=connection",
+~              "HasInventoryMapping": false,
+=12
+~            }
++          ],
++          "StockDispositionAvailable": true,
++          "ApprovedAt": "2030-01-01T09:00:04+00:00",
++          "ExternalWritesEnabled": true,
++          "DecisionPending": false,
++          "PlatformCode": "TRENDYOL",
++          "CargoTrackingLink": null,
++          "ActionDueAtEstimated": false,
++          "ReturnAmounts": null,
++          "CustomerRequest": null,
++          "WholeClaimDecision": false,
++          "RejectNeedsReturnShipment": false,
++          "StockPendingNextSync": false,
++          "ExchangeApproved": false,
++          "ExchangeMarkAvailable": false,
++          "ExchangeMarkedByOwner": false
++        },
++        "Error": null,
++        "Succeeded": true
++      },
++      "Calls": [
++        "returns.Execute key=golden-approve {\"ExternalClaimId\":\"R-CLAIM\",\"ExternalLineItemIds\":[\"CI-1\",\"CI-2\"],\"Action\":\"APPROVE\",\"ReasonCode\":null,\"Explanation\":null,\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":null}",
++        "returns.Get key=golden-approve:readback \"R-CLAIM\""
++      ]
++    },
+@ 3-100 "approve"→"same-key-again"  Runs[same-key-again]
+=93
+~      "Calls": []
+-        "returns.Execute key=golden-same-key-again {\"ExternalClaimId\":\"R-CLAIM\",\"ExternalLineItemIds\":[\"CI-1\",\"CI-2\"],\"Action\":\"APPROVE\",\"ReasonCode\":null,\"Explanation\":null,\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":null}",
+-        "returns.Get key=golden-same-key-again:readback \"R-CLAIM\""
+-      ]
+=1
++    {
++      "Run": "same-key-on-another-claim",
++      "Result": {
+=2  Runs[same-key-on-another-claim].Result.Error.Code
+~          "Code": "IDEMPOTENCY_KEY_CONFLICT",
+~          "Message": "Bu istek anahtarı başka bir iade için kullanılmış; sayfayı yenileyip yeniden deneyin.",
+=10  Tables[AuditLog].Table
++      "Table": "AuditLog",
++      "Rows": [
++        {
++          "Action": "RETURN_STOCK_DISPOSITION",
++          "ActorUserId": "actor",
++          "CorrelationId": "golden",
++          "CreatedAt": "T+00:00:02",
++          "Id": "<sequence>",
++          "Reason": "İade kabulünde stoğa eklendi",
++          "TargetId": "claim",
++          "TargetType": "ReturnClaim",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=21  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": "RETURN_APPROVE",
++          "CompletedAt": "T+00:00:02",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:01",
++          "EffectType": "TRENDYOL_INSTANT_RETURN_ACTION",
++          "ExpectedValue": null,
++          "Id": "id2",
++          "IdempotencyKey": "golden-approve",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:00:02",
++          "TargetId": "claim",
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
+=47  Tables[InventoryItem].Rows[0].Available
+~          "Available": 4.0000,
+=4  Tables[InventoryItem].Rows[0].OnHand
+~          "OnHand": 4.0000,
+~          "ProjectionVersion": 2,
+=4  Tables[InventoryItem].Rows[0].Version
+~          "Version": 2
+=12  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id3",
+=116  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id4",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id4",
+=68  Tables[ReturnClaim].Rows[0].ActionDueAt
+~          "ActionDueAt": "T+2.00:00:00",
+=1  Tables[ReturnClaim].Rows[0].ApprovedAt
+~          "ApprovedAt": "T+00:00:04",
+=1  Tables[ReturnClaim].Rows[0].CargoProviderName
+~          "CargoProviderName": "ARAS",
+=1  Tables[ReturnClaim].Rows[0].CargoTrackingNumber
+~          "CargoTrackingNumber": "TRK-R",
+=6  Tables[ReturnClaim].Rows[0].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-00:05:00",
+=1  Tables[ReturnClaim].Rows[0].RawStatus
+~          "RawStatus": "Accepted",
+~          "ReasonCode": "R-REASON",
+~          "ReasonText": "Neden metni",
+=11  Tables[ReturnClaim].Rows[0].Status
+~          "Status": "Approved",
+~          "TabGroup": "APPROVED",
+=1  Tables[ReturnClaim].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:04",
+~          "Version": 4
+=4  Tables[ReturnDecision].Table
++      "Table": "ReturnDecision",
++      "Rows": [
++        {
++          "Action": "APPROVE",
++          "ActorUserId": "actor",
++          "ClaimId": "claim",
++          "CompletedAt": "T+00:00:04",
++          "CreatedAt": "T+00:00:01",
++          "ErrorCode": null,
++          "Explanation": null,
++          "ExternalOperationId": "return-op-1",
++          "Id": "id5",
++          "IdempotencyKey": "golden-approve",
++          "ReasonCode": null,
++          "ReturnLineIds": [
++            "return-line-1",
++            "return-line-2"
++          ],
++          "Status": "SUCCEEDED",
++          "StockLinesJson": [
++            {
++              "quantity": 1,
++              "returnLineId": "return-line-1"
++            }
++          ],
++          "StockSettledAt": "T+00:00:02",
++          "StockStatus": "APPLIED",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=31  Tables[ReturnStockDisposition].Table
++      "Table": "ReturnStockDisposition",
++      "Rows": [
++        {
++          "ActorUserId": "actor",
++          "ClaimId": "claim",
++          "CreatedAt": "T+00:00:02",
++          "Disposition": "Pass",
++          "Id": "id6",
++          "IdempotencyKey": "golden-approve:stock:return-line-1",
++          "InventoryItemId": "stock-1",
++          "Quantity": 1.0000,
++          "Reason": "İade kabulünde stoğa eklendi",
++          "ReturnLineId": "return-line-1",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
++      "Table": "StockLedgerEntry",
++      "Rows": [
++        {
++          "ActorUserId": "actor",
++          "CorrelationId": "golden",
++          "Id": "id7",
++          "IdempotencyKey": "golden-approve:stock:return-line-1",
++          "InventoryItemId": "stock-1",
++          "MovementType": "RETURN_PASS",
++          "OccurredAt": "T+00:00:02",
++          "QuantityDelta": 1.0000,
++          "RecordedAt": "T+00:00:02",
++          "SourceEventId": "golden-approve:stock:return-line-1",
++          "SourceId": "R-CLAIM",
++          "SourceType": "RETURN_CLAIM",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=3  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "inventory InventoryItem created x2",
+=2  Tables[IntegrationOutboxEvent (counted)].Rows[4]
+~        "returns ReturnClaim created x1",
++        "returns ReturnClaim updated x3"
+=5

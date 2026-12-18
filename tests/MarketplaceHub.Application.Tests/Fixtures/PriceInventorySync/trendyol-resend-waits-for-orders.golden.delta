@@ -1,0 +1,129 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=3  Runs[1. orders-not-read-yet].Step
+~      "Step": "1. orders-not-read-yet",
+=2  Runs[1. orders-not-read-yet].Result.ErrorCode
++        "ErrorCode": "ORDER_READ_PENDING",
++        "ErrorSummary": "Değişiklikten sonra başlayan sipariş okuması bekleniyor; araya düşen sipariş önce stoktan düşülecek, sonra gönderilecek.",
++        "RetryAfter": "00:00:30",
++        "RemoteRequestId": null,
++        "RefundAttempt": true,
++        "BackOffConnection": false,
++        "Succeeded": false,
++        "Continues": false
++      },
++      "Thrown": null,
++      "Calls": [],
++      "Saves": [
++        "no-transaction: Added SyncCursor x1",
++        "no-transaction: Modified SyncCursor x1"
++      ],
++      "ClockReads": 3
++    },
++    {
++      "Step": "2. orders-read-0",
++      "Result": {
++        "Kind": "Retry",
+=11  Runs[2. orders-read-0].Calls[0]
+~        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869200000001\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00},{\\\"barcode\\\":\\\"869200000002\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00}]}\""
+=2  Runs[2. orders-read-0].Saves[0]
+~        "no-transaction: Modified SyncCursor x1",
+=4  Runs[2. orders-read-0].ClockReads
+~      "ClockReads": 7
+=2  Runs[3. orders-read-1].Step
+~      "Step": "3. orders-read-1",
+=22  Runs[4. orders-read-2].Step
+~      "Step": "4. orders-read-2",
+=85  Tables[ConnectionSyncPolicy].Rows[0].Id
++          "Id": "policy-ORDERS",
++          "IdleBackoffEnabled": true,
++          "IdleIntervalSeconds": null,
++          "IntervalSeconds": 0,
++          "JitterSeconds": 0,
++          "LastScheduledAt": null,
++          "OverlapSeconds": 0,
++          "ResourceType": "ORDERS",
++          "TenantId": "tenant",
++          "UserDefined": true,
++          "Version": 1
++        },
++        {
++          "ConnectionId": "connection",
++          "Enabled": true,
++          "EnabledAt": null,
+=35  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:08",
+=1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:06",
+=6  Tables[ExternalEffectRecord].Rows[0].SentAt
+~          "SentAt": "T+00:00:08",
+=35  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+~            "PayloadHash": "6522FE27C53BACDEA3A35109E406AA64DB1343835C33D7CD7EF95E72AF105D96",
+=10  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1].quantity
++                  "quantity": 5,
+=40  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].QuantityOmitted
+~                "QuantityOmitted": false,
+=12  Tables[IntegrationJob].Rows[0].PayloadJson.Trigger
+~            "Trigger": "RESEND",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.HoldStock
+~            "HoldStock": false,
++            "ResendVariantIds": [
++              "variant-PS-1",
++              "variant-PS-2"
++            ],
++            "ResendPrice": true
+=134  Tables[PriceStockSendLog].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:01:18",
+=1  Tables[PriceStockSendLog].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:09",
+=12  Tables[PriceStockSendLog].Rows[0].PreviousQuantity
+~          "PreviousQuantity": 5.0000,
+=4  Tables[PriceStockSendLog].Rows[0].Trigger
+~          "Trigger": "RESEND",
+=4  Tables[PriceStockSendLog].Rows[1].CompletedAt
+~          "CompletedAt": "T+00:01:18",
+=1  Tables[PriceStockSendLog].Rows[1].CreatedAt
+~          "CreatedAt": "T+00:00:09",
+=7  Tables[PriceStockSendLog].Rows[1].NewQuantity
+~          "NewQuantity": 5.0000,
+=3  Tables[PriceStockSendLog].Rows[1].PreviousListPrice
+~          "PreviousListPrice": 150.0000,
+=1  Tables[PriceStockSendLog].Rows[1].PreviousSalePrice
+~          "PreviousSalePrice": 120.0000,
+=3  Tables[PriceStockSendLog].Rows[1].Trigger
+~          "Trigger": "RESEND",
+=119  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:01:15",
+=13  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:44",
+~          "LastSuccessAt": "T+00:01:20",
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 9
++        },
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 0,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id6",
++          "LastAttemptAt": "T+00:05:00",
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": null,
++          "LastDurationMs": null,
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 0,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": "T+00:05:00",
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": null,
++          "ResourceType": "ORDERS_HOT",
++          "TenantId": "tenant",
++          "Version": 1
+=14

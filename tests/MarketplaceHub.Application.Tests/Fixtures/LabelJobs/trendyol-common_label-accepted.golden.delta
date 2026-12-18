@@ -1,0 +1,132 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-common_label-payload-invalid.golden.json
+=6  Runs[run-0].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "COMMON_LABEL_PENDING",
+~        "ErrorSummary": "<message:COMMON_LABEL_PENDING#1>",
+~        "RetryAfter": "00:00:10",
+=6  Runs[run-0].Calls
+~      "Calls": [
++        "orders.CreateCommonLabel key=common-label:job {\"CargoTrackingNumber\":\"7330000000001\",\"BoxQuantity\":1,\"VolumetricHeight\":10}"
++      ]
++    },
++    {
++      "Run": "run-1",
++      "JobType": "TRENDYOL_COMMON_LABEL",
++      "Result": {
++        "Kind": "Succeeded",
++        "ErrorCode": null,
++        "ErrorSummary": null,
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": true,
++        "Continues": false
++      },
++      "Calls": [
++        "orders.GetCommonLabel key=common-label:job:poll \"7330000000001\" \"ZPL\"",
++        "files.Save id1-common-label.zpl application/zpl 24 bytes"
++      ]
+=4  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": null,
++          "CompletedAt": "T+00:00:05",
++          "ConnectionId": null,
++          "CreatedAt": "T+00:00:03",
++          "EffectType": "TRENDYOL_COMMON_LABEL",
++          "ExpectedValue": null,
++          "Id": "id2",
++          "IdempotencyKey": "common-label:job",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:00:05",
++          "TargetId": null,
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
++      "Table": "FileAsset",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "Classification": "SHIPMENT_LABEL",
++          "CreatedAt": "T+00:00:40",
++          "Id": "id1",
++          "MimeType": "application/zpl",
++          "OriginalNameSafe": "7330000000001.zpl",
++          "RelativePath": "stored/id1-common-label.zpl",
++          "Sha256": "7161A7D515FC90FCCB2AE7B875C10E42F0D32D7E5C141D31934A3479FCF8AA75",
++          "SizeBytes": 24,
++          "Status": "ACTIVE",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=24  Tables[IntegrationJob].Rows[0].PayloadJson.JobId
+~            "JobId": "job",
++            "PackageId": "package",
++            "Phase": "POLL",
++            "BoxQuantity": 1,
++            "VolumetricHeight": 10,
++            "StartedAt": "2030-01-01T08:59:00+00:00",
++            "DeadlineAt": "2030-01-01T09:30:00+00:00",
++            "Format": "ZPL"
+=31  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id3",
+=38  Tables[OrderLine].Rows[0].Id
+~          "Id": "id4",
+=23  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id5",
+=17  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id6",
+~          "OrderLineId": "id4",
+=34  Tables[ShipmentDocument].Table
++      "Table": "ShipmentDocument",
++      "Rows": [
++        {
++          "Checksum": "7161A7D515FC90FCCB2AE7B875C10E42F0D32D7E5C141D31934A3479FCF8AA75",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:41",
++          "DocumentKind": "COMMON_LABEL",
++          "DocumentVersion": 1,
++          "ExpiresAt": null,
++          "FileAssetId": "id1",
++          "Format": "ZPL",
++          "Id": "id7",
++          "PackageId": "package",
++          "Source": "TRENDYOL",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=3  Tables[ShipmentDocumentAttempt].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:42",
+=1  Tables[ShipmentDocumentAttempt].Rows[0].DocumentId
+~          "DocumentId": "id7",
+=5  Tables[ShipmentDocumentAttempt].Rows[0].Status
+~          "Status": "SUCCEEDED",
+=44  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id8",
+~          "LastAttemptAt": "T+00:00:37",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 1,
+~          "LastRetryCount": 0,
+=1  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:06",
+~          "LastSuccessAt": "T+00:00:43",
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 5
+=14

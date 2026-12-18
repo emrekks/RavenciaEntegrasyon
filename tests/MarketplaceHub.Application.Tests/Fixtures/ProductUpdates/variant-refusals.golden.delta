@@ -1,0 +1,851 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Runs": [
++    {
++      "Step": "1. update-negative-cost",
++      "Succeeded": false,
++      "Thrown": null,
++      "Error": {
++        "Status": 422,
++        "Code": "VALIDATION_FAILED",
++        "Message": "Maliyet negatif olamaz.",
++        "FieldErrors": {
++          "variants": [
++            "Maliyet negatif olamaz."
++          ]
++        }
++      },
++      "Result": null,
++      "Saves": []
++    },
+@ 3-19 "1. update"→"2. create"  Runs[2. create-negative-cost]
+=17
+@ 20-36 "2. create-negative-cost"→"3. opening-stock-invalid"  Runs[3. opening-stock-invalid]
+=7
+~        "Message": "Açılış stoğu 0 ile 1.000.000.000 arasında olmalıdır.",
+=1
+~          "stock": [
+~            "Açılış stoğu 0 ile 1.000.000.000 arasında olmalıdır."
+=6
+@ 20-36 "2. create-negative-cost"→"4. desi-zero"  Runs[4. desi-zero]
+=7
+~        "Message": "Desi sıfırdan büyük olmalıdır.",
+=2
+~            "Desi sıfırdan büyük olmalıdır."
+=6
+@ 54-70 "4. desi-zero"→"5. desi-too-large-update"  Runs[5. desi-too-large-update]
+=7
+~        "Message": "Desi en fazla 9.999 olabilir.",
+=1
+~          "desi": [
+~            "Desi en fazla 9.999 olabilir."
+=6
+@ 71-87 "5. desi-too-large-update"→"6. desi-too-large-create"  Runs[6. desi-too-large-create]
+=17
+@ 54-70 "4. desi-zero"→"7. variant-price-negative-update"  Runs[7. variant-price-negative-update]
+=7
+~        "Message": "Varyant fiyatı negatif olamaz.",
+=2
+~            "Varyant fiyatı negatif olamaz."
+=6
+@ 105-121 "7. variant-price-negative-update"→"8. variant-price-negative-create"  Runs[8. variant-price-negative-create]
+=17
+@ 122-138 "8. variant-price-negative"→"9. variant-list-below-sale"  Runs[9. variant-list-below-sale-create]
+=7
+~        "Message": "Varyant liste fiyatı satış fiyatından küçük olamaz.",
+=1
+~          "variantsToCreate": [
+~            "Varyant liste fiyatı satış fiyatından küçük olamaz."
+=6
+@ 139-155 "9. variant-list-below-sale-create"→"10. variant-list-below-sale-update"  Runs[10. variant-list-below-sale-update]
+=9
+~          "variantUpdates": [
+=7
+@ 156-172 "10. variant-list-below-sale-update"→"11. variant-list-below-sale-from-stored"  Runs[11. variant-list-below-sale-from-stored]
+=17
+@ 173-189 "11. variant-list-below-sale-from-stored"→"12. variant-id-foreign"  Runs[12. variant-id-foreign]
+=7
+~        "Message": "Güncellenecek varyant ürün kaydına ait değil.",
+=2
+~            "Güncellenecek varyant ürün kaydına ait değil."
+=6
+@ 190-206 "12. variant-id-foreign"→"13. variant-id-twice"  Runs[13. variant-id-twice]
+=17
+@ 207-223 "13. variant-id-twice"→"14. mixed-model-codes"  Runs[14. mixed-model-codes]
+=6
+~        "Code": "MODEL_CODE_MIXED",
+~        "Message": "Bir modelin tüm satırları aynı model kodunu taşımalıdır.",
+=1
+~          "modelCode": [
+~            "Bir modelin tüm satırları aynı model kodunu taşımalıdır."
+=6
+@ 224-240 "14. mixed-model-codes"→"15. duplicate-sku-in-save"  Runs[15. duplicate-sku-in-save]
+=5
+~        "Status": 409,
+~        "Code": "VARIANT_CODE_CONFLICT_REVIEW_REQUIRED",
+~        "Message": "Aynı kod bu kayıtta birden çok varyanta verilmiş; hiçbir değişiklik kaydedilmedi. BLZ-SY-L iki varyantta kullanılıyor. Kodları düzeltip tekrar kaydedin.",
+=1
+~          "variantCodeConflicts": [
+~            "sku\tBLZ-SY-L\t\tSAME_SAVE\tvariant:variant:BLZ-SY-L,variant:variant:BLZ-SY-M"
+=6
+@ 241-257 "15. duplicate-sku"→"16. duplicate-barcode"  Runs[16. duplicate-barcode-in-save]
+=7
+~        "Message": "Aynı kod bu kayıtta birden çok varyanta verilmiş; hiçbir değişiklik kaydedilmedi. BC-BLZ-SY-L iki varyantta kullanılıyor. Kodları düzeltip tekrar kaydedin.",
+=2
+~            "barcode\tBC-BLZ-SY-L\t\tSAME_SAVE\tvariant:variant:BLZ-SY-L,variant:variant:BLZ-SY-M"
+=6
+@ 224-240 "14. mixed-model-codes"→"17. sku-blank"  Runs[17. sku-blank]
+=6
+~        "Code": "PRODUCT_REQUIRED_FIELDS_MISSING",
+~        "Message": "Zorunlu alanları doldurun: Stok Kodu.",
+=1
+~          "baseSku": [
+~            "Stok Kodu zorunludur."
+=6
+@ 258-274 "16. duplicate-barcode-in-save"→"18. sku-held-by-a-sibling-colour"  Runs[18. sku-held-by-a-sibling-colour]
+=7
+~        "Message": "Aynı kod bu kayıtta birden çok varyanta verilmiş; hiçbir değişiklik kaydedilmedi. BLZ-BR-M iki varyantta kullanılıyor. Kodları düzeltip tekrar kaydedin.",
+=2
+~            "sku\tBLZ-BR-M\t\tSAME_SAVE\tvariant:variant:BLZ-BR-M,variant:variant:BLZ-SY-M"
+=6
+@ 292-308 "18. sku-held-by-a-sibling-colour"→"19. sku-held-outside-the-family"  Runs[19. sku-held-outside-the-family]
+=7
+~        "Message": "Stok kodu veya barkod başka bir üründe kullanılıyor: OTH-MV-M ('Başka Ürün' ürününde).",
+=2
+~            "sku\tOTH-MV-M\tBaşka Ürün"
+=6
+@ 309-325 "19. sku"→"20. barcode"  Runs[20. barcode-held-outside-the-family]
+=7
+~        "Message": "Stok kodu veya barkod başka bir üründe kullanılıyor: BC-OTH-MV-M ('Başka Ürün' ürününde).",
+=2
+~            "barcode\tBC-OTH-MV-M\tBaşka Ürün"
+=6
+@ 326-342 "20. barcode-held-outside-the-family"→"21. model-code-held-by-another-product"  Runs[21. model-code-held-by-another-product]
+=6
+~        "Code": "MODEL_CODE_CHANGE_IN_USE",
+~        "Message": "Yeni model kodu 'Başka Ürün' ürününde kullanılıyor; değiştirilirse iki ürün tek ürünün renkleri gibi birleşir. Başka bir model kodu girin.",
+=1
+~          "modelCode": [
+~            "Yeni model kodu 'Başka Ürün' ürününde kullanılıyor; değiştirilirse iki ürün tek ürünün renkleri gibi birleşir. Başka bir model kodu girin."
+=6
++    {
++      "Step": "22. cost-changed-meanwhile",
++      "Succeeded": false,
++      "Thrown": null,
++      "Error": {
++        "Status": 409,
++        "Code": "VARIANT_COST_CHANGED",
++        "Message": "BLZ-SY-M varyantının maliyeti bu form açıkken başka bir işlemle (ör. ürün içe aktarma) değişti; güncel maliyet 50 TL. Sayfayı yenileyip maliyeti tekrar girin.",
++        "FieldErrors": null
++      },
++      "Result": null,
++      "Saves": []
++    },
+@ 360-372 "22. cost"→"23. desi"  Runs[23. desi-changed-meanwhile]
+=6
+~        "Code": "VARIANT_DESI_CHANGED",
+~        "Message": "BLZ-SY-M varyantının desisi bu form açıkken başka bir işlemle (ör. ürün içe aktarma) değişti; güncel desi 1. Sayfayı yenileyip desiyi tekrar girin.",
+=5
+@ 373-385 "23. desi"→"24. variant"  Runs[24. variant-changed-meanwhile]
+=6
+~        "Code": "VARIANT_CHANGED",
+~        "Message": "BLZ-SY-M varyantı siz düzenlerken panelde başka bir işlemle güncellendi, örneğin aynı modelin başka bir rengi kaydedildi ya da hızlı fiyat değişti. Değişiklikleriniz kaydedilmedi; sayfayı yenileyip tekrar deneyin.",
+=5
++    {
++      "Step": "25. variant-moved-but-row-unchanged",
++      "Succeeded": true,
++      "Thrown": null,
++      "Error": null,
++      "Result": {
++        "Id": "card:A",
++        "Title": "Bluz Siyah",
++        "Description": "Açıklama",
++        "Status": "ACTIVE",
++        "Version": 2,
++        "BrandId": "brand:Ravencia",
++        "CategoryId": "category:Bluz",
++        "VatRate": 10.0000,
++        "VatInclusion": "INCLUDED",
++        "WarrantyMonths": 12,
++        "DeliveryDays": 2,
++        "DefaultListPrice": 120.0000,
++        "DefaultSalePrice": 100.0000,
++        "TrendyolWebColorValueId": null,
++        "FamilyProductIds": [
++          "card:A",
++          "card:B"
++        ],
++        "FamilyVersions": [
++          {
++            "Card": "card:A",
++            "Version": 2
++          },
++          {
++            "Card": "card:B",
++            "Version": 1
++          }
++        ],
++        "Attributes": [],
++        "Variants": [
++          {
++            "Id": "variant:BLZ-BR-L",
++            "Sku": "BLZ-BR-L",
++            "Barcode": "BC-BLZ-BR-L",
++            "ModelCode": "BLZ",
++            "OptionSignature": "Renk: Bordo | Beden: L",
++            "Status": "ACTIVE",
++            "Version": 2,
++            "Desi": 1.0000,
++            "CostPrice": 50.0000,
++            "OnHand": 5.0000,
++            "DefaultListPrice": 120.0000,
++            "DefaultSalePrice": 100.0000,
++            "Attributes": null
++          },
++          {
++            "Id": "variant:BLZ-BR-M",
++            "Sku": "BLZ-BR-M",
++            "Barcode": "BC-BLZ-BR-M",
++            "ModelCode": "BLZ",
++            "OptionSignature": "Renk: Bordo | Beden: M",
++            "Status": "ACTIVE",
++            "Version": 1,
++            "Desi": 1.0000,
++            "CostPrice": 50.0000,
++            "OnHand": 5.0000,
++            "DefaultListPrice": 120.0000,
++            "DefaultSalePrice": 100.0000,
++            "Attributes": null
++          },
+@ 435-449 "BR"→"SY"  Runs[25. variant-moved-but-row-unchanged].Result.Variants[2]
+=5
+~            "OptionSignature": "Renk: Siyah | Beden: L",
+=9
+@ 435-449 "BR-L"→"SY-M"  Runs[25. variant-moved-but-row-unchanged].Result.Variants[3]
+=5
+~            "OptionSignature": "Renk: Siyah | Beden: M",
+=6
+~            "DefaultSalePrice": 99.0000,
+=1
+~          }
++        ]
++      },
++      "Saves": [
++        "transaction: Added IntegrationOutboxEvent x2, Modified Product x1, Modified ProductVariant x2"
++      ]
++    },
+@ 139-155 "9. variant-list-below-sale-create"→"26. too-many-rows"  Runs[26. too-many-rows]
+=7
+~        "Message": "Tek ürün kaydında en fazla 1000 varyant oluşturulabilir.",
+=2
+~            "Tek ürün kaydında en fazla 1000 varyant oluşturulabilir."
+=6
+@ 501-517 "26. too-many"→"27. duplicate-options-in-new"  Runs[27. duplicate-options-in-new-rows]
+=6
+~        "Code": "VARIANT_OPTIONS_DUPLICATE",
+~        "Message": "Renk: Siyah | Beden: XL varyantı bu model kodunda zaten var; aynı seçenekler ikinci kez eklenmez. Sayfayı yenileyip yalnızca eksik seçenekleri ekleyin.",
+=2
+~            "Renk: Siyah | Beden: XL varyantı bu model kodunda zaten var; aynı seçenekler ikinci kez eklenmez. Sayfayı yenileyip yalnızca eksik seçenekleri ekleyin."
+=6
+@ 518-534 "27. duplicate-options-in-new-rows"→"28. new-row-repeats-kept-options"  Runs[28. new-row-repeats-kept-options]
+=7
+~        "Message": "Renk: Siyah | Beden: M varyantı bu model kodunda zaten var; aynı seçenekler ikinci kez eklenmez. Sayfayı yenileyip yalnızca eksik seçenekleri ekleyin.",
+=2
+~            "Renk: Siyah | Beden: M varyantı bu model kodunda zaten var; aynı seçenekler ikinci kez eklenmez. Sayfayı yenileyip yalnızca eksik seçenekleri ekleyin."
+=6
+@ 275-291 "17. sku"→"29. new-sku"  Runs[29. new-sku-blank]
+=17
+@ 326-342 "20. barcode-held-outside-the-family"→"30. new-sku-duplicate"  Runs[30. new-sku-duplicate]
+=7
+~        "Message": "Aynı kod bu kayıtta birden çok varyanta verilmiş; hiçbir değişiklik kaydedilmedi. BLZ-SY-XL iki varyantta kullanılıyor, BC-BLZ-SY-XL iki varyantta kullanılıyor. Kodları düzeltip tekrar kaydedin.",
+=2
+~            "barcode\tBC-BLZ-SY-XL\t\tSAME_SAVE\tnew:0,new:1",
++            "sku\tBLZ-SY-XL\t\tSAME_SAVE\tnew:0,new:1"
+=6
+@ 569-586 "30. new-sku-duplicate"→"31. new-sku-held-by-a-sibling-colour"  Runs[31. new-sku-held-by-a-sibling-colour]
+=7
+~        "Message": "Aynı kod bu kayıtta birden çok varyanta verilmiş; hiçbir değişiklik kaydedilmedi. BLZ-BR-M iki varyantta kullanılıyor, BC-BLZ-BR-M iki varyantta kullanılıyor. Kodları düzeltip tekrar kaydedin.",
+=2
+~            "barcode\tBC-BLZ-BR-M\t\tSAME_SAVE\tnew:0,variant:variant:BLZ-BR-M",
+~            "sku\tBLZ-BR-M\t\tSAME_SAVE\tnew:0,variant:variant:BLZ-BR-M"
+=6
+@ 309-325 "19. sku"→"32. new-sku"  Runs[32. new-sku-held-outside-the-family]
+=6
+~        "Code": "SKU_CONFLICT_REVIEW_REQUIRED",
+~        "Message": "Stok kodu başka bir varyantta kullanılıyor: OTH-MV-M ('Başka Ürün' ürününde).",
+=9
+@ 326-342 "20. barcode"→"33. new-barcode"  Runs[33. new-barcode-held-outside-the-family]
+=6
+~        "Code": "BARCODE_CONFLICT_REVIEW_REQUIRED",
+~        "Message": "Barkod başka bir varyantta kullanılıyor: BC-OTH-MV-M ('Başka Ürün' ürününde).",
+=9
+@ 326-342 "20. barcode-held-outside-the-family"→"34. new-barcode-duplicate"  Runs[34. new-barcode-duplicate]
+=7
+~        "Message": "Aynı kod bu kayıtta birden çok varyanta verilmiş; hiçbir değişiklik kaydedilmedi. SAME iki varyantta kullanılıyor. Kodları düzeltip tekrar kaydedin.",
+=2
+~            "barcode\tSAME\t\tSAME_SAVE\tnew:0,new:1"
+=6
+@ 224-240 "14. mixed-model-codes"→"35. new-row-other-model-code"  Runs[35. new-row-other-model-code]
+=17
+@ 552-568 "29. new-sku-blank"→"36. required-field-empty-row"  Runs[36. required-field-empty-row]
+=7
+~        "Message": "Zorunlu alanları doldurun: Desi.",
+=1
+~          "desi": [
+~            "Desi zorunludur."
+=6
+@ 656-672 "35. new-row-other-model-code"→"37. new-colour-model-code-differs"  Runs[37. new-colour-model-code-differs]
+=17
+@ 690-706 "37. new-colour-model-code-differs"→"38. new-row-attribute-invalid"  Runs[38. new-row-attribute-invalid]
+=6
+~        "Code": "ATTRIBUTE_INVALID",
+~        "Message": "Etkin olmayan veya bulunmayan ürün özelliği var.",
+=1
+~          "attributes": [
+~            "Tüm özellikler etkin ve aynı tenant içinde olmalıdır."
+=6
+@ 122-138 "8. variant-price-negative-create"→"39. new-row-option-groups-over-limit"  Runs[39. new-row-option-groups-over-limit]
+=6
+~        "Code": "OPTION_LIMIT_EXCEEDED",
+~        "Message": "Bir ürün en fazla 2 seçenek grubu kullanabilir.",
+=2
+~            "Seçenek gruplarını en fazla 2 başlıkla sınırlayın."
+=6
+@ 673-689 "36. required-field-empty-row"→"40. cost-emptied-meanwhile"  Runs[40. cost-emptied-meanwhile]
+=17
+@ 741-757 "40. cost"→"41. desi"  Runs[41. desi-emptied-meanwhile]
+=16
+~    }
++  ],
++  "Tables": [
++    {
++      "Table": "AttributeDefinition",
++      "Rows": [
++        {
++          "Code": "beden",
++          "CreatedAt": "T+00:00:00",
++          "DataType": "Text",
++          "Id": "attribute:Beden",
++          "IsActive": true,
++          "Name": "Beden",
++          "SelectionMode": null,
++          "TenantId": "tenant",
++          "Unit": null,
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        },
+@ 780-792 "beden"→"kumas"  Tables[AttributeDefinition].Rows[1]
+=3
+~          "DataType": "SingleSelect",
+~          "Id": "attribute:Kumas",
+=1
+~          "Name": "Kumaş",
+=6
+@ 780-792 "beden"→"renk"  Tables[AttributeDefinition].Rows[2]
+=4
+~          "Id": "attribute:Renk",
+=1
+~          "Name": "Renk",
+=6
+@ 793-805 "kumas"→"webcolor"  Tables[AttributeDefinition].Rows[3]
+=4
+~          "Id": "attribute:WebColor",
+=1
+~          "Name": "Web Color",
+=5
+~        }
++      ]
++    },
++    {
++      "Table": "AttributeValue",
++      "Rows": [
++        {
++          "AttributeId": "attribute:Kumas",
++          "Id": "value:Keten",
++          "IsActive": true,
++          "NormalizedValue": "KETEN",
++          "SortOrder": 1,
++          "TenantId": "tenant",
++          "Value": "Keten",
++          "Version": 1
++        },
+@ 837-846 "Keten"→"Pamuk"  Tables[AttributeValue].Rows[1]
+=4
+~          "NormalizedValue": "PAMUK",
+~          "SortOrder": 0,
+=4
++        {
++          "AttributeId": "attribute:WebColor",
++          "Id": "value:Siyah",
++          "IsActive": true,
++          "NormalizedValue": "SIYAH",
++          "SortOrder": 0,
++          "TenantId": "tenant",
++          "Value": "Siyah",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "Brand",
++      "Rows": [
++        {
++          "CreatedAt": "T+00:00:00",
++          "Id": "brand:Diger",
++          "IsActive": true,
++          "Name": "Diğer Marka",
++          "NormalizedName": "DIĞER MARKA",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        },
+@ 872-881 "Diger"→"Pasif"  Tables[Brand].Rows[1]
+=3
+~          "IsActive": false,
+~          "Name": "Pasif Marka",
+~          "NormalizedName": "PASIF MARKA",
+=4
+@ 872-881 "Diger"→"Ravencia"  Tables[Brand].Rows[2]
+=4
+~          "Name": "Ravencia",
+~          "NormalizedName": "RAVENCIA",
+=3
+~        }
++      ]
++    },
+@ 869-903 "Brand"→"Category"  Tables[Category]
+=5
+~          "Depth": 0,
++          "Id": "category:Bluz",
+=1
+~          "IsLeaf": true,
+~          "Name": "Bluz",
++          "NormalizedName": "BLUZ",
++          "ParentId": null,
++          "Path": "Bluz",
+=6
+~          "Depth": 0,
+~          "Id": "category:Elbise",
+~          "IsActive": true,
+~          "IsLeaf": true,
++          "Name": "Elbise",
++          "NormalizedName": "ELBISE",
++          "ParentId": null,
++          "Path": "Elbise",
+=6
+~          "Depth": 0,
++          "Id": "category:Giyim",
+=1
+~          "IsLeaf": false,
+~          "Name": "Giyim",
++          "NormalizedName": "GIYIM",
++          "ParentId": null,
++          "Path": "Giyim",
+=6
++    {
++      "Table": "CategoryAttributeRequirement",
++      "Rows": [
++        {
++          "AllowsCustomValue": false,
++          "AttributeId": "attribute:Beden",
++          "CategoryId": "category:Elbise",
++          "DisplayOrder": 1,
++          "Id": "id1",
++          "IsPanelScoped": false,
++          "IsRequired": true,
++          "Role": "OPTION",
++          "TenantId": "tenant",
++          "Version": 1
++        },
++        {
++          "AllowsCustomValue": false,
++          "AttributeId": "attribute:Kumas",
++          "CategoryId": "category:Elbise",
++          "DisplayOrder": 0,
++          "Id": "requirement:Kumas",
++          "IsPanelScoped": true,
++          "IsRequired": true,
++          "Role": "ATTRIBUTE",
++          "TenantId": "tenant",
++          "Version": 1
++        },
+@ 954-965 "Beden"→"Renk"  Tables[CategoryAttributeRequirement].Rows[2]
+=4
+~          "DisplayOrder": 0,
+~          "Id": "id2",
+=5
+~        }
++      ]
++    },
++    {
++      "Table": "InventoryItem",
++      "Rows": [
++        {
++          "Available": 5.0000,
++          "Id": "inventory:variant:BLZ-BR-L",
++          "LocationCode": "MAIN",
++          "ObservedRemoteAt": null,
++          "ObservedRemoteQuantity": null,
++          "OnHand": 5.0000,
++          "ProjectionVersion": 1,
++          "ReconciledAt": null,
++          "Reserved": 0.0000,
++          "TenantId": "tenant",
++          "VariantId": "variant:BLZ-BR-L",
++          "Version": 1
++        },
+@ 995-1008  Tables[InventoryItem].Rows[1]
+=2
+~          "Id": "inventory:variant:BLZ-BR-M",
+=8
+~          "VariantId": "variant:BLZ-BR-M",
+=2
+@ 1009-1022 "BR-M"→"SY-L"  Tables[InventoryItem].Rows[2]
+=14
+@ 1009-1022 "BR"→"SY"  Tables[InventoryItem].Rows[3]
+=14
+@ 1037-1050 "BLZ-SY-M"→"OTH-MV-L"  Tables[InventoryItem].Rows[4]
+=14
+@ 1037-1050 "BLZ-SY"→"OTH-MV"  Tables[InventoryItem].Rows[5]
+=13
+~        }
++      ]
++    },
++    {
++      "Table": "InventoryLocation",
++      "Rows": [
++        {
++          "Code": "MAIN",
++          "Id": "id3",
++          "Name": "Ana Depo",
++          "Priority": 1,
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "Product",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "BrandId": "brand:Ravencia",
++          "CategoryId": "category:Bluz",
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": 120.0000,
++          "DefaultSalePrice": 100.0000,
++          "DeliveryDays": 2,
++          "Description": "Açıklama",
++          "DescriptionOverride": null,
++          "FamilyId": "model:BLZ",
++          "Id": "card:A",
++          "SourcePolicyVersion": 1,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "Title": "Bluz Siyah",
++          "TitleOverride": null,
++          "TrendyolWebColorValueId": null,
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": "INCLUDED",
++          "VatRate": 10.0000,
++          "Version": 2,
++          "WarrantyMonths": 12
++        },
+@ 1098-1121 "BLZ"→"OTH"  Tables[Product].Rows[1]
+=11
+~          "Id": "card:O",
+=3
+~          "Title": "Başka Ürün",
+=5
+~          "Version": 1,
+=2
+@ 1122-1145  Tables[Product].Rows[2]
+=4
+~          "CreatedAt": "T+00:01:00",
+=5
+~          "FamilyId": "model:BLZ",
+~          "Id": "card:B",
+=3
+~          "Title": "Bluz Bordo",
+=7
+~        }
++      ]
++    },
++    {
++      "Table": "ProductModel",
++      "Rows": [
++        {
++          "AttributesSavedAt": null,
++          "BrandId": "brand:Ravencia",
++          "CategoryId": "category:Bluz",
++          "CreatedAt": "T+00:00:00",
++          "DeliveryDays": 2,
++          "Description": "Açıklama",
++          "Desi": null,
++          "FieldsSavedAt": null,
++          "Id": "model:BLZ",
++          "ModelCode": "BLZ",
++          "ModelCodeKey": "BLZ",
++          "TenantId": "tenant",
++          "Title": "Bluz Siyah",
++          "TitleColor": "Siyah",
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": "INCLUDED",
++          "VatRate": 10.0000,
++          "Version": 2,
++          "WarrantyMonths": 12
++        },
+@ 1175-1195 "BLZ"→"OTH"  Tables[ProductModel].Rows[1]
+=13
+~          "Title": "Başka Ürün",
+~          "TitleColor": null,
+=5
+~        }
++      ]
++    },
++    {
++      "Table": "ProductOption",
++      "Rows": [
++        {
++          "Id": "option:card:A/BEDEN",
++          "Label": "Beden",
++          "NormalizedKey": "BEDEN",
++          "ProductId": "card:A",
++          "SortOrder": 1,
++          "TenantId": "tenant"
++        },
++        {
++          "Id": "option:card:A/RENK",
++          "Label": "Renk",
++          "NormalizedKey": "RENK",
++          "ProductId": "card:A",
++          "SortOrder": 0,
++          "TenantId": "tenant"
++        },
+@ 1222-1229 "A"→"O"  Tables[ProductOption].Rows[2]
+=8
+@ 1230-1237 "A"→"O"  Tables[ProductOption].Rows[3]
+=7
+~        }
++      ]
++    },
++    {
++      "Table": "ProductOptionValue",
++      "Rows": [
++        {
++          "Id": "option-value:option:card:A/BEDEN/L",
++          "Label": "L",
++          "NormalizedKey": "L",
++          "OptionId": "option:card:A/BEDEN",
++          "SortOrder": 1,
++          "TenantId": "tenant"
++        },
++        {
++          "Id": "option-value:option:card:A/BEDEN/M",
++          "Label": "M",
++          "NormalizedKey": "M",
++          "OptionId": "option:card:A/BEDEN",
++          "SortOrder": 0,
++          "TenantId": "tenant"
++        },
++        {
++          "Id": "option-value:option:card:A/RENK/SIYAH",
++          "Label": "Siyah",
++          "NormalizedKey": "SIYAH",
++          "OptionId": "option:card:A/RENK",
++          "SortOrder": 0,
++          "TenantId": "tenant"
++        },
+@ 1259-1266 "A"→"O"  Tables[ProductOptionValue].Rows[3]
+=8
+@ 1267-1274 "A"→"O"  Tables[ProductOptionValue].Rows[4]
+=8
++        {
++          "Id": "option-value:option:card:O/RENK/MAVI",
++          "Label": "Mavi",
++          "NormalizedKey": "MAVI",
++          "OptionId": "option:card:O/RENK",
++          "SortOrder": 0,
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
++      "Table": "ProductVariant",
++      "Rows": [
++        {
++          "Barcode": "BC-BLZ-BR-L",
++          "BarcodeNormalized": "BC-BLZ-BR-L",
++          "CostPrice": 50.0000,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": 120.0000,
++          "DefaultSalePrice": 100.0000,
++          "Height": null,
++          "Id": "variant:BLZ-BR-L",
++          "Length": null,
++          "ModelCode": "BLZ",
++          "OptionSignature": "Renk: Bordo | Beden: L",
++          "ProductId": "card:B",
++          "Sku": "BLZ-BR-L",
++          "SkuNormalized": "BLZ-BR-L",
++          "SortOrder": 0,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 2,
++          "Weight": null,
++          "Width": null
++        },
+@ 1312-1334  Tables[ProductVariant].Rows[1]
+=1
+~          "Barcode": "BC-BLZ-BR-M",
+~          "BarcodeNormalized": "BC-BLZ-BR-M",
+=5
+~          "Id": "variant:BLZ-BR-M",
+=2
+~          "OptionSignature": "Renk: Bordo | Beden: M",
+=1
+~          "Sku": "BLZ-BR-M",
+~          "SkuNormalized": "BLZ-BR-M",
+=4
+~          "Version": 1,
+=3
+@ 1312-1334 "BR"→"SY"  Tables[ProductVariant].Rows[2]
+=11
+~          "OptionSignature": "Renk: Siyah | Beden: L",
+~          "ProductId": "card:A",
+=10
+@ 1312-1334 "BR-L"→"SY-M"  Tables[ProductVariant].Rows[3]
+=3
+~          "CostPrice": null,
+=2
+~          "DefaultSalePrice": 99.0000,
+=4
+~          "OptionSignature": "Renk: Siyah | Beden: M",
+~          "ProductId": "card:A",
+=10
+@ 1335-1357 "BLZ-BR-M"→"OTH-MV-L"  Tables[ProductVariant].Rows[4]
+=10
+~          "ModelCode": "OTH",
+~          "OptionSignature": "Renk: Mavi | Beden: L",
+~          "ProductId": "card:O",
+=2
+~          "SortOrder": 1,
+=7
+@ 1335-1357 "BLZ-BR"→"OTH-MV"  Tables[ProductVariant].Rows[5]
+=10
+~          "ModelCode": "OTH",
+~          "OptionSignature": "Renk: Mavi | Beden: M",
+~          "ProductId": "card:O",
+=9
+~        }
++      ]
++    },
++    {
++      "Table": "StockLedgerEntry",
++      "Rows": [
++        {
++          "ActorUserId": "actor",
++          "CorrelationId": "seed-A",
++          "Id": "id4",
++          "IdempotencyKey": "editor-opening:variant:BLZ-SY-L",
++          "InventoryItemId": "inventory:variant:BLZ-SY-L",
++          "MovementType": "IMPORT_OPENING",
++          "OccurredAt": "T+00:00:00",
++          "QuantityDelta": 5.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "editor-opening:variant:BLZ-SY-L",
++          "SourceId": "İlk ürün stoğu",
++          "SourceType": "PRODUCT_EDITOR",
++          "TenantId": "tenant"
++        },
+@ 1455-1469 "id4"→"id5"  Tables[StockLedgerEntry].Rows[1]
+=4
+~          "IdempotencyKey": "editor-opening:variant:BLZ-SY-M",
+~          "InventoryItemId": "inventory:variant:BLZ-SY-M",
+=4
+~          "SourceEventId": "editor-opening:variant:BLZ-SY-M",
+=4
+@ 1470-1484  Tables[StockLedgerEntry].Rows[2]
+=2
+~          "CorrelationId": "seed-O",
+~          "Id": "id6",
+~          "IdempotencyKey": "editor-opening:variant:OTH-MV-L",
+~          "InventoryItemId": "inventory:variant:OTH-MV-L",
+=4
+~          "SourceEventId": "editor-opening:variant:OTH-MV-L",
+=4
+@ 1485-1499 "id6"→"id7"  Tables[StockLedgerEntry].Rows[3]
+=4
+~          "IdempotencyKey": "editor-opening:variant:OTH-MV-M",
+~          "InventoryItemId": "inventory:variant:OTH-MV-M",
+=4
+~          "SourceEventId": "editor-opening:variant:OTH-MV-M",
+=3
+~        }
++      ]
++    },
++    {
++      "Table": "VariantOptionValue",
++      "Rows": [
++        {
++          "Id": "variant-option:variant:BLZ-SY-L/option:card:A/BEDEN",
++          "OptionId": "option:card:A/BEDEN",
++          "OptionValueId": "option-value:option:card:A/BEDEN/L",
++          "TenantId": "tenant",
++          "VariantId": "variant:BLZ-SY-L"
++        },
++        {
++          "Id": "variant-option:variant:BLZ-SY-L/option:card:A/RENK",
++          "OptionId": "option:card:A/RENK",
++          "OptionValueId": "option-value:option:card:A/RENK/SIYAH",
++          "TenantId": "tenant",
++          "VariantId": "variant:BLZ-SY-L"
++        },
++        {
++          "Id": "variant-option:variant:BLZ-SY-M/option:card:A/BEDEN",
++          "OptionId": "option:card:A/BEDEN",
++          "OptionValueId": "option-value:option:card:A/BEDEN/M",
++          "TenantId": "tenant",
++          "VariantId": "variant:BLZ-SY-M"
++        },
++        {
++          "Id": "variant-option:variant:BLZ-SY-M/option:card:A/RENK",
++          "OptionId": "option:card:A/RENK",
++          "OptionValueId": "option-value:option:card:A/RENK/SIYAH",
++          "TenantId": "tenant",
++          "VariantId": "variant:BLZ-SY-M"
++        },
++        {
++          "Id": "variant-option:variant:OTH-MV-L/option:card:O/BEDEN",
++          "OptionId": "option:card:O/BEDEN",
++          "OptionValueId": "option-value:option:card:O/BEDEN/L",
++          "TenantId": "tenant",
++          "VariantId": "variant:OTH-MV-L"
++        },
++        {
++          "Id": "variant-option:variant:OTH-MV-L/option:card:O/RENK",
++          "OptionId": "option:card:O/RENK",
++          "OptionValueId": "option-value:option:card:O/RENK/MAVI",
++          "TenantId": "tenant",
++          "VariantId": "variant:OTH-MV-L"
++        },
+@ 1548-1554 "L"→"M"  Tables[VariantOptionValue].Rows[6]
+=7
+@ 1555-1561 "L"→"M"  Tables[VariantOptionValue].Rows[7]
+=6
+~        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "inventory InventoryItem created x6",
++        "products Product created x3",
++        "products Product updated x2"
++      ]
++    }
++  ]
++}
++

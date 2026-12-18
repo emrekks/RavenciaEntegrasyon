@@ -1,0 +1,62 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-catalog_structure_import.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "RETURN_ACTION",
+=2  Runs[quiet].Result.ErrorCode
+~        "ErrorCode": "RETURN_ACTION_PAYLOAD_INVALID",
+~        "ErrorSummary": "<message:RETURN_ACTION_PAYLOAD_INVALID>",
+=11  Runs[failing].JobType
+~      "JobType": "RETURN_ACTION",
+=2  Runs[failing].Result.ErrorCode
+~        "ErrorCode": "RETURN_ACTION_PAYLOAD_INVALID",
+~        "ErrorSummary": "<message:RETURN_ACTION_PAYLOAD_INVALID>",
+=26  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "RETURN_ACTION",
+=6  Tables[IntegrationJob].Rows[0].OperationType
+~          "OperationType": "sync",
+=12  Tables[IntegrationJob].Rows[0].ResourceType
+~          "ResourceType": "returns",
+=4  Tables[IntegrationJob].Rows[0].TriggerType
+~          "TriggerType": "scheduled",
+=15  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "RETURN_ACTION",
+=6  Tables[IntegrationJob].Rows[1].OperationType
+~          "OperationType": "sync",
+=12  Tables[IntegrationJob].Rows[1].ResourceType
+~          "ResourceType": "returns",
+=4  Tables[IntegrationJob].Rows[1].TriggerType
+~          "TriggerType": "scheduled",
+=29  Tables[SyncCursor].Table
++      "Table": "SyncCursor",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 2,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id1",
++          "LastAttemptAt": "T+00:05:03",
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": null,
++          "LastDurationMs": "<duration>",
++          "LastError": "RETURN_ACTION_PAYLOAD_INVALID",
++          "LastErrorAt": "T+00:05:04",
++          "LastFailedCount": 1,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 0,
++          "LastRetryCount": 1,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": null,
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": null,
++          "ResourceType": "RETURN_ACTION",
++          "TenantId": "tenant",
++          "Version": 5
++        }
++      ]
++    },
++    {
+=8

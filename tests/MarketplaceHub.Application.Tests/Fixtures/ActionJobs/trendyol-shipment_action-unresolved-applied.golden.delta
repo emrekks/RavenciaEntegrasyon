@@ -1,0 +1,29 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-shipment_action-accepted.golden.json
+=17  Runs[send].Calls[0]
+~        "orders.GetHinted key=shipment-action:job:verify \"5001\" {\"OrderedAt\":\"2029-12-31T09:00:00+00:00\",\"LastModifiedAt\":\"2030-01-01T06:00:00+00:00\",\"StoreFrontCode\":\"TR\"}"
+-        "orders.GetHinted key=shipment-action:job:readback \"5001\" {\"OrderedAt\":\"2029-12-31T09:00:00+00:00\",\"LastModifiedAt\":\"2030-01-01T06:00:00+00:00\",\"StoreFrontCode\":\"TR\"}"
+=25  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+~          "CompletedAt": "T-01:00:00",
+=1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
+~          "CreatedAt": "T-02:00:00",
+=2  Tables[ExternalEffectRecord].Rows[0].Id
+~          "Id": "effect",
+=2  Tables[ExternalEffectRecord].Rows[0].Outcome
+~          "Outcome": "APPLIED",
+~          "SentAt": "T-02:00:00",
+=74  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id1",
+=22  Tables[Order].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:03",
+=39  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id2",
+=17  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id3",
+=64  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:03",
+=12  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id4",
+~          "LastAttemptAt": "T+00:01:07",
+=14  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:08",
+=21

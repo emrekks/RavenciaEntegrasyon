@@ -1,0 +1,236 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: draft-and-required.golden.json
+=5  Runs[0].Refusal
+~      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı varyantlar artık katalogda yok; dosyayı yeniden yükleyin.",
+=7  Runs[1].Refusal
+~      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı ürünler artık katalogda yok; dosyayı yeniden yükleyin.",
+=7  Runs[2].Refusal
+~      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı ürünler artık katalogda yok; dosyayı yeniden yükleyin.",
+=5  Runs[3].Step
+~      "Step": 5,
++      "Value": null,
++      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı stok ya da fiyat kayıtları artık yok; dosyayı yeniden yükleyin.",
++      "Saves": 0,
++      "Transactions": "begun 0, committed 0, rolled back 0",
++      "State": "2c7709acc4c25aab"
++    },
+@ 27-34  Runs[4]
+=1
+~      "Step": 6,
+=6
+@ 35-42 "6"→"7"  Runs[5]
+=3
+~      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı varyantlar önizlemeden sonra değişti; dosyayı yeniden yükleyin.",
+=4
++    {
++      "Step": 8,
+=1  Runs[6].Value.Variants
+~        "Variants": 0,
+=1  Runs[6].Value.CostsCleared
+~        "CostsCleared": 0,
+=1  Runs[6].Value.DesiCleared
+~        "DesiCleared": 0,
+=2  Runs[6].Value.Products
+~        "Products": 0,
+=3  Runs[6].Value.ModelCodesCleared
+~        "ModelCodesCleared": 0,
+=8  Runs[6].Saves
+~      "Saves": 0,
+~      "Transactions": "begun 1, committed 0, rolled back 0",
+~      "State": "2c7709acc4c25aab"
+=2  Runs[7].Step
+~      "Step": 9,
++      "Value": null,
++      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı varyantlar önizlemeden sonra değişti; dosyayı yeniden yükleyin.",
++      "Saves": 0,
++      "Transactions": "begun 0, committed 0, rolled back 0",
++      "State": "2c7709acc4c25aab"
++    },
+@ 78-85  Runs[8]
+=1
+~      "Step": 10,
+=6
+@ 86-93 "10"→"11"  Runs[9]
+=8
++    {
++      "Step": 12,
+=1  Runs[10].Value.Variants
+~        "Variants": 0,
+=6  Runs[10].Value.Products
+~        "Products": 0,
+=2  Runs[10].Value.ModelCodesUpdated
+~        "ModelCodesUpdated": 0,
+=9  Runs[10].Saves
+~      "Saves": 0,
+~      "Transactions": "begun 1, committed 0, rolled back 0",
+~      "State": "2c7709acc4c25aab"
++    },
+@ 94-101 "11"→"13"  Runs[11]
+=3
+~      "Refusal": "409 PRODUCT_TRANSFER_BARCODE_TAKEN: Yazılmak istenen bir barkod başka bir varyantta (SKU-B-M) kayıtlı; dosyayı düzeltip yeniden yükleyin.",
+=4
+@ 129-136 "13"→"14"  Runs[12]
+=3
+~      "Refusal": "400 PRODUCT_TRANSFER_CODE_INVALID: Barkod ve model kodu boş olamaz, en fazla 160 karakter olmalı, harf ya da rakam içermeli ve formül gibi başlayamaz.",
+=4
++    {
++      "Step": 15,
++      "Value": null,
++      "Refusal": "409 PRODUCT_TRANSFER_BRAND_SWITCHED_OFF: «Kapali» markası panelde kapalı; hiçbir değişiklik kaydedilmedi. Markayı açın ya da dosyayı düzeltip yeniden yükleyin.",
++      "Saves": 0,
++      "Transactions": "begun 0, committed 0, rolled back 0",
++      "State": "2c7709acc4c25aab"
+=4  Tables[Brand].Table
+-      "Table": "AuditLog",
+-      "Rows": [
+-        {
+-          "Action": "PRODUCT_TRANSFER_IMPORTED",
+-          "ActorUserId": "user",
+-          "CorrelationId": "golden-correlation",
+-          "CreatedAt": "T+00:00:00",
+-          "Id": "<sequence>",
+-          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 1 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+-          "TargetId": null,
+-          "TargetType": "ProductVariant",
+-          "TenantId": "tenant"
+-        },
+-        {
+-          "Action": "PRODUCT_TRANSFER_IMPORTED",
+-          "ActorUserId": "user",
+-          "CorrelationId": "golden-correlation",
+-          "CreatedAt": "T+00:00:00",
+-          "Id": "<sequence>",
+-          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 1 silindi; desi 0 güncellendi, 1 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+-          "TargetId": null,
+-          "TargetType": "ProductVariant",
+-          "TenantId": "tenant"
+-        }
+-      ]
+-    },
+-    {
+=328  Tables[InventoryItem].Rows[2].Id
+-          "Id": "inventory:B-L",
+-          "LocationCode": "MAIN",
+-          "ObservedRemoteAt": null,
+-          "ObservedRemoteQuantity": null,
+-          "OnHand": 10.0000,
+-          "ProjectionVersion": 1,
+-          "ReconciledAt": null,
+-          "Reserved": 0.0000,
+-          "TenantId": "tenant",
+-          "VariantId": "variant:B-L",
+-          "Version": 1
+-        },
+-        {
+-          "Available": 10.0000,
+=296  Tables[Product].Rows[4].FamilyId
+~          "FamilyId": "model:DR1:Ravencia",
+=10  Tables[Product].Rows[4].Version
+~          "Version": 1,
+=29  Tables[ProductModel].Table
+-      "Table": "ProductChangeEntry",
+-      "Rows": [
+-        {
+-          "ActorUserId": "user",
+-          "ConnectionId": null,
+-          "CorrelationId": "golden-correlation",
+-          "Field": "COST",
+-          "Id": "id1",
+-          "Kind": "FIELD",
+-          "NewListPrice": null,
+-          "NewSalePrice": null,
+-          "NewStatus": null,
+-          "NewValue": null,
+-          "Note": null,
+-          "OccurredAt": "T+00:00:00",
+-          "PreviousListPrice": null,
+-          "PreviousSalePrice": null,
+-          "PreviousStatus": null,
+-          "PreviousValue": "90,00 ₺",
+-          "ProductId": "card:D",
+-          "Source": "FILE_IMPORT",
+-          "TenantId": "tenant",
+-          "VariantId": "variant:D-1"
+-        },
+-        {
+-          "ActorUserId": "user",
+-          "ConnectionId": null,
+-          "CorrelationId": "golden-correlation",
+-          "Field": "DESI",
+-          "Id": "id2",
+-          "Kind": "FIELD",
+-          "NewListPrice": null,
+-          "NewSalePrice": null,
+-          "NewStatus": null,
+-          "NewValue": null,
+-          "Note": null,
+-          "OccurredAt": "T+00:00:00",
+-          "PreviousListPrice": null,
+-          "PreviousSalePrice": null,
+-          "PreviousStatus": null,
+-          "PreviousValue": "1,5",
+-          "ProductId": "card:D",
+-          "Source": "FILE_IMPORT",
+-          "TenantId": "tenant",
+-          "VariantId": "variant:D-1"
+-        },
+-        {
+-          "ActorUserId": "user",
+-          "ConnectionId": null,
+-          "CorrelationId": "golden-correlation",
+-          "Field": "MODEL_CODE",
+-          "Id": "id3",
+-          "Kind": "FIELD",
+-          "NewListPrice": null,
+-          "NewSalePrice": null,
+-          "NewStatus": null,
+-          "NewValue": "DR2",
+-          "Note": null,
+-          "OccurredAt": "T+00:00:00",
+-          "PreviousListPrice": null,
+-          "PreviousSalePrice": null,
+-          "PreviousStatus": null,
+-          "PreviousValue": null,
+-          "ProductId": "card:D",
+-          "Source": "FILE_IMPORT",
+-          "TenantId": "tenant",
+-          "VariantId": "variant:D-1"
+-        },
+-        {
+-          "ActorUserId": "user",
+-          "ConnectionId": null,
+-          "CorrelationId": "golden-correlation",
+-          "Field": "MODEL_CODE",
+-          "Id": "id4",
+-          "Kind": "FIELD",
+-          "NewListPrice": null,
+-          "NewSalePrice": null,
+-          "NewStatus": null,
+-          "NewValue": null,
+-          "Note": null,
+-          "OccurredAt": "T+00:00:00",
+-          "PreviousListPrice": null,
+-          "PreviousSalePrice": null,
+-          "PreviousStatus": null,
+-          "PreviousValue": "DR1",
+-          "ProductId": "card:D",
+-          "Source": "FILE_IMPORT",
+-          "TenantId": "tenant",
+-          "VariantId": "variant:D-1"
+-        }
+-      ]
+-    },
+-    {
+=74  Tables[ProductModel].Rows[3].Id
+~          "Id": "model:DR1:Ravencia",
+~          "ModelCode": "DR1",
+~          "ModelCodeKey": "DR1",
+=176  Tables[ProductVariant].Rows[6].CostPrice
+~          "CostPrice": 90.0000,
+=6  Tables[ProductVariant].Rows[6].ModelCode
+~          "ModelCode": "DR1",
+=8  Tables[ProductVariant].Rows[6].Version
+~          "Version": 1,
+=73  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+~        "products Product created x6"
+-        "products Product updated x2"
+=5

@@ -1,0 +1,153 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-common_label-payload-invalid.golden.json
+=3  Runs[probe].Run
+~      "Run": "probe",
+~      "JobType": "TRENDYOL_CAPABILITY_PROBE",
+=1  Runs[probe].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[probe].Result.Succeeded
+~        "Succeeded": true,
+=2  Runs[probe].Calls
+~      "Calls": [
++        "orders.GetCommonLabel key=stage-capability-probe:job stageProbe \"7330000000001\" \"ZPL\""
++      ]
+=4  Tables[AuditLog].Table
+~      "Table": "AuditLog",
+=2  Tables[AuditLog].Rows[0].Action
+~          "Action": "CAPABILITY_STAGE_PROBE_SUCCEEDED",
+~          "ActorUserId": "actor",
+~          "CorrelationId": "rjg-probe",
+~          "CreatedAt": "T+00:00:03",
+~          "Id": "<sequence>",
++          "Reason": "LABEL_READ:package:package",
++          "TargetId": "capability-LABEL_READ",
++          "TargetType": "PlatformCapability",
++          "TenantId": "tenant"
++        },
++        {
++          "Action": "STAGE_TEST_ORDER_CREATED",
++          "ActorUserId": "actor",
+=1  Tables[AuditLog].Rows[1].CreatedAt
+~          "CreatedAt": "T-00:05:00",
+~          "Id": "<sequence>",
+~          "Reason": "fresh-label-write-fixture:TRENDYOL",
+~          "TargetId": "7101",
+~          "TargetType": "StageTestOrder",
+~          "TenantId": "tenant"
+-          "LastErrorCode": null,
+-          "LastErrorSummary": null,
+-          "LeaseExpiresAt": null,
+-          "LeaseTokenHash": null,
+-          "LockGroup": null,
+-          "MaxAttempts": 6,
+-          "OperationType": "shipment_action",
+-          "PayloadHash": "<hash>",
+-          "PayloadJson": {
+-            "jobId": "x"
+-          },
+-          "PayloadVersion": 1,
+-          "Priority": 0,
+-          "ProgressCurrent": 0,
+-          "ProgressFailed": 0,
+-          "ProgressLabel": null,
+-          "ProgressPercent": null,
+-          "ProgressProcessed": 0,
+-          "ProgressReceived": 0,
+-          "ProgressSkipped": 0,
+-          "ProgressTotal": null,
+-          "ResourceType": "orders",
+-          "RetriedAt": null,
+-          "StartedAt": null,
+-          "Status": "Leased",
+-          "TenantId": "tenant",
+-          "TriggerType": "manual",
+-          "Version": 1,
+-          "WaitingChecks": 0
+=104  Tables[PlatformCapability].Table
++      "Table": "PlatformCapability",
++      "Rows": [
++        {
++          "ApiVersion": "V2",
++          "Code": "LABEL_READ",
++          "ConnectionId": "connection",
++          "ConstraintsJson": {
++            "formats": [
++              "ZPL"
++            ]
++          },
++          "Environment": "STAGE",
++          "EvidenceNote": "LABEL_READ Stage canary gerçek paket/etiket read-back ile başarılı; private fixture SHA-256 kaydedildi.",
++          "FixtureChecksum": "2895E5F24AFEE15D7786713A2C38C0AEEA46F4B10C8876CB886DBD5A2E539A5E",
++          "Id": "capability-LABEL_READ",
++          "RequiredScope": null,
++          "SourceUrl": "https://developers.trendyol.com/v2.0/docs/common-label-barcode-get-integration",
++          "SourceVersion": "V2",
++          "StoreScope": "2738",
++          "SupportLevel": "Supported",
++          "TenantId": "tenant",
++          "VerifiedAt": "T+00:00:03",
++          "Version": 1
++        },
++        {
++          "ApiVersion": "V2",
++          "Code": "LABEL_WRITE",
++          "ConnectionId": "connection",
++          "ConstraintsJson": null,
++          "Environment": "STAGE",
++          "EvidenceNote": null,
++          "FixtureChecksum": null,
++          "Id": "capability-LABEL_WRITE",
++          "RequiredScope": null,
++          "SourceUrl": null,
++          "SourceVersion": null,
++          "StoreScope": "2738",
++          "SupportLevel": "Unknown",
++          "TenantId": "tenant",
++          "VerifiedAt": null,
++          "Version": 0
++        },
+@ 175-192 "LABEL_WRITE"→"SHIPMENT_WRITE"  Tables[PlatformCapability].Rows[2]
+=17
+~        }
++      ]
++    },
++    {
+=6  Tables[PlatformConnection].Rows[0].Environment
+~          "Environment": "STAGE",
+~          "ExternalStoreId": "2738",
+=17  Tables[ShipmentPackage].Table
+-      "Table": "ShipmentDocumentAttempt",
+-      "Rows": [
+-        {
+-          "CompletedAt": null,
+-          "CreatedAt": "T+00:00:00",
+-          "DocumentId": null,
+-          "ErrorCode": null,
+-          "ExternalOperationId": null,
+-          "Id": "attempt",
+-          "IdempotencyKey": "common-label:job",
+-          "PackageId": "package",
+-          "Status": "PENDING",
+-          "TenantId": "tenant"
+-        }
+-      ]
+-    },
+-    {
+=39  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=4  Tables[SyncCursor].Rows[0].LastChangedCount
+~          "LastChangedCount": 1,
+=2  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=3  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 1,
+~          "LastRequestCount": 1,
+~          "LastRetryCount": 0,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:00:04",
+=2  Tables[SyncCursor].Rows[0].ResourceType
+~          "ResourceType": "CAPABILITY_PROBE",
+=16

@@ -1,0 +1,109 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=3  Runs[1. stage-upload-0].Step
+~      "Step": "1. stage-upload-0",
+=13  Runs[1. stage-upload-0].Calls[0]
+~        "inventory.Push key=price-inventory:job-1 \"{\\\"merchantId\\\":\\\"store-golden\\\",\\\"items\\\":[{\\\"hepsiburadaSku\\\":\\\"HBV00001GOLDEN\\\",\\\"merchantSku\\\":\\\"PS-1\\\",\\\"price\\\":120.00,\\\"availableStock\\\":5},{\\\"hepsiburadaSku\\\":\\\"HBV00002GOLDEN\\\",\\\"merchantSku\\\":\\\"PS-2\\\",\\\"price\\\":120.00,\\\"availableStock\\\":5}]}\""
+=10  Runs[2. stage-upload-1].Step
+~      "Step": "2. stage-upload-1",
+=22  Runs[3. stage-upload-2].Step
+~      "Step": "3. stage-upload-2",
+=18  Runs[3. stage-upload-2].Saves[2]
+-        "no-transaction: ",
+=2  Runs[3. stage-upload-2].ClockReads
+~      "ClockReads": 5
+=57  Tables[ExternalEffectRecord].Table
+-      "Table": "ConnectionSyncPolicy",
+-      "Rows": [
+-        {
+-          "ConnectionId": "connection",
+-          "Enabled": true,
+-          "EnabledAt": null,
+-          "Id": "policy-PRICE_WRITE",
+-          "IdleBackoffEnabled": true,
+-          "IdleIntervalSeconds": null,
+-          "IntervalSeconds": 0,
+-          "JitterSeconds": 0,
+-          "LastScheduledAt": null,
+-          "OverlapSeconds": 0,
+-          "ResourceType": "PRICE_WRITE",
+-          "TenantId": "tenant",
+-          "UserDefined": true,
+-          "Version": 1
+-        },
+-        {
+-          "ConnectionId": "connection",
+-          "Enabled": true,
+-          "EnabledAt": null,
+-          "Id": "policy-STOCK_WRITE",
+-          "IdleBackoffEnabled": true,
+-          "IdleIntervalSeconds": null,
+-          "IntervalSeconds": 0,
+-          "JitterSeconds": 0,
+-          "LastScheduledAt": null,
+-          "OverlapSeconds": 0,
+-          "ResourceType": "STOCK_WRITE",
+-          "TenantId": "tenant",
+-          "UserDefined": true,
+-          "Version": 1
+-        }
+-      ]
+-    },
+-    {
+=25  Tables[IntegrationJob].Rows[0].AttemptCount
+~          "AttemptCount": 0,
+=16  Tables[IntegrationJob].Rows[0].MaxAttempts
+~          "MaxAttempts": 6,
+=6  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+~            "PayloadHash": "9BC017D1240E60937651B20AB7DCF373E91FB9AE07D08D482A1CD63C56A962E6",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.merchantId
++              "merchantId": "store-golden",
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].hepsiburadaSku
+~                  "hepsiburadaSku": "HBV00001GOLDEN",
+~                  "merchantSku": "PS-1",
+~                  "price": 120.00,
+~                  "availableStock": 5
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1].hepsiburadaSku
+~                  "hepsiburadaSku": "HBV00002GOLDEN",
+~                  "merchantSku": "PS-2",
+~                  "price": 120.00,
++                  "availableStock": 5
+=16  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].HepsiburadaSku
+~                "HepsiburadaSku": "HBV00001GOLDEN",
+=19  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].HepsiburadaSku
+~                "HepsiburadaSku": "HBV00002GOLDEN",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].QuantityOmitted
+~                "QuantityOmitted": false,
+=10  Tables[IntegrationJob].Rows[0].PayloadJson.Manual
+~            "Manual": true,
+~            "Automatic": false,
+~            "Trigger": "PANEL_SEND",
+=18  Tables[IntegrationJob].Rows[0].TriggerType
+~          "TriggerType": "user",
+=44  Tables[MarketplaceVariantLink].Rows[0].ExternalId
+~          "ExternalId": "HBV00001GOLDEN",
+=21  Tables[MarketplaceVariantLink].Rows[1].ExternalId
+~          "ExternalId": "HBV00002GOLDEN",
+=26  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "HEPSIBURADA",
+~          "Environment": "STAGE",
+=6  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=28  Tables[PriceStockSendLog].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+~          "PreviousListPrice": null,
+~          "PreviousQuantity": null,
+~          "PreviousSalePrice": null,
+=3  Tables[PriceStockSendLog].Rows[0].Trigger
+~          "Trigger": "PANEL_SEND",
+=14  Tables[PriceStockSendLog].Rows[1].NewQuantity
+~          "NewQuantity": 5.0000,
+=2  Tables[PriceStockSendLog].Rows[1].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+~          "PreviousListPrice": null,
+~          "PreviousQuantity": null,
+~          "PreviousSalePrice": null,
+=3  Tables[PriceStockSendLog].Rows[1].Trigger
+~          "Trigger": "PANEL_SEND",
+=134  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:15",
+=19

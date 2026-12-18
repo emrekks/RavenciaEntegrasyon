@@ -1,0 +1,28 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-order_reconciliation-empty.golden.json
+=1  JobType
+~  "JobType": "RETURN_SYNC",
+=8  Runs[first].Calls.Head[0]
+~          "returns.Poll key=n11-return-sync:0 window=2026-08-18T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=- status=- statusWindow=-..- cursor=0 limit=100",
+~          "returns.Poll key=n11-return-sync:1 window=2026-08-18T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=- status=- statusWindow=-..- cursor=1 limit=100"
+=11  Runs[empty].Calls.Head[0]
+~          "returns.Poll key=n11-return-sync:0 window=2026-11-14T09:10:08.000Z..2026-11-16T09:10:08.000Z storefront=- status=- statusWindow=-..- cursor=0 limit=100"
+=7  Cursors[0].ResourceType
+~      "ResourceType": "RETURNS",
+~      "Watermark": "2026-11-16T09:10:08.000Z",
+~      "LastSuccess": "2026-11-16T09:10:11.000Z",
+=1  Cursors[0].Version
+~      "Version": 7
+=2  Cursors[1].ResourceType
+~      "ResourceType": "RETURNS_WIDE",
+=1  Cursors[1].LastSuccess
+~      "LastSuccess": "2026-11-16T09:00:02.000Z",
+=1  Cursors[1].Version
+~      "Version": 2
+-    },
+-    {
+-      "ResourceType": "TRENDYOL_STOREFRONTS",
+-      "Watermark": null,
+-      "LastSuccess": null,
+-      "OpaqueCursor": null,
+-      "Version": 1
+=5

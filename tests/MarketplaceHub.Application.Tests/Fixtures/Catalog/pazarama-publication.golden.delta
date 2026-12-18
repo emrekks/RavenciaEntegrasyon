@@ -1,0 +1,500 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++[
++  {
++    "Scenario": "whole",
++    "Refusal": null,
++    "Draft": "profile listing, category 0f9b1b51-6a2f-4c55-9d4e-3a2c1e0b7a11, brand 5d0e8c2a-1f3b-4e6d-8a9c-7b1e2d3f4a55",
++    "Skus": [
++      "MZ700-001/8690000001",
++      "MZ700-002/8690000002",
++      "MZ700-003/8690000003"
++    ],
++    "PayloadHash": "1B8A69B4CA072177FA31B0E035AB0DD47FD1A577D36314DB3A1761A301948249",
++    "PayloadJson": {
++      "products": [
++        {
++          "name": "Kadın Triko Bluz",
++          "displayName": "Kadın Triko Bluz",
++          "description": "Yumuşak triko bluz, uzun kollu.",
++          "brandId": "5d0e8c2a-1f3b-4e6d-8a9c-7b1e2d3f4a55",
++          "desi": 2,
++          "code": "8690000001",
++          "groupCode": "MZ700",
++          "stockCount": 5,
++          "stockCode": "MZ700-001",
++          "vatRate": 10,
++          "listPrice": 900.00,
++          "salePrice": 630.00,
++          "currencyType": "TRY",
++          "categoryId": "0f9b1b51-6a2f-4c55-9d4e-3a2c1e0b7a11",
++          "images": [
++            {
++              "imageurl": "https://cdn.example.com/mz700/1.jpg"
++            },
++            {
++              "imageurl": "https://panel.example.test/api/v1/public/product-media/5a2a0d13-0000-7000-8000-000000000085/content"
++            }
++          ],
++          "attributes": [
++            {
++              "attributeId": "a1000000-0000-4000-8000-000000000001",
++              "attributeValueId": "b2000000-0000-4000-8000-000000000001"
++            },
++            {
++              "attributeId": "a1000000-0000-4000-8000-000000000005",
++              "attributeValueId": "b2000000-0000-4000-8000-000000000006"
++            },
++            {
++              "attributeId": "a1000000-0000-4000-8000-000000000003",
++              "attributeValueId": "b2000000-0000-4000-8000-000000000004"
++            },
++            {
++              "attributeId": "a1000000-0000-4000-8000-000000000002",
++              "attributeValueId": "b2000000-0000-4000-8000-000000000002"
++            },
++            {
++              "attributeId": "a1000000-0000-4000-8000-000000000004",
++              "attributeValueId": "b2000000-0000-4000-8000-000000000007"
++            }
++          ],
++          "deliveries": []
++        },
+@ 14-60 "8690000001"→"8690000002"  [whole].PayloadJson.products[1]
+=9
+~          "stockCode": "MZ700-002",
+=24
+~              "attributeValueId": "b2000000-0000-4000-8000-000000000005"
+=12
+@ 14-60 "8690000001"→"8690000003"  [whole].PayloadJson.products[2]
+=9
+~          "stockCode": "MZ700-003",
+=1
+~          "listPrice": 990.00,
+~          "salePrice": 550.14,
+=4
+~              "imageurl": "https://cdn.example.com/mz700/beyaz.jpg"
+-            },
+-            {
+-              "imageurl": "https://panel.example.test/api/v1/public/product-media/5a2a0d13-0000-7000-8000-000000000085/content"
+=17
+~              "attributeValueId": "b2000000-0000-4000-8000-000000000003"
+=7
+~        }
++      ]
++    }
++  },
+@ 2-154 "whole"→"adding send, the first variant already there"  [adding send, the first variant already there]
+=5
+-      "MZ700-001/8690000001",
+=3
+~    "PayloadHash": "479152A5E24FA3F860977E7A2BE55F7460C7BC6C03A715E5628E80DAEF59E387",
+=8
+-          "code": "8690000001",
+-          "groupCode": "MZ700",
+-          "stockCount": 5,
+-          "stockCode": "MZ700-001",
+-          "vatRate": 10,
+-          "listPrice": 900.00,
+-          "salePrice": 630.00,
+-          "currencyType": "TRY",
+-          "categoryId": "0f9b1b51-6a2f-4c55-9d4e-3a2c1e0b7a11",
+-          "images": [
+-            {
+-              "imageurl": "https://cdn.example.com/mz700/1.jpg"
+-            },
+-            {
+-              "imageurl": "https://panel.example.test/api/v1/public/product-media/5a2a0d13-0000-7000-8000-000000000085/content"
+-            }
+-          ],
+-          "attributes": [
+-            {
+-              "attributeId": "a1000000-0000-4000-8000-000000000001",
+-              "attributeValueId": "b2000000-0000-4000-8000-000000000001"
+-            },
+-            {
+-              "attributeId": "a1000000-0000-4000-8000-000000000005",
+-              "attributeValueId": "b2000000-0000-4000-8000-000000000006"
+-            },
+-            {
+-              "attributeId": "a1000000-0000-4000-8000-000000000003",
+-              "attributeValueId": "b2000000-0000-4000-8000-000000000004"
+-            },
+-            {
+-              "attributeId": "a1000000-0000-4000-8000-000000000002",
+-              "attributeValueId": "b2000000-0000-4000-8000-000000000002"
+-            },
+-            {
+-              "attributeId": "a1000000-0000-4000-8000-000000000004",
+-              "attributeValueId": "b2000000-0000-4000-8000-000000000007"
+-            }
+-          ],
+-          "deliveries": []
+-        },
+-        {
+-          "name": "Kadın Triko Bluz",
+-          "displayName": "Kadın Triko Bluz",
+-          "description": "Yumuşak triko bluz, uzun kollu.",
+-          "brandId": "5d0e8c2a-1f3b-4e6d-8a9c-7b1e2d3f4a55",
+-          "desi": 2,
+=88
+@ 155-259 "first variant already there"→"card's product link names its group"  [adding send, the card's product link names its group]
+=8
+~    "PayloadHash": "C27221F9B6C742145342906B116F560E7FD36A2315BB09C8261B8232D67CE7ED",
+=9
+~          "groupCode": "GRP77",
+=46
+~          "groupCode": "GRP77",
+=39
++  {
++    "Scenario": "adding send, every variant there",
++    "Refusal": "PRODUCT_ALREADY_LIVE 409: Kartın bütün varyantları Pazarama'da zaten var; gönderilecek yeni varyant yok.",
++    "Draft": null,
++    "Skus": [],
++    "PayloadHash": null,
++    "PayloadJson": null
++  },
+@ 2-154 "whole"→"first send, the card's product link names a group"  [first send, the card's product link names a group]
+=153
+@ 373-525 "card's product"→"model's"  [first send, the model's link names a group]
+=9
+~    "PayloadHash": "D80313F4B9D1B931ECF3502A42A10F167E087A472D50A04AA83A343BA67C7481",
+=9
+~          "groupCode": "MDL55",
+=46
+~          "groupCode": "MDL55",
+=46
+~          "groupCode": "MDL55",
+=39
+@ 373-525 "card's product link names a"→"model's link names no"  [first send, the model's link names no group]
+=153
+@ 365-372 "adding send, every variant there"→"unknown card"  [unknown card]
+=2
+~    "Refusal": "RESOURCE_NOT_FOUND 404: Kayıt bulunamadı.",
+=5
+@ 832-839 "unknown"→"archived"  [archived card]
+=2
+~    "Refusal": "PRODUCT_ARCHIVED 422: Arşivlenmiş ürün yayınlanamaz.",
+=5
+@ 840-847 "archived"→"draft"  [draft card]
+=2
+~    "Refusal": "PRODUCT_DRAFT 422: Taslak ürün pazaryerine gönderilemez. Önce zorunlu alanları tamamlayıp ürünü Kaydet ile kaydedin.",
+=5
+@ 832-839 "unknown card"→"not a Pazarama store"  [not a Pazarama store]
+=8
+@ 856-863 "not a Pazarama store"→"no listing record"  [no listing record]
+=2
+~    "Refusal": "LISTING_PROFILE_REQUIRED 422: Bu ürünün Pazarama yayın kaydı yok. Ürün bu mağazada zaten satışta ise Ürünler sayfasında İçe / Dışa Aktar > Platformdan Ürün Çek ile bu mağaza için ürün bilgilerini okuyan bir çekim çalıştırın (Mevcut Ürünleri Güncelle ya da Tam Katalog Taraması); çekim yayın kaydını oluşturur, sonra güncellemeyi tekrar deneyin. Ürün orada yoksa önce Yayınla ile gönderin.",
+=5
+@ 864-871 "no listing record"→"listing record disabled"  [listing record disabled]
+=2
+~    "Refusal": "LISTING_PROFILE_DISABLED 422: Bu mağazadaki yayın kaydı devre dışı; yayın işi oluşturulamaz.",
+=5
+@ 872-879 "listing record disabled"→"no category mapping"  [no category mapping]
+=2
+~    "Refusal": "CATEGORY_MAPPING_REQUIRED 422: Pazarama kategori eşlemesi yok: Eşleştirmeler › Kategori Eşleme › Pazarama sekmesinde 'Bluz' kategorisini eşleyin. categoryId=[Pazarama kategori eşlemesi yok: Eşleştirmeler › Kategori Eşleme › Pazarama sekmesinde 'Bluz' kategorisini eşleyin.]",
+=5
+@ 880-887 "no category mapping"→"category id not a GUID"  [category id not a GUID]
+=2
+~    "Refusal": "CATEGORY_MAPPING_INVALID 422: Pazarama kategori kimliği bir GUID olmalıdır. categoryId=[Pazarama kategori kimliği bir GUID olmalıdır.]",
+=5
+@ 888-895 "category id not a GUID"→"listing category conflicts"  [listing category conflicts]
+=2
+~    "Refusal": "LISTING_MAPPING_CONFLICT 409: Yayın kaydındaki kategori, güncel doğrulanmış Pazarama eşlemesiyle çelişiyor.",
+=5
+@ 896-903 "listing category conflicts"→"category not a leaf"  [category not a leaf]
+=2
+~    "Refusal": "CATEGORY_LEAF_REQUIRED 422: Pazarama'da ürün yalnız en alt kategoriye açılabilir; kategori eşlemesini bir alt kategoriye güncelleyin. categoryId=[Pazarama'da ürün yalnız en alt kategoriye açılabilir; kategori eşlemesini bir alt kategoriye güncelleyin.]",
+=5
+@ 904-911 "category not a leaf"→"no brand mapping"  [no brand mapping]
+=2
+~    "Refusal": "BRAND_MAPPING_REQUIRED 422: Ürünün markası Pazarama'daki bir markayla eşlenmemiş. Eşleştirmeler › Marka Eşleme'de Pazarama bağlantısını seçin; marka listesi boşsa önce Pazarama markalarını senkronize edin, sonra panel markasını Pazarama'daki karşılığıyla eşleyip Eşleştirmeyi Kaydet'e basın ve ürünü yeniden yayınlayın. brandId=[Ürünün markası Pazarama'daki bir markayla eşlenmemiş. Eşleştirmeler › Marka Eşleme'de Pazarama bağlantısını seçin; marka listesi boşsa önce Pazarama markalarını senkronize edin, sonra panel markasını Pazarama'daki karşılığıyla eşleyip Eşleştirmeyi Kaydet'e basın ve ürünü yeniden yayınlayın.]",
+=5
+@ 912-919 "no brand mapping"→"brand id not a GUID"  [brand id not a GUID]
+=2
+~    "Refusal": "MAPPING_IDENTIFIER_INVALID 422: Pazarama marka kimliği bir GUID olmalıdır. brandId=[Pazarama marka kimliği bir GUID olmalıdır.]",
+=5
+@ 920-927 "brand id not a GUID"→"listing brand conflicts"  [listing brand conflicts]
+=2
+~    "Refusal": "LISTING_MAPPING_CONFLICT 409: Yayın kaydındaki marka, güncel doğrulanmış Pazarama eşlemesiyle çelişiyor.",
+=5
+@ 679-831 "first send, the model's link names no group"→"listing category and brand agree"  [listing category and brand agree]
+=153
+@ 928-935 "listing brand conflicts"→"attribute snapshot not current"  [attribute snapshot not current]
+=2
+~    "Refusal": "ATTRIBUTE_SNAPSHOT_REQUIRED 422: Seçilen Pazarama kategorisinin güncel özellik snapshot'ı gerekir.",
+=5
+@ 1089-1096 "attribute snapshot not current"→"a mapping to a field not in the snapshot"  [a mapping to a field not in the snapshot]
+=2
+~    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: Özellik eşlemesi güncel Pazarama kategori snapshot'ında bulunamadı.",
+=5
+@ 1097-1104 "not in the snapshot"→"whose id is not a GUID"  [a mapping to a field whose id is not a GUID]
+=2
+~    "Refusal": "MAPPING_IDENTIFIER_INVALID 422: Pazarama özellik kimlikleri GUID olmalıdır.",
+=5
+@ 1105-1112 "a mapping to a field whose id is not a GUID"→"required field unmapped"  [required field unmapped]
+=2
+~    "Refusal": "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED 422: Zorunlu Pazarama özelliği 'Kumaş' eşlenmemiş.",
+=5
+@ 936-1088 "listing category and brand agree"→"required field unmapped, a connection default fills it"  [required field unmapped, a connection default fills it]
+=9
+~    "PayloadHash": "864D31509152E0E9FC5EE6B75071E422E3189614E07ECBEC67CBC383DC40BB04",
+=27
+-              "attributeId": "a1000000-0000-4000-8000-000000000001",
+-              "attributeValueId": "b2000000-0000-4000-8000-000000000001"
+-            },
+-            {
+=12
++              "attributeId": "a1000000-0000-4000-8000-000000000001",
++              "attributeValueId": "b2000000-0000-4000-8000-000000000008"
++            },
++            {
+=31
+-              "attributeId": "a1000000-0000-4000-8000-000000000001",
+-              "attributeValueId": "b2000000-0000-4000-8000-000000000001"
+-            },
+-            {
+=12
++              "attributeId": "a1000000-0000-4000-8000-000000000001",
++              "attributeValueId": "b2000000-0000-4000-8000-000000000008"
++            },
++            {
+=28
+-              "attributeId": "a1000000-0000-4000-8000-000000000001",
+-              "attributeValueId": "b2000000-0000-4000-8000-000000000001"
+-            },
+-            {
+=12
++              "attributeId": "a1000000-0000-4000-8000-000000000001",
++              "attributeValueId": "b2000000-0000-4000-8000-000000000008"
++            },
++            {
+=9
+@ 1113-1120 "unmapped"→"unmapped, its default not offered"  [required field unmapped, its default not offered]
+=8
+@ 1274-1281 "required field unmapped, its default not offered"→"every variant archived"  [every variant archived]
+=2
+~    "Refusal": "PRODUCT_VARIANT_REQUIRED 422: Yayın için en az bir etkin varyant gerekir.",
+=5
+@ 155-259 "adding send, the first variant already there"→"one variant archived"  [one variant archived]
+=5
+~      "MZ700-001/8690000001",
+=2
+~    "PayloadHash": "0A5044E953DC2E2706735B3514CBEA5D3CCC21EE45C478C9264A6B1DC9EA48C9",
+=8
+~          "code": "8690000001",
+=2
+~          "stockCode": "MZ700-001",
+=24
+~              "attributeValueId": "b2000000-0000-4000-8000-000000000004"
+=59
+@ 1282-1289 "every variant archived"→"barcode blank"  [barcode blank]
+=2
+~    "Refusal": "BARCODE_REQUIRED 422: Pazarama ürün açma için her varyantın barkodu (en fazla 500 karakter) olmalıdır.",
+=5
+@ 1395-1402 "barcode blank"→"stock code too long"  [stock code too long]
+=2
+~    "Refusal": "STOCK_CODE_INVALID 422: Pazarama stok kodu olarak kullanılan SKU boş olmamalı ve en fazla 100 karakter olmalıdır.",
+=5
+@ 1403-1410 "stock code too long"→"two variants with one barcode, case aside"  [two variants with one barcode, case aside]
+=2
+~    "Refusal": "BARCODE_DUPLICATE 422: Pazarama ürün açma isteğindeki barkodlar benzersiz olmalıdır.",
+=5
+@ 1411-1418 "two variants with one barcode, case aside"→"barcode held by another card on this store"  [barcode held by another card on this store]
+=2
+~    "Refusal": "BARCODE_DUPLICATE 409: '8690000002' kodu bu bağlantıda başka bir ürünün varyantında kullanılıyor; aynı mağazada iki ürün aynı barkodu veya stok kodunu kullanamaz.",
+=5
+@ 1419-1426 "barcode held by another card on this store"→"price inactive"  [price inactive]
+=2
+~    "Refusal": "CHANNEL_OFFER_REQUIRED 422: Her varyant için etkin Pazarama fiyat teklifi gerekir.",
+=5
+@ 1427-1434 "price inactive"→"no MAIN stock row"  [no MAIN stock row]
+=2
+~    "Refusal": "INVENTORY_REQUIRED 422: Her varyant için MAIN stok kaydı gerekir.",
+=5
+@ 1435-1442 "no MAIN stock row"→"title too long"  [title too long]
+=2
+~    "Refusal": "PRODUCT_TITLE_INVALID 422: Pazarama ürün adı 1-100 karakter olmalıdır; listing profilinde kısa bir başlık girin. title=[Pazarama ürün adı 1-100 karakter olmalıdır; listing profilinde kısa bir başlık girin.]",
+=5
+@ 1443-1450 "title too long"→"description override blank"  [description override blank]
+=2
+~    "Refusal": "PRODUCT_DESCRIPTION_INVALID 422: Pazarama ürün açıklaması boş olamaz.",
+=5
+@ 936-1088 "listing category and brand agree"→"title and description overrides"  [title and description overrides]
+=9
+~    "PayloadHash": "0B7EF60BF0DC9142E7F4631DEE21E2F41CAA09D606AC3E8F94245ACCB034E061",
+=3
+~          "name": "Özel Bluz",
+~          "displayName": "Özel Bluz",
+~          "description": "Özel açıklama.",
+=44
+~          "name": "Özel Bluz",
+~          "displayName": "Özel Bluz",
+~          "description": "Özel açıklama.",
+=44
+~          "name": "Özel Bluz",
+~          "displayName": "Özel Bluz",
+~          "description": "Özel açıklama.",
+=43
+@ 1451-1458 "description override blank"→"price in another currency"  [price in another currency]
+=2
+~    "Refusal": "CHANNEL_OFFER_INVALID 422: ' MZ700-001 ' için TRY para birimi ve listPrice >= salePrice > 0 kuralı sağlanmalıdır.",
+=5
+@ 1612-1619 "price in another currency"→"vat rate Pazarama does not take"  [vat rate Pazarama does not take]
+=2
+~    "Refusal": "VAT_RATE_INVALID 422: ' MZ700-001 ' için KDV oranı 18; Pazarama için 0, 1, 10 veya 20 olmalıdır.",
+=5
+@ 1620-1627 "Pazarama does not take"→"with a fraction"  [vat rate with a fraction]
+=2
+~    "Refusal": "VAT_RATE_INVALID 422: ' MZ700-001 ' için KDV oranı 10.5; Pazarama için 0, 1, 10 veya 20 olmalıdır.",
+=5
+@ 936-1088 "listing category and brand agree"→"stock under the safety stock"  [stock under the safety stock]
+=9
+~    "PayloadHash": "13562403D4CB74CF136AB3552195BD8F7D816F25411EE7BFE6601777893AA7EE",
+=57
+~          "stockCount": 0,
+=85
+@ 1628-1635 "vat rate with a fraction"→"no desi"  [no desi]
+=2
+~    "Refusal": "DESI_REQUIRED 422: ' MZ700-001 ' için Pazarama'nın zorunlu desi değeri girilmemiş.",
+=5
+@ 936-1088 "listing category and brand agree"→"whole desi"  [whole desi]
+=9
+~    "PayloadHash": "CC10E0EEA654C91EF7619A02DB4F46E70FED91DE772FB27F852E47D0229D9AF0",
+=7
+~          "desi": 3,
+=46
+~          "desi": 3,
+=46
+~          "desi": 3,
+=41
+@ 1789-1796 "desi"→"picture"  [no picture]
+=2
+~    "Refusal": "PRODUCT_MEDIA_PUBLIC_URL_REQUIRED 422: ' MZ700-001 ' için en az bir herkese açık HTTPS ürün görseli gerekir.",
+=5
+@ 1950-1957 "no picture"→"linked picture over http"  [linked picture over http]
+=2
+~    "Refusal": "PRODUCT_MEDIA_PUBLIC_URL_INVALID 422: ' MZ700-001 ' için görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır.",
+=5
+@ 1958-1965 "over http"→"address too long"  [linked picture address too long]
+=2
+~    "Refusal": "PRODUCT_MEDIA_URL_TOO_LONG 422: ' MZ700-001 ' için görsel adresleri en fazla 500 karakter olabilir.",
+=5
+@ 936-1088 "listing category and brand agree"→"only the stored picture"  [only the stored picture]
+=9
+~    "PayloadHash": "6E1494F6A1B23240ECD5EFD3F07D120C768A453E0EE7245C0D14932425C329E0",
+=19
+-              "imageurl": "https://cdn.example.com/mz700/1.jpg"
+-            },
+-            {
+=44
+-              "imageurl": "https://cdn.example.com/mz700/1.jpg"
+-            },
+-            {
+=44
+~              "imageurl": "https://panel.example.test/api/v1/public/product-media/5a2a0d13-0000-7000-8000-000000000085/content"
+=29
+@ 936-1088 "listing category and brand agree"→"nine pictures"  [nine pictures]
+=9
+~    "PayloadHash": "D241CFF9D88C19D7CA22894648F99250BAA2E2EC193BF7F7BB1F6D4027DD2038",
+=23
++            },
++            {
++              "imageurl": "https://cdn.example.com/mz700/extra-0.jpg"
++            },
++            {
++              "imageurl": "https://cdn.example.com/mz700/extra-1.jpg"
++            },
++            {
++              "imageurl": "https://cdn.example.com/mz700/extra-2.jpg"
++            },
++            {
++              "imageurl": "https://cdn.example.com/mz700/extra-3.jpg"
++            },
++            {
++              "imageurl": "https://cdn.example.com/mz700/extra-4.jpg"
++            },
++            {
++              "imageurl": "https://cdn.example.com/mz700/extra-5.jpg"
+=47
++            },
++            {
++              "imageurl": "https://cdn.example.com/mz700/extra-0.jpg"
++            },
++            {
++              "imageurl": "https://cdn.example.com/mz700/extra-1.jpg"
++            },
++            {
++              "imageurl": "https://cdn.example.com/mz700/extra-2.jpg"
++            },
++            {
++              "imageurl": "https://cdn.example.com/mz700/extra-3.jpg"
++            },
++            {
++              "imageurl": "https://cdn.example.com/mz700/extra-4.jpg"
++            },
++            {
++              "imageurl": "https://cdn.example.com/mz700/extra-5.jpg"
+=73
+@ 1966-1973 "linked picture address too long"→"one panel attribute on two fields"  [one panel attribute on two fields]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Yaka Detayı' alanı: 'Bisiklet' değeri güncel Pazarama değer listesinde eşlenmemiş.",
+=5
+@ 2310-2317 "one panel attribute on two fields"→"two values of one attribute"  [two values of one attribute]
+=2
+~    "Refusal": "ATTRIBUTE_MULTIVALUE_UNSUPPORTED 422: Pazarama 'Yaka Tipi' özelliği için tek değer kabul eder.",
+=5
+@ 2318-2325 "two values of one"→"free text on an"  [free text on an attribute]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: Pazarama 'Yaka Tipi' serbest değer kabul etmiyor; listeden bir değer seçilmeli ve doğrulanmış değer eşlemesi olmalı.",
+=5
+@ 2326-2333 "free text on an attribute"→"attribute value no longer active"  [attribute value no longer active]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_INVALID 422: 'Kumaş' için seçilen yerel değer bulunamadı.",
+=5
+@ 2334-2341 "no longer active"→"without a value mapping"  [attribute value without a value mapping]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Pamuk' değeri güncel Pazarama değer listesinde eşlenmemiş.",
+=5
+@ 2342-2349 "value without a value mapping"→"value's value snapshot not current"  [attribute value's value snapshot not current]
+=8
+@ 2350-2357 "value snapshot not current"→"mapped value gone from the list"  [attribute value's mapped value gone from the list]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Pamuk' için eşlenen Pazarama değeri güncel listede bulunamadı.",
+=5
+@ 2358-2365 "value's mapped value gone from the list"→"value mapped to two values"  [attribute value mapped to two values]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS 422: 'Pamuk' panel değeri birden fazla Pazarama değerine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin.",
+=5
+@ 2366-2373 "attribute value mapped to two values"→"option without a mapped panel attribute"  [option without a mapped panel attribute]
+=2
+~    "Refusal": "OPTION_MAPPING_REQUIRED 422: 'Renk Tonu' varyant seçeneği için Pazarama özellik eşlemesi gerekir.",
+=5
+@ 2374-2381 "without a mapped panel attribute"→"value without a panel value"  [option value without a panel value]
+=2
+~    "Refusal": "OPTION_VALUE_MAPPING_REQUIRED 422: 'Beden:  L ' seçeneği için güncel Pazarama değer eşlemesi gerekir.",
+=5
+@ 2382-2389 "panel value"→"value mapping"  [option value without a value mapping]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Siyah' değeri güncel Pazarama değer listesinde eşlenmemiş.",
+=5
+@ 2390-2397 "without a value mapping"→"mapped to two values"  [option value mapped to two values]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS 422: 'L' panel değeri birden fazla Pazarama değerine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin.",
+=5
+@ 2398-2405 "value mapped to two values"→"value's mapping not verified"  [option value's mapping not verified]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'L' değeri güncel Pazarama değer listesinde eşlenmemiş.",
+=5
+@ 2406-2413 "option value's mapping not verified"→"required field left empty"  [required field left empty]
+=2
+~    "Refusal": "REQUIRED_ATTRIBUTE_MISSING 422: ' MZ700-001 ' için Pazarama'nın zorunlu özellikleri eksik: Kumaş. Ürünün kategori özelliklerinde bu alanlara değer seçin ve değer eşlemelerini doğrulayın.",
+=5
+@ 1636-1788 "stock under the safety stock"→"variant's own attribute value"  [variant's own attribute value]
+=9
+~    "PayloadHash": "1B8A69B4CA072177FA31B0E035AB0DD47FD1A577D36314DB3A1761A301948249",
+=57
+~          "stockCount": 5,
+=84
+~  }
++]
++
