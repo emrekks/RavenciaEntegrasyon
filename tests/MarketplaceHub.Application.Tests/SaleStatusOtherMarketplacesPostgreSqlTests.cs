@@ -495,4 +495,82 @@ public sealed class SaleStatusOtherMarketplacesPostgreSqlTests(PostgreSqlTenantI
         var offers = await OffersOf(store);
         Assert.All(cards[0].Variants, variant => Assert.Equal("INACTIVE", offers[variant.VariantId]));
     }
+
+    private async Task StockSentAsync(SaleStatusStore store)
+    {
+        await using var end = fixture.CreateContext();
+        await end.IntegrationJobs.Where(x => x.TenantId == store.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
+    }
+
+    // "Manuel Yeniden Dene" on a partly refused opening: the refused listing's brought-back offers go with it to its own unit, so when its
+    // second opening is refused too and the list reads it closed they are paused again; the unit left behind reads the list by a code
+    // it still holds.
+    [PostgreSqlFact]
+    public async Task HepsiburadaARetriedRefusedListingTakesItsOffersAndTheUnitKeepsAReadableCode()
+    {
+        var (store, cards, job) = await OpeningAfterItsStockAsync();
+        var skus = cards[0].Variants.Select(variant => variant.Sku).Order(StringComparer.Ordinal).ToList();
+        store.Port.Line = code => code == skus[0] ? Refused(code, "Hepsiburada listingi satışa açmayı kabul etmedi (HTTP 400).") : null;
+        store.Port.OnCall = () => store.Port.Barcodes[skus[0]] = (On, null);
+        var (partly, _) = await store.FinishAsync(job);
+        store.Port.OnCall = () => store.Port.Barcodes[skus[0]] = (Off, ListingSaleState.BySeller);
+
+        await store.RunAsync(job);
+        await StockSentAsync(store);
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal("HEPSIBURADA_SALE_STATUS_PARTIAL_FAILURE", partly.ErrorCode);
+        Assert.Equal("HEPSIBURADA_SALE_STATUS_PARTIAL_FAILURE", done.ErrorCode);
+        var units = (await store.PayloadAsync(job)).Units!;
+        Assert.Equal([(skus[1], skus[1]), (skus[0], skus[0])], units.Select(unit => (string.Join(",", unit.Codes), unit.ReadCode)));
+        Assert.Equal($"{cards[0].Id:N}-r1", units[1].Key);
+        var offers = await OffersOf(store);
+        Assert.Equal(("INACTIVE", "ACTIVE"), (offers[VariantOf(cards, skus[0])], offers[VariantOf(cards, skus[1])]));
+    }
+
+    // An opening whose owed stock is still queued or being sent after the four-hour wait: given up, but the send may still open the
+    // Hepsiburada listing by itself, so its brought-back offers stay and the job says so.
+    [PostgreSqlFact]
+    public async Task HepsiburadaAnOpeningGivenUpWhileItsStockStillGoesKeepsItsSends()
+    {
+        var (store, cards) = await ListedAsync(PlatformCodes.Hepsiburada, ListingSaleState.BySeller, Off, ListingSaleState.BySeller, offerStatus: "INACTIVE");
+        store.Port.AnswersAtOnce = true;
+        await using (var change = fixture.CreateContext())
+            await change.InventoryItems.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.OnHand, 2m).SetProperty(x => x.Available, 2m).SetProperty(x => x.ProjectionVersion, 4));
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+        Assert.True((await store.RunAsync(job)).Continues);
+        store.Time.Now += SaleStatusJobService.StockWait + TimeSpan.FromMinutes(1);
+
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal((JobCompletionKind.ManualReview, "HEPSIBURADA_SALE_STATUS_STOCK_NOT_SENT"), (done.Kind, done.ErrorCode));
+        Assert.Contains("gönderim dört saatte bitmedi; Hepsiburada listingi stok gönderimiyle açılmış olabilir, stok gönderimi sürüyor", done.ErrorSummary);
+        Assert.Empty(store.Port.Calls);
+        var offers = await OffersOf(store);
+        Assert.All(cards[0].Variants, variant => Assert.Equal("ACTIVE", offers[variant.VariantId]));
+    }
+
+    // "Manuel Yeniden Dene" on a partly refused Pazarama card: the refused barcode goes again as a unit of its own.
+    [PostgreSqlFact]
+    public async Task PazaramaARefusedBarcodeOfAPartlyDoneCardIsSentAgainOnRetry()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.Pazarama).OpenAsync();
+        store.Port.ByLine = true;
+        var cards = await store.AddModelAsync("MZ036", ["Siyah"], null, On);
+        var skus = cards[0].Variants.Select(variant => variant.Sku).Order(StringComparer.Ordinal).ToList();
+        store.Port.Line = code => code == skus[0] ? new RemoteOperationLine(code, false, null, "PAZARAMA_REJECTED", false, "Ürün bulunamadı") : null;
+        var job = (await store.AskAsync([cards[0].Id], close: true)).Value;
+        var (partly, _) = await store.FinishAsync(job);
+        store.Port.Line = _ => null;
+
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal("PAZARAMA_SALE_STATUS_PARTIAL_FAILURE", partly.ErrorCode);
+        Assert.Equal(JobCompletionKind.Succeeded, done.Kind);
+        Assert.Equal([skus[0], skus[1], skus[0]], store.Port.Calls.Select(call => call.Code));
+        var units = (await store.PayloadAsync(job)).Units!;
+        Assert.Equal([($"{cards[0].Id:N}", skus[1]), ($"{cards[0].Id:N}-r1", skus[0])], units.Select(unit => (unit.Key, string.Join(",", unit.Codes))));
+        var offers = await OffersOf(store);
+        Assert.All(cards[0].Variants, variant => Assert.Equal("INACTIVE", offers[variant.VariantId]));
+    }
 }
