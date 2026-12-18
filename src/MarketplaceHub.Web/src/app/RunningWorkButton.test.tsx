@@ -66,10 +66,10 @@ describe('the Çalışanlar button', () => {
     expect(trigger().getAttribute('aria-expanded')).toBe('true')
     const dialog = document.querySelector('[role="dialog"][aria-label="Çalışanlar"]')!
     expect(dialog.querySelector('.rv-running-title strong')?.textContent).toBe('Çalışanlar')
-    const card = await vi.waitFor(() => { const found = dialog.querySelector('.rv-running-card'); if (!found) throw new Error('not loaded yet'); return found })
+    const card = await vi.waitFor(() => { const found = dialog.querySelector('.rv-work-card'); if (!found) throw new Error('not loaded yet'); return found })
     expect(card.textContent).toContain('Toplu İade Kabulü')
     expect(card.textContent).toContain('Çalışıyor')
-    expect(card.querySelector('.rv-running-counts')?.textContent).toBe('5 / 12 iade sonuçlandı, 1 hata')
+    expect(card.querySelector('.rv-work-counts')?.textContent).toBe('5 / 12 iade sonuçlandı, 1 hata')
     expect(card.textContent).not.toContain('·')
     act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
     expect(trigger().getAttribute('aria-expanded')).toBe('false')
@@ -83,8 +83,8 @@ describe('the Çalışanlar button', () => {
   it('says plainly that nothing runs', async () => {
     render([])
     act(() => trigger().click())
-    await vi.waitFor(() => { if (!document.querySelector('.rv-running-empty')) throw new Error('not loaded yet') })
-    expect(document.querySelector('.rv-running-empty')?.textContent).toContain('Çalışan İşlem Yok')
+    await vi.waitFor(() => { if (!document.querySelector('.rv-work-empty')) throw new Error('not loaded yet') })
+    expect(document.querySelector('.rv-work-empty')?.textContent).toContain('Çalışan İşlem Yok')
   })
 
   it('opens a card on its returns with where each stands and why one could not be done', async () => {
@@ -93,17 +93,17 @@ describe('the Çalışanlar button', () => {
       { id: 'i2', subjectId: 's2', label: '#200', platformCode: 'TRENDYOL', status: 'FAILED', message: 'İade artık karar beklemiyor.', jobId: null, completedAt: now }
     ] }))
     act(() => trigger().click())
-    const opener = await vi.waitFor(() => { const found = document.querySelector<HTMLButtonElement>('.rv-running-card .rv-running-more'); if (!found) throw new Error('not loaded yet'); return found })
+    const opener = await vi.waitFor(() => { const found = document.querySelector<HTMLButtonElement>('.rv-work-card .rv-work-more'); if (!found) throw new Error('not loaded yet'); return found })
     expect(opener.textContent).toBe('İadeler')
     act(() => opener.click())
-    expect(Array.from(document.querySelectorAll('.rv-running-items > li')).map(row => row.textContent)).toEqual(['#100Tamamlandı', '#200Hataİade artık karar beklemiyor.'])
+    expect(Array.from(document.querySelectorAll('.rv-work-items > li')).map(row => row.textContent)).toEqual(['#100Tamamlandı', '#200Hataİade artık karar beklemiyor.'])
   })
 
   it('goes to İşlem Takibi from a card and closes', async () => {
     const onNavigate = vi.fn()
     render([run], onNavigate)
     act(() => trigger().click())
-    const go = await vi.waitFor(() => { const found = document.querySelector<HTMLButtonElement>('.rv-running-card .rv-running-go'); if (!found) throw new Error('not loaded yet'); return found })
+    const go = await vi.waitFor(() => { const found = document.querySelector<HTMLButtonElement>('.rv-work-card .rv-work-go'); if (!found) throw new Error('not loaded yet'); return found })
     act(() => go.click())
     expect(onNavigate).toHaveBeenCalledWith('/jobs?durum=calisiyor')
     expect(trigger().getAttribute('aria-expanded')).toBe('false')
