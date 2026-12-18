@@ -18,14 +18,16 @@ const baseInput = {
 const withoutFix = (issues: Array<{ attribute: string; detail: string }>) => issues.map(({ attribute, detail }) => ({ attribute, detail }))
 
 describe('publication attribute readiness', () => {
-  it('shows an unmapped optional selected value as a warning, not a blocker', () => {
+  // Owner, 18 Dec 2026 (MZ048 Ürün Detayı "Yıkamalı"): the publication refuses an optional field's value it cannot send, so the
+  // check blocks it too instead of a yellow warning.
+  it('blocks an unmapped value of an optional field, as the publication refuses it', () => {
     const result = classifyPublicationAttributeIssues({
       ...baseInput,
       valueReferencesByAttribute: { 'remote-extra': { ...baseInput.valueReferencesByAttribute['remote-extra'], mappings: [] } }
     })
 
-    expect(withoutFix(result.requiredIssues)).toEqual([])
-    expect(withoutFix(result.optionalWarnings)).toEqual([{ attribute: 'Ek Özellik', detail: '“Extra Soft” için güncel Trendyol değer eşlemesi yok.' }])
+    expect(withoutFix(result.requiredIssues)).toEqual([{ attribute: 'Ek Özellik', detail: '“Extra Soft” değeri Trendyol’da eşlenmemiş.' }])
+    expect(result.optionalWarnings).toEqual([])
   })
 
   it('lets an unmapped value through where the marketplace sends it as free text, and only there', () => {
@@ -36,10 +38,10 @@ describe('publication attribute readiness', () => {
     expect(n11.optionalWarnings).toEqual([])
 
     const listOnly = classifyPublicationAttributeIssues({ ...baseInput, platformName: 'n11', valueReferencesByAttribute: { 'remote-extra': unmapped }, sendsUnmappedValuesAsFreeText: true })
-    expect(withoutFix(listOnly.optionalWarnings)).toEqual([{ attribute: 'Ek Özellik', detail: '“Extra Soft” için güncel n11 değer eşlemesi yok.' }])
+    expect(withoutFix(listOnly.requiredIssues)).toEqual([{ attribute: 'Ek Özellik', detail: '“Extra Soft” değeri n11’de eşlenmemiş.' }])
 
     const otherMarketplace = classifyPublicationAttributeIssues({ ...baseInput, remoteAttributes: freeTextField, valueReferencesByAttribute: { 'remote-extra': unmapped } })
-    expect(withoutFix(otherMarketplace.optionalWarnings)).toEqual([{ attribute: 'Ek Özellik', detail: '“Extra Soft” için güncel Trendyol değer eşlemesi yok.' }])
+    expect(withoutFix(otherMarketplace.requiredIssues)).toEqual([{ attribute: 'Ek Özellik', detail: '“Extra Soft” değeri Trendyol’da eşlenmemiş.' }])
   })
 
   it('blocks a required attribute whose selected value has no current verified mapping', () => {
@@ -49,7 +51,7 @@ describe('publication attribute readiness', () => {
       valueReferencesByAttribute: { 'remote-extra': { ...baseInput.valueReferencesByAttribute['remote-extra'], mappings: [] } }
     })
 
-    expect(withoutFix(result.requiredIssues)).toEqual([{ attribute: 'Ek Özellik', detail: '“Extra Soft” için güncel Trendyol değer eşlemesi yok.' }])
+    expect(withoutFix(result.requiredIssues)).toEqual([{ attribute: 'Ek Özellik', detail: '“Extra Soft” değeri Trendyol’da eşlenmemiş.' }])
     expect(withoutFix(result.optionalWarnings)).toEqual([])
   })
 
@@ -88,8 +90,9 @@ describe('publication attribute readiness', () => {
       }
     })
 
-    expect(result.optionalWarnings).toHaveLength(1)
-    expect(withoutFix(result.requiredIssues)).toEqual([])
+    expect(result.optionalWarnings).toEqual([])
+    expect(withoutFix(result.requiredIssues)).toEqual([{ attribute: 'Ek Özellik', detail: '“Extra Soft” değerinin Trendyol eşlemesi güncel listede yok; yeniden eşleyin.' }])
+    expect(result.requiredIssues[0].state).toBe('stale')
   })
 
   it('flags every unmapped required Trendyol attribute even before a local value is selected', () => {
@@ -165,7 +168,7 @@ describe('publication attribute readiness', () => {
       }
     })
 
-    expect(withoutFix(result.requiredIssues)).toEqual([{ attribute: 'Web Color', detail: '“Zümrüt” için güncel Trendyol Web Color değer eşlemesi yok.' }])
+    expect(withoutFix(result.requiredIssues)).toEqual([{ attribute: 'Web Color', detail: '“Zümrüt” değeri Trendyol’da eşlenmemiş.' }])
   })
 
   it('still requires an exact value mapping for Web Color values', () => {
@@ -179,7 +182,7 @@ describe('publication attribute readiness', () => {
       }
     })
 
-    expect(withoutFix(result.requiredIssues)).toEqual([{ attribute: 'Renk', detail: '“Zümrüt” için güncel Trendyol değer eşlemesi yok.' }])
+    expect(withoutFix(result.requiredIssues)).toEqual([{ attribute: 'Renk', detail: '“Zümrüt” değeri Trendyol’da eşlenmemiş.' }])
   })
 
   it('says nothing about a panel attribute the marketplace category has no field for', () => {
@@ -238,7 +241,7 @@ describe('publication attribute readiness', () => {
       valueReferencesByAttribute: { 'remote-webcolor': { snapshotId: 'values-v2', items: [{ externalId: 'remote-brown', isActive: true }], mappings: [] } }
     })
 
-    expect(withoutFix(result.requiredIssues)).toEqual([{ attribute: 'Web Color', detail: '“Açık Kahve” için güncel Trendyol Web Color değer eşlemesi yok.' }])
+    expect(withoutFix(result.requiredIssues)).toEqual([{ attribute: 'Web Color', detail: '“Açık Kahve” değeri Trendyol’da eşlenmemiş.' }])
   })
 
   // Owner, 17 Dec 2026 (MZ068BT): Kalıp mapped to Hepsiburada's "Kalıp" and "Kesim Kalıbı" fills both, each through its own
@@ -273,9 +276,10 @@ describe('publication attribute readiness', () => {
 
     it('names the field that lacks the value, with a fix for that field', () => {
       const result = classifyPublicationAttributeIssues(input(false))
-      expect(result.optionalWarnings).toEqual([expect.objectContaining({
+      expect(result.optionalWarnings).toEqual([])
+      expect(result.requiredIssues).toEqual([expect.objectContaining({
         attribute: 'Kalıp',
-        detail: '“Relaxed” için güncel Hepsiburada değer eşlemesi yok (Kesim Kalıbı alanı).',
+        detail: '“Relaxed” değeri Hepsiburada’da eşlenmemiş (Kesim Kalıbı alanı).',
         externalAttributeId: 'kesim_kalibi',
         fix: { externalAttributeId: 'kesim_kalibi', attributeName: 'Kesim Kalıbı', localValueId: 'relaxed', valueLabel: 'Relaxed' }
       })])
@@ -283,7 +287,9 @@ describe('publication attribute readiness', () => {
     })
 
     it('checks only the first field where the marketplace sends one field per attribute (Trendyol)', () => {
-      expect(classifyPublicationAttributeIssues(input(false, false)).optionalWarnings).toEqual([])
+      const result = classifyPublicationAttributeIssues(input(false, false))
+      expect(result.requiredIssues).toEqual([])
+      expect(result.optionalWarnings).toEqual([])
     })
 
     it('blocks two panel attributes on one field, naming them and the field', () => {

@@ -399,6 +399,18 @@ export function attributeValueBatchPath(path: string, connectionId: string, cate
 // composers; owner, 17 Dec 2026). Trendyol sends one field per attribute, plus Web Color.
 const fillsEveryMappedField: Readonly<Record<string, true>> = { HEPSIBURADA: true, N11: true, PAZARAMA: true }
 
+// How a marketplace's publication sends a panel attribute's values, as the mapping check needs it: the same flags for the
+// editor's card, the bulk check and the test that holds the check and the server's composers to one rule
+// (publication-value-rule.test.ts).
+export function publicationAttributeRules(platformCode: string) {
+  const platform = platformCode.trim().toUpperCase()
+  return {
+    // N11 sends an unmapped value of a free-text field (Boy: Regular) as its own text (N11ProductPublicationComposer).
+    sendsUnmappedValuesAsFreeText: platform === 'N11',
+    sendsEveryMappedField: fillsEveryMappedField[platform] === true
+  }
+}
+
 // The card's mapping check: category mapping, the marketplace's required attributes and the value mappings of what the
 // product uses. `cardName` names the marketplace in the messages.
 // `categoryName` names the panel category in the "not mapped" gap.
@@ -491,9 +503,7 @@ export async function loadPublicationAttributeIssues(
   const brandAttributeIds = connection.platformCode.trim().toUpperCase() === 'N11' ? ['1'] : []
   const result = classifyPublicationAttributeIssues({
     defaultedAttributeIds: [...attributeDefaults.map(item => item.externalAttributeId), ...brandAttributeIds],
-    // N11 sends an unmapped value of a free-text field (Boy: Regular) as its own text (N11ProductPublicationComposer).
-    sendsUnmappedValuesAsFreeText: connection.platformCode.trim().toUpperCase() === 'N11',
-    sendsEveryMappedField: fillsEveryMappedField[connection.platformCode.trim().toUpperCase()] === true,
+    ...publicationAttributeRules(connection.platformCode),
     selectedAttributes,
     remoteAttributes: attributeReferences.items,
     attributeSnapshotId: attributeReferences.snapshotId,

@@ -425,7 +425,7 @@
   },
   {
     "Scenario": "attribute snapshot not current",
-    "Refusal": "ATTRIBUTE_SNAPSHOT_REQUIRED 422: Seçilen Hepsiburada kategorisinin güncel özellik snapshot'ı gerekir.",
+    "Refusal": "ATTRIBUTE_SNAPSHOT_REQUIRED 422: Seçilen Hepsiburada kategorisinin güncel özellik listesi gerekir; Eşleştirmeler › Kategori Eşleme'de kategorinin özelliklerini Pazaryerinden Güncelle ile okuyun.",
     "Draft": null,
     "Skus": [],
     "PayloadHash": null,
@@ -433,7 +433,7 @@
   },
   {
     "Scenario": "a mapping to a field not in the snapshot",
-    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: Özellik eşlemesi güncel Hepsiburada kategori snapshot'ında bulunamadı.",
+    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: Özellik eşlemesi Hepsiburada kategorisinin güncel alan listesinde bulunamadı.",
     "Draft": null,
     "Skus": [],
     "PayloadHash": null,
@@ -1740,7 +1740,7 @@
   },
   {
     "Scenario": "attribute value without a value mapping",
-    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: Bu özellik değeri Hepsiburada'nın güncel değer listesinde eşlenmemiş; Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden eşleyin.",
+    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Kumaş: Pamuk' için doğrulanmış Hepsiburada değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Hepsiburada değeriyle eşleyin.",
     "Draft": null,
     "Skus": [],
     "PayloadHash": null,
@@ -1756,7 +1756,7 @@
   },
   {
     "Scenario": "free text on a field that takes none",
-    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Yaka Tipi' serbest değer kabul etmiyor; doğrulanmış değer eşlemesi gerekir.",
+    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Yaka Tipi' serbest değer kabul etmiyor ('Hakim Yaka'); listeden bir değer seçip eşleyin.",
     "Draft": null,
     "Skus": [],
     "PayloadHash": null,
@@ -1780,7 +1780,7 @@
   },
   {
     "Scenario": "option value without a value mapping",
-    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: Bu özellik değeri Hepsiburada'nın güncel değer listesinde eşlenmemiş; Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden eşleyin.",
+    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Renk: Siyah' için doğrulanmış Hepsiburada değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Hepsiburada değeriyle eşleyin.",
     "Draft": null,
     "Skus": [],
     "PayloadHash": null,
@@ -1788,7 +1788,7 @@
   },
   {
     "Scenario": "option value mapped to two values",
-    "Refusal": "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS 422: Bu panel değeri birden fazla Hepsiburada seçeneğine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin.",
+    "Refusal": "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS 422: 'Renk: Siyah' birden fazla Hepsiburada değerine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin.",
     "Draft": null,
     "Skus": [],
     "PayloadHash": null,
@@ -1990,7 +1990,7 @@
   },
   {
     "Scenario": "option on two fields, the second without a value mapping",
-    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Kalıp' alanı: Bu özellik değeri Hepsiburada'nın güncel değer listesinde eşlenmemiş; Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden eşleyin.",
+    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Kalıp: Siyah' için doğrulanmış Hepsiburada değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Hepsiburada değeriyle eşleyin.",
     "Draft": null,
     "Skus": [],
     "PayloadHash": null,

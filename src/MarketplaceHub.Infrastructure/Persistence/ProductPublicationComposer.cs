@@ -139,7 +139,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             ? await db.CategoryMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == categoryId && x.Status == "VERIFIED")
                 .Join(db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent), mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping).SingleOrDefaultAsync(cancellationToken)
             : null;
-        if (categoryMapping is null) return Fail("CATEGORY_MAPPING_REQUIRED", "Yayın öncesi güncel kategori eşlemesi gereklidir.", "categoryId", "Seçilen bağlantının güncel kategori snapshot'ı için doğrulanmış eşleme yok.");
+        if (categoryMapping is null) return Fail("CATEGORY_MAPPING_REQUIRED", "Yayın öncesi güncel kategori eşlemesi gereklidir.", "categoryId", "Seçilen bağlantının güncel kategori listesinde ürün kategorisinin doğrulanmış eşlemesi yok.");
 
         var brandMapping = product.BrandId is Guid brandId
             ? await db.BrandMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == brandId && x.Status == "VERIFIED")
@@ -153,7 +153,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         (state.CategoryMapping, state.BrandMapping, state.ExternalCategoryId, state.ExternalBrandId) = (categoryMapping, brandMapping, externalCategoryId, externalBrandId);
 
         var attributeSnapshot = await db.ReferenceSnapshots.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
-        if (attributeSnapshot is null) return Fail("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçili Trendyol kategorisinin güncel özellik snapshot'ı gereklidir.");
+        if (attributeSnapshot is null) return Fail("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçili Trendyol kategorisinin güncel özellik listesi gereklidir; Eşleştirmeler › Kategori Eşleme'de kategorinin özelliklerini Pazaryerinden Güncelle ile okuyun.");
         var remoteAttributes = await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.SnapshotId == attributeSnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
         var attributeMappings = await db.AttributeMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId && x.SnapshotId == attributeSnapshot.Id && x.Status == "VERIFIED").ToListAsync(cancellationToken);
         if (AttributeFieldConflict.Find(attributeMappings) is { } conflict) return await AttributeFieldConflict.RefusalAsync<ProductPublicationDraft>(db, tenantId, connectionId, "Trendyol", categoryMapping.ExternalId, conflict, remoteAttributes, cancellationToken);
@@ -185,10 +185,10 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         (state.Assignments, state.MappedLocalAttributes, state.MappedLocalValues) = (assignments, mappedLocalAttributes, mappedLocalValues);
         foreach (var assignment in assignments)
         {
-            if (!mappingByLocalId.TryGetValue(assignment.AttributeId, out var localMappings)) return Fail("ATTRIBUTE_MAPPING_REQUIRED", "Üründe kullanılan her özellik seçili Trendyol kategorisinin güncel snapshot'ında eşlenmelidir.");
+            if (!mappingByLocalId.TryGetValue(assignment.AttributeId, out var localMappings)) return Fail("ATTRIBUTE_MAPPING_REQUIRED", "Üründe kullanılan her özellik seçili Trendyol kategorisinin güncel alan listesinde eşlenmelidir.");
             var attributeMapping = SelectMappingForLocal(localMappings, remoteAttributes);
             var remote = remoteAttributes.SingleOrDefault(x => x.ExternalId == attributeMapping.ExternalId);
-            if (remote is null) return Fail("ATTRIBUTE_MAPPING_REQUIRED", "Özellik eşlemesi güncel kategori snapshot'ında bulunamadı.");
+            if (remote is null) return Fail("ATTRIBUTE_MAPPING_REQUIRED", "Özellik eşlemesi kategorinin güncel alan listesinde bulunamadı.");
             if (TrendyolColorValuePolicy.UsesCustomPanelColorValue(remote.Name))
             {
                 if (assignment.ValueId is Guid colorValueId && !mappedLocalValues.Any(value => value.AttributeId == assignment.AttributeId && value.Id == colorValueId))
@@ -199,13 +199,20 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             }
             if (assignment.ValueId is not Guid valueId)
             {
-                if (remote.AllowsCustomValue != true) return Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"'{remote.Name}' serbest değer kabul etmiyor; doğrulanmış değer eşlemesi gereklidir.");
+                if (remote.AllowsCustomValue != true)
+                    return Fail(PublicationValueRefusal.Code, string.IsNullOrWhiteSpace(CustomValue(assignment))
+                        ? $"'{remote.Name}' serbest değer kabul etmiyor; doğrulanmış değer eşlemesi gereklidir."
+                        : $"'{remote.Name}' serbest değer kabul etmiyor ('{CustomValue(assignment)}'); listeden bir değer seçip eşleyin.");
                 continue;
             }
+            // An optional field's value is refused like a required one's (PublicationValueRefusal): Trendyol takes no value
+            // it does not list, and the publish check blocks it the same way.
             var valueScope = $"{categoryMapping.ExternalId}/{attributeMapping.ExternalId}";
             var valueMappings = await VerifiedValueMappingsAsync(tenantId, connectionId, valueScope, valueId, cancellationToken);
-            if (valueMappings.InCurrentSnapshot == 0) return Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"'{remote.Name}' değeri güncel Trendyol değer snapshot'ında eşlenmemiş.");
-            if (valueMappings.Usable.Count == 0) return Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"'{remote.Name}' değer eşlemesi snapshot içinde bulunamadı.");
+            var valueLabel = mappedLocalValues.FirstOrDefault(value => value.Id == valueId)?.Value ?? "seçili değer";
+            if (valueMappings.InCurrentSnapshot == 0)
+                return Fail(PublicationValueRefusal.Code, valueMappings.All.Count > 0 ? PublicationValueRefusal.Stale("Trendyol", remote.Name, valueLabel) : PublicationValueRefusal.Unmapped("Trendyol", remote.Name, valueLabel));
+            if (valueMappings.Usable.Count == 0) return Fail(PublicationValueRefusal.Code, PublicationValueRefusal.Stale("Trendyol", remote.Name, valueLabel));
         }
         return null;
     }
@@ -431,7 +438,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
                 .FirstOrDefault(item => IsWebColorOptionName(remoteAttributes.SingleOrDefault(remoteItem => remoteItem.ExternalId == item.ExternalId)?.Name));
             if (manualWebColor is null || manualWebColorMapping is null || !long.TryParse(manualWebColorMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var manualWebColorRemoteId))
                 return Fail("WEB_COLOR_MAPPING_REQUIRED", "Seçilen Web Color için Trendyol Web Color eşlemesi bulunamadı.");
-            var manualWebColorValue = await ExternalValueAsync(tenantId, connectionId, state.CategoryMapping.ExternalId, manualWebColorMapping.ExternalId, manualWebColor.Id, $"Web Color: {manualWebColor.Value}", cancellationToken);
+            var manualWebColorValue = await ExternalValueAsync(tenantId, connectionId, state.CategoryMapping.ExternalId, manualWebColorMapping.ExternalId, manualWebColor.Id, "Web Color", manualWebColor.Value, cancellationToken);
             if (manualWebColorValue.Error is not null) return ServiceResult<ProductPublicationDraft>.Fail(manualWebColorValue.Error.Code, manualWebColorValue.Error.Message, manualWebColorValue.Error.Status, manualWebColorValue.Error.FieldErrors);
             payloadAttributes.Add(new Dictionary<string, object?> { ["attributeId"] = manualWebColorRemoteId, ["attributeValueId"] = manualWebColorValue.Value });
             emittedRemoteAttributeIds.Add(manualWebColorRemoteId);
@@ -462,7 +469,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
                 var remoteValues = new List<long>();
                 foreach (var value in values)
                 {
-                    var externalValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, mapping.ExternalId, value.ValueId!.Value, $"{remote.Name}: {mappedLocalValues.FirstOrDefault(item => item.Id == value.ValueId!.Value)?.Value ?? "seçili değer"}", cancellationToken);
+                    var externalValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, mapping.ExternalId, value.ValueId!.Value, remote.Name, mappedLocalValues.FirstOrDefault(item => item.Id == value.ValueId!.Value)?.Value ?? "seçili değer", cancellationToken);
                     if (externalValue.Error is not null) return ServiceResult<ProductPublicationDraft>.Fail(externalValue.Error.Code, externalValue.Error.Message, externalValue.Error.Status, externalValue.Error.FieldErrors);
                     remoteValues.Add(externalValue.Value);
                 }
@@ -479,7 +486,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
                 }
                 else
                 {
-                    var externalValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, mapping.ExternalId, valueId, $"{remote.Name}: {mappedLocalValues.FirstOrDefault(item => item.Id == valueId)?.Value ?? "seçili değer"}", cancellationToken);
+                    var externalValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, mapping.ExternalId, valueId, remote.Name, mappedLocalValues.FirstOrDefault(item => item.Id == valueId)?.Value ?? "seçili değer", cancellationToken);
                     if (externalValue.Error is not null) return ServiceResult<ProductPublicationDraft>.Fail(externalValue.Error.Code, externalValue.Error.Message, externalValue.Error.Status, externalValue.Error.FieldErrors);
                     attribute["attributeValueId"] = externalValue.Value;
                 }
@@ -510,13 +517,13 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             var optionMapping = SelectMappingForLocal(optionMappings, remoteAttributes);
             if (!long.TryParse(optionMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var optionRemoteId)) return Fail("MAPPING_IDENTIFIER_INVALID", "Trendyol seçenek kimlikleri sayısal olmalıdır.");
             var optionRemote = remoteAttributes.SingleOrDefault(x => x.ExternalId == optionMapping.ExternalId);
-            if (optionRemote is null) return Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneği güncel kategori snapshot'ında bulunamadı.");
+            if (optionRemote is null) return Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneğinin eşlendiği alan kategorinin güncel alan listesinde bulunamadı.");
             var localValue = mappedLocalValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && NormalizeLabel(x.Value) == NormalizeLabel(option.ValueLabel));
             var optionPayload = new Dictionary<string, object?> { ["attributeId"] = optionRemoteId };
             var hasCustomColorValue = TrendyolColorValuePolicy.TrySetCustomPanelColorValue(optionPayload, optionRemote.Name, option.ValueLabel);
             if (!hasCustomColorValue && localValue is not null)
             {
-                var externalValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, localValue.Id, $"{option.Label}: {option.ValueLabel}", cancellationToken);
+                var externalValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, localValue.Id, option.Label, option.ValueLabel, cancellationToken);
                 if (externalValue.Error is not null) return ServiceResult<ProductPublicationDraft>.Fail(externalValue.Error.Code, externalValue.Error.Message, externalValue.Error.Status, externalValue.Error.FieldErrors);
                 optionPayload["attributeValueId"] = externalValue.Value;
             }
@@ -532,7 +539,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             var webColorMapping = optionMappings.FirstOrDefault(item => IsWebColorOptionName(remoteAttributes.SingleOrDefault(remoteItem => remoteItem.ExternalId == item.ExternalId)?.Name));
             if (localValue is not null && webColorMapping is not null && webColorMapping.ExternalId != optionMapping.ExternalId && long.TryParse(webColorMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var webColorRemoteId) && emittedRemoteAttributeIds.Add(webColorRemoteId))
             {
-                var webColorValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, webColorMapping.ExternalId, localValue.Id, $"Web Color: {option.ValueLabel}", cancellationToken);
+                var webColorValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, webColorMapping.ExternalId, localValue.Id, "Web Color", option.ValueLabel, cancellationToken);
                 if (webColorValue.Error is not null) return ServiceResult<ProductPublicationDraft>.Fail(webColorValue.Error.Code, webColorValue.Error.Message, webColorValue.Error.Status, webColorValue.Error.FieldErrors);
                 payloadAttributes.Add(new Dictionary<string, object?> { ["attributeId"] = webColorRemoteId, ["attributeValueId"] = webColorValue.Value });
             }
@@ -609,15 +616,16 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         return resolved;
     }
 
-    private async Task<ServiceResult<long>> ExternalValueAsync(Guid tenantId, Guid connectionId, string categoryExternalId, string attributeExternalId, Guid localValueId, string label, CancellationToken cancellationToken)
+    // attribute and value name the refusal: "'Beden: L' için doğrulanmış Trendyol değer eşlemesi yok. …" (PublicationValueRefusal).
+    private async Task<ServiceResult<long>> ExternalValueAsync(Guid tenantId, Guid connectionId, string categoryExternalId, string attributeExternalId, Guid localValueId, string attribute, string value, CancellationToken cancellationToken)
     {
         var scope = $"{categoryExternalId}/{attributeExternalId}";
         var mappings = await VerifiedValueMappingsAsync(tenantId, connectionId, scope, localValueId, cancellationToken);
-        return ChooseUsableExternalValue(mappings.Usable) is { } value
-            ? ServiceResult<long>.Ok(value)
-            : ServiceResult<long>.Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", mappings.All.Count > 0
-                ? $"'{label}' için Trendyol değer eşlemesi güncel değer listesinde yok veya değer artık etkin değil. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini güncel bir Trendyol değeriyle yeniden eşleyin."
-                : $"'{label}' için doğrulanmış Trendyol değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Trendyol değeriyle eşleyin.", 422);
+        return ChooseUsableExternalValue(mappings.Usable) is { } usable
+            ? ServiceResult<long>.Ok(usable)
+            : ServiceResult<long>.Fail(PublicationValueRefusal.Code, mappings.All.Count > 0
+                ? PublicationValueRefusal.Stale("Trendyol", attribute, value)
+                : PublicationValueRefusal.Unmapped("Trendyol", attribute, value), 422);
     }
 
     // Only a mapping in the current value snapshot that points at an active Trendyol value may be sent,
