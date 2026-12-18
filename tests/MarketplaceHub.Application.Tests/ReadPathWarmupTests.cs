@@ -99,10 +99,10 @@ public sealed class ReadPathWarmupTests
     }
 
     // The reads it runs are the ones the panel polls: the orders summary (page and menu counter), the invoice workspace
-    // summary and the product summary.
+    // summary, the product summary and the Hakediş summary.
     [Fact]
     public void TheWarmedReadsAreThePolledSummaries() =>
-        Assert.Equal(["orders summary with cards", "orders menu counter", "invoice workspace summary", "product summary"], ReadPathWarmup.Reads.Select(read => read.Name));
+        Assert.Equal(["orders summary with cards", "orders menu counter", "invoice workspace summary", "product summary", "payouts summary"], ReadPathWarmup.Reads.Select(read => read.Name));
 
     private sealed class Environment(string name) : IHostEnvironment
     {
