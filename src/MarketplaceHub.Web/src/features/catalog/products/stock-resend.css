@@ -1,7 +1,6 @@
 /* Ürünler › "Stok ve Fiyatı Yeniden Gönder" (StockResendDialog). Scoped to the window's own classes. */
 .rr-layer .srs-modal .rr-m-body { display: flex; flex-direction: column; gap: 12px; }
 .rr-layer .srs-modal .rr-m-body > * { min-width: 0; max-width: 100%; }
-.rr-layer .srs-warn span { line-height: 1.5; }
 .rr-layer .srs-skipped { display: flex; flex-wrap: wrap; gap: 8px; }
 .rr-layer .srs-skip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 10px; color: var(--rr-muted); background: var(--rr-raised); border: 1px dashed var(--rr-line-strong); border-radius: 7px; font-size: 12.5px; }
 .rr-layer .srs-skip b { color: var(--rr-ink); font-weight: 600; }
@@ -23,9 +22,6 @@
 .rr-layer .srs-basis { color: var(--rr-muted); font-size: 12.5px; }
 /* One scroll: the window body. The table stays in the flow and its head sticks to the top of the body. */
 .rr-layer .srs-tblwrap { overflow: clip; border: 1px solid var(--rr-line-strong); border-radius: 12px; }
-.rr-layer .srs-warn-body { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; min-width: 0; }
-.rr-layer .srs-warn-body summary { color: var(--rr-muted); font-weight: 600; cursor: pointer; }
-.rr-layer .srs-warn-body details[open] { flex-basis: 100%; }
 .rr-layer .srs-tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
 /* The head stays in view as one block (the two-row head of Stok ve Fiyat included). */
 /* The body's top padding is moved to its first child so the head sticks flush to the top edge. */
@@ -63,6 +59,7 @@
 .rr-layer .srs-figs b { color: var(--rr-ink); }
 
 @media (max-width: 760px) {
+  .rr-layer .srs-modal .srs-tab { flex: 0 0 auto; }
   .rr-layer .srs-skip { flex: 1 1 100%; flex-wrap: wrap; }
   .rr-layer .srs-filters { flex-wrap: wrap; gap: 0 16px; }
   .rr-layer .srs-tbl th, .rr-layer .srs-tbl td { padding: 8px; }
@@ -87,11 +84,14 @@
   .rr-layer .srs-modal .srs-choice > .srs-with-stock { color: var(--rr-warn); font-weight: 600; }
   .rr-layer .srs-modal .srs-markets > legend { margin-bottom: 0; }
   /* One bar for the marketplaces: a tick (sends or not) and a tab (shows its table) in each item; one line, scrolls sideways when it does not fit. */
-  .rr-layer .srs-modal .srs-tablist { display: flex; flex-wrap: nowrap; gap: 8px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
-  .rr-layer .srs-modal .srs-tab { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; height: 36px; padding: 0 4px 0 12px; border: 1px solid var(--rr-line); border-radius: 12px; }
+  .rr-layer .srs-modal .srs-tablist { display: flex; flex-wrap: nowrap; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .rr-layer .srs-modal .srs-tablist::-webkit-scrollbar { display: none; }
+  .rr-layer .srs-modal .srs-tab { display: inline-flex; flex: 1 1 0; min-width: max-content; align-items: center; gap: 6px; height: 36px; padding: 0 2px 0 8px; border: 1px solid var(--rr-line); border-radius: 12px; }
   .rr-layer .srs-modal .srs-tab.rr-on { background: var(--rr-primary-soft); border-color: var(--rr-violet-line); }
-  .rr-layer .srs-modal .srs-tab button { display: inline-flex; align-items: center; gap: 8px; height: 34px; min-height: 0; padding: 0 8px 0 0; color: var(--rr-ink); white-space: nowrap; background: transparent; border: 0; cursor: pointer; }
-  .rr-layer .srs-modal .srs-tab b { font-weight: 500; }
+  .rr-layer .srs-modal .srs-tab button { display: inline-flex; flex: 1 1 auto; align-items: center; gap: 6px; height: 34px; min-height: 0; padding: 0 6px 0 0; color: var(--rr-ink); white-space: nowrap; background: transparent; border: 0; cursor: pointer; }
+  .rr-layer .srs-modal .srs-tab b { font-size: 13px; font-weight: 600; }
+  .rr-layer .srs-modal .srs-tab .rr-logo { width: 20px; height: 20px; }
+  .rr-layer .srs-modal .srs-tab .srs-count { min-width: 18px; padding: 0 4px; font-size: 11px; }
   .rr-layer .srs-modal .srs-tab small { color: var(--rr-muted); font-size: 12px; }
   .rr-layer .srs-modal .srs-tab-off { opacity: .6; }
   .rr-layer .srs-modal .srs-tab button:disabled { cursor: default; }

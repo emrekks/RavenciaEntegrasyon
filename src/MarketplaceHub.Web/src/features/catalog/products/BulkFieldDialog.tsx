@@ -238,7 +238,7 @@ export function BulkFieldDialog({ groups, cardCount, variantCount, onClose, onDo
           spellCheck={
           false
         }
-          placeholder="<p>Ürünün öne çıkan özelliklerini anlatın…</p>" />
+          placeholder="<p>Ürünün öne çıkan özelliklerini anlatın</p>" />
         <div className="bf-preview"
           aria-label="Açıklama önizlemesi">
           <small>Önizleme</small>
