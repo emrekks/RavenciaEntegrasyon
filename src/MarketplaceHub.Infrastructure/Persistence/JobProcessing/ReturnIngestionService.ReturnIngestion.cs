@@ -20,6 +20,17 @@ internal sealed partial class ReturnIngestionService
         string.Equals(storedRawStatus, "RECEIVED_BY_SELLER", StringComparison.Ordinal)
         && target is ReturnClaimStatus.Requested or ReturnClaimStatus.AwaitingShipment or ReturnClaimStatus.InTransit;
 
+    // An n11 REQUESTED claim without the buyer's return shipment is a plain request (N11ReturnMapper.ClaimStatus, 18 Dec
+    // 2026); until then every REQUESTED claim read as WaitingInAction. A claim stored that way, never shipped, goes back to
+    // "Talep Oluşturuldu" on its next read although the state machine has no ActionRequired → Requested step. A seller's
+    // receipt (RECEIVED_BY_SELLER) is not touched.
+    internal static bool IsN11RequestBeforeShipment(ReturnClaimStatus storedStatus, string? storedRawStatus, string? storedTrackingNumber, ReturnClaimStatus target, string remoteRawStatus) =>
+        storedStatus == ReturnClaimStatus.ActionRequired
+        && string.Equals(storedRawStatus, "WaitingInAction", StringComparison.Ordinal)
+        && string.IsNullOrWhiteSpace(storedTrackingNumber)
+        && target == ReturnClaimStatus.Requested
+        && string.Equals(remoteRawStatus, "Created", StringComparison.Ordinal);
+
     private async Task UpsertReturnCore(Guid tenantId, Guid connectionId, RemoteReturnClaim remote, CancellationToken cancellationToken)
     {
         var remoteLines = remote.Lines.Count > 0 ? remote.Lines : TrendyolJsonMapper.ReturnLines(remote.RawJson);
@@ -151,7 +162,9 @@ internal sealed partial class ReturnIngestionService
         // the marketplace says on the next read instead of waiting forever (report item 8).
         var partialLineDecisionPending = string.Equals(claim.RawStatus, "PARTIAL_LINE_DECISION_PENDING", StringComparison.Ordinal) && !allLinesKnown
             && !ReturnDecisionScope.IsWholeClaim(await ConnectionPlatformCode(tenantId, connectionId, cancellationToken));
-        if (remoteIsFresh && !partialLineDecisionPending && (lineStatusOverrides || ReturnClaimStateMachine.CanTransition(claim.Status, target)))
+        var n11RequestBeforeShipment = remoteIsFresh && IsN11RequestBeforeShipment(claim.Status, claim.RawStatus, claim.CargoTrackingNumber, target, remote.RawStatus)
+            && await ConnectionPlatformCode(tenantId, connectionId, cancellationToken) == PlatformCodes.N11;
+        if (remoteIsFresh && !partialLineDecisionPending && (lineStatusOverrides || n11RequestBeforeShipment || ReturnClaimStateMachine.CanTransition(claim.Status, target)))
         {
             // CanTransition allows staying in the same status; a read that brings the same status, raw status and
             // change time is not an update (no Version or UpdatedAt bump).

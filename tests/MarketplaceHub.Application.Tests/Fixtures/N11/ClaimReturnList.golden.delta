@@ -52,10 +52,8 @@
 =6
 ~          "ProductCode": "4455667799",
 =3
-~      "RawJson": "<raw 219 chars sha256:5c3588642946>",
-~      "CargoProviderName": null,
-~      "CargoTrackingNumber": null,
-=1
+~      "RawJson": "<raw 283 chars sha256:8b59c67ce86e>",
+=3
 ~      "OrderCreatedAt": "2026-10-10T21:00:00+00:00",
 =5
 ~      "RequestedAt": "2026-10-10T21:00:00+00:00",
@@ -76,7 +74,9 @@
 ~          "ProductCode": "4455667700",
 =3
 ~      "RawJson": "<raw 150 chars sha256:faa019b74e06>",
-=3
+~      "CargoProviderName": null,
+~      "CargoTrackingNumber": null,
+=1
 ~      "OrderCreatedAt": "2026-10-11T21:00:00+00:00",
 =5
 ~      "RequestedAt": "2026-10-11T21:00:00+00:00",

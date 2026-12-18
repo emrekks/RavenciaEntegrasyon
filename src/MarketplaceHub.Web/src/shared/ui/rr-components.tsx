@@ -19,7 +19,7 @@ import { useDismissable } from '../hooks/useDismissable'
 // prefix of styles/components/rr-components.css (formerly features/marketplace/returns-sade.css, moved whole and
 // imported here at the same point, so the CSS order of every chunk stays the same).
 
-type IconName = 'search' | 'chev' | 'left' | 'right' | 'cal' | 'down' | 'up' | 'filter' | 'copy' | 'open' | 'close' | 'doc' | 'check' | 'box' | 'refresh' | 'upload' | 'alert' | 'info' | 'print' | 'arrowR' | 'image' | 'clock' | 'truck' | 'play' | 'edit' | 'ban' | 'export' | 'import' | 'download' | 'plus' | 'trash' | 'dup' | 'price' | 'stock' | 'on' | 'off' | 'sortv'
+type IconName = 'search' | 'chev' | 'left' | 'right' | 'cal' | 'down' | 'up' | 'filter' | 'copy' | 'open' | 'close' | 'doc' | 'check' | 'box' | 'refresh' | 'upload' | 'alert' | 'info' | 'print' | 'arrowR' | 'image' | 'clock' | 'truck' | 'play' | 'edit' | 'ban' | 'export' | 'import' | 'download' | 'plus' | 'trash' | 'dup' | 'price' | 'stock' | 'on' | 'off' | 'sortv' | 'menu' | 'dots'
 
 const iconPaths: Record<IconName, [ReactNode, number]> = {
   search: [<><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></>, 16],
@@ -59,6 +59,8 @@ const iconPaths: Record<IconName, [ReactNode, number]> = {
   on: [<><circle cx="8" cy="8" r="5.8" /><path d="m5.5 8.2 1.7 1.7 3.4-3.6" /></>, 16],
   off: [<><circle cx="8" cy="8" r="5.8" /><path d="M6.6 5.8v4.4M9.4 5.8v4.4" /></>, 16],
   sortv: [<path d="M5 3v10M2.8 10.8 5 13l2.2-2.2M11 13V3M8.8 5.2 11 3l2.2 2.2" />, 14],
+  menu: [<path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />, 16],
+  dots: [<><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></>, 16],
 }
 
 // The glyphs this set shares with the panel's main icon set (UiIcon: the sidebar's and the buttons'), drawn from that
