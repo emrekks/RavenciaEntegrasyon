@@ -307,11 +307,13 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         await AssertUnsafeFallbackAsync(db, seeded);
     }
 
-    // Owner, 16 Dec 2026: a stock decrease goes ahead of the queue. The whole send that follows an unproven partial one carries
-    // the same lowered stock, so it keeps that send's place: ahead for a decrease, in the queue for an increase.
+    // Owner, 16 Dec 2026: a stock decrease goes ahead of the queue, a sale's ahead of any other (17 Dec 2026). The whole send that
+    // follows an unproven partial one carries the same lowered stock, so it keeps that send's place: a sale's, another
+    // decrease's, or in the queue for an increase.
     [PostgreSqlTheory]
     [InlineData(JobPriorityPolicy.Realtime)]
     [InlineData(JobPriorityPolicy.Writes)]
+    [InlineData(JobPriorityPolicy.Interactive)]
     public async Task TheWholeSendAfterAnUnprovenPartialOne_KeepsItsPlaceInTheQueue(int priority)
     {
         var seeded = await SeedAsync("place-kept");

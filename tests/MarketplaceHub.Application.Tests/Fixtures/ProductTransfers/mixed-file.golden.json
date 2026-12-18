@@ -25,7 +25,7 @@
       "Refusal": null,
       "Saves": 1,
       "Transactions": "begun 1, committed 1, rolled back 0",
-      "State": "6679db5ff5e7dffc"
+      "State": "64bd5de5422ccc5f"
     },
     {
       "Step": 2,
@@ -33,7 +33,7 @@
       "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı varyantlar önizlemeden sonra değişti; dosyayı yeniden yükleyin.",
       "Saves": 0,
       "Transactions": "begun 0, committed 0, rolled back 0",
-      "State": "6679db5ff5e7dffc"
+      "State": "64bd5de5422ccc5f"
     },
     {
       "Step": 3,
@@ -60,7 +60,7 @@
       "Refusal": null,
       "Saves": 0,
       "Transactions": "begun 1, committed 0, rolled back 0",
-      "State": "6679db5ff5e7dffc"
+      "State": "64bd5de5422ccc5f"
     }
   ],
   "Tables": [
@@ -444,7 +444,7 @@
             "sourceEventId": "price:offer:A-M@TRENDYOL:p2"
           },
           "PayloadVersion": 1,
-          "Priority": 1,
+          "Priority": 2,
           "ProgressCurrent": 0,
           "ProgressFailed": 0,
           "ProgressLabel": null,
@@ -488,7 +488,7 @@
             "sourceEventId": "manual:product-transfer:id6:variant:A-M"
           },
           "PayloadVersion": 1,
-          "Priority": 0,
+          "Priority": 1,
           "ProgressCurrent": 0,
           "ProgressFailed": 0,
           "ProgressLabel": null,
@@ -532,7 +532,7 @@
             "sourceEventId": "manual:product-transfer:id6:variant:B-M"
           },
           "PayloadVersion": 1,
-          "Priority": 0,
+          "Priority": 1,
           "ProgressCurrent": 0,
           "ProgressFailed": 0,
           "ProgressLabel": null,
@@ -576,7 +576,7 @@
             "sourceEventId": "price:offer:E-1@TRENDYOL:p2"
           },
           "PayloadVersion": 1,
-          "Priority": 1,
+          "Priority": 2,
           "ProgressCurrent": 0,
           "ProgressFailed": 0,
           "ProgressLabel": null,
@@ -620,7 +620,7 @@
             "sourceEventId": "manual:product-transfer:id6:variant:E-1"
           },
           "PayloadVersion": 1,
-          "Priority": 0,
+          "Priority": 1,
           "ProgressCurrent": 0,
           "ProgressFailed": 0,
           "ProgressLabel": null,

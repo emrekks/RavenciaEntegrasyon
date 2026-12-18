@@ -86,6 +86,9 @@ public static class OrderInventoryStockPolicy
     // this type (no on-hand change) keeps them, so they are neither taken later nor given back by a cancellation.
     public const string ShortfallMovementType = "ORDER_STOCK_SHORTFALL";
 
+    // The source type of an order line's stock ledger rows and reservations (OrderIngestionService.OrderLineSource).
+    public const string OrderLineSourceType = "ORDER_LINE";
+
     // The units a line counts as taken: its baseline, its shortfall and what its ORDER_RECEIVED rows took (negative deltas).
     public static decimal Committed(decimal baselineQuantity, decimal shortfallQuantity, decimal receivedLedgerDelta) =>
         Math.Max(0m, baselineQuantity + Math.Max(0m, shortfallQuantity) - receivedLedgerDelta);

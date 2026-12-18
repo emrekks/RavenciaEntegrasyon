@@ -44,10 +44,47 @@ public static class JobPriorityPolicy
     public static int ForFollowUp(int? triggeringPriority) =>
         triggeringPriority is { } priority && priority <= UserAction ? UserAction : BulkUserAction;
 
-    // A store's automatic price and stock sends run one at a time, in this order. One that lowers the stock a marketplace may
-    // hold (a sale above all) goes ahead of every queued price edit and increase (owner, 16 Dec 2026: 1,344 price edits kept a
-    // sale's stock from Pazarama for over an hour, and the last unit could be sold twice meanwhile).
-    public static int ForStockSend(bool lowersStock) => lowersStock ? Realtime : Writes;
+    // A store's automatic price and stock sends run one at a time, in three tiers: a sale's decrease, then any other decrease
+    // (a stock file, a marketplace's lower stock taken over, a manual decrease, a lower count), then price edits and increases
+    // (owner, 16 Dec 2026: 1,344 price edits kept a sale's stock from Pazarama for over an hour, and the last unit could be
+    // sold twice meanwhile; 17 Dec 2026: a sale goes ahead of a stock file's decreases too). The tier sets only when a send
+    // goes, never what it carries; the dispatch of a change and the send it makes share it. All three stay in the hot range.
+    // Price edits and increases (2) share their priority with the automatic return actions of the same lane, taken by age; a
+    // product's content (create, update) waits behind them at 3, and a price send that waited PriceSendAging is leased as
+    // another decrease (LeaseRank), so a steady stream of decreases cannot hold it back for ever.
+    public static int ForStockSend(StockSendTier tier) => tier switch
+    {
+        StockSendTier.Sale => Realtime,
+        StockSendTier.Decrease => Writes,
+        _ => Interactive
+    };
+
+    // How long a price edit or an increase waits, from the moment it could run, before it is leased as another decrease.
+    public static readonly TimeSpan PriceSendAging = TimeSpan.FromMinutes(15);
+
+    public static readonly IReadOnlyList<string> AgingStockSendJobTypes = [MarketplaceJobTypes.StockProjectionDispatch, MarketplaceJobTypes.PriceInventorySync];
+
+    // A product's content (create, update, at 3) waits only behind the price and stock sends of its own store: while none of
+    // them is a candidate of the lease, JobLeaseService ranks it 2, so one store's price backlog never holds another store's
+    // product writes (17 Dec 2026). A price send of the store that is running (its lock group busy) hides the ones queued
+    // behind it from the candidates; the product then takes a free slot beside it, which delays none of that store's prices.
+    public static readonly IReadOnlyList<string> ProductContentJobTypes = [MarketplaceJobTypes.ProductCreate, MarketplaceJobTypes.ProductUpdate];
+
+    // The rank a queued job is leased by (JobLeaseService orders the candidates by it; the SQL there says the same). Only a price
+    // edit's or an increase's dispatch or send that has waited PriceSendAging ranks as another decrease; its stored priority,
+    // and so its tier, stays.
+    public static int LeaseRank(string jobType, int priority, DateTimeOffset runnableSince, DateTimeOffset now) =>
+        priority == ForStockSend(StockSendTier.PriceOrIncrease) && AgingStockSendJobTypes.Contains(jobType) && runnableSince <= now - PriceSendAging
+            ? ForStockSend(StockSendTier.Decrease)
+            : priority;
+
+    // The tier a queued dispatch or send stands for. Any other priority (an owner's send at -3) is no decrease of its own.
+    public static StockSendTier StockSendTierOf(int priority) => priority switch
+    {
+        Realtime => StockSendTier.Sale,
+        Writes => StockSendTier.Decrease,
+        _ => StockSendTier.PriceOrIncrease
+    };
 
     public static int For(string jobType, bool userInitiated) => jobType switch
     {
@@ -60,10 +97,15 @@ public static class JobPriorityPolicy
             or MarketplaceJobTypes.ShipmentAction or MarketplaceJobTypes.CommonLabel
             or MarketplaceJobTypes.WebhookIngest or MarketplaceJobTypes.ShopifyWebhookIngest or MarketplaceJobTypes.HepsiburadaWebhookIngest => Realtime,
 
-        MarketplaceJobTypes.StockProjectionDispatch or MarketplaceJobTypes.PriceInventorySync => Writes,
+        // A price edit or an increase; a decrease is queued ahead of it (ForStockSend).
+        MarketplaceJobTypes.StockProjectionDispatch or MarketplaceJobTypes.PriceInventorySync => ForStockSend(StockSendTier.PriceOrIncrease),
 
-        MarketplaceJobTypes.ProductCreate or MarketplaceJobTypes.ProductUpdate
-            or MarketplaceJobTypes.ReturnSync or MarketplaceJobTypes.ReturnStatusSync or MarketplaceJobTypes.ReturnAction or MarketplaceJobTypes.ReturnBulkAction => Interactive,
+        // A product's content (create, update) goes behind every price and stock send of its store (owner, 17 Dec 2026). The
+        // "yazma" lane takes it by its type, so the priority above the hot ceiling changes only its order there; a write is
+        // never held for its quota nor spread at startup.
+        MarketplaceJobTypes.ProductCreate or MarketplaceJobTypes.ProductUpdate => Default,
+
+        MarketplaceJobTypes.ReturnSync or MarketplaceJobTypes.ReturnStatusSync or MarketplaceJobTypes.ReturnAction or MarketplaceJobTypes.ReturnBulkAction => Interactive,
 
         MarketplaceJobTypes.HepsiburadaOrderRecoverySync or MarketplaceJobTypes.N11OrderRecoverySync or MarketplaceJobTypes.PazaramaOrderRecoverySync or MarketplaceJobTypes.PttAvmOrderRecoverySync or MarketplaceJobTypes.HepsiburadaReturnSync =>
             userInitiated
@@ -92,4 +134,12 @@ public static class JobPriorityPolicy
 
         _ => Default
     };
+}
+
+// The place of an automatic price and stock send in its store's queue, first to last (JobPriorityPolicy.ForStockSend).
+public enum StockSendTier
+{
+    Sale,
+    Decrease,
+    PriceOrIncrease
 }
