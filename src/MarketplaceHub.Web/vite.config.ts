@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import type { AtRule, Plugin as PostcssPlugin } from 'postcss'
+import { releaseNotesPlugin } from './scripts/release-notes.mjs'
 
 // Touch screens keep :hover on the last element touched, so a tapped card or row stayed lit after the finger lifted.
 // Every :hover selector is moved into @media (hover: hover) at build time: pointers that can hover keep every hover
@@ -59,7 +60,7 @@ export default defineConfig(({ mode }) => {
   const apiProxy = loadEnv(mode, '.', '').VITE_API_PROXY ?? 'http://localhost:5192'
 
   return {
-    plugins: [react(), linkScreenStylesheets],
+    plugins: [react(), linkScreenStylesheets, releaseNotesPlugin()],
     css: { postcss: { plugins: [hoverOnlyOnPointers] } },
     build: {
       // No source maps in the shipped bundle (Vite's default, kept explicit): the live server serves only the built code.

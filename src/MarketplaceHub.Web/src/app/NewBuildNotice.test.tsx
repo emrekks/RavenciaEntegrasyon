@@ -7,22 +7,35 @@ import { newBuildCheckEveryMs } from '../shared/new-build'
 import { NewBuildNotice } from './NewBuildNotice'
 
 let running = 'OLD11111'
+let notes: unknown = []
+let notesFail = false
+const known = ['2026-12-17-eski']
+const note = (id: string, ...lines: string[]) => ({ id, date: id.slice(0, 10), lines })
 let host: HTMLDivElement
 let root: Root
 const reload = vi.fn()
 
 function Page({ dirty }: { dirty: boolean }) { useUnsavedChangesGuard(dirty); return <input aria-label="alan" /> }
-const draw = (dirty = false, own: string | null = '/assets/index-OLD11111.js') => act(async () => { root.render(<ToastStackProvider><NewBuildNotice own={own} reload={reload} /><Page dirty={dirty} /></ToastStackProvider>) })
+const draw = (dirty = false, own: string | null = '/assets/index-OLD11111.js') => act(async () => { root.render(<ToastStackProvider><NewBuildNotice own={own} reload={reload} known={known} /><Page dirty={dirty} /></ToastStackProvider>) })
 const pass = () => act(async () => { await vi.advanceTimersByTimeAsync(newBuildCheckEveryMs) })
-const notice = () => host.querySelector<HTMLElement>('.app-toast-stack .app-toast-build')
+const notice = () => host.querySelector<HTMLElement>('.app-toast-stack .rv-build-card')
+const noteLines = () => [...(notice()?.querySelectorAll('li') ?? [])].map(item => item.textContent)
 const button = (text: string) => [...document.body.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === text)
 const click = (target: HTMLElement) => act(async () => { target.click() })
 
 beforeEach(async () => {
   vi.useFakeTimers()
   running = 'OLD11111'
+  notes = []
+  notesFail = false
   reload.mockClear()
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(`<script type="module" src="/assets/index-${running}.js"></script>`, { headers: { 'content-type': 'text/html' } })))
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/release-notes.json') {
+      if (notesFail) throw new TypeError('Failed to fetch')
+      return new Response(JSON.stringify(notes), { headers: { 'content-type': 'application/json' } })
+    }
+    return new Response(`<script type="module" src="/assets/index-${running}.js"></script>`, { headers: { 'content-type': 'text/html' } })
+  }))
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -43,22 +56,22 @@ describe('the new version notice', () => {
     expect(notice()).toBeNull()
     running = 'NEW22222'
     await pass()
-    expect(notice()!.textContent).toBe('Yeni Sürüm HazırYenile')
+    expect(notice()!.textContent).toBe('Yeni Sürüm HazırSonraYenile')
     expect(notice()!.getAttribute('role')).toBe('status')
     expect(document.activeElement).toBe(field)
     running = 'NEW33333'
     await pass()
     await pass()
-    expect(host.querySelectorAll('.app-toast-build')).toHaveLength(1)
+    expect(host.querySelectorAll('.rv-build-card')).toHaveLength(1)
     expect(reload).not.toHaveBeenCalled()
     expect(JSON.stringify({ ...localStorage })).not.toContain('Yeni Sürüm')
   })
 
-  it('closed, it does not come back for that version, only for a newer one', async () => {
+  it('Sonra hides it for that version; only a newer one brings it back', async () => {
     await draw()
     running = 'NEW22222'
     await pass()
-    await click(notice()!.querySelector<HTMLElement>('[aria-label="Yeni sürüm uyarısını kapat"]')!)
+    await click(button('Sonra')!)
     expect(notice()).toBeNull()
     await pass()
     expect(notice()).toBeNull()
@@ -94,6 +107,61 @@ describe('the new version notice', () => {
     await click(button('Değişiklikleri Bırak')!)
     expect(reload).toHaveBeenCalledTimes(1)
     expect(asked).toBe(false)
+  })
+
+  it('lists under Bu sürümde only the notes this build did not know, newest first', async () => {
+    notes = [note('2026-12-18-yeni', 'Yeni satır bir', 'Yeni satır iki'), note('2026-12-17-eski', 'Bilinen satır'), { id: 'bozuk' }]
+    await draw()
+    running = 'NEW22222'
+    await pass()
+    expect(fetch).toHaveBeenCalledWith('/release-notes.json', expect.objectContaining({ cache: 'no-store' }))
+    expect(notice()!.querySelector('.rv-build-label')!.textContent).toBe('Bu sürümde')
+    expect(noteLines()).toEqual(['Yeni satır bir', 'Yeni satır iki'])
+    expect(notice()!.textContent).not.toContain('·')
+    expect(button('+0 Değişiklik Daha')).toBeUndefined()
+  })
+
+  it('shows four lines and opens the rest in place with +N Değişiklik Daha', async () => {
+    notes = [note('2026-12-19-c', 'Satır 1', 'Satır 2', 'Satır 3'), note('2026-12-18-b', 'Satır 4', 'Satır 5'), note('2026-12-18-a', 'Satır 6')]
+    await draw()
+    running = 'NEW22222'
+    await pass()
+    expect(noteLines()).toEqual(['Satır 1', 'Satır 2', 'Satır 3', 'Satır 4'])
+    await click(button('+2 Değişiklik Daha')!)
+    expect(noteLines()).toEqual(['Satır 1', 'Satır 2', 'Satır 3', 'Satır 4', 'Satır 5', 'Satır 6'])
+    expect(button('+2 Değişiklik Daha')).toBeUndefined()
+    expect(notice()!.getAttribute('role')).toBe('status')
+  })
+
+  it('without readable notes (a failed fetch, a broken list, nothing new) shows the card without the list, never an error', async () => {
+    notesFail = true
+    await draw()
+    running = 'NEW22222'
+    await pass()
+    expect(notice()!.textContent).toBe('Yeni Sürüm HazırSonraYenile')
+    expect(notice()!.querySelector('.rv-build-notes')).toBeNull()
+    notesFail = false
+    notes = { not: 'a list' }
+    running = 'NEW33333'
+    await pass()
+    expect(notice()!.querySelector('.rv-build-notes')).toBeNull()
+    notes = [note('2026-12-17-eski', 'Bilinen satır')]
+    running = 'NEW44444'
+    await pass()
+    expect(notice()!.querySelector('.rv-build-notes')).toBeNull()
+  })
+
+  it('Sonra also hides the notes until a newer build, which brings its own', async () => {
+    notes = [note('2026-12-18-yeni', 'İlk sürüm satırı')]
+    await draw()
+    running = 'NEW22222'
+    await pass()
+    await click(button('Sonra')!)
+    expect(notice()).toBeNull()
+    notes = [note('2026-12-19-daha', 'İkinci sürüm satırı'), note('2026-12-18-yeni', 'İlk sürüm satırı')]
+    running = 'NEW33333'
+    await pass()
+    expect(noteLines()).toEqual(['İkinci sürüm satırı', 'İlk sürüm satırı'])
   })
 
   it('is off without a built entry file (the development server)', async () => {

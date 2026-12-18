@@ -1,15 +1,21 @@
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ToastViewportContext } from '../shared/components/toast-stack-context'
 import { UiIcon } from '../shared/components/UiIcon'
 import { ownBuildEntry, watchForNewBuild } from '../shared/new-build'
+import { knownReleaseNoteIds, readNewReleaseNotes } from '../shared/release-notes'
 import { useRootMark } from '../shared/root-mark'
 import { RrModal } from '../shared/ui/rr-components'
+import './new-build-notice.css'
 
-// "Yeni Sürüm Hazır · Yenile" in the toast column when the server runs a newer build than this tab. It stays until it is closed (then
-// only a still newer build brings it back) and never reloads by itself. It is a small pill at the bottom centre of the screen, above the phone's
-// dock on a phone (the page then keeps room for it under its content: html[data-rv-new-build]), and is not drawn while a window or the
-// phone's menu is open (notice-toast.css). It is no notification: the bell does not keep it.
+// "Yeni Sürüm Hazır" when the server runs a newer build than this tab: a compact card at the bottom centre of the screen (above the
+// phone's dock) with what the new build brings ("Bu sürümde", the release notes this build did not know: shared/release-notes.ts),
+// Yenile and Sonra (owner, 18 Dec 2026). Sonra hides it until a still newer build; it never reloads by itself. Notes that cannot be read
+// leave the card without its list. It is not drawn while a window or the phone's menu is open (new-build-notice.css), and the bell
+// does not keep it.
+
+/** The lines the card shows before "+N Değişiklik Daha". */
+export const releaseNoteLinesShown = 4
 
 const reloadPage = () => window.location.reload()
 
@@ -26,23 +32,63 @@ function hasUnsavedWork() {
   return question.defaultPrevented
 }
 
-export function NewBuildNotice({ own = ownBuildEntry, reload = reloadPage }: { own?: string | null; reload?: () => void }) {
+type Notes = { entry: string; lines: string[] }
+
+// On a phone the page keeps room under its content for the card (html[data-rv-new-build]): its height, as drawn.
+function useCardSpace(card: HTMLElement | null) {
+  useLayoutEffect(() => {
+    if (!card) return
+    const root = document.documentElement
+    const write = () => root.style.setProperty('--rv-new-build-space', `${Math.ceil(card.getBoundingClientRect().height)}px`)
+    write()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(write)
+    observer?.observe(card)
+    return () => { observer?.disconnect(); root.style.removeProperty('--rv-new-build-space') }
+  }, [card])
+}
+
+export function NewBuildNotice({ own = ownBuildEntry, reload = reloadPage, known = knownReleaseNoteIds }: { own?: string | null; reload?: () => void; known?: readonly string[] }) {
   const viewport = useContext(ToastViewportContext)
   const [waiting, setWaiting] = useState<string | null>(null)
-  const [closed, setClosed] = useState<string | null>(null)
+  const [later, setLater] = useState<string | null>(null)
+  const [notes, setNotes] = useState<Notes | null>(null)
+  const [open, setOpen] = useState(false)
   const [asking, setAsking] = useState(false)
+  const [card, setCard] = useState<HTMLElement | null>(null)
   useEffect(() => own ? watchForNewBuild(own, setWaiting) : undefined, [own])
+  useEffect(() => {
+    if (!waiting) return
+    let live = true
+    void readNewReleaseNotes(known).then(list => {
+      if (!live) return
+      setNotes({ entry: waiting, lines: list.flatMap(note => note.lines) })
+      setOpen(false)
+    })
+    return () => { live = false }
+  }, [waiting, known])
   const leave = () => { leaving = true; reload() }
-  const shown = waiting !== null && waiting !== closed
+  // Drawn once the notes were read (or could not be): the card does not grow under the eye.
+  const shown = waiting !== null && waiting !== later && notes?.entry === waiting
   useRootMark('data-rv-new-build', shown ? '' : null)
+  useCardSpace(shown && viewport ? card : null)
   if (!viewport || !shown) return null
+  const lines = notes.lines
+  const hidden = lines.length - releaseNoteLinesShown
+  const visible = open || hidden <= 0 ? lines : lines.slice(0, releaseNoteLinesShown)
   return <>
-    {createPortal(<div className="app-toast app-toast-build" role="status">
-      <UiIcon name="refresh" size={18} />
-      <strong>Yeni Sürüm Hazır</strong>
-      <button type="button" className="app-toast-action" onClick={() => hasUnsavedWork() ? setAsking(true) : reload()}>Yenile</button>
-      <button type="button" className="app-toast-close" aria-label="Yeni sürüm uyarısını kapat" onClick={() => setClosed(waiting)}><UiIcon name="close" size={16} /></button>
-    </div>, viewport)}
+    {createPortal(<section ref={setCard} className={`rv-build-card${lines.length ? ' has-notes' : ''}`} role="status" aria-label="Yeni Sürüm Hazır">
+      <div className="rv-build-head">
+        <span className="rv-build-icon" aria-hidden="true"><UiIcon name="refresh" size={16} /></span>
+        <strong>Yeni Sürüm Hazır</strong>
+        <button type="button" className="rv-build-later" onClick={() => setLater(waiting)}>Sonra</button>
+        <button type="button" className="rv-build-reload" onClick={() => hasUnsavedWork() ? setAsking(true) : reload()}>Yenile</button>
+      </div>
+      {lines.length > 0 && <div className="rv-build-notes">
+        <span className="rv-build-label">Bu sürümde</span>
+        <ul>{visible.map((line, index) => <li key={index}>{line}</li>)}</ul>
+        {hidden > 0 && !open && <button type="button" className="rv-build-more" aria-expanded="false" onClick={() => setOpen(true)}>+{hidden} Değişiklik Daha</button>}
+      </div>}
+    </section>, viewport)}
     {asking && <RrModal title="Kaydedilmemiş Değişiklikler" size="sm" onClose={() => setAsking(false)} foot={<>
       <span className="rr-note" />
       <button type="button" className="rr-btn" onClick={() => setAsking(false)} data-autofocus>Sayfada Kal</button>

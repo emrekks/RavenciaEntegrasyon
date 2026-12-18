@@ -64,32 +64,16 @@
 /* A toast is 400 px wide unless it names a width of its own (a result with a report: the whole column, toast-report.css). */
 .app-toast-stack > .app-toast { position: relative; top: auto; right: auto; flex: none; align-self: flex-end; width: var(--app-toast-width, min(400px, 100%)); pointer-events: auto; }
 @media (max-width: 600px) { .app-toast-stack { top: 16px; right: 16px; left: 16px; width: auto; --app-toast-width: 100%; } }
-/* "Yeni Sürüm Hazır" (app/NewBuildNotice.tsx) stands until it is closed: a compact pill at the bottom centre (owner, 17 Dec 2026), calm (the panel's raised
-   surface and a soft shadow), drawn into the toast column but fixed to the screen's bottom, clear of the safe area; on a phone it stands above the dock. While a window,
-   sheet or panel is open (html[data-rv-layer], useScrollLock.ts) it is not drawn, so it never lies on a window's footer or the quick edit floating bar; nor on a phone over
-   the full-screen menu or while one types. */
-.app-toast-stack > .app-toast-build { --app-toast-width: max-content; position: fixed; top: auto; right: auto; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); left: 50%; translate: -50% 0; max-width: calc(100vw - 32px);
-  display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 8px 6px 14px; white-space: nowrap; border-radius: 14px; box-shadow: 0 8px 24px rgb(0 0 0 / 22%); animation-name: app-toast-rise; animation-duration: .32s; }
-@keyframes app-toast-rise { from { opacity: 0; transform: translateY(12px); } }
-.app-toast-build > svg { flex: none; color: var(--rv-color-primary); }
-.app-toast-build > strong { flex: 1 1 auto; min-width: 0; margin-right: 4px; overflow: hidden; color: var(--rv-color-ink); font-size: 13px; font-weight: 600; text-overflow: ellipsis; }
+/* The action button of a toast (Düzelt, below), 36 px high; the global `main button` 44 px is reset here. */
 .app-shell.stitch-shell main .app-toast .app-toast-action { flex: none; height: 36px; min-height: 0; padding: 0 14px; color: #fff; background: var(--rv-color-primary-fill); border: 0; border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 600; }
 .app-shell.stitch-shell main .app-toast .app-toast-action:hover { background: var(--rv-color-primary-fill-hover); }
 .app-shell.stitch-shell main .app-toast .app-toast-action:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
-.app-shell.stitch-shell main .app-toast-build .app-toast-close { flex: none; width: 36px; height: 36px; min-height: 0; }
-html:is([data-rv-layer], [data-rv-menu]) .app-toast-build { display: none; }
-@media (max-width: 760px) {
-  .app-toast-stack > .app-toast-build { bottom: calc(var(--rv-dock-bottom, env(safe-area-inset-bottom, 0px)) + 74px); }
-  html[data-rv-dock-rows="2"] .app-toast-stack > .app-toast-build { bottom: calc(var(--rv-dock-bottom, env(safe-area-inset-bottom, 0px)) + 108px); }
-  html[data-rv-typing] .app-toast-build { display: none; }
-  html[data-rv-new-build] body .app-shell.stitch-shell > main { padding-bottom: calc(var(--rv-bottom-nav-space) + 58px); }
-}
 @media (prefers-reduced-motion: reduce) {
   .app-toast, .app-toast *, .app-toast-icon { animation: none !important; }
   .app-toast-icon circle, .app-toast-icon .rv-tone-icon path { stroke-dashoffset: 0; }
 }
 
-/* The way to the fix ("Düzelt", owner 17 Dec 2026): the .app-toast-action button (as Yenile above) under the text, left aligned. */
+/* The way to the fix ("Düzelt", owner 17 Dec 2026): the .app-toast-action button under the text, left aligned. */
 @layer features {
   .app-toast-actions { display: flex; grid-column: 2 / -1; gap: 8px; min-width: 0; }
 }
