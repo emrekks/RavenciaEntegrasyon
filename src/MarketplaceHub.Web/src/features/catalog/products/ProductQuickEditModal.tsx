@@ -88,7 +88,7 @@ type PriceDraft = { list: string; sale: string }
 const samePriceDraft = (left: PriceDraft, right: PriceDraft) => left.list === right.list && left.sale === right.sale
 const priceKey = (variantId: string, columnId: string) => `${variantId}|${columnId}`
 type QuickEditItem = { product: Product; variant: Variant }
-const variantItemLabel = (item: QuickEditItem) => { const parts = variantAxisParts(item.variant.optionSignature); return parts.length ? parts.map(part => part.value).join(' · ') : item.variant.sku }
+const variantItemLabel = (item: QuickEditItem) => { const parts = variantAxisParts(item.variant.optionSignature); return parts.length ? parts.map(part => part.value).join(' ') : item.variant.sku }
 const optionValue = (signature: string, labels: string[], fallback: string) => {
   const labelPattern = labels.join('|')
   return signature.match(new RegExp(`(?:${labelPattern})\\s*[:=]\\s*([^|_]+)`, 'i'))?.[1]?.trim() || fallback
@@ -596,7 +596,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       {!draft && selection.nothing && <p className="rr-note rr-qe-none" role="status">{scopeText}</p>}
       <Suspense fallback={null}><QuickEditBar open={draft ? true : activeSelection.length > 0} count={activeSelection.length} lead={draft && !activeSelection.length ? 'Seçim Yok' : undefined} hideApply={Boolean(draft)} two={valueKind !== 'stock'}
         summary={activeSelection.length ? selectionSummary(activeSelection.flatMap(id => itemById.get(id)?.variant ?? [])) : `${targetIds.length} varyantın tümüne`} fields={valueKind === 'stock' ? stockFields : valueFields} canApply={targetIds.length > 0 && canApply} busy={saving}
-          onClear={() => selection.tickAll(false)}
+          onClear={() => selection.clear()}
           notes={<><p className="rr-qe-applied" role="status" aria-live="polite">{applied.split('\n').map((line, index) => index ? <small key={line}>{line}</small> : <span key={line}>{line}</span>)}</p>{stepValue === 'price' ? <AdjustNotes operation={priceOperation} sale={salePrice} list={listPrice} takesListPrice={showListPrice} columnId={priceConnectionId} items={targetIds.flatMap(id => itemById.get(id) ?? [])}
           draftOf={id => { const key = priceKey(id, priceConnectionId); const entry = priceDrafts.get(key); return entry && livePriceDraft(key, entry).value }} /> : null}</>} /></Suspense>
     </form>

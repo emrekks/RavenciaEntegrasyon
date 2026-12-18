@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { onPhoneScreen } from '../../../shared/focus'
-import type { HeadState, MatrixSelectionControl } from './quick-edit-selection'
+import type { Axis, HeadState, MatrixSelectionControl } from './quick-edit-selection'
 
 // The variants of a product for every quick edit value (Stok, Maliyet, Fiyat; the list, the stock window, the bulk bar and the product
 // editor's window): the value picker, one line of pills (Tümü and the sizes), then one card a colour. A card's head ticks the whole colour
@@ -134,17 +134,19 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
   const barcodeChars = barcodeOf ? Math.max(0, ...[...cells.values()].flat().map(item => (barcodeOf(item) ?? '').length)) : 0
   const layout = cardLayout(rows, sizes, barcodeChars, heads.length, boxPx, measured)
   let sequence = 0
+  const all = (axis: Axis, keys: readonly string[]) => <Pill state={selection.axis(axis, keys.length)}
+    label={`Tüm ${axis === 'color' ? 'renkleri' : 'bedenleri'} seç`} onChange={checked => selection.tickAxis(axis, checked ? keys : [])} command>Tümü</Pill>
   return <div className="rr-pc" ref={root} style={{
     '--pc-min': `${layout.min}px`, '--pc-max': layout.max, '--pc-cols': layout.cols, '--pc-t': `${measured.title}px`
   } as CSSProperties}>
     <div className="rr-pc-picker">{head}</div>
     <div className="rr-pc-pills">
       {rows.length > 1 && <div className="rr-pc-chips rr-pc-chips-color">
-        <Pill state={selection.all} label="Tüm varyantları seç" onChange={selection.tickAll} command>Tümü</Pill>
+        {all('color', rows.map(row => row.key))}
         {rows.map(row => <Pill key={row.key} state={selection.head('color', row.key)} label={`${row.label} rengindeki tüm varyantları seç`} onChange={checked => selection.tickHead('color', row.key, checked)}>{row.label}</Pill>)}
       </div>}
       <div className="rr-pc-chips">
-        {rows.length <= 1 && <Pill state={selection.all} label="Tüm varyantları seç" onChange={selection.tickAll} command>Tümü</Pill>}
+        {all('size', sizes)}
         {sizes.map(size => <Pill key={size} state={selection.head('size', size)} label={`${size} bedenindeki tüm varyantları seç`} onChange={checked => selection.tickHead('size', size, checked)}>{size}</Pill>)}
       </div>
     </div>
@@ -152,7 +154,7 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
       {rows.map(row => <div className="rr-pc-card" key={row.key} role="group" aria-label={row.label}>
         <div className="rr-pc-head">
           <label className="rr-pc-color">
-            <Tick state={selection.head('color', row.key)} label={`${row.label} rengindeki tüm varyantları seç`} onChange={checked => selection.tickHead('color', row.key, checked)} />
+            <Tick state={selection.head('color', row.key, true)} label={`${row.label} rengindeki tüm varyantları seç`} onChange={checked => selection.tickHead('color', row.key, checked)} />
             <b title={row.label}>{row.label}</b>
           </label>
           {heads.map((title, index) => <span key={title} className="rr-pc-col" style={{ gridColumn: index + 2 }}>{title}</span>)}

@@ -48,15 +48,16 @@ export function tickHead(cells: Cells, selection: MatrixSelection, axis: Axis, k
   if (!selection[axis].includes(key)) return pickVariants(cells, selection, own, false)
   return { ...selection, [axis]: without(selection[axis], [key]), picks: without(selection.picks, own), hand: {} }
 }
+// "Tümü" of a row of chips: every colour (or size) ticked, or none; a row with nothing ticked narrows nothing, so both rows full is every variant.
 export const tickAll = (cells: Cells, on: boolean): MatrixSelection => on ? { ...emptySelection, picks: idsOf(cells) } : emptySelection
 
 // What a colour's or a size's box shows. Ticked: full while everything it takes is selected (with L ticked, Bordo is full with its L alone),
 // a dash when some of it was taken out by hand. Not ticked: a dash when the other axis or a hand tick took some of its variants, full
 // only when a hand tick or Tümünü Seç completed it.
-export function headState(cells: Cells, selection: MatrixSelection, axis: Axis, key: string): HeadState {
+export function headState(cells: Cells, selection: MatrixSelection, axis: Axis, key: string, whole = false): HeadState {
   const own = inHead(cells, axis, key); const taken = own.filter(meets(selection)); const ticked = selection[axis].includes(key)
-  const target = ticked ? taken : own; const selected = selectedIds(target, selection).length
-  return selected === target.length && (ticked || taken.length < own.length) ? 'on' : selected ? 'mixed' : 'off'
+  const target = ticked && !whole ? taken : own; const selected = selectedIds(target, selection).length
+  return selected === target.length && (whole || ticked || taken.length < own.length) ? 'on' : selected ? 'mixed' : 'off'
 }
 
 export function useMatrixSelection(cells: Cells) {
@@ -64,9 +65,10 @@ export function useMatrixSelection(cells: Cells) {
   const ids = selectedIds(cells, state)
   return {
     ids, selected: new Set(ids), nothing: hasAxis(state) && !ids.length,
-    all: (!ids.length ? 'off' : ids.length < cells.length ? 'mixed' : 'on') as HeadState,
-    head: (axis: Axis, key: string) => headState(cells, state, axis, key),
-    tickAll: (on: boolean) => setState(tickAll(cells, on)),
+    head: (axis: Axis, key: string, whole = false) => headState(cells, state, axis, key, whole),
+    clear: () => setState(emptySelection),
+    axis: (axis: Axis, total: number): HeadState => !state[axis].length ? 'off' : state[axis].length === total ? 'on' : 'mixed',
+    tickAxis: (axis: Axis, keys: readonly string[]) => setState(current => ({ ...current, [axis]: keys, hand: {} })),
     tickHead: (axis: Axis, key: string, on: boolean) => setState(current => tickHead(cells, current, axis, key, on)),
     pick: (id: string, on: boolean) => setState(current => pickVariants(cells, current, [id], on))
   }

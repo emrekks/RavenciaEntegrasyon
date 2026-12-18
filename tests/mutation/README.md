@@ -10,13 +10,13 @@ so Validate's `dotnet tool restore` does not download it.
 
 ## Scope
 
-Five small, pure classes that decide money and write permission, one config per production project (Stryker mutates
+Small, pure classes that decide money, write permission, the order of the job queue and the sale-status rules, one config per production project (Stryker mutates
 one project per run):
 
 | Config | Classes |
 | --- | --- |
 | `stryker-domain.yaml` | `InvoiceAmounts`, `OrderLineOrdering` |
-| `stryker-application.yaml` | `MarketplaceInvoiceLinkPolicy` |
+| `stryker-application.yaml` | `MarketplaceInvoiceLinkPolicy`, `JobPriorityPolicy`, `SaleStatusContracts` |
 | `stryker-infrastructure.yaml` | `WritePermission`, `InvoiceLineArrangement` |
 
 Each config runs only the pure test classes of its classes (`test-case-filter`), so no PostgreSQL is needed and a run
@@ -52,18 +52,33 @@ is kept as the artifact `mutation-report-<config>` for 14 days and the scores ar
 
 `thresholds.json` holds one threshold per class and `check-scores.mjs` compares each class's score with it (Stryker's
 score: killed and timed-out mutants over those plus survivors and uncovered ones); a class below its threshold turns
-the run red. The thresholds are the scores measured on 16 December 2026 minus a few points:
+the run red. The thresholds are the scores measured on 16 December 2026 (18 December for the two added then) minus a few points:
 
 | Class | Measured | Threshold |
 | --- | ---: | ---: |
 | `MarketplaceInvoiceLinkPolicy` | 100.00 % (40 of 40) | 98 % |
 | `InvoiceAmounts` | 95.48 % (338 of 354) | 93 % |
 | `OrderLineOrdering` | 96.97 % (32 of 33) | 93 % |
+| `JobPriorityPolicy` (18 Dec) | 100.00 % (68 of 68) | 98 % |
+| `SaleStatusContracts` (18 Dec) | 98.63 % (72 of 73) | 96 % |
 | `WritePermission` | 85.25 % (526 of 617) | 83 % |
 | `InvoiceLineArrangement` | 12.50 % (1 of 8) | 12 % |
 
 The two low figures carry the database-read parts named under Scope (37 of `WritePermission`'s 91 undetected mutants
 and all 7 of `InvoiceLineArrangement`'s are uncovered here and tested by the PostgreSQL tests).
+
+`InvoiceLineArrangement`'s 12 % is no gap in its pure tests: its pure part (`Arrange`, `ExternalLineIds`) has no surviving
+mutant (CI run of 18 December 2026), and every undetected one is an EF query condition in `StoredInPreviewOrderAsync`,
+which no test without a database can reach. Its threshold stays at 12 until the workflow gets a PostgreSQL service and
+the config runs the PostgreSQL tests of that method (a follow-up); production code gets no `// Stryker disable` comment
+to lift the figure. Most of `WritePermission`'s 54 survivors are equivalent too: the fallback reason codes no test may
+reach (`Reasons.Fallback`), stages whose reasons a neighbouring stage of the same chain already names, and the
+unreachable `default` branches.
+
+`StockDecreaseFirst` (raising a waiting send for a decrease) and `SaleStatusScope` are database code and are left out;
+their pure rules are mutated where they live: the tiers and the lease aging in `JobPriorityPolicy`, the platforms, codes
+and request outcomes in `SaleStatusContracts`. `VatIncludedInvoiceAmount` is worked out by
+`InvoiceAmounts.FromVatIncluded`, already in the domain config (its one survivor, the 0 % branch, is equivalent).
 
 Raise a threshold when tests lift a score; lower one only with the reason in the commit. A class added to a config's
 `mutate` list needs a threshold and, in a config a push runs, a line in the workflow's `paths`; a test class added

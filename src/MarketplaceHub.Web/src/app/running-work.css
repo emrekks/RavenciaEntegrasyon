@@ -1,0 +1,35 @@
+/* Çalışanlar popover list: the background runs going on now, one card each with its progress, and, opened, the returns it holds.
+   Controls are 36 px (radii 7 / 12), the actions of a card sit on one line while they fit. */
+@layer features {
+  .rv-work-list { display: grid; flex: 1 1 auto; align-content: start; gap: 8px; min-height: 0; margin: 0; padding: 0 12px 12px; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+  .rv-work-card { display: grid; gap: 8px; padding: 12px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
+  .rv-work-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .rv-work-top strong { min-width: 0; font-size: 13px; font-weight: 600; }
+  .rv-work-state { flex: none; color: var(--rv-color-primary-text); font-size: 12px; font-weight: 600; }
+  .rv-work-card.is-finished .rv-work-state { color: var(--rv-color-muted); }
+  .rv-work-card progress { width: 100%; height: 6px; accent-color: var(--rv-color-primary, currentColor); }
+  .rv-work-counts { margin: 0; color: var(--rv-color-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .rv-work-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; color: var(--rv-color-muted); font-size: 12px; }
+  .rv-work-actions { display: inline-flex; align-items: center; gap: 4px; margin-right: -8px; }
+  .rv-work-go, .rv-work-more { display: inline-flex; align-items: center; gap: 4px; width: auto; height: 36px; min-height: 0; padding: 0 8px; background: none; border: 0; border-radius: 7px;
+    font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .rv-work-go { color: var(--rv-color-primary-text); }
+  .rv-work-more { color: var(--rv-color-muted); }
+  .rv-work-go:hover, .rv-work-more:hover { background: var(--rv-hover, var(--rv-color-surface-raised)); }
+  .rv-work-go:focus-visible, .rv-work-more:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; }
+  .rv-work-go .ui-icon { transition: transform .12s; }
+  .rv-work-go:hover .ui-icon { transform: translateX(2px); }
+  .rv-work-more .ui-icon { transition: transform .15s; }
+  .rv-work-more[aria-expanded="true"] { color: var(--rv-color-ink); }
+  .rv-work-more[aria-expanded="true"] .ui-icon { transform: rotate(180deg); }
+  @media (prefers-reduced-motion: reduce) { .rv-work-go .ui-icon, .rv-work-more .ui-icon { transition: none; } }
+  .rv-work-items { display: grid; gap: 4px; max-height: 220px; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+  .rv-work-items > li { display: grid; gap: 2px; padding: 8px 10px; background: var(--rv-color-surface-soft, var(--rv-color-surface-raised)); border-radius: 7px; font-size: 12px; }
+  .rv-work-item-head { display: flex; justify-content: space-between; gap: 12px; }
+  .rv-work-items > li.is-failed .rv-work-item-head > span { color: var(--rv-color-danger); }
+  .rv-work-items > li > small { color: var(--rv-color-muted); font-size: 12px; }
+  /* Empty: an icon, a short title and one helpful line (like the bell's). */
+  .rv-work-empty { display: grid; flex: 1 1 auto; justify-items: center; align-content: center; gap: 6px; padding: 32px 24px 40px; color: var(--rv-color-muted); text-align: center; }
+  .rv-work-empty strong { color: var(--rv-color-ink); font-size: 14px; font-weight: 600; }
+  .rv-work-empty p { max-width: 260px; margin: 0; font-size: 13px; line-height: 1.5; }
+}
