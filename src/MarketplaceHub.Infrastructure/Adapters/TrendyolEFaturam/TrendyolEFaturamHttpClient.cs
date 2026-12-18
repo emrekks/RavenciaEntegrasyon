@@ -187,6 +187,9 @@ public sealed class TrendyolEFaturamHttpClient(
         return lookup;
     }
 
+    public EInvoiceTaxpayerLookup? CachedTaxpayer(Guid connectionId, string taxId) =>
+        taxpayers.TryGet(connectionId, taxId, out var cached) ? cached : null;
+
     internal async Task<EInvoiceTaxpayerLookup> LookupTaxpayer(TrendyolEFaturamRequestContext configured, string taxId, CancellationToken cancellationToken)
     {
         var access = await AcquireAccess(configured, cancellationToken);

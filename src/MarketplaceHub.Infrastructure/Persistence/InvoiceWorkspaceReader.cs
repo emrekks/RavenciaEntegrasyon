@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The read side of the Faturalar workspace: the page (tabs, filters, sorting, review rows), the full list, the menu
 // counters and the candidate reads they share. It writes nothing.
-internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeProvider)
+internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeProvider, InvoiceRecipientReads? recipientReads = null)
 {
     private const int WorkspaceCandidateScanBatchSize = 100_000;
 
@@ -150,7 +150,7 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
             if (lastPageSize == 0 && filteredCount > 0) lastPageSize = pageSize;
             pageCandidates = lastPageCandidates.TakeLast(lastPageSize).ToList();
         }
-        var items = await new InvoiceWorkspacePageRows(db, timeProvider).MaterializeAsync(tenantId, pageCandidates, cancellationToken);
+        var items = await new InvoiceWorkspacePageRows(db, timeProvider, recipientReads?.Provider, recipientReads?.PartyProtector).MaterializeAsync(tenantId, pageCandidates, cancellationToken);
         // HiddenCount stays in the contract at 0 (Gizlenenler removed, 1 Dec 2026).
         return new(items, filteredCount, pageNumber, pageSize, totalPages, selectedUninvoiced, selectedInvoiced, selectedDueSoon, 0, selectedTotal, hasPendingMarketplaceInvoices,
             shipmentStatuses.Order(StringComparer.Ordinal).ToArray(), cargoProviders.Order(StringComparer.OrdinalIgnoreCase).ToArray(), invoiceStatuses.Order(StringComparer.Ordinal).ToArray(),

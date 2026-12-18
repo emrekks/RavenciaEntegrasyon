@@ -375,6 +375,7 @@ public static class DependencyInjection
         services.AddScoped<InvoiceLineResolver>();
         services.AddScoped<InvoiceJobCommands>();
         services.AddScoped<InvoiceLinkRevocationService>();
+        services.AddScoped<InvoiceRecipientReads>();
         services.AddScoped<InvoiceWorkspaceReader>();
         services.AddScoped(provider => new InvoiceReviewMarkService(provider.GetRequiredService<AppDbContext>(), provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<InvoiceWorkspaceReader>().ReviewCandidatesAsync));
