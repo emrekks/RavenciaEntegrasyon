@@ -202,7 +202,7 @@ export function SalesMap({ data }: { data: ReportSales }) {
     <header className="reports-map-head">
       <h2 id="reports-map-title">Satış Haritası</h2>
       <div className="reports-segmented reports-map-seg reports-map-scope" role="group" aria-label="Harita">
-        {([['turkey', 'Türkiye', 'pin'], ['world', 'Dünya · İhracat', 'globe']] as const).map(([key, text, icon]) =>
+        {([['turkey', 'Türkiye', 'pin'], ['world', 'Dünya İhracat', 'globe']] as const).map(([key, text, icon]) =>
           <button key={key} type="button" aria-pressed={scope === key} onClick={() => choose(key)}><UiIcon name={icon} size={15} />{text}</button>)}
       </div>
       <div className="reports-map-switches">
@@ -276,7 +276,7 @@ export function SalesMap({ data }: { data: ReportSales }) {
     </div>
     <footer className="reports-map-foot">
       {scope === 'turkey' && unknownCity && <span>{formatCount(unknownCity.orders)} siparişte il okunamadı; haritada yok.</span>}
-      {scope === 'turkey' && data.geography.abroadOrders > 0 && <span>{formatCount(data.geography.abroadOrders)} sipariş yurt dışına gitti; Dünya · İhracat sekmesinde.</span>}
+      {scope === 'turkey' && data.geography.abroadOrders > 0 && <span>{formatCount(data.geography.abroadOrders)} sipariş yurt dışına gitti; Dünya İhracat sekmesinde.</span>}
       {scope === 'world' && <span>Trendyol yurt dışı vitrin siparişleri, adresi İstanbul'daki ihracat deposu olsa da gittiği ülkede gösterilir.</span>}
       <span className="reports-map-credit">Harita: {scope === 'turkey' ? 'svg-turkiye-haritasi (MIT)' : 'svg-maps (CC BY 4.0)'}</span>
     </footer>
@@ -314,7 +314,7 @@ function Highlights({ areas, scope, metric, previous, zones }: { areas: Area[]; 
     <div>
       <dt>{scope === 'turkey' ? 'Lider İl' : 'Lider Ülke'}</dt>
       <dd>{lead ? lead.group.label : '—'}</dd>
-      <small>{lead ? `${formatMetric(weight(lead.view), shareMetric)} · ${formatPercent(total > 0 ? weight(lead.view) / total : null)}` : `Bu dönemde ${noun} yok`}</small>
+      <small>{lead ? `${formatMetric(weight(lead.view), shareMetric)}, ${formatPercent(total > 0 ? weight(lead.view) / total : null)}` : `Bu dönemde ${noun} yok`}</small>
     </div>
     <div>
       <dt>İlk 3 Payı</dt>
@@ -395,7 +395,7 @@ function AreaList({ areas, scope, metric, max, selected, platform, onPick }: { a
         <span className="reports-map-name">{area.group.label}</span>
         <strong>{formatMetric(area.value, metric)}</strong>
         <SplitBar area={area} metric={metric} platform={platform} width={max > 0 && area.value && area.value > 0 ? Math.max(4, area.value / max * 100) : 4} />
-        <small>{formatCount(area.view.orders)} sipariş{delta && <> · <em className={`is-${delta.tone}`}>{delta.text}</em></>}</small>
+        <small>{formatCount(area.view.orders)} sipariş{delta && <>, <em className={`is-${delta.tone}`}>{delta.text}</em></>}</small>
       </button>
     </li>
   })}</ol>
@@ -417,7 +417,7 @@ function ZoneList({ areas, zones, scope, metric, focus, onFocus, onPick }: { are
       <span className="reports-map-name">{row.zone.label}</span>
       <strong>{formatMetric(row.value, metric)}</strong>
       <span className="reports-map-bar is-zone" aria-hidden="true"><i style={{ width: `${top > 0 && row.value && row.value > 0 ? Math.max(3, row.value / top * 100) : 0}%` }} /></span>
-      <small>{scope === 'turkey' ? `${formatCount(row.sold)}/${row.zone.members.length} il` : `${formatCount(row.sold)} ülke`}{row.lead && ` · ${row.lead}`}</small>
+      <small>{scope === 'turkey' ? `${formatCount(row.sold)}/${row.zone.members.length} il` : `${formatCount(row.sold)} ülke`}{row.lead && `, ${row.lead}`}</small>
     </button>
   </li>)}</ol>
 }
@@ -438,7 +438,7 @@ function PlatformList({ groups, scope, metric, picked, onPick }: { groups: Repor
       <span className="reports-map-name">{platformName(row.code)}</span>
       <strong>{formatMetric(row.value, metric)}</strong>
       <span className="reports-map-bar" aria-hidden="true"><i style={{ width: `${total > 0 ? row.weight / total * 100 : 0}%`, flex: 'none', background: platformColor(row.code) }} /></span>
-      <small>{formatPercent(total > 0 ? row.weight / total : null)} · {formatCount(row.areas)} {scope === 'turkey' ? 'il' : 'ülke'}{row.lead && ` · ${row.lead}`}</small>
+      <small>{formatPercent(total > 0 ? row.weight / total : null)}, {formatCount(row.areas)} {scope === 'turkey' ? 'il' : 'ülke'}{row.lead && `, ${row.lead}`}</small>
     </button>
   </li>)}</ol>
 }
@@ -452,7 +452,7 @@ function AreaDetail({ area, scope, metric, platform, onBack }: { area: Area; sco
   const districtMax = Math.max(0, ...districts.map(item => metricValue(item, metric) ?? 0))
   return <div className="reports-map-detail">
     <button type="button" className="reports-map-back" onClick={onBack}><UiIcon name="arrowLeft" size={14} />{scope === 'turkey' ? 'Tüm İller' : 'Tüm Ülkeler'}</button>
-    <h3>{group.label}{platform && <small> · {platformName(platform)}</small>}</h3>
+    <h3>{group.label}{platform && <small>, {platformName(platform)}</small>}</h3>
     <dl className="reports-map-stats">
       <div><dt>Ciro</dt><dd>{formatMetric(metricValue(view, 'revenue'), 'revenue')}</dd></div>
       <div><dt>Sipariş</dt><dd>{formatCount(view.orders)}</dd></div>
@@ -467,7 +467,7 @@ function AreaDetail({ area, scope, metric, platform, onBack }: { area: Area; sco
       <strong>{formatCount(part.orders)} sipariş</strong><small>{formatMetric(metricValue(part, 'revenue'), 'revenue')}</small>
     </li>)}</ul>
     {scope === 'turkey' && districts.length > 0 && <>
-      <h4>İlçeler{platform && <small> · tüm platformlar</small>}</h4>
+      <h4>İlçeler{platform && <small>, tüm platformlar</small>}</h4>
       <ul className="reports-map-districts">{districts.map(item => {
         const value = metricValue(item, metric)
         return <li key={item.key} className={item.known ? undefined : 'is-unknown'}>

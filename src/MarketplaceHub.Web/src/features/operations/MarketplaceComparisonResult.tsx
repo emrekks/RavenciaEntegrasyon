@@ -123,7 +123,7 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
   // The note reads under its row across the table (owner, 2 Dec 2026: it wrapped into four lines in its own column).
   const columns = hasStock ? 8 : 5
   const fieldOptions = [{ value: '', label: 'Tüm Alanlar' }, ...run.fields.map(field => ({ value: field, label: comparisonFieldLabels[field] ?? field }))]
-  const resultMeta = `${runTime(run.createdAt)} · ${scopeText(run)} · Alan: ${fieldsText(run.fields)} · ${progressText(run)}`
+  const resultMeta = `${runTime(run.createdAt)}, ${scopeText(run)}, Alan: ${fieldsText(run.fields)}, ${progressText(run)}`
   const activeFilters = (filters.direction ? 1 : 0) + (filters.field ? 1 : 0) + (filters.search.trim() ? 1 : 0)
   return <div className="mpc">
     <div className="mpc-result-head">
@@ -259,7 +259,7 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
                     {group.colours.length === 1 && group.colours[0].colour ? <small>{group.colours[0].colour}</small> : null}
                     {group.brand ? <small>{group.brand}</small> : null}
                   </span>
-                  {showTotals && <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(group.panelTotal)}</b> · </>}{marketplaceName} <b>{quantityText(group.marketplaceTotal)}</b></span>}
+                  {showTotals && <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(group.panelTotal)}</b>, </>}{marketplaceName} <b>{quantityText(group.marketplaceTotal)}</b></span>}
                 </button>
               </td>
               {/* The summary sits under the "Sonuç" column; the totals below sit under their own number columns. */}
@@ -315,7 +315,7 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
         })}
         {sections.length === 0 && <tbody><tr><td className="mpc-empty" colSpan={columns + 2}>{isOpen(run) ? <Busy text="Pazaryeri okunuyor…" /> : <EmptyState title="Satır Yok">Bu süzgeçle eşleşen satır yok.</EmptyState>}</td></tr></tbody>}
       </table></div>
-      {data && data.rowCount > 0 && <small className="mpc-count">Toplam {data.rowCount.toLocaleString('tr-TR')} satır · {sections.length.toLocaleString('tr-TR')} model</small>}
+      {data && data.rowCount > 0 && <small className="mpc-count">Toplam {data.rowCount.toLocaleString('tr-TR')} satır, {sections.length.toLocaleString('tr-TR')} model</small>}
     </>}
     {resend && <StockResendDialog productIds={resend} onClose={() => setResend(null)} onDone={reportResend} />}
   </div>
@@ -384,7 +384,7 @@ function ColourRows({
     <span className="mpc-colour-name"><strong>{colour.colour ?? ownTitle ?? 'Renk bilgisi yok'}</strong>{colour.colour && ownTitle ? <small title={ownTitle}>{ownTitle}</small> : null}</span>
     <CountsLine counts={colour.counts} />
     {picked > 0 && <span className="mpc-picked">{picked.toLocaleString('tr-TR')} seçili</span>}
-    {showTotals && <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(colour.panelTotal)}</b> · </>}{marketplaceName} <b>{quantityText(colour.marketplaceTotal)}</b></span>}
+    {showTotals && <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(colour.panelTotal)}</b>, </>}{marketplaceName} <b>{quantityText(colour.marketplaceTotal)}</b></span>}
   </>
   const lastRowId = colour.rows[colour.rows.length - 1]?.id
   return <>
@@ -416,7 +416,7 @@ function ColourRows({
         </>}
         <td className="mpc-fields mpc-edge-r"
           data-label="Farklı Alanlar (Panel → Pazaryeri)">
-          {differingCells(row, hasStock).map(cell => <span key={cell.field} className="mpc-field-chip" title={`${cell.fieldLabel}: panel ${cellText(cell.panel)} · ${marketplaceName} ${cellText(cell.marketplace)}`}>
+          {differingCells(row, hasStock).map(cell => <span key={cell.field} className="mpc-field-chip" title={`${cell.fieldLabel}: panel ${cellText(cell.panel)}, ${marketplaceName} ${cellText(cell.marketplace)}`}>
           <b>{cell.fieldLabel}</b><span>{cellText(cell.panel)} → {cellText(cell.marketplace)}</span>
         </span>)}{row.note ? <small className="mpc-row-note">{row.note}</small> : null}</td>
         {/* On a phone the row is a card and the note one of its lines; on a wider screen it reads under the row. */}

@@ -115,7 +115,7 @@ function InvalidOffersTab({ connectionId }: { connectionId: string }) {
 export function PriceStockProblemDialog({ connectionId, displayName, invalidOffers, onClose }: { connectionId: string; displayName: string; invalidOffers: number; onClose: () => void }) {
   return <RrModal crumb="API Sağlık"
     title={
-    `Gönderilemeyen Teklifler · ${displayName} (${invalidOffers.toLocaleString('tr-TR')})`
+    `Gönderilemeyen Teklifler: ${displayName} (${invalidOffers.toLocaleString('tr-TR')})`
   }
     size="xl"
     modalClass="md-modal"
@@ -139,7 +139,7 @@ export function ApiHealthAttemptsDialog({ connectionId, displayName, kind, onClo
   useClampPage(data, data?.totalCount, page, setPage)
   const totals = data?.totals
   const count = (value: number | undefined) => value == null ? '—' : value.toLocaleString('tr-TR')
-  const title = `${kind === 'rateLimit' ? 'Hız Sınırı' : 'Hata Oranı'} · ${displayName} (son 24 saat)`
+  const title = `${kind === 'rateLimit' ? 'Hız Sınırı' : 'Hata Oranı'}: ${displayName} (son 24 saat)`
   return <RrModal crumb="API Sağlığı" title={title} size="xl" modalClass="md-modal" onClose={onClose} foot={<button type="button" className="rr-btn" onClick={onClose}>Kapat</button>}>
     <dl className="md-totals">
       <div><dt>Toplam deneme</dt><dd className="rr-num">{count(totals?.attempts)}</dd></div>

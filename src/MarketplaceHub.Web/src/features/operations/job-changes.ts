@@ -79,20 +79,20 @@ export type JobChangeResult = { label: string; tone: SendLogTone; detail: string
 
 // A send's result in the owner's words; a refusal carries the marketplace's reason, an unknown answer stays Belirsiz.
 const resultLabels: Record<string, string> = {
-  SUBMITTED: 'Gönderildi · Yanıt Bekleniyor',
-  APPLIED: 'Gönderildi · Kabul Edildi',
+  SUBMITTED: 'Gönderildi, Yanıt Bekleniyor',
+  APPLIED: 'Gönderildi, Kabul Edildi',
   UNCHANGED: 'Zaten Güncel',
   REJECTED: 'Reddedildi',
   FAILED: 'Gönderilemedi',
   SUPERSEDED: 'Yeni Sürüm Geldi',
-  UNKNOWN: 'Belirsiz · Yeniden Denenecek'
+  UNKNOWN: 'Belirsiz, Yeniden Denenecek'
 }
 
 export function jobChangeResult(line: Pick<JobChangeLine, 'result' | 'errorCode' | 'errorMessage'>): JobChangeResult {
   if (line.result === 'CHANGED') return { label: 'Panelde Güncellendi', tone: 'success', detail: null }
   // A row the repair left UNKNOWN because the finished job stored no answer: it is not sent again, so it is not "Yeniden Denenecek".
   const unrecorded = line.result === 'UNKNOWN' && line.errorCode === 'PRICE_INVENTORY_RESULT_UNRECORDED'
-  const label = unrecorded ? 'Belirsiz · Sonuç Kaydı Tamamlanamadı' : resultLabels[line.result] ?? sendLogResultLabel(line.result)
+  const label = unrecorded ? 'Belirsiz, Sonuç Kaydı Tamamlanamadı' : resultLabels[line.result] ?? sendLogResultLabel(line.result)
   const refused = line.result === 'REJECTED' || line.result === 'FAILED' || line.result === 'UNKNOWN'
   return { label, tone: sendLogResultTone(line.result), detail: refused ? line.errorMessage ?? line.errorCode ?? null : null }
 }

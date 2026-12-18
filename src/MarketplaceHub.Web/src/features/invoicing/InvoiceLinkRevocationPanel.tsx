@@ -57,7 +57,7 @@ export function InvoiceLinkRevocationPanel({ invoiceId, invoiceNumber, items, on
         <span className="invoice-link-revocation-body">
           <strong>
             <PlatformSquareMark code={platformCodeFromName(item.platformName)} name={item.platformName} size="sm" /> {item.platformName}
-            {formatPackageLabel(item.packageNumber) ? ` · Paket ${formatPackageLabel(item.packageNumber)}` : ''}
+            {formatPackageLabel(item.packageNumber) ? `, Paket ${formatPackageLabel(item.packageNumber)}` : ''}
           </strong>
           {item.status !== 'LINK_REMOVED' && <small>{item.instructions}</small>}
           {note && <small>{note}</small>}

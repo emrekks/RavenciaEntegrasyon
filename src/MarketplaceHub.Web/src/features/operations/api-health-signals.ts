@@ -71,14 +71,14 @@ export function errorRateCell(rate: SignalErrorRate): SignalCell {
   const value = failureRate(rate)
   if (value === null) return { text: '—', tone: 'off', title: 'Son 24 saatte bu bağlantıda biten istek denemesi yok.' }
   const split =
-    `${rate.attempts.toLocaleString('tr-TR')} deneme: ${rate.remoteSide} pazaryeri tarafı (sunucu hatası, zaman aşımı, ağ) · ${rate.ourSide} bizim taraf (ret) · ${rate.rateLimited} kota sınırı${rate.workflowWait ? ` · ${rate.workflowWait} iş akışı beklemesi/diğer (orana katılmaz)` : ''}.`
+    `${rate.attempts.toLocaleString('tr-TR')} deneme: ${rate.remoteSide} pazaryeri tarafı (sunucu hatası, zaman aşımı, ağ); ${rate.ourSide} bizim taraf (ret); ${rate.rateLimited} kota sınırı${rate.workflowWait ? `; ${rate.workflowWait} iş akışı beklemesi/diğer (orana katılmaz)` : ''}.`
   return { text: `%${(value * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`, tone: value === 0 ? 'ok' : value >= 0.25 ? 'bad' : 'warn', title: split }
 }
 
 export function rateLimitCell(limit: SignalRateLimit, now = Date.now()): SignalCell {
   const paused = limit.pausedUntil && new Date(limit.pausedUntil).getTime() > now
   const detail =
-    `Son 24 saatte ${limit.refused24h} deneme kota sınırına takılarak bitti · kota bekleyen iş: ${limit.waitingJobs} · son okumalarda bildirilen ret: ${limit.lastRunRefusals}${paused ? ` · kota duraklaması ${formatDateTime(limit.pausedUntil!)} saatine kadar` : ''}.`
+    `Son 24 saatte ${limit.refused24h} deneme kota sınırına takılarak bitti; kota bekleyen iş: ${limit.waitingJobs}; son okumalarda bildirilen ret: ${limit.lastRunRefusals}${paused ? `; kota duraklaması ${formatDateTime(limit.pausedUntil!)} saatine kadar` : ''}.`
   if (paused) return { text: 'Kota Bekliyor', tone: 'warn', title: detail }
   return { text: limit.refused24h.toLocaleString('tr-TR'), tone: limit.refused24h > 0 || limit.waitingJobs > 0 ? 'warn' : 'ok', title: detail }
 }
@@ -113,7 +113,7 @@ export type SignalDetail = { title: string; lead?: string; facts: Array<[string,
 export const SIGNAL_LABELS: Record<SignalKind, string> = { auth: 'Anahtar / Yetki', lag: 'Geride Kalma', errorRate: 'Hata Oranı', rateLimit: 'Hız Sınırı', queue: 'Kuyruk Yaşı', webhook: 'Webhook' }
 
 export function signalDetail(kind: SignalKind, row: ConnectionSignals, now = Date.now()): SignalDetail {
-  const title = `${SIGNAL_LABELS[kind]} · ${row.displayName}${kind === 'errorRate' ? ' (son 24 saat)' : ''}`
+  const title = `${SIGNAL_LABELS[kind]}: ${row.displayName}${kind === 'errorRate' ? ' (son 24 saat)' : ''}`
   const count = (value: number) => value.toLocaleString('tr-TR')
   if (kind === 'auth') {
     const auth = row.auth

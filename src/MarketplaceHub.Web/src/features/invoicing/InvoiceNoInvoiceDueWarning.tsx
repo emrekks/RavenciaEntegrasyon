@@ -69,6 +69,6 @@ export function NoInvoiceDueWarningModal({ pending, total, onCancel, onSkip, onI
     }>
     <p className="invoice-no-due-state"><UiIcon name="alert" />{warning.state}</p>
     <div className="invoice-no-due-lines">{warning.lines.map(line => <p key={line}>{line}</p>)}{warning.question && <p className="invoice-no-due-question">{warning.question}</p>}</div>
-    {!single && <ul aria-label="Fatura gerekmeyen siparişler">{pending.map(row => <li key={row.orderId}>#{row.orderNumber} · {row.noInvoiceDue === 'RETURNED' ? 'Bütün ürünleri iade edildi' : 'Bütün ürünleri iptal edildi'}</li>)}</ul>}
+    {!single && <ul aria-label="Fatura gerekmeyen siparişler">{pending.map(row => <li key={row.orderId}>#{row.orderNumber}: {row.noInvoiceDue === 'RETURNED' ? 'Bütün ürünleri iade edildi' : 'Bütün ürünleri iptal edildi'}</li>)}</ul>}
   </Modal>
 }

@@ -22,7 +22,7 @@ describe('returns before an order is invoiced', () => {
   it('tells which units of a line the invoice leaves out', () => {
     expect(returnedLineText({ quantity: 3 })).toBeNull()
     expect(returnedLineText({ quantity: 3, returnedQuantity: 0 })).toBeNull()
-    expect(returnedLineText({ quantity: 3, returnedQuantity: 1 })).toBe('1 adet iade edildi · Faturaya 2 adet girer')
-    expect(returnedLineText({ quantity: 2, returnedQuantity: 2 })).toBe('Tümü iade edildi · Faturaya girmez')
+    expect(returnedLineText({ quantity: 3, returnedQuantity: 1 })).toBe('1 adet iade edildi, faturaya 2 adet girer')
+    expect(returnedLineText({ quantity: 2, returnedQuantity: 2 })).toBe('Tümü iade edildi, faturaya girmez')
   })
 })

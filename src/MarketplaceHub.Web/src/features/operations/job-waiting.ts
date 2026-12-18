@@ -23,7 +23,7 @@ export function jobAttemptResultLabel(attempt: AttemptLike) {
   const outcome = jobAttemptOutcome(attempt)
   if (outcome === 'SUCCEEDED') return 'Başarılı'
   if (outcome === 'RUNNING') return 'Çalışıyor'
-  if (outcome === 'WAITING') return `Kontrol Edildi · ${isApprovalWait(attempt.errorCode) ? 'Onay Bekleniyor' : 'İşleniyor'}`
+  if (outcome === 'WAITING') return `Kontrol Edildi, ${isApprovalWait(attempt.errorCode) ? 'Onay Bekleniyor' : 'İşleniyor'}`
   return 'Başarısız'
 }
 

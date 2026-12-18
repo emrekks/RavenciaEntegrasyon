@@ -63,7 +63,7 @@ export function MarketplaceComparison({ headSlot = null }: { headSlot?: HTMLElem
 function RunCard({ run, history, onOpen }: { run: ComparisonRun; history: ComparisonRun[]; onOpen: (runId: string) => void }) {
   const [showHistory, setShowHistory] = useState(false)
   const name = run.connectionName || marketplacePlatformLabel(run.platformCode)
-  const meta = `${runTime(run.createdAt)} · ${scopeText(run)} · ${fieldsText(run.fields)}`
+  const meta = `${runTime(run.createdAt)}, ${scopeText(run)}, ${fieldsText(run.fields)}`
   const running = isOpen(run)
   const share = shareBar(run)
   // "Sonucu Aç" stretches over the whole card (CSS), so a click anywhere on it opens the result; the footer's other
@@ -98,7 +98,7 @@ function RunCard({ run, history, onOpen }: { run: ComparisonRun; history: Compar
     {showHistory && <RrModal crumb={name} title="Önceki Sonuçlar" size="lg" modalClass="mpc-history-modal" onClose={() => setShowHistory(false)}>
       <ul className="mpc-history">{history.map(entry => <li key={entry.id}>
         <button type="button" onClick={() => { setShowHistory(false); onOpen(entry.id) }}>
-          <span className="mpc-history-when"><strong>{runTime(entry.createdAt)}</strong><small>{scopeText(entry)} · {fieldsText(entry.fields)}</small></span>
+          <span className="mpc-history-when"><strong>{runTime(entry.createdAt)}</strong><small>{scopeText(entry)}, {fieldsText(entry.fields)}</small></span>
           <span className="mpc-history-figures">
             <span className="is-danger"><small>Farklı</small><b>{countText(entry.different)}</b></span>
             <span><small>Aynı</small><b>{countText(entry.same)}</b></span>

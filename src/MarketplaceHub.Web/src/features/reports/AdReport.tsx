@@ -46,7 +46,7 @@ export function adReportRow(data: AdReports | undefined, failed: boolean, now = 
   const stale = oldest !== null && oldest > staleDays
   const value = failed ? '—' : !data ? '…' : !totals ? 'Yüklenmedi' : totals.roas === null ? 'ROAS —' : `ROAS ${roasText(totals.roas)}`
   const sub = failed || !data ? undefined : !totals ? 'yüklemek için tıklayın'
-    : `${formatTl(totals.revenue)} ciro${stale ? ' · eski' : ''}`
+    : `${formatTl(totals.revenue)} ciro${stale ? ', eski' : ''}`
   const note = !totals
     ? 'Trendyol Reklam Yönetimi\'nden indirilen raporla kampanya harcaması, reklam cirosu ve ROAS. Yüklemek için tıklayın.'
     : `Kampanyaların başından son rapora (${reports.map(report => when(report.exportedAt)).join(', ')}) kadarki toplam; seçili dönemin rakamı değildir.${stale ? ` Rapor ${formatCount(oldest)} gün önce alındı; yenisini yükleyin.` : ''} Ayrıntı için tıklayın.`
@@ -87,11 +87,11 @@ export function AdReportModal({ open, onClose, data }: { open: boolean; onClose:
   const now = Date.now()
   const figures: Array<[string, string, string]> = totals ? [
     ['Harcanan', formatTl(totals.spent), 'Kampanyalarda tıklamalara harcanan bütçe.'],
-    ['Reklam Cirosu', formatTl(totals.revenue), `Doğrudan ${formatTl(totals.directRevenue)} · dolaylı ${formatTl(totals.indirectRevenue)}`],
+    ['Reklam Cirosu', formatTl(totals.revenue), `Doğrudan ${formatTl(totals.directRevenue)}, dolaylı ${formatTl(totals.indirectRevenue)}`],
     ['ROAS', totals.roas === null ? '—' : roasText(totals.roas), 'Reklam cirosu ÷ harcanan.'],
     ['TBM', totals.cpc === null ? '—' : formatTl(totals.cpc), 'Tıklama başına maliyet: harcanan ÷ tıklanma.'],
     ['Tıklanma Oranı', totals.ctr === null ? '—' : formatPercent(totals.ctr, 2), `${formatCount(totals.clicks)} tıklanma ÷ ${formatCount(totals.impressions)} görüntülenme`],
-    ['Reklamla Satılan', `${formatNumber(totals.sales)} adet`, `Doğrudan ${formatNumber(totals.directSales)} · dolaylı ${formatNumber(totals.indirectSales)}`]
+    ['Reklamla Satılan', `${formatNumber(totals.sales)} adet`, `Doğrudan ${formatNumber(totals.directSales)}, dolaylı ${formatNumber(totals.indirectSales)}`]
   ] : []
   return <Modal open={open} onClose={onClose} className="reports-ad-modal" title="Trendyol Reklam Raporu"
     description="Kampanya toplamı: kampanyaların başlangıcından rapor anına kadar. Seçili dönemin rakamı değildir.">
@@ -99,8 +99,8 @@ export function AdReportModal({ open, onClose, data }: { open: boolean; onClose:
       {reports.map(report => {
         const age = reportAge(report, now)
         return <p key={report.id} className={`reports-ad-source${age > staleDays ? ' is-stale' : ''}`}>
-          <b>{report.storeName}</b> · son rapor: {when(report.exportedAt)}{report.exportedAtFromFileName ? '' : ' (yükleme zamanı)'} · {report.fileName}
-          {age > staleDays && <> · {formatCount(age)} gün önce alındı, yenisini yükleyin</>}
+          <b>{report.storeName}</b>, son rapor: {when(report.exportedAt)}{report.exportedAtFromFileName ? '' : ' (yükleme zamanı)'}, {report.fileName}
+          {age > staleDays && <>, {formatCount(age)} gün önce alındı, yenisini yükleyin</>}
         </p>
       })}
       {totals ? <dl className="reports-ad-figures">{figures.map(([label, value, note]) => <div key={label}><dt>{label}</dt><dd>{value}</dd><small>{note}</small></div>)}</dl>
@@ -109,7 +109,7 @@ export function AdReportModal({ open, onClose, data }: { open: boolean; onClose:
       {reports.length > 0 && <div className="reports-table-wrap"><table className="reports-table reports-ad-campaigns">
         <thead><tr><th scope="col">Kampanya</th><th scope="col">Durum</th><th scope="col" className="is-num">Harcanan</th><th scope="col" className="is-num">Reklam Cirosu</th><th scope="col" className="is-num">ROAS</th></tr></thead>
         <tbody>{reports.flatMap(report => report.campaigns.map((campaign, index) => <tr key={`${report.id}-${index}`}>
-          <td>{campaign.name}{reports.length > 1 && <small> · {report.storeName}</small>}</td><td>{campaign.status ?? '—'}</td>
+          <td>{campaign.name}{reports.length > 1 && <small> ({report.storeName})</small>}</td><td>{campaign.status ?? '—'}</td>
           <td className="is-num">{campaign.spent === null ? '—' : formatTl(campaign.spent)}</td>
           <td className="is-num">{campaign.totalRevenue === null ? '—' : formatTl(campaign.totalRevenue)}</td>
           <td className="is-num">{campaign.roas === null ? '—' : roasText(campaign.roas)}</td>

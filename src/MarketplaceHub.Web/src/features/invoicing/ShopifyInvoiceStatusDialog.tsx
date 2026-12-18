@@ -78,7 +78,7 @@ export function ShopifyInvoiceStatusDialog({ orderNumber, invoiceStatus, manualI
         [{ value: 'PENDING', label: 'Fatura Bekliyor' }, { value: 'UPLOADED', label: 'Faturası Yüklendi' }] as const satisfies ReadonlyArray<{ value: ManualInvoiceStatus; label: string }>
       } />
     </label>
-    {handSet && <div className="rr-callout" role="note"><RrIcon name="info" /><span>Mevcut durum: <b>{handSet === 'UPLOADED' ? 'Faturası Yüklendi' : 'Fatura Bekliyor'}</b> · {handSetInvoiceStatusNote}</span></div>}
+    {handSet && <div className="rr-callout" role="note"><RrIcon name="info" /><span>Mevcut durum: <b>{handSet === 'UPLOADED' ? 'Faturası Yüklendi' : 'Fatura Bekliyor'}</b>. {handSetInvoiceStatusNote}</span></div>}
     {status === 'UPLOADED' && <div className="rr-callout" role="status"><RrIcon name="info" /><span>{shopifyUploadedNote}</span></div>}
     {message && <div className="rr-callout rr-danger" role="alert"><RrIcon name="alert" /><span>{message}</span></div>}
   </RrModal>

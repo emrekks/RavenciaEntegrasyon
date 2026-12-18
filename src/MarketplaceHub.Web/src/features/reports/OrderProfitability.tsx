@@ -76,7 +76,7 @@ export function orderProfitQuery(filters: { from: string; to: string; platforms:
 const shownOption = /^(renk|beden|numara|color|colour|size|web color)$/i
 export const optionText = (options: string | null) => options?.split('|')
   .map(part => { const [key, ...rest] = part.split(':'); return shownOption.test(key.trim()) ? rest.join(':').trim() : '' })
-  .filter(Boolean).join(' · ') ?? ''
+  .filter(Boolean).join(', ') ?? ''
 
 export function OrderProfitability({ from, to, platforms }: { from: string; to: string; platforms: string[] | null }) {
   const [search, setSearch] = useState('')
@@ -190,8 +190,8 @@ function CopyNumber({ value }: { value: string }) {
 
 // Sipariş Analizi: the order's items and every charge with where it comes from, and what is left.
 function OrderProfitModal({ order, onClose }: { order: OrderProfit; onClose: () => void }) {
-  return <RrModal onClose={onClose} size="xl" modalClass="reports-order-modal" title={`Sipariş Analizi · #${order.orderNumber}`}
-    desc={`${formatIstanbul(order.orderedAt, { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })} · ${order.storeName}${order.microExport ? ` · Mikro ihracat (${order.storeFront})` : ''}`}>
+  return <RrModal onClose={onClose} size="xl" modalClass="reports-order-modal" title={`Sipariş Analizi: #${order.orderNumber}`}
+    desc={`${formatIstanbul(order.orderedAt, { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}, ${order.storeName}${order.microExport ? `, Mikro ihracat (${order.storeFront})` : ''}`}>
     <div className="reports-order-columns">
       <section>
         <h3>Siparişteki Ürünler <em>{order.lines.length} kalem</em></h3>
@@ -199,10 +199,10 @@ function OrderProfitModal({ order, onClose }: { order: OrderProfit; onClose: () 
           {line.imageUrl ? <img {...thumbnailImage(line.imageUrl, 56)} alt="" width={56} height={84} loading="lazy" decoding="async" /> : <i aria-hidden="true">{line.title.slice(0, 1)}</i>}
           <span>
             <b>{line.title}</b>
-            <small>{[optionText(line.options), line.barcode ?? line.sku].filter(Boolean).join(' · ')}</small>
-            <small>{trNumber(line.quantity)} adet{line.returnedQuantity > 0 ? ` · ${trNumber(line.returnedQuantity)} adet iade` : ''}
-              {line.commissionRate !== null ? ` · Komisyon %${trNumber(line.commissionRate)} (${money(line.commission ?? 0)})` : ''}</small>
-            <small>{line.costPrice ? `Maliyet ${money(line.costPrice)} · Maliyet KDV'si %${trNumber(line.vatRate)}` : 'Maliyet girilmemiş'}</small>
+            <small>{[optionText(line.options), line.barcode ?? line.sku].filter(Boolean).join(', ')}</small>
+            <small>{trNumber(line.quantity)} adet{line.returnedQuantity > 0 ? `, ${trNumber(line.returnedQuantity)} adet iade` : ''}
+              {line.commissionRate !== null ? `, Komisyon %${trNumber(line.commissionRate)} (${money(line.commission ?? 0)})` : ''}</small>
+            <small>{line.costPrice ? `Maliyet ${money(line.costPrice)}, Maliyet KDV'si %${trNumber(line.vatRate)}` : 'Maliyet girilmemiş'}</small>
           </span>
           <strong>{money(line.amount)}</strong>
         </li>)}</ul>

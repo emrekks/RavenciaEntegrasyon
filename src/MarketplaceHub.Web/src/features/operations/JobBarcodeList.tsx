@@ -24,7 +24,7 @@ export function JobBarcodeList({ barcodes, models }: { barcodes: readonly string
   return <div className="jobs-barcodes">
     <div className="jobs-barcodes-bar">
       <small>Barkodlar</small>
-      <b>{barcodes.length.toLocaleString('tr-TR')} barkod{modelCount ? ` · ${modelCount.toLocaleString('tr-TR')} model` : ''}</b>
+      <b>{barcodes.length.toLocaleString('tr-TR')} barkod{modelCount ? `, ${modelCount.toLocaleString('tr-TR')} model` : ''}</b>
       <button type="button" className="jobs-barcodes-copy" onClick={() => void copy()}>{copied ? 'Kopyalandı' : 'Tümünü Kopyala'}</button>
     </div>
     <SearchInput nativeClear className="jobs-barcodes-search" aria-label="Barkodlarda ara" placeholder={groups ? 'Barkod veya model kodu' : 'Barkod'} value={query} onChange={event => setQuery(event.target.value.slice(0, 100))} />

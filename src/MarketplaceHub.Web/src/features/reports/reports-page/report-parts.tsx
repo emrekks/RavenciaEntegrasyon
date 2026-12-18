@@ -398,13 +398,13 @@ export function KpiStrip({ label, items, marks = true, aligned = false, long = f
             !previousNote(item) || peek === item.key
           ) && <span className="reports-kpi-note">
             {
-              wholeLiras(item.note).split(' · ').flatMap((
+              wholeLiras(item.note).split('\n').flatMap((
                 part,
                 index
               ) => index === 0 ? [
                 <span key={part} className="reports-kpi-part">{part}</span>
               ] : [
-                <i key={`sep-${index}`} className="reports-kpi-sep">{' · '}</i>,
+                <i key={`sep-${index}`} className="reports-kpi-sep">{', '}</i>,
                 <span key={`${index}-${part}`} className="reports-kpi-part">{part}</span>
               ])
             }
@@ -681,7 +681,7 @@ export function profitSteps(data: ReportSales): ProfitSteps {
         note: `${commissionNote(finance)}${partialCommission ? ' Komisyon oranı bilinmeyen satışlardan komisyon düşülmedi.' : ''}` },
       { key: 'cargo', label: 'Kargo', value: finance.cargo.combined, kind: 'minus', note: cargoNote(finance.cargo) },
       { key: 'fees', label: 'Kesintiler', value: feeTotal, kind: 'minus',
-        note: fees.length ? `${fees.map(fee => fee.label).join(', ')} · dönemin siparişlerinin, Trendyol cari hesabından ya da tahmini` : 'Bu dönemde kesinti yok' },
+        note: fees.length ? `${fees.map(fee => fee.label).join(', ')}\ndönemin siparişlerinin, Trendyol cari hesabından ya da tahmini` : 'Bu dönemde kesinti yok' },
       { key: 'payout', label: 'Masraflar Düşülmüş', value: now.netRevenue - charged, kind: 'total',
         note: cargoPartial(finance.cargo) ? 'Tahmin edilemeyen kargo eksik; ürün maliyeti hariç'
           : (finance.commission.missingOrders ?? 0) > 0 ? 'Bilinmeyen komisyon eksik; ürün maliyeti hariç' : 'Gerçek ve tahmini kalemlerle; ürün maliyeti hariç' }
@@ -725,7 +725,7 @@ export function topGroups(groups: ReportGroup[], value: (group: ReportGroup) => 
 export function NoAmountNote({ platforms }: { platforms: ReportGroup[] }) {
   const noAmount = platforms.filter(group => group.ordersWithAmount === 0)
   if (!noAmount.length) return null
-  return <p className="reports-note">{noAmount.map(group => `${platformName(group.label)}: tutar — · ${formatNumber(group.soldQuantity)} adet, ${formatCount(group.orders)} sipariş`).join(' — ')}</p>
+  return <p className="reports-note">{noAmount.map(group => `${platformName(group.label)}: tutar yok, ${formatNumber(group.soldQuantity)} adet, ${formatCount(group.orders)} sipariş`).join(' — ')}</p>
 }
 
 // The platforms added up into one row under the table: counts and amounts summed, the rates worked out again from the

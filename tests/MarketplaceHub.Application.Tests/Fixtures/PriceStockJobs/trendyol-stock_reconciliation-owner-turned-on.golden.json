@@ -219,7 +219,7 @@
             "HoldFirstPrices": true
           },
           "PayloadVersion": 1,
-          "Priority": 1,
+          "Priority": 2,
           "ProgressCurrent": 0,
           "ProgressFailed": 0,
           "ProgressLabel": null,

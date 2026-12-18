@@ -15,7 +15,7 @@ describe('marketplace bulk reset', () => {
   })
 
   it('writes the progress in words', () => {
-    expect(progressText({ state: 'running', label: 'Siparişler siliniyor', percent: 40 })).toBe('Siparişler siliniyor · %40')
+    expect(progressText({ state: 'running', label: 'Siparişler siliniyor', percent: 40 })).toBe('Siparişler siliniyor (%40)')
     expect(progressText({ state: 'running', label: null, percent: null })).toBe('Sıfırlama başlatıldı')
     expect(progressText({ state: 'done' })).toBe('Tamamlandı')
     expect(progressText(undefined)).toBeNull()

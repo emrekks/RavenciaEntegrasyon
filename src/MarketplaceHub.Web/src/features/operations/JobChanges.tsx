@@ -33,7 +33,7 @@ function LineRow({ line, orderNumber }: { line: JobChangeLine; orderNumber: stri
   const values = jobChangeValues(line)
   const result = jobChangeResult(line)
   const variant = jobChangeVariant(line)
-  const codes = [line.modelCode && `Model: ${line.modelCode}`, line.barcode && `Barkod: ${line.barcode}`].filter(Boolean).join(' · ')
+  const codes = [line.modelCode && `Model: ${line.modelCode}`, line.barcode && `Barkod: ${line.barcode}`].filter(Boolean).join(', ')
   const store = line.storeName || (line.platformCode ? marketplacePlatformLabel(line.platformCode) : null)
   return <li className={`jc-line is-${result.tone}`}>
     <div className="jc-product">
@@ -137,7 +137,7 @@ export function JobChanges({ jobId, jobType, onOpenJob }: { jobId: string; jobTy
       {spawned.length > 0 && <nav className="jc-spawned" aria-label="Doğan gönderim işleri">
         <small>Doğan Gönderim İşleri</small>
         {spawned.map(job => <button key={job.id} type="button" className="jc-spawned-link" onClick={() => onOpenJob?.(job.id)} disabled={!onOpenJob}>
-          Fiyat-Stok Gönderimi · {spawnedJobStatusLabel(job.status)} · {formatIstanbul(job.createdAt, timeOptions)}
+          Fiyat-Stok Gönderimi, {spawnedJobStatusLabel(job.status)}, {formatIstanbul(job.createdAt, timeOptions)}
         </button>)}
       </nav>}
     </>}

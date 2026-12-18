@@ -62,7 +62,7 @@ export function ProfitBridge({ data, money, onMore }: { data: ReportSales; money
     { key: 'returned', label: 'İade Edilen Tutar', value: part('returned')?.value ?? 0, note: explain('returned') },
     { key: 'cargo', label: 'Kargo', value: cargo?.value ?? 0, note: explain('cargo', cargoGap(data)) },
     { key: 'marketplace', label: 'Pazaryeri Masrafları', value: (commission?.value ?? 0) + (part('fees')?.value ?? 0) - stoppage,
-      note: `${explain('marketplace', commissionGap(data))}\n${[commission ? `${commission.label} ${formatTl(commission.value)}` : null, ...otherFees.map(fee => `${fee.label} ${formatTl(fee.value)}`)].filter(Boolean).join(' · ')}` },
+      note: `${explain('marketplace', commissionGap(data))}\n${[commission ? `${commission.label} ${formatTl(commission.value)}` : null, ...otherFees.map(fee => `${fee.label} ${formatTl(fee.value)}`)].filter(Boolean).join(', ')}` },
     { key: 'stoppage', label: 'Stopaj', value: stoppage, note: explain('stoppage', coveredNote(data, 'STOPPAGE')) },
     { key: 'vat', label: 'Net KDV', value: money.tax ?? 0, note: explain('vat', vatMore(money.tax)) },
     // The product cost only with the profit: with part of it missing the bridge ends at what the deductions leave.
@@ -256,7 +256,7 @@ function BridgeDetail({ detail, total }: { detail: BridgeDetailView; total: numb
         <b>{signedTl(item.value)}</b>
       </li>)}
         {/* Below zero the row adds to the profit (a VAT carried forward): the total is written as the bridge writes it. */}
-        <li className="is-total"><i aria-hidden="true" /><span className="reports-bridge-detail-name">{total < 0 ? 'Toplam · Kâra Eklenir' : 'Toplam'}</span><b>{total < 0 ? `+ ${formatTl(-total)}` : formatTl(total)}</b></li>
+        <li className="is-total"><i aria-hidden="true" /><span className="reports-bridge-detail-name">{total < 0 ? 'Toplam (Kâra Eklenir)' : 'Toplam'}</span><b>{total < 0 ? `+ ${formatTl(-total)}` : formatTl(total)}</b></li>
       </ul>
     </section>)}
     {detail.facts.length > 0 && <dl>{detail.facts.map(fact => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>}
@@ -271,7 +271,7 @@ function SalesDetail({ data }: { data: ReportSales }) {
     <h3>Platformlara Göre Satış</h3>
     {rows.length === 0 ? <EmptyState icon="chart" title="Veri Yok">Bu dönemde tutarı olan satış yok.</EmptyState> : <ul className="reports-platform-list is-columns">{rows.map(group => <li key={group.key}>
       <PlatformSquareMark code={group.key} name={platformName(group.label)} />
-      <span>{platformName(group.label)}<small>{formatPercent(group.grossSales / total)} · {formatCount(group.orders)} sipariş</small></span>
+      <span>{platformName(group.label)}<small>{formatPercent(group.grossSales / total)}, {formatCount(group.orders)} sipariş</small></span>
       <strong>{formatTl(group.grossSales)}</strong>
       <Progress value={group.grossSales / total} shown tone={platformColor(group.key)} />
     </li>)}</ul>}
