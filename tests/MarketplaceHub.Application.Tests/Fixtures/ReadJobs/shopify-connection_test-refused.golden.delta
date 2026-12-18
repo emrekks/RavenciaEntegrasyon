@@ -1,0 +1,10 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-connection_test-refused.golden.json
+=4  Runs[test].JobType
+~      "JobType": "SHOPIFY_CONNECTION_TEST",
+=17  Runs[test-again].JobType
+~      "JobType": "SHOPIFY_CONNECTION_TEST",
+=23  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "SHOPIFY",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "SHOPIFY",
+=51

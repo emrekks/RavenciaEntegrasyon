@@ -1,0 +1,207 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-product_update_poll-poll-refused.golden.json
+=8  Runs[update-0].Result.ErrorSummary
+~        "ErrorSummary": "<message:PRODUCT_UPDATE_BATCH_PENDING#2>",
+=8  Runs[update-0].Calls[0]
+~        "products.UpdateApprovedContent key=product-update:connection-N11:card-0:<sha256>:<sha256>:SUBMIT_CONTENT {\"ProductId\":\"card-0\",\"Mode\":\"APPROVED\",\"PayloadHash\":\"<sha256>\",\"UnapprovedPayloadJson\":\"{}\",\"ApprovedContentPayloadJson\":\"{\\\"payload\\\":{\\\"integrator\\\":\\\"Ravencia\\\",\\\"skus\\\":[{\\\"stockCode\\\":\\\"MZ300-0M\\\",\\\"description\\\":\\\"Yumu\\\\u015Fak triko bluz, uzun kollu.\\\",\\\"vatRate\\\":10,\\\"preparingDay\\\":2,\\\"shipmentTemplate\\\":\\\"Standart\\\",\\\"attributes\\\":[{\\\"id\\\":1,\\\"valueId\\\":null,\\\"customValue\\\":\\\"Ravencia\\\"}]},{\\\"stockCode\\\":\\\"MZ300-0L\\\",\\\"description\\\":\\\"Yumu\\\\u015Fak triko bluz, uzun kollu.\\\",\\\"vatRate\\\":10,\\\"preparingDay\\\":2,\\\"shipmentTemplate\\\":\\\"Standart\\\",\\\"attributes\\\":[{\\\"id\\\":1,\\\"valueId\\\":null,\\\"customValue\\\":\\\"Ravencia\\\"}]}]}}\",\"ApprovedVariantPayloadJson\":\"{\\\"items\\\":[]}\",\"ApprovedDeliveryPayloadJson\":\"{\\\"items\\\":[]}\"}"
+=7  Runs[update-1].Result.ErrorCode
+~        "ErrorCode": "N11_TASK_REJECTED",
+~        "ErrorSummary": "N11 ürün güncelleme görevini reddetti; hiçbir stok kodu güncellenmedi.",
+=1  Runs[update-1].Result.RemoteRequestId
+~        "RemoteRequestId": "product-op-1",
+=6  Runs[update-1].Calls[0]
+~        "products.GetOperation key=product-update:connection-N11:card-0:<sha256>:<sha256>:POLL_CONTENT:poll \"product-op-1\""
+=452  Tables[ChannelListingProfile].Rows[3].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=6  Tables[ChannelListingProfile].Rows[3].Id
+~          "Id": "profile-connection-PAZARAMA-card-0",
+=14  Tables[ChannelListingProfile].Rows[4].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=6  Tables[ChannelListingProfile].Rows[4].Id
+~          "Id": "profile-connection-PAZARAMA-card-1",
+=14  Tables[ChannelListingProfile].Rows[5].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=6  Tables[ChannelListingProfile].Rows[5].Id
+~          "Id": "profile-connection-PAZARAMA-card-2",
+=14  Tables[ChannelListingProfile].Rows[6].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=6  Tables[ChannelListingProfile].Rows[6].Id
+~          "Id": "profile-connection-PTTAVM-card-0",
+=14  Tables[ChannelListingProfile].Rows[7].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=6  Tables[ChannelListingProfile].Rows[7].Id
+~          "Id": "profile-connection-PTTAVM-card-1",
+=14  Tables[ChannelListingProfile].Rows[8].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=6  Tables[ChannelListingProfile].Rows[8].Id
+~          "Id": "profile-connection-PTTAVM-card-2",
+=14  Tables[ChannelListingProfile].Rows[9].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=6  Tables[ChannelListingProfile].Rows[9].Id
+~          "Id": "profile-connection-SHOPIFY-card-0",
+=14  Tables[ChannelListingProfile].Rows[10].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=6  Tables[ChannelListingProfile].Rows[10].Id
+~          "Id": "profile-connection-SHOPIFY-card-1",
+=14  Tables[ChannelListingProfile].Rows[11].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=6  Tables[ChannelListingProfile].Rows[11].Id
+~          "Id": "profile-connection-SHOPIFY-card-2",
+=14  Tables[ChannelListingProfile].Rows[12].ConnectionId
+~          "ConnectionId": "connection-TRENDYOL",
+=6  Tables[ChannelListingProfile].Rows[12].Id
+~          "Id": "profile-connection-TRENDYOL-card-0",
+=14  Tables[ChannelListingProfile].Rows[13].ConnectionId
+~          "ConnectionId": "connection-TRENDYOL",
+=6  Tables[ChannelListingProfile].Rows[13].Id
+~          "Id": "profile-connection-TRENDYOL-card-1",
+=14  Tables[ChannelListingProfile].Rows[14].ConnectionId
+~          "ConnectionId": "connection-TRENDYOL",
+=6  Tables[ChannelListingProfile].Rows[14].Id
+~          "Id": "profile-connection-TRENDYOL-card-2",
+=14  Tables[ChannelListingProfile].Rows[15].ConnectionId
+~          "ConnectionId": "connection-N11",
+=6  Tables[ChannelListingProfile].Rows[15].Id
+~          "Id": "profile-connection-N11-card-1",
+=14  Tables[ChannelListingProfile].Rows[16].ConnectionId
+~          "ConnectionId": "connection-N11",
+=6  Tables[ChannelListingProfile].Rows[16].Id
+~          "Id": "profile-connection-N11-card-2",
+=12  Tables[ChannelListingProfile].Rows[17].ActualStatus
+~          "ActualStatus": "UPDATE_REJECTED",
+=1  Tables[ChannelListingProfile].Rows[17].ConnectionId
+~          "ConnectionId": "connection-N11",
+=6  Tables[ChannelListingProfile].Rows[17].Id
+~          "Id": "profile-connection-N11-card-0",
+~          "LastRejectionCode": "N11_TASK_REJECTED",
+=31  Tables[ChannelListingVariant].Rows[1].Id
+~          "Id": "listing-profile-connection-PAZARAMA-card-0-MZ300-0M",
+~          "ProfileId": "profile-connection-PAZARAMA-card-0",
+=9  Tables[ChannelListingVariant].Rows[2].Id
+~          "Id": "listing-profile-connection-PTTAVM-card-0-MZ300-0M",
+~          "ProfileId": "profile-connection-PTTAVM-card-0",
+=9  Tables[ChannelListingVariant].Rows[3].Id
+~          "Id": "listing-profile-connection-SHOPIFY-card-0-MZ300-0M",
+~          "ProfileId": "profile-connection-SHOPIFY-card-0",
+=9  Tables[ChannelListingVariant].Rows[4].Id
+~          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0M",
+~          "ProfileId": "profile-connection-TRENDYOL-card-0",
+=20  Tables[ChannelListingVariant].Rows[6].Id
+~          "Id": "listing-profile-connection-PAZARAMA-card-0-MZ300-0L",
+~          "ProfileId": "profile-connection-PAZARAMA-card-0",
+=9  Tables[ChannelListingVariant].Rows[7].Id
+~          "Id": "listing-profile-connection-PTTAVM-card-0-MZ300-0L",
+~          "ProfileId": "profile-connection-PTTAVM-card-0",
+=9  Tables[ChannelListingVariant].Rows[8].Id
+~          "Id": "listing-profile-connection-SHOPIFY-card-0-MZ300-0L",
+~          "ProfileId": "profile-connection-SHOPIFY-card-0",
+=9  Tables[ChannelListingVariant].Rows[9].Id
+~          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0L",
+~          "ProfileId": "profile-connection-TRENDYOL-card-0",
+=269  Tables[ChannelListingVariant].Rows[34].ActualStatus
+~          "ActualStatus": "UPDATE_REJECTED",
+=3  Tables[ChannelListingVariant].Rows[34].Id
+~          "Id": "listing-profile-connection-N11-card-0-MZ300-0M",
+~          "ProfileId": "profile-connection-N11-card-0",
+~          "RejectionCode": "N11_TASK_REJECTED",
+=4  Tables[ChannelListingVariant].Rows[35].ActualStatus
+~          "ActualStatus": "UPDATE_REJECTED",
+=3  Tables[ChannelListingVariant].Rows[35].Id
+~          "Id": "listing-profile-connection-N11-card-0-MZ300-0L",
+~          "ProfileId": "profile-connection-N11-card-0",
+~          "RejectionCode": "N11_TASK_REJECTED",
+=882  Tables[ExternalEffectRecord].Rows[0].EffectType
+~          "EffectType": "PRODUCT_UPDATE:SUBMIT_CONTENT",
+=2  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
+~          "IdempotencyKey": "product-update:connection-N11:card-0:<sha256>:<sha256>:SUBMIT_CONTENT",
+=62  Tables[IntegrationJob].Rows[0].ConnectionId
+~          "ConnectionId": "connection-N11",
+=2  Tables[IntegrationJob].Rows[0].EffectIdempotencyKey
+~          "EffectIdempotencyKey": "product-update:connection-N11:card-0:<sha256>:<sha256>",
+=2  Tables[IntegrationJob].Rows[0].JobDedupKey
+~          "JobDedupKey": "product-update:connection-N11:card-0:<sha256>",
+=12  Tables[IntegrationJob].Rows[0].PayloadJson.ProfileId
+~            "ProfileId": "profile-connection-N11-card-0",
+~            "Phase": "POLL_CONTENT",
+~            "Mode": "APPROVED",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.UnapprovedPayloadJson
+~            "UnapprovedPayloadJson": {},
+~            "ApprovedContentPayloadJson": {
+~              "payload": {
+~                "integrator": "Ravencia",
+~                "skus": [
+~                  {
+~                    "stockCode": "MZ300-0M",
+~                    "description": "Yumuşak triko bluz, uzun kollu.",
+~                    "vatRate": 10,
+~                    "preparingDay": 2,
+~                    "shipmentTemplate": "Standart",
+~                    "attributes": [
+~                      {
+~                        "id": 1,
++                        "valueId": null,
++                        "customValue": "Ravencia"
++                      }
++                    ]
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.ApprovedContentPayloadJson.payload.skus[1]
+~                  {
+~                    "stockCode": "MZ300-0L",
+~                    "description": "Yumuşak triko bluz, uzun kollu.",
+~                    "vatRate": 10,
+~                    "preparingDay": 2,
+~                    "shipmentTemplate": "Standart",
+~                    "attributes": [
+~                      {
+~                        "id": 1,
+~                        "valueId": null,
+~                        "customValue": "Ravencia"
+~                      }
+~                    ]
+~                  }
+~                ]
+~              }
+-                  "vatRate": 10,
+-                  "deliveryOption": {
+-                    "deliveryDuration": 2
+-                  },
+-                  "images": [
+-                    {
+-                      "url": "https://cdn.example.com/MZ300/0.jpg"
+-                    }
+-                  ],
+-                  "attributes": []
+-                }
+-              ]
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.ApprovedVariantPayloadJson
+-            "ApprovedContentPayloadJson": {
+-              "items": []
+-            },
+=131  Tables[MarketplaceListingState].Rows[0].ConnectionId
+~          "ConnectionId": "connection-N11",
+=10  Tables[MarketplaceListingState].Rows[1].ConnectionId
+~          "ConnectionId": "connection-N11",
+=10  Tables[MarketplaceListingState].Rows[2].ConnectionId
+~          "ConnectionId": "connection-N11",
+=10  Tables[MarketplaceListingState].Rows[3].ConnectionId
+~          "ConnectionId": "connection-N11",
+=10  Tables[MarketplaceListingState].Rows[4].ConnectionId
+~          "ConnectionId": "connection-N11",
+=2  Tables[MarketplaceListingState].Rows[4].LastRejectionCode
+~          "LastRejectionCode": "N11_TASK_REJECTED",
+=7  Tables[MarketplaceListingState].Rows[5].ConnectionId
+~          "ConnectionId": "connection-N11",
+=2  Tables[MarketplaceListingState].Rows[5].LastRejectionCode
+~          "LastRejectionCode": "N11_TASK_REJECTED",
+=311  Tables[PlatformConnection].Rows[1].SettingsJson.N11ShipmentTemplate
+~            "N11ShipmentTemplate": "Standart",
++            "ExternalWritesEnabled": true
+=72  Tables[PlatformConnection].Rows[5].SettingsJson
+~          "SettingsJson": {},
+-            "ExternalWritesEnabled": true
+-          },
+=937  Tables[SyncCursor].Rows[0].ConnectionId
+~          "ConnectionId": "connection-N11",
+=8  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "N11_TASK_REJECTED",
+=1  Tables[SyncCursor].Rows[0].LastFailedCount
+~          "LastFailedCount": 1,
+=28

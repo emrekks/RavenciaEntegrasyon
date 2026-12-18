@@ -1,0 +1,559 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-microexport.golden.json
+=8  Runs[0].InsertedCount
+~      "InsertedCount": 6,
+=4  Runs[0].NewOrders[0]
+~        "HB1"
+=7  Runs[1].Mode
+~      "Mode": "single",
+~      "Accepted": true,
+=13  Runs[2].Mode
++      "Mode": "single",
++      "Accepted": true,
++      "Error": null,
++      "Saves": 1,
++      "InsertedCount": 0,
++      "UpdatedCount": 1,
++      "SkippedCount": 0,
++      "Reread": [],
++      "NewOrders": [],
++      "Cancelled": [],
++      "PartlyCancelled": [],
++      "Pending": []
++    },
++    {
++      "Step": 4,
+=4  Runs[3].InsertedCount
++      "InsertedCount": 0,
++      "UpdatedCount": 0,
++      "SkippedCount": 0,
++      "Reread": [],
++      "NewOrders": [],
++      "Cancelled": [],
++      "PartlyCancelled": [],
++      "Pending": []
++    },
+@ 50-64 "4"→"5"  Runs[4]
+=2
+~      "Mode": "single",
+~      "Accepted": false,
+=5
+~      "Reread": [
++        "HB2"
++      ],
+=5
++    {
++      "Step": 6,
++      "Mode": "page",
++      "Accepted": null,
++      "Error": null,
++      "Saves": 1,
+=5  Runs[5].NewOrders[0]
+~        "HB2"
+=4  Runs[5]
++    },
+@ 35-49 "3"→"7"  Runs[6]
+=15
+@ 99-113 "7"→"8"  Runs[7]
+=15
++    {
++      "Step": 9,
++      "Mode": "page",
++      "Accepted": null,
++      "Error": null,
++      "Saves": 1,
++      "InsertedCount": 1,
++      "UpdatedCount": 0,
++      "SkippedCount": 1,
++      "Reread": [],
++      "NewOrders": [],
++      "Cancelled": [],
++      "PartlyCancelled": [],
++      "Pending": []
+=7  Tables[InventoryItem].Rows[0].Available
+~          "Available": 8.0000,
+~          "Id": "inventory:SKU-A",
+=3  Tables[InventoryItem].Rows[0].OnHand
+~          "OnHand": 8.0000,
+~          "ProjectionVersion": 2,
+=3  Tables[InventoryItem].Rows[0].VariantId
+~          "VariantId": "variant:SKU-A",
+~          "Version": 2
+=2  Tables[InventoryItem].Rows[1].Available
+~          "Available": 8.0000,
+~          "Id": "inventory:SKU-C",
+=3  Tables[InventoryItem].Rows[1].OnHand
+~          "OnHand": 8.0000,
+~          "ProjectionVersion": 3,
+=3  Tables[InventoryItem].Rows[1].VariantId
+~          "VariantId": "variant:SKU-C",
+~          "Version": 3
+=3  Tables[InventoryItem].Rows[2].Id
+~          "Id": "inventory:SKU-B",
+=8  Tables[InventoryItem].Rows[2].VariantId
+~          "VariantId": "variant:SKU-B",
+=5  Tables[OperationalIssue].Table
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "ORDER_CONTRACT_INVALID",
++          "ConnectionId": null,
++          "DedupeKey": "order-contract:connection:HB1:1893465000000",
++          "FirstSeenAt": "T+00:00:00",
++          "Id": "id1",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:00:00",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "Pazar yeri siparişinde satır veya paket verisi eksikti; eksik sipariş projeksiyonu uygulanmadı.",
++          "TenantId": "tenant"
++        },
+@ 196-220 "HB1:1893465000000"→"HB2:1893466800000"  Tables[OperationalIssue].Rows[1]
+=10
+~          "Id": "id2",
+=8
+~          "ResolvedAt": "T+00:00:00",
+~          "Status": "Resolved",
+=4
+@ 221-245 "ORDER_CONTRACT_INVALID"→"ORDER_NOT_IMPORTED"  Tables[OperationalIssue].Rows[2]
+=8
+~          "DedupeKey": "order-not-imported:connection:HB2",
+=1
+~          "Id": "id3",
+=11
+~          "Summary": "NO-HB2 numaralı sipariş pazaryeri kaydı eksik veya tutarsız olduğu için içeri alınamadı; panel siparişi numarasıyla aralıklarla yeniden okuyor. Sipariş içeri alınınca bu uyarı kendiliğinden kapanır; kapanmazsa siparişi pazaryeri panelinden kontrol edin.",
+=2
+@ 196-220 "ORDER_CONTRACT_INVALID"→"PACKAGE_TRANSITION_REJECTED"  Tables[OperationalIssue].Rows[3]
+=8
+~          "DedupeKey": "package-transition:package:HB2/HP2:Created",
+=1
+~          "Id": "id4",
+=11
+~          "Summary": "Pazaryeri HP2 numaralı paket için \"Created\" durumunu bildirdi; paneldeki \"Packaged\" durumundan bu geçişe izin verilmediği için paket durumu değiştirilmedi. Pazaryeri panelinde paketin güncel durumunu kontrol edin; pazaryerinden daha yeni ve geçerli bir durum gelirse bu uyarı kendiliğinden kapanır.",
+=1
+~        }
++      ]
++    },
++    {
+=6  Tables[Order].Rows[0].Currency
+~          "Currency": "TRY",
+=1  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id5",
+=3  Tables[Order].Rows[0].DerivedStatus
+~          "DerivedStatus": "DELIVERED",
+=1  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "HB1",
+~          "GrossAmount": 400.0000,
+~          "Id": "order:HB1",
+=4  Tables[Order].Rows[0].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-07:00:00",
+~          "NetAmount": 400.0000,
+~          "OrderNumber": "NO-HB1",
+=5  Tables[Order].Rows[0].StoreFrontCode
+~          "StoreFrontCode": null,
+=2  Tables[Order].Rows[0].Version
+~          "Version": 3
+=7  Tables[Order].Rows[1].CustomerSearchStamp
+~          "CustomerSearchStamp": "id6",
+=3  Tables[Order].Rows[1].DerivedStatus
+~          "DerivedStatus": "READY_TO_SHIP",
+=1  Tables[Order].Rows[1].ExternalOrderId
+~          "ExternalOrderId": "HB2",
+=1  Tables[Order].Rows[1].Id
+~          "Id": "order:HB2",
+=4  Tables[Order].Rows[1].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-04:00:00",
+=1  Tables[Order].Rows[1].OrderNumber
+~          "OrderNumber": "NO-HB2",
+=8  Tables[Order].Rows[1].Version
+~          "Version": 3
+=11  Tables[OrderLine].Rows[0].DeliveredQuantity
+~          "DeliveredQuantity": 2.0000,
+=1  Tables[OrderLine].Rows[0].ExternalLineId
+~          "ExternalLineId": "H1",
+~          "Id": "line:HB1/H1",
+~          "OrderId": "order:HB1",
+~          "OrderedQuantity": 2.0000,
+=1  Tables[OrderLine].Rows[0].RawStatus
+~          "RawStatus": "Open",
+=1  Tables[OrderLine].Rows[0].ShippedQuantity
+~          "ShippedQuantity": 2.0000,
+=8  Tables[OrderLine].Rows[0].Version
+~          "Version": 3
+=2  Tables[OrderLine].Rows[1].Barcode
++          "Barcode": "BC-SKU-B",
++          "CancelSeenAt": null,
++          "CancelledAt": null,
++          "CancelledQuantity": 0.0000,
++          "DeliveredQuantity": 1.0000,
++          "DesiSnapshot": null,
++          "ExternalLineId": "H2",
++          "Id": "line:HB1/H2",
++          "OrderId": "order:HB1",
++          "OrderedQuantity": 1.0000,
++          "PlatformDiscount": null,
++          "RawStatus": "Open",
++          "ReturnedQuantity": 0.0000,
++          "ShippedQuantity": 1.0000,
++          "Sku": "SKU-B",
++          "SourceSnapshotJson": "<raw 2 chars sha256:44136fa355b3>",
++          "TenantId": "tenant",
++          "TitleSnapshot": "Ürün SKU-B",
++          "UnitCostSnapshot": null,
++          "UnitPrice": 100.0000,
++          "VariantId": "variant:SKU-B",
++          "VatRate": 20.0000,
++          "Version": 3
++        },
++        {
+=6  Tables[OrderLine].Rows[2].ExternalLineId
+~          "ExternalLineId": "H3",
+~          "Id": "line:HB2/H3",
+~          "OrderId": "order:HB2",
+=2  Tables[OrderLine].Rows[2].RawStatus
+~          "RawStatus": "Open",
+=10  Tables[OrderLine].Rows[2].Version
++          "Version": 3
++        },
++        {
++          "Barcode": "BC-SKU-C",
++          "CancelSeenAt": null,
++          "CancelledAt": null,
++          "CancelledQuantity": 0.0000,
++          "DeliveredQuantity": 0.0000,
++          "DesiSnapshot": null,
++          "ExternalLineId": "H9",
++          "Id": "line:HB1/H9",
++          "OrderId": "order:HB1",
++          "OrderedQuantity": 1.0000,
++          "PlatformDiscount": null,
++          "RawStatus": "Open",
++          "ReturnedQuantity": 0.0000,
++          "ShippedQuantity": 0.0000,
++          "Sku": "SKU-C",
++          "SourceSnapshotJson": "<raw 2 chars sha256:44136fa355b3>",
++          "TenantId": "tenant",
++          "TitleSnapshot": "Ürün SKU-C",
++          "UnitCostSnapshot": null,
++          "UnitPrice": 100.0000,
++          "VariantId": "variant:SKU-C",
++          "VatRate": 20.0000,
+=5  Tables[OrderQuarantineEntry].Table
++      "Table": "OrderQuarantineEntry",
++      "Rows": [
++        {
++          "AttemptCount": 0,
++          "ConnectionId": "connection",
++          "ExternalOrderId": "HB2",
++          "FirstSeenAt": "<now>",
++          "Id": "id7",
++          "LastAttemptAt": null,
++          "LastSeenAt": "<now>",
++          "PlatformCode": "HEPSIBURADA",
++          "ReasonCode": "ORDER_CONTRACT_INVALID",
++          "RereadRequestedAt": null,
++          "ResolvedAt": "T+00:00:00",
++          "SeenAt": null,
++          "SeenByUserId": null,
++          "Status": "RESOLVED",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=3  Tables[OrderStatusHistory].Rows[0].CanonicalStatus
+~          "CanonicalStatus": "DELIVERED",
+~          "Id": "id8",
+~          "OccurredAt": "T-07:00:00",
+~          "OrderId": "order:HB1",
+~          "PackageId": "package:HB1/HP1",
+~          "RawStatus": "Delivered",
+=1  Tables[OrderStatusHistory].Rows[0].SourceEventId
+~          "SourceEventId": "HP1:1893463200000",
+=3  Tables[OrderStatusHistory].Rows[1].CanonicalStatus
+~          "CanonicalStatus": "READY_TO_SHIP",
+~          "Id": "id9",
++          "OccurredAt": "T-05:00:00",
++          "OrderId": "order:HB2",
++          "PackageId": "package:HB2/HP2",
++          "RawStatus": "Packaged",
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "HP2:1893470400000",
++          "TenantId": "tenant"
++        },
++        {
++          "CanonicalStatus": "READY_TO_SHIP",
++          "Id": "id10",
+=1  Tables[OrderStatusHistory].Rows[2].OrderId
+~          "OrderId": "order:HB1",
+~          "PackageId": "package:HB1/HP1",
+~          "RawStatus": "Packaged",
+=1  Tables[OrderStatusHistory].Rows[2].SourceEventId
+~          "SourceEventId": "HP1:1893452400000",
+=3  Tables[OrderStatusHistory].Rows[3].CanonicalStatus
+~          "CanonicalStatus": "READY_TO_SHIP",
+~          "Id": "id11",
+~          "OccurredAt": "T-12:00:00",
+~          "OrderId": "order:HB2",
+~          "PackageId": "package:HB2/HP2",
+~          "RawStatus": "Open",
+=1  Tables[OrderStatusHistory].Rows[3].SourceEventId
+~          "SourceEventId": "HP2:1893445200000",
+=1  Tables[OrderStatusHistory].Rows[3]
++        },
++        {
++          "CanonicalStatus": "SHIPPED",
++          "Id": "id12",
++          "OccurredAt": "T-08:00:00",
++          "OrderId": "order:HB1",
++          "PackageId": "package:HB1/HP1",
++          "RawStatus": "InTransit",
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "HP1:1893459600000",
++          "TenantId": "tenant"
+=10  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id13",
+~          "OrderLineId": "line:HB2/H3",
+~          "PackageId": "package:HB2/HP2",
+=2  Tables[PackageLineAllocation].Rows[0].SourceEventId
+~          "SourceEventId": "HP2:1893470400000",
+=5  Tables[PackageLineAllocation].Rows[1].DeliveredQuantity
+~          "DeliveredQuantity": 1.0000,
+~          "Id": "id14",
+~          "OrderLineId": "line:HB1/H2",
+~          "PackageId": "package:HB1/HP1",
+=1  Tables[PackageLineAllocation].Rows[1].ShippedQuantity
+~          "ShippedQuantity": 1.0000,
+~          "SourceEventId": "HP1:1893463200000",
+=1  Tables[PackageLineAllocation].Rows[1]
++        },
++        {
++          "AllocatedQuantity": 2.0000,
++          "CancelledQuantity": 0.0000,
++          "DeliveredQuantity": 2.0000,
++          "Id": "id15",
++          "OrderLineId": "line:HB1/H1",
++          "PackageId": "package:HB1/HP1",
++          "ReturnedQuantity": 0.0000,
++          "ShippedQuantity": 2.0000,
++          "SourceEventId": "HP1:1893463200000",
++          "TenantId": "tenant"
+=4  Tables[PanelNotification].Table
++      "Table": "PanelNotification",
++      "Rows": [
++        {
++          "ActionLabel": "Okunamayan Siparişler",
++          "Category": "ORDER",
++          "ClientKey": "order-quarantine:id7",
++          "Count": 1,
++          "CreatedAt": "<now>",
++          "DismissedAt": null,
++          "Href": "/orders/unreadable",
++          "Id": "id16",
++          "Message": "HB2 numaralı sipariş içeri alınamadı. Neden: Siparişte ürün satırı ya da paket bilgisi yok. Panel siparişi numarasıyla yeniden okuyacak.",
++          "Payload": "{\"operation\":\"Sipari\\u015F okuma\",\"code\":\"ORDER_CONTRACT_INVALID\",\"connectionId\":\"connection\"}",
++          "PlatformCode": "HEPSIBURADA",
++          "ReadAt": null,
++          "Severity": "WARNING",
++          "StoreName": "HEPSIBURADA",
++          "TenantId": "tenant",
++          "Title": "Sipariş İçeri Alınamadı",
++          "UpdatedAt": "<now>",
++          "UserId": null
++        }
++      ]
++    },
++    {
+=5  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "HEPSIBURADA",
+=1  Tables[PlatformConnection].Rows[0].ExternalStoreId
+~          "ExternalStoreId": "store-id17",
+=5  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=21  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id18",
+=23  Tables[Product].Rows[1].FamilyId
+~          "FamilyId": "id19",
+=23  Tables[Product].Rows[2].FamilyId
+~          "FamilyId": "id20",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id18",
+=20  Tables[ProductModel].Rows[1].Id
+~          "Id": "id19",
+=20  Tables[ProductModel].Rows[2].Id
+~          "Id": "id20",
+=92  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
+~          "CargoProviderExternalId": "HBX",
+~          "CargoTrackingNumber": "TRK-HB",
+=4  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "HP1",
+~          "GrossAmount": 300.0000,
+~          "Id": "package:HB1/HP1",
+=7  Tables[ShipmentPackage].Rows[0].NetAmount
+~          "NetAmount": 300.0000,
+~          "OrderId": "order:HB1",
+=1  Tables[ShipmentPackage].Rows[0].RawStatus
+~          "RawStatus": "Delivered",
+=1  Tables[ShipmentPackage].Rows[0].Status
+~          "Status": "Delivered",
+~          "StatusOccurredAt": "T-07:00:00",
+=3  Tables[ShipmentPackage].Rows[0].Version
+~          "Version": 3
+=9  Tables[ShipmentPackage].Rows[1].ExternalPackageId
+~          "ExternalPackageId": "HP2",
+=1  Tables[ShipmentPackage].Rows[1].Id
+~          "Id": "package:HB2/HP2",
+=8  Tables[ShipmentPackage].Rows[1].OrderId
+~          "OrderId": "order:HB2",
+=1  Tables[ShipmentPackage].Rows[1].RawStatus
+~          "RawStatus": "Packaged",
+=1  Tables[ShipmentPackage].Rows[1].Status
+~          "Status": "ReadyToShip",
+~          "StatusOccurredAt": "T-05:00:00",
+=3  Tables[ShipmentPackage].Rows[1].Version
+~          "Version": 2
+=8  Tables[StockLedgerEntry].Rows[0].CorrelationId
+~          "CorrelationId": "order:order:HB1",
+~          "Id": "id21",
+~          "IdempotencyKey": "order-shipment-progress:inventory:SKU-A:line:HB1/H1:shipment-progress:2",
+=1  Tables[StockLedgerEntry].Rows[0].MovementType
++          "MovementType": "ORDER_SHIPMENT_PROGRESS",
++          "OccurredAt": "T-08:00:00",
++          "QuantityDelta": -2.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "line:HB1/H1:shipment-progress:2",
++          "SourceId": "line:HB1/H1",
++          "SourceType": "ORDER_LINE",
++          "TenantId": "tenant"
++        },
++        {
++          "ActorUserId": null,
++          "CorrelationId": "order:order:HB1",
++          "Id": "id22",
++          "IdempotencyKey": "order-shipment-progress:inventory:SKU-B:line:HB1/H2:shipment-progress:1",
++          "InventoryItemId": "inventory:SKU-B",
++          "MovementType": "ORDER_SHIPMENT_PROGRESS",
++          "OccurredAt": "T-08:00:00",
++          "QuantityDelta": -1.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "line:HB1/H2:shipment-progress:1",
++          "SourceId": "line:HB1/H2",
++          "SourceType": "ORDER_LINE",
++          "TenantId": "tenant"
++        },
++        {
++          "ActorUserId": null,
++          "CorrelationId": "order:order:HB1",
++          "Id": "id23",
++          "IdempotencyKey": "order-stock-baseline:inventory:SKU-A:line:HB1/H1",
++          "InventoryItemId": "inventory:SKU-A",
+=4  Tables[StockLedgerEntry].Rows[2].SourceEventId
+~          "SourceEventId": "baseline:line:HB1/H1",
+~          "SourceId": "line:HB1/H1",
+=5  Tables[StockLedgerEntry].Rows[3].CorrelationId
+~          "CorrelationId": "order:order:HB1",
+~          "Id": "id24",
+~          "IdempotencyKey": "order-stock-baseline:inventory:SKU-B:line:HB1/H2",
++          "InventoryItemId": "inventory:SKU-B",
++          "MovementType": "ORDER_STOCK_BASELINE",
++          "OccurredAt": "T-10:00:00",
++          "QuantityDelta": 0.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "baseline:line:HB1/H2",
++          "SourceId": "line:HB1/H2",
++          "SourceType": "ORDER_LINE",
++          "TenantId": "tenant"
++        },
++        {
++          "ActorUserId": null,
++          "CorrelationId": "order:order:HB1",
++          "Id": "id25",
++          "IdempotencyKey": "order-stock-baseline:inventory:SKU-C:line:HB1/H9",
++          "InventoryItemId": "inventory:SKU-C",
++          "MovementType": "ORDER_STOCK_BASELINE",
++          "OccurredAt": "T-20:00:00",
++          "QuantityDelta": 0.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "baseline:line:HB1/H9",
++          "SourceId": "line:HB1/H9",
++          "SourceType": "ORDER_LINE",
++          "TenantId": "tenant"
++        },
++        {
++          "ActorUserId": null,
++          "CorrelationId": "order:order:HB1",
++          "Id": "id26",
++          "IdempotencyKey": "order-stock-received:inventory:SKU-A:line:HB1/H1:1893452400000:committed:0:2",
+=3  Tables[StockLedgerEntry].Rows[5].QuantityDelta
++          "QuantityDelta": -2.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "line:HB1/H1:1893452400000:committed:0:2",
++          "SourceId": "line:HB1/H1",
++          "SourceType": "ORDER_LINE",
++          "TenantId": "tenant"
++        },
++        {
++          "ActorUserId": null,
++          "CorrelationId": "order:order:HB1",
++          "Id": "id27",
++          "IdempotencyKey": "order-stock-received:inventory:SKU-B:line:HB1/H2:1893452400000:committed:0:1",
++          "InventoryItemId": "inventory:SKU-B",
++          "MovementType": "ORDER_RECEIVED",
++          "OccurredAt": "T-10:00:00",
+=2  Tables[StockLedgerEntry].Rows[6].SourceEventId
+~          "SourceEventId": "line:HB1/H2:1893452400000:committed:0:1",
+~          "SourceId": "line:HB1/H2",
+=5  Tables[StockLedgerEntry].Rows[7].CorrelationId
+~          "CorrelationId": "order:order:HB1",
+~          "Id": "id28",
+~          "IdempotencyKey": "order-stock-received:inventory:SKU-C:line:HB1/H9:1893416400000:committed:0:1",
+=1  Tables[StockLedgerEntry].Rows[7].MovementType
++          "MovementType": "ORDER_RECEIVED",
++          "OccurredAt": "T-20:00:00",
++          "QuantityDelta": -1.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "line:HB1/H9:1893416400000:committed:0:1",
++          "SourceId": "line:HB1/H9",
++          "SourceType": "ORDER_LINE",
++          "TenantId": "tenant"
++        },
++        {
++          "ActorUserId": null,
++          "CorrelationId": "order:order:HB2",
++          "Id": "id29",
++          "IdempotencyKey": "order-stock-baseline:inventory:SKU-C:line:HB2/H3",
++          "InventoryItemId": "inventory:SKU-C",
+=1  Tables[StockLedgerEntry].Rows[8].OccurredAt
+~          "OccurredAt": "T-05:30:00",
+=2  Tables[StockLedgerEntry].Rows[8].SourceEventId
+~          "SourceEventId": "baseline:line:HB2/H3",
+~          "SourceId": "line:HB2/H3",
+=5  Tables[StockLedgerEntry].Rows[9].CorrelationId
+~          "CorrelationId": "order:order:HB2",
+~          "Id": "id30",
+~          "IdempotencyKey": "order-stock-received:inventory:SKU-C:line:HB2/H3:1893468600000:committed:0:1",
+=2  Tables[StockLedgerEntry].Rows[9].OccurredAt
+~          "OccurredAt": "T-05:30:00",
+=2  Tables[StockLedgerEntry].Rows[9].SourceEventId
+~          "SourceEventId": "line:HB2/H3:1893468600000:committed:0:1",
+~          "SourceId": "line:HB2/H3",
+=13  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id31",
+=28  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "inventory InventoryItem created x9",
+~        "orders Order created x3",
+~        "orders Order updated x4",
+=1  Tables[IntegrationOutboxEvent (counted)].Rows[5]
+~        "orders ShipmentPackage updated x3",
+=6

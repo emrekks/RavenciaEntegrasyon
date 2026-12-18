@@ -1,0 +1,31 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: return-reject-not-applied.golden.json
+=17  Runs[check].Calls[0]
+~        "returns.Get key=golden-effect:return_approve:verify \"fixture-id1\""
+=8  Tables[ExternalEffectRecord].Rows[0].Action
+~          "Action": "RETURN_APPROVE",
+=6  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
+~          "IdempotencyKey": "golden-effect:return_approve",
+=289  Tables[ReturnClaim].Rows[0].ApprovedAt
+~          "ApprovedAt": "T-00:01:00",
+=10  Tables[ReturnClaim].Rows[0].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-00:01:00",
+=1  Tables[ReturnClaim].Rows[0].RawStatus
+~          "RawStatus": "Accepted",
+=13  Tables[ReturnClaim].Rows[0].Status
+~          "Status": "Approved",
+~          "TabGroup": "APPROVED",
+=1  Tables[ReturnClaim].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:04",
+~          "Version": 2
+=7  Tables[ReturnDecision].Rows[0].Action
+~          "Action": "APPROVE",
+=8  Tables[ReturnDecision].Rows[0].IdempotencyKey
+~          "IdempotencyKey": "golden-effect:return_approve",
+=22  Tables[ReturnLine].Rows[0].RawStatus
+~          "RawStatus": "Accepted",
+=12  Tables[ReturnLine].Rows[1].RawStatus
+~          "RawStatus": "Accepted",
+=46  Tables[IntegrationOutboxEvent (counted)].Rows[3]
+~        "returns ReturnClaim created x1",
++        "returns ReturnClaim updated x1"
+=5

@@ -1,0 +1,315 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-package_reconcile-tracking-read-fails.golden.json
+=6  Runs[read].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[read].Result.Succeeded
+~        "Succeeded": true,
+=20  Runs[read].Calls[17]
+~        "packages.Tracking key=hepsiburada-package-reconcile:HB-E-P \"HB-E-P\"",
++        "orders.Get key=hepsiburada-package-reconcile:HB-F \"HB-F\"",
++        "packages.Tracking key=hepsiburada-package-reconcile:HB-F-P \"HB-F-P\"",
++        "orders.Get key=hepsiburada-package-reconcile:HB-G \"HB-G\"",
++        "orders.Get key=hepsiburada-package-reconcile:HB-H \"HB-H\"",
++        "orders.Get key=hepsiburada-package-reconcile:HB-I \"HB-I\"",
++        "orders.Get key=hepsiburada-package-reconcile:HB-M \"HB-M\"",
++        "packages.Tracking key=hepsiburada-package-reconcile:HB-M-P \"HB-M-P\""
+=6  Runs[again].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[again].Result.Succeeded
+~        "Succeeded": true,
+=12  Runs[again].Calls[9]
+~        "orders.Get key=hepsiburada-package-reconcile:HB-J \"HB-J\""
+-        "orders.Get key=hepsiburada-package-reconcile:HB-B \"HB-B\"",
+-        "orders.Get key=hepsiburada-package-reconcile:HB-C \"HB-C\"",
+-        "orders.Get key=hepsiburada-package-reconcile:HB-D \"HB-D\"",
+-        "packages.Tracking key=hepsiburada-package-reconcile:HB-D-P \"HB-D-P\"",
+-        "orders.Get key=hepsiburada-package-reconcile:HB-E \"HB-E\"",
+-        "packages.Tracking key=hepsiburada-package-reconcile:HB-E-P \"HB-E-P\""
+=20  Tables[OperationalIssue].Rows[0].LastSeenAt
+~          "LastSeenAt": "T+00:02:22",
+=10  Tables[OperationalIssue].Rows[0]
++        },
+@ 77-101 "CANCELLED_ORDER_LIST_UNSUPPORTED"→"HEPSIBURADA_PACKAGE_RECONCILIATION_ORDER_MISMATCH"  Tables[OperationalIssue].Rows[1]
+=8
+~          "DedupeKey": "hepsiburada-package-reconcile-order-mismatch:connection:HB-I",
+~          "FirstSeenAt": "T+00:01:08",
+~          "Id": "id2",
+=2
+~          "LastSeenAt": "T+00:01:08",
+=1
+~          "OccurrenceCount": 1,
+=6
+~          "Summary": "Hepsiburada sipariş detayı yerel sipariş numarasıyla eşleşmedi; durum güncellenmedi.",
+=2
+@ 102-126 "order-mismatch:connection:HB-I"→"owner:connection:HB-F-P"  Tables[OperationalIssue].Rows[2]
+=9
+~          "FirstSeenAt": "T+00:00:59",
+~          "Id": "id3",
+=2
+~          "LastSeenAt": "T+00:00:59",
+=8
+~          "Summary": "Hepsiburada paket takip yanıtı yerel sipariş numarasıyla eşleşmedi; durum güncellenmedi.",
+=2
+@ 127-151 "HEPSIBURADA_PACKAGE_RECONCILIATION_ORDER_MISMATCH"→"HEPSIBURADA_PACKAGE_RECONCILIATION_ORDER_NOT_FOUND"  Tables[OperationalIssue].Rows[3]
+=8
+~          "DedupeKey": "hepsiburada-package-reconcile:connection:HB-H",
+~          "FirstSeenAt": "T+00:01:06",
+~          "Id": "id4",
+=2
+~          "LastSeenAt": "T+00:01:06",
+=8
+~          "Summary": "Paket durumu yenilenirken Hepsiburada sipariş detayı bulunamadı; sonraki taramada yeniden denenecek.",
+=2
+@ 152-176 "HEPSIBURADA_PACKAGE_RECONCILIATION_ORDER_NOT_FOUND"→"HEPSIBURADA_PACKAGE_RECONCILIATION_PACKAGE_NOT_FOUND"  Tables[OperationalIssue].Rows[4]
+=8
+~          "DedupeKey": "hepsiburada-package-reconcile:connection:HB-M-P",
+~          "FirstSeenAt": "T+00:01:12",
+~          "Id": "id5",
+=2
+~          "LastSeenAt": "T+00:01:12",
+=8
+~          "Summary": "Hepsiburada paket takip detayı bulunamadı; mevcut panel kaydı korundu.",
+=2
+@ 177-201 "HEPSIBURADA_PACKAGE_RECONCILIATION_PACKAGE_NOT_FOUND"→"HEPSIBURADA_PACKAGE_RECONCILIATION_STATUS_UNSUPPORTED"  Tables[OperationalIssue].Rows[5]
+=8
+~          "DedupeKey": "hepsiburada-package-reconcile-status:connection:HB-E-P",
+~          "FirstSeenAt": "T+00:00:54",
+~          "Id": "id6",
+=2
+~          "LastSeenAt": "T+00:00:54",
+=8
+~          "Summary": "Hepsiburada paket yanıtındaki durum tanınmadı; mevcut panel durumu korundu.",
+=2
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "HEPSIBURADA_PACKAGE_RECONCILIATION_STATUS_UNSUPPORTED",
++          "ConnectionId": null,
++          "DedupeKey": "hepsiburada-package-reconcile-status:connection:HB-G-P",
++          "FirstSeenAt": "T+00:01:03",
++          "Id": "id7",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:01:03",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "Hepsiburada paket yanıtındaki durum tanınmadı; mevcut panel durumu korundu.",
++          "TenantId": "tenant"
+=12  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id8",
+=27  Tables[Order].Rows[1].CustomerSearchStamp
+~          "CustomerSearchStamp": "id9",
+=27  Tables[Order].Rows[2].CustomerSearchStamp
+~          "CustomerSearchStamp": "id10",
+=10  Tables[Order].Rows[2].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-01:00:00",
+=7  Tables[Order].Rows[2].UpdatedAt
+~          "UpdatedAt": "T+00:02:39",
+~          "Version": 2
+=7  Tables[Order].Rows[3].CustomerSearchStamp
+~          "CustomerSearchStamp": "id11",
+=27  Tables[Order].Rows[4].CustomerSearchStamp
+~          "CustomerSearchStamp": "id12",
+=27  Tables[Order].Rows[5].CustomerSearchStamp
+~          "CustomerSearchStamp": "id13",
+=27  Tables[Order].Rows[6].CustomerSearchStamp
+~          "CustomerSearchStamp": "id14",
+=27  Tables[Order].Rows[7].CustomerSearchStamp
+~          "CustomerSearchStamp": "id15",
+=27  Tables[Order].Rows[8].CustomerSearchStamp
+~          "CustomerSearchStamp": "id16",
+=27  Tables[Order].Rows[9].CustomerSearchStamp
+~          "CustomerSearchStamp": "id17",
+=27  Tables[Order].Rows[10].CustomerSearchStamp
+~          "CustomerSearchStamp": "id18",
+=27  Tables[Order].Rows[11].CustomerSearchStamp
+~          "CustomerSearchStamp": "id19",
+=27  Tables[Order].Rows[12].CustomerSearchStamp
+~          "CustomerSearchStamp": "id20",
+=34  Tables[OrderLine].Rows[0].Id
+~          "Id": "id21",
+=24  Tables[OrderLine].Rows[1].Id
+~          "Id": "id22",
+=24  Tables[OrderLine].Rows[2].Id
+~          "Id": "id23",
+=24  Tables[OrderLine].Rows[3].Id
+~          "Id": "id24",
+=24  Tables[OrderLine].Rows[4].Id
+~          "Id": "id25",
+=24  Tables[OrderLine].Rows[5].Id
+~          "Id": "id26",
+=24  Tables[OrderLine].Rows[6].Id
+~          "Id": "id27",
+=24  Tables[OrderLine].Rows[7].Id
+~          "Id": "id28",
+=24  Tables[OrderLine].Rows[8].Id
+~          "Id": "id29",
+=24  Tables[OrderLine].Rows[9].Id
+~          "Id": "id30",
+=3  Tables[OrderLine].Rows[9].RawStatus
+~          "RawStatus": "Created",
+=3  Tables[OrderLine].Rows[9].SourceSnapshotJson
+~          "SourceSnapshotJson": "<raw 2 chars sha256:44136fa355b3>",
+=6  Tables[OrderLine].Rows[9].Version
+~          "Version": 2
+=9  Tables[OrderLine].Rows[10].Id
+~          "Id": "id31",
+=24  Tables[OrderLine].Rows[11].Id
+~          "Id": "id32",
+=24  Tables[OrderLine].Rows[12].Id
+~          "Id": "id33",
+=23  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id34",
+=10  Tables[OrderStatusHistory].Rows[1].Id
+~          "Id": "id35",
+=10  Tables[OrderStatusHistory].Rows[2].Id
+~          "Id": "id36",
+=157  Tables[ShipmentPackage].Rows[4].CargoBarcode
++          "CargoBarcode": "BC-HB-J-P",
++          "CargoProviderExternalId": "HepsiJet",
++          "CargoTrackingNumber": "TRK-HB-J-P",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "CreatedBy": null,
++          "DiscountAmount": 0.0000,
++          "ExternalPackageId": "HB-J-P",
++          "GrossAmount": 100.0000,
++          "Id": "package-HB-J-P",
++          "ManualInvoiceStatus": null,
++          "MarketplaceInvoiceNumber": null,
++          "MarketplaceInvoiceObservedAt": null,
++          "MarketplaceInvoiceRawStatus": null,
++          "MarketplaceInvoiceSourceUpdatedAt": null,
++          "MarketplaceInvoiceStatus": "Unknown",
++          "MarketplaceInvoiceUrl": null,
++          "NetAmount": 100.0000,
++          "OrderId": "order-HB-J",
++          "OriginExternalPackageId": null,
++          "RawStatus": "Delivered",
++          "RemoteVersion": null,
++          "Status": "Delivered",
++          "StatusOccurredAt": "T-2.00:00:00",
++          "TenantId": "tenant",
++          "UnreadableLineCount": 0,
++          "UpdatedAt": "T+00:02:39",
++          "Version": 2
++        },
++        {
+=157  Tables[ShipmentPackage].Rows[10].ExternalPackageId
+-          "ExternalPackageId": "HB-J-P",
+-          "GrossAmount": 100.0000,
+-          "Id": "package-HB-J-P",
+-          "ManualInvoiceStatus": null,
+-          "MarketplaceInvoiceNumber": null,
+-          "MarketplaceInvoiceObservedAt": null,
+-          "MarketplaceInvoiceRawStatus": null,
+-          "MarketplaceInvoiceSourceUpdatedAt": null,
+-          "MarketplaceInvoiceStatus": "Unknown",
+-          "MarketplaceInvoiceUrl": null,
+-          "NetAmount": 100.0000,
+-          "OrderId": "order-HB-J",
+-          "OriginExternalPackageId": null,
+-          "RawStatus": "Delivered",
+-          "RemoteVersion": null,
+-          "Status": "Delivered",
+-          "StatusOccurredAt": "T-2.00:00:00",
+-          "TenantId": "tenant",
+-          "UnreadableLineCount": 0,
+-          "UpdatedAt": "T+00:00:00",
+-          "Version": 1
+-        },
+-        {
+-          "CargoBarcode": null,
+-          "CargoProviderExternalId": null,
+-          "CargoTrackingNumber": null,
+-          "ConnectionId": "connection",
+-          "CreatedAt": "T+00:00:00",
+-          "CreatedBy": null,
+-          "DiscountAmount": 0.0000,
+=91  Tables[SyncCursor].Rows[0].CursorStagnantSince
++          "CursorStagnantSince": "T+00:00:00",
++          "Id": "id37",
++          "LastAttemptAt": "T+00:02:18",
++          "LastChangedCount": 1,
++          "LastCursorAdvancedAt": "T+00:00:00",
++          "LastDurationMs": "<duration>",
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 1,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": "T+00:02:41",
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 1,
++          "LastRequestCount": 11,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": "T+00:02:42",
++          "LastUpdatedCount": 1,
++          "OpaqueCursor": null,
++          "ResourceType": "ORDER_LIFECYCLE",
++          "TenantId": "tenant",
++          "Version": 7
++        },
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 0,
++          "CoveredThrough": null,
+=1  Tables[SyncCursor].Rows[1].Id
+~          "Id": "id38",
+=2  Tables[SyncCursor].Rows[1].LastCursorAdvancedAt
+~          "LastCursorAdvancedAt": "T+00:00:00",
+=14  Tables[SyncCursor].Rows[1].OpaqueCursor
+~          "OpaqueCursor": "after-package:package-HB-J-P",
+=2  Tables[SyncCursor].Rows[1].Version
+~          "Version": 3
+=6  Tables[SyncCursor].Rows[2].Id
+~          "Id": "id39",
+=27  Tables[SyncCursor].Rows[3].Id
+~          "Id": "id40",
+=21  Tables[SyncCursor].Rows[3]
+-        },
+-        {
+-          "ConnectionId": "connection",
+-          "ConsecutiveFailureCount": 2,
+-          "CoveredThrough": null,
+-          "CursorStagnantSince": null,
+-          "Id": "id34",
+-          "LastAttemptAt": "T+00:01:56",
+-          "LastChangedCount": 6,
+-          "LastCursorAdvancedAt": null,
+-          "LastDurationMs": "<duration>",
+-          "LastError": "HB_UNAVAILABLE",
+-          "LastErrorAt": "T+00:02:47",
+-          "LastFailedCount": 2,
+-          "LastInsertedCount": 0,
+-          "LastModifiedWatermark": null,
+-          "LastRateLimitCount": 0,
+-          "LastReceivedCount": 6,
+-          "LastRequestCount": 17,
+-          "LastRetryCount": 3,
+-          "LastSkippedCount": 0,
+-          "LastSliceAt": null,
+-          "LastSuccessAt": null,
+-          "LastUpdatedCount": 4,
+-          "OpaqueCursor": null,
+-          "ResourceType": "ORDER_LIFECYCLE",
+-          "TenantId": "tenant",
+-          "Version": 5
+=8  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+~        "orders Order updated x5",
+=1  Tables[IntegrationOutboxEvent (counted)].Rows[4]
+~        "orders ShipmentPackage updated x5"
+=5

@@ -38,6 +38,8 @@ public sealed class GoldenUpdatePolicyTests
     [InlineData("Fixtures/" + Golden, true)]
     [InlineData("trendyol-stock-only-change.golden.json", true)]
     [InlineData("PriceStockJobs/", true)]
+    [InlineData("PriceStockJobs/trendyol-stock-only-change.golden.delta", true)]
+    [InlineData("trendyol-stock-only-change.golden.delta", true)]
     [InlineData("PriceStockJobs\\trendyol-stock-only-change.golden.json", true)]
     [InlineData("N11/x.golden.json, " + Golden + " ;ReadJobs/", true)]
     [InlineData("ReadJobs/", false)]

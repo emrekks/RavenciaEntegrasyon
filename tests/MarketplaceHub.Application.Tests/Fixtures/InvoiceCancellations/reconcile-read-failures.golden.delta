@@ -1,0 +1,645 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Runs": [
++    {
++      "Step": "1. fails-TransientNetwork",
++      "JobType": "INVOICE_RECONCILE",
++      "Result": {
++        "Kind": "Retry",
++        "ErrorCode": "GOLDEN_TransientNetwork",
++        "ErrorSummary": "golden: GOLDEN_TransientNetwork",
++        "RetryAfter": null,
++        "RemoteRequestId": "remote-read",
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": false,
++        "Continues": false
++      },
++      "Thrown": null,
++      "Events": [
++        "provider.QueryStatus key=reconcile:invoice-w1 correlation=icr-fails-TransientNetwork op=Manual deadline=T+00:02:01 stageProbe=False {\"ExternalReference\":\"remote-w1\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
++        "save no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice(LastErrorCode,UpdatedAt,Version) x1"
++      ],
++      "ClockReads": 3
++    },
+@ 3-23 "1. fails-TransientNetwork"→"2. fails-RateLimit"  Runs[2. fails-RateLimit]
+=5
+~        "ErrorCode": "GOLDEN_RateLimit",
+~        "ErrorSummary": "golden: GOLDEN_RateLimit",
+~        "RetryAfter": "00:01:30",
+=1
+~        "RefundAttempt": true,
+~        "BackOffConnection": true,
+=5
+~        "provider.QueryStatus key=reconcile:invoice-w2 correlation=icr-fails-RateLimit op=Manual deadline=T+00:02:04 stageProbe=False {\"ExternalReference\":\"remote-w2\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+=4
+@ 3-23 "1. fails-TransientNetwork"→"3. fails-Remote5xx"  Runs[3. fails-Remote5xx]
+=5
+~        "ErrorCode": "GOLDEN_Remote5xx",
+~        "ErrorSummary": "golden: GOLDEN_Remote5xx",
+=9
+~        "provider.QueryStatus key=reconcile:invoice-w3 correlation=icr-fails-Remote5xx op=Manual deadline=T+00:02:07 stageProbe=False {\"ExternalReference\":\"remote-w3\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+=4
+@ 24-44 "2. fails-RateLimit"→"4. fails-Authentication"  Runs[4. fails-Authentication]
+=4
+~        "Kind": "Blocked",
+~        "ErrorCode": "GOLDEN_Authentication",
+~        "ErrorSummary": "golden: GOLDEN_Authentication",
+=2
+~        "RefundAttempt": false,
+=6
+~        "provider.QueryStatus key=reconcile:invoice-w4 correlation=icr-fails-Authentication op=Manual deadline=T+00:02:10 stageProbe=False {\"ExternalReference\":\"remote-w4\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+=4
+@ 45-65 "3. fails-Remote5xx"→"5. fails-Validation"  Runs[5. fails-Validation]
+=4
+~        "Kind": "Blocked",
+~        "ErrorCode": "GOLDEN_Validation",
+~        "ErrorSummary": "golden: GOLDEN_Validation",
+=9
+~        "provider.QueryStatus key=reconcile:invoice-w5 correlation=icr-fails-Validation op=Manual deadline=T+00:02:13 stageProbe=False {\"ExternalReference\":\"remote-w5\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+=4
+@ 87-107 "5. fails-Validation"→"6. fails-BusinessConflict"  Runs[6. fails-BusinessConflict]
+=5
+~        "ErrorCode": "GOLDEN_BusinessConflict",
+~        "ErrorSummary": "golden: GOLDEN_BusinessConflict",
+=9
+~        "provider.QueryStatus key=reconcile:invoice-w6 correlation=icr-fails-BusinessConflict op=Manual deadline=T+00:02:16 stageProbe=False {\"ExternalReference\":\"remote-w6\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+=4
+@ 108-128 "6. fails-BusinessConflict"→"7. fails-NotFound"  Runs[7. fails-NotFound]
+=5
+~        "ErrorCode": "GOLDEN_NotFound",
+~        "ErrorSummary": "golden: GOLDEN_NotFound",
+=9
+~        "provider.QueryStatus key=reconcile:invoice-w7 correlation=icr-fails-NotFound op=Manual deadline=T+00:02:19 stageProbe=False {\"ExternalReference\":\"remote-w7\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+=4
+@ 129-149 "7. fails-NotFound"→"8. fails-NotSupported"  Runs[8. fails-NotSupported]
+=5
+~        "ErrorCode": "GOLDEN_NotSupported",
+~        "ErrorSummary": "golden: GOLDEN_NotSupported",
+=9
+~        "provider.QueryStatus key=reconcile:invoice-w8 correlation=icr-fails-NotSupported op=Manual deadline=T+00:02:22 stageProbe=False {\"ExternalReference\":\"remote-w8\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+=4
+@ 150-170 "8. fails-NotSupported"→"9. fails-ContractViolation"  Runs[9. fails-ContractViolation]
+=4
+~        "Kind": "ManualReview",
+~        "ErrorCode": "GOLDEN_ContractViolation",
+~        "ErrorSummary": "golden: GOLDEN_ContractViolation",
+=9
+~        "provider.QueryStatus key=reconcile:invoice-w9 correlation=icr-fails-ContractViolation op=Manual deadline=T+00:02:25 stageProbe=False {\"ExternalReference\":\"remote-w9\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+=4
+@ 171-191 "9. fails-ContractViolation"→"10. fails-InternalBug"  Runs[10. fails-InternalBug]
+=5
+~        "ErrorCode": "GOLDEN_InternalBug",
+~        "ErrorSummary": "golden: GOLDEN_InternalBug",
+=9
+~        "provider.QueryStatus key=reconcile:invoice-w10 correlation=icr-fails-InternalBug op=Manual deadline=T+00:02:28 stageProbe=False {\"ExternalReference\":\"remote-w10\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+=4
+@ 45-65 "3. fails-Remote5xx"→"11. a-refused-invoice-keeps-its-reason"  Runs[11. a-refused-invoice-keeps-its-reason]
+=5
+~        "ErrorCode": "GOLDEN_STATUS_UNREADABLE",
+~        "ErrorSummary": "golden: GOLDEN_STATUS_UNREADABLE",
+=9
+~        "provider.QueryStatus key=reconcile:invoice-x1 correlation=icr-a-refused-invoice-keeps-its-reason op=Manual deadline=T+00:02:31 stageProbe=False {\"ExternalReference\":\"remote-x1\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+~        "save no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice(UpdatedAt,Version) x1"
+=3
+@ 213-233 "11. a-refused-invoice"→"12. an-unread-answer"  Runs[12. an-unread-answer-keeps-its-reason]
+=16
+~        "provider.QueryStatus key=reconcile:invoice-x2 correlation=icr-an-unread-answer-keeps-its-reason op=Manual deadline=T+00:02:34 stageProbe=False {\"ExternalReference\":\"remote-x2\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+=4
+@ 234-254 "12. an-unread-answer-keeps-its-reason"→"13. another-uncertainty-does-not"  Runs[13. another-uncertainty-does-not]
+=16
+~        "provider.QueryStatus key=reconcile:invoice-x3 correlation=icr-another-uncertainty-does-not op=Manual deadline=T+00:02:37 stageProbe=False {\"ExternalReference\":\"remote-x3\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+~        "save no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice(LastErrorCode,UpdatedAt,Version) x1"
+=3
++    {
++      "Step": "14. the-read-breaks",
++      "JobType": "INVOICE_RECONCILE",
++      "Result": null,
++      "Thrown": "HttpRequestException",
++      "Events": [
++        "provider.QueryStatus key=reconcile:invoice-x4 correlation=icr-the-read-breaks op=Manual deadline=T+00:02:40 stageProbe=False {\"ExternalReference\":\"remote-x4\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}"
++      ],
++      "ClockReads": 1
++    }
++  ],
++  "Tables": [
++    {
++      "Table": "FileAsset",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "Classification": "INVOICE_DOCUMENT",
++          "CreatedAt": "T+00:00:00",
++          "Id": "asset-w1",
++          "MimeType": "application/pdf",
++          "OriginalNameSafe": null,
++          "RelativePath": "golden/w1.pdf",
++          "Sha256": "<sha256>",
++          "SizeBytes": 10,
++          "Status": "ACTIVE",
++          "TenantId": "tenant"
++        },
+@ 291-303 "w1"→"w10"  Tables[FileAsset].Rows[1]
+=13
+@ 304-316 "w10"→"w2"  Tables[FileAsset].Rows[2]
+=13
+@ 317-329 "w2"→"w3"  Tables[FileAsset].Rows[3]
+=13
+@ 330-342 "w3"→"w4"  Tables[FileAsset].Rows[4]
+=13
+@ 343-355 "w4"→"w5"  Tables[FileAsset].Rows[5]
+=13
+@ 356-368 "w5"→"w6"  Tables[FileAsset].Rows[6]
+=13
+@ 369-381 "w6"→"w7"  Tables[FileAsset].Rows[7]
+=13
+@ 382-394 "w7"→"w8"  Tables[FileAsset].Rows[8]
+=13
+@ 395-407 "w8"→"w9"  Tables[FileAsset].Rows[9]
+=13
+@ 408-420 "w9"→"x1"  Tables[FileAsset].Rows[10]
+=13
+@ 421-433 "x1"→"x2"  Tables[FileAsset].Rows[11]
+=13
+@ 434-446 "x2"→"x3"  Tables[FileAsset].Rows[12]
+=13
+@ 447-459 "x3"→"x4"  Tables[FileAsset].Rows[13]
+=12
+~        }
++      ]
++    },
++    {
++      "Table": "Invoice",
++      "Rows": [
++        {
++          "CreatedAt": "T-03:00:00",
++          "Currency": "TRY",
++          "DeliveryRetryAttempts": 0,
++          "DeliveryRetryNextAt": null,
++          "DiscountTotal": 0.0000,
++          "DueAt": null,
++          "EttnUuid": null,
++          "ExternalReference": "remote-w1",
++          "Id": "invoice-w1",
++          "IdempotencyKey": "golden:w1",
++          "IncludeInternetSalesInfo": false,
++          "InvoiceNumber": "DAP2030000000001",
++          "InvoicePolicyId": "policy",
++          "InvoiceType": "EARSIVFATURA",
++          "IssuedAt": "T-02:00:00",
++          "LastErrorCode": "GOLDEN_TransientNetwork",
++          "LegalEntityProfileId": "profile",
++          "NoInvoiceDueAcknowledgedAt": null,
++          "Note": "golden",
++          "OrderFiscalGuarded": true,
++          "OrderId": "order-w1",
++          "OriginalInvoiceId": null,
++          "PackageId": null,
++          "PayableTotal": 120.0000,
++          "ProviderConnectionId": "provider-connection",
++          "SequencePurpose": "SALE",
++          "Status": "Submitted",
++          "TaxExclusiveTotal": 100.0000,
++          "TaxTotal": 20.0000,
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:02",
++          "Version": 2
++        },
+@ 478-511 "w1"→"w10"  Tables[Invoice].Rows[1]
+=12
+~          "InvoiceNumber": "DAP2030000000010",
+=3
+~          "LastErrorCode": "GOLDEN_InternalBug",
+=14
+~          "UpdatedAt": "T+00:00:29",
+=2
+@ 512-545 "w10"→"w2"  Tables[Invoice].Rows[2]
+=12
+~          "InvoiceNumber": "DAP2030000000002",
+=3
+~          "LastErrorCode": "GOLDEN_RateLimit",
+=14
+~          "UpdatedAt": "T+00:00:05",
+=2
+@ 546-579 "w2"→"w3"  Tables[Invoice].Rows[3]
+=12
+~          "InvoiceNumber": "DAP2030000000003",
+=3
+~          "LastErrorCode": "GOLDEN_Remote5xx",
+=14
+~          "UpdatedAt": "T+00:00:08",
+=2
+@ 580-613 "w3"→"w4"  Tables[Invoice].Rows[4]
+=12
+~          "InvoiceNumber": "DAP2030000000004",
+=3
+~          "LastErrorCode": "GOLDEN_Authentication",
+=14
+~          "UpdatedAt": "T+00:00:11",
+=2
+@ 614-647 "w4"→"w5"  Tables[Invoice].Rows[5]
+=12
+~          "InvoiceNumber": "DAP2030000000005",
+=3
+~          "LastErrorCode": "GOLDEN_Validation",
+=14
+~          "UpdatedAt": "T+00:00:14",
+=2
+@ 648-681 "w5"→"w6"  Tables[Invoice].Rows[6]
+=12
+~          "InvoiceNumber": "DAP2030000000006",
+=3
+~          "LastErrorCode": "GOLDEN_BusinessConflict",
+=14
+~          "UpdatedAt": "T+00:00:17",
+=2
+@ 682-715 "w6"→"w7"  Tables[Invoice].Rows[7]
+=12
+~          "InvoiceNumber": "DAP2030000000007",
+=3
+~          "LastErrorCode": "GOLDEN_NotFound",
+=14
+~          "UpdatedAt": "T+00:00:20",
+=2
+@ 716-749 "w7"→"w8"  Tables[Invoice].Rows[8]
+=12
+~          "InvoiceNumber": "DAP2030000000008",
+=3
+~          "LastErrorCode": "GOLDEN_NotSupported",
+=14
+~          "UpdatedAt": "T+00:00:23",
+=2
+@ 750-783 "w8"→"w9"  Tables[Invoice].Rows[9]
+=12
+~          "InvoiceNumber": "DAP2030000000009",
+=3
+~          "LastErrorCode": "GOLDEN_ContractViolation",
+=14
+~          "UpdatedAt": "T+00:00:26",
+=2
+@ 784-817 "w9"→"x1"  Tables[Invoice].Rows[10]
+=12
+~          "InvoiceNumber": "DAP2030000000011",
+=3
+~          "LastErrorCode": "REMOTE_STATUS_300",
+=10
+~          "Status": "Rejected",
+=3
+~          "UpdatedAt": "T+00:00:32",
+=2
+@ 818-851 "x1"→"x2"  Tables[Invoice].Rows[11]
+=12
+~          "InvoiceNumber": "DAP2030000000012",
+=3
+~          "LastErrorCode": "EFATURAM_SUBMIT_ANSWER_UNREADABLE",
+=10
+~          "Status": "UnknownResult",
+=3
+~          "UpdatedAt": "T+00:00:35",
+=2
+@ 852-885 "x2"→"x3"  Tables[Invoice].Rows[12]
+=12
+~          "InvoiceNumber": "DAP2030000000013",
+=3
+~          "LastErrorCode": "GOLDEN_STATUS_UNREADABLE",
+=14
+~          "UpdatedAt": "T+00:00:38",
+=2
+@ 784-817 "w9"→"x4"  Tables[Invoice].Rows[13]
+=12
+~          "InvoiceNumber": "DAP2030000000014",
+=3
+~          "LastErrorCode": null,
+=14
+~          "UpdatedAt": "T-02:00:00",
+~          "Version": 1
+~        }
++      ]
++    },
++    {
++      "Table": "InvoiceDocument",
++      "Rows": [
++        {
++          "CreatedAt": "T+00:00:00",
++          "DocumentType": "PDF",
++          "ExternalDocumentId": null,
++          "FileAssetId": "asset-w1",
++          "Id": "pdf-w1",
++          "InvoiceId": "invoice-w1",
++          "PermanentUrl": "https://efaturam.example.test/documents/w1/invoice",
++          "Sha256": "<sha256>",
++          "TenantId": "tenant"
++        },
+@ 959-969 "w1"→"w10"  Tables[InvoiceDocument].Rows[1]
+=11
+@ 970-980 "w10"→"w2"  Tables[InvoiceDocument].Rows[2]
+=11
+@ 981-991 "w2"→"w3"  Tables[InvoiceDocument].Rows[3]
+=11
+@ 992-1002 "w3"→"w4"  Tables[InvoiceDocument].Rows[4]
+=11
+@ 1003-1013 "w4"→"w5"  Tables[InvoiceDocument].Rows[5]
+=11
+@ 1014-1024 "w5"→"w6"  Tables[InvoiceDocument].Rows[6]
+=11
+@ 1025-1035 "w6"→"w7"  Tables[InvoiceDocument].Rows[7]
+=11
+@ 1036-1046 "w7"→"w8"  Tables[InvoiceDocument].Rows[8]
+=11
+@ 1047-1057 "w8"→"w9"  Tables[InvoiceDocument].Rows[9]
+=11
+@ 1058-1068 "w9"→"x1"  Tables[InvoiceDocument].Rows[10]
+=11
+@ 1069-1079 "x1"→"x2"  Tables[InvoiceDocument].Rows[11]
+=11
+@ 1080-1090 "x2"→"x3"  Tables[InvoiceDocument].Rows[12]
+=11
+@ 1091-1101 "x3"→"x4"  Tables[InvoiceDocument].Rows[13]
+=10
+~        }
++      ]
++    },
++    {
++      "Table": "InvoicePolicy",
++      "Rows": [
++        {
++          "AdjustmentRule": "REJECT_OVER_ONE_KURUS",
++          "AutoSubmit": false,
++          "CreatedAt": "T+00:00:00",
++          "DueRule": "IMMEDIATE",
++          "Id": "policy",
++          "PackageScope": "SHIPMENT_PACKAGE",
++          "ProviderConnectionId": "provider-connection",
++          "RoundingRule": "LINE_HALF_AWAY_FROM_ZERO",
++          "TenantId": "tenant",
++          "TriggerState": "MANUAL_CONFIRMED",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "LegalEntityProfile",
++      "Rows": [
++        {
++          "AddressSnapshotJson": {},
++          "ContactSnapshotJson": {},
++          "CreatedAt": "T+00:00:00",
++          "Id": "profile",
++          "MaskedTaxId": "E-Faturam",
++          "ProtectedTaxId": "protected",
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Title": "profile",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "Order",
++      "Rows": [
++        {
++          "BuyerType": "Individual",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "Currency": "TRY",
++          "CustomerSearchName": "Golden",
++          "CustomerSearchStamp": "id1",
++          "CustomerSnapshotJson": {
++            "customerFirstName": "Golden"
++          },
++          "DerivedStatus": "DELIVERED",
++          "DiscountAmount": 0.0000,
++          "ExternalOrderId": "w1",
++          "GrossAmount": 100.0000,
++          "Id": "order-w1",
++          "InvoiceAddressSnapshotJson": {},
++          "LabelPrintedAt": null,
++          "LastRemoteModifiedAt": "T-3.00:00:00",
++          "NetAmount": 100.0000,
++          "OrderNumber": "w1",
++          "OrderedAt": "T-3.00:00:00",
++          "ShipmentAddressSnapshotJson": {},
++          "ShipmentDueAt": null,
++          "StoreFrontCode": null,
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        },
+@ 1155-1182 "id1"→"id2"  Tables[Order].Rows[1]
+=12
+~          "ExternalOrderId": "w10",
+=1
+~          "Id": "order-w10",
+=4
+~          "OrderNumber": "w10",
+=8
+@ 1183-1210 "id2"→"id3"  Tables[Order].Rows[2]
+=12
+~          "ExternalOrderId": "w2",
+=1
+~          "Id": "order-w2",
+=4
+~          "OrderNumber": "w2",
+=8
+@ 1211-1238 "id3"→"id4"  Tables[Order].Rows[3]
+=12
+~          "ExternalOrderId": "w3",
+=1
+~          "Id": "order-w3",
+=4
+~          "OrderNumber": "w3",
+=8
+@ 1239-1266 "id4"→"id5"  Tables[Order].Rows[4]
+=12
+~          "ExternalOrderId": "w4",
+=1
+~          "Id": "order-w4",
+=4
+~          "OrderNumber": "w4",
+=8
+@ 1267-1294 "id5"→"id6"  Tables[Order].Rows[5]
+=12
+~          "ExternalOrderId": "w5",
+=1
+~          "Id": "order-w5",
+=4
+~          "OrderNumber": "w5",
+=8
+@ 1295-1322 "id6"→"id7"  Tables[Order].Rows[6]
+=12
+~          "ExternalOrderId": "w6",
+=1
+~          "Id": "order-w6",
+=4
+~          "OrderNumber": "w6",
+=8
+@ 1323-1350 "id7"→"id8"  Tables[Order].Rows[7]
+=12
+~          "ExternalOrderId": "w7",
+=1
+~          "Id": "order-w7",
+=4
+~          "OrderNumber": "w7",
+=8
+@ 1351-1378 "id8"→"id9"  Tables[Order].Rows[8]
+=12
+~          "ExternalOrderId": "w8",
+=1
+~          "Id": "order-w8",
+=4
+~          "OrderNumber": "w8",
+=8
+@ 1379-1406 "id9"→"id10"  Tables[Order].Rows[9]
+=12
+~          "ExternalOrderId": "w9",
+=1
+~          "Id": "order-w9",
+=4
+~          "OrderNumber": "w9",
+=8
+@ 1407-1434 "id10"→"id11"  Tables[Order].Rows[10]
+=12
+~          "ExternalOrderId": "x1",
+=1
+~          "Id": "order-x1",
+=4
+~          "OrderNumber": "x1",
+=8
+@ 1435-1462 "id11"→"id12"  Tables[Order].Rows[11]
+=12
+~          "ExternalOrderId": "x2",
+=1
+~          "Id": "order-x2",
+=4
+~          "OrderNumber": "x2",
+=8
+@ 1463-1490 "id12"→"id13"  Tables[Order].Rows[12]
+=12
+~          "ExternalOrderId": "x3",
+=1
+~          "Id": "order-x3",
+=4
+~          "OrderNumber": "x3",
+=8
+@ 1491-1518 "id13"→"id14"  Tables[Order].Rows[13]
+=12
+~          "ExternalOrderId": "x4",
+=1
+~          "Id": "order-x4",
+=4
+~          "OrderNumber": "x4",
+=7
+~        }
++      ]
++    },
++    {
++      "Table": "PlatformConnection",
++      "Rows": [
++        {
++          "ApiVersion": "1.0.0",
++          "DisabledAt": null,
++          "DisplayName": "E-Faturam",
++          "Environment": "PRODUCTION",
++          "ExternalStoreId": "efaturam-golden",
++          "Id": "provider-connection",
++          "LastErrorClass": null,
++          "LastErrorCode": null,
++          "LastSuccessAt": null,
++          "LastTestedAt": null,
++          "PlatformCode": "TRENDYOL_EFATURAM",
++          "PublicId": "provider-public",
++          "SettingsJson": {},
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        },
+@ 1552-1569 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+=3
+~          "DisplayName": "TRENDYOL",
+=1
+~          "ExternalStoreId": "store-golden",
+~          "Id": "connection",
+=4
+~          "PlatformCode": "TRENDYOL",
+~          "PublicId": "connection-public",
+=4
+~        }
++      ]
++    },
++    {
++      "Table": "ShipmentPackage",
++      "Rows": [
++        {
++          "CargoBarcode": null,
++          "CargoProviderExternalId": null,
++          "CargoTrackingNumber": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "CreatedBy": null,
++          "DiscountAmount": 0.0000,
++          "ExternalPackageId": "PKG-w1",
++          "GrossAmount": 100.0000,
++          "Id": "package-w1",
++          "ManualInvoiceStatus": null,
++          "MarketplaceInvoiceNumber": null,
++          "MarketplaceInvoiceObservedAt": null,
++          "MarketplaceInvoiceRawStatus": null,
++          "MarketplaceInvoiceSourceUpdatedAt": null,
++          "MarketplaceInvoiceStatus": "Unknown",
++          "MarketplaceInvoiceUrl": null,
++          "NetAmount": 100.0000,
++          "OrderId": "order-w1",
++          "OriginExternalPackageId": null,
++          "RawStatus": "Delivered",
++          "RemoteVersion": null,
++          "Status": "Delivered",
++          "StatusOccurredAt": "T-1.00:00:00",
++          "TenantId": "tenant",
++          "UnreadableLineCount": 0,
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        },
+@ 1593-1622 "w1"→"w10"  Tables[ShipmentPackage].Rows[1]
+=30
+@ 1623-1652 "w10"→"w2"  Tables[ShipmentPackage].Rows[2]
+=30
+@ 1653-1682 "w2"→"w3"  Tables[ShipmentPackage].Rows[3]
+=30
+@ 1683-1712 "w3"→"w4"  Tables[ShipmentPackage].Rows[4]
+=30
+@ 1713-1742 "w4"→"w5"  Tables[ShipmentPackage].Rows[5]
+=30
+@ 1743-1772 "w5"→"w6"  Tables[ShipmentPackage].Rows[6]
+=30
+@ 1773-1802 "w6"→"w7"  Tables[ShipmentPackage].Rows[7]
+=30
+@ 1803-1832 "w7"→"w8"  Tables[ShipmentPackage].Rows[8]
+=30
+@ 1833-1862 "w8"→"w9"  Tables[ShipmentPackage].Rows[9]
+=30
+@ 1863-1892 "w9"→"x1"  Tables[ShipmentPackage].Rows[10]
+=30
+@ 1893-1922 "x1"→"x2"  Tables[ShipmentPackage].Rows[11]
+=30
+@ 1923-1952 "x2"→"x3"  Tables[ShipmentPackage].Rows[12]
+=30
+@ 1953-1982 "x3"→"x4"  Tables[ShipmentPackage].Rows[13]
+=29
+~        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "connections PlatformConnection created x2",
++        "invoices Invoice created x14",
++        "invoices Invoice updated x13",
++        "orders Order created x14",
++        "orders ShipmentPackage created x14"
++      ]
++    }
++  ]
++}
++

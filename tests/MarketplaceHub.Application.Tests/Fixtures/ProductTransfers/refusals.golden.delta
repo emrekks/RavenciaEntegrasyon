@@ -1,0 +1,306 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: draft-and-required.golden.json
+=5  Runs[0].Refusal
+~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_REQUIRED: Kaydedilecek değişiklik yok.",
+=7  Runs[1].Refusal
+~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_REQUIRED: Kaydedilecek değişiklik yok.",
+=7  Runs[2].Refusal
+~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_TOO_MANY: Tek seferde en fazla 20,000 varyant kaydedilebilir.",
+=6  Runs[3].Value
+~      "Value": null,
+~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_TOO_MANY: Tek seferde en fazla 20,000 varyant kaydedilebilir.",
+~      "Saves": 0,
+~      "Transactions": "begun 0, committed 0, rolled back 0",
+~      "State": "fd74de823c066b70"
+-        "DesiCleared": 1,
+-        "StocksUpdated": 0,
+-        "PricesUpdated": 0,
+-        "Products": 1,
+-        "TitlesUpdated": 0,
+-        "BarcodesUpdated": 0,
+-        "ModelCodesUpdated": 0,
+-        "ModelCodesCleared": 1,
+-        "PanelPricesUpdated": 0,
+-        "VatUpdated": 0,
+-        "BrandsUpdated": 0,
+-        "BrandsCreated": 0,
+-        "ModelColours": 0,
+-        "DescriptionsUpdated": 0
+-      },
+-      "Refusal": null,
+-      "Saves": 1,
+-      "Transactions": "begun 1, committed 1, rolled back 0",
+-      "State": "d45153f217cdbbbe"
+=3  Runs[4].Value
+~      "Value": null,
+~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_DUPLICATE: Aynı varyant ya da ürün birden çok kez gönderildi.",
+~      "Saves": 0,
+~      "Transactions": "begun 0, committed 0, rolled back 0",
+~      "State": "fd74de823c066b70"
+~    },
+~    {
+~      "Step": 6,
+~      "Value": null,
+~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_DUPLICATE: Aynı varyant ya da ürün birden çok kez gönderildi.",
+~      "Saves": 0,
+~      "Transactions": "begun 0, committed 0, rolled back 0",
+~      "State": "fd74de823c066b70"
+~    },
+~    {
+~      "Step": 7,
+~      "Value": null,
+~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_EMPTY: Her değişiklik en az bir alanı değiştirmelidir.",
+~      "Saves": 0,
+~      "Transactions": "begun 0, committed 0, rolled back 0",
+~      "State": "fd74de823c066b70"
+~    },
+~    {
+~      "Step": 8,
++      "Value": null,
++      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_EMPTY: Her değişiklik en az bir alanı değiştirmelidir.",
++      "Saves": 0,
++      "Transactions": "begun 0, committed 0, rolled back 0",
++      "State": "fd74de823c066b70"
++    },
+@ 35-42 "5"→"9"  Runs[8]
+=3
+~      "Refusal": "400 PRODUCT_TRANSFER_COST_INVALID: Maliyet 0 ile 10.000.000 ₺ arasında ve en fazla iki ondalıklı olmalıdır.",
+=4
+@ 67-74 "9"→"10"  Runs[9]
+=8
+@ 67-74 "9"→"11"  Runs[10]
+=8
+@ 83-90 "11"→"12"  Runs[11]
+=3
+~      "Refusal": "400 PRODUCT_TRANSFER_DESI_INVALID: Desi 0'dan büyük, en fazla 9.999 ve en fazla iki ondalıklı olmalıdır.",
+=4
+@ 91-98 "12"→"13"  Runs[12]
+=8
+@ 99-106 "13"→"14"  Runs[13]
+=3
+~      "Refusal": "400 PRODUCT_TRANSFER_STOCK_INVALID: Stok 0 ile 1.000.000.000 arasında bir tam sayı olmalıdır.",
+=4
+@ 107-114 "14"→"15"  Runs[14]
+=8
+@ 115-122 "15"→"16"  Runs[15]
+=8
+@ 123-130 "16"→"17"  Runs[16]
+=3
+~      "Refusal": "400 PRODUCT_TRANSFER_PRICE_INVALID: Mağaza fiyatı 0'dan büyük, en fazla 10.000.000 ₺ ve iki ondalıklı olmalı; liste fiyatı satış fiyatından küçük olamaz.",
+=4
+@ 131-138 "17"→"18"  Runs[17]
+=8
+@ 139-146 "18"→"19"  Runs[18]
+=8
+@ 147-154 "19"→"20"  Runs[19]
+=3
+~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_DUPLICATE: Aynı mağaza fiyatı birden çok kez gönderildi.",
+=4
+@ 155-162 "20"→"21"  Runs[20]
+=3
+~      "Refusal": "400 PRODUCT_TRANSFER_PANEL_PRICE_INVALID: Panel fiyatı 0'dan büyük, en fazla 10.000.000 ₺ ve iki ondalıklı olmalı; liste fiyatı satış fiyatından küçük olamaz.",
+=4
+@ 163-170 "21"→"22"  Runs[21]
+=8
+@ 171-178 "22"→"23"  Runs[22]
+=3
+~      "Refusal": "400 PRODUCT_TRANSFER_CODE_INVALID: Barkod ve model kodu boş olamaz, en fazla 160 karakter olmalı, harf ya da rakam içermeli ve formül gibi başlayamaz.",
+=4
+@ 179-186  Runs[23]
+=1
+~      "Step": 24,
+=6
+@ 187-194 "24"→"25"  Runs[24]
+=8
+@ 195-202 "25"→"26"  Runs[25]
+=8
+@ 203-210 "26"→"27"  Runs[26]
+=8
+@ 211-218 "27"→"28"  Runs[27]
+=3
+~      "Refusal": "400 PRODUCT_TRANSFER_BARCODE_DUPLICATE: Aynı barkod birden çok varyanta yazılamaz.",
+=4
+@ 219-226 "28"→"29"  Runs[28]
+=3
+~      "Refusal": "400 PRODUCT_TRANSFER_TITLE_INVALID: Ürün adı boş olamaz, en fazla 320 karakter olmalı ve formül gibi başlayamaz.",
+=4
+@ 227-234 "29"→"30"  Runs[29]
+=8
+@ 235-242 "30"→"31"  Runs[30]
+=8
+@ 243-250 "31"→"32"  Runs[31]
+=8
+@ 251-258 "32"→"33"  Runs[32]
+=3
+~      "Refusal": "400 PRODUCT_TRANSFER_VAT_INVALID: KDV oranı 0 ile 100 arasında ve en fazla iki ondalıklı olmalıdır.",
+=4
+@ 259-266 "33"→"34"  Runs[33]
+=8
+@ 267-274 "34"→"35"  Runs[34]
+=8
+@ 275-282 "35"→"36"  Runs[35]
+=3
+~      "Refusal": "400 PRODUCT_TRANSFER_DESCRIPTION_INVALID: Açıklama: formül benzeri içerik kabul edilmez.",
+=4
+@ 283-290 "36"→"37"  Runs[36]
+=3
+~      "Refusal": "400 PRODUCT_TRANSFER_DESCRIPTION_INVALID: Açıklama boş olamaz.",
+=4
+@ 291-298 "37"→"38"  Runs[37]
+=3
+~      "Refusal": "400 PRODUCT_TRANSFER_DESCRIPTION_INVALID: Açıklama en fazla 60.000 karakter olabilir.",
+=4
+@ 299-306 "38"→"39"  Runs[38]
+=3
+~      "Refusal": "400 PRODUCT_TRANSFER_BRAND_INVALID: Marka boş olamaz, en fazla 160 karakter olmalı, harf ya da rakam içermeli ve formül gibi başlayamaz.",
+=4
+@ 307-314 "39"→"40"  Runs[39]
+=8
+@ 307-314 "39"→"41"  Runs[40]
+=8
++    {
++      "Step": 42,
++      "Value": null,
++      "Refusal": "400 PRODUCT_TRANSFER_BRAND_INVALID: Marka boş olamaz, en fazla 160 karakter olmalı, harf ya da rakam içermeli ve formül gibi başlayamaz.",
++      "Saves": 0,
++      "Transactions": "begun 0, committed 0, rolled back 0",
++      "State": "fd74de823c066b70"
+=4  Tables[Brand].Table
+-      "Table": "AuditLog",
+-      "Rows": [
+-        {
+-          "Action": "PRODUCT_TRANSFER_IMPORTED",
+-          "ActorUserId": "user",
+-          "CorrelationId": "golden-correlation",
+-          "CreatedAt": "T+00:00:00",
+-          "Id": "<sequence>",
+-          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 1 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+-          "TargetId": null,
+-          "TargetType": "ProductVariant",
+-          "TenantId": "tenant"
+-        },
+-        {
+-          "Action": "PRODUCT_TRANSFER_IMPORTED",
+-          "ActorUserId": "user",
+-          "CorrelationId": "golden-correlation",
+-          "CreatedAt": "T+00:00:00",
+-          "Id": "<sequence>",
+-          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 1 silindi; desi 0 güncellendi, 1 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+-          "TargetId": null,
+-          "TargetType": "ProductVariant",
+-          "TenantId": "tenant"
+-        }
+-      ]
+-    },
+-    {
+=638  Tables[Product].Rows[4].FamilyId
+~          "FamilyId": "model:DR1:Ravencia",
+=10  Tables[Product].Rows[4].Version
+~          "Version": 1,
+=29  Tables[ProductModel].Table
+-      "Table": "ProductChangeEntry",
+-      "Rows": [
+-        {
+-          "ActorUserId": "user",
+-          "ConnectionId": null,
+-          "CorrelationId": "golden-correlation",
+-          "Field": "COST",
+-          "Id": "id1",
+-          "Kind": "FIELD",
+-          "NewListPrice": null,
+-          "NewSalePrice": null,
+-          "NewStatus": null,
+-          "NewValue": null,
+-          "Note": null,
+-          "OccurredAt": "T+00:00:00",
+-          "PreviousListPrice": null,
+-          "PreviousSalePrice": null,
+-          "PreviousStatus": null,
+-          "PreviousValue": "90,00 ₺",
+-          "ProductId": "card:D",
+-          "Source": "FILE_IMPORT",
+-          "TenantId": "tenant",
+-          "VariantId": "variant:D-1"
+-        },
+-        {
+-          "ActorUserId": "user",
+-          "ConnectionId": null,
+-          "CorrelationId": "golden-correlation",
+-          "Field": "DESI",
+-          "Id": "id2",
+-          "Kind": "FIELD",
+-          "NewListPrice": null,
+-          "NewSalePrice": null,
+-          "NewStatus": null,
+-          "NewValue": null,
+-          "Note": null,
+-          "OccurredAt": "T+00:00:00",
+-          "PreviousListPrice": null,
+-          "PreviousSalePrice": null,
+-          "PreviousStatus": null,
+-          "PreviousValue": "1,5",
+-          "ProductId": "card:D",
+-          "Source": "FILE_IMPORT",
+-          "TenantId": "tenant",
+-          "VariantId": "variant:D-1"
+-        },
+-        {
+-          "ActorUserId": "user",
+-          "ConnectionId": null,
+-          "CorrelationId": "golden-correlation",
+-          "Field": "MODEL_CODE",
+-          "Id": "id3",
+-          "Kind": "FIELD",
+-          "NewListPrice": null,
+-          "NewSalePrice": null,
+-          "NewStatus": null,
+-          "NewValue": "DR2",
+-          "Note": null,
+-          "OccurredAt": "T+00:00:00",
+-          "PreviousListPrice": null,
+-          "PreviousSalePrice": null,
+-          "PreviousStatus": null,
+-          "PreviousValue": null,
+-          "ProductId": "card:D",
+-          "Source": "FILE_IMPORT",
+-          "TenantId": "tenant",
+-          "VariantId": "variant:D-1"
+-        },
+-        {
+-          "ActorUserId": "user",
+-          "ConnectionId": null,
+-          "CorrelationId": "golden-correlation",
+-          "Field": "MODEL_CODE",
+-          "Id": "id4",
+-          "Kind": "FIELD",
+-          "NewListPrice": null,
+-          "NewSalePrice": null,
+-          "NewStatus": null,
+-          "NewValue": null,
+-          "Note": null,
+-          "OccurredAt": "T+00:00:00",
+-          "PreviousListPrice": null,
+-          "PreviousSalePrice": null,
+-          "PreviousStatus": null,
+-          "PreviousValue": "DR1",
+-          "ProductId": "card:D",
+-          "Source": "FILE_IMPORT",
+-          "TenantId": "tenant",
+-          "VariantId": "variant:D-1"
+-        }
+-      ]
+-    },
+-    {
+=74  Tables[ProductModel].Rows[3].Id
+~          "Id": "model:DR1:Ravencia",
+~          "ModelCode": "DR1",
+~          "ModelCodeKey": "DR1",
+=176  Tables[ProductVariant].Rows[6].CostPrice
+~          "CostPrice": 90.0000,
+=6  Tables[ProductVariant].Rows[6].ModelCode
+~          "ModelCode": "DR1",
+=8  Tables[ProductVariant].Rows[6].Version
+~          "Version": 1,
+=73  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+~        "products Product created x6"
+-        "products Product updated x2"
+=5

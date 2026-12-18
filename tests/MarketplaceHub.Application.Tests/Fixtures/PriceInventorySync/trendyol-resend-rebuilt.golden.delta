@@ -1,0 +1,77 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=3  Runs[1. resend-0].Step
+~      "Step": "1. resend-0",
+=13  Runs[1. resend-0].Calls[0]
+~        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869200000001\\\",\\\"quantity\\\":4,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00},{\\\"barcode\\\":\\\"869200000002\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00}]}\""
+=3  Runs[1. resend-0].Saves[1]
+~        "no-transaction: Added ExternalEffectRecord x1, Modified IntegrationJob x1",
+=3  Runs[1. resend-0].ClockReads
+~      "ClockReads": 7
+=2  Runs[2. resend-1].Step
+~      "Step": "2. resend-1",
+=22  Runs[3. resend-2].Step
+~      "Step": "3. resend-2",
+=37  Tables[ChannelOffer].Rows[0].LastSentQuantity
+~          "LastSentQuantity": 4.0000,
+=1  Tables[ChannelOffer].Rows[0].LastStockProjectionVersion
+~          "LastStockProjectionVersion": 2,
+=80  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:05",
+=1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:03",
+=6  Tables[ExternalEffectRecord].Rows[0].SentAt
+~          "SentAt": "T+00:00:05",
+=35  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+~            "PayloadHash": "2874A896AD12C4107E7D746AEBBA52583C098AC48BBB1631C2687D89B9CD21C7",
+=4  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].quantity
+~                  "quantity": 4,
+=5  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1].quantity
++                  "quantity": 5,
+=10  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].Quantity
+~                "Quantity": 4,
+=3  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].ProjectionVersion
+~                "ProjectionVersion": 2,
+=25  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].QuantityOmitted
+~                "QuantityOmitted": false,
+=12  Tables[IntegrationJob].Rows[0].PayloadJson.Trigger
+~            "Trigger": "RESEND",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.HoldStock
+~            "HoldStock": false,
++            "ResendVariantIds": [
++              "variant-PS-1",
++              "variant-PS-2"
++            ],
++            "ResendPrice": true
+=26  Tables[InventoryItem].Rows[0].Available
+~          "Available": 4.0000,
+=4  Tables[InventoryItem].Rows[0].OnHand
+~          "OnHand": 4.0000,
+~          "ProjectionVersion": 2,
+=101  Tables[PriceStockSendLog].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:01:15",
+=1  Tables[PriceStockSendLog].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:06",
+=7  Tables[PriceStockSendLog].Rows[0].NewQuantity
+~          "NewQuantity": 4.0000,
+=4  Tables[PriceStockSendLog].Rows[0].PreviousQuantity
+~          "PreviousQuantity": 5.0000,
+=4  Tables[PriceStockSendLog].Rows[0].Trigger
+~          "Trigger": "RESEND",
+=4  Tables[PriceStockSendLog].Rows[1].CompletedAt
+~          "CompletedAt": "T+00:01:15",
+=1  Tables[PriceStockSendLog].Rows[1].CreatedAt
+~          "CreatedAt": "T+00:00:06",
+=7  Tables[PriceStockSendLog].Rows[1].NewQuantity
+~          "NewQuantity": 5.0000,
+=3  Tables[PriceStockSendLog].Rows[1].PreviousListPrice
+~          "PreviousListPrice": 150.0000,
+=1  Tables[PriceStockSendLog].Rows[1].PreviousSalePrice
+~          "PreviousSalePrice": 120.0000,
+=3  Tables[PriceStockSendLog].Rows[1].Trigger
+~          "Trigger": "RESEND",
+=119  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:01:12",
+=13  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:41",
+~          "LastSuccessAt": "T+00:01:17",
+=19

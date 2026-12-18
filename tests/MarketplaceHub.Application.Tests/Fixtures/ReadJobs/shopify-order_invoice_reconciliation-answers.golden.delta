@@ -1,0 +1,53 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: shopify-order_invoice_reconciliation-targeted.golden.json
+=17  Runs[first].Calls[0]
++        "orders.Get key=order-invoice-reconciliation:1001 \"1001\"",
+=71  Tables[Order].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:05",
+~          "Version": 2
+=31  Tables[Order].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:01:23",
+=168  Tables[OrderLine].Rows[0].Version
+~          "Version": 2
+=49  Tables[OrderLine].Rows[2].Version
+~          "Version": 2
+=205  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceNumber
+~          "MarketplaceInvoiceNumber": "GLD-1",
+~          "MarketplaceInvoiceObservedAt": "T+00:00:06",
+~          "MarketplaceInvoiceRawStatus": "Invoiced",
+~          "MarketplaceInvoiceSourceUpdatedAt": "T-01:00:00",
+~          "MarketplaceInvoiceStatus": "Invoiced",
+~          "MarketplaceInvoiceUrl": "https://invoices.example.test/1",
+=9  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:07",
+~          "Version": 2
+=14  Tables[ShipmentPackage].Rows[1].MarketplaceInvoiceObservedAt
+~          "MarketplaceInvoiceObservedAt": "T+00:01:24",
+=13  Tables[ShipmentPackage].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:01:25",
+=44  Tables[ShipmentPackage].Rows[3].MarketplaceInvoiceNumber
+~          "MarketplaceInvoiceNumber": "GLD-1",
+~          "MarketplaceInvoiceObservedAt": "T+00:00:08",
+~          "MarketplaceInvoiceRawStatus": "Invoiced",
+~          "MarketplaceInvoiceSourceUpdatedAt": "T-01:00:00",
+~          "MarketplaceInvoiceStatus": "Invoiced",
+~          "MarketplaceInvoiceUrl": "https://invoices.example.test/1",
+=9  Tables[ShipmentPackage].Rows[3].UpdatedAt
+~          "UpdatedAt": "T+00:00:09",
+~          "Version": 2
+=10  Tables[SyncCursor].Rows[0].CursorStagnantSince
+~          "CursorStagnantSince": "T+00:00:00",
+=1  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:01:19",
+=1  Tables[SyncCursor].Rows[0].LastCursorAdvancedAt
+~          "LastCursorAdvancedAt": "T+00:00:00",
+=12  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:28",
+~          "LastUpdatedCount": 2,
+~          "OpaqueCursor": "\"order-1002\"",
+=2  Tables[SyncCursor].Rows[0].Version
+~          "Version": 8
+=8  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+~        "orders Order updated x2",
+=1  Tables[IntegrationOutboxEvent (counted)].Rows[4]
+~        "orders ShipmentPackage updated x3"
+=5

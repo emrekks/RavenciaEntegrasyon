@@ -1,0 +1,77 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-price_inventory_sync-repeat-request.golden.json
+=7  Runs[run-0].Result.ErrorCode
+~        "ErrorCode": "PTTAVM_REPEAT_REQUEST_WAIT",
+~        "ErrorSummary": "golden: PTTAVM_REPEAT_REQUEST_WAIT",
+=8  Runs[run-0].Calls[0]
+~        "inventory.Push key=price-inventory:job op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"PS-MODEL\\\",\\\"priceWithVat\\\":120.00,\\\"vatRate\\\":20.0000,\\\"variants\\\":[{\\\"attributes\\\":[{\\\"definition\\\":\\\"Renk\\\",\\\"value\\\":\\\"Siyah\\\"},{\\\"definition\\\":\\\"Beden\\\",\\\"value\\\":\\\"S\\\"}],\\\"quantity\\\":5,\\\"price\\\":0.00},{\\\"attributes\\\":[{\\\"definition\\\":\\\"Renk\\\",\\\"value\\\":\\\"Siyah\\\"},{\\\"definition\\\":\\\"Beden\\\",\\\"value\\\":\\\"M\\\"}],\\\"quantity\\\":5,\\\"price\\\":0.00}]}]}\""
+=106  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+~            "PayloadHash": "2C0BD9882F70C3CABE1BD3D229476078CE0EA2D1653BEDCD8E2A68E0716ACEC9",
+=3  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].barcode
+~                  "barcode": "PS-MODEL",
+~                  "priceWithVat": 120.00,
+~                  "vatRate": 20.0000,
+~                  "variants": [
+~                    {
+~                      "attributes": [
+~                        {
+~                          "definition": "Renk",
+~                          "value": "Siyah"
+~                        },
++                        {
++                          "definition": "Beden",
++                          "value": "S"
++                        }
++                      ],
++                      "quantity": 5,
++                      "price": 0.00
++                    },
+@ 133-146  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].variants[1]
+=8
+~                          "value": "M"
+=4
+~                    }
++                  ]
+=9  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].ListPrice
+~                "ListPrice": 120.00,
+=4  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].PriceHash
+~                "PriceHash": "98570BE346E2D776C6EB9E0E7EF6013AB155308DE4FFF014A22A5DCD45FDA75D",
+~                "MerchantSku": null,
+~                "HepsiburadaSku": null,
+~                "ExternalVariantId": "PS-MODEL",
+=11  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].ListPrice
+~                "ListPrice": 120.00,
+=4  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].PriceHash
+~                "PriceHash": "98570BE346E2D776C6EB9E0E7EF6013AB155308DE4FFF014A22A5DCD45FDA75D",
+~                "MerchantSku": null,
+~                "HepsiburadaSku": null,
+~                "ExternalVariantId": "PS-MODEL",
+=72  Tables[MarketplaceProductLink].Table
++      "Table": "MarketplaceProductLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "DirtyFieldsJson": null,
++          "ExternalCode": "PS-MODEL",
++          "ExternalId": "PS-MODEL",
++          "Id": "product-link",
++          "LastError": null,
++          "LastImportedAt": null,
++          "LastImportedPayloadHash": null,
++          "LastImportedProductVersion": 0,
++          "LastPublishedAt": null,
++          "LastPublishedProductVersion": 0,
++          "ProductId": "product",
++          "SyncStatus": "SYNCED",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
+=54  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "PTTAVM",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "PTTAVM",
+=129  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "PTTAVM_REPEAT_REQUEST_WAIT",
+=30

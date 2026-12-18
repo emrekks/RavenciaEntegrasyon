@@ -1,0 +1,54 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-catalog_structure_import.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "SHOPIFY_WEBHOOK_INGEST",
+=2  Runs[quiet].Result.ErrorCode
+~        "ErrorCode": "WEBHOOK_BODY_UNREADABLE",
+~        "ErrorSummary": "<message:WEBHOOK_BODY_UNREADABLE>",
+=11  Runs[failing].JobType
+~      "JobType": "SHOPIFY_WEBHOOK_INGEST",
+=2  Runs[failing].Result.ErrorCode
+~        "ErrorCode": "WEBHOOK_BODY_UNREADABLE",
+~        "ErrorSummary": "<message:WEBHOOK_BODY_UNREADABLE>",
+=26  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "SHOPIFY_WEBHOOK_INGEST",
+=40  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "SHOPIFY_WEBHOOK_INGEST",
+=36  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "SHOPIFY",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "SHOPIFY",
+=9  Tables[SyncCursor].Table
++      "Table": "SyncCursor",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 2,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id1",
++          "LastAttemptAt": "T+00:05:03",
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": null,
++          "LastDurationMs": "<duration>",
++          "LastError": "WEBHOOK_BODY_UNREADABLE",
++          "LastErrorAt": "T+00:05:04",
++          "LastFailedCount": 1,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 0,
++          "LastRetryCount": 1,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": null,
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": null,
++          "ResourceType": "WEBHOOK_INGEST",
++          "TenantId": "tenant",
++          "Version": 5
++        }
++      ]
++    },
++    {
+=8

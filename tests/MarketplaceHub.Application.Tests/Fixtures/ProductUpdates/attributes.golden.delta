@@ -1,0 +1,553 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: save-races.golden.json
+=3  Runs[1. replace-attributes].Step
+~      "Step": "1. replace-attributes",
++      "Succeeded": true,
++      "Thrown": null,
++      "Error": null,
++      "Result": {
++        "Id": "card:A",
++        "Title": "Elbise Siyah",
++        "Description": "Açıklama",
++        "Status": "ACTIVE",
++        "Version": 2,
++        "BrandId": "brand:Ravencia",
++        "CategoryId": "category:Elbise",
++        "VatRate": 10.0000,
++        "VatInclusion": "INCLUDED",
++        "WarrantyMonths": 12,
++        "DeliveryDays": 2,
++        "DefaultListPrice": 120.0000,
++        "DefaultSalePrice": 100.0000,
++        "TrendyolWebColorValueId": null,
++        "FamilyProductIds": [
++          "card:A"
++        ],
++        "FamilyVersions": [
++          {
++            "Card": "card:A",
++            "Version": 2
++          }
++        ],
++        "Attributes": [
++          {
++            "AttributeId": "attribute:Kumas",
++            "ValueId": "value:Keten",
++            "TextValue": null
++          }
++        ],
++        "Variants": [
++          {
++            "Id": "variant:ELB-SY-L",
++            "Sku": "ELB-SY-L",
++            "Barcode": "BC-ELB-SY-L",
++            "ModelCode": "BLZ",
++            "OptionSignature": "Renk: Siyah | Beden: L",
++            "Status": "ACTIVE",
++            "Version": 1,
++            "Desi": 1.0000,
++            "CostPrice": 50.0000,
++            "OnHand": 5.0000,
++            "DefaultListPrice": 120.0000,
++            "DefaultSalePrice": 100.0000,
++            "Attributes": [
++              {
++                "AttributeId": "attribute:Beden",
++                "ValueId": null
++              },
++              {
++                "AttributeId": "attribute:Renk",
++                "ValueId": null
++              }
++            ]
++          },
+@ 40-63  Runs[1. replace-attributes].Result.Variants[1]
+=1
+~            "Id": "variant:ELB-SY-M",
+~            "Sku": "ELB-SY-M",
+~            "Barcode": "BC-ELB-SY-M",
+=1
+~            "OptionSignature": "Renk: Siyah | Beden: M",
+=17
+~          }
++        ]
++      },
++      "Saves": [
++        "transaction: Added IntegrationOutboxEvent x1, Added ProductAttributeAssignment x1, Deleted ProductAttributeAssignment x1, Modified Product x1"
++      ]
++    },
++    {
++      "Step": "2. required-missing",
+=3  Runs[2. required-missing].Error.Status
+~        "Status": 422,
+~        "Code": "REQUIRED_ATTRIBUTE_MISSING",
+~        "Message": "Kategori için zorunlu özellikler eksik.",
+~        "FieldErrors": {
++          "attributes": [
++            "Tüm zorunlu kategori özelliklerini girin."
++          ]
++        }
+=5  Runs[3. unknown-attribute].Step
+~      "Step": "3. unknown-attribute",
+=3  Runs[3. unknown-attribute].Error.Status
+~        "Status": 422,
+~        "Code": "ATTRIBUTE_INVALID",
+~        "Message": "Etkin olmayan veya bulunmayan ürün özelliği var.",
+~        "FieldErrors": {
++          "attributes": [
++            "Tüm özellikler etkin ve aynı tenant içinde olmalıdır."
++          ]
++        }
+=2  Runs[3. unknown-attribute].Saves
+~      "Saves": []
+-        "transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1"
+-      ]
+=2  Runs[4. value-of-another-attribute].Step
+~      "Step": "4. value-of-another-attribute",
+=3  Runs[4. value-of-another-attribute].Error.Status
+~        "Status": 422,
+~        "Code": "ATTRIBUTE_VALUE_INVALID",
+~        "Message": "Seçim değeri özelliğe ait veya etkin değil.",
+=3  Runs[4. value-of-another-attribute].Saves
+~      "Saves": []
+-        "transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1, Modified ProductVariant x2"
+-      ]
+=2  Runs[5. typed-value-twice].Step
+~      "Step": "5. typed-value-twice",
+=3  Runs[5. typed-value-twice].Error.Status
+~        "Status": 422,
+~        "Code": "ATTRIBUTE_TYPED_VALUE_REQUIRED",
+~        "Message": "Her özellik ataması tam bir tipli değer ister.",
+~        "FieldErrors": {
++          "attributes": [
++            "valueId, textValue, numberValue, booleanValue alanlarından tam biri dolu olmalıdır."
++          ]
++        }
+=2  Runs[5. typed-value-twice].Saves
+~      "Saves": []
+-        "transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1"
+-      ]
+=2  Runs[6. single-select-twice].Step
+~      "Step": "6. single-select-twice",
+=3  Runs[6. single-select-twice].Error.Status
+~        "Status": 422,
+~        "Code": "ATTRIBUTE_ASSIGNMENT_AMBIGUOUS",
+~        "Message": "'Kumaş' yalnız bir değer kabul eder.",
+=3  Runs[6. single-select-twice].Saves
++      "Saves": []
++    },
++    {
++      "Step": "7. variant-attributes",
++      "Succeeded": true,
++      "Thrown": null,
++      "Error": null,
+@ 8-89  Runs[7. variant-attributes].Result
+=5
+~        "Version": 3,
+=15
+~            "Version": 3
+=15
+~            "OptionSignature": "Renk: Siyah | Beden: M",
+=1
+~            "Version": 2,
+=7
+~                "AttributeId": "attribute:Kumas",
+~                "ValueId": "value:Pamuk"
+-              },
+-              {
+-                "AttributeId": "attribute:Renk",
+-                "ValueId": null
+=8
+~            "OptionSignature": "Renk: Siyah | Beden: L",
+=1
+~            "Version": 2,
+=5
+~            "Attributes": null
+-              {
+-                "AttributeId": "attribute:Beden",
+-                "ValueId": null
+-              },
+-              {
+-                "AttributeId": "attribute:Renk",
+-                "ValueId": null
+-              }
+-            ]
+=3
+=1  Runs[7. variant-attributes].Saves[0]
+~        "transaction: Added IntegrationOutboxEvent x1, Added ProductAttributeAssignment x1, Deleted ProductAttributeAssignment x4, Deleted VariantOptionValue x4, Modified Product x1, Modified ProductVariant x2"
+=3  Runs[8. variant-attribute-same].Step
+~      "Step": "8. variant-attribute-same",
++      "Succeeded": true,
++      "Thrown": null,
++      "Error": null,
+@ 176-244 "3"→"4"  Runs[8. variant-attribute-same].Result
+=69
++      "Saves": [
++        "no-transaction: Added IntegrationOutboxEvent x1, Modified Product x1"
++      ]
++    },
++    {
++      "Step": "9. variant-attribute-invalid",
+=3  Runs[9. variant-attribute-invalid].Error.Status
+~        "Status": 422,
+~        "Code": "ATTRIBUTE_INVALID",
+~        "Message": "Etkin olmayan veya bulunmayan ürün özelliği var.",
+~        "FieldErrors": {
++          "attributes": [
++            "Tüm özellikler etkin ve aynı tenant içinde olmalıdır."
++          ]
++        }
+=2  Runs[9. variant-attribute-invalid].Saves
+~      "Saves": []
+-        "transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1"
+-      ]
+=2  Runs[10. option-group-limit].Step
+~      "Step": "10. option-group-limit",
+=3  Runs[10. option-group-limit].Error.Status
+~        "Status": 422,
+~        "Code": "OPTION_LIMIT_EXCEEDED",
+~        "Message": "Bir ürün en fazla 2 seçenek grubu kullanabilir.",
+~        "FieldErrors": {
++          "variants": [
++            "Seçenek gruplarını en fazla 2 başlıkla sınırlayın."
++          ]
++        }
+=2  Runs[10. option-group-limit].Saves
+~      "Saves": []
+-        "transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1"
+-      ]
+=2  Runs[11. option-outside-mapping].Step
+~      "Step": "11. option-outside-mapping",
+=3  Runs[11. option-outside-mapping].Error.Status
+~        "Status": 422,
+~        "Code": "OPTION_MAPPING_REQUIRED",
+~        "Message": "Ürün seçenekleri Eşleştirmeler › Kategori Eşleme › Ürün Seçenekleri bölümünde tanımlanan başlıklardan seçilmelidir.",
+=1  Runs[11. option-outside-mapping].Error.FieldErrors.variants
+~          "variants": [
+~            "Seçenek başlıklarını önce kategori eşlemesinde OPTION olarak işaretleyin."
+=4  Runs[11. option-outside-mapping].Saves
+~      "Saves": []
+-        "transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1"
+-      ]
+=2  Runs[12. draft-keeps-missing-attributes].Step
+~      "Step": "12. draft-keeps-missing-attributes",
+~      "Succeeded": true,
+~      "Thrown": null,
+=1  Runs[12. draft-keeps-missing-attributes].Result
+~      "Result": {
++        "Id": "card:D",
++        "Title": "Elbise Taslak",
++        "Description": "Açıklama",
++        "Status": "DRAFT",
++        "Version": 2,
++        "BrandId": "brand:Ravencia",
++        "CategoryId": "category:Elbise",
++        "VatRate": 10.0000,
++        "VatInclusion": "INCLUDED",
++        "WarrantyMonths": 12,
++        "DeliveryDays": 2,
++        "DefaultListPrice": null,
++        "DefaultSalePrice": null,
++        "TrendyolWebColorValueId": null,
++        "FamilyProductIds": [
++          "card:D"
++        ],
+@ 26-31 "A"→"D"  Runs[12. draft-keeps-missing-attributes].Result.FamilyVersions
+=6
++        "Attributes": [],
++        "Variants": [
++          {
++            "Id": "variant:ELB-GR-L",
++            "Sku": "ELB-GR-L",
++            "Barcode": "BC-ELB-GR-L",
++            "ModelCode": "ELB2",
++            "OptionSignature": "Renk: Gri | Beden: L",
++            "Status": "DRAFT",
++            "Version": 1,
++            "Desi": 1.0000,
++            "CostPrice": 50.0000,
++            "OnHand": 5.0000,
++            "DefaultListPrice": null,
++            "DefaultSalePrice": null,
++            "Attributes": null
++          },
+@ 409-423  Runs[12. draft-keeps-missing-attributes].Result.Variants[1]
+=1
+~            "Id": "variant:ELB-GR-M",
+~            "Sku": "ELB-GR-M",
+~            "Barcode": "BC-ELB-GR-M",
+=1
+~            "OptionSignature": "Renk: Gri | Beden: M",
+=8
+~          }
++        ]
++      },
+=1  Runs[12. draft-keeps-missing-attributes].Saves[0]
+~        "no-transaction: Added IntegrationOutboxEvent x1, Modified Product x1"
+=3  Runs[13. draft-sent-values-checked].Step
+~      "Step": "13. draft-sent-values-checked",
+=3  Runs[13. draft-sent-values-checked].Error.Status
+~        "Status": 422,
+~        "Code": "ATTRIBUTE_VALUE_INVALID",
+~        "Message": "Seçim değeri özelliğe ait veya etkin değil.",
+=3  Runs[13. draft-sent-values-checked].Saves
+~      "Saves": []
+~    },
+~    {
++      "Step": "14. draft-to-active-attributes-missing",
++      "Succeeded": false,
++      "Thrown": null,
+@ 98-107  Runs[14. draft-to-active-attributes-missing].Error
+=10
++      "Result": null,
++      "Saves": []
+=223  Tables[InventoryItem].Rows[0].Id
+~          "Id": "inventory:variant:ELB-GR-L",
+=8  Tables[InventoryItem].Rows[0].VariantId
+~          "VariantId": "variant:ELB-GR-L",
+=4  Tables[InventoryItem].Rows[1].Id
+~          "Id": "inventory:variant:ELB-GR-M",
+=8  Tables[InventoryItem].Rows[1].VariantId
+~          "VariantId": "variant:ELB-GR-M",
+=4  Tables[InventoryItem].Rows[2].Id
+~          "Id": "inventory:variant:ELB-SY-L",
+=8  Tables[InventoryItem].Rows[2].VariantId
+~          "VariantId": "variant:ELB-SY-L",
+=4  Tables[InventoryItem].Rows[3].Id
+~          "Id": "inventory:variant:ELB-SY-M",
+=8  Tables[InventoryItem].Rows[3].VariantId
+~          "VariantId": "variant:ELB-SY-M",
+=24  Tables[Product].Rows[0].CategoryId
+~          "CategoryId": "category:Elbise",
+=11  Tables[Product].Rows[0].Title
+~          "Title": "Elbise Siyah",
+=5  Tables[Product].Rows[0].Version
+~          "Version": 4,
+=5  Tables[Product].Rows[1].CategoryId
+~          "CategoryId": "category:Elbise",
+~          "CreatedAt": "T+00:00:00",
+~          "DefaultListPrice": null,
+~          "DefaultSalePrice": null,
+=3  Tables[Product].Rows[1].FamilyId
+~          "FamilyId": "model:ELB2",
+~          "Id": "card:D",
+=1  Tables[Product].Rows[1].Status
+~          "Status": "Draft",
+=1  Tables[Product].Rows[1].Title
+~          "Title": "Elbise Taslak",
+=5  Tables[Product].Rows[1].Version
+~          "Version": 2,
+=5  Tables[ProductAttributeAssignment].Table
++      "Table": "ProductAttributeAssignment",
++      "Rows": [
++        {
++          "AttributeId": "attribute:Kumas",
++          "BooleanValue": null,
++          "Id": "assignment:card:A/card/attribute:Kumas/value:Keten",
++          "NumberValue": null,
++          "ProductId": "card:A",
++          "SortOrder": 0,
++          "TenantId": "tenant",
++          "TextValue": null,
++          "ValueId": "value:Keten",
++          "VariantId": null,
++          "Version": 1
++        },
+@ 823-835 "card/attribute:Kumas/value:Keten"→"variant:ELB-SY-L/attribute:Kumas/value:Pamuk"  Tables[ProductAttributeAssignment].Rows[1]
+=9
+~          "ValueId": "value:Pamuk",
+~          "VariantId": "variant:ELB-SY-L",
+=1
+~        }
++      ]
++    },
++    {
+=5  Tables[ProductModel].Rows[0].CategoryId
+~          "CategoryId": "category:Elbise",
+=9  Tables[ProductModel].Rows[0].Title
+~          "Title": "Elbise Siyah",
+=6  Tables[ProductModel].Rows[0]
++        },
++        {
++          "AttributesSavedAt": null,
++          "BrandId": "brand:Ravencia",
++          "CategoryId": "category:Elbise",
++          "CreatedAt": "T+00:00:00",
++          "DeliveryDays": 2,
++          "Description": "Açıklama",
++          "Desi": 1.0000,
++          "FieldsSavedAt": null,
++          "Id": "model:ELB2",
++          "ModelCode": "ELB2",
++          "ModelCodeKey": "ELB2",
++          "TenantId": "tenant",
++          "Title": "Elbise Taslak",
++          "TitleColor": null,
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": "INCLUDED",
++          "VatRate": 10.0000,
++          "Version": 2,
++          "WarrantyMonths": 12
+=4  Tables[ProductModelAttribute].Table
++      "Table": "ProductModelAttribute",
++      "Rows": [
++        {
++          "AttributeId": "attribute:Kumas",
++          "BooleanValue": null,
++          "Id": "id4",
++          "ModelId": "model:BLZ",
++          "NumberValue": null,
++          "SortOrder": 0,
++          "TenantId": "tenant",
++          "TextValue": null,
++          "ValueId": "value:Keten"
++        }
++      ]
++    },
++    {
+=17  Tables[ProductOption].Rows[1]
++        },
+@ 917-924 "A"→"D"  Tables[ProductOption].Rows[2]
+=8
++        {
++          "Id": "option:card:D/RENK",
++          "Label": "Renk",
++          "NormalizedKey": "RENK",
++          "ProductId": "card:D",
++          "SortOrder": 0,
++          "TenantId": "tenant"
+=29  Tables[ProductOptionValue].Rows[2]
++        },
+@ 954-961 "A"→"D"  Tables[ProductOptionValue].Rows[3]
+=8
+@ 962-969 "A"→"D"  Tables[ProductOptionValue].Rows[4]
+=8
++        {
++          "Id": "option-value:option:card:D/RENK/GRI",
++          "Label": "Gri",
++          "NormalizedKey": "GRI",
++          "OptionId": "option:card:D/RENK",
++          "SortOrder": 0,
++          "TenantId": "tenant"
+=7  Tables[ProductVariant].Rows[0].Barcode
+~          "Barcode": "BC-ELB-GR-L",
+~          "BarcodeNormalized": "BC-ELB-GR-L",
+=2  Tables[ProductVariant].Rows[0].DefaultListPrice
+~          "DefaultListPrice": null,
+~          "DefaultSalePrice": null,
+=1  Tables[ProductVariant].Rows[0].Id
+~          "Id": "variant:ELB-GR-L",
+=1  Tables[ProductVariant].Rows[0].ModelCode
+~          "ModelCode": "ELB2",
+~          "OptionSignature": "Renk: Gri | Beden: L",
+~          "ProductId": "card:D",
+~          "Sku": "ELB-GR-L",
+~          "SkuNormalized": "ELB-GR-L",
+=1  Tables[ProductVariant].Rows[0].Status
+~          "Status": "Draft",
+=7  Tables[ProductVariant].Rows[1].Barcode
+~          "Barcode": "BC-ELB-GR-M",
+~          "BarcodeNormalized": "BC-ELB-GR-M",
+=2  Tables[ProductVariant].Rows[1].DefaultListPrice
+~          "DefaultListPrice": null,
+~          "DefaultSalePrice": null,
+=1  Tables[ProductVariant].Rows[1].Id
+~          "Id": "variant:ELB-GR-M",
+=1  Tables[ProductVariant].Rows[1].ModelCode
+~          "ModelCode": "ELB2",
+~          "OptionSignature": "Renk: Gri | Beden: M",
+~          "ProductId": "card:D",
+~          "Sku": "ELB-GR-M",
+~          "SkuNormalized": "ELB-GR-M",
+=1  Tables[ProductVariant].Rows[1].Status
+~          "Status": "Draft",
+=7  Tables[ProductVariant].Rows[2].Barcode
+~          "Barcode": "BC-ELB-SY-L",
+~          "BarcodeNormalized": "BC-ELB-SY-L",
+=5  Tables[ProductVariant].Rows[2].Id
+~          "Id": "variant:ELB-SY-L",
+=2  Tables[ProductVariant].Rows[2].OptionSignature
+~          "OptionSignature": "Renk: Siyah | Beden: M",
+=1  Tables[ProductVariant].Rows[2].Sku
+~          "Sku": "ELB-SY-L",
+~          "SkuNormalized": "ELB-SY-L",
+~          "SortOrder": 0,
+=3  Tables[ProductVariant].Rows[2].Version
+~          "Version": 2,
+=4  Tables[ProductVariant].Rows[3].Barcode
+~          "Barcode": "BC-ELB-SY-M",
+~          "BarcodeNormalized": "BC-ELB-SY-M",
+=5  Tables[ProductVariant].Rows[3].Id
+~          "Id": "variant:ELB-SY-M",
+=2  Tables[ProductVariant].Rows[3].OptionSignature
+~          "OptionSignature": "Renk: Siyah | Beden: L",
+=1  Tables[ProductVariant].Rows[3].Sku
+~          "Sku": "ELB-SY-M",
+~          "SkuNormalized": "ELB-SY-M",
+~          "SortOrder": 1,
+=3  Tables[ProductVariant].Rows[3].Version
+~          "Version": 2,
+=11  Tables[StockLedgerEntry].Rows[0].Id
+~          "Id": "id5",
+~          "IdempotencyKey": "editor-opening:variant:ELB-SY-L",
+~          "InventoryItemId": "inventory:variant:ELB-SY-L",
+=4  Tables[StockLedgerEntry].Rows[0].SourceEventId
+~          "SourceEventId": "editor-opening:variant:ELB-SY-L",
+=7  Tables[StockLedgerEntry].Rows[1].Id
+~          "Id": "id6",
+~          "IdempotencyKey": "editor-opening:variant:ELB-SY-M",
+~          "InventoryItemId": "inventory:variant:ELB-SY-M",
+=4  Tables[StockLedgerEntry].Rows[1].SourceEventId
+~          "SourceEventId": "editor-opening:variant:ELB-SY-M",
+=3  Tables[StockLedgerEntry].Rows[1]
++        },
+@ 1119-1133  Tables[StockLedgerEntry].Rows[2]
+=2
+~          "CorrelationId": "seed-D",
+~          "Id": "id7",
+~          "IdempotencyKey": "editor-opening:variant:ELB-GR-L",
+~          "InventoryItemId": "inventory:variant:ELB-GR-L",
+=4
+~          "SourceEventId": "editor-opening:variant:ELB-GR-L",
+=4
++        {
++          "ActorUserId": "actor",
++          "CorrelationId": "seed-D",
++          "Id": "id8",
++          "IdempotencyKey": "editor-opening:variant:ELB-GR-M",
++          "InventoryItemId": "inventory:variant:ELB-GR-M",
++          "MovementType": "IMPORT_OPENING",
++          "OccurredAt": "T+00:00:00",
++          "QuantityDelta": 5.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "editor-opening:variant:ELB-GR-M",
++          "SourceId": "İlk ürün stoğu",
++          "SourceType": "PRODUCT_EDITOR",
++          "TenantId": "tenant"
+=7  Tables[VariantOptionValue].Rows[0].Id
+~          "Id": "variant-option:variant:ELB-GR-L/option:card:D/BEDEN",
+~          "OptionId": "option:card:D/BEDEN",
+~          "OptionValueId": "option-value:option:card:D/BEDEN/L",
+=1  Tables[VariantOptionValue].Rows[0].VariantId
+~          "VariantId": "variant:ELB-GR-L"
+=2  Tables[VariantOptionValue].Rows[1].Id
+~          "Id": "variant-option:variant:ELB-GR-L/option:card:D/RENK",
+~          "OptionId": "option:card:D/RENK",
+~          "OptionValueId": "option-value:option:card:D/RENK/GRI",
+=1  Tables[VariantOptionValue].Rows[1].VariantId
+~          "VariantId": "variant:ELB-GR-L"
+=2  Tables[VariantOptionValue].Rows[2].Id
+~          "Id": "variant-option:variant:ELB-GR-M/option:card:D/BEDEN",
+~          "OptionId": "option:card:D/BEDEN",
+~          "OptionValueId": "option-value:option:card:D/BEDEN/M",
+=1  Tables[VariantOptionValue].Rows[2].VariantId
+~          "VariantId": "variant:ELB-GR-M"
+=2  Tables[VariantOptionValue].Rows[3].Id
+~          "Id": "variant-option:variant:ELB-GR-M/option:card:D/RENK",
+~          "OptionId": "option:card:D/RENK",
+~          "OptionValueId": "option-value:option:card:D/RENK/GRI",
+=1  Tables[VariantOptionValue].Rows[3].VariantId
+~          "VariantId": "variant:ELB-GR-M"
+=7  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "products Product created x2",
++        "products Product updated x4"
+=5

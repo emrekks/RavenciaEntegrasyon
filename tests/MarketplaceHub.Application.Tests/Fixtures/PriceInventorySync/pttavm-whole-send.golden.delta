@@ -1,0 +1,345 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=3  Runs[1. automatic-0].Step
+~      "Step": "1. automatic-0",
+=13  Runs[1. automatic-0].Calls[0]
+~        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"PS-MODEL\\\",\\\"priceWithVat\\\":120.00,\\\"vatRate\\\":20.0000,\\\"variants\\\":[{\\\"attributes\\\":[{\\\"definition\\\":\\\"Renk\\\",\\\"value\\\":\\\"Siyah\\\"},{\\\"definition\\\":\\\"Beden\\\",\\\"value\\\":\\\"1\\\"}],\\\"quantity\\\":5,\\\"price\\\":0.00},{\\\"attributes\\\":[{\\\"definition\\\":\\\"Renk\\\",\\\"value\\\":\\\"Siyah\\\"},{\\\"definition\\\":\\\"Beden\\\",\\\"value\\\":\\\"2\\\"}],\\\"quantity\\\":5,\\\"price\\\":0.00}]}]}\""
+=3  Runs[1. automatic-0].Saves[1]
++        "no-transaction: Modified IntegrationJob x1",
+=4  Runs[1. automatic-0].ClockReads
+~      "ClockReads": 7
+=2  Runs[2. automatic-1].Step
+~      "Step": "2. automatic-1",
+=22  Runs[3. automatic-2].Step
+~      "Step": "3. automatic-2",
+=22  Runs[3. automatic-2]
++    },
+@ 3-28 "1. automatic"→"4. manual"  Runs[4. manual-0]
+=15
+~        "inventory.Push key=price-inventory:job-2 op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"PS-MODEL\\\",\\\"priceWithVat\\\":120.00,\\\"vatRate\\\":20.0000,\\\"variants\\\":[{\\\"attributes\\\":[{\\\"definition\\\":\\\"Renk\\\",\\\"value\\\":\\\"Siyah\\\"},{\\\"definition\\\":\\\"Beden\\\",\\\"value\\\":\\\"1\\\"}],\\\"quantity\\\":5,\\\"price\\\":0.00},{\\\"attributes\\\":[{\\\"definition\\\":\\\"Renk\\\",\\\"value\\\":\\\"Siyah\\\"},{\\\"definition\\\":\\\"Beden\\\",\\\"value\\\":\\\"2\\\"}],\\\"quantity\\\":5,\\\"price\\\":0.00}]}]}\""
+=2
+~        "no-transaction: Modified SyncCursor x1",
+=5
+~      "ClockReads": 6
+=1
+@ 29-51 "2. automatic"→"5. manual"  Runs[5. manual-1]
+=15
+~        "products.GetOperation key=price-inventory:job-2:poll \"batch-golden-1\""
+=7
+@ 52-76 "3. automatic"→"6. manual"  Runs[6. manual-2]
+=15
+~        "products.GetOperation key=price-inventory:job-2:poll \"batch-golden-1\""
+=9
++    {
++      "Step": "7. manual-switch-off",
++      "Result": {
++        "Kind": "Blocked",
++        "ErrorCode": "EXTERNAL_WRITE_POLICY_DISABLED",
++        "ErrorSummary": "<message:EXTERNAL_WRITE_POLICY_DISABLED#5>",
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": false,
++        "Continues": false
++      },
++      "Thrown": null,
++      "Calls": [],
++      "Saves": [
++        "no-transaction: Modified SyncCursor x1",
++        "no-transaction: Modified SyncCursor x1"
++      ],
++      "ClockReads": 2
+=11  Tables[ChannelOffer].Rows[0].LastPriceHash
+~          "LastPriceHash": null,
+=2  Tables[ChannelOffer].Rows[0].LastSentListPrice
+~          "LastSentListPrice": 120.0000,
+=2  Tables[ChannelOffer].Rows[0].LastStockProjectionVersion
+~          "LastStockProjectionVersion": null,
+=10  Tables[ChannelOffer].Rows[0].Version
+~          "Version": 5
+=6  Tables[ChannelOffer].Rows[1].LastPriceHash
+~          "LastPriceHash": null,
+=2  Tables[ChannelOffer].Rows[1].LastSentListPrice
+~          "LastSentListPrice": 120.0000,
+=2  Tables[ChannelOffer].Rows[1].LastStockProjectionVersion
+~          "LastStockProjectionVersion": null,
+=10  Tables[ChannelOffer].Rows[1].Version
+~          "Version": 5
+=8  Tables[ConnectionSyncPolicy].Rows[0].Enabled
++          "Enabled": false,
++          "EnabledAt": null,
++          "Id": "policy-MANUAL_WRITE",
++          "IdleBackoffEnabled": true,
++          "IdleIntervalSeconds": null,
++          "IntervalSeconds": 0,
++          "JitterSeconds": 0,
++          "LastScheduledAt": null,
++          "OverlapSeconds": 0,
++          "ResourceType": "MANUAL_WRITE",
++          "TenantId": "tenant",
++          "UserDefined": true,
++          "Version": 1
++        },
++        {
++          "ConnectionId": "connection",
+=37  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:05",
+=1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:03",
+=6  Tables[ExternalEffectRecord].Rows[0].SentAt
+~          "SentAt": "T+00:00:05",
+=4  Tables[ExternalEffectRecord].Rows[0]
++        },
++        {
++          "Action": null,
++          "CompletedAt": "T+00:01:21",
++          "ConnectionId": null,
++          "CreatedAt": "T+00:01:19",
++          "EffectType": "PRICE_INVENTORY_SYNC",
++          "ExpectedValue": null,
++          "Id": "id2",
++          "IdempotencyKey": "price-inventory:job-2",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:01:21",
++          "TargetId": null,
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
+=31  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+~            "PayloadHash": "41A47D322C65A7D6BD94543DF5A7C0953E02A61A97874EE44C536B54C2664719",
+=3  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].barcode
+~                  "barcode": "PS-MODEL",
+~                  "priceWithVat": 120.00,
+~                  "vatRate": 20.0000,
+~                  "variants": [
+~                    {
+~                      "attributes": [
+~                        {
+~                          "definition": "Renk",
+~                          "value": "Siyah"
++                        },
++                        {
++                          "definition": "Beden",
++                          "value": "1"
++                        }
++                      ],
++                      "quantity": 5,
++                      "price": 0.00
++                    },
+@ 355-368 "1"→"2"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].variants[1]
+=13
+~                    }
++                  ]
+=9  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].ListPrice
+~                "ListPrice": 120.00,
+=4  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].PriceHash
+~                "PriceHash": "98570BE346E2D776C6EB9E0E7EF6013AB155308DE4FFF014A22A5DCD45FDA75D",
+~                "MerchantSku": null,
+~                "HepsiburadaSku": null,
+~                "ExternalVariantId": "PS-MODEL",
+=11  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].ListPrice
+~                "ListPrice": 120.00,
+=4  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].PriceHash
+~                "PriceHash": "98570BE346E2D776C6EB9E0E7EF6013AB155308DE4FFF014A22A5DCD45FDA75D",
+~                "MerchantSku": null,
+~                "HepsiburadaSku": null,
+~                "ExternalVariantId": "PS-MODEL",
+~                "QuantityOmitted": false,
+=14  Tables[IntegrationJob].Rows[0].PayloadJson.HoldStock
+~            "HoldStock": false,
++            "PttAvmPartialAllowed": []
+=19  Tables[IntegrationJob].Rows[0]
++        },
+@ 322-458  Tables[IntegrationJob].Rows[1]
+=8
+~          "EffectIdempotencyKey": "price-inventory:job-2",
+=1
+~          "Id": "job-2",
+~          "JobDedupKey": "golden-pi:job-2",
+=10
+~            "JobId": "job-2",
+=87
+~            "ProductId": "product",
+~            "Manual": true,
+~            "Automatic": false,
+~            "Trigger": "PANEL_SEND",
+=19
+~          "TriggerType": "user",
+=3
++        {
++          "AttemptCount": 1,
++          "AvailableAt": "T+00:00:00",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection",
++          "CorrelationId": "golden",
++          "CreatedAt": "T+00:00:00",
++          "EffectIdempotencyKey": "price-inventory:job-3",
++          "HeartbeatAt": null,
++          "Id": "job-3",
++          "JobDedupKey": "golden-pi:job-3",
++          "JobType": "PRICE_INVENTORY_SYNC",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 5,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
+@ 480-576  Tables[IntegrationJob].Rows[2].PayloadJson
+=1
+~            "JobId": "job-3",
+=1
+~            "Phase": "SUBMIT",
+=82
+~            "ExternalOperationId": null,
+~            "SubmittedAt": null,
+=9
++          "PayloadVersion": 1,
++          "Priority": 0,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "inventory",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Leased",
++          "TenantId": "tenant",
++          "TriggerType": "user",
++          "Version": 1,
++          "WaitingChecks": 0
+=37  Tables[MarketplaceProductLink].Table
++      "Table": "MarketplaceProductLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "DirtyFieldsJson": null,
++          "ExternalCode": "PS-MODEL",
++          "ExternalId": "PS-MODEL",
++          "Id": "product-link",
++          "LastError": null,
++          "LastImportedAt": null,
++          "LastImportedPayloadHash": null,
++          "LastImportedProductVersion": 0,
++          "LastPublishedAt": null,
++          "LastPublishedProductVersion": 0,
++          "ProductId": "product",
++          "SyncStatus": "SYNCED",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
+=54  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "PTTAVM",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "PTTAVM",
+=15  Tables[PriceStockSendLog].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:01:15",
+=1  Tables[PriceStockSendLog].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:06",
+=4  Tables[PriceStockSendLog].Rows[0].Id
+~          "Id": "id3",
+=1  Tables[PriceStockSendLog].Rows[0].NewListPrice
+~          "NewListPrice": 120.0000,
+=3  Tables[PriceStockSendLog].Rows[0].PlatformCode
+~          "PlatformCode": "PTTAVM",
+=4  Tables[PriceStockSendLog].Rows[0].StockCode
+~          "StockCode": "PS-MODEL",
+=5  Tables[PriceStockSendLog].Rows[1].Barcode
++          "Barcode": "869200000001",
++          "CompletedAt": "T+00:02:31",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:01:22",
++          "Currency": "TRY",
++          "ErrorCode": null,
++          "ErrorMessage": null,
++          "ExternalRequestId": "batch-golden-1",
++          "Id": "id4",
++          "JobId": "job-2",
++          "NewListPrice": 120.0000,
++          "NewQuantity": 5.0000,
++          "NewSalePrice": 120.0000,
++          "OfferId": "offer-PS-1",
++          "PlatformCode": "PTTAVM",
++          "PreviousListPrice": 120.0000,
++          "PreviousQuantity": 5.0000,
++          "PreviousSalePrice": 120.0000,
++          "Result": "APPLIED",
++          "StockCode": "PS-MODEL",
++          "TenantId": "tenant",
++          "Trigger": "PANEL_SEND",
++          "VariantId": "variant-PS-1"
++        },
++        {
+=1  Tables[PriceStockSendLog].Rows[2].CompletedAt
+~          "CompletedAt": "T+00:01:15",
+=1  Tables[PriceStockSendLog].Rows[2].CreatedAt
+~          "CreatedAt": "T+00:00:06",
+=4  Tables[PriceStockSendLog].Rows[2].Id
+~          "Id": "id5",
+=1  Tables[PriceStockSendLog].Rows[2].NewListPrice
+~          "NewListPrice": 120.0000,
+~          "NewQuantity": 5.0000,
+=2  Tables[PriceStockSendLog].Rows[2].PlatformCode
+~          "PlatformCode": "PTTAVM",
+=4  Tables[PriceStockSendLog].Rows[2].StockCode
+~          "StockCode": "PS-MODEL",
+=3  Tables[PriceStockSendLog].Rows[2]
++        },
++        {
++          "Barcode": "869200000002",
++          "CompletedAt": "T+00:02:31",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:01:22",
++          "Currency": "TRY",
++          "ErrorCode": null,
++          "ErrorMessage": null,
++          "ExternalRequestId": "batch-golden-1",
++          "Id": "id6",
++          "JobId": "job-2",
++          "NewListPrice": 120.0000,
++          "NewQuantity": 5.0000,
++          "NewSalePrice": 120.0000,
++          "OfferId": "offer-PS-2",
++          "PlatformCode": "PTTAVM",
++          "PreviousListPrice": 120.0000,
++          "PreviousQuantity": 5.0000,
++          "PreviousSalePrice": 120.0000,
++          "Result": "APPLIED",
++          "StockCode": "PS-MODEL",
++          "TenantId": "tenant",
++          "Trigger": "PANEL_SEND",
++          "VariantId": "variant-PS-2"
+=16  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id7",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id7",
+=69  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 1,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id8",
+~          "LastAttemptAt": "T+00:02:34",
+~          "LastChangedCount": 0,
+=2  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "EXTERNAL_WRITE_POLICY_DISABLED",
+~          "LastErrorAt": "T+00:02:35",
+~          "LastFailedCount": 1,
+=3  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 0,
+~          "LastRequestCount": 0,
+~          "LastRetryCount": 1,
+=1  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:01:57",
+~          "LastSuccessAt": "T+00:02:33",
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 15
+=14

@@ -1,0 +1,154 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-order_invoice_reconciliation-answers.golden.json
+=6  Runs[first].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "ORDER_INVOICE_RECONCILIATION_FAILED",
+~        "ErrorSummary": "<message:ORDER_INVOICE_RECONCILIATION_FAILED#1>",
+=4  Runs[first].Result.Succeeded
+~        "Succeeded": false,
+=6  Runs[first].Calls[3]
+~        "missingInvoices.List key=hepsiburada-missing-invoices:0 {\"Cursor\":\"0\",\"Limit\":50}"
+-        "missingInvoices.List key=hepsiburada-missing-invoices:0 {\"Cursor\":\"0\",\"Limit\":50}",
+-        "orders.Get key=hepsiburada-order-get:HB-NOT-IN-PANEL \"HB-NOT-IN-PANEL\""
+=17  Runs[next].Calls[0]
++        "orders.Get key=order-invoice-reconciliation:4000000001 \"4000000001\"",
+=1  Runs[next].Calls[2]
+~        "orders.Get key=order-invoice-reconciliation:4000000003 \"4000000003\"",
+~        "missingInvoices.List key=hepsiburada-missing-invoices:0 {\"Cursor\":\"0\",\"Limit\":50}"
+-        "orders.Get key=hepsiburada-order-get:HB-NOT-IN-PANEL \"HB-NOT-IN-PANEL\""
+=13  Tables[OperationalIssue].Rows[0].Code
+~          "Code": "ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE",
+~          "ConnectionId": "connection",
+~          "DedupeKey": "order-invoice-reconciliation-unreadable:connection",
+~          "FirstSeenAt": "T+00:00:15",
+=1  Tables[OperationalIssue].Rows[0].Kind
+~          "Kind": "INVOICE_READ_FAILING",
+=1  Tables[OperationalIssue].Rows[0].LastSeenAt
+~          "LastSeenAt": "T+00:01:32",
+=1  Tables[OperationalIssue].Rows[0].OccurrenceCount
+~          "OccurrenceCount": 2,
+=5  Tables[OperationalIssue].Rows[0].Subject
+~          "Subject": "ORDER_INVOICE_RECONCILIATION",
+~          "Summary": "<message:ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE#1>",
+=8  Tables[OperationalIssue].Rows[1].Code
+~          "Code": "REMOTE_5XX",
+=1  Tables[OperationalIssue].Rows[1].DedupeKey
+~          "DedupeKey": "order-invoice-reconciliation:connection:4000000002",
+~          "FirstSeenAt": "T+00:00:08",
+=3  Tables[OperationalIssue].Rows[1].LastSeenAt
+~          "LastSeenAt": "T+00:01:25",
+=8  Tables[OperationalIssue].Rows[1].Summary
+~          "Summary": "<message:REMOTE_5XX#1>",
+=8  Tables[OperationalIssue].Rows[2].Code
+~          "Code": "REMOTE_5XX",
+=1  Tables[OperationalIssue].Rows[2].DedupeKey
+~          "DedupeKey": "order-invoice-reconciliation:connection:invoice-status-contract",
+~          "FirstSeenAt": "T+00:00:14",
+=3  Tables[OperationalIssue].Rows[2].LastSeenAt
+~          "LastSeenAt": "T+00:01:31",
+=1  Tables[OperationalIssue].Rows[2].OccurrenceCount
+~          "OccurrenceCount": 2,
++          "OpenCount": 2,
++          "ReopenedAt": "T+00:01:31",
++          "ResolutionKind": null,
++          "ResolvedAt": "T+00:01:29",
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "<message:REMOTE_5XX#2>",
++          "TenantId": "tenant"
++        },
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "REMOTE_ORDER_NOT_FOUND",
++          "ConnectionId": null,
++          "DedupeKey": "order-invoice-reconciliation:connection:4000000001",
++          "FirstSeenAt": "T+00:00:05",
++          "Id": "id4",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:01:22",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 2,
+=6  Tables[OperationalIssue].Rows[3].Summary
+~          "Summary": "<message:REMOTE_ORDER_NOT_FOUND#2>",
+=10  Tables[OperationalIssue].Rows[4].DedupeKey
+~          "DedupeKey": "order-invoice-reconciliation:connection:4000000003",
+~          "FirstSeenAt": "T+00:00:11",
+~          "Id": "id5",
+=2  Tables[OperationalIssue].Rows[4].LastSeenAt
+~          "LastSeenAt": "T+00:01:28",
+=8  Tables[OperationalIssue].Rows[4].Summary
+~          "Summary": "<message:REMOTE_ORDER_NOT_FOUND#2>",
+=13  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id6",
+=29  Tables[Order].Rows[1].CustomerSearchStamp
+~          "CustomerSearchStamp": "id7",
+=52  Tables[Order].Rows[2].CustomerSearchStamp
+~          "CustomerSearchStamp": "id8",
+=35  Tables[OrderLine].Rows[0].ExternalLineId
+~          "ExternalLineId": "id9",
+~          "Id": "id10",
+=7  Tables[OrderLine].Rows[0].SourceSnapshotJson
+~          "SourceSnapshotJson": "<raw 1206 chars sha256:8aced3a97bb3>",
+=15  Tables[OrderLine].Rows[1].ExternalLineId
+~          "ExternalLineId": "id13",
+~          "Id": "id14",
+=7  Tables[OrderLine].Rows[1].SourceSnapshotJson
+~          "SourceSnapshotJson": "<raw 306 chars sha256:863322a0e1b2>",
+=15  Tables[OrderLine].Rows[2].ExternalLineId
+~          "ExternalLineId": "id15",
+~          "Id": "id16",
+=7  Tables[OrderLine].Rows[2].SourceSnapshotJson
+~          "SourceSnapshotJson": "<raw 325 chars sha256:57d33c1ecf12>",
+=48  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceNumber
+~          "MarketplaceInvoiceNumber": null,
+~          "MarketplaceInvoiceObservedAt": null,
+~          "MarketplaceInvoiceRawStatus": null,
+~          "MarketplaceInvoiceSourceUpdatedAt": null,
+~          "MarketplaceInvoiceStatus": "Unknown",
+~          "MarketplaceInvoiceUrl": null,
+=9  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:00",
+~          "Version": 1
+=14  Tables[ShipmentPackage].Rows[1].MarketplaceInvoiceObservedAt
+~          "MarketplaceInvoiceObservedAt": null,
+~          "MarketplaceInvoiceRawStatus": null,
+=1  Tables[ShipmentPackage].Rows[1].MarketplaceInvoiceStatus
+~          "MarketplaceInvoiceStatus": "Unknown",
+=10  Tables[ShipmentPackage].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:00",
+~          "Version": 1
+=13  Tables[ShipmentPackage].Rows[2].MarketplaceInvoiceNumber
+~          "MarketplaceInvoiceNumber": null,
+~          "MarketplaceInvoiceObservedAt": null,
+~          "MarketplaceInvoiceRawStatus": null,
+~          "MarketplaceInvoiceSourceUpdatedAt": null,
+~          "MarketplaceInvoiceStatus": "Unknown",
+~          "MarketplaceInvoiceUrl": null,
+=9  Tables[ShipmentPackage].Rows[2].UpdatedAt
+~          "UpdatedAt": "T+00:00:00",
+~          "Version": 1
+=10  Tables[SyncCursor].Rows[0].CursorStagnantSince
+~          "CursorStagnantSince": null,
+~          "Id": "id17",
+~          "LastAttemptAt": "T+00:01:18",
+~          "LastChangedCount": 0,
+=4  Tables[SyncCursor].Rows[0].LastFailedCount
+~          "LastFailedCount": 2,
+=3  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 0,
+=1  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 2,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:33",
+~          "LastUpdatedCount": 0,
+~          "OpaqueCursor": "{\"OrderId\":\"order-4000000003\",\"ExternalOrderId\":\"4000000003\"}",
+=2  Tables[SyncCursor].Rows[0].Version
+~          "Version": 11
+=8  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+~        "orders ShipmentPackage created x3"
+-        "orders ShipmentPackage updated x3"
+=5

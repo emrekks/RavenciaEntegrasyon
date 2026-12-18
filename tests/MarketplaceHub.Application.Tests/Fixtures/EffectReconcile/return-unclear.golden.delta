@@ -1,0 +1,49 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: return-reject-not-applied.golden.json
+=6  Runs[check].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "SLICE_CONTINUES",
+~        "ErrorSummary": "<message:SLICE_CONTINUES#2>",
+~        "RetryAfter": "00:00:30",
+=1  Runs[check].Result.RefundAttempt
+~        "RefundAttempt": true,
+=1  Runs[check].Result.Succeeded
+~        "Succeeded": false,
+~        "Continues": true
+=2  Runs[check].Calls[0]
+~        "returns.Get key=golden-effect:return_approve:verify \"fixture-id1\""
+=1  Runs[check]
++    },
+@ 3-20 "check"→"check-1"  Runs[check-1]
+=18
+@ 3-20 "check"→"check-2"  Runs[check-2]
+=18
+@ 3-20 "check"→"check-3"  Runs[check-3]
+=18
+@ 3-20 "check"→"check-4"  Runs[check-4]
+=18
+@ 75-92 "4"→"5"  Runs[check-5]
+=18
++    {
++      "Run": "check-6",
++      "JobType": "EXTERNAL_EFFECT_RECONCILE",
+@ 96-106  Runs[check-6].Result
+=11
++      "Calls": [
++        "returns.Get key=golden-effect:return_approve:verify \"fixture-id1\""
++      ]
+=7  Tables[ExternalEffectRecord].Rows[0].Action
+~          "Action": "RETURN_APPROVE",
+~          "CompletedAt": null,
+=5  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
+~          "IdempotencyKey": "golden-effect:return_approve",
+~          "LastCheckedAt": "T+00:48:13",
+~          "Outcome": null,
+=3  Tables[ExternalEffectRecord].Rows[0].UnclearChecks
+~          "UnclearChecks": 7,
+=322  Tables[ReturnDecision].Rows[0].Action
+~          "Action": "APPROVE",
+=8  Tables[ReturnDecision].Rows[0].IdempotencyKey
+~          "IdempotencyKey": "golden-effect:return_approve",
+=2  Tables[ReturnDecision].Rows[0].Status
+~          "Status": "SUBMITTING",
+=85

@@ -1,0 +1,149 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: pttavm-empty-stores.golden.json
+=21  Steps[0].Statements[1]
+~        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_listing_states catalog.channel_listing_profiles catalog.channel_listing_variants catalog.marketplace_variant_links inventory.inventory_items",
++        "SELECT catalog.channel_listing_profiles catalog.channel_listing_variants",
+=2  Steps[0].ClockReads
+~      "ClockReads": 0
+=9  Steps[2].Error.Message
+~        "Message": "MAIN stok kaydı olmayan 1 aktif teklif fiyat-stok gönderimine alınmadı: TE-B. Bu varyantlar için stok kaydı oluşturun.",
+=13  Steps[2].Statements[1]
+~        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_listing_states catalog.channel_listing_profiles catalog.channel_listing_variants catalog.marketplace_variant_links inventory.inventory_items",
++        "SELECT catalog.channel_listing_profiles catalog.channel_listing_variants",
+=2  Steps[2].ClockReads
+~      "ClockReads": 0
+=9  Steps[4].Error.Message
+~        "Message": "Fiyat-stok gönderimi için LIVE eşleşmiş ya da pazar yerinden çekilmiş varyant ve ACTIVE teklif gerekir.",
+=13  Steps[4].Statements[1]
+~        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_listing_states catalog.channel_listing_profiles catalog.channel_listing_variants catalog.marketplace_variant_links inventory.inventory_items",
++        "SELECT catalog.channel_listing_profiles catalog.channel_listing_variants",
+=2  Steps[4].ClockReads
+~      "ClockReads": 0
+=4  Tables[ChannelListingProfile].Table
++      "Table": "ChannelListingProfile",
++      "Rows": [
++        {
++          "ActualStatus": "LIVE",
++          "CargoProfile": null,
++          "ConnectionId": "connection",
++          "DeliveryTimeDays": null,
++          "DescriptionOverride": null,
++          "DesiredStatus": "LIVE",
++          "Enabled": true,
++          "ExternalBrandId": null,
++          "ExternalCategoryId": null,
++          "Id": "profile-E1",
++          "LastRejectionCode": null,
++          "Origin": null,
++          "PackageContent": null,
++          "ProductId": "card-E1",
++          "Source": null,
++          "TenantId": "tenant",
++          "TitleOverride": null,
++          "VatOverride": null,
++          "Version": 1,
++          "Warranty": null
++        }
++      ]
++    },
++    {
++      "Table": "ChannelListingVariant",
++      "Rows": [
++        {
++          "ActualStatus": "LIVE",
++          "DesiredStatus": "LIVE",
++          "ExternalBarcode": null,
++          "ExternalSku": null,
++          "Id": "listing-TE-A",
++          "ProfileId": "profile-E1",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-TE-A"
++        }
++      ]
++    },
++    {
+=6  Tables[ChannelOffer].Rows[0].Id
+~          "Id": "offer-TE-A",
+=2  Tables[ChannelOffer].Rows[0].LastSentCode
+~          "LastSentCode": "8690000000110",
+=11  Tables[ChannelOffer].Rows[0].VariantId
+~          "VariantId": "variant-TE-A",
+=8  Tables[ChannelOffer].Rows[1].Id
+~          "Id": "offer-TE-B",
+=2  Tables[ChannelOffer].Rows[1].LastSentCode
+~          "LastSentCode": "8690000000120",
+=11  Tables[ChannelOffer].Rows[1].VariantId
+~          "VariantId": "variant-TE-B",
+=7  Tables[MarketplaceListingState].Table
+~      "Table": "MarketplaceListingState",
+=2  Tables[MarketplaceListingState].Rows[0].ActualStatus
++          "ActualStatus": "LIVE",
+=1  Tables[MarketplaceListingState].Rows[0].DesiredStatus
+~          "DesiredStatus": "LIVE",
+~          "Id": "listing-state-TE-A",
+~          "LastRejectionCode": null,
+~          "PayloadHash": null,
+-          "LastError": null,
+-          "LastImportedAt": null,
+-          "LastImportedPayloadHash": null,
+-          "LastImportedProductVersion": 0,
+-          "LastPublishedAt": null,
+-          "LastPublishedProductVersion": 0,
+-          "ProductId": "card-Z1",
+-          "SyncStatus": "SYNCED",
+=1  Tables[MarketplaceListingState].Rows[0].VariantId
++          "VariantId": "variant-TE-A",
+=9  Tables[MarketplaceVariantLink].Rows[0].ExternalBarcode
+~          "ExternalBarcode": "8690000000110",
+~          "ExternalId": "8690000000110",
+~          "ExternalSku": "TE-A",
+=4  Tables[MarketplaceVariantLink].Rows[0].Id
+~          "Id": "link-TE-A",
+=9  Tables[MarketplaceVariantLink].Rows[0].VariantId
+~          "VariantId": "variant-TE-A",
+=4  Tables[MarketplaceVariantLink].Rows[1].ExternalBarcode
+~          "ExternalBarcode": "8690000000120",
+~          "ExternalId": "8690000000120",
+~          "ExternalSku": "TE-B",
+=4  Tables[MarketplaceVariantLink].Rows[1].Id
+~          "Id": "link-TE-B",
+=9  Tables[MarketplaceVariantLink].Rows[1].VariantId
+~          "VariantId": "variant-TE-B",
+=10  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "TRENDYOL",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "TRENDYOL",
+=24  Tables[Product].Rows[0].Id
+~          "Id": "card-E1",
+=3  Tables[Product].Rows[0].Title
+~          "Title": "Kart E1",
+=23  Tables[ProductModel].Rows[0].ModelCode
+~          "ModelCode": "CB-MODEL",
+~          "ModelCodeKey": "CB-MODEL",
+=1  Tables[ProductModel].Rows[0].Title
+~          "Title": "Kart E1",
+=13  Tables[ProductVariant].Rows[0].Barcode
+~          "Barcode": "8690000000110",
+~          "BarcodeNormalized": "8690000000110",
+=5  Tables[ProductVariant].Rows[0].Id
+~          "Id": "variant-TE-A",
+=1  Tables[ProductVariant].Rows[0].ModelCode
+~          "ModelCode": "CB-MODEL",
+~          "OptionSignature": "Renk=Siyah|Beden=A",
+~          "ProductId": "card-E1",
+~          "Sku": "TE-A",
+~          "SkuNormalized": "TE-A",
+~          "SortOrder": 1,
+=8  Tables[ProductVariant].Rows[1].Barcode
+~          "Barcode": "8690000000120",
+~          "BarcodeNormalized": "8690000000120",
+=5  Tables[ProductVariant].Rows[1].Id
+~          "Id": "variant-TE-B",
+=1  Tables[ProductVariant].Rows[1].ModelCode
+~          "ModelCode": "CB-MODEL",
+~          "OptionSignature": "Renk=Siyah|Beden=B",
+~          "ProductId": "card-E1",
+~          "Sku": "TE-B",
+~          "SkuNormalized": "TE-B",
+~          "SortOrder": 2,
+=20

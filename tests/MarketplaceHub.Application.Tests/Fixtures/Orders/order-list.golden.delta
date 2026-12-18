@@ -1,0 +1,2588 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Calls": [
++    {
++      "Name": "default page 1",
++      "Limit": 3,
++      "Page": 1,
++      "Refusal": null,
++      "Sql": [
++        0,
++        1,
++        2,
++        3,
++        4,
++        5,
++        6,
++        7,
++        8,
++        9,
++        10,
++        11,
++        12,
++        13
++      ],
++      "TotalCount": 8,
++      "HasMore": true,
++      "HasNext": true,
++      "SupportedFilters": [
++        "labelPrinted"
++      ],
++      "Items": [
++        {
++          "Id": "<id:1>",
++          "OrderNumber": "OLG-1",
++          "DerivedStatus": "NEW",
++          "Currency": "TRY",
++          "NetAmount": 100.0000,
++          "OrderedAt": "2026-12-14T09:00:00+00:00",
++          "LineCount": 1,
++          "PackageCount": 1,
++          "Version": 1,
++          "ConnectionId": "<id:2>",
++          "PlatformCode": "TRENDYOL",
++          "PlatformDisplayName": "Trendyol Mağaza",
++          "CustomerName": "Ayşe Yılmaz",
++          "OrderType": "BIREYSEL",
++          "IsMicroExport": false,
++          "ShipmentDueAt": "2026-12-15T06:00:00+00:00",
++          "IsDeadlineCritical": true,
++          "InvoiceStatus": "FATURA_KONTROLDE",
++          "CargoProviderName": "ARAS",
++          "CargoTrackingNumber": "T-1",
++          "PrimaryImageUrl": null,
++          "ProductQuantity": 1.0000,
++          "CustomerTaxOrIdentityNumber": "***8901",
++          "ShipmentAddress": {
++            "FullName": null,
++            "FullAddress": null,
++            "Address1": null,
++            "Address2": null,
++            "Neighborhood": null,
++            "District": "Bornova",
++            "City": "İzmir",
++            "PostalCode": null,
++            "CountryCode": null,
++            "IsDeliveryPoint": false,
++            "DeliveryPointType": null
++          },
++          "GrossAmount": 120.0000,
++          "DiscountAmount": 20.0000,
++          "Lines": [
++            {
++              "Id": "<id:3>",
++              "Sku": "A",
++              "Barcode": null,
++              "Title": "Ürün A",
++              "OrderedQuantity": 2.0000,
++              "CancelledQuantity": 1.0000,
++              "ShippedQuantity": 0.0000,
++              "DeliveredQuantity": 0.0000,
++              "ReturnedQuantity": 0.0000,
++              "UnitPrice": 50.0000,
++              "VatRate": 20.0000,
++              "RawStatus": "Created",
++              "VariantId": null,
++              "ModelCode": null,
++              "OptionSignature": null,
++              "ImageUrl": null,
++              "AllocatedQuantity": 0,
++              "ReturnAmounts": null,
++              "FallbackImageUrl": null
++            },
+@ 71-91 "3"→"4"  Calls[default page 1].Items[0].Lines[1]
+=2
+~              "Sku": "B",
+~              "Barcode": "869000000001",
+~              "Title": "Ürün B",
+~              "OrderedQuantity": 1.0000,
+=14
+~            }
++          ],
++          "Packages": [
++            {
++              "Id": "<id:5>",
++              "OrderId": "<id:1>",
++              "OrderNumber": "OLG-1",
++              "ExternalPackageId": "OLG-1-P",
++              "Status": "NEW",
++              "RawStatus": "New",
++              "CargoTrackingNumber": "T-1",
++              "StatusOccurredAt": "2026-12-14T09:00:00+00:00",
++              "Version": 1,
++              "CargoProviderName": "ARAS",
++              "IsResend": false,
++              "UnreadableLineCount": 0,
++              "ManualInvoiceStatus": null,
++              "CargoBarcode": null
++            }
++          ],
++          "InvoiceId": "<id:6>",
++          "HasInvoiceDocumentLink": false,
++          "PlatformInfo": null,
++          "ShippedAt": null,
++          "LabelPrintedAt": null,
++          "Marks": {
++            "MicroExport": false,
++            "MicroExportCountryCode": null,
++            "DeliveryPoint": false,
++            "DeliveryPointType": null,
++            "FastDeliveryType": null,
++            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
++          },
++          "UnreadableLineCount": 0,
++          "AmountMayBeIncomplete": false,
++          "BuyerType": {
++            "Kind": "Individual",
++            "Reason": "TC kimlik numarası var"
++          },
++          "ExchangeResend": null,
++          "ManualResend": null
++        },
++        {
++          "Id": "<id:7>",
++          "OrderNumber": "OLG-4",
++          "DerivedStatus": "NEW",
++          "Currency": "TRY",
++          "NetAmount": 100.0000,
++          "OrderedAt": "2026-12-14T07:00:00+00:00",
++          "LineCount": 1,
++          "PackageCount": 0,
++          "Version": 1,
++          "ConnectionId": "<id:8>",
++          "PlatformCode": "HEPSIBURADA",
++          "PlatformDisplayName": "HB Mağaza",
++          "CustomerName": "—",
++          "OrderType": "BIREYSEL",
++          "IsMicroExport": false,
++          "ShipmentDueAt": null,
++          "IsDeadlineCritical": false,
++          "InvoiceStatus": "FATURA_BILINMIYOR",
++          "CargoProviderName": null,
++          "CargoTrackingNumber": null,
++          "PrimaryImageUrl": null,
++          "ProductQuantity": 1.0000,
++          "CustomerTaxOrIdentityNumber": null,
+@ 55-67  Calls[default page 1].Items[1].ShipmentAddress
+=13
++          "GrossAmount": 120.0000,
++          "DiscountAmount": 20.0000,
++          "Lines": [
+@ 92-112 "4"→"9"  Calls[default page 1].Items[1].Lines[0]
+=2
+~              "Sku": "E",
+~              "Barcode": null,
+~              "Title": "Ürün E",
+=1
+~              "CancelledQuantity": 0.0000,
+=14
++          ],
++          "Packages": [],
++          "InvoiceId": null,
++          "HasInvoiceDocumentLink": false,
++          "PlatformInfo": null,
++          "ShippedAt": null,
++          "LabelPrintedAt": null,
++          "Marks": null,
++          "UnreadableLineCount": 0,
++          "AmountMayBeIncomplete": false,
++          "BuyerType": {
++            "Kind": "Individual",
++            "Reason": "Bilgi yok, bireysel sayıldı"
++          },
++          "ExchangeResend": null,
++          "ManualResend": null
++        },
+@ 154-231 "7"→"10"  Calls[default page 1].Items[2]
+=2
+~          "OrderNumber": "OLG-2",
+~          "DerivedStatus": "SHIPPED",
+=2
+~          "OrderedAt": "2026-12-14T05:00:00+00:00",
+=1
+~          "PackageCount": 1,
+=1
+~          "ConnectionId": "<id:2>",
+~          "PlatformCode": "TRENDYOL",
+~          "PlatformDisplayName": "Trendyol Mağaza",
+=3
+~          "ShipmentDueAt": "2026-12-14T08:00:00+00:00",
+=1
+~          "InvoiceStatus": "FATURA_KONTROLDE",
+~          "CargoProviderName": "YURTICI",
+~          "CargoTrackingNumber": "T-2",
+=20
+~              "Id": "<id:11>",
+~              "Sku": "C",
+=1
+~              "Title": "Ürün C",
+=17
+~          "Packages": [
+~            {
+~              "Id": "<id:12>",
++              "OrderId": "<id:10>",
++              "OrderNumber": "OLG-2",
++              "ExternalPackageId": "OLG-2-P",
++              "Status": "SHIPPED",
++              "RawStatus": "Shipped",
++              "CargoTrackingNumber": "T-2",
++              "StatusOccurredAt": "2026-12-14T08:00:00+00:00",
++              "Version": 1,
++              "CargoProviderName": "YURTICI",
++              "IsResend": false,
++              "UnreadableLineCount": 0,
++              "ManualInvoiceStatus": null,
++              "CargoBarcode": null
++            }
++          ],
++          "InvoiceId": "<id:13>",
++          "HasInvoiceDocumentLink": true,
+=1
+~          "ShippedAt": "2026-12-14T08:00:00+00:00",
+=1
+~          "Marks": {
++            "MicroExport": false,
++            "MicroExportCountryCode": null,
++            "DeliveryPoint": false,
++            "DeliveryPointType": null,
++            "FastDeliveryType": null,
++            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
++          },
+=8
+~        }
++      ]
++    },
+@ 3-335  Calls[default page 2]
+=1
+~      "Name": "default page 2",
+=5
+~        14,
+=21
+~          "Id": "<id:14>",
+~          "OrderNumber": "OLG-5",
+~          "DerivedStatus": "PROCESSING",
+=2
+~          "OrderedAt": "2026-12-14T03:00:00+00:00",
+=3
+~          "ConnectionId": "<id:8>",
+~          "PlatformCode": "HEPSIBURADA",
+~          "PlatformDisplayName": "HB Mağaza",
+~          "CustomerName": "—",
+=2
+~          "ShipmentDueAt": "2026-12-14T15:00:00+00:00",
+=1
+~          "InvoiceStatus": "FATURA_ISLENIYOR",
+~          "CargoProviderName": "HEPSIJET",
+~          "CargoTrackingNumber": "T-5",
+=1
+~          "ProductQuantity": 3.0000,
+~          "CustomerTaxOrIdentityNumber": null,
+=17
+~              "Id": "<id:15>",
+~              "Sku": "F",
+=1
+~              "Title": "Ürün F",
+~              "OrderedQuantity": 3.0000,
+~              "CancelledQuantity": 0.0000,
+=13
+-            },
+-            {
+-              "Id": "<id:4>",
+-              "Sku": "B",
+-              "Barcode": "869000000001",
+-              "Title": "Ürün B",
+-              "OrderedQuantity": 1.0000,
+-              "CancelledQuantity": 1.0000,
+-              "ShippedQuantity": 0.0000,
+-              "DeliveredQuantity": 0.0000,
+-              "ReturnedQuantity": 0.0000,
+-              "UnitPrice": 50.0000,
+-              "VatRate": 20.0000,
+-              "RawStatus": "Created",
+-              "VariantId": null,
+-              "ModelCode": null,
+-              "OptionSignature": null,
+-              "ImageUrl": null,
+-              "AllocatedQuantity": 0,
+-              "ReturnAmounts": null,
+-              "FallbackImageUrl": null
+=4
+~              "Id": "<id:16>",
+~              "OrderId": "<id:14>",
+~              "OrderNumber": "OLG-5",
+~              "ExternalPackageId": "OLG-5-P",
+~              "Status": "PROCESSING",
+~              "RawStatus": "Processing",
+~              "CargoTrackingNumber": "T-5",
+~              "StatusOccurredAt": "2026-12-14T04:00:00+00:00",
+=1
+~              "CargoProviderName": "HEPSIJET",
+=6
+~          "InvoiceId": "<id:17>",
+=4
+~          "Marks": null,
+-            "MicroExport": false,
+-            "MicroExportCountryCode": null,
+-            "DeliveryPoint": false,
+-            "DeliveryPointType": null,
+-            "FastDeliveryType": null,
+-            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
+-          },
+=4
+~            "Reason": "Bilgi yok, bireysel sayıldı"
+=5
+~          "Id": "<id:18>",
+~          "OrderNumber": "OLG-7",
+=3
+~          "OrderedAt": "2026-12-13T23:00:00+00:00",
+=1
+~          "PackageCount": 1,
+=1
+~          "ConnectionId": "<id:19>",
+~          "PlatformCode": "SHOPIFY",
+~          "PlatformDisplayName": "Shopify Mağaza",
+=5
+~          "InvoiceStatus": "FATURA_INCELENECEK",
+=3
+~          "ProductQuantity": 2.0000,
+=18
+~              "Id": "<id:20>",
+~              "Sku": "H",
+=1
+~              "Title": "Ürün H",
+~              "OrderedQuantity": 2.0000,
+=16
+~          "Packages": [
++            {
++              "Id": "<id:21>",
++              "OrderId": "<id:18>",
++              "OrderNumber": "OLG-7",
++              "ExternalPackageId": "OLG-7-F",
++              "Status": "NEW",
++              "RawStatus": "New",
++              "CargoTrackingNumber": null,
++              "StatusOccurredAt": "2026-12-14T00:00:00+00:00",
++              "Version": 1,
++              "CargoProviderName": null,
++              "IsResend": false,
++              "UnreadableLineCount": 0,
++              "ManualInvoiceStatus": null,
++              "CargoBarcode": null
++            }
++          ],
+=16
+~          "Id": "<id:22>",
+~          "OrderNumber": "OLG-6",
+~          "DerivedStatus": "PROCESSING",
+=2
+~          "OrderedAt": "2026-12-13T04:00:00+00:00",
+=3
+~          "ConnectionId": "<id:23>",
+~          "PlatformCode": "N11",
+~          "PlatformDisplayName": "N11 Mağaza",
+=3
+~          "ShipmentDueAt": "2026-12-14T09:00:00+00:00",
+~          "IsDeadlineCritical": true,
+~          "InvoiceStatus": "FATURA_BEKLIYOR",
+~          "CargoProviderName": null,
+~          "CargoTrackingNumber": null,
+=20
+~              "Id": "<id:24>",
+~              "Sku": "G",
+=1
+~              "Title": "Ürün G",
+=19
+~              "Id": "<id:25>",
+~              "OrderId": "<id:22>",
+~              "OrderNumber": "OLG-6",
+~              "ExternalPackageId": "OLG-6-P",
+~              "Status": "PROCESSING",
+~              "RawStatus": "Processing",
+~              "CargoTrackingNumber": null,
+~              "StatusOccurredAt": "2026-12-13T05:00:00+00:00",
+=1
+~              "CargoProviderName": null,
+=6
+~          "InvoiceId": null,
+~          "HasInvoiceDocumentLink": false,
+~          "PlatformInfo": [],
+~          "ShippedAt": null,
+~          "LabelPrintedAt": "2026-12-14T06:00:00+00:00",
+~          "Marks": null,
+-            "MicroExport": false,
+-            "MicroExportCountryCode": null,
+-            "DeliveryPoint": false,
+-            "DeliveryPointType": null,
+-            "FastDeliveryType": null,
+-            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
+-          },
+=11
++    {
++      "Name": "default page 3",
++      "Limit": 3,
++      "Page": 1,
++      "Refusal": null,
+@ 341-356  Calls[default page 3].Sql
+=7
+-        6,
+-        7,
+=7
++      "TotalCount": 8,
++      "HasMore": false,
++      "HasNext": false,
++      "SupportedFilters": [
++        "labelPrinted"
++      ],
++      "Items": [
+@ 232-333  Calls[default page 3].Items[0]
+=1
+~          "Id": "<id:26>",
+~          "OrderNumber": "OLG-3",
+~          "DerivedStatus": "DELIVERED",
+=2
+~          "OrderedAt": "2026-12-12T08:00:00+00:00",
+=1
+~          "PackageCount": 2,
+=7
+~          "ShipmentDueAt": "2026-12-13T04:00:00+00:00",
+=1
+~          "InvoiceStatus": "FATURA_BILINMIYOR",
+~          "CargoProviderName": "ARAS",
+~          "CargoTrackingNumber": "T-3",
+=1
+~          "ProductQuantity": 2.0000,
+=18
+~              "Id": "<id:27>",
+~              "Sku": "D",
+=1
+~              "Title": "Ürün D",
+~              "OrderedQuantity": 2.0000,
+=18
+~              "Id": "<id:28>",
+~              "OrderId": "<id:26>",
+~              "OrderNumber": "OLG-3",
+~              "ExternalPackageId": "OLG-3-P",
+~              "Status": "DELIVERED",
+~              "RawStatus": "Delivered",
+~              "CargoTrackingNumber": "T-3",
+~              "StatusOccurredAt": "2026-12-14T00:00:00+00:00",
+=1
+~              "CargoProviderName": "ARAS",
+=4
++            },
++            {
++              "Id": "<id:29>",
++              "OrderId": "<id:26>",
++              "OrderNumber": "OLG-3",
++              "ExternalPackageId": "OLG-3-X",
++              "Status": "CANCELLED",
++              "RawStatus": "Cancelled",
++              "CargoTrackingNumber": null,
++              "StatusOccurredAt": "2026-12-14T01:00:00+00:00",
++              "Version": 1,
++              "CargoProviderName": null,
++              "IsResend": false,
++              "UnreadableLineCount": 0,
++              "ManualInvoiceStatus": null,
++              "CargoBarcode": null
+=2
+~          "InvoiceId": null,
+~          "HasInvoiceDocumentLink": false,
+=1
+~          "ShippedAt": "2026-12-12T18:00:00+00:00",
+=15
+~          "ExchangeResend": {
++            "PackageId": "OLG-3-R",
++            "CargoProviderName": "Aras",
++            "CargoTrackingNumber": "R-3",
++            "Shipped": true,
++            "CargoTrackingLink": "https://example.invalid/track/R-3",
++            "ClaimId": "<id:30>",
++            "ClaimVersion": 1,
++            "ShippedSource": "MARKETPLACE"
++          },
+=1
+~        },
+@ 232-333  Calls[default page 3].Items[1]
+=1
+~          "Id": "<id:31>",
+~          "OrderNumber": "OLG-8",
+~          "DerivedStatus": "CANCELLED",
+=2
+~          "OrderedAt": "2026-12-11T12:00:00+00:00",
+=9
+~          "ShipmentDueAt": null,
+=1
+~          "InvoiceStatus": "FATURA_BILINMIYOR",
+~          "CargoProviderName": null,
+~          "CargoTrackingNumber": null,
+=1
+~          "ProductQuantity": 0,
+=18
+~              "Id": "<id:32>",
+~              "Sku": "I",
+=1
+~              "Title": "Ürün I",
+=1
+~              "CancelledQuantity": 1.0000,
+=17
+~              "Id": "<id:33>",
+~              "OrderId": "<id:31>",
+~              "OrderNumber": "OLG-8",
+~              "ExternalPackageId": "OLG-8-P",
+~              "Status": "CANCELLED",
+~              "RawStatus": "Cancelled",
+~              "CargoTrackingNumber": null,
+~              "StatusOccurredAt": "2026-12-11T13:00:00+00:00",
+=1
+~              "CargoProviderName": null,
+=6
+~          "InvoiceId": null,
+~          "HasInvoiceDocumentLink": false,
+=1
+~          "ShippedAt": null,
+=16
+~          "ManualResend": {
++            "Id": "<id:34>",
++            "Version": 1,
++            "Shipped": true,
++            "ShippedAt": "2026-12-14T09:00:00+00:00"
++          }
+=1
++      ]
++    },
+@ 336-650 "default page 2"→"DATE_ASC page 1"  Calls[DATE_ASC page 1]
+=7
+~        15,
+=4
+-        6,
+-        7,
+=15
+~          "Id": "<id:31>",
+~          "OrderNumber": "OLG-8",
+~          "DerivedStatus": "CANCELLED",
+=2
+~          "OrderedAt": "2026-12-11T12:00:00+00:00",
+=3
+~          "ConnectionId": "<id:2>",
+~          "PlatformCode": "TRENDYOL",
+~          "PlatformDisplayName": "Trendyol Mağaza",
+=3
+~          "ShipmentDueAt": null,
+~          "IsDeadlineCritical": false,
+~          "InvoiceStatus": "FATURA_BILINMIYOR",
+~          "CargoProviderName": null,
+~          "CargoTrackingNumber": null,
+=1
+~          "ProductQuantity": 0,
+=18
+~              "Id": "<id:32>",
+~              "Sku": "I",
+=1
+~              "Title": "Ürün I",
+~              "OrderedQuantity": 1.0000,
+~              "CancelledQuantity": 1.0000,
+=17
+~              "Id": "<id:33>",
+~              "OrderId": "<id:31>",
+~              "OrderNumber": "OLG-8",
+~              "ExternalPackageId": "OLG-8-P",
+~              "Status": "CANCELLED",
+~              "RawStatus": "Cancelled",
+~              "CargoTrackingNumber": null,
+~              "StatusOccurredAt": "2026-12-11T13:00:00+00:00",
+=1
+~              "CargoProviderName": null,
+=6
+~          "InvoiceId": null,
+=4
+~          "Marks": {
++            "MicroExport": false,
++            "MicroExportCountryCode": null,
++            "DeliveryPoint": false,
++            "DeliveryPointType": null,
++            "FastDeliveryType": null,
++            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
++          },
+=7
+~          "ManualResend": {
++            "Id": "<id:34>",
++            "Version": 1,
++            "Shipped": true,
++            "ShippedAt": "2026-12-14T09:00:00+00:00"
++          }
+=2
+~          "Id": "<id:26>",
+~          "OrderNumber": "OLG-3",
+~          "DerivedStatus": "DELIVERED",
+=2
+~          "OrderedAt": "2026-12-12T08:00:00+00:00",
+=1
+~          "PackageCount": 2,
+=1
+~          "ConnectionId": "<id:2>",
+~          "PlatformCode": "TRENDYOL",
+~          "PlatformDisplayName": "Trendyol Mağaza",
+=3
+~          "ShipmentDueAt": "2026-12-13T04:00:00+00:00",
+=1
+~          "InvoiceStatus": "FATURA_BILINMIYOR",
+~          "CargoProviderName": "ARAS",
+~          "CargoTrackingNumber": "T-3",
+=20
+~              "Id": "<id:27>",
+~              "Sku": "D",
+=1
+~              "Title": "Ürün D",
+=19
+~              "Id": "<id:28>",
+~              "OrderId": "<id:26>",
+~              "OrderNumber": "OLG-3",
+~              "ExternalPackageId": "OLG-3-P",
+~              "Status": "DELIVERED",
+~              "RawStatus": "Delivered",
+~              "CargoTrackingNumber": "T-3",
+=2
++              "CargoProviderName": "ARAS",
++              "IsResend": false,
++              "UnreadableLineCount": 0,
++              "ManualInvoiceStatus": null,
++              "CargoBarcode": null
++            },
++            {
++              "Id": "<id:29>",
++              "OrderId": "<id:26>",
++              "OrderNumber": "OLG-3",
++              "ExternalPackageId": "OLG-3-X",
++              "Status": "CANCELLED",
++              "RawStatus": "Cancelled",
++              "CargoTrackingNumber": null,
++              "StatusOccurredAt": "2026-12-14T01:00:00+00:00",
++              "Version": 1,
+=10
+~          "ShippedAt": "2026-12-12T18:00:00+00:00",
+=1
+~          "Marks": {
++            "MicroExport": false,
++            "MicroExportCountryCode": null,
++            "DeliveryPoint": false,
++            "DeliveryPointType": null,
++            "FastDeliveryType": null,
++            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
++          },
+=6
+~          "ExchangeResend": {
++            "PackageId": "OLG-3-R",
++            "CargoProviderName": "Aras",
++            "CargoTrackingNumber": "R-3",
++            "Shipped": true,
++            "CargoTrackingLink": "https://example.invalid/track/R-3",
++            "ClaimId": "<id:30>",
++            "ClaimVersion": 1,
++            "ShippedSource": "MARKETPLACE"
++          },
+=99
+@ 3-335 "default page 1"→"DATE_ASC page 2"  Calls[DATE_ASC page 2]
+=7
+~        16,
+=21
+~          "Id": "<id:18>",
+~          "OrderNumber": "OLG-7",
+=3
+~          "OrderedAt": "2026-12-13T23:00:00+00:00",
+=3
+~          "ConnectionId": "<id:19>",
+~          "PlatformCode": "SHOPIFY",
+~          "PlatformDisplayName": "Shopify Mağaza",
+~          "CustomerName": "—",
+=2
+~          "ShipmentDueAt": null,
+~          "IsDeadlineCritical": false,
+~          "InvoiceStatus": "FATURA_INCELENECEK",
+~          "CargoProviderName": null,
+~          "CargoTrackingNumber": null,
+=1
+~          "ProductQuantity": 2.0000,
+~          "CustomerTaxOrIdentityNumber": null,
+=17
+~              "Id": "<id:20>",
+~              "Sku": "H",
+=1
+~              "Title": "Ürün H",
+=1
+~              "CancelledQuantity": 0.0000,
+=13
+-            },
+-            {
+-              "Id": "<id:4>",
+-              "Sku": "B",
+-              "Barcode": "869000000001",
+-              "Title": "Ürün B",
+-              "OrderedQuantity": 1.0000,
+-              "CancelledQuantity": 1.0000,
+-              "ShippedQuantity": 0.0000,
+-              "DeliveredQuantity": 0.0000,
+-              "ReturnedQuantity": 0.0000,
+-              "UnitPrice": 50.0000,
+-              "VatRate": 20.0000,
+-              "RawStatus": "Created",
+-              "VariantId": null,
+-              "ModelCode": null,
+-              "OptionSignature": null,
+-              "ImageUrl": null,
+-              "AllocatedQuantity": 0,
+-              "ReturnAmounts": null,
+-              "FallbackImageUrl": null
+=4
+~              "Id": "<id:21>",
+~              "OrderId": "<id:18>",
+~              "OrderNumber": "OLG-7",
+~              "ExternalPackageId": "OLG-7-F",
+=2
+~              "CargoTrackingNumber": null,
+~              "StatusOccurredAt": "2026-12-14T00:00:00+00:00",
+=1
+~              "CargoProviderName": null,
+=6
+~          "InvoiceId": null,
+=4
+~          "Marks": null,
+-            "MicroExport": false,
+-            "MicroExportCountryCode": null,
+-            "DeliveryPoint": false,
+-            "DeliveryPointType": null,
+-            "FastDeliveryType": null,
+-            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
+-          },
+=4
+~            "Reason": "Bilgi yok, bireysel sayıldı"
+=5
+~          "Id": "<id:14>",
+~          "OrderNumber": "OLG-5",
+~          "DerivedStatus": "PROCESSING",
+=2
+~          "OrderedAt": "2026-12-14T03:00:00+00:00",
+=1
+~          "PackageCount": 1,
+=7
+~          "ShipmentDueAt": "2026-12-14T15:00:00+00:00",
+~          "IsDeadlineCritical": true,
+~          "InvoiceStatus": "FATURA_ISLENIYOR",
+~          "CargoProviderName": "HEPSIJET",
+~          "CargoTrackingNumber": "T-5",
+=1
+~          "ProductQuantity": 3.0000,
+=18
+~              "Id": "<id:15>",
+~              "Sku": "F",
+=1
+~              "Title": "Ürün F",
+~              "OrderedQuantity": 3.0000,
+=16
+~          "Packages": [
+~            {
++              "Id": "<id:16>",
++              "OrderId": "<id:14>",
++              "OrderNumber": "OLG-5",
++              "ExternalPackageId": "OLG-5-P",
++              "Status": "PROCESSING",
++              "RawStatus": "Processing",
++              "CargoTrackingNumber": "T-5",
++              "StatusOccurredAt": "2026-12-14T04:00:00+00:00",
++              "Version": 1,
++              "CargoProviderName": "HEPSIJET",
++              "IsResend": false,
++              "UnreadableLineCount": 0,
++              "ManualInvoiceStatus": null,
++              "CargoBarcode": null
++            }
++          ],
++          "InvoiceId": "<id:17>",
+=118
+@ 651-912 "default"→"DATE_ASC"  Calls[DATE_ASC page 3]
+=7
+~        16,
+=4
++        6,
++        7,
+=15
+~          "Id": "<id:7>",
+~          "OrderNumber": "OLG-4",
+~          "DerivedStatus": "NEW",
+=2
+~          "OrderedAt": "2026-12-14T07:00:00+00:00",
+=1
+~          "PackageCount": 0,
+=1
+~          "ConnectionId": "<id:8>",
+~          "PlatformCode": "HEPSIBURADA",
+~          "PlatformDisplayName": "HB Mağaza",
+=3
+~          "ShipmentDueAt": null,
+=2
+~          "CargoProviderName": null,
+~          "CargoTrackingNumber": null,
+=1
+~          "ProductQuantity": 1.0000,
+=18
+~              "Id": "<id:9>",
+~              "Sku": "E",
+=1
+~              "Title": "Ürün E",
+~              "OrderedQuantity": 1.0000,
+=16
+~          "Packages": [],
+-            {
+-              "Id": "<id:28>",
+-              "OrderId": "<id:26>",
+-              "OrderNumber": "OLG-3",
+-              "ExternalPackageId": "OLG-3-P",
+-              "Status": "DELIVERED",
+-              "RawStatus": "Delivered",
+-              "CargoTrackingNumber": "T-3",
+-              "StatusOccurredAt": "2026-12-14T00:00:00+00:00",
+-              "Version": 1,
+-              "CargoProviderName": "ARAS",
+-              "IsResend": false,
+-              "UnreadableLineCount": 0,
+-              "ManualInvoiceStatus": null,
+-              "CargoBarcode": null
+-            },
+-            {
+-              "Id": "<id:29>",
+-              "OrderId": "<id:26>",
+-              "OrderNumber": "OLG-3",
+-              "ExternalPackageId": "OLG-3-X",
+-              "Status": "CANCELLED",
+-              "RawStatus": "Cancelled",
+-              "CargoTrackingNumber": null,
+-              "StatusOccurredAt": "2026-12-14T01:00:00+00:00",
+-              "Version": 1,
+-              "CargoProviderName": null,
+-              "IsResend": false,
+-              "UnreadableLineCount": 0,
+-              "ManualInvoiceStatus": null,
+-              "CargoBarcode": null
+-            }
+-          ],
+=3
+~          "ShippedAt": null,
+=1
+~          "Marks": null,
+-            "MicroExport": false,
+-            "MicroExportCountryCode": null,
+-            "DeliveryPoint": false,
+-            "DeliveryPointType": null,
+-            "FastDeliveryType": null,
+-            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
+-          },
+=6
+~          "ExchangeResend": null,
+-            "PackageId": "OLG-3-R",
+-            "CargoProviderName": "Aras",
+-            "CargoTrackingNumber": "R-3",
+-            "Shipped": true,
+-            "CargoTrackingLink": "https://example.invalid/track/R-3",
+-            "ClaimId": "<id:30>",
+-            "ClaimVersion": 1,
+-            "ShippedSource": "MARKETPLACE"
+-          },
+=3
+~          "Id": "<id:1>",
+~          "OrderNumber": "OLG-1",
+~          "DerivedStatus": "NEW",
+=2
+~          "OrderedAt": "2026-12-14T09:00:00+00:00",
+=6
+~          "CustomerName": "Ayşe Yılmaz",
+=2
+~          "ShipmentDueAt": "2026-12-15T06:00:00+00:00",
+~          "IsDeadlineCritical": true,
+~          "InvoiceStatus": "FATURA_KONTROLDE",
+~          "CargoProviderName": "ARAS",
+~          "CargoTrackingNumber": "T-1",
+=1
+~          "ProductQuantity": 1.0000,
+~          "CustomerTaxOrIdentityNumber": "***8901",
+=17
+~              "Id": "<id:3>",
+~              "Sku": "A",
+=1
+~              "Title": "Ürün A",
++              "OrderedQuantity": 2.0000,
++              "CancelledQuantity": 1.0000,
++              "ShippedQuantity": 0.0000,
++              "DeliveredQuantity": 0.0000,
++              "ReturnedQuantity": 0.0000,
++              "UnitPrice": 50.0000,
++              "VatRate": 20.0000,
++              "RawStatus": "Created",
++              "VariantId": null,
++              "ModelCode": null,
++              "OptionSignature": null,
++              "ImageUrl": null,
++              "AllocatedQuantity": 0,
++              "ReturnAmounts": null,
++              "FallbackImageUrl": null
++            },
++            {
++              "Id": "<id:4>",
++              "Sku": "B",
++              "Barcode": "869000000001",
++              "Title": "Ürün B",
+=19
+~              "Id": "<id:5>",
+~              "OrderId": "<id:1>",
+~              "OrderNumber": "OLG-1",
+~              "ExternalPackageId": "OLG-1-P",
+~              "Status": "NEW",
+~              "RawStatus": "New",
+~              "CargoTrackingNumber": "T-1",
+~              "StatusOccurredAt": "2026-12-14T09:00:00+00:00",
+=1
+~              "CargoProviderName": "ARAS",
+=6
+~          "InvoiceId": "<id:6>",
+=16
+~            "Reason": "TC kimlik numarası var"
+=2
+~          "ManualResend": null
+-            "Id": "<id:34>",
+-            "Version": 1,
+-            "Shipped": true,
+-            "ShippedAt": "2026-12-14T09:00:00+00:00"
+-          }
+=3
+@ 336-650 "default page 2"→"DUE_ASC page 1"  Calls[DUE_ASC page 1]
+=7
+~        17,
+=21
+~          "Id": "<id:26>",
+~          "OrderNumber": "OLG-3",
+~          "DerivedStatus": "DELIVERED",
+=2
+~          "OrderedAt": "2026-12-12T08:00:00+00:00",
+=1
+~          "PackageCount": 2,
+=1
+~          "ConnectionId": "<id:2>",
+~          "PlatformCode": "TRENDYOL",
+~          "PlatformDisplayName": "Trendyol Mağaza",
+=3
+~          "ShipmentDueAt": "2026-12-13T04:00:00+00:00",
+~          "IsDeadlineCritical": false,
+~          "InvoiceStatus": "FATURA_BILINMIYOR",
+~          "CargoProviderName": "ARAS",
+~          "CargoTrackingNumber": "T-3",
+=1
+~          "ProductQuantity": 2.0000,
+=18
+~              "Id": "<id:27>",
+~              "Sku": "D",
+=1
+~              "Title": "Ürün D",
+~              "OrderedQuantity": 2.0000,
+=18
+~              "Id": "<id:28>",
+~              "OrderId": "<id:26>",
+~              "OrderNumber": "OLG-3",
+~              "ExternalPackageId": "OLG-3-P",
+~              "Status": "DELIVERED",
+~              "RawStatus": "Delivered",
+~              "CargoTrackingNumber": "T-3",
+~              "StatusOccurredAt": "2026-12-14T00:00:00+00:00",
+=1
+~              "CargoProviderName": "ARAS",
+=4
++            },
++            {
++              "Id": "<id:29>",
++              "OrderId": "<id:26>",
++              "OrderNumber": "OLG-3",
++              "ExternalPackageId": "OLG-3-X",
++              "Status": "CANCELLED",
++              "RawStatus": "Cancelled",
++              "CargoTrackingNumber": null,
++              "StatusOccurredAt": "2026-12-14T01:00:00+00:00",
++              "Version": 1,
++              "CargoProviderName": null,
++              "IsResend": false,
++              "UnreadableLineCount": 0,
++              "ManualInvoiceStatus": null,
++              "CargoBarcode": null
+=2
+~          "InvoiceId": null,
+=2
+~          "ShippedAt": "2026-12-12T18:00:00+00:00",
+=1
+~          "Marks": {
++            "MicroExport": false,
++            "MicroExportCountryCode": null,
++            "DeliveryPoint": false,
++            "DeliveryPointType": null,
++            "FastDeliveryType": null,
++            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
++          },
+=6
+~          "ExchangeResend": {
++            "PackageId": "OLG-3-R",
++            "CargoProviderName": "Aras",
++            "CargoTrackingNumber": "R-3",
++            "Shipped": true,
++            "CargoTrackingLink": "https://example.invalid/track/R-3",
++            "ClaimId": "<id:30>",
++            "ClaimVersion": 1,
++            "ShippedSource": "MARKETPLACE"
++          },
+=3
+~          "Id": "<id:10>",
+~          "OrderNumber": "OLG-2",
+~          "DerivedStatus": "SHIPPED",
+=2
+~          "OrderedAt": "2026-12-14T05:00:00+00:00",
+=3
+~          "ConnectionId": "<id:2>",
+~          "PlatformCode": "TRENDYOL",
+~          "PlatformDisplayName": "Trendyol Mağaza",
+=3
+~          "ShipmentDueAt": "2026-12-14T08:00:00+00:00",
+=1
+~          "InvoiceStatus": "FATURA_KONTROLDE",
+~          "CargoProviderName": "YURTICI",
+~          "CargoTrackingNumber": "T-2",
+=1
+~          "ProductQuantity": 1.0000,
+=18
+~              "Id": "<id:11>",
+~              "Sku": "C",
+=1
+~              "Title": "Ürün C",
+~              "OrderedQuantity": 1.0000,
+=18
+~              "Id": "<id:12>",
+~              "OrderId": "<id:10>",
+~              "OrderNumber": "OLG-2",
+~              "ExternalPackageId": "OLG-2-P",
+~              "Status": "SHIPPED",
+~              "RawStatus": "Shipped",
+~              "CargoTrackingNumber": "T-2",
+~              "StatusOccurredAt": "2026-12-14T08:00:00+00:00",
+=1
+~              "CargoProviderName": "YURTICI",
+=6
+~          "InvoiceId": "<id:13>",
+~          "HasInvoiceDocumentLink": true,
+=1
+~          "ShippedAt": "2026-12-14T08:00:00+00:00",
+=1
+~          "Marks": {
++            "MicroExport": false,
++            "MicroExportCountryCode": null,
++            "DeliveryPoint": false,
++            "DeliveryPointType": null,
++            "FastDeliveryType": null,
++            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
++          },
+=106
+@ 336-650 "default"→"DUE_ASC"  Calls[DUE_ASC page 2]
+=7
+~        18,
+=116
+~          "Id": "<id:1>",
+~          "OrderNumber": "OLG-1",
+=3
+~          "OrderedAt": "2026-12-14T09:00:00+00:00",
+=3
+~          "ConnectionId": "<id:2>",
+~          "PlatformCode": "TRENDYOL",
+~          "PlatformDisplayName": "Trendyol Mağaza",
+~          "CustomerName": "Ayşe Yılmaz",
+=2
+~          "ShipmentDueAt": "2026-12-15T06:00:00+00:00",
+~          "IsDeadlineCritical": true,
+~          "InvoiceStatus": "FATURA_KONTROLDE",
+~          "CargoProviderName": "ARAS",
+~          "CargoTrackingNumber": "T-1",
+=1
+~          "ProductQuantity": 1.0000,
+~          "CustomerTaxOrIdentityNumber": "***8901",
+=17
+~              "Id": "<id:3>",
+~              "Sku": "A",
+=1
+~              "Title": "Ürün A",
+=1
+~              "CancelledQuantity": 1.0000,
+=13
++            },
++            {
++              "Id": "<id:4>",
++              "Sku": "B",
++              "Barcode": "869000000001",
++              "Title": "Ürün B",
++              "OrderedQuantity": 1.0000,
++              "CancelledQuantity": 1.0000,
++              "ShippedQuantity": 0.0000,
++              "DeliveredQuantity": 0.0000,
++              "ReturnedQuantity": 0.0000,
++              "UnitPrice": 50.0000,
++              "VatRate": 20.0000,
++              "RawStatus": "Created",
++              "VariantId": null,
++              "ModelCode": null,
++              "OptionSignature": null,
++              "ImageUrl": null,
++              "AllocatedQuantity": 0,
++              "ReturnAmounts": null,
++              "FallbackImageUrl": null
+=4
+~              "Id": "<id:5>",
+~              "OrderId": "<id:1>",
+~              "OrderNumber": "OLG-1",
+~              "ExternalPackageId": "OLG-1-P",
+=2
+~              "CargoTrackingNumber": "T-1",
+~              "StatusOccurredAt": "2026-12-14T09:00:00+00:00",
+=1
+~              "CargoProviderName": "ARAS",
+=6
+~          "InvoiceId": "<id:6>",
+=4
+~          "Marks": {
++            "MicroExport": false,
++            "MicroExportCountryCode": null,
++            "DeliveryPoint": false,
++            "DeliveryPointType": null,
++            "FastDeliveryType": null,
++            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
++          },
+=4
+~            "Reason": "TC kimlik numarası var"
+=5
+~          "Id": "<id:31>",
+~          "OrderNumber": "OLG-8",
+~          "DerivedStatus": "CANCELLED",
+=2
+~          "OrderedAt": "2026-12-11T12:00:00+00:00",
+=3
+~          "ConnectionId": "<id:2>",
+~          "PlatformCode": "TRENDYOL",
+~          "PlatformDisplayName": "Trendyol Mağaza",
+=3
+~          "ShipmentDueAt": null,
+~          "IsDeadlineCritical": false,
+~          "InvoiceStatus": "FATURA_BILINMIYOR",
+=3
+~          "ProductQuantity": 0,
+=18
+~              "Id": "<id:32>",
+~              "Sku": "I",
+=1
+~              "Title": "Ürün I",
+=1
+~              "CancelledQuantity": 1.0000,
+=17
+~              "Id": "<id:33>",
+~              "OrderId": "<id:31>",
+~              "OrderNumber": "OLG-8",
+~              "ExternalPackageId": "OLG-8-P",
+~              "Status": "CANCELLED",
+~              "RawStatus": "Cancelled",
+=1
+~              "StatusOccurredAt": "2026-12-11T13:00:00+00:00",
+=10
+~          "PlatformInfo": null,
+=1
+~          "LabelPrintedAt": null,
+~          "Marks": {
++            "MicroExport": false,
++            "MicroExportCountryCode": null,
++            "DeliveryPoint": false,
++            "DeliveryPointType": null,
++            "FastDeliveryType": null,
++            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
++          },
+=7
+~          "ManualResend": {
++            "Id": "<id:34>",
++            "Version": 1,
++            "Shipped": true,
++            "ShippedAt": "2026-12-14T09:00:00+00:00"
++          }
+=3
+@ 1592-1822 "DATE_ASC"→"DUE_ASC"  Calls[DUE_ASC page 3]
+=7
+~        19,
+=4
+-        6,
+-        7,
+=15
+~          "Id": "<id:18>",
+~          "OrderNumber": "OLG-7",
+=3
+~          "OrderedAt": "2026-12-13T23:00:00+00:00",
+=1
+~          "PackageCount": 1,
+=1
+~          "ConnectionId": "<id:19>",
+~          "PlatformCode": "SHOPIFY",
+~          "PlatformDisplayName": "Shopify Mağaza",
+=5
+~          "InvoiceStatus": "FATURA_INCELENECEK",
+=3
+~          "ProductQuantity": 2.0000,
+=18
+~              "Id": "<id:20>",
+~              "Sku": "H",
+=1
+~              "Title": "Ürün H",
+~              "OrderedQuantity": 2.0000,
+=16
+~          "Packages": [
++            {
++              "Id": "<id:21>",
++              "OrderId": "<id:18>",
++              "OrderNumber": "OLG-7",
++              "ExternalPackageId": "OLG-7-F",
++              "Status": "NEW",
++              "RawStatus": "New",
++              "CargoTrackingNumber": null,
++              "StatusOccurredAt": "2026-12-14T00:00:00+00:00",
++              "Version": 1,
++              "CargoProviderName": null,
++              "IsResend": false,
++              "UnreadableLineCount": 0,
++              "ManualInvoiceStatus": null,
++              "CargoBarcode": null
++            }
++          ],
+=16
+~          "Id": "<id:7>",
+~          "OrderNumber": "OLG-4",
+=3
+~          "OrderedAt": "2026-12-14T07:00:00+00:00",
+=1
+~          "PackageCount": 0,
+=1
+~          "ConnectionId": "<id:8>",
+~          "PlatformCode": "HEPSIBURADA",
+~          "PlatformDisplayName": "HB Mağaza",
+~          "CustomerName": "—",
+=2
+~          "ShipmentDueAt": null,
+~          "IsDeadlineCritical": false,
+~          "InvoiceStatus": "FATURA_BILINMIYOR",
+~          "CargoProviderName": null,
+~          "CargoTrackingNumber": null,
+=2
+~          "CustomerTaxOrIdentityNumber": null,
+=17
+~              "Id": "<id:9>",
+~              "Sku": "E",
+=1
+~              "Title": "Ürün E",
+-              "OrderedQuantity": 2.0000,
+-              "CancelledQuantity": 1.0000,
+-              "ShippedQuantity": 0.0000,
+-              "DeliveredQuantity": 0.0000,
+-              "ReturnedQuantity": 0.0000,
+-              "UnitPrice": 50.0000,
+-              "VatRate": 20.0000,
+-              "RawStatus": "Created",
+-              "VariantId": null,
+-              "ModelCode": null,
+-              "OptionSignature": null,
+-              "ImageUrl": null,
+-              "AllocatedQuantity": 0,
+-              "ReturnAmounts": null,
+-              "FallbackImageUrl": null
+-            },
+-            {
+-              "Id": "<id:4>",
+-              "Sku": "B",
+-              "Barcode": "869000000001",
+-              "Title": "Ürün B",
+=1
+~              "CancelledQuantity": 0.0000,
+=15
+~          "Packages": [],
+~          "InvoiceId": null,
+-              "Id": "<id:5>",
+-              "OrderId": "<id:1>",
+-              "OrderNumber": "OLG-1",
+-              "ExternalPackageId": "OLG-1-P",
+-              "Status": "NEW",
+-              "RawStatus": "New",
+-              "CargoTrackingNumber": "T-1",
+-              "StatusOccurredAt": "2026-12-14T09:00:00+00:00",
+-              "Version": 1,
+-              "CargoProviderName": "ARAS",
+-              "IsResend": false,
+-              "UnreadableLineCount": 0,
+-              "ManualInvoiceStatus": null,
+-              "CargoBarcode": null
+-            }
+-          ],
+-          "InvoiceId": "<id:6>",
+=4
+~          "Marks": null,
+-            "MicroExport": false,
+-            "MicroExportCountryCode": null,
+-            "DeliveryPoint": false,
+-            "DeliveryPointType": null,
+-            "FastDeliveryType": null,
+-            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
+-          },
+=4
+~            "Reason": "Bilgi yok, bireysel sayıldı"
+=6
+@ 3-335 "default"→"DUE_DESC"  Calls[DUE_DESC page 1]
+=7
+~        20,
+=144
+~          "Id": "<id:14>",
+~          "OrderNumber": "OLG-5",
+~          "DerivedStatus": "PROCESSING",
+=2
+~          "OrderedAt": "2026-12-14T03:00:00+00:00",
+=1
+~          "PackageCount": 1,
+=7
+~          "ShipmentDueAt": "2026-12-14T15:00:00+00:00",
+~          "IsDeadlineCritical": true,
+~          "InvoiceStatus": "FATURA_ISLENIYOR",
+~          "CargoProviderName": "HEPSIJET",
+~          "CargoTrackingNumber": "T-5",
+=1
+~          "ProductQuantity": 3.0000,
+=18
+~              "Id": "<id:15>",
+~              "Sku": "F",
+=1
+~              "Title": "Ürün F",
+~              "OrderedQuantity": 3.0000,
+=16
+~          "Packages": [
+~            {
++              "Id": "<id:16>",
++              "OrderId": "<id:14>",
++              "OrderNumber": "OLG-5",
++              "ExternalPackageId": "OLG-5-P",
++              "Status": "PROCESSING",
++              "RawStatus": "Processing",
++              "CargoTrackingNumber": "T-5",
++              "StatusOccurredAt": "2026-12-14T04:00:00+00:00",
++              "Version": 1,
++              "CargoProviderName": "HEPSIJET",
++              "IsResend": false,
++              "UnreadableLineCount": 0,
++              "ManualInvoiceStatus": null,
++              "CargoBarcode": null
++            }
++          ],
++          "InvoiceId": "<id:17>",
+=15
+~          "Id": "<id:22>",
+~          "OrderNumber": "OLG-6",
+~          "DerivedStatus": "PROCESSING",
+=2
+~          "OrderedAt": "2026-12-13T04:00:00+00:00",
+=3
+~          "ConnectionId": "<id:23>",
+~          "PlatformCode": "N11",
+~          "PlatformDisplayName": "N11 Mağaza",
+=3
+~          "ShipmentDueAt": "2026-12-14T09:00:00+00:00",
+~          "IsDeadlineCritical": true,
+~          "InvoiceStatus": "FATURA_BEKLIYOR",
+~          "CargoProviderName": null,
+~          "CargoTrackingNumber": null,
+=20
+~              "Id": "<id:24>",
+~              "Sku": "G",
+=1
+~              "Title": "Ürün G",
+=19
+~              "Id": "<id:25>",
+~              "OrderId": "<id:22>",
+~              "OrderNumber": "OLG-6",
+~              "ExternalPackageId": "OLG-6-P",
+~              "Status": "PROCESSING",
+~              "RawStatus": "Processing",
+~              "CargoTrackingNumber": null,
+~              "StatusOccurredAt": "2026-12-13T05:00:00+00:00",
+=1
+~              "CargoProviderName": null,
+=6
+~          "InvoiceId": null,
+~          "HasInvoiceDocumentLink": false,
+~          "PlatformInfo": [],
+~          "ShippedAt": null,
+~          "LabelPrintedAt": "2026-12-14T06:00:00+00:00",
+~          "Marks": null,
+-            "MicroExport": false,
+-            "MicroExportCountryCode": null,
+-            "DeliveryPoint": false,
+-            "DeliveryPointType": null,
+-            "FastDeliveryType": null,
+-            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
+-          },
+=11
+@ 913-1269 "DATE_ASC page 1"→"DUE_DESC page 2"  Calls[DUE_DESC page 2]
+=7
+~        21,
+=4
++        6,
++        7,
+=15
+~          "Id": "<id:10>",
+~          "OrderNumber": "OLG-2",
+~          "DerivedStatus": "SHIPPED",
+=2
+~          "OrderedAt": "2026-12-14T05:00:00+00:00",
+=9
+~          "ShipmentDueAt": "2026-12-14T08:00:00+00:00",
+=1
+~          "InvoiceStatus": "FATURA_KONTROLDE",
+~          "CargoProviderName": "YURTICI",
+~          "CargoTrackingNumber": "T-2",
+=1
+~          "ProductQuantity": 1.0000,
+=18
+~              "Id": "<id:11>",
+~              "Sku": "C",
+=1
+~              "Title": "Ürün C",
+=1
+~              "CancelledQuantity": 0.0000,
+=17
+~              "Id": "<id:12>",
+~              "OrderId": "<id:10>",
+~              "OrderNumber": "OLG-2",
+~              "ExternalPackageId": "OLG-2-P",
+~              "Status": "SHIPPED",
+~              "RawStatus": "Shipped",
+~              "CargoTrackingNumber": "T-2",
+~              "StatusOccurredAt": "2026-12-14T08:00:00+00:00",
+=1
+~              "CargoProviderName": "YURTICI",
+=6
+~          "InvoiceId": "<id:13>",
+~          "HasInvoiceDocumentLink": true,
+=1
+~          "ShippedAt": "2026-12-14T08:00:00+00:00",
+=16
+~          "ManualResend": null
+-            "Id": "<id:34>",
+-            "Version": 1,
+-            "Shipped": true,
+-            "ShippedAt": "2026-12-14T09:00:00+00:00"
+-          }
+=129
+~          "Id": "<id:7>",
+~          "OrderNumber": "OLG-4",
+~          "DerivedStatus": "NEW",
+=2
+~          "OrderedAt": "2026-12-14T07:00:00+00:00",
+=1
+~          "PackageCount": 0,
+=1
+~          "ConnectionId": "<id:8>",
+~          "PlatformCode": "HEPSIBURADA",
+~          "PlatformDisplayName": "HB Mağaza",
+=3
+~          "ShipmentDueAt": null,
+~          "IsDeadlineCritical": false,
+~          "InvoiceStatus": "FATURA_BILINMIYOR",
+=22
+~              "Id": "<id:9>",
+~              "Sku": "E",
+=1
+~              "Title": "Ürün E",
+=17
+~          "Packages": [],
+-            {
+-              "Id": "<id:25>",
+-              "OrderId": "<id:22>",
+-              "OrderNumber": "OLG-6",
+-              "ExternalPackageId": "OLG-6-P",
+-              "Status": "PROCESSING",
+-              "RawStatus": "Processing",
+-              "CargoTrackingNumber": null,
+-              "StatusOccurredAt": "2026-12-13T05:00:00+00:00",
+-              "Version": 1,
+-              "CargoProviderName": null,
+-              "IsResend": false,
+-              "UnreadableLineCount": 0,
+-              "ManualInvoiceStatus": null,
+-              "CargoBarcode": null
+-            }
+-          ],
+=2
+~          "PlatformInfo": null,
+=1
+~          "LabelPrintedAt": null,
+=12
+@ 2532-2732 "DUE_ASC"→"DUE_DESC"  Calls[DUE_DESC page 3]
+=7
+~        22,
+=114
+~          "Id": "<id:31>",
+~          "OrderNumber": "OLG-8",
+~          "DerivedStatus": "CANCELLED",
+=2
+~          "OrderedAt": "2026-12-11T12:00:00+00:00",
+=1
+~          "PackageCount": 1,
+=1
+~          "ConnectionId": "<id:2>",
+~          "PlatformCode": "TRENDYOL",
+~          "PlatformDisplayName": "Trendyol Mağaza",
+=9
+~          "ProductQuantity": 0,
+=18
+~              "Id": "<id:32>",
+~              "Sku": "I",
+=1
+~              "Title": "Ürün I",
+=1
+~              "CancelledQuantity": 1.0000,
+=15
+~          "Packages": [
++            {
++              "Id": "<id:33>",
++              "OrderId": "<id:31>",
++              "OrderNumber": "OLG-8",
++              "ExternalPackageId": "OLG-8-P",
++              "Status": "CANCELLED",
++              "RawStatus": "Cancelled",
++              "CargoTrackingNumber": null,
++              "StatusOccurredAt": "2026-12-11T13:00:00+00:00",
++              "Version": 1,
++              "CargoProviderName": null,
++              "IsResend": false,
++              "UnreadableLineCount": 0,
++              "ManualInvoiceStatus": null,
++              "CargoBarcode": null
++            }
++          ],
+=5
+~          "Marks": {
++            "MicroExport": false,
++            "MicroExportCountryCode": null,
++            "DeliveryPoint": false,
++            "DeliveryPointType": null,
++            "FastDeliveryType": null,
++            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
++          },
+=7
+~          "ManualResend": {
++            "Id": "<id:34>",
++            "Version": 1,
++            "Shipped": true,
++            "ShippedAt": "2026-12-14T09:00:00+00:00"
++          }
+=3
+@ 1823-2176 "DUE_ASC"→"SHIP_ASC"  Calls[SHIP_ASC page 1]
+=7
+~        23,
+=250
+~          "Id": "<id:31>",
+~          "OrderNumber": "OLG-8",
+~          "DerivedStatus": "CANCELLED",
+=2
+~          "OrderedAt": "2026-12-11T12:00:00+00:00",
+=3
+~          "ConnectionId": "<id:2>",
+~          "PlatformCode": "TRENDYOL",
+~          "PlatformDisplayName": "Trendyol Mağaza",
+=3
+~          "ShipmentDueAt": null,
+~          "IsDeadlineCritical": false,
+~          "InvoiceStatus": "FATURA_BILINMIYOR",
+=3
+~          "ProductQuantity": 0,
+=18
+~              "Id": "<id:32>",
+~              "Sku": "I",
+=1
+~              "Title": "Ürün I",
+=1
+~              "CancelledQuantity": 1.0000,
+=17
+~              "Id": "<id:33>",
+~              "OrderId": "<id:31>",
+~              "OrderNumber": "OLG-8",
+~              "ExternalPackageId": "OLG-8-P",
+~              "Status": "CANCELLED",
+~              "RawStatus": "Cancelled",
+=1
+~              "StatusOccurredAt": "2026-12-11T13:00:00+00:00",
+=10
+~          "PlatformInfo": null,
+=1
+~          "LabelPrintedAt": null,
+~          "Marks": {
++            "MicroExport": false,
++            "MicroExportCountryCode": null,
++            "DeliveryPoint": false,
++            "DeliveryPointType": null,
++            "FastDeliveryType": null,
++            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
++          },
+=7
+~          "ManualResend": {
++            "Id": "<id:34>",
++            "Version": 1,
++            "Shipped": true,
++            "ShippedAt": "2026-12-14T09:00:00+00:00"
++          }
+=3
+@ 336-650 "default"→"SHIP_ASC"  Calls[SHIP_ASC page 2]
+=7
+~        24,
+=21
+~          "Id": "<id:22>",
+~          "OrderNumber": "OLG-6",
+=3
+~          "OrderedAt": "2026-12-13T04:00:00+00:00",
+=3
+~          "ConnectionId": "<id:23>",
+~          "PlatformCode": "N11",
+~          "PlatformDisplayName": "N11 Mağaza",
+=3
+~          "ShipmentDueAt": "2026-12-14T09:00:00+00:00",
+=1
+~          "InvoiceStatus": "FATURA_BEKLIYOR",
+~          "CargoProviderName": null,
+~          "CargoTrackingNumber": null,
+=1
+~          "ProductQuantity": 1.0000,
+=18
+~              "Id": "<id:24>",
+~              "Sku": "G",
+=1
+~              "Title": "Ürün G",
+~              "OrderedQuantity": 1.0000,
+=18
+~              "Id": "<id:25>",
+~              "OrderId": "<id:22>",
+~              "OrderNumber": "OLG-6",
+~              "ExternalPackageId": "OLG-6-P",
+=2
+~              "CargoTrackingNumber": null,
+~              "StatusOccurredAt": "2026-12-13T05:00:00+00:00",
+=1
+~              "CargoProviderName": null,
+=6
+~          "InvoiceId": null,
+=1
+~          "PlatformInfo": [],
+=1
+~          "LabelPrintedAt": "2026-12-14T06:00:00+00:00",
+=106
+~          "Id": "<id:14>",
+~          "OrderNumber": "OLG-5",
+=3
+~          "OrderedAt": "2026-12-14T03:00:00+00:00",
+=3
+~          "ConnectionId": "<id:8>",
+~          "PlatformCode": "HEPSIBURADA",
+~          "PlatformDisplayName": "HB Mağaza",
+=3
+~          "ShipmentDueAt": "2026-12-14T15:00:00+00:00",
+=1
+~          "InvoiceStatus": "FATURA_ISLENIYOR",
+~          "CargoProviderName": "HEPSIJET",
+~          "CargoTrackingNumber": "T-5",
+=1
+~          "ProductQuantity": 3.0000,
+=18
+~              "Id": "<id:15>",
+~              "Sku": "F",
+=1
+~              "Title": "Ürün F",
+~              "OrderedQuantity": 3.0000,
+=18
+~              "Id": "<id:16>",
+~              "OrderId": "<id:14>",
+~              "OrderNumber": "OLG-5",
+~              "ExternalPackageId": "OLG-5-P",
+=2
+~              "CargoTrackingNumber": "T-5",
+~              "StatusOccurredAt": "2026-12-14T04:00:00+00:00",
+=1
+~              "CargoProviderName": "HEPSIJET",
+=6
+~          "InvoiceId": "<id:17>",
+=1
+~          "PlatformInfo": null,
+=1
+~          "LabelPrintedAt": null,
+=12
+@ 1592-1822 "DATE_ASC"→"SHIP_ASC"  Calls[SHIP_ASC page 3]
+=7
+~        24,
+=223
+@ 3076-3412 "DUE_DESC page 2"→"SHIP_DESC page 1"  Calls[SHIP_DESC page 1]
+=7
+~        25,
+=250
+~          "Id": "<id:1>",
+~          "OrderNumber": "OLG-1",
+=3
+~          "OrderedAt": "2026-12-14T09:00:00+00:00",
+=1
+~          "PackageCount": 1,
+=1
+~          "ConnectionId": "<id:2>",
+~          "PlatformCode": "TRENDYOL",
+~          "PlatformDisplayName": "Trendyol Mağaza",
+~          "CustomerName": "Ayşe Yılmaz",
+=2
+~          "ShipmentDueAt": "2026-12-15T06:00:00+00:00",
+~          "IsDeadlineCritical": true,
+~          "InvoiceStatus": "FATURA_KONTROLDE",
+~          "CargoProviderName": "ARAS",
+~          "CargoTrackingNumber": "T-1",
+=2
+~          "CustomerTaxOrIdentityNumber": "***8901",
+=17
+~              "Id": "<id:3>",
+~              "Sku": "A",
+=1
+~              "Title": "Ürün A",
++              "OrderedQuantity": 2.0000,
++              "CancelledQuantity": 1.0000,
++              "ShippedQuantity": 0.0000,
++              "DeliveredQuantity": 0.0000,
++              "ReturnedQuantity": 0.0000,
++              "UnitPrice": 50.0000,
++              "VatRate": 20.0000,
++              "RawStatus": "Created",
++              "VariantId": null,
++              "ModelCode": null,
++              "OptionSignature": null,
++              "ImageUrl": null,
++              "AllocatedQuantity": 0,
++              "ReturnAmounts": null,
++              "FallbackImageUrl": null
++            },
++            {
++              "Id": "<id:4>",
++              "Sku": "B",
++              "Barcode": "869000000001",
++              "Title": "Ürün B",
+=1
+~              "CancelledQuantity": 1.0000,
+=15
+~          "Packages": [
+~            {
++              "Id": "<id:5>",
++              "OrderId": "<id:1>",
++              "OrderNumber": "OLG-1",
++              "ExternalPackageId": "OLG-1-P",
++              "Status": "NEW",
++              "RawStatus": "New",
++              "CargoTrackingNumber": "T-1",
++              "StatusOccurredAt": "2026-12-14T09:00:00+00:00",
++              "Version": 1,
++              "CargoProviderName": "ARAS",
++              "IsResend": false,
++              "UnreadableLineCount": 0,
++              "ManualInvoiceStatus": null,
++              "CargoBarcode": null
++            }
++          ],
++          "InvoiceId": "<id:6>",
+=4
+~          "Marks": {
++            "MicroExport": false,
++            "MicroExportCountryCode": null,
++            "DeliveryPoint": false,
++            "DeliveryPointType": null,
++            "FastDeliveryType": null,
++            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
++          },
+=4
+~            "Reason": "TC kimlik numarası var"
+=6
+@ 1270-1591 "DATE_ASC"→"SHIP_DESC"  Calls[SHIP_DESC page 2]
+=7
+~        26,
+=21
+~          "Id": "<id:7>",
+~          "OrderNumber": "OLG-4",
+=3
+~          "OrderedAt": "2026-12-14T07:00:00+00:00",
+=1
+~          "PackageCount": 0,
+=1
+~          "ConnectionId": "<id:8>",
+~          "PlatformCode": "HEPSIBURADA",
+~          "PlatformDisplayName": "HB Mağaza",
+=5
+~          "InvoiceStatus": "FATURA_BILINMIYOR",
+=3
+~          "ProductQuantity": 1.0000,
+=18
+~              "Id": "<id:9>",
+~              "Sku": "E",
+=1
+~              "Title": "Ürün E",
+~              "OrderedQuantity": 1.0000,
+=16
+~          "Packages": [],
+-            {
+-              "Id": "<id:21>",
+-              "OrderId": "<id:18>",
+-              "OrderNumber": "OLG-7",
+-              "ExternalPackageId": "OLG-7-F",
+-              "Status": "NEW",
+-              "RawStatus": "New",
+-              "CargoTrackingNumber": null,
+-              "StatusOccurredAt": "2026-12-14T00:00:00+00:00",
+-              "Version": 1,
+-              "CargoProviderName": null,
+-              "IsResend": false,
+-              "UnreadableLineCount": 0,
+-              "ManualInvoiceStatus": null,
+-              "CargoBarcode": null
+-            }
+-          ],
+=111
+~          "Id": "<id:18>",
+~          "OrderNumber": "OLG-7",
+~          "DerivedStatus": "NEW",
+=2
+~          "OrderedAt": "2026-12-13T23:00:00+00:00",
+=3
+~          "ConnectionId": "<id:19>",
+~          "PlatformCode": "SHOPIFY",
+~          "PlatformDisplayName": "Shopify Mağaza",
+=3
+~          "ShipmentDueAt": null,
+=1
+~          "InvoiceStatus": "FATURA_INCELENECEK",
+~          "CargoProviderName": null,
+~          "CargoTrackingNumber": null,
+=1
+~          "ProductQuantity": 2.0000,
+=18
+~              "Id": "<id:20>",
+~              "Sku": "H",
+=1
+~              "Title": "Ürün H",
+~              "OrderedQuantity": 2.0000,
+=18
+~              "Id": "<id:21>",
+~              "OrderId": "<id:18>",
+~              "OrderNumber": "OLG-7",
+~              "ExternalPackageId": "OLG-7-F",
+~              "Status": "NEW",
+~              "RawStatus": "New",
+~              "CargoTrackingNumber": null,
+~              "StatusOccurredAt": "2026-12-14T00:00:00+00:00",
+=1
+~              "CargoProviderName": null,
+=6
+~          "InvoiceId": null,
+~          "HasInvoiceDocumentLink": false,
+=1
+~          "ShippedAt": null,
+=1
+~          "Marks": null,
+-            "MicroExport": false,
+-            "MicroExportCountryCode": null,
+-            "DeliveryPoint": false,
+-            "DeliveryPointType": null,
+-            "FastDeliveryType": null,
+-            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
+-          },
+=11
+@ 3413-3642 "DUE_DESC"→"SHIP_DESC"  Calls[SHIP_DESC page 3]
+=7
+~        26,
+=19
+~          "Id": "<id:22>",
+~          "OrderNumber": "OLG-6",
+~          "DerivedStatus": "PROCESSING",
+=2
+~          "OrderedAt": "2026-12-13T04:00:00+00:00",
+=3
+~          "ConnectionId": "<id:23>",
+~          "PlatformCode": "N11",
+~          "PlatformDisplayName": "N11 Mağaza",
+=3
+~          "ShipmentDueAt": "2026-12-14T09:00:00+00:00",
+~          "IsDeadlineCritical": true,
+~          "InvoiceStatus": "FATURA_BEKLIYOR",
+=3
+~          "ProductQuantity": 1.0000,
+=18
+~              "Id": "<id:24>",
+~              "Sku": "G",
+=1
+~              "Title": "Ürün G",
+~              "OrderedQuantity": 1.0000,
+=18
+~              "Id": "<id:25>",
+~              "OrderId": "<id:22>",
+~              "OrderNumber": "OLG-6",
+~              "ExternalPackageId": "OLG-6-P",
+~              "Status": "PROCESSING",
+~              "RawStatus": "Processing",
+=1
+~              "StatusOccurredAt": "2026-12-13T05:00:00+00:00",
+=10
+~          "PlatformInfo": [],
+=1
+~          "LabelPrintedAt": "2026-12-14T06:00:00+00:00",
+=119
+@ 336-650 "default"→"offset"  Calls[offset page 2]
+=3
+~      "Page": 2,
+=3
+~        27,
+=307
++    {
++      "Name": "offset page 9",
++      "Limit": 3,
++      "Page": 9,
++      "Refusal": null,
+@ 5240-5253 "26"→"27"  Calls[offset page 9].Sql
+=8
+-        9,
+-        10,
+=4
++      "TotalCount": 8,
++      "HasMore": false,
++      "HasNext": false,
++      "SupportedFilters": [
++        "labelPrinted"
++      ],
++      "Items": []
++    },
+@ 3-335 "default page 1"→"tab NEW"  Calls[tab NEW]
+=2
+~      "Limit": 10,
+=3
+~        28,
+~        29,
+=13
+~      "TotalCount": 3,
+~      "HasMore": false,
+~      "HasNext": false,
+=206
+~          "Id": "<id:18>",
+~          "OrderNumber": "OLG-7",
+~          "DerivedStatus": "NEW",
+=2
+~          "OrderedAt": "2026-12-13T23:00:00+00:00",
+=3
+~          "ConnectionId": "<id:19>",
+~          "PlatformCode": "SHOPIFY",
+~          "PlatformDisplayName": "Shopify Mağaza",
+=3
+~          "ShipmentDueAt": null,
+=1
+~          "InvoiceStatus": "FATURA_INCELENECEK",
+~          "CargoProviderName": null,
+~          "CargoTrackingNumber": null,
+=1
+~          "ProductQuantity": 2.0000,
+=18
+~              "Id": "<id:20>",
+~              "Sku": "H",
+=1
+~              "Title": "Ürün H",
+~              "OrderedQuantity": 2.0000,
+=18
+~              "Id": "<id:21>",
+~              "OrderId": "<id:18>",
+~              "OrderNumber": "OLG-7",
+~              "ExternalPackageId": "OLG-7-F",
+~              "Status": "NEW",
+~              "RawStatus": "New",
+~              "CargoTrackingNumber": null,
+~              "StatusOccurredAt": "2026-12-14T00:00:00+00:00",
+=1
+~              "CargoProviderName": null,
+=6
+~          "InvoiceId": null,
+~          "HasInvoiceDocumentLink": false,
+=1
+~          "ShippedAt": null,
+=1
+~          "Marks": null,
+-            "MicroExport": false,
+-            "MicroExportCountryCode": null,
+-            "DeliveryPoint": false,
+-            "DeliveryPointType": null,
+-            "FastDeliveryType": null,
+-            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
+-          },
+=11
+@ 4324-4554 "SHIP_ASC page 3"→"search"  Calls[search]
+=2
+~      "Limit": 10,
+=3
+~        30,
+~        31,
+=13
+~      "TotalCount": 1,
+=7
+-          "Id": "<id:7>",
+-          "OrderNumber": "OLG-4",
+-          "DerivedStatus": "NEW",
+-          "Currency": "TRY",
+-          "NetAmount": 100.0000,
+-          "OrderedAt": "2026-12-14T07:00:00+00:00",
+-          "LineCount": 1,
+-          "PackageCount": 0,
+-          "Version": 1,
+-          "ConnectionId": "<id:8>",
+-          "PlatformCode": "HEPSIBURADA",
+-          "PlatformDisplayName": "HB Mağaza",
+-          "CustomerName": "—",
+-          "OrderType": "BIREYSEL",
+-          "IsMicroExport": false,
+-          "ShipmentDueAt": null,
+-          "IsDeadlineCritical": false,
+-          "InvoiceStatus": "FATURA_BILINMIYOR",
+-          "CargoProviderName": null,
+-          "CargoTrackingNumber": null,
+-          "PrimaryImageUrl": null,
+-          "ProductQuantity": 1.0000,
+-          "CustomerTaxOrIdentityNumber": null,
+-          "ShipmentAddress": {
+-            "FullName": null,
+-            "FullAddress": null,
+-            "Address1": null,
+-            "Address2": null,
+-            "Neighborhood": null,
+-            "District": "Bornova",
+-            "City": "İzmir",
+-            "PostalCode": null,
+-            "CountryCode": null,
+-            "IsDeliveryPoint": false,
+-            "DeliveryPointType": null
+-          },
+-          "GrossAmount": 120.0000,
+-          "DiscountAmount": 20.0000,
+-          "Lines": [
+-            {
+-              "Id": "<id:9>",
+-              "Sku": "E",
+-              "Barcode": null,
+-              "Title": "Ürün E",
+-              "OrderedQuantity": 1.0000,
+-              "CancelledQuantity": 0.0000,
+-              "ShippedQuantity": 0.0000,
+-              "DeliveredQuantity": 0.0000,
+-              "ReturnedQuantity": 0.0000,
+-              "UnitPrice": 50.0000,
+-              "VatRate": 20.0000,
+-              "RawStatus": "Created",
+-              "VariantId": null,
+-              "ModelCode": null,
+-              "OptionSignature": null,
+-              "ImageUrl": null,
+-              "AllocatedQuantity": 0,
+-              "ReturnAmounts": null,
+-              "FallbackImageUrl": null
+-            }
+-          ],
+-          "Packages": [],
+-          "InvoiceId": null,
+-          "HasInvoiceDocumentLink": false,
+-          "PlatformInfo": null,
+-          "ShippedAt": null,
+-          "LabelPrintedAt": null,
+-          "Marks": null,
+-          "UnreadableLineCount": 0,
+-          "AmountMayBeIncomplete": false,
+-          "BuyerType": {
+-            "Kind": "Individual",
+-            "Reason": "Bilgi yok, bireysel sayıldı"
+-          },
+-          "ExchangeResend": null,
+-          "ManualResend": null
+-        },
+-        {
+=124
+@ 2532-2732 "DUE_ASC page 3"→"cursor source"  Calls[cursor source]
+=2
+~      "Limit": 2,
+=4
+~        1,
+=4
++        6,
++        7,
+=8
+~      "HasMore": true,
+~      "HasNext": true,
+=5
+~          "Id": "<id:1>",
+~          "OrderNumber": "OLG-1",
+=3
+~          "OrderedAt": "2026-12-14T09:00:00+00:00",
+=3
+~          "ConnectionId": "<id:2>",
+~          "PlatformCode": "TRENDYOL",
+~          "PlatformDisplayName": "Trendyol Mağaza",
+~          "CustomerName": "Ayşe Yılmaz",
+=2
+~          "ShipmentDueAt": "2026-12-15T06:00:00+00:00",
+~          "IsDeadlineCritical": true,
+~          "InvoiceStatus": "FATURA_KONTROLDE",
+~          "CargoProviderName": "ARAS",
+~          "CargoTrackingNumber": "T-1",
+=1
+~          "ProductQuantity": 1.0000,
+~          "CustomerTaxOrIdentityNumber": "***8901",
+=17
+~              "Id": "<id:3>",
+~              "Sku": "A",
+=1
+~              "Title": "Ürün A",
+=1
+~              "CancelledQuantity": 1.0000,
+=13
++            },
++            {
++              "Id": "<id:4>",
++              "Sku": "B",
++              "Barcode": "869000000001",
++              "Title": "Ürün B",
++              "OrderedQuantity": 1.0000,
++              "CancelledQuantity": 1.0000,
++              "ShippedQuantity": 0.0000,
++              "DeliveredQuantity": 0.0000,
++              "ReturnedQuantity": 0.0000,
++              "UnitPrice": 50.0000,
++              "VatRate": 20.0000,
++              "RawStatus": "Created",
++              "VariantId": null,
++              "ModelCode": null,
++              "OptionSignature": null,
++              "ImageUrl": null,
++              "AllocatedQuantity": 0,
++              "ReturnAmounts": null,
++              "FallbackImageUrl": null
+=4
+~              "Id": "<id:5>",
+~              "OrderId": "<id:1>",
+~              "OrderNumber": "OLG-1",
+~              "ExternalPackageId": "OLG-1-P",
+=2
+~              "CargoTrackingNumber": "T-1",
+~              "StatusOccurredAt": "2026-12-14T09:00:00+00:00",
+=1
+~              "CargoProviderName": "ARAS",
+=6
+~          "InvoiceId": "<id:6>",
+=4
+~          "Marks": {
++            "MicroExport": false,
++            "MicroExportCountryCode": null,
++            "DeliveryPoint": false,
++            "DeliveryPointType": null,
++            "FastDeliveryType": null,
++            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
++          },
+=4
+~            "Reason": "TC kimlik numarası var"
+=84
++    {
++      "Name": "cursor of another sort",
++      "Limit": 2,
++      "Page": 1,
++      "Refusal": "ArgumentException: Cursor geçersiz veya seçili sıralamayla uyuşmuyor. (Parameter 'after')",
++      "Sql": [
++        0
++      ],
++      "TotalCount": null,
++      "HasMore": null,
++      "HasNext": false,
++      "SupportedFilters": null,
++      "Items": null
++    },
+@ 6515-6528 "of another sort"→"garbage"  Calls[cursor garbage]
+=14
+@ 2532-2732 "DUE_ASC page 3"→"cursor with page"  Calls[cursor with page]
+=2
+~      "Limit": 2,
+~      "Page": 4,
+=3
+~        14,
+=4
++        6,
++        7,
+=8
+~      "HasMore": true,
+~      "HasNext": true,
+=5
+~          "Id": "<id:10>",
+~          "OrderNumber": "OLG-2",
+~          "DerivedStatus": "SHIPPED",
+=2
+~          "OrderedAt": "2026-12-14T05:00:00+00:00",
+=3
+~          "ConnectionId": "<id:2>",
+~          "PlatformCode": "TRENDYOL",
+~          "PlatformDisplayName": "Trendyol Mağaza",
+=3
+~          "ShipmentDueAt": "2026-12-14T08:00:00+00:00",
+=1
+~          "InvoiceStatus": "FATURA_KONTROLDE",
+~          "CargoProviderName": "YURTICI",
+~          "CargoTrackingNumber": "T-2",
+=1
+~          "ProductQuantity": 1.0000,
+=18
+~              "Id": "<id:11>",
+~              "Sku": "C",
+=1
+~              "Title": "Ürün C",
+~              "OrderedQuantity": 1.0000,
+=18
+~              "Id": "<id:12>",
+~              "OrderId": "<id:10>",
+~              "OrderNumber": "OLG-2",
+~              "ExternalPackageId": "OLG-2-P",
+~              "Status": "SHIPPED",
+~              "RawStatus": "Shipped",
+~              "CargoTrackingNumber": "T-2",
+~              "StatusOccurredAt": "2026-12-14T08:00:00+00:00",
+=1
+~              "CargoProviderName": "YURTICI",
+=6
+~          "InvoiceId": "<id:13>",
+~          "HasInvoiceDocumentLink": true,
+=1
+~          "ShippedAt": "2026-12-14T08:00:00+00:00",
+=1
+~          "Marks": {
++            "MicroExport": false,
++            "MicroExportCountryCode": null,
++            "DeliveryPoint": false,
++            "DeliveryPointType": null,
++            "FastDeliveryType": null,
++            "MicroExportUnknownReason": "Trendyol paketinde mikro ihracat alanı (micro) yok"
++          },
+=10
+~          "Id": "<id:14>",
+~          "OrderNumber": "OLG-5",
+~          "DerivedStatus": "PROCESSING",
+=2
+~          "OrderedAt": "2026-12-14T03:00:00+00:00",
+=1
+~          "PackageCount": 1,
+=7
+~          "ShipmentDueAt": "2026-12-14T15:00:00+00:00",
+~          "IsDeadlineCritical": true,
+~          "InvoiceStatus": "FATURA_ISLENIYOR",
+~          "CargoProviderName": "HEPSIJET",
+~          "CargoTrackingNumber": "T-5",
+=1
+~          "ProductQuantity": 3.0000,
+=18
+~              "Id": "<id:15>",
+~              "Sku": "F",
+=1
+~              "Title": "Ürün F",
+~              "OrderedQuantity": 3.0000,
+=16
+~          "Packages": [
+~            {
++              "Id": "<id:16>",
++              "OrderId": "<id:14>",
++              "OrderNumber": "OLG-5",
++              "ExternalPackageId": "OLG-5-P",
++              "Status": "PROCESSING",
++              "RawStatus": "Processing",
++              "CargoTrackingNumber": "T-5",
++              "StatusOccurredAt": "2026-12-14T04:00:00+00:00",
++              "Version": 1,
++              "CargoProviderName": "HEPSIJET",
++              "IsResend": false,
++              "UnreadableLineCount": 0,
++              "ManualInvoiceStatus": null,
++              "CargoBarcode": null
++            }
++          ],
++          "InvoiceId": "<id:17>",
+=15
+~    }
++  ],
++  "Statements": [
++    [
++      "SELECT count(*)::int",
++      "FROM sales.orders AS o",
++      "WHERE o.\"TenantId\" = @p0 AND EXISTS (",
++      "    SELECT 1",
++      "    FROM integration.platform_connections AS p",
++      "    WHERE p.\"TenantId\" = @p0 AND p.\"Id\" = o.\"ConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED')) AND (NOT EXISTS (",
++      "    SELECT 1",
++      "    FROM integration.platform_connections AS p0",
++      "    WHERE p0.\"TenantId\" = @p1 AND p0.\"Id\" = o.\"ConnectionId\" AND p0.\"PlatformCode\" = 'HEPSIBURADA') OR o.\"OrderedAt\" >= @p2 OR o.\"DerivedStatus\" NOT IN ('UNVERIFIED', 'NEW', 'ON_HOLD') OR EXISTS (",
++      "    SELECT 1",
++      "    FROM sales.shipment_packages AS s",
++      "    WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PANEL' AND (s.\"ExternalPackageId\" <> '0' OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM integration.platform_connections AS p1",
++      "        WHERE p1.\"TenantId\" = s.\"TenantId\" AND p1.\"Id\" = s.\"ConnectionId\" AND p1.\"PlatformCode\" = 'TRENDYOL') OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s0",
++      "        WHERE s0.\"TenantId\" = s.\"TenantId\" AND s0.\"ConnectionId\" = s.\"ConnectionId\" AND s0.\"OrderId\" = s.\"OrderId\" AND s0.\"ExternalPackageId\" <> '0' AND s0.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s1",
++      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = @p1 AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" <> 'Cancelled'))"
++    ],
+@ 6772-6794 "count(*)::int"→"o.\\\"Id\\\", o.\\\"BuyerType\\\", o.\\\"ConnectionId\\\", o.\\\"CreatedAt\\\", o.\\\"CreatedByJobId\\\", o.\\\"Currency\\\", o.\\\"CustomerSearchName\\\", o.\\\"CustomerSearchStamp\\\", o.\\\"CustomerSnapshotJson\\\", o.\\\"DerivedStatus\\\", o.\\\"DiscountAmount\\\", o.\\\"ExternalOrderId\\\", o.\\\"GrossAmount\\\", o.\\\"InvoiceAddressSnapshotJson\\\", o.\\\"LabelPrintedAt\\\", o.\\\"LastRemoteModifiedAt\\\", o.\\\"NetAmount\\\", o.\\\"OrderNumber\\\", o.\\\"OrderedAt\\\", o.\\\"ShipmentAddressSnapshotJson\\\", o.\\\"ShipmentDueAt\\\", o.\\\"StoreFrontCode\\\", o.\\\"TenantId\\\", o.\\\"UpdatedAt\\\", o.\\\"Version\\\""  Statements[1]
+=21
+~      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = @p1 AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" <> 'Cancelled'))",
++      "ORDER BY o.\"OrderedAt\" DESC, o.\"Id\" DESC",
++      "LIMIT @p3"
+=1
++    [
++      "SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"DeliveredQuantity\", o.\"DesiSnapshot\", o.\"ExternalLineId\", o.\"OrderId\", o.\"OrderedQuantity\", o.\"PlatformDiscount\", o.\"RawStatus\", o.\"ReturnedQuantity\", o.\"ShippedQuantity\", o.\"Sku\", o.\"SourceSnapshotJson\", o.\"TenantId\", o.\"TitleSnapshot\", o.\"UnitCostSnapshot\", o.\"UnitPrice\", o.\"VariantId\", o.\"VatRate\", o.\"Version\"",
++      "FROM sales.order_lines AS o",
++      "WHERE o.\"TenantId\" = @p0 AND o.\"OrderId\" = ANY (@p1)"
++    ],
++    [
++      "SELECT o.\"OrderId\", min(o.\"OccurredAt\") AS \"At\"",
++      "FROM sales.order_status_history AS o",
++      "WHERE o.\"TenantId\" = @p0 AND o.\"CanonicalStatus\" = 'SHIPPED' AND o.\"OrderId\" = ANY (@p1)",
++      "GROUP BY o.\"OrderId\""
++    ],
++    [
++      "SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"ConnectionId\", s.\"CreatedAt\", s.\"CreatedBy\", s.\"DiscountAmount\", s.\"ExternalPackageId\", s.\"GrossAmount\", s.\"ManualInvoiceStatus\", s.\"MarketplaceInvoiceNumber\", s.\"MarketplaceInvoiceObservedAt\", s.\"MarketplaceInvoiceRawStatus\", s.\"MarketplaceInvoiceSourceUpdatedAt\", s.\"MarketplaceInvoiceStatus\", s.\"MarketplaceInvoiceUrl\", s.\"NetAmount\", s.\"OrderId\", s.\"OriginExternalPackageId\", s.\"RawStatus\", s.\"RemoteVersion\", s.\"Status\", s.\"StatusOccurredAt\", s.\"TenantId\", s.\"UnreadableLineCount\", s.\"UpdatedAt\", s.\"Version\"",
++      "FROM sales.shipment_packages AS s",
++      "WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PANEL' AND (s.\"ExternalPackageId\" <> '0' OR NOT EXISTS (",
++      "    SELECT 1",
++      "    FROM integration.platform_connections AS p",
++      "    WHERE p.\"TenantId\" = s.\"TenantId\" AND p.\"Id\" = s.\"ConnectionId\" AND p.\"PlatformCode\" = 'TRENDYOL') OR NOT EXISTS (",
++      "    SELECT 1",
++      "    FROM sales.shipment_packages AS s0",
++      "    WHERE s0.\"TenantId\" = s.\"TenantId\" AND s0.\"ConnectionId\" = s.\"ConnectionId\" AND s0.\"OrderId\" = s.\"OrderId\" AND s0.\"ExternalPackageId\" <> '0' AND s0.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
++      "    SELECT 1",
++      "    FROM sales.shipment_packages AS s1",
++      "    WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = @p0 AND s.\"OrderId\" = ANY (@p1)",
++      "ORDER BY s.\"StatusOccurredAt\" DESC"
++    ],
++    [
++      "SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNextAt\", i.\"DiscountTotal\", i.\"DueAt\", i.\"EttnUuid\", i.\"ExternalReference\", i.\"IdempotencyKey\", i.\"IncludeInternetSalesInfo\", i.\"InvoiceNumber\", i.\"InvoicePolicyId\", i.\"InvoiceType\", i.\"IssuedAt\", i.\"LastErrorCode\", i.\"LegalEntityProfileId\", i.\"NoInvoiceDueAcknowledgedAt\", i.\"Note\", i.\"OrderFiscalGuarded\", i.\"OrderId\", i.\"OriginalInvoiceId\", i.\"PackageId\", i.\"PayableTotal\", i.\"ProviderConnectionId\", i.\"SequencePurpose\", i.\"Status\", i.\"TaxExclusiveTotal\", i.\"TaxTotal\", i.\"TenantId\", i.\"UpdatedAt\", i.\"Version\"",
++      "FROM billing.invoices AS i",
++      "WHERE i.\"TenantId\" = @p0 AND i.\"OrderId\" = ANY (@p1) AND EXISTS (",
++      "    SELECT 1",
++      "    FROM integration.platform_connections AS p",
++      "    WHERE p.\"TenantId\" = @p0 AND p.\"Id\" = i.\"ProviderConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED'))",
++      "ORDER BY i.\"CreatedAt\" DESC"
++    ],
++    [
++      "SELECT m.\"InvoiceId\", m.\"PackageId\", m.\"Status\", m.\"UpdatedAt\"",
++      "FROM billing.marketplace_delivery_states AS m",
++      "WHERE m.\"TenantId\" = @p0 AND m.\"InvoiceId\" = ANY (@p1)"
++    ],
++    [
++      "SELECT m.\"InvoiceId\", m.\"PackageId\", m.\"Status\"",
++      "FROM billing.marketplace_deliveries AS m",
++      "WHERE m.\"TenantId\" = @p0 AND m.\"InvoiceId\" = ANY (@p1)"
++    ],
++    [
++      "SELECT p.\"Id\", p.\"ApiVersion\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Environment\", p.\"ExternalStoreId\", p.\"LastErrorClass\", p.\"LastErrorCode\", p.\"LastSuccessAt\", p.\"LastTestedAt\", p.\"PlatformCode\", p.\"PublicId\", p.\"SettingsJson\", p.\"Status\", p.\"TenantId\", p.\"Version\"",
++      "FROM integration.platform_connections AS p",
++      "WHERE p.\"TenantId\" = @p0 AND p.\"Id\" = ANY (@p1)"
++    ],
++    [
++      "SELECT m.\"Id\", m.\"ConnectionId\", m.\"ExternalBarcode\", m.\"ExternalId\", m.\"ExternalSku\", m.\"FulfilledByMarketplace\", m.\"HealthChangedAt\", m.\"HealthReason\", m.\"HealthStatus\", m.\"LastLookupAt\", m.\"LastLookupOutcome\", m.\"LastSeenAt\", m.\"PanelSaleRequest\", m.\"PanelSaleRequestedAt\", m.\"SaleState\", m.\"SaleStateReadAt\", m.\"SaleStateReason\", m.\"TenantId\", m.\"VariantId\", m.\"Version\"",
++      "FROM catalog.marketplace_variant_links AS m",
++      "WHERE m.\"TenantId\" = @p0 AND m.\"ConnectionId\" = ANY (@p1) AND (upper(btrim(m.\"ExternalId\", E' \\t\\n\\r')) = ANY (@p2) OR (m.\"ExternalSku\" IS NOT NULL AND upper(btrim(m.\"ExternalSku\", E' \\t\\n\\r')) = ANY (@p2)))"
++    ],
++    [
++      "SELECT p.\"Id\", p.\"Barcode\", p.\"BarcodeNormalized\", p.\"CostPrice\", p.\"CreatedAt\", p.\"DefaultListPrice\", p.\"DefaultSalePrice\", p.\"Height\", p.\"Length\", p.\"ModelCode\", p.\"OptionSignature\", p.\"ProductId\", p.\"Sku\", p.\"SkuNormalized\", p.\"SortOrder\", p.\"Status\", p.\"TenantId\", p.\"UpdatedAt\", p.\"Version\", p.\"Weight\", p.\"Width\"",
++      "FROM catalog.product_variants AS p",
++      "WHERE p.\"TenantId\" = @p0 AND (p.\"Id\" = ANY (@p1) OR p.\"Id\" = ANY (@p2) OR p.\"Sku\" = ANY (@p3) OR p.\"SkuNormalized\" = ANY (@p4) OR p.\"Barcode\" = ANY (@p5) OR (p.\"Barcode\" IS NULL AND array_position(@p5, NULL) IS NOT NULL) OR p.\"BarcodeNormalized\" = ANY (@p6) OR (p.\"BarcodeNormalized\" IS NULL AND array_position(@p6, NULL) IS NOT NULL))",
++      "ORDER BY p.\"Id\""
++    ],
++    [
++      "SELECT r.\"Id\"",
++      "FROM sales.return_claims AS r",
++      "WHERE r.\"TenantId\" = @p0 AND r.\"OrderId\" = ANY (@p1) AND r.\"Status\" <> 'Cancelled' AND r.\"CustomerRequest\" = 'CHANGE' AND (r.\"ReplacementPackageId\" IS NOT NULL OR r.\"ResolvedWith\" = 'CHANGE') AND (",
++      "    SELECT count(*)::int",
++      "    FROM sales.return_claims AS r0",
++      "    WHERE r0.\"TenantId\" = r.\"TenantId\" AND r0.\"OrderId\" = r.\"OrderId\" AND r0.\"Status\" <> 'Cancelled' AND r0.\"CustomerRequest\" = 'CHANGE') = 1 AND EXISTS (",
++      "    SELECT 1",
++      "    FROM sales.order_lines AS o",
++      "    WHERE o.\"TenantId\" = r.\"TenantId\" AND o.\"OrderId\" = r.\"OrderId\" AND o.\"ShippedQuantity\" > 0.0 AND o.\"SourceSnapshotJson\" IS NOT NULL AND o.\"SourceSnapshotJson\" LIKE '%ClaimChangeAccepted%')"
++    ],
++    [
++      "SELECT r.\"Id\", r.\"Version\", r.\"OrderId\", r.\"ReplacementPackageId\", r.\"ReplacementCargoProviderName\", r.\"ReplacementCargoTrackingNumber\", r.\"ReplacementCargoTrackingLink\", r.\"ReplacementShippedAt\"",
++      "FROM sales.return_claims AS r",
++      "WHERE r.\"TenantId\" = @p0 AND r.\"OrderId\" = ANY (@p1) AND r.\"Status\" <> 'Cancelled' AND r.\"CustomerRequest\" = 'CHANGE' AND (r.\"ReplacementPackageId\" IS NOT NULL OR r.\"ResolvedWith\" = 'CHANGE')"
++    ],
++    [
++      "SELECT m.\"Id\", m.\"CreatedAt\", m.\"CreatedByUserId\", m.\"OrderId\", m.\"ShippedAt\", m.\"TenantId\", m.\"UpdatedAt\", m.\"Version\"",
++      "FROM sales.manual_resends AS m",
++      "WHERE m.\"TenantId\" = @p0 AND m.\"OrderId\" = ANY (@p1)"
++    ],
+@ 6795-6819  Statements[14]
+=21
+~      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = @p1 AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" <> 'Cancelled')) AND (o.\"OrderedAt\" < @p3 OR (o.\"OrderedAt\" = @p3 AND o.\"Id\" < @p4))",
+=1
+~      "LIMIT @p5"
+=1
+@ 6795-6819  Statements[15]
+=22
+~      "ORDER BY o.\"OrderedAt\", o.\"Id\"",
+=2
+@ 6902-6926 "< @p3 OR (o.\\\"OrderedAt\\\" = @p3 AND o.\\\"Id\\\" <"→"> @p3 OR (o.\\\"OrderedAt\\\" = @p3 AND o.\\\"Id\\\" >"  Statements[16]
+=22
+~      "ORDER BY o.\"OrderedAt\", o.\"Id\"",
+=2
+@ 6795-6819 "OrderedAt\\\" DESC, o.\\\"Id\\\" DESC"→"ShipmentDueAt\\\" IS NULL, o.\\\"ShipmentDueAt\\\", o.\\\"OrderedAt\\\", o.\\\"Id\\\""  Statements[17]
+=25
+@ 6952-6976 "OrderedAt\\\" > @p3 OR (o.\\\"OrderedAt\\\" = @p3 AND o.\\\"Id\\\" > @p4"→"ShipmentDueAt\\\" IS NULL OR o.\\\"ShipmentDueAt\\\" > @p3 OR (o.\\\"ShipmentDueAt\\\" = @p3 AND (o.\\\"OrderedAt\\\" > @p4 OR (o.\\\"OrderedAt\\\" = @p4 AND o.\\\"Id\\\" > @p5))"  Statements[18]
+=22
+~      "ORDER BY o.\"ShipmentDueAt\" IS NULL, o.\"ShipmentDueAt\", o.\"OrderedAt\", o.\"Id\"",
+~      "LIMIT @p6"
+=1
+@ 7002-7026 "(o.\\\"ShipmentDueAt\\\" IS NULL OR o.\\\"ShipmentDueAt\\\" > @p3 OR (o.\\\"ShipmentDueAt\\\" = @p3 AND (o.\\\"OrderedAt\\\" > @p4 OR (o.\\\"OrderedAt\\\" = @p4 AND o.\\\"Id\\\" > @p5))"→"o.\\\"ShipmentDueAt\\\" IS NULL AND (o.\\\"OrderedAt\\\" > @p3 OR (o.\\\"OrderedAt\\\" = @p3 AND o.\\\"Id\\\" > @p4"  Statements[19]
+=23
+~      "LIMIT @p5"
+=1
+@ 6927-6951 "OrderedAt\\\", o.\\\"Id\\\""→"ShipmentDueAt\\\" IS NULL, o.\\\"ShipmentDueAt\\\" DESC, o.\\\"OrderedAt\\\" DESC, o.\\\"Id\\\" DESC"  Statements[20]
+=25
+@ 7002-7026 "> @p3 OR (o.\\\"ShipmentDueAt\\\" = @p3 AND (o.\\\"OrderedAt\\\" > @p4 OR (o.\\\"OrderedAt\\\" = @p4 AND o.\\\"Id\\\" >"→"< @p3 OR (o.\\\"ShipmentDueAt\\\" = @p3 AND (o.\\\"OrderedAt\\\" < @p4 OR (o.\\\"OrderedAt\\\" = @p4 AND o.\\\"Id\\\" <"  Statements[21]
+=22
+~      "ORDER BY o.\"ShipmentDueAt\" IS NULL, o.\"ShipmentDueAt\" DESC, o.\"OrderedAt\" DESC, o.\"Id\" DESC",
+=2
+@ 7077-7101 "(o.\\\"ShipmentDueAt\\\" IS NULL OR o.\\\"ShipmentDueAt\\\" < @p3 OR (o.\\\"ShipmentDueAt\\\" = @p3 AND (o.\\\"OrderedAt\\\" < @p4 OR (o.\\\"OrderedAt\\\" = @p4 AND o.\\\"Id\\\" < @p5))"→"o.\\\"ShipmentDueAt\\\" IS NULL AND (o.\\\"OrderedAt\\\" < @p3 OR (o.\\\"OrderedAt\\\" = @p3 AND o.\\\"Id\\\" < @p4"  Statements[22]
+=23
+~      "LIMIT @p5"
+=1
+@ 7052-7076 "o.\\\"ShipmentDueAt\\\" IS NULL, o.\\\"ShipmentDueAt\\\" DESC, o.\\\"OrderedAt\\\" DESC, o.\\\"Id\\\" DESC"→"("  Statements[23]
+=23
+~      "    SELECT min(o0.\"OccurredAt\")",
++      "    FROM sales.order_status_history AS o0",
++      "    WHERE o0.\"TenantId\" = @p3 AND o0.\"CanonicalStatus\" = 'SHIPPED' AND o0.\"OrderId\" = o.\"Id\") IS NULL, (",
++      "    SELECT min(o1.\"OccurredAt\")",
++      "    FROM sales.order_status_history AS o1",
++      "    WHERE o1.\"TenantId\" = @p3 AND o1.\"CanonicalStatus\" = 'SHIPPED' AND o1.\"OrderId\" = o.\"Id\"), o.\"OrderedAt\", o.\"Id\"",
++      "LIMIT @p4"
+=1
+@ 7127-7157  Statements[24]
+=21
+~      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = @p1 AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" <> 'Cancelled')) AND (",
+-      "ORDER BY (",
+=2
+~      "    WHERE o0.\"TenantId\" = @p3 AND o0.\"CanonicalStatus\" = 'SHIPPED' AND o0.\"OrderId\" = o.\"Id\") IS NULL AND (o.\"OrderedAt\" > @p4 OR (o.\"OrderedAt\" = @p4 AND o.\"Id\" > @p5))",
++      "ORDER BY (",
+=2
+~      "    WHERE o1.\"TenantId\" = @p6 AND o1.\"CanonicalStatus\" = 'SHIPPED' AND o1.\"OrderId\" = o.\"Id\") IS NULL, (",
+~      "    SELECT min(o2.\"OccurredAt\")",
++      "    FROM sales.order_status_history AS o2",
++      "    WHERE o2.\"TenantId\" = @p6 AND o2.\"CanonicalStatus\" = 'SHIPPED' AND o2.\"OrderId\" = o.\"Id\"), o.\"OrderedAt\", o.\"Id\"",
++      "LIMIT @p7"
+=1
+@ 7127-7157  Statements[25]
+=28
+~      "    WHERE o1.\"TenantId\" = @p3 AND o1.\"CanonicalStatus\" = 'SHIPPED' AND o1.\"OrderId\" = o.\"Id\") DESC, o.\"OrderedAt\" DESC, o.\"Id\" DESC",
+=2
+@ 7158-7191 "> @p4 OR (o.\\\"OrderedAt\\\" = @p4 AND o.\\\"Id\\\" >"→"< @p4 OR (o.\\\"OrderedAt\\\" = @p4 AND o.\\\"Id\\\" <"  Statements[26]
+=31
+~      "    WHERE o2.\"TenantId\" = @p6 AND o2.\"CanonicalStatus\" = 'SHIPPED' AND o2.\"OrderId\" = o.\"Id\") DESC, o.\"OrderedAt\" DESC, o.\"Id\" DESC",
+=2
+@ 6795-6819 "p3"→"p3 OFFSET @p4"  Statements[27]
+=25
++    [
++      "SELECT count(*)::int",
++      "FROM sales.orders AS o",
++      "WHERE o.\"TenantId\" = @p0 AND EXISTS (",
++      "    SELECT 1",
++      "    FROM integration.platform_connections AS p",
++      "    WHERE p.\"TenantId\" = @p0 AND p.\"Id\" = o.\"ConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED')) AND (NOT EXISTS (",
++      "    SELECT 1",
++      "    FROM integration.platform_connections AS p0",
++      "    WHERE p0.\"TenantId\" = @p1 AND p0.\"Id\" = o.\"ConnectionId\" AND p0.\"PlatformCode\" = 'HEPSIBURADA') OR o.\"OrderedAt\" >= @p2 OR o.\"DerivedStatus\" NOT IN ('UNVERIFIED', 'NEW', 'ON_HOLD') OR EXISTS (",
++      "    SELECT 1",
++      "    FROM sales.shipment_packages AS s",
++      "    WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PANEL' AND (s.\"ExternalPackageId\" <> '0' OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM integration.platform_connections AS p1",
++      "        WHERE p1.\"TenantId\" = s.\"TenantId\" AND p1.\"Id\" = s.\"ConnectionId\" AND p1.\"PlatformCode\" = 'TRENDYOL') OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s0",
++      "        WHERE s0.\"TenantId\" = s.\"TenantId\" AND s0.\"ConnectionId\" = s.\"ConnectionId\" AND s0.\"OrderId\" = s.\"OrderId\" AND s0.\"ExternalPackageId\" <> '0' AND s0.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s1",
++      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = @p1 AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" <> 'Cancelled')) AND ((o.\"TenantId\" = @p3 AND o.\"ConnectionId\" IN (",
++      "    SELECT p2.\"Id\"",
++      "    FROM integration.platform_connections AS p2",
++      "    WHERE p2.\"TenantId\" = @p3 AND p2.\"PlatformCode\" = 'SHOPIFY'",
++      ") AND EXISTS (",
++      "    SELECT 1",
++      "    FROM sales.order_status_history AS o0",
++      "    WHERE o0.\"TenantId\" = o.\"TenantId\" AND o0.\"OrderId\" = o.\"Id\" AND o0.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o0.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o0.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\") AND o.\"DerivedStatus\" = ANY (@p4)) OR ((o.\"TenantId\" <> @p3 OR o.\"ConnectionId\" NOT IN (",
++      "    SELECT p3.\"Id\"",
++      "    FROM integration.platform_connections AS p3",
++      "    WHERE p3.\"TenantId\" = @p3 AND p3.\"PlatformCode\" = 'SHOPIFY'",
++      ") OR NOT EXISTS (",
++      "    SELECT 1",
++      "    FROM sales.order_status_history AS o1",
++      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND o.\"DerivedStatus\" <> 'CANCELLED' AND (EXISTS (",
++      "    SELECT 1",
++      "    FROM sales.shipment_packages AS s2",
++      "    WHERE s2.\"RawStatus\" <> 'UNPACKED_BY_PANEL' AND (s2.\"ExternalPackageId\" <> '0' OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM integration.platform_connections AS p4",
++      "        WHERE p4.\"TenantId\" = s2.\"TenantId\" AND p4.\"Id\" = s2.\"ConnectionId\" AND p4.\"PlatformCode\" = 'TRENDYOL') OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s3",
++      "        WHERE s3.\"TenantId\" = s2.\"TenantId\" AND s3.\"ConnectionId\" = s2.\"ConnectionId\" AND s3.\"OrderId\" = s2.\"OrderId\" AND s3.\"ExternalPackageId\" <> '0' AND s3.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s4",
++      "        WHERE s4.\"TenantId\" = s2.\"TenantId\" AND s4.\"ConnectionId\" = s2.\"ConnectionId\" AND s4.\"OrderId\" = s2.\"OrderId\" AND s4.\"OriginExternalPackageId\" = s2.\"ExternalPackageId\" AND s4.\"ExternalPackageId\" <> s2.\"ExternalPackageId\") AND s2.\"TenantId\" = o.\"TenantId\" AND s2.\"OrderId\" = o.\"Id\" AND s2.\"Status\" = ANY (@p5)) OR EXISTS (",
++      "    SELECT 1",
++      "    FROM sales.orders AS o2",
++      "    WHERE o2.\"TenantId\" = @p6 AND o2.\"DerivedStatus\" = 'NEW' AND o2.\"OrderedAt\" >= @p7 AND EXISTS (",
++      "        SELECT 1",
++      "        FROM integration.platform_connections AS p5",
++      "        WHERE p5.\"TenantId\" = @p6 AND p5.\"Id\" = o2.\"ConnectionId\" AND p5.\"PlatformCode\" = 'HEPSIBURADA' AND (p5.\"Status\" = 'ACTIVE' OR p5.\"Status\" = 'VERIFIED')) AND NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s5",
++      "        WHERE s5.\"RawStatus\" <> 'UNPACKED_BY_PANEL' AND (s5.\"ExternalPackageId\" <> '0' OR NOT EXISTS (",
++      "            SELECT 1",
++      "            FROM integration.platform_connections AS p6",
++      "            WHERE p6.\"TenantId\" = s5.\"TenantId\" AND p6.\"Id\" = s5.\"ConnectionId\" AND p6.\"PlatformCode\" = 'TRENDYOL') OR NOT EXISTS (",
++      "            SELECT 1",
++      "            FROM sales.shipment_packages AS s6",
++      "            WHERE s6.\"TenantId\" = s5.\"TenantId\" AND s6.\"ConnectionId\" = s5.\"ConnectionId\" AND s6.\"OrderId\" = s5.\"OrderId\" AND s6.\"ExternalPackageId\" <> '0' AND s6.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
++      "            SELECT 1",
++      "            FROM sales.shipment_packages AS s7",
++      "            WHERE s7.\"TenantId\" = s5.\"TenantId\" AND s7.\"ConnectionId\" = s5.\"ConnectionId\" AND s7.\"OrderId\" = s5.\"OrderId\" AND s7.\"OriginExternalPackageId\" = s5.\"ExternalPackageId\" AND s7.\"ExternalPackageId\" <> s5.\"ExternalPackageId\") AND s5.\"TenantId\" = @p6 AND s5.\"OrderId\" = o2.\"Id\" AND s5.\"Status\" <> 'Cancelled') AND o2.\"Id\" = o.\"Id\"))))"
++    ],
+@ 7282-7348 "count(*)::int"→"o.\\\"Id\\\", o.\\\"BuyerType\\\", o.\\\"ConnectionId\\\", o.\\\"CreatedAt\\\", o.\\\"CreatedByJobId\\\", o.\\\"Currency\\\", o.\\\"CustomerSearchName\\\", o.\\\"CustomerSearchStamp\\\", o.\\\"CustomerSnapshotJson\\\", o.\\\"DerivedStatus\\\", o.\\\"DiscountAmount\\\", o.\\\"ExternalOrderId\\\", o.\\\"GrossAmount\\\", o.\\\"InvoiceAddressSnapshotJson\\\", o.\\\"LabelPrintedAt\\\", o.\\\"LastRemoteModifiedAt\\\", o.\\\"NetAmount\\\", o.\\\"OrderNumber\\\", o.\\\"OrderedAt\\\", o.\\\"ShipmentAddressSnapshotJson\\\", o.\\\"ShipmentDueAt\\\", o.\\\"StoreFrontCode\\\", o.\\\"TenantId\\\", o.\\\"UpdatedAt\\\", o.\\\"Version\\\""  Statements[29]
+=65
+~      "            WHERE s7.\"TenantId\" = s5.\"TenantId\" AND s7.\"ConnectionId\" = s5.\"ConnectionId\" AND s7.\"OrderId\" = s5.\"OrderId\" AND s7.\"OriginExternalPackageId\" = s5.\"ExternalPackageId\" AND s7.\"ExternalPackageId\" <> s5.\"ExternalPackageId\") AND s5.\"TenantId\" = @p6 AND s5.\"OrderId\" = o2.\"Id\" AND s5.\"Status\" <> 'Cancelled') AND o2.\"Id\" = o.\"Id\"))))",
++      "ORDER BY o.\"OrderedAt\" DESC, o.\"Id\" DESC",
++      "LIMIT @p8"
+=1
+@ 7257-7281 "o.\\\"Id\\\", o.\\\"BuyerType\\\", o.\\\"ConnectionId\\\", o.\\\"CreatedAt\\\", o.\\\"CreatedByJobId\\\", o.\\\"Currency\\\", o.\\\"CustomerSearchName\\\", o.\\\"CustomerSearchStamp\\\", o.\\\"CustomerSnapshotJson\\\", o.\\\"DerivedStatus\\\", o.\\\"DiscountAmount\\\", o.\\\"ExternalOrderId\\\", o.\\\"GrossAmount\\\", o.\\\"InvoiceAddressSnapshotJson\\\", o.\\\"LabelPrintedAt\\\", o.\\\"LastRemoteModifiedAt\\\", o.\\\"NetAmount\\\", o.\\\"OrderNumber\\\", o.\\\"OrderedAt\\\", o.\\\"ShipmentAddressSnapshotJson\\\", o.\\\"ShipmentDueAt\\\", o.\\\"StoreFrontCode\\\", o.\\\"TenantId\\\", o.\\\"UpdatedAt\\\", o.\\\"Version\\\""→"count(*)::int"  Statements[30]
+=21
+~      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = @p1 AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" <> 'Cancelled')) AND (o.\"OrderNumber\" ILIKE @p3 ESCAPE '\\' OR o.\"ExternalOrderId\" ILIKE @p4 ESCAPE '\\' OR (o.\"CustomerSnapshotJson\" ~ ('(?p)' || @p5) AND o.\"CustomerSnapshotJson\" ~ ('(?p)' || @p6)) OR (o.\"CustomerSearchName\" IS NOT NULL AND o.\"CustomerSearchName\" ~ ('(?p)' || @p7)) OR EXISTS (",
+~      "    SELECT 1",
+~      "    FROM sales.order_lines AS o0",
++      "    WHERE o0.\"TenantId\" = o.\"TenantId\" AND o0.\"OrderId\" = o.\"Id\" AND (replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(o0.\"TitleSnapshot\", 'İ', 'i'), 'I', 'i'), 'ı', 'i'), 'Î', 'i'), 'î', 'i'), 'i̇', 'i'), 'Â', 'a'), 'â', 'a'), 'Û', 'u'), 'û', 'u'), 'Ş', 'ş'), 'Ğ', 'ğ'), 'Ü', 'ü'), 'Ö', 'ö'), 'Ç', 'ç'), 'É', 'é') ILIKE @p8 ESCAPE '\\' OR o0.\"Sku\" ILIKE @p9 ESCAPE '\\' OR (o0.\"Barcode\" IS NOT NULL AND o0.\"Barcode\" ILIKE @p9 ESCAPE '\\'))))"
+=1
+@ 7418-7443 "count(*)::int"→"o.\\\"Id\\\", o.\\\"BuyerType\\\", o.\\\"ConnectionId\\\", o.\\\"CreatedAt\\\", o.\\\"CreatedByJobId\\\", o.\\\"Currency\\\", o.\\\"CustomerSearchName\\\", o.\\\"CustomerSearchStamp\\\", o.\\\"CustomerSnapshotJson\\\", o.\\\"DerivedStatus\\\", o.\\\"DiscountAmount\\\", o.\\\"ExternalOrderId\\\", o.\\\"GrossAmount\\\", o.\\\"InvoiceAddressSnapshotJson\\\", o.\\\"LabelPrintedAt\\\", o.\\\"LastRemoteModifiedAt\\\", o.\\\"NetAmount\\\", o.\\\"OrderNumber\\\", o.\\\"OrderedAt\\\", o.\\\"ShipmentAddressSnapshotJson\\\", o.\\\"ShipmentDueAt\\\", o.\\\"StoreFrontCode\\\", o.\\\"TenantId\\\", o.\\\"UpdatedAt\\\", o.\\\"Version\\\""  Statements[31]
+=24
+~      "    WHERE o0.\"TenantId\" = o.\"TenantId\" AND o0.\"OrderId\" = o.\"Id\" AND (replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(o0.\"TitleSnapshot\", 'İ', 'i'), 'I', 'i'), 'ı', 'i'), 'Î', 'i'), 'î', 'i'), 'i̇', 'i'), 'Â', 'a'), 'â', 'a'), 'Û', 'u'), 'û', 'u'), 'Ş', 'ş'), 'Ğ', 'ğ'), 'Ü', 'ü'), 'Ö', 'ö'), 'Ç', 'ç'), 'É', 'é') ILIKE @p8 ESCAPE '\\' OR o0.\"Sku\" ILIKE @p9 ESCAPE '\\' OR (o0.\"Barcode\" IS NOT NULL AND o0.\"Barcode\" ILIKE @p9 ESCAPE '\\'))))",
+~      "ORDER BY o.\"OrderedAt\" DESC, o.\"Id\" DESC",
++      "LIMIT @p10"
++    ]
++  ]
++}
++

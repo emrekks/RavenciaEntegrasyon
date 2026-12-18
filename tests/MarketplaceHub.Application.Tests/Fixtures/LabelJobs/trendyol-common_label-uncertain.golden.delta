@@ -1,0 +1,73 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-common_label-payload-invalid.golden.json
+=6  Runs[run-0].Result.Kind
+~        "Kind": "ManualReview",
+~        "ErrorCode": "EXTERNAL_EFFECT_AMBIGUOUS",
+~        "ErrorSummary": "<message:EXTERNAL_EFFECT_AMBIGUOUS#4>",
+=7  Runs[run-0].Calls
++      "Calls": [
++        "orders.CreateCommonLabel key=common-label:job {\"CargoTrackingNumber\":\"7330000000001\",\"BoxQuantity\":1,\"VolumetricHeight\":10}"
++      ]
++    },
++    {
++      "Run": "run-1",
++      "JobType": "TRENDYOL_COMMON_LABEL",
+@ 6-16 "4"→"5"  Runs[run-1].Result
+=11
+=5  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": null,
++          "CompletedAt": null,
++          "ConnectionId": null,
++          "CreatedAt": "T+00:00:03",
++          "EffectType": "TRENDYOL_COMMON_LABEL",
++          "ExpectedValue": null,
++          "Id": "id1",
++          "IdempotencyKey": "common-label:job",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:00:05",
++          "TargetId": null,
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
+=24  Tables[IntegrationJob].Rows[0].PayloadJson.JobId
+~            "JobId": "job",
++            "PackageId": "package",
++            "Phase": "SUBMIT",
++            "BoxQuantity": 1,
++            "VolumetricHeight": 10,
++            "StartedAt": "2030-01-01T08:59:00+00:00",
++            "DeadlineAt": "2030-01-01T09:30:00+00:00",
++            "Format": "ZPL"
+=31  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id2",
+=38  Tables[OrderLine].Rows[0].Id
+~          "Id": "id3",
+=23  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id4",
+=17  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id5",
+~          "OrderLineId": "id3",
+=37  Tables[ShipmentDocumentAttempt].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:06",
+=2  Tables[ShipmentDocumentAttempt].Rows[0].ErrorCode
+~          "ErrorCode": "EXTERNAL_EFFECT_AMBIGUOUS",
+=4  Tables[ShipmentDocumentAttempt].Rows[0].Status
+~          "Status": "MANUAL_REVIEW",
+=44  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 2,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id6",
+~          "LastAttemptAt": "T+00:00:38",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "EXTERNAL_EFFECT_AMBIGUOUS",
+~          "LastErrorAt": "T+00:00:40",
+=14  Tables[SyncCursor].Rows[0].Version
+~          "Version": 5
+=14

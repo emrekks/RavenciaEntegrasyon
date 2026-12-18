@@ -1,0 +1,338 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-microexport.golden.json
+=8  Runs[0].InsertedCount
+~      "InsertedCount": 6,
+=4  Runs[0].NewOrders[0]
+~        "SH1"
+=6  Runs[1].Step
+~      "Step": 3,
+=14  Runs[2].Step
+~      "Step": 5,
+=4  Runs[2].InsertedCount
++      "InsertedCount": 0,
++      "UpdatedCount": 1,
++      "SkippedCount": 0,
++      "Reread": [],
++      "NewOrders": [],
++      "Cancelled": [],
++      "PartlyCancelled": [],
++      "Pending": []
++    },
+@ 35-49 "5"→"6"  Runs[3]
+=2
+~      "Mode": "single",
+~      "Accepted": true,
+=11
++    {
++      "Step": 7,
++      "Mode": "single",
++      "Accepted": true,
++      "Error": null,
++      "Saves": 1,
+=5  Runs[4].NewOrders[0]
+~        "SH2"
+=11  Tables[InventoryItem].Rows[0].Available
+~          "Available": 9.0000,
+~          "Id": "inventory:SKU-A",
+=3  Tables[InventoryItem].Rows[0].OnHand
+~          "OnHand": 9.0000,
+~          "ProjectionVersion": 2,
+=3  Tables[InventoryItem].Rows[0].VariantId
+~          "VariantId": "variant:SKU-A",
+~          "Version": 2
+=3  Tables[InventoryItem].Rows[1].Id
+~          "Id": "inventory:SKU-B",
+=8  Tables[InventoryItem].Rows[1].VariantId
+~          "VariantId": "variant:SKU-B",
+=25  Tables[Order].Rows[0].Currency
+~          "Currency": "TRY",
+=3  Tables[Order].Rows[0].CustomerSnapshotJson.customer
+~            "customer": "Deneme",
++            "shopifyCsvImport": {
++              "source": "SHOPIFY_CSV",
++              "grossTotal": 210,
++              "netTotal": 190,
++              "discountAmount": 20
++            }
+=3  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "SH1",
+~          "GrossAmount": 200.0000,
+~          "Id": "order:SH1",
+=4  Tables[Order].Rows[0].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-07:00:00",
+~          "NetAmount": 200.0000,
+~          "OrderNumber": "NO-SH1",
+=2  Tables[Order].Rows[0].ShipmentAddressSnapshotJson.city
+~            "city": "İstanbul",
++            "district": "Kadıköy"
+=2  Tables[Order].Rows[0].StoreFrontCode
+~          "StoreFrontCode": null,
+=2  Tables[Order].Rows[0].Version
+~          "Version": 4
+=11  Tables[Order].Rows[1].DerivedStatus
+~          "DerivedStatus": "MANUAL_REVIEW",
+=1  Tables[Order].Rows[1].ExternalOrderId
+~          "ExternalOrderId": "SH2",
+=1  Tables[Order].Rows[1].Id
+~          "Id": "order:SH2",
+=4  Tables[Order].Rows[1].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-07:00:00",
+=1  Tables[Order].Rows[1].OrderNumber
+~          "OrderNumber": "NO-SH2",
+=13  Tables[OrderFinancialAllocation].Table
++      "Table": "OrderFinancialAllocation",
++      "Rows": [
++        {
++          "AllocationType": "CANCELLATION_STATUS:UNKNOWN",
++          "Amount": 0.0000,
++          "Currency": "TRY",
++          "Id": "id3",
++          "OrderId": "order:SH1",
++          "OrderLineId": null,
++          "SourceKey": "shopify:cancellation-status",
++          "TenantId": "tenant"
++        },
+@ 210-219 "CANCELLATION_STATUS"→"PAYMENT_STATUS"  Tables[OrderFinancialAllocation].Rows[1]
+=4
+~          "Id": "id4",
+=2
+~          "SourceKey": "shopify:payment-status",
+=2
++        {
++          "AllocationType": "REFUND_STATUS:UNKNOWN",
++          "Amount": 0.0000,
++          "Currency": "TRY",
++          "Id": "id5",
++          "OrderId": "order:SH1",
++          "OrderLineId": null,
++          "SourceKey": "shopify:refund-summary",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=9  Tables[OrderLine].Rows[0].ExternalLineId
+~          "ExternalLineId": "S1",
+~          "Id": "line:SH1/S1",
+~          "OrderId": "order:SH1",
+=6  Tables[OrderLine].Rows[0].SourceSnapshotJson
+~          "SourceSnapshotJson": "<raw 107 chars sha256:974ea3fa2ec0>",
+=3  Tables[OrderLine].Rows[0].UnitPrice
+~          "UnitPrice": 150.0000,
+=2  Tables[OrderLine].Rows[0].Version
+~          "Version": 4
+=2  Tables[OrderLine].Rows[1].Barcode
++          "Barcode": "BC-SKU-B",
++          "CancelSeenAt": null,
++          "CancelledAt": null,
++          "CancelledQuantity": 0.0000,
++          "DeliveredQuantity": 0.0000,
++          "DesiSnapshot": null,
++          "ExternalLineId": "S2",
++          "Id": "line:SH1/S2",
++          "OrderId": "order:SH1",
++          "OrderedQuantity": 1.0000,
++          "PlatformDiscount": null,
++          "RawStatus": "Created",
++          "ReturnedQuantity": 0.0000,
++          "ShippedQuantity": 0.0000,
++          "Sku": "SKU-B",
++          "SourceSnapshotJson": "<raw 107 chars sha256:974ea3fa2ec0>",
++          "TenantId": "tenant",
++          "TitleSnapshot": "Ürün SKU-B",
++          "UnitCostSnapshot": null,
++          "UnitPrice": 50.0000,
++          "VariantId": "variant:SKU-B",
++          "VatRate": 20.0000,
++          "Version": 4
++        },
++        {
+=6  Tables[OrderLine].Rows[2].ExternalLineId
+~          "ExternalLineId": "S3",
+~          "Id": "line:SH2/S3",
+~          "OrderId": "order:SH2",
+=21  Tables[OrderStatusHistory].Rows[0].CanonicalStatus
+~          "CanonicalStatus": "DELIVERED",
+~          "Id": "id6",
+~          "OccurredAt": "T-08:00:00",
+~          "OrderId": "order:SH1",
+~          "PackageId": null,
+~          "RawStatus": "MANUAL_SHOPIFY_STATUS:DELIVERED",
+=1  Tables[OrderStatusHistory].Rows[0].SourceEventId
+~          "SourceEventId": "manual:shopify-status:NEW:id7",
+=3  Tables[OrderStatusHistory].Rows[1].CanonicalStatus
++          "CanonicalStatus": "DELIVERED",
++          "Id": "id8",
++          "OccurredAt": "T-08:30:00",
++          "OrderId": "order:SH1",
++          "PackageId": null,
++          "RawStatus": "MANUAL_SHOPIFY_STATUS:DELIVERED",
++          "RecordedAt": "T-08:30:00",
++          "SourceEventId": "manual:shopify-status:NEW:id9",
++          "TenantId": "tenant"
++        },
++        {
++          "CanonicalStatus": "MANUAL_REVIEW",
++          "Id": "id10",
++          "OccurredAt": "T-07:00:00",
++          "OrderId": "order:SH2",
++          "PackageId": "package:SH2/SP2",
++          "RawStatus": "FULFILLMENT_FAILED",
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "SP2:1893463200000",
++          "TenantId": "tenant"
++        },
++        {
+=1  Tables[OrderStatusHistory].Rows[3].Id
+~          "Id": "id11",
+=1  Tables[OrderStatusHistory].Rows[3].OrderId
+~          "OrderId": "order:SH1",
+~          "PackageId": "package:SH1/SP1",
+~          "RawStatus": "UNFULFILLED",
+=1  Tables[OrderStatusHistory].Rows[3].SourceEventId
+~          "SourceEventId": "SP1:1893452400000",
+=4  Tables[OrderStatusHistory].Rows[4].Id
+~          "Id": "id12",
+~          "OccurredAt": "T-07:00:00",
+~          "OrderId": "order:SH1",
+~          "PackageId": "package:SH1/SP1",
+~          "RawStatus": "PROCESSING",
+=1  Tables[OrderStatusHistory].Rows[4].SourceEventId
+~          "SourceEventId": "SP1:1893463200000",
+=11  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id13",
+~          "OrderLineId": "line:SH1/S1",
+~          "PackageId": "package:SH1/SP1",
+=2  Tables[PackageLineAllocation].Rows[0].SourceEventId
+~          "SourceEventId": "SP1:1893463200000",
+=6  Tables[PackageLineAllocation].Rows[1].Id
+~          "Id": "id14",
+~          "OrderLineId": "line:SH1/S2",
+~          "PackageId": "package:SH1/SP1",
+=2  Tables[PackageLineAllocation].Rows[1].SourceEventId
+~          "SourceEventId": "SP1:1893463200000",
+=1  Tables[PackageLineAllocation].Rows[1]
++        },
++        {
++          "AllocatedQuantity": 1.0000,
++          "CancelledQuantity": 0.0000,
++          "DeliveredQuantity": 0.0000,
++          "Id": "id15",
++          "OrderLineId": "line:SH2/S3",
++          "PackageId": "package:SH2/SP2",
++          "ReturnedQuantity": 0.0000,
++          "ShippedQuantity": 0.0000,
++          "SourceEventId": "SP2:1893463200000",
++          "TenantId": "tenant"
+=9  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "SHOPIFY",
+=1  Tables[PlatformConnection].Rows[0].ExternalStoreId
+~          "ExternalStoreId": "store-id16",
+=5  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "SHOPIFY",
+=21  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id17",
+=23  Tables[Product].Rows[1].FamilyId
+~          "FamilyId": "id18",
+=23  Tables[Product].Rows[2].FamilyId
+~          "FamilyId": "id19",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id17",
+=20  Tables[ProductModel].Rows[1].Id
+~          "Id": "id18",
+=20  Tables[ProductModel].Rows[2].Id
+~          "Id": "id19",
+=98  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "SP1",
+~          "GrossAmount": 200.0000,
+~          "Id": "package:SH1/SP1",
+=7  Tables[ShipmentPackage].Rows[0].NetAmount
+~          "NetAmount": 200.0000,
+~          "OrderId": "order:SH1",
+=1  Tables[ShipmentPackage].Rows[0].RawStatus
+~          "RawStatus": "PROCESSING",
+=2  Tables[ShipmentPackage].Rows[0].StatusOccurredAt
+~          "StatusOccurredAt": "T-07:00:00",
+=3  Tables[ShipmentPackage].Rows[0].Version
+~          "Version": 4
+=9  Tables[ShipmentPackage].Rows[1].ExternalPackageId
+~          "ExternalPackageId": "SP2",
+=1  Tables[ShipmentPackage].Rows[1].Id
+~          "Id": "package:SH2/SP2",
+=8  Tables[ShipmentPackage].Rows[1].OrderId
+~          "OrderId": "order:SH2",
+=1  Tables[ShipmentPackage].Rows[1].RawStatus
+~          "RawStatus": "FULFILLMENT_FAILED",
+=1  Tables[ShipmentPackage].Rows[1].Status
+~          "Status": "ManualReview",
+~          "StatusOccurredAt": "T-07:00:00",
+=12  Tables[StockLedgerEntry].Rows[0].CorrelationId
+~          "CorrelationId": "order:order:SH1",
+~          "Id": "id20",
+~          "IdempotencyKey": "order-stock-baseline:inventory:SKU-A:line:SH1/S1",
+=5  Tables[StockLedgerEntry].Rows[0].SourceEventId
+~          "SourceEventId": "baseline:line:SH1/S1",
+~          "SourceId": "line:SH1/S1",
+=5  Tables[StockLedgerEntry].Rows[1].CorrelationId
+~          "CorrelationId": "order:order:SH1",
+~          "Id": "id21",
+~          "IdempotencyKey": "order-stock-baseline:inventory:SKU-B:line:SH1/S2",
++          "InventoryItemId": "inventory:SKU-B",
++          "MovementType": "ORDER_STOCK_BASELINE",
++          "OccurredAt": "T-10:00:00",
++          "QuantityDelta": 0.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "baseline:line:SH1/S2",
++          "SourceId": "line:SH1/S2",
++          "SourceType": "ORDER_LINE",
++          "TenantId": "tenant"
++        },
++        {
++          "ActorUserId": null,
++          "CorrelationId": "order:order:SH1",
++          "Id": "id22",
++          "IdempotencyKey": "order-stock-received:inventory:SKU-A:line:SH1/S1:1893452400000:committed:0:1",
+=5  Tables[StockLedgerEntry].Rows[2].SourceEventId
+~          "SourceEventId": "line:SH1/S1:1893452400000:committed:0:1",
+~          "SourceId": "line:SH1/S1",
+=5  Tables[StockLedgerEntry].Rows[3].CorrelationId
+~          "CorrelationId": "order:order:SH1",
+~          "Id": "id23",
+~          "IdempotencyKey": "order-stock-received:inventory:SKU-B:line:SH1/S2:1893452400000:committed:0:1",
++          "InventoryItemId": "inventory:SKU-B",
++          "MovementType": "ORDER_RECEIVED",
++          "OccurredAt": "T-10:00:00",
++          "QuantityDelta": -1.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "line:SH1/S2:1893452400000:committed:0:1",
++          "SourceId": "line:SH1/S2",
++          "SourceType": "ORDER_LINE",
++          "TenantId": "tenant"
++        },
++        {
++          "ActorUserId": null,
++          "CorrelationId": "order:order:SH2",
++          "Id": "id24",
++          "IdempotencyKey": "order-stock-baseline:inventory:SKU-C:line:SH2/S3",
+=2  Tables[StockLedgerEntry].Rows[4].OccurredAt
+~          "OccurredAt": "T-07:00:00",
+=2  Tables[StockLedgerEntry].Rows[4].SourceEventId
+~          "SourceEventId": "baseline:line:SH2/S3",
+~          "SourceId": "line:SH2/S3",
+=5  Tables[StockLedgerEntry].Rows[5].CorrelationId
+~          "CorrelationId": "order:order:SH2",
+~          "Id": "id25",
+~          "IdempotencyKey": "order-stock-received:inventory:SKU-C:line:SH2/S3:1893463200000:committed:0:1",
+=2  Tables[StockLedgerEntry].Rows[5].OccurredAt
+~          "OccurredAt": "T-07:00:00",
+=2  Tables[StockLedgerEntry].Rows[5].SourceEventId
+~          "SourceEventId": "line:SH2/S3:1893463200000:committed:0:1",
+~          "SourceId": "line:SH2/S3",
+=13  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id26",
+=28  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "inventory InventoryItem created x6",
+=1  Tables[IntegrationOutboxEvent (counted)].Rows[3]
+~        "orders Order updated x4",
+=1  Tables[IntegrationOutboxEvent (counted)].Rows[5]
+~        "orders ShipmentPackage updated x4",
+=6

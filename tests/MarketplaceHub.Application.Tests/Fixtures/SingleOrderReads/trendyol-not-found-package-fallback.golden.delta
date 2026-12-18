@@ -1,0 +1,22 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-refused.golden.json
+=4  Runs[single].JobType
+~      "JobType": "TRENDYOL_ORDER_SYNC",
+=1  Runs[single].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "GOLDEN_UNSCRIPTED",
+~        "ErrorSummary": "golden: GOLDEN_UNSCRIPTED",
+=8  Runs[single].Calls[0]
+~        "orders.GetHinted key=order-get:10654411111 \"10654411111\" null",
++        "orders.GetPackageLookup key=targeted-order-package-read:PKG-1 \"PKG-1\" {\"StatusOccurredAt\":null,\"Order\":null,\"InvoiceOnly\":false}"
+=10  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "TRENDYOL",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "TRENDYOL",
+=21  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "GOLDEN_UNSCRIPTED",
+~          "LastErrorAt": "T+00:00:04",
+~          "LastFailedCount": 2,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 2,
+~          "LastRetryCount": 1,
+=20
