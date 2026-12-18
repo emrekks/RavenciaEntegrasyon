@@ -133,6 +133,8 @@ public sealed class SaleStatusContractsTests
     [InlineData(PlatformCodes.Shopify, "0", null)]
     [InlineData(PlatformCodes.Shopify, "MZ036YNC", null)]
     [InlineData(PlatformCodes.Shopify, null, null)]
+    [InlineData(PlatformCodes.Shopify, "shop/Product/77", null)]
+    [InlineData(PlatformCodes.PttAvm, "2147483647", "2147483647")]
     public void AProductNumberIsAPositiveWholeNumberThePlatformTakes(string platform, string? text, string? expected) =>
         Assert.Equal(expected, SaleStatusPlatforms.Of(platform)!.ProductNumber(text));
 
@@ -159,6 +161,10 @@ public sealed class SaleStatusContractsTests
         Assert.Null(SaleStatusPlatforms.ReadRequest(hepsiburada, """{"items":[{"sku":"HBCV1","archived":true},{"sku":"hbcv1","archived":true}]}"""));
         Assert.Null(SaleStatusPlatforms.ReadRequest(hepsiburada, """{"items":[{"sku":"HBCV1"}]}"""));
         Assert.Null(SaleStatusPlatforms.ReadRequest(hepsiburada, "nope"));
+        // One item is a request; at most max of them (the adapter's own limit), one more is none.
+        Assert.Equal([("HBCV1", false)], SaleStatusPlatforms.ReadRequest(hepsiburada, SaleStatusPlatforms.Request(hepsiburada, ["HBCV1"], close: false)));
+        Assert.Equal(2, SaleStatusPlatforms.ReadRequest(hepsiburada, SaleStatusPlatforms.Request(hepsiburada, ["A", "B"], close: true), max: 2)!.Count);
+        Assert.Null(SaleStatusPlatforms.ReadRequest(hepsiburada, SaleStatusPlatforms.Request(hepsiburada, ["A", "B", "C"], close: true), max: 2));
     }
 
     // A call answered at once carries its lines in its id; another id is none of these.
@@ -173,7 +179,25 @@ public sealed class SaleStatusContractsTests
         Assert.Equal([("HBCV1", true), ("HBCV2", false)], read.Lines.Select(line => (line.ExternalKey, line.Succeeded)));
         Assert.Null(SaleStatusAnswers.Read("aktif:77:1"));
         Assert.Null(SaleStatusAnswers.Read("sale-answered:!!"));
+        Assert.Null(SaleStatusAnswers.Read("sale-answered:" + Convert.ToBase64String("not json"u8.ToArray())));
         Assert.Null(SaleStatusAnswers.Read(null));
+    }
+
+    // A code the call never sent: not done, not unclear, why in words, and the wait the stop named in whole seconds (at least one).
+    [Fact]
+    public void ANotSentLineSaysWhyAndHowLongToWait()
+    {
+        var quota = SaleStatusAnswers.NotSent("HBCV1", " Kota doldu. ", TimeSpan.FromSeconds(2.3));
+        var brief = SaleStatusAnswers.NotSent("HBCV2", "  ", TimeSpan.FromMilliseconds(200));
+        var plain = SaleStatusAnswers.NotSent("HBCV3", null, null);
+
+        Assert.Equal(("HBCV1", false, null, SaleStatusAnswers.NotSentCode, false, "Gönderilmedi: Kota doldu.", "wait=3"),
+            (quota.ExternalKey, quota.Succeeded, quota.ExternalId, quota.ErrorCode, quota.Retryable, quota.Status, quota.ResultCodes));
+        Assert.Equal(("Gönderilmedi.", "wait=1"), (brief.Status, brief.ResultCodes));
+        Assert.Equal(("Gönderilmedi.", (string?)null), (plain.Status, plain.ResultCodes));
+        Assert.Equal((TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(1), (TimeSpan?)null), (SaleStatusAnswers.WaitOf(quota), SaleStatusAnswers.WaitOf(brief), SaleStatusAnswers.WaitOf(plain)));
+        Assert.Null(SaleStatusAnswers.WaitOf(quota with { ResultCodes = "xxxx=7" }));
+        Assert.Null(SaleStatusAnswers.WaitOf(quota with { ResultCodes = "wait=-7" }));
     }
 
     // Each marketplace opens and closes a product its own way, as the owner set them (16 to 18 Dec 2026).
@@ -187,6 +211,22 @@ public sealed class SaleStatusContractsTests
             ProductWriteReopens: SaleStatusReopeningWrite.ActiveFlag, ClosedTakesPriceStock: true)
         { CodeLabel = "ürün numarası" }, SaleStatusPlatforms.Of(" PTTAVM "));
         Assert.Equal(new SaleStatusPlatform(PlatformCodes.Pazarama, WholeFamily: false, "barcode", PausesPriceStock: true, ReportsSaleState: false), SaleStatusPlatforms.Of(PlatformCodes.Pazarama));
+        Assert.Equal(new SaleStatusPlatform(PlatformCodes.Hepsiburada, WholeFamily: false, "sku", PausesPriceStock: true, ReportsSaleState: true)
+        { ClosingReason = ListingSaleState.BySeller, StockBeforeOpening = true, StockSendOpens = true, CodeLabel = "SKU'su" }, SaleStatusPlatforms.Of(PlatformCodes.Hepsiburada));
+        Assert.Equal(new SaleStatusPlatform(PlatformCodes.N11, WholeFamily: false, "stockCode", PausesPriceStock: true, ReportsSaleState: true)
+        { ClosingReason = ListingSaleState.Suspended, NoCodePrefix = "n11:", CodeLabel = "stok kodu" }, SaleStatusPlatforms.Of(PlatformCodes.N11));
+        Assert.Equal(new SaleStatusPlatform(PlatformCodes.Shopify, WholeFamily: true, "productId", PausesPriceStock: false, ReportsSaleState: true,
+            ProductWriteReopens: SaleStatusReopeningWrite.StatusField)
+        {
+            ClosingReason = ListingSaleState.Draft,
+            OpenWhenUnmarked = true,
+            ClosesAsDraft = true,
+            CodeLabel = "ürün numarası",
+            MaxProductNumber = long.MaxValue,
+            ReadsByProductNumber = true
+        }, SaleStatusPlatforms.Of(PlatformCodes.Shopify));
+        // The defaults a row leaves alone are values of their own: the owner's word for a barcode, an xs:int product number.
+        Assert.Equal(("barkodu", (long)int.MaxValue), (SaleStatusPlatforms.Of(PlatformCodes.Pazarama)!.CodeLabel, SaleStatusPlatforms.Of(PlatformCodes.PttAvm)!.MaxProductNumber));
         Assert.Null(SaleStatusPlatforms.Of(PlatformCodes.TrendyolEFaturam));
         Assert.Null(SaleStatusPlatforms.Of(null));
     }

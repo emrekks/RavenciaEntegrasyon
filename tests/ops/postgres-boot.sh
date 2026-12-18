@@ -22,6 +22,12 @@ secrets_dir="deploy/secrets"
 work="$(mktemp -d)"
 placeholders=()
 compose=(docker compose -f "$compose_file")
+# POSTGRES_IMAGE_REF (Validate: the GHCR copy of the same digest, .github/scripts/pg-image.sh) replaces the image of every service
+# that runs the pinned PostgreSQL image; unset, compose.yaml's own reference is used.
+if [[ -n "${POSTGRES_IMAGE_REF:-}" ]]; then
+  printf 'services:\n  postgres:\n    image: %s\n  pg-wal-archive-volume:\n    image: %s\n' "$POSTGRES_IMAGE_REF" "$POSTGRES_IMAGE_REF" > "$work/image.yaml"
+  compose+=(-f "$work/image.yaml")
+fi
 archive_dir=/var/lib/postgresql/wal-archive/wal
 
 step() { printf '\n== %s\n' "$*"; }
