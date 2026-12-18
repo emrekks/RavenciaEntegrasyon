@@ -261,20 +261,32 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
         // How many result reads answer that the marketplace still works on the request (Trendyol's batch IN_PROGRESS).
         public int PendingPolls { get; set; }
         public int Polls { get; private set; }
+        // The reason the list gives a product the request closed (Hepsiburada BY_SELLER, n11 SUSPENDED, Shopify DRAFT); null: Trendyol's
+        // archive for a barcode, none for a model. OpenUnmarked: an opened model is listed without a state (Shopify ACTIVE).
+        // AnswersAtOnce: the call carries its answer in its id (Hepsiburada, Shopify), so no result is read.
+        public string? ClosedReason { get; set; }
+        public bool OpenUnmarked { get; set; }
+        public bool AnswersAtOnce { get; set; }
+        // ByLine: a call changes the list only for the codes its own line accepts (Hepsiburada answers listing by listing).
+        // ListsActive: what the status of a product listed without a state says (Shopify ACTIVE; off: UNLISTED or another status).
+        public bool ByLine { get; set; }
+        public bool ListsActive { get; set; } = true;
 
         public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken)
         {
             OnCall?.Invoke();
-            var items = JsonNode.Parse(payloadJson)!["items"]!.AsArray().Select(item => (Code: (item!["productId"] ?? item["barcode"])!.GetValue<string>(), Close: item["archived"]!.GetValue<bool>())).ToList();
+            var items = JsonNode.Parse(payloadJson)!["items"]!.AsArray().Select(item => (Code: (item!["productId"] ?? item["barcode"] ?? item["sku"] ?? item["stockCode"])!.GetValue<string>(), Close: item["archived"]!.GetValue<bool>())).ToList();
             Calls.AddRange(items);
             var error = Answer(items[0].Code);
             if (error is null ? Applies : AppliesUnclear)
-                foreach (var (code, close) in items)
+                foreach (var (code, close) in items.Where(item => !ByLine || Line(item.Code) is not { Succeeded: false }))
                 {
-                    if (Models.TryGetValue(code, out var model)) Models[code] = model with { State = close ? ListingSaleState.OffSale : ListingSaleState.OnSale };
+                    if (Models.TryGetValue(code, out var model)) Models[code] = model with { State = close ? ListingSaleState.OffSale : OpenUnmarked ? null : ListingSaleState.OnSale };
                     if (Barcodes.ContainsKey(code))
-                        Barcodes[code] = close ? (ListingSaleState.OffSale, ListingSaleState.Archived) : OpensWithoutStock.Contains(code) ? (ListingSaleState.OffSale, ListingSaleState.StockZero) : (ListingSaleState.OnSale, null);
+                        Barcodes[code] = close ? (ListingSaleState.OffSale, ClosedReason ?? ListingSaleState.Archived) : OpensWithoutStock.Contains(code) ? (ListingSaleState.OffSale, ListingSaleState.StockZero) : (ListingSaleState.OnSale, null);
                 }
+            if (error is null && AnswersAtOnce)
+                return Task.FromResult(AdapterResult<RemoteOperationRef>.Success(new(SaleStatusAnswers.Of([.. items.Select(item => Line(item.Code) ?? new RemoteOperationLine(item.Code, true, null, null, false))]), "SALE_STATUS", DateTimeOffset.UtcNow)));
             return Task.FromResult(error is not null ? AdapterResult<RemoteOperationRef>.Failure(error) : AdapterResult<RemoteOperationRef>.Success(new(string.Join('|', items.Select(item => item.Code)), "SALE_STATUS", DateTimeOffset.UtcNow)));
         }
 
@@ -298,13 +310,15 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
             if (Catalog is { } catalog) return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(catalog, null, false, catalog.Count, [])));
             if ((filter.Barcodes ?? (filter.Barcode is { } single ? [single] : [])) is { Count: > 0 } asked && asked.Any(Barcodes.ContainsKey))
                 return Task.FromResult(Listing(filter, asked));
-            Reads.Add(filter.Barcode!);
+            Reads.Add(filter.Barcode ?? filter.ContentId!);
             if (ReadAnswer() is { } error) return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(error));
-            var found = Models.Where(model => model.Value.Model == filter.Barcode).ToList();
+            // Shopify's product is asked by its own number (id:), PTT AVM's by its model code.
+            var found = Models.Where(model => filter.ContentId is { } number ? model.Key == number : model.Value.Model == filter.Barcode).ToList();
             List<RemoteCatalogProduct> items = found.Count > 0
                 ? [.. found.Select(model => new RemoteCatalogProduct(model.Key, model.Value.Model, model.Value.Model, "", null, null, null, null, [],
                     [.. model.Value.Colors.Concat(["M", "L"]).Select((value, index) => new RemoteCatalogVariant($"{model.Value.Model}/{index + 1}", $"{model.Value.Model}-{value}", null, model.Value.Model,
-                        new Dictionary<string, string> { ["Varyant"] = value }, false, null, null, null, null, "TRY", "{}", [], SaleState: model.Value.State))], "{}"))]
+                        new Dictionary<string, string> { ["Varyant"] = value }, false, null, null, null, null, "TRY", "{}", [], SaleState: model.Value.State, SaleStateReason: model.Value.State == ListingSaleState.OffSale ? ClosedReason : null)
+                    { ListedActive = OpenUnmarked && model.Value.State is null ? ListsActive : null })], "{}"))]
                 // Pazarama's list names the barcode without a sale state.
                 : [new RemoteCatalogProduct($"code:{filter.Barcode}", filter.Barcode!, filter.Barcode!, "", null, null, null, null, [],
                     [new RemoteCatalogVariant(filter.Barcode!, filter.Barcode!, filter.Barcode, null, new Dictionary<string, string>(), false, null, null, null, null, "TRY", "{}", [])], "{}")];

@@ -1014,6 +1014,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # the release note check compares the branch with its merge base on main
 
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -1045,6 +1047,12 @@ jobs:
       - name: Check source size growth
         working-directory: src/MarketplaceHub.Web
         run: npm run check:size
+
+      # A codex/* branch that changes what the owner sees in the web source adds a release-notes/*.md file, or says "Release note: none"
+      # in one of its commit messages (internal refactors only). Off a codex/* branch it passes.
+      - name: Check the branch has a release note
+        working-directory: src/MarketplaceHub.Web
+        run: npm run check:release-note
 
       - name: Test frontend
         working-directory: src/MarketplaceHub.Web

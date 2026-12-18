@@ -28,7 +28,10 @@ public static class ListingSaleStateReads
         if (matches.Count == 0)
             matches = variants.Where(variant => Clean(variant.Sku) is { } code && (Same(code, sku) || Same(code, id))).ToList();
         if (matches.Count == 0) return null;
-        var reads = matches.Select(variant => new ListingSaleStateRead(variant.SaleState, variant.SaleState == ListingSaleState.OffSale ? variant.SaleStateReason : null)).Distinct().ToList();
+        // A closing keeps its reason; a product listed without a state whose own status names it active (Shopify ACTIVE) keeps that
+        // as its reason (ListingSaleState.ListedActive), which only the sale-status switch reads.
+        var reads = matches.Select(variant => new ListingSaleStateRead(variant.SaleState, variant.SaleState == ListingSaleState.OffSale ? variant.SaleStateReason
+            : variant.SaleState is null && variant.ListedActive == true ? ListingSaleState.ListedActive : null)).Distinct().ToList();
         return reads.Count == 1 ? reads[0] : new ListingSaleStateRead(null, null);
     }
 

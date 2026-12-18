@@ -26,7 +26,7 @@ public static class MarketplaceReturnStatus
         ["CREATED"] = ReturnClaimStatus.Requested,
         ["NEWREQUEST"] = ReturnClaimStatus.Requested,
         // Waiting for the seller: Trendyol WaitingInAction/InAnalysis/WaitingFraudCheck, Hepsiburada AwaitingAction/
-        // AwaitingPreApproval, n11 REQUESTED/PENDING/PENDED (N11ReturnMapper.CanonicalStatus) and Pazarama 1 (both arrive
+        // AwaitingPreApproval, n11 REQUESTED with a return shipment/PENDING/PENDED (N11ReturnMapper.ClaimStatus) and Pazarama 1 (both arrive
         // as WaitingInAction).
         // Shopify REQUESTED is a return the customer asked for that waits for the seller's approve or decline.
         ["AWAITINGPREAPPROVAL"] = ReturnClaimStatus.ActionRequired,

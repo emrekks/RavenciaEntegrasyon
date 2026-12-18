@@ -286,7 +286,7 @@ desteklemiyor; pazaryerine gönderilmedi."); aynı kod, run işleyicisinin "yap�
 | Ortak kargo etiketi, Stage yetki kontrolü, Stage test siparişi | `LabelJobService` | Yazma |
 | Fiyat ve stok gönderme, stok gönderim hazırlığı, stok uzlaştırması | `PriceStockService` | Yazma (otomatik yazma canlıda açık, 30 Kas 2026) |
 | Ürün oluşturma, güncelleme, arşivleme, onay durumu kontrolü | `ProductJobService` (yayın tarafı bağ yazımları dahil) | Yazma |
-| Tek pazaryerinde satışa açma ve kapatma (Trendyol, PttAVM, Pazarama) | `SaleStatusJobService` | Yazma (sonra okuma) |
+| Tek pazaryerinde satışa açma ve kapatma (Trendyol, Hepsiburada, N11, Pazarama, PttAVM, Shopify) | `SaleStatusJobService` | Yazma (sonra okuma) |
 | Anlık bildirim işleme ×3 | `WebhookIngestService` | Okuma |
 
 Yazma servisleri işlemcinin tek `ExternalEffectGuard`'ını ve aynı dış yazma anahtarlarını (`JobWriteSwitches`) kullanır.

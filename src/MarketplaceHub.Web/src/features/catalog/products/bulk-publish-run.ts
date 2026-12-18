@@ -89,8 +89,30 @@ export function bulkPublishFailureDetails(
     const record = byId.get(group.productId)
     const title = group.title.trim() || record?.title.trim() || 'Ürün Kartı'
     const model = record?.modelCode?.trim()
-    return { label: model && !title.includes(model) ? `${title} (${model})` : title, value: `${group.stores.join(', ')}: ${group.message}`, tone: 'error' as const }
+    return { ...failureRow(model && !title.includes(model) ? model : '', title, group.stores, group.message), tone: 'error' as const }
   })
   if (rows.length <= limit) return rows
   return [...rows.slice(0, limit - 1), { label: 'Diğerleri', value: `${(rows.length - limit + 1).toLocaleString('tr-TR')} kayıt daha reddedildi.`, tone: 'error' as const }]
+}
+
+// What the bell keeps of a detail row (readNotificationDetails): a label of 60 characters and a value of 240.
+const detailLabelLimit = 60
+const detailValueLimit = 240
+// Cut at the last whole word when one ends near the limit, with "…" in place of the rest.
+function shortened(text: string, limit: number) {
+  if (text.length <= limit) return text
+  const cut = text.slice(0, limit - 1)
+  const space = cut.lastIndexOf(' ')
+  return `${(space >= limit - 16 ? cut.slice(0, space) : cut).trimEnd()}…`
+}
+
+// "MZ067 Kadın Roba Büzgülü … (Hepsiburada)" and the reason (owner, 18 Dec 2026): the model code first and the stores after
+// the title, the title shortened with "…" so the bell never cuts the row in the middle ("… Gömlek (" before). Stores too many
+// for the label go in front of the reason instead.
+function failureRow(model: string, title: string, stores: readonly string[], message: string) {
+  const head = model ? `${model} ` : ''
+  const tail = ` (${stores.join(', ')})`
+  const room = detailLabelLimit - head.length - tail.length
+  if (room >= 12) return { label: `${head}${shortened(title, room)}${tail}`, value: shortened(message, detailValueLimit) }
+  return { label: shortened(`${head}${title}`, detailLabelLimit), value: shortened(`${stores.join(', ')}: ${message}`, detailValueLimit) }
 }

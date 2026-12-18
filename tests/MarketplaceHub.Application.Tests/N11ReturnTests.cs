@@ -50,6 +50,45 @@ public sealed class N11ReturnTests
         Assert.Equal(expected, MarketplaceReturnStatus.Canonicalize(N11ReturnMapper.CanonicalStatus(n11Status)));
     }
 
+    // Owner, 18 Dec 2026 (claim 28671165): a REQUESTED claim the buyer has not shipped back is "Talep Oluşturuldu" on n11,
+    // not waiting for the seller; with the buyer's return tracking number it waits (owner, 9 Dec 2026). The other states
+    // do not depend on the shipment.
+    [Theory]
+    [InlineData("REQUESTED", null, ReturnClaimStatus.Requested)]
+    [InlineData("REQUESTED", "  ", ReturnClaimStatus.Requested)]
+    [InlineData("requested", null, ReturnClaimStatus.Requested)]
+    [InlineData("REQUESTED", "TRK1", ReturnClaimStatus.ActionRequired)]
+    [InlineData("PENDING", null, ReturnClaimStatus.ActionRequired)]
+    [InlineData("PENDED", null, ReturnClaimStatus.ActionRequired)]
+    [InlineData("APPROVED", null, ReturnClaimStatus.Approved)]
+    [InlineData("SOMETHING_NEW", null, ReturnClaimStatus.Unknown)]
+    public void A_requested_claim_waits_for_the_seller_only_once_the_buyer_ships_it(string n11Status, string? trackingNumber, ReturnClaimStatus expected) =>
+        Assert.Equal(expected, MarketplaceReturnStatus.Canonicalize(N11ReturnMapper.ClaimStatus(n11Status, trackingNumber)));
+
+    [Fact]
+    public void A_requested_claim_without_shipment_reads_as_created_on_the_claim_and_its_line()
+    {
+        var claim = N11ReturnMapper.Claim(XElement.Parse("""
+            <claimReturn><claimReturnId>28671165</claimReturnId><status>REQUESTED</status><orderNumber>225433966425</orderNumber>
+              <requestDate>18/12/2026</requestDate><productId>1</productId><quantity>1</quantity></claimReturn>
+            """))!;
+
+        Assert.Equal("Created", claim.RawStatus);
+        Assert.Equal("Created", Assert.Single(claim.Lines).RawStatus);
+        Assert.Equal(ReturnClaimStatus.Requested, MarketplaceReturnStatus.Canonicalize(claim.RawStatus, claim.CargoTrackingLink));
+    }
+
+    [Theory]
+    [InlineData(ReturnClaimStatus.ActionRequired, "WaitingInAction", null, ReturnClaimStatus.Requested, "Created", true)]
+    [InlineData(ReturnClaimStatus.ActionRequired, "WaitingInAction", "", ReturnClaimStatus.Requested, "Created", true)]
+    // A claim the buyer had shipped, a seller's receipt, or a word other than the plain request is left to the usual rules.
+    [InlineData(ReturnClaimStatus.ActionRequired, "WaitingInAction", "TRK1", ReturnClaimStatus.Requested, "Created", false)]
+    [InlineData(ReturnClaimStatus.ActionRequired, "RECEIVED_BY_SELLER", null, ReturnClaimStatus.Requested, "Created", false)]
+    [InlineData(ReturnClaimStatus.ActionRequired, "WaitingInAction", null, ReturnClaimStatus.ActionRequired, "WaitingInAction", false)]
+    [InlineData(ReturnClaimStatus.Approved, "Accepted", null, ReturnClaimStatus.Requested, "Created", false)]
+    public void Only_a_never_shipped_waiting_claim_goes_back_to_requested(ReturnClaimStatus stored, string storedRaw, string? storedTracking, ReturnClaimStatus target, string remoteRaw, bool expected) =>
+        Assert.Equal(expected, ReturnIngestionService.IsN11RequestBeforeShipment(stored, storedRaw, storedTracking, target, remoteRaw));
+
     [Fact]
     public void FurtherPagesAreFollowedUntilThePageCount()
     {

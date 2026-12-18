@@ -307,7 +307,13 @@ public sealed record RemoteCatalogVariant(
     string? SaleStateReason = null,
     // A read that asked for the stock per location (ProductReadFilter.InventoryLevels) and could not give the one the send
     // writes to: why (InventoryLevels then holds the active locations it did read). Null: nothing to say.
-    string? StockReadNote = null);
+    string? StockReadNote = null)
+{
+    // The marketplace's own status names the product active (Shopify's ACTIVE), which says nothing of a sale on a channel: only a
+    // sale-status job's read takes it as open there (SaleStatusPlatform.ReadState). Null where the status is not read. Never stored:
+    // a read of the list hands it on, a staged snapshot leaves it out.
+    [System.Text.Json.Serialization.JsonIgnore] public bool? ListedActive { get; init; }
+}
 
 // A desi read from a marketplace or an import file counts only when it is a real measurement: Trendyol
 // answers 0 for a product whose desi was never entered. Above the panel limit (ProductDesi) it is not one either.

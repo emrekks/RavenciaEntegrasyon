@@ -95,8 +95,11 @@ const api = vi.hoisted(() => {
     // The attribute list the mapping save queued is not stored yet for this many reads (422 REFERENCE_SNAPSHOT_UNAVAILABLE).
     listUnavailableReads: 0,
     attributeListReads: 0,
-    // The store's Renk (20) is mapped to the panel Renk, but "Kırmızı" has no value mapping: an optional warning.
+    // The store's category has an optional Renk field (20) nothing is mapped to: the value goes without it, a yellow warning.
     withWarnings: false,
+    // The store's optional Renk Tonu (20) is mapped to the panel Renk, but "Kırmızı" has no value mapping: the publication
+    // refuses it, so it blocks the record (owner, 18 Dec 2026: "kırmızı hata yoktu ama gönderemedi").
+    withUnmappedValue: false,
     categoryPuts: [] as Array<{ path: string; body: Record<string, unknown> }>,
     // The Shopify store's verified permissions.
     capabilities: [] as string[],
@@ -127,15 +130,15 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.startsWith('/mappings/categories/') && path.includes('connectionId=hb')) return api.hbMapped ? { externalId: '411', snapshotId: 's1', status: 'VERIFIED', version: 1 } : null
     if (path.startsWith('/mappings/categories/')) return { externalId: '411', snapshotId: 's1', status: 'VERIFIED', version: 1 }
     if (path.startsWith('/reference-data/categories?')) return { snapshotId: 's1', items: [{ externalId: '411', name: 'Elbise', path: 'Giyim > Elbise', isActive: true, isLeaf: true }] }
-    if (api.withWarnings && path.startsWith('/reference-data/categories/411/attribute-values?')) return { 20: { snapshotId: 'v1', items: [{ externalId: '301', isActive: true }] } }
-    if (api.withWarnings && path.startsWith('/mappings/attribute-values/batch?')) return { 20: [] }
+    if (api.withUnmappedValue && path.startsWith('/reference-data/categories/411/attribute-values?')) return { 20: { snapshotId: 'v1', items: [{ externalId: '301', isActive: true }] } }
+    if (api.withUnmappedValue && path.startsWith('/mappings/attribute-values/batch?')) return { 20: [] }
     if (path.startsWith('/reference-data/categories/') && path.includes('/attributes?')) {
       api.attributeListReads++
       if (api.listUnavailableReads > 0) { api.listUnavailableReads--; throw new original.ApiRequestError('Liste yok', 422, 'REFERENCE_SNAPSHOT_UNAVAILABLE') }
     }
     if (path.includes('/attributes?')) return path.startsWith('/reference-data')
-      ? { snapshotId: 'a1', items: api.withWarnings ? [{ externalId: '20', name: 'Renk Tonu', isActive: true, isRequired: false }] : [] }
-      : api.withWarnings ? [{ localId: 'a-renk', externalId: '20', snapshotId: 'a1', status: 'VERIFIED' }] : []
+      ? { snapshotId: 'a1', items: api.withWarnings || api.withUnmappedValue ? [{ externalId: '20', name: api.withWarnings ? 'Renk' : 'Renk Tonu', isActive: true, isRequired: false }] : [] }
+      : api.withUnmappedValue ? [{ localId: 'a-renk', externalId: '20', snapshotId: 'a1', status: 'VERIFIED' }] : []
     if (path.includes('/attribute-defaults')) return []
     if (path.endsWith('/capabilities')) {
       api.capabilityReads++
@@ -163,7 +166,8 @@ beforeEach(() => {
   container = document.createElement('main')
   document.body.append(container)
   root = createRoot(container)
-  api.gate = null; api.posts = []; api.inFlight = 0; api.maxInFlight = 0; api.hbMapped = false; api.categoryPuts = []; api.withWarnings = false; api.capabilities = []; api.capabilityReads = 0; api.listUnavailableReads = 0; api.attributeListReads = 0
+  api.gate = null; api.posts = []; api.inFlight = 0; api.maxInFlight = 0; api.hbMapped = false; api.categoryPuts = []; api.withWarnings = false; api.capabilities = [];
+  api.withUnmappedValue = false; api.capabilityReads = 0; api.listUnavailableReads = 0; api.attributeListReads = 0
 })
 
 afterEach(() => {
@@ -338,9 +342,20 @@ describe('BulkPublishDialog readiness', () => {
     expect(card().textContent).toContain('Yayın için seçilmedi')
     act(() => badge.click())
     expect(card().querySelector('.publish-issue-optional li')?.textContent).toContain('Renk')
-    // The warning row itself opens its value mappings; there is no row of fix buttons.
+    // The warning row itself opens the mappings; there is no row of fix buttons.
     expect(card().querySelector('.publish-issue-actions')).toBeNull()
-    expect(card().querySelector('.publish-issue-optional button.publish-issue-chip')?.textContent).toContain('Renk')
+    expect(card().querySelector('.publish-issue-optional .publish-issue-chip')?.textContent).toContain('Renk')
     expect(cardButton().disabled).toBe(false)
+  })
+
+  it('blocks a record whose optional field has an unmapped value, naming the field and the value, as the publication refuses it', async () => {
+    api.withUnmappedValue = true
+    await render(['p7'])
+    await settle()
+    expect(card().querySelector('.publish-issue-trigger.status-warning')).toBeNull()
+    expect(card().textContent).toContain('1/1 Üründe Zorunlu Eksik')
+    expect(cardButton().disabled).toBe(true)
+    act(() => pill()!.click())
+    expect(panel().textContent).toContain('Kırmızı')
   })
 })

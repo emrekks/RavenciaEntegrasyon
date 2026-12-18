@@ -9,7 +9,7 @@ import { NewBuildNotice } from './NewBuildNotice'
 let running = 'OLD11111'
 let notes: unknown = []
 let notesFail = false
-const known = ['2026-12-17-eski']
+let known = ['2026-12-17-eski']
 const note = (id: string, ...lines: string[]) => ({ id, date: id.slice(0, 10), lines })
 let host: HTMLDivElement
 let root: Root
@@ -28,6 +28,7 @@ beforeEach(async () => {
   running = 'OLD11111'
   notes = []
   notesFail = false
+  known = ['2026-12-17-eski']
   reload.mockClear()
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/release-notes.json') {
@@ -149,7 +150,7 @@ describe('the new version notice', () => {
     }
   })
 
-  it('without readable notes (a failed fetch, a broken list, nothing new) shows the card without the list, never an error', async () => {
+  it('without readable notes (a failed fetch, a broken list, an empty list) shows the card without the list, never an error', async () => {
     notesFail = true
     await draw()
     running = 'NEW22222'
@@ -161,10 +162,47 @@ describe('the new version notice', () => {
     running = 'NEW33333'
     await pass()
     expect(notice()!.querySelector('.rv-build-notes')).toBeNull()
-    notes = [note('2026-12-17-eski', 'Bilinen satır')]
+    notes = []
     running = 'NEW44444'
     await pass()
     expect(notice()!.querySelector('.rv-build-notes')).toBeNull()
+  })
+
+  it('a build that brings no new note shows the newest notes of the list under Son Değişiklikler', async () => {
+    notes = [note('2026-12-17-eski', 'Bilinen satır')]
+    await draw()
+    running = 'NEW22222'
+    await pass()
+    expect(notice()!.querySelector('.rv-build-label')!.textContent).toBe('Son Değişiklikler')
+    expect(noteLines()).toEqual(['Bilinen satır'])
+  })
+
+  it('Son Değişiklikler takes the notes of the newest date, at most four notes, and keeps the +N logic', async () => {
+    notes = [
+      note('2026-12-17-e', 'E satırı'),
+      note('2026-12-18-d', 'D1', 'D2'),
+      note('2026-12-18-c', 'C1', 'C2', 'C3'),
+      note('2026-12-18-b', 'B1'),
+      note('2026-12-18-a', 'A1'),
+      note('2026-12-18-0', 'Z1'),
+    ]
+    known = (notes as { id: string }[]).map(item => item.id)
+    await draw()
+    running = 'NEW22222'
+    await pass()
+    expect(notice()!.querySelector('.rv-build-label')!.textContent).toBe('Son Değişiklikler')
+    expect(noteLines()).toEqual(['D1', 'D2', 'C1', 'C2'])
+    await click(button('+3 Değişiklik Daha')!)
+    expect(noteLines()).toEqual(['D1', 'D2', 'C1', 'C2', 'C3', 'B1', 'A1'])
+  })
+
+  it('new notes win over the fallback: the label stays Bu sürümde and the known notes are not listed', async () => {
+    notes = [note('2026-12-18-yeni', 'Yeni satır'), note('2026-12-17-eski', 'Bilinen satır')]
+    await draw()
+    running = 'NEW22222'
+    await pass()
+    expect(notice()!.querySelector('.rv-build-label')!.textContent).toBe('Bu sürümde')
+    expect(noteLines()).toEqual(['Yeni satır'])
   })
 
   it('Sonra also hides the notes until a newer build, which brings its own', async () => {
