@@ -103,7 +103,7 @@ public static class OperationalProblemText
     {
         if (code is not null && JobErrorMessages.Messages.TryGetValue(code.Trim().ToUpperInvariant(), out var known)) return known;
         return Turkish(JobErrorMessages.Display(null, summary)) ?? (kind == MarketplaceHub.Domain.OperationalIssueKinds.JobPartial
-            ? "İş kısmen tamamlandı; kararınızı bekliyor. Ayrıntı İşi Aç'ta."
+            ? "İş kısmen tamamlandı ve kararınızı bekliyor; ayrıntısı İşi Aç'ta."
             : "İş tamamlanamadı; pazaryerinin ya da panelin yanıtı İşi Aç'ta.");
     }
 
@@ -121,7 +121,7 @@ public static class OperationalProblemText
     public static string SyncFailing(string resourceType, int failures, string? lastError)
     {
         var reason = Turkish(lastError);
-        return $"{AttentionNoticePolicy.ResourceLabel(resourceType)} art arda {failures} kez başarısız oldu.{(reason is null ? "" : $" Son hata: {reason}")}";
+        return $"{AttentionNoticePolicy.ResourceLabel(resourceType)} art arda {failures} kez başarısız oldu{(reason is null ? "" : $" (son hata: {reason.TrimEnd('.')})")}.";
     }
 }
 

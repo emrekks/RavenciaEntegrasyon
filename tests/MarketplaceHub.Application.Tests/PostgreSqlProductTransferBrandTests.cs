@@ -219,7 +219,7 @@ public sealed class PostgreSqlProductTransferBrandTests(PostgreSqlTenantIsolatio
             [new ProductTransferProductChange(seed.B.Id, 1, null, null, Brand: "Ravencia")]), $"transfer-merge-{Guid.NewGuid():N}", CancellationToken.None);
 
         Assert.False(applied.Succeeded);
-        Assert.Equal((ModelCodeUniquenessPolicy.BrandCodeTakenCode, "Bu Markada Aynı Model Kodu Zaten Var (Ravencia · KENE77); modelin markası değiştirilmedi, hiçbir şey birleştirilmedi."), (applied.Error!.Code, applied.Error.Message));
+        Assert.Equal((ModelCodeUniquenessPolicy.BrandCodeTakenCode, "Bu Markada Aynı Model Kodu Zaten Var (Ravencia, KENE77); modelin markası değiştirilmedi, hiçbir şey birleştirilmedi."), (applied.Error!.Code, applied.Error.Message));
         db.ChangeTracker.Clear();
         var cards = await CardsAsync(db, seed);
         Assert.Equal((seed.Y, 1L), (cards[seed.B.Id].BrandId!.Value, cards[seed.B.Id].Version));

@@ -46,7 +46,7 @@ describe('notification panel', () => {
   // Owner, 8 Dec 2026: the cancellation's Ayrıntı names what went back to stock, and its Sonuç is the cancellation's own.
   describe('a cancellation with its products', () => {
     const cancellation = (patch: Partial<AppNotification>): AppNotification => ({
-      id: 'cancelled-orders:c1:r1', groupKey: 'cancelled-orders:c1:r1', message: '1 Trendyol siparişi iptal edildi, 2 adet ürün stoğa geri eklendi.', kind: 'warning', createdAt: now, read: false,
+      id: 'cancelled-orders:c1:r1', groupKey: 'cancelled-orders:c1:r1', message: '1 Trendyol siparişi iptal edildi ve 2 adet ürün stoğa geri eklendi.', kind: 'warning', createdAt: now, read: false,
       title: 'Sipariş İptal Edildi', operation: 'Sipariş okuma', platformCode: 'TRENDYOL', storeName: 'Trendyol', source: 'Otomatik',
       subject: { kind: 'order', id: 'o1', label: '11918696223', href: '/orders?search=11918696223' }, ...patch
     })
@@ -59,7 +59,7 @@ describe('notification panel', () => {
 
     it('lists one line per variant and states the outcome of the cancellation', () => {
       const { row } = open(cancellation({
-        outcome: { value: 'İptal işlendi · 2 adet stoğa eklendi', tone: 'success' },
+        outcome: { value: 'İptal işlendi ve 2 adet stoğa eklendi', tone: 'success' },
         stockReturns: [{ orderNumber: '11918696223', lines: [
           { quantity: 1, returned: 1, modelCode: 'MZ030DDEY', name: 'Kadın Hardal Damla Desenli Taşlı Yırtmaçlı Likralı Anne Penye Bluz', variant: 'Hardal / XL', barcode: 'MZ030DDEY32' },
           { quantity: 1, returned: 1, modelCode: 'MZ018HD', name: 'Kadın Yeşil Halka Şerit Desenli Taşlı Yırtmaçlı Likralı Viskon Anne Penye Bluz', variant: 'Yeşil / XL', barcode: 'MZ018HD11' }
@@ -73,14 +73,14 @@ describe('notification panel', () => {
       // The long name is cut on screen by CSS; the whole text, with the barcode, is the line's tooltip.
       expect(lines[0].getAttribute('title')).toBe('MZ030DDEY · Hardal / XL · Kadın Hardal Damla Desenli Taşlı Yırtmaçlı Likralı Anne Penye Bluz · MZ030DDEY32')
       expect(row('Stoğa Dönen')!.querySelector('.rv-stock-returns-order')).toBeNull()
-      expect(row('Sonuç')?.querySelector('dd')?.textContent).toBe('İptal işlendi · 2 adet stoğa eklendi')
+      expect(row('Sonuç')?.querySelector('dd')?.textContent).toBe('İptal işlendi ve 2 adet stoğa eklendi')
       expect(row('Sonuç')?.querySelector('dd')?.className).toBe('is-success')
     })
 
     it('says what did not go back to stock and groups several orders', () => {
       const { row } = open(cancellation({
-        message: '2 Trendyol siparişi iptal edildi, 1 adet ürün stoğa geri eklendi.',
-        outcome: { value: 'İptal işlendi · 1 adet stoğa eklendi', tone: 'success' },
+        message: '2 Trendyol siparişi iptal edildi ve 1 adet ürün stoğa geri eklendi.',
+        outcome: { value: 'İptal işlendi ve 1 adet stoğa eklendi', tone: 'success' },
         stockReturns: [
           { orderNumber: '1001', lines: [{ quantity: 1, returned: 1, modelCode: 'MZ1', name: 'Bluz', variant: 'Mavi / M' }] },
           { orderNumber: '1002', lines: [{ quantity: 2, returned: 0, name: 'Eşleşmemiş Ürün', barcode: '869', note: 'Ürün eşleşmemiş' }, { quantity: 3, returned: 1, modelCode: 'MZ2', name: 'Elbise' }] }

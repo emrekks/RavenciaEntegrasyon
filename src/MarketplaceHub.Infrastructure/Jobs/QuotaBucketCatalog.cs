@@ -48,11 +48,11 @@ public sealed class QuotaBucketCatalog(TrendyolOptions trendyol, N11Options n11,
                     return tail switch
                     {
                         // BaseLimit: the panel labels the number "Taban Sınır" (queue phase 1A, item 6).
-                        "fg" => new(PlatformCodes.Trendyol, "TRENDYOL:ORDERS_FG", "Sipariş Okuma · Ön Plan", PerMinute(foreground, trendyol.OrderRequestInterval), BaseLimit: true),
-                        "bg" => new(PlatformCodes.Trendyol, "TRENDYOL:ORDERS_BG", "Sipariş Okuma · Arka Plan", PerMinute(background, trendyol.OrderRequestInterval), BaseLimit: true),
+                        "fg" => new(PlatformCodes.Trendyol, "TRENDYOL:ORDERS_FG", "Sipariş Okuma (Ön Plan)", PerMinute(foreground, trendyol.OrderRequestInterval), BaseLimit: true),
+                        "bg" => new(PlatformCodes.Trendyol, "TRENDYOL:ORDERS_BG", "Sipariş Okuma (Arka Plan)", PerMinute(background, trendyol.OrderRequestInterval), BaseLimit: true),
                         "spacing" => new(PlatformCodes.Trendyol, "TRENDYOL:ORDER_PAGE_SPACING", "Sipariş Akışı Sayfa Aralığı", Spacing(trendyol.OrderRequestMinimumInterval)),
                         "spacing:start" => new(PlatformCodes.Trendyol, "TRENDYOL:ORDER_QUERY_SPACING", "Sipariş Akışı Sorgu Aralığı", Spacing(trendyol.OrderStreamStartMinimumInterval)),
-                        _ => new(PlatformCodes.Trendyol, $"TRENDYOL:ORDERS:{tail.ToUpperInvariant()}", $"Sipariş · {tail}", null)
+                        _ => new(PlatformCodes.Trendyol, $"TRENDYOL:ORDERS:{tail.ToUpperInvariant()}", $"Sipariş ({tail})", null)
                     };
                 }
             case "finance":
@@ -63,7 +63,7 @@ public sealed class QuotaBucketCatalog(TrendyolOptions trendyol, N11Options n11,
                 {
                     // trendyol:global:{host}:{User-Agent}:{family}; the family may hold colons ("order:claims").
                     var family = string.Join(':', parts[4..]);
-                    return new(PlatformCodes.Trendyol, $"TRENDYOL:GLOBAL:{family.ToUpperInvariant()}", $"Genel Limit · {family}", PerMinute(trendyol.RequestsPerInterval, trendyol.RequestInterval));
+                    return new(PlatformCodes.Trendyol, $"TRENDYOL:GLOBAL:{family.ToUpperInvariant()}", $"Genel Limit ({family})", PerMinute(trendyol.RequestsPerInterval, trendyol.RequestInterval));
                 }
             default:
                 return new(PlatformCodes.Trendyol, $"TRENDYOL:{key[(parts[0].Length + 1)..].ToUpperInvariant()}", key[(parts[0].Length + 1)..], null);
@@ -81,10 +81,10 @@ public sealed class QuotaBucketCatalog(TrendyolOptions trendyol, N11Options n11,
         var label = name switch
         {
             "oms" => "Sipariş (OMS)",
-            "listing" => "Listeleme · Fiyat ve Stok",
+            "listing" => "Listeleme (Fiyat ve Stok)",
             "asktoseller" => "Müşteri Soruları",
             "finance" => "Finans",
-            HepsiburadaRateLimitHandler.CatalogBucket => "Katalog · Sunucu IP'si Ortak",
+            HepsiburadaRateLimitHandler.CatalogBucket => "Katalog (Sunucu IP'si Ortak)",
             _ => name
         };
         return new(PlatformCodes.Hepsiburada, $"HEPSIBURADA:{name.ToUpperInvariant()}", label, limit, shared);

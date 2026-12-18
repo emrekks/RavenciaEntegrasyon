@@ -111,7 +111,7 @@ internal sealed partial class CatalogImportService
                 }
             }
             if (jobId is { } scanJob)
-                await UpdateProductSyncProgressAsync(tenantId, scanJob, received, result.Value.TotalCount, null, $"Ürünler okunuyor · {received:N0}", cancellationToken);
+                await UpdateProductSyncProgressAsync(tenantId, scanJob, received, result.Value.TotalCount, null, $"Ürünler okunuyor: {received:N0}", cancellationToken);
             return new PageStep(!result.Value.HasMore || string.IsNullOrWhiteSpace(result.Value.NextCursor) ? null : result.Value.NextCursor);
         }, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
@@ -137,7 +137,7 @@ internal sealed partial class CatalogImportService
         {
             var entry = ordered[index];
             if (jobId is { } prepareJob)
-                await UpdateProductSyncProgressAsync(tenantId, prepareJob, index, ordered.Count, Math.Clamp(index * 50 / Math.Max(1, ordered.Count), 0, 49), $"Referanslar hazırlanıyor · {index + 1}/{ordered.Count} kategori", cancellationToken);
+                await UpdateProductSyncProgressAsync(tenantId, prepareJob, index, ordered.Count, Math.Clamp(index * 50 / Math.Max(1, ordered.Count), 0, 49), $"Referanslar hazırlanıyor: {index + 1}/{ordered.Count} kategori", cancellationToken);
             var categoryItem = categoryItems.FirstOrDefault(x => string.Equals(x.ExternalId, entry.CategoryId, StringComparison.Ordinal));
             if (categoryItem is null) continue;
             var attributeSnapshot = await EnsureReferenceSnapshot(tenantId, connectionId, "CATEGORY_ATTRIBUTES", entry.CategoryId, correlationId, cancellationToken);

@@ -47,7 +47,7 @@ internal sealed partial class CatalogImportService
             if (reportUnmatched)
                 foreach (var remote in remoteVariants)
                     await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{Short(remote.ExternalVariantId, 256)}", "PRODUCT_MAPPING_UNMATCHED",
-                        Short($"Pazar yeri varyantı eşleşmedi: stok kodu {remote.Sku}, barkod {remote.Barcode ?? "yok"}, model kodu {remote.ModelCode ?? "yok"} · {snapshot.Title}. Panelde aynı stok kodu, barkod veya model kodu yok.", 1000), cancellationToken);
+                        Short($"Pazar yeri varyantı eşleşmedi: stok kodu {remote.Sku}, barkod {remote.Barcode ?? "yok"}, model kodu {remote.ModelCode ?? "yok"} ({snapshot.Title}). Panelde aynı stok kodu, barkod veya model kodu yok.", 1000), cancellationToken);
             return NoCounterpart();
         }
 
@@ -197,7 +197,7 @@ internal sealed partial class CatalogImportService
             else if (resolvedProductIds.Count > 1)
             {
                 await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{externalProductId}", "PRODUCT_MAPPING_UNMATCHED",
-                    Short($"Pazar yeri ürününün varyantları panelde {resolvedProductIds.Count} ayrı ürüne (renk kartlarına) düştü; ürün bağlantısı seçilmedi, eşleşmeyi kontrol edin · {snapshot.Title}.", 1000), cancellationToken);
+                    Short($"Pazar yeri ürününün varyantları panelde {resolvedProductIds.Count} ayrı ürüne (renk kartlarına) düştü; ürün bağlantısı seçilmedi, eşleşmeyi kontrol edin ({snapshot.Title}).", 1000), cancellationToken);
                 if (!crossMatchCodes) return (MappingFlow.Conflict, productId, linkProduct);
                 linkProduct = false;
             }
@@ -233,7 +233,7 @@ internal sealed partial class CatalogImportService
                 else run.NoCounterpartCount++;
                 if (reportUnmatched || item.ModelCodeUndecided)
                     await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{externalVariantId}", "PRODUCT_MAPPING_UNMATCHED",
-                        Short($"Pazar yeri varyantı eşleşmedi: stok kodu {remote.Sku}, barkod {remote.Barcode ?? "yok"}, model kodu {remote.ModelCode ?? "yok"}, {string.Join(", ", remote.Options.Where(option => IsRealColorOptionKey(option.Key) || IsSizeOptionKey(option.Key)).Select(option => $"{option.Key}: {option.Value}"))} · {snapshot.Title}. {(candidate is not null ? "Aday panel varyantı başka bir pazar yeri varyantına bağlı." : matches.Count > 1 ? $"{matches.Count} panel varyantı aday çıktı." : item.ModelCodeUndecided ? $"Model kodu {item.ModelCandidateCount} panel varyantında var ama hiçbirinin rengi ve bedeni bu varyantınki değil." : "Panelde aynı stok kodu, barkod veya model kodu yok.")}", 1000),
+                        Short($"Pazar yeri varyantı eşleşmedi: stok kodu {remote.Sku}, barkod {remote.Barcode ?? "yok"}, model kodu {remote.ModelCode ?? "yok"}, {string.Join(", ", remote.Options.Where(option => IsRealColorOptionKey(option.Key) || IsSizeOptionKey(option.Key)).Select(option => $"{option.Key}: {option.Value}"))} ({snapshot.Title}). {(candidate is not null ? "Aday panel varyantı başka bir pazar yeri varyantına bağlı." : matches.Count > 1 ? $"{matches.Count} panel varyantı aday çıktı." : item.ModelCodeUndecided ? $"Model kodu {item.ModelCandidateCount} panel varyantında var ama hiçbirinin rengi ve bedeni bu varyantınki değil." : "Panelde aynı stok kodu, barkod veya model kodu yok.")}", 1000),
                         cancellationToken);
                 continue;
             }
@@ -245,7 +245,7 @@ internal sealed partial class CatalogImportService
                 else run.MappingConflictCount++;
                 if (externalLink.VariantId != candidate.Id && reportUnmatched)
                     await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{externalVariantId}", "PRODUCT_MAPPING_UNMATCHED",
-                        Short($"Pazar yeri varyantı {remote.Sku} daha önce başka bir panel varyantına bağlanmış; şimdiki eşleşme {candidate.Sku}. Bağlantı değiştirilmedi · {snapshot.Title}.", 1000), cancellationToken);
+                        Short($"Pazar yeri varyantı {remote.Sku} daha önce başka bir panel varyantına bağlanmış; şimdiki eşleşme {candidate.Sku}. Bağlantı değiştirilmedi ({snapshot.Title}).", 1000), cancellationToken);
                 claimedVariantIds.Add(externalLink.VariantId);
                 continue;
             }
@@ -255,7 +255,7 @@ internal sealed partial class CatalogImportService
                 run.MappingConflictCount++;
                 if (reportUnmatched)
                     await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{externalVariantId}", "PRODUCT_MAPPING_UNMATCHED",
-                        Short($"Pazar yeri varyantı eşleşmedi: stok kodu {remote.Sku}, panel varyantı {candidate.Sku} zaten {localLink.ExternalId} stok koduna bağlı · {snapshot.Title}.", 1000), cancellationToken);
+                        Short($"Pazar yeri varyantı eşleşmedi: stok kodu {remote.Sku}, panel varyantı {candidate.Sku} zaten {localLink.ExternalId} stok koduna bağlı ({snapshot.Title}).", 1000), cancellationToken);
                 continue;
             }
 
@@ -323,8 +323,8 @@ internal sealed partial class CatalogImportService
             if (reportUnmatched)
                 await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:ptt:{externalProductId}", "PRODUCT_MAPPING_UNMATCHED",
                     Short(byCode.Count > 1
-                        ? $"PttAVM ürün kodu {productCode} panelde {byCode.Count} varyantın kodu; hangisi olduğu seçilemedi · {snapshot.Title}."
-                        : $"PttAVM ürün kodu {productCode} panelde yok: aynı model kodu veya stok kodu bulunamadı · {snapshot.Title}.", 1000), cancellationToken);
+                        ? $"PttAVM ürün kodu {productCode} panelde {byCode.Count} varyantın kodu; hangisi olduğu seçilemedi ({snapshot.Title})."
+                        : $"PttAVM ürün kodu {productCode} panelde yok: aynı model kodu veya stok kodu bulunamadı ({snapshot.Title}).", 1000), cancellationToken);
             return false;
         }
 
@@ -334,7 +334,7 @@ internal sealed partial class CatalogImportService
         var productId = modelVariants.OrderBy(variant => variant.Sku, StringComparer.Ordinal).ThenBy(variant => variant.Id).First().ProductId;
         if (!compliant && reportUnmatched)
             await RecordIssue(tenantId, $"pttavm-product-code:{connectionId}:{externalProductId}", "PTTAVM_PRODUCT_CODE_NOT_MODEL",
-                Short($"PttAVM'de varyantlı ürünün barkodu/satıcı stok kodu {productCode}, panel model kodu {modelVariants[0].ModelCode}. Kurala göre PttAVM'de model koduna çevirin · {snapshot.Title}.", 1000), cancellationToken);
+                Short($"PttAVM'de varyantlı ürünün barkodu/satıcı stok kodu {productCode}, panel model kodu {modelVariants[0].ModelCode}. Kurala göre PttAVM'de model koduna çevirin ({snapshot.Title}).", 1000), cancellationToken);
 
         var variantIds = modelVariants.Select(variant => variant.Id).ToArray();
         var codes = modelVariants.Select(PttAvmVariantCode).Where(code => code is not null).Select(code => code!).ToArray();
@@ -355,8 +355,8 @@ internal sealed partial class CatalogImportService
                 if (reportUnmatched)
                     await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{variant.Id:N}", "PRODUCT_MAPPING_UNMATCHED",
                         Short(code is null
-                            ? $"PttAVM varyantı bağlanmadı: panel varyantının stok kodu ve barkodu yok · {snapshot.Title}."
-                            : $"PttAVM'de bu renk/beden yok: {string.Join(", ", missing)} ({code}); ürün {productCode} · {snapshot.Title}.", 1000), cancellationToken);
+                            ? $"PttAVM varyantı bağlanmadı: panel varyantının stok kodu ve barkodu yok ({snapshot.Title})."
+                            : $"PttAVM'de bu renk/beden yok: {string.Join(", ", missing)} ({code}); ürün {productCode} ({snapshot.Title}).", 1000), cancellationToken);
                 continue;
             }
             var taken = existingVariantLinks.FirstOrDefault(existing => existing.VariantId != variant.Id && string.Equals(existing.ExternalId, code, StringComparison.OrdinalIgnoreCase));
@@ -364,7 +364,7 @@ internal sealed partial class CatalogImportService
             {
                 if (reportUnmatched)
                     await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{variant.Id:N}", "PRODUCT_MAPPING_UNMATCHED",
-                        Short($"PttAVM kodu {code} başka bir panel varyantına bağlı; {variant.Sku} bağlanmadı · {snapshot.Title}.", 1000), cancellationToken);
+                        Short($"PttAVM kodu {code} başka bir panel varyantına bağlı; {variant.Sku} bağlanmadı ({snapshot.Title}).", 1000), cancellationToken);
                 continue;
             }
             if (own is null)
@@ -404,7 +404,7 @@ internal sealed partial class CatalogImportService
             {
                 if (reportUnmatched)
                     await RecordIssue(tenantId, $"pttavm-product-link:{connectionId}:{externalProductId}", "PRODUCT_MAPPING_UNMATCHED",
-                        Short($"Panel ürünü başka bir PttAVM ürününe bağlı; {productCode} varyantları bağlandı, ürün bağı kurulmadı · {snapshot.Title}.", 1000), cancellationToken);
+                        Short($"Panel ürünü başka bir PttAVM ürününe bağlı; {productCode} varyantları bağlandı, ürün bağı kurulmadı ({snapshot.Title}).", 1000), cancellationToken);
                 return true;
             }
             db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ProductId = productId, ExternalId = externalProductId, ExternalCode = productCode, SyncStatus = "MAPPED", LastImportedAt = now, Version = 1 });
@@ -479,7 +479,7 @@ internal sealed partial class CatalogImportService
             if (ambiguous)
             {
                 await RecordIssue(tenantId, key, PttAvmProfileModelAmbiguousCode, Short($"PttAVM ürünü {code} panelde birden çok modelin (marka + model kodu) bağlı varyantlarına denk geliyor; "
-                    + $"hangi modelin olduğu seçilemediği için yayın kaydı kurulmadı. Bağlantıları Ürünler sayfasında kontrol edin · {model.Title}.", 1000), cancellationToken);
+                    + $"hangi modelin olduğu seçilemediği için yayın kaydı kurulmadı. Bağlantıları Ürünler sayfasında kontrol edin ({model.Title}).", 1000), cancellationToken);
                 continue;
             }
             // No longer ambiguous (one model, or none linked any more): a warning it raised before closes.

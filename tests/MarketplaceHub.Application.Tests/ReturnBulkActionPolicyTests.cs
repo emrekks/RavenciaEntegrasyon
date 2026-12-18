@@ -65,10 +65,10 @@ public sealed partial class ReturnBulkActionPolicyTests
     {
         BackgroundRunNoticeText.ItemOutcome Item(string label, string status, string? message = null, decimal? stock = null) => new(Guid.NewGuid(), label, status, message, stock);
         var done = BackgroundRunNoticeText.ForReturns(true, [Item("#1", BackgroundRunItemStatuses.Succeeded, stock: 2m), Item("#2", BackgroundRunItemStatuses.Succeeded)]);
-        Assert.Equal((PanelNotificationSeverities.Success, "Toplu İade Kabulü Tamamlandı", "2 iade onaylandı. Stok 2 adet artırıldı."), (done.Severity, done.Title, done.Message));
+        Assert.Equal((PanelNotificationSeverities.Success, "Toplu İade Kabulü Tamamlandı", "2 iade onaylandı ve stok 2 adet artırıldı."), (done.Severity, done.Title, done.Message));
         var partial = BackgroundRunNoticeText.ForReturns(true, [Item("#1", BackgroundRunItemStatuses.Succeeded), Item("#2", BackgroundRunItemStatuses.Failed, "Pazaryeri kararı kabul etmedi."),
             Item("#3", BackgroundRunItemStatuses.Unknown, "Karar pazaryerine gönderildi; sonucu doğrulanıyor.")]);
-        Assert.Equal((PanelNotificationSeverities.Error, "Toplu İade Kabulü Kısmen Tamamlandı", "1 iade onaylandı, 1 iade onaylanamadı: #2 (Pazaryeri kararı kabul etmedi). 1 iadenin sonucu doğrulanıyor."),
+        Assert.Equal((PanelNotificationSeverities.Error, "Toplu İade Kabulü Kısmen Tamamlandı", "1 iade onaylandı, 1 iade onaylanamadı: #2 (Pazaryeri kararı kabul etmedi); 1 iadenin sonucu doğrulanıyor."),
             (partial.Severity, partial.Title, partial.Message));
         var rejected = BackgroundRunNoticeText.ForReturns(false, [Item("#1", BackgroundRunItemStatuses.Unknown)]);
         Assert.Equal((PanelNotificationSeverities.Warning, "Toplu İade Reddi Tamamlandı", "1 iadenin sonucu doğrulanıyor."), (rejected.Severity, rejected.Title, rejected.Message));

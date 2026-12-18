@@ -23,7 +23,7 @@ public sealed class PublicationStatusRefreshPolicyTests
     {
         var refusal = PublicationStatusRefreshPolicy.Refusal(Connection("PAZARAMA", "DISABLED", displayName: "Ravencia"));
 
-        Assert.Equal("Pazarama · Ravencia bağlantısı etkin değil (durum: pasif); yayın durumu yalnız etkin veya doğrulanmış bağlantıda sorgulanabilir.", refusal);
+        Assert.Equal("Pazarama (Ravencia) bağlantısı etkin değil (durum: pasif); yayın durumu yalnız etkin veya doğrulanmış bağlantıda sorgulanabilir.", refusal);
         Assert.DoesNotContain("Trendyol, Hepsiburada", refusal);
     }
 
@@ -40,7 +40,7 @@ public sealed class PublicationStatusRefreshPolicyTests
     {
         var refusal = PublicationStatusRefreshPolicy.Refusal(Connection("TRENDYOL_EFATURAM", "ACTIVE", displayName: "E-Faturam"));
 
-        Assert.Equal("TRENDYOL_EFATURAM · E-Faturam için yayın durumu sorgulanamaz; bu pazaryerinde yayın durumu okunmuyor.", refusal);
+        Assert.Equal("TRENDYOL_EFATURAM (E-Faturam) için yayın durumu sorgulanamaz; bu pazaryerinde yayın durumu okunmuyor.", refusal);
     }
 
     [Fact]

@@ -1,6 +1,6 @@
 # golden-delta (Contracts/GoldenDelta.cs) base: draft-and-required.golden.json
 =5  Runs[0].Refusal
-~      "Refusal": "409 MODEL_CODE_TAKEN_IN_BRAND: Bu Markada Aynı Model Kodu Zaten Var (Lavian · MZ300); modelin markası değiştirilmedi, hiçbir şey birleştirilmedi.",
+~      "Refusal": "409 MODEL_CODE_TAKEN_IN_BRAND: Bu Markada Aynı Model Kodu Zaten Var (Lavian, MZ300); modelin markası değiştirilmedi, hiçbir şey birleştirilmedi.",
 ~      "Saves": 1,
 ~      "Transactions": "begun 1, committed 0, rolled back 1",
 =5  Runs[1].Refusal

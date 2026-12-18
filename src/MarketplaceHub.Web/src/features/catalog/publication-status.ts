@@ -163,7 +163,7 @@ export const approvalDeadlineExpiredLabel = 'Onay Sonucu Bilinmiyor'
 
 export function approvalDeadlineExpiredNote(platformCode?: string | null) {
   const name = platformNames[platformCode?.trim().toUpperCase() ?? '']?.name ?? 'Trendyol'
-  return `${name} onayı kontrol süresi içinde sonuçlanmadı; onaylandığı ya da reddedildiği bilinmiyor. Barkodları ${name} satıcı panelinden kontrol edip yayın durumunu yeniden sorgulayın.`
+  return `${name} onayı kontrol süresi içinde sonuçlanmadı ve onaylandığı ya da reddedildiği bilinmiyor; barkodları ${name} satıcı panelinden kontrol edip yayın durumunu yeniden sorgulayın.`
 }
 
 export function publicationStatusNote(statusCode?: string | null, platformCode?: string | null) {

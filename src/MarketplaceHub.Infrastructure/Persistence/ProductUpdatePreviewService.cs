@@ -236,7 +236,7 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
         var own = variants.Where(x => x.ProductId == card.Id).OrderBy(x => x.SortOrder).ToList();
         var code = !string.IsNullOrWhiteSpace(card.ModelCode) ? card.ModelCode.Trim() : own.Select(x => x.ModelCode?.Trim()).FirstOrDefault(x => !string.IsNullOrEmpty(x));
         var colour = ColourLabel(card, own);
-        return code is null ? card.Title.Trim() : colour == card.Title.Trim() ? code : $"{code} · {colour}";
+        return code is null ? card.Title.Trim() : colour == card.Title.Trim() ? code : $"{code} {colour}";
     }
 
     // The fields in the window's order (ProductUpdateFields), only those given.

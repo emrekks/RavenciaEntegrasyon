@@ -81,7 +81,7 @@ public static partial class TrendyolJsonMapper
     };
 
     // The reasons of a rejected row as Trendyol wrote them: each `rejectReasonDetails[].rejectReason` (its
-    // `rejectReasonDetail` when the title is empty), distinct, joined by " · ", at most 1,000 characters; null when the
+    // `rejectReasonDetail` when the title is empty), distinct, joined by "; ", at most 1,000 characters; null when the
     // row names none. Nothing is made up for a row without one.
     internal static string? RejectionReasons(JsonElement product)
     {
@@ -94,7 +94,7 @@ public static partial class TrendyolJsonMapper
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         if (texts.Count == 0) return null;
-        var joined = string.Join(" · ", texts);
+        var joined = string.Join("; ", texts);
         return joined.Length <= 1_000 ? joined : joined[..1_000];
     }
 

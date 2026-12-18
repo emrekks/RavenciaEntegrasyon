@@ -279,7 +279,7 @@ public sealed class TrendyolCatalogMapperTests
         Assert.Equal(["M-1", "M-2", "M-3", "M-4"], result.Items.Select(item => item.ExternalProductId).ToArray());
         Assert.All(result.Items, item => Assert.True(item.IsPendingApproval));
         Assert.Equal(new string?[] { "PENDING_APPROVAL", "REJECTED", null, "REJECTED" }, result.Items.Select(item => item.ApprovalStatus).ToArray());
-        Assert.Equal(new string?[] { null, "Hatalı Marka Bilgisi · Zorunlu özellik değeri eksik.", null, null }, result.Items.Select(item => item.RejectionReason).ToArray());
+        Assert.Equal(new string?[] { null, "Hatalı Marka Bilgisi; Zorunlu özellik değeri eksik.", null, null }, result.Items.Select(item => item.RejectionReason).ToArray());
         Assert.False(result.HasMore);
         Assert.Equal("(none)=1, pendingApproval=1, rejected=2", TrendyolJsonMapper.UnapprovedStatusCounts(json));
         // The approved list carries no approval state.

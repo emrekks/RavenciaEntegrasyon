@@ -6,7 +6,7 @@ describe('product update notices', () => {
   afterEach(() => localStorage.clear())
 
   it('keeps each card value the update sent in the notification center, naming product and marketplace', () => {
-    const notice = 'RYP003T (Kadın Haki Kazak) · Trendyol: pazaryerinden oluşturulan yayın profilinde Teslimat Süresi yok; ürün kartındaki 3 gün gönderildi.'
+    const notice = "Trendyol'da RYP003T (Kadın Haki Kazak) için pazaryerinden oluşturulan yayın profilinde Teslimat Süresi yok; ürün kartındaki 3 gün gönderildi."
     const count = recordProductUpdateNotices({ jobId: 'job-1', notices: [notice, '  '], skippedVariants: [] }, { productId: 'p-1', productName: 'Kadın Haki Kazak', modelCode: 'RYP003T', platformCode: 'TRENDYOL', connectionId: 'c-1' })
     expect(count).toBe(1)
     const [entry] = readNotificationHistory()

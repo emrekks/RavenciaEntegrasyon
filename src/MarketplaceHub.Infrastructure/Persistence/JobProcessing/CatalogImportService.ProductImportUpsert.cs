@@ -356,7 +356,7 @@ internal sealed partial class CatalogImportService
             {
                 var remote = snapshot.Variants.FirstOrDefault();
                 await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{Short(externalProductId, 256)}", "PRODUCT_MAPPING_UNMATCHED",
-                    Short($"Hepsiburada ürünü panelde eşleşmedi: barkod {remote?.Barcode ?? "yok"}, stok kodu {remote?.Sku ?? "yok"}, model kodu {remote?.ModelCode ?? "yok"} · {snapshot.Title}. {(matchedProductIds.Count > 1 ? "Birden fazla panel ürünü aday çıktı." : modelCodeUndecided ? "Model kodu panelde var ama hiçbir panel varyantının rengi ve bedeni bu ürününkiyle aynı değil; ürün seçilmedi." : "Panelde aynı barkod, stok kodu veya model kodu yok; Hepsiburada ürünü panelde yeni ürün olarak açılmaz.")}", 1000), cancellationToken);
+                    Short($"Hepsiburada ürünü panelde eşleşmedi: barkod {remote?.Barcode ?? "yok"}, stok kodu {remote?.Sku ?? "yok"}, model kodu {remote?.ModelCode ?? "yok"} ({snapshot.Title}). {(matchedProductIds.Count > 1 ? "Birden fazla panel ürünü aday çıktı." : modelCodeUndecided ? "Model kodu panelde var ama hiçbir panel varyantının rengi ve bedeni bu ürününkiyle aynı değil; ürün seçilmedi." : "Panelde aynı barkod, stok kodu veya model kodu yok; Hepsiburada ürünü panelde yeni ürün olarak açılmaz.")}", 1000), cancellationToken);
                 return false;
             }
         }
@@ -380,7 +380,7 @@ internal sealed partial class CatalogImportService
             var owners = await CatalogProductsOwningVariants(tenantId, connectionId, snapshot, cancellationToken);
             if (owners.Count > 1)
             {
-                await RecordIssue(tenantId, $"product-sync-variant-owner-conflict:{connectionId}:{Short(externalProductId, 200)}", "PRODUCT_VARIANT_CONFLICT", Short($"Pazar yeri ürününün varyantları panelde birden fazla ürüne ait; yeni ürün açılmadı, mevcut kayıtlar korundu · {snapshot.Title}", 1000), cancellationToken);
+                await RecordIssue(tenantId, $"product-sync-variant-owner-conflict:{connectionId}:{Short(externalProductId, 200)}", "PRODUCT_VARIANT_CONFLICT", Short($"Pazar yeri ürününün varyantları panelde birden fazla ürüne ait; yeni ürün açılmadı, mevcut kayıtlar korundu ({snapshot.Title})", 1000), cancellationToken);
                 return false;
             }
             if (owners.Count == 1 && await db.Products.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == owners[0], cancellationToken) is { } owner)
@@ -641,7 +641,7 @@ internal sealed partial class CatalogImportService
             DropNewCatalogProduct(db, product);
             run.InsertedCount = Math.Max(0, run.InsertedCount - 2);
             run.SkippedCount++;
-            await RecordIssue(tenantId, $"product-sync-no-variant:{connectionId}:{Short(externalProductId, 200)}", "PRODUCT_VARIANT_CONFLICT", Short($"Pazar yeri ürünü panelde açılmadı: varyantlarının hiçbiri eklenemedi (stok kodları başka panel ürünlerinde) · {snapshot.Title}", 1000), cancellationToken);
+            await RecordIssue(tenantId, $"product-sync-no-variant:{connectionId}:{Short(externalProductId, 200)}", "PRODUCT_VARIANT_CONFLICT", Short($"Pazar yeri ürünü panelde açılmadı: varyantlarının hiçbiri eklenemedi (stok kodları başka panel ürünlerinde) ({snapshot.Title})", 1000), cancellationToken);
             if (saveChanges)
                 await db.SaveChangesAsync(cancellationToken);
             return false;
@@ -1058,7 +1058,7 @@ internal sealed partial class CatalogImportService
             var owners = await CatalogProductsOwningVariants(tenantId, connectionId, snapshot, cancellationToken);
             if (owners.Count > 1)
             {
-                await RecordIssue(tenantId, $"product-sync-variant-owner-conflict:{connectionId}:{Short(externalProductId, 200)}", "PRODUCT_VARIANT_CONFLICT", Short($"Pazar yeri ürününün varyantları panelde birden fazla ürüne ait; yeni ürün açılmadı, mevcut kayıtlar korundu · {snapshot.Title}", 1000), cancellationToken);
+                await RecordIssue(tenantId, $"product-sync-variant-owner-conflict:{connectionId}:{Short(externalProductId, 200)}", "PRODUCT_VARIANT_CONFLICT", Short($"Pazar yeri ürününün varyantları panelde birden fazla ürüne ait; yeni ürün açılmadı, mevcut kayıtlar korundu ({snapshot.Title})", 1000), cancellationToken);
                 return FocusedPriceStockOutcome.Conflict;
             }
             product = owners.Count == 1 ? await db.Products.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == owners[0], cancellationToken) : null;

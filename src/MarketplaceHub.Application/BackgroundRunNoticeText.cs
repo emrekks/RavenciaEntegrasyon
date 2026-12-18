@@ -22,13 +22,15 @@ public static class BackgroundRunNoticeText
         var done = approve ? "onaylandı" : "reddedildi";
         var notDone = approve ? "onaylanamadı" : "reddedilemedi";
         var what = approve ? "Toplu İade Kabulü" : "Toplu İade Reddi";
+        // One flowing sentence (owner, 18 Dec 2026): "3 iade onaylandı ve stok 3 adet artırıldı.", "1 iade onaylandı, 1 iade
+        // onaylanamadı: #2 (neden); 1 iadenin sonucu doğrulanıyor."
         var parts = new List<string>();
-        if (succeeded > 0) parts.Add($"{succeeded} iade {done}");
+        if (succeeded > 0)
+            parts.Add($"{succeeded} iade {done}{(approve && stock > 0 ? $" ve stok {stock.ToString("0.###", Turkish)} adet artırıldı" : "")}");
         if (failed.Count > 0) parts.Add($"{failed.Count} iade {notDone}: {Named(failed)}");
-        var message = parts.Count > 0 ? string.Join(", ", parts) + "." : "";
-        if (approve && stock > 0) message += $" Stok {stock.ToString("0.###", Turkish)} adet artırıldı.";
-        if (unknown > 0) message += $" {unknown} iadenin sonucu doğrulanıyor.";
-        message = Fit(message.Trim());
+        var message = string.Join(", ", parts);
+        if (unknown > 0) message += $"{(message.Length > 0 ? "; " : "")}{unknown} iadenin sonucu doğrulanıyor";
+        message = Fit(message.Length > 0 ? NoticeTurkish.Capitalize(message) + "." : "");
         var title = failed.Count == 0 ? $"{what} Tamamlandı" : succeeded > 0 || unknown > 0 ? $"{what} Kısmen Tamamlandı" : $"{what} Tamamlanamadı";
         var severity = failed.Count > 0 ? PanelNotificationSeverities.Error : unknown > 0 ? PanelNotificationSeverities.Warning : PanelNotificationSeverities.Success;
         var href = failed.Count > 0 ? "/returns?status=ACTION_REQUIRED" : approve ? "/returns?status=APPROVED" : "/returns?status=REJECTED";

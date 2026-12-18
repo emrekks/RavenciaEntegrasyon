@@ -202,7 +202,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var trendyol = summary.Single(x => x.ConnectionId == seed.Run.Connection.Id);
         Assert.True(trendyol.DiffAllowed);
         Assert.NotEqual(manual, trendyol.LastRun!.Id);
-        Assert.Equal("3 okundu · 2 aynı · 1 fark (1 stok / 0 fiyat) · 1 gönderildi · 1 kapandı · 0 kapanmadı · 0 okunamadı", trendyol.Line);
+        Assert.Equal("3 okundu, 2 aynı, 1 fark (1 stok / 0 fiyat), 1 gönderildi, 1 kapandı, 0 kapanmadı, 0 okunamadı", trendyol.Line);
         Assert.Equal((0, true), (trendyol.OpenDiffProblem, trendyol.LastRun.Nightly!.Proven));
         Assert.False(trendyol.Gate.Ready);
         var ptt = summary.Single(x => x.ConnectionId == seed.Extra["PTTAVM"]);

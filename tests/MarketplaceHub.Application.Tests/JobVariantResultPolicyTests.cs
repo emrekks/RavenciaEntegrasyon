@@ -13,7 +13,7 @@ public sealed class JobVariantResultPolicyTests
         Assert.Null(status.Lines[0].Reasons);
         Assert.Equal(["Görsel eksik", "Kategori özelliği zorunlu"], status.Lines[1].Reasons);
         Assert.Equal("Görsel eksik", status.Lines[1].ErrorCode);
-        Assert.Equal("Görsel eksik · Kategori özelliği zorunlu", JobVariantResultPolicy.Reason([.. status.Lines[1].Reasons!, status.Lines[1].ErrorCode]));
+        Assert.Equal("Görsel eksik; Kategori özelliği zorunlu", JobVariantResultPolicy.Reason([.. status.Lines[1].Reasons!, status.Lines[1].ErrorCode]));
     }
 
     [Theory]
@@ -68,7 +68,7 @@ public sealed class JobVariantResultPolicyTests
     [Fact]
     public void Options_read_in_their_order_and_no_reason_is_invented()
     {
-        Assert.Equal("Beden: L · Renk: Bordo", JobVariantResultPolicy.OptionsText([(2, "Renk", "Bordo"), (1, "Beden", "L")]));
+        Assert.Equal("Beden: L, Renk: Bordo", JobVariantResultPolicy.OptionsText([(2, "Renk", "Bordo"), (1, "Beden", "L")]));
         Assert.Null(JobVariantResultPolicy.OptionsText([]));
         Assert.Null(JobVariantResultPolicy.Reason([null, " "]));
     }

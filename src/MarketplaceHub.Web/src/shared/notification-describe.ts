@@ -171,7 +171,7 @@ const cancelledOrderNoticePrefix = 'cancelled-orders:'
 // in, and that an invoice waits for the owner when the sentence says so.
 function cancellationOutcome(notification: AppNotification): NotificationOutcome | null {
   if (!notification.id.startsWith(cancelledOrderNoticePrefix) && !notification.groupKey?.startsWith(cancelledOrderNoticePrefix)) return null
-  return { value: /fatura/u.test(notification.message.toLocaleLowerCase('tr-TR')) ? 'İptal işlendi · Fatura için işlem gerekiyor' : 'İptal işlendi' }
+  return { value: /fatura/u.test(notification.message.toLocaleLowerCase('tr-TR')) ? 'İptal işlendi; fatura için işlem gerekiyor' : 'İptal işlendi' }
 }
 
 /** A cancelled line as the panel names a variant: model code, colour/size, then the name (cut with an ellipsis on screen). */
@@ -223,7 +223,7 @@ export function describeNotification(notification: AppNotification): Notificatio
   const operation = notification.operation ?? operationRules.find(([pattern]) => pattern.test(text))?.[1]
   if (operation) facts.push({ label: 'İşlem', value: operation })
   // Who did it and from where: the user and the page, or "Otomatik" for the panel's own work.
-  if (notification.source === 'Otomatik') facts.push({ label: 'Başlatan', value: 'Otomatik · Panelin kendi işi' })
+  if (notification.source === 'Otomatik') facts.push({ label: 'Başlatan', value: 'Otomatik (panelin kendi işi)' })
   else {
     if (notification.actor) facts.push({ label: 'Kullanıcı', value: notification.actor })
     if (notification.source) facts.push({ label: 'Kaynak', value: `${notification.source} Sayfası` })
@@ -233,7 +233,7 @@ export function describeNotification(notification: AppNotification): Notificatio
     const words = { success: 'başarılı', skipped: 'atlandı', error: 'hatalı' } as const
     const counts = (['success', 'skipped', 'error'] as const).map(result => [result, notification.items!.filter(item => item.result === result).length] as const).filter(([, count]) => count > 0)
     const kindLabel = notificationSubjectLabels[notification.items![0].kind].toLocaleLowerCase('tr-TR')
-    facts.push({ label: 'Etkilenen Kayıt', value: `${records} ${kindLabel}${counts.length ? ` · ${counts.map(([result, count]) => `${count} ${words[result]}`).join(', ')}` : ''}` })
+    facts.push({ label: 'Etkilenen Kayıt', value: `${records} ${kindLabel}${counts.length ? ` (${counts.map(([result, count]) => `${count} ${words[result]}`).join(', ')})` : ''}` })
   }
   if (notification.statusChange) facts.push({ label: 'Durum', value: notification.statusChange.from ? `${notification.statusChange.from} → ${notification.statusChange.to}` : notification.statusChange.to })
   // The subject (a product, an order…) is the card's own row with the page's button under it: Ayrıntı does not repeat it.
@@ -243,11 +243,11 @@ export function describeNotification(notification: AppNotification): Notificatio
   facts.push(outcome ? { label: 'Sonuç', value: outcome.value, tone: outcome.tone } : {
     label: 'Sonuç',
     value: notification.kind === 'error'
-      ? 'Başarısız · İnceleme gerekiyor'
+      ? 'Başarısız, inceleme gerekiyor'
       : notification.kind === 'warning'
-      ? 'Kısmen tamamlandı · Dikkat gerekiyor'
+      ? 'Kısmen tamamlandı, dikkat gerekiyor'
       : queued
-      ? 'Kuyruğa alındı · İşlem Takibi’nden izlenebilir'
+      ? 'Kuyruğa alındı, İşlem Takibi’nden izlenebilir'
       : notification.kind === 'success'
       ? 'Tamamlandı'
       : 'Bilgi',

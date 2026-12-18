@@ -239,7 +239,7 @@ public static class HourlyReconcilePolicy
     public static bool OverCap(int differences, int offers, int maxOffers, double maxShare, int minCap) => differences > DiffCap(offers, maxOffers, maxShare, minCap);
 }
 
-// The cycle in one line ("3.930 okundu · 3.900 aynı · 2 fark · 2 gönderildi · 1 doğrulama bekliyor"). Unknown counts are
+// The cycle in one line ("3.930 okundu, 3.900 aynı, 2 fark, 2 gönderildi, 1 doğrulama bekliyor"). Unknown counts are
 // left out (never written as 0).
 public static class HourlySummaryText
 {
@@ -258,6 +258,6 @@ public static class HourlySummaryText
         if (cycle.Damped is > 0) parts.Add($"{Tr(cycle.Damped.Value)} pazaryeri farklı gösteriyor");
         if (cycle.UnreadableHeld is > 0) parts.Add($"{Tr(cycle.UnreadableHeld.Value)} okunamadı");
         if (cycle.Breaker is { } breaker) parts.Add(HourlyBreakers.Label(breaker));
-        return string.Join(" · ", parts);
+        return string.Join(", ", parts);
     }
 }

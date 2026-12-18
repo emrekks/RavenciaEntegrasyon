@@ -21,7 +21,7 @@ public static class ModelCodeUniquenessPolicy
     public const string BrandCodeTakenCode = "MODEL_CODE_TAKEN_IN_BRAND";
 
     public static string BrandCodeTakenMessage(string modelCode, string brandName) =>
-        $"Bu Markada Aynı Model Kodu Zaten Var ({brandName} · {modelCode}); modelin markası değiştirilmedi, hiçbir şey birleştirilmedi.";
+        $"Bu Markada Aynı Model Kodu Zaten Var ({brandName}, {modelCode}); modelin markası değiştirilmedi, hiçbir şey birleştirilmedi.";
 
     public static string ChangeMessage(string productTitle) =>
         $"Yeni model kodu '{productTitle}' ürününde kullanılıyor; değiştirilirse iki ürün tek ürünün renkleri gibi birleşir. Başka bir model kodu girin.";

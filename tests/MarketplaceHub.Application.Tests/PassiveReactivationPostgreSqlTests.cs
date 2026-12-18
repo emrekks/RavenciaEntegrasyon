@@ -150,7 +150,7 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
             + $"siparişler {reach} sonrası okundu, {Day(disabledAt.AddHours(-2))}–{reach} arası okunamadı", note.Message);
         Assert.Contains($"iadeler {reach} sonrası okundu, {Day(disabledAt.AddDays(-5))}–{reach} arası okunamadı", note.Message);
         Assert.Contains($"müşteri soruları {reach} sonrası okundu, {Day(disabledAt.AddDays(-1))}–{reach} arası okunamadı", note.Message);
-        Assert.Contains("; hakedişler okundu. Pasifken durdurulan 2 yazma işi: Paket Durumu Gönderimi (2); kendiliğinden yeniden gönderilmez, elle Tekrar Gönder gerekir.", note.Message);
+        Assert.Contains("; hakedişler okundu. Pasifken durdurulan 2 yazma işi (Paket Durumu Gönderimi: 2) kendiliğinden yeniden gönderilmez;", note.Message);
         Assert.Equal(("/jobs?yon=yazma&statu=BLOCKED&aralik=tum&ara=CONNECTION_INACTIVE&platform=trendyol", ReactivationCatchUpPolicy.ActionLabel, 2), (note.Href, note.ActionLabel, note.Count));
         Assert.Equal(8, await check.IntegrationJobs.CountAsync(x => x.TenantId == tenant.Id));
         Assert.Contains(await new PanelNotificationService(check, fixture.TimeProvider).NewOrdersAsync(tenant.Id, Guid.CreateVersion7(), CancellationToken.None), x => x.ClientKey == note.ClientKey);
@@ -178,7 +178,7 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
         await using var check = fixture.CreateContext();
         var note = await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
         Assert.Equal((ReactivationCatchUpPolicy.FailedTitle, "WARNING"), (note.Title, note.Severity));
-        Assert.StartsWith($"Pazarama bağlantısı {Day(disabledAt)} tarihinden beri pasifti; etkinleştirmeden sonraki okumalar: siparişler okunamadı (İşlem Takibi'nden yeniden başlatın); iadeler okunamadı (İşlem Takibi'nden yeniden başlatın); müşteri soruları okundu. Pasifken durdurulan 1 yazma işi: Paket Durumu Gönderimi (1);", note.Message);
+        Assert.StartsWith($"Pazarama bağlantısı {Day(disabledAt)} tarihinden beri pasifti; etkinleştirmeden sonraki okumalar: siparişler okunamadı (İşlem Takibi'nden yeniden başlatın); iadeler okunamadı (İşlem Takibi'nden yeniden başlatın); müşteri soruları okundu. Pasifken durdurulan 1 yazma işi (Paket Durumu Gönderimi: 1) kendiliğinden yeniden gönderilmez;", note.Message);
         Assert.DoesNotContain("siparişler okundu", note.Message);
     }
 
