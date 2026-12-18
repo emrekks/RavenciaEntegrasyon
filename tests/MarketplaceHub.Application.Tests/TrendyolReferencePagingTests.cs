@@ -175,6 +175,20 @@ public sealed class TrendyolReferencePagingTests
         Assert.Contains("paneldeki mevcut liste korunuyor", result.ErrorSummary);
     }
 
+    // A brand read whose pages never fit together uses up its tries and ends DEAD: the owner reads a plain Turkish bell
+    // entry and problem (no "Küçülmeyi Onayla": no shrink issue is raised for it), never the developer wording.
+    [Fact]
+    public void InconsistentPages_ThatOutliveEveryRetryReachTheOwnerAsAPlainTurkishProblem()
+    {
+        var result = JobExecutionResult.FromAdapterError(TrendyolReferencePaging.InconsistentError());
+        var reason = JobFailureAlertPolicy.Reason(result.ErrorCode, result.ErrorSummary);
+        var bell = JobFailureAlertPolicy.Message(JobFailureAlertPolicy.Kind.Dead, MarketplaceJobTypes.ReferenceSync, reason);
+        Assert.StartsWith("Kategori ve Marka Listeleri işi denemeleri bittiği için durdu. Neden: Trendyol marka ya da değer listesini", bell);
+        Assert.Contains("hiçbir kayıt silinmedi, paneldeki mevcut liste korunuyor", bell);
+        Assert.DoesNotContain("Küçülmeyi Onayla", bell);
+        Assert.DoesNotContain(result.ErrorCode!, bell);
+    }
+
     [Theory]
     [InlineData("{}")]
     [InlineData("""{"brands":null}""")]

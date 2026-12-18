@@ -15,29 +15,13 @@ public sealed partial class PostgreSqlTenantIsolationTests
     private async Task<Guid> SeedBrandReadJobAsync(Guid tenantId, Guid connectionId, int attemptCount, int maxAttempts)
     {
         var now = DateTimeOffset.UtcNow;
-        var job = new IntegrationJob
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = tenantId,
-            ConnectionId = connectionId,
-            JobType = MarketplaceJobTypes.ReferenceSync,
-            PayloadJson = """{"resourceType":"BRANDS"}""",
-            PayloadVersion = 1,
-            PayloadHash = "brand-shrink-retry",
-            JobDedupKey = $"brand-shrink-retry-{Guid.NewGuid():N}",
-            EffectIdempotencyKey = $"effect-{Guid.NewGuid():N}",
-            Priority = 1,
-            // Never PENDING: the lease tests in the same database take any pending job.
-            Status = JobStatus.Blocked,
-            AvailableAt = now.AddHours(1),
-            AttemptCount = attemptCount,
-            MaxAttempts = maxAttempts,
-            CorrelationId = $"corr-{Guid.NewGuid():N}",
-            CreatedAt = now,
-            Version = 1
-        };
         await using var db = fixture.CreateContext();
-        db.IntegrationJobs.Add(job);
+        var job = MarketplaceHub.Infrastructure.Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.ReferenceSync,
+            """{"resourceType":"BRANDS"}""", $"brand-shrink-retry-{Guid.NewGuid():N}", $"corr-{Guid.NewGuid():N}", now.AddHours(1))
+        { MaxAttempts = maxAttempts, CreatedAt = now });
+        // Never PENDING: the lease tests in the same database take any pending job.
+        job.Status = JobStatus.Blocked;
+        job.AttemptCount = attemptCount;
         await db.SaveChangesAsync();
         return job.Id;
     }
