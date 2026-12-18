@@ -522,20 +522,39 @@ const orderLatency = [
 ]
 
 
-// Ürünler › Zorla Yeniden Gönder (StockResendDialog): one model on Trendyol and n11 (open) and Hepsiburada (closed); with
-// includePrice the lines carry the price in force. Made-up codes; nothing is sent.
-const resendRow = (sku, available, price, lastSent, withPrice, extra = {}) => ({ variantId: `rv-${sku}`, sku, modelCode: 'RVN-TRC-2401', available, quantity: available, lastSentQuantity: lastSent, lastSentAt: lastSent == null ? null : '2026-10-19T08:10:00Z', state: 'SEND', reason: null, salePrice: withPrice ? price : null, listPrice: withPrice ? price + 400 : null, lastSentSalePrice: lastSent == null ? null : price, lastSentListPrice: lastSent == null ? null : price + 400, cardStatus: null, priceNote: null, ...extra })
+// Ürünler › Stok ve Fiyatı Yeniden Gönder (StockResendDialog): one model on Trendyol and n11 (open) and Hepsiburada (closed), per
+// kind (STOCK, PRICE, STOCK_AND_PRICE): the marketplace's last known value (a read, a confirmed send, or never read) against what
+// goes. On "Fiyat" Trendyol takes the price alone and n11 takes it with the panel stock. Made-up codes; nothing is sent.
+const readAt = '2026-12-06T21:23:00Z'
+const resendRow = (sku, quantity, price, known, extra = {}) => ({
+  variantId: `rv-${sku}`, sku, modelCode: 'RVN-TRC-2401', available: quantity ?? 0, quantity, lastSentQuantity: null, lastSentAt: null, state: 'SEND', reason: null,
+  salePrice: price, listPrice: price == null ? null : price + 400, lastSentSalePrice: null, lastSentListPrice: null, cardStatus: null, priceNote: null,
+  marketQuantity: known.quantity ?? null, marketQuantityAt: known.quantity == null ? null : readAt, marketQuantitySource: known.quantity == null ? null : 'READ',
+  marketSalePrice: known.price ?? null, marketPriceAt: known.price == null ? null : readAt, marketPriceSource: known.price == null ? null : 'SEND', ...extra
+})
 const stockResendPreview = ({ body }) => {
-  const withPrice = JSON.parse(body || '{}').includePrice === true
-  // S: the price rises over the last confirmed one; n11's L drops by more than half (the window's "Büyük fiyat değişikliği" line).
-  const rows = [resendRow('RVN-TRC-2401-S', 4, 2499.9, 3, withPrice, { lastSentSalePrice: 2299.9 }), resendRow('RVN-TRC-2401-M', 0, 2499.9, null, withPrice), resendRow('RVN-TRC-2401-L', 9, 2499.9, 9, withPrice, withPrice ? { salePrice: null, listPrice: null, priceNote: 'Trendyol bu fiyatı daha önce reddetti; stok fiyatsız gönderildi. Fiyat, değişene kadar gönderilmeyecek.' } : {})]
-  const note = withPrice ? 'Stokla birlikte geçerli fiyat da gönderilir (Özel Fiyat varsa o, yoksa panel fiyatı). Trendyol\'un reddettiği fiyat yeniden gönderilmez, yalnız stok gider; fiyatı olmayan varyantın yalnız stoğu gider.' : 'Fiyatlar değişmez; yalnız stok gönderilir.'
+  const kind = JSON.parse(body || '{}').kind ?? 'STOCK'
+  const price = kind !== 'STOCK'
+  // S: 3 → 4 and its price rises; M: never read; L: the same stock, and on n11 a price that drops by more than half.
+  const rows = withStock => [
+    resendRow('RVN-TRC-2401-S', withStock ? 4 : null, price ? 2499.9 : null, { quantity: 3, price: 2299.9 }),
+    resendRow('RVN-TRC-2401-M', withStock ? 0 : null, price ? 2499.9 : null, {}),
+    resendRow('RVN-TRC-2401-L', withStock ? 9 : null, price ? 2499.9 : null, { quantity: 9, price: 2499.9 }),
+    resendRow('RVN-TRC-2401-XL', null, null, {}, { state: 'NOT_SENT', reason: 'Gönderilmez: ilan bu mağazada canlı değil, kod pazaryerinde reddedilmiş ya da stok pazaryeri deposunda.' })
+  ]
+  const note = kind === 'STOCK_AND_PRICE' ? 'Stokla birlikte geçerli fiyat da gönderilir (Özel Fiyat varsa o, yoksa panel fiyatı). Trendyol\'un reddettiği fiyat yeniden gönderilmez, yalnız stok gider; fiyatı olmayan varyantın yalnız stoğu gider.'
+    : kind === 'PRICE' ? 'Geçerli fiyat gönderilir (Özel Fiyat varsa o, yoksa panel fiyatı). Trendyol\'un reddettiği fiyat yeniden gönderilmez; fiyatı olmayan varyant gönderilmez.' : 'Fiyatlar değişmez; yalnız stok gönderilir.'
+  const n11Rows = rows(true).map(row => row.sku.endsWith('-L') && price ? { ...row, marketSalePrice: 5999.9 } : row)
   return {
-    modelCount: 1, cardCount: 1, variantCount: 3, maxModels: 50, warning: 'Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.', priceNote: note, requiresRideAlongAcknowledgement: false, includePrice: withPrice,
+    modelCount: 1, cardCount: 1, variantCount: 4, maxModels: 50, kind, includePrice: price, requiresRideAlongAcknowledgement: false,
+    warning: kind === 'PRICE' ? 'Paneldeki geçerli fiyat pazaryerine yazılır; fiyatı stokla birlikte alan mağazaya paneldeki stok da yazılır, panelde 0 olan varyant orada 0 olur.' : 'Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.',
+    priceNote: note,
     connections: [
-      { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağaza', eligible: true, skipReason: null, priceNote: withPrice ? note : null, sendCount: 3, priceCount: withPrice ? 2 : 0, variants: rows, rideAlong: [] },
-      { connectionId: 'c3', platformCode: 'N11', displayName: 'n11 Mağaza', eligible: true, skipReason: null, priceNote: withPrice ? note : null, sendCount: 3, priceCount: withPrice ? 3 : 0, variants: rows.map(row => ({ ...row, salePrice: withPrice ? 2499.9 : null, priceNote: null, ...(row.sku.endsWith('-L') ? { lastSentSalePrice: 5999.9 } : {}) })), rideAlong: [] },
-      { connectionId: 'c2', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada Mağaza', eligible: false, skipReason: 'Otomatik fiyat-stok yazması kapalı; atlandı.', priceNote: null, sendCount: 0, priceCount: 0, variants: [], rideAlong: null }
+      { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağaza', eligible: true, skipReason: null, priceNote: kind === 'PRICE' ? 'Yalnız fiyat gönderilir; bu mağazadaki stok değişmez.' : null, sendCount: 3, priceCount: price ? 3 : 0,
+        variants: rows(kind !== 'PRICE'), rideAlong: [], writesStock: kind !== 'PRICE', writesPrice: price },
+      { connectionId: 'c3', platformCode: 'N11', displayName: 'n11 Mağaza', eligible: true, skipReason: null, priceNote: kind === 'PRICE' ? 'N11 fiyatı stokla birlikte alır: fiyatla birlikte paneldeki güncel stok da gönderilir.' : null, sendCount: 3, priceCount: price ? 3 : 0,
+        variants: n11Rows, rideAlong: [], writesStock: true, writesPrice: price },
+      { connectionId: 'c2', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada Mağaza', eligible: false, skipReason: 'Otomatik fiyat-stok yazması kapalı; atlandı.', priceNote: null, sendCount: 0, priceCount: 0, variants: [], rideAlong: null, writesStock: true, writesPrice: price }
     ]
   }
 }

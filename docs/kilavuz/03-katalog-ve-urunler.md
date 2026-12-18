@@ -228,9 +228,21 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   aynı SQL listesi çalışır; bellek içi gruplama yalnız testlerde referanstır. Bağ denetiminin sonucu kiracı başına 15 sn tutulur,
   kart ya da varyant kaydedilince hemen düşer (`CatalogProductQueryService.cs` › `FamilyIdMatchesModelCodeRuleAsync`, `WithRuleModelsAsync`).
 - **Seçim çubuğu** (seçim varken açılır; `bulk-actions.ts` › `bulkActions`): **Düzenle** (Fiyat Düzenle, Stok Düzenle, Değer Ata),
-  **Pazaryeri** (Yayınla, Güncelle, Zorla Yeniden Gönder, Karşılaştır), **Etiket** (Etiketler), **Durum** (Satışa Aç, Pazaryerinde
+  **Pazaryeri** (Yayınla, Güncelle, Stok ve Fiyatı Yeniden Gönder, Karşılaştır), **Etiket** (Etiketler), **Durum** (Satışa Aç, Pazaryerinde
   Satışa Aç, Satışa Kapat, Pazaryerinde Satışa Kapat), **Diğer** (Seçili Ürünleri Sil: "Yerel katalogdan kalıcı olarak kaldır").
   Silinen ürünlerin görselleri ve beden tabloları silme işleminden sonra dosya temizliğine verilir.
+
+**Stok ve Fiyatı Yeniden Gönder** (sahip 30 Kas 2026; adı ve üç seçenek 18 Ara 2026; satır menüsü ve seçim çubuğu › Pazaryeri;
+`InventoryService.StockResend.cs` › `PreviewStockResendAsync`, `EnqueueStockResendAsync`; kurallar `StockResendContracts.cs` › `StockResendPolicy`):
+
+- **Ne Gönderilsin?**: Stok, Fiyat ya da Stok ve Fiyat; pencere her açılışta Stok'ta açılır. Fiyat, normal gönderimin fiyatıdır
+  (Özel Fiyat varsa o, yoksa panel fiyatı). Fiyatı stoksuz alan tek pazaryeri Trendyol'dur; Hepsiburada, n11, Pazarama, PttAVM ve
+  Shopify'a Fiyat seçilince paneldeki güncel stok da gider ve pencere bunu o mağaza için tek satırla söyler (`PlatformProfile` ›
+  `TakesPriceWithoutStock`). Gönderim aynı yazma anahtarlarından ve otomatik fiyat-stok yazmasından geçer; kapalı mağaza atlanır.
+- **Tablo**: her mağaza için Varyant, Pazaryerinde Şu An (pazaryerinin bilinen son değeri ve tarihi), Gönderilecek (panel) ve Durum
+  ("Değişecek: 3 → 1", "Aynı (1)", "Bilinmiyor → 1"). Bilinen değer, pazaryerinin onayladığı son gönderim, gece okuması ya da
+  Pazaryeri Karşılaştırması'ndan en yenisidir (`StockResendKnownValues.cs` › `ReadAsync`); hiç okunmadıysa Bilinmiyor yazar, 0
+  sayılmaz. Yalnız Değişecekler süzgeci, Gönder'in üstündeki satır da kaç satırın gerçekten değişeceğini sayar.
 
 **Tek pazaryerinde satışa açma ve kapatma** (sahip onayı 16 Ara 2026; Trendyol 17 Ara, Hepsiburada, N11 ve Shopify 18 Ara 2026; Trendyol, Hepsiburada, N11, Pazarama, PttAVM ve Shopify; `SaleStatusEndpoints.cs` ›
 `MapSaleStatusEndpoints`, `SaleStatusService.cs` › `SaleStatusService`, `SaleStatusJobService.cs` › `SaleStatusJobService`):

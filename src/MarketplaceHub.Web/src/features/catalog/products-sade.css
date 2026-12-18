@@ -197,7 +197,7 @@
 :is(main .rr.rr-products, .rr-layer) .rr-vtip { width: max-content; min-width: 0; max-width: 400px; max-height: 260px; overflow: auto; padding: 8px 10px; gap: 0; }
 :is(main .rr.rr-products, .rr-layer) .rr-vtip:has(> .rr-vt-model) { padding-top: 0; }
 /* The model code heads the table and stays pinned when a tall table scrolls inside the popup. */
-:is(main .rr.rr-products, .rr-layer) .rr-vt-model { position: sticky; top: 0; z-index: 1; padding: 8px 0 6px; background: inherit; border-bottom: 1px solid var(--rr-line); color: var(--rr-muted); font-size: 12px; white-space: nowrap;
+:is(main .rr.rr-products, .rr-layer) .rr-vt-model { position: sticky; top: 0; z-index: 4; padding: 8px 0 6px; background: inherit; border-bottom: 1px solid var(--rr-line); color: var(--rr-muted); font-size: 12px; white-space: nowrap;
   text-align: left; }
 :is(main .rr.rr-products, .rr-layer) .rr-vt-model b { color: var(--rr-ink); font-weight: 700; }
 :is(main .rr.rr-products, .rr-layer) .rr-vtab { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -240,6 +240,18 @@
   .rr-vt-n:focus-visible, .rr-vt-r:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: calc(-2px - var(--vgy)); }
   @media (max-width: 760px) { .rr-vt-n, .rr-vt-r, .rr-vt-tot, .rr-vt-x { --vgy: 3px; margin-block: -7px; padding-block: calc(7px - var(--vgy)); } .rr-vt-n, .rr-vt-x { margin-inline: 0; padding-inline: 0; } .rr-vt-tot { margin-inline: 0; } .rr-vtab th.rr-vt-sum > span { margin-inline: 0; } .rr-vt-r { margin-inline: 0 -4px; padding-inline: calc(4px - var(--vgl)) calc(4px - var(--vgr)); } .rr-vtab .rr-vt-sum { box-shadow: -1px 0 0 var(--rv-color-border); } .rr-vtab tr:has(> td > .rr-vt-tot[data-counted="true"]) > td.rr-vt-sum { box-shadow: -1px 0 0 var(--rv-color-border); } }
   @media (hover: none) { .rr-vt-n, .rr-vt-r, .rr-vt-tot, .rr-vt-x { --vgy: 3px; padding-block: 0; line-height: calc(36px - 2 * var(--vgy)); } .rr-vt-n { min-width: 36px; } }
+  /* A table taller or wider than its box scrolls inside the window (.rr-vtip); the size heading row stays pinned under the model code and the colour name column
+     stays pinned on the left, the corner cell above both, so a figure far down a long list still says which size and colour it is. Opaque grounds and a hair line
+     under the heading (a box-shadow: the collapsed borders scroll away) keep the rows from showing through. When nothing scrolls nothing moves. */
+  .rr-vtip { --vt-model-h: 30px; }
+  .rr-vt-model { box-sizing: border-box; height: var(--vt-model-h); line-height: 15px; left: 0; }
+  .rr-vtab :is(thead th, tbody th) { background-color: var(--rr-surface) !important; }
+  .rr-vtab thead th { top: 0; z-index: 2; box-shadow: 0 1px 0 var(--rr-line); }
+  .rr-vt-model ~ .rr-vtab thead th { top: var(--vt-model-h); }
+  .rr-vtab tbody th, .rr-vtab thead th:first-child { left: 0; }
+  .rr-vtab tbody th { z-index: 1; }
+  .rr-vtab thead th:first-child { z-index: 3; }
+  .rr-vtab thead th.rr-vt-sum { box-shadow: 0 1px 0 var(--rr-line), -1px 0 0 var(--rr-line); }
 }
 /* low-stock popup: closed model cards two to a row, colours that open on their own */
 :is(main .rr.rr-products, .rr-layer) .rr-lowgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; grid-auto-flow: dense; align-items: start; }
@@ -289,7 +301,9 @@
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-vtab tr { display: table-row !important; }
 :is(main .rr.rr-products, .rr-layer) .rr-ptbl .rr-vtab thead { display: table-header-group; }
 :is(main .rr.rr-products, .rr-layer) .rr-ptbl .rr-vtab tbody { display: table-row-group; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-vtab :is(th, td) { display: table-cell !important; position: static !important; width: auto !important; min-width: 28px; padding: 3px 6px !important; background: none !important;
+:is(main .rr.rr-products, .rr-layer) .rr-ptbl .rr-vtab th { position: sticky; }
+:is(main .rr.rr-products, .rr-layer) .rr-ptbl .rr-vtab td { background: none !important; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-vtab :is(th, td) { display: table-cell !important; width: auto !important; min-width: 28px; padding: 3px 6px !important;
   border-right: 0 !important; border-left: 0 !important; vertical-align: middle !important; text-align: center !important; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-vtab tbody th { padding-left: 0 !important; text-align: left !important; }
 :is(main .rr.rr-products, .rr-layer) .rr-ptbl .rr-vtab :is(th, td)::before { content: none; }

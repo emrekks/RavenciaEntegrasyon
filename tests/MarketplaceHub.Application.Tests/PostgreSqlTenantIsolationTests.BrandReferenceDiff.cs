@@ -713,14 +713,14 @@ public sealed partial class PostgreSqlTenantIsolationTests
     }
 
     // A brand list served in pages; it can fail on a page or repeat a cursor.
-    private sealed class PagedBrandPort(IReadOnlyList<RemoteReferenceItem> items, int pageSize = 2_000, int failAtPage = -1, int repeatCursorAtPage = -1) : IReferenceDataPort
+    private sealed class PagedBrandPort(IReadOnlyList<RemoteReferenceItem> items, int pageSize = 2_000, int failAtPage = -1, int repeatCursorAtPage = -1, AdapterError? failure = null) : IReferenceDataPort
     {
         public Task<AdapterResult<AdapterPageResult<RemoteReferenceItem>>> ReadAsync(AdapterContext context, ReferenceResource resource, AdapterPageRequest page, CancellationToken cancellationToken)
         {
             if (resource.ResourceType != "BRANDS") throw new InvalidOperationException($"Unexpected reference read: {resource.ResourceType}.");
             var index = string.IsNullOrEmpty(page.Cursor) ? 0 : int.Parse(page.Cursor);
             if (index == failAtPage)
-                return Task.FromResult(AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Failure(new(AdapterErrorClass.Remote5xx, "REMOTE_5XX", "Sunucu hatası.", 503, null, null)));
+                return Task.FromResult(AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Failure(failure ?? new(AdapterErrorClass.Remote5xx, "REMOTE_5XX", "Sunucu hatası.", 503, null, null)));
             var slice = items.Skip(index * pageSize).Take(pageSize).ToList();
             var hasMore = (index + 1) * pageSize < items.Count;
             var next = index == repeatCursorAtPage ? index.ToString() : (index + 1).ToString();

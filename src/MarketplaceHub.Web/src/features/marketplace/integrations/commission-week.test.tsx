@@ -52,7 +52,7 @@ async function openWeek() {
   act(() => root.render(<QueryClientProvider client={client}><CommissionTariffsPanel connectionId="c1" platformName="Trendyol" /></QueryClientProvider>))
   await until(() => container.querySelectorAll('.commission-period-tabs button').length === 3, 'the three period tabs')
   const tabs = [...container.querySelectorAll<HTMLButtonElement>('.commission-period-tabs button')]
-  expect(tabs.map(tab => tab.textContent)).toEqual(['3 Gün (29 Eki – 1 Kas 2026)Şu An', '4 Gün (1 Kas – 5 Kas 2026)', '7 Gün (29 Eki – 5 Kas 2026)'])
+  expect(tabs.map(tab => tab.textContent)).toEqual(['3 Gün (29 Eki 08:00 – 1 Kas 07:59)Şu An', '4 Gün (1 Kas 08:00 – 5 Kas 07:59)', '7 Gün (29 Eki 08:00 – 5 Kas 07:59)'])
   act(() => tabs[2].click())
 }
 

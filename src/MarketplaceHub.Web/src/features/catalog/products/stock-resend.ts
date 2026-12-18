@@ -1,41 +1,96 @@
-// Ürünler › "Stoğu Pazaryerlerine Yeniden Gönder" (owner, 30 Nov 2026): what the confirmation window shows before
-// anything is sent (POST /products/stock-resend/preview) and how each marketplace's job reads afterwards (GET /jobs/{id}
-// and its send-log summary). Text and arithmetic only; the window (StockResendDialog) reads no state of its own here.
+// Ürünler › "Stok ve Fiyatı Yeniden Gönder" (owner, 30 Nov 2026; renamed and given three choices 18 Dec 2026): what the
+// confirmation window shows before anything is sent (POST /products/stock-resend/preview) and how each marketplace's job
+// reads afterwards (GET /jobs/{id} and its send-log summary). Text and arithmetic only; the window (StockResendDialog) reads
+// no state of its own here.
 import type { ApiAnswer } from '../../../shared/api/api-answer'
+import { knownPlatformName } from '../../../shared/platform-names'
 
 export type StockResendPreview = ApiAnswer<'postProductsStockResendPreview'>
 export type StockResendConnection = StockResendPreview['connections'][number]
 export type StockResendRow = StockResendConnection['variants'][number]
 export type StockResendQueued = ApiAnswer<'postProductsStockResend'>
 
-export const stockResendMenuLabel = 'Zorla Yeniden Gönder'
+export const stockResendMenuLabel = 'Stok ve Fiyatı Yeniden Gönder'
 
 const count = (value: number) => value.toLocaleString('tr-TR')
 
-/** The rows of one marketplace, or only those whose panel stock (after safety stock) is 0. */
-export function stockResendRows(connection: StockResendConnection, zeroOnly: boolean): StockResendRow[] {
-  return zeroOnly ? connection.variants.filter(row => row.available === 0) : connection.variants
+// "Ne Gönderilsin?" (owner, 18 Dec 2026: "İster tek stok, ister fiyat, ister ikisi de"): the stock, the price in force, or
+// both. Only Trendyol takes a price without its stock; elsewhere "Fiyat" sends the panel stock with it and the window says so.
+export type StockResendMode = 'stock' | 'price' | 'both'
+export const stockResendModes: ReadonlyArray<[StockResendMode, string]> = [['stock', 'Stok'], ['price', 'Fiyat'], ['both', 'Stok ve Fiyat']]
+export const stockResendModeLabel = (mode: StockResendMode) => mode === 'both' ? 'Stok ve Fiyat' : mode === 'price' ? 'Fiyat' : 'Stok'
+/** The kind the request names (StockResendKinds on the server). */
+export const stockResendKind = (mode: StockResendMode) => mode === 'both' ? 'STOCK_AND_PRICE' : mode === 'price' ? 'PRICE' : 'STOCK'
+
+/** Which pairs of columns a marketplace's table shows: what its lines carry for the chosen kind (the server says so). */
+export function connectionPairs(connection: Pick<StockResendConnection, 'writesStock' | 'writesPrice'>): { stock: boolean; price: boolean } {
+  return { stock: connection.writesStock !== false, price: connection.writesPrice === true }
 }
 
-/** "3 adet · 30.11.2026 14:05", or "hiç gönderilmedi" when the marketplace never confirmed a stock for it. */
-export function lastSentText(row: Pick<StockResendRow, 'lastSentQuantity' | 'lastSentAt'>): string {
-  if (!row.lastSentAt) return 'hiç gönderilmedi'
-  const at = new Date(row.lastSentAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-  return row.lastSentQuantity == null ? at : `${count(row.lastSentQuantity)} adet · ${at}`
+// ---- "Pazaryerinde Şu An → Gönderilecek" (owner, 18 Dec 2026: "panelden gidecek → pazaryerindeki rakam değişimi") ----
+
+// One pair of a row: what the marketplace is last known to hold against what goes. none: nothing of this kind goes on the
+// row (it does not go, or goes without it); unknown: the marketplace's value was never read or confirmed, never assumed.
+export type PairKind = 'none' | 'unknown' | 'same' | 'changed'
+export type PairChange = { kind: PairKind; known: number | null; next: number | null; percent: number }
+const none: PairChange = { kind: 'none', known: null, next: null, percent: 0 }
+
+function pair(next: number | null | undefined, known: number | null | undefined): PairChange {
+  if (next == null) return none
+  if (known == null) return { kind: 'unknown', known: null, next, percent: 0 }
+  if (known === next) return { kind: 'same', known, next, percent: 0 }
+  return { kind: 'changed', known, next, percent: known > 0 ? (next - known) / known * 100 : 0 }
 }
 
-/** What the row's state column says. */
-export function rowStateText(row: Pick<StockResendRow, 'state' | 'reason' | 'quantity'>): string {
-  // A sent line without a quantity: the marketplace keeps that stock itself (n11depom), the price alone goes.
-  if (row.state === 'SEND' && row.quantity == null) return 'Yalnız fiyat gönderilecek'
-  if (row.state === 'SEND') return `${count(row.quantity ?? 0)} adet gönderilecek`
-  if (row.state === 'NOT_LINKED') return 'Bağlı değil'
-  return 'Gönderilmez'
+export function rowStockChange(row: Pick<StockResendRow, 'state' | 'quantity' | 'marketQuantity'>): PairChange {
+  return row.state === 'SEND' ? pair(row.quantity, row.marketQuantity) : none
+}
+
+export function rowPriceChange(row: Pick<StockResendRow, 'state' | 'salePrice' | 'marketSalePrice'>): PairChange {
+  return row.state === 'SEND' ? pair(row.salePrice, row.marketSalePrice) : none
 }
 
 /** A price as the window shows it: "1.250,00 ₺", or "—" when none goes or none is known. */
 export function priceText(value: number | null | undefined): string {
   return value == null ? '—' : value.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' })
+}
+export const stockText = (value: number | null | undefined) => value == null ? '—' : `${count(value)} adet`
+
+/** The Durum of one pair: "Değişecek: 3 → 1", "Aynı (1)", "Bilinmiyor → 1"; empty when nothing of it goes. */
+export function pairStateText(change: PairChange, format: (value: number) => string = count): string {
+  if (change.kind === 'none' || change.next == null) return ''
+  if (change.kind === 'unknown') return `Bilinmiyor → ${format(change.next)}`
+  if (change.kind === 'same') return `Aynı (${format(change.next)})`
+  return `Değişecek: ${format(change.known!)} → ${format(change.next)}`
+}
+
+/** The date under a "Pazaryerinde Şu An" value: "18.12.2026 00:23". */
+export function knownAtText(at: string | null | undefined): string {
+  return at ? new Date(at).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+}
+
+const sourceNames: Record<string, string> = { SEND: 'Pazaryerinin onayladığı son gönderim', READ: 'Gece okuması', COMPARISON: 'Pazaryeri Karşılaştırması' }
+/** Where a "Pazaryerinde Şu An" value comes from, for its tooltip. */
+export function knownSourceText(source: string | null | undefined, at: string | null | undefined): string {
+  if (!source || !at) return 'Pazaryerindeki değer hiç okunmadı ya da onaylanmadı; bilinmiyor.'
+  return `${sourceNames[source] ?? 'Okunan değer'}, ${knownAtText(at)}`
+}
+
+/** What the row says when it does not go. */
+export function rowOffText(row: Pick<StockResendRow, 'state'>): string {
+  return row.state === 'NOT_LINKED' ? 'Bağlı Değil' : 'Gönderilmez'
+}
+
+/** Whether the row changes (or may change: unknown) on a shown pair: the "Yalnız Değişecekler" filter. */
+export function rowChanges(row: StockResendRow, pairs: { stock: boolean; price: boolean }): boolean {
+  const kinds = [pairs.stock ? rowStockChange(row).kind : 'none', pairs.price ? rowPriceChange(row).kind : 'none']
+  return kinds.some(kind => kind === 'changed' || kind === 'unknown')
+}
+
+/** The rows of one marketplace: all, only those that change, and/or only those whose panel stock (after safety stock) is 0. */
+export function stockResendRows(connection: StockResendConnection, filter: { changesOnly?: boolean; zeroOnly?: boolean } = {}): StockResendRow[] {
+  const pairs = connectionPairs(connection)
+  return connection.variants.filter(row => (!filter.zeroOnly || row.available === 0) && (!filter.changesOnly || rowChanges(row, pairs)))
 }
 
 /** The block above a PTT AVM table that names the cards the owner did not select but that go with the PTT AVM product. */
@@ -43,156 +98,108 @@ export function rideAlongTitle(storeName: string): string {
   return `Seçmediğiniz şu kartlar da aynı ${storeName} ürününde olduğu için gönderilecek:`
 }
 
-/** "MZ-DS 6 adet · 450,00 ₺, MZ-DM 6 adet · 450,00 ₺" */
+/** "MZ-DS: 6 adet, 450,00 ₺; MZ-DM: 6 adet, 450,00 ₺" */
 export function rideAlongVariantsText(rows: ReadonlyArray<Pick<StockResendRow, 'sku' | 'quantity' | 'salePrice'>>): string {
-  return rows.map(row => `${row.sku} ${count(row.quantity ?? 0)} adet${row.salePrice == null ? '' : ` · ${priceText(row.salePrice)}`}`).join(', ')
+  return rows.map(row => `${row.sku}: ${[row.quantity == null ? null : stockText(row.quantity), row.salePrice == null ? null : priceText(row.salePrice)].filter(Boolean).join(', ')}`).join('; ')
 }
 
 export const sendableConnections = (preview: StockResendPreview) => preview.connections.filter(connection => connection.eligible && connection.sendCount > 0)
 
-/** The primary button: how many marketplaces and lines go. */
-// "Ne Gönderilsin?" (owner, 15 Dec 2026): the stock alone, or the stock with the price in force. There is no price alone:
-// n11, Pazarama and PTT AVM take price and stock together, and Trendyol cannot be forced with the price only.
-export type StockResendMode = 'stock' | 'price'
-export const stockResendModes: ReadonlyArray<[StockResendMode, string]> = [['stock', 'Stok'], ['price', 'Stok ve Fiyat']]
-export const stockResendModeLabel = (mode: StockResendMode) => mode === 'price' ? 'Stok ve Fiyat' : 'Stok'
+// The marketplaces the window sends to: the eligible ones with something to send that the owner left ticked.
+export const chosenConnections = (preview: StockResendPreview, excluded: ReadonlySet<string>) => sendableConnections(preview).filter(connection => !excluded.has(connection.connectionId))
 
-// Review of 15 Dec 2026 (deploy overlap): an API that does not know "Stok ve Fiyat" and the marketplace choice ignores
-// both fields and would send the stock to every eligible marketplace. Gönder opens only when the preview answer proves
-// the server read the request: it echoes the choice (an older API sends no includePrice at all; the marketplace choice
-// came with the same API), and every ticked marketplace is one the answer holds as open.
+/** "Fiyat": the line under "Ne Gönderilsin?" naming the ticked stores that take the price only with the panel stock; '' when none. */
+export function priceWithStockText(connections: readonly StockResendConnection[]): string {
+  const names = [...new Set(connections.filter(connection => connection.writesStock !== false).map(connection => knownPlatformName(connection.platformCode) ?? connection.displayName))]
+  if (!names.length) return ''
+  const list = names.length < 2 ? names[0] : `${names.slice(0, -1).join(', ')} ve ${names[names.length - 1]}`
+  return `${list} fiyatı stokla birlikte alır; ${names.length < 2 ? 'bu mağazaya' : 'bu mağazalara'} paneldeki güncel stok da gider.`
+}
+
+// Review of 15 Dec 2026 (deploy overlap): an API that does not know the choice ignores it and would send the stock to every
+// eligible marketplace. Gönder opens only when the preview answer proves the server read the request: it echoes the kind
+// (an older API sends none), and every ticked marketplace is one the answer holds as open.
 export const serverBehindMessage = 'Sunucu güncelleniyor, birazdan yeniden deneyin.'
 export function previewAnswersChoice(preview: StockResendPreview, mode: StockResendMode, tickedIds: readonly string[]): boolean {
-  const echoed: unknown = preview.includePrice
-  if (echoed !== (mode === 'price')) return false
+  const echoed: unknown = preview.kind
+  if (echoed !== stockResendKind(mode)) return false
   const open = new Set(sendableConnections(preview).map(connection => connection.connectionId))
   return tickedIds.every(id => open.has(id))
 }
 
-// "Stok ve Fiyat" writes prices on live marketplaces: before Gönder the window says how the prices that go differ from the
-// ones each marketplace last confirmed. A line counts per marketplace; a line with no confirmed price is a first price.
-// A line carries two prices, the sale and the list price; both are written and confirmed together
-// (PriceInventorySendPolicy.RecordSent), so the line changes when either differs from its confirmed one, as the send's
-// own comparison reads it (MatchesLastSent). A list price never confirmed beside a confirmed sale price is not known to
-// differ and is not counted as a change.
-export type PriceFieldChange = { kind: 'none' | 'first' | 'same' | 'changed'; percent: number }
-export type PriceChange = { kind: PriceFieldChange['kind']; sale: PriceFieldChange; list: PriceFieldChange }
-export type PricedRow = Pick<StockResendRow, 'state' | 'salePrice' | 'lastSentSalePrice'> & Partial<Pick<StockResendRow, 'listPrice' | 'lastSentListPrice'>>
-const noPriceChange: PriceFieldChange = { kind: 'none', percent: 0 }
-function priceFieldChange(next: number | null | undefined, last: number | null | undefined): PriceFieldChange {
-  if (next == null) return noPriceChange
-  if (last == null || last <= 0) return { kind: 'first', percent: 0 }
-  return next === last ? { kind: 'same', percent: 0 } : { kind: 'changed', percent: (next - last) / last * 100 }
-}
-export function rowPriceChange(row: PricedRow): PriceChange {
-  if (row.state !== 'SEND' || row.salePrice == null) return { kind: 'none', sale: noPriceChange, list: noPriceChange }
-  const sale = priceFieldChange(row.salePrice, row.lastSentSalePrice)
-  const list = priceFieldChange(row.listPrice, row.lastSentListPrice)
-  return { kind: sale.kind === 'first' ? 'first' : sale.kind === 'changed' || list.kind === 'changed' ? 'changed' : 'same', sale, list }
-}
+// ---- The line above Gönder: how many rows actually change (owner, 16 and 18 Dec 2026) ----
 
-/** Whether the row's price cells name the list price under the sale price: it is another amount, or it changes. */
-export function rowShowsListPrice(row: PricedRow): boolean {
-  if (row.state !== 'SEND' || row.salePrice == null || row.listPrice == null) return false
-  return row.listPrice !== row.salePrice || rowPriceChange(row).list.kind === 'changed'
-}
-export const listPriceText = (value: number | null | undefined) => `Liste ${priceText(value)}`
-
-export type PriceChangeSummary = { priced: number; changed: number; first: number; maxUp: number; maxDown: number; big: boolean }
+export type ChangeSummary = { sent: number; changed: number; unknown: number; maxUp: number; maxDown: number; big: boolean }
 export const bigPriceChangeMessage = 'Büyük fiyat değişikliği var: göndermeden önce satırları kontrol edin.'
 // A drop of more than half or a rise of more than double is called out (a warning, the send stays open).
 const bigDropPercent = 50
 const bigRisePercent = 100
 
-export function priceChangeSummary(connections: readonly StockResendConnection[]): PriceChangeSummary {
-  const summary = { priced: 0, changed: 0, first: 0, maxUp: 0, maxDown: 0, big: false }
-  const rows = connections.flatMap(connection => [...connection.variants, ...(connection.rideAlong ?? []).flatMap(card => card.variants)])
-  for (const row of rows) {
-    const change = rowPriceChange(row)
+const rowsOf = (connections: readonly StockResendConnection[]) => connections.flatMap(connection => [...connection.variants, ...(connection.rideAlong ?? []).flatMap(card => card.variants)])
+
+function summarize(changes: PairChange[]): ChangeSummary {
+  const summary = { sent: 0, changed: 0, unknown: 0, maxUp: 0, maxDown: 0, big: false }
+  for (const change of changes) {
     if (change.kind === 'none') continue
-    summary.priced += 1
-    if (change.kind === 'first') summary.first += 1
+    summary.sent += 1
+    if (change.kind === 'unknown') summary.unknown += 1
     if (change.kind !== 'changed') continue
     summary.changed += 1
-    for (const field of [change.sale, change.list]) {
-      if (field.kind !== 'changed') continue
-      summary.maxUp = Math.max(summary.maxUp, field.percent)
-      summary.maxDown = Math.max(summary.maxDown, -field.percent)
-    }
+    summary.maxUp = Math.max(summary.maxUp, change.percent)
+    summary.maxDown = Math.max(summary.maxDown, -change.percent)
   }
   summary.big = summary.maxDown > bigDropPercent || summary.maxUp > bigRisePercent
   return summary
 }
 
+/** The stock rows of the given marketplaces (those that write the stock), counted once per marketplace. */
+export const stockChangeSummary = (connections: readonly StockResendConnection[]) =>
+  summarize(rowsOf(connections.filter(connection => connectionPairs(connection).stock)).map(rowStockChange))
+/** The price rows of the given marketplaces (those that write the price). */
+export const priceChangeSummary = (connections: readonly StockResendConnection[]) =>
+  summarize(rowsOf(connections.filter(connection => connectionPairs(connection).price)).map(rowPriceChange))
+
 const percentText = (value: number) => value < 0.1 ? '%0,1’den az' : `%${value.toLocaleString('tr-TR', { maximumFractionDigits: value < 10 ? 1 : 0 })}`
 
-/** The price part of the line above Gönder, one entry per fact: ["128 fiyat değişiyor", "en büyük artış %12", "en büyük düşüş %90", "3 ilk fiyat"]. */
-export function priceChangeParts(summary: PriceChangeSummary): string[] {
-  if (!summary.priced) return ['Fiyat gönderilecek satır yok.']
-  const parts = [summary.changed ? `${count(summary.changed)} fiyat değişiyor` : 'Değişen fiyat yok']
+/** ["3 satırda stok değişecek", "2 satırın stoğu bilinmiyor"]; empty when no line carries a stock. */
+export function stockChangeParts(summary: ChangeSummary): string[] {
+  if (!summary.sent) return []
+  const parts = [summary.changed ? `${count(summary.changed)} satırda stok değişecek` : 'Değişecek stok yok']
+  if (summary.unknown) parts.push(`${count(summary.unknown)} satırın stoğu bilinmiyor`)
+  return parts
+}
+
+/** ["5 satırda fiyat değişecek", "en büyük artış %12", "en büyük düşüş %90", "2 satırın fiyatı bilinmiyor"]. */
+export function priceChangeParts(summary: ChangeSummary): string[] {
+  if (!summary.sent) return ['Fiyat gönderilecek satır yok.']
+  const parts = [summary.changed ? `${count(summary.changed)} satırda fiyat değişecek` : 'Değişecek fiyat yok']
   if (summary.maxUp > 0) parts.push(`en büyük artış ${percentText(summary.maxUp)}`)
   if (summary.maxDown > 0) parts.push(`en büyük düşüş ${percentText(summary.maxDown)}`)
-  if (summary.first) parts.push(`${count(summary.first)} ilk fiyat`)
+  if (summary.unknown) parts.push(`${count(summary.unknown)} satırın fiyatı bilinmiyor`)
   return parts
 }
 
-// The same line counts the stock (owner, 16 Dec 2026): a row's "Gönderilecek" against its "Son Gönderilen". A line counts
-// per marketplace, as a price does. A stock the marketplace never confirmed ("hiç gönderilmedi") is a first stock, as a
-// price never confirmed is a first price; a line sent before whose quantity is not on record is unknown: it is neither a
-// change nor a first stock and is left out of the text. A line that does not go, or goes with its price alone
-// (quantity null), has no stock to compare. Text only: nothing here decides what is sent.
-export type StockChange = 'none' | 'first' | 'unknown' | 'same' | 'changed'
-export type StockedRow = Pick<StockResendRow, 'state' | 'quantity' | 'lastSentQuantity' | 'lastSentAt'>
-export function rowStockChange(row: StockedRow): StockChange {
-  if (row.state !== 'SEND' || row.quantity == null) return 'none'
-  if (row.lastSentQuantity == null) return row.lastSentAt ? 'unknown' : 'first'
-  return row.quantity === row.lastSentQuantity ? 'same' : 'changed'
-}
-
-export type StockChangeSummary = { stocked: number; changed: number; first: number }
-export function stockChangeSummary(connections: readonly StockResendConnection[]): StockChangeSummary {
-  const summary = { stocked: 0, changed: 0, first: 0 }
-  const rows = connections.flatMap(connection => [...connection.variants, ...(connection.rideAlong ?? []).flatMap(card => card.variants)])
-  for (const row of rows) {
-    const change = rowStockChange(row)
-    if (change === 'none') continue
-    summary.stocked += 1
-    if (change === 'changed') summary.changed += 1
-    if (change === 'first') summary.first += 1
-  }
-  return summary
-}
-
-/** The stock part, one entry per fact: ["12 satırda stok değişiyor", "3 ilk stok"]; empty when no line carries a stock. */
-export function stockChangeParts(summary: StockChangeSummary): string[] {
-  if (!summary.stocked) return []
-  const parts = [summary.changed ? `${count(summary.changed)} satırda stok değişiyor` : 'Değişen stok yok']
-  if (summary.first) parts.push(`${count(summary.first)} ilk stok`)
-  return parts
-}
-
-/** The facts above Gönder: the stock part, then the price part when the price goes too (prices null on Stok). The window lays them side by side. */
-export function sendChangeParts(stock: StockChangeSummary, prices: PriceChangeSummary | null): string[] {
+/** The facts above Gönder: the stock part, then the price part when a price goes (prices null when none does). */
+export function sendChangeParts(stock: ChangeSummary, prices: ChangeSummary | null): string[] {
   return [...stockChangeParts(stock), ...(prices ? priceChangeParts(prices) : [])]
 }
 
-// The marketplaces the window sends to: the eligible ones with something to send that the owner left ticked.
-export const chosenConnections = (preview: StockResendPreview, excluded: ReadonlySet<string>) => sendableConnections(preview).filter(connection => !excluded.has(connection.connectionId))
-
+/** The primary button: what goes, to how many marketplaces, how many lines. */
 export function sendButtonText(preview: StockResendPreview, excluded: ReadonlySet<string> = new Set(), mode: StockResendMode = 'stock'): string {
   const targets = chosenConnections(preview, excluded)
   const lines = targets.reduce((sum, connection) => sum + connection.sendCount, 0)
-  if (!sendableConnections(preview).length) return 'Gönderilecek Stok Yok'
-  return targets.length ? `${mode === 'price' ? 'Stok ve Fiyatı' : 'Stoğu'} Gönder (${count(targets.length)} pazaryeri, ${count(lines)} satır)` : 'Pazaryeri Seçin'
+  if (!sendableConnections(preview).length) return 'Gönderilecek Satır Yok'
+  const what = mode === 'both' ? 'Stok ve Fiyatı' : mode === 'price' ? 'Fiyatı' : 'Stoğu'
+  return targets.length ? `${what} Gönder (${count(targets.length)} pazaryeri, ${count(lines)} satır)` : 'Pazaryeri Seçin'
 }
 
-// The plain line before Gönder: "12 ürün · 96 varyant · Stok ve Fiyat · 6 pazaryeri".
+// The plain line before Gönder: "12 ürün, 96 varyant, Stok ve Fiyat, 6 pazaryeri".
 export function sendSummary(preview: Pick<StockResendPreview, 'cardCount' | 'variantCount'>, mode: StockResendMode, marketplaces: number): string {
-  return `${count(preview.cardCount)} ürün · ${count(preview.variantCount)} varyant · ${stockResendModeLabel(mode)} · ${count(marketplaces)} pazaryeri`
+  return `${count(preview.cardCount)} ürün, ${count(preview.variantCount)} varyant, ${stockResendModeLabel(mode)}, ${count(marketplaces)} pazaryeri`
 }
 
 export function previewSummary(preview: Pick<StockResendPreview, 'modelCount' | 'cardCount' | 'variantCount'>): string {
-  return `${count(preview.modelCount)} model · ${count(preview.cardCount)} renk kartı · ${count(preview.variantCount)} varyant`
+  return `${count(preview.modelCount)} model, ${count(preview.cardCount)} renk kartı, ${count(preview.variantCount)} varyant`
 }
 
 export type StockResendJobCounts = { applied?: number | null; unchanged?: number | null; rejected?: number | null; uncertain?: number | null; pending?: number | null }
@@ -228,5 +235,5 @@ export function stockResendJobResult(status: string, errorCode: string | null | 
 
 /** The toast after every job settled: one line per marketplace. */
 export function stockResendOutcomeLines(results: ReadonlyArray<{ name: string; result: StockResendJobResult }>): string[] {
-  return results.map(({ name, result }) => `${name}: ${result.label} · uygulandı ${count(result.applied)}, reddedildi ${count(result.rejected)}, belirsiz ${count(result.unknown)}.`)
+  return results.map(({ name, result }) => `${name}: ${result.label}; uygulandı ${count(result.applied)}, reddedildi ${count(result.rejected)}, belirsiz ${count(result.unknown)}.`)
 }

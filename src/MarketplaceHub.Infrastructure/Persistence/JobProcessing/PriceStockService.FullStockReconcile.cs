@@ -12,7 +12,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // normal price/stock send of the connection is running or due. A batch's own end brings the waiting round forward
 // (NudgeFullStockRoundAsync); the round also looks again by itself while the batch is on its way.
 // A batch is one PRICE_INVENTORY_SYNC job, built by the normal composer for the run's next units with the stock marks
-// bypassed (as "Stoğu Yeniden Gönder" does): the same gates, limits, lanes and order-read guard (at SUBMIT). A connection
+// bypassed (as "Stok ve Fiyatı Yeniden Gönder" does): the same gates, limits, lanes and order-read guard (at SUBMIT). A connection
 // that is no longer eligible (passive, writes off, automatic writes off) or a batch cancelled from the job list cancels
 // the run; refusals over the threshold or a batch that could not be sent pause it; only the owner's Devam Et continues it.
 internal sealed partial class PriceStockService
