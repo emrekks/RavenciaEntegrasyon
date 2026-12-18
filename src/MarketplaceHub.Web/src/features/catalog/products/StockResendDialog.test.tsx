@@ -256,7 +256,17 @@ describe('StockResendDialog', () => {
     expect(document.querySelector('.rr-m-head, .rr-modal')?.textContent).toContain('Stok ve Fiyatı Yeniden Gönder')
     expect(text).toContain('1 model, 2 renk kartı, 4 varyant')
     expect(text).toContain('Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.')
-    expect(text).toContain('Otomatik fiyat-stok yazması kapalı; atlandı.')
+    expect(market('Hepsiburada').closest('label')!.getAttribute('title')).toBe('Otomatik fiyat-stok yazması kapalı; atlandı.')
+    // The warning is one bold sentence; the rest sits in Ayrıntılar, and the PttAVM sentence only while PttAVM is ticked.
+    expect(document.querySelector('.srs-warn-body > b')!.textContent).toBe('Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.')
+    expect(document.querySelector('.srs-warn-body summary')!.textContent).toBe('Ayrıntılar')
+    expect(document.querySelector('.srs-warn-body details')!.textContent).toContain('PttAVM stoğu fiyatsız almaz.')
+    await act(async () => { market('PttAVM').click() })
+    expect(document.querySelector('.srs-warn-body details')!.textContent).not.toContain('PttAVM')
+    await act(async () => { market('PttAVM').click() })
+    // One scroll: the table sits in the flow, its tools row (filters, reading time) right above it.
+    expect(document.querySelector('.srs-tools + .srs-tblwrap')).toBeTruthy()
+    expect(document.querySelector('.srs-tools')!.textContent).toContain('Pazaryerindeki değerler:')
     expect(text).not.toContain(' · ')
     // The change view: Varyant, the marketplace's last known value with its date, what goes, and a plain Durum.
     expect(heads()).toEqual(['Varyant', 'Pazaryerinde', 'Gönderilecek', 'Durum'])
@@ -384,7 +394,7 @@ describe('StockResendDialog', () => {
     await open()
     const off = market('Hepsiburada')
     expect(off.disabled).toBe(true)
-    expect(off.closest('label')!.textContent).toContain('Otomatik fiyat-stok yazması kapalı; atlandı.')
+    expect(off.closest('label')!.getAttribute('title')).toBe('Otomatik fiyat-stok yazması kapalı; atlandı.')
     expect(market('Trendyol').checked && market('PttAVM').checked).toBe(true)
     await act(async () => { market('Trendyol').click() })
     await act(async () => { market('PttAVM').click() })

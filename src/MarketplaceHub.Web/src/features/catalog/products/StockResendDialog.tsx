@@ -43,6 +43,12 @@ function SendCell({ row, change, format, title, extra }: { row: StockResendRow; 
   return <td className={tone ? `srs-num ${tone}` : 'srs-num'} title={title}>{row.state === 'SEND' ? format(change.next) : '—'}{extra}</td>
 }
 
+// The price note's sentences; one that names a marketplace of this window shows only while that marketplace is ticked.
+function priceNoteFor(note: string, all: ReadonlyArray<{ connectionId: string; displayName: string }>, chosen: ReadonlyArray<{ connectionId: string }>): string {
+  const left = all.filter(connection => connection.displayName && !chosen.some(item => item.connectionId === connection.connectionId)).map(connection => connection.displayName)
+  return note.split(/(?<=\.)\s+/u).filter(part => !left.some(name => part.includes(name))).join(' ')
+}
+
 export function StockResendDialog({ productIds, onClose, onDone }: { productIds: string[]; onClose: () => void; onDone: (notice: StockResendNotice) => void }) {
   // This opening of the window: pressing Gönder again with the same choices (a slow answer, a double click) replays the
   // same jobs; after a refusal (jobs still running) the next press is a new request.
@@ -204,7 +210,13 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
     {preview.isLoading ? <RrLoading text="Gönderilecekler hesaplanıyor…" /> : preview.isError ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : data && !followed ? <>
       <div className="rr-callout rr-warn srs-warn" role="note">
         <RrIcon name="alert" />
-        <span><b>{data.warning}</b> {data.priceNote} {stockGoes ? 'Rezerve stok ve güvenlik stoğu düşülerek gönderilir; hiçbir zaman eksi gitmez. ' : ''}Bir seferde en fazla {data.maxModels} model gönderilir.</span>
+        <span className="srs-warn-body">
+          <b>{data.warning}</b>
+          <details>
+            <summary>Ayrıntılar</summary>
+            {priceNoteFor(data.priceNote, data.connections, chosen)} {stockGoes ? 'Rezerve stok ve güvenlik stoğu düşülerek gönderilir; hiçbir zaman eksi gitmez. ' : ''}Bir seferde en fazla {data.maxModels} model gönderilir.
+          </details>
+        </span>
       </div>
       <section className="srs-choice" aria-labelledby="srs-what">
         <h3 id="srs-what">Ne Gönderilsin?</h3>
@@ -217,10 +229,10 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
         <legend>Hangi Pazaryerleri?</legend>
         {data.connections.map(connection => {
           const open = connection.eligible && connection.sendCount > 0
-          return <label key={connection.connectionId} className={open ? 'srs-market' : 'srs-market srs-market-off'} title={connection.skipReason ?? undefined}>
+          return <label key={connection.connectionId} className={open ? 'srs-market' : 'srs-market srs-market-off'} title={open ? undefined : connection.skipReason ?? 'Gönderilecek bağlı varyant yok.'}>
             <input type="checkbox" className="rr-cb" disabled={!open} checked={open && !excluded.has(connection.connectionId)} onChange={() => toggle(connection.connectionId)} />
             {connection.platformCode && <RrLogo code={connection.platformCode} />}
-            <span><b>{connection.displayName || 'Bağlantı'}</b><small>{open ? marketText(connection) : connection.skipReason ?? 'Gönderilecek bağlı varyant yok.'}</small></span>
+            <b>{connection.displayName || 'Bağlantı'}</b><small>{open ? marketText(connection) : 'Kapalı'}</small>
           </label>
         })}
       </fieldset>
@@ -233,12 +245,6 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
               <span className="srs-count">{connection.sendCount}</span>
             </button>)}
           </div>
-          <span className="srs-filters">
-            <label className="srs-zero" title="Pazaryerindeki değeri gönderilecekten farklı ya da bilinmeyen satırlar">
-              <input type="checkbox" className="rr-cb" checked={changesOnly} onChange={event => setChangesOnly(event.target.checked)} />Yalnız Değişecekler
-            </label>
-            {pairs.stock && <label className="srs-zero"><input type="checkbox" className="rr-cb" checked={zeroOnly} onChange={event => setZeroOnly(event.target.checked)} />Yalnız Stoğu 0 Olanlar</label>}
-          </span>
         </div>
         {current?.priceNote && current.priceNote !== data.priceNote && <p className="srs-price" role="note"><RrIcon name="info" />{current.priceNote}</p>}
         {current && (current.rideAlong?.length ?? 0) > 0 && <section className="rr-callout rr-warn srs-ride" aria-labelledby="srs-ride-title"><RrIcon name="alert" /><div>
@@ -256,7 +262,15 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
           </ul>
           <label className="srs-ack"><input type="checkbox" className="rr-cb" checked={rideAlongConfirmed} onChange={event => setRideAlongConfirmed(event.target.checked)} />Bu kartların da gönderilmesini onaylıyorum</label>
         </div></section>}
-        {!phone && basis && <p className="srs-basis" role="note">Pazaryerindeki değerler: {basis.text}</p>}
+        <div className="srs-tools">
+          <span className="srs-filters">
+            <label className="srs-zero" title="Pazaryerindeki değeri gönderilecekten farklı ya da bilinmeyen satırlar">
+              <input type="checkbox" className="rr-cb" checked={changesOnly} onChange={event => setChangesOnly(event.target.checked)} />Yalnız Değişecekler
+            </label>
+            {pairs.stock && <label className="srs-zero"><input type="checkbox" className="rr-cb" checked={zeroOnly} onChange={event => setZeroOnly(event.target.checked)} />Yalnız Stoğu 0 Olanlar</label>}
+          </span>
+          {!phone && basis && <span className="srs-basis" role="note">Pazaryerindeki değerler: {basis.text}</span>}
+        </div>
         <div className="srs-tblwrap"><table className={both && !phone ? 'srs-tbl srs-two' : 'srs-tbl'}>
           <thead>{head}</thead>
           <tbody>{rows.length === 0 ? <tr><td colSpan={columns} className="srs-empty">{emptyText}</td></tr> : rows.map(row => <tr key={row.variantId} className={rowClass(row)}>
