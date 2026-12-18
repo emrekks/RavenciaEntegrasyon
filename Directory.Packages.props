@@ -11,8 +11,8 @@
     <PackageVersion Include="Npgsql" Version="10.0.4" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageVersion Include="QRCoder" Version="1.9.0" />
-    <PackageVersion Include="HtmlSanitizer" Version="11.0.88" />
-    <PackageVersion Include="Anthropic" Version="13.20.0" />
+    <PackageVersion Include="HtmlSanitizer" Version="11.0.90" />
+    <PackageVersion Include="Anthropic" Version="13.23.0" />
     <PackageVersion Include="NetVips" Version="3.2.0" />
     <PackageVersion Include="NetVips.Native.linux-x64" Version="8.18.8" />
     <PackageVersion Include="NetVips.Native.win-x64" Version="8.18.8" />
