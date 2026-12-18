@@ -361,6 +361,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "GET    /api/v1/reference-data/brands/search SignedIn",
         "GET    /api/v1/reference-data/brands/shrink SignedIn",
         "POST   /api/v1/reference-data/brands/shrink/approval Elevated",
+        "DELETE /api/v1/reference-data/brands/shrink/approval Elevated",
         "GET    /api/v1/reference-data/brands/summary SignedIn",
         "GET    /api/v1/reference-data/brands/unmapped SignedIn",
         "GET    /api/v1/reference-data/categories SignedIn",
