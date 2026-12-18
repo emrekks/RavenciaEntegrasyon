@@ -22,7 +22,7 @@ public sealed partial class ShopifyHttpClient(
 {
     private readonly ShopifyOptions settings = options.Value;
 
-    private async Task<bool> CanWriteAsync(ShopifyRequestContext shop, AdapterContext context, string capabilityCode, CancellationToken cancellationToken)
+    internal async Task<bool> CanWriteAsync(ShopifyRequestContext shop, AdapterContext context, string capabilityCode, CancellationToken cancellationToken)
     {
         if (!ExternalWriteGate.GlobalWritesEnabled(configuration)) return false;
         if (!ConnectionExternalWritesEnabled(shop.Connection.SettingsJson)
@@ -76,7 +76,7 @@ public sealed partial class ShopifyHttpClient(
     private static string ShortId(string? value) => string.IsNullOrWhiteSpace(value) ? "" : value.Split('/').Last();
     // No request context: a token request that failed on the network or timed out is retried as such; otherwise
     // the credentials are missing or rejected.
-    private AdapterResult<T> CredentialFailure<T>(AdapterResult<T> credentialInvalid) =>
+    internal AdapterResult<T> CredentialFailure<T>(AdapterResult<T> credentialInvalid) =>
         authentication.TokenRequestFailure is { } transient ? Failure<T>(transient) : credentialInvalid;
     private static AdapterResult<T> Fail<T>(AdapterErrorClass kind, string code, string message, HttpStatusCode status) => AdapterResult<T>.Failure(new(kind, code, message, (int)status, null, null));
     private static Task<AdapterResult<T>> Unsupported<T>(string message) => Task.FromResult(Fail<T>(AdapterErrorClass.NotSupported, "SHOPIFY_NOT_SUPPORTED", message, HttpStatusCode.NotImplemented));

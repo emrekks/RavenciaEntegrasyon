@@ -43,17 +43,27 @@ describe('bulk publish result', () => {
   it('names each refused record once per reason with the stores that refused it', () => {
     const failed = [failure('p1', 'ty', 'KDV yok'), failure('p1', 'n11', 'KDV yok'), failure('p1', 'hb', 'Kategori eşleşmedi'), failure('p2', 'ty', 'KDV yok', 'Bluz p2')]
     expect(bulkPublishFailureDetails(failed, connections, [{ id: 'p1', title: 'Penye Bluz', modelCode: 'MZ036YNC' }])).toEqual([
-      { label: 'Penye Bluz (MZ036YNC)', value: 'Trendyol, N11: KDV yok', tone: 'error' },
-      { label: 'Penye Bluz (MZ036YNC)', value: 'Hepsiburada: Kategori eşleşmedi', tone: 'error' },
-      { label: 'Bluz p2', value: 'Trendyol: KDV yok', tone: 'error' }
+      { label: 'MZ036YNC Penye Bluz (Trendyol, N11)', value: 'KDV yok', tone: 'error' },
+      { label: 'MZ036YNC Penye Bluz (Hepsiburada)', value: 'Kategori eşleşmedi', tone: 'error' },
+      { label: 'Bluz p2 (Trendyol)', value: 'KDV yok', tone: 'error' }
     ])
+  })
+
+  // Live 18 Dec 2026: the bell cut the label after 60 characters, "Kadın Roba Büzgülü Düğmeli Hakim Yaka Kristal Tunik Gömlek (".
+  it('puts the model code first and shortens a long title so the stores stay in the label', () => {
+    const title = 'Kadın Roba Büzgülü Düğmeli Hakim Yaka Kristal Tunik Gömlek (Beyaz)'
+    const message = "'Ürün Detayı: Bağlama Detaylı' için doğrulanmış Hepsiburada değer eşlemesi yok."
+    const [row] = bulkPublishFailureDetails([failure('p1', 'hb', message, title)], connections, [{ id: 'p1', title, modelCode: 'MZ067' }])
+    expect(row.label).toBe('MZ067 Kadın Roba Büzgülü Düğmeli Hakim Yaka… (Hepsiburada)')
+    expect(row.label.length).toBeLessThanOrEqual(60)
+    expect(row.value).toBe(message)
   })
 
   it('names a deleted record and caps the rows', () => {
     const failed = Array.from({ length: 5 }, (_, index) => failure(`p${index}`, 'ty', 'Ürün kartı bulunamadı', ''))
     const rows = bulkPublishFailureDetails(failed, connections, [], 3)
     expect(rows).toHaveLength(3)
-    expect(rows[0].label).toBe('Ürün Kartı')
+    expect(rows[0].label).toBe('Ürün Kartı (Trendyol)')
     expect(rows[2]).toEqual({ label: 'Diğerleri', value: '3 kayıt daha reddedildi.', tone: 'error' })
   })
 

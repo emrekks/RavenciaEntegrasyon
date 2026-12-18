@@ -4,7 +4,7 @@ import type { ApiResponse } from '../../../shared/api/generated/api-types'
 import { readProductListPage, type ProductListItem } from '../product-list-item'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
-import { platformDisplayNames, platformDisplayOrder, saleStatusPlatformNames, takesSaleStatus } from '../../../shared/platform-names'
+import { platformDisplayNames, platformDisplayOrder, takesSaleStatus } from '../../../shared/platform-names'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll, loadAllPages } from '../../../shared/api'
@@ -749,7 +749,7 @@ export function ProductsPage() {
       {(statusRequest.skippedCount ?? 0) > 0 && <p className="rr-lead">{(statusRequest.skippedCount ?? 0).toLocaleString('tr-TR')} kayıt zaten {statusRequest.status === 'ACTIVE' ? 'satışa açık' : 'satışa kapalı'}; bu kayıtlar gönderilmez.</p>}
       {(statusRequest.draftCount ?? 0) > 0 && <p className="rr-lead">{(statusRequest.draftCount ?? 0).toLocaleString('tr-TR')} taslak kayıt değişmez; taslaklar ürün düzenleme ekranında tamamlanıp Kaydet ile satışa açılır.</p>}
       {statusRequest.status === 'ACTIVE' && <p className="rr-lead">Zorunlu alanı eksik kartlar atlanır ve bildirimlerde eksik alanlarıyla listelenir; diğerleri satışa açılır.</p>}
-      {statusRequest.status === 'ARCHIVED' && <div className="rr-callout rr-warn"><RrIcon name="alert" /><span>Pazaryerlerindeki ilanlar bu işlemle kapanmaz; onları Durum › Pazaryerinde Satışa Kapat ile kapatın ({saleStatusPlatformNames}).</span></div>}
+      {statusRequest.status === 'ARCHIVED' && <div className="rr-callout rr-warn"><RrIcon name="alert" /><span>Pazaryerlerindeki ilanlar bu işlemle kapanmaz; onları Durum › Pazaryerinde Satışa Kapat ile kapatın.</span></div>}
     </RrModal>}
     {quickEdit && <ProductQuickEditModal products={quickEditProducts} connections={publicationConnections} mode={quickEdit.mode} onChanged={refreshQuickEdit} onResult={showProductToast} onClose={() => setQuickEdit(null)} />}
     {deleteRequest && <ProductDeleteConfirmModal request={deleteRequest} deleting={deletingProducts} onClose={() => setDeleteRequest(null)} onConfirm={() => void confirmProductDelete()} />}

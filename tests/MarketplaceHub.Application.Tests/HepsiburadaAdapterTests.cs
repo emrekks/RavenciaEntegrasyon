@@ -2321,12 +2321,13 @@ public sealed class HepsiburadaAdapterTests
             await adapter.UpdateApprovedContentAsync(null!, null!, CancellationToken.None),
             await adapter.UpdateApprovedVariantsAsync(null!, null!, CancellationToken.None),
             await adapter.UpdateApprovedDeliveryAsync(null!, null!, CancellationToken.None),
-            await adapter.ArchiveAsync(null!, "{}", CancellationToken.None),
             await adapter.PushPriceAndInventoryAsync(null!, "{}", CancellationToken.None)
         };
 
         Assert.All(writes, result => Assert.Equal(AdapterErrorClass.NotSupported, result.Error!.Class));
         Assert.Equal("UNVERIFIED", options.AuthenticationMode);
+        // Opening and closing a listing for sale (18 Dec 2026) reads its request first; an unreadable one sends nothing.
+        Assert.Equal(HepsiburadaSaleStatus.PayloadInvalidCode, (await adapter.ArchiveAsync(null!, "{}", CancellationToken.None)).Error!.Code);
     }
 
     [Fact]

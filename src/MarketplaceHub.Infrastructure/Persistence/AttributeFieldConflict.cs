@@ -99,8 +99,10 @@ internal static class AttributeFieldConflict
     public static ServiceResult<TOut> ForField<TIn, TOut>(ServiceResult<TIn> failed, string fieldName, bool severalFields)
     {
         var error = failed.Error!;
-        // A message that already names the field ("'Kalıp' serbest değer kabul etmiyor") is not prefixed again.
-        var message = severalFields && !error.Message.Contains($"'{fieldName}'", StringComparison.Ordinal) ? $"'{fieldName}' alanı: {error.Message}" : error.Message;
+        // A message that already names the field ("'Kalıp' serbest değer kabul etmiyor", "'Kesim Kalıbı: Regular' için …") is not
+        // prefixed again.
+        var named = error.Message.Contains($"'{fieldName}'", StringComparison.Ordinal) || error.Message.Contains($"'{fieldName}: ", StringComparison.Ordinal);
+        var message = severalFields && !named ? $"'{fieldName}' alanı: {error.Message}" : error.Message;
         return ServiceResult<TOut>.Fail(error.Code, message, error.Status, error.FieldErrors);
     }
 }

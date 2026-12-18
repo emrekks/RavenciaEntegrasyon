@@ -15,6 +15,9 @@ public sealed class AttributeFieldConflictTests
         Assert.Equal("'Kesim Kalıbı' alanı: 'Relaxed' değeri eşlenmemiş.", AttributeFieldConflict.ForField<string, int>(Refused("'Relaxed' değeri eşlenmemiş."), "Kesim Kalıbı", severalFields: true).Error!.Message);
         Assert.Equal("'Kalıp' serbest değer kabul etmiyor.", AttributeFieldConflict.ForField<string, int>(Refused("'Kalıp' serbest değer kabul etmiyor."), "Kalıp", severalFields: true).Error!.Message);
         Assert.Equal("'Relaxed' değeri eşlenmemiş.", AttributeFieldConflict.ForField<string, int>(Refused("'Relaxed' değeri eşlenmemiş."), "Kalıp", severalFields: false).Error!.Message);
+        // PublicationValueRefusal names the field with its value.
+        var named = PublicationValueRefusal.Unmapped("Hepsiburada", "Kesim Kalıbı", "Relaxed");
+        Assert.Equal(named, AttributeFieldConflict.ForField<string, int>(Refused(named), "Kesim Kalıbı", severalFields: true).Error!.Message);
     }
 
     [Fact]

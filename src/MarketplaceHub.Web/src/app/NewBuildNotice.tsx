@@ -4,15 +4,16 @@ import { ToastViewportContext } from '../shared/components/toast-stack-context'
 import { UiIcon } from '../shared/components/UiIcon'
 import { useMediaQuery } from '../shared/hooks/useMediaQuery'
 import { ownBuildEntry, watchForNewBuild } from '../shared/new-build'
-import { knownReleaseNoteIds, readNewReleaseNotes } from '../shared/release-notes'
+import { knownReleaseNoteIds, readCardNotes, type CardNotes } from '../shared/release-notes'
 import { useRootMark } from '../shared/root-mark'
 import { RrModal } from '../shared/ui/rr-components'
 import './new-build-notice.css'
 
 // "Yeni Sürüm Hazır" when the server runs a newer build than this tab: a compact card at the bottom centre of the screen (above the
-// phone's dock) with what the new build brings ("Bu sürümde", the release notes this build did not know: shared/release-notes.ts),
-// Yenile and Sonra (owner, 18 Dec 2026). Sonra hides it until a still newer build; it never reloads by itself. Notes that cannot be read
-// leave the card without its list. It is not drawn while a window or the phone's menu is open (new-build-notice.css), and the bell
+// phone's dock) with what the new build brings ("Bu sürümde", the release notes this build did not know; when it brings none, "Son Değişiklikler",
+// the newest notes of the server's list: shared/release-notes.ts),
+// Yenile and Sonra (owner, 18 Dec 2026). Sonra hides it until a still newer build; it never reloads by itself. A list that is empty or cannot be
+// read leaves the card without its list. It is not drawn while a window or the phone's menu is open (new-build-notice.css), and the bell
 // does not keep it.
 
 /** The lines the card shows before "+N Değişiklik Daha": four, two on a phone so the card stays compact (18 Dec 2026). */
@@ -33,7 +34,7 @@ function hasUnsavedWork() {
   return question.defaultPrevented
 }
 
-type Notes = { entry: string; lines: string[] }
+type Notes = CardNotes & { entry: string }
 
 // On a phone the page keeps room under its content for the card (html[data-rv-new-build]): its height, as drawn.
 function useCardSpace(card: HTMLElement | null) {
@@ -61,9 +62,9 @@ export function NewBuildNotice({ own = ownBuildEntry, reload = reloadPage, known
   useEffect(() => {
     if (!waiting) return
     let live = true
-    void readNewReleaseNotes(known).then(list => {
+    void readCardNotes(known).then(card => {
       if (!live) return
-      setNotes({ entry: waiting, lines: list.flatMap(note => note.lines) })
+      setNotes({ entry: waiting, ...card })
       setOpen(false)
     })
     return () => { live = false }
@@ -86,7 +87,7 @@ export function NewBuildNotice({ own = ownBuildEntry, reload = reloadPage, known
         <button type="button" className="rv-build-reload" onClick={() => hasUnsavedWork() ? setAsking(true) : reload()}>Yenile</button>
       </div>
       {lines.length > 0 && <div className="rv-build-notes">
-        <span className="rv-build-label">Bu sürümde</span>
+        <span className="rv-build-label">{notes.label}</span>
         <ul>{visible.map((line, index) => <li key={index}>{line}</li>)}</ul>
         {hidden > 0 && !open && <button type="button" className="rv-build-more" aria-expanded="false" onClick={() => setOpen(true)}>+{hidden} Değişiklik Daha</button>}
       </div>}

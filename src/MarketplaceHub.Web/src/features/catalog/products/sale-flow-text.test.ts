@@ -5,7 +5,7 @@ import { pazaramaStore, pttStore } from './sale-request.fixture'
 
 describe('what the owner is asked', () => {
   it('on Trendyol says what an archive is, pauses price and stock while closed and sends what is owed before opening', () => {
-    const trendyol = { ...pazaramaStore, platformCode: 'TRENDYOL', displayName: 'Trendyol', reportsSaleState: true, closesByArchive: true, open: { ...pazaramaStore.close } }
+    const trendyol = { ...pazaramaStore, platformCode: 'TRENDYOL', displayName: 'Trendyol', reportsSaleState: true, closesByArchive: true, stockBeforeOpening: true, open: { ...pazaramaStore.close } }
     const closing = saleConfirmation('MZ036YNC', trendyol, true).lines
     const opening = saleConfirmation('MZ036YNC', trendyol, false).lines
     expect(closing).toContain('Trendyol’da kapatmak ürünü arşive alır; ürün silinmez, Trendyol’da görünmez olur.')
@@ -13,6 +13,29 @@ describe('what the owner is asked', () => {
     expect(opening).toContain('Bekleyen fiyat ve stok değişikliği varsa önce o gönderilir, ürün sonra açılır.')
     expect(opening.join(' ')).not.toContain('açılıştan hemen sonra')
     expect([...closing, ...opening].join(' ')).not.toContain(' · ')
+  })
+
+  it('on Shopify says that closing takes the whole product to a draft and price and stock keep flowing', () => {
+    const shopify = { ...pttStore, platformCode: 'SHOPIFY', displayName: 'Shopify', closesAsDraft: true }
+    const closing = saleConfirmation('MZ036YNC', shopify, true).lines
+    const opening = saleConfirmation('MZ036YNC', shopify, false).lines
+    expect(closing).toContain('Shopify’da kapatmak ürünü taslağa alır; ürün silinmez ama Online Store, POS ve bağlı öteki satış kanallarının hepsinden çekilir.')
+    expect(closing.some(line => line.startsWith('Shopify’da bir ürün modelin tüm renklerini taşır; renklerin hepsi birlikte taslağa alınır ya da açılır.'))).toBe(true)
+    expect(closing).toContain('Kapalıyken fiyat ve stok güncellemeleri sürer.')
+    expect(opening).toContain('Shopify’da açmak ürünü taslaktan çıkarıp yeniden etkin yapar; ürün yayınlı olduğu satış kanallarına döner.')
+    expect([...closing, ...opening].join(' ')).not.toContain(' · ')
+    expect(opening).toContain('Bekleyen fiyat ve stok değişikliği varsa önce o gönderilir, ürün sonra açılır.')
+    expect(saleRow(shopify, true).note).toContain('taslağa alır')
+  })
+
+  it('on Hepsiburada pauses price and stock while closed and sends what is owed before opening; n11 opens first', () => {
+    const hepsiburada = { ...pazaramaStore, platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', reportsSaleState: true, stockBeforeOpening: true, codeLabel: 'SKU’su', open: pazaramaStore.close }
+    expect(saleConfirmation('MZ036YNC', hepsiburada, true).lines.some(line => line.startsWith('Kapalıyken Hepsiburada’ya fiyat ve stok gönderilmez.'))).toBe(true)
+    expect(saleConfirmation('MZ036YNC', hepsiburada, false).lines).toContain('Bekleyen fiyat ve stok değişikliği varsa önce o gönderilir, ürün sonra açılır.')
+    const n11 = { ...pazaramaStore, platformCode: 'N11', displayName: 'N11', reportsSaleState: true, codeLabel: 'stok kodu', withoutCodeVariants: 3, open: pazaramaStore.close }
+    const opening = saleConfirmation('MZ036YNC', n11, false).lines
+    expect(opening).toContain('Kapalıyken değişen fiyat ve stok açılıştan hemen sonra gönderilir; o gelene kadar N11’de eski stokla satılabilir.')
+    expect(opening).toContain('3 varyantın N11 stok kodu panelde yok; bunlar gönderilmez. Platformdan Ürün Çek ile eşleştirin.')
   })
 
   it('names the model, the marketplace, what is affected and what is not', () => {

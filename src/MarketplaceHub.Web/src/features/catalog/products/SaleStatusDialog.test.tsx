@@ -94,7 +94,7 @@ describe('Pazaryerinde Satışa Aç / Kapat', () => {
     cleanup()
     server.preview = salePreview()
     await open(true)
-    expect(document.querySelector('.rr-sale-modal')?.textContent).toContain('Bu işlemi alan bir mağaza bağlantısı (Trendyol, PttAVM, Pazarama) yok.')
+    expect(document.querySelector('.rr-sale-modal')?.textContent).toContain('Bu işlemi alan bir mağaza bağlantısı (Trendyol, Hepsiburada, N11, Pazarama, PttAVM, Shopify) yok.')
     expect(send().disabled).toBe(true)
   })
 })
@@ -175,7 +175,7 @@ describe('Pazaryerinde Satışa Aç/Kapat… from a row', () => {
   })
 
   it('says what an archive means and which variants go without a code', async () => {
-    server.preview = salePreview({ ...pttStore, connectionId: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', wholeFamily: false, closesByArchive: true, withoutCodeVariants: 2 })
+    server.preview = salePreview({ ...pttStore, connectionId: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', wholeFamily: false, closesByArchive: true, stockBeforeOpening: true, codeLabel: 'barkodu', withoutCodeVariants: 2 })
     await open(true)
     expect(rows()[0].textContent).toContain('Trendyol’da kapatmak ürünü arşive alır; ürün silinmez, Trendyol’da görünmez olur.')
     expect(rows()[0].textContent).toContain('2 varyantın Trendyol barkodu panelde yok; bunlar gönderilmez.')

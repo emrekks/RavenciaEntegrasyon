@@ -125,12 +125,14 @@ public sealed class ListingSaleStateTests
         Assert.Equal(ListingSaleState.OffSale, Assert.Single(product!.Variants).SaleState);
     }
 
-    // Shopify: DRAFT and ARCHIVED are closed; ACTIVE does not prove a channel publishes it, so it stays unknown.
+    // Shopify: DRAFT and ARCHIVED are closed; ACTIVE does not prove a channel publishes it, so it stays unknown. Only ACTIVE is handed
+    // on as the product's own active status (ListedActive), which a sale-status job's read alone takes as open; UNLISTED is not.
     [Theory]
-    [InlineData("ACTIVE", null, null)]
-    [InlineData("DRAFT", ListingSaleState.OffSale, ListingSaleState.Draft)]
-    [InlineData("ARCHIVED", ListingSaleState.OffSale, ListingSaleState.Archived)]
-    public void Shopify_ProductStatusClosesDraftsAndArchives(string status, string? state, string? reason)
+    [InlineData("ACTIVE", null, null, true)]
+    [InlineData("UNLISTED", null, null, false)]
+    [InlineData("DRAFT", ListingSaleState.OffSale, ListingSaleState.Draft, false)]
+    [InlineData("ARCHIVED", ListingSaleState.OffSale, ListingSaleState.Archived, false)]
+    public void Shopify_ProductStatusClosesDraftsAndArchives(string status, string? state, string? reason, bool active)
     {
         using var json = JsonDocument.Parse($$"""
             {"node":{"id":"gid://shopify/Product/1","title":"T","descriptionHtml":"","vendor":"V","productType":"P","status":"{{status}}",
@@ -139,7 +141,18 @@ public sealed class ListingSaleStateTests
 
         var variant = Assert.Single(ShopifyHttpClient.MapProduct(json.RootElement).Variants);
 
-        Assert.Equal((state, reason), (variant.SaleState, variant.SaleStateReason));
+        Assert.Equal((state, reason, (bool?)active), (variant.SaleState, variant.SaleStateReason, variant.ListedActive));
+    }
+
+    // Shopify's ACTIVE (no state, no proof of sale) is kept as the reason beside no state, for the sale-status switch alone; UNLISTED is not.
+    [Fact]
+    public void AnActiveStatusIsKeptBesideNoState()
+    {
+        var active = Remote("1", null, "S1", null) with { ListedActive = true };
+        var unlisted = Remote("1", null, "S1", null) with { ListedActive = false };
+
+        Assert.Equal(new ListingSaleStateRead(null, ListingSaleState.ListedActive), ListingSaleStateReads.For("1", null, "S1", [active]));
+        Assert.Equal(new ListingSaleStateRead(null, null), ListingSaleStateReads.For("1", null, "S1", [unlisted]));
     }
 
     private static RemoteCatalogVariant Remote(string id, string? barcode, string sku, string? state, string? reason = null) =>

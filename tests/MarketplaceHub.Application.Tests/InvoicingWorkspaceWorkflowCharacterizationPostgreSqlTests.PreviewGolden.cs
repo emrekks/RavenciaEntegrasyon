@@ -13,6 +13,9 @@ namespace MarketplaceHub.Application.Tests;
 public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSqlTests
 {
     private static readonly DateTimeOffset GoldenNow = new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
+    // The preview dates the draft on the day it would be sent (IssueDate, the clock's Istanbul day): the golden reads it on a
+    // clock that stands still at the moment the draft fields were recorded, so the golden does not change with the calendar.
+    private static readonly DateTimeOffset PreviewGoldenClockNow = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
 
     [PostgreSqlFact]
     public async Task Preview_RowsOfFixedWorldsMatchTheirGolden()
@@ -23,7 +26,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             await DeleteTenantAsync(world.Tenant.Id);
             await WithWorldAsync(world, async () =>
             {
-                var preview = await PreviewAsync(world, acknowledge, provider ?? new FakeProvider());
+                var preview = await PreviewAsync(world, [new(world.Order.Id, world.Package.Id, world.Provider.Id, acknowledge)], provider ?? new FakeProvider(), clock: new GoldenClock(PreviewGoldenClockNow));
                 rows.Add(preview.Succeeded
                     ? new { Scenario = scenario, Row = (object)Assert.Single(preview.Value!) }
                     : new { Scenario = scenario, Row = (object)new { preview.Error!.Code, preview.Error.Status, preview.Error.Message } });
