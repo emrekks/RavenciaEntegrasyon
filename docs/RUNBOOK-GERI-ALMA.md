@@ -386,7 +386,7 @@ kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'u
    ardından `bash deploy/scripts/install-readonly-db-role.sh` (bölüm 7'nin sonu, SEC-005).
 4. Migrate'in yeni rolle çalıştığını görün: sıradaki deploy'u bekleyin ya da `gh workflow run deploy.yml --ref main -f
    redeploy=true`; deploy logunda (`~/deploy-logs/deploy-*.log`) migrate başarılı olmalı. Kod değişikliği gerekmez
-   (Compose ve deploy betikleri 6 Aralık 2026'dan beri hazır; eski VERITABANI-DAGITIM-1 yaması (`docs/patches` altındaydı) uygulandı
+   (Compose ve deploy betikleri 6 Aralık 2026'dan beri hazır; eski VERITABANI-DAGITIM-1 yaması (eski yamalar klasöründeydi) uygulandı
    ve silindi). `migrate_db_connection.txt` varken `--check`'te yeni tabloların sahibi `marketplacehub_owner` olur.
 5. Sunucuda geçiş (adım 4'ten sonra, sessiz bir saatte):
    ```bash
@@ -776,10 +776,12 @@ Canlı (salt okuma): 15 Kasım 22:22Z deploy'unda bu logda `connection refused` 
 deploy'undan sonra hiç yok (gece, trafik azdı; birkaç gündüz deploy'undan sonra yeniden sayın). Bu yeterli değilse
 aşağıdaki hazır yama kesintiyi sıfıra indirir; deploy akışını değiştirdiği için **uygulanmadı**.
 
-Hazır, **uygulanmamış** yama:
-[`docs/patches/VERITABANI-DAGITIM-4-api-rollover.patch`](patches/VERITABANI-DAGITIM-4-api-rollover.patch).
-`tests/ops/test-owner-patches.sh` yamanın temiz uygulandığını ve henüz uygulanmadığını, `tests/ops/test-api-rollover.sh`
-yamadaki geçiş mantığını (yamayı geçici bir kopyaya uygulayıp, sahte `docker`/`compose` ile) her Validate'te dener.
+Hazır, **uygulanmamış** yama depoda değil (OPS-019, 19 Aralık 2026: depo yalnız kod, deploy dosyaları ve kalıcı
+belgeleri tutar). Ana çalışma kopyasında git dışı `.local-docs/sahip-yamalari/` klasöründedir:
+`VERITABANI-DAGITIM-4-api-rollover.patch` ve yanında iki test betiği, `test-owner-patches.sh` (yama temiz uygulanıyor,
+henüz uygulanmadı) ile `test-api-rollover.sh` (geçiş mantığı, yamayı geçici bir kopyaya uygulayıp sahte
+`docker`/`compose` ile). Yama artık Validate'te denenmez: uygulamadan önce güncel `main` üzerinde `git apply --check`
+ile denenir, eskidiyse `git apply --3way` ile yenilenir.
 
 **Akış (yeni önce, eski sonra):** migrate bugünkü gibi önce çalışır. Sonra `api_rollover` (yeni
 yamanın eklediği `api-rollover.sh` betiği (yama uygulanana dek depoda yoktur), `fast-deploy.sh` yükler): `compose up -d --no-build --no-deps --no-recreate
@@ -847,8 +849,10 @@ Yamanın dışında kalan ve değişmesi gerekmeyenler:
   `ship.sh` (`ravencia-ro images` tek kopyada aynı üç satırı verir; çalışan kopyalar virgülle birleşir, `is_live` hepsinin yeni sha olmasını ister).
 
 **Uygulama (sahip):**
-1. Yeni dalda `git apply docs/patches/VERITABANI-DAGITIM-4-api-rollover.patch` (başka bir yama önce uygulandıysa
-   `--3way`), yama dosyasını silip bu bölümü "uygulandı" diye güncelleyin, "kalan belgeler" maddesindekileri düzeltin,
+1. Yeni dalda `git apply <ana çalışma kopyası>/.local-docs/sahip-yamalari/VERITABANI-DAGITIM-4-api-rollover.patch`
+   (eskidiyse `--3way`). Yanındaki `test-api-rollover.sh` betiğini depodaki `tests/ops/` klasörüne geri kopyalayın
+   (yama uygulanınca depodaki `api-rollover.sh`'i dener; `test-owner-patches.sh` gerekmez), `bash tests/ops/run.sh`
+   ve shellcheck geçsin. Bu bölümü "uygulandı" diye güncelleyin, "kalan belgeler" maddesindekileri düzeltin,
    Validate'i bekleyip gönderin. `ravencia-ro` yeniden kurulmaz (hazırlık adımında kuruldu).
 2. Bir sonraki tam deploy sırasında: `while curl -fsS https://<site>/health/live >/dev/null; do sleep 0.2; done` hiç
    kesilmemeli; sonra `/prod-logs journal caddy --since <deploy zamanı> --grep '"status":502|connection refused'` boş,
