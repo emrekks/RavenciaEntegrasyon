@@ -1,6 +1,7 @@
-/* "Fatura Alıcısı", the address cards and the preview's invoice draft (owner, 18 Dec 2026). Layered (pages): the older
-   unlayered invoice sheets keep their own rules; these classes are new, so nothing there competes with them. */
-@layer pages {
+/* "Fatura Alıcısı", the address cards and the preview's invoice draft (owner, 18 Dec 2026). New classes, in the features
+   layer (the `pages` layer holds no rule yet, css-growth-guard). Out of `pages` no computed style changed: style snapshot of the
+   list, the detail window and the preview at 1440/1024/390 px, 0 differences. */
+@layer features {
   /* The buyer kind tag (BuyerTypeTag, order-row-marks.css) reads the Siparişler tokens; outside .rr they come from the theme. */
   :is(.invoice-recipient, .invoice-reference-buyer, .inv-draft) {
     --rr-muted: var(--rv-color-muted); --rr-line-strong: var(--rv-color-border-strong); --rr-primary: var(--rv-color-primary);
@@ -67,7 +68,7 @@
   .inv-draft-lines tbody tr:hover td { background: none; }
   .inv-draft-product { display: flex; align-items: center; gap: 10px; min-width: 200px; }
   .inv-draft-product > span:last-child { display: grid; gap: 2px; min-width: 0; }
-  .inv-draft-product strong { font-weight: 500; line-height: 1.35; }
+  .inv-draft-product strong { line-height: 1.35; }
   .inv-draft-product small { color: var(--rv-color-muted); font-size: 12px; }
   .inv-draft-thumb { display: grid; flex: none; place-items: center; width: 36px; height: 54px; overflow: hidden; color: var(--rv-color-subtle); background: var(--rv-color-surface-soft);
     border: 1px solid var(--rv-color-border); border-radius: 7px; }
@@ -85,7 +86,7 @@
   .inv-draft-totals dt { margin: 0; color: var(--rv-color-muted); font-size: 13px; }
   .inv-draft-totals dd { margin: 0; color: var(--rv-color-ink); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .inv-draft-totals > div.is-payable { background: var(--rv-color-primary-soft); }
-  .inv-draft-totals > div.is-payable :is(dt, dd) { color: var(--rv-color-ink); font-size: 15px; font-weight: 700; }
+  .inv-draft-totals > div.is-payable :is(dt, dd) { color: var(--rv-color-ink); font-size: 15px; }
 
   @media (max-width: 760px) {
     .inv-draft { gap: 14px; padding: 14px; }
@@ -103,4 +104,11 @@
     .inv-draft-lines td:nth-child(2)::before { content: none; }
     .inv-draft-product { min-width: 0; }
   }
+}
+
+/* Two weights the draft sets on bare <strong> and <dt>: reference-typography (above features) names those elements, so the
+   draft's own weight sits in that layer, where its class selector outranks the element one. */
+@layer reference-typography {
+  .inv-draft-product strong { font-weight: 500; }
+  .inv-draft-totals > div.is-payable :is(dt, dd) { font-weight: 700; }
 }
