@@ -2,7 +2,7 @@
 // choices 18 Dec 2026: "İster tek stok, ister fiyat, ister ikisi de"). The window asks what goes (Stok, Fiyat or Stok ve Fiyat;
 // every opening starts on Stok) and where (the eligible marketplaces, all ticked; a closed one shown off with its reason).
 // Before anything is sent it shows, per marketplace, what changes there: what the marketplace is last known to hold
-// ("Pazaryerinde Şu An", with its date; "Bilinmiyor" when it was never read) against what goes from the panel, and why a
+// ("Pazaryerinde", the reading time written once above the table; "Bilinmiyor" when it was never read) against what goes from the panel, and why a
 // variant does not go. A store that takes the price only with its stock says so in one line. Gönder queues one job per
 // marketplace (POST /products/stock-resend, sendWindowRequest: a second press with the same choices answers with the same
 // jobs, a press after a refusal is a new request); the window then follows the jobs and says per marketplace what was
@@ -17,7 +17,7 @@ import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
 import { RrError, RrIcon, RrLoading, RrLogo, RrModal } from '../../../shared/ui/rr-components'
 import {
   bigPriceChangeMessage, chosenConnections, connectionPairs, knownAtText, knownSourceText, pairStateText, previewAnswersChoice, previewSummary, priceChangeSummary, priceText, priceWithStockText,
-  rideAlongTitle, rideAlongVariantsText, rowOffText, rowPriceChange, rowStockChange, sendButtonText, sendChangeParts, sendSummary, serverBehindMessage, stockChangeSummary, stockResendJobResult,
+  readingBasis, rideAlongTitle, rideAlongVariantsText, rowPriceChange, rowStockChange, rowVerdict, sendButtonText, sendChangeParts, sendSummary, serverBehindMessage, stockChangeSummary, stockResendJobResult,
   stockResendKind, stockResendModeLabel, stockResendModes, stockResendOutcomeLines, stockResendRows, stockText,
   type PairChange, type StockResendJobResult, type StockResendMode, type StockResendPreview, type StockResendQueued, type StockResendRow
 } from './stock-resend'
@@ -29,18 +29,18 @@ type Followed = { jobId: string; name: string; platformCode: string; lineCount: 
 
 const pollMs = 5_000
 
-// "Pazaryerinde Şu An": the value with its date under it, or "Bilinmiyor" (never read or confirmed; never assumed).
-function KnownCell({ value, at, source, format }: { value: number | null | undefined; at: string | null | undefined; source: string | null | undefined; format: (value: number) => string }) {
+// "Pazaryerinde": the value alone; the reading time is written once above the table, and a value read at another time
+// carries a small clock (its full time and source stay in the title). Never read: "Bilinmiyor", muted.
+function KnownCell({ value, at, source, format, basis }: { value: number | null | undefined; at: string | null | undefined; source: string | null | undefined; format: (value: number) => string; basis: string | null }) {
   if (value == null) return <td className="srs-num srs-unknown" title={knownSourceText(null, null)}>Bilinmiyor</td>
-  return <td className="srs-num" title={knownSourceText(source, at)}>{format(value)}<small>{knownAtText(at)}</small></td>
+  const other = !!at && knownAtText(at) !== basis
+  return <td className="srs-num" title={knownSourceText(source, at)}>{other && <RrIcon name="clock" />}{format(value)}</td>
 }
 
-// One pair's Durum line: "Değişecek: 3 → 1", "Aynı (1)", "Bilinmiyor → 1"; on a phone the known value's date under it.
-function PairState({ label, change, format, at, phone, empty }: { label: string | null; change: PairChange; format: (value: number) => string; at: string | null | undefined; phone: boolean; empty: string }) {
-  const text = pairStateText(change, format) || empty
-  return <span className={`srs-st srs-st-${change.kind}`}>
-    {label && <i>{label}</i>}{text}{phone && change.kind !== 'none' && change.known != null && <small>Pazaryerinde {knownAtText(at)}</small>}
-  </span>
+// "Gönderilecek": bold in the theme colour when it differs from the marketplace, muted when it is the same.
+function SendCell({ row, change, format, title, extra }: { row: StockResendRow; change: PairChange; format: (value: number | null | undefined) => string; title?: string; extra?: ReactNode }) {
+  const tone = change.kind === 'changed' ? 'srs-send-changed' : change.kind === 'same' ? 'srs-send-same' : undefined
+  return <td className={tone ? `srs-num ${tone}` : 'srs-num'} title={title}>{row.state === 'SEND' ? format(change.next) : '—'}{extra}</td>
 }
 
 export function StockResendDialog({ productIds, onClose, onDone }: { productIds: string[]; onClose: () => void; onDone: (notice: StockResendNotice) => void }) {
@@ -93,6 +93,7 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
   const withStock = mode === 'price' && data ? priceWithStockText(chosen) : ''
   const stockGoes = mode !== 'price' || chosen.some(connection => connectionPairs(connection).stock)
   const columns = phone ? 2 : both ? 6 : 4
+  const basis = readingBasis(rows, pairs)
 
   async function send() {
     if (!data || sending || needsConfirmation || !chosen.length || !understood) return
@@ -166,30 +167,38 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
       </button>
     </>
 
-  // A row's Durum: one line per pair the store writes, or why the row does not go.
+  // A row's Durum: one short badge (title: the pairs in full, or why the row does not go).
   const stateCell = (row: StockResendRow): ReactNode => {
-    if (row.state !== 'SEND') return <td><span className="srs-st srs-st-off">{rowOffText(row)}</span>{row.reason && row.state !== 'NOT_LINKED' && <small>{row.reason}</small>}</td>
-    return <td>
-      {pairs.stock && <PairState label={both ? 'Stok' : null} change={rowStockChange(row)} format={value => value.toLocaleString('tr-TR')} at={row.marketQuantityAt} phone={phone} empty="Stok gönderilmez" />}
-      {pairs.price && <PairState label={both ? 'Fiyat' : null} change={rowPriceChange(row)} format={priceText} at={row.marketPriceAt} phone={phone} empty={row.priceNote ?? 'Fiyat gönderilmez'} />}
+    const verdict = rowVerdict(row, pairs)
+    const details = verdict.kind === 'off'
+      ? row.reason ?? ''
+      : [pairs.stock && pairStateText(rowStockChange(row), value => value.toLocaleString('tr-TR')), pairs.price && pairStateText(rowPriceChange(row), priceText)]
+        .filter(Boolean).map((text, index, all) => both && all.length > 1 ? `${index === 0 ? 'Stok' : 'Fiyat'}: ${text}` : text).join('; ')
+    return <td title={details || undefined}>
+      <span className={`srs-badge srs-badge-${verdict.kind}`}>{verdict.label}</span>
+      {verdict.kind === 'off' && row.reason && row.state !== 'NOT_LINKED' && <small className="srs-why">{row.reason}</small>}
     </td>
   }
   const emptyText = changesOnly ? 'Değişecek satır yok.' : zeroOnly ? 'Stoğu 0 olan varyant yok.' : 'Varyant yok.'
   const rowClass = (row: StockResendRow) => row.state !== 'SEND' ? 'srs-off' : changed(row) ? 'srs-changed' : undefined
   const changed = (row: StockResendRow) => (pairs.stock && rowStockChange(row).kind === 'changed') || (pairs.price && rowPriceChange(row).kind === 'changed')
-  const listPrice = (row: StockResendRow) => row.state === 'SEND' && row.salePrice != null && row.listPrice != null && row.listPrice !== row.salePrice ? <small>Liste {priceText(row.listPrice)}</small> : null
+  const listPrice = (row: StockResendRow) => row.state === 'SEND' && row.salePrice != null && row.listPrice != null && row.listPrice !== row.salePrice ? priceText(row.listPrice) : undefined
   const head = phone
     ? <tr><th scope="col">Varyant</th><th scope="col">Durum</th></tr>
     : both
       ? <>
         <tr><th scope="col" rowSpan={2}>Varyant</th><th scope="colgroup" colSpan={2} className="srs-grp">Stok</th><th scope="colgroup" colSpan={2} className="srs-grp">Fiyat</th><th scope="col" rowSpan={2}>Durum</th></tr>
-        <tr><th scope="col" className="srs-num">Pazaryerinde Şu An</th><th scope="col" className="srs-num">Gönderilecek</th><th scope="col" className="srs-num">Pazaryerinde Şu An</th><th scope="col" className="srs-num">Gönderilecek</th></tr>
+        <tr><th scope="col" className="srs-num">Pazaryerinde</th><th scope="col" className="srs-num">Gönderilecek</th><th scope="col" className="srs-num">Pazaryerinde</th><th scope="col" className="srs-num">Gönderilecek</th></tr>
       </>
-      : <tr><th scope="col">Varyant</th><th scope="col" className="srs-num">Pazaryerinde Şu An</th><th scope="col" className="srs-num">Gönderilecek</th><th scope="col">Durum</th></tr>
-  const valueCells = (row: StockResendRow) => <>
-    {pairs.stock && <><KnownCell value={row.marketQuantity} at={row.marketQuantityAt} source={row.marketQuantitySource} format={stockText} /><td className="srs-num">{row.state === 'SEND' ? stockText(row.quantity) : '—'}</td></>}
-    {pairs.price && <><KnownCell value={row.marketSalePrice} at={row.marketPriceAt} source={row.marketPriceSource} format={priceText} /><td className="srs-num">{row.state === 'SEND' ? priceText(row.salePrice) : '—'}{listPrice(row)}</td></>}
-  </>
+      : <tr><th scope="col">Varyant</th><th scope="col" className="srs-num">Pazaryerinde</th><th scope="col" className="srs-num">Gönderilecek</th><th scope="col">Durum</th></tr>
+  const valueCells = (row: StockResendRow) => {
+    const list = listPrice(row)
+    return <>
+      {pairs.stock && <><KnownCell value={row.marketQuantity} at={row.marketQuantityAt} source={row.marketQuantitySource} format={stockText} basis={basis?.key ?? null} /><SendCell row={row} change={rowStockChange(row)} format={stockText} /></>}
+      {pairs.price && <><KnownCell value={row.marketSalePrice} at={row.marketPriceAt} source={row.marketPriceSource} format={priceText} basis={basis?.key ?? null} />
+        <SendCell row={row} change={rowPriceChange(row)} format={priceText} title={list ? `Liste fiyatı ${list}` : undefined} extra={list && <small className="srs-list">Liste {list}</small>} /></>}
+    </>
+  }
 
   return <RrModal crumb="Ürünler" title="Stok ve Fiyatı Yeniden Gönder" desc={data ? previewSummary(data) : 'Seçili modellerin varyantları okunuyor…'} size="xl" modalClass="srs-modal" locked={sending} onClose={onClose} foot={foot}>
     {preview.isLoading ? <RrLoading text="Gönderilecekler hesaplanıyor…" /> : preview.isError ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : data && !followed ? <>
@@ -247,10 +256,11 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
           </ul>
           <label className="srs-ack"><input type="checkbox" className="rr-cb" checked={rideAlongConfirmed} onChange={event => setRideAlongConfirmed(event.target.checked)} />Bu kartların da gönderilmesini onaylıyorum</label>
         </div></section>}
+        {!phone && basis && <p className="srs-basis" role="note">Pazaryerindeki değerler: {basis.text}</p>}
         <div className="srs-tblwrap"><table className={both && !phone ? 'srs-tbl srs-two' : 'srs-tbl'}>
           <thead>{head}</thead>
           <tbody>{rows.length === 0 ? <tr><td colSpan={columns} className="srs-empty">{emptyText}</td></tr> : rows.map(row => <tr key={row.variantId} className={rowClass(row)}>
-            <td><b className="rr-num">{row.sku}</b>{row.cardStatus === 'ARCHIVED' && <span className="srs-tag">Arşivli</span>}</td>
+            <td className="srs-sku"><b className="rr-num">{row.sku}</b>{row.cardStatus === 'ARCHIVED' && <span className="srs-tag">Arşivli</span>}</td>
             {!phone && valueCells(row)}
             {stateCell(row)}
           </tr>)}</tbody>

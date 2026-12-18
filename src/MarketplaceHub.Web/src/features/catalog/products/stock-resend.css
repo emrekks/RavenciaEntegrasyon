@@ -21,24 +21,28 @@
 .rr-layer .srs-ride-card .srs-tag { margin-left: 0; }
 .rr-layer .srs-tag-warn { color: var(--rr-warn); border-color: color-mix(in srgb, var(--rr-warn) 45%, var(--rr-line-strong)); }
 .rr-layer .srs-ack { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; color: var(--rr-ink); font-weight: 600; cursor: pointer; }
-.rr-layer .srs-tblwrap { max-height: 46vh; overflow: auto; border: 1px solid var(--rr-line-strong); border-radius: 12px; }
+.rr-layer .srs-basis { margin: 0; color: var(--rr-muted); font-size: 12.5px; }
+.rr-layer .srs-tblwrap { flex: 1 1 280px; min-height: 200px; overflow: auto; border: 1px solid var(--rr-line-strong); border-radius: 12px; }
 .rr-layer .srs-tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
 /* The head stays in view as one block (the two-row head of Stok ve Fiyat included). */
 .rr-layer .srs-tbl thead { position: sticky; top: 0; z-index: 1; }
 .rr-layer .srs-tbl th { padding: 9px 12px; color: var(--rr-muted); text-align: left; white-space: nowrap; background: var(--rr-raised); border-bottom: 1px solid var(--rr-line-strong); font-size: 12px;
   font-weight: 600; }
 .rr-layer .srs-tbl th.srs-grp { color: var(--rr-ink); text-align: center; border-left: 1px solid var(--rr-line); }
-.rr-layer .srs-tbl td { padding: 9px 12px; color: var(--rr-ink); vertical-align: top; border-bottom: 1px solid var(--rr-line); }
+.rr-layer .srs-tbl td { height: 36px; padding: 4px 12px; color: var(--rr-ink); vertical-align: middle; white-space: nowrap; border-bottom: 1px solid var(--rr-line); }
+/* tblwrap keeps its own height on a phone too */
 .rr-layer .srs-tbl tr:last-child td { border-bottom: 0; }
-.rr-layer .srs-tbl td:not(:last-child) { white-space: nowrap; }
-.rr-layer .srs-tbl td small { display: block; margin-top: 2px; color: var(--rr-muted); font-size: 11.5px; }
+.rr-layer .srs-tbl td small { margin-left: 6px; color: var(--rr-muted); font-size: 11.5px; }
+.rr-layer .srs-tbl .srs-num svg { width: 12px; height: 12px; margin-right: 4px; color: var(--rr-muted); vertical-align: -1px; }
+.rr-layer .srs-tbl .srs-send-changed { color: var(--rr-violet); font-weight: 700; }
+.rr-layer .srs-tbl .srs-send-same { color: var(--rr-muted); }
 .rr-layer .srs-tbl .srs-num { text-align: right; font-variant-numeric: tabular-nums; }
 .rr-layer .srs-tbl .srs-unknown { color: var(--rr-muted); }
-/* Durum: one line per pair ("Değişecek: 3 → 1", "Aynı (1)", "Bilinmiyor → 1"); a change is toned as a warning. */
-.rr-layer .srs-tbl .srs-st { display: block; white-space: nowrap; }
-.rr-layer .srs-tbl .srs-st i { margin-right: 6px; color: var(--rr-muted); font-style: normal; font-weight: 600; }
-.rr-layer .srs-tbl .srs-st-changed { color: var(--rr-warn); font-weight: 600; }
-.rr-layer .srs-tbl .srs-st-unknown, .rr-layer .srs-tbl .srs-st-none { color: var(--rr-muted); }
+/* Durum: one short badge per row; a change is toned in the theme colour, same and unknown are muted. */
+.rr-layer .srs-tbl .srs-badge { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; color: var(--rr-muted); background: var(--rr-bg); border: 1px solid var(--rr-line-strong); border-radius: 7px; font-size: 12px; font-weight: 600; }
+.rr-layer .srs-tbl .srs-badge-changed { color: var(--rr-violet); background: var(--rr-primary-soft); border-color: var(--rr-violet-line); }
+.rr-layer .srs-tbl .srs-badge-unknown { border-style: dashed; }
+.rr-layer .srs-tbl .srs-why { display: inline-block; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 .rr-layer .srs-tbl tr.srs-off td { color: var(--rr-muted); }
 .rr-layer .srs-empty { margin: 0; padding: 16px; color: var(--rr-muted); text-align: center; }
 .rr-layer .srs-result ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -56,10 +60,9 @@
   .rr-layer .srs-bar .rr-seg { flex: 1 1 100%; }
   .rr-layer .srs-skip { flex: 1 1 100%; flex-wrap: wrap; }
   .rr-layer .srs-filters { flex-wrap: wrap; gap: 0 16px; }
-  .rr-layer .srs-tbl .srs-st { white-space: normal; }
   .rr-layer .srs-tbl th, .rr-layer .srs-tbl td { padding: 8px; }
   .rr-layer .srs-tbl th { white-space: normal; }
-  .rr-layer .srs-tbl td:first-child { white-space: nowrap; }
+  .rr-layer .srs-tbl td:last-child { white-space: normal; }
   .rr-layer .srs-result li { flex-wrap: wrap; }
   .rr-layer .srs-figs { flex-basis: 100%; }
   /* The summary of what changes (Stok ve Fiyat) is not pinned over the list on a phone: pinned, it ate a third of the scrolling body and left

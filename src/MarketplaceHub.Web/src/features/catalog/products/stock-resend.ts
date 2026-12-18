@@ -87,10 +87,51 @@ export function rowChanges(row: StockResendRow, pairs: { stock: boolean; price: 
   return kinds.some(kind => kind === 'changed' || kind === 'unknown')
 }
 
-/** The rows of one marketplace: all, only those that change, and/or only those whose panel stock (after safety stock) is 0. */
+/** One row's single Durum badge (owner, 18 Dec 2026): what changes on it, "Aynı", "Bilinmiyor" or why it does not go. */
+export type RowVerdictKind = 'changed' | 'unknown' | 'same' | 'off'
+export type RowVerdict = { kind: RowVerdictKind; label: string }
+export function rowVerdict(row: StockResendRow, pairs: { stock: boolean; price: boolean }): RowVerdict {
+  if (row.state !== 'SEND') return { kind: 'off', label: rowOffText(row) }
+  const kinds = [pairs.stock ? rowStockChange(row).kind : 'none', pairs.price ? rowPriceChange(row).kind : 'none']
+  if (kinds.every(kind => kind === 'none')) return { kind: 'off', label: 'Gönderilmez' }
+  const stock = kinds[0] === 'changed'
+  const price = kinds[1] === 'changed'
+  if (stock || price) return { kind: 'changed', label: stock && price ? 'Stok ve Fiyat Değişecek' : stock ? 'Stok Değişecek' : 'Fiyat Değişecek' }
+  if (kinds.includes('unknown')) return { kind: 'unknown', label: 'Bilinmiyor' }
+  return { kind: 'same', label: 'Aynı' }
+}
+
+const verdictOrder: Record<RowVerdictKind, number> = { changed: 0, unknown: 1, same: 2, off: 3 }
+
+/** The rows of one marketplace: all, only those that change, and/or only those whose panel stock (after safety stock) is 0.
+ *  Order: changing rows, unknown ones, same ones, the ones that do not go; by SKU inside each group. */
 export function stockResendRows(connection: StockResendConnection, filter: { changesOnly?: boolean; zeroOnly?: boolean } = {}): StockResendRow[] {
   const pairs = connectionPairs(connection)
-  return connection.variants.filter(row => (!filter.zeroOnly || row.available === 0) && (!filter.changesOnly || rowChanges(row, pairs)))
+  return connection.variants
+    .filter(row => (!filter.zeroOnly || row.available === 0) && (!filter.changesOnly || rowChanges(row, pairs)))
+    .map(row => ({ row, rank: verdictOrder[rowVerdict(row, pairs).kind] }))
+    .sort((a, b) => a.rank - b.rank || a.row.sku.localeCompare(b.row.sku, 'tr', { numeric: true }))
+    .map(item => item.row)
+}
+
+/** The reading time the table states once: the time most of its known values share ("Gece okuması, 18.12.2026 00:51"). A cell read at another time carries a clock. */
+export function readingBasis(rows: readonly StockResendRow[], pairs: { stock: boolean; price: boolean }): { key: string; text: string } | null {
+  const seen = new Map<string, { n: number; source: string | null | undefined }>()
+  const add = (value: number | null | undefined, at: string | null | undefined, source: string | null | undefined) => {
+    if (value == null || !at) return
+    const key = knownAtText(at)
+    const entry = seen.get(key) ?? { n: 0, source }
+    entry.n += 1
+    seen.set(key, entry)
+  }
+  for (const row of rows) {
+    if (pairs.stock) add(row.marketQuantity, row.marketQuantityAt, row.marketQuantitySource)
+    if (pairs.price) add(row.marketSalePrice, row.marketPriceAt, row.marketPriceSource)
+  }
+  let best: [string, { n: number; source: string | null | undefined }] | null = null
+  for (const entry of seen) if (!best || entry[1].n > best[1].n) best = entry
+  if (!best) return null
+  return { key: best[0], text: `${best[1].source ? sourceNames[best[1].source] ?? 'Okunan değer' : 'Okunan değer'}, ${best[0]}` }
 }
 
 /** The block above a PTT AVM table that names the cards the owner did not select but that go with the PTT AVM product. */

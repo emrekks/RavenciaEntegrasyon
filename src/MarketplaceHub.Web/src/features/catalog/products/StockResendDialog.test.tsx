@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   pairStateText, previewAnswersChoice, previewSummary, priceChangeParts, priceChangeSummary, priceText, priceWithStockText, rideAlongVariantsText, rowChanges, rowPriceChange, rowStockChange,
-  sendButtonText, sendChangeParts, sendSummary, stockChangeParts, stockChangeSummary, stockResendJobResult, stockResendKind, stockResendOutcomeLines, stockResendRows,
+  readingBasis, rowVerdict, sendButtonText, sendChangeParts, sendSummary, stockChangeParts, stockChangeSummary, stockResendJobResult, stockResendKind, stockResendOutcomeLines, stockResendRows,
   type StockResendConnection, type StockResendPreview, type StockResendRow
 } from './stock-resend'
 
@@ -126,11 +126,33 @@ describe('stock resend window text', () => {
 
   it('filters to the rows that change (unknown included) and to the zero-stock rows', () => {
     const trendyol = stockPreview.connections[0]
-    expect(stockResendRows(trendyol).map(item => item.sku)).toHaveLength(4)
+    expect(stockResendRows(trendyol).map(item => item.sku)).toEqual(['MZ040RCY-AS', 'MZ040RCY-BM', 'MZ040RCY-AM', 'MZ040RCY-BS'])
     expect(stockResendRows(trendyol, { changesOnly: true }).map(item => item.sku)).toEqual(['MZ040RCY-AS', 'MZ040RCY-BM'])
     expect(stockResendRows(trendyol, { zeroOnly: true }).map(item => item.sku)).toEqual(['MZ040RCY-BM'])
     expect(rowChanges(pricePreview.connections[0].variants[1], { stock: false, price: true })).toBe(false)
     expect(rowChanges(pricePreview.connections[0].variants[0], { stock: false, price: true })).toBe(true)
+  })
+
+  // Owner, 18 Dec 2026: changing rows first, then unknown, then same, then the ones that do not go; SKU order inside each group.
+  it('orders the rows changing, unknown, same, not sent and gives each one short badge', () => {
+    const sku = (name: string, values: Partial<StockResendRow>) => row(`v-${name}`, name, { available: 1, quantity: 1, ...values })
+    const connection = store('c', 'TRENDYOL', 'Trendyol', [
+      sku('Z-OFF', { state: 'NOT_SENT', reason: 'Kapalı' }), sku('B-SAME', known(1)), sku('A-SAME', known(1)), sku('C-UNKNOWN', {}), sku('D-CHANGE', known(5)), sku('A-CHANGE', known(7))
+    ])
+    const rows = stockResendRows(connection)
+    expect(rows.map(item => item.sku)).toEqual(['A-CHANGE', 'D-CHANGE', 'C-UNKNOWN', 'A-SAME', 'B-SAME', 'Z-OFF'])
+    const pairs = { stock: true, price: false }
+    expect(rows.map(item => rowVerdict(item, pairs).label)).toEqual(['Stok Değişecek', 'Stok Değişecek', 'Bilinmiyor', 'Aynı', 'Aynı', 'Gönderilmez'])
+    const both = { stock: true, price: true }
+    expect(rowVerdict(row('x', 'X', { quantity: 1, salePrice: 5, ...known(2, 4) }), both).label).toBe('Stok ve Fiyat Değişecek')
+    expect(rowVerdict(row('x', 'X', { quantity: 1, salePrice: 5, ...known(1, 4) }), both).label).toBe('Fiyat Değişecek')
+  })
+
+  it('states the reading time once, from the time most known values share', () => {
+    const at = (iso: string) => ({ marketQuantity: 1, marketQuantityAt: iso, marketQuantitySource: 'READ' })
+    const rows = [row('a', 'A', at(readAt)), row('b', 'B', at(readAt)), row('c', 'C', at('2026-12-05T10:00:00Z')), row('d', 'D', {})]
+    expect(readingBasis(rows, { stock: true, price: false })).toEqual({ key: '07.12.2026 00:23', text: 'Gece okuması, 07.12.2026 00:23' })
+    expect(readingBasis([row('d', 'D', {})], { stock: true, price: false })).toBeNull()
   })
 
   it('opens Gönder only for a preview that echoes the kind and holds every ticked marketplace', () => {
@@ -237,13 +259,17 @@ describe('StockResendDialog', () => {
     expect(text).toContain('Otomatik fiyat-stok yazması kapalı; atlandı.')
     expect(text).not.toContain(' · ')
     // The change view: Varyant, the marketplace's last known value with its date, what goes, and a plain Durum.
-    expect(heads()).toEqual(['Varyant', 'Pazaryerinde Şu An', 'Gönderilecek', 'Durum'])
+    expect(heads()).toEqual(['Varyant', 'Pazaryerinde', 'Gönderilecek', 'Durum'])
+    // Rows in order: changing, unknown, same, not sent. The date is written once above the table, never in a cell.
     expect(bodyRows()).toEqual([
-      ['MZ040RCY-AS', '3 adet07.12.2026 00:23', '1 adet', 'Değişecek: 3 → 1'],
-      ['MZ040RCY-AM', '3 adet07.12.2026 00:23', '3 adet', 'Aynı (3)'],
-      ['MZ040RCY-BM', 'Bilinmiyor', '0 adet', 'Bilinmiyor → 0'],
+      ['MZ040RCY-AS', '3 adet', '1 adet', 'Stok Değişecek'],
+      ['MZ040RCY-BM', 'Bilinmiyor', '0 adet', 'Bilinmiyor'],
+      ['MZ040RCY-AM', '3 adet', '3 adet', 'Aynı'],
       ['MZ040RCY-BS', 'Bilinmiyor', '—', 'Bağlı Değil']
     ])
+    expect(document.querySelector('.srs-basis')!.textContent).toBe('Pazaryerindeki değerler: Gece okuması, 07.12.2026 00:23')
+    expect(document.querySelector('.srs-tbl tbody')!.textContent).not.toContain('07.12.2026')
+    expect(document.querySelectorAll('.srs-tbl tbody .srs-badge')).toHaveLength(4)
     expect(document.querySelector('.srs-tbl tbody tr')!.classList.contains('srs-changed')).toBe(true)
     // PttAVM takes its price with the stock even on Stok, so the price part is there too (its own line and the ride-along card's).
     expect(summary()).toEqual(['1 satırda stok değişecek', '2 satırın stoğu bilinmiyor', '1 satırda fiyat değişecek', 'en büyük artış %4,2', '1 satırın fiyatı bilinmiyor'])
@@ -262,7 +288,7 @@ describe('StockResendDialog', () => {
     expect(ride.textContent).toContain('Farklı marka: Başka Marka')
     expect(ride.textContent).toContain(`MZ040RCY-DS: 6 adet, ${lira(450)}`)
     // PttAVM takes its price with the stock even on Stok: both pairs, a two-row head.
-    expect(heads()).toEqual(['Varyant', 'Stok', 'Fiyat', 'Durum', 'Pazaryerinde Şu An', 'Gönderilecek', 'Pazaryerinde Şu An', 'Gönderilecek'])
+    expect(heads()).toEqual(['Varyant', 'Stok', 'Fiyat', 'Durum', 'Pazaryerinde', 'Gönderilecek', 'Pazaryerinde', 'Gönderilecek'])
     await act(async () => { document.querySelector<HTMLInputElement>('.srs-ack input')!.click() })
     expect(send.disabled).toBe(false)
     await act(async () => { send.click() })
@@ -303,9 +329,10 @@ describe('StockResendDialog', () => {
     expect(document.querySelector('.srs-with-stock')!.textContent).toBe('PttAVM fiyatı stokla birlikte alır; bu mağazaya paneldeki güncel stok da gider.')
     expect(market('PttAVM').closest('label')!.textContent).toContain('stokla birlikte')
     expect(market('Trendyol').closest('label')!.textContent).not.toContain('stokla birlikte')
-    expect(heads()).toEqual(['Varyant', 'Pazaryerinde Şu An', 'Gönderilecek', 'Durum'])
-    expect(bodyRows()[0]).toEqual(['MZ040RCY-AS', `${lira(480)}07.12.2026 00:23`, `${lira(500)}Liste ${lira(600)}`, `Değişecek: ${lira(480)} → ${lira(500)}`])
-    expect(bodyRows()[2][3]).toBe(`Bilinmiyor → ${lira(500)}`)
+    expect(heads()).toEqual(['Varyant', 'Pazaryerinde', 'Gönderilecek', 'Durum'])
+    expect(bodyRows()[0]).toEqual(['MZ040RCY-AS', lira(480), `${lira(500)}Liste ${lira(600)}`, 'Fiyat Değişecek'])
+    expect(document.querySelector('.srs-tbl tbody tr td:nth-child(3)')!.getAttribute('title')).toBe(`Liste fiyatı ${lira(600)}`)
+    expect(bodyRows()[1][3]).toBe('Bilinmiyor')
     expect(document.querySelector('.srs-price')!.textContent).toBe('Yalnız fiyat gönderilir; bu mağazadaki stok değişmez.')
     expect(filter('Yalnız Değişecekler')).toBeTruthy()
     expect([...document.querySelectorAll('.srs-zero')].map(label => label.textContent)).toEqual(['Yalnız Değişecekler'])
@@ -329,9 +356,9 @@ describe('StockResendDialog', () => {
     await open()
     await act(async () => { radio('Stok ve Fiyat').click() })
     await settle()
-    expect(heads()).toEqual(['Varyant', 'Stok', 'Fiyat', 'Durum', 'Pazaryerinde Şu An', 'Gönderilecek', 'Pazaryerinde Şu An', 'Gönderilecek'])
-    expect(bodyRows()[0][5]).toBe(`StokDeğişecek: 3 → 1FiyatAynı (${lira(500)})`)
-    expect(bodyRows()[1][5]).toBe(`StokAynı (3)FiyatDeğişecek: ${lira(1200)} → ${lira(500)}`)
+    expect(heads()).toEqual(['Varyant', 'Stok', 'Fiyat', 'Durum', 'Pazaryerinde', 'Gönderilecek', 'Pazaryerinde', 'Gönderilecek'])
+    expect(bodyRows().map(cells => cells[5])).toEqual(['Fiyat Değişecek', 'Stok Değişecek'])
+    expect(document.querySelectorAll('.srs-tbl tbody tr td:last-child')[1].getAttribute('title')).toBe(`Stok: Değişecek: 3 → 1; Fiyat: Aynı (${lira(500)})`)
     expect(summary()).toEqual(['1 satırda stok değişecek', '1 satırda fiyat değişecek', 'en büyük düşüş %58'])
     expect(document.querySelector('.srs-prices .rr-callout.rr-warn')!.textContent).toBe('Büyük fiyat değişikliği var: göndermeden önce satırları kontrol edin.')
     expect(button('Stok ve Fiyatı Gönder').disabled).toBe(false)
