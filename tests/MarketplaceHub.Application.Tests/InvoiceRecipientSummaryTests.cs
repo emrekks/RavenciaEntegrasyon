@@ -17,7 +17,7 @@ public sealed class InvoiceRecipientSummaryTests
     [Fact]
     public void A_person_on_an_e_archive_is_named_apart_under_the_consumer_identity()
     {
-        var reading = TrendyolEFaturamCanonicalPayload.ReadRecipient(PersonCustomer, PersonAddress, "EARSIVFATURA")!;
+        var reading = TrendyolEFaturamRecipientReader.ReadRecipient(PersonCustomer, PersonAddress, "EARSIVFATURA")!;
 
         Assert.True(reading.IsPerson);
         Assert.False(reading.IsCorporate);
@@ -34,7 +34,7 @@ public sealed class InvoiceRecipientSummaryTests
     [Fact]
     public void A_company_carries_its_title_vkn_and_tax_office_and_waits_for_the_lookup_when_none_is_at_hand()
     {
-        var reading = TrendyolEFaturamCanonicalPayload.ReadRecipient("{}", CompanyAddress, "TEMELFATURA")!;
+        var reading = TrendyolEFaturamRecipientReader.ReadRecipient("{}", CompanyAddress, "TEMELFATURA")!;
         Assert.False(reading.IsPerson);
         Assert.Equal(("Örnek Tekstil A.Ş.", (string?)null, HepsiburadaCorporateBuyerTests.Vkn, "Kadıköy"), (reading.Recipient.Name, reading.Recipient.Surname, reading.Recipient.TaxId, reading.Recipient.TaxOffice));
 
@@ -66,21 +66,21 @@ public sealed class InvoiceRecipientSummaryTests
     public void A_sole_proprietor_under_a_tckn_is_a_person_and_a_single_name_stops_the_invoice()
     {
         const string twoNames = $$"""{"name":"Ahmet Esnaf","turkishIdentityNumber":"{{Placeholder}}","taxNumber":"{{HepsiburadaCorporateBuyerTests.SoleProprietorTaxNumber}}","taxOffice":"Kadıköy","address":"Örnek Mah. No:1","district":"Örnek","city":"İstanbul"}""";
-        var person = TrendyolEFaturamCanonicalPayload.ReadRecipient("{}", twoNames, "EARSIVFATURA")!;
+        var person = TrendyolEFaturamRecipientReader.ReadRecipient("{}", twoNames, "EARSIVFATURA")!;
         Assert.Equal((true, true, "Ahmet", "Esnaf", HepsiburadaCorporateBuyerTests.SoleProprietorTaxNumber, (string?)null),
             (person.IsCorporate, person.IsPerson, person.Recipient.Name, person.Recipient.Surname, person.Recipient.TaxId, person.StopCode));
         var summary = InvoiceRecipientSummaries.Build(null, "{}", twoNames, "HEPSIBURADA", null);
         Assert.Equal(("PERSON", "TCKN", "Kadıköy"), (summary.PartyKind, summary.IdentityKind, summary.TaxOffice));
 
         var oneName = twoNames.Replace("Ahmet Esnaf", "Esnaf", StringComparison.Ordinal);
-        Assert.Equal(TrendyolEFaturamCanonicalPayload.RecipientNameRequiredCode, TrendyolEFaturamCanonicalPayload.ReadRecipient("{}", oneName, "EARSIVFATURA")!.StopCode);
+        Assert.Equal(TrendyolEFaturamRecipientReader.NameRequiredCode, TrendyolEFaturamRecipientReader.ReadRecipient("{}", oneName, "EARSIVFATURA")!.StopCode);
     }
 
     [Fact]
     public void A_missing_city_is_the_requests_own_stop()
     {
         const string address = """{"firstName":"Zeynep","lastName":"Kaya","fullAddress":"Bağdat Cad. No:214","district":"Kadıköy"}""";
-        Assert.Equal(EfaturamRecipientNormalizer.CityRequiredCode, TrendyolEFaturamCanonicalPayload.ReadRecipient(PersonCustomer, address, "EARSIVFATURA")!.StopCode);
+        Assert.Equal(EfaturamRecipientNormalizer.CityRequiredCode, TrendyolEFaturamRecipientReader.ReadRecipient(PersonCustomer, address, "EARSIVFATURA")!.StopCode);
     }
 
     // The draft's figures are the request's: every line and total of TrendyolEFaturamInvoicePayload.Create, in lira.
@@ -89,9 +89,9 @@ public sealed class InvoiceRecipientSummaryTests
     {
         var lines = new[]
         {
-            TrendyolEFaturamCanonicalPayload.InvoiceLine("Kazak", "C62", 1m, 749.90m, 749.90m, 124.98m, 20m, 0m),
-            TrendyolEFaturamCanonicalPayload.InvoiceLine("Atkı", "C62", 3m, 166.67m, 450.00m, 75.00m, 20m, 50.00m),
-            TrendyolEFaturamCanonicalPayload.InvoiceLine("Kitap", "C62", 2m, 55m, 110m, 10m, 10m, 0m)
+            TrendyolEFaturamInvoicePayload.Line("Kazak", "C62", 1m, 749.90m, 749.90m, 124.98m, 20m, 0m),
+            TrendyolEFaturamInvoicePayload.Line("Atkı", "C62", 3m, 166.67m, 450.00m, 75.00m, 20m, 50.00m),
+            TrendyolEFaturamInvoicePayload.Line("Kitap", "C62", 2m, 55m, 110m, 10m, 10m, 0m)
         };
         var recipient = new EfaturamRecipient(Placeholder, "TR", "İstanbul", "Kadıköy", "Bağdat Cad. No:214", null, null, null, "Zeynep", "Kaya", null);
         using var payload = JsonDocument.Parse(TrendyolEFaturamInvoicePayload.Create(new(1, 2, null),

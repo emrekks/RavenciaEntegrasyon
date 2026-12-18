@@ -29,7 +29,10 @@
           "UnitPrice": 100,
           "DiscountAmount": 0,
           "VatAmount": 20.00,
-          "Total": 120.00
+          "Total": 120.00,
+          "InvoiceUnitPrice": 100,
+          "LineExtensionAmount": 100.00,
+          "TaxableAmount": 100.00
         }
       ],
       "CanConfirm": true,
@@ -53,7 +56,55 @@
       "NoInvoiceDue": null,
       "NoInvoiceDueAcknowledged": false,
       "NoInvoiceDueMayBeTemporary": false,
-      "DeliverySentAtNote": "Paketin kargoya veriliş kaydı yok; gönderim tarihi olarak paketin son durum tarihi (19.11.2026) kullanılacak."
+      "DeliverySentAtNote": "Paketin kargoya veriliş kaydı yok; gönderim tarihi olarak paketin son durum tarihi (19.11.2026) kullanılacak.",
+      "Recipient": {
+        "BuyerType": {
+          "Kind": "Individual",
+          "Reason": "Bilgi yok, bireysel sayıldı"
+        },
+        "PartyKind": "PERSON",
+        "FirstName": "Test",
+        "Surname": "Müşteri",
+        "CompanyTitle": null,
+        "IdentityKind": "CONSUMER",
+        "IdentityNumber": "11111111111",
+        "TaxOffice": null,
+        "AddressLine": null,
+        "District": null,
+        "City": null,
+        "PostalCode": null,
+        "CountryCode": "TR",
+        "InvoiceType": "EARSIVFATURA",
+        "TaxpayerStatus": "NOT_REQUIRED",
+        "TaxpayerTitle": null,
+        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+      },
+      "Totals": {
+        "LineExtensionAmount": 100.00,
+        "AllowanceTotalAmount": 0,
+        "TaxExclusiveAmount": 100.00,
+        "Taxes": [
+          {
+            "VatRate": 20.0000,
+            "TaxableAmount": 100.00,
+            "VatAmount": 20.00
+          }
+        ],
+        "TaxTotal": 20.00,
+        "TaxInclusiveAmount": 120.00,
+        "PayableAmount": 120.00,
+        "AmountInWords": "YALNIZ: YÜZ YİRMİ TÜRK LİRASI"
+      },
+      "InternetSale": {
+        "PurchaseUrl": "https://www.trendyol.com",
+        "PaymentAgentName": "Trendyol",
+        "PaymentMeans": "MEDIATOR",
+        "PaymentDate": "2026-11-17T09:00:00+00:00"
+      },
+      "OrderDate": "2026-11-17",
+      "IssueDate": "2026-12-18",
+      "InvoiceTypeCode": "SATIS",
+      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon"
     }
   },
   {
@@ -102,7 +153,10 @@
           "UnitPrice": 100,
           "DiscountAmount": 0,
           "VatAmount": 20.00,
-          "Total": 120.00
+          "Total": 120.00,
+          "InvoiceUnitPrice": 100,
+          "LineExtensionAmount": 100.00,
+          "TaxableAmount": 100.00
         }
       ],
       "CanConfirm": true,
@@ -126,7 +180,50 @@
       "NoInvoiceDue": null,
       "NoInvoiceDueAcknowledged": false,
       "NoInvoiceDueMayBeTemporary": false,
-      "DeliverySentAtNote": null
+      "DeliverySentAtNote": null,
+      "Recipient": {
+        "BuyerType": {
+          "Kind": "Corporate",
+          "Reason": "Vergi numarası var"
+        },
+        "PartyKind": "COMPANY",
+        "FirstName": null,
+        "Surname": null,
+        "CompanyTitle": "ÖRNEK TİCARET LİMİTED ŞİRKETİ",
+        "IdentityKind": "VKN",
+        "IdentityNumber": "9876543217",
+        "TaxOffice": "ÖRNEKVD",
+        "AddressLine": "Örnek Mah. Deneme Sk. No:1",
+        "District": "Örnek",
+        "City": "İstanbul",
+        "PostalCode": "34000",
+        "CountryCode": "TR",
+        "InvoiceType": "TEMELFATURA",
+        "TaxpayerStatus": "REGISTERED",
+        "TaxpayerTitle": "ÖRNEK TİCARET",
+        "StopCode": null
+      },
+      "Totals": {
+        "LineExtensionAmount": 100.00,
+        "AllowanceTotalAmount": 0,
+        "TaxExclusiveAmount": 100.00,
+        "Taxes": [
+          {
+            "VatRate": 20.0000,
+            "TaxableAmount": 100.00,
+            "VatAmount": 20.00
+          }
+        ],
+        "TaxTotal": 20.00,
+        "TaxInclusiveAmount": 120.00,
+        "PayableAmount": 120.00,
+        "AmountInWords": "YALNIZ: YÜZ YİRMİ TÜRK LİRASI"
+      },
+      "InternetSale": null,
+      "OrderDate": "2026-11-17",
+      "IssueDate": "2026-12-18",
+      "InvoiceTypeCode": "SATIS",
+      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon"
     }
   },
   {
@@ -159,7 +256,10 @@
           "UnitPrice": 50,
           "DiscountAmount": 0,
           "VatAmount": 10.00,
-          "Total": 60.00
+          "Total": 60.00,
+          "InvoiceUnitPrice": 50,
+          "LineExtensionAmount": 50.00,
+          "TaxableAmount": 50.00
         }
       ],
       "CanConfirm": true,
@@ -190,7 +290,55 @@
       "NoInvoiceDue": null,
       "NoInvoiceDueAcknowledged": false,
       "NoInvoiceDueMayBeTemporary": false,
-      "DeliverySentAtNote": "Paketin kargoya veriliş kaydı yok; gönderim tarihi olarak paketin son durum tarihi (19.11.2026) kullanılacak."
+      "DeliverySentAtNote": "Paketin kargoya veriliş kaydı yok; gönderim tarihi olarak paketin son durum tarihi (19.11.2026) kullanılacak.",
+      "Recipient": {
+        "BuyerType": {
+          "Kind": "Individual",
+          "Reason": "Bilgi yok, bireysel sayıldı"
+        },
+        "PartyKind": "PERSON",
+        "FirstName": "Test",
+        "Surname": "Müşteri",
+        "CompanyTitle": null,
+        "IdentityKind": "CONSUMER",
+        "IdentityNumber": "11111111111",
+        "TaxOffice": null,
+        "AddressLine": null,
+        "District": null,
+        "City": null,
+        "PostalCode": null,
+        "CountryCode": "TR",
+        "InvoiceType": "EARSIVFATURA",
+        "TaxpayerStatus": "NOT_REQUIRED",
+        "TaxpayerTitle": null,
+        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+      },
+      "Totals": {
+        "LineExtensionAmount": 50.00,
+        "AllowanceTotalAmount": 0,
+        "TaxExclusiveAmount": 50.00,
+        "Taxes": [
+          {
+            "VatRate": 20.0000,
+            "TaxableAmount": 50.00,
+            "VatAmount": 10.00
+          }
+        ],
+        "TaxTotal": 10.00,
+        "TaxInclusiveAmount": 60.00,
+        "PayableAmount": 60.00,
+        "AmountInWords": "YALNIZ: ALTMIŞ TÜRK LİRASI"
+      },
+      "InternetSale": {
+        "PurchaseUrl": "https://www.trendyol.com",
+        "PaymentAgentName": "Trendyol",
+        "PaymentMeans": "MEDIATOR",
+        "PaymentDate": "2026-11-17T09:00:00+00:00"
+      },
+      "OrderDate": "2026-11-17",
+      "IssueDate": "2026-12-18",
+      "InvoiceTypeCode": "SATIS",
+      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon"
     }
   },
   {
@@ -223,7 +371,10 @@
           "UnitPrice": 100,
           "DiscountAmount": 0,
           "VatAmount": 20.00,
-          "Total": 120.00
+          "Total": 120.00,
+          "InvoiceUnitPrice": 100,
+          "LineExtensionAmount": 100.00,
+          "TaxableAmount": 100.00
         }
       ],
       "CanConfirm": true,
@@ -247,7 +398,55 @@
       "NoInvoiceDue": "CANCELLED",
       "NoInvoiceDueAcknowledged": true,
       "NoInvoiceDueMayBeTemporary": true,
-      "DeliverySentAtNote": "Paketin kargoya veriliş kaydı yok; gönderim tarihi olarak paketin son durum tarihi (19.11.2026) kullanılacak."
+      "DeliverySentAtNote": "Paketin kargoya veriliş kaydı yok; gönderim tarihi olarak paketin son durum tarihi (19.11.2026) kullanılacak.",
+      "Recipient": {
+        "BuyerType": {
+          "Kind": "Individual",
+          "Reason": "Bilgi yok, bireysel sayıldı"
+        },
+        "PartyKind": "PERSON",
+        "FirstName": "Test",
+        "Surname": "Müşteri",
+        "CompanyTitle": null,
+        "IdentityKind": "CONSUMER",
+        "IdentityNumber": "11111111111",
+        "TaxOffice": null,
+        "AddressLine": null,
+        "District": null,
+        "City": null,
+        "PostalCode": null,
+        "CountryCode": "TR",
+        "InvoiceType": "EARSIVFATURA",
+        "TaxpayerStatus": "NOT_REQUIRED",
+        "TaxpayerTitle": null,
+        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+      },
+      "Totals": {
+        "LineExtensionAmount": 100.00,
+        "AllowanceTotalAmount": 0,
+        "TaxExclusiveAmount": 100.00,
+        "Taxes": [
+          {
+            "VatRate": 20.0000,
+            "TaxableAmount": 100.00,
+            "VatAmount": 20.00
+          }
+        ],
+        "TaxTotal": 20.00,
+        "TaxInclusiveAmount": 120.00,
+        "PayableAmount": 120.00,
+        "AmountInWords": "YALNIZ: YÜZ YİRMİ TÜRK LİRASI"
+      },
+      "InternetSale": {
+        "PurchaseUrl": "https://www.trendyol.com",
+        "PaymentAgentName": "Trendyol",
+        "PaymentMeans": "MEDIATOR",
+        "PaymentDate": "2026-11-17T09:00:00+00:00"
+      },
+      "OrderDate": "2026-11-17",
+      "IssueDate": "2026-12-18",
+      "InvoiceTypeCode": "SATIS",
+      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon"
     }
   },
   {
@@ -280,7 +479,10 @@
           "UnitPrice": 50,
           "DiscountAmount": 0,
           "VatAmount": 10.00,
-          "Total": 60.00
+          "Total": 60.00,
+          "InvoiceUnitPrice": 50,
+          "LineExtensionAmount": 50.00,
+          "TaxableAmount": 50.00
         },
         {
           "Description": "İkinci paket ürünü",
@@ -291,7 +493,10 @@
           "UnitPrice": 50,
           "DiscountAmount": 0,
           "VatAmount": 10.00,
-          "Total": 60.00
+          "Total": 60.00,
+          "InvoiceUnitPrice": 50,
+          "LineExtensionAmount": 50.00,
+          "TaxableAmount": 50.00
         }
       ],
       "CanConfirm": true,
@@ -316,7 +521,55 @@
       "NoInvoiceDue": null,
       "NoInvoiceDueAcknowledged": false,
       "NoInvoiceDueMayBeTemporary": false,
-      "DeliverySentAtNote": "Paketin kargoya veriliş kaydı yok; gönderim tarihi olarak paketin son durum tarihi (19.11.2026) kullanılacak."
+      "DeliverySentAtNote": "Paketin kargoya veriliş kaydı yok; gönderim tarihi olarak paketin son durum tarihi (19.11.2026) kullanılacak.",
+      "Recipient": {
+        "BuyerType": {
+          "Kind": "Individual",
+          "Reason": "Bilgi yok, bireysel sayıldı"
+        },
+        "PartyKind": "PERSON",
+        "FirstName": "Test",
+        "Surname": "Müşteri",
+        "CompanyTitle": null,
+        "IdentityKind": "CONSUMER",
+        "IdentityNumber": "11111111111",
+        "TaxOffice": null,
+        "AddressLine": null,
+        "District": null,
+        "City": null,
+        "PostalCode": null,
+        "CountryCode": "TR",
+        "InvoiceType": "EARSIVFATURA",
+        "TaxpayerStatus": "NOT_REQUIRED",
+        "TaxpayerTitle": null,
+        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+      },
+      "Totals": {
+        "LineExtensionAmount": 100.00,
+        "AllowanceTotalAmount": 0,
+        "TaxExclusiveAmount": 100.00,
+        "Taxes": [
+          {
+            "VatRate": 20.0000,
+            "TaxableAmount": 100.00,
+            "VatAmount": 20.00
+          }
+        ],
+        "TaxTotal": 20.00,
+        "TaxInclusiveAmount": 120.00,
+        "PayableAmount": 120.00,
+        "AmountInWords": "YALNIZ: YÜZ YİRMİ TÜRK LİRASI"
+      },
+      "InternetSale": {
+        "PurchaseUrl": "https://www.trendyol.com",
+        "PaymentAgentName": "Trendyol",
+        "PaymentMeans": "MEDIATOR",
+        "PaymentDate": "2026-11-17T09:00:00+00:00"
+      },
+      "OrderDate": "2026-11-17",
+      "IssueDate": "2026-12-18",
+      "InvoiceTypeCode": "SATIS",
+      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon"
     }
   },
   {
@@ -349,7 +602,10 @@
           "UnitPrice": 100,
           "DiscountAmount": 0,
           "VatAmount": 20.00,
-          "Total": 120.00
+          "Total": 120.00,
+          "InvoiceUnitPrice": 100,
+          "LineExtensionAmount": 100.00,
+          "TaxableAmount": 100.00
         }
       ],
       "CanConfirm": true,
@@ -373,7 +629,50 @@
       "NoInvoiceDue": null,
       "NoInvoiceDueAcknowledged": false,
       "NoInvoiceDueMayBeTemporary": false,
-      "DeliverySentAtNote": null
+      "DeliverySentAtNote": null,
+      "Recipient": {
+        "BuyerType": {
+          "Kind": "Individual",
+          "Reason": "Bilgi yok, bireysel sayıldı"
+        },
+        "PartyKind": "PERSON",
+        "FirstName": "Test",
+        "Surname": "Müşteri",
+        "CompanyTitle": null,
+        "IdentityKind": "CONSUMER",
+        "IdentityNumber": "11111111111",
+        "TaxOffice": null,
+        "AddressLine": null,
+        "District": null,
+        "City": null,
+        "PostalCode": null,
+        "CountryCode": "TR",
+        "InvoiceType": "EARSIVFATURA",
+        "TaxpayerStatus": "NOT_REQUIRED",
+        "TaxpayerTitle": null,
+        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+      },
+      "Totals": {
+        "LineExtensionAmount": 100.00,
+        "AllowanceTotalAmount": 0,
+        "TaxExclusiveAmount": 100.00,
+        "Taxes": [
+          {
+            "VatRate": 20.0000,
+            "TaxableAmount": 100.00,
+            "VatAmount": 20.00
+          }
+        ],
+        "TaxTotal": 20.00,
+        "TaxInclusiveAmount": 120.00,
+        "PayableAmount": 120.00,
+        "AmountInWords": "YALNIZ: YÜZ YİRMİ TÜRK LİRASI"
+      },
+      "InternetSale": null,
+      "OrderDate": "2026-11-17",
+      "IssueDate": "2026-12-18",
+      "InvoiceTypeCode": "SATIS",
+      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon"
     }
   },
   {
@@ -406,7 +705,10 @@
           "UnitPrice": 100,
           "DiscountAmount": 0,
           "VatAmount": 20.00,
-          "Total": 120.00
+          "Total": 120.00,
+          "InvoiceUnitPrice": 100,
+          "LineExtensionAmount": 100.00,
+          "TaxableAmount": 100.00
         }
       ],
       "CanConfirm": false,
@@ -430,7 +732,50 @@
       "NoInvoiceDue": null,
       "NoInvoiceDueAcknowledged": false,
       "NoInvoiceDueMayBeTemporary": false,
-      "DeliverySentAtNote": null
+      "DeliverySentAtNote": null,
+      "Recipient": {
+        "BuyerType": {
+          "Kind": "Individual",
+          "Reason": "Bilgi yok, bireysel sayıldı"
+        },
+        "PartyKind": "PERSON",
+        "FirstName": "Test",
+        "Surname": "Müşteri",
+        "CompanyTitle": null,
+        "IdentityKind": "CONSUMER",
+        "IdentityNumber": "11111111111",
+        "TaxOffice": null,
+        "AddressLine": null,
+        "District": null,
+        "City": null,
+        "PostalCode": null,
+        "CountryCode": "TR",
+        "InvoiceType": "EARSIVFATURA",
+        "TaxpayerStatus": "NOT_REQUIRED",
+        "TaxpayerTitle": null,
+        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+      },
+      "Totals": {
+        "LineExtensionAmount": 100.00,
+        "AllowanceTotalAmount": 0,
+        "TaxExclusiveAmount": 100.00,
+        "Taxes": [
+          {
+            "VatRate": 20.0000,
+            "TaxableAmount": 100.00,
+            "VatAmount": 20.00
+          }
+        ],
+        "TaxTotal": 20.00,
+        "TaxInclusiveAmount": 120.00,
+        "PayableAmount": 120.00,
+        "AmountInWords": "YALNIZ: YÜZ YİRMİ TÜRK LİRASI"
+      },
+      "InternetSale": null,
+      "OrderDate": "2026-11-17",
+      "IssueDate": "2026-12-18",
+      "InvoiceTypeCode": "SATIS",
+      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon"
     }
   },
   {
@@ -463,7 +808,10 @@
           "UnitPrice": 100,
           "DiscountAmount": 0,
           "VatAmount": 20.00,
-          "Total": 120.00
+          "Total": 120.00,
+          "InvoiceUnitPrice": 100,
+          "LineExtensionAmount": 100.00,
+          "TaxableAmount": 100.00
         }
       ],
       "CanConfirm": false,
@@ -487,7 +835,55 @@
       "NoInvoiceDue": null,
       "NoInvoiceDueAcknowledged": false,
       "NoInvoiceDueMayBeTemporary": false,
-      "DeliverySentAtNote": "Paketin kargoya veriliş kaydı yok; gönderim tarihi olarak paketin son durum tarihi (19.11.2026) kullanılacak."
+      "DeliverySentAtNote": "Paketin kargoya veriliş kaydı yok; gönderim tarihi olarak paketin son durum tarihi (19.11.2026) kullanılacak.",
+      "Recipient": {
+        "BuyerType": {
+          "Kind": "Individual",
+          "Reason": "Bilgi yok, bireysel sayıldı"
+        },
+        "PartyKind": "PERSON",
+        "FirstName": "Test",
+        "Surname": "Müşteri",
+        "CompanyTitle": null,
+        "IdentityKind": "CONSUMER",
+        "IdentityNumber": "11111111111",
+        "TaxOffice": null,
+        "AddressLine": null,
+        "District": null,
+        "City": null,
+        "PostalCode": null,
+        "CountryCode": "TR",
+        "InvoiceType": "EARSIVFATURA",
+        "TaxpayerStatus": "NOT_REQUIRED",
+        "TaxpayerTitle": null,
+        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+      },
+      "Totals": {
+        "LineExtensionAmount": 100.00,
+        "AllowanceTotalAmount": 0,
+        "TaxExclusiveAmount": 100.00,
+        "Taxes": [
+          {
+            "VatRate": 20.0000,
+            "TaxableAmount": 100.00,
+            "VatAmount": 20.00
+          }
+        ],
+        "TaxTotal": 20.00,
+        "TaxInclusiveAmount": 120.00,
+        "PayableAmount": 120.00,
+        "AmountInWords": "YALNIZ: YÜZ YİRMİ TÜRK LİRASI"
+      },
+      "InternetSale": {
+        "PurchaseUrl": "https://www.trendyol.com",
+        "PaymentAgentName": "Trendyol",
+        "PaymentMeans": "MEDIATOR",
+        "PaymentDate": "2026-11-17T09:00:00+00:00"
+      },
+      "OrderDate": "2026-11-17",
+      "IssueDate": "2026-12-18",
+      "InvoiceTypeCode": "SATIS",
+      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon"
     }
   },
   {
@@ -520,7 +916,10 @@
           "UnitPrice": 100,
           "DiscountAmount": 0,
           "VatAmount": 20.00,
-          "Total": 120.00
+          "Total": 120.00,
+          "InvoiceUnitPrice": 100,
+          "LineExtensionAmount": 100.00,
+          "TaxableAmount": 100.00
         }
       ],
       "CanConfirm": false,
@@ -544,7 +943,55 @@
       "NoInvoiceDue": null,
       "NoInvoiceDueAcknowledged": false,
       "NoInvoiceDueMayBeTemporary": false,
-      "DeliverySentAtNote": "Paketin kargoya veriliş kaydı yok; gönderim tarihi olarak paketin son durum tarihi (19.11.2026) kullanılacak."
+      "DeliverySentAtNote": "Paketin kargoya veriliş kaydı yok; gönderim tarihi olarak paketin son durum tarihi (19.11.2026) kullanılacak.",
+      "Recipient": {
+        "BuyerType": {
+          "Kind": "Individual",
+          "Reason": "Bilgi yok, bireysel sayıldı"
+        },
+        "PartyKind": "PERSON",
+        "FirstName": "Test",
+        "Surname": "Müşteri",
+        "CompanyTitle": null,
+        "IdentityKind": "CONSUMER",
+        "IdentityNumber": "11111111111",
+        "TaxOffice": null,
+        "AddressLine": null,
+        "District": null,
+        "City": null,
+        "PostalCode": null,
+        "CountryCode": "TR",
+        "InvoiceType": "EARSIVFATURA",
+        "TaxpayerStatus": "NOT_REQUIRED",
+        "TaxpayerTitle": null,
+        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+      },
+      "Totals": {
+        "LineExtensionAmount": 100.00,
+        "AllowanceTotalAmount": 0,
+        "TaxExclusiveAmount": 100.00,
+        "Taxes": [
+          {
+            "VatRate": 20.0000,
+            "TaxableAmount": 100.00,
+            "VatAmount": 20.00
+          }
+        ],
+        "TaxTotal": 20.00,
+        "TaxInclusiveAmount": 120.00,
+        "PayableAmount": 120.00,
+        "AmountInWords": "YALNIZ: YÜZ YİRMİ TÜRK LİRASI"
+      },
+      "InternetSale": {
+        "PurchaseUrl": "https://www.trendyol.com",
+        "PaymentAgentName": "Trendyol",
+        "PaymentMeans": "MEDIATOR",
+        "PaymentDate": "2026-11-17T09:00:00+00:00"
+      },
+      "OrderDate": "2026-11-17",
+      "IssueDate": "2026-12-18",
+      "InvoiceTypeCode": "SATIS",
+      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon"
     }
   }
 ]

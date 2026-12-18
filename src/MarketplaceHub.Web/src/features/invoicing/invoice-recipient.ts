@@ -27,12 +27,10 @@ export type InvoiceRecipient = {
 
 export const isPersonRecipient = (recipient: Pick<InvoiceRecipient, 'partyKind'>) => recipient.partyKind === 'PERSON'
 
-/** The name as the invoice writes it: "Ad Soyad" for a person, the title for a company; null when there is none. */
+/** The name as the invoice writes it: "Ad Soyad" for a person (each word capitalised), a company's title as it is; null when none. */
 export function recipientDisplayName(recipient: InvoiceRecipient) {
-  const name = isPersonRecipient(recipient)
-    ? [recipient.firstName, recipient.surname].filter(Boolean).join(' ')
-    : recipient.companyTitle ?? ''
-  return personName(name.trim()) || null
+  if (!isPersonRecipient(recipient)) return recipient.companyTitle?.trim() || null
+  return personName([recipient.firstName, recipient.surname].filter(Boolean).join(' ').trim()) || null
 }
 
 /** Which number the invoice carries: a person's T.C. kimlik no, a company's VKN, or the consumer identity of an e-Archive. */

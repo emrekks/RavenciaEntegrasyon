@@ -75,7 +75,7 @@ export function invoiceFailureReason(code: string | null) {
     EFATURAM_RECIPIENT_TAX_ID_INVALID: 'Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor).',
     EFATURAM_RECIPIENT_KIND_UNKNOWN: 'Hepsiburada alıcının bireysel mi kurumsal mı olduğunu açıkça bildirmedi; alıcı türü belirsiz olduğu için fatura kesilmedi.',
     EFATURAM_RECIPIENT_PLACEHOLDER_FOR_CORPORATE: 'Siparişte geçerli bir şirket vergi numarası var ama fatura 11111111111 ile kesilecekti; yanlış alıcıya fatura kesilmedi.',
-    // The recipient checks of the E-Faturam request (TrendyolEFaturamCanonicalPayload.ReadRecipient, "Fatura Alıcısı").
+    // The recipient checks of the E-Faturam request (TrendyolEFaturamRecipientReader.ReadRecipient, "Fatura Alıcısı").
     EFATURAM_RECIPIENT_NAME_REQUIRED: 'Alıcının adı ve soyadı ayrı okunamadı (tek kelime); fatura tek adla kesilmez.',
     EFATURAM_RECIPIENT_TAX_ID_REQUIRED: 'Alıcının 10 haneli vergi numarası veya 11 haneli T.C. kimlik numarası yok; fatura numarasız kesilmez.',
     EFATURAM_CORPORATE_TAX_ID_REQUIRED: 'Kurumsal alıcının geçerli vergi numarası veya T.C. kimlik numarası yok ya da kontrol hanesi tutmuyor; fatura kesilmez.',

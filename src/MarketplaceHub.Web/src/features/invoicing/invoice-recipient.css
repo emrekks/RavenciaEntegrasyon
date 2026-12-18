@@ -6,15 +6,16 @@
     --rr-muted: var(--rv-color-muted); --rr-line-strong: var(--rv-color-border-strong); --rr-primary: var(--rv-color-primary);
     --rr-primary-soft: var(--rv-color-primary-soft); --rr-warn: var(--rv-color-warning);
   }
-  .invoice-reference-buyer > .rr-buyer-tag { justify-self: start; margin-top: 2px; }
+  /* The tag sits under the name and wraps "Kurumsal" and its remark inside the column instead of widening it. */
+  .invoice-reference-buyer { grid-template-columns: minmax(0, 1fr); }
+  .invoice-reference-buyer > .rr-buyer-tag { margin-top: 2px; }
 
   /* "Fatura Alıcısı": the title with the tag beside it, the rule's reason on the right; an odd last fact spans the row. */
   .invoice-recipient-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
   .invoice-recipient-reason { min-width: 0; text-align: right; }
   .invoice-recipient-number { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
-  @media (min-width: 761px) {
-    .invoice-recipient-facts > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  }
+  .invoice-recipient > .invoice-detail-section-heading { flex-wrap: wrap; }
+  .invoice-recipient-facts > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
   @media (max-width: 760px) {
     .invoice-recipient-reason { flex-basis: 100%; text-align: left; }
   }
@@ -30,10 +31,12 @@
     border-radius: 12px; box-shadow: 0 1px 2px color-mix(in srgb, var(--rv-color-ink) 6%, transparent); }
   .inv-draft h4 { margin: 0 0 6px; color: var(--rv-color-muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
   .inv-draft p { margin: 0; }
-  .inv-draft-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 24px; }
+  /* As on a printed e-invoice: the issuer top left, "Sayın" and the buyer under it, the document box on the right beside both. */
+  .inv-draft-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "seller doc" "buyer doc"; gap: 16px 24px; }
   .inv-draft-party, .inv-draft-doc { display: grid; align-content: start; gap: 2px; min-width: 0; }
-  .inv-draft-party.is-buyer { grid-column: 1 / -1; padding-top: 14px; border-top: 1px dashed var(--rv-color-border-strong); }
-  .inv-draft-doc { padding: 12px 14px; background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 12px; }
+  .inv-draft-party { grid-area: seller; }
+  .inv-draft-party.is-buyer { grid-area: buyer; padding-top: 14px; border-top: 1px dashed var(--rv-color-border-strong); }
+  .inv-draft-doc { grid-area: doc; align-self: start; padding: 12px 14px; background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 12px; }
   .inv-draft-doc > h4 { color: var(--rv-color-ink); font-size: 15px; letter-spacing: .02em; }
   .inv-draft-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--rv-color-ink); font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
   .inv-draft-muted { color: var(--rv-color-muted); font-size: 12px; line-height: 1.45; }
@@ -87,6 +90,7 @@
   @media (max-width: 760px) {
     .inv-draft { gap: 14px; padding: 14px; }
     .inv-draft-head, .inv-draft-foot { grid-template-columns: minmax(0, 1fr); }
+    .inv-draft-head { grid-template-areas: "seller" "doc" "buyer"; }
     .inv-draft-meta, .inv-draft-doc .inv-draft-meta { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .inv-draft-lines-wrap { overflow: visible; border: 0; border-radius: 0; }
     .inv-draft-lines thead { display: none; }

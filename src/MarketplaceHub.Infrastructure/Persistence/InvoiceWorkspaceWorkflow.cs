@@ -257,11 +257,11 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
     }
 
     // The draft's lines and totals block as the E-Faturam request writes them (TrendyolEFaturamInvoicePayload.Figures over
-    // the lines the request is built from, TrendyolEFaturamCanonicalPayload.InvoiceLine), with the note "YALNIZ: ..." of
+    // the lines the request is built from, TrendyolEFaturamInvoicePayload.Line), with the note "YALNIZ: ..." of
     // the amount the draft stores (InvoiceDraftService: InvoiceAmounts.TurkishInvoiceNote of the calculated total).
     private static (InvoiceWorkspacePreviewLine[] Lines, InvoiceWorkspacePreviewTotals Totals) PreviewDraftFigures(InvoiceWorkspacePreviewLine[] lines, decimal payableTotal)
     {
-        var figures = TrendyolEFaturamInvoicePayload.Figures(lines.Select(line => TrendyolEFaturamCanonicalPayload.InvoiceLine(
+        var figures = TrendyolEFaturamInvoicePayload.Figures(lines.Select(line => TrendyolEFaturamInvoicePayload.Line(
             line.Description, line.Unit, line.Quantity, line.UnitPrice, line.Total, line.VatAmount, line.VatRate, line.DiscountAmount)).ToArray());
         var draftLines = lines.Zip(figures.Lines, (line, figure) => line with
         {

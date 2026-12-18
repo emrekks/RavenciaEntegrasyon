@@ -7,7 +7,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // "Fatura Alıcısı" (owner, 18 Dec 2026: "müşteriye keseceği TC veya kurumsal no, adı soyadı gibi bilgileri de göstersin"): who
 // the invoice is issued to, for the Faturalar row's details and the preview's buyer block. Nothing is worked out a second time:
 // the buyer kind is the order list's label (OrderBuyerTypes.Label), the name, number, tax office and address are what the
-// E-Faturam request carries (TrendyolEFaturamCanonicalPayload.ReadRecipient), the identity check is the preview's
+// E-Faturam request carries (TrendyolEFaturamRecipientReader.ReadRecipient), the identity check is the preview's
 // (PreviewIdentity) and the document type is the recipient decision (EInvoiceRecipientResolver). It reads no database and asks
 // no provider; the list passes the answer an earlier taxpayer lookup left, else the type stays open ("Sorgulanmadı").
 internal static class InvoiceRecipientSummaries
@@ -40,7 +40,7 @@ internal static class InvoiceRecipientSummaries
         var invoiceType = decision?.InvoiceType;
         // A company's number does not depend on the type; an individual's (the consumer identity on an e-Archive) follows the
         // marketplace's own type until a decision names one.
-        var reading = TrendyolEFaturamCanonicalPayload.ReadRecipient(customer, address, invoiceType ?? InvoiceAmounts.InvoiceDocumentType(platformCode, customer, address));
+        var reading = TrendyolEFaturamRecipientReader.ReadRecipient(customer, address, invoiceType ?? InvoiceAmounts.InvoiceDocumentType(platformCode, customer, address));
         var (_, corporate, taxIdentityInvalid) = PreviewIdentity(customer, address);
         string? stop;
         if (TrendyolEFaturamCanonicalPayload.IsRecipientKindAmbiguous(customer, address)) stop = InvoiceIssuePolicy.RecipientKindUnknownCode;

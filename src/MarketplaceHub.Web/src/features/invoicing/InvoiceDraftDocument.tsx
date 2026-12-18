@@ -67,7 +67,7 @@ function DraftParties({ item }: { item: DraftItem }) {
       <dl className="inv-draft-meta">
         <Fact label={recipientIdentityLabel(recipient.identityKind)}>{recipient.identityNumber || 'Yok'}{note && <small>{note}</small>}</Fact>
         {recipient.taxOffice && <Fact label="Vergi Dairesi">{recipient.taxOffice}</Fact>}
-        <Fact label="e-Fatura">{recipientTaxpayerText(recipient.taxpayerStatus)}{item.targetAlias && <small>Etiket: {item.targetAlias}</small>}{recipient.taxpayerTitle && <small>GİB Unvanı: {recipient.taxpayerTitle}</small>}</Fact>
+        <Fact label="e-Fatura" wide>{recipientTaxpayerText(recipient.taxpayerStatus)}{item.targetAlias && <small>Etiket: {item.targetAlias}</small>}{recipient.taxpayerTitle && <small>GİB Unvanı: {recipient.taxpayerTitle}</small>}</Fact>
       </dl>
     </section>}
   </div>

@@ -8,9 +8,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The rows of one page of the Faturalar workspace: what the page's candidates (InvoiceWorkspaceReader picks and orders them)
 // need beyond their own projection is read once for the whole page, then each candidate becomes its row. It writes nothing.
-// cachedTaxpayer: the answer an earlier taxpayer lookup left for a number (the preview's cache), for the rows' "Fatura Alıcısı";
-// without it a buyer who needs a lookup shows the type as open.
-internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider timeProvider, Func<string, EInvoiceTaxpayerLookup?>? cachedTaxpayer = null)
+// invoiceProvider: only for the answers earlier taxpayer lookups left (IInvoiceProviderPort.CachedTaxpayer, the rows' "Fatura
+// Alıcısı"); the provider is never asked. Without it a buyer who needs a lookup shows the type as open.
+internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider timeProvider, IInvoiceProviderPort? invoiceProvider = null)
 {
     private sealed record OrderSnapshot(Guid Id, Guid ConnectionId, string ExternalOrderId, string OrderNumber, DateTimeOffset OrderedAt, string Currency, decimal NetAmount,
         string CustomerSnapshotJson, string InvoiceAddressSnapshotJson, string ShipmentAddressSnapshotJson, string? BuyerType);
@@ -48,7 +48,19 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
     {
         if (candidates.Count == 0) return [];
         var sources = await LoadSourcesAsync(tenantId, candidates, cancellationToken);
+        var cachedTaxpayer = await CachedTaxpayerAsync(tenantId, cancellationToken);
         return candidates.Select(candidate => Row(candidate, sources, cachedTaxpayer)).ToList();
+    }
+
+    // The answers the preview's taxpayer lookups left for the tenant's working connections (the cache is kept per E-Faturam
+    // connection, so any other connection simply has none); null without a provider.
+    private async Task<Func<string, EInvoiceTaxpayerLookup?>?> CachedTaxpayerAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        if (invoiceProvider is not { } provider) return null;
+        var connections = await db.PlatformConnections.AsNoTracking()
+            .Where(connection => connection.TenantId == tenantId && (connection.Status == ConnectionStatus.Active || connection.Status == ConnectionStatus.Verified))
+            .Select(connection => connection.Id).ToListAsync(cancellationToken);
+        return taxId => connections.Select(id => provider.CachedTaxpayer(id, taxId)).FirstOrDefault(lookup => lookup is not null);
     }
 
     // The page's reads, in the order they have always run: the orders' lines and snapshots, the packages, the earlier

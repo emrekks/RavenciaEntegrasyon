@@ -13,7 +13,7 @@ public sealed record EfaturamInvoicePayloadSource(string LocalReferenceId, strin
     DateOnly OrderDate, DateTimeOffset IssuedAt, EfaturamRecipient Recipient, IReadOnlyList<EfaturamInvoiceLine> Lines,
     EfaturamPayment? Payment = null, EfaturamDelivery? Delivery = null, string? TargetAlias = null, Guid? InvoiceUuid = null);
 
-// The recipient TrendyolEFaturamCanonicalPayload.ReadRecipient reads: StopCode is the code the request would stop with for it.
+// The recipient TrendyolEFaturamRecipientReader.ReadRecipient reads: StopCode is the code the request would stop with for it.
 public sealed record EfaturamRecipientReading(EfaturamRecipient Recipient, bool IsCorporate, bool IsPerson, string? StopCode);
 // The figures of the request in lira (its kuruş / 100), line by line and in total, as Create writes them (Figures).
 public sealed record EfaturamLineFigures(decimal UnitPriceAmount, decimal TotalAmount, decimal DiscountAmount, decimal TaxableAmount, decimal TaxAmount, decimal TaxPercent, decimal PayableAmount);
@@ -30,6 +30,13 @@ public static class TrendyolEFaturamInvoicePayload
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
+
+    /// <summary>
+    /// An invoice line as the request carries it: its stored total (VAT included) and VAT, the VAT base being their
+    /// difference in kuruş. The preview's lines go through it too (InvoiceWorkspaceWorkflow), so the draft shows what is sent.
+    /// </summary>
+    public static EfaturamInvoiceLine Line(string description, string unitCode, decimal quantity, decimal unitPrice, decimal lineTotal, decimal vatAmount, decimal vatRate, decimal discountAmount) =>
+        new(description, unitCode, quantity, unitPrice, decimal.Round(lineTotal - vatAmount, 2, MidpointRounding.AwayFromZero), vatAmount, vatRate, discountAmount, lineTotal);
 
     /// <summary>
     /// The amounts <see cref="Create"/> writes for these lines, in lira (owner, 18 Dec 2026: the preview is the invoice draft,

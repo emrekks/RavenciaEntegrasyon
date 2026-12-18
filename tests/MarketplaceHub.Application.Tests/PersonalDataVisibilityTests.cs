@@ -234,4 +234,18 @@ public sealed class PersonalDataVisibilityTests
         foreach (var term in new[] { "ORD-1", "C-77", "küçük", "SKU-9", "8680001", "kazak" })
             Assert.True(MarketplaceHub.Infrastructure.Persistence.ReturnQueryService.MatchesReturnSearch(view, [lineId], term, personal: false));
     }
+
+    // "Fatura Alıcısı" (18 Dec 2026): READONLY sees the buyer kind, the places and the invoice type, never the name or number.
+    [Fact]
+    public void ReadOnly_gets_the_invoice_recipient_without_name_number_or_street()
+    {
+        var recipient = new InvoiceRecipientSummaryView(new(OrderBuyerTypeView.Corporate, "Vergi numarası var"), "PERSON", "Ahmet", "Esnaf", null, "TCKN", "10000000146", "Kadıköy",
+            "Örnek Mah. No:1", "Örnek", "İstanbul", "34000", "TR", "TEMELFATURA", "REGISTERED", "AHMET ESNAF", null);
+
+        var masked = PersonalDataVisibility.MaskRecipient(recipient)!;
+
+        Assert.Equal(("A***", "E***", "***", "***", "***", "A*** E***"), (masked.FirstName, masked.Surname, masked.IdentityNumber, masked.AddressLine, masked.PostalCode, masked.TaxpayerTitle));
+        Assert.Equal((recipient.BuyerType, "Kadıköy", "Örnek", "İstanbul", "TEMELFATURA", "REGISTERED"), (masked.BuyerType, masked.TaxOffice, masked.District, masked.City, masked.InvoiceType, masked.TaxpayerStatus));
+        Assert.Null(PersonalDataVisibility.MaskRecipient(null));
+    }
 }
