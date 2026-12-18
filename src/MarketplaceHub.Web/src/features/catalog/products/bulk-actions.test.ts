@@ -51,7 +51,7 @@ describe('the selection bar registry', () => {
   it('orders the groups and their items, danger last, Diğer at the end', () => {
     expect(bulkMenu().map(entry => [entry.group.label, entry.actions.map(action => action.label)])).toEqual([
       ['Düzenle', ['Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata']],
-      ['Pazaryeri', ['Yayınla', 'Güncelle', 'Zorla Yeniden Gönder', 'Karşılaştır']],
+      ['Pazaryeri', ['Yayınla', 'Güncelle', 'Stok ve Fiyatı Yeniden Gönder', 'Karşılaştır']],
       ['Etiket', ['Etiketler']],
       ['Durum', ['Satışa Aç', 'Pazaryerinde Satışa Aç', 'Satışa Kapat', 'Pazaryerinde Satışa Kapat']],
       ['Diğer', ['Seçili Ürünleri Sil']]

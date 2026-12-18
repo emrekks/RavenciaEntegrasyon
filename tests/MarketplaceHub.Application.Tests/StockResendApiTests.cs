@@ -9,7 +9,7 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// "Stoğu Pazaryerlerine Yeniden Gönder" writes to every marketplace, so it has the gate of the other owner-level writes:
+// "Stok ve Fiyatı Yeniden Gönder" writes to every marketplace, so it has the gate of the other owner-level writes:
 // the owner and administrators only, for the preview as for the send; the send needs an Idempotency-Key.
 [Collection("postgres-integration")]
 public sealed class StockResendApiTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>

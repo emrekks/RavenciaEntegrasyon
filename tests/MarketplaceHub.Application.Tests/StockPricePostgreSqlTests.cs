@@ -1319,8 +1319,11 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
             Assert.True(uploaded.Succeeded, uploaded.Error?.Message);
             Assert.Equal(2, uploaded.Value!.Tariffs.Count);
             (tariffId, tariff4Id) = (uploaded.Value.Tariffs[0].Id, uploaded.Value.Tariffs[1].Id);
-            Assert.Equal((new DateTimeOffset(2026, 10, 27, 21, 0, 0, TimeSpan.Zero), boundary), (uploaded.Value.Tariffs[0].PeriodStart, uploaded.Value.Tariffs[0].PeriodEnd));
-            Assert.Equal((boundary, new DateTimeOffset(2026, 11, 6, 21, 0, 0, TimeSpan.Zero)), (uploaded.Value.Tariffs[1].PeriodStart, uploaded.Value.Tariffs[1].PeriodEnd));
+            // The picked days with the file's clock: 28 Ekim 08:00 to 6 Kasım 07:59 Istanbul.
+            Assert.Equal((new DateTimeOffset(2026, 10, 28, 5, 0, 0, TimeSpan.Zero), boundary), (uploaded.Value.Tariffs[0].PeriodStart, uploaded.Value.Tariffs[0].PeriodEnd));
+            Assert.Equal((boundary, new DateTimeOffset(2026, 11, 6, 5, 0, 0, TimeSpan.Zero)), (uploaded.Value.Tariffs[1].PeriodStart, uploaded.Value.Tariffs[1].PeriodEnd));
+            // The file's own period beside the picked one.
+            Assert.Equal((new DateTimeOffset(2026, 10, 29, 5, 0, 0, TimeSpan.Zero), boundary), (uploaded.Value.Tariffs[0].FilePeriodStart, uploaded.Value.Tariffs[0].FilePeriodEnd));
             Assert.Equal(TrendyolTariffWorkbookTests.Period3, uploaded.Value.Tariffs[0].PeriodText);
 
         }
@@ -1336,19 +1339,19 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
             // The whole file to 29 Ekim – 4 Kasım.
             var whole = await service.UpdatePeriodAsync(tenant.Id, null, trendyol.Id, tariff4Id, new(new(2026, 10, 29), new(2026, 11, 4)), true, "test", CancellationToken.None);
             Assert.True(whole.Succeeded, whole.Error?.Message);
-            Assert.Equal(new DateTimeOffset(2026, 10, 28, 21, 0, 0, TimeSpan.Zero), whole.Value![0].PeriodStart);
+            Assert.Equal(new DateTimeOffset(2026, 10, 29, 5, 0, 0, TimeSpan.Zero), whole.Value![0].PeriodStart);
             Assert.Equal(boundary, whole.Value[0].PeriodEnd);
-            Assert.Equal(new DateTimeOffset(2026, 11, 4, 21, 0, 0, TimeSpan.Zero), whole.Value[1].PeriodEnd);
+            Assert.Equal(new DateTimeOffset(2026, 11, 4, 5, 0, 0, TimeSpan.Zero), whole.Value[1].PeriodEnd);
 
-            // One period alone: up to 31 Ekim is fine, up to 1 Kasım runs over the 4-day period.
+            // One period alone, with its file's clock: up to 31 Ekim 07:59 is fine, up to 2 Kasım runs over the 4-day period.
             Assert.True((await service.UpdatePeriodAsync(tenant.Id, null, trendyol.Id, tariffId, new(new(2026, 10, 27), new(2026, 10, 31)), false, "test", CancellationToken.None)).Succeeded);
-            Assert.Equal("COMMISSION_TARIFF_PERIOD_INVALID", (await service.UpdatePeriodAsync(tenant.Id, null, trendyol.Id, tariffId, new(new(2026, 10, 27), new(2026, 11, 1)), false, "test", CancellationToken.None)).Error?.Code);
+            Assert.Equal("COMMISSION_TARIFF_PERIOD_INVALID", (await service.UpdatePeriodAsync(tenant.Id, null, trendyol.Id, tariffId, new(new(2026, 10, 27), new(2026, 11, 2)), false, "test", CancellationToken.None)).Error?.Code);
             Assert.Equal("COMMISSION_TARIFF_PERIOD_INVALID", (await service.UpdatePeriodAsync(tenant.Id, null, trendyol.Id, tariffId, new(new(2026, 10, 31), new(2026, 10, 27)), false, "test", CancellationToken.None)).Error?.Code);
             Assert.Equal("RESOURCE_NOT_FOUND", (await service.UpdatePeriodAsync(tenant.Id, null, trendyol.Id, Guid.NewGuid(), new(new(2026, 10, 27), new(2026, 10, 31)), false, "test", CancellationToken.None)).Error?.Code);
-            Assert.Equal(new DateTimeOffset(2026, 11, 1, 0, 0, 0, istanbul).ToUniversalTime(), (await db.CommissionTariffs.AsNoTracking().SingleAsync(x => x.Id == tariffId)).PeriodEnd);
+            Assert.Equal(new DateTimeOffset(2026, 10, 31, 8, 0, 0, istanbul).ToUniversalTime(), (await db.CommissionTariffs.AsNoTracking().SingleAsync(x => x.Id == tariffId)).PeriodEnd);
             Assert.Equal(2, await db.AuditLogs.CountAsync(x => x.TenantId == tenant.Id && x.Action == "COMMISSION_TARIFF_PERIOD_CHANGED"));
 
-            // The Excel still writes the file's own 3-day choice although the period now covers 5 days.
+            // The Excel still writes the file's own 3-day choice although the period now covers 4 days.
             var rowId = await db.CommissionTariffRows.Where(x => x.TariffId == tariffId && x.Barcode == "ETK001").Select(x => x.Id).SingleAsync();
             Assert.True((await service.SaveSelectionAsync(tenant.Id, null, trendyol.Id, tariffId, new(null, null, [new(rowId, 4, null)]), CancellationToken.None)).Succeeded);
             var export = (await service.ExportAsync(tenant.Id, trendyol.Id, tariffId, new(null, null, null), CancellationToken.None)).Value!;

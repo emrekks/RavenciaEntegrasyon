@@ -457,7 +457,12 @@ Google Drive'ına `<set>.tar.age` olarak yükler. Sunucu şifreleyebilir ama ç�
 
 Nasıl çalışır:
 
-- **Zaman:** her gün 09:30 ve 21:30 UTC (12:30 / 00:30 TR), 08:59 / 20:59 yedeğinden yarım saat sonra; panelde
+- **Zaman:** her gece bir kez tam 00:00 TR (21:00 UTC), 20:30 UTC (23:30 TR) yedeğinden yarım saat sonra (sahip, 18 Aralık
+  2026; 08:59 seti yalnız sunucuda kalır, sunucu yerel seti yine günde iki kez alır). O akşamın seti 21:00'de henüz
+  doğrulanmamışsa (yedek sürüyor ya da gecikti) zamanlanmış kopya dakikada bir bakarak onu en çok bir saat bekler
+  (`OffsiteBackupRules.AwaitsTonightsSet`: set adı 20:30 UTC ya da sonrası); bir saatin sonunda eldeki en yeni seti gönderir
+  (düşen yedek kendi alarmını verir). Başarısız bir deneme 15 dk, 30 dk, 1 sa, 2 sa, sonra 4 saatte bir yeniden denenir
+  (ertesi gecenin zamanını geçmeden); panelde
   "Şimdi Gönder" bir dakika içinde başlatır. Aynı set ikinci kez yüklenmez. Kaçan bir zaman worker açılınca yapılır.
 - **Akış:** `OffsiteBackupCopier` (worker) seti yedek biriminden salt okunur okur (`backup_staging` →
   `/var/lib/marketplacehub/backups:ro`), dosyaları açıp sağlama toplamlarını doğrular, aynı açık dosyalardan tar →
@@ -506,10 +511,10 @@ cd <set> && sha256sum -c SHA256SUMS                              # yollar /backu
 
 Sonra RUNBOOK-GERI-ALMA.md bölüm 3. `deploy/secrets/` emaneti (Y4) aynı anahtarla şifrelenir: RUNBOOK-GERI-ALMA.md bölüm 5.
 
-**Eski sunucu yolu (yedek, ikincil):** `deploy/backup/offsite-copy.sh` ve `ravencia-offsite-copy.timer` (09:30 / 21:30
+**Eski sunucu yolu (yedek, ikincil):** `deploy/backup/offsite-copy.sh` ve `ravencia-offsite-copy.timer` (gecede bir, 21:00
 UTC) hâlâ çalışır (geçici nesneye yükler, uzaktan geri okunan SHA-256 tutarsa son adına taşır ve `<set>.tar.age.verified`
 kaydı yazar), ama yalnız `deploy/secrets/backup_age_recipient.txt` ve `backup_offsite_remote.txt` (ve `rclone.conf`)
-varsa kurulur; yoksa hiçbir şey yapmaz (13 Kasım 2026: canlıda kurulu değil). **Öncelik panelde:** ikisini birlikte
+varsa kurulur; yoksa hiçbir şey yapmaz (13 Kasım ve 18 Aralık 2026: canlıda kurulu değil). **Öncelik panelde:** ikisini birlikte
 kullanmayın; panel klasörde aynı adlı kopya varsa yeniden yüklemez, sunucu betiği ise yalnız kendi `.verified` kaydı
 olan kopyayı sayar ve panelin kopyasını yeniden
 yükler. Sunucu betiği kendi geçici nesnesi dışında silmez (saklamayı panel yapar). Panel çalıştıktan sonra bu dosyalar silinmeli
@@ -522,7 +527,7 @@ silebilir; sunucuyu ele geçiren bu kopyaları da silebilir. Silinemez hedef ger
 
 | Birim | Ne zaman | Ne yapar |
 | --- | --- | --- |
-| `ravencia-backup.timer` | 08:59 ve 20:59 UTC (11:59 ve 23:59 TR), `Persistent=true` | `daily-backup.sh`: api/caddy konteynerlerini 5 dk'ya kadar bekler, taze yedek + doğrulama |
+| `ravencia-backup.timer` | 08:59 ve 20:30 UTC (11:59 ve 23:30 TR; akşam seti 00:00 TR Drive kopyasına yetişir), `Persistent=true` | `daily-backup.sh`: api/caddy konteynerlerini 5 dk'ya kadar bekler, taze yedek + doğrulama |
 | `ravencia-restore-drill.timer` | ayın ilk Pazar'ı 19:00 UTC (22:00 TR) | `monthly-restore-drill.sh`: en yeni seti izole konteynerlere geri yükler, canlıdaki rol düzenini kurup migration (owner) ve API/Worker sağlığını (app) doğrular; geçince de alarm kanallarına tek satırlık rapor gönderir (denetim OPS-018) |
 | `ravencia-healthwatch.timer` | 5 dakikada bir, günün her saati | `healthwatch.sh`: `/health/ready`, `/health/queues`, Worker sağlığı, TLS sertifikasının kalan günü; sağlıksız API'yi yeniden başlatır |
 | `ravencia-maintenance.timer` | ayın ilk Pazar'ı 01:00 UTC (04:00 TR), kaçan pencere sonradan yapılmaz | `monthly-maintenance.sh` (root'a ait kopyadan, `/usr/local/lib/ravencia`): deploy kilidini bekler ve tutar, `apt-get full-upgrade`; yalnız `/var/run/reboot-required` varsa yeniden başlatır; bitince (yeniden başlatmadan önce) çekirdek ve Docker sürümüyle birlikte alarm kanallarına başarı raporu gönderir (denetim OPS-018) |
@@ -787,7 +792,8 @@ tur sayısı, alarm kanalı var mı, sorun satırları). Kanal tanımsızken ala
 kayıttır. Yönetici `ravencia-ro host` (`/prod-logs status` ailesi) çıktısında "== healthwatch (last run)" bölümünü her gün görür.
 Healthwatch ayrıca `ravencia-*` başarısız systemd birimlerini, host'ta `offsite-extra/wal/.verified` yaşını
 (`RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS`, varsayılan 13: ship günde iki kez) ve worker'ın Drive kopyasının yaşını ile taşıdığı WAL'ı
-(`RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS`, varsayılan 13; `offsite-backup-state` kaydındaki `lastSuccessAt` ve `lastWalShippedAt`) denetler.
+(`RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS`, varsayılan 26: Drive kopyası gecede bir, 24 saat + taşıdığı 20:45 WAL paketinin 15 dakikası ve
+geç akşam setini bekleme ya da yeniden deneme için bir saat; `offsite-backup-state` kaydındaki `lastSuccessAt` ve `lastWalShippedAt`) denetler.
 Aynı alarm akışıyla şunlar da denetlenir: kök disk doluluğu ≥ %85 (`RAVENCIA_DISK_ALERT_PERCENT`),
 PostgreSQL istemci bağlantıları ≥ `max_connections`'ın %80'i (`RAVENCIA_DB_CONNECTION_ALERT_PERCENT`;
 `pg_stat_activity`, postgres konteynerinde `psql`) ve `marketplacehub_backup_staging` içindeki en yeni

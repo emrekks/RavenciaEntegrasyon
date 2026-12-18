@@ -13,10 +13,10 @@ denetlenir; ama bir adım uygulandığında farklı davranırsa belge düzeltili
 ## Neyin kaybolduğunu bil
 
 - **Veri:** Drive'daki en yeni kopyanın zamanına kadar kayıp olur (eski sunucunun diski okunabiliyorsa onun yerel seti daha yenidir, adım 0). Sırayla:
-  1. Drive kopyası günde iki kez (09:30 ve 21:30 UTC) gönderilir; en kötü durumda yaklaşık 12 saatlik yazma kaybı olur.
+  1. Drive kopyası gecede bir kez, tam 00:00 İstanbul'da (21:00 UTC) gönderilir ve o akşamın 20:30 UTC (23:30 İstanbul) setini taşır; set o saatte henüz doğrulanmamışsa kopya onu en çok bir saat bekler (sahip, 18 Aralık 2026; yerel setler yine günde iki kez, 08:59 ve 20:30 UTC, alınır ama sabah seti Drive'a gitmez). En kötü durumda yaklaşık 24-25 saatlik yazma kaybı olur. Gecenin kopyası düşüp yeniden denenirken (15 dk, 30 dk, 1 sa, 2 sa, sonra 4 saatte bir) kayıp o kadar uzar; healthwatch 26 saati geçen kopyayı alarm verir.
   2. Yerel WAL arşivi yalnız diski sağlam bir sunucuda kaybı dakikalara indirir.
-  3. Sunucu dışındaki tek WAL, `ravencia-wal-ship` paketidir: her gün 08:45 ve 20:45 UTC'de en yeni taban yedeği ve sonrasındaki WAL'ı age ile şifreleyip `extra/wal/wal-archive.tar.age` yapar; Drive kopyası (09:30/21:30) onu sete ekler.
-  4. Bu paket yedekten (08:59/20:59) ~15 dk ÖNCE kesildiği için setin kendisinden daha yeni veri taşımaz: sunucu dışı kurtarma noktası yine son Drive setidir ve en kötü kayıp yaklaşık 12-13 saattir (yeni kopya Drive'a yazılmadan hemen önce kayıp).
+  3. Sunucu dışındaki tek WAL, `ravencia-wal-ship` paketidir: her gün 08:45 ve 20:45 UTC'de en yeni taban yedeği ve sonrasındaki WAL'ı age ile şifreleyip `extra/wal/wal-archive.tar.age` yapar; gecelik Drive kopyası (21:00) 20:45 paketini sete ekler (08:45 paketi sunucuda kalır, 20:45 paketi onu kapsar).
+  4. Akşam paketi setten (20:30) ~15 dk SONRA kesilir, yani setten yalnız ~15 dk yeni WAL taşır; bu WAL'la geri dönüş tatbik edilmediği için sunucu dışı kurtarma noktası yine son Drive setidir ve en kötü kayıp yaklaşık 24-25 saattir (gecenin kopyası Drive'a yazılmadan hemen önce kayıp).
   5. Adım 8 yalnız `database.dump` ile geri yükler; Drive'daki WAL paketiyle zamana geri dönüş sunucu kaybı için tatbik EDİLMEDİ.
   6. 15 dakikalık sürekli akış (`ravencia-wal-delta.timer` + worker'ın Drive kopyalayıcısı) yazıldı ama KAPALIDIR: `MARKETPLACEHUB_WAL_DELTA_DRIVE` varsayılan `false`, sunucu bayrağı `deploy/secrets/wal_delta.enabled` konmamış.
   7. Açılırsa Drive'da son setten sonraki WAL artıkları 15 dakikada bir durur ve sunucu dışı kayıp saatlerden dakikalara iner.
@@ -391,7 +391,7 @@ Gerçek RTO ancak ayrı bir makinede, sahibin özel anahtarıyla yapılan bir ta
 | 5-6 Drive'dan indirme, açma, emanet, sunucuya alma | ölçülmedi | |
 | 8 PostgreSQL geri yükleme ve dosya birimleri | **30 sn** (11 Aralık 2026 00:50 tatbikatı, AYNI sunucuda; ayrıca yerel tatbikat 6 Aralık 2026: 72 sn, izole ortam) | 232 migration geri yüklendi; PITR hedefe 20 sn yakınlıkta |
 | 9 imaj derleme ve yığın | ölçülmedi | |
-| WAL'ın sunucu dışı kopyası (`wal-archive.sh ship`, günde iki kez Drive setinde `extra/wal/`) | **Düzeltildi (12 Aralık 2026, 19ca90f2c): 12 Aralık 2026 08:45 ve 20:45 UTC koşuları başarılı (20:45'te 9 sn) ve 09:31 UTC Drive seti WAL paketini taşıdı (canlıda salt okunur doğrulandı).** 10 Aralık 20:45 ve 11 Aralık 08:45 UTC çalışmaları düşmüştü (exit 2) | Kök neden `RestrictSUIDSGID=yes` (RUNBOOK-GERI-ALMA bölüm 9a). Paket yedekten ~15 dk önce kesildiğinden felaket kurtarma noktasını setten ileri götürmez (RPO ~12-13 saat); 15 dk'lık delta akışı KAPALI |
+| WAL'ın sunucu dışı kopyası (`wal-archive.sh ship`, gecelik Drive setinde `extra/wal/`) | **Düzeltildi (12 Aralık 2026, 19ca90f2c): 12 Aralık 2026 08:45 ve 20:45 UTC koşuları başarılı (20:45'te 9 sn) ve 09:31 UTC Drive seti WAL paketini taşıdı (canlıda salt okunur doğrulandı).** 10 Aralık 20:45 ve 11 Aralık 08:45 UTC çalışmaları düşmüştü (exit 2) | Kök neden `RestrictSUIDSGID=yes` (RUNBOOK-GERI-ALMA bölüm 9a). Paket yedekten ~15 dk önce kesildiğinden felaket kurtarma noktasını setten ileri götürmez (RPO ~24-25 saat: Drive kopyası 18 Aralık 2026'dan beri gecede bir); 15 dk'lık delta akışı KAPALI |
 | 7, 11 DNS yayılması, GitHub secret'ları | ölçülmedi | |
 | **Toplam (RTO)** | **ölçülmedi** (parçaların toplamı yok: 1-7, 9, 11 ölçülmedi) | |
 
