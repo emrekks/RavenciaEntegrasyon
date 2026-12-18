@@ -123,11 +123,7 @@
 
 /* The floating bar (QuickEditBar, design F): at the bottom of the window's scroll area, 8 px above the foot (the body has 16 px of bottom padding, which a sticky inset counts: -8 px). It is in the flow after the cards, so the list has
    room for it only while it is shown; its negative bottom margin lets it rest at the same 8 px when the list ends. */
-:is(main .rr.rr-products, .rr-layer) .rr-qe-bar { position: sticky; bottom: -8px; z-index: 5; display: grid; gap: 8px; min-width: 0; margin-bottom: -8px; padding: 10px 12px; background: var(--rr-surface); border: 1px solid var(--rr-primary); border-radius: 12px; box-shadow: 0 12px 32px rgb(0 0 0 / 40%); animation: rr-qe-bar-in .26s cubic-bezier(.32, .72, 0, 1); }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-bar.rr-leaving { animation: rr-qe-bar-out .18s cubic-bezier(.4, 0, 1, 1) forwards; }
-@keyframes rr-qe-bar-in { from { opacity: 0; transform: translateY(130%); } to { opacity: 1; transform: none; } }
-@keyframes rr-qe-bar-out { to { opacity: 0; transform: translateY(130%); } }
-@media (prefers-reduced-motion: reduce) { :is(main .rr.rr-products, .rr-layer) .rr-qe-bar, :is(main .rr.rr-products, .rr-layer) .rr-qe-bar.rr-leaving { animation: none; } }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-bar { order: -1; flex: 1 0 100%; display: grid; gap: 8px; min-width: 0; padding: 0 0 12px; border-bottom: 1px solid var(--rr-line); }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow { display: flex; flex-wrap: nowrap; align-items: flex-end; gap: 8px 10px; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow::before { display: none; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-scope { order: -1; flex: 1 1 0; display: grid; align-self: flex-end; align-content: center; gap: 1px; min-width: 0; min-height: 36px; margin: 0; padding: 0; color: var(--rr-ink); font-size: 14px; text-align: left; white-space: nowrap; }
@@ -139,11 +135,8 @@
 /* A phone (owner, 17 Dec 2026): the sheet takes the whole screen, the head is compact, the step title and lead are gone, the chips are 32 px, the floating bar is ONE row
    (the count opens a small card with the selection and Seçimi Temizle; short operation names; no field labels, placeholders and aria-labels instead). */
 @media (max-width: 760px) {
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar { bottom: -4px; margin-bottom: -4px; padding: 8px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow { flex-wrap: nowrap; align-items: center; gap: 6px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow::before { display: none; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-scope { flex: none; display: inline-flex; align-items: center; gap: 4px; align-self: center; min-height: 0; height: 40px; margin: 0; padding: 0 8px; color: var(--rr-ink); background: transparent; border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 7px; font-size: 13px; font-weight: 650; white-space: nowrap; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-chev { width: 0; height: 0; border: 4px solid transparent; border-top-color: var(--rr-muted); border-bottom-width: 0; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-fld { flex: 1 1 0; min-width: 0; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-fld > small { display: none; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-f200 { flex: 0 0 68px; }
@@ -151,9 +144,6 @@
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-trigger { height: 40px; padding-inline: 6px; gap: 2px; font-size: 14px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-in { height: 40px; padding-inline: 6px; font-size: 16px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-apply { order: 0; flex: 0 0 62px; width: auto; height: 40px; padding: 0; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-applyrow .rr-qe-clear { display: none; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-pop { position: absolute; bottom: calc(100% + 6px); left: 0; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 12px; color: var(--rr-ink); background: var(--rr-surface); border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / 30%); font-size: 13px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-pop .rr-btn { flex: none; height: 36px; min-height: 0; }
   :is(main .rr.rr-products, .rr-layer) .rr-pc-chip { height: 32px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-step > header { display: none; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-head { padding: 6px 12px 8px; }
@@ -203,3 +193,16 @@
 @media (max-width: 760px) { html[data-rv-sheet-full]:not(#a):not(#b) body .rr-overlay { -webkit-mask-image: none; mask-image: none; } }
 /* A phone's body spreads its two rows (the list, the floating bar), so the bar rests on the footer even when the list is short. */
 @media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-body { align-content: space-between; } }
+
+/* The apply row lives in the window footer (owner, 18 Dec 2026): with two or more variants selected the footer grows a row above its note and buttons; nothing to open or close. A phone: the row is a grid, İşlem full width, the two prices side by side, Uygula and Seçimi Temizle side by side. */
+@media (max-width: 760px) {
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar { padding-bottom: 8px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 6px 8px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow::before { display: none; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-scope { grid-column: 1 / -1; order: -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; align-self: auto; min-height: 0; height: auto; padding: 0; background: none; border: 0; font-size: 14px; text-align: left; white-space: normal; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-fld { grid-column: 1 / -1; flex: none; width: 100%; min-width: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-two .rr-fld:not(.rr-qe-f200) { grid-column: auto; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-apply, :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-clear { grid-column: auto; flex: none; width: 100%; height: 40px; padding: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-apply { order: 5; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-clear { order: 6; }
+}

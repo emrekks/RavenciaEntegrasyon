@@ -2,11 +2,13 @@
 Description=Run the verified Ravencia backup twice per day
 
 [Timer]
-# 11:59 and 23:59 Istanbul (UTC+3), the two scheduled sets of each day.
+# 11:59 and 23:30 Istanbul (UTC+3), the two scheduled sets of each day. The evening one is at 20:30 UTC (owner, 18 Dec 2026)
+# so it is verified well before the Google Drive copy at exactly midnight Istanbul (21:00 UTC), which carries it; the copy
+# waits up to an hour for it (OffsiteBackupRules.AwaitsTonightsSet). A scheduled set took minutes on 18 Dec 2026.
 # Persistent=true catches up a run missed while the host was stopped after the
 # next boot; daily-backup.sh then waits for the stack to come up.
 OnCalendar=*-*-* 08:59:00 UTC
-OnCalendar=*-*-* 20:59:00 UTC
+OnCalendar=*-*-* 20:30:00 UTC
 Persistent=true
 AccuracySec=1min
 Unit=ravencia-backup.service

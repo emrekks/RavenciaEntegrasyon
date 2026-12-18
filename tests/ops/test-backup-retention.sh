@@ -82,7 +82,7 @@ for name in "${busy_removed[@]}"; do assert_no_dir "$work/$name" "removes recent
 assert_dir "$work/20261020T200000Z" "keeps the newest set of an earlier day through the daily rule"
 
 # --- the set the Drive copy holds is never pruned, however many deploys follow ---------------
-# 20 Oct 09:12 is the set the Drive copy (09:30) uploaded; ten more sets of the same half day follow (deploys and manual
+# 20 Oct 09:12 is the set the Drive copy uploaded; ten more sets of the same half day follow (deploys and manual
 # sets), so by the half-day rule it is no longer the one kept. The deploy scripts name it in BACKUP_PROTECT_SETS.
 rm -rf -- "${work:?}"/*
 drive_set=20261020T091200Z

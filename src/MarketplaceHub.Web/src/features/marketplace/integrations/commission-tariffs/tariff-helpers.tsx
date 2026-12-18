@@ -5,23 +5,45 @@ import { thumbnailImage } from '../../../../shared/product-thumbnail'
 
 // One period of an uploaded file. A file with more than one period (Trendyol's "3 Gün" and "4 Gün" of a week) lists a
 // tariff for each, sharing groupId (the file's first period); periodLabel is the file's name for the period. Both are
-// absent in an older server's answer.
+// absent in an older server's answer. periodStart/periodEnd: the validity the seller picked, which every calculation
+// uses; filePeriodStart/filePeriodEnd: the period as the file gives it ("15 Aralık 08.00-18 Aralık 07.59"), absent when
+// its text does not read. Every end is exclusive.
 export type CommissionTariff = { id: string; platformCode: string; periodStart: string; periodEnd: string; periodText: string; fileName: string; uploadedAt: string; rowCount: number; matchedRowCount: number; isCurrent: boolean
-  periodLabel?: string | null; groupId?: string | null }
+  periodLabel?: string | null; groupId?: string | null; filePeriodStart?: string | null; filePeriodEnd?: string | null }
 
 // The stored end is exclusive (the minute after the file's last one); a period is shown up to its own last minute.
 export const lastMinute = (end: string) => new Date(Date.parse(end) - 60_000)
 export const shortDay = (value: string | Date, year: boolean) => formatIstanbul(value, year ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' })
 
-// A period's length in whole days (3 for 29 Ekim 08.00 – 1 Kasım 07.59).
-export const periodDays = (period: Pick<CommissionTariff, 'periodStart' | 'periodEnd'>) => Math.max(1, Math.round((Date.parse(period.periodEnd) - Date.parse(period.periodStart)) / 86_400_000))
+// A period as its file gives it, else as stored.
+export const fileSpan = (period: Pick<CommissionTariff, 'periodStart' | 'periodEnd' | 'filePeriodStart' | 'filePeriodEnd'>) =>
+  period.filePeriodStart && period.filePeriodEnd ? { start: period.filePeriodStart, end: period.filePeriodEnd } : { start: period.periodStart, end: period.periodEnd }
+const spanDays = (start: string, end: string) => Math.max(1, Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000))
+// A period's length in whole days as its file gives it (3 for 29 Ekim 08.00 – 1 Kasım 07.59), whatever days were picked.
+export const periodDays = (period: Pick<CommissionTariff, 'periodStart' | 'periodEnd' | 'filePeriodStart' | 'filePeriodEnd'>) => {
+  const span = fileSpan(period)
+  return spanDays(span.start, span.end)
+}
+const clock = (value: string | Date) => formatIstanbul(value, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+// A span from its first to its last minute (the end is exclusive). Whole days read as days, both included: "15–21 Ara
+// 2026", "29 Eki – 1 Kas 2026"; a span with hours shows them, so a day two periods share is not read as both's:
+// "15 Ara 08:00 – 18 Ara 07:59" ("15 Ara 2026 08:00 – 22 Ara 2026 07:59" with the year).
+export function spanText(start: string, end: string, year = false) {
+  const last = lastMinute(end)
+  if (clock(start) === '00:00' && clock(last) === '23:59') {
+    const sameMonth = formatIstanbul(start, { month: 'short', year: 'numeric' }) === formatIstanbul(last, { month: 'short', year: 'numeric' })
+    if (sameMonth) return `${formatIstanbul(start, { day: 'numeric' })}–${shortDay(last, true)}`
+    return `${shortDay(start, false)} – ${shortDay(last, true)}`
+  }
+  return `${shortDay(start, year)} ${clock(start)} – ${shortDay(last, year)} ${clock(last)}`
+}
 // A period's short name: the file's ("3 Gün"), else its length in days.
 export const periodName = (period: CommissionTariff) => period.periodLabel?.trim() || `${periodDays(period)} Gün`
 
-// The tab of a file's periods together: "7 Gün (29 Eki – 5 Kas 2026)".
+// The tab of a file's periods together, its days counted over the file's own span: "7 Gün (15 Ara 08:00 – 22 Ara 07:59)".
 export function weekTabLabel(periods: CommissionTariff[]) {
-  const days = periods.reduce((sum, period) => sum + periodDays(period), 0)
-  return `${days} Gün (${shortDay(periods[0].periodStart, false)} – ${shortDay(lastMinute(periods[periods.length - 1].periodEnd), true)})`
+  const start = fileSpan(periods[0]).start, end = fileSpan(periods[periods.length - 1]).end
+  return `${spanDays(start, end)} Gün (${spanText(start, end)})`
 }
 
 // The pick for every row: one band ('tier'), or the band leaving the most money ('amount') or the most on its cost

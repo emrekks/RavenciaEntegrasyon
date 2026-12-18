@@ -500,7 +500,7 @@ public interface IInventoryService
     Task<ServiceResult<ChannelOfferPanelFollowView>> SetOfferPanelFollowAsync(Guid tenantId, SetChannelOfferPanelFollowCommand command, CancellationToken cancellationToken);
     Task<ServiceResult<Guid>> EnqueuePriceInventorySyncAsync(Guid tenantId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken, string? stockCode = null);
     Task<ServiceResult<Guid>> EnqueueProductPriceInventorySyncAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken, bool price = true, bool stock = true);
-    // "Stoğu Pazaryerlerine Yeniden Gönder" (StockResendPolicy): what would go, read only; then one job per marketplace.
+    // "Stok ve Fiyatı Yeniden Gönder" (StockResendPolicy): what would go, read only; then one job per marketplace.
     Task<ServiceResult<StockResendPreview>> PreviewStockResendAsync(Guid tenantId, StockResendRequest request, CancellationToken cancellationToken);
     Task<ServiceResult<StockResendQueued>> EnqueueStockResendAsync(Guid tenantId, Guid? actorUserId, StockResendRequest request, string idempotencyKey, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<PanelPriceOfferPreview>> PanelPriceOfferPreviewAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken);
@@ -597,6 +597,8 @@ public interface IReferenceDataService
     Task<ServiceResult<BrandListShrinkView?>> BrandListShrinkAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken);
     // "Küçülmeyi Onayla": the next brand list read of the connection may apply that shrink once (within 48 hours); audited.
     Task<ServiceResult<BrandListShrinkView>> ApproveBrandListShrinkAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, string correlationId, CancellationToken cancellationToken);
+    // "Onayı Geri Al": that approval taken back before a read used it (the issue Open again); audited, idempotent.
+    Task<ServiceResult<BrandListShrinkView>> RevokeBrandListShrinkApprovalAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<IReadOnlyList<CatalogMappingView>>> ListMappingsAsync(Guid tenantId, string mappingType, Guid connectionId, string? scopeExternalId, CancellationToken cancellationToken);
     // The panel values mapped in each field of one marketplace category, by the field's external id: the category
     // window's value progress in one read instead of one list per field.

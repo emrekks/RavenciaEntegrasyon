@@ -374,7 +374,7 @@ public sealed record PriceInventoryPushLine(Guid VariantId, Guid OfferId, string
 // Automatic: the job was built by the system on its own (a stock or price change, the reconcile scan); its values are
 // rebuilt the same way before the send (PriceInventoryComposer automatic mode). Trigger: why it was queued
 // (PriceStockSendTriggers), recorded in the send log; null on jobs queued before it was carried.
-// ResendVariantIds: "Stoğu Pazaryerlerine Yeniden Gönder" (StockResendPolicy): the variants whose stock the owner sends
+// ResendVariantIds: "Stok ve Fiyatı Yeniden Gönder" (StockResendPolicy): the variants whose stock the owner sends
 // again; the worker rebuilds the request for them alone, whatever their stock marks say. Null on every other job.
 public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, string Phase, string PayloadHash, string PayloadJson, IReadOnlyList<PriceInventoryPushLine> Lines, string? ExternalOperationId, DateTimeOffset? SubmittedAt, Guid? VariantId = null, Guid? ProductId = null, bool Manual = false, bool Automatic = false, string? Trigger = null, bool HoldPrice = false, bool HoldStock = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? ResendVariantIds = null,
@@ -406,5 +406,9 @@ public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, str
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PttAvmReadFallback>? PttAvmReadFallbacks = null,
     // A batch of a nightly DIFF run (owner decision K-1, 2 Dec 2026): a listing whose stock Hepsiburada keeps goes with its
     // price alone, never its stock (a plain resend leaves such a listing out). False on every other job.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ResendFulfilledPrice = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ResendFulfilledPrice = false,
+    // "Stok ve Fiyatı Yeniden Gönder" (owner, 18 Dec 2026): the kind the owner chose (StockResendKinds), kept on the job for
+    // whoever reads it. The build reads HoldPrice, HoldStock and ResendPrice, never this, so a job queued before (none) is
+    // rebuilt as it always was: ResendPrice means stock and price, else stock.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ResendKind = null);
 public sealed record BatchResult<T>(IReadOnlyList<T> Lines, string? ExternalOperationId, bool IsPartial);

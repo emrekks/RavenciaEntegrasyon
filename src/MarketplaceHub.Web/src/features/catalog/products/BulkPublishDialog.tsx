@@ -37,7 +37,7 @@ const emptyResult: BulkPublicationResult = { queued: 0, skipped: 0, failed: [] }
 // asks for no VAT. `products` (the selected records the list holds) feeds each card's "Yayın Durumu" summary, keeps a
 // model family in one slice and counts the records with no VAT anywhere. Refused records reach the notification center
 // with their reason.
-// Its second tab, "Eksikleri Gider", lists what holds the records back by cause and for every store at once, and maps it in place
+// Its second tab, "Eksikleri Gider", lists what holds the records back store by store, in numbered steps, and maps it in place
 // (publish-gaps). What was chosen there stays while the tabs change and is asked about before the window closes.
 export function BulkPublishDialog({ productIds, cardCount, connections, products, onClose, onDone }: {
   productIds: string[]
@@ -50,7 +50,8 @@ export function BulkPublishDialog({ productIds, cardCount, connections, products
   const client = useQueryClient()
   const [pickedIds, setPickedIds] = useState<string[]>([])
   const [tab, setTab] = useState<BulkPublishTab>('stores')
-  // The store "Eksikleri Gider" lists ('' for every one), and what that tab says of itself: its decisions and the choices not saved.
+  // The store "Eksikleri Gider" shows ('' until one is pressed: the first with steps left), and what that tab says of itself: its steps
+  // left and the choices not saved.
   const [gapFilter, setGapFilter] = useState('')
   const [gapSummary, setGapSummary] = useState<GapSummary | null>(null)
   const [confirmClose, setConfirmClose] = useState(false)
@@ -172,8 +173,8 @@ export function BulkPublishDialog({ productIds, cardCount, connections, products
           <small title={models || undefined}>{models || `Seçili ${cardCount.toLocaleString('tr-TR')} ürün kartı (${productIds.length.toLocaleString('tr-TR')} katalog kaydı)`}</small>
           {connections.length > 0 && <BulkPublishTabs value={tab} gapCount={readiness.done ? gapSummary?.total ?? null : null} onChange={setTab} />}
         </header>
-        {connections.length > 0 && <Suspense fallback={null}><PublishGapsTab active={tab === 'gaps'} readiness={readiness} connections={connections} filter={gapFilter} onFilter={setGapFilter}
-          onSummary={setGapSummary} onBack={() => setTab('stores')} onClose={close} /></Suspense>}
+        {connections.length > 0 && <Suspense fallback={null}><PublishGapsTab active={tab === 'gaps'} readiness={readiness} connections={connections} products={knownRecords} filter={gapFilter}
+          onFilter={setGapFilter} onSummary={setGapSummary} onBack={() => setTab('stores')} /></Suspense>}
         {tab === 'stores' && <><div className="product-publish-popup-body" role={connections.length ? 'tabpanel' : undefined} id="bulk-publish-panel" aria-labelledby={connections.length ? 'bulk-publish-tab-stores' : undefined}>
           <div className="product-add-page product-publish-popup"><section className="product-publish-step" aria-label="Toplu ürün yayınlama"><div className="product-publish-layout"><div className="product-publish-main">
           {connections.length

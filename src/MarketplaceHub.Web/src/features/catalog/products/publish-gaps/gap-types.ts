@@ -2,7 +2,7 @@ import type { PublicationProductGap } from '../../product-editor/publication-pro
 import type { PublicationAttributeIssue } from '../../publication-attribute-readiness'
 
 // The gaps of the bulk publish window by CAUSE: one row per decision, however many products and colours wait for it.
-// "Eksikleri Gider" lists them; the counts everywhere (the tab, the store chips) count these rows, never products.
+// "Eksikleri Gider" makes its steps of them (gap-steps.ts): a store's categories, its values field by field, what the products lack.
 
 // A product model the gap holds back, with the selected records (colour cards) of it that have the gap.
 export type GapModel = { key: string; code: string; productIds: string[] }
@@ -83,5 +83,5 @@ export type PublishGaps = {
   productTotal: number
 }
 
-// What the tab tells the window: the number of decisions, the choices not saved yet, and whether a save is running.
+// What the tab tells the window: the number of steps left, the choices not saved yet, and whether a save is running.
 export type GapSummary = { total: number; unsaved: number; saving: boolean }

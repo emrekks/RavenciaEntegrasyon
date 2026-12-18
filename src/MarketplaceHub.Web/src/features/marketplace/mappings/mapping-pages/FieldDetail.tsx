@@ -320,7 +320,7 @@ function ValueTableSkeleton({ platformLabel, footerHint, onNext }: { platformLab
       <div className="cm-vtools-actions">
         <SearchInput className="cm-search" nativeClear placeholder="Değer ara" disabled tabIndex={-1} />
         <button type="button" className="secondary cm-toggle" disabled tabIndex={-1}>Yalnızca Eksikler</button>
-        <button type="button" className="secondary" disabled tabIndex={-1}>Birebir Eşle</button>
+        <button type="button" className="secondary" disabled tabIndex={-1}>Aynı Adlıları Seç</button>
       </div>
     </div>
     <div className="cm-vtable cm-skeleton" role="status" aria-label="Değerler ve eşlemeler yükleniyor">
@@ -501,7 +501,7 @@ function FieldValueTable({
       <div className="cm-vtools-actions">
         <SearchInput className="cm-search" nativeClear value={search} onChange={event => setSearch(event.target.value)} placeholder="Değer ara" aria-label="Panel değeri ara" />
         <button type="button" className={`secondary cm-toggle${onlyMissing ? ' is-on' : ''}`} aria-pressed={onlyMissing} onClick={() => setOnlyMissing(value => !value)}>Yalnızca Eksikler</button>
-        <button type="button" className="secondary" onClick={matchSameNames}>Birebir Eşle</button>
+        <button type="button" className="secondary" onClick={matchSameNames}>Aynı Adlıları Seç</button>
       </div>
     </div>
     <div ref={tableRef} className="cm-vtable" role="table" aria-label={`${remote.name} değer eşlemeleri`}>

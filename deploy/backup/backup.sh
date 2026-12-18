@@ -241,7 +241,7 @@ share_media_store() {
 #     latest pre-deploy sets stay restorable (every deploy writes one; a busy day
 #     of deploys must not fill the disk);
 #   - for BACKUP_KEEP_DAILY days (default 7) the newest set of each half day: the
-#     timer writes two sets a day, 11:59 and 23:59 Istanbul (08:59 / 20:59 UTC),
+#     timer writes two sets a day, 11:59 and 23:30 Istanbul (08:59 / 20:30 UTC),
 #     one before and one after 12:00 UTC;
 #   - the newest set of each ISO week, older than the daily window, for
 #     BACKUP_KEEP_WEEKLY weeks (default 4);

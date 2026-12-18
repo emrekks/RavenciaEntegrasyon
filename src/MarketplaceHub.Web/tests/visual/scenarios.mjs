@@ -94,18 +94,22 @@ export const scenarios = [
       if (group) await openProductSelectionGroup(page, group)
     },
   }))),
-  // Zorla Yeniden Gönder (StockResendDialog) from the selection bar: "Ne Gönderilsin?" on Stok and on Stok ve Fiyat, the marketplaces
-  // (a closed one off with its reason), the preview table with the price columns. Both themes; nothing is sent.
-  ...['dark', 'light'].flatMap(theme => ['stock', 'price'].map(mode => ({
+  // Stok ve Fiyatı Yeniden Gönder (StockResendDialog) from the selection bar: "Ne Gönderilsin?" on Stok, Fiyat and Stok ve Fiyat, the
+  // marketplaces (a closed one off with its reason), the change table (Pazaryerinde Şu An → Gönderilecek). Both themes; nothing is sent.
+  ...['dark', 'light'].flatMap(theme => ['stock', 'price', 'both'].map(mode => ({
     name: `products-send-${mode}-${theme}`, path: '/products', widths: [375, 1280],
     act: async page => {
       if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
       await pickProducts(page)
       await openProductSelectionGroup(page, 'Pazaryeri')
-      await page.getByRole('menuitem', { name: /Zorla Yeniden Gönder/ }).click()
+      await page.getByRole('menuitem', { name: /Stok ve Fiyatı Yeniden Gönder/ }).click()
       await page.locator('.srs-modal .srs-markets').waitFor()
-      // The window always opens on Stok; Stok ve Fiyat is chosen in it.
-      if (mode === 'price') { await page.getByRole('radio', { name: 'Stok ve Fiyat' }).click(); await page.locator('.srs-modal .srs-prices').waitFor() }
+      // The window always opens on Stok; Fiyat or Stok ve Fiyat is chosen in it.
+      if (mode !== 'stock') {
+        await page.getByRole('radio', { name: mode === 'price' ? 'Fiyat' : 'Stok ve Fiyat', exact: true }).click()
+        await page.locator(`.srs-modal .srs-tblwrap`).waitFor()
+        await page.waitForFunction(text => document.querySelector('.srs-modal .rr-m-foot .rr-note')?.textContent?.includes(text), mode === 'price' ? ', Fiyat,' : 'Stok ve Fiyat')
+      }
       await page.waitForTimeout(300)
     },
   }))),

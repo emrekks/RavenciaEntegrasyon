@@ -46,6 +46,8 @@
 .app-shell.stitch-shell main .commission-tariffs :is(.commission-validity-hint, .commission-validity-note) { color: var(--rv-color-muted); font-size: 12px; }
 .app-shell.stitch-shell main .commission-tariffs .commission-validity-hint { color: var(--rv-color-warning); }
 .app-shell.stitch-shell main .commission-tariffs .commission-period-edit { display: grid; flex-basis: 100%; justify-items: start; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--rv-color-border); }
+/* The picked validity is not the file's own span: a warning line under the file's card, across its width. */
+.app-shell.stitch-shell main .commission-tariffs .commission-validity-mismatch { box-sizing: border-box; flex-basis: 100%; padding: 0 12px 10px; color: var(--rv-color-warning); font-size: 12px; }
 .app-shell.stitch-shell main .commission-tariffs .commission-period-edit .commission-validity { justify-content: flex-start; margin: 0; }
 .app-shell.stitch-shell main .commission-tariffs .commission-period-edit-actions { display: flex; gap: 8px; }
 .app-shell.stitch-shell main .commission-tariffs .commission-period-edit-actions button { min-height: 0; height: 36px; padding: 0 14px; border-radius: 7px; font-size: 13px; text-transform: none; }

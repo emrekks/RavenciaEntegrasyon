@@ -99,6 +99,12 @@ price in force the stock goes alone with a note (PTT AVM: refused). Missing offe
 six marketplaces (marked as sent: nothing goes out then). Load: no extra request on Trendyol, Hepsiburada, n11 and PTT AVM
 (same request, still ≤ 1000 items); Shopify one extra mutation per line; Pazarama one price request per batch. Hepsiburada
 and PTT AVM take a sale price only: list = sale. Hepsiburada's current marketplace price is not stored in the panel.
+A price without its stock: only the Trendyol adapter sends it (`PlatformProfile.TakesPriceWithoutStock`; offline
+trendyol-api-son.md ~2732). Hepsiburada documents a price-only upload (`price-uploads`, offline hepsiburada-api-son.md
+:5313, :6688-6710) that the adapter does not use; its inventory-uploads requires availableStock beside price (:3805,
+:6380-6384). So Ürünler › Stok ve Fiyatı Yeniden Gönder › "Fiyat" and "Platformlarda Güncelle" with the price alone
+send the panel stock with the price on every marketplace but Trendyol (`PriceStockParts`), and the composer refuses a
+held stock on Hepsiburada (owner, 18 Dec 2026).
 
 ## Official docs, offline (search these first)
 

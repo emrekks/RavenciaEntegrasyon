@@ -67,8 +67,9 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
 :is(main .rr.rr-orders, .rr-layer) .rr-divider::before,
 :is(main .rr.rr-orders, .rr-layer) .rr-divider::after { content: ""; flex: 1; height: 1px; background: var(--rr-line); }
 :is(main .rr.rr-orders, .rr-layer) .rr-two-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-:is(main .rr.rr-orders, .rr-layer) .rr-two-cards .rr-kv,
-:is(main .rr.rr-orders, .rr-layer) .rr-kv.rr-kv-contact { grid-template-columns: 128px minmax(0, 1fr); align-content: start; }
+:is(main .rr.rr-orders, .rr-layer) .rr-two-cards .rr-kv { grid-template-columns: 128px minmax(0, 1fr); align-content: start; }
+:is(main .rr.rr-orders, .rr-layer) .rr-kv.rr-kv-contact { grid-template-columns: 148px minmax(0, 1fr); align-content: start; }
+:is(main .rr.rr-orders, .rr-layer) .rr-kv.rr-kv-contact dt { white-space: nowrap; }
 :is(main .rr.rr-orders, .rr-layer) .rr-two-cards .rr-dsec { grid-template-rows: auto minmax(0, 1fr); align-content: start; }
 :is(main .rr.rr-orders, .rr-layer) .rr-two-cards .rr-dsec > .rr-kv { align-self: stretch; }
 :is(main .rr.rr-orders, .rr-layer) .rr-two-cards .rr-kv dt { white-space: nowrap; }

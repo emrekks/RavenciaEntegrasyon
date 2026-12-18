@@ -456,7 +456,7 @@ const contracts = [
       await page.waitForTimeout(800)
       await page.locator(`.rr-qbtn[title="${state.title}"]`).first().click()
       await page.locator('.rr-modal.rr-qe-modal .rr-pc-grid').first().waitFor({ timeout: 10000 })
-      // Design F (17 Dec 2026): the value row is a floating bar that exists while variants are selected: "Tümü" selects them all.
+      // The value row is drawn into the window footer while two or more variants are selected (18 Dec 2026): "Tümü" selects them all.
       await page.locator('.rr-modal.rr-qe-modal .rr-pc-chip-all').first().click()
       await page.locator('.rr-modal.rr-qe-modal .rr-qe-bar').waitFor({ timeout: 10000 })
       await page.waitForTimeout(450)
@@ -469,8 +469,8 @@ const contracts = [
         if (/^(auto|scroll)$/.test(style(list).overflowY) || style(list).maxHeight !== 'none' || list.scrollHeight > list.clientHeight + 1) found.push(`kart listesi kendi kayan kutusu olmuş (overflow-y ${style(list).overflowY}, max-height ${style(list).maxHeight})`)
         for (const element of modal.querySelectorAll('*')) if (style(element).position === 'sticky' && !element.classList.contains('rr-qe-bar')) { found.push(`pencerede yapışan öğe var (${String(element.className).split(' ')[0]}): yalnız alt çubuk ve yüzen işlem çubuğu sabit olmalı`); break }
         const barEl = modal.querySelector('.rr-qe-bar'); const foot = modal.querySelector('.rr-m-foot')
-        if (!barEl) found.push('seçim varken yüzen işlem çubuğu yok')
-        else if (foot) { const gap = foot.getBoundingClientRect().top - barEl.getBoundingClientRect().bottom; if (Math.abs(gap - 8) > 1.5) found.push(`yüzen çubuk alt çubuğun ${gap.toFixed(1)} px üstünde (8 px olmalı)`) }
+        if (!barEl) found.push('seçim varken işlem satırı yok')
+        else if (foot && !foot.contains(barEl)) found.push('işlem satırı pencere altbilgisinin içinde değil')
         const cards = [...modal.querySelectorAll('.rr-pc-card')]
         const widths = [...new Set(cards.map(card => Math.round(card.getBoundingClientRect().width * 10) / 10))]
         if (!cards.length || widths.length > 1) found.push(`kartlar eşit genişlikte değil (${widths.join(', ')})`)

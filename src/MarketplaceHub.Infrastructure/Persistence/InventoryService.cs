@@ -464,11 +464,11 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
             tenantId, connectionId, refusal is null, cancellationToken);
         if (!verdict.Allowed || connection is null)
             return refusal ?? ServiceResult<Guid>.Fail(PanelPriceStockSendPolicy.BlockedCode, PanelPriceStockSendPolicy.Message(PanelPriceStockSendDecision.ConnectionWritesOff, connection?.DisplayName ?? ""), 422);
+        stock = PriceStockParts.Stock(connection.PlatformCode, price, stock);
         var build = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, new() { ProductId = productId, HoldPrice = !price, HoldStock = !stock }, cancellationToken);
         if (!build.Succeeded) return ServiceResult<Guid>.Fail(build.Error!.Code, build.Error.Message, build.Error.Status, build.Error.FieldErrors);
         var draft = build.Value!;
-        // A send of one part is a job of its own: a standing full send of the same values must not answer for it, nor
-        // the other way round.
+        // A send of one part is a job of its own: a standing full send of the same values must not answer for it, nor the other way round.
         var dedup = PriceInventoryOutboxPolicy.DedupKey(connectionId, draft.Lines) + (price && stock ? "" : price ? ":price" : ":stock");
         var id = Guid.CreateVersion7();
         var now = timeProvider.GetUtcNow();
