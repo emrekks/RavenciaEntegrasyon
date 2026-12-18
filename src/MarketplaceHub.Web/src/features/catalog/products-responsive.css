@@ -206,14 +206,6 @@
   .app-shell.stitch-shell main .rr.rr-products .rr-ptbl .rr-vtab tbody th { max-width: 112px; color: var(--rv-color-ink); font-weight: 500; }
 }
 
-/* The bulk actions menu over the selection bar stays above the dimmed page behind it, so its items can be tapped. */
-.app-shell.stitch-shell main .rr-bulk-menu > .rr-menu { z-index: 951 !important; }
-/* Phones: the bulk menu hangs from the whole selection bar, not from its narrow "Toplu" button, so its right-aligned
-   290px list stays on screen (it started 54px left of the screen at 375px). */
-@media (max-width: 760px) {
-  .app-shell.stitch-shell main .rr-pbulk .rr-anchor:has(> .rr-bulk-menu) { position: static; }
-}
-
 /* Phones: the variant stock popover is one box (the card rules for rows and cells stop at the inner table) and every
    stock figure sits right under its size. */
 @media (max-width: 760px) {

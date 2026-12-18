@@ -179,7 +179,7 @@ export function FieldDetail({
       </span>
       <div className="cm-field"><small>Panel Özelliği</small><div className="cm-select-row">
         <PanelSelect ariaLabel={`${remote.name} için panel özelliği`} value={selectedValue} disabled={busy} onChange={next => void choose(next)} width={280} options={[
-          { value: '', label: 'Seçin…' },
+          { value: '', label: 'Değer Seçin' },
           ...(
             showsProductFields(platformCode) ? [
               { value: '__group:product', label: <strong>Ürün Bilgileri</strong>, text: 'Ürün Bilgileri', disabled: true },

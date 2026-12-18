@@ -386,7 +386,7 @@ kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'u
    ardından `bash deploy/scripts/install-readonly-db-role.sh` (bölüm 7'nin sonu, SEC-005).
 4. Migrate'in yeni rolle çalıştığını görün: sıradaki deploy'u bekleyin ya da `gh workflow run deploy.yml --ref main -f
    redeploy=true`; deploy logunda (`~/deploy-logs/deploy-*.log`) migrate başarılı olmalı. Kod değişikliği gerekmez
-   (Compose ve deploy betikleri 6 Aralık 2026'dan beri hazır; eski VERITABANI-DAGITIM-1 yaması (`docs/patches` altındaydı) uygulandı
+   (Compose ve deploy betikleri 6 Aralık 2026'dan beri hazır; eski VERITABANI-DAGITIM-1 yaması (eski yamalar klasöründeydi) uygulandı
    ve silindi). `migrate_db_connection.txt` varken `--check`'te yeni tabloların sahibi `marketplacehub_owner` olur.
 5. Sunucuda geçiş (adım 4'ten sonra, sessiz bir saatte):
    ```bash
@@ -776,10 +776,12 @@ Canlı (salt okuma): 15 Kasım 22:22Z deploy'unda bu logda `connection refused` 
 deploy'undan sonra hiç yok (gece, trafik azdı; birkaç gündüz deploy'undan sonra yeniden sayın). Bu yeterli değilse
 aşağıdaki hazır yama kesintiyi sıfıra indirir; deploy akışını değiştirdiği için **uygulanmadı**.
 
-Hazır, **uygulanmamış** yama:
-[`docs/patches/VERITABANI-DAGITIM-4-api-rollover.patch`](patches/VERITABANI-DAGITIM-4-api-rollover.patch).
-`tests/ops/test-owner-patches.sh` yamanın temiz uygulandığını ve henüz uygulanmadığını, `tests/ops/test-api-rollover.sh`
-yamadaki geçiş mantığını (yamayı geçici bir kopyaya uygulayıp, sahte `docker`/`compose` ile) her Validate'te dener.
+Hazır, **uygulanmamış** yama depoda değil (OPS-019, 19 Aralık 2026: depo yalnız kod, deploy dosyaları ve kalıcı
+belgeleri tutar). Ana çalışma kopyasında git dışı `.local-docs/sahip-yamalari/` klasöründedir:
+`VERITABANI-DAGITIM-4-api-rollover.patch` ve yanında iki test betiği, `test-owner-patches.sh` (yama temiz uygulanıyor,
+henüz uygulanmadı) ile `test-api-rollover.sh` (geçiş mantığı, yamayı geçici bir kopyaya uygulayıp sahte
+`docker`/`compose` ile). Yama artık Validate'te denenmez: uygulamadan önce güncel `main` üzerinde `git apply --check`
+ile denenir, eskidiyse `git apply --3way` ile yenilenir.
 
 **Akış (yeni önce, eski sonra):** migrate bugünkü gibi önce çalışır. Sonra `api_rollover` (yeni
 yamanın eklediği `api-rollover.sh` betiği (yama uygulanana dek depoda yoktur), `fast-deploy.sh` yükler): `compose up -d --no-build --no-deps --no-recreate
@@ -847,8 +849,10 @@ Yamanın dışında kalan ve değişmesi gerekmeyenler:
   `ship.sh` (`ravencia-ro images` tek kopyada aynı üç satırı verir; çalışan kopyalar virgülle birleşir, `is_live` hepsinin yeni sha olmasını ister).
 
 **Uygulama (sahip):**
-1. Yeni dalda `git apply docs/patches/VERITABANI-DAGITIM-4-api-rollover.patch` (başka bir yama önce uygulandıysa
-   `--3way`), yama dosyasını silip bu bölümü "uygulandı" diye güncelleyin, "kalan belgeler" maddesindekileri düzeltin,
+1. Yeni dalda `git apply <ana çalışma kopyası>/.local-docs/sahip-yamalari/VERITABANI-DAGITIM-4-api-rollover.patch`
+   (eskidiyse `--3way`). Yanındaki `test-api-rollover.sh` betiğini depodaki `tests/ops/` klasörüne geri kopyalayın
+   (yama uygulanınca depodaki `api-rollover.sh`'i dener; `test-owner-patches.sh` gerekmez), `bash tests/ops/run.sh`
+   ve shellcheck geçsin. Bu bölümü "uygulandı" diye güncelleyin, "kalan belgeler" maddesindekileri düzeltin,
    Validate'i bekleyip gönderin. `ravencia-ro` yeniden kurulmaz (hazırlık adımında kuruldu).
 2. Bir sonraki tam deploy sırasında: `while curl -fsS https://<site>/health/live >/dev/null; do sleep 0.2; done` hiç
    kesilmemeli; sonra `/prod-logs journal caddy --since <deploy zamanı> --grep '"status":502|connection refused'` boş,
@@ -938,22 +942,27 @@ birinci sürüme kod geri dönüşünü bozardı.
 
 Canlı kontrol sorguları (salt okuma): `model-c-verify.sql` (git dışı).
 
-## 13. Silinen boş tablolar (ARC-016 adım 2; migration `20261209181530_DropUnusedReconciliationTables`)
+## 13. Silinen kullanılmayan tablolar (ARC-016 adım 2 ve 3; migration `20261209181530_DropUnusedReconciliationTables` ve `20261219010945_DropUnusedFeatureFlagsTable`)
 
 `integration.reconciliation_runs` ve `integration.reconciliation_differences` hiç yazılmamış eski tasarım tablolarıydı
 (canlıda 0 satır, 9 Aralık 2026 salt okuma kontrolü; kod, sıfırlama envanteri, yedek ve rol betikleri onlara dokunmuyordu).
 Sahip onayıyla (9 Aralık 2026) `src/MarketplaceHub.Infrastructure/Persistence/Migrations/20261209181530_DropUnusedReconciliationTables.cs`
-düşürür; `Down` ikisini boş ve aynı şemayla yeniden yaratır, veri geri getirmez (veri yoktu). `ops.feature_flags` bu migration'da
-yoktur: tek bayat satırı (`external-writes`, false, 2 Ağustos 2026) olduğu için ayrı, sonraki bir sürüme kalır.
+düşürür; `Down` ikisini boş ve aynı şemayla yeniden yaratır, veri geri getirmez (veri yoktu).
+
+`ops.feature_flags` aynı eski tasarımdandı (sunucu geneli anahtarlar `FeatureFlags` ayar bölümündedir, bu tablo değil); hiçbir kod
+onu okumuyor ya da yazmıyordu. Canlıda tek bayat satırı vardı (`external-writes`, false, 2 Ağustos 2026; 19 Aralık 2026 salt okuma
+kontrolü). Sahip onayıyla (19 Aralık 2026, satırıyla birlikte)
+`src/MarketplaceHub.Infrastructure/Persistence/Migrations/20261219010945_DropUnusedFeatureFlagsTable.cs` düşürür; `Down` tabloyu boş
+ve aynı şemayla yeniden yaratır, satır geri gelmez (hiçbir kod okumuyordu).
 
 **Yedek durumu.** Gece yedeği tüm veritabanının tek `pg_dump`'ıdır (`deploy/backup/backup.sh` › `pg_dump`; şema ya da tablo süzgeci
 yok), yani her set tabloları şemalarıyla içerir. Tabloların son bulunduğu set, migration'ı taşıyan deploy'un migration'dan önce aldığı
 taze settir (§3: "Backup set created at …" satırı, deploy zamanı `releases.tsv`'de); ondan önceki setler ve o set tabloları içerir, ondan
-sonraki setler içermez. Bir setin hangi tarafta olduğu: `pg_restore --list database.dump | grep reconciliation_` (tablolar listeleniyorsa
-içerir) ya da geri yüklenmiş kopyada `public."__EFMigrationsHistory"` içinde `20261209181530_DropUnusedReconciliationTables` satırı
+sonraki setler içermez. Bir setin hangi tarafta olduğu: `pg_restore --list database.dump | grep -E 'reconciliation_|feature_flags'` (tablolar
+listeleniyorsa içerir) ya da geri yüklenmiş kopyada `public."__EFMigrationsHistory"` içinde ilgili migration'ın satırı
 yoksa içerir.
 
-**Eski bir seti bu sürüme geri yüklerken** tablolar boş olarak geri gelir ve bekleyen migration'ı bir sonraki `migrate` (deploy) yeniden
+**Eski bir seti bu sürüme geri yüklerken** tablolar geri gelir (`ops.feature_flags` bayat satırıyla, diğerleri boş) ve bekleyen migration'ı bir sonraki `migrate` (deploy) yeniden
 düşürür; o zamana kadar Ayarlar › Veri sıfırlaması "Sınıflandırılmamış tablo" diyerek hiçbir şey silmeden durur
 (`src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs` › `BuildPlan`). Kod geri alma (§2) bu tablolara dokunmaz.
 

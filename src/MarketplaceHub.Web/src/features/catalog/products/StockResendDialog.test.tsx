@@ -255,15 +255,11 @@ describe('StockResendDialog', () => {
     const text = document.body.textContent ?? ''
     expect(document.querySelector('.rr-m-head, .rr-modal')?.textContent).toContain('Stok ve Fiyatı Yeniden Gönder')
     expect(text).toContain('1 model, 2 renk kartı, 4 varyant')
-    expect(text).toContain('Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.')
     expect(market('Hepsiburada').closest('.srs-tab')!.getAttribute('title')).toBe('Otomatik fiyat-stok yazması kapalı; atlandı.')
-    // The warning is one bold sentence; the rest sits in Ayrıntılar, and the PttAVM sentence only while PttAVM is ticked.
-    expect(document.querySelector('.srs-warn-body > b')!.textContent).toBe('Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.')
-    expect(document.querySelector('.srs-warn-body summary')!.textContent).toBe('Ayrıntılar')
-    expect(document.querySelector('.srs-warn-body details')!.textContent).toContain('PttAVM stoğu fiyatsız almaz.')
-    await act(async () => { market('PttAVM').click() })
-    expect(document.querySelector('.srs-warn-body details')!.textContent).not.toContain('PttAVM')
-    await act(async () => { market('PttAVM').click() })
+    // No warning box; what is specific to a marketplace sits in its tab's title.
+    expect(document.querySelector('.srs-warn')).toBeNull()
+    expect(market('PttAVM').closest('.srs-tab')!.getAttribute('title')).toContain('PttAVM stoğu fiyatsız almaz.')
+    expect(market('Trendyol').closest('.srs-tab')!.getAttribute('title')).toContain('Trendyol fiyatları değişmez, yalnız stok gönderilir.')
     // One scroll: the table sits in the flow, its tools row (filters, reading time) right above it.
     expect(document.querySelector('.srs-tools + .srs-tblwrap')).toBeTruthy()
     expect(document.querySelector('.srs-tools')!.textContent).toContain('Pazaryerindeki değerler:')
@@ -352,7 +348,6 @@ describe('StockResendDialog', () => {
     // PttAVM unticked: only Trendyol goes, the price alone; the with-stock line is gone.
     await act(async () => { market('PttAVM').click() })
     expect(document.querySelector('.srs-with-stock')).toBeNull()
-    expect(document.querySelector('.srs-warn')!.textContent).not.toContain('Rezerve stok')
     expect(summary()).toEqual(['1 satırda fiyat değişecek', 'en büyük artış %4,2', '1 satırın fiyatı bilinmiyor'])
     expect(note()).toBe('2 ürün, 4 varyant, Fiyat, 1 pazaryeri')
     await act(async () => { button('Fiyatı Gönder').click() })

@@ -296,14 +296,6 @@ public static class OperationalIssueKinds
     public const string ResolvedStale = "STALE";
 }
 
-public sealed class FeatureFlag : IConcurrencyVersioned
-{
-    public required string Key { get; set; }
-    public bool Enabled { get; set; }
-    public DateTimeOffset UpdatedAt { get; set; }
-    public long Version { get; set; }
-}
-
 public sealed class FileAsset
 {
     public Guid Id { get; set; }
