@@ -186,25 +186,20 @@ function formatJobCount(value: number) {
   return value.toLocaleString('tr-TR')
 }
 
-function jobStatusDescription(job: JobSummary) {
+function jobStatusDescription(job: JobSummary): string | null {
   const queued = queuedWait(job)
   if (queued) return queued.description
   if (isContinuingJob(job)) return job.lastErrorSummary?.trim() || 'Uzun işlem pencereler hâlinde okunuyor; sıradaki pencere birkaç saniye içinde çalışacak. Bu bir hata değil.'
-  if (job.status === 'SUCCEEDED') return 'İşlem başarıyla tamamlandı; aşağıdaki özet, yapılan çalışmanın kapsamını gösterir.'
-  if (job.status === 'LEASED') return job.heartbeatAt
-    ? 'Worker işlemi hâlâ yürütüyor. Son deneme süresi ve worker sinyali aşağıdaki bilgilerde güncel görünür.'
-    : 'İşlem şu anda çalışıyor. Son denemenin başlangıç zamanı aşağıda gösterilir.'
   if (isWaitingJob(job)) return waitingJobDescription(job)
-  if (job.status === 'PENDING' || job.status === 'RETRY_SCHEDULED') return 'İşlem kuyruğa alındı ve çalıştırılmak için bekliyor.'
-  if (job.status === 'CANCELLED') return 'İşlem iptal edildi; dış pazaryerine yeni bir istek gönderilmiyor.'
   if (job.status === 'MANUAL_REVIEW') return 'İşlem manuel inceleme bekliyor. Ayrıntıları kontrol edip yeniden deneyebilirsiniz.'
   if (job.status === 'DEAD') return 'İşlem deneme limitine ulaştı ve tamamlanamadı.'
   if (job.status === 'BLOCKED') return 'İşlem engellendi ve otomatik olarak devam etmiyor.'
-  return 'İşlem durumu ve yürütme ayrıntıları aşağıda gösterilir.'
+  return null
 }
 
 function JobStatusSummary({ job }: { job: JobSummary }) {
   const tone = jobStateTone(job)
+  const statusDescription = jobStatusDescription(job)
   const lastEventAt = job.status === 'LEASED'
     ? job.heartbeatAt ?? job.lastAttemptStartedAt ?? job.startedAt ?? job.createdAt
     : job.completedAt ?? job.startedAt ?? job.createdAt
@@ -212,7 +207,7 @@ function JobStatusSummary({ job }: { job: JobSummary }) {
     <div>
       <span className="jobs-reference-section-kicker">İşlem Durumu</span>
       <h3 id="job-status-title"><JobStateGlyph tone={tone} />{jobStateLabel(job)}</h3>
-      <p>{jobStatusDescription(job)}</p>
+      {statusDescription ? <p>{statusDescription}</p> : null}
     </div>
     <div className="jobs-reference-status-hero-time">
       <small>{job.status === 'LEASED' ? 'Son worker sinyali' : 'Son kayıt'}</small>
