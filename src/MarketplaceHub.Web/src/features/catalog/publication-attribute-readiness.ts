@@ -1,3 +1,4 @@
+import { locative } from '../../shared/job-outcome'
 import { canonicalKey } from '../../shared/value-matching'
 import { currentValueMapping } from './value-mapping-rule'
 
@@ -197,7 +198,6 @@ export function classifyPublicationAttributeIssues(input: {
       })
     const mapping = mappings[0]
     const remote = mapping ? remoteById.get(mapping.externalId) : undefined
-    const required = selected.isRequired || remote?.isRequired === true
     if (!mapping || !remote) {
       // An unmapped panel attribute is not sent. Worth a word only when the category has a same-named field still unmapped
       // (a mapping forgotten); one the category does not list at all (Cep on Hepsiburada Bluz) is simply not its business.
@@ -223,13 +223,16 @@ export function classifyPublicationAttributeIssues(input: {
       const webColorReferences = input.valueReferencesByAttribute[webColorMapping.externalId]
       for (const value of selected.values) {
         const activeWebColor = webColorReferences && currentValueMapping(webColorReferences.mappings, value.id, webColorReferences.snapshotId, externalId => webColorReferences.items.some(item => item.externalId === externalId && item.isActive))
-        if (!activeWebColor) addIssue(webColorRemote?.isRequired === true || required, {
+        if (activeWebColor) continue
+        const stale = webColorReferences?.mappings.some(candidate => candidate.localId === value.id) === true
+        // The publication refuses the card for it whatever the field's own flag says (see checkFieldValues).
+        addIssue(true, {
           attribute: webColorRemote?.name ?? 'Web Color',
-          detail: `“${value.label || 'Seçili değer'}” için güncel ${platformName} Web Color değer eşlemesi yok.`,
+          detail: unmappedValueText(value.label, platformName, stale, ''),
           fix: { externalAttributeId: webColorMapping.externalId, attributeName: webColorRemote?.name ?? 'Web Color', localValueId: value.id, valueLabel: value.label },
           externalAttributeId: webColorMapping.externalId,
           localValueId: value.id,
-          state: webColorReferences?.mappings.some(candidate => candidate.localId === value.id) ? 'stale' : 'values'
+          state: stale ? 'stale' : 'values'
         })
       }
     }
@@ -240,20 +243,20 @@ export function classifyPublicationAttributeIssues(input: {
       ? mappings.filter(candidate => candidate === mapping || !isWebColorAttributeName(remoteById.get(candidate.externalId)?.name ?? ''))
       : [mapping]
     const several = fields.length > 1
-    for (const field of fields) {
-      const fieldRemote = remoteById.get(field.externalId)!
-      checkFieldValues(selected, fieldRemote, field === mapping ? required : selected.isRequired || fieldRemote.isRequired === true, several)
-    }
+    for (const field of fields) checkFieldValues(selected, remoteById.get(field.externalId)!, several)
   }
 
   return { requiredIssues, optionalWarnings }
 
   // One field's checks for a panel attribute's values: a free value the field does not take, and a value without a current
   // value mapping. With several fields the gap names the field, since the attribute alone would not say which one lacks it.
-  function checkFieldValues(selected: PublicationAttributeSelection, remote: PublicationAttributeReference, required: boolean, several: boolean) {
+  // Both block whether the field is required or not: every marketplace's publication refuses the card for a value it cannot
+  // send (PublicationValueRefusal on the server; owner, 18 Dec 2026: "kırmızı hata yoktu ama gönderemedi"). A field the product
+  // leaves empty says nothing here: nothing of it is sent, and a required one is named above.
+  function checkFieldValues(selected: PublicationAttributeSelection, remote: PublicationAttributeReference, several: boolean) {
     const fieldNote = several ? ` (${remote.name} alanı)` : ''
     if (selected.hasCustomValue && remote.allowsCustomValue !== true) {
-      addIssue(required, {
+      addIssue(true, {
         attribute: selected.name,
         detail: `${platformName} bu özellik için serbest değeri kabul etmiyor${fieldNote}.`,
         externalAttributeId: remote.externalId,
@@ -268,17 +271,27 @@ export function classifyPublicationAttributeIssues(input: {
     for (const value of selected.values) {
       const activeReference = references && currentValueMapping(references.mappings, value.id, references.snapshotId, externalId => references.items.some(item => item.externalId === externalId && item.isActive))
       if (!activeReference) {
-        addIssue(required, {
+        const stale = references?.mappings.some(candidate => candidate.localId === value.id) === true
+        addIssue(true, {
           attribute: selected.name,
-          detail: `“${value.label || 'Seçili değer'}” için güncel ${platformName} değer eşlemesi yok${fieldNote}.`,
+          detail: unmappedValueText(value.label, platformName, stale, fieldNote),
           fix: { externalAttributeId: remote.externalId, attributeName: remote.name, localValueId: value.id, valueLabel: value.label },
           externalAttributeId: remote.externalId,
           localValueId: value.id,
-          state: references?.mappings.some(candidate => candidate.localId === value.id) ? 'stale' : 'values'
+          state: stale ? 'stale' : 'values'
         })
       }
     }
   }
+}
+
+// A value the store cannot take, as the owner reads it beside the attribute's chip: "“Yıkamalı” değeri Trendyol’da eşlenmemiş.",
+// or that its mapping is on an older list.
+function unmappedValueText(label: string, platformName: string, stale: boolean, fieldNote: string) {
+  const value = `“${label || 'Seçili değer'}”`
+  return stale
+    ? `${value} değerinin ${platformName} eşlemesi güncel listede yok${fieldNote}; yeniden eşleyin.`
+    : `${value} değeri ${locative(platformName)} eşlenmemiş${fieldNote}.`
 }
 
 // The fields two or more panel attributes are mapped to, each with those attributes (by id), in field order.

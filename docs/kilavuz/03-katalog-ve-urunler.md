@@ -714,7 +714,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
 
 ## 3.13 Yayınlama ve güncelleme
 
-_Son doğrulama: 17 Aralık 2026._
+_Son doğrulama: 18 Aralık 2026 (değer kuralı tek: isteğe bağlı alanın eşlenmemiş değeri de zorunlu eksik)._
 
 **Yayınla** (4. adım): mağaza kartları seçilir; düğme **Yayınla** (yeni kartta **Ürünü Oluştur**). Sıra: ürünü kaydeder →
 seçili mağazalara kanal fiyatı yazar → her renk kartı için yayın işi açar; zaten yayında ya da yayını sürmekte olan kart
@@ -726,6 +726,16 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   yalnız ad, açıklama, görsel, varyant ve kategori ister. Zorunlu eksiği olan kart seçilemez (**Zorunlu Eksik**); "Kategori
   Eşle" ve "Şimdi eşle" (**Eksik Değer Eşlemeleri**) buradan açılır. Başlık uzunluğu, barkod biçimi gibi kurallar yalnız
   sunucuda denetlenir ve gönderimden sonra hata olarak döner.
+- **Değer kuralı tek** (sahip, 18 Ara 2026: "kırmızı hata yoktu ama gönderemedi"): üründe değeri olan bir özelliğin değeri o
+  mağazada eşlenmemişse (ya da eşlemesi eski listedeyse) alan **isteğe bağlı olsa da** zorunlu eksiktir: kırmızı yazılır
+  ("Ürün Detayı" çipi, "“Yıkamalı” değeri Trendyol’da eşlenmemiş."), Eksikleri Gider'in değer adımına düşer ve mağaza seçilemez;
+  çünkü yayın işi bu değeri gönderemez ve kartı reddeder. Mağazanın kabul etmediği serbest değer de öyledir. Üründe değeri
+  olmayan isteğe bağlı alan gönderilmez, uyarı da yazılmaz; zorunlu alan boşsa yine eksiktir. Sarı uyarı yalnız eşlenmemiş
+  aynı adlı alan için kalır (değer o alana gitmez). Kontrol ile yayın aynı kuralı kullanır; iki taraf aynı vakaları çalıştırır
+  (`publication-attribute-readiness.ts` › `checkFieldValues`; `PublicationValueRefusal.cs`; vakalar
+  `publication-value-rule.cases.json`). Ret metni alanı ve değeri adlandırır: "'Ürün Detayı: Yıkamalı' için doğrulanmış Trendyol
+  değer eşlemesi yok. …". Toplu yayın sonucunda her satır "MZ067 Kadın Roba Büzgülü… (Hepsiburada)" ve nedendir
+  (`bulk-publish-run.ts` › `bulkPublishFailureDetails`).
 - **Eksikler alan adıyla yazılır** (17 Ara 2026): her eksik alan bir çiptir (Materyal, Desi, Marka); panelin ve mağazanın birlikte
   istediği alan tek çiptir (`publish-gap-issues.ts` › `publishGapIssues`). Toplu yayın satırları da aynı adları kullanır.
   Çipe basınca (`use-publish-gap-fixes.tsx` › `usePublishGapFixes`):

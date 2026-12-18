@@ -139,11 +139,11 @@
 =5
 @ 418-425 "category id not a number"→"attribute snapshot not current"  [attribute snapshot not current]
 =2
-~    "Refusal": "ATTRIBUTE_SNAPSHOT_REQUIRED 422: Seçilen Hepsiburada kategorisinin güncel özellik snapshot'ı gerekir.",
+~    "Refusal": "ATTRIBUTE_SNAPSHOT_REQUIRED 422: Seçilen Hepsiburada kategorisinin güncel özellik listesi gerekir; Eşleştirmeler › Kategori Eşleme'de kategorinin özelliklerini Pazaryerinden Güncelle ile okuyun.",
 =5
 @ 426-433 "attribute snapshot not current"→"a mapping to a field not in the snapshot"  [a mapping to a field not in the snapshot]
 =2
-~    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: Özellik eşlemesi güncel Hepsiburada kategori snapshot'ında bulunamadı.",
+~    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: Özellik eşlemesi Hepsiburada kategorisinin güncel alan listesinde bulunamadı.",
 =5
 @ 434-441 "field not in the snapshot"→"standard field"  [a mapping to a standard field]
 =2
@@ -367,7 +367,7 @@
 =5
 @ 1733-1740 "two values of one attribute"→"attribute value without a value mapping"  [attribute value without a value mapping]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: Bu özellik değeri Hepsiburada'nın güncel değer listesinde eşlenmemiş; Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden eşleyin.",
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Kumaş: Pamuk' için doğrulanmış Hepsiburada değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Hepsiburada değeriyle eşleyin.",
 =5
 @ 1741-1748 "without a value mapping"→"no longer active"  [attribute value no longer active]
 =2
@@ -375,7 +375,7 @@
 =5
 @ 1749-1756 "attribute value no longer active"→"free text on a field that takes none"  [free text on a field that takes none]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Yaka Tipi' serbest değer kabul etmiyor; doğrulanmış değer eşlemesi gerekir.",
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Yaka Tipi' serbest değer kabul etmiyor ('Hakim Yaka'); listeden bir değer seçip eşleyin.",
 =5
 @ 1757-1764 "free text on a field that takes none"→"option without a mapped panel attribute"  [option without a mapped panel attribute]
 =2
@@ -385,11 +385,13 @@
 =2
 ~    "Refusal": "OPTION_VALUE_MAPPING_REQUIRED 422: 'Beden:  L ' seçeneği için güncel Hepsiburada değer eşlemesi gerekir.",
 =5
-@ 1741-1748 "attribute"→"option"  [option value without a value mapping]
-=8
+@ 1773-1780 "panel value, field takes no free text"→"value mapping"  [option value without a value mapping]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Renk: Siyah' için doğrulanmış Hepsiburada değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Hepsiburada değeriyle eşleyin.",
+=5
 @ 1781-1788 "without a value mapping"→"mapped to two values"  [option value mapped to two values]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS 422: Bu panel değeri birden fazla Hepsiburada seçeneğine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin.",
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS 422: 'Renk: Siyah' birden fazla Hepsiburada değerine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin.",
 =5
 @ 1789-1796 "option value mapped to two values"→"required field left empty"  [required field left empty]
 =2
@@ -423,7 +425,7 @@
 =6
 +  {
 +    "Scenario": "option on two fields, the second without a value mapping",
-+    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Kalıp' alanı: Bu özellik değeri Hepsiburada'nın güncel değer listesinde eşlenmemiş; Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden eşleyin.",
++    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Kalıp: Siyah' için doğrulanmış Hepsiburada değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Hepsiburada değeriyle eşleyin.",
 +    "Draft": null,
 +    "Skus": [],
 +    "PayloadHash": null,

@@ -122,7 +122,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var categorySnapshot = await db.ReferenceSnapshots.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES"
                 && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
-        if (categorySnapshot is null) return Fail("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçilen Hepsiburada kategorisinin güncel özellik snapshot'ı gerekir.");
+        if (categorySnapshot is null) return Fail("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçilen Hepsiburada kategorisinin güncel özellik listesi gerekir; Eşleştirmeler › Kategori Eşleme'de kategorinin özelliklerini Pazaryerinden Güncelle ile okuyun.");
         var remoteAttributes = await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.SnapshotId == categorySnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
         var attributeMappings = await db.AttributeMappings.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId
@@ -134,7 +134,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var mappingsByLocalId = AttributeFieldConflict.ByLocalId(attributeMappings);
         foreach (var mapping in attributeMappings)
         {
-            if (!remoteById.ContainsKey(mapping.ExternalId)) return Fail("ATTRIBUTE_MAPPING_STALE", "Özellik eşlemesi güncel Hepsiburada kategori snapshot'ında bulunamadı.", status: 409);
+            if (!remoteById.ContainsKey(mapping.ExternalId)) return Fail("ATTRIBUTE_MAPPING_STALE", "Özellik eşlemesi Hepsiburada kategorisinin güncel alan listesinde bulunamadı.", status: 409);
             var propertyName = AttributeImportKey(mapping.ExternalId);
             if (propertyName is null || ReservedAttributeKeys.Contains(propertyName))
                 return Fail("ATTRIBUTE_IMPORT_KEY_INVALID", "Hepsiburada kategori özelliğinin aktarım alanı anahtarı geçersiz veya standart alanla çakışıyor.");
@@ -353,12 +353,12 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             var several = optionMappings.Count > 1;
             foreach (var optionMapping in optionMappings)
             {
-                if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' eşlemesi güncel Hepsiburada kategori snapshot'ında bulunamadı.");
+                if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneğinin eşlendiği alan Hepsiburada kategorisinin güncel alan listesinde bulunamadı.");
                 var localValue = localValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));
                 string optionValue;
                 if (localValue is not null)
                 {
-                    var valueMapping = await ResolveMappedValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, localValue.Id, localValue.Value, cancellationToken);
+                    var valueMapping = await ResolveMappedValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, optionRemote.Name, localValue.Id, localValue.Value, cancellationToken);
                     if (!valueMapping.Succeeded) return AttributeFieldConflict.ForField<string, ProductPublicationDraft>(valueMapping, optionRemote.Name, several);
                     optionValue = valueMapping.Value!;
                 }
@@ -564,16 +564,19 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         {
             if (!localValues.Any(value => value.AttributeId == assignment.AttributeId && value.Id == valueId)) return ServiceResult<string>.Fail("ATTRIBUTE_VALUE_INVALID", $"'{remote.Name}' için seçilen yerel değer bulunamadı.", 422);
             var localValue = localValues.First(value => value.AttributeId == assignment.AttributeId && value.Id == valueId);
-            return await ResolveMappedValueAsync(tenantId, connectionId, categoryId, attributeId, valueId, localValue.Value, cancellationToken);
+            return await ResolveMappedValueAsync(tenantId, connectionId, categoryId, attributeId, remote.Name, valueId, localValue.Value, cancellationToken);
         }
         var custom = assignment.TextValue?.Trim()
             ?? assignment.NumberValue?.ToString(CultureInfo.InvariantCulture)
             ?? assignment.BooleanValue?.ToString().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(custom) || remote.AllowsCustomValue != true) return ServiceResult<string>.Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"'{remote.Name}' serbest değer kabul etmiyor; doğrulanmış değer eşlemesi gerekir.", 422);
+        if (string.IsNullOrWhiteSpace(custom) || remote.AllowsCustomValue != true)
+            return ServiceResult<string>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.FreeValue(remote.Name, custom), 422);
         return ServiceResult<string>.Ok(custom);
     }
 
-    private async Task<ServiceResult<string>> ResolveMappedValueAsync(Guid tenantId, Guid connectionId, string categoryId, string attributeId, Guid localValueId, string localValue, CancellationToken cancellationToken)
+    // An optional field's value is refused like a required one's (PublicationValueRefusal): Hepsiburada's import takes only
+    // the values it lists, and the publish check blocks the same values. attributeName names the field in the refusal.
+    private async Task<ServiceResult<string>> ResolveMappedValueAsync(Guid tenantId, Guid connectionId, string categoryId, string attributeId, string attributeName, Guid localValueId, string localValue, CancellationToken cancellationToken)
     {
         var scope = $"{categoryId}/{attributeId}";
         var snapshotId = await db.ReferenceSnapshots.AsNoTracking()
@@ -582,30 +585,21 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             .Select(snapshot => (Guid?)snapshot.Id)
             .FirstOrDefaultAsync(cancellationToken);
         if (snapshotId is null)
-            return ServiceResult<string>
-                .Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED",
-                    "Bu özellik değeri Hepsiburada'nın güncel değer listesinde eşlenmemiş; Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden eşleyin.",
-                    422);
+            return ServiceResult<string>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.Unmapped("Hepsiburada", attributeName, localValue), 422);
         var mappings = await db.AttributeValueMappings.AsNoTracking()
             .Where(mapping => mapping.TenantId == tenantId && mapping.ConnectionId == connectionId && mapping.LocalId == localValueId && mapping.ScopeExternalId == scope && mapping.SnapshotId == snapshotId && mapping.Status == "VERIFIED")
             .ToListAsync(cancellationToken);
         if (mappings.Count == 0)
-            return ServiceResult<string>
-                .Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED",
-                    "Bu özellik değeri Hepsiburada'nın güncel değer listesinde eşlenmemiş; Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden eşleyin.",
-                    422);
+            return ServiceResult<string>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.Unmapped("Hepsiburada", attributeName, localValue), 422);
         var externalIds = mappings.Select(mapping => mapping.ExternalId).ToArray();
         var remoteValues = await db.ReferenceItems.AsNoTracking()
             .Where(item => item.TenantId == tenantId && item.SnapshotId == snapshotId && item.ResourceType == "ATTRIBUTE_VALUES" && item.IsActive && externalIds.Contains(item.ExternalId))
             .ToListAsync(cancellationToken);
         if (remoteValues.Count == 0)
-            return ServiceResult<string>
-                .Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED",
-                    "Hepsiburada değer eşlemesi güncel değer listesinde bulunamadı; Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinde Pazaryerinden Güncelle ile listeyi yenileyip yeniden eşleyin.",
-                    422);
+            return ServiceResult<string>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.Stale("Hepsiburada", attributeName, localValue), 422);
         var selectedValueName = SelectOutboundEnumValue(localValue, remoteValues.Select(item => item.Name).ToArray());
         return selectedValueName is null
-            ? ServiceResult<string>.Fail("ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS", "Bu panel değeri birden fazla Hepsiburada seçeneğine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin.", 422)
+            ? ServiceResult<string>.Fail("ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS", PublicationValueRefusal.Ambiguous("Hepsiburada", attributeName, localValue), 422)
             : ServiceResult<string>.Ok(selectedValueName);
     }
 
