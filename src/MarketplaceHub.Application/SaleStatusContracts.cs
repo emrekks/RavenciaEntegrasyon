@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -29,15 +30,61 @@ public sealed record SaleStatusPlatform(string Code, bool WholeFamily, string Co
     bool ClosedTakesPriceStock = false,
     int ReadBatch = 1, int? MaxCodeLength = null)
 {
+    // ClosingReason: the reason the marketplace's list gives a listing the switch closed (Hepsiburada ByMerchant, n11 Suspended,
+    // Shopify DRAFT); only that closure is the switch's, any other closure leaves it unknown. Where closing archives it is the
+    // archive. Null: every closure beyond a stock of 0 is the switch's (PTT AVM, Pazarama).
+    public string? ClosingReason { get; init; }
+    public string? SwitchReason => ClosesByArchive ? ListingSaleState.Archived : ClosingReason;
+    // StockBeforeOpening: where price and stock pause while closed, what the product owes goes before the opening (Trendyol's
+    // archive; Hepsiburada, which opens no listing whose stock or price is 0); otherwise the opening goes first and the stock right
+    // after (Pazarama, n11). Where they never pause it always goes first (R2).
+    public bool StockBeforeOpening { get; init; }
+    public bool SendsStockFirst => !PausesPriceStock || StockBeforeOpening;
+    // OpenWhenUnmarked: its list names only the switch's closing (Shopify DRAFT) and no state of an open product, so a listed
+    // product without a closure is open as far as the switch goes. Only the job's own read takes it so; the stored state stays
+    // unknown (ACTIVE is no proof of sale on a sales channel: marketplace-docs/shopify.md "Sale state").
+    public bool OpenWhenUnmarked { get; init; }
+    // ClosesAsDraft: closing takes the whole product back to a draft (Shopify), which the window tells.
+    public bool ClosesAsDraft { get; init; }
+    // NoCodePrefix: a link id that names the listing without the code a request sends (n11's "n11:{id}", an item read without a
+    // stock code): no code, never guessed.
+    public string? NoCodePrefix { get; init; }
+    // What the owner calls a unit's code there, as in "Ürünün {mağaza} {CodeLabel} panelde yok".
+    public string CodeLabel { get; init; } = "barkodu";
+    // WholeFamily: the biggest product number its request takes (PTT AVM's UrunId is an xs:int, Shopify's product id 64-bit).
+    public long MaxProductNumber { get; init; } = int.MaxValue;
+    // ReadsByProductNumber: a whole-family product is read back by its own number (Shopify's "id:" search), not by its model code.
+    public bool ReadsByProductNumber { get; init; }
+
     // What the listed sale state says of the panel's switch. A listing closed only because its stock is 0 is open as far as the
-    // switch goes (owner, 6 Nov 2026: such a variant reads as on sale on every screen). Where closing archives, only an archived
-    // listing is closed; a block of the marketplace's own (blacklisted, locked) or a closure without a reason says nothing of the
-    // archive, so the switch is unknown. Unknown stays unknown.
+    // switch goes (owner, 6 Nov 2026: such a variant reads as on sale on every screen). Where the switch's closing has a reason of
+    // its own (SwitchReason: Trendyol's archive), only that closure is closed; a block of the marketplace's own (blacklisted,
+    // locked) or a closure without a reason says nothing of the switch, so it is unknown. Unknown stays unknown.
     public string? SwitchState(string? state, string? reason)
     {
         if (state == ListingSaleState.OffSale && reason == ListingSaleState.StockZero) return ListingSaleState.OnSale;
-        if (!ClosesByArchive || state != ListingSaleState.OffSale) return state;
-        return reason == ListingSaleState.Archived ? ListingSaleState.OffSale : null;
+        if (SwitchReason is not { } closing || state != ListingSaleState.OffSale) return state;
+        return reason == closing ? ListingSaleState.OffSale : null;
+    }
+
+    // The job's read of what the list shows now: SwitchState, and open for a listed product without a state where the list names
+    // only the closing (OpenWhenUnmarked).
+    public string? ReadState(string? state, string? reason) => state is null && OpenWhenUnmarked ? ListingSaleState.OnSale : SwitchState(state, reason);
+
+    // Whether a card shows the request as waiting for the list: where the list names only the closing (OpenWhenUnmarked), an opening
+    // the list does not show closed is done as far as it can tell, so it is not shown as "being checked" or "not reported".
+    public bool ShowsRequest(string? request, string? listedState) =>
+        !(OpenWhenUnmarked && request == ListingSaleState.OnSale && listedState != ListingSaleState.OffSale);
+
+    // A whole-family product's number as a request sends it: a positive whole number up to MaxProductNumber; a global id
+    // ("gid://shopify/Product/8123456789012", as a publication answer stores it) is read as its number. Null when it names none.
+    public string? ProductNumber(string? externalId)
+    {
+        var text = externalId?.Trim() ?? "";
+        if (text.StartsWith("gid://", StringComparison.Ordinal) && text.Contains("/Product/", StringComparison.Ordinal)) text = text[(text.LastIndexOf('/') + 1)..];
+        return long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 && number <= MaxProductNumber
+            ? number.ToString(CultureInfo.InvariantCulture)
+            : null;
     }
 }
 
@@ -46,7 +93,9 @@ public enum SaleStatusLinkCode { ExternalId, ExternalBarcode }
 
 // How the panel'"'"'s own product write opens a closed product, so a product closed from the panel is published without it. ActiveFlag:
 // the request carries the product'"'"'s Active flag (PTT AVM'"'"'s UpdateProductsV3), left out by PttAvmProductPayloadRules.KeepSaleState.
-public enum SaleStatusReopeningWrite { None, ActiveFlag }
+// StatusField: the request carries the product's status (Shopify's productSet "status":"ACTIVE"), left out by
+// ShopifySaleStatus.KeepSaleState: productSet leaves an omitted field as it is.
+public enum SaleStatusReopeningWrite { None, ActiveFlag, StatusField }
 
 public static class SaleStatusPlatforms
 {
@@ -66,13 +115,35 @@ public static class SaleStatusPlatforms
         // send to an archived barcode, so none is told apart: a send that does not get through leaves the product closed with its
         // reason.
         new(PlatformCodes.Trendyol, WholeFamily: false, "barcode", PausesPriceStock: true, ReportsSaleState: true, SaleStatusLinkCode.ExternalBarcode, ClosesByArchive: true, ReadBatch: TrendyolReadBatch,
-            MaxCodeLength: TrendyolMaxBarcodeLength),
+            MaxCodeLength: TrendyolMaxBarcodeLength) { StockBeforeOpening = true },
         // PTT AVM takes price and stock of a closed product and keeps it closed (live 16 Dec 2026: 594 closed cards).
         new(PlatformCodes.PttAvm, WholeFamily: true, "productId", PausesPriceStock: false, ReportsSaleState: true, ProductWriteReopens: SaleStatusReopeningWrite.ActiveFlag,
-            ClosedTakesPriceStock: true),
+            ClosedTakesPriceStock: true) { CodeLabel = "ürün numarası" },
         // Pazarama documents nothing about a closed product's price and stock, so they wait for the opening; its product list
         // never carried the sale state (marketplace-docs/pazarama.md).
-        new(PlatformCodes.Pazarama, WholeFamily: false, "barcode", PausesPriceStock: true, ReportsSaleState: false)
+        new(PlatformCodes.Pazarama, WholeFamily: false, "barcode", PausesPriceStock: true, ReportsSaleState: false),
+        // Hepsiburada (owner, 18 Dec 2026): POST listings/merchantid/{m}/sku/{HepsiburadaSku}/deactivate or /activate, one listing a
+        // call, answered at once with 200 and no body (offline hepsiburada-api-son.md "Listing Satışa Açma/Kapatma", OpenAPI
+        // activateListing / deactivateListing ~5889). A listing closed so lists isSalable=false with deactivationReasons ByMerchant.
+        // A price and stock send opens a closed listing (FAQ 8: "ürüne stok ve fiyat bilgisi besleyerek satışa açabilirsiniz"), so
+        // they pause while it is closed; activate opens no listing whose stock or price is 0, so the opening sends what is owed first.
+        new(PlatformCodes.Hepsiburada, WholeFamily: false, "sku", PausesPriceStock: true, ReportsSaleState: true)
+            { ClosingReason = ListingSaleState.BySeller, StockBeforeOpening = true, CodeLabel = "SKU'su" },
+        // n11 (owner, 18 Dec 2026): the product update task (POST ms/product/tasks/product-update) closes a SKU with status Suspended
+        // ("ürünü satıştan çekmek için") and opens it with Active, at most 1,000 SKUs a task, its result read from the task details
+        // (developer.n11.com "Ürün Bilgisi Güncelleme", read 18 Dec 2026). Its product query lists such a SKU status Suspended.
+        // Whether n11 takes price and stock of a suspended SKU is not documented, so they pause and go right after the opening.
+        new(PlatformCodes.N11, WholeFamily: false, "stockCode", PausesPriceStock: true, ReportsSaleState: true)
+            { ClosingReason = ListingSaleState.Suspended, NoCodePrefix = "n11:", CodeLabel = "stok kodu" },
+        // Shopify (owner, 17 Dec 2026): closing takes the product to DRAFT ("Taslağa al"), opening makes it ACTIVE, with productUpdate,
+        // answered at once (offline shopify-admin-graphql-referans-son.md "productUpdate", ~47685). One Shopify product holds every
+        // colour of a model, so the whole model goes. Price and stock writes do not touch the status, so they keep flowing; a
+        // productSet carries "status":"ACTIVE", so a product closed from the panel is published without it.
+        new(PlatformCodes.Shopify, WholeFamily: true, "productId", PausesPriceStock: false, ReportsSaleState: true, ProductWriteReopens: SaleStatusReopeningWrite.StatusField)
+        {
+            ClosingReason = ListingSaleState.Draft, OpenWhenUnmarked = true, ClosesAsDraft = true, CodeLabel = "ürün numarası", MaxProductNumber = long.MaxValue,
+            ReadsByProductNumber = true
+        }
     ];
 
     public static SaleStatusPlatform? Of(string? platformCode) =>
@@ -82,11 +153,53 @@ public static class SaleStatusPlatforms
     public static string Request(SaleStatusPlatform platform, IEnumerable<string> codes, bool close) =>
         new JsonObject { ["items"] = new JsonArray([.. codes.Select(code => (JsonNode)new JsonObject { [platform.CodeField] = code, ["archived"] = close })]) }.ToJsonString();
 
+    // The adapter's side of Request: each code with whether it is to close, in order, each code once; null unless the body holds 1 to
+    // max items, each a non-empty CodeField and an archived flag (the adapter then sends nothing).
+    public static IReadOnlyList<(string Code, bool Close)>? ReadRequest(SaleStatusPlatform platform, string payloadJson, int max = 100)
+    {
+        try
+        {
+            if (JsonNode.Parse(payloadJson) is not JsonObject root || root["items"] is not JsonArray items || items.Count < 1 || items.Count > max) return null;
+            var changes = new List<(string Code, bool Close)>();
+            foreach (var node in items)
+            {
+                if (node is not JsonObject item || item[platform.CodeField] is not JsonValue code || !code.TryGetValue<string>(out var text) || string.IsNullOrWhiteSpace(text)
+                    || item["archived"] is not JsonValue flag || !flag.TryGetValue<bool>(out var close)) return null;
+                changes.Add((text.Trim(), close));
+            }
+            return changes.DistinctBy(change => change.Code, StringComparer.OrdinalIgnoreCase).Count() == changes.Count ? changes : null;
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException) { return null; }
+    }
+
     // The code a unit sends for one variant link; null when the link holds none, which is never guessed.
     public static string? CodeOf(SaleStatusPlatform platform, string externalId, string? externalBarcode)
     {
         var code = platform.LinkCode == SaleStatusLinkCode.ExternalBarcode ? externalBarcode : externalId;
-        return string.IsNullOrWhiteSpace(code) || MarketplaceVariantLinkHealth.IsListingPlaceholder(code) || code.Trim().Length > platform.MaxCodeLength ? null : code.Trim();
+        return string.IsNullOrWhiteSpace(code) || MarketplaceVariantLinkHealth.IsListingPlaceholder(code) || code.Trim().Length > platform.MaxCodeLength
+            || platform.NoCodePrefix is { } none && code.Trim().StartsWith(none, StringComparison.Ordinal) ? null : code.Trim();
+    }
+}
+
+// A sale-status call the marketplace answered at once (Hepsiburada's activate/deactivate, Shopify's productUpdate): the adapter puts
+// each code's answer in the operation id, and the job reads it from there without asking the marketplace again.
+public static class SaleStatusAnswers
+{
+    private const string Prefix = "sale-answered:";
+
+    public static string Of(IReadOnlyList<RemoteOperationLine> lines) => Prefix + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(lines));
+
+    // Null when the id is not one of these or cannot be read.
+    public static RemoteOperationStatus? Read(string? operationId)
+    {
+        if (operationId is null || !operationId.StartsWith(Prefix, StringComparison.Ordinal)) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<List<RemoteOperationLine>>(Convert.FromBase64String(operationId[Prefix.Length..])) is { } lines
+                ? new RemoteOperationStatus(operationId, "COMPLETED", lines)
+                : null;
+        }
+        catch (Exception exception) when (exception is FormatException or JsonException) { return null; }
     }
 }
 
@@ -207,9 +320,12 @@ public sealed record SaleStatusDirection(int Models, int Cards, int Variants, in
 
 // Ready false: the store takes no request now (NotReadyReason). WholeFamily: every colour card of a model goes together there.
 // ClosesByArchive: closing archives the listing there. WithoutCodeVariants: linked variants of the selection whose link holds no
-// code to send (a Trendyol link without its barcode): either request leaves them out, and the window says so.
+// code to send (a Trendyol link without its barcode): either request leaves them out, and the window says so. ClosesAsDraft:
+// closing takes the product back to a draft there (Shopify). StockBeforeOpening: what a paused product owes goes before its opening
+// (SaleStatusPlatform.StockBeforeOpening). CodeLabel: what the owner calls the code a request sends there ("barkodu", "stok kodu").
 public sealed record SaleStatusConnection(Guid ConnectionId, string PlatformCode, string DisplayName, bool Ready, string? NotReadyReason, bool WholeFamily, bool PausesPriceStock,
-    bool ReportsSaleState, int NotLinkedModels, SaleStatusDirection Open, SaleStatusDirection Close, bool ClosesByArchive, int WithoutCodeVariants);
+    bool ReportsSaleState, int NotLinkedModels, SaleStatusDirection Open, SaleStatusDirection Close, bool ClosesByArchive, int WithoutCodeVariants, bool ClosesAsDraft,
+    bool StockBeforeOpening, string CodeLabel);
 
 public sealed record SaleStatusPreview(int ModelCount, int CardCount, IReadOnlyList<SaleStatusConnection> Connections);
 

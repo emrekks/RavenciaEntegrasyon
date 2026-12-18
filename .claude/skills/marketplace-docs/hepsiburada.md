@@ -121,6 +121,23 @@ Turkey time (`HepsiburadaJsonMapper.QueryTime`). Migration `20261019140000_Corre
   `PriceIsLessThanOrEqualToZero`+stock (47), `ByMerchant`+stock (1); `isSalable=false` exactly when stock is 0.
   Code: `HepsiburadaJsonMapper.SaleStateReason`.
 
+## Sale open/close from the panel (18 Dec 2026)
+- `POST listings/merchantid/{merchantId}/sku/{sku}/deactivate` closes a listing, `.../activate` opens it; path `sku` is the
+  HepsiburadaSku (the listing's unique id; the link's ExternalId), header User-Agent, answer 200 "Success" with no body
+  (offline `hepsiburada-api-son.md` "Listing Satışa Açma/Kapatma" ~4465 and OpenAPI `activateListing` / `deactivateListing`
+  ~5889). One listing a call, synchronous: no tracking id, the answer is the result (`HepsiburadaSaleStatus`,
+  `SaleStatusAnswers`). Listing bucket 100/min.
+- "Stok ve fiyat bilgisi 0 olan listingler bu endpoint üzerinden satışa açılamaz" (~4469), and FAQ 8 (~112): a closed
+  listing opens again by the activate call or by "ürüne stok ve fiyat bilgisi besleyerek". So while the panel keeps it
+  closed its price and stock sends pause (offers INACTIVE), and an opening sends what it owes first, then activates
+  (`SaleStatusPlatform.StockBeforeOpening`). The error body of a refused call is not documented: a 4xx is read as
+  Hepsiburada's refusal ("stoğu ya da fiyatı 0 olan listing açılamaz" said on an opening), a 5xx/timeout as unclear.
+- Read-back: the listing read (`hbSkuList`, one SKU a read; `ListCatalogAsync` tries `productId` first, so two calls)
+  shows a closed listing isSalable=false with `deactivationReasons` ByMerchant → BY_SELLER (live 22 Oct 2026 saw it once).
+  Only BY_SELLER is the panel switch's closing; isSuspended / isLocked / isFrozen are Hepsiburada's own (unknown).
+- **Unverified on live** (no call made yet): whether activate on an already open listing answers 200, and whether a
+  stock-only upload to a ByMerchant-closed listing opens it (the FAQ says stock and price together).
+
 ## Statuses (own mapping in `OrderModels.cs`)
 OPEN/UNPACKED → New; PROCESSING → Processing; PACKAGED/INVOICED/READY_TO_SHIP → ReadyToShip; SHIPPED/INTRANSIT →
 Shipped; DELIVERED; UNDELIVERED → Undelivered (Teslim Edilemedi, as elsewhere; it was OnHold/Askıda before 5 Nov 2026,

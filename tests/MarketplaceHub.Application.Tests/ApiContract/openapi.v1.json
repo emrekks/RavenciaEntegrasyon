@@ -54233,7 +54233,10 @@
           "open",
           "close",
           "closesByArchive",
-          "withoutCodeVariants"
+          "withoutCodeVariants",
+          "closesAsDraft",
+          "stockBeforeOpening",
+          "codeLabel"
         ],
         "type": "object",
         "properties": {
@@ -54281,6 +54284,15 @@
           "withoutCodeVariants": {
             "type": "integer",
             "format": "int32"
+          },
+          "closesAsDraft": {
+            "type": "boolean"
+          },
+          "stockBeforeOpening": {
+            "type": "boolean"
+          },
+          "codeLabel": {
+            "type": "string"
           }
         }
       },

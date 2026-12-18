@@ -391,9 +391,10 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
     // The latest sale request of the card's matched variants the marketplace's list does not show yet; the worst outcome names it.
     private PlatformSaleRequestView? OpenSaleRequest(string platformCode, IReadOnlyCollection<LinkRow> links)
     {
-        var asked = links.Where(link => link.SaleRequest is not null).ToList();
-        if (asked.Count == 0) return null;
         var platform = SaleStatusPlatforms.Of(platformCode);
+        // Where the list names only a closing (Shopify), an opening it does not show closed has nothing to wait for.
+        var asked = links.Where(link => link.SaleRequest is not null && (platform?.ShowsRequest(link.SaleRequest, link.SaleState) ?? true)).ToList();
+        if (asked.Count == 0) return null;
         var reports = platform?.ReportsSaleState ?? true;
         var now = (clock ?? TimeProvider.System).GetUtcNow();
         // Compared as the switch reads the list: a Trendyol product opened with a stock of 0 is out of the archive, not "still closed".

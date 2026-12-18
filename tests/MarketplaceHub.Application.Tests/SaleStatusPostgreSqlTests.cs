@@ -148,7 +148,8 @@ public sealed class SaleStatusRequestPostgreSqlTests(PostgreSqlTenantIsolationFi
     [PostgreSqlFact]
     public async Task AMarketplaceWithoutTheOperationIsRefused()
     {
-        var store = await new SaleStatusStore(fixture, PlatformCodes.N11).OpenAsync();
+        // Every marketplace takes it since 18 Dec 2026; a connection of another kind (the e-invoice provider) does not.
+        var store = await new SaleStatusStore(fixture, PlatformCodes.TrendyolEFaturam).OpenAsync();
         var cards = await store.AddModelAsync("MZ036", ["Siyah"], null, Off);
 
         Assert.Equal("SALE_STATUS_UNSUPPORTED", (await store.AskAsync([cards[0].Id], close: false)).Error?.Code);
@@ -674,7 +675,7 @@ public sealed class SaleStatusJobPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         Assert.Empty(store.Port.Calls);
         Assert.Equal((JobCompletionKind.ManualReview, "PTTAVM_SALE_STATUS_STOCK_NOT_SENT"), (done.Kind, done.ErrorCode));
         Assert.Contains("1 ürün açılmadı", done.ErrorSummary);
-        Assert.Contains("MZ036 · PttAVM fiyat-stok isteğini reddetti: Ürün kilitli", done.ErrorSummary);
+        Assert.Contains("MZ036 (PttAVM fiyat-stok isteğini reddetti: Ürün kilitli)", done.ErrorSummary);
         Assert.All(await LinksAsync(store), link => Assert.Null(link.PanelSaleRequest));
 
         Assert.True((await store.RunAsync(job)).Continues);

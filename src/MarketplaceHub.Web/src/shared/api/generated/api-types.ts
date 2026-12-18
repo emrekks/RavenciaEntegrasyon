@@ -5366,6 +5366,9 @@ export type SaleStatusConnection = {
   close: SaleStatusDirection
   closesByArchive: boolean
   withoutCodeVariants: number
+  closesAsDraft: boolean
+  stockBeforeOpening: boolean
+  codeLabel: string
 }
 
 export type SaleStatusDirection = {

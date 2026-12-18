@@ -12,10 +12,11 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   asked again; one whose call left no answer (a timeout, a worker that stopped) is unclear and is not asked again either.
 // - Slices of a minute (Continue): the job gives its lock and its place back between them, so a store's other product work and
 //   every sale's stock (a better priority, another lock) go in between. It takes its tokens from the marketplace's write quota.
-// - Stock and price (R2): where the marketplace takes them for a closed product (PTT AVM) they never stop, and what a product still
-//   owes (an offer an import made INACTIVE, a change on its way) goes before its opening: it is never opened with an old stock.
-//   Where they were paused (Pazarama, not known to take them while closed) an opening clears the stock mark and sends them at once;
-//   where closing archives (Trendyol) they are paused too, and an opening sends what is owed first, then unarchives.
+// - Stock and price (R2): where the marketplace takes them for a closed product (PTT AVM, Shopify) they never stop, and what a
+//   product still owes (an offer an import made INACTIVE, a change on its way) goes before its opening: it is never opened with an
+//   old stock. Where they were paused (Pazarama, n11: not known to take them while closed) an opening clears the stock mark and
+//   sends them at once; where the debt goes first (Trendyol's archive, Hepsiburada: SaleStatusPlatform.StockBeforeOpening) they
+//   are paused too, and an opening sends what is owed first, then opens.
 // - The shown state is never written here: only the list read afterwards changes it. The request is kept on the variant links.
 internal sealed class SaleStatusJobService(
     AppDbContext db,
@@ -171,13 +172,14 @@ internal sealed class SaleStatusJobService(
             && last.All(item => item.unit.Result == SaleStatusUnitResults.Uncertain && (state.Payload.ReopenedAt is not { } reopened || item.unit.AnsweredAt >= reopened));
     }
 
-    // R2 where the marketplace takes price and stock while closed, and where closing archives (Trendyol: its paused offers' debt is
-    // sent to the archived barcode, then it is unarchived): what the product still owes goes first. True: the opening waits
-    // for that send, or was given up because it did not get through (the product stays closed and the owner is told).
+    // R2 where the marketplace takes price and stock while closed, and where the paused debt goes before the opening
+    // (SaleStatusPlatform.StockBeforeOpening: Trendyol's archived barcode, a Hepsiburada listing): what the product still owes goes
+    // first. True: the opening waits for that send, or was given up because it did not get through (the product stays closed and
+    // the owner is told).
     private async Task<bool> StockFirstAsync(State state, int index, HashSet<string> newer, CancellationToken cancellationToken)
     {
         var unit = state.Units[index];
-        if (state.Close || state.Platform.PausesPriceStock && !state.Platform.ClosesByArchive || unit.Codes.All(newer.Contains)) return false;
+        if (state.Close || !state.Platform.SendsStockFirst || unit.Codes.All(newer.Contains)) return false;
         var now = timeProvider.GetUtcNow();
         // Started again by the owner after it stopped while waiting (a switch that was off, a passive store): the send of then and
         // how long it waited are no answer of this run.
@@ -325,9 +327,11 @@ internal sealed class SaleStatusJobService(
 
     // What the accepted call says of each code. A marketplace that works on the request first (Trendyol's batch: IN_PROGRESS)
     // leaves the unit PENDING, read again by PollAsync. B-4: a failed line the marketplace did not refuse (a timeout, a 5xx or a
-    // quota wait on its barcode, or an answer that does not name it) is unclear, never a refusal.
+    // quota wait on its barcode, or an answer that does not name it) is unclear, never a refusal. A call answered at once carries its
+    // answer in its id (SaleStatusAnswers: Hepsiburada, Shopify) and the marketplace is not asked again.
     private async Task<SaleStatusUnit> AcceptedAsync(State state, SaleStatusUnit unit, IReadOnlyList<string> codes, string effectKey, string operationId, CancellationToken cancellationToken)
     {
+        if (SaleStatusAnswers.Read(operationId) is { } answered) return Answered(state, unit, codes, answered);
         run.TrackRequest();
         var outcome = await products.GetOperationAsync(Context(state, $"{effectKey}:result"), operationId, cancellationToken);
         if (!outcome.IsSuccess)
@@ -429,7 +433,7 @@ internal sealed class SaleStatusJobService(
 
     private static string IssueKey(State state, string code) => $"{state.Platform.Code.ToLowerInvariant()}-sale-status:{state.ConnectionId:N}:{code}";
     private static string Shown(State state, SaleStatusUnit unit, string code) => state.Platform.WholeFamily ? unit.Label : code;
-    private static string Reason(string? message) => string.IsNullOrWhiteSpace(message) ? "" : $" · {message.Trim().TrimEnd('.')}";
+    private static string Reason(string? message) => string.IsNullOrWhiteSpace(message) ? "" : $" ({message.Trim().TrimEnd('.')})";
     private static string? SafeCode(string? code) => string.IsNullOrWhiteSpace(code) ? null : code.Trim()[..Math.Min(code.Trim().Length, 128)];
 
     // A marketplace's own words in a message, at most MessageLength characters (Trendyol lists every failure reason of a barcode).

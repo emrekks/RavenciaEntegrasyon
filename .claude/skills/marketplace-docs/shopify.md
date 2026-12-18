@@ -73,6 +73,20 @@ UTC, ISO with Z.
   and ARCHIVED are closed; ACTIVE stays unknown because channel publication (`publishedOnCurrentPublication`,
   `publishedAt`) is not read. Code: `ShopifyHttpClient.MapProduct`.
 
+## Sale open/close from the panel (owner 17 Dec, built 18 Dec 2026)
+- Closing = product status DRAFT ("Taslağa al"), opening = ACTIVE, with
+  `productUpdate(product:{id:"gid://shopify/Product/{n}",status})` returning `product{id status}` and `userErrors`
+  (offline `shopify-admin-graphql-referans-son.md` "productUpdate" ~47685, write_products). Synchronous: the answer is the
+  result (`ShopifySaleStatus`, `SaleStatusAnswers`); a status other than the one asked is unclear, userErrors a refusal.
+- One Shopify product is the whole model (every colour card), so the unit is the product number from the card's product
+  link or the model link (`SaleStatusPlatform.ProductNumber`; a stored gid is read as its number, 64-bit).
+- Read-back by `products(query:"id:{n}")`: DRAFT → OFF_SALE/DRAFT is the switch's closing; ACTIVE carries no state, so
+  only the job's read takes a listed product without a draft as open (`OpenWhenUnmarked`); stored states stay unknown.
+- Price and stock writes do not touch the status: they keep flowing to a draft. productSet sends `"status":"ACTIVE"`, so
+  a product closed from the panel is published without `status` ("Any omitted fields will remain unchanged", offline
+  "productSet" ~48148; `ShopifySaleStatus.KeepSaleState`) and the answer may then show DRAFT (`WrittenAsAsked`).
+- **Unverified on live**: whether `publishablePublish` of a Yayınla on a draft answers without userErrors.
+
 ## Statuses
 - Fulfillment: CANCELLED → CANCELLED; OPEN/PENDING/IN_PROGRESS → PROCESSING; SUCCESS/FULFILLED → SHIPPED;
   ERROR/FAILURE → FULFILLMENT_FAILED; a DELIVERED event → DELIVERED.

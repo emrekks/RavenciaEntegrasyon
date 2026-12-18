@@ -593,7 +593,7 @@ internal sealed class ListingVerificationService(
             foreach (var code in left)
             {
                 var states = variants.Where(variant => string.Equals(variant.ExternalVariantId.Trim(), code, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(variant.Barcode?.Trim(), code, StringComparison.OrdinalIgnoreCase)).Select(variant => platform.SwitchState(variant.SaleState, variant.SaleStateReason)).Distinct().ToList();
+                    || string.Equals(variant.Barcode?.Trim(), code, StringComparison.OrdinalIgnoreCase)).Select(variant => platform.ReadState(variant.SaleState, variant.SaleStateReason)).Distinct().ToList();
                 if (states.Count > 0) found[code] = states.Count == 1 ? states[0] : null;
             }
         }
@@ -604,7 +604,9 @@ internal sealed class ListingVerificationService(
         CancellationToken cancellationToken)
     {
         TrackRequest();
-        var result = await products.ListCatalogAsync(context, new(null, ListingVerifyPageSize), new ProductReadFilter(null, Barcode: code, ArchivedOnly: archivedOnly), cancellationToken);
+        // A whole-family product is asked by its model code (PTT AVM) or by its own number (Shopify: SaleStatusPlatform.ReadsByProductNumber).
+        var filter = platform.ReadsByProductNumber ? new ProductReadFilter(null, ContentId: productId, ArchivedOnly: archivedOnly) : new ProductReadFilter(null, Barcode: code, ArchivedOnly: archivedOnly);
+        var result = await products.ListCatalogAsync(context, new(null, ListingVerifyPageSize), filter, cancellationToken);
         if (!result.IsSuccess)
         {
             TrackResultFailure(result.Error);
@@ -619,8 +621,9 @@ internal sealed class ListingVerificationService(
             ? page.Where(product => string.Equals(product.ExternalProductId.Trim(), productId, StringComparison.Ordinal)).SelectMany(product => product.Variants).ToList()
             : page.SelectMany(product => product.Variants).Where(variant => string.Equals(variant.ExternalVariantId.Trim(), code, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(variant.Barcode?.Trim(), code, StringComparison.OrdinalIgnoreCase)).ToList();
-        // As the panel's switch reads it (SaleStatusPlatform.SwitchState): a closure for a stock of 0 is no closing, an archive is.
-        var states = variants.Select(variant => platform.SwitchState(variant.SaleState, variant.SaleStateReason)).Distinct().ToList();
+        // As the panel's switch reads it (SaleStatusPlatform.ReadState): a closure for a stock of 0 is no closing, an archive is, and a
+        // Shopify product listed without a draft is open.
+        var states = variants.Select(variant => platform.ReadState(variant.SaleState, variant.SaleStateReason)).Distinct().ToList();
         return AdapterResult<SaleStateAnswer>.Success(new(variants.Count > 0, states.Count == 1 ? states[0] : null), result.RateLimit);
     }
 

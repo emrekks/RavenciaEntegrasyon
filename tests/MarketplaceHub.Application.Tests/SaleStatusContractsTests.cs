@@ -66,16 +66,123 @@ public sealed class SaleStatusContractsTests
         static (string, string?) Said(JobChangeView? change) => (change!.Value, change.Detail);
     }
 
-    // The three marketplaces that open and close a product on their own, as the owner set them (16 and 17 Dec 2026).
+    // Hepsiburada, n11 and Shopify (18 Dec 2026): only the closure the switch makes is a closing there (ByMerchant, Suspended, DRAFT);
+    // a block of the marketplace's own or a closure without a reason leaves the switch unknown, and a stock of 0 is no closing.
+    [Theory]
+    [InlineData(PlatformCodes.Hepsiburada, ListingSaleState.OffSale, ListingSaleState.BySeller, ListingSaleState.OffSale)]
+    [InlineData(PlatformCodes.Hepsiburada, ListingSaleState.OffSale, ListingSaleState.StockZero, ListingSaleState.OnSale)]
+    [InlineData(PlatformCodes.Hepsiburada, ListingSaleState.OffSale, ListingSaleState.Suspended, null)]
+    [InlineData(PlatformCodes.Hepsiburada, ListingSaleState.OffSale, ListingSaleState.Locked, null)]
+    [InlineData(PlatformCodes.Hepsiburada, ListingSaleState.OnSale, null, ListingSaleState.OnSale)]
+    [InlineData(PlatformCodes.N11, ListingSaleState.OffSale, ListingSaleState.Suspended, ListingSaleState.OffSale)]
+    [InlineData(PlatformCodes.N11, ListingSaleState.OffSale, ListingSaleState.BeforeSale, null)]
+    [InlineData(PlatformCodes.N11, ListingSaleState.OffSale, null, null)]
+    [InlineData(PlatformCodes.N11, ListingSaleState.OffSale, ListingSaleState.StockZero, ListingSaleState.OnSale)]
+    [InlineData(PlatformCodes.Shopify, ListingSaleState.OffSale, ListingSaleState.Draft, ListingSaleState.OffSale)]
+    [InlineData(PlatformCodes.Shopify, ListingSaleState.OffSale, ListingSaleState.Archived, null)]
+    [InlineData(PlatformCodes.Shopify, null, null, null)]
+    [InlineData(PlatformCodes.Pazarama, ListingSaleState.OffSale, null, ListingSaleState.OffSale)]
+    public void EachMarketplaceKnowsItsOwnClosing(string platform, string? state, string? reason, string? expected) =>
+        Assert.Equal(expected, SaleStatusPlatforms.Of(platform)!.SwitchState(state, reason));
+
+    // Shopify's list names a draft and nothing of an active product: the job's own read takes a listed product without a state as
+    // open; the stored state stays unknown, and the card shows no "being checked" for an opening the list does not show closed.
+    [Fact]
+    public void ShopifysListNamesOnlyTheDraft()
+    {
+        var shopify = SaleStatusPlatforms.Of(PlatformCodes.Shopify)!;
+        var hepsiburada = SaleStatusPlatforms.Of(PlatformCodes.Hepsiburada)!;
+
+        Assert.Equal(ListingSaleState.OnSale, shopify.ReadState(null, null));
+        Assert.Equal(ListingSaleState.OffSale, shopify.ReadState(ListingSaleState.OffSale, ListingSaleState.Draft));
+        Assert.Null(shopify.ReadState(ListingSaleState.OffSale, ListingSaleState.Archived));
+        Assert.Null(hepsiburada.ReadState(null, null));
+        Assert.False(shopify.ShowsRequest(ListingSaleState.OnSale, null));
+        Assert.True(shopify.ShowsRequest(ListingSaleState.OnSale, ListingSaleState.OffSale));
+        Assert.True(shopify.ShowsRequest(ListingSaleState.OffSale, null));
+        Assert.True(hepsiburada.ShowsRequest(ListingSaleState.OnSale, null));
+    }
+
+    // R2 per marketplace: where price and stock never pause, or the debt goes before the opening, the opening waits for it.
+    [Theory]
+    [InlineData(PlatformCodes.Trendyol, true, true)]
+    [InlineData(PlatformCodes.PttAvm, false, true)]
+    [InlineData(PlatformCodes.Pazarama, true, false)]
+    [InlineData(PlatformCodes.Hepsiburada, true, true)]
+    [InlineData(PlatformCodes.N11, true, false)]
+    [InlineData(PlatformCodes.Shopify, false, true)]
+    public void PriceAndStockFollowEachMarketplacesRule(string platform, bool pauses, bool stockFirst)
+    {
+        var rule = SaleStatusPlatforms.Of(platform)!;
+        Assert.Equal((pauses, stockFirst), (rule.PausesPriceStock, rule.SendsStockFirst));
+    }
+
+    // A whole-family product's number: PTT AVM's UrunId is an int, Shopify's id a 64-bit number, a global id is read as its number.
+    [Theory]
+    [InlineData(PlatformCodes.PttAvm, "2000755920", "2000755920")]
+    [InlineData(PlatformCodes.PttAvm, "2147483648", null)]
+    [InlineData(PlatformCodes.Shopify, "8123456789012", "8123456789012")]
+    [InlineData(PlatformCodes.Shopify, "gid://shopify/Product/8123456789012", "8123456789012")]
+    [InlineData(PlatformCodes.Shopify, "gid://shopify/ProductVariant/8123456789012", null)]
+    [InlineData(PlatformCodes.Shopify, " 77 ", "77")]
+    [InlineData(PlatformCodes.Shopify, "0", null)]
+    [InlineData(PlatformCodes.Shopify, "MZ036YNC", null)]
+    [InlineData(PlatformCodes.Shopify, null, null)]
+    public void AProductNumberIsAPositiveWholeNumberThePlatformTakes(string platform, string? text, string? expected) =>
+        Assert.Equal(expected, SaleStatusPlatforms.Of(platform)!.ProductNumber(text));
+
+    // n11 keeps an item read without a stock code as "n11:{id}": no stock code to send, never guessed.
+    [Fact]
+    public void AnN11LinkWithoutItsStockCodeSendsNothing()
+    {
+        var n11 = SaleStatusPlatforms.Of(PlatformCodes.N11)!;
+
+        Assert.Equal("MZ036-SM", SaleStatusPlatforms.CodeOf(n11, " MZ036-SM ", null));
+        Assert.Null(SaleStatusPlatforms.CodeOf(n11, "n11:123456", null));
+        Assert.Equal("stok kodu", n11.CodeLabel);
+    }
+
+    // The adapter's side of the request: each code once with its direction; anything else sends nothing.
+    [Fact]
+    public void TheAdapterReadsTheRequestBack()
+    {
+        var hepsiburada = SaleStatusPlatforms.Of(PlatformCodes.Hepsiburada)!;
+
+        Assert.Equal([("HBCV1", true), ("HBCV2", true)], SaleStatusPlatforms.ReadRequest(hepsiburada, SaleStatusPlatforms.Request(hepsiburada, ["HBCV1", " HBCV2 "], close: true)));
+        Assert.Null(SaleStatusPlatforms.ReadRequest(hepsiburada, """{"items":[]}"""));
+        Assert.Null(SaleStatusPlatforms.ReadRequest(hepsiburada, """{"items":[{"barcode":"HBCV1","archived":true}]}"""));
+        Assert.Null(SaleStatusPlatforms.ReadRequest(hepsiburada, """{"items":[{"sku":"HBCV1","archived":true},{"sku":"hbcv1","archived":true}]}"""));
+        Assert.Null(SaleStatusPlatforms.ReadRequest(hepsiburada, """{"items":[{"sku":"HBCV1"}]}"""));
+        Assert.Null(SaleStatusPlatforms.ReadRequest(hepsiburada, "nope"));
+    }
+
+    // A call answered at once carries its lines in its id; another id is none of these.
+    [Fact]
+    public void AnAnswerGivenAtOnceReadsBackFromItsId()
+    {
+        var id = SaleStatusAnswers.Of([new("HBCV1", true, "HBCV1", null, false, "DEACTIVATED"), new("HBCV2", false, null, "HEPSIBURADA_REQUEST_REJECTED", false, "reddetti")]);
+
+        var read = SaleStatusAnswers.Read(id)!;
+
+        Assert.Equal("COMPLETED", read.Status);
+        Assert.Equal([("HBCV1", true), ("HBCV2", false)], read.Lines.Select(line => (line.ExternalKey, line.Succeeded)));
+        Assert.Null(SaleStatusAnswers.Read("aktif:77:1"));
+        Assert.Null(SaleStatusAnswers.Read("sale-answered:!!"));
+        Assert.Null(SaleStatusAnswers.Read(null));
+    }
+
+    // Each marketplace opens and closes a product its own way, as the owner set them (16 to 18 Dec 2026).
     [Fact]
     public void EachMarketplaceOpensAndClosesItsOwnWay()
     {
         Assert.Equal(new SaleStatusPlatform(PlatformCodes.Trendyol, WholeFamily: false, "barcode", PausesPriceStock: true, ReportsSaleState: true, SaleStatusLinkCode.ExternalBarcode,
-            ClosesByArchive: true, ReadBatch: 50, MaxCodeLength: 40), SaleStatusPlatforms.Of("trendyol"));
+            ClosesByArchive: true, ReadBatch: 50, MaxCodeLength: 40)
+        { StockBeforeOpening = true }, SaleStatusPlatforms.Of("trendyol"));
         Assert.Equal(new SaleStatusPlatform(PlatformCodes.PttAvm, WholeFamily: true, "productId", PausesPriceStock: false, ReportsSaleState: true,
-            ProductWriteReopens: SaleStatusReopeningWrite.ActiveFlag, ClosedTakesPriceStock: true), SaleStatusPlatforms.Of(" PTTAVM "));
+            ProductWriteReopens: SaleStatusReopeningWrite.ActiveFlag, ClosedTakesPriceStock: true)
+        { CodeLabel = "ürün numarası" }, SaleStatusPlatforms.Of(" PTTAVM "));
         Assert.Equal(new SaleStatusPlatform(PlatformCodes.Pazarama, WholeFamily: false, "barcode", PausesPriceStock: true, ReportsSaleState: false), SaleStatusPlatforms.Of(PlatformCodes.Pazarama));
-        Assert.Null(SaleStatusPlatforms.Of(PlatformCodes.Hepsiburada));
+        Assert.Null(SaleStatusPlatforms.Of(PlatformCodes.TrendyolEFaturam));
         Assert.Null(SaleStatusPlatforms.Of(null));
     }
 

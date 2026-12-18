@@ -12,14 +12,13 @@ namespace MarketplaceHub.Infrastructure.Adapters.N11;
 // Product reads (phase 3). The seller product query has no modification
 // filter, so every read walks all pages (at most 250 per page). Each n11 item
 // is one SKU; items sharing a productMainId form one product. Product create,
-// product update and price/stock writes are tasks; archive comes later.
+// product update (sale open/close too) and price/stock writes are tasks.
 public sealed partial class N11HttpClient : IProductPort
 {
     internal const int ProductPageSize = 250;
     internal const string ProductCreateTask = "ms/product/tasks/product-create";
     internal const string ProductUpdateTask = "ms/product/tasks/product-update";
     internal const int MaxCreateSkus = 1000;
-    private const string ProductWritesLater = "N11 ürün arşivleme sonraki entegrasyon aşamasında açılacak.";
     private const string ProductUpdateOneTask = "N11 ürün güncellemesi tek görevle (içerik fazı) gider; bu güncelleme isteği N11'de yok.";
 
     internal static string ProductPage(int page, int size, ProductReadFilter filter)
@@ -104,7 +103,9 @@ public sealed partial class N11HttpClient : IProductPort
     public Task<AdapterResult<RemoteOperationRef>> UpdateUnapprovedAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => ProductUpdateRequestUnsupported();
     public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedVariantsAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => ProductUpdateRequestUnsupported();
     public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedDeliveryAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => ProductUpdateRequestUnsupported();
-    public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken) => ProductWriteUnsupported();
+    // Opening and closing for sale (SaleStatusContracts) is an n11 product update of the status alone (N11SaleStatus).
+    public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken) =>
+        N11SaleStatus.Update(payloadJson) is { } update ? UpdateApprovedContentAsync(context, update, cancellationToken) : Task.FromResult(N11SaleStatus.Invalid());
 
     // The shared port names the key "barcode"; on n11 a published SKU is found by its stock code.
     public async Task<AdapterResult<RemotePublicationStatus>> GetPublicationStatusAsync(AdapterContext context, string barcode, CancellationToken cancellationToken)
@@ -137,9 +138,6 @@ public sealed partial class N11HttpClient : IProductPort
         }
         catch (JsonException) { return null; }
     }
-
-    private static Task<AdapterResult<RemoteOperationRef>> ProductWriteUnsupported() =>
-        Task.FromResult(NotSupported<RemoteOperationRef>("N11_PRODUCT_WRITE_UNSUPPORTED", ProductWritesLater));
 
     private static Task<AdapterResult<RemoteOperationRef>> ProductUpdateRequestUnsupported() =>
         Task.FromResult(NotSupported<RemoteOperationRef>("N11_PRODUCT_UPDATE_REQUEST_UNSUPPORTED", ProductUpdateOneTask));

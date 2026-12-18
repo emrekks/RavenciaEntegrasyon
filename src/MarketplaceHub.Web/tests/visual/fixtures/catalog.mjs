@@ -549,9 +549,9 @@ const saleStatusPreview = ({ body }) => {
   return {
     modelCount: count, cardCount: count,
     connections: [
-      { connectionId: 'c-ptt', platformCode: 'PTTAVM', displayName: 'PttAVM', ready: true, notReadyReason: null, wholeFamily: true, pausesPriceStock: false, reportsSaleState: true, notLinkedModels: one ? 0 : 1, closesByArchive: false, withoutCodeVariants: 0,
+      { connectionId: 'c-ptt', platformCode: 'PTTAVM', displayName: 'PttAVM', ready: true, notReadyReason: null, wholeFamily: true, pausesPriceStock: false, reportsSaleState: true, notLinkedModels: one ? 0 : 1, closesByArchive: false, withoutCodeVariants: 0, closesAsDraft: false, stockBeforeOpening: false, codeLabel: 'ürün numarası',
         open: saleDirection({ models: 1, cards: 1, variants: 20, extraCards: 3 }), close: saleDirection(one ? { alreadyModels: 1 } : { models: 1, cards: 1, variants: 20, extraCards: 3 }) },
-      { connectionId: 'c-pz', platformCode: 'PAZARAMA', displayName: 'Pazarama', ready: true, notReadyReason: null, wholeFamily: false, pausesPriceStock: true, reportsSaleState: false, notLinkedModels: one ? 1 : 0, closesByArchive: false, withoutCodeVariants: 0,
+      { connectionId: 'c-pz', platformCode: 'PAZARAMA', displayName: 'Pazarama', ready: true, notReadyReason: null, wholeFamily: false, pausesPriceStock: true, reportsSaleState: false, notLinkedModels: one ? 1 : 0, closesByArchive: false, withoutCodeVariants: 0, closesAsDraft: false, stockBeforeOpening: false, codeLabel: 'barkodu',
         open: saleDirection({ models: one ? 0 : 2, cards: one ? 0 : 2, variants: one ? 0 : 9 }), close: saleDirection({ models: one ? 0 : 2, cards: one ? 0 : 2, variants: one ? 0 : 9 }) }
     ]
   }

@@ -81,7 +81,7 @@ internal static class GoldenMessageTexts
         ["ORDER_PACKAGE_LINE_INVALID#5"] = "Trendyol siparişi NO-TY30, paket P80: 2 ürün satırı okunamadı (Okunamayan Ürün Satırı). Paket kargo için alındı, satır bilinmiyor; satır gelene kadar siparişe fatura kesilmez ve sipariş yeniden okunuyor.",
         ["ORDER_PACKAGE_LINE_INVALID#6"] = "Trendyol siparişi NO-TY31, paket P81: 1 ürün satırı okunamadı (Okunamayan Ürün Satırı). Paket kargo için alındı, satır bilinmiyor; satır gelene kadar siparişe fatura kesilmez ve sipariş yeniden okunuyor.",
         ["ORDER_PACKAGE_LINE_VAT_RATE_INFERRED"] = "Sipariş paketi 3330900001 satırında KDV oranı yoktu; paketin diğer satırlarındaki %20 kullanıldı. Oran Trendyol'dan gelmeden bu siparişe fatura kesilmez.",
-        ["PAZARAMA_SALE_STATUS_REJECTED"] = "Pazarama 1 ürün için satışa kapatma isteğini reddetti: MZ300 · golden: REMOTE_VALIDATION.",
+        ["PAZARAMA_SALE_STATUS_REJECTED"] = "Pazarama 1 ürün için satışa kapatma isteğini reddetti: MZ300 (golden: REMOTE_VALIDATION).",
         ["PAZARAMA_SALE_STATUS_UNCONFIRMED"] = "Pazarama isteği kabul etti. Pazarama ürün listesinde satış durumunu bildirmediği için panel sonucu doğrulayamadı.",
         ["PAZARAMA_REQUIRED_READ_CAPABILITY"] = "Pazarama bağlantısı etkinleştirilemez: ürün ve sipariş okuma yeteneklerinin ikisi de doğrulanmalıdır.",
         ["PRICE_INVENTORY_BATCH_EXPIRED"] = "Fiyat-stok batch sonucu 4 saatlik pencerede alınamadı.",

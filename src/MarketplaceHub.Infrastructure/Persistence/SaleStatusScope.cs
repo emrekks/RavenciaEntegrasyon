@@ -114,7 +114,8 @@ internal sealed class SaleStatusScope(AppDbContext db)
         return states.Count == 1 ? states[0] : null;
     }
 
-    // PTT AVM: the model's one product, by its number (UrunId): the card's own product link, else the one its colours share, else
+    // PTT AVM and Shopify: the model's one product, by its number (UrunId, Shopify's product id: SaleStatusPlatform.ProductNumber):
+    // the card's own product link, else the one its colours share, else
     // the model's link an import recorded, else the product kept under its model code. Colours share a product only when it is kept
     // under that code, as the price and stock send takes it (PriceInventoryComposer.PttAvmProductCodesAsync): one kept under another
     // code is a single colour's own. A card whose colours hang on several products and that names none is not guessed.
@@ -129,7 +130,10 @@ internal sealed class SaleStatusScope(AppDbContext db)
                 .Select(x => new { x.ExternalId, x.ExternalCode }).ToListAsync(cancellationToken))
             .GroupBy(x => x.ExternalCode!, StringComparer.Ordinal).Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => (Id: group.First().ExternalId, Code: (string?)group.Key), StringComparer.Ordinal);
         var withoutNumber = new HashSet<int>();
-        var groups = new Dictionary<int, (string? Code, string Label, HashSet<int> Models, HashSet<Guid> Cards)>();
+        var groups = new Dictionary<string, (string? Code, string Label, HashSet<int> Models, HashSet<Guid> Cards)>(StringComparer.Ordinal);
+        // Each product's ids as the links hold them (a Shopify id may be stored as its global id): a card linked to one of them is no
+        // other product's.
+        var held = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var model in selection.Models.Where(model => !notLinked.Contains(model.Index)))
         {
             var own = model.Cards.Where(numbers.ContainsKey).Select(card => numbers[card]).DistinctBy(x => x.Id).ToList();
@@ -141,28 +145,29 @@ internal sealed class SaleStatusScope(AppDbContext db)
             foreach (var card in model.Cards.Where(linked.Contains))
             {
                 var number = numbers.TryGetValue(card, out var cardNumber) ? cardNumber : shared;
-                if (PttAvmSaleStatusRules.ProductId(number?.Id) is not { } id)
+                if (platform.ProductNumber(number?.Id) is not { } id)
                 {
                     if (model.Selected.Contains(card)) withoutNumber.Add(model.Index);
                     continue;
                 }
                 if (!groups.TryGetValue(id, out var group)) groups[id] = group = (number!.Value.Code, model.Label, [], []);
+                (held.TryGetValue(id, out var raw) ? raw : held[id] = new HashSet<string>(StringComparer.Ordinal)).Add(number!.Value.Id.Trim());
                 group.Models.Add(model.Index);
                 group.Cards.Add(card);
             }
         }
         var selected = selection.Models.SelectMany(model => model.Selected).ToHashSet();
         foreach (var id in groups.Where(group => !group.Value.Cards.Any(selected.Contains)).Select(group => group.Key).ToList()) groups.Remove(id);
-        await AddOtherModelsAsync(tenantId, connectionId, platform, cardIds, groups, links, cancellationToken);
+        await AddOtherModelsAsync(tenantId, connectionId, platform, cardIds, groups, [.. groups.Keys.SelectMany(id => held[id])], links, cancellationToken);
         var byCard = links.ToLookup(link => link.CardId);
-        var targets = groups.OrderBy(group => group.Value.Label, StringComparer.Ordinal).ThenBy(group => group.Key).Select(group =>
+        var targets = groups.OrderBy(group => group.Value.Label, StringComparer.Ordinal).ThenBy(group => group.Key.Length).ThenBy(group => group.Key, StringComparer.Ordinal).Select(group =>
         {
-            var held = group.Value.Cards.SelectMany(card => byCard[card]).ToList();
+            var linksHeld = group.Value.Cards.SelectMany(card => byCard[card]).ToList();
             var chosen = group.Value.Cards.Where(selected.Contains).ToList();
-            var key = group.Key.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var key = group.Key;
             var code = string.IsNullOrWhiteSpace(group.Value.Code) ? group.Value.Label : group.Value.Code.Trim();
             return new Target(new SaleStatusUnit(key, group.Value.Label, [key], code, [.. group.Value.Cards.Order()]), group.Value.Models, chosen.Count, group.Value.Cards.Count - chosen.Count,
-                held.Count, StateOf(held), !chosen.Any(selection.Sellable));
+                linksHeld.Count, StateOf(linksHeld), !chosen.Any(selection.Sellable));
         }).ToList();
         withoutNumber.ExceptWith(targets.SelectMany(target => target.Models));
         return new(targets, notLinked, withoutNumber);
@@ -171,10 +176,11 @@ internal sealed class SaleStatusScope(AppDbContext db)
     // The product's cards outside the selected models open and close with it too: another panel model an import recorded under it
     // (MarketplaceModelLinks), and every other linked card of its model code (another brand's card, a colour kept as a draft), which
     // the import links to it and the stock resend counts by the same code. A card linked to another product is never one.
-    private async Task AddOtherModelsAsync(Guid tenantId, Guid connectionId, SaleStatusPlatform platform, Guid[] loaded, Dictionary<int, (string? Code, string Label, HashSet<int> Models, HashSet<Guid> Cards)> groups,
+    private async Task AddOtherModelsAsync(Guid tenantId, Guid connectionId, SaleStatusPlatform platform, Guid[] loaded, Dictionary<string, (string? Code, string Label, HashSet<int> Models, HashSet<Guid> Cards)> groups,
+        IReadOnlyCollection<string> held,
         List<Link> links, CancellationToken cancellationToken)
     {
-        var ids = groups.Keys.Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var ids = groups.Keys.Union(held, StringComparer.Ordinal).ToArray();
         var idByCode = groups.Where(group => !string.IsNullOrWhiteSpace(group.Value.Code)).GroupBy(group => group.Value.Code!.Trim(), StringComparer.Ordinal)
             .Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => group.First().Key, StringComparer.Ordinal);
         var codes = idByCode.Keys.ToArray();
@@ -186,7 +192,7 @@ internal sealed class SaleStatusScope(AppDbContext db)
                               join product in db.Products.AsNoTracking() on new { modelLink.TenantId, ModelId = (Guid?)modelLink.ModelId } equals new { product.TenantId, ModelId = product.FamilyId }
                               where modelLink.TenantId == tenantId && modelLink.ConnectionId == connectionId && ids.Contains(modelLink.ExternalId) && !loaded.Contains(product.Id)
                               select new { modelLink.ExternalId, product.Id }).ToListAsync(cancellationToken);
-        var others = recorded.Select(x => (Number: PttAvmSaleStatusRules.ProductId(x.ExternalId), Card: x.Id)).Concat(sameCode.Select(x => (Number: (int?)idByCode[x.Code], Card: x.ProductId))).Distinct().ToList();
+        var others = recorded.Select(x => (Number: platform.ProductNumber(x.ExternalId), Card: x.Id)).Concat(sameCode.Select(x => (Number: (string?)idByCode[x.Code], Card: x.ProductId))).Distinct().ToList();
         if (others.Count == 0) return;
         var added = await LinksAsync(tenantId, connectionId, platform, others.Select(x => x.Card).Distinct().ToArray(), cancellationToken);
         links.AddRange(added);
@@ -242,7 +248,8 @@ internal sealed class SaleStatusScope(AppDbContext db)
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
-    // R3: where the panel's own product write opens the product it writes (ProductWriteReopens: PTT AVM's Active=true), one the
+    // R3: where the panel's own product write opens the product it writes (ProductWriteReopens: PTT AVM's Active=true, Shopify's
+    // "status":"ACTIVE"), one the
     // owner closed from the panel goes without that, whichever colour card is published; a product the marketplace closed by itself
     // is sent as it always was. A marketplace whose product writes never touch the sale state (Trendyol's archive) needs nothing.
     internal static async Task<string> KeptSaleStateAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid productId, string? platformCode, string payloadJson, CancellationToken cancellationToken)
@@ -262,6 +269,7 @@ internal sealed class SaleStatusScope(AppDbContext db)
     private static string KeepClosed(SaleStatusPlatform platform, string payloadJson) => platform.ProductWriteReopens switch
     {
         SaleStatusReopeningWrite.ActiveFlag => PttAvmProductPayloadRules.KeepSaleState(payloadJson),
+        SaleStatusReopeningWrite.StatusField => Adapters.Shopify.ShopifySaleStatus.KeepSaleState(payloadJson),
         _ => throw new InvalidOperationException($"{platform.Code}: a product write that opens a closed product needs its way of keeping it closed.")
     };
 
