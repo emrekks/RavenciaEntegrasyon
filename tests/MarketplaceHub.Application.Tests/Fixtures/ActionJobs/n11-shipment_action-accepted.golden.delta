@@ -1,0 +1,48 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-shipment_action-accepted.golden.json
+=151  Tables[Order].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:07",
+=68  Tables[PlatformCapability].Table
++      "Table": "PlatformCapability",
++      "Rows": [
++        {
++          "ApiVersion": "V1",
++          "Code": "SHIPMENT_WRITE",
++          "ConnectionId": "connection",
++          "ConstraintsJson": {
++            "allowedActions": [
++              "PICKING",
++              "SPLIT",
++              "MULTI_SPLIT",
++              "SPLIT_BY_QUANTITY",
++              "LABOR_COST",
++              "COLLECTION_REQUEST"
++            ]
++          },
++          "Environment": "PRODUCTION",
++          "EvidenceNote": "SHIPMENT_WRITE, N11 canlı mağazasının kabul ettiği ilk paket aksiyonuyla (PICKING) doğrulandı.",
++          "FixtureChecksum": null,
++          "Id": "id5",
++          "RequiredScope": null,
++          "SourceUrl": "https://api.n11.com/rest/order/v1/update",
++          "SourceVersion": "V1",
++          "StoreScope": "store-golden",
++          "SupportLevel": "Supported",
++          "TenantId": "tenant",
++          "VerifiedAt": "T+00:00:05",
++          "Version": 1
++        }
++      ]
++    },
++    {
+=5  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "N11",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "N11",
+=40  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:07",
+=12  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id6",
+~          "LastAttemptAt": "T+00:01:10",
+=14  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:11",
+=21

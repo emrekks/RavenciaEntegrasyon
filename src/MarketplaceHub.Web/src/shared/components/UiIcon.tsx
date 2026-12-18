@@ -131,6 +131,7 @@ export type UiIconName =
   | 'percent'
   | 'key'
   | 'activity'
+  | 'tasks'
   | 'tag'
 
 type UiIconProps = {
@@ -366,6 +367,8 @@ const paths: Record<UiIconName, ReactNode | ((id: string) => ReactNode)> = {
   banknote: <><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2" /><path d="M6 12h.01M18 12h.01" /></>,
   percent: g_percent,
   key: <><circle cx="7.5" cy="15.5" r="4.5" /><path d="m10.7 12.3 9.8-9.8M16 7l3 3M14 9l2 2" /></>,
+  // Background tasks: a list of jobs with a small clock for "going on".
+  tasks: <><path d="M3 6h13M3 12h7M3 18h6" /><circle cx="17.5" cy="16.5" r="4.5" /><path d="M17.5 14.4v2.3l1.5 1" /></>,
   activity: <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />,
   tag: <><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" /><circle cx="7.5" cy="7.5" r=".5" fill="currentColor" /></>,
   // A scalloped badge with a percent sign: discounts and campaigns.

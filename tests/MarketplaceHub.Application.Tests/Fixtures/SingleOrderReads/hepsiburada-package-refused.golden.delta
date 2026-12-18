@@ -1,0 +1,12 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-refused.golden.json
+=17  Runs[single].Calls[0]
+~        "orders.Get key=hepsiburada-order-get:4000000001 \"4000000001\"",
++        "packages.Tracking key=hepsiburada-package-status:PKG-1 \"PKG-1\""
+=37  Tables[SyncCursor].Rows[0].LastChangedCount
+~          "LastChangedCount": 1,
+=3  Tables[SyncCursor].Rows[0].LastErrorAt
+~          "LastErrorAt": "T+00:00:04",
+=4  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 1,
+~          "LastRequestCount": 2,
+=21

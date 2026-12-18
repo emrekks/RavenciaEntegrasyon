@@ -1,0 +1,218 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: cancelled-batch.golden.json
+=23  Runs[r2-batch-ended-0].Result.ErrorCode
+~        "ErrorCode": "FULL_STOCK_RECONCILE_PAUSED",
+~        "ErrorSummary": "Parti pazaryerine gönderilemedi: Fiyat-stok çağrısının sonucu kesinleşmedi; aynı değerler yeniden gönderilecek. Pazaryeri cevabı: NETWORK_TIMEOUT (HTTP yok) golden: NETWORK_TIMEOUT. Devam Et aynı partiyi yeniden gönderir.",
+=8  Runs[r2-batch-ended-0]
++    },
++    {
++      "Run": "r3-after-resume-0",
++      "JobType": "STOCK_RECONCILIATION",
+@ 6-16  Runs[r3-after-resume-0].Result
+=11
++      "Calls": []
+=16  Tables[AuditLog].Rows[0]
++        },
++        {
++          "Action": "FULL_STOCK_RECONCILE",
++          "ActorUserId": null,
++          "CorrelationId": "test",
++          "CreatedAt": "T+00:00:00",
++          "Id": "<sequence>",
++          "Reason": "Sürdürüldü: 0/3.",
++          "TargetId": "connection",
++          "TargetType": "PlatformConnection",
++          "TenantId": "tenant"
+=125  Tables[FullStockReconcileRun].Rows[0].CompletedAt
+~          "CompletedAt": null,
+=2  Tables[FullStockReconcileRun].Rows[0].CurrentJobId
+~          "CurrentJobId": "job-5-PRICE_INVENTORY_SYNC",
+~          "CurrentJobLines": 1,
+=18  Tables[FullStockReconcileRun].Rows[0].PauseReason
+~          "PauseReason": null,
+=27  Tables[FullStockReconcileRun].Rows[0].SentCount
+~          "SentCount": 1,
+~          "SkippedCount": 0,
+~          "Status": "RUNNING",
+=6  Tables[FullStockReconcileRun].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:01:38",
+=3  Tables[FullStockReconcileRun].Rows[0].Version
+~          "Version": 6,
+=54  Tables[IntegrationJob].Rows[1].AvailableAt
++          "AvailableAt": "T+00:00:00",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection",
++          "CorrelationId": "test",
++          "CreatedAt": "T+00:00:00",
++          "EffectIdempotencyKey": "full-stock-reconcile:run-1:round:id2",
++          "HeartbeatAt": null,
++          "Id": "job-2-STOCK_RECONCILIATION",
++          "JobDedupKey": "full-stock-reconcile:run-1:round:id2",
++          "JobType": "STOCK_RECONCILIATION",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 10,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "connectionId": "connection",
++            "fullStockRunId": "run-1"
++          },
++          "PayloadVersion": 1,
++          "Priority": 4,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "inventory",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Succeeded",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 1,
++          "WaitingChecks": 0
++        },
++        {
++          "AttemptCount": 0,
+=6  Tables[IntegrationJob].Rows[2].EffectIdempotencyKey
+~          "EffectIdempotencyKey": "full-stock-reconcile:run-1:batch:0:job:job-3-PRICE_INVENTORY_SYNC",
+=1  Tables[IntegrationJob].Rows[2].Id
+~          "Id": "job-3-PRICE_INVENTORY_SYNC",
+~          "JobDedupKey": "full-stock-reconcile:run-1:batch:0:retired:job-3-PRICE_INVENTORY_SYNC",
+=1  Tables[IntegrationJob].Rows[2].LastErrorCode
+~          "LastErrorCode": "PRICE_INVENTORY_OUTCOME_UNKNOWN",
+~          "LastErrorSummary": "<message:PRICE_INVENTORY_OUTCOME_UNKNOWN#2>",
+=7  Tables[IntegrationJob].Rows[2].PayloadJson.JobId
+~            "JobId": "job-3-PRICE_INVENTORY_SYNC",
+=63  Tables[IntegrationJob].Rows[2].Status
+~          "Status": "Dead",
+=8  Tables[IntegrationJob].Rows[3].CompletedAt
+~          "CompletedAt": null,
+=4  Tables[IntegrationJob].Rows[3].EffectIdempotencyKey
+~          "EffectIdempotencyKey": "full-stock-reconcile:run-1:round:id3",
+=1  Tables[IntegrationJob].Rows[3].Id
+~          "Id": "job-4-STOCK_RECONCILIATION",
+~          "JobDedupKey": "full-stock-reconcile:run-1:round:id3",
+=1  Tables[IntegrationJob].Rows[3].LastErrorCode
+~          "LastErrorCode": null,
+~          "LastErrorSummary": null,
+=26  Tables[IntegrationJob].Rows[3].Version
+~          "Version": 1,
+=1  Tables[IntegrationJob].Rows[3]
++        },
+@ 363-454 "00:32"→"01:38"  Tables[IntegrationJob].Rows[4]
+=6
+~          "CorrelationId": "rjg-r3-after-resume-0",
+=1
+~          "EffectIdempotencyKey": "full-stock-reconcile:run-1:batch:0:job:job-5-PRICE_INVENTORY_SYNC",
+=1
+~          "Id": "job-5-PRICE_INVENTORY_SYNC",
+~          "JobDedupKey": "full-stock-reconcile:run-1:batch:0",
+=1
+~          "LastErrorCode": null,
+~          "LastErrorSummary": null,
+=7
+~            "JobId": "job-5-PRICE_INVENTORY_SYNC",
+=63
+~          "Status": "Pending",
+=5
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:02:08",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection",
++          "CorrelationId": "rjg-r3-after-resume-0",
++          "CreatedAt": "T+00:01:38",
++          "EffectIdempotencyKey": "full-stock-reconcile:run-1:round:id4",
++          "HeartbeatAt": null,
++          "Id": "job-6-STOCK_RECONCILIATION",
++          "JobDedupKey": "full-stock-reconcile:run-1:round:id4",
++          "JobType": "STOCK_RECONCILIATION",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 10,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "connectionId": "connection",
++            "fullStockRunId": "run-1"
++          },
++          "PayloadVersion": 1,
++          "Priority": 4,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "inventory",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Pending",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 1,
++          "WaitingChecks": 0
+=127  Tables[PanelNotification].Rows[0].ClientKey
+~          "ClientKey": "job-alert:fullstock:run-1:paused:0",
+=4  Tables[PanelNotification].Rows[0].Id
+~          "Id": "id5",
+~          "Message": "TRENDYOL: Parti pazaryerine gönderilemedi: Fiyat-stok çağrısının sonucu kesinleşmedi; aynı değerler yeniden gönderilecek. Pazaryeri cevabı: NETWORK_TIMEOUT (HTTP yok) golden: NETWORK_TIMEOUT. Devam Et aynı partiyi yeniden gönderir.",
+~          "Payload": "{\"id\":\"job-alert:fullstock:run-1:paused:0\",\"message\":\"TRENDYOL: Parti pazaryerine g\\u00F6nderilemedi: Fiyat-stok \\u00E7a\\u011Fr\\u0131s\\u0131n\\u0131n sonucu kesinle\\u015Fmedi; ayn\\u0131 de\\u011Ferler yeniden g\\u00F6nderilecek. Pazaryeri cevab\\u0131: NETWORK_TIMEOUT (HTTP yok) golden: NETWORK_TIMEOUT. Devam Et ayn\\u0131 partiyi yeniden g\\u00F6nderir.\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T09:01:05+00:00\",\"read\":false,\"title\":\"Stok ve Fiyat Kontrol\\u00FC Duraklat\\u0131ld\\u0131\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:run-1:paused:0\",\"recorded\":true,\"source\":\"Otomatik\"}",
+=5  Tables[PanelNotification].Rows[0].Title
+~          "Title": "Stok ve Fiyat Kontrolü Duraklatıldı",
+=31  Tables[PriceStockSendLog].Table
++      "Table": "PriceStockSendLog",
++      "Rows": [
++        {
++          "Barcode": "869700000001",
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "Currency": "TRY",
++          "ErrorCode": "PRICE_INVENTORY_OUTCOME_UNKNOWN",
++          "ErrorMessage": null,
++          "ExternalRequestId": null,
++          "Id": "id6",
++          "JobId": "job-3-PRICE_INVENTORY_SYNC",
++          "NewListPrice": null,
++          "NewQuantity": null,
++          "NewSalePrice": null,
++          "OfferId": "offer-FSR001-AS",
++          "PlatformCode": "TRENDYOL",
++          "PreviousListPrice": null,
++          "PreviousQuantity": null,
++          "PreviousSalePrice": null,
++          "Result": "UNKNOWN",
++          "StockCode": null,
++          "TenantId": "tenant",
++          "Trigger": "FULL_RECONCILE",
++          "VariantId": "variant-FSR001-AS"
++        }
++      ]
++    },
++    {
+=160  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id7",
+~          "LastAttemptAt": "T+00:01:37",
+=14  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:39",
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 7
+=8  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+-        "jobs IntegrationJob sync x1",
+=6

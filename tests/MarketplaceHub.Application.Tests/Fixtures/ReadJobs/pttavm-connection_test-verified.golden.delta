@@ -1,0 +1,12 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-connection_test-verified.golden.json
+=4  Runs[test].JobType
+~      "JobType": "PTTAVM_CONNECTION_TEST",
+=18  Runs[test-again].JobType
+~      "JobType": "PTTAVM_CONNECTION_TEST",
+=65  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "PTTAVM",
+=1  Tables[PlatformConnection].Rows[0].ExternalStoreId
+~          "ExternalStoreId": "store-from-marketplace",
+=5  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "PTTAVM",
+=51

@@ -1,0 +1,42 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-connection_test-refused.golden.json
+=4  Runs[test].JobType
+~      "JobType": "PTTAVM_CONNECTION_TEST",
+=1  Runs[test].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "RATE_LIMITED",
+~        "ErrorSummary": "golden: RATE_LIMITED",
+~        "RetryAfter": "00:00:30",
+=1  Runs[test].Result.RefundAttempt
+~        "RefundAttempt": true,
+=5  Runs[test].Calls[0]
+~        "connection.Test key=connection-test",
++        "connection.Discover key=connection-test"
+=4  Runs[test-again].JobType
+~      "JobType": "PTTAVM_CONNECTION_TEST",
+=1  Runs[test-again].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "RATE_LIMITED",
+~        "ErrorSummary": "golden: RATE_LIMITED",
+~        "RetryAfter": "00:00:30",
+=1  Runs[test-again].Result.RefundAttempt
+~        "RefundAttempt": true,
+=5  Runs[test-again].Calls[0]
+~        "connection.Test key=connection-test",
++        "connection.Discover key=connection-test"
+=10  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "PTTAVM",
+=3  Tables[PlatformConnection].Rows[0].LastErrorClass
+~          "LastErrorClass": "RateLimit",
+~          "LastErrorCode": "RATE_LIMITED",
+=2  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "PTTAVM",
+=21  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "RATE_LIMITED",
+=1  Tables[SyncCursor].Rows[0].LastFailedCount
+~          "LastFailedCount": 1,
+=2  Tables[SyncCursor].Rows[0].LastRateLimitCount
+~          "LastRateLimitCount": 1,
+=1  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 2,
+~          "LastRetryCount": 3,
+=21

@@ -1,0 +1,136 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-order_invoice_reconciliation-answers.golden.json
+=17  Runs[first].Calls[0]
+-        "orders.Get key=order-invoice-reconciliation:4000000001 \"4000000001\"",
+=1  Runs[first].Calls[1]
+-        "orders.Get key=order-invoice-reconciliation:4000000003 \"4000000003\"",
+=29  Tables[MarketplaceInvoiceReferenceHistory].Table
+~      "Table": "MarketplaceInvoiceReferenceHistory",
+=2  Tables[MarketplaceInvoiceReferenceHistory].Rows[0].ChangeReason
+~          "ChangeReason": "REMOVED:ORDER_RECONCILIATION",
+~          "ChangedAt": "T+00:01:30",
+~          "ConnectionId": "connection",
+-          "AcknowledgedStateAt": null,
+-          "AcknowledgedStateCode": null,
+-          "Code": "ORDER_LINE_COVERAGE_INVALID",
+-          "ConnectionId": null,
+-          "DedupeKey": "order-coverage:connection:4000000001:1793878510000",
+-          "FirstSeenAt": "T+00:00:08",
+=1  Tables[MarketplaceInvoiceReferenceHistory].Rows[0].InvoiceNumber
+~          "InvoiceNumber": "GLD-1",
+~          "InvoiceUrl": "https://invoices.example.test/1",
+~          "OrderId": "order-4000000002",
+~          "PackageId": "package-HBP-4000000002",
+-          "OccurrenceCount": 1,
+-          "OpenCount": 1,
+-          "ReopenedAt": null,
+-          "ResolutionKind": null,
+-          "ResolvedAt": null,
+-          "Status": "Open",
+-          "Subject": null,
+-          "Summary": "<message:ORDER_LINE_COVERAGE_INVALID>",
+=1  Tables[MarketplaceInvoiceReferenceHistory].Rows[0]
+~        }
++      ]
++    },
++    {
++      "Table": "OperationalIssue",
++      "Rows": [
+=9  Tables[OperationalIssue].Rows[0].FirstSeenAt
+~          "FirstSeenAt": "T+00:00:08",
+=3  Tables[OperationalIssue].Rows[0].LastSeenAt
+~          "LastSeenAt": "T+00:01:23",
+=17  Tables[OperationalIssue].Rows[1].Code
+-          "Code": "ORDER_LINE_COVERAGE_INVALID",
+-          "ConnectionId": null,
+-          "DedupeKey": "order-coverage:connection:4000000003:1793858400000",
+-          "FirstSeenAt": "T+00:00:20",
+-          "Id": "id3",
+-          "Kind": null,
+-          "LastJobId": null,
+-          "LastSeenAt": "T+00:00:20",
+-          "NotifiedOpenCount": 0,
+-          "OccurrenceCount": 1,
+-          "OpenCount": 1,
+-          "ReopenedAt": null,
+-          "ResolutionKind": null,
+-          "ResolvedAt": null,
+-          "Status": "Open",
+-          "Subject": null,
+-          "Summary": "<message:ORDER_LINE_COVERAGE_INVALID>",
+-          "TenantId": "tenant"
+-        },
+-        {
+-          "AcknowledgedAt": null,
+-          "AcknowledgedByName": null,
+-          "AcknowledgedByUserId": null,
+-          "AcknowledgedStateAt": null,
+-          "AcknowledgedStateCode": null,
+=3  Tables[OperationalIssue].Rows[1].FirstSeenAt
+~          "FirstSeenAt": "T+00:00:14",
+~          "Id": "id3",
+=2  Tables[OperationalIssue].Rows[1].LastSeenAt
+~          "LastSeenAt": "T+00:01:28",
+=22  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id4",
+=29  Tables[Order].Rows[1].CustomerSearchStamp
+~          "CustomerSearchStamp": "id5",
+=52  Tables[Order].Rows[2].CustomerSearchStamp
+~          "CustomerSearchStamp": "id6",
+=35  Tables[OrderLine].Rows[0].ExternalLineId
+~          "ExternalLineId": "id7",
+~          "Id": "id8",
+=7  Tables[OrderLine].Rows[0].SourceSnapshotJson
+~          "SourceSnapshotJson": "<raw 1205 chars sha256:25a5b2baa280>",
+=15  Tables[OrderLine].Rows[1].ExternalLineId
+~          "ExternalLineId": "id11",
+~          "Id": "id12",
+=7  Tables[OrderLine].Rows[1].SourceSnapshotJson
+~          "SourceSnapshotJson": "<raw 306 chars sha256:c321f405adf3>",
+=15  Tables[OrderLine].Rows[2].ExternalLineId
+~          "ExternalLineId": "id13",
+~          "Id": "id14",
+=7  Tables[OrderLine].Rows[2].SourceSnapshotJson
+~          "SourceSnapshotJson": "<raw 325 chars sha256:58f3d886cc38>",
+=48  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceNumber
+~          "MarketplaceInvoiceNumber": null,
+~          "MarketplaceInvoiceObservedAt": null,
+~          "MarketplaceInvoiceRawStatus": null,
+~          "MarketplaceInvoiceSourceUpdatedAt": null,
+~          "MarketplaceInvoiceStatus": "Unknown",
+~          "MarketplaceInvoiceUrl": null,
+=9  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:00",
+~          "Version": 1
+=14  Tables[ShipmentPackage].Rows[1].MarketplaceInvoiceObservedAt
+~          "MarketplaceInvoiceObservedAt": "T+00:01:30",
+=1  Tables[ShipmentPackage].Rows[1].MarketplaceInvoiceSourceUpdatedAt
+~          "MarketplaceInvoiceSourceUpdatedAt": "T-01:00:00",
+=11  Tables[ShipmentPackage].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:01:31",
+=14  Tables[ShipmentPackage].Rows[2].MarketplaceInvoiceNumber
+~          "MarketplaceInvoiceNumber": null,
+~          "MarketplaceInvoiceObservedAt": null,
+~          "MarketplaceInvoiceRawStatus": null,
+~          "MarketplaceInvoiceSourceUpdatedAt": null,
+~          "MarketplaceInvoiceStatus": "Unknown",
+~          "MarketplaceInvoiceUrl": null,
+=9  Tables[ShipmentPackage].Rows[2].UpdatedAt
+~          "UpdatedAt": "T+00:00:00",
+~          "Version": 1
+=10  Tables[SyncCursor].Rows[0].CursorStagnantSince
+~          "CursorStagnantSince": null,
+~          "Id": "id15",
+~          "LastAttemptAt": "T+00:01:18",
+=1  Tables[SyncCursor].Rows[0].LastCursorAdvancedAt
+~          "LastCursorAdvancedAt": null,
+=12  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:34",
+=1  Tables[SyncCursor].Rows[0].OpaqueCursor
+~          "OpaqueCursor": null,
+=2  Tables[SyncCursor].Rows[0].Version
+~          "Version": 5
+=7  Tables[IntegrationOutboxEvent (counted)].Rows[1]
++        "invoices MarketplaceInvoiceReferenceHistory created x1",
+=2  Tables[IntegrationOutboxEvent (counted)].Rows[4]
+~        "orders ShipmentPackage updated x2"
+=5

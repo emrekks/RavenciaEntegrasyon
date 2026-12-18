@@ -1,0 +1,287 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-precheck-refusals.golden.json
+=3  Runs[1. deliver].Step
+~      "Step": "1. deliver",
+=1  Runs[1. deliver].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[1. deliver].Result.Succeeded
+~        "Succeeded": true,
+=4  Runs[1. deliver].Calls[0]
+~        "invoices.QueryDelivery key=delivery-precheck:invoice-z1:package-z1 op=Automatic {\"ExternalReference\":\"PKG-z1\",\"OrderNumber\":\"z1\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
++        "invoices.Deliver key=delivery:invoice-z1:package-z1 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-z1\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-z1\\\",\\\"invoiceLink\\\":\\\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000001\\\",\\\"micro\\\":false,\\\"orderNumber\\\":\\\"z1\\\",\\\"pazaramaOrderId\\\":\\\"pz-order-1\\\"}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}",
++        "invoices.QueryDelivery key=delivery-confirm:id1 op=Manual {\"ExternalReference\":\"PKG-z1\",\"OrderNumber\":\"z1\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"DAP2030000000001\",\"InvoiceLink\":\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
+=2  Runs[1. deliver].Saves[0]
+~        "no-transaction: Added IntegrationOutboxEvent x1, Added InvoiceDocument x1",
++        "no-transaction: ",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Added MarketplaceDeliveryState x1",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1"
+=1  Runs[1. deliver].ClockReads
+~      "ClockReads": 11
+=2  Runs[2. deliver-without-the-order-guid].Step
+~      "Step": "2. deliver-without-the-order-guid",
+=1  Runs[2. deliver-without-the-order-guid].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[2. deliver-without-the-order-guid].Result.Succeeded
+~        "Succeeded": true,
+=4  Runs[2. deliver-without-the-order-guid].Calls[0]
+~        "invoices.QueryDelivery key=delivery-precheck:invoice-z2:package-z2 op=Automatic {\"ExternalReference\":\"PKG-z2\",\"OrderNumber\":\"z2\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
++        "invoices.Deliver key=delivery:invoice-z2:package-z2 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-z2\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-z2\\\",\\\"invoiceLink\\\":\\\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000002\\\",\\\"micro\\\":false,\\\"orderNumber\\\":\\\"z2\\\",\\\"pazaramaOrderId\\\":null}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}",
++        "invoices.QueryDelivery key=delivery-confirm:id2 op=Manual {\"ExternalReference\":\"PKG-z2\",\"OrderNumber\":\"z2\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"DAP2030000000002\",\"InvoiceLink\":\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
+=2  Runs[2. deliver-without-the-order-guid].Saves[0]
+~        "no-transaction: Added IntegrationOutboxEvent x1, Added InvoiceDocument x1",
++        "no-transaction: ",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Added MarketplaceDeliveryState x1",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1",
++        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1"
+=1  Runs[2. deliver-without-the-order-guid].ClockReads
+~      "ClockReads": 11
+=10  Tables[FileAsset].Rows[0].Id
+~          "Id": "asset-z1",
+=2  Tables[FileAsset].Rows[0].RelativePath
+~          "RelativePath": "golden/z1.pdf",
+=9  Tables[FileAsset].Rows[1].Id
+~          "Id": "asset-z2",
+=2  Tables[FileAsset].Rows[1].RelativePath
+~          "RelativePath": "golden/z2.pdf",
+=18  Tables[Invoice].Rows[0].ExternalReference
+~          "ExternalReference": "remote-z1",
+~          "Id": "invoice-z1",
+~          "IdempotencyKey": "golden:z1",
+=5  Tables[Invoice].Rows[0].LastErrorCode
+~          "LastErrorCode": null,
+=4  Tables[Invoice].Rows[0].OrderId
+~          "OrderId": "order-z1",
+=5  Tables[Invoice].Rows[0].Status
+~          "Status": "MarketplacePending",
+=3  Tables[Invoice].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:10",
+~          "Version": 3
+=9  Tables[Invoice].Rows[1].ExternalReference
+~          "ExternalReference": "remote-z2",
+~          "Id": "invoice-z2",
+~          "IdempotencyKey": "golden:z2",
+=5  Tables[Invoice].Rows[1].LastErrorCode
+~          "LastErrorCode": null,
+=4  Tables[Invoice].Rows[1].OrderId
+~          "OrderId": "order-z2",
+=9  Tables[Invoice].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:21",
+~          "Version": 3
+=10  Tables[InvoiceDocument].Rows[0].FileAssetId
+~          "FileAssetId": "asset-z1",
+~          "Id": "pdf-z1",
+~          "InvoiceId": "invoice-z1",
+~          "PermanentUrl": "https://efaturam.example.test/documents/z1/invoice",
+=7  Tables[InvoiceDocument].Rows[1].FileAssetId
+~          "FileAssetId": "asset-z2",
+~          "Id": "pdf-z2",
+~          "InvoiceId": "invoice-z2",
+~          "PermanentUrl": "https://efaturam.example.test/documents/z2/invoice",
+=2  Tables[InvoiceDocument].Rows[1]
++        },
++        {
++          "CreatedAt": "T+00:00:01",
++          "DocumentType": "MARKETPLACE_DELIVERY",
++          "ExternalDocumentId": null,
++          "FileAssetId": "asset-z1",
++          "Id": "id3",
++          "InvoiceId": "invoice-z1",
++          "PermanentUrl": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
++          "Sha256": "<sha256>",
++          "TenantId": "tenant"
++        },
++        {
++          "CreatedAt": "T+00:00:12",
++          "DocumentType": "MARKETPLACE_DELIVERY",
++          "ExternalDocumentId": null,
++          "FileAssetId": "asset-z2",
++          "Id": "id4",
++          "InvoiceId": "invoice-z2",
++          "PermanentUrl": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
++          "Sha256": "<sha256>",
++          "TenantId": "tenant"
+=41  Tables[MarketplaceDelivery].Table
++      "Table": "MarketplaceDelivery",
++      "Rows": [
++        {
++          "AttemptNumber": 1,
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:04",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-z1:package-z1",
++          "ExternalReference": null,
++          "Id": "id5",
++          "IdempotencyKey": "delivery-event:id1:1",
++          "InvoiceId": "invoice-z1",
++          "PackageId": "package-z1",
++          "RequestHash": "<hash>",
++          "Status": "STARTED",
++          "TenantId": "tenant"
++        },
+@ 254-270 "04"→"15"  Tables[MarketplaceDelivery].Rows[1]
+=7
+~          "ExternalIdempotencyKey": "delivery:invoice-z2:package-z2",
+=1
+~          "Id": "id6",
+~          "IdempotencyKey": "delivery-event:id2:1",
+~          "InvoiceId": "invoice-z2",
+~          "PackageId": "package-z2",
+=4
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": "T+00:00:06",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:06",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-z1:package-z1",
++          "ExternalReference": "PKG-z1",
++          "Id": "id7",
++          "IdempotencyKey": "delivery-event:id1:2",
++          "InvoiceId": "invoice-z1",
++          "PackageId": "package-z1",
++          "RequestHash": "<hash>",
++          "Status": "SUBMITTED",
++          "TenantId": "tenant"
++        },
+@ 288-304 "06"→"17"  Tables[MarketplaceDelivery].Rows[3]
+=7
+~          "ExternalIdempotencyKey": "delivery:invoice-z2:package-z2",
+~          "ExternalReference": "PKG-z2",
+~          "Id": "id8",
+~          "IdempotencyKey": "delivery-event:id2:2",
+~          "InvoiceId": "invoice-z2",
+~          "PackageId": "package-z2",
+=4
+@ 288-304 "2"→"3"  Tables[MarketplaceDelivery].Rows[4]
+=2
+~          "CompletedAt": "T+00:00:09",
+=1
+~          "CreatedAt": "T+00:00:09",
+=4
+~          "Id": "id9",
+=7
+@ 322-338 "09"→"20"  Tables[MarketplaceDelivery].Rows[5]
+=7
+~          "ExternalIdempotencyKey": "delivery:invoice-z2:package-z2",
+~          "ExternalReference": "PKG-z2",
+~          "Id": "id10",
+~          "IdempotencyKey": "delivery-event:id2:3",
+~          "InvoiceId": "invoice-z2",
+~          "PackageId": "package-z2",
+=3
+~        }
++      ]
++    },
++    {
++      "Table": "MarketplaceDeliveryState",
++      "Rows": [
++        {
++          "AttemptNumber": 3,
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:04",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-z1:package-z1",
++          "ExternalReference": "PKG-z1",
++          "Id": "id1",
++          "InvoiceId": "invoice-z1",
++          "InvoiceLink": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
++          "PackageId": "package-z1",
++          "RequestHash": "<hash>",
++          "Status": "SUBMITTED",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:09",
++          "Version": 4
++        },
+@ 361-379 "04"→"15"  Tables[MarketplaceDeliveryState].Rows[1]
+=7
+~          "ExternalIdempotencyKey": "delivery:invoice-z2:package-z2",
+~          "ExternalReference": "PKG-z2",
+~          "Id": "id2",
+~          "InvoiceId": "invoice-z2",
+=1
+~          "PackageId": "package-z2",
+=3
+~          "UpdatedAt": "T+00:00:20",
+=1
+~        }
++      ]
++    },
++    {
+=7  Tables[Order].Rows[0].CustomerSearchName
+~          "CustomerSearchName": "—",
+~          "CustomerSearchStamp": "id11",
+~          "CustomerSnapshotJson": "not json",
+-            "customerFirstName": "Golden"
+-          },
+=2  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "z2",
+=1  Tables[Order].Rows[0].Id
+~          "Id": "order-z2",
+=4  Tables[Order].Rows[0].OrderNumber
+~          "OrderNumber": "z2",
+=13  Tables[Order].Rows[1].CustomerSearchName
+~          "CustomerSearchName": "—",
+~          "CustomerSearchStamp": "id12",
+=1  Tables[Order].Rows[1].CustomerSnapshotJson.pazaramaOrderId
+~            "pazaramaOrderId": "pz-order-1"
+=3  Tables[Order].Rows[1].ExternalOrderId
+~          "ExternalOrderId": "z1",
+=1  Tables[Order].Rows[1].Id
+~          "Id": "order-z1",
+=4  Tables[Order].Rows[1].OrderNumber
+~          "OrderNumber": "z1",
+=11  Tables[PlatformConnection].Table
+-      "Table": "PanelNotification",
+-      "Rows": [
+-        {
+-          "ActionLabel": "Faturaya Git",
+-          "Category": "INVOICE",
+-          "ClientKey": "invoice-problem:invoice-c1:delivery-failed:1",
+-          "Count": 1,
+-          "CreatedAt": "<now>",
+-          "DismissedAt": null,
+-          "Href": "/invoices?tab=ALL&q=c1",
+-          "Id": "id3",
+-          "Message": "Hepsiburada siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada siparişin bazı kalemlerinde fatura bilgisi vermedi; fatura linki gönderilmedi. Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.",
+-          "Payload": "{\"id\":\"invoice-problem:invoice-c1:delivery-failed:\",\"message\":\"Hepsiburada sipari\\u015Finin faturas\\u0131 kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada sipari\\u015Fin baz\\u0131 kalemlerinde fatura bilgisi vermedi; fatura linki g\\u00F6nderilmedi. Faturalar sayfas\\u0131nda inceleyin; gerekirse Tekrar G\\u00F6nder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.\",\"kind\":\"error\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura \\u0130letilemedi\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=c1\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"HEPSIBURADA\",\"storeName\":\"HEPSIBURADA\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-c1\",\"label\":\"#c1\",\"href\":\"/invoices?tab=ALL\\u0026q=c1\"},\"groupKey\":\"invoice-problem:invoice-c1:delivery-failed:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"HEPSIBURADA_INVOICE_INFO_MISSING\"}",
+-          "PlatformCode": "HEPSIBURADA",
+-          "ReadAt": null,
+-          "Severity": "ERROR",
+-          "StoreName": "HEPSIBURADA",
+-          "TenantId": "tenant",
+-          "Title": "Fatura İletilemedi",
+-          "UpdatedAt": "<now>",
+-          "UserId": null
+-        }
+-      ]
+-    },
+-    {
+=23  Tables[PlatformConnection].Rows[1].DisplayName
+~          "DisplayName": "PAZARAMA",
+=7  Tables[PlatformConnection].Rows[1].PlatformCode
+~          "PlatformCode": "PAZARAMA",
+=19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "PKG-z1",
+=1  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "package-z1",
+=8  Tables[ShipmentPackage].Rows[0].OrderId
+~          "OrderId": "order-z1",
+=18  Tables[ShipmentPackage].Rows[1].ExternalPackageId
+~          "ExternalPackageId": "PKG-z2",
+=1  Tables[ShipmentPackage].Rows[1].Id
+~          "Id": "package-z2",
+=8  Tables[ShipmentPackage].Rows[1].OrderId
+~          "OrderId": "order-z2",
+=16  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "invoices Invoice created x10",
+-        "invoices Invoice updated x2",
+=7

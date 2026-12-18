@@ -1,0 +1,627 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Runs": [
++    {
++      "Run": "r1-0",
++      "JobType": "STOCK_RECONCILIATION",
++      "Result": {
++        "Kind": "Succeeded",
++        "ErrorCode": "FULL_STOCK_BATCH_QUEUED",
++        "ErrorSummary": "Stok ve fiyat kontrolü: 1 satırlık parti kuyruğa alındı (1/3).",
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": true,
++        "Continues": false
++      },
++      "Calls": []
++    },
+@ 3-18 "r1"→"r2-batch-ended"  Runs[r2-batch-ended-0]
+=5
+~        "ErrorCode": "FULL_STOCK_RECONCILE_CANCELLED",
+~        "ErrorSummary": "Partinin işi iptal edildi.",
+=8
+~    }
++  ],
++  "Tables": [
++    {
++      "Table": "AuditLog",
++      "Rows": [
++        {
++          "Action": "FULL_STOCK_RECONCILE",
++          "ActorUserId": null,
++          "CorrelationId": "test",
++          "CreatedAt": "T+00:00:00",
++          "Id": "<sequence>",
++          "Reason": "Başlatıldı: 3 teklif, 1 tanesi 0.",
++          "TargetId": "connection",
++          "TargetType": "PlatformConnection",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
++      "Table": "ChannelOffer",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "Currency": "TRY",
++          "FollowsPanelPrice": null,
++          "Id": "offer-FSR001-AM",
++          "LastPriceHash": "<hash>",
++          "LastSentAt": "T-1.00:00:00",
++          "LastSentCode": "869700000002",
++          "LastSentListPrice": null,
++          "LastSentQuantity": 5.0000,
++          "LastSentSalePrice": null,
++          "LastStockProjectionVersion": 4,
++          "ListPrice": 600.0000,
++          "PriceVersion": 1,
++          "RoundingMode": "HALF_EVEN",
++          "SafetyStock": 0.0000,
++          "SalePrice": 500.0000,
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "VariantId": "variant-FSR001-AM",
++          "VatInclusion": "INCLUDED",
++          "VatRate": 10.0000,
++          "Version": 2
++        },
+@ 56-79 "AM"→"AS"  Tables[ChannelOffer].Rows[1]
+=6
+~          "LastSentAt": null,
+~          "LastSentCode": null,
+=1
+~          "LastSentQuantity": null,
+=14
+@ 80-103 "AS"→"BS"  Tables[ChannelOffer].Rows[2]
+=23
+~        }
++      ]
++    },
++    {
++      "Table": "ConnectionSyncPolicy",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "Enabled": true,
++          "EnabledAt": null,
++          "Id": "policy-PRICE_WRITE",
++          "IdleBackoffEnabled": true,
++          "IdleIntervalSeconds": null,
++          "IntervalSeconds": 0,
++          "JitterSeconds": 0,
++          "LastScheduledAt": null,
++          "OverlapSeconds": 0,
++          "ResourceType": "PRICE_WRITE",
++          "TenantId": "tenant",
++          "UserDefined": true,
++          "Version": 1
++        },
+@ 133-148 "PRICE_WRITE"→"STOCK_WRITE"  Tables[ConnectionSyncPolicy].Rows[1]
+=15
+~        }
++      ]
++    },
++    {
++      "Table": "FullStockReconcileRun",
++      "Rows": [
++        {
++          "AppliedCount": 0,
++          "BatchSize": 1,
++          "Breaker": null,
++          "ClosedCount": null,
++          "CompletedAt": "T+00:01:05",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "CurrentJobId": null,
++          "CurrentJobLines": 0,
++          "Cursor": 1,
++          "Cycle": null,
++          "DiffCount": null,
++          "DiffPriceCount": null,
++          "DiffStockCount": null,
++          "ExcludedJson": [],
++          "FallbackReason": null,
++          "HeldPriceDiffCount": null,
++          "Id": "run-1",
++          "ListingsRead": null,
++          "MissingCount": 0,
++          "MissingJson": null,
++          "Mode": "FULL",
++          "NeverSentCount": 2,
++          "NotProvenCount": null,
++          "OpenDiffCount": null,
++          "OutcomeJson": null,
++          "PaceHalved": false,
++          "PauseReason": "Partinin işi iptal edildi.",
++          "PausedAt": null,
++          "PausedSeconds": 0,
++          "Phase": null,
++          "PhaseChangedAt": null,
++          "PlannedCount": 3,
++          "PlannedJson": [
++            [
++              "variant-FSR001-AS"
++            ],
++            [
++              "variant-FSR001-AM"
++            ],
++            [
++              "variant-FSR001-BS"
++            ]
++          ],
++          "PriceHeldCount": 0,
++          "PriceHeldJson": null,
++          "PriceHeldReason": null,
++          "PriceMode": "STOCK_PRICE",
++          "ProcessedCount": 1,
++          "ReadComparisonRunId": null,
++          "RecoveryRunId": null,
++          "RejectedCount": 0,
++          "RequestKey": "8F75D72B02D8A11C012748291EEC2ED323F934DF",
++          "RequestedByUserId": null,
++          "SameCount": null,
++          "SentCount": 0,
++          "SkippedCount": 1,
++          "Status": "CANCELLED",
++          "TenantId": "tenant",
++          "Trigger": "MANUAL",
++          "UnitCount": 3,
++          "UnknownCount": 0,
++          "UnreadableNotSendableCount": null,
++          "UnreadableSentCount": null,
++          "UpdatedAt": "T+00:01:05",
++          "VerifyAttempts": 0,
++          "VerifyComparisonRunId": null,
++          "VerifyDueAt": null,
++          "Version": 4,
++          "WouldSendCount": null,
++          "ZeroCount": 1
++        }
++      ]
++    },
++    {
++      "Table": "IntegrationJob",
++      "Rows": [
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:00:00",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection",
++          "CorrelationId": "test",
++          "CreatedAt": "T+00:00:00",
++          "EffectIdempotencyKey": "full-stock-reconcile:run-1:round:id1",
++          "HeartbeatAt": null,
++          "Id": "job-1-STOCK_RECONCILIATION",
++          "JobDedupKey": "full-stock-reconcile:run-1:round:id1",
++          "JobType": "STOCK_RECONCILIATION",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 10,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "connectionId": "connection",
++            "fullStockRunId": "run-1"
++          },
++          "PayloadVersion": 1,
++          "Priority": 4,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "inventory",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Succeeded",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 1,
++          "WaitingChecks": 0
++        },
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:00:32",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection",
++          "CorrelationId": "rjg-r1-0",
++          "CreatedAt": "T+00:00:32",
++          "EffectIdempotencyKey": "full-stock-reconcile:run-1:batch:0:job:job-2-PRICE_INVENTORY_SYNC",
++          "HeartbeatAt": null,
++          "Id": "job-2-PRICE_INVENTORY_SYNC",
++          "JobDedupKey": "full-stock-reconcile:run-1:batch:0",
++          "JobType": "PRICE_INVENTORY_SYNC",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 10,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "JobId": "job-2-PRICE_INVENTORY_SYNC",
++            "ConnectionId": "connection",
++            "Phase": "SUBMIT",
++            "PayloadHash": "0B0E421E13BD651EB4B9BE3FCBBE877E67F7C0FCCBC97ECC667CD821A94A4991",
++            "PayloadJson": {
++              "items": [
++                {
++                  "barcode": "869700000001",
++                  "quantity": 0,
++                  "salePrice": 500.00,
++                  "listPrice": 600.00
++                }
++              ]
++            },
++            "Lines": [
++              {
++                "VariantId": "variant-FSR001-AS",
++                "OfferId": "offer-FSR001-AS",
++                "Barcode": "869700000001",
++                "Quantity": 0,
++                "ListPrice": 600.00,
++                "SalePrice": 500.00,
++                "Currency": "TRY",
++                "ProjectionVersion": 4,
++                "PriceVersion": 1,
++                "PriceHash": "827E5F353D344B9AA6F004E471CFD5645639EDAF9E26893B450B89013BD98A5F",
++                "MerchantSku": "FSR001-AS",
++                "HepsiburadaSku": "869700000001",
++                "ExternalVariantId": null,
++                "QuantityOmitted": false,
++                "PriceOmitted": false,
++                "SafetyStock": 0.0000,
++                "PriceHeld": false,
++                "StockHeld": false
++              }
++            ],
++            "ExternalOperationId": null,
++            "SubmittedAt": null,
++            "VariantId": null,
++            "ProductId": null,
++            "Manual": false,
++            "Automatic": true,
++            "Trigger": "FULL_RECONCILE",
++            "HoldPrice": false,
++            "HoldStock": false,
++            "ResendVariantIds": [
++              "variant-FSR001-AS"
++            ],
++            "ResendRideAlong": true,
++            "ResendPrice": true
++          },
++          "PayloadVersion": 1,
++          "Priority": 2,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "inventory",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Cancelled",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 1,
++          "WaitingChecks": 0
++        },
+@ 248-291  Tables[IntegrationJob].Rows[2]
+=2
+~          "AvailableAt": "T+00:01:02",
+~          "CompletedAt": "T+00:01:05",
+=2
+~          "CorrelationId": "rjg-r1-0",
+~          "CreatedAt": "T+00:00:32",
+~          "EffectIdempotencyKey": "full-stock-reconcile:run-1:round:id2",
+=1
+~          "Id": "job-3-STOCK_RECONCILIATION",
+~          "JobDedupKey": "full-stock-reconcile:run-1:round:id2",
+=1
+~          "LastErrorCode": "FULL_STOCK_RECONCILE_CANCELLED",
+~          "LastErrorSummary": "Stok ve fiyat kontrolü durduğu için bu tur çalıştırılmadı.",
+=26
+~          "Version": 2,
+=1
+~        }
++      ]
++    },
++    {
++      "Table": "InventoryItem",
++      "Rows": [
++        {
++          "Available": 0.0000,
++          "Id": "inventory-FSR001-AS",
++          "LocationCode": "MAIN",
++          "ObservedRemoteAt": null,
++          "ObservedRemoteQuantity": null,
++          "OnHand": 0.0000,
++          "ProjectionVersion": 4,
++          "ReconciledAt": null,
++          "Reserved": 0.0000,
++          "TenantId": "tenant",
++          "VariantId": "variant-FSR001-AS",
++          "Version": 1
++        },
++        {
++          "Available": 3.0000,
++          "Id": "inventory-FSR001-BS",
++          "LocationCode": "MAIN",
++          "ObservedRemoteAt": null,
++          "ObservedRemoteQuantity": null,
++          "OnHand": 3.0000,
++          "ProjectionVersion": 4,
++          "ReconciledAt": null,
++          "Reserved": 0.0000,
++          "TenantId": "tenant",
++          "VariantId": "variant-FSR001-BS",
++          "Version": 1
++        },
+@ 447-460 "3"→"5"  Tables[InventoryItem].Rows[2]
+=2
+~          "Id": "inventory-FSR001-AM",
+=8
+~          "VariantId": "variant-FSR001-AM",
+=1
+~        }
++      ]
++    },
++    {
++      "Table": "MarketplaceVariantLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "ExternalBarcode": "869700000001",
++          "ExternalId": "869700000001",
++          "ExternalSku": "FSR001-AS",
++          "FulfilledByMarketplace": null,
++          "HealthChangedAt": null,
++          "HealthReason": null,
++          "HealthStatus": null,
++          "Id": "link-FSR001-AS",
++          "LastLookupAt": null,
++          "LastLookupOutcome": null,
++          "LastSeenAt": null,
++          "PanelSaleRequest": null,
++          "PanelSaleRequestedAt": null,
++          "SaleState": null,
++          "SaleStateReadAt": null,
++          "SaleStateReason": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-FSR001-AS",
++          "Version": 1
++        },
+@ 480-501 "869700000001"→"869700000002"  Tables[MarketplaceVariantLink].Rows[1]
+=4
+~          "ExternalSku": "FSR001-AM",
+=4
+~          "Id": "link-FSR001-AM",
+=9
+~          "VariantId": "variant-FSR001-AM",
+=2
+@ 502-523 "869700000002"→"869700000003"  Tables[MarketplaceVariantLink].Rows[2]
+=4
+~          "ExternalSku": "FSR001-BS",
+=4
+~          "Id": "link-FSR001-BS",
+=9
+~          "VariantId": "variant-FSR001-BS",
+=1
+~        }
++      ]
++    },
++    {
++      "Table": "PanelNotification",
++      "Rows": [
++        {
++          "ActionLabel": "Bağlantıya Git",
++          "Category": "JOB",
++          "ClientKey": "job-alert:fullstock:run-1:cancelled",
++          "Count": 1,
++          "CreatedAt": "T+00:01:05",
++          "DismissedAt": null,
++          "Href": "/integrations?baglanti=connection&sekme=akis&ac=tam-uzlastirma",
++          "Id": "id3",
++          "Message": "Stok ve fiyat kontrolü iptal edildi. Neden: Partinin işi iptal edildi. 0 teklif gönderildi, 2 teklif kaldı. Yeniden göndermek için yeni bir kontrol başlatın.",
++          "Payload": "{\"id\":\"job-alert:fullstock:run-1:cancelled\",\"message\":\"Stok ve fiyat kontrol\\u00FC iptal edildi. Neden: Partinin i\\u015Fi iptal edildi. 0 teklif g\\u00F6nderildi, 2 teklif kald\\u0131. Yeniden g\\u00F6ndermek i\\u00E7in yeni bir kontrol ba\\u015Flat\\u0131n.\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T09:01:05+00:00\",\"read\":false,\"title\":\"Stok ve Fiyat Kontrol\\u00FC \\u0130ptal Edildi\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:run-1:cancelled\",\"recorded\":true,\"source\":\"Otomatik\"}",
++          "PlatformCode": "TRENDYOL",
++          "ReadAt": null,
++          "Severity": "WARNING",
++          "StoreName": "TRENDYOL",
++          "TenantId": "tenant",
++          "Title": "Stok ve Fiyat Kontrolü İptal Edildi",
++          "UpdatedAt": "T+00:01:05",
++          "UserId": null
++        }
++      ]
++    },
++    {
++      "Table": "PlatformConnection",
++      "Rows": [
++        {
++          "ApiVersion": "V1",
++          "DisabledAt": null,
++          "DisplayName": "TRENDYOL",
++          "Environment": "PRODUCTION",
++          "ExternalStoreId": "store-golden",
++          "Id": "connection",
++          "LastErrorClass": null,
++          "LastErrorCode": null,
++          "LastSuccessAt": null,
++          "LastTestedAt": null,
++          "PlatformCode": "TRENDYOL",
++          "PublicId": "connection-public",
++          "SettingsJson": {
++            "ExternalWritesEnabled": true
++          },
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "Product",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "BrandId": null,
++          "CategoryId": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "DeliveryDays": 1,
++          "Description": "",
++          "DescriptionOverride": null,
++          "FamilyId": "model-FSR001",
++          "Id": "card-Kazak A",
++          "SourcePolicyVersion": 1,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "Title": "Kazak A",
++          "TitleOverride": null,
++          "TrendyolWebColorValueId": null,
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": null,
++          "VatRate": null,
++          "Version": 1,
++          "WarrantyMonths": 0
++        },
+@ 601-624  Tables[Product].Rows[1]
+=23
+~        }
++      ]
++    },
++    {
++      "Table": "ProductModel",
++      "Rows": [
++        {
++          "AttributesSavedAt": null,
++          "BrandId": null,
++          "CategoryId": null,
++          "CreatedAt": "T+00:00:00",
++          "DeliveryDays": 1,
++          "Description": "",
++          "Desi": null,
++          "FieldsSavedAt": null,
++          "Id": "model-FSR001",
++          "ModelCode": "FSR001",
++          "ModelCodeKey": "FSR001",
++          "TenantId": "tenant",
++          "Title": "Kazak A",
++          "TitleColor": null,
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": null,
++          "VatRate": null,
++          "Version": 1,
++          "WarrantyMonths": 0
++        }
++      ]
++    },
++    {
++      "Table": "ProductVariant",
++      "Rows": [
++        {
++          "Barcode": "869700000001",
++          "BarcodeNormalized": "869700000001",
++          "CostPrice": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "Height": null,
++          "Id": "variant-FSR001-AS",
++          "Length": null,
++          "ModelCode": "FSR001",
++          "OptionSignature": "Renk=RenkA|Beden=S",
++          "ProductId": "card-Kazak A",
++          "Sku": "FSR001-AS",
++          "SkuNormalized": "FSR001-AS",
++          "SortOrder": 0,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1,
++          "Weight": null,
++          "Width": null
++        },
+@ 680-702 "869700000001"→"869700000002"  Tables[ProductVariant].Rows[1]
+=8
+~          "Id": "variant-FSR001-AM",
+=2
+~          "OptionSignature": "Renk=RenkA|Beden=M",
+=1
+~          "Sku": "FSR001-AM",
+~          "SkuNormalized": "FSR001-AM",
+=8
+@ 703-725 "869700000002"→"869700000003"  Tables[ProductVariant].Rows[2]
+=8
+~          "Id": "variant-FSR001-BS",
+=2
+~          "OptionSignature": "Renk=RenkB|Beden=S",
+=1
+~          "Sku": "FSR001-BS",
+~          "SkuNormalized": "FSR001-BS",
+=7
+~        }
++      ]
++    },
++    {
++      "Table": "SyncCursor",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 0,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id4",
++          "LastAttemptAt": "T+00:01:04",
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": null,
++          "LastDurationMs": "<duration>",
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 0,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": "T+00:01:06",
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": null,
++          "ResourceType": "STOCK_RECONCILIATION",
++          "TenantId": "tenant",
++          "Version": 5
++        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "connections PlatformConnection created x1",
++        "inventory InventoryItem created x3",
++        "jobs IntegrationJob sync x1",
++        "products Product created x2"
++      ]
++    }
++  ]
++}
++

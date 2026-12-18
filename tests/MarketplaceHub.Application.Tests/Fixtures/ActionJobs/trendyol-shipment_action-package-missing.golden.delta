@@ -1,0 +1,76 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-shipment_action-accepted.golden.json
+=6  Runs[send].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "SHIPMENT_PACKAGE_NOT_FOUND",
+~        "ErrorSummary": "<message:SHIPMENT_PACKAGE_NOT_FOUND>",
+=4  Runs[send].Result.Succeeded
+~        "Succeeded": false,
+=2  Runs[send].Calls
+~      "Calls": []
+-        "orders.PackageAction key=shipment-action:job {\"ExternalPackageId\":\"P1\",\"Action\":\"PICKING\",\"PayloadJson\":\"{\\\"lines\\\":[{\\\"lineId\\\":1,\\\"quantity\\\":2}]}\",\"StoreFrontCode\":\"TR\"}",
+-        "orders.GetHinted key=shipment-action:job:readback \"5001\" {\"OrderedAt\":\"2029-12-31T09:00:00+00:00\",\"LastModifiedAt\":\"2030-01-01T06:00:00+00:00\",\"StoreFrontCode\":\"TR\"}"
+-      ]
+=5  Runs[same-job-again].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "SHIPMENT_PACKAGE_NOT_FOUND",
+~        "ErrorSummary": "<message:SHIPMENT_PACKAGE_NOT_FOUND>",
+=4  Runs[same-job-again].Result.Succeeded
+~        "Succeeded": false,
+=7  Tables[IntegrationJob].Table
+-      "Table": "ExternalEffectRecord",
+-      "Rows": [
+-        {
+-          "Action": "PICKING",
+-          "CompletedAt": "T+00:00:04",
+-          "ConnectionId": "connection",
+-          "CreatedAt": "T+00:00:02",
+-          "EffectType": "SHIPMENT_ACTION",
+-          "ExpectedValue": null,
+-          "Id": "id1",
+-          "IdempotencyKey": "shipment-action:job",
+-          "LastCheckedAt": null,
+-          "Outcome": null,
+-          "SentAt": "T+00:00:04",
+-          "TargetId": "package-P1",
+-          "TenantId": "tenant",
+-          "UnclearChecks": 0,
+-          "VerificationSeconds": 0
+-        }
+-      ]
+-    },
+-    {
+=25  Tables[IntegrationJob].Rows[0].PayloadJson.PackageId
+~            "PackageId": "id1",
+=44  Tables[Order].Rows[0].DerivedStatus
+~          "DerivedStatus": "NEW",
+=18  Tables[Order].Rows[0].UpdatedAt
+~          "UpdatedAt": "T-00:30:00",
+~          "Version": 1
+=18  Tables[OrderLine].Rows[0].RawStatus
+~          "RawStatus": "Created",
+=10  Tables[OrderLine].Rows[0].Version
+~          "Version": 1
+=85  Tables[ShipmentPackage].Rows[0].RawStatus
+~          "RawStatus": "Created",
+=1  Tables[ShipmentPackage].Rows[0].Status
+~          "Status": "New",
+=3  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T-00:30:00",
+~          "Version": 1
+=8  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 2,
+=3  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:01:03",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "SHIPMENT_PACKAGE_NOT_FOUND",
+~          "LastErrorAt": "T+00:01:04",
+~          "LastFailedCount": 1,
+=5  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 1,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": null,
+=13  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+~        "orders ShipmentPackage created x1"
+-        "orders ShipmentPackage created x1",
+-        "orders ShipmentPackage updated x1"
+=5

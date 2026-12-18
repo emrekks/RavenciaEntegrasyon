@@ -1,0 +1,9 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-return_status_sync-first.golden.json
+=1  JobType
+~  "JobType": "ORDER_STATUS_SYNC",
+=2  Runs[endless].Run
+~      "Run": "endless",
+=11  Cursors[0].ResourceType
+~      "ResourceType": "ORDER_LIFECYCLE",
+~      "Watermark": "2026-11-16T09:00:02.000Z",
+=8

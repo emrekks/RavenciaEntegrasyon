@@ -1,0 +1,340 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: cancel-refusals.golden.json
+=3  Runs[1. the-answer-was-lost].Step
+~      "Step": "1. the-answer-was-lost",
+=1  Runs[1. the-answer-was-lost].Result
+~      "Result": null,
+~      "Thrown": "HttpRequestException",
+~      "Events": [
+~        "provider.QueryStatus key=cancel-check:invoice-g1 correlation=icr-the-answer-was-lost op=Manual deadline=T+00:02:01 stageProbe=False {\"ExternalReference\":\"remote-g1\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+~        "save no-transaction: Added AuditLog x1, Added IntegrationOutboxEvent x1, Modified Invoice(Version) x1",
+~        "provider.Cancel key=cancel:invoice-g1 correlation=icr-the-answer-was-lost op=Manual deadline=T+00:02:03 stageProbe=False {\"ExternalReference\":\"remote-g1\",\"EttnUuid\":null,\"Reason\":\"OPERATOR_CONFIRMED\"}"
+~      ],
+~      "ClockReads": 3
+-        "Succeeded": false,
+-        "Continues": false
+-      },
+-      "Thrown": null,
+-      "Events": [],
+-      "ClockReads": 1
+=2  Runs[2. in-flight-nothing-is-sent].Step
+~      "Step": "2. in-flight-nothing-is-sent",
+=2  Runs[2. in-flight-nothing-is-sent].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "INVOICE_CANCELLATION_REMOTE_PENDING",
+~        "ErrorSummary": "E-Arşiv iptal isteği henüz nihai duruma ulaşmadı.",
+~        "RetryAfter": "00:02:00",
+=7  Runs[2. in-flight-nothing-is-sent].Events
+~      "Events": [
+~        "provider.QueryStatus key=cancel-check:invoice-g1 correlation=icr-the-answer-was-lost op=Manual deadline=T+00:02:04 stageProbe=False {\"ExternalReference\":\"remote-g1\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}"
++      ],
++      "ClockReads": 3
+=2  Runs[3. after-ten-minutes].Step
+~      "Step": "3. after-ten-minutes",
+=2  Runs[3. after-ten-minutes].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[3. after-ten-minutes].Result.Succeeded
+~        "Succeeded": true,
+=3  Runs[3. after-ten-minutes].Events
+~      "Events": [
+~        "provider.QueryStatus key=cancel-check:invoice-g1 correlation=icr-the-answer-was-lost op=Manual deadline=T+00:12:07 stageProbe=False {\"ExternalReference\":\"remote-g1\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
++        "save no-transaction: Added AuditLog x1, Added IntegrationOutboxEvent x1, Modified Invoice(Version) x1",
++        "provider.Cancel key=cancel:invoice-g1 correlation=icr-the-answer-was-lost op=Manual deadline=T+00:12:09 stageProbe=False {\"ExternalReference\":\"remote-g1\",\"EttnUuid\":null,\"Reason\":\"OPERATOR_CONFIRMED\"}",
++        "save no-transaction: Added IntegrationJob x1, Added IntegrationOutboxEvent x1, Modified Invoice(UpdatedAt,Version) x1"
++      ],
++      "ClockReads": 6
+=2  Runs[4. the-worker-stops].Step
+~      "Step": "4. the-worker-stops",
+=1  Runs[4. the-worker-stops].Result
+-      "Result": {
+-        "Kind": "Blocked",
+-        "ErrorCode": "INVOICE_NOT_CANCELLABLE",
+-        "ErrorSummary": "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait, e-Arşiv değil ya da sağlayıcıda kaydı yok; iptal isteği gönderilmedi.",
+-        "RetryAfter": null,
+-        "RemoteRequestId": null,
+-        "RefundAttempt": false,
+-        "BackOffConnection": false,
+-        "Succeeded": false,
+-        "Continues": false
+-      },
+-      "Thrown": null,
+-      "Events": [],
+-      "ClockReads": 0
+-    },
+-    {
+-      "Step": "5. not-an-object",
+-      "JobType": "INVOICE_CANCELLATION",
+=1  Runs[4. the-worker-stops].Thrown
+~      "Thrown": "OperationCanceledException",
+~      "Events": [
+~        "provider.QueryStatus key=cancel-check:invoice-g2 correlation=icr-the-worker-stops op=Manual deadline=T+00:12:13 stageProbe=False {\"ExternalReference\":\"remote-g2\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
++        "save no-transaction: Added AuditLog x1, Added IntegrationOutboxEvent x1, Modified Invoice(Version) x1",
++        "provider.Cancel key=cancel:invoice-g2 correlation=icr-the-worker-stops op=Manual deadline=T+00:12:15 stageProbe=False {\"ExternalReference\":\"remote-g2\",\"EttnUuid\":null,\"Reason\":\"OPERATOR_CONFIRMED\"}"
++      ],
++      "ClockReads": 3
+=2  Runs[5. in-flight-but-already-cancelled].Step
+~      "Step": "5. in-flight-but-already-cancelled",
+=2  Runs[5. in-flight-but-already-cancelled].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[5. in-flight-but-already-cancelled].Result.Succeeded
+~        "Succeeded": true,
+=3  Runs[5. in-flight-but-already-cancelled].Events
+~      "Events": [
+~        "provider.QueryStatus key=cancel-check:invoice-g2 correlation=icr-in-flight-but-already-cancelled op=Manual deadline=T+00:12:16 stageProbe=False {\"ExternalReference\":\"remote-g2\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
++        "save no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice(Status,UpdatedAt,Version) x1"
++      ],
++      "ClockReads": 4
+=2  Runs[6. the-first-read-breaks].Step
+~      "Step": "6. the-first-read-breaks",
+=1  Runs[6. the-first-read-breaks].Result
+-      "Result": {
+-        "Kind": "Blocked",
+-        "ErrorCode": "INVOICE_NOT_CANCELLABLE",
+-        "ErrorSummary": "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait, e-Arşiv değil ya da sağlayıcıda kaydı yok; iptal isteği gönderilmedi.",
+-        "RetryAfter": null,
+-        "RemoteRequestId": null,
+-        "RefundAttempt": false,
+-        "BackOffConnection": false,
+-        "Succeeded": false,
+-        "Continues": false
+-      },
+-      "Thrown": null,
+-      "Events": [],
+-      "ClockReads": 0
+-    },
+-    {
+-      "Step": "8. invoice-id-a-number",
+-      "JobType": "INVOICE_CANCELLATION",
+=1  Runs[6. the-first-read-breaks].Thrown
+~      "Thrown": "HttpRequestException",
+~      "Events": [
+~        "provider.QueryStatus key=cancel-check:invoice-g3 correlation=icr-the-first-read-breaks op=Manual deadline=T+00:12:20 stageProbe=False {\"ExternalReference\":\"remote-g3\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}"
++      ],
++      "ClockReads": 1
+=2  Runs[7. nothing-was-requested-so-it-goes].Step
+~      "Step": "7. nothing-was-requested-so-it-goes",
+=2  Runs[7. nothing-was-requested-so-it-goes].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[7. nothing-was-requested-so-it-goes].Result.Succeeded
+~        "Succeeded": true,
+=3  Runs[7. nothing-was-requested-so-it-goes].Events
+~      "Events": [
+~        "provider.QueryStatus key=cancel-check:invoice-g3 correlation=icr-nothing-was-requested-so-it-goes op=Manual deadline=T+00:12:21 stageProbe=False {\"ExternalReference\":\"remote-g3\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
++        "save no-transaction: Added AuditLog x1, Added IntegrationOutboxEvent x1, Modified Invoice(Version) x1",
++        "provider.Cancel key=cancel:invoice-g3 correlation=icr-nothing-was-requested-so-it-goes op=Manual deadline=T+00:12:23 stageProbe=False {\"ExternalReference\":\"remote-g3\",\"EttnUuid\":null,\"Reason\":\"OPERATOR_CONFIRMED\"}",
++        "save no-transaction: Added IntegrationJob x1, Added IntegrationOutboxEvent x1, Modified Invoice(UpdatedAt,Version) x1"
++      ],
++      "ClockReads": 6
+=4  Tables[AuditLog].Table
++      "Table": "AuditLog",
++      "Rows": [
++        {
++          "Action": "EFATURAM_CANCELLATION_REQUEST_SENT",
++          "ActorUserId": null,
++          "CorrelationId": "icr-nothing-was-requested-so-it-goes",
++          "CreatedAt": "T+00:10:22",
++          "Id": "<sequence>",
++          "Reason": "efaturam-cancellation-request",
++          "TargetId": "invoice-g3",
++          "TargetType": "Invoice",
++          "TenantId": "tenant"
++        },
+@ 129-139 "nothing-was-requested-so-it-goes"→"the-answer-was-lost"  Tables[AuditLog].Rows[1]
+=4
+~          "CreatedAt": "T+00:00:02",
+=2
+~          "TargetId": "invoice-g1",
+=3
+@ 140-150 "00:02"→"10:08"  Tables[AuditLog].Rows[2]
+=11
++        {
++          "Action": "EFATURAM_CANCELLATION_REQUEST_SENT",
++          "ActorUserId": null,
++          "CorrelationId": "icr-the-worker-stops",
++          "CreatedAt": "T+00:10:14",
++          "Id": "<sequence>",
++          "Reason": "efaturam-cancellation-request",
++          "TargetId": "invoice-g2",
++          "TargetType": "Invoice",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=6  Tables[FileAsset].Rows[0].Id
+~          "Id": "asset-g1",
+=2  Tables[FileAsset].Rows[0].RelativePath
+~          "RelativePath": "golden/g1.pdf",
+=9  Tables[FileAsset].Rows[1].Id
+~          "Id": "asset-g2",
+=2  Tables[FileAsset].Rows[1].RelativePath
+~          "RelativePath": "golden/g2.pdf",
+=9  Tables[FileAsset].Rows[2].Id
+~          "Id": "asset-g3",
+=2  Tables[FileAsset].Rows[2].RelativePath
+~          "RelativePath": "golden/g3.pdf",
+=8  Tables[IntegrationJob].Table
++      "Table": "IntegrationJob",
++      "Rows": [
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:10:10",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "provider-connection",
++          "CorrelationId": "icr-the-answer-was-lost",
++          "CreatedAt": "<now>",
++          "EffectIdempotencyKey": "INVOICE_RECONCILE:invoice-g1:after-cancellation:374462BE54B38FD9",
++          "HeartbeatAt": null,
++          "Id": "id1",
++          "JobDedupKey": "INVOICE_RECONCILE:invoice-g1:after-cancellation:374462BE54B38FD9",
++          "JobType": "INVOICE_RECONCILE",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 6,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "invoiceId": "invoice-g1"
++          },
++          "PayloadVersion": 1,
++          "Priority": -2,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "invoices",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Pending",
++          "TenantId": "tenant",
++          "TriggerType": "user",
++          "Version": 1,
++          "WaitingChecks": 0
++        },
+@ 222-264  Tables[IntegrationJob].Rows[1]
+=2
+~          "AvailableAt": "T+00:10:24",
+=3
+~          "CorrelationId": "icr-nothing-was-requested-so-it-goes",
+=1
+~          "EffectIdempotencyKey": "INVOICE_RECONCILE:invoice-g3:after-cancellation:1E74AC030FD3777E",
+=1
+~          "Id": "id2",
+~          "JobDedupKey": "INVOICE_RECONCILE:invoice-g3:after-cancellation:1E74AC030FD3777E",
+=10
+~            "invoiceId": "invoice-g3"
+=19
+~        }
++      ]
++    },
++    {
+=10  Tables[Invoice].Rows[0].ExternalReference
+~          "ExternalReference": "remote-g1",
+~          "Id": "invoice-g1",
+~          "IdempotencyKey": "golden:g1",
+=1  Tables[Invoice].Rows[0].InvoiceNumber
+~          "InvoiceNumber": "DAP2030000000001",
+=8  Tables[Invoice].Rows[0].OrderId
+~          "OrderId": "order-g1",
+=9  Tables[Invoice].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:10:11",
+~          "Version": 4
+=9  Tables[Invoice].Rows[1].ExternalReference
+~          "ExternalReference": "remote-g2",
+~          "Id": "invoice-g2",
+~          "IdempotencyKey": "golden:g2",
+=1  Tables[Invoice].Rows[1].InvoiceNumber
+~          "InvoiceNumber": "DAP2030000000002",
+=8  Tables[Invoice].Rows[1].OrderId
+~          "OrderId": "order-g2",
+=5  Tables[Invoice].Rows[1].Status
+~          "Status": "Cancelled",
+=3  Tables[Invoice].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:10:18",
+~          "Version": 3
+=9  Tables[Invoice].Rows[2].ExternalReference
+~          "ExternalReference": "remote-g3",
+~          "Id": "invoice-g3",
+~          "IdempotencyKey": "golden:g3",
+=1  Tables[Invoice].Rows[2].InvoiceNumber
+~          "InvoiceNumber": "DAP2030000000003",
+=1  Tables[Invoice].Rows[2].InvoiceType
+~          "InvoiceType": "EARSIVFATURA",
+=6  Tables[Invoice].Rows[2].OrderId
+~          "OrderId": "order-g3",
+=9  Tables[Invoice].Rows[2].UpdatedAt
+~          "UpdatedAt": "T+00:10:25",
+~          "Version": 3
+=10  Tables[InvoiceDocument].Rows[0].FileAssetId
+~          "FileAssetId": "asset-g1",
+~          "Id": "pdf-g1",
+~          "InvoiceId": "invoice-g1",
+~          "PermanentUrl": "https://efaturam.example.test/documents/g1/invoice",
+=7  Tables[InvoiceDocument].Rows[1].FileAssetId
+~          "FileAssetId": "asset-g2",
+~          "Id": "pdf-g2",
+~          "InvoiceId": "invoice-g2",
+~          "PermanentUrl": "https://efaturam.example.test/documents/g2/invoice",
+=7  Tables[InvoiceDocument].Rows[2].FileAssetId
+~          "FileAssetId": "asset-g3",
+~          "Id": "pdf-g3",
+~          "InvoiceId": "invoice-g3",
+~          "PermanentUrl": "https://efaturam.example.test/documents/g3/invoice",
+=51  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id3",
+=5  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "g1",
+=1  Tables[Order].Rows[0].Id
+~          "Id": "order-g1",
+=4  Tables[Order].Rows[0].OrderNumber
+~          "OrderNumber": "g1",
+=14  Tables[Order].Rows[1].CustomerSearchStamp
+~          "CustomerSearchStamp": "id4",
+=5  Tables[Order].Rows[1].ExternalOrderId
+~          "ExternalOrderId": "g2",
+=1  Tables[Order].Rows[1].Id
+~          "Id": "order-g2",
+=4  Tables[Order].Rows[1].OrderNumber
+~          "OrderNumber": "g2",
+=14  Tables[Order].Rows[2].CustomerSearchStamp
+~          "CustomerSearchStamp": "id5",
+=5  Tables[Order].Rows[2].ExternalOrderId
+~          "ExternalOrderId": "g3",
+=1  Tables[Order].Rows[2].Id
+~          "Id": "order-g3",
+=4  Tables[Order].Rows[2].OrderNumber
+~          "OrderNumber": "g3",
+=62  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "PKG-g1",
+=1  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "package-g1",
+=8  Tables[ShipmentPackage].Rows[0].OrderId
+~          "OrderId": "order-g1",
+=18  Tables[ShipmentPackage].Rows[1].ExternalPackageId
+~          "ExternalPackageId": "PKG-g2",
+=1  Tables[ShipmentPackage].Rows[1].Id
+~          "Id": "package-g2",
+=8  Tables[ShipmentPackage].Rows[1].OrderId
+~          "OrderId": "order-g2",
+=18  Tables[ShipmentPackage].Rows[2].ExternalPackageId
+~          "ExternalPackageId": "PKG-g3",
+=1  Tables[ShipmentPackage].Rows[2].Id
+~          "Id": "package-g3",
+=8  Tables[ShipmentPackage].Rows[2].OrderId
+~          "OrderId": "order-g3",
+=17  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+~        "invoices Invoice updated x7",
+=7

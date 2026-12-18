@@ -1,0 +1,268 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: reconcile-owner-review.golden.json
+=3  Runs[1. the-read-s-refusal-is-dropped].Step
+~      "Step": "1. the-read-s-refusal-is-dropped",
+~      "JobType": "EFATURAM_STAGE_CAPABILITY_PROBE",
+=1  Runs[1. the-read-s-refusal-is-dropped].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "F4_JOB_REJECTED",
+~        "ErrorSummary": "<message:F4_JOB_REJECTED#4>",
+=4  Runs[1. the-read-s-refusal-is-dropped].Result.Succeeded
+~        "Succeeded": false,
+=3  Runs[1. the-read-s-refusal-is-dropped].Events
+~      "Events": [],
+~      "ClockReads": 0
+-        "save no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice(EttnUuid,InvoiceNumber,UpdatedAt,Version) x1"
+-      ],
+-      "ClockReads": 3
+=2  Runs[2. pending-ends-the-probe].Step
+~      "Step": "2. pending-ends-the-probe",
+~      "JobType": "EFATURAM_STAGE_CAPABILITY_PROBE",
+=1  Runs[2. pending-ends-the-probe].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "INVOICE_REMOTE_PENDING",
+~        "ErrorSummary": "Fatura sağlayıcıda işlenmeye devam ediyor.",
+~        "RetryAfter": "00:02:00",
+=3  Runs[2. pending-ends-the-probe].Result.Succeeded
+~        "Succeeded": false,
+=4  Runs[2. pending-ends-the-probe].Events[0]
+~        "provider.QueryStatus key=reconcile:invoice-k2 correlation=icr-pending-ends-the-probe op=Manual deadline=T+00:02:01 stageProbe=False {\"ExternalReference\":\"remote-k2\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
++        "save no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice(UpdatedAt,Version) x1"
+=1  Runs[2. pending-ends-the-probe].ClockReads
+~      "ClockReads": 3
+=2  Runs[3. refused-there].Step
+~      "Step": "3. refused-there",
+~      "JobType": "EFATURAM_STAGE_CAPABILITY_PROBE",
+=1  Runs[3. refused-there].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "F4_JOB_REJECTED",
+~        "ErrorSummary": "<message:F4_JOB_REJECTED#4>",
+=4  Runs[3. refused-there].Result.Succeeded
+~        "Succeeded": false,
+=4  Runs[3. refused-there].Events[0]
+~        "provider.QueryStatus key=reconcile:invoice-k3 correlation=icr-refused-there op=Manual deadline=T+00:02:04 stageProbe=False {\"ExternalReference\":\"remote-k3\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
++        "save no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice(LastErrorCode,Status,UpdatedAt,Version) x1"
+=4  Runs[4. accepted-completes-the-probe].Step
+~      "Step": "4. accepted-completes-the-probe",
+~      "JobType": "EFATURAM_STAGE_CAPABILITY_PROBE",
+=1  Runs[4. accepted-completes-the-probe].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=1  Runs[4. accepted-completes-the-probe].Result.RemoteRequestId
+~        "RemoteRequestId": null,
+=2  Runs[4. accepted-completes-the-probe].Result.Succeeded
+~        "Succeeded": true,
+=4  Runs[4. accepted-completes-the-probe].Events[0]
+~        "provider.QueryStatus key=reconcile:invoice-k4 correlation=icr-accepted-completes-the-probe op=Manual deadline=T+00:02:06 stageProbe=False {\"ExternalReference\":\"remote-k4\",\"EttnUuid\":null,\"InvoiceType\":\"EARSIVFATURA\"}",
+~        "save no-transaction: Added IntegrationJob x1, Added IntegrationOutboxEvent x1, Modified Invoice(Status,UpdatedAt,Version) x1",
++        "save no-transaction: "
+=1  Runs[4. accepted-completes-the-probe].ClockReads
+~      "ClockReads": 4
+=10  Tables[FileAsset].Rows[0].Id
+~          "Id": "asset-k1",
+=2  Tables[FileAsset].Rows[0].RelativePath
+~          "RelativePath": "golden/k1.pdf",
+=9  Tables[FileAsset].Rows[1].Id
+~          "Id": "asset-k2",
+=2  Tables[FileAsset].Rows[1].RelativePath
+~          "RelativePath": "golden/k2.pdf",
+=9  Tables[FileAsset].Rows[2].Id
+~          "Id": "asset-k3",
+=2  Tables[FileAsset].Rows[2].RelativePath
+~          "RelativePath": "golden/k3.pdf",
+=9  Tables[FileAsset].Rows[3].Id
+~          "Id": "asset-k4",
+=2  Tables[FileAsset].Rows[3].RelativePath
+~          "RelativePath": "golden/k4.pdf",
+=12  Tables[IntegrationJob].Rows[0].AvailableAt
+~          "AvailableAt": "T+00:00:07",
+~          "CompletedAt": null,
+=1  Tables[IntegrationJob].Rows[0].ConnectionId
+~          "ConnectionId": "provider-connection",
+~          "CorrelationId": "icr-accepted-completes-the-probe",
+~          "CreatedAt": "<now>",
+~          "EffectIdempotencyKey": "INVOICE_DOCUMENT_FETCH:invoice-k4:after-acceptance",
+=1  Tables[IntegrationJob].Rows[0].Id
+~          "Id": "id1",
+~          "JobDedupKey": "INVOICE_DOCUMENT_FETCH:invoice-k4:after-acceptance",
+~          "JobType": "INVOICE_DOCUMENT_FETCH",
+~          "LastErrorCode": null,
+~          "LastErrorSummary": null,
+=7  Tables[IntegrationJob].Rows[0].PayloadJson.invoiceId
+~            "invoiceId": "invoice-k4"
+=2  Tables[IntegrationJob].Rows[0].Priority
+~          "Priority": -2,
+=11  Tables[IntegrationJob].Rows[0].Status
+~          "Status": "Pending",
+=1  Tables[IntegrationJob].Rows[0].TriggerType
+~          "TriggerType": "user",
+~          "Version": 1,
+=14  Tables[Invoice].Rows[0].EttnUuid
+~          "EttnUuid": null,
+~          "ExternalReference": "remote-k2",
+~          "Id": "invoice-k2",
+~          "IdempotencyKey": "golden:k2",
+=1  Tables[Invoice].Rows[0].InvoiceNumber
+~          "InvoiceNumber": "DAP2030000000002",
+=3  Tables[Invoice].Rows[0].LastErrorCode
+~          "LastErrorCode": null,
+=4  Tables[Invoice].Rows[0].OrderId
+~          "OrderId": "order-k2",
+=5  Tables[Invoice].Rows[0].Status
+~          "Status": "Submitted",
+=14  Tables[Invoice].Rows[1].ExternalReference
+~          "ExternalReference": "remote-k3",
+~          "Id": "invoice-k3",
+~          "IdempotencyKey": "golden:k3",
+=1  Tables[Invoice].Rows[1].InvoiceNumber
+~          "InvoiceNumber": "DAP2030000000003",
+=3  Tables[Invoice].Rows[1].LastErrorCode
+~          "LastErrorCode": "REMOTE_STATUS_300",
+=4  Tables[Invoice].Rows[1].OrderId
+~          "OrderId": "order-k3",
+=5  Tables[Invoice].Rows[1].Status
+~          "Status": "Rejected",
+=3  Tables[Invoice].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:05",
+~          "Version": 2
+=9  Tables[Invoice].Rows[2].ExternalReference
+~          "ExternalReference": "remote-k4",
+~          "Id": "invoice-k4",
+~          "IdempotencyKey": "golden:k4",
+=1  Tables[Invoice].Rows[2].InvoiceNumber
+~          "InvoiceNumber": "DAP2030000000004",
+=3  Tables[Invoice].Rows[2].LastErrorCode
+~          "LastErrorCode": null,
+=4  Tables[Invoice].Rows[2].OrderId
+~          "OrderId": "order-k4",
+=5  Tables[Invoice].Rows[2].Status
+~          "Status": "Accepted",
+=3  Tables[Invoice].Rows[2].UpdatedAt
+~          "UpdatedAt": "T+00:00:08",
+~          "Version": 2
+=9  Tables[Invoice].Rows[3].ExternalReference
+~          "ExternalReference": null,
+~          "Id": "invoice-k1",
+~          "IdempotencyKey": "golden:k1",
+=1  Tables[Invoice].Rows[3].InvoiceNumber
+~          "InvoiceNumber": null,
+=3  Tables[Invoice].Rows[3].LastErrorCode
+~          "LastErrorCode": null,
+=4  Tables[Invoice].Rows[3].OrderId
+~          "OrderId": "order-k1",
+=5  Tables[Invoice].Rows[3].Status
+~          "Status": "Submitted",
+=3  Tables[Invoice].Rows[3].UpdatedAt
+~          "UpdatedAt": "T-02:00:00",
+~          "Version": 1
+=10  Tables[InvoiceDocument].Rows[0].FileAssetId
+~          "FileAssetId": "asset-k1",
+~          "Id": "pdf-k1",
+~          "InvoiceId": "invoice-k1",
+~          "PermanentUrl": "https://efaturam.example.test/documents/k1/invoice",
+=7  Tables[InvoiceDocument].Rows[1].FileAssetId
+~          "FileAssetId": "asset-k2",
+~          "Id": "pdf-k2",
+~          "InvoiceId": "invoice-k2",
+~          "PermanentUrl": "https://efaturam.example.test/documents/k2/invoice",
+=7  Tables[InvoiceDocument].Rows[2].FileAssetId
+~          "FileAssetId": "asset-k3",
+~          "Id": "pdf-k3",
+~          "InvoiceId": "invoice-k3",
+~          "PermanentUrl": "https://efaturam.example.test/documents/k3/invoice",
+=7  Tables[InvoiceDocument].Rows[3].FileAssetId
+~          "FileAssetId": "asset-k4",
+~          "Id": "pdf-k4",
+~          "InvoiceId": "invoice-k4",
+~          "PermanentUrl": "https://efaturam.example.test/documents/k4/invoice",
+=51  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id2",
+=5  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "k1",
+=1  Tables[Order].Rows[0].Id
+~          "Id": "order-k1",
+=4  Tables[Order].Rows[0].OrderNumber
+~          "OrderNumber": "k1",
+=14  Tables[Order].Rows[1].CustomerSearchStamp
+~          "CustomerSearchStamp": "id3",
+=5  Tables[Order].Rows[1].ExternalOrderId
+~          "ExternalOrderId": "k2",
+=1  Tables[Order].Rows[1].Id
+~          "Id": "order-k2",
+=4  Tables[Order].Rows[1].OrderNumber
+~          "OrderNumber": "k2",
+=14  Tables[Order].Rows[2].CustomerSearchStamp
+~          "CustomerSearchStamp": "id4",
+=5  Tables[Order].Rows[2].ExternalOrderId
+~          "ExternalOrderId": "k3",
+=1  Tables[Order].Rows[2].Id
+~          "Id": "order-k3",
+=4  Tables[Order].Rows[2].OrderNumber
+~          "OrderNumber": "k3",
+=14  Tables[Order].Rows[3].CustomerSearchStamp
+~          "CustomerSearchStamp": "id5",
+=5  Tables[Order].Rows[3].ExternalOrderId
+~          "ExternalOrderId": "k4",
+=1  Tables[Order].Rows[3].Id
+~          "Id": "order-k4",
+=4  Tables[Order].Rows[3].OrderNumber
+~          "OrderNumber": "k4",
+=11  Tables[PanelNotification].Table
++      "Table": "PanelNotification",
++      "Rows": [
++        {
++          "ActionLabel": "Faturaya Git",
++          "Category": "INVOICE",
++          "ClientKey": "invoice-problem:invoice-k3:creation-refused:1",
++          "Count": 1,
++          "CreatedAt": "<now>",
++          "DismissedAt": null,
++          "Href": "/invoices?tab=ALL&q=k3",
++          "Id": "id6",
++          "Message": "Trendyol siparişinin faturası oluşturulamadı, hiçbir fatura kesilmedi. Neden: Fatura işlemi tamamlanamadı (REMOTE_STATUS_300). Faturalar sayfasında inceleyin; düzeltildikten sonra yeniden deneyebilirsiniz.",
++          "Payload": "{\"id\":\"invoice-problem:invoice-k3:creation-refused:\",\"message\":\"Trendyol sipari\\u015Finin faturas\\u0131 olu\\u015Fturulamad\\u0131, hi\\u00E7bir fatura kesilmedi. Neden: Fatura i\\u015Flemi tamamlanamad\\u0131 (REMOTE_STATUS_300). Faturalar sayfas\\u0131nda inceleyin; d\\u00FCzeltildikten sonra yeniden deneyebilirsiniz.\",\"kind\":\"error\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura Olu\\u015Fturulamad\\u0131\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=k3\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"TRENDYOL\",\"storeName\":\"TRENDYOL\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-k3\",\"label\":\"#k3\",\"href\":\"/invoices?tab=ALL\\u0026q=k3\"},\"groupKey\":\"invoice-problem:invoice-k3:creation-refused:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"REMOTE_STATUS_300\"}",
++          "PlatformCode": "TRENDYOL",
++          "ReadAt": null,
++          "Severity": "ERROR",
++          "StoreName": "TRENDYOL",
++          "TenantId": "tenant",
++          "Title": "Fatura Oluşturulamadı",
++          "UpdatedAt": "<now>",
++          "UserId": null
++        }
++      ]
++    },
++    {
+=6  Tables[PlatformConnection].Rows[0].Environment
+~          "Environment": "STAGE",
+~          "ExternalStoreId": "Ravencia - Ravencia",
+=43  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "PKG-k1",
+=1  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "package-k1",
+=8  Tables[ShipmentPackage].Rows[0].OrderId
+~          "OrderId": "order-k1",
+=18  Tables[ShipmentPackage].Rows[1].ExternalPackageId
+~          "ExternalPackageId": "PKG-k2",
+=1  Tables[ShipmentPackage].Rows[1].Id
+~          "Id": "package-k2",
+=8  Tables[ShipmentPackage].Rows[1].OrderId
+~          "OrderId": "order-k2",
+=18  Tables[ShipmentPackage].Rows[2].ExternalPackageId
+~          "ExternalPackageId": "PKG-k3",
+=1  Tables[ShipmentPackage].Rows[2].Id
+~          "Id": "package-k3",
+=8  Tables[ShipmentPackage].Rows[2].OrderId
+~          "OrderId": "order-k3",
+=18  Tables[ShipmentPackage].Rows[3].ExternalPackageId
+~          "ExternalPackageId": "PKG-k4",
+=1  Tables[ShipmentPackage].Rows[3].Id
+~          "Id": "package-k4",
+=8  Tables[ShipmentPackage].Rows[3].OrderId
+~          "OrderId": "order-k4",
+=16  Tables[IntegrationOutboxEvent (counted)].Rows[1]
++        "connections PlatformConnection updated x1",
+=1  Tables[IntegrationOutboxEvent (counted)].Rows[3]
+~        "invoices Invoice updated x4",
+-        "jobs IntegrationJob bulk x1",
+=7

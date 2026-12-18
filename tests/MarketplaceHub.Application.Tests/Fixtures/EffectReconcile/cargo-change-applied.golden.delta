@@ -1,0 +1,28 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: already-completed.golden.json
+=16  Runs[check].Calls
+~      "Calls": [
++        "orders.GetHinted key=golden-effect:change_cargo_provider:verify \"5001\" {\"OrderedAt\":\"2029-12-31T09:00:00+00:00\",\"LastModifiedAt\":\"2030-01-01T06:00:00+00:00\",\"StoreFrontCode\":null}"
++      ]
+=7  Tables[ExternalEffectRecord].Rows[0].Action
+~          "Action": "CHANGE_CARGO_PROVIDER",
+~          "CompletedAt": "T+00:00:01",
+=3  Tables[ExternalEffectRecord].Rows[0].ExpectedValue
+~          "ExpectedValue": "YURTICI",
+=1  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
+~          "IdempotencyKey": "golden-effect:change_cargo_provider",
+~          "LastCheckedAt": "T+00:00:01",
+=41  Tables[Order].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:03",
+~          "Version": 2
+=29  Tables[OrderLine].Rows[0].Version
+~          "Version": 2
+=64  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
+~          "CargoProviderExternalId": "YURTICI",
+=24  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:03",
+~          "Version": 2
+=8  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+~        "orders Order updated x1",
++        "orders ShipmentPackage created x1",
++        "orders ShipmentPackage updated x1"
+=5

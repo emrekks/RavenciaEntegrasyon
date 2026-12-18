@@ -1,5 +1,5 @@
 {
-  "application": { "MarketplaceInvoiceLinkPolicy.cs": 98 },
+  "application": { "MarketplaceInvoiceLinkPolicy.cs": 98, "JobPriorityPolicy.cs": 98, "SaleStatusContracts.cs": 96 },
   "domain": { "InvoiceAmounts.cs": 93, "OrderLineOrdering.cs": 93 },
   "infrastructure": { "WritePermission.cs": 83, "InvoiceLineArrangement.cs": 12 }
 }

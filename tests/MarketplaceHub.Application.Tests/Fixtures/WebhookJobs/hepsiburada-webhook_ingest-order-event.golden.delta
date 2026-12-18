@@ -1,0 +1,101 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-webhook_ingest-unreadable.golden.json
+=7  Runs[ingest].Result.ErrorCode
+~        "ErrorCode": "REMOTE_ORDER_NOT_FOUND",
+~        "ErrorSummary": "golden: REMOTE_ORDER_NOT_FOUND",
+=7  Runs[ingest].Calls
+~      "Calls": [
++        "orders.Get key=hepsiburada-order-get:4000000001 \"4000000001\""
++      ]
+=6  Runs[ingest-again].Result.ErrorCode
+~        "ErrorCode": "REMOTE_ORDER_NOT_FOUND",
+~        "ErrorSummary": "golden: REMOTE_ORDER_NOT_FOUND",
+=7  Runs[ingest-again].Calls
+~      "Calls": [
++        "orders.Get key=hepsiburada-order-get:4000000001 \"4000000001\""
++      ]
+=7  Tables[InboxMessage].Rows[0].ExternalMessageId
+~          "ExternalMessageId": "golden-connection:order_event:orders/4000000001/cancel:h1",
+=10  Tables[Order].Table
++      "Table": "Order",
++      "Rows": [
++        {
++          "BuyerType": "Individual",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "Currency": "TRY",
++          "CustomerSearchName": "Golden",
++          "CustomerSearchStamp": "id1",
++          "CustomerSnapshotJson": {
++            "customerFirstName": "Golden"
++          },
++          "DerivedStatus": "DELIVERED",
++          "DiscountAmount": 0.0000,
++          "ExternalOrderId": "4000000001",
++          "GrossAmount": 100.0000,
++          "Id": "order-4000000001",
++          "InvoiceAddressSnapshotJson": {},
++          "LabelPrintedAt": null,
++          "LastRemoteModifiedAt": "T-1.00:00:00",
++          "NetAmount": 100.0000,
++          "OrderNumber": "4000000001",
++          "OrderedAt": "T-1.00:00:00",
++          "ShipmentAddressSnapshotJson": {},
++          "ShipmentDueAt": null,
++          "StoreFrontCode": null,
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        }
++      ]
++    },
++    {
+=23  Tables[ShipmentPackage].Table
++      "Table": "ShipmentPackage",
++      "Rows": [
++        {
++          "CargoBarcode": null,
++          "CargoProviderExternalId": null,
++          "CargoTrackingNumber": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "CreatedBy": null,
++          "DiscountAmount": 0.0000,
++          "ExternalPackageId": "PKG-UNPACK",
++          "GrossAmount": 100.0000,
++          "Id": "package-PKG-UNPACK",
++          "ManualInvoiceStatus": null,
++          "MarketplaceInvoiceNumber": null,
++          "MarketplaceInvoiceObservedAt": null,
++          "MarketplaceInvoiceRawStatus": null,
++          "MarketplaceInvoiceSourceUpdatedAt": null,
++          "MarketplaceInvoiceStatus": "Unknown",
++          "MarketplaceInvoiceUrl": null,
++          "NetAmount": 100.0000,
++          "OrderId": "order-4000000001",
++          "OriginExternalPackageId": null,
++          "RawStatus": "Delivered",
++          "RemoteVersion": null,
++          "Status": "Delivered",
++          "StatusOccurredAt": "T-05:00:00",
++          "TenantId": "tenant",
++          "UnreadableLineCount": 0,
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        }
++      ]
++    },
++    {
+=7  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id2",
+~          "LastAttemptAt": "T+00:01:05",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "REMOTE_ORDER_NOT_FOUND",
+~          "LastErrorAt": "T+00:01:08",
+~          "LastFailedCount": 2,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 1,
+=15  Tables[IntegrationOutboxEvent (counted)].Rows[0]
+~        "connections PlatformConnection created x1",
++        "orders Order created x1",
++        "orders ShipmentPackage created x1"
+=5

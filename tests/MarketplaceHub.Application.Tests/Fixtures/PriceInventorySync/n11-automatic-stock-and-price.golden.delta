@@ -1,0 +1,125 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=17  Runs[1. send-0].Calls[0]
+~        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"payload\\\":{\\\"integrator\\\":\\\"Ravencia\\\",\\\"skus\\\":[{\\\"stockCode\\\":\\\"869200000001\\\",\\\"listPrice\\\":150.00,\\\"salePrice\\\":120.00,\\\"quantity\\\":5,\\\"currencyType\\\":\\\"TL\\\"},{\\\"stockCode\\\":\\\"869200000002\\\",\\\"listPrice\\\":150.00,\\\"salePrice\\\":120.00,\\\"quantity\\\":5,\\\"currencyType\\\":\\\"TL\\\"}]}}\""
+=35  Runs[3. send-2].Result.Kind
+~        "Kind": "ManualReview",
+~        "ErrorCode": "PRICE_INVENTORY_PARTIAL_FAILURE",
+~        "ErrorSummary": "<message:PRICE_INVENTORY_PARTIAL_FAILURE>",
+=1  Runs[3. send-2].Result.RemoteRequestId
+~        "RemoteRequestId": "batch-golden-1",
+=2  Runs[3. send-2].Result.Succeeded
+~        "Succeeded": false,
+=8  Runs[3. send-2].Saves[1]
+~        "no-transaction: Added OperationalIssue x1, Modified ChannelOffer x1, Modified PriceStockSendLog x2",
+=3  Runs[3. send-2].ClockReads
+~      "ClockReads": 7
+=36  Tables[ChannelOffer].Rows[1].LastSentAt
+~          "LastSentAt": "T-01:00:00",
+=1  Tables[ChannelOffer].Rows[1].LastSentListPrice
+~          "LastSentListPrice": 130.0000,
+=1  Tables[ChannelOffer].Rows[1].LastSentSalePrice
+~          "LastSentSalePrice": 100.0000,
+=11  Tables[ChannelOffer].Rows[1].Version
+~          "Version": 1
+=90  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+~            "PayloadHash": "B5AEEDE2BEFAEBC0A58444EB15BBCC5E16AD0E32B95DE4584E2AC0DC3E366531",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.payload
+~              "payload": {
+~                "integrator": "Ravencia",
+~                "skus": [
+~                  {
+~                    "stockCode": "869200000001",
+~                    "listPrice": 150.00,
+~                    "salePrice": 120.00,
+~                    "quantity": 5,
+~                    "currencyType": "TL"
+~                  },
+~                  {
+~                    "stockCode": "869200000002",
+~                    "listPrice": 150.00,
++                    "salePrice": 120.00,
++                    "quantity": 5,
++                    "currencyType": "TL"
++                  }
++                ]
++              }
+=12  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].PriceHash
+~                "PriceHash": "C6E7AF5672626C835F744179903D60DB10A97C02C546BBA5290977E60BAFFC8C",
+~                "MerchantSku": null,
+~                "HepsiburadaSku": null,
+=17  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].PriceHash
+~                "PriceHash": "C6E7AF5672626C835F744179903D60DB10A97C02C546BBA5290977E60BAFFC8C",
+~                "MerchantSku": null,
+~                "HepsiburadaSku": null,
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].QuantityOmitted
+~                "QuantityOmitted": false,
+=120  Tables[OperationalIssue].Table
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "N11_PRICE_LIMIT",
++          "ConnectionId": null,
++          "DedupeKey": "price-inventory:connection:869200000002:N11_PRICE_LIMIT",
++          "FirstSeenAt": "T+00:01:15",
++          "Id": "id2",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:01:15",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "Pazar yeri fiyat-stok satırı reddedildi: 869200000002 — Fiyat sınırı.",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=5  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "N11",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "N11",
+=22  Tables[PriceStockSendLog].Rows[0].Id
+~          "Id": "id3",
+=5  Tables[PriceStockSendLog].Rows[0].PlatformCode
+~          "PlatformCode": "N11",
+=4  Tables[PriceStockSendLog].Rows[0].StockCode
+~          "StockCode": null,
+=10  Tables[PriceStockSendLog].Rows[1].ErrorCode
+~          "ErrorCode": "N11_PRICE_LIMIT",
+~          "ErrorMessage": "Fiyat sınırı",
+=1  Tables[PriceStockSendLog].Rows[1].Id
+~          "Id": "id4",
+=2  Tables[PriceStockSendLog].Rows[1].NewQuantity
+~          "NewQuantity": 5.0000,
+=2  Tables[PriceStockSendLog].Rows[1].PlatformCode
+~          "PlatformCode": "N11",
+=3  Tables[PriceStockSendLog].Rows[1].Result
+~          "Result": "REJECTED",
+~          "StockCode": null,
+=19  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id5",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id5",
+=69  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 1,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id6",
+=4  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "PRICE_INVENTORY_PARTIAL_FAILURE",
+~          "LastErrorAt": "T+00:01:17",
+~          "LastFailedCount": 1,
+=5  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 1,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": null,
+=19

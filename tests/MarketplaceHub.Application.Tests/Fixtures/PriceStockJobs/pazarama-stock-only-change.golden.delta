@@ -1,0 +1,16 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-only-change.golden.json
+=2  Request.price
+~    "price": [
+=1  Request.price[0].code
+~        "code": "8690000000017",
+~        "listPrice": 280.00,
+~        "salePrice": 250.00
+-        "listPrice": 280.00
+=1  Request.price
++    ],
++    "stock": [
++      {
++        "code": "8690000000017",
++        "stockCount": 7
++      }
+=15

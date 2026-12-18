@@ -39,8 +39,8 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         Guid? redraftedInvoiceId = null;
         if (invoice is not null && InvoiceDeliveryPolicies.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference))
         {
-            var answer = await ResendOrRetireRefusedDraftAsync(tenantId, confirmation, preview, invoice, transaction, itemKey, correlationId, bulk, cancellationToken);
-            if (answer is not null) return answer;
+            var resent = await ResendOrRetireRefusedDraftAsync(tenantId, confirmation, preview, invoice, transaction, itemKey, correlationId, bulk, cancellationToken);
+            if (resent.Stops) return resent.Answer;
             redraftedInvoiceId = invoice.Id;
             invoice = null;
         }
@@ -54,8 +54,8 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         if (invoice is null)
         {
             var drafted = await DraftFromPreviewAsync(tenantId, confirmation, preview, transaction, redraftedInvoiceId, cancellationToken);
-            if (drafted.Answer is not null) return drafted.Answer;
-            invoice = drafted.Invoice!;
+            if (drafted.Stops) return drafted.Answer;
+            invoice = drafted.Value;
         }
 
         // The owner's "Yine de Kes" of this confirmation stays on the invoice: the last check before issuing reads it.
@@ -82,16 +82,16 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         return new(confirmation.PackageId, invoice.Id, queuedDelivery.Value, "QUEUED", "DELIVERY_ONLY", "Mali fatura mevcut. Yalnızca pazaryeri iletimi kuyruğa alındı.");
     }
 
-    // A draft the provider refused before creating anything. Its answer when it is held or sent again; null when it was set
-    // aside (RetireUnsentDraftAsync), so the caller drafts the invoice again from the order.
-    private async Task<InvoiceWorkspaceConfirmItemResult?> ResendOrRetireRefusedDraftAsync(Guid tenantId, InvoiceWorkspacePreviewConfirmation confirmation,
+    // A draft the provider refused before creating anything. Stops with its answer when it is held or sent again; goes on when
+    // it was set aside (RetireUnsentDraftAsync), so the caller drafts the invoice again from the order.
+    private async Task<StageOutcome<InvoiceWorkspaceConfirmItemResult>> ResendOrRetireRefusedDraftAsync(Guid tenantId, InvoiceWorkspacePreviewConfirmation confirmation,
         InvoiceWorkspacePreviewItem preview, Invoice invoice, IDbContextTransaction transaction, string itemKey, string correlationId, bool bulk, CancellationToken cancellationToken)
     {
         // A provider number or ETTN means the provider may hold the invoice: it is reconciled, never sent again.
         if (!string.IsNullOrWhiteSpace(invoice.EttnUuid) || !string.IsNullOrWhiteSpace(invoice.InvoiceNumber))
         {
             await transaction.RollbackAsync(cancellationToken);
-            return new(confirmation.PackageId, invoice.Id, null, "BLOCKED", "REVIEW", "Faturanın sağlayıcıda numarası veya ETTN'si var; yeniden gönderilmedi. Durumu uzlaştırın.");
+            return StageOutcome.Stop(new InvoiceWorkspaceConfirmItemResult(confirmation.PackageId, invoice.Id, null, "BLOCKED", "REVIEW", "Faturanın sağlayıcıda numarası veya ETTN'si var; yeniden gönderilmedi. Durumu uzlaştırın."));
         }
 
         // The preview is computed from the order as it is now; the refused draft froze the lines, totals and
@@ -105,13 +105,13 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
                 // Never created at the provider: the draft is set aside and drafted again below from the
                 // order, checked against the preview like any new draft.
                 await RetireUnsentDraftAsync(tenantId, invoice, preview.PayableTotal, correlationId, cancellationToken);
-                return null;
+                return StageOutcome.Continue();
             }
             else if (amountsDiffer)
             {
                 await transaction.RollbackAsync(cancellationToken);
-                return new(confirmation.PackageId, invoice.Id, null, "BLOCKED", "REVIEW",
-                    "Kayıtlı fatura tutarları güncel önizlemeyle eşleşmiyor ve önceki gönderimin sonucu kesin değil; fatura eski tutarla gönderilmedi. Sağlayıcıdaki durumu uzlaştırın.");
+                return StageOutcome.Stop(new InvoiceWorkspaceConfirmItemResult(confirmation.PackageId, invoice.Id, null, "BLOCKED", "REVIEW",
+                    "Kayıtlı fatura tutarları güncel önizlemeyle eşleşmiyor ve önceki gönderimin sonucu kesin değil; fatura eski tutarla gönderilmedi. Sağlayıcıdaki durumu uzlaştırın."));
             }
         }
 
@@ -124,14 +124,14 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         if (!queuedRetry.Succeeded)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return new(confirmation.PackageId, invoice.Id, null, "BLOCKED", "SUBMIT", queuedRetry.Error!.Message);
+            return StageOutcome.Stop(new InvoiceWorkspaceConfirmItemResult(confirmation.PackageId, invoice.Id, null, "BLOCKED", "SUBMIT", queuedRetry.Error!.Message));
         }
         await transaction.CommitAsync(cancellationToken);
-        return new(confirmation.PackageId, invoice.Id, queuedRetry.Value, "QUEUED", "SUBMIT_RETRY", "Sağlayıcıdan kesin ret alınmış mevcut fatura güvenli biçimde tekrar sıraya alındı.");
+        return StageOutcome.Stop(new InvoiceWorkspaceConfirmItemResult(confirmation.PackageId, invoice.Id, queuedRetry.Value, "QUEUED", "SUBMIT_RETRY", "Sağlayıcıdan kesin ret alınmış mevcut fatura güvenli biçimde tekrar sıraya alındı."));
     }
 
     // The new draft of the order, checked against the amounts the owner reviewed.
-    private async Task<(InvoiceWorkspaceConfirmItemResult? Answer, Invoice? Invoice)> DraftFromPreviewAsync(Guid tenantId, InvoiceWorkspacePreviewConfirmation confirmation,
+    private async Task<StageOutcome<InvoiceWorkspaceConfirmItemResult, Invoice>> DraftFromPreviewAsync(Guid tenantId, InvoiceWorkspacePreviewConfirmation confirmation,
         InvoiceWorkspacePreviewItem preview, IDbContextTransaction transaction, Guid? redraftedInvoiceId, CancellationToken cancellationToken)
     {
         // An invoice that was replaced earlier still carries this order's draft key; free it so a new draft can be created.
@@ -146,7 +146,7 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         {
             await transaction.RollbackAsync(cancellationToken);
             if (redraftedInvoiceId is not null) db.ChangeTracker.Clear();
-            return (new(confirmation.PackageId, redraftedInvoiceId, null, "BLOCKED", "CREATE", created.Error!.Message), null);
+            return StageOutcome.Stop(new InvoiceWorkspaceConfirmItemResult(confirmation.PackageId, redraftedInvoiceId, null, "BLOCKED", "CREATE", created.Error!.Message));
         }
         var invoice = await db.Invoices.SingleAsync(item => item.TenantId == tenantId && item.Id == created.Value!.Id, cancellationToken);
         // The fiscal document must carry exactly the amounts the user just reviewed.
@@ -154,9 +154,10 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         {
             await transaction.RollbackAsync(cancellationToken);
             if (redraftedInvoiceId is not null) db.ChangeTracker.Clear();
-            return (new(confirmation.PackageId, redraftedInvoiceId, null, "BLOCKED", "REFRESH_PREVIEW", "Oluşturulan fatura tutarları önizlemeyle eşleşmedi; fatura kesilmedi. Önizlemeyi yenileyip tekrar deneyin."), null);
+            return StageOutcome.Stop(new InvoiceWorkspaceConfirmItemResult(confirmation.PackageId, redraftedInvoiceId, null, "BLOCKED", "REFRESH_PREVIEW",
+                "Oluşturulan fatura tutarları önizlemeyle eşleşmedi; fatura kesilmedi. Önizlemeyi yenileyip tekrar deneyin."));
         }
-        return (null, invoice);
+        return StageOutcome.Continue(invoice);
     }
 
     // A draft is validated, then its submission is queued.

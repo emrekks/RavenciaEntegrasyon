@@ -1,0 +1,120 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-common_label-payload-invalid.golden.json
+=3  Runs[probe].Run
+~      "Run": "probe",
+~      "JobType": "TRENDYOL_CAPABILITY_PROBE",
+=2  Runs[probe].Result.ErrorCode
+~        "ErrorCode": "AUTH_REJECTED",
+~        "ErrorSummary": "golden: AUTH_REJECTED",
+~        "RetryAfter": "00:05:00",
+=2  Runs[probe].Result.BackOffConnection
+~        "BackOffConnection": true,
+=3  Runs[probe].Calls
+~      "Calls": [
++        "orders.GetCommonLabel key=stage-capability-probe:job stageProbe \"7330000000001\" \"ZPL\""
++      ]
+=4  Tables[AuditLog].Table
+~      "Table": "AuditLog",
+=2  Tables[AuditLog].Rows[0].Action
+~          "Action": "STAGE_TEST_ORDER_CREATED",
+~          "ActorUserId": "actor",
+-          "CompletedAt": null,
+-          "ConflictCount": 0,
+-          "ConnectionId": "connection",
+=1  Tables[AuditLog].Rows[0].CreatedAt
+~          "CreatedAt": "T-00:05:00",
+~          "Id": "<sequence>",
+~          "Reason": "fresh-label-write-fixture:TRENDYOL",
+~          "TargetId": "7101",
+~          "TargetType": "StageTestOrder",
+~          "TenantId": "tenant"
+-          "LastErrorCode": null,
+-          "LastErrorSummary": null,
+-          "LeaseExpiresAt": null,
+-          "LeaseTokenHash": null,
+-          "LockGroup": null,
+-          "MaxAttempts": 6,
+-          "OperationType": "shipment_action",
+-          "PayloadHash": "<hash>",
+-          "PayloadJson": {
+-            "jobId": "x"
+-          },
+-          "PayloadVersion": 1,
+-          "Priority": 0,
+-          "ProgressCurrent": 0,
+-          "ProgressFailed": 0,
+-          "ProgressLabel": null,
+-          "ProgressPercent": null,
+-          "ProgressProcessed": 0,
+-          "ProgressReceived": 0,
+-          "ProgressSkipped": 0,
+-          "ProgressTotal": null,
+-          "ResourceType": "orders",
+-          "RetriedAt": null,
+-          "StartedAt": null,
+-          "Status": "Leased",
+-          "TenantId": "tenant",
+-          "TriggerType": "manual",
+-          "Version": 1,
+-          "WaitingChecks": 0
+=104  Tables[PlatformCapability].Table
++      "Table": "PlatformCapability",
++      "Rows": [
++        {
++          "ApiVersion": "V2",
++          "Code": "LABEL_READ",
++          "ConnectionId": "connection",
++          "ConstraintsJson": null,
++          "Environment": "STAGE",
++          "EvidenceNote": null,
++          "FixtureChecksum": null,
++          "Id": "capability-LABEL_READ",
++          "RequiredScope": null,
++          "SourceUrl": null,
++          "SourceVersion": null,
++          "StoreScope": "2738",
++          "SupportLevel": "Unknown",
++          "TenantId": "tenant",
++          "VerifiedAt": null,
++          "Version": 0
++        },
+@ 142-159 "LABEL_READ"→"LABEL_WRITE"  Tables[PlatformCapability].Rows[1]
+=18
+@ 160-177 "LABEL_WRITE"→"SHIPMENT_WRITE"  Tables[PlatformCapability].Rows[2]
+=17
+~        }
++      ]
++    },
++    {
+=6  Tables[PlatformConnection].Rows[0].Environment
+~          "Environment": "STAGE",
+~          "ExternalStoreId": "2738",
+=1  Tables[PlatformConnection].Rows[0].LastErrorClass
+~          "LastErrorClass": "Authentication",
+~          "LastErrorCode": "AUTH_REJECTED",
+=14  Tables[ShipmentPackage].Table
+-      "Table": "ShipmentDocumentAttempt",
+-      "Rows": [
+-        {
+-          "CompletedAt": null,
+-          "CreatedAt": "T+00:00:00",
+-          "DocumentId": null,
+-          "ErrorCode": null,
+-          "ExternalOperationId": null,
+-          "Id": "attempt",
+-          "IdempotencyKey": "common-label:job",
+-          "PackageId": "package",
+-          "Status": "PENDING",
+-          "TenantId": "tenant"
+-        }
+-      ]
+-    },
+-    {
+=47  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "AUTH_REJECTED",
+~          "LastErrorAt": "T+00:00:03",
+~          "LastFailedCount": 2,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 1,
+=6  Tables[SyncCursor].Rows[0].ResourceType
+~          "ResourceType": "CAPABILITY_PROBE",
+=16

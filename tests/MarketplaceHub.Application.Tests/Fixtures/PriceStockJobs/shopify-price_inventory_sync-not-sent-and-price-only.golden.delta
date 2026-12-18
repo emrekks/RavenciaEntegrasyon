@@ -1,0 +1,193 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-price_inventory_sync-repeat-request.golden.json
+=6  Runs[run-0].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
+~        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
++        "RetryAfter": "00:00:15",
++        "RemoteRequestId": "batch-golden-1",
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": false,
++        "Continues": false
++      },
++      "Calls": [
++        "inventory.Push key=price-inventory:job op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869200000001\\\",\\\"variantId\\\":\\\"gid://shopify/ProductVariant/70001\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00},{\\\"barcode\\\":\\\"869200000002\\\",\\\"variantId\\\":\\\"gid://shopify/ProductVariant/70002\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00}]}\""
++      ]
++    },
++    {
++      "Run": "run-1",
++      "JobType": "PRICE_INVENTORY_SYNC",
++      "Result": {
++        "Kind": "Succeeded",
++        "ErrorCode": "PRICE_INVENTORY_LINES_NOT_SENT",
++        "ErrorSummary": "<message:PRICE_INVENTORY_LINES_NOT_SENT>",
+=4  Runs[run-1].Result.Succeeded
+~        "Succeeded": true,
+=3  Runs[run-1].Calls[0]
+~        "products.GetOperation key=price-inventory:job:poll \"batch-golden-1\""
+=36  Tables[ChannelOffer].Rows[1].LastPriceHash
+~          "LastPriceHash": "<hash>",
+~          "LastSentAt": "T+00:01:00",
+~          "LastSentCode": "869200000002",
+~          "LastSentListPrice": 150.0000,
+=1  Tables[ChannelOffer].Rows[1].LastSentSalePrice
+~          "LastSentSalePrice": 120.0000,
+=11  Tables[ChannelOffer].Rows[1].Version
+~          "Version": 2
+=25  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": null,
++          "CompletedAt": "T+00:00:04",
++          "ConnectionId": null,
++          "CreatedAt": "T+00:00:02",
++          "EffectType": "PRICE_INVENTORY_SYNC",
++          "ExpectedValue": null,
++          "Id": "id1",
++          "IdempotencyKey": "price-inventory:job",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:00:04",
++          "TargetId": null,
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
+=26  Tables[IntegrationJob].Rows[0].PayloadJson.Phase
+~            "Phase": "POLL",
+~            "PayloadHash": "8438EB26AD2937FA4A2F9A1A3F45BEF503B1329341DEC75C692EB1951109CE3B",
+=4  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].variantId
++                  "variantId": "gid://shopify/ProductVariant/70001",
+=6  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1].variantId
++                  "variantId": "gid://shopify/ProductVariant/70002",
+=19  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].HepsiburadaSku
+~                "HepsiburadaSku": "gid://shopify/ProductVariant/70001",
+~                "ExternalVariantId": "gid://shopify/ProductVariant/70001",
+=18  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].HepsiburadaSku
+~                "HepsiburadaSku": "gid://shopify/ProductVariant/70002",
+~                "ExternalVariantId": "gid://shopify/ProductVariant/70002",
+=7  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
+~            "ExternalOperationId": "batch-golden-1",
+~            "SubmittedAt": "2030-01-01T09:01:00+00:00",
+=68  Tables[MarketplaceVariantLink].Rows[0].ExternalId
+~          "ExternalId": "gid://shopify/ProductVariant/70001",
+=21  Tables[MarketplaceVariantLink].Rows[1].ExternalId
+~          "ExternalId": "gid://shopify/ProductVariant/70002",
+=21  Tables[OperationalIssue].Table
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "PRICE_INVENTORY_NOT_SENT",
++          "ConnectionId": null,
++          "DedupeKey": "price-inventory:connection:869200000001:PRICE_INVENTORY_NOT_SENT",
++          "FirstSeenAt": "T+00:00:41",
++          "Id": "id2",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:00:41",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": "offer-PS-1",
++          "Summary": "<message:PRICE_INVENTORY_NOT_SENT#2>",
++          "TenantId": "tenant"
++        },
+@ 342-366 "869200000001"→"869200000002"  Tables[OperationalIssue].Rows[1]
+=9
+~          "FirstSeenAt": "T+00:00:42",
+~          "Id": "id3",
+=2
+~          "LastSeenAt": "T+00:00:42",
+=7
+~          "Subject": "offer-PS-2",
+~          "Summary": "<message:PRICE_INVENTORY_NOT_SENT#3>",
+=1
+~        }
++      ]
++    },
++    {
+=5  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "SHOPIFY",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "SHOPIFY",
+=11  Tables[PriceStockSendLog].Table
++      "Table": "PriceStockSendLog",
++      "Rows": [
++        {
++          "Barcode": "869200000001",
++          "CompletedAt": "T+00:00:40",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:05",
++          "Currency": "TRY",
++          "ErrorCode": "PRICE_INVENTORY_NOT_SENT",
++          "ErrorMessage": "<message:PRICE_INVENTORY_NOT_SENT>",
++          "ExternalRequestId": "batch-golden-1",
++          "Id": "id4",
++          "JobId": "job",
++          "NewListPrice": 150.0000,
++          "NewQuantity": 5.0000,
++          "NewSalePrice": 120.0000,
++          "OfferId": "offer-PS-1",
++          "PlatformCode": "SHOPIFY",
++          "PreviousListPrice": null,
++          "PreviousQuantity": null,
++          "PreviousSalePrice": null,
++          "Result": "FAILED",
++          "StockCode": "PS-1",
++          "TenantId": "tenant",
++          "Trigger": "PANEL_SEND",
++          "VariantId": "variant-PS-1"
++        },
+@ 422-446 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+=6
+~          "ErrorCode": "SHOPIFY_PRICE_ONLY_APPLIED",
+~          "ErrorMessage": "<message:SHOPIFY_PRICE_ONLY_APPLIED>",
+=1
+~          "Id": "id5",
+=4
+~          "OfferId": "offer-PS-2",
+=5
+~          "StockCode": "PS-2",
+=2
+~          "VariantId": "variant-PS-2"
+~        }
++      ]
++    },
++    {
+=12  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id6",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id6",
+=69  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id7",
+~          "LastAttemptAt": "T+00:00:37",
+~          "LastChangedCount": 1,
+=2  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=3  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 1,
+=1  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 0,
+=1  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:06",
+~          "LastSuccessAt": "T+00:00:43",
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 5
+=14

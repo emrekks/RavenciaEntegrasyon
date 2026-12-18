@@ -1,0 +1,115 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-common_label-payload-invalid.golden.json
+=6  Runs[run-0].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "COMMON_LABEL_READ_PENDING",
+~        "ErrorSummary": "<message:COMMON_LABEL_READ_PENDING>",
+~        "RetryAfter": "00:00:01",
+=7  Runs[run-0]
++    },
++    {
++      "Run": "run-1",
++      "JobType": "TRENDYOL_COMMON_LABEL",
++      "Result": {
++        "Kind": "Succeeded",
++        "ErrorCode": null,
++        "ErrorSummary": null,
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": true,
++        "Continues": false
++      },
++      "Calls": [
++        "orders.GetCommonLabel key=common-label:job:poll \"P7101\" \"PDF\"",
++        "files.Save id1-common-label.pdf application/pdf 24 bytes"
++      ]
+=4  Tables[FileAsset].Table
++      "Table": "FileAsset",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "Classification": "SHIPMENT_LABEL",
++          "CreatedAt": "T+00:00:38",
++          "Id": "id1",
++          "MimeType": "application/pdf",
++          "OriginalNameSafe": "P7101.pdf",
++          "RelativePath": "stored/id1-common-label.pdf",
++          "Sha256": "7161A7D515FC90FCCB2AE7B875C10E42F0D32D7E5C141D31934A3479FCF8AA75",
++          "SizeBytes": 24,
++          "Status": "ACTIVE",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=4  Tables[IntegrationJob].Rows[0].AvailableAt
+~          "AvailableAt": "T+00:00:03",
+=19  Tables[IntegrationJob].Rows[0].PayloadJson.JobId
+~            "JobId": "job",
++            "PackageId": "package",
++            "Phase": "POLL",
++            "BoxQuantity": 1,
++            "VolumetricHeight": 10,
++            "StartedAt": "2030-01-01T08:59:00+00:00",
++            "DeadlineAt": "2030-01-01T09:30:00+00:00",
++            "Format": "PDF"
+=31  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id2",
+=38  Tables[OrderLine].Rows[0].Id
+~          "Id": "id3",
+=23  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id4",
+=17  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id5",
+~          "OrderLineId": "id3",
+=14  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "HEPSIBURADA",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=11  Tables[ShipmentDocument].Table
++      "Table": "ShipmentDocument",
++      "Rows": [
++        {
++          "Checksum": "7161A7D515FC90FCCB2AE7B875C10E42F0D32D7E5C141D31934A3479FCF8AA75",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:39",
++          "DocumentKind": "COMMON_LABEL",
++          "DocumentVersion": 1,
++          "ExpiresAt": null,
++          "FileAssetId": "id1",
++          "Format": "PDF",
++          "Id": "id6",
++          "PackageId": "package",
++          "Source": "HEPSIBURADA",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=3  Tables[ShipmentDocumentAttempt].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:40",
+=1  Tables[ShipmentDocumentAttempt].Rows[0].DocumentId
+~          "DocumentId": "id6",
+=5  Tables[ShipmentDocumentAttempt].Rows[0].Status
+~          "Status": "SUCCEEDED",
+=9  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
+~          "CargoProviderExternalId": "HEPSIJET",
+=34  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id7",
+~          "LastAttemptAt": "T+00:00:35",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 1,
+~          "LastRetryCount": 0,
+=1  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:04",
+~          "LastSuccessAt": "T+00:00:41",
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 5
+=14

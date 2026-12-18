@@ -1,0 +1,106 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Items": [
++    {
++      "Id": "70000001",
++      "Kind": "PRODUCT",
++      "Status": "WAITING_FOR_ANSWER",
++      "Text": "Bu ürünün kalıbı dar mı?",
++      "ProductName": "Fake Ürün Q1",
++      "ProductImageUrl": "https://cdn.example.test/q1.jpg",
++      "ProductSku": null,
++      "ProductBarcode": null,
++      "ProductModelCode": null,
++      "CustomerName": "T** M**",
++      "OrderNumber": null,
++      "CreatedAt": "2025-11-05T00:00:00+00:00",
++      "ExpiresAt": null,
++      "LastModifiedAt": "2025-11-05T00:00:00+00:00",
++      "Conversations": [
++        {
++          "Author": "Customer",
++          "Text": "Bu ürünün kalıbı dar mı?",
++          "CreatedAt": "2025-11-05T00:00:00+00:00",
++          "RejectionReason": null
++        }
++      ],
++      "ProductUrl": "https://www.trendyol.com/fake/urun-p-1",
++      "CustomerKey": "888888888",
++      "ProductExternalId": null,
++      "Subject": null
++    },
++    {
++      "Id": "70000002",
++      "Kind": "PRODUCT",
++      "Status": "ANSWERED",
++      "Text": "Kargo ne zaman çıkar?",
++      "ProductName": "Fake Ürün Q2",
++      "ProductImageUrl": null,
++      "ProductSku": null,
++      "ProductBarcode": null,
++      "ProductModelCode": null,
++      "CustomerName": null,
++      "OrderNumber": null,
++      "CreatedAt": "2025-11-05T00:00:00+00:00",
++      "ExpiresAt": null,
++      "LastModifiedAt": "2025-11-05T01:00:00+00:00",
++      "Conversations": [
+@ 19-24 "Bu ürünün kalıbı dar mı"→"Kargo ne zaman çıkar"  Items[1].Conversations[0]
+=5
+~        },
++        {
++          "Author": "Merchant",
++          "Text": "Aynı gün kargoya verilir.",
++          "CreatedAt": "2025-11-05T01:00:00+00:00",
++          "RejectionReason": null
++        }
++      ],
++      "ProductUrl": null,
++      "CustomerKey": null,
++      "ProductExternalId": null,
++      "Subject": null
++    },
+@ 31-64 "70000002"→"70000003"  Items[2]
+=3
+~      "Status": "REJECTED",
+~      "Text": "İndirim var mı?",
+~      "ProductName": null,
+=8
+~      "LastModifiedAt": "2025-11-05T02:00:00+00:00",
+=3
+~          "Text": "İndirim var mı?",
+=5
+~          "Text": "Bizi telefonla arayın.",
+=1
+~          "RejectionReason": "Kişisel bilgi içeriyor"
+=3
+~      "CustomerKey": "888888889",
+=3
+@ 3-30 "70000001"→"70000004"  Items[3]
+=3
+~      "Status": "UNKNOWN",
+~      "Text": "Durumu gelmeyen soru",
+~      "ProductName": null,
+~      "ProductImageUrl": null,
+=3
+~      "CustomerName": null,
+=7
+~          "Text": "Durumu gelmeyen soru",
+=4
+~      "ProductUrl": null,
+~      "CustomerKey": null,
+=3
+@ 99-126 "70000004"→"70000005"  Items[4]
+=3
+~      "Status": "SOME_FUTURE_STATUS",
+~      "Text": "Bilinmeyen durumlu soru",
+=13
+~          "Text": "Bilinmeyen durumlu soru",
+=8
+~    }
++  ],
++  "Page": 0,
++  "TotalPages": 1,
++  "TotalElements": 6
++}
++

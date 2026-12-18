@@ -1,0 +1,182 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: instant-trendyol-lines-settled.golden.json
+=3  Runs[reject-with-evidence].Run
+~      "Run": "reject-with-evidence",
+=3  Runs[reject-with-evidence].Result.Error.Code
+~          "Code": "VALIDATION_FAILED",
+~          "Message": "N11 reddi kanıt dosyası almaz.",
+~          "Status": 422,
+~          "FieldErrors": {
++            "evidenceAssetIds": [
++              "N11 reddi kanıt dosyası almaz."
++            ]
++          }
+=4  Runs[reject-with-evidence]
++    },
+@ 3-20 "with-evidence"→"without-shipment"  Runs[reject-without-shipment]
+=6
+~          "Message": "Ürünü alıcıya geri gönderdiğiniz kargo firması seçilmelidir.",
+=2
+~            "returnShipment": [
+~              "Ürünü alıcıya geri gönderdiğiniz kargo firması seçilmelidir."
+=7
++    {
++      "Run": "reject",
++      "Result": {
++        "Value": {
++          "Id": "claim",
++          "ExternalClaimId": "R-CLAIM",
++          "OrderNumber": "R-ORDER",
++          "Status": "ACTION_REQUIRED",
++          "RawStatus": "PARTIAL_LINE_DECISION_PENDING",
++          "ReasonCode": "R-REASON",
++          "ReasonText": "Neden metni",
++          "ActionDueAt": "2030-01-03T09:00:00+00:00",
++          "AllowedActions": [
++            "APPROVE",
++            "REJECT"
++          ],
++          "Version": 4,
++          "CustomerName": "Golden",
++          "OrderedAt": "2029-12-27T09:00:00+00:00",
++          "OrderAmount": 100.0000,
++          "Currency": "TRY",
++          "CargoProviderName": null,
++          "CargoTrackingNumber": null,
++          "Lines": [
++            {
++              "Id": "return-line-1",
++              "ExternalLineId": "CI-1",
++              "OrderLineId": "order-line-1",
++              "Sku": "R-SKU-1",
++              "Barcode": null,
++              "Title": "Ürün 1",
++              "Quantity": 2.0000,
++              "DisposedQuantity": 0,
++              "RemainingQuantity": 2.0000,
++              "UnitPrice": 50.0000,
++              "ImageUrl": "/api/v1/orders/product-image?barcode=R-SKU-1&connectionId=connection",
++              "HasInventoryMapping": true,
++              "OptionSignature": "Beden=1",
++              "ModelCode": null,
++              "Status": "REJECTED",
++              "ReturnAmounts": null,
++              "AcceptDetail": null,
++              "MarketplaceNote": null,
++              "Resolved": null,
++              "AcceptedBySeller": null,
++              "DecisionPending": false,
++              "StockDispositionAvailable": false,
++              "StockPending": false,
++              "FallbackImageUrl": null
++            },
+@ 63-88 "1"→"2"  Runs[reject].Result.Value.Lines[1]
+=11
+~              "ImageUrl": "/api/v1/orders/product-image?barcode=R-SKU-2&connectionId=connection",
+~              "HasInventoryMapping": false,
+=2
+~              "Status": "ACTION_REQUIRED",
+=9
+~            }
++          ],
++          "StockDispositionAvailable": false,
++          "ApprovedAt": null,
++          "ExternalWritesEnabled": true,
++          "DecisionPending": false,
++          "PlatformCode": "N11",
++          "CargoTrackingLink": null,
++          "ActionDueAtEstimated": false,
++          "ReturnAmounts": null,
++          "CustomerRequest": null,
++          "WholeClaimDecision": false,
++          "RejectNeedsReturnShipment": true,
++          "StockPendingNextSync": false,
++          "ExchangeApproved": false,
++          "ExchangeMarkAvailable": false,
++          "ExchangeMarkedByOwner": false
++        },
++        "Error": null,
++        "Succeeded": true
++      },
++      "Calls": [
++        "returns.Execute key=golden-n11-3 {\"ExternalClaimId\":\"R-CLAIM\",\"ExternalLineItemIds\":[\"CI-1\"],\"Action\":\"REJECT\",\"ReasonCode\":\"5\",\"Explanation\":\"not\",\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":{\"ShipmentCompanyId\":\"ARAS\",\"TrackingNumber\":\"TRK-N\",\"DeliveryReceiptNumber\":null}}",
++        "returns.Get key=golden-n11-3:readback \"R-CLAIM\""
++      ]
+=25  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": "RETURN_REJECT",
++          "CompletedAt": "T+00:02:02",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:02:01",
++          "EffectType": "TRENDYOL_INSTANT_RETURN_ACTION",
++          "ExpectedValue": null,
++          "Id": "id2",
++          "IdempotencyKey": "golden-n11-3",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:02:02",
++          "TargetId": "claim",
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
+=71  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id3",
+=84  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "N11",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "N11",
+=23  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id4",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id4",
+=68  Tables[ReturnClaim].Rows[0].ActionDueAt
+~          "ActionDueAt": "T+2.00:00:00",
+=12  Tables[ReturnClaim].Rows[0].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-00:05:00",
+=1  Tables[ReturnClaim].Rows[0].RawStatus
+~          "RawStatus": "PARTIAL_LINE_DECISION_PENDING",
+~          "ReasonCode": "R-REASON",
+~          "ReasonText": "Neden metni",
+=14  Tables[ReturnClaim].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:02:04",
+~          "Version": 4
+=4  Tables[ReturnDecision].Table
++      "Table": "ReturnDecision",
++      "Rows": [
++        {
++          "Action": "REJECT",
++          "ActorUserId": "actor",
++          "ClaimId": "claim",
++          "CompletedAt": "T+00:02:04",
++          "CreatedAt": "T+00:02:01",
++          "ErrorCode": null,
++          "Explanation": "not",
++          "ExternalOperationId": "return-op-1",
++          "Id": "id5",
++          "IdempotencyKey": "golden-n11-3",
++          "ReasonCode": "5",
++          "ReturnLineIds": [
++            "return-line-1"
++          ],
++          "Status": "SUCCEEDED",
++          "StockLinesJson": null,
++          "StockSettledAt": null,
++          "StockStatus": null,
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=11  Tables[ReturnLine].Rows[0].RawStatus
+~          "RawStatus": "Rejected",
+=12  Tables[ReturnLine].Rows[1].RawStatus
+~          "RawStatus": "WaitingInAction",
+=12  Tables[IntegrationOutboxEvent (counted)].Rows[4]
+~        "returns ReturnClaim created x1",
++        "returns ReturnClaim updated x3"
+=5
