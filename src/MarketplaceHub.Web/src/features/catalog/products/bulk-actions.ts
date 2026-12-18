@@ -7,7 +7,6 @@
 // panel of its own in place of the menu (`panel`: a component that gets the selection and a close/back, for a searchable
 // list such as tag assignment). A group whose only action has a panel opens that panel straight from its button.
 import type { ComponentType } from 'react'
-import { saleStatusPlatformNames } from '../../../shared/platform-names'
 import { BulkTagPanel } from './BulkTagPanel'
 import type { TagCard } from './product-tags'
 
@@ -146,7 +145,7 @@ export const bulkActions: readonly BulkAction[] = [
   // On chosen marketplaces only (SaleStatusDialog): the panel product keeps its own state. The window says what changes where. Each
   // sits beside its panel twin, the two that open first (danger last).
   {
-    id: 'status.sale-open', group: 'status', label: 'Pazaryerinde Satışa Aç', description: `Yalnız seçtiğiniz pazaryerinde aç (${saleStatusPlatformNames})`, icon: 'on', order: 15,
+    id: 'status.sale-open', group: 'status', label: 'Pazaryerinde Satışa Aç', description: 'Yalnız seçtiğiniz pazaryerinde aç', icon: 'on', order: 15,
     availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler açabilir.'), run: context => context.open.openSale()
   },
   {
@@ -154,7 +153,7 @@ export const bulkActions: readonly BulkAction[] = [
     availability: context => saleStateAvailability(context.archive, 'ARCHIVED'), run: context => context.open.archive()
   },
   {
-    id: 'status.sale-close', group: 'status', label: 'Pazaryerinde Satışa Kapat', description: `Yalnız seçtiğiniz pazaryerinde kapat (${saleStatusPlatformNames})`, icon: 'off', tone: 'danger',
+    id: 'status.sale-close', group: 'status', label: 'Pazaryerinde Satışa Kapat', description: 'Yalnız seçtiğiniz pazaryerinde kapat', icon: 'off', tone: 'danger',
     order: 40, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler kapatabilir.'), run: context => context.open.closeSale()
   },
   // Diğer: rare and destructive.

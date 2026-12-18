@@ -267,7 +267,7 @@ public sealed partial class HepsiburadaHttpClient
         CancellationToken cancellationToken) =>
         Unsupported<RemotePublicationStatus>("Hepsiburada ürün durum okuması bu aşamada desteklenmiyor.");
     public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken) =>
-        Unsupported<RemoteOperationRef>("Hepsiburada ürün yazması SIT kanıtı ve ayrı yetenek kapısı açılana kadar kapalıdır.");
+        new HepsiburadaSaleStatus(this, authentication, configuration, timeProvider).SendAsync(context, payloadJson, cancellationToken);
     internal static string ProductImportUpload() => "api/products/import?version=1";
     internal static string ProductImportStatus(string trackingId, int page, int size) =>
         $"api/products/status/{Uri.EscapeDataString(trackingId)}?version=1&page={page.ToString(CultureInfo.InvariantCulture)}&size={size.ToString(CultureInfo.InvariantCulture)}";

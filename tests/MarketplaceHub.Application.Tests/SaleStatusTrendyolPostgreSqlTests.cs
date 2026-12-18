@@ -423,4 +423,26 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal("ACTIVE", await SaleStatusScope.PulledOfferStatusAsync(db, store.TenantId, store.Connection.Id, variant, PlatformCodes.PttAvm, "ACTIVE", closedThere: true, CancellationToken.None));
         Assert.Equal("{}", await SaleStatusScope.KeptSaleStateAsync(db, store.TenantId, store.Connection.Id, cards[0].Id, PlatformCodes.Trendyol, "{}", CancellationToken.None));
     }
+
+    // "Manuel Yeniden Dene" after Trendyol refused a whole batch: the batch's record stays (its answer was read), so the unit goes again
+    // under a record of its own (":r1") instead of being stopped as unclear.
+    [PostgreSqlFact]
+    public async Task AWhollyRefusedBatchIsSentAgainUnderItsOwnRecord()
+    {
+        var (store, cards) = await TrendyolAsync();
+        store.Port.Line = code => new(code, false, null, "x", false, Reasons: ["Ürün arşive alınamadı"]);
+        var job = (await store.AskAsync([cards[0].Id], close: true)).Value;
+        var (refused, _) = await store.FinishAsync(job);
+        store.Port.Line = _ => null;
+
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal(JobCompletionKind.Blocked, refused.Kind);
+        Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
+        Assert.Equal(4, store.Port.Calls.Count);
+        Assert.Equal(1, Assert.Single((await store.PayloadAsync(job)).Units!).Attempt);
+        await using var db = fixture.CreateContext();
+        Assert.Equal(2, await db.ExternalEffectRecords.CountAsync(x => x.TenantId == store.TenantId));
+        Assert.True(await db.ExternalEffectRecords.AnyAsync(x => x.TenantId == store.TenantId && x.IdempotencyKey.EndsWith(":r1")));
+    }
 }

@@ -11,14 +11,13 @@ namespace MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 
 public sealed partial class HepsiburadaHttpClient
 {
-    private async Task<AdapterResult<JsonDocument>> SendAsync(HepsiburadaRequestContext context, Uri baseAddress, HttpMethod method, string path, CancellationToken cancellationToken) =>
-        await SendAsync(context, baseAddress, method, path, null, cancellationToken);
+    private Task<AdapterResult<JsonDocument>> SendAsync(HepsiburadaRequestContext context, Uri root, HttpMethod method, string path, CancellationToken cancellationToken) => SendAsync(context, root, method, path, null, cancellationToken);
 
-    private async Task<AdapterResult<JsonDocument>> SendAsync(HepsiburadaRequestContext context, Uri baseAddress, HttpMethod method, string path, HttpContent? content, CancellationToken cancellationToken, Action<HttpRequestMessage>? configure = null)
+    internal async Task<AdapterResult<JsonDocument>> SendAsync(HepsiburadaRequestContext context, Uri root, HttpMethod method, string path, HttpContent? content, CancellationToken cancellationToken, Action<HttpRequestMessage>? configure = null)
     {
         if (!string.Equals(settings.AuthenticationMode, "BASIC", StringComparison.OrdinalIgnoreCase))
             return AdapterResult<JsonDocument>.Failure(new(AdapterErrorClass.NotSupported, "HEPSIBURADA_AUTHENTICATION_UNVERIFIED", "Hepsiburada auth biçimi SIT hesabında doğrulanana kadar bağlantı isteği gönderilmedi.", null, null, null));
-        using var request = new HttpRequestMessage(method, new Uri(baseAddress, path));
+        using var request = new HttpRequestMessage(method, new Uri(root, path));
         request.Content = content;
         if (!ApplyAuthentication(request, context))
             return Failure<JsonDocument>(AdapterErrorClass.Validation, "HEPSIBURADA_INTEGRATOR_NAME_INVALID", "Hepsiburada entegratör adı geçerli bir User-Agent kimliği olmalıdır.", HttpStatusCode.UnprocessableEntity);
@@ -53,6 +52,7 @@ public sealed partial class HepsiburadaHttpClient
             logger.LogWarning("Hepsiburada API isteği reddedildi. ConnectionId: {ConnectionId}, Status: {Status}, Code: {Code}, RequestId: {RequestId}, Limit: {Limit}, Remaining: {Remaining}, ResetAt: {ResetAt}, RetryAfterSeconds: {RetryAfterSeconds}, InvoiceErrorDetails: {InvoiceErrorDetails}",
                 context.Connection.Id, (int)response.StatusCode, error.Code, requestId, rate?.Limit, rate?.Remaining, rate?.ResetAt,
                 error.RetryAfter?.TotalSeconds ?? rate?.RetryAfter?.TotalSeconds, invoiceErrorDetails);
+            if (request.Options.TryGetValue(HepsiburadaSaleStatus.RefusedBody, out var refused)) refused(body);
             return AdapterResult<JsonDocument>.Failure(error, rate);
         }
         try { return AdapterResult<JsonDocument>.Success(JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body), rate); }

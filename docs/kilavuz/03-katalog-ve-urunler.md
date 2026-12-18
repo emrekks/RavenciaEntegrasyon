@@ -244,17 +244,23 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   Pazaryeri Karşılaştırması'ndan en yenisidir (`StockResendKnownValues.cs` › `ReadAsync`); hiç okunmadıysa Bilinmiyor yazar, 0
   sayılmaz. Yalnız Değişecekler süzgeci, Gönder'in üstündeki satır da kaç satırın gerçekten değişeceğini sayar.
 
-**Tek pazaryerinde satışa açma ve kapatma** (sahip onayı 16 Ara 2026; Trendyol 17 Ara 2026; Trendyol, PttAVM ve Pazarama; `SaleStatusEndpoints.cs` ›
+**Tek pazaryerinde satışa açma ve kapatma** (sahip onayı 16 Ara 2026; Trendyol 17 Ara, Hepsiburada, N11 ve Shopify 18 Ara 2026; Trendyol, Hepsiburada, N11, Pazarama, PttAVM ve Shopify; `SaleStatusEndpoints.cs` ›
 `MapSaleStatusEndpoints`, `SaleStatusService.cs` › `SaleStatusService`, `SaleStatusJobService.cs` › `SaleStatusJobService`):
 
-- **Nereden**: Platform Durumu sütunundaki Trendyol, PttAVM ya da Pazarama logosuna tıklayınca açılan menü (tek model), satırın İşlemler ›
+- **Nereden**: Platform Durumu sütunundaki pazaryeri logosuna tıklayınca açılan menü (tek model), satırın İşlemler ›
   **Pazaryerinde Satışa Aç/Kapat…** (o modelin bütün pazaryerlerini listeleyen pencere; yön pencerede seçilir) veya seçim çubuğunda Durum ›
   **Pazaryerinde Satışa Aç** / **Pazaryerinde Satışa Kapat** (pazaryeri seçilen pencere). Yalnız Sahip ve Yönetici; her istek onay ister.
   Pazarama bağlantısındaki barkodlu satış durumu paneli aynı servisi ve aynı işi kullanır.
 - **Neyi değiştirmez**: diğer pazaryerlerini ve ürünün paneldeki satış durumunu. Durum › Satışa Aç / Satışa Kapat ise paneldeki ürünü
   değiştirir; pazaryerindeki ilanı kapatmaz. Panelde satışta olmayan ürün pazaryerinde de açılamaz.
 - **PttAVM bir modelin bütün renklerini birlikte** açar ya da kapatır (orada hepsi tek üründür); pencere birlikte değişecek renk kartı
-  sayısını yazar. Trendyol ve Pazarama'da istek kartın kendi barkodları içindir.
+  sayısını yazar. Shopify'da da bir model tek üründür: kapatmak ürünü taslağa alır (DRAFT), açmak yeniden etkin yapar (ACTIVE); pencere
+  bunu ve birlikte değişecek renk kartlarını yazar (`ShopifySaleStatus.cs`). Trendyol, Pazarama, Hepsiburada ve N11'de istek kartın kendi
+  kodları içindir (Hepsiburada SKU'su, N11 stok kodu).
+- **Hepsiburada** listingi tek tek kapatır ve açar (`HepsiburadaSaleStatus.cs`, listing deactivate/activate); cevap hemen gelir. Panelden
+  kapatılan listing Hepsiburada listesinde ByMerchant nedeniyle kapalı görünür; Hepsiburada'nın kendi askısı ya da kilidi bu anahtar hakkında
+  bir şey söylemez. **N11** kartın stok kodlarını tek ürün güncelleme göreviyle askıya alır (Suspended) ya da açar (Active)
+  (`N11SaleStatus.cs`); görev sonucu okunur, sonra ürün listesi.
 - **Trendyol'da kapatmak arşivlemektir** (sahip kararı 17 Ara 2026; `TrendyolArchiveState.cs`): kartın barkodları arşive alınır, ürün
   silinmez, Trendyol'da görünmez olur; açmak arşivden çıkarır. Stoğu 0 olan varyant Trendyol'da satışta görünmez ama arşivde değildir: panel
   onu açık sayar, açılacak bir şey yoktur, kapatılabilir. Trendyol'un kendi engeli (kara liste, kilit) arşiv hakkında bir şey söylemez, iki
@@ -272,13 +278,28 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   hiçbir gönderim onu açamaz); açarken bekleyen fiyat ve stok önce arşivdeki barkoda gider, ürün ancak Trendyol onu alınca arşivden
   çıkar. Gönderim başarısız olursa ya da Trendyol açmayı reddederse ürün arşivde kalır, fiyat-stok yine durur ve iş nedenini yazar.
   İkisinde de kapatma isteği gitmeden önce fiyat-stok durur: reddedilirse geri açılır, sonuç belirsizse ürün listesi onu satışta gösterene
-  kadar durmaya devam eder (`SaleStatusJobService.cs` › `UndoOffersAsync`).
+  kadar durmaya devam eder (`SaleStatusJobService.cs` › `UndoOffersAsync`). Hepsiburada Trendyol gibidir: fiyat-stok gönderimi kapalı
+  listingi kendiliğinden açtığı için kapalıyken durur; Hepsiburada stoğu ya da fiyatı 0 olan listingi açmadığı için açarken bekleyen fiyat
+  ve stok önce gider, listing sonra açılır. Önce giden stok listingi kendiliğinden açabildiği için Hepsiburada açmayı reddederse
+  fiyat-stok ancak ürün listesi listingi kapalı okursa yeniden durur; satışta okursa gönderim sürer ve iş bunu yazar. Hepsiburada'nın
+  "evet" dediği ama listede hâlâ satışta görünen kapatmada fiyat-stok duraklatılmış kalır (göndermek listingi açardı) ve iş incelemeye
+  düşer. N11 Pazarama gibidir: kapalıyken durur, açınca hemen ardından gönderilir. Shopify'da taslak
+  ürünün fiyat ve stoğu gönderilmeye devam eder (PttAVM gibi).
 - **Panelden kapatılan kapalı kalır**: Yayınla, Güncelle, fiyat-stok gönderimi ve gece okumaları onu açmaz
   (`SaleStatusScope.cs` › `KeptSaleStateAsync`). PttAVM'nin kendisinin kapattığı üründe eski davranış sürer: Yayınla (yeni varyant dahil)
-  ürünü açar, Güncelle satış durumuna dokunmaz.
+  ürünü açar, Güncelle satış durumuna dokunmaz. Shopify'da panelden taslağa alınan ürün Yayınla ve Güncelle ile "status" alanı olmadan
+  gider; Shopify o alanı olduğu gibi bırakır, ürün taslak kalır (Shopify panelinden açılmışsa açık kalır). Shopify ürün listesi yalnız
+  taslağı bildirir: açmanın sonucu yalnız ürünün kendi durumu ACTIVE okunursa "açık" sayılır, başka durum (UNLISTED gibi) bilinmiyor
+  kalır. Taslak ürün Online Store, POS ve öteki bütün satış kanallarından çekilir.
 - **Süre ve güvenlik**: PttAVM'de model başına bir istek, en çok 15 saniyede bir; 85 model yaklaşık 25 dakika sürer ve fiyat-stok
   gönderiminin arkasında kalır. İş yarıda kalırsa yanıtlanmış ürünü yeniden göndermeden sürer. Sonucu belirsiz istek kendiliğinden
-  yinelenmez; **Manuel Yeniden Dene** yalnız reddedilen ya da hiç gönderilmemiş ürünleri yeniden ister.
+  yinelenmez; **Manuel Yeniden Dene** yalnız reddedilen ya da hiç gönderilmemiş ürünleri yeniden ister. Hepsiburada'da her listing kendi
+  cevabını alır: bir listingin reddi ya da belirsiz cevabı ötekileri durdurmaz; oturum ya da kota hatası çağrıları durdurursa kalan
+  listingler "gönderilmedi" sayılır (belirsiz değil) ve iş onları ayrıca yeniden gönderir. Ret mesajı Hepsiburada'nın kendi metnini
+  taşır; açmada stok ya da fiyatın 0 olması yalnız olası neden olarak yazılır. Kota ya da belirsiz cevap yüzünden gönderilemeyen listingler
+  aynı turda değil, kotanın bildirdiği süre (yoksa 30 sn, belirsiz cevaplardan sonra 2 dk) dolunca gönderilir. Kısmen reddedilen kartın
+  reddedilen listingleri Manuel Yeniden Dene ile ayrıca yeniden istenir. Stoğu önce gitmiş bir açmanın kendi çağrısı (yetki, kota) hata
+  alırsa fiyat-stok durdurulmaz: iş ve bildirim "listing stok gönderimiyle açılmış olabilir, stok gönderimi sürüyor" der.
 
 **Ürün silme ve yeniden aktarma** (`ProductDeleteService.cs` › `DeleteProductsAsync`; en çok 500 ürün):
 

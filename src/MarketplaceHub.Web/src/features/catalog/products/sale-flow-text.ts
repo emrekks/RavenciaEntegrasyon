@@ -16,18 +16,33 @@ export function saleNothingText(store: SaleStore, close: boolean): string {
   return plan.blockedReason ?? `Bu ürün ${dative(store.displayName)} bağlı değil.`
 }
 
-const familyNote = (store: SaleStore) => `${store.displayName} bir modelin tüm renklerini birlikte açar ya da kapatır.`
+// One marketplace product carries every colour of a model (PttAVM, Shopify): they all go together.
+const familyNote = (store: SaleStore) => store.closesAsDraft
+  ? `${locative(store.displayName)} bir ürün modelin tüm renklerini taşır; renklerin hepsi birlikte taslağa alınır ya da açılır.`
+  : `${store.displayName} bir modelin tüm renklerini birlikte açar ya da kapatır.`
 
 const unreportedNote = (store: SaleStore) => `${store.displayName} satış durumunu bildirmez; sonucu ${store.displayName} panelinden kontrol edin.`
 
-// Where closing archives the listing (Trendyol): what that means there, in both directions.
-const archiveNote = (store: SaleStore, close: boolean) => close
-  ? `${locative(store.displayName)} kapatmak ürünü arşive alır; ürün silinmez, ${locative(store.displayName)} görünmez olur.`
-  : `${locative(store.displayName)} açmak ürünü arşivden çıkarır; stoğu 0 olan varyant satışa çıkmaz.`
+// Where closing is more than a switch: Trendyol archives the listing, Shopify takes the product back to a draft; what that means
+// there, in both directions.
+const closingNote = (store: SaleStore, close: boolean) => {
+  if (store.closesByArchive) return close
+    ? `${locative(store.displayName)} kapatmak ürünü arşive alır; ürün silinmez, ${locative(store.displayName)} görünmez olur.`
+    : `${locative(store.displayName)} açmak ürünü arşivden çıkarır; stoğu 0 olan varyant satışa çıkmaz.`
+  if (store.closesAsDraft) return close
+    ? `${locative(store.displayName)} kapatmak ürünü taslağa alır; ürün silinmez ama Online Store, POS ve bağlı öteki satış kanallarının hepsinden çekilir.`
+    : `${locative(store.displayName)} açmak ürünü taslaktan çıkarıp yeniden etkin yapar; ürün yayınlı olduğu satış kanallarına döner.`
+  return ''
+}
 
-// Linked variants whose link holds no code to send (a Trendyol link without its barcode): left out, never guessed.
+// Linked variants whose link holds no code to send (a Trendyol link without its barcode, an n11 link without its stock code): left
+// out, never guessed.
 const missingCodeNote = (store: SaleStore) =>
-  `${count(store.withoutCodeVariants)} varyantın ${store.displayName} barkodu panelde yok; bunlar gönderilmez. Platformdan Ürün Çek ile eşleştirin.`
+  `${count(store.withoutCodeVariants)} varyantın ${store.displayName} ${store.codeLabel} panelde yok; bunlar gönderilmez. Platformdan Ürün Çek ile eşleştirin.`
+
+// Where the paused price and stock go before the opening (Trendyol, Hepsiburada) or never pause (PttAVM, Shopify), the opening waits
+// for what is owed; otherwise (Pazarama, n11) they go right after it.
+const pausesUntilAfterOpening = (store: SaleStore, close: boolean) => store.pausesPriceStock && (close || !store.stockBeforeOpening)
 
 // A marketplace not known to take price and stock while closed (Pazarama): they stop with the closing and go right after the opening.
 const pausedNote = (store: SaleStore, close: boolean) => close
@@ -40,10 +55,10 @@ export function saleConfirmation(model: string, store: SaleStore, close: boolean
   const cards = plan.cards + plan.extraCards
   const verb = close ? 'kapatılacak' : 'açılacak'
   const lines = [`${model}: ${cards > 1 ? `${count(cards)} renk kartındaki ` : ''}${count(plan.variants)} varyant ${locative(store.displayName)} satışa ${verb}.`]
-  if (store.closesByArchive) lines.push(archiveNote(store, close))
+  const closing = closingNote(store, close)
+  if (closing) lines.push(closing)
   if (store.wholeFamily) lines.push(`${familyNote(store)}${plan.extraCards ? ` Bu satırda olmayan ${count(plan.extraCards)} renk kartı da birlikte ${verb}.` : ''}`)
-  // Where closing archives (Trendyol) the paused price and stock go before the opening, as where they never stop.
-  if (store.pausesPriceStock && (close || !store.closesByArchive)) lines.push(pausedNote(store, close))
+  if (pausesUntilAfterOpening(store, close)) lines.push(pausedNote(store, close))
   else lines.push(close ? 'Kapalıyken fiyat ve stok güncellemeleri sürer.' : 'Bekleyen fiyat ve stok değişikliği varsa önce o gönderilir, ürün sonra açılır.')
   lines.push('Diğer pazaryerleri ve ürünün paneldeki satış durumu değişmez.')
   if (!store.reportsSaleState) lines.push(unreportedNote(store))
@@ -60,9 +75,9 @@ export function saleRow(store: SaleStore, close: boolean): SaleRow {
     [close ? 'Zaten Kapalı' : 'Zaten Satışta', plan.alreadyModels], ['İsteği Sürüyor', plan.waitingModels],
     ['Bağlı Değil', store.notLinkedModels], [close ? 'Kapatılamaz' : 'Açılamaz', plan.blockedModels]
   ]
-  const pauses = store.pausesPriceStock && (close || !store.closesByArchive) ? pausedNote(store, close) : ''
+  const pauses = pausesUntilAfterOpening(store, close) ? pausedNote(store, close) : ''
   const unseen = store.reportsSaleState ? '' : unreportedNote(store)
-  const archive = store.closesByArchive ? archiveNote(store, close) : ''
+  const archive = closingNote(store, close)
   const notes = [plan.models ? [archive, pauses, unseen].filter(Boolean).join(' ') : '',
     plan.extraCards ? `Seçiminizde olmayan ${count(plan.extraCards)} renk kartı da birlikte ${verb}: ${familyNote(store)}` : store.wholeFamily && plan.models ? familyNote(store) : '', plan.blockedReason ?? '',
     // A model left out whole says so in its blocked reason; the note counts what goes without the rest.
