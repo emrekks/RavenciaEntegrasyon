@@ -288,27 +288,20 @@ export const layoutScenarios = [
     // The window's own parts (a window that did not open fails here): the new-tag line, and on a desktop each tag's line.
     expect: [{ rule: 'K6', selector: '[data-testid="ptag-manage"] .ptag-new' }, { rule: 'K6', selector: '[data-testid="ptag-manage"] .ptag-mlist > li', desktop: true }],
   },
-  // Ürünler with two cards picked: the selection bar with its group buttons (a wide, a medium and the phone's dock bar).
+  // Ürünler with two cards picked: the selection bar with its Toplu İşlemler button (a wide bar and the phone's dock bar).
   { ...listPage({ name: 'products-selection', path: '/products', table: 'table.rr-ptbl', widths: [1920, 1440, 1262, 1085, 375] }), act: pickProducts },
-  // The bar's Etiket group: its button opens the tag list on a wide bar; on a medium bar and the phone sheet it is the Etiketler item.
+  // The bar's Etiketler item: the Toplu İşlemler panel's item opens the tag list; on the phone it is the sheet's item.
   {
     name: 'products-selection-tags', path: '/products', widths: [1920, 1440, 1262, 1085, 375],
     ready: ['table.rr-ptbl tbody tr'],
     act: async page => {
       await pickProducts(page)
-      const own = page.locator('main .rr-pbulk .pbulk-anchor:not(.pbulk-medium, .pbulk-narrow) > .pbulk-trigger', { hasText: 'Etiket' })
-      const wide = (page.viewportSize()?.width ?? 1280) > 760 && await own.isVisible()
-      // DOM clicks: on a narrow tablet bar the buttons' line sits under the screen's edge, where a pointer click lands on nothing.
-      if (wide) await own.evaluate(button => button.click())
-      else {
-        // A medium bar keeps the item in its second Diğer, a narrow one (a tablet beside the sidebar) in its one İşlemler button.
-        const medium = page.locator('main .rr-pbulk .pbulk-medium > .pbulk-trigger')
-        const menu = (page.viewportSize()?.width ?? 1280) <= 760 ? page.locator('.rv-taskbar-actions button', { hasText: 'İşlemler' }) : (await medium.isVisible()) ? medium : page.locator('main .rr-pbulk .pbulk-narrow > .pbulk-trigger')
-        await menu.evaluate(button => button.click())
-        const item = page.locator('[role="menuitem"][data-action="tags.edit"]')
-        await item.waitFor({ state: 'attached' })
-        await item.evaluate(button => button.click())
-      }
+      // DOM clicks: on a narrow tablet bar the button's line sits under the screen's edge, where a pointer click lands on nothing.
+      const phone = (page.viewportSize()?.width ?? 1280) <= 760
+      await (phone ? page.locator('.rv-taskbar-actions button', { hasText: 'Toplu İşlemler' }) : page.locator('main .rr-pbulk .pbulk-open')).evaluate(button => button.click())
+      const item = page.locator('[role="menuitem"][data-action="tags.edit"]')
+      await item.waitFor({ state: 'attached' })
+      await item.evaluate(button => button.click())
       await opened(page, 'ptag-pop')
       await page.locator('.pbulk-panel .ptag-opt').first().waitFor()
     },

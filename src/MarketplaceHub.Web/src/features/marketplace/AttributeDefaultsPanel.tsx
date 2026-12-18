@@ -143,12 +143,12 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
               value={
               attributeId
             }
-              placeholder="Özellik Seçin…"
+              placeholder="Özellik Seçin"
               onChange={
               next => { setAttributeId(next); setSearch(''); setValueId(''); setCustomValue('') }
             }
               options={
-              [{ value: '', label: 'Özellik Seçin…' }, ...requiredCandidates.map(item => ({ value: item.externalId, label: `${item.name} (Zorunlu)`, text: item.name })), ...otherCandidates.map(item => ({ value: item.externalId, label: item.name }))]
+              [{ value: '', label: 'Özellik Seçin' }, ...requiredCandidates.map(item => ({ value: item.externalId, label: `${item.name} (Zorunlu)`, text: item.name })), ...otherCandidates.map(item => ({ value: item.externalId, label: item.name }))]
             } />
           </label>
           {selected && freeText && <label>

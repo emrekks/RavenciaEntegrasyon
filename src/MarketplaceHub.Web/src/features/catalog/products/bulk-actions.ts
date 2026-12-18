@@ -1,5 +1,5 @@
 // Ürünler › the selection bar's actions (owner, 15 Dec 2026: "toplu seçimdeki menü çok kalabalık olacak"). One typed list:
-// the bar draws a button per group, each group a short menu, and only from here. Adding an action is one entry below; a
+// the bar's one Toplu İşlemler button opens a panel with a column per group (owner, 18 Dec 2026, draft E "Mega Menü"), and only from here. Adding an action is one entry below; a
 // new group is one entry in bulkGroups. bulk-actions.test.ts fails when a group holds more than six actions (split it), an
 // action names no group or no description, or an id is added or removed without the test's list being updated.
 //
@@ -11,7 +11,7 @@ import { BulkTagPanel } from './BulkTagPanel'
 import type { TagCard } from './product-tags'
 
 export type BulkGroupId = 'edit' | 'marketplace' | 'tags' | 'status' | 'more' | (string & {})
-export type BulkIcon = 'price' | 'stock' | 'doc' | 'export' | 'refresh' | 'search' | 'on' | 'off' | 'trash' | 'edit' | 'check' | 'box' | 'upload' | 'download'
+export type BulkIcon = 'price' | 'stock' | 'doc' | 'export' | 'refresh' | 'search' | 'on' | 'off' | 'trash' | 'edit' | 'check' | 'box' | 'upload' | 'download' | 'menu' | 'dots'
 
 // What the bar knows about the selection, and the page's handlers it may call. The handlers are the page's own closures
 // (ProductsPage), so an action opens the same window with the same props as before.
@@ -66,19 +66,21 @@ type BulkActionBase = {
   availability: (context: BulkContext) => BulkAvailability
 }
 export type BulkAction = BulkActionBase & ({ run: (context: BulkContext) => void; panel?: never } | { panel: ComponentType<BulkPanelProps>; run?: never })
-export type BulkGroup = { id: BulkGroupId; label: string; order: number }
+export type BulkGroup = { id: BulkGroupId; label: string; order: number; icon?: BulkIcon }
 
-// Diğer is the bar's last button: rare and destructive actions, and on a medium-wide bar every group after the first two.
+// Diğer is the last group: rare and destructive actions.
 export const bulkOverflowGroup: BulkGroupId = 'more'
-// How many groups keep their own button on a medium-wide bar (the rest move into Diğer as titled sections).
-export const bulkMediumButtons = 2
+// The panel's columns on a desktop bar, left to right: Düzenle | Pazaryeri | Durum | Etiket with Diğer below it. A group named
+// in none of them goes under the last column; a column whose groups are all absent is not drawn. (The phone sheet lists the
+// groups one under another in bulkGroups order.)
+export const bulkMegaColumns: readonly (readonly BulkGroupId[])[] = [['edit'], ['marketplace'], ['status'], ['tags', 'more']]
 
 export const bulkGroups: readonly BulkGroup[] = [
-  { id: 'edit', label: 'Düzenle', order: 10 },
-  { id: 'marketplace', label: 'Pazaryeri', order: 20 },
-  { id: 'tags', label: 'Etiket', order: 25 },
-  { id: 'status', label: 'Durum', order: 30 },
-  { id: 'more', label: 'Diğer', order: 90 },
+  { id: 'edit', label: 'Düzenle', order: 10, icon: 'edit' },
+  { id: 'marketplace', label: 'Pazaryeri', order: 20, icon: 'export' },
+  { id: 'tags', label: 'Etiket', order: 25, icon: 'price' },
+  { id: 'status', label: 'Durum', order: 30, icon: 'on' },
+  { id: 'more', label: 'Diğer', order: 90, icon: 'dots' },
 ]
 
 const always = (): BulkAvailability => ({ enabled: true })
@@ -91,9 +93,9 @@ const count = (value: number) => value.toLocaleString('tr-TR')
 function saleStateAvailability(plan: BulkSelection['activate'], target: 'ACTIVE' | 'ARCHIVED'): BulkAvailability {
   const state = target === 'ACTIVE' ? 'açık' : 'kapalı'
   const rest = [plan.already ? `${count(plan.already)} kayıt zaten ${state}` : '', plan.drafts ? `${count(plan.drafts)} taslak değişmez` : ''].filter(Boolean)
-  if (plan.targets) return { enabled: true, text: [`${count(plan.targets)} kayıt satışa ${target === 'ACTIVE' ? 'açılır' : 'kapatılır'}`, ...rest].join(' · ') }
+  if (plan.targets) return { enabled: true, text: [`${count(plan.targets)} kayıt satışa ${target === 'ACTIVE' ? 'açılır' : 'kapatılır'}`, ...rest].join(', ') }
   if (!plan.drafts) return { enabled: false, text: `Seçili ürünlerin hepsi zaten satışa ${state}` }
-  if (plan.already) return { enabled: false, text: rest.join(' · ') }
+  if (plan.already) return { enabled: false, text: rest.join(', ') }
   return { enabled: false, text: target === 'ACTIVE' ? draftsOpenText : 'Seçili kayıtlar taslak: satışta olmadıklarından kapatılmaz' }
 }
 const draftsOpenText = 'Seçili kayıtlar taslak: ürün düzenleme ekranında tamamlanıp Kaydet ile satışa açılır'
