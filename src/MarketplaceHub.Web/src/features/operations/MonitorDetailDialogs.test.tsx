@@ -64,7 +64,7 @@ describe('PriceStockProblemDialog', () => {
       reasonCodes: ['CHANNEL_OFFER_INVALID']
     })
     await mount(<PriceStockProblemDialog connectionId="c1" displayName="Trendyol" invalidOffers={50} onClose={() => undefined} />)
-    expect(document.body.querySelector('.rr-m-head h2')?.textContent).toBe('Gönderilemeyen Teklifler · Trendyol (50)')
+    expect(document.body.querySelector('.rr-m-head h2')?.textContent).toBe('Gönderilemeyen Teklifler: Trendyol (50)')
     expect(hubPoll.mock.calls[0][0]).toContain('/price-stock-monitor/c1/invalid-offers?page=1&pageSize=50')
     const row = document.body.querySelector('.md-tbl tbody tr')!
     expect(row.textContent).toContain('Fiyat girilmemiş ya da liste fiyatı satış fiyatından düşük')
@@ -154,7 +154,7 @@ describe('ApiHealthAttemptsDialog', () => {
       classes: ['marketplace', 'ours', 'rateLimited', 'workflowOther']
     })
     await mount(<ApiHealthAttemptsDialog connectionId="c9" displayName="Pazarama" kind="rateLimit" onClose={() => undefined} />)
-    expect(document.body.querySelector('.rr-m-head h2')?.textContent).toBe('Hız Sınırı · Pazarama (son 24 saat)')
+    expect(document.body.querySelector('.rr-m-head h2')?.textContent).toBe('Hız Sınırı: Pazarama (son 24 saat)')
     expect(hubPoll.mock.calls[0][0]).toContain('class=rateLimited')
     expect(Array.from(document.body.querySelectorAll('.md-totals dd')).map(item => item.textContent)).toEqual(['40', '3', '1', '2'])
     expect(document.body.textContent).toContain('Oran = (pazaryeri tarafı + bizim taraf + kota sınırı) ÷ toplam deneme')

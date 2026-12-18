@@ -68,7 +68,7 @@ describe('İşlem Takibi › Sorunlar', () => {
     const rows = Array.from(document.body.querySelectorAll<HTMLTableRowElement>('.md-tbl tbody tr'))
     expect(rows.map(row => row.cells[1].textContent)).toEqual(['Tamamlanamayan İş', 'İnceleme Bekleyen İş', 'Bulunamayan İlan', 'Gönderilemeyen Teklif', 'Okuma Hatası'])
     expect(rows[0].cells[0].textContent).toBe('Hepsiburada Mağaza')
-    expect(rows[0].cells[2].textContent).toMatch(/4 kez · 01\.12\.2026 tarihinden beri · (\d+ gündür açık · )?PRICE_INVENTORY_REJECTED/)
+    expect(rows[0].cells[2].textContent).toMatch(/4 kez, 01\.12\.2026 tarihinden beri, (\d+ gündür açık, )?PRICE_INVENTORY_REJECTED/)
     const buttons = (row: HTMLTableRowElement) => Array.from(row.querySelectorAll('.md-act button, .md-act a')).map(item => item.textContent || item.getAttribute('aria-label'))
     expect(buttons(rows[0])).toEqual(['Görüldü Olarak İşaretle', 'İşi Aç'])
     expect(buttons(rows[1])).toEqual(['Görüldü Olarak İşaretle', 'Çözüldü İşaretle', 'İşi Aç'])
@@ -103,7 +103,7 @@ describe('İşlem Takibi › Sorunlar', () => {
   it('opens a connection\'s window on its own numbers and reads only that connection', async () => {
     hubPoll.mockResolvedValue(page([problem({})]))
     await mount(<ProblemsDialog connectionId="hb" displayName="Hepsiburada Mağaza" onClose={() => undefined} />, 'OWNER')
-    expect(document.body.querySelector('.rr-m-head h2')?.textContent).toBe('Sorunlar · Hepsiburada Mağaza')
+    expect(document.body.querySelector('.rr-m-head h2')?.textContent).toBe('Sorunlar: Hepsiburada Mağaza')
     expect(hubPoll.mock.calls.map(call => String(call[0])).filter(path => path.startsWith('/operational-issues?'))).toEqual([expect.stringContaining('connectionId=hb')])
     expect(Array.from(document.body.querySelectorAll('.md-tabs button')).map(tab => tab.textContent)).toEqual(['Açık3', 'Görülenler1', 'Geçmiş'])
     // No marketplace column in a connection's window.
@@ -159,9 +159,9 @@ describe('one problem count', () => {
   })
 
   it('names what a problem is about and since when', () => {
-    expect(problemSubject({ kind: 'LISTING_MISSING', subject: 'v', productTitle: 'Tepsi', variantLabel: 'Mavi', sku: 'TP-1' })).toBe('Tepsi · Mavi · TP-1')
+    expect(problemSubject({ kind: 'LISTING_MISSING', subject: 'v', productTitle: 'Tepsi', variantLabel: 'Mavi', sku: 'TP-1' })).toBe('Tepsi, Mavi, TP-1')
     expect(problemSubject({ kind: 'SYNC_FAILING', subject: 'RETURNS', productTitle: null, variantLabel: null, sku: null })).toBe('İade Çekimi')
-    expect(problemSpan({ kind: 'SYNC_FAILING', occurrenceCount: 3, firstSeenAt: '2026-11-30T09:00:00Z', reopenedAt: '2026-12-02T09:00:00Z' })).toBe('art arda 3 kez · 02.12.2026 tarihinden beri')
+    expect(problemSpan({ kind: 'SYNC_FAILING', occurrenceCount: 3, firstSeenAt: '2026-11-30T09:00:00Z', reopenedAt: '2026-12-02T09:00:00Z' })).toBe('art arda 3 kez, 02.12.2026 tarihinden beri')
     expect(problemSpan({ kind: 'LISTING_MISSING', occurrenceCount: 1, firstSeenAt: '2026-12-01T09:00:00Z', reopenedAt: null })).toBe('01.12.2026 tarihinden beri')
     // The invoice check's unreadable orders: one counted record per store, with a Turkish name (no raw code).
     expect(problemSubject({ kind: 'INVOICE_READ_FAILING', subject: 'ORDER_INVOICE_RECONCILIATION', productTitle: null, variantLabel: null, sku: null })).toBe('Sipariş Fatura Kontrolü')
@@ -177,9 +177,9 @@ describe('one problem count', () => {
     expect(problemSpan({ kind: 'READ_STALLED', occurrenceCount: 4, firstSeenAt: '2026-12-06T09:00:00Z', reopenedAt: null })).toBe('06.12.2026 tarihinden beri')
     // QA-005/QA-006: an open problem waiting three days or more says how long; a fresh or a closed one does not.
     const now = Date.parse('2026-12-07T10:00:00Z')
-    expect(problemSpan({ kind: 'JOB_PARTIAL', occurrenceCount: 6, firstSeenAt: '2026-12-01T13:32:00Z', reopenedAt: null, status: 'Open' }, now)).toBe('6 kez · 01.12.2026 tarihinden beri · 5 gündür açık')
-    expect(problemSpan({ kind: 'OTHER', occurrenceCount: 1, firstSeenAt: '2026-11-14T00:48:00Z', reopenedAt: null, status: 'Open' }, now)).toBe('14.11.2026 tarihinden beri · 23 gündür açık')
-    expect(problemSpan({ kind: 'JOB_FAILED', occurrenceCount: 1, firstSeenAt: '2026-12-05T10:00:00Z', reopenedAt: null, status: 'Open' }, now)).toBe('1 kez · 05.12.2026 tarihinden beri')
-    expect(problemSpan({ kind: 'JOB_FAILED', occurrenceCount: 1, firstSeenAt: '2026-11-05T10:00:00Z', reopenedAt: null, status: 'Resolved' }, now)).toBe('1 kez · 05.11.2026 tarihinden beri')
+    expect(problemSpan({ kind: 'JOB_PARTIAL', occurrenceCount: 6, firstSeenAt: '2026-12-01T13:32:00Z', reopenedAt: null, status: 'Open' }, now)).toBe('6 kez, 01.12.2026 tarihinden beri, 5 gündür açık')
+    expect(problemSpan({ kind: 'OTHER', occurrenceCount: 1, firstSeenAt: '2026-11-14T00:48:00Z', reopenedAt: null, status: 'Open' }, now)).toBe('14.11.2026 tarihinden beri, 23 gündür açık')
+    expect(problemSpan({ kind: 'JOB_FAILED', occurrenceCount: 1, firstSeenAt: '2026-12-05T10:00:00Z', reopenedAt: null, status: 'Open' }, now)).toBe('1 kez, 05.12.2026 tarihinden beri')
+    expect(problemSpan({ kind: 'JOB_FAILED', occurrenceCount: 1, firstSeenAt: '2026-11-05T10:00:00Z', reopenedAt: null, status: 'Resolved' }, now)).toBe('1 kez, 05.11.2026 tarihinden beri')
   })
 })

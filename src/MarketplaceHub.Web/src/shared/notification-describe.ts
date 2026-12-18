@@ -236,7 +236,7 @@ export function describeNotification(notification: AppNotification): Notificatio
     facts.push({ label: 'Etkilenen Kayıt', value: `${records} ${kindLabel}${counts.length ? ` · ${counts.map(([result, count]) => `${count} ${words[result]}`).join(', ')}` : ''}` })
   }
   if (notification.statusChange) facts.push({ label: 'Durum', value: notification.statusChange.from ? `${notification.statusChange.from} → ${notification.statusChange.to}` : notification.statusChange.to })
-  if (presentation.subject && presentation.items.length <= 1) facts.push({ label: notificationSubjectLabels[presentation.subject.kind], value: presentation.subject.label, href: presentation.subject.href })
+  // The subject (a product, an order…) is the card's own row with the page's button under it: Ayrıntı does not repeat it.
   if (notification.stockReturns?.length) facts.push(stockReturnsFact(notification.stockReturns))
   const queued = /kuyruğa alındı|sıraya alındı|kuyrukta|aktarım (?:başladı|sürüyor|sırada)|gönderiliyor/u.test(text)
   const outcome = notification.outcome ?? cancellationOutcome(notification)

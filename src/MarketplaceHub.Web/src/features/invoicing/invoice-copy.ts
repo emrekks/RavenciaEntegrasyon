@@ -57,7 +57,7 @@ export function invoiceDeliveryRetryText(retry: InvoiceDeliveryRetry | null | un
 export function invoiceDeliveryRetryDetail(retry: InvoiceDeliveryRetry | null | undefined) {
   if (!retry) return null
   const attempts = `${Math.min(retry.attempts, retry.maxAttempts)}/${retry.maxAttempts} otomatik deneme`
-  return retry.lastErrorCode ? `${attempts} · Son hata: ${invoiceFailureReason(retry.lastErrorCode)}` : attempts
+  return retry.lastErrorCode ? `${attempts}, son hata: ${invoiceFailureReason(retry.lastErrorCode)}` : attempts
 }
 
 /** The invoice detail's actions (InvoiceDetailView.AllowedActions). Delivery goes to the order's own marketplace. */
@@ -138,7 +138,7 @@ export function saleReturnTitle(scope: SaleReturnScope) {
 export function returnedLineText(line: { quantity: number; returnedQuantity?: number }) {
   const returned = line.returnedQuantity ?? 0
   if (returned <= 0) return null
-  return returned >= line.quantity ? 'Tümü iade edildi · Faturaya girmez' : `${returned} adet iade edildi · Faturaya ${line.quantity - returned} adet girer`
+  return returned >= line.quantity ? 'Tümü iade edildi, faturaya girmez' : `${returned} adet iade edildi, faturaya ${line.quantity - returned} adet girer`
 }
 
 /**

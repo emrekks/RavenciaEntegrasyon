@@ -16,5 +16,5 @@ export function invoicePreviewSummary(previews: readonly PreviewSummaryItem[]) {
     `${eligible.length} sipariş faturalanacak`,
     ...(amounts.length ? [`Fatura Toplamı ${amounts.join(' + ')}`] : []),
     ...(refused ? [`${refused} sipariş faturalanamaz`] : [])
-  ].join(' · ')
+  ].join(', ')
 }

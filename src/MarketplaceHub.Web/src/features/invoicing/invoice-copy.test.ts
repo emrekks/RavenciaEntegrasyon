@@ -149,7 +149,7 @@ describe('invoice copy', () => {
     const notCreated = /Oluşturulamadı|Kesilmedi|Kesilmez/
     const created = /^Kesildi|Faturası Mevcut|Faturalı|Faturadan Sonra|İletilemedi/
     for (const [reason, [label, line]] of Object.entries(pairs)) {
-      const says = `${label} · ${line}`
+      const says = `${label}, ${line}`
       expect(notCreated.test(says) && created.test(label) || notCreated.test(label) && created.test(line), `${reason}: ${says}`).toBe(false)
     }
     // The row shows exactly the table's status for a refused/review label in each problem state (display only).

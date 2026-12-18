@@ -46,7 +46,7 @@ describe('JobSentDetail', () => {
     expect(text).toContain('Gönderilecek kalem yoktu; istek yapılmadı')
     expect(text).toContain('Uygulandı')
     expect(text).toContain('Barkod bulunamadı')
-    expect(text).toContain('2 kayıt · 1 sorunlu')
+    expect(text).toContain('2 kayıt, 1 sorunlu')
   })
 
   it('says the request id and the answers were not recorded instead of guessing', () => {

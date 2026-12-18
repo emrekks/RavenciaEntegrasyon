@@ -234,9 +234,9 @@ const stockPlatformColumns: Column<ReportStockPlatform>[] = [
 
 function stockItemColumns(deadDays: number, costHidden: boolean): Column<ReportStockItem>[] {
   return [
-    { key: 'title', header: 'Ürün', value: row => row.title, csv: row => [row.title, row.modelCode, row.options].filter(Boolean).join(' · '), render: row => <span className="reports-product">
+    { key: 'title', header: 'Ürün', value: row => row.title, csv: row => [row.title, row.modelCode, row.options].filter(Boolean).join(', '), render: row => <span className="reports-product">
       {row.imageUrl ? <img {...thumbnailImage(row.imageUrl, 40)} alt="" width={40} height={60} loading="lazy" decoding="async" className="reports-product-image" /> : <i className="reports-product-image" aria-hidden="true">{row.title.slice(0, 1)}</i>}
-      <span className="reports-stock-item"><strong>{row.title}</strong>{(row.options || row.modelCode) && <small>{[row.modelCode, row.options].filter(Boolean).join(' · ')}</small>}</span>
+      <span className="reports-stock-item"><strong>{row.title}</strong>{(row.options || row.modelCode) && <small>{[row.modelCode, row.options].filter(Boolean).join(', ')}</small>}</span>
     </span> },
     { key: 'category', header: 'Kategori', value: row => row.category },
     { key: 'units', header: 'Adet', numeric: true, value: row => row.units, render: row => formatNumber(row.units) },
