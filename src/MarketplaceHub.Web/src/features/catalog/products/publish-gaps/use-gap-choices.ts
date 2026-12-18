@@ -31,7 +31,7 @@ export function useGapChoices(gaps: PublishGaps, readiness: Pick<BulkReadiness, 
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   // What the last save did, for the foot.
   const [outcome, setOutcome] = useState('')
-  const waiting = useMemo(() => waitingChoices(gaps, choices), [choices, gaps])
+  const waiting = useMemo(() => waitingChoices(gaps, choices, changing), [changing, choices, gaps])
 
   const choose = useCallback((gap: CategoryGap | ValueGap, choice: GapChoice | null) => {
     const keys = gapKeys(gap)

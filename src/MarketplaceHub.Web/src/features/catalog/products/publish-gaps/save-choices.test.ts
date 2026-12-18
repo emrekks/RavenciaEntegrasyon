@@ -75,6 +75,11 @@ describe('saveChoices', () => {
     expect(waitingChoices(gaps, change).map(item => [item.gap.key, item.gap.kind === 'category' && item.gap.current?.externalId])).toEqual([['category:ty:bluz', '10']])
   })
 
+  it('leaves out the values of a category being changed, and keeps them for when the change is dropped', () => {
+    expect(waitingChoices(gaps, choices, new Set(['category:ty:bluz'])).map(item => item.gap.key)).toEqual(['category:hb:bluz', 'category:hb:gomlek'])
+    expect(waitingChoices(gaps, choices, new Set(['category:hb:bluz'])).map(item => item.gap.key)).toEqual(['category:hb:bluz', 'category:hb:gomlek', 'value:ty:10:beden:xl'])
+  })
+
   it('drops a choice whose gap is gone', () => {
     const left = collectPublishGaps(readinessOf({ hb: [entry('a1', 'A', unmapped)] }), stores)
     expect(waitingChoices(left, choices).map(item => item.gap.key)).toEqual(['category:hb:bluz'])

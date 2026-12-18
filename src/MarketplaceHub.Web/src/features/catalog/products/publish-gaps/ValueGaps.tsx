@@ -11,12 +11,14 @@ import { valueGroupKey } from './collect-gaps'
 import { GapNote, GapSection, type GapStore } from './GapParts'
 import { categoriesText, count } from './gap-texts'
 import type { FieldMappingGap, PublishGaps, ValueGap } from './gap-types'
-import { keptFor, type GapChoice } from './save-choices'
+import { keptFor, waitsForCategory, type GapChoice } from './save-choices'
 import type { GapWork } from './use-gap-choices'
 
 type ValueChoices = { snapshotId: string; options: PickerOption[] }
 type ValueListAnswer = ApiAnswer<'getReferenceDataCategoriesByCategoryIdAttributesByAttributeIdValues'>
 const toList = (answer: ValueListAnswer): ValueChoices => ({ snapshotId: answer.snapshotId, options: pickerOptions(answer.items.filter(item => item.isActive)) })
+
+const heldNote = { text: 'Önce yeni kategoriyi kaydedin; değerler yeni kategoriye göre listelenecek.', tone: 'info' as const }
 
 // "Değer Eşlemeleri": the panel values of the selected products a store's category has no value for, field by field, then the
 // fields nothing is mapped to, then the categories whose fields are still on their way.
@@ -78,6 +80,8 @@ function ValueGroup({ values, store, work, canSave, busy }: { values: ValueGap[]
   const choices = useMemo(() => list.data && offered ? { ...list.data, options: list.data.options.filter(option => offered.has(option.value)) } : list.data, [list.data, offered])
   const open = useCallback(() => { setOpened(true); if (isError) void refetch() }, [isError, refetch])
   const unchosen = values.filter(gap => !keptFor(work.choices, gap) && keptFor(work.saved, gap) !== true)
+  // The store's category of these values is being changed: they wait for the new one (its own values are listed once it is saved).
+  const held = values.some(gap => waitsForCategory(gap, work.changing))
   async function matchSameNames() {
     setMatching(true); setMatched(null); setOpened(true)
     try {
@@ -97,11 +101,11 @@ function ValueGroup({ values, store, work, canSave, busy }: { values: ValueGap[]
     } finally { setMatching(false) }
   }
   const quick = canSave && <button type="button" className="pg-button pg-quick" title={`Aynı adlı panel ve ${store?.name} değerlerini seçer; kaydetmeden önce satırlarda görürsünüz.`}
-    disabled={busy || matching || !unchosen.length} onClick={() => void matchSameNames()}><UiIcon name="equal" size={14} />{matching ? 'Eşleştiriliyor…' : 'Birebir Eşle'}</button>
+    disabled={busy || held || matching || !unchosen.length} onClick={() => void matchSameNames()}><UiIcon name="equal" size={14} />{matching ? 'Eşleştiriliyor…' : 'Birebir Eşle'}</button>
   return <div className="pg-group" role="group" aria-label={`${store?.name} ${categoryNames.join(', ')} ${name}`}>
     {values.map((gap, index) => <ValueRow key={gap.key} gap={gap} first={index === 0} store={store} list={choices} listState={isError && !list.isFetching ? 'missing' : 'loading'}
-      choice={keptFor(work.choices, gap)} saved={keptFor(work.saved, gap) === true} refusal={keptFor(work.refusals, gap)} canSave={canSave} busy={busy} onOpen={open} onChoose={work.choose}
-      quick={index === 0 ? quick : undefined} note={index === 0 && matched ? matched : undefined} />)}
+      choice={keptFor(work.choices, gap)} saved={keptFor(work.saved, gap) === true} refusal={keptFor(work.refusals, gap)} canSave={canSave} busy={busy || held} onOpen={open} onChoose={work.choose}
+      quick={index === 0 ? quick : undefined} note={index > 0 ? undefined : held ? heldNote : matched ?? undefined} />)}
   </div>
 }
 

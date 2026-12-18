@@ -186,6 +186,25 @@ describe('Eksikleri Gider', () => {
     expect(rows[0].querySelector('.pg-current-name strong')!.textContent).toBe('Gömlek')
   })
 
+  it('holds the values of a category being changed: no picker, no Birebir Eşle, their choices out of the count until X', async () => {
+    await open()
+    const xl = 'XL için Trendyol Beden değeri'
+    await pick(xl, 'XL')
+    expect(foot().textContent).toContain('1 seçim kaydedilmedi')
+    const bluz = [...panel().querySelectorAll('.pg-cat .pg-row')].find(row => row.textContent!.includes('Kadın Bluz'))!
+    act(() => buttonIn(bluz, 'Değiştir').click())
+    await settle()
+    expect(picker(xl)!.disabled).toBe(true)
+    expect(buttonIn(panel(), 'Birebir Eşle').disabled).toBe(true)
+    expect(panel().querySelector('.pg-value .pg-note[role="status"]')!.textContent).toBe('Önce yeni kategoriyi kaydedin; değerler yeni kategoriye göre listelenecek.')
+    expect(foot().textContent).not.toContain('kaydedilmedi')
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="Bluz için Trendyol kategorisini değiştirmekten vazgeç"]')!.click())
+    expect(picker(xl)!.disabled).toBe(false)
+    expect(picker(xl)!.textContent).toBe('XL')
+    expect(panel().querySelector('.pg-value .pg-note')).toBeNull()
+    expect(foot().textContent).toContain('1 seçim kaydedilmedi')
+  })
+
   it('"Birebir Eşle" picks the same-named store values in their rows and saves nothing until Kaydet', async () => {
     await open()
     api.calls = []

@@ -5,6 +5,7 @@ import { isStaleMappingError, mappingSaveErrorMessage, refreshMappingConflicts }
 import { saveAttributeValueMapping, saveCategoryMapping } from '../../mapping-saves'
 import type { BulkConnectionReadiness } from '../bulk-publish-readiness'
 import type { RecheckTarget } from '../bulk-publish-recheck'
+import { categoryGapKey } from './collect-gaps'
 import type { CategoryGap, PublishGaps, ValueGap } from './gap-types'
 
 // The store's category or value picked for a gap, not saved yet; `snapshotId` is the list it was picked from.
@@ -32,12 +33,17 @@ export function keptFor<T>(kept: ReadonlyMap<string, T>, gap: CategoryGap | Valu
   return undefined
 }
 
+// A value row of a store's category whose mapping is being changed (`changing`: the category rows' keys): its values belong to the old
+// category, so it waits until the new one is saved; its choices are kept, but neither count nor are saved meanwhile.
+export const waitsForCategory = (gap: ValueGap, changing: ReadonlySet<string>) => changing.size > 0 && gap.categoryIds.some(id => changing.has(categoryGapKey(gap.connectionId, id)))
+
 // The choices still waiting, categories first. A choice whose gap is gone (mapped elsewhere meanwhile) counts no more, nor does a
-// change to the category the store already has.
-export function waitingChoices(gaps: PublishGaps, choices: ReadonlyMap<string, GapChoice>): ChoiceItem[] {
+// change to the category the store already has, nor a value of a category being changed.
+export function waitingChoices(gaps: PublishGaps, choices: ReadonlyMap<string, GapChoice>, changing: ReadonlySet<string> = new Set()): ChoiceItem[] {
   return [...categoryDecisionsOf(gaps), ...gaps.values].flatMap(gap => {
     const choice = keptFor(choices, gap)
-    return choice && !(gap.kind === 'category' && gap.current?.externalId === choice.externalId) ? [{ gap, choice }] : []
+    if (!choice || (gap.kind === 'value' && waitsForCategory(gap, changing))) return []
+    return gap.kind === 'category' && gap.current?.externalId === choice.externalId ? [] : [{ gap, choice }]
   })
 }
 
