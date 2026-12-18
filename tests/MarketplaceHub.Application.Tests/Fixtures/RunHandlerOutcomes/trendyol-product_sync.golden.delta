@@ -1,0 +1,83 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_reconciliation.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "PRODUCT_SYNC",
+=12  Runs[quiet].Calls[0]
+~        "products.ListCatalog key=product-sync:0 {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":null,\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":false,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}",
++        "references.Read key=reference-sync:CATEGORIES:: {\"ResourceType\":\"CATEGORIES\",\"ParentExternalId\":null} {\"Cursor\":null,\"Limit\":1000}"
+=4  Runs[failing].JobType
+~      "JobType": "PRODUCT_SYNC",
+=12  Runs[failing].Calls[0]
+~        "products.ListCatalog key=product-sync:0 {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":null,\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":false,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}"
+=19  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "PRODUCT_SYNC",
+=13  Tables[IntegrationJob].Rows[0].ProgressLabel
+~          "ProgressLabel": "Yeni ve değişen ürünler taranıyor · Arşiv ürünleri hariç · Taslak ürünleri hariç · Onay bekleyen ürünler hariç · 1. sayfa okunuyor · Alınan 0 · İşlenen 0 · Atlanan 0 · Hatalı 0",
+=5  Tables[IntegrationJob].Rows[0].ResourceType
+~          "ResourceType": "products",
+=20  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "PRODUCT_SYNC",
+=13  Tables[IntegrationJob].Rows[1].ProgressLabel
+~          "ProgressLabel": "Alınan 0 · İşlenen 0 · Atlanan 0 · Hatalı 0",
+~          "ProgressPercent": 100,
+=3  Tables[IntegrationJob].Rows[1].ProgressTotal
+~          "ProgressTotal": 0,
+~          "ResourceType": "products",
+=18  Tables[JobReadSummary].Rows[0].Kind
+~          "Kind": "PRODUCT",
+=7  Tables[JobReadSummary].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:05:19"
+=6  Tables[JobReadSummary].Rows[1].Kind
+~          "Kind": "PRODUCT",
+=7  Tables[JobReadSummary].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:13"
+=27  Tables[ProductImportSession].Table
++      "Table": "ProductImportSession",
++      "Rows": [
++        {
++          "CompletedAt": "T+00:00:10",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:02",
++          "Id": "id3",
++          "JobId": "job-quiet",
++          "NextCursor": null,
++          "PageNumber": 1,
++          "Phase": "COMPLETED",
++          "ReceivedProducts": 0,
++          "TenantId": "tenant",
++          "TotalProducts": 0,
++          "UpdatedAt": "T+00:00:11",
++          "Version": 1
++        },
++        {
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:05:15",
++          "Id": "id4",
++          "JobId": "job-failing",
++          "NextCursor": null,
++          "PageNumber": 0,
++          "Phase": "SCANNING",
++          "ReceivedProducts": 0,
++          "TenantId": "tenant",
++          "TotalProducts": null,
++          "UpdatedAt": "T+00:05:15",
++          "Version": 1
++        }
++      ]
++    },
++    {
+=7  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id5",
+~          "LastAttemptAt": "T+00:05:14",
+=1  Tables[SyncCursor].Rows[0].LastCursorAdvancedAt
+~          "LastCursorAdvancedAt": "T+00:00:00",
+=2  Tables[SyncCursor].Rows[0].LastErrorAt
+~          "LastErrorAt": "T+00:05:18",
+~          "LastFailedCount": 1,
+=8  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:00:12",
+=2  Tables[SyncCursor].Rows[0].ResourceType
+~          "ResourceType": "PRODUCTS",
+=1  Tables[SyncCursor].Rows[0].Version
+~          "Version": 7
+=12

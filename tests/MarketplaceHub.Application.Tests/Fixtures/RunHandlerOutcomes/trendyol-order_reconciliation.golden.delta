@@ -1,0 +1,66 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_reconciliation.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "ORDER_RECONCILIATION",
+=12  Runs[quiet].Calls[0]
+~        "orders.Poll key=order-reconcile:TR:0:0 {\"ModifiedAfter\":\"2029-12-31T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"TR\"} {\"Cursor\":null,\"Limit\":200}"
+=4  Runs[failing].JobType
+~      "JobType": "ORDER_RECONCILIATION",
+=12  Runs[failing].Calls[0]
+~        "orders.Poll key=order-reconcile:TR:0:0 {\"ModifiedAfter\":\"2029-12-31T09:05:07+00:00\",\"ModifiedBefore\":\"2030-01-01T09:05:07+00:00\",\"StoreFrontCode\":\"TR\"} {\"Cursor\":null,\"Limit\":200}"
+=19  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "ORDER_RECONCILIATION",
+=19  Tables[IntegrationJob].Rows[0].ResourceType
+~          "ResourceType": "orders",
+=20  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "ORDER_RECONCILIATION",
+=13  Tables[IntegrationJob].Rows[1].ProgressLabel
+~          "ProgressLabel": null,
+=5  Tables[IntegrationJob].Rows[1].ResourceType
+~          "ResourceType": "orders",
+=18  Tables[JobReadSummary].Rows[0].Kind
+~          "Kind": "ORDER",
+=14  Tables[JobReadSummary].Rows[1].Kind
+~          "Kind": "ORDER",
+=39  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=3  Tables[SyncCursor].Rows[0].LastAttemptAt
++          "LastAttemptAt": null,
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": "T+00:00:00",
++          "LastDurationMs": null,
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 0,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": null,
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": "{\"AnchorEnd\":\"2030-01-01T09:05:07+00:00\",\"WindowIndex\":0,\"StoreFrontIndex\":0,\"NextCursor\":null,\"StoreFronts\":[\"TR\"]}",
++          "ResourceType": "ORDER_RECONCILE_1D",
++          "TenantId": "tenant",
++          "Version": 3
++        },
+@ 189-216 "id3"→"id4"  Tables[SyncCursor].Rows[1]
+=8
+~          "LastCursorAdvancedAt": null,
+=14
+~          "OpaqueCursor": null,
+~          "ResourceType": "TRENDYOL_STOREFRONTS",
+=1
+~          "Version": 1
+=1
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 1,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id5",
+=18  Tables[SyncCursor].Rows[2].ResourceType
+~          "ResourceType": "ORDER_RECONCILIATION",
+=14

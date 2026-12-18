@@ -12,10 +12,19 @@ denetlenir; ama bir adım uygulandığında farklı davranırsa belge düzeltili
 
 ## Neyin kaybolduğunu bil
 
-- **Veri:** Drive'daki en yeni kopyanın zamanına kadar (eski sunucunun diski okunabiliyorsa onun yerel seti daha yenidir, adım 0). Drive kopyası günde iki kez (09:30 ve 21:30
-  UTC) gönderilir, yani en kötü durumda yaklaşık 12 saatlik yazma kaybı (yerel WAL arşivi yalnız diski sağlam bir sunucuda dakikalara indirir. Sunucu dışında bugün şu WAL vardır: `ravencia-wal-ship` her gün 08:45 ve 20:45 UTC'de en yeni taban yedeği ve sonrasındaki WAL'ı age ile şifreleyip `extra/wal/wal-archive.tar.age` yapar, Drive kopyası (09:30/21:30) onu sete ekler. Bu paket yedekten (08:59/20:59) ~15 dk ÖNCE kesildiği için setin kendisinden daha yeni veri taşımaz: sunucu dışı kurtarma noktası yine son Drive setidir ve en kötü kayıp yaklaşık 12-13 saattir (yeni kopya Drive'a yazılmadan hemen önce kayıp). Adım 8 yalnız `database.dump` ile geri yükler; Drive'daki WAL paketiyle zamana geri dönüş sunucu kaybı için tatbik EDİLMEDİ. 15 dakikalık sürekli akış (`ravencia-wal-delta.timer` + worker'ın Drive kopyalayıcısı) yazıldı ama KAPALIDIR (`MARKETPLACEHUB_WAL_DELTA_DRIVE` varsayılan `false`, sunucu bayrağı `deploy/secrets/wal_delta.enabled` konmamış); açılırsa Drive'da son setten sonraki WAL artıkları 15 dakikada bir durur ve sunucu dışı kayıp saatlerden dakikalara iner. 10-11 Aralık 2026'da `ravencia-wal-ship` `RestrictSUIDSGID=yes` yüzünden düştüğünden o günlerde paket üretilmedi; ayar 12 Aralık 2026'da tüm birimlerden çıkarıldı (commit 19ca90f2c), düzeltmeden sonra 12 Aralık 2026 08:45 ve 20:45 UTC koşuları başarılı (20:45'te 9 sn) ve 09:31 UTC Drive seti WAL paketini taşıdı (canlıda salt okunur doğrulandı); yeniden doğrulamak için: `journalctl -u ravencia-wal-ship -n 20 --no-pager`; RUNBOOK-GERI-ALMA bölüm 9a).
-  Pazaryeri siparişleri sonraki senkronda yeniden çekilir; yedekten sonra kesilen faturalar ve pazaryerine gönderilen
-  durumlar **elle** karşılaştırılır (RUNBOOK-GERI-ALMA bölüm 3, adım 7).
+- **Veri:** Drive'daki en yeni kopyanın zamanına kadar kayıp olur (eski sunucunun diski okunabiliyorsa onun yerel seti daha yenidir, adım 0). Sırayla:
+  1. Drive kopyası günde iki kez (09:30 ve 21:30 UTC) gönderilir; en kötü durumda yaklaşık 12 saatlik yazma kaybı olur.
+  2. Yerel WAL arşivi yalnız diski sağlam bir sunucuda kaybı dakikalara indirir.
+  3. Sunucu dışındaki tek WAL, `ravencia-wal-ship` paketidir: her gün 08:45 ve 20:45 UTC'de en yeni taban yedeği ve sonrasındaki WAL'ı age ile şifreleyip `extra/wal/wal-archive.tar.age` yapar; Drive kopyası (09:30/21:30) onu sete ekler.
+  4. Bu paket yedekten (08:59/20:59) ~15 dk ÖNCE kesildiği için setin kendisinden daha yeni veri taşımaz: sunucu dışı kurtarma noktası yine son Drive setidir ve en kötü kayıp yaklaşık 12-13 saattir (yeni kopya Drive'a yazılmadan hemen önce kayıp).
+  5. Adım 8 yalnız `database.dump` ile geri yükler; Drive'daki WAL paketiyle zamana geri dönüş sunucu kaybı için tatbik EDİLMEDİ.
+  6. 15 dakikalık sürekli akış (`ravencia-wal-delta.timer` + worker'ın Drive kopyalayıcısı) yazıldı ama KAPALIDIR: `MARKETPLACEHUB_WAL_DELTA_DRIVE` varsayılan `false`, sunucu bayrağı `deploy/secrets/wal_delta.enabled` konmamış.
+  7. Açılırsa Drive'da son setten sonraki WAL artıkları 15 dakikada bir durur ve sunucu dışı kayıp saatlerden dakikalara iner.
+  8. 10-11 Aralık 2026'da `ravencia-wal-ship` `RestrictSUIDSGID=yes` yüzünden düştüğünden o günlerde paket üretilmedi; ayar 12 Aralık 2026'da tüm birimlerden çıkarıldı (commit 19ca90f2c).
+  9. Düzeltmeden sonra 12 Aralık 2026 08:45 ve 20:45 UTC koşuları başarılı (20:45'te 9 sn) ve 09:31 UTC Drive seti WAL paketini taşıdı (canlıda salt okunur doğrulandı).
+  10. Yeniden doğrulamak için: `journalctl -u ravencia-wal-ship -n 20 --no-pager` (RUNBOOK-GERI-ALMA bölüm 9a).
+  11. Pazaryeri siparişleri sonraki senkronda yeniden çekilir.
+  12. Yedekten sonra kesilen faturalar ve pazaryerine gönderilen durumlar **elle** karşılaştırılır (RUNBOOK-GERI-ALMA bölüm 3, adım 7).
 - **15 dakikalık WAL artıkları: artıklarla geri dönüş DENENMEDİ.** age özel anahtarıyla tatbikat yapılana kadar bu runbook'un
   kurtarma noktası yukarıdaki Drive setidir ve adım 8 aynen uygulanır. Bilgi olarak: sunucu bayrağı `wal_delta.enabled` ve worker
   ayarı `MARKETPLACEHUB_WAL_DELTA_DRIVE` birlikte açıksa Drive yedek klasörünün `wal-delta` alt klasöründe son setten sonraki WAL

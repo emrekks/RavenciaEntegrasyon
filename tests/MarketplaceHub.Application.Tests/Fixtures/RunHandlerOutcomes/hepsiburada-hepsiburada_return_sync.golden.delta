@@ -1,0 +1,56 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_reconciliation.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "HEPSIBURADA_RETURN_SYNC",
+=12  Runs[quiet].Calls[0]
+~        "returns.Poll key=hepsiburada-return-sync:NewRequest:0 {\"ModifiedAfter\":null,\"ModifiedBefore\":null,\"StoreFrontCode\":null,\"Status\":\"NewRequest\",\"StatusModifiedAfter\":\"2029-12-02T09:00:02+00:00\",\"StatusModifiedBefore\":\"2030-01-01T09:00:02+00:00\"} {\"Cursor\":\"0\",\"Limit\":100}",
++        "returns.Poll key=hepsiburada-return-sync:AwaitingAction:0 {\"ModifiedAfter\":null,\"ModifiedBefore\":null,\"StoreFrontCode\":null,\"Status\":\"AwaitingAction\",\"StatusModifiedAfter\":\"2029-12-02T09:00:02+00:00\",\"StatusModifiedBefore\":\"2030-01-01T09:00:02+00:00\"} {\"Cursor\":\"0\",\"Limit\":100}",
++        "returns.Poll key=hepsiburada-return-sync:InDispute:0 {\"ModifiedAfter\":null,\"ModifiedBefore\":null,\"StoreFrontCode\":null,\"Status\":\"InDispute\",\"StatusModifiedAfter\":\"2029-12-02T09:00:02+00:00\",\"StatusModifiedBefore\":\"2030-01-01T09:00:02+00:00\"} {\"Cursor\":\"0\",\"Limit\":100}",
++        "returns.Poll key=hepsiburada-return-sync:Accepted:0 {\"ModifiedAfter\":null,\"ModifiedBefore\":null,\"StoreFrontCode\":null,\"Status\":\"Accepted\",\"StatusModifiedAfter\":\"2029-12-02T09:00:02+00:00\",\"StatusModifiedBefore\":\"2030-01-01T09:00:02+00:00\"} {\"Cursor\":\"0\",\"Limit\":100}",
++        "returns.Poll key=hepsiburada-return-sync:Rejected:0 {\"ModifiedAfter\":null,\"ModifiedBefore\":null,\"StoreFrontCode\":null,\"Status\":\"Rejected\",\"StatusModifiedAfter\":\"2029-12-02T09:00:02+00:00\",\"StatusModifiedBefore\":\"2030-01-01T09:00:02+00:00\"} {\"Cursor\":\"0\",\"Limit\":100}",
++        "returns.Poll key=hepsiburada-return-sync:Refunded:0 {\"ModifiedAfter\":null,\"ModifiedBefore\":null,\"StoreFrontCode\":null,\"Status\":\"Refunded\",\"StatusModifiedAfter\":\"2029-12-02T09:00:02+00:00\",\"StatusModifiedBefore\":\"2030-01-01T09:00:02+00:00\"} {\"Cursor\":\"0\",\"Limit\":100}",
++        "returns.Poll key=hepsiburada-return-sync:Cancelled:0 {\"ModifiedAfter\":null,\"ModifiedBefore\":null,\"StoreFrontCode\":null,\"Status\":\"Cancelled\",\"StatusModifiedAfter\":\"2029-12-02T09:00:02+00:00\",\"StatusModifiedBefore\":\"2030-01-01T09:00:02+00:00\"} {\"Cursor\":\"0\",\"Limit\":100}",
++        "returns.Poll key=hepsiburada-return-sync:AwaitingPreApproval:0 {\"ModifiedAfter\":null,\"ModifiedBefore\":null,\"StoreFrontCode\":null,\"Status\":\"AwaitingPreApproval\",\"StatusModifiedAfter\":\"2029-12-02T09:00:02+00:00\",\"StatusModifiedBefore\":\"2030-01-01T09:00:02+00:00\"} {\"Cursor\":\"0\",\"Limit\":100}"
+=4  Runs[failing].JobType
+~      "JobType": "HEPSIBURADA_RETURN_SYNC",
+=12  Runs[failing].Calls[0]
+~        "returns.Poll key=hepsiburada-return-sync:NewRequest:0 {\"ModifiedAfter\":null,\"ModifiedBefore\":null,\"StoreFrontCode\":null,\"Status\":\"NewRequest\",\"StatusModifiedAfter\":\"2029-12-30T09:05:15+00:00\",\"StatusModifiedBefore\":\"2030-01-01T09:05:15+00:00\"} {\"Cursor\":\"0\",\"Limit\":100}"
+=19  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "HEPSIBURADA_RETURN_SYNC",
+=6  Tables[IntegrationJob].Rows[0].OperationType
+~          "OperationType": "execute",
+=12  Tables[IntegrationJob].Rows[0].ResourceType
+~          "ResourceType": "jobs",
+=4  Tables[IntegrationJob].Rows[0].TriggerType
+~          "TriggerType": "system",
+=15  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "HEPSIBURADA_RETURN_SYNC",
+=6  Tables[IntegrationJob].Rows[1].OperationType
+~          "OperationType": "execute",
+=12  Tables[IntegrationJob].Rows[1].ResourceType
+~          "ResourceType": "jobs",
+=4  Tables[IntegrationJob].Rows[1].TriggerType
+~          "TriggerType": "system",
+=21  Tables[JobReadSummary].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:05:18"
+=14  Tables[JobReadSummary].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:13"
+=9  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "HEPSIBURADA",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=17  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:05:14",
+=1  Tables[SyncCursor].Rows[0].LastCursorAdvancedAt
+~          "LastCursorAdvancedAt": "T+00:00:00",
+=2  Tables[SyncCursor].Rows[0].LastErrorAt
+~          "LastErrorAt": "T+00:05:17",
+=2  Tables[SyncCursor].Rows[0].LastModifiedWatermark
+~          "LastModifiedWatermark": "T+00:00:02",
+=6  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:00:12",
+=1  Tables[SyncCursor].Rows[0].OpaqueCursor
+~          "OpaqueCursor": "{\"Version\":\"hepsiburada-returns-v2\",\"StatusIndex\":0,\"Offset\":0,\"Full\":false,\"StatusChangedAfter\":\"2029-12-30T09:05:15+00:00\",\"AnchorEnd\":\"2030-01-01T09:05:15+00:00\"}",
+~          "ResourceType": "RETURNS",
+=1  Tables[SyncCursor].Rows[0].Version
+~          "Version": 15
+=12

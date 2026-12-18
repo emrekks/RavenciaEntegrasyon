@@ -1,0 +1,10 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-connection_test-verified.golden.json
+=4  Runs[test].JobType
+~      "JobType": "TRENDYOL_CONNECTION_TEST",
+=18  Runs[test-again].JobType
+~      "JobType": "TRENDYOL_CONNECTION_TEST",
+=65  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "TRENDYOL",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "TRENDYOL",
+=51

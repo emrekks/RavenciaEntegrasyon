@@ -1,0 +1,21 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-return_status_sync-first.golden.json
+=1  JobType
+~  "JobType": "RETURN_RECONCILIATION",
+=3  Runs[first].Result
+~      "Result": "Blocked",
+~      "ErrorCode": "RETURN_RECONCILIATION_NOT_SUPPORTED",
+=5  Runs[first]
++    },
++    {
++      "Run": "empty",
++      "Result": "Blocked",
++      "ErrorCode": "RETURN_RECONCILIATION_NOT_SUPPORTED",
+@ 8-12  Runs[empty].Calls
+=5
+=4  Cursors[0].ResourceType
+~      "ResourceType": "RETURN_RECONCILIATION",
+=1  Cursors[0].LastSuccess
+~      "LastSuccess": null,
+=1  Cursors[0].Version
+~      "Version": 5
+=5

@@ -37,6 +37,8 @@ internal static class GoldenUpdatePolicy
     {
         var path = goldenPath.Replace('\\', '/');
         if (entry.StartsWith("Fixtures/", StringComparison.Ordinal)) entry = entry["Fixtures/".Length..];
+        // A golden stored as changes (GoldenStore) may be named by its stored file too.
+        if (entry.EndsWith(GoldenStore.DeltaSuffix, StringComparison.Ordinal)) entry = entry[..^GoldenStore.DeltaSuffix.Length] + GoldenStore.FullSuffix;
         if (entry.EndsWith('/')) return path.StartsWith(entry, StringComparison.Ordinal);
         return string.Equals(entry, path, StringComparison.Ordinal)
             || (!entry.Contains('/', StringComparison.Ordinal) && string.Equals(entry, path[(path.LastIndexOf('/') + 1)..], StringComparison.Ordinal));

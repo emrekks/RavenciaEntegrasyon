@@ -1,0 +1,22 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-product_update_poll-poll-refused.golden.json
+=24  Runs[update-1].Result.Kind
+~        "Kind": "ManualReview",
+~        "ErrorCode": "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
+~        "ErrorSummary": "Ürün güncelleme batch servisi tanınmayan durum döndürdü.",
+=1  Runs[update-1].Result.RemoteRequestId
+~        "RemoteRequestId": "product-op-1",
+=775  Tables[ChannelListingProfile].Rows[17].LastRejectionCode
+~          "LastRejectionCode": "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
+=396  Tables[ChannelListingVariant].Rows[34].RejectionCode
+~          "RejectionCode": "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
+=10  Tables[ChannelListingVariant].Rows[35].RejectionCode
+~          "RejectionCode": "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
+=1196  Tables[MarketplaceListingState].Rows[4].LastRejectionCode
+~          "LastRejectionCode": "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
+=10  Tables[MarketplaceListingState].Rows[5].LastRejectionCode
+~          "LastRejectionCode": "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
+=1333  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
+=1  Tables[SyncCursor].Rows[0].LastFailedCount
+~          "LastFailedCount": 1,
+=28

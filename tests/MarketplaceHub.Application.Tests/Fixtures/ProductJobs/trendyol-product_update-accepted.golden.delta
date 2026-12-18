@@ -1,0 +1,344 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-product_update_poll-poll-refused.golden.json
+=24  Runs[update-1].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "PRODUCT_UPDATE_NEXT_PHASE",
+~        "ErrorSummary": "<message:PRODUCT_UPDATE_NEXT_PHASE#3>",
+~        "RetryAfter": "00:00:01",
+=9  Runs[update-1]
++    },
++    {
++      "Run": "update-2",
++      "JobType": "PRODUCT_UPDATE",
++      "Result": {
++        "Kind": "Succeeded",
++        "ErrorCode": null,
++        "ErrorSummary": null,
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": true,
++        "Continues": false
++      },
++      "Calls": []
+=383  Tables[ChannelListingProfile].Rows[0].ActualStatus
++          "ActualStatus": "APPROVAL_PENDING",
++          "CargoProfile": null,
++          "ConnectionId": "connection-TRENDYOL",
++          "DeliveryTimeDays": null,
++          "DescriptionOverride": null,
++          "DesiredStatus": "LIVE",
++          "Enabled": true,
++          "ExternalBrandId": null,
++          "ExternalCategoryId": null,
++          "Id": "profile-connection-TRENDYOL-card-0",
++          "LastRejectionCode": null,
++          "Origin": null,
++          "PackageContent": null,
++          "ProductId": "card-0",
++          "Source": null,
++          "TenantId": "tenant",
++          "TitleOverride": null,
++          "VatOverride": null,
++          "Version": 5,
++          "Warranty": null
++        },
++        {
+=372  Tables[ChannelListingProfile].Rows[17]
+-        },
+-        {
+-          "ActualStatus": "MANUAL_REVIEW",
+-          "CargoProfile": null,
+-          "ConnectionId": "connection-TRENDYOL",
+-          "DeliveryTimeDays": null,
+-          "DescriptionOverride": null,
+-          "DesiredStatus": "LIVE",
+-          "Enabled": true,
+-          "ExternalBrandId": null,
+-          "ExternalCategoryId": null,
+-          "Id": "profile-connection-TRENDYOL-card-0",
+-          "LastRejectionCode": "REMOTE_VALIDATION",
+-          "Origin": null,
+-          "PackageContent": null,
+-          "ProductId": "card-0",
+-          "Source": null,
+-          "TenantId": "tenant",
+-          "TitleOverride": null,
+-          "VatOverride": null,
+-          "Version": 4,
+-          "Warranty": null
+=7  Tables[ChannelListingVariant].Rows[0].ActualStatus
++          "ActualStatus": "APPROVAL_PENDING",
++          "DesiredStatus": "ACTIVE",
++          "ExternalBarcode": "869000000011",
++          "ExternalSku": "MZ300-0M",
++          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0M",
++          "ProfileId": "profile-connection-TRENDYOL-card-0",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0M"
++        },
++        {
++          "ActualStatus": "APPROVAL_PENDING",
++          "DesiredStatus": "ACTIVE",
++          "ExternalBarcode": "869000000111",
++          "ExternalSku": "MZ300-0L",
++          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0L",
++          "ProfileId": "profile-connection-TRENDYOL-card-0",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0L"
++        },
++        {
+=372  Tables[ChannelListingVariant].Rows[35]
+-        },
+-        {
+-          "ActualStatus": "MANUAL_REVIEW",
+-          "DesiredStatus": "ACTIVE",
+-          "ExternalBarcode": "869000000011",
+-          "ExternalSku": "MZ300-0M",
+-          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0M",
+-          "ProfileId": "profile-connection-TRENDYOL-card-0",
+-          "RejectionCode": "REMOTE_VALIDATION",
+-          "TenantId": "tenant",
+-          "VariantId": "variant-MZ300-0M"
+-        },
+-        {
+-          "ActualStatus": "MANUAL_REVIEW",
+-          "DesiredStatus": "ACTIVE",
+-          "ExternalBarcode": "869000000111",
+-          "ExternalSku": "MZ300-0L",
+-          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0L",
+-          "ProfileId": "profile-connection-TRENDYOL-card-0",
+-          "RejectionCode": "REMOTE_VALIDATION",
+-          "TenantId": "tenant",
+-          "VariantId": "variant-MZ300-0L"
+=966  Tables[IntegrationJob].Rows[0].PayloadJson.Phase
+~            "Phase": "SUBMIT_DELIVERY",
+=55  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
+~            "ExternalOperationId": null,
+~            "SubmittedAt": null,
+~            "ProductOperationId": "product-op-1",
+=25  Tables[IntegrationJob].Rows[0]
++        },
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:04:12",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection-TRENDYOL",
++          "CorrelationId": "pjg-update-2",
++          "CreatedAt": "T+00:04:12",
++          "EffectIdempotencyKey": "product-approval:connection-TRENDYOL:profile-connection-TRENDYOL-card-0:<sha256>",
++          "HeartbeatAt": null,
++          "Id": "job-PRODUCT_APPROVAL_RECONCILE",
++          "JobDedupKey": "product-approval:connection-TRENDYOL:profile-connection-TRENDYOL-card-0:<sha256>",
++          "JobType": "PRODUCT_APPROVAL_RECONCILE",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 2017,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "JobId": "job-PRODUCT_APPROVAL_RECONCILE",
++            "ProductId": "card-0",
++            "ProfileId": "profile-connection-TRENDYOL-card-0",
++            "PayloadHash": "<sha256>",
++            "StartedAt": "2030-01-01T09:04:12+00:00",
++            "DeadlineAt": "2030-01-08T09:04:12+00:00",
++            "ExternalOperationId": "product-op-1"
++          },
++          "PayloadVersion": 1,
++          "Priority": 4,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "products",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Pending",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 1,
++          "WaitingChecks": 0
+=93  Tables[JobVariantResult].Table
++      "Table": "JobVariantResult",
++      "Rows": [
++        {
++          "Barcode": "869000000011",
++          "Id": "id41",
++          "JobId": "update-job",
++          "Reason": null,
++          "RecordedAt": "T+00:04:13",
++          "Status": "SENT",
++          "StockCode": "MZ300-0M",
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0M"
++        },
++        {
++          "Barcode": "869000000111",
++          "Id": "id42",
++          "JobId": "update-job",
++          "Reason": null,
++          "RecordedAt": "T+00:04:13",
++          "Status": "SENT",
++          "StockCode": "MZ300-0L",
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0L"
++        }
++      ]
++    },
++    {
++      "Table": "MarketplaceKnownListingValue",
++      "Rows": [
++        {
++          "ConnectionId": "connection-TRENDYOL",
++          "Description": "Yumuşak triko bluz, uzun kollu.",
++          "DescriptionReadAt": "T+00:02:08",
++          "DescriptionSource": "SENT",
++          "Desi": 1.0000,
++          "DesiReadAt": "T+00:02:08",
++          "DesiSource": "SENT",
++          "Id": "id43",
++          "TenantId": "tenant",
++          "Title": "Kadın Siyah Triko Bluz",
++          "TitleReadAt": "T+00:02:08",
++          "TitleSource": "SENT",
++          "VariantId": "variant-MZ300-0L",
++          "Version": 1
++        },
+@ 2453-2468 "id43"→"id44"  Tables[MarketplaceKnownListingValue].Rows[1]
+=13
+~          "VariantId": "variant-MZ300-0M",
+=1
+~        }
++      ]
++    },
++    {
+=6  Tables[MarketplaceListingState].Rows[0].Id
+~          "Id": "id45",
+=10  Tables[MarketplaceListingState].Rows[1].Id
+~          "Id": "id46",
+=10  Tables[MarketplaceListingState].Rows[2].Id
+~          "Id": "id47",
+=10  Tables[MarketplaceListingState].Rows[3].Id
+~          "Id": "id48",
+=10  Tables[MarketplaceListingState].Rows[4].Id
+~          "Id": "id49",
+~          "LastRejectionCode": null,
+=9  Tables[MarketplaceListingState].Rows[5].Id
+~          "Id": "id50",
+~          "LastRejectionCode": null,
+=284  Tables[PlatformConnection].Rows[0].ExternalStoreId
+~          "ExternalStoreId": "store-id51",
+=17  Tables[PlatformConnection].Rows[1].ExternalStoreId
+~          "ExternalStoreId": "store-id52",
+=19  Tables[PlatformConnection].Rows[2].ExternalStoreId
+~          "ExternalStoreId": "store-id53",
+=17  Tables[PlatformConnection].Rows[3].ExternalStoreId
+~          "ExternalStoreId": "store-id54",
+=17  Tables[PlatformConnection].Rows[4].ExternalStoreId
+~          "ExternalStoreId": "store-id55",
+=17  Tables[PlatformConnection].Rows[5].ExternalStoreId
+~          "ExternalStoreId": "store-id56",
+=29  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id57",
+=23  Tables[Product].Rows[1].FamilyId
+~          "FamilyId": "id57",
+=23  Tables[Product].Rows[2].FamilyId
+~          "FamilyId": "id57",
+=21  Tables[ProductAttributeAssignment].Rows[0].Id
+~          "Id": "id58",
+=12  Tables[ProductAttributeAssignment].Rows[1].Id
+~          "Id": "id59",
+=12  Tables[ProductAttributeAssignment].Rows[2].Id
+~          "Id": "id60",
+=16  Tables[ProductMedia].Rows[0].FamilyId
+~          "FamilyId": "id57",
+=1  Tables[ProductMedia].Rows[0].Id
+~          "Id": "id61",
+=9  Tables[ProductMedia].Rows[1].FamilyId
+~          "FamilyId": "id57",
+=1  Tables[ProductMedia].Rows[1].Id
+~          "Id": "id62",
+=9  Tables[ProductMedia].Rows[2].FamilyId
+~          "FamilyId": "id57",
+=1  Tables[ProductMedia].Rows[2].Id
+~          "Id": "id63",
+=21  Tables[ProductModel].Rows[0].Id
+~          "Id": "id57",
+=19  Tables[ProductModelAttribute].Rows[0].Id
+~          "Id": "id64",
+~          "ModelId": "id57",
+=13  Tables[ProductModelSizeChart].Rows[0].Id
+~          "Id": "id65",
+=13  Tables[ProductModelSizeChart].Rows[0].ModelId
+~          "ModelId": "id57",
+=10  Tables[ProductSizeChart].Rows[0].Id
+~          "Id": "id66",
+=21  Tables[ProductSizeChart].Rows[1].Id
+~          "Id": "id67",
+=21  Tables[ProductSizeChart].Rows[2].Id
+~          "Id": "id68",
+=173  Tables[ReferenceItem].Rows[0].Id
+~          "Id": "id69",
+=19  Tables[ReferenceItem].Rows[1].Id
+~          "Id": "id70",
+=19  Tables[ReferenceItem].Rows[2].Id
+~          "Id": "id71",
+=19  Tables[ReferenceItem].Rows[3].Id
+~          "Id": "id72",
+=19  Tables[ReferenceItem].Rows[4].Id
+~          "Id": "id73",
+=19  Tables[ReferenceItem].Rows[5].Id
+~          "Id": "id74",
+=19  Tables[ReferenceItem].Rows[6].Id
+~          "Id": "id75",
+=19  Tables[ReferenceItem].Rows[7].Id
+~          "Id": "id76",
+=19  Tables[ReferenceItem].Rows[8].Id
+~          "Id": "id77",
+=19  Tables[ReferenceItem].Rows[9].Id
+~          "Id": "id78",
+=19  Tables[ReferenceItem].Rows[10].Id
+~          "Id": "id79",
+=19  Tables[ReferenceItem].Rows[11].Id
+~          "Id": "id80",
+=49  Tables[ReferenceSnapshot].Rows[2].Id
+~          "Id": "id81",
+=38  Tables[ReferenceSnapshot].Rows[5].Id
+~          "Id": "id82",
+=38  Tables[ReferenceSnapshot].Rows[8].Id
+~          "Id": "id83",
+=38  Tables[ReferenceSnapshot].Rows[11].Id
+~          "Id": "id84",
+=38  Tables[ReferenceSnapshot].Rows[14].Id
+~          "Id": "id85",
+=38  Tables[ReferenceSnapshot].Rows[17].Id
+~          "Id": "id86",
+=14  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id87",
+~          "LastAttemptAt": "T+00:04:11",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 0,
+~          "LastRetryCount": 0,
+=1  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:02:10",
+~          "LastSuccessAt": "T+00:04:14",
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 7
+=14

@@ -1,0 +1,136 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=3  Runs[1. submit].Step
+~      "Step": "1. submit",
+=24  Runs[2. poll-after-edits].Step
+~      "Step": "2. poll-after-edits",
+=1  Runs[2. poll-after-edits].Result.Kind
+-        "Kind": "Retry",
+-        "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
+-        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
+-        "RetryAfter": "00:00:20",
+-        "RemoteRequestId": "batch-golden-1",
+-        "RefundAttempt": false,
+-        "BackOffConnection": false,
+-        "Succeeded": false,
+-        "Continues": false
+-      },
+-      "Thrown": null,
+-      "Calls": [
+-        "products.GetOperation key=price-inventory:job-1:poll \"batch-golden-1\""
+-      ],
+-      "Saves": [
+-        "no-transaction: Modified SyncCursor x1",
+-        "no-transaction: Modified SyncCursor x1"
+-      ],
+-      "ClockReads": 4
+-    },
+-    {
+-      "Step": "3. send-2",
+-      "Result": {
+=1  Runs[2. poll-after-edits].Result.ErrorCode
+~        "ErrorCode": "PRICE_INVENTORY_LINES_SUPERSEDED",
+~        "ErrorSummary": "Pazar yeri tüm satırları aldı; 2 satırın fiyatı veya stoğu sonuç gelene kadar değişti, yeni değerleri ayrıca gönderilecek.",
+=13  Runs[2. poll-after-edits].Saves[1]
+~        "no-transaction: Added IntegrationJob x2, Modified ChannelOffer x2, Modified PriceStockSendLog x2",
+=3  Runs[2. poll-after-edits].ClockReads
+~      "ClockReads": 7
+=17  Tables[ChannelOffer].Rows[0].LastStockProjectionVersion
+~          "LastStockProjectionVersion": null,
+=25  Tables[ChannelOffer].Rows[1].PriceVersion
+~          "PriceVersion": 2,
+=2  Tables[ChannelOffer].Rows[1].SalePrice
+~          "SalePrice": 115.0000,
+=5  Tables[ChannelOffer].Rows[1].Version
+~          "Version": 3
+=66  Tables[IntegrationJob].Rows[0].AttemptCount
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:00:41",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection",
++          "CorrelationId": "stock:variant-PS-1",
++          "CreatedAt": "T+00:00:41",
++          "EffectIdempotencyKey": "stock-superseded:connection:variant-PS-1:jjob-1",
++          "HeartbeatAt": null,
++          "Id": "id2",
++          "JobDedupKey": "stock-superseded:connection:variant-PS-1:jjob-1",
++          "JobType": "STOCK_PROJECTION_DISPATCH",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 10,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "variantId": "variant-PS-1",
++            "sourceEventId": "superseded:job-1"
++          },
++          "PayloadVersion": 1,
++          "Priority": 1,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "inventory",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Pending",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 1,
++          "WaitingChecks": 0
++        },
+@ 170-213  Tables[IntegrationJob].Rows[1]
+=6
+~          "CorrelationId": "stock:variant-PS-2",
+=1
+~          "EffectIdempotencyKey": "stock-superseded:connection:variant-PS-2:jjob-1",
+=1
+~          "Id": "id3",
+~          "JobDedupKey": "stock-superseded:connection:variant-PS-2:jjob-1",
+=10
+~            "variantId": "variant-PS-2",
+=3
+~          "Priority": 2,
+=17
++        {
+=117  Tables[InventoryItem].Rows[0].Available
+~          "Available": 3.0000,
+=4  Tables[InventoryItem].Rows[0].OnHand
+~          "OnHand": 3.0000,
+~          "ProjectionVersion": 2,
+=101  Tables[PriceStockSendLog].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:40",
+=4  Tables[PriceStockSendLog].Rows[0].ErrorMessage
+~          "ErrorMessage": "Pazar yeri satırı aldı; sonuç gelene kadar fiyat veya stok yeni bir değere geçti, yeni değer ayrıca gönderilecek.",
+=1  Tables[PriceStockSendLog].Rows[0].Id
+~          "Id": "id4",
+=9  Tables[PriceStockSendLog].Rows[0].Result
+~          "Result": "SUPERSEDED",
+=7  Tables[PriceStockSendLog].Rows[1].CompletedAt
+~          "CompletedAt": "T+00:00:40",
+=4  Tables[PriceStockSendLog].Rows[1].ErrorMessage
+~          "ErrorMessage": "Pazar yeri satırı aldı; sonuç gelene kadar fiyat veya stok yeni bir değere geçti, yeni değer ayrıca gönderilecek.",
+=1  Tables[PriceStockSendLog].Rows[1].Id
+~          "Id": "id5",
+=9  Tables[PriceStockSendLog].Rows[1].Result
+~          "Result": "SUPERSEDED",
+=20  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id6",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id6",
+=72  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id7",
+~          "LastAttemptAt": "T+00:00:37",
+=13  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:06",
+~          "LastSuccessAt": "T+00:00:43",
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 5
+=14

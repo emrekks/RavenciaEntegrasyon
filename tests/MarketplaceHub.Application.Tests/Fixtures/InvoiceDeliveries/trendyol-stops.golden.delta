@@ -1,0 +1,483 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Runs": [
++    {
++      "Step": "1. stop-e1",
++      "Result": {
++        "Kind": "Blocked",
++        "ErrorCode": "INVOICE_DELIVERY_INVOICE_NOT_DELIVERABLE",
++        "ErrorSummary": "<message:INVOICE_DELIVERY_INVOICE_NOT_DELIVERABLE#3>",
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": false,
++        "Continues": false
++      },
++      "Thrown": null,
++      "Calls": [],
++      "Saves": [],
++      "ClockReads": 1
++    },
+@ 3-20 "1. stop-e1"→"2. stop-e2"  Runs[2. stop-e2]
+=18
+@ 21-38 "2. stop-e2"→"3. stop-e3"  Runs[3. stop-e3]
+=18
+@ 39-56 "3. stop-e3"→"4. stop-e4"  Runs[4. stop-e4]
+=4
+~        "ErrorCode": "INVOICE_MANUAL_REVIEW_OWNER_ONLY",
+~        "ErrorSummary": "<message:INVOICE_MANUAL_REVIEW_OWNER_ONLY>",
+=12
+@ 57-74 "4. stop-e4"→"5. stop-e5"  Runs[5. stop-e5]
+=4
+~        "ErrorCode": "INVOICE_DELIVERY_ORDER_CANCELLED",
+~        "ErrorSummary": "<message:INVOICE_DELIVERY_ORDER_CANCELLED>",
+=12
+@ 75-92 "5. stop-e5"→"6. stop-e6"  Runs[6. stop-e6]
+=4
+~        "ErrorCode": "INVOICE_DELIVERY_LINK_REVOCATION_OPEN",
+~        "ErrorSummary": "<message:INVOICE_DELIVERY_LINK_REVOCATION_OPEN>",
+=12
+@ 93-110 "6. stop-e6"→"7. stop-e7"  Runs[7. stop-e7]
+=18
+@ 111-128 "7. stop-e7"→"8. stop-e8"  Runs[8. stop-e8]
+=4
+~        "ErrorCode": "DELIVERY_ALREADY_FAILED",
+~        "ErrorSummary": "<message:DELIVERY_ALREADY_FAILED>",
+=12
+@ 57-74 "4. stop-e4"→"9. review-is-not-left-by-an-owner-retry-flag"  Runs[9. review-is-not-left-by-an-owner-retry-flag]
+=17
+~    }
++  ],
++  "Tables": [
++    {
++      "Table": "FileAsset",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "Classification": "INVOICE_DOCUMENT",
++          "CreatedAt": "T+00:00:00",
++          "Id": "asset-e1",
++          "MimeType": "application/pdf",
++          "OriginalNameSafe": null,
++          "RelativePath": "golden/e1.pdf",
++          "Sha256": "<sha256>",
++          "SizeBytes": 10,
++          "Status": "ACTIVE",
++          "TenantId": "tenant"
++        },
+@ 170-182 "e1"→"e2"  Tables[FileAsset].Rows[1]
+=13
+@ 183-195 "e2"→"e3"  Tables[FileAsset].Rows[2]
+=13
+@ 196-208 "e3"→"e4"  Tables[FileAsset].Rows[3]
+=13
+@ 209-221 "e4"→"e5"  Tables[FileAsset].Rows[4]
+=13
+@ 222-234 "e5"→"e6"  Tables[FileAsset].Rows[5]
+=13
+@ 235-247 "e6"→"e7"  Tables[FileAsset].Rows[6]
+=13
+@ 248-260 "e7"→"e8"  Tables[FileAsset].Rows[7]
+=13
+@ 261-273 "e8"→"e9"  Tables[FileAsset].Rows[8]
+=12
+~        }
++      ]
++    },
++    {
++      "Table": "Invoice",
++      "Rows": [
++        {
++          "CreatedAt": "T-03:00:00",
++          "Currency": "TRY",
++          "DeliveryRetryAttempts": 0,
++          "DeliveryRetryNextAt": null,
++          "DiscountTotal": 0.0000,
++          "DueAt": null,
++          "EttnUuid": null,
++          "ExternalReference": "remote-e1",
++          "Id": "invoice-e1",
++          "IdempotencyKey": "golden:e1",
++          "IncludeInternetSalesInfo": false,
++          "InvoiceNumber": "DAP2030000000001",
++          "InvoicePolicyId": "policy",
++          "InvoiceType": "EARSIVFATURA",
++          "IssuedAt": "T-02:00:00",
++          "LastErrorCode": null,
++          "LegalEntityProfileId": "profile",
++          "NoInvoiceDueAcknowledgedAt": null,
++          "Note": "golden",
++          "OrderFiscalGuarded": true,
++          "OrderId": "order-e1",
++          "OriginalInvoiceId": null,
++          "PackageId": null,
++          "PayableTotal": 120.0000,
++          "ProviderConnectionId": "provider-connection",
++          "SequencePurpose": "SALE",
++          "Status": "AdjustmentRequired",
++          "TaxExclusiveTotal": 100.0000,
++          "TaxTotal": 20.0000,
++          "TenantId": "tenant",
++          "UpdatedAt": "T-02:00:00",
++          "Version": 1
++        },
+@ 292-325 "e1"→"e2"  Tables[Invoice].Rows[1]
+=12
+~          "InvoiceNumber": "DAP2030000000002",
+=14
+~          "Status": "Cancelled",
+=6
+@ 326-359 "e2"→"e3"  Tables[Invoice].Rows[2]
+=12
+~          "InvoiceNumber": "DAP2030000000003",
+=14
+~          "Status": "Rejected",
+=6
+@ 360-393 "e3"→"e4"  Tables[Invoice].Rows[3]
+=12
+~          "InvoiceNumber": "DAP2030000000004",
+=14
+~          "Status": "ManualReview",
+=6
+@ 394-427 "e4"→"e5"  Tables[Invoice].Rows[4]
+=12
+~          "InvoiceNumber": "DAP2030000000005",
+=14
+~          "Status": "MarketplacePending",
+=6
+@ 428-461 "e5"→"e6"  Tables[Invoice].Rows[5]
+=12
+~          "InvoiceNumber": "DAP2030000000006",
+=21
+@ 462-495 "e6"→"e7"  Tables[Invoice].Rows[6]
+=12
+~          "InvoiceNumber": "DAP2030000000007",
+=21
+@ 496-529 "e7"→"e8"  Tables[Invoice].Rows[7]
+=12
+~          "InvoiceNumber": "DAP2030000000008",
+=21
+@ 394-427 "e4"→"e9"  Tables[Invoice].Rows[8]
+=12
+~          "InvoiceNumber": "DAP2030000000009",
+=3
+~          "LastErrorCode": "PLATFORM_INVOICE_ALREADY_PRESENT",
+=16
+~        }
++      ]
++    },
++    {
++      "Table": "InvoiceDocument",
++      "Rows": [
++        {
++          "CreatedAt": "T+00:00:00",
++          "DocumentType": "PDF",
++          "ExternalDocumentId": null,
++          "FileAssetId": "asset-e1",
++          "Id": "pdf-e1",
++          "InvoiceId": "invoice-e1",
++          "PermanentUrl": "https://efaturam.example.test/documents/e1/invoice",
++          "Sha256": "<sha256>",
++          "TenantId": "tenant"
++        },
+@ 603-613 "e1"→"e2"  Tables[InvoiceDocument].Rows[1]
+=11
+@ 614-624 "e2"→"e3"  Tables[InvoiceDocument].Rows[2]
+=11
+@ 625-635 "e3"→"e4"  Tables[InvoiceDocument].Rows[3]
+=11
+@ 636-646 "e4"→"e5"  Tables[InvoiceDocument].Rows[4]
+=11
+@ 647-657 "e5"→"e6"  Tables[InvoiceDocument].Rows[5]
+=11
+@ 658-668 "e6"→"e7"  Tables[InvoiceDocument].Rows[6]
+=11
+@ 669-679 "e7"→"e8"  Tables[InvoiceDocument].Rows[7]
+=11
+@ 680-690 "e8"→"e9"  Tables[InvoiceDocument].Rows[8]
+=10
+~        }
++      ]
++    },
++    {
++      "Table": "InvoicePolicy",
++      "Rows": [
++        {
++          "AdjustmentRule": "REJECT_OVER_ONE_KURUS",
++          "AutoSubmit": false,
++          "CreatedAt": "T+00:00:00",
++          "DueRule": "IMMEDIATE",
++          "Id": "policy",
++          "PackageScope": "SHIPMENT_PACKAGE",
++          "ProviderConnectionId": "provider-connection",
++          "RoundingRule": "LINE_HALF_AWAY_FROM_ZERO",
++          "TenantId": "tenant",
++          "TriggerState": "MANUAL_CONFIRMED",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "LegalEntityProfile",
++      "Rows": [
++        {
++          "AddressSnapshotJson": {},
++          "ContactSnapshotJson": {},
++          "CreatedAt": "T+00:00:00",
++          "Id": "profile",
++          "MaskedTaxId": "E-Faturam",
++          "ProtectedTaxId": "protected",
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Title": "profile",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "MarketplaceDeliveryState",
++      "Rows": [
++        {
++          "AttemptNumber": 1,
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T-01:00:00",
++          "DeliveryType": "LINK",
++          "ErrorCode": "TRENDYOL_INVOICE_LINK_BODY_INVALID",
++          "ExternalIdempotencyKey": "delivery:invoice-e8:package-e8",
++          "ExternalReference": "PKG-e8",
++          "Id": "state-e8",
++          "InvoiceId": "invoice-e8",
++          "InvoiceLink": null,
++          "PackageId": "package-e8",
++          "RequestHash": "<hash>",
++          "Status": "FAILED",
++          "TenantId": "tenant",
++          "UpdatedAt": "T-01:00:00",
++          "Version": 1
++        },
+@ 744-762 "\"TRENDYOL_INVOICE_LINK_BODY_INVALID\""→"null"  Tables[MarketplaceDeliveryState].Rows[1]
+=7
+~          "ExternalIdempotencyKey": "delivery:invoice-e6:package-e6",
+~          "ExternalReference": "PKG-e6",
+~          "Id": "state-e6",
+~          "InvoiceId": "invoice-e6",
+=1
+~          "PackageId": "package-e6",
+=1
+~          "Status": "REVOCATION_REQUIRED",
+=4
+@ 763-781 "e6:package-e6"→"e7:package-e7"  Tables[MarketplaceDeliveryState].Rows[2]
+=8
+~          "ExternalReference": "PKG-e7",
+~          "Id": "state-e7",
+~          "InvoiceId": "invoice-e7",
+=1
+~          "PackageId": "package-e7",
+=1
+~          "Status": "LINK_REMOVED",
+=3
+~        }
++      ]
++    },
++    {
++      "Table": "Order",
++      "Rows": [
++        {
++          "BuyerType": "Individual",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "Currency": "TRY",
++          "CustomerSearchName": "Golden",
++          "CustomerSearchStamp": "id1",
++          "CustomerSnapshotJson": {
++            "customerFirstName": "Golden"
++          },
++          "DerivedStatus": "CANCELLED",
++          "DiscountAmount": 0.0000,
++          "ExternalOrderId": "e5",
++          "GrossAmount": 100.0000,
++          "Id": "order-e5",
++          "InvoiceAddressSnapshotJson": {},
++          "LabelPrintedAt": null,
++          "LastRemoteModifiedAt": "T-3.00:00:00",
++          "NetAmount": 100.0000,
++          "OrderNumber": "e5",
++          "OrderedAt": "T-3.00:00:00",
++          "ShipmentAddressSnapshotJson": {},
++          "ShipmentDueAt": null,
++          "StoreFrontCode": null,
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        },
+@ 806-833 "id1"→"id2"  Tables[Order].Rows[1]
+=10
+~          "DerivedStatus": "DELIVERED",
+=1
+~          "ExternalOrderId": "e1",
+=1
+~          "Id": "order-e1",
+=4
+~          "OrderNumber": "e1",
+=8
+@ 834-861 "id2"→"id3"  Tables[Order].Rows[2]
+=12
+~          "ExternalOrderId": "e2",
+=1
+~          "Id": "order-e2",
+=4
+~          "OrderNumber": "e2",
+=8
+@ 862-889 "id3"→"id4"  Tables[Order].Rows[3]
+=12
+~          "ExternalOrderId": "e3",
+=1
+~          "Id": "order-e3",
+=4
+~          "OrderNumber": "e3",
+=8
+@ 890-917 "id4"→"id5"  Tables[Order].Rows[4]
+=12
+~          "ExternalOrderId": "e4",
+=1
+~          "Id": "order-e4",
+=4
+~          "OrderNumber": "e4",
+=8
+@ 918-945 "id5"→"id6"  Tables[Order].Rows[5]
+=12
+~          "ExternalOrderId": "e6",
+=1
+~          "Id": "order-e6",
+=4
+~          "OrderNumber": "e6",
+=8
+@ 946-973 "id6"→"id7"  Tables[Order].Rows[6]
+=12
+~          "ExternalOrderId": "e7",
+=1
+~          "Id": "order-e7",
+=4
+~          "OrderNumber": "e7",
+=8
+@ 974-1001 "id7"→"id8"  Tables[Order].Rows[7]
+=12
+~          "ExternalOrderId": "e8",
+=1
+~          "Id": "order-e8",
+=4
+~          "OrderNumber": "e8",
+=8
+@ 1002-1029 "id8"→"id9"  Tables[Order].Rows[8]
+=12
+~          "ExternalOrderId": "e9",
+=1
+~          "Id": "order-e9",
+=4
+~          "OrderNumber": "e9",
+=7
+~        }
++      ]
++    },
++    {
++      "Table": "PlatformConnection",
++      "Rows": [
++        {
++          "ApiVersion": "1.0.0",
++          "DisabledAt": null,
++          "DisplayName": "E-Faturam",
++          "Environment": "PRODUCTION",
++          "ExternalStoreId": "efaturam-golden",
++          "Id": "provider-connection",
++          "LastErrorClass": null,
++          "LastErrorCode": null,
++          "LastSuccessAt": null,
++          "LastTestedAt": null,
++          "PlatformCode": "TRENDYOL_EFATURAM",
++          "PublicId": "provider-public",
++          "SettingsJson": {},
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        },
+@ 1063-1080 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+=3
+~          "DisplayName": "TRENDYOL",
+=1
+~          "ExternalStoreId": "store-golden",
+~          "Id": "connection",
+=4
+~          "PlatformCode": "TRENDYOL",
+~          "PublicId": "connection-public",
+=4
+~        }
++      ]
++    },
++    {
++      "Table": "ShipmentPackage",
++      "Rows": [
++        {
++          "CargoBarcode": null,
++          "CargoProviderExternalId": null,
++          "CargoTrackingNumber": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "CreatedBy": null,
++          "DiscountAmount": 0.0000,
++          "ExternalPackageId": "PKG-e1",
++          "GrossAmount": 100.0000,
++          "Id": "package-e1",
++          "ManualInvoiceStatus": null,
++          "MarketplaceInvoiceNumber": null,
++          "MarketplaceInvoiceObservedAt": null,
++          "MarketplaceInvoiceRawStatus": null,
++          "MarketplaceInvoiceSourceUpdatedAt": null,
++          "MarketplaceInvoiceStatus": "Unknown",
++          "MarketplaceInvoiceUrl": null,
++          "NetAmount": 100.0000,
++          "OrderId": "order-e1",
++          "OriginExternalPackageId": null,
++          "RawStatus": "Delivered",
++          "RemoteVersion": null,
++          "Status": "Delivered",
++          "StatusOccurredAt": "T-1.00:00:00",
++          "TenantId": "tenant",
++          "UnreadableLineCount": 0,
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        },
+@ 1104-1133 "e1"→"e2"  Tables[ShipmentPackage].Rows[1]
+=30
+@ 1134-1163 "e2"→"e3"  Tables[ShipmentPackage].Rows[2]
+=30
+@ 1164-1193 "e3"→"e4"  Tables[ShipmentPackage].Rows[3]
+=30
+@ 1194-1223 "e4"→"e5"  Tables[ShipmentPackage].Rows[4]
+=30
+@ 1224-1253 "e5"→"e6"  Tables[ShipmentPackage].Rows[5]
+=30
+@ 1254-1283 "e6"→"e7"  Tables[ShipmentPackage].Rows[6]
+=30
+@ 1284-1313 "e7"→"e8"  Tables[ShipmentPackage].Rows[7]
+=30
+@ 1314-1343 "e8"→"e9"  Tables[ShipmentPackage].Rows[8]
+=29
+~        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "connections PlatformConnection created x2",
++        "invoices Invoice created x9",
++        "orders Order created x9",
++        "orders ShipmentPackage created x9"
++      ]
++    }
++  ]
++}
++

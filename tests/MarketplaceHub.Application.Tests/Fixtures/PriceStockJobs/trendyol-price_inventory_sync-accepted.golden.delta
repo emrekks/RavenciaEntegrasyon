@@ -1,0 +1,145 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-price_inventory_sync-repeat-request.golden.json
+=6  Runs[run-0].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
+~        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
+~        "RetryAfter": "00:00:15",
+~        "RemoteRequestId": "batch-golden-1",
+=8  Runs[run-0]
++    },
+@ 3-20 "0"→"1"  Runs[run-1]
+=7
+~        "RetryAfter": "00:00:20",
+=7
+~        "products.GetOperation key=price-inventory:job:poll \"batch-golden-1\""
+=2
++    {
++      "Run": "run-2",
++      "JobType": "PRICE_INVENTORY_SYNC",
++      "Result": {
++        "Kind": "Succeeded",
++        "ErrorCode": null,
++        "ErrorSummary": null,
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": true,
++        "Continues": false
++      },
++      "Calls": [
++        "products.GetOperation key=price-inventory:job:poll \"batch-golden-1\""
++      ]
+=11  Tables[ChannelOffer].Rows[0].LastPriceHash
+~          "LastPriceHash": "<hash>",
+~          "LastSentAt": "T+00:01:00",
+~          "LastSentCode": "869200000001",
+~          "LastSentListPrice": 150.0000,
+~          "LastSentQuantity": 5.0000,
+~          "LastSentSalePrice": 120.0000,
+~          "LastStockProjectionVersion": 1,
+=10  Tables[ChannelOffer].Rows[0].Version
+~          "Version": 2
+=6  Tables[ChannelOffer].Rows[1].LastPriceHash
+~          "LastPriceHash": "<hash>",
+~          "LastSentAt": "T+00:01:00",
+~          "LastSentCode": "869200000002",
+~          "LastSentListPrice": 150.0000,
+~          "LastSentQuantity": 5.0000,
+~          "LastSentSalePrice": 120.0000,
+~          "LastStockProjectionVersion": 1,
+=10  Tables[ChannelOffer].Rows[1].Version
+~          "Version": 2
+=25  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": null,
++          "CompletedAt": "T+00:00:04",
++          "ConnectionId": null,
++          "CreatedAt": "T+00:00:02",
++          "EffectType": "PRICE_INVENTORY_SYNC",
++          "ExpectedValue": null,
++          "Id": "id1",
++          "IdempotencyKey": "price-inventory:job",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:00:04",
++          "TargetId": null,
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
+=26  Tables[IntegrationJob].Rows[0].PayloadJson.Phase
+~            "Phase": "POLL",
+=59  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
+~            "ExternalOperationId": "batch-golden-1",
+~            "SubmittedAt": "2030-01-01T09:01:00+00:00",
+=137  Tables[PriceStockSendLog].Table
++      "Table": "PriceStockSendLog",
++      "Rows": [
++        {
++          "Barcode": "869200000001",
++          "CompletedAt": "T+00:01:14",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:05",
++          "Currency": "TRY",
++          "ErrorCode": null,
++          "ErrorMessage": null,
++          "ExternalRequestId": "batch-golden-1",
++          "Id": "id2",
++          "JobId": "job",
++          "NewListPrice": 150.0000,
++          "NewQuantity": 5.0000,
++          "NewSalePrice": 120.0000,
++          "OfferId": "offer-PS-1",
++          "PlatformCode": "TRENDYOL",
++          "PreviousListPrice": null,
++          "PreviousQuantity": null,
++          "PreviousSalePrice": null,
++          "Result": "APPLIED",
++          "StockCode": "PS-1",
++          "TenantId": "tenant",
++          "Trigger": "PANEL_SEND",
++          "VariantId": "variant-PS-1"
++        },
+@ 383-407 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+=9
+~          "Id": "id3",
+=4
+~          "OfferId": "offer-PS-2",
+=5
+~          "StockCode": "PS-2",
+=2
+~          "VariantId": "variant-PS-2"
+~        }
++      ]
++    },
++    {
+=12  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id4",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id4",
+=69  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id5",
+~          "LastAttemptAt": "T+00:01:11",
+~          "LastChangedCount": 1,
+=2  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=3  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 1,
+=1  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 0,
+=1  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:40",
+~          "LastSuccessAt": "T+00:01:16",
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 7
+=14

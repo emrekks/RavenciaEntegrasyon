@@ -1,0 +1,135 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=3  Runs[1. payload-not-json].Step
+~      "Step": "1. payload-not-json",
+=1  Runs[1. payload-not-json].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "PRICE_INVENTORY_PAYLOAD_INVALID",
+~        "ErrorSummary": "Fiyat-stok işi payload sözleşmesini sağlamıyor.",
+~        "RetryAfter": null,
+~        "RemoteRequestId": null,
+=6  Runs[1. payload-not-json].Calls
+~      "Calls": [],
+-        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869200000001\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00},{\\\"barcode\\\":\\\"869200000002\\\",\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00}]}\""
+-      ],
+=2  Runs[1. payload-not-json].Saves[1]
+-        "no-transaction: Added ExternalEffectRecord x1",
+-        "no-transaction: Added PriceStockSendLog x2, Modified ExternalEffectRecord x1, Modified IntegrationJob x1",
+=2  Runs[1. payload-not-json].ClockReads
+~      "ClockReads": 2
+=2  Runs[2. payload-incomplete].Step
+~      "Step": "2. payload-incomplete",
+=1  Runs[2. payload-incomplete].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "PRICE_INVENTORY_PAYLOAD_INVALID",
+~        "ErrorSummary": "Fiyat-stok işi zorunlu alanları eksik.",
+~        "RetryAfter": null,
+~        "RemoteRequestId": null,
+=6  Runs[2. payload-incomplete].Calls
+~      "Calls": [],
+~      "Saves": [
++        "no-transaction: Modified SyncCursor x1",
++        "no-transaction: Modified SyncCursor x1"
+=1  Runs[2. payload-incomplete].ClockReads
++      "ClockReads": 2
++    },
++    {
++      "Step": "3. other-connection",
+@ 26-36  Runs[3. other-connection].Result
+=11
++      "Thrown": null,
++      "Calls": [],
+=4  Runs[3. other-connection].ClockReads
+~      "ClockReads": 2
+=2  Runs[4. job-missing].Step
+~      "Step": "4. job-missing",
+=1  Runs[4. job-missing].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "PRICE_INVENTORY_STATE_MISSING",
+~        "ErrorSummary": "Fiyat-stok işi bulunamadı.",
+=4  Runs[4. job-missing].Result.Succeeded
+~        "Succeeded": false,
+=3  Runs[4. job-missing].Calls
++      "Calls": [],
++      "Saves": [
++        "no-transaction: Modified SyncCursor x1",
++        "no-transaction: Modified SyncCursor x1"
++      ],
++      "ClockReads": 2
++    },
+@ 66-86 "4. job-missing"→"5. phase-unknown"  Runs[5. phase-unknown]
+=4
+~        "ErrorCode": "PRICE_INVENTORY_PHASE_INVALID",
+~        "ErrorSummary": "Fiyat-stok işi bilinmeyen bir fazda.",
+=15
+@ 87-107 "5. phase-unknown"→"6. poll-without-operation"  Runs[6. poll-without-operation]
+=21
++    {
++      "Step": "7. lowercase-phase-submits",
++      "Result": {
++        "Kind": "Retry",
++        "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
++        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
++        "RetryAfter": "00:00:15",
++        "RemoteRequestId": "batch-golden-1",
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": false,
++        "Continues": false
++      },
++      "Thrown": null,
+=1  Runs[7. lowercase-phase-submits].Calls[0]
+~        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869200000001\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00},{\\\"barcode\\\":\\\"869200000002\\\",\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00}]}\""
+=3  Runs[7. lowercase-phase-submits].Saves[1]
+~        "no-transaction: Added ExternalEffectRecord x1",
+~        "no-transaction: Added PriceStockSendLog x2, Modified ExternalEffectRecord x1, Modified IntegrationJob x1",
+=15  Tables[ChannelOffer].Rows[0].LastSentAt
+~          "LastSentAt": "T-01:00:00",
+=2  Tables[ChannelOffer].Rows[0].LastSentQuantity
+~          "LastSentQuantity": 3.0000,
+=1  Tables[ChannelOffer].Rows[0].LastStockProjectionVersion
+~          "LastStockProjectionVersion": 0,
+=10  Tables[ChannelOffer].Rows[0].Version
+~          "Version": 1
+=7  Tables[ChannelOffer].Rows[1].LastSentAt
+~          "LastSentAt": "T-01:00:00",
+=1  Tables[ChannelOffer].Rows[1].LastSentListPrice
+~          "LastSentListPrice": 130.0000,
+=1  Tables[ChannelOffer].Rows[1].LastSentSalePrice
+~          "LastSentSalePrice": 100.0000,
+=11  Tables[ChannelOffer].Rows[1].Version
+~          "Version": 1
+=45  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:16",
+=1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:14",
+=6  Tables[ExternalEffectRecord].Rows[0].SentAt
+~          "SentAt": "T+00:00:16",
+=236  Tables[PriceStockSendLog].Rows[0].CompletedAt
+~          "CompletedAt": null,
+=1  Tables[PriceStockSendLog].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:17",
+=14  Tables[PriceStockSendLog].Rows[0].Result
+~          "Result": "SUBMITTED",
+=7  Tables[PriceStockSendLog].Rows[1].CompletedAt
+~          "CompletedAt": null,
+=1  Tables[PriceStockSendLog].Rows[1].CreatedAt
+~          "CreatedAt": "T+00:00:17",
+=14  Tables[PriceStockSendLog].Rows[1].Result
+~          "Result": "SUBMITTED",
+=118  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 6,
+=3  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:00:13",
+~          "LastChangedCount": 0,
+=2  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "PRICE_INVENTORY_PHASE_INVALID",
+~          "LastErrorAt": "T+00:00:12",
+~          "LastFailedCount": 1,
+=3  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 0,
+=3  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:18",
+~          "LastSuccessAt": null,
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 15
+=14

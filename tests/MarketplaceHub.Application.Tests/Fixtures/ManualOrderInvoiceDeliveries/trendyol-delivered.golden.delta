@@ -1,0 +1,248 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-delivered.golden.json
+=3  Runs[1. deliver-without-a-state].Step
+~      "Step": "1. deliver-without-a-state",
+=13  Runs[1. deliver-without-a-state].Calls[0]
+~        "invoices.QueryDelivery key=manual-invoice-delivery:document-t1:package-t1 op=Manual {\"ExternalReference\":\"PKG-t1\",\"OrderNumber\":\"t1\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000001\",\"InvoiceLink\":\"https://documents.example.test/manual/t1/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+~        "invoices.Deliver key=manual-invoice-delivery:document-t1:package-t1 op=Manual manualInvoiceDelivery {\"ExternalPackageId\":\"PKG-t1\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-t1\\\",\\\"invoiceLink\\\":\\\"https://documents.example.test/manual/t1/invoice.pdf\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"MAN2030000000001\\\",\\\"micro\\\":true}\",\"RequestHash\":\"7A0134DAC8D6885518E513D112257437EF72BBC48110D3FDF2C33DD4454043FB\",\"StoreFrontCode\":null}",
+~        "invoices.QueryDelivery key=manual-invoice-delivery:document-t1:package-t1 op=Manual {\"ExternalReference\":\"PKG-t1\",\"OrderNumber\":\"t1\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000001\",\"InvoiceLink\":\"https://documents.example.test/manual/t1/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
+=8  Runs[2. again-the-invoice-is-shown].Step
+~      "Step": "2. again-the-invoice-is-shown",
+=13  Runs[2. again-the-invoice-is-shown].Calls[0]
+~        "invoices.QueryDelivery key=manual-invoice-delivery:document-t1:package-t1 op=Manual {\"ExternalReference\":\"PKG-t1\",\"OrderNumber\":\"t1\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000001\",\"InvoiceLink\":\"https://documents.example.test/manual/t1/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
+-        "invoices.Deliver key=manual-invoice-delivery:document-h2:package-h2 op=Manual manualInvoiceDelivery {\"ExternalPackageId\":\"PKG-h2\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-h2\\\",\\\"invoiceLink\\\":\\\"https://documents.example.test/manual/h2/invoice.pdf\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"MAN2030000000002\\\",\\\"micro\\\":false,\\\"arrangementDate\\\":\\\"2030-01-01T07:00:00.0000000\\\\u002B00:00\\\",\\\"contentType\\\":\\\"application/pdf\\\",\\\"orderNumber\\\":\\\"h2\\\"}\",\"RequestHash\":\"3A08AF415842B8768A4A02C0BBD9A53911E23F965E95DC8B8B2EFF29B5344019\",\"StoreFrontCode\":null}"
+=2  Runs[2. again-the-invoice-is-shown].Saves[0]
++        "no-transaction: Added IntegrationOutboxEvent x1, Modified ManualOrderInvoiceDeliveryState x1, Modified ShipmentPackage x1"
++      ],
++      "ClockReads": 2
++    },
+@ 28-49 "2. again-the"→"3. again-no"  Runs[3. again-no-invoice-is-shown]
+=17
+~      "Saves": [],
+~      "ClockReads": 1
+-      ],
+-      "ClockReads": 2
+=1
++    {
++      "Step": "4. deliver-queued-micro-export",
+@ 52-62  Runs[4. deliver-queued-micro-export].Result
+=11
++      "Thrown": null,
++      "Calls": [
++        "invoices.QueryDelivery key=manual-invoice-delivery:document-t2:package-t2 op=Manual {\"ExternalReference\":\"PKG-t2\",\"OrderNumber\":\"t2\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000002\",\"InvoiceLink\":\"https://documents.example.test/manual/t2/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":\"AZ\"},\"InvoiceOnly\":true}}",
++        "invoices.Deliver key=manual-invoice-delivery:document-t2:package-t2 op=Manual manualInvoiceDelivery {\"ExternalPackageId\":\"PKG-t2\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-t2\\\",\\\"invoiceLink\\\":\\\"https://documents.example.test/manual/t2/invoice.pdf\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"MAN2030000000002\\\",\\\"micro\\\":true}\",\"RequestHash\":\"8BEDF4C9B0E29029C14CE3ADE0EA7381DEDA928AD6B5EFF5AA51746343616CD5\",\"StoreFrontCode\":\"AZ\"}",
++        "invoices.QueryDelivery key=manual-invoice-delivery:document-t2:package-t2 op=Manual {\"ExternalReference\":\"PKG-t2\",\"OrderNumber\":\"t2\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000002\",\"InvoiceLink\":\"https://documents.example.test/manual/t2/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":\"AZ\"},\"InvoiceOnly\":true}}"
++      ],
++      "Saves": [
+=4  Runs[4. deliver-queued-micro-export]
++    },
++    {
++      "Step": "5. deliver-under-the-state-key",
+@ 72-82  Runs[5. deliver-under-the-state-key].Result
+=11
++      "Thrown": null,
++      "Calls": [
++        "invoices.QueryDelivery key=manual-golden-own-key:t3 op=Manual {\"ExternalReference\":\"PKG-t3\",\"OrderNumber\":\"t3\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000003\",\"InvoiceLink\":\"https://documents.example.test/manual/t3/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
++        "invoices.Deliver key=manual-golden-own-key:t3 op=Manual manualInvoiceDelivery {\"ExternalPackageId\":\"PKG-t3\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-t3\\\",\\\"invoiceLink\\\":\\\"https://documents.example.test/manual/t3/invoice.pdf\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"MAN2030000000003\\\",\\\"micro\\\":true}\",\"RequestHash\":\"C25D382631B7B260BD0FA39B02938F973D0F4DCA701040BE06A89BC221135733\",\"StoreFrontCode\":null}",
++        "invoices.QueryDelivery key=manual-golden-own-key:t3 op=Manual {\"ExternalReference\":\"PKG-t3\",\"OrderNumber\":\"t3\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000003\",\"InvoiceLink\":\"https://documents.example.test/manual/t3/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
++      ],
++      "Saves": [
++        "no-transaction: Added IntegrationOutboxEvent x1, Modified ManualOrderInvoiceDeliveryState x1",
++        "no-transaction: Added IntegrationOutboxEvent x2, Modified ManualOrderInvoiceDeliveryState x1, Modified ShipmentPackage x1"
++      ],
++      "ClockReads": 4
+=8  Tables[ManualOrderInvoiceDeliveryState].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:07",
+=2  Tables[ManualOrderInvoiceDeliveryState].Rows[0].DocumentId
+~          "DocumentId": "document-t1",
+=1  Tables[ManualOrderInvoiceDeliveryState].Rows[0].ExternalReference
+~          "ExternalReference": "PKG-t1",
+=1  Tables[ManualOrderInvoiceDeliveryState].Rows[0].IdempotencyKey
+~          "IdempotencyKey": "manual-invoice-delivery:document-t1:package-t1",
+~          "PackageId": "package-t1",
+=3  Tables[ManualOrderInvoiceDeliveryState].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:07",
+~          "Version": 3
+=3  Tables[ManualOrderInvoiceDeliveryState].Rows[1].CompletedAt
+~          "CompletedAt": "T+00:00:12",
+=2  Tables[ManualOrderInvoiceDeliveryState].Rows[1].DocumentId
+~          "DocumentId": "document-t2",
+=1  Tables[ManualOrderInvoiceDeliveryState].Rows[1].ExternalReference
+~          "ExternalReference": "PKG-t2",
+~          "Id": "state-t2",
+~          "IdempotencyKey": "manual-invoice-delivery:document-t2:package-t2",
+~          "PackageId": "package-t2",
+=3  Tables[ManualOrderInvoiceDeliveryState].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:12",
+=1  Tables[ManualOrderInvoiceDeliveryState].Rows[1]
++        },
++        {
++          "AttemptCount": 1,
++          "CompletedAt": "T+00:00:16",
++          "ConnectionId": "connection",
++          "CreatedAt": "T-00:30:00",
++          "DocumentId": "document-t3",
++          "ErrorCode": null,
++          "ExternalReference": "PKG-t3",
++          "Id": "state-t3",
++          "IdempotencyKey": "manual-golden-own-key:t3",
++          "PackageId": "package-t3",
++          "RequestHash": "<hash>",
++          "Status": "CONFIRMED",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:16",
++          "Version": 3
+=10  Tables[ManualOrderInvoiceDocument].Rows[0].DocumentUrl
+~          "DocumentUrl": "https://documents.example.test/manual/t1/invoice.pdf",
+=1  Tables[ManualOrderInvoiceDocument].Rows[0].Id
+~          "Id": "document-t1",
+~          "IdempotencyKey": "manual-golden:t1",
+=2  Tables[ManualOrderInvoiceDocument].Rows[0].OrderId
+~          "OrderId": "order-t1",
+=11  Tables[ManualOrderInvoiceDocument].Rows[1].DocumentUrl
+~          "DocumentUrl": "https://documents.example.test/manual/t2/invoice.pdf",
+=1  Tables[ManualOrderInvoiceDocument].Rows[1].Id
+~          "Id": "document-t2",
+~          "IdempotencyKey": "manual-golden:t2",
+=2  Tables[ManualOrderInvoiceDocument].Rows[1].OrderId
+~          "OrderId": "order-t2",
+=6  Tables[ManualOrderInvoiceDocument].Rows[1]
++        },
++        {
++          "ConnectionId": "connection",
++          "CreatedAt": "T-01:00:00",
++          "DocumentType": "URL",
++          "DocumentUrl": "https://documents.example.test/manual/t3/invoice.pdf",
++          "FileAssetId": null,
++          "Id": "document-t3",
++          "IdempotencyKey": "manual-golden:t3",
++          "InvoiceNumber": "MAN2030000000003",
++          "IssuedAt": "T-02:00:00",
++          "OrderId": "order-t3",
++          "PackageId": null,
++          "Sha256": null,
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "UpdatedAt": "T-01:00:00",
++          "Version": 1
+=18  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "spare-order",
+=1  Tables[Order].Rows[0].Id
+~          "Id": "order-spare-order",
+=2  Tables[Order].Rows[0].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-4.00:00:00",
+=1  Tables[Order].Rows[0].OrderNumber
+~          "OrderNumber": "spare-order",
+~          "OrderedAt": "T-4.00:00:00",
+=19  Tables[Order].Rows[1].ExternalOrderId
+~          "ExternalOrderId": "t1",
+=1  Tables[Order].Rows[1].Id
+~          "Id": "order-t1",
+=4  Tables[Order].Rows[1].OrderNumber
+~          "OrderNumber": "t1",
+=20  Tables[Order].Rows[2].ExternalOrderId
+~          "ExternalOrderId": "t2",
+=1  Tables[Order].Rows[2].Id
+~          "Id": "order-t2",
+=2  Tables[Order].Rows[2].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-3.00:00:00",
+=1  Tables[Order].Rows[2].OrderNumber
+~          "OrderNumber": "t2",
+~          "OrderedAt": "T-3.00:00:00",
+=2  Tables[Order].Rows[2].StoreFrontCode
++          "StoreFrontCode": "AZ",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        },
++        {
++          "BuyerType": "Individual",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "Currency": "TRY",
++          "CustomerSearchName": "Golden",
++          "CustomerSearchStamp": "id5",
++          "CustomerSnapshotJson": {
++            "customerFirstName": "Golden"
++          },
++          "DerivedStatus": "DELIVERED",
++          "DiscountAmount": 0.0000,
++          "ExternalOrderId": "t3",
++          "GrossAmount": 100.0000,
++          "Id": "order-t3",
++          "InvoiceAddressSnapshotJson": {},
++          "LabelPrintedAt": null,
++          "LastRemoteModifiedAt": "T-3.00:00:00",
++          "NetAmount": 100.0000,
++          "OrderNumber": "t3",
++          "OrderedAt": "T-3.00:00:00",
++          "ShipmentAddressSnapshotJson": {},
++          "ShipmentDueAt": null,
+=13  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "TRENDYOL",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "TRENDYOL",
+=17  Tables[PlatformConnection].Rows[1].PlatformCode
+~          "PlatformCode": "TRENDYOL",
+=19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "PKG-t1",
+=1  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "package-t1",
+=2  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceObservedAt
+~          "MarketplaceInvoiceObservedAt": "T+00:00:07",
+=3  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceUrl
+~          "MarketplaceInvoiceUrl": "https://documents.example.test/manual/t1/invoice.pdf",
+=1  Tables[ShipmentPackage].Rows[0].OrderId
+~          "OrderId": "order-t1",
+=7  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:07",
+~          "Version": 3
+=9  Tables[ShipmentPackage].Rows[1].ExternalPackageId
+~          "ExternalPackageId": "PKG-t2",
+=1  Tables[ShipmentPackage].Rows[1].Id
+~          "Id": "package-t2",
+=2  Tables[ShipmentPackage].Rows[1].MarketplaceInvoiceObservedAt
+~          "MarketplaceInvoiceObservedAt": "T+00:00:12",
+=3  Tables[ShipmentPackage].Rows[1].MarketplaceInvoiceUrl
+~          "MarketplaceInvoiceUrl": "https://documents.example.test/manual/t2/invoice.pdf",
+=1  Tables[ShipmentPackage].Rows[1].OrderId
+~          "OrderId": "order-t2",
+=7  Tables[ShipmentPackage].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:12",
+=1  Tables[ShipmentPackage].Rows[1]
++        },
++        {
++          "CargoBarcode": null,
++          "CargoProviderExternalId": null,
++          "CargoTrackingNumber": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "CreatedBy": null,
++          "DiscountAmount": 0.0000,
++          "ExternalPackageId": "PKG-t3",
++          "GrossAmount": 100.0000,
++          "Id": "package-t3",
++          "ManualInvoiceStatus": null,
++          "MarketplaceInvoiceNumber": "MAN2030000000003",
++          "MarketplaceInvoiceObservedAt": "T+00:00:16",
++          "MarketplaceInvoiceRawStatus": null,
++          "MarketplaceInvoiceSourceUpdatedAt": null,
++          "MarketplaceInvoiceStatus": "Invoiced",
++          "MarketplaceInvoiceUrl": "https://documents.example.test/manual/t3/invoice.pdf",
++          "NetAmount": 100.0000,
++          "OrderId": "order-t3",
++          "OriginExternalPackageId": null,
++          "RawStatus": "Delivered",
++          "RemoteVersion": null,
++          "Status": "Delivered",
++          "StatusOccurredAt": "T-1.00:00:00",
++          "TenantId": "tenant",
++          "UnreadableLineCount": 0,
++          "UpdatedAt": "T+00:00:16",
++          "Version": 2
+=7  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "invoices ManualOrderInvoiceDocument created x4",
+~        "invoices ManualOrderInvoiceDocument updated x6",
+~        "orders Order created x4",
+~        "orders ShipmentPackage created x3",
+~        "orders ShipmentPackage updated x3"
+=5

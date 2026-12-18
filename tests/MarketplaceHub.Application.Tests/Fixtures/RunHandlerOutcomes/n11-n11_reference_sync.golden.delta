@@ -1,0 +1,74 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-catalog_structure_import.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "N11_REFERENCE_SYNC",
+=2  Runs[quiet].Result.ErrorCode
+~        "ErrorCode": "REFERENCE_EMPTY_RESPONSE",
+~        "ErrorSummary": "Marketplace CATEGORIES salt-okunur çağrısı boş koleksiyon döndürdü; mevcut snapshot korunuyor.",
+=7  Runs[quiet].Calls
+~      "Calls": [
++        "references.Read key=reference-sync:CATEGORIES:: {\"ResourceType\":\"CATEGORIES\",\"ParentExternalId\":null} {\"Cursor\":null,\"Limit\":1000}"
++      ]
+=3  Runs[failing].JobType
+~      "JobType": "N11_REFERENCE_SYNC",
+=2  Runs[failing].Result.ErrorCode
+~        "ErrorCode": "GOLDEN_UNSCRIPTED",
+~        "ErrorSummary": "golden: GOLDEN_UNSCRIPTED",
+=7  Runs[failing].Calls
+~      "Calls": [
++        "references.Read key=reference-sync:CATEGORIES:: {\"ResourceType\":\"CATEGORIES\",\"ParentExternalId\":null} {\"Cursor\":null,\"Limit\":1000}"
++      ]
+=18  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "N11_REFERENCE_SYNC",
+=6  Tables[IntegrationJob].Rows[0].OperationType
+~          "OperationType": "sync",
+=12  Tables[IntegrationJob].Rows[0].ResourceType
+~          "ResourceType": "connections",
+=4  Tables[IntegrationJob].Rows[0].TriggerType
+~          "TriggerType": "scheduled",
+=15  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "N11_REFERENCE_SYNC",
+=6  Tables[IntegrationJob].Rows[1].OperationType
+~          "OperationType": "sync",
+=12  Tables[IntegrationJob].Rows[1].ResourceType
+~          "ResourceType": "connections",
+=4  Tables[IntegrationJob].Rows[1].TriggerType
+~          "TriggerType": "scheduled",
+=11  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "N11",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "N11",
+=9  Tables[SyncCursor].Table
++      "Table": "SyncCursor",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 2,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id1",
++          "LastAttemptAt": "T+00:05:04",
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": null,
++          "LastDurationMs": "<duration>",
++          "LastError": "GOLDEN_UNSCRIPTED",
++          "LastErrorAt": "T+00:05:06",
++          "LastFailedCount": 2,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 1,
++          "LastRetryCount": 1,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": null,
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": null,
++          "ResourceType": "REFERENCE_DATA",
++          "TenantId": "tenant",
++          "Version": 5
++        }
++      ]
++    },
++    {
+=8
