@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { testVariant } from '../../../test/product'
 import { installTouchTips } from '../../../shared/touch-tips'
 import { ProductVariantCell } from './ProductVariantCell'
-import { CLOSE_DELAY, closeVariantTip, openVariantTipAnchor } from './variant-tip'
+import { closeVariantTip, openVariantTipAnchor } from './variant-tip'
 
 // Owner, 16 Dec 2026: he counts the shelf with this window, so a press on a number marks it as counted.
 // jsdom has no popover API: the tips carry a fake one (display: jsdom does not focus an element its own style sheet hides).
@@ -90,20 +90,27 @@ describe('counting stock in the variant window', () => {
     expect(rowClick).toHaveBeenCalledTimes(1)
   })
 
-  it('a mark in a window open under the pointer alone pins it as a click on the cell does', async () => {
+  it('hover opens nothing; a click opens the window and it stays when the pointer leaves, with aria-expanded; another row\'s click moves it', async () => {
     await hover(cell())
+    expect(isOpen()).toBe(false)
+    await press(cell())
     expect(isOpen()).toBe(true)
+    expect(cell().getAttribute('aria-expanded')).toBe('true')
     await hover(cell(), false)
     await hover(tip())
     await press(number('Gri L'))
     await hover(tip(), false)
-    await wait(CLOSE_DELAY * 4)
+    await wait(1000)
     expect(isOpen()).toBe(true)
-    // Another row's window neither takes over nor is drawn beside it.
-    await hover(cell(1))
-    expect(isOpen(1)).toBe(false)
-    expect(cell(1).parentElement!.hasAttribute('data-vtip-shut')).toBe(true)
     expect(counted()).toEqual(['Gri L, 12 adet, sayıldı'])
+    // Another row's hover leaves it alone; its click takes the window over and clears the marks.
+    await hover(cell(1))
+    expect(isOpen()).toBe(true)
+    expect(isOpen(1)).toBe(false)
+    await press(cell(1))
+    expect(isOpen(1)).toBe(true)
+    expect(isOpen()).toBe(false)
+    expect(counted()).toEqual([])
   })
 
   it('a press outside, Esc, a second click on the cell and another row close it; opened again it is clean', async () => {
@@ -312,12 +319,9 @@ describe('counting stock in the variant window', () => {
   })
 
   it('row marks keep the window open like a number mark, closing clears them, and a refresh keeps them by variant id', async () => {
-    await hover(cell())
-    await hover(cell(), false)
-    await hover(tip())
+    await press(cell())
     await press(rowButton('Bordo'))
-    await hover(tip(), false)
-    await wait(CLOSE_DELAY * 4)
+    await wait(1000)
     expect(isOpen()).toBe(true)
     expect(tip().hasAttribute('data-tip-held')).toBe(true)
     await draw({ 'gri-l': 11, 'bordo-xl': 1, 'bordo-l': 2 })
