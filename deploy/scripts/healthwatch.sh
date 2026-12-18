@@ -13,7 +13,7 @@ set -Eeuo pipefail
 #   - the fail2ban sshd jail (install-fail2ban-sshd.sh --check; a missing/stopped jail is a problem, no fail2ban a note);
 #   - failed ravencia-* systemd units, the age of the WAL archive published for the off-site copy
 #     (RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS, default 13) and of the last Google Drive copy and the WAL it carried
-#     (RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS, default 13);
+#     (RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS, default 26);
 #   - every run writes <state dir>/last.txt (time, ok or the problems, whether an alert channel exists): the record
 #     that stays when no alert channel is configured, printed by the read-only "host" request;
 #   - self-heal: an API container that Docker reports "unhealthy" on two
@@ -162,8 +162,9 @@ if [[ -n "$postgres_id" ]]; then
   fi
   # The worker's Google Drive copy (the host tenant's "offsite-backup-state", the one the Drive backup page shows): the last
   # full set copy and the WAL archive it carried, as ages in seconds ("-1" when never). No row, no Drive copy set up: nothing
-  # to judge. The limit is the same as for the host's own WAL publication below (RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS, 13: two
-  # copies a day, 12 hours apart, plus an hour).
+  # to judge. The limit (RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS, 26) fits one copy a night (21:00 UTC = 00:00 Istanbul, 18 Dec
+  # 2026): 24 hours between copies, the 15 minutes the WAL archive it carries (20:45 UTC) predates the copy, and up to an hour
+  # of waiting for a late evening set (20:30 UTC) or of retries.
   drive_state="$("${sudo_cmd[@]}" docker exec "$postgres_id" psql -X -U marketplacehub -d marketplacehub -AtF ' ' -c \
     "select coalesce(extract(epoch from now() - (s.\"ValueJson\"::jsonb->>'lastSuccessAt')::timestamptz)::bigint, -1),
             case when s.\"ValueJson\"::jsonb ? 'lastWalShippedAt'
@@ -176,7 +177,7 @@ if [[ -n "$postgres_id" ]]; then
     # Without archive_mode there is no WAL to expect in the copy: its age is then not judged.
     drive_copy_age="${BASH_REMATCH[1]}"
     drive_wal_age="$(( wal_archive_on ? BASH_REMATCH[2] : 0 ))"
-    drive_problem="$(drive_copy_problem "$drive_copy_age" "$drive_wal_age" "${RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS:-13}")"
+    drive_problem="$(drive_copy_problem "$drive_copy_age" "$drive_wal_age" "${RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS:-26}")"
     [[ -z "$drive_problem" ]] || problems+=("$drive_problem")
     # "lastWalShippedAt" is not in the record at all (written by a worker version before the field existed): unknown stays
     # unknown, no problem, only a note until the next copy rewrites the record (never "carries no WAL" for a missing key).
@@ -216,7 +217,7 @@ if "${sudo_cmd[@]}" test -e "$repository_root/deploy/secrets/secrets_escrow.enab
   if (( escrow_status != 0 )); then problems+=("${escrow_output##*$'\n'} (secrets-escrow.sh)"); fi
 fi
 
-# Newest backup set in the staging volume (11:59 and 23:59 Istanbul and before
+# Newest backup set in the staging volume (11:59 and 23:30 Istanbul and before
 # every deploy). 30 hours leaves room for one missed run; after a stop the backup
 # timer's Persistent=true catch-up runs within the first minutes after boot.
 backup_max_age_hours="${RAVENCIA_BACKUP_MAX_AGE_HOURS:-30}"

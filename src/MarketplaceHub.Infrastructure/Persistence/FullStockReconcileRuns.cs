@@ -11,7 +11,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // "Stok ve Fiyat Kontrolü" (FullStockReconcilePolicy): what a run of a connection would send (the plan, shared by the
 // confirmation, the Excel list and the run itself, so the numbers shown are the ones sent), who may run one, the start of a
 // run and its bell notices. The plan is built by the normal composer for every active offer of the connection on a
-// non-draft card, with the stock marks bypassed (resendVariantIds) and the price held as in "Stoğu Yeniden Gönder".
+// non-draft card, with the stock marks bypassed (resendVariantIds) and the price held as in "Stok ve Fiyatı Yeniden Gönder".
 internal static class FullStockReconcileRuns
 {
     internal static readonly string[] Platforms = [.. PlatformProfile.All.Select(profile => profile.Code)];

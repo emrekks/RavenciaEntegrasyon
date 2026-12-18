@@ -23,7 +23,12 @@ public sealed record CommissionTariffView(
     // The file's name for the period ("3 Gün"; null when it names none) and the file the period came from: the periods
     // of one file (Trendyol's "3 Gün" and "4 Gün" of a week) share a GroupId, the Id of the file's first period.
     string? PeriodLabel = null,
-    Guid? GroupId = null);
+    Guid? GroupId = null,
+    // The period as the file itself gives it ("15 Aralık 08.00-18 Aralık 07.59", end exclusive), null when its text does
+    // not read. PeriodStart/PeriodEnd are the validity the seller picked, which every calculation uses; the panel warns
+    // when the two differ.
+    DateTimeOffset? FilePeriodStart = null,
+    DateTimeOffset? FilePeriodEnd = null);
 
 public sealed record CommissionTariffUploadResult(IReadOnlyList<CommissionTariffView> Tariffs, int ImportedRows, int SkippedRows, bool AlreadyUploaded, IReadOnlyList<string> Warnings);
 

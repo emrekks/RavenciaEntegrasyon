@@ -23738,6 +23738,73 @@
             "$ref": "#/components/responses/ServerError"
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "reference-data"
+        ],
+        "operationId": "deleteReferenceDataBrandsShrinkApproval",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandListShrinkView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
       }
     },
     "/api/v1/reference-data/brands/summary": {
@@ -32177,6 +32244,20 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "filePeriodStart": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "filePeriodEnd": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -55567,7 +55648,9 @@
           "eligible",
           "sendCount",
           "variants",
-          "priceCount"
+          "priceCount",
+          "writesStock",
+          "writesPrice"
         ],
         "type": "object",
         "properties": {
@@ -55619,6 +55702,14 @@
             "type": "integer",
             "format": "int32",
             "default": 0
+          },
+          "writesStock": {
+            "type": "boolean",
+            "default": true
+          },
+          "writesPrice": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -55632,7 +55723,8 @@
           "priceNote",
           "connections",
           "requiresRideAlongAcknowledgement",
-          "includePrice"
+          "includePrice",
+          "kind"
         ],
         "type": "object",
         "properties": {
@@ -55671,6 +55763,10 @@
           "includePrice": {
             "type": "boolean",
             "default": false
+          },
+          "kind": {
+            "type": "string",
+            "default": "STOCK"
           }
         }
       },
@@ -55764,6 +55860,12 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -55921,6 +56023,46 @@
             ]
           },
           "priceNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "marketQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "marketQuantityAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "marketQuantitySource": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "marketSalePrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "marketPriceAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "marketPriceSource": {
             "type": [
               "null",
               "string"

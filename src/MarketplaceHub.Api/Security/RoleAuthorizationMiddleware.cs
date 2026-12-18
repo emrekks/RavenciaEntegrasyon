@@ -205,7 +205,7 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // Toplu Değer Ata rewrites one field (or one category attribute) across whole models at once: the owner's and administrators'.
             case "products" when segments.Length == 4 && last is "bulk-field" or "bulk-attribute" || segments.Length == 5 && segments[3].Equals("bulk-field", StringComparison.OrdinalIgnoreCase) && last == "preview":
                 return ElevatedRoles;
-            // "Stoğu Pazaryerlerine Yeniden Gönder" writes the panel stock to every marketplace whatever was sent before:
+            // "Stok ve Fiyatı Yeniden Gönder" writes the panel stock to every marketplace whatever was sent before:
             // the owner's and administrators', its preview too (POST products/stock-resend, products/stock-resend/preview).
             // Opening and closing products for sale on one marketplace (products/sale-status, its preview too) is theirs as well.
             case "products" when segments.Length is 4 or 5

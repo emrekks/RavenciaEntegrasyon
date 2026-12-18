@@ -701,6 +701,8 @@ export type CommissionTariffView = {
   isCurrent: boolean
   periodLabel?: null | string
   groupId?: null | string
+  filePeriodStart?: null | string
+  filePeriodEnd?: null | string
 }
 
 export type CommonLabelCommand = {
@@ -5671,6 +5673,8 @@ export type StockResendConnectionPreview = {
   variants: StockResendVariantRow[]
   rideAlong?: null | StockResendRideAlongCard[]
   priceCount: number
+  writesStock: boolean
+  writesPrice: boolean
 }
 
 export type StockResendPreview = {
@@ -5683,6 +5687,7 @@ export type StockResendPreview = {
   connections: StockResendConnectionPreview[]
   requiresRideAlongAcknowledgement: boolean
   includePrice: boolean
+  kind: string
 }
 
 export type StockResendQueued = {
@@ -5705,6 +5710,7 @@ export type StockResendRequest = {
   acknowledgeRideAlong?: boolean
   includePrice?: boolean
   connectionIds?: null | string[]
+  kind?: null | string
 }
 
 export type StockResendRideAlongCard = {
@@ -5739,6 +5745,12 @@ export type StockResendVariantRow = {
   lastSentListPrice?: null | number
   cardStatus?: null | string
   priceNote?: null | string
+  marketQuantity?: null | number
+  marketQuantityAt?: null | string
+  marketQuantitySource?: null | string
+  marketSalePrice?: null | number
+  marketPriceAt?: null | string
+  marketPriceSource?: null | string
 }
 
 export type StockSetCommand = {
@@ -6457,6 +6469,24 @@ export interface ApiOperations {
     status: 204
     response: void
     errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
+  }
+  deleteReferenceDataBrandsShrinkApproval: {
+    method: "DELETE"
+    path: "/api/v1/reference-data/brands/shrink/approval"
+    pathParams: Record<string, never>
+    query: {
+      connectionId: string
+    }
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: never
+    status: 200
+    response: BrandListShrinkView
+    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
   }
   deleteSettingsUsersInvitationsByInvitationId: {
     method: "DELETE"

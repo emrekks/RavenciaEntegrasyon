@@ -417,6 +417,10 @@ purpose (`TurkeyTime.cs`).
   `Tarife Seçimi` ("3 Günlük Fiyat", "4 Günlük Fiyat", "7 Günlük Fiyat", "Trendyol Satış Fiyatı"): one price per row,
   so a product priced alike in both periods is "7 Günlük Fiyat" (`TrendyolTariffWorkbook`). A file uploaded before
   31 Oct 2026 03:02 kept only its first period and not the file itself; uploading the same file again adds the second.
+  The week does not always start on Thursday: the file of 17 Dec 2026 has "15 Aralık 08.00-18 Aralık 07.59" (3 Gün,
+  Tuesday) and "18 Aralık 08.00-22 Aralık 07.59" (4 Gün), seven days in all. The panel's validity days (Geçerlilik
+  Tarihleri) take the file's clock since 18 Dec 2026: 15–22 Aralık is 15 Aralık 08:00 to 22 Aralık 07:59, [start, end)
+  in UTC (`CommissionTariffValidity.Bounds`); before, they were whole days (15 Aralık 00:00 – 22 Aralık 23:59, eight days).
 - Catalog import and brands (owner decision 12 Nov 2026, replacing the 28 Oct rule): a listing carries `brand.id` and
   `brand.name` (`TrendyolJsonMapper.ProductSnapshot`), and the import maps it like the category: the brand mapping on
   the connection for that id (re-verified if it was not VERIFIED); else the panel brand with the same catalog key

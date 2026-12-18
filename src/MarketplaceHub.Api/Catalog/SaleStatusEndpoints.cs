@@ -6,7 +6,7 @@ using static MarketplaceHub.Api.Common.EndpointHelpers;
 namespace MarketplaceHub.Api.Catalog;
 
 // "Satışa Aç / Satışa Kapat" on one marketplace (SaleStatusService), from the products page: the owner and administrators only,
-// like "Zorla Yeniden Gönder". The preview counts from what the panel holds; the request queues one job for one store.
+// like "Stok ve Fiyatı Yeniden Gönder". The preview counts from what the panel holds; the request queues one job for one store.
 public static class SaleStatusEndpoints
 {
     public static RouteGroupBuilder MapSaleStatusEndpoints(this RouteGroupBuilder api)

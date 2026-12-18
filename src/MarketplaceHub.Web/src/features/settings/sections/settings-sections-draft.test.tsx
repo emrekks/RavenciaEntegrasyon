@@ -19,7 +19,7 @@ const offsiteStart = {
   clientId: '123456789-abcdefghijklmnop.apps.googleusercontent.com', clientSecretSaved: true, redirectUri: 'https://panel.example.invalid/settings/google-drive-callback',
   scopes: 'openid email', connected: true, account: 'owner@gmail.com', connectedAt: '2026-11-13T09:00:00Z', authorizationInvalid: false, authorizationError: null,
   folderId: 'folder-1', lastAttemptAt: '2026-11-13T09:30:00Z', lastSuccessAt: '2026-11-13T09:31:00Z', lastSet: '20261113T085901Z', lastSize: 157286400,
-  lastError: null, lastErrorAt: null, consecutiveFailures: 0, requestedAt: null, runningSince: null, nextRunAt: '2026-11-13T21:30:00Z', remoteCopies: 3, updatedAt: '2026-11-13T08:00:00Z', version: 4
+  lastError: null, lastErrorAt: null, consecutiveFailures: 0, requestedAt: null, runningSince: null, nextRunAt: '2026-11-13T21:00:00Z', remoteCopies: 3, updatedAt: '2026-11-13T08:00:00Z', version: 4
 }
 
 vi.mock('../../../shared/api', async importOriginal => {

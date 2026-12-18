@@ -46,6 +46,8 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   rebuilds and restarts only caddy: api and worker keep running their image, also tagged with the new sha, and
   `ship.sh` reports it live once caddy runs the sha.
 - Batch small UI requests that arrive close together into one ship instead of one ship each.
+- A branch with a user-visible change adds its release note under `src/MarketplaceHub.Web/release-notes/` (`yyyy-mm-dd-topic.md`, one to
+  three short Turkish lines for the owner, rules in its README.md); the "Yeni Sürüm Hazır" card lists the notes a tab has not seen.
 - The host runs around the clock (no nightly stop since 27 October 2026) and a validated push deploys at any hour. If the
   host was stopped by hand, ship what was pushed meanwhile with `gh workflow run deploy.yml --ref main` once it is up.
 - Several sessions commit in this checkout and on `main` at once. Work in a worktree under `.claude/worktrees/` and
@@ -64,7 +66,7 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   runs them before every deploy), deploy files and the lasting docs only: `docs/ISLEYIS-KILAVUZU.md` (the
   index; its chapters are `docs/kilavuz/NN-konu.md`, and tests pin their facts to the code), `docs/CI-CD-DEPLOY.md`, `docs/RUNBOOK-*.md`, and the sources code cites (`docs/KARGO-TARIFELERI-2026.md` with
   `docs/kargo-tarifeleri/`, `docs/*-ENTEGRASYON-PLANI.md`, `docs/PAZARYERI-VERI-CEKIMI-PLANI.md`,
-  `docs/EFATURA-MUKELLEF-SORGUSU.md`).
+  `docs/EFATURA-MUKELLEF-SORGUSU.md`), and the web's release notes (`src/MarketplaceHub.Web/release-notes/`, product text).
 - Never commit reports, handoff notes, scans, audits, one-task plans, HTML proposal or check pages, screenshots, logs or
   test output: write them to the scratchpad, or to `.local-docs/` in the main checkout (gitignored) when they must
   outlast the session.

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ApiAnswer } from '../../../../shared/api/api-answer'
 import { hubApi } from '../../../../shared/api'
@@ -6,18 +6,17 @@ import { queryKeys } from '../../../../shared/api/query-keys'
 import { useUnsavedChangesGuard } from '../../../../shared/draft-edits'
 import { UiIcon } from '../../../../shared/components'
 import { useCanSaveMappings } from '../../../elevated-role'
-import type { MarketplaceConnection, Product } from '../../shared'
+import { RrImagePreview } from '../../../../shared/ui/rr-components'
+import type { LightboxImage, MarketplaceConnection, Product } from '../../shared'
 import { bulkPublishPlatformName } from '../bulk-publish-status'
 import type { BulkReadiness } from '../use-bulk-readiness'
-import { collectPublishGaps, filterPublishGaps, noGaps, productGapsHolding, productsFilter, readyRecords, type GapFilter } from './collect-gaps'
-import { CategoryGaps } from './CategoryGaps'
-import { ConnectionGaps } from './ConnectionGaps'
-import { GapChips } from './GapChips'
+import { collectPublishGaps, filterPublishGaps, noGaps, productGapsHolding, type GapFilter } from './collect-gaps'
 import { GapFooter } from './GapFooter'
-import type { GapStore } from './GapParts'
-import { ProductGaps } from './ProductGaps'
-import { ValueGaps } from './ValueGaps'
+import { GapSide, MainHead, storeStatus, type SideItem } from './GapSide'
+import type { GapStore, ModelPictures } from './GapParts'
+import { GapSteps } from './GapSteps'
 import { count } from './gap-texts'
+import { modelsHeld, productSteps, productsView, shownSteps, storeSteps, useSeenSteps, type ShownStep } from './gap-steps'
 import type { FieldMappingGap, GapSummary, ProductFieldGap, VariantImageGap } from './gap-types'
 import { useGapChoices } from './use-gap-choices'
 import './publish-gaps.css'
@@ -26,35 +25,56 @@ const FieldGapWindow = lazy(() => import('./FieldGapWindow'))
 const FieldFillWindow = lazy(() => import('./FieldFillWindow'))
 const VariantImageWindow = lazy(() => import('./VariantImageWindow'))
 
-// "Eksikleri Gider" of the bulk publish window (owner, 17 Dec 2026): what keeps the selected products off the stores, listed by cause
-// for every store at once instead of product by product. Category and value mappings are chosen here and saved together; nothing is
-// chosen for the user. A field with no mapping opens the category fields window over this one; what a product lacks is asked for in
-// the missing field window, or opens the product in a tab of its own where only its form holds it.
+// "Eksikleri Gider" of the bulk publish window, step by step (owner, 18 Dec 2026, design A): the selected stores on the left with a plain
+// status, the chosen store's steps on the right, numbered, each saving its own choices; what the products lack is filled once, under
+// "Ürün Bilgileri". Nothing is chosen for the user. A field with no mapping opens the category fields window over this one; what a
+// product lacks is asked for in the missing field window, or opens the product in a tab of its own where only its form holds it; a
+// product's picture opens large in the product list's own preview.
 // The window keeps it mounted behind Platformlar (`active` false draws nothing), so its choices stay and the tab's count is there.
-export default function PublishGapsTab({ active, readiness, connections, filter, onFilter, onSummary, onBack, onClose }: {
+export default function PublishGapsTab({ active, readiness, connections, products, filter, onFilter, onSummary, onBack }: {
   active: boolean
   readiness: BulkReadiness
   connections: readonly Pick<MarketplaceConnection, 'id' | 'platformCode' | 'displayName'>[]
+  // The selected records the product list holds, for their pictures and titles.
+  products: readonly Product[]
   filter: GapFilter
   onFilter: (filter: GapFilter) => void
   onSummary: (summary: GapSummary) => void
   onBack: () => void
-  onClose: () => void
 }) {
   const { byConnection, done } = readiness
   const gaps = useMemo(() => done ? collectPublishGaps(byConnection, connections) : noGaps, [byConnection, connections, done])
-  const ready = useMemo(() => readyRecords(byConnection, gaps, connections), [byConnection, connections, gaps])
   const stores = useMemo(() => gapStores(connections), [connections])
   const work = useGapChoices(gaps, readiness)
   const saving = Boolean(work.progress)
   useUnsavedChangesGuard(work.count > 0)
-  useEffect(() => { onSummary({ total: gaps.total, unsaved: work.count, saving }) }, [gaps.total, onSummary, saving, work.count])
   // A save or a check asked for here is running: the choices hold still.
   const busy = saving || readiness.rechecking.size > 0
   // The catalog routes' write gate (owner, administrators, operations): the mappings and the variant pictures, whose save
   // (PUT files/product-media-reconcile) is one of those routes, as on the product's own page.
   const canSave = useCanSaveMappings()
   const client = useQueryClient()
+
+  const views = useMemo(() => new Map([...stores.map(store => [store.id, storeSteps(gaps, store.id)] as const), [productsView, productSteps(gaps)] as const]), [gaps, stores])
+  const seen = useSeenSteps(views, done)
+  const { choices, changing } = work
+  const shown = useMemo(() => new Map([...views].map(([view, live]) => [view, shownSteps(seen.get(view), live, {
+    choices, changing, reading: view !== productsView && readiness.rechecking.has(view)
+  })] as const)), [changing, choices, readiness.rechecking, seen, views])
+  const stepsOf = useCallback((view: string): readonly ShownStep[] => shown.get(view) ?? [], [shown])
+  const open = (view: string) => stepsOf(view).filter(step => step.state !== 'done')
+  // The tab's count: each store's own steps left, and the products' steps once (a store's "Ürün Bilgisi" step is the same work).
+  const total = stores.reduce((sum, store) => sum + open(store.id).filter(step => step.kind !== 'product' && step.kind !== 'images').length, 0) + open(productsView).length
+  useEffect(() => { onSummary({ total: done ? total : 0, unsaved: work.count, saving }) }, [done, onSummary, saving, total, work.count])
+
+  // The view on the right: the one pressed (or whose red pill was pressed on Platformlar), else the first that has something left, kept.
+  const [pinned, setPinned] = useState('')
+  const first = stores.find(store => open(store.id).length)?.id ?? (open(productsView).length ? productsView : stores[0]?.id ?? '')
+  if (done && !filter && !pinned && first) setPinned(first)
+  const selected = filter === productsView || stores.some(store => store.id === filter) ? filter : pinned || first
+
+  const [lightbox, setLightbox] = useState<LightboxImage | null>(null)
+  const pictures = useModelPictures(products, byConnection, setLightbox)
   const [fieldGap, setFieldGap] = useState<FieldMappingGap | null>(null)
   // As it was when "Doldur" was pressed: the window keeps its models while the row behind it shrinks.
   const [filling, setFilling] = useState<ProductFieldGap | null>(null)
@@ -70,41 +90,48 @@ export default function PublishGapsTab({ active, readiness, connections, filter,
       setAssigning({ gap, product })
     } catch (reason) { setImageRead({ key: gap.key, error: `Ürün okunamadı: ${reason instanceof Error ? reason.message : 'bağlantı hatası'}` }) }
   }
-  const view = useMemo(() => filterPublishGaps(gaps, filter), [filter, gaps])
-  const store = stores.find(item => item.id === filter)
-  const holding = store ? productGapsHolding(gaps, store.id) : null
-  const held = holding ? holding.products.length + holding.images.length : 0
-  const allReady = done && gaps.total === 0 && gaps.waiting.length === 0
 
   if (!active) return null
+  const store = stores.find(item => item.id === selected)
+  const steps = stepsOf(selected)
+  const allReady = done && total === 0 && gaps.waiting.length === 0 && work.count === 0
+  const sideStores: SideItem[] = stores.map(item => ({ ...item, status: storeStatus(stepsOf(item.id), !done || readiness.rechecking.has(item.id)) }))
+  const productItem: SideItem | null = stepsOf(productsView).length ? { id: productsView, name: 'Ürün Bilgileri', status: productStatus(open(productsView), views.get(productsView) ?? []) } : null
+  const name = store?.name ?? 'Ürün Bilgileri'
+  const stepsDone = steps.filter(step => step.state === 'done').length
+  const sentence = !done ? 'Kontrol ediliyor…' : allReady ? 'Hepsi hazır' : steps.length ? `${store ? name : 'Ürün bilgileri'} için ${count(stepsDone)} / ${count(steps.length)} adım tamam` : `${name} için eksik yok`
+  const status = work.progress ? `Kaydediliyor: ${count(work.progress.done)} / ${count(work.progress.total)}`
+    : busy ? 'Yeniden kontrol ediliyor…' : canSave ? '' : 'Eşlemeleri yalnız sahip, yönetici ve operasyon rolleri kaydedebilir.'
+  // Checks again what the view lists, and only that.
+  const recheck = () => void work.recheckListed(store ? { ...filterPublishGaps(gaps, store.id), ...productGapsHolding(gaps, store.id) } : filterPublishGaps(gaps, productsView))
   return <>
     <div className="product-publish-popup-body pg-body" role="tabpanel" id="bulk-publish-panel" aria-labelledby="bulk-publish-tab-gaps"><div className={`publish-gaps${allReady ? ' is-ready' : ''}`}>
-    {!done ? <p className="pg-waiting is-alone" role="status"><UiIcon name="loader" size={14} />Yayın hazırlığı kontrol ediliyor: {count(readiness.checked)} / {count(readiness.total)} ürün</p>
-      : allReady ? <>
-        <div className="pg-ready" role="status"><UiIcon name="circleCheck" size={28} /><strong>Hepsi hazır</strong><p>Eksik kalmadı; mağazaları Platformlar sekmesinde seçip yayınlayın.</p></div>
-        {/* A category mapped to the wrong place is changed here too, whatever else is ready. */}
-        {view.categories.length > 0 && <CategoryGaps rows={view.categories} stores={stores} work={work} canSave={canSave} busy={busy} />}
-      </>
-        : <>
-          <GapChips gaps={gaps} stores={stores} filter={filter} onFilter={onFilter} />
-          {view.categories.length > 0 && <CategoryGaps rows={view.categories} stores={stores} work={work} canSave={canSave} busy={busy} />}
-          {view.values.length + view.fields.length + view.waiting.length > 0 && <ValueGaps gaps={view} stores={stores} work={work} canSave={canSave} busy={busy} onMapField={setFieldGap} />}
-          <ProductGaps gaps={view} stores={stores} work={work} busy={busy} canAssign={canSave} imageRead={imageRead} onFill={setFilling} onAssign={gap => void openImages(gap)} />
-          {view.connections.length + view.checks.length > 0 && <ConnectionGaps gaps={view} stores={stores} busy={busy} onRetryStore={id => void readiness.recheckStore(id)}
-            onRetryCheck={check => void work.recheckListed({ ...view, categories: [], values: [], fields: [], products: [], images: [], connections: [], checks: [check] })} />}
-          {store && view.total === 0 && !view.waiting.length && <p className="pg-also">{store.name} için yapılacak eşleme kalmadı{held > 0 ? '; ürünlerde şu eksikler var:' : '.'}</p>}
-          {store && held > 0 && (view.total > 0 || view.waiting.length > 0
-            ? <p className="pg-also">{store.name} ayrıca {count(held)} ürün bilgisi eksiğini bekliyor. <button type="button" onClick={() => onFilter(productsFilter)}>Ürün Bilgisini Göster</button></p>
-            : <ProductGaps gaps={holding!} stores={stores} work={work} busy={busy} canAssign={canSave} imageRead={imageRead} onFill={setFilling} onAssign={gap => void openImages(gap)} />)}
-          {filter === productsFilter && view.total === 0 && <p className="pg-also">Ürün bilgisi eksiği kalmadı.</p>}
-        </>}
+      {!done ? <p className="pg-waiting is-alone" role="status"><UiIcon name="loader" size={14} />Yayın hazırlığı kontrol ediliyor: {count(readiness.checked)} / {count(readiness.total)} ürün</p>
+        : <div className="pg-layout">
+          <GapSide stores={sideStores} products={productItem} selected={selected} onSelect={onFilter} />
+          <section className="pg-main" aria-label={name}>
+            <MainHead name={name} platformCode={store?.platformCode} note={store ? undefined : 'Bir kez doldurun, tüm mağazalar için geçerli olur'} steps={steps} busy={busy} onRecheck={recheck} />
+            {!steps.some(step => step.state !== 'done') && <p className="pg-ready-line" role="status"><UiIcon name="circleCheck" size={18} />
+              <span><b>{allReady ? 'Hepsi hazır' : `${name} hazır`}</b>{allReady ? 'Eksik kalmadı; mağazaları Platformlar sekmesinde seçip yayınlayın.' : 'Bu bölümde eksik kalmadı; soldan sıradakini seçin.'}</span></p>}
+            <GapSteps key={selected} view={selected} steps={steps} store={store} stores={stores} gaps={gaps} work={work} canSave={canSave} busy={busy} pictures={pictures} imageRead={imageRead}
+              onMapField={setFieldGap} onFill={setFilling} onAssign={gap => void openImages(gap)} onRetryStore={id => void readiness.recheckStore(id)}
+              onRetryCheck={check => void work.recheckListed({ ...noGaps, checks: [check] })} />
+          </section>
+        </div>}
     </div></div>
-    <GapFooter work={work} ready={ready} canSave={canSave} busy={busy} checking={!done} allReady={allReady} onRecheck={() => void work.recheckListed(view)} onBack={onBack} onClose={onClose} />
+    <GapFooter sentence={sentence} status={status} unsaved={work.count} allReady={allReady} onBack={onBack} />
     {fieldGap && <Suspense fallback={null}><FieldGapWindow gap={fieldGap} gaps={gaps} platformCode={stores.find(item => item.id === fieldGap.connectionId)?.platformCode ?? ''}
       onClose={() => { setFieldGap(null); void readiness.recheckStore(fieldGap.connectionId) }} /></Suspense>}
     {filling && <Suspense fallback={null}><FieldFillWindow gap={filling} stores={stores} onSaved={outcome => void work.fieldFilled(filling, outcome)} onClose={() => setFilling(null)} /></Suspense>}
     {assigning && <Suspense fallback={null}><VariantImageWindow gap={assigning.gap} product={assigning.product} onSaved={outcome => void work.imagesAssigned(assigning.gap, outcome)} onClose={() => setAssigning(null)} /></Suspense>}
+    {/* The product list's picture preview (ImageLightboxModal draws the same, with the model code under the title). */}
+    {lightbox && <RrImagePreview title={lightbox.title} crumb={lightbox.modelCode ? `Model Kodu: ${lightbox.modelCode}` : undefined} sources={[lightbox.url]} onClose={() => setLightbox(null)} />}
   </>
+}
+
+// "2 ürün eksik": the models the products' own steps hold back.
+function productStatus(open: readonly ShownStep[], live: Parameters<typeof modelsHeld>[0]): SideItem['status'] {
+  return open.length ? { tone: 'warning', text: `${count(modelsHeld(live))} ürün eksik` } : { tone: 'ok', text: 'Hazır' }
 }
 
 // A store goes by its platform's name, or by its own where two stores share a platform.
@@ -113,4 +140,24 @@ function gapStores(connections: readonly Pick<MarketplaceConnection, 'id' | 'pla
     const name = bulkPublishPlatformName(platformCode)
     return { id, platformCode, name: connections.filter(other => other.platformCode === platformCode).length > 1 ? displayName || name : name }
   })
+}
+
+// A model's picture and title as the product list has them (the family gallery's first picture, as its row shows), else as the check read
+// the record; read again when the check is.
+function useModelPictures(products: readonly Product[], byConnection: BulkReadiness['byConnection'], open: (image: LightboxImage) => void): ModelPictures {
+  const client = useQueryClient()
+  return useMemo(() => {
+    const listed = new Map(products.map(product => [product.id, product]))
+    const known = new Map<string, { url: string | null; title: string }>()
+    for (const { entries } of byConnection.values()) for (const { productId } of entries) {
+      if (known.has(productId)) continue
+      const record = listed.get(productId) ?? client.getQueryData<Product>(queryKeys.product(productId))
+      known.set(productId, { url: record?.familyImageUrl || record?.primaryImageUrl || record?.mediaUrls?.[0] || null, title: record?.title?.trim() ?? '' })
+    }
+    const first = <T,>(ids: readonly string[], read: (item: { url: string | null; title: string }) => T | null) => {
+      for (const id of ids) { const item = known.get(id); const value = item ? read(item) : null; if (value) return value }
+      return null
+    }
+    return { of: model => first(model.productIds, item => item.url), title: model => first(model.productIds, item => item.title || null) ?? '', open }
+  }, [byConnection, client, open, products])
 }

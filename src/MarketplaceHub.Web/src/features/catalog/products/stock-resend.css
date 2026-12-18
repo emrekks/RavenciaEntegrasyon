@@ -1,4 +1,4 @@
-/* Ürünler › "Stoğu Pazaryerlerine Yeniden Gönder" (StockResendDialog). Scoped to the window's own classes. */
+/* Ürünler › "Stok ve Fiyatı Yeniden Gönder" (StockResendDialog). Scoped to the window's own classes. */
 .rr-layer .srs-modal .rr-m-body { display: flex; flex-direction: column; gap: 12px; }
 .rr-layer .srs-modal .rr-m-body > * { min-width: 0; max-width: 100%; }
 .rr-layer .srs-warn span { line-height: 1.5; }
@@ -9,6 +9,7 @@
 .rr-layer .srs-bar .rr-seg button { flex: 0 0 auto; height: 34px; min-height: 0; }
 .rr-layer .srs-count { min-width: 20px; padding: 0 6px; color: var(--rr-ink); text-align: center; background: var(--rr-bg); border-radius: 7px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .rr-layer .srs-zero { display: inline-flex; align-items: center; gap: 8px; height: 36px; color: var(--rr-ink); white-space: nowrap; font-size: 13px; cursor: pointer; }
+.rr-layer .srs-filters { display: inline-flex; align-items: center; gap: 16px; }
 .rr-layer .srs-price { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--rr-muted); font-size: 12.5px; }
 .rr-layer .srs-ride > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .rr-layer .srs-ride ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -20,17 +21,28 @@
 .rr-layer .srs-ride-card .srs-tag { margin-left: 0; }
 .rr-layer .srs-tag-warn { color: var(--rr-warn); border-color: color-mix(in srgb, var(--rr-warn) 45%, var(--rr-line-strong)); }
 .rr-layer .srs-ack { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; color: var(--rr-ink); font-weight: 600; cursor: pointer; }
-.rr-layer .srs-tblwrap { max-height: 46vh; overflow: auto; border: 1px solid var(--rr-line-strong); border-radius: 12px; }
+.rr-layer .srs-basis { margin: 0; color: var(--rr-muted); font-size: 12.5px; }
+.rr-layer .srs-tblwrap { flex: 1 1 280px; min-height: 200px; overflow: auto; border: 1px solid var(--rr-line-strong); border-radius: 12px; }
 .rr-layer .srs-tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
-.rr-layer .srs-tbl th { position: sticky; top: 0; z-index: 1; padding: 9px 12px; color: var(--rr-muted); text-align: left; white-space: nowrap; background: var(--rr-raised); border-bottom: 1px solid var(--rr-line-strong); font-size: 12px;
+/* The head stays in view as one block (the two-row head of Stok ve Fiyat included). */
+.rr-layer .srs-tbl thead { position: sticky; top: 0; z-index: 1; }
+.rr-layer .srs-tbl th { padding: 9px 12px; color: var(--rr-muted); text-align: left; white-space: nowrap; background: var(--rr-raised); border-bottom: 1px solid var(--rr-line-strong); font-size: 12px;
   font-weight: 600; }
-.rr-layer .srs-tbl td { padding: 9px 12px; color: var(--rr-ink); vertical-align: top; border-bottom: 1px solid var(--rr-line); }
+.rr-layer .srs-tbl th.srs-grp { color: var(--rr-ink); text-align: center; border-left: 1px solid var(--rr-line); }
+.rr-layer .srs-tbl td { height: 36px; padding: 4px 12px; color: var(--rr-ink); vertical-align: middle; white-space: nowrap; border-bottom: 1px solid var(--rr-line); }
+/* tblwrap keeps its own height on a phone too */
 .rr-layer .srs-tbl tr:last-child td { border-bottom: 0; }
-.rr-layer .srs-tbl td:not(:last-child) { white-space: nowrap; }
-.rr-layer .srs-tbl td small { display: block; margin-top: 2px; color: var(--rr-muted); font-size: 11.5px; }
+.rr-layer .srs-tbl td small { margin-left: 6px; color: var(--rr-muted); font-size: 11.5px; }
+.rr-layer .srs-tbl .srs-num svg { width: 12px; height: 12px; margin-right: 4px; color: var(--rr-muted); vertical-align: -1px; }
+.rr-layer .srs-tbl .srs-send-changed { color: var(--rr-violet); font-weight: 700; }
+.rr-layer .srs-tbl .srs-send-same { color: var(--rr-muted); }
 .rr-layer .srs-tbl .srs-num { text-align: right; font-variant-numeric: tabular-nums; }
-.rr-layer .srs-tbl .srs-zero-val { color: var(--rr-bad); font-weight: 600; }
-.rr-layer .srs-tbl .srs-never { color: var(--rr-warn); }
+.rr-layer .srs-tbl .srs-unknown { color: var(--rr-muted); }
+/* Durum: one short badge per row; a change is toned in the theme colour, same and unknown are muted. */
+.rr-layer .srs-tbl .srs-badge { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; color: var(--rr-muted); background: var(--rr-bg); border: 1px solid var(--rr-line-strong); border-radius: 7px; font-size: 12px; font-weight: 600; }
+.rr-layer .srs-tbl .srs-badge-changed { color: var(--rr-violet); background: var(--rr-primary-soft); border-color: var(--rr-violet-line); }
+.rr-layer .srs-tbl .srs-badge-unknown { border-style: dashed; }
+.rr-layer .srs-tbl .srs-why { display: inline-block; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 .rr-layer .srs-tbl tr.srs-off td { color: var(--rr-muted); }
 .rr-layer .srs-empty { margin: 0; padding: 16px; color: var(--rr-muted); text-align: center; }
 .rr-layer .srs-result ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -47,10 +59,10 @@
   .rr-layer .srs-bar { align-items: stretch; }
   .rr-layer .srs-bar .rr-seg { flex: 1 1 100%; }
   .rr-layer .srs-skip { flex: 1 1 100%; flex-wrap: wrap; }
-  .rr-layer .srs-tbl th:nth-child(4), .rr-layer .srs-tbl td:nth-child(4) { display: none; }
+  .rr-layer .srs-filters { flex-wrap: wrap; gap: 0 16px; }
   .rr-layer .srs-tbl th, .rr-layer .srs-tbl td { padding: 8px; }
   .rr-layer .srs-tbl th { white-space: normal; }
-  .rr-layer .srs-tbl td:first-child { white-space: nowrap; }
+  .rr-layer .srs-tbl td:last-child { white-space: normal; }
   .rr-layer .srs-result li { flex-wrap: wrap; }
   .rr-layer .srs-figs { flex-basis: 100%; }
   /* The summary of what changes (Stok ve Fiyat) is not pinned over the list on a phone: pinned, it ate a third of the scrolling body and left
@@ -66,6 +78,8 @@
   .rr-layer .srs-modal .srs-choice > :is(h3, legend) { margin: 0; padding: 0; color: var(--rr-ink); font-size: 13px; font-weight: 600; }
   .rr-layer .srs-modal .srs-choice > .rr-seg { justify-self: start; }
   .rr-layer .srs-modal .srs-choice > small { color: var(--rr-muted); font-size: 12px; }
+  /* "Fiyat": the stores that take the price only with the panel stock, said plainly (owner, 18 Dec 2026). */
+  .rr-layer .srs-modal .srs-choice > .srs-with-stock { color: var(--rr-warn); font-weight: 600; }
   .rr-layer .srs-modal .srs-markets { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
   .rr-layer .srs-modal .srs-markets > legend { grid-column: 1 / -1; margin-bottom: 0; }
   .rr-layer .srs-modal .srs-market { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 36px; padding: 8px 12px; border: 1px solid var(--rr-line); border-radius: 12px; cursor: pointer; }
@@ -73,12 +87,11 @@
   .rr-layer .srs-modal .srs-market b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
   .rr-layer .srs-modal .srs-market small { color: var(--rr-muted); font-size: 12px; }
   .rr-layer .srs-modal .srs-market-off { cursor: default; opacity: .6; }
-  /* "Stok ve Fiyat" (review of 15 Dec 2026): how the prices that go differ from the last confirmed ones, kept in view
-     right above Gönder; a line whose price changes is toned as a warning. */
+  /* The summary of what changes (review of 15 Dec 2026, owner 18 Dec 2026), kept in view right above Gönder; a line that
+     changes on the marketplace is toned as a warning. */
   .rr-layer .srs-modal .srs-prices { position: sticky; bottom: -20px; z-index: 2; display: grid; gap: 8px; margin-bottom: -20px; padding: 10px 0 12px; color: var(--rr-ink); background: var(--rr-surface);
     border-top: 1px solid var(--rr-line); font-size: 13px; font-weight: 600; }
   .rr-layer .srs-modal .srs-prices > p { margin: 0; }
   .rr-layer .srs-modal .srs-prices > ul { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
-  .rr-layer .srs-modal .srs-tbl tr.srs-price-changed td { background: color-mix(in srgb, var(--rr-warn) 8%, var(--rr-surface)); }
-  .rr-layer .srs-modal .srs-tbl tr.srs-price-changed td:nth-child(5) { color: var(--rr-warn); font-weight: 600; }
+  .rr-layer .srs-modal .srs-tbl tr.srs-changed td { background: color-mix(in srgb, var(--rr-warn) 8%, var(--rr-surface)); }
 }
