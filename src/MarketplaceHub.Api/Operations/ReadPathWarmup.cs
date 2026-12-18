@@ -11,6 +11,8 @@ namespace MarketplaceHub.Api.Operations;
 /// workspace summary 423 ms against 84 ms); the cost is the first compilation of each query and its code, not the data.
 /// The reads go through the same services as the requests (their caches and locks included) and only read; a read that
 /// fails is logged and left to the first request, and nothing here delays or stops the start.
+/// The Hakediş summary joined on 18 Dec 2026 (same log, 24 h to 18 Dec 08:00Z, 11 starts): 9 of its 63 requests were a
+/// route's first hit after a start, 597 ms median against 242 ms warm.
 /// </summary>
 public sealed class ReadPathWarmup(IServiceScopeFactory scopes, IHostApplicationLifetime lifetime, IHostEnvironment environment, IConfiguration configuration,
     ILogger<ReadPathWarmup> logger) : BackgroundService
@@ -32,7 +34,9 @@ public sealed class ReadPathWarmup(IServiceScopeFactory scopes, IHostApplication
         new("invoice workspace summary", (services, tenantId, cancellationToken) => services.GetRequiredService<IInvoicingBillingService>()
             .WorkspaceSummaryAsync(tenantId, cancellationToken)),
         new("product summary", (services, tenantId, cancellationToken) => services.GetRequiredService<ICatalogService>()
-            .ProductSummaryAsync(tenantId, cancellationToken))
+            .ProductSummaryAsync(tenantId, cancellationToken)),
+        new("payouts summary", (services, tenantId, cancellationToken) => services.GetRequiredService<IPayoutsService>()
+            .SummaryAsync(tenantId, new PayoutQuery([], null, false), cancellationToken))
     ];
 
     // On in production; elsewhere (development, the test hosts) only when ReadWarmup:Enabled says so.
