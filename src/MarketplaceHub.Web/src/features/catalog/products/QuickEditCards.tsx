@@ -154,7 +154,7 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
       {rows.map(row => <div className="rr-pc-card" key={row.key} role="group" aria-label={row.label}>
         <div className="rr-pc-head">
           <label className="rr-pc-color">
-            <Tick state={selection.head('color', row.key)} label={`${row.label} rengindeki tüm varyantları seç`} onChange={checked => selection.tickHead('color', row.key, checked)} />
+            <Tick state={selection.head('color', row.key, true)} label={`${row.label} rengindeki tüm varyantları seç`} onChange={checked => selection.tickHead('color', row.key, checked)} />
             <b title={row.label}>{row.label}</b>
           </label>
           {heads.map((title, index) => <span key={title} className="rr-pc-col" style={{ gridColumn: index + 2 }}>{title}</span>)}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { ToneIcon, UiIcon } from '../shared/components'
 import './notification-panel.css'
 import { presentNotification } from '../shared/notification-describe'
@@ -8,12 +8,8 @@ import { platformLogoClass, platformLogoSource } from '../shared/platform-logos'
 import { formatDateTime, formatIstanbul } from '../shared/format-date'
 import { notificationCenterHref } from '../shared/notification-center'
 import { NotificationDetail } from './NotificationDetail'
-import { useQuery } from '@tanstack/react-query'
-import { backgroundRunsQuery } from '../shared/background-runs'
-// The Çalışanlar tab's list: its own chunk, loaded when the tab is opened.
-const RunningWorkList = lazy(() => import('./RunningWorkList').then(module => ({ default: module.RunningWorkList })))
 
-type Filter = 'ALL' | 'UNREAD' | 'ERROR' | 'RUNNING'
+type Filter = 'ALL' | 'UNREAD' | 'ERROR'
 
 function relativeTime(iso: string) {
   const created = new Date(iso)
@@ -37,15 +33,21 @@ export function dayLabel(iso: string, now = new Date()) {
   return formatIstanbul(created, { day: 'numeric', month: 'long' })
 }
 
+// Where it happened: the marketplace and the store as two parts (no separator character), or the area when there is neither.
+function NotificationSource({ platform, store, area }: { platform?: string | null; store?: string | null; area?: string | null }) {
+  if (!platform && !store) return <>{area}</>
+  return <>{platform && <span className="rv-notification-platform">{platform}</span>}{platform && store ? ' ' : null}{store && <span className="rv-notification-store">{store}</span>}</>
+}
+
 type ItemProps = { notification: AppNotification; expanded: boolean; onToggle: () => void; onOpen: (href: string) => void }
 
 // One row of the list: a tone tile (the marketplace's logo for a marketplace notification), the title, up to two lines of text,
-// a meta line (where it happened · when), and one row of actions under it. Unread: a soft tint and a dot; error: a 3 px edge.
+// a meta line (where it happened, and when at the right end), and one row of actions under it. Unread: a soft tint and a dot; error: a 3 px edge.
 function NotificationItem({ notification, expanded, onToggle, onOpen }: ItemProps) {
   const presentation = presentNotification(notification)
   const unread = !notification.read
   const logo = platformLogoSource(presentation.platformCode)
-  const source = [presentation.platformName, presentation.storeName].filter(Boolean).join(' · ') || presentation.area
+  const source = <NotificationSource platform={presentation.platformName} store={presentation.storeName} area={presentation.area} />
   const subject = presentation.items.length <= 1 ? presentation.subject : null
   return <article className={`rv-notification-history-item is-${notification.kind} ${unread ? 'is-unread' : 'is-read'}${expanded ? ' is-expanded' : ''}`}>
     <span className="rv-notification-icon" aria-hidden="true">{logo ? <img className={`rv-notification-logo ${platformLogoClass(presentation.platformCode)}`} src={logo} alt="" /> : <ToneIcon kind={notification.kind} size={18} />}</span>
@@ -56,7 +58,7 @@ function NotificationItem({ notification, expanded, onToggle, onOpen }: ItemProp
       </div>
       {presentation.summary && <p className="rv-notification-text">{presentation.summary}</p>}
       {subject && <p className="rv-notification-subject"><span>{notificationSubjectLabels[subject.kind]}</span><b>{subject.label}</b></p>}
-      <div className="rv-notification-meta"><span className="rv-notification-source">{source}</span><time dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)}>{relativeTime(notification.createdAt)}</time></div>
+      <div className="rv-notification-meta"><span className="rv-notification-source">{source}</span>{' '}<time dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)}>{relativeTime(notification.createdAt)}</time></div>
       {expanded && <NotificationDetail notification={notification} onOpen={onOpen} />}
       <div className="rv-notification-foot">
         {notification.href && <button type="button" className="rv-notification-go" onClick={() => onOpen(notification.href!)}><span>{notification.actionLabel ?? 'Sayfaya Git'}</span><UiIcon name="arrowRight" size={14} /></button>}
@@ -114,11 +116,6 @@ export function NotificationPanel({ notifications, onNavigate, onCleared }: Pane
   const [confirmClear, setConfirmClear] = useState(false)
   const headingRef = useRef<HTMLDivElement>(null)
   const opened = useOpened(headingRef)
-  // Çalışanlar: the background runs going on now (a bulk return decision); read again on every return job's change and every 15 s while the panel is open.
-  const runs = useQuery({ ...backgroundRunsQuery, refetchInterval: 15_000 })
-  // A failed or odd answer never takes the bell down: no runs.
-  const runList = Array.isArray(runs.data) ? runs.data : []
-  const runningCount = runList.filter(run => run.status === 'RUNNING').length
   // On a phone the panel is a sheet over a dimmed page: the page behind does not scroll.
   useEffect(() => (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 760px)').matches ? lockPageScroll(true) : undefined), [])
   const unread = notifications.filter(notification => !notification.read)
@@ -137,7 +134,7 @@ export function NotificationPanel({ notifications, onNavigate, onCleared }: Pane
     return [[label, items, shown] as const]
   })
   const dayKind = (label: string) => label === 'Bugün' ? 'is-today' : label === 'Dün' ? 'is-yesterday' : 'is-older'
-  const filters: Array<[Filter, string, number]> = [['ALL', 'Tümü', notifications.length], ['UNREAD', 'Okunmamış', unread.length], ['ERROR', 'Hatalar', errors.length], ['RUNNING', 'Çalışanlar', runningCount]]
+  const filters: Array<[Filter, string, number]> = [['ALL', 'Tümü', notifications.length], ['UNREAD', 'Okunmamış', unread.length], ['ERROR', 'Hatalar', errors.length]]
 
   const open = (notification: AppNotification) => (href: string) => {
     markNotificationRead(notification.id)
@@ -186,7 +183,7 @@ export function NotificationPanel({ notifications, onNavigate, onCleared }: Pane
         </button>)
       }
     </div>
-    {filter === 'RUNNING' ? <Suspense fallback={null}><RunningWorkList runs={runList} loading={runs.isLoading} onOpen={onNavigate} /></Suspense> : visible.length === 0
+    {visible.length === 0
       ? <div className="rv-notification-history-empty"><UiIcon name="bell" size={28} /><strong>{notifications.length === 0 ? 'Bildirim Yok' : filter === 'UNREAD' ? 'Okunmamış Bildirim Yok' : 'Hata Bildirimi Yok'}</strong><p>{emptyText}</p></div>
       : <div className="rv-notification-history-list rv-notification-timeline">
         {drawn.map(([label, items, shown]) => <section key={label} className={`rv-notification-day ${dayKind(label)}`} aria-label={label}>

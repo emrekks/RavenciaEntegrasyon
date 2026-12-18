@@ -54,10 +54,10 @@ export const tickAll = (cells: Cells, on: boolean): MatrixSelection => on ? { ..
 // What a colour's or a size's box shows. Ticked: full while everything it takes is selected (with L ticked, Bordo is full with its L alone),
 // a dash when some of it was taken out by hand. Not ticked: a dash when the other axis or a hand tick took some of its variants, full
 // only when a hand tick or Tümünü Seç completed it.
-export function headState(cells: Cells, selection: MatrixSelection, axis: Axis, key: string): HeadState {
+export function headState(cells: Cells, selection: MatrixSelection, axis: Axis, key: string, whole = false): HeadState {
   const own = inHead(cells, axis, key); const taken = own.filter(meets(selection)); const ticked = selection[axis].includes(key)
-  const target = ticked ? taken : own; const selected = selectedIds(target, selection).length
-  return selected === target.length && (ticked || taken.length < own.length) ? 'on' : selected ? 'mixed' : 'off'
+  const target = ticked && !whole ? taken : own; const selected = selectedIds(target, selection).length
+  return selected === target.length && (whole || ticked || taken.length < own.length) ? 'on' : selected ? 'mixed' : 'off'
 }
 
 export function useMatrixSelection(cells: Cells) {
@@ -65,7 +65,7 @@ export function useMatrixSelection(cells: Cells) {
   const ids = selectedIds(cells, state)
   return {
     ids, selected: new Set(ids), nothing: hasAxis(state) && !ids.length,
-    head: (axis: Axis, key: string) => headState(cells, state, axis, key),
+    head: (axis: Axis, key: string, whole = false) => headState(cells, state, axis, key, whole),
     clear: () => setState(emptySelection),
     axis: (axis: Axis, total: number): HeadState => !state[axis].length ? 'off' : state[axis].length === total ? 'on' : 'mixed',
     tickAxis: (axis: Axis, keys: readonly string[]) => setState(current => ({ ...current, [axis]: keys, hand: {} })),

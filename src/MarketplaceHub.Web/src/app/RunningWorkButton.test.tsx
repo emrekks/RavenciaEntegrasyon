@@ -1,0 +1,135 @@
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { queryKeys } from '../shared/api/query-keys'
+import { RunningWorkButton } from './RunningWorkButton'
+import { NotificationPanel } from './NotificationPanel'
+
+// node:fs without @types/node, as bottom-nav.test.tsx does.
+const nodeFs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { readFileSync(path: URL, encoding: 'utf8'): string }
+// The URL is built from a variable so the bundler does not turn it into an asset address.
+const read = (path: string) => nodeFs.readFileSync(new URL(path, import.meta.url), 'utf8')
+const buttonCss = read('./running-work-button.css')
+
+;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+// Owner, 18 Dec 2026: Çalışanlar is an icon of its own right of the bell, not a tab of the bell's panel.
+let root: Root | undefined
+let host: HTMLDivElement | undefined
+afterEach(() => {
+  if (root) act(() => root?.unmount())
+  host?.remove()
+  root = undefined
+  host = undefined
+})
+
+const now = new Date().toISOString()
+const run = { id: 'r1', kind: 'RETURN_BULK_APPROVE', title: 'Toplu İade Kabulü', status: 'RUNNING', total: 12, succeeded: 4, failed: 1, unknown: 0, running: 1, queued: 6, startedAt: now, platformCodes: ['TRENDYOL'], completedAt: null }
+
+function render(runs: unknown, onNavigate = vi.fn(), extra: (client: QueryClient) => void = () => undefined) {
+  // The runs are read from the cache (GET /notifications/background-runs), never fetched here.
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  client.setQueryData(queryKeys.backgroundRuns(), runs)
+  extra(client)
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  act(() => root?.render(<QueryClientProvider client={client}><RunningWorkButton onNavigate={onNavigate} /></QueryClientProvider>))
+  return host
+}
+const trigger = () => host!.querySelector<HTMLButtonElement>('button[aria-label="Çalışanlar"]')!
+
+describe('the Çalışanlar button', () => {
+  it('is still and has no count when nothing runs', () => {
+    render([])
+    expect(trigger().classList.contains('is-running')).toBe(false)
+    expect(host!.querySelector('.rv-topbar-running-count')).toBeNull()
+    expect(trigger().getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('turns and counts the runs that are going on, not the ones that ended', () => {
+    render([run, { ...run, id: 'r2', status: 'RUNNING' }, { ...run, id: 'r3', status: 'COMPLETED' }])
+    expect(trigger().classList.contains('is-running')).toBe(true)
+    expect(host!.querySelector('.rv-topbar-running-count')?.textContent).toBe('2')
+  })
+
+  it('counts none for a failed or odd answer', () => {
+    render({ items: [], totalCount: 0 })
+    expect(trigger().classList.contains('is-running')).toBe(false)
+    expect(host!.querySelector('.rv-topbar-running-count')).toBeNull()
+  })
+
+  it('opens a popover with the runs, closes on Escape and on a press outside', async () => {
+    render([run])
+    act(() => trigger().click())
+    expect(trigger().getAttribute('aria-expanded')).toBe('true')
+    const dialog = document.querySelector('[role="dialog"][aria-label="Çalışanlar"]')!
+    expect(dialog.querySelector('.rv-running-title strong')?.textContent).toBe('Çalışanlar')
+    const card = await vi.waitFor(() => { const found = dialog.querySelector('.rv-work-card'); if (!found) throw new Error('not loaded yet'); return found })
+    expect(card.textContent).toContain('Toplu İade Kabulü')
+    expect(card.textContent).toContain('Çalışıyor')
+    expect(card.querySelector('.rv-work-counts')?.textContent).toBe('5 / 12 iade sonuçlandı, 1 hata')
+    expect(card.textContent).not.toContain('·')
+    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    expect(trigger().getAttribute('aria-expanded')).toBe('false')
+    expect(document.querySelector('[role="dialog"][aria-label="Çalışanlar"]')).toBeNull()
+    act(() => trigger().click())
+    expect(document.querySelector('[role="dialog"][aria-label="Çalışanlar"]')).not.toBeNull()
+    act(() => { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })) })
+    expect(document.querySelector('[role="dialog"][aria-label="Çalışanlar"]')).toBeNull()
+  })
+
+  it('says plainly that nothing runs', async () => {
+    render([])
+    act(() => trigger().click())
+    await vi.waitFor(() => { if (!document.querySelector('.rv-work-empty')) throw new Error('not loaded yet') })
+    expect(document.querySelector('.rv-work-empty')?.textContent).toContain('Çalışan İşlem Yok')
+  })
+
+  it('opens a card on its returns with where each stands and why one could not be done', async () => {
+    render([{ ...run, id: 'r2', total: 2, succeeded: 1, failed: 1, running: 0, queued: 0 }], vi.fn(), client => client.setQueryData(queryKeys.backgroundRuns('detail', 'r2'), { run, items: [
+      { id: 'i1', subjectId: 's1', label: '#100', platformCode: 'TRENDYOL', status: 'SUCCEEDED', message: null, jobId: null, completedAt: now },
+      { id: 'i2', subjectId: 's2', label: '#200', platformCode: 'TRENDYOL', status: 'FAILED', message: 'İade artık karar beklemiyor.', jobId: null, completedAt: now }
+    ] }))
+    act(() => trigger().click())
+    const opener = await vi.waitFor(() => { const found = document.querySelector<HTMLButtonElement>('.rv-work-card .rv-work-more'); if (!found) throw new Error('not loaded yet'); return found })
+    expect(opener.textContent).toBe('İadeler')
+    act(() => opener.click())
+    expect(Array.from(document.querySelectorAll('.rv-work-items > li')).map(row => row.textContent)).toEqual(['#100Tamamlandı', '#200Hataİade artık karar beklemiyor.'])
+  })
+
+  it('goes to İşlem Takibi from a card and closes', async () => {
+    const onNavigate = vi.fn()
+    render([run], onNavigate)
+    act(() => trigger().click())
+    const go = await vi.waitFor(() => { const found = document.querySelector<HTMLButtonElement>('.rv-work-card .rv-work-go'); if (!found) throw new Error('not loaded yet'); return found })
+    act(() => go.click())
+    expect(onNavigate).toHaveBeenCalledWith('/jobs?durum=calisiyor')
+    expect(trigger().getAttribute('aria-expanded')).toBe('false')
+  })
+})
+
+describe('the bell panel without Çalışanlar', () => {
+  it('has three tabs only', () => {
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    act(() => root?.render(<NotificationPanel notifications={[]} onNavigate={vi.fn()} onCleared={() => undefined} />))
+    expect(Array.from(host.querySelectorAll('.rv-notification-filters > button')).map(tab => tab.textContent)).toEqual(['Tümü0', 'Okunmamış0', 'Hatalar0'])
+    expect(host.textContent).not.toContain('Çalışanlar')
+  })
+})
+
+describe('the icon turns only where motion is allowed', () => {
+  it('puts the spin inside prefers-reduced-motion: no-preference and nowhere else', () => {
+    const spins = [...buttonCss.matchAll(/animation:\s*rv-running-spin/g)]
+    expect(spins).toHaveLength(1)
+    const media = buttonCss.indexOf('@media (prefers-reduced-motion: no-preference)')
+    expect(media).toBeGreaterThan(-1)
+    expect(spins[0]!.index!).toBeGreaterThan(media)
+    // The count and the colour stay when the icon holds still.
+    expect(buttonCss).toMatch(/\.rv-topbar-running-trigger\.is-running \{ color:/)
+    expect(buttonCss).toMatch(/\.rv-topbar-running-count \{/)
+  })
+})
