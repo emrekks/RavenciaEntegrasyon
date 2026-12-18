@@ -1,14 +1,20 @@
-/* The top bar's Çalışanlar button (right of the bell): still when idle; with background work running, the icon turns slowly
-   and a count shows like the bell's. The popover's head is here, its list is running-work.css (a chunk of its own). */
+/* The top bar's Çalışanlar button (right of the bell): the "background tasks" glyph stays still. While background work runs a
+   thin ring turns around it (an indeterminate progress ring, 1.2 s a turn) and a count shows like the bell's; the count
+   pops once when it changes. Reduced motion: no turning, the ring stays as a static partial arc. The popover's head is here,
+   its list is running-work.css (a chunk of its own). */
 @layer features {
-  .rv-topbar-running-trigger.is-running { color: var(--rv-color-primary-text); border-color: color-mix(in srgb, var(--rv-color-primary) 45%, var(--rv-color-border)); }
-  .rv-topbar-running-trigger .ui-icon { transform-origin: 50% 50%; }
+  .rv-topbar-running-trigger.is-running { color: var(--rv-color-primary-text); }
+  .rv-running-ring { position: absolute; inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); overflow: visible; pointer-events: none; }
+  .rv-running-ring circle { fill: none; stroke-width: 2; }
+  .rv-running-ring-track { stroke: color-mix(in srgb, var(--rv-color-primary) 22%, transparent); }
+  .rv-running-ring-arc { stroke: var(--rv-color-primary); stroke-linecap: round; stroke-dasharray: 28 66.2; transform-origin: 50% 50%; }
   .rv-topbar-running-count { position: absolute; top: -5px; right: -5px; display: grid; min-width: 19px; height: 19px; place-items: center; padding: 0 4px; color: #fff; background: var(--rv-color-primary-fill);
     border: 2px solid var(--rv-color-surface); border-radius: 999px; font-size: 10px; font-weight: 850; line-height: 1; }
-  @keyframes rv-running-spin { to { transform: rotate(360deg); } }
-  /* Reduced motion: the icon stays still, the colour and the count say that something runs. */
+  @keyframes rv-running-ring-turn { to { transform: rotate(360deg); } }
+  @keyframes rv-running-count-pop { 0% { transform: scale(.7); } 55% { transform: scale(1.18); } 100% { transform: scale(1); } }
   @media (prefers-reduced-motion: no-preference) {
-    .rv-topbar-running-trigger.is-running .ui-icon { animation: rv-running-spin 2.8s linear infinite; }
+    .rv-running-ring-arc { animation: rv-running-ring-turn 1.2s linear infinite; }
+    .rv-topbar-running-count { animation: rv-running-count-pop .4s ease-out; }
   }
 
   /* Popover head: one line, 52 px, like the bell's. */
