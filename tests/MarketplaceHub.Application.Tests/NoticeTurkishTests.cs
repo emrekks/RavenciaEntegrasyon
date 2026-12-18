@@ -95,7 +95,7 @@ public sealed class NoticeTurkishTests
         Assert.StartsWith("Stok ve fiyat kontrolü eksik bitti ve 3 teklif", FullStockReconcilePolicy.IncompleteMessage(3), StringComparison.Ordinal);
         Assert.StartsWith("Stok ve fiyat kontrolü iptal edildi (neden: Durduruldu); 2 teklif", FullStockReconcilePolicy.CancelledMessage("Durduruldu.", 2, 5), StringComparison.Ordinal);
         Assert.StartsWith("Stok ve fiyat kontrolü duraklatıldı;", FullStockReconcilePolicy.PausedMessage(10, 4), StringComparison.Ordinal);
-        Assert.StartsWith("Fiyat değişikliği beklenenden fazla", FullStockReconcilePolicy.PriceGuardMessage(40, 0.5), StringComparison.Ordinal);
+        Assert.StartsWith("Bu gecenin planında 40 teklifin fiyatı beklenenden fazla", FullStockReconcilePolicy.PriceGuardMessage(40, 0.5), StringComparison.Ordinal);
         Assert.StartsWith("7 teklifin fiyatı ilk kez gidecek", FullStockReconcilePolicy.PttHeldMessage(7), StringComparison.Ordinal);
         Assert.StartsWith("5 teklifin fiyatı ilk gönderim için", FullStockReconcilePolicy.RetryFirstPriceMessage(5), StringComparison.Ordinal);
     }

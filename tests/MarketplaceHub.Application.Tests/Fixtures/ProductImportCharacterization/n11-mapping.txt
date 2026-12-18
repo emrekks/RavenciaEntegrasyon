@@ -14,7 +14,7 @@ statements 132 sha 3E0DE47D4D19EBDF
 "catalog"."product_variants" rows 7 sha 2633BD3065252043
 "catalog"."products" rows 6 sha 4C2617BC27EE6BB6
 "integration"."job_read_summaries" rows 1 sha E5EA8CEC9C269123
-"integration"."jobs" rows 1 sha 5BF216981C2E801E
+"integration"."jobs" rows 1 sha C66796B7D89A71B0
 "integration"."outbox_events" rows 7 sha 5A59CB5A257B884E
 "integration"."platform_connections" rows 1 sha A78A3B475160780E
 "integration"."reference_items" rows 2 sha 113863BC29E16869
@@ -22,7 +22,7 @@ statements 132 sha 3E0DE47D4D19EBDF
 "integration"."sync_cursors" rows 1 sha 570D8D2D8FF02285
 "inventory"."channel_offers" rows 5 sha 7ABF3B6920444E53
 "inventory"."channel_price_history" rows 5 sha 8BE4353F48264053
-"ops"."operational_issues" rows 4 sha 63B780257408DE7D
+"ops"."operational_issues" rows 4 sha 2328B93B10DA0D34
 
 ## 02 mapping only again
 payload {"mappingOnly":true}
@@ -40,7 +40,7 @@ statements 118 sha AA8C58FF50F50407
 "catalog"."product_variants" rows 7 sha 2633BD3065252043
 "catalog"."products" rows 6 sha 4C2617BC27EE6BB6
 "integration"."job_read_summaries" rows 2 sha EC6E688BB47217D9
-"integration"."jobs" rows 2 sha E879DD617566D7B4
+"integration"."jobs" rows 2 sha 7293199898567FCE
 "integration"."outbox_events" rows 7 sha 5A59CB5A257B884E
 "integration"."platform_connections" rows 1 sha A78A3B475160780E
 "integration"."reference_items" rows 2 sha 113863BC29E16869
@@ -48,7 +48,7 @@ statements 118 sha AA8C58FF50F50407
 "integration"."sync_cursors" rows 1 sha 48830D4F11398589
 "inventory"."channel_offers" rows 5 sha 7ABF3B6920444E53
 "inventory"."channel_price_history" rows 5 sha 8BE4353F48264053
-"ops"."operational_issues" rows 4 sha 4E6979FA7A63EF8F
+"ops"."operational_issues" rows 4 sha 73E2338E3F5593D0
 
 ## 03 a linked variant whose code moved
 payload {"mappingOnly":true}
@@ -66,7 +66,7 @@ statements 67 sha E63195E4B132E164
 "catalog"."product_variants" rows 7 sha 2633BD3065252043
 "catalog"."products" rows 6 sha 4C2617BC27EE6BB6
 "integration"."job_read_summaries" rows 3 sha 530DE495D55BD043
-"integration"."jobs" rows 3 sha 0518167AF4BC2E00
+"integration"."jobs" rows 3 sha 77A09A55EAA6A1D8
 "integration"."outbox_events" rows 7 sha 5A59CB5A257B884E
 "integration"."platform_connections" rows 1 sha A78A3B475160780E
 "integration"."reference_items" rows 2 sha 113863BC29E16869
@@ -74,7 +74,7 @@ statements 67 sha E63195E4B132E164
 "integration"."sync_cursors" rows 1 sha 41BF784E2C160F61
 "inventory"."channel_offers" rows 5 sha 7ABF3B6920444E53
 "inventory"."channel_price_history" rows 5 sha 8BE4353F48264053
-"ops"."operational_issues" rows 5 sha 27D6E9A83D44512E
+"ops"."operational_issues" rows 5 sha BEA8150D77228B1F
 
 ## 04 a second listing naming a linked variant
 payload {"mappingOnly":true}
@@ -92,7 +92,7 @@ statements 61 sha B1DB7D09EB06D964
 "catalog"."product_variants" rows 7 sha 2633BD3065252043
 "catalog"."products" rows 6 sha 4C2617BC27EE6BB6
 "integration"."job_read_summaries" rows 4 sha 0EFF91978C5A2B93
-"integration"."jobs" rows 4 sha 059BF1A847F1F6EC
+"integration"."jobs" rows 4 sha CEE0592FA7086EFB
 "integration"."outbox_events" rows 7 sha 5A59CB5A257B884E
 "integration"."platform_connections" rows 1 sha A78A3B475160780E
 "integration"."reference_items" rows 2 sha 113863BC29E16869
@@ -100,5 +100,5 @@ statements 61 sha B1DB7D09EB06D964
 "integration"."sync_cursors" rows 1 sha 0D02BCAD0CBE3035
 "inventory"."channel_offers" rows 5 sha 7ABF3B6920444E53
 "inventory"."channel_price_history" rows 5 sha 8BE4353F48264053
-"ops"."operational_issues" rows 6 sha 30C8056DD859955E
+"ops"."operational_issues" rows 6 sha 92A2EEC88AF0DE28
 

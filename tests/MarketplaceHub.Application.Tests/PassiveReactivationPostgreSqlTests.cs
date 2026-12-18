@@ -178,7 +178,7 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
         await using var check = fixture.CreateContext();
         var note = await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
         Assert.Equal((ReactivationCatchUpPolicy.FailedTitle, "WARNING"), (note.Title, note.Severity));
-        Assert.StartsWith($"Pazarama bağlantısı {Day(disabledAt)} tarihinden beri pasifti; etkinleştirmeden sonraki okumalar: siparişler okunamadı (İşlem Takibi'nden yeniden başlatın); iadeler okunamadı (İşlem Takibi'nden yeniden başlatın); müşteri soruları okundu. Pasifken durdurulan 1 yazma işi: Paket Durumu Gönderimi (1);", note.Message);
+        Assert.StartsWith($"Pazarama bağlantısı {Day(disabledAt)} tarihinden beri pasifti; etkinleştirmeden sonraki okumalar: siparişler okunamadı (İşlem Takibi'nden yeniden başlatın); iadeler okunamadı (İşlem Takibi'nden yeniden başlatın); müşteri soruları okundu. Pasifken durdurulan 1 yazma işi (Paket Durumu Gönderimi: 1) kendiliğinden yeniden gönderilmez;", note.Message);
         Assert.DoesNotContain("siparişler okundu", note.Message);
     }
 

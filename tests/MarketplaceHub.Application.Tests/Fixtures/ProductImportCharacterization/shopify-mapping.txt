@@ -15,13 +15,13 @@ statements 115 sha 5639F6ED08CE892B
 "catalog"."product_variants" rows 7 sha 2633BD3065252043
 "catalog"."products" rows 6 sha 4C2617BC27EE6BB6
 "integration"."job_read_summaries" rows 1 sha E5EA8CEC9C269123
-"integration"."jobs" rows 1 sha 2DE4780AAAC54E51
+"integration"."jobs" rows 1 sha FAB38D1361FF93F2
 "integration"."outbox_events" rows 7 sha 5A59CB5A257B884E
 "integration"."platform_connections" rows 1 sha F47749838C810C22
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha 6869F0117484DA7F
-"ops"."operational_issues" rows 1 sha FEC33D6ADF644000
+"ops"."operational_issues" rows 1 sha E545FC8881273FA3
 
 ## 02 mapping only again
 payload {"mappingOnly":true}
@@ -40,11 +40,11 @@ statements 110 sha 65784CDA7302BC35
 "catalog"."product_variants" rows 7 sha 2633BD3065252043
 "catalog"."products" rows 6 sha 4C2617BC27EE6BB6
 "integration"."job_read_summaries" rows 2 sha EC6E688BB47217D9
-"integration"."jobs" rows 2 sha E97C9ABC898CBC5A
+"integration"."jobs" rows 2 sha FC079E111B2DF664
 "integration"."outbox_events" rows 7 sha 5A59CB5A257B884E
 "integration"."platform_connections" rows 1 sha F47749838C810C22
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha D51A950B3C1C769A
-"ops"."operational_issues" rows 1 sha 10A891AF3EF117B7
+"ops"."operational_issues" rows 1 sha 20515B6ECE759840
 
