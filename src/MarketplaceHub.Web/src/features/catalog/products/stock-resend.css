@@ -1,6 +1,6 @@
 /* Ürünler › "Stok ve Fiyatı Yeniden Gönder" (StockResendDialog). Scoped to the window's own classes. */
 /* Wide enough for six marketplaces on one line (owner: windows are as wide as their content). */
-.rr-layer.rr-layer .rr-modal.rr-xl.srs-modal { width: min(1160px, 100%); }
+.rr-layer .rr-modal.rr-xl.srs-modal[role] { width: min(1160px, 100%); }
 .rr-layer .srs-modal .rr-m-body { display: flex; flex-direction: column; gap: 12px; }
 .rr-layer .srs-modal .rr-m-body > * { min-width: 0; max-width: 100%; }
 .rr-layer .srs-skipped { display: flex; flex-wrap: wrap; gap: 8px; }
