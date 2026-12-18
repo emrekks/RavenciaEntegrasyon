@@ -124,7 +124,7 @@ export function ReportsPage() {
 
   return <MetricSourceContext.Provider value={metricSource}><NoPreviousDataContext.Provider value={shown ? !previousHasData(shown.previousFrom, shown.dataStartsOn) : false}><section ref={page} className="content reports-page">
     <div className="page-heading reports-heading">
-      <div><p className="eyebrow">Analiz</p><h1>Raporlar</h1><p className="reports-lead">Satış, iade, iptal, kargo {costHidden ? 've stok' : 've kârlılık'}; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p></div>    </div>
+      <div><p className="eyebrow">Analiz</p><h1>Raporlar</h1></div>    </div>
     <div className="reports-filters" role="search" aria-label="Rapor filtreleri">
       <div className="reports-field reports-period-field" role="group" aria-label="Dönem"><div className="reports-period-row">
         <div className="reports-segmented"

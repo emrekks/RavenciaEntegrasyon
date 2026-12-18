@@ -2,7 +2,6 @@
    tables, buttons and selects do not reach in; colours come from the --rv-* tokens, so light and dark themes follow. */
 .app-shell.stitch-shell main .reports-page { display: grid; gap: 16px; min-width: 0; }
 .app-shell.stitch-shell main .reports-page .reports-heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
-.app-shell.stitch-shell main .reports-page .reports-lead { margin: 4px 0 0; color: var(--rv-color-muted); font-size: 14px; max-width: 72ch; }
 
 .app-shell.stitch-shell main .reports-page .reports-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 14px 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .app-shell.stitch-shell main .reports-page .reports-field { display: grid; gap: 6px; min-width: 0; }

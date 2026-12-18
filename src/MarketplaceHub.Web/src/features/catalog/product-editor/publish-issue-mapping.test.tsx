@@ -5,7 +5,8 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // A saved record on Hepsiburada whose category is mapped: Kumaş Tipi and Kesim Kalıbı are required and not mapped, the
-// product's Boy has no mapped field, and its Kalınlık value "Orta" has no value mapping (İnce has one).
+// product's Boy has no mapped field, and its Kalınlık value "Orta" has no value mapping (İnce has one): the publication refuses
+// that value, so it is a required gap although Kalınlık itself is optional (owner, 18 Dec 2026).
 const fixture = vi.hoisted(() => {
   const variant = {
     id: 'v1',
@@ -214,10 +215,11 @@ describe('publish gap chips open the category fields window', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     busyClient = client
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><main><NewProductPage editProductId="p1" publishOnly /></main></MemoryRouter></QueryClientProvider>) })
-    await waitFor(() => chips('optional').length === 2)
-    expect(chips('required').map(item => item.textContent)).toEqual(expect.arrayContaining(['Kumaş Tipi', 'Kesim Kalıbı']))
+    await waitFor(() => chips('optional').length === 1)
+    // Kalınlık's unmapped value blocks: the publication would refuse it.
+    expect(chips('required').map(item => item.textContent)).toEqual(expect.arrayContaining(['Kumaş Tipi', 'Kesim Kalıbı', 'Kalınlık']))
     // Chips carry the field names only; the values are in the tooltip.
-    expect(chips('optional').map(item => item.textContent)).toEqual(['Boy', 'Kalınlık'])
+    expect(chips('optional').map(item => item.textContent)).toEqual(['Boy'])
 
     await openFromChip('required', 'Kesim Kalıbı')
     expect(document.querySelector('.mapping-advanced-modal h2')?.textContent).toBe('Kategori Alanları ve Değerleri')
@@ -227,8 +229,8 @@ describe('publish gap chips open the category fields window', () => {
     // The gap's field is focused: its panel attribute picker.
     expect(document.activeElement?.getAttribute('aria-label')).toContain('Kesim Kalıbı için panel özelliği')
     // Red marks for the required gaps, yellow for the optional warnings; a field the product does not need stays plain.
-    expect(marked('required')).toEqual(['Kesim Kalıbı', 'Kumaş Tipi'])
-    expect(marked('optional')).toEqual(['Boy', 'Kalınlık'])
+    expect(marked('required')).toEqual(['Kesim Kalıbı', 'Kumaş Tipi', 'Kalınlık'])
+    expect(marked('optional')).toEqual(['Boy'])
     // One mark beside a name, never two: the gap is the bar and the tinted row; its text stays for a screen reader. The footer's legend explains the bar while such a row is in the list, and the unsaved dot only while a row has unsaved choices.
     const legend = document.querySelector('.mapping-advanced-modal .cm-legend')!
     expect(legend.textContent).toContain('Bu Üründe Eksik')
@@ -237,8 +239,6 @@ describe('publish gap chips open the category fields window', () => {
     expect(document.querySelector('.mapping-advanced-modal .cm-item.has-product-issue .cm-product-issue')?.textContent).toBe('')
 
     // Sonraki Eksik: the required gaps first, then the optional ones, in the publish check's order.
-    await act(async () => { button('Sonraki Eksik').click() })
-    expect(selectedField()).toBe('Boy')
     await act(async () => { button('Sonraki Eksik').click() })
     await waitFor(() => Boolean(document.querySelector('.mapping-advanced-modal .cm-vtable')))
     expect(selectedField()).toBe('Kalınlık')
@@ -289,7 +289,7 @@ describe('publish gap chips open the category fields window', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     busyClient = client
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><main><NewProductPage editProductId="p1" publishOnly /></main></MemoryRouter></QueryClientProvider>) })
-    await waitFor(() => chips('optional').length === 2)
+    await waitFor(() => chips('optional').length === 1)
     // No chip is a dead end: each is a button or a link.
     const all = [...chips('required'), ...chips('optional')]
     expect(all.map(item => item.textContent)).toEqual(expect.arrayContaining(['Açıklama', 'Garanti Süresi', 'Ürün Görseli']))

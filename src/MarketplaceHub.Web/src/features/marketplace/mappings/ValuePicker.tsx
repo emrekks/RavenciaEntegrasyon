@@ -51,7 +51,7 @@ function optionsWidth(options: readonly PickerOption[]) {
 // The publish window's "Eksikleri Gider" adds: `onOpen` (the list is read when the cell is opened first) with `notice` in the
 // list's place until it is here; `valueLabel`, the choice's name while the list is not; `suggest`, the likely values listed
 // first under `suggestTitle` (never chosen for the user); `fitOptions`, a list as wide as the cell unless an option needs more.
-export function ValuePicker({ value, options, label, onChange, placeholder = 'Seçin…', valueLabel, noun = 'değer', onOpen, notice, suggest, suggestTitle = 'Benzer Değerler', fitOptions = false, disabled = false }: {
+export function ValuePicker({ value, options, label, onChange, placeholder = 'Değer Seçin', valueLabel, noun = 'değer', onOpen, notice, suggest, suggestTitle = 'Benzer Değerler', fitOptions = false, disabled = false }: {
   value: string
   options: readonly PickerOption[]
   label: string
@@ -137,7 +137,7 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'Se
         query
       }
         placeholder={
-        options.length ? `${options.length.toLocaleString('tr-TR')} ${noun} içinde ara` : 'Ara…'
+        options.length ? `${options.length.toLocaleString('tr-TR')} ${noun} içinde ara` : 'Ara'
       }
         aria-label={
         `${label}: ara`

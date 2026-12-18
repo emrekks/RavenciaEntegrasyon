@@ -46,7 +46,7 @@ export function EditorOptionsSection({ editor }: { editor: EditorContext }) {
                     className="attribute-builder-value-search"
                     nativeClear
                     aria-label={`${item.attribute.name} değerlerinde ara`}
-                    placeholder={`${item.attribute.name} değerlerinde ara…`}
+                    placeholder={`${item.attribute.name} değerlerinde ara`}
                     value={valueQuery}
                     onChange={event => setAttributeValueQueries(current => ({ ...current, [item.attributeId]: event.target.value }))}
                     onKeyDown={event => {

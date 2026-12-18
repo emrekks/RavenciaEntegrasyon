@@ -121,6 +121,42 @@ Turkey time (`HepsiburadaJsonMapper.QueryTime`). Migration `20261019140000_Corre
   `PriceIsLessThanOrEqualToZero`+stock (47), `ByMerchant`+stock (1); `isSalable=false` exactly when stock is 0.
   Code: `HepsiburadaJsonMapper.SaleStateReason`.
 
+## Sale open/close from the panel (18 Dec 2026)
+- `POST listings/merchantid/{merchantId}/sku/{sku}/deactivate` closes a listing, `.../activate` opens it; path `sku` is the
+  HepsiburadaSku (the listing's unique id; the link's ExternalId), header User-Agent, answer 200 "Success" with no body
+  (offline `hepsiburada-api-son.md` "Listing Satışa Açma/Kapatma" ~4465 and OpenAPI `activateListing` / `deactivateListing`
+  ~5889). One listing a call, synchronous: no tracking id, the answer is the result (`HepsiburadaSaleStatus`,
+  `SaleStatusAnswers`). Listing bucket 100/min.
+- "Stok ve fiyat bilgisi 0 olan listingler bu endpoint üzerinden satışa açılamaz" (~4469), and FAQ 8 (~112): a closed
+  listing opens again by the activate call or by "ürüne stok ve fiyat bilgisi besleyerek". So while the panel keeps it
+  closed its price and stock sends pause (offers INACTIVE), and an opening sends what it owes first, then activates
+  (`SaleStatusPlatform.StockBeforeOpening`). The error body of a refused call is not documented: a 4xx is read as
+  Hepsiburada's refusal of that listing, shown with the body's own code and message fields made safe; on an opening a
+  stock or price of 0 is named only as a possible reason. A 5xx/timeout is unclear for that listing.
+- Each listing gets its own answer (review of 18 Dec 2026): a refusal or an unclear answer is the listing's line and the
+  calls go on. A refused sign-in or access (401/403), a quota (429) or the panel's own circuit stops them: the listings not
+  asked yet are "not sent" (`SaleStatusAnswers.NotSentCode`), never unclear; the job asks them again as a unit of their own
+  (`SaleStatusJobService.SplitUnsentAsync`), and "Manuel Yeniden Dene" sends a refused unit again under a new effect record
+  (`SaleStatusUnit.Attempt`); a partly refused unit hands its refused listings to a unit of their own on that retry, with
+  the offers this request moved for them (`SaleStatusOffers.SplitOffAsync`; the unit left behind reads by a code it still holds). Two unclear
+  answers in a row stop the calls the same way. The split-off listings are never asked in the same turn: the job waits the
+  quota's Retry-After (carried on the not-sent line), 2 min after unclear answers, else 30 s. Error bodies: code and message
+  fields (an "errors" list too) or a short text, with links, e-mail addresses, phone numbers and token-like strings masked.
+- An opening whose owed stock already went and whose own call then fails at call level (401/403, 429, circuit) keeps its
+  brought-back offers and says "listing stok gönderimiyle açılmış olabilir, stok gönderimi sürüyor" (job and issue): the stock
+  send may have opened it. A refused opening is read after the usual 30 s; the final undo of an opening the list still shows
+  closed touches only the asked listings (a refused one read open keeps its sends). An opening given up after the four-hour stock
+  wait while its stock send is still queued or running keeps its brought-back offers too, and says so.
+- A price and stock send opens a closed listing by itself (`SaleStatusPlatform.StockSendOpens`): a refused opening keeps its
+  brought-back offers until the list is read, and pauses them again only when it reads the listing closed (BY_SELLER);
+  read on sale, the sends go on and the owner is told. A closing the list still shows on sale after the read rounds keeps
+  its sends paused (resuming them would open it) and goes to review (`HEPSIBURADA_SALE_STATUS_NOT_APPLIED`).
+- Read-back: the listing read (`hbSkuList`, one SKU a read; `ListCatalogAsync` tries `productId` first, so two calls)
+  shows a closed listing isSalable=false with `deactivationReasons` ByMerchant → BY_SELLER (live 22 Oct 2026 saw it once).
+  Only BY_SELLER is the panel switch's closing; isSuspended / isLocked / isFrozen are Hepsiburada's own (unknown).
+- **Unverified on live** (no call made yet): whether activate on an already open listing answers 200, and whether a
+  stock-only upload to a ByMerchant-closed listing opens it (the FAQ says stock and price together).
+
 ## Statuses (own mapping in `OrderModels.cs`)
 OPEN/UNPACKED → New; PROCESSING → Processing; PACKAGED/INVOICED/READY_TO_SHIP → ReadyToShip; SHIPPED/INTRANSIT →
 Shipped; DELIVERED; UNDELIVERED → Undelivered (Teslim Edilemedi, as elsewhere; it was OnHold/Askıda before 5 Nov 2026,

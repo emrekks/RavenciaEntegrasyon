@@ -231,9 +231,9 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         return job;
     }
 
-    private InvoicingBillingService Service(AppDbContext db, World world, IInvoiceProviderPort? provider = null, IDictionary<string, string?>? configuration = null) =>
-        InvoicingBillingServiceGraph.Create(db, new CursorCodec(world.Protection, fixture.TimeProvider), world.Protection, null!,
-            new ConfigurationBuilder().AddInMemoryCollection(configuration ?? OpenWrites).Build(), fixture.TimeProvider, provider!);
+    private InvoicingBillingService Service(AppDbContext db, World world, IInvoiceProviderPort? provider = null, IDictionary<string, string?>? configuration = null, TimeProvider? clock = null) =>
+        InvoicingBillingServiceGraph.Create(db, new CursorCodec(world.Protection, clock ?? fixture.TimeProvider), world.Protection, null!,
+            new ConfigurationBuilder().AddInMemoryCollection(configuration ?? OpenWrites).Build(), clock ?? fixture.TimeProvider, provider!);
 
     private async Task SeedAsync(World world, Action<AppDbContext>? extra = null)
     {
@@ -259,10 +259,10 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     }
 
     private async Task<ServiceResult<IReadOnlyList<InvoiceWorkspacePreviewItem>>> PreviewAsync(World world, IReadOnlyList<InvoiceWorkspacePreviewTarget> targets,
-        IInvoiceProviderPort? provider = null, IDictionary<string, string?>? configuration = null, bool internetSales = true)
+        IInvoiceProviderPort? provider = null, IDictionary<string, string?>? configuration = null, bool internetSales = true, TimeProvider? clock = null)
     {
         await using var db = fixture.CreateContext();
-        return await Service(db, world, provider, configuration).PreviewWorkspaceInvoicesAsync(world.Tenant.Id, new InvoiceWorkspacePreviewRequest(targets, internetSales), CancellationToken.None);
+        return await Service(db, world, provider, configuration, clock).PreviewWorkspaceInvoicesAsync(world.Tenant.Id, new InvoiceWorkspacePreviewRequest(targets, internetSales), CancellationToken.None);
     }
 
     private Task<ServiceResult<IReadOnlyList<InvoiceWorkspacePreviewItem>>> PreviewAsync(World world, bool acknowledge = false, IInvoiceProviderPort? provider = null, IDictionary<string, string?>? configuration = null) =>

@@ -35,7 +35,7 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
             var waiting = await scope.WaitingAsync(tenantId, connection.Id, timeProvider.GetUtcNow(), cancellationToken);
             views.Add(new(connection.Id, connection.PlatformCode, connection.DisplayName, refusal is null, refusal?.Message, platform.WholeFamily, platform.PausesPriceStock, platform.ReportsSaleState,
                 read.NotLinked.Count, Plan(platform, selection.Value!, read, waiting, close: false).View, Plan(platform, selection.Value!, read, waiting, close: true).View,
-                platform.ClosesByArchive, read.WithoutCode));
+                platform.ClosesByArchive, read.WithoutCode, platform.ClosesAsDraft, platform.StockBeforeOpening, platform.CodeLabel));
         }
         return ServiceResult<SaleStatusPreview>.Ok(new(selection.Value!.Models.Count, selection.Value.CardCount, views));
     }
@@ -171,7 +171,7 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
         var reason = string.Join(" ", new[]
         {
             blockedModels > 0 ? "Panelde taslak ya da satışa kapalı olan ürün pazaryerinde açılmaz; önce panelde satışa açın." : null,
-            withoutNumber > 0 ? $"Ürünün {MarketplaceDisplayNames.Of(platform.Code, platform.Code)} {(platform.WholeFamily ? "ürün numarası" : "barkodu")} panelde yok; Platformdan Ürün Çek ile eşleştirin." : null
+            withoutNumber > 0 ? $"Ürünün {MarketplaceDisplayNames.Of(platform.Code, platform.Code)} {platform.CodeLabel} panelde yok; Platformdan Ürün Çek ile eşleştirin." : null
         }.OfType<string>());
         return new(new(changeModels, changes.Sum(target => target.SelectedCards), changes.Sum(target => target.Variants), changes.Sum(target => target.ExtraCards), waitModels, alreadyModels,
             blockedModels + withoutNumber, reason.Length > 0 ? reason : null), changes, waits.Count > 0 ? asked[waits.First().Unit.Codes[0]].JobId : null);

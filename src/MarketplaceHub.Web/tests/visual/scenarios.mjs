@@ -7,12 +7,11 @@ export const widths = [375, 768, 1280, 1920]
 // Every capture sees the same clock, so relative dates ("3 gün önce") and "today" ranges do not move between runs.
 export const frozenNow = new Date('2026-10-20T09:30:00+03:00')
 
-// Ürünler › selection bar (features/catalog/products/ProductSelectionBar.tsx): pick the first two cards, then open a group's menu.
-// On a phone every group is one section of the dock's İşlemler sheet; on a medium bar a group after the first two sits in Diğer;
-// on a narrow bar (under 700 px inside the bar) every group is a section of the bar's one İşlemler button.
-// Etiket's one action is a panel (the tag list): its own button opens it straight away, elsewhere its Etiketler item does. Nothing is saved.
-export const productSelectionGroups = ['Düzenle', 'Pazaryeri', 'Etiket', 'Durum', 'Diğer']
-export const productSelectionSlug = group => ({ Düzenle: 'edit', Pazaryeri: 'market', Etiket: 'tags', Durum: 'status', Diğer: 'more' })[group]
+// Ürünler › selection bar (features/catalog/products/ProductSelectionBar.tsx): pick the first two cards, then open the Toplu İşlemler
+// panel (the desktop bar's one button; on a phone the dock's Toplu İşlemler sheet with every group one under another).
+// 'Etiket' also opens the tag list, the Etiketler item's panel. Nothing is saved.
+export const productSelectionGroups = ['Panel', 'Etiket']
+export const productSelectionSlug = group => ({ Panel: 'panel', Etiket: 'tags' })[group]
 export async function pickProducts(page) {
   const boxes = page.locator('main table.rr-ptbl tbody input[type="checkbox"]')
   await boxes.first().waitFor()
@@ -22,19 +21,15 @@ export async function pickProducts(page) {
 }
 export async function openProductSelectionGroup(page, group) {
   if ((page.viewportSize()?.width ?? 1280) <= 760) {
-    await page.locator('.rv-taskbar-actions button', { hasText: 'İşlemler' }).click()
+    await page.locator('.rv-taskbar-actions button', { hasText: 'Toplu İşlemler' }).click()
     await page.locator('.rr-layer > .pbulk-sheet > .rr-menu').waitFor()
-    if (group !== productSelectionGroups[0]) await page.locator('.rr-layer > .pbulk-sheet .pbulk-title', { hasText: new RegExp(`^${group}$`) }).evaluate(title => title.scrollIntoView({ block: 'start' }))
   } else {
-    const own = page.locator('main .rr-pbulk .pbulk-anchor:not(.pbulk-medium, .pbulk-narrow) > .pbulk-trigger', { hasText: new RegExp(`^${group}$`) })
-    const medium = page.locator('main .rr-pbulk .pbulk-medium > .pbulk-trigger')
-    await ((await own.isVisible()) ? own : (await medium.isVisible()) ? medium : page.locator('main .rr-pbulk .pbulk-narrow > .pbulk-trigger')).click()
-    await page.locator('main .rr-pbulk .rr-bulk-menu > .rr-menu').waitFor()
+    await page.locator('main .rr-pbulk .pbulk-open').click()
+    await page.locator('main .rr-pbulk .pbulk-mega .pbulk-cols').waitFor()
   }
   if (group === 'Etiket') {
-    // Its own button already shows the panel (still loading, maybe); a menu shows the Etiketler item. DOM click: on the phone
-    // sheet and in a long menu the item can sit outside what a pointer reaches.
-    if (!(await page.locator('.pbulk-panel').count())) await page.locator('[role="menuitem"][data-action="tags.edit"]').evaluate(item => item.click())
+    // DOM click: on the phone sheet the item can sit outside what a pointer reaches.
+    await page.locator('[role="menuitem"][data-action="tags.edit"]').evaluate(item => item.click())
     await page.locator('.pbulk-panel .ptag-pop .ptag-opt').first().waitFor()
   }
   await page.waitForTimeout(300)
@@ -84,8 +79,8 @@ export const scenarios = [
       await page.locator('[role="alertdialog"] .rv-draftbar-warn').waitFor()
     },
   })),
-  // The products list's selection bar (owner, 15 Dec 2026): two cards picked, the bar alone and each group menu open; 1024 px is a
-  // medium bar (Durum moves into Diğer), 800 px a narrow bar (one İşlemler button), 375 px the dock's İşlemler sheet. Both themes.
+  // The products list's selection bar (owner, 18 Dec 2026): two cards picked, the bar alone, its panel and the tag list open; 1024 and
+  // 800 px are the narrower bars (the panel in two columns), 375 px the dock's Toplu İşlemler sheet. Both themes.
   ...['dark', 'light'].flatMap(theme => [null, ...productSelectionGroups].map(group => ({
     name: `products-selection-${group ? productSelectionSlug(group) : 'bar'}-${theme}`, path: '/products', widths: group ? [375, 800, 1024, 1280] : [375, 800, 1024, 1280, 1920],
     act: async page => {
@@ -104,6 +99,9 @@ export const scenarios = [
       await openProductSelectionGroup(page, 'Pazaryeri')
       await page.getByRole('menuitem', { name: /Stok ve Fiyatı Gönder/ }).click()
       await page.locator('.srs-modal .srs-markets').waitFor()
+      // From 1024 px up every marketplace tab is whole on one line: the bar never scrolls.
+      const overflow = await page.locator('.srs-modal .srs-tablist').evaluate(el => el.scrollWidth - el.clientWidth)
+      if ((page.viewportSize()?.width ?? 0) >= 1024 && overflow > 0) throw new Error(`The marketplace tabs overflow by ${overflow} px`)
       // The window always opens on Stok; Fiyat or Stok ve Fiyat is chosen in it.
       if (mode !== 'stock') {
         await page.getByRole('radio', { name: mode === 'price' ? 'Fiyat' : 'Stok ve Fiyat', exact: true }).click()

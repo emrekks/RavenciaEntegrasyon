@@ -152,7 +152,7 @@ public sealed partial class ShopifyHttpClient
                     return Fail<RemoteOperationRef>(AdapterErrorClass.Validation, "SHOPIFY_PRODUCT_CREATE_REJECTED", productError ?? "Shopify ürünü oluşturmayı reddetti.", HttpStatusCode.UnprocessableEntity);
                 var product = productSetPayload.GetProperty("product");
                 productId = TextValue(product, "id") ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(productId) || !string.Equals(TextValue(product, "status"), "ACTIVE", StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrWhiteSpace(productId) || !ShopifySaleStatus.WrittenAsAsked(input, TextValue(product, "status")))
                     return Fail<RemoteOperationRef>(AdapterErrorClass.ContractViolation, "SHOPIFY_PRODUCT_CREATE_CONTRACT_INVALID", "Shopify ürün yanıtında etkin ürün kimliği bulunamadı.", HttpStatusCode.BadGateway);
                 var remoteVariants = product.GetProperty("variants").GetProperty("nodes").EnumerateArray()
                     .Select(variant => new { Id = TextValue(variant, "id"), Sku = TextValue(variant, "sku")?.Trim() })
@@ -283,8 +283,7 @@ public sealed partial class ShopifyHttpClient
         return input.ToJsonString();
     }
 
-    public Task<AdapterResult<RemoteOperationRef>> UpdateUnapprovedAsync(AdapterContext context, ProductUpdatePublication publication,
-        CancellationToken cancellationToken) =>
+    public Task<AdapterResult<RemoteOperationRef>> UpdateUnapprovedAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) =>
         Unsupported<RemoteOperationRef>("Shopify ürün yazma ilk sürümde kapalıdır.");
     public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedContentAsync(AdapterContext context, ProductUpdatePublication publication,
         CancellationToken cancellationToken) =>
@@ -441,7 +440,8 @@ public sealed partial class ShopifyHttpClient
         };
         return new(sku, status, TextValue(product, "id"), TextValue(matches[0], "id"), null, matches[0].GetRawText());
     }
-    public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken) => Unsupported<RemoteOperationRef>("Shopify ürün yazma ilk sürümde kapalıdır.");
+    public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken) =>
+        new ShopifySaleStatus(this, authentication, settings.ApiVersion, timeProvider).SendAsync(context, payloadJson, cancellationToken);
     // An issue rides after a | (no base64 character), so an operation id written before it still reads.
     internal static string EncodeCompletedOperation(IReadOnlyList<RemoteOperationLine> lines, string? mediaIssue = null) =>
         "shopify-completed:" + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(lines))

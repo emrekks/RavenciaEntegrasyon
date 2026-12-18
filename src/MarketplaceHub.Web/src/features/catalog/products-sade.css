@@ -180,7 +180,11 @@
 .rr-layer .rr-modal.rr-pimport-modal > .rr-m-foot > .rr-btn { flex: 1 1 0; min-width: 0; justify-content: center; }
 }
 :is(main .rr.rr-products, .rr-layer) .rr-sortbtn.rr-on { color: var(--rr-violet); }
-:is(main .rr.rr-products, .rr-layer) .rr-bulk-menu > .rr-menu { position: absolute; right: 0; bottom: calc(100% + 6px); top: auto; }
+/* A row's İşlemler menu opens as wide as its longest item, so no item drops to a second line (owner, 18 Dec 2026). Phones keep the bottom sheet. */
+@media (min-width: 761px) {
+:is(main .rr.rr-products, .rr-layer) .rr-ptbl .rr-actcell .rr-anchor > .rr-menu { width: max-content; max-width: min(420px, calc(100vw - 32px)); }
+:is(main .rr.rr-products, .rr-layer) .rr-ptbl .rr-actcell .rr-anchor > .rr-menu > button { white-space: nowrap; }
+}
 :is(main .rr.rr-products, .rr-layer) .rr-metric-btn { justify-content: stretch; font-weight: 400; }
 :is(main .rr.rr-products, .rr-layer) .rr-metric-btn small { font-weight: 400; }
 :is(main .rr.rr-products, .rr-layer) .rr-metric-btn strong { font-weight: 600; }
@@ -571,3 +575,19 @@ main .rr.rr-products .rr-ptbl { --rr-ptbl-min: 1030px; }
     html body .app-shell.stitch-shell main .rr.rr-products .rr-filters.rr-has-sort > .rr-search { grid-column: auto; }
   }
 }
+/* Ürünler › the selection bar's panel: its action rows and their text (selection-bar.css has the rest). Unlayered, as the shared rr button reset they outweigh is. */
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-cat-head b { font-size: 13.5px; font-weight: 700; line-height: 20px; }
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-mega .pbulk-item { display: flex; align-items: flex-start; justify-content: flex-start; gap: 10px; width: 100%; min-height: 0; padding: 6px; color: var(--rr-ink); text-align: left; background: none; border: 0; border-radius: 7px; cursor: pointer; }
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-mega .pbulk-item:hover:not(:disabled), :is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-mega .pbulk-item:focus-visible { background: color-mix(in srgb, var(--rr-primary) 12%, transparent); }
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-mega .pbulk-item:focus-visible { outline: 2px solid var(--rr-violet-line); outline-offset: -2px; }
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-item-ico { display: grid; flex: none; place-items: center; width: 28px; height: 28px; color: var(--rr-muted); background: var(--rr-surface); border-radius: 7px; }
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-item-text { display: flex; flex-direction: column; min-width: 0; }
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-item-text b { font-size: 13px; font-weight: 600; line-height: 18px; }
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-item-text small { color: var(--rr-subtle); font-size: 12px; line-height: 16px; }
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-item.is-danger .pbulk-item-text b, :is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-item.is-danger .pbulk-item-ico { color: var(--rr-bad); }
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-item.is-danger .pbulk-item-ico { background: color-mix(in srgb, var(--rr-bad) 12%, transparent); }
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-mega .pbulk-item:disabled { cursor: not-allowed; }
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-item.is-off .pbulk-item-text b, :is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-item.is-off .pbulk-item-ico { opacity: .5; }
+:is(main .rr.rr-products, .rr-layer) .rr-pbulk .pbulk-item.is-off .pbulk-item-text small { font-style: italic; }
+/* While the panel is open the bar sits above the filter card and the list's sticky head, so the panel is not cut by them. */
+.app-shell.stitch-shell main .rv-action-bar.rr-pbulk:has(.pbulk-mega) { z-index: 80; }

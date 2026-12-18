@@ -423,4 +423,50 @@ public sealed class SaleStatusTrendyolPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal("ACTIVE", await SaleStatusScope.PulledOfferStatusAsync(db, store.TenantId, store.Connection.Id, variant, PlatformCodes.PttAvm, "ACTIVE", closedThere: true, CancellationToken.None));
         Assert.Equal("{}", await SaleStatusScope.KeptSaleStateAsync(db, store.TenantId, store.Connection.Id, cards[0].Id, PlatformCodes.Trendyol, "{}", CancellationToken.None));
     }
+
+    // "Manuel Yeniden Dene" after Trendyol refused a whole batch: the batch's record stays (its answer was read), so the unit goes again
+    // under a record of its own (":r1") instead of being stopped as unclear.
+    [PostgreSqlFact]
+    public async Task AWhollyRefusedBatchIsSentAgainUnderItsOwnRecord()
+    {
+        var (store, cards) = await TrendyolAsync();
+        store.Port.Line = code => new(code, false, null, "x", false, Reasons: ["Ürün arşive alınamadı"]);
+        var job = (await store.AskAsync([cards[0].Id], close: true)).Value;
+        var (refused, _) = await store.FinishAsync(job);
+        store.Port.Line = _ => null;
+
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal(JobCompletionKind.Blocked, refused.Kind);
+        Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
+        Assert.Equal(4, store.Port.Calls.Count);
+        Assert.Equal(1, Assert.Single((await store.PayloadAsync(job)).Units!).Attempt);
+        await using var db = fixture.CreateContext();
+        Assert.Equal(2, await db.ExternalEffectRecords.CountAsync(x => x.TenantId == store.TenantId));
+        Assert.True(await db.ExternalEffectRecords.AnyAsync(x => x.TenantId == store.TenantId && x.IdempotencyKey.EndsWith(":r1")));
+    }
+
+    // "Manuel Yeniden Dene" on a partly refused batch: the refused barcode goes again as a unit of its own (key "-r1"), the
+    // archived one is only read.
+    [PostgreSqlFact]
+    public async Task ARefusedBarcodeOfAPartlyArchivedBatchIsSentAgainOnRetry()
+    {
+        var (store, cards) = await TrendyolAsync();
+        store.Port.ByLine = true;
+        var barcodes = cards[0].Variants.Select(variant => variant.Sku).Order(StringComparer.Ordinal).ToList();
+        store.Port.Line = code => code == barcodes[0] ? new(code, false, null, "x", false, Reasons: ["Ürün arşive alınamadı"]) : null;
+        var job = (await store.AskAsync([cards[0].Id], close: true)).Value;
+        var (partly, _) = await store.FinishAsync(job);
+        store.Port.Line = _ => null;
+
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal("TRENDYOL_SALE_STATUS_PARTIAL_FAILURE", partly.ErrorCode);
+        Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
+        Assert.Equal([barcodes[0], barcodes[1], barcodes[0]], store.Port.Calls.Select(call => call.Code));
+        var units = (await store.PayloadAsync(job)).Units!;
+        Assert.Equal([($"{cards[0].Id:N}", barcodes[1]), ($"{cards[0].Id:N}-r1", barcodes[0])], units.Select(unit => (unit.Key, string.Join(",", unit.Codes))));
+        var offers = await OffersOf(store);
+        Assert.All(cards[0].Variants, variant => Assert.Equal("INACTIVE", offers[variant.VariantId]));
+    }
 }

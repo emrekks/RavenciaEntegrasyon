@@ -40,7 +40,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { TagAssignPopover } from './TagAssignPopover'
-import { ProductSelectionGroups } from './ProductSelectionBar'
+import { ProductSelectionMega } from './ProductSelectionBar'
 import type { BulkContext } from './bulk-actions'
 import { TagAssignPartialError, assignProductTags } from './product-tag-edits'
 import { ProductTagFilterField } from './ProductTagFilterField'
@@ -254,14 +254,16 @@ describe('the selection bar\'s Etiket group', () => {
     ],
     open: { publish: vi.fn(), update: vi.fn(), resendStock: vi.fn(), compare: vi.fn(), editPrice: vi.fn(), editStock: vi.fn(), assignField: vi.fn(), activate: vi.fn(), archive: vi.fn(), remove: vi.fn(), updateSale: vi.fn() }
   }
-  const trigger = () => [...container.querySelectorAll<HTMLButtonElement>('.pbulk-anchor:not(.pbulk-medium) > .pbulk-trigger')].find(item => item.textContent === 'Etiket')!
+  const trigger = () => container.querySelector<HTMLButtonElement>('.pbulk-open')!
+  const tagItem = () => container.querySelector<HTMLButtonElement>('[role="menuitem"][data-action="tags.edit"]')!
   const panel = () => container.querySelector('.pbulk-panel[role="dialog"][aria-label="Etiketler"]')
 
-  it('opens the tag list from the Etiket button with a mixed selection: adds the newly ticked, removes the unticked, leaves the mixed alone', async () => {
+  it('opens the tag list from the Etiketler item of the panel with a mixed selection: adds the newly ticked, removes the unticked, leaves the mixed alone', async () => {
     container.className = 'rr-pbulk'
-    await render(<ProductSelectionGroups context={context} />)
-    expect(trigger().getAttribute('aria-haspopup')).toBe('dialog')
+    await render(<ProductSelectionMega context={context} />)
     await act(async () => { trigger().click() })
+    expect(tagItem().getAttribute('aria-haspopup')).toBe('dialog')
+    await act(async () => { tagItem().click() })
     // The list's code loads on the first open.
     await vi.waitFor(() => expect(panel()?.querySelector('[data-testid="ptag-pop"]')).not.toBeNull())
     await settle()
@@ -286,11 +288,11 @@ describe('the selection bar\'s Etiket group', () => {
     expect(trigger().getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('is the Etiketler item of Diğer on a medium bar, and Vazgeç closes it without a request', async () => {
+  it('closes the panel with Vazgeç and sends no request', async () => {
     container.className = 'rr-pbulk'
-    await render(<ProductSelectionGroups context={context} />)
-    await act(async () => { container.querySelector<HTMLButtonElement>('.pbulk-medium > .pbulk-trigger')!.click() })
-    await act(async () => { container.querySelector<HTMLButtonElement>('[role="menuitem"][data-action="tags.edit"]')!.click() })
+    await render(<ProductSelectionMega context={context} />)
+    await act(async () => { trigger().click() })
+    await act(async () => { tagItem().click() })
     await vi.waitFor(() => expect(panel()?.querySelector('[data-testid="ptag-pop"]')).not.toBeNull())
     await settle()
     expect(box('Yazlık').indeterminate).toBe(true)

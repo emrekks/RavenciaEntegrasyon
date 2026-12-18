@@ -89,14 +89,14 @@ describe('the selection bar registry', () => {
 
     // What the confirmation window will do, counted before it opens.
     const mixed = bulkContextFixture({ activate: { targets: 1200, already: 3, drafts: 2 }, archive: { targets: 4, already: 0, drafts: 0 } })
-    expect(state('status.activate', mixed)).toEqual({ enabled: true, text: '1.200 kayıt satışa açılır · 3 kayıt zaten açık · 2 taslak değişmez' })
+    expect(state('status.activate', mixed)).toEqual({ enabled: true, text: '1.200 kayıt satışa açılır, 3 kayıt zaten açık, 2 taslak değişmez' })
     expect(state('status.archive', mixed)).toEqual({ enabled: true, text: '4 kayıt satışa kapatılır' })
     // Drafts are neither opened nor closed from here: the item says so instead of "hepsi zaten satışa açık".
     const drafts = bulkContextFixture({ activate: { targets: 0, already: 0, drafts: 2 }, archive: { targets: 0, already: 0, drafts: 2 } })
     expect(state('status.activate', drafts)).toEqual({ enabled: false, text: 'Seçili kayıtlar taslak: ürün düzenleme ekranında tamamlanıp Kaydet ile satışa açılır' })
     expect(state('status.archive', drafts)).toEqual({ enabled: false, text: 'Seçili kayıtlar taslak: satışta olmadıklarından kapatılmaz' })
     const draftsAndOpen = bulkContextFixture({ activate: { targets: 0, already: 1, drafts: 2 } })
-    expect(state('status.activate', draftsAndOpen)).toEqual({ enabled: false, text: '1 kayıt zaten açık · 2 taslak değişmez' })
+    expect(state('status.activate', draftsAndOpen)).toEqual({ enabled: false, text: '1 kayıt zaten açık, 2 taslak değişmez' })
 
     // An empty selection offers nothing (the bar is closed then).
     expect(bulkActions.some(action => bulkItemState(action, bulkContextFixture({ ids: [] })).enabled)).toBe(false)

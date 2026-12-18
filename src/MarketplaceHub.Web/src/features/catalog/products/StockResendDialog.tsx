@@ -43,10 +43,10 @@ function SendCell({ row, change, format, title, extra }: { row: StockResendRow; 
   return <td className={tone ? `srs-num ${tone}` : 'srs-num'} title={title}>{row.state === 'SEND' ? format(change.next) : '—'}{extra}</td>
 }
 
-// The price note's sentences; one that names a marketplace of this window shows only while that marketplace is ticked.
-function priceNoteFor(note: string, all: ReadonlyArray<{ connectionId: string; displayName: string }>, chosen: ReadonlyArray<{ connectionId: string }>): string {
-  const left = all.filter(connection => connection.displayName && !chosen.some(item => item.connectionId === connection.connectionId)).map(connection => connection.displayName)
-  return note.split(/(?<=\.)\s+/u).filter(part => !left.some(name => part.includes(name))).join(' ')
+// What a marketplace tab says on hover: its row count, its own price note and the sentences of the general note that name it.
+function tabTitle(count: string, own: string | null | undefined, note: string, name: string): string {
+  const named = name ? note.split(/(?<=\.)\s+/u).filter(part => part.includes(name)) : []
+  return [count, own, ...named].filter((part, index, all) => part && all.indexOf(part) === index).join('. ').replace(/\.\./gu, '.')
 }
 
 export function StockResendDialog({ productIds, onClose, onDone }: { productIds: string[]; onClose: () => void; onDone: (notice: StockResendNotice) => void }) {
@@ -96,7 +96,6 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
   // The line above Gönder (owner, 16 and 18 Dec 2026): in how many rows the stock and the price actually change.
   const changes = understood ? sendChangeParts(stockChangeSummary(chosen), prices) : []
   const withStock = mode === 'price' && data ? priceWithStockText(chosen) : ''
-  const stockGoes = mode !== 'price' || chosen.some(connection => connectionPairs(connection).stock)
   const columns = phone ? 2 : both ? 6 : 4
   const basis = readingBasis(rows, pairs)
 
@@ -207,16 +206,6 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
 
   return <RrModal crumb="Ürünler" title="Stok ve Fiyatı Gönder" desc={data ? previewSummary(data) : 'Seçili modellerin varyantları okunuyor…'} size="xl" modalClass="srs-modal" locked={sending} onClose={onClose} foot={foot}>
     {preview.isLoading ? <RrLoading text="Gönderilecekler hesaplanıyor…" /> : preview.isError ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : data && !followed ? <>
-      <div className="rr-callout rr-warn srs-warn" role="note">
-        <RrIcon name="alert" />
-        <span className="srs-warn-body">
-          <b>{data.warning}</b>
-          <details>
-            <summary>Ayrıntılar</summary>
-            {priceNoteFor(data.priceNote, data.connections, chosen)} {stockGoes ? 'Rezerve stok ve güvenlik stoğu düşülerek gönderilir; hiçbir zaman eksi gitmez. ' : ''}Bir seferde en fazla {data.maxModels} model gönderilir.
-          </details>
-        </span>
-      </div>
       <section className="srs-choice" aria-labelledby="srs-what">
         <h3 id="srs-what">Ne Gönderilsin?</h3>
         <div className="rr-seg" role="radiogroup" aria-labelledby="srs-what">
@@ -234,7 +223,7 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
             const selected = connection === current
             return <div key={connection.connectionId} role="presentation"
               className={`srs-tab${selected ? ' rr-on' : ''}${off || excluded.has(connection.connectionId) ? ' srs-tab-off' : ''}`}
-              title={off ? connection.skipReason ?? 'Gönderilecek bağlı varyant yok.' : marketText(connection)}
+              title={off ? connection.skipReason ?? 'Gönderilecek bağlı varyant yok.' : tabTitle(marketText(connection), connection.priceNote, data.priceNote, connection.displayName)}
             >
               <input type="checkbox" className="rr-cb" aria-label={`${name} gönderime dahil`} disabled={!open} checked={open && !excluded.has(connection.connectionId)} onChange={() => toggle(connection.connectionId)} />
               <button type="button" role="tab" aria-selected={selected} disabled={off} onClick={() => setTab(connection.connectionId)}>

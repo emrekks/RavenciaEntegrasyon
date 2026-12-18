@@ -20,7 +20,7 @@ public sealed partial class ShopifyHttpClient
     };
 
     // background: a read the owner started that paces itself (MarketplaceCircuitBreakerHandler.BackgroundReadKey).
-    private async Task<AdapterResult<JsonElement>> QueryAsync(ShopifyRequestContext context, string query, object? variables = null, CancellationToken cancellationToken = default, bool background = false)
+    internal async Task<AdapterResult<JsonElement>> QueryAsync(ShopifyRequestContext context, string query, object? variables = null, CancellationToken cancellationToken = default, bool background = false)
     {
         var endpoint = new Uri($"https://{context.Shop}.myshopify.com/admin/api/{context.ApiVersion}/graphql.json");
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = new StringContent(JsonSerializer.Serialize(new { query, variables }), Encoding.UTF8, "application/json") };

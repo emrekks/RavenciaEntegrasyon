@@ -23,6 +23,9 @@ public static class ListingSaleState
     public const string Archived = "ARCHIVED";
     public const string Draft = "DRAFT";
     public const string BeforeSale = "BEFORE_SALE";
+    // Not a closing: the reason kept beside no state where the marketplace's own status names the product active and says nothing
+    // of a sale (Shopify ACTIVE: RemoteCatalogVariant.ListedActive). Only the sale-status switch reads it (SaleStatusPlatform.ShowsRequest).
+    public const string ListedActive = "LISTED_ACTIVE";
 
     public static string? From(bool? onSale) => onSale switch { true => OnSale, false => OffSale, null => null };
 
