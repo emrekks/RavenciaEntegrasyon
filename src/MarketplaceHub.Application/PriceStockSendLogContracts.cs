@@ -38,7 +38,7 @@ public static partial class PriceStockSendTriggers
     public const string Reconcile = "RECONCILE";
     public const string PanelSend = "PANEL_SEND";
     public const string Automatic = "AUTOMATIC";
-    // "Stoğu Pazaryerlerine Yeniden Gönder": the owner sent the panel's stock of chosen models again (StockResendPolicy).
+    // "Stok ve Fiyatı Yeniden Gönder": the owner sent the panel's stock of chosen models again (StockResendPolicy).
     public const string Resend = "RESEND";
     // "Stok ve Fiyat Kontrolü": a full run sent the panel stock of every eligible offer of the connection (FullStockReconcilePolicy).
     public const string FullReconcile = "FULL_RECONCILE";

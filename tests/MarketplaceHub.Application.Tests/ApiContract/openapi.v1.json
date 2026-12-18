@@ -55264,7 +55264,9 @@
           "eligible",
           "sendCount",
           "variants",
-          "priceCount"
+          "priceCount",
+          "writesStock",
+          "writesPrice"
         ],
         "type": "object",
         "properties": {
@@ -55316,6 +55318,14 @@
             "type": "integer",
             "format": "int32",
             "default": 0
+          },
+          "writesStock": {
+            "type": "boolean",
+            "default": true
+          },
+          "writesPrice": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -55329,7 +55339,8 @@
           "priceNote",
           "connections",
           "requiresRideAlongAcknowledgement",
-          "includePrice"
+          "includePrice",
+          "kind"
         ],
         "type": "object",
         "properties": {
@@ -55368,6 +55379,10 @@
           "includePrice": {
             "type": "boolean",
             "default": false
+          },
+          "kind": {
+            "type": "string",
+            "default": "STOCK"
           }
         }
       },
@@ -55461,6 +55476,12 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -55618,6 +55639,46 @@
             ]
           },
           "priceNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "marketQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "marketQuantityAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "marketQuantitySource": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "marketSalePrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "marketPriceAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "marketPriceSource": {
             "type": [
               "null",
               "string"
