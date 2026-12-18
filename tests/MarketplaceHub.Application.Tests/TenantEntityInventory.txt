@@ -44,7 +44,6 @@ DashboardSnapshot|dashboard.snapshot|tenant|
 DashboardSyncStatusProjection|dashboard.sync_status|tenant|
 ExternalEffectRecord|integration.external_effect_records|tenant|
 ExternalIdentifierAlias|catalog.external_identifier_aliases|tenant|
-FeatureFlag|ops.feature_flags|global|An installation-wide flag; the table is read and written by nothing (UnusedTablesTests) and is dropped in a later release.
 FieldProvenance|catalog.field_provenance|tenant|
 FileAsset|ops.file_assets|tenant|
 FileAssetArchive|ops.file_asset_archives|tenant|
