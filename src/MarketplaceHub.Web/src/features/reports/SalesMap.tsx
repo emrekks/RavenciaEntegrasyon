@@ -6,20 +6,17 @@ import type { MapRegion } from './sales-map-types'
 import { roundPercent } from '../../shared/percent-rounding'
 import { otherZone, turkeyZones, worldZones, type MapZone } from './sales-map-regions'
 import { EmptyState } from '../../shared/components/EmptyState'
+import { mapOutlineLoaders, type MapData } from './sales-map-outlines'
 
 type Scope = 'turkey' | 'world'
 type Metric = 'revenue' | 'orders' | 'basket'
 type Mode = 'fill' | 'channel'
 type Tab = 'rank' | 'zones' | 'platforms'
-type MapData = { viewBox: string; regions: MapRegion[] }
 // The amounts a metric is read from: an area, one platform's part of it, or a region's areas added up.
 type Amounts = Pick<ReportGroup, 'orders' | 'ordersWithAmount' | 'netRevenue' | 'grossSales'>
 
 // The outlines are loaded only when the map is shown, each scope on its own.
-const loaders: Record<Scope, () => Promise<MapData>> = {
-  turkey: () => import('./turkey-map').then(module => ({ viewBox: module.turkeyViewBox, regions: module.turkeyRegions })),
-  world: () => import('./world-map').then(module => ({ viewBox: module.worldViewBox, regions: module.worldRegions }))
-}
+const loaders = mapOutlineLoaders
 
 
 const metricLabels: Record<Metric, string> = { revenue: 'Ciro', orders: 'Sipariş', basket: 'Sepet Ort.' }

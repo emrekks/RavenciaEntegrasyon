@@ -115,6 +115,11 @@ export function fetchReleaseNotes(): Promise<Response> {
   return fetch('/release-notes.json', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(10_000) })
 }
 
+/** A data file the build emitted under /assets with a content hash (the sales map outlines): no session, the browser's cache kept. */
+export function fetchBuildAsset(url: string): Promise<Response> {
+  return fetch(url, { credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(30_000) })
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetchWithCsrf(`/api/v1/auth${path}`, init)
   if (!response.ok) {
