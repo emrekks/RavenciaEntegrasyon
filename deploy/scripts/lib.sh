@@ -407,13 +407,15 @@ wal_offsite_host_problem() {
 # What the worker's Google Drive copy last did (iam.tenant_settings "offsite-backup-state" of the host tenant), as ages in
 # seconds, -1 when never: the last full set copy (lastSuccessAt) and the WAL archive that copy carried (lastWalShippedAt).
 # Nothing to judge without a copy (Drive not set up). A stale copy is reported alone, else a copy without WAL or with an old
-# one (the failure of 10-11 Dec 2026 showed up on the Drive side as "no WAL"). Same limit as the host check.
+# one (the failure of 10-11 Dec 2026 showed up on the Drive side as "no WAL"). The limit (26) fits one copy a night (21:30
+# UTC, 18 Dec 2026): 24 hours between copies, the WAL archive's 45 minutes before the copy (20:45 UTC) and an hour of retries.
+# The host's own WAL publication above is still twice a day and keeps 13.
 # The WAL age is -1 when the field is there but empty (the copy carried no WAL: a real fault), and -2 when the field is not
 # in the record at all (the record was written by a worker version that did not know it: unknown, so not judged until the
 # next copy rewrites the record; 12 Dec 2026, a false alarm for twelve hours otherwise).
 #   drive_copy_problem <copy age s or -1> <wal age s, -1 empty or -2 absent> <limit hours>
 drive_copy_problem() {
-  local copy_age="$1" wal_age="$2" limit="${3:-13}"
+  local copy_age="$1" wal_age="$2" limit="${3:-26}"
   (( copy_age >= 0 )) || return 0
   if (( copy_age >= limit * 3600 )); then
     printf 'the last full backup copy on Google Drive is %sh old (limit %sh)' "$(( copy_age / 3600 ))" "$limit"

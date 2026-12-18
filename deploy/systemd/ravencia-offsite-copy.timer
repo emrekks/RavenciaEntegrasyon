@@ -1,11 +1,11 @@
 [Unit]
-Description=Copy the newest Ravencia backup set off the host after each scheduled backup
+Description=Copy the newest Ravencia backup set off the host once a night
 
 [Timer]
-# 30 minutes after the scheduled backups (08:59 and 20:59 UTC). install-backup-timer.sh installs and enables
-# this timer only once the off-site copy is configured (deploy/secrets/backup_age_recipient.txt and
-# backup_offsite_remote.txt, docs/CI-CD-DEPLOY.md "Sunucu dışı yedek"); until then it is not on the host.
-OnCalendar=*-*-* 09:30:00 UTC
+# 30 minutes after the evening backup (20:59 UTC), once a night like the worker's Google Drive copy (21:30 UTC = 00:30
+# Istanbul, owner 18 Dec 2026; the 08:59 set stays on the host). install-backup-timer.sh installs and enables this timer
+# only once the off-site copy is configured (deploy/secrets/backup_age_recipient.txt and backup_offsite_remote.txt,
+# docs/CI-CD-DEPLOY.md "Sunucu dışı yedek"); until then it is not on the host (not installed on 18 Dec 2026).
 OnCalendar=*-*-* 21:30:00 UTC
 Persistent=true
 RandomizedDelaySec=10m

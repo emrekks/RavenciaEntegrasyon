@@ -156,7 +156,8 @@ public sealed class BackupSetDirectory(string root) : IBackupSetSource
     // Only files named *.age that start with the age header are taken: a plain file is never sent, whatever its name.
     // A part that is incomplete, unreadable or does not match its checksums is left out; the set itself still goes.
     // The 15-minute WAL deltas (wal-delta, wal-archive.sh delta) never ride in a set: they grow all day and go to Drive on
-    // their own (OffsiteWalDeltaCopier); the twice-daily WAL archive (wal) and the escrow still do.
+    // their own (OffsiteWalDeltaCopier); the WAL archive (wal, published twice a day; the nightly copy
+    // takes the newest) and the escrow still do.
     public const string ExtraFolder = "offsite-extra";
     private static readonly byte[] AgeHeader = "age-encryption.org/v1\n"u8.ToArray();
 

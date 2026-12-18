@@ -427,7 +427,7 @@ public sealed class OffsiteBackupCopier(
     }
 }
 
-// The worker's loop: once a minute it asks whether a copy is due (the 09:30 / 21:30 UTC slots, a retry, or Şimdi Gönder)
+// The worker's loop: once a minute it asks whether a copy is due (the daily 21:30 UTC slot, a retry, or Şimdi Gönder)
 // and runs it under a PostgreSQL advisory lock, so two workers (an overlapping deploy) never copy at once.
 public sealed class OffsiteBackupWorkerService(IServiceScopeFactory scopeFactory, IConfiguration configuration, ILogger<OffsiteBackupWorkerService> logger) : BackgroundService
 {

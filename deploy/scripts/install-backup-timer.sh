@@ -8,7 +8,7 @@ set -Eeuo pipefail
 #   ravencia-healthwatch.timer    5-minute health watch + API self-heal
 #   ravencia-maintenance.timer    monthly OS/kernel updates, reboot only when required
 #   ravencia-alert@.service       alert sender used by OnFailure= and the watch
-#   ravencia-offsite-copy.timer   age-encrypted off-site copy after each scheduled backup, installed
+#   ravencia-offsite-copy.timer   age-encrypted off-site copy after the evening backup (21:30 UTC), installed
 #                                 only once deploy/secrets holds its recipient key and remote
 #   ravencia-secrets-escrow.timer age-encrypted secrets escrow for the off-site copy, installed only once
 #                                 deploy/secrets/secrets_escrow.enabled exists

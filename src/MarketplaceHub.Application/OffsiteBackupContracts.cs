@@ -27,8 +27,9 @@ public static partial class OffsiteBackupRules
     // A started "Google ile Bağlan" must come back within this time, once.
     public static readonly TimeSpan AuthorizationLifetime = TimeSpan.FromMinutes(10);
 
-    // The copy runs half an hour after the scheduled backups (08:59 and 20:59 UTC, ravencia-backup.timer).
-    public static readonly TimeSpan[] DailySlots = [new(9, 30, 0), new(21, 30, 0)];
+    // One copy a day (owner, 18 Dec 2026): 21:30 UTC (00:30 Istanbul), half an hour after the evening backup set (20:59 UTC,
+    // ravencia-backup.timer). The host still makes its local sets twice a day; the 08:59 set stays on the host only.
+    public static readonly TimeSpan[] DailySlots = [new(21, 30, 0)];
 
     // A run that failed for a passing reason is retried after a growing wait: 15 min, 30 min, 1 h, 2 h, then every 4 h.
     public static TimeSpan RetryDelay(int consecutiveFailures) => consecutiveFailures switch

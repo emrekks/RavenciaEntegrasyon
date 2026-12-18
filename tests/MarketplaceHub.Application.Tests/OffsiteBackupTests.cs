@@ -71,20 +71,34 @@ public sealed class OffsiteBackupRulesTests
     }
 
     [Fact]
-    public void Schedule_RunsAfterTheBackupSlots_RetriesWithGrowingWaits_AndStopsWhenGoogleRefuses()
+    public void Schedule_RunsOnceANightAfterTheEveningBackup_RetriesWithGrowingWaits_AndStopsWhenGoogleRefuses()
     {
+        // One slot a day (owner, 18 Dec 2026): 21:30 UTC = 00:30 Istanbul, after the 20:59 UTC set. No morning copy.
+        Assert.Equal([new TimeSpan(21, 30, 0)], OffsiteBackupRules.DailySlots);
         var now = new DateTimeOffset(2026, 11, 13, 10, 0, 0, TimeSpan.Zero);
-        var done = new OffsiteBackupScheduleState(true, true, false, new DateTimeOffset(2026, 11, 13, 9, 31, 0, TimeSpan.Zero), 0, null);
-        Assert.Equal(new DateTimeOffset(2026, 11, 13, 21, 30, 0, TimeSpan.Zero), OffsiteBackupRules.NextRunAt(done, now));
+        var slot = new DateTimeOffset(2026, 11, 13, 21, 30, 0, TimeSpan.Zero);
+        var done = new OffsiteBackupScheduleState(true, true, false, new DateTimeOffset(2026, 11, 12, 21, 31, 0, TimeSpan.Zero), 0, null);
+        Assert.Equal(slot, OffsiteBackupRules.NextRunAt(done, now));
+        // A copy made in the morning (Şimdi Gönder) waits for the same night's slot, not for 09:30.
+        Assert.Equal(slot, OffsiteBackupRules.NextRunAt(done with { LastAttemptAt = new DateTimeOffset(2026, 11, 13, 9, 31, 0, TimeSpan.Zero) }, now));
         Assert.Equal(now, OffsiteBackupRules.NextRunAt(done with { LastAttemptAt = null }, now));
         Assert.Equal(now, OffsiteBackupRules.NextRunAt(done with { RequestedAt = now.AddMinutes(-1) }, now));
-        Assert.Equal(done.LastAttemptAt!.Value.AddMinutes(30), OffsiteBackupRules.NextRunAt(done with { ConsecutiveFailures = 2 }, now));
+        // The day boundary: a copy at the slot or just before midnight UTC runs again the next night.
+        Assert.Equal(slot.AddDays(1), OffsiteBackupRules.NextSlotAfter(slot));
+        Assert.Equal(slot.AddDays(1), OffsiteBackupRules.NextRunAt(done with { LastAttemptAt = slot.AddMinutes(3) }, slot.AddHours(3)));
+        Assert.Equal(slot.AddDays(1), OffsiteBackupRules.NextSlotAfter(new DateTimeOffset(2026, 11, 13, 23, 59, 0, TimeSpan.Zero)));
+        Assert.Equal(slot, OffsiteBackupRules.NextSlotAfter(new DateTimeOffset(2026, 11, 13, 0, 0, 0, TimeSpan.Zero)));
+        // A failed nightly run is retried after 15 min, 30 min, ..., also past midnight, never later than the next slot.
+        Assert.Equal(slot.AddMinutes(15), OffsiteBackupRules.NextRunAt(done with { LastAttemptAt = slot, ConsecutiveFailures = 1 }, slot.AddMinutes(1)));
+        Assert.Equal(slot.AddMinutes(30), OffsiteBackupRules.NextRunAt(done with { LastAttemptAt = slot, ConsecutiveFailures = 2 }, slot.AddMinutes(1)));
+        Assert.Equal(slot.AddHours(4), OffsiteBackupRules.NextRunAt(done with { LastAttemptAt = slot, ConsecutiveFailures = 5 }, slot.AddMinutes(1)));
         // A long wait never skips the next slot.
-        Assert.Equal(new DateTimeOffset(2026, 11, 13, 21, 30, 0, TimeSpan.Zero), OffsiteBackupRules.NextRunAt(done with { LastAttemptAt = new DateTimeOffset(2026, 11, 13, 19, 0, 0, TimeSpan.Zero), ConsecutiveFailures = 6 }, now));
+        Assert.Equal(slot, OffsiteBackupRules.NextRunAt(done with { LastAttemptAt = new DateTimeOffset(2026, 11, 13, 19, 0, 0, TimeSpan.Zero), ConsecutiveFailures = 6 }, now));
         Assert.Null(OffsiteBackupRules.NextRunAt(done with { AuthorizationInvalid = true, RequestedAt = now }, now));
         Assert.Null(OffsiteBackupRules.NextRunAt(done with { Enabled = false }, now));
-        Assert.Equal(new DateTimeOffset(2026, 11, 13, 9, 30, 0, TimeSpan.Zero), OffsiteBackupRules.LastSlotAtOrBefore(now));
-        Assert.Equal(new DateTimeOffset(2026, 11, 12, 21, 30, 0, TimeSpan.Zero), OffsiteBackupRules.LastSlotAtOrBefore(new DateTimeOffset(2026, 11, 13, 9, 0, 0, TimeSpan.Zero)));
+        Assert.Equal(slot.AddDays(-1), OffsiteBackupRules.LastSlotAtOrBefore(now));
+        Assert.Equal(slot, OffsiteBackupRules.LastSlotAtOrBefore(slot));
+        Assert.Equal(slot.AddDays(-1), OffsiteBackupRules.LastSlotAtOrBefore(slot.AddSeconds(-1)));
     }
 
     [Fact]
