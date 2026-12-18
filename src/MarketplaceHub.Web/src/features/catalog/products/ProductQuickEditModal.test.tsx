@@ -134,7 +134,7 @@ describe('ProductQuickEditModal variant selection', () => {
     expect(boxes()).toEqual(['on', 'off', 'mixed', 'mixed'])
     await click(columnBox('S'))
     expect(ticked()).toEqual(['Bej S varyantını seç'])
-    expect(note()).toContain('1 Seçili')
+    expect(bar()).toBeNull()
     expect(boxes()).toEqual(['mixed', 'off', 'on', 'off'])
     await click(columnBox('XL'))
     expect(ticked()).toEqual(['Bej S varyantını seç', 'Bej XL varyantını seç'])
@@ -289,19 +289,15 @@ describe('ProductQuickEditModal variant selection', () => {
     expect(stateOf(groupBox('Bej'))).toBe('on')
   })
 
-  it('the bar can be hidden to a pill that keeps the count, stays hidden on a new selection and comes back on its button', async () => {
+  it('the apply row appears in the window footer from two selected variants on, and one selected shows none', async () => {
     await render()
-    await click(colorPill('Bej'))
-    const hide = document.body.querySelector<HTMLButtonElement>('.rr-qe-hide')!
-    expect(hide.getAttribute('aria-label')).toBeTruthy()
-    await click(hide)
-    expect(document.body.querySelector('.rr-qe-pill')?.textContent).toBe('2 Seçili')
-    expect(document.body.querySelector('.rr-qe-applyrow')).toBeNull()
-    expect(document.body.querySelector('.rr-m-foot .rr-qe-pill')).not.toBeNull()
-    await click(colorPill('Siyah'))
-    expect(document.body.querySelector('.rr-qe-pill')?.textContent).toBe('4 Seçili')
-    await click(document.body.querySelector<HTMLButtonElement>('.rr-qe-pill')!)
-    expect(document.body.querySelector('.rr-qe-applyrow')).not.toBeNull()
+    await click(document.body.querySelector<HTMLInputElement>('.rr-pc-row input.rr-pc-tick')!)
+    expect(bar()).toBeNull()
+    await click(document.body.querySelectorAll<HTMLInputElement>('.rr-pc-row input.rr-pc-tick')[1])
+    expect(document.body.querySelector('.rr-m-foot .rr-qe-bar')).not.toBeNull()
+    expect(document.body.querySelector('.rr-qe-hide, .rr-qe-pill')).toBeNull()
+    await click(document.body.querySelector<HTMLInputElement>('.rr-pc-row input.rr-pc-tick')!)
+    expect(bar()).toBeNull()
   })
 
   it('a colour pill is the tick in that colour\'s card head: same state, same result, half ticked and all', async () => {
@@ -345,9 +341,11 @@ describe('ProductQuickEditModal variant selection', () => {
     await render()
     const row = document.body.querySelector('.rr-pc-row')!
     expect(row.classList.contains('rr-on')).toBe(false)
-    await click(row.querySelector<HTMLInputElement>('input.rr-pc-tick')!)
+    await click(row.querySelector<HTMLInputElement>('.rr-pc-row input.rr-pc-tick')!)
     expect(row.classList.contains('rr-on')).toBe(true)
-    expect(note()).toContain('1 Seçili')
+    expect(bar()).toBeNull()
+    await click(document.body.querySelectorAll<HTMLInputElement>('.rr-pc-row input.rr-pc-tick')[1])
+    expect(note()).toContain('2 Seçili')
   })
 
   it('moves down the sizes with Down, Up and Enter, over the next colour, and stays at the ends', async () => {
