@@ -96,6 +96,9 @@ public static class JobErrorMessages
         ["REFERENCE_CONTRACT_INVALID"] = "Pazaryeri kategori ya da marka listesini eksik bilgiyle döndürdü; paneldeki mevcut liste korunuyor. Daha sonra yeniden eşitleyin.",
         ["REFERENCE_CURSOR_INVALID"] = "Pazaryerinin listesi sayfalar arasında tutarsız geldi; paneldeki mevcut liste korunuyor. Daha sonra yeniden eşitleyin.",
         ["REFERENCE_EMPTY_RESPONSE"] = "Pazaryeri boş bir liste döndürdü; paneldeki mevcut liste korunuyor.",
+        // TrendyolReferencePaging (18 Dec 2026): read while the job still retries and on the bell once its tries are used up.
+        ["TRENDYOL_REFERENCE_PAGES_INCONSISTENT"] = "Trendyol marka ya da değer listesini sayfalar arasında eksik ya da kaymış gönderdi; hiçbir kayıt silinmedi, "
+            + "paneldeki mevcut liste korunuyor. Okuma kısa aralıklarla yeniden denenir, olmazsa sonraki planlı okuma yeniden dener.",
         ["REFERENCE_IDENTIFIERS_DUPLICATE"] = "Hepsiburada aynı değeri farklı bilgilerle iki kez döndürdü; paneldeki mevcut liste korunuyor.",
 
         // Invoices

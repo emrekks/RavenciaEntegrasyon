@@ -361,7 +361,8 @@ export function OrdersPage() {
 
   const cargoOptions = [{ value: 'ALL', label: 'Tüm Kargolar' }, ...cargoFilterOptions(cargos)]
   const invoiceOptions = [{ value: 'ALL', label: 'Tüm Fatura Durumları' }, ...invoiceStatuses.map(([value, label]) => ({ value, label }))]
-  const invoiceTypeOptions = [{ value: 'ALL', label: 'Tüm Türler' }, { value: 'BIREYSEL', label: 'Bireysel' }, { value: 'KURUMSAL', label: 'Kurumsal' }, { value: 'KURUMSAL_VERGI_NO_YOK', label: 'Kurumsal · Vergi No Yok' }]
+  const invoiceTypeOptions = [{ value: 'ALL', label: 'Tüm Türler' }, { value: 'BIREYSEL', label: 'Bireysel' }, { value: 'KURUMSAL', label: 'Kurumsal' },
+    { value: 'KURUMSAL_VERGI_NO_YOK', label: 'Kurumsal (Vergi No Yok)' }, { value: 'KURUMSAL_VERGI_NO_BELIRSIZ', label: 'Kurumsal (Vergi No Belirsiz)' }]
   const invoiceRegionOptions = [{ value: 'ALL', label: 'Tüm Bölgeler' }, { value: 'TR', label: 'Türkiye' }, { value: 'MICRO_EXPORT', label: 'Mikro İhracat' }, { value: 'UNKNOWN', label: 'Belirsiz' }]
   const cancelPartOptions = [{ value: 'ALL', label: 'Tüm Siparişler' }, { value: 'PARTIAL', label: 'Kısmi İptali Olanlar' }]
   // Sipariş Türü: every order, the micro-export ones, and (in Yeniden Gönderimler only) the resends not yet handed to the carrier.

@@ -28,7 +28,7 @@ const amount = (value: number | null | undefined) => value === null || value ===
 
 export function attemptLine(attempt: ProbeAttempt) {
   const status = attempt.httpStatus ? `HTTP ${attempt.httpStatus}` : 'HTTP yanıtı yok'
-  return `${attempt.label} · ${attempt.description} · ${attempt.host}${attempt.path} · ${status} · ${outcomeLabel(attempt.outcome)} · ${attempt.responseBytes.toLocaleString('tr-TR')} bayt`
+  return `${attempt.label}, ${attempt.description}, ${attempt.host}${attempt.path}, ${status}, ${outcomeLabel(attempt.outcome)}, ${attempt.responseBytes.toLocaleString('tr-TR')} bayt`
 }
 
 export function sampleLine(sample: ProbeSample) {
@@ -74,7 +74,7 @@ export function PttAvmRestProbeButton({ connectionId }: { connectionId: string }
         {
           result.attempts.length > 0 && <>
             <h3>Denemeler</h3>
-            <ul>{result.attempts.map(attempt => <li key={attempt.label}>{attemptLine(attempt)}{attempt.note ? ` · ${attempt.note}` : ''}{attempt.fields.length > 0 ? <><br /><small>Alanlar: {attempt.fields.join(', ')}</small></> : null}</li>)}</ul>
+            <ul>{result.attempts.map(attempt => <li key={attempt.label}>{attemptLine(attempt)}{attempt.note ? `, ${attempt.note}` : ''}{attempt.fields.length > 0 ? <><br /><small>Alanlar: {attempt.fields.join(', ')}</small></> : null}</li>)}</ul>
           </>
         }
         {result.samples.length > 0 && <><h3>Örnek Barkodlar</h3><ul>{result.samples.map(sample => <li key={sample.kind}>{sampleLine(sample)}</li>)}</ul></>}

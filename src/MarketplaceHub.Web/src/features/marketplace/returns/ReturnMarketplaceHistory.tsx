@@ -69,7 +69,7 @@ export function ReturnMarketplaceHistory({ returnId, lines, showSettlement = tru
           : <ol className="rr-mhist-steps">{line.entries.map((entry, index) => <li key={`${entry.at}-${index}`}>
             <span className="rr-num">{formatDateTime(entry.at)}</span>
             <b>{entry.previousStatus ? `${claimStatusName(entry.previousStatus)} → ` : ''}{claimStatusName(entry.newStatus)}</b>
-            {(entry.executorApp || entry.executorUser) && <small>{[entry.executorApp, entry.executorUser].filter(Boolean).join(' · ')}</small>}
+            {(entry.executorApp || entry.executorUser) && <small>{[entry.executorApp, entry.executorUser].filter(Boolean).join(', ')}</small>}
           </li>)}</ol>}
       </div>)}
   </article>

@@ -25,7 +25,7 @@ public sealed partial class OrderFilterSqlGoldenTests
         yield return ("label-not-printed", new OrderListQuery(LabelPrinted: false));
         foreach (var invoice in new[] { "ALL", "FATURA_KESILDI", "FATURA_KONTROLDE", "FATURA_PLATFORMA_AKTARILMADI", "FATURA_INCELEME_GEREKLI", "FATURA_REDDEDILDI", "FATURA_BELIRSIZ", "FATURA_IPTAL", "FATURA_PLATFORMA_BEKLIYOR", "FATURA_BEKLIYOR", "FATURA_ISLENIYOR", " fatura_kesildi ", "NO_SUCH" })
             yield return ($"invoice {invoice}", new OrderListQuery(Invoice: invoice));
-        foreach (var type in new[] { "KURUMSAL", "KURUMSAL_VERGI_NO_YOK", "BIREYSEL", "OTHER" })
+        foreach (var type in new[] { "KURUMSAL", "KURUMSAL_VERGI_NO_YOK", "KURUMSAL_VERGI_NO_BELIRSIZ", "BIREYSEL", "OTHER" })
             yield return ($"invoice-type {type}", new OrderListQuery(InvoiceType: type));
         foreach (var region in new[] { "MICRO_EXPORT", "TR", "UNKNOWN", "OTHER" })
             yield return ($"region {region}", new OrderListQuery(InvoiceRegion: region));

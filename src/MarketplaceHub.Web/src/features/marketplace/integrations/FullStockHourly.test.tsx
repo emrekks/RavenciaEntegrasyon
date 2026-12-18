@@ -11,7 +11,7 @@ const schedule = (frequency: string, hour = 0, minute = 5, mode = 'DIFF', cycleM
 const nightly = (extra: Record<string, unknown> = {}) => ({
   phase: 'DONE', phaseChangedAt: null, verifyDueAt: null, verifyAttempts: 0, fallbackReason: null, listingsRead: 3930, same: 3900, diff: 4, diffStock: 3, diffPrice: 1,
   unreadableSent: null, unreadableNotSendable: 0, wouldSend: 2, closed: null, openDiff: null, heldPriceDiff: null, notProven: null, missedByDiff: null, outcomes: [], readPages: null, readListings: null, outsideDiff: null, problemCount: null,
-  line: '3.930 okundu · 3.900 aynı · 4 fark (3 stok / 1 fiyat) · gönderilirdi 2 (gölge, gönderilmedi) · 1 doğrulama bekliyor', proven: true,
+  line: '3.930 okundu, 3.900 aynı, 4 fark (3 stok / 1 fiyat), gönderilirdi 2 (gölge, gönderilmedi), 1 doğrulama bekliyor', proven: true,
   cycle: 'HOURLY', breaker: null, breakerLabel: null, awaitingApproval: false, waitingConfirmation: 1, inFlight: 1, damped: 0, unreadableHeld: 2, ...extra
 })
 const run = (mode = 'SHADOW', extra: Record<string, unknown> = {}) => ({
@@ -105,7 +105,7 @@ describe('FullStockReconcilePanel hourly cycle', () => {
     const text = document.body.textContent ?? ''
     expect(text).toContain('Saatlik')
     expect(text).toContain('Her saat :05, derin kontrol 00:05')
-    expect(text).toContain('Tamamlandı · Saatlik Tur · Gölge (Yalnız Ölç)')
+    expect(text).toContain('Tamamlandı, Saatlik Tur, Gölge (Yalnız Ölç)')
     expect(text).toContain('Gönderilirdi (Gölge)')
     expect(text).toContain('Doğrulama Bekliyor')
     expect(text).not.toContain('Kanıt Sonuçları')
@@ -115,7 +115,7 @@ describe('FullStockReconcilePanel hourly cycle', () => {
     state.run = run('DIFF', { pauseReason: 'Okuma 10 dakikada bitmedi.', nightly: nightly({ breaker: 'READ_DEADLINE', breakerLabel: 'Okuma süresinde bitmedi; tur hiçbir şey göndermedi' }) })
     await render()
     const text = document.body.textContent ?? ''
-    expect(text).toContain('Tur Durduruldu · Saatlik Tur')
+    expect(text).toContain('Tur Durduruldu, Saatlik Tur')
     expect(text).toContain('Okuma süresinde bitmedi; tur hiçbir şey göndermedi')
     expect(text).toContain('Okuma 10 dakikada bitmedi.')
   })
@@ -153,9 +153,9 @@ describe('FullStockReconcilePanel hourly cycle', () => {
   it('keeps the schedule out of the flow name and words the last turn', () => {
     expect(['HOURLY', 'EVERY_2_HOURS', 'EVERY_4_HOURS', 'DAILY', 'OFF'].map(fullStockTitleFor)).toEqual(['Stok ve Fiyat Kontrolü', 'Stok ve Fiyat Kontrolü', 'Stok ve Fiyat Kontrolü', 'Stok ve Fiyat Kontrolü', 'Stok ve Fiyat Kontrolü'])
     const done = { ...run('DIFF', { sent: 3 }), createdAt: '2030-01-02T11:05:00Z' }
-    expect(lastCycleLine({ schedule: schedule('HOURLY'), run: done, lastNightly: null } as never)).toMatch(/3\.930 okundu · 4 fark · 3 gönderildi$/)
+    expect(lastCycleLine({ schedule: schedule('HOURLY'), run: done, lastNightly: null } as never)).toMatch(/3\.930 okundu, 4 fark, 3 gönderildi$/)
     const ptt = run('SHADOW', { sent: 4800, applied: 4788, nightly: nightly({ cycle: null, listingsRead: null, notProven: 12 }) })
-    expect(lastCycleLine({ schedule: schedule('DAILY'), run: ptt, lastNightly: null } as never)).toMatch(/4\.800 gönderildi · 4\.788 uygulandı · 12 kanıtlanamadı$/)
+    expect(lastCycleLine({ schedule: schedule('DAILY'), run: ptt, lastNightly: null } as never)).toMatch(/4\.800 gönderildi, 4\.788 uygulandı, 12 kanıtlanamadı$/)
     const stopped = run('DIFF', { nightly: nightly({ breaker: 'READ_FAILED', breakerLabel: 'Okuma başarısız' }) })
     expect(lastCycleLine({ schedule: schedule('HOURLY'), run: stopped, lastNightly: null } as never)).toMatch(/Tur Durduruldu: Okuma başarısız$/)
   })
@@ -172,17 +172,17 @@ describe('FullStockReconcilePanel hourly cycle', () => {
 
     it('words the proof wait and the last turn in Istanbul time', () => {
       const waiting = run('DIFF', { status: 'RUNNING', completedAt: null, nightly: nightly({ phase: 'VERIFY_WAIT', verifyDueAt: '2030-01-02T22:10:00Z' }) })
-      expect(phaseText(waiting as never)).toBe('Kanıt Bekleniyor · 01:10')
+      expect(phaseText(waiting as never)).toBe('Kanıt Bekleniyor 01:10')
       const skipped = { schedule: { ...schedule('HOURLY'), lastSkippedAt: '2030-01-02T22:10:00Z', lastSkipReason: 'Kota dolu' }, run: null, lastNightly: null }
-      expect(lastCycleLine(skipped as never)).toBe('03/01 01:10 · Atlandı: Kota dolu')
-      expect(lastCycleLine({ schedule: schedule('HOURLY'), run: run('DIFF', { sent: 3 }), lastNightly: null } as never)).toMatch(/^02\/01 14:06 · /)
+      expect(lastCycleLine(skipped as never)).toBe('03/01 01:10, Atlandı: Kota dolu')
+      expect(lastCycleLine({ schedule: schedule('HOURLY'), run: run('DIFF', { sent: 3 }), lastNightly: null } as never)).toMatch(/^02\/01 14:06, /)
     })
 
     it('shows the finished run block and the schedule line of the window in Istanbul time', async () => {
       const { NightlyBlock } = await import('./FullStockNightly')
       const finished = run('DIFF')
       await act(async () => { root = createRoot(container); root.render(<NightlyBlock run={finished as never} nightly={finished.nightly as never} title="Saatlik Tur" />) })
-      expect(document.body.textContent).toContain('Saatlik Tur · 2.01.2030 14:06')
+      expect(document.body.textContent).toContain('Saatlik Tur 2.01.2030 14:06')
       act(() => root.unmount())
       await render()
       expect(document.body.textContent).toContain('son çalışma 2.01.2030 14:06')

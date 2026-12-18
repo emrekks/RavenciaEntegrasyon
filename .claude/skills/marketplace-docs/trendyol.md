@@ -434,6 +434,27 @@ purpose (`TurkeyTime.cs`).
 - Product and reference pages: no `content` is empty only while the page counts nothing; a page that counts elements
   (totalElements > 0) without the list, or a `content` that is not a list, is a contract error (before 6 Nov 2026 it
   ended the catalog scan). Finance pages the same (`TrendyolJsonMapper.Content`, `TrendyolFinanceMapper.Page`).
+- Brand and value list paging (incident 18 Dec 2026, `TrendyolReferencePaging`): the nightly brand read asked
+  `product/brands?page=0&size=2000` and got **200** brands on page 0 (live `integration.sync_cursors` REFERENCE_DATA:
+  LastRequestCount 1, LastReceivedCount 200, 8.8 s; job 01a2873f-8821, BLOCKED REFERENCE_LIST_SHRANK). The rule "a
+  page shorter than the size asked is the last" ended the list at 200 of 824,078; only the shrink guard kept the
+  stored list. The read of 11 Dec 2026 took all 824,078 at size 2000 (257 s, ~413 pages), so either Trendyol caps
+  `size` at 200 since then or page 0 came back short once; not decided (no call made to check, 18 Dec). Docs:
+  getBrands answers `{"brands": [...]}` only, no totals, no maximum size ("Bir sayfada minimum 1000 adet" in the
+  description; offline `trendyol-api-son.md` ~967, OpenAPI ~27829); getCategoryAttributeValues takes `size` ≤ 1000 and
+  `page` ≤ 1000 and answers `totalElements`, `totalPages`, `page`, `size`, `content` (~8362, OpenAPI ~28690). What a
+  brand page past the end answers is not documented; an empty `brands` list is assumed.
+  Since 18 Dec 2026: brands are read until an EMPTY page (one request more per read); the first page's count is the
+  page size, a later bigger page or a non-empty page after a short one fails the read as
+  TRENDYOL_REFERENCE_PAGES_INCONSISTENT (retried in 15 min, list kept). A brand body without the `brands` list is a
+  contract error (it read as 0 brands). Values follow `page + 1 < totalPages` (cap-proof, one request for a one-page
+  list) or a full page at the answer's `size` (the old rule); an empty page inside totalPages is a gap. A short page is
+  logged with page, size asked and count. Live 18 Dec 2026: 779 current value lists, longest 2,235/1,723/1,210 (read
+  whole at size 1000 on 17 Nov), none a multiple of 200; no value list read since 30 Nov, so the cap is unseen there.
+  At 200 a page the brand read is ~4,122 requests (~40 min at the 11 Dec pace, under the 60 min job timeout and the
+  5,000-page cap). A brand list far below the stored one is read again by its job's first tries 45 min apart
+  (`BrandListShrinkRetry`, 3 tries); only the last raises REFERENCE_LIST_SHRANK and "Küçülmeyi Onayla"; a later
+  complete read resolves the issue.
 - Finance: a 400 on the first page of a type is a refusal of the type only if the connection has no record of that
   type yet; for a type read before it fails the window, which is read again (before 6 Nov 2026 the window was
   written as read without it). Live, 6 Nov 2026: all twelve types read so far have records, RejectedTypes empty.

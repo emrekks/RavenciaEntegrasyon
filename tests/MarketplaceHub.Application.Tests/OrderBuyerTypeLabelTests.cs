@@ -45,10 +45,11 @@ public sealed class OrderBuyerTypeLabelTests
     }
 
     [Fact]
-    public void A_corporate_tax_number_with_wrong_check_digits_is_asked_like_a_missing_one()
+    public void A_corporate_tax_number_with_wrong_check_digits_is_asked_as_an_unclear_one()
     {
         var buyer = TrendyolEFaturamCanonicalPayload.ResolveBuyerType("""{"commercial":true}""", """{"company":"Firma","taxNumber":"1234567891"}""");
-        Assert.Equal(Missing, buyer.Kind);
+        // A number was sent: "Vergi No Belirsiz", never "Vergi No Yok" (18 Dec 2026).
+        Assert.Equal(OrderBuyerTypeView.CorporateTaxIdUnclear, buyer.Kind);
         Assert.Contains("geçersiz", buyer.Reason, StringComparison.Ordinal);
     }
 

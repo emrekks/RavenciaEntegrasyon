@@ -168,7 +168,7 @@ describe('integration settings parity', () => {
     expect(document.querySelector('.rr-modal.fsr-window')).toBeNull()
     const name = container.querySelector<HTMLElement>('[data-flow="full-stock-reconcile"]')!.querySelector<HTMLButtonElement>('.cs-fname')!
     if (status === 'RUNNING') expect(container.textContent).toContain('Sürüyor %40')
-    if (status === 'INCOMPLETE') expect(container.textContent).toContain('Eksik Bitti · 7 eksik')
+    if (status === 'INCOMPLETE') expect(container.textContent).toContain('Eksik Bitti (7 eksik)')
     await act(async () => { name.click() })
     await until(fullStockWindow, 'the full stock window')
     expect(fullStockWindow()).not.toBeNull()
@@ -308,7 +308,7 @@ describe('integration settings parity', () => {
     await renderFor(platformCode)
     expect(attentionCard().textContent).toContain('Akış Sorunsuz')
     expect(attentionCard().querySelector('.cs-issue')).toBeNull()
-    const waiting = Array.from(statusCard().querySelectorAll('.cs-issue')).filter(row => row.textContent?.includes('Beklemede · Açık'))
+    const waiting = Array.from(statusCard().querySelectorAll('.cs-issue')).filter(row => row.textContent?.includes('Beklemede (açık'))
     expect(waiting.length).toBeGreaterThan(0)
     for (const row of waiting) expect(row.querySelector('svg')!.getAttribute('aria-label')).toBe('Beklemede')
     expect(container.querySelector('[aria-label="Eşlenmedi"]')).toBeNull()
