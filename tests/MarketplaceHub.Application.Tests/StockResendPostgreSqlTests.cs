@@ -14,7 +14,7 @@ namespace MarketplaceHub.Application.Tests;
 // Live 30 Nov 2026: the owner switched the automatic price/stock writes on; the baseline marked every offer as sent at its
 // current values without a request (AutomaticPriceStockWrites.MarkCurrentValuesSentAsync), so a marketplace that already
 // held another stock kept it, and every send from the panel answered "nothing changed" (the composer builds only offers
-// whose marks are not current). "Stoğu Pazaryerlerine Yeniden Gönder" (StockResendPolicy) sends the panel stock of the
+// whose marks are not current). "Stok ve Fiyatı Yeniden Gönder" (StockResendPolicy) sends the panel stock of the
 // chosen models again. All codes and quantities here are made up; nothing is sent to a marketplace.
 [Collection("postgres-integration")]
 public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
@@ -604,7 +604,7 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         var hold = StockResendPolicy.HoldsPriceInRequest(platform);
         var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, connectionId, new() { Automatic = true, HoldPrice = hold, ResendVariantIds = seed.ModelVariants }, CancellationToken.None);
         var expected = new PriceInventoryJobPayload(job.Id, connectionId, "SUBMIT", build.Value!.PayloadHash, build.Value.PayloadJson, build.Value.Lines, null, null,
-            Automatic: true, Trigger: PriceStockSendTriggers.Resend, HoldPrice: hold, ResendVariantIds: seed.ModelVariants.Order().ToList());
+            Automatic: true, Trigger: PriceStockSendTriggers.Resend, HoldPrice: hold, ResendVariantIds: seed.ModelVariants.Order().ToList(), ResendKind: StockResendKinds.Stock);
         Assert.Equal(JsonSerializer.Serialize(expected), job.PayloadJson);
     }
 
@@ -788,7 +788,7 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
 
         Assert.Equal((StockResendPolicy.NothingToSendCode, 422), (nothing.Error?.Code, nothing.Error?.Status));
         Assert.StartsWith("Pazaryerine gönderilecek satır yok: ", nothing.Error!.Message);
-        Assert.Contains("stok ya da stok ve fiyat", StockResendPolicy.InProgressMessage);
+        Assert.Contains("stok, fiyat ya da ikisi", StockResendPolicy.InProgressMessage);
         Assert.Equal("STOCK_RESEND_IN_PROGRESS", StockResendPolicy.InProgressCode);
         Assert.Equal("STOCK_RESEND_NOTHING_TO_SEND", StockResendPolicy.NothingToSendCode);
     }
@@ -824,13 +824,197 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         Assert.Contains($"stock-resend:{StockResendPolicy.PricePart}{RequestHash(key)}:{seed.Connections["TRENDYOL"]:N}", keys);
     }
 
+    // ---- "Fiyat" (owner, 18 Dec 2026: "İster tek stok, ister fiyat, ister ikisi de") ----
+
+    // Trendyol takes the price alone: every line carries the price in force and no quantity (the stock held, not settled), the
+    // job names its kind and has keys of its own, and the window shows the price pair only and says the stock stays.
+    [PostgreSqlFact]
+    public async Task PriceOnly_Trendyol_SendsThePriceAlone_TheStockHeld()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL"));
+        var connectionId = seed.Connections["TRENDYOL"];
+        await using var db = fixture.CreateContext();
+        var key = $"r-{Guid.NewGuid():N}";
+
+        var preview = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA], Kind: StockResendKinds.Price), CancellationToken.None);
+        var resend = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], Kind: StockResendKinds.Price), key, "test", CancellationToken.None);
+
+        Assert.True(preview.Succeeded, preview.Error?.Message);
+        Assert.Equal((StockResendKinds.Price, true), (preview.Value!.Kind, preview.Value.IncludePrice));
+        Assert.Equal((StockResendPolicy.PriceOnlyNote, StockResendPolicy.PriceWarning), (preview.Value.PriceNote, preview.Value.Warning));
+        var shown = Assert.Single(preview.Value.Connections);
+        Assert.Equal((false, true, StockResendPolicy.PriceAloneStoreNote), (shown.WritesStock, shown.WritesPrice, shown.PriceNote));
+        Assert.Equal((4, 4), (shown.SendCount, shown.PriceCount));
+        Assert.All(shown.Variants, row => Assert.Equal((StockResendRowStates.Send, (decimal?)null, (decimal?)500m), (row.State, row.Quantity, row.SalePrice)));
+        var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == Assert.Single(resend.Value!.Jobs).JobId);
+        Assert.Equal($"stock-resend:{StockResendPolicy.PriceOnlyPart}{RequestHash(key)}:{connectionId:N}", job.JobDedupKey);
+        var payload = JsonSerializer.Deserialize<PriceInventoryJobPayload>(job.PayloadJson)!;
+        Assert.Equal((false, true, true, StockResendKinds.Price), (payload.HoldPrice, payload.HoldStock, payload.ResendPrice, payload.ResendKind));
+        Assert.All(payload.Lines, line => Assert.True(line.QuantityOmitted && line.StockHeld && !line.PriceOmitted && line.SalePrice == 500m));
+        // The request is the one "Platformlarda Güncelle" with the price alone builds for the same offers, the price mark bypassed.
+        var panel = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, connectionId, new() { Automatic = true, HoldStock = true, ResendVariantIds = seed.ModelVariants, ResendPrice = true }, CancellationToken.None);
+        Assert.Equal(panel.Value!.PayloadJson, payload.PayloadJson);
+        Assert.DoesNotContain("quantity", payload.PayloadJson, StringComparison.Ordinal);
+        Assert.Contains(", fiyat;", (await db.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId)).Reason);
+    }
+
+    // Every other marketplace takes no price without its stock: "Fiyat" sends exactly what "Stok ve Fiyat" sends there (the panel
+    // stock with the price in force), and the window says so for that store instead of doing it silently.
+    [PostgreSqlTheory]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("N11")]
+    [InlineData("PAZARAMA")]
+    [InlineData("PTTAVM")]
+    [InlineData("SHOPIFY")]
+    public async Task PriceOnly_OnAStoreThatNeedsTheStock_SendsThePanelStockWithIt_AndSaysSo(string platform)
+    {
+        var seed = await SeedAsync(new ConnectionSpec(platform));
+        var connectionId = seed.Connections[platform];
+        await using var db = fixture.CreateContext();
+
+        var preview = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA], Kind: StockResendKinds.Price), CancellationToken.None);
+        var resend = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], Kind: StockResendKinds.Price), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+
+        var shown = Assert.Single(preview.Value!.Connections);
+        Assert.Equal((true, true), (shown.WritesStock, shown.WritesPrice));
+        Assert.Equal(StockResendPolicy.PriceWithStockStoreNote(platform), shown.PriceNote);
+        Assert.EndsWith("fiyatı stokla birlikte alır: fiyatla birlikte paneldeki güncel stok da gönderilir.", shown.PriceNote);
+        Assert.Equal(StockResendPolicy.PriceWithStockWarning, preview.Value.Warning);
+        var payload = JsonSerializer.Deserialize<PriceInventoryJobPayload>((await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == Assert.Single(resend.Value!.Jobs).JobId)).PayloadJson)!;
+        Assert.Equal((false, false, true), (payload.HoldPrice, payload.HoldStock, payload.ResendPrice));
+        foreach (var (key, quantity) in Expected) Assert.Equal(quantity, QuantityOf(seed, payload, key));
+        Assert.All(payload.Lines, line => Assert.False(line.QuantityOmitted));
+        var withPrice = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, connectionId, new() { Automatic = true, ResendVariantIds = seed.ModelVariants, ResendPrice = true }, CancellationToken.None);
+        Assert.Equal(withPrice.Value!.PayloadJson, payload.PayloadJson);
+    }
+
+    // "Fiyat" passes the same gates: a store whose automatic writes are closed (either policy) or whose external writes are off
+    // is skipped with its reason and gets no job; with nothing open the request is refused and nothing is queued.
+    [PostgreSqlFact]
+    public async Task PriceOnly_TheWriteGatesRefuseAClosedStore()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL", AutomaticOpen: false), new ConnectionSpec("N11", Writes: false));
+        await using var db = fixture.CreateContext();
+
+        var preview = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA], Kind: StockResendKinds.Price), CancellationToken.None);
+        var resend = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], Kind: StockResendKinds.Price), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+
+        Assert.All(preview.Value!.Connections, connection => Assert.False(connection.Eligible));
+        Assert.Contains(preview.Value.Connections, connection => connection.SkipReason == "Otomatik fiyat-stok yazması kapalı; atlandı.");
+        Assert.Equal((StockResendPolicy.NothingToSendCode, 422), (resend.Error?.Code, resend.Error?.Status));
+        Assert.DoesNotContain(" · ", resend.Error!.Message, StringComparison.Ordinal);
+        Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == seed.TenantId));
+    }
+
+    // A kind that is not one of the three is refused (422) before anything is read or queued; Kind wins over an older web's IncludePrice.
+    [PostgreSqlFact]
+    public async Task AnUnknownKind_IsRefused_AndTheKindWinsOverIncludePrice()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL"));
+        await using var db = fixture.CreateContext();
+
+        var unknown = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], Kind: "PRICE_ONLY"), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+        var stock = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA], IncludePrice: true, Kind: StockResendKinds.Stock), CancellationToken.None);
+
+        Assert.Equal(("VALIDATION_FAILED", 422, StockResendPolicy.UnknownKindMessage), (unknown.Error?.Code, unknown.Error?.Status, unknown.Error?.Message));
+        Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == seed.TenantId));
+        Assert.Equal((StockResendKinds.Stock, false), (stock.Value!.Kind, stock.Value.IncludePrice));
+        Assert.All(Assert.Single(stock.Value.Connections).Variants, row => Assert.Null(row.SalePrice));
+    }
+
+    // "Pazaryerinde Şu An": the newest of a send the marketplace confirmed, the nightly read and the owner's comparison, with its
+    // time and source; a LEGACY lane (the panel's own marks) and a variant never read are unknown, never the send marks or 0.
+    [PostgreSqlFact]
+    public async Task Preview_ShowsWhatTheMarketplaceIsLastKnownToHold_UnknownStaysUnknown()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL"));
+        var connectionId = seed.Connections["TRENDYOL"];
+        var (t1, t2, t3) = (DateTimeOffset.Parse("2026-12-10T08:00:00Z"), DateTimeOffset.Parse("2026-12-12T21:30:00Z"), DateTimeOffset.Parse("2026-12-14T10:00:00Z"));
+        await using (var db = fixture.CreateContext())
+        {
+            var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.VariantId, x => x.Id);
+            OfferWriteState State(string key) => new()
+            {
+                OfferId = offers[seed.Variants[key]],
+                TenantId = seed.TenantId,
+                ConnectionId = connectionId,
+                VariantId = seed.Variants[key],
+                StockMode = OfferLaneModes.Send,
+                StockConfirmedState = OfferConfirmedStates.None,
+                PriceConfirmedState = OfferConfirmedStates.None,
+                CreatedAt = t1,
+                UpdatedAt = t1
+            };
+            // A-S: a confirmed send (3 at t1), then the nightly read saw 5 and 480 TL (t2): the read is newer.
+            var sent = State("A-S");
+            (sent.StockConfirmed, sent.StockConfirmedState, sent.StockConfirmedAt) = (3m, OfferConfirmedStates.Confirmed, t1);
+            (sent.ObservedStock, sent.ObservedSale, sent.ObservedAt) = (5m, 480m, t2);
+            // A-M: LEGACY only (seeded from the panel's own marks): unknown.
+            var legacy = State("A-M");
+            (legacy.StockConfirmed, legacy.StockConfirmedState, legacy.StockConfirmedAt, legacy.PriceConfirmedSale, legacy.PriceConfirmedState, legacy.PriceConfirmedAt) = (9m, OfferConfirmedStates.Legacy, t1, 500m, OfferConfirmedStates.Legacy, t1);
+            db.OfferWriteStates.AddRange(sent, legacy);
+            // B-S: the owner's comparison read 4 and 450 TL at t3; a nightly read's row and a failed run say nothing here.
+            var run = new MarketplaceComparisonRun
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = seed.TenantId,
+                ConnectionId = connectionId,
+                BatchId = Guid.CreateVersion7(),
+                Scope = "ALL",
+                Fields = "STOCK,SALE_PRICE",
+                Status = MarketplaceComparisonStatuses.Completed,
+                CreatedAt = t3,
+                CompletedAt = t3
+            };
+            var failed = new MarketplaceComparisonRun
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = seed.TenantId,
+                ConnectionId = connectionId,
+                BatchId = Guid.CreateVersion7(),
+                Scope = "ALL",
+                Fields = "STOCK",
+                Status = MarketplaceComparisonStatuses.Failed,
+                CreatedAt = t3.AddHours(1)
+            };
+            db.MarketplaceComparisonRuns.AddRange(run, failed);
+            var cells = JsonSerializer.Serialize(new[] { new MarketplaceComparisonCell(MarketplaceComparisonFields.Stock, MarketplaceComparisonOutcomes.Different, "2", "4", null),
+                new MarketplaceComparisonCell(MarketplaceComparisonFields.SalePrice, MarketplaceComparisonOutcomes.Different, "500", "450", null) }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            db.MarketplaceComparisonRows.AddRange(
+                new MarketplaceComparisonRow { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, RunId = run.Id, Outcome = MarketplaceComparisonOutcomes.Different, Field = MarketplaceComparisonFields.Stock, VariantId = seed.Variants["B-S"], MarketplaceValue = "4", Cells = cells },
+                new MarketplaceComparisonRow { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, RunId = failed.Id, Outcome = MarketplaceComparisonOutcomes.Different, Field = MarketplaceComparisonFields.Stock, VariantId = seed.Variants["B-M"], MarketplaceValue = "8" });
+            await db.SaveChangesAsync();
+        }
+        await using (var db = fixture.CreateContext())
+        {
+            var preview = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA], Kind: StockResendKinds.StockAndPrice), CancellationToken.None);
+
+            var rows = Assert.Single(preview.Value!.Connections).Variants.ToDictionary(x => x.VariantId);
+            var read = rows[seed.Variants["A-S"]];
+            Assert.Equal((5m, t2, StockResendKnownSources.Read), (read.MarketQuantity, read.MarketQuantityAt, read.MarketQuantitySource));
+            Assert.Equal((480m, t2, StockResendKnownSources.Read), (read.MarketSalePrice, read.MarketPriceAt, read.MarketPriceSource));
+            var legacy = rows[seed.Variants["A-M"]];
+            Assert.Equal(((decimal?)null, (DateTimeOffset?)null, (decimal?)null), (legacy.MarketQuantity, legacy.MarketQuantityAt, legacy.MarketSalePrice));
+            var compared = rows[seed.Variants["B-S"]];
+            Assert.Equal((4m, t3, StockResendKnownSources.Comparison), (compared.MarketQuantity, compared.MarketQuantityAt, compared.MarketQuantitySource));
+            Assert.Equal((450m, StockResendKnownSources.Comparison), (compared.MarketSalePrice, compared.MarketPriceSource));
+            Assert.Null(rows[seed.Variants["B-M"]].MarketQuantity);
+            // The panel's own marks are still there and still not read as the marketplace's value.
+            Assert.Null(legacy.LastSentAt);
+        }
+    }
+
     // Through the worker (Trendyol): a stock-and-price job rebuilds its request with the price (RebuildAsync carries
     // ResendPrice), passes the automatic write gates as the stock resend does, sends price and stock in one request, logs the
     // trigger and records the price Trendyol confirmed. With the automatic price policy off the job is blocked: nothing goes.
+    // "Fiyat" (18 Dec 2026) takes the same path and the same gates: its rebuild holds the stock (HoldStock), so the one item
+    // carries the prices and no quantity, and Trendyol's stock mark stays as it was.
     [PostgreSqlTheory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task WithPriceJob_SendsPriceAndStock_UnderTheAutomaticWriteGates(bool pricePolicyOpen)
+    [InlineData(true, null)]
+    [InlineData(false, null)]
+    [InlineData(true, StockResendKinds.Price)]
+    [InlineData(false, StockResendKinds.Price)]
+    public async Task WithPriceJob_SendsPriceAndStock_UnderTheAutomaticWriteGates(bool pricePolicyOpen, string? kind)
     {
         var run = new GoldenRun(fixture, "TRENDYOL") { ConnectionSettingsJson = "{\"ExternalWritesEnabled\":true}" };
         run.Settings["FeatureFlags:ExternalWrites"] = "true";
@@ -898,7 +1082,7 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         {
             await AutomaticPriceStockWrites.MarkCurrentValuesSentAsync(db, run.Tenant.Id, run.Connection.Id, "TRENDYOL", CancellationToken.None);
             await db.SaveChangesAsync();
-            var queued = await Service(db, new FrozenClock(JobGolden.Start)).EnqueueStockResendAsync(run.Tenant.Id, null, new([cardId], IncludePrice: true), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+            var queued = await Service(db, new FrozenClock(JobGolden.Start)).EnqueueStockResendAsync(run.Tenant.Id, null, new([cardId], IncludePrice: true, Kind: kind), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
             Assert.True(queued.Succeeded, queued.Error?.Message);
             jobId = Assert.Single(queued.Value!.Jobs).JobId;
             await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Leased));
@@ -915,7 +1099,7 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         JobExecutionResult result = null!;
         for (var index = 0; index < 4; index++)
         {
-            result = await RunAsync(run, port, jobId, $"price-{pricePolicyOpen}-{index}");
+            result = await RunAsync(run, port, jobId, $"price-{kind}-{pricePolicyOpen}-{index}");
             if (result.Kind != JobCompletionKind.Retry) break;
         }
 
@@ -927,12 +1111,15 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         }
         Assert.Equal(JobCompletionKind.Succeeded, result.Kind);
         var item = Assert.Single(JsonNode.Parse(Assert.Single(pushes))!["items"]!.AsArray())!;
-        Assert.Equal(4m, item["quantity"]!.GetValue<decimal>());
+        if (kind == StockResendKinds.Price) Assert.Null(item["quantity"]);
+        else Assert.Equal(4m, item["quantity"]!.GetValue<decimal>());
         Assert.Equal(500m, item["salePrice"]!.GetValue<decimal>());
         Assert.Equal(600m, item["listPrice"]!.GetValue<decimal>());
         await using var check = fixture.CreateContext();
         Assert.All(await check.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == run.Tenant.Id).ToListAsync(), row => Assert.Equal(PriceStockSendTriggers.Resend, row.Trigger));
         Assert.Equal(500m, (await check.ChannelOffers.AsNoTracking().SingleAsync(x => x.TenantId == run.Tenant.Id)).LastSentSalePrice);
+        if (kind == StockResendKinds.Price)
+            Assert.All(await check.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == run.Tenant.Id).ToListAsync(), row => Assert.Null(row.NewQuantity));
     }
 
     private async Task<JobExecutionResult> RunAsync(GoldenRun run, GoldenMarketplace port, Guid jobId, string label)

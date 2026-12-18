@@ -36,11 +36,11 @@ internal sealed record InvalidPriceInventoryOffer(Guid VariantId, string Sku, st
 // panel tries such a code again), and it reports an offer it cannot send instead of failing the whole batch.
 // HoldPrice/HoldStock: "Platformlarda Güncelle" sent only the stock or only the price (Trendyol, Hepsiburada and
 // Shopify lines can leave either out); the part left out is held, not recorded as sent.
-// ResendVariantIds: "Stoğu Pazaryerlerine Yeniden Gönder" (owner, 30 Nov 2026) for these variants only. The build is
+// ResendVariantIds: "Stok ve Fiyatı Yeniden Gönder" (owner, 30 Nov 2026) for these variants only. The build is
 // limited to them and their stock goes whatever the offer's stock mark says (the baseline marked every offer as sent
 // without sending it); everything else is built as for a send that is due. The price goes only where the marketplace
-// takes no stock without it (PTT AVM); on n11 and Pazarama it is held like a part the user did not pick, and Trendyol,
-// Hepsiburada and Shopify are built with HoldPrice by the caller. Nothing is settled without a request. Null: as before.
+// takes no stock without it (PTT AVM); on n11 and Pazarama it is held like a part the user did not pick, Trendyol,
+// Hepsiburada and Shopify are built with HoldPrice by the caller, and HoldStock ("Fiyat", 18 Dec 2026) sends the price alone.
 // ResendRideAlong: the owner confirmed that a PTT AVM product may carry cards outside the selection (never a draft).
 // ResendPrice: "Stok ve Fiyat Kontrolü" (owner, 2 Dec 2026: "Stok fiyat bir olsun"): the resent stock carries the
 // price exactly as a due stock send of the same offer would (owner rule of 18 Nov 2026), on n11 and Pazarama too, where
@@ -390,8 +390,8 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             // Trendyol last confirmed: the marketplace's value may have been changed outside the panel (a campaign set
             // by hand), and the panel is the source. Only the stock keeps the "what differs from the confirmed value"
             // rule; a price change without a stock change still goes only when it differs.
-            // A resend carries the stock whatever the marks and the last confirmed value say.
-            var fields = force ? new PriceInventorySendPolicy.SentFields(true, false) : model.TrendyolFields(row.Offer, barcode, desired, priceHash, inventory.ProjectionVersion);
+            // A resend carries the stock (with HoldStock, "Fiyat": the price) whatever the marks and the last confirmed value say.
+            var fields = force ? new PriceInventorySendPolicy.SentFields(true, holdStock) : model.TrendyolFields(row.Offer, barcode, desired, priceHash, inventory.ProjectionVersion);
             // A stock held back ("Platformlarda Güncelle" with the price only) carries no price along with it.
             var price = priceKnown && (fields.Price || fields.Quantity && !holdStock);
             // The one exception (27 Nov 2026): the price Trendyol refused stays out while it is still the price to send;

@@ -19,7 +19,7 @@ import './marketplace-comparison.css'
 // İşlem Takibi › Pazaryeri Karşılaştırması (owner, 30 Nov 2026): a comparison the owner starts here by hand. It reads the
 // chosen marketplace's listings once in the background and compares the chosen fields with what the panel would send
 // (one row per variant, a chip per differing field). Nothing is sent or changed; from a stock difference the existing
-// "Stoğu Pazaryerlerine Yeniden Gönder" window can be opened for its models. Ürünler › Pazaryeriyle Karşılaştır opens the
+// "Stok ve Fiyatı Yeniden Gönder" window can be opened for its models. Ürünler › Pazaryeriyle Karşılaştır opens the
 // same start window for the chosen products' models (StartComparisonDialog with productIds).
 const pollMs = 5_000
 const ComparisonResult = lazy(() => import('./MarketplaceComparisonResult'))

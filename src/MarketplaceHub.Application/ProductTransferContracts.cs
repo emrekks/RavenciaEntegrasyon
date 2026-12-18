@@ -186,7 +186,7 @@ public sealed record ApplyProductTransferCommand(IReadOnlyList<ProductTransferCh
 
 // SEC-003 (audit 6 Dec 2026). The Excel apply writes, in one request, what reaches the marketplaces: stock (projected to
 // the stores with automatic sends on), store prices (sent at once where automatic sends are on), panel prices (sent for a
-// linked variant without a store price) and the brand of whole models. Toplu Değer Ata, Stoğu Yeniden Gönder and Panel
+// linked variant without a store price) and the brand of whole models. Toplu Değer Ata, Stok ve Fiyatı Yeniden Gönder and Panel
 // Fiyatı Doldur write the same kind of thing and need the owner or an administrator; so does an apply that carries any of
 // these. Cost, desi, title, description, barcode, model code and VAT stay the catalogue roles' work.
 // The price guard is the nightly check's (FullStockReconcilePolicy: more than 50 prices, or one by more than 30 %): a file

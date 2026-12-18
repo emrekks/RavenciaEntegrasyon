@@ -14,7 +14,6 @@
     "src/features/catalog/product-import-platforms.ts": 11,
     "src/features/catalog/product-publication-channels.ts": 6,
     "src/features/catalog/products/ProductsPage.tsx": 7,
-    "src/features/catalog/products/StockResendDialog.tsx": 1,
     "src/features/catalog/products/bulk-publish-readiness.ts": 1,
     "src/features/catalog/products/bulk-publish-status.ts": 1,
     "src/features/catalog/publication-phrases.ts": 1,

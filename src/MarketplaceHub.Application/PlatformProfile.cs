@@ -91,6 +91,13 @@ public sealed record PlatformProfile
 
     /// <summary>Whether a return approval names a refund or an exchange (Hepsiburada FinalizedWith): without one it is refused.</summary>
     public bool ReturnApprovalChoosesRefundOrExchange { get; init; }
+    /// <summary>
+    /// Whether a price/stock line may carry the price without the stock (StockResendPolicy.TakesPriceAlone, owner 18 Dec 2026).
+    /// Trendyol only: "Sadece stok veya fiyat bilgilerinden biri güncelleneceği zaman diğer alanın gönderilmesi zorunlu
+    /// değildir" (offline trendyol-api-son.md ~2732). Hepsiburada's listing upload needs every field but the name, shipping
+    /// profile and maximum quantity (offline :3806); n11, PTT AVM and Shopify carry both; a Pazarama request is built whole.
+    /// </summary>
+    public bool TakesPriceWithoutStock { get; init; }
 
     /// <summary>The six marketplaces in the order the panel lists them.</summary>
     public static IReadOnlyList<PlatformProfile> All { get; } =
@@ -100,7 +107,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Trendyol, DisplayName = "Trendyol", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 30,
             ReconcileMaxBatchesPerHour = 120, ReconcileStartHour = 1, ReconcileStartMinute = 10, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = true, ReadsCategoryAttributes = true, OrderCommissionSource = null, LooksUpProductImageByBarcode = true,
-            SendsOrderTotal = true,
+            SendsOrderTotal = true, TakesPriceWithoutStock = true,
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REPORTED", "REJECTED", "WAITING_FOR_APPROVE"], LiveDays = 14, FirstPage = 0,
