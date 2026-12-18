@@ -224,7 +224,7 @@ public sealed partial class ShopifyHttpClient
         var product = edge.GetProperty("node");
         var productId = ShortId(product.GetProperty("id").GetString());
         var status = product.GetProperty("status").GetString();
-        var isDraft = string.Equals(status, "DRAFT", StringComparison.OrdinalIgnoreCase);
+        var (isDraft, active) = (string.Equals(status, "DRAFT", StringComparison.OrdinalIgnoreCase), string.Equals(status, "ACTIVE", StringComparison.OrdinalIgnoreCase));
         // Shopify treats DRAFT and ARCHIVED as separate lifecycle states. The
         // importer filters drafts independently, so a draft must not be
         // silently removed by the archived-products switch.
@@ -246,7 +246,7 @@ public sealed partial class ShopifyHttpClient
         var (saleState, saleReason) = isDraft ? (ListingSaleState.OffSale, ListingSaleState.Draft)
             : archived ? (ListingSaleState.OffSale, ListingSaleState.Archived)
             : ((string?)null, (string?)null);
-        var variants = product.GetProperty("variants").GetProperty("nodes").EnumerateArray().Select((variant, index) => MapVariant(variant, index, archived, currency) with { SaleState = saleState, SaleStateReason = saleReason, ListedActive = string.Equals(status, "ACTIVE", StringComparison.OrdinalIgnoreCase) }).ToList();
+        var variants = product.GetProperty("variants").GetProperty("nodes").EnumerateArray().Select((node, i) => MapVariant(node, i, archived, currency) with { SaleState = saleState, SaleStateReason = saleReason, ListedActive = active }).ToList();
         return new(productId, null, product.GetProperty("title").GetString() ?? productId, product.GetProperty("descriptionHtml").GetString() ?? "",
             product.GetProperty("vendor").GetString(), product.GetProperty("vendor").GetString(), categoryId, categoryName, images, variants,
             product.GetRawText(), isDraft);

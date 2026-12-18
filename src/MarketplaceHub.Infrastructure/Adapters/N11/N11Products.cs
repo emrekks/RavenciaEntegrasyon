@@ -89,12 +89,6 @@ public sealed partial class N11HttpClient : IProductPort
             return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "N11_PRODUCT_UPDATE_PAYLOAD_INVALID", $"N11 ürün güncelleme içeriği beklenen yapıda değil (1-{MaxCreateSkus} SKU).", HttpStatusCode.UnprocessableEntity);
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
         if (account is null) return CredentialMissing<RemoteOperationRef>();
-        return await SendProductUpdateAsync(account, body, cancellationToken);
-    }
-
-    // The product update task as built (a content update, a sale open/close: N11SaleStatus), behind the write gate (WriteBlocked).
-    internal async Task<AdapterResult<RemoteOperationRef>> SendProductUpdateAsync(N11RequestContext account, string body, CancellationToken cancellationToken)
-    {
         if (WriteBlocked<RemoteOperationRef>(account, "ürün güncelleme isteği") is { } blocked) return blocked;
         var result = await SendAsync(account, HttpMethod.Post, ProductUpdateTask, cancellationToken, new StringContent(body, Encoding.UTF8, "application/json"));
         if (!result.IsSuccess) return AdapterResult<RemoteOperationRef>.Failure(result.Error!, result.RateLimit);

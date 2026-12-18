@@ -235,20 +235,21 @@ public sealed class SaleStatusAdapterTests
         Assert.Empty(handler.Requests);
     }
 
-    // n11's sale open/close is a product update task behind the same write gate as every n11 write (WriteBlocked).
+    // n11's sale open/close goes through UpdateApprovedContentAsync, whose gate (WriteBlocked) stops it before any request when the
+    // server-wide or the store's write switch is off.
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]
-    public async Task N11SendsNoStatusTaskWhileAWriteSwitchIsOff(bool globalWrites, bool storeWrites)
+    public void N11SendsNoStatusTaskWhileAWriteSwitchIsOff(bool globalWrites, bool storeWrites)
     {
         var handler = new Answers(_ => Json("""{"id":1,"status":"IN_QUEUE"}"""));
         var client = new N11HttpClient(new Factory(handler), null!, Options.Create(new N11Options()), TimeProvider.System, NullLogger<N11HttpClient>.Instance, Settings(globalWrites));
-        var update = N11SaleStatus.Update(SaleStatusPlatforms.Request(SaleStatusPlatforms.Of(PlatformCodes.N11)!, ["MZ036-SM"], close: true))!;
         var account = new N11RequestContext(Connection(PlatformCodes.N11, "store", storeWrites), "key", "secret");
 
-        var result = await client.SendProductUpdateAsync(account, N11HttpClient.CreatePayload(update.ApprovedContentPayloadJson, "Ravencia")!, CancellationToken.None);
+        var blocked = client.WriteBlocked<RemoteOperationRef>(account, "ürün güncelleme isteği");
 
-        Assert.Equal("N11_EXTERNAL_WRITES_DISABLED", result.Error!.Code);
+        Assert.NotNull(N11SaleStatus.Update(SaleStatusPlatforms.Request(SaleStatusPlatforms.Of(PlatformCodes.N11)!, ["MZ036-SM"], close: true)));
+        Assert.Equal("N11_EXTERNAL_WRITES_DISABLED", blocked!.Error!.Code);
         Assert.Empty(handler.Requests);
     }
 

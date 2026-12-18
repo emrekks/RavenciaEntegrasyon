@@ -15,6 +15,8 @@ internal sealed class HepsiburadaSaleStatus(HepsiburadaHttpClient client, Hepsib
 {
     internal const string PayloadInvalidCode = "HEPSIBURADA_SALE_STATUS_PAYLOAD_INVALID";
     internal const string WritesDisabledCode = "HEPSIBURADA_EXTERNAL_WRITES_DISABLED";
+    // Handed the answer body of a refused call by the transport (HepsiburadaHttpClient.SendAsync), so a refusal carries Hepsiburada's words.
+    internal static readonly HttpRequestOptionsKey<Action<string?>> RefusedBody = new("ravencia.hepsiburada.refused-body");
     private static readonly SaleStatusPlatform Platform = SaleStatusPlatforms.Of(PlatformCodes.Hepsiburada)!;
 
     public async Task<AdapterResult<RemoteOperationRef>> SendAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken)
@@ -46,7 +48,7 @@ internal sealed class HepsiburadaSaleStatus(HepsiburadaHttpClient client, Hepsib
             using var empty = new ByteArrayContent([]);
             string? said = null;
             var result = await client.SendAsync(account, account.ListingBaseAddress, HttpMethod.Post, Path(account, code, close), empty, cancellationToken,
-                refusedBody: body => said = RefusalText(body));
+                request => request.Options.Set(RefusedBody, body => said = RefusalText(body)));
             result.Value?.Dispose();
             rate = result.RateLimit ?? rate;
             // The answer has no body ("Success"); a 2xx that is not JSON is the same yes.

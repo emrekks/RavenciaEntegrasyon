@@ -301,9 +301,9 @@ public sealed class SaleStatusOtherMarketplacesPostgreSqlTests(PostgreSqlTenantI
         var (store, cards) = await ListedAsync(PlatformCodes.Hepsiburada, ListingSaleState.BySeller, Off, ListingSaleState.BySeller, offerStatus: "INACTIVE");
         await using var db = fixture.CreateContext();
 
-        var paused = await SaleStatusScope.OfferRequiredMessageAsync(db, store.TenantId, store.Connection.Id, [.. cards[0].Variants.Select(variant => variant.VariantId)], "Hepsiburada", "Hepsiburada'da",
+        var paused = await SaleStatusScope.OfferRequiredMessageAsync(db, store.TenantId, store.Connection.Id, [.. cards[0].Variants.Select(variant => variant.VariantId)], PlatformCodes.Hepsiburada, "'da",
             CancellationToken.None);
-        var missing = await SaleStatusScope.OfferRequiredMessageAsync(db, store.TenantId, store.Connection.Id, [Guid.NewGuid()], "Hepsiburada", "Hepsiburada'da", CancellationToken.None);
+        var missing = await SaleStatusScope.OfferRequiredMessageAsync(db, store.TenantId, store.Connection.Id, [Guid.NewGuid()], PlatformCodes.Hepsiburada, "'da", CancellationToken.None);
 
         Assert.Equal("Her varyant için etkin Hepsiburada fiyat teklifi gerekir; 2 varyantın teklifi duraklatılmış (ürün Hepsiburada'da satışa kapalı olabilir). Önce Pazaryerinde Satışa Aç ile açın, sonra güncelleyin.", paused);
         Assert.Equal("Her varyant için etkin Hepsiburada fiyat teklifi gerekir.", missing);

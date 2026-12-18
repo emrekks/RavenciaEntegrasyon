@@ -285,14 +285,16 @@ internal sealed class SaleStatusScope(AppDbContext db)
     // Why a product write of a marketplace that needs an active offer for every variant (Hepsiburada, n11) cannot go: where some of
     // them are paused (INACTIVE: the product is closed for sale there, from the panel or on the marketplace, and its price and stock
     // wait), the owner is told so and how to go on, instead of being sent to look for an offer that is there.
-    internal static async Task<string> OfferRequiredMessageAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, string store, string inStore,
+    // locative: the suffix that puts the store's name in "-de" ("'da" for Hepsiburada, "'de" for N11).
+    internal static async Task<string> OfferRequiredMessageAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, string platformCode, string locative,
         CancellationToken cancellationToken)
     {
+        var store = MarketplaceDisplayNames.Of(platformCode, platformCode);
         var paused = await db.ChannelOffers.AsNoTracking()
             .CountAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "INACTIVE", cancellationToken);
         return paused == 0
             ? $"Her varyant için etkin {store} fiyat teklifi gerekir."
-            : $"Her varyant için etkin {store} fiyat teklifi gerekir; {paused} varyantın teklifi duraklatılmış (ürün {inStore} satışa kapalı olabilir). Önce Pazaryerinde Satışa Aç ile açın, sonra güncelleyin.";
+            : $"Her varyant için etkin {store} fiyat teklifi gerekir; {paused} varyantın teklifi duraklatılmış (ürün {store}{locative} satışa kapalı olabilir). Önce Pazaryerinde Satışa Aç ile açın, sonra güncelleyin.";
     }
 
     // Whether an offer is paused because the owner closed its product from the panel on a marketplace that takes no price or
