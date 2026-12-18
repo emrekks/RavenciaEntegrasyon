@@ -11,7 +11,6 @@ file800|src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileRuns.cs|
 file800|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationService.cs|1224
 file800|src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|847
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|951
-file800|src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs|1459
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|1124
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportUpsert.cs|1231
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/InvoiceReconciliationService.cs|1337
