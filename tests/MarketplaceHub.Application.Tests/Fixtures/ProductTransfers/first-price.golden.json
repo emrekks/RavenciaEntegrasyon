@@ -25,7 +25,7 @@
       "Refusal": null,
       "Saves": 1,
       "Transactions": "begun 1, committed 1, rolled back 0",
-      "State": "405bd80fbddf9da4"
+      "State": "50d30bfd09b137e7"
     },
     {
       "Step": 2,
@@ -33,7 +33,7 @@
       "Refusal": "409 PRODUCT_TRANSFER_PRICE_GUARD: Dosya 1 fiyatı değiştiriyor; en büyük değişim %40. Bu, gece kontrolünün onay istediği sınırı (50 fiyat ya da tek fiyatta %30) aşıyor. Hiçbir değişiklik kaydedilmedi; önizlemedeki fiyatları kontrol edip büyük fiyat değişikliğini onaylayın.",
       "Saves": 0,
       "Transactions": "begun 0, committed 0, rolled back 0",
-      "State": "405bd80fbddf9da4"
+      "State": "50d30bfd09b137e7"
     },
     {
       "Step": 3,
@@ -60,7 +60,7 @@
       "Refusal": null,
       "Saves": 1,
       "Transactions": "begun 1, committed 1, rolled back 0",
-      "State": "183931e83d0f344d"
+      "State": "5e596e8153e8749f"
     },
     {
       "Step": 4,
@@ -68,7 +68,7 @@
       "Refusal": "409 PRODUCT_TRANSFER_PRICE_GUARD: Dosya 1 fiyatı değiştiriyor; en büyük değişim %94. Bu, gece kontrolünün onay istediği sınırı (50 fiyat ya da tek fiyatta %30) aşıyor. Hiçbir değişiklik kaydedilmedi; önizlemedeki fiyatları kontrol edip büyük fiyat değişikliğini onaylayın.",
       "Saves": 0,
       "Transactions": "begun 0, committed 0, rolled back 0",
-      "State": "183931e83d0f344d"
+      "State": "5e596e8153e8749f"
     }
   ],
   "Tables": [
@@ -477,7 +477,7 @@
             "sourceEventId": "price:offer:D-1@TRENDYOL:p2"
           },
           "PayloadVersion": 1,
-          "Priority": 1,
+          "Priority": 2,
           "ProgressCurrent": 0,
           "ProgressFailed": 0,
           "ProgressLabel": null,
@@ -521,7 +521,7 @@
             "sourceEventId": "price:offer:D-1@TRENDYOL:p3"
           },
           "PayloadVersion": 1,
-          "Priority": 1,
+          "Priority": 2,
           "ProgressCurrent": 0,
           "ProgressFailed": 0,
           "ProgressLabel": null,

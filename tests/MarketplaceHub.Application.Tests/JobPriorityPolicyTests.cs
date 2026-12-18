@@ -9,9 +9,9 @@ public sealed class JobPriorityPolicyTests
 {
     private const int HotLaneCeiling = 2;
 
+    // A product's content (create, update) runs at 3 since 17 Dec 2026, behind every price and stock send; the "yazma" lane of
+    // the dispatcher still takes it by its type (StockPricePublishingPolicyTests.AProductsContent_IsLeasedAfterThePriceSends_InTheWritesLane).
     [Theory]
-    [InlineData(MarketplaceJobTypes.ProductCreate)]
-    [InlineData(MarketplaceJobTypes.ProductUpdate)]
     [InlineData(MarketplaceJobTypes.PriceInventorySync)]
     [InlineData(MarketplaceJobTypes.StockProjectionDispatch)]
     [InlineData(MarketplaceJobTypes.ShipmentAction)]

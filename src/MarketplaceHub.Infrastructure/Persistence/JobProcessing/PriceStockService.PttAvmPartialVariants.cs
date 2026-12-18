@@ -123,7 +123,7 @@ internal sealed partial class PriceStockService
                 await db.SaveChangesAsync(cancellationToken);
                 var fallback = await QueuePttAvmWholeFamilyAsync(tenantId, connectionId,
                     applied.SelectMany(product => product.SentVariantIds).Distinct().ToArray(), correlationId, payload.Trigger
-                    ?? PriceStockSendTriggers.Reconcile, StockDecreaseFirst.Is(job.Priority), cancellationToken);
+                    ?? PriceStockSendTriggers.Reconcile, StockDecreaseFirst.TierOf(job.Priority), cancellationToken);
                 return JobExecutionResult.ManualReview(PttAvmPartialVariantPolicy.UnsafeCode, $"{reason} {UnsafeTail}{fallback}", payload.ExternalOperationId);
             }
             var pausedNow = false; var paused = false; var inconclusivePausedNow = false;
@@ -156,7 +156,7 @@ internal sealed partial class PriceStockService
             // stayed unknown too (review of 2 Dec 2026: never left without evidence; the whole request differs from the partial
             // one and goes at least half an hour after it, past PTT AVM's five-minute window for a repeated request).
             var wholeAgain = unproven.SelectMany(x => x.Product.SentVariantIds).Distinct().ToArray();
-            var fallbackNote = await QueuePttAvmWholeFamilyAsync(tenantId, connectionId, wholeAgain, correlationId, payload.Trigger ?? PriceStockSendTriggers.Reconcile, StockDecreaseFirst.Is(job.Priority), cancellationToken);
+            var fallbackNote = await QueuePttAvmWholeFamilyAsync(tenantId, connectionId, wholeAgain, correlationId, payload.Trigger ?? PriceStockSendTriggers.Reconcile, StockDecreaseFirst.TierOf(job.Priority), cancellationToken);
             var unknown = unproven.Where(x => x.Verdict == PttAvmPartialVerdict.Unreadable).Select(x => x.Product.ProductCode).ToList();
             if (unknown.Count > 0) await RaisePttAvmPartialUnknownNoticeAsync(tenantId, connectionId, unknown, cancellationToken);
             var notes = string.Join(" ", unproven.Select(x => x.Verdict == PttAvmPartialVerdict.Unreadable
@@ -216,15 +216,15 @@ internal sealed partial class PriceStockService
 
     // The family of the given variants as one whole send (a resend of them with the other cards of the PTT AVM product riding
     // along): every variant with its stock and price in force, whatever the marks say. Returns a note when it could not go.
-    // ofDecrease: the send it follows lowered a stock PTT AVM was not proven to have taken; this one keeps its place.
-    private async Task<string> QueuePttAvmWholeFamilyAsync(Guid tenantId, Guid connectionId, Guid[] variantIds, string correlationId, string trigger, bool ofDecrease, CancellationToken cancellationToken)
+    // tier: the place of the send it follows (one that lowered a stock PTT AVM was not proven to have taken): this one keeps it.
+    private async Task<string> QueuePttAvmWholeFamilyAsync(Guid tenantId, Guid connectionId, Guid[] variantIds, string correlationId, string trigger, StockSendTier tier, CancellationToken cancellationToken)
     {
         if (variantIds.Length == 0) return "";
         var composer = Composer(ShadowObservations);
         var build = await composer.BuildAsync(tenantId, connectionId, new() { Automatic = true, ResendVariantIds = variantIds, ResendRideAlong = true }, cancellationToken);
         if (build.Succeeded)
         {
-            await QueueAutomaticPushAsync(tenantId, connectionId, build.Value!, null, correlationId, trigger, cancellationToken, resendVariantIds: variantIds, lowersStock: ofDecrease);
+            await QueueAutomaticPushAsync(tenantId, connectionId, build.Value!, null, correlationId, trigger, cancellationToken, resendVariantIds: variantIds, tier: tier);
             return "";
         }
         foreach (var invalid in composer.InvalidOffers)

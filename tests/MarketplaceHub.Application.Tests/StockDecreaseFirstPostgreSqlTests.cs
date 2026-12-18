@@ -52,7 +52,7 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests(StockDecreaseFirst
         Assert.Equal(send.Id, (await LeaseNextWriteAsync())?.Id);
 
         await using var db = database.CreateContext();
-        Assert.Equal(QueuedPriceJobs, await db.IntegrationJobs.CountAsync(x => x.JobDedupKey.StartsWith("queued-price:") && x.Priority == JobPriorityPolicy.Writes && x.Status == JobStatus.Pending));
+        Assert.Equal(QueuedPriceJobs, await db.IntegrationJobs.CountAsync(x => x.JobDedupKey.StartsWith("queued-price:") && x.Priority == JobPriorityPolicy.Interactive && x.Status == JobStatus.Pending));
     }
 
     // One sale lowers the stock on every store of the tenant; two workers leasing at the same moment take one store each.
@@ -102,13 +102,14 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests(StockDecreaseFirst
         Assert.Equal(waiting.Id, (await LeaseNextWriteAsync())?.Id);
     }
 
-    // A job that is running or has ended, and one the owner started (-3), keep their priority.
+    // A job that is running or has ended keeps its priority, the owner's own (-3) too.
     [PostgreSqlTheory]
-    [InlineData(JobStatus.Leased, JobPriorityPolicy.Writes)]
-    [InlineData(JobStatus.Succeeded, JobPriorityPolicy.Writes)]
-    [InlineData(JobStatus.Blocked, JobPriorityPolicy.Writes)]
-    [InlineData(JobStatus.Pending, JobPriorityPolicy.UserAction)]
-    public async Task AJobOfTheSameValuesThatRunsHasEndedOrIsTheOwners_KeepsItsPriority(JobStatus status, int priority)
+    [InlineData(JobStatus.Leased, JobPriorityPolicy.Interactive)]
+    [InlineData(JobStatus.Succeeded, JobPriorityPolicy.Interactive)]
+    [InlineData(JobStatus.Blocked, JobPriorityPolicy.Interactive)]
+    [InlineData(JobStatus.Leased, JobPriorityPolicy.UserAction)]
+    [InlineData(JobStatus.Succeeded, JobPriorityPolicy.UserAction)]
+    public async Task AJobOfTheSameValuesThatRunsOrHasEnded_KeepsItsPriority(JobStatus status, int priority)
     {
         var store = await SeedStoreAsync("PAZARAMA");
         var waiting = await QueueSameValuesAsPriceEditAsync(store);
@@ -148,7 +149,7 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests(StockDecreaseFirst
 
         Assert.NotNull(leased);
         var job = Assert.Single(await SendsAsync(store));
-        Assert.Equal((JobStatus.Leased, JobPriorityPolicy.Writes, 1, waiting.Version + 1), (job.Status, job.Priority, job.AttemptCount, job.Version));
+        Assert.Equal((JobStatus.Leased, JobPriorityPolicy.Interactive, 1, waiting.Version + 1), (job.Status, job.Priority, job.AttemptCount, job.Version));
         Assert.True(await CompleteAsync(leased!, JobExecutionResult.Success()));
     }
 
@@ -165,7 +166,7 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests(StockDecreaseFirst
             await using (var db = database.CreateContext())
             {
                 await db.JobAttempts.Where(x => x.JobId == waiting.Id).ExecuteDeleteAsync();
-                await db.IntegrationJobs.Where(x => x.Id == waiting.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Pending).SetProperty(x => x.Priority, JobPriorityPolicy.Writes)
+                await db.IntegrationJobs.Where(x => x.Id == waiting.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Pending).SetProperty(x => x.Priority, JobPriorityPolicy.Interactive)
                     .SetProperty(x => x.AttemptCount, 0).SetProperty(x => x.StartedAt, (DateTimeOffset?)null).SetProperty(x => x.LeaseTokenHash, (string?)null).SetProperty(x => x.LeaseExpiresAt, (DateTimeOffset?)null));
             }
             await using var leasing = database.CreateContext();
@@ -196,17 +197,17 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests(StockDecreaseFirst
         else await EditPriceAsync(store, store.Offer.Id, 130m);
 
         var dispatch = Assert.Single(await DispatchesAsync(store, change == "increase" ? "manual" : "price"));
-        Assert.Equal(JobPriorityPolicy.Writes, dispatch.Priority);
+        Assert.Equal(JobPriorityPolicy.Interactive, dispatch.Priority);
         for (var queued = 0; queued < 3; queued++)
         {
             var job = await LeaseNextWriteAsync();
-            Assert.Equal((MarketplaceJobTypes.PriceInventorySync, JobPriorityPolicy.Writes), (job?.JobType, job?.Priority));
+            Assert.Equal((MarketplaceJobTypes.PriceInventorySync, JobPriorityPolicy.Interactive), (job?.JobType, job?.Priority));
             await CompleteAsync(job!, JobExecutionResult.Success());
         }
         var leased = await LeaseNextWriteAsync();
         Assert.Equal(dispatch.Id, leased?.Id);
         await RunAsync(leased!);
-        Assert.Equal(JobPriorityPolicy.Writes, Assert.Single(await SendsAsync(store)).Priority);
+        Assert.Equal(JobPriorityPolicy.Interactive, Assert.Single(await SendsAsync(store)).Priority);
     }
 
     // Every movement that reaches the marketplaces, in the order a store lives it. What counts is the available stock on either
@@ -220,16 +221,16 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests(StockDecreaseFirst
 
         await ExpectAsync("a sale", JobPriorityPolicy.Realtime, 8m, () => ProjectAsync(store, (line, -60)));
         line.CancelledQuantity = 1m;
-        await ExpectAsync("a cancelled unit", JobPriorityPolicy.Writes, 9m, () => ProjectAsync(store, (line, -50)));
-        await ExpectAsync("a manual decrease", JobPriorityPolicy.Realtime, 8m, () => AdjustAsync(store, -1m));
-        await ExpectAsync("a manual increase", JobPriorityPolicy.Writes, 10m, () => AdjustAsync(store, 2m));
-        await ExpectAsync("a count below", JobPriorityPolicy.Realtime, 6m, () => CountAsync(store, 6m));
-        await ExpectAsync("a count above", JobPriorityPolicy.Writes, 7m, () => CountAsync(store, 7m));
-        await ExpectAsync("the marketplace's lower stock taken over", JobPriorityPolicy.Realtime, 4m, () => PullCatalogStockAsync(store, 4m));
-        await ExpectAsync("the marketplace's higher stock taken over", JobPriorityPolicy.Writes, 7m, () => PullCatalogStockAsync(store, 7m));
+        await ExpectAsync("a cancelled unit", JobPriorityPolicy.Interactive, 9m, () => ProjectAsync(store, (line, -50)));
+        await ExpectAsync("a manual decrease", JobPriorityPolicy.Writes, 8m, () => AdjustAsync(store, -1m));
+        await ExpectAsync("a manual increase", JobPriorityPolicy.Interactive, 10m, () => AdjustAsync(store, 2m));
+        await ExpectAsync("a count below", JobPriorityPolicy.Writes, 6m, () => CountAsync(store, 6m));
+        await ExpectAsync("a count above", JobPriorityPolicy.Interactive, 7m, () => CountAsync(store, 7m));
+        await ExpectAsync("the marketplace's lower stock taken over", JobPriorityPolicy.Writes, 4m, () => PullCatalogStockAsync(store, 4m));
+        await ExpectAsync("the marketplace's higher stock taken over", JobPriorityPolicy.Interactive, 7m, () => PullCatalogStockAsync(store, 7m));
         // One order read brings a cancelled unit and a new sale of the variant: together they lower nothing, then they do.
         line.CancelledQuantity = 2m;
-        await ExpectAsync("a unit given back and a unit sold in one save", JobPriorityPolicy.Writes, 7m, () => ProjectAsync(store, (line, -40), (NewLine(store, 1m), -40)));
+        await ExpectAsync("a unit given back and a unit sold in one save", JobPriorityPolicy.Interactive, 7m, () => ProjectAsync(store, (line, -40), (NewLine(store, 1m), -40)));
         var returned = NewLine(store, 1m);
         await ExpectAsync("a second sale", JobPriorityPolicy.Realtime, 6m, () => ProjectAsync(store, (returned, -30)));
         returned.CancelledQuantity = 1m;
@@ -248,22 +249,28 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests(StockDecreaseFirst
         }
     }
 
-    // The "yazma" lane tries its 0-and-above filter first and its -3 one after it, so a decrease is leased before the owner's
-    // "Platformlarda Güncelle", and so is every queued price job (as before 16 Dec 2026; kept, not chosen here).
+    // The "yazma" lane tries its 0-and-above filter first and its -3 one after it: a bulk price publish queues hundreds of -3
+    // sends at once (28 Nov 2026), and no decrease may wait behind them. So a sale's decrease goes first, then any other
+    // decrease, then the price edits and increases, then a product's content (17 Dec 2026), and the owner's sends last (as
+    // before 16 Dec 2026; kept, not chosen here).
+    // An owner's send that carries a decrease is raised to it instead (StockDecreaseFirst).
     [PostgreSqlFact]
-    public async Task InTheWritesLane_ZeroIsLeasedFirst_ThenOne_ThenTheOwnersMinusThree()
+    public async Task InTheWritesLane_ASaleIsLeasedFirst_ThenAnotherDecrease_ThenAPriceEdit_ThenAProductUpdate_ThenTheOwnersMinusThree()
     {
         var store = await SeedStoreAsync("PAZARAMA");
         var second = await AddConnectionAsync(store, "PTTAVM");
         await using (var db = database.CreateContext())
         {
-            var at = DateTimeOffset.UtcNow.AddHours(-1);
-            void Add(Guid connection, int priority, string key, int minutes) =>
-                JobEnqueuer.Add(db, new IntegrationJobRequest(store.Tenant.Id, connection, MarketplaceJobTypes.PriceInventorySync, "{}", key, "test", at.AddMinutes(minutes)) { Priority = priority, CreatedAt = at });
+            // Five minutes ago: younger than PriceSendAging, so the price edit keeps its own place.
+            var at = DateTimeOffset.UtcNow.AddMinutes(-5);
+            void Add(Guid connection, int priority, string key, int minutes, string type = MarketplaceJobTypes.PriceInventorySync) =>
+                JobEnqueuer.Add(db, new IntegrationJobRequest(store.Tenant.Id, connection, type, "{}", key, "test", at.AddMinutes(minutes)) { Priority = priority, CreatedAt = at });
+            Add(store.Connection.Id, JobPriorityPolicy.For(MarketplaceJobTypes.ProductUpdate, userInitiated: true), "product", 0, MarketplaceJobTypes.ProductUpdate);
             Add(store.Connection.Id, JobPriorityPolicy.UserAction, "owner", 0);
             Add(second.Connection.Id, JobPriorityPolicy.UserAction, "owner-other-store", 0);
-            Add(store.Connection.Id, JobPriorityPolicy.Writes, "price", 1);
-            Add(store.Connection.Id, JobPriorityPolicy.Realtime, "decrease", 2);
+            Add(store.Connection.Id, JobPriorityPolicy.ForStockSend(StockSendTier.PriceOrIncrease), "price", 1);
+            Add(store.Connection.Id, JobPriorityPolicy.ForStockSend(StockSendTier.Decrease), "decrease", 2);
+            Add(store.Connection.Id, JobPriorityPolicy.ForStockSend(StockSendTier.Sale), "sale", 3);
             await db.SaveChangesAsync();
         }
         var order = new List<string>();
@@ -272,8 +279,8 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests(StockDecreaseFirst
             await using (var db = database.CreateContext()) order.Add(await db.IntegrationJobs.Where(x => x.Id == job.Id).Select(x => x.JobDedupKey).SingleAsync());
             await CompleteAsync(job, JobExecutionResult.Success());
         }
-        Assert.Equal(["decrease", "price"], order.Take(2));
-        Assert.Equal(["owner", "owner-other-store"], order.Skip(2).Order());
+        Assert.Equal(["sale", "decrease", "price", "product"], order.Take(4));
+        Assert.Equal(["owner", "owner-other-store"], order.Skip(4).Order());
     }
 
     // A price edit of the sold product between the sale's send being queued and being sent: that send stops (its values are
