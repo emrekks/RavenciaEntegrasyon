@@ -21,7 +21,6 @@ file800|src/MarketplaceHub.Infrastructure/Persistence/MarketplaceConnectionServi
 file800|src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService.cs|986
 file800|src/MarketplaceHub.Infrastructure/Persistence/OfferWriteShadow.cs|1219
 file800|src/MarketplaceHub.Infrastructure/Persistence/PayoutsService.cs|1072
-file800|src/MarketplaceHub.Infrastructure/Persistence/ProductEditorSaveService.cs|1476
 file800|src/MarketplaceHub.Infrastructure/Persistence/ProductPublicationComposer.cs|869
 file800|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|1182
 file800|src/MarketplaceHub.Infrastructure/Persistence/ReferenceDataService.cs|913
