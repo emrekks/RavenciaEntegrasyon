@@ -1,6 +1,6 @@
 // Background runs (owner, 17 Dec 2026: "arka planda yapsın; bildirimlerde Çalışanlar gibi bir sekme olsun"): work the owner
-// started that goes on on the server (a bulk return decision first). The bell's Çalışanlar tab lists the running ones
-// (GET /notifications/background-runs); the run's end comes as the server's own notice ("background-run:{id}"), and this
+// started that goes on on the server (a bulk return decision first). The top bar's Çalışanlar button, right of the bell,
+// counts and lists the running ones (GET /notifications/background-runs); the run's end comes as the server's own notice ("background-run:{id}"), and this
 // browser shows it as a toast only for the runs it started.
 import { hubPoll } from './api'
 import type { ApiAnswer } from './api/api-answer'
@@ -17,6 +17,11 @@ export type BackgroundRunDetail = ApiAnswer<'getNotificationsBackgroundRunsById'
 export const backgroundRunsQuery = {
   queryKey: queryKeys.backgroundRuns(),
   queryFn: ({ signal }: { signal: AbortSignal }) => hubPoll<BackgroundRun[]>('/notifications/background-runs', { signal })
+}
+
+/** The runs that are going on now; a failed or odd answer (anything but a list) counts none. */
+export function runningRunCount(runs: unknown): number {
+  return Array.isArray(runs) ? runs.filter((run: Pick<BackgroundRun, 'status'> | null) => run?.status === 'RUNNING').length : 0
 }
 
 /** The returns held by a running bulk decision: the returns list marks them "Sırada" and takes no second decision for them. */

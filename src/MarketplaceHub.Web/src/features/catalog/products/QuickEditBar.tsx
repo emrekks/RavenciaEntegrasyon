@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { onPhoneScreen } from '../../../shared/focus'
 import './quick-edit-bar.css'
 
@@ -30,12 +31,20 @@ export function QuickEditBar({ open, count, lead, hideApply, two, title, summary
     const timer = window.setTimeout(() => { setMounted(false); setLeaving(false) }, 180)
     return () => window.clearTimeout(timer)
   }, [open, mounted])
+  // Hidden, the pill lives in the window's footer (left of the change text), so it never covers the list.
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    const foot = hidden ? document.querySelector('.rr-qe-modal .rr-m-foot') : null
+    if (!foot) return setSlot(null)
+    const element = document.createElement('span'); element.className = 'rr-qe-footpill'; foot.prepend(element); setSlot(element)
+    return () => element.remove()
+  }, [hidden])
   if (!mounted) return null
   const shown = open ? { count, summary } : last.current
-  if (hidden) return <div className="rr-qe-minbar">
+  if (hidden) return slot && createPortal(
     <button type="button" className="rr-qe-pill" aria-expanded={false} aria-label="Seçim çubuğunu göster"
-      onClick={() => setHidden(false)}><span><b>{lead ?? `${shown.count} Seçili`}</b><i className="rr-qe-tri rr-up" aria-hidden="true" /></span></button>
-  </div>
+      onClick={() => setHidden(false)}><span><b>{lead ?? `${shown.count} Seçili`}</b><i className="rr-qe-tri rr-up" aria-hidden="true" /></span></button>,
+    slot)
   return <div className={`rr-qe-bar${leaving ? ' rr-leaving' : ''}`} role="region" aria-label="Seçili varyantlara uygula" title={title}>
     <div className={`rr-qe-applyrow${two ? ' rr-qe-two' : ''}`}>
       {onPhoneScreen()
