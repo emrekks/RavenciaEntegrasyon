@@ -48,6 +48,56 @@ public sealed class N11ReturnRequestedPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Empty(await IssueCodesAsync(check, seed.TenantId));
     }
 
+    // Owner, 18 Dec 2026 (claim 28671165): a REQUESTED claim the buyer has not shipped back is "Talep Oluşturuldu" on n11.
+    // One stored as waiting before 19 Dec goes back there on its next read (no refused-transition issue), and moves to
+    // "Aksiyon Bekleyen" once n11 reports the buyer's return shipment.
+    [PostgreSqlFact]
+    public async Task A_waiting_n11_request_never_shipped_goes_back_to_requested_until_the_buyer_ships_it()
+    {
+        var seed = await SeedAsync("N11", ReturnClaimStatus.ActionRequired, "WaitingInAction", trackingNumber: null);
+        Assert.Equal("ACTION_REQUIRED", await TabGroupAsync(seed.ClaimId));
+
+        var port = new SoapReturns("REQUESTED") { TrackingNumber = null };
+        await SyncAsync(seed, port, Now);
+
+        await using (var check = fixture.CreateContext())
+        {
+            var stored = await check.ReturnClaims.AsNoTracking().SingleAsync(x => x.Id == seed.ClaimId);
+            Assert.Equal(ReturnClaimStatus.Requested, stored.Status);
+            Assert.Equal("Created", stored.RawStatus);
+            Assert.Equal("REQUESTED", stored.TabGroup);
+            Assert.Equal("Created", (await check.ReturnLines.AsNoTracking().SingleAsync(x => x.ClaimId == seed.ClaimId)).RawStatus);
+            var summary = await SummaryAsync(check, seed.TenantId);
+            Assert.Equal(1, summary.TabCounts["REQUESTED"]);
+            Assert.Equal(0, summary.TabCounts.GetValueOrDefault("ACTION_REQUIRED"));
+            Assert.Empty(await IssueCodesAsync(check, seed.TenantId));
+        }
+
+        port.TrackingNumber = "TRK9";
+        await SyncAsync(seed, port, Now.AddMinutes(31));
+
+        await using var after = fixture.CreateContext();
+        var shipped = await after.ReturnClaims.AsNoTracking().SingleAsync(x => x.Id == seed.ClaimId);
+        Assert.Equal(ReturnClaimStatus.ActionRequired, shipped.Status);
+        Assert.Equal("ACTION_REQUIRED", shipped.TabGroup);
+        Assert.Equal(1, (await SummaryAsync(after, seed.TenantId)).TabCounts["ACTION_REQUIRED"]);
+        Assert.Empty(await IssueCodesAsync(after, seed.TenantId));
+    }
+
+    // A claim the buyer had already shipped stays waiting even when a later read lacks the tracking number: only a claim
+    // never shipped goes back.
+    [PostgreSqlFact]
+    public async Task A_waiting_n11_claim_that_was_shipped_does_not_go_back_to_requested()
+    {
+        var seed = await SeedAsync("N11", ReturnClaimStatus.ActionRequired, "WaitingInAction");
+        await SyncAsync(seed, new SoapReturns("REQUESTED") { TrackingNumber = null }, Now);
+
+        await using var check = fixture.CreateContext();
+        var stored = await check.ReturnClaims.AsNoTracking().SingleAsync(x => x.Id == seed.ClaimId);
+        Assert.Equal(ReturnClaimStatus.ActionRequired, stored.Status);
+        Assert.Equal("ACTION_REQUIRED", stored.TabGroup);
+    }
+
     // Review, 9 Dec 2026: REQUESTED now waits for the seller, and the state machine has no ActionRequired → Cancelled step.
     // A withdrawn claim never meets it: the read removes it (nothing done with it), no refused-transition issue.
     [PostgreSqlFact]
@@ -105,13 +155,13 @@ public sealed class N11ReturnRequestedPostgreSqlTests(PostgreSqlTenantIsolationF
 
     private sealed record Seeded(Guid TenantId, Guid ConnectionId, Guid ClaimId, string OrderNumber);
 
-    private async Task<Seeded> SeedAsync(string platform, ReturnClaimStatus status, string rawStatus, bool decided = false)
+    private async Task<Seeded> SeedAsync(string platform, ReturnClaimStatus status, string rawStatus, bool decided = false, string? trackingNumber = "TRK1")
     {
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"n11-req-{Guid.NewGuid():N}"[..30], DisplayName = "n11 requested", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = Now, UpdatedAt = Now, Version = 1 };
         var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = platform, Environment = "PRODUCTION", DisplayName = platform, ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1" };
         var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = "291800000001", OrderNumber = "291800000001", Currency = "TRY", GrossAmount = 100m, NetAmount = 100m, OrderedAt = RequestedAt.AddDays(-5), LastRemoteModifiedAt = RequestedAt, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = Now, UpdatedAt = Now, Version = 1 }.Derived();
         var orderLine = new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, ExternalLineId = "line-1", Sku = "SKU-1", TitleSnapshot = "Ürün", OrderedQuantity = 1, DeliveredQuantity = 1, ShippedQuantity = 1, UnitPrice = 100m, VatRate = 20m, RawStatus = "Delivered", SourceSnapshotJson = """{"productId":"4455667788"}""" };
-        var claim = new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, OrderId = order.Id, ExternalClaimId = "28560332", Status = status, RawStatus = rawStatus, RequestedAt = RequestedAt, LastRemoteModifiedAt = RequestedAt, CargoTrackingNumber = "TRK1", CreatedAt = Now.AddDays(-6), UpdatedAt = Now.AddDays(-6), Version = 1 };
+        var claim = new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, OrderId = order.Id, ExternalClaimId = "28560332", Status = status, RawStatus = rawStatus, RequestedAt = RequestedAt, LastRemoteModifiedAt = RequestedAt, CargoTrackingNumber = trackingNumber, CreatedAt = Now.AddDays(-6), UpdatedAt = Now.AddDays(-6), Version = 1 };
         await using var db = fixture.CreateContext();
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);
@@ -160,6 +210,7 @@ public sealed class N11ReturnRequestedPostgreSqlTests(PostgreSqlTenantIsolationF
     private sealed class SoapReturns(string status) : IReturnPort
     {
         public string Status { get; set; } = status;
+        public string? TrackingNumber { get; set; } = "TRK1";
         public List<(DateTimeOffset Start, DateTimeOffset End)> Windows { get; } = [];
 
         public Task<AdapterResult<AdapterPageResult<RemoteReturnClaim>>> PollAsync(AdapterContext context, ReturnPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken)
@@ -167,13 +218,14 @@ public sealed class N11ReturnRequestedPostgreSqlTests(PostgreSqlTenantIsolationF
             Windows.Add((window.ModifiedAfter!.Value, window.ModifiedBefore!.Value));
             var requestDate = TurkeyTime.FormatWithZoneRules(RequestedAt, "dd/MM/yyyy");
             var cancelled = Status == "CANCELLED" ? "<cancelledDate>02/12/2026</cancelledDate>" : "";
+            var shipment = TrackingNumber is null ? "" : $"<shipmentCompany>Kargo</shipmentCompany><trackingNumber>{TrackingNumber}</trackingNumber>";
             var response = XElement.Parse($$"""
                 <ns3:ClaimReturnListResponse xmlns:ns3="http://www.n11.com/ws/schemas">
                   <result><status>success</status></result>
                   <claimReturnList>
                     <claimReturn><claimReturnId>28560332</claimReturnId><status>{{Status}}</status><executer>BUYER</executer>
                       <returnReasonType>OTHER</returnReasonType><orderNumber>291800000001</orderNumber><requestDate>{{requestDate}}</requestDate>{{cancelled}}
-                      <productId>4455667788</productId><quantity>1</quantity><shipmentCompany>Kargo</shipmentCompany><trackingNumber>TRK1</trackingNumber></claimReturn>
+                      <productId>4455667788</productId><quantity>1</quantity>{{shipment}}</claimReturn>
                   </claimReturnList>
                   <pagingData><currentPage>0</currentPage><pageSize>20</pageSize><totalCount>1</totalCount><pageCount>1</pageCount></pagingData>
                 </ns3:ClaimReturnListResponse>
