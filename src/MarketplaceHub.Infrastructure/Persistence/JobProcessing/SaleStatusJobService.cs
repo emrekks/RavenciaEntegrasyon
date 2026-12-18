@@ -123,7 +123,8 @@ internal sealed class SaleStatusJobService(
                     StockJobId = null,
                     StockSince = null,
                     Recheck = null,
-                    OpenAfterRefusal = null
+                    OpenAfterRefusal = null,
+                    StockStillGoing = false
                 };
             else if (unit.Result == SaleStatusUnitResults.Partial && unit.Refused.Count > 0)
             {
@@ -272,7 +273,8 @@ internal sealed class SaleStatusJobService(
             {
                 Result = SaleStatusUnitResults.NotSent,
                 Applied = true,
-                Message = keep ? $"{why.TrimEnd('.')}; {StockMayHaveOpenedNote(state.Name)}" : why
+                Message = why,
+                StockStillGoing = keep
             };
             state.Store();
             await db.SaveChangesAsync(cancellationToken);

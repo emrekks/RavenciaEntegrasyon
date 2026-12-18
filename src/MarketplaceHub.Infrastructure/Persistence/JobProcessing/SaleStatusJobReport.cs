@@ -45,7 +45,8 @@ internal static class SaleStatusJobReport
         var unclear = units.Where(unit => unit.Uncertain.Count > 0 && !(unit.ReadBack == PanelSaleRequests.Confirmed && SpeaksForAll(state.Platform, unit))).ToList();
         var different = units.Where(unit => unit.ReadBack == PanelSaleRequests.Different && !unclear.Contains(unit)).ToList();
         var notSent = units.Count(unit => unit.Result == SaleStatusUnitResults.NotSent && unit.Message is null);
-        var unfed = units.Where(unit => unit.Result == SaleStatusUnitResults.NotSent && unit.Message is not null).ToList();
+        var unfed = units.Where(unit => unit.Result == SaleStatusUnitResults.NotSent && unit.Message is not null && !unit.StockStillGoing).ToList();
+        var stillGoing = units.Where(unit => unit.Result == SaleStatusUnitResults.NotSent && unit.StockStillGoing).ToList();
         var stock = units.Where(unit => unit.StockNote is not null).ToList();
         var shownOpen = units.Where(unit => unit.OpenAfterRefusal is { Count: > 0 }).ToList();
         var unread = units.Where(unit => unit.Recheck is { Count: > 0 }).ToList();
@@ -63,12 +64,14 @@ internal static class SaleStatusJobReport
         if (unread.Count > 0)
             parts.Add($"Açılması reddedilen {unread.Count} ürünün listedeki durumu okunamadı; fiyat ve stok gönderimi sürüyor, {state.Name} panelinden kontrol edin: {Labels(unread)}.");
         if (unfed.Count > 0) parts.Add($"{unfed.Count} ürün açılmadı, çünkü önce gitmesi gereken fiyat ve stoğu gönderilemedi: {Labels(unfed)}{Reason(unfed[0].Message)}.");
+        if (stillGoing.Count > 0)
+            parts.Add($"{stillGoing.Count} ürünün fiyat ve stok gönderimi dört saatte bitmedi, hâlâ sürüyor; {state.Name} listingi bu gönderimle kendiliğinden açılabilir: {Labels(stillGoing)}.");
         if (stock.Count > 0) parts.Add($"{stock.Count} ürün için istek kabul edildi ama fiyat ve stoğu gönderilemedi: {Labels(stock)}{Reason(stock[0].StockNote)}.");
         var text = string.Join(" ", parts);
         if (unclear.Count > 0 || notSent > 0) return JobExecutionResult.ManualReview(state.Code("RESULT_UNKNOWN"), text);
         if (different.Count > 0) return JobExecutionResult.ManualReview(state.Code("NOT_APPLIED"), text);
         if (refused.Count > 0) return JobExecutionResult.Blocked(state.Code(units.Any(unit => unit.Accepted.Count > 0) ? "PARTIAL_FAILURE" : "REJECTED"), text);
-        if (stock.Count + unfed.Count > 0) return JobExecutionResult.ManualReview(state.Code("STOCK_NOT_SENT"), text);
+        if (stock.Count + unfed.Count + stillGoing.Count > 0) return JobExecutionResult.ManualReview(state.Code("STOCK_NOT_SENT"), text);
         return Quiet(state);
     }
 

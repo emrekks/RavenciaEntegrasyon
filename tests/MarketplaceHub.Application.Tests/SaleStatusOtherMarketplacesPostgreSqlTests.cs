@@ -544,7 +544,8 @@ public sealed class SaleStatusOtherMarketplacesPostgreSqlTests(PostgreSqlTenantI
         var (done, _) = await store.FinishAsync(job);
 
         Assert.Equal((JobCompletionKind.ManualReview, "HEPSIBURADA_SALE_STATUS_STOCK_NOT_SENT"), (done.Kind, done.ErrorCode));
-        Assert.Contains("gönderim dört saatte bitmedi; Hepsiburada listingi stok gönderimiyle açılmış olabilir, stok gönderimi sürüyor", done.ErrorSummary);
+        Assert.Equal($"1 ürünün fiyat ve stok gönderimi dört saatte bitmedi, hâlâ sürüyor; Hepsiburada listingi bu gönderimle kendiliğinden açılabilir: {cards[0].Model}.", done.ErrorSummary);
+        Assert.DoesNotContain("gönderilemedi", done.ErrorSummary);
         Assert.Empty(store.Port.Calls);
         var offers = await OffersOf(store);
         Assert.All(cards[0].Variants, variant => Assert.Equal("ACTIVE", offers[variant.VariantId]));
