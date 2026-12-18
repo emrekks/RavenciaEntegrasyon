@@ -89,6 +89,8 @@ public sealed class SaleStatusAdapterTests
         Assert.Equal([("HBCV1", true, null), ("HBCV2", false, SaleStatusAnswers.NotSentCode), ("HBCV3", false, SaleStatusAnswers.NotSentCode)],
             lines.Select(line => (line.ExternalKey, line.Succeeded, line.ErrorCode)));
         Assert.All(lines.Skip(1), line => Assert.False(line.Retryable));
+        // A quota names how long the job waits before the rest goes (its Retry-After, Hepsiburada's 5 s default); a refused sign-in none.
+        Assert.All(lines.Skip(1), line => Assert.Equal(status == HttpStatusCode.TooManyRequests ? TimeSpan.FromSeconds(5) : null, SaleStatusAnswers.WaitOf(line)));
     }
 
     // Two unclear answers in a row: Hepsiburada is not answering, so the rest is not sent into the dark (and not called unclear).
@@ -102,12 +104,17 @@ public sealed class SaleStatusAdapterTests
         Assert.Equal(2, handler.Requests.Count);
         Assert.Equal([(true, "HEPSIBURADA_REMOTE_ERROR"), (true, "HEPSIBURADA_REMOTE_ERROR"), (false, SaleStatusAnswers.NotSentCode)],
             SaleStatusAnswers.Read(result.Value!.ExternalOperationId)!.Lines.Select(line => (line.Retryable, line.ErrorCode)));
+        Assert.Equal(HepsiburadaSaleStatus.UnclearWait, SaleStatusAnswers.WaitOf(SaleStatusAnswers.Read(result.Value!.ExternalOperationId)!.Lines[2]));
     }
 
-    // Hepsiburada's error body is not documented: its code and message fields are shown made safe, a short text as it came, a page never.
+    // Hepsiburada's error body is not documented: its code and message fields (in an "errors" list too) are shown made safe, a short
+    // text masked the same way (links, e-mail addresses, phone numbers, token-like strings), a page never.
     [Theory]
-    [InlineData("""{"message":"Bilgi: info@example.com"}""", "message=Bilgi: [email]")]
+    [InlineData("""{"message":"Bilgi: info@example.com"}""", "message=Bilgi: [e-posta]")]
+    [InlineData("""{"errors":[{"code":"LST-12","message":"Stok 0"},{"message":"Fiyat 0"}]}""", "code=LST-12 | message=Stok 0 | message=Fiyat 0")]
     [InlineData("Listing kapali", "Listing kapali")]
+    [InlineData("Bize +90 532 123 45 67 ya da 0212-555-12-34 numarasindan ulasin: https://hb.example/x?t=1", "Bize [telefon] ya da [telefon] numarasindan ulasin: [link]")]
+    [InlineData("token eyJhbGciOiJIUzI1NiJ9abcdefghijklmnop gecersiz, SKU HBCV0000AB12", "token [anahtar] gecersiz, SKU HBCV0000AB12")]
     [InlineData("<html><body>502</body></html>", null)]
     [InlineData("", null)]
     public void HepsiburadasOwnWordsAreShownSafely(string body, string? expected) => Assert.Equal(expected, HepsiburadaSaleStatus.RefusalText(body));

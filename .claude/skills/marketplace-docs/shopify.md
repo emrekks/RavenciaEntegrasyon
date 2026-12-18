@@ -83,7 +83,8 @@ UTC, ISO with Z.
 - Read-back by `products(query:"id:{n}")`: DRAFT → OFF_SALE/DRAFT is the switch's closing; ACTIVE carries no state, so
   only the job's read takes a product whose own status reads ACTIVE as open (`OpenWhenUnmarked`, `RemoteCatalogVariant.ListedActive`,
   review of 18 Dec 2026); UNLISTED or any other status stays unknown, and stored states stay unknown. DRAFT takes the product
-  off every sales channel (Online Store, POS and the rest), which the window says.
+  off every sales channel (Online Store, POS and the rest), which the window says. The read keeps ACTIVE as the link's reason
+  beside no state (`ListingSaleState.ListedActive`), so a card shows an opening done only then; UNLISTED keeps it shown.
 - Price and stock writes do not touch the status: they keep flowing to a draft. productSet sends `"status":"ACTIVE"`, so
   a product closed from the panel is published without `status` ("Any omitted fields will remain unchanged", offline
   "productSet" ~48148; `ShopifySaleStatus.KeepSaleState`) and the answer may then show DRAFT (`WrittenAsAsked`).

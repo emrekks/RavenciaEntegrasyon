@@ -144,6 +144,17 @@ public sealed class ListingSaleStateTests
         Assert.Equal((state, reason, (bool?)active), (variant.SaleState, variant.SaleStateReason, variant.ListedActive));
     }
 
+    // Shopify's ACTIVE (no state, no proof of sale) is kept as the reason beside no state, for the sale-status switch alone; UNLISTED is not.
+    [Fact]
+    public void AnActiveStatusIsKeptBesideNoState()
+    {
+        var active = Remote("1", null, "S1", null) with { ListedActive = true };
+        var unlisted = Remote("1", null, "S1", null) with { ListedActive = false };
+
+        Assert.Equal(new ListingSaleStateRead(null, ListingSaleState.ListedActive), ListingSaleStateReads.For("1", null, "S1", [active]));
+        Assert.Equal(new ListingSaleStateRead(null, null), ListingSaleStateReads.For("1", null, "S1", [unlisted]));
+    }
+
     private static RemoteCatalogVariant Remote(string id, string? barcode, string sku, string? state, string? reason = null) =>
         new(id, sku, barcode, null, new Dictionary<string, string>(), false, null, null, null, null, null, "{}", SaleState: state, SaleStateReason: reason);
 

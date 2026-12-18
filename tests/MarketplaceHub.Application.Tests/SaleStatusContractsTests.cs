@@ -100,10 +100,12 @@ public sealed class SaleStatusContractsTests
         Assert.Equal(ListingSaleState.OffSale, shopify.ReadState(ListingSaleState.OffSale, ListingSaleState.Draft, listedActive: false));
         Assert.Null(shopify.ReadState(ListingSaleState.OffSale, ListingSaleState.Archived));
         Assert.Null(hepsiburada.ReadState(null, null, listedActive: true));
-        Assert.False(shopify.ShowsRequest(ListingSaleState.OnSale, null));
-        Assert.True(shopify.ShowsRequest(ListingSaleState.OnSale, ListingSaleState.OffSale));
-        Assert.True(shopify.ShowsRequest(ListingSaleState.OffSale, null));
-        Assert.True(hepsiburada.ShowsRequest(ListingSaleState.OnSale, null));
+        // The card agrees with the job: an opening is done only where the list read the product ACTIVE; UNLISTED or none read keeps it shown.
+        Assert.False(shopify.ShowsRequest(ListingSaleState.OnSale, null, ListingSaleState.ListedActive));
+        Assert.True(shopify.ShowsRequest(ListingSaleState.OnSale, null, null));
+        Assert.True(shopify.ShowsRequest(ListingSaleState.OnSale, ListingSaleState.OffSale, ListingSaleState.Draft));
+        Assert.True(shopify.ShowsRequest(ListingSaleState.OffSale, null, ListingSaleState.ListedActive));
+        Assert.True(hepsiburada.ShowsRequest(ListingSaleState.OnSale, null, ListingSaleState.ListedActive));
     }
 
     // R2 per marketplace: where price and stock never pause, or the debt goes before the opening, the opening waits for it.

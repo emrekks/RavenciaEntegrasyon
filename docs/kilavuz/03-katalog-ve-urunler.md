@@ -296,7 +296,10 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   yinelenmez; **Manuel Yeniden Dene** yalnız reddedilen ya da hiç gönderilmemiş ürünleri yeniden ister. Hepsiburada'da her listing kendi
   cevabını alır: bir listingin reddi ya da belirsiz cevabı ötekileri durdurmaz; oturum ya da kota hatası çağrıları durdurursa kalan
   listingler "gönderilmedi" sayılır (belirsiz değil) ve iş onları ayrıca yeniden gönderir. Ret mesajı Hepsiburada'nın kendi metnini
-  taşır; açmada stok ya da fiyatın 0 olması yalnız olası neden olarak yazılır.
+  taşır; açmada stok ya da fiyatın 0 olması yalnız olası neden olarak yazılır. Kota ya da belirsiz cevap yüzünden gönderilemeyen listingler
+  aynı turda değil, kotanın bildirdiği süre (yoksa 30 sn, belirsiz cevaplardan sonra 2 dk) dolunca gönderilir. Kısmen reddedilen kartın
+  reddedilen listingleri Manuel Yeniden Dene ile ayrıca yeniden istenir. Stoğu önce gitmiş bir açmanın kendi çağrısı (yetki, kota) hata
+  alırsa fiyat-stok durdurulmaz: iş ve bildirim "listing stok gönderimiyle açılmış olabilir, stok gönderimi sürüyor" der.
 
 **Ürün silme ve yeniden aktarma** (`ProductDeleteService.cs` › `DeleteProductsAsync`; en çok 500 ürün):
 

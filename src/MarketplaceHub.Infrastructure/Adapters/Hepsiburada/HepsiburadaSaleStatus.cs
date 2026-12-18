@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using MarketplaceHub.Application;
 using Microsoft.Extensions.Configuration;
 
@@ -61,7 +63,8 @@ internal sealed class HepsiburadaSaleStatus(HepsiburadaHttpClient client, Hepsib
             if (StopsCalls(result.Error!))
             {
                 if (lines.Count == 0) return AdapterResult<RemoteOperationRef>.Failure(result.Error!, result.RateLimit);
-                lines.AddRange(changes.Skip(index).Select(rest => NotSent(rest.Code, result.Error!.SafeMessage)));
+                var wait = result.Error!.Class == AdapterErrorClass.RateLimit ? result.Error.RetryAfter ?? QuotaWait : (TimeSpan?)null;
+                lines.AddRange(changes.Skip(index).Select(rest => SaleStatusAnswers.NotSent(rest.Code, result.Error.SafeMessage, wait)));
                 break;
             }
             var line = Line(code, Explained(result.Error!, close, said));
@@ -69,7 +72,7 @@ internal sealed class HepsiburadaSaleStatus(HepsiburadaHttpClient client, Hepsib
             unclear = line.Retryable ? unclear + 1 : 0;
             if (unclear >= UnclearInARow)
             {
-                lines.AddRange(changes.Skip(index + 1).Select(rest => NotSent(rest.Code, "Hepsiburada arka arkaya cevap vermedi")));
+                lines.AddRange(changes.Skip(index + 1).Select(rest => SaleStatusAnswers.NotSent(rest.Code, "Hepsiburada arka arkaya cevap vermedi", UnclearWait)));
                 break;
             }
         }
@@ -78,14 +81,14 @@ internal sealed class HepsiburadaSaleStatus(HepsiburadaHttpClient client, Hepsib
 
     // As SaleStatusJobService.UnclearInARow between units: two unclear answers in a row and the rest is not sent into the dark.
     internal const int UnclearInARow = 2;
+    // How long the job waits before it asks the listings a stop left unsent: a quota without its own Retry-After, unclear answers.
+    internal static readonly TimeSpan QuotaWait = TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan UnclearWait = TimeSpan.FromMinutes(2);
 
     // An error of the call itself, not of the listing: every next call would meet it too.
     internal static bool StopsCalls(AdapterError error) =>
         error.Class is AdapterErrorClass.Authentication or AdapterErrorClass.RateLimit or AdapterErrorClass.NotSupported
         || error.Code.EndsWith("EXTERNAL_WRITES_DISABLED", StringComparison.Ordinal) || error.Code == "HEPSIBURADA_INTEGRATOR_NAME_INVALID";
-
-    internal static RemoteOperationLine NotSent(string code, string? why) =>
-        new(code, false, null, SaleStatusAnswers.NotSentCode, false, string.IsNullOrWhiteSpace(why) ? "Gönderilmedi." : $"Gönderilmedi: {why.Trim().TrimEnd('.')}.");
 
     internal static string Path(HepsiburadaRequestContext account, string code, bool close) =>
         $"listings/merchantid/{Uri.EscapeDataString(account.Connection.ExternalStoreId)}/sku/{Uri.EscapeDataString(code)}/{(close ? "deactivate" : "activate")}";
@@ -109,16 +112,54 @@ internal sealed class HepsiburadaSaleStatus(HepsiburadaHttpClient client, Hepsib
         };
     }
 
-    // What Hepsiburada's refused answer says, made safe (its code and message fields, links and e-mails masked); a short plain text as
-    // it came; an HTML page or nothing readable: null.
+    // What Hepsiburada's refused answer says, made safe: in a JSON body its code and message fields (in an "errors" list too), else a
+    // short plain text; links, e-mail addresses, phone numbers (spaced, +90) and token-like strings are masked. An HTML page or nothing
+    // readable: null.
     internal static string? RefusalText(string? body)
     {
-        if (string.IsNullOrWhiteSpace(body)) return null;
-        var text = body.TrimStart().StartsWith('{') ? HepsiburadaHttpClient.SafeInvoiceErrorDetails(body)
-            : body.TrimStart().StartsWith('<') ? null
-            : System.Text.RegularExpressions.Regex.Replace(body, @"\s+", " ").Trim();
-        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (string.IsNullOrWhiteSpace(body) || body.TrimStart().StartsWith('<')) return null;
+        string text;
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var said = new List<string>();
+            Collect(document.RootElement, said, 0);
+            text = string.Join(" | ", said.Distinct(StringComparer.OrdinalIgnoreCase));
+        }
+        catch (JsonException) { text = body; }
+        text = Masked(Regex.Replace(text, @"\s+", " ").Trim());
+        if (text.Length == 0) return null;
         return text.Length <= 200 ? text : $"{text[..199]}…";
+    }
+
+    private static readonly string[] SaidFields = ["code", "errorCode", "message", "error", "detail", "description", "title"];
+
+    private static void Collect(JsonElement element, List<string> said, int depth)
+    {
+        if (depth > 4 || said.Count >= 8) return;
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray()) Collect(item, said, depth + 1);
+            return;
+        }
+        if (element.ValueKind != JsonValueKind.Object) return;
+        foreach (var property in element.EnumerateObject())
+        {
+            if (said.Count >= 8) return;
+            if (SaidFields.Contains(property.Name, StringComparer.OrdinalIgnoreCase) && property.Value.ValueKind is JsonValueKind.String or JsonValueKind.Number
+                && property.Value.ToString().Trim() is { Length: > 0 } value)
+                said.Add($"{property.Name}={value}");
+            else if (property.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array) Collect(property.Value, said, depth + 1);
+        }
+    }
+
+    // Links, e-mail addresses, long token-like strings and phone numbers (ten or more digits, spaced, dashed or with +90) masked.
+    internal static string Masked(string text)
+    {
+        text = Regex.Replace(text, @"(https?://|www\.)\S+", "[link]", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"[\w.+-]+@[\w-]+(\.[\w-]+)+", "[e-posta]");
+        text = Regex.Replace(text, @"\b[A-Za-z0-9_\-+/=.]{24,}", "[anahtar]");
+        return Regex.Replace(text, @"\+?\d[\d\s().-]{8,}\d", match => match.Value.Count(char.IsDigit) >= 10 ? "[telefon]" : match.Value);
     }
 
     // One listing's line: a refusal (4xx) is the listing's answer, anything else (a 5xx, a timeout) leaves it unclear.

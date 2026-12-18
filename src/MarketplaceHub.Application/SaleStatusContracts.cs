@@ -78,9 +78,11 @@ public sealed record SaleStatusPlatform(string Code, bool WholeFamily, string Co
         state is null && OpenWhenUnmarked && listedActive == true ? ListingSaleState.OnSale : SwitchState(state, reason);
 
     // Whether a card shows the request as waiting for the list: where the list names only the closing (OpenWhenUnmarked), an opening
-    // the list does not show closed is done as far as it can tell, so it is not shown as "being checked" or "not reported".
-    public bool ShowsRequest(string? request, string? listedState) =>
-        !(OpenWhenUnmarked && request == ListingSaleState.OnSale && listedState != ListingSaleState.OffSale);
+    // is done as far as it can tell once the list read the product with its own status active (ListingSaleState.ListedActive, kept
+    // as the reason beside no state), and is then not shown as "being checked" or "not reported". Any other status (UNLISTED, none
+    // read) keeps it shown, as the job's own read leaves it unconfirmed (ReadState).
+    public bool ShowsRequest(string? request, string? listedState, string? listedReason) =>
+        !(OpenWhenUnmarked && request == ListingSaleState.OnSale && listedState is null && listedReason == ListingSaleState.ListedActive);
 
     // A whole-family product's number as a request sends it: a positive whole number up to MaxProductNumber; a global id
     // ("gid://shopify/Product/8123456789012", as a publication answer stores it) is read as its number. Null when it names none.
@@ -196,6 +198,16 @@ public static class SaleStatusAnswers
     // or two unclear answers in a row). Nothing of it was applied; the job asks it again as a unit of its own.
     public const string NotSentCode = "SALE_STATUS_NOT_SENT";
 
+    // A not-sent line: why in Status, and how long to wait before asking again when the stop named it (a quota's Retry-After,
+    // the panel's circuit) in ResultCodes as "wait=<seconds>".
+    public static RemoteOperationLine NotSent(string code, string? why, TimeSpan? wait) =>
+        new(code, false, null, NotSentCode, false, string.IsNullOrWhiteSpace(why) ? "Gönderilmedi." : $"Gönderilmedi: {why.Trim().TrimEnd('.')}.",
+            ResultCodes: wait is { } span ? $"wait={Math.Max(1, (int)Math.Ceiling(span.TotalSeconds)).ToString(CultureInfo.InvariantCulture)}" : null);
+
+    public static TimeSpan? WaitOf(RemoteOperationLine line) =>
+        line.ResultCodes is { } codes && codes.StartsWith("wait=", StringComparison.Ordinal) && int.TryParse(codes[5..], NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
+            ? TimeSpan.FromSeconds(seconds) : null;
+
     public static string Of(IReadOnlyList<RemoteOperationLine> lines) => Prefix + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(lines));
 
     // Null when the id is not one of these or cannot be read.
@@ -282,6 +294,9 @@ public sealed record SaleStatusUnit(string Key, string Label, IReadOnlyList<stri
     // The codes an answered call never sent (it stopped before them: SaleStatusAnswers.NotSentCode), until the job takes them off
     // this unit into one of their own, asked again with its own effect record (SaleStatusJobService.SplitUnsentAsync).
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? Unsent { get; init; }
+    // How long the job waits before it asks the split-off codes (the stop's own wait, or a pause after unclear answers): never in the
+    // same turn, never into the dark. Seconds.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? UnsentWait { get; init; }
     // How often the owner started this unit again ("Manuel Yeniden Dene" after a refusal or a stop): each send has an effect record
     // of its own (a refusal inside an accepted answer left the earlier one behind).
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Attempt { get; init; }

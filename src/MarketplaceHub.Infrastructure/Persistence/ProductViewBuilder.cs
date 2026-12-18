@@ -393,7 +393,7 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
     {
         var platform = SaleStatusPlatforms.Of(platformCode);
         // Where the list names only a closing (Shopify), an opening it does not show closed has nothing to wait for.
-        var asked = links.Where(link => link.SaleRequest is not null && (platform?.ShowsRequest(link.SaleRequest, link.SaleState) ?? true)).ToList();
+        var asked = links.Where(link => link.SaleRequest is not null && (platform?.ShowsRequest(link.SaleRequest, link.SaleState, link.SaleStateReason) ?? true)).ToList();
         if (asked.Count == 0) return null;
         var reports = platform?.ReportsSaleState ?? true;
         var now = (clock ?? TimeProvider.System).GetUtcNow();
