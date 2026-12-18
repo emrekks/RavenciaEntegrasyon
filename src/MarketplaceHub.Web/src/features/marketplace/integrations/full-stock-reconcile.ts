@@ -382,14 +382,14 @@ export function lastCycleLine(item: FullStockOverview): string {
     return `${stamp(skippedAt)}, Atlandı: ${item.schedule.lastSkipReason}`
   if (!run) return 'Henüz çalışmadı'
   const at = stamp(run.completedAt ?? run.createdAt)
-  if (run.status === 'RUNNING') return `${at}: ${phaseText(run) || 'Sürüyor'}`
+  if (run.status === 'RUNNING') return `${at}, ${phaseText(run) || 'Sürüyor'}`
   const nightly = run.nightly
-  if (nightly?.breaker) return `${at}: ${nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu'}${nightly.breakerLabel ? `: ${nightly.breakerLabel}` : ''}`
-  if (run.status === 'PAUSED' || run.status === 'CANCELLED' || run.status === 'INCOMPLETE') return `${at}: ${runStatusText(run)}${run.pauseReason ? `: ${run.pauseReason}` : ''}`
+  if (nightly?.breaker) return `${at}, ${nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu'}${nightly.breakerLabel ? `: ${nightly.breakerLabel}` : ''}`
+  if (run.status === 'PAUSED' || run.status === 'CANCELLED' || run.status === 'INCOMPLETE') return `${at}, ${runStatusText(run)}${run.pauseReason ? `: ${run.pauseReason}` : ''}`
   if (nightly && nightly.listingsRead != null) {
     const sent = run.mode === 'SHADOW' && nightly.cycle === 'HOURLY' ? `${maybe(nightly.wouldSend)} gönderilirdi` : `${count(run.sent)} gönderildi`
-    return `${at}: ${count(nightly.listingsRead)} okundu, ${maybe(nightly.diff)} fark, ${sent}`
+    return `${at}, ${count(nightly.listingsRead)} okundu, ${maybe(nightly.diff)} fark, ${sent}`
   }
   // No read (a full send, PttAVM): what went out and what the marketplace confirmed.
-  return `${at}: ${count(run.sent)} gönderildi, ${count(run.applied)} uygulandı${nightly?.notProven != null ? `, ${count(nightly.notProven)} kanıtlanamadı` : ''}`
+  return `${at}, ${count(run.sent)} gönderildi, ${count(run.applied)} uygulandı${nightly?.notProven != null ? `, ${count(nightly.notProven)} kanıtlanamadı` : ''}`
 }

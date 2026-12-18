@@ -175,7 +175,7 @@ describe('FullStockReconcilePanel hourly cycle', () => {
       expect(phaseText(waiting as never)).toBe('Kanıt Bekleniyor 01:10')
       const skipped = { schedule: { ...schedule('HOURLY'), lastSkippedAt: '2030-01-02T22:10:00Z', lastSkipReason: 'Kota dolu' }, run: null, lastNightly: null }
       expect(lastCycleLine(skipped as never)).toBe('03/01 01:10, Atlandı: Kota dolu')
-      expect(lastCycleLine({ schedule: schedule('HOURLY'), run: run('DIFF', { sent: 3 }), lastNightly: null } as never)).toMatch(/^02\/01 14:06: /)
+      expect(lastCycleLine({ schedule: schedule('HOURLY'), run: run('DIFF', { sent: 3 }), lastNightly: null } as never)).toMatch(/^02\/01 14:06, /)
     })
 
     it('shows the finished run block and the schedule line of the window in Istanbul time', async () => {
