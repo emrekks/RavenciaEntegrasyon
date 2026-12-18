@@ -37,7 +37,7 @@ export function NightlyFigures({ run, nightly }: { run: FullStockRun; nightly: N
 export function NightlyBlock({ run, nightly, title }: { run: FullStockRun; nightly: NonNullable<FullStockRun['nightly']>; title: string }) {
   const at = run.completedAt ?? run.createdAt
   return <section className="sync-policy-modal-telemetry fsr-run" aria-label={title}>
-    <h3>{`${title} · ${formatIstanbul(at, { dateStyle: 'short', timeStyle: 'short' })}`}</h3>
+    <h3>{title}{' '}<span className="fsr-head-date">{formatIstanbul(at, { dateStyle: 'short', timeStyle: 'short' })}</span></h3>
     <div className="fsr-run-body"><NightlyFigures run={run} nightly={nightly} /></div>
   </section>
 }
@@ -86,7 +86,7 @@ function RunLines({ runId }: { runId: string }) {
 function LineList({ lines }: { lines: ApiAnswer<'getConnectionsFullStockReconcileRunsByRunIdLines'> }) {
   const rest = lines.length - shownLines
   return <>
-    <ul>{lines.slice(0, shownLines).map(line => <li key={line.variantId}><b>{line.sku ?? '—'}</b><span>{line.outcomeLabel ?? ''}{line.note ? ` · ${line.note}` : ''}</span></li>)}</ul>
+    <ul>{lines.slice(0, shownLines).map(line => <li key={line.variantId}><b>{line.sku ?? '—'}</b><span>{line.outcomeLabel ?? ''}{line.note ? `, ${line.note}` : ''}</span></li>)}</ul>
     {rest > 0 && <p className="fsr-muted">{`ve ${rest.toLocaleString('tr-TR')} teklif daha.`}</p>}
   </>
 }

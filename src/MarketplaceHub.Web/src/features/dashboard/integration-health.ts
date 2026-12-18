@@ -19,7 +19,7 @@ string> = {
 
 /** The overview's webhook cell for a connection, from the integration page's status answer. */
 export function webhookCell(status: InstantNotificationStatus | undefined, failed: boolean, since: (timestamp: string | null) => string | null, platformCode?: string | null): WebhookCell {
-  if (!status) return failed ? { tone: 'off', text: 'Okunamadı', title: 'Webhook · Durum okunamadı' } : { tone: 'off', text: '…', title: 'Webhook · Kontrol ediliyor' }
+  if (!status) return failed ? { tone: 'off', text: 'Okunamadı', title: 'Webhook: Durum okunamadı' } : { tone: 'off', text: '…', title: 'Webhook: Kontrol ediliyor' }
   const tone = webhookTone(status)
   const rejected = Boolean(status.lastRejectedAt) && (status.state === 'ACTIVE' || status.state === 'WAITING')
   const text = status.state === 'ACTIVE' && !rejected ? since(status.lastReceivedAt) ?? SHORT.ACTIVE
@@ -27,5 +27,5 @@ export function webhookCell(status: InstantNotificationStatus | undefined, faile
     : SHORT[status.state]
   // A closed address still called: the message says it, the refusal record would say it again.
   const detail = [status.state === 'CALLED_WHILE_OFF' ? null : status.lastRejectedReason, status.message].filter(Boolean).join(' ')
-  return { tone, text, title: `Webhook · ${instantNotificationStateLabel(status.state, platformCode)}${detail ? ` · ${detail}` : ''}` }
+  return { tone, text, title: `Webhook: ${instantNotificationStateLabel(status.state, platformCode)}${detail ? `. ${detail}` : ''}` }
 }
