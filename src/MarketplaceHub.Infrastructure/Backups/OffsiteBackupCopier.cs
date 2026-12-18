@@ -10,7 +10,7 @@ using Npgsql;
 
 namespace MarketplaceHub.Infrastructure.Backups;
 
-public enum OffsiteBackupRunResult { NotConfigured, NotDue, Uploaded, AlreadyPresent, Failed, AuthorizationInvalid, Interrupted }
+public enum OffsiteBackupRunResult { NotConfigured, NotDue, Uploaded, AlreadyPresent, Failed, AuthorizationInvalid, Interrupted, WaitingForSet }
 
 // One off-site copy: the newest verified backup set, age-encrypted to the owner's public key while it streams, uploaded to
 // the owner's Drive folder, then Drive retention. Never uploads a set whose checksums do not match; deletes only the app's
@@ -29,6 +29,8 @@ public sealed class OffsiteBackupCopier(
     ILogger<OffsiteBackupCopier> logger)
 {
     public static readonly TimeSpan RunTimeout = TimeSpan.FromHours(2);
+    // The slot whose wait for tonight's set was logged (the copier is made anew every minute: one line per night, not sixty).
+    private static long waitLoggedSlot;
 
     public async Task<OffsiteBackupRunResult> RunIfDueAsync(CancellationToken cancellationToken)
     {
@@ -39,6 +41,17 @@ public sealed class OffsiteBackupCopier(
         var next = OffsiteBackupRules.NextRunAt(new OffsiteBackupScheduleState(settings?.Enabled == true, context is not null, state.AuthInvalidAt is not null, state.LastAttemptAt, state.ConsecutiveFailures, state.RequestedAt), now);
         if (context is null || next is null) return OffsiteBackupRunResult.NotConfigured;
         if (next > now) return OffsiteBackupRunResult.NotDue;
+        // The midnight copy carries that evening's set: while the 20:30 UTC backup is still being written (or late) the
+        // scheduled run waits for it, checked again every minute, for at most FreshSetWait. Şimdi Gönder never waits.
+        var requested = state.RequestedAt is { } at && (state.LastAttemptAt is null || at > state.LastAttemptAt);
+        if (!requested && OffsiteBackupRules.AwaitsTonightsSet(now, sets.NewestVerifiedSetTime()))
+        {
+            var slot = OffsiteBackupRules.LastSlotAtOrBefore(now);
+            if (Interlocked.Exchange(ref waitLoggedSlot, slot.UtcTicks) != slot.UtcTicks)
+                logger.LogInformation("Off-site backup waits for tonight's backup set (started at or after {Time} UTC), at most until {Until:HH:mm} UTC",
+                    OffsiteBackupRules.EveningBackupTime, slot + OffsiteBackupRules.FreshSetWait);
+            return OffsiteBackupRunResult.WaitingForSet;
+        }
         return await RunAsync(context, cancellationToken);
     }
 
@@ -427,7 +440,7 @@ public sealed class OffsiteBackupCopier(
     }
 }
 
-// The worker's loop: once a minute it asks whether a copy is due (the daily 21:30 UTC slot, a retry, or Şimdi Gönder)
+// The worker's loop: once a minute it asks whether a copy is due (the daily 21:00 UTC slot, a retry, or Şimdi Gönder)
 // and runs it under a PostgreSQL advisory lock, so two workers (an overlapping deploy) never copy at once.
 public sealed class OffsiteBackupWorkerService(IServiceScopeFactory scopeFactory, IConfiguration configuration, ILogger<OffsiteBackupWorkerService> logger) : BackgroundService
 {
@@ -466,7 +479,7 @@ public sealed class OffsiteBackupWorkerService(IServiceScopeFactory scopeFactory
         }
         // Closing the connection releases the lock.
         var result = await scope.ServiceProvider.GetRequiredService<OffsiteBackupCopier>().RunIfDueAsync(stoppingToken);
-        if (result is not (OffsiteBackupRunResult.NotDue or OffsiteBackupRunResult.NotConfigured))
+        if (result is not (OffsiteBackupRunResult.NotDue or OffsiteBackupRunResult.NotConfigured or OffsiteBackupRunResult.WaitingForSet))
             logger.LogInformation("Off-site backup run finished: {Result}", result);
     }
 }

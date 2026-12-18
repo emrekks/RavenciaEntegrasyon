@@ -407,8 +407,9 @@ wal_offsite_host_problem() {
 # What the worker's Google Drive copy last did (iam.tenant_settings "offsite-backup-state" of the host tenant), as ages in
 # seconds, -1 when never: the last full set copy (lastSuccessAt) and the WAL archive that copy carried (lastWalShippedAt).
 # Nothing to judge without a copy (Drive not set up). A stale copy is reported alone, else a copy without WAL or with an old
-# one (the failure of 10-11 Dec 2026 showed up on the Drive side as "no WAL"). The limit (26) fits one copy a night (21:30
-# UTC, 18 Dec 2026): 24 hours between copies, the WAL archive's 45 minutes before the copy (20:45 UTC) and an hour of retries.
+# one (the failure of 10-11 Dec 2026 showed up on the Drive side as "no WAL"). The limit (26) fits one copy a night (21:00
+# UTC = 00:00 Istanbul, 18 Dec 2026): 24 hours between copies, the WAL archive's 15 minutes before the copy (20:45 UTC) and
+# up to an hour of waiting for a late evening set (20:30 UTC) or of retries.
 # The host's own WAL publication above is still twice a day and keeps 13.
 # The WAL age is -1 when the field is there but empty (the copy carried no WAL: a real fault), and -2 when the field is not
 # in the record at all (the record was written by a worker version that did not know it: unknown, so not judged until the

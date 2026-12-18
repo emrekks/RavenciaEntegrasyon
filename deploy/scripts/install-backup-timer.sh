@@ -3,12 +3,12 @@ set -Eeuo pipefail
 
 # Installs/refreshes the host's operational systemd units. Every deploy runs it,
 # so unit changes in the repository reach the host with the next release:
-#   ravencia-backup.timer         verified backup twice a day (08:59 and 20:59 UTC)
+#   ravencia-backup.timer         verified backup twice a day (08:59 and 20:30 UTC)
 #   ravencia-restore-drill.timer  monthly isolated restore drill
 #   ravencia-healthwatch.timer    5-minute health watch + API self-heal
 #   ravencia-maintenance.timer    monthly OS/kernel updates, reboot only when required
 #   ravencia-alert@.service       alert sender used by OnFailure= and the watch
-#   ravencia-offsite-copy.timer   age-encrypted off-site copy after the evening backup (21:30 UTC), installed
+#   ravencia-offsite-copy.timer   age-encrypted off-site copy after the evening backup (21:00 UTC), installed
 #                                 only once deploy/secrets holds its recipient key and remote
 #   ravencia-secrets-escrow.timer age-encrypted secrets escrow for the off-site copy, installed only once
 #                                 deploy/secrets/secrets_escrow.enabled exists

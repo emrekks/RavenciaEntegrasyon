@@ -162,8 +162,9 @@ if [[ -n "$postgres_id" ]]; then
   fi
   # The worker's Google Drive copy (the host tenant's "offsite-backup-state", the one the Drive backup page shows): the last
   # full set copy and the WAL archive it carried, as ages in seconds ("-1" when never). No row, no Drive copy set up: nothing
-  # to judge. The limit (RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS, 26) fits one copy a night (21:30 UTC since 18 Dec 2026): 24 hours
-  # between two copies, the 45 minutes the WAL archive it carries (20:45 UTC) is older than the copy, and an hour of retries.
+  # to judge. The limit (RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS, 26) fits one copy a night (21:00 UTC = 00:00 Istanbul, 18 Dec
+  # 2026): 24 hours between copies, the 15 minutes the WAL archive it carries (20:45 UTC) predates the copy, and up to an hour
+  # of waiting for a late evening set (20:30 UTC) or of retries.
   drive_state="$("${sudo_cmd[@]}" docker exec "$postgres_id" psql -X -U marketplacehub -d marketplacehub -AtF ' ' -c \
     "select coalesce(extract(epoch from now() - (s.\"ValueJson\"::jsonb->>'lastSuccessAt')::timestamptz)::bigint, -1),
             case when s.\"ValueJson\"::jsonb ? 'lastWalShippedAt'
@@ -216,7 +217,7 @@ if "${sudo_cmd[@]}" test -e "$repository_root/deploy/secrets/secrets_escrow.enab
   if (( escrow_status != 0 )); then problems+=("${escrow_output##*$'\n'} (secrets-escrow.sh)"); fi
 fi
 
-# Newest backup set in the staging volume (11:59 and 23:59 Istanbul and before
+# Newest backup set in the staging volume (11:59 and 23:30 Istanbul and before
 # every deploy). 30 hours leaves room for one missed run; after a stop the backup
 # timer's Persistent=true catch-up runs within the first minutes after boot.
 backup_max_age_hours="${RAVENCIA_BACKUP_MAX_AGE_HOURS:-30}"

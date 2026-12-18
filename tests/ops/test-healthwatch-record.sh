@@ -123,9 +123,9 @@ fresh_wal
 status=0; output="$(RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS=0 watch)" || status=$?
 assert_eq "1" "$status" "the limit is a named variable"
 
-# 4. The Google Drive copy: stale, without WAL, with an old WAL, not set up. One copy a night (21:30 UTC, 18 Dec 2026): just
-# before the next one the copy is ~24 h old and the WAL it carried (20:45 UTC) ~24 h 45 min, plus a retry: still fine.
-status=0; output="$(DRIVE_STATE="$((24 * hours + 1800)) $((25 * hours + 900))" watch)" || status=$?
+# 4. The Google Drive copy: stale, without WAL, with an old WAL, not set up. One copy a night (21:00 UTC, 18 Dec 2026): just
+# before the next one the copy is ~24 h old, ~25 h when it waited an hour for a late set, and its WAL (20:45 UTC) 15 min more.
+status=0; output="$(DRIVE_STATE="$((25 * hours + 600)) $((25 * hours + 1500))" watch)" || status=$?
 assert_eq "0" "$status" "a copy from last night with its WAL is fine just before tonight's copy ($output)"
 status=0; output="$(DRIVE_STATE="$((27 * hours)) $((27 * hours))" watch)" || status=$?
 assert_eq "1" "$status" "a 27-hour-old Drive copy (a missed night) is a problem"

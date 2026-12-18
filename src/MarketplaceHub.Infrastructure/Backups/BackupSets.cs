@@ -55,6 +55,10 @@ public interface IBackupSetSource
 
     // The host-made parts (<backup root>/offsite-extra), or null.
     string? ExtraRoot => null;
+
+    // When the newest set marked verified started (its name), without reading its files; null when unknown. The nightly
+    // copy waits for tonight's set with it (OffsiteBackupRules.AwaitsTonightsSet).
+    DateTimeOffset? NewestVerifiedSetTime() => null;
 }
 
 // The worker mounts the backup volume read-only (deploy/compose/compose.yaml, OffsiteBackup:BackupRoot). backup.sh
@@ -72,6 +76,21 @@ public sealed class BackupSetDirectory(string root) : IBackupSetSource
     public string? MediaStoreRoot => Path.Combine(Root, "media-archive");
 
     public string? ExtraRoot => Path.Combine(Root, ExtraFolder);
+
+    public DateTimeOffset? NewestVerifiedSetTime()
+    {
+        try
+        {
+            if (!Directory.Exists(Root)) return null;
+            foreach (var name in Directory.EnumerateDirectories(Root).Select(Path.GetFileName).OfType<string>().OrderDescending(StringComparer.Ordinal))
+                if (OffsiteBackupRules.TryParseSetTime(name, out var time) && File.Exists(Path.Combine(Root, name, VerifiedMarker))) return time;
+            return DateTimeOffset.MinValue;
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
 
     public async Task<(VerifiedBackupSet? Set, IReadOnlyList<string> Notes)> OpenNewestVerifiedAsync(CancellationToken cancellationToken)
     {

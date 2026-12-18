@@ -73,10 +73,10 @@ public sealed class OffsiteBackupRulesTests
     [Fact]
     public void Schedule_RunsOnceANightAfterTheEveningBackup_RetriesWithGrowingWaits_AndStopsWhenGoogleRefuses()
     {
-        // One slot a day (owner, 18 Dec 2026): 21:30 UTC = 00:30 Istanbul, after the 20:59 UTC set. No morning copy.
-        Assert.Equal([new TimeSpan(21, 30, 0)], OffsiteBackupRules.DailySlots);
+        // One slot a day (owner, 18 Dec 2026): 21:00 UTC = exactly 00:00 Istanbul, after the 20:30 UTC set. No morning copy.
+        Assert.Equal([new TimeSpan(21, 0, 0)], OffsiteBackupRules.DailySlots);
         var now = new DateTimeOffset(2026, 11, 13, 10, 0, 0, TimeSpan.Zero);
-        var slot = new DateTimeOffset(2026, 11, 13, 21, 30, 0, TimeSpan.Zero);
+        var slot = new DateTimeOffset(2026, 11, 13, 21, 0, 0, TimeSpan.Zero);
         var done = new OffsiteBackupScheduleState(true, true, false, new DateTimeOffset(2026, 11, 12, 21, 31, 0, TimeSpan.Zero), 0, null);
         Assert.Equal(slot, OffsiteBackupRules.NextRunAt(done, now));
         // A copy made in the morning (Şimdi Gönder) waits for the same night's slot, not for 09:30.
@@ -99,6 +99,42 @@ public sealed class OffsiteBackupRulesTests
         Assert.Equal(slot.AddDays(-1), OffsiteBackupRules.LastSlotAtOrBefore(now));
         Assert.Equal(slot, OffsiteBackupRules.LastSlotAtOrBefore(slot));
         Assert.Equal(slot.AddDays(-1), OffsiteBackupRules.LastSlotAtOrBefore(slot.AddSeconds(-1)));
+    }
+
+    [Fact]
+    public void Schedule_TheMidnightCopyWaitsAtMostAnHourForTonightsEveningSet()
+    {
+        var slot = new DateTimeOffset(2026, 11, 13, 21, 0, 0, TimeSpan.Zero);
+        var morning = new DateTimeOffset(2026, 11, 13, 8, 59, 0, TimeSpan.Zero);
+        var evening = new DateTimeOffset(2026, 11, 13, 20, 30, 2, TimeSpan.Zero);
+        Assert.Equal(new TimeSpan(20, 30, 0), OffsiteBackupRules.EveningBackupTime);
+        // At the slot only the morning set is there (the evening backup still runs): the copy waits.
+        Assert.True(OffsiteBackupRules.AwaitsTonightsSet(slot, morning));
+        Assert.True(OffsiteBackupRules.AwaitsTonightsSet(slot.AddMinutes(59), morning));
+        Assert.True(OffsiteBackupRules.AwaitsTonightsSet(slot, DateTimeOffset.MinValue));
+        // A deploy set made just before 20:30 is not tonight's evening set.
+        Assert.True(OffsiteBackupRules.AwaitsTonightsSet(slot, new DateTimeOffset(2026, 11, 13, 20, 29, 59, TimeSpan.Zero)));
+        // Tonight's set (or any later one) is there: it goes at once.
+        Assert.False(OffsiteBackupRules.AwaitsTonightsSet(slot, evening));
+        Assert.False(OffsiteBackupRules.AwaitsTonightsSet(slot.AddMinutes(5), new DateTimeOffset(2026, 11, 13, 21, 2, 0, TimeSpan.Zero)));
+        // After an hour the copy takes the newest set there is; unknown never holds it; outside the slot's hour nothing waits.
+        Assert.False(OffsiteBackupRules.AwaitsTonightsSet(slot.AddHours(1), morning));
+        Assert.False(OffsiteBackupRules.AwaitsTonightsSet(slot, null));
+        Assert.False(OffsiteBackupRules.AwaitsTonightsSet(new DateTimeOffset(2026, 11, 14, 10, 0, 0, TimeSpan.Zero), morning));
+        // Past midnight UTC the slot is still the previous evening's.
+        Assert.False(OffsiteBackupRules.AwaitsTonightsSet(new DateTimeOffset(2026, 11, 14, 0, 30, 0, TimeSpan.Zero), morning));
+    }
+
+    [Fact]
+    public void BackupSets_NewestVerifiedSetTime_IsTheNewestMarkedSet_WithoutReadingIt()
+    {
+        using var root = new TempBackupRoot();
+        Assert.Equal(DateTimeOffset.MinValue, new BackupSetDirectory(root.Path).NewestVerifiedSetTime());
+        root.WriteSet("20261113T085900Z");
+        root.WriteSet("20261113T203000Z", verified: false);
+        Directory.CreateDirectory(Path.Combine(root.Path, ".incomplete-20261113T210000Z"));
+        Assert.Equal(new DateTimeOffset(2026, 11, 13, 8, 59, 0, TimeSpan.Zero), new BackupSetDirectory(root.Path).NewestVerifiedSetTime());
+        Assert.Null(new BackupSetDirectory(Path.Combine(root.Path, "missing")).NewestVerifiedSetTime());
     }
 
     [Fact]
@@ -560,7 +596,7 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         var view = await service.GetAsync(tenantId, CancellationToken.None);
         Assert.Equal(("20261113T085900Z", 2, 0), (view.LastSet, view.RemoteCopies, view.ConsecutiveFailures));
         Assert.Equal("folder-Ravencia-Yedek", view.FolderId);
-        Assert.Equal(new DateTimeOffset(2026, 11, 13, 21, 30, 0, TimeSpan.Zero), view.NextRunAt);
+        Assert.Equal(new DateTimeOffset(2026, 11, 13, 21, 0, 0, TimeSpan.Zero), view.NextRunAt);
 
         clock.Now = clock.Now.AddHours(12);
         Assert.Equal(OffsiteBackupRunResult.AlreadyPresent, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
@@ -639,6 +675,23 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         Assert.Single(google.Uploaded);
         Assert.Null((await service.GetAsync(other, CancellationToken.None)).LastSet);
         Assert.Equal("20261113T085900Z", (await service.GetAsync(host, CancellationToken.None)).LastSet);
+
+        // Midnight Istanbul (21:00 UTC): the evening backup (20:30 UTC) is still being written, so the copy waits for it
+        // instead of sending the morning set again; once it is verified it goes, the same minute.
+        clock.Now = new DateTimeOffset(2026, 11, 13, 21, 0, 0, TimeSpan.Zero);
+        Directory.CreateDirectory(Path.Combine(root.Path, ".incomplete-20261113T203000Z"));
+        Assert.Equal(OffsiteBackupRunResult.WaitingForSet, await copier.RunIfDueAsync(CancellationToken.None));
+        clock.Now = clock.Now.AddMinutes(4);
+        Assert.Equal(OffsiteBackupRunResult.WaitingForSet, await copier.RunIfDueAsync(CancellationToken.None));
+        Assert.Single(google.Uploaded);
+        root.WriteSet("20261113T203000Z");
+        Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunIfDueAsync(CancellationToken.None));
+        Assert.Equal("20261113T203000Z", (await service.GetAsync(host, CancellationToken.None)).LastSet);
+        // A night whose backup never comes: after an hour the newest set there is goes (the failed backup alerts itself).
+        clock.Now = new DateTimeOffset(2026, 11, 14, 21, 0, 0, TimeSpan.Zero);
+        Assert.Equal(OffsiteBackupRunResult.WaitingForSet, await copier.RunIfDueAsync(CancellationToken.None));
+        clock.Now = clock.Now.AddHours(1);
+        Assert.Equal(OffsiteBackupRunResult.AlreadyPresent, await copier.RunIfDueAsync(CancellationToken.None));
 
         await transaction.RollbackAsync();
     }

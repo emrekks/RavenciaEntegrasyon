@@ -27,9 +27,29 @@ public static partial class OffsiteBackupRules
     // A started "Google ile Bağlan" must come back within this time, once.
     public static readonly TimeSpan AuthorizationLifetime = TimeSpan.FromMinutes(10);
 
-    // One copy a day (owner, 18 Dec 2026): 21:30 UTC (00:30 Istanbul), half an hour after the evening backup set (20:59 UTC,
-    // ravencia-backup.timer). The host still makes its local sets twice a day; the 08:59 set stays on the host only.
-    public static readonly TimeSpan[] DailySlots = [new(21, 30, 0)];
+    // One copy a day at exactly midnight Istanbul (owner, 18 Dec 2026): 21:00 UTC, half an hour after the evening backup set
+    // (20:30 UTC, ravencia-backup.timer). The host still makes its local sets twice a day; the 08:59 set stays on the host.
+    public static readonly TimeSpan[] DailySlots = [new(21, 0, 0)];
+
+    // The evening backup the nightly copy carries (ravencia-backup.timer, 20:30 UTC = 23:30 Istanbul). A set is named by the
+    // UTC time it started and appears under that name only once backup.sh verified it (it is written as ".incomplete-...").
+    public static readonly TimeSpan EveningBackupTime = new(20, 30, 0);
+
+    // How long the scheduled copy waits for that evening's set when it is not there yet at the slot (a slow or late backup):
+    // the backup unit's own limit (TimeoutStartSec=90min from 20:30) ends at 22:00 UTC, one hour after the slot.
+    public static readonly TimeSpan FreshSetWait = TimeSpan.FromHours(1);
+
+    // True while the scheduled copy holds back for tonight's set: within FreshSetWait after the slot, and the newest verified
+    // set on the host started before tonight's evening backup. Unknown (null) never holds the copy. A manual Şimdi Gönder
+    // does not ask. After the wait the copy takes the newest set there is (a failed backup alerts on its own).
+    public static bool AwaitsTonightsSet(DateTimeOffset now, DateTimeOffset? newestVerifiedSet)
+    {
+        if (newestVerifiedSet is not { } newest) return false;
+        var slot = LastSlotAtOrBefore(now);
+        if (now.ToUniversalTime() >= slot + FreshSetWait) return false;
+        var tonight = new DateTimeOffset(slot.Year, slot.Month, slot.Day, 0, 0, 0, TimeSpan.Zero) + EveningBackupTime;
+        return newest.ToUniversalTime() < tonight;
+    }
 
     // A run that failed for a passing reason is retried after a growing wait: 15 min, 30 min, 1 h, 2 h, then every 4 h.
     public static TimeSpan RetryDelay(int consecutiveFailures) => consecutiveFailures switch

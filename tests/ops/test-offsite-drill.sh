@@ -90,7 +90,7 @@ run_record "true|$((now - 40 * 3600))|$set_name|1|0123456789abcdef0123456789abcd
 assert_eq 1 "$record_status" "record: a copy older than 36 hours fails"
 assert_contains "$output" "40 hours old" "record: says how old"
 run_record "true|$((now - 25 * 3600))|$set_name|1|0123456789abcdef0123456789abcdef|0||1|$now"
-assert_eq 0 "$record_status" "record: last night's copy (one a day, 21:30 UTC) passes the next evening"
+assert_eq 0 "$record_status" "record: last night's copy (one a day, 21:00 UTC) passes the next evening"
 run_record "true|$((now - 3600))|$set_name|1|0123456789abcdef0123456789abcdef|3||1|$now"
 assert_eq 1 "$record_status" "record: three failing runs (the app's alert threshold) fail"
 run_record "true|$((now - 3600))|$set_name|1|0123456789abcdef0123456789abcdef|2||1|$now"

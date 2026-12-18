@@ -15,7 +15,7 @@
 #   sudo bash deploy/backup/wal-archive.sh status       archiver counters, base backups and sizes
 #
 # On the host the recovery point is the last archived segment (at most 5 minutes old): restore-drill.sh --pitr <time>
-# recovers into an isolated container. Off the host it is the last Drive copy (once a night, 21:30 UTC), and with the delta timer the
+# recovers into an isolated container. Off the host it is the last Drive copy (once a night, 21:00 UTC), and with the delta timer the
 # last 15-minute delta the worker copied to Drive. Timers (install-backup-timer.sh): ravencia-wal-basebackup.timer daily,
 # ravencia-wal-ship.timer twice a day (the 20:45 one rides the Drive copy), ravencia-wal-delta.timer every 15 minutes (only once the owner switched
 # it on with deploy/secrets/wal_delta.enabled).

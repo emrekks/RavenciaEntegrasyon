@@ -528,7 +528,7 @@ $PSQL "select pg_size_pretty(sum(size)) from pg_ls_waldir()"   # pg_wal boyutu: 
 sudo test -s deploy/secrets/alert_webhook_url.txt && echo alarm-kanali-var   # yoksa healthwatch/arşiv alarmı DIŞARI gitmez (panel e-postası ayrıca)
 sudo docker inspect -f '{{.Config.Image}}' marketplacehub-postgres-1          # compose.yaml'daki postgres:18.6@sha256:7493... ile AYNI
 $PSQL "select count(*) from pg_stat_activity where state like 'idle in transaction%' and now() - state_change > interval '5 min'"   # 0
-sudo systemctl list-timers 'ravencia-*' --no-pager        # yedek (08:59/20:59) ve Drive kopyası (21:30) pencerelerinin dışındasınız
+sudo systemctl list-timers 'ravencia-*' --no-pager        # yedek (08:59/20:30) ve Drive kopyası (21:00-22:00) pencerelerinin dışındasınız
 ```
 Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa gönderme).
 
@@ -572,9 +572,9 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   Kayıt yerleri: `systemctl --failed`, `journalctl -u ravencia-wal-ship`. Doğrulama: düzeltme deploy'dan sonra
   `sudo systemctl start ravencia-wal-ship.service && journalctl -u ravencia-wal-ship -n 20 --no-pager` ve `offsite-extra/wal/wal-archive.tar.age` oluşmalı.
   **Zamanlama:** `ravencia-wal-ship.timer` (08:45 ve 20:45 UTC): en yeni taban + sonrası WAL, panelin age açık anahtarına
-  şifrelenip `offsite-extra/wal/wal-archive.tar.age` olur; gecelik Drive kopyası (21:30 UTC) 20:45 paketini sete `<set>/extra/wal/` olarak
-  ekler. **Sınır:** sunucu tümüyle kaybolursa kurtarma noktası yine son Drive kopyasıdır (~24-25 saat, kopya 18 Aralık 2026'dan beri gecede bir; WAL yayını setten yalnız
-  ~15 dk öncedir); dakikalar yalnız sunucunun diski sağken (kötü deploy, bozulan veri, operatör hatası) geçerlidir. Sunucu
+  şifrelenip `offsite-extra/wal/wal-archive.tar.age` olur; gecelik Drive kopyası (21:00 UTC = 00:00 TR) 20:45 paketini sete `<set>/extra/wal/` olarak
+  ekler. **Sınır:** sunucu tümüyle kaybolursa kurtarma noktası yine son Drive kopyasıdır (~24-25 saat, kopya 18 Aralık 2026'dan beri gecede bir; akşam WAL yayını setten yalnız
+  ~15 dk sonradır ve o WAL'la geri dönüş sunucu kaybı için tatbik edilmedi); dakikalar yalnız sunucunun diski sağken (kötü deploy, bozulan veri, operatör hatası) geçerlidir. Sunucu
   dışına sürekli akış için bölüm 9'daki WAL-G adımı gerekir (ya da aşağıdaki 15 dakikalık artık akışı).
 - **15 dakikalık artık akışı (`wal-archive.sh delta`, sunucu tarafı hazır; zamanlayıcı kurulana kadar HİÇBİR etkisi yok):**
   `ravencia-wal-delta.timer` (`OnCalendar=*:07/15`: :07, :22, :37 ve :52; `Persistent=true`) her çalışmada en yeni taban yedekten sonra arşive düşen ve
@@ -585,9 +585,9 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   önce biten artıklar yerelde silinir (geri yükleme en yeni tabanı ve sonrasındaki artıkları kullanır). Özel anahtar sunucuda
   yoktur, düz WAL hiçbir zaman `offsite-extra`'ya yazılmaz. `basebackup`, `ship` ve `delta` tek kilidi paylaşır
   (`/run/lock/ravencia-wal-archive.lock`): `delta` kilit doluysa sırasını atlar ve journal'a yazar, `basebackup`/`ship` bekler.
-  **Dakikalar bilerek :07/:22/:37/:52:** :00/:15/:30/:45 olsaydı, worker'ın Drive kopyası (21:30 UTC) bir artığın yayımlandığı
+  **Dakikalar bilerek :07/:22/:37/:52:** :00/:15/:30/:45 olsaydı, worker'ın Drive kopyası (21:00 UTC) bir artığın yayımlandığı
   birkaç saniyeye (`.verified` o sırada yoktur) denk gelip o artığı atlayabilirdi; bu dakikalar taban yedek (02:30), WAL yayını
-  (08:45, 20:45) ve yedek (08:59, 20:59) ile de çakışmaz. Yine de kilit doluysa tur atlanır, sonraki tur telafi eder.
+  (08:45, 20:45) ve yedek (08:59, 20:30) ile de çakışmaz. Yine de kilit doluysa tur atlanır, sonraki tur telafi eder.
   Şifrelemeyi çalışan worker konteyneri yapar; konteyner adla değil compose etiketiyle bulunur (ikinci worker kopyası için hazır).
   Worker konteyneri çalışmıyorsa (deploy anı) tur "WAL delta skipped: worker not running" yazıp alarm vermeden atlanır, sonraki tur
   bekleyen parçaları gönderir; şifreleme ya da disk hatası ise çalışmayı düşürür ve alarm verir.
@@ -630,8 +630,8 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   ("WAL delta turn: … on Drive …") ve `/prod-sql "select \"ValueJson\"::jsonb->>'walDeltaLastSuccessAt', \"ValueJson\"::jsonb->>'walDeltaLastError', \"ValueJson\"::jsonb->>'walDeltaOnDrive' from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`.
   **Açtıktan sonra gözlenecekler:** (a) ilk turda yüklenen artık (log satırında "sent now" ve bayt; ilk dosya en büyüğüdür);
   (b) `walDeltaLastSuccessAt` her 15 dakikada ilerliyor, `walDeltaLastError` boş; (c) ilk silme: ertesi taban yedek (02:30) ve
-  sonraki Drive kopyasından (21:30) sonraki turda "removed by retention" > 0 ve `walDeltaOnDrive` düşer; (d) tam set kopyasının
-  gecikmesi: `/prod-logs logs worker --grep "Off-site backup"` ile kopyanın 21:30'dan ne kadar sonra bittiği (kilit artık
+  sonraki Drive kopyasından (21:00) sonraki turda "removed by retention" > 0 ve `walDeltaOnDrive` düşer; (d) tam set kopyasının
+  gecikmesi: `/prod-logs logs worker --grep "Off-site backup"` ile kopyanın 21:00'den ne kadar sonra bittiği (kilit artık
   turundaysa en çok 70 dk); (e) worker logunda "stale" Error satırı yok.
   **Geri alma (sırayla):** bayrak dosyasını silmek zamanlayıcıyı KAPATMAZ (`install-backup-timer.sh` hiçbir zaman devre dışı
   bırakmaz), `systemctl disable --now` şarttır:

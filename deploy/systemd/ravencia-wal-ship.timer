@@ -2,9 +2,10 @@
 Description=Publish the Ravencia WAL archive for the off-site copy
 
 [Timer]
-# Shortly before each backup set (08:59 and 20:59 UTC). The Google Drive copy runs once a night (21:30 UTC since 18 Dec
-# 2026) and takes the 20:45 package; the 08:45 one stays on the host and is replaced by it (each package holds the newest
-# base backup and all WAL since, so nothing of the morning is lost).
+# 08:45 shortly before the morning set (08:59 UTC) and 20:45 UTC, after the evening set (20:30 UTC) and before the Google
+# Drive copy at midnight Istanbul (21:00 UTC, once a night since 18 Dec 2026), which takes the 20:45 package along; the
+# 08:45 one stays on the host and is replaced by it (each package holds the newest base backup and all WAL since, so nothing
+# of the morning is lost). The copy attaches the package when it runs, so its order to the set does not matter.
 # Installed by install-backup-timer.sh with every deploy; the WAL archive itself is archive_mode=on in compose.yaml.
 OnCalendar=*-*-* 08:45:00 UTC
 OnCalendar=*-*-* 20:45:00 UTC
