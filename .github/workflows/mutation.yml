@@ -1,6 +1,7 @@
 name: Mutation
 
-# Mutation testing (Stryker.NET, tests/mutation) of the five small classes that decide money and write permission.
+# Mutation testing (Stryker.NET, tests/mutation) of the small classes that decide money, write permission, job order and
+# sale status.
 # Its own workflow, not a job of Validate: Deploy follows Validate only and ship.sh watches Validate only, so a slow or
 # red run here can never hold back a release.
 #   - A push that changes a class of the application or domain config, a test class of theirs or the mutation setup
@@ -14,15 +15,19 @@ on:
   push:
     branches: [main, "codex/**"]
     paths:
+      - src/MarketplaceHub.Application/JobPriorityPolicy.cs
       - src/MarketplaceHub.Application/MarketplaceInvoiceLinkPolicy.cs
+      - src/MarketplaceHub.Application/SaleStatusContracts.cs
       - src/MarketplaceHub.Domain/InvoiceAmounts.cs
       - src/MarketplaceHub.Domain/OrderLineOrdering.cs
       - tests/MarketplaceHub.Application.Tests/InvoiceAmountsTests.cs
       - tests/MarketplaceHub.Application.Tests/InvoiceLifecycleAuditTests.cs
       - tests/MarketplaceHub.Application.Tests/InvoicePreIssueLineMatchTests.cs
       - tests/MarketplaceHub.Application.Tests/InvoiceRecipientReviewTests.cs
+      - tests/MarketplaceHub.Application.Tests/JobPriorityPolicyTests.cs
       - tests/MarketplaceHub.Application.Tests/MarketplaceInvoiceLinkPolicyTests.cs
       - tests/MarketplaceHub.Application.Tests/OrderLineOrderingTests.cs
+      - tests/MarketplaceHub.Application.Tests/SaleStatusContractsTests.cs
       - tests/MarketplaceHub.Application.Tests/ShopifyLineVatRateTests.cs
       - tests/MarketplaceHub.Application.Tests/ShopifyOrderAmountsTests.cs
       - tests/mutation/**
