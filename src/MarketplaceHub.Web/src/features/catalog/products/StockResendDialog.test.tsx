@@ -239,7 +239,7 @@ describe('StockResendDialog', () => {
   const button = (start: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent?.startsWith(start))!
   const radio = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role=radio]')].find(item => item.textContent === name)!
   const tabOf = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role=tab]')].find(item => item.textContent?.includes(name))!
-  const market = (name: string) => [...document.querySelectorAll<HTMLLabelElement>('.srs-markets label')].find(label => label.textContent?.includes(name))!.querySelector('input')!
+  const market = (name: string) => [...document.querySelectorAll<HTMLElement>('.srs-markets .srs-tab')].find(item => item.textContent?.includes(name))!.querySelector('input')!
   const filter = (name: string) => [...document.querySelectorAll<HTMLLabelElement>('.srs-zero')].find(label => label.textContent === name)!.querySelector('input')!
   const note = () => document.querySelector('.rr-m-foot .rr-note')!.textContent
   const heads = () => [...document.querySelectorAll('.srs-tbl thead th')].map(cell => cell.textContent)
@@ -256,7 +256,7 @@ describe('StockResendDialog', () => {
     expect(document.querySelector('.rr-m-head, .rr-modal')?.textContent).toContain('Stok ve Fiyatı Yeniden Gönder')
     expect(text).toContain('1 model, 2 renk kartı, 4 varyant')
     expect(text).toContain('Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.')
-    expect(market('Hepsiburada').closest('label')!.getAttribute('title')).toBe('Otomatik fiyat-stok yazması kapalı; atlandı.')
+    expect(market('Hepsiburada').closest('.srs-tab')!.getAttribute('title')).toBe('Otomatik fiyat-stok yazması kapalı; atlandı.')
     // The warning is one bold sentence; the rest sits in Ayrıntılar, and the PttAVM sentence only while PttAVM is ticked.
     expect(document.querySelector('.srs-warn-body > b')!.textContent).toBe('Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.')
     expect(document.querySelector('.srs-warn-body summary')!.textContent).toBe('Ayrıntılar')
@@ -337,8 +337,8 @@ describe('StockResendDialog', () => {
     await act(async () => { radio('Fiyat').click() })
     await settle()
     expect(document.querySelector('.srs-with-stock')!.textContent).toBe('PttAVM fiyatı stokla birlikte alır; bu mağazaya paneldeki güncel stok da gider.')
-    expect(market('PttAVM').closest('label')!.textContent).toContain('stokla birlikte')
-    expect(market('Trendyol').closest('label')!.textContent).not.toContain('stokla birlikte')
+    expect(market('PttAVM').closest('.srs-tab')!.getAttribute('title')).toContain('stokla birlikte')
+    expect(market('Trendyol').closest('.srs-tab')!.getAttribute('title')).not.toContain('stokla birlikte')
     expect(heads()).toEqual(['Varyant', 'Pazaryerinde', 'Gönderilecek', 'Durum'])
     expect(bodyRows()[0]).toEqual(['MZ040RCY-AS', lira(480), `${lira(500)}Liste ${lira(600)}`, 'Fiyat Değişecek'])
     expect(document.querySelector('.srs-tbl tbody tr td:nth-child(3)')!.getAttribute('title')).toBe(`Liste fiyatı ${lira(600)}`)
@@ -394,12 +394,20 @@ describe('StockResendDialog', () => {
     await open()
     const off = market('Hepsiburada')
     expect(off.disabled).toBe(true)
-    expect(off.closest('label')!.getAttribute('title')).toBe('Otomatik fiyat-stok yazması kapalı; atlandı.')
+    expect(off.closest('.srs-tab')!.getAttribute('title')).toBe('Otomatik fiyat-stok yazması kapalı; atlandı.')
     expect(market('Trendyol').checked && market('PttAVM').checked).toBe(true)
+    // The tab turns the table, the tick only includes or leaves out: tabbing to a store never changes what goes.
+    expect(tabOf('Trendyol').getAttribute('aria-selected')).toBe('true')
+    await act(async () => { tabOf('PttAVM').click() })
+    expect(tabOf('PttAVM').getAttribute('aria-selected')).toBe('true')
+    expect(market('PttAVM').checked).toBe(true)
+    expect(market('Trendyol').getAttribute('aria-label')).toBe('Trendyol gönderime dahil')
     await act(async () => { market('Trendyol').click() })
     await act(async () => { market('PttAVM').click() })
     expect(button('Pazaryeri Seçin').disabled).toBe(true)
     expect(note()).toBe('En az bir pazaryeri seçin.')
-    expect(document.querySelectorAll('[role=tab]')).toHaveLength(0)
+    // One bar: every eligible marketplace stays a tab (the tick and the tab are separate controls), the closed one is a disabled tab.
+    expect([...document.querySelectorAll<HTMLButtonElement>('[role=tab]')].map(item => [item.textContent, item.disabled])).toEqual([['Trendyol3', false], ['PttAVM1', false], ['HepsiburadaKapalı', true]])
+    expect(document.querySelectorAll('.srs-markets input[type=checkbox]')).toHaveLength(3)
   })
 })

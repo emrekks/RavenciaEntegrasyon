@@ -34,7 +34,7 @@ const pollMs = 5_000
 function KnownCell({ value, at, source, format, basis }: { value: number | null | undefined; at: string | null | undefined; source: string | null | undefined; format: (value: number) => string; basis: string | null }) {
   if (value == null) return <td className="srs-num srs-unknown" title={knownSourceText(null, null)}>Bilinmiyor</td>
   const other = !!at && knownAtText(at) !== basis
-  return <td className="srs-num" title={knownSourceText(source, at)}>{other && <RrIcon name="clock" />}{format(value)}</td>
+  return <td className="srs-num" title={knownSourceText(source, at)}><span className="srs-val">{other && <RrIcon name="clock" />}{format(value)}</span></td>
 }
 
 // "Gönderilecek": bold in the theme colour when it differs from the marketplace, muted when it is the same.
@@ -81,8 +81,7 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
   const data = preview.data
   const eligible = data?.connections.filter(connection => connection.eligible) ?? []
   const chosen = data ? chosenConnections(data, excluded) : []
-  const tabs = eligible.filter(connection => !excluded.has(connection.connectionId))
-  const current = tabs.find(connection => connection.connectionId === tab) ?? tabs[0]
+  const current = eligible.find(connection => connection.connectionId === tab) ?? eligible.find(connection => !excluded.has(connection.connectionId)) ?? eligible[0]
   const pairs = current ? connectionPairs(current) : { stock: true, price: false }
   const both = pairs.stock && pairs.price
   const rows = current ? stockResendRows(current, { changesOnly, zeroOnly: zeroOnly && pairs.stock }) : []
@@ -227,25 +226,27 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
       </section>
       <fieldset className="srs-choice srs-markets">
         <legend>Hangi Pazaryerleri?</legend>
-        {data.connections.map(connection => {
-          const open = connection.eligible && connection.sendCount > 0
-          return <label key={connection.connectionId} className={open ? 'srs-market' : 'srs-market srs-market-off'} title={open ? undefined : connection.skipReason ?? 'Gönderilecek bağlı varyant yok.'}>
-            <input type="checkbox" className="rr-cb" disabled={!open} checked={open && !excluded.has(connection.connectionId)} onChange={() => toggle(connection.connectionId)} />
-            {connection.platformCode && <RrLogo code={connection.platformCode} />}
-            <b>{connection.displayName || 'Bağlantı'}</b><small>{open ? marketText(connection) : 'Kapalı'}</small>
-          </label>
-        })}
+        <div className="srs-tablist" role="tablist" aria-label="Pazaryerleri">
+          {data.connections.map(connection => {
+            const open = connection.eligible && connection.sendCount > 0
+            const name = connection.displayName || 'Bağlantı'
+            const off = !connection.eligible
+            const selected = connection === current
+            return <div key={connection.connectionId} role="presentation"
+              className={`srs-tab${selected ? ' rr-on' : ''}${off || excluded.has(connection.connectionId) ? ' srs-tab-off' : ''}`}
+              title={off ? connection.skipReason ?? 'Gönderilecek bağlı varyant yok.' : marketText(connection)}
+            >
+              <input type="checkbox" className="rr-cb" aria-label={`${name} gönderime dahil`} disabled={!open} checked={open && !excluded.has(connection.connectionId)} onChange={() => toggle(connection.connectionId)} />
+              <button type="button" role="tab" aria-selected={selected} disabled={off} onClick={() => setTab(connection.connectionId)}>
+                {connection.platformCode && <RrLogo code={connection.platformCode} />}
+                <b>{name}</b>
+                {off ? <small>Kapalı</small> : <span className="srs-count">{connection.sendCount}</span>}
+              </button>
+            </div>
+          })}
+        </div>
       </fieldset>
       {eligible.length === 0 ? <p className="srs-empty">Otomatik fiyat-stok yazması açık bir pazaryeri yok; gönderilecek bir şey bulunmadı.</p> : <>
-        <div className="srs-bar">
-          <div className="rr-seg" role="tablist" aria-label="Pazaryerleri">
-            {tabs.map(connection => <button key={connection.connectionId} type="button" role="tab" aria-selected={connection === current} className={connection === current ? 'rr-on' : undefined} onClick={() => setTab(connection.connectionId)}>
-              <RrLogo code={connection.platformCode} />
-              {connection.displayName}
-              <span className="srs-count">{connection.sendCount}</span>
-            </button>)}
-          </div>
-        </div>
         {current?.priceNote && current.priceNote !== data.priceNote && <p className="srs-price" role="note"><RrIcon name="info" />{current.priceNote}</p>}
         {current && (current.rideAlong?.length ?? 0) > 0 && <section className="rr-callout rr-warn srs-ride" aria-labelledby="srs-ride-title"><RrIcon name="alert" /><div>
           <b id="srs-ride-title">{rideAlongTitle(current.displayName)}</b>
