@@ -133,7 +133,7 @@ export function BrandReferencePicker({ connectionId, snapshot, value, selectedNa
     <button type="button" className="panel-category-picker-trigger" aria-expanded={open} onClick={() => setOpen(current => !current)} disabled={disabled}><span>{value ? selectedName ?? value : placeholder}</span><UiIcon name="chevronDown" /></button>
     {open && <div className="panel-category-picker platform-category-picker brand-reference-picker" role="dialog" aria-label="Platform markası seçimi">
       <div>
-        <SearchInput ref={focusOnMount} aria-label="Platform markalarında ara" value={text} onChange={event => setText(event.target.value)} onKeyDown={keyDown} onSearch={search.searchNow} placeholder="Marka adı veya marka no ara..." />
+        <SearchInput ref={focusOnMount} aria-label="Platform markalarında ara" value={text} onChange={event => setText(event.target.value)} onKeyDown={keyDown} onSearch={search.searchNow} placeholder="Marka adı veya marka no ara" />
         <button type="button" aria-label="Platform marka menüsünü kapat" onClick={() => setOpen(false)}><UiIcon name="close" /></button>
       </div>
       <div role="listbox"

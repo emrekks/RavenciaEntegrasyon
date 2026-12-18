@@ -190,7 +190,7 @@ export function RichTextEditor({ value, onChange }: { value: string; onChange: (
         event => { lastValue.current = event.target.value; onChange(event.target.value) }
       }
         aria-label="Açıklama HTML kodu"
-        placeholder="<p>Ürünün öne çıkan özelliklerini anlatın…</p>"
+        placeholder="<p>Ürünün öne çıkan özelliklerini anlatın</p>"
         spellCheck={
         false
       } /> : <div ref={
@@ -201,7 +201,7 @@ export function RichTextEditor({ value, onChange }: { value: string; onChange: (
         role="textbox"
         aria-multiline="true"
         aria-label="Açıklama"
-        data-placeholder="Ürünün öne çıkan özelliklerini anlatın…"
+        data-placeholder="Ürünün öne çıkan özelliklerini anlatın"
         suppressContentEditableWarning
         dangerouslySetInnerHTML={
         { __html: initialVisualHtml }
