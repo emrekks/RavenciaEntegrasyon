@@ -1,0 +1,299 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: panel-link-setting.golden.json
+=3  Runs[1. verified-by-the-send].Step
+~      "Step": "1. verified-by-the-send",
+=13  Runs[1. verified-by-the-send].Calls[0]
+~        "invoices.QueryDelivery key=delivery-precheck:invoice-v1:package-v1 op=Automatic {\"ExternalReference\":\"PKG-v1\",\"OrderNumber\":\"v1\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+~        "invoices.Deliver key=delivery:invoice-v1:package-v1 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-v1\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-v1\\\",\\\"invoiceLink\\\":\\\"https://efaturam.example.test/documents/v1/invoice\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000001\\\",\\\"micro\\\":true}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}"
+-        "invoices.QueryDelivery key=delivery-confirm:id1 op=Manual {\"ExternalReference\":\"PKG-l1\",\"OrderNumber\":\"l1\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"DAP2030000000001\",\"InvoiceLink\":\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
+=2  Runs[1. verified-by-the-send].Saves[0]
+-        "no-transaction: Added IntegrationOutboxEvent x1, Added InvoiceDocument x1",
+=5  Runs[1. verified-by-the-send].ClockReads
+~      "ClockReads": 10
++    },
++    {
++      "Step": "2. verified-for-another-number",
+@ 5-15  Runs[2. verified-for-another-number].Result
+=11
++      "Thrown": null,
++      "Calls": [
++        "invoices.QueryDelivery key=delivery-precheck:invoice-v2:package-v2 op=Automatic {\"ExternalReference\":\"PKG-v2\",\"OrderNumber\":\"v2\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
++        "invoices.Deliver key=delivery:invoice-v2:package-v2 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-v2\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-v2\\\",\\\"invoiceLink\\\":\\\"https://efaturam.example.test/documents/v2/invoice\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000002\\\",\\\"micro\\\":true}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}",
++        "invoices.QueryDelivery key=delivery-confirm:id1 op=Manual {\"ExternalReference\":\"PKG-v2\",\"OrderNumber\":\"v2\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"DAP2030000000002\",\"InvoiceLink\":\"https://efaturam.example.test/documents/v2/invoice\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
++      ],
+@ 21-26  Runs[2. verified-for-another-number].Saves
+=6
++      "ClockReads": 11
+=10  Tables[FileAsset].Rows[0].Id
+~          "Id": "asset-v1",
+=2  Tables[FileAsset].Rows[0].RelativePath
+~          "RelativePath": "golden/v1.pdf",
+=4  Tables[FileAsset].Rows[0]
++        },
++        {
++          "ArchivedAt": null,
++          "Classification": "INVOICE_DOCUMENT",
++          "CreatedAt": "T+00:00:00",
++          "Id": "asset-v2",
++          "MimeType": "application/pdf",
++          "OriginalNameSafe": null,
++          "RelativePath": "golden/v2.pdf",
++          "Sha256": "<sha256>",
++          "SizeBytes": 10,
++          "Status": "ACTIVE",
++          "TenantId": "tenant"
+=14  Tables[Invoice].Rows[0].ExternalReference
+~          "ExternalReference": "remote-v1",
+~          "Id": "invoice-v1",
+~          "IdempotencyKey": "golden:v1",
+=10  Tables[Invoice].Rows[0].OrderId
+~          "OrderId": "order-v1",
+=9  Tables[Invoice].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:09",
+=1  Tables[Invoice].Rows[0]
++        },
++        {
++          "CreatedAt": "T-03:00:00",
++          "Currency": "TRY",
++          "DeliveryRetryAttempts": 0,
++          "DeliveryRetryNextAt": null,
++          "DiscountTotal": 0.0000,
++          "DueAt": null,
++          "EttnUuid": null,
++          "ExternalReference": "remote-v2",
++          "Id": "invoice-v2",
++          "IdempotencyKey": "golden:v2",
++          "IncludeInternetSalesInfo": false,
++          "InvoiceNumber": "DAP2030000000002",
++          "InvoicePolicyId": "policy",
++          "InvoiceType": "EARSIVFATURA",
++          "IssuedAt": "T-02:00:00",
++          "LastErrorCode": null,
++          "LegalEntityProfileId": "profile",
++          "NoInvoiceDueAcknowledgedAt": null,
++          "Note": "golden",
++          "OrderFiscalGuarded": true,
++          "OrderId": "order-v2",
++          "OriginalInvoiceId": null,
++          "PackageId": null,
++          "PayableTotal": 120.0000,
++          "ProviderConnectionId": "provider-connection",
++          "SequencePurpose": "SALE",
++          "Status": "Completed",
++          "TaxExclusiveTotal": 100.0000,
++          "TaxTotal": 20.0000,
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:20",
++          "Version": 3
+=10  Tables[InvoiceDocument].Rows[0].FileAssetId
+~          "FileAssetId": "asset-v1",
+~          "Id": "pdf-v1",
+~          "InvoiceId": "invoice-v1",
+~          "PermanentUrl": "https://efaturam.example.test/documents/v1/invoice",
+=4  Tables[InvoiceDocument].Rows[1].CreatedAt
+~          "CreatedAt": "T+00:00:00",
+~          "DocumentType": "PDF",
+=1  Tables[InvoiceDocument].Rows[1].FileAssetId
+~          "FileAssetId": "asset-v2",
+~          "Id": "pdf-v2",
+~          "InvoiceId": "invoice-v2",
+~          "PermanentUrl": "https://efaturam.example.test/documents/v2/invoice",
+=49  Tables[MarketplaceDelivery].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:03",
+=2  Tables[MarketplaceDelivery].Rows[0].ExternalIdempotencyKey
+~          "ExternalIdempotencyKey": "delivery:invoice-v1:package-v1",
+=1  Tables[MarketplaceDelivery].Rows[0].Id
+~          "Id": "id2",
++          "IdempotencyKey": "delivery-event:id3:1",
++          "InvoiceId": "invoice-v1",
++          "PackageId": "package-v1",
++          "RequestHash": "<hash>",
++          "Status": "STARTED",
++          "TenantId": "tenant"
++        },
++        {
++          "AttemptNumber": 1,
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:13",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-v2:package-v2",
++          "ExternalReference": null,
++          "Id": "id4",
+=1  Tables[MarketplaceDelivery].Rows[1].InvoiceId
+~          "InvoiceId": "invoice-v2",
+~          "PackageId": "package-v2",
+=6  Tables[MarketplaceDelivery].Rows[2].CompletedAt
+~          "CompletedAt": "T+00:00:05",
+=1  Tables[MarketplaceDelivery].Rows[2].CreatedAt
+~          "CreatedAt": "T+00:00:05",
+=2  Tables[MarketplaceDelivery].Rows[2].ExternalIdempotencyKey
+~          "ExternalIdempotencyKey": "delivery:invoice-v1:package-v1",
+~          "ExternalReference": "PKG-v1",
+~          "Id": "id5",
++          "IdempotencyKey": "delivery-event:id3:2",
++          "InvoiceId": "invoice-v1",
++          "PackageId": "package-v1",
++          "RequestHash": "<hash>",
++          "Status": "SUBMITTED",
++          "TenantId": "tenant"
++        },
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": "T+00:00:15",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:15",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-v2:package-v2",
++          "ExternalReference": "PKG-v2",
++          "Id": "id6",
+=1  Tables[MarketplaceDelivery].Rows[3].InvoiceId
+~          "InvoiceId": "invoice-v2",
+~          "PackageId": "package-v2",
+=6  Tables[MarketplaceDelivery].Rows[4].CompletedAt
+~          "CompletedAt": "T+00:00:08",
+=1  Tables[MarketplaceDelivery].Rows[4].CreatedAt
+~          "CreatedAt": "T+00:00:08",
+=2  Tables[MarketplaceDelivery].Rows[4].ExternalIdempotencyKey
+~          "ExternalIdempotencyKey": "delivery:invoice-v1:package-v1",
+~          "ExternalReference": "PKG-v1",
+~          "Id": "id7",
++          "IdempotencyKey": "delivery-event:id3:3",
++          "InvoiceId": "invoice-v1",
++          "PackageId": "package-v1",
++          "RequestHash": "<hash>",
++          "Status": "CONFIRMED",
++          "TenantId": "tenant"
++        },
++        {
++          "AttemptNumber": 3,
++          "CompletedAt": "T+00:00:19",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:19",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-v2:package-v2",
++          "ExternalReference": "PKG-v2",
++          "Id": "id8",
+=1  Tables[MarketplaceDelivery].Rows[5].InvoiceId
+~          "InvoiceId": "invoice-v2",
+~          "PackageId": "package-v2",
+=11  Tables[MarketplaceDeliveryState].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:08",
+=1  Tables[MarketplaceDeliveryState].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:03",
+=2  Tables[MarketplaceDeliveryState].Rows[0].ExternalIdempotencyKey
+~          "ExternalIdempotencyKey": "delivery:invoice-v1:package-v1",
+~          "ExternalReference": "PKG-v1",
++          "Id": "id3",
++          "InvoiceId": "invoice-v1",
++          "InvoiceLink": "https://efaturam.example.test/documents/v1/invoice",
++          "PackageId": "package-v1",
++          "RequestHash": "<hash>",
++          "Status": "CONFIRMED",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:08",
++          "Version": 4
++        },
++        {
++          "AttemptNumber": 3,
++          "CompletedAt": "T+00:00:19",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:13",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-v2:package-v2",
++          "ExternalReference": "PKG-v2",
+=1  Tables[MarketplaceDeliveryState].Rows[1].InvoiceId
+~          "InvoiceId": "invoice-v2",
+~          "InvoiceLink": "https://efaturam.example.test/documents/v2/invoice",
+~          "PackageId": "package-v2",
+=3  Tables[MarketplaceDeliveryState].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:19",
+=13  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id9",
+=5  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "v1",
+=1  Tables[Order].Rows[0].Id
+~          "Id": "order-v1",
+=4  Tables[Order].Rows[0].OrderNumber
+~          "OrderNumber": "v1",
+=7  Tables[Order].Rows[0]
++        },
++        {
++          "BuyerType": "Individual",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "Currency": "TRY",
++          "CustomerSearchName": "Golden",
++          "CustomerSearchStamp": "id10",
++          "CustomerSnapshotJson": {
++            "customerFirstName": "Golden"
++          },
++          "DerivedStatus": "DELIVERED",
++          "DiscountAmount": 0.0000,
++          "ExternalOrderId": "v2",
++          "GrossAmount": 100.0000,
++          "Id": "order-v2",
++          "InvoiceAddressSnapshotJson": {},
++          "LabelPrintedAt": null,
++          "LastRemoteModifiedAt": "T-3.00:00:00",
++          "NetAmount": 100.0000,
++          "OrderNumber": "v2",
++          "OrderedAt": "T-3.00:00:00",
++          "ShipmentAddressSnapshotJson": {},
++          "ShipmentDueAt": null,
++          "StoreFrontCode": null,
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
+=55  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "PKG-v1",
+=1  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "package-v1",
+=2  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceObservedAt
+~          "MarketplaceInvoiceObservedAt": "T+00:00:07",
+=3  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceUrl
+~          "MarketplaceInvoiceUrl": "https://efaturam.example.test/documents/v1/invoice",
+=1  Tables[ShipmentPackage].Rows[0].OrderId
+~          "OrderId": "order-v1",
+=7  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:07",
+=1  Tables[ShipmentPackage].Rows[0]
++        },
++        {
++          "CargoBarcode": null,
++          "CargoProviderExternalId": null,
++          "CargoTrackingNumber": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "CreatedBy": null,
++          "DiscountAmount": 0.0000,
++          "ExternalPackageId": "PKG-v2",
++          "GrossAmount": 100.0000,
++          "Id": "package-v2",
++          "ManualInvoiceStatus": null,
++          "MarketplaceInvoiceNumber": "DAP2030000000002",
++          "MarketplaceInvoiceObservedAt": "T+00:00:18",
++          "MarketplaceInvoiceRawStatus": "INVOICED",
++          "MarketplaceInvoiceSourceUpdatedAt": null,
++          "MarketplaceInvoiceStatus": "Invoiced",
++          "MarketplaceInvoiceUrl": "https://efaturam.example.test/documents/v2/invoice",
++          "NetAmount": 100.0000,
++          "OrderId": "order-v2",
++          "OriginExternalPackageId": null,
++          "RawStatus": "Delivered",
++          "RemoteVersion": null,
++          "Status": "Delivered",
++          "StatusOccurredAt": "T-1.00:00:00",
++          "TenantId": "tenant",
++          "UnreadableLineCount": 0,
++          "UpdatedAt": "T+00:00:18",
++          "Version": 3
+=7  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "invoices Invoice created x8",
+~        "orders Order created x2",
+~        "orders ShipmentPackage created x2",
+~        "orders ShipmentPackage updated x4"
+=5

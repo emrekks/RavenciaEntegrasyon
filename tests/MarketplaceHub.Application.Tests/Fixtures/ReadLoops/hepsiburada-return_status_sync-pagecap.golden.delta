@@ -1,0 +1,4 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-return_status_sync-first.golden.json
+=4  Runs[endless].Run
+~      "Run": "endless",
+=21

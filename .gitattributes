@@ -16,3 +16,4 @@
 *.csproj text eol=lf
 *.patch text eol=lf
 *.snap text eol=lf
+*.delta text eol=lf

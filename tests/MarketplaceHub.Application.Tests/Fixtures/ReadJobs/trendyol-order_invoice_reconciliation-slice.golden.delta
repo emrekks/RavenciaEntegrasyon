@@ -1,0 +1,703 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Runs": [
++    {
++      "Run": "first",
++      "JobType": "ORDER_INVOICE_RECONCILIATION",
++      "Result": {
++        "Kind": "Retry",
++        "ErrorCode": "SLICE_CONTINUES",
++        "ErrorSummary": "<message:SLICE_CONTINUES#3>",
++        "RetryAfter": "00:00:02",
++        "RemoteRequestId": null,
++        "RefundAttempt": true,
++        "BackOffConnection": false,
++        "Succeeded": false,
++        "Continues": true
++      },
++      "Calls": [
++        "orders.GetPackageLookup key=trendyol-invoice-package-read:8100 \"8100\" {\"StatusOccurredAt\":\"2029-11-03T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-11-02T09:00:00+00:00\",\"LastModifiedAt\":\"2029-11-02T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}",
++        "orders.GetPackageLookup key=trendyol-invoice-package-read:8101 \"8101\" {\"StatusOccurredAt\":\"2029-11-03T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-11-02T09:00:00+00:00\",\"LastModifiedAt\":\"2029-11-02T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}",
++        "orders.GetPackageLookup key=trendyol-invoice-package-read:8102 \"8102\" {\"StatusOccurredAt\":\"2029-11-03T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-11-02T09:00:00+00:00\",\"LastModifiedAt\":\"2029-11-02T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}",
++        "orders.GetPackageLookup key=trendyol-invoice-package-read:8103 \"8103\" {\"StatusOccurredAt\":\"2029-11-03T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-11-02T09:00:00+00:00\",\"LastModifiedAt\":\"2029-11-02T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}",
++        "orders.GetPackageLookup key=trendyol-invoice-package-read:8104 \"8104\" {\"StatusOccurredAt\":\"2029-11-03T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-11-02T09:00:00+00:00\",\"LastModifiedAt\":\"2029-11-02T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}"
++      ]
++    },
+@ 3-24 "first"→"again"  Runs[again]
+=15
+~        "orders.GetPackageLookup key=trendyol-invoice-package-read:8105 \"8105\" {\"StatusOccurredAt\":\"2029-11-03T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-11-02T09:00:00+00:00\",\"LastModifiedAt\":\"2029-11-02T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}",
+~        "orders.GetPackageLookup key=trendyol-invoice-package-read:8106 \"8106\" {\"StatusOccurredAt\":\"2029-11-03T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-11-02T09:00:00+00:00\",\"LastModifiedAt\":\"2029-11-02T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}",
+~        "orders.GetPackageLookup key=trendyol-invoice-package-read:8107 \"8107\" {\"StatusOccurredAt\":\"2029-11-03T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-11-02T09:00:00+00:00\",\"LastModifiedAt\":\"2029-11-02T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}",
+~        "orders.GetPackageLookup key=trendyol-invoice-package-read:8108 \"8108\" {\"StatusOccurredAt\":\"2029-11-03T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-11-02T09:00:00+00:00\",\"LastModifiedAt\":\"2029-11-02T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}",
+~        "orders.GetPackageLookup key=trendyol-invoice-package-read:8109 \"8109\" {\"StatusOccurredAt\":\"2029-11-03T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-11-02T09:00:00+00:00\",\"LastModifiedAt\":\"2029-11-02T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}"
+=1
+~    }
++  ],
++  "Tables": [
++    {
++      "Table": "Order",
++      "Rows": [
++        {
++          "BuyerType": "Individual",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "Currency": "TRY",
++          "CustomerSearchName": "Golden",
++          "CustomerSearchStamp": "id1",
++          "CustomerSnapshotJson": {
++            "customerFirstName": "Golden"
++          },
++          "DerivedStatus": "DELIVERED",
++          "DiscountAmount": 0.0000,
++          "ExternalOrderId": "7100",
++          "GrossAmount": 100.0000,
++          "Id": "order-7100",
++          "InvoiceAddressSnapshotJson": {},
++          "LabelPrintedAt": null,
++          "LastRemoteModifiedAt": "T-60.00:00:00",
++          "NetAmount": 100.0000,
++          "OrderNumber": "7100",
++          "OrderedAt": "T-60.00:00:00",
++          "ShipmentAddressSnapshotJson": {},
++          "ShipmentDueAt": null,
++          "StoreFrontCode": null,
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        },
+@ 52-79 "id1"→"id2"  Tables[Order].Rows[1]
+=12
+~          "ExternalOrderId": "7101",
+=1
+~          "Id": "order-7101",
+=4
+~          "OrderNumber": "7101",
+=8
+@ 80-107 "id2"→"id3"  Tables[Order].Rows[2]
+=12
+~          "ExternalOrderId": "7102",
+=1
+~          "Id": "order-7102",
+=4
+~          "OrderNumber": "7102",
+=8
+@ 108-135 "id3"→"id4"  Tables[Order].Rows[3]
+=12
+~          "ExternalOrderId": "7103",
+=1
+~          "Id": "order-7103",
+=4
+~          "OrderNumber": "7103",
+=8
+@ 136-163 "id4"→"id5"  Tables[Order].Rows[4]
+=12
+~          "ExternalOrderId": "7104",
+=1
+~          "Id": "order-7104",
+=4
+~          "OrderNumber": "7104",
+=8
+@ 164-191 "id5"→"id6"  Tables[Order].Rows[5]
+=12
+~          "ExternalOrderId": "7105",
+=1
+~          "Id": "order-7105",
+=4
+~          "OrderNumber": "7105",
+=8
+@ 192-219 "id6"→"id7"  Tables[Order].Rows[6]
+=12
+~          "ExternalOrderId": "7106",
+=1
+~          "Id": "order-7106",
+=4
+~          "OrderNumber": "7106",
+=8
+@ 220-247 "id7"→"id8"  Tables[Order].Rows[7]
+=12
+~          "ExternalOrderId": "7107",
+=1
+~          "Id": "order-7107",
+=4
+~          "OrderNumber": "7107",
+=8
+@ 248-275 "id8"→"id9"  Tables[Order].Rows[8]
+=12
+~          "ExternalOrderId": "7108",
+=1
+~          "Id": "order-7108",
+=4
+~          "OrderNumber": "7108",
+=8
+@ 276-303 "id9"→"id10"  Tables[Order].Rows[9]
+=12
+~          "ExternalOrderId": "7109",
+=1
+~          "Id": "order-7109",
+=4
+~          "OrderNumber": "7109",
+=8
+@ 304-331 "id10"→"id11"  Tables[Order].Rows[10]
+=12
+~          "ExternalOrderId": "7110",
+=1
+~          "Id": "order-7110",
+=4
+~          "OrderNumber": "7110",
+=8
+@ 332-359 "id11"→"id12"  Tables[Order].Rows[11]
+=12
+~          "ExternalOrderId": "7111",
+=1
+~          "Id": "order-7111",
+=4
+~          "OrderNumber": "7111",
+=8
+@ 360-387 "id12"→"id13"  Tables[Order].Rows[12]
+=12
+~          "ExternalOrderId": "7112",
+=1
+~          "Id": "order-7112",
+=4
+~          "OrderNumber": "7112",
+=8
+@ 388-415 "id13"→"id14"  Tables[Order].Rows[13]
+=12
+~          "ExternalOrderId": "7113",
+=1
+~          "Id": "order-7113",
+=4
+~          "OrderNumber": "7113",
+=8
+@ 416-443 "id14"→"id15"  Tables[Order].Rows[14]
+=12
+~          "ExternalOrderId": "7114",
+=1
+~          "Id": "order-7114",
+=4
+~          "OrderNumber": "7114",
+=8
+@ 444-471 "id15"→"id16"  Tables[Order].Rows[15]
+=12
+~          "ExternalOrderId": "7115",
+=1
+~          "Id": "order-7115",
+=4
+~          "OrderNumber": "7115",
+=8
+@ 472-499 "id16"→"id17"  Tables[Order].Rows[16]
+=12
+~          "ExternalOrderId": "7116",
+=1
+~          "Id": "order-7116",
+=4
+~          "OrderNumber": "7116",
+=8
+@ 500-527 "id17"→"id18"  Tables[Order].Rows[17]
+=12
+~          "ExternalOrderId": "7117",
+=1
+~          "Id": "order-7117",
+=4
+~          "OrderNumber": "7117",
+=8
+@ 528-555 "id18"→"id19"  Tables[Order].Rows[18]
+=12
+~          "ExternalOrderId": "7118",
+=1
+~          "Id": "order-7118",
+=4
+~          "OrderNumber": "7118",
+=8
+@ 556-583 "id19"→"id20"  Tables[Order].Rows[19]
+=12
+~          "ExternalOrderId": "7119",
+=1
+~          "Id": "order-7119",
+=4
+~          "OrderNumber": "7119",
+=8
+@ 584-611 "id20"→"id21"  Tables[Order].Rows[20]
+=12
+~          "ExternalOrderId": "7120",
+=1
+~          "Id": "order-7120",
+=4
+~          "OrderNumber": "7120",
+=8
+@ 612-639 "id21"→"id22"  Tables[Order].Rows[21]
+=12
+~          "ExternalOrderId": "7121",
+=1
+~          "Id": "order-7121",
+=4
+~          "OrderNumber": "7121",
+=8
+@ 640-667 "id22"→"id23"  Tables[Order].Rows[22]
+=12
+~          "ExternalOrderId": "7122",
+=1
+~          "Id": "order-7122",
+=4
+~          "OrderNumber": "7122",
+=8
+@ 668-695 "id23"→"id24"  Tables[Order].Rows[23]
+=12
+~          "ExternalOrderId": "7123",
+=1
+~          "Id": "order-7123",
+=4
+~          "OrderNumber": "7123",
+=8
+@ 696-723 "id24"→"id25"  Tables[Order].Rows[24]
+=12
+~          "ExternalOrderId": "7124",
+=1
+~          "Id": "order-7124",
+=4
+~          "OrderNumber": "7124",
+=8
+@ 724-751 "id25"→"id26"  Tables[Order].Rows[25]
+=12
+~          "ExternalOrderId": "7125",
+=1
+~          "Id": "order-7125",
+=4
+~          "OrderNumber": "7125",
+=8
+@ 752-779 "id26"→"id27"  Tables[Order].Rows[26]
+=12
+~          "ExternalOrderId": "7126",
+=1
+~          "Id": "order-7126",
+=4
+~          "OrderNumber": "7126",
+=8
+@ 780-807 "id27"→"id28"  Tables[Order].Rows[27]
+=12
+~          "ExternalOrderId": "7127",
+=1
+~          "Id": "order-7127",
+=4
+~          "OrderNumber": "7127",
+=8
+@ 808-835 "id28"→"id29"  Tables[Order].Rows[28]
+=12
+~          "ExternalOrderId": "7128",
+=1
+~          "Id": "order-7128",
+=4
+~          "OrderNumber": "7128",
+=8
+@ 836-863 "id29"→"id30"  Tables[Order].Rows[29]
+=12
+~          "ExternalOrderId": "7129",
+=1
+~          "Id": "order-7129",
+=4
+~          "OrderNumber": "7129",
+=8
+@ 864-891 "id30"→"id31"  Tables[Order].Rows[30]
+=12
+~          "ExternalOrderId": "7130",
+=1
+~          "Id": "order-7130",
+=4
+~          "OrderNumber": "7130",
+=8
+@ 892-919 "id31"→"id32"  Tables[Order].Rows[31]
+=12
+~          "ExternalOrderId": "7131",
+=1
+~          "Id": "order-7131",
+=4
+~          "OrderNumber": "7131",
+=8
+@ 920-947 "id32"→"id33"  Tables[Order].Rows[32]
+=12
+~          "ExternalOrderId": "7132",
+=1
+~          "Id": "order-7132",
+=4
+~          "OrderNumber": "7132",
+=8
+@ 948-975 "id33"→"id34"  Tables[Order].Rows[33]
+=12
+~          "ExternalOrderId": "7133",
+=1
+~          "Id": "order-7133",
+=4
+~          "OrderNumber": "7133",
+=8
+@ 976-1003 "id34"→"id35"  Tables[Order].Rows[34]
+=12
+~          "ExternalOrderId": "7134",
+=1
+~          "Id": "order-7134",
+=4
+~          "OrderNumber": "7134",
+=8
+@ 1004-1031 "id35"→"id36"  Tables[Order].Rows[35]
+=12
+~          "ExternalOrderId": "7135",
+=1
+~          "Id": "order-7135",
+=4
+~          "OrderNumber": "7135",
+=8
+@ 1032-1059 "id36"→"id37"  Tables[Order].Rows[36]
+=12
+~          "ExternalOrderId": "7136",
+=1
+~          "Id": "order-7136",
+=4
+~          "OrderNumber": "7136",
+=8
+@ 1060-1087 "id37"→"id38"  Tables[Order].Rows[37]
+=12
+~          "ExternalOrderId": "7137",
+=1
+~          "Id": "order-7137",
+=4
+~          "OrderNumber": "7137",
+=8
+@ 1088-1115 "id38"→"id39"  Tables[Order].Rows[38]
+=12
+~          "ExternalOrderId": "7138",
+=1
+~          "Id": "order-7138",
+=4
+~          "OrderNumber": "7138",
+=8
+@ 1116-1143 "id39"→"id40"  Tables[Order].Rows[39]
+=12
+~          "ExternalOrderId": "7139",
+=1
+~          "Id": "order-7139",
+=4
+~          "OrderNumber": "7139",
+=7
+~        }
++      ]
++    },
++    {
++      "Table": "PlatformConnection",
++      "Rows": [
++        {
++          "ApiVersion": "V1",
++          "DisabledAt": null,
++          "DisplayName": "TRENDYOL",
++          "Environment": "PRODUCTION",
++          "ExternalStoreId": "store-golden",
++          "Id": "connection",
++          "LastErrorClass": null,
++          "LastErrorCode": null,
++          "LastSuccessAt": null,
++          "LastTestedAt": null,
++          "PlatformCode": "TRENDYOL",
++          "PublicId": "connection-public",
++          "SettingsJson": {},
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "ShipmentPackage",
++      "Rows": [
++        {
++          "CargoBarcode": null,
++          "CargoProviderExternalId": null,
++          "CargoTrackingNumber": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "CreatedBy": null,
++          "DiscountAmount": 0.0000,
++          "ExternalPackageId": "8100",
++          "GrossAmount": 100.0000,
++          "Id": "package-8100",
++          "ManualInvoiceStatus": null,
++          "MarketplaceInvoiceNumber": null,
++          "MarketplaceInvoiceObservedAt": "T+00:00:07",
++          "MarketplaceInvoiceRawStatus": "NotInvoiced",
++          "MarketplaceInvoiceSourceUpdatedAt": "T-02:00:00",
++          "MarketplaceInvoiceStatus": "NotInvoiced",
++          "MarketplaceInvoiceUrl": null,
++          "NetAmount": 100.0000,
++          "OrderId": "order-7100",
++          "OriginExternalPackageId": null,
++          "RawStatus": "Delivered",
++          "RemoteVersion": null,
++          "Status": "Delivered",
++          "StatusOccurredAt": "T-59.00:00:00",
++          "TenantId": "tenant",
++          "UnreadableLineCount": 0,
++          "UpdatedAt": "T+00:00:08",
++          "Version": 1
++        },
+@ 1200-1229 "8100"→"8101"  Tables[ShipmentPackage].Rows[1]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:00:14",
+=5
+~          "OrderId": "order-7101",
+=7
+~          "UpdatedAt": "T+00:00:15",
+=2
+@ 1230-1259 "8101"→"8102"  Tables[ShipmentPackage].Rows[2]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:00:21",
+=5
+~          "OrderId": "order-7102",
+=7
+~          "UpdatedAt": "T+00:00:22",
+=2
+@ 1260-1289 "8102"→"8103"  Tables[ShipmentPackage].Rows[3]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:00:28",
+=5
+~          "OrderId": "order-7103",
+=7
+~          "UpdatedAt": "T+00:00:29",
+=2
+@ 1290-1319 "8103"→"8104"  Tables[ShipmentPackage].Rows[4]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:00:35",
+=5
+~          "OrderId": "order-7104",
+=7
+~          "UpdatedAt": "T+00:00:36",
+=2
+@ 1320-1349 "8104"→"8105"  Tables[ShipmentPackage].Rows[5]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:00:56",
+=5
+~          "OrderId": "order-7105",
+=7
+~          "UpdatedAt": "T+00:00:57",
+=2
+@ 1350-1379 "8105"→"8106"  Tables[ShipmentPackage].Rows[6]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:01:03",
+=5
+~          "OrderId": "order-7106",
+=7
+~          "UpdatedAt": "T+00:01:04",
+=2
+@ 1380-1409 "8106"→"8107"  Tables[ShipmentPackage].Rows[7]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:01:10",
+=5
+~          "OrderId": "order-7107",
+=7
+~          "UpdatedAt": "T+00:01:11",
+=2
+@ 1410-1439 "8107"→"8108"  Tables[ShipmentPackage].Rows[8]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:01:17",
+=5
+~          "OrderId": "order-7108",
+=7
+~          "UpdatedAt": "T+00:01:18",
+=2
+@ 1440-1469 "8108"→"8109"  Tables[ShipmentPackage].Rows[9]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:01:24",
+=5
+~          "OrderId": "order-7109",
+=7
+~          "UpdatedAt": "T+00:01:25",
+=2
+@ 1470-1499 "8109"→"8110"  Tables[ShipmentPackage].Rows[10]
+=13
+~          "MarketplaceInvoiceObservedAt": null,
+~          "MarketplaceInvoiceRawStatus": null,
+~          "MarketplaceInvoiceSourceUpdatedAt": null,
+~          "MarketplaceInvoiceStatus": "Unknown",
+=2
+~          "OrderId": "order-7110",
+=7
+~          "UpdatedAt": "T+00:00:00",
+=2
+@ 1500-1529 "8110"→"8111"  Tables[ShipmentPackage].Rows[11]
+=19
+~          "OrderId": "order-7111",
+=10
+@ 1530-1559 "8111"→"8112"  Tables[ShipmentPackage].Rows[12]
+=19
+~          "OrderId": "order-7112",
+=10
+@ 1560-1589 "8112"→"8113"  Tables[ShipmentPackage].Rows[13]
+=19
+~          "OrderId": "order-7113",
+=10
+@ 1590-1619 "8113"→"8114"  Tables[ShipmentPackage].Rows[14]
+=19
+~          "OrderId": "order-7114",
+=10
+@ 1620-1649 "8114"→"8115"  Tables[ShipmentPackage].Rows[15]
+=19
+~          "OrderId": "order-7115",
+=10
+@ 1650-1679 "8115"→"8116"  Tables[ShipmentPackage].Rows[16]
+=19
+~          "OrderId": "order-7116",
+=10
+@ 1680-1709 "8116"→"8117"  Tables[ShipmentPackage].Rows[17]
+=19
+~          "OrderId": "order-7117",
+=10
+@ 1710-1739 "8117"→"8118"  Tables[ShipmentPackage].Rows[18]
+=19
+~          "OrderId": "order-7118",
+=10
+@ 1740-1769 "8118"→"8119"  Tables[ShipmentPackage].Rows[19]
+=19
+~          "OrderId": "order-7119",
+=10
+@ 1770-1799 "8119"→"8120"  Tables[ShipmentPackage].Rows[20]
+=19
+~          "OrderId": "order-7120",
+=10
+@ 1800-1829 "8120"→"8121"  Tables[ShipmentPackage].Rows[21]
+=19
+~          "OrderId": "order-7121",
+=10
+@ 1830-1859 "8121"→"8122"  Tables[ShipmentPackage].Rows[22]
+=19
+~          "OrderId": "order-7122",
+=10
+@ 1860-1889 "8122"→"8123"  Tables[ShipmentPackage].Rows[23]
+=19
+~          "OrderId": "order-7123",
+=10
+@ 1890-1919 "8123"→"8124"  Tables[ShipmentPackage].Rows[24]
+=19
+~          "OrderId": "order-7124",
+=10
+@ 1920-1949 "8124"→"8125"  Tables[ShipmentPackage].Rows[25]
+=19
+~          "OrderId": "order-7125",
+=10
+@ 1950-1979 "8125"→"8126"  Tables[ShipmentPackage].Rows[26]
+=19
+~          "OrderId": "order-7126",
+=10
+@ 1980-2009 "8126"→"8127"  Tables[ShipmentPackage].Rows[27]
+=19
+~          "OrderId": "order-7127",
+=10
+@ 2010-2039 "8127"→"8128"  Tables[ShipmentPackage].Rows[28]
+=19
+~          "OrderId": "order-7128",
+=10
+@ 2040-2069 "8128"→"8129"  Tables[ShipmentPackage].Rows[29]
+=19
+~          "OrderId": "order-7129",
+=10
+@ 2070-2099 "8129"→"8130"  Tables[ShipmentPackage].Rows[30]
+=19
+~          "OrderId": "order-7130",
+=10
+@ 2100-2129 "8130"→"8131"  Tables[ShipmentPackage].Rows[31]
+=19
+~          "OrderId": "order-7131",
+=10
+@ 2130-2159 "8131"→"8132"  Tables[ShipmentPackage].Rows[32]
+=19
+~          "OrderId": "order-7132",
+=10
+@ 2160-2189 "8132"→"8133"  Tables[ShipmentPackage].Rows[33]
+=19
+~          "OrderId": "order-7133",
+=10
+@ 2190-2219 "8133"→"8134"  Tables[ShipmentPackage].Rows[34]
+=19
+~          "OrderId": "order-7134",
+=10
+@ 2220-2249 "8134"→"8135"  Tables[ShipmentPackage].Rows[35]
+=19
+~          "OrderId": "order-7135",
+=10
+@ 2250-2279 "8135"→"8136"  Tables[ShipmentPackage].Rows[36]
+=19
+~          "OrderId": "order-7136",
+=10
+@ 2280-2309 "8136"→"8137"  Tables[ShipmentPackage].Rows[37]
+=19
+~          "OrderId": "order-7137",
+=10
+@ 2310-2339 "8137"→"8138"  Tables[ShipmentPackage].Rows[38]
+=19
+~          "OrderId": "order-7138",
+=10
+@ 2340-2369 "8138"→"8139"  Tables[ShipmentPackage].Rows[39]
+=19
+~          "OrderId": "order-7139",
+=9
+~        }
++      ]
++    },
++    {
++      "Table": "SyncCursor",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 0,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id41",
++          "LastAttemptAt": "T+00:00:50",
++          "LastChangedCount": 5,
++          "LastCursorAdvancedAt": null,
++          "LastDurationMs": "<duration>",
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 5,
++          "LastRequestCount": 5,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": "T+00:01:32",
++          "LastSuccessAt": null,
++          "LastUpdatedCount": 5,
++          "OpaqueCursor": null,
++          "ResourceType": "ORDER_INVOICE_RECONCILIATION",
++          "TenantId": "tenant",
++          "Version": 5
++        },
+@ 2405-2432 "id41"→"id42"  Tables[SyncCursor].Rows[1]
+=6
+~          "LastAttemptAt": null,
+~          "LastChangedCount": 0,
+~          "LastCursorAdvancedAt": "T+00:00:00",
+~          "LastDurationMs": null,
+=6
+~          "LastReceivedCount": 0,
+~          "LastRequestCount": 0,
+=2
+~          "LastSliceAt": null,
+=1
+~          "LastUpdatedCount": 0,
+~          "OpaqueCursor": "\"order-7109\"",
+~          "ResourceType": "ORDER_INVOICE_SWEEP",
+=1
+~          "Version": 11
+~        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "connections PlatformConnection created x1",
++        "orders Order created x40",
++        "orders ShipmentPackage created x40",
++        "orders ShipmentPackage updated x10"
++      ]
++    }
++  ]
++}
++

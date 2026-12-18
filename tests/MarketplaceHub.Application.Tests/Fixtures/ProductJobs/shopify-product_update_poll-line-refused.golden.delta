@@ -1,0 +1,453 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-product_update_poll-poll-refused.golden.json
+=4  Runs[update-0].JobType
+~      "JobType": "PRODUCT_CREATE",
+=2  Runs[update-0].Result.ErrorCode
+~        "ErrorCode": "PRODUCT_BATCH_PENDING",
+~        "ErrorSummary": "<message:PRODUCT_BATCH_PENDING#7>",
+~        "RetryAfter": "00:00:15",
+=7  Runs[update-0].Calls[0]
+~        "products.Create key=product-create:connection-SHOPIFY:card-0:<sha256>:<sha256> {\"ProductId\":\"card-0\",\"PayloadHash\":\"<sha256>\",\"PayloadJson\":\"{\\\"title\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\",\\\"descriptionHtml\\\":\\\"\\\\u003Cp\\\\u003EYumu\\\\u015Fak triko bluz, uzun kollu.\\\\u003C/p\\\\u003E\\\",\\\"handle\\\":\\\"ravencia-model-<handle>\\\",\\\"productType\\\":\\\"123\\\",\\\"vendor\\\":\\\"Ravencia\\\",\\\"status\\\":\\\"ACTIVE\\\",\\\"metafields\\\":[{\\\"namespace\\\":\\\"marketplacehub\\\",\\\"key\\\":\\\"ravencia_product_id\\\",\\\"type\\\":\\\"single_line_text_field\\\",\\\"value\\\":\\\"card-0\\\"},{\\\"namespace\\\":\\\"marketplacehub\\\",\\\"key\\\":\\\"ravencia_family_key\\\",\\\"type\\\":\\\"single_line_text_field\\\",\\\"value\\\":\\\"model:id1:MZ300\\\"},{\\\"namespace\\\":\\\"marketplacehub\\\",\\\"key\\\":\\\"payload_hash\\\",\\\"type\\\":\\\"single_line_text_field\\\",\\\"value\\\":\\\"<sha256>\\\"}],\\\"productOptions\\\":[{\\\"name\\\":\\\"Renk\\\",\\\"position\\\":1,\\\"values\\\":[{\\\"name\\\":\\\"Siyah\\\"},{\\\"name\\\":\\\"Bordo\\\"},{\\\"name\\\":\\\"Gri\\\"}]},{\\\"name\\\":\\\"Beden\\\",\\\"position\\\":2,\\\"values\\\":[{\\\"name\\\":\\\"M\\\"},{\\\"name\\\":\\\"L\\\"}]}],\\\"variants\\\":[{\\\"sku\\\":\\\"MZ300-0M\\\",\\\"barcodes\\\":[{\\\"value\\\":\\\"869000000011\\\"}],\\\"price\\\":\\\"630.00\\\",\\\"compareAtPrice\\\":\\\"900.00\\\",\\\"inventoryItem\\\":{\\\"tracked\\\":true,\\\"requiresShipping\\\":true},\\\"inventoryQuantity\\\":5,\\\"optionValues\\\":[{\\\"optionName\\\":\\\"Renk\\\",\\\"name\\\":\\\"Siyah\\\"},{\\\"optionName\\\":\\\"Beden\\\",\\\"name\\\":\\\"M\\\"}],\\\"file\\\":{\\\"originalSource\\\":\\\"https://cdn.example.com/MZ300/0.jpg\\\",\\\"contentType\\\":\\\"IMAGE\\\",\\\"alt\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\"}},{\\\"sku\\\":\\\"MZ300-0L\\\",\\\"barcodes\\\":[{\\\"value\\\":\\\"869000000111\\\"}],\\\"price\\\":\\\"630.00\\\",\\\"compareAtPrice\\\":\\\"900.00\\\",\\\"inventoryItem\\\":{\\\"tracked\\\":true,\\\"requiresShipping\\\":true},\\\"inventoryQuantity\\\":5,\\\"optionValues\\\":[{\\\"optionName\\\":\\\"Renk\\\",\\\"name\\\":\\\"Siyah\\\"},{\\\"optionName\\\":\\\"Beden\\\",\\\"name\\\":\\\"L\\\"}],\\\"file\\\":{\\\"originalSource\\\":\\\"https://cdn.example.com/MZ300/0.jpg\\\",\\\"contentType\\\":\\\"IMAGE\\\",\\\"alt\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\"}},{\\\"sku\\\":\\\"MZ300-1M\\\",\\\"barcodes\\\":[{\\\"value\\\":\\\"869000001011\\\"}],\\\"price\\\":\\\"630.00\\\",\\\"compareAtPrice\\\":\\\"900.00\\\",\\\"inventoryItem\\\":{\\\"tracked\\\":true,\\\"requiresShipping\\\":true},\\\"inventoryQuantity\\\":5,\\\"optionValues\\\":[{\\\"optionName\\\":\\\"Renk\\\",\\\"name\\\":\\\"Bordo\\\"},{\\\"optionName\\\":\\\"Beden\\\",\\\"name\\\":\\\"M\\\"}],\\\"file\\\":{\\\"originalSource\\\":\\\"https://cdn.example.com/MZ300/1.jpg\\\",\\\"contentType\\\":\\\"IMAGE\\\",\\\"alt\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\"}},{\\\"sku\\\":\\\"MZ300-1L\\\",\\\"barcodes\\\":[{\\\"value\\\":\\\"869000001111\\\"}],\\\"price\\\":\\\"630.00\\\",\\\"compareAtPrice\\\":\\\"900.00\\\",\\\"inventoryItem\\\":{\\\"tracked\\\":true,\\\"requiresShipping\\\":true},\\\"inventoryQuantity\\\":5,\\\"optionValues\\\":[{\\\"optionName\\\":\\\"Renk\\\",\\\"name\\\":\\\"Bordo\\\"},{\\\"optionName\\\":\\\"Beden\\\",\\\"name\\\":\\\"L\\\"}],\\\"file\\\":{\\\"originalSource\\\":\\\"https://cdn.example.com/MZ300/1.jpg\\\",\\\"contentType\\\":\\\"IMAGE\\\",\\\"alt\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\"}},{\\\"sku\\\":\\\"MZ300-2M\\\",\\\"barcodes\\\":[{\\\"value\\\":\\\"869000002011\\\"}],\\\"price\\\":\\\"630.00\\\",\\\"compareAtPrice\\\":\\\"900.00\\\",\\\"inventoryItem\\\":{\\\"tracked\\\":true,\\\"requiresShipping\\\":true},\\\"inventoryQuantity\\\":5,\\\"optionValues\\\":[{\\\"optionName\\\":\\\"Renk\\\",\\\"name\\\":\\\"Gri\\\"},{\\\"optionName\\\":\\\"Beden\\\",\\\"name\\\":\\\"M\\\"}],\\\"file\\\":{\\\"originalSource\\\":\\\"https://cdn.example.com/MZ300/2.jpg\\\",\\\"contentType\\\":\\\"IMAGE\\\",\\\"alt\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\"}},{\\\"sku\\\":\\\"MZ300-2L\\\",\\\"barcodes\\\":[{\\\"value\\\":\\\"869000002111\\\"}],\\\"price\\\":\\\"630.00\\\",\\\"compareAtPrice\\\":\\\"900.00\\\",\\\"inventoryItem\\\":{\\\"tracked\\\":true,\\\"requiresShipping\\\":true},\\\"inventoryQuantity\\\":5,\\\"optionValues\\\":[{\\\"optionName\\\":\\\"Renk\\\",\\\"name\\\":\\\"Gri\\\"},{\\\"optionName\\\":\\\"Beden\\\",\\\"name\\\":\\\"L\\\"}],\\\"file\\\":{\\\"originalSource\\\":\\\"https://cdn.example.com/MZ300/2.jpg\\\",\\\"contentType\\\":\\\"IMAGE\\\",\\\"alt\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\"}}],\\\"files\\\":[{\\\"originalSource\\\":\\\"https://cdn.example.com/MZ300/0.jpg\\\",\\\"contentType\\\":\\\"IMAGE\\\",\\\"alt\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\"},{\\\"originalSource\\\":\\\"https://cdn.example.com/MZ300/1.jpg\\\",\\\"contentType\\\":\\\"IMAGE\\\",\\\"alt\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\"},{\\\"originalSource\\\":\\\"https://cdn.example.com/MZ300/2.jpg\\\",\\\"contentType\\\":\\\"IMAGE\\\",\\\"alt\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\"}],\\\"ravenciaUpdateOnly\\\":true}\"}"
+=4  Runs[update-1].JobType
+~      "JobType": "PRODUCT_CREATE",
+=1  Runs[update-1].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "PRODUCT_BATCH_PENDING",
+~        "ErrorSummary": "<message:PRODUCT_BATCH_PENDING#8>",
+~        "RetryAfter": "00:28:50",
+~        "RemoteRequestId": "product-op-1",
+=6  Runs[update-1].Calls[0]
+~        "products.GetOperation key=product-create:connection-SHOPIFY:card-0:<sha256>:<sha256>:poll \"product-op-1\""
+=1  Runs[update-1]
++    },
+@ 21-38  Runs[update-2]
+=1
+~      "Run": "update-2",
+=5
+~        "RetryAfter": "00:26:45",
+=10
+@ 39-56  Runs[update-3]
+=1
+~      "Run": "update-3",
+=5
+~        "RetryAfter": "00:24:40",
+=10
+@ 57-74 "3"→"4"  Runs[update-4]
+=7
+~        "RetryAfter": "00:22:35",
+=10
++    {
++      "Run": "update-5",
++      "JobType": "PRODUCT_CREATE",
+@ 78-88 "22:35"→"20:30"  Runs[update-5].Result
+=11
++      "Calls": [
++        "products.GetOperation key=product-create:connection-SHOPIFY:card-0:<sha256>:<sha256>:poll \"product-op-1\""
++      ]
+=10  Tables[AttributeDefinition].Rows[0].Id
+~          "Id": "id2",
+=14  Tables[AttributeValue].Rows[0].AttributeId
+~          "AttributeId": "id2",
+~          "Id": "id3",
+=14  Tables[Brand].Rows[0].Id
+~          "Id": "id1",
+=16  Tables[BrandMapping].Rows[0].LocalId
+~          "LocalId": "id1",
+=12  Tables[BrandMapping].Rows[1].LocalId
+~          "LocalId": "id1",
+=12  Tables[BrandMapping].Rows[2].LocalId
+~          "LocalId": "id1",
+=12  Tables[BrandMapping].Rows[3].LocalId
+~          "LocalId": "id1",
+=12  Tables[BrandMapping].Rows[4].LocalId
+~          "LocalId": "id1",
+=12  Tables[BrandMapping].Rows[5].LocalId
+~          "LocalId": "id1",
+=29  Tables[CatalogMapping].Rows[1].LocalId
+~          "LocalId": "id1",
+=23  Tables[CatalogMapping].Rows[3].LocalId
+~          "LocalId": "id1",
+=11  Tables[CatalogMapping].Rows[4].LocalId
+~          "LocalId": "id1",
+=35  Tables[CatalogMapping].Rows[7].LocalId
+~          "LocalId": "id1",
+=23  Tables[CatalogMapping].Rows[9].LocalId
+~          "LocalId": "id1",
+=23  Tables[CatalogMapping].Rows[11].LocalId
+~          "LocalId": "id1",
+=375  Tables[ChannelListingProfile].Rows[12].ConnectionId
+~          "ConnectionId": "connection-TRENDYOL",
+=6  Tables[ChannelListingProfile].Rows[12].Id
+~          "Id": "profile-connection-TRENDYOL-card-0",
+=14  Tables[ChannelListingProfile].Rows[13].ConnectionId
+~          "ConnectionId": "connection-TRENDYOL",
+=6  Tables[ChannelListingProfile].Rows[13].Id
+~          "Id": "profile-connection-TRENDYOL-card-1",
+=14  Tables[ChannelListingProfile].Rows[14].ConnectionId
+~          "ConnectionId": "connection-TRENDYOL",
+=6  Tables[ChannelListingProfile].Rows[14].Id
+~          "Id": "profile-connection-TRENDYOL-card-2",
+=14  Tables[ChannelListingProfile].Rows[15].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=6  Tables[ChannelListingProfile].Rows[15].Id
+~          "Id": "profile-connection-SHOPIFY-card-1",
+=14  Tables[ChannelListingProfile].Rows[16].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=6  Tables[ChannelListingProfile].Rows[16].Id
+~          "Id": "profile-connection-SHOPIFY-card-2",
+=12  Tables[ChannelListingProfile].Rows[17].ActualStatus
+~          "ActualStatus": "SHOPIFY_IN_PROGRESS",
+=1  Tables[ChannelListingProfile].Rows[17].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=4  Tables[ChannelListingProfile].Rows[17].ExternalBrandId
+~          "ExternalBrandId": "",
+~          "ExternalCategoryId": "",
+~          "Id": "profile-connection-SHOPIFY-card-0",
+~          "LastRejectionCode": null,
+=7  Tables[ChannelListingProfile].Rows[17].Version
+~          "Version": 8,
+=56  Tables[ChannelListingVariant].Rows[4].Id
+~          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0M",
+~          "ProfileId": "profile-connection-TRENDYOL-card-0",
+=53  Tables[ChannelListingVariant].Rows[9].Id
+~          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0L",
+~          "ProfileId": "profile-connection-TRENDYOL-card-0",
+=269  Tables[ChannelListingVariant].Rows[34].ActualStatus
+~          "ActualStatus": "SHOPIFY_IN_PROGRESS",
+~          "DesiredStatus": "LIVE",
+=2  Tables[ChannelListingVariant].Rows[34].Id
+~          "Id": "listing-profile-connection-SHOPIFY-card-0-MZ300-0M",
+~          "ProfileId": "profile-connection-SHOPIFY-card-0",
+~          "RejectionCode": null,
+=4  Tables[ChannelListingVariant].Rows[35].ActualStatus
+~          "ActualStatus": "SHOPIFY_IN_PROGRESS",
+~          "DesiredStatus": "LIVE",
+=2  Tables[ChannelListingVariant].Rows[35].Id
+~          "Id": "listing-profile-connection-SHOPIFY-card-0-MZ300-0L",
+~          "ProfileId": "profile-connection-SHOPIFY-card-0",
+~          "RejectionCode": null,
+=879  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:05",
+=1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:03",
+~          "EffectType": "PRODUCT_CREATE",
+=2  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
+~          "IdempotencyKey": "product-create:connection-SHOPIFY:card-0:<sha256>:<sha256>",
+=2  Tables[ExternalEffectRecord].Rows[0].SentAt
+~          "SentAt": "T+00:00:05",
+=59  Tables[IntegrationJob].Rows[0].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=2  Tables[IntegrationJob].Rows[0].EffectIdempotencyKey
+~          "EffectIdempotencyKey": "product-create:connection-SHOPIFY:card-0:<sha256>:<sha256>",
+=2  Tables[IntegrationJob].Rows[0].JobDedupKey
+~          "JobDedupKey": "product-create:connection-SHOPIFY:card-0:<sha256>",
+~          "JobType": "PRODUCT_CREATE",
+=5  Tables[IntegrationJob].Rows[0].MaxAttempts
+~          "MaxAttempts": 10,
+=5  Tables[IntegrationJob].Rows[0].PayloadJson.ProfileId
+~            "ProfileId": "profile-connection-SHOPIFY-card-0",
+~            "Phase": "POLL",
+-            "Mode": "UNAPPROVED",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson
+~            "PayloadJson": {
+~              "title": "Kadın Siyah Triko Bluz",
++              "descriptionHtml": "<p>Yumuşak triko bluz, uzun kollu.</p>",
++              "handle": "ravencia-model-<handle>",
++              "productType": "123",
++              "vendor": "Ravencia",
++              "status": "ACTIVE",
++              "metafields": [
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.metafields[0].namespace
+~                  "namespace": "marketplacehub",
+~                  "key": "ravencia_product_id",
+~                  "type": "single_line_text_field",
+~                  "value": "card-0"
+~                },
+~                {
+~                  "namespace": "marketplacehub",
+~                  "key": "ravencia_family_key",
+~                  "type": "single_line_text_field",
+~                  "value": "model:id1:MZ300"
+~                },
++                {
++                  "namespace": "marketplacehub",
++                  "key": "payload_hash",
++                  "type": "single_line_text_field",
++                  "value": "<sha256>"
++                }
++              ],
++              "productOptions": [
++                {
++                  "name": "Renk",
++                  "position": 1,
++                  "values": [
++                    {
++                      "name": "Siyah"
++                    },
++                    {
++                      "name": "Bordo"
++                    },
++                    {
++                      "name": "Gri"
++                    }
++                  ]
++                },
++                {
++                  "name": "Beden",
++                  "position": 2,
++                  "values": [
++                    {
++                      "name": "M"
++                    },
++                    {
++                      "name": "L"
++                    }
++                  ]
++                }
++              ],
++              "variants": [
++                {
++                  "sku": "MZ300-0M",
++                  "barcodes": [
++                    {
++                      "value": "869000000011"
++                    }
++                  ],
++                  "price": "630.00",
++                  "compareAtPrice": "900.00",
++                  "inventoryItem": {
++                    "tracked": true,
++                    "requiresShipping": true
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[0].inventoryQuantity
+~                  "inventoryQuantity": 5,
++                  "optionValues": [
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[0].optionValues[0].optionName
+~                      "optionName": "Renk",
++                      "name": "Siyah"
++                    },
++                    {
++                      "optionName": "Beden",
++                      "name": "M"
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[0].file
+~                  "file": {
++                    "originalSource": "https://cdn.example.com/MZ300/0.jpg",
++                    "contentType": "IMAGE",
++                    "alt": "Kadın Siyah Triko Bluz"
++                  }
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[1].sku
+~                  "sku": "MZ300-0L",
+~                  "barcodes": [
+~                    {
+~                      "value": "869000000111"
+~                    }
+~                  ],
+~                  "price": "630.00",
+~                  "compareAtPrice": "900.00",
+~                  "inventoryItem": {
+~                    "tracked": true,
+~                    "requiresShipping": true
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[1].inventoryQuantity
+~                  "inventoryQuantity": 5,
++                  "optionValues": [
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[1].optionValues[0].optionName
+~                      "optionName": "Renk",
++                      "name": "Siyah"
++                    },
++                    {
++                      "optionName": "Beden",
++                      "name": "L"
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[1].file
+~                  "file": {
++                    "originalSource": "https://cdn.example.com/MZ300/0.jpg",
++                    "contentType": "IMAGE",
++                    "alt": "Kadın Siyah Triko Bluz"
++                  }
++                },
+@ 2313-2342 "0M"→"1M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[2]
+=4
+~                      "value": "869000001011"
+=12
+~                      "name": "Bordo"
+=7
+~                    "originalSource": "https://cdn.example.com/MZ300/1.jpg",
+=4
+@ 2373-2402 "1M"→"1L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[3]
+=4
+~                      "value": "869000001111"
+=16
+~                      "name": "L"
+=8
+@ 2373-2402 "1M"→"2M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[4]
+=4
+~                      "value": "869000002011"
+=12
+~                      "name": "Gri"
+=7
+~                    "originalSource": "https://cdn.example.com/MZ300/2.jpg",
+=4
++                {
++                  "sku": "MZ300-2L",
+@ 2435-2439 "869000002011"→"869000002111"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].barcodes
+=5
++                  "price": "630.00",
++                  "compareAtPrice": "900.00",
++                  "inventoryItem": {
++                    "tracked": true,
++                    "requiresShipping": true
++                  },
++                  "inventoryQuantity": 5,
+@ 2447-2456 "M"→"L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].optionValues
+=10
+@ 2457-2461  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].file
+=5
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants
+~              ],
++              "files": [
++                {
++                  "originalSource": "https://cdn.example.com/MZ300/0.jpg",
++                  "contentType": "IMAGE",
++                  "alt": "Kadın Siyah Triko Bluz"
++                },
++                {
++                  "originalSource": "https://cdn.example.com/MZ300/1.jpg",
++                  "contentType": "IMAGE",
++                  "alt": "Kadın Siyah Triko Bluz"
++                },
++                {
++                  "originalSource": "https://cdn.example.com/MZ300/2.jpg",
++                  "contentType": "IMAGE",
++                  "alt": "Kadın Siyah Triko Bluz"
++                }
++              ],
++              "ravenciaUpdateOnly": true
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
+-            "ApprovedContentPayloadJson": {
+-              "items": []
+-            },
+-            "ApprovedVariantPayloadJson": {
+-              "items": []
+-            },
+-            "ApprovedDeliveryPayloadJson": {
+-              "items": []
+-            },
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.SubmittedAt
+~            "SubmittedAt": "2030-01-01T09:01:00+00:00"
+-            "ProductOperationId": null,
+-            "ContentNotFoundBarcodes": null,
+-            "SendGroupId": null,
+-            "GroupReadySince": null,
+-            "GroupLeaderJobId": null,
+-            "SharedRequests": null,
+-            "GroupOutcome": null
+=116  Tables[MarketplaceListingState].Rows[0].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=10  Tables[MarketplaceListingState].Rows[1].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=10  Tables[MarketplaceListingState].Rows[2].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=10  Tables[MarketplaceListingState].Rows[3].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=9  Tables[MarketplaceListingState].Rows[4].ActualStatus
+~          "ActualStatus": "SHOPIFY_IN_PROGRESS",
+~          "ConnectionId": "connection-SHOPIFY",
+=2  Tables[MarketplaceListingState].Rows[4].LastRejectionCode
+~          "LastRejectionCode": null,
+=3  Tables[MarketplaceListingState].Rows[4].Version
+~          "Version": 8
+=2  Tables[MarketplaceListingState].Rows[5].ActualStatus
+~          "ActualStatus": "SHOPIFY_IN_PROGRESS",
+~          "ConnectionId": "connection-SHOPIFY",
+=2  Tables[MarketplaceListingState].Rows[5].LastRejectionCode
+~          "LastRejectionCode": null,
+=3  Tables[MarketplaceListingState].Rows[5].Version
+~          "Version": 8
+=273  Tables[PlatformCapability].Table
++      "Table": "PlatformCapability",
++      "Rows": [
++        {
++          "ApiVersion": "V1",
++          "Code": "INVENTORY_WRITE",
++          "ConnectionId": "connection-SHOPIFY",
++          "ConstraintsJson": null,
++          "Environment": "PRODUCTION",
++          "EvidenceNote": null,
++          "FixtureChecksum": null,
++          "Id": "capability-INVENTORY_WRITE",
++          "RequiredScope": null,
++          "SourceUrl": "https://shopify.dev/docs",
++          "SourceVersion": "V1",
++          "StoreScope": "store-id47",
++          "SupportLevel": "Supported",
++          "TenantId": "tenant",
++          "VerifiedAt": "T-1.00:00:00",
++          "Version": 1
++        },
+@ 2969-2986 "INVENTORY_WRITE"→"PRODUCT_WRITE"  Tables[PlatformCapability].Rows[1]
+=18
+@ 2987-3004 "PRODUCT_WRITE"→"PUBLICATION_READ"  Tables[PlatformCapability].Rows[2]
+=18
+@ 3005-3022 "PUBLICATION_READ"→"PUBLICATION_WRITE"  Tables[PlatformCapability].Rows[3]
+=17
+~        }
++      ]
++    },
++    {
+=7  Tables[PlatformConnection].Rows[0].ExternalStoreId
+~          "ExternalStoreId": "store-id48",
+=17  Tables[PlatformConnection].Rows[1].ExternalStoreId
+~          "ExternalStoreId": "store-id49",
+=19  Tables[PlatformConnection].Rows[2].ExternalStoreId
+~          "ExternalStoreId": "store-id50",
+=17  Tables[PlatformConnection].Rows[3].ExternalStoreId
+~          "ExternalStoreId": "store-id51",
+=17  Tables[PlatformConnection].Rows[4].ExternalStoreId
+~          "ExternalStoreId": "store-id47",
+=7  Tables[PlatformConnection].Rows[4].SettingsJson
+~          "SettingsJson": {
++            "ExternalWritesEnabled": true
++          },
+=17  Tables[PlatformConnection].Rows[5].SettingsJson
+~          "SettingsJson": {},
+-            "ExternalWritesEnabled": true
+-          },
+=11  Tables[Product].Rows[0].BrandId
+~          "BrandId": "id1",
+=23  Tables[Product].Rows[1].BrandId
+~          "BrandId": "id1",
+=23  Tables[Product].Rows[2].BrandId
+~          "BrandId": "id1",
+=27  Tables[ProductAttributeAssignment].Rows[0].AttributeId
+~          "AttributeId": "id2",
+=7  Tables[ProductAttributeAssignment].Rows[0].ValueId
+~          "ValueId": "id3",
+=4  Tables[ProductAttributeAssignment].Rows[1].AttributeId
+~          "AttributeId": "id2",
+=7  Tables[ProductAttributeAssignment].Rows[1].ValueId
+~          "ValueId": "id3",
+=4  Tables[ProductAttributeAssignment].Rows[2].AttributeId
+~          "AttributeId": "id2",
+=7  Tables[ProductAttributeAssignment].Rows[2].ValueId
+~          "ValueId": "id3",
+=51  Tables[ProductModel].Rows[0].BrandId
+~          "BrandId": "id1",
+=24  Tables[ProductModelAttribute].Rows[0].AttributeId
+~          "AttributeId": "id2",
+=7  Tables[ProductModelAttribute].Rows[0].ValueId
+~          "ValueId": "id3"
+=730  Tables[SyncCursor].Rows[0].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+~          "ConsecutiveFailureCount": 0,
+=3  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:10:27",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=5  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 0,
+=1  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:10:31",
+=3  Tables[SyncCursor].Rows[0].ResourceType
+~          "ResourceType": "PRODUCT_CREATE",
+=1  Tables[SyncCursor].Rows[0].Version
+~          "Version": 13
+=14

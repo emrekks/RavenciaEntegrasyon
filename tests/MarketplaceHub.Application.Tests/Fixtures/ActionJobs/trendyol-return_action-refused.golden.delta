@@ -1,0 +1,81 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_action-decision-succeeded.golden.json
+=6  Runs[send].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "REMOTE_VALIDATION",
+~        "ErrorSummary": "golden: REMOTE_VALIDATION",
+=4  Runs[send].Result.Succeeded
+~        "Succeeded": false,
+=2  Runs[send].Calls
+~      "Calls": [
++        "returns.Execute key=golden-return-decision {\"ExternalClaimId\":\"fixture-id1\",\"ExternalLineItemIds\":[\"fixture-id3\",\"fixture-id2\"],\"Action\":\"APPROVE\",\"ReasonCode\":null,\"Explanation\":\"golden karar\",\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":null}"
++      ]
+=15  Runs[same-job-again].Calls
+~      "Calls": [
++        "returns.Execute key=golden-return-decision {\"ExternalClaimId\":\"fixture-id1\",\"ExternalLineItemIds\":[\"fixture-id3\",\"fixture-id2\"],\"Action\":\"APPROVE\",\"ReasonCode\":null,\"Explanation\":\"golden karar\",\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":null}",
++        "returns.Get key=golden-return-decision:readback \"fixture-id1\""
++      ]
+=4  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": "RETURN_APPROVE",
++          "CompletedAt": "T+00:01:10",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:01:08",
++          "EffectType": "RETURN_ACTION",
++          "ExpectedValue": null,
++          "Id": "id1",
++          "IdempotencyKey": "golden-return-decision",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:01:10",
++          "TargetId": "claim",
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
+=8  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id2",
+=200  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id3",
+=17  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id4",
+=11  Tables[PackageLineAllocation].Rows[1].Id
+~          "Id": "id5",
+=40  Tables[ReturnClaim].Rows[0].ApprovedAt
+~          "ApprovedAt": "T+00:01:14",
+=10  Tables[ReturnClaim].Rows[0].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-00:01:00",
+=1  Tables[ReturnClaim].Rows[0].RawStatus
+~          "RawStatus": "Accepted",
+=13  Tables[ReturnClaim].Rows[0].Status
+~          "Status": "Approved",
+~          "TabGroup": "APPROVED",
+=1  Tables[ReturnClaim].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:01:14",
+~          "Version": 2
+=10  Tables[ReturnDecision].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:01:14",
+=3  Tables[ReturnDecision].Rows[0].ExternalOperationId
+~          "ExternalOperationId": "return-op-1",
+=24  Tables[ReturnLine].Rows[0].RawStatus
+~          "RawStatus": "Accepted",
+=12  Tables[ReturnLine].Rows[1].RawStatus
+~          "RawStatus": "Accepted",
+=48  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id6",
+~          "LastAttemptAt": "T+00:01:07",
+~          "LastChangedCount": 2,
+=8  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 2,
+~          "LastRequestCount": 2,
+=3  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:15",
+~          "LastUpdatedCount": 1,
+=13  Tables[IntegrationOutboxEvent (counted)].Rows[3]
+~        "returns ReturnClaim created x1",
++        "returns ReturnClaim updated x1"
+=5

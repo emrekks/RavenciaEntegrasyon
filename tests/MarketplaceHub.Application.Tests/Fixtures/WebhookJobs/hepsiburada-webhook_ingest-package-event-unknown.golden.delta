@@ -1,0 +1,26 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-webhook_ingest-unreadable.golden.json
+=7  Runs[ingest].Result.ErrorCode
+~        "ErrorCode": "REMOTE_PACKAGE_NOT_FOUND",
+~        "ErrorSummary": "golden: REMOTE_PACKAGE_NOT_FOUND",
+=7  Runs[ingest].Calls
+~      "Calls": [
++        "packages.Tracking key=hepsiburada-webhook-package:pkg-unknown \"pkg-unknown\""
++      ]
+=6  Runs[ingest-again].Result.ErrorCode
+~        "ErrorCode": "REMOTE_PACKAGE_NOT_FOUND",
+~        "ErrorSummary": "golden: REMOTE_PACKAGE_NOT_FOUND",
+=7  Runs[ingest-again].Calls
+~      "Calls": [
++        "packages.Tracking key=hepsiburada-webhook-package:pkg-unknown \"pkg-unknown\""
++      ]
+=7  Tables[InboxMessage].Rows[0].ExternalMessageId
+~          "ExternalMessageId": "golden-connection:order_event:packages/PKG-UNKNOWN/deliver:h2",
+=41  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:01:04",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "REMOTE_PACKAGE_NOT_FOUND",
+~          "LastErrorAt": "T+00:01:06",
+~          "LastFailedCount": 2,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 1,
+=21

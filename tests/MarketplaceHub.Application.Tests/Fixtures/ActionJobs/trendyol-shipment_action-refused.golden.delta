@@ -1,0 +1,35 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-shipment_action-accepted.golden.json
+=6  Runs[send].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "REMOTE_VALIDATION",
+~        "ErrorSummary": "golden: REMOTE_VALIDATION",
+=4  Runs[send].Result.Succeeded
+~        "Succeeded": false,
+=3  Runs[send].Calls[0]
+~        "orders.PackageAction key=shipment-action:job {\"ExternalPackageId\":\"P1\",\"Action\":\"PICKING\",\"PayloadJson\":\"{\\\"lines\\\":[{\\\"lineId\\\":1,\\\"quantity\\\":2}]}\",\"StoreFrontCode\":\"TR\"}"
+-        "orders.GetHinted key=shipment-action:job:readback \"5001\" {\"OrderedAt\":\"2029-12-31T09:00:00+00:00\",\"LastModifiedAt\":\"2030-01-01T06:00:00+00:00\",\"StoreFrontCode\":\"TR\"}"
+=16  Runs[same-job-again].Calls
+~      "Calls": [
++        "orders.PackageAction key=shipment-action:job {\"ExternalPackageId\":\"P1\",\"Action\":\"PICKING\",\"PayloadJson\":\"{\\\"lines\\\":[{\\\"lineId\\\":1,\\\"quantity\\\":2}]}\",\"StoreFrontCode\":\"TR\"}",
++        "orders.GetHinted key=shipment-action:job:readback \"5001\" {\"OrderedAt\":\"2029-12-31T09:00:00+00:00\",\"LastModifiedAt\":\"2030-01-01T06:00:00+00:00\",\"StoreFrontCode\":\"TR\"}"
++      ]
+=8  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:01:09",
+=1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:01:07",
+=6  Tables[ExternalEffectRecord].Rows[0].SentAt
+~          "SentAt": "T+00:01:09",
+=97  Tables[Order].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:01:11",
+=122  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:01:11",
+=13  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:01:06",
+~          "LastChangedCount": 1,
+=8  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 1,
+~          "LastRequestCount": 2,
+=3  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:13",
+~          "LastUpdatedCount": 2,
+=20

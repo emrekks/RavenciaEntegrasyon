@@ -1,0 +1,177 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-price_inventory_sync-repeat-request.golden.json
+=3  Runs[automatic].Run
+~      "Run": "automatic",
+~      "JobType": "STOCK_RECONCILIATION",
+=1  Runs[automatic].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": "AUTOMATIC_WRITES_OFF",
+~        "ErrorSummary": "<message:AUTOMATIC_WRITES_OFF#2>",
+=4  Runs[automatic].Result.Succeeded
+~        "Succeeded": true,
+=2  Runs[automatic].Calls
+~      "Calls": []
+~    },
+~    {
++      "Run": "automatic-again",
++      "JobType": "STOCK_RECONCILIATION",
+@ 6-16  Runs[automatic-again].Result
+=11
++      "Calls": []
+=57  Tables[InventoryItem].Table
+-      "Table": "ConnectionSyncPolicy",
+-      "Rows": [
+-        {
+-          "ConnectionId": "connection",
+-          "Enabled": true,
+-          "EnabledAt": null,
+-          "Id": "policy-MANUAL_WRITE",
+-          "IdleBackoffEnabled": true,
+-          "IdleIntervalSeconds": null,
+-          "IntervalSeconds": 0,
+-          "JitterSeconds": 0,
+-          "LastScheduledAt": null,
+-          "OverlapSeconds": 0,
+-          "ResourceType": "MANUAL_WRITE",
+-          "TenantId": "tenant",
+-          "UserDefined": true,
+-          "Version": 1
+-        }
+-      ]
+-    },
+-    {
+-      "Table": "IntegrationJob",
+-      "Rows": [
+-        {
+-          "AttemptCount": 0,
+-          "AvailableAt": "T+00:00:00",
+-          "CompletedAt": null,
+-          "ConflictCount": 0,
+-          "ConnectionId": "connection",
+-          "CorrelationId": "golden",
+-          "CreatedAt": "T+00:00:00",
+-          "EffectIdempotencyKey": "price-inventory:job",
+-          "HeartbeatAt": null,
+-          "Id": "job",
+-          "JobDedupKey": "golden-pi:job",
+-          "JobType": "PRICE_INVENTORY_SYNC",
+-          "LastErrorCode": null,
+-          "LastErrorSummary": null,
+-          "LeaseExpiresAt": null,
+-          "LeaseTokenHash": null,
+-          "LockGroup": null,
+-          "MaxAttempts": 6,
+-          "OperationType": "sync",
+-          "PayloadHash": "<hash>",
+-          "PayloadJson": {
+-            "JobId": "job",
+-            "ConnectionId": "connection",
+-            "Phase": "SUBMIT",
+-            "PayloadHash": "6522FE27C53BACDEA3A35109E406AA64DB1343835C33D7CD7EF95E72AF105D96",
+-            "PayloadJson": {
+-              "items": [
+-                {
+-                  "barcode": "869200000001",
+-                  "quantity": 5,
+-                  "salePrice": 120.00,
+-                  "listPrice": 150.00
+-                },
+-                {
+-                  "barcode": "869200000002",
+-                  "quantity": 5,
+-                  "salePrice": 120.00,
+-                  "listPrice": 150.00
+-                }
+-              ]
+-            },
+-            "Lines": [
+-              {
+-                "VariantId": "variant-PS-1",
+-                "OfferId": "offer-PS-1",
+-                "Barcode": "869200000001",
+-                "Quantity": 5,
+-                "ListPrice": 150.00,
+-                "SalePrice": 120.00,
+-                "Currency": "TRY",
+-                "ProjectionVersion": 1,
+-                "PriceVersion": 1,
+-                "PriceHash": "4B5E1BC1D699ACCC48D3DA7DF48BFA7E440B9D2C1BC98F8DBEDBB51B63B7E220",
+-                "MerchantSku": "PS-1",
+-                "HepsiburadaSku": "869200000001",
+-                "ExternalVariantId": null,
+-                "QuantityOmitted": false,
+-                "PriceOmitted": false,
+-                "SafetyStock": 0.0000,
+-                "PriceHeld": false,
+-                "StockHeld": false
+-              },
+-              {
+-                "VariantId": "variant-PS-2",
+-                "OfferId": "offer-PS-2",
+-                "Barcode": "869200000002",
+-                "Quantity": 5,
+-                "ListPrice": 150.00,
+-                "SalePrice": 120.00,
+-                "Currency": "TRY",
+-                "ProjectionVersion": 1,
+-                "PriceVersion": 1,
+-                "PriceHash": "4B5E1BC1D699ACCC48D3DA7DF48BFA7E440B9D2C1BC98F8DBEDBB51B63B7E220",
+-                "MerchantSku": "PS-2",
+-                "HepsiburadaSku": "869200000002",
+-                "ExternalVariantId": null,
+-                "QuantityOmitted": false,
+-                "PriceOmitted": false,
+-                "SafetyStock": 0.0000,
+-                "PriceHeld": false,
+-                "StockHeld": false
+-              }
+-            ],
+-            "ExternalOperationId": null,
+-            "SubmittedAt": null,
+-            "VariantId": null,
+-            "ProductId": "product",
+-            "Manual": true,
+-            "Automatic": false,
+-            "Trigger": null,
+-            "HoldPrice": false,
+-            "HoldStock": false
+-          },
+-          "PayloadVersion": 1,
+-          "Priority": 0,
+-          "ProgressCurrent": 0,
+-          "ProgressFailed": 0,
+-          "ProgressLabel": null,
+-          "ProgressPercent": null,
+-          "ProgressProcessed": 0,
+-          "ProgressReceived": 0,
+-          "ProgressSkipped": 0,
+-          "ProgressTotal": null,
+-          "ResourceType": "inventory",
+-          "RetriedAt": null,
+-          "StartedAt": null,
+-          "Status": "Leased",
+-          "TenantId": "tenant",
+-          "TriggerType": "scheduled",
+-          "Version": 1,
+-          "WaitingChecks": 0
+-        }
+-      ]
+-    },
+-    {
+=217  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=3  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:01:03",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 0,
+~          "LastRetryCount": 0,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:04",
+=2  Tables[SyncCursor].Rows[0].ResourceType
+~          "ResourceType": "STOCK_RECONCILIATION",
+=1  Tables[SyncCursor].Rows[0].Version
+~          "Version": 5
+=14

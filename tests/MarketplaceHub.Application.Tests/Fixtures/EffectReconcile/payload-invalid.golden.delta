@@ -1,0 +1,12 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: already-completed.golden.json
+=6  Runs[check].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "EFFECT_RECONCILE_PAYLOAD_INVALID",
+~        "ErrorSummary": "<message:EFFECT_RECONCILE_PAYLOAD_INVALID>",
+=4  Runs[check].Result.Succeeded
+~        "Succeeded": false,
+=11  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+~          "CompletedAt": null,
+=7  Tables[ExternalEffectRecord].Rows[0].Outcome
+~          "Outcome": null,
+=177

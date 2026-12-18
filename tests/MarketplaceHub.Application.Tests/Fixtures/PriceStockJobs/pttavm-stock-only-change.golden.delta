@@ -1,0 +1,8 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-only-change.golden.json
+=5  Request.items[0].priceWithVat
+~        "priceWithVat": 250.00,
+~        "vatRate": 20.0000,
+~        "quantity": 7
+=7  Lines[0].ListPrice
+~      "ListPrice": 250.00,
+=8

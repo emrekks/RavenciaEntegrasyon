@@ -85,17 +85,16 @@ public sealed partial class GoldenMessagesTests
     [Fact]
     public void TheCatalogueAndTheGoldensAgree()
     {
-        var fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures");
-        var goldens = Directory.GetFiles(fixtures, "*.golden.json", SearchOption.AllDirectories);
+        // The source folder, read through GoldenStore: a golden stored as changes to another is checked as its full text.
+        var goldens = GoldenStore.All(Path.Combine(TestRepository.TestProject(), "Fixtures"));
         Assert.NotEmpty(goldens);
         var used = new HashSet<string>(StringComparer.Ordinal);
         var plain = new List<string>();
         var texts = GoldenMessageTexts.Texts.Values.ToHashSet(StringComparer.Ordinal);
-        foreach (var file in goldens)
+        foreach (var (golden, content) in goldens)
         {
-            var content = File.ReadAllText(file);
             foreach (Match match in TokenPattern().Matches(content)) used.Add(match.Groups["key"].Value);
-            plain.AddRange(MessageFields(JsonNode.Parse(content)).Where(texts.Contains).Select(text => $"{Path.GetRelativePath(fixtures, file)}: {text}"));
+            plain.AddRange(MessageFields(JsonNode.Parse(content)).Where(texts.Contains).Select(text => $"{golden}: {text}"));
         }
         Assert.Equal([], [.. GoldenMessageTexts.Texts.Keys.Except(used).Order(StringComparer.Ordinal)]);
         Assert.Equal([], [.. used.Except(GoldenMessageTexts.Texts.Keys).Order(StringComparer.Ordinal)]);

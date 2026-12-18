@@ -1,0 +1,152 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: instant-trendyol-lines-settled.golden.json
+=3  Runs[reject].Run
+~      "Run": "reject",
+=1  Runs[reject].Result.Value
+~        "Value": {
+~          "Id": "claim",
+~          "ExternalClaimId": "R-CLAIM",
+~          "OrderNumber": "R-ORDER",
+~          "Status": "REJECTED",
+~          "RawStatus": "Rejected",
++          "ReasonCode": null,
++          "ReasonText": null,
++          "ActionDueAt": "2030-01-07T09:00:00+00:00",
++          "AllowedActions": [],
++          "Version": 3,
++          "CustomerName": "Golden",
++          "OrderedAt": "2029-12-27T09:00:00+00:00",
++          "OrderAmount": 100.0000,
++          "Currency": "TRY",
++          "CargoProviderName": null,
++          "CargoTrackingNumber": null,
++          "Lines": [
++            {
++              "Id": "return-line-1",
++              "ExternalLineId": "CI-1",
++              "OrderLineId": "order-line-1",
++              "Sku": "R-SKU-1",
++              "Barcode": null,
++              "Title": "Ürün 1",
++              "Quantity": 2.0000,
++              "DisposedQuantity": 0,
++              "RemainingQuantity": 2.0000,
++              "UnitPrice": 50.0000,
++              "ImageUrl": "/api/v1/orders/product-image?barcode=R-SKU-1&connectionId=connection",
++              "HasInventoryMapping": true,
++              "OptionSignature": "Beden=1",
++              "ModelCode": null,
++              "Status": "REJECTED",
++              "ReturnAmounts": null,
++              "AcceptDetail": null,
++              "MarketplaceNote": null,
++              "Resolved": null,
++              "AcceptedBySeller": null,
++              "DecisionPending": false,
++              "StockDispositionAvailable": false,
++              "StockPending": false,
++              "FallbackImageUrl": null
++            },
+@ 24-49 "1"→"2"  Runs[reject].Result.Value.Lines[1]
+=11
+~              "ImageUrl": "/api/v1/orders/product-image?barcode=R-SKU-2&connectionId=connection",
+~              "HasInventoryMapping": false,
+=12
+~            }
++          ],
++          "StockDispositionAvailable": false,
++          "ApprovedAt": null,
++          "ExternalWritesEnabled": true,
++          "DecisionPending": false,
++          "PlatformCode": "TRENDYOL",
++          "CargoTrackingLink": null,
++          "ActionDueAtEstimated": true,
++          "ReturnAmounts": null,
++          "CustomerRequest": null,
++          "WholeClaimDecision": false,
++          "RejectNeedsReturnShipment": false,
++          "StockPendingNextSync": false,
++          "ExchangeApproved": false,
++          "ExchangeMarkAvailable": false,
++          "ExchangeMarkedByOwner": false
+=1  Runs[reject].Result.Error
+~        "Error": null,
++        "Succeeded": true
+=1  Runs[reject].Calls
+~      "Calls": [
++        "returns.IssueReasons key=return-issue-reasons:connection",
++        "returns.Execute key=golden-readback-failed {\"ExternalClaimId\":\"R-CLAIM\",\"ExternalLineItemIds\":[\"CI-1\",\"CI-2\"],\"Action\":\"REJECT\",\"ReasonCode\":\"R-PLAIN\",\"Explanation\":\"okunamadı\",\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":null}",
++        "returns.Get key=golden-readback-failed:readback \"R-CLAIM\""
++      ]
+=25  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": "RETURN_REJECT",
++          "CompletedAt": "T+00:00:03",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:02",
++          "EffectType": "TRENDYOL_INSTANT_RETURN_ACTION",
++          "ExpectedValue": null,
++          "Id": "id2",
++          "IdempotencyKey": "golden-readback-failed",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:00:03",
++          "TargetId": "claim",
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
+=71  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id3",
+=116  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id4",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id4",
+=83  Tables[ReturnClaim].Rows[0].RawStatus
+~          "RawStatus": "Rejected",
+=13  Tables[ReturnClaim].Rows[0].Status
+~          "Status": "Rejected",
+~          "TabGroup": "REJECTED",
+=1  Tables[ReturnClaim].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:03",
+~          "Version": 3
+=4  Tables[ReturnDecision].Table
++      "Table": "ReturnDecision",
++      "Rows": [
++        {
++          "Action": "REJECT",
++          "ActorUserId": "actor",
++          "ClaimId": "claim",
++          "CompletedAt": null,
++          "CreatedAt": "T+00:00:02",
++          "ErrorCode": null,
++          "Explanation": "okunamadı",
++          "ExternalOperationId": "return-op-1",
++          "Id": "id5",
++          "IdempotencyKey": "golden-readback-failed",
++          "ReasonCode": "R-PLAIN",
++          "ReturnLineIds": [
++            "return-line-1",
++            "return-line-2"
++          ],
++          "Status": "SUBMITTED",
++          "StockLinesJson": null,
++          "StockSettledAt": null,
++          "StockStatus": null,
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=11  Tables[ReturnLine].Rows[0].RawStatus
+~          "RawStatus": "Rejected",
+=12  Tables[ReturnLine].Rows[1].RawStatus
+~          "RawStatus": "Rejected",
+=12  Tables[IntegrationOutboxEvent (counted)].Rows[4]
+~        "returns ReturnClaim created x1",
++        "returns ReturnClaim updated x2"
+=5

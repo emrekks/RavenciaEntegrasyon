@@ -1,0 +1,132 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=30  Runs[2. send-1].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "PRICE_INVENTORY_REJECTED",
+~        "ErrorSummary": "<message:PRICE_INVENTORY_REJECTED>",
+~        "RetryAfter": null,
+=12  Runs[2. send-1].Saves[1]
++        "no-transaction: Added OperationalIssue x2, Modified PriceStockSendLog x2",
+=2  Runs[2. send-1].ClockReads
+~      "ClockReads": 7
+-    },
+-    {
+-      "Step": "3. send-2",
+-      "Result": {
+-        "Kind": "Succeeded",
+-        "ErrorCode": null,
+-        "ErrorSummary": null,
+-        "RetryAfter": null,
+-        "RemoteRequestId": null,
+-        "RefundAttempt": false,
+-        "BackOffConnection": false,
+-        "Succeeded": true,
+-        "Continues": false
+-      },
+-      "Thrown": null,
+-      "Calls": [
+-        "products.GetOperation key=price-inventory:job-1:poll \"batch-golden-1\""
+-      ],
+-      "Saves": [
+-        "no-transaction: Modified SyncCursor x1",
+-        "no-transaction: Modified ChannelOffer x2, Modified PriceStockSendLog x2",
+-        "no-transaction: ",
+-        "no-transaction: Modified SyncCursor x1"
+-      ],
+-      "ClockReads": 6
+=12  Tables[ChannelOffer].Rows[0].LastSentAt
+~          "LastSentAt": "T-01:00:00",
+=2  Tables[ChannelOffer].Rows[0].LastSentQuantity
+~          "LastSentQuantity": 3.0000,
+=1  Tables[ChannelOffer].Rows[0].LastStockProjectionVersion
+~          "LastStockProjectionVersion": 0,
+=10  Tables[ChannelOffer].Rows[0].Version
+~          "Version": 1
+=7  Tables[ChannelOffer].Rows[1].LastSentAt
+~          "LastSentAt": "T-01:00:00",
+=1  Tables[ChannelOffer].Rows[1].LastSentListPrice
+~          "LastSentListPrice": 130.0000,
+=1  Tables[ChannelOffer].Rows[1].LastSentSalePrice
+~          "LastSentSalePrice": 100.0000,
+=11  Tables[ChannelOffer].Rows[1].Version
+~          "Version": 1
+=262  Tables[OperationalIssue].Table
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "TRENDYOL_BARCODE_LOCKED",
++          "ConnectionId": null,
++          "DedupeKey": "price-inventory:connection:869200000001:TRENDYOL_BARCODE_LOCKED",
++          "FirstSeenAt": "T+00:00:41",
++          "Id": "id2",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:00:41",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "Pazar yeri fiyat-stok satırı reddedildi: 869200000001 — Barkod kilitli.",
++          "TenantId": "tenant"
++        },
+@ 368-392 "TRENDYOL_BARCODE_LOCKED"→"TRENDYOL_SALE_BLOCKED"  Tables[OperationalIssue].Rows[1]
+=8
+~          "DedupeKey": "price-inventory:connection:869200000002:TRENDYOL_SALE_BLOCKED",
+~          "FirstSeenAt": "T+00:00:42",
+~          "Id": "id3",
+=2
+~          "LastSeenAt": "T+00:00:42",
+=8
+~          "Summary": "Pazar yeri fiyat-stok satırı reddedildi: 869200000002 — Ürün satışa kapalı.",
+=1
+~        }
++      ]
++    },
++    {
+=29  Tables[PriceStockSendLog].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:40",
+=3  Tables[PriceStockSendLog].Rows[0].ErrorCode
+~          "ErrorCode": "TRENDYOL_BARCODE_LOCKED",
+~          "ErrorMessage": "Barkod kilitli",
+=1  Tables[PriceStockSendLog].Rows[0].Id
+~          "Id": "id4",
+=9  Tables[PriceStockSendLog].Rows[0].Result
+~          "Result": "REJECTED",
+=7  Tables[PriceStockSendLog].Rows[1].CompletedAt
+~          "CompletedAt": "T+00:00:40",
+=3  Tables[PriceStockSendLog].Rows[1].ErrorCode
+~          "ErrorCode": "TRENDYOL_SALE_BLOCKED",
+~          "ErrorMessage": "Ürün satışa kapalı",
+=1  Tables[PriceStockSendLog].Rows[1].Id
+~          "Id": "id5",
+=9  Tables[PriceStockSendLog].Rows[1].Result
+~          "Result": "REJECTED",
+=20  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id6",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id6",
+=69  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 1,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id7",
+~          "LastAttemptAt": "T+00:00:37",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "PRICE_INVENTORY_REJECTED",
+~          "LastErrorAt": "T+00:00:43",
+~          "LastFailedCount": 1,
+=5  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 1,
+=1  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:06",
+~          "LastSuccessAt": null,
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 5
+=14

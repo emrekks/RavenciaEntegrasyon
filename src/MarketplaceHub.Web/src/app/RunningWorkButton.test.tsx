@@ -46,12 +46,17 @@ describe('the Çalışanlar button', () => {
     expect(trigger().classList.contains('is-running')).toBe(false)
     expect(host!.querySelector('.rv-topbar-running-count')).toBeNull()
     expect(trigger().getAttribute('aria-expanded')).toBe('false')
+    expect(trigger().title).toBe('Çalışan iş yok')
+    expect(host!.querySelector('.rv-running-ring')).toBeNull()
   })
 
-  it('turns and counts the runs that are going on, not the ones that ended', () => {
+  it('shows the ring and counts the runs that are going on, not the ones that ended', () => {
     render([run, { ...run, id: 'r2', status: 'RUNNING' }, { ...run, id: 'r3', status: 'COMPLETED' }])
     expect(trigger().classList.contains('is-running')).toBe(true)
     expect(host!.querySelector('.rv-topbar-running-count')?.textContent).toBe('2')
+    expect(trigger().title).toBe('Çalışanlar: 2 iş sürüyor')
+    expect(host!.querySelector('.rv-running-ring circle.rv-running-ring-arc')).not.toBeNull()
+    expect(trigger().querySelector('.ui-icon-tasks')).not.toBeNull()
   })
 
   it('counts none for a failed or odd answer', () => {
@@ -121,15 +126,18 @@ describe('the bell panel without Çalışanlar', () => {
   })
 })
 
-describe('the icon turns only where motion is allowed', () => {
-  it('puts the spin inside prefers-reduced-motion: no-preference and nowhere else', () => {
-    const spins = [...buttonCss.matchAll(/animation:\s*rv-running-spin/g)]
-    expect(spins).toHaveLength(1)
+describe('the ring turns only where motion is allowed', () => {
+  it('puts the turning and the count pop inside prefers-reduced-motion: no-preference and nowhere else', () => {
+    const turns = [...buttonCss.matchAll(/animation:\s*rv-running-ring-turn/g)]
+    const pops = [...buttonCss.matchAll(/animation:\s*rv-running-count-pop/g)]
+    expect(turns).toHaveLength(1)
+    expect(pops).toHaveLength(1)
     const media = buttonCss.indexOf('@media (prefers-reduced-motion: no-preference)')
     expect(media).toBeGreaterThan(-1)
-    expect(spins[0]!.index!).toBeGreaterThan(media)
-    // The count and the colour stay when the icon holds still.
-    expect(buttonCss).toMatch(/\.rv-topbar-running-trigger\.is-running \{ color:/)
+    expect(turns[0]!.index!).toBeGreaterThan(media)
+    expect(pops[0]!.index!).toBeGreaterThan(media)
+    // Without motion the ring is a static partial arc (a dash shorter than the circle) and the count stays.
+    expect(buttonCss).toMatch(/\.rv-running-ring-arc \{[^}]*stroke-dasharray: 28 66\.2/)
     expect(buttonCss).toMatch(/\.rv-topbar-running-count \{/)
   })
 })

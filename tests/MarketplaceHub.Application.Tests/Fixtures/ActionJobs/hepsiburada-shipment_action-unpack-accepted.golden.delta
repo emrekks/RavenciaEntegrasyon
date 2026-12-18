@@ -1,0 +1,50 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-shipment_action-accepted.golden.json
+=17  Runs[send].Calls[0]
+~        "orders.PackageAction key=shipment-action:job {\"ExternalPackageId\":\"P1\",\"Action\":\"UNPACK\",\"PayloadJson\":\"{\\\"lines\\\":[{\\\"lineId\\\":1,\\\"quantity\\\":2}]}\",\"StoreFrontCode\":\"TR\"}",
+=25  Tables[ExternalEffectRecord].Rows[0].Action
+~          "Action": null,
+=44  Tables[IntegrationJob].Rows[0].PayloadJson.Action
+~            "Action": "UNPACK",
+=43  Tables[Order].Rows[0].DerivedStatus
+~          "DerivedStatus": "NEW",
+=18  Tables[Order].Rows[0].UpdatedAt
+~          "UpdatedAt": "T-00:30:00",
+~          "Version": 1
+=18  Tables[OrderLine].Rows[0].RawStatus
+~          "RawStatus": "Created",
+=10  Tables[OrderLine].Rows[0].Version
+~          "Version": 1
+=7  Tables[OrderStatusHistory].Rows[0].CanonicalStatus
+~          "CanonicalStatus": "CANCELLED",
+=1  Tables[OrderStatusHistory].Rows[0].OccurredAt
++          "OccurredAt": "T+00:00:04",
++          "OrderId": "order-5001",
++          "PackageId": "package-P1",
++          "RawStatus": "UNPACKED_BY_PANEL",
++          "RecordedAt": "T+00:00:04",
++          "SourceEventId": "panel-unpack:package-P1:1893488404000",
++          "TenantId": "tenant"
++        },
++        {
++          "CanonicalStatus": "NEW",
++          "Id": "id4",
+=17  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id5",
+=15  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "HEPSIBURADA",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=34  Tables[ShipmentPackage].Rows[0].RawStatus
+~          "RawStatus": "UNPACKED_BY_PANEL",
+=1  Tables[ShipmentPackage].Rows[0].Status
+~          "Status": "Cancelled",
+=3  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:04",
+=12  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id6",
+~          "LastAttemptAt": "T+00:01:08",
+=14  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:09",
+=13  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+-        "orders Order updated x1",
+=7

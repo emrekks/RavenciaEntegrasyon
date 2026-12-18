@@ -1,0 +1,34 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-connection_test-verified.golden.json
+=6  Runs[test].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "HEPSIBURADA_REQUIRED_READ_CAPABILITY",
+~        "ErrorSummary": "<message:HEPSIBURADA_REQUIRED_READ_CAPABILITY>",
+=4  Runs[test].Result.Succeeded
+~        "Succeeded": false,
+=11  Runs[test-again].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "HEPSIBURADA_REQUIRED_READ_CAPABILITY",
+~        "ErrorSummary": "<message:HEPSIBURADA_REQUIRED_READ_CAPABILITY>",
+=4  Runs[test-again].Result.Succeeded
+~        "Succeeded": false,
+=18  Tables[PlatformCapability].Rows[0].EvidenceNote
+~          "EvidenceNote": "golden ORDER_READ UNSUPPORTED",
+=6  Tables[PlatformCapability].Rows[0].SupportLevel
+~          "SupportLevel": "Unknown",
+=34  Tables[PlatformConnection].Rows[0].LastErrorClass
+~          "LastErrorClass": "NotSupported",
+~          "LastErrorCode": "HEPSIBURADA_REQUIRED_READ_CAPABILITY",
+~          "LastSuccessAt": null,
+=4  Tables[PlatformConnection].Rows[0].Status
+~          "Status": "DRAFT",
+=10  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 2,
+=7  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "HEPSIBURADA_REQUIRED_READ_CAPABILITY",
+~          "LastErrorAt": "T+00:01:08",
+~          "LastFailedCount": 1,
+=5  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 1,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": null,
+=18

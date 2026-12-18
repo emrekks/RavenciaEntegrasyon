@@ -1,0 +1,14 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-connection_test-verified.golden.json
+=4  Runs[test].JobType
+~      "JobType": "SHOPIFY_CONNECTION_TEST",
+=18  Runs[test-again].JobType
+~      "JobType": "SHOPIFY_CONNECTION_TEST",
+=63  Tables[PlatformConnection].Rows[0].ApiVersion
+~          "ApiVersion": "2026-01",
+=1  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "SHOPIFY",
+=1  Tables[PlatformConnection].Rows[0].ExternalStoreId
+~          "ExternalStoreId": "store-from-marketplace",
+=5  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "SHOPIFY",
+=51
