@@ -74,7 +74,15 @@ internal sealed record PriceInventoryBuildOptions
 // here, queries nothing and changes no line (null: not observed).
 internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWriteObservations? observations = null, TimeProvider? timeProvider = null)
 {
-    private const int MaximumBatchSize = 1000;
+    internal const int MaximumBatchSize = 1000;
+
+    // The PTT AVM build (PttAvmPriceInventoryBuild), made once per composer over its context, observations and clock.
+    private PttAvmPriceInventoryBuild? pttAvm;
+    private PttAvmPriceInventoryBuild PttAvm => pttAvm ??= new(this, db, observations, timeProvider);
+
+    // The Trendyol, Hepsiburada and Shopify build (StandardPriceInventoryBuild), made once per composer over its context and observations.
+    private StandardPriceInventoryBuild? standard;
+    private StandardPriceInventoryBuild Standard => standard ??= new(this, db, observations);
 
     // The options are PriceInventoryBuildOptions; each one left out keeps the meaning it had as a parameter left out.
     public async Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, PriceInventoryBuildOptions options, CancellationToken cancellationToken)
@@ -101,15 +109,15 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         return WithInvalidOffers(result, invalid);
     }
 
-    private HashSet<Guid> heldPrices = [];
+    internal HashSet<Guid> heldPrices = [];
     internal bool PriceHeldFor(Guid variantId) => heldPrices.Contains(variantId);
     private bool holdFirstPrices;
-    private bool resendFulfilledPrice;
-    private readonly HashSet<Guid> firstPricesHeld = [];
+    internal bool resendFulfilledPrice;
+    internal readonly HashSet<Guid> firstPricesHeld = [];
 
     // Whether the retry pass holds this offer's price: the nightly run's own first-ever rule (FullStockReconcileRuns.
     // FirstEverPrice), applied only where the line would carry a price, as the nightly plan does.
-    private bool FirstPriceHeld(ChannelOffer offer, string code) =>
+    internal bool FirstPriceHeld(ChannelOffer offer, string code) =>
         holdFirstPrices && FullStockReconcileRuns.FirstEverPrice(offer.LastSentCode, offer.LastSentSalePrice, code);
 
     // The variants whose first-ever price the last retry build held, the lines it skipped by the loop shield too (one
@@ -121,7 +129,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
 
     // The stock codes the last build left out because Hepsiburada has not shown their listing yet (LISTING_PENDING).
     public IReadOnlyList<string> ListingPendingSkus => listingPending;
-    private readonly List<string> listingPending = [];
+    internal readonly List<string> listingPending = [];
 
     // An automatic build that left offers out: with other lines to send they ride along on the draft; with none, the
     // first one is the build's outcome (the dispatch reports it as an issue, as before).
@@ -135,7 +143,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     }
 
     // A row the marketplace cannot take: a send from the panel fails as before, an automatic one leaves it out.
-    private static ServiceResult<PriceInventoryDraft>? Refuse(bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid variantId, string sku, string code, string message, int status = 422)
+    internal static ServiceResult<PriceInventoryDraft>? Refuse(bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid variantId, string sku, string code, string message, int status = 422)
     {
         if (!automatic) return ServiceResult<PriceInventoryDraft>.Fail(code, message, status);
         invalid.Add(new(variantId, sku, code, message));
@@ -180,22 +188,22 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             return ServiceResult<PriceInventoryDraft>.Fail("PRICE_INVENTORY_FIELDS_UNSUPPORTED", "Bu pazaryeri fiyatı ve stoğu ayrı ayrı göndermeyi desteklemiyor.", 422);
         // PTT AVM widens a product to its model family itself (its request is built per PTT AVM product).
         if (string.Equals(connection.PlatformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase))
-            return await BuildPttAvmAsync(tenantId, connectionId, cancellationToken, variantId, productId, variantScoped, automatic, invalid, resend, resendRideAlong, pttAvmPartialAllowed);
+            return await PttAvm.BuildPttAvmAsync(tenantId, connectionId, cancellationToken, variantId, productId, variantScoped, automatic, invalid, resend, resendRideAlong, pttAvmPartialAllowed);
         var productScope = await ProductFamilyScopeAsync(tenantId, productId, cancellationToken);
         if (string.Equals(connection.PlatformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase))
             return await BuildN11Async(tenantId, connectionId, cancellationToken, variantId, productScope, variantScoped, automatic, invalid, resend, resendPrice);
         if (string.Equals(connection.PlatformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase))
             return await BuildPazaramaAsync(tenantId, connectionId, cancellationToken, variantId, productScope, variantScoped, automatic, invalid, resend, resendPrice);
-        return await BuildStandardAsync(new(platformCode, externalStoreId, tenantId, connectionId, variantId, productScope, variantScoped, automatic, invalid, holdPrice, holdStock, resend), cancellationToken);
+        return await Standard.BuildStandardAsync(new(platformCode, externalStoreId, tenantId, connectionId, variantId, productScope, variantScoped, automatic, invalid, holdPrice, holdStock, resend), cancellationToken);
     }
 
     // Where a stage of a price/stock build leaves it. Stop(result) ends the build with that result (a refusal, or the build's own
     // early answer); Continue goes on (with the stage's value where it has one); Skip leaves out the row or product the stage was
     // given and goes on with the next (a loop's `continue`). All are named, so a stage never stops or goes on by a null or by an
     // implicit conversion.
-    private enum BuildFlow { Continue, Skip, Stop }
+    internal enum BuildFlow { Continue, Skip, Stop }
 
-    private readonly struct BuildStage<T>
+    internal readonly struct BuildStage<T>
     {
         private BuildStage(BuildFlow flow, T value, ServiceResult<PriceInventoryDraft>? result) => (Flow, Value, Result) = (flow, value, result);
         public BuildFlow Flow { get; }
@@ -205,7 +213,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         public static BuildStage<T> Continue(T value) => new(BuildFlow.Continue, value, null);
     }
 
-    private readonly struct BuildStep
+    internal readonly struct BuildStep
     {
         private BuildStep(BuildFlow flow, ServiceResult<PriceInventoryDraft>? result) => (Flow, Result) = (flow, result);
         public BuildFlow Flow { get; }
@@ -215,240 +223,11 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         public static BuildStep Skip => new(BuildFlow.Skip, null);
     }
 
-    // What a Trendyol, Hepsiburada or Shopify build is asked for.
-    private sealed record StandardScope(string PlatformCode, string ExternalStoreId, Guid TenantId, Guid ConnectionId, Guid? VariantId, Guid[]? ProductScope,
-        bool VariantScoped, bool Automatic, List<InvalidPriceInventoryOffer> Invalid, bool HoldPrice, bool HoldStock, Guid[]? Resend);
-
-    // The rows a Trendyol, Hepsiburada or Shopify build judges, and the stock codes of those without a MAIN stock row.
-    private sealed record StandardRows(List<GenericPriceInventoryRow> Rows, List<string> MissingInventory);
-
-    // What every row of a Trendyol, Hepsiburada or Shopify build is judged with, and the lines and settled offers it gathers.
-    private sealed record StandardRowContext(StandardScope Scope, bool IsHepsiburada, bool IsTrendyol, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> Cards,
-        Dictionary<Guid, string> RefusedPrices, OfferWriteModelDecider Model, List<PriceInventoryPushLine> Lines, List<SettledOffer> Settled);
-
-    // Trendyol, Hepsiburada and Shopify: the rows to send (ReadStandardRowsAsync), each judged by StandardLine in the order read,
-    // then the settled marks and the request.
-    private async Task<ServiceResult<PriceInventoryDraft>> BuildStandardAsync(StandardScope scope, CancellationToken cancellationToken)
-    {
-        var (tenantId, connectionId, variantScoped) = (scope.TenantId, scope.ConnectionId, scope.VariantScoped);
-        var force = scope.Resend is not null;
-        var connection = new { scope.PlatformCode, scope.ExternalStoreId };
-        var (isHepsiburada, isTrendyol) = (string.Equals(connection.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase), string.Equals(connection.PlatformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase));
-        // Shopify addresses a variant by its own id (the link id an import stored); the barcode is only the fallback
-        // for a variant published from the panel and never imported.
-        var isShopify = string.Equals(connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase);
-        var read = await ReadStandardRowsAsync(scope, isHepsiburada, isShopify, cancellationToken);
-        if (read.Flow == BuildFlow.Stop) return read.Result!;
-        var (rows, missingInventory) = read.Value;
-
-        var lines = new List<PriceInventoryPushLine>();
-        var settled = new List<SettledOffer>();
-        var cards = await CardPanelPricesAsync(tenantId, rows.Select(row => row.Variant.ProductId), cancellationToken);
-        // Owner decision of 27 Nov 2026 (TrendyolPriceRefusal): a Trendyol row whose price Trendyol refused goes with its
-        // stock alone while the price to send is the refused one; a send from the panel for that one variant still tries it.
-        var refusedPrices = isTrendyol && !variantScoped ? await TrendyolPriceRefusal.OpenMarksAsync(db, tenantId, connectionId, cancellationToken) : [];
-        var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, connection.PlatformCode, rows.Select(row => (row.Offer, row.Inventory)), OfferWriteModelDecider.MarksCurrent, this, cancellationToken);
-        var context = new StandardRowContext(scope, isHepsiburada, isTrendyol, cards, refusedPrices, model, lines, settled);
-        foreach (var row in rows)
-        {
-            var judged = StandardLine(context, row);
-            if (judged.Flow == BuildFlow.Stop) return judged.Result!;
-        }
-        observations?.Decided(lines, settled.Select(x => x.OfferId), firstPricesHeld);
-        if (!force) await SettleAsync(tenantId, settled, cancellationToken);
-        if (lines.Count == 0) return NoChanges(missingInventory);
-        // Dirty filtering must happen before the provider batch limit. A large
-        // catalog with only a few changed offers is a valid request, while a
-        // larger dirty set is drained deterministically in follow-up passes.
-        lines = lines.Take(isHepsiburada ? HepsiburadaHttpClient.MaxInventoryUploadItems : MaximumBatchSize).ToList();
-        var payload = isHepsiburada
-            ? HepsiburadaPayload(connection.ExternalStoreId, lines)
-            : isShopify
-                ? ShopifyPayload(lines)
-                : TrendyolPayload(lines);
-        return ServiceResult<PriceInventoryDraft>.Ok(new(Hash(payload), payload, lines) { MissingInventorySkus = missingInventory });
-    }
-
-    // The rows of a Trendyol, Hepsiburada or Shopify build: the variants published from the panel (LIVE listing rows), then the
-    // imported ones without listing rows. Stop: nothing to send (every code skipped by its health, no live offer, no stock row).
-    private async Task<BuildStage<StandardRows>> ReadStandardRowsAsync(StandardScope scope, bool isHepsiburada, bool isShopify, CancellationToken cancellationToken)
-    {
-        var (tenantId, connectionId, variantId, productScope, variantScoped, resend) = (scope.TenantId, scope.ConnectionId, scope.VariantId, scope.ProductScope, scope.VariantScoped, scope.Resend);
-        var published = await (from offer in db.ChannelOffers.AsNoTracking()
-                               join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
-                               join listingState in db.MarketplaceListingStates.AsNoTracking() on new { offer.TenantId, offer.ConnectionId, offer.VariantId } equals new { listingState.TenantId, listingState.ConnectionId, listingState.VariantId }
-                               join profile in db.ChannelListingProfiles.AsNoTracking() on new { offer.TenantId, offer.ConnectionId, ProductId = variant.ProductId } equals new { profile.TenantId, profile.ConnectionId, profile.ProductId }
-                               join listingVariant in db.ChannelListingVariants.AsNoTracking() on new
-                               {
-                                   profile.TenantId,
-                                   ProfileId = profile.Id,
-                                   VariantId = variant.Id
-                               } equals new { listingVariant.TenantId, listingVariant.ProfileId, listingVariant.VariantId }
-                               join remoteLink in db.MarketplaceVariantLinks.AsNoTracking().Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId)
-                                   on new { offer.TenantId, offer.ConnectionId, offer.VariantId } equals new { remoteLink.TenantId, remoteLink.ConnectionId, remoteLink.VariantId } into remoteLinks
-                               from remoteLink in remoteLinks.DefaultIfEmpty()
-                               join inventory in db.InventoryItems.AsNoTracking().Where(x => x.LocationCode == "MAIN") on new { offer.TenantId, offer.VariantId } equals new { inventory.TenantId, inventory.VariantId } into inventories
-                               from inventory in inventories.DefaultIfEmpty()
-                               where offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.Status == "ACTIVE" && listingState.ActualStatus == "LIVE" && listingVariant.ExternalBarcode != null
-                                    && (variantId == null || offer.VariantId == variantId)
-                                    && (productScope == null || productScope.Contains(variant.ProductId))
-                                    && (resend == null || resend.Contains(offer.VariantId))
-                               orderby variant.Id
-                               select new { Offer = offer, Variant = variant, Inventory = inventory, ListingBarcode = listingVariant.ExternalBarcode!, ListingSku = listingVariant.ExternalSku, Link = remoteLink }).ToListAsync(cancellationToken);
-        // A published variant goes by the codes the marketplace holds when its import read them (the seller may have
-        // changed them there), else by the codes it was published with. Codes the marketplace confirmed (read back
-        // by an import) need not equal the panel's.
-        // A link the marketplace refused twice as an unknown code is left out of a bulk or product send: it would only
-        // be refused again. A send for that one variant still goes; a code a scan missed is still sent.
-        // A code the marketplace no longer knows (NOT_FOUND) gets no send at all, a variant-scoped one included.
-        // A Hepsiburada product waiting for its listing ("onay bekliyor") is named, so the send says why it got nothing.
-        listingPending.AddRange(published.Where(row => row.Link?.HealthStatus == MarketplaceVariantLinkHealth.ListingPending).Select(row => row.Variant.Sku));
-        var skippedByHealth = published.RemoveAll(row => row.Link is not null && MarketplaceVariantLinkHealth.SkipsPush(row.Link.HealthStatus, variantScoped));
-        var rows = published.Select(row => new GenericPriceInventoryRow(row.Offer, row.Variant, row.Inventory,
-                isHepsiburada ? row.ListingBarcode : row.Link?.ExternalBarcode ?? row.ListingBarcode,
-                row.Link?.ExternalSku ?? row.ListingSku, row.Link?.ExternalId, row.Link?.ExternalSku is not null,
-                isShopify ? MarketplaceVariantLinkHealth.RemoteVariantId(row.Link?.ExternalId) : null, row.Link?.FulfilledByMarketplace))
-            .ToList();
-        // An imported variant has no listing rows: it goes by the marketplace codes its link carries. The listing rows the
-        // panel made for a matched product (ImportedListingProfiles) do not change that until a status check reads it live.
-        var publishedVariantIds = published.Select(row => row.Variant.Id).ToHashSet();
-        var listedVariantIds = await (from profile in db.ChannelListingProfiles.AsNoTracking()
-                                      join listingVariant in db.ChannelListingVariants.AsNoTracking() on new { profile.TenantId, ProfileId = profile.Id } equals new { listingVariant.TenantId, listingVariant.ProfileId }
-                                      where profile.TenantId == tenantId && profile.ConnectionId == connectionId && (profile.Source == null || profile.Source != ChannelListingProfileSource.MarketplaceImport)
-                                      select listingVariant.VariantId).Distinct().ToListAsync(cancellationToken);
-        var imported = await (from offer in db.ChannelOffers.AsNoTracking()
-                              join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
-                              join link in db.MarketplaceVariantLinks.AsNoTracking() on new { offer.TenantId, offer.ConnectionId, offer.VariantId } equals new { link.TenantId, link.ConnectionId, link.VariantId }
-                              join inventory in db.InventoryItems.AsNoTracking().Where(x => x.LocationCode == "MAIN") on new { offer.TenantId, offer.VariantId } equals new { inventory.TenantId, inventory.VariantId } into inventories
-                              from inventory in inventories.DefaultIfEmpty()
-                              where offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.Status == "ACTIVE"
-                                   && (isHepsiburada ? link.ExternalSku != null : isShopify || link.ExternalBarcode != null)
-                                   && (variantId == null || offer.VariantId == variantId)
-                                   && (productScope == null || productScope.Contains(variant.ProductId))
-                                   && (resend == null || resend.Contains(offer.VariantId))
-                              orderby variant.Id
-                              select new { Offer = offer, Variant = variant, Inventory = inventory, Link = link }).ToListAsync(cancellationToken);
-        foreach (var row in imported.Where(row => !publishedVariantIds.Contains(row.Variant.Id) && !listedVariantIds.Contains(row.Variant.Id)))
-        {
-            // Hepsiburada needs the hbSku beside the merchant SKU; a link that holds the merchant SKU instead stays out.
-            if (isHepsiburada && !HepsiburadaStageCertificationPolicy.LooksLikeHepsiburadaSku(row.Link.ExternalId)) continue;
-            if (row.Link.HealthStatus == MarketplaceVariantLinkHealth.ListingPending) listingPending.Add(row.Variant.Sku);
-            if (MarketplaceVariantLinkHealth.SkipsPush(row.Link.HealthStatus, variantScoped)) { skippedByHealth++; continue; }
-            rows.Add(new(row.Offer, row.Variant, row.Inventory, row.Link.ExternalBarcode ?? (isShopify ? row.Link.ExternalId : row.Link.ExternalSku!), row.Link.ExternalSku, row.Link.ExternalId, true,
-                isShopify ? row.Link.ExternalId : null, row.Link.FulfilledByMarketplace));
-        }
-        if (rows.Count == 0 && skippedByHealth > 0) return BuildStage<StandardRows>.Stop(NoChanges([]));
-        if (rows.Count == 0)
-            return BuildStage<StandardRows>.Stop(ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "Fiyat-stok gönderimi için LIVE eşleşmiş ya da pazar yerinden çekilmiş varyant ve ACTIVE teklif gerekir.", 422));
-        var missingInventory = rows.Where(row => row.Inventory is null).Select(row => row.Variant.Sku).ToList();
-        if (missingInventory.Count == rows.Count) return BuildStage<StandardRows>.Stop(MissingInventory(missingInventory));
-        return BuildStage<StandardRows>.Continue(new(rows, missingInventory));
-    }
-
-    // One row of a Trendyol, Hepsiburada or Shopify build: a line added, the row settled or left out (Skip), or the build refused
-    // (Stop, a send from the panel only).
-    private BuildStep StandardLine(StandardRowContext context, GenericPriceInventoryRow row)
-    {
-        var (scope, isHepsiburada, isTrendyol, cards, refusedPrices, model, lines, settled) = (context.Scope, context.IsHepsiburada, context.IsTrendyol, context.Cards, context.RefusedPrices, context.Model, context.Lines, context.Settled);
-        var (automatic, invalid, holdPrice, holdStock) = (scope.Automatic, scope.Invalid, scope.HoldPrice, scope.HoldStock);
-        var force = scope.Resend is not null;
-        var connection = new { scope.PlatformCode };
-        if (row.Inventory is not { } inventory) return BuildStep.Skip;
-        var salePrice = OutboundSalePrice(row.Offer);
-        var listPrice = OutboundListPrice(row.Offer);
-        // Trendyol's 0 TL rule (owner, 18 Nov 2026: "0 TL'liler fiyatsız kalsın") is judged on the price in force: an offer
-        // stored at 0 with a saved panel price goes at the panel price; without a price in force it stays out as before.
-        // Hepsiburada and Shopify take the stock alone (below). The values come from the one source (OfferDesiredValues).
-        var desired = OfferDesiredValues.Standard(connection.PlatformCode, row.Offer, row.Variant, cards, inventory, row.FulfilledByMarketplace);
-        var (sendList, sendSale, priceKnown) = (desired.ListPrice, desired.SalePrice, desired.PriceKnown);
-        if (StandardOfferRefused(connection.PlatformCode, row.Offer, row.Variant, cards))
-        {
-            if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", $"'{row.Variant.Sku}' için TRY ve listPrice >= salePrice > 0 kuralı gerekir.") is { } refused) return BuildStep.Stop(refused);
-            return BuildStep.Skip;
-        }
-        // The merchant SKU is the panel SKU unless Hepsiburada itself reported it (an import read it back).
-        if (isHepsiburada && (string.IsNullOrWhiteSpace(row.MerchantSku) || !row.MarketplaceCodes && !string.Equals(row.MerchantSku, row.Variant.Sku, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(row.HepsiburadaSku)))
-        {
-            if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "HEPSIBURADA_LISTING_LINK_REQUIRED", $"'{row.Variant.Sku}' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir.", 409) is { } refused)
-                return BuildStep.Stop(refused);
-            return BuildStep.Skip;
-        }
-        var quantity = desired.Quantity;
-        // The marks stay the stored offer's (decision B, the baseline, the reconcile scan): a panel price change alone
-        // queues nothing; it goes with the variant's next stock or price send.
-        var priceHash = StandardPriceHash(listPrice, salePrice, row.Offer.PriceVersion);
-        observations?.Desired(row.Offer, row.Barcode.Trim(), desired, inventory.ProjectionVersion, priceHash);
-        if (!force && !model.LineDue(row.Offer, row.Barcode.Trim(), desired, !(row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion), isTrendyol)) return BuildStep.Skip;
-        var barcode = row.Barcode.Trim();
-        var firstPriceHeld = FirstPriceHeld(row.Offer, barcode);
-        var quantityOmitted = false;
-        var priceOmitted = false;
-        var priceRefused = false;
-        if (isTrendyol)
-        {
-            // Owner rule of 18 Nov 2026: the price in force goes with every stock line, even when it equals the value
-            // Trendyol last confirmed: the marketplace's value may have been changed outside the panel (a campaign set
-            // by hand), and the panel is the source. Only the stock keeps the "what differs from the confirmed value"
-            // rule; a price change without a stock change still goes only when it differs.
-            // A resend carries the stock (with HoldStock, "Fiyat": the price) whatever the marks and the last confirmed value say.
-            var fields = force ? new PriceInventorySendPolicy.SentFields(true, holdStock) : model.TrendyolFields(row.Offer, barcode, desired, priceHash, inventory.ProjectionVersion);
-            // A stock held back ("Platformlarda Güncelle" with the price only) carries no price along with it.
-            var price = priceKnown && (fields.Price || fields.Quantity && !holdStock);
-            // The one exception (27 Nov 2026): the price Trendyol refused stays out while it is still the price to send;
-            // it is held, not settled, so its mark keeps saying the price was not taken.
-            priceRefused = price && refusedPrices.TryGetValue(row.Variant.Id, out var refused)
-                && refused == TrendyolPriceRefusal.Fingerprint(barcode, priceHash, sendSale, sendList);
-            if (priceRefused) price = false;
-            if (!fields.Quantity && !price)
-            {
-                // A refused price with no stock change has nothing to send; nothing is settled.
-                if (!priceRefused && !model.HoldsBack(row.Offer.Id)) settled.Add(new(row.Offer.Id, row.Offer.Version, priceHash, inventory.ProjectionVersion));
-                return BuildStep.Skip;
-            }
-            quantityOmitted = !fields.Quantity;
-            priceOmitted = !price;
-        }
-        else if (isHepsiburada && row.FulfilledByMarketplace == true)
-        {
-            // A resend of the stock has nothing to send for a listing whose stock Hepsiburada keeps. A nightly DIFF run's
-            // batch (K-1, resendFulfilledPrice) sends its price alone, whatever the price mark says (the read found it
-            // different); without a price in force there is nothing to send.
-            if (force)
-            {
-                if (!resendFulfilledPrice || !priceKnown) return BuildStep.Skip;
-            }
-            // A listing Hepsiburada fulfils (isFulfilledByHB) keeps its stock at Hepsiburada: only the price goes, and a
-            // stock change alone has nothing to send.
-            else if (row.Offer.LastPriceHash == priceHash || !priceKnown) { settled.Add(new(row.Offer.Id, row.Offer.Version, priceHash, inventory.ProjectionVersion)); return BuildStep.Skip; }
-            quantityOmitted = true;
-        }
-        // Hepsiburada and Shopify (owner rule of 18 Nov 2026): the stock goes with the price in force, one request
-        // (Hepsiburada's listing upload takes both; Shopify writes the price then the stock in the same job, a cut
-        // after the price leaving the line PRICE_ONLY_APPLIED to be sent again). No price in force: the stock alone.
-        else priceOmitted = !priceKnown;
-        // A part the user did not pick is held: left out of the request and not settled, so it still goes later.
-        // A refused price is held the same way: not recorded as sent when the stock-only line is accepted.
-        if (firstPriceHeld && !priceOmitted) firstPricesHeld.Add(row.Variant.Id);
-        var priceHeld = (holdPrice || heldPrices.Contains(row.Variant.Id) || firstPriceHeld) && !priceOmitted || priceRefused;
-        var stockHeld = holdStock && !quantityOmitted;
-        if (priceHeld) priceOmitted = true;
-        if (stockHeld) quantityOmitted = true;
-        if (priceOmitted && quantityOmitted) return BuildStep.Skip;
-        // The loop shield of the retry pass: a held first price beside a stock already sent has nothing to send. Not
-        // settled, so the price mark keeps saying the price did not go.
-        if (firstPriceHeld && priceHeld && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion) return BuildStep.Skip;
-        lines.Add(new(row.Variant.Id, row.Offer.Id, barcode, quantity, sendList, sendSale, "TRY", inventory.ProjectionVersion,
-            row.Offer.PriceVersion, priceHash, row.MerchantSku?.Trim(), row.HepsiburadaSku?.Trim(), row.ExternalVariantId?.Trim(),
-            quantityOmitted, priceOmitted, row.Offer.SafetyStock, priceHeld, stockHeld,
-            quantityOmitted ? null : priceRefused ? TrendyolPriceRefusal.StockOnlyNote : !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null));
-        return BuildStep.Continue;
-    }
-
     // An offer whose new version carries the values the marketplace already holds: its marks move on without a request.
     // Only the row as it was read is moved (its concurrency version); a row changed meanwhile is judged again next time.
-    private sealed record SettledOffer(Guid OfferId, long Version, string PriceHash, long ProjectionVersion);
+    internal sealed record SettledOffer(Guid OfferId, long Version, string PriceHash, long ProjectionVersion);
 
-    private async Task SettleAsync(Guid tenantId, IReadOnlyList<SettledOffer> settled, CancellationToken cancellationToken)
+    internal async Task SettleAsync(Guid tenantId, IReadOnlyList<SettledOffer> settled, CancellationToken cancellationToken)
     {
         foreach (var offer in settled.Take(MaximumBatchSize))
             await db.ChannelOffers
@@ -458,9 +237,6 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
                     .SetProperty(x => x.LastStockProjectionVersion, offer.ProjectionVersion)
                     .SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
     }
-
-    private sealed record GenericPriceInventoryRow(ChannelOffer Offer, ProductVariant Variant, InventoryItem? Inventory, string Barcode,
-        string? MerchantSku, string? HepsiburadaSku, bool MarketplaceCodes, string? ExternalVariantId = null, bool? FulfilledByMarketplace = null);
 
     // Hepsiburada SIT certification (STAGE connection, manual send from the panel only). The inventory
     // products Hepsiburada loads into the SIT account reach the panel through the product import (a
@@ -717,380 +493,6 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         return ServiceResult<PriceInventoryDraft>.Ok(new(Hash(payload), payload, lines.Select(x => x.Line).ToList()) { MissingInventorySkus = missingInventory });
     }
 
-    // PTT AVM has no listing profile in the panel either: an offer is sent when its variant is linked to PTT AVM.
-    // Price (VAT inclusive, with the offer's VAT rate when PTT AVM accepts it) and stock go in one request; PTT AVM
-    // has no separate list price. A product without variants goes by its own code with its stock. A product with
-    // variants goes by its PTT AVM barcode (the model code the mapping keeps on the product link) with the variants
-    // that changed, each named by its colour and size: the product price is the lowest variant price and each variant
-    // carries its difference, so a send carrying prices carries every variant (a variant left out could be repriced).
-    // Owner, 2 Dec 2026: an automatic stock send (an order, a stock edit) of a product whose every variant PTT AVM last
-    // confirmed at the price in force under the same code carries only the variants whose stock changed, without any price
-    // (PttAvmPartialVariantPolicy), as many products per request as the policy allows; a send from the panel, the catch-up
-    // scan (partialOnly empty), a resend, a full reconciliation and any price change go whole, as does every send of a
-    // connection whose partial sends were found unsafe.
-    private async Task<ServiceResult<PriceInventoryDraft>> BuildPttAvmAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken,
-        Guid? variantId, Guid? productId, bool variantScoped, bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid[]? resend,
-        bool resendRideAlong, IReadOnlyCollection<string>? partialOnly)
-    {
-        var partial = await PttAvmPartialSendAsync(tenantId, connectionId, automatic, resend, partialOnly, cancellationToken);
-        var scoped = await PttAvmScopeAsync(tenantId, variantId, productId, resend, cancellationToken);
-        if (scoped.Flow == BuildFlow.Stop) return scoped.Result!;
-        var read = await ReadPttAvmRowsAsync(tenantId, connectionId, scoped.Value, variantScoped, cancellationToken);
-        if (read.Flow == BuildFlow.Stop) return read.Result!;
-        var (rows, missingInventory) = (read.Value.Rows, read.Value.MissingInventory);
-        var productIds = rows.Select(row => row.Variant.ProductId).Distinct().ToArray();
-        var codes = await PttAvmProductCodesAsync(tenantId, connectionId, rows, productIds, cancellationToken);
-        var items = new List<PttAvmPriceInventoryRules.Item>();
-        var lines = new List<PriceInventoryPushLine>();
-        var sentBarcodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var cards = await CardPanelPricesAsync(tenantId, rows.Select(row => row.Variant.ProductId), cancellationToken);
-        var resendDrafts = resend is null ? [] : (await db.Products.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && productIds.Contains(x.Id) && x.Status == ProductStatus.Draft)
-                .Select(x => x.Id).ToListAsync(cancellationToken))
-            .ToHashSet();
-        var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, PlatformCodes.PttAvm, rows.Select(row => (row.Offer, row.Inventory)),
-            (offer, inventory) => offer.LastPriceHash == PttAvmPriceHash(offer) && offer.LastStockProjectionVersion == inventory.ProjectionVersion, this, cancellationToken);
-        var context = new PttAvmContext(automatic, invalid, resend, resendRideAlong, partialOnly, partial, cards, resendDrafts, model, items, lines, sentBarcodes);
-        foreach (var group in rows.Where(row => row.Inventory is not null).GroupBy(row => codes.Of(row.Variant.ProductId, row.Variant.ModelCode) ?? $"panel:{row.Variant.ProductId:N}"))
-        {
-            var product = PttAvmProduct(context, group);
-            if (product.Flow == BuildFlow.Stop) return product.Result!;
-            if (product.Flow == BuildFlow.Skip) continue;
-            if (items.Count >= PttAvmPriceInventoryRules.MaxItemsPerRequest) break;
-        }
-        observations?.Decided(lines, [], firstPricesHeld);
-        if (items.Count == 0) return NoChanges(missingInventory);
-        var payload = PttAvmPriceInventoryRules.Payload(items);
-        return ServiceResult<PriceInventoryDraft>
-            .Ok(new(Hash(payload), payload, lines)
-            {
-                MissingInventorySkus = missingInventory,
-                PttAvmPartial = partial.Products.Count > 0
-                ? partial.Products : null,
-                PttAvmMixedPrices = partial.MixedPrices.Count > 0 ? partial.MixedPrices : null
-            });
-    }
-
-    // The connection's partial-send state for one PTT AVM build (PttAvmPartialVariantPolicy), with the products the build sends
-    // partially and those it sent whole because their variants are priced apart.
-    private sealed record PttAvmPartialSend(PttAvmPartialVariantState Counters, bool Allowed, int Limit)
-    {
-        public List<PttAvmPartialProduct> Products { get; } = [];
-        public List<string> MixedPrices { get; } = [];
-    }
-
-    // One PTT AVM row: the offer, its variant and MAIN stock row (if any), and its link's code and health.
-    private sealed record PttAvmRow(ChannelOffer Offer, ProductVariant Variant, InventoryItem? Inventory, string Code, string? Health);
-
-    private sealed record PttAvmRows(List<PttAvmRow> Rows, List<string> MissingInventory);
-
-    // One variant of a PTT AVM product, priced: its line, VAT rate, whether its price or anything is due, its colour and size, and
-    // whether PTT AVM last confirmed its price in force under the same code (with the quantity it confirmed then).
-    private readonly record struct PttAvmPricedVariant(PriceInventoryPushLine Line, decimal? VatRate, bool PriceChanged, bool Changed, string? OptionSignature,
-        bool PriceConfirmed, decimal? LastSentQuantity);
-
-    private sealed record PttAvmPricedProduct(List<PttAvmPricedVariant> Priced, bool ProductRefused, List<string> RefusedSkus);
-
-    // What every product of a PTT AVM build is judged with, and the items, lines and codes it gathers.
-    private sealed record PttAvmContext(bool Automatic, List<InvalidPriceInventoryOffer> Invalid, Guid[]? Resend, bool ResendRideAlong,
-        IReadOnlyCollection<string>? PartialOnly, PttAvmPartialSend Partial, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> Cards, HashSet<Guid> ResendDrafts,
-        OfferWriteModelDecider Model, List<PttAvmPriceInventoryRules.Item> Items, List<PriceInventoryPushLine> Lines, HashSet<string> SentBarcodes);
-
-    // The PTT AVM product code each panel product goes by: its own product link, else its model's link (Model Kaydı Faz 2),
-    // else the model code of a linked product.
-    private sealed record PttAvmProductCodes(Dictionary<Guid, string> ProductCodes, Dictionary<Guid, Guid> FamilyOf, Dictionary<Guid, string> CodeByFamily,
-        HashSet<string> CodesByModel)
-    {
-        public string? Of(Guid productId, string? modelCode) =>
-            ProductCodes.TryGetValue(productId, out var code) ? code
-            : FamilyOf.TryGetValue(productId, out var family) && CodeByFamily.TryGetValue(family, out var modelLinkCode) ? modelLinkCode
-            : modelCode is not null && CodesByModel.Contains(modelCode) ? modelCode.Trim() : null;
-    }
-
-    private async Task<PttAvmPartialSend> PttAvmPartialSendAsync(Guid tenantId, Guid connectionId, bool automatic, Guid[]? resend, IReadOnlyCollection<string>? partialOnly,
-        CancellationToken cancellationToken)
-    {
-        // The connection's partial-send state: found unsafe (for good), paused after unproven checks, products sent whole.
-        var partialState = await db.SyncCursors.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == PttAvmPartialVariantPolicy.StateResource)
-            .Select(x => new { x.OpaqueCursor, x.LastErrorAt })
-            .SingleOrDefaultAsync(cancellationToken);
-        var partialCounters = PttAvmPartialVariantState.Parse(partialState?.OpaqueCursor);
-        var partialAllowed = automatic && resend is null && partialState?.LastErrorAt is null && PttAvmPartialVariantPolicy.PartialAllowed(partialCounters, (timeProvider ?? TimeProvider.System).GetUtcNow());
-        // Review of 2 Dec 2026: one product per request during the trial, then a few, each checked (PttAvmPartialVariantPolicy);
-        // a job names the only products it may still carry partially (none: the catch-up scan, a request that fell back).
-        var partialLimit = partialOnly is null ? PttAvmPartialVariantPolicy.PartialLimit(partialCounters) : partialOnly.Count;
-        return new(partialCounters, partialAllowed, partialLimit);
-    }
-
-    // The panel products a PTT AVM build reads (null: the whole connection). Stop: the variant to send is not known.
-    private async Task<BuildStage<Guid[]?>> PttAvmScopeAsync(Guid tenantId, Guid? variantId, Guid? productId, Guid[]? resend, CancellationToken cancellationToken)
-    {
-        // One variant is priced against its whole product, so a single-variant send reads the product's offers.
-        if (variantId is { } onlyVariant)
-        {
-            productId = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == onlyVariant).Select(x => (Guid?)x.ProductId).SingleOrDefaultAsync(cancellationToken);
-            if (productId is null)
-                return BuildStage<Guid[]?>.Stop(ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "PttAVM fiyat-stok gönderimi için PttAVM'ye bağlı varyant ve ACTIVE PttAVM teklifi gerekir.", 422));
-        }
-        // A product send covers its model's other panel products (one per colour) too: they are one PTT AVM product.
-        Guid[]? scope = null;
-        // A resend reads the products of its variants with the same widening: a PTT AVM product goes with all its variants.
-        if (resend is not null)
-        {
-            var resendProducts = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && resend.Contains(x.Id)).Select(x => x.ProductId).Distinct().ToArrayAsync(cancellationToken);
-            var resendModels = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && resendProducts.Contains(x.ProductId) && x.ModelCode != null).Select(x => x.ModelCode!).Distinct().ToListAsync(cancellationToken);
-            scope = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ModelCode != null && resendModels.Contains(x.ModelCode)).Select(x => x.ProductId).Distinct().ToArrayAsync(cancellationToken);
-            scope = scope.Concat(resendProducts).Distinct().ToArray();
-        }
-        else if (productId is { } onlyProduct)
-        {
-            var models = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == onlyProduct && x.ModelCode != null).Select(x => x.ModelCode!).Distinct().ToListAsync(cancellationToken);
-            scope = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ModelCode != null && models.Contains(x.ModelCode)).Select(x => x.ProductId).Distinct().ToArrayAsync(cancellationToken);
-            scope = scope.Append(onlyProduct).Distinct().ToArray();
-        }
-        return BuildStage<Guid[]?>.Continue(scope);
-    }
-
-    // The PTT AVM rows of the scope, by product. Stop: nothing to send (every code skipped by its health, no live offer, no stock row).
-    private async Task<BuildStage<PttAvmRows>> ReadPttAvmRowsAsync(Guid tenantId, Guid connectionId, Guid[]? scope, bool variantScoped, CancellationToken cancellationToken)
-    {
-        var rows = await (from offer in db.ChannelOffers.AsNoTracking()
-                          join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
-                          join remoteLink in db.MarketplaceVariantLinks.AsNoTracking() on new { offer.TenantId, offer.ConnectionId, offer.VariantId } equals new { remoteLink.TenantId, remoteLink.ConnectionId, remoteLink.VariantId }
-                          join inventory in db.InventoryItems.AsNoTracking().Where(x => x.LocationCode == "MAIN") on new { offer.TenantId, offer.VariantId } equals new { inventory.TenantId, inventory.VariantId } into inventories
-                          from inventory in inventories.DefaultIfEmpty()
-                          where offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.Status == "ACTIVE"
-                               && (scope == null || scope.Contains(variant.ProductId))
-                          orderby variant.ProductId, variant.SortOrder, variant.Id
-                          select new PttAvmRow(offer, variant, inventory, remoteLink.ExternalId, remoteLink.HealthStatus))
-            .ToListAsync(cancellationToken);
-        // A code PTT AVM no longer knows is left out; one twice refused stays out of product and bulk sends.
-        if (rows.RemoveAll(row => MarketplaceVariantLinkHealth.SkipsPush(row.Health, variantScoped)) > 0 && rows.Count == 0) return BuildStage<PttAvmRows>.Stop(NoChanges([]));
-        if (rows.Count == 0)
-            return BuildStage<PttAvmRows>.Stop(ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "PttAVM fiyat-stok gönderimi için PttAVM'ye bağlı varyant ve ACTIVE PttAVM teklifi gerekir.", 422));
-        var missingInventory = rows.Where(row => row.Inventory is null).Select(row => row.Variant.Sku).ToList();
-        if (missingInventory.Count == rows.Count) return BuildStage<PttAvmRows>.Stop(MissingInventory(missingInventory));
-        return BuildStage<PttAvmRows>.Continue(new(rows, missingInventory));
-    }
-
-    private async Task<PttAvmProductCodes> PttAvmProductCodesAsync(Guid tenantId, Guid connectionId, List<PttAvmRow> rows, Guid[] productIds, CancellationToken cancellationToken)
-    {
-        var productCodes = (await db.MarketplaceProductLinks.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && productIds.Contains(x.ProductId) && x.ExternalCode != null)
-                .Select(x => new { x.ProductId, x.ExternalCode }).ToListAsync(cancellationToken))
-            .GroupBy(x => x.ProductId)
-            .ToDictionary(group => group.Key, group => group.First().ExternalCode!.Trim());
-        // A model the panel keeps as several products (one per colour) is one PTT AVM product, linked to one of them;
-        // the other products reach its barcode through their model code (a product with variants is kept by it).
-        var modelCodes = rows.Select(row => row.Variant.ModelCode).Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => code!).Distinct().ToArray();
-        var codesByModel = (await (from productLink in db.MarketplaceProductLinks.AsNoTracking()
-                                   join variant in db.ProductVariants.AsNoTracking() on new { productLink.TenantId, productLink.ProductId } equals new { variant.TenantId, variant.ProductId }
-                                   where productLink.TenantId == tenantId && productLink.ConnectionId == connectionId && productLink.ExternalCode != null
-                                       && variant.ModelCode != null && modelCodes.Contains(variant.ModelCode) && variant.ModelCode == productLink.ExternalCode
-                                   select variant.ModelCode)
-                .Distinct()
-                .ToListAsync(cancellationToken))
-            .ToHashSet(StringComparer.Ordinal);
-        // Model Kaydı Faz 2: a product without a link of its own reaches its model's PTT AVM product through the model link
-        // an import recorded from that product's own variants (MarketplaceModelLinks.ForCardAsync), before the model-code rule.
-        var familyOf = (await EffectiveCatalog.Products(db)
-                .Where(x => x.TenantId == tenantId && productIds.Contains(x.Id) && x.FamilyId != null)
-                .Select(x => new { x.Id, x.FamilyId }).ToListAsync(cancellationToken))
-            .Where(x => !productCodes.ContainsKey(x.Id))
-            .ToDictionary(x => x.Id, x => x.FamilyId!.Value);
-        var codeByFamily = new Dictionary<Guid, string>();
-        foreach (var familyId in familyOf.Values.Distinct())
-            if (await MarketplaceModelLinks.ForCardAsync(db, tenantId, connectionId, familyId, cancellationToken) is { ExternalCode: { } familyCode } && !string.IsNullOrWhiteSpace(familyCode))
-                codeByFamily[familyId] = familyCode.Trim();
-        return new(productCodes, familyOf, codeByFamily, codesByModel);
-    }
-
-    // One PTT AVM product (the rows of one product code): left out (Skip: not the resend's, a sibling it may not carry, a
-    // refusal, nothing due, no code), its item added (Continue), or the build refused (Stop, a send from the panel only).
-    private BuildStep PttAvmProduct(PttAvmContext context, IGrouping<string, PttAvmRow> group)
-    {
-        var (invalid, resend, items, lines, sentBarcodes) = (context.Invalid, context.Resend, context.Items, context.Lines, context.SentBarcodes);
-        if (PttAvmResendGate(context, group).Flow == BuildFlow.Skip) return BuildStep.Skip;
-        var pricedProduct = PricePttAvmProduct(context, group);
-        if (pricedProduct.Flow == BuildFlow.Stop) return BuildStep.Stop(pricedProduct.Result!);
-        var (priced, productRefused, refusedSkus) = (pricedProduct.Value.Priced, pricedProduct.Value.ProductRefused, pricedProduct.Value.RefusedSkus);
-        // A resend names why a variant it selected did not go: a sibling of the same PTT AVM product could not be sent.
-        if (productRefused && resend is not null)
-            foreach (var entry in priced) invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmSiblingRefusedMessage(refusedSkus)));
-        if (productRefused || !priced.Any(x => x.Changed)) return BuildStep.Skip;
-        // The retry pass holds no PTT AVM price (owner, 3 Dec 2026): PTT AVM takes no stock without its price and leaving
-        // a product out would leave its stock unsent too (oversell risk), so its products go whole with their price.
-        var productCode = group.Key.StartsWith("panel:", StringComparison.Ordinal) ? null : group.Key;
-        if (resend is not null && productCode is null && priced.Count > 1)
-            foreach (var entry in priced) invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmProductCodeMissingMessage));
-        var only = priced.Count == 1 ? priced[0] : default;
-        // A product without variants: PTT AVM keeps it by the variant's own code. An old option-id link
-        // ("FK4530/7101") names no product; it waits for the next product mapping.
-        if (priced.Count == 1 && (productCode is null ? !PttAvmVariantMapper.IsModelVariantId(only.Line.Barcode) : CatalogKeyNormalizer.SameKey(productCode, only.Line.Barcode)))
-        {
-            var barcode = productCode ?? only.Line.Barcode;
-            if (!sentBarcodes.Add(barcode)) return BuildStep.Skip;
-            items.Add(new(barcode, only.Line.SalePrice, only.VatRate, (int)only.Line.Quantity));
-            lines.Add(only.Line with { ExternalVariantId = barcode });
-            return BuildStep.Continue;
-        }
-        // A product with variants is sent by its PTT AVM barcode only; before the mapping recorded it, it waits.
-        if (productCode is null || !sentBarcodes.Add(productCode)) return BuildStep.Skip;
-        return PttAvmFamilyItem(context, group, priced, productCode);
-    }
-
-    // A resend sends only the PTT AVM products that hold one of its variants, each whole (with its price in force: PTT AVM takes
-    // no stock without a price), whatever the marks say. Skip: a product the resend does not send.
-    private static BuildStep PttAvmResendGate(PttAvmContext context, IGrouping<string, PttAvmRow> group)
-    {
-        var (invalid, resend, resendRideAlong, resendDrafts) = (context.Invalid, context.Resend, context.ResendRideAlong, context.ResendDrafts);
-        if (resend is not null && !group.Any(row => resend.Contains(row.Variant.Id))) return BuildStep.Skip;
-        // Review of 30 Nov 2026: the PTT AVM product can hold cards the owner did not select (another brand's card of the
-        // same model code, a draft). A draft's variants are never sent by a resend, so such a product stays out; other
-        // cards ride along only when the owner confirmed them in the window.
-        if (resend is not null)
-        {
-            var outside = group.Where(row => !resend.Contains(row.Variant.Id)).ToList();
-            var reason = outside.Any(row => resendDrafts.Contains(row.Variant.ProductId)) ? (Code: StockResendPolicy.PttAvmDraftSiblingCode, Message: StockResendPolicy.PttAvmDraftSiblingMessage)
-                : outside.Count > 0 && !resendRideAlong ? (Code: StockResendPolicy.PttAvmRideAlongCode, Message: StockResendPolicy.PttAvmRideAlongMessage)
-                : default;
-            if (reason.Code is not null)
-            {
-                foreach (var row in group.Where(row => resend.Contains(row.Variant.Id))) invalid.Add(new(row.Variant.Id, row.Variant.Sku, reason.Code, reason.Message));
-                return BuildStep.Skip;
-            }
-        }
-        return BuildStep.Continue;
-    }
-
-    // Each variant of a PTT AVM product priced, in the order read; a variant refused (price or code) refuses the product, and
-    // stops the build when the send is from the panel.
-    private BuildStage<PttAvmPricedProduct> PricePttAvmProduct(PttAvmContext context, IGrouping<string, PttAvmRow> group)
-    {
-        var (automatic, invalid, resend, cards, model) = (context.Automatic, context.Invalid, context.Resend, context.Cards, context.Model);
-        var priced = new List<PttAvmPricedVariant>();
-        // An automatic send leaves a product with an offer it cannot send out whole: its variants are priced
-        // against each other, so a product sent without one of them would carry wrong differences.
-        var productRefused = false;
-        var refusedSkus = new List<string>();
-        foreach (var row in group)
-        {
-            // Owner rule of 18 Nov 2026: the price in force (Özel Fiyat: the offer's; else the saved panel price; else
-            // the offer's stored price). PTT AVM takes no stock without a price, so a line without one is refused.
-            var desired = OfferDesiredValues.PttAvm(row.Offer, row.Variant, cards, row.Inventory!);
-            var salePrice = desired.SalePrice;
-            // PTT AVM refuses a price of 1 or less.
-            if (PttAvmPriceRefused(row.Offer, salePrice))
-            {
-                if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", PttAvmPriceRefusal(row.Variant.Sku)) is { } refused) return BuildStage<PttAvmPricedProduct>.Stop(refused);
-                productRefused = true;
-                refusedSkus.Add(row.Variant.Sku);
-                continue;
-            }
-            var code = row.Code.Trim();
-            if (PttAvmCodeRefused(code))
-            {
-                if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", PttAvmCodeRefusal(row.Variant.Sku)) is { } refused) return BuildStage<PttAvmPricedProduct>.Stop(refused);
-                productRefused = true;
-                refusedSkus.Add(row.Variant.Sku);
-                continue;
-            }
-            var vatRate = desired.VatRate;
-            var quantity = desired.Quantity;
-            var priceHash = PttAvmPriceHash(row.Offer);
-            observations?.Desired(row.Offer, code, desired, row.Inventory!.ProjectionVersion, priceHash);
-            var priceChanged = row.Offer.LastPriceHash != priceHash;
-            var changed = model.LineDue(row.Offer, code, desired, resend is not null || priceChanged || row.Offer.LastStockProjectionVersion != row.Inventory!.ProjectionVersion, forced: resend is not null);
-            // UpdateProductsStockPrice takes no stock without a price (PriceWithVAT is required). Owner rule of 18 Nov
-            // 2026: the price in force goes with every stock change, not the price PTT AVM last confirmed (which may have
-            // been changed by hand there); the panel is the source.
-            // PTT AVM last confirmed this code at the price in force: a stock-only send leaves that price as it is.
-            var sameCode = string.Equals(row.Offer.LastSentCode, code, StringComparison.Ordinal);
-            var priceConfirmed = sameCode && row.Offer.LastSentSalePrice == salePrice;
-            priced.Add(new(new(row.Variant.Id, row.Offer.Id, code, quantity, salePrice, salePrice, "TRY", row.Inventory!.ProjectionVersion,
-                row.Offer.PriceVersion, priceHash, SafetyStock: row.Offer.SafetyStock),
-                vatRate, priceChanged, changed, row.Variant.OptionSignature, priceConfirmed, sameCode ? row.Offer.LastSentQuantity : null));
-        }
-        return BuildStage<PttAvmPricedProduct>.Continue(new(priced, productRefused, refusedSkus));
-    }
-
-    // A PTT AVM product with variants, by its PTT AVM barcode: partially (only its changed variants, without prices) when the
-    // partial policy allows it, else whole. Skip: nothing of it can go (no variant with a colour or size, over PTT AVM's limits).
-    private BuildStep PttAvmFamilyItem(PttAvmContext context, IGrouping<string, PttAvmRow> group, List<PttAvmPricedVariant> priced, string productCode)
-    {
-        var (automatic, invalid, partialOnly, items, lines) = (context.Automatic, context.Invalid, context.PartialOnly, context.Items, context.Lines);
-        var (partialCounters, partialAllowed, partialLimit) = (context.Partial.Counters, context.Partial.Allowed, context.Partial.Limit);
-        var (partialProducts, mixedPrices) = (context.Partial.Products, context.Partial.MixedPrices);
-        var basePrice = priced.Min(x => x.Line.SalePrice);
-        var variants = new List<PttAvmPriceInventoryRules.VariantItem>();
-        string Sku(PriceInventoryPushLine line) => group.First(row => row.Offer.Id == line.OfferId).Variant.Sku;
-        // Owner, 2 Dec 2026: a stock-only change of a product whose every price PTT AVM already holds carries the changed
-        // variants alone, without prices (PttAvmPartialVariantPolicy).
-        var partial = partialAllowed && partialProducts.Count < partialLimit && PttAvmPartialVariantPolicy.ProductAllowed(partialCounters, productCode)
-            && (partialOnly is null || partialOnly.Contains(productCode, StringComparer.OrdinalIgnoreCase))
-            && priced.Any(x => !x.Changed) && priced.All(x => !x.PriceChanged && x.PriceConfirmed);
-        // Review of 3 Dec 2026: only a family whose every variant has one price goes partially. PTT AVM's records are
-        // colour and size values, so a priceless request that reset a combination's price difference could not be
-        // seen; a family priced apart always goes whole with its prices.
-        if (partial && priced.Select(x => (x.Line.SalePrice, x.Line.ListPrice)).Distinct().Count() > 1)
-        {
-            partial = false;
-            mixedPrices.Add(productCode);
-        }
-        var familyCount = 0; var familyQuantity = 0; var sentQuantity = 0; int? previousFamilyQuantity = 0; int? sentPreviousQuantity = 0;
-        var sentVariantIds = new List<Guid>();
-        var sentCodes = new List<string>();
-        // A send carrying prices carries every variant with its price in force: PTT AVM keeps a variant's price as a
-        // difference to the product price, and the product price is the lowest price sent, so a variant left out could
-        // be repriced.
-        foreach (var entry in priced)
-        {
-            // Every variant of the family the panel knows counts in the total PTT AVM should hold after the send.
-            familyQuantity += (int)entry.Line.Quantity;
-            previousFamilyQuantity = entry.LastSentQuantity is { } last && previousFamilyQuantity is { } sum ? sum + (int)last : null;
-            var attributes = PttAvmVariantAttributes(entry.OptionSignature);
-            // PTT AVM names a variant only by its colour and size: one without either cannot go, and says so
-            // instead of staying unsent without a word on every dispatch.
-            if (attributes.Count == 0)
-            {
-                if (Refuse(automatic, invalid, entry.Line.VariantId, Sku(entry.Line), "CHANNEL_OFFER_INVALID", PttAvmAttributesRefusal(Sku(entry.Line), productCode)) is { } refused) return BuildStep.Stop(refused);
-                continue;
-            }
-            familyCount++;
-            if (partial && !entry.Changed) continue;
-            variants.Add(new(attributes, (int)entry.Line.Quantity, partial ? null : entry.Line.SalePrice - basePrice));
-            // A stock-only line: PTT AVM keeps the price it confirmed, so the line records no price.
-            lines.Add(entry.Line with { ExternalVariantId = productCode, PriceOmitted = partial });
-            sentVariantIds.Add(entry.Line.VariantId);
-            sentCodes.Add(entry.Line.Barcode);
-            sentQuantity += (int)entry.Line.Quantity;
-            sentPreviousQuantity = entry.LastSentQuantity is { } confirmed && sentPreviousQuantity is { } sentSum ? sentSum + (int)confirmed : null;
-        }
-        if (variants.Count == 0) return BuildStep.Skip;
-        // PTT AVM holds every variant of the product, so the limits count the whole family, sent or not.
-        var familyStock = priced.Where(x => PttAvmVariantAttributes(x.OptionSignature).Count > 0).Sum(x => (int)x.Line.Quantity);
-        if (familyCount > PttAvmPriceInventoryRules.MaxVariantsPerProduct || familyStock > PttAvmPriceInventoryRules.MaxQuantity)
-        {
-            var reason = familyCount > PttAvmPriceInventoryRules.MaxVariantsPerProduct
-                ? $"PttAVM bir üründe en fazla {PttAvmPriceInventoryRules.MaxVariantsPerProduct} varyant tutar; {productCode} ürününde {familyCount} varyant gönderilecekti."
-                : $"PttAVM bir ürünün stoğunu varyantlarının toplamı olarak tutar ve en fazla {PttAvmPriceInventoryRules.MaxQuantity} kabul eder; {productCode} ürününün varyant stokları toplamı {familyStock}.";
-            foreach (var line in lines.Where(line => line.ExternalVariantId == productCode).ToList())
-                if (Refuse(automatic, invalid, line.VariantId, Sku(line), "CHANNEL_OFFER_INVALID", $"'{Sku(line)}': {reason} Fiyat ve stok gönderilmedi.") is { } refused) return BuildStep.Stop(refused);
-            lines.RemoveAll(line => line.ExternalVariantId == productCode);
-            return BuildStep.Skip;
-        }
-        if (partial)
-        {
-            items.Add(new(productCode, null, null, null, variants));
-            partialProducts.Add(new(productCode, sentVariantIds, sentQuantity, familyQuantity, previousFamilyQuantity, sentPreviousQuantity, sentCodes, priced.Select(x => x.Line.VariantId).ToList()));
-        }
-        else items.Add(new(productCode, basePrice, priced[0].VatRate, null, variants));
-        return BuildStep.Continue;
-    }
-
-
-
     // A panel variant's colour and size as PTT AVM names its variant attributes ("Renk", "Beden").
     internal static IReadOnlyList<PttAvmPriceInventoryRules.VariantAttribute> PttAvmVariantAttributes(string? optionSignature)
     {
@@ -1104,7 +506,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     }
 
     // The saved panel prices of the cards the given variants belong to (the variant's own are on the variant row).
-    private Task<Dictionary<Guid, (decimal? Sale, decimal? List)>> CardPanelPricesAsync(Guid tenantId, IEnumerable<Guid> productIds, CancellationToken cancellationToken) =>
+    internal Task<Dictionary<Guid, (decimal? Sale, decimal? List)>> CardPanelPricesAsync(Guid tenantId, IEnumerable<Guid> productIds, CancellationToken cancellationToken) =>
         CardPanelPricesAsync(db, tenantId, productIds, cancellationToken);
 
     internal static async Task<Dictionary<Guid, (decimal? Sale, decimal? List)>> CardPanelPricesAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> productIds, CancellationToken cancellationToken)
@@ -1354,47 +756,11 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     internal static string MissingInventoryMessage(IReadOnlyList<string> skus) =>
         $"MAIN stok kaydı olmayan {skus.Count} aktif teklif fiyat-stok gönderimine alınmadı: {string.Join(", ", skus.Take(10))}{(skus.Count > 10 ? ", …" : "")}. Bu varyantlar için stok kaydı oluşturun.";
 
-    private static ServiceResult<PriceInventoryDraft> MissingInventory(IReadOnlyList<string> skus) =>
+    internal static ServiceResult<PriceInventoryDraft> MissingInventory(IReadOnlyList<string> skus) =>
         ServiceResult<PriceInventoryDraft>.Fail("INVENTORY_REQUIRED", MissingInventoryMessage(skus), 422);
 
-    private static ServiceResult<PriceInventoryDraft> NoChanges(IReadOnlyList<string> missingInventory) =>
+    internal static ServiceResult<PriceInventoryDraft> NoChanges(IReadOnlyList<string> missingInventory) =>
         ServiceResult<PriceInventoryDraft>.Fail("NO_EXTERNAL_CHANGES", "Pazaryerine gönderilecek yeni fiyat veya stok değişikliği yok." + (missingInventory.Count > 0 ? " " + MissingInventoryMessage(missingInventory) : ""), 409);
 
-    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-}
-
-internal static class N11PriceInventoryRules
-{
-    public const int MaxSkusPerRequest = 1000;
-    public const int MaxQuantity = 999_999;
-    public const string Integrator = "Ravencia";
-
-    public static decimal Price(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
-
-    public static decimal Quantity(decimal available) => Math.Clamp(decimal.Floor(Math.Max(0, available)), 0, MaxQuantity);
-
-    // n11 rejects comma decimals and more than two decimal places, so prices
-    // are written as invariant numbers carrying exactly two decimals.
-    public static string Payload(IReadOnlyList<PriceInventoryPushLine> lines)
-    {
-        var skus = new JsonArray();
-        foreach (var line in lines)
-        {
-            var sku = new JsonObject { ["stockCode"] = line.Barcode };
-            // A stock change alone carries no price: n11 updates only the fields a SKU carries.
-            if (!line.PriceOmitted)
-            {
-                sku["listPrice"] = TwoDecimals(line.ListPrice);
-                sku["salePrice"] = TwoDecimals(line.SalePrice);
-            }
-            // n11depom SKUs take a price update only ("yalnızca fiyat güncellemesi yapılabilir"): no quantity at all.
-            if (!line.QuantityOmitted) sku["quantity"] = (int)Quantity(line.Quantity);
-            sku["currencyType"] = "TL";
-            skus.Add(sku);
-        }
-        return new JsonObject { ["payload"] = new JsonObject { ["integrator"] = Integrator, ["skus"] = skus } }.ToJsonString();
-    }
-
-    internal static decimal TwoDecimals(decimal value) =>
-        decimal.Parse(Price(value).ToString("0.00", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+    internal static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }

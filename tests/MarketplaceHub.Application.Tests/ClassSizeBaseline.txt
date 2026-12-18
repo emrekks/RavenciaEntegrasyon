@@ -29,7 +29,6 @@ MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OfferWri
 MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderIngestionService|8|2705
 MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderQueryService|5|1442
 MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderReadService|12|2860
-MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.PriceInventoryComposer|2|1345
 MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.PriceStockService|6|2088
 MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ProductJobService|8|2454
 MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ProductPublicationComposer|1|841

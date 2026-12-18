@@ -24,5 +24,4 @@ file800|src/MarketplaceHub.Infrastructure/Persistence/ReferenceDataService.cs|91
 file800|src/MarketplaceHub.Infrastructure/Persistence/ReportBuilder.cs|918
 file800|src/MarketplaceHub.Infrastructure/Persistence/ReportsService.cs|1034
 file800|src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|1253
-file800|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|1400
 method200|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|TryLeaseAsync|343

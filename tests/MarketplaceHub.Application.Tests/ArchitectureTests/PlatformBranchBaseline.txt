@@ -160,7 +160,8 @@ src/MarketplaceHub.Infrastructure/Persistence/ScheduledOrderPollingCadencePolicy
 src/MarketplaceHub.Infrastructure/Persistence/ShipmentService.ShipmentActions.cs|11
 src/MarketplaceHub.Infrastructure/Persistence/ShipmentService.Shipments.cs|10
 src/MarketplaceHub.Infrastructure/Persistence/ShopifyListingLinkBackfill.cs|1
-src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|15
+src/MarketplaceHub.Infrastructure/Persistence/StandardPriceInventoryBuild.cs|3
+src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|12
 src/MarketplaceHub.Infrastructure/Persistence/WebhookRouteLookup.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/WritePermission.cs|28
 src/MarketplaceHub.Worker/Program.cs|1
