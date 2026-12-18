@@ -224,7 +224,10 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             nextAction = "REVIEW";
             blockedReason = "Sipariş düzeyinde korunan eski bir mali fatura kaydı paketle ilişkili. Kayıt eşlemesi incelenmeden yeni işlem başlatılmadı.";
         }
-        var (draftLines, totals) = PreviewDraftFigures(lines, calculated.PayableTotal);
+        // An invoice already issued or past redrafting is not shown as a draft: its recipient and figures are the ones it froze, not
+        // the order recalculated now (review, 18 Dec 2026), so the draft blocks stay empty for it.
+        var issued = existing is not null && !InvoiceDeliveryPolicies.CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference);
+        var (draftLines, totals) = issued ? (lines, (InvoiceWorkspacePreviewTotals?)null) : PreviewDraftFigures(lines, calculated.PayableTotal);
         var view = new InvoiceWorkspacePreviewItem(order.Id, package.Id, provider.Id, order.OrderNumber, marketplace.PlatformCode,
             marketplace.DisplayName, marketplace.Environment, customerType, customerName, taxIdentity,
             string.IsNullOrWhiteSpace(order.InvoiceAddressSnapshotJson) ? "{}" : order.InvoiceAddressSnapshotJson,
@@ -246,7 +249,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             noInvoiceDueAcknowledged,
             wholeSale && await SplitChildPendingAsync(tenantId, order.Id, cancellationToken),
             deliverySentAtNote,
-            InvoiceRecipientSummaries.Build(order.BuyerType, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, marketplace.PlatformCode, recipient),
+            issued ? null : InvoiceRecipientSummaries.Build(order.BuyerType, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, marketplace.PlatformCode, recipient),
             totals,
             PreviewInternetSale(existing, includeInternetSalesInfo, invoiceType, marketplace, order),
             EfaturamTurkeyTime.Day(order.OrderedAt),
@@ -259,7 +262,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
     // The draft's lines and totals block as the E-Faturam request writes them (TrendyolEFaturamInvoicePayload.Figures over
     // the lines the request is built from, TrendyolEFaturamInvoicePayload.Line), with the note "YALNIZ: ..." of
     // the amount the draft stores (InvoiceDraftService: InvoiceAmounts.TurkishInvoiceNote of the calculated total).
-    private static (InvoiceWorkspacePreviewLine[] Lines, InvoiceWorkspacePreviewTotals Totals) PreviewDraftFigures(InvoiceWorkspacePreviewLine[] lines, decimal payableTotal)
+    private static (InvoiceWorkspacePreviewLine[] Lines, InvoiceWorkspacePreviewTotals? Totals) PreviewDraftFigures(InvoiceWorkspacePreviewLine[] lines, decimal payableTotal)
     {
         var figures = TrendyolEFaturamInvoicePayload.Figures(lines.Select(line => TrendyolEFaturamInvoicePayload.Line(
             line.Description, line.Unit, line.Quantity, line.UnitPrice, line.Total, line.VatAmount, line.VatRate, line.DiscountAmount)).ToArray());

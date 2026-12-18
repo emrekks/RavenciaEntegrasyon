@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam.Contracts;
@@ -72,6 +73,32 @@ internal static class InvoiceRecipientSummaries
             Text(recipient?.Address), Text(recipient?.District), Text(recipient?.City), Text(recipient?.PostalCode), Text(recipient?.CountryCode),
             invoiceType, taxpayerStatus, decision?.TaxpayerTitle, stop);
     }
+
+    /// <summary>
+    /// "Faturadaki Alıcı": the receiver the invoice froze when it was drafted (the RECEIVER party snapshot, already
+    /// unprotected), read as InvoiceSubmissionJob.ReadFrozenSale reads it (a snapshot field the freeze lacks is the order's),
+    /// with the invoice's own type. Null when the frozen receiver is missing or unreadable: the order as it is now is never
+    /// shown as an issued invoice's recipient (review, 18 Dec 2026).
+    /// </summary>
+    public static InvoiceRecipientSummaryView? BuildIssued(string? frozenReceiverJson, string? invoiceType, string? platformCode, string? orderCustomerJson, string? orderInvoiceAddressJson)
+    {
+        if (string.IsNullOrWhiteSpace(frozenReceiverJson)) return null;
+        try
+        {
+            using var frozen = JsonDocument.Parse(frozenReceiverJson);
+            var customer = FrozenText(frozen.RootElement, "CustomerSnapshotJson", orderCustomerJson);
+            var address = FrozenText(frozen.RootElement, "InvoiceAddressSnapshotJson", orderInvoiceAddressJson);
+            var decision = string.IsNullOrWhiteSpace(invoiceType) ? null : EInvoiceRecipientDecision.WithoutLookup(invoiceType);
+            return Build(null, customer, address, platformCode, decision) with { FromIssuedInvoice = true };
+        }
+        catch (JsonException) { return null; }
+    }
+
+    // InvoiceSubmissionJob.SnapshotText: the frozen text, else the order's.
+    private static string? FrozenText(JsonElement root, string property, string? fallback) =>
+        root.ValueKind == JsonValueKind.Object && root.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? fallback
+            : fallback;
 
     private static string? Text(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

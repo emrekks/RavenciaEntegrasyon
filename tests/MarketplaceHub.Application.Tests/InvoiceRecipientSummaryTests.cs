@@ -14,6 +14,24 @@ public sealed class InvoiceRecipientSummaryTests
     private const string PersonAddress = """{"firstName":"Zeynep","lastName":"Kaya","fullAddress":"Bağdat Cad.  No:214 D:6","district":"Kadıköy","city":"İstanbul","postalCode":"34740"}""";
     private const string CompanyAddress = $$"""{"company":"Örnek Tekstil A.Ş.","taxNumber":"{{HepsiburadaCorporateBuyerTests.Vkn}}","taxOffice":"Kadıköy","fullAddress":"Kozyatağı Mah. No:5","district":"Kadıköy","city":"İstanbul"}""";
 
+    private static readonly EfaturamInvoiceLine[][] DraftLineSets =
+    [
+        [
+            TrendyolEFaturamInvoicePayload.Line("Kazak", "C62", 1m, 749.90m, 749.90m, 124.98m, 20m, 0m),
+            TrendyolEFaturamInvoicePayload.Line("Atkı", "C62", 3m, 166.67m, 450.00m, 75.00m, 20m, 50.00m),
+            TrendyolEFaturamInvoicePayload.Line("Kitap", "C62", 2m, 55m, 110m, 10m, 10m, 0m)
+        ],
+        [
+            TrendyolEFaturamInvoicePayload.Line("Kitap", "C62", 2m, 42.50m, 85.00m, 0m, 0m, 0m),
+            TrendyolEFaturamInvoicePayload.Line("Kalem", "C62", 1m, 30m, 30.00m, 5.00m, 20m, 0m)
+        ],
+        [
+            TrendyolEFaturamInvoicePayload.Line("Tişört", "C62", 3m, 33.33m, 99.99m, 16.67m, 20m, 0.01m),
+            TrendyolEFaturamInvoicePayload.Line("Rozet", "C62", 1m, 0.05m, 0.05m, 0.01m, 20m, 0m),
+            TrendyolEFaturamInvoicePayload.Line("Çorap", "C62", 7m, 4.76m, 33.33m, 5.56m, 20m, 3.33m)
+        ]
+    ];
+
     [Fact]
     public void A_person_on_an_e_archive_is_named_apart_under_the_consumer_identity()
     {
@@ -83,16 +101,15 @@ public sealed class InvoiceRecipientSummaryTests
         Assert.Equal(EfaturamRecipientNormalizer.CityRequiredCode, TrendyolEFaturamRecipientReader.ReadRecipient(PersonCustomer, address, "EARSIVFATURA")!.StopCode);
     }
 
-    // The draft's figures are the request's: every line and total of TrendyolEFaturamInvoicePayload.Create, in lira.
-    [Fact]
-    public void The_draft_figures_equal_the_request_line_by_line_and_in_total()
+    // The draft's figures are the request's: every line and total of TrendyolEFaturamInvoicePayload.Create, in lira: two VAT
+    // rates with a discount; a 0% VAT line beside a 20% one; VAT-included amounts whose kuruş round oddly (thirds, a 1-kuruş VAT).
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void The_draft_figures_equal_the_request_line_by_line_and_in_total(int set)
     {
-        var lines = new[]
-        {
-            TrendyolEFaturamInvoicePayload.Line("Kazak", "C62", 1m, 749.90m, 749.90m, 124.98m, 20m, 0m),
-            TrendyolEFaturamInvoicePayload.Line("Atkı", "C62", 3m, 166.67m, 450.00m, 75.00m, 20m, 50.00m),
-            TrendyolEFaturamInvoicePayload.Line("Kitap", "C62", 2m, 55m, 110m, 10m, 10m, 0m)
-        };
+        var lines = DraftLineSets[set];
         var recipient = new EfaturamRecipient(Placeholder, "TR", "İstanbul", "Kadıköy", "Bağdat Cad. No:214", null, null, null, "Zeynep", "Kaya", null);
         using var payload = JsonDocument.Parse(TrendyolEFaturamInvoicePayload.Create(new(1, 2, null),
             new("ref", "EARSIVFATURA", "TRY", "YALNIZ", "10400000012", new DateOnly(2026, 10, 13), new DateTimeOffset(2026, 10, 20, 6, 30, 0, TimeSpan.Zero), recipient, lines)));
@@ -117,6 +134,21 @@ public sealed class InvoiceRecipientSummaryTests
         Assert.Equal(Lira(tax, "totalTaxAmount"), figures.TaxTotal);
         Assert.Equal(tax.GetProperty("subTotalTaxes").EnumerateArray().Select(row => (row.GetProperty("percent").GetDecimal(), Lira(row, "taxableAmount"), Lira(row, "taxAmount"))).ToArray(),
             figures.Taxes.Select(row => (row.Percent, row.TaxableAmount, row.TaxAmount)).ToArray());
-        Assert.Equal(2, figures.Taxes.Count);
+        Assert.Equal(DraftLineSets[set].Select(line => line.VatRate).Distinct().Count(), figures.Taxes.Count);
+    }
+
+    // An issued invoice shows the receiver its draft froze ("Faturadaki Alıcı"), never the order as it is now (review, 18 Dec 2026).
+    [Fact]
+    public void An_issued_invoice_shows_the_frozen_receiver_and_nothing_when_it_cannot_be_read()
+    {
+        var frozen = JsonSerializer.Serialize(new { OrderNumber = "1", CustomerSnapshotJson = "{}", InvoiceAddressSnapshotJson = CompanyAddress });
+
+        var issued = InvoiceRecipientSummaries.BuildIssued(frozen, "TEMELFATURA", "TRENDYOL", PersonCustomer, PersonAddress)!;
+
+        Assert.True(issued.FromIssuedInvoice);
+        Assert.Equal(("COMPANY", "Örnek Tekstil A.Ş.", "VKN", "TEMELFATURA"), (issued.PartyKind, issued.CompanyTitle, issued.IdentityKind, issued.InvoiceType));
+        Assert.Null(InvoiceRecipientSummaries.BuildIssued(null, "TEMELFATURA", "TRENDYOL", PersonCustomer, PersonAddress));
+        Assert.Null(InvoiceRecipientSummaries.BuildIssued("not json", "TEMELFATURA", "TRENDYOL", PersonCustomer, PersonAddress));
+        Assert.False(InvoiceRecipientSummaries.Build(null, PersonCustomer, PersonAddress, "TRENDYOL", null).FromIssuedInvoice);
     }
 }

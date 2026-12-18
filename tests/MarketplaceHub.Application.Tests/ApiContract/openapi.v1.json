@@ -35730,7 +35730,8 @@
       "InvoiceRecipientSummaryView": {
         "required": [
           "buyerType",
-          "partyKind"
+          "partyKind",
+          "fromIssuedInvoice"
         ],
         "type": "object",
         "properties": {
@@ -35829,6 +35830,10 @@
               "null",
               "string"
             ]
+          },
+          "fromIssuedInvoice": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

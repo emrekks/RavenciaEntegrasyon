@@ -35,7 +35,7 @@ function facts() {
 
 describe('InvoiceRecipientSection', () => {
   it('names a person apart, with the consumer identity the e-Archive carries and its type', () => {
-    act(() => root.render(<InvoiceRecipientSection recipient={person} invoiced={false} />))
+    act(() => root.render(<InvoiceRecipientSection recipient={person} invoicedElsewhere={false} />))
     expect(container.querySelector('.rr-buyer-tag')?.textContent).toBe('Bireysel')
     expect(facts()).toMatchObject({ Ad: 'Zeynep', Soyad: 'Kaya', 'T.C. Kimlik No': '11111111111', 'Fatura Türü': 'e-Arşiv Fatura', 'e-Fatura Mükellefiyeti': 'Sorgu Gerekmez (Bireysel Alıcı)' })
     expect(container.textContent).toContain('nihai tüketici')
@@ -43,7 +43,7 @@ describe('InvoiceRecipientSection', () => {
   })
 
   it('gives a company its title, VKN and tax office and leaves an unlooked-up type open, never guessed', () => {
-    act(() => root.render(<InvoiceRecipientSection recipient={company} invoiced={false} />))
+    act(() => root.render(<InvoiceRecipientSection recipient={company} invoicedElsewhere={false} />))
     expect(container.querySelector('.rr-buyer-tag')?.textContent).toBe('Kurumsal')
     expect(facts()).toMatchObject({ Unvan: 'Örnek Tekstil A.Ş.', 'Vergi Kimlik No (VKN)': '9876543217', 'Vergi Dairesi': 'Kadıköy', 'e-Fatura Mükellefiyeti': 'Sorgulanmadı' })
     expect(facts()['Fatura Türü']).toContain('Mükellef Sorgusuyla')
@@ -53,15 +53,24 @@ describe('InvoiceRecipientSection', () => {
   it('says in plain Turkish what would stop the invoice, only before one exists', () => {
     const missing: InvoiceRecipient = { ...company, buyerType: { kind: 'CorporateTaxIdMissing', reason: 'Şirket adı var, vergi numarası yok' }, identityKind: null, identityNumber: null, taxOffice: null,
       stopCode: 'EFATURAM_CORPORATE_TAX_ID_REQUIRED' }
-    act(() => root.render(<InvoiceRecipientSection recipient={missing} invoiced={false} />))
+    act(() => root.render(<InvoiceRecipientSection recipient={missing} invoicedElsewhere={false} />))
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('Kurumsal alıcının geçerli vergi numarası')
     expect(facts()['T.C. / Vergi No']).toBe('Yok')
-    act(() => root.render(<InvoiceRecipientSection recipient={missing} invoiced />))
+    // The receiver an issued invoice froze: "Faturadaki Alıcı", no stop (it was sent).
+    act(() => root.render(<InvoiceRecipientSection recipient={{ ...missing, fromIssuedInvoice: true }} invoicedElsewhere={false} />))
     expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(container.querySelector('h3')?.textContent).toBe('Faturadaki Alıcı')
+  })
+
+  it('titles the order as it is now as the recipient to be invoiced, and shows none for an order invoiced outside the panel', () => {
+    act(() => root.render(<InvoiceRecipientSection recipient={person} invoicedElsewhere={false} />))
+    expect(container.querySelector('h3')?.textContent).toBe('Fatura Kesilecek Alıcı')
+    act(() => root.render(<InvoiceRecipientSection recipient={person} invoicedElsewhere />))
+    expect(container.innerHTML).toBe('')
   })
 
   it('shows nothing for a row without a recipient', () => {
-    act(() => root.render(<InvoiceRecipientSection recipient={null} invoiced={false} />))
+    act(() => root.render(<InvoiceRecipientSection recipient={null} invoicedElsewhere={false} />))
     expect(container.innerHTML).toBe('')
   })
 })

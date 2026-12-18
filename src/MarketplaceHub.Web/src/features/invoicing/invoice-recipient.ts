@@ -23,6 +23,8 @@ export type InvoiceRecipient = {
   taxpayerStatus?: string | null
   taxpayerTitle?: string | null
   stopCode?: string | null
+  // Read from the receiver the issued invoice froze ("Faturadaki Alıcı"); false: the order as it is now ("Fatura Kesilecek Alıcı").
+  fromIssuedInvoice?: boolean | null
 }
 
 export const isPersonRecipient = (recipient: Pick<InvoiceRecipient, 'partyKind'>) => recipient.partyKind === 'PERSON'

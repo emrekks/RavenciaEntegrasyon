@@ -42,7 +42,8 @@ public static class TrendyolEFaturamInvoicePayload
     /// The amounts <see cref="Create"/> writes for these lines, in lira (owner, 18 Dec 2026: the preview is the invoice draft,
     /// every figure as it is sent): per line unitPriceAmount (VAT-exclusive, before the discount), totalAmount (quantity times
     /// it), totalDiscountAmount, taxableAmount, taxAmount and taxPercent; the VAT per rate (totalTax.subTotalTaxes) and
-    /// invoiceTotal. The same formulas as Create, kept equal by TrendyolEFaturamInvoiceFiguresTests.
+    /// invoiceTotal. The same formulas as Create, kept equal by
+    /// InvoiceRecipientSummaryTests.The_draft_figures_equal_the_request_line_by_line_and_in_total.
     /// </summary>
     public static EfaturamInvoiceFigures Figures(IReadOnlyList<EfaturamInvoiceLine> lines)
     {

@@ -77,7 +77,8 @@
         "InvoiceType": "EARSIVFATURA",
         "TaxpayerStatus": "NOT_REQUIRED",
         "TaxpayerTitle": null,
-        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+        "FromIssuedInvoice": false
       },
       "Totals": {
         "LineExtensionAmount": 100.00,
@@ -201,7 +202,8 @@
         "InvoiceType": "TEMELFATURA",
         "TaxpayerStatus": "REGISTERED",
         "TaxpayerTitle": "ÖRNEK TİCARET",
-        "StopCode": null
+        "StopCode": null,
+        "FromIssuedInvoice": false
       },
       "Totals": {
         "LineExtensionAmount": 100.00,
@@ -311,7 +313,8 @@
         "InvoiceType": "EARSIVFATURA",
         "TaxpayerStatus": "NOT_REQUIRED",
         "TaxpayerTitle": null,
-        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+        "FromIssuedInvoice": false
       },
       "Totals": {
         "LineExtensionAmount": 50.00,
@@ -419,7 +422,8 @@
         "InvoiceType": "EARSIVFATURA",
         "TaxpayerStatus": "NOT_REQUIRED",
         "TaxpayerTitle": null,
-        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+        "FromIssuedInvoice": false
       },
       "Totals": {
         "LineExtensionAmount": 100.00,
@@ -542,7 +546,8 @@
         "InvoiceType": "EARSIVFATURA",
         "TaxpayerStatus": "NOT_REQUIRED",
         "TaxpayerTitle": null,
-        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+        "FromIssuedInvoice": false
       },
       "Totals": {
         "LineExtensionAmount": 100.00,
@@ -603,9 +608,9 @@
           "DiscountAmount": 0,
           "VatAmount": 20.00,
           "Total": 120.00,
-          "InvoiceUnitPrice": 100,
-          "LineExtensionAmount": 100.00,
-          "TaxableAmount": 100.00
+          "InvoiceUnitPrice": null,
+          "LineExtensionAmount": null,
+          "TaxableAmount": null
         }
       ],
       "CanConfirm": true,
@@ -630,44 +635,8 @@
       "NoInvoiceDueAcknowledged": false,
       "NoInvoiceDueMayBeTemporary": false,
       "DeliverySentAtNote": null,
-      "Recipient": {
-        "BuyerType": {
-          "Kind": "Individual",
-          "Reason": "Bilgi yok, bireysel sayıldı"
-        },
-        "PartyKind": "PERSON",
-        "FirstName": "Test",
-        "Surname": "Müşteri",
-        "CompanyTitle": null,
-        "IdentityKind": "CONSUMER",
-        "IdentityNumber": "11111111111",
-        "TaxOffice": null,
-        "AddressLine": null,
-        "District": null,
-        "City": null,
-        "PostalCode": null,
-        "CountryCode": "TR",
-        "InvoiceType": "EARSIVFATURA",
-        "TaxpayerStatus": "NOT_REQUIRED",
-        "TaxpayerTitle": null,
-        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
-      },
-      "Totals": {
-        "LineExtensionAmount": 100.00,
-        "AllowanceTotalAmount": 0,
-        "TaxExclusiveAmount": 100.00,
-        "Taxes": [
-          {
-            "VatRate": 20.0000,
-            "TaxableAmount": 100.00,
-            "VatAmount": 20.00
-          }
-        ],
-        "TaxTotal": 20.00,
-        "TaxInclusiveAmount": 120.00,
-        "PayableAmount": 120.00,
-        "AmountInWords": "YALNIZ: YÜZ YİRMİ TÜRK LİRASI"
-      },
+      "Recipient": null,
+      "Totals": null,
       "InternetSale": null,
       "OrderDate": "2026-11-17",
       "IssueDate": "2026-12-18",
@@ -753,7 +722,8 @@
         "InvoiceType": "EARSIVFATURA",
         "TaxpayerStatus": "NOT_REQUIRED",
         "TaxpayerTitle": null,
-        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+        "FromIssuedInvoice": false
       },
       "Totals": {
         "LineExtensionAmount": 100.00,
@@ -856,7 +826,8 @@
         "InvoiceType": "EARSIVFATURA",
         "TaxpayerStatus": "NOT_REQUIRED",
         "TaxpayerTitle": null,
-        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+        "FromIssuedInvoice": false
       },
       "Totals": {
         "LineExtensionAmount": 100.00,
@@ -964,7 +935,8 @@
         "InvoiceType": "EARSIVFATURA",
         "TaxpayerStatus": "NOT_REQUIRED",
         "TaxpayerTitle": null,
-        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+        "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+        "FromIssuedInvoice": false
       },
       "Totals": {
         "LineExtensionAmount": 100.00,

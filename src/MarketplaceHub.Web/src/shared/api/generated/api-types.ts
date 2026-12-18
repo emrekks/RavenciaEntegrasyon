@@ -1467,6 +1467,7 @@ export type InvoiceRecipientSummaryView = {
   taxpayerStatus?: null | string
   taxpayerTitle?: null | string
   stopCode?: null | string
+  fromIssuedInvoice: boolean
 }
 
 export type InvoiceReplacedView = {

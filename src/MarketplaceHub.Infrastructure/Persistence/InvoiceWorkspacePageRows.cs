@@ -1,6 +1,7 @@
 using System.Globalization;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using static MarketplaceHub.Infrastructure.Persistence.InvoiceWorkspaceReader;
 
@@ -10,7 +11,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // need beyond their own projection is read once for the whole page, then each candidate becomes its row. It writes nothing.
 // invoiceProvider: only for the answers earlier taxpayer lookups left (IInvoiceProviderPort.CachedTaxpayer, the rows' "Fatura
 // Alıcısı"); the provider is never asked. Without it a buyer who needs a lookup shows the type as open.
-internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider timeProvider, IInvoiceProviderPort? invoiceProvider = null)
+// partyProtector: reads the receiver an issued invoice froze ("Faturadaki Alıcı"); without it such a row shows no recipient.
+internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider timeProvider, IInvoiceProviderPort? invoiceProvider = null,
+    IDataProtector? partyProtector = null)
 {
     private sealed record OrderSnapshot(Guid Id, Guid ConnectionId, string ExternalOrderId, string OrderNumber, DateTimeOffset OrderedAt, string Currency, decimal NetAmount,
         string CustomerSnapshotJson, string InvoiceAddressSnapshotJson, string ShipmentAddressSnapshotJson, string? BuyerType);
@@ -49,19 +52,55 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
         if (candidates.Count == 0) return [];
         var sources = await LoadSourcesAsync(tenantId, candidates, cancellationToken);
         var cachedTaxpayer = await CachedTaxpayerAsync(tenantId, cancellationToken);
-        return candidates.Select(candidate => Row(candidate, sources, cachedTaxpayer)).ToList();
+        var recipients = new RecipientSources(cachedTaxpayer, await FrozenReceiversAsync(tenantId, candidates, cancellationToken));
+        return candidates.Select(candidate => Row(candidate, sources, recipients)).ToList();
     }
 
-    // The answers the preview's taxpayer lookups left for the tenant's working connections (the cache is kept per E-Faturam
-    // connection, so any other connection simply has none); null without a provider.
-    private async Task<Func<string, EInvoiceTaxpayerLookup?>?> CachedTaxpayerAsync(Guid tenantId, CancellationToken cancellationToken)
+    // What the rows' "Fatura Alıcısı" reads besides the order: the cached taxpayer answers and the receivers issued invoices froze.
+    private sealed record RecipientSources(Func<string, string, EInvoiceTaxpayerLookup?>? CachedTaxpayer, IReadOnlyDictionary<Guid, string> FrozenReceivers);
+
+    // An invoice already issued or past redrafting: the receiver its draft froze (RECEIVER), unprotected as the submission
+    // reads it. One that cannot be read is left out (the row then shows no recipient, never the order's).
+    private async Task<IReadOnlyDictionary<Guid, string>> FrozenReceiversAsync(Guid tenantId, IReadOnlyList<WorkspaceCandidate> candidates, CancellationToken cancellationToken)
+    {
+        var issued = candidates.Where(candidate => candidate.Invoice is { } invoice && IsIssued(invoice)).Select(candidate => candidate.Invoice!.Id).Distinct().ToArray();
+        if (partyProtector is not { } protector || issued.Length == 0) return new Dictionary<Guid, string>();
+        var snapshots = await db.InvoicePartySnapshots.AsNoTracking()
+            .Where(snapshot => snapshot.TenantId == tenantId && issued.Contains(snapshot.InvoiceId) && snapshot.Role == "RECEIVER")
+            .Select(snapshot => new { snapshot.InvoiceId, snapshot.ProtectedContent }).ToListAsync(cancellationToken);
+        var receivers = new Dictionary<Guid, string>();
+        foreach (var snapshot in snapshots)
+        {
+            try { receivers[snapshot.InvoiceId] = protector.Unprotect(snapshot.ProtectedContent); }
+            catch (System.Security.Cryptography.CryptographicException) { }
+        }
+        return receivers;
+    }
+
+    // The invoice can no longer be drafted again from the order as it is now (InvoiceDeliveryPolicies.CanRetryPreProviderFailure).
+    private static bool IsIssued(WorkspaceInvoiceProjection invoice) =>
+        !InvoiceDeliveryPolicies.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference);
+
+    // The answers the preview's taxpayer lookups left (the cache is kept per E-Faturam connection, so any other connection has
+    // none), from the working connections in the row's environment: the one the preview of that row uses. With two such
+    // E-Faturam connections whose answers differ there is no answer ("Sorgulanmadı"), never a pick between them. Null without a provider.
+    private async Task<Func<string, string, EInvoiceTaxpayerLookup?>?> CachedTaxpayerAsync(Guid tenantId, CancellationToken cancellationToken)
     {
         if (invoiceProvider is not { } provider) return null;
         var connections = await db.PlatformConnections.AsNoTracking()
             .Where(connection => connection.TenantId == tenantId && (connection.Status == ConnectionStatus.Active || connection.Status == ConnectionStatus.Verified))
-            .Select(connection => connection.Id).ToListAsync(cancellationToken);
-        return taxId => connections.Select(id => provider.CachedTaxpayer(id, taxId)).FirstOrDefault(lookup => lookup is not null);
+            .OrderBy(connection => connection.Id).Select(connection => new { connection.Id, connection.Environment }).ToListAsync(cancellationToken);
+        return (taxId, environment) =>
+        {
+            var answers = connections.Where(connection => string.Equals(connection.Environment, environment, StringComparison.OrdinalIgnoreCase))
+                .Select(connection => provider.CachedTaxpayer(connection.Id, taxId)).OfType<EInvoiceTaxpayerLookup>().ToList();
+            return answers.Count > 0 && answers.All(answer => SameAnswer(answer, answers[0])) ? answers[0] : null;
+        };
     }
+
+    private static bool SameAnswer(EInvoiceTaxpayerLookup first, EInvoiceTaxpayerLookup second) =>
+        first.State == second.State && first.Title == second.Title
+        && first.InvoiceAliases.Select(alias => alias.Alias).Order(StringComparer.Ordinal).SequenceEqual(second.InvoiceAliases.Select(alias => alias.Alias).Order(StringComparer.Ordinal));
 
     // The page's reads, in the order they have always run: the orders' lines and snapshots, the packages, the earlier
     // marketplace references, the catalogue of the lines, the invoices' documents and links, the manual documents and their
@@ -182,7 +221,7 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
     }
 
     // One candidate as its row.
-    private static InvoiceWorkspaceItemView Row(WorkspaceCandidate candidate, PageSources sources, Func<string, EInvoiceTaxpayerLookup?>? cachedTaxpayer)
+    private static InvoiceWorkspaceItemView Row(WorkspaceCandidate candidate, PageSources sources, RecipientSources recipients)
     {
         var (orderSnapshots, packageDetails, previousPlatformReferencesByPackage, catalog, linesByOrder, invoiceDocumentIds, deliveredLinks, manualInvoiceDocuments,
             manualInvoiceDeliveryStates, deliveryStates, deliveryAttempts, invoiceReadIssues, deliveryRetries, returnDocumentNotes, keptShares, invoicesBeingRead) = sources;
@@ -193,7 +232,8 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
             ? candidate.CustomerName
             : InvoiceWorkspaceLabels.InvoiceWorkspaceCustomerName(orderSnapshotsForItem.CustomerSnapshotJson, orderSnapshotsForItem.InvoiceAddressSnapshotJson, orderSnapshotsForItem.ShipmentAddressSnapshotJson);
         // Without the order's snapshots the buyer is unknown: no tag, no recipient (never "Bireysel" from a missing record).
-        var recipient = orderSnapshotsForItem is null ? null : RecipientSummary(candidate, orderSnapshotsForItem, cachedTaxpayer);
+        var recipient = orderSnapshotsForItem is null ? null : RecipientSummary(candidate, orderSnapshotsForItem, recipients);
+        var buyerType = orderSnapshotsForItem is null ? null : OrderBuyerTypes.Label(orderSnapshotsForItem.BuyerType, orderSnapshotsForItem.CustomerSnapshotJson, orderSnapshotsForItem.InvoiceAddressSnapshotJson);
         // Owner, 1 Dec 2026: a cancelled line is not removed; it is listed (struck through, as on Siparişler) after the lines
         // still ordered, with Quantity 0 for a line cancelled whole, and it is left out of the count and the amount.
         var allOrderLines = (linesByOrder.GetValueOrDefault(candidate.Order.Id) ?? [])
@@ -323,18 +363,20 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
                 && (saleReturnScope == "PARTIAL" ? check.ReturnUnverifiable : check.CancelUnverifiable)
                 ? InvoiceSaleReturnPolicy.DiscountNotAllocatableCode : null,
             InvoiceType: candidate.Invoice?.InvoiceType,
-            BuyerType: recipient?.BuyerType,
+            BuyerType: buyerType,
             Recipient: recipient);
     }
 
-    // The row's "Fatura Alıcısı" (InvoiceRecipientSummaries): an invoice already on the order that can no longer be drafted
-    // again keeps its own type, as the preview shows it; otherwise the recipient decision without asking the provider.
-    private static InvoiceRecipientSummaryView RecipientSummary(WorkspaceCandidate candidate, OrderSnapshot order, Func<string, EInvoiceTaxpayerLookup?>? cachedTaxpayer)
+    // The row's "Fatura Alıcısı" (InvoiceRecipientSummaries): an invoice already issued or past redrafting shows the receiver it
+    // froze, with its own type (null when that cannot be read); otherwise the order as it is now, with the recipient decision
+    // taken without asking the provider.
+    private static InvoiceRecipientSummaryView? RecipientSummary(WorkspaceCandidate candidate, OrderSnapshot order, RecipientSources recipients)
     {
-        var decision = candidate.Invoice is { InvoiceType: { Length: > 0 } recordedType } invoice
-            && !InvoiceDeliveryPolicies.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference)
-                ? EInvoiceRecipientDecision.WithoutLookup(recordedType)
-                : EInvoiceRecipientResolver.ResolveWithoutAsking(candidate.Connection.PlatformCode, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, cachedTaxpayer ?? (_ => null));
+        if (candidate.Invoice is { } invoice && IsIssued(invoice))
+            return InvoiceRecipientSummaries.BuildIssued(recipients.FrozenReceivers.GetValueOrDefault(invoice.Id), invoice.InvoiceType, candidate.Connection.PlatformCode,
+                order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson);
+        var decision = EInvoiceRecipientResolver.ResolveWithoutAsking(candidate.Connection.PlatformCode, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson,
+            taxId => recipients.CachedTaxpayer?.Invoke(taxId, candidate.Connection.Environment));
         return InvoiceRecipientSummaries.Build(order.BuyerType, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, candidate.Connection.PlatformCode, decision);
     }
 

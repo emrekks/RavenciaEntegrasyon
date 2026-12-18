@@ -20,6 +20,8 @@ public sealed record InvoiceWorkspacePreviewInternetSale(string PurchaseUrl, str
 // answer is at hand yet. TaxpayerStatus: REGISTERED, NOT_REGISTERED or UNKNOWN from the lookup, NOT_REQUIRED for a buyer that
 // is not looked up (an individual's e-Archive); null when it was not looked up. StopCode: why the invoice would stop for this
 // recipient (the web's reasons table, invoice-failure-reasons.ts); null when nothing in the recipient stops it.
+// FromIssuedInvoice: read from the receiver the invoice froze when it was drafted ("Faturadaki Alıcı", the invoice already
+// issued or past redrafting); false: from the order as it is now ("Fatura Kesilecek Alıcı").
 public sealed record InvoiceRecipientSummaryView(
     OrderBuyerTypeView BuyerType,
     string PartyKind,
@@ -37,4 +39,5 @@ public sealed record InvoiceRecipientSummaryView(
     string? InvoiceType,
     string? TaxpayerStatus,
     string? TaxpayerTitle,
-    string? StopCode);
+    string? StopCode,
+    bool FromIssuedInvoice = false);

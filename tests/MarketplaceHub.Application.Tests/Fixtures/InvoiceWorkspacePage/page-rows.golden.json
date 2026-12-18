@@ -106,7 +106,8 @@
           "InvoiceType": "EARSIVFATURA",
           "TaxpayerStatus": "NOT_REQUIRED",
           "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+          "FromIssuedInvoice": false
         }
       },
       {
@@ -214,7 +215,8 @@
           "InvoiceType": "EARSIVFATURA",
           "TaxpayerStatus": "NOT_REQUIRED",
           "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+          "FromIssuedInvoice": false
         }
       },
       {
@@ -302,28 +304,7 @@
           "Kind": "Individual",
           "Reason": "Bilgi yok, bireysel sayıldı"
         },
-        "Recipient": {
-          "BuyerType": {
-            "Kind": "Individual",
-            "Reason": "Bilgi yok, bireysel sayıldı"
-          },
-          "PartyKind": "PERSON",
-          "FirstName": "Test",
-          "Surname": "Müşteri",
-          "CompanyTitle": null,
-          "IdentityKind": "CONSUMER",
-          "IdentityNumber": "11111111111",
-          "TaxOffice": null,
-          "AddressLine": null,
-          "District": null,
-          "City": null,
-          "PostalCode": null,
-          "CountryCode": "TR",
-          "InvoiceType": "EARSIVFATURA",
-          "TaxpayerStatus": "NOT_REQUIRED",
-          "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
-        }
+        "Recipient": null
       },
       {
         "OrderId": "6f1e0000-0000-7000-8000-020000000114",
@@ -410,28 +391,7 @@
           "Kind": "Individual",
           "Reason": "Bilgi yok, bireysel sayıldı"
         },
-        "Recipient": {
-          "BuyerType": {
-            "Kind": "Individual",
-            "Reason": "Bilgi yok, bireysel sayıldı"
-          },
-          "PartyKind": "PERSON",
-          "FirstName": "Test",
-          "Surname": "Müşteri",
-          "CompanyTitle": null,
-          "IdentityKind": "CONSUMER",
-          "IdentityNumber": "11111111111",
-          "TaxOffice": null,
-          "AddressLine": null,
-          "District": null,
-          "City": null,
-          "PostalCode": null,
-          "CountryCode": "TR",
-          "InvoiceType": "EARSIVFATURA",
-          "TaxpayerStatus": "NOT_REQUIRED",
-          "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
-        }
+        "Recipient": null
       },
       {
         "OrderId": "6f1e0000-0000-7000-8000-020000000122",
@@ -524,28 +484,7 @@
           "Kind": "Individual",
           "Reason": "Bilgi yok, bireysel sayıldı"
         },
-        "Recipient": {
-          "BuyerType": {
-            "Kind": "Individual",
-            "Reason": "Bilgi yok, bireysel sayıldı"
-          },
-          "PartyKind": "PERSON",
-          "FirstName": "Test",
-          "Surname": "Müşteri",
-          "CompanyTitle": null,
-          "IdentityKind": "CONSUMER",
-          "IdentityNumber": "11111111111",
-          "TaxOffice": null,
-          "AddressLine": null,
-          "District": null,
-          "City": null,
-          "PostalCode": null,
-          "CountryCode": "TR",
-          "InvoiceType": "EARSIVFATURA",
-          "TaxpayerStatus": "NOT_REQUIRED",
-          "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
-        }
+        "Recipient": null
       },
       {
         "OrderId": "6f1e0000-0000-7000-8000-020000000128",
@@ -652,7 +591,8 @@
           "InvoiceType": "EARSIVFATURA",
           "TaxpayerStatus": "NOT_REQUIRED",
           "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+          "FromIssuedInvoice": false
         }
       },
       {
@@ -772,7 +712,8 @@
           "InvoiceType": "EARSIVFATURA",
           "TaxpayerStatus": "NOT_REQUIRED",
           "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+          "FromIssuedInvoice": false
         }
       },
       {
@@ -879,7 +820,8 @@
           "InvoiceType": "EARSIVFATURA",
           "TaxpayerStatus": "NOT_REQUIRED",
           "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+          "FromIssuedInvoice": false
         }
       },
       {
@@ -986,7 +928,8 @@
           "InvoiceType": "EARSIVFATURA",
           "TaxpayerStatus": "NOT_REQUIRED",
           "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+          "FromIssuedInvoice": false
         }
       },
       {
@@ -1093,7 +1036,8 @@
           "InvoiceType": "EARSIVFATURA",
           "TaxpayerStatus": "NOT_REQUIRED",
           "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+          "FromIssuedInvoice": false
         }
       },
       {
@@ -1201,7 +1145,8 @@
           "InvoiceType": "EARSIVFATURA",
           "TaxpayerStatus": "NOT_REQUIRED",
           "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+          "FromIssuedInvoice": false
         }
       },
       {
@@ -1320,7 +1265,8 @@
           "InvoiceType": "EARSIVFATURA",
           "TaxpayerStatus": "NOT_REQUIRED",
           "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+          "FromIssuedInvoice": false
         }
       },
       {
@@ -1439,7 +1385,8 @@
           "InvoiceType": "EARSIVFATURA",
           "TaxpayerStatus": "NOT_REQUIRED",
           "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+          "FromIssuedInvoice": false
         }
       },
       {
@@ -1558,7 +1505,8 @@
           "InvoiceType": "EARSIVFATURA",
           "TaxpayerStatus": "NOT_REQUIRED",
           "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+          "FromIssuedInvoice": false
         }
       },
       {
@@ -1677,7 +1625,8 @@
           "InvoiceType": "EARSIVFATURA",
           "TaxpayerStatus": "NOT_REQUIRED",
           "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+          "FromIssuedInvoice": false
         }
       },
       {
@@ -1784,7 +1733,8 @@
           "InvoiceType": "EARSIVFATURA",
           "TaxpayerStatus": "NOT_REQUIRED",
           "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+          "FromIssuedInvoice": false
         }
       }
     ],
@@ -1939,7 +1889,8 @@
           "InvoiceType": "EARSIVFATURA",
           "TaxpayerStatus": "NOT_REQUIRED",
           "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+          "FromIssuedInvoice": false
         }
       },
       {
@@ -2046,7 +1997,8 @@
           "InvoiceType": "EARSIVFATURA",
           "TaxpayerStatus": "NOT_REQUIRED",
           "TaxpayerTitle": null,
-          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED"
+          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
+          "FromIssuedInvoice": false
         }
       }
     ],

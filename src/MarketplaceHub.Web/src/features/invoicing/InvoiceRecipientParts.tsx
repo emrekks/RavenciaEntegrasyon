@@ -7,15 +7,17 @@ import './invoice-recipient.css'
 
 // "Fatura Alıcısı" in a Faturalar row's details (owner, 18 Dec 2026): the buyer kind, the name and surname (or the title),
 // the number the invoice carries with which one it is, the tax office, the document type, the e-Fatura lookup and, before
-// an invoice exists, whatever would stop it. Every value is the server's (InvoiceRecipientSummaryView).
-export function InvoiceRecipientSection({ recipient, invoiced }: { recipient: InvoiceRecipient | null | undefined; invoiced: boolean }) {
-  if (!recipient) return null
+// an invoice exists, whatever would stop it. Every value is the server's (InvoiceRecipientSummaryView). An issued invoice
+// shows the receiver it froze ("Faturadaki Alıcı"); an order not invoiced yet the order as it is now ("Fatura Kesilecek
+// Alıcı"); an order invoiced outside the panel (a manual document, or the marketplace shows an invoice) shows none.
+export function InvoiceRecipientSection({ recipient, invoicedElsewhere }: { recipient: InvoiceRecipient | null | undefined; invoicedElsewhere: boolean }) {
+  if (!recipient || (invoicedElsewhere && !recipient.fromIssuedInvoice)) return null
   const person = isPersonRecipient(recipient)
-  const stop = invoiced ? null : recipientStopText(recipient)
+  const stop = recipient.fromIssuedInvoice ? null : recipientStopText(recipient)
   const note = recipientIdentityNote(recipient.identityKind)
   return <section className="invoice-detail-section invoice-recipient" aria-labelledby="invoice-recipient-title">
     <div className="invoice-detail-section-heading">
-      <div className="invoice-recipient-title"><h3 id="invoice-recipient-title">Fatura Alıcısı</h3><BuyerTypeTag buyerType={recipient.buyerType} /></div>
+      <div className="invoice-recipient-title"><h3 id="invoice-recipient-title">{recipient.fromIssuedInvoice ? 'Faturadaki Alıcı' : 'Fatura Kesilecek Alıcı'}</h3><BuyerTypeTag buyerType={recipient.buyerType} /></div>
       <span className="invoice-recipient-reason">{recipient.buyerType.reason}</span>
     </div>
     <div className="invoice-detail-summary-facts invoice-recipient-facts">

@@ -34,8 +34,9 @@ function Fact({ label, children, wide }: { label: string; children: ReactNode; w
   return <div className={wide ? 'is-wide' : undefined}><dt>{label}</dt><dd>{children}</dd></div>
 }
 
-// The price columns are amounts of the request in lira; a unit price keeps the request's precision (up to four decimals).
-const unitPrice = (value: number, currency: string) => formatMoney(value, currency, { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+// The price columns are amounts of the request in lira; a unit price keeps the request's precision (kuruş to four decimals,
+// so up to six decimals in lira, trailing zeros dropped).
+const unitPrice = (value: number, currency: string) => formatMoney(value, currency, { minimumFractionDigits: 2, maximumFractionDigits: 6 })
 
 function DraftParties({ item }: { item: DraftItem }) {
   const recipient = item.recipient
