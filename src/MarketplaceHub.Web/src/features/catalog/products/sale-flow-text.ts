@@ -30,8 +30,8 @@ const closingNote = (store: SaleStore, close: boolean) => {
     ? `${locative(store.displayName)} kapatmak ürünü arşive alır; ürün silinmez, ${locative(store.displayName)} görünmez olur.`
     : `${locative(store.displayName)} açmak ürünü arşivden çıkarır; stoğu 0 olan varyant satışa çıkmaz.`
   if (store.closesAsDraft) return close
-    ? `${locative(store.displayName)} kapatmak ürünü taslağa alır; ürün silinmez, mağazada görünmez olur.`
-    : `${locative(store.displayName)} açmak ürünü taslaktan çıkarıp yeniden etkin yapar.`
+    ? `${locative(store.displayName)} kapatmak ürünü taslağa alır; ürün silinmez ama Online Store, POS ve bağlı öteki satış kanallarının hepsinden çekilir.`
+    : `${locative(store.displayName)} açmak ürünü taslaktan çıkarıp yeniden etkin yapar; ürün yayınlı olduğu satış kanallarına döner.`
   return ''
 }
 

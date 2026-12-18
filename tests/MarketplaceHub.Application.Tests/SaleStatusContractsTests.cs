@@ -85,18 +85,21 @@ public sealed class SaleStatusContractsTests
     public void EachMarketplaceKnowsItsOwnClosing(string platform, string? state, string? reason, string? expected) =>
         Assert.Equal(expected, SaleStatusPlatforms.Of(platform)!.SwitchState(state, reason));
 
-    // Shopify's list names a draft and nothing of an active product: the job's own read takes a listed product without a state as
-    // open; the stored state stays unknown, and the card shows no "being checked" for an opening the list does not show closed.
+    // Shopify's list names a draft and nothing of an active product: the job's own read takes a listed product as open only when its
+    // own status reads ACTIVE (UNLISTED, a status Shopify adds later or none read stays unknown); the stored state stays unknown, and
+    // the card shows no "being checked" for an opening the list does not show closed.
     [Fact]
     public void ShopifysListNamesOnlyTheDraft()
     {
         var shopify = SaleStatusPlatforms.Of(PlatformCodes.Shopify)!;
         var hepsiburada = SaleStatusPlatforms.Of(PlatformCodes.Hepsiburada)!;
 
-        Assert.Equal(ListingSaleState.OnSale, shopify.ReadState(null, null));
-        Assert.Equal(ListingSaleState.OffSale, shopify.ReadState(ListingSaleState.OffSale, ListingSaleState.Draft));
+        Assert.Equal(ListingSaleState.OnSale, shopify.ReadState(null, null, listedActive: true));
+        Assert.Null(shopify.ReadState(null, null, listedActive: false));
+        Assert.Null(shopify.ReadState(null, null));
+        Assert.Equal(ListingSaleState.OffSale, shopify.ReadState(ListingSaleState.OffSale, ListingSaleState.Draft, listedActive: false));
         Assert.Null(shopify.ReadState(ListingSaleState.OffSale, ListingSaleState.Archived));
-        Assert.Null(hepsiburada.ReadState(null, null));
+        Assert.Null(hepsiburada.ReadState(null, null, listedActive: true));
         Assert.False(shopify.ShowsRequest(ListingSaleState.OnSale, null));
         Assert.True(shopify.ShowsRequest(ListingSaleState.OnSale, ListingSaleState.OffSale));
         Assert.True(shopify.ShowsRequest(ListingSaleState.OffSale, null));

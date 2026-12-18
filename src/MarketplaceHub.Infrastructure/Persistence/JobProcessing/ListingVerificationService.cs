@@ -593,7 +593,7 @@ internal sealed class ListingVerificationService(
             foreach (var code in left)
             {
                 var states = variants.Where(variant => string.Equals(variant.ExternalVariantId.Trim(), code, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(variant.Barcode?.Trim(), code, StringComparison.OrdinalIgnoreCase)).Select(variant => platform.ReadState(variant.SaleState, variant.SaleStateReason)).Distinct().ToList();
+                    || string.Equals(variant.Barcode?.Trim(), code, StringComparison.OrdinalIgnoreCase)).Select(variant => platform.ReadState(variant.SaleState, variant.SaleStateReason, variant.ListedActive)).Distinct().ToList();
                 if (states.Count > 0) found[code] = states.Count == 1 ? states[0] : null;
             }
         }
@@ -622,8 +622,8 @@ internal sealed class ListingVerificationService(
             : page.SelectMany(product => product.Variants).Where(variant => string.Equals(variant.ExternalVariantId.Trim(), code, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(variant.Barcode?.Trim(), code, StringComparison.OrdinalIgnoreCase)).ToList();
         // As the panel's switch reads it (SaleStatusPlatform.ReadState): a closure for a stock of 0 is no closing, an archive is, and a
-        // Shopify product listed without a draft is open.
-        var states = variants.Select(variant => platform.ReadState(variant.SaleState, variant.SaleStateReason)).Distinct().ToList();
+        // Shopify product listed ACTIVE (its own status, not a draft) is open.
+        var states = variants.Select(variant => platform.ReadState(variant.SaleState, variant.SaleStateReason, variant.ListedActive)).Distinct().ToList();
         return AdapterResult<SaleStateAnswer>.Success(new(variants.Count > 0, states.Count == 1 ? states[0] : null), result.RateLimit);
     }
 

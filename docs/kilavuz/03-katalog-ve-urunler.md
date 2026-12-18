@@ -268,16 +268,23 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   İkisinde de kapatma isteği gitmeden önce fiyat-stok durur: reddedilirse geri açılır, sonuç belirsizse ürün listesi onu satışta gösterene
   kadar durmaya devam eder (`SaleStatusJobService.cs` › `UndoOffersAsync`). Hepsiburada Trendyol gibidir: fiyat-stok gönderimi kapalı
   listingi kendiliğinden açtığı için kapalıyken durur; Hepsiburada stoğu ya da fiyatı 0 olan listingi açmadığı için açarken bekleyen fiyat
-  ve stok önce gider, listing sonra açılır. N11 Pazarama gibidir: kapalıyken durur, açınca hemen ardından gönderilir. Shopify'da taslak
+  ve stok önce gider, listing sonra açılır. Önce giden stok listingi kendiliğinden açabildiği için Hepsiburada açmayı reddederse
+  fiyat-stok ancak ürün listesi listingi kapalı okursa yeniden durur; satışta okursa gönderim sürer ve iş bunu yazar. Hepsiburada'nın
+  "evet" dediği ama listede hâlâ satışta görünen kapatmada fiyat-stok duraklatılmış kalır (göndermek listingi açardı) ve iş incelemeye
+  düşer. N11 Pazarama gibidir: kapalıyken durur, açınca hemen ardından gönderilir. Shopify'da taslak
   ürünün fiyat ve stoğu gönderilmeye devam eder (PttAVM gibi).
 - **Panelden kapatılan kapalı kalır**: Yayınla, Güncelle, fiyat-stok gönderimi ve gece okumaları onu açmaz
   (`SaleStatusScope.cs` › `KeptSaleStateAsync`). PttAVM'nin kendisinin kapattığı üründe eski davranış sürer: Yayınla (yeni varyant dahil)
   ürünü açar, Güncelle satış durumuna dokunmaz. Shopify'da panelden taslağa alınan ürün Yayınla ve Güncelle ile "status" alanı olmadan
   gider; Shopify o alanı olduğu gibi bırakır, ürün taslak kalır (Shopify panelinden açılmışsa açık kalır). Shopify ürün listesi yalnız
-  taslağı bildirir: açmanın sonucu "taslak değil" olarak okunur.
+  taslağı bildirir: açmanın sonucu yalnız ürünün kendi durumu ACTIVE okunursa "açık" sayılır, başka durum (UNLISTED gibi) bilinmiyor
+  kalır. Taslak ürün Online Store, POS ve öteki bütün satış kanallarından çekilir.
 - **Süre ve güvenlik**: PttAVM'de model başına bir istek, en çok 15 saniyede bir; 85 model yaklaşık 25 dakika sürer ve fiyat-stok
   gönderiminin arkasında kalır. İş yarıda kalırsa yanıtlanmış ürünü yeniden göndermeden sürer. Sonucu belirsiz istek kendiliğinden
-  yinelenmez; **Manuel Yeniden Dene** yalnız reddedilen ya da hiç gönderilmemiş ürünleri yeniden ister.
+  yinelenmez; **Manuel Yeniden Dene** yalnız reddedilen ya da hiç gönderilmemiş ürünleri yeniden ister. Hepsiburada'da her listing kendi
+  cevabını alır: bir listingin reddi ya da belirsiz cevabı ötekileri durdurmaz; oturum ya da kota hatası çağrıları durdurursa kalan
+  listingler "gönderilmedi" sayılır (belirsiz değil) ve iş onları ayrıca yeniden gönderir. Ret mesajı Hepsiburada'nın kendi metnini
+  taşır; açmada stok ya da fiyatın 0 olması yalnız olası neden olarak yazılır.
 
 **Ürün silme ve yeniden aktarma** (`ProductDeleteService.cs` › `DeleteProductsAsync`; en çok 500 ürün):
 

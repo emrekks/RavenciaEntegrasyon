@@ -85,7 +85,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var optionRows = await LoadOptionRowsAsync(tenantId, productId, variantIds, cancellationToken);
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         var inventories = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId) && x.LocationCode == "MAIN").ToDictionaryAsync(x => x.VariantId, cancellationToken);
-        if (offers.Count != variants.Count) return Fail("CHANNEL_OFFER_REQUIRED", "Her varyant için etkin N11 fiyat teklifi gerekir.");
+        if (offers.Count != variants.Count) return Fail("CHANNEL_OFFER_REQUIRED", await SaleStatusScope.OfferRequiredMessageAsync(db, tenantId, connectionId, variantIds, "N11", "N11'de", cancellationToken));
         if (inventories.Count != variants.Count) return Fail("INVENTORY_REQUIRED", "Her varyant için MAIN stok kaydı gerekir.");
 
         var sizeChartAssetId = await SizeCharts.SizeChartPlacement.ModelAssetIdAsync(db, tenantId, product, variants, cancellationToken);

@@ -19,10 +19,11 @@ describe('what the owner is asked', () => {
     const shopify = { ...pttStore, platformCode: 'SHOPIFY', displayName: 'Shopify', closesAsDraft: true }
     const closing = saleConfirmation('MZ036YNC', shopify, true).lines
     const opening = saleConfirmation('MZ036YNC', shopify, false).lines
-    expect(closing).toContain('Shopify’da kapatmak ürünü taslağa alır; ürün silinmez, mağazada görünmez olur.')
+    expect(closing).toContain('Shopify’da kapatmak ürünü taslağa alır; ürün silinmez ama Online Store, POS ve bağlı öteki satış kanallarının hepsinden çekilir.')
     expect(closing.some(line => line.startsWith('Shopify’da bir ürün modelin tüm renklerini taşır; renklerin hepsi birlikte taslağa alınır ya da açılır.'))).toBe(true)
     expect(closing).toContain('Kapalıyken fiyat ve stok güncellemeleri sürer.')
-    expect(opening).toContain('Shopify’da açmak ürünü taslaktan çıkarıp yeniden etkin yapar.')
+    expect(opening).toContain('Shopify’da açmak ürünü taslaktan çıkarıp yeniden etkin yapar; ürün yayınlı olduğu satış kanallarına döner.')
+    expect([...closing, ...opening].join(' ')).not.toContain(' · ')
     expect(opening).toContain('Bekleyen fiyat ve stok değişikliği varsa önce o gönderilir, ürün sonra açılır.')
     expect(saleRow(shopify, true).note).toContain('taslağa alır')
   })

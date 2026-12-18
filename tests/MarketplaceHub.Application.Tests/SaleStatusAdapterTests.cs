@@ -39,22 +39,78 @@ public sealed class SaleStatusAdapterTests
         Assert.Equal([("HBCV0000AB12", true), ("HBCV 7/8", true)], answer.Lines.Select(line => (line.ExternalKey, line.Succeeded)));
     }
 
-    // The first listing's error is the call's answer (a 5xx is unclear, never sent again by itself); a later refusal is that listing's own.
+    // Each listing gets its own answer: a refusal (4xx) is that listing's line, with Hepsiburada's own words, and the calls go on; a
+    // first 5xx is unclear for that listing alone, never the whole request's answer.
     [Fact]
-    public async Task HepsiburadaTellsARefusedListingFromAnUnclearCall()
+    public async Task HepsiburadaAnswersEachListingAndGoesOnAfterARefusal()
     {
-        var unclear = await Hepsiburada(new Answers(_ => new HttpResponseMessage(HttpStatusCode.BadGateway)))
-            .SendAsync(HepsiburadaAccount(), Context, [("HBCV1", false)], CancellationToken.None);
         var calls = 0;
-        var mixed = await Hepsiburada(new Answers(_ => new HttpResponseMessage(++calls == 1 ? HttpStatusCode.OK : HttpStatusCode.BadRequest)))
-            .SendAsync(HepsiburadaAccount(), Context, [("HBCV1", false), ("HBCV2", false)], CancellationToken.None);
+        var handler = new Answers(_ => ++calls switch
+        {
+            1 => new HttpResponseMessage(HttpStatusCode.NotFound),
+            2 => new HttpResponseMessage(HttpStatusCode.OK),
+            3 => new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("""{"message":"Listing stoğu 0","code":"LST-12"}""", Encoding.UTF8, "application/json") },
+            _ => new HttpResponseMessage(HttpStatusCode.BadGateway)
+        });
 
-        Assert.True(WriteOutcomePolicy.IsUncertain(unclear.Error!), unclear.Error!.Code);
-        var lines = SaleStatusAnswers.Read(mixed.Value!.ExternalOperationId)!.Lines;
-        Assert.True(lines[0].Succeeded);
-        Assert.Equal((false, false), (lines[1].Succeeded, lines[1].Retryable));
-        Assert.Contains("stoğu ya da fiyatı 0 olan listing açılamaz", lines[1].Status);
+        var result = await Hepsiburada(handler).SendAsync(HepsiburadaAccount(), Context, [("HBCV1", false), ("HBCV2", false), ("HBCV3", false), ("HBCV4", false)], CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.Error?.SafeMessage);
+        Assert.Equal(4, handler.Requests.Count);
+        var lines = SaleStatusAnswers.Read(result.Value!.ExternalOperationId)!.Lines;
+        Assert.Equal([("HBCV1", false, false), ("HBCV2", true, false), ("HBCV3", false, false), ("HBCV4", false, true)], lines.Select(line => (line.ExternalKey, line.Succeeded, line.Retryable)));
+        Assert.Contains("listing bulamadı (HTTP 404)", lines[0].Status);
+        Assert.Contains("Hepsiburada: message=Listing stoğu 0 | code=LST-12", lines[2].Status);
+        Assert.Contains("Neden stoğun ya da fiyatın 0 olması olabilir", lines[2].Status);
+        Assert.DoesNotContain(" · ", lines[2].Status);
+        Assert.Equal("HEPSIBURADA_REMOTE_ERROR", lines[3].ErrorCode);
+        var closing = HepsiburadaSaleStatus.Explained(new(AdapterErrorClass.Validation, "HEPSIBURADA_REQUEST_REJECTED", "x", 400, null, null), close: true);
+        Assert.Equal("Hepsiburada listingi satışa kapatmayı kabul etmedi (HTTP 400).", closing.SafeMessage);
     }
+
+    // An error of the call itself stops the calls: before any answer it is the request's own (a refused sign-in stops the job, a quota
+    // waits); after one, the listings not asked yet are "not sent", never unclear, and the job asks them again.
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task HepsiburadaStopsAtAnErrorOfTheCallAndSendsNothingMore(HttpStatusCode status)
+    {
+        var first = await Hepsiburada(new Answers(_ => new HttpResponseMessage(status))).SendAsync(HepsiburadaAccount(), Context, [("HBCV1", true), ("HBCV2", true)], CancellationToken.None);
+        var calls = 0;
+        var later = new Answers(_ => new HttpResponseMessage(++calls == 1 ? HttpStatusCode.OK : status));
+
+        var result = await Hepsiburada(later).SendAsync(HepsiburadaAccount(), Context, [("HBCV1", true), ("HBCV2", true), ("HBCV3", true)], CancellationToken.None);
+
+        Assert.False(first.IsSuccess);
+        Assert.True(HepsiburadaSaleStatus.StopsCalls(first.Error!), first.Error!.Code);
+        Assert.Equal(2, later.Requests.Count);
+        var lines = SaleStatusAnswers.Read(result.Value!.ExternalOperationId)!.Lines;
+        Assert.Equal([("HBCV1", true, null), ("HBCV2", false, SaleStatusAnswers.NotSentCode), ("HBCV3", false, SaleStatusAnswers.NotSentCode)],
+            lines.Select(line => (line.ExternalKey, line.Succeeded, line.ErrorCode)));
+        Assert.All(lines.Skip(1), line => Assert.False(line.Retryable));
+    }
+
+    // Two unclear answers in a row: Hepsiburada is not answering, so the rest is not sent into the dark (and not called unclear).
+    [Fact]
+    public async Task HepsiburadaStopsAfterTwoUnclearAnswersInARow()
+    {
+        var handler = new Answers(_ => new HttpResponseMessage(HttpStatusCode.BadGateway));
+
+        var result = await Hepsiburada(handler).SendAsync(HepsiburadaAccount(), Context, [("HBCV1", false), ("HBCV2", false), ("HBCV3", false)], CancellationToken.None);
+
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal([(true, "HEPSIBURADA_REMOTE_ERROR"), (true, "HEPSIBURADA_REMOTE_ERROR"), (false, SaleStatusAnswers.NotSentCode)],
+            SaleStatusAnswers.Read(result.Value!.ExternalOperationId)!.Lines.Select(line => (line.Retryable, line.ErrorCode)));
+    }
+
+    // Hepsiburada's error body is not documented: its code and message fields are shown made safe, a short text as it came, a page never.
+    [Theory]
+    [InlineData("""{"message":"Bilgi: info@example.com"}""", "message=Bilgi: [email]")]
+    [InlineData("Listing kapali", "Listing kapali")]
+    [InlineData("<html><body>502</body></html>", null)]
+    [InlineData("", null)]
+    public void HepsiburadasOwnWordsAreShownSafely(string body, string? expected) => Assert.Equal(expected, HepsiburadaSaleStatus.RefusalText(body));
 
     [Fact]
     public async Task HepsiburadaSendsNothingWhileTheStoresWritesAreOff()
@@ -127,7 +183,7 @@ public sealed class SaleStatusAdapterTests
     {
         var handler = new Answers(_ => Json("""{"data":{"productUpdate":{"product":{"id":"gid://shopify/Product/8123456789012","status":"STATUS"},"userErrors":[]}}}""".Replace("STATUS", status, StringComparison.Ordinal)));
 
-        var result = await Shopify(handler).SendAsync(ShopifyAccount(), [("8123456789012", close)], CancellationToken.None);
+        var result = await Shopify(handler).SendCallsAsync(ShopifyAccount(), [("8123456789012", close)], CancellationToken.None);
 
         Assert.True(result.IsSuccess, result.Error?.SafeMessage);
         var request = Assert.Single(handler.Requests);
@@ -160,6 +216,41 @@ public sealed class SaleStatusAdapterTests
     [InlineData("""{"items":[{"productId":"gid://shopify/Product/1","archived":true}]}""")]
     [InlineData("""{"items":[{"barcode":"1","archived":true}]}""")]
     public void ShopifyRefusesARequestThatNamesNoProductNumber(string payload) => Assert.Null(ShopifySaleStatus.Changes(payload));
+
+    // The server-wide or the store's write switch off: no productUpdate leaves, and the job stops on it (StopsTheJob).
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task ShopifySendsNothingWhileAWriteSwitchIsOff(bool globalWrites, bool storeWrites)
+    {
+        var handler = new Answers(_ => Json("""{"data":{}}"""));
+        var sale = new ShopifySaleStatus(new ShopifyHttpClient(new Factory(handler), null!, Options.Create(new ShopifyOptions()), TimeProvider.System, NullLogger<ShopifyHttpClient>.Instance, null!,
+            Settings(globalWrites)), null!, "2026-10", TimeProvider.System);
+        var shop = new ShopifyRequestContext(Connection(PlatformCodes.Shopify, "store", storeWrites), "store", "2026-10", "fake-access-token", DateTimeOffset.MaxValue);
+
+        var result = await sale.SendAsync(shop, Context, [("8123456789012", true)], CancellationToken.None);
+
+        Assert.Equal(ShopifySaleStatus.WritesDisabledCode, result.Error!.Code);
+        Assert.EndsWith("EXTERNAL_WRITES_DISABLED", result.Error.Code, StringComparison.Ordinal);
+        Assert.Empty(handler.Requests);
+    }
+
+    // n11's sale open/close is a product update task behind the same write gate as every n11 write (WriteBlocked).
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task N11SendsNoStatusTaskWhileAWriteSwitchIsOff(bool globalWrites, bool storeWrites)
+    {
+        var handler = new Answers(_ => Json("""{"id":1,"status":"IN_QUEUE"}"""));
+        var client = new N11HttpClient(new Factory(handler), null!, Options.Create(new N11Options()), TimeProvider.System, NullLogger<N11HttpClient>.Instance, Settings(globalWrites));
+        var update = N11SaleStatus.Update(SaleStatusPlatforms.Request(SaleStatusPlatforms.Of(PlatformCodes.N11)!, ["MZ036-SM"], close: true))!;
+        var account = new N11RequestContext(Connection(PlatformCodes.N11, "store", storeWrites), "key", "secret");
+
+        var result = await client.SendProductUpdateAsync(account, N11HttpClient.CreatePayload(update.ApprovedContentPayloadJson, "Ravencia")!, CancellationToken.None);
+
+        Assert.Equal("N11_EXTERNAL_WRITES_DISABLED", result.Error!.Code);
+        Assert.Empty(handler.Requests);
+    }
 
     // R3: a product the owner closed from the panel is published without "status", which productSet then leaves as it is; the
     // answer's draft is then the product written as asked.

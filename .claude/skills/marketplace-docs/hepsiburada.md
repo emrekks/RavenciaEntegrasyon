@@ -131,7 +131,17 @@ Turkey time (`HepsiburadaJsonMapper.QueryTime`). Migration `20261019140000_Corre
   listing opens again by the activate call or by "ürüne stok ve fiyat bilgisi besleyerek". So while the panel keeps it
   closed its price and stock sends pause (offers INACTIVE), and an opening sends what it owes first, then activates
   (`SaleStatusPlatform.StockBeforeOpening`). The error body of a refused call is not documented: a 4xx is read as
-  Hepsiburada's refusal ("stoğu ya da fiyatı 0 olan listing açılamaz" said on an opening), a 5xx/timeout as unclear.
+  Hepsiburada's refusal of that listing, shown with the body's own code and message fields made safe; on an opening a
+  stock or price of 0 is named only as a possible reason. A 5xx/timeout is unclear for that listing.
+- Each listing gets its own answer (review of 18 Dec 2026): a refusal or an unclear answer is the listing's line and the
+  calls go on. A refused sign-in or access (401/403), a quota (429) or the panel's own circuit stops them: the listings not
+  asked yet are "not sent" (`SaleStatusAnswers.NotSentCode`), never unclear; the job asks them again as a unit of their own
+  (`SaleStatusJobService.SplitUnsentAsync`), and "Manuel Yeniden Dene" sends a refused unit again under a new effect record
+  (`SaleStatusUnit.Attempt`). Two unclear answers in a row stop the calls the same way.
+- A price and stock send opens a closed listing by itself (`SaleStatusPlatform.StockSendOpens`): a refused opening keeps its
+  brought-back offers until the list is read, and pauses them again only when it reads the listing closed (BY_SELLER);
+  read on sale, the sends go on and the owner is told. A closing the list still shows on sale after the read rounds keeps
+  its sends paused (resuming them would open it) and goes to review (`HEPSIBURADA_SALE_STATUS_NOT_APPLIED`).
 - Read-back: the listing read (`hbSkuList`, one SKU a read; `ListCatalogAsync` tries `productId` first, so two calls)
   shows a closed listing isSalable=false with `deactivationReasons` ByMerchant → BY_SELLER (live 22 Oct 2026 saw it once).
   Only BY_SELLER is the panel switch's closing; isSuspended / isLocked / isFrozen are Hepsiburada's own (unknown).

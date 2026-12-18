@@ -40,6 +40,10 @@ public sealed record SaleStatusPlatform(string Code, bool WholeFamily, string Co
     // after (Pazarama, n11). Where they never pause it always goes first (R2).
     public bool StockBeforeOpening { get; init; }
     public bool SendsStockFirst => !PausesPriceStock || StockBeforeOpening;
+    // StockSendOpens: a price and stock send opens a closed listing by itself (Hepsiburada FAQ 8). An opening that did not go
+    // through may still be open there once its owed stock went, so its offers are paused again only when the list reads it closed;
+    // a closing the list still shows open keeps its sends paused (resuming them would open it), and the owner looks.
+    public bool StockSendOpens { get; init; }
     // OpenWhenUnmarked: its list names only the switch's closing (Shopify DRAFT) and no state of an open product, so a listed
     // product without a closure is open as far as the switch goes. Only the job's own read takes it so; the stored state stays
     // unknown (ACTIVE is no proof of sale on a sales channel: marketplace-docs/shopify.md "Sale state").
@@ -68,8 +72,10 @@ public sealed record SaleStatusPlatform(string Code, bool WholeFamily, string Co
     }
 
     // The job's read of what the list shows now: SwitchState, and open for a listed product without a state where the list names
-    // only the closing (OpenWhenUnmarked).
-    public string? ReadState(string? state, string? reason) => state is null && OpenWhenUnmarked ? ListingSaleState.OnSale : SwitchState(state, reason);
+    // only the closing (OpenWhenUnmarked) and its own status says it is active (listedActive: Shopify's ACTIVE). Any other status
+    // (UNLISTED, one Shopify adds later, none read) stays unknown.
+    public string? ReadState(string? state, string? reason, bool? listedActive = null) =>
+        state is null && OpenWhenUnmarked && listedActive == true ? ListingSaleState.OnSale : SwitchState(state, reason);
 
     // Whether a card shows the request as waiting for the list: where the list names only the closing (OpenWhenUnmarked), an opening
     // the list does not show closed is done as far as it can tell, so it is not shown as "being checked" or "not reported".
@@ -128,7 +134,7 @@ public static class SaleStatusPlatforms
         // A price and stock send opens a closed listing (FAQ 8: "ürüne stok ve fiyat bilgisi besleyerek satışa açabilirsiniz"), so
         // they pause while it is closed; activate opens no listing whose stock or price is 0, so the opening sends what is owed first.
         new(PlatformCodes.Hepsiburada, WholeFamily: false, "sku", PausesPriceStock: true, ReportsSaleState: true)
-            { ClosingReason = ListingSaleState.BySeller, StockBeforeOpening = true, CodeLabel = "SKU'su" },
+            { ClosingReason = ListingSaleState.BySeller, StockBeforeOpening = true, StockSendOpens = true, CodeLabel = "SKU'su" },
         // n11 (owner, 18 Dec 2026): the product update task (POST ms/product/tasks/product-update) closes a SKU with status Suspended
         // ("ürünü satıştan çekmek için") and opens it with Active, at most 1,000 SKUs a task, its result read from the task details
         // (developer.n11.com "Ürün Bilgisi Güncelleme", read 18 Dec 2026). Its product query lists such a SKU status Suspended.
@@ -186,6 +192,9 @@ public static class SaleStatusPlatforms
 public static class SaleStatusAnswers
 {
     private const string Prefix = "sale-answered:";
+    // A line's ErrorCode for a code the call never sent: it stopped before it (a refused sign-in, a quota, the panel's own circuit,
+    // or two unclear answers in a row). Nothing of it was applied; the job asks it again as a unit of its own.
+    public const string NotSentCode = "SALE_STATUS_NOT_SENT";
 
     public static string Of(IReadOnlyList<RemoteOperationLine> lines) => Prefix + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(lines));
 
@@ -266,6 +275,17 @@ public sealed record SaleStatusUnit(string Key, string Label, IReadOnlyList<stri
     // The barcodes this round's read already found, with what they showed; the read goes on from the rest (a marketplace read
     // barcode by barcode or in batches: SaleStatusPlatform.ReadBatch) in the next slice of the same round. Emptied when the round ends.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyDictionary<string, string?>? Seen { get; init; }
+    // Where a price and stock send opens a listing by itself (SaleStatusPlatform.StockSendOpens): the codes of an opening that did not
+    // go through, whose brought-back offers wait for the list. Read closed, they are paused again; read open, they stay; until then
+    // (or unknown) nothing moves. OpenAfterRefusal: those the list showed on sale all the same.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? Recheck { get; init; }
+    // The codes an answered call never sent (it stopped before them: SaleStatusAnswers.NotSentCode), until the job takes them off
+    // this unit into one of their own, asked again with its own effect record (SaleStatusJobService.SplitUnsentAsync).
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? Unsent { get; init; }
+    // How often the owner started this unit again ("Manuel Yeniden Dene" after a refusal or a stop): each send has an effect record
+    // of its own (a refusal inside an accepted answer left the earlier one behind).
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Attempt { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? OpenAfterRefusal { get; init; }
 }
 
 public sealed record SaleStatusCodeResult(string Code, string? ErrorCode, string? Message);

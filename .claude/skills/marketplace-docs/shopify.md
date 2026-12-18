@@ -81,7 +81,9 @@ UTC, ISO with Z.
 - One Shopify product is the whole model (every colour card), so the unit is the product number from the card's product
   link or the model link (`SaleStatusPlatform.ProductNumber`; a stored gid is read as its number, 64-bit).
 - Read-back by `products(query:"id:{n}")`: DRAFT → OFF_SALE/DRAFT is the switch's closing; ACTIVE carries no state, so
-  only the job's read takes a listed product without a draft as open (`OpenWhenUnmarked`); stored states stay unknown.
+  only the job's read takes a product whose own status reads ACTIVE as open (`OpenWhenUnmarked`, `RemoteCatalogVariant.ListedActive`,
+  review of 18 Dec 2026); UNLISTED or any other status stays unknown, and stored states stay unknown. DRAFT takes the product
+  off every sales channel (Online Store, POS and the rest), which the window says.
 - Price and stock writes do not touch the status: they keep flowing to a draft. productSet sends `"status":"ACTIVE"`, so
   a product closed from the panel is published without `status` ("Any omitted fields will remain unchanged", offline
   "productSet" ~48148; `ShopifySaleStatus.KeepSaleState`) and the answer may then show DRAFT (`WrittenAsAsked`).

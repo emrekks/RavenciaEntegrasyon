@@ -246,7 +246,7 @@ public sealed partial class ShopifyHttpClient
         var (saleState, saleReason) = isDraft ? (ListingSaleState.OffSale, ListingSaleState.Draft)
             : archived ? (ListingSaleState.OffSale, ListingSaleState.Archived)
             : ((string?)null, (string?)null);
-        var variants = product.GetProperty("variants").GetProperty("nodes").EnumerateArray().Select((variant, index) => MapVariant(variant, index, archived, currency) with { SaleState = saleState, SaleStateReason = saleReason }).ToList();
+        var variants = product.GetProperty("variants").GetProperty("nodes").EnumerateArray().Select((variant, index) => MapVariant(variant, index, archived, currency) with { SaleState = saleState, SaleStateReason = saleReason, ListedActive = string.Equals(status, "ACTIVE", StringComparison.OrdinalIgnoreCase) }).ToList();
         return new(productId, null, product.GetProperty("title").GetString() ?? productId, product.GetProperty("descriptionHtml").GetString() ?? "",
             product.GetProperty("vendor").GetString(), product.GetProperty("vendor").GetString(), categoryId, categoryName, images, variants,
             product.GetRawText(), isDraft);

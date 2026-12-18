@@ -178,4 +178,171 @@ public sealed class SaleStatusOtherMarketplacesPostgreSqlTests(PostgreSqlTenantI
         var views = await new ProductViewBuilder(db, store.Time).BuildProductViewsAsync(store.TenantId, product, variants, CancellationToken.None);
         Assert.Null(views.Single().PlatformStatuses!.Single().SaleRequest);
     }
+
+    private static RemoteOperationLine Refused(string code, string message) => new(code, false, null, "HEPSIBURADA_REQUEST_REJECTED", false, message);
+
+    private static Guid VariantOf(List<SaleStatusStore.Card> cards, string sku) => cards.SelectMany(card => card.Variants).Single(variant => variant.Sku == sku).VariantId;
+
+    // Hepsiburada answers listing by listing: a refusal of the card's first listing is that listing's own; the next one is still
+    // asked in the same call and closed. The refused listing's sends come back (it is still open), the closed one's stay paused.
+    [PostgreSqlFact]
+    public async Task HepsiburadaARefusedListingDoesNotSpeakForTheCardsOthers()
+    {
+        var (store, cards) = await ListedAsync(PlatformCodes.Hepsiburada, ListingSaleState.BySeller);
+        (store.Port.AnswersAtOnce, store.Port.ByLine) = (true, true);
+        var skus = cards[0].Variants.Select(variant => variant.Sku).Order(StringComparer.Ordinal).ToList();
+        store.Port.Line = code => code == skus[0] ? Refused(code, "Hepsiburada bu SKU ile bir listing bulamadı (HTTP 404). SKU eşleşmesini Platformdan Ürün Çek ile yenileyin.") : null;
+
+        var (done, _) = await store.FinishAsync((await store.AskAsync([cards[0].Id], close: true)).Value);
+
+        Assert.Equal((JobCompletionKind.Blocked, "HEPSIBURADA_SALE_STATUS_PARTIAL_FAILURE"), (done.Kind, done.ErrorCode));
+        Assert.Contains("listing bulamadı", done.ErrorSummary);
+        Assert.Equal([(skus[0], true), (skus[1], true)], store.Port.Calls);
+        var offers = await OffersOf(store);
+        Assert.Equal(("ACTIVE", "INACTIVE"), (offers[VariantOf(cards, skus[0])], offers[VariantOf(cards, skus[1])]));
+        Assert.Equal((On, Off), (store.Port.Barcodes[skus[0]].State, store.Port.Barcodes[skus[1]].State));
+    }
+
+    // The call stopped after the first listing (a refused sign-in): the rest was "not sent", never unclear, and goes again as a unit of
+    // its own under its own record. Refused again, the job stops with that listing's paused sends back; the owner's retry sends it.
+    [PostgreSqlFact]
+    public async Task HepsiburadaAsksAListingTheCallNeverSentAgainOnItsOwn()
+    {
+        var (store, cards) = await ListedAsync(PlatformCodes.Hepsiburada, ListingSaleState.BySeller);
+        (store.Port.AnswersAtOnce, store.Port.ByLine) = (true, true);
+        var skus = cards[0].Variants.Select(variant => variant.Sku).Order(StringComparer.Ordinal).ToList();
+        var signInRefused = true;
+        store.Port.Line = code => code == skus[1] && store.Port.Calls.Count(call => call.Code == skus[1]) == 1
+            ? new RemoteOperationLine(code, false, null, SaleStatusAnswers.NotSentCode, false, "Gönderilmedi: Hepsiburada HTTP 401.") : null;
+        store.Port.Answer = code => code == skus[1] && signInRefused ? new AdapterError(AdapterErrorClass.Authentication, "HEPSIBURADA_CREDENTIALS_REJECTED", "Hepsiburada HTTP 401.", 401, null, null) : null;
+        var job = (await store.AskAsync([cards[0].Id], close: true)).Value;
+
+        var (stopped, _) = await store.FinishAsync(job);
+        var units = (await store.PayloadAsync(job)).Units!;
+        var paused = await OffersOf(store);
+
+        Assert.Equal((JobCompletionKind.Blocked, "HEPSIBURADA_CREDENTIALS_REJECTED"), (stopped.Kind, stopped.ErrorCode));
+        Assert.Equal([(skus[0], true), (skus[1], true), (skus[1], true)], store.Port.Calls);
+        Assert.Equal([(skus[0], SaleStatusUnitResults.Accepted), (skus[1], null)], units.Select(unit => (string.Join(",", unit.Codes), unit.Result)));
+        Assert.Equal($"{cards[0].Id:N}-n1", units[1].Key);
+        Assert.Equal(("INACTIVE", "ACTIVE"), (paused[VariantOf(cards, skus[0])], paused[VariantOf(cards, skus[1])]));
+
+        signInRefused = false;
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
+        Assert.Equal((skus[1], true), store.Port.Calls[^1]);
+        Assert.Equal(4, store.Port.Calls.Count);
+        var offers = await OffersOf(store);
+        Assert.All(cards[0].Variants, variant => Assert.Equal("INACTIVE", offers[variant.VariantId]));
+        var links = await LinksAsync(store);
+        Assert.All(skus, sku => Assert.Equal((Off, Off), (links[sku].SaleState, links[sku].PanelSaleRequest)));
+    }
+
+    // A refused opening after its owed stock went: a stock send opens a Hepsiburada listing by itself (FAQ 8), so its offers are paused
+    // again only when the list reads the listing closed; read on sale, the sends go on and the owner is told.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HepsiburadaARefusedOpeningIsPausedAgainOnlyWhenTheListReadsItClosed(bool openedByTheStock)
+    {
+        var (store, cards) = await ListedAsync(PlatformCodes.Hepsiburada, ListingSaleState.BySeller, Off, ListingSaleState.BySeller, offerStatus: "INACTIVE");
+        (store.Port.AnswersAtOnce, store.Port.ByLine) = (true, true);
+        var skus = cards[0].Variants.Select(variant => variant.Sku).Order(StringComparer.Ordinal).ToList();
+        store.Port.Line = code => code == skus[0]
+            ? Refused(code, "Hepsiburada listingi satışa açmayı kabul etmedi (HTTP 400). Neden stoğun ya da fiyatın 0 olması olabilir: Hepsiburada stoğu ya da fiyatı 0 olan listingi açmaz.")
+            : null;
+        store.Port.OnCall = () =>
+        {
+            if (openedByTheStock) store.Port.Barcodes[skus[0]] = (On, null);
+        };
+        await using (var change = fixture.CreateContext())
+            await change.InventoryItems.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.OnHand, 2m).SetProperty(x => x.Available, 2m).SetProperty(x => x.ProjectionVersion, 4));
+        var job = (await store.AskAsync([cards[0].Id], close: false)).Value;
+        Assert.True((await store.RunAsync(job)).Continues);
+        store.Time.Now += TimeSpan.FromSeconds(30);
+        await using (var end = fixture.CreateContext())
+            await end.IntegrationJobs.Where(x => x.TenantId == store.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
+
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal((JobCompletionKind.Blocked, "HEPSIBURADA_SALE_STATUS_PARTIAL_FAILURE"), (done.Kind, done.ErrorCode));
+        var offers = await OffersOf(store);
+        Assert.Equal(openedByTheStock ? "ACTIVE" : "INACTIVE", offers[VariantOf(cards, skus[0])]);
+        Assert.Equal("ACTIVE", offers[VariantOf(cards, skus[1])]);
+        Assert.Equal(openedByTheStock, done.ErrorSummary!.Contains("yine de satışta gösteriyor", StringComparison.Ordinal));
+        var unit = Assert.Single((await store.PayloadAsync(job)).Units!);
+        Assert.Null(unit.Recheck);
+    }
+
+    // A closing Hepsiburada said yes to but the list still shows on sale: resuming its sends would open the listing, so they stay paused
+    // and the job goes to review.
+    [PostgreSqlFact]
+    public async Task HepsiburadaAClosingTheListStillShowsOpenKeepsItsSendsPaused()
+    {
+        var (store, cards) = await ListedAsync(PlatformCodes.Hepsiburada, ListingSaleState.BySeller);
+        (store.Port.AnswersAtOnce, store.Port.Applies) = (true, false);
+
+        var (done, _) = await store.FinishAsync((await store.AskAsync([cards[0].Id], close: true)).Value);
+
+        Assert.Equal((JobCompletionKind.ManualReview, "HEPSIBURADA_SALE_STATUS_NOT_APPLIED"), (done.Kind, done.ErrorCode));
+        Assert.Contains("duraklatılmış kaldı", done.ErrorSummary);
+        Assert.DoesNotContain(" · ", done.ErrorSummary);
+        var offers = await OffersOf(store);
+        Assert.All(cards[0].Variants, variant => Assert.Equal("INACTIVE", offers[variant.VariantId]));
+        Assert.All(cards[1].Variants, variant => Assert.Equal("ACTIVE", offers[variant.VariantId]));
+    }
+
+    // A product write that needs an active offer for every variant says, where some are paused, that the product may be closed for sale
+    // there and how to go on.
+    [PostgreSqlFact]
+    public async Task APausedOfferIsNamedWhenAProductWriteNeedsAnActiveOne()
+    {
+        var (store, cards) = await ListedAsync(PlatformCodes.Hepsiburada, ListingSaleState.BySeller, Off, ListingSaleState.BySeller, offerStatus: "INACTIVE");
+        await using var db = fixture.CreateContext();
+
+        var paused = await SaleStatusScope.OfferRequiredMessageAsync(db, store.TenantId, store.Connection.Id, [.. cards[0].Variants.Select(variant => variant.VariantId)], "Hepsiburada", "Hepsiburada'da",
+            CancellationToken.None);
+        var missing = await SaleStatusScope.OfferRequiredMessageAsync(db, store.TenantId, store.Connection.Id, [Guid.NewGuid()], "Hepsiburada", "Hepsiburada'da", CancellationToken.None);
+
+        Assert.Equal("Her varyant için etkin Hepsiburada fiyat teklifi gerekir; 2 varyantın teklifi duraklatılmış (ürün Hepsiburada'da satışa kapalı olabilir). Önce Pazaryerinde Satışa Aç ile açın, sonra güncelleyin.", paused);
+        Assert.Equal("Her varyant için etkin Hepsiburada fiyat teklifi gerekir.", missing);
+    }
+
+    // Only a product whose own status reads ACTIVE is open as far as the job's read goes: one listed UNLISTED (or under a status Shopify
+    // adds later) is not taken as open, the request stays unconfirmed.
+    [PostgreSqlFact]
+    public async Task ShopifyAnOpeningListedWithoutAnActiveStatusStaysUnconfirmed()
+    {
+        var store = await new SaleStatusStore(fixture, PlatformCodes.Shopify).OpenAsync();
+        store.Port.ClosedReason = ListingSaleState.Draft;
+        (store.Port.AnswersAtOnce, store.Port.OpenUnmarked, store.Port.ListsActive) = (true, true, false);
+        var cards = await store.AddModelAsync("MZ036", ["Siyah"], "8123456789012", Off, reason: ListingSaleState.Draft);
+
+        var (done, _) = await store.FinishAsync((await store.AskAsync([cards[0].Id], close: false)).Value);
+
+        Assert.Equal((JobCompletionKind.Succeeded, "SHOPIFY_SALE_STATUS_UNCONFIRMED"), (done.Kind, done.ErrorCode));
+    }
+
+    // "Manuel Yeniden Dene" after Hepsiburada refused every listing inside an answered call: the call's record stays, so the unit goes
+    // again under a record of its own (Attempt) instead of being stopped as unclear.
+    [PostgreSqlFact]
+    public async Task HepsiburadaAListingRefusedInsideAnAnswerIsSentAgainWhenTheOwnerRetries()
+    {
+        var (store, cards) = await ListedAsync(PlatformCodes.Hepsiburada, ListingSaleState.BySeller);
+        (store.Port.AnswersAtOnce, store.Port.ByLine) = (true, true);
+        store.Port.Line = code => Refused(code, "Hepsiburada listingi satışa kapatmayı kabul etmedi (HTTP 400).");
+        var job = (await store.AskAsync([cards[0].Id], close: true)).Value;
+        var (refused, _) = await store.FinishAsync(job);
+        store.Port.Line = _ => null;
+
+        var (done, _) = await store.FinishAsync(job);
+
+        Assert.Equal((JobCompletionKind.Blocked, "HEPSIBURADA_SALE_STATUS_REJECTED"), (refused.Kind, refused.ErrorCode));
+        Assert.Equal((JobCompletionKind.Succeeded, null), (done.Kind, done.ErrorCode));
+        Assert.Equal(4, store.Port.Calls.Count);
+        Assert.Equal(1, Assert.Single((await store.PayloadAsync(job)).Units!).Attempt);
+        var offers = await OffersOf(store);
+        Assert.All(cards[0].Variants, variant => Assert.Equal("INACTIVE", offers[variant.VariantId]));
+    }
 }

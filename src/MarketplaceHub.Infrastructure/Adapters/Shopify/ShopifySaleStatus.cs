@@ -26,13 +26,17 @@ internal sealed class ShopifySaleStatus(ShopifyHttpClient client, ShopifyAuthent
         var shop = await authentication.LoadAsync(context.TenantId, context.ConnectionId, apiVersion, cancellationToken);
         if (shop is null)
             return client.CredentialFailure(AdapterResult<RemoteOperationRef>.Failure(new(AdapterErrorClass.Authentication, "SHOPIFY_CREDENTIAL_INVALID", "Shopify yetkilendirmesi bulunamadı.", (int)HttpStatusCode.Unauthorized, null, null)));
-        // The server-wide and the store's write switch and a verified write_products permission (ShopifyHttpClient.CanWriteAsync).
-        if (!await client.CanWriteAsync(shop, context, MarketplaceCapabilities.ProductWrite, cancellationToken)) return Closed();
-        return await SendAsync(shop, changes, cancellationToken);
+        return await SendAsync(shop, context, changes, cancellationToken);
     }
 
+    // The server-wide and the store's write switch and a verified write_products permission (ShopifyHttpClient.CanWriteAsync), asked
+    // right before the calls.
+    internal async Task<AdapterResult<RemoteOperationRef>> SendAsync(ShopifyRequestContext shop, AdapterContext context, IReadOnlyList<(string Number, bool Close)> changes,
+        CancellationToken cancellationToken) =>
+        await client.CanWriteAsync(shop, context, MarketplaceCapabilities.ProductWrite, cancellationToken) ? await SendCallsAsync(shop, changes, cancellationToken) : Closed();
+
     // The calls, once the request was read and the write gate passed: one product a call, each product's answer a line.
-    internal async Task<AdapterResult<RemoteOperationRef>> SendAsync(ShopifyRequestContext shop, IReadOnlyList<(string Number, bool Close)> changes, CancellationToken cancellationToken)
+    internal async Task<AdapterResult<RemoteOperationRef>> SendCallsAsync(ShopifyRequestContext shop, IReadOnlyList<(string Number, bool Close)> changes, CancellationToken cancellationToken)
     {
         var lines = new List<RemoteOperationLine>();
         RateLimitMetadata? rate = null;

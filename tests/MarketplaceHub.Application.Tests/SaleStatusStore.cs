@@ -267,6 +267,10 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
         public string? ClosedReason { get; set; }
         public bool OpenUnmarked { get; set; }
         public bool AnswersAtOnce { get; set; }
+        // ByLine: a call changes the list only for the codes its own line accepts (Hepsiburada answers listing by listing).
+        // ListsActive: what the status of a product listed without a state says (Shopify ACTIVE; off: UNLISTED or another status).
+        public bool ByLine { get; set; }
+        public bool ListsActive { get; set; } = true;
 
         public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken)
         {
@@ -275,7 +279,7 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
             Calls.AddRange(items);
             var error = Answer(items[0].Code);
             if (error is null ? Applies : AppliesUnclear)
-                foreach (var (code, close) in items)
+                foreach (var (code, close) in items.Where(item => !ByLine || Line(item.Code) is not { Succeeded: false }))
                 {
                     if (Models.TryGetValue(code, out var model)) Models[code] = model with { State = close ? ListingSaleState.OffSale : OpenUnmarked ? null : ListingSaleState.OnSale };
                     if (Barcodes.ContainsKey(code))
@@ -313,7 +317,8 @@ internal sealed class SaleStatusStore(PostgreSqlTenantIsolationFixture fixture, 
             List<RemoteCatalogProduct> items = found.Count > 0
                 ? [.. found.Select(model => new RemoteCatalogProduct(model.Key, model.Value.Model, model.Value.Model, "", null, null, null, null, [],
                     [.. model.Value.Colors.Concat(["M", "L"]).Select((value, index) => new RemoteCatalogVariant($"{model.Value.Model}/{index + 1}", $"{model.Value.Model}-{value}", null, model.Value.Model,
-                        new Dictionary<string, string> { ["Varyant"] = value }, false, null, null, null, null, "TRY", "{}", [], SaleState: model.Value.State, SaleStateReason: model.Value.State == ListingSaleState.OffSale ? ClosedReason : null))], "{}"))]
+                        new Dictionary<string, string> { ["Varyant"] = value }, false, null, null, null, null, "TRY", "{}", [], SaleState: model.Value.State, SaleStateReason: model.Value.State == ListingSaleState.OffSale ? ClosedReason : null)
+                    { ListedActive = OpenUnmarked && model.Value.State is null ? ListsActive : null })], "{}"))]
                 // Pazarama's list names the barcode without a sale state.
                 : [new RemoteCatalogProduct($"code:{filter.Barcode}", filter.Barcode!, filter.Barcode!, "", null, null, null, null, [],
                     [new RemoteCatalogVariant(filter.Barcode!, filter.Barcode!, filter.Barcode, null, new Dictionary<string, string>(), false, null, null, null, null, "TRY", "{}", [])], "{}")];

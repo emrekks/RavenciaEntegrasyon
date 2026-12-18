@@ -282,6 +282,19 @@ internal sealed class SaleStatusScope(AppDbContext db)
         return stops || current == "INACTIVE" && await PausedByPanelAsync(db, tenantId, connectionId, variantId, cancellationToken) ? "INACTIVE" : "ACTIVE";
     }
 
+    // Why a product write of a marketplace that needs an active offer for every variant (Hepsiburada, n11) cannot go: where some of
+    // them are paused (INACTIVE: the product is closed for sale there, from the panel or on the marketplace, and its price and stock
+    // wait), the owner is told so and how to go on, instead of being sent to look for an offer that is there.
+    internal static async Task<string> OfferRequiredMessageAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, string store, string inStore,
+        CancellationToken cancellationToken)
+    {
+        var paused = await db.ChannelOffers.AsNoTracking()
+            .CountAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "INACTIVE", cancellationToken);
+        return paused == 0
+            ? $"Her varyant için etkin {store} fiyat teklifi gerekir."
+            : $"Her varyant için etkin {store} fiyat teklifi gerekir; {paused} varyantın teklifi duraklatılmış (ürün {inStore} satışa kapalı olabilir). Önce Pazaryerinde Satışa Aç ile açın, sonra güncelleyin.";
+    }
+
     // Whether an offer is paused because the owner closed its product from the panel on a marketplace that takes no price or
     // stock while closed: a product import, whose read may not say that it is closed, must not bring its sends back.
     internal static async Task<bool> PausedByPanelAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid variantId, CancellationToken cancellationToken)
