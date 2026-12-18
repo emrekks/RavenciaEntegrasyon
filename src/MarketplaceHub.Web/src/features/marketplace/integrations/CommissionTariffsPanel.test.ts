@@ -11,6 +11,8 @@ import {
   periodDays,
   periodTabLabel,
   tariffGroups,
+  validityDays,
+  validityMismatch,
   weekAverage,
   weekTabLabel,
   type CommissionTariff,
@@ -256,17 +258,17 @@ describe('commission tariff periods', () => {
     expect(defaultPeriod([])).toBeNull()
   })
 
-  it('names the span and each period as the tabs show them, up to the last minute of each', () => {
-    expect(groupRangeText([three, four])).toBe('29 Eki 2026 – 5 Kas 2026')
-    expect(periodTabLabel(three)).toBe('3 Gün (29 Eki – 1 Kas 2026)')
-    expect(periodTabLabel(four)).toBe('4 Gün (1 Kas – 5 Kas 2026)')
+  it('names the span and each period as the tabs show them, up to the last minute of each with its hour', () => {
+    expect(groupRangeText([three, four])).toBe('29 Eki 2026 08:00 – 5 Kas 2026 07:59')
+    expect(periodTabLabel(three)).toBe('3 Gün (29 Eki 08:00 – 1 Kas 07:59)')
+    expect(periodTabLabel(four)).toBe('4 Gün (1 Kas 08:00 – 5 Kas 07:59)')
     // Without the file's name for it, a period is named by its days.
-    expect(periodTabLabel(older)).toBe('7 Gün (22 Eki – 29 Eki 2026)')
+    expect(periodTabLabel(older)).toBe('7 Gün (22 Eki 08:00 – 29 Eki 07:59)')
   })
 
   it('names the two periods together as the 7-day tab and weighs what a price leaves by each period\'s days', () => {
     expect([periodDays(three), periodDays(four)]).toEqual([3, 4])
-    expect(weekTabLabel([three, four])).toBe('7 Gün (29 Eki – 5 Kas 2026)')
+    expect(weekTabLabel([three, four])).toBe('7 Gün (29 Eki 08:00 – 5 Kas 07:59)')
     // 3 days leaving 100 ₺ and 4 days leaving 135 ₺: (3 × 100 + 4 × 135) / 7 = 120 ₺ a sale.
     expect(weekAverage([{ days: 3, value: 100 }, { days: 4, value: 135 }])).toBe(120)
     expect(weekAverage([{ days: 3, value: 173.49 }, { days: 4, value: 176.77 }])).toBe(175.36)
@@ -274,6 +276,40 @@ describe('commission tariff periods', () => {
     // A period whose profit is not known leaves the week's unknown.
     expect(weekAverage([{ days: 3, value: 100 }, { days: 4, value: null }])).toBeNull()
     expect(weekAverage([])).toBeNull()
+  })
+
+  // Trendyol's file of 17 Dec 2026, "15 Aralık 08.00-18 Aralık 07.59" (3 Gün) and "18 Aralık 08.00-22 Aralık 07.59" (4 Gün),
+  // uploaded with 15–22 Aralık picked before the picked days took the file's hours: stored 15 Aralık 00:00 – 23 Aralık
+  // 00:00 (eight days). The tabs and the day count follow the file's own seven days; the card warns about the rest.
+  const file3 = { filePeriodStart: '2026-12-15T05:00:00Z', filePeriodEnd: '2026-12-18T05:00:00Z' }
+  const file4 = { filePeriodStart: '2026-12-18T05:00:00Z', filePeriodEnd: '2026-12-22T05:00:00Z' }
+  const dec3 = period('d3', '2026-12-14T21:00:00Z', '2026-12-18T05:00:00Z', { periodLabel: '3 Gün', groupId: 'd3', ...file3 })
+  const dec4 = period('d4', '2026-12-18T05:00:00Z', '2026-12-22T21:00:00Z', { periodLabel: '4 Gün', groupId: 'd3', ...file4 })
+
+  it('counts a week stored on whole days by the file\'s own seven days and warns that the picked days differ', () => {
+    expect([periodDays(dec3), periodDays(dec4)]).toEqual([3, 4])
+    expect(weekTabLabel([dec3, dec4])).toBe('7 Gün (15 Ara 08:00 – 22 Ara 07:59)')
+    expect(periodTabLabel(dec3)).toBe('3 Gün (15 Ara 08:00 – 18 Ara 07:59)')
+    expect(periodTabLabel(dec4)).toBe('4 Gün (18 Ara 08:00 – 22 Ara 07:59)')
+    // What the calculations use: the picked days.
+    expect(groupRangeText([dec3, dec4])).toBe('15–22 Ara 2026')
+    expect(validityMismatch([dec3, dec4])).toBe('Dosyadaki dönemler 15 Aralık 08:00 – 22 Aralık 07:59; girilen geçerlilik 15 Aralık 00:00 – 22 Aralık 23:59. '
+      + 'Avantajlı Ürün Etiketi ve Flash Ürünler komisyonu girilen tarihlerle hesaplanır. '
+      + "Dosyanın saatlerine dönmek için Tarihleri Değiştir'de aynı günleri kaydedin.")
+    // Saved again with the file's hours: no warning, and the span is the file's.
+    const fixed = [{ ...dec3, periodStart: file3.filePeriodStart }, { ...dec4, periodEnd: file4.filePeriodEnd }]
+    expect(validityMismatch(fixed)).toBeNull()
+    expect(groupRangeText(fixed)).toBe('15 Ara 2026 08:00 – 22 Ara 2026 07:59')
+    // An older server's answer without the file's span: no warning, the stored days.
+    expect(validityMismatch([three, four])).toBeNull()
+    expect(validityDays([dec3, dec4])).toEqual({ from: '2026-12-15', to: '2026-12-22' })
+  })
+
+  it('reads whole days as days, both included', () => {
+    const week = period('w', '2026-12-14T21:00:00Z', '2026-12-21T21:00:00Z')
+    expect(periodTabLabel(week)).toBe('7 Gün (15–21 Ara 2026)')
+    expect(periodTabLabel(period('m', '2026-10-28T21:00:00Z', '2026-11-01T21:00:00Z'))).toBe('4 Gün (29 Eki – 1 Kas 2026)')
+    expect(weekTabLabel([period('a', '2026-12-14T21:00:00Z', '2026-12-17T21:00:00Z'), period('b', '2026-12-17T21:00:00Z', '2026-12-21T21:00:00Z')])).toBe('7 Gün (15–21 Ara 2026)')
   })
 
   it('tells how many products took the open period\'s price where the periods\' prices differ', () => {

@@ -11,7 +11,7 @@ import '../commission-tariffs.css'
 import { forgetTariff, loadRowPage, rememberTariff, tariffRowPaging, tariffsQuery } from './commission-tariff-rows'
 import { EmptyState } from '../../../shared/components/EmptyState'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { type CommissionTariff, lastMinute, shortDay, periodName, weekTabLabel, periodLabel, type TariffFilter, noFilter } from './commission-tariffs/tariff-helpers'
+import { type CommissionTariff, fileSpan, periodName, spanText, weekTabLabel, periodLabel, type TariffFilter, noFilter } from './commission-tariffs/tariff-helpers'
 import { TariffPlan } from './commission-tariffs/TariffPlan'
 import { useIsReadOnlyRole } from '../../elevated-role'
 export {
@@ -67,11 +67,26 @@ export function tariffGroups(tariffs: CommissionTariff[]): TariffGroup[] {
 // The period a file opens on: the one in force now, else its first.
 export const defaultPeriod = (periods: CommissionTariff[]) => periods.find(period => period.isCurrent) ?? periods[0] ?? null
 
-// The span of a file's periods: "29 Eki 2026 – 5 Kas 2026".
+// The span the picked validity gives a file's periods, which the calculations use: "15 Ara 2026 08:00 – 22 Ara 2026
+// 07:59" ("15–21 Ara 2026" for whole days).
 export function groupRangeText(periods: CommissionTariff[]) {
   if (!periods.length) return '—'
   const end = periods.reduce((last, period) => Date.parse(period.periodEnd) > Date.parse(last) ? period.periodEnd : last, periods[0].periodEnd)
-  return `${shortDay(periods[0].periodStart, true)} – ${shortDay(lastMinute(end), true)}`
+  return spanText(periods[0].periodStart, end, true)
+}
+
+const momentText = (value: string | Date) => formatIstanbul(value, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+// Why the picked validity is not the file's own span, null when it is (or the file's span does not read): "Dosyadaki
+// dönemler 15 Aralık 08:00 – 22 Aralık 07:59; girilen geçerlilik 15 Aralık 00:00 – 22 Aralık 23:59. …".
+export function validityMismatch(periods: CommissionTariff[]): string | null {
+  if (!periods.length || !periods[0].filePeriodStart || !periods[periods.length - 1].filePeriodEnd) return null
+  const fileStart = fileSpan(periods[0]).start, fileEnd = fileSpan(periods[periods.length - 1]).end
+  const start = periods[0].periodStart, end = periods.reduce((last, period) => Date.parse(period.periodEnd) > Date.parse(last) ? period.periodEnd : last, periods[0].periodEnd)
+  if (Date.parse(start) === Date.parse(fileStart) && Date.parse(end) === Date.parse(fileEnd)) return null
+  const range = (from: string, to: string) => `${momentText(from)} – ${momentText(new Date(Date.parse(to) - 60_000))}`
+  return `Dosyadaki dönemler ${range(fileStart, fileEnd)}; girilen geçerlilik ${range(start, end)}. `
+    + 'Avantajlı Ürün Etiketi ve Flash Ürünler komisyonu girilen tarihlerle hesaplanır. '
+    + "Dosyanın saatlerine dönmek için Tarihleri Değiştir'de aynı günleri kaydedin."
 }
 // An instant's Istanbul calendar day as a date field holds it ("2026-10-29").
 const istanbulDayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -97,9 +112,11 @@ function ValidityFields({ days, onChange, disabled }: { days: ValidityDays; onCh
     from={days.from} to={days.to} onChange={range => onChange({ from: range.from, to: range.to })} />
 }
 
-// A period's tab: its name (else its length in days) and its days, "3 Gün (29 Eki – 1 Kas 2026)".
+// A period's tab: its name (else its length in days) and its span as the file gives it, "3 Gün (15 Ara 08:00 – 18 Ara
+// 07:59)", "3 Gün (15–17 Ara 2026)" for whole days.
 export function periodTabLabel(period: CommissionTariff) {
-  return `${periodName(period)} (${shortDay(period.periodStart, false)} – ${shortDay(lastMinute(period.periodEnd), true)})`
+  const span = fileSpan(period)
+  return `${periodName(period)} (${spanText(span.start, span.end)})`
 }
 
 // A page of a tariff's rows as the tab shows it: its models in the filter's order, 50 at a time.
@@ -255,6 +272,7 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
         const first = group.periods[0]
         const on = group.id === activeGroup?.id
         const many = group.periods.length > 1
+        const mismatch = validityMismatch(group.periods)
         return <div key={group.id} role="listitem" className={`commission-period${on ? ' is-on' : ''}`}>
           <button type="button" className="commission-period-main" aria-pressed={on} onClick={() => { setSelected(defaultPeriod(group.periods)?.id ?? null); setWeek(false); setPage(0) }}>
             <span className="commission-period-title">{periodLabel(group.periods)}{group.periods.some(period => period.isCurrent) && <em className="commission-badge is-current">Geçerli</em>}</span>
@@ -278,6 +296,7 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
               `${group.periods.map(period => period.periodText).join(' ve ')} tarifesini sil`
             }>Sil</button>
           </div>
+          {mismatch && <small className="commission-validity-mismatch" role="note">{mismatch}</small>}
           {editing?.groupId === group.id && (() => {
             const problem = validityProblem(editing.days)
             return <form className="commission-period-edit" aria-label="Geçerlilik Tarihleri" onSubmit={event => { event.preventDefault(); if (!problem) changeDays.mutate({ tariffId: first.id, days: editing.days }) }}>
@@ -290,7 +309,7 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
               {
                 many && <small className="commission-validity-note">Dosyanın {
                     group.periods.length.toLocaleString('tr-TR')
-                  } dönemi var; seçilen günler ilk dönemin başlangıcını ve son dönemin bitişini değiştirir, dönemler arasındaki sınır aynı kalır.</small>
+                  } dönemi var; seçilen günler ilk dönemin başlangıcını ve son dönemin bitişini dosyanın saatleriyle değiştirir, dönemler arasındaki sınır aynı kalır.</small>
               }
             </form>
           })()}

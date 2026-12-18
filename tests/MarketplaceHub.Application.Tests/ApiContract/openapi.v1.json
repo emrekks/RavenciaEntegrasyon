@@ -32177,6 +32177,20 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "filePeriodStart": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "filePeriodEnd": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

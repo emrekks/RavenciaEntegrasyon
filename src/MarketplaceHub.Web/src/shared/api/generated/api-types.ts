@@ -701,6 +701,8 @@ export type CommissionTariffView = {
   isCurrent: boolean
   periodLabel?: null | string
   groupId?: null | string
+  filePeriodStart?: null | string
+  filePeriodEnd?: null | string
 }
 
 export type CommonLabelCommand = {
