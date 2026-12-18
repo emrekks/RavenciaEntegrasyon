@@ -45,7 +45,10 @@ src/MarketplaceHub.Infrastructure/MarketplacePortRouter.cs|6
 src/MarketplaceHub.Infrastructure/MarketplaceWebhookVerifier.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/AutomaticPriceStockWrites.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|26
+src/MarketplaceHub.Infrastructure/Persistence/ConnectionCredentialWrites.cs|106
 src/MarketplaceHub.Infrastructure/Persistence/ConnectionReferencePlan.cs|1
+src/MarketplaceHub.Infrastructure/Persistence/ConnectionSyncPolicies.cs|10
+src/MarketplaceHub.Infrastructure/Persistence/ConnectionViews.cs|8
 src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileHourly.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileNightly.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileRuns.cs|7
@@ -105,7 +108,7 @@ src/MarketplaceHub.Infrastructure/Persistence/LocalReconciliationPolicy.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/ManualOrderInvoiceDelivery.cs|9
 src/MarketplaceHub.Infrastructure/Persistence/ManualOrderInvoiceDocumentService.Delivery.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceComparisonCells.cs|5
-src/MarketplaceHub.Infrastructure/Persistence/MarketplaceConnectionService.cs|204
+src/MarketplaceHub.Infrastructure/Persistence/MarketplaceConnectionService.cs|80
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceInvoiceDelivery.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceKnownListingValueStore.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceModelLinks.cs|5
