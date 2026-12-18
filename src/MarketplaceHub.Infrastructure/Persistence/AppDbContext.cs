@@ -51,9 +51,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ReturnQuarantineEntry> ReturnQuarantine => Set<ReturnQuarantineEntry>();
     public DbSet<PanelNotification> PanelNotifications => Set<PanelNotification>();
     public DbSet<PanelNotificationUserState> PanelNotificationUserStates => Set<PanelNotificationUserState>();
-    // ARC-016 (audit 6 Dec 2026): FeatureFlags is read and written by nothing (UnusedTablesTests). Its table still holds one
-    // stale row, so a later release drops it; reconciliation_runs and reconciliation_differences went with DropUnusedReconciliationTables.
-    public DbSet<FeatureFlag> FeatureFlags => Set<FeatureFlag>();
     public DbSet<FileAsset> FileAssets => Set<FileAsset>();
     public DbSet<FileAssetArchive> FileAssetArchives => Set<FileAssetArchive>();
     public DbSet<ApiIdempotencyRecord> ApiIdempotencyRecords => Set<ApiIdempotencyRecord>();
@@ -806,11 +803,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property<uint>("xmin").IsRowVersion();
             // A connection's problems by kind (the issue sync and the connection's issue list). Created CONCURRENTLY by migration OperationalIssueLifecycleIndexes.
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.Kind, x.Status });
-        });
-        builder.Entity<FeatureFlag>(entity =>
-        {
-            entity.ToTable("feature_flags", "ops"); entity.HasKey(x => x.Key); entity.Property(x => x.Key).HasMaxLength(128);
-            entity.Property(x => x.Version).IsConcurrencyToken();
         });
         builder.Entity<FileAsset>(entity =>
         {
