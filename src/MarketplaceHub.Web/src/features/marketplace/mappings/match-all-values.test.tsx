@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, waitFor, settleWhileBusy } from '../../../test/render'
 
 // 2 Nov 2026 (live, n11 Tunik): Tüm Değerleri Eşle saved the Beden values, but the open value table kept its first copy:
-// the rows stayed "Seçin…", Kaydet lit up and pressing it removed the values the button had just saved.
+// the rows stayed "Değer Seçin", Kaydet lit up and pressing it removed the values the button had just saved.
 type ValueMapping = { id: string; localId: string; externalId: string; version: number; snapshotId: string; status: string; scopeExternalId: string; connectionId: string }
 const state = vi.hoisted(() => ({ valueMappings: [] as ValueMapping[], writes: [] as string[] }))
 

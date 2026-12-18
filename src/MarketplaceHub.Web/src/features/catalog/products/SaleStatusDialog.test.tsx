@@ -99,7 +99,7 @@ describe('Pazaryerinde Satışa Aç / Kapat', () => {
   })
 })
 
-describe('Pazaryerinde Satışa Aç/Kapat… from a row', () => {
+describe('Pazaryerinde Satışa Aç ya da Kapat from a row', () => {
   async function openRow() {
     const onQueued = vi.fn()
     render(<QueryClientProvider client={new QueryClient()}><SaleStatusDialog productIds={['p1']} onClose={vi.fn()} onQueued={onQueued} /></QueryClientProvider>)
@@ -112,7 +112,7 @@ describe('Pazaryerinde Satışa Aç/Kapat… from a row', () => {
 
   it('chooses nothing for the owner: no direction and no store, nothing to send until he picks both', async () => {
     const { onQueued } = await openRow()
-    expect(document.querySelector('.rr-sale-modal')?.textContent).toContain('Pazaryerinde Satışa Aç/Kapat')
+    expect(document.querySelector('.rr-sale-modal')?.textContent).toContain('Pazaryerinde Satışa Aç ya da Kapat')
     expect([choice('Satışa Aç').textContent, choice('Satışa Kapat').textContent]).toEqual(['Satışa Aç2 model', 'Satışa Kapat11 model'])
     expect([choice('Satışa Aç'), choice('Satışa Kapat')].map(button => button.getAttribute('aria-checked'))).toEqual(['false', 'false'])
     expect(rows()[0].textContent).toContain('2 model açılabilir, 4 model kapatılabilir')

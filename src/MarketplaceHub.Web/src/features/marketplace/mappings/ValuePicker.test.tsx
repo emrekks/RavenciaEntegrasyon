@@ -46,7 +46,7 @@ describe('ValuePicker in "Eksikleri Gider"', () => {
     act(() => { trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })) })
     expect(items().map(item => item.textContent)).toEqual(['2XL', '3XL', 'M', 'XL'])
     expect(items().some(item => item.getAttribute('aria-selected') === 'true')).toBe(false)
-    expect(trigger.textContent).toBe('Seçin…')
+    expect(trigger.textContent).toBe('Değer Seçin')
     const search = document.querySelector<HTMLInputElement>('.vp-menu input')!
     act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'xl'); search.dispatchEvent(new Event('input', { bubbles: true })) })
     expect(items().map(item => item.textContent)).toEqual(['XL', '2XL', '3XL'])

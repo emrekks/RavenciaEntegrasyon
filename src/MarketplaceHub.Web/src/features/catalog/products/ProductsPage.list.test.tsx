@@ -132,10 +132,10 @@ describe('ProductsPage on the slim list answer', () => {
   })
 
   // The row's İşlemler menu opens the window that lists every marketplace for the model (owner, 17 Dec 2026).
-  it('offers Pazaryerinde Satışa Aç/Kapat… in the row menu, to the owner and administrators only', async () => {
+  it('offers Pazaryerinde Satışa Aç ya da Kapat in the row menu, to the owner and administrators only', async () => {
     const item = () => {
       act(() => container.querySelector<HTMLButtonElement>('tbody .rr-actcell .rr-trigger')!.click())
-      return Array.from(container.querySelectorAll<HTMLButtonElement>('tbody .rr-menu [role="menuitem"]')).find(button => button.textContent === 'Pazaryerinde Satışa Aç/Kapat…')!
+      return Array.from(container.querySelectorAll<HTMLButtonElement>('tbody .rr-menu [role="menuitem"]')).find(button => button.textContent === 'Pazaryerinde Satışa Aç ya da Kapat')!
     }
     await render('OWNER')
     expect(item().disabled).toBe(false)
@@ -216,15 +216,15 @@ describe('ProductsPage on the slim list answer', () => {
     expect(cell.querySelector('button')?.getAttribute('aria-label')).not.toContain('lira arası')
   })
 
-  // The selection bar's group button (a wide bar's; the medium bar's second Diğer is left out).
-  const groupButton = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('.rr-pbulk .pbulk-anchor:not(.pbulk-medium) > .pbulk-trigger')).find(button => button.textContent === label)!
+  // The selection bar's Toplu İşlemler button; its panel lists every group's actions at once.
+  const openPanel = () => { if (container.querySelector('.rr-pbulk .pbulk-open')!.getAttribute('aria-expanded') !== 'true') act(() => container.querySelector<HTMLButtonElement>('.rr-pbulk .pbulk-open')!.click()) }
 
   // RoleAuthorizationMiddleware answers products/{id}/bulk-field with 403 to every role but the owner and administrators.
   async function bulkFieldItem(role: string) {
     await render(role)
     act(() => container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.click())
-    await until(() => Boolean(container.querySelector('.rr-pbulk .pbulk-trigger')))
-    act(() => groupButton('Düzenle').click())
+    await until(() => Boolean(container.querySelector('.rr-pbulk .pbulk-open')))
+    openPanel()
     return Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Değer Ata'))!
   }
 
@@ -241,10 +241,10 @@ describe('ProductsPage on the slim list answer', () => {
   async function deleteItems(role: string) {
     await render(role)
     act(() => container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.click())
-    await until(() => Boolean(container.querySelector('.rr-pbulk .pbulk-trigger')))
-    act(() => groupButton('Diğer').click())
+    await until(() => Boolean(container.querySelector('.rr-pbulk .pbulk-open')))
+    openPanel()
     const bulk = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Seçili Ürünleri Sil'))!
-    act(() => groupButton('Diğer').click())
+    act(() => container.querySelector<HTMLButtonElement>('.rr-pbulk .pbulk-open')!.click())
     const row = Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!
     act(() => row.querySelector<HTMLButtonElement>('.rr-actcell .rr-trigger')!.click())
     const single = Array.from(container.querySelectorAll<HTMLButtonElement>('.rr-actcell [role="menuitem"]')).find(item => /Ürünü Sil|Ürün Grubunu Sil/u.test(item.textContent ?? ''))!
@@ -272,14 +272,14 @@ describe('ProductsPage on the slim list answer', () => {
   it('asks before Satışa Kapat and Seçili Ürünleri Sil', async () => {
     await render('OWNER')
     act(() => container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.click())
-    await until(() => Boolean(container.querySelector('.rr-pbulk .pbulk-trigger')))
+    await until(() => Boolean(container.querySelector('.rr-pbulk .pbulk-open')))
     const menuItem = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.querySelector('b')?.textContent === label)!
-    act(() => groupButton('Durum').click())
+    openPanel()
     act(() => menuItem('Satışa Kapat').click())
     const status = document.body.querySelector('[role="dialog"][aria-label="Satışa Kapat"]')
     expect(status?.textContent).toContain('1 ürün kartı arşive alınacak.')
     act(() => Array.from(status!.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Vazgeç')!.click())
-    act(() => groupButton('Diğer').click())
+    openPanel()
     act(() => menuItem('Seçili Ürünleri Sil').click())
     expect(document.body.querySelector('[role="dialog"][aria-label="Ürünü Sil"]')?.textContent).toContain('Kalıcı Olarak Sil')
     expect(requested.some(path => /bulk-status|bulk-delete/u.test(path))).toBe(false)
