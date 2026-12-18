@@ -10,8 +10,17 @@ import { SearchInput } from '../../../shared/components/SearchInput'
 // closed cell shows when the name is a long path (the category itself; the path is its tooltip).
 export type PickerOption = { value: string; label: string; key: string; short?: string }
 
-const shownLimit = 200
+// The whole list is shown when the picker opens (owner, 18 Dec: "değerleri bilmeden yazamam"); past this many rows it asks for letters.
+const shownLimit = 300
 const none: readonly PickerOption[] = []
+const byName = new Intl.Collator('tr-TR', { numeric: true, sensitivity: 'base' })
+const sortedLists = new WeakMap<readonly PickerOption[], readonly PickerOption[]>()
+// A–Z by name (2XL before 3XL), worked out once per list.
+export function alphabetical(options: readonly PickerOption[]) {
+  let sorted = sortedLists.get(options)
+  if (!sorted) { sorted = [...options].sort((left, right) => byName.compare(left.label, right.label)); sortedLists.set(options, sorted) }
+  return sorted
+}
 
 export function pickerOptions(items: readonly { externalId: string; name: string }[]): PickerOption[] {
   return items.map(item => ({ value: item.externalId, label: item.name, key: matchingKey(item.name) }))
@@ -37,8 +46,8 @@ function optionsWidth(options: readonly PickerOption[]) {
 }
 
 // A value cell of the mapping table. Closed it is only a button, so a table of hundreds of rows over a list of
-// thousands of marketplace values (Hepsiburada Renk: 17,254) stays light; open it searches the list (Turkish letters
-// and punctuation folded) and shows the first matches in the list's A–Z order.
+// thousands of marketplace values (Hepsiburada Renk: 17,254) stays light; open it shows the whole list A–Z, nothing chosen, and
+// narrows it as the user types (Turkish letters and punctuation folded). Arrow keys open it and move through it, Enter chooses.
 // The publish window's "Eksikleri Gider" adds: `onOpen` (the list is read when the cell is opened first) with `notice` in the
 // list's place until it is here; `valueLabel`, the choice's name while the list is not; `suggest`, the likely values listed
 // first under `suggestTitle` (never chosen for the user); `fitOptions`, a list as wide as the cell unless an option needs more.
@@ -70,7 +79,8 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'Se
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new `suggest` closure over the same list changes nothing
   const suggested = useMemo(() => open && suggest ? suggest() : none, [open, options])
   const first = folded ? none : suggested
-  const matches = useMemo(() => folded ? rankPickerMatches(options, folded) : first.length ? options.filter(option => !first.includes(option)) : options, [first, folded, options])
+  const sorted = useMemo(() => open ? alphabetical(options) : none, [open, options])
+  const matches = useMemo(() => folded ? rankPickerMatches(sorted, folded) : first.length ? sorted.filter(option => !first.includes(option)) : sorted, [first, folded, sorted])
   const shown = open ? [...first, ...matches.slice(0, shownLimit)] : none
 
   const place = useEffectEvent(() => {
@@ -99,7 +109,11 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'Se
   useDismissable(open, [trigger, menu], () => setOpen(false), { triggerRef: trigger })
   useEffect(() => { menu.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: 'nearest' }) }, [active, open])
 
-  function openMenu() { setQuery(''); setActive(suggest ? 0 : Math.max(0, options.findIndex(option => option.value === value))); setOpen(true); onOpen?.() }
+  // The pointer rests on the chosen value (or the first row); nothing is chosen by opening.
+  function openMenu() { setQuery(''); setActive(suggest ? 0 : Math.max(0, alphabetical(options).findIndex(option => option.value === value))); setOpen(true); onOpen?.() }
+  function triggerKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); openMenu() }
+  }
   function choose(next: string) { onChange(next); setOpen(false); trigger.current?.focus() }
   function keyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'ArrowDown') { event.preventDefault(); setActive(index => Math.min(index + 1, shown.length - 1)) }
@@ -109,7 +123,7 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'Se
 
   return <>
     <button ref={trigger} type="button" className={`vp-trigger${value ? '' : ' is-empty'}${open ? ' is-open' : ''}`} aria-label={label} aria-haspopup="listbox" aria-expanded={open} disabled={disabled}
-      onClick={() => open ? setOpen(false) : openMenu()}>
+      onClick={() => open ? setOpen(false) : openMenu()} onKeyDown={triggerKeyDown}>
       <span title={selected?.short ? selected.label : undefined}>{selected?.short ?? selected?.label ?? (value ? valueLabel ?? 'Listede olmayan değer' : placeholder)}</span>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </button>
@@ -164,7 +178,7 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'Se
             {option.label}
           </button>)
           : <p className="vp-none">Aramaya uyan {noun} yok.</p>)}
-        {!notice && matches.length > shownLimit && <p className="vp-none">{(matches.length - shownLimit).toLocaleString('tr-TR')} {noun} daha var; daha fazla harf yazın.</p>}
+        {!notice && matches.length > shownLimit && <p className="vp-none">{(matches.length - shownLimit).toLocaleString('tr-TR')} {noun} daha var; daha fazlası için yazın.</p>}
       </div>
     </div>, document.body)}
   </>

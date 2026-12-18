@@ -70,6 +70,7 @@ export type BulkProductReadiness = {
   connectionGaps?: BulkReadinessIssue[]
   mappingIssues?: PublicationAttributeIssue[]
   categoryScopeName?: string
+  categoryScopePath?: string
   savedCategoryId?: string
   missingValueLists?: string[]
   valueLists?: PublicationAttributeIssues['valueLists']
@@ -220,6 +221,7 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
     connectionGaps,
     mappingIssues: mapping?.requiredIssues,
     categoryScopeName: mapping?.categoryScopeName,
+    categoryScopePath: mapping?.categoryScopePath,
     savedCategoryId: mapping?.savedCategoryId,
     missingValueLists: mapping?.missingValueLists,
     valueLists: mapping?.valueLists,

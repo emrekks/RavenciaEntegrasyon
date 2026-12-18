@@ -19,6 +19,10 @@ export const choiceListKey = (gap: CategoryGap | ValueGap) => gap.kind === 'cate
 export function categoryGapsOf(gaps: Pick<PublishGaps, 'categories'>): CategoryGap[] {
   return gaps.categories.flatMap(row => [...row.cells.values()].flatMap(cell => cell.state === 'gap' ? [cell.gap] : []))
 }
+// The gaps and the mapped categories the user may change.
+export function categoryDecisionsOf(gaps: Pick<PublishGaps, 'categories'>): CategoryGap[] {
+  return gaps.categories.flatMap(row => [...row.cells.values()].flatMap(cell => (cell.state === 'gap' || cell.state === 'mapped') && cell.gap ? [cell.gap] : []))
+}
 
 // What is kept about a row (its choice, a refusal) is kept under each of its keys: a value row goes on as the same row when one of its
 // categories leaves it or another joins.
@@ -28,9 +32,13 @@ export function keptFor<T>(kept: ReadonlyMap<string, T>, gap: CategoryGap | Valu
   return undefined
 }
 
-// The choices still waiting, categories first. A choice whose gap is gone (mapped elsewhere meanwhile) counts no more.
+// The choices still waiting, categories first. A choice whose gap is gone (mapped elsewhere meanwhile) counts no more, nor does a
+// change to the category the store already has.
 export function waitingChoices(gaps: PublishGaps, choices: ReadonlyMap<string, GapChoice>): ChoiceItem[] {
-  return [...categoryGapsOf(gaps), ...gaps.values].flatMap(gap => { const choice = keptFor(choices, gap); return choice ? [{ gap, choice }] : [] })
+  return [...categoryDecisionsOf(gaps), ...gaps.values].flatMap(gap => {
+    const choice = keptFor(choices, gap)
+    return choice && !(gap.kind === 'category' && gap.current?.externalId === choice.externalId) ? [{ gap, choice }] : []
+  })
 }
 
 // Saves one after another. A refusal stays with its own choice and reason and stops nothing; a list that is no longer the store's

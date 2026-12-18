@@ -7,11 +7,15 @@ import type { PublicationAttributeIssue } from '../../publication-attribute-read
 // A product model the gap holds back, with the selected records (colour cards) of it that have the gap.
 export type GapModel = { key: string; code: string; productIds: string[] }
 
-// The panel category has no mapping on the store, or one that no longer counts (stale).
+// The panel category has no mapping on the store, or one that no longer counts (stale). With `current` it is no gap but a mapped
+// category the user may change (owner, 18 Dec: a wrong choice must be correctable here): the same decision, saved the same way.
 export type CategoryGap = {
   kind: 'category'; key: string; connectionId: string; categoryId: string; categoryName: string
-  stale: boolean; savedCategoryId?: string; models: GapModel[]
+  stale: boolean; savedCategoryId?: string; current?: MappedCategory; models: GapModel[]
 }
+// The store's category a panel category is mapped to now: its id, its name and its path, so a look-alike (Bebek Giyim / Kız Bebek /
+// Gömlek & Bluz for a women's blouse) shows where it is.
+export type MappedCategory = { externalId: string; name: string; path?: string }
 // A panel value (XL) without a value of the store, in one of its categories or in several that can take the same one (value-rows.ts).
 // The value is read from and saved to the first of `scopes`; `keys` are the row's keys category by category, so a choice stays with
 // it when a category joins or leaves; `offered`, the values all of them take, when their lists differ.
@@ -60,7 +64,8 @@ export type FailedCheck = { kind: 'check'; key: string; connectionId: string | n
 // A category mapped a moment ago whose fields the store is still being asked for: not a gap, its values may follow.
 export type WaitingCategory = { key: string; connectionId: string; categoryId: string; categoryName: string }
 
-export type CategoryCell = { state: 'gap'; gap: CategoryGap } | { state: 'mapped' | 'live' | 'unknown' }
+// A mapped cell carries the change decision when the check named the mapped category.
+export type CategoryCell = { state: 'gap'; gap: CategoryGap } | { state: 'mapped'; gap?: CategoryGap } | { state: 'live' | 'unknown' }
 export type CategoryRow = { categoryId: string; name: string; models: number; cells: Map<string, CategoryCell> }
 
 export type PublishGaps = {

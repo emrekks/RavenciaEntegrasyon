@@ -20,14 +20,15 @@ export function GapFooter({ work, ready, canSave, busy, checking, allReady, onRe
   const status = progress ? `Kaydediliyor: ${count(progress.done)} / ${count(progress.total)}`
     : busy ? 'Yeniden kontrol ediliyor…'
       : outcome || (canSave ? '' : 'Eşlemeleri yalnız sahip, yönetici ve operasyon rolleri kaydedebilir.')
-  const line = checking ? 'Kontrol ediliyor…' : unsaved ? `${count(work.count)} seçim kaydedilmedi · ${readyText}` : readyText
   return <footer className="bulk-publish-foot">
     <div>
-      <strong title={checking ? undefined : 'Seçili mağazaların hiçbirinde eksiği olmayan kayıtlar; bağlantısı kapalı mağaza sayılmaz.'}>{line}</strong>
+      <strong className="pg-foot-line" title={checking ? undefined : 'Seçili mağazaların hiçbirinde eksiği olmayan kayıtlar; bağlantısı kapalı mağaza sayılmaz.'}>
+        {checking ? 'Kontrol ediliyor…' : <><span>{readyText}</span>{unsaved && <span className="pg-unsaved">{count(work.count)} seçim kaydedilmedi</span>}</>}
+      </strong>
       {status && <small role="status">{status}</small>}
     </div>
     <button type="button" className="secondary" disabled={Boolean(progress)} onClick={unsaved ? work.discard : onClose}>{unsaved ? 'Vazgeç' : 'Kapat'}</button>
-    {allReady ? <button type="button" onClick={onBack}>Platformlara Dön</button>
+    {allReady && !unsaved ? <button type="button" onClick={onBack}>Platformlara Dön</button>
       : <button type="button" disabled={busy || checking} aria-busy={busy || undefined}
         onClick={unsaved ? () => void work.save() : onRecheck}>{progress ? 'Kaydediliyor…' : unsaved ? 'Kaydet ve Yeniden Kontrol Et' : 'Yeniden Kontrol Et'}</button>}
   </footer>

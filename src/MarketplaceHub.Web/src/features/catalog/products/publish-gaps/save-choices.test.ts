@@ -70,6 +70,11 @@ describe('saveChoices', () => {
     expect(result.refused.map(refused => [refused.item.gap.key, refused.changedMeanwhile, refused.message])).toEqual([['category:hb:gomlek', true, 'Eşleme bu sırada başka bir işlemle değişti. Liste yenilendi; kontrol edip yeniden deneyin.']])
   })
 
+  it('takes a change of a mapped category, but not the category it already has', () => {
+    const change = new Map([['category:ty:bluz', pick('20')], ['category:ty:gomlek', pick('20')]])
+    expect(waitingChoices(gaps, change).map(item => [item.gap.key, item.gap.kind === 'category' && item.gap.current?.externalId])).toEqual([['category:ty:bluz', '10']])
+  })
+
   it('drops a choice whose gap is gone', () => {
     const left = collectPublishGaps(readinessOf({ hb: [entry('a1', 'A', unmapped)] }), stores)
     expect(waitingChoices(left, choices).map(item => item.gap.key)).toEqual(['category:hb:bluz'])

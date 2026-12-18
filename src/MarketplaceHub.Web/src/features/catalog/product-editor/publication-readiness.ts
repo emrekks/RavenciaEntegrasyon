@@ -435,7 +435,7 @@ export async function loadPublicationAttributeIssues(
     return { requiredIssues: [{ attribute: 'Kategori eşlemesi', detail: `${cardName} kategori eşlemesi güncel değil; kategori eşlemesini yenileyin.` }], optionalWarnings: [], categoryMapping: 'stale', savedCategoryId: categoryScope }
   }
   // PttAVM has no attribute service and Shopify maps product types only (the type is the whole category mapping).
-  if (['PTTAVM', 'SHOPIFY'].includes(connection.platformCode.trim().toUpperCase())) return { requiredIssues: [], optionalWarnings: [], categoryScope, categoryScopeName: mappedCategory.name }
+  if (['PTTAVM', 'SHOPIFY'].includes(connection.platformCode.trim().toUpperCase())) return { requiredIssues: [], optionalWarnings: [], categoryScope, categoryScopeName: mappedCategory.name, categoryScopePath: mappedCategory.path ?? undefined }
 
   const [attributeReferences, attributeMappings, attributeDefaults] = await Promise.all([
     readPublicationReadinessSource(
@@ -505,7 +505,7 @@ export async function loadPublicationAttributeIssues(
   const missingValueLists = valueGapFields.filter(id => !valueListsByField[id])
   const valueLists = Object.fromEntries(valueGapFields.flatMap(id => valueListsByField[id] ? [[id, valueListsByField[id].items]] : []))
   return {
-    ...result, categoryScope, categoryScopeName: mappedCategory.name,
+    ...result, categoryScope, categoryScopeName: mappedCategory.name, categoryScopePath: mappedCategory.path ?? undefined,
     ...(missingValueLists.length ? { missingValueLists } : {}), ...(missingValueLists.length < valueGapFields.length ? { valueLists } : {})
   }
 }

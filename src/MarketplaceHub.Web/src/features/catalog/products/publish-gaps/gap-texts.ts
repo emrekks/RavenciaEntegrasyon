@@ -1,4 +1,4 @@
-import type { VariantImageGap } from './gap-types'
+import type { MappedCategory, VariantImageGap } from './gap-types'
 
 export const count = (value: number) => value.toLocaleString('tr-TR')
 
@@ -34,3 +34,10 @@ export const filledText = (label: string, written: number, refused: number, left
     refused && `${written ? '' : `${label} `}${count(refused)} modele yazılamadı; nedeni satırında`,
     left && `${count(left)} model bu arada doldurulmuş, olduğu gibi bırakıldı`
   ].filter((part): part is string => Boolean(part)))
+
+// "Bebek Giyim / Kız Bebek / Gömlek & Bluz" → "Bebek Giyim / Kız Bebek": the path without the category's own name.
+export function parentPath({ name, path = '' }: MappedCategory) {
+  const own = path.trim()
+  const above = own.toLocaleLowerCase('tr-TR').endsWith(name.trim().toLocaleLowerCase('tr-TR')) ? own.slice(0, own.length - name.trim().length) : own
+  return above.replace(/[\s/>]+$/, '').split(/\s*[/>]\s*/).filter(Boolean).join(' / ')
+}

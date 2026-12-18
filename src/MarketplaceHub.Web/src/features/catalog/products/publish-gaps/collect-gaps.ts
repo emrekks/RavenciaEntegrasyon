@@ -57,7 +57,7 @@ export function collectPublishGaps(readiness: Readiness, stores: readonly Store[
   }
   for (const store of stores) for (const entry of readiness.get(store.id)?.entries ?? []) collectEntry(found, store, entry)
   return withTotals({
-    categories: categoryRows(found.categories.list(), found.standing, stores),
+    categories: categoryRows(found.standing, stores),
     values: sortValues(mergeCategories(found.values.list(), gap => found.lists.get(gap.key)), stores),
     fields: found.fields.list(),
     products: found.products.list(),
@@ -104,7 +104,19 @@ function collectEntry(found: Found, store: Store, entry: BulkProductReadiness) {
     }))
     addModel(found, gap, entry, plain)
     found.standing.set(place, { state: 'gap', gap })
-  } else if (categoryId && found.standing.get(place)?.state !== 'gap') found.standing.set(place, { state: entry.checkError ? 'unknown' : 'mapped' })
+  } else if (categoryId && found.standing.get(place)?.state !== 'gap') {
+    if (entry.checkError) found.standing.set(place, { state: 'unknown' })
+    else if (entry.categoryScope) {
+      // Mapped: kept as a decision the user may change, with the models it serves.
+      const known = found.standing.get(place)
+      const gap = known?.state === 'mapped' && known.gap ? known.gap : {
+        kind: 'category' as const, key: place, connectionId: store.id, categoryId, categoryName: category.name, stale: false,
+        current: { externalId: entry.categoryScope, name: entry.categoryScopeName || entry.categoryScope, ...(entry.categoryScopePath ? { path: entry.categoryScopePath } : {}) }, models: []
+      }
+      addModel(found, gap, entry, plain)
+      found.standing.set(place, { state: 'mapped', gap })
+    } else found.standing.set(place, { state: 'mapped' })
+  }
   if (entry.checkError) failedCheck(found, `check:${store.id}:${entry.checkError}`, store.id, entry.checkError, entry, category)
   if (entry.fetchingList) found.waiting.get(place, () => ({ key: place, connectionId: store.id, categoryId, categoryName: category.name }))
   for (const gap of entry.productGaps ?? []) collectProductGap(found, store, entry, category, gap)
@@ -191,16 +203,22 @@ function collectMappingIssue(found: Found, store: Store, entry: BulkProductReadi
   }
 }
 
-function categoryRows(gaps: CategoryGap[], standing: ReadonlyMap<string, CategoryCell>, stores: readonly Store[]): CategoryRow[] {
+// A row per panel category of the selection that a store lacks or has mapped (the mapped ones can be changed); the ones still
+// lacking a store come first.
+function categoryRows(standing: ReadonlyMap<string, CategoryCell>, stores: readonly Store[]): CategoryRow[] {
   const byCategory = new Map<string, CategoryGap[]>()
-  for (const gap of gaps) byCategory.set(gap.categoryId, [...(byCategory.get(gap.categoryId) ?? []), gap])
+  for (const cell of standing.values()) if ((cell.state === 'gap' || cell.state === 'mapped') && cell.gap) byCategory.set(cell.gap.categoryId, [...(byCategory.get(cell.gap.categoryId) ?? []), cell.gap])
+  const lacking = (row: CategoryRow) => [...row.cells.values()].some(cell => cell.state === 'gap') ? 0 : 1
   return [...byCategory.entries()].map(([categoryId, own]) => ({
     categoryId,
     name: own[0].categoryName,
     models: new Set(own.flatMap(gap => gap.models.map(model => model.key))).size,
     cells: new Map(stores.map(store => [store.id, standing.get(categoryGapKey(store.id, categoryId)) ?? { state: 'unknown' as const }]))
-  })).sort((left, right) => right.models - left.models || left.name.localeCompare(right.name, 'tr-TR'))
+  })).sort((left, right) => lacking(left) - lacking(right) || right.models - left.models || left.name.localeCompare(right.name, 'tr-TR'))
 }
+
+// The categories that can be decided on a store: a gap, or a mapped category to change.
+export const decidable = (cell: CategoryCell | undefined): cell is { state: 'gap' | 'mapped'; gap: CategoryGap } => (cell?.state === 'gap' || cell?.state === 'mapped') && Boolean(cell.gap)
 
 // The values of one field that share their categories: drawn under one name, from one list.
 export const valueGroupKey = (gap: ValueGap) => `${gap.connectionId}:${gap.externalAttributeId}:${gap.scopes.join(',')}`
@@ -234,7 +252,7 @@ export function filterPublishGaps(gaps: PublishGaps, filter: GapFilter): Publish
   const own = <T extends { connectionId: string | null }>(list: T[]) => filter === productsFilter ? list.filter(item => item.connectionId === null) : list.filter(item => item.connectionId === filter)
   const ofProducts = filter === productsFilter
   return withTotals({
-    categories: ofProducts ? [] : gaps.categories.filter(row => row.cells.get(filter)?.state === 'gap').map(row => ({ ...row, cells: new Map([[filter, row.cells.get(filter)!]]) })),
+    categories: ofProducts ? [] : gaps.categories.filter(row => decidable(row.cells.get(filter))).map(row => ({ ...row, cells: new Map([[filter, row.cells.get(filter)!]]) })),
     values: own(gaps.values), fields: own(gaps.fields), connections: own(gaps.connections), checks: own(gaps.checks), waiting: own(gaps.waiting),
     products: ofProducts ? gaps.products : [],
     images: ofProducts ? gaps.images : []
