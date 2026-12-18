@@ -25,18 +25,17 @@ internal delegate (AppDbContext Db, IAsyncDisposable Owner) WriteGateContextSour
 // One decision the shadow saw differently: what the path decided and what WritePermission says for the same stored state.
 internal sealed record WriteGateMismatch(string Path, string Stages, bool Own, bool Evaluated, Guid ConnectionId, string Platform, string Reasons);
 
-// Item 6 of the 9 Dec 2026 plan (WritePermission as the one write gate), phase F1: the shadow comparison. Every send path keeps
-// deciding by its own gates; after it has decided, it hands the shadow its decision and the stage(s) of WritePermission that
-// stand for it, and the shadow answers the same question from the stored state of the connection (WriteGateSnapshot) and counts
-// whether the two agree. Nothing here decides anything: no result of the shadow is ever read by a path, and no marketplace is called.
+// Item 6 of the 9 Dec 2026 plan (WritePermission as the one write gate), phase F1: the shadow comparison of the paths not bound
+// yet (the product create SUBMIT, the invoice link queue, the shipment and return action jobs, the full-reconcile slots; the eight
+// bound families compare in place, RecordBound). Such a path decides by its own gates, then hands the shadow its decision and the
+// stage(s) that stand for it; the shadow answers from the stored state (WriteGateSnapshot) and counts. It decides nothing.
 // - It reads only: the same seven reads as the Yönet window's "Yazma Durumu" (WriteGateSnapshot.LoadAsync), on a context and
 //   connection of its OWN (a short-lived service scope opened for each comparison; the path's connection is never touched: a worker
 //   job holds a session-level advisory lock on it), awaited in place and cut by a short budget. At most two comparisons read at
 //   once; a third is skipped, never waited for, so a storm cannot use up the pool. A caller with an open transaction is compared
-//   after its commit (Deferred, 14 Dec 2026: the API's blind spot): a connection of its own does not see uncommitted changes.
-// - It samples: one comparison per path, connection and decision a minute (SampleSeconds), so a hot path (a dispatch per stock
-//   change) costs seven reads a minute and not seven per call. The same decision on the same path is not looked at again within
-//   the sample, a changed decision is looked at at once.
+//   after its commit (Deferred, 14 Dec 2026): a connection of its own does not see uncommitted changes.
+// - It samples: one comparison per path, connection and decision a minute (SampleSeconds): seven reads a minute on a hot path, not
+//   seven per call; a changed decision is looked at at once.
 // - Every exception is caught and counted (Failures); the path is never told. A mismatch is a warning at most once a minute for
 //   each path and direction ("write-gate mismatch"), the counters are one line every five minutes (WriteGateShadowStartup).
 // - MarketplaceSync:WriteGateShadow:Enabled (default on) is read again every ten seconds: off, it runs no query at all. Before the
