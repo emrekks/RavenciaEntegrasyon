@@ -1,0 +1,41 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-shipment_action-accepted.golden.json
+=3  Runs[accepted].Run
+~      "Run": "accepted",
+=13  Runs[accepted].Calls[0]
+~        "orders.PackageAction key=golden-accepted:job {\"ExternalPackageId\":\"P1\",\"Action\":\"PICKING\",\"PayloadJson\":\"{\\\"lines\\\":[{\\\"lineId\\\":1,\\\"quantity\\\":2}]}\",\"StoreFrontCode\":\"TR\"}",
+~        "orders.GetHinted key=golden-accepted:job:readback \"5001\" {\"OrderedAt\":\"2029-12-31T09:00:00+00:00\",\"LastModifiedAt\":\"2030-01-01T06:00:00+00:00\",\"StoreFrontCode\":\"TR\"}"
+=1  Runs[accepted]
+-    },
+-    {
+-      "Run": "same-job-again",
+-      "JobType": "SHIPMENT_ACTION",
+-      "Result": {
+-        "Kind": "Succeeded",
+-        "ErrorCode": null,
+-        "ErrorSummary": null,
+-        "RetryAfter": null,
+-        "RemoteRequestId": null,
+-        "RefundAttempt": false,
+-        "BackOffConnection": false,
+-        "Succeeded": true,
+-        "Continues": false
+-      },
+-      "Calls": []
+=14  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
+~          "IdempotencyKey": "golden-accepted:job",
+=21  Tables[IntegrationJob].Rows[0].EffectIdempotencyKey
+~          "EffectIdempotencyKey": "golden-accepted:job",
+=2  Tables[IntegrationJob].Rows[0].JobDedupKey
+~          "JobDedupKey": "golden-accepted:job",
+=212  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:00:01",
+~          "LastChangedCount": 1,
+=8  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 1,
+~          "LastRequestCount": 2,
+=3  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:00:08",
+~          "LastUpdatedCount": 2,
+=3  Tables[SyncCursor].Rows[0].Version
+~          "Version": 3
+=16

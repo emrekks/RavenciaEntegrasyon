@@ -1,0 +1,179 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++[
++  {
++    "Scenario": "whole",
++    "Refusal": null,
++    "SalesDataIssue": null,
++    "AddsToListing": false,
++    "Skipped": [],
++    "Skus": [
++      "MZ500-01/869000001",
++      "MZ500-02/869000002"
++    ],
++    "PayloadHash": "5DD56381950C6C5E5AA20206662A7961E13A66E97CE1082A94EA0CE0FA9F6D6D",
++    "PayloadJson": {
++      "items": [
++        {
++          "barcode": "869000001",
++          "title": "Kadın Siyah Triko Bluz",
++          "description": "Yumuşak triko bluz, uzun kollu.",
++          "productMainId": "MZ500",
++          "brandId": 456,
++          "categoryId": 123,
++          "quantity": 5,
++          "stockCode": "MZ500-01",
++          "dimensionalWeight": 1.5000,
++          "origin": "TR",
++          "listPrice": 900.00,
++          "salePrice": 630.00,
++          "vatRate": 10,
++          "deliveryOption": {
++            "deliveryDuration": 2
++          },
++          "images": [
++            {
++              "url": "https://cdn.example.com/mz500/1.jpg"
++            },
++            {
++              "url": "https://cdn.example.com/mz500/2.jpg"
++            }
++          ],
++          "attributes": [
++            {
++              "attributeId": 47,
++              "attributeValueId": 4701
++            },
++            {
++              "attributeId": 48,
++              "attributeValueIds": [
++                4801,
++                4802
++              ]
++            },
++            {
++              "attributeId": 49,
++              "customAttributeValue": "Hakim Yaka"
++            },
++            {
++              "attributeId": 338,
++              "attributeValueId": 33801
++            },
++            {
++              "attributeId": 348,
++              "customAttributeValue": "Siyah"
++            },
++            {
++              "attributeId": 50,
++              "attributeValueId": 5001
++            },
++            {
++              "attributeId": 1192,
++              "customAttributeValue": "TR"
++            },
++            {
++              "attributeId": 60,
++              "customAttributeValue": "MZ500"
++            }
++          ]
++        },
+@ 15-77 "869000001"→"869000002"  [whole].PayloadJson.items[1]
+=8
+~          "stockCode": "MZ500-02",
+=34
+~              "attributeValueId": 33802
+=18
+~        }
++      ]
++    }
++  },
+@ 2-143 "whole"→"whole, every flag"  [whole, every flag]
+=142
+@ 144-285 "whole, every flag"→"manual web color"  [manual web color]
+=10
+~    "PayloadHash": "46AFB7883A867A3D1E813C9258BD9442F8E88682074BF9EC7E13641EF822C2CD",
+=29
++              "attributeId": 50,
++              "attributeValueId": 5001
++            },
++            {
+=23
+-              "attributeId": 50,
+-              "attributeValueId": 5001
+-            },
+-            {
+=36
++              "attributeId": 50,
++              "attributeValueId": 5001
++            },
++            {
+=23
+-              "attributeId": 50,
+-              "attributeValueId": 5001
+-            },
+-            {
+=12
++  {
++    "Scenario": "manual web color without a web color mapping",
++    "Refusal": "WEB_COLOR_MAPPING_REQUIRED 422: Seçilen Web Color için Trendyol Web Color eşlemesi bulunamadı.",
++    "SalesDataIssue": null,
++    "AddsToListing": false,
++    "Skipped": [],
++    "Skus": [],
++    "PayloadHash": null,
++    "PayloadJson": null
++  },
+@ 428-437 "manual web color without a web color mapping"→"desi missing"  [desi missing]
+=2
+~    "Refusal": "DESI_REQUIRED 422: 'MZ500-01' için desi girilmemiş; Trendyol kargo ücretini desiye göre hesapladığı için tahmini bir değer gönderilmez. Ürünü düzenleyip Desi alanına ürünün desisini girin, kaydedin ve tekrar deneyin.",
+=7
+@ 144-285 "whole, every flag"→"desi missing, desi not required"  [desi missing, desi not required]
+=10
+~    "PayloadHash": "9517E4BC9575F1F99D4E90D35E328BD66705A043E563F9F38233EF58246CD305",
+=11
+~          "dimensionalWeight": null,
+=62
+~          "dimensionalWeight": null,
+=56
+@ 438-447 "desi missing"→"adding send, its only new variant without a desi"  [adding send, its only new variant without a desi]
+=2
+~    "Refusal": "DESI_REQUIRED 422: MZ500-02: 'MZ500-02' için desi girilmemiş; Trendyol kargo ücretini desiye göre hesapladığı için tahmini bir değer gönderilmez. Ürünü düzenleyip Desi alanına ürünün desisini girin, kaydedin ve tekrar deneyin.",
+=7
+@ 590-599 "adding send, its only new variant without a desi"→"vat rate Trendyol does not take"  [vat rate Trendyol does not take]
+=2
+~    "Refusal": "VAT_RATE_INVALID 422: 'MZ500-02 ' için KDV oranı 18; Trendyol için 0, 1, 10 veya 20 olmalıdır.",
+=7
+@ 144-285 "whole, every flag"→"vat rate Trendyol does not take, sales data optional"  [vat rate Trendyol does not take, sales data optional]
+=3
+~    "SalesDataIssue": "VAT_RATE_INVALID 422: 'MZ500-02 ' için KDV oranı 18; Trendyol için 0, 1, 10 veya 20 olmalıdır.",
+=6
+~    "PayloadHash": "B39154AE7AA33473B2A68531C1432638E558E09E3E559DFD3778F411657090EC",
+=72
+~          "quantity": null,
+=3
+~          "listPrice": null,
+~          "salePrice": null,
+~          "vatRate": null,
+=52
+@ 600-609 "vat rate Trendyol does not take"→"no active price"  [no active price]
+=2
+~    "Refusal": "CHANNEL_OFFER_REQUIRED 422: Her varyant için etkin Trendyol fiyat teklifi gerekir.",
+=7
+@ 610-751 "vat rate Trendyol does not take"→"no active price"  [no active price, sales data optional]
+=3
+~    "SalesDataIssue": "CHANNEL_OFFER_REQUIRED 422: Her varyant için etkin Trendyol fiyat teklifi gerekir.",
+=138
+@ 752-761 "no active price"→"size value without a value mapping"  [size value without a value mapping]
+=2
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Beden: L' için doğrulanmış Trendyol değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Trendyol değeriyle eşleyin.",
+=7
+@ 904-913 "value without a value mapping"→"option without a panel value"  [size option without a panel value]
+=2
+~    "Refusal": "OPTION_VALUE_MAPPING_REQUIRED 422: 'Beden: L' seçeneği için doğrulanmış Trendyol değer eşlemesi bulunamadı.",
+=7
+@ 914-923 "size option without a panel"→"required attribute without a"  [required attribute without a value]
+=2
+~    "Refusal": "REQUIRED_ATTRIBUTE_MISSING 422: 'MZ500-01 ' için Trendyol'un zorunlu özellikleri eksik: Kumaş. Ürünün kategori özelliklerinde bu alanlara değer seçin ve değerlerini eşleyin.",
+=6
+~  }
++]
++

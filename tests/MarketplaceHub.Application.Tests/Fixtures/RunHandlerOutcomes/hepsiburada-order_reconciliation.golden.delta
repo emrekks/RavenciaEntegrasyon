@@ -1,0 +1,86 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_reconciliation.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "ORDER_RECONCILIATION",
+=11  Runs[quiet].Calls
+~      "Calls": []
+-        "returns.Poll key=return-reconcile:3:TR:0 {\"ModifiedAfter\":\"2029-12-29T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"TR\",\"Status\":null,\"StatusModifiedAfter\":null,\"StatusModifiedBefore\":null} {\"Cursor\":\"0\",\"Limit\":200}"
+-      ]
+=3  Runs[failing].JobType
+~      "JobType": "ORDER_RECONCILIATION",
+=1  Runs[failing].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[failing].Result.Succeeded
+~        "Succeeded": true,
+=2  Runs[failing].Calls
+~      "Calls": []
+-        "returns.Poll key=return-reconcile:3:TR:0 {\"ModifiedAfter\":\"2029-12-29T09:05:07+00:00\",\"ModifiedBefore\":\"2030-01-01T09:05:07+00:00\",\"StoreFrontCode\":\"TR\",\"Status\":null,\"StatusModifiedAfter\":null,\"StatusModifiedBefore\":null} {\"Cursor\":\"0\",\"Limit\":200}"
+-      ]
+=18  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "ORDER_RECONCILIATION",
+=19  Tables[IntegrationJob].Rows[0].ResourceType
+~          "ResourceType": "orders",
+=20  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "ORDER_RECONCILIATION",
+=13  Tables[IntegrationJob].Rows[1].ProgressLabel
+~          "ProgressLabel": null,
+=5  Tables[IntegrationJob].Rows[1].ResourceType
+~          "ResourceType": "orders",
+=18  Tables[JobReadSummary].Rows[0].Kind
+~          "Kind": "ORDER",
+=7  Tables[JobReadSummary].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:05:08"
+=6  Tables[JobReadSummary].Rows[1].Kind
+~          "Kind": "ORDER",
+=7  Tables[JobReadSummary].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:04"
+=9  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "HEPSIBURADA",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=13  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=3  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:05:05",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 0,
+~          "LastRetryCount": 0,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:05:07",
+=2  Tables[SyncCursor].Rows[0].ResourceType
+~          "ResourceType": "ORDER_RECONCILIATION",
+=2  Tables[SyncCursor].Rows[0]
++        },
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 0,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id4",
++          "LastAttemptAt": null,
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": null,
++          "LastDurationMs": null,
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 0,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": null,
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": null,
++          "ResourceType": "ORDER_RECONCILE_1D",
++          "TenantId": "tenant",
++          "Version": 1
+=12

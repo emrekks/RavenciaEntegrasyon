@@ -1,0 +1,64 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-shipment_action-accepted.golden.json
+=120  Tables[OperationalIssue].Table
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "SHIPMENT_ACTION_READBACK_PENDING",
++          "ConnectionId": null,
++          "DedupeKey": "shipment-readback:connection:P1:PICKING",
++          "FirstSeenAt": "T+00:00:06",
++          "Id": "id2",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:00:06",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "<message:SHIPMENT_ACTION_READBACK_PENDING>",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=8  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id3",
+=3  Tables[Order].Rows[0].DerivedStatus
+~          "DerivedStatus": "NEW",
+=18  Tables[Order].Rows[0].UpdatedAt
+~          "UpdatedAt": "T-00:30:00",
+~          "Version": 1
+=18  Tables[OrderLine].Rows[0].RawStatus
+~          "RawStatus": "Created",
+=10  Tables[OrderLine].Rows[0].Version
+~          "Version": 1
+=8  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id4",
+=17  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id5",
+=58  Tables[ShipmentPackage].Rows[0].RawStatus
+~          "RawStatus": "Created",
+=1  Tables[ShipmentPackage].Rows[0].Status
+~          "Status": "New",
+=3  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T-00:30:00",
+~          "Version": 1
+=11  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id6",
+~          "LastAttemptAt": "T+00:01:08",
+=14  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:09",
+=13  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+~        "orders ShipmentPackage created x1"
+-        "orders ShipmentPackage created x1",
+-        "orders ShipmentPackage updated x1"
+=5

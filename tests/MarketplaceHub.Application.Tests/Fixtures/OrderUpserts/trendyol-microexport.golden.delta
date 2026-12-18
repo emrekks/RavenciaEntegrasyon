@@ -1,0 +1,548 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Runs": [
++    {
++      "Step": 1,
++      "Mode": "page",
++      "Accepted": null,
++      "Error": null,
++      "Saves": 1,
++      "InsertedCount": 4,
++      "UpdatedCount": 0,
++      "SkippedCount": 0,
++      "Reread": [],
++      "NewOrders": [
++        "TY6"
++      ],
++      "Cancelled": [],
++      "PartlyCancelled": [],
++      "Pending": []
++    },
++    {
++      "Step": 2,
++      "Mode": "page",
++      "Accepted": null,
++      "Error": null,
++      "Saves": 1,
++      "InsertedCount": 0,
++      "UpdatedCount": 1,
++      "SkippedCount": 0,
++      "Reread": [],
++      "NewOrders": [],
++      "Cancelled": [],
++      "PartlyCancelled": [],
++      "Pending": []
++    },
+@ 3-19  Runs[2]
+=1
+~      "Step": 3,
+=9
+~        "TY7"
+=4
+~    }
++  ],
++  "Tables": [
++    {
++      "Table": "InventoryItem",
++      "Rows": [
++        {
++          "Available": 10.0000,
++          "Id": "inventory:SKU-B",
++          "LocationCode": "MAIN",
++          "ObservedRemoteAt": null,
++          "ObservedRemoteQuantity": null,
++          "OnHand": 10.0000,
++          "ProjectionVersion": 1,
++          "ReconciledAt": null,
++          "Reserved": 0.0000,
++          "TenantId": "tenant",
++          "VariantId": "variant:SKU-B",
++          "Version": 1
++        },
++        {
++          "Available": 9.0000,
++          "Id": "inventory:SKU-A",
++          "LocationCode": "MAIN",
++          "ObservedRemoteAt": null,
++          "ObservedRemoteQuantity": null,
++          "OnHand": 9.0000,
++          "ProjectionVersion": 2,
++          "ReconciledAt": null,
++          "Reserved": 0.0000,
++          "TenantId": "tenant",
++          "VariantId": "variant:SKU-A",
++          "Version": 2
++        },
+@ 71-84  Tables[InventoryItem].Rows[2]
+=2
+~          "Id": "inventory:SKU-C",
+=8
+~          "VariantId": "variant:SKU-C",
+=1
+~        }
++      ]
++    },
++    {
++      "Table": "Order",
++      "Rows": [
++        {
++          "BuyerType": "Individual",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "Currency": "SAR",
++          "CustomerSearchName": "—",
++          "CustomerSearchStamp": "id1",
++          "CustomerSnapshotJson": {
++            "customer": "Deneme"
++          },
++          "DerivedStatus": "PROCESSING",
++          "DiscountAmount": 0.0000,
++          "ExternalOrderId": "TY6",
++          "GrossAmount": 100.0000,
++          "Id": "order:TY6",
++          "InvoiceAddressSnapshotJson": {
++            "city": "İstanbul"
++          },
++          "LabelPrintedAt": null,
++          "LastRemoteModifiedAt": "T-09:00:00",
++          "NetAmount": 100.0000,
++          "OrderNumber": "NO-TY6",
++          "OrderedAt": "T-2.00:00:00",
++          "ShipmentAddressSnapshotJson": {
++            "city": "İstanbul"
++          },
++          "ShipmentDueAt": "T+1.00:00:00",
++          "StoreFrontCode": "SA",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 2
++        },
+@ 104-135 "SAR"→"TRY"  Tables[Order].Rows[1]
+=6
+~          "CustomerSearchStamp": "id2",
+=3
+~          "DerivedStatus": "NEW",
+=1
+~          "ExternalOrderId": "TY7",
+=1
+~          "Id": "order:TY7",
+=6
+~          "OrderNumber": "NO-TY7",
+=5
+~          "StoreFrontCode": null,
+=2
+~          "Version": 1
+~        }
++      ]
++    },
++    {
++      "Table": "OrderLine",
++      "Rows": [
++        {
++          "Barcode": "BC-SKU-A",
++          "CancelSeenAt": null,
++          "CancelledAt": null,
++          "CancelledQuantity": 0.0000,
++          "DeliveredQuantity": 0.0000,
++          "DesiSnapshot": null,
++          "ExternalLineId": "L1",
++          "Id": "line:TY6/L1",
++          "OrderId": "order:TY6",
++          "OrderedQuantity": 1.0000,
++          "PlatformDiscount": null,
++          "RawStatus": "Created",
++          "ReturnedQuantity": 0.0000,
++          "ShippedQuantity": 0.0000,
++          "Sku": "SKU-A",
++          "SourceSnapshotJson": "<raw 2 chars sha256:44136fa355b3>",
++          "TenantId": "tenant",
++          "TitleSnapshot": "Ürün SKU-A",
++          "UnitCostSnapshot": null,
++          "UnitPrice": 100.0000,
++          "VariantId": "variant:SKU-A",
++          "VatRate": 20.0000,
++          "Version": 2
++        },
+@ 173-197 "A"→"C"  Tables[OrderLine].Rows[1]
+=2
+~          "CancelSeenAt": null,
+~          "CancelledAt": null,
+=4
+~          "Id": "line:TY7/L1",
+~          "OrderId": "order:TY7",
+=13
+~          "Version": 1
+~        }
++      ]
++    },
++    {
++      "Table": "OrderStatusHistory",
++      "Rows": [
++        {
++          "CanonicalStatus": "NEW",
++          "Id": "id3",
++          "OccurredAt": "T-09:00:00",
++          "OrderId": "order:TY7",
++          "PackageId": "package:TY7/P41",
++          "RawStatus": "Created",
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "P41:1893456000000",
++          "TenantId": "tenant"
++        },
++        {
++          "CanonicalStatus": "NEW",
++          "Id": "id4",
++          "OccurredAt": "T-10:00:00",
++          "OrderId": "order:TY6",
++          "PackageId": "package:TY6/P40",
++          "RawStatus": "Created",
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "P40:1893452400000",
++          "TenantId": "tenant"
++        },
++        {
++          "CanonicalStatus": "PROCESSING",
++          "Id": "id5",
++          "OccurredAt": "T-09:00:00",
++          "OrderId": "order:TY6",
++          "PackageId": "package:TY6/P40",
++          "RawStatus": "Picking",
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "P40:1893456000000",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
++      "Table": "PackageLineAllocation",
++      "Rows": [
++        {
++          "AllocatedQuantity": 1.0000,
++          "CancelledQuantity": 0.0000,
++          "DeliveredQuantity": 0.0000,
++          "Id": "id6",
++          "OrderLineId": "line:TY6/L1",
++          "PackageId": "package:TY6/P40",
++          "ReturnedQuantity": 0.0000,
++          "ShippedQuantity": 0.0000,
++          "SourceEventId": "P40:1893456000000",
++          "TenantId": "tenant"
++        },
++        {
++          "AllocatedQuantity": 1.0000,
++          "CancelledQuantity": 0.0000,
++          "DeliveredQuantity": 0.0000,
++          "Id": "id7",
++          "OrderLineId": "line:TY7/L1",
++          "PackageId": "package:TY7/P41",
++          "ReturnedQuantity": 0.0000,
++          "ShippedQuantity": 0.0000,
++          "SourceEventId": "P41:1893456000000",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
++      "Table": "PlatformConnection",
++      "Rows": [
++        {
++          "ApiVersion": "V1",
++          "DisabledAt": null,
++          "DisplayName": "TRENDYOL",
++          "Environment": "PRODUCTION",
++          "ExternalStoreId": "store-id8",
++          "Id": "connection",
++          "LastErrorClass": null,
++          "LastErrorCode": null,
++          "LastSuccessAt": null,
++          "LastTestedAt": null,
++          "PlatformCode": "TRENDYOL",
++          "PublicId": "connection-public",
++          "SettingsJson": {},
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "Product",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "BrandId": null,
++          "CategoryId": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "DeliveryDays": 1,
++          "Description": "",
++          "DescriptionOverride": null,
++          "FamilyId": "id9",
++          "Id": "product:SKU-A",
++          "SourcePolicyVersion": 1,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "Title": "SKU-A",
++          "TitleOverride": null,
++          "TrendyolWebColorValueId": null,
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": null,
++          "VatRate": null,
++          "Version": 1,
++          "WarrantyMonths": 0
++        },
+@ 318-341 "id9"→"id10"  Tables[Product].Rows[1]
+=11
+~          "Id": "product:SKU-B",
+=3
+~          "Title": "SKU-B",
+=8
+@ 342-365 "id10"→"id11"  Tables[Product].Rows[2]
+=11
+~          "Id": "product:SKU-C",
+=3
+~          "Title": "SKU-C",
+=7
+~        }
++      ]
++    },
+@ 315-391 "Product"→"ProductModel"  Tables[ProductModel]
+=4
+~          "AttributesSavedAt": null,
+=3
+-          "DefaultListPrice": null,
+-          "DefaultSalePrice": null,
+=2
+~          "Desi": null,
+~          "FieldsSavedAt": null,
+~          "Id": "id9",
+~          "ModelCode": "",
+~          "ModelCodeKey": "#product:SKU-A",
+=2
+~          "TitleColor": null,
+-          "TrendyolWebColorValueId": null,
+=7
+~          "AttributesSavedAt": null,
+=3
+-          "DefaultListPrice": null,
+-          "DefaultSalePrice": null,
+=2
+~          "Desi": null,
+~          "FieldsSavedAt": null,
+~          "Id": "id10",
+~          "ModelCode": "",
+~          "ModelCodeKey": "#product:SKU-B",
+=2
+~          "TitleColor": null,
+-          "TrendyolWebColorValueId": null,
+=7
+~          "AttributesSavedAt": null,
+=3
+-          "DefaultListPrice": null,
+-          "DefaultSalePrice": null,
+=2
+~          "Desi": null,
+~          "FieldsSavedAt": null,
+~          "Id": "id11",
+~          "ModelCode": "",
+~          "ModelCodeKey": "#product:SKU-C",
+=2
+~          "TitleColor": null,
+-          "TrendyolWebColorValueId": null,
+=8
++    {
++      "Table": "ProductVariant",
++      "Rows": [
++        {
++          "Barcode": "BC-SKU-A",
++          "BarcodeNormalized": "BC-SKU-A",
++          "CostPrice": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "Height": null,
++          "Id": "variant:SKU-A",
++          "Length": null,
++          "ModelCode": null,
++          "OptionSignature": "SKU-A",
++          "ProductId": "product:SKU-A",
++          "Sku": "SKU-A",
++          "SkuNormalized": "SKU-A",
++          "SortOrder": 0,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1,
++          "Weight": null,
++          "Width": null
++        },
+@ 463-485 "A"→"B"  Tables[ProductVariant].Rows[1]
+=4
+~          "CreatedAt": "T+00:00:00",
+=11
+~          "Status": "Active",
+=1
+~          "UpdatedAt": "T+00:00:00",
+=4
+@ 486-508 "B"→"C"  Tables[ProductVariant].Rows[2]
+=1
+~          "Barcode": "BC-SKU-C",
+~          "BarcodeNormalized": "BC-SKU-C",
+=19
+~        }
++      ]
++    },
++    {
++      "Table": "ShipmentPackage",
++      "Rows": [
++        {
++          "CargoBarcode": null,
++          "CargoProviderExternalId": null,
++          "CargoTrackingNumber": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "CreatedBy": null,
++          "DiscountAmount": 0.0000,
++          "ExternalPackageId": "P40",
++          "GrossAmount": 100.0000,
++          "Id": "package:TY6/P40",
++          "ManualInvoiceStatus": null,
++          "MarketplaceInvoiceNumber": null,
++          "MarketplaceInvoiceObservedAt": null,
++          "MarketplaceInvoiceRawStatus": null,
++          "MarketplaceInvoiceSourceUpdatedAt": null,
++          "MarketplaceInvoiceStatus": "Unknown",
++          "MarketplaceInvoiceUrl": null,
++          "NetAmount": 100.0000,
++          "OrderId": "order:TY6",
++          "OriginExternalPackageId": null,
++          "RawStatus": "Picking",
++          "RemoteVersion": null,
++          "Status": "Processing",
++          "StatusOccurredAt": "T-09:00:00",
++          "TenantId": "tenant",
++          "UnreadableLineCount": 0,
++          "UpdatedAt": "T+00:00:00",
++          "Version": 2
++        },
+@ 537-566 "P40"→"P41"  Tables[ShipmentPackage].Rows[1]
+=10
+~          "Id": "package:TY7/P41",
+=8
+~          "OrderId": "order:TY7",
+=1
+~          "RawStatus": "Created",
+=1
+~          "Status": "New",
+=4
+~          "Version": 1
+~        }
++      ]
++    },
++    {
++      "Table": "StockLedgerEntry",
++      "Rows": [
++        {
++          "ActorUserId": null,
++          "CorrelationId": "order:order:TY6",
++          "Id": "id12",
++          "IdempotencyKey": "order-stock-baseline:inventory:SKU-A:line:TY6/L1",
++          "InventoryItemId": "inventory:SKU-A",
++          "MovementType": "ORDER_STOCK_BASELINE",
++          "OccurredAt": "T-10:00:00",
++          "QuantityDelta": 0.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "baseline:line:TY6/L1",
++          "SourceId": "line:TY6/L1",
++          "SourceType": "ORDER_LINE",
++          "TenantId": "tenant"
++        },
++        {
++          "ActorUserId": null,
++          "CorrelationId": "order:order:TY6",
++          "Id": "id13",
++          "IdempotencyKey": "order-stock-received:inventory:SKU-A:line:TY6/L1:1893452400000:committed:0:1",
++          "InventoryItemId": "inventory:SKU-A",
++          "MovementType": "ORDER_RECEIVED",
++          "OccurredAt": "T-10:00:00",
++          "QuantityDelta": -1.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "line:TY6/L1:1893452400000:committed:0:1",
++          "SourceId": "line:TY6/L1",
++          "SourceType": "ORDER_LINE",
++          "TenantId": "tenant"
++        },
+@ 602-616 "TY6"→"TY7"  Tables[StockLedgerEntry].Rows[2]
+=3
+~          "Id": "id14",
+~          "IdempotencyKey": "order-stock-baseline:inventory:SKU-C:line:TY7/L1",
+~          "InventoryItemId": "inventory:SKU-C",
+=1
+~          "OccurredAt": "T-09:00:00",
+=7
++        {
++          "ActorUserId": null,
++          "CorrelationId": "order:order:TY7",
++          "Id": "id15",
++          "IdempotencyKey": "order-stock-received:inventory:SKU-C:line:TY7/L1:1893456000000:committed:0:1",
++          "InventoryItemId": "inventory:SKU-C",
++          "MovementType": "ORDER_RECEIVED",
++          "OccurredAt": "T-09:00:00",
++          "QuantityDelta": -1.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "line:TY7/L1:1893456000000:committed:0:1",
++          "SourceId": "line:TY7/L1",
++          "SourceType": "ORDER_LINE",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
++      "Table": "SyncCursor",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 0,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id16",
++          "LastAttemptAt": "T-1.00:00:00",
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": null,
++          "LastDurationMs": null,
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 0,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": "T-1.00:00:00",
++          "LastSuccessAt": "T-1.00:00:00",
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": null,
++          "ResourceType": "ORDERS_HOT",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "connections PlatformConnection created x1",
++        "inventory InventoryItem created x5",
++        "orders Order created x2",
++        "orders Order updated x1",
++        "orders ShipmentPackage created x2",
++        "orders ShipmentPackage updated x1",
++        "products Product created x3"
++      ]
++    }
++  ]
++}
++

@@ -1,0 +1,32 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=17  Runs[1. send-0].Calls[0]
+~        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869200000001\\\",\\\"variantId\\\":\\\"gid://shopify/ProductVariant/70001\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00},{\\\"barcode\\\":\\\"869200000002\\\",\\\"variantId\\\":\\\"gid://shopify/ProductVariant/70002\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00}]}\""
+=199  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+~            "PayloadHash": "8438EB26AD2937FA4A2F9A1A3F45BEF503B1329341DEC75C692EB1951109CE3B",
+=4  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].variantId
++                  "variantId": "gid://shopify/ProductVariant/70001",
+=6  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1].variantId
++                  "variantId": "gid://shopify/ProductVariant/70002",
++                  "quantity": 5,
+=18  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].HepsiburadaSku
+~                "HepsiburadaSku": "gid://shopify/ProductVariant/70001",
+~                "ExternalVariantId": "gid://shopify/ProductVariant/70001",
+=18  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].HepsiburadaSku
+~                "HepsiburadaSku": "gid://shopify/ProductVariant/70002",
+~                "ExternalVariantId": "gid://shopify/ProductVariant/70002",
+~                "QuantityOmitted": false,
+=76  Tables[MarketplaceVariantLink].Rows[0].ExternalId
+~          "ExternalId": "gid://shopify/ProductVariant/70001",
+=21  Tables[MarketplaceVariantLink].Rows[1].ExternalId
+~          "ExternalId": "gid://shopify/ProductVariant/70002",
+=26  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "SHOPIFY",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "SHOPIFY",
+=28  Tables[PriceStockSendLog].Rows[0].PlatformCode
+~          "PlatformCode": "SHOPIFY",
+=21  Tables[PriceStockSendLog].Rows[1].NewQuantity
+~          "NewQuantity": 5.0000,
+=2  Tables[PriceStockSendLog].Rows[1].PlatformCode
+~          "PlatformCode": "SHOPIFY",
+=161

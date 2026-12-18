@@ -1,0 +1,45 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-order_reconciliation-empty.golden.json
+=1  JobType
+~  "JobType": "HEPSIBURADA_ORDER_STATUS_SYNC",
+=2  Runs[failing].Run
+~      "Run": "failing",
+=5  Runs[failing].Calls.Head[0]
+~          "cancelled.List key=hepsiburada-cancelled:0 window=2026-10-17T09:00:03.000Z..2026-11-16T09:00:03.000Z cursor=- limit=50",
+~          "cancelled.List key=hepsiburada-cancelled:1 window=2026-10-17T09:00:03.000Z..2026-11-16T09:00:03.000Z cursor=1 limit=50"
+=5  Runs[resumed].Run
+~      "Run": "resumed",
+=3  Runs[resumed].Calls.Count
+~        "Count": 2,
+=1  Runs[resumed].Calls.Head[0]
+~          "cancelled.List key=hepsiburada-cancelled:0 window=2026-10-17T09:01:12.000Z..2026-11-16T09:01:12.000Z cursor=- limit=50",
++          "cancelled.List key=hepsiburada-cancelled:1 window=2026-10-17T09:01:12.000Z..2026-11-16T09:01:12.000Z cursor=1 limit=50"
+=7  Cursors[0].ResourceType
+~      "ResourceType": "HEPSIBURADA_PACKAGE_STATUS_RECONCILIATION",
+=1  Cursors[0].LastSuccess
+~      "LastSuccess": "2026-11-16T09:00:07.000Z",
+=1  Cursors[0].Version
+~      "Version": 2
+=2  Cursors[1].ResourceType
+~      "ResourceType": "ORDER_CANCELLATIONS",
+=1  Cursors[1].LastSuccess
+~      "LastSuccess": "2026-11-16T09:01:12.000Z",
+=1  Cursors[1].Version
+~      "Version": 2
+=2  Cursors[2].ResourceType
+~      "ResourceType": "ORDER_CANCELLATIONS_WIDE",
+=1  Cursors[2].LastSuccess
+~      "LastSuccess": "2026-11-16T09:01:12.000Z",
+=1  Cursors[2].Version
+~      "Version": 2
++    },
++    {
++      "ResourceType": "ORDER_LIFECYCLE",
++      "Watermark": "2026-11-16T09:01:18.000Z",
++      "LastSuccess": "2026-11-16T09:01:19.000Z",
++      "OpaqueCursor": null,
++      "Version": 7
+=2  Issues
+~  "Issues": [
++    "GOLDEN_UNAVAILABLE (resolved)"
++  ]
+=2

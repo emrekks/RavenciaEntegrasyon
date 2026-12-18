@@ -1,0 +1,8 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: shopify-webhook_ingest-order.golden.json
+=17  Runs[ingest].Calls[0]
+~        "orders.Get key=shopify-webhook:connection:sh-msg-2 \"1001\""
+=17  Runs[ingest-again].Calls[0]
+~        "orders.Get key=shopify-webhook:connection:sh-msg-2 \"1001\""
+=8  Tables[InboxMessage].Rows[0].ExternalMessageId
+~          "ExternalMessageId": "sh-msg-2",
+=340

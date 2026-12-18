@@ -1,0 +1,284 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: instant-trendyol-lines-settled.golden.json
+=3  Runs[without-finalized-with].Run
+~      "Run": "without-finalized-with",
+=3  Runs[without-finalized-with].Result.Error.Code
++          "Code": "VALIDATION_FAILED",
++          "Message": "Hepsiburada talep kabulünde iade veya ürün değişimi seçilmelidir.",
++          "Status": 422,
++          "FieldErrors": {
++            "finalizedWith": [
++              "Hepsiburada talep kabulünde iade veya ürün değişimi seçilmelidir."
++            ]
++          }
++        },
++        "Succeeded": false
++      },
++      "Calls": []
++    },
+@ 3-20 "without-finalized-with"→"one-line-only"  Runs[one-line-only]
+=6
+~          "Message": "Hepsiburada talep kabul/red işlemi talebin tüm ürün satırlarına uygulanır; kısmi satır seçimi desteklenmez.",
+=2
+~            "returnLineIds": [
+~              "Hepsiburada talep kabul/red işlemi talebin tüm ürün satırlarına uygulanır; kısmi satır seçimi desteklenmez."
+=7
++    {
++      "Run": "change-on-a-refund-request",
++      "Result": {
++        "Value": null,
++        "Error": {
++          "Code": "HEPSIBURADA_EXCHANGE_NOT_REQUESTED",
++          "Message": "Müşteri bu iadede para iadesi istedi; talep değişim olarak onaylanamaz.",
++          "Status": 409,
++          "FieldErrors": null
++        },
++        "Succeeded": false
++      },
++      "Calls": []
++    },
++    {
++      "Run": "approve-refund",
++      "Result": {
++        "Value": {
++          "Id": "claim",
++          "ExternalClaimId": "R-CLAIM",
++          "OrderNumber": "R-ORDER",
++          "Status": "APPROVED",
++          "RawStatus": "Approved",
++          "ReasonCode": "R-REASON",
++          "ReasonText": "Neden metni",
++          "ActionDueAt": "2030-01-03T09:00:00+00:00",
++          "AllowedActions": [],
++          "Version": 4,
++          "CustomerName": "Golden",
++          "OrderedAt": "2029-12-27T09:00:00+00:00",
++          "OrderAmount": 100.0000,
++          "Currency": "TRY",
++          "CargoProviderName": null,
++          "CargoTrackingNumber": null,
++          "Lines": [
++            {
++              "Id": "return-line-1",
++              "ExternalLineId": "CI-1",
++              "OrderLineId": "order-line-1",
++              "Sku": "R-SKU-1",
++              "Barcode": null,
++              "Title": "Ürün 1",
++              "Quantity": 2.0000,
++              "DisposedQuantity": 2.0000,
++              "RemainingQuantity": 0,
++              "UnitPrice": 50.0000,
++              "ImageUrl": "/api/v1/orders/product-image?barcode=R-SKU-1&connectionId=connection",
++              "HasInventoryMapping": true,
++              "OptionSignature": "Beden=1",
++              "ModelCode": null,
++              "Status": "ACTION_REQUIRED",
++              "ReturnAmounts": null,
++              "AcceptDetail": null,
++              "MarketplaceNote": null,
++              "Resolved": null,
++              "AcceptedBySeller": null,
++              "DecisionPending": false,
++              "StockDispositionAvailable": false,
++              "StockPending": false,
++              "FallbackImageUrl": null
++            },
+@ 74-99 "1"→"2"  Runs[approve-refund].Result.Value.Lines[1]
+=8
+~              "DisposedQuantity": 0,
+~              "RemainingQuantity": 2.0000,
+=1
+~              "ImageUrl": "/api/v1/orders/product-image?barcode=R-SKU-2&connectionId=connection",
+~              "HasInventoryMapping": false,
+=12
+~            }
++          ],
++          "StockDispositionAvailable": false,
++          "ApprovedAt": "2030-01-01T09:03:04+00:00",
++          "ExternalWritesEnabled": true,
++          "DecisionPending": false,
++          "PlatformCode": "HEPSIBURADA",
++          "CargoTrackingLink": null,
++          "ActionDueAtEstimated": false,
++          "ReturnAmounts": null,
++          "CustomerRequest": "REFUND",
++          "WholeClaimDecision": true,
++          "RejectNeedsReturnShipment": false,
++          "StockPendingNextSync": false,
++          "ExchangeApproved": false,
++          "ExchangeMarkAvailable": false,
++          "ExchangeMarkedByOwner": false
++        },
++        "Error": null,
++        "Succeeded": true
++      },
++      "Calls": [
++        "returns.Execute key=golden-hb-4 {\"ExternalClaimId\":\"R-CLAIM\",\"ExternalLineItemIds\":[\"CI-1\",\"CI-2\"],\"Action\":\"APPROVE\",\"ReasonCode\":null,\"Explanation\":null,\"EvidenceFiles\":[],\"FinalizedWith\":\"Refund\",\"ReturnShipment\":null}",
++        "returns.Get key=golden-hb-4:readback \"R-CLAIM\""
++      ]
++    },
++    {
++      "Run": "again-new-key",
++      "Result": {
++        "Value": null,
++        "Error": {
+=1  Runs[again-new-key].Result.Error.Message
+~          "Message": "İade aksiyonu yalnız sağlayıcının aksiyon beklediği durumda kullanılabilir.",
+=10  Tables[AuditLog].Table
++      "Table": "AuditLog",
++      "Rows": [
++        {
++          "Action": "RETURN_STOCK_DISPOSITION",
++          "ActorUserId": "actor",
++          "CorrelationId": "golden",
++          "CreatedAt": "T+00:03:02",
++          "Id": "<sequence>",
++          "Reason": "İade kabulünde stoğa eklendi",
++          "TargetId": "claim",
++          "TargetType": "ReturnClaim",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=21  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": "RETURN_APPROVE",
++          "CompletedAt": "T+00:03:02",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:03:01",
++          "EffectType": "HEPSIBURADA_INSTANT_RETURN_ACTION",
++          "ExpectedValue": null,
++          "Id": "id2",
++          "IdempotencyKey": "golden-hb-4",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:03:02",
++          "TargetId": "claim",
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
+=47  Tables[InventoryItem].Rows[0].Available
+~          "Available": 5.0000,
+=4  Tables[InventoryItem].Rows[0].OnHand
+~          "OnHand": 5.0000,
+~          "ProjectionVersion": 2,
+=4  Tables[InventoryItem].Rows[0].Version
+~          "Version": 2
+=12  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id3",
+=84  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "HEPSIBURADA",
+~          "Environment": "STAGE",
+=6  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=23  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id4",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id4",
+=68  Tables[ReturnClaim].Rows[0].ActionDueAt
+~          "ActionDueAt": "T+2.00:00:00",
+=1  Tables[ReturnClaim].Rows[0].ApprovedAt
+~          "ApprovedAt": "T+00:03:04",
+=6  Tables[ReturnClaim].Rows[0].CustomerRequest
+~          "CustomerRequest": "REFUND",
+=3  Tables[ReturnClaim].Rows[0].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-00:05:00",
+=1  Tables[ReturnClaim].Rows[0].RawStatus
+~          "RawStatus": "Approved",
+~          "ReasonCode": "R-REASON",
+~          "ReasonText": "Neden metni",
+=11  Tables[ReturnClaim].Rows[0].Status
+~          "Status": "Approved",
+~          "TabGroup": "APPROVED",
+=1  Tables[ReturnClaim].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:03:04",
+~          "Version": 4
+=4  Tables[ReturnDecision].Table
++      "Table": "ReturnDecision",
++      "Rows": [
++        {
++          "Action": "APPROVE",
++          "ActorUserId": "actor",
++          "ClaimId": "claim",
++          "CompletedAt": "T+00:03:04",
++          "CreatedAt": "T+00:03:01",
++          "ErrorCode": null,
++          "Explanation": null,
++          "ExternalOperationId": "return-op-1",
++          "Id": "id5",
++          "IdempotencyKey": "golden-hb-4",
++          "ReasonCode": "Refund",
++          "ReturnLineIds": [
++            "return-line-1",
++            "return-line-2"
++          ],
++          "Status": "SUCCEEDED",
++          "StockLinesJson": [
++            {
++              "quantity": null,
++              "returnLineId": "return-line-1"
++            }
++          ],
++          "StockSettledAt": "T+00:03:02",
++          "StockStatus": "APPLIED",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=11  Tables[ReturnLine].Rows[0].RawStatus
+~          "RawStatus": "WaitingInAction",
+=12  Tables[ReturnLine].Rows[1].RawStatus
+~          "RawStatus": "WaitingInAction",
+=6  Tables[ReturnStockDisposition].Table
++      "Table": "ReturnStockDisposition",
++      "Rows": [
++        {
++          "ActorUserId": "actor",
++          "ClaimId": "claim",
++          "CreatedAt": "T+00:03:02",
++          "Disposition": "Pass",
++          "Id": "id6",
++          "IdempotencyKey": "golden-hb-4:stock:return-line-1",
++          "InventoryItemId": "stock-1",
++          "Quantity": 2.0000,
++          "Reason": "İade kabulünde stoğa eklendi",
++          "ReturnLineId": "return-line-1",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
++      "Table": "StockLedgerEntry",
++      "Rows": [
++        {
++          "ActorUserId": "actor",
++          "CorrelationId": "golden",
++          "Id": "id7",
++          "IdempotencyKey": "golden-hb-4:stock:return-line-1",
++          "InventoryItemId": "stock-1",
++          "MovementType": "RETURN_PASS",
++          "OccurredAt": "T+00:03:02",
++          "QuantityDelta": 2.0000,
++          "RecordedAt": "T+00:03:02",
++          "SourceEventId": "golden-hb-4:stock:return-line-1",
++          "SourceId": "R-CLAIM",
++          "SourceType": "RETURN_CLAIM",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=3  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "inventory InventoryItem created x2",
+=2  Tables[IntegrationOutboxEvent (counted)].Rows[4]
+~        "returns ReturnClaim created x1",
++        "returns ReturnClaim updated x3"
+=5

@@ -1,0 +1,136 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-listing_verify-scan-and-lookup.golden.json
+=25  Runs[lookup].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "RATE_LIMITED",
+~        "ErrorSummary": "golden: RATE_LIMITED",
+~        "RetryAfter": "00:00:30",
+=1  Runs[lookup].Result.RefundAttempt
+~        "RefundAttempt": true,
+~        "BackOffConnection": true,
+~        "Succeeded": false,
+=3  Runs[lookup].Calls[0]
+~        "products.ListCatalog key=listing-lookup:link-LV-MISSED {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869100000002\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}"
+-        "products.ListCatalog key=listing-lookup:link-LV-BROKEN {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869100000003\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}"
+=6  Runs[lookup-again].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "RATE_LIMITED",
+~        "ErrorSummary": "golden: RATE_LIMITED",
+~        "RetryAfter": "00:00:30",
+=1  Runs[lookup-again].Result.RefundAttempt
+~        "RefundAttempt": true,
+~        "BackOffConnection": true,
+~        "Succeeded": false,
+=2  Runs[lookup-again].Calls
+~      "Calls": [
++        "products.ListCatalog key=listing-lookup:link-LV-MISSED {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869100000002\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}"
++      ]
+=72  Tables[IntegrationJob].Rows[0].PayloadJson.VariantIds
+~            "VariantIds": [
++              "variant-LV-MISSED",
++              "variant-LV-BROKEN"
++            ],
+=3  Tables[IntegrationJob].Rows[0].PayloadJson.NotFoundVariantIds
+~            "NotFoundVariantIds": [],
+~            "Found": 0,
+~            "NotFound": 0,
+-            "Found": 1,
+-            "NotFound": 1,
+=71  Tables[MarketplaceVariantLink].Rows[1].HealthChangedAt
+~          "HealthChangedAt": "T+00:00:09",
+~          "HealthReason": "Son tam ürün taramasında görülmedi.",
+~          "HealthStatus": "SUSPECT",
+=1  Tables[MarketplaceVariantLink].Rows[1].LastLookupAt
+~          "LastLookupAt": null,
+~          "LastLookupOutcome": null,
+=8  Tables[MarketplaceVariantLink].Rows[1].Version
+~          "Version": 1
+=7  Tables[MarketplaceVariantLink].Rows[2].HealthChangedAt
+~          "HealthChangedAt": "T-5.00:00:00",
+~          "HealthReason": "Art arda iki tam ürün taramasında pazaryerinde bulunamadı.",
+~          "HealthStatus": "NOT_FOUND",
+=1  Tables[MarketplaceVariantLink].Rows[2].LastLookupAt
+~          "LastLookupAt": null,
+~          "LastLookupOutcome": null,
+~          "LastSeenAt": null,
+=7  Tables[MarketplaceVariantLink].Rows[2].Version
+~          "Version": 1
+=4  Tables[PlatformConnection].Table
+-      "Table": "OperationalIssue",
+-      "Rows": [
+-        {
+-          "AcknowledgedAt": null,
+-          "AcknowledgedByName": null,
+-          "AcknowledgedByUserId": null,
+-          "AcknowledgedStateAt": null,
+-          "AcknowledgedStateCode": null,
+-          "Code": "LISTING_NOT_FOUND",
+-          "ConnectionId": null,
+-          "DedupeKey": "listing-not-found:connection",
+-          "FirstSeenAt": "T+00:01:18",
+-          "Id": "id4",
+-          "Kind": null,
+-          "LastJobId": null,
+-          "LastSeenAt": "T+00:01:21",
+-          "NotifiedOpenCount": 0,
+-          "OccurrenceCount": 2,
+-          "OpenCount": 1,
+-          "ReopenedAt": null,
+-          "ResolutionKind": null,
+-          "ResolvedAt": null,
+-          "Status": "Open",
+-          "Subject": null,
+-          "Summary": "<message:LISTING_NOT_FOUND#2>",
+-          "TenantId": "tenant"
+-        }
+-      ]
+-    },
+-    {
+=35  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id4",
+=23  Tables[Product].Rows[1].FamilyId
+~          "FamilyId": "id5",
+=23  Tables[Product].Rows[2].FamilyId
+~          "FamilyId": "id6",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id6",
+=20  Tables[ProductModel].Rows[1].Id
+~          "Id": "id5",
+=20  Tables[ProductModel].Rows[2].Id
+~          "Id": "id4",
+=95  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id7",
+=27  Tables[SyncCursor].Rows[1].Id
+~          "Id": "id8",
+~          "LastAttemptAt": null,
+=1  Tables[SyncCursor].Rows[1].LastCursorAdvancedAt
+~          "LastCursorAdvancedAt": "T+00:00:00",
+~          "LastDurationMs": null,
+=11  Tables[SyncCursor].Rows[1].LastSuccessAt
+~          "LastSuccessAt": null,
+=1  Tables[SyncCursor].Rows[1].OpaqueCursor
+~          "OpaqueCursor": "{\"runJobId\":null,\"startedAt\":\"2030-01-01T09:00:02+00:00\",\"next\":null,\"pages\":2,\"received\":2,\"completedRuns\":1,\"lastCompletedAt\":\"2030-01-01T09:00:09+00:00\",\"lastRunShort\":false,\"lastFullCompletedAt\":\"2030-01-01T09:00:09+00:00\",\"shortRunsInRow\":0}",
+~          "ResourceType": "LISTING_VERIFY_STATE",
+=1  Tables[SyncCursor].Rows[1].Version
+~          "Version": 4
+=3  Tables[SyncCursor].Rows[2].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 2,
+=2  Tables[SyncCursor].Rows[2].Id
+~          "Id": "id9",
+~          "LastAttemptAt": "T+00:01:17",
+=1  Tables[SyncCursor].Rows[2].LastCursorAdvancedAt
+~          "LastCursorAdvancedAt": null,
+~          "LastDurationMs": "<duration>",
+~          "LastError": "RATE_LIMITED",
+~          "LastErrorAt": "T+00:01:20",
+~          "LastFailedCount": 1,
+=2  Tables[SyncCursor].Rows[2].LastRateLimitCount
+~          "LastRateLimitCount": 1,
+=1  Tables[SyncCursor].Rows[2].LastRequestCount
+~          "LastRequestCount": 1,
+~          "LastRetryCount": 3,
+=4  Tables[SyncCursor].Rows[2].OpaqueCursor
+~          "OpaqueCursor": null,
+~          "ResourceType": "LISTING_LOOKUP",
+=1  Tables[SyncCursor].Rows[2].Version
+~          "Version": 5
+=13

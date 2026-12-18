@@ -1,0 +1,92 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_reconciliation.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "TRENDYOL_ORDER_RECOVERY_SYNC",
+=1  Runs[quiet].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "SLICE_CONTINUES",
+~        "ErrorSummary": "<message:SLICE_CONTINUES#5>",
+~        "RetryAfter": "00:00:02",
+=1  Runs[quiet].Result.RefundAttempt
+~        "RefundAttempt": true,
+=1  Runs[quiet].Result.Succeeded
+~        "Succeeded": false,
+~        "Continues": true
+=2  Runs[quiet].Calls[0]
+~        "orders.Poll key=order-sync:TR:0 {\"ModifiedAfter\":\"2029-12-18T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"TR\"} {\"Cursor\":null,\"Limit\":200}",
++        "orders.Poll key=order-sync:AE:0 {\"ModifiedAfter\":\"2029-12-18T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"AE\"} {\"Cursor\":null,\"Limit\":200}",
++        "orders.Poll key=order-sync:SA:0 {\"ModifiedAfter\":\"2029-12-18T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"SA\"} {\"Cursor\":null,\"Limit\":200}",
++        "orders.Poll key=order-sync:GR:0 {\"ModifiedAfter\":\"2029-12-18T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"GR\"} {\"Cursor\":null,\"Limit\":200}",
++        "orders.Poll key=order-sync:DE:0 {\"ModifiedAfter\":\"2029-12-18T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"DE\"} {\"Cursor\":null,\"Limit\":200}",
++        "orders.Poll key=order-sync:BG:0 {\"ModifiedAfter\":\"2029-12-18T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"BG\"} {\"Cursor\":null,\"Limit\":200}",
++        "orders.Poll key=order-sync:KW:0 {\"ModifiedAfter\":\"2029-12-18T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"KW\"} {\"Cursor\":null,\"Limit\":200}",
++        "orders.Poll key=order-sync:AZ:0 {\"ModifiedAfter\":\"2029-12-18T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"AZ\"} {\"Cursor\":null,\"Limit\":200}",
++        "orders.Poll key=order-sync:SK:0 {\"ModifiedAfter\":\"2029-12-18T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"SK\"} {\"Cursor\":null,\"Limit\":200}",
++        "orders.Poll key=order-sync:RO:0 {\"ModifiedAfter\":\"2029-12-18T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"RO\"} {\"Cursor\":null,\"Limit\":200}",
++        "orders.Poll key=order-sync:CZ:0 {\"ModifiedAfter\":\"2029-12-18T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":\"CZ\"} {\"Cursor\":null,\"Limit\":200}"
+=4  Runs[failing].JobType
+~      "JobType": "TRENDYOL_ORDER_RECOVERY_SYNC",
+=12  Runs[failing].Calls[0]
+~        "orders.Poll key=order-sync:TR:1 {\"ModifiedAfter\":\"2029-12-04T09:00:01.999+00:00\",\"ModifiedBefore\":\"2029-12-18T09:00:01.999+00:00\",\"StoreFrontCode\":\"TR\"} {\"Cursor\":null,\"Limit\":200}"
+=19  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "TRENDYOL_ORDER_RECOVERY_SYNC",
+=19  Tables[IntegrationJob].Rows[0].ResourceType
+~          "ResourceType": "orders",
+=20  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "TRENDYOL_ORDER_RECOVERY_SYNC",
+=13  Tables[IntegrationJob].Rows[1].ProgressLabel
+~          "ProgressLabel": null,
+=5  Tables[IntegrationJob].Rows[1].ResourceType
+~          "ResourceType": "orders",
+=18  Tables[JobReadSummary].Rows[0].Kind
+~          "Kind": "ORDER",
+=7  Tables[JobReadSummary].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:05:20"
+=6  Tables[JobReadSummary].Rows[1].Kind
+~          "Kind": "ORDER",
+=7  Tables[JobReadSummary].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:15"
+=31  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=3  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": null,
+=1  Tables[SyncCursor].Rows[0].LastCursorAdvancedAt
+~          "LastCursorAdvancedAt": "T+00:00:00",
++          "LastDurationMs": null,
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 0,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": null,
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": "{\"TR\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2030-01-01T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2030-01-01T09:00:02+00:00\"},\"AE\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2030-01-01T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2030-01-01T09:00:02+00:00\"},\"SA\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2030-01-01T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2030-01-01T09:00:02+00:00\"},\"GR\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2030-01-01T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2030-01-01T09:00:02+00:00\"},\"DE\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2030-01-01T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2030-01-01T09:00:02+00:00\"},\"BG\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2030-01-01T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2030-01-01T09:00:02+00:00\"},\"KW\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2030-01-01T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2030-01-01T09:00:02+00:00\"},\"AZ\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2030-01-01T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2030-01-01T09:00:02+00:00\"},\"SK\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2030-01-01T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2030-01-01T09:00:02+00:00\"},\"RO\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2030-01-01T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2030-01-01T09:00:02+00:00\"},\"CZ\":{\"LastOrderAt\":null,\"LastProbedAt\":\"2030-01-01T09:00:02+00:00\",\"PausedUntil\":null,\"LastRejectedAt\":null,\"LastTriedAt\":\"2030-01-01T09:00:02+00:00\"}}",
++          "ResourceType": "TRENDYOL_STOREFRONTS",
++          "TenantId": "tenant",
++          "Version": 12
++        },
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 1,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id4",
++          "LastAttemptAt": "T+00:05:16",
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": "T+00:00:00",
+=2  Tables[SyncCursor].Rows[1].LastErrorAt
+~          "LastErrorAt": "T+00:05:19",
+=8  Tables[SyncCursor].Rows[1].LastSliceAt
+~          "LastSliceAt": "T+00:00:14",
+~          "LastSuccessAt": null,
+=1  Tables[SyncCursor].Rows[1].OpaqueCursor
+~          "OpaqueCursor": "{\"Version\":\"orders-v4\",\"Mode\":0,\"AnchorEnd\":\"2030-01-01T09:00:02+00:00\",\"StartAt\":\"2029-10-01T09:00:02+00:00\",\"WindowIndex\":1,\"NextCursor\":null,\"StoreFrontIndex\":0,\"StoreFronts\":[\"TR\",\"AE\",\"SA\",\"GR\",\"DE\",\"BG\",\"KW\",\"AZ\",\"SK\",\"RO\",\"CZ\"]}",
+~          "ResourceType": "ORDERS_RECOVERY",
+=1  Tables[SyncCursor].Rows[1].Version
+~          "Version": 16
+=12

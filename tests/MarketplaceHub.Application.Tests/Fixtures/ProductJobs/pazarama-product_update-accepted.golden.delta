@@ -1,0 +1,391 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-product_update_poll-poll-refused.golden.json
+=7  Runs[update-0].Result.ErrorCode
++        "ErrorCode": "PRODUCT_UPDATE_NEXT_PHASE",
++        "ErrorSummary": "<message:PRODUCT_UPDATE_NEXT_PHASE#2>",
++        "RetryAfter": "00:00:01",
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": false,
++        "Continues": false
++      },
++      "Calls": []
++    },
++    {
++      "Run": "update-1",
++      "JobType": "PRODUCT_UPDATE",
++      "Result": {
++        "Kind": "Retry",
+=10  Runs[update-1].Calls[0]
+~        "products.UpdateApprovedVariants key=product-update:connection-PAZARAMA:card-0:<sha256>:<sha256>:SUBMIT_VARIANTS {\"ProductId\":\"card-0\",\"Mode\":\"APPROVED\",\"PayloadHash\":\"<sha256>\",\"UnapprovedPayloadJson\":\"{}\",\"ApprovedContentPayloadJson\":\"{\\\"items\\\":[]}\",\"ApprovedVariantPayloadJson\":\"{\\\"items\\\":[{\\\"productCode\\\":\\\"869000000011\\\",\\\"vatRate\\\":10},{\\\"productCode\\\":\\\"869000000111\\\",\\\"vatRate\\\":10}]}\",\"ApprovedDeliveryPayloadJson\":\"{\\\"items\\\":[]}\"}"
+=3  Runs[update-2].Run
+~      "Run": "update-2",
+=2  Runs[update-2].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "PRODUCT_UPDATE_NEXT_PHASE",
+~        "ErrorSummary": "<message:PRODUCT_UPDATE_NEXT_PHASE#3>",
+~        "RetryAfter": "00:00:01",
+=7  Runs[update-2].Calls[0]
+~        "products.GetOperation key=product-update:connection-PAZARAMA:card-0:<sha256>:<sha256>:POLL_VARIANTS:poll \"product-op-1\""
+=1  Runs[update-2]
++    },
++    {
++      "Run": "update-3",
++      "JobType": "PRODUCT_UPDATE",
++      "Result": {
++        "Kind": "Succeeded",
++        "ErrorCode": null,
++        "ErrorSummary": null,
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": true,
++        "Continues": false
++      },
++      "Calls": []
+=517  Tables[ChannelListingProfile].Rows[6].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=6  Tables[ChannelListingProfile].Rows[6].Id
+~          "Id": "profile-connection-PTTAVM-card-0",
+=14  Tables[ChannelListingProfile].Rows[7].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=6  Tables[ChannelListingProfile].Rows[7].Id
+~          "Id": "profile-connection-PTTAVM-card-1",
+=14  Tables[ChannelListingProfile].Rows[8].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=6  Tables[ChannelListingProfile].Rows[8].Id
+~          "Id": "profile-connection-PTTAVM-card-2",
+=14  Tables[ChannelListingProfile].Rows[9].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=6  Tables[ChannelListingProfile].Rows[9].Id
+~          "Id": "profile-connection-SHOPIFY-card-0",
+=14  Tables[ChannelListingProfile].Rows[10].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=6  Tables[ChannelListingProfile].Rows[10].Id
+~          "Id": "profile-connection-SHOPIFY-card-1",
+=14  Tables[ChannelListingProfile].Rows[11].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=6  Tables[ChannelListingProfile].Rows[11].Id
+~          "Id": "profile-connection-SHOPIFY-card-2",
+=14  Tables[ChannelListingProfile].Rows[12].ConnectionId
+~          "ConnectionId": "connection-TRENDYOL",
+=6  Tables[ChannelListingProfile].Rows[12].Id
+~          "Id": "profile-connection-TRENDYOL-card-0",
+=14  Tables[ChannelListingProfile].Rows[13].ConnectionId
+~          "ConnectionId": "connection-TRENDYOL",
+=6  Tables[ChannelListingProfile].Rows[13].Id
+~          "Id": "profile-connection-TRENDYOL-card-1",
+=14  Tables[ChannelListingProfile].Rows[14].ConnectionId
+~          "ConnectionId": "connection-TRENDYOL",
+=6  Tables[ChannelListingProfile].Rows[14].Id
+~          "Id": "profile-connection-TRENDYOL-card-2",
+=14  Tables[ChannelListingProfile].Rows[15].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=6  Tables[ChannelListingProfile].Rows[15].Id
+~          "Id": "profile-connection-PAZARAMA-card-1",
+=14  Tables[ChannelListingProfile].Rows[16].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=6  Tables[ChannelListingProfile].Rows[16].Id
+~          "Id": "profile-connection-PAZARAMA-card-2",
+=12  Tables[ChannelListingProfile].Rows[17].ActualStatus
+~          "ActualStatus": "LIVE",
+=1  Tables[ChannelListingProfile].Rows[17].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=6  Tables[ChannelListingProfile].Rows[17].Id
+~          "Id": "profile-connection-PAZARAMA-card-0",
+~          "LastRejectionCode": null,
+=7  Tables[ChannelListingProfile].Rows[17].Version
+~          "Version": 5,
+=65  Tables[ChannelListingVariant].Rows[5].ExternalBarcode
++          "ExternalBarcode": "869000000011",
++          "ExternalSku": "MZ300-0M",
++          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0M",
++          "ProfileId": "profile-connection-TRENDYOL-card-0",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0M"
++        },
++        {
++          "ActualStatus": "LIVE",
++          "DesiredStatus": "ACTIVE",
+=55  Tables[ChannelListingVariant].Rows[11].ExternalBarcode
++          "ExternalBarcode": "869000000111",
++          "ExternalSku": "MZ300-0L",
++          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0L",
++          "ProfileId": "profile-connection-TRENDYOL-card-0",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0L"
++        },
++        {
++          "ActualStatus": "LIVE",
++          "DesiredStatus": "ACTIVE",
+=260  Tables[ChannelListingVariant].Rows[35]
+-        },
+-        {
+-          "ActualStatus": "MANUAL_REVIEW",
+-          "DesiredStatus": "ACTIVE",
+-          "ExternalBarcode": "869000000011",
+-          "ExternalSku": "MZ300-0M",
+-          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0M",
+-          "ProfileId": "profile-connection-TRENDYOL-card-0",
+-          "RejectionCode": "REMOTE_VALIDATION",
+-          "TenantId": "tenant",
+-          "VariantId": "variant-MZ300-0M"
+-        },
+-        {
+-          "ActualStatus": "MANUAL_REVIEW",
+-          "DesiredStatus": "ACTIVE",
+-          "ExternalBarcode": "869000000111",
+-          "ExternalSku": "MZ300-0L",
+-          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0L",
+-          "ProfileId": "profile-connection-TRENDYOL-card-0",
+-          "RejectionCode": "REMOTE_VALIDATION",
+-          "TenantId": "tenant",
+-          "VariantId": "variant-MZ300-0L"
+=877  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:02:06",
+=1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:02:04",
+~          "EffectType": "PRODUCT_UPDATE:SUBMIT_VARIANTS",
+=2  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
+~          "IdempotencyKey": "product-update:connection-PAZARAMA:card-0:<sha256>:<sha256>:SUBMIT_VARIANTS",
+=2  Tables[ExternalEffectRecord].Rows[0].SentAt
+~          "SentAt": "T+00:02:06",
+=59  Tables[IntegrationJob].Rows[0].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=2  Tables[IntegrationJob].Rows[0].EffectIdempotencyKey
+~          "EffectIdempotencyKey": "product-update:connection-PAZARAMA:card-0:<sha256>:<sha256>",
+=2  Tables[IntegrationJob].Rows[0].JobDedupKey
+~          "JobDedupKey": "product-update:connection-PAZARAMA:card-0:<sha256>",
+=12  Tables[IntegrationJob].Rows[0].PayloadJson.ProfileId
+~            "ProfileId": "profile-connection-PAZARAMA-card-0",
+~            "Phase": "SUBMIT_DELIVERY",
+~            "Mode": "APPROVED",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.UnapprovedPayloadJson
+~            "UnapprovedPayloadJson": {},
++            "ApprovedContentPayloadJson": {
++              "items": []
++            },
++            "ApprovedVariantPayloadJson": {
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.ApprovedVariantPayloadJson.items[0].productCode
+~                  "productCode": "869000000011",
+~                  "vatRate": 10
+-                  "description": "Yumuşak triko bluz, uzun kollu.",
+-                  "productMainId": "MZ300",
+-                  "brandId": 456,
+-                  "categoryId": 123,
+-                  "stockCode": "MZ300-0M",
+-                  "dimensionalWeight": 1.0000,
+-                  "vatRate": 10,
+-                  "deliveryOption": {
+-                    "deliveryDuration": 2
+-                  },
+-                  "images": [
+-                    {
+-                      "url": "https://cdn.example.com/MZ300/0.jpg"
+-                    }
+-                  ],
+-                  "attributes": []
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.ApprovedVariantPayloadJson.items[1].productCode
+~                  "productCode": "869000000111",
+~                  "vatRate": 10
+-                  "description": "Yumuşak triko bluz, uzun kollu.",
+-                  "productMainId": "MZ300",
+-                  "brandId": 456,
+-                  "categoryId": 123,
+-                  "stockCode": "MZ300-0L",
+-                  "dimensionalWeight": 1.0000,
+-                  "vatRate": 10,
+-                  "deliveryOption": {
+-                    "deliveryDuration": 2
+-                  },
+-                  "images": [
+-                    {
+-                      "url": "https://cdn.example.com/MZ300/0.jpg"
+-                    }
+-                  ],
+-                  "attributes": []
+=3  Tables[IntegrationJob].Rows[0].PayloadJson.ApprovedDeliveryPayloadJson
+-            "ApprovedContentPayloadJson": {
+-              "items": []
+-            },
+-            "ApprovedVariantPayloadJson": {
+-              "items": []
+-            },
+=3  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
+~            "ExternalOperationId": null,
+~            "SubmittedAt": null,
+=119  Tables[JobVariantResult].Table
++      "Table": "JobVariantResult",
++      "Rows": [
++        {
++          "Barcode": "869000000011",
++          "Id": "id41",
++          "JobId": "update-job",
++          "Reason": null,
++          "RecordedAt": "T+00:06:14",
++          "Status": "SENT",
++          "StockCode": "MZ300-0M",
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0M"
++        },
++        {
++          "Barcode": "869000000111",
++          "Id": "id42",
++          "JobId": "update-job",
++          "Reason": null,
++          "RecordedAt": "T+00:06:14",
++          "Status": "SENT",
++          "StockCode": "MZ300-0L",
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0L"
++        }
++      ]
++    },
++    {
+=4  Tables[MarketplaceListingState].Rows[0].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=1  Tables[MarketplaceListingState].Rows[0].Id
+~          "Id": "id43",
+=8  Tables[MarketplaceListingState].Rows[1].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=1  Tables[MarketplaceListingState].Rows[1].Id
+~          "Id": "id44",
+=8  Tables[MarketplaceListingState].Rows[2].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=1  Tables[MarketplaceListingState].Rows[2].Id
+~          "Id": "id45",
+=8  Tables[MarketplaceListingState].Rows[3].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=1  Tables[MarketplaceListingState].Rows[3].Id
+~          "Id": "id46",
+=8  Tables[MarketplaceListingState].Rows[4].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=1  Tables[MarketplaceListingState].Rows[4].Id
+~          "Id": "id47",
+~          "LastRejectionCode": null,
+=3  Tables[MarketplaceListingState].Rows[4].Version
+~          "Version": 2
+=3  Tables[MarketplaceListingState].Rows[5].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+=1  Tables[MarketplaceListingState].Rows[5].Id
+~          "Id": "id48",
+~          "LastRejectionCode": null,
+=3  Tables[MarketplaceListingState].Rows[5].Version
+~          "Version": 2
+=280  Tables[PlatformConnection].Rows[0].ExternalStoreId
+~          "ExternalStoreId": "store-id49",
+=17  Tables[PlatformConnection].Rows[1].ExternalStoreId
+~          "ExternalStoreId": "store-id50",
+=19  Tables[PlatformConnection].Rows[2].ExternalStoreId
+~          "ExternalStoreId": "store-id51",
+=7  Tables[PlatformConnection].Rows[2].SettingsJson
+~          "SettingsJson": {
++            "ExternalWritesEnabled": true
++          },
+=9  Tables[PlatformConnection].Rows[3].ExternalStoreId
+~          "ExternalStoreId": "store-id52",
+=17  Tables[PlatformConnection].Rows[4].ExternalStoreId
+~          "ExternalStoreId": "store-id53",
+=17  Tables[PlatformConnection].Rows[5].ExternalStoreId
+~          "ExternalStoreId": "store-id54",
+=7  Tables[PlatformConnection].Rows[5].SettingsJson
+~          "SettingsJson": {},
+-            "ExternalWritesEnabled": true
+-          },
+=19  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id55",
+=23  Tables[Product].Rows[1].FamilyId
+~          "FamilyId": "id55",
+=23  Tables[Product].Rows[2].FamilyId
+~          "FamilyId": "id55",
+=21  Tables[ProductAttributeAssignment].Rows[0].Id
+~          "Id": "id56",
+=12  Tables[ProductAttributeAssignment].Rows[1].Id
+~          "Id": "id57",
+=12  Tables[ProductAttributeAssignment].Rows[2].Id
+~          "Id": "id58",
+=16  Tables[ProductMedia].Rows[0].FamilyId
+~          "FamilyId": "id55",
+=1  Tables[ProductMedia].Rows[0].Id
+~          "Id": "id59",
+=9  Tables[ProductMedia].Rows[1].FamilyId
+~          "FamilyId": "id55",
+=1  Tables[ProductMedia].Rows[1].Id
+~          "Id": "id60",
+=9  Tables[ProductMedia].Rows[2].FamilyId
+~          "FamilyId": "id55",
+=1  Tables[ProductMedia].Rows[2].Id
+~          "Id": "id61",
+=21  Tables[ProductModel].Rows[0].Id
+~          "Id": "id55",
+=19  Tables[ProductModelAttribute].Rows[0].Id
+~          "Id": "id62",
+~          "ModelId": "id55",
+=13  Tables[ProductModelSizeChart].Rows[0].Id
+~          "Id": "id63",
+=13  Tables[ProductModelSizeChart].Rows[0].ModelId
+~          "ModelId": "id55",
+=10  Tables[ProductSizeChart].Rows[0].Id
+~          "Id": "id64",
+=21  Tables[ProductSizeChart].Rows[1].Id
+~          "Id": "id65",
+=21  Tables[ProductSizeChart].Rows[2].Id
+~          "Id": "id66",
+=173  Tables[ReferenceItem].Rows[0].Id
+~          "Id": "id67",
+=19  Tables[ReferenceItem].Rows[1].Id
+~          "Id": "id68",
+=19  Tables[ReferenceItem].Rows[2].Id
+~          "Id": "id69",
+=19  Tables[ReferenceItem].Rows[3].Id
+~          "Id": "id70",
+=19  Tables[ReferenceItem].Rows[4].Id
+~          "Id": "id71",
+=19  Tables[ReferenceItem].Rows[5].Id
+~          "Id": "id72",
+=19  Tables[ReferenceItem].Rows[6].Id
+~          "Id": "id73",
+=19  Tables[ReferenceItem].Rows[7].Id
+~          "Id": "id74",
+=19  Tables[ReferenceItem].Rows[8].Id
+~          "Id": "id75",
+=19  Tables[ReferenceItem].Rows[9].Id
+~          "Id": "id76",
+=19  Tables[ReferenceItem].Rows[10].Id
+~          "Id": "id77",
+=19  Tables[ReferenceItem].Rows[11].Id
+~          "Id": "id78",
+=49  Tables[ReferenceSnapshot].Rows[2].Id
+~          "Id": "id79",
+=38  Tables[ReferenceSnapshot].Rows[5].Id
+~          "Id": "id80",
+=38  Tables[ReferenceSnapshot].Rows[8].Id
+~          "Id": "id81",
+=38  Tables[ReferenceSnapshot].Rows[11].Id
+~          "Id": "id82",
+=38  Tables[ReferenceSnapshot].Rows[14].Id
+~          "Id": "id83",
+=38  Tables[ReferenceSnapshot].Rows[17].Id
+~          "Id": "id84",
+=13  Tables[SyncCursor].Rows[0].ConnectionId
+~          "ConnectionId": "connection-PAZARAMA",
+~          "ConsecutiveFailureCount": 0,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id85",
+~          "LastAttemptAt": "T+00:06:13",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 0,
+~          "LastRetryCount": 0,
+=1  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:04:12",
+~          "LastSuccessAt": "T+00:06:15",
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 9
+=14

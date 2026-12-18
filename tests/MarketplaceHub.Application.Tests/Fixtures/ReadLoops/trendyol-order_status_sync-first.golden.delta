@@ -1,0 +1,15 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-return_status_sync-first.golden.json
+=1  JobType
+~  "JobType": "ORDER_STATUS_SYNC",
+=14  Cursors[0].ResourceType
+~      "ResourceType": "ORDER_LIFECYCLE",
+~      "Watermark": "2026-11-16T09:00:02.000Z",
+=3  Cursors[0]
++    },
++    {
++      "ResourceType": "ORDER_LIFECYCLE_OLDER",
++      "Watermark": null,
++      "LastSuccess": "2026-11-16T09:00:02.000Z",
++      "OpaqueCursor": null,
++      "Version": 2
+=5

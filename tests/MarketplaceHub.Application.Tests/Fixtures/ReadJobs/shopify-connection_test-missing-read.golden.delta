@@ -1,0 +1,50 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-connection_test-verified.golden.json
+=4  Runs[test].JobType
+~      "JobType": "SHOPIFY_CONNECTION_TEST",
+=1  Runs[test].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "SHOPIFY_REQUIRED_READ_SCOPE",
+~        "ErrorSummary": "<message:SHOPIFY_REQUIRED_READ_SCOPE>",
+~        "RetryAfter": "00:05:00",
+=2  Runs[test].Result.BackOffConnection
+~        "BackOffConnection": true,
+~        "Succeeded": false,
+=9  Runs[test-again].JobType
+~      "JobType": "SHOPIFY_CONNECTION_TEST",
+=1  Runs[test-again].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "SHOPIFY_REQUIRED_READ_SCOPE",
+~        "ErrorSummary": "<message:SHOPIFY_REQUIRED_READ_SCOPE>",
+~        "RetryAfter": "00:05:00",
+=2  Runs[test-again].Result.BackOffConnection
+~        "BackOffConnection": true,
+~        "Succeeded": false,
+=18  Tables[PlatformCapability].Rows[0].EvidenceNote
+~          "EvidenceNote": "golden ORDER_READ UNSUPPORTED",
+=6  Tables[PlatformCapability].Rows[0].SupportLevel
+~          "SupportLevel": "Unknown",
+=28  Tables[PlatformConnection].Rows[0].ApiVersion
+~          "ApiVersion": "2026-01",
+=1  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "SHOPIFY",
+=1  Tables[PlatformConnection].Rows[0].ExternalStoreId
+~          "ExternalStoreId": "store-from-marketplace",
+=1  Tables[PlatformConnection].Rows[0].LastErrorClass
+~          "LastErrorClass": "Authentication",
+~          "LastErrorCode": "SHOPIFY_REQUIRED_READ_SCOPE",
+~          "LastSuccessAt": null,
+=1  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "SHOPIFY",
+=2  Tables[PlatformConnection].Rows[0].Status
+~          "Status": "DRAFT",
+=10  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 2,
+=7  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "SHOPIFY_REQUIRED_READ_SCOPE",
+~          "LastErrorAt": "T+00:01:08",
+~          "LastFailedCount": 1,
+=5  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 1,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": null,
+=18

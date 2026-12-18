@@ -1,0 +1,185 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-product_update_poll-poll-refused.golden.json
+=6  Runs[update-0].Result.Kind
+-        "Kind": "Retry",
+-        "ErrorCode": "PRODUCT_UPDATE_BATCH_PENDING",
+-        "ErrorSummary": "<message:PRODUCT_UPDATE_BATCH_PENDING#3>",
+-        "RetryAfter": "00:02:00",
+-        "RemoteRequestId": "product-op-1",
+-        "RefundAttempt": false,
+-        "BackOffConnection": false,
+-        "Succeeded": false,
+-        "Continues": false
+-      },
+-      "Calls": [
+-        "products.UpdateUnapproved key=product-update:connection-TRENDYOL:card-0:<sha256>:<sha256>:SUBMIT_UNAPPROVED {\"ProductId\":\"card-0\",\"Mode\":\"UNAPPROVED\",\"PayloadHash\":\"<sha256>\",\"UnapprovedPayloadJson\":\"{\\\"items\\\":[{\\\"barcode\\\":\\\"869000000011\\\",\\\"title\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\",\\\"description\\\":\\\"Yumu\\\\u015Fak triko bluz, uzun kollu.\\\",\\\"productMainId\\\":\\\"MZ300\\\",\\\"brandId\\\":456,\\\"categoryId\\\":123,\\\"stockCode\\\":\\\"MZ300-0M\\\",\\\"dimensionalWeight\\\":1.0000,\\\"vatRate\\\":10,\\\"deliveryOption\\\":{\\\"deliveryDuration\\\":2},\\\"images\\\":[{\\\"url\\\":\\\"https://cdn.example.com/MZ300/0.jpg\\\"}],\\\"attributes\\\":[]},{\\\"barcode\\\":\\\"869000000111\\\",\\\"title\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\",\\\"description\\\":\\\"Yumu\\\\u015Fak triko bluz, uzun kollu.\\\",\\\"productMainId\\\":\\\"MZ300\\\",\\\"brandId\\\":456,\\\"categoryId\\\":123,\\\"stockCode\\\":\\\"MZ300-0L\\\",\\\"dimensionalWeight\\\":1.0000,\\\"vatRate\\\":10,\\\"deliveryOption\\\":{\\\"deliveryDuration\\\":2},\\\"images\\\":[{\\\"url\\\":\\\"https://cdn.example.com/MZ300/0.jpg\\\"}],\\\"attributes\\\":[]}]}\",\"ApprovedContentPayloadJson\":\"{\\\"items\\\":[]}\",\"ApprovedVariantPayloadJson\":\"{\\\"items\\\":[]}\",\"ApprovedDeliveryPayloadJson\":\"{\\\"items\\\":[]}\"}"
+-      ]
+-    },
+-    {
+-      "Run": "update-1",
+-      "JobType": "PRODUCT_UPDATE",
+-      "Result": {
+=11  Runs[update-0].Calls[0]
+~        "products.UpdateUnapproved key=product-update:connection-TRENDYOL:card-0:<sha256>:<sha256>:SUBMIT_UNAPPROVED {\"ProductId\":\"card-0\",\"Mode\":\"UNAPPROVED\",\"PayloadHash\":\"<sha256>\",\"UnapprovedPayloadJson\":\"{\\\"items\\\":[{\\\"barcode\\\":\\\"869000000011\\\",\\\"title\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\",\\\"description\\\":\\\"Yumu\\\\u015Fak triko bluz, uzun kollu.\\\",\\\"productMainId\\\":\\\"MZ300\\\",\\\"brandId\\\":456,\\\"categoryId\\\":123,\\\"stockCode\\\":\\\"MZ300-0M\\\",\\\"dimensionalWeight\\\":1.0000,\\\"vatRate\\\":10,\\\"deliveryOption\\\":{\\\"deliveryDuration\\\":2},\\\"images\\\":[{\\\"url\\\":\\\"https://cdn.example.com/MZ300/0.jpg\\\"}],\\\"attributes\\\":[]},{\\\"barcode\\\":\\\"869000000111\\\",\\\"title\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\",\\\"description\\\":\\\"Yumu\\\\u015Fak triko bluz, uzun kollu.\\\",\\\"productMainId\\\":\\\"MZ300\\\",\\\"brandId\\\":456,\\\"categoryId\\\":123,\\\"stockCode\\\":\\\"MZ300-0L\\\",\\\"dimensionalWeight\\\":1.0000,\\\"vatRate\\\":10,\\\"deliveryOption\\\":{\\\"deliveryDuration\\\":2},\\\"images\\\":[{\\\"url\\\":\\\"https://cdn.example.com/MZ300/0.jpg\\\"}],\\\"attributes\\\":[]}]}\",\"ApprovedContentPayloadJson\":\"{\\\"items\\\":[]}\",\"ApprovedVariantPayloadJson\":\"{\\\"items\\\":[]}\",\"ApprovedDeliveryPayloadJson\":\"{\\\"items\\\":[]}\"}"
+=758  Tables[ChannelListingProfile].Rows[17].ActualStatus
+~          "ActualStatus": "UPDATE_BLOCKED",
+=17  Tables[ChannelListingProfile].Rows[17].Version
+~          "Version": 3,
+=382  Tables[ChannelListingVariant].Rows[34].ActualStatus
+~          "ActualStatus": "UPDATE_BLOCKED",
+=10  Tables[ChannelListingVariant].Rows[35].ActualStatus
+~          "ActualStatus": "UPDATE_BLOCKED",
+=881  Tables[FileAsset].Table
+-      "Table": "ExternalEffectRecord",
+-      "Rows": [
+-        {
+-          "Action": null,
+-          "CompletedAt": "T+00:00:04",
+-          "ConnectionId": null,
+-          "CreatedAt": "T+00:00:02",
+-          "EffectType": "PRODUCT_UPDATE:SUBMIT_UNAPPROVED",
+-          "ExpectedValue": null,
+-          "Id": "id31",
+-          "IdempotencyKey": "product-update:connection-TRENDYOL:card-0:<sha256>:<sha256>:SUBMIT_UNAPPROVED",
+-          "LastCheckedAt": null,
+-          "Outcome": null,
+-          "SentAt": "T+00:00:04",
+-          "TargetId": null,
+-          "TenantId": "tenant",
+-          "UnclearChecks": 0,
+-          "VerificationSeconds": 0
+-        }
+-      ]
+-    },
+-    {
+=6  Tables[FileAsset].Rows[0].Id
+~          "Id": "id31",
+=12  Tables[FileAsset].Rows[1].Id
+~          "Id": "id32",
+=12  Tables[FileAsset].Rows[2].Id
+~          "Id": "id33",
+=38  Tables[IntegrationJob].Rows[0].PayloadJson.Phase
+~            "Phase": "SUBMIT_UNAPPROVED",
+=55  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
+~            "ExternalOperationId": null,
+~            "SubmittedAt": null,
+=34  Tables[InventoryItem].Rows[0].Id
+~          "Id": "id34",
+=13  Tables[InventoryItem].Rows[1].Id
+~          "Id": "id35",
+=13  Tables[InventoryItem].Rows[2].Id
+~          "Id": "id36",
+=13  Tables[InventoryItem].Rows[3].Id
+~          "Id": "id37",
+=13  Tables[InventoryItem].Rows[4].Id
+~          "Id": "id38",
+=13  Tables[InventoryItem].Rows[5].Id
+~          "Id": "id39",
+=20  Tables[MarketplaceListingState].Rows[0].Id
+~          "Id": "id40",
+=10  Tables[MarketplaceListingState].Rows[1].Id
+~          "Id": "id41",
+=10  Tables[MarketplaceListingState].Rows[2].Id
+~          "Id": "id42",
+=10  Tables[MarketplaceListingState].Rows[3].Id
+~          "Id": "id43",
+=10  Tables[MarketplaceListingState].Rows[4].Id
+~          "Id": "id44",
+=10  Tables[MarketplaceListingState].Rows[5].Id
+~          "Id": "id45",
+=285  Tables[PlatformConnection].Rows[0].ExternalStoreId
+~          "ExternalStoreId": "store-id46",
+=17  Tables[PlatformConnection].Rows[1].ExternalStoreId
+~          "ExternalStoreId": "store-id47",
+=19  Tables[PlatformConnection].Rows[2].ExternalStoreId
+~          "ExternalStoreId": "store-id48",
+=17  Tables[PlatformConnection].Rows[3].ExternalStoreId
+~          "ExternalStoreId": "store-id49",
+=17  Tables[PlatformConnection].Rows[4].ExternalStoreId
+~          "ExternalStoreId": "store-id50",
+=17  Tables[PlatformConnection].Rows[5].ExternalStoreId
+~          "ExternalStoreId": "store-id51",
+=29  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id52",
+=23  Tables[Product].Rows[1].FamilyId
+~          "FamilyId": "id52",
+=23  Tables[Product].Rows[2].FamilyId
+~          "FamilyId": "id52",
+=21  Tables[ProductAttributeAssignment].Rows[0].Id
+~          "Id": "id53",
+=12  Tables[ProductAttributeAssignment].Rows[1].Id
+~          "Id": "id54",
+=12  Tables[ProductAttributeAssignment].Rows[2].Id
+~          "Id": "id55",
+=16  Tables[ProductMedia].Rows[0].FamilyId
+~          "FamilyId": "id52",
+~          "FileAssetId": "id31",
+~          "Id": "id56",
+=9  Tables[ProductMedia].Rows[1].FamilyId
+~          "FamilyId": "id52",
+~          "FileAssetId": "id32",
+~          "Id": "id57",
+=9  Tables[ProductMedia].Rows[2].FamilyId
+~          "FamilyId": "id52",
+~          "FileAssetId": "id33",
+~          "Id": "id58",
+=21  Tables[ProductModel].Rows[0].Id
+~          "Id": "id52",
+=19  Tables[ProductModelAttribute].Rows[0].Id
+~          "Id": "id59",
+~          "ModelId": "id52",
+=13  Tables[ProductModelSizeChart].Rows[0].Id
+~          "Id": "id60",
+=13  Tables[ProductModelSizeChart].Rows[0].ModelId
+~          "ModelId": "id52",
+=10  Tables[ProductSizeChart].Rows[0].Id
+~          "Id": "id61",
+=21  Tables[ProductSizeChart].Rows[1].Id
+~          "Id": "id62",
+=21  Tables[ProductSizeChart].Rows[2].Id
+~          "Id": "id63",
+=173  Tables[ReferenceItem].Rows[0].Id
+~          "Id": "id64",
+=19  Tables[ReferenceItem].Rows[1].Id
+~          "Id": "id65",
+=19  Tables[ReferenceItem].Rows[2].Id
+~          "Id": "id66",
+=19  Tables[ReferenceItem].Rows[3].Id
+~          "Id": "id67",
+=19  Tables[ReferenceItem].Rows[4].Id
+~          "Id": "id68",
+=19  Tables[ReferenceItem].Rows[5].Id
+~          "Id": "id69",
+=19  Tables[ReferenceItem].Rows[6].Id
+~          "Id": "id70",
+=19  Tables[ReferenceItem].Rows[7].Id
+~          "Id": "id71",
+=19  Tables[ReferenceItem].Rows[8].Id
+~          "Id": "id72",
+=19  Tables[ReferenceItem].Rows[9].Id
+~          "Id": "id73",
+=19  Tables[ReferenceItem].Rows[10].Id
+~          "Id": "id74",
+=19  Tables[ReferenceItem].Rows[11].Id
+~          "Id": "id75",
+=49  Tables[ReferenceSnapshot].Rows[2].Id
+~          "Id": "id76",
+=38  Tables[ReferenceSnapshot].Rows[5].Id
+~          "Id": "id77",
+=38  Tables[ReferenceSnapshot].Rows[8].Id
+~          "Id": "id78",
+=38  Tables[ReferenceSnapshot].Rows[11].Id
+~          "Id": "id79",
+=38  Tables[ReferenceSnapshot].Rows[14].Id
+~          "Id": "id80",
+=38  Tables[ReferenceSnapshot].Rows[17].Id
+~          "Id": "id81",
+=17  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id82",
+~          "LastAttemptAt": "T+00:00:01",
+=4  Tables[SyncCursor].Rows[0].LastErrorAt
+~          "LastErrorAt": "T+00:00:05",
+=8  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": null,
+=5  Tables[SyncCursor].Rows[0].Version
+~          "Version": 3
+=14

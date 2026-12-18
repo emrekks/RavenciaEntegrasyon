@@ -1,0 +1,151 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-precheck-refusals.golden.json
+=3  Runs[1. package-of-another-order].Step
+~      "Step": "1. package-of-another-order",
+=1  Runs[1. package-of-another-order].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "F4_JOB_REJECTED",
+~        "ErrorSummary": "<message:F4_JOB_REJECTED>",
+=8  Runs[1. package-of-another-order].Calls
+~      "Calls": [],
+~      "Saves": [],
+~      "ClockReads": 1
+-      "Saves": [
+-        "no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice x1"
+-      ],
+-      "ClockReads": 3
+=2  Runs[2. package-does-not-exist].Step
+~      "Step": "2. package-does-not-exist",
+=1  Runs[2. package-does-not-exist].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "F4_JOB_REJECTED",
+~        "ErrorSummary": "<message:F4_JOB_REJECTED>",
+=8  Runs[2. package-does-not-exist].Calls
+~      "Calls": [],
+~      "Saves": [],
+~      "ClockReads": 1
+~    },
+~    {
+~      "Step": "3. invoice-does-not-exist",
+~      "Result": {
++        "Kind": "Blocked",
++        "ErrorCode": "INVOICE_DELIVERY_INVOICE_NOT_FOUND",
++        "ErrorSummary": "<message:INVOICE_DELIVERY_INVOICE_NOT_FOUND>",
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": false,
++        "Continues": false
++      },
++      "Thrown": null,
++      "Calls": [],
++      "Saves": [],
++      "ClockReads": 1
++    },
++    {
++      "Step": "4. one-time-request-cannot-be-read",
+@ 41-51 "INVOICE_DELIVERY_INVOICE_NOT_FOUND"→"INVOICE_DELIVERY_PAYLOAD_INVALID"  Runs[4. one-time-request-cannot-be-read].Result
+=11
++      "Thrown": null,
++      "Calls": [],
++      "Saves": [],
++      "ClockReads": 1
+=10  Tables[FileAsset].Rows[0].Id
+~          "Id": "asset-j1",
+=2  Tables[FileAsset].Rows[0].RelativePath
+~          "RelativePath": "golden/j1.pdf",
+=9  Tables[FileAsset].Rows[1].Id
+~          "Id": "asset-j2",
+=2  Tables[FileAsset].Rows[1].RelativePath
+~          "RelativePath": "golden/j2.pdf",
+=18  Tables[Invoice].Rows[0].ExternalReference
+~          "ExternalReference": "remote-j1",
+~          "Id": "invoice-j1",
+~          "IdempotencyKey": "golden:j1",
+=5  Tables[Invoice].Rows[0].LastErrorCode
+~          "LastErrorCode": null,
+=4  Tables[Invoice].Rows[0].OrderId
+~          "OrderId": "order-j1",
+=5  Tables[Invoice].Rows[0].Status
+~          "Status": "MarketplacePending",
+=3  Tables[Invoice].Rows[0].UpdatedAt
+~          "UpdatedAt": "T-02:00:00",
+~          "Version": 1
+=9  Tables[Invoice].Rows[1].ExternalReference
+~          "ExternalReference": "remote-j2",
+~          "Id": "invoice-j2",
+~          "IdempotencyKey": "golden:j2",
+=5  Tables[Invoice].Rows[1].LastErrorCode
+~          "LastErrorCode": null,
+=4  Tables[Invoice].Rows[1].OrderId
+~          "OrderId": "order-j2",
+=9  Tables[Invoice].Rows[1].UpdatedAt
+~          "UpdatedAt": "T-02:00:00",
+~          "Version": 1
+=10  Tables[InvoiceDocument].Rows[0].FileAssetId
+~          "FileAssetId": "asset-j1",
+~          "Id": "pdf-j1",
+~          "InvoiceId": "invoice-j1",
+~          "PermanentUrl": "https://efaturam.example.test/documents/j1/invoice",
+=7  Tables[InvoiceDocument].Rows[1].FileAssetId
+~          "FileAssetId": "asset-j2",
+~          "Id": "pdf-j2",
+~          "InvoiceId": "invoice-j2",
+~          "PermanentUrl": "https://efaturam.example.test/documents/j2/invoice",
+=57  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "j1",
+=1  Tables[Order].Rows[0].Id
+~          "Id": "order-j1",
+=4  Tables[Order].Rows[0].OrderNumber
+~          "OrderNumber": "j1",
+=20  Tables[Order].Rows[1].ExternalOrderId
+~          "ExternalOrderId": "j2",
+=1  Tables[Order].Rows[1].Id
+~          "Id": "order-j2",
+=4  Tables[Order].Rows[1].OrderNumber
+~          "OrderNumber": "j2",
+=11  Tables[PlatformConnection].Table
+-      "Table": "PanelNotification",
+-      "Rows": [
+-        {
+-          "ActionLabel": "Faturaya Git",
+-          "Category": "INVOICE",
+-          "ClientKey": "invoice-problem:invoice-c1:delivery-failed:1",
+-          "Count": 1,
+-          "CreatedAt": "<now>",
+-          "DismissedAt": null,
+-          "Href": "/invoices?tab=ALL&q=c1",
+-          "Id": "id3",
+-          "Message": "Hepsiburada siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada siparişin bazı kalemlerinde fatura bilgisi vermedi; fatura linki gönderilmedi. Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.",
+-          "Payload": "{\"id\":\"invoice-problem:invoice-c1:delivery-failed:\",\"message\":\"Hepsiburada sipari\\u015Finin faturas\\u0131 kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada sipari\\u015Fin baz\\u0131 kalemlerinde fatura bilgisi vermedi; fatura linki g\\u00F6nderilmedi. Faturalar sayfas\\u0131nda inceleyin; gerekirse Tekrar G\\u00F6nder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.\",\"kind\":\"error\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura \\u0130letilemedi\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=c1\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"HEPSIBURADA\",\"storeName\":\"HEPSIBURADA\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-c1\",\"label\":\"#c1\",\"href\":\"/invoices?tab=ALL\\u0026q=c1\"},\"groupKey\":\"invoice-problem:invoice-c1:delivery-failed:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"HEPSIBURADA_INVOICE_INFO_MISSING\"}",
+-          "PlatformCode": "HEPSIBURADA",
+-          "ReadAt": null,
+-          "Severity": "ERROR",
+-          "StoreName": "HEPSIBURADA",
+-          "TenantId": "tenant",
+-          "Title": "Fatura İletilemedi",
+-          "UpdatedAt": "<now>",
+-          "UserId": null
+-        }
+-      ]
+-    },
+-    {
+=23  Tables[PlatformConnection].Rows[1].DisplayName
+~          "DisplayName": "TRENDYOL",
+=7  Tables[PlatformConnection].Rows[1].PlatformCode
+~          "PlatformCode": "TRENDYOL",
+=19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "PKG-j1",
+=1  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "package-j1",
+=8  Tables[ShipmentPackage].Rows[0].OrderId
+~          "OrderId": "order-j1",
+=18  Tables[ShipmentPackage].Rows[1].ExternalPackageId
+~          "ExternalPackageId": "PKG-j2",
+=1  Tables[ShipmentPackage].Rows[1].Id
+~          "Id": "package-j2",
+=8  Tables[ShipmentPackage].Rows[1].OrderId
+~          "OrderId": "order-j2",
+=17  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+-        "invoices Invoice updated x2",
+=7

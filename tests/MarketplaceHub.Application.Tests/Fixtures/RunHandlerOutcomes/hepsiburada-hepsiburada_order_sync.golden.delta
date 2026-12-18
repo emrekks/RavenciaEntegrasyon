@@ -1,0 +1,48 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_reconciliation.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "HEPSIBURADA_ORDER_SYNC",
+=1  Runs[quiet].Result.Kind
+~        "Kind": "Retry",
+~        "ErrorCode": "SLICE_CONTINUES",
+~        "ErrorSummary": "<message:SLICE_CONTINUES#4>",
+~        "RetryAfter": "00:00:02",
+=1  Runs[quiet].Result.RefundAttempt
+~        "RefundAttempt": true,
+=1  Runs[quiet].Result.Succeeded
+~        "Succeeded": false,
+~        "Continues": true
+=2  Runs[quiet].Calls[0]
+~        "orders.Poll key=hepsiburada-orders:0:0 {\"ModifiedAfter\":\"2029-12-31T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":null} {\"Cursor\":\"0\",\"Limit\":100}"
+=4  Runs[failing].JobType
+~      "JobType": "HEPSIBURADA_ORDER_SYNC",
+=12  Runs[failing].Calls[0]
+~        "orders.Poll key=hepsiburada-orders:1:0 {\"ModifiedAfter\":\"2029-12-31T08:58:02+00:00\",\"ModifiedBefore\":\"2029-12-31T09:00:02+00:00\",\"StoreFrontCode\":null} {\"Cursor\":\"0\",\"Limit\":100}"
+=19  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "HEPSIBURADA_ORDER_SYNC",
+=19  Tables[IntegrationJob].Rows[0].ResourceType
+~          "ResourceType": "orders",
+=20  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "HEPSIBURADA_ORDER_SYNC",
+=13  Tables[IntegrationJob].Rows[1].ProgressLabel
+~          "ProgressLabel": null,
+=5  Tables[IntegrationJob].Rows[1].ResourceType
+~          "ResourceType": "orders",
+=18  Tables[JobReadSummary].Rows[0].Kind
+~          "Kind": "ORDER",
+=14  Tables[JobReadSummary].Rows[1].Kind
+~          "Kind": "ORDER",
+=17  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "HEPSIBURADA",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=19  Tables[SyncCursor].Rows[0].LastCursorAdvancedAt
+~          "LastCursorAdvancedAt": "T+00:00:00",
+=11  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:04",
+~          "LastSuccessAt": null,
+=1  Tables[SyncCursor].Rows[0].OpaqueCursor
+~          "OpaqueCursor": "{\"Version\":\"hepsiburada-orders-v2\",\"AnchorEnd\":\"2030-01-01T09:00:02+00:00\",\"StartAt\":\"2029-12-31T08:58:02+00:00\",\"WindowIndex\":1,\"Offset\":0,\"PageTotal\":null,\"Moved\":false,\"Rereads\":0}",
+~          "ResourceType": "ORDERS_HOT",
+=1  Tables[SyncCursor].Rows[0].Version
+~          "Version": 6
+=12

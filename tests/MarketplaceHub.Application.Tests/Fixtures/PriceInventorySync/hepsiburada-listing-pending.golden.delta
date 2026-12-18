@@ -1,0 +1,136 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=3  Runs[1. listing-pending].Step
+~      "Step": "1. listing-pending",
+=1  Runs[1. listing-pending].Result.Kind
++        "Kind": "Succeeded",
++        "ErrorCode": "HEPSIBURADA_LISTING_PENDING",
++        "ErrorSummary": "Hepsiburada: 2 varyant onay bekliyor (ürün eşleşti, satış listesinde henüz yok); fiyat ve stok gönderilmedi: PS-1, PS-2.",
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": true,
++        "Continues": false
++      },
++      "Thrown": null,
++      "Calls": [],
++      "Saves": [
++        "no-transaction: Added SyncCursor x1",
++        "no-transaction: Added OperationalIssue x1, Modified SyncCursor x1"
++      ],
++      "ClockReads": 3
++    },
++    {
++      "Step": "2. listing-shown-0",
++      "Result": {
+=12  Runs[2. listing-shown-0].Calls[0]
+~        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"merchantId\\\":\\\"store-golden\\\",\\\"items\\\":[{\\\"hepsiburadaSku\\\":\\\"HBV00001GOLDEN\\\",\\\"merchantSku\\\":\\\"PS-1\\\",\\\"price\\\":120.00,\\\"availableStock\\\":5},{\\\"hepsiburadaSku\\\":\\\"HBV00002GOLDEN\\\",\\\"merchantSku\\\":\\\"PS-2\\\",\\\"price\\\":120.00,\\\"availableStock\\\":5}]}\""
+=2  Runs[2. listing-shown-0].Saves[0]
+~        "no-transaction: Modified SyncCursor x1",
+~        "no-transaction: Added ExternalEffectRecord x1, Modified OperationalIssue x1",
+=3  Runs[2. listing-shown-0].ClockReads
+~      "ClockReads": 7
+=2  Runs[3. listing-shown-1].Step
+~      "Step": "3. listing-shown-1",
+=22  Runs[4. listing-shown-2].Step
+~      "Step": "4. listing-shown-2",
+=18  Runs[4. listing-shown-2].Saves[2]
+-        "no-transaction: ",
+=2  Runs[4. listing-shown-2].ClockReads
+~      "ClockReads": 5
+=98  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:08",
+=1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:06",
+=6  Tables[ExternalEffectRecord].Rows[0].SentAt
+~          "SentAt": "T+00:00:08",
+=35  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+~            "PayloadHash": "9BC017D1240E60937651B20AB7DCF373E91FB9AE07D08D482A1CD63C56A962E6",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.merchantId
++              "merchantId": "store-golden",
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].hepsiburadaSku
+~                  "hepsiburadaSku": "HBV00001GOLDEN",
+~                  "merchantSku": "PS-1",
+~                  "price": 120.00,
+~                  "availableStock": 5
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1].hepsiburadaSku
+~                  "hepsiburadaSku": "HBV00002GOLDEN",
+~                  "merchantSku": "PS-2",
+~                  "price": 120.00,
++                  "availableStock": 5
+=16  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].HepsiburadaSku
+~                "HepsiburadaSku": "HBV00001GOLDEN",
+=19  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].HepsiburadaSku
+~                "HepsiburadaSku": "HBV00002GOLDEN",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].QuantityOmitted
+~                "QuantityOmitted": false,
+=76  Tables[MarketplaceVariantLink].Rows[0].ExternalId
+~          "ExternalId": "HBV00001GOLDEN",
+=21  Tables[MarketplaceVariantLink].Rows[1].ExternalId
+~          "ExternalId": "HBV00002GOLDEN",
+=21  Tables[OperationalIssue].Table
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "HEPSIBURADA_LISTING_PENDING",
++          "ConnectionId": null,
++          "DedupeKey": "hepsiburada-listing-pending:connection",
++          "FirstSeenAt": "T+00:00:02",
++          "Id": "id2",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:00:02",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": "AUTO",
++          "ResolvedAt": "T+00:00:05",
++          "Status": "Resolved",
++          "Subject": null,
++          "Summary": "Hepsiburada: 2 varyant onay bekliyor (ürün eşleşti, satış listesinde henüz yok); fiyat ve stok gönderilmedi: PS-1, PS-2.",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=5  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "HEPSIBURADA",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=15  Tables[PriceStockSendLog].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:01:18",
+=1  Tables[PriceStockSendLog].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:09",
+=4  Tables[PriceStockSendLog].Rows[0].Id
+~          "Id": "id3",
+=5  Tables[PriceStockSendLog].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=11  Tables[PriceStockSendLog].Rows[1].CompletedAt
+~          "CompletedAt": "T+00:01:18",
+=1  Tables[PriceStockSendLog].Rows[1].CreatedAt
+~          "CreatedAt": "T+00:00:09",
+=4  Tables[PriceStockSendLog].Rows[1].Id
+~          "Id": "id4",
+=2  Tables[PriceStockSendLog].Rows[1].NewQuantity
+~          "NewQuantity": 5.0000,
+=2  Tables[PriceStockSendLog].Rows[1].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=24  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id5",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id5",
+=72  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id6",
+~          "LastAttemptAt": "T+00:01:15",
+=13  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:44",
+~          "LastSuccessAt": "T+00:01:19",
+=4  Tables[SyncCursor].Rows[0].Version
+~          "Version": 9
+=14

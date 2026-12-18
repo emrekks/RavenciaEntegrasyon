@@ -1,0 +1,18 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-common_label-payload-invalid.golden.json
+=7  Runs[run-0].Result.ErrorCode
+~        "ErrorCode": "COMMON_LABEL_CARRIER_UNSUPPORTED",
+~        "ErrorSummary": "<message:COMMON_LABEL_CARRIER_UNSUPPORTED>",
+=36  Tables[IntegrationJob].Rows[0].PayloadJson.JobId
+~            "JobId": "job",
++            "PackageId": "package",
++            "Phase": "SUBMIT",
++            "BoxQuantity": 1,
++            "VolumetricHeight": 10,
++            "StartedAt": "2030-01-01T08:59:00+00:00",
++            "DeadlineAt": "2030-01-01T09:30:00+00:00",
++            "Format": "ZPL"
+=169  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
+~          "CargoProviderExternalId": "YURTICI",
+=42  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "COMMON_LABEL_CARRIER_UNSUPPORTED",
+=30

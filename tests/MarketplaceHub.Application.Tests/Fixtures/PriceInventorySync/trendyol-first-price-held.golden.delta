@@ -1,0 +1,37 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=17  Runs[1. send-0].Calls[0]
+~        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869200000001\\\",\\\"quantity\\\":5},{\\\"barcode\\\":\\\"869200000002\\\",\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00}]}\""
+=67  Tables[ChannelOffer].Rows[0].LastPriceHash
+~          "LastPriceHash": null,
+=2  Tables[ChannelOffer].Rows[0].LastSentListPrice
+~          "LastSentListPrice": null,
+=1  Tables[ChannelOffer].Rows[0].LastSentSalePrice
+~          "LastSentSalePrice": null,
+=126  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+~            "PayloadHash": "E0F0F12514A7A2642A8FBFDC1FA3B92E97C6C06748687899287C70D3A0E52F36",
+=4  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].quantity
+~                  "quantity": 5
+-                  "salePrice": 120.00,
+-                  "listPrice": 150.00
+=24  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].PriceOmitted
+~                "PriceOmitted": true,
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].PriceHeld
+~                "PriceHeld": true,
+=29  Tables[IntegrationJob].Rows[0].PayloadJson.Trigger
+~            "Trigger": "RECONCILE",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.HoldStock
+~            "HoldStock": false,
++            "HoldFirstPrices": true
+=143  Tables[PriceStockSendLog].Rows[0].NewListPrice
+~          "NewListPrice": null,
+=1  Tables[PriceStockSendLog].Rows[0].NewSalePrice
+~          "NewSalePrice": null,
+=2  Tables[PriceStockSendLog].Rows[0].PreviousListPrice
+~          "PreviousListPrice": null,
+~          "PreviousQuantity": null,
+~          "PreviousSalePrice": null,
+=3  Tables[PriceStockSendLog].Rows[0].Trigger
+~          "Trigger": "RECONCILE",
+=24  Tables[PriceStockSendLog].Rows[1].Trigger
+~          "Trigger": "RECONCILE",
+=154

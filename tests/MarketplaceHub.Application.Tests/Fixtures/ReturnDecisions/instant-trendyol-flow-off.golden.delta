@@ -1,0 +1,12 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: instant-trendyol-lines-settled.golden.json
+=7  Runs[approve].Result.Error.Code
+~          "Code": "EXTERNAL_WRITE_POLICY_DISABLED",
+~          "Message": "<message:EXTERNAL_WRITE_POLICY_DISABLED#6>",
+~          "Status": 422,
+=13  Tables[ConnectionSyncPolicy].Rows[0].Enabled
+~          "Enabled": false,
+=350  Tables[ReturnLine].Rows[0].RawStatus
+~          "RawStatus": "WaitingInAction",
+=12  Tables[ReturnLine].Rows[1].RawStatus
+~          "RawStatus": "WaitingInAction",
+=18

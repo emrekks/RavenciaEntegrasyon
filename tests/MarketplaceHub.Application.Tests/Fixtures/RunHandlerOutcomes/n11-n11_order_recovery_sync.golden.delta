@@ -1,0 +1,87 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_reconciliation.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "N11_ORDER_RECOVERY_SYNC",
+=12  Runs[quiet].Calls[0]
+~        "orders.Poll key=n11-order-sync:1885539602000:0 {\"ModifiedAfter\":\"2029-10-01T09:00:02+00:00\",\"ModifiedBefore\":\"2029-10-15T09:00:02+00:00\",\"StoreFrontCode\":null} {\"Cursor\":null,\"Limit\":100}",
++        "orders.Poll key=n11-order-sync:1886749202000:0 {\"ModifiedAfter\":\"2029-10-15T09:00:02+00:00\",\"ModifiedBefore\":\"2029-10-29T09:00:02+00:00\",\"StoreFrontCode\":null} {\"Cursor\":null,\"Limit\":100}",
++        "orders.Poll key=n11-order-sync:1887958802000:0 {\"ModifiedAfter\":\"2029-10-29T09:00:02+00:00\",\"ModifiedBefore\":\"2029-11-12T09:00:02+00:00\",\"StoreFrontCode\":null} {\"Cursor\":null,\"Limit\":100}",
++        "orders.Poll key=n11-order-sync:1889168402000:0 {\"ModifiedAfter\":\"2029-11-12T09:00:02+00:00\",\"ModifiedBefore\":\"2029-11-26T09:00:02+00:00\",\"StoreFrontCode\":null} {\"Cursor\":null,\"Limit\":100}",
++        "orders.Poll key=n11-order-sync:1890378002000:0 {\"ModifiedAfter\":\"2029-11-26T09:00:02+00:00\",\"ModifiedBefore\":\"2029-12-10T09:00:02+00:00\",\"StoreFrontCode\":null} {\"Cursor\":null,\"Limit\":100}",
++        "orders.Poll key=n11-order-sync:1891587602000:0 {\"ModifiedAfter\":\"2029-12-10T09:00:02+00:00\",\"ModifiedBefore\":\"2029-12-24T09:00:02+00:00\",\"StoreFrontCode\":null} {\"Cursor\":null,\"Limit\":100}",
++        "orders.Poll key=n11-order-sync:1892797202000:0 {\"ModifiedAfter\":\"2029-12-24T09:00:02+00:00\",\"ModifiedBefore\":\"2030-01-01T09:00:02+00:00\",\"StoreFrontCode\":null} {\"Cursor\":null,\"Limit\":100}"
+=4  Runs[failing].JobType
+~      "JobType": "N11_ORDER_RECOVERY_SYNC",
+=12  Runs[failing].Calls[0]
+~        "orders.Poll key=n11-order-sync:1885539917000:0 {\"ModifiedAfter\":\"2029-10-01T09:05:17+00:00\",\"ModifiedBefore\":\"2029-10-15T09:05:17+00:00\",\"StoreFrontCode\":null} {\"Cursor\":null,\"Limit\":100}"
+=19  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "N11_ORDER_RECOVERY_SYNC",
+=6  Tables[IntegrationJob].Rows[0].OperationType
+~          "OperationType": "execute",
+=12  Tables[IntegrationJob].Rows[0].ResourceType
+~          "ResourceType": "jobs",
+=4  Tables[IntegrationJob].Rows[0].TriggerType
+~          "TriggerType": "system",
+=15  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "N11_ORDER_RECOVERY_SYNC",
+=6  Tables[IntegrationJob].Rows[1].OperationType
+~          "OperationType": "execute",
+=12  Tables[IntegrationJob].Rows[1].ResourceType
+~          "ResourceType": "jobs",
+=4  Tables[IntegrationJob].Rows[1].TriggerType
+~          "TriggerType": "system",
+=13  Tables[JobReadSummary].Rows[0].Kind
+~          "Kind": "ORDER",
+=7  Tables[JobReadSummary].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:05:20"
+=6  Tables[JobReadSummary].Rows[1].Kind
+~          "Kind": "ORDER",
+=7  Tables[JobReadSummary].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:15"
+=9  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "N11",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "N11",
+=13  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=3  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:00:12",
+=2  Tables[SyncCursor].Rows[0].LastDurationMs
++          "LastDurationMs": null,
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 0,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": null,
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": null,
++          "ResourceType": "ORDER_LINE_REMATCH",
++          "TenantId": "tenant",
++          "Version": 1
++        },
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 1,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id4",
++          "LastAttemptAt": "T+00:05:16",
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": "T+00:00:00",
+=2  Tables[SyncCursor].Rows[1].LastErrorAt
+~          "LastErrorAt": "T+00:05:19",
+=2  Tables[SyncCursor].Rows[1].LastModifiedWatermark
+~          "LastModifiedWatermark": "T+00:00:02",
+=6  Tables[SyncCursor].Rows[1].LastSuccessAt
+~          "LastSuccessAt": "T+00:00:14",
+=2  Tables[SyncCursor].Rows[1].ResourceType
+~          "ResourceType": "ORDERS_RECOVERY",
+=1  Tables[SyncCursor].Rows[1].Version
+~          "Version": 12
+=12

@@ -1,0 +1,257 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Steps": [
++    {
++      "Build": "every-code-unknown",
++      "Succeeded": false,
++      "Error": {
++        "Code": "NO_EXTERNAL_CHANGES",
++        "Message": "Pazaryerine gönderilecek yeni fiyat veya stok değişikliği yok.",
++        "Status": 409
++      },
++      "Payload": null,
++      "Lines": null,
++      "MissingInventorySkus": null,
++      "DraftInvalidOffers": null,
++      "PttAvmPartial": null,
++      "PttAvmMixedPrices": null,
++      "InvalidOffers": [],
++      "ListingPendingSkus": [],
++      "FirstPricesHeld": [],
++      "Statements": [
++        "SELECT integration.platform_connections",
++        "SELECT integration.sync_cursors",
++        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_variant_links inventory.inventory_items"
++      ],
++      "ClockReads": 1
++    },
++    {
++      "Edit": "codes-known-stock-rows-gone"
++    },
+@ 3-26 "every-code-unknown"→"no-stock-rows"  Steps[2]
+=4
+~        "Code": "INVENTORY_REQUIRED",
+~        "Message": "MAIN stok kaydı olmayan 2 aktif teklif fiyat-stok gönderimine alınmadı: PZ-1S, PZ-1M. Bu varyantlar için stok kaydı oluşturun.",
+~        "Status": 422
+=17
++    {
++      "Edit": "offers-passive"
++    },
+@ 30-53 "stock-rows"→"active-offer"  Steps[4]
+=4
+~        "Code": "LIVE_OFFER_REQUIRED",
+~        "Message": "PttAVM fiyat-stok gönderimi için PttAVM'ye bağlı varyant ve ACTIVE PttAVM teklifi gerekir.",
+=17
+~    }
++  ],
++  "Tables": [
++    {
++      "Table": "ChannelOffer",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "Currency": "TRY",
++          "FollowsPanelPrice": null,
++          "Id": "offer-PZ-1M",
++          "LastPriceHash": "<hash>",
++          "LastSentAt": "T-01:00:00",
++          "LastSentCode": "PZ1M",
++          "LastSentListPrice": null,
++          "LastSentQuantity": 5.0000,
++          "LastSentSalePrice": 120.0000,
++          "LastStockProjectionVersion": 1,
++          "ListPrice": 150.0000,
++          "PriceVersion": 1,
++          "RoundingMode": "HALF_EVEN",
++          "SafetyStock": 0.0000,
++          "SalePrice": 120.0000,
++          "Status": "PASSIVE",
++          "TenantId": "tenant",
++          "VariantId": "variant-PZ-1M",
++          "VatInclusion": "INCLUDED",
++          "VatRate": 20.0000,
++          "Version": 1
++        },
+@ 86-109 "1M"→"1S"  Tables[ChannelOffer].Rows[1]
+=23
+~        }
++      ]
++    },
++    {
++      "Table": "MarketplaceProductLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "DirtyFieldsJson": null,
++          "ExternalCode": "PZ-ONE",
++          "ExternalId": "ptt-Z1",
++          "Id": "product-link-Z1",
++          "LastError": null,
++          "LastImportedAt": null,
++          "LastImportedPayloadHash": null,
++          "LastImportedProductVersion": 0,
++          "LastPublishedAt": null,
++          "LastPublishedProductVersion": 0,
++          "ProductId": "card-Z1",
++          "SyncStatus": "SYNCED",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "MarketplaceVariantLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection",
++          "ExternalBarcode": "PZ1M",
++          "ExternalId": "PZ1M",
++          "ExternalSku": "PZ-1M",
++          "FulfilledByMarketplace": null,
++          "HealthChangedAt": null,
++          "HealthReason": null,
++          "HealthStatus": null,
++          "Id": "link-PZ-1M",
++          "LastLookupAt": null,
++          "LastLookupOutcome": null,
++          "LastSeenAt": null,
++          "PanelSaleRequest": null,
++          "PanelSaleRequestedAt": null,
++          "SaleState": null,
++          "SaleStateReadAt": null,
++          "SaleStateReason": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-PZ-1M",
++          "Version": 1
++        },
+@ 161-182 "PZ1M"→"PZ1S"  Tables[MarketplaceVariantLink].Rows[1]
+=4
+~          "ExternalSku": "PZ-1S",
+=4
+~          "Id": "link-PZ-1S",
+=9
+~          "VariantId": "variant-PZ-1S",
+=1
+~        }
++      ]
++    },
++    {
++      "Table": "PlatformConnection",
++      "Rows": [
++        {
++          "ApiVersion": "V1",
++          "DisabledAt": null,
++          "DisplayName": "PTTAVM",
++          "Environment": "PRODUCTION",
++          "ExternalStoreId": "store-golden",
++          "Id": "connection",
++          "LastErrorClass": null,
++          "LastErrorCode": null,
++          "LastSuccessAt": null,
++          "LastTestedAt": null,
++          "PlatformCode": "PTTAVM",
++          "PublicId": "connection-public",
++          "SettingsJson": {
++            "ExternalWritesEnabled": true
++          },
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "Product",
++      "Rows": [
++        {
++          "ArchivedAt": null,
++          "BrandId": null,
++          "CategoryId": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "DeliveryDays": 1,
++          "Description": "golden",
++          "DescriptionOverride": null,
++          "FamilyId": "id1",
++          "Id": "card-Z1",
++          "SourcePolicyVersion": 1,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "Title": "Kart Z1",
++          "TitleOverride": null,
++          "TrendyolWebColorValueId": null,
++          "UpdatedAt": "T+00:00:00",
++          "VatInclusion": null,
++          "VatRate": null,
++          "Version": 1,
++          "WarrantyMonths": 0
++        }
++      ]
++    },
+@ 232-260 "Product"→"ProductModel"  Tables[ProductModel]
+=4
+~          "AttributesSavedAt": null,
+=3
+-          "DefaultListPrice": null,
+-          "DefaultSalePrice": null,
+=2
+~          "Desi": null,
+~          "FieldsSavedAt": null,
+~          "Id": "id1",
+~          "ModelCode": "PZ-ONE",
+~          "ModelCodeKey": "PZ-ONE",
+=2
+~          "TitleColor": null,
+-          "TrendyolWebColorValueId": null,
+=8
++    {
++      "Table": "ProductVariant",
++      "Rows": [
++        {
++          "Barcode": "PZ1M",
++          "BarcodeNormalized": "PZ1M",
++          "CostPrice": null,
++          "CreatedAt": "T+00:00:00",
++          "DefaultListPrice": null,
++          "DefaultSalePrice": null,
++          "Height": null,
++          "Id": "variant-PZ-1M",
++          "Length": null,
++          "ModelCode": "PZ-ONE",
++          "OptionSignature": "Renk=Siyah|Beden=M",
++          "ProductId": "card-Z1",
++          "Sku": "PZ-1M",
++          "SkuNormalized": "PZ-1M",
++          "SortOrder": 2,
++          "Status": "Active",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1,
++          "Weight": null,
++          "Width": null
++        },
+@ 290-312 "PZ1M"→"PZ1S"  Tables[ProductVariant].Rows[1]
+=8
+~          "Id": "variant-PZ-1S",
+=2
+~          "OptionSignature": "Renk=Siyah|Beden=S",
+=1
+~          "Sku": "PZ-1S",
+~          "SkuNormalized": "PZ-1S",
+~          "SortOrder": 1,
+=6
+~        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "connections PlatformConnection created x1",
++        "inventory InventoryItem created x2",
++        "products Product created x1"
++      ]
++    }
++  ]
++}
++

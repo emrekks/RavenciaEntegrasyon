@@ -1,0 +1,18 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-price_inventory_sync-repeat-request.golden.json
+=7  Runs[run-0].Result.ErrorCode
+~        "ErrorCode": "EXTERNAL_WRITE_POLICY_DISABLED",
+~        "ErrorSummary": "<message:EXTERNAL_WRITE_POLICY_DISABLED#3>",
+=7  Runs[run-0].Calls
+~      "Calls": []
+-        "inventory.Push key=price-inventory:job op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869200000001\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00},{\\\"barcode\\\":\\\"869200000002\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00}]}\""
+-      ]
+=168  Tables[IntegrationJob].Rows[0].PayloadJson.Manual
+~            "Manual": false,
+~            "Automatic": true,
+=251  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "EXTERNAL_WRITE_POLICY_DISABLED",
+~          "LastErrorAt": "T+00:00:02",
+~          "LastFailedCount": 1,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 0,
+=23

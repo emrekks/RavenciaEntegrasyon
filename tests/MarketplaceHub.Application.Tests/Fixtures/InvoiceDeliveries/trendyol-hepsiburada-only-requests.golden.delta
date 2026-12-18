@@ -1,0 +1,250 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-precheck-refusals.golden.json
+=3  Runs[1. one-time-delivery].Step
+~      "Step": "1. one-time-delivery",
+=1  Runs[1. one-time-delivery].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "F4_JOB_REJECTED",
+~        "ErrorSummary": "<message:F4_JOB_REJECTED>",
+=8  Runs[1. one-time-delivery].Calls
+~      "Calls": [],
+~      "Saves": [],
+~      "ClockReads": 1
+-      "Saves": [
+-        "no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice x1"
+-      ],
+-      "ClockReads": 3
+=2  Runs[2. exchange-resend].Step
+~      "Step": "2. exchange-resend",
+=1  Runs[2. exchange-resend].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "F4_JOB_REJECTED",
+~        "ErrorSummary": "<message:F4_JOB_REJECTED>",
+=8  Runs[2. exchange-resend].Calls
+~      "Calls": [],
+~      "Saves": [],
+~      "ClockReads": 1
+-      "Saves": [
+-        "no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice x1"
+-      ],
+-      "ClockReads": 3
+=10  Tables[FileAsset].Rows[0].Id
+~          "Id": "asset-t1",
+=2  Tables[FileAsset].Rows[0].RelativePath
+~          "RelativePath": "golden/t1.pdf",
+=9  Tables[FileAsset].Rows[1].Id
+~          "Id": "asset-t2",
+=2  Tables[FileAsset].Rows[1].RelativePath
+~          "RelativePath": "golden/t2.pdf",
+=8  Tables[IntegrationJob].Table
++      "Table": "IntegrationJob",
++      "Rows": [
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:00:00",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection",
++          "CorrelationId": "golden",
++          "CreatedAt": "T+00:00:00",
++          "EffectIdempotencyKey": "golden-source:t1",
++          "HeartbeatAt": null,
++          "Id": "source-job-t1",
++          "JobDedupKey": "golden-source:t1",
++          "JobType": "INVOICE_MARKETPLACE_DELIVERY",
++          "LastErrorCode": "HEPSIBURADA_CAPABILITY_NOT_ENABLED",
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 6,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "invoiceId": "invoice-t1",
++            "packageId": "package-t1"
++          },
++          "PayloadVersion": 1,
++          "Priority": 0,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "invoices",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Blocked",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 1,
++          "WaitingChecks": 0
++        }
++      ]
++    },
++    {
+=10  Tables[Invoice].Rows[0].ExternalReference
+~          "ExternalReference": "remote-t1",
+~          "Id": "invoice-t1",
+~          "IdempotencyKey": "golden:t1",
+=5  Tables[Invoice].Rows[0].LastErrorCode
+~          "LastErrorCode": null,
+=4  Tables[Invoice].Rows[0].OrderId
+~          "OrderId": "order-t1",
+=5  Tables[Invoice].Rows[0].Status
+~          "Status": "MarketplaceFailed",
+=3  Tables[Invoice].Rows[0].UpdatedAt
+~          "UpdatedAt": "T-02:00:00",
+~          "Version": 1
+=9  Tables[Invoice].Rows[1].ExternalReference
+~          "ExternalReference": "remote-t2",
+~          "Id": "invoice-t2",
+~          "IdempotencyKey": "golden:t2",
+=5  Tables[Invoice].Rows[1].LastErrorCode
+~          "LastErrorCode": null,
+=4  Tables[Invoice].Rows[1].OrderId
+~          "OrderId": "order-t2",
+=5  Tables[Invoice].Rows[1].Status
+~          "Status": "Completed",
+=3  Tables[Invoice].Rows[1].UpdatedAt
+~          "UpdatedAt": "T-02:00:00",
+~          "Version": 1
+=10  Tables[InvoiceDocument].Rows[0].FileAssetId
+~          "FileAssetId": "asset-t1",
+~          "Id": "pdf-t1",
+~          "InvoiceId": "invoice-t1",
+~          "PermanentUrl": "https://efaturam.example.test/documents/t1/invoice",
+=7  Tables[InvoiceDocument].Rows[1].FileAssetId
+~          "FileAssetId": "asset-t2",
+~          "Id": "pdf-t2",
+~          "InvoiceId": "invoice-t2",
+~          "PermanentUrl": "https://efaturam.example.test/documents/t2/invoice",
+=43  Tables[MarketplaceDeliveryState].Table
++      "Table": "MarketplaceDeliveryState",
++      "Rows": [
++        {
++          "AttemptNumber": 1,
++          "CompletedAt": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T-01:00:00",
++          "DeliveryType": "LINK",
++          "ErrorCode": null,
++          "ExternalIdempotencyKey": "delivery:invoice-t2:package-t2",
++          "ExternalReference": "PKG-t2",
++          "Id": "state-t2",
++          "InvoiceId": "invoice-t2",
++          "InvoiceLink": "https://efaturam.example.test/documents/t2/invoice",
++          "PackageId": "package-t2",
++          "RequestHash": "<hash>",
++          "Status": "CONFIRMED",
++          "TenantId": "tenant",
++          "UpdatedAt": "T-01:00:00",
++          "Version": 1
++        }
++      ]
++    },
++    {
+=14  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "t1",
+=1  Tables[Order].Rows[0].Id
+~          "Id": "order-t1",
+=4  Tables[Order].Rows[0].OrderNumber
+~          "OrderNumber": "4480000001",
+=20  Tables[Order].Rows[1].ExternalOrderId
+~          "ExternalOrderId": "t2",
+=1  Tables[Order].Rows[1].Id
+~          "Id": "order-t2",
+=4  Tables[Order].Rows[1].OrderNumber
+~          "OrderNumber": "t2",
+=11  Tables[PlatformConnection].Table
+-      "Table": "PanelNotification",
+-      "Rows": [
+-        {
+-          "ActionLabel": "Faturaya Git",
+-          "Category": "INVOICE",
+-          "ClientKey": "invoice-problem:invoice-c1:delivery-failed:1",
+-          "Count": 1,
+-          "CreatedAt": "<now>",
+-          "DismissedAt": null,
+-          "Href": "/invoices?tab=ALL&q=c1",
+-          "Id": "id3",
+-          "Message": "Hepsiburada siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada siparişin bazı kalemlerinde fatura bilgisi vermedi; fatura linki gönderilmedi. Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.",
+-          "Payload": "{\"id\":\"invoice-problem:invoice-c1:delivery-failed:\",\"message\":\"Hepsiburada sipari\\u015Finin faturas\\u0131 kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada sipari\\u015Fin baz\\u0131 kalemlerinde fatura bilgisi vermedi; fatura linki g\\u00F6nderilmedi. Faturalar sayfas\\u0131nda inceleyin; gerekirse Tekrar G\\u00F6nder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.\",\"kind\":\"error\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura \\u0130letilemedi\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=c1\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"HEPSIBURADA\",\"storeName\":\"HEPSIBURADA\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-c1\",\"label\":\"#c1\",\"href\":\"/invoices?tab=ALL\\u0026q=c1\"},\"groupKey\":\"invoice-problem:invoice-c1:delivery-failed:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"HEPSIBURADA_INVOICE_INFO_MISSING\"}",
+-          "PlatformCode": "HEPSIBURADA",
+-          "ReadAt": null,
+-          "Severity": "ERROR",
+-          "StoreName": "HEPSIBURADA",
+-          "TenantId": "tenant",
+-          "Title": "Fatura İletilemedi",
+-          "UpdatedAt": "<now>",
+-          "UserId": null
+-        }
+-      ]
+-    },
+-    {
+=23  Tables[PlatformConnection].Rows[1].DisplayName
+~          "DisplayName": "TRENDYOL",
+=7  Tables[PlatformConnection].Rows[1].PlatformCode
+~          "PlatformCode": "TRENDYOL",
+=9  Tables[ReturnClaim].Table
++      "Table": "ReturnClaim",
++      "Rows": [
++        {
++          "ActionDueAt": null,
++          "ActionDueAtEstimated": false,
++          "ApprovedAt": "T-01:00:00",
++          "CardSplit": false,
++          "CargoProviderName": null,
++          "CargoTrackingLink": null,
++          "CargoTrackingNumber": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T-01:00:00",
++          "CustomerRequest": "CHANGE",
++          "DecidedAt": null,
++          "ExternalClaimId": "CLAIM-t2",
++          "Id": "claim-t2",
++          "LastRemoteModifiedAt": "T-01:00:00",
++          "OrderId": "order-t2",
++          "RawStatus": "Accepted",
++          "ReasonCode": null,
++          "ReasonText": null,
++          "RefundAmount": null,
++          "RejectedPackageState": null,
++          "ReplacementCargoProviderName": null,
++          "ReplacementCargoTrackingLink": null,
++          "ReplacementCargoTrackingNumber": null,
++          "ReplacementPackageId": null,
++          "ReplacementShippedAt": null,
++          "ReplacementShippedSource": null,
++          "RequestedAt": null,
++          "ResolvedWith": "CHANGE",
++          "ResolvedWithSource": null,
++          "Status": "Approved",
++          "TabGroup": "APPROVED",
++          "TenantId": "tenant",
++          "UpdatedAt": "T-01:00:00",
++          "Version": 1
++        }
++      ]
++    },
++    {
+=10  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "PKG-t1",
+=1  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "package-t1",
+=8  Tables[ShipmentPackage].Rows[0].OrderId
+~          "OrderId": "order-t1",
+=18  Tables[ShipmentPackage].Rows[1].ExternalPackageId
+~          "ExternalPackageId": "PKG-t2",
+=1  Tables[ShipmentPackage].Rows[1].Id
+~          "Id": "package-t2",
+=8  Tables[ShipmentPackage].Rows[1].OrderId
+~          "OrderId": "order-t2",
+=17  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+-        "invoices Invoice updated x2",
+=1  Tables[IntegrationOutboxEvent (counted)].Rows[3]
+~        "orders ShipmentPackage created x2",
++        "returns ReturnClaim created x1"
+=5
