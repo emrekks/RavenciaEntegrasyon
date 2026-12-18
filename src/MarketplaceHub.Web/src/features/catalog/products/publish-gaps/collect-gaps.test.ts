@@ -25,6 +25,21 @@ describe('collectPublishGaps', () => {
     expect(cell.state === 'gap' && cell.gap.models).toEqual([{ key: 'A', code: 'A', productIds: ['a1', 'a2'] }, { key: 'B', code: 'B', productIds: ['b1'] }])
   })
 
+  it('keeps a mapped category as a decision to change, with what it is mapped to, also when no store lacks it', () => {
+    const wrong = { categoryScope: '1000066', categoryScopeName: 'Gömlek & Bluz', categoryScopePath: 'Bebek Giyim / Kız Bebek / Gömlek & Bluz' }
+    const gaps = collectPublishGaps(readinessOf({
+      ty: [entry('a1', 'A'), entry('b1', 'B')],
+      n11: [entry('a1', 'A', { ...wrong, mappingIssues: [missingValue('xl', 'XL')] }), entry('b1', 'B', wrong)]
+    }), stores)
+    expect(gaps.total).toBe(1)
+    expect(gaps.categories.map(row => [row.name, row.models, cellStates(row)])).toEqual([['Bluz', 2, { ty: 'mapped', hb: 'unknown', n11: 'mapped' }]])
+    const cell = gaps.categories[0].cells.get('n11')!
+    expect(cell.state === 'mapped' && cell.gap && [cell.gap.key, cell.gap.current, cell.gap.models.map(model => model.key)])
+      .toEqual(['category:n11:bluz', { externalId: '1000066', name: 'Gömlek & Bluz', path: 'Bebek Giyim / Kız Bebek / Gömlek & Bluz' }, ['A', 'B']])
+    // A store's own list shows its mapped categories too, so the wrong one is changed beside the values it brought.
+    expect(filterPublishGaps(gaps, 'n11').categories.map(row => [...row.cells.keys()])).toEqual([['n11']])
+  })
+
   it('keeps a mapping that no longer counts apart from a missing one, with the category it was saved to', () => {
     const gaps = collectPublishGaps(readinessOf({ hb: [entry('a1', 'A', { ...unmapped, categoryMapping: 'stale', savedCategoryId: '411' })] }), stores)
     const cell = gaps.categories[0].cells.get('hb')!
