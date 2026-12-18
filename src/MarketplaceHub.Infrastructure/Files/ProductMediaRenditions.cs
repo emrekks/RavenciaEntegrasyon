@@ -157,6 +157,11 @@ public sealed class ProductMediaRenditions
         return flat.JpegsaveBuffer(q: 90, optimizeCoding: true, interlace: false, keep: Enums.ForeignKeep.None);
     }
 
+    // The libvips settings below are process-wide and applied once, by whoever comes first. The size chart calls this before
+    // it opens the SVG loader again, so a later first rendition can never block that loader between the chart's unblock and
+    // its load (a chart then failed as AI_IMAGE_INVALID, and the test of a refused size flaked when both started together).
+    internal static void EnsureLibraryConfigured() => _ = Configured.Value;
+
     // Only photos: the size chart opens libvips' SVG loader for its own drawing, never for an uploaded file.
     private static void RefuseUntrusted(byte[] source)
     {

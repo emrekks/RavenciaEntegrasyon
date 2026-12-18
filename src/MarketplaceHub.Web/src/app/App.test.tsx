@@ -65,7 +65,8 @@ const shell = (host: HTMLElement) => host.querySelector('aside[aria-label="Raven
 
 
 // The cause of this file's flaky timeouts: the pages the tests wait for (the shell's dashboard and Siparişler, the
-// notification panel, the invitations prompt) are lazily imported chunks, and the first import in a worker transforms
+// notification panel, the invitations prompt, the invoice detail behind the phone's way back, Ürünler behind the first
+// Hızlı Arama link) are lazily imported chunks, and the first import in a worker transforms
 // them, which on a busy machine outlasts waitFor's 2 s. Loading them once here, outside any test's clock, leaves waitFor
 // measuring the app's own behaviour.
 beforeAll(async () => {
@@ -74,6 +75,8 @@ beforeAll(async () => {
     import('../features/marketplace/orders/OrdersPage'),
     import('./NotificationPanel'),
     import('./WorkspaceInvitationsPrompt'),
+    import('../features/invoicing'),
+    import('../features/catalog/products/ProductsPage'),
   ])
 }, 60_000)
 describe('signing in', () => {
