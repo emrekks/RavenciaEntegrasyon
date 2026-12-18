@@ -83,14 +83,14 @@ Bir sipariş durumu sekmede, satırdaki halkada, dışa aktarmada ve Shopify dur
 
 **Filtreler** (`OrdersPage.tsx`): Kargo; Fatura durumu (Fatura Bekliyor, Fatura İletiliyor, Fatura İletilemedi,
 İnceleme Gerekli, Faturası Mevcut, Fatura Oluşturulamadı ya da Alıcı Reddetti, Fatura Sonucu Belirsiz, Fatura İptal); Fatura Türü (Bireysel,
-Kurumsal, Kurumsal · Vergi No Yok, Kurumsal (Vergi No Belirsiz)); Bölge (Türkiye, Mikro İhracat, Belirsiz); Kısmi İptali Olanlar; Etiketi Yazdırılanlar /
+Kurumsal, Kurumsal (Vergi No Yok), Kurumsal (Vergi No Belirsiz)); Bölge (Türkiye, Mikro İhracat, Belirsiz); Kısmi İptali Olanlar; Etiketi Yazdırılanlar /
 Yazdırılmayanlar. Arama: sipariş numarası, ürün adı, stok kodu, barkod. **Rakamlardan oluşan arama müşteri kaydında
 aranmaz** (kimlik ve telefon numarası güvenliği; `OrderQueryService.OrderList.cs` › `SearchesCustomerSnapshot`).
 
-**Alıcı tipi** ("Bireysel", "Kurumsal", "Kurumsal · Vergi No Yok", "Kurumsal (Vergi No Belirsiz)"): faturanın kendi kuralıyla hesaplanır ve siparişe
+**Alıcı tipi** ("Bireysel", "Kurumsal", "Kurumsal (Vergi No Yok)", "Kurumsal (Vergi No Belirsiz)"): faturanın kendi kuralıyla hesaplanır ve siparişe
 kaydedilir; filtre ve etiket aynı değeri okur (`OrderBuyerTypes.cs` › `OrderBuyerTypes`). Pazaryerinin açıkça bildirdiği tür önce gelir
 (Trendyol `commercial`; N11/Pazarama `invoiceType`; PttAVM `FaturaTip`). Vergi numarası olmayan kurumsal alıcı
-"Kurumsal · Vergi No Yok" olur; vergi numarası gelmiş ama kullanılamayan (sağlama hanesi tutmayan ya da Hepsiburada'nın
+"Kurumsal (Vergi No Yok)" olur; vergi numarası gelmiş ama kullanılamayan (sağlama hanesi tutmayan ya da Hepsiburada'nın
 belirsiz vergi bilgisi) alıcı "Kurumsal (Vergi No Belirsiz)" olur (18 Ara 2026): gelen numara hiçbir zaman "yok" diye gösterilmez.
 
 **Hepsiburada** alıcı türü bildirmez; `11111111111` kimliği tek başına "bireysel" demek değildir (16 Kas 2026). Fatura

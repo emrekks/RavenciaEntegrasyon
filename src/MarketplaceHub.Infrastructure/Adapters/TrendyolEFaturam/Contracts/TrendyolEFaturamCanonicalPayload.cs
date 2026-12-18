@@ -49,8 +49,8 @@ public static class TrendyolEFaturamCanonicalPayload
             using var addressSnapshot = JsonDocument.Parse(string.IsNullOrWhiteSpace(invoiceAddressSnapshotJson) ? "{}" : invoiceAddressSnapshotJson);
             using var normalizedAddress = NormalizeAddressSnapshot(addressSnapshot.RootElement);
             var addressRoot = normalizedAddress.RootElement;
-            var (_, isCorporate) = RecipientTaxIdentity(customer.RootElement, addressRoot, invoiceType);
-            return RecipientName(customer.RootElement, addressRoot, UnwrapAddress(addressRoot), isCorporate) is var (name, surname)
+            var (taxId, isCorporate) = RecipientTaxIdentity(customer.RootElement, addressRoot, invoiceType);
+            return RecipientName(customer.RootElement, addressRoot, UnwrapAddress(addressRoot), isCorporate, taxId) is var (name, surname)
                 ? string.Join(' ', new[] { name, surname }.Where(part => !string.IsNullOrWhiteSpace(part)))
                 : null;
         }
@@ -72,8 +72,10 @@ public static class TrendyolEFaturamCanonicalPayload
 
     // E-Faturam requires recipientInfo.name. Hepsiburada stores the recipient's full name as `name` on the flat
     // invoice-address snapshot, rather than splitting it into firstName/lastName. Null when no name of two letters is found.
-    private static (string Name, string? Surname)? RecipientName(JsonElement customer, JsonElement addressRoot, JsonElement address, bool isCorporate)
+    // A corporate buyer under an 11-digit TCKN is a person (RecipientPersonName); a VKN keeps the company name.
+    private static (string Name, string? Surname)? RecipientName(JsonElement customer, JsonElement addressRoot, JsonElement address, bool isCorporate, string taxId)
     {
+        if (isCorporate && RecipientPersonName.IsPersonTaxId(taxId)) return RecipientPersonName.Of(customer, addressRoot, address);
         var recipientFirstName = isCorporate
             ? null
             : NullText(address, "firstName")
@@ -94,7 +96,7 @@ public static class TrendyolEFaturamCanonicalPayload
                 ?? NullText(addressRoot, "lastName", "surname", "familyName")
                 ?? NullText(customer, "customerLastName", "lastName", "surname", "familyName");
         if (!isCorporate && recipientSurname is null && recipientFirstName is null)
-            (recipientName, recipientSurname) = SplitFullName(recipientName);
+            (recipientName, recipientSurname) = RecipientPersonName.Split(recipientName);
         return (recipientName, recipientSurname);
     }
 
@@ -168,7 +170,7 @@ public static class TrendyolEFaturamCanonicalPayload
             if (!ValidTaxId(taxId))
                 throw new JsonException("EFATURAM_RECIPIENT_TAX_ID_REQUIRED");
 
-            var (recipientName, recipientSurname) = RecipientName(customer.RootElement, addressRoot, address, isCorporate)
+            var (recipientName, recipientSurname) = RecipientName(customer.RootElement, addressRoot, address, isCorporate, taxId)
                 ?? throw new JsonException("EFATURAM_RECIPIENT_NAME_REQUIRED");
 
             var lines = RequiredArray(root, "Lines").EnumerateArray().Select(line =>
@@ -800,15 +802,6 @@ public static class TrendyolEFaturamCanonicalPayload
         value = default;
         return false;
     }
-    private static string? NullText(JsonElement parent, params string[] names) => Text(parent, names) is { Length: > 0 } value ? value : null;
-    private static (string Name, string? Surname) SplitFullName(string name)
-    {
-        var separator = name.LastIndexOf(' ');
-        if (separator <= 0 || separator == name.Length - 1) return (name, null);
-
-        var firstName = name[..separator].Trim();
-        var surname = name[(separator + 1)..].Trim();
-        return firstName.Length >= 2 && surname.Length >= 2 ? (firstName, surname) : (name, null);
-    }
+    internal static string? NullText(JsonElement parent, params string[] names) => Text(parent, names) is { Length: > 0 } value ? value : null;
     private static string Unit(string value) => value.Trim().ToUpperInvariant() switch { "ADET" or "C62" => "C62", _ => throw new JsonException("EFATURAM_UNIT_CODE_UNSUPPORTED") };
 }

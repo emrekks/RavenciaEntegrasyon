@@ -30,7 +30,7 @@ const address = (fullName, address1, neighborhood, district, city, postalCode, c
 
 const invoiceDocumentLinks = new Map()
 
-function order({ id, platformCode, orderNumber, status, orderedAt, dueAt = null, shippedAt = null, customer, email = null, taxId = null, shipTo, lines, packages = [], invoiceStatus, invoiceId = null, invoiceDocumentUrl = null, discount = 0, microExport = false, labelPrintedAt = null, platformInfo = null, phone = null }) {
+function order({ id, platformCode, orderNumber, status, orderedAt, dueAt = null, shippedAt = null, customer, email = null, taxId = null, shipTo, lines, packages = [], invoiceStatus, invoiceId = null, invoiceDocumentUrl = null, discount = 0, microExport = false, labelPrintedAt = null, platformInfo = null, phone = null, buyerType = null }) {
   // The list says only whether a link exists (PRF-006); the link itself is in the order's detail.
   if (invoiceDocumentUrl) invoiceDocumentLinks.set(id, invoiceDocumentUrl)
   const grossAmount = Math.round(lines.reduce((sum, item) => sum + item.unitPrice * item.orderedQuantity, 0) * 100) / 100
@@ -48,7 +48,7 @@ function order({ id, platformCode, orderNumber, status, orderedAt, dueAt = null,
     cargoProviderName: shipments[0]?.cargoProviderName ?? null, cargoTrackingNumber: shipments[0]?.cargoTrackingNumber ?? null,
     primaryImageUrl: lines.find(item => item.imageUrl)?.imageUrl ?? null,
     productQuantity: lines.reduce((sum, item) => sum + item.orderedQuantity - item.cancelledQuantity, 0),
-    lines, packages: shipments, platformInfo, customerPhone: phone
+    lines, packages: shipments, platformInfo, customerPhone: phone, buyerType
   }
 }
 
@@ -61,13 +61,16 @@ export const orders = [
       line('o-1001-l2', { sku: 'RVK-JN-1180-AMV-38', barcode: '8684471219987', title: 'Yüksek Bel Mom Jean', price: 799.9, model: 'RVK-JN-1180', options: 'Renk: Açık Mavi | Beden: 38' }),
     ],
     packages: [{ externalPackageId: '3180000008', status: 'NEW', rawStatus: 'Created', cargo: MNG, tracking: '7330000000000009', at: '2026-10-20 08:47' }],
-    invoiceStatus: 'FATURA_BEKLIYOR'
+    invoiceStatus: 'FATURA_BEKLIYOR',
+    buyerType: { kind: 'Individual', reason: 'Pazaryeri bireysel olarak işaretledi' }
   }),
   order({
     id: 'o-1002', platformCode: 'HEPSIBURADA', orderNumber: '4290000001', status: 'NEW', orderedAt: '2026-10-19 21:15', dueAt: '2026-10-20 18:00',
     customer: 'Ayşenaz Akman', shipTo: address('Ayşenaz Akman', 'Kızılırmak Mah. 1443. Cad. No: 25 D: 12', 'Kızılırmak', 'Çankaya', 'Ankara', '06510'),
     lines: [line('o-1002-l1', { sku: 'RVE-GML-0932-LCV-L', barcode: '0RVE09320L', title: 'Erkek Slim Fit Keten Gömlek', qty: 2, price: 459.9, raw: 'Open', model: 'RVE-GML-0932', options: 'Renk: Lacivert | Beden: L' })],
-    invoiceStatus: 'FATURA_BEKLIYOR', discount: 50
+    invoiceStatus: 'FATURA_BEKLIYOR', discount: 50,
+    // The longest buyer tag: it wraps inside the narrow Alıcı column (18 Dec 2026).
+    buyerType: { kind: 'CorporateTaxIdUnclear', reason: 'Hepsiburada alıcı türünü açıkça bildirmedi (vergi bilgileri eksik ya da çelişkili) — fatura kesilmez, siz kontrol edersiniz' }
   }),
   order({
     id: 'o-1003', platformCode: 'SHOPIFY', orderNumber: '#1048', status: 'PROCESSING', orderedAt: '2026-10-19 16:02', dueAt: '2026-10-22 18:00',
@@ -78,7 +81,8 @@ export const orders = [
       line('o-1003-l2', { sku: 'RVA-FLR-0112-BRD', barcode: '8684471230920', title: 'Saten Fular', qty: 2, price: 189, vat: 20, raw: 'unfulfilled', model: 'RVA-FLR-0112', options: 'Renk: Bordo' }),
     ],
     packages: [{ externalPackageId: 'shopify-fo-6021458', status: 'PROCESSING', rawStatus: 'unfulfilled', cargo: GELIVER, tracking: null, at: '2026-10-19 16:05' }],
-    invoiceStatus: 'FATURA_BEKLIYOR'
+    invoiceStatus: 'FATURA_BEKLIYOR',
+    buyerType: { kind: 'CorporateTaxIdMissing', reason: 'Şirket adı var, vergi numarası yok — fatura kesilirken sorulacak' }
   }),
   order({
     id: 'o-1004', platformCode: 'TRENDYOL', orderNumber: '10400000009', status: 'PROCESSING', orderedAt: '2026-10-16 13:40', dueAt: '2026-10-18 08:00',

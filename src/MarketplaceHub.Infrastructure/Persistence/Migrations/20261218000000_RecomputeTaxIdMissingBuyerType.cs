@@ -17,7 +17,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations;
 // Hepsiburada), which becomes Corporate; no invoice exists for it. Rerunning it only clears the same rows again, which
 // the next backfill fills in the same way.
 [DbContext(typeof(AppDbContext))]
-[Migration("20261218120000_RecomputeTaxIdMissingBuyerType")]
+[Migration("20261218000000_RecomputeTaxIdMissingBuyerType")]
 public sealed class RecomputeTaxIdMissingBuyerType : Migration
 {
     internal const string Clear = """
@@ -26,10 +26,17 @@ public sealed class RecomputeTaxIdMissingBuyerType : Migration
         WHERE o."BuyerType" = 'CorporateTaxIdMissing'
         """;
 
+    // Back to the old rule: the kinds the new rule can have written (a sole proprietor stored Corporate, an unusable tax
+    // number stored CorporateTaxIdUnclear, which the old code does not know) are cleared, and the old code's backfill
+    // stores its own answer for them. Only the BuyerType column; a Corporate order the old rule also calls Corporate gets
+    // the same value again.
+    internal const string ClearForOldRule = """
+        UPDATE sales.orders AS o
+        SET "BuyerType" = NULL
+        WHERE o."BuyerType" IN ('Corporate', 'CorporateTaxIdUnclear')
+        """;
+
     protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.Sql(Clear);
 
-    // The cleared kinds are recomputed by the backfill either way; nothing to restore.
-    protected override void Down(MigrationBuilder migrationBuilder)
-    {
-    }
+    protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql(ClearForOldRule);
 }

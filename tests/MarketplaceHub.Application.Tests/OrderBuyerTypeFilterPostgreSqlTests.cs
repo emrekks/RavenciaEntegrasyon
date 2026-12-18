@@ -264,6 +264,13 @@ public sealed class OrderBuyerTypeFilterPostgreSqlTests(PostgreSqlTenantIsolatio
                 var after = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.Id, x => new { x.BuyerType, x.Version });
                 Assert.Equal(cases.Select(item => item.Expected), orders.Select(order => after[order.Id].BuyerType));
                 Assert.All(orders, order => Assert.Equal(versions[order.Id], after[order.Id].Version));
+
+                // Down: the kinds the new rule can have written (Corporate, CorporateTaxIdUnclear) are cleared for the old
+                // code's backfill; a missing tax number and the Individual order stay.
+                Assert.Equal(2, await db.Database.ExecuteSqlRawAsync(
+                    MarketplaceHub.Infrastructure.Persistence.Migrations.RecomputeTaxIdMissingBuyerType.ClearForOldRule + " AND o.\"TenantId\" = {0}", tenant.Id));
+                var down = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.Id, x => x.BuyerType);
+                Assert.Equal([null, null, OrderBuyerTypeView.CorporateTaxIdMissing, OrderBuyerTypeView.Individual], orders.Select(order => down[order.Id]));
             }
         }
         finally

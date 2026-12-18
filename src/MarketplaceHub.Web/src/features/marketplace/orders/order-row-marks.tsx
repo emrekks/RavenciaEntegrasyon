@@ -198,11 +198,14 @@ export function OrderRowMarkIcons({ marks, unreadableLines = 0, amountMayBeIncom
 // never "Vergi No Yok" (18 Dec 2026).
 export type OrderBuyerType = { kind: string; reason: string }
 
-const buyerTypeLabels: Record<string, { label: string; tone: string }> = {
+// note: the tax-number remark. The tag holds "Kurumsal" and the remark as two pieces, so in a narrow list column the
+// remark wraps onto its own line inside the tag instead of running out of the column (owner, 18 Dec 2026: the one-line
+// "Kurumsal · Vergi No Yok" overflowed the Alıcı column); where it fits (the order detail) it stays one line.
+const buyerTypeLabels: Record<string, { label: string; tone: string; note?: string }> = {
   Individual: { label: 'Bireysel', tone: 'individual' },
   Corporate: { label: 'Kurumsal', tone: 'corporate' },
-  CorporateTaxIdMissing: { label: 'Kurumsal · Vergi No Yok', tone: 'missing' },
-  CorporateTaxIdUnclear: { label: 'Kurumsal (Vergi No Belirsiz)', tone: 'missing' },
+  CorporateTaxIdMissing: { label: 'Kurumsal (Vergi No Yok)', tone: 'missing', note: '(Vergi No Yok)' },
+  CorporateTaxIdUnclear: { label: 'Kurumsal (Vergi No Belirsiz)', tone: 'missing', note: '(Vergi No Belirsiz)' },
 }
 
 export function buyerTypeLabel(kind: string | null | undefined) {
@@ -212,5 +215,5 @@ export function buyerTypeLabel(kind: string | null | undefined) {
 export function BuyerTypeTag({ buyerType }: { buyerType: OrderBuyerType | null | undefined }) {
   const known = buyerType ? buyerTypeLabels[buyerType.kind] : undefined
   if (!buyerType || !known) return null
-  return <span className={`rr-buyer-tag rr-buyer-${known.tone}`}>{known.label}</span>
+  return <span className={`rr-buyer-tag rr-buyer-${known.tone}`}>{known.note ? <><span>Kurumsal</span> <span>{known.note}</span></> : known.label}</span>
 }

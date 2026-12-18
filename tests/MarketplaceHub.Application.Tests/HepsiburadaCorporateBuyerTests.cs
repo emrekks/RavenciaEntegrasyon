@@ -179,7 +179,55 @@ public sealed class HepsiburadaCorporateBuyerTests
             var recipient = payload.RootElement.GetProperty("recipientInfo");
             Assert.Equal(SoleProprietorTaxNumber, recipient.GetProperty("taxId").GetString());
             Assert.Equal("ÖRNEKVD", recipient.GetProperty("taxOffice").GetString());
+            // A TCKN recipient is a person in UBL: first name and surname apart, the preview showing the same name.
+            Assert.Equal(("Ahmet", "Esnaf"), (recipient.GetProperty("name").GetString(), recipient.GetProperty("surname").GetString()));
+            Assert.Equal("Ahmet Esnaf", TrendyolEFaturamCanonicalPayload.ResolveRecipientName(customer, address, "EARSIVFATURA"));
+            Assert.Equal("Ahmet Esnaf", TrendyolEFaturamCanonicalPayload.ResolveRecipientName(customer, address, "TEMELFATURA"));
         }
+    }
+
+    // Trendyol's commercial orders with an 11-digit tax number (6 live, 18 Dec 2026, every one with firstName/lastName on
+    // its invoice address): the person's own name parts, not the company field nor the full name in one piece.
+    [Fact]
+    public void A_trendyol_commercial_buyer_under_a_tckn_is_invoiced_as_a_person_and_a_vkn_company_keeps_its_name()
+    {
+        const string customer = """{"commercial":true,"customerFirstName":"Hesap","customerLastName":"Sahibi"}""";
+        const string person = $$"""
+            {"firstName":"Ahmet Can","lastName":"Esnaf","fullName":"Ahmet Can Esnaf","company":"Esnaf Ticaret","taxNumber":"{{SoleProprietorTaxNumber}}",
+             "taxOffice":"Kadıköy","address1":"Örnek Cadde No:1","city":"İstanbul","district":"Kadıköy","countryCode":"TR"}
+            """;
+        Assert.Equal(new OrderBuyerTypeView(Corporate, "Pazaryeri kurumsal olarak işaretledi"), TrendyolEFaturamCanonicalPayload.ResolveBuyerType(customer, person));
+        Assert.Equal("Ahmet Can Esnaf", TrendyolEFaturamCanonicalPayload.ResolveRecipientName(customer, person, "TEMELFATURA"));
+        using (var payload = JsonDocument.Parse(TrendyolEFaturamCanonicalPayload.Create(new(1, 2, null), Canonical("EARSIVFATURA", customer, person))))
+        {
+            var recipient = payload.RootElement.GetProperty("recipientInfo");
+            Assert.Equal((SoleProprietorTaxNumber, "Ahmet Can", "Esnaf"),
+                (recipient.GetProperty("taxId").GetString(), recipient.GetProperty("name").GetString(), recipient.GetProperty("surname").GetString()));
+        }
+
+        // A company under a 10-digit VKN keeps the company name, with no surname.
+        var company = person.Replace(SoleProprietorTaxNumber, Vkn, StringComparison.Ordinal);
+        Assert.Equal("Esnaf Ticaret", TrendyolEFaturamCanonicalPayload.ResolveRecipientName(customer, company, "TEMELFATURA"));
+        using var companyPayload = JsonDocument.Parse(TrendyolEFaturamCanonicalPayload.Create(new(1, 2, null), Canonical("EARSIVFATURA", customer, company)));
+        var companyRecipient = companyPayload.RootElement.GetProperty("recipientInfo");
+        Assert.Equal("Esnaf Ticaret", companyRecipient.GetProperty("name").GetString());
+        Assert.False(companyRecipient.TryGetProperty("surname", out var surname) && surname.ValueKind == JsonValueKind.String);
+    }
+
+    // A corporate TCKN recipient whose name is one word has no surname to send: the invoice stops for the owner instead of
+    // going out under one name; the preview shows no name either.
+    [Fact]
+    public void A_tckn_recipient_without_a_surname_stops_the_invoice()
+    {
+        const string customer = """{"customerId":"c-synthetic","name":"Hesap"}""";
+        const string address = $$"""
+            {"name":"Esnaf","address":"Örnek Mah. No:1","city":"İstanbul","district":"Kadıköy","countryCode":"TR",
+             "turkishIdentityNumber":"{{Placeholder}}","taxNumber":"{{SoleProprietorTaxNumber}}","taxOffice":"ÖRNEKVD"}
+            """;
+        Assert.Equal(Corporate, TrendyolEFaturamCanonicalPayload.ResolveBuyerType(customer, address).Kind);
+        Assert.Null(TrendyolEFaturamCanonicalPayload.ResolveRecipientName(customer, address, "EARSIVFATURA"));
+        Assert.Equal("EFATURAM_RECIPIENT_NAME_REQUIRED",
+            Assert.Throws<JsonException>(() => TrendyolEFaturamCanonicalPayload.Create(new(1, 2, null), Canonical("EARSIVFATURA", customer, address))).Message);
     }
 
     [Fact]
