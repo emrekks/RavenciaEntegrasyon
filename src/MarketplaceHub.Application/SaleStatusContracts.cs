@@ -300,6 +300,9 @@ public sealed record SaleStatusUnit(string Key, string Label, IReadOnlyList<stri
     // How often the owner started this unit again ("Manuel Yeniden Dene" after a refusal or a stop): each send has an effect record
     // of its own (a refusal inside an accepted answer left the earlier one behind).
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Attempt { get; init; }
+    // Not sent because its owed price and stock did not finish in time, while that send still goes (queued or running) to a listing it
+    // opens by itself (SaleStatusPlatform.StockSendOpens): its offers stay, and the owner is told the send goes on.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool StockStillGoing { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? OpenAfterRefusal { get; init; }
 }
 

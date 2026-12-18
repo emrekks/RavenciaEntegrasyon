@@ -35,7 +35,6 @@ export function JobWriteDetail({ write, variantResults, approvalCheck, running, 
     </section>
     {write && write.parts.length > 0 && <section className="jobs-write-parts" aria-labelledby="job-write-parts-title">
       <h3 id="job-write-parts-title">Gönderilen Bilgiler</h3>
-      <p className="jobs-write-note">Her satır pazaryerine giden bir isteği gösterir; alanların güncel değerleri gönderilir.</p>
       <JobWriteParts parts={write.parts} showBarcodes={showBarcodes} barcodeModels={write.barcodeModels} />
     </section>}
     {variantResults

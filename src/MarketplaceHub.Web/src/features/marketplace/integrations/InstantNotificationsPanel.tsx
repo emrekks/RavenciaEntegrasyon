@@ -142,7 +142,7 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
         </>
       }>
       <ul className="instant-notifications-terms">
-        <li><strong>Adres:</strong> {data.endpoint} <small>(gizli bağlantı anahtarı ve Basic Auth kullanıcı adı/şifresi panel tarafından üretilir)</small></li>
+        <li><strong>Adres:</strong> {data.endpoint}</li>
         <li><strong>Olaylar:</strong> yeni sipariş ve paket, iptal, paket bozma, kargoya verildi, teslim edildi, teslim edilemedi, adres değişikliği ve iade talepleri</li>
         <li>Hepsiburada önce test ortamında (SIT) tanımlar; test başarılı olunca canlı için aynı adımları tekrarlarsınız.</li>
         <li>İlk bildirim gelene kadar siparişler düzenli kontrolle gelmeye devam eder.</li>
@@ -166,7 +166,7 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
         </>
       }>
       <ul className="instant-notifications-terms">
-        <li><strong>Adres:</strong> {data.endpoint} <small>(gizli bağlantı anahtarı panel tarafından üretilir)</small></li>
+        <li><strong>Adres:</strong> {data.endpoint}</li>
         <li><strong>Olaylar:</strong> sipariş oluşturuldu, güncellendi, iptal edildi, gönderildi, kısmen gönderildi ve para iadesi</li>
         <li>Bildirim yalnız hangi siparişin değiştiğini söyler; panel o siparişi mevcut Shopify bağlantısıyla yeniden okur.</li>
         <li>Shopify başarısız gönderimlerden sonra bir aboneliği kaldırırsa panel bir saat içinde yeniden oluşturur.</li>
@@ -196,7 +196,7 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
         </>
       }>
       <ul className="instant-notifications-terms">
-        <li><strong>Adres:</strong> {data.endpoint} <small>(gizli bağlantı anahtarı ve kullanıcı adı/şifre panel tarafından üretilir)</small></li>
+        <li><strong>Adres:</strong> {data.endpoint}</li>
         <li><strong>Olaylar:</strong> tüm sipariş durumları (oluşturuldu, hazırlanıyor, faturalandı, kargoda, teslim edildi, teslim edilemedi, iptal, iade ve diğerleri)</li>
         <li><strong>Ülkeler:</strong> tüm vitrinler (Türkiye ve yurt dışı)</li>
         <li>Trendyol bildirimleri durdurursa (örneğin sunucu kapalıyken) panel bir saat içinde yeniden açar; aradaki değişiklikler düzenli kontrolle alınır.</li>

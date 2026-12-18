@@ -74,7 +74,10 @@ internal sealed class SaleStatusJobService(
         // A unit the owner started again (Attempt) goes under a key of its own.
         public string EffectKey(SaleStatusUnit unit) => (unit.Key.Length == 0 ? job.EffectIdempotencyKey : $"{job.EffectIdempotencyKey}:{unit.Key}") + (unit.Attempt > 0 ? $":r{unit.Attempt}" : "");
         public string Code(string suffix) => $"{platform.Code}_SALE_STATUS_{suffix}";
+        public SaleStatusOffers.Scope Target => new(tenantId, connectionId, platform, Close);
     }
+
+    private readonly SaleStatusOffers offers = new(db);
 
     internal static bool Applies(string payloadJson) => payloadJson.Contains("\"SaleStatusBarcodes\"", StringComparison.Ordinal);
 
@@ -90,7 +93,7 @@ internal sealed class SaleStatusJobService(
         var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == payload.JobId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.ProductArchive, cancellationToken);
         if (job is null) return JobExecutionResult.Blocked($"{platform.Code}_SALE_STATUS_STATE_MISSING", "Satışa açma/kapatma işlemi panelde bulunamadı; pazaryerine gönderilmedi.");
         var state = new State(tenantId, connectionId, job, platform, payload, correlationId);
-        if (payload.WrittenAt is not null && !state.Units.Any(unit => ToRead(state, unit))) Reopen(state);
+        if (payload.WrittenAt is not null && !state.Units.Any(unit => ToRead(state, unit))) await ReopenAsync(state, cancellationToken);
         if (state.Payload.WrittenAt is null && await WriteAsync(state, cancellationToken) is { } stopped) return stopped;
         return await ReadBackAsync(state, cancellationToken);
     }
@@ -100,8 +103,9 @@ internal sealed class SaleStatusJobService(
     // Each goes under a key of its own: a refusal that came inside an accepted answer (Hepsiburada's listing by listing, a Trendyol
     // batch) left its effect record, which would stop the new send as unclear.
     // A partly refused unit (Hepsiburada answers listing by listing) hands its refused codes to a unit of their own, asked again under
-    // its own record; what it had accepted or left unclear is only read once more.
-    private void Reopen(State state)
+    // its own record, with what this request paused or brought back for them (SaleStatusOffers.SplitOffAsync); what it had accepted or
+    // left unclear is only read once more.
+    private async Task ReopenAsync(State state, CancellationToken cancellationToken)
     {
         var count = state.Units.Count;
         for (var index = 0; index < count; index++)
@@ -119,22 +123,22 @@ internal sealed class SaleStatusJobService(
                     StockJobId = null,
                     StockSince = null,
                     Recheck = null,
-                    OpenAfterRefusal = null
+                    OpenAfterRefusal = null,
+                    StockStillGoing = false
                 };
             else if (unit.Result == SaleStatusUnitResults.Partial && unit.Refused.Count > 0)
             {
                 List<string> refused = [.. unit.Refused.Select(item => item.Code).Distinct(StringComparer.OrdinalIgnoreCase)];
-                var number = state.Units.Count(other => other.Key.StartsWith($"{unit.Key}-r", StringComparison.Ordinal)) + 1;
-                state.Units[index] = unit with
+                var (kept, added) = await offers.SplitOffAsync(state.Target, state.Units, unit, refused, "r", cancellationToken);
+                state.Units[index] = kept with
                 {
-                    Codes = [.. unit.Codes.Except(refused, StringComparer.OrdinalIgnoreCase)],
                     Refused = [],
                     Result = unit.Uncertain.Count == 0 ? SaleStatusUnitResults.Accepted : unit.Accepted.Count == 0 ? SaleStatusUnitResults.Uncertain : SaleStatusUnitResults.Partial,
                     Message = unit.Uncertain.Select(item => item.Message).FirstOrDefault(text => !string.IsNullOrWhiteSpace(text)),
                     Recheck = null,
                     OpenAfterRefusal = null
                 };
-                state.Units.Add(new SaleStatusUnit($"{unit.Key}-r{number}", unit.Label, refused, refused[0], unit.ProductIds));
+                state.Units.Add(added);
             }
         }
         var again = state.Units.Any(unit => unit.Result is null);
@@ -172,7 +176,7 @@ internal sealed class SaleStatusJobService(
                 {
                     for (var rest = 0; rest < state.Units.Count; rest++)
                         if (state.Units[rest].Result is null)
-                            state.Units[rest] = (StockMayHaveOpened(state.Platform, state.Close, state.Units[rest]) ? state.Units[rest] : await UndoOffersAsync(state, state.Units[rest], null, cancellationToken))
+                            state.Units[rest] = (StockMayHaveOpened(state.Platform, state.Close, state.Units[rest]) ? state.Units[rest] : await offers.UndoAsync(state.Target, state.Units[rest], null, cancellationToken))
                                 with
                             { Result = SaleStatusUnitResults.NotSent, Applied = true };
                     break;
@@ -236,16 +240,18 @@ internal sealed class SaleStatusJobService(
                 .Select(x => new { x.Status, x.LastErrorCode, x.LastErrorSummary }).SingleOrDefaultAsync(cancellationToken);
             if (sent?.Status != JobStatus.Succeeded)
             {
-                if (unit.StockSince is { } since && now - since > StockWait) return await GiveUpAsync("gönderim dört saatte bitmedi");
+                // Given up while the send may still go (queued or running): where it opens the listing by itself, the listing may open.
+                if (unit.StockSince is { } since && now - since > StockWait)
+                    return await GiveUpAsync("gönderim dört saatte bitmedi", stillGoing: sent?.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled);
                 if (sent?.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled) return true;
                 // Newer values took its place: those are what the opening waits for now.
                 if (sent?.LastErrorCode != "PRICE_INVENTORY_SUPERSEDED") return await GiveUpAsync(sent?.LastErrorSummary);
             }
             // PTT AVM took what it carried; a sale since it was built (PRICE_INVENTORY_LINES_SUPERSEDED) is still owed and goes first too.
         }
-        var links = OwnLinks(state, unit, await LinksAsync(state, unit, [.. unit.Codes], cancellationToken), newer);
-        // What this brings back is remembered: an opening that does not happen pauses it again (UndoOffersAsync).
-        unit = unit with { OffersMoved = [.. (unit.OffersMoved ?? []).Union(await ApplyOffersAsync(state, unit, links, cancellationToken))] };
+        var links = SaleStatusOffers.OwnLinks(state.Target, unit, await offers.LinksAsync(state.Target, unit, [.. unit.Codes], cancellationToken), newer);
+        // What this brings back is remembered: an opening that does not happen pauses it again (SaleStatusOffers.UndoAsync).
+        unit = unit with { OffersMoved = [.. (unit.OffersMoved ?? []).Union(await offers.ApplyAsync(state.Target, unit, links, cancellationToken))] };
         state.Units[index] = unit;
         state.Store();
         await db.SaveChangesAsync(cancellationToken);
@@ -258,13 +264,17 @@ internal sealed class SaleStatusJobService(
         await db.SaveChangesAsync(cancellationToken);
         return await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == state.TenantId && x.Id == queued && x.Status != JobStatus.Succeeded, cancellationToken);
 
-        async Task<bool> GiveUpAsync(string? reason)
+        // A send still going to a listing it opens by itself (StockMayHaveOpened) keeps its brought-back offers and says so.
+        async Task<bool> GiveUpAsync(string? reason, bool stillGoing = false)
         {
-            state.Units[index] = await UndoOffersAsync(state, unit, null, cancellationToken) with
+            var why = string.IsNullOrWhiteSpace(reason) ? "fiyat ve stok gönderimi tamamlanmadı" : reason.Trim();
+            var keep = stillGoing && StockMayHaveOpened(state.Platform, state.Close, unit);
+            state.Units[index] = (keep ? unit : await offers.UndoAsync(state.Target, unit, null, cancellationToken)) with
             {
                 Result = SaleStatusUnitResults.NotSent,
                 Applied = true,
-                Message = string.IsNullOrWhiteSpace(reason) ? "fiyat ve stok gönderimi tamamlanmadı" : reason.Trim()
+                Message = why,
+                StockStillGoing = keep
             };
             state.Store();
             await db.SaveChangesAsync(cancellationToken);
@@ -321,7 +331,7 @@ internal sealed class SaleStatusJobService(
         // A closing where price and stock pause while closed pauses them before the call: no send goes out while it may be closing.
         if (state.Close && state.Platform.PausesPriceStock && unit.OffersMoved is null)
         {
-            var paused = await MoveOffersAsync(state, OwnLinks(state, unit, await LinksAsync(state, unit, codes, cancellationToken), newer).Select(item => item.Link.VariantId), active: false,
+            var paused = await offers.MoveAsync(state.Target, SaleStatusOffers.OwnLinks(state.Target, unit, await offers.LinksAsync(state.Target, unit, codes, cancellationToken), newer).Select(item => item.Link.VariantId), active: false,
                 cancellationToken);
             state.Units[index] = unit = unit with { OffersMoved = paused };
             state.Store();
@@ -351,7 +361,7 @@ internal sealed class SaleStatusJobService(
         // already went to a listing it opens by itself (StockMayHaveOpened), nothing moves: the listing may be on sale.
         var kept = StockMayHaveOpened(state.Platform, state.Close, unit);
         if (kept) await NoteStockMayHaveOpenedAsync(state, unit, send.Error.SafeMessage, cancellationToken);
-        else state.Units[index] = (await UndoOffersAsync(state, unit, null, cancellationToken)) with { OffersMoved = null };
+        else state.Units[index] = (await offers.UndoAsync(state.Target, unit, null, cancellationToken)) with { OffersMoved = null };
         state.Store();
         await db.SaveChangesAsync(cancellationToken);
         var stopped = JobExecutionResult.FromAdapterError(send.Error);
@@ -467,20 +477,20 @@ internal sealed class SaleStatusJobService(
         var unit = state.Units[index];
         var now = timeProvider.GetUtcNow();
         var touched = unit.Accepted.Concat(unit.Uncertain.Select(item => item.Code)).ToList();
-        var links = OwnLinks(state, unit, await LinksAsync(state, unit, touched, cancellationToken), newer);
+        var links = SaleStatusOffers.OwnLinks(state.Target, unit, await offers.LinksAsync(state.Target, unit, touched, cancellationToken), newer);
         foreach (var (link, _) in links)
         {
             // An unclear call counts as asked: it may have closed the product, and nothing may open it behind the owner's back.
             (link.PanelSaleRequest, link.PanelSaleRequestedAt) = (PanelSaleRequests.Of(state.Close), unit.AnsweredAt ?? now);
             link.BumpVersion();
         }
-        await ApplyOffersAsync(state, unit, links, cancellationToken);
+        await offers.ApplyAsync(state.Target, unit, links, cancellationToken);
         // What the marketplace refused goes back as it was: a refused closing gets its sends back, a refused opening is paused again.
         // Where the stock that went before the opening opens the listing by itself (Hepsiburada), a refused opening may be on sale all
         // the same: its offers wait for the list (Recheck) and are paused again only when it reads the listing closed.
         if (unit.Refused.Count > 0 && !state.Close && state.Platform.StockSendOpens)
             unit = unit with { Recheck = [.. (unit.Recheck ?? []).Union(unit.Refused.Select(item => item.Code), StringComparer.OrdinalIgnoreCase)] };
-        else if (unit.Refused.Count > 0) unit = await UndoOffersAsync(state, unit, [.. unit.Refused.Select(item => item.Code)], cancellationToken);
+        else if (unit.Refused.Count > 0) unit = await offers.UndoAsync(state.Target, unit, [.. unit.Refused.Select(item => item.Code)], cancellationToken);
         await RecordIssuesAsync(state, unit, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         string? note = null;
@@ -510,23 +520,9 @@ internal sealed class SaleStatusJobService(
             state.Units[index] = unit with { Unsent = null, UnsentWait = null };
             return null;
         }
-        List<Guid> moved = unit.OffersMoved is { Count: > 0 } offers
-            ? [.. (await LinksAsync(state, unit, codes, cancellationToken)).Select(item => item.Link.VariantId).Where(offers.Contains).Distinct()]
-            : [];
-        var number = state.Units.Count(other => other.Key.StartsWith($"{unit.Key}-n", StringComparison.Ordinal)) + 1;
-        state.Units[index] = unit with
-        {
-            Codes = [.. unit.Codes.Except(codes, StringComparer.OrdinalIgnoreCase)],
-            Unsent = null,
-            UnsentWait = null,
-            OffersMoved = unit.OffersMoved is null ? null : [.. unit.OffersMoved.Except(moved)]
-        };
-        state.Units.Add(new SaleStatusUnit($"{unit.Key}-n{number}", unit.Label, codes, codes[0], unit.ProductIds)
-        {
-            OffersMoved = unit.OffersMoved is null ? null : moved,
-            StockJobId = unit.StockJobId,
-            StockSince = unit.StockSince
-        });
+        var (kept, added) = await offers.SplitOffAsync(state.Target, state.Units, unit, codes, "n", cancellationToken);
+        state.Units[index] = kept with { Unsent = null, UnsentWait = null };
+        state.Units.Add(added with { StockJobId = unit.StockJobId, StockSince = unit.StockSince });
         state.Store();
         await db.SaveChangesAsync(cancellationToken);
         return unit.UnsentWait is { } seconds ? TimeSpan.FromSeconds(seconds) : NotSentWait;
@@ -551,74 +547,6 @@ internal sealed class SaleStatusJobService(
     internal const int MessageLength = 300;
     private static string? Clip(string? text) =>
         string.IsNullOrWhiteSpace(text) ? text : text.Trim().Length <= MessageLength ? text.Trim() : $"{text.Trim()[..(MessageLength - 1)]}…";
-
-    // The variant links under the answered codes: every colour card of a PTT AVM product, else the barcodes themselves (in the link's
-    // own id, or beside it where the link keeps the marketplace's variant id: SaleStatusPlatform.LinkCode). B-10.5: the link may hold
-    // the barcode in another letter case than the answer (K28), compared upper-cased and trimmed on both sides.
-    private async Task<List<(MarketplaceVariantLink Link, Guid Card)>> LinksAsync(State state, SaleStatusUnit unit, List<string> codes, CancellationToken cancellationToken)
-    {
-        if (codes.Count == 0) return [];
-        var upper = codes.Select(code => code.Trim().ToUpperInvariant()).Distinct(StringComparer.Ordinal).ToArray();
-        var (wholeFamily, byBarcode, cards) = (state.Platform.WholeFamily, state.Platform.LinkCode == SaleStatusLinkCode.ExternalBarcode, unit.ProductIds.ToArray());
-        // The unit's own cards only (a job queued before 16 Dec 2026 names none), and only links that name a listing the marketplace holds.
-        var anyCard = cards.Length == 0;
-        var rows = await (from link in db.MarketplaceVariantLinks
-                          join variant in db.ProductVariants on new { link.TenantId, Id = link.VariantId } equals new { variant.TenantId, variant.Id }
-                          where link.TenantId == state.TenantId && link.ConnectionId == state.ConnectionId && (anyCard || cards.Contains(variant.ProductId))
-                              && (link.HealthStatus == null || link.HealthStatus != MarketplaceVariantLinkHealth.NotFound && link.HealthStatus != MarketplaceVariantLinkHealth.Rejected
-                                  && link.HealthStatus != MarketplaceVariantLinkHealth.Unlinked)
-                              && (wholeFamily ||
-                                  (byBarcode ? link.ExternalBarcode != null && upper.Contains(link.ExternalBarcode.Trim().ToUpper()) : upper.Contains(link.ExternalId.Trim().ToUpper())))
-                          select new { Link = link, Card = variant.ProductId }).ToListAsync(cancellationToken);
-        return [.. rows.Select(x => (x.Link, x.Card))];
-    }
-
-    // What a unit's answer names the link by, upper-cased as the answers are compared.
-    private static string? AnsweredCode(State state, MarketplaceVariantLink link) =>
-        SaleStatusPlatforms.CodeOf(state.Platform, link.ExternalId, link.ExternalBarcode)?.ToUpperInvariant();
-
-    // Price and stock stop for a closing on a marketplace not known to take them while closed (paused before the call: AskAsync), and
-    // an opening (an unclear one too: it may be selling already) brings paused offers back with their stock due. Returns the moved.
-    private async Task<List<Guid>> ApplyOffersAsync(State state, SaleStatusUnit unit, List<(MarketplaceVariantLink Link, Guid Card)> links, CancellationToken cancellationToken)
-    {
-        if (state.Close && !state.Platform.PausesPriceStock) return [];
-        var accepted = unit.Accepted.Select(code => code.Trim().ToUpperInvariant()).ToHashSet(StringComparer.Ordinal);
-        return await MoveOffersAsync(state, links.Where(x => !state.Close || AnsweredCode(state, x.Link) is { } code && accepted.Contains(code)).Select(x => x.Link.VariantId), !state.Close,
-            cancellationToken);
-    }
-
-    // The variants' offers turned ACTIVE (their stock due again) or INACTIVE where they are not so yet; the variants it moved.
-    private async Task<List<Guid>> MoveOffersAsync(State state, IEnumerable<Guid> variantIds, bool active, CancellationToken cancellationToken)
-    {
-        var ids = variantIds.Distinct().ToArray();
-        if (ids.Length == 0) return [];
-        var from = active ? "INACTIVE" : "ACTIVE";
-        var offers = await db.ChannelOffers.Where(x => x.TenantId == state.TenantId && x.ConnectionId == state.ConnectionId && ids.Contains(x.VariantId) && x.Status == from)
-            .ToListAsync(cancellationToken);
-        foreach (var offer in offers)
-        {
-            offer.Status = active ? "ACTIVE" : "INACTIVE";
-            if (active) offer.LastStockProjectionVersion = null;
-            offer.BumpVersion();
-        }
-        return [.. offers.Select(offer => offer.VariantId)];
-    }
-
-    // Where price and stock pause while closed, what this request moved goes back as it was for the codes the marketplace did not take
-    // (all of them when codes is null): a refused or unsent opening is paused again, a refused closing or one the list still shows on
-    // sale gets its sends back. An unclear closing stays paused: nothing may sell from a stock the panel stopped sending.
-    private async Task<SaleStatusUnit> UndoOffersAsync(State state, SaleStatusUnit unit, IReadOnlyCollection<string>? codes, CancellationToken cancellationToken)
-    {
-        if (!state.Platform.PausesPriceStock || unit.OffersMoved is not { Count: > 0 } moved) return unit;
-        var back = codes is null ? [.. moved]
-            : (await LinksAsync(state, unit, [.. codes], cancellationToken)).Select(item => item.Link.VariantId).Where(moved.Contains).ToList();
-        await MoveOffersAsync(state, back, active: state.Close, cancellationToken);
-        return unit with { OffersMoved = [.. moved.Except(back)] };
-    }
-
-    // A later request of the owner (newer) owns its codes: this one moves neither the request mark nor the offers of those links.
-    private static List<(MarketplaceVariantLink Link, Guid Card)> OwnLinks(State state, SaleStatusUnit unit, List<(MarketplaceVariantLink Link, Guid Card)> links, HashSet<string> newer) =>
-        [.. links.Where(item => state.Platform.WholeFamily ? !unit.Codes.All(newer.Contains) : AnsweredCode(state, item.Link) is not { } code || !newer.Contains(code))];
 
     // R2: whatever price and stock the card's offers still owe goes now, as a send of the owner's own (he pressed the button),
     // not with the next automatic round. Nothing due queues nothing. Returns the job that carries it, or why none could be queued.
@@ -709,7 +637,7 @@ internal sealed class SaleStatusJobService(
             // refused opening's codes (Recheck) were settled by their own read, an open or unknown one keeps its sends.
             for (var index = 0; index < state.Units.Count; index++)
                 if (state.Units[index].ReadBack == PanelSaleRequests.Different && !(state.Close && state.Platform.StockSendOpens))
-                    state.Units[index] = await UndoOffersAsync(state, state.Units[index], [.. AskedCodes(state.Units[index])], cancellationToken);
+                    state.Units[index] = await offers.UndoAsync(state.Target, state.Units[index], [.. AskedCodes(state.Units[index])], cancellationToken);
             state.Store();
             await db.SaveChangesAsync(cancellationToken);
             return Finish(state);
@@ -727,7 +655,7 @@ internal sealed class SaleStatusJobService(
         var recheck = unit.Recheck ?? [];
         List<string> closed = [.. recheck.Where(code => seen.TryGetValue(code, out var listed) && listed == ListingSaleState.OffSale)];
         List<string> open = [.. recheck.Where(code => seen.TryGetValue(code, out var listed) && listed == ListingSaleState.OnSale)];
-        if (closed.Count > 0) unit = await UndoOffersAsync(state, unit, closed, cancellationToken);
+        if (closed.Count > 0) unit = await offers.UndoAsync(state.Target, unit, closed, cancellationToken);
         List<string> rest = [.. recheck.Except(closed, StringComparer.OrdinalIgnoreCase).Except(open, StringComparer.OrdinalIgnoreCase)];
         List<string> shownOpen = [.. (unit.OpenAfterRefusal ?? []).Union(open, StringComparer.OrdinalIgnoreCase)];
         return unit with { Recheck = rest.Count > 0 ? rest : null, OpenAfterRefusal = shownOpen.Count > 0 ? shownOpen : null };
