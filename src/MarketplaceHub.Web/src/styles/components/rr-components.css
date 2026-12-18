@@ -1292,7 +1292,8 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl th .rr-hf { max-width: 100%; min-width: 0;
    --rr-op is the cell padding: 8px at the narrowest, growing with the window to the shared 18px (1440px: 14.9px). Each column is its content
    plus that padding on both sides, the Bilgiler column takes what is left, min-width is their sum (940px of content + 14 paddings). */
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl { --rr-op: var(--rr-op-fit, clamp(8px, calc((100vw - 1231px) / 14), 18px)); min-width: calc(var(--rr-cols, 940px) + var(--rr-ncols, 14) * var(--rr-op)); --rr-cap: 460px;
-  --rr-f-order: .289; --rr-f-buyer: .169; --rr-f-price: .097; --rr-f-cargo: .175; --rr-f-inv: .161; --rr-f-act: .109; }
+  --rr-f-order: .2; --rr-f-buyer: .169; --rr-f-price: .097; --rr-f-cargo: .175; --rr-f-inv: .19; --rr-f-act: .109; }
+/* 18 Dec: the order column is no wider than its longest line (Termin / Sipariş Tarihi) needs: its share (--rr-f-order .289 -> .2) only counts below that, the freed width goes to Fatura (+.03) and Bilgiler (the rest). */
 /* 5 Dec (2): the buyer column holds a full name (about 20 characters) on one line, so it gets its room from the columns with slack (order, cargo,
    invoice, actions). The Bilgiler column is capped at --rr-cap (thumbnail + a 45-50 character title); a wider table shares what is left among the
    other columns in proportion (--rr-f-*, their content weights), so the table still fills its box. col width = max(own content + padding, share). */
