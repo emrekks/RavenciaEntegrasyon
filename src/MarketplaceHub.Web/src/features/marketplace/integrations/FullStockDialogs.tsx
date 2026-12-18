@@ -179,7 +179,7 @@ export function ConfirmDialog({ connectionId, defaultMode, gate, onClose, onStar
     fullStockStartLabel
   }
     desc={
-    summary ? `${summary.displayName} · ${paceText(summary)}` : 'Gönderilecek stok ve fiyat hesaplanıyor…'
+    summary ? `${summary.displayName}: ${paceText(summary)}` : 'Gönderilecek stok ve fiyat hesaplanıyor…'
   }
     size="lg"
     modalClass="fsr-modal"

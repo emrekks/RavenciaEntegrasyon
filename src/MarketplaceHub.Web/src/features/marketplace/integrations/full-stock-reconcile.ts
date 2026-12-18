@@ -238,7 +238,7 @@ export function priceFigures(summary: FullStockSummary): Array<{ label: string; 
     { label: 'Fiyatı Değişecek', value: count(changes), tone: changes > 0 ? 'warn' : undefined },
     { label: 'Artan / Azalan', value: `${count(summary.priceUp ?? 0)} / ${count(summary.priceDown ?? 0)}` },
     { label: 'Toplam Değişim', value: money(summary.priceChangeTotal ?? 0) },
-    { label: 'En Büyük Değişim', value: changes > 0 ? `${money(summary.priceChangeLargest ?? 0)} · %${share}` : '—' },
+    { label: 'En Büyük Değişim', value: changes > 0 ? `${money(summary.priceChangeLargest ?? 0)}, %${share}` : '—' },
     { label: 'Fiyatı İlk Kez Gidecek', value: count(summary.priceUnknown ?? 0), tone: (summary.priceUnknown ?? 0) > 0 ? 'warn' : undefined }
   ]
 }
@@ -291,10 +291,10 @@ export function phaseText(run: Pick<FullStockRun, 'status' | 'processed' | 'plan
   const nightly = run.nightly
   if (!nightly || (run.status !== 'RUNNING' && run.status !== 'PAUSED')) return ''
   switch (nightly.phase) {
-    case 'READ': return nightly.readPages != null ? `Okunuyor · ${count(nightly.readPages)} sayfa` : 'Okunuyor'
-    case 'SEND': return `Gönderiliyor · ${count(run.processed)}/${count(run.planned)}`
-    case 'VERIFY_WAIT': return nightly.verifyDueAt ? `Kanıt Bekleniyor · ${formatIstanbul(nightly.verifyDueAt, { hour: '2-digit', minute: '2-digit' })}` : 'Kanıt Bekleniyor'
-    case 'VERIFY': return nightly.readPages != null ? `Kanıt Okunuyor · ${count(nightly.readPages)} sayfa` : 'Kanıt Okunuyor'
+    case 'READ': return nightly.readPages != null ? `Okunuyor: ${count(nightly.readPages)} sayfa` : 'Okunuyor'
+    case 'SEND': return `Gönderiliyor ${count(run.processed)}/${count(run.planned)}`
+    case 'VERIFY_WAIT': return nightly.verifyDueAt ? `Kanıt Bekleniyor ${formatIstanbul(nightly.verifyDueAt, { hour: '2-digit', minute: '2-digit' })}` : 'Kanıt Bekleniyor'
+    case 'VERIFY': return nightly.readPages != null ? `Kanıt Okunuyor: ${count(nightly.readPages)} sayfa` : 'Kanıt Okunuyor'
     default: return ''
   }
 }
@@ -345,7 +345,7 @@ export const cycleLabel = (nightly?: FullStockNightly | null) => nightly?.cycle 
 /** A3's gate in one line. */
 export function gateText(gate: FullStockGate): string {
   const share = `%${(Math.round(gate.unreadableShare * 1000) / 10).toLocaleString('tr-TR')}`
-  return `Gölge geceleri: ${count(gate.nights)} · yalnız farkta gitmeyip tam gönderimin değiştirdiği: ${count(gate.missedByDiff)} · okunamayan: ${share} · tam gönderime dönen: ${count(gate.fallbacks)}`
+  return `Gölge geceleri: ${count(gate.nights)}, yalnız farkta gitmeyip tam gönderimin değiştirdiği: ${count(gate.missedByDiff)}, okunamayan: ${share}, tam gönderime dönen: ${count(gate.fallbacks)}`
 }
 
 /** PttAVM gives no stock or price per colour and size combination: Yalnız Farkı Gönder is shut there (FULL or SHADOW only). */
@@ -379,17 +379,17 @@ export function lastCycleLine(item: FullStockOverview): string {
   const run = item.run ?? item.lastNightly ?? null
   const skippedAt = item.schedule.lastSkippedAt
   if (item.schedule.lastSkipReason && skippedAt && (!run || Date.parse(skippedAt) > Date.parse(run.completedAt ?? run.createdAt)))
-    return `${stamp(skippedAt)} · Atlandı: ${item.schedule.lastSkipReason}`
+    return `${stamp(skippedAt)}, Atlandı: ${item.schedule.lastSkipReason}`
   if (!run) return 'Henüz çalışmadı'
   const at = stamp(run.completedAt ?? run.createdAt)
-  if (run.status === 'RUNNING') return `${at} · ${phaseText(run) || 'Sürüyor'}`
+  if (run.status === 'RUNNING') return `${at}, ${phaseText(run) || 'Sürüyor'}`
   const nightly = run.nightly
-  if (nightly?.breaker) return `${at} · ${nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu'}${nightly.breakerLabel ? `: ${nightly.breakerLabel}` : ''}`
-  if (run.status === 'PAUSED' || run.status === 'CANCELLED' || run.status === 'INCOMPLETE') return `${at} · ${runStatusText(run)}${run.pauseReason ? `: ${run.pauseReason}` : ''}`
+  if (nightly?.breaker) return `${at}, ${nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu'}${nightly.breakerLabel ? `: ${nightly.breakerLabel}` : ''}`
+  if (run.status === 'PAUSED' || run.status === 'CANCELLED' || run.status === 'INCOMPLETE') return `${at}, ${runStatusText(run)}${run.pauseReason ? `: ${run.pauseReason}` : ''}`
   if (nightly && nightly.listingsRead != null) {
     const sent = run.mode === 'SHADOW' && nightly.cycle === 'HOURLY' ? `${maybe(nightly.wouldSend)} gönderilirdi` : `${count(run.sent)} gönderildi`
-    return `${at} · ${count(nightly.listingsRead)} okundu · ${maybe(nightly.diff)} fark · ${sent}`
+    return `${at}, ${count(nightly.listingsRead)} okundu, ${maybe(nightly.diff)} fark, ${sent}`
   }
   // No read (a full send, PttAVM): what went out and what the marketplace confirmed.
-  return `${at} · ${count(run.sent)} gönderildi · ${count(run.applied)} uygulandı${nightly?.notProven != null ? ` · ${count(nightly.notProven)} kanıtlanamadı` : ''}`
+  return `${at}, ${count(run.sent)} gönderildi, ${count(run.applied)} uygulandı${nightly?.notProven != null ? `, ${count(nightly.notProven)} kanıtlanamadı` : ''}`
 }

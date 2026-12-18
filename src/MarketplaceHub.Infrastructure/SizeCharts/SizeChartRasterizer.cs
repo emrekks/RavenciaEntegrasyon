@@ -21,6 +21,9 @@ public static class SizeChartRasterizer
         if (svg.Length is 0 or > MaxSvgBytes || !LooksLikeSvg(svg))
             throw new SizeChartException("AI_IMAGE_INVALID", "Claude'un ürettiği dosya bir SVG çizimi değil; görsel eklenmedi. Tekrar deneyin.", 502);
         _ = Configured.Value;
+        // The renditions' libvips settings (which block the untrusted loaders) are applied once, process-wide, by whoever
+        // comes first: here, before the SVG loader is opened, so they can never land between that and the load below.
+        Files.ProductMediaRenditions.EnsureLibraryConfigured();
         // ProductMediaRenditions blocks every untrusted loader (SVG among them) when it first runs, so the SVG buffer
         // loader is opened again for each chart; the renditions refuse an SVG source themselves.
         Operation.Block("VipsForeignLoadSvgBuffer", false);

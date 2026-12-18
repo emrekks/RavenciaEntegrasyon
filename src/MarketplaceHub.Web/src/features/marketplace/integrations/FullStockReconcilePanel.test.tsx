@@ -117,7 +117,7 @@ describe('full stock reconcile text', () => {
     expect(scheduleText(schedule('DAILY'))).toBe('Her gün 01:10')
     expect(scheduleText(schedule('DAILY'), false)).toBe('Her gün 01:10; otomatik fiyat-stok yazması açılınca çalışır.')
     expect(paceText(summary)).not.toContain('15 dakika')
-    expect(priceFigures(summary).map(figure => figure.value)).toEqual(['167', '12 / 155', '4.008 TL', '120,5 TL · %18', '3'])
+    expect(priceFigures(summary).map(figure => figure.value)).toEqual(['167', '12 / 155', '4.008 TL', '120,5 TL, %18', '3'])
     expect(priceFigures(summary)[4].label).toBe('Fiyatı İlk Kez Gidecek')
     expect(summaryFigures(summary).map(figure => figure.value)).toEqual(['3.140', '1.949', '1.191', '3.060', '1 saat 45 dakika'])
     expect(runFigures({
@@ -559,7 +559,7 @@ describe('full stock nightly way', () => {
     outcomes: [{ code: 'NOT_REFLECTED', label: 'Kapanmadı: pazaryeri gönderileni göstermiyor', kind: 'OPEN', count: 2 }],
     readPages: null,
     readListings: null,
-    line: '3.012 okundu · 2 kapanmadı',
+    line: '3.012 okundu, 2 kapanmadı',
     problemCount: 2,
     proven: true,
     cycle: null,
@@ -621,11 +621,11 @@ describe('full stock nightly way', () => {
   }
 
   it('says the phase, the figures and the gate in words', () => {
-    expect(phaseText({ status: 'RUNNING', processed: 0, planned: 0, nightly: { ...nightly, phase: 'READ', readPages: 12 } })).toBe('Okunuyor · 12 sayfa')
-    expect(phaseText({ status: 'RUNNING', processed: 2, planned: 3, nightly: { ...nightly, phase: 'SEND' } })).toBe('Gönderiliyor · 2/3')
+    expect(phaseText({ status: 'RUNNING', processed: 0, planned: 0, nightly: { ...nightly, phase: 'READ', readPages: 12 } })).toBe('Okunuyor: 12 sayfa')
+    expect(phaseText({ status: 'RUNNING', processed: 2, planned: 3, nightly: { ...nightly, phase: 'SEND' } })).toBe('Gönderiliyor 2/3')
     expect(phaseText({ status: 'COMPLETED', processed: 3, planned: 3, nightly })).toBe('')
     expect(nightlyFigures(run, nightly).map(figure => figure.value)).toEqual(['3.012', '2.940', '41 (30 / 14)', '3.012', '66', '39', '2', '25 / 6', '1', '0', '4 / 0'])
-    expect(gateText(gate)).toBe('Gölge geceleri: 1 · yalnız farkta gitmeyip tam gönderimin değiştirdiği: 0 · okunamayan: %1 · tam gönderime dönen: 0')
+    expect(gateText(gate)).toBe('Gölge geceleri: 1, yalnız farkta gitmeyip tam gönderimin değiştirdiği: 0, okunamayan: %1, tam gönderime dönen: 0')
     expect(gateStatus(gate, 'TRENDYOL')).toMatchObject({ text: 'Fark Moduna Geçiş: 1 / 3 Gece', warn: false })
     expect(gateStatus({ ...gate, nights: 4, ready: true, reasons: [] }, 'TRENDYOL').text).toBe('Fark Moduna Geçiş: Hazır (3 / 3 Gece)')
     expect(gateStatus(gate, 'PTTAVM').text).toBe('Fark Moduna Geçiş: PttAVM’de Yok')
@@ -635,16 +635,16 @@ describe('full stock nightly way', () => {
     expect(fullStockFlow({ ...flowBase, run: { ...run, status: 'RUNNING', nightly: { ...nightly, phase: 'VERIFY_WAIT' } } }).label).toBe('Kanıt Bekleniyor')
     // The morning summary on the flow row (phase A4): open lines need a look, a clean night says its line.
     // The record's own count, not the night's lines: one night's lines open no record (phase A4).
-    expect(fullStockFlow({ ...flowBase, lastCompletedAt: '2030-01-02T02:00:00Z', run }, Date.parse('2030-01-02T08:00:00Z'))).toMatchObject({ label: 'Güncel', detail: 'Son gece: 3.012 okundu · 2 kapanmadı' })
-    expect(fullStockFlow({ ...flowBase, openDiffProblem: 2, lastCompletedAt: '2030-01-02T02:00:00Z', run }, Date.parse('2030-01-02T08:00:00Z'))).toMatchObject({ label: '2 Kapanmadı', issue: true, detail: 'Son gece: 3.012 okundu · 2 kapanmadı' })
+    expect(fullStockFlow({ ...flowBase, lastCompletedAt: '2030-01-02T02:00:00Z', run }, Date.parse('2030-01-02T08:00:00Z'))).toMatchObject({ label: 'Güncel', detail: 'Son gece: 3.012 okundu, 2 kapanmadı' })
+    expect(fullStockFlow({ ...flowBase, openDiffProblem: 2, lastCompletedAt: '2030-01-02T02:00:00Z', run }, Date.parse('2030-01-02T08:00:00Z'))).toMatchObject({ label: '2 Kapanmadı', issue: true, detail: 'Son gece: 3.012 okundu, 2 kapanmadı' })
     // A late run still says so with an open record.
     expect(fullStockFlow({ ...flowBase, openDiffProblem: 2, lastCompletedAt: '2029-12-30T02:00:00Z', run }, Date.parse('2030-01-02T08:00:00Z'))).toMatchObject({ label: 'Gecikiyor', issue: true })
     expect(fullStockFlow(
-      { ...flowBase, lastCompletedAt: '2030-01-02T02:00:00Z', run: { ...run, nightly: { ...nightly, openDiff: 0, notProven: 0, line: '3.012 okundu · 0 kapanmadı' } } },
+      { ...flowBase, lastCompletedAt: '2030-01-02T02:00:00Z', run: { ...run, nightly: { ...nightly, openDiff: 0, notProven: 0, line: '3.012 okundu, 0 kapanmadı' } } },
       Date.parse('2030-01-02T08:00:00Z')
     )).toMatchObject({
       label: 'Güncel',
-      detail: 'Son gece: 3.012 okundu · 0 kapanmadı'
+      detail: 'Son gece: 3.012 okundu, 0 kapanmadı'
     })
   })
 

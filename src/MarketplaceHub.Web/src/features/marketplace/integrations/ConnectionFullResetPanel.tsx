@@ -24,7 +24,7 @@ export function connectionFullResetQueryKey(connectionId: string) {
 
 export function fullResetStatusText(job: ConnectionFullResetView['job']) {
   if (!job) return null
-  if (connectionFullResetRunning(job.status)) return `Sıfırlama sürüyor${job.progressPercent !== null ? ` · %${job.progressPercent}` : ''}: ${job.progressLabel ?? 'Sırada bekliyor'}`
+  if (connectionFullResetRunning(job.status)) return `Sıfırlama sürüyor${job.progressPercent !== null ? ` (%${job.progressPercent})` : ''}: ${job.progressLabel ?? 'Sırada bekliyor'}`
   if (job.status === 'SUCCEEDED') return `Son tam sıfırlama ${formatIstanbul(job.createdAt)} tarihinde başlatıldı ve tamamlandı.`
   if (job.status === 'CANCELLED') return 'Son tam sıfırlama iptal edildi.'
   return `Son tam sıfırlama tamamlanamadı${job.progressLabel ? `: ${job.progressLabel}` : '.'}`
