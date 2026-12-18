@@ -83,18 +83,21 @@ Bir sipariş durumu sekmede, satırdaki halkada, dışa aktarmada ve Shopify dur
 
 **Filtreler** (`OrdersPage.tsx`): Kargo; Fatura durumu (Fatura Bekliyor, Fatura İletiliyor, Fatura İletilemedi,
 İnceleme Gerekli, Faturası Mevcut, Fatura Oluşturulamadı ya da Alıcı Reddetti, Fatura Sonucu Belirsiz, Fatura İptal); Fatura Türü (Bireysel,
-Kurumsal, Kurumsal · Vergi No Yok); Bölge (Türkiye, Mikro İhracat, Belirsiz); Kısmi İptali Olanlar; Etiketi Yazdırılanlar /
+Kurumsal, Kurumsal (Vergi No Yok), Kurumsal (Vergi No Belirsiz)); Bölge (Türkiye, Mikro İhracat, Belirsiz); Kısmi İptali Olanlar; Etiketi Yazdırılanlar /
 Yazdırılmayanlar. Arama: sipariş numarası, ürün adı, stok kodu, barkod. **Rakamlardan oluşan arama müşteri kaydında
 aranmaz** (kimlik ve telefon numarası güvenliği; `OrderQueryService.OrderList.cs` › `SearchesCustomerSnapshot`).
 
-**Alıcı tipi** ("Bireysel", "Kurumsal", "Kurumsal · Vergi No Yok"): faturanın kendi kuralıyla hesaplanır ve siparişe
+**Alıcı tipi** ("Bireysel", "Kurumsal", "Kurumsal (Vergi No Yok)", "Kurumsal (Vergi No Belirsiz)"): faturanın kendi kuralıyla hesaplanır ve siparişe
 kaydedilir; filtre ve etiket aynı değeri okur (`OrderBuyerTypes.cs` › `OrderBuyerTypes`). Pazaryerinin açıkça bildirdiği tür önce gelir
-(Trendyol `commercial`; N11/Pazarama `invoiceType`; PttAVM `FaturaTip`). Vergi numarası olmayan ya da sağlama hanesi
-tutmayan kurumsal alıcı "Kurumsal · Vergi No Yok" olur.
+(Trendyol `commercial`; N11/Pazarama `invoiceType`; PttAVM `FaturaTip`). Vergi numarası olmayan kurumsal alıcı
+"Kurumsal (Vergi No Yok)" olur; vergi numarası gelmiş ama kullanılamayan (sağlama hanesi tutmayan ya da Hepsiburada'nın
+belirsiz vergi bilgisi) alıcı "Kurumsal (Vergi No Belirsiz)" olur (18 Ara 2026): gelen numara hiçbir zaman "yok" diye gösterilmez.
 
 **Hepsiburada** alıcı türü bildirmez; `11111111111` kimliği tek başına "bireysel" demek değildir (16 Kas 2026). Fatura
 nesnesine göre: yer tutucu `11111111111` + vergi numarası ve vergi dairesi yok → bireysel; yer tutucu kimlik + geçerli 10 haneli VKN + vergi
-dairesi → kurumsal; başka her bileşim (dairesiz VKN, yalnız daire, geçersiz ya da 11 haneli
+dairesi → kurumsal; yer tutucu kimlik + geçerli 11 haneli numara (şahıs şirketinin vergi numarası olarak TCKN'si) + vergi
+dairesi → kurumsal (18 Ara 2026, sipariş 4404029900: Hepsiburada panelinde "Kurumsal Müşteri"), fatura o numaraya kesilir
+ve e-Fatura/e-Arşiv mükellef sorgusuyla seçilir; başka her bileşim (dairesiz numara, yalnız daire, sağlama hanesi tutmayan
 numara, gerçek TCKN + vergi numarası) → belirsiz, fatura `EFATURAM_RECIPIENT_KIND_UNKNOWN` ile durur ve sahip karar verir
 (`TrendyolEFaturamCanonicalPayload.cs` › `HepsiburadaBuyerEvidence`). Her pazaryerinde ek koruma: siparişte geçerli şirket
 VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIENT_PLACEHOLDER_FOR_CORPORATE`;

@@ -193,7 +193,9 @@ public sealed class TrendyolCarrierCatalogTests
         Assert.Equal("Konya", recipient.GetProperty("city").GetString());
         Assert.Equal("Selçuklu", recipient.GetProperty("district").GetString());
         Assert.Equal("Örnek Cadde No:1", recipient.GetProperty("address").GetString());
-        Assert.Equal("Örnek Ticaret Ltd.", recipient.GetProperty("name").GetString());
+        // An 11-digit identity makes the recipient a person in UBL (RecipientPersonName, 18 Dec 2026): name and surname
+        // apart, not the company name a VKN recipient would carry.
+        Assert.Equal(("Ayşe", "Örnek"), (recipient.GetProperty("name").GetString(), recipient.GetProperty("surname").GetString()));
     }
 
     [Fact]

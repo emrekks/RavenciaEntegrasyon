@@ -65,8 +65,9 @@ export type PublicationAttributeIssues = {
   // The product's category has no current mapping on the store (none, or one to a category the store no longer lists):
   // the card offers "Kategori Eşle".
   categoryMapping?: 'missing' | 'stale'
-  // The mapped category's name on the store, and the saved category of a mapping that no longer counts.
+  // The mapped category's name and path on the store, and the saved category of a mapping that no longer counts.
   categoryScopeName?: string
+  categoryScopePath?: string
   savedCategoryId?: string
   // Fields with a value gap whose value list the panel does not hold yet (the reference read stores them field by field).
   missingValueLists?: string[]
