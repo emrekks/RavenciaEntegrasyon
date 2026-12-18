@@ -529,6 +529,11 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   değil, ayrı ilandır: Karşılaştırma'da **Panelde Eşleşme Yok** görünür (stoğu varsa işaretlenir). Bağlı varyantın satış durumu da kendi
   barkodundan okunur. Gönderimler değişmedi (bağlantının barkoduna gider) (`MarketplaceComparisonJob.cs` › `Match`;
   `ListingSaleStateReads.cs` › `ListingSaleStateReads`).
+- **Karşılaştırma okuması satış durumunu da yazar** (19 Ara 2026): Trendyol, Hepsiburada, N11 ve Pazarama'da Pazaryeri
+  Karşılaştırması ve Stok ve Fiyat Kontrolü'nün saatlik/gece okuması, sayfada adı geçen bağlı varyantların satış durumunu gece
+  doğrulamasıyla aynı kuralla kaydeder; bağlantının sağlığına, görülme zamanına ve gönderimlere dokunmaz. Önce gün içinde
+  yayınlanan ürün (canlı 18 Ara: MZ048, Hepsiburada) gece doğrulamasına kadar "bilinmiyor" kalıyordu. PttAVM (modelin durumu) ve
+  Shopify yazmaz (`PlatformProfile.ListsVariantSaleState`; `VariantLinkBookkeeping.cs` › `RecordSaleStatesOnly`).
 - Platform sınırları: Trendyol aynı isteği 15 dk tekrar kabul etmez, barkod başına stok ≤20.000; Hepsiburada sonuçta yalnız
   reddedilen SKU'ları sayar; N11'de `listPrice ≥ salePrice`, n11depom SKU'su yalnız fiyat alır; Pazarama mevcut değere eşit
   fiyat/stoğu reddeder, %70+ indirim onaya düşer; PttAVM aynı istek 5 dk tekrar edilemez.

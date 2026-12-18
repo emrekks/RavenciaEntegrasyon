@@ -63,16 +63,8 @@ internal sealed class VariantLinkBookkeeping(
     // heal: false (an observing verification run) records only when the code was seen and leaves its health alone.
     internal async Task MarkVariantLinksSeen(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page, CancellationToken cancellationToken, bool heal = true)
     {
-        var codes = page.SelectMany(product => product.Variants.SelectMany(variant => new[] { variant.ExternalVariantId, variant.Sku, variant.Barcode }))
-            .Where(code => !string.IsNullOrWhiteSpace(code))
-            .Select(code => Short(code!.Trim(), 256))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        if (codes.Length == 0) return;
+        if (LinksNamedOn(db, tenantId, connectionId, page) is not { } seen) return;
         var now = timeProvider.GetUtcNow();
-        var seen = db.MarketplaceVariantLinks
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
-                && (codes.Contains(x.ExternalId) || x.ExternalSku != null && codes.Contains(x.ExternalSku) || x.ExternalBarcode != null && codes.Contains(x.ExternalBarcode)));
         // The sale state is only read, so an observing run records it too.
         await RecordVariantSaleStates(seen, page, now, cancellationToken);
         if (!heal)
@@ -87,6 +79,29 @@ internal sealed class VariantLinkBookkeeping(
                 .SetProperty(x => x.HealthChangedAt, x => x.HealthStatus != null && x.HealthStatus != MarketplaceVariantLinkHealth.Unlinked ? now : x.HealthChangedAt)
                 .SetProperty(x => x.HealthReason, x => x.HealthStatus != null && x.HealthStatus != MarketplaceVariantLinkHealth.Unlinked ? null : x.HealthReason)
                 .SetProperty(x => x.HealthStatus, x => x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked ? MarketplaceVariantLinkHealth.Unlinked : null), cancellationToken);
+    }
+
+    // The links whose code (their id, or the marketplace stock code or barcode beside it) is on the page; null when the page names none.
+    private static IQueryable<MarketplaceVariantLink>? LinksNamedOn(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page)
+    {
+        var codes = page.SelectMany(product => product.Variants.SelectMany(variant => new[] { variant.ExternalVariantId, variant.Sku, variant.Barcode }))
+            .Where(code => !string.IsNullOrWhiteSpace(code))
+            .Select(code => Short(code!.Trim(), 256))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (codes.Length == 0) return null;
+        return db.MarketplaceVariantLinks
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
+                && (codes.Contains(x.ExternalId) || x.ExternalSku != null && codes.Contains(x.ExternalSku) || x.ExternalBarcode != null && codes.Contains(x.ExternalBarcode)));
+    }
+
+    // A read that judges no link (Pazaryeri Karşılaştırması, the hourly and nightly reads of Stok ve Fiyat Kontrolü) records only the
+    // sale state its page names, by the same rule as the listing verification: no seen time, no health, nothing else a send checks.
+    // Before, a listing published during the day kept an unknown sale state until the next night's verification although the hourly
+    // read already listed it (live 18 Dec 2026, MZ048 on Hepsiburada: 24 variants read SAME at 21:50 UTC, none with a sale state).
+    internal static async Task RecordSaleStatesOnly(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (LinksNamedOn(db, tenantId, connectionId, page) is { } named) await RecordVariantSaleStates(named, page, now, cancellationToken);
     }
 
     // The sale state the page gives each link it names (ListingSaleStateReads): what the marketplace says now, unknown

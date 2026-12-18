@@ -6,8 +6,9 @@ import rule from './publication-value-rule.cases.json'
 // The publish check's half of one rule: the Trendyol and Hepsiburada composers run the same cases on the server
 // (PublicationValueRuleAgreementPostgreSqlTests reads this file too), so what the card lets through is what the
 // publication sends, and what it blocks is what the publication refuses (owner, 18 Dec 2026: "kırmızı hata yoktu ama
-// gönderemedi").
+// gönderemedi"). A value the publication leaves out (leftOutOn) is a yellow warning that says so (owner, 19 Dec 2026).
 type ValueKind = 'mapped' | 'unmapped' | 'stale' | 'empty'
+type RuleCase = { name: string; required: boolean; value: string; blocks: boolean; leftOutOn?: string[] }
 
 function check(platform: { code: string; name: string }, required: boolean, kind: ValueKind) {
   const value = { id: 'v-value', label: rule.value }
@@ -30,11 +31,23 @@ function check(platform: { code: string; name: string }, required: boolean, kind
   })
 }
 
+const fix = { externalAttributeId: 'f-field', attributeName: rule.attribute, localValueId: 'v-value', valueLabel: rule.value }
+
 describe('one rule for a panel value: the publish check agrees with the publication', () => {
   for (const platform of rule.platforms) {
-    for (const item of rule.cases) {
-      it(`${platform.name}: ${item.name} ${item.blocks ? 'blocks' : 'goes'}`, () => {
+    for (const item of rule.cases as RuleCase[]) {
+      const leftOut = item.leftOutOn?.includes(platform.code) === true
+      it(`${platform.name}: ${item.name} ${leftOut ? 'goes without the value, with a warning' : item.blocks ? 'blocks' : 'goes'}`, () => {
         const result = check(platform, item.required, item.value as ValueKind)
+        if (leftOut) {
+          // Never a block: one yellow warning naming the field and the value, saying it is not sent, with its fix.
+          expect(result.requiredIssues).toEqual([])
+          expect(result.optionalWarnings).toHaveLength(1)
+          expect(result.optionalWarnings[0]).toMatchObject({ attribute: rule.attribute, leftOut: true, fix })
+          expect(result.optionalWarnings[0].detail).toContain(rule.value)
+          expect(result.optionalWarnings[0].detail).toContain('gönderilmez')
+          return
+        }
         if (!item.blocks) {
           expect(result.requiredIssues).toEqual([])
           // Nothing to warn about either: an empty optional field is simply not sent.
@@ -47,14 +60,15 @@ describe('one rule for a panel value: the publish check agrees with the publicat
         expect(result.requiredIssues[0].attribute).toBe(rule.attribute)
         if (item.value !== 'empty') {
           expect(result.requiredIssues[0].detail).toContain(rule.value)
-          expect(result.requiredIssues[0].fix).toEqual({ externalAttributeId: 'f-field', attributeName: rule.attribute, localValueId: 'v-value', valueLabel: rule.value })
+          expect(result.requiredIssues[0].fix).toEqual(fix)
         }
       })
     }
   }
 
   it('names an unmapped value as the owner reads it', () => {
-    expect(check(rule.platforms[0], false, 'unmapped').requiredIssues[0].detail).toBe('“Yıkamalı” değeri Trendyol’da eşlenmemiş.')
+    expect(check(rule.platforms[0], false, 'unmapped').optionalWarnings[0].detail).toBe('“Yıkamalı” değeri Trendyol’da eşlenmemiş. Alan zorunlu değil; eşlenene kadar bu değer gönderilmez.')
+    expect(check(rule.platforms[0], true, 'unmapped').requiredIssues[0].detail).toBe('“Yıkamalı” değeri Trendyol’da eşlenmemiş.')
     expect(check(rule.platforms[1], false, 'unmapped').requiredIssues[0].detail).toBe('“Yıkamalı” değeri Hepsiburada’da eşlenmemiş.')
   })
 })

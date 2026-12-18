@@ -113,6 +113,10 @@ public static class MarketplaceComparisonPolicy
     // 2026 gave the same 198 codes twice, a steady count, not a moving list) and stay two listings.
     public static bool OneListingPerCode(string platformCode) => platformCode is PlatformCodes.Shopify or PlatformCodes.Hepsiburada;
 
+    // Where a comparison's read records the sale state of the links it names (VariantLinkBookkeeping.RecordSaleStatesOnly): the
+    // marketplaces whose list names each variant's own sale state under the link's code (PlatformProfile.ListsVariantSaleState).
+    public static bool RecordsSaleState(string platformCode) => PlatformProfile.TryOf(platformCode)?.ListsVariantSaleState == true;
+
     // Whether a read by position saw its list move between two pages: the marketplace named another total than the page
     // before (a listing added or removed meanwhile shifts every later position).
     public static bool TotalMoved(int pagesRead, int? totalBefore, int? totalNow) =>

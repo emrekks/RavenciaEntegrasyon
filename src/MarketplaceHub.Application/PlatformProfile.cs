@@ -101,6 +101,14 @@ public sealed record PlatformProfile
     /// </summary>
     public bool TakesPriceWithoutStock { get; init; }
 
+    /// <summary>
+    /// Whether the catalog list names each variant's own sale state under the link's code (Trendyol onSale, Hepsiburada isSalable,
+    /// n11 saleStatus, Pazarama productStatus): then a comparison's read records it on the links as the nightly verification does
+    /// (MarketplaceComparisonPolicy.RecordsSaleState). Not PTT AVM (a model's state, matched by colour and size in the verification
+    /// only) and not Shopify (no sale state of its own in the read).
+    /// </summary>
+    public bool ListsVariantSaleState { get; init; }
+
     /// <summary>The six marketplaces in the order the panel lists them.</summary>
     public static IReadOnlyList<PlatformProfile> All { get; } =
     [
@@ -109,7 +117,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Trendyol, DisplayName = "Trendyol", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 30,
             ReconcileMaxBatchesPerHour = 120, ReconcileStartHour = 1, ReconcileStartMinute = 10, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = true, ReadsCategoryAttributes = true, OrderCommissionSource = null, LooksUpProductImageByBarcode = true,
-            SendsOrderTotal = true, TakesPriceWithoutStock = true,
+            SendsOrderTotal = true, TakesPriceWithoutStock = true, ListsVariantSaleState = true,
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REPORTED", "REJECTED", "WAITING_FOR_APPROVE"], LiveDays = 14, FirstPage = 0,
@@ -121,7 +129,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Hepsiburada, DisplayName = "Hepsiburada", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = true, SendsOrderTotal = true,
-            ReturnApprovalChoosesRefundOrExchange = true,
+            ReturnApprovalChoosesRefundOrExchange = true, ListsVariantSaleState = true,
             OrderCommissionSource = "Hepsiburada muhasebe kayıtlarından (komisyon faturası, iadesi ve düzeltmesi)",
             Questions = new()
             {
@@ -134,7 +142,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.N11, DisplayName = "N11", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 40, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = false, SendsOrderTotal = true,
-            OrderCommissionSource = "N11 hakediş kaydındaki oran ve tahsil edilen tutardan",
+            OrderCommissionSource = "N11 hakediş kaydındaki oran ve tahsil edilen tutardan", ListsVariantSaleState = true,
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED"], LiveDays = 14, FirstPage = 0,
@@ -146,7 +154,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Pazarama, DisplayName = "Pazarama", ReconcileBatchSize = 1000, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 55, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, ReadsBrandList = true, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = false, SendsOrderTotal = true,
-            OrderCommissionSource = "Pazarama finans hareketlerinden",
+            OrderCommissionSource = "Pazarama finans hareketlerinden", ListsVariantSaleState = true,
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REJECTED"], LiveDays = 14, FirstPage = 1,

@@ -1,5 +1,5 @@
 {
-  "about": "One rule for a panel attribute value, run by the publish check (publication-value-rule.test.ts) and by the Trendyol and Hepsiburada publication composers (PublicationValueRuleAgreementPostgreSqlTests): both must give every case the outcome written here. A value the store cannot take blocks whether its field is required or optional; a field the product leaves empty blocks only when it is required. Live 18 Dec 2026: MZ048 Ürün Detayı 'Yıkamalı' (Trendyol) and MZ066/MZ067 'Bağlama Detaylı' (Hepsiburada) showed a yellow warning and were refused.",
+  "about": "One rule for a panel attribute value, run by the publish check (publication-value-rule.test.ts) and by the Trendyol and Hepsiburada publication composers (PublicationValueRuleAgreementPostgreSqlTests): both must give every case the outcome written here. A value the store cannot take blocks when its field is required; on an optional field it blocks too, except on the marketplaces in leftOutOn, whose publication leaves that value out (the check warns in yellow that it is not sent). A field the product leaves empty blocks only when it is required. Live 18 Dec 2026: MZ048 Ürün Detayı 'Yıkamalı' (Trendyol) and MZ066/MZ067 'Bağlama Detaylı' (Hepsiburada) showed a yellow warning and were refused; 19 Dec 2026 the owner: an optional Trendyol field goes yellow and the card goes without the value.",
   "attribute": "Ürün Detayı",
   "value": "Yıkamalı",
   "platforms": [
@@ -8,8 +8,8 @@
   ],
   "cases": [
     { "name": "optional field, value mapped", "required": false, "value": "mapped", "blocks": false },
-    { "name": "optional field, value not mapped", "required": false, "value": "unmapped", "blocks": true },
-    { "name": "optional field, value mapped on an older value list", "required": false, "value": "stale", "blocks": true },
+    { "name": "optional field, value not mapped", "required": false, "value": "unmapped", "blocks": true, "leftOutOn": ["TRENDYOL"] },
+    { "name": "optional field, value mapped on an older value list", "required": false, "value": "stale", "blocks": true, "leftOutOn": ["TRENDYOL"] },
     { "name": "optional field, no value on the product", "required": false, "value": "empty", "blocks": false },
     { "name": "required field, value mapped", "required": true, "value": "mapped", "blocks": false },
     { "name": "required field, value not mapped", "required": true, "value": "unmapped", "blocks": true },

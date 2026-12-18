@@ -10,14 +10,15 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // The composers' half of one rule for a panel attribute value (owner, 18 Dec 2026: "kırmızı hata yoktu ama gönderemedi"):
 // the web's publish check runs the same cases (src/MarketplaceHub.Web/src/features/catalog/publication-value-rule.test.ts)
 // from the same file, so what the card lets through is what Trendyol and Hepsiburada are sent, and what it blocks is what
-// the composer refuses. A value the store cannot take (no mapping, or one on an older value list) is refused whether its
-// field is required or optional, naming the field and the value; a field the product leaves empty is refused only when it
-// is required, and an optional one simply goes without it.
+// the composer refuses. A value the store cannot take (no mapping, or one on an older value list) is refused when its field
+// is required, naming the field and the value; on an optional field too, except where the case leaves it out (LeftOutOn:
+// Trendyol since 19 Dec 2026), where the card goes without that value. A field the product leaves empty is refused only when
+// it is required, and an optional one simply goes without it.
 [Collection("postgres-integration")]
 public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     private sealed record Platform(string Code, string Name);
-    private sealed record Case(string Name, bool Required, string Value, bool Blocks);
+    private sealed record Case(string Name, bool Required, string Value, bool Blocks, List<string>? LeftOutOn = null);
     private sealed record Rule(string Attribute, string Value, List<Platform> Platforms, List<Case> Cases);
 
     private static Rule ReadRule()
@@ -110,7 +111,13 @@ public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenan
                 ? await new ProductPublicationComposer(db, configuration).BuildAsync(tenant.Id, product.Id, connection.Id, CancellationToken.None)
                 : await new HepsiburadaProductPublicationComposer(db, configuration).BuildAsync(tenant.Id, product.Id, connection.Id, CancellationToken.None);
             var scenario = $"{platform.Name}: {item.Name}";
-            if (item.Blocks)
+            if (item.LeftOutOn?.Contains(platformCode) == true)
+            {
+                // The card goes, without the field: the value the store cannot take is left out, nothing else changes.
+                Assert.True(result.Succeeded, $"{scenario} should go without the value: {result.Error?.Code} {result.Error?.Message}");
+                Assert.False(SendsTheField(result.Value!.PayloadJson, trendyol, fieldExternalId), $"{scenario} must not send the field.");
+            }
+            else if (item.Blocks)
             {
                 Assert.False(result.Succeeded, $"{scenario} should be refused, as the publish check blocks it.");
                 var message = result.Error!.Message;
@@ -129,6 +136,15 @@ public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenan
             db.ChangeTracker.Clear();
         }
         await transaction.RollbackAsync();
+    }
+
+    // Whether the send carries the field at all, with any value.
+    private static bool SendsTheField(string payloadJson, bool trendyol, string fieldExternalId)
+    {
+        using var payload = JsonDocument.Parse(payloadJson);
+        if (!trendyol) return payload.RootElement[0].GetProperty("attributes").TryGetProperty(fieldExternalId, out _);
+        return payload.RootElement.GetProperty("items")[0].GetProperty("attributes").EnumerateArray()
+            .Any(x => x.GetProperty("attributeId").GetInt64().ToString(System.Globalization.CultureInfo.InvariantCulture) == fieldExternalId);
     }
 
     // Whether the send carries the field with the mapped value: Trendyol by ids, Hepsiburada by the value's name.

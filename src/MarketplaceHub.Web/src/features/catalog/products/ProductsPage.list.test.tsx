@@ -125,7 +125,8 @@ describe('ProductsPage on the slim list answer', () => {
     act(() => marks().find(mark => mark.getAttribute('aria-label')?.startsWith('PttAVM'))!.click())
     const menu = container.querySelector('tbody .rr-sale-menu')!
     expect(menu.textContent).toContain('Bu ürün PttAVM’ye bağlı değil.')
-    expect(menu.querySelector('[role="menuitem"]')).toBeNull()
+    // The one action stays in its place, disabled while there is nothing it could change.
+    expect(Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'), item => [item.textContent, item.disabled])).toEqual([['Satış Durumunu Güncelle', true]])
     act(() => root.unmount())
     await render('OPERATOR')
     expect(marks().some(mark => mark.hasAttribute('aria-haspopup'))).toBe(false)

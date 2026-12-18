@@ -35,7 +35,9 @@ export function SaleStatusDialog({ productIds, close: asked, platformCode, onClo
   const direction = asked ?? picked
   const close = direction ?? false
   const choosing = asked === undefined
-  const ticked = (id: string) => choosing ? toggled.has(id) : !toggled.has(id)
+  // From a mark's card the marketplace is already chosen: its store starts ticked as soon as a direction is picked.
+  const preset = choosing && Boolean(platformCode)
+  const ticked = (id: string) => choosing && !preset ? toggled.has(id) : !toggled.has(id)
   const open = (store: SaleStore) => direction !== undefined && saleChanges(store, close) > 0 && !queued.current.some(item => item.store.connectionId === store.connectionId)
   const models = (closing: boolean) => stores.reduce((sum, store) => sum + saleChanges(store, closing), 0)
   const chosen = stores.filter(store => open(store) && ticked(store.connectionId))
