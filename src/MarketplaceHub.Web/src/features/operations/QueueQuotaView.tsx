@@ -179,7 +179,6 @@ export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => v
 
     <section className="qq-section" aria-labelledby="qq-latency">
       <h2 id="qq-latency">Siparişin Panele Ulaşma Süresi</h2>
-      <p className="qq-sub">Son 24 saatte panele gelen yeni siparişler: pazaryerindeki sipariş anından panele kaydına kadar. Webhook ile gelenlerde süre, pazaryerinin bildirimi göndermesi ve panelin işlemesi olarak ayrılır.</p>
       {
         latency.isLoading ? <Busy text="Sipariş süreleri yükleniyor…" /> : latency.isError && !latency.data ? <p role="alert"
           className="qq-error">Sipariş süreleri alınamadı.</p> : (
@@ -217,7 +216,6 @@ export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => v
 
     <section className="qq-section" aria-labelledby="qq-quota">
       <h2 id="qq-quota">Pazaryeri Kotası</h2>
-      <p className="qq-sub">Son 1 saatte her kotaya giden istekler: en yoğun dakika, kodun dakikalık sınırıyla karşılaştırılır. Sınırı tutulmayan kotada yalnız kullanım gösterilir.</p>
       {
         quota.isLoading ? <Busy text="Kota yükleniyor…" /> : quota.isError && !quota.data ? <p role="alert"
           className="qq-error">Kota ölçümleri alınamadı.</p> : quotaRows.length === 0 ? <EmptyState icon="connect"
@@ -253,7 +251,6 @@ export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => v
 
     <section className="qq-section" aria-labelledby="qq-states">
       <h2 id="qq-states">Duruma Göre İşler</h2>
-      <p className="qq-sub">{windowLabel} içinde oluşturulan işler.</p>
       {counts.isLoading ? <Busy text="Sayılar yükleniyor…" /> : states.length === 0 ? <EmptyState icon="jobs" title="İş Yok">Bu aralıkta iş yok.</EmptyState> : <ul className="qq-states">
         {states.map(state => <li key={state.status} className={`is-${state.status.toLowerCase()}`}><span>{state.label}</span><strong>{state.count.toLocaleString('tr-TR')}</strong></li>)}
       </ul>}

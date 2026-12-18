@@ -35,7 +35,6 @@ export function JobSentDetail({ write }: { write: JobWriteSummary }) {
       <h3 id="job-sent-title">Gönderilen Bilgiler</h3>
       {write.note && <p className="jobs-write-note">{write.note}</p>}
       {!sendsNothing && <>
-        <p className="jobs-write-note">Her satır pazaryerine giden bir isteği gösterir; değerler değil, gönderilen alanlar listelenir.</p>
         <dl className="jobs-write-facts">
           {write.trigger && <div><dt>Gönderim Nedeni</dt><dd>{sendLogTriggerLabel(write.trigger)}</dd></div>}
           {write.requests.map(request => <div key={`${request.key}-${request.id}`}><dt>{writeRequestLabel(request.key)}</dt><dd className="is-code">{request.id}</dd></div>)}

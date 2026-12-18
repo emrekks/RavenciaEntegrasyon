@@ -178,7 +178,7 @@ describe('the editor window with marketplace prices', () => {
     await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent?.startsWith('Trendyol'))!.click() })
     expect(document.body.querySelector('.rr-mx-box input[aria-label*="Trendyol"]')).toBeNull()
     expect(document.body.querySelector('.rr-mx-follow')).not.toBeNull()
-    expect(document.body.textContent).toContain('Tüm varyantlar için')
+    expect(document.body.textContent).not.toContain('Tüm varyantlar için')
     await click(document.body.querySelector<HTMLInputElement>('input[aria-label="Trendyol özel fiyat"]')!)
     // The switch is a draft of the window: the editor's own state changes only with Varyantlara Uygula.
     expect(toggle).not.toHaveBeenCalled()

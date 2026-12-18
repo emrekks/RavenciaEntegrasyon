@@ -1,0 +1,1 @@
+Ekranlardaki gereksiz açıklama satırları kaldırıldı
