@@ -199,20 +199,14 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             }
             if (assignment.ValueId is not Guid valueId)
             {
-                if (remote.AllowsCustomValue != true)
-                    return Fail(PublicationValueRefusal.Code, string.IsNullOrWhiteSpace(CustomValue(assignment))
-                        ? $"'{remote.Name}' serbest değer kabul etmiyor; doğrulanmış değer eşlemesi gereklidir."
-                        : $"'{remote.Name}' serbest değer kabul etmiyor ('{CustomValue(assignment)}'); listeden bir değer seçip eşleyin.");
+                if (remote.AllowsCustomValue != true) return Fail(PublicationValueRefusal.Code, PublicationValueRefusal.FreeValue(remote.Name, CustomValue(assignment)));
                 continue;
             }
-            // An optional field's value is refused like a required one's (PublicationValueRefusal): Trendyol takes no value
-            // it does not list, and the publish check blocks it the same way.
+            // Refused for an optional field too, as the publish check blocks it (PublicationValueRefusal).
             var valueScope = $"{categoryMapping.ExternalId}/{attributeMapping.ExternalId}";
             var valueMappings = await VerifiedValueMappingsAsync(tenantId, connectionId, valueScope, valueId, cancellationToken);
             var valueLabel = mappedLocalValues.FirstOrDefault(value => value.Id == valueId)?.Value ?? "seçili değer";
-            if (valueMappings.InCurrentSnapshot == 0)
-                return Fail(PublicationValueRefusal.Code, valueMappings.All.Count > 0 ? PublicationValueRefusal.Stale("Trendyol", remote.Name, valueLabel) : PublicationValueRefusal.Unmapped("Trendyol", remote.Name, valueLabel));
-            if (valueMappings.Usable.Count == 0) return Fail(PublicationValueRefusal.Code, PublicationValueRefusal.Stale("Trendyol", remote.Name, valueLabel));
+            if (valueMappings.Usable.Count == 0) return Fail(PublicationValueRefusal.Code, PublicationValueRefusal.For("Trendyol", remote.Name, valueLabel, stale: valueMappings.All.Count > 0));
         }
         return null;
     }
@@ -616,16 +610,13 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         return resolved;
     }
 
-    // attribute and value name the refusal: "'Beden: L' için doğrulanmış Trendyol değer eşlemesi yok. …" (PublicationValueRefusal).
     private async Task<ServiceResult<long>> ExternalValueAsync(Guid tenantId, Guid connectionId, string categoryExternalId, string attributeExternalId, Guid localValueId, string attribute, string value, CancellationToken cancellationToken)
     {
         var scope = $"{categoryExternalId}/{attributeExternalId}";
         var mappings = await VerifiedValueMappingsAsync(tenantId, connectionId, scope, localValueId, cancellationToken);
         return ChooseUsableExternalValue(mappings.Usable) is { } usable
             ? ServiceResult<long>.Ok(usable)
-            : ServiceResult<long>.Fail(PublicationValueRefusal.Code, mappings.All.Count > 0
-                ? PublicationValueRefusal.Stale("Trendyol", attribute, value)
-                : PublicationValueRefusal.Unmapped("Trendyol", attribute, value), 422);
+            : ServiceResult<long>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.For("Trendyol", attribute, value, stale: mappings.All.Count > 0), 422);
     }
 
     // Only a mapping in the current value snapshot that points at an active Trendyol value may be sent,

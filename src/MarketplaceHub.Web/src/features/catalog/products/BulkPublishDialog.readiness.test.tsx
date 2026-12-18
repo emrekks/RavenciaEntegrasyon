@@ -137,7 +137,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       if (api.listUnavailableReads > 0) { api.listUnavailableReads--; throw new original.ApiRequestError('Liste yok', 422, 'REFERENCE_SNAPSHOT_UNAVAILABLE') }
     }
     if (path.includes('/attributes?')) return path.startsWith('/reference-data')
-      ? { snapshotId: 'a1', items: api.withWarnings ? [{ externalId: '20', name: 'Renk', isActive: true, isRequired: false }] : api.withUnmappedValue ? [{ externalId: '20', name: 'Renk Tonu', isActive: true, isRequired: false }] : [] }
+      ? { snapshotId: 'a1', items: api.withWarnings || api.withUnmappedValue ? [{ externalId: '20', name: api.withWarnings ? 'Renk' : 'Renk Tonu', isActive: true, isRequired: false }] : [] }
       : api.withUnmappedValue ? [{ localId: 'a-renk', externalId: '20', snapshotId: 'a1', status: 'VERIFIED' }] : []
     if (path.includes('/attribute-defaults')) return []
     if (path.endsWith('/capabilities')) {
@@ -166,7 +166,8 @@ beforeEach(() => {
   container = document.createElement('main')
   document.body.append(container)
   root = createRoot(container)
-  api.gate = null; api.posts = []; api.inFlight = 0; api.maxInFlight = 0; api.hbMapped = false; api.categoryPuts = []; api.withWarnings = false; api.withUnmappedValue = false; api.capabilities = []; api.capabilityReads = 0; api.listUnavailableReads = 0; api.attributeListReads = 0
+  api.gate = null; api.posts = []; api.inFlight = 0; api.maxInFlight = 0; api.hbMapped = false; api.categoryPuts = []; api.withWarnings = false; api.capabilities = [];
+  api.withUnmappedValue = false; api.capabilityReads = 0; api.listUnavailableReads = 0; api.attributeListReads = 0
 })
 
 afterEach(() => {

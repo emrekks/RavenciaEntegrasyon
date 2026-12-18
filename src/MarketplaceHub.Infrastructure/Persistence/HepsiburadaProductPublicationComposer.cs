@@ -570,9 +570,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             ?? assignment.NumberValue?.ToString(CultureInfo.InvariantCulture)
             ?? assignment.BooleanValue?.ToString().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(custom) || remote.AllowsCustomValue != true)
-            return ServiceResult<string>.Fail(PublicationValueRefusal.Code, string.IsNullOrWhiteSpace(custom)
-                ? $"'{remote.Name}' serbest değer kabul etmiyor; doğrulanmış değer eşlemesi gerekir."
-                : $"'{remote.Name}' serbest değer kabul etmiyor ('{custom}'); listeden bir değer seçip eşleyin.", 422);
+            return ServiceResult<string>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.FreeValue(remote.Name, custom), 422);
         return ServiceResult<string>.Ok(custom);
     }
 
