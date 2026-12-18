@@ -1,0 +1,13 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-stage_test_order-listing-ambiguous.golden.json
+=7  Runs[create].Result.ErrorCode
+~        "ErrorCode": "STAGE_TEST_ORDER_SCOPE_REQUIRED",
+~        "ErrorSummary": "<message:STAGE_TEST_ORDER_SCOPE_REQUIRED>",
+=17  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "TRENDYOL",
+=1  Tables[PlatformConnection].Rows[0].ExternalStoreId
+~          "ExternalStoreId": "1234",
+=5  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "TRENDYOL",
+=23  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "STAGE_TEST_ORDER_SCOPE_REQUIRED",
+=28

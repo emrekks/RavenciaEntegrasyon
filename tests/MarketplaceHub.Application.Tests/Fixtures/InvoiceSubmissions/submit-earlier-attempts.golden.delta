@@ -1,0 +1,858 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Runs": [
++    {
++      "Step": "1. uncertain-the-same-day",
++      "JobType": "INVOICE_SUBMIT",
++      "Result": {
++        "Kind": "Succeeded",
++        "ErrorCode": null,
++        "ErrorSummary": null,
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": true,
++        "Continues": false
++      },
++      "Thrown": null,
++      "Events": [
++        "invoices.QueryDelivery token=job connection=connection key=invoice-precheck:invoice-i1:package-i1 correlation=isu-uncertain-the-same-day op=Automatic deadline=T+00:02:01 stageProbe=False {\"ExternalReference\":\"PKG-i1\",\"OrderNumber\":\"i1\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
++        "save token=job no-transaction: Added IntegrationOutboxEvent x1, Modified ShipmentPackage(MarketplaceInvoiceObservedAt,MarketplaceInvoiceRawStatus,MarketplaceInvoiceStatus,UpdatedAt,Version) x1",
++        "save token=job no-transaction: Added IntegrationOutboxEvent x1, Added InvoiceSubmissionAttempt x1, Modified Invoice(Version) x1",
++        "provider.Submit token=job connection=provider-connection key=golden:i1 correlation=isu-uncertain-the-same-day op=Manual deadline=T+00:02:06 stageProbe=False {\"InvoiceId\":\"invoice-i1\",\"LocalReferenceId\":\"invoice-i1\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayloadJson\":\"below\",\"RequestHash\":\"<sha256>\"}",
++        "provider.Submit payload {\"Id\":\"invoice-i1\",\"InvoiceUuid\":\"uuid-i1\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayableTotal\":120.0000,\"Note\":\"golden\",\"IncludeInternetSalesInfo\":false,\"TargetAlias\":null,\"IssuedAt\":\"2029-12-31T21:30:00+00:00\",\"MarketplacePlatformCode\":\"TRENDYOL\",\"MarketplaceDisplayName\":\"TRENDYOL\",\"MarketplaceExternalStoreId\":\"store-golden\",\"MarketplaceEnvironment\":\"PRODUCTION\",\"Order\":{\"OrderNumber\":\"i1\",\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"CustomerSnapshotJson\":\"{\\u0022customerFirstName\\u0022:\\u0022Golden\\u0022,\\u0022customerLastName\\u0022:\\u0022Buyer\\u0022,\\u0022micro\\u0022:false}\",\"InvoiceAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130stanbul\\u0022,\\u0022address1\\u0022:\\u0022\\u00D6rnek Cad. No:1\\u0022}\",\"ShipmentAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130zmir\\u0022}\"},\"Package\":{\"ExternalPackageId\":\"PKG-i1\",\"CargoProviderExternalId\":\"YKMP\",\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\"},\"Lines\":[{\"LineSequence\":1,\"DescriptionSnapshot\":\"\\u00C7izgili Ti\\u015F\\u00F6rt\",\"SkuSnapshot\":\"SKU-i1\",\"UnitSnapshot\":\"ADET\",\"Quantity\":2.0000,\"UnitPrice\":50.0000,\"DiscountAmount\":0.0000,\"VatRate\":20.0000,\"VatAmount\":20.0000,\"LineTotal\":120.0000}]}",
++        "save token=none no-transaction: Added IntegrationJob x1, Added IntegrationOutboxEvent x1, Modified Invoice(EttnUuid,ExternalReference,InvoiceNumber,Status,UpdatedAt,Version) x1, Modified InvoiceSubmissionAttempt(CompletedAt,Outcome,RemoteRequestId) x1"
++      ],
++      "ClockReads": 10
++    },
++    {
++      "Step": "2. uncertain-the-day-before",
++      "JobType": "INVOICE_SUBMIT",
++      "Result": {
++        "Kind": "Blocked",
++        "ErrorCode": "INVOICE_EARLIER_ATTEMPT_DATE_REVIEW",
++        "ErrorSummary": "Bu faturanın 31.12.2029 tarihli önceki gönderiminin sonucu kesinleşmedi; fatura o tarihle E-Faturam'da kesilmiş olabilir. Fatura eski ya da yeni tarihle yeniden gönderilmedi. E-Faturam portalında kontrol edin; fatura yoksa “Sağlayıcıda Fatura Yok, Yeniden Gönder” ile bugünün tarihiyle yeniden gönderimi açın.",
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
++        "Succeeded": false,
++        "Continues": false
++      },
++      "Thrown": null,
++      "Events": [
++        "invoices.QueryDelivery token=job connection=connection key=invoice-precheck:invoice-i2:package-i2 correlation=isu-uncertain-the-day-before op=Automatic deadline=T+00:02:11 stageProbe=False {\"ExternalReference\":\"PKG-i2\",\"OrderNumber\":\"i2\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
++        "save token=job no-transaction: Added IntegrationOutboxEvent x1, Modified ShipmentPackage(MarketplaceInvoiceObservedAt,MarketplaceInvoiceRawStatus,MarketplaceInvoiceStatus,UpdatedAt,Version) x1",
++        "save token=job no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice(LastErrorCode,Status,UpdatedAt,Version) x1"
++      ],
++      "ClockReads": 6
++    },
+@ 28-49 "2. uncertain"→"3. refused-for-credit"  Runs[3. refused-for-credit-the-day-before]
+=5
+~        "ErrorCode": "INVOICE_EARLIER_CREDIT_REFUSAL_DATE_REVIEW",
+~        "ErrorSummary": "Bu faturanın 31.12.2029 tarihli önceki gönderimini E-Faturam kontör yetersiz diyerek reddetti; belgeler bu yanıtın faturanın hiç oluşmadığı anlamına gelip gelmediğini söylemiyor. Fatura eski ya da yeni tarihle yeniden gönderilmedi. E-Faturam portalında kontrol edin; fatura yoksa “Sağlayıcıda Fatura Yok, Yeniden Gönder” ile bugünün tarihiyle yeniden gönderimi açın.",
+=9
+~        "invoices.QueryDelivery token=job connection=connection key=invoice-precheck:invoice-i3:package-i3 correlation=isu-refused-for-credit-the-day-before op=Automatic deadline=T+00:02:17 stageProbe=False {\"ExternalReference\":\"PKG-i3\",\"OrderNumber\":\"i3\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+=5
+@ 28-49 "2. uncertain"→"4. refused-for-credit-and-uncertain"  Runs[4. refused-for-credit-and-uncertain-the-day-before]
+=16
+~        "invoices.QueryDelivery token=job connection=connection key=invoice-precheck:invoice-i4:package-i4 correlation=isu-refused-for-credit-and-uncertain-the-day-before op=Automatic deadline=T+00:02:23 stageProbe=False {\"ExternalReference\":\"PKG-i4\",\"OrderNumber\":\"i4\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+=5
+@ 3-27 "1. uncertain-the-same-day"→"5. only-refusals-before-the-provider"  Runs[5. only-refusals-before-the-provider]
+=16
+~        "invoices.QueryDelivery token=job connection=connection key=invoice-precheck:invoice-i5:package-i5 correlation=isu-only-refusals-before-the-provider op=Automatic deadline=T+00:02:29 stageProbe=False {\"ExternalReference\":\"PKG-i5\",\"OrderNumber\":\"i5\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+=1
+~        "save token=job no-transaction: Added IntegrationOutboxEvent x1, Added InvoiceSubmissionAttempt x1, Modified Invoice(IssuedAt,UpdatedAt,Version) x1",
+~        "provider.Submit token=job connection=provider-connection key=golden:i5 correlation=isu-only-refusals-before-the-provider op=Manual deadline=T+00:02:34 stageProbe=False {\"InvoiceId\":\"invoice-i5\",\"LocalReferenceId\":\"invoice-i5\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayloadJson\":\"below\",\"RequestHash\":\"<sha256>\"}",
+~        "provider.Submit payload {\"Id\":\"invoice-i5\",\"InvoiceUuid\":\"uuid-i5\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayableTotal\":120.0000,\"Note\":\"golden\",\"IncludeInternetSalesInfo\":false,\"TargetAlias\":null,\"IssuedAt\":\"2030-01-01T09:00:32+00:00\",\"MarketplacePlatformCode\":\"TRENDYOL\",\"MarketplaceDisplayName\":\"TRENDYOL\",\"MarketplaceExternalStoreId\":\"store-golden\",\"MarketplaceEnvironment\":\"PRODUCTION\",\"Order\":{\"OrderNumber\":\"i5\",\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"CustomerSnapshotJson\":\"{\\u0022customerFirstName\\u0022:\\u0022Golden\\u0022,\\u0022customerLastName\\u0022:\\u0022Buyer\\u0022,\\u0022micro\\u0022:false}\",\"InvoiceAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130stanbul\\u0022,\\u0022address1\\u0022:\\u0022\\u00D6rnek Cad. No:1\\u0022}\",\"ShipmentAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130zmir\\u0022}\"},\"Package\":{\"ExternalPackageId\":\"PKG-i5\",\"CargoProviderExternalId\":\"YKMP\",\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\"},\"Lines\":[{\"LineSequence\":1,\"DescriptionSnapshot\":\"\\u00C7izgili Ti\\u015F\\u00F6rt\",\"SkuSnapshot\":\"SKU-i5\",\"UnitSnapshot\":\"ADET\",\"Quantity\":2.0000,\"UnitPrice\":50.0000,\"DiscountAmount\":0.0000,\"VatRate\":20.0000,\"VatAmount\":20.0000,\"LineTotal\":120.0000}]}",
+=4
+@ 94-118 "5. only-refusals-before-the-provider"→"6. uncertain-without-a-stamp"  Runs[6. uncertain-without-a-stamp]
+=16
+~        "invoices.QueryDelivery token=job connection=connection key=invoice-precheck:invoice-i6:package-i6 correlation=isu-uncertain-without-a-stamp op=Automatic deadline=T+00:02:39 stageProbe=False {\"ExternalReference\":\"PKG-i6\",\"OrderNumber\":\"i6\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+=2
+~        "provider.Submit token=job connection=provider-connection key=golden:i6 correlation=isu-uncertain-without-a-stamp op=Manual deadline=T+00:02:44 stageProbe=False {\"InvoiceId\":\"invoice-i6\",\"LocalReferenceId\":\"invoice-i6\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayloadJson\":\"below\",\"RequestHash\":\"<sha256>\"}",
+~        "provider.Submit payload {\"Id\":\"invoice-i6\",\"InvoiceUuid\":\"uuid-i6\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayableTotal\":120.0000,\"Note\":\"golden\",\"IncludeInternetSalesInfo\":false,\"TargetAlias\":null,\"IssuedAt\":\"2030-01-01T09:00:42+00:00\",\"MarketplacePlatformCode\":\"TRENDYOL\",\"MarketplaceDisplayName\":\"TRENDYOL\",\"MarketplaceExternalStoreId\":\"store-golden\",\"MarketplaceEnvironment\":\"PRODUCTION\",\"Order\":{\"OrderNumber\":\"i6\",\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"CustomerSnapshotJson\":\"{\\u0022customerFirstName\\u0022:\\u0022Golden\\u0022,\\u0022customerLastName\\u0022:\\u0022Buyer\\u0022,\\u0022micro\\u0022:false}\",\"InvoiceAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130stanbul\\u0022,\\u0022address1\\u0022:\\u0022\\u00D6rnek Cad. No:1\\u0022}\",\"ShipmentAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130zmir\\u0022}\"},\"Package\":{\"ExternalPackageId\":\"PKG-i6\",\"CargoProviderExternalId\":\"YKMP\",\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\"},\"Lines\":[{\"LineSequence\":1,\"DescriptionSnapshot\":\"\\u00C7izgili Ti\\u015F\\u00F6rt\",\"SkuSnapshot\":\"SKU-i6\",\"UnitSnapshot\":\"ADET\",\"Quantity\":2.0000,\"UnitPrice\":50.0000,\"DiscountAmount\":0.0000,\"VatRate\":20.0000,\"VatAmount\":20.0000,\"LineTotal\":120.0000}]}",
+=4
+@ 3-27 "1. uncertain"→"7. refused-for-credit"  Runs[7. refused-for-credit-the-same-day]
+=16
+~        "invoices.QueryDelivery token=job connection=connection key=invoice-precheck:invoice-i7:package-i7 correlation=isu-refused-for-credit-the-same-day op=Automatic deadline=T+00:02:49 stageProbe=False {\"ExternalReference\":\"PKG-i7\",\"OrderNumber\":\"i7\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+=2
+~        "provider.Submit token=job connection=provider-connection key=golden:i7 correlation=isu-refused-for-credit-the-same-day op=Manual deadline=T+00:02:54 stageProbe=False {\"InvoiceId\":\"invoice-i7\",\"LocalReferenceId\":\"invoice-i7\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayloadJson\":\"below\",\"RequestHash\":\"<sha256>\"}",
+~        "provider.Submit payload {\"Id\":\"invoice-i7\",\"InvoiceUuid\":\"uuid-i7\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayableTotal\":120.0000,\"Note\":\"golden\",\"IncludeInternetSalesInfo\":false,\"TargetAlias\":null,\"IssuedAt\":\"2029-12-31T21:30:00+00:00\",\"MarketplacePlatformCode\":\"TRENDYOL\",\"MarketplaceDisplayName\":\"TRENDYOL\",\"MarketplaceExternalStoreId\":\"store-golden\",\"MarketplaceEnvironment\":\"PRODUCTION\",\"Order\":{\"OrderNumber\":\"i7\",\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"CustomerSnapshotJson\":\"{\\u0022customerFirstName\\u0022:\\u0022Golden\\u0022,\\u0022customerLastName\\u0022:\\u0022Buyer\\u0022,\\u0022micro\\u0022:false}\",\"InvoiceAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130stanbul\\u0022,\\u0022address1\\u0022:\\u0022\\u00D6rnek Cad. No:1\\u0022}\",\"ShipmentAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130zmir\\u0022}\"},\"Package\":{\"ExternalPackageId\":\"PKG-i7\",\"CargoProviderExternalId\":\"YKMP\",\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\"},\"Lines\":[{\"LineSequence\":1,\"DescriptionSnapshot\":\"\\u00C7izgili Ti\\u015F\\u00F6rt\",\"SkuSnapshot\":\"SKU-i7\",\"UnitSnapshot\":\"ADET\",\"Quantity\":2.0000,\"UnitPrice\":50.0000,\"DiscountAmount\":0.0000,\"VatRate\":20.0000,\"VatAmount\":20.0000,\"LineTotal\":120.0000}]}",
+=4
+@ 119-143 "6. uncertain-without-a-stamp"→"8. a-stamp-of-a-later-hour-is-replaced"  Runs[8. a-stamp-of-a-later-hour-is-replaced]
+=16
+~        "invoices.QueryDelivery token=job connection=connection key=invoice-precheck:invoice-i8:package-i8 correlation=isu-a-stamp-of-a-later-hour-is-replaced op=Automatic deadline=T+00:02:59 stageProbe=False {\"ExternalReference\":\"PKG-i8\",\"OrderNumber\":\"i8\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+=2
+~        "provider.Submit token=job connection=provider-connection key=golden:i8 correlation=isu-a-stamp-of-a-later-hour-is-replaced op=Manual deadline=T+00:03:04 stageProbe=False {\"InvoiceId\":\"invoice-i8\",\"LocalReferenceId\":\"invoice-i8\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayloadJson\":\"below\",\"RequestHash\":\"<sha256>\"}",
+~        "provider.Submit payload {\"Id\":\"invoice-i8\",\"InvoiceUuid\":\"uuid-i8\",\"InvoiceType\":\"EARSIVFATURA\",\"Currency\":\"TRY\",\"PayableTotal\":120.0000,\"Note\":\"golden\",\"IncludeInternetSalesInfo\":false,\"TargetAlias\":null,\"IssuedAt\":\"2030-01-01T09:01:02+00:00\",\"MarketplacePlatformCode\":\"TRENDYOL\",\"MarketplaceDisplayName\":\"TRENDYOL\",\"MarketplaceExternalStoreId\":\"store-golden\",\"MarketplaceEnvironment\":\"PRODUCTION\",\"Order\":{\"OrderNumber\":\"i8\",\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"CustomerSnapshotJson\":\"{\\u0022customerFirstName\\u0022:\\u0022Golden\\u0022,\\u0022customerLastName\\u0022:\\u0022Buyer\\u0022,\\u0022micro\\u0022:false}\",\"InvoiceAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130stanbul\\u0022,\\u0022address1\\u0022:\\u0022\\u00D6rnek Cad. No:1\\u0022}\",\"ShipmentAddressSnapshotJson\":\"{\\u0022fullName\\u0022:\\u0022Golden Buyer\\u0022,\\u0022city\\u0022:\\u0022\\u0130zmir\\u0022}\"},\"Package\":{\"ExternalPackageId\":\"PKG-i8\",\"CargoProviderExternalId\":\"YKMP\",\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\"},\"Lines\":[{\"LineSequence\":1,\"DescriptionSnapshot\":\"\\u00C7izgili Ti\\u015F\\u00F6rt\",\"SkuSnapshot\":\"SKU-i8\",\"UnitSnapshot\":\"ADET\",\"Quantity\":2.0000,\"UnitPrice\":50.0000,\"DiscountAmount\":0.0000,\"VatRate\":20.0000,\"VatAmount\":20.0000,\"LineTotal\":120.0000}]}",
+=3
+~    }
++  ],
++  "Tables": [
++    {
++      "Table": "IntegrationJob",
++      "Rows": [
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:00:09",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "provider-connection",
++          "CorrelationId": "isu-uncertain-the-same-day",
++          "CreatedAt": "<now>",
++          "EffectIdempotencyKey": "INVOICE_RECONCILE:invoice-i1:after-submit",
++          "HeartbeatAt": null,
++          "Id": "id1",
++          "JobDedupKey": "INVOICE_RECONCILE:invoice-i1:after-submit",
++          "JobType": "INVOICE_RECONCILE",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 6,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "invoiceId": "invoice-i1"
++          },
++          "PayloadVersion": 1,
++          "Priority": -2,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "invoices",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Pending",
++          "TenantId": "tenant",
++          "TriggerType": "user",
++          "Version": 1,
++          "WaitingChecks": 0
++        },
+@ 199-241 "09"→"37"  Tables[IntegrationJob].Rows[1]
+=6
+~          "CorrelationId": "isu-only-refusals-before-the-provider",
+=1
+~          "EffectIdempotencyKey": "INVOICE_RECONCILE:invoice-i5:after-submit",
+=1
+~          "Id": "id2",
+~          "JobDedupKey": "INVOICE_RECONCILE:invoice-i5:after-submit",
+=10
+~            "invoiceId": "invoice-i5"
+=20
+@ 242-284 "37"→"47"  Tables[IntegrationJob].Rows[2]
+=6
+~          "CorrelationId": "isu-uncertain-without-a-stamp",
+=1
+~          "EffectIdempotencyKey": "INVOICE_RECONCILE:invoice-i6:after-submit",
+=1
+~          "Id": "id3",
+~          "JobDedupKey": "INVOICE_RECONCILE:invoice-i6:after-submit",
+=10
+~            "invoiceId": "invoice-i6"
+=20
+@ 285-327 "47"→"57"  Tables[IntegrationJob].Rows[3]
+=6
+~          "CorrelationId": "isu-refused-for-credit-the-same-day",
+=1
+~          "EffectIdempotencyKey": "INVOICE_RECONCILE:invoice-i7:after-submit",
+=1
+~          "Id": "id4",
+~          "JobDedupKey": "INVOICE_RECONCILE:invoice-i7:after-submit",
+=10
+~            "invoiceId": "invoice-i7"
+=20
+@ 328-370 "00:57"→"01:07"  Tables[IntegrationJob].Rows[4]
+=6
+~          "CorrelationId": "isu-a-stamp-of-a-later-hour-is-replaced",
+=1
+~          "EffectIdempotencyKey": "INVOICE_RECONCILE:invoice-i8:after-submit",
+=1
+~          "Id": "id5",
+~          "JobDedupKey": "INVOICE_RECONCILE:invoice-i8:after-submit",
+=10
+~            "invoiceId": "invoice-i8"
+=19
+~        }
++      ]
++    },
++    {
++      "Table": "Invoice",
++      "Rows": [
++        {
++          "CreatedAt": "T-03:00:00",
++          "Currency": "TRY",
++          "DeliveryRetryAttempts": 0,
++          "DeliveryRetryNextAt": null,
++          "DiscountTotal": 0.0000,
++          "DueAt": null,
++          "EttnUuid": "uuid-i1",
++          "ExternalReference": "uuid-i1",
++          "Id": "invoice-i1",
++          "IdempotencyKey": "golden:i1",
++          "IncludeInternetSalesInfo": false,
++          "InvoiceNumber": "GLD2030000000001",
++          "InvoicePolicyId": "policy",
++          "InvoiceType": "EARSIVFATURA",
++          "IssuedAt": "T-11:30:00",
++          "LastErrorCode": null,
++          "LegalEntityProfileId": "profile",
++          "NoInvoiceDueAcknowledgedAt": null,
++          "Note": "golden",
++          "OrderFiscalGuarded": true,
++          "OrderId": "order-i1",
++          "OriginalInvoiceId": null,
++          "PackageId": null,
++          "PayableTotal": 120.0000,
++          "ProviderConnectionId": "provider-connection",
++          "SequencePurpose": "SALE",
++          "Status": "Submitted",
++          "TaxExclusiveTotal": 100.0000,
++          "TaxTotal": 20.0000,
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:08",
++          "Version": 3
++        },
+@ 419-452 "i1"→"i5"  Tables[Invoice].Rows[1]
+=12
+~          "InvoiceNumber": "GLD2030000000005",
+=2
+~          "IssuedAt": "T+00:00:32",
+=15
+~          "UpdatedAt": "T+00:00:36",
+=2
+@ 453-486 "i5"→"i6"  Tables[Invoice].Rows[2]
+=12
+~          "InvoiceNumber": "GLD2030000000006",
+=2
+~          "IssuedAt": "T+00:00:42",
+=15
+~          "UpdatedAt": "T+00:00:46",
+=2
+@ 419-452 "i1"→"i7"  Tables[Invoice].Rows[3]
+=12
+~          "InvoiceNumber": "GLD2030000000007",
+=18
+~          "UpdatedAt": "T+00:00:56",
+=2
+@ 521-554 "i7"→"i8"  Tables[Invoice].Rows[4]
+=12
+~          "InvoiceNumber": "GLD2030000000008",
+=2
+~          "IssuedAt": "T+00:01:02",
+=15
+~          "UpdatedAt": "T+00:01:06",
+=2
+@ 555-588 "\"uuid-i8\""→"null"  Tables[Invoice].Rows[5]
+=9
+~          "Id": "invoice-i2",
+~          "IdempotencyKey": "golden:i2",
+=1
+~          "InvoiceNumber": null,
+=2
+~          "IssuedAt": "T-12:30:00",
+~          "LastErrorCode": "INVOICE_EARLIER_ATTEMPT_DATE_REVIEW",
+=4
+~          "OrderId": "order-i2",
+=5
+~          "Status": "ManualReview",
+=3
+~          "UpdatedAt": "T+00:00:15",
+~          "Version": 2
+=1
+@ 589-622 "i2"→"i3"  Tables[Invoice].Rows[6]
+=16
+~          "LastErrorCode": "INVOICE_EARLIER_CREDIT_REFUSAL_DATE_REVIEW",
+=14
+~          "UpdatedAt": "T+00:00:21",
+=2
+@ 589-622 "i2"→"i4"  Tables[Invoice].Rows[7]
+=31
+~          "UpdatedAt": "T+00:00:27",
+=1
+~        }
++      ]
++    },
++    {
++      "Table": "InvoiceLine",
++      "Rows": [
++        {
++          "DescriptionSnapshot": "Çizgili Tişört",
++          "DiscountAmount": 0.0000,
++          "Id": "invoice-line-i1",
++          "InvoiceId": "invoice-i1",
++          "LineSequence": 1,
++          "LineTotal": 120.0000,
++          "OrderLineId": "order-line-i1",
++          "Quantity": 2.0000,
++          "SkuSnapshot": "SKU-i1",
++          "TenantId": "tenant",
++          "UnitPrice": 50.0000,
++          "UnitSnapshot": "ADET",
++          "VatAmount": 20.0000,
++          "VatRate": 20.0000
++        },
+@ 696-711 "i1"→"i2"  Tables[InvoiceLine].Rows[1]
+=16
+@ 712-727 "i2"→"i3"  Tables[InvoiceLine].Rows[2]
+=16
+@ 728-743 "i3"→"i4"  Tables[InvoiceLine].Rows[3]
+=16
+@ 744-759 "i4"→"i5"  Tables[InvoiceLine].Rows[4]
+=16
+@ 760-775 "i5"→"i6"  Tables[InvoiceLine].Rows[5]
+=16
+@ 776-791 "i6"→"i7"  Tables[InvoiceLine].Rows[6]
+=16
+@ 792-807 "i7"→"i8"  Tables[InvoiceLine].Rows[7]
+=15
+~        }
++      ]
++    },
++    {
++      "Table": "InvoicePartySnapshot",
++      "Rows": [
++        {
++          "ContentHash": "<hash>",
++          "CreatedAt": "T+00:00:00",
++          "Id": "receiver-i1",
++          "InvoiceId": "invoice-i1",
++          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJpMSIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1pMSIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
++          "Role": "RECEIVER",
++          "TenantId": "tenant"
++        },
+@ 829-837 "i1"→"i2"  Tables[InvoicePartySnapshot].Rows[1]
+=5
+~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJpMiIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1pMiIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
+=3
+@ 838-846 "i2"→"i3"  Tables[InvoicePartySnapshot].Rows[2]
+=5
+~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJpMyIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1pMyIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
+=3
+@ 847-855 "i3"→"i4"  Tables[InvoicePartySnapshot].Rows[3]
+=5
+~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJpNCIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1pNCIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
+=3
+@ 856-864 "i4"→"i5"  Tables[InvoicePartySnapshot].Rows[4]
+=5
+~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJpNSIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1pNSIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
+=3
+@ 865-873 "i5"→"i6"  Tables[InvoicePartySnapshot].Rows[5]
+=5
+~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJpNiIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1pNiIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
+=3
+@ 874-882 "i6"→"i7"  Tables[InvoicePartySnapshot].Rows[6]
+=5
+~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJpNyIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1pNyIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
+=3
+@ 883-891 "i7"→"i8"  Tables[InvoicePartySnapshot].Rows[7]
+=5
+~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJpOCIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1pOCIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
+=2
+~        }
++      ]
++    },
++    {
++      "Table": "InvoicePolicy",
++      "Rows": [
++        {
++          "AdjustmentRule": "REJECT_OVER_ONE_KURUS",
++          "AutoSubmit": false,
++          "CreatedAt": "T+00:00:00",
++          "DueRule": "IMMEDIATE",
++          "Id": "policy",
++          "PackageScope": "SHIPMENT_PACKAGE",
++          "ProviderConnectionId": "provider-connection",
++          "RoundingRule": "LINE_HALF_AWAY_FROM_ZERO",
++          "TenantId": "tenant",
++          "TriggerState": "MANUAL_CONFIRMED",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "InvoiceSubmissionAttempt",
++      "Rows": [
++        {
++          "AttemptNumber": 1,
++          "CompletedAt": "T-11:29:55",
++          "ErrorClass": null,
++          "ErrorCode": "EFATURAM_INSUFFICIENT_CREDIT",
++          "ExternalReference": "uuid-i7",
++          "Id": "attempt-i7-1",
++          "InvoiceId": "invoice-i7",
++          "Outcome": "FAILED",
++          "RemoteRequestId": null,
++          "RequestHash": "<hash>",
++          "StartedAt": "T-11:30:00",
++          "TenantId": "tenant"
++        },
+@ 925-938 "EFATURAM_INSUFFICIENT_CREDIT"→"GOLDEN_UNCERTAIN"  Tables[InvoiceSubmissionAttempt].Rows[1]
+=5
+~          "ExternalReference": "uuid-i1",
+~          "Id": "attempt-i1-1",
+~          "InvoiceId": "invoice-i1",
+~          "Outcome": "UNKNOWN",
+=5
+@ 925-938 "11"→"12"  Tables[InvoiceSubmissionAttempt].Rows[2]
+=5
+~          "ExternalReference": "uuid-i3",
+~          "Id": "attempt-i3-1",
+~          "InvoiceId": "invoice-i3",
+=6
+@ 953-966 "i3"→"i4"  Tables[InvoiceSubmissionAttempt].Rows[3]
+=14
+@ 967-980 "EFATURAM_INSUFFICIENT_CREDIT"→"EFATURAM_RATE_LIMITED"  Tables[InvoiceSubmissionAttempt].Rows[4]
+=5
+~          "ExternalReference": "uuid-i5",
+~          "Id": "attempt-i5-1",
+~          "InvoiceId": "invoice-i5",
+=6
+@ 939-952 "11"→"12"  Tables[InvoiceSubmissionAttempt].Rows[5]
+=5
+~          "ExternalReference": "uuid-i2",
+~          "Id": "attempt-i2-1",
+~          "InvoiceId": "invoice-i2",
+=6
+@ 995-1008 "i2"→"i6"  Tables[InvoiceSubmissionAttempt].Rows[6]
+=14
+@ 981-994 "T-12:29:55"→"T+01:00:05"  Tables[InvoiceSubmissionAttempt].Rows[7]
+=5
+~          "ExternalReference": "uuid-i8",
+~          "Id": "attempt-i8-1",
+~          "InvoiceId": "invoice-i8",
+=3
+~          "StartedAt": "T+01:00:00",
+=2
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": "T-12:28:55",
++          "ErrorClass": null,
++          "ErrorCode": "EFATURAM_RATE_LIMITED",
++          "ExternalReference": "uuid-i2",
++          "Id": "attempt-i2-2",
++          "InvoiceId": "invoice-i2",
++          "Outcome": "FAILED",
++          "RemoteRequestId": null,
++          "RequestHash": "<hash>",
++          "StartedAt": "T-12:29:00",
++          "TenantId": "tenant"
++        },
+@ 1037-1050 "EFATURAM_RATE_LIMITED"→"EFATURAM_SIGNIN_UNAVAILABLE"  Tables[InvoiceSubmissionAttempt].Rows[9]
+=5
+~          "ExternalReference": "uuid-i5",
+~          "Id": "attempt-i5-2",
+~          "InvoiceId": "invoice-i5",
+=6
+@ 1051-1064 "EFATURAM_SIGNIN_UNAVAILABLE"→"GOLDEN_UNCERTAIN"  Tables[InvoiceSubmissionAttempt].Rows[10]
+=5
+~          "ExternalReference": "uuid-i4",
+~          "Id": "attempt-i4-2",
+~          "InvoiceId": "invoice-i4",
+~          "Outcome": "UNKNOWN",
+=5
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": "T+00:00:07",
++          "ErrorClass": null,
++          "ErrorCode": null,
++          "ExternalReference": "uuid-i1",
++          "Id": "id6",
++          "InvoiceId": "invoice-i1",
++          "Outcome": "SUCCEEDED",
++          "RemoteRequestId": "remote-submit-1",
++          "RequestHash": "<hash>",
++          "StartedAt": "T+00:00:05",
++          "TenantId": "tenant"
++        },
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": "T+00:00:45",
++          "ErrorClass": null,
++          "ErrorCode": null,
++          "ExternalReference": "uuid-i6",
++          "Id": "id7",
++          "InvoiceId": "invoice-i6",
++          "Outcome": "SUCCEEDED",
++          "RemoteRequestId": "remote-submit-6",
++          "RequestHash": "<hash>",
++          "StartedAt": "T+00:00:43",
++          "TenantId": "tenant"
++        },
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": "T+00:00:55",
++          "ErrorClass": null,
++          "ErrorCode": null,
++          "ExternalReference": "uuid-i7",
++          "Id": "id8",
++          "InvoiceId": "invoice-i7",
++          "Outcome": "SUCCEEDED",
++          "RemoteRequestId": "remote-submit-7",
++          "RequestHash": "<hash>",
++          "StartedAt": "T+00:00:53",
++          "TenantId": "tenant"
++        },
++        {
++          "AttemptNumber": 2,
++          "CompletedAt": "T+00:01:05",
++          "ErrorClass": null,
++          "ErrorCode": null,
++          "ExternalReference": "uuid-i8",
++          "Id": "id9",
++          "InvoiceId": "invoice-i8",
++          "Outcome": "SUCCEEDED",
++          "RemoteRequestId": "remote-submit-8",
++          "RequestHash": "<hash>",
++          "StartedAt": "T+00:01:03",
++          "TenantId": "tenant"
++        },
++        {
++          "AttemptNumber": 3,
++          "CompletedAt": "T+00:00:35",
++          "ErrorClass": null,
++          "ErrorCode": null,
++          "ExternalReference": "uuid-i5",
++          "Id": "id10",
++          "InvoiceId": "invoice-i5",
++          "Outcome": "SUCCEEDED",
++          "RemoteRequestId": "remote-submit-5",
++          "RequestHash": "<hash>",
++          "StartedAt": "T+00:00:33",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
++      "Table": "LegalEntityProfile",
++      "Rows": [
++        {
++          "AddressSnapshotJson": {},
++          "ContactSnapshotJson": {},
++          "CreatedAt": "T+00:00:00",
++          "Id": "profile",
++          "MaskedTaxId": "E-Faturam",
++          "ProtectedTaxId": "protected",
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Title": "profile",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        }
++      ]
++    },
++    {
++      "Table": "Order",
++      "Rows": [
++        {
++          "BuyerType": "Individual",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "Currency": "TRY",
++          "CustomerSearchName": "Golden Buyer",
++          "CustomerSearchStamp": "id11",
++          "CustomerSnapshotJson": {
++            "customerFirstName": "Golden",
++            "customerLastName": "Buyer",
++            "micro": false
++          },
++          "DerivedStatus": "DELIVERED",
++          "DiscountAmount": 0.0000,
++          "ExternalOrderId": "i1",
++          "GrossAmount": 120.0000,
++          "Id": "order-i1",
++          "InvoiceAddressSnapshotJson": {
++            "fullName": "Golden Buyer",
++            "city": "İstanbul",
++            "address1": "Örnek Cad. No:1"
++          },
++          "LabelPrintedAt": null,
++          "LastRemoteModifiedAt": "T-3.00:00:00",
++          "NetAmount": 120.0000,
++          "OrderNumber": "i1",
++          "OrderedAt": "T-3.00:00:00",
++          "ShipmentAddressSnapshotJson": {
++            "fullName": "Golden Buyer",
++            "city": "İzmir"
++          },
++          "ShipmentDueAt": null,
++          "StoreFrontCode": null,
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        },
+@ 1172-1208 "id11"→"id12"  Tables[Order].Rows[1]
+=14
+~          "ExternalOrderId": "i2",
+=1
+~          "Id": "order-i2",
+=8
+~          "OrderNumber": "i2",
+=11
+@ 1209-1245 "id12"→"id13"  Tables[Order].Rows[2]
+=14
+~          "ExternalOrderId": "i3",
+=1
+~          "Id": "order-i3",
+=8
+~          "OrderNumber": "i3",
+=11
+@ 1246-1282 "id13"→"id14"  Tables[Order].Rows[3]
+=14
+~          "ExternalOrderId": "i4",
+=1
+~          "Id": "order-i4",
+=8
+~          "OrderNumber": "i4",
+=11
+@ 1283-1319 "id14"→"id15"  Tables[Order].Rows[4]
+=14
+~          "ExternalOrderId": "i5",
+=1
+~          "Id": "order-i5",
+=8
+~          "OrderNumber": "i5",
+=11
+@ 1320-1356 "id15"→"id16"  Tables[Order].Rows[5]
+=14
+~          "ExternalOrderId": "i6",
+=1
+~          "Id": "order-i6",
+=8
+~          "OrderNumber": "i6",
+=11
+@ 1357-1393 "id16"→"id17"  Tables[Order].Rows[6]
+=14
+~          "ExternalOrderId": "i7",
+=1
+~          "Id": "order-i7",
+=8
+~          "OrderNumber": "i7",
+=11
+@ 1394-1430 "id17"→"id18"  Tables[Order].Rows[7]
+=14
+~          "ExternalOrderId": "i8",
+=1
+~          "Id": "order-i8",
+=8
+~          "OrderNumber": "i8",
+=10
+~        }
++      ]
++    },
++    {
++      "Table": "OrderLine",
++      "Rows": [
++        {
++          "Barcode": null,
++          "CancelSeenAt": null,
++          "CancelledAt": null,
++          "CancelledQuantity": 0.0000,
++          "DeliveredQuantity": 0.0000,
++          "DesiSnapshot": null,
++          "ExternalLineId": "line-i1",
++          "Id": "order-line-i1",
++          "OrderId": "order-i1",
++          "OrderedQuantity": 2.0000,
++          "PlatformDiscount": null,
++          "RawStatus": "Delivered",
++          "ReturnedQuantity": 0.0000,
++          "ShippedQuantity": 0.0000,
++          "Sku": "SKU-i1",
++          "SourceSnapshotJson": "<raw 14 chars sha256:28c241f75f78>",
++          "TenantId": "tenant",
++          "TitleSnapshot": "Çizgili Tişört",
++          "UnitCostSnapshot": null,
++          "UnitPrice": 60.0000,
++          "VariantId": null,
++          "VatRate": 20.0000,
++          "Version": 1
++        },
+@ 1473-1497 "i1"→"i2"  Tables[OrderLine].Rows[1]
+=25
+@ 1498-1522 "i2"→"i3"  Tables[OrderLine].Rows[2]
+=25
+@ 1523-1547 "i3"→"i4"  Tables[OrderLine].Rows[3]
+=25
+@ 1548-1572 "i4"→"i5"  Tables[OrderLine].Rows[4]
+=25
+@ 1573-1597 "i5"→"i6"  Tables[OrderLine].Rows[5]
+=25
+@ 1598-1622 "i6"→"i7"  Tables[OrderLine].Rows[6]
+=25
+@ 1623-1647 "i7"→"i8"  Tables[OrderLine].Rows[7]
+=24
+~        }
++      ]
++    },
++    {
++      "Table": "PanelNotification",
++      "Rows": [
++        {
++          "ActionLabel": "Faturaya Git",
++          "Category": "INVOICE",
++          "ClientKey": "invoice-problem:invoice-i2:result-unknown:1",
++          "Count": 1,
++          "CreatedAt": "<now>",
++          "DismissedAt": null,
++          "Href": "/invoices?tab=ALL&q=i2",
++          "Id": "id19",
++          "Message": "Trendyol siparişinin fatura sonucu belirsiz; E-Faturam'da kesilip kesilmediği bilinmiyor. Neden: Önceki gönderimin sonucu kesinleşmedi; fatura o günün tarihiyle E-Faturam’da kesilmiş olabilir. Fatura bugünün tarihiyle yeniden gönderilmedi; E-Faturam portalında kontrol edin. E-Faturam portalında ve Faturalar sayfasında inceleyin; yeniden gönderim yalnız onayınızla yapılır.",
++          "Payload": "{\"id\":\"invoice-problem:invoice-i2:result-unknown:\",\"message\":\"Trendyol sipari\\u015Finin fatura sonucu belirsiz; E-Faturam\\u0027da kesilip kesilmedi\\u011Fi bilinmiyor. Neden: \\u00D6nceki g\\u00F6nderimin sonucu kesinle\\u015Fmedi; fatura o g\\u00FCn\\u00FCn tarihiyle E-Faturam\\u2019da kesilmi\\u015F olabilir. Fatura bug\\u00FCn\\u00FCn tarihiyle yeniden g\\u00F6nderilmedi; E-Faturam portal\\u0131nda kontrol edin. E-Faturam portal\\u0131nda ve Faturalar sayfas\\u0131nda inceleyin; yeniden g\\u00F6nderim yaln\\u0131z onay\\u0131n\\u0131zla yap\\u0131l\\u0131r.\",\"kind\":\"warning\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura Sonucu Belirsiz\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=i2\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"TRENDYOL\",\"storeName\":\"TRENDYOL\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-i2\",\"label\":\"#i2\",\"href\":\"/invoices?tab=ALL\\u0026q=i2\"},\"groupKey\":\"invoice-problem:invoice-i2:result-unknown:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"INVOICE_EARLIER_ATTEMPT_DATE_REVIEW\"}",
++          "PlatformCode": "TRENDYOL",
++          "ReadAt": null,
++          "Severity": "WARNING",
++          "StoreName": "TRENDYOL",
++          "TenantId": "tenant",
++          "Title": "Fatura Sonucu Belirsiz",
++          "UpdatedAt": "<now>",
++          "UserId": null
++        },
+@ 1678-1697 "i2"→"i3"  Tables[PanelNotification].Rows[1]
+=8
+~          "Id": "id20",
+~          "Message": "Trendyol siparişinin fatura sonucu belirsiz; E-Faturam'da kesilip kesilmediği bilinmiyor. Neden: Önceki gönderimi E-Faturam kontör yetersiz diyerek reddetti; belgeler faturanın hiç oluşmadığını söylemiyor. Fatura bugünün tarihiyle yeniden gönderilmedi; E-Faturam portalında kontrol edin. E-Faturam portalında ve Faturalar sayfasında inceleyin; yeniden gönderim yalnız onayınızla yapılır.",
+~          "Payload": "{\"id\":\"invoice-problem:invoice-i3:result-unknown:\",\"message\":\"Trendyol sipari\\u015Finin fatura sonucu belirsiz; E-Faturam\\u0027da kesilip kesilmedi\\u011Fi bilinmiyor. Neden: \\u00D6nceki g\\u00F6nderimi E-Faturam kont\\u00F6r yetersiz diyerek reddetti; belgeler faturan\\u0131n hi\\u00E7 olu\\u015Fmad\\u0131\\u011F\\u0131n\\u0131 s\\u00F6ylemiyor. Fatura bug\\u00FCn\\u00FCn tarihiyle yeniden g\\u00F6nderilmedi; E-Faturam portal\\u0131nda kontrol edin. E-Faturam portal\\u0131nda ve Faturalar sayfas\\u0131nda inceleyin; yeniden g\\u00F6nderim yaln\\u0131z onay\\u0131n\\u0131zla yap\\u0131l\\u0131r.\",\"kind\":\"warning\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura Sonucu Belirsiz\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=i3\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"TRENDYOL\",\"storeName\":\"TRENDYOL\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-i3\",\"label\":\"#i3\",\"href\":\"/invoices?tab=ALL\\u0026q=i3\"},\"groupKey\":\"invoice-problem:invoice-i3:result-unknown:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"INVOICE_EARLIER_CREDIT_REFUSAL_DATE_REVIEW\"}",
+=9
+@ 1678-1697 "i2"→"i4"  Tables[PanelNotification].Rows[2]
+=8
+~          "Id": "id21",
+=10
+~        }
++      ]
++    },
++    {
++      "Table": "PlatformConnection",
++      "Rows": [
++        {
++          "ApiVersion": "1.0.0",
++          "DisabledAt": null,
++          "DisplayName": "E-Faturam",
++          "Environment": "PRODUCTION",
++          "ExternalStoreId": "efaturam-golden",
++          "Id": "provider-connection",
++          "LastErrorClass": null,
++          "LastErrorCode": null,
++          "LastSuccessAt": null,
++          "LastTestedAt": null,
++          "PlatformCode": "TRENDYOL_EFATURAM",
++          "PublicId": "provider-public",
++          "SettingsJson": {},
++          "Status": "ACTIVE",
++          "TenantId": "tenant",
++          "Version": 1
++        },
+@ 1743-1760 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+=3
+~          "DisplayName": "TRENDYOL",
+=1
+~          "ExternalStoreId": "store-golden",
+~          "Id": "connection",
+=4
+~          "PlatformCode": "TRENDYOL",
+~          "PublicId": "connection-public",
+=4
+~        }
++      ]
++    },
++    {
++      "Table": "ShipmentPackage",
++      "Rows": [
++        {
++          "CargoBarcode": null,
++          "CargoProviderExternalId": "YKMP",
++          "CargoTrackingNumber": null,
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "CreatedBy": null,
++          "DiscountAmount": 0.0000,
++          "ExternalPackageId": "PKG-i1",
++          "GrossAmount": 120.0000,
++          "Id": "package-i1",
++          "ManualInvoiceStatus": null,
++          "MarketplaceInvoiceNumber": null,
++          "MarketplaceInvoiceObservedAt": "T+00:00:02",
++          "MarketplaceInvoiceRawStatus": "NotInvoiced",
++          "MarketplaceInvoiceSourceUpdatedAt": null,
++          "MarketplaceInvoiceStatus": "NotInvoiced",
++          "MarketplaceInvoiceUrl": null,
++          "NetAmount": 120.0000,
++          "OrderId": "order-i1",
++          "OriginExternalPackageId": null,
++          "RawStatus": "Delivered",
++          "RemoteVersion": null,
++          "Status": "Delivered",
++          "StatusOccurredAt": "T-1.00:00:00",
++          "TenantId": "tenant",
++          "UnreadableLineCount": 0,
++          "UpdatedAt": "T+00:00:02",
++          "Version": 2
++        },
+@ 1784-1813 "i1"→"i2"  Tables[ShipmentPackage].Rows[1]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:00:12",
+=13
+~          "UpdatedAt": "T+00:00:12",
+=2
+@ 1814-1843 "i2"→"i3"  Tables[ShipmentPackage].Rows[2]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:00:18",
+=13
+~          "UpdatedAt": "T+00:00:18",
+=2
+@ 1844-1873 "i3"→"i4"  Tables[ShipmentPackage].Rows[3]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:00:24",
+=13
+~          "UpdatedAt": "T+00:00:24",
+=2
+@ 1874-1903 "i4"→"i5"  Tables[ShipmentPackage].Rows[4]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:00:30",
+=13
+~          "UpdatedAt": "T+00:00:30",
+=2
+@ 1904-1933 "i5"→"i6"  Tables[ShipmentPackage].Rows[5]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:00:40",
+=13
+~          "UpdatedAt": "T+00:00:40",
+=2
+@ 1934-1963 "i6"→"i7"  Tables[ShipmentPackage].Rows[6]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:00:50",
+=13
+~          "UpdatedAt": "T+00:00:50",
+=2
+@ 1964-1993 "i7"→"i8"  Tables[ShipmentPackage].Rows[7]
+=13
+~          "MarketplaceInvoiceObservedAt": "T+00:01:00",
+=13
+~          "UpdatedAt": "T+00:01:00",
+=1
+~        }
++      ]
++    },
++    {
++      "Table": "IntegrationOutboxEvent (counted)",
++      "Rows": [
++        "connections PlatformConnection created x2",
++        "invoices Invoice created x16",
++        "invoices Invoice updated x13",
++        "orders Order created x16",
++        "orders ShipmentPackage created x8",
++        "orders ShipmentPackage updated x16"
++      ]
++    }
++  ]
++}
++

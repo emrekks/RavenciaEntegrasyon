@@ -1,0 +1,82 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_reconciliation.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "HEPSIBURADA_CONNECTION_TEST",
+=12  Runs[quiet].Calls[0]
+~        "connection.Test key=connection-test",
++        "connection.Discover key=connection-test"
+=4  Runs[failing].JobType
+~      "JobType": "HEPSIBURADA_CONNECTION_TEST",
+=12  Runs[failing].Calls[0]
+~        "connection.Test key=connection-test"
+=19  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "HEPSIBURADA_CONNECTION_TEST",
+=19  Tables[IntegrationJob].Rows[0].ResourceType
+~          "ResourceType": "connections",
+=20  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "HEPSIBURADA_CONNECTION_TEST",
+=13  Tables[IntegrationJob].Rows[1].ProgressLabel
+~          "ProgressLabel": null,
+=5  Tables[IntegrationJob].Rows[1].ResourceType
+~          "ResourceType": "connections",
+=11  Tables[PlatformCapability].Table
+~      "Table": "PlatformCapability",
+=2  Tables[PlatformCapability].Rows[0].ApiVersion
+~          "ApiVersion": "2026-01",
++          "Code": "ORDER_READ",
++          "ConnectionId": "connection",
++          "ConstraintsJson": null,
++          "Environment": "PRODUCTION",
++          "EvidenceNote": "golden",
++          "FixtureChecksum": null,
+=1  Tables[PlatformCapability].Rows[0].RequiredScope
+~          "RequiredScope": null,
+~          "SourceUrl": "https://docs.example.test",
+~          "SourceVersion": "1",
+~          "StoreScope": "store-golden",
+~          "SupportLevel": "Supported",
+-          "RecordsJson": [],
+-          "Skipped": 0,
+=1  Tables[PlatformCapability].Rows[0].VerifiedAt
+~          "VerifiedAt": "T-00:01:00",
+~          "Version": 1
+-          "UpdatedAt": "T+00:05:10"
+=2  Tables[PlatformCapability].Rows[1].ApiVersion
+~          "ApiVersion": "2026-01",
++          "Code": "PRODUCT_READ",
++          "ConnectionId": "connection",
++          "ConstraintsJson": null,
++          "Environment": "PRODUCTION",
++          "EvidenceNote": "golden",
++          "FixtureChecksum": null,
+=1  Tables[PlatformCapability].Rows[1].RequiredScope
+~          "RequiredScope": null,
+~          "SourceUrl": "https://docs.example.test",
+~          "SourceVersion": "1",
+~          "StoreScope": "store-golden",
+~          "SupportLevel": "Supported",
+-          "RecordsJson": [],
+-          "Skipped": 0,
+=1  Tables[PlatformCapability].Rows[1].VerifiedAt
+~          "VerifiedAt": "T-00:01:00",
+~          "Version": 1
+-          "UpdatedAt": "T+00:00:05"
+=9  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "HEPSIBURADA",
+=3  Tables[PlatformConnection].Rows[0].LastErrorClass
+~          "LastErrorClass": "NotSupported",
+~          "LastErrorCode": "GOLDEN_UNSCRIPTED",
+~          "LastSuccessAt": "T+00:00:02",
+~          "LastTestedAt": "T+00:05:06",
+~          "PlatformCode": "HEPSIBURADA",
+=4  Tables[PlatformConnection].Rows[0].Version
+~          "Version": 3
+=12  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:05:05",
+=4  Tables[SyncCursor].Rows[0].LastErrorAt
+~          "LastErrorAt": "T+00:05:08",
+=12  Tables[SyncCursor].Rows[0].ResourceType
+~          "ResourceType": "CONNECTION_TEST",
+=8  Tables[IntegrationOutboxEvent (counted)].Rows[0]
+~        "connections PlatformConnection created x1",
++        "connections PlatformConnection updated x2"
+=5

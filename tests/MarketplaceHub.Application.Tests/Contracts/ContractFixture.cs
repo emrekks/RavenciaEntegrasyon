@@ -17,7 +17,9 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 //
 // A golden is (re)written only when MARKETPLACEHUB_UPDATE_GOLDENS names it (GoldenUpdatePolicy: a comma-separated list of
 // golden paths, never "1"; never on CI); otherwise a missing or different golden fails the test with a readable diff.
-// Every rewritten golden is printed. After regenerating, read the golden diff before committing it. User-facing message
+// Every rewritten golden is printed with the lines that changed. After regenerating, read the golden diff before committing
+// it. A golden is stored in full or as changes to a sibling golden and to itself (GoldenStore, GoldenDelta); the comparison
+// always runs on the rebuilt full text. User-facing message
 // texts are kept out of the goldens as "<message:KEY>" tokens (GoldenMessages, GoldenMessageTexts).
 internal static class ContractFixture
 {
@@ -57,23 +59,21 @@ internal static class ContractFixture
     {
         var actual = Serialize(value, out var messageProblems);
         Assert.True(messageProblems.Count == 0, $"Golden {goldenPath}: a message text differs from GoldenMessageTexts (Contracts/GoldenMessageTexts.cs):\n{string.Join('\n', messageProblems)}");
-        var sourcePath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(callerFile)!, "..", "Fixtures", goldenPath.Replace('/', Path.DirectorySeparatorChar)));
+        var sourceRoot = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(callerFile)!, "..", "Fixtures"));
         var update = GoldenUpdatePolicy.Decide(goldenPath, Environment.GetEnvironmentVariable(GoldenUpdatePolicy.ListVariable),
             Environment.GetEnvironmentVariable(GoldenUpdatePolicy.AllVariable), Environment.GetEnvironmentVariable("CI"));
         Assert.True(update.Refusal is null, update.Refusal);
-        var outputPath = Path.Combine(AppContext.BaseDirectory, "Fixtures", goldenPath.Replace('/', Path.DirectorySeparatorChar));
+        var outputRoot = Path.Combine(AppContext.BaseDirectory, "Fixtures");
         if (update.Rewrite)
         {
-            var current = File.Exists(sourcePath) ? File.ReadAllText(sourcePath, Encoding.UTF8).Replace("\r\n", "\n", StringComparison.Ordinal) : null;
-            if (string.Equals(current, actual, StringComparison.Ordinal)) return;
-            Directory.CreateDirectory(Path.GetDirectoryName(sourcePath)!);
-            File.WriteAllText(sourcePath, actual, new UTF8Encoding(false));
-            ReportRewrite(goldenPath, sourcePath);
+            string? account;
+            lock (ReportLock) account = GoldenStore.Write(sourceRoot, goldenPath, actual);
+            if (account is not null) ReportRewrite(goldenPath, sourceRoot, account);
             return;
         }
-        var expectedPath = File.Exists(outputPath) ? outputPath : sourcePath;
-        Assert.True(File.Exists(expectedPath), $"Golden {goldenPath} is missing. Run the test once with {UpdateVariable}={goldenPath}, then review the written file.");
-        var expected = File.ReadAllText(expectedPath, Encoding.UTF8).Replace("\r\n", "\n", StringComparison.Ordinal);
+        // The output copy first, as before, in the form the source folder stores the golden in (GoldenStore.Read).
+        var expected = GoldenStore.Read(outputRoot, sourceRoot, goldenPath) ?? GoldenStore.Read(sourceRoot, sourceRoot, goldenPath);
+        Assert.True(expected is not null, $"Golden {goldenPath} is missing. Run the test once with {UpdateVariable}={goldenPath}, then review the written file.");
         if (string.Equals(expected, actual, StringComparison.Ordinal)) return;
         Assert.Fail($"Mapped contract differs from golden {goldenPath} (to accept a deliberate change run it with {UpdateVariable}={goldenPath}, read the diff before committing; after regenerating, build again so the output copy is fresh):\n{Diff(expected, actual)}");
     }
@@ -82,9 +82,9 @@ internal static class ContractFixture
     // runner hides a passing test's console unless asked), so a rewrite is never silent.
     private static readonly Lock ReportLock = new();
 
-    private static void ReportRewrite(string goldenPath, string sourcePath)
+    private static void ReportRewrite(string goldenPath, string sourceRoot, string account)
     {
-        var line = $"[golden] rewrote {goldenPath} ({sourcePath})";
+        var line = $"[golden] rewrote {goldenPath} ({sourceRoot}): {account}";
         Console.WriteLine(line);
         Console.Error.WriteLine(line);
         lock (ReportLock) File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "golden-updates.log"), $"{DateTimeOffset.UtcNow:O} {line}\n");

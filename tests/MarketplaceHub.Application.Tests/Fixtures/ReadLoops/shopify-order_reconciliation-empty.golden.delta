@@ -1,0 +1,25 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-return_status_sync-first.golden.json
+=1  JobType
+~  "JobType": "SHOPIFY_ORDER_RECONCILIATION",
+=10  Runs[first]
++    },
++    {
++      "Run": "empty",
++      "Result": "Succeeded",
++      "ErrorCode": null,
+@ 8-12  Runs[empty].Calls
+=5
+=4  Cursors[0].ResourceType
+~      "ResourceType": "ORDER_RECONCILE_1D",
+=1  Cursors[0].LastSuccess
+~      "LastSuccess": null,
+=1  Cursors[0].Version
+~      "Version": 1
++    },
++    {
++      "ResourceType": "ORDER_RECONCILIATION",
++      "Watermark": null,
++      "LastSuccess": "2026-11-16T09:10:06.000Z",
++      "OpaqueCursor": null,
++      "Version": 5
+=5

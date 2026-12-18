@@ -47,7 +47,7 @@ export function InvoiceInfoModal({ item, onClose }: { item: Order; onClose: () =
     hint={
     item.derivedStatus?.trim().toUpperCase() === 'CANCELLED' ? undefined : invoiceInfoUploadHint
   }
-    size="md"
+    size="lg"
     onClose={
     onClose
   }
@@ -72,7 +72,7 @@ export function InvoiceInfoModal({ item, onClose }: { item: Order; onClose: () =
           </dl>
         </section>
       </div>
-      <dl className="rr-kv">
+      <dl className="rr-kv rr-kv-contact">
         <dt>E-posta Adresi</dt>
         <dd className={order.customerEmail ? undefined : 'rr-empty'}>{missing(order.customerEmail)}</dd>
         <dt>Telefon Numarası</dt>

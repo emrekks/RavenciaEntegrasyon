@@ -1,0 +1,22 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-webhook_ingest-unreadable.golden.json
+=4  Runs[ingest].JobType
+~      "JobType": "SHOPIFY_WEBHOOK_INGEST",
+=2  Runs[ingest].Result.ErrorCode
+~        "ErrorCode": "WEBHOOK_ORDER_NUMBER_MISSING",
+~        "ErrorSummary": "<message:WEBHOOK_ORDER_NUMBER_MISSING>",
+=11  Runs[ingest-again].JobType
+~      "JobType": "SHOPIFY_WEBHOOK_INGEST",
+=2  Runs[ingest-again].Result.ErrorCode
+~        "ErrorCode": "WEBHOOK_ORDER_NUMBER_MISSING",
+~        "ErrorSummary": "<message:WEBHOOK_ORDER_NUMBER_MISSING>",
+=15  Tables[InboxMessage].Rows[0].ExternalMessageId
+~          "ExternalMessageId": "sh-msg-4",
+=4  Tables[InboxMessage].Rows[0].Source
+~          "Source": "SHOPIFY_WEBHOOK",
+=10  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "SHOPIFY",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "SHOPIFY",
+=21  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": "WEBHOOK_ORDER_NUMBER_MISSING",
+=28

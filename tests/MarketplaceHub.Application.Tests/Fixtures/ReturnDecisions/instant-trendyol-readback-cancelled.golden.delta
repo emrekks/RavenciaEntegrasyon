@@ -1,0 +1,111 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: instant-trendyol-lines-settled.golden.json
+=7  Runs[approve].Result.Error.Code
+~          "Code": "RETURN_CLAIM_CANCELLED",
+~          "Message": "Pazaryerindeki iade talebi iptal edilmiş; iade, verilen kararla birlikte iptal olarak saklandı.",
+=5  Runs[approve].Calls
+~      "Calls": [
++        "returns.Execute key=golden-cancelled {\"ExternalClaimId\":\"R-CLAIM\",\"ExternalLineItemIds\":[\"CI-1\",\"CI-2\"],\"Action\":\"APPROVE\",\"ReasonCode\":null,\"Explanation\":null,\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":null}",
++        "returns.Get key=golden-cancelled:readback \"R-CLAIM\""
++      ]
+=25  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": "RETURN_APPROVE",
++          "CompletedAt": "T+00:00:02",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:01",
++          "EffectType": "TRENDYOL_INSTANT_RETURN_ACTION",
++          "ExpectedValue": null,
++          "Id": "id2",
++          "IdempotencyKey": "golden-cancelled",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:00:02",
++          "TargetId": "claim",
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
+=63  Tables[OperationalIssue].Table
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "RETURN_CLAIM_CANCELLED_WITH_HISTORY",
++          "ConnectionId": null,
++          "DedupeKey": "return-cancelled-with-history:claim",
++          "FirstSeenAt": "T+00:00:04",
++          "Id": "id3",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:00:04",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "R-CLAIM numaralı iade pazaryerinde iptal edildi; verilen karar, kanıt ve stok hareketleri korunarak iade iptal olarak saklandı. Stoğa eklenen adetleri kontrol edin.",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=8  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id4",
+=116  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id5",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id5",
+=81  Tables[ReturnClaim].Rows[0].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-00:05:00",
+=1  Tables[ReturnClaim].Rows[0].RawStatus
+~          "RawStatus": "Cancelled",
+=13  Tables[ReturnClaim].Rows[0].Status
+~          "Status": "Cancelled",
+~          "TabGroup": "REJECTED",
+=1  Tables[ReturnClaim].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:04",
+~          "Version": 4
+=4  Tables[ReturnDecision].Table
++      "Table": "ReturnDecision",
++      "Rows": [
++        {
++          "Action": "APPROVE",
++          "ActorUserId": "actor",
++          "ClaimId": "claim",
++          "CompletedAt": "T+00:00:05",
++          "CreatedAt": "T+00:00:01",
++          "ErrorCode": "RETURN_ACTION_READBACK_CONFLICT",
++          "Explanation": null,
++          "ExternalOperationId": "return-op-1",
++          "Id": "id6",
++          "IdempotencyKey": "golden-cancelled",
++          "ReasonCode": null,
++          "ReturnLineIds": [
++            "return-line-1",
++            "return-line-2"
++          ],
++          "Status": "MANUAL_REVIEW",
++          "StockLinesJson": null,
++          "StockSettledAt": null,
++          "StockStatus": null,
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=37  Tables[IntegrationOutboxEvent (counted)].Rows[4]
+~        "returns ReturnClaim created x1",
++        "returns ReturnClaim updated x3"
+=5

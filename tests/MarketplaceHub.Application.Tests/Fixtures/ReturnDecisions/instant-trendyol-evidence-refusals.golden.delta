@@ -1,0 +1,38 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: instant-trendyol-lines-settled.golden.json
+=3  Runs[evidence-missing].Run
+~      "Run": "evidence-missing",
+=3  Runs[evidence-missing].Result.Error.Code
+~          "Code": "EVIDENCE_NOT_FOUND",
+~          "Message": "İade kanıt dosyası bulunamadı; dosyayı yeniden yükleyin.",
+~          "Status": 422,
+=5  Runs[evidence-missing]
++    },
+@ 3-16 "missing"→"checksum"  Runs[evidence-checksum]
+=5
+~          "Code": "RETURN_EVIDENCE_CHECKSUM_MISMATCH",
+~          "Message": "İade kanıt dosyasının checksum doğrulaması başarısız oldu.",
+=5
+~      "Calls": [
++        "files.OpenRead stored/bad-checksum.pdf"
++      ]
+=1
+@ 17-32 "checksum"→"size"  Runs[evidence-size]
+=5
+~          "Code": "RETURN_EVIDENCE_SIZE_MISMATCH",
+~          "Message": "İade kanıt dosyasının kayıtlı boyutu ile okunan içerik eşleşmedi.",
+=6
+~        "files.OpenRead stored/wrong-size.pdf"
+=2
++    {
++      "Run": "evidence-after-a-good-one",
+@ 19-28  Runs[evidence-after-a-good-one].Result
+=10
++      "Calls": [
++        "files.OpenRead stored/evidence.pdf",
++        "files.OpenRead stored/bad-checksum.pdf"
++      ]
+=359  Tables[ReturnLine].Rows[0].RawStatus
+~          "RawStatus": "WaitingInAction",
+=12  Tables[ReturnLine].Rows[1].RawStatus
+~          "RawStatus": "WaitingInAction",
+=18

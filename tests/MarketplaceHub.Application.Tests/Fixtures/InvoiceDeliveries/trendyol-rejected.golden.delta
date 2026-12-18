@@ -1,0 +1,179 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: panel-link-setting.golden.json
+=3  Runs[1. refused].Step
+~      "Step": "1. refused",
+=1  Runs[1. refused].Result.Kind
+~        "Kind": "Blocked",
+~        "ErrorCode": "TRENDYOL_INVOICE_LINK_BODY_INVALID",
+~        "ErrorSummary": "golden: TRENDYOL_INVOICE_LINK_BODY_INVALID",
+=4  Runs[1. refused].Result.Succeeded
+~        "Succeeded": false,
+=4  Runs[1. refused].Calls[0]
+~        "invoices.QueryDelivery key=delivery-precheck:invoice-x1:package-x1 op=Automatic {\"ExternalReference\":\"PKG-x1\",\"OrderNumber\":\"x1\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+~        "invoices.Deliver key=delivery:invoice-x1:package-x1 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-x1\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-x1\\\",\\\"invoiceLink\\\":\\\"https://efaturam.example.test/documents/x1/invoice\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000001\\\",\\\"micro\\\":true}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}"
+-        "invoices.QueryDelivery key=delivery-confirm:id1 op=Manual {\"ExternalReference\":\"PKG-l1\",\"OrderNumber\":\"l1\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"DAP2030000000001\",\"InvoiceLink\":\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
+=2  Runs[1. refused].Saves[0]
+-        "no-transaction: Added IntegrationOutboxEvent x1, Added InvoiceDocument x1",
+=2  Runs[1. refused].Saves[2]
+~        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1"
+-        "no-transaction: Added IntegrationOutboxEvent x2, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1, Modified ShipmentPackage x1"
+=1  Runs[1. refused].ClockReads
+~      "ClockReads": 7
++    },
++    {
++      "Step": "2. refused-delivery-stays-refused",
+@ 5-15 "TRENDYOL_INVOICE_LINK_BODY_INVALID"→"DELIVERY_ALREADY_FAILED"  Runs[2. refused-delivery-stays-refused].Result
+=3
+~        "ErrorSummary": "<message:DELIVERY_ALREADY_FAILED>",
+=7
++      "Thrown": null,
++      "Calls": [],
++      "Saves": [],
++      "ClockReads": 1
+=10  Tables[FileAsset].Rows[0].Id
+~          "Id": "asset-x1",
+=2  Tables[FileAsset].Rows[0].RelativePath
+~          "RelativePath": "golden/x1.pdf",
+=18  Tables[Invoice].Rows[0].ExternalReference
+~          "ExternalReference": "remote-x1",
+~          "Id": "invoice-x1",
+~          "IdempotencyKey": "golden:x1",
+=5  Tables[Invoice].Rows[0].LastErrorCode
+~          "LastErrorCode": "TRENDYOL_INVOICE_LINK_BODY_INVALID",
+=4  Tables[Invoice].Rows[0].OrderId
+~          "OrderId": "order-x1",
+=5  Tables[Invoice].Rows[0].Status
+~          "Status": "MarketplaceFailed",
+=3  Tables[Invoice].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:06",
+~          "Version": 2
+=10  Tables[InvoiceDocument].Rows[0].FileAssetId
+~          "FileAssetId": "asset-x1",
+~          "Id": "pdf-x1",
+~          "InvoiceId": "invoice-x1",
+~          "PermanentUrl": "https://efaturam.example.test/documents/x1/invoice",
+=2  Tables[InvoiceDocument].Rows[0]
+-        },
+-        {
+-          "CreatedAt": "T+00:00:01",
+-          "DocumentType": "MARKETPLACE_DELIVERY",
+-          "ExternalDocumentId": null,
+-          "FileAssetId": "asset-l1",
+-          "Id": "id2",
+-          "InvoiceId": "invoice-l1",
+-          "PermanentUrl": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
+-          "Sha256": "<sha256>",
+-          "TenantId": "tenant"
+=47  Tables[MarketplaceDelivery].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:03",
+=2  Tables[MarketplaceDelivery].Rows[0].ExternalIdempotencyKey
+~          "ExternalIdempotencyKey": "delivery:invoice-x1:package-x1",
+=1  Tables[MarketplaceDelivery].Rows[0].Id
+~          "Id": "id1",
+~          "IdempotencyKey": "delivery-event:id2:1",
+~          "InvoiceId": "invoice-x1",
+~          "PackageId": "package-x1",
+=6  Tables[MarketplaceDelivery].Rows[1].CompletedAt
+~          "CompletedAt": "T+00:00:05",
+=1  Tables[MarketplaceDelivery].Rows[1].CreatedAt
+~          "CreatedAt": "T+00:00:05",
+=1  Tables[MarketplaceDelivery].Rows[1].ErrorCode
+~          "ErrorCode": "TRENDYOL_INVOICE_LINK_BODY_INVALID",
+~          "ExternalIdempotencyKey": "delivery:invoice-x1:package-x1",
+~          "ExternalReference": null,
+~          "Id": "id3",
+~          "IdempotencyKey": "delivery-event:id2:2",
+~          "InvoiceId": "invoice-x1",
+~          "PackageId": "package-x1",
+=1  Tables[MarketplaceDelivery].Rows[1].Status
+~          "Status": "FAILED",
+=1  Tables[MarketplaceDelivery].Rows[1]
+-        },
+-        {
+-          "AttemptNumber": 3,
+-          "CompletedAt": "T+00:00:10",
+-          "ConnectionId": "connection",
+-          "CreatedAt": "T+00:00:10",
+-          "DeliveryType": "LINK",
+-          "ErrorCode": null,
+-          "ExternalIdempotencyKey": "delivery:invoice-l1:package-l1",
+-          "ExternalReference": "PKG-l1",
+-          "Id": "id5",
+-          "IdempotencyKey": "delivery-event:id1:3",
+-          "InvoiceId": "invoice-l1",
+-          "PackageId": "package-l1",
+-          "RequestHash": "<hash>",
+-          "Status": "CONFIRMED",
+-          "TenantId": "tenant"
+=7  Tables[MarketplaceDeliveryState].Rows[0].AttemptNumber
+~          "AttemptNumber": 2,
+~          "CompletedAt": "T+00:00:05",
+=1  Tables[MarketplaceDeliveryState].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:03",
+=1  Tables[MarketplaceDeliveryState].Rows[0].ErrorCode
+~          "ErrorCode": "TRENDYOL_INVOICE_LINK_BODY_INVALID",
+~          "ExternalIdempotencyKey": "delivery:invoice-x1:package-x1",
+~          "ExternalReference": null,
+~          "Id": "id2",
+~          "InvoiceId": "invoice-x1",
+~          "InvoiceLink": "https://efaturam.example.test/documents/x1/invoice",
+~          "PackageId": "package-x1",
+=1  Tables[MarketplaceDeliveryState].Rows[0].Status
+~          "Status": "FAILED",
+=1  Tables[MarketplaceDeliveryState].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:05",
+~          "Version": 3
+=12  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id4",
+=5  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "x1",
+=1  Tables[Order].Rows[0].Id
+~          "Id": "order-x1",
+=4  Tables[Order].Rows[0].OrderNumber
+~          "OrderNumber": "x1",
+=11  Tables[PanelNotification].Table
++      "Table": "PanelNotification",
++      "Rows": [
++        {
++          "ActionLabel": "Faturaya Git",
++          "Category": "INVOICE",
++          "ClientKey": "invoice-problem:invoice-x1:delivery-failed:1",
++          "Count": 1,
++          "CreatedAt": "<now>",
++          "DismissedAt": null,
++          "Href": "/invoices?tab=ALL&q=x1",
++          "Id": "id5",
++          "Message": "Trendyol siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Fatura işlemi tamamlanamadı (TRENDYOL_INVOICE_LINK_BODY_INVALID). Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.",
++          "Payload": "{\"id\":\"invoice-problem:invoice-x1:delivery-failed:\",\"message\":\"Trendyol sipari\\u015Finin faturas\\u0131 kesildi ama pazaryerine iletilemedi. Neden: Fatura i\\u015Flemi tamamlanamad\\u0131 (TRENDYOL_INVOICE_LINK_BODY_INVALID). Faturalar sayfas\\u0131nda inceleyin; gerekirse Tekrar G\\u00F6nder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.\",\"kind\":\"error\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura \\u0130letilemedi\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=x1\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"TRENDYOL\",\"storeName\":\"TRENDYOL\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-x1\",\"label\":\"#x1\",\"href\":\"/invoices?tab=ALL\\u0026q=x1\"},\"groupKey\":\"invoice-problem:invoice-x1:delivery-failed:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"TRENDYOL_INVOICE_LINK_BODY_INVALID\"}",
++          "PlatformCode": "TRENDYOL",
++          "ReadAt": null,
++          "Severity": "ERROR",
++          "StoreName": "TRENDYOL",
++          "TenantId": "tenant",
++          "Title": "Fatura İletilemedi",
++          "UpdatedAt": "<now>",
++          "UserId": null
++        }
++      ]
++    },
++    {
+=51  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "PKG-x1",
+=1  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "package-x1",
+=1  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceNumber
+~          "MarketplaceInvoiceNumber": null,
+~          "MarketplaceInvoiceObservedAt": "T+00:00:02",
+~          "MarketplaceInvoiceRawStatus": "NotInvoiced",
+=1  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceStatus
+~          "MarketplaceInvoiceStatus": "NotInvoiced",
+~          "MarketplaceInvoiceUrl": null,
+=1  Tables[ShipmentPackage].Rows[0].OrderId
+~          "OrderId": "order-x1",
+=7  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:02",
+~          "Version": 2
+=7  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "invoices Invoice created x3",
+=2  Tables[IntegrationOutboxEvent (counted)].Rows[4]
+~        "orders ShipmentPackage updated x1"
+=5

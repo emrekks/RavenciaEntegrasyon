@@ -1,0 +1,350 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: draft-and-required.golden.json
+=4  Runs[0].Value
+~      "Value": {
+~        "Variants": 4,
+~        "CostsUpdated": 0,
+~        "CostsCleared": 0,
+~        "DesiUpdated": 0,
++        "DesiCleared": 0,
++        "StocksUpdated": 0,
++        "PricesUpdated": 1,
++        "Products": 4,
++        "TitlesUpdated": 0,
++        "BarcodesUpdated": 0,
++        "ModelCodesUpdated": 0,
++        "ModelCodesCleared": 0,
++        "PanelPricesUpdated": 4,
++        "VatUpdated": 0,
++        "BrandsUpdated": 0,
++        "BrandsCreated": 0,
++        "ModelColours": 0,
++        "DescriptionsUpdated": 0
++      },
++      "Refusal": null,
++      "Saves": 1,
++      "Transactions": "begun 1, committed 1, rolled back 0",
++      "State": "82f1348aa4c997c0"
+=3  Runs[1].Value
+-      "Value": null,
+-      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1 stok kodlu varyantın ürünü taslak değil; Model Kodu zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
+-      "Saves": 0,
+-      "Transactions": "begun 0, committed 0, rolled back 0",
+-      "State": "fd74de823c066b70"
+-    },
+-    {
+-      "Step": 3,
+-      "Value": null,
+-      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-A-M stok kodlu varyantın ürünü taslak değil; Desi zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
+-      "Saves": 0,
+-      "Transactions": "begun 0, committed 0, rolled back 0",
+-      "State": "fd74de823c066b70"
+-    },
+-    {
+-      "Step": 4,
+=1  Runs[1].Value.Variants
+~        "Variants": 0,
+=1  Runs[1].Value.CostsCleared
+~        "CostsCleared": 0,
+=1  Runs[1].Value.DesiCleared
+~        "DesiCleared": 0,
+=2  Runs[1].Value.Products
+~        "Products": 0,
+=3  Runs[1].Value.ModelCodesCleared
+~        "ModelCodesCleared": 0,
+=8  Runs[1].Saves
+~      "Saves": 0,
+~      "Transactions": "begun 1, committed 0, rolled back 0",
+~      "State": "82f1348aa4c997c0"
+=2  Runs[2].Step
+~      "Step": 3,
+=11  Runs[2].Value.ModelCodesUpdated
+~        "ModelCodesUpdated": 0,
+=1  Runs[2].Value.PanelPricesUpdated
+~        "PanelPricesUpdated": 1,
+=9  Runs[2].State
+~      "State": "23525b6bce219afe"
+=12  Tables[AuditLog].Rows[0].Reason
+~          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 1; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+=10  Tables[AuditLog].Rows[1].Reason
+~          "Reason": "Ürün dosyası içe aktarıldı: 4 varyant (4 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 1; panel fiyatını izleyen mağaza fiyatı 4; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 4; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+=99  Tables[ChannelOffer].Rows[1].ListPrice
+~          "ListPrice": 300.0000,
+~          "PriceVersion": 2,
+=2  Tables[ChannelOffer].Rows[1].SalePrice
+~          "SalePrice": 250.0000,
+=5  Tables[ChannelOffer].Rows[1].Version
+~          "Version": 2
+=13  Tables[ChannelOffer].Rows[2].ListPrice
+~          "ListPrice": 810.0000,
+~          "PriceVersion": 2,
+=2  Tables[ChannelOffer].Rows[2].SalePrice
+~          "SalePrice": 610.0000,
+=5  Tables[ChannelOffer].Rows[2].Version
+~          "Version": 2
+=13  Tables[ChannelOffer].Rows[3].ListPrice
+~          "ListPrice": 300.0000,
+~          "PriceVersion": 2,
+=2  Tables[ChannelOffer].Rows[3].SalePrice
+~          "SalePrice": 250.0000,
+=5  Tables[ChannelOffer].Rows[3].Version
+~          "Version": 2
+=13  Tables[ChannelOffer].Rows[4].ListPrice
+~          "ListPrice": 450.0000,
+~          "PriceVersion": 2,
+=2  Tables[ChannelOffer].Rows[4].SalePrice
+~          "SalePrice": 320.0000,
+=5  Tables[ChannelOffer].Rows[4].Version
+~          "Version": 2
+=37  Tables[ChannelOffer].Rows[6].ListPrice
+~          "ListPrice": 700.0000,
+~          "PriceVersion": 2,
+=2  Tables[ChannelOffer].Rows[6].SalePrice
+~          "SalePrice": 500.0000,
+=5  Tables[ChannelOffer].Rows[6].Version
+~          "Version": 2
+=4  Tables[ChannelPriceHistory].Table
++      "Table": "ChannelPriceHistory",
++      "Rows": [
++        {
++          "ActorSource": "USER:user",
++          "Currency": "TRY",
++          "EffectiveAt": "T+00:00:00",
++          "Id": "id1",
++          "ListPrice": 300.0000,
++          "OfferId": "offer:D-1@N11",
++          "PriceVersion": 2,
++          "Reason": "Ürün dosyası içe aktarma",
++          "SalePrice": 250.0000,
++          "TenantId": "tenant"
++        },
+@ 343-354 "id1"→"id2"  Tables[ChannelPriceHistory].Rows[1]
+=6
+~          "OfferId": "offer:D-1@TRENDYOL",
+=5
+@ 355-366 "id2"→"id3"  Tables[ChannelPriceHistory].Rows[2]
+=5
+~          "ListPrice": 450.0000,
+~          "OfferId": "offer:E-1@TRENDYOL",
+=2
+~          "SalePrice": 320.0000,
+=2
+@ 367-378 "id3"→"id4"  Tables[ChannelPriceHistory].Rows[3]
+=5
+~          "ListPrice": 700.0000,
+~          "OfferId": "offer:A-M@TRENDYOL",
+=2
+~          "SalePrice": 500.0000,
+=2
++        {
++          "ActorSource": "USER:user",
++          "Currency": "TRY",
++          "EffectiveAt": "T+00:00:00",
++          "Id": "id5",
++          "ListPrice": 810.0000,
++          "OfferId": "offer:B-M@TRENDYOL",
++          "PriceVersion": 2,
++          "Reason": "Ürün dosyası içe aktarma",
++          "SalePrice": 610.0000,
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=69  Tables[IntegrationJob].Table
++      "Table": "IntegrationJob",
++      "Rows": [
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:00:00",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection:TRENDYOL",
++          "CorrelationId": "stock:variant:A-M",
++          "CreatedAt": "T+00:00:00",
++          "EffectIdempotencyKey": "price-change:connection:TRENDYOL:variant:A-M:p2:v2",
++          "HeartbeatAt": null,
++          "Id": "id6",
++          "JobDedupKey": "price-change:connection:TRENDYOL:variant:A-M:p2:v2",
++          "JobType": "STOCK_PROJECTION_DISPATCH",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 10,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "variantId": "variant:A-M",
++            "sourceEventId": "price:offer:A-M@TRENDYOL:p2"
++          },
++          "PayloadVersion": 1,
++          "Priority": 2,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "inventory",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Pending",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 1,
++          "WaitingChecks": 0
++        },
+@ 477-520  Tables[IntegrationJob].Rows[1]
+=6
+~          "CorrelationId": "stock:variant:B-M",
+=1
+~          "EffectIdempotencyKey": "price-change:connection:TRENDYOL:variant:B-M:p2:v2",
+=1
+~          "Id": "id7",
+~          "JobDedupKey": "price-change:connection:TRENDYOL:variant:B-M:p2:v2",
+=10
+~            "variantId": "variant:B-M",
+~            "sourceEventId": "price:offer:B-M@TRENDYOL:p2"
+=20
+@ 521-564 "B-M"→"D-1"  Tables[IntegrationJob].Rows[2]
+=10
+~          "Id": "id8",
+=33
+@ 521-564 "B-M"→"E-1"  Tables[IntegrationJob].Rows[3]
+=10
+~          "Id": "id9",
+=32
+~        }
++      ]
++    },
++    {
+=257  Tables[Product].Rows[0].Version
+~          "Version": 2,
+=47  Tables[Product].Rows[2].Version
+~          "Version": 2,
+=23  Tables[Product].Rows[3].Version
+~          "Version": 2,
+=7  Tables[Product].Rows[4].DefaultListPrice
+~          "DefaultListPrice": 300.0000,
+~          "DefaultSalePrice": 250.0000,
+=3  Tables[Product].Rows[4].FamilyId
+~          "FamilyId": "model:DR1:Ravencia",
+=10  Tables[Product].Rows[4].Version
+~          "Version": 2,
+=7  Tables[Product].Rows[5].DefaultListPrice
+~          "DefaultListPrice": 450.0000,
+~          "DefaultSalePrice": 320.0000,
+=14  Tables[Product].Rows[5].Version
+~          "Version": 2,
+=11  Tables[ProductChangeEntry].Rows[0].Field
+~          "Field": null,
+~          "Id": "id10",
+~          "Kind": "DEFAULT_PRICE",
+~          "NewListPrice": 1000.0000,
+~          "NewSalePrice": 700.0000,
+=4  Tables[ProductChangeEntry].Rows[0].PreviousListPrice
+~          "PreviousListPrice": 1200.0000,
+~          "PreviousSalePrice": 800.0000,
+=1  Tables[ProductChangeEntry].Rows[0].PreviousValue
+~          "PreviousValue": null,
+~          "ProductId": "card:C",
+=2  Tables[ProductChangeEntry].Rows[0].VariantId
+~          "VariantId": "variant:C-M"
+=5  Tables[ProductChangeEntry].Rows[1].Field
+~          "Field": null,
+~          "Id": "id11",
+~          "Kind": "DEFAULT_PRICE",
+~          "NewListPrice": 300.0000,
+~          "NewSalePrice": 250.0000,
+=7  Tables[ProductChangeEntry].Rows[1].PreviousValue
+~          "PreviousValue": null,
+=9  Tables[ProductChangeEntry].Rows[2].Field
+~          "Field": null,
+~          "Id": "id12",
+~          "Kind": "DEFAULT_PRICE",
+~          "NewListPrice": 450.0000,
+~          "NewSalePrice": 320.0000,
+=1  Tables[ProductChangeEntry].Rows[2].NewValue
+~          "NewValue": null,
+=2  Tables[ProductChangeEntry].Rows[2].PreviousListPrice
+~          "PreviousListPrice": 500.0000,
+~          "PreviousSalePrice": 350.0000,
+=2  Tables[ProductChangeEntry].Rows[2].ProductId
+~          "ProductId": "card:E",
+=2  Tables[ProductChangeEntry].Rows[2].VariantId
+~          "VariantId": "variant:E-1"
+=5  Tables[ProductChangeEntry].Rows[3].Field
+~          "Field": null,
+~          "Id": "id13",
+~          "Kind": "DEFAULT_PRICE",
+~          "NewListPrice": 700.0000,
+~          "NewSalePrice": 500.0000,
+=4  Tables[ProductChangeEntry].Rows[3].PreviousListPrice
+~          "PreviousListPrice": 900.0000,
+~          "PreviousSalePrice": 630.0000,
+=1  Tables[ProductChangeEntry].Rows[3].PreviousValue
+~          "PreviousValue": null,
+~          "ProductId": "card:A",
+=2  Tables[ProductChangeEntry].Rows[3].VariantId
+~          "VariantId": "variant:A-M"
++        },
++        {
++          "ActorUserId": "user",
++          "ConnectionId": null,
++          "CorrelationId": "golden-correlation",
++          "Field": null,
++          "Id": "id14",
++          "Kind": "DEFAULT_PRICE",
++          "NewListPrice": 800.0000,
++          "NewSalePrice": 600.0000,
++          "NewStatus": null,
++          "NewValue": null,
++          "Note": null,
++          "OccurredAt": "T+00:00:00",
++          "PreviousListPrice": 900.0000,
++          "PreviousSalePrice": 630.0000,
++          "PreviousStatus": null,
++          "PreviousValue": null,
++          "ProductId": "card:B",
++          "Source": "FILE_IMPORT",
++          "TenantId": "tenant",
++          "VariantId": "variant:B-M"
+=78  Tables[ProductModel].Rows[3].Id
+~          "Id": "model:DR1:Ravencia",
+~          "ModelCode": "DR1",
+~          "ModelCodeKey": "DR1",
+=40  Tables[ProductVariant].Rows[0].DefaultListPrice
+~          "DefaultListPrice": 700.0000,
+~          "DefaultSalePrice": 500.0000,
+=12  Tables[ProductVariant].Rows[0].Version
+~          "Version": 2,
+=31  Tables[ProductVariant].Rows[2].DefaultListPrice
+~          "DefaultListPrice": 800.0000,
+~          "DefaultSalePrice": 600.0000,
+=12  Tables[ProductVariant].Rows[2].Version
+~          "Version": 2,
+=31  Tables[ProductVariant].Rows[4].DefaultListPrice
+~          "DefaultListPrice": 1000.0000,
+~          "DefaultSalePrice": 700.0000,
+=12  Tables[ProductVariant].Rows[4].Version
+~          "Version": 2,
+=29  Tables[ProductVariant].Rows[6].CostPrice
+~          "CostPrice": 90.0000,
+=1  Tables[ProductVariant].Rows[6].DefaultListPrice
+~          "DefaultListPrice": 300.0000,
+~          "DefaultSalePrice": 250.0000,
+=3  Tables[ProductVariant].Rows[6].ModelCode
+~          "ModelCode": "DR1",
+=8  Tables[ProductVariant].Rows[6].Version
+~          "Version": 2,
+=8  Tables[ProductVariant].Rows[7].DefaultListPrice
+~          "DefaultListPrice": 450.0000,
+~          "DefaultSalePrice": 320.0000,
+=12  Tables[ProductVariant].Rows[7].Version
+~          "Version": 2,
+=51  Tables[IntegrationOutboxEvent (counted)].Rows[3]
+~        "products Product updated x5"
+=5

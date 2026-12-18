@@ -1,0 +1,12 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
+=281  Tables[IntegrationJob].Rows[0].PayloadJson.Trigger
+~            "Trigger": "STOCK_CHANGE",
+=150  Tables[PriceStockSendLog].Rows[0].PreviousListPrice
+~          "PreviousListPrice": null,
+~          "PreviousQuantity": null,
+~          "PreviousSalePrice": null,
+=3  Tables[PriceStockSendLog].Rows[0].Trigger
+~          "Trigger": "STOCK_CHANGE",
+=24  Tables[PriceStockSendLog].Rows[1].Trigger
+~          "Trigger": "STOCK_CHANGE",
+=154

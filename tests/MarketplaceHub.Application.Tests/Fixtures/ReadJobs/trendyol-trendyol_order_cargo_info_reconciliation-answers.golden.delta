@@ -1,0 +1,100 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-trendyol_order_cargo_info_reconciliation-refusals.golden.json
+=36  Runs[next].Calls[0]
+~        "orders.GetPackageLookup key=trendyol-cargo-info:9003 \"9003\" {\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-28T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-28T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":false}"
+-        "orders.GetPackageLookup key=trendyol-cargo-info:9001 \"9001\" {\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-28T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-28T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":false}"
+=5  Tables[Order].Table
+-      "Table": "OperationalIssue",
+-      "Rows": [
+-        {
+-          "AcknowledgedAt": null,
+-          "AcknowledgedByName": null,
+-          "AcknowledgedByUserId": null,
+-          "AcknowledgedStateAt": null,
+-          "AcknowledgedStateCode": null,
+-          "Code": "REMOTE_5XX",
+-          "ConnectionId": null,
+-          "DedupeKey": "trendyol-cargo-info:connection:9001",
+-          "FirstSeenAt": "T+00:00:04",
+-          "Id": "id1",
+-          "Kind": null,
+-          "LastJobId": null,
+-          "LastSeenAt": "T+00:10:11",
+-          "NotifiedOpenCount": 0,
+-          "OccurrenceCount": 2,
+-          "OpenCount": 1,
+-          "ReopenedAt": null,
+-          "ResolutionKind": null,
+-          "ResolvedAt": null,
+-          "Status": "Open",
+-          "Subject": null,
+-          "Summary": "<message:REMOTE_5XX#4>",
+-          "TenantId": "tenant"
+-        }
+-      ]
+-    },
+-    {
+=8  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id1",
+=27  Tables[Order].Rows[1].CustomerSearchStamp
+~          "CustomerSearchStamp": "id2",
+=27  Tables[Order].Rows[2].CustomerSearchStamp
+~          "CustomerSearchStamp": "id3",
+=51  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
+~          "CargoProviderExternalId": "YURTICI",
+~          "CargoTrackingNumber": "TRK9001",
+=4  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "9001",
+=1  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "package-9001",
+=8  Tables[ShipmentPackage].Rows[0].OrderId
+~          "OrderId": "order-69001",
+=7  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:02",
+~          "Version": 2
+=3  Tables[ShipmentPackage].Rows[1].CargoProviderExternalId
+~          "CargoProviderExternalId": "YURTICI",
+~          "CargoTrackingNumber": "TRK9002",
+=4  Tables[ShipmentPackage].Rows[1].ExternalPackageId
+~          "ExternalPackageId": "9002",
+=1  Tables[ShipmentPackage].Rows[1].Id
+~          "Id": "package-9002",
+=8  Tables[ShipmentPackage].Rows[1].OrderId
+~          "OrderId": "order-69002",
+=7  Tables[ShipmentPackage].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:02",
+~          "Version": 2
+=3  Tables[ShipmentPackage].Rows[2].CargoProviderExternalId
+~          "CargoProviderExternalId": "YURTICI",
+~          "CargoTrackingNumber": "TRK9003",
+=4  Tables[ShipmentPackage].Rows[2].ExternalPackageId
+~          "ExternalPackageId": "9003",
+=1  Tables[ShipmentPackage].Rows[2].Id
+~          "Id": "package-9003",
+=8  Tables[ShipmentPackage].Rows[2].OrderId
+~          "OrderId": "order-69003",
+=7  Tables[ShipmentPackage].Rows[2].UpdatedAt
+~          "UpdatedAt": "T+00:10:11",
+~          "Version": 2
+=11  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id4",
+~          "LastAttemptAt": "T+00:10:10",
+~          "LastChangedCount": 1,
+=4  Tables[SyncCursor].Rows[0].LastFailedCount
+~          "LastFailedCount": 0,
+=3  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 1,
+~          "LastRequestCount": 1,
+~          "LastRetryCount": 0,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:10:15",
+=11  Tables[SyncCursor].Rows[1].Id
+~          "Id": "id5",
+~          "LastAttemptAt": "T+00:10:11",
+=14  Tables[SyncCursor].Rows[1].LastSuccessAt
+~          "LastSuccessAt": "T+00:10:11",
+=1  Tables[SyncCursor].Rows[1].OpaqueCursor
+~          "OpaqueCursor": "0",
+=11  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+~        "orders ShipmentPackage created x3",
++        "orders ShipmentPackage updated x3"
+=5

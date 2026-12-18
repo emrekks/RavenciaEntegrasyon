@@ -1,0 +1,136 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_action-decision-succeeded.golden.json
+=3  Runs[accepted].Run
+~      "Run": "accepted",
+=12  Runs[accepted].Calls
+~      "Calls": [
+~        "returns.Execute key=golden-return-decision {\"ExternalClaimId\":\"fixture-id1\",\"ExternalLineItemIds\":[\"fixture-id3\",\"fixture-id2\"],\"Action\":\"APPROVE\",\"ReasonCode\":null,\"Explanation\":\"golden karar\",\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":null}",
+~        "returns.Get key=golden-return-decision:readback \"fixture-id1\""
+~      ]
+-      "JobType": "RETURN_ACTION",
+-      "Result": {
+-        "Kind": "Succeeded",
+-        "ErrorCode": null,
+-        "ErrorSummary": null,
+-        "RetryAfter": null,
+-        "RemoteRequestId": null,
+-        "RefundAttempt": false,
+-        "BackOffConnection": false,
+-        "Succeeded": true,
+-        "Continues": false
+-      },
+-      "Calls": []
+=4  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": "RETURN_APPROVE",
++          "CompletedAt": "T+00:00:04",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:02",
++          "EffectType": "RETURN_ACTION",
++          "ExpectedValue": null,
++          "Id": "id1",
++          "IdempotencyKey": "golden-return-decision",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:00:04",
++          "TargetId": "claim",
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
++      "Table": "IntegrationJob",
++      "Rows": [
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:00:00",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection",
++          "CorrelationId": "golden",
++          "CreatedAt": "T+00:00:00",
++          "EffectIdempotencyKey": "golden-accepted:job",
++          "HeartbeatAt": null,
++          "Id": "job",
++          "JobDedupKey": "golden-accepted:job",
++          "JobType": "RETURN_ACTION",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 6,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "decisionId": "decision"
++          },
++          "PayloadVersion": 1,
++          "Priority": 0,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "returns",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Leased",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 1,
++          "WaitingChecks": 0
++        }
++      ]
++    },
++    {
+=8  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id2",
+=200  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id3",
+=17  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id4",
+=11  Tables[PackageLineAllocation].Rows[1].Id
+~          "Id": "id5",
+=40  Tables[ReturnClaim].Rows[0].ApprovedAt
+~          "ApprovedAt": "T+00:00:08",
+=10  Tables[ReturnClaim].Rows[0].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-00:01:00",
+=1  Tables[ReturnClaim].Rows[0].RawStatus
+~          "RawStatus": "Accepted",
+=13  Tables[ReturnClaim].Rows[0].Status
+~          "Status": "Approved",
+~          "TabGroup": "APPROVED",
+=1  Tables[ReturnClaim].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:08",
+~          "Version": 2
+=10  Tables[ReturnDecision].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:08",
+=3  Tables[ReturnDecision].Rows[0].ExternalOperationId
+~          "ExternalOperationId": "return-op-1",
+=24  Tables[ReturnLine].Rows[0].RawStatus
+~          "RawStatus": "Accepted",
+=12  Tables[ReturnLine].Rows[1].RawStatus
+~          "RawStatus": "Accepted",
+=48  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id6",
+~          "LastAttemptAt": "T+00:00:01",
+~          "LastChangedCount": 2,
+=8  Tables[SyncCursor].Rows[0].LastReceivedCount
+~          "LastReceivedCount": 2,
+~          "LastRequestCount": 2,
+=3  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:00:09",
+~          "LastUpdatedCount": 1,
+=3  Tables[SyncCursor].Rows[0].Version
+~          "Version": 3
+=9  Tables[IntegrationOutboxEvent (counted)].Rows[3]
+~        "returns ReturnClaim created x1",
++        "returns ReturnClaim updated x1"
+=5

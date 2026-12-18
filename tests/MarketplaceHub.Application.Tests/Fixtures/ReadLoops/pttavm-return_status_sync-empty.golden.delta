@@ -1,0 +1,28 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-return_status_sync-first.golden.json
+=12  Runs[first]
++    },
++    {
++      "Run": "empty",
++      "Result": "Succeeded",
++      "ErrorCode": null,
+@ 8-12  Runs[empty].Calls
+=5
+=6  Cursors[0].LastSuccess
+~      "LastSuccess": "2026-11-16T09:10:04.000Z",
+=1  Cursors[0].Version
+~      "Version": 5
++    },
++    {
++      "ResourceType": "RETURN_LIFECYCLE_CARGO_COMPLETE",
++      "Watermark": null,
++      "LastSuccess": null,
++      "OpaqueCursor": null,
++      "Version": 1
++    },
++    {
++      "ResourceType": "RETURN_LIFECYCLE_CARGO_MISSING",
++      "Watermark": null,
++      "LastSuccess": null,
++      "OpaqueCursor": null,
++      "Version": 1
+=5

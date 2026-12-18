@@ -1,0 +1,170 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-trendyol_order_cargo_info_reconciliation-refusals.golden.json
+=4  Runs[first].JobType
+~      "JobType": "ORDER_INVOICE_RECONCILIATION",
+=12  Runs[first].Calls[0]
+~        "orders.GetPackages key=trendyol-invoice-package-batch:8003 [\"8003\",\"8001\"] {\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":null,\"StoreFrontCode\":null}",
+~        "orders.GetPackageLookup key=trendyol-invoice-package-read:8002 \"8002\" {\"StatusOccurredAt\":\"2029-11-03T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-11-02T09:00:00+00:00\",\"LastModifiedAt\":\"2029-11-02T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}",
++        "orders.GetHinted key=trendyol-return-order-hydration:7003 \"7003\" {\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null}",
++        "orders.GetPackageLookup key=trendyol-invoice-package-read:8003 \"8003\" {\"StatusOccurredAt\":\"2029-12-30T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}"
+=3  Runs[again].Run
+~      "Run": "again",
+~      "JobType": "ORDER_INVOICE_RECONCILIATION",
+=11  Runs[again].Calls
+~      "Calls": []
+-        "orders.GetPackageLookup key=trendyol-cargo-info:9003 \"9003\" {\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-28T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-28T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":false}",
+-        "orders.GetPackageLookup key=trendyol-cargo-info:9001 \"9001\" {\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-28T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-28T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":false}"
+-      ]
+=12  Tables[OperationalIssue].Rows[0].Code
+~          "Code": "REMOTE_ORDER_NOT_FOUND",
+=1  Tables[OperationalIssue].Rows[0].DedupeKey
+~          "DedupeKey": "trendyol-return-order-hydration:connection:7003",
+~          "FirstSeenAt": "T+00:00:21",
+=3  Tables[OperationalIssue].Rows[0].LastSeenAt
+~          "LastSeenAt": "T+00:00:21",
+=1  Tables[OperationalIssue].Rows[0].OccurrenceCount
+~          "OccurrenceCount": 1,
+=6  Tables[OperationalIssue].Rows[0].Summary
+~          "Summary": "<message:REMOTE_ORDER_NOT_FOUND#3>",
+=19  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "7001",
+=1  Tables[Order].Rows[0].Id
+~          "Id": "order-7001",
+=2  Tables[Order].Rows[0].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-2.00:00:00",
+=1  Tables[Order].Rows[0].OrderNumber
+~          "OrderNumber": "7001",
+~          "OrderedAt": "T-2.00:00:00",
+=19  Tables[Order].Rows[1].ExternalOrderId
+~          "ExternalOrderId": "7002",
+=1  Tables[Order].Rows[1].Id
+~          "Id": "order-7002",
+=2  Tables[Order].Rows[1].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-60.00:00:00",
+=1  Tables[Order].Rows[1].OrderNumber
+~          "OrderNumber": "7002",
+~          "OrderedAt": "T-60.00:00:00",
+=12  Tables[Order].Rows[2].CustomerSearchName
+~          "CustomerSearchName": "Remote Buyer",
+=2  Tables[Order].Rows[2].CustomerSnapshotJson.customerFirstName
+~            "customerFirstName": "Remote",
++            "customerLastName": "Buyer",
++            "_ravenciaReadModelSource": "RETURN_CLAIM"
+=3  Tables[Order].Rows[2].ExternalOrderId
+~          "ExternalOrderId": "7003",
+=1  Tables[Order].Rows[2].Id
+~          "Id": "order-7003",
+~          "InvoiceAddressSnapshotJson": {
++            "city": "İstanbul"
++          },
+=1  Tables[Order].Rows[2].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-02:00:00",
+=1  Tables[Order].Rows[2].OrderNumber
+~          "OrderNumber": "7003",
+~          "OrderedAt": "T-3.00:00:00",
+~          "ShipmentAddressSnapshotJson": {
++            "city": "İstanbul"
++          },
+=1  Tables[Order].Rows[2].StoreFrontCode
+~          "StoreFrontCode": "AZ",
+=1  Tables[Order].Rows[2].UpdatedAt
+~          "UpdatedAt": "T+00:00:26",
+=32  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
+~          "CargoProviderExternalId": null,
+=5  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "8001",
+=1  Tables[ShipmentPackage].Rows[0].Id
+~          "Id": "package-8001",
+=1  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceNumber
+~          "MarketplaceInvoiceNumber": "GLD2030000000001",
+~          "MarketplaceInvoiceObservedAt": "T+00:00:04",
+~          "MarketplaceInvoiceRawStatus": "Invoiced",
+~          "MarketplaceInvoiceSourceUpdatedAt": "T-02:00:00",
+~          "MarketplaceInvoiceStatus": "Invoiced",
+~          "MarketplaceInvoiceUrl": "https://invoices.example.test/1",
+=1  Tables[ShipmentPackage].Rows[0].OrderId
+~          "OrderId": "order-7001",
+=7  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:05",
+=10  Tables[ShipmentPackage].Rows[1].ExternalPackageId
+~          "ExternalPackageId": "8002",
+=1  Tables[ShipmentPackage].Rows[1].Id
+~          "Id": "package-8002",
+=2  Tables[ShipmentPackage].Rows[1].MarketplaceInvoiceObservedAt
+~          "MarketplaceInvoiceObservedAt": "T+00:00:15",
+~          "MarketplaceInvoiceRawStatus": "NotInvoiced",
+~          "MarketplaceInvoiceSourceUpdatedAt": "T-02:00:00",
+~          "MarketplaceInvoiceStatus": "NotInvoiced",
+=2  Tables[ShipmentPackage].Rows[1].OrderId
+~          "OrderId": "order-7002",
+=4  Tables[ShipmentPackage].Rows[1].StatusOccurredAt
+~          "StatusOccurredAt": "T-59.00:00:00",
+=2  Tables[ShipmentPackage].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:16",
+=10  Tables[ShipmentPackage].Rows[2].ExternalPackageId
+~          "ExternalPackageId": "8003",
+=1  Tables[ShipmentPackage].Rows[2].Id
+~          "Id": "package-8003",
+=2  Tables[ShipmentPackage].Rows[2].MarketplaceInvoiceObservedAt
+~          "MarketplaceInvoiceObservedAt": "T+00:00:23",
+~          "MarketplaceInvoiceRawStatus": "NotInvoiced",
+~          "MarketplaceInvoiceSourceUpdatedAt": "T-02:00:00",
+~          "MarketplaceInvoiceStatus": "NotInvoiced",
+=2  Tables[ShipmentPackage].Rows[2].OrderId
+~          "OrderId": "order-7003",
+=4  Tables[ShipmentPackage].Rows[2].StatusOccurredAt
+~          "StatusOccurredAt": "T-2.00:00:00",
+=2  Tables[ShipmentPackage].Rows[2].UpdatedAt
+~          "UpdatedAt": "T+00:00:24",
+=13  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:00:39",
+=5  Tables[SyncCursor].Rows[0].LastFailedCount
+~          "LastFailedCount": 0,
+=4  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 0,
+~          "LastRetryCount": 0,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:00:45",
+=2  Tables[SyncCursor].Rows[0].ResourceType
+~          "ResourceType": "ORDER_INVOICE_RECONCILIATION",
+=9  Tables[SyncCursor].Rows[1].LastAttemptAt
+~          "LastAttemptAt": null,
+=14  Tables[SyncCursor].Rows[1].LastSuccessAt
+~          "LastSuccessAt": "T+00:00:04",
+=1  Tables[SyncCursor].Rows[1].OpaqueCursor
+~          "OpaqueCursor": "{\"Stream\":0,\"Reconciliation\":1,\"Since\":\"2030-01-01T09:00:04+00:00\",\"RecentReconciliationPackages\":[\"8001\"]}",
+~          "ResourceType": "TRENDYOL_INVOICE_DISCOVERY",
+=1  Tables[SyncCursor].Rows[1].Version
+~          "Version": 2
++        },
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 0,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id7",
++          "LastAttemptAt": null,
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": "T+00:00:00",
++          "LastDurationMs": null,
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 0,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": "T+00:00:28",
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": null,
++          "ResourceType": "ORDER_INVOICE_SWEEP",
++          "TenantId": "tenant",
++          "Version": 5
+=8  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+~        "orders Order updated x1",
++        "orders ShipmentPackage created x3",
++        "orders ShipmentPackage updated x3"
+=5

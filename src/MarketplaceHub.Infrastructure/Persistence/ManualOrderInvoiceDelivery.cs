@@ -18,15 +18,16 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
     internal async Task<bool> DeliverManualOrderInvoiceDocument(Guid tenantId, Guid jobConnectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         if (ReadDeliveryPayload(payloadJson) is not { } request) return false;
-        var run = await LoadDeliveryAsync(tenantId, jobConnectionId, correlationId, request, cancellationToken);
-        if (run is null) return false;
-        if (await StopBeforeTheReadAsync(run, cancellationToken) is { } stoppedBeforeTheRead) return stoppedBeforeTheRead;
-        if (await PrecheckMarketplaceAsync(run, cancellationToken) is { } settledByThePrecheck) return settledByThePrecheck;
+        var loaded = await LoadDeliveryAsync(tenantId, jobConnectionId, correlationId, request, cancellationToken);
+        if (loaded.Stops) return loaded.Answer;
+        var run = loaded.Value;
+        if (await StopBeforeTheReadAsync(run, cancellationToken) is { Stops: true } stoppedBeforeTheRead) return stoppedBeforeTheRead.Answer;
+        if (await PrecheckMarketplaceAsync(run, cancellationToken) is { Stops: true } settledByThePrecheck) return settledByThePrecheck.Answer;
         var (payloadJsonValue, deliveryRequestHash) = await BuildDeliveryRequestAsync(run, cancellationToken);
-        if (await MarkDeliveryStartedAsync(run, cancellationToken) is { } alreadyConfirmed) return alreadyConfirmed;
-        var (stoppedBySend, submitted) = await SendDeliveryAsync(run, payloadJsonValue, deliveryRequestHash, cancellationToken);
-        if (stoppedBySend is { } stopped) return stopped;
-        return await ConfirmOrReadBackAsync(run, submitted!, cancellationToken);
+        if (await MarkDeliveryStartedAsync(run, cancellationToken) is { Stops: true } alreadyConfirmed) return alreadyConfirmed.Answer;
+        var sent = await SendDeliveryAsync(run, payloadJsonValue, deliveryRequestHash, cancellationToken);
+        if (sent.Stops) return sent.Answer;
+        return await ConfirmOrReadBackAsync(run, sent.Value, cancellationToken);
     }
 
     // The job's payload: the document, the package and whether only a read-back may run. Null when it cannot be read.
@@ -52,9 +53,9 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
         return new(documentId, packageId, inspectionOnly);
     }
 
-    // The active document, the package (not cancelled) and its order, all of the job's connection. Null when one is missing or
-    // they do not belong together, or the document has no public https link.
-    private async Task<ManualDeliveryRun?> LoadDeliveryAsync(Guid tenantId, Guid jobConnectionId, string correlationId, ManualDeliveryRequest request,
+    // The active document, the package (not cancelled) and its order, all of the job's connection. Stops (false) when one is
+    // missing or they do not belong together, or the document has no public https link.
+    private async Task<StageOutcome<bool, ManualDeliveryRun>> LoadDeliveryAsync(Guid tenantId, Guid jobConnectionId, string correlationId, ManualDeliveryRequest request,
         CancellationToken cancellationToken)
     {
         var (documentId, packageId, inspectionOnly) = request;
@@ -71,13 +72,13 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
             || document.OrderId != order.Id || package.OrderId != order.Id
             || document.ConnectionId != package.ConnectionId || package.ConnectionId != jobConnectionId
             || string.IsNullOrWhiteSpace(document.DocumentUrl)
-            || !ProductPublicationComposer.IsPublicHttpsUrl(document.DocumentUrl)) return null;
-        return new(tenantId, correlationId, document, package, order) { InspectionOnly = inspectionOnly };
+            || !ProductPublicationComposer.IsPublicHttpsUrl(document.DocumentUrl)) return StageOutcome.Stop(false);
+        return StageOutcome.Continue(new ManualDeliveryRun(tenantId, correlationId, document, package, order) { InspectionOnly = inspectionOnly });
     }
 
     // The stops that need no marketplace call: the delivery state is read, then a cancelled order, a changed document, a
     // missing invoice date and a marketplace that cannot take this document each stop the job. Sets the run's platform facts.
-    private async Task<bool?> StopBeforeTheReadAsync(ManualDeliveryRun run, CancellationToken cancellationToken)
+    private async Task<StageOutcome<bool>> StopBeforeTheReadAsync(ManualDeliveryRun run, CancellationToken cancellationToken)
     {
         var (tenantId, document, package, order) = (run.TenantId, run.Document, run.Package, run.Order);
         var state = await db.ManualOrderInvoiceDeliveryStates.SingleOrDefaultAsync(
@@ -89,20 +90,20 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
         // cancellation stops here, and only the read-back of a delivery whose earlier result is uncertain still runs. Its
         // state leaves "sırada" for FAILED with the reason, so the owner does not see a delivery waiting for ever.
         if (!run.InspectionOnly && !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus))
-            return await StopManualOrderInvoiceDelivery(state, "FAILED", InvoiceDeliveryGuardPolicy.OrderCancelledCode, null,
-                "Sipariş iptal edildi; manuel fatura belgesi pazaryerine gönderilmedi.", cancellationToken);
+            return StageOutcome.Stop(await StopManualOrderInvoiceDelivery(state, "FAILED", InvoiceDeliveryGuardPolicy.OrderCancelledCode, null,
+                "Sipariş iptal edildi; manuel fatura belgesi pazaryerine gönderilmedi.", cancellationToken));
         var documentHash = InvoiceJobReadRules.Hash($"{document.DocumentUrl}\n{document.InvoiceNumber}\n{document.IssuedAt:O}");
         run.DocumentHash = documentHash;
         if (state is not null && !string.Equals(state.RequestHash, documentHash, StringComparison.Ordinal))
         {
-            return await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", "MANUAL_INVOICE_DELIVERY_DOCUMENT_CHANGED", null,
-                "Belirsiz önceki teslim başka bir belge sürümüne ait; belge gönderilmedi.", cancellationToken);
+            return StageOutcome.Stop(await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", "MANUAL_INVOICE_DELIVERY_DOCUMENT_CHANGED", null,
+                "Belirsiz önceki teslim başka bir belge sürümüne ait; belge gönderilmedi.", cancellationToken));
         }
 
         if (document.IssuedAt is null)
         {
-            return await StopManualOrderInvoiceDelivery(state, "FAILED", "MANUAL_INVOICE_ISSUED_AT_REQUIRED", null,
-                "Platforma iletim için faturanın tarihi gereklidir; belge gönderilmedi.", cancellationToken);
+            return StageOutcome.Stop(await StopManualOrderInvoiceDelivery(state, "FAILED", "MANUAL_INVOICE_ISSUED_AT_REQUIRED", null,
+                "Platforma iletim için faturanın tarihi gereklidir; belge gönderilmedi.", cancellationToken));
         }
 
         var platformCode = await db.PlatformConnections.AsNoTracking()
@@ -113,19 +114,19 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
         if (!ManualInvoiceDeliveryPolicy.SupportsManualDocument(platformCode)
             || platformCode is PlatformCodes.Shopify or PlatformCodes.N11 && string.IsNullOrWhiteSpace(document.InvoiceNumber))
         {
-            return await StopManualOrderInvoiceDelivery(state, "FAILED", "MANUAL_INVOICE_PLATFORM_FIELDS_REQUIRED", null,
-                "Pazaryeri bu belgeyi gerekli alanlar (fatura numarası) olmadan almıyor; belge gönderilmedi.", cancellationToken);
+            return StageOutcome.Stop(await StopManualOrderInvoiceDelivery(state, "FAILED", "MANUAL_INVOICE_PLATFORM_FIELDS_REQUIRED", null,
+                "Pazaryeri bu belgeyi gerekli alanlar (fatura numarası) olmadan almıyor; belge gönderilmedi.", cancellationToken));
         }
         // n11, Pazarama and PTT AVM cannot read an invoice back before the write (report item 11): their read answers
         // UNVERIFIED (PTT AVM: true once its lines hold an API invoice), and the owner's local state decides.
         run.ReadsUnverified = ManualInvoiceDeliveryPolicy.ReadsUnverified(platformCode);
         run.ResendReplacesLink = InvoiceDeliveryAutoRetryPolicy.ResendReplacesLink(platformCode);
-        return null;
+        return StageOutcome.Continue();
     }
 
     // What the marketplace holds before the write. An invoice that is this document confirms the delivery; anything that is
-    // not a clear "no invoice" (or a delivery that may only be inspected) stops the job. Null when the document may be sent.
-    private async Task<bool?> PrecheckMarketplaceAsync(ManualDeliveryRun run, CancellationToken cancellationToken)
+    // not a clear "no invoice" (or a delivery that may only be inspected) stops the job. Goes on when the document may be sent.
+    private async Task<StageOutcome<bool>> PrecheckMarketplaceAsync(ManualDeliveryRun run, CancellationToken cancellationToken)
     {
         var (tenantId, correlationId, document, package, order, state) = (run.TenantId, run.CorrelationId, run.Document, run.Package, run.Order, run.State);
         var (platformCode, readsUnverified, resendReplacesLink) = (run.PlatformCode, run.ReadsUnverified, run.ResendReplacesLink);
@@ -143,8 +144,8 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
         var before = await marketplace.QueryDeliveryAsync(deliveryContext, reference, cancellationToken);
         if (!before.IsSuccess)
         {
-            return await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", before.Error!.Code, null,
-                "Pazaryerindeki fatura durumu okunamadı; belge gönderilmedi.", cancellationToken);
+            return StageOutcome.Stop(await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", before.Error!.Code, null,
+                "Pazaryerindeki fatura durumu okunamadı; belge gönderilmedi.", cancellationToken));
         }
 
         var beforeStatus = MarketplaceInvoiceStatePolicy.FromRemote(before.Value!.RawStatus,
@@ -153,8 +154,8 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
         {
             // Nothing local may say the order already holds an invoice (an observed one, a hand-set "uploaded").
             if (MarketplaceInvoiceStatePolicy.UnverifiedReadShowsInvoice(package.MarketplaceInvoiceStatus, package.ManualInvoiceStatus))
-                return await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", "PLATFORM_INVOICE_ALREADY_PRESENT", before.Value.ExternalReference,
-                    "Siparişte pazaryeri faturası var veya fatura yüklendi olarak işaretlenmiş; belge gönderilmedi.", cancellationToken);
+                return StageOutcome.Stop(await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", "PLATFORM_INVOICE_ALREADY_PRESENT", before.Value.ExternalReference,
+                    "Siparişte pazaryeri faturası var veya fatura yüklendi olarak işaretlenmiş; belge gönderilmedi.", cancellationToken));
             // No invoice is visible: on n11 and Pazarama a new link replaces any earlier one, and PTT AVM's lines say no
             // API invoice is there (an earlier uncertain send did not land), so the document is sent.
             beforeStatus = MarketplaceInvoiceStatus.NotInvoiced;
@@ -165,29 +166,29 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
         if (platformCode == PlatformCodes.PttAvm && beforeStatus == MarketplaceInvoiceStatus.Invoiced && state?.Status is "UNKNOWN" or "STARTED")
         {
             await ConfirmManualOrderInvoiceDelivery(tenantId, package, state, before.Value.ExternalReference, document.InvoiceNumber, document.DocumentUrl, cancellationToken);
-            return true;
+            return StageOutcome.Stop(true);
         }
         if (beforeStatus == MarketplaceInvoiceStatus.Invoiced)
         {
             if (!ManualInvoiceIdentityMatches(document, before.Value.VerifiedInvoiceNumber, before.Value.VerifiedInvoiceLink))
-                return await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", "MARKETPLACE_HAS_DIFFERENT_OR_UNVERIFIABLE_INVOICE", before.Value.ExternalReference,
-                    "Pazaryerinde farklı veya doğrulanamayan bir fatura var; üzerine yazılmadı.", cancellationToken);
+                return StageOutcome.Stop(await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", "MARKETPLACE_HAS_DIFFERENT_OR_UNVERIFIABLE_INVOICE", before.Value.ExternalReference,
+                    "Pazaryerinde farklı veya doğrulanamayan bir fatura var; üzerine yazılmadı.", cancellationToken));
             await ConfirmManualOrderInvoiceDelivery(tenantId, package, state, before.Value.ExternalReference, before.Value.VerifiedInvoiceNumber, before.Value.VerifiedInvoiceLink, cancellationToken);
-            return true;
+            return StageOutcome.Stop(true);
         }
         if (beforeStatus != MarketplaceInvoiceStatus.NotInvoiced)
         {
-            return await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", "MARKETPLACE_INVOICE_PRECHECK_NOT_CLEAR", before.Value.ExternalReference,
-                "Pazaryeri açık bir 'fatura yok' cevabı vermedi; belge gönderilmedi.", cancellationToken);
+            return StageOutcome.Stop(await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", "MARKETPLACE_INVOICE_PRECHECK_NOT_CLEAR", before.Value.ExternalReference,
+                "Pazaryeri açık bir 'fatura yok' cevabı vermedi; belge gönderilmedi.", cancellationToken));
         }
         var inspectionOnly = run.InspectionOnly;
         var resendSettlesUncertainty = readsUnverified && !inspectionOnly && beforeStatus == MarketplaceInvoiceStatus.NotInvoiced;
         if (inspectionOnly || !resendSettlesUncertainty && !ManualInvoiceDeliveryPolicy.CanSubmitAfterPrecheck(state?.Status, beforeStatus))
         {
-            return await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", "MANUAL_INVOICE_DELIVERY_ABSENCE_REQUIRES_REVIEW", before.Value.ExternalReference,
-                "Önceki iletimin sonucu belirsizdi ve pazaryerinde fatura görünmüyor; yeni gönderim yapılmadı, inceleme gerekiyor.", cancellationToken);
+            return StageOutcome.Stop(await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", "MANUAL_INVOICE_DELIVERY_ABSENCE_REQUIRES_REVIEW", before.Value.ExternalReference,
+                "Önceki iletimin sonucu belirsizdi ve pazaryerinde fatura görünmüyor; yeni gönderim yapılmadı, inceleme gerekiyor.", cancellationToken));
         }
-        return null;
+        return StageOutcome.Continue();
     }
 
     // The delivery's request: the fields every marketplace takes and each marketplace's own, serialized, with its hash.
@@ -225,8 +226,8 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
     }
 
     // The delivery state before the send: created STARTED, or an earlier one set STARTED again with one more attempt, and
-    // saved. True when an earlier run already confirmed it (nothing is sent); null when the send goes ahead.
-    private async Task<bool?> MarkDeliveryStartedAsync(ManualDeliveryRun run, CancellationToken cancellationToken)
+    // saved. Stops (true) when an earlier run already confirmed it (nothing is sent); goes on when the send goes ahead.
+    private async Task<StageOutcome<bool>> MarkDeliveryStartedAsync(ManualDeliveryRun run, CancellationToken cancellationToken)
     {
         var (tenantId, document, package, state, documentHash) = (run.TenantId, run.Document, run.Package, run.State, run.DocumentHash);
         if (state is null)
@@ -251,7 +252,7 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
         }
         else
         {
-            if (state.Status == "CONFIRMED") return true;
+            if (state.Status == "CONFIRMED") return StageOutcome.Stop(true);
             state.Status = "STARTED";
             state.ErrorCode = null;
             state.AttemptCount++;
@@ -260,12 +261,12 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
             state.BumpVersion();
         }
         await db.SaveChangesAsync(cancellationToken);
-        return null;
+        return StageOutcome.Continue();
     }
 
     // The send, as an explicit manual delivery. A timeout, an exception or a refusal stops the job (a safe temporary error
-    // is retried); the answer is null and the result is returned when the marketplace accepted it.
-    private async Task<(bool? Stopped, AdapterResult<InvoiceDeliveryResult>? Submitted)> SendDeliveryAsync(ManualDeliveryRun run, string payloadJsonValue,
+    // is retried); it goes on with the result when the marketplace accepted it.
+    private async Task<StageOutcome<bool, AdapterResult<InvoiceDeliveryResult>>> SendDeliveryAsync(ManualDeliveryRun run, string payloadJsonValue,
         string deliveryRequestHash, CancellationToken cancellationToken)
     {
         var (tenantId, correlationId, package, order, state) = (run.TenantId, run.CorrelationId, run.Package, run.Order, run.State!);
@@ -281,13 +282,13 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return (await StopManualOrderInvoiceDelivery(state, "UNKNOWN", "MANUAL_INVOICE_DELIVERY_TIMEOUT", null,
-                "Fatura iletimi zaman aşımına uğradı; sonuç doğrulanmadan yeniden gönderilmedi.", CancellationToken.None), null);
+            return StageOutcome.Stop(await StopManualOrderInvoiceDelivery(state, "UNKNOWN", "MANUAL_INVOICE_DELIVERY_TIMEOUT", null,
+                "Fatura iletimi zaman aşımına uğradı; sonuç doğrulanmadan yeniden gönderilmedi.", CancellationToken.None));
         }
         catch (Exception)
         {
-            return (await StopManualOrderInvoiceDelivery(state, "UNKNOWN", "MANUAL_INVOICE_DELIVERY_RESULT_UNKNOWN", null,
-                "Fatura iletiminin sonucu kesinleşmedi; yeniden gönderilmedi.", CancellationToken.None), null);
+            return StageOutcome.Stop(await StopManualOrderInvoiceDelivery(state, "UNKNOWN", "MANUAL_INVOICE_DELIVERY_RESULT_UNKNOWN", null,
+                "Fatura iletiminin sonucu kesinleşmedi; yeniden gönderilmedi.", CancellationToken.None));
         }
 
         if (!submitted.IsSuccess)
@@ -307,12 +308,12 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
                     "Pazaryeri faturayı kesin olarak kabul etmedi; güvenli geçici hata yeniden denenecek.",
                     submitted.Error.RetryAfter ?? TimeSpan.FromSeconds(30), state.IdempotencyKey));
             }
-            return (await StopManualOrderInvoiceDelivery(state, newState, submitted.Error.Code, submitted.Value?.ExternalReference,
+            return StageOutcome.Stop(await StopManualOrderInvoiceDelivery(state, newState, submitted.Error.Code, submitted.Value?.ExternalReference,
                 newState == "FAILED"
                     ? "Pazaryeri fatura iletimini reddetti; yeniden gönderilmedi."
-                    : "Pazaryerinin fatura iletimine cevabı kesinleşmedi; yeniden gönderilmedi.", cancellationToken), null);
+                    : "Pazaryerinin fatura iletimine cevabı kesinleşmedi; yeniden gönderilmedi.", cancellationToken));
         }
-        return (null, submitted);
+        return StageOutcome.Continue(submitted);
     }
 
     // After an accepted send: the same attempt's verified invoice, or the marketplace read again, confirms the delivery; an

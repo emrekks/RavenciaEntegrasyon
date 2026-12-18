@@ -1,0 +1,81 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_reconciliation.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "PAZARAMA_ORDER_SYNC",
+=12  Runs[quiet].Calls[0]
+~        "orders.Poll key=pazarama-order-sync:20291229:1 {\"ModifiedAfter\":\"2029-12-29T00:00:00+03:00\",\"ModifiedBefore\":\"2030-01-02T00:00:00+03:00\",\"StoreFrontCode\":null} {\"Cursor\":null,\"Limit\":100}"
+=4  Runs[failing].JobType
+~      "JobType": "PAZARAMA_ORDER_SYNC",
+=12  Runs[failing].Calls[0]
+~        "orders.Poll key=pazarama-order-sync:20291230:1 {\"ModifiedAfter\":\"2029-12-30T00:00:00+03:00\",\"ModifiedBefore\":\"2030-01-02T00:00:00+03:00\",\"StoreFrontCode\":null} {\"Cursor\":null,\"Limit\":100}"
+=19  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "PAZARAMA_ORDER_SYNC",
+=6  Tables[IntegrationJob].Rows[0].OperationType
+~          "OperationType": "execute",
+=12  Tables[IntegrationJob].Rows[0].ResourceType
+~          "ResourceType": "jobs",
+=4  Tables[IntegrationJob].Rows[0].TriggerType
+~          "TriggerType": "system",
+=15  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "PAZARAMA_ORDER_SYNC",
+=6  Tables[IntegrationJob].Rows[1].OperationType
+~          "OperationType": "execute",
+=12  Tables[IntegrationJob].Rows[1].ResourceType
+~          "ResourceType": "jobs",
+=4  Tables[IntegrationJob].Rows[1].TriggerType
+~          "TriggerType": "system",
+=13  Tables[JobReadSummary].Rows[0].Kind
+~          "Kind": "ORDER",
+=7  Tables[JobReadSummary].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:05:14"
+=6  Tables[JobReadSummary].Rows[1].Kind
+~          "Kind": "ORDER",
+=7  Tables[JobReadSummary].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:09"
+=9  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "PAZARAMA",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "PAZARAMA",
+=13  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=3  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:00:06",
+=2  Tables[SyncCursor].Rows[0].LastDurationMs
++          "LastDurationMs": null,
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 0,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": null,
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": null,
++          "ResourceType": "ORDER_LINE_REMATCH",
++          "TenantId": "tenant",
++          "Version": 1
++        },
++        {
++          "ConnectionId": "connection",
++          "ConsecutiveFailureCount": 1,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id4",
++          "LastAttemptAt": "T+00:05:10",
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": "T+00:00:00",
+=2  Tables[SyncCursor].Rows[1].LastErrorAt
+~          "LastErrorAt": "T+00:05:13",
+=2  Tables[SyncCursor].Rows[1].LastModifiedWatermark
+~          "LastModifiedWatermark": "T+00:00:02",
+=6  Tables[SyncCursor].Rows[1].LastSuccessAt
+~          "LastSuccessAt": "T+00:00:08",
+=2  Tables[SyncCursor].Rows[1].ResourceType
+~          "ResourceType": "ORDERS_HOT",
+=1  Tables[SyncCursor].Rows[1].Version
+~          "Version": 6
+=12

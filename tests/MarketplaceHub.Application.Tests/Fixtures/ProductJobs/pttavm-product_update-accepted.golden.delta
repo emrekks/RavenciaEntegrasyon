@@ -1,0 +1,375 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-product_update_poll-poll-refused.golden.json
+=8  Runs[update-0].Result.ErrorSummary
+~        "ErrorSummary": "<message:PRODUCT_UPDATE_BATCH_PENDING#4>",
+~        "RetryAfter": "00:00:15",
+=7  Runs[update-0].Calls[0]
+~        "products.UpdateUnapproved key=product-update:connection-PTTAVM:card-0:<sha256>:<sha256>:SUBMIT_UNAPPROVED {\"ProductId\":\"card-0\",\"Mode\":\"PTTAVM\",\"PayloadHash\":\"<sha256>\",\"UnapprovedPayloadJson\":\"{\\\"items\\\":[{\\\"barcode\\\":\\\"MZ300\\\",\\\"fields\\\":[\\\"TITLE\\\",\\\"DESCRIPTION\\\",\\\"IMAGES\\\",\\\"WARRANTY\\\",\\\"DESI\\\",\\\"VAT_RATE\\\",\\\"DELIVERY\\\"],\\\"name\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\",\\\"longDescription\\\":\\\"Yumu\\\\u015Fak triko bluz, uzun kollu.\\\",\\\"images\\\":[\\\"https://cdn.example.com/MZ300/0.jpg\\\",\\\"https://cdn.example.com/MZ300/1.jpg\\\",\\\"https://cdn.example.com/MZ300/2.jpg\\\"],\\\"warrantyDuration\\\":24,\\\"desi\\\":1,\\\"vatRate\\\":10.0000,\\\"estimatedCourierDelivery\\\":2,\\\"variants\\\":[{\\\"barcode\\\":\\\"869000000011\\\",\\\"color\\\":\\\"Siyah\\\",\\\"size\\\":\\\"M\\\"},{\\\"barcode\\\":\\\"869000000111\\\",\\\"color\\\":\\\"Siyah\\\",\\\"size\\\":\\\"L\\\"},{\\\"barcode\\\":\\\"869000001011\\\",\\\"color\\\":\\\"Bordo\\\",\\\"size\\\":\\\"M\\\"},{\\\"barcode\\\":\\\"869000001111\\\",\\\"color\\\":\\\"Bordo\\\",\\\"size\\\":\\\"L\\\"},{\\\"barcode\\\":\\\"869000002011\\\",\\\"color\\\":\\\"Gri\\\",\\\"size\\\":\\\"M\\\"},{\\\"barcode\\\":\\\"869000002111\\\",\\\"color\\\":\\\"Gri\\\",\\\"size\\\":\\\"L\\\"}]}]}\",\"ApprovedContentPayloadJson\":\"\",\"ApprovedVariantPayloadJson\":\"\",\"ApprovedDeliveryPayloadJson\":\"\"}"
+=6  Runs[update-1].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[update-1].Result.Succeeded
+~        "Succeeded": true,
+=3  Runs[update-1].Calls[0]
+~        "products.GetOperation key=product-update:connection-PTTAVM:card-0:<sha256>:<sha256>:POLL_UNAPPROVED:poll \"product-op-1\""
+=584  Tables[ChannelListingProfile].Rows[9].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=6  Tables[ChannelListingProfile].Rows[9].Id
+~          "Id": "profile-connection-SHOPIFY-card-0",
+=14  Tables[ChannelListingProfile].Rows[10].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=6  Tables[ChannelListingProfile].Rows[10].Id
+~          "Id": "profile-connection-SHOPIFY-card-1",
+=14  Tables[ChannelListingProfile].Rows[11].ConnectionId
+~          "ConnectionId": "connection-SHOPIFY",
+=6  Tables[ChannelListingProfile].Rows[11].Id
+~          "Id": "profile-connection-SHOPIFY-card-2",
+=14  Tables[ChannelListingProfile].Rows[12].ConnectionId
+~          "ConnectionId": "connection-TRENDYOL",
+=6  Tables[ChannelListingProfile].Rows[12].Id
+~          "Id": "profile-connection-TRENDYOL-card-0",
+=14  Tables[ChannelListingProfile].Rows[13].ConnectionId
+~          "ConnectionId": "connection-TRENDYOL",
+=6  Tables[ChannelListingProfile].Rows[13].Id
+~          "Id": "profile-connection-TRENDYOL-card-1",
+=14  Tables[ChannelListingProfile].Rows[14].ConnectionId
+~          "ConnectionId": "connection-TRENDYOL",
+=6  Tables[ChannelListingProfile].Rows[14].Id
+~          "Id": "profile-connection-TRENDYOL-card-2",
+=14  Tables[ChannelListingProfile].Rows[15].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=6  Tables[ChannelListingProfile].Rows[15].Id
+~          "Id": "profile-connection-PTTAVM-card-1",
+=14  Tables[ChannelListingProfile].Rows[16].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=6  Tables[ChannelListingProfile].Rows[16].Id
+~          "Id": "profile-connection-PTTAVM-card-2",
+=12  Tables[ChannelListingProfile].Rows[17].ActualStatus
+~          "ActualStatus": "LIVE",
+=1  Tables[ChannelListingProfile].Rows[17].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=6  Tables[ChannelListingProfile].Rows[17].Id
+~          "Id": "profile-connection-PTTAVM-card-0",
+~          "LastRejectionCode": null,
+=73  Tables[ChannelListingVariant].Rows[5].ExternalBarcode
++          "ExternalBarcode": "869000000011",
++          "ExternalSku": "MZ300-0M",
++          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0M",
++          "ProfileId": "profile-connection-TRENDYOL-card-0",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0M"
++        },
++        {
++          "ActualStatus": "LIVE",
++          "DesiredStatus": "ACTIVE",
+=55  Tables[ChannelListingVariant].Rows[11].ExternalBarcode
++          "ExternalBarcode": "869000000111",
++          "ExternalSku": "MZ300-0L",
++          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0L",
++          "ProfileId": "profile-connection-TRENDYOL-card-0",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0L"
++        },
++        {
++          "ActualStatus": "LIVE",
++          "DesiredStatus": "ACTIVE",
+=260  Tables[ChannelListingVariant].Rows[35]
+-        },
+-        {
+-          "ActualStatus": "MANUAL_REVIEW",
+-          "DesiredStatus": "ACTIVE",
+-          "ExternalBarcode": "869000000011",
+-          "ExternalSku": "MZ300-0M",
+-          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0M",
+-          "ProfileId": "profile-connection-TRENDYOL-card-0",
+-          "RejectionCode": "REMOTE_VALIDATION",
+-          "TenantId": "tenant",
+-          "VariantId": "variant-MZ300-0M"
+-        },
+-        {
+-          "ActualStatus": "MANUAL_REVIEW",
+-          "DesiredStatus": "ACTIVE",
+-          "ExternalBarcode": "869000000111",
+-          "ExternalSku": "MZ300-0L",
+-          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0L",
+-          "ProfileId": "profile-connection-TRENDYOL-card-0",
+-          "RejectionCode": "REMOTE_VALIDATION",
+-          "TenantId": "tenant",
+-          "VariantId": "variant-MZ300-0L"
+=873  Tables[ConnectionSyncPolicy].Table
++      "Table": "ConnectionSyncPolicy",
++      "Rows": [
++        {
++          "ConnectionId": "connection-PTTAVM",
++          "Enabled": true,
++          "EnabledAt": null,
++          "Id": "id31",
++          "IdleBackoffEnabled": true,
++          "IdleIntervalSeconds": null,
++          "IntervalSeconds": 0,
++          "JitterSeconds": 0,
++          "LastScheduledAt": null,
++          "OverlapSeconds": 0,
++          "ResourceType": "MANUAL_WRITE",
++          "TenantId": "tenant",
++          "UserDefined": true,
++          "Version": 1
++        }
++      ]
++    },
++    {
+=9  Tables[ExternalEffectRecord].Rows[0].Id
+~          "Id": "id32",
+~          "IdempotencyKey": "product-update:connection-PTTAVM:card-0:<sha256>:<sha256>:SUBMIT_UNAPPROVED",
+=17  Tables[FileAsset].Rows[0].Id
+~          "Id": "id33",
+=12  Tables[FileAsset].Rows[1].Id
+~          "Id": "id34",
+=12  Tables[FileAsset].Rows[2].Id
+~          "Id": "id35",
+=18  Tables[IntegrationJob].Rows[0].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=2  Tables[IntegrationJob].Rows[0].EffectIdempotencyKey
+~          "EffectIdempotencyKey": "product-update:connection-PTTAVM:card-0:<sha256>:<sha256>",
+=2  Tables[IntegrationJob].Rows[0].JobDedupKey
+~          "JobDedupKey": "product-update:connection-PTTAVM:card-0:<sha256>",
+=12  Tables[IntegrationJob].Rows[0].PayloadJson.ProfileId
+~            "ProfileId": "profile-connection-PTTAVM-card-0",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.Mode
+~            "Mode": "PTTAVM",
+=4  Tables[IntegrationJob].Rows[0].PayloadJson.UnapprovedPayloadJson.items[0].barcode
+~                  "barcode": "MZ300",
+~                  "fields": [
+~                    "TITLE",
+~                    "DESCRIPTION",
+~                    "IMAGES",
+~                    "WARRANTY",
+~                    "DESI",
+~                    "VAT_RATE",
+~                    "DELIVERY"
+-                  "deliveryOption": {
+-                    "deliveryDuration": 2
+-                  },
+-                  "images": [
+-                    {
+-                      "url": "https://cdn.example.com/MZ300/0.jpg"
+-                    }
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.UnapprovedPayloadJson.items[0].name
+~                  "name": "Kadın Siyah Triko Bluz",
+~                  "longDescription": "Yumuşak triko bluz, uzun kollu.",
+-                {
+-                  "barcode": "869000000111",
+-                  "title": "Kadın Siyah Triko Bluz",
+-                  "description": "Yumuşak triko bluz, uzun kollu.",
+-                  "productMainId": "MZ300",
+-                  "brandId": 456,
+-                  "categoryId": 123,
+-                  "stockCode": "MZ300-0L",
+-                  "dimensionalWeight": 1.0000,
+-                  "vatRate": 10,
+-                  "deliveryOption": {
+-                    "deliveryDuration": 2
+-                  },
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.UnapprovedPayloadJson.items[0].images[0]
++                    "https://cdn.example.com/MZ300/0.jpg",
++                    "https://cdn.example.com/MZ300/1.jpg",
++                    "https://cdn.example.com/MZ300/2.jpg"
++                  ],
++                  "warrantyDuration": 24,
++                  "desi": 1,
++                  "vatRate": 10.0000,
++                  "estimatedCourierDelivery": 2,
++                  "variants": [
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.UnapprovedPayloadJson.items[0].variants[0].barcode
+~                      "barcode": "869000000011",
++                      "color": "Siyah",
++                      "size": "M"
++                    },
++                    {
++                      "barcode": "869000000111",
++                      "color": "Siyah",
++                      "size": "L"
++                    },
++                    {
++                      "barcode": "869000001011",
++                      "color": "Bordo",
++                      "size": "M"
++                    },
++                    {
++                      "barcode": "869000001111",
++                      "color": "Bordo",
++                      "size": "L"
++                    },
++                    {
++                      "barcode": "869000002011",
++                      "color": "Gri",
++                      "size": "M"
++                    },
++                    {
++                      "barcode": "869000002111",
++                      "color": "Gri",
++                      "size": "L"
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.UnapprovedPayloadJson.items[0].variants
+~                  ]
+-                  "attributes": []
+=3  Tables[IntegrationJob].Rows[0].PayloadJson.ApprovedContentPayloadJson
+~            "ApprovedContentPayloadJson": "",
+~            "ApprovedVariantPayloadJson": "",
+~            "ApprovedDeliveryPayloadJson": "",
+-            "ApprovedVariantPayloadJson": {
+-              "items": []
+-            },
+-            "ApprovedDeliveryPayloadJson": {
+-              "items": []
+-            },
+=36  Tables[InventoryItem].Rows[0].Id
+~          "Id": "id36",
+=13  Tables[InventoryItem].Rows[1].Id
+~          "Id": "id37",
+=13  Tables[InventoryItem].Rows[2].Id
+~          "Id": "id38",
+=13  Tables[InventoryItem].Rows[3].Id
+~          "Id": "id39",
+=13  Tables[InventoryItem].Rows[4].Id
+~          "Id": "id40",
+=13  Tables[InventoryItem].Rows[5].Id
+~          "Id": "id41",
+=18  Tables[MarketplaceListingState].Rows[0].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=1  Tables[MarketplaceListingState].Rows[0].Id
+~          "Id": "id42",
+=8  Tables[MarketplaceListingState].Rows[1].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=1  Tables[MarketplaceListingState].Rows[1].Id
+~          "Id": "id43",
+=8  Tables[MarketplaceListingState].Rows[2].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=1  Tables[MarketplaceListingState].Rows[2].Id
+~          "Id": "id44",
+=8  Tables[MarketplaceListingState].Rows[3].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=1  Tables[MarketplaceListingState].Rows[3].Id
+~          "Id": "id45",
+=8  Tables[MarketplaceListingState].Rows[4].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=1  Tables[MarketplaceListingState].Rows[4].Id
+~          "Id": "id46",
+~          "LastRejectionCode": null,
+=7  Tables[MarketplaceListingState].Rows[5].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+=1  Tables[MarketplaceListingState].Rows[5].Id
+~          "Id": "id47",
+~          "LastRejectionCode": null,
+=284  Tables[PlatformConnection].Rows[0].ExternalStoreId
+~          "ExternalStoreId": "store-id48",
+=17  Tables[PlatformConnection].Rows[1].ExternalStoreId
+~          "ExternalStoreId": "store-id49",
+=19  Tables[PlatformConnection].Rows[2].ExternalStoreId
+~          "ExternalStoreId": "store-id50",
+=17  Tables[PlatformConnection].Rows[3].ExternalStoreId
+~          "ExternalStoreId": "store-id51",
+=7  Tables[PlatformConnection].Rows[3].SettingsJson
+~          "SettingsJson": {
++            "ExternalWritesEnabled": true
++          },
+=9  Tables[PlatformConnection].Rows[4].ExternalStoreId
+~          "ExternalStoreId": "store-id52",
+=17  Tables[PlatformConnection].Rows[5].ExternalStoreId
+~          "ExternalStoreId": "store-id53",
+=7  Tables[PlatformConnection].Rows[5].SettingsJson
+~          "SettingsJson": {},
+-            "ExternalWritesEnabled": true
+-          },
+=19  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id54",
+=23  Tables[Product].Rows[1].FamilyId
+~          "FamilyId": "id54",
+=23  Tables[Product].Rows[2].FamilyId
+~          "FamilyId": "id54",
+=21  Tables[ProductAttributeAssignment].Rows[0].Id
+~          "Id": "id55",
+=12  Tables[ProductAttributeAssignment].Rows[1].Id
+~          "Id": "id56",
+=12  Tables[ProductAttributeAssignment].Rows[2].Id
+~          "Id": "id57",
+=16  Tables[ProductMedia].Rows[0].FamilyId
+~          "FamilyId": "id54",
+~          "FileAssetId": "id33",
+~          "Id": "id58",
+=9  Tables[ProductMedia].Rows[1].FamilyId
+~          "FamilyId": "id54",
+~          "FileAssetId": "id34",
+~          "Id": "id59",
+=9  Tables[ProductMedia].Rows[2].FamilyId
+~          "FamilyId": "id54",
+~          "FileAssetId": "id35",
+~          "Id": "id60",
+=21  Tables[ProductModel].Rows[0].Id
+~          "Id": "id54",
+=19  Tables[ProductModelAttribute].Rows[0].Id
+~          "Id": "id61",
+~          "ModelId": "id54",
+=13  Tables[ProductModelSizeChart].Rows[0].Id
+~          "Id": "id62",
+=13  Tables[ProductModelSizeChart].Rows[0].ModelId
+~          "ModelId": "id54",
+=10  Tables[ProductSizeChart].Rows[0].Id
+~          "Id": "id63",
+=21  Tables[ProductSizeChart].Rows[1].Id
+~          "Id": "id64",
+=21  Tables[ProductSizeChart].Rows[2].Id
+~          "Id": "id65",
+=173  Tables[ReferenceItem].Rows[0].Id
+~          "Id": "id66",
+=19  Tables[ReferenceItem].Rows[1].Id
+~          "Id": "id67",
+=19  Tables[ReferenceItem].Rows[2].Id
+~          "Id": "id68",
+=19  Tables[ReferenceItem].Rows[3].Id
+~          "Id": "id69",
+=19  Tables[ReferenceItem].Rows[4].Id
+~          "Id": "id70",
+=19  Tables[ReferenceItem].Rows[5].Id
+~          "Id": "id71",
+=19  Tables[ReferenceItem].Rows[6].Id
+~          "Id": "id72",
+=19  Tables[ReferenceItem].Rows[7].Id
+~          "Id": "id73",
+=19  Tables[ReferenceItem].Rows[8].Id
+~          "Id": "id74",
+=19  Tables[ReferenceItem].Rows[9].Id
+~          "Id": "id75",
+=19  Tables[ReferenceItem].Rows[10].Id
+~          "Id": "id76",
+=19  Tables[ReferenceItem].Rows[11].Id
+~          "Id": "id77",
+=49  Tables[ReferenceSnapshot].Rows[2].Id
+~          "Id": "id78",
+=38  Tables[ReferenceSnapshot].Rows[5].Id
+~          "Id": "id79",
+=38  Tables[ReferenceSnapshot].Rows[8].Id
+~          "Id": "id80",
+=38  Tables[ReferenceSnapshot].Rows[11].Id
+~          "Id": "id81",
+=38  Tables[ReferenceSnapshot].Rows[14].Id
+~          "Id": "id82",
+=38  Tables[ReferenceSnapshot].Rows[17].Id
+~          "Id": "id83",
+=13  Tables[SyncCursor].Rows[0].ConnectionId
+~          "ConnectionId": "connection-PTTAVM",
+~          "ConsecutiveFailureCount": 0,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id84",
+~          "LastAttemptAt": "T+00:02:06",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=5  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 0,
+=1  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:05",
+~          "LastSuccessAt": "T+00:02:09",
+=19

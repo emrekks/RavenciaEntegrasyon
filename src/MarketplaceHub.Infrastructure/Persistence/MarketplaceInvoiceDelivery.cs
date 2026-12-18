@@ -213,24 +213,24 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
     private async Task<bool> DeliverSinglePackage(Guid tenantId, Guid jobConnectionId, Guid targetPackageId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         var run = new PackageDelivery { TenantId = tenantId, JobConnectionId = jobConnectionId, TargetPackageId = targetPackageId, PayloadJson = payloadJson, CorrelationId = correlationId };
-        if (await LoadDeliveryTarget(run, cancellationToken) is { } loaded) return loaded;
-        if (await SettleDeliveryState(run, cancellationToken) is { } settled) return settled;
-        if (await ChooseDeliveryLink(run, cancellationToken) is { } chosen) return chosen;
-        if (await ApplyStoredDeliveryState(run, cancellationToken) is { } stored) return stored;
-        if (await RecoverUncertainDelivery(run, cancellationToken) is { } recovered) return recovered;
+        if (await LoadDeliveryTarget(run, cancellationToken) is { Stops: true } loaded) return loaded.Answer;
+        if (await SettleDeliveryState(run, cancellationToken) is { Stops: true } settled) return settled.Answer;
+        if (await ChooseDeliveryLink(run, cancellationToken) is { Stops: true } chosen) return chosen.Answer;
+        if (await ApplyStoredDeliveryState(run, cancellationToken) is { Stops: true } stored) return stored.Answer;
+        if (await RecoverUncertainDelivery(run, cancellationToken) is { Stops: true } recovered) return recovered.Answer;
         return await send.ReadAndSend(run, cancellationToken);
     }
 
     // The invoice, the package and the order the job names, and the gates that stop a delivery before anything is read: the invoice's own status, an order cancelled as a whole, an invoice in review that only the owner may take out.
-    private async Task<bool?> LoadDeliveryTarget(PackageDelivery run, CancellationToken cancellationToken)
+    private async Task<StageOutcome<bool>> LoadDeliveryTarget(PackageDelivery run, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
         var jobConnectionId = run.JobConnectionId;
         var targetPackageId = run.TargetPackageId;
         var payloadJson = run.PayloadJson;
-        if (!OneTimeInvoiceDeliveryAuthority.TryReadOneTimeInvoiceDeliveryAuthorization(payloadJson, out var oneTimeAuthorization)) return false;
+        if (!OneTimeInvoiceDeliveryAuthority.TryReadOneTimeInvoiceDeliveryAuthorization(payloadJson, out var oneTimeAuthorization)) return StageOutcome.Stop(false);
         var invoice = await InvoiceJobLookups.FindInvoice(db, tenantId, payloadJson, cancellationToken);
-        if (invoice is null) return false;
+        if (invoice is null) return StageOutcome.Stop(false);
         if (InvoiceDeliveryGuardPolicy.InvoiceBlocksDelivery(invoice.Status))
             throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode,
                 "Fatura iptal sürecinde, iptal edilmiş, reddedilmiş veya düzeltme bekliyor; pazaryerine fatura linki gönderilmedi."));
@@ -258,7 +258,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
             ? null
             : await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.OrderId).Select(x => new DeliveryOrder(x.OrderNumber, x.ExternalOrderId, x.CustomerSnapshotJson, x.OrderedAt, x.LastRemoteModifiedAt,
                 x.StoreFrontCode)).SingleOrDefaultAsync(cancellationToken);
-        if (package is null || package.ConnectionId != jobConnectionId) return false;
+        if (package is null || package.ConnectionId != jobConnectionId) return StageOutcome.Stop(false);
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
         var permanentDocument = await confirmation.LoadPermanentInvoiceDocumentAsync(tenantId, invoice.Id, cancellationToken);
         run.OneTimeAuthorization = oneTimeAuthorization;
@@ -269,11 +269,11 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
         run.Order = order;
         run.PlatformCode = platformCode;
         run.PermanentDocument = permanentDocument;
-        return null;
+        return StageOutcome.Continue();
     }
 
     // The delivery state of the package, the link it carried, a link in removal, the one-time delivery's own check, and an uncertain delivery on a marketplace that resends.
-    private async Task<bool?> SettleDeliveryState(PackageDelivery run, CancellationToken cancellationToken)
+    private async Task<StageOutcome<bool>> SettleDeliveryState(PackageDelivery run, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
         var jobConnectionId = run.JobConnectionId;
@@ -301,19 +301,19 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
                     + "Siparişin ve iadenin durumunu pazaryeri panelinden kontrol edin; durum netleşince link kendiliğinden gider."));
         if (oneTimeAuthorization is not null
             && !await oneTimeAuthority.IsValidOneTimeInvoiceDeliveryAsync(tenantId, jobConnectionId, invoice, package, order?.OrderNumber, oneTimeAuthorization, state, cancellationToken))
-            return false;
+            return StageOutcome.Stop(false);
         // Report item 11: an uncertain delivery on n11, Pazarama or PTT AVM goes to the automatic retry schedule. It is
         // settled here, before the document-bound link is chosen below, so a resend carries the same link.
         if (oneTimeAuthorization is null && state?.Status is "UNKNOWN" or "STARTED" && InvoiceDeliveryAutoRetryPolicy.RetriesUncertainDelivery(platformCode)
             && await SettleUncertainDeliveryAsync(tenantId, invoice, package, state, platformCode!, order?.OrderNumber, order?.OrderedAt, order?.LastRemoteModifiedAt, order?.StoreFrontCode, correlationId, cancellationToken))
-            return true;
+            return StageOutcome.Stop(true);
         run.State = state;
         run.PermanentUrl = permanentUrl;
-        return null;
+        return StageOutcome.Continue();
     }
 
     // The link a delivery that carried none yet will send: E-Faturam's permanent URL or the panel's document-bound link.
-    private async Task<bool?> ChooseDeliveryLink(PackageDelivery run, CancellationToken cancellationToken)
+    private async Task<StageOutcome<bool>> ChooseDeliveryLink(PackageDelivery run, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
         var oneTimeAuthorization = run.OneTimeAuthorization;
@@ -354,7 +354,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
             {
                 var document = await db.InvoiceDocuments.Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.DocumentType == "PDF")
                     .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(cancellationToken);
-                if (document is null) return false;
+                if (document is null) return StageOutcome.Stop(false);
                 deliveryLinkDocument = new InvoiceDocument
                 {
                     Id = Guid.CreateVersion7(),
@@ -370,16 +370,16 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
                 await db.SaveChangesAsync(cancellationToken);
             }
             if (!Uri.TryCreate(deliveryLinkDocument.PermanentUrl, UriKind.Absolute, out var publicDocumentUri)
-                || !publicDocumentUri.AbsolutePath.StartsWith("/api/v1/public/invoice-documents/", StringComparison.Ordinal)) return false;
+                || !publicDocumentUri.AbsolutePath.StartsWith("/api/v1/public/invoice-documents/", StringComparison.Ordinal)) return StageOutcome.Stop(false);
             permanentUrl = deliveryLinkDocument.PermanentUrl;
         }
         run.PermanentUrl = permanentUrl;
         run.ProviderLinkChosen = providerLinkChosen;
-        return null;
+        return StageOutcome.Continue();
     }
 
     // What the stored delivery state already says: confirmed, submitted, waiting for a confirmation, refused, or interrupted after STARTED.
-    private async Task<bool?> ApplyStoredDeliveryState(PackageDelivery run, CancellationToken cancellationToken)
+    private async Task<StageOutcome<bool>> ApplyStoredDeliveryState(PackageDelivery run, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
         var correlationId = run.CorrelationId;
@@ -388,7 +388,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
         var package = run.Package;
         var platformCode = run.PlatformCode;
         var state = run.State;
-        if (state?.Status == "CONFIRMED") return true;
+        if (state?.Status == "CONFIRMED") return StageOutcome.Stop(true);
         if (oneTimeAuthorization is not null && state?.Status == "STARTED")
             throw new JobProcessingException(JobExecutionResult.ManualReview("ONE_TIME_INVOICE_DELIVERY_ALREADY_STARTED", "Tek seferlik fatura isteği daha önce başlatıldı; dış sonuç doğrulanmadan tekrar gönderilmedi."));
         if (invoice.Status == InvoiceStatus.Completed && state is null)
@@ -401,7 +401,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
             if (string.IsNullOrWhiteSpace(state.ExternalReference))
                 throw new JobProcessingException(JobExecutionResult.ManualReview("DELIVERY_REFERENCE_MISSING", "Gönderilmiş fatura bağlantısı için uzak referans bulunamadı; yeniden gönderim yapılmadı."));
             if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
-                return await confirmation.ConfirmDelivery(tenantId, invoice, package, state, correlationId, cancellationToken);
+                return StageOutcome.Stop(await confirmation.ConfirmDelivery(tenantId, invoice, package, state, correlationId, cancellationToken));
             // A previous 201 only proves that Trendyol accepted the link
             // submission. Keep it pending until order stream/webhook data
             // reports invoiceStatus=Invoiced or Rejected.
@@ -409,7 +409,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
             invoice.UpdatedAt = timeProvider.GetUtcNow();
             invoice.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
-            return true;
+            return StageOutcome.Stop(true);
         }
         if (state?.Status == "CONFIRMATION_RETRYABLE")
         {
@@ -425,7 +425,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
             }
-            return await confirmation.ConfirmDelivery(tenantId, invoice, package, state, correlationId, cancellationToken);
+            return StageOutcome.Stop(await confirmation.ConfirmDelivery(tenantId, invoice, package, state, correlationId, cancellationToken));
         }
         if (state?.Status == "FAILED" && oneTimeAuthorization is null)
             throw new JobProcessingException(JobExecutionResult.Blocked("DELIVERY_ALREADY_FAILED", "Önceki fatura bağlantısı teslimi kalıcı olarak reddedildi; yeni dış işlem başlatılmadı."));
@@ -440,25 +440,25 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
             AppendDeliveryHistory(state, "UNKNOWN", state.ExternalReference, "DELIVERY_ATTEMPT_INTERRUPTED", timeProvider.GetUtcNow());
             await db.SaveChangesAsync(cancellationToken);
         }
-        return null;
+        return StageOutcome.Continue();
     }
 
     // An uncertain delivery (UNKNOWN, or STARTED after a crash) is reconciled by read only; a send is never repeated from here.
-    private async Task<bool?> RecoverUncertainDelivery(PackageDelivery run, CancellationToken cancellationToken)
+    private async Task<StageOutcome<bool>> RecoverUncertainDelivery(PackageDelivery run, CancellationToken cancellationToken)
     {
         var state = run.State;
         if (state?.Status is "UNKNOWN" or "STARTED")
         {
-            if (await ReadBackShopifyDelivery(run, cancellationToken) is { } shopify) return shopify;
-            if (await ReadBackHepsiburadaDelivery(run, cancellationToken) is { } hepsiburada) return hepsiburada;
-            if (await DecideUncertainDelivery(run, cancellationToken) is { } decided) return decided;
+            if (await ReadBackShopifyDelivery(run, cancellationToken) is { Stops: true } shopify) return shopify;
+            if (await ReadBackHepsiburadaDelivery(run, cancellationToken) is { Stops: true } hepsiburada) return hepsiburada;
+            if (await DecideUncertainDelivery(run, cancellationToken) is { Stops: true } decided) return decided;
         }
 
-        return null;
+        return StageOutcome.Continue();
     }
 
     // Shopify: the order's metafields are read back before an uncertain delivery is decided.
-    private async Task<bool?> ReadBackShopifyDelivery(PackageDelivery run, CancellationToken cancellationToken)
+    private async Task<StageOutcome<bool>> ReadBackShopifyDelivery(PackageDelivery run, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
         var correlationId = run.CorrelationId;
@@ -482,7 +482,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
                 AppendDeliveryHistory(state, "CONFIRMED", liveReadback.Value!.ExternalReference, null, timeProvider.GetUtcNow());
                 await confirmation.SetInvoiceDeliveryOutcome(tenantId, invoice, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
-                return true;
+                return StageOutcome.Stop(true);
             }
             if (MarketplaceInvoiceStatePolicy.FromRemote(liveReadback.Value!.RawStatus) == MarketplaceInvoiceStatus.NotInvoiced)
             {
@@ -499,11 +499,11 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
                 throw new JobProcessingException(JobExecutionResult.ManualReview(invoice.LastErrorCode!, "Shopify'da bu mali faturayla eşleşen iki metafield doğrulanamadı. Belirsiz yazma otomatik tekrarlanmadı."));
             }
         }
-        return null;
+        return StageOutcome.Continue();
     }
 
     // Hepsiburada: the order is read live and the package's invoice state refreshed before an uncertain delivery is decided.
-    private async Task<bool?> ReadBackHepsiburadaDelivery(PackageDelivery run, CancellationToken cancellationToken)
+    private async Task<StageOutcome<bool>> ReadBackHepsiburadaDelivery(PackageDelivery run, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
         var correlationId = run.CorrelationId;
@@ -550,14 +550,14 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
                 AppendDeliveryHistory(state, "CONFIRMED", liveReadback.Value.ExternalReference ?? package.ExternalPackageId, null, confirmedAt);
                 await confirmation.SetInvoiceDeliveryOutcome(tenantId, invoice, cancellationToken, confirmedAt);
                 await db.SaveChangesAsync(cancellationToken);
-                return true;
+                return StageOutcome.Stop(true);
             }
         }
-        return null;
+        return StageOutcome.Continue();
     }
 
-    // What the package's invoice state says about an uncertain delivery: confirm it, send again, stop it refused or send it to review; null sends it again under the usual gates.
-    private async Task<bool?> DecideUncertainDelivery(PackageDelivery run, CancellationToken cancellationToken)
+    // What the package's invoice state says about an uncertain delivery: confirm it, send again, stop it refused or send it to review; Continue sends it again under the usual gates.
+    private async Task<StageOutcome<bool>> DecideUncertainDelivery(PackageDelivery run, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
         var oneTimeAuthorization = run.OneTimeAuthorization;
@@ -578,7 +578,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
                 AppendDeliveryHistory(state, "CONFIRMED", state.ExternalReference ?? package.ExternalPackageId, null, timeProvider.GetUtcNow());
                 await confirmation.SetInvoiceDeliveryOutcome(tenantId, invoice, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
-                return true;
+                return StageOutcome.Stop(true);
             case InvoiceDeliveryRecoveryAction.RetryDelivery when oneTimeAuthorization is null:
                 if (!manualDeliveryRetry && InvoiceDeliveryRecoveryPolicy.ShouldStopAfterRemoteFailures(
                     platformCode,
@@ -624,7 +624,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
                 throw new JobProcessingException(JobExecutionResult.Retry("DELIVERY_RESULT_UNKNOWN", "Belirsiz fatura gönderiminden sonra siparişin güncel fatura durumu bekleniyor; yeni dış istek yapılmadı.",
                     TimeSpan.FromMinutes(2), state.ExternalIdempotencyKey));
         }
-        return null;
+        return StageOutcome.Continue();
     }
 
     // Report item 11. An uncertain delivery (UNKNOWN, or STARTED after a crash) on n11, Pazarama or PTT AVM. When it is

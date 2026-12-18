@@ -1,0 +1,21 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-order_reconciliation-empty.golden.json
+=15  Runs[first]
+-    },
+-    {
+-      "Run": "empty",
+-      "Result": "Succeeded",
+-      "ErrorCode": null,
+-      "Calls": {
+-        "Count": 1,
+-        "Head": [
+-          "orders.Poll key=order-reconcile:TR:0:0 window=2026-11-15T09:10:08.000Z..2026-11-16T09:10:08.000Z storefront=TR cursor=- limit=200"
+-        ],
+-        "Tail": []
+-      }
+=8  Cursors[0].Version
+~      "Version": 3
+=4  Cursors[1].LastSuccess
+~      "LastSuccess": "2026-11-16T09:00:06.000Z",
+=1  Cursors[1].Version
+~      "Version": 3
+=12

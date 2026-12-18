@@ -386,7 +386,7 @@ kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'u
    ardından `bash deploy/scripts/install-readonly-db-role.sh` (bölüm 7'nin sonu, SEC-005).
 4. Migrate'in yeni rolle çalıştığını görün: sıradaki deploy'u bekleyin ya da `gh workflow run deploy.yml --ref main -f
    redeploy=true`; deploy logunda (`~/deploy-logs/deploy-*.log`) migrate başarılı olmalı. Kod değişikliği gerekmez
-   (Compose ve deploy betikleri 6 Aralık 2026'dan beri hazır; eski `docs/patches/VERITABANI-DAGITIM-1-*.patch` uygulandı
+   (Compose ve deploy betikleri 6 Aralık 2026'dan beri hazır; eski VERITABANI-DAGITIM-1 yaması (`docs/patches` altındaydı) uygulandı
    ve silindi). `migrate_db_connection.txt` varken `--check`'te yeni tabloların sahibi `marketplacehub_owner` olur.
 5. Sunucuda geçiş (adım 4'ten sonra, sessiz bir saatte):
    ```bash
@@ -511,7 +511,7 @@ ve sonraki bir karardır; yerel arşiv ona engel değil, onun yerel yarısıdır
 
 1. **Depo:** S3 uyumlu, sunucu dışı (Backblaze B2, Cloudflare R2 ya da Hetzner Storage Box), mümkünse Object Lock;
    erişim anahtarı ve şifreleme anahtarı `deploy/secrets/walg.env` (root 0600) ve bölüm 5'teki emanete girer.
-2. **İmaj:** `deploy/postgres/Dockerfile`, `postgres:18.6@sha256:…` üzerine sürümü ve sha256'sı sabit WAL-G ikili
+2. **İmaj:** yeni bir postgres Dockerfile'ı (henüz depoda yok; yeri o karar verilirken belirlenir), `postgres:18.6@sha256:…` üzerine sürümü ve sha256'sı sabit WAL-G ikili
    dosyası; `tests/ops/test-postgres-digest-sync.sh` yeni dosyayı da kapsayacak şekilde genişletilir.
 3. **Ayar:** `archive_command='wal-g wal-push %p'` ve `WALG_LIBSODIUM_KEY` ile şifreleme; haftalık `wal-g backup-push`.
 4. **İzleme ve tatbikat:** bölüm 9a'daki healthwatch denetimi ve aylık `--pitr` tatbikatı aynen kalır.

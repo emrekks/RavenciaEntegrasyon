@@ -1,0 +1,342 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-microexport.golden.json
+=8  Runs[0].InsertedCount
+~      "InsertedCount": 6,
+=4  Runs[0].NewOrders[0]
+~        "TY2"
+=22  Runs[2].Mode
+~      "Mode": "single",
+~      "Accepted": true,
+=2  Runs[2].InsertedCount
+~      "InsertedCount": 0,
+~      "UpdatedCount": 1,
+=2  Runs[2].NewOrders
+~      "NewOrders": [],
+-        "TY7"
+-      ],
+=3  Runs[2]
++    },
++    {
++      "Step": 4,
++      "Mode": "single",
++      "Accepted": true,
++      "Error": null,
++      "Saves": 1,
++      "InsertedCount": 0,
++      "UpdatedCount": 1,
++      "SkippedCount": 0,
++      "Reread": [],
++      "NewOrders": [],
++      "Cancelled": [
++        "TY2"
++      ],
++      "PartlyCancelled": [],
++      "Pending": []
+=8  Tables[InventoryItem].Rows[0].Id
+~          "Id": "inventory:SKU-C",
+=8  Tables[InventoryItem].Rows[0].VariantId
+~          "VariantId": "variant:SKU-C",
+=3  Tables[InventoryItem].Rows[1].Available
+~          "Available": 8.0000,
+=4  Tables[InventoryItem].Rows[1].OnHand
+~          "OnHand": 8.0000,
+=9  Tables[InventoryItem].Rows[2].Id
+~          "Id": "inventory:SKU-B",
+=8  Tables[InventoryItem].Rows[2].VariantId
+~          "VariantId": "variant:SKU-B",
+=5  Tables[OperationalIssue].Table
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "PACKAGE_TERMINAL_STATUS_CONFLICT",
++          "ConnectionId": null,
++          "DedupeKey": "package-transition:package:TY2/P2:Cancelled",
++          "FirstSeenAt": "T+00:00:00",
++          "Id": "id1",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:00:00",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "Pazaryeri paket P2 için Cancelled bildirdi ancak paneldeki durumdan bu geçiş yapılamıyor; paket manuel incelemeye alındı.",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=6  Tables[Order].Rows[0].Currency
+-          "Currency": "SAR",
+-          "CustomerSearchName": "—",
+-          "CustomerSearchStamp": "id1",
+-          "CustomerSnapshotJson": {
+-            "customer": "Deneme"
+-          },
+-          "DerivedStatus": "PROCESSING",
+-          "DiscountAmount": 0.0000,
+-          "ExternalOrderId": "TY6",
+-          "GrossAmount": 100.0000,
+-          "Id": "order:TY6",
+-          "InvoiceAddressSnapshotJson": {
+-            "city": "İstanbul"
+-          },
+-          "LabelPrintedAt": null,
+-          "LastRemoteModifiedAt": "T-09:00:00",
+-          "NetAmount": 100.0000,
+-          "OrderNumber": "NO-TY6",
+-          "OrderedAt": "T-2.00:00:00",
+-          "ShipmentAddressSnapshotJson": {
+-            "city": "İstanbul"
+-          },
+-          "ShipmentDueAt": "T+1.00:00:00",
+-          "StoreFrontCode": "SA",
+-          "TenantId": "tenant",
+-          "UpdatedAt": "T+00:00:00",
+-          "Version": 2
+-        },
+-        {
+-          "BuyerType": "Individual",
+-          "ConnectionId": "connection",
+-          "CreatedAt": "T+00:00:00",
+=6  Tables[Order].Rows[0].DerivedStatus
+~          "DerivedStatus": "CANCELLED",
+=1  Tables[Order].Rows[0].ExternalOrderId
+~          "ExternalOrderId": "TY2",
+~          "GrossAmount": 300.0000,
+~          "Id": "order:TY2",
+=4  Tables[Order].Rows[0].LastRemoteModifiedAt
+~          "LastRemoteModifiedAt": "T-04:00:00",
+~          "NetAmount": 300.0000,
+~          "OrderNumber": "NO-TY2",
+=8  Tables[Order].Rows[0].Version
+~          "Version": 4
+=8  Tables[OrderLine].Rows[0].CancelSeenAt
+~          "CancelSeenAt": "T+00:00:00",
+=1  Tables[OrderLine].Rows[0].CancelledQuantity
+~          "CancelledQuantity": 2.0000,
+=3  Tables[OrderLine].Rows[0].Id
+~          "Id": "line:TY2/L1",
+~          "OrderId": "order:TY2",
+~          "OrderedQuantity": 2.0000,
+=12  Tables[OrderLine].Rows[0].Version
+~          "Version": 4
+=2  Tables[OrderLine].Rows[1].Barcode
+~          "Barcode": "BC-SKU-B",
+~          "CancelSeenAt": "T+00:00:00",
+=1  Tables[OrderLine].Rows[1].CancelledQuantity
+~          "CancelledQuantity": 1.0000,
+=2  Tables[OrderLine].Rows[1].ExternalLineId
+~          "ExternalLineId": "L2",
+~          "Id": "line:TY2/L2",
+~          "OrderId": "order:TY2",
+=5  Tables[OrderLine].Rows[1].Sku
+~          "Sku": "SKU-B",
+=2  Tables[OrderLine].Rows[1].TitleSnapshot
+~          "TitleSnapshot": "Ürün SKU-B",
+=2  Tables[OrderLine].Rows[1].VariantId
+~          "VariantId": "variant:SKU-B",
+=1  Tables[OrderLine].Rows[1].Version
+~          "Version": 4
+=7  Tables[OrderStatusHistory].Rows[0].CanonicalStatus
+~          "CanonicalStatus": "CANCELLED",
+=1  Tables[OrderStatusHistory].Rows[0].OccurredAt
+~          "OccurredAt": "T-04:00:00",
+~          "OrderId": "order:TY2",
+~          "PackageId": "package:TY2/P2",
+~          "RawStatus": "Cancelled",
+=1  Tables[OrderStatusHistory].Rows[0].SourceEventId
+~          "SourceEventId": "P2:1893474000000",
+=3  Tables[OrderStatusHistory].Rows[1].CanonicalStatus
+~          "CanonicalStatus": "DELIVERED",
+=1  Tables[OrderStatusHistory].Rows[1].OccurredAt
++          "OccurredAt": "T-08:00:00",
++          "OrderId": "order:TY2",
++          "PackageId": "package:TY2/P2",
++          "RawStatus": "Delivered",
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "P2:1893459600000",
++          "TenantId": "tenant"
++        },
++        {
++          "CanonicalStatus": "NEW",
++          "Id": "id5",
+=1  Tables[OrderStatusHistory].Rows[2].OrderId
+~          "OrderId": "order:TY2",
+~          "PackageId": "package:TY2/P2",
+=2  Tables[OrderStatusHistory].Rows[2].SourceEventId
+~          "SourceEventId": "P2:1893452400000",
+=3  Tables[OrderStatusHistory].Rows[3].CanonicalStatus
+~          "CanonicalStatus": "TRANSITION_REJECTED",
+~          "Id": "id6",
+~          "OccurredAt": "T-06:00:00",
+~          "OrderId": "order:TY2",
+~          "PackageId": "package:TY2/P2",
+~          "RawStatus": "Cancelled",
+=1  Tables[OrderStatusHistory].Rows[3].SourceEventId
+~          "SourceEventId": "REJECTED:P2:1893466800000",
+=8  Tables[PackageLineAllocation].Rows[0].AllocatedQuantity
+~          "AllocatedQuantity": 0.0000,
+~          "CancelledQuantity": 1.0000,
+=1  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id7",
+~          "OrderLineId": "line:TY2/L2",
+~          "PackageId": "package:TY2/P2",
+=2  Tables[PackageLineAllocation].Rows[0].SourceEventId
+~          "SourceEventId": "P2:1893474000000",
+=3  Tables[PackageLineAllocation].Rows[1].AllocatedQuantity
+~          "AllocatedQuantity": 0.0000,
+~          "CancelledQuantity": 2.0000,
+=1  Tables[PackageLineAllocation].Rows[1].Id
+~          "Id": "id8",
+~          "OrderLineId": "line:TY2/L1",
+~          "PackageId": "package:TY2/P2",
+=2  Tables[PackageLineAllocation].Rows[1].SourceEventId
+~          "SourceEventId": "P2:1893474000000",
+=12  Tables[PlatformConnection].Rows[0].ExternalStoreId
+~          "ExternalStoreId": "store-id9",
+=27  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id10",
+=23  Tables[Product].Rows[1].FamilyId
+~          "FamilyId": "id11",
+=23  Tables[Product].Rows[2].FamilyId
+~          "FamilyId": "id12",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id10",
+=20  Tables[ProductModel].Rows[1].Id
+~          "Id": "id11",
+=20  Tables[ProductModel].Rows[2].Id
+~          "Id": "id12",
+=98  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+~          "ExternalPackageId": "P2",
+~          "GrossAmount": 300.0000,
+~          "Id": "package:TY2/P2",
+=7  Tables[ShipmentPackage].Rows[0].NetAmount
+~          "NetAmount": 300.0000,
+~          "OrderId": "order:TY2",
+=1  Tables[ShipmentPackage].Rows[0].RawStatus
+~          "RawStatus": "Cancelled",
+=1  Tables[ShipmentPackage].Rows[0].Status
+~          "Status": "Cancelled",
+~          "StatusOccurredAt": "T-04:00:00",
+=3  Tables[ShipmentPackage].Rows[0].Version
+~          "Version": 4
+-        },
+-        {
+-          "CargoBarcode": null,
+-          "CargoProviderExternalId": null,
+-          "CargoTrackingNumber": null,
+-          "ConnectionId": "connection",
+-          "CreatedAt": "T+00:00:00",
+-          "CreatedBy": null,
+-          "DiscountAmount": 0.0000,
+-          "ExternalPackageId": "P41",
+-          "GrossAmount": 100.0000,
+-          "Id": "package:TY7/P41",
+-          "ManualInvoiceStatus": null,
+-          "MarketplaceInvoiceNumber": null,
+-          "MarketplaceInvoiceObservedAt": null,
+-          "MarketplaceInvoiceRawStatus": null,
+-          "MarketplaceInvoiceSourceUpdatedAt": null,
+-          "MarketplaceInvoiceStatus": "Unknown",
+-          "MarketplaceInvoiceUrl": null,
+-          "NetAmount": 100.0000,
+-          "OrderId": "order:TY7",
+-          "OriginExternalPackageId": null,
+-          "RawStatus": "Created",
+-          "RemoteVersion": null,
+-          "Status": "New",
+-          "StatusOccurredAt": "T-09:00:00",
+-          "TenantId": "tenant",
+-          "UnreadableLineCount": 0,
+-          "UpdatedAt": "T+00:00:00",
+-          "Version": 1
+=8  Tables[StockLedgerEntry].Rows[0].CorrelationId
+~          "CorrelationId": "order:order:TY2",
+~          "Id": "id13",
+~          "IdempotencyKey": "order-shipment-progress:inventory:SKU-A:line:TY2/L1:shipment-progress:2",
+=1  Tables[StockLedgerEntry].Rows[0].MovementType
+~          "MovementType": "ORDER_SHIPMENT_PROGRESS",
+~          "OccurredAt": "T-08:00:00",
+~          "QuantityDelta": -2.0000,
+=1  Tables[StockLedgerEntry].Rows[0].SourceEventId
+~          "SourceEventId": "line:TY2/L1:shipment-progress:2",
+~          "SourceId": "line:TY2/L1",
+=5  Tables[StockLedgerEntry].Rows[1].CorrelationId
+~          "CorrelationId": "order:order:TY2",
+~          "Id": "id14",
+~          "IdempotencyKey": "order-shipment-progress:inventory:SKU-B:line:TY2/L2:shipment-progress:1",
++          "InventoryItemId": "inventory:SKU-B",
++          "MovementType": "ORDER_SHIPMENT_PROGRESS",
++          "OccurredAt": "T-08:00:00",
++          "QuantityDelta": -1.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "line:TY2/L2:shipment-progress:1",
++          "SourceId": "line:TY2/L2",
++          "SourceType": "ORDER_LINE",
++          "TenantId": "tenant"
++        },
++        {
++          "ActorUserId": null,
++          "CorrelationId": "order:order:TY2",
++          "Id": "id15",
++          "IdempotencyKey": "order-stock-baseline:inventory:SKU-A:line:TY2/L1",
+=1  Tables[StockLedgerEntry].Rows[2].MovementType
+~          "MovementType": "ORDER_STOCK_BASELINE",
+=1  Tables[StockLedgerEntry].Rows[2].QuantityDelta
+~          "QuantityDelta": 0.0000,
+=1  Tables[StockLedgerEntry].Rows[2].SourceEventId
+~          "SourceEventId": "baseline:line:TY2/L1",
+~          "SourceId": "line:TY2/L1",
+=5  Tables[StockLedgerEntry].Rows[3].CorrelationId
+~          "CorrelationId": "order:order:TY2",
+~          "Id": "id16",
+~          "IdempotencyKey": "order-stock-baseline:inventory:SKU-B:line:TY2/L2",
+~          "InventoryItemId": "inventory:SKU-B",
+=1  Tables[StockLedgerEntry].Rows[3].OccurredAt
+~          "OccurredAt": "T-10:00:00",
+=2  Tables[StockLedgerEntry].Rows[3].SourceEventId
+~          "SourceEventId": "baseline:line:TY2/L2",
+~          "SourceId": "line:TY2/L2",
+=5  Tables[StockLedgerEntry].Rows[4].CorrelationId
+~          "CorrelationId": "order:order:TY2",
+~          "Id": "id17",
+~          "IdempotencyKey": "order-stock-received:inventory:SKU-A:line:TY2/L1:1893452400000:committed:0:2",
+~          "InventoryItemId": "inventory:SKU-A",
+=1  Tables[StockLedgerEntry].Rows[4].OccurredAt
+~          "OccurredAt": "T-10:00:00",
++          "QuantityDelta": -2.0000,
++          "RecordedAt": "T+00:00:00",
++          "SourceEventId": "line:TY2/L1:1893452400000:committed:0:2",
++          "SourceId": "line:TY2/L1",
++          "SourceType": "ORDER_LINE",
++          "TenantId": "tenant"
++        },
++        {
++          "ActorUserId": null,
++          "CorrelationId": "order:order:TY2",
++          "Id": "id18",
++          "IdempotencyKey": "order-stock-received:inventory:SKU-B:line:TY2/L2:1893452400000:committed:0:1",
++          "InventoryItemId": "inventory:SKU-B",
++          "MovementType": "ORDER_RECEIVED",
++          "OccurredAt": "T-10:00:00",
+=2  Tables[StockLedgerEntry].Rows[5].SourceEventId
+~          "SourceEventId": "line:TY2/L2:1893452400000:committed:0:1",
+~          "SourceId": "line:TY2/L2",
+=13  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id19",
+=28  Tables[IntegrationOutboxEvent (counted)].Rows[1]
+~        "inventory InventoryItem created x7",
+~        "orders Order created x1",
+~        "orders Order updated x3",
+~        "orders ShipmentPackage created x1",
+~        "orders ShipmentPackage updated x3",
+=6

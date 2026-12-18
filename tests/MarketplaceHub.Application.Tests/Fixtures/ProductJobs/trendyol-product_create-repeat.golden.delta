@@ -1,0 +1,517 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-product_update_poll-poll-refused.golden.json
+=3  Runs[create-0].Run
+~      "Run": "create-0",
+~      "JobType": "PRODUCT_CREATE",
+=2  Runs[create-0].Result.ErrorCode
+~        "ErrorCode": "PRODUCT_BATCH_PENDING",
+~        "ErrorSummary": "<message:PRODUCT_BATCH_PENDING#10>",
+~        "RetryAfter": "00:00:15",
+=7  Runs[create-0].Calls[0]
+~        "products.Create key=product-create:connection-TRENDYOL:card-0:<sha256>:<sha256> {\"ProductId\":\"card-0\",\"PayloadHash\":\"<sha256>\",\"PayloadJson\":\"{\\\"items\\\":[{\\\"barcode\\\":\\\"869000000011\\\",\\\"title\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\",\\\"description\\\":\\\"Yumu\\\\u015Fak triko bluz, uzun kollu.\\\",\\\"productMainId\\\":\\\"MZ300\\\",\\\"brandId\\\":456,\\\"categoryId\\\":123,\\\"quantity\\\":5,\\\"stockCode\\\":\\\"MZ300-0M\\\",\\\"dimensionalWeight\\\":1.0000,\\\"origin\\\":null,\\\"listPrice\\\":900.00,\\\"salePrice\\\":630.00,\\\"vatRate\\\":10,\\\"deliveryOption\\\":{\\\"deliveryDuration\\\":2},\\\"images\\\":[{\\\"url\\\":\\\"https://cdn.example.com/MZ300/0.jpg\\\"}],\\\"attributes\\\":[]},{\\\"barcode\\\":\\\"869000000111\\\",\\\"title\\\":\\\"Kad\\\\u0131n Siyah Triko Bluz\\\",\\\"description\\\":\\\"Yumu\\\\u015Fak triko bluz, uzun kollu.\\\",\\\"productMainId\\\":\\\"MZ300\\\",\\\"brandId\\\":456,\\\"categoryId\\\":123,\\\"quantity\\\":5,\\\"stockCode\\\":\\\"MZ300-0L\\\",\\\"dimensionalWeight\\\":1.0000,\\\"origin\\\":null,\\\"listPrice\\\":900.00,\\\"salePrice\\\":630.00,\\\"vatRate\\\":10,\\\"deliveryOption\\\":{\\\"deliveryDuration\\\":2},\\\"images\\\":[{\\\"url\\\":\\\"https://cdn.example.com/MZ300/0.jpg\\\"}],\\\"attributes\\\":[]}]}\"}"
+=3  Runs[create-1].Run
+~      "Run": "create-1",
+~      "JobType": "PRODUCT_CREATE",
+=1  Runs[create-1].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[create-1].Result.Succeeded
++        "Succeeded": true,
++        "Continues": false
++      },
++      "Calls": [
++        "products.GetOperation key=product-create:connection-TRENDYOL:card-0:<sha256>:<sha256>:poll \"product-op-1\""
++      ]
++    },
++    {
++      "Run": "create-again",
++      "JobType": "PRODUCT_CREATE",
++      "Result": {
++        "Kind": "ManualReview",
++        "ErrorCode": "EXTERNAL_EFFECT_AMBIGUOUS",
++        "ErrorSummary": "<message:EXTERNAL_EFFECT_AMBIGUOUS#6>",
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
+=3  Runs[create-again].Calls
++      "Calls": []
++    },
++    {
++      "Run": "approval",
++      "JobType": "PRODUCT_APPROVAL_RECONCILE",
+@ 24-34  Runs[approval].Result
+=11
+=1  Runs[approval].Calls[0]
+~        "products.GetPublicationStatus key=product-approval:profile-connection-TRENDYOL-card-0:869000000011 \"869000000011\"",
++        "products.GetPublicationStatus key=product-approval:profile-connection-TRENDYOL-card-0:869000000111 \"869000000111\""
+=714  Tables[ChannelListingProfile].Rows[15].ActualStatus
+~          "ActualStatus": "DRAFT",
+=21  Tables[ChannelListingProfile].Rows[16].ActualStatus
+~          "ActualStatus": "DRAFT",
+=21  Tables[ChannelListingProfile].Rows[17].ActualStatus
+~          "ActualStatus": "LIVE",
+=6  Tables[ChannelListingProfile].Rows[17].ExternalBrandId
+~          "ExternalBrandId": "456",
+~          "ExternalCategoryId": "123",
+=1  Tables[ChannelListingProfile].Rows[17].LastRejectionCode
+~          "LastRejectionCode": null,
+=7  Tables[ChannelListingProfile].Rows[17].Version
+~          "Version": 6,
+=8  Tables[ChannelListingVariant].Rows[0].ActualStatus
++          "ActualStatus": "DRAFT",
++          "DesiredStatus": "ACTIVE",
++          "ExternalBarcode": "869000001011",
++          "ExternalSku": "MZ300-1M",
++          "Id": "listing-profile-connection-TRENDYOL-card-1-MZ300-1M",
++          "ProfileId": "profile-connection-TRENDYOL-card-1",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-1M"
++        },
++        {
++          "ActualStatus": "DRAFT",
++          "DesiredStatus": "ACTIVE",
++          "ExternalBarcode": "869000001111",
++          "ExternalSku": "MZ300-1L",
++          "Id": "listing-profile-connection-TRENDYOL-card-1-MZ300-1L",
++          "ProfileId": "profile-connection-TRENDYOL-card-1",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-1L"
++        },
++        {
++          "ActualStatus": "DRAFT",
++          "DesiredStatus": "ACTIVE",
++          "ExternalBarcode": "869000002011",
++          "ExternalSku": "MZ300-2M",
++          "Id": "listing-profile-connection-TRENDYOL-card-2-MZ300-2M",
++          "ProfileId": "profile-connection-TRENDYOL-card-2",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-2M"
++        },
++        {
++          "ActualStatus": "DRAFT",
++          "DesiredStatus": "ACTIVE",
++          "ExternalBarcode": "869000002111",
++          "ExternalSku": "MZ300-2L",
++          "Id": "listing-profile-connection-TRENDYOL-card-2-MZ300-2L",
++          "ProfileId": "profile-connection-TRENDYOL-card-2",
++          "RejectionCode": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-2L"
++        },
++        {
+=167  Tables[ChannelListingVariant].Rows[19].ExternalBarcode
+-          "ExternalBarcode": "869000001011",
+-          "ExternalSku": "MZ300-1M",
+-          "Id": "listing-profile-connection-TRENDYOL-card-1-MZ300-1M",
+-          "ProfileId": "profile-connection-TRENDYOL-card-1",
+-          "RejectionCode": null,
+-          "TenantId": "tenant",
+-          "VariantId": "variant-MZ300-1M"
+-        },
+-        {
+-          "ActualStatus": "LIVE",
+-          "DesiredStatus": "ACTIVE",
+=55  Tables[ChannelListingVariant].Rows[24].ExternalBarcode
+-          "ExternalBarcode": "869000001111",
+-          "ExternalSku": "MZ300-1L",
+-          "Id": "listing-profile-connection-TRENDYOL-card-1-MZ300-1L",
+-          "ProfileId": "profile-connection-TRENDYOL-card-1",
+-          "RejectionCode": null,
+-          "TenantId": "tenant",
+-          "VariantId": "variant-MZ300-1L"
+-        },
+-        {
+-          "ActualStatus": "LIVE",
+-          "DesiredStatus": "ACTIVE",
+=55  Tables[ChannelListingVariant].Rows[29].ExternalBarcode
+-          "ExternalBarcode": "869000002011",
+-          "ExternalSku": "MZ300-2M",
+-          "Id": "listing-profile-connection-TRENDYOL-card-2-MZ300-2M",
+-          "ProfileId": "profile-connection-TRENDYOL-card-2",
+-          "RejectionCode": null,
+-          "TenantId": "tenant",
+-          "VariantId": "variant-MZ300-2M"
+-        },
+-        {
+-          "ActualStatus": "LIVE",
+-          "DesiredStatus": "ACTIVE",
+=54  Tables[ChannelListingVariant].Rows[34].DesiredStatus
+~          "DesiredStatus": "LIVE",
+-          "ExternalBarcode": "869000002111",
+-          "ExternalSku": "MZ300-2L",
+-          "Id": "listing-profile-connection-TRENDYOL-card-2-MZ300-2L",
+-          "ProfileId": "profile-connection-TRENDYOL-card-2",
+-          "RejectionCode": null,
+-          "TenantId": "tenant",
+-          "VariantId": "variant-MZ300-2L"
+-        },
+-        {
+-          "ActualStatus": "MANUAL_REVIEW",
+-          "DesiredStatus": "ACTIVE",
+=4  Tables[ChannelListingVariant].Rows[34].RejectionCode
+~          "RejectionCode": null,
+=4  Tables[ChannelListingVariant].Rows[35].ActualStatus
+~          "ActualStatus": "LIVE",
+~          "DesiredStatus": "LIVE",
+=4  Tables[ChannelListingVariant].Rows[35].RejectionCode
+~          "RejectionCode": null,
+=882  Tables[ExternalEffectRecord].Rows[0].EffectType
+~          "EffectType": "PRODUCT_CREATE",
+=2  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
+~          "IdempotencyKey": "product-create:connection-TRENDYOL:card-0:<sha256>:<sha256>",
+=65  Tables[IntegrationJob].Rows[0].EffectIdempotencyKey
+~          "EffectIdempotencyKey": "product-create:connection-TRENDYOL:card-0:<sha256>:<sha256>",
+=1  Tables[IntegrationJob].Rows[0].Id
+~          "Id": "create-job",
+~          "JobDedupKey": "product-create:connection-TRENDYOL:card-0:<sha256>",
+~          "JobType": "PRODUCT_CREATE",
+=5  Tables[IntegrationJob].Rows[0].MaxAttempts
+~          "MaxAttempts": 10,
+=3  Tables[IntegrationJob].Rows[0].PayloadJson.JobId
+~            "JobId": "create-job",
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.Phase
+~            "Phase": "POLL",
+-            "Mode": "UNAPPROVED",
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson
+~            "PayloadJson": {
+=8  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].quantity
++                  "quantity": 5,
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].origin
++                  "origin": null,
++                  "listPrice": 900.00,
++                  "salePrice": 630.00,
+=18  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1].quantity
++                  "quantity": 5,
+=2  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1].origin
++                  "origin": null,
++                  "listPrice": 900.00,
++                  "salePrice": 630.00,
+=13  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
+-            "ApprovedContentPayloadJson": {
+-              "items": []
+-            },
+-            "ApprovedVariantPayloadJson": {
+-              "items": []
+-            },
+-            "ApprovedDeliveryPayloadJson": {
+-              "items": []
+-            },
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.SubmittedAt
+~            "SubmittedAt": "2030-01-01T09:01:00+00:00"
+-            "ProductOperationId": null,
+-            "ContentNotFoundBarcodes": null,
+-            "SendGroupId": null,
+-            "GroupReadySince": null,
+-            "GroupLeaderJobId": null,
+-            "SharedRequests": null,
+-            "GroupOutcome": null
+=19  Tables[IntegrationJob].Rows[0]
++        },
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:02:10",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection-TRENDYOL",
++          "CorrelationId": "pjg-create-1",
++          "CreatedAt": "T+00:02:10",
++          "EffectIdempotencyKey": "product-approval:connection-TRENDYOL:profile-connection-TRENDYOL-card-0:<sha256>",
++          "HeartbeatAt": null,
++          "Id": "approval-job",
++          "JobDedupKey": "product-approval:connection-TRENDYOL:profile-connection-TRENDYOL-card-0:<sha256>",
++          "JobType": "PRODUCT_APPROVAL_RECONCILE",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 2017,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "JobId": "approval-job",
++            "ProductId": "card-0",
++            "ProfileId": "profile-connection-TRENDYOL-card-0",
++            "PayloadHash": "<sha256>",
++            "StartedAt": "2030-01-01T09:02:10+00:00",
++            "DeadlineAt": "2030-01-08T09:02:10+00:00",
++            "ExternalOperationId": "product-op-1"
++          },
++          "PayloadVersion": 1,
++          "Priority": 4,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "products",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Pending",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 1,
++          "WaitingChecks": 0
+=93  Tables[JobVariantResult].Table
+~      "Table": "JobVariantResult",
+=2  Tables[JobVariantResult].Rows[0].Barcode
+~          "Barcode": "869000000011",
+-          "ConnectionId": "connection-TRENDYOL",
+-          "DesiredStatus": "ACTIVE",
+=1  Tables[JobVariantResult].Rows[0].JobId
+~          "JobId": "approval-job",
+~          "Reason": null,
++          "RecordedAt": "T+00:12:22",
++          "Status": "APPROVED",
++          "StockCode": "MZ300-0M",
+=1  Tables[JobVariantResult].Rows[0].VariantId
+~          "VariantId": "variant-MZ300-0M"
+-          "Version": 1
+=2  Tables[JobVariantResult].Rows[1].Barcode
+~          "Barcode": "869000000011",
+-          "ConnectionId": "connection-TRENDYOL",
+-          "DesiredStatus": "ACTIVE",
+=1  Tables[JobVariantResult].Rows[1].JobId
+~          "JobId": "create-job",
+~          "Reason": null,
++          "RecordedAt": "T+00:02:11",
++          "Status": "SENT",
++          "StockCode": "MZ300-0M",
+=1  Tables[JobVariantResult].Rows[1].VariantId
+~          "VariantId": "variant-MZ300-0M"
+-          "Version": 1
+=2  Tables[JobVariantResult].Rows[2].Barcode
+~          "Barcode": "869000000111",
+-          "ConnectionId": "connection-TRENDYOL",
+-          "DesiredStatus": "ACTIVE",
+=1  Tables[JobVariantResult].Rows[2].JobId
+~          "JobId": "approval-job",
+~          "Reason": null,
++          "RecordedAt": "T+00:12:22",
++          "Status": "APPROVED",
++          "StockCode": "MZ300-0L",
+=1  Tables[JobVariantResult].Rows[2].VariantId
+~          "VariantId": "variant-MZ300-0L"
+-          "Version": 1
+=2  Tables[JobVariantResult].Rows[3].Barcode
+~          "Barcode": "869000000111",
+-          "ConnectionId": "connection-TRENDYOL",
+-          "DesiredStatus": "ACTIVE",
+=1  Tables[JobVariantResult].Rows[3].JobId
+~          "JobId": "create-job",
+~          "Reason": null,
++          "RecordedAt": "T+00:02:11",
++          "Status": "SENT",
++          "StockCode": "MZ300-0L",
+=1  Tables[JobVariantResult].Rows[3].VariantId
+~          "VariantId": "variant-MZ300-0L"
+~        }
+~      ]
++    },
++    {
++      "Table": "MarketplaceListingState",
++      "Rows": [
+=5  Tables[MarketplaceListingState].Rows[0].LastRejectionCode
+~          "LastRejectionCode": null,
+=3  Tables[MarketplaceListingState].Rows[0].Version
+~          "Version": 5
+=6  Tables[MarketplaceListingState].Rows[1].LastRejectionCode
+~          "LastRejectionCode": null,
+=3  Tables[MarketplaceListingState].Rows[1].Version
+~          "Version": 5
+=4  Tables[MarketplaceProductLink].Table
++      "Table": "MarketplaceProductLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection-TRENDYOL",
++          "DirtyFieldsJson": null,
++          "ExternalCode": null,
++          "ExternalId": "remote-product-1",
++          "Id": "id47",
++          "LastError": null,
++          "LastImportedAt": null,
++          "LastImportedPayloadHash": null,
++          "LastImportedProductVersion": 0,
++          "LastPublishedAt": "T+00:12:21",
++          "LastPublishedProductVersion": 1,
++          "ProductId": "card-0",
++          "SyncStatus": "SYNCED",
++          "TenantId": "tenant",
++          "Version": 2
++        }
++      ]
++    },
++    {
+=265  Tables[MarketplaceVariantLink].Rows[11]
++        },
+@ 2666-2687 "N11"→"TRENDYOL"  Tables[MarketplaceVariantLink].Rows[12]
+=2
+~          "ExternalBarcode": null,
+~          "ExternalId": "remote-869000000011",
+~          "ExternalSku": null,
+=4
+~          "Id": "id48",
+=2
+~          "LastSeenAt": "T+00:12:19",
+=9
++        {
++          "ConnectionId": "connection-TRENDYOL",
++          "ExternalBarcode": null,
++          "ExternalId": "remote-869000000111",
++          "ExternalSku": null,
++          "FulfilledByMarketplace": null,
++          "HealthChangedAt": null,
++          "HealthReason": null,
++          "HealthStatus": null,
++          "Id": "id49",
++          "LastLookupAt": null,
++          "LastLookupOutcome": null,
++          "LastSeenAt": "T+00:12:20",
++          "PanelSaleRequest": null,
++          "PanelSaleRequestedAt": null,
++          "SaleState": null,
++          "SaleStateReadAt": null,
++          "SaleStateReason": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0L",
++          "Version": 1
+=11  Tables[PlatformConnection].Rows[0].ExternalStoreId
+~          "ExternalStoreId": "store-id50",
+=17  Tables[PlatformConnection].Rows[1].ExternalStoreId
+~          "ExternalStoreId": "store-id51",
+=19  Tables[PlatformConnection].Rows[2].ExternalStoreId
+~          "ExternalStoreId": "store-id52",
+=17  Tables[PlatformConnection].Rows[3].ExternalStoreId
+~          "ExternalStoreId": "store-id53",
+=17  Tables[PlatformConnection].Rows[4].ExternalStoreId
+~          "ExternalStoreId": "store-id54",
+=17  Tables[PlatformConnection].Rows[5].ExternalStoreId
+~          "ExternalStoreId": "store-id55",
+=29  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id56",
+=23  Tables[Product].Rows[1].FamilyId
+~          "FamilyId": "id56",
+=23  Tables[Product].Rows[2].FamilyId
+~          "FamilyId": "id56",
+=21  Tables[ProductAttributeAssignment].Rows[0].Id
+~          "Id": "id57",
+=12  Tables[ProductAttributeAssignment].Rows[1].Id
+~          "Id": "id58",
+=12  Tables[ProductAttributeAssignment].Rows[2].Id
+~          "Id": "id59",
+=16  Tables[ProductMedia].Rows[0].FamilyId
+~          "FamilyId": "id56",
+=1  Tables[ProductMedia].Rows[0].Id
+~          "Id": "id60",
+=9  Tables[ProductMedia].Rows[1].FamilyId
+~          "FamilyId": "id56",
+=1  Tables[ProductMedia].Rows[1].Id
+~          "Id": "id61",
+=9  Tables[ProductMedia].Rows[2].FamilyId
+~          "FamilyId": "id56",
+=1  Tables[ProductMedia].Rows[2].Id
+~          "Id": "id62",
+=21  Tables[ProductModel].Rows[0].Id
+~          "Id": "id56",
+=19  Tables[ProductModelAttribute].Rows[0].Id
+~          "Id": "id63",
+~          "ModelId": "id56",
+=13  Tables[ProductModelSizeChart].Rows[0].Id
+~          "Id": "id64",
+=13  Tables[ProductModelSizeChart].Rows[0].ModelId
+~          "ModelId": "id56",
+=10  Tables[ProductSizeChart].Rows[0].Id
+~          "Id": "id65",
+=21  Tables[ProductSizeChart].Rows[1].Id
+~          "Id": "id66",
+=21  Tables[ProductSizeChart].Rows[2].Id
+~          "Id": "id67",
+=173  Tables[ReferenceItem].Rows[0].Id
+~          "Id": "id68",
+=19  Tables[ReferenceItem].Rows[1].Id
+~          "Id": "id69",
+=19  Tables[ReferenceItem].Rows[2].Id
+~          "Id": "id70",
+=19  Tables[ReferenceItem].Rows[3].Id
+~          "Id": "id71",
+=19  Tables[ReferenceItem].Rows[4].Id
+~          "Id": "id72",
+=19  Tables[ReferenceItem].Rows[5].Id
+~          "Id": "id73",
+=19  Tables[ReferenceItem].Rows[6].Id
+~          "Id": "id74",
+=19  Tables[ReferenceItem].Rows[7].Id
+~          "Id": "id75",
+=19  Tables[ReferenceItem].Rows[8].Id
+~          "Id": "id76",
+=19  Tables[ReferenceItem].Rows[9].Id
+~          "Id": "id77",
+=19  Tables[ReferenceItem].Rows[10].Id
+~          "Id": "id78",
+=19  Tables[ReferenceItem].Rows[11].Id
+~          "Id": "id79",
+=49  Tables[ReferenceSnapshot].Rows[2].Id
+~          "Id": "id80",
+=38  Tables[ReferenceSnapshot].Rows[5].Id
+~          "Id": "id81",
+=38  Tables[ReferenceSnapshot].Rows[8].Id
+~          "Id": "id82",
+=38  Tables[ReferenceSnapshot].Rows[11].Id
+~          "Id": "id83",
+=38  Tables[ReferenceSnapshot].Rows[14].Id
+~          "Id": "id84",
+=38  Tables[ReferenceSnapshot].Rows[17].Id
+~          "Id": "id85",
+=14  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
++          "ConsecutiveFailureCount": 0,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id86",
++          "LastAttemptAt": "T+00:12:15",
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": null,
++          "LastDurationMs": "<duration>",
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 2,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": "T+00:12:23",
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": null,
++          "ResourceType": "PRODUCT_APPROVAL",
++          "TenantId": "tenant",
++          "Version": 3
++        },
++        {
++          "ConnectionId": "connection-TRENDYOL",
+=3  Tables[SyncCursor].Rows[1].Id
+~          "Id": "id87",
+~          "LastAttemptAt": "T+00:07:13",
+=3  Tables[SyncCursor].Rows[1].LastError
+~          "LastError": "EXTERNAL_EFFECT_AMBIGUOUS",
+~          "LastErrorAt": "T+00:07:14",
+~          "LastFailedCount": 1,
+=4  Tables[SyncCursor].Rows[1].LastRequestCount
+~          "LastRequestCount": 0,
+=2  Tables[SyncCursor].Rows[1].LastSliceAt
+~          "LastSliceAt": "T+00:00:05",
+~          "LastSuccessAt": "T+00:02:12",
+=2  Tables[SyncCursor].Rows[1].ResourceType
+~          "ResourceType": "PRODUCT_CREATE",
+=1  Tables[SyncCursor].Rows[1].Version
+~          "Version": 7
+=14

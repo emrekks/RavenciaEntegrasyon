@@ -1,0 +1,87 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_action-decision-succeeded.golden.json
+=16  Runs[send].Calls
+~      "Calls": [
++        "returns.Execute key=golden-return-decision {\"ExternalClaimId\":\"fixture-id1\",\"ExternalLineItemIds\":[\"fixture-id3\",\"fixture-id2\"],\"Action\":\"REJECT\",\"ReasonCode\":\"DAMAGED\",\"Explanation\":\"golden karar\",\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":null}",
++        "returns.Get key=golden-return-decision:readback \"fixture-id1\""
++      ]
+=15  Runs[same-job-again].Calls
+~      "Calls": [
++        "returns.Get key=golden-return-decision:readback \"fixture-id1\""
++      ]
+=4  Tables[ExternalEffectRecord].Table
++      "Table": "ExternalEffectRecord",
++      "Rows": [
++        {
++          "Action": "RETURN_REJECT",
++          "CompletedAt": "T+00:00:04",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:02",
++          "EffectType": "RETURN_ACTION",
++          "ExpectedValue": null,
++          "Id": "id1",
++          "IdempotencyKey": "golden-return-decision",
++          "LastCheckedAt": null,
++          "Outcome": null,
++          "SentAt": "T+00:00:04",
++          "TargetId": "claim",
++          "TenantId": "tenant",
++          "UnclearChecks": 0,
++          "VerificationSeconds": 0
++        }
++      ]
++    },
++    {
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "RETURN_ACTION_READBACK_PENDING",
++          "ConnectionId": null,
++          "DedupeKey": "return-readback:connection:fixture-id1:REJECT",
++          "FirstSeenAt": "T+00:00:07",
++          "Id": "id2",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:01:11",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 2,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "<message:RETURN_ACTION_READBACK_PENDING>",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=8  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id3",
+=200  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id4",
+=17  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id5",
+=11  Tables[PackageLineAllocation].Rows[1].Id
+~          "Id": "id6",
+=79  Tables[ReturnDecision].Rows[0].Action
+~          "Action": "REJECT",
+=6  Tables[ReturnDecision].Rows[0].ExternalOperationId
+~          "ExternalOperationId": "return-op-1",
+=2  Tables[ReturnDecision].Rows[0].ReasonCode
+~          "ReasonCode": "DAMAGED",
+=1  Tables[ReturnDecision].Rows[0].Status
+~          "Status": "SUBMITTED",
+=81  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id7",
+~          "LastAttemptAt": "T+00:01:09",
+=10  Tables[SyncCursor].Rows[0].LastRequestCount
+~          "LastRequestCount": 1,
+=3  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:01:12",
+=20

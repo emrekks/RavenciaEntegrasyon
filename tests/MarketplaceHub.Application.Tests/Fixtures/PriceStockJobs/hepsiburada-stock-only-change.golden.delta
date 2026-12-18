@@ -1,0 +1,11 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-only-change.golden.json
+=2  Request.merchantId
++    "merchantId": "store-golden",
+=2  Request.items[0].hepsiburadaSku
+~        "hepsiburadaSku": "HBCV0000GOLD1",
+~        "merchantSku": "GOLD-STOCK-M",
+~        "price": 250.00,
+~        "availableStock": 7
+=7  Lines[0].ListPrice
+~      "ListPrice": 250.00,
+=8

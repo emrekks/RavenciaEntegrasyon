@@ -1,0 +1,102 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: trendyol-return_reconciliation.golden.json
+=4  Runs[quiet].JobType
+~      "JobType": "HEPSIBURADA_ORDER_INVOICE_RECONCILIATION",
+=12  Runs[quiet].Calls[0]
+~        "missingInvoices.List key=hepsiburada-missing-invoices:0 {\"Cursor\":\"0\",\"Limit\":50}",
++        "missingInvoices.List key=hepsiburada-missing-invoices:0 {\"Cursor\":\"0\",\"Limit\":50}"
+=4  Runs[failing].JobType
+~      "JobType": "HEPSIBURADA_ORDER_INVOICE_RECONCILIATION",
+=1  Runs[failing].Result.Kind
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[failing].Result.Succeeded
+~        "Succeeded": true,
+=3  Runs[failing].Calls[0]
+~        "missingInvoices.List key=hepsiburada-missing-invoices:0 {\"Cursor\":\"0\",\"Limit\":50}"
+=19  Tables[IntegrationJob].Rows[0].JobType
+~          "JobType": "HEPSIBURADA_ORDER_INVOICE_RECONCILIATION",
+=6  Tables[IntegrationJob].Rows[0].OperationType
+~          "OperationType": "execute",
+=5  Tables[IntegrationJob].Rows[0].ProgressFailed
+~          "ProgressFailed": 1,
+~          "ProgressLabel": "Kontrol edilecek sipariş bulunamadı",
+~          "ProgressPercent": 100,
+=3  Tables[IntegrationJob].Rows[0].ProgressTotal
+~          "ProgressTotal": 0,
+~          "ResourceType": "jobs",
+=4  Tables[IntegrationJob].Rows[0].TriggerType
+~          "TriggerType": "system",
+=15  Tables[IntegrationJob].Rows[1].JobType
+~          "JobType": "HEPSIBURADA_ORDER_INVOICE_RECONCILIATION",
+=6  Tables[IntegrationJob].Rows[1].OperationType
+~          "OperationType": "execute",
+=6  Tables[IntegrationJob].Rows[1].ProgressLabel
+~          "ProgressLabel": "Kontrol edilecek sipariş bulunamadı",
+~          "ProgressPercent": 100,
+=1  Tables[IntegrationJob].Rows[1].ProgressReceived
+~          "ProgressReceived": 2,
+=1  Tables[IntegrationJob].Rows[1].ProgressTotal
+~          "ProgressTotal": 0,
+~          "ResourceType": "jobs",
+=4  Tables[IntegrationJob].Rows[1].TriggerType
+~          "TriggerType": "system",
+=13  Tables[JobReadSummary].Rows[0].Kind
+~          "Kind": "INVOICE",
+=7  Tables[JobReadSummary].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:05:18"
+=6  Tables[JobReadSummary].Rows[1].Kind
+~          "Kind": "INVOICE",
+=7  Tables[JobReadSummary].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:09"
+=4  Tables[OperationalIssue].Table
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "GOLDEN_UNSCRIPTED",
++          "ConnectionId": null,
++          "DedupeKey": "order-invoice-reconciliation:connection:invoice-status-contract",
++          "FirstSeenAt": "T+00:05:15",
++          "Id": "id3",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:05:15",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "Hepsiburada faturasız sipariş listesi okunamadı: golden: GOLDEN_UNSCRIPTED Eksik alanlı siparişlerin durumu değiştirilmedi.",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=5  Tables[PlatformConnection].Rows[0].DisplayName
+~          "DisplayName": "HEPSIBURADA",
+=7  Tables[PlatformConnection].Rows[0].PlatformCode
+~          "PlatformCode": "HEPSIBURADA",
+=13  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id4",
+~          "LastAttemptAt": "T+00:05:10",
+=3  Tables[SyncCursor].Rows[0].LastError
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 1,
+=5  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 0,
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:05:17",
+=2  Tables[SyncCursor].Rows[0].ResourceType
+~          "ResourceType": "ORDER_INVOICE_RECONCILIATION",
+=14
