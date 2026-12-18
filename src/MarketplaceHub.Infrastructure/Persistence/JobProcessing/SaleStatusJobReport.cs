@@ -14,6 +14,17 @@ internal static class SaleStatusJobReport
 
     internal static bool Asked(SaleStatusUnit unit) => unit.Accepted.Count + unit.Uncertain.Count > 0;
 
+    internal static IEnumerable<string> AskedCodes(SaleStatusUnit unit) => unit.Accepted.Concat(unit.Uncertain.Select(item => item.Code)).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    // An earlier read named the unit as asked, or found that its list says nothing of the state: not read again.
+    internal static bool Settled(SaleStatusUnit unit) => unit.ReadBack is PanelSaleRequests.Confirmed or PanelSaleRequests.Unreported;
+
+    // Null: the list did not name the product (or could not be read), which says nothing.
+    internal static string? OutcomeOf(ListingVerificationService.SaleStateAnswer? answer, bool close) =>
+        answer is not { Listed: true } ? null
+        : answer.State is null ? PanelSaleRequests.Unreported
+        : answer.State == PanelSaleRequests.Of(close) ? PanelSaleRequests.Confirmed : PanelSaleRequests.Different;
+
     // A whole-family product is read as one; a marketplace that lists each barcode's own state (Trendyol) has every asked barcode
     // read; one read of a Pazarama card names one of its barcodes, so it proves nothing about the others.
     internal static bool SpeaksForAll(SaleStatusPlatform platform, SaleStatusUnit unit) => platform.WholeFamily || platform.ReportsSaleState || unit.Codes.Count == 1;

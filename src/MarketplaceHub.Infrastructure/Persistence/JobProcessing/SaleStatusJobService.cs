@@ -209,8 +209,6 @@ internal sealed class SaleStatusJobService(
             ? JobExecutionResult.Continue(stop.ErrorSummary ?? $"{state.Name} {state.Verb} durdu; gönderilen isteğin sonucu bekleniyor.", PollLook)
             : stop;
 
-    private static IEnumerable<string> AskedCodes(SaleStatusUnit unit) => unit.Accepted.Concat(unit.Uncertain.Select(item => item.Code)).Distinct(StringComparer.OrdinalIgnoreCase);
-
     // By the time of the answers: a product that waits for its stock is asked after later ones.
     private static bool NotAnswering(State state)
     {
@@ -671,8 +669,6 @@ internal sealed class SaleStatusJobService(
     private static bool ToRead(State state, SaleStatusUnit unit) =>
         unit.ReadCount <= state.Payload.ReadRound && (Asked(unit) && !Settled(unit) || unit.Recheck is { Count: > 0 });
 
-    private static bool Settled(SaleStatusUnit unit) => unit.ReadBack is PanelSaleRequests.Confirmed or PanelSaleRequests.Unreported;
-
     private async Task<JobExecutionResult> ReadBackAsync(State state, CancellationToken cancellationToken)
     {
         var started = timeProvider.GetUtcNow();
@@ -736,12 +732,6 @@ internal sealed class SaleStatusJobService(
         List<string> shownOpen = [.. (unit.OpenAfterRefusal ?? []).Union(open, StringComparer.OrdinalIgnoreCase)];
         return unit with { Recheck = rest.Count > 0 ? rest : null, OpenAfterRefusal = shownOpen.Count > 0 ? shownOpen : null };
     }
-
-    // Null: the list did not name the product (or could not be read), which says nothing.
-    private static string? OutcomeOf(ListingVerificationService.SaleStateAnswer? answer, bool close) =>
-        answer is not { Listed: true } ? null
-        : answer.State is null ? PanelSaleRequests.Unreported
-        : answer.State == PanelSaleRequests.Of(close) ? PanelSaleRequests.Confirmed : PanelSaleRequests.Different;
 
     // The list shows what was asked: the call whose answer was unclear took effect, so its record and its issue close.
     private async Task SettleUnclearAsync(State state, SaleStatusUnit unit, CancellationToken cancellationToken)
