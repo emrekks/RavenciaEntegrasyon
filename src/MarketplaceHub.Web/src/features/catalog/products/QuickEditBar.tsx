@@ -32,8 +32,9 @@ export function QuickEditBar({ open, count, lead, hideApply, two, title, summary
   }, [open, mounted])
   if (!mounted) return null
   const shown = open ? { count, summary } : last.current
-  if (hidden) return <div className={`rr-qe-bar rr-qe-min${leaving ? ' rr-leaving' : ''}`}>
-    <button type="button" className="rr-qe-pill" aria-expanded={false} aria-label="Seçim çubuğunu göster" onClick={() => setHidden(false)}><b>{lead ?? `${shown.count} Seçili`}</b><i className="rr-qe-tri rr-up" aria-hidden="true" /></button>
+  if (hidden) return <div className="rr-qe-minbar">
+    <button type="button" className="rr-qe-pill" aria-expanded={false} aria-label="Seçim çubuğunu göster"
+      onClick={() => setHidden(false)}><span><b>{lead ?? `${shown.count} Seçili`}</b><i className="rr-qe-tri rr-up" aria-hidden="true" /></span></button>
   </div>
   return <div className={`rr-qe-bar${leaving ? ' rr-leaving' : ''}`} role="region" aria-label="Seçili varyantlara uygula" title={title}>
     <div className={`rr-qe-applyrow${two ? ' rr-qe-two' : ''}`}>
@@ -46,7 +47,7 @@ export function QuickEditBar({ open, count, lead, hideApply, two, title, summary
       <button type="button" className="rr-btn rr-qe-clear" disabled={count === 0} onClick={onClear} aria-label="Seçimi Temizle">Seçimi Temizle</button>
     </div>
     {notes}
-    <button type="button" className="rr-qe-hide" aria-expanded aria-label="Seçim çubuğunu gizle" title="Gizle" onClick={() => { setPeek(false); setHidden(true) }}><i className="rr-qe-tri" aria-hidden="true" /></button>
+    <button type="button" className="rr-qe-hide" aria-expanded aria-label="Seçim çubuğunu gizle" title="Gizle" onClick={() => { setPeek(false); setHidden(true) }}><span><i className="rr-qe-tri" aria-hidden="true" /></span></button>
   </div>
 }
 

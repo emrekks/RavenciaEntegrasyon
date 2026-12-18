@@ -134,7 +134,8 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
   const barcodeChars = barcodeOf ? Math.max(0, ...[...cells.values()].flat().map(item => (barcodeOf(item) ?? '').length)) : 0
   const layout = cardLayout(rows, sizes, barcodeChars, heads.length, boxPx, measured)
   let sequence = 0
-  const all = (axis: Axis, keys: readonly string[]) => <Pill state={selection.axis(axis, keys.length)} label={`Tüm ${axis === 'color' ? 'renkleri' : 'bedenleri'} seç`} onChange={checked => selection.tickAxis(axis, checked ? keys : [])} command>Tümü</Pill>
+  const all = (axis: Axis, keys: readonly string[]) => <Pill state={selection.axis(axis, keys.length)}
+    label={`Tüm ${axis === 'color' ? 'renkleri' : 'bedenleri'} seç`} onChange={checked => selection.tickAxis(axis, checked ? keys : [])} command>Tümü</Pill>
   return <div className="rr-pc" ref={root} style={{
     '--pc-min': `${layout.min}px`, '--pc-max': layout.max, '--pc-cols': layout.cols, '--pc-t': `${measured.title}px`
   } as CSSProperties}>
