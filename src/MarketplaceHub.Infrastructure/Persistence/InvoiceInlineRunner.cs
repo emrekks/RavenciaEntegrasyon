@@ -1,3 +1,5 @@
+using System.Data.Common;
+using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -37,6 +39,7 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
                 jobId = await NextJobAsync(tenantId, invoiceId, deadline, cancellationToken);
             }
         }
+        // Kept broad on purpose (owner, 16 Dec 2026): whatever fails here, the request is answered with what is known of the invoice.
         catch (Exception exception)
         {
             // The lease of a job or the lookup of the next one: the job still waits (or is tried by the worker once its lease runs out).
@@ -57,16 +60,23 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
             // stored with the release, and the next run would read a request that never left as one whose outcome is unknown. One
             // that did leave was stored before.
             db.ChangeTracker.Clear();
+            // What the release can throw is the store's: Npgsql's (DbException), EF's (DbUpdateException; InvalidOperationException for a
+            // closed or disposed context, the retry limit or a row read twice), a timeout, and a stored lease hash that is not hex
+            // (FormatException). The lease expires and the worker takes the job then.
             try { await leases.ReleaseAsync(leased.Id, leased.LeaseToken, CancellationToken.None); }
-            catch (Exception exception) { Note(exception, invoiceId, leased.JobType); /* the lease expires and the worker takes the job then */ }
+            catch (DbException exception) { Note(exception, invoiceId, leased.JobType); }
+            catch (DbUpdateException exception) { Note(exception, invoiceId, leased.JobType); }
+            catch (InvalidOperationException exception) { Note(exception, invoiceId, leased.JobType); }
+            catch (TimeoutException exception) { Note(exception, invoiceId, leased.JobType); }
+            catch (FormatException exception) { Note(exception, invoiceId, leased.JobType); }
             return null;
         }
         // A request that left has its STARTED attempt stored, so the next run reads the invoice by its UUID and never sends it again.
-        catch (Exception exception) when (exception is System.Text.Json.JsonException or ArgumentException
-            || exception is InvalidOperationException invalid && !Jobs.InfrastructureFault.Is(invalid))
-        {
-            result = JobExecutionResult.Blocked("INVALID_JOB_STATE", $"İşlem verisi veya mevcut durum doğrulaması başarısız oldu. ({exception.GetType().Name}: {exception.Message.ReplaceLineEndings(" ")})");
-        }
+        catch (JsonException exception) { result = InvalidJobState(exception); }
+        catch (ArgumentException exception) { result = InvalidJobState(exception); }
+        catch (InvalidOperationException exception) when (!Jobs.InfrastructureFault.Is(exception)) { result = InvalidJobState(exception); }
+        // Kept broad on purpose: the processor runs the whole job (the provider's and the marketplace's HTTP, the database, parsing),
+        // and any other fault of it is a step to try again, never a failed request.
         catch (Exception exception)
         {
             Note(exception, invoiceId, leased.JobType);
@@ -76,16 +86,21 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
         // of leaving it for the worker's slow retry. The poll runs while this call still holds the job's lease (scan
         // 25 Nov 2026 C-6: it used to run after the job was handed back, beside a worker that could lease it too).
         if (result.Kind == JobCompletionKind.Retry && result.ErrorCode == "INVOICE_REMOTE_PENDING" && leased.JobType == InvoicingJobTypes.InvoiceReconcile)
-            result = await PollPendingAsync(leased, result, deadline, cancellationToken);
+            result = await PollPendingAsync(invoiceId, leased, result, deadline, cancellationToken);
         // The step ran (an invoice may have been cut): its outcome is recorded whatever happens to the request. The job's end is written
         // alone, as in the worker (which closes a job over a context of its own): what a step, or one of the later status reads, left
         // unsaved when it failed goes first. Stored along with the job's end, an issued invoice would read Submitted without the status
         // read that follows it, or Accepted without its document fetch.
+        // Kept broad on purpose: the completion masks the summary, records backoffs and moves the job, and whatever it throws, the step's
+        // result (an invoice may have been cut) still goes back to RunAsync. As above, the lease expires and the worker goes on.
         db.ChangeTracker.Clear();
         try { await leases.CompleteAsync(leased.Id, leased.LeaseToken, result, CancellationToken.None); }
-        catch (Exception exception) { Note(exception, invoiceId, leased.JobType); /* as above: the lease expires and the worker goes on */ }
+        catch (Exception exception) { Note(exception, invoiceId, leased.JobType); }
         return result;
     }
+
+    private static JobExecutionResult InvalidJobState(Exception exception) =>
+        JobExecutionResult.Blocked("INVALID_JOB_STATE", $"İşlem verisi veya mevcut durum doğrulaması başarısız oldu. ({exception.GetType().Name}: {exception.Message.ReplaceLineEndings(" ")})");
 
     // Not logged: a stop (shutdown, the budget's hard stop) is no fault.
     private void Note(Exception exception, Guid invoiceId, string? jobType)
@@ -94,18 +109,24 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
             logger?.LogError(exception, "Fatura Kes: the request's run of invoice {InvoiceId} failed around {JobType}; the worker goes on with it", invoiceId, jobType ?? "its first job");
     }
 
-    private async Task<JobExecutionResult> PollPendingAsync(LeasedJob job, JobExecutionResult pending, DateTimeOffset deadline, CancellationToken cancellationToken)
+    private async Task<JobExecutionResult> PollPendingAsync(Guid invoiceId, LeasedJob job, JobExecutionResult pending, DateTimeOffset deadline, CancellationToken cancellationToken)
     {
         var result = pending;
         while (result.Kind == JobCompletionKind.Retry && result.ErrorCode == "INVOICE_REMOTE_PENDING" && timeProvider.GetUtcNow().AddSeconds(6) < deadline)
         {
-            // A read that failed, or a stop of the request, leaves the job as the read before it did.
+            // A read that failed, or a stop of the request, leaves the job as the read before it did. Kept broad on purpose: the read is
+            // the processor's whole status job (the provider's HTTP, the database, parsing), and none of its faults may fail the request.
+            // A fault is logged (Note), a stop is not.
             try
             {
                 await Task.Delay(TimeSpan.FromSeconds(4), cancellationToken);
                 result = await processor.ProcessAsync(job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, cancellationToken);
             }
-            catch (Exception) { return pending; }
+            catch (Exception exception)
+            {
+                Note(exception, invoiceId, job.JobType);
+                return pending;
+            }
         }
         return result;
     }
@@ -160,6 +181,7 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
                 ? Describe(invoice.Status, invoice.LastErrorCode, invoice.InvoiceNumber, invoice.ExternalReference)
                 : NotIssued(failure, invoice.LastErrorCode);
         }
+        // Kept broad on purpose (owner, 16 Dec 2026): the database cannot be read, and the request is still answered.
         catch (Exception exception)
         {
             Note(exception, invoiceId, last?.JobType);
