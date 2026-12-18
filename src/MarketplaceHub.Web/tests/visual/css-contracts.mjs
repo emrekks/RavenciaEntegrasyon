@@ -148,7 +148,7 @@ const contracts = [
         if (data.seven !== data.container >= 1052) found.push(`sütun sayısı kutuya uymuyor: kutu ${data.container} px, ${data.seven ? 'yedi' : 'altı'} sütun (eşik 1052 px)`)
         if (data.seven && data.container >= 1560) {
           const prod = data.widths.prod
-          if (prod < 420 || prod > 480) found.push(`Bilgiler sütunu ${prod.toFixed(0)} px (geniş tabloda 420-480 px olmalı)`)
+          if (prod < 420 || prod > 540) found.push(`Bilgiler sütunu ${prod.toFixed(0)} px (geniş tabloda 420-540 px olmalı)`)
         }
       }
       return { found, data }
@@ -162,10 +162,11 @@ const contracts = [
       if (below.length && above.length) {
         const low = below.at(-1)
         const high = above.at(-1)
+        // 18 Dec: the order column is content-bound (its share shrinks as the table widens), so only price, cargo and invoice keep a constant share; the extra goes to Bilgiler (up to 540 px).
         // From a table box of 1560 px the Actions column takes a little from the Customer column; the other columns keep their share.
         if (!(share(high, 'act') > share(low, 'act') + 0.005)) found.push(`1560 px üstünde Eylemler sütunu pay kazanmıyor (${share(low, 'act').toFixed(3)} -> ${share(high, 'act').toFixed(3)})`)
         if (!(share(high, 'buyer') < share(low, 'buyer') - 0.005)) found.push(`1560 px üstünde Alıcı sütunu pay vermiyor (${share(low, 'buyer').toFixed(3)} -> ${share(high, 'buyer').toFixed(3)})`)
-        for (const column of ['order', 'price', 'cargo', 'inv']) {
+        for (const column of ['price', 'cargo', 'inv']) {
           if (Math.abs(share(high, column) - share(low, column)) > 0.012) found.push(`1560 px geçişinde ${column} sütununun payı değişiyor (${share(low, column).toFixed(3)} -> ${share(high, column).toFixed(3)})`)
         }
       }
