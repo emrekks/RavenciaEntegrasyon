@@ -27,9 +27,15 @@ changes: commit first (English message, no attribution lines).
    - `validate=0` / `validate=1`: CI result; on failure the failing tests are printed. Fix, commit, ship again.
    - `waiting for ship lock: <branch> <time>`: another ship is ahead; nothing to do.
    - `main moved: merging origin/main` and a new `sha=`: the merge commit is what ships; it is validated again.
-   - `pushed`: main now points at the commit. `not pushed: merge conflict with main`: resolve it, re-test, ship
-     again. `not pushed: main moved outside ship`: someone pushed to main without this script; ship again.
-     Never force-push.
+   - `merge conflict only in generated files, generating them again: <files>`, then `merge finished, generated again:
+     <files>`: the merge conflicted only in `openapi.v1.json`, `ServiceRegistrations.snapshot.txt` or `api-types.ts`;
+     they were made again from the merged sources (the first two by their own test with its update switch, a build of
+     the test project; `api-types.ts` by `generate-api-types.mjs`, also after a regenerated contract) and the merge is
+     committed and validated as usual. `not pushed: generating <files> again failed`: the merge was aborted; resolve it
+     by hand, re-test, ship again.
+   - `pushed`: main now points at the commit. `not pushed: merge conflict with main` (a conflict in any other file):
+     resolve it, re-test, ship again. `not pushed: main moved outside ship`: someone pushed to main without this
+     script; ship again. Never force-push.
    - `live: …`: the edge, api and worker images all run the commit, or (a web-only release, preceded by
      `web-only release: api/worker keep <rev>`) the edge runs it and api/worker kept their unchanged image.
      Without it the deploy has not finished. The host

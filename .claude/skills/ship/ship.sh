@@ -83,6 +83,69 @@ acquire() {
   echo "$branch $(date -u +%FT%TZ)" > "$lock/owner"
 }
 
+# Files generated from other sources. A merge with main that conflicts in nothing else is finished by generating them again
+# from the merged sources instead of stopping the ship: two branches that each add an endpoint or a service conflict there
+# every time, both sides already passed Validate, and the merge is validated again before it reaches main. Any other
+# conflict stops the ship as before. openapi.v1.json and the service snapshot come from the test project (a build and one
+# filtered test run), api-types.ts from openapi.v1.json (node only, no packages), so it follows a regenerated contract.
+generated_files=(
+  tests/MarketplaceHub.Application.Tests/ApiContract/openapi.v1.json
+  tests/MarketplaceHub.Application.Tests/ServiceRegistrations.snapshot.txt
+  src/MarketplaceHub.Web/src/shared/api/generated/api-types.ts
+)
+# One filtered test run with its update switch on; its log is shown only when it fails.
+regen_test() {
+  local log status=0
+  log="$(mktemp)"
+  (cd "$(git rev-parse --show-toplevel)" && env "$1=1" dotnet test tests/MarketplaceHub.Application.Tests --filter "$2" -m:1) > "$log" 2>&1 || status=$?
+  ((status == 0)) || tail -20 "$log"
+  rm -f "$log"
+  return "$status"
+}
+regen_openapi() { regen_test MARKETPLACEHUB_UPDATE_OPENAPI "FullyQualifiedName~ApiOpenApiDocumentTests.TheContractFileIsTheGeneratedDocument"; }
+regen_service_snapshot() { regen_test MARKETPLACEHUB_UPDATE_SERVICE_SNAPSHOT "FullyQualifiedName~ServiceRegistrationSnapshotTests"; }
+regen_api_types() { (cd "$(git rev-parse --show-toplevel)" && node src/MarketplaceHub.Web/scripts/generate-api-types.mjs > /dev/null); }
+
+# Merges origin/main into HEAD. Returns 0 with the merge committed, 1 with the merge aborted and the reason printed.
+merge_main() {
+  git merge --no-edit -q origin/main && return 0
+  local conflicted=() regenerated=() file known need_openapi="" need_services="" need_types=""
+  mapfile -t conflicted < <(git diff --name-only --diff-filter=U)
+  if ((${#conflicted[@]} == 0)); then
+    git merge --abort 2> /dev/null
+    echo "not pushed: the merge with main failed, merge it by hand and ship again"
+    return 1
+  fi
+  for file in "${conflicted[@]}"; do
+    for known in "${generated_files[@]}"; do [[ "$file" == "$known" ]] && continue 2; done
+    git merge --abort
+    echo "not pushed: merge conflict with main, resolve it and ship again"
+    return 1
+  done
+  echo "merge conflict only in generated files, generating them again: ${conflicted[*]}"
+  for file in "${conflicted[@]}"; do
+    case "$file" in
+      */openapi.v1.json) need_openapi=1 need_types=1 ;;
+      */ServiceRegistrations.snapshot.txt) need_services=1 ;;
+      */api-types.ts) need_types=1 ;;
+    esac
+  done
+  [[ -n "$need_openapi" ]] && regenerated+=("${generated_files[0]}")
+  [[ -n "$need_services" ]] && regenerated+=("${generated_files[1]}")
+  [[ -n "$need_types" ]] && regenerated+=("${generated_files[2]}")
+  if { [[ -z "$need_openapi" ]] || regen_openapi; } && { [[ -z "$need_services" ]] || regen_service_snapshot; } \
+    && { [[ -z "$need_types" ]] || regen_api_types; } && git add -- "${regenerated[@]}" \
+    && [[ -z "$(git diff --name-only --diff-filter=U)" ]] \
+    && ! (cd "$(git rev-parse --show-toplevel)" && grep -qE '^(<<<<<<<|>>>>>>>)( |$)' -- "${regenerated[@]}") \
+    && git commit --no-edit -q; then
+    echo "merge finished, generated again: ${regenerated[*]}"
+    return 0
+  fi
+  git merge --abort
+  echo "not pushed: generating ${regenerated[*]} again failed, resolve the merge by hand and ship again"
+  return 1
+}
+
 # 1. Validate the commit as it is, in parallel with other ships, so a failing test shows up without queueing.
 validate || exit 1
 
@@ -93,11 +156,7 @@ git fetch -q origin main
 if ! git merge-base --is-ancestor origin/main "$full"; then
   echo "main moved: merging origin/main"
   git log --oneline -3 origin/main
-  if ! git merge --no-edit -q origin/main; then
-    git merge --abort
-    echo "not pushed: merge conflict with main, resolve it and ship again"
-    exit 1
-  fi
+  merge_main || exit 1
   full=$(git rev-parse HEAD)
   echo "sha=$full"
   validate || { echo "not pushed: the merge with main failed Validate"; exit 1; }
