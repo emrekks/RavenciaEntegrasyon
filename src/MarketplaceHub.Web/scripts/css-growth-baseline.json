@@ -9,7 +9,7 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 134
+    "unlayered": 129
   },
   "src/app/session-expired.css": {
     "important": 0,
@@ -33,13 +33,13 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 31,
-    "unlayered": 50
+    "unlayered": 41
   },
   "src/features/catalog/product-editor/product-editor-design-system.css": {
     "important": 1,
     "rootBumps": 0,
     "classRepeats": 3,
-    "unlayered": 361
+    "unlayered": 360
   },
   "src/features/catalog/product-editor/product-editor-hydration.css": {
     "important": 0,
@@ -66,16 +66,16 @@
     "unlayered": 4
   },
   "src/features/catalog/products-responsive.css": {
-    "important": 24,
+    "important": 25,
     "rootBumps": 0,
     "classRepeats": 9,
-    "unlayered": 154
+    "unlayered": 156
   },
   "src/features/catalog/products-sade.css": {
     "important": 29,
     "rootBumps": 10,
     "classRepeats": 52,
-    "unlayered": 354
+    "unlayered": 323
   },
   "src/features/catalog/products/bulk-field-dialog.css": {
     "important": 0,
@@ -111,13 +111,13 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 1,
-    "unlayered": 156
+    "unlayered": 78
   },
   "src/features/catalog/products/stock-resend.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 63
+    "unlayered": 50
   },
   "src/features/catalog/publication-status-tooltip.css": {
     "important": 0,
@@ -141,7 +141,7 @@
     "important": 3,
     "rootBumps": 0,
     "classRepeats": 17,
-    "unlayered": 387
+    "unlayered": 385
   },
   "src/features/invoicing/invoice-detail-ui.css": {
     "important": 0,
@@ -165,13 +165,13 @@
     "important": 67,
     "rootBumps": 0,
     "classRepeats": 99,
-    "unlayered": 171
+    "unlayered": 170
   },
   "src/features/invoicing/invoices-sade.css": {
     "important": 24,
     "rootBumps": 8,
     "classRepeats": 1,
-    "unlayered": 289
+    "unlayered": 290
   },
   "src/features/invoicing/manual-invoice-document.css": {
     "important": 0,
@@ -189,7 +189,7 @@
     "important": 12,
     "rootBumps": 0,
     "classRepeats": 101,
-    "unlayered": 447
+    "unlayered": 443
   },
   "src/features/marketplace/cm-glyph.css": {
     "important": 0,
@@ -201,13 +201,13 @@
     "important": 0,
     "rootBumps": 5,
     "classRepeats": 0,
-    "unlayered": 348
+    "unlayered": 347
   },
   "src/features/marketplace/integration-settings-sade.css": {
     "important": 15,
     "rootBumps": 0,
     "classRepeats": 24,
-    "unlayered": 326
+    "unlayered": 328
   },
   "src/features/marketplace/integrations-sade.css": {
     "important": 3,
@@ -231,7 +231,7 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 7,
-    "unlayered": 39
+    "unlayered": 38
   },
   "src/features/marketplace/integrations/panel-price-offers.css": {
     "important": 0,
@@ -255,7 +255,7 @@
     "important": 85,
     "rootBumps": 0,
     "classRepeats": 36,
-    "unlayered": 445
+    "unlayered": 444
   },
   "src/features/marketplace/mappings/brand-list-shrink.css": {
     "important": 0,
@@ -297,7 +297,7 @@
     "important": 12,
     "rootBumps": 0,
     "classRepeats": 28,
-    "unlayered": 239
+    "unlayered": 230
   },
   "src/features/marketplace/orders/manual-resends.css": {
     "important": 0,
@@ -369,7 +369,7 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 67
+    "unlayered": 68
   },
   "src/features/operations/job-write-detail.css": {
     "important": 0,
@@ -399,7 +399,7 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 39
+    "unlayered": 37
   },
   "src/features/operations/monitor-detail.css": {
     "important": 0,
@@ -423,7 +423,7 @@
     "important": 1,
     "rootBumps": 8,
     "classRepeats": 1,
-    "unlayered": 76
+    "unlayered": 69
   },
   "src/features/operations/queue-failures.css": {
     "important": 0,
@@ -459,7 +459,7 @@
     "important": 2,
     "rootBumps": 0,
     "classRepeats": 22,
-    "unlayered": 586
+    "unlayered": 587
   },
   "src/features/shipping/shipping-label.css": {
     "important": 0,
@@ -495,13 +495,13 @@
     "important": 1,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 39
+    "unlayered": 35
   },
   "src/shared/components/row-tip.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 12
+    "unlayered": 4
   },
   "src/shared/components/sticky-action-bar.css": {
     "important": 6,
@@ -519,7 +519,7 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 6,
-    "unlayered": 23
+    "unlayered": 19
   },
   "src/shared/touch-tips.css": {
     "important": 11,
@@ -551,7 +551,7 @@
     "important": 74,
     "rootBumps": 158,
     "classRepeats": 2141,
-    "unlayered": 1065
+    "unlayered": 1062
   },
   "src/styles/design-cleanup.css": {
     "important": 2,
