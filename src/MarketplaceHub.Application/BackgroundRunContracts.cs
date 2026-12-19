@@ -60,8 +60,9 @@ public interface IBackgroundRunService
     // The subjects (return claims) of the tenant's open run items: the lists mark them "Sırada".
     Task<IReadOnlyList<Guid>> OpenSubjectsAsync(Guid tenantId, CancellationToken cancellationToken);
     Task<BackgroundRunDetailView?> DetailAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken);
-    // The marketplace sends a person started that have not ended (RunningSendPolicy), newest first.
-    Task<IReadOnlyList<RunningSendView>> RunningSendsAsync(Guid tenantId, CancellationToken cancellationToken);
+    // The marketplace sends a person started that have not ended (RunningSendPolicy), newest first, with the open send jobs
+    // among startedJobIds (the jobs a browser was answered with) whoever queued them.
+    Task<IReadOnlyList<RunningSendView>> RunningSendsAsync(Guid tenantId, IReadOnlyList<Guid> startedJobIds, CancellationToken cancellationToken);
 }
 
 // POST /returns/bulk-actions: one decision per return, the same body the instant decision (POST /returns/{id}/actions) takes,

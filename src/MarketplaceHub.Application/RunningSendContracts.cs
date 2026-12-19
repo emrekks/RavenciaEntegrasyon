@@ -6,7 +6,9 @@ namespace MarketplaceHub.Application;
 // batch result while the popover said "Çalışan İşlem Yok"): the marketplace sends a person started from the panel that have
 // not ended. A person's send is a job of one of JobTypes whose TriggerType is "user": every panel send site sets it (a
 // product's publication, its update or picture send, a "Stok ve Fiyatı Gönder", a "Satışa Aç / Kapat"), while the automatic
-// sends (an order's stock, the nightly run, a price edit's event send) are "scheduled" and never listed. A job names no
+// sends (an order's stock, the nightly run, a price edit's event send) are "scheduled" and never listed, except the one a
+// browser was answered with (StartedJobIds): a price/stock send whose values an automatic job already waits to send gets that
+// job back (JobDedupPolicy.ReuseHeldElseRetire), which stays "scheduled" and is listed for the browser that asked. A job names no
 // user, so the list is the tenant's, like the background runs. The bulk return decision is a background run of its own
 // (RETURN_* jobs, not among JobTypes), so no work shows twice. A job leaves the list when it ends; its result is the notice
 // the screen that started it already writes (nothing is written here).
@@ -21,6 +23,13 @@ public static class RunningSendPolicy
     // The jobs read (newest first) and the rows listed: one send of many products is one row a store.
     public const int MaximumJobs = 300;
     public const int MaximumListed = 20;
+    // The jobs a browser was answered with and still follows (web: shared/started-sends.ts), at most this many a read.
+    public const int MaximumStartedJobIds = 50;
+
+    // The "jobIds" of GET /notifications/running-sends: a comma list; what is no job id is left out, each once.
+    public static IReadOnlyList<Guid> StartedJobIds(string? text) =>
+        [.. (text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(value => Guid.TryParse(value, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).Distinct().Take(MaximumStartedJobIds)];
 
     // What the send does (the panel's words: RunningWorkList).
     public const string Publish = "PUBLISH";

@@ -11,7 +11,8 @@ namespace MarketplaceHub.Application.Tests;
 
 // Çalışanlar's marketplace sends (owner, 19 Dec 2026: MZ048's Trendyol update waited for Trendyol's result while the popover
 // said "Çalışan İşlem Yok"): a person's open sends, one row per store and send, named by the model; the automatic sends, the
-// ended jobs and the bulk return decision's jobs (a background run of their own) are never listed.
+// ended jobs and the bulk return decision's jobs (a background run of their own) are never listed, except an open automatic
+// job the browser was answered with (a price/stock send that reused it).
 [Collection("postgres-integration")]
 public sealed class RunningSendsPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -85,7 +86,8 @@ public sealed class RunningSendsPostgreSqlTests(PostgreSqlTenantIsolationFixture
 
         IReadOnlyList<RunningSendView> sends;
         await using (var db = fixture.CreateContext())
-            sends = await new BackgroundRunService(db, TimeProvider.System).RunningSendsAsync(tenantId, CancellationToken.None);
+            // This browser was answered with the automatic stock job (its send reused it) and an ended one, and names one of nobody's.
+            sends = await new BackgroundRunService(db, TimeProvider.System).RunningSendsAsync(tenantId, [keys["ty-automatic-stock"], keys["ty-ended"], Guid.NewGuid()], CancellationToken.None);
 
         string Key(string name) => $"{keys[name]:N}";
         Assert.Equal([
@@ -95,6 +97,7 @@ public sealed class RunningSendsPostgreSqlTests(PostgreSqlTenantIsolationFixture
             new RunningSendView(Key("n11-stock"), "N11", RunningSendPolicy.Stock, RunningSendPolicy.Retrying, "MZ300", 1, cards[0].Id, start.AddMinutes(10)),
             new RunningSendView(Key("n11-variant"), "N11", RunningSendPolicy.PriceStock, RunningSendPolicy.Queued, "MZ300", 1, cards[2].Id, start.AddMinutes(9)),
             new RunningSendView(Key("hb-pictures"), "HEPSIBURADA", RunningSendPolicy.Pictures, RunningSendPolicy.Sending, "MZ300", 1, cards[0].Id, start.AddMinutes(8)),
+            new RunningSendView(Key("ty-automatic-stock"), "TRENDYOL", RunningSendPolicy.PriceStock, RunningSendPolicy.Queued, "MZ300", 1, cards[2].Id, start.AddMinutes(7)),
             new RunningSendView(Key("ty-update-0"), "TRENDYOL", RunningSendPolicy.Update, RunningSendPolicy.AwaitingResult, "MZ300", 1, cards[0].Id, start.AddMinutes(1))
         ], sends.Where(send => send.Key != Key("ptt-resend")).ToList());
         // A resend names its lines' variants: both of the same model, so it is about MZ300.
@@ -108,7 +111,7 @@ public sealed class RunningSendsPostgreSqlTests(PostgreSqlTenantIsolationFixture
     {
         var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
         await using var db = fixture.CreateContext();
-        Assert.Empty(await new BackgroundRunService(db, TimeProvider.System).RunningSendsAsync(seeded.Tenant.Id, CancellationToken.None));
+        Assert.Empty(await new BackgroundRunService(db, TimeProvider.System).RunningSendsAsync(seeded.Tenant.Id, [], CancellationToken.None));
     }
 
     private async Task<Guid> VariantOfAsync(Guid tenantId, Guid cardId)

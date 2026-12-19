@@ -1,6 +1,7 @@
 import type { ApiAnswer } from './api/api-answer'
 import { hubPoll } from './api'
 import { jobOutcomeReport } from './job-outcome-report'
+import { rememberStartedSends } from './started-sends'
 import type { ToastReport } from './toast-report'
 
 // What a send to a marketplace (Yayınla, Platformlarda Güncelle, Hızlı Güncelle) really ended in. Owner, 7 Nov 2026:
@@ -285,6 +286,8 @@ export async function readJobsByIds(jobIds: readonly string[]) {
  * (interim: true), and once at the end (interim: false) — the settled result, or after the long wait what is known.
  */
 export async function followJobOutcomes(jobs: readonly FollowedJob[], target: string, onUpdate: (feedback: JobOutcomeFeedback, interim: boolean) => void, options: FollowOptions = {}) {
+  // Çalışanlar lists them while they run, an automatic job a send got back too.
+  rememberStartedSends(jobs.map(job => job.jobId))
   const read = options.readJob ?? defaultRead
   const readMany = options.readJobs ?? (jobs.length > 3 && !options.readJob ? readJobsByIds : null)
   const summarize = options.summarize ?? ((outcomes: readonly JobOutcome[]) => {

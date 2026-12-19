@@ -231,7 +231,7 @@ public sealed class CatalogPublicationEnqueuePostgreSqlTests(PostgreSqlTenantIso
         Assert.DoesNotContain("\"Fields\"", jobs["golden-all"].PayloadJson, StringComparison.Ordinal);
         Assert.Equal(["IMAGES"], JsonSerializer.Deserialize<ProductUpdateJobPayload>(jobs["golden-pictures"].PayloadJson)!.Fields);
         await using var read = fixture.CreateContext();
-        var sends = await new BackgroundRunService(read, TimeProvider.System).RunningSendsAsync(seeded.Tenant.Id, CancellationToken.None);
+        var sends = await new BackgroundRunService(read, TimeProvider.System).RunningSendsAsync(seeded.Tenant.Id, [], CancellationToken.None);
         Assert.Equal([("golden-all", RunningSendPolicy.Update), ("golden-pictures", RunningSendPolicy.Pictures)],
             sends.Select(send => (jobs.Values.Single(job => $"{job.Id:N}" == send.Key).CorrelationId, send.Operation)).OrderBy(x => x.CorrelationId, StringComparer.Ordinal).ToArray());
     }
@@ -279,6 +279,17 @@ public sealed class CatalogPublicationEnqueuePostgreSqlTests(PostgreSqlTenantIso
             Assert.Equal(jobId, again.Value);
         }
         Assert.Single(await JobsAsync(seeded.Tenant.Id));
+        // Çalışanlar (owner, 19 Dec 2026): the sale close is the person's send, named by its model, until it ends.
+        await using (var read = fixture.CreateContext())
+        {
+            var send = Assert.Single(await new BackgroundRunService(read, TimeProvider.System).RunningSendsAsync(seeded.Tenant.Id, [], CancellationToken.None));
+            Assert.Equal(($"{jobId:N}", "PAZARAMA", RunningSendPolicy.SaleClose, RunningSendPolicy.Queued, (string?)"MZ300", 1, (Guid?)card.Id),
+                (send.Key, send.PlatformCode, send.Operation, send.State, send.Subject, send.Products, send.ProductId));
+        }
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
+        await using (var read = fixture.CreateContext())
+            Assert.Empty(await new BackgroundRunService(read, TimeProvider.System).RunningSendsAsync(seeded.Tenant.Id, [], CancellationToken.None));
     }
 
     [PostgreSqlFact]

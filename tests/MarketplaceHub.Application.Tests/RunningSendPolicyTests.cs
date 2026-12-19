@@ -58,6 +58,15 @@ public sealed class RunningSendPolicyTests
     }
 
     [Fact]
+    public void The_jobs_a_browser_follows_are_read_from_a_comma_list_each_once_and_at_most_fifty()
+    {
+        var id = Guid.NewGuid();
+        Assert.Empty(RunningSendPolicy.StartedJobIds(null));
+        Assert.Equal([id], RunningSendPolicy.StartedJobIds($" {id:D}, x,{id:N},,{Guid.Empty}"));
+        Assert.Equal(RunningSendPolicy.MaximumStartedJobIds, RunningSendPolicy.StartedJobIds(string.Join(',', Enumerable.Range(0, 80).Select(_ => Guid.NewGuid()))).Count);
+    }
+
+    [Fact]
     public void The_picked_fields_are_kept_upper_cased_once_each_in_order()
     {
         Assert.Null(RunningSendPolicy.NormalizedFields(null));

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { queryKeys } from '../shared/api/query-keys'
 import { RunningWorkButton } from './RunningWorkButton'
 import { NotificationPanel } from './NotificationPanel'
+import { startedSendsEvent } from '../shared/started-sends'
 
 // node:fs without @types/node, as bottom-nav.test.tsx does.
 const nodeFs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { readFileSync(path: URL, encoding: 'utf8'): string }
@@ -115,6 +116,13 @@ describe('the Çalışanlar button', () => {
     act(() => go.click())
     expect(onNavigate).toHaveBeenCalledWith('/products/p1')
     expect(trigger().getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('reads the sends again at once when a screen starts following a send', () => {
+    let invalidate: ReturnType<typeof vi.spyOn> | undefined
+    render([], vi.fn(), client => { invalidate = vi.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined) })
+    act(() => { window.dispatchEvent(new Event(startedSendsEvent)) })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.jobs('running-sends'), exact: true })
   })
 
   it('names each operation and state in the panel\'s words, and a send of several products by their count', async () => {

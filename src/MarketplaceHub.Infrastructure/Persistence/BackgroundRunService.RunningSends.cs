@@ -20,10 +20,11 @@ internal sealed partial class BackgroundRunService
     private sealed record RunningSendRow(Guid Id, Guid? ConnectionId, string JobType, string Status, string? LastErrorCode, DateTimeOffset CreatedAt, string CorrelationId,
         string? ProductId, string? VariantId, string? CardIds, string? LineVariantIds, string? Fields, bool Close, bool HoldPrice, bool HoldStock, bool UpdateOnly);
 
-    public async Task<IReadOnlyList<RunningSendView>> RunningSendsAsync(Guid tenantId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<RunningSendView>> RunningSendsAsync(Guid tenantId, IReadOnlyList<Guid> startedJobIds, CancellationToken cancellationToken)
     {
         var types = RunningSendPolicy.JobTypes.ToArray();
         var statuses = RunningSendPolicy.OpenStatuses.Select(JobStateMachine.StatusText).ToArray();
+        var started = startedJobIds.Take(RunningSendPolicy.MaximumStartedJobIds).ToArray();
         // A price/stock send names its card (ProductId) or its variant (VariantId); one that names neither ("Stok ve Fiyatı
         // Yeniden Gönder") its lines' variants. A sale status job names its cards in its units.
         var rows = await db.Database.SqlQuery<RunningSendRow>($"""
@@ -46,7 +47,7 @@ internal sealed partial class BackgroundRunService
                    (j."JobType" = {MarketplaceJobTypes.ProductCreate} AND position({UpdateOnlyMark} IN coalesce(p.value ->> 'PayloadJson', '')) > 0) AS "UpdateOnly"
             FROM integration.jobs j
             CROSS JOIN LATERAL (SELECT CASE WHEN pg_input_is_valid(j."PayloadJson", 'jsonb') THEN j."PayloadJson"::jsonb END AS value) AS p
-            WHERE j."TenantId" = {tenantId} AND j."TriggerType" = {RunningSendPolicy.UserTrigger} AND j."JobType" = ANY({types}) AND j."Status" = ANY({statuses})
+            WHERE j."TenantId" = {tenantId} AND (j."TriggerType" = {RunningSendPolicy.UserTrigger} OR j."Id" = ANY({started})) AND j."JobType" = ANY({types}) AND j."Status" = ANY({statuses})
             ORDER BY j."CreatedAt" DESC, j."Id" DESC
             LIMIT {RunningSendPolicy.MaximumJobs}
             """).ToListAsync(cancellationToken);

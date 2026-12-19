@@ -8031,7 +8031,9 @@ export interface ApiOperations {
     method: "GET"
     path: "/api/v1/notifications/running-sends"
     pathParams: Record<string, never>
-    query: Record<string, never>
+    query: {
+      jobIds?: string
+    }
     headers: Record<string, never>
     body: never
     status: 200

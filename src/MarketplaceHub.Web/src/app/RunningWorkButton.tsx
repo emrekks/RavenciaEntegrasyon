@@ -6,6 +6,7 @@ import { backgroundRunsQuery, runningRunCount, runningSendList, runningSendsQuer
 import { useDismissable } from '../shared/hooks/useDismissable'
 import { lockPageScroll } from '../shared/hooks/useScrollLock'
 import { pollUnlessRealtime, realtimeBellBackupPollMs } from '../shared/realtime-connection'
+import { startedSendsEvent } from '../shared/started-sends'
 import { followNotificationBell } from './notification-history-placement'
 import './running-work-button.css'
 
@@ -38,6 +39,12 @@ export function RunningWorkButton({ onNavigate }: { onNavigate: (href: string) =
     if (!open) for (const queryKey of [backgroundRunsQuery.queryKey, runningSendsQuery.queryKey]) void client.refetchQueries({ queryKey, exact: true, stale: true })
     setOpen(!open)
   }
+  // A screen started a send and follows it: read the sends at once, so the count shows it.
+  useEffect(() => {
+    const read = () => void client.invalidateQueries({ queryKey: runningSendsQuery.queryKey, exact: true })
+    window.addEventListener(startedSendsEvent, read)
+    return () => window.removeEventListener(startedSendsEvent, read)
+  }, [client])
   useDismissable(open, [wrapRef, popoverRef], () => setOpen(false))
   // Placed under the button before the browser paints (a phone's sheet is placed by CSS, like the bell's).
   useLayoutEffect(() => open ? followNotificationBell(() => wrapRef.current, () => popoverRef.current) : undefined, [open])
