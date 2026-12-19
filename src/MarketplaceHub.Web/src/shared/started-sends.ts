@@ -1,4 +1,5 @@
-// The jobs this browser was answered with and follows (followJobOutcomes): Çalışanlar asks the server for them too
+// The jobs this browser was answered with by a price/stock send (the product editor, the bulk platform update, every send
+// followed through useJobOutcomeNotice): Çalışanlar asks the server for them too
 // (GET /notifications/running-sends?jobIds=…). A price/stock send whose values an automatic job already waits to send gets
 // that job back, which the server does not count as a person's send (its trigger stays the system's); naming it here lists it
 // for the person who pressed the button until it ends (coordinator, 19 Dec 2026). A job not open, or not a send, is left out
