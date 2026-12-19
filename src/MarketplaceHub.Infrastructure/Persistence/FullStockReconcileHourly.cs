@@ -265,10 +265,16 @@ internal static class FullStockReconcileHourly
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId) && x.CreatedAt >= lookback)
                 .Select(x => new { x.VariantId, x.CreatedAt, x.Result }).ToListAsync(cancellationToken))
             .GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.OrderBy(x => x.CreatedAt).Last());
-        var lastSent = (await db.ChannelOffers.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId) && x.Status == "ACTIVE")
-                .Select(x => new { x.VariantId, x.LastSentAt }).ToListAsync(cancellationToken))
-            .GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.Max(x => x.LastSentAt));
+        // F4: the offer's last confirmation and whether a send is on its way come from its model row (OfferConfirmed), LastSent*
+        // only for an offer without one. A send on its way counts as a send now (the window start), as a SUBMITTED log row does.
+        var offers = await db.ChannelOffers.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId) && x.Status == "ACTIVE")
+            .Select(x => new { x.Id, x.VariantId, x.LastSentAt }).ToListAsync(cancellationToken);
+        var model = await OfferConfirmedReader.RowsAsync(db, tenantId, offers.Select(x => x.Id), cancellationToken);
+        DateTimeOffset? LastSendOf(Guid offerId, DateTimeOffset? legacyAt) =>
+            !model.TryGetValue(offerId, out var row) ? legacyAt : OfferConfirmed.Model(row) is { InFlight: true } ? now : OfferConfirmed.Model(row).At;
+        var lastSent = offers.Select(x => (x.VariantId, At: LastSendOf(x.Id, x.LastSentAt)))
+            .GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.Max(x => x.At));
         // K2: order activity of the variants from the margin before the read on.
         var activity = await ActivityAsync(db, tenantId, connectionId, ids, readStart - MarketplaceComparisonPolicy.OrderActivityMargin, cancellationToken);
 

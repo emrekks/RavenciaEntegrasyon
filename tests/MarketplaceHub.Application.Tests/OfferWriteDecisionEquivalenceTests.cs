@@ -289,4 +289,25 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
         }
         Assert.Empty(new OfferWriteShadow(true, null).AcceptedReasons(PlatformCodes.Trendyol));
     }
+
+    // F4: the confirmed values the readers use, from the model row (each lane at its own code) or, without one, LastSent*.
+    [Fact]
+    public void The_confirmed_values_come_from_the_model_row_lane_by_lane_and_from_LastSent_without_one()
+    {
+        var c = new Case(Mark.Current, Mark.Current, Sent.Equal, Sent.Equal, Code, true, 5m, ModelState.ConfirmedByModel, Code);
+        var offer = Offer(c);
+        var row = Row(c, offer, Desired(c))!;
+        row.StockConfirmedAt = T0;
+        row.PriceConfirmedAt = T0.AddMinutes(1);
+        var model = OfferConfirmed.Of(row, offer);
+        Assert.Equal(((decimal?)5m, (decimal?)120m, (decimal?)150m, (DateTimeOffset?)T0.AddMinutes(1), false), (model.QuantityAt(Code), model.SaleAt(Code), model.ListAt(Code), model.At, model.InFlight));
+        Assert.Null(model.SaleAt("OTHER-CODE"));
+        row.PriceConfirmedCode = "OTHER-CODE";
+        Assert.Equal(((decimal?)5m, (decimal?)null), (OfferConfirmed.Model(row).QuantityAt(Code), OfferConfirmed.Model(row).SaleAt(Code)));
+        row.StockInFlightJobId = Guid.NewGuid();
+        Assert.True(OfferConfirmed.Model(row).InFlight);
+        var legacy = OfferConfirmed.Of(null, offer);
+        Assert.Equal(((decimal?)5m, (decimal?)120m, (decimal?)150m, offer.LastSentAt), (legacy.QuantityAt(Code), legacy.SaleAt(Code), legacy.ListAt(Code), legacy.At));
+        Assert.Null(OfferConfirmed.Legacy(null, 5m, 120m, 150m, null).SaleAt(Code));
+    }
 }

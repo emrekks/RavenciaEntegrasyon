@@ -112,8 +112,10 @@ internal sealed class OfferWriteModelDecider
 
     // No reason is accepted for an offer whose price is held by the owner or the build (PriceHeldVariantIds), is a first-ever
     // price at this code (the scheduled passes hold it; FullStockReconcileRuns.FirstEverPrice), or was refused by Trendyol.
+    // F4: the confirmed price is the model row's (OfferConfirmed), LastSent* only for an offer without one.
     private bool Barred(ChannelOffer offer, string code) =>
-        accepted.Count > 0 && (composer?.PriceHeldFor(offer.VariantId) == true || FullStockReconcileRuns.FirstEverPrice(offer.LastSentCode, offer.LastSentSalePrice, code)
+        accepted.Count > 0 && (composer?.PriceHeldFor(offer.VariantId) == true
+            || OfferConfirmed.Of(rows!.GetValueOrDefault(offer.Id), offer).SaleAt(code) is null
             || refusedPriceVariants.Contains(offer.VariantId));
 
     // The offer's lanes as the background fold would make them for this build (a moved address or cleared marks forget what was
