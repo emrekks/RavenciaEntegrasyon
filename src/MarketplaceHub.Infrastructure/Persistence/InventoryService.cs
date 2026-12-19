@@ -457,11 +457,9 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
             : !IntegrationRuntimePolicy.IsSupportedEnvironment(connection)
                 ? ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Fiyat-stok gönderimi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422)
                 : PanelWritesBlocked(connection);
-        await ShadowPanelSend(tenantId, connectionId, refusal is null, cancellationToken);
-        // Write gates, plan item 6: with MarketplaceSync:WriteGates:PanelSend:UseWritePermission set (default off, not measured yet)
-        // WritePermission's PanelSendService stage must also pass; a refusal keeps the code and text above.
-        var verdict = await WriteGateDecision.DecideByIdAsync(db, configuration, WriteGateFamily.PanelSend, "InventoryService.EnqueueProductPriceInventorySyncAsync", WriteGateStage.PanelSendService,
-            tenantId, connectionId, refusal is null, cancellationToken);
+        // Write gates: WritePermission's PanelSendService stage must also pass (MarketplaceSync:WriteGates:PanelSend:UseWritePermission,
+        // bound since 19 Dec 2026); a refusal keeps the code and text above.
+        var verdict = await PanelSendVerdictAsync(tenantId, connectionId, refusal is null, cancellationToken);
         if (!verdict.Allowed || connection is null)
             return refusal ?? ServiceResult<Guid>.Fail(PanelPriceStockSendPolicy.BlockedCode, PanelPriceStockSendPolicy.Message(PanelPriceStockSendDecision.ConnectionWritesOff, connection?.DisplayName ?? ""), 422);
         stock = PriceStockParts.Stock(connection.PlatformCode, price, stock);
@@ -507,10 +505,11 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         return null;
     }
 
-    // Write gates, plan item 6 phase F1: the gate decision of a product's "Platformlarda Güncelle" send (what this service checks
-    // before it builds the request), compared with WritePermission's PanelSendService stage (WriteGateShadow). Decides nothing.
-    private Task ShadowPanelSend(Guid tenantId, Guid connectionId, bool allowed, CancellationToken cancellationToken) =>
-        WriteGateShadow.Current.CompareAsync(db, configuration, "InventoryService.EnqueueProductPriceInventorySyncAsync", tenantId, connectionId, allowed, cancellationToken, WriteGateStage.PanelSendService);
+    // The PanelSend family's bound decision for a product's "Platformlarda Güncelle" (both platforms' paths): the gates this service
+    // checked (own) AND WritePermission's PanelSendService stage (WriteGateDecision).
+    private Task<WriteGateVerdict> PanelSendVerdictAsync(Guid tenantId, Guid connectionId, bool own, CancellationToken cancellationToken) =>
+        WriteGateDecision.DecideByIdAsync(db, configuration, WriteGateFamily.PanelSend, "InventoryService.EnqueueProductPriceInventorySyncAsync", WriteGateStage.PanelSendService,
+            tenantId, connectionId, own, cancellationToken);
 
     // The general external-write gate of a send the owner starts, with a message naming the switch that blocks.
     private ServiceResult<Guid>? PanelWritesBlocked(PlatformConnection connection)

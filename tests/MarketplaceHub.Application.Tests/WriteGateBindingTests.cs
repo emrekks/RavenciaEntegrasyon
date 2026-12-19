@@ -5,10 +5,11 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// Plan item 6, phase F2 (14 Dec 2026): the five bound gate families take their decision from WritePermission.EvaluateStage over the
-// rows WriteGateDecision reads. Proved here over the whole input space those gates distinguish (every platform x status x
-// environment x server flag x connection switch, readable or not x PRICE_WRITE x STOCK_WRITE row missing/off/on x the catch-up row
-// missing/off/on, user-saved or not x a retired stock row on or not): for every state in each gate's domain, the gate's own check
+// Plan item 6, phase F2 (14 Dec 2026) and ARC-012 phase F3 (19 Dec 2026): the eight bound gate families take their decision from
+// WritePermission.EvaluateStage over the rows WriteGateDecision reads. Proved here over the whole input space those gates distinguish
+// (every platform x status x environment x server flag x connection switch, readable or not x PRICE_WRITE x STOCK_WRITE row
+// missing/off/on x the catch-up row missing/off/on, user-saved or not x a retired stock row on or not x MANUAL_WRITE row
+// missing/off/on): for every state in each gate's domain, the gate's own check
 // (as each path composes it, from the same helpers it calls) and WritePermission's decision are equal, so no write the gates refuse
 // today is allowed and none they allow is refused. Also: the stages read no row and no snapshot field WriteGateDecision leaves out.
 public sealed class WriteGateBindingTests
@@ -18,7 +19,8 @@ public sealed class WriteGateBindingTests
     private static readonly bool?[] Rows = [null, false, true];
     private static readonly DateTimeOffset At = new(2026, 12, 14, 0, 0, 0, TimeSpan.Zero);
 
-    internal sealed record State(string Platform, string Status, string Environment, bool Global, string Switch, bool? Price, bool? Stock, bool? CatchUp, bool CatchUpUserDefined, bool RetiredOn)
+    internal sealed record State(string Platform, string Status, string Environment, bool Global, string Switch, bool? Price, bool? Stock, bool? CatchUp, bool CatchUpUserDefined, bool RetiredOn,
+        bool? Manual = true)
     {
         public Guid TenantId { get; } = Guid.CreateVersion7();
         public Guid ConnectionId { get; } = Guid.CreateVersion7();
@@ -56,7 +58,7 @@ public sealed class WriteGateBindingTests
             Add("STOCK_RECONCILE_SHORT", CatchUp, CatchUpUserDefined);
             Add("STOCK_RECONCILE_MEDIUM", RetiredOn ? true : null);
             Add("ORDERS", true);
-            Add(MarketplaceExternalWritePolicies.Manual, true);
+            Add(MarketplaceExternalWritePolicies.Manual, Manual);
             Add(MarketplaceExternalWritePolicies.Shipment, false);
             return rows;
         }
@@ -77,6 +79,20 @@ public sealed class WriteGateBindingTests
                                         foreach (var userDefined in new[] { false, true })
                                             foreach (var retired in new[] { false, true })
                                                 yield return new(platform, status, environment, global, writeSwitch, price, stock, catchUp, userDefined, retired);
+    }
+
+    // The panel send and its SUBMIT also read the MANUAL_WRITE row (PTT AVM): every state of the gates they read, with the row
+    // missing, off and on (the automatic rows and the catch-up row, which they never read, held at one value).
+    internal static IEnumerable<State> ManualStates()
+    {
+        foreach (var platform in GateState.Platforms)
+            foreach (var status in Statuses)
+                foreach (var environment in Environments)
+                    foreach (var global in new[] { false, true })
+                        foreach (var writeSwitch in new[] { "on", "off", "unreadable" })
+                            foreach (var price in Rows)
+                                foreach (var manual in Rows)
+                                    yield return new(platform, status, environment, global, writeSwitch, price, price, true, true, false, manual);
     }
 
     // The gates' own checks, composed as each path composes them today (the same helpers, over the same stored rows).
@@ -103,11 +119,46 @@ public sealed class WriteGateBindingTests
         // FullStockReconcileRuns.StartScheduleAsync: a connection of a supported platform; SkipReason.
         WriteGateStage.FullReconcileStart => (FullStockReconcileRuns.Platforms.Contains(state.Platform),
             FullStockReconcileRuns.SkipReason(connection, Open(connection, rows), state.Global) is null),
+        // InventoryService.EnqueueProductPriceInventorySyncAsync, asked for any connection: PTT AVM's own path (ACTIVE or VERIFIED,
+        // a supported environment, the general switch, its MANUAL_WRITE row), Trendyol, Hepsiburada and n11 ACTIVE, Pazarama ACTIVE or
+        // VERIFIED (a supported environment, the general switch); any other platform finds no connection.
+        WriteGateStage.PanelSendService => (true, (state.Platform switch
+        {
+            "PTTAVM" or "PAZARAMA" => state.Runs,
+            "TRENDYOL" or "HEPSIBURADA" or "N11" => state.Status == "ACTIVE",
+            _ => false
+        }) && IntegrationRuntimePolicy.IsSupportedEnvironment(connection)
+            && PanelPriceStockSendPolicy.Decide(state.Global, StockProjectionOutbox.StoredExternalWritesEnabled(connection.SettingsJson)) == PanelPriceStockSendDecision.Allowed
+            && (state.Platform != "PTTAVM" || PttAvmManualWritePolicy.Decide(masterWritesEnabled: true, rows.SingleOrDefault(x => x.ResourceType == MarketplaceExternalWritePolicies.Manual)?.Enabled) == PttAvmManualWriteDecision.Allowed)),
+        // CheckSubmitGates of a manual job (after the processor's CONNECTION_INACTIVE): the switches, then the policies a manual send
+        // needs (PTT AVM its MANUAL_WRITE row, JobWriteSwitches.PttAvmManualWritesAllowedAsync; the others none).
+        WriteGateStage.PanelSendSubmit => (state.Runs, Writes(state, connection) && PriceInventoryOutboxPolicy.RequiredWritePolicies(true, state.Platform).All(type =>
+            type == MarketplaceExternalWritePolicies.Manual
+                ? PttAvmManualWritePolicy.Decide(masterWritesEnabled: true, rows.SingleOrDefault(x => x.ResourceType == type)?.Enabled) == PttAvmManualWriteDecision.Allowed
+                : rows.SingleOrDefault(x => x.ResourceType == type) is not { Enabled: false })),
         _ => throw new ArgumentOutOfRangeException(nameof(stage))
     };
 
-    private static readonly WriteGateStage[] Bound =
-        [WriteGateStage.ChangeEnqueue, WriteGateStage.AutomaticDispatch, WriteGateStage.AutomaticSubmit, WriteGateStage.CatchUpSchedule, WriteGateStage.FullReconcileStart];
+    // The stage each bound family decides with (PriceChangeEnqueue: the outbox's ChangeEnqueue over the same rows).
+    internal static WriteGateStage StageOf(WriteGateFamily family) => family switch
+    {
+        WriteGateFamily.ChangeEnqueue or WriteGateFamily.PriceChangeEnqueue => WriteGateStage.ChangeEnqueue,
+        WriteGateFamily.AutomaticDispatch => WriteGateStage.AutomaticDispatch,
+        WriteGateFamily.AutomaticSubmit => WriteGateStage.AutomaticSubmit,
+        WriteGateFamily.CatchUpSchedule => WriteGateStage.CatchUpSchedule,
+        WriteGateFamily.FullReconcileStart => WriteGateStage.FullReconcileStart,
+        WriteGateFamily.PanelSend => WriteGateStage.PanelSendService,
+        WriteGateFamily.PanelSubmit => WriteGateStage.PanelSendSubmit,
+        _ => throw new ArgumentOutOfRangeException(nameof(family), family, "not bound")
+    };
+
+    private static readonly WriteGateFamily[] BoundFamilies =
+    [
+        WriteGateFamily.ChangeEnqueue, WriteGateFamily.AutomaticDispatch, WriteGateFamily.AutomaticSubmit, WriteGateFamily.CatchUpSchedule, WriteGateFamily.FullReconcileStart,
+        WriteGateFamily.PriceChangeEnqueue, WriteGateFamily.PanelSend, WriteGateFamily.PanelSubmit
+    ];
+
+    private static readonly WriteGateStage[] Bound = [.. BoundFamilies.Select(StageOf).Distinct()];
 
     private static bool Decided(WriteGateStage stage, State state, PlatformConnection connection, List<ConnectionSyncPolicy> rows) =>
         WritePermission.EvaluateStage(WriteGateDecision.Snapshot(connection, state.Global, rows.Where(x => WriteGateDecision.PolicyTypes(stage).Contains(x.ResourceType))), stage).Passes;
@@ -117,7 +168,7 @@ public sealed class WriteGateBindingTests
     {
         var differences = new List<string>();
         var counts = Bound.ToDictionary(stage => stage, _ => (InDomain: 0, Allowed: 0, Refused: 0));
-        foreach (var state in AllStates())
+        foreach (var state in AllStates().Concat(ManualStates()))
         {
             var connection = state.Connection();
             var rows = state.Policies();
@@ -145,7 +196,8 @@ public sealed class WriteGateBindingTests
         {
             var connection = state.Connection();
             var rows = state.Policies();
-            foreach (var stage in new[] { WriteGateStage.ChangeEnqueue, WriteGateStage.AutomaticSubmit, WriteGateStage.CatchUpSchedule, WriteGateStage.FullReconcileStart })
+            foreach (var stage in new[] { WriteGateStage.ChangeEnqueue, WriteGateStage.AutomaticSubmit, WriteGateStage.CatchUpSchedule, WriteGateStage.FullReconcileStart,
+                WriteGateStage.PanelSendService, WriteGateStage.PanelSendSubmit })
                 Assert.False(Decided(stage, state, connection, rows), $"{stage} {state}");
         }
     }
@@ -203,11 +255,11 @@ public sealed class WriteGateBindingTests
         }
     }
 
-    // The switches: the five measured families are bound by default, the unmeasured ones are not; each can be set either way.
+    // The switches: the eight measured families are bound by default, the three unmeasured ones are not; each can be set either way.
     [Fact]
     public void TheSwitches_DefaultToBoundOnlyWhereMeasured_AndEachCanBeTurned()
     {
-        var measured = new[] { WriteGateFamily.ChangeEnqueue, WriteGateFamily.AutomaticDispatch, WriteGateFamily.AutomaticSubmit, WriteGateFamily.CatchUpSchedule, WriteGateFamily.FullReconcileStart };
+        var measured = BoundFamilies;
         var empty = new ConfigurationBuilder().Build();
         foreach (var family in Enum.GetValues<WriteGateFamily>())
         {
@@ -420,5 +472,69 @@ public sealed class WriteGateBindingTests
         Assert.Equal("Fiyat dış yazma akışı kapalı; pazar yeri isteği gönderilmedi.", PriceStockService.SubmitRefusal([WritePermission.Reasons.PriceOff]).ErrorSummary);
         Assert.Equal("Stok dış yazma akışı kapalı; pazar yeri isteği gönderilmedi.", PriceStockService.SubmitRefusal([WritePermission.Reasons.StockOff]).ErrorSummary);
         Assert.Equal("EXTERNAL_WRITES_DISABLED", Code(WritePermission.Reasons.Fallback("EVALUATION_FAILED")));
+    }
+
+    // ARC-012 phase F3: the decision table, family x state x expected decision, written out. Each row pins what the family's own gate
+    // decides today (Legacy, the same helpers the path calls) and that the bound decision (own AND WritePermission) is the same: no
+    // write allowed on live is refused and none refused is allowed. The catch-up row is on and user-saved in every row.
+    [Theory]
+    // ChangeEnqueue: the automatic price and stock rows and the connection switch (the server flag is the dispatch's, not the outbox's).
+    [InlineData("ChangeEnqueue", "N11", "ACTIVE", "PRODUCTION", true, "on", true, true, true, true)]
+    [InlineData("ChangeEnqueue", "N11", "ACTIVE", "PRODUCTION", true, "on", null, true, true, false)]
+    [InlineData("ChangeEnqueue", "N11", "VERIFIED", "STAGE", false, "on", true, true, true, true)]
+    [InlineData("ChangeEnqueue", "TRENDYOL", "ACTIVE", "PRODUCTION", true, "off", true, true, true, false)]
+    // AutomaticDispatch: both switches, then stock on and price on (price off holds, stock off skips).
+    [InlineData("AutomaticDispatch", "TRENDYOL", "ACTIVE", "PRODUCTION", true, "on", true, true, true, true)]
+    [InlineData("AutomaticDispatch", "TRENDYOL", "ACTIVE", "PRODUCTION", false, "on", true, true, true, false)]
+    [InlineData("AutomaticDispatch", "TRENDYOL", "ACTIVE", "PRODUCTION", true, "on", false, true, true, false)]
+    // AutomaticSubmit: both switches and both rows switched on (a missing row is off).
+    [InlineData("AutomaticSubmit", "HEPSIBURADA", "ACTIVE", "PRODUCTION", true, "on", true, true, true, true)]
+    [InlineData("AutomaticSubmit", "HEPSIBURADA", "ACTIVE", "PRODUCTION", true, "on", null, true, true, false)]
+    [InlineData("AutomaticSubmit", "PTTAVM", "VERIFIED", "PRODUCTION", true, "unreadable", true, true, true, false)]
+    // CatchUpSchedule: the catch-up flow on, both switches, the automatic writes open.
+    [InlineData("CatchUpSchedule", "N11", "ACTIVE", "PRODUCTION", true, "on", true, true, true, true)]
+    [InlineData("CatchUpSchedule", "N11", "ACTIVE", "PRODUCTION", true, "unreadable", true, true, true, false)]
+    // FullReconcileStart: SkipReason (a live, supported connection with the writes open; a Hepsiburada test store never).
+    [InlineData("FullReconcileStart", "N11", "ACTIVE", "PRODUCTION", true, "on", true, true, true, true)]
+    [InlineData("FullReconcileStart", "HEPSIBURADA", "ACTIVE", "STAGE", true, "on", true, true, true, false)]
+    // PriceChangeEnqueue: the outbox of an offer price edit, the same rows and stage as ChangeEnqueue.
+    [InlineData("PriceChangeEnqueue", "PAZARAMA", "VERIFIED", "PRODUCTION", true, "on", true, true, true, true)]
+    [InlineData("PriceChangeEnqueue", "PAZARAMA", "ACTIVE", "PRODUCTION", true, "on", true, false, true, false)]
+    [InlineData("PriceChangeEnqueue", "N11", "ACTIVE", "PRODUCTION", false, "on", true, true, true, true)]
+    // PanelSend: the platform's status rule, a supported environment, both switches; PTT AVM its MANUAL_WRITE row; the automatic rows never.
+    [InlineData("PanelSend", "TRENDYOL", "ACTIVE", "PRODUCTION", true, "on", false, false, true, true)]
+    [InlineData("PanelSend", "TRENDYOL", "VERIFIED", "PRODUCTION", true, "on", true, true, true, false)]
+    [InlineData("PanelSend", "PAZARAMA", "VERIFIED", "PRODUCTION", true, "on", true, true, true, true)]
+    [InlineData("PanelSend", "PTTAVM", "VERIFIED", "PRODUCTION", true, "on", true, true, true, true)]
+    [InlineData("PanelSend", "PTTAVM", "ACTIVE", "PRODUCTION", true, "on", true, true, false, false)]
+    [InlineData("PanelSend", "PTTAVM", "ACTIVE", "PRODUCTION", true, "on", true, true, null, false)]
+    [InlineData("PanelSend", "SHOPIFY", "ACTIVE", "PRODUCTION", true, "on", true, true, true, false)]
+    [InlineData("PanelSend", "N11", "ACTIVE", "SANDBOX", true, "on", true, true, true, false)]
+    [InlineData("PanelSend", "N11", "ACTIVE", "STAGE", true, "on", true, true, true, true)]
+    [InlineData("PanelSend", "N11", "ACTIVE", "PRODUCTION", false, "on", true, true, true, false)]
+    [InlineData("PanelSend", "HEPSIBURADA", "ACTIVE", "PRODUCTION", true, "off", true, true, true, false)]
+    // PanelSubmit: both switches; PTT AVM its MANUAL_WRITE row; the automatic rows never.
+    [InlineData("PanelSubmit", "N11", "ACTIVE", "PRODUCTION", true, "on", false, false, true, true)]
+    [InlineData("PanelSubmit", "N11", "ACTIVE", "PRODUCTION", true, "off", true, true, true, false)]
+    [InlineData("PanelSubmit", "PTTAVM", "ACTIVE", "PRODUCTION", true, "on", true, true, false, false)]
+    [InlineData("PanelSubmit", "HEPSIBURADA", "VERIFIED", "STAGE", true, "on", true, true, true, true)]
+    [InlineData("PanelSubmit", "TRENDYOL", "ACTIVE", "PRODUCTION", false, "on", true, true, true, false)]
+    public void TheDecisionTable_FamilyByState_IsTheOwnGatesDecision(string family, string platform, string status, string environment, bool global, string writeSwitch,
+        bool? price, bool? stock, bool? manual, bool expected)
+    {
+        var shadow = new WriteGateShadow(configuration: null, logger: null, enabled: false);
+        using var _ = WriteGateShadow.Use(shadow);
+        var bound = Enum.Parse<WriteGateFamily>(family);
+        Assert.True(WriteGateDecision.Bound(new ConfigurationBuilder().Build(), bound), $"{family} is not bound by default");
+        var stage = StageOf(bound);
+        var state = new State(platform, status, environment, global, writeSwitch, price, stock, CatchUp: true, CatchUpUserDefined: true, RetiredOn: false, Manual: manual);
+        var connection = state.Connection();
+        var rows = state.Policies();
+        var (inDomain, own) = Legacy(stage, state, connection, rows);
+        Assert.True(inDomain, $"{family} {state} is not asked by its path");
+        Assert.Equal(expected, own);
+        var snapshot = WriteGateDecision.Snapshot(connection, global, rows.Where(x => WriteGateDecision.PolicyTypes(stage).Contains(x.ResourceType)));
+        Assert.Equal(expected, WriteGateDecision.Decide(family, stage, snapshot, own).Allowed);
+        Assert.Equal(0, shadow.BoundMismatched);
     }
 }
