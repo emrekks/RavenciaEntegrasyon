@@ -33,8 +33,8 @@ public sealed partial class WritePermissionPostgreSqlTests
         var outcomes = new Dictionary<bool, List<string>> { [false] = [], [true] = [] };
         foreach (var bound in new[] { false, true })
         {
-            var shadow = new WriteGateShadow(configuration: null, logger: null, enabled: false);
-            using var watching = WriteGateShadow.Use(shadow);
+            var decisions = new WriteGateLog(logger: null);
+            using var watching = WriteGateLog.Use(decisions);
             foreach (var state in States(platform).Append(new GateState(platform, Price: false, Stock: null)))
             {
                 outcomes[bound].Add(await PanelRowAsync(state, bound, async seed =>
@@ -61,16 +61,16 @@ public sealed partial class WritePermissionPostgreSqlTests
             }
             if (bound)
             {
-                Assert.True(shadow.BoundCompared > 0, "no panel gate was decided");
-                Assert.True(shadow.BoundMismatched == 0, string.Join(Environment.NewLine, shadow.Recent.Select(x => $"{x.Path} {x.Stages} own={x.Own} evaluated={x.Evaluated} [{x.Reasons}]")));
-                Assert.Equal(0, shadow.BoundFailures);
+                Assert.True(decisions.Compared > 0, "no panel gate was decided");
+                Assert.True(decisions.Mismatched == 0, string.Join(Environment.NewLine, decisions.Recent.Select(x => $"{x.Path} {x.Stages} own={x.Own} evaluated={x.Evaluated} [{x.Reasons}]")));
+                Assert.Equal(0, decisions.Failures);
                 foreach (var path in new[] { "StockProjectionOutbox.EnqueuePriceChangesAsync [bound]", "InventoryService.EnqueueProductPriceInventorySyncAsync [bound]" })
-                    Assert.True(shadow.Paths.GetValueOrDefault(path).Compared > 0, $"{path} was never decided: {string.Join(", ", shadow.Paths.Keys)}");
+                    Assert.True(decisions.Paths.GetValueOrDefault(path).Compared > 0, $"{path} was never decided: {string.Join(", ", decisions.Paths.Keys)}");
                 // Shopify has no panel send (its update goes as a publication), so it never reaches a manual SUBMIT.
                 if (platform != "SHOPIFY")
-                    Assert.True(shadow.Paths.GetValueOrDefault("PriceStockService.SubmitGate (manual) [bound]").Compared > 0, string.Join(", ", shadow.Paths.Keys));
+                    Assert.True(decisions.Paths.GetValueOrDefault("PriceStockService.SubmitGate (manual) [bound]").Compared > 0, string.Join(", ", decisions.Paths.Keys));
             }
-            else Assert.Equal(0, shadow.BoundCompared);
+            else Assert.Equal(0, decisions.Compared);
         }
         Assert.Equal(outcomes[false], outcomes[true]);
     }

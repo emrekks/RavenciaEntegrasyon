@@ -5,14 +5,16 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// Plan item 6, phase F2 (14 Dec 2026) and ARC-012 phase F3 (19 Dec 2026): the eight bound gate families take their decision from
+// Plan item 6, phase F2 (14 Dec 2026) and ARC-012 phase F3 (19 Dec 2026): the eight price/stock gate families take their decision from
 // WritePermission.EvaluateStage over the rows WriteGateDecision reads. Proved here over the whole input space those gates distinguish
 // (every platform x status x environment x server flag x connection switch, readable or not x PRICE_WRITE x STOCK_WRITE row
 // missing/off/on x the catch-up row missing/off/on, user-saved or not x a retired stock row on or not x MANUAL_WRITE row
 // missing/off/on): for every state in each gate's domain, the gate's own check
 // (as each path composes it, from the same helpers it calls) and WritePermission's decision are equal, so no write the gates refuse
 // today is allowed and none they allow is refused. Also: the stages read no row and no snapshot field WriteGateDecision leaves out.
-public sealed class WriteGateBindingTests
+// ARC-012 phase F4 (19 Dec 2026, WriteGateBindingTests.F4.cs): the product create SUBMIT, the invoice link queue, the order action
+// jobs and the full-reconcile slots, the same proof over their own input spaces.
+public sealed partial class WriteGateBindingTests
 {
     private static readonly string[] Statuses = [ConnectionStatus.Active, ConnectionStatus.Verified, "DISABLED"];
     private static readonly string[] Environments = ["PRODUCTION", "STAGE", "SANDBOX"];
@@ -20,7 +22,7 @@ public sealed class WriteGateBindingTests
     private static readonly DateTimeOffset At = new(2026, 12, 14, 0, 0, 0, TimeSpan.Zero);
 
     internal sealed record State(string Platform, string Status, string Environment, bool Global, string Switch, bool? Price, bool? Stock, bool? CatchUp, bool CatchUpUserDefined, bool RetiredOn,
-        bool? Manual = true)
+        bool? Manual = true, bool? Shipment = false, bool? Return = null)
     {
         public Guid TenantId { get; } = Guid.CreateVersion7();
         public Guid ConnectionId { get; } = Guid.CreateVersion7();
@@ -59,7 +61,8 @@ public sealed class WriteGateBindingTests
             Add("STOCK_RECONCILE_MEDIUM", RetiredOn ? true : null);
             Add("ORDERS", true);
             Add(MarketplaceExternalWritePolicies.Manual, Manual);
-            Add(MarketplaceExternalWritePolicies.Shipment, false);
+            Add(MarketplaceExternalWritePolicies.Shipment, Shipment);
+            Add(MarketplaceExternalWritePolicies.Return, Return);
             return rows;
         }
 
@@ -197,7 +200,7 @@ public sealed class WriteGateBindingTests
             var connection = state.Connection();
             var rows = state.Policies();
             foreach (var stage in new[] { WriteGateStage.ChangeEnqueue, WriteGateStage.AutomaticSubmit, WriteGateStage.CatchUpSchedule, WriteGateStage.FullReconcileStart,
-                WriteGateStage.PanelSendService, WriteGateStage.PanelSendSubmit })
+                WriteGateStage.PanelSendService, WriteGateStage.PanelSendSubmit, WriteGateStage.PublicationSubmit, WriteGateStage.InvoiceQueue, WriteGateStage.ShipmentJob, WriteGateStage.ReturnJob })
                 Assert.False(Decided(stage, state, connection, rows), $"{stage} {state}");
         }
     }
@@ -255,15 +258,15 @@ public sealed class WriteGateBindingTests
         }
     }
 
-    // The switches: the eight measured families are bound by default, the three unmeasured ones are not; each can be set either way.
+    // The switches: since ARC-012 F4 every family is bound by default (all twelve were measured or proved); each can be set either way.
     [Fact]
-    public void TheSwitches_DefaultToBoundOnlyWhereMeasured_AndEachCanBeTurned()
+    public void TheSwitches_DefaultToBound_AndEachCanBeTurned()
     {
-        var measured = BoundFamilies;
         var empty = new ConfigurationBuilder().Build();
+        Assert.Equal(12, Enum.GetValues<WriteGateFamily>().Length);
         foreach (var family in Enum.GetValues<WriteGateFamily>())
         {
-            Assert.Equal(measured.Contains(family), WriteGateDecision.Bound(empty, family));
+            Assert.True(WriteGateDecision.Bound(empty, family), $"{family} is not bound by default");
             Assert.Equal($"MarketplaceSync:WriteGates:{family}:UseWritePermission", WriteGateDecision.SwitchKey(family));
             foreach (var value in new[] { false, true })
             {
@@ -316,8 +319,8 @@ public sealed class WriteGateBindingTests
     [Fact]
     public void NoBoundGate_EverAllowsWhatItsOwnCheckRefuses()
     {
-        var shadow = new WriteGateShadow(configuration: null, logger: null, enabled: false);
-        using var _ = WriteGateShadow.Use(shadow);
+        var log = new WriteGateLog(logger: null);
+        using var _ = WriteGateLog.Use(log);
         long decisions = 0, divergent = 0;
         foreach (var state in AllStates().Where((_, index) => index % 3 == 0))
         {
@@ -337,8 +340,8 @@ public sealed class WriteGateBindingTests
                 }
             }
         }
-        Assert.Equal(decisions, shadow.BoundCompared);
-        Assert.Equal(divergent, shadow.BoundMismatched);
+        Assert.Equal(decisions, log.Compared);
+        Assert.Equal(divergent, log.Mismatched);
         Assert.True(divergent > 1_000, $"the matrix diverged only {divergent} times");
     }
 
@@ -377,13 +380,13 @@ public sealed class WriteGateBindingTests
     }
 
     // A bound gate's difference is an Error line in both directions ("legacy closed, WritePermission open" too, harmless with the
-    // AND-bind but a real signal), so /prod-logs errors shows it; a shadow-only gate's stays a Warning (WriteGateShadow.CompareAsync).
+    // AND-bind but a real signal), so /prod-logs errors shows it.
     [Fact]
     public void ABoundDifference_IsAnErrorLine_InBothDirections()
     {
         var log = new LevelLogger();
-        var shadow = new WriteGateShadow(configuration: null, logger: log, enabled: false);
-        using var _ = WriteGateShadow.Use(shadow);
+        var decisions = new WriteGateLog(log);
+        using var _ = WriteGateLog.Use(decisions);
         var open = new State("N11", ConnectionStatus.Active, "PRODUCTION", true, "on", true, true, true, true, false);
         var closed = open with { Price = false };
         WriteGateDecision.Decide("a", WriteGateStage.AutomaticDispatch, WriteGateDecision.Snapshot(open.Connection(), true, open.Policies()), legacy: false);
@@ -399,21 +402,21 @@ public sealed class WriteGateBindingTests
     [Fact]
     public void AnEvaluationThatThrows_LeavesTheOwnDecision()
     {
-        var shadow = new WriteGateShadow(configuration: null, logger: null, enabled: false);
-        using var _ = WriteGateShadow.Use(shadow);
+        var decisions = new WriteGateLog(logger: null);
+        using var _ = WriteGateLog.Use(decisions);
         var state = new State("N11", ConnectionStatus.Active, "PRODUCTION", true, "on", true, true, true, true, false);
         var broken = WriteGateDecision.Snapshot(state.Connection(), true, state.Policies()) with { Policies = null! };
         Assert.True(WriteGateDecision.Decide("p", WriteGateStage.AutomaticDispatch, broken, legacy: true).Allowed);
         Assert.False(WriteGateDecision.Decide("p", WriteGateStage.AutomaticDispatch, broken, legacy: false).Allowed);
-        Assert.Equal(2, shadow.BoundFailures);
-        Assert.Equal(0, shadow.BoundCompared);
+        Assert.Equal(2, decisions.Failures);
+        Assert.Equal(0, decisions.Compared);
     }
 
 
-    // Step C (switched off): the stages of the unmeasured paths a light snapshot answers read nothing it leaves out, on every state of
-    // the shared matrix one gate off at a time (the full GateState snapshot against the light one).
+    // The panel send and order action stages a light snapshot answers read nothing it leaves out, on every state of the shared matrix
+    // one gate off at a time (the full GateState snapshot against the light one).
     [Fact]
-    public void TheUnmeasuredLightStages_ReadNoFieldTheLightSnapshotLeavesOut()
+    public void ThePanelAndOrderActionLightStages_ReadNoFieldTheLightSnapshotLeavesOut()
     {
         var stages = new[] { WriteGateStage.PanelSendService, WriteGateStage.PanelSendSubmit, WriteGateStage.ShipmentJob, WriteGateStage.ReturnJob };
         Assert.All(stages, stage => Assert.Contains(stage, WriteGateDecision.LightStages));
@@ -522,8 +525,8 @@ public sealed class WriteGateBindingTests
     public void TheDecisionTable_FamilyByState_IsTheOwnGatesDecision(string family, string platform, string status, string environment, bool global, string writeSwitch,
         bool? price, bool? stock, bool? manual, bool expected)
     {
-        var shadow = new WriteGateShadow(configuration: null, logger: null, enabled: false);
-        using var _ = WriteGateShadow.Use(shadow);
+        var decisions = new WriteGateLog(logger: null);
+        using var _ = WriteGateLog.Use(decisions);
         var bound = Enum.Parse<WriteGateFamily>(family);
         Assert.True(WriteGateDecision.Bound(new ConfigurationBuilder().Build(), bound), $"{family} is not bound by default");
         var stage = StageOf(bound);
@@ -535,6 +538,6 @@ public sealed class WriteGateBindingTests
         Assert.Equal(expected, own);
         var snapshot = WriteGateDecision.Snapshot(connection, global, rows.Where(x => WriteGateDecision.PolicyTypes(stage).Contains(x.ResourceType)));
         Assert.Equal(expected, WriteGateDecision.Decide(family, stage, snapshot, own).Allowed);
-        Assert.Equal(0, shadow.BoundMismatched);
+        Assert.Equal(0, decisions.Mismatched);
     }
 }

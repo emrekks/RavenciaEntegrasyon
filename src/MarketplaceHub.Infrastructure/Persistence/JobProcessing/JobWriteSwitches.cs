@@ -11,6 +11,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // rules. Reads only; nothing here turns a write on (automatic price and stock writes stay off on every live connection).
 internal sealed class JobWriteSwitches(AppDbContext db, IConfiguration configuration)
 {
+    // The configuration these switches read (FeatureFlags:ExternalWrites): a bound gate decides WritePermission's stage over the same one.
+    internal IConfiguration Configuration => configuration;
+
     internal bool WritesEnabled(string settingsJson)
     {
         if (!configuration.GetValue<bool>("FeatureFlags:ExternalWrites")) return false;

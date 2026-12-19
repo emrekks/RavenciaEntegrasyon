@@ -18,7 +18,7 @@ assert_contains "$decision" ':UseWritePermission' "code key suffix matches the c
 list_end="$(grep -n '^  api:' "$compose_file" | head -n 1 | cut -d: -f1)"
 for pair in ChangeEnqueue:CHANGE_ENQUEUE AutomaticDispatch:AUTOMATIC_DISPATCH AutomaticSubmit:AUTOMATIC_SUBMIT CatchUpSchedule:CATCH_UP_SCHEDULE \
   FullReconcileStart:FULL_RECONCILE_START PriceChangeEnqueue:PRICE_CHANGE_ENQUEUE PanelSend:PANEL_SEND PanelSubmit:PANEL_SUBMIT \
-  Publication:PUBLICATION InvoiceLink:INVOICE_LINK OrderAction:ORDER_ACTION; do
+  Publication:PUBLICATION InvoiceLink:INVOICE_LINK OrderAction:ORDER_ACTION FullReconcileSlot:FULL_RECONCILE_SLOT; do
   family="${pair%%:*}"
   variable="${pair##*:}"
   assert_contains "$decision" "${family}" "$family is a family in the code"
