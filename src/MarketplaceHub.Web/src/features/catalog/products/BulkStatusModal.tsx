@@ -7,7 +7,8 @@ import type { BulkScope } from './bulk-actions'
 import { groupByFamily } from './product-family-key'
 import { productGroupImage } from './product-group-image'
 
-export type BulkStatusRequest = { productIds: string[]; status: 'ACTIVE' | 'ARCHIVED'; skippedCount?: number; draftCount?: number; scope?: BulkScope }
+// records: the cards it was asked for (over a filter, the filter's read), else the page's copies (recordOf) stand in.
+export type BulkStatusRequest = { productIds: string[]; status: 'ACTIVE' | 'ARCHIVED'; skippedCount?: number; draftCount?: number; scope?: BulkScope; records?: readonly Product[] }
 
 // The line under the title: how many products it reaches (over a filter, the filter's).
 export function statusRequestText(count: number, status: 'ACTIVE' | 'ARCHIVED', scope: BulkScope = 'selection') {
@@ -19,7 +20,8 @@ export function statusRequestText(count: number, status: 'ACTIVE' | 'ARCHIVED', 
 type Props = { request: BulkStatusRequest; recordOf: (id: string) => Product | undefined; progress: { done: number; total: number } | null; onClose: () => void; onConfirm: () => void }
 export function BulkStatusModal({ request, recordOf, progress, onClose, onConfirm }: Props) {
   const opening = request.status === 'ACTIVE'
-  const known = request.productIds.map(recordOf).filter((product): product is Product => Boolean(product))
+  const asked = new Map((request.records ?? []).map(product => [product.id, product]))
+  const known = request.productIds.map(id => asked.get(id) ?? recordOf(id)).filter((product): product is Product => Boolean(product))
   const groups = groupByFamily(known).map(({ id, members }) => ({ id, primary: members[0], products: members, variantCount: members.reduce((sum, product) => sum + product.variants.length, 0) }))
   const busy = progress != null
   const foot = <><span className="rr-note" role="status">{progress ? `${progress.done.toLocaleString('tr-TR')} / ${progress.total.toLocaleString('tr-TR')} ürün güncellendi` : ''}</span>

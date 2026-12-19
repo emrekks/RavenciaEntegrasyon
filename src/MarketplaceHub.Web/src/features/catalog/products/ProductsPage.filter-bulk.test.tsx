@@ -70,7 +70,7 @@ async function mount(address: string, ready: () => boolean) {
   await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[address]}><ProductsPage /></MemoryRouter></QueryClientProvider>) })
   await until(ready)
 }
-const head = () => container.querySelector<HTMLElement>('.rr-panel-h.pbulk-host')!
+const head = () => container.querySelector<HTMLElement>('.rr-panel > .rr-panel-h')!
 const button = () => head().querySelector<HTMLButtonElement>('.pbulk-open')!
 const items = () => Array.from(head().querySelectorAll<HTMLButtonElement>('.pbulk-mega [role="menuitem"]'))
 const item = (action: string) => items().find(entry => entry.dataset.action === action)!
@@ -101,6 +101,8 @@ describe('ProductsPage › the list head’s Toplu İşlemler', () => {
     expect(loadAll.mock.calls.map(([path]) => path).filter(path => path.startsWith('/products?'))).toEqual(['/products?status=ACTIVE'])
     expect(head().querySelector('.pbulk-foot')!.textContent).toBe('Filtredeki 25 ürün için 12 işlem' + 'Esc Kapat')
     expect(button().getAttribute('aria-expanded')).toBe('true')
+    // While it is open the head carries the selection bar's panel rules (filter-bulk.css hangs the panel under it).
+    expect(head().className).toBe('rr-panel-h rr-pbulk pbulk-head')
     // The bar's texts say "Filtredeki"; what is not offered over a filter is off with its reason, still listed.
     expect(item('status.activate').querySelector('small')!.textContent).toBe('Filtredeki ürünlerin hepsi zaten satışa açık')
     expect(item('edit.price').disabled).toBe(true)
@@ -120,6 +122,7 @@ describe('ProductsPage › the list head’s Toplu İşlemler', () => {
     act(() => item('status.archive').click())
     await until(() => Boolean(document.querySelector('.rr-modal')))
     expect(document.querySelector('.rr-modal')!.textContent).toContain('Filtredeki 25 ürün satışa kapatılacak.')
+    expect(head().className).toBe('rr-panel-h')
     const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('.rr-modal button.rr-danger')).find(entry => entry.textContent === 'Satışa Kapat')!
     await act(async () => { confirm.click() })
     await until(() => sent.some(entry => entry.path === '/products/bulk-status'))

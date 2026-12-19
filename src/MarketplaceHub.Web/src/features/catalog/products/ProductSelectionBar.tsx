@@ -5,10 +5,12 @@
 // titled section in the panel's bottom sheet. The list head's Toplu İşlemler (ProductFilterBulk) opens the same panel and sheet over
 // every product of the list's filter.
 import { createPortal } from 'react-dom'
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
+import { Fragment, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
 import { RrIcon } from '../../../shared/ui/rr-components'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
 import { bulkActions, bulkGroups, bulkItemLabel, bulkItemState, bulkMegaColumns, bulkMenu, type BulkAction, type BulkContext, type BulkGroup, type BulkMenuGroup } from './bulk-actions'
+import type { FilterBulkOptions } from './bulk-selection'
+import { lazyPage } from '../../../shared/lazy-page'
 import './selection-bar.css'
 
 const shown = (element: HTMLElement) => typeof element.checkVisibility === 'function' ? element.checkVisibility() : true
@@ -102,26 +104,29 @@ function megaFootText(context: BulkContext, total: number) {
   return context.scope === 'filter' ? `Filtredeki ${count} ürün için ${total} işlem` : `${count} ürün kartı için ${total} işlem`
 }
 
-// The desktop panel's open state, shared by the selection bar's button and the list head's: Esc, a press outside, a chosen
-// action and an emptied scope close it; opened (or back from a panel) the first enabled item takes the focus. A phone sheet
-// (drawn on the page body) dismisses itself.
-function useMegaState(empty: boolean, dismiss = true) {
+// The selection bar's panel state: Esc, a press outside, a chosen action and an emptied selection close it.
+function useMegaState(empty: boolean) {
   const [open, setOpen] = useState(false)
   const [panel, setPanel] = useState<BulkAction | null>(null)
   const wrap = useRef<HTMLSpanElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const close = () => { setOpen(false); setPanel(null) }
-  useDismissable(open && dismiss, [wrap], close, { triggerRef: trigger })
+  useDismissable(open, [wrap], close, { triggerRef: trigger })
   useEffect(() => { if (empty) { setOpen(false); setPanel(null) } }, [empty])
-  useLayoutEffect(() => { if (open && !panel && menu.current) itemsOf(menu.current)[0]?.focus({ preventScroll: true }) }, [open, panel])
+  // Opened (or back from a panel): the first enabled item takes the focus, so the arrows and Enter work at once.
+  useLayoutEffect(() => { if (open && !panel && menu.current) focusFirstBulkItem(menu.current) }, [open, panel])
   return { open, setOpen, panel, setPanel, wrap, trigger, menu, close }
 }
+export const focusFirstBulkItem = (menu: HTMLElement) => itemsOf(menu)[0]?.focus({ preventScroll: true })
 
-// The panel itself: the groups' columns and the foot, or an item's own panel in their place.
-type MegaPanelProps = { id: string; context: BulkContext; sections: readonly BulkMenuGroup[]; state: ReturnType<typeof useMegaState> }
-function MegaPanel({ id, context, sections, state }: MegaPanelProps) {
-  const { panel, setPanel, menu, trigger, close } = state
+// The panel itself, the selection bar's and the list head's (FilterBulkPanel.tsx): the groups' columns and the foot, or an item's
+// own panel in their place.
+type MegaPanelProps = {
+  id: string; context: BulkContext; sections: readonly BulkMenuGroup[]; panel: BulkAction | null; setPanel: (action: BulkAction | null) => void
+  menu: RefObject<HTMLDivElement | null>; trigger: RefObject<HTMLButtonElement | null>; close: () => void
+}
+export function MegaPanel({ id, context, sections, panel, setPanel, menu, trigger, close }: MegaPanelProps) {
   const total = sections.reduce((sum, entry) => sum + entry.actions.length, 0)
   const choose = (action: BulkAction, event: MouseEvent) => {
     if (action.panel) { setPanel(action); return }
@@ -164,37 +169,35 @@ export function ProductSelectionMega({ context, actions = bulkActions, groups = 
       onKeyDown={event => { if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); setOpen(true) } }}>
       <RrIcon name="menu" /><span>Toplu İşlemler ({context.cardCount.toLocaleString('tr-TR')})</span><RrIcon name="chev" />
     </button>
-    {open && <MegaPanel id={id} context={context} sections={bulkMenu(actions, groups)} state={state} />}
+    {open && <MegaPanel id={id} context={context} sections={bulkMenu(actions, groups)} {...state} />}
   </span>
 }
 
-// Ürünler › the list head's Toplu İşlemler (owner, 19 Dec 2026): the same panel over every product of the list's filter.
-// `count` is the list's "Toplam N ürün"; `off` says why the button cannot open (no filter, nothing in it). A press reads the
-// filter's products first (`prepare`, ProductsPage: every page of GET /products, fixed for the actions) and opens the panel once
-// they are there; `context` is null until then. On a phone the same groups open as the selection bar's bottom sheet.
-type FilterProps = { count: number; off?: string; phone?: boolean; context: BulkContext | null; prepare: () => Promise<boolean>; actions?: readonly BulkAction[]; groups?: readonly BulkGroup[] }
-export function ProductFilterBulk({ count, off, phone = false, context, prepare, actions = bulkActions, groups = bulkGroups }: FilterProps) {
+// Ürünler › the list head's Toplu İşlemler (owner, 19 Dec 2026): the same panel over every product of the list's filter. Off without
+// a filter or with an empty one; a press loads the panel (FilterBulkPanel.tsx, with its stylesheet), which reads the filter's products
+// and opens over them. Another filter closes it. On a phone the button is its icon and the count, and the groups open as a sheet.
+const FilterBulkPanel = lazyPage(() => import('./FilterBulkPanel').then(module => ({ default: module.FilterBulkPanel })))
+type FilterProps = { count: number; active: boolean; phone?: boolean; filterKey: string; onOpen?: (open: boolean) => void; panel: FilterBulkOptions }
+export function ProductFilterBulk({ count, active, phone = false, filterKey, onOpen, panel }: FilterProps) {
   const id = useId()
+  // The filter the panel was opened for; another one closes it.
+  const [openFor, setOpenFor] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  // A changed filter drops what was read (context null), and the panel with it.
-  const state = useMegaState(!context, !phone)
-  const { open, setOpen, wrap, trigger, close } = state
-  async function press() {
-    if (open) { close(); return }
-    if (busy || off) return
-    setBusy(true)
-    try { if (await prepare()) setOpen(true) } finally { setBusy(false) }
-  }
+  const wrap = useRef<HTMLSpanElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const open = openFor === filterKey
+  useEffect(() => { onOpen?.(open && !phone) }, [onOpen, open, phone])
+  const close = useCallback(() => { setOpenFor(null); setBusy(false) }, [])
+  const press = () => { if (open) close(); else { setBusy(true); setOpenFor(filterKey) } }
+  const off = !active ? 'Önce Filtre Seçin' : !count ? 'Filtrede Ürün Yok' : undefined
   const label = `Toplu İşlemler (${count.toLocaleString('tr-TR')})`
-  return <span ref={wrap} className="pbulk-mega-wrap pbulk-filter">
-    <button ref={trigger} type="button" className={`rr-btn pbulk-open${busy ? ' is-busy' : ''}`} aria-haspopup="menu" aria-expanded={open} aria-controls={open && !phone ? id : undefined}
-      aria-busy={busy || undefined} disabled={Boolean(off)} title={off} onClick={() => void press()}
-      onKeyDown={event => { if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); void press() } }}>
-      <RrIcon name={busy ? 'refresh' : 'menu'} className={busy ? 'pbulk-spin' : undefined} /><span>{label}</span><RrIcon name="chev" />
+  return <span ref={wrap} className="pbulk-mega-wrap" style={{ display: 'contents' }}>
+    <button ref={trigger} type="button" className="rr-btn pbulk-open" aria-haspopup="menu" aria-expanded={open && !busy} aria-controls={open && !busy && !phone ? id : undefined}
+      aria-busy={busy || undefined} aria-label={phone ? label : undefined} disabled={Boolean(off)} title={off} onClick={press}
+      onKeyDown={event => { if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); press() } }}>
+      <RrIcon name={busy ? 'refresh' : 'menu'} className={busy ? 'pbulk-spin' : undefined} />{phone ? <span>{count.toLocaleString('tr-TR')}</span> : <><span>{label}</span><RrIcon name="chev" /></>}
     </button>
-    {open && context && (phone
-      ? createPortal(<PhoneSheet context={context} sections={bulkMenu(actions, groups)} trigger={trigger} close={close} />, document.body)
-      : <MegaPanel id={id} context={context} sections={bulkMenu(actions, groups)} state={state} />)}
+    {open && <Suspense fallback={null}><FilterBulkPanel id={id} filterKey={filterKey} phone={phone} wrap={wrap} trigger={trigger} onBusy={setBusy} onClose={close} {...panel} /></Suspense>}
   </span>
 }
 
@@ -211,7 +214,7 @@ export function ProductSelectionPhone({ context, actions = bulkActions, groups =
   </>
 }
 
-function PhoneSheet({ context, sections, trigger, close }: { context: BulkContext; sections: readonly BulkMenuGroup[]; trigger: RefObject<HTMLButtonElement | null>; close: () => void }) {
+export function PhoneSheet({ context, sections, trigger, close }: { context: BulkContext; sections: readonly BulkMenuGroup[]; trigger: RefObject<HTMLButtonElement | null>; close: () => void }) {
   const menu = useRef<HTMLDivElement>(null)
   const scrim = useRef<HTMLSpanElement>(null)
   useDismissable(true, [trigger, menu], close, { triggerRef: trigger })

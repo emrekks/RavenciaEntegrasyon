@@ -1,0 +1,8 @@
+/* Ürünler › the list head's Toplu İşlemler panel (FilterBulkPanel.tsx, owner 19 Dec 2026), loaded with it. While it is open the list
+   head carries rr-pbulk, so the selection bar's panel rules (selection-bar.css, products-sade.css) draw it as they draw the bar's; here
+   only where it hangs: under the head, as wide as it, above the list's column filters (70). */
+@layer features {
+  main .rr-pbulk.pbulk-head { position: relative; z-index: 80; }
+  main .rr-pbulk.pbulk-head .pbulk-mega { top: calc(100% + 4px); bottom: auto; max-height: min(640px, calc(100dvh - 120px)); }
+  main .pbulk-spin { animation: rr-turn .9s linear infinite; }
+}

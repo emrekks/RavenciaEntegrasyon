@@ -2,7 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bulkActions, bulkGroups, type BulkAction, type BulkContext, type BulkPanelProps } from './bulk-actions'
-import { ProductFilterBulk, ProductSelectionMega, ProductSelectionPhone } from './ProductSelectionBar'
+import { ProductSelectionMega, ProductSelectionPhone } from './ProductSelectionBar'
 
 function contextFixture(overrides: Partial<BulkContext> = {}): BulkContext {
   return {
@@ -288,69 +288,5 @@ describe('an action that opens a panel', () => {
     const columns = Array.from(container.querySelectorAll('.pbulk-col'))
     expect(columns).toHaveLength(4)
     expect(Array.from(columns[3].querySelectorAll('.pbulk-cat-head b')).map(title => title.textContent)).toEqual(['Etiket', 'Diğer', 'Ek'])
-  })
-})
-
-// The list head's Toplu İşlemler (owner, 19 Dec 2026): the same panel over every product of the filter, read when it is pressed.
-describe('the list head’s Toplu İşlemler', () => {
-  const filterContext = () => contextFixture({ scope: 'filter', cardCount: 223, ids: Array.from({ length: 1000 }, (_, index) => `p${index}`) })
-  function Head({ context, prepare, off, phone }: { context: BulkContext | null; prepare: () => Promise<boolean>; off?: string; phone?: boolean }) {
-    return <ProductFilterBulk count={223} off={off} phone={phone} context={context} prepare={prepare} />
-  }
-
-  it('is off with its reason and reads nothing', () => {
-    const prepare = vi.fn(async () => true)
-    draw(<Head context={null} prepare={prepare} off="Önce Filtre Seçin" />)
-    expect(button().textContent).toBe('Toplu İşlemler (223)')
-    expect(button().disabled).toBe(true)
-    expect(button().title).toBe('Önce Filtre Seçin')
-    act(() => button().click())
-    expect(prepare).not.toHaveBeenCalled()
-    expect(mega()).toBeNull()
-  })
-
-  it('reads the filter first and opens the same four columns over it, its foot naming the filter', async () => {
-    const context = filterContext()
-    let ready: (value: boolean) => void = () => undefined
-    const prepare = vi.fn(() => new Promise<boolean>(resolve => { ready = resolve }))
-    draw(<Head context={null} prepare={prepare} />)
-    await act(async () => { button().click() })
-    // While it reads, the button says so and nothing opens.
-    expect(button().getAttribute('aria-busy')).toBe('true')
-    expect(mega()).toBeNull()
-    draw(<Head context={context} prepare={prepare} />)
-    await act(async () => { ready(true) })
-    expect(button().getAttribute('aria-busy')).toBeNull()
-    expect(button().getAttribute('aria-expanded')).toBe('true')
-    expect(container.querySelectorAll('.pbulk-col')).toHaveLength(4)
-    expect(labels()).toHaveLength(bulkActions.length)
-    expect(container.querySelector('.pbulk-foot')!.textContent).toBe('Filtredeki 223 ürün için 12 işlemEsc Kapat')
-    expect(item('Stok ve Fiyatı Gönder').disabled).toBe(true)
-    expect(item('Stok ve Fiyatı Gönder').querySelector('small')!.textContent).toBe('En çok 50 model; filtrede 223 model var')
-    act(() => item('Satışa Kapat').click())
-    expect(context.open.archive).toHaveBeenCalledTimes(1)
-    expect(mega()).toBeNull()
-  })
-
-  it('opens nothing when the filter could not be read, and closes when the filter changes', async () => {
-    draw(<Head context={null} prepare={vi.fn(async () => false)} />)
-    await act(async () => { button().click() })
-    expect(mega()).toBeNull()
-    const context = filterContext()
-    draw(<Head context={context} prepare={vi.fn(async () => true)} />)
-    await act(async () => { button().click() })
-    expect(mega()).not.toBeNull()
-    draw(<Head context={null} prepare={vi.fn(async () => true)} />)
-    expect(mega()).toBeNull()
-  })
-
-  it('opens the bottom sheet on a phone, titled with the filter', async () => {
-    draw(<Head context={filterContext()} prepare={vi.fn(async () => true)} phone />)
-    await act(async () => { button().click() })
-    const sheet = document.body.querySelector('.rr-layer > .pbulk-sheet')!
-    expect(sheet.querySelector('[role="menu"]')!.getAttribute('aria-label')).toBe('Filtredeki 223 ürün için toplu işlemler')
-    expect(Array.from(sheet.querySelectorAll('[role="menuitem"] b')).map(label => label.textContent)).toContain('Filtredeki Ürünleri Sil')
-    act(() => Array.from(sheet.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(entry => entry.textContent?.includes('Satışa Aç'))!.click())
-    expect(document.body.querySelector('.rr-layer > .pbulk-sheet')).toBeNull()
   })
 })
