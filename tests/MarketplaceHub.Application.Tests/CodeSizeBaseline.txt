@@ -1,4 +1,76 @@
-# Recorded debt of CodeSizeRatchetTests: kind|file[|method]|size. The numbers only go down; see the test for how to lower them.
+# Recorded debt of CodeSizeRatchetTests, in code lines: long-lines|file|n, method|file|method|lines (200 or more),
+# class|project|namespace.type|lines and class-files|project|namespace.type|files (a type over 800 lines over all its partial files),
+# file|file|lines (over 800). The numbers only go down; see the test for how to lower them.
+# Accepted exception (19 Dec 2026, ARC-005/COD-005): method|...JobLeaseService.cs|TryLeaseAsync stays. Most of its lines are one
+# interpolated SQL statement (the lease query: WITH busy ... FOR UPDATE OF job SKIP LOCKED); the C# around it is about 105 lines. Cutting the
+# statement into pieces would only scatter one query; the entry may still only fall.
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.Hepsiburada.HepsiburadaHttpClient|12
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.Hepsiburada.HepsiburadaJsonMapper|7
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.N11.N11HttpClient|12
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.Pazarama.PazaramaHttpClient|13
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.PttAvm.PttAvmHttpClient|12
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient|12
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.Trendyol.Mapping.TrendyolJsonMapper|5
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.Trendyol.TrendyolHttpClient|13
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.CatalogAttributeService|2
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.CatalogImportService|8
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.CatalogProductQueryService|1
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.InstantNotificationService|1
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.InventoryService|4
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.InvoiceReconciliationService|1
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.MarketplaceQuestionService|1
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OfferWriteModel|5
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderIngestionService|8
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderQueryService|5
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderReadService|12
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.PriceStockService|6
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ProductJobService|8
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ProductTransferService|1
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReferenceSyncService|5
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReportsService|1
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReturnQueryService|8
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReturnReadService|6
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ScheduledJobProducer|2
+class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ShipmentService|3
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.Hepsiburada.HepsiburadaHttpClient|2239
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.Hepsiburada.HepsiburadaJsonMapper|1933
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.N11.N11HttpClient|873
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.Pazarama.PazaramaHttpClient|1269
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.PttAvm.PttAvmHttpClient|895
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient|2132
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.Trendyol.Mapping.TrendyolJsonMapper|1234
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Adapters.Trendyol.TrendyolHttpClient|1492
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.CatalogAttributeService|966
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.CatalogImportService|3925
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.CatalogProductQueryService|801
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.InstantNotificationService|965
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.InventoryService|860
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.InvoiceReconciliationService|1083
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.MarketplaceQuestionService|803
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OfferWriteModel|1424
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderIngestionService|2206
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderQueryService|1125
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderReadService|2358
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.PriceStockService|1617
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ProductJobService|2068
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ProductTransferService|1002
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReferenceSyncService|914
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReportsService|858
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReturnQueryService|1448
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReturnReadService|1119
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ScheduledJobProducer|1152
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ShipmentService|965
+file|src/MarketplaceHub.Infrastructure/Persistence/CatalogProductQueryService.cs|808
+file|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationService.cs|975
+file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|959
+file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportUpsert.cs|1025
+file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/InvoiceReconciliationService.cs|1106
+file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderIngestion.cs|1098
+file|src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService.cs|847
+file|src/MarketplaceHub.Infrastructure/Persistence/OfferWriteModel.cs|868
+file|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|1009
+file|src/MarketplaceHub.Infrastructure/Persistence/ReportsService.cs|866
+file|src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|990
 long-lines|src/MarketplaceHub.Api/Catalog/CatalogEndpoints.cs|13
 long-lines|src/MarketplaceHub.Api/Common/OpenApiOperationContract.cs|1
 long-lines|src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.cs|31
@@ -39,7 +111,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Adapters/PttAvm/PttAvmProductUpdate
 long-lines|src/MarketplaceHub.Infrastructure/Adapters/PttAvm/PttAvmProductWrites.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Adapters/PttAvm/PttAvmRestReadProbe.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Adapters/PttAvm/PttAvmSoap.cs|1
-long-lines|src/MarketplaceHub.Infrastructure/Adapters/Shopify/ShopifyHttpClient.Catalog.cs|2
+long-lines|src/MarketplaceHub.Infrastructure/Adapters/Shopify/ShopifyHttpClient.Catalog.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Adapters/Shopify/ShopifyHttpClient.Orders.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Adapters/Shopify/ShopifyHttpClient.ProductWrites.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Adapters/Shopify/ShopifyHttpClient.Shipments.cs|1
@@ -64,12 +136,11 @@ long-lines|src/MarketplaceHub.Infrastructure/Jobs/Handlers/PazaramaFinanceSyncJo
 long-lines|src/MarketplaceHub.Infrastructure/Jobs/Handlers/TrendyolFinanceSyncJobHandler.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Jobs/JobStateMachine.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ApiHealthSignalsService.cs|1
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|27
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|24
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogTaxonomyService.cs|23
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ConnectionLeftovers.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileHourly.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/HepsiburadaExchangeInvoiceResend.cs|1
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/ImportedListingProfiles.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationService.cs|3
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InventoryService.PanelPriceOffers.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoiceAdjustmentTracking.cs|2
@@ -78,13 +149,12 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingModelConfiguration.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.CatalogStructure.cs|3
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|13
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|12
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportMapping.cs|7
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportOptions.cs|6
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportUpsert.cs|18
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportVariants.cs|15
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.cs|5
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ConnectionTestService.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceComparisonJob.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceJobProcessor.Telemetry.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderLineAllocation.cs|2
@@ -116,7 +186,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductMarketplaceCodes
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductModelLinks.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductPublicationComposer.cs|18
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|24
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductViewBuilder.cs|6
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductViewBuilder.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/RejectedOrderRereadPolicy.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ReportBuilder.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ReportCosts.cs|9
@@ -130,3 +200,4 @@ long-lines|src/MarketplaceHub.Worker/LaneRuntime.cs|2
 long-lines|src/MarketplaceHub.Worker/LeasedJobRunner.cs|1
 long-lines|src/MarketplaceHub.Worker/WorkerJobDispatch.cs|2
 long-lines|src/MarketplaceHub.Worker/WorkerUpkeepLoops.cs|3
+method|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|TryLeaseAsync|316

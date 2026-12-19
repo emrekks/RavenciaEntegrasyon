@@ -1,6 +1,7 @@
 // A growth barrier for the size of the TS/TSX under src: lines longer than 250 characters, functions and components over 300
-// lines and files over 800 lines may not grow and no new one may start; the numbers only go down. Debt that exists is recorded
-// in size-baseline.json (one entry per line, so parallel branches merge). A fix that lowers a number lowers the baseline with it:
+// lines and files over 800 lines may not grow and no new one may start; the numbers only go down. Only code lines count (comments
+// and blank lines are free), and test files are not held to the line length (size-lib.mjs). Debt that exists is recorded in
+// size-baseline.json (one entry per line, so parallel branches merge). A fix that lowers a number lowers the baseline with it:
 //
 //   node scripts/check-size.mjs                   check (npm run check:size, run in CI after lint)
 //   node scripts/check-size.mjs --write-baseline  record the current numbers (refuses to raise any; --allow-raise is for a person

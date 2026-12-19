@@ -8,6 +8,7 @@
 //   check:release-note       every note's format, and a note on a branch that changes what the owner sees
 //   check:api-types          api-types.ts is what the contract file generates
 //   check:layout-allow       the layout exceptions stay few and owned
+//   check:visual-fixtures    every GET endpoint the panel calls has an answer in the visual tests' mocked API
 //   test code in the source  a non-test source file holds no fixture marker, API mock or Playwright route and imports nothing
 //                            from tests/ (check:no-test-code finds the same in dist/ after a build)
 // Each check runs exactly as its npm script does (the command is read from package.json). Validate still runs them all.
@@ -18,7 +19,7 @@ import { join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { FIXTURE_SENTINEL } from '../tests/visual/fixtures/sentinel.mjs'
 
-export const fastChecks = ['check:size', 'check:css', 'check:platform-branches', 'check:release-note', 'check:api-types', 'check:layout-allow']
+export const fastChecks = ['check:size', 'check:css', 'check:platform-branches', 'check:release-note', 'check:api-types', 'check:layout-allow', 'check:visual-fixtures']
 
 /** The node arguments of an npm script that is a plain `node <file> [args]` command, or null. */
 export function nodeArguments(command) {

@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { launchChromium } from './browser.mjs'
+import { missingFixtureReporter } from './fixture-coverage.mjs'
 import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
@@ -169,6 +170,7 @@ function describeMarks(marks) {
   return Object.fromEntries(marks.map(mark => { const el = document.querySelector(`[data-layout-mark~="${mark}"]`); return [mark, el ? { sig: sigOf(el), path: pathOf(el), ellipsis: ellipsis(el) } : null] }))
 }
 
+const missingFixtures = await missingFixtureReporter()
 const browser = await launchChromium()
 const server = await startStaticServer(resolve(root, option('dist') ?? 'dist'))
 const findings = []
@@ -287,7 +289,7 @@ async function job({ route: [name, path], size: [width, height] }) {
   try {
     await load(page, path)
     if (await page.locator('.rv-state.is-error, [role="alert"].rv-state').count()) findings.push({ rule: 'K13', route: name, width, height, where: 'page', sig: null, msg: 'hata ekranı', sev: 'high', count: 1 })
-    for (const request of unhandled) if (request.startsWith('GET ')) findings.push({ rule: 'K13', route: name, width, height, where: 'page', sig: null, msg: `fixture yok: ${request}`, sev: 'low', count: 1 })
+    for (const request of unhandled) if (missingFixtures.reports(request)) findings.push({ rule: 'K13', route: name, width, height, where: 'page', sig: null, msg: `fixture yok: ${request} (yanıtı tests/visual/fixtures/ altına ekleyin)`, sev: 'low', count: 1 })
     const list = await audit(page, { route: name, width, height, phone, where: 'page', layer: false })
     await cropWorst(page, list, `${base}-sayfa`)
     findings.push(...list)
@@ -377,4 +379,5 @@ if (flag('write-allow')) {
 const perRule = Object.entries(byRule).sort().map(([rule, count]) => `${rule} ${count}`).join(', ')
 for (const finding of open.slice(0, Number(option('print') ?? 60))) console.log(`${finding.route}@${finding.width} ${finding.where === 'page' ? '' : `[${finding.opener}] `}${finding.rule} ${allNames[finding.rule] ?? ''}  ${finding.path ?? finding.sig ?? ''}: ${finding.msg}${finding.count > 1 ? ` (×${finding.count})` : ''}${finding.source ? `  ← ${finding.source}` : ''}`)
 console.log(`tasarım taraması: ${captures.length} çekim, ${captures.reduce((sum, capture) => sum + capture.layers.length, 0)} katman, ${seconds} sn; bulgu ${findings.length} (${perRule}); yeni (istisnada olmayan) ${open.length}${unreachable.length ? `; açılamayan ${unreachable.length}` : ''} → ${resolve(outDir, 'bulgular.json')}`)
+if (missingFixtures.note()) console.log(missingFixtures.note())
 process.exitCode = (open.length && !flag('write-allow')) || selfTestFailures.length ? 1 : 0

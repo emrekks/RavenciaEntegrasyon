@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compare, isGenerated, limits, measureAll, measureFile } from '../../scripts/size-lib.mjs'
+import { compare, isGenerated, isTestFile, limits, measureAll, measureFile } from '../../scripts/size-lib.mjs'
 
 // The size ratchet (scripts/check-size.mjs runs the same comparison in CI): this file tests the barrier itself.
 const body = count => Array.from({ length: count }, (_, index) => `  const v${index} = ${index}`).join('\n')
@@ -20,6 +20,32 @@ describe('size measures', () => {
   it('names an anonymous callback after the function around it', () => {
     const text = `describe('x', () => {\n${body(limits.functionLines + 1)}\n})\n`
     expect(Object.keys(measureFile('src/a.test.ts', text).functions)).toEqual(['file/<anonymous>'])
+  })
+  it('counts code lines only: comments, JSX comments and blank lines are free, a string or template that holds "//" is code', () => {
+    const comments = `// ${'c'.repeat(300)}\n/**\n * ${'d'.repeat(300)}\n */\n\n`
+    // 300 code lines (the limit) plus a long comment and a blank line inside: counted with them the function would be over it.
+    const text = `${comments}export function Big() {\n${body(limits.functionLines - 2)}\n  // ${'e'.repeat(300)}\n\n}\n`
+    expect(measureFile('src/a.ts', text)).toEqual({ fileLines: limits.functionLines, longLines: 0, functions: {} })
+    expect(measureFile('src/a.ts', text.replace('  // e', '  const late = 1 // e')).functions).toEqual({ Big: limits.functionLines + 1 })
+    const jsx = "export const A = () => (\n  <p>\n    {/* a comment */}\n    // shown as text\n  </p>\n)\nconst url = 'https://x' // c\nconst t = `a\n// b\n`\n"
+    // Ten lines, the JSX comment line alone is free.
+    expect(measureFile('src/a.tsx', jsx).fileLines).toBe(9)
+  })
+  it('holds a long code line in a source file, also one with a long trailing comment, but not a long comment line', () => {
+    const long = `  render(<Dialog title="${'x'.repeat(limits.lineLength)}" />)`
+    expect(measureFile('src/features/a/A.tsx', `export const f = () => {\n${long}\n}\n`).longLines).toBe(1)
+    expect(measureFile('src/a.ts', `const a = 1 // ${'y'.repeat(limits.lineLength)}\n`).longLines).toBe(1)
+    expect(measureFile('src/a.ts', `// ${'y'.repeat(limits.lineLength)}\nconst a = 1\n`).longLines).toBe(0)
+  })
+  it('holds no test file to the line length (the 260-character render line of 19 Dec 2026), but to the function and file limits', () => {
+    const long = `  render(<FilterPriceStockWindow open onClose={close} filter={filter} variants={variants} title="${'x'.repeat(200)}" />)`
+    const test = `import { it } from 'vitest'\nit('x', () => {\n${long}\n})\n`
+    expect(measureFile('src/features/a/A.test.tsx', test).longLines).toBe(0)
+    expect(compare(measureAll({ 'src/features/a/A.test.tsx': test }), { files: {}, longLines: {}, functions: {} }).failures).toEqual([])
+    expect(compare(measureAll({ 'src/features/a/A.tsx': `export const f = () => {\n${long}\n}\n` }), { files: {}, longLines: {}, functions: {} }).failures).toHaveLength(1)
+    expect(measureFile('src/a.test.ts', `describe('x', () => {\n${body(limits.functionLines + 1)}\n})\n`).functions).toEqual({ 'file/<anonymous>': limits.functionLines + 3 })
+    for (const path of ['src/a.test.tsx', 'src/a.spec.ts', 'src/test/render.tsx', 'src/a/__tests__/b.ts']) expect(isTestFile(path), path).toBe(true)
+    for (const path of ['src/a.tsx', 'src/testing-ground/a.ts', 'src/latest.ts']) expect(isTestFile(path), path).toBe(false)
   })
   it('skips the generated api-types file', () => {
     expect(isGenerated('src/shared/api-types.ts')).toBe(true)

@@ -1,0 +1,31 @@
+{
+  "about": "GET endpoints the panel calls (hubApi with a literal path) that no visual fixture answers, recorded when check:visual-fixtures started (20 Dec 2026): the endpoints of dialogs and panels no visual scenario opens. The list only shrinks: a fixture added for one, or a call removed, makes check:visual-fixtures report it as removable. A new endpoint the panel calls gets its fixture in tests/visual/fixtures/ instead of a line here.",
+  "gaps": [
+    "/catalog/attributes/{id}/used-values",
+    "/catalog/model-codes/holder",
+    "/channel-offers/price-import-preview",
+    "/connections/full-stock-reconcile/runs/{runId}/lines",
+    "/connections/full-stock-reconcile/runs/{runId}/missing-preview",
+    "/connections/full-stock-reconcile/runs/{runId}/resume-preview",
+    "/connections/{connectionId}/commission-tariffs",
+    "/connections/{connectionId}/commission-tariffs/{tariffId}/facets",
+    "/connections/{connectionId}/commission-tariffs/{tariffId}/rows",
+    "/connections/{connectionId}/commission-tariffs/{tariffId}/selection",
+    "/connections/{connectionId}/promotion-offers",
+    "/connections/{connectionId}/promotion-offers/{kind}",
+    "/mappings/attribute-name-hints",
+    "/mappings/attribute-value-progress",
+    "/mappings/brands/{localId}",
+    "/mappings/conflicts",
+    "/mappings/name-hints",
+    "/orders/{id}/finance",
+    "/products/transfer/summary",
+    "/products/{id}/marketplace-codes",
+    "/products/{id}/size-chart",
+    "/questions/{id}",
+    "/returns/{id}/audits",
+    "/returns/{id}/return-shipment-companies",
+    "/shipments/{id}",
+    "/shipments/{id}/changeable-cargo-companies"
+  ]
+}

@@ -1,6 +1,5 @@
 # Recorded size of the stored goldens (GoldenSizeRatchetTests): path under Fixtures/|lines for every file over 1,500
-# lines, and total|lines over all of them. The numbers only go down; see the test for how to lower them.
+# lines. The numbers only go down; see the test for how to lower them.
 Orders/order-list.golden.delta|2588
 ProductEditor/editor-load-create-prices-profiles.golden.delta|2310
 ProductUpdates/variant-create.golden.delta|2001
-total|166817

@@ -25,6 +25,7 @@ import { longProductList, pagerAudit, pagerCardInsetAudit, pagerPath, pagerReady
 import { installWriteHold, judgeStability, runStability, singleScrollCheck, stabilityCases } from './layout-stability.mjs'
 import { settle } from './settle.mjs'
 import { compareWithBaseline, nextBaseline, readBaseline, writeBaseline } from './layout-baseline.mjs'
+import { missingFixtureReporter } from './fixture-coverage.mjs'
 
 const argv = process.argv.slice(2)
 const option = name => { const index = argv.indexOf(`--${name}`); return index >= 0 && argv[index + 1] && !argv[index + 1].startsWith('--') ? argv[index + 1] : null }
@@ -49,6 +50,7 @@ if (!flag('no-build')) {
 rmSync(outDir, { recursive: true, force: true })
 mkdirSync(outDir, { recursive: true })
 
+const missingFixtures = await missingFixtureReporter()
 const browser = await launchChromium()
 const server = await startStaticServer(resolve(root, option('dist') ?? 'dist'))
 
@@ -165,7 +167,7 @@ async function measure({ scenario, width, theme }) {
   const run = { screen: scenario.name, path: scenario.path, width, theme, findings: [] }
   const { context, page, problems, unhandled } = await openPage({ path: scenario.path, width, theme, ready: scenario.ready, overrides: scenario.api })
   try {
-    for (const request of unhandled) if (request.startsWith('GET ')) problems.push(`fixture yok: ${request}`)
+    for (const request of unhandled) if (missingFixtures.reports(request)) problems.push(`fixture yok: ${request} (yanıtı tests/visual/fixtures/ altına ekleyin)`)
     const allow = layoutAllow.filter(entry => entry.screen === scenario.name && (entry.width === undefined || entry.width === width) && (entry.theme === undefined || entry.theme === theme))
     if (scenario.act) await scenario.act(page)
     const measured = scenario.checksOnly ? [] : await page.evaluate(auditLayout, auditConfig({ expect: scenario.expect, equalRows: scenario.equalRows, allow }))
@@ -297,6 +299,7 @@ writeFileSync(resolve(outDir, 'report.md'), [
 ].join('\n'))
 
 for (const line of stabilityOut.sort()) console.log(`sabitlik ${line}`)
+if (missingFixtures.note()) console.log(missingFixtures.note())
 console.log(`düzen: ${runs.length} çekim, ${seconds} sn; açık bulgu ${open.length}${Object.keys(byRule).length ? ` (${ruleList(byRule)})` : ''}${useBaseline ? `, yeni ${fresh.length} / tabanda ${known.length}${partial ? '' : ` / düzelen ${gone.length}`}` : ''}${allowed ? `, izinli ${allowed}` : ''}; öz-test ${selfTestFailures.length ? 'BAŞARISIZ' : 'geçti'} → ${out('report.md')}`)
 const failing = flag('write-baseline') ? 0 : useBaseline ? fresh.length : open.length
 process.exitCode = process.exitCode || (failing || selfTestFailures.length ? 1 : 0)
