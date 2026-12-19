@@ -99,6 +99,10 @@ node tests/visual/shots.mjs --out <folder> --prefix tablet --widths 769,820,1024
   path no fixture answers (the empty default hides a shape a page no longer accepts, as "e is not iterable" on Genel Bakış
   did when the dashboard's answer changed). Add a route to `routes.mjs` with every new screen or tab; add the fixture the
   failure names (shape from `src/shared/api/generated/api-types.ts`).
+- `npm run check:visual-fixtures` (in `check:fast` and Validate's frontend job, no browser) fails when the panel calls a GET
+  endpoint with a literal path that no fixture answers, and names the module the answer belongs in (`fixture-coverage.mjs`;
+  older gaps in `fixture-gaps.json`, which only shrinks). `smoke.mjs`, `layout.mjs` and `design-sweep.mjs` leave such an
+  endpoint to that check and report any other missing fixture (a path built at run time) once per endpoint.
 - `shots.mjs` writes `<prefix>-<screen>-<width>-<theme>.png` of the routes in `routes.mjs` (frozen clock, light/dark through the
   saved theme).
 - Fixtures: `fixtures/monitoring.mjs` (overview and İşlem Takibi logs), `fixtures/reports.mjs` (Raporlar; its data is

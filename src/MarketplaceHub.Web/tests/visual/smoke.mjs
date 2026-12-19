@@ -8,6 +8,7 @@ import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { routes } from './routes.mjs'
 import { appFontFaces, appFontProblem } from './settle.mjs'
+import { missingFixtureReporter } from './fixture-coverage.mjs'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) => {
   if (value.startsWith('--')) pairs.push([value.slice(2), all[index + 1] && !all[index + 1].startsWith('--') ? all[index + 1] : 'true'])
@@ -18,6 +19,7 @@ const only = args.only ? new Set(args.only.split(',')) : null
 const widths = (args.widths ?? '1280,375').split(',').map(Number)
 
 
+const missingFixtures = await missingFixtureReporter()
 const browser = await launchChromium()
 const server = await startStaticServer(resolve(root, args.dist ?? 'dist'))
 const failures = []
@@ -48,7 +50,7 @@ async function worker() {
       if (await page.locator('.rv-state.is-error, [role="alert"].rv-state').count()) problems.push(`error screen: ${(await page.locator('.rv-state.is-error').first().innerText()).replace(/\s+/g, ' ').slice(0, 160)}`)
       if (!(await page.locator('.app-shell main').first().innerText()).trim()) problems.push('empty page')
     } catch (error) { problems.push(`did not render: ${error.message.split('\n')[0]}`) }
-    for (const request of unhandled) if (request.startsWith('GET ')) problems.push(`no fixture: ${request}`)
+    for (const request of unhandled) if (missingFixtures.reports(request)) problems.push(`no fixture: ${request} (add its answer to tests/visual/fixtures/)`)
     if (problems.length) failures.push(`${name}@${width} (${path}): ${[...new Set(problems)].join(' | ')}`)
     await context.close()
   }
@@ -364,5 +366,6 @@ try {
     await layerStep('window', '/orders', page => page.getByRole('button', { name: /Detayları Aç/ }).first().click(), page => page.keyboard.press('Escape'))
   }
 } finally { await browser.close(); await server.close() }
+if (missingFixtures.note()) console.log(missingFixtures.note())
 console.log(failures.length ? `Smoke failures:\n  ${failures.join('\n  ')}` : `smoke ok: ${routes.length} routes x ${widths.length} widths`)
 process.exitCode = failures.length ? 1 : 0

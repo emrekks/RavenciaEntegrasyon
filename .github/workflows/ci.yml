@@ -1087,6 +1087,13 @@ jobs:
         working-directory: src/MarketplaceHub.Web
         run: npm run check:api-types
 
+      # Every GET endpoint the panel calls has an answer in the visual tests' mocked API (tests/visual/fixtures/). A missing one is
+      # named here once, with the module its answer belongs in; the browser jobs (ui-layout, ui-design) leave it to this step
+      # instead of failing on it on every route, width and theme.
+      - name: Check visual test fixtures
+        working-directory: src/MarketplaceHub.Web
+        run: npm run check:visual-fixtures
+
       - name: Check CSS specificity growth
         working-directory: src/MarketplaceHub.Web
         run: npm run check:css
