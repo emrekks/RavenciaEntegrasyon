@@ -1231,6 +1231,75 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         Assert.Equal(555m, (await db.ProductVariants.AsNoTracking().SingleAsync(x => x.Id == bordoSize.Id)).DefaultSalePrice);
     }
 
+    // ARC-002 closing (19 Dec 2026), GivenModelFieldsForget: a model field given to a card belongs to the save that carries it. The save
+    // that stood forgets it, so a later save of the same context (here a price) gives nothing back: a value another session wrote to the
+    // model meanwhile stays. (A save that fails keeps it for its retry: AFailedRefresh_LeavesTheCallersTrackedEntitiesTracked_….)
+    [PostgreSqlFact]
+    public async Task AGivenModelField_IsForgottenByTheSaveThatStood()
+    {
+        await using var db = fixture.CreateContext();
+        var seed = await SeedAsync(db);
+        var siyah = AddCard(db, seed, seed.Ravencia, "FGT1", "Siyah", "Kadın Siyah Etek", 0);
+        AddCard(db, seed, seed.Ravencia, "FGT1", "Mavi", "Kadın Mavi Etek", 1);
+        await db.SaveChangesAsync();
+
+        db.GiveModelWarranty(siyah, 12);
+        Assert.NotNull(db.GivenTo(siyah.Id));
+        await db.SaveChangesAsync();
+        Assert.Null(db.GivenTo(siyah.Id));
+        Assert.Equal(12, (await ModelOfAsync(db, siyah.Id)).WarrantyMonths);
+
+        await using (var other = fixture.CreateContext())
+        {
+            other.GiveModelWarranty(await other.Products.SingleAsync(x => x.Id == siyah.Id), 24);
+            await other.SaveChangesAsync();
+        }
+        var size = await db.ProductVariants.FirstAsync(x => x.ProductId == siyah.Id);
+        size.DefaultSalePrice = 501m;
+        await db.SaveChangesAsync();
+
+        Assert.Equal(24, (await ModelOfAsync(db, siyah.Id)).WarrantyMonths);
+    }
+
+    // ARC-002 closing (19 Dec 2026), DeferredModelValuesRefresh and CommitDeferredModelValuesRefresh: inside a caller's serializable
+    // transaction a save leaves the model's derived values (here the card attributes its colours share) to the commit. None is written in
+    // the transaction; they are right after the commit; a transaction rolled back writes none (the next commit finds the cards as they are).
+    [PostgreSqlFact]
+    public async Task TheDerivedModelValues_OfASerializableSave_FollowItsCommit_AndARollbackWritesNone()
+    {
+        await using var db = fixture.CreateContext();
+        var seed = await SeedAsync(db);
+        var siyah = AddCard(db, seed, seed.Ravencia, "DEF1", "Siyah", "Kadın Siyah Etek", 0);
+        var mavi = AddCard(db, seed, seed.Ravencia, "DEF1", "Mavi", "Kadın Mavi Etek", 1);
+        await db.SaveChangesAsync();
+        var model = await ModelOfAsync(db, siyah.Id);
+        Assert.Empty(await ModelAttributeValuesAsync(db, model.Id));
+        ProductAttributeAssignment Fabric(Product card, Guid value) =>
+            new() { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ProductId = card.Id, AttributeId = seed.FabricId, ValueId = value, Version = 1 };
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable))
+        {
+            db.ProductAttributeAssignments.AddRange(Fabric(siyah, seed.Linen), Fabric(mavi, seed.Linen));
+            await db.SaveChangesAsync();
+            Assert.Empty(await ModelAttributeValuesAsync(db, model.Id));
+            await transaction.RollbackAsync();
+        }
+        db.ChangeTracker.Clear();
+        Assert.Empty(await ModelAttributeValuesAsync(db, model.Id));
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable))
+        {
+            db.SaveHookTrace = [];
+            db.ProductAttributeAssignments.AddRange(Fabric(siyah, seed.Cotton), Fabric(mavi, seed.Cotton));
+            await db.SaveChangesAsync();
+            Assert.Empty(await ModelAttributeValuesAsync(db, model.Id));
+            Assert.DoesNotContain("CommitDeferredModelValuesRefresh", db.SaveHookTrace);
+            await transaction.CommitAsync();
+            Assert.Contains("CommitDeferredModelValuesRefresh", db.SaveHookTrace);
+        }
+        Assert.Equal([seed.Cotton], await ModelAttributeValuesAsync(db, model.Id));
+    }
+
     // Ürün Hareketleri end to end (KATALOG-14 D5 step C): a value given to the model is recorded on the colour that brought
     // it, its old text read from the model; a description whose shown start stays the same says it changed further on.
     [PostgreSqlFact]
