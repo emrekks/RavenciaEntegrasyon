@@ -26,9 +26,14 @@ export function publishIssueChips(rows: readonly PublishIssueRow[], optionalRows
   return { required, optional: group(optionalRows, new Set(required.map(row => row.title))) }
 }
 
+// What a left-out value's warning adds (a value of an optional field the publication leaves out instead of refusing the card).
+export const leftOutValueText = 'Alan zorunlu değil; eşlenene kadar bu değer gönderilmez.'
+
 // What a mapping gap's accessible name says besides its title, read from the publish check's own finding (the single source the window also
-// reads): a field with no mapping, a mapping on an older list, a product with no value, or the gap's own words.
-export function attributeIssueTip(issue: { attribute: string; detail: string; state?: string; panelAttribute?: string; fieldName?: string }): string[] {
+// reads): a field with no mapping, a mapping on an older list, a product with no value, or the gap's own words; a value the publication
+// leaves out says so.
+export function attributeIssueTip(issue: { attribute: string; detail: string; state?: string; panelAttribute?: string; fieldName?: string; leftOut?: boolean }): string[] {
+  if (issue.leftOut) return [...(issue.state === 'stale' ? ['Eşleme eski değer listesine göre, yeniden eşlenmeli'] : []), leftOutValueText]
   const field = issue.fieldName ?? issue.attribute
   switch (issue.state) {
     case 'unmapped': return [`${field} eşlenmemiş`, ...(issue.panelAttribute && issue.panelAttribute !== field ? [`Eşlenebilecek panel özelliği: ${issue.panelAttribute}`] : issue.panelAttribute ? ['Aynı adlı panel özelliğiyle eşlenebilir'] : [])]

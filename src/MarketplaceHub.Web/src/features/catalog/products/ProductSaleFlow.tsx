@@ -16,15 +16,17 @@ import { saleChanges, saleConfirmation, saleNothingText, saleOutcomeFeedback } f
 import { SaleStatusDialog } from './SaleStatusDialog'
 
 /**
- * What was pressed: one model on one marketplace (a mark's menu), or a selection or a row's model in the window, which picks the
- * marketplaces. close: the direction; left out (the row's İşlemler menu), the window lets the owner choose it.
+ * What was pressed: one model on one marketplace with a direction (asked here), or a selection or a row's model in the window, which
+ * picks the marketplaces. close: the direction; left out (the row's İşlemler menu, a mark's Satış Durumunu Güncelle), the window lets
+ * the owner choose it, on the mark's marketplace alone when a mark asked.
  */
 export type SaleIntent = { productIds: string[]; close?: boolean; mark?: { model: string; platformCode: string } }
 
 export function ProductSaleFlow({ intent, onDone, refresh }: { intent: SaleIntent; onDone: () => void; refresh: () => unknown }) {
   const { productIds, mark } = intent
   const [confirm, confirmDialog] = useConfirmDialog()
-  const [windowOpen, setWindowOpen] = useState(!mark)
+  // A mark without a direction (its card's Satış Durumunu Güncelle) opens the window on its marketplace.
+  const [windowOpen, setWindowOpen] = useState(!mark || intent.close === undefined)
   const asked = useRef(false)
   const stack = useToastStack()
 
@@ -69,7 +71,7 @@ export function ProductSaleFlow({ intent, onDone, refresh }: { intent: SaleInten
   }
   // Once per press, also when React mounts twice (StrictMode).
   useEffect(() => {
-    if (!mark || asked.current) return
+    if (!mark || intent.close === undefined || asked.current) return
     asked.current = true
     void ask(mark)
   })

@@ -460,7 +460,7 @@ internal sealed partial class CatalogImportService
             db.ProductImportStagingRecords.AddRange(stagedRows);
         }
         // Every code on the page counts as seen, archived and draft ones too: they still exist at the marketplace.
-        await MarkVariantLinksSeen(tenantId, connectionId, result.Value.Items, cancellationToken);
+        await MarkVariantLinksSeen(tenantId, connectionId, result.Value.Items, cancellationToken, fetchedAt: pageReadAt);
         return pageSnapshots;
     }
 

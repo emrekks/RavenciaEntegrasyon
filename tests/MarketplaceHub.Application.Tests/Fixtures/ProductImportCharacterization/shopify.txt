@@ -37,7 +37,7 @@ statements 192 sha AD03F33856942BB2
 payload {}
 result Succeeded - -
 reads 0~
-statements 106 sha 484247CB28DAAF58
+statements 106 sha FBEFD8B9200BC084
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -72,7 +72,7 @@ statements 106 sha 484247CB28DAAF58
 payload {"existingOnly":true}
 result Succeeded - -
 reads 0
-statements 164 sha 287A5DBA26AF124F
+statements 164 sha 780382ABFB4239F6
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -107,7 +107,7 @@ statements 164 sha 287A5DBA26AF124F
 payload {"existingOnly":true,"updatePrices":true,"updateStock":true,"updateExistingProducts":false}
 result Succeeded - -
 reads 0
-statements 164 sha 28DEB251048081D7
+statements 164 sha 765089F6EF3D1618
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -143,7 +143,7 @@ statements 164 sha 28DEB251048081D7
 payload {"full":true,"includeArchived":true,"updatePrices":true,"updateStock":true}
 result Succeeded - -
 reads 0
-statements 293 sha A3AF71946256186B
+statements 293 sha 8268C22296E71CB9
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -179,7 +179,7 @@ statements 293 sha A3AF71946256186B
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 86 sha 1AE729AB722C3273
+statements 86 sha 338BE003EDBAA82C
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -215,7 +215,7 @@ statements 86 sha 1AE729AB722C3273
 payload {}
 result Succeeded - -
 reads 0~
-statements 67 sha A2083E0A9786DF22
+statements 67 sha AEF7889A79CA31C0
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

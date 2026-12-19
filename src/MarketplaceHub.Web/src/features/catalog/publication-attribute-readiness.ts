@@ -1,5 +1,6 @@
 import { locative } from '../../shared/job-outcome'
 import { canonicalKey } from '../../shared/value-matching'
+import { leftOutValueText } from './publish-issue-chips'
 import { currentValueMapping } from './value-mapping-rule'
 
 export type PublicationAttributeSelection = {
@@ -57,6 +58,8 @@ export type PublicationAttributeIssue = {
   fieldName?: string;
   // A 'no-value' or 'custom' gap: the panel attribute whose value the product lacks (or typed), by id and name.
   productAttribute?: { id: string; name: string }
+  // A value of an optional field the publication leaves out instead of refusing the card (a warning, never a block).
+  leftOut?: boolean
 }
 
 export type PublicationAttributeIssues = {
@@ -77,6 +80,17 @@ export type PublicationAttributeIssues = {
 }
 
 // Every distinct value mapping the card can offer to fix, required ones first.
+// A send that adds variants to a card already on the store (some of its variants are there) joins its live content, where a
+// value left out of the request may not hold: the publication refuses it (CatalogPublicationService, the update's refusal), so
+// the left-out values block there. Only a card wholly new on the store goes with the yellow warning.
+export const addsToListingText = 'Yayındaki karta eklenen varyantlar bu değer eşlenmeden gönderilemez.'
+export function blockLeftOutWhenAdding<T extends PublicationAttributeIssues | undefined>(issues: T, addsToListing: boolean): T {
+  if (!issues || !addsToListing || !issues.optionalWarnings.some(issue => issue.leftOut)) return issues
+  const blocked = issues.optionalWarnings.filter(issue => issue.leftOut)
+    .map(issue => ({ ...issue, leftOut: undefined, detail: `${issue.detail.replace(` ${leftOutValueText}`, '')} ${addsToListingText}` }))
+  return { ...issues, requiredIssues: [...issues.requiredIssues, ...blocked], optionalWarnings: issues.optionalWarnings.filter(issue => !issue.leftOut) }
+}
+
 export function fixableValueMappings(issues: PublicationAttributeIssues | undefined) {
   const seen = new Set<string>()
   const fixes: PublicationValueMappingFix[] = []
@@ -119,6 +133,9 @@ export function classifyPublicationAttributeIssues(input: {
   // A panel attribute mapped to several fields of the category fills every one of them, each through its own value mapping
   // (Hepsiburada, N11, Pazarama; owner, 17 Dec 2026). Trendyol sends one field per attribute (plus Web Color).
   sendsEveryMappedField?: boolean
+  // The publication leaves out a value of an optional field it has no current value for instead of refusing the card (Trendyol):
+  // a yellow warning that the value is not sent, never a block.
+  leavesOutUnmappedOptionalValues?: boolean
 }): PublicationAttributeIssues {
   const requiredIssues: PublicationAttributeIssue[] = []
   const optionalWarnings: PublicationAttributeIssue[] = []
@@ -250,9 +267,11 @@ export function classifyPublicationAttributeIssues(input: {
 
   // One field's checks for a panel attribute's values: a free value the field does not take, and a value without a current
   // value mapping. With several fields the gap names the field, since the attribute alone would not say which one lacks it.
-  // Both block whether the field is required or not: every marketplace's publication refuses the card for a value it cannot
-  // send (PublicationValueRefusal on the server; owner, 18 Dec 2026: "kırmızı hata yoktu ama gönderemedi"). A field the product
-  // leaves empty says nothing here: nothing of it is sent, and a required one is named above.
+  // Both block whether the field is required or not where the publication refuses the card for a value it cannot send
+  // (PublicationValueRefusal on the server; owner, 18 Dec 2026: "kırmızı hata yoktu ama gönderemedi"). Where it leaves an
+  // optional field's unmapped value out instead (leavesOutUnmappedOptionalValues: Trendyol; owner, 19 Dec 2026: "pazaryerinde
+  // zorunlu değilse sarı olmalı"), that value is a yellow warning saying it is not sent. A field the product leaves empty says
+  // nothing here: nothing of it is sent, and a required one is named above.
   function checkFieldValues(selected: PublicationAttributeSelection, remote: PublicationAttributeReference, several: boolean) {
     const fieldNote = several ? ` (${remote.name} alanı)` : ''
     if (selected.hasCustomValue && remote.allowsCustomValue !== true) {
@@ -268,13 +287,15 @@ export function classifyPublicationAttributeIssues(input: {
     if (isCustomPanelColorName(remote.name)) return
     if (input.sendsUnmappedValuesAsFreeText && remote.allowsCustomValue === true) return
     const references = input.valueReferencesByAttribute[remote.externalId]
+    const leftOut = input.leavesOutUnmappedOptionalValues === true && remote.isRequired !== true
     for (const value of selected.values) {
       const activeReference = references && currentValueMapping(references.mappings, value.id, references.snapshotId, externalId => references.items.some(item => item.externalId === externalId && item.isActive))
       if (!activeReference) {
         const stale = references?.mappings.some(candidate => candidate.localId === value.id) === true
-        addIssue(true, {
+        addIssue(!leftOut, {
           attribute: selected.name,
-          detail: unmappedValueText(value.label, platformName, stale, fieldNote),
+          detail: `${unmappedValueText(value.label, platformName, stale, fieldNote)}${leftOut ? ` ${leftOutValueText}` : ''}`,
+          ...(leftOut ? { leftOut: true } : {}),
           fix: { externalAttributeId: remote.externalId, attributeName: remote.name, localValueId: value.id, valueLabel: value.label },
           externalAttributeId: remote.externalId,
           localValueId: value.id,

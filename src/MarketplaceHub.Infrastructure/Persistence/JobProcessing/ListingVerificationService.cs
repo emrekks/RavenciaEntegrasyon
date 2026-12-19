@@ -47,8 +47,8 @@ internal sealed class ListingVerificationService(
     private Task<string?> ConnectionPlatformCode(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
         orderIngestion.ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
 
-    private Task MarkVariantLinksSeen(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page, CancellationToken cancellationToken, bool heal = true) =>
-        variantLinks.MarkVariantLinksSeen(tenantId, connectionId, page, cancellationToken, heal);
+    private Task MarkVariantLinksSeen(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page, CancellationToken cancellationToken, bool heal = true, DateTimeOffset? fetchedAt = null) =>
+        variantLinks.MarkVariantLinksSeen(tenantId, connectionId, page, cancellationToken, heal, fetchedAt);
 
     private Task CompleteImportedListingProfiles(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> snapshots, CancellationToken cancellationToken) =>
         catalogImport.CompleteImportedListingProfiles(tenantId, connectionId, snapshots, cancellationToken);
@@ -100,6 +100,7 @@ internal sealed class ListingVerificationService(
         while (true)
         {
             TrackRequest();
+            var fetchedAt = timeProvider.GetUtcNow();
             var result = await products.ListCatalogAsync(
                 Context(tenantId, connectionId, correlationId, $"listing-verify:{runJobId:N}:{state.Next ?? "0"}"),
                 new(state.Next, ListingVerifyPageSize),
@@ -116,8 +117,8 @@ internal sealed class ListingVerificationService(
             if (page.HasMore && string.IsNullOrWhiteSpace(page.NextCursor))
                 throw new InvalidOperationException("Pazar yeri ürün sayfası hasMore=true ancak nextPageToken boş döndü.");
             // An observing run records only when a code was seen; it heals nothing.
-            await MarkVariantLinksSeen(tenantId, connectionId, page.Items, cancellationToken, heal: !observe);
-            if (connection.PlatformCode == PlatformCodes.PttAvm) await MarkPttAvmModelLinksSeen(tenantId, connectionId, page.Items, heal: !observe, cancellationToken);
+            await MarkVariantLinksSeen(tenantId, connectionId, page.Items, cancellationToken, heal: !observe, fetchedAt);
+            if (connection.PlatformCode == PlatformCodes.PttAvm) await MarkPttAvmModelLinksSeen(tenantId, connectionId, page.Items, heal: !observe, fetchedAt, cancellationToken);
             // The scan reads every listing, so the products it matched get their listing profile as a product sync gives
             // it (ImportedListingProfiles: local rows only, states UNKNOWN). Without this only the products a sync happened
             // to read since 6 Nov 2026 had one, and the update refused every other linked card (live 9 Nov 2026: 914 of
@@ -457,8 +458,9 @@ internal sealed class ListingVerificationService(
     // stock code (MapPttAvmProduct). Matching codes alone therefore saw only products without variants: 20 of 3,017
     // linked codes every night from 30 Oct to 6 Nov 2026. A linked panel variant of the listed model counts as seen by
     // the same rule the mapping links it by: PTT AVM lists every colour and size value it has. Its sale state is the
-    // model's (a variant entry carries no Aktif of its own), and only when every listed variant says the same.
-    private async Task MarkPttAvmModelLinksSeen(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page, bool heal, CancellationToken cancellationToken)
+    // model's (a variant entry carries no Aktif of its own), only when every listed variant says the same, by the newest-read rule
+    // (VariantLinkBookkeeping.ApplySaleStateRead: no older read wins, nothing unknown erases a known state).
+    private async Task MarkPttAvmModelLinksSeen(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page, bool heal, DateTimeOffset fetchedAt, CancellationToken cancellationToken)
     {
         var models = page.Where(product => !string.IsNullOrWhiteSpace(product.ProductMainId)
                 && product.Variants.Any(variant => PttAvmVariantMapper.IsModelVariantId(variant.ExternalVariantId)))
@@ -484,9 +486,7 @@ internal sealed class ListingVerificationService(
             if (heal) MarketplaceVariantLinkHealth.MarkSeen(link, now);
             else link.LastSeenAt = now;
             var (state, reason) = seen[link.VariantId];
-            link.SaleState = state;
-            link.SaleStateReason = reason;
-            link.SaleStateReadAt = state is null ? null : now;
+            VariantLinkBookkeeping.ApplySaleStateRead(link, state, reason, fetchedAt);
         }
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -577,6 +577,7 @@ internal sealed class ListingVerificationService(
             if (left.Count == 0) break;
             TrackRequest();
             var filter = left.Count == 1 ? new ProductReadFilter(null, Barcode: left[0], ArchivedOnly: archivedOnly) : new ProductReadFilter(null, ArchivedOnly: archivedOnly, Barcodes: left);
+            var fetchedAt = timeProvider.GetUtcNow();
             var result = await products.ListCatalogAsync(context, new(null, ListingVerifyPageSize), filter, cancellationToken);
             if (!result.IsSuccess)
             {
@@ -588,7 +589,7 @@ internal sealed class ListingVerificationService(
             }
             var page = result.Value!.Items;
             foreach (var _ in page) TrackReceived(changed: false);
-            await MarkVariantLinksSeen(tenantId, connectionId, page, cancellationToken, heal: false);
+            await MarkVariantLinksSeen(tenantId, connectionId, page, cancellationToken, heal: false, fetchedAt);
             var variants = page.SelectMany(product => product.Variants).ToList();
             foreach (var code in left)
             {
@@ -606,6 +607,7 @@ internal sealed class ListingVerificationService(
         TrackRequest();
         // A whole-family product is asked by its model code (PTT AVM) or by its own number (Shopify: SaleStatusPlatform.ReadsByProductNumber).
         var filter = platform.ReadsByProductNumber ? new ProductReadFilter(null, ContentId: productId, ArchivedOnly: archivedOnly) : new ProductReadFilter(null, Barcode: code, ArchivedOnly: archivedOnly);
+        var fetchedAt = timeProvider.GetUtcNow();
         var result = await products.ListCatalogAsync(context, new(null, ListingVerifyPageSize), filter, cancellationToken);
         if (!result.IsSuccess)
         {
@@ -614,9 +616,9 @@ internal sealed class ListingVerificationService(
         }
         var page = result.Value!.Items;
         foreach (var _ in page) TrackReceived(changed: false);
-        await MarkVariantLinksSeen(tenantId, connectionId, page, cancellationToken, heal: false);
+        await MarkVariantLinksSeen(tenantId, connectionId, page, cancellationToken, heal: false, fetchedAt);
         // A model listed as one product names its variants by colour and size only (PTT AVM), never by the links' codes.
-        if (platform.WholeFamily) await MarkPttAvmModelLinksSeen(tenantId, connectionId, page, heal: false, cancellationToken);
+        if (platform.WholeFamily) await MarkPttAvmModelLinksSeen(tenantId, connectionId, page, heal: false, fetchedAt, cancellationToken);
         var variants = platform.WholeFamily
             ? page.Where(product => string.Equals(product.ExternalProductId.Trim(), productId, StringComparison.Ordinal)).SelectMany(product => product.Variants).ToList()
             : page.SelectMany(product => product.Variants).Where(variant => string.Equals(variant.ExternalVariantId.Trim(), code, StringComparison.OrdinalIgnoreCase)

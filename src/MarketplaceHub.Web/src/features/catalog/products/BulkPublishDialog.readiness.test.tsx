@@ -97,8 +97,9 @@ const api = vi.hoisted(() => {
     attributeListReads: 0,
     // The store's category has an optional Renk field (20) nothing is mapped to: the value goes without it, a yellow warning.
     withWarnings: false,
-    // The store's optional Renk Tonu (20) is mapped to the panel Renk, but "Kırmızı" has no value mapping: the publication
-    // refuses it, so it blocks the record (owner, 18 Dec 2026: "kırmızı hata yoktu ama gönderemedi").
+    // The store's optional Renk Tonu (20) is mapped to the panel Renk, but "Kırmızı" has no value mapping: Hepsiburada's
+    // publication refuses it, so it blocks the record (owner, 18 Dec 2026: "kırmızı hata yoktu ama gönderemedi"); Trendyol's
+    // leaves the value out, so it is a yellow warning there (owner, 19 Dec 2026).
     withUnmappedValue: false,
     categoryPuts: [] as Array<{ path: string; body: Record<string, unknown> }>,
     // The Shopify store's verified permissions.
@@ -179,13 +180,13 @@ async function settle(rounds = 8) {
   await settleWhileBusy(busyClient, rounds, 5)
 }
 
-async function render(productIds: string[], connections = [connection]) {
+async function render(productIds: string[], connections = [connection], listRecords: unknown[] = []) {
   // The cards and "Eksikleri Gider" are chunks of their own; here they are there at once.
   await Promise.all([import('./BulkPublishPlatformCard'), import('./publish-gaps/PublishGapsTab')])
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   busyClient = client
   await act(async () => {
-    root.render(<QueryClientProvider client={client}><BulkPublishDialog productIds={productIds} cardCount={productIds.length} connections={connections} products={[]} onClose={vi.fn()} onDone={vi.fn()} /></QueryClientProvider>)
+    root.render(<QueryClientProvider client={client}><BulkPublishDialog productIds={productIds} cardCount={productIds.length} connections={connections} products={listRecords as never} onClose={vi.fn()} onDone={vi.fn()} /></QueryClientProvider>)
   })
 }
 
@@ -348,9 +349,39 @@ describe('BulkPublishDialog readiness', () => {
     expect(cardButton().disabled).toBe(false)
   })
 
-  it('blocks a record whose optional field has an unmapped value, naming the field and the value, as the publication refuses it', async () => {
+  it('warns on Trendyol, never blocks, when an optional field has an unmapped value: the publication leaves the value out', async () => {
     api.withUnmappedValue = true
     await render(['p7'])
+    await settle()
+    expect(pill()).toBeNull()
+    expect(cardButton().disabled).toBe(false)
+    const badge = card().querySelector<HTMLButtonElement>('.publish-issue-trigger.status-warning')!
+    expect(badge.textContent).toContain('1 uyarı')
+    act(() => badge.click())
+    const chip = card().querySelector('.publish-issue-optional .publish-issue-chip')!
+    expect(chip.getAttribute('aria-label')).toContain('Kırmızı')
+    expect(chip.getAttribute('aria-label')).toContain('gönderilmez')
+  })
+
+  // Some of its variants are on Trendyol already: the send adds to the live card, where the left-out value may not hold, so the
+  // server refuses it (CatalogPublicationService, review of 19 Dec 2026) and the check blocks it in red.
+  it('blocks on Trendyol when the send adds variants to a card already there, as the publication refuses it', async () => {
+    api.withUnmappedValue = true
+    const listed = { id: 'p7', title: 'RYP007', variants: [], platformStatuses: [{ platform: 'Trendyol Mağaza', platformCode: 'TRENDYOL', status: 'REJECTED', matchedVariantCount: 1, variantCount: 2 }] }
+    await render(['p7'], [connection], [listed])
+    await settle()
+    expect(card().querySelector('.publish-issue-trigger.status-warning')).toBeNull()
+    expect(card().textContent).toContain('1/1 Üründe Zorunlu Eksik')
+    expect(cardButton().disabled).toBe(true)
+    act(() => pill()!.click())
+    expect(panel().textContent).toContain('Kırmızı')
+  })
+
+  it('blocks a record on Hepsiburada whose optional field has an unmapped value, naming the field and the value, as the publication refuses it', async () => {
+    const hepsiburada = testConnection({ id: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', externalStoreId: 'hb-1', status: 'ACTIVE', externalWritesEnabled: true })
+    api.withUnmappedValue = true
+    api.hbMapped = true
+    await render(['p7'], [hepsiburada])
     await settle()
     expect(card().querySelector('.publish-issue-trigger.status-warning')).toBeNull()
     expect(card().textContent).toContain('1/1 Üründe Zorunlu Eksik')

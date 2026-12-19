@@ -398,6 +398,9 @@ export function attributeValueBatchPath(path: string, connectionId: string, cate
 // The marketplaces whose publication fills every field a panel attribute is mapped to (Hepsiburada, N11 and Pazarama
 // composers; owner, 17 Dec 2026). Trendyol sends one field per attribute, plus Web Color.
 const fillsEveryMappedField: Readonly<Record<string, true>> = { HEPSIBURADA: true, N11: true, PAZARAMA: true }
+// Trendyol's publication leaves out a value of an optional field that has no current value mapping instead of refusing the card
+// (ProductPublicationComposer LeftOutAssignments; owner, 19 Dec 2026): the check warns in yellow and lets it go.
+const leavesOutUnmappedOptionalValues: Readonly<Record<string, true>> = { TRENDYOL: true }
 
 // How a marketplace's publication sends a panel attribute's values, as the mapping check needs it: the same flags for the
 // editor's card, the bulk check and the test that holds the check and the server's composers to one rule
@@ -407,7 +410,8 @@ export function publicationAttributeRules(platformCode: string) {
   return {
     // N11 sends an unmapped value of a free-text field (Boy: Regular) as its own text (N11ProductPublicationComposer).
     sendsUnmappedValuesAsFreeText: platform === 'N11',
-    sendsEveryMappedField: fillsEveryMappedField[platform] === true
+    sendsEveryMappedField: fillsEveryMappedField[platform] === true,
+    leavesOutUnmappedOptionalValues: leavesOutUnmappedOptionalValues[platform] === true
   }
 }
 

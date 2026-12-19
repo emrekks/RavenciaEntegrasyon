@@ -51,6 +51,19 @@ public sealed class PlatformProfileTests
         }
     }
 
+    // A comparison's read records the sale state only where the list names each variant's own (19 Dec 2026): not PTT AVM's model
+    // state, not Shopify; an unknown code records nothing.
+    [Theory]
+    [InlineData("TRENDYOL", true)]
+    [InlineData("HEPSIBURADA", true)]
+    [InlineData("N11", true)]
+    [InlineData("PAZARAMA", true)]
+    [InlineData("PTTAVM", false)]
+    [InlineData("SHOPIFY", false)]
+    [InlineData("OTHER", false)]
+    public void A_comparison_records_the_sale_state_where_the_list_names_it_per_variant(string code, bool records) =>
+        Assert.Equal(records, MarketplaceComparisonPolicy.RecordsSaleState(code));
+
     [Fact]
     public void An_unknown_code_keeps_the_defaults_the_switches_had()
     {

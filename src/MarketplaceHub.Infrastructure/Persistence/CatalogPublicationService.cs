@@ -275,6 +275,8 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
             : await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants: true);
         if (!draftResult.Succeeded) return ServiceResult<PublicationEnqueued>.Fail(draftResult.Error!.Code, draftResult.Error.Message, draftResult.Error.Status, draftResult.Error.FieldErrors);
         var draft = draftResult.Value!;
+        // Variants added to a card already on Trendyol stop on a value a first send would leave out (PublicationValueRefusal.AddingToListing).
+        if (PublicationValueRefusal.AddingToListing(draft) is { } leftOut) return ServiceResult<PublicationEnqueued>.Fail(PublicationValueRefusal.Code, leftOut, 422);
         if (shopifyUpdateOnly) draft = draft with { PayloadJson = ShopifyHttpClient.MarkUpdateOnly(draft.PayloadJson) };
         var dedup = $"product-create:{connectionId:N}:{productId:N}:{draft.PayloadHash}";
         var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey == dedup, cancellationToken);

@@ -51,7 +51,8 @@ export async function recheckTargets({ client, records, results, connections, ta
     })
     const entries: BulkProductReadiness[] = []
     const check = async (record: CheckedRecord) => {
-      entries.push(await checkRecordOnConnection(client, record, connection, run, Boolean(results.get(record.product.id)?.get(connection.id)?.notPublished)))
+      const before = results.get(record.product.id)?.get(connection.id)
+      entries.push(await checkRecordOnConnection(client, record, connection, run, Boolean(before?.notPublished), Boolean(before?.addsToListing)))
     }
     if (!own.length) continue
     await check(own[0])

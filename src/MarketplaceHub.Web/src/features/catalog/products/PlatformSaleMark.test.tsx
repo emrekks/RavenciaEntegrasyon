@@ -5,7 +5,7 @@ import { PlatformSaleMark, type PlatformMark } from './PlatformSaleMark'
 
 afterEach(cleanup)
 
-const closedMark: PlatformMark = { code: 'PTTAVM', name: 'PttAVM', state: 'sale', tip: 'PttAVM: Satışa Kapalı\nPttAVM · 0/24 varyant aktif\n24 Satışa Kapalı', sale: { open: true, close: false } }
+const closedMark: PlatformMark = { code: 'PTTAVM', name: 'PttAVM', state: 'off', tip: '**PttAVM** {{off|Satışa Kapalı}}\n24 varyant: 24 eşleşti\nSatış Durumu: 24 kapalı', sale: { open: true, close: false } }
 const mount = (mark: PlatformMark) => {
   const onSale = vi.fn()
   const onRow = vi.fn()
@@ -20,35 +20,39 @@ describe('a platform mark that takes a sale request', () => {
     const { logo, menu, tip, onRow } = mount(closedMark)
     hover(logo)
     expect(tip().hidden).toBe(false)
-    expect(tip().textContent).toBe(closedMark.tip)
+    expect(tip().textContent).toBe('PttAVM Satışa Kapalı\n24 varyant: 24 eşleşti\nSatış Durumu: 24 kapalı')
     click(logo)
     expect(tip().hidden).toBe(true)
     expect(logo.getAttribute('aria-expanded')).toBe('true')
-    // The head is the tip's own text, line for line.
-    expect(Array.from(menu()!.querySelectorAll('.rr-sale-head > *'), line => line.textContent)).toEqual(closedMark.tip.split('\n'))
+    // The head: the marketplace and its state as a badge in its tone; then the tip's facts as label and value rows.
+    expect(menu()!.querySelector('.rr-sale-name')!.textContent).toBe('PttAVM')
+    expect(menu()!.querySelector<HTMLElement>('.rr-sale-state')!.textContent).toBe('Satışa Kapalı')
+    expect(menu()!.querySelector<HTMLElement>('.rr-sale-state')!.style.color).toBe('var(--rv-color-warning)')
+    expect(Array.from(menu()!.querySelectorAll('.rr-sale-row'), row => Array.from(row.children, cell => cell.textContent))).toEqual([['24 Varyant', '24 eşleşti'], ['Satış Durumu', '24 kapalı']])
     // The press stays with the mark: the row under it does not open.
     expect(onRow).not.toHaveBeenCalled()
   })
 
-  it('offers only what makes sense, and choosing it asks once and closes the menu', () => {
-    const { logo, menu, onSale } = mount(closedMark)
+  it('offers one action, Satış Durumunu Güncelle, which hands the marketplace over and closes the card', () => {
+    const { logo, menu, onSale } = mount({ ...closedMark, sale: { open: true, close: true } })
     click(logo)
-    const items = Array.from(menu()!.querySelectorAll<HTMLElement>('[role="menuitem"]'))
-    expect(items.map(item => item.textContent)).toEqual(['PttAVM’de Satışa Aç'])
+    const items = Array.from(menu()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+    expect(items.map(item => [item.textContent, item.disabled])).toEqual([['Satış Durumunu Güncelle', false]])
     click(items[0])
-    expect(onSale.mock.calls).toEqual([['PTTAVM', false]])
+    expect(onSale.mock.calls).toEqual([['PTTAVM']])
     expect(menu()).toBeNull()
   })
 
-  it('offers both while the variants differ, and a reason instead of actions when not linked', () => {
-    const mixed = mount({ ...closedMark, sale: { open: true, close: true } })
-    click(mixed.logo)
-    expect(Array.from(mixed.menu()!.querySelectorAll('[role="menuitem"]'), item => item.textContent)).toEqual(['PttAVM’de Satışa Aç', 'PttAVM’de Satışa Kapat'])
-    cleanup()
+  it('keeps the action disabled with its reason when nothing could change, and says what an unknown sale state means', () => {
     const unlinked = mount({ ...closedMark, sale: { open: false, close: false, reason: 'Bu ürün PttAVM’ye bağlı değil.' } })
     click(unlinked.logo)
-    expect(unlinked.menu()!.querySelector('[role="menuitem"]')).toBeNull()
+    expect(unlinked.menu()!.querySelector<HTMLButtonElement>('[role="menuitem"]')!.disabled).toBe(true)
     expect(unlinked.menu()!.textContent).toContain('Bu ürün PttAVM’ye bağlı değil.')
+    cleanup()
+    const unknown = mount({ ...closedMark, tip: '**Hepsiburada** {{on|Ürün Yayında}}\n24 varyant: 24 eşleşti\nSatış Durumu: 24 bilinmiyor', code: 'HEPSIBURADA', name: 'Hepsiburada' })
+    click(unknown.logo)
+    expect(unknown.menu()!.querySelector('.rr-sale-why')!.textContent).toBe('Bilinmiyor: Hepsiburada bu varyantların satış durumunu henüz bildirmedi; panel tahmin etmez.')
+    expect(unknown.menu()!.textContent).not.toContain(' · ')
   })
 
   it('opens from the keyboard and closes on a second press, Escape or a press elsewhere', () => {

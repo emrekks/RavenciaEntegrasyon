@@ -289,7 +289,7 @@
 =5
 ~          "Id": "id41",
 =2
-~          "LastSeenAt": "T+00:02:15",
+~          "LastSeenAt": "T+00:02:16",
 ~          "PanelSaleRequest": "OFF_SALE",
 ~          "PanelSaleRequestedAt": "T+00:00:08",
 =5
@@ -427,7 +427,7 @@
 ~          "LastRetryCount": 0,
 ~          "LastSkippedCount": 1,
 ~          "LastSliceAt": "T+00:00:11",
-~          "LastSuccessAt": "T+00:02:16",
+~          "LastSuccessAt": "T+00:02:17",
 =2  Tables[SyncCursor].Rows[0].ResourceType
 ~          "ResourceType": "PRODUCT_ARCHIVE",
 =16
