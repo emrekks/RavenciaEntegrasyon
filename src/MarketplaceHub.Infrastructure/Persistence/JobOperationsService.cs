@@ -21,8 +21,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         if (since is { } from) query = InWindow(query, from);
         query = OfPlatforms(query, tenantId, platforms);
         // A job that only continues in windows (RETRY_SCHEDULED with SLICE_CONTINUES) is counted apart: it is running, not retrying.
-        // A failed job the owner marked as seen is counted apart too (JobCountView.Acknowledged).
-        // Acknowledged: SeenMarks' rule (a holding mark on a failed job).
+        // A failed job the owner marked as seen (SeenMarks) is counted apart too (JobCountView.Acknowledged).
         var groups = await query
             .GroupBy(SeenMarks.Expand((IntegrationJob x) => new
             {
