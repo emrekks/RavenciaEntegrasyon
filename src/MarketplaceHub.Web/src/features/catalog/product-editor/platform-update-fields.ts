@@ -272,11 +272,16 @@ export function platformUpdateSendsPriceOrStock(platformCode: string, picked: It
 export function platformUpdateSendsWholeCard(platformCode: string) { return Boolean(profileOf(platformCode)?.wholeCard) }
 
 // Whether the stores' requests carry the variants' pictures: Görseller picked, or riding in a picked field's request (Hepsiburada's
-// package). Price, stock, desi, VAT and delivery go without them and the store keeps its pictures (Trendyol content-bulk-update keeps a
-// field left out, PttAVM takes the picked fields alone; N11 and Pazarama take no pictures). Shopify takes the whole card with the
-// pictures on the product, where no colour needs its own (its publish check passes without variant pictures), so it never waits.
-export function platformUpdateSendsPictures(platformCode: string, picked: Iterable<PlatformUpdateField>) {
-  return !platformUpdateSendsWholeCard(platformCode) && platformUpdatePlan(platformCode, picked).fields.includes('IMAGES')
+// package), or any product field to a Trendyol card not approved yet (`trendyolUnapproved`, trendyolCardAwaitsApproval: its update is
+// the whole card, pictures included). Price, stock, desi, VAT and delivery of an approved card go without them and the store keeps its
+// pictures (Trendyol content-bulk-update keeps a field left out, PttAVM takes the picked fields alone; N11 and Pazarama take no
+// pictures); price and stock alone never do (they go to the price and stock send, also on an unapproved Trendyol card). Shopify takes
+// the whole card with the pictures on the product, where no colour needs its own (its publish check passes without variant pictures),
+// so it never waits.
+export function platformUpdateSendsPictures(platformCode: string, picked: Iterable<PlatformUpdateField>, options: { trendyolUnapproved?: boolean } = {}) {
+  if (platformUpdateSendsWholeCard(platformCode)) return false
+  const plan = platformUpdatePlan(platformCode, picked)
+  return plan.fields.includes('IMAGES') || (Boolean(options.trendyolUnapproved) && platformCode.trim().toUpperCase() === 'TRENDYOL' && plan.productFields.length > 0)
 }
 
 export type PlatformUpdatePreferences = { fields: PlatformUpdateField[]; openGroups: PlatformUpdateGroupKey[] }

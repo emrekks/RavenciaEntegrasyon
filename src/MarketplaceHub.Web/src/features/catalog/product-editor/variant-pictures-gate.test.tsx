@@ -9,13 +9,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // Kaydet and a price or stock update do not.
 const fixture = vi.hoisted(() => {
   const gallery = ['https://cdn.example.com/bej.jpg', 'https://cdn.example.com/mor.jpg']
-  const state = { calls: [] as Array<{ method: string; path: string }>, fields: ['IMAGES'] as string[], assigned: false }
+  const state = { calls: [] as Array<{ method: string; path: string }>, fields: ['IMAGES'] as string[], assigned: false, trendyol: null as null | 'LIVE' | 'APPROVAL_PENDING' }
   const variant = (id: string, colour: string, size: string, index: number) => ({
     id, productId: 'p1', version: 1, sku: `MZ-${index}`, barcode: `MZ-${index}`, modelCode: 'MZ', optionSignature: `Renk: ${colour} | Beden: ${size}`,
     status: 'ACTIVE', weight: null, width: null, height: null, length: null, desi: 1, costPrice: null, onHand: 0, available: 0, inventoryVersion: 1,
     offerId: null, listPrice: 100, salePrice: 90, defaultListPrice: 100, defaultSalePrice: 90, currency: 'TRY', offerStatus: null, priceVersion: null,
     offerVersion: null, vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: null, safetyStock: 0,
-    mediaUrls: state.assigned ? [colour === 'Bej' ? gallery[0] : gallery[1]] : [], options: { Renk: colour, Beden: size }, attributes: []
+    mediaUrls: state.assigned ? [colour === 'Bej' ? gallery[0] : gallery[1]] : [], options: { Renk: colour, Beden: size }, attributes: [],
+    platformStatuses: state.trendyol ? [{ platform: 'Trendyol Mağaza', platformCode: 'TRENDYOL', connectionId: 't1', isLinked: true, isMatched: state.trendyol === 'LIVE', isMissing: false, status: state.trendyol, listingStatus: state.trendyol }] : null
   })
   const product = () => ({
     id: 'p1', version: 3, title: 'Ürün', description: 'Açıklama', brandId: 'b1', categoryId: 'c1', status: 'ACTIVE', updatedAt: '2026-12-19T09:00:00Z',
@@ -61,6 +62,7 @@ beforeEach(() => {
   fixture.state.calls.length = 0
   fixture.state.fields = ['IMAGES']
   fixture.state.assigned = false
+  fixture.state.trendyol = null
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -108,6 +110,23 @@ describe('a send while a colour of a shared card has no picture of its own', () 
 
   it('Hızlı Güncelle of price and stock alone goes on: the store keeps the pictures it has', async () => {
     fixture.state.fields = ['PRICE', 'STOCK']
+    await renderEditor()
+    await press('button[aria-label="Hızlı Güncelle"]')
+    expect(toast()?.textContent ?? '').not.toContain('görseli yok')
+    expect(writes().some(call => call.method === 'PATCH' && call.path === '/products/p1')).toBe(true)
+  })
+
+  it('a product field to a Trendyol card not approved yet waits too (the whole card goes), once approved it goes', async () => {
+    fixture.state.fields = ['TITLE']
+    fixture.state.trendyol = 'APPROVAL_PENDING'
+    await renderEditor()
+    await press('button[aria-label="Hızlı Güncelle"]')
+    expect(writes()).toEqual([])
+    expect(toast()?.textContent).toContain('4 seçeneğin görseli yok.')
+
+    act(() => root.unmount())
+    root = createRoot(container)
+    fixture.state.trendyol = 'LIVE'
     await renderEditor()
     await press('button[aria-label="Hızlı Güncelle"]')
     expect(toast()?.textContent ?? '').not.toContain('görseli yok')

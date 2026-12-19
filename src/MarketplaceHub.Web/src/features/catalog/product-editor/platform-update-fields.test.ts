@@ -378,4 +378,14 @@ describe('platform update sends pictures', () => {
     expect(sends('HEPSIBURADA', ['TITLE'])).toBe(true)
     expect(sends('HEPSIBURADA', ['DELIVERY', 'PRICE'])).toBe(false)
   })
+
+  it('is true for any product field to a Trendyol card not approved yet: its update is the whole card; price and stock still go apart', () => {
+    const unapproved = { trendyolUnapproved: true }
+    expect(platformUpdateSendsPictures('TRENDYOL', ['TITLE'], unapproved)).toBe(true)
+    expect(platformUpdateSendsPictures('TRENDYOL', ['DELIVERY'], unapproved)).toBe(true)
+    expect(platformUpdateSendsPictures('TRENDYOL', ['PRICE', 'STOCK'], unapproved)).toBe(false)
+    // Trendyol takes no warranty: nothing goes.
+    expect(platformUpdateSendsPictures('TRENDYOL', ['WARRANTY'], unapproved)).toBe(false)
+    expect(platformUpdateSendsPictures('PTTAVM', ['TITLE'], unapproved)).toBe(false)
+  })
 })

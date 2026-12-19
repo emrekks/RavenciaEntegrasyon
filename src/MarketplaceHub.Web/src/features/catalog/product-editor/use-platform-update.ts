@@ -3,6 +3,8 @@ import { platformUpdateWriteClosed } from './PlatformUpdateDialog'
 import { platformUpdateChoiceRecord, platformUpdatePlan, platformUpdatePreferencesFrom, platformUpdateSendsPictures, platformUpdateStoresFrom, readQuickPlatformUpdateChoice, type PlatformUpdateField, type PlatformUpdatePreferences } from './platform-update-fields'
 import { productUpdateCapabilities, quickPlatformUpdateTargets } from '../platform-update-targets'
 import { isProductPublicationConnection } from '../shared'
+import { trendyolCardAwaitsApproval } from '../trendyol-unapproved'
+import { familyUpdatePlan } from './family-update-plan'
 import { publishPlatformName } from './editor-helpers'
 import type { EditorProps } from './editor-types'
 import type { EditorStateResult } from './use-editor-state'
@@ -35,7 +37,8 @@ export function usePlatformUpdate(c: EditorProps & EditorStateResult & EditorMed
     connections,
     blockedByVariantCodeRules,
     blockedByVariantPictures,
-    productUpdateTargets
+    productUpdateTargets,
+    productToEdit
   } = c
   function updateChannel(id: string) {
     const selected = selectedChannelIds.includes(id)
@@ -83,6 +86,13 @@ export function usePlatformUpdate(c: EditorProps & EditorStateResult & EditorMed
     void storePlatformUpdateChoice(fields)
     queuePlatformUpdate(platformUpdateConnectionIds, fields)
   }
+  // Whether a Trendyol update reaches a colour card Trendyol has not approved (unknown when the product is not read yet).
+  function trendyolUpdateAwaitsApproval(connectionId: string) {
+    const product = productToEdit.data
+    if (!product) return true
+    const cards = familyUpdatePlan({ openedProductId: product.id, familyProductIds: product.familyProductIds, variants: product.variants, connectionId, platformCode: 'TRENDYOL' }).send
+    return cards.some(card => trendyolCardAwaitsApproval(product.variants.filter(variant => (variant.productId || product.id) === card.productId), connectionId))
+  }
   function queuePlatformUpdate(connectionIds: string[], fields: PlatformUpdateField[], quick = false) {
     const updateableIds = new Set(updateableProductConnectionIds())
     const safeConnectionIds = [...new Set(connectionIds)].filter(id => updateableIds.has(id))
@@ -90,11 +100,11 @@ export function usePlatformUpdate(c: EditorProps & EditorStateResult & EditorMed
       showFeedback('Platform Seçilmedi', 'Güncelleme için desteklenen ve aktif bir platform seçin.', 'error')
       return
     }
-    // When the pictures go (Görseller, or Hepsiburada's package) a variant without a picture of its colour stops the send; the window
-    // closes on the kept choice, so Hızlı Güncelle sends it once the pictures are assigned. Price and stock alone never wait: the store
-    // keeps the pictures it has.
+    // When the pictures go (Görseller, Hepsiburada's package, any product field to a Trendyol card not approved yet) a variant without a
+    // picture of its colour stops the send; the window closes on the kept choice, so Hızlı Güncelle sends it once the pictures are
+    // assigned. Price and stock alone never wait: the store keeps the pictures it has.
     const platformCodes = new Map((connections.data?.items ?? []).map(item => [item.id, item.platformCode]))
-    if (safeConnectionIds.some(id => platformUpdateSendsPictures(platformCodes.get(id) ?? '', fields)) && blockedByVariantPictures()) {
+    if (safeConnectionIds.some(id => platformUpdateSendsPictures(platformCodes.get(id) ?? '', fields, { trendyolUnapproved: trendyolUpdateAwaitsApproval(id) })) && blockedByVariantPictures()) {
       setPlatformUpdateDialogOpen(false)
       return
     }
