@@ -54,7 +54,10 @@ internal sealed class VariantLinkBookkeeping(
             link.BumpVersion();
             moved++;
         }
-        if (moved > 0) await db.SaveChangesAsync(cancellationToken);
+        if (moved == 0) return;
+        // ARC-002 F5a: a re-keyed link carries a new marketplace id, a new address (K-3); its offers are unsent right before the save.
+        await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     // One update per catalog page: a link whose code (its id, or the marketplace stock code or barcode beside it) is on
