@@ -111,6 +111,17 @@ internal sealed class VariantLinkBookkeeping(
     // The newest read wins (review of 19 Dec 2026, with the hourly reads beside the night's and the sale-status job's): a page asked for
     // before the link's last read, or before the owner's last sale request (PanelSaleRequestedAt), writes nothing on it. An answer that
     // names no state (the page does not say, or its matches disagree) never erases a known one: unknown stays unknown, known stays known.
+    // The same rule for a link held in memory (PTT AVM's model read, ListingVerificationService.MarkPttAvmModelLinksSeen): the read
+    // is written only when it names something and is not older than the link's last read or the owner's last sale request.
+    internal static void ApplySaleStateRead(MarketplaceVariantLink link, string? state, string? reason, DateTimeOffset fetchedAt)
+    {
+        if (state is null && reason is null) return;
+        if (link.SaleStateReadAt > fetchedAt || link.PanelSaleRequestedAt > fetchedAt) return;
+        link.SaleState = state;
+        link.SaleStateReason = reason;
+        link.SaleStateReadAt = state is null ? null : fetchedAt;
+    }
+
     private static async Task RecordVariantSaleStates(IQueryable<MarketplaceVariantLink> seen, IReadOnlyList<RemoteCatalogProduct> page, DateTimeOffset fetchedAt, CancellationToken cancellationToken)
     {
         // A product on the pending-approval list says nothing about the sale of an approved listing of the same code

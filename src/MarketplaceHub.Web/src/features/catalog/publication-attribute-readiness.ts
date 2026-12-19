@@ -80,6 +80,17 @@ export type PublicationAttributeIssues = {
 }
 
 // Every distinct value mapping the card can offer to fix, required ones first.
+// A send that adds variants to a card already on the store (some of its variants are there) joins its live content, where a
+// value left out of the request may not hold: the publication refuses it (CatalogPublicationService, the update's refusal), so
+// the left-out values block there. Only a card wholly new on the store goes with the yellow warning.
+export const addsToListingText = 'Yayındaki karta eklenen varyantlar bu değer eşlenmeden gönderilemez.'
+export function blockLeftOutWhenAdding<T extends PublicationAttributeIssues | undefined>(issues: T, addsToListing: boolean): T {
+  if (!issues || !addsToListing || !issues.optionalWarnings.some(issue => issue.leftOut)) return issues
+  const blocked = issues.optionalWarnings.filter(issue => issue.leftOut)
+    .map(issue => ({ ...issue, leftOut: undefined, detail: `${issue.detail.replace(` ${leftOutValueText}`, '')} ${addsToListingText}` }))
+  return { ...issues, requiredIssues: [...issues.requiredIssues, ...blocked], optionalWarnings: issues.optionalWarnings.filter(issue => !issue.leftOut) }
+}
+
 export function fixableValueMappings(issues: PublicationAttributeIssues | undefined) {
   const seen = new Set<string>()
   const fixes: PublicationValueMappingFix[] = []

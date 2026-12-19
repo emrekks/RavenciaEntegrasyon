@@ -27,6 +27,15 @@ public sealed class TrendyolLeftOutValueUpdateTests
         Assert.Null(ProductUpdateComposer.LeftOutValueRefusal(LeftOut, new ProductUpdateSections(false, true, true), unapproved: false));
     }
 
+    // Variants added to a card already on Trendyol join its live content: the send stops; a card wholly new there goes without the value.
+    [Fact]
+    public void A_send_that_adds_to_a_card_already_there_stops_and_a_new_card_goes()
+    {
+        Assert.Equal(Refusal, PublicationValueRefusal.AddingToListing(LeftOut with { AddsToListing = true }));
+        Assert.Null(PublicationValueRefusal.AddingToListing(LeftOut));
+        Assert.Null(PublicationValueRefusal.AddingToListing(Whole with { AddsToListing = true }));
+    }
+
     [Fact]
     public void A_card_without_a_left_out_value_goes_as_before()
     {

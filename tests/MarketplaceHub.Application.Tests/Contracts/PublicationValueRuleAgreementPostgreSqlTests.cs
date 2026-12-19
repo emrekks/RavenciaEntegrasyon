@@ -122,6 +122,18 @@ public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenan
                 Assert.False(update.Succeeded, $"{scenario}: the update must stop.");
                 Assert.Equal(PublicationValueRefusal.Code, update.Error!.Code);
                 Assert.Contains(rule.Value, update.Error.Message, StringComparison.Ordinal);
+                // A size added to the card already on Trendyol joins its live content: that send stops too (review of 19 Dec 2026).
+                var added = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = "RULE-02", SkuNormalized = "RULE-02", Barcode = "8690000902", BarcodeNormalized = "8690000902", ModelCode = "MZ900", OptionSignature = "-2", Desi = 1.5m, Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now, Version = 1 };
+                db.ProductVariants.Add(added);
+                db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenant.Id, VariantId = added.Id, LocationCode = "MAIN", OnHand = 3m, Available = 3m, ProjectionVersion = 1, Version = 1 });
+                db.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = added.Id, ListPrice = 900m, SalePrice = 630m, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", SafetyStock = 0, Status = "ACTIVE", PriceVersion = 1, Version = 1 });
+                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = variant.Id, ExternalId = variant.Barcode!, ExternalBarcode = variant.Barcode, ExternalSku = variant.Sku, Version = 1 });
+                await db.SaveChangesAsync();
+                db.ChangeTracker.Clear();
+                var adding = await new ProductPublicationComposer(db, configuration).BuildAsync(tenant.Id, product.Id, connection.Id, CancellationToken.None, onlyUnsentVariants: true);
+                Assert.True(adding.Succeeded, $"{scenario}: {adding.Error?.Code} {adding.Error?.Message}");
+                Assert.True(adding.Value!.AddsToListing);
+                Assert.Equal(update.Error.Message, PublicationValueRefusal.AddingToListing(adding.Value));
             }
             else if (item.Blocks)
             {

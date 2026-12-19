@@ -740,7 +740,11 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   tamamını değiştirir ("Attribute'lardan herhangi biri güncellenecekse tüm attribute ve değerleri gönderilmelidir"), bu yüzden
   özellik listesini gönderen güncelleme (onaylı üründe Özellikler seçiliyse, onaysız ürünün tam güncellemesi) böyle bir değerde
   eskisi gibi durur; güncelleme penceresinin özeti o kartı kırmızı "Bu kart güncellenmez." diye yazar
-  (`ProductUpdateComposer.cs` › `LeftOutValueRefusal`). Hepsiburada'da kural değişmedi. Üründe değeri
+  (`ProductUpdateComposer.cs` › `LeftOutValueRefusal`). Yayındaki bir karta yeni varyant (ör. yeni beden) eklenirken de durur:
+  varyant canlı içeriğe katılır ve Trendyol'un o durumda dışarıda kalan değeri ne yaptığı belgelenmemiştir; yayın kartı ve toplu
+  yayın penceresi bunu kırmızı gösterir ("Yayındaki karta eklenen varyantlar bu değer eşlenmeden gönderilemez.";
+  `PublicationValueRefusal.cs` › `AddingToListing`, `publication-attribute-readiness.ts` › `blockLeftOutWhenAdding`). Sarı uyarı
+  yalnız Trendyol'da hiç olmayan kartın ilk yayınındadır. Hepsiburada'da kural değişmedi. Üründe değeri
   olmayan isteğe bağlı alan gönderilmez, uyarı da yazılmaz; zorunlu alan boşsa yine eksiktir. Sarı uyarı bunun dışında eşlenmemiş
   aynı adlı alan için de yazılır (değer o alana gitmez). Kontrol ile yayın aynı kuralı kullanır; iki taraf aynı vakaları çalıştırır
   (`publication-attribute-readiness.ts` › `checkFieldValues`; `PublicationValueRefusal.cs`; vakalar

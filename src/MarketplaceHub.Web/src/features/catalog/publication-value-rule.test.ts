@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyPublicationAttributeIssues } from './publication-attribute-readiness'
+import { blockLeftOutWhenAdding, classifyPublicationAttributeIssues } from './publication-attribute-readiness'
 import { publicationAttributeRules } from './product-editor/publication-readiness'
 import rule from './publication-value-rule.cases.json'
 
@@ -70,5 +70,19 @@ describe('one rule for a panel value: the publish check agrees with the publicat
     expect(check(rule.platforms[0], false, 'unmapped').optionalWarnings[0].detail).toBe('“Yıkamalı” değeri Trendyol’da eşlenmemiş. Alan zorunlu değil; eşlenene kadar bu değer gönderilmez.')
     expect(check(rule.platforms[0], true, 'unmapped').requiredIssues[0].detail).toBe('“Yıkamalı” değeri Trendyol’da eşlenmemiş.')
     expect(check(rule.platforms[1], false, 'unmapped').requiredIssues[0].detail).toBe('“Yıkamalı” değeri Hepsiburada’da eşlenmemiş.')
+  })
+
+  // Variants added to a card already on Trendyol: the publication refuses a left-out value there (review of 19 Dec 2026).
+  it('blocks a left-out value when the send adds variants to a card already on the store', () => {
+    const issues = check(rule.platforms[0], false, 'unmapped')
+    expect(blockLeftOutWhenAdding(issues, false)).toBe(issues)
+    const adding = blockLeftOutWhenAdding(issues, true)
+    expect(adding.optionalWarnings).toEqual([])
+    expect(adding.requiredIssues).toHaveLength(1)
+    expect(adding.requiredIssues[0]).toMatchObject({ attribute: rule.attribute, fix, leftOut: undefined })
+    expect(adding.requiredIssues[0].detail).toBe('“Yıkamalı” değeri Trendyol’da eşlenmemiş. Yayındaki karta eklenen varyantlar bu değer eşlenmeden gönderilemez.')
+    // A required field's gap and Hepsiburada's stay as they were.
+    const hepsiburada = check(rule.platforms[1], false, 'unmapped')
+    expect(blockLeftOutWhenAdding(hepsiburada, true)).toBe(hepsiburada)
   })
 })
