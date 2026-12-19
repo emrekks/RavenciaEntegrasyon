@@ -273,6 +273,6 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
             Assert.False(OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(legacy).Build(), null).DecidesFromModel(platform));
             Assert.False(OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(typo).Build(), null).DecidesFromModel(platform));
         }
-        Assert.Equal(new[] { PlatformCodes.Trendyol, PlatformCodes.N11 }.Order(StringComparer.Ordinal), OfferWriteShadow.ModelByDefault.Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { PlatformCodes.Trendyol, PlatformCodes.N11, PlatformCodes.Shopify }.Order(StringComparer.Ordinal), OfferWriteShadow.ModelByDefault.Order(StringComparer.Ordinal));
     }
 }
