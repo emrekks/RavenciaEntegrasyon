@@ -38,6 +38,28 @@ onu api/worker'a uygulamak için Actions → Deploy → Run workflow `redeploy`.
 ya da `Release scope: full (<neden>).`; `releases.tsv`'de tür `deploy-web`. Bu durumda `ravencia-ro images` api ve
 worker'da eski sha'yı gösterir; `ship.sh` caddy yeni sha'dayken ve aradaki fark yalnız-web ise "live" der.
 
+### Kesintisiz API değişimi (OPS-006, 19 Aralık 2026)
+
+Tam deploy'da migrate bitince `release_up` (`deploy/scripts/api-rollover.sh`) üç adımı ayrı Compose çağrılarında yapar
+(log satırı `Release path: rollover.`):
+
+1. **api:** yeni kopya eskisinin yanında açılır (`--scale api=<çalışan+1> --no-recreate --no-deps`); Docker onu
+   `healthy` bildirince eskisi `docker stop --time 45` ile (süren istekler biter) durdurulup silinir. Yeni kopya açılmaz,
+   başka imaj çalıştırır ya da 120 sn içinde sağlıklı olmazsa silinir, eski sürüm (api, worker, Caddy) olduğu gibi
+   hizmette kalır ve deploy başarısız olur. Caddy'nin `reverse_proxy api:8080`'ı her yeni bağlantıda adı çözer, Docker
+   DNS'i çalışan bütün kopyaları verir ve bağlantıyı reddeden kopya beklemeden atlanır: API boşluğu yoktur.
+2. **worker:** `--no-deps worker`; tek kopya, Compose eskisini durdurup sonra yenisini başlatır.
+3. **caddy:** `--no-deps caddy`, kendi çağrısında (worker'ın kapanışını beklemez). `grace_period 2s` (Caddyfile) ile
+   eski Caddy 2 sn içinde çıkar: kenarda ~2-3 sn'lik kısa bir boşluk kalır (80/443'ü tek konteyner tutabilir).
+
+Önceki tek çağrı (`up -d --no-build api worker caddy`) değişen her konteyneri önce durdurup sonra başlatıyordu ve bitmiş
+migrate'i yeniden koşturuyordu: canlıda 19 Aralık'ta site 24,5 sn, API 19,6 sn kapalı kaldı; yalnız-web sürümde Caddy
+değişimi ~10 sn sürüyordu (eski Caddy açık bağlantıları bekledi, Docker 10 sn sonra öldürdü). Geri dönüş tek değişkendir:
+`production.env`'e `MARKETPLACEHUB_API_ROLLOVER=false` (elle çalıştırmada `RAVENCIA_API_ROLLOVER=false`) yazılınca tam
+deploy önceki tek çağrıya döner (`Release path: stop-start.`). Ayrıntı, iki kopyanın birlikte çalıştığı birkaç saniyenin
+etkileri, migration'lı sürüm ve doğrulama: [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 10. Testler:
+`tests/ops/test-api-rollover.sh`, `test-caddy-proxy.sh`, `test-fast-deploy-web-only.sh`.
+
 ### ci-entrypoint karar tablosu (`~/deploy-logs/` durum dosyaları)
 
 | Durum | Sonuç |
@@ -280,7 +302,8 @@ durmamalıdır. Argümansız `install-ci-deploy.sh` yalnız `/usr/local/bin/rave
 ### Migration kuralları
 
 Deploy önce migration'ı uygular, yeni API/Worker ancak sonra başlar (`fast-deploy.sh`); arada **eski kod yeni şemayla**
-çalışır ve yeni sürüm açılmazsa şema değiştiği için otomatik geri alma yapılmaz. Bu yüzden yeni bir migration'ın `Up()`'ı:
+çalışır (OPS-006'dan beri eski API, yeni kopya sağlıklı olana dek ~10-20 sn daha, yenisiyle yan yana) ve yeni sürüm
+açılmazsa şema değiştiği için otomatik geri alma yapılmaz. Bu yüzden yeni bir migration'ın `Up()`'ı:
 
 1. **Yalnız eklemeli** olur: yeni tablo, nullable ya da varsayılanlı sütun, index, veri doldurma. Sütun/tablo silme,
    yeniden adlandırma, sütunu NOT NULL yapma **iki sürümde** yapılır (genişlet-daralt): önce kod sütunu okumayı/yazmayı

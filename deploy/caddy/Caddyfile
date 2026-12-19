@@ -5,6 +5,9 @@
     # Kept in step with Caddyfile.production: no HTTP/3 early data (remote_ip answers it with 425).
     0rtt off
   }
+  # Kept in step with Caddyfile.production: the old Caddy of a release exits 2 s after SIGTERM instead of waiting for
+  # every open connection until Docker kills it.
+  grace_period 2s
 }
 
 # Container healthcheck only (compose: wget http://127.0.0.1:8081/healthz); kept in step with Caddyfile.production.
@@ -58,7 +61,8 @@ http://127.0.0.1:8081 {
   }
 
   # Only a 401 from the authentication endpoints clears the browser cache.
-  # Kept in step with Caddyfile.production: both reverse_proxy blocks wait up to 45 s for a restarting API.
+  # Kept in step with Caddyfile.production: both reverse_proxy blocks wait up to 45 s for a restarting API, to api:8080
+  # (every running api copy, no passive health check).
   handle /api/v1/auth/* {
     reverse_proxy api:8080 {
       lb_try_duration 45s

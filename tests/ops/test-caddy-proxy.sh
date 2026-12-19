@@ -2,6 +2,8 @@
 # deploy/caddy/Caddyfile(.production), text checks (no caddy binary needed; `caddy adapt` in Dockerfile.production checks
 # the syntax when the edge image is built):
 #   - every reverse_proxy to the API waits for a restarting API instead of answering 502 at once (VERITABANI-DAGITIM-4);
+#   - it names api:8080, which reaches every api copy a release runs side by side, without a passive health check, and
+#     the old Caddy of a release exits 2 s after SIGTERM (OPS-006, deploy/scripts/api-rollover.sh);
 #   - the two files allow the same image hosts in the Content-Security-Policy (WEB-ALTYAPI-8);
 #   - the access log leaves out public document links and webhooks, and logs the public product pictures.
 set -Eeuo pipefail
@@ -37,7 +39,15 @@ for name in Caddyfile Caddyfile.production; do
   while IFS='|' read -r line settings; do
     assert_contains "$settings" "lb_try_duration 45s" "$name:$line reverse_proxy waits up to 45 s for a restarting API"
     assert_contains "$settings" "lb_try_interval 500ms" "$name:$line reverse_proxy retries every 500 ms"
+    # OPS-006: a passive health check would mark the one api of every other moment down after a single failed request
+    # and hold all requests back for fail_duration; dynamic upstreams are not needed (api:8080 reaches every copy).
+    assert_not_contains "$settings" "fail_duration" "$name:$line reverse_proxy has no passive health check"
+    assert_not_contains "$settings" "dynamic" "$name:$line reverse_proxy needs no dynamic upstreams"
   done <<<"$blocks"
+  assert_eq "2" "$(grep -cE '^[[:space:]]*reverse_proxy api:8080 \{$' "$file")" "$name: both reverse_proxy blocks name api:8080"
+  # The global options block (the file's first block): the old Caddy of a release exits 2 s after SIGTERM.
+  global_options="$(awk 'NR == 1 && $0 != "{" { exit } { print } /^\}$/ { exit }' "$file")"
+  assert_eq "1" "$(grep -cE '^[[:space:]]*grace_period 2s$' <<<"$global_options")" "$name: grace_period 2s in the global options"
   assert_eq "1" "$(grep -c "img-src " "$file")" "$name: one img-src list"
   # The access log: public document links (tokens in the path) and webhooks are skipped; of /api/v1/public/* only the
   # product pictures marketplaces fetch (an id, no token) are logged (13 Dec 2026).

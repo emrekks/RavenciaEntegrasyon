@@ -7,6 +7,11 @@
 		# round trip instead, and no request can be replayed from early data.
 		0rtt off
 	}
+	# A release replaces this container (OPS-006): at SIGTERM the old Caddy stops accepting and gives the requests under
+	# way 2 s, then exits so the new one can take ports 80 and 443. With the default eternal grace period it waited for
+	# connections that never all close (HTTP/3, WebSocket) until Docker killed it at 10 s: every release, web-only ones
+	# included, cut the whole site for ~10 s (live 19 Dec 2026: SIGTERM 13:42:39Z, new Caddy serving 13:42:49Z).
+	grace_period 2s
 }
 
 # Container healthcheck only (compose: wget http://127.0.0.1:8081/healthz): loopback inside the
@@ -147,10 +152,14 @@ http://127.0.0.1:8081 {
 
 	# Only a 401 from the authentication endpoints clears the browser cache; a 401
 	# elsewhere (expired session on a data call) must not wipe the whole site cache.
-	# Both reverse_proxy blocks wait up to 45 s for the API (VERITABANI-DAGITIM-4): a full deploy replaces the single api
-	# container, and until the new one listens a request would get 502 at once. Caddy retries a request it could not
-	# connect upstream (any method: nothing was sent yet) every 500 ms; tests/ops/test-caddy-proxy.sh keeps both blocks
-	# and both Caddyfiles in step.
+	# Both reverse_proxy blocks wait up to 45 s for the API (VERITABANI-DAGITIM-4): a rollback, a release with
+	# MARKETPLACEHUB_API_ROLLOVER=false or a crash leaves no api listening for a while, and a request would get 502 at once.
+	# Caddy retries a request it could not connect upstream (any method: nothing was sent yet) every 500 ms. A full release
+	# runs two api copies for a moment (deploy/scripts/api-rollover.sh): "api" is resolved for every new upstream
+	# connection, Docker's DNS names every running copy and Go dials them in turn, so a copy that refuses (starting or
+	# stopping) is passed over at once. No passive health check (fail_duration): with the one api of every other moment it
+	# would hold all requests back after a single failed one. tests/ops/test-caddy-proxy.sh keeps both blocks and both
+	# Caddyfiles in step.
 	handle /api/v1/auth/* {
 		reverse_proxy api:8080 {
 			lb_try_duration 45s
