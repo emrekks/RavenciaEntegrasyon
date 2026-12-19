@@ -5,7 +5,7 @@ namespace MarketplaceHub.Domain;
 // own key (ProductTagNamePolicy.Key, owner 16 Dec 2026): two names are one tag only when they differ by letter case (the
 // Turkish pairs İ/i and I/ı), by white space or by Unicode normalisation form; an accent or a punctuation mark makes another
 // tag ("Şal" / "Sal", "40+" / "40"). Shown as first typed. A tag is never sent to a marketplace and is not one of a model's
-// fields. Only the owner creates, renames, deletes, gives or removes a tag. A card that moves to another model carries no tag
+// fields. Only the owner creates, renames, merges, deletes, gives or removes a tag. A card that moves to another model carries no tag
 // (owner, 16 Dec 2026): it shows the tags of the model it joined, the model it left keeps its own. An import, a product save
 // and the nightly and startup model link runs write nothing to the two tag tables. The one writer besides the owner's own tag
 // actions is the Marka Listesi reset, which merges the branded models of a code into one and gives that model the tags of all

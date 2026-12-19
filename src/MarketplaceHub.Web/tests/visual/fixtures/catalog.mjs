@@ -595,7 +595,9 @@ export const catalog = [
   // Products
   ['GET /products', productPage],
   ['GET /products/summary', productSummary],
-  ['GET /catalog/product-tags', { items: productTags }],
+  // Eight models (p1 and p1b are one): three carry a tag, five none (Etiketsiz).
+  ['GET /catalog/product-tags', { items: productTags, untaggedModelCount: 5 }],
+  ['^/catalog/product-tags/([^/]+)/merge$', ({ match, body }) => ({ tag: tagOf(JSON.parse(body ?? '{}').intoTagId) ?? productTags[0], mergedTagId: decodeURIComponent(match[1]), addedModelCount: 0 })],
   ['^/products/([^/]+)/publication-status/([^/]+)$', publicationStatus],
   ['^/products/([^/]+)/listing-profiles/([^/]+)$', ({ match }) => ({ id: `lp-${match[1]}-${match[2]}`, version: 2 })],
   ['^/products/([^/]+)$', ({ match }) => products.find(item => item.id === decodeURIComponent(match[1])) ?? products[0]],

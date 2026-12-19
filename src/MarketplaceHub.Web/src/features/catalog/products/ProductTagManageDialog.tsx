@@ -1,21 +1,24 @@
-// Etiketleri Yönet: every tag with the number of product cards (rows) that carry it; a tag is opened, renamed or deleted
-// here. A rename to a name another tag has is refused by the server (no silent merge); a delete says how many product
-// cards lose the tag and changes nothing else on them.
+// Etiketleri Yönet: every tag with the number of product cards (rows) that carry it; a tag is added, renamed, merged or deleted
+// here (opened by the settings icon of the Etiket filter and of the Etiketler panel). A rename to the name another tag has (by
+// the server's key) asks first and then merges the two: the rows of the renamed tag get the other one, which keeps its name.
+// A delete of a tag no row carries goes at once; one rows carry asks first and says how many lose it. Nothing here reaches a
+// marketplace.
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ApiRequestError } from '../../../shared/api'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { useConfirmDialog } from '../../../shared/components'
 import { notificationError } from '../../../shared/notifications'
 import { RrIcon, RrModal } from '../../../shared/ui/rr-components'
-import { TAG_NAME_MAX, createProductTag, deleteProductTag, renameProductTag, tagNameProblem } from './product-tag-edits'
-import { compareTagNames, loadProductTags, tagListKey, type ProductTag } from './product-tags'
+import { TAG_NAME_MAX, createProductTag, deleteProductTag, mergeProductTag, renameProductTag, tagNameProblem, tagNamedLike } from './product-tag-edits'
+import { compareTagNames, loadProductTagList, tagItems, tagListKey, type ProductTag } from './product-tags'
 import './product-tags-pop.css'
 import { notPersonalField } from '../../../shared/not-personal-field'
 
 export function ProductTagManageDialog({ onClose }: { onClose: () => void }) {
   const client = useQueryClient()
   const [confirm, confirmDialog] = useConfirmDialog()
-  const tags = useQuery({ queryKey: tagListKey, queryFn: ({ signal }) => loadProductTags(signal), staleTime: 0 })
+  const tags = useQuery({ queryKey: tagListKey, queryFn: ({ signal }) => loadProductTagList(signal), select: tagItems, staleTime: 0 })
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null)
   const [newName, setNewName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -43,18 +46,37 @@ export function ProductTagManageDialog({ onClose }: { onClose: () => void }) {
     if (await run(() => createProductTag(newName), 'Etiket oluşturulamadı.')) setNewName('')
   }
 
+  // Onto the name of another tag (the server's key, read from the list, or from the list read again when the server still finds
+  // one: another window gave the name meanwhile): asks, then merges into that tag.
   async function rename() {
     if (!editing) return
-    const reason = tagNameProblem(editing.name)
+    const { id, name } = editing
+    const reason = tagNameProblem(name)
     if (reason) { setProblem(reason); return }
-    if (await run(() => renameProductTag(editing.id, editing.name), 'Etiket yeniden adlandırılamadı.')) setEditing(null)
+    let into = tagNamedLike(list, name, id)
+    if (!into) {
+      const clash: { error?: unknown } = {}
+      const done = await run(() => renameProductTag(id, name).catch((err: unknown) => {
+        if (!(err instanceof ApiRequestError && err.code === 'PRODUCT_TAG_EXISTS')) throw err
+        clash.error = err
+      }), 'Etiket yeniden adlandırılamadı.')
+      if (!done) return
+      if (!clash.error) { setEditing(null); return }
+      into = tagNamedLike(tagItems(await client.fetchQuery({ queryKey: tagListKey, queryFn: ({ signal }) => loadProductTagList(signal), staleTime: 0 })), name, id)
+      if (!into) { setProblem(notificationError(clash.error, 'Etiket yeniden adlandırılamadı.').message); return }
+    }
+    const target = into
+    const source = list.find(tag => tag.id === id)?.name ?? name
+    if (!await confirm({ title: 'Etiketleri Birleştir', message: `“${source}” etiketi “${target.name}” etiketiyle birleştirilecek.`, confirmLabel: 'Birleştir' })) return
+    if (await run(() => mergeProductTag(id, target.id), 'Etiketler birleştirilemedi.')) setEditing(null)
   }
 
   async function remove(tag: ProductTag) {
-    const count = tag.modelCount.toLocaleString('tr-TR')
-    const message = tag.modelCount ? `“${tag.name}” etiketi ${count} ürün kartından kaldırılacak. Ürünlerin kendisi değişmez.` : `“${tag.name}” etiketi silinecek; hiçbir üründe kullanılmıyor.`
-    const accepted = await confirm({ title: 'Etiketi Sil', message, confirmLabel: 'Etiketi Sil', destructive: true })
-    if (accepted) await run(() => deleteProductTag(tag.id), 'Etiket silinemedi.')
+    if (tag.modelCount > 0) {
+      const message = `“${tag.name}” etiketi ${tag.modelCount.toLocaleString('tr-TR')} ürün kartından kaldırılacak.`
+      if (!await confirm({ title: 'Etiketi Sil', message, confirmLabel: 'Etiketi Sil', destructive: true })) return
+    }
+    await run(() => deleteProductTag(tag.id), 'Etiket silinemedi.')
   }
 
   return <RrModal crumb="Ürünler" title="Etiketleri Yönet" desc="Etiketler yalnız panelde ürünleri gruplamak içindir; pazaryerlerine gönderilmez." size="md" locked={busy} onClose={onClose} modalClass="ptag-manage" testId="ptag-manage"
@@ -70,7 +92,8 @@ export function ProductTagManageDialog({ onClose }: { onClose: () => void }) {
       {list.map(tag => <li key={tag.id}>
         {editing?.id === tag.id
           ? <form className="ptag-medit" onSubmit={event => { event.preventDefault(); void rename() }}>
-            <input {...notPersonalField} className="rr-in" aria-label={`${tag.name} için yeni ad`} maxLength={TAG_NAME_MAX + 20} value={editing.name} disabled={busy} onChange={event => setEditing({ id: tag.id, name: event.target.value })} />
+            <input {...notPersonalField} className="rr-in" aria-label={`${tag.name} için yeni ad`} maxLength={TAG_NAME_MAX + 20} value={editing.name} disabled={busy}
+              onChange={event => { setEditing({ id: tag.id, name: event.target.value }); setProblem(null) }} />
             <button type="submit" className="rr-btn rr-primary" disabled={busy}>Kaydet</button>
             <button type="button" className="rr-btn" disabled={busy} onClick={() => { setEditing(null); setProblem(null) }}>Vazgeç</button>
           </form>

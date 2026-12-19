@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Tag = { id: string; name: string; modelCount: number; updatedAt: string }
 type AssignReply = (body: Record<string, unknown>, call: number) => { modelCount: number; addedCount: number; removedCount: number }
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body: Record<string, unknown> }>, tags: [] as Tag[], assign: null as AssignReply | null }))
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body: Record<string, unknown> }>, tags: [] as Tag[], assign: null as AssignReply | null, untagged: 7, taken: null as Tag | null }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -15,7 +15,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       const method = init?.method ?? 'GET'
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
       apiState.calls.push({ path, method, body })
-      if (path === '/catalog/product-tags' && method === 'GET') return { items: apiState.tags }
+      if (path === '/catalog/product-tags' && method === 'GET') return { items: apiState.tags, untaggedModelCount: apiState.untagged }
       if (path === '/catalog/product-tags' && method === 'POST') {
         const tag = { id: `t-${String(body.name)}`, name: String(body.name), modelCount: 0, updatedAt: '2026-12-15T00:00:00Z' }
         apiState.tags = [...apiState.tags, tag]
@@ -24,7 +24,14 @@ vi.mock('../../../shared/api', async importOriginal => {
       if (path === '/catalog/product-tags/assignments') {
         return apiState.assign ? apiState.assign(body, apiState.calls.filter(call => call.path === path).length) : { modelCount: 2, addedCount: 1, removedCount: 1 }
       }
+      if (path.endsWith('/merge') && method === 'POST') {
+        const id = path.split('/')[3]
+        apiState.tags = apiState.tags.filter(tag => tag.id !== id)
+        return { tag: apiState.tags.find(tag => tag.id === body.intoTagId), mergedTagId: id, addedModelCount: 1 }
+      }
       if (path.startsWith('/catalog/product-tags/') && method === 'PATCH') {
+        // Another window gave the name to a tag meanwhile: the server refuses the rename, the list read again has the tag.
+        if (apiState.taken) { apiState.tags = [...apiState.tags, apiState.taken]; apiState.taken = null; throw new original.ApiRequestError(`“${String(body.name)}” adında bir etiket zaten var.`, 409, 'PRODUCT_TAG_EXISTS') }
         const id = path.split('/').pop()
         apiState.tags = apiState.tags.map(tag => tag.id === id ? { ...tag, name: String(body.name) } : tag)
         return apiState.tags.find(tag => tag.id === id)
@@ -45,6 +52,7 @@ import type { BulkContext } from './bulk-actions'
 import { TagAssignPartialError, assignProductTags } from './product-tag-edits'
 import { ProductTagFilterField } from './ProductTagFilterField'
 import { ProductTagManageDialog } from './ProductTagManageDialog'
+import { closeTagManager } from './product-tags'
 import { settleWhileBusy } from '../../../test/render'
 
 let client: QueryClient
@@ -54,6 +62,8 @@ let root: Root
 beforeEach(() => {
   apiState.calls = []
   apiState.assign = null
+  apiState.untagged = 7
+  apiState.taken = null
   apiState.tags = [
     { id: 't1', name: 'Penye Bluz', modelCount: 3, updatedAt: '2026-12-15T00:00:00Z' },
     { id: 't2', name: 'Yazlık', modelCount: 1, updatedAt: '2026-12-15T00:00:00Z' },
@@ -67,6 +77,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount())
+  closeTagManager()
   container.remove()
   document.body.innerHTML = ''
 })
@@ -202,6 +213,25 @@ describe('TagAssignPopover', () => {
   })
 })
 
+const manageWindow = () => document.body.querySelector('[data-testid="ptag-manage"]')
+const gear = (scope: ParentNode) => scope.querySelector<HTMLButtonElement>('button[aria-label="Etiketleri Yönet"]')!
+
+// Owner, 19 Dec 2026: Etiketleri Yönet opens from the settings icon in the head of the tag panel too (a row's, the selection bar's).
+describe('the tag panel\'s settings icon', () => {
+  it('sits right in the head beside the title and opens Etiketleri Yönet after closing the panel', async () => {
+    const close = vi.fn()
+    await render(<><ProductTagFilterField value="" onChange={vi.fn()} /><TagAssignPopover productIds={['b1']} cards={[]} rowCount={1} close={close} /></>)
+    const head = document.body.querySelector('[data-testid="ptag-pop"] > .ptag-head')!
+    expect(head.textContent).toBe('Etiketler')
+    expect(head.lastElementChild).toBe(gear(head))
+    expect(gear(head).title).toBe('Etiketleri Yönet')
+    expect(manageWindow()).toBeNull()
+    await act(async () => { gear(head).click() })
+    expect(close).toHaveBeenCalled()
+    await vi.waitFor(() => expect(manageWindow()).not.toBeNull())
+  })
+})
+
 // Review L-c: a selection over 2.000 records goes in several requests.
 describe('a tag assignment over 2.000 records', () => {
   // 1.999 one-card models and model A, whose two colours are the first and the last picked record: 2.000 models, 2.001 records.
@@ -302,7 +332,67 @@ describe('the selection bar\'s Etiket group', () => {
   })
 })
 
+describe('the selection bar\'s Etiketler panel head', () => {
+  it('opens Etiketleri Yönet from its settings icon: the panel closes, the window opens', async () => {
+    const context = { ids: ['b1'], cardCount: 1, elevatedDenied: false, updateMenu: { disabled: false, detail: '' }, activate: { targets: 1, already: 0, drafts: 0 }, archive: { targets: 1, already: 0, drafts: 0 }, deleteDenied: false,
+      tagCards: [{ id: 'b1', familyKey: 'model:b', tags: [] }],
+      open: { publish: vi.fn(), update: vi.fn(), resendStock: vi.fn(), compare: vi.fn(), editPrice: vi.fn(), editStock: vi.fn(), assignField: vi.fn(), activate: vi.fn(), archive: vi.fn(), remove: vi.fn(), updateSale: vi.fn() }
+    } satisfies BulkContext
+    container.className = 'rr-pbulk'
+    await render(<><ProductTagFilterField value="" onChange={vi.fn()} /><ProductSelectionMega context={context} /></>)
+    await act(async () => { container.querySelector<HTMLButtonElement>('.pbulk-open')!.click() })
+    await act(async () => { container.querySelector<HTMLButtonElement>('[role="menuitem"][data-action="tags.edit"]')!.click() })
+    const panel = () => container.querySelector('.pbulk-panel[aria-label="Etiketler"]')
+    await vi.waitFor(() => expect(panel()?.querySelector('.ptag-head')).not.toBeNull())
+    await settle()
+    await act(async () => { gear(panel()!.querySelector('.ptag-head')!).click() })
+    expect(panel()).toBeNull()
+    await vi.waitFor(() => expect(manageWindow()).not.toBeNull())
+  })
+})
+
 describe('ProductTagFilterField', () => {
+  const openList = async () => {
+    await act(async () => { document.body.querySelector<HTMLButtonElement>('.rr-trigger')!.click() })
+    await vi.waitFor(() => expect(document.body.querySelector('[role="dialog"][aria-label="Etiket filtresi"]')).not.toBeNull())
+    await settle()
+  }
+
+  // Owner, 19 Dec 2026: "etiketsizler diye de seçenek olsun".
+  it('lists Etiketsiz first with its count, picks it beside tags, keeps it in the value and names it on the field', async () => {
+    const onChange = vi.fn()
+    await render(<ProductTagFilterField value="" onChange={onChange} />)
+    await openList()
+    expect([...document.body.querySelectorAll('.ptag-fpop .ptag-opt .ptag-name')].map(name => name.textContent)).toEqual(['Etiketsiz', 'İndirim', 'Penye Bluz', 'Yazlık'])
+    expect(option('Etiketsiz').querySelector('.ptag-count')?.textContent).toBe('7')
+    await act(async () => { box('Etiketsiz').click() })
+    expect(onChange).toHaveBeenLastCalledWith('none')
+
+    await render(<ProductTagFilterField value="none" onChange={onChange} />)
+    expect(document.body.querySelector('.rr-trigger')!.textContent).toContain('Etiketsiz')
+    expect(box('Etiketsiz').checked).toBe(true)
+    await act(async () => { box('Penye Bluz').click() })
+    expect(onChange).toHaveBeenLastCalledWith('none,t1')
+    await render(<ProductTagFilterField value="none,t1" onChange={onChange} />)
+    expect(document.body.querySelector('.rr-trigger')!.textContent).toContain('2 Etiket (Herhangi Biri)')
+    // Etiketsiz is not a tag that went: it stays when the list is read.
+    onChange.mockClear()
+    await render(<ProductTagFilterField value="none,gone" onChange={onChange} />)
+    expect(onChange).toHaveBeenCalledWith('none')
+  })
+
+  it('opens Etiketleri Yönet from the settings icon in the list head, with no button under the list', async () => {
+    await render(<ProductTagFilterField value="t1" onChange={vi.fn()} />)
+    await openList()
+    const head = document.body.querySelector('.ptag-fpop > .rr-ph')!
+    expect(head.textContent).toBe('EtiketTemizle')
+    expect(head.querySelector('.ptag-hacts')!.lastElementChild).toBe(gear(head))
+    expect(document.body.querySelector('.ptag-fpop .ptag-foot')).toBeNull()
+    await act(async () => { gear(head).click() })
+    expect(document.body.querySelector('[role="dialog"][aria-label="Etiket filtresi"]')).toBeNull()
+    await vi.waitFor(() => expect(manageWindow()).not.toBeNull())
+  })
+
   it('picks tags into the filter value and offers any or all once two are picked', async () => {
     const onChange = vi.fn()
     await render(<ProductTagFilterField value="" onChange={onChange} />)
@@ -350,5 +440,53 @@ describe('ProductTagManageDialog', () => {
     await settle()
     expect(apiState.calls.find(call => call.method === 'DELETE')?.path).toBe('/catalog/product-tags/t1')
     expect(rows().some(text => text?.includes('Penye'))).toBe(false)
+  })
+
+  it('merges a tag renamed to another tag\'s name after a one-sentence confirmation, without a rename', async () => {
+    await render(<ProductTagManageDialog onClose={vi.fn()} />)
+    const row = (name: string) => [...document.body.querySelectorAll<HTMLLIElement>('.ptag-mlist > li')].find(item => item.textContent?.includes(name))!
+    await act(async () => { [...row('Penye Bluz').querySelectorAll('button')].find(item => item.textContent?.includes('Yeniden Adlandır'))!.click() })
+    await typeInto(document.body.querySelector<HTMLInputElement>('.ptag-medit input')!, ' YAZLIK ')
+    await act(async () => { button('Kaydet').click() })
+    await settle()
+    expect(document.body.querySelector('.rv-confirm-message')?.textContent).toBe('“Penye Bluz” etiketi “Yazlık” etiketiyle birleştirilecek.')
+    await act(async () => { button('Birleştir').click() })
+    await settle()
+    expect(apiState.calls.some(call => call.method === 'PATCH')).toBe(false)
+    expect(apiState.calls.find(call => call.path.endsWith('/merge'))).toMatchObject({ method: 'POST', path: '/catalog/product-tags/t1/merge', body: { intoTagId: 't2' } })
+    expect(document.body.querySelector('.ptag-medit')).toBeNull()
+    expect(document.body.textContent).not.toContain('Penye Bluz')
+  })
+
+  it('offers the merge when the server finds the name taken by a tag the list did not have yet', async () => {
+    apiState.taken = { id: 't9', name: 'Kadife', modelCount: 2, updatedAt: '2026-12-19T00:00:00Z' }
+    await render(<ProductTagManageDialog onClose={vi.fn()} />)
+    const row = [...document.body.querySelectorAll<HTMLLIElement>('.ptag-mlist > li')].find(item => item.textContent?.includes('İndirim'))!
+    await act(async () => { [...row.querySelectorAll('button')].find(item => item.textContent?.includes('Yeniden Adlandır'))!.click() })
+    await typeInto(document.body.querySelector<HTMLInputElement>('.ptag-medit input')!, 'kadife')
+    await act(async () => { button('Kaydet').click() })
+    await settle()
+    expect(document.body.querySelector('.rv-confirm-message')?.textContent).toBe('“İndirim” etiketi “Kadife” etiketiyle birleştirilecek.')
+    await act(async () => { button('Birleştir').click() })
+    await settle()
+    expect(apiState.calls.find(call => call.path.endsWith('/merge'))).toMatchObject({ path: '/catalog/product-tags/t3/merge', body: { intoTagId: 't9' } })
+  })
+
+  it('deletes a tag no row carries at once and refuses an empty or too long name', async () => {
+    await render(<ProductTagManageDialog onClose={vi.fn()} />)
+    const row = (name: string) => [...document.body.querySelectorAll<HTMLLIElement>('.ptag-mlist > li')].find(item => item.textContent?.includes(name))!
+    await act(async () => { [...row('İndirim').querySelectorAll('button')].find(item => item.textContent?.includes('Sil'))!.click() })
+    await settle()
+    expect(document.body.querySelector('.rv-confirm-message')).toBeNull()
+    expect(apiState.calls.find(call => call.method === 'DELETE')?.path).toBe('/catalog/product-tags/t3')
+
+    await act(async () => { [...row('Yazlık').querySelectorAll('button')].find(item => item.textContent?.includes('Yeniden Adlandır'))!.click() })
+    await typeInto(document.body.querySelector<HTMLInputElement>('.ptag-medit input')!, 'y'.repeat(61))
+    await act(async () => { button('Kaydet').click() })
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe('Etiket adı en fazla 60 karakter olabilir.')
+    await typeInto(document.body.querySelector<HTMLInputElement>('.ptag-medit input')!, '  ')
+    await act(async () => { button('Kaydet').click() })
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe('Etiket adı boş olamaz.')
+    expect(apiState.calls.some(call => call.method === 'PATCH')).toBe(false)
   })
 })
