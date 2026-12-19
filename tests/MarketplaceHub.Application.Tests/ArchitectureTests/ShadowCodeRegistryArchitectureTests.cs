@@ -91,14 +91,17 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             + "then 3 clean days (18-21 Dec) and 3 to read them. F2 itself waits for the owner", 528),
         new("shared-reference-store",
             [Persistence + "SharedReferenceVerifier.cs"],
-            "ARC-010 phase 1: compares the shared reference store with every connection's own current lists, entry by entry (a daily worker pass, off unless "
-            + "References:SharedStore:Verify); reads only and decides nothing. The store's writer (SharedReferenceStore.cs) is the store itself and stays",
+            "ARC-010: compares the shared reference store with every connection's own current lists, entry by entry (a daily worker pass, on by code default "
+            + "since 19 Dec 2026, References:SharedStore:Verify); reads only and decides nothing. The store's writer (SharedReferenceStore.cs) and its brand "
+            + "reader (SharedReferenceReads.cs, off by default) are the store itself and stay",
             "2.13",
-            "Verify on in production and, for 7 days, 0 lists different and every list read since the deploy equal; then phase 2 (backfill of the lists not read again), "
-            + "phase 3 (readers move kind by kind, owner approval) and, once phase 4 stops the per-connection writes, the verifier is deleted",
-            new DateOnly(2026, 12, 28), "Added 14 Dec 2026 with Verify off; two weeks for the release and one weekly brand read with the store writing, then the switch is decided. "
-            + "Checked 17 Dec 2026: Writes and Verify both off on live (integration.shared_reference_lists 0 rows, no verifier line in 100 h); the date is when "
-            + "turning Writes on is decided, kept", 147),
+            "Verify on in production and 0 lists different for at least one full read round (the weekly Trendyol brand read included) and every list read since "
+            + "the deploy equal; then References:SharedStore:Reads on (brands), the readers of the other kinds move, phase 4 stops the per-connection writes and "
+            + "the verifier is deleted",
+            // Kept 28 Dec 2026, 19 Dec 2026: Writes and Verify turned on by code default (live 0 shared rows until then, no copy or verifier line in 5 days);
+            // the first verifier line comes 20 min after the deploy, the weekly Trendyol brand read (last 18 Dec 17:26Z) about 25 Dec.
+            new DateOnly(2026, 12, 28), "Writes and Verify on by code default from 19 Dec 2026; by 28 Dec the verifier lines of a week and one weekly brand read "
+            + "show whether Reads can go on (0 different) or what differs", 147),
         new("save-hook-budgets",
             [Persistence + "SaveHookPolicies.cs"],
             "The failure-policy table and the per-step time budgets of SaveHooks.Pipeline; the budgets are start values, to be tightened by a week of live save_hook.duration readings",

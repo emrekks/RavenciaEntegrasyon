@@ -34,38 +34,50 @@ public sealed class SharedReferenceStoreTests
             Assert.False(SharedReferenceScopes.IsShared(platform, type), $"{platform} {type}");
     }
 
-    // Compose passes both switches empty unless production.env sets them: missing, empty or unreadable is the code default, off;
-    // only a readable true turns one on.
+    // Compose passes every switch empty unless production.env sets it: missing, empty or unreadable is the switch's code default
+    // (since 19 Dec 2026 Writes and Verify on, Reads off); a readable true or false decides.
     [Theory]
-    [InlineData(null, false)]
-    [InlineData("", false)]
-    [InlineData("  ", false)]
-    [InlineData("yes", false)]
-    [InlineData("1", false)]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("  ", null)]
+    [InlineData("yes", null)]
+    [InlineData("1", null)]
     [InlineData("false", false)]
+    [InlineData(" False ", false)]
     [InlineData("true", true)]
     [InlineData(" True ", true)]
-    public void BothSwitchesAreOffUnlessReadablyTrue(string? value, bool on)
+    public void AReadableValueDecidesAndAnythingElseIsTheCodeDefault(string? value, bool? decided)
     {
         using var db = DashboardOrderVisibilityTests.MetadataOnlyContext();
-        foreach (var key in new[] { SharedReferenceStore.WritesKey, SharedReferenceVerifier.EnabledKey })
+        foreach (var (key, byDefault) in new[] { (SharedReferenceStore.WritesKey, true), (SharedReferenceVerifier.EnabledKey, true), (SharedReferenceReads.Key, false) })
         {
             var values = new Dictionary<string, string?>();
             if (value is not null) values[key] = value;
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
-            Assert.Equal(on, SharedReferenceStore.IsOn(configuration, key));
+            Assert.Equal(decided ?? byDefault, SharedReferenceStore.IsOn(configuration, key, byDefault));
         }
         var writes = new ConfigurationBuilder().AddInMemoryCollection(value is null ? [] : new Dictionary<string, string?> { [SharedReferenceStore.WritesKey] = value }).Build();
-        Assert.Equal(on, SharedReferenceStore.ForRun(db, writes, TimeProvider.System, null) is not null);
+        Assert.Equal(decided ?? true, SharedReferenceStore.ForRun(db, writes, TimeProvider.System, null) is not null);
+        var reads = new ConfigurationBuilder().AddInMemoryCollection(value is null ? [] : new Dictionary<string, string?> { [SharedReferenceReads.Key] = value }).Build();
+        Assert.Equal(decided ?? false, SharedReferenceReads.IsOn(reads));
     }
 
     [Fact]
-    public void TheWorkerShipsBothSwitchesOff()
+    public void TheDefaultsAreWritesAndVerifyOnReadsOff_AndNoSettingsFileOverridesThem()
     {
-        // The keys are not in the worker's settings file (the code default, off, decides; compose passes them empty).
-        var settings = new ConfigurationBuilder().AddJsonFile(Path.Combine(TestRepository.Root(), "src", "MarketplaceHub.Worker", "appsettings.json")).Build();
-        Assert.False(SharedReferenceStore.IsOn(settings, SharedReferenceStore.WritesKey));
-        Assert.False(SharedReferenceStore.IsOn(settings, SharedReferenceVerifier.EnabledKey));
+        Assert.True(SharedReferenceStore.WritesByDefault);
+        Assert.True(SharedReferenceVerifier.OnByDefault);
+        Assert.False(SharedReferenceReads.OnByDefault);
+        // A service built without configuration (a test, a hand-built one) reads the connection's own lists.
+        Assert.False(SharedReferenceReads.IsOn(null));
+        // The keys are not in the api's or the worker's settings file (the code default decides; compose passes them empty).
+        foreach (var project in new[] { "MarketplaceHub.Worker", "MarketplaceHub.Api" })
+        {
+            var settings = new ConfigurationBuilder().AddJsonFile(Path.Combine(TestRepository.Root(), "src", project, "appsettings.json")).Build();
+            Assert.Null(settings[SharedReferenceStore.WritesKey]);
+            Assert.Null(settings[SharedReferenceVerifier.EnabledKey]);
+            Assert.Null(settings[SharedReferenceReads.Key]);
+        }
     }
 
     [Fact]

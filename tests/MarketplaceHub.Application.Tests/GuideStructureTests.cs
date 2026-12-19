@@ -142,7 +142,7 @@ public sealed partial class GuideStructureTests
     [Theory]
     [InlineData("6.3 İş kuyruğu (`integration.jobs`)", "63-iş-kuyruğu-integrationjobs")]
     [InlineData("2.5 Pazaryerine yazma: kapılar", "25-pazaryerine-yazma-kapılar")]
-    [InlineData("2.13 Ortak referans deposu (ARC-010, faz 1)", "213-ortak-referans-deposu-arc-010-faz-1")]
+    [InlineData("2.13 Ortak referans deposu (ARC-010)", "213-ortak-referans-deposu-arc-010")]
     [InlineData("6.4.1 İşleri kim çalıştırır: işleyiciler (ISLEYICI-9, son durum 17 Kas 2026)", "641-işleri-kim-çalıştırır-işleyiciler-isleyici-9-son-durum-17-kas-2026")]
     public void A_heading_anchor_is_the_one_the_markdown_viewer_makes(string heading, string anchor) =>
         Assert.Equal(Fold(anchor), Fold(Slug(heading)));

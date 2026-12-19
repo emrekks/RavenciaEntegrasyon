@@ -82,10 +82,12 @@ services:
       # Turned on together with the host flag deploy/secrets/wal_delta.enabled: MARKETPLACEHUB_WAL_DELTA_DRIVE=true in production.env
       # and a redeploy; compose passes only the variables named here.
       OffsiteBackup__WalDelta__Enabled: "${MARKETPLACEHUB_WAL_DELTA_DRIVE:-false}"
-      # The shared reference store (ARC-010 phase 1, SharedReferenceStore / SharedReferenceVerifier): empty is the code default, off;
-      # only "true" turns one on (MARKETPLACEHUB_SHARED_REFERENCE_WRITES=true in production.env and a redeploy). Docs: ISLEYIS-KILAVUZU 2.13.
+      # The shared reference store (ARC-010, SharedReferenceStore / SharedReferenceVerifier / SharedReferenceReads): empty is the code
+      # default (since 19 Dec 2026 Writes and Verify on, Reads off); "true" or "false" in production.env (MARKETPLACEHUB_SHARED_REFERENCE_*)
+      # and a redeploy overrides it. Docs: ISLEYIS-KILAVUZU 2.13.
       References__SharedStore__Writes: "${MARKETPLACEHUB_SHARED_REFERENCE_WRITES:-}"
       References__SharedStore__Verify: "${MARKETPLACEHUB_SHARED_REFERENCE_VERIFY:-}"
+      References__SharedStore__Reads: "${MARKETPLACEHUB_SHARED_REFERENCE_READS:-}"
       DataProtection__CertificatePath: /run/secrets/dp_certificate
       DataProtection__CertificatePassword_FILE: /run/secrets/dp_certificate_password
     # The migration connection at the app's path (compose.yaml, secret migrate_db_connection); !override so the lists

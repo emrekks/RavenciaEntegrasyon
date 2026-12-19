@@ -18,26 +18,26 @@ public sealed class BrandReferenceSearchTests
     [InlineData("  polo  ", new[] { "POLO" })]
     public void SearchKeys_CoverBothWaysATurkishIIsStored(string query, string[] expected)
     {
-        Assert.Equal(expected, ReferenceDataService.BrandSearchKeys(query));
+        Assert.Equal(expected, BrandReferenceReader.BrandSearchKeys(query));
     }
 
     [Fact]
     public void LikeWildcardsInTheQueryAreMatchedLiterally()
     {
-        Assert.Equal("100\\% A\\_B \\\\", ReferenceDataService.EscapeLike("100% A_B \\"));
+        Assert.Equal("100\\% A\\_B \\\\", BrandReferenceReader.EscapeLike("100% A_B \\"));
     }
 
     [Fact]
     public void Ranking_PutsTheIdThenTheWholeNameThenItsStartThenAWordStart()
     {
-        var keys = ReferenceDataService.BrandSearchKeys("polo");
-        ReferenceDataService.BrandSearchRow Row(string id, string name) => new(name.ToUpperInvariant(), new(id, null, name, name, 0, false, true, null, null, null));
+        var keys = BrandReferenceReader.BrandSearchKeys("polo");
+        BrandReferenceReader.BrandSearchRow Row(string id, string name) => new(name.ToUpperInvariant(), new(id, null, name, name, 0, false, true, null, null, null));
 
-        Assert.Equal(0, ReferenceDataService.BrandSearchRank(Row("polo", "Başka"), "polo", keys));
-        Assert.Equal(1, ReferenceDataService.BrandSearchRank(Row("1", "Polo"), "polo", keys));
-        Assert.Equal(2, ReferenceDataService.BrandSearchRank(Row("2", "Polo Garage"), "polo", keys));
-        Assert.Equal(3, ReferenceDataService.BrandSearchRank(Row("3", "U.S. Polo Assn."), "polo", keys));
-        Assert.Equal(4, ReferenceDataService.BrandSearchRank(Row("4", "Apolo"), "polo", keys));
+        Assert.Equal(0, BrandReferenceReader.BrandSearchRank(Row("polo", "Başka"), "polo", keys));
+        Assert.Equal(1, BrandReferenceReader.BrandSearchRank(Row("1", "Polo"), "polo", keys));
+        Assert.Equal(2, BrandReferenceReader.BrandSearchRank(Row("2", "Polo Garage"), "polo", keys));
+        Assert.Equal(3, BrandReferenceReader.BrandSearchRank(Row("3", "U.S. Polo Assn."), "polo", keys));
+        Assert.Equal(4, BrandReferenceReader.BrandSearchRank(Row("4", "Apolo"), "polo", keys));
     }
 
     [Fact]
