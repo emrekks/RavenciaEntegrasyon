@@ -571,7 +571,7 @@ internal sealed partial class InvoiceReconciliationService(
         // goes), as OperationalIssueAlerts reads it. A first open or a reopen counts by itself (IssueRecorder).
         var joined = after.Except(before).Any();
         if (joined && wasOpen && db.OperationalIssues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.DedupeKey == key) is { } open)
-            IssueRecorder.SeenUndoneByNewFailure(open);
+            SeenMarks.UndoneByNewFailure(open);
         return joined;
     }
 
