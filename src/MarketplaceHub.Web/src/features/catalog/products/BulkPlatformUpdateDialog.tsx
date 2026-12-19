@@ -194,9 +194,14 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
     return stores ? { text: `Hazır · ${format(stores)} mağazada yayında`, tone: 'success' } : { text: 'Hiçbir mağazada yayında değil', tone: 'neutral' }
   }
 
+  // Opened from one row's menu: the same window, worded for one product (its name and model code on one line).
+  const single = productIds.length === 1 && cardCount === 1 && records.length === 1
+  const only = single ? records[0] : undefined
+  const onlyState = only ? stateOf(only) : undefined
+
   return <PlatformUpdateDialog
-    eyebrow="Toplu İşlem"
-    intro={`Seçili ${format(cardCount)} ürün kartı (${format(productIds.length)} katalog kaydı) yalnız yayında olduğu mağazalarda güncellenir.`}
+    eyebrow={single ? 'Ürün' : 'Toplu İşlem'}
+    intro={single ? 'Ürün yalnız yayında olduğu mağazalarda güncellenir.' : `Seçili ${format(cardCount)} ürün kartı (${format(productIds.length)} katalog kaydı) yalnız yayında olduğu mağazalarda güncellenir.`}
     targets={targets}
     selectedIds={pickedIds}
     onSelectedIdsChange={setConnectionIds}
@@ -209,7 +214,9 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
     previewCards={checking ? undefined : connection => bulkUpdateCardsOn(sendable, connection).map(record => record.id)}
     onClose={close}
     onSend={fields => void send(fields)}>
-    <section className="platform-update-section bulk-platform-update-products" aria-labelledby="bulk-platform-update-products-title">
+    {only && onlyState ? <section className="platform-update-section bulk-platform-update-products" aria-label="Güncellenecek ürün">
+      <ul><li><span><strong title={only.title}>{only.title}</strong>{only.modelCode && <small>{only.modelCode}</small>}</span><span className={`publish-platform-status status-${onlyState.tone}`}><i aria-hidden="true" />{onlyState.text}</span></li></ul>
+    </section> : <section className="platform-update-section bulk-platform-update-products" aria-labelledby="bulk-platform-update-products-title">
       <header className="platform-update-section-head">
         <div>
           <h3 id="bulk-platform-update-products-title">Seçili Ürünler</h3>
@@ -228,6 +235,6 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
         })}
       </ul>
       {records.length > shownProducts && <small className="bulk-platform-update-more">ve {format(records.length - shownProducts)} ürün daha</small>}
-    </section>
+    </section>}
   </PlatformUpdateDialog>
 }

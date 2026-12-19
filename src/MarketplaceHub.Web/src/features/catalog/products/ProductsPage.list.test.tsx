@@ -164,7 +164,13 @@ describe('ProductsPage on the slim list answer', () => {
       act(() => items.find(button => button.textContent === 'Ürün Bilgilerini Güncelle')!.click())
       await until(() => Boolean(document.body.querySelector('#platform-update-title')))
       expect(document.body.querySelector('#platform-update-title')!.textContent).toBe('Ürün Bilgilerini Güncelle')
-      expect(document.body.querySelector('.bulk-platform-update-products')).toBeTruthy()
+      // One product: no Toplu İşlem, no Seçili Ürünler; its name and model code stand on one line.
+      const windowText = document.body.querySelector('.platform-update-modal')!.textContent ?? ''
+      expect(windowText).not.toContain('Toplu İşlem')
+      expect(windowText).not.toContain('Seçili Ürünler')
+      expect(document.body.querySelector('.platform-update-modal .eyebrow')!.textContent).toBe('Ürün')
+      expect(document.body.querySelector('.bulk-platform-update-products li')!.textContent).toContain('Triko Kazak')
+      expect(document.body.querySelector('.bulk-platform-update-products li')!.textContent).toContain('RYP001')
     })
 
     it('is off with the bar reason while no store takes an update, whatever the role', async () => {
