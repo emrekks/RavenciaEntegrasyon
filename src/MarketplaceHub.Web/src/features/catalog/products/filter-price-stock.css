@@ -6,6 +6,7 @@
 }
 .rr-layer .fps-modal .fps-fields input.rr-in { width: 100%; }
 @layer features {
+  .rr-layer .fps-modal .fps-mirror { margin: 12px 0 0; }
   .rr-layer .fps-modal .fps-warn { margin: 14px 0 0; color: var(--rr-warn); font-size: 13px; font-weight: 600; }
   .rr-layer .fps-modal .fps-skips { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
   .rr-layer .fps-modal .fps-skips li { display: grid; gap: 2px; font-size: 13px; line-height: 18px; }

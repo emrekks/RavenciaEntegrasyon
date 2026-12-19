@@ -67,15 +67,17 @@ export const listPassHint = (field: string | undefined, takesListPrice: boolean,
   field === 'both' && takesListPrice && failures.some(failure => failure.message.includes('liste fiyatı satış fiyatından küçük olamaz'))
     ? ' Satış ve Liste Fiyatı kutularını birlikte doldurun; boş bıraktığınız fiyat değişmez.' : ''
 
-type FieldRenderer = (label: string, value: string, set: (value: string) => void, className?: string) => ReactNode
+type FieldRenderer = (label: string, value: string, set: (value: string) => void, className?: string, hint?: string) => ReactNode
 // Step 2's price fields. Outside the product editor a price is written as typed (Değeri Yaz) or moved by a percent or an
 // amount from each variant's own value (İşlem); the field says which unit it takes. Changing İşlem empties the fields and
 // puts the cursor in the first, so a price typed before is never taken as a percent.
 // The phone's trigger shows the short name (%+) so it fits beside the two boxes and Uygula; the list keeps the full names.
 const shortOperation: Record<PriceOperation, string> = { SET: 'Yaz', PERCENT_UP: '%+', PERCENT_DOWN: '%−', AMOUNT_UP: '₺+', AMOUNT_DOWN: '₺−' }
-export function PriceStepFields({ kind, heading, operation, onOperation, sale, list, onSale, onList, field, withOperation }: {
+export function PriceStepFields({ kind, heading, operation, onOperation, sale, list, onSale, onList, field, withOperation, listHint }: {
   kind: Exclude<ValueKind, 'stock'>; heading: string; operation: PriceOperation; onOperation: (operation: PriceOperation) => void
   sale: string; list: string; onSale: (value: string) => void; onList: (value: string) => void; field: FieldRenderer; withOperation: boolean
+  /** Liste Fiyatına da Uygula is ticked: what the empty list box says (quick-price-operations.ts › mirroredListHint). */
+  listHint?: string
 }) {
   const unit = withOperation && isPercentOperation(operation) ? '(%)' : '(₺)'
   const choose = (value: PriceOperation) => {
@@ -86,8 +88,14 @@ export function PriceStepFields({ kind, heading, operation, onOperation, sale, l
   return <>
     {withOperation && <div className="rr-fld rr-qe-f200"><small>İşlem</small><PanelSelect ariaLabel="İşlem" value={operation} onChange={choose} options={options} triggerLabel={onPhoneScreen() ? shortOperation[operation] : undefined} /></div>}
     {kind !== 'list' && field(kind === 'both' ? `Satış Fiyatı ${unit}` : heading.replace('(₺)', unit), sale, onSale, 'rr-qe-f140')}
-    {(kind === 'both' || kind === 'list') && field(`Liste Fiyatı ${unit}`, list, onList, 'rr-qe-f140')}
+    {(kind === 'both' || kind === 'list') && field(`Liste Fiyatı ${unit}`, list, onList, 'rr-qe-f140', listHint)}
   </>
+}
+
+// "Liste Fiyatına da Uygula" under the price row (19 Dec 2026): ticked, the list box left empty moves with the sale box's change, or
+// is raised to a sale price written above it (quick-price-operations.ts › appliedListText, raisedListPrice).
+export function MirrorListCheck({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return <label className="rr-cklabel rr-qe-mirror"><input type="checkbox" className="rr-cb" checked={checked} onChange={event => onChange(event.target.checked)} />Liste Fiyatına da Uygula</label>
 }
 
 // One price cell: the read-only price of a marketplace that follows the panel (follow), else the box (or, for both prices,

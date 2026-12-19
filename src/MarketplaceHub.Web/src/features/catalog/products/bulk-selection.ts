@@ -24,13 +24,24 @@ type SelectionFacts = {
 // What a bulk window works on, fixed when it opens: the bar's picked cards or every product of the filter. records: the cards
 // the page holds of them (each window reads what it needs beyond).
 export type BulkTarget = { scope: BulkScope; ids: string[]; cardCount: number; records: Product[] }
+// The page's own filter, which the list head's panel shows and sets (one filter: a pick there filters the list too).
+export type FilterBulkFilters = {
+  status: string; setStatus: (value: string) => void
+  stock: string; setStock: (value: string) => void
+  tags: string; setTags: (value: string) => void
+  platform: string; setPlatform: (value: string) => void
+  search: string; setSearch: (value: string) => void
+  // The extra platform names the list's Platform Durumu filter offers (ProductPlatformFilterPop).
+  platforms: string[]
+}
 // What the list head's panel (FilterBulkPanel.tsx) takes from the page: the role, the connections, the page's windows opened on
-// the filter's products and its toasts.
+// the filter's products, its toasts and its filter.
 export type FilterBulkOptions = {
   elevatedDenied: boolean
   connections: readonly MarketplaceConnection[]
   open: (target: BulkTarget) => BulkHandlers
   notify: (title: string, message: string, kind: 'error' | 'info') => void
+  filters: FilterBulkFilters
 }
 
 const counts = (plan: BulkStatusPlan) => ({ targets: plan.targetIds.length, already: plan.alreadyIds.length, drafts: plan.draftIds.length })

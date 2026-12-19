@@ -138,7 +138,7 @@ export const bulkActions: readonly BulkAction[] = [
   // Güncelle already is "pick what goes, then send": Fiyat, Stok, KDV and the product information, per store, only what differs
   // from what the store last confirmed (BulkPlatformUpdateDialog). Its description says so (owner, 15 Dec 2026).
   {
-    id: 'marketplace.update', group: 'marketplace', label: 'Ürün Bilgilerini Güncelle', description: 'Ürün bilgisi, kargo, fiyat ve stokta değişenleri pazaryerine gönder', icon: 'refresh', order: 20,
+    id: 'marketplace.update', group: 'marketplace', label: 'Ürün Bilgilerini Güncelle', description: 'Değişen ürün bilgisi, fiyat ve stoğu pazaryerine gönder', icon: 'refresh', order: 20,
     availability: context => context.updateMenu.disabled ? { enabled: false, text: context.updateMenu.detail } : { enabled: true }, run: context => context.open.update()
   },
   {
@@ -206,6 +206,8 @@ function limitState(limit: BulkLimit | undefined, context: BulkContext): BulkAva
 // filter off when it is not offered there; then off by its own rule (a role, nothing to change) and last by its endpoint's limit.
 export function bulkItemState(action: BulkAction, context: BulkContext): { enabled: boolean; text: string } {
   const notInFilter = context.scope === 'filter' && action.notInFilter ? { enabled: false, text: action.notInFilter } : null
+  // Nothing to act on yet (the list head's panel before a filter is picked or read): off, saying what the item does.
+  if (!context.ids.length) return { enabled: false, text: bulkScopedText(notInFilter?.text ?? action.description, context.scope) }
   const availability = notInFilter ?? action.availability(context)
   const result = (availability.enabled ? limitState(action.limit, context) : null) ?? availability
   const enabled = context.ids.length > 0 && result.enabled
