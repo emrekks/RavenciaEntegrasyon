@@ -23,11 +23,11 @@ internal static class FailedJobSweep
     internal static async Task<int> PagesAsync(AppDbContext db, string resourceType, Expression<Func<IntegrationJob, bool>> failed, DateTimeOffset now,
         Func<IReadOnlyList<FailedJob>, Task<int>> handle, CancellationToken cancellationToken, Guid? tenantId = null)
     {
-        var scope = db.IntegrationJobs.AsNoTracking().Where(failed).Where(x => x.ConnectionId != null);
+        var scope = db.IntegrationJobs.AcrossTenants("IntegrationJob@FailedJobSweep.PagesAsync").AsNoTracking().Where(failed).Where(x => x.ConnectionId != null);
         if (tenantId is { } onlyTenant) scope = scope.Where(x => x.TenantId == onlyTenant);
         var connections = await scope.Select(x => new { x.TenantId, ConnectionId = x.ConnectionId!.Value }).Distinct().ToListAsync(cancellationToken);
         if (connections.Count == 0) return 0;
-        var cursorQuery = db.SyncCursors.Where(x => x.ResourceType == resourceType);
+        var cursorQuery = db.SyncCursors.AcrossTenants("SyncCursor@FailedJobSweep.PagesAsync").Where(x => x.ResourceType == resourceType);
         if (tenantId is { } cursorTenant) cursorQuery = cursorQuery.Where(x => x.TenantId == cursorTenant);
         var cursors = (await cursorQuery.ToListAsync(cancellationToken)).ToDictionary(x => (x.TenantId, x.ConnectionId));
         var handled = 0;

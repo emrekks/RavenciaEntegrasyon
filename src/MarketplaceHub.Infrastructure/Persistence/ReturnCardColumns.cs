@@ -156,7 +156,7 @@ public static class ReturnCardColumns
         Guid? after = null;
         while (true)
         {
-            var query = db.ReturnClaims.AsNoTracking();
+            var query = db.ReturnClaims.AcrossTenants("ReturnClaim@ReturnCardColumns.RefreshAsync").AsNoTracking();
             if (after is { } last) query = query.Where(x => x.Id.CompareTo(last) > 0);
             var batch = await RefreshAsync(db, query.OrderBy(x => x.Id).Take(batchSize), cancellationToken);
             if (batch.Seen == 0) return (seen, written, lost);
@@ -199,7 +199,7 @@ public static class ReturnCardColumns
     public static async Task<List<Guid>> StaleTenantsAsync(AppDbContext db, CancellationToken cancellationToken)
     {
         var stale = new List<Guid>();
-        foreach (var tenantId in await db.ReturnClaims.AsNoTracking().Select(x => x.TenantId).Distinct().ToListAsync(cancellationToken))
+        foreach (var tenantId in await db.ReturnClaims.AcrossTenants("ReturnClaim@ReturnCardColumns.StaleTenantsAsync").AsNoTracking().Select(x => x.TenantId).Distinct().ToListAsync(cancellationToken))
         {
             var rawStatuses = await db.ReturnLines.AsNoTracking().Where(x => x.TenantId == tenantId).Select(x => x.RawStatus).Distinct().ToListAsync(cancellationToken);
             var (accepted, waiting, blank) = ReturnQueryService.SplitLineStatusSets(rawStatuses);

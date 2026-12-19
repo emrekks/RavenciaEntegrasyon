@@ -77,6 +77,19 @@
       "what": "The declarations of design-system.css that went, unchanged, from unlayered into @layer features in the commit. A layered declaration loses to every unlayered one, so each pair with a rule that stayed where it was changed winner in the model.",
       "why": "The shared platform mark, the notice rules (.error, .notice, .success) and two blocks of component rules (invoice screens and windows, the platform update split, publish facts, questions, the date range picker). No rendered state shows one of these pairs deciding a value differently: the other side needs another element, class, state or window, or the model reads :is() lists and tag-only subjects loosely.",
       "verified": "Style snapshot of all 351 scenarios of style-scenarios.mjs (every route, light and dark theme, hover, focus, picker and window states) at 1920/1262/402 px before and after: 0 differences, 14 Dec 2026."
+    },
+    {
+      "id": "layer-reports",
+      "commit": "658bacf70",
+      "file": "src/features/reports/reports.css",
+      "from": null,
+      "to": "features",
+      "declarations": 2439,
+      "fingerprint": "746910437b3e84d4ff89eb9cb132f01f982c687e",
+      "pairs": 2292,
+      "what": "The declarations of reports.css that went, unchanged, from unlayered into @layer features in the commit (858 rules); the 181 rules an unlayered shared rule or a sibling decides, and every rule that sets --kpi-columns, --reports-* or --rv-card-bg-size, stay unlayered before the block. A layered declaration loses to every unlayered one, so each pair with a rule that stayed where it was changed winner in the model.",
+      "why": "The Raporlar rules are scoped to .app-shell.stitch-shell main .reports-page and the report classes (.reports-*, ReportsPage.tsx and reports-page/*.tsx); the other side needs a class or element of another screen or component, or is a shared rule on the same element (button, select, th/td, tags, .content, .error) whose properties were found by style-culprits.mjs on the rendered pages and kept unlayered, so the two never meet on one element with a different value. The model pairs them because it reads class lists and tag-only subjects loosely. The owner approved raising the rule ceiling to 7 for this one-move, one-rule layer move (19 Dec 2026).",
+      "verified": "Style snapshot of every Raporlar tab (overview with tip, hover, focus, more, week; profit with delta; payouts, orders, products, stock, ops, customers, geo with world and regions; dark and light) and the Promosyonlar page, which imports reports.css, at 1440/1024/390 px before (origin/main build) and after: 0 differences. First attempt with the whole file layered gave 195,195 differences; style-culprits named the rules that must stay unlayered, three rounds later 0. 19 Dec 2026."
     }
   ],
   "entries": [

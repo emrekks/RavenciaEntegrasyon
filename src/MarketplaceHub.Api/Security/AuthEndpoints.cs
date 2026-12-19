@@ -159,7 +159,7 @@ public static class AuthEndpoints
         }
         AuthAudit.Record(db, context, AuthAudit.PasswordChanged, user.Id, session.TenantId, "other-sessions-revoked", time.GetUtcNow(), session.Id);
         user.ForcePasswordChange = false; user.SessionVersion++;
-        await db.UserSessions.Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked)
+        await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.ChangePasswordAsync").Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),
                 context.RequestAborted);
         var security = await db.UserSecurities.SingleAsync(x => x.UserId == user.Id, context.RequestAborted);
@@ -203,7 +203,7 @@ public static class AuthEndpoints
     private static async Task<IResult> SessionsAsync(HttpContext context, AppDbContext db)
     {
         var session = RequireSession(context, SessionState.Active); if (session is null) return Forbidden(context);
-        var sessions = await db.UserSessions.AsNoTracking().Where(x => x.UserId == session.UserId).OrderByDescending(x => x.IssuedAt)
+        var sessions = await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.SessionsAsync").AsNoTracking().Where(x => x.UserId == session.UserId).OrderByDescending(x => x.IssuedAt)
             .Select(x => new { x.Id, x.State, x.IssuedAt, x.LastSeenAt, x.ExpiresAt, current = x.Id == session.Id }).ToListAsync(context.RequestAborted);
         var response = sessions.Select(x => new { x.Id, state = SessionStateWire(x.State), x.IssuedAt, x.LastSeenAt, x.ExpiresAt, x.current });
         return Results.Ok(response);
@@ -270,7 +270,7 @@ public static class AuthEndpoints
         security.PendingProtectedTotpSecret = null; security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = step;
         security.BumpVersion();
         user.SessionVersion++; session.SessionVersion = user.SessionVersion;
-        var revoked = await db.UserSessions.Where(x => x.UserId == session.UserId && x.Id != session.Id && x.State != SessionState.Revoked)
+        var revoked = await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.MfaConfirmAsync").Where(x => x.UserId == session.UserId && x.Id != session.Id && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), context.RequestAborted);
         await db.RecoveryCodes.Where(x => x.UserId == session.UserId && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, now), context.RequestAborted);
         AuthAudit.Record(db, context, replacing ? AuthAudit.MfaReplaced : AuthAudit.MfaEnabled, session.UserId, session.TenantId, $"totp; previous-recovery-codes-invalidated; other-sessions-revoked={revoked}", now, session.Id);
@@ -381,7 +381,7 @@ public static class AuthEndpoints
         security.RecoveryBatchId = null; security.BumpVersion();
         await db.RecoveryCodes.Where(x => x.UserId == user.Id && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, time.GetUtcNow()), context.RequestAborted);
         user.SessionVersion++; session.SessionVersion = user.SessionVersion;
-        await db.UserSessions.Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked)
+        await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.MfaDisableAsync").Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),
                 context.RequestAborted);
         await db.SaveChangesAsync(context.RequestAborted); return Results.NoContent();
@@ -408,7 +408,8 @@ public static class AuthEndpoints
     private static async Task<IResult> RevokeSessionAsync(Guid id, HttpContext context, AppDbContext db, TimeProvider time)
     {
         var current = RequireSession(context, SessionState.Active); if (current is null) return Forbidden(context);
-        var target = await db.UserSessions.SingleOrDefaultAsync(x => x.Id == id && x.UserId == current.UserId, context.RequestAborted); if (target is null) return ApiProblems.NotFound(context, "Oturum bulunamadı.");
+        var target = await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.RevokeSessionAsync")
+            .SingleOrDefaultAsync(x => x.Id == id && x.UserId == current.UserId, context.RequestAborted); if (target is null) return ApiProblems.NotFound(context, "Oturum bulunamadı.");
         target.State = SessionState.Revoked; target.RevokedAt = time.GetUtcNow();
         AuthAudit.Record(db, context, AuthAudit.SessionRevoked, current.UserId, current.TenantId, target.Id == current.Id ? "current-session" : "by-user", target.RevokedAt.Value, target.Id);
         await db.SaveChangesAsync(context.RequestAborted); return Results.NoContent();
@@ -417,7 +418,7 @@ public static class AuthEndpoints
     private static async Task<IResult> RevokeOthersAsync(HttpContext context, AppDbContext db, TimeProvider time)
     {
         var current = RequireSession(context, SessionState.Active); if (current is null) return Forbidden(context);
-        var revoked = await db.UserSessions.Where(x => x.UserId == current.UserId && x.Id != current.Id && x.State != SessionState.Revoked)
+        var revoked = await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.RevokeOthersAsync").Where(x => x.UserId == current.UserId && x.Id != current.Id && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),
                 context.RequestAborted);
         AuthAudit.Record(db, context, AuthAudit.OtherSessionsRevoked, current.UserId, current.TenantId, $"count={revoked}", time.GetUtcNow(), current.Id);
@@ -429,7 +430,7 @@ public static class AuthEndpoints
     {
         var current = RequireSession(context, SessionState.Active); if (current is null) return Forbidden(context);
         if (id == current.Id) return Problem("CURRENT_SESSION_DELETE_REFUSED", "Açık olan oturum silinemez.", 409);
-        var deleted = await db.UserSessions
+        var deleted = await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.DeleteClosedSessionAsync")
             .Where(x => x.Id == id && x.UserId == current.UserId && x.State == SessionState.Revoked)
             .ExecuteDeleteAsync(context.RequestAborted);
         return deleted == 1 ? Results.NoContent() : Problem("SESSION_NOT_CLOSED", "Yalnız kapanmış oturumlar silinebilir.", 409);
@@ -438,7 +439,7 @@ public static class AuthEndpoints
     private static async Task<IResult> DeleteClosedSessionsAsync(HttpContext context, AppDbContext db)
     {
         var current = RequireSession(context, SessionState.Active); if (current is null) return Forbidden(context);
-        await db.UserSessions
+        await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.DeleteClosedSessionsAsync")
             .Where(x => x.UserId == current.UserId && x.Id != current.Id && x.State == SessionState.Revoked)
             .ExecuteDeleteAsync(context.RequestAborted);
         return Results.NoContent();
@@ -566,7 +567,7 @@ public static class AuthEndpoints
     private static IResult InvalidCredentials() => Problem("INVALID_CREDENTIALS", "E-posta veya parola hatalı.", 401);
     private static IResult InvalidBody(string message) => Problem("INVALID_REQUEST", message, 400);
     private static IQueryable<TenantMembership> ActiveTenantMemberships(AppDbContext db, Guid userId) =>
-        db.TenantMemberships.AsNoTracking()
+        db.TenantMemberships.AcrossTenants("TenantMembership@AuthEndpoints.ActiveTenantMemberships").AsNoTracking()
             .Where(x => x.UserId == userId && x.Status == RecordStatus.Active)
             .Join(db.Tenants.AsNoTracking().Where(x => x.Status == RecordStatus.Active), membership => membership.TenantId, tenant => tenant.Id, (membership, _) => membership);
     private static Task<bool> HasActiveTenantMembershipAsync(AppDbContext db, Guid userId, Guid tenantId, CancellationToken cancellationToken) =>

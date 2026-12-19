@@ -20,8 +20,9 @@ public static class BackgroundRunSweep
     {
         var now = timeProvider.GetUtcNow();
         var changed = await CloseOrphansAsync(db, now, cancellationToken);
-        var running = await db.Set<BackgroundRun>().AsNoTracking().Where(x => x.Status == BackgroundRunStatuses.Running
-                && !db.Set<BackgroundRunItem>().Any(item => item.TenantId == x.TenantId && item.RunId == x.Id && (item.Status == BackgroundRunItemStatuses.Queued || item.Status == BackgroundRunItemStatuses.Running)))
+        var openItems = db.Set<BackgroundRunItem>().AcrossTenants("BackgroundRunItem@BackgroundRunSweep.SweepAsync");
+        var running = await db.Set<BackgroundRun>().AcrossTenants("BackgroundRun@BackgroundRunSweep.SweepAsync").AsNoTracking().Where(x => x.Status == BackgroundRunStatuses.Running
+                && !openItems.Any(item => item.TenantId == x.TenantId && item.RunId == x.Id && (item.Status == BackgroundRunItemStatuses.Queued || item.Status == BackgroundRunItemStatuses.Running)))
             .Select(x => new { x.TenantId, x.Id }).Take(MaximumPerPass).ToListAsync(cancellationToken);
         foreach (var run in running)
             if (await BackgroundRuns.TryCompleteAsync(db, run.TenantId, run.Id, now, cancellationToken)) changed++;
@@ -29,16 +30,17 @@ public static class BackgroundRunSweep
         changed += await RefreshUnknownAsync(db, now, cancellationToken);
         // Z11: finished runs go after BackgroundRunPolicy.Retention (their items with them); a running one never.
         var cutoff = now - BackgroundRunPolicy.Retention;
-        await db.Set<BackgroundRun>().Where(x => x.Status == BackgroundRunStatuses.Completed && x.CompletedAt < cutoff)
+        await db.Set<BackgroundRun>().AcrossTenants("BackgroundRun@BackgroundRunSweep.SweepAsync").Where(x => x.Status == BackgroundRunStatuses.Completed && x.CompletedAt < cutoff)
             .OrderBy(x => x.CompletedAt).Take(MaximumPerPass).ExecuteDeleteAsync(cancellationToken);
         return changed;
     }
 
     private static async Task<int> CloseOrphansAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var orphans = await db.Set<BackgroundRunItem>()
+        var openJobs = db.IntegrationJobs.AcrossTenants("IntegrationJob@BackgroundRunSweep.CloseOrphansAsync");
+        var orphans = await db.Set<BackgroundRunItem>().AcrossTenants("BackgroundRunItem@BackgroundRunSweep.CloseOrphansAsync")
             .Where(item => (item.Status == BackgroundRunItemStatuses.Queued || item.Status == BackgroundRunItemStatuses.Running)
-                && !db.IntegrationJobs.Any(job => job.TenantId == item.TenantId && job.Id == item.JobId
+                && !openJobs.Any(job => job.TenantId == item.TenantId && job.Id == item.JobId
                     && (job.Status == JobStatus.Pending || job.Status == JobStatus.Leased || job.Status == JobStatus.RetryScheduled)))
             .OrderBy(item => item.CreatedAt).Take(MaximumPerPass).ToListAsync(cancellationToken);
         var changed = 0;
@@ -85,7 +87,7 @@ public static class BackgroundRunSweep
     private static async Task<int> RefreshUnknownAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var since = now - RefreshUnknownFor;
-        var unknown = (await db.Set<BackgroundRunItem>().Where(item => item.Status == BackgroundRunItemStatuses.Unknown && item.CompletedAt >= since
+        var unknown = (await db.Set<BackgroundRunItem>().AcrossTenants("BackgroundRunItem@BackgroundRunSweep.RefreshUnknownAsync").Where(item => item.Status == BackgroundRunItemStatuses.Unknown && item.CompletedAt >= since
                 && item.ErrorCode != BackgroundRuns.ClaimGone.Code)
             .OrderBy(item => item.CheckedAt ?? item.CompletedAt).Take(MaximumPerPass).ToListAsync(cancellationToken))
             .Where(item => item.CheckedAt is null || now - item.CheckedAt >= RecheckAfter(now - item.CompletedAt!.Value)).ToList();

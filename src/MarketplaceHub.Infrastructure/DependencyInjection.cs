@@ -40,7 +40,17 @@ public static class DependencyInjection
         AddInvoicingBillingClasses(services);
         AddCatalogClasses(services);
         AddInvoicingJobClasses(services);
+        AddTenantQueryScope(services, configuration);
         return services;
+    }
+
+    // ARC-011 F2: the AppDbContext's tenant filter scope, one per DI scope (TenantQueryFilter). The switch Database:TenantFilter:Enforce
+    // (default off: no filter in the model) is read once here; the request's tenant comes from the API's ITenantContextAccessor, which
+    // the worker does not register (its job scopes call TenantQueryScope.Use with the leased job's tenant).
+    private static void AddTenantQueryScope(IServiceCollection services, IConfiguration configuration)
+    {
+        var enforced = configuration.GetValue(TenantQueryFilter.SwitchKey, false);
+        services.AddScoped(provider => new TenantQueryScope(enforced, provider.GetService<ITenantContextAccessor>()));
     }
 
     private static void AddPersistenceAndIdentity(IServiceCollection services, IConfiguration configuration, string connection, string keysRoot)
@@ -169,6 +179,7 @@ public static class DependencyInjection
         services.AddSingleton<CategoryRequirementsCache>();
         services.AddSingleton<WebhookStatusCache>();
         services.AddScoped<ICatalogService, CatalogService>();
+        services.AddScoped<IVariantCostService, VariantCostService>();
         // The "Platformlarda Güncelle" summary (read only) and its marketplace values (MarketplaceKnownListingValueStore).
         services.AddScoped<IProductUpdatePreviewService, ProductUpdatePreviewService>();
         services.AddScoped<IMarketplaceKnownListingValues, MarketplaceKnownListingValuesReader>();

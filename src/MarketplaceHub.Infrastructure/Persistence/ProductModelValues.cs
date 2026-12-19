@@ -408,7 +408,7 @@ public static class ProductModelValues
     // the copy-difference report (ModelMirror.ReportGapsAsync) is gone (29 Nov 2026).
     public static async Task AlignStaleAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var tenants = await db.ProductModels.AsNoTracking().Select(x => x.TenantId).Distinct().ToListAsync(cancellationToken);
+        var tenants = await db.ProductModels.AcrossTenants("ProductModel@ProductModelValues.AlignStaleAsync").AsNoTracking().Select(x => x.TenantId).Distinct().ToListAsync(cancellationToken);
         foreach (var tenantId in tenants)
         {
             // A card the previous release linked during the deploy to a model of its own although it carries a code (its
@@ -425,7 +425,7 @@ public static class ProductModelValues
     // different category attributes: logged only).
     public static async Task<(int Models, int Written, int AttributesSpread)> RefreshAllAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var tenants = await db.ProductModels.AsNoTracking().Select(x => x.TenantId).Distinct().ToListAsync(cancellationToken);
+        var tenants = await db.ProductModels.AcrossTenants("ProductModel@ProductModelValues.RefreshAllAsync").AsNoTracking().Select(x => x.TenantId).Distinct().ToListAsync(cancellationToken);
         tenants.AddRange((await db.OperationalIssues.AsNoTracking().Where(x => x.Code == DifferCode && x.Status != IssueStatus.Resolved && x.TenantId != null).Select(x => x.TenantId!.Value).ToListAsync(cancellationToken)).Except(tenants));
         int models = 0, written = 0, spread = 0;
         foreach (var tenantId in tenants)

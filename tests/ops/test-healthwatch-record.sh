@@ -39,11 +39,28 @@ cat > "$work/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 printf '%b' "${UNITS_FAILED:-}"
 EOF
+# CONTAINERS (optional): "<id>=<created>=<health>" words, in the order docker ps prints them, for every service; without it
+# one healthy "container-id".
 cat > "$work/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
-  ps) printf 'container-id\n' ;;
-  inspect) if [[ "$*" == *Config.Env* ]]; then printf '%b' "${WORKER_ENV:-}"; else printf 'healthy\n'; fi ;;
+  ps)
+    if [[ -z "${CONTAINERS:-}" ]]; then printf 'container-id\n'; exit 0; fi
+    for entry in $CONTAINERS; do printf '%s\n' "${entry%%=*}"; done ;;
+  inspect)
+    if [[ "$*" == *Config.Env* ]]; then printf '%b' "${WORKER_ENV:-}"; exit 0; fi
+    if [[ -z "${CONTAINERS:-}" ]]; then printf 'healthy\n'; exit 0; fi
+    if [[ "$*" == *'{{.Created}}'* ]]; then
+      shift 3
+      for id in "$@"; do
+        for entry in $CONTAINERS; do
+          [[ "${entry%%=*}" != "$id" ]] || { rest="${entry#*=}"; printf '%s %s\n' "${rest%%=*}" "$id"; }
+        done
+      done
+    else
+      id="${*: -1}"
+      for entry in $CONTAINERS; do [[ "${entry%%=*}" != "$id" ]] || printf '%s\n' "${entry##*=}"; done
+    fi ;;
   volume) printf '%s\n' "$BACKUP_ROOT" ;;
   exec)
     sql="${*: -1}"
@@ -97,6 +114,15 @@ status=0; output="$(UPTIME_FILE="$work/uptime-young" watch)" || status=$?
 assert_eq "0" "$status" "a freshly booted host is skipped without a failure"
 assert_contains "$output" "still starting" "and says so"
 assert_eq "$before" "$(cat "$work/state/last.txt")" "the record is left alone"
+
+# 1c. Two api copies during a full release's rollover (OPS-006): the newest running copy is judged, whatever order docker ps
+# prints (here the old one first). The old copy being stopped does not count; the new one still starting does.
+status=0; output="$(CONTAINERS="old=2026-12-19T10:00:00Z=unhealthy new=2026-12-19T10:05:00.5Z=healthy" watch)" || status=$?
+assert_eq "0" "$status" "the new copy healthy, the old one stopping: a healthy run ($output)"
+status=0; output="$(CONTAINERS="old=2026-12-19T10:00:00Z=healthy new=2026-12-19T10:05:00.5Z=starting" watch)" || status=$?
+assert_eq "1" "$status" "the new copy still starting is what the run reports"
+assert_contains "$(last)" "- api starting" "last.txt names the new copy's state"
+status=0; output="$(watch)" || status=$?
 
 # 2. A failed ravencia unit is a problem and stays in last.txt.
 status=0; output="$(UNITS_FAILED='ravencia-wal-ship.service loaded failed failed Publish the WAL\n' watch)" || status=$?

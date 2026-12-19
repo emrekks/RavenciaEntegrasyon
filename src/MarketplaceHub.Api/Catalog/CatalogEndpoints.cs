@@ -294,7 +294,7 @@ public static partial class CatalogEndpoints
                     : failure!)
                 : Unauthorized(http))
                 .Produces<VariantDefaultPricesView>().IfMatch().Idempotent(WriteReasons.VersionGuarded);
-        MapQuickEditPriceWrites(api);
+        MapQuickEditPriceWrites(api); QuickEditCostWriteEndpoints.Map(api);
         api.MapDelete("/products/{id:guid}", async (Guid id, HttpContext http, ICatalogService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);

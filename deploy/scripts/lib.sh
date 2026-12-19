@@ -253,12 +253,34 @@ record_last_success() {
   mv -f -- "$deploy_state_dir/.last-success.tmp" "$deploy_state_dir/.last-success"
 }
 
+# Of the given container ids, the one Docker created last (by its creation time, not by the order docker ps prints).
+# Docker writes .Created as RFC 3339 in UTC with up to nine fraction digits and drops trailing zeros, so the fraction is
+# padded before the text sort. One id is printed as it is.
+newest_container() {
+  (($#)) || return 0
+  if (($# == 1)); then printf '%s\n' "$1"; return 0; fi
+  "${sudo_cmd[@]}" docker inspect --format '{{.Created}} {{.Id}}' "$@" \
+    | awk '{ n = split($1, part, "."); time = part[1]; fraction = (n > 1 ? part[2] : ""); sub(/Z$/, "", time); sub(/Z$/, "", fraction)
+             while (length(fraction) < 9) fraction = fraction "0"
+             print time "." fraction " " $2 }' \
+    | sort -r | sed -n '1s/^[^ ]* //p'
+}
+
+# The running container of a Compose service that a script reads or acts on, found by its labels and never by its name.
+# A full release runs a second api copy for a few seconds (OPS-006, api-rollover.sh; it is named marketplacehub-api-<n>):
+# the newest running copy is the one that stays. Empty when none runs.
+running_service_container() {
+  local -a ids=()
+  mapfile -t ids < <("${sudo_cmd[@]}" docker ps -q \
+    --filter label=com.docker.compose.project=marketplacehub \
+    --filter "label=com.docker.compose.service=$1")
+  newest_container "${ids[@]}"
+}
+
 # Image the running service container was created from (empty when not running).
 running_service_image() {
   local container
-  container="$("${sudo_cmd[@]}" docker ps -q \
-    --filter label=com.docker.compose.project=marketplacehub \
-    --filter "label=com.docker.compose.service=$1" | sed -n 1p)"
+  container="$(running_service_container "$1")"
   [[ -n "$container" ]] || return 0
   "${sudo_cmd[@]}" docker inspect --format '{{.Config.Image}}' "$container"
 }
@@ -266,9 +288,7 @@ running_service_image() {
 # Image ID (sha256:...) the running service container was created from (empty when not running).
 running_service_image_id() {
   local container
-  container="$("${sudo_cmd[@]}" docker ps -q \
-    --filter label=com.docker.compose.project=marketplacehub \
-    --filter "label=com.docker.compose.service=$1" | sed -n 1p)"
+  container="$(running_service_container "$1")"
   [[ -n "$container" ]] || return 0
   "${sudo_cmd[@]}" docker inspect --format '{{.Image}}' "$container"
 }
@@ -294,9 +314,7 @@ running_release_revision() {
 # Compose config hash label of the running service container (empty when not running).
 running_service_config_hash() {
   local container
-  container="$("${sudo_cmd[@]}" docker ps -q \
-    --filter label=com.docker.compose.project=marketplacehub \
-    --filter "label=com.docker.compose.service=$1" | sed -n 1p)"
+  container="$(running_service_container "$1")"
   [[ -n "$container" ]] || return 0
   "${sudo_cmd[@]}" docker inspect --format '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$container"
 }

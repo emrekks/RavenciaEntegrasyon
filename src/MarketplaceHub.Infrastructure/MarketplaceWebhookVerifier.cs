@@ -15,7 +15,7 @@ public sealed class MarketplaceWebhookVerifier(
 {
     public async ValueTask<AdapterResult<VerifiedWebhookEnvelope>> VerifyAsync(ReadOnlyMemory<byte> rawBody, IReadOnlyDictionary<string, string> headers, Guid connectionId, Guid subscriptionId, CancellationToken cancellationToken)
     {
-        var platform = await db.PlatformConnections.AsNoTracking()
+        var platform = await db.PlatformConnections.AcrossTenants("PlatformConnection@MarketplaceWebhookVerifier.VerifyAsync").AsNoTracking()
             .Where(x => x.Id == connectionId)
             .Select(x => x.PlatformCode)
             .SingleOrDefaultAsync(cancellationToken);

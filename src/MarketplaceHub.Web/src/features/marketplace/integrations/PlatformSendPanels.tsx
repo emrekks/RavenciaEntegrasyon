@@ -25,7 +25,7 @@ export function PazaramaSaleStatusPanel({ connectionId, writesEnabled, connectio
     ),
     onSuccess: (result, close) => {
       setFeedback({ kind: 'info', title: close ? 'Satışa Kapatma Başladı' : 'Satışa Açma Başladı', message: `${codes.length} barkod için aktarım sürüyor; sonuç gelince bildirilecek.` })
-      if (result?.jobId) followJobs([{ jobId: result.jobId, platformName: 'Pazarama', what: `satışa ${close ? 'kapatma' : 'açma'}` }], { operation: 'Satışa Aç / Kapat', connectionId, platformCode: 'PAZARAMA' })
+      if (result?.jobId) followJobs([{ jobId: result.jobId, platformName: 'Pazarama', what: `satışa ${close ? 'kapatma' : 'açma'}` }], { operation: 'Satışa Aç / Kapat', connectionId, platformCode: 'PAZARAMA' }, { listedInCalisanlar: true })
     },
     onError: reason => setFeedback(failureNotice(reason, 'Satışa açma/kapatma başlatılamadı.'))
   })
@@ -55,7 +55,7 @@ export function PriceStockSendPanel({ connectionId, writesEnabled, connectionAct
     mutationFn: () => hubApi<ApiAnswer<'postConnectionsByConnectionIdPriceInventorySyncJobs'>>(`/connections/${connectionId}/price-inventory-sync-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' }),
     onSuccess: result => {
       setFeedback({ kind: 'info', title: `${platformName} Aktarımı Başladı`, message: 'Değişen tüm fiyat ve stoklar gönderiliyor; sonuç gelince bildirilecek.' })
-      if (result?.jobId) followJobs([{ jobId: result.jobId, platformName, what: 'fiyat-stok' }], { operation: 'Fiyat ve Stok Gönder', connectionId })
+      if (result?.jobId) followJobs([{ jobId: result.jobId, platformName, what: 'fiyat-stok' }], { operation: 'Fiyat ve Stok Gönder', connectionId }, { listedInCalisanlar: true })
     },
     onError: reason => setFeedback(failureNotice(reason, 'Fiyat-stok gönderimi başlatılamadı.'))
   })
@@ -95,7 +95,7 @@ export function HepsiburadaSitPriceStockPanel({ connectionId, connectionReady }:
     onSuccess: result => {
       setJobId(result.jobId ?? null)
       setFeedback({ kind: 'info', title: 'Stok ve Fiyat Yüklemesi Başladı', message: 'Sonuç gelince bildirilecek. Pazaryerinin yükleme numarasını İşlem Takibi’nde görebilirsiniz.' })
-      if (result.jobId) followJobs([{ jobId: result.jobId, platformName: 'Hepsiburada', what: 'stok ve fiyat yüklemesi' }], { operation: 'Stok ve Fiyat Gönder', connectionId, platformCode: 'HEPSIBURADA' })
+      if (result.jobId) followJobs([{ jobId: result.jobId, platformName: 'Hepsiburada', what: 'stok ve fiyat yüklemesi' }], { operation: 'Stok ve Fiyat Gönder', connectionId, platformCode: 'HEPSIBURADA' }, { listedInCalisanlar: true })
     },
     onError: reason => setFeedback(failureNotice(reason, 'Stok ve fiyat yüklemesi başlatılamadı.'))
   })

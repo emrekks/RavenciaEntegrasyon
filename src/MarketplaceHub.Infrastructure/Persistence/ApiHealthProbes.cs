@@ -16,7 +16,7 @@ public sealed class ApiHealthProbes(AppDbContext db)
     {
         var oldestRunnable = await QueueHealthService.OldestRunnableAvailableAtAsync(db, now, cancellationToken);
         var staleLeaseCutoff = now - TimeSpan.FromMinutes(5);
-        var staleLeases = await db.IntegrationJobs.AsNoTracking()
+        var staleLeases = await db.IntegrationJobs.AcrossTenants("IntegrationJob@ApiHealthProbes.JobQueueAsync").AsNoTracking()
             .CountAsync(job => job.Status == JobStatus.Leased && job.LeaseExpiresAt < staleLeaseCutoff, cancellationToken);
         return (oldestRunnable, staleLeases);
     }

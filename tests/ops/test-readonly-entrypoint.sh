@@ -128,6 +128,15 @@ assert_eq $'img:marketplacehub-caddy-1\nimg:marketplacehub-api-1,img:marketplace
 reset
 out="$(run errors 1h)"
 assert_contains "$out" "== api" "errors still reads the api"
+# Both copies running (OPS-006: the few seconds between the new copy's health and the old copy's stop): the local
+# /prod-logs sends the service name only, and the server reads every copy.
+reset
+out="$(run logs api 1h)"
+assert_eq $'2026-12-09T10:00:01Z old copy\n2026-12-09T10:00:03Z new copy\n2026-12-09T10:00:05Z old copy late' "$out" "logs merges two running copies by timestamp"
+assert_contains "$(calls)" "docker logs --timestamps --since 1h marketplacehub-api-2" "logs reads the new copy"
+assert_contains "$(calls)" "docker logs --timestamps --since 1h marketplacehub-api-1" "and the old one"
+assert_not_contains "$(cat "$repository_root/.claude/skills/prod-logs/run.sh")" "marketplacehub-" "/prod-logs sends service names, never container names"
+assert_not_contains "$(cat "$repository_root/.claude/skills/prod-sql/run.sh")" "marketplacehub-" "/prod-sql sends no container name"
 
 echo "-- refusals"
 cat > "$STUB_DIR/containers" <<'EOF'

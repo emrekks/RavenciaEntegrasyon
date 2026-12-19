@@ -25,7 +25,8 @@ public sealed class BreakGlassService(AppDbContext db, TimeProvider timeProvider
         security.RecoveryBatchId = null; security.BumpVersion();
         await db.RecoveryCodes.Where(x => x.UserId == user.Id && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, now), cancellationToken);
         user.SessionVersion++;
-        await db.UserSessions.Where(x => x.UserId == user.Id && x.State != SessionState.Revoked).ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);
+        await db.UserSessions.AcrossTenants("UserSession@BreakGlassService.ResetMfaAsync").Where(x => x.UserId == user.Id && x.State != SessionState.Revoked)
+            .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);
         db.AuditLogs.Add(new AuditLog { ActorUserId = null, Action = "IDENTITY_MFA_BREAK_GLASS_RESET", TargetType = "User", TargetId = user.Id.ToString(), Reason = reason, CorrelationId = Guid.NewGuid().ToString("N"), CreatedAt = now });
         await db.SaveChangesAsync(cancellationToken); await transaction.CommitAsync(cancellationToken);
     }
@@ -48,7 +49,8 @@ public sealed class BreakGlassService(AppDbContext db, TimeProvider timeProvider
         user.ForcePasswordChange = true;
         user.SessionVersion++;
         user.UpdatedAt = now;
-        await db.UserSessions.Where(x => x.UserId == user.Id && x.State != SessionState.Revoked).ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);
+        await db.UserSessions.AcrossTenants("UserSession@BreakGlassService.ResetPasswordAsync").Where(x => x.UserId == user.Id && x.State != SessionState.Revoked)
+            .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);
         db.AuditLogs.Add(new AuditLog { ActorUserId = null, Action = "IDENTITY_PASSWORD_BREAK_GLASS_RESET", TargetType = "User", TargetId = user.Id.ToString(), Reason = reason, CorrelationId = Guid.NewGuid().ToString("N"), CreatedAt = now });
         await db.SaveChangesAsync(cancellationToken);
         return temporary;

@@ -231,7 +231,7 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
     // The receiving connection an address names: by its own public id, else the one a definition moved to it (in any
     // state) carries in its address. One lookup.
     private Task<PlatformConnection?> ReceivingConnectionAsync(Guid connectionPublicId, CancellationToken cancellationToken) =>
-        db.PlatformConnections.AsNoTracking()
+        db.PlatformConnections.AcrossTenants("PlatformConnection@MarketplaceWebhookService.ReceivingConnectionAsync").AsNoTracking()
             .Where(x => (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA") && AnsweringConnectionStatuses.Contains(x.Status)
                 && (x.PublicId == connectionPublicId || db.WebhookSubscriptions.Any(item => item.TenantId == x.TenantId && item.ConnectionId == x.Id && item.RoutePublicId == connectionPublicId)))
             .OrderBy(x => x.PublicId == connectionPublicId ? 0 : 1).ThenBy(x => x.Id)

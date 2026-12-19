@@ -118,7 +118,7 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
     {
         var shadow = OfferWriteModel.Current;
         if (!shadow.Enabled) return new(0, 0, 0, 0);
-        var connections = await db.PlatformConnections.AsNoTracking()
+        var connections = await db.PlatformConnections.AcrossTenants("PlatformConnection@OfferWriteStateSeeder.RunAsync").AsNoTracking()
             .Where(x => x.Status != ConnectionLeftovers.DeletedStatus && (onlyTenantId == null || x.TenantId == onlyTenantId))
             .OrderBy(x => x.Id)
             .Select(x => new { x.Id, x.TenantId, x.PlatformCode })

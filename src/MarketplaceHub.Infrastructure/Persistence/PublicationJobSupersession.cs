@@ -118,7 +118,7 @@ public static class PublicationJobSupersession
         var afterId = Guid.Empty;
         for (var page = 0; page < MaxPages; page++)
         {
-            var query = db.ExternalEffectRecords
+            var query = db.ExternalEffectRecords.AcrossTenants("ExternalEffectRecord@PublicationJobSupersession.SettleCreateEffectsAsync")
                 .Where(x => x.EffectType == MarketplaceJobTypes.ProductCreate && (x.CompletedAt == null || x.Outcome == ExternalEffectReconcilePolicy.UnresolvedOutcome));
             if (afterAt is { } at) query = query.Where(x => x.CreatedAt > at || x.CreatedAt == at && x.Id.CompareTo(afterId) > 0);
             var effects = await query.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Take(PageSize).ToListAsync(cancellationToken);
