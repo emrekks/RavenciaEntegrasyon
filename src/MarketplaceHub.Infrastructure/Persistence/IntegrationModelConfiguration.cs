@@ -233,7 +233,7 @@ internal static class IntegrationModelConfiguration
         });
         // Offer write model, phase F0 (plan of 5 Dec 2026): one row per offer, gone with it (ON DELETE CASCADE, so the raw
         // offer deletes of a product or connection purge need no statement of their own). Written only by its shadow
-        // (OfferWriteShadow) with raw SQL; the migration sets fillfactor 80 so its frequent updates stay on the page.
+        // (OfferWriteModel) with raw SQL; the migration sets fillfactor 80 so its frequent updates stay on the page.
         builder.Entity<OfferWriteState>(entity =>
         {
             entity.ToTable("offer_write_states", "inventory"); entity.HasKey(x => x.OfferId);

@@ -4,7 +4,7 @@ using MarketplaceHub.Domain;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // What the price/stock builds of one job run computed and decided, for the offer write model's shadow (phase F0). The
-// composer only appends here (no query, no write, no effect on a line); the run hands it to OfferWriteShadow after its
+// composer only appends here (no query, no write, no effect on a line); the run hands it to OfferWriteModel after its
 // own save. One batch per build: Decision says the build was the running pipeline's send decision (an automatic dispatch or
 // the catch-up pass), where the shadow compares its own decision with the pipeline's.
 internal sealed class OfferWriteObservations

@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // marketplace, not the panel's figure twice). Per variant of one connection, the stock and the sale price the marketplace is
 // last KNOWN to hold, the newest of:
 // - a send the marketplace confirmed (the offer write model's lane in CONFIRMED, or OBSERVED: a read confirmed it), with its time;
-// - the nightly reconciliation's read (offer_write_states.Observed*, OfferWriteShadow.RecordObservedAsync);
+// - the nightly reconciliation's read (offer_write_states.Observed*, OfferWriteModel.RecordObservedAsync);
 // - the owner's Pazaryeri Karşılaştırması (a completed manual run's compared row; those keep their "same" rows too).
 // The panel's own send marks (ChannelOffer.LastSent*) are never used: the baseline of 30 Nov 2026 marked offers as sent
 // without a request, and a LEGACY lane is seeded from them. Nothing found is unknown (null), never 0. Read only.

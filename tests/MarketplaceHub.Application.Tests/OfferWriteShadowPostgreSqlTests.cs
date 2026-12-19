@@ -16,7 +16,7 @@ namespace MarketplaceHub.Application.Tests;
 public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     private const string Barcode = "8690000000771";
-    private static readonly OfferWriteShadow Shadow = new(true, null, TimeSpan.FromSeconds(10));
+    private static readonly OfferWriteModel Shadow = new(true, null, TimeSpan.FromSeconds(10));
 
     private sealed record Seeded(Guid TenantId, Guid ConnectionId, Guid ProductId, Guid VariantId, Guid OfferId);
 
@@ -290,7 +290,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
     {
         var seed = await SeedAsync();
         var opened = 0;
-        var off = new OfferWriteShadow(false, null) { ConnectionFactory = _ => { opened++; throw new InvalidOperationException("must not open"); } };
+        var off = new OfferWriteModel(false, null) { ConnectionFactory = _ => { opened++; throw new InvalidOperationException("must not open"); } };
         var observations = await ObserveAsync(seed, decision: true);
         await using (var db = fixture.CreateContext())
         {
@@ -300,7 +300,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
             await off.RecordObservedAsync(db, seed.TenantId, seed.ConnectionId, Guid.CreateVersion7(), [new NightlyReadRow(seed.VariantId, "SAME", [], null)], fixture.Now, CancellationToken.None);
             Assert.False(await db.OfferWriteStates.AnyAsync(x => x.TenantId == seed.TenantId));
         }
-        using (OfferWriteShadow.Use(off))
+        using (OfferWriteModel.Use(off))
         await using (var db = fixture.CreateContext())
             Assert.Equal(0, (await OfferWriteStateSeeder.RunAsync(db, TimeSpan.Zero, TimeProvider.System, CancellationToken.None, onlyTenantId: seed.TenantId)).Seeded);
         Assert.Equal((0, 0L), (opened, off.Failures));
@@ -310,7 +310,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
     public async Task AFailingShadowIsCaughtAndCounted()
     {
         var seed = await SeedAsync();
-        var failing = new OfferWriteShadow(true, null, TimeSpan.FromMilliseconds(300)) { ConnectionFactory = _ => throw new InvalidOperationException("down") };
+        var failing = new OfferWriteModel(true, null, TimeSpan.FromMilliseconds(300)) { ConnectionFactory = _ => throw new InvalidOperationException("down") };
         await using var db = fixture.CreateContext();
         await failing.RecordDesiredAsync(db, await ObserveAsync(seed, decision: true), CancellationToken.None);
         await failing.RecordJobAsync(db, seed.TenantId, seed.ConnectionId, Guid.CreateVersion7(), CancellationToken.None);
@@ -318,7 +318,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
         // A cancelled caller is caught as well: the shadow never throws into the job.
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
-        var counting = new OfferWriteShadow(true, null);
+        var counting = new OfferWriteModel(true, null);
         await counting.RecordDesiredAsync(db, await ObserveAsync(seed, decision: true), cancelled.Token);
         Assert.Equal((1L, 0L), (counting.Cancelled, counting.Failures));
         Assert.Equal(3, failing.Failures);
@@ -356,7 +356,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
             await db.SaveChangesAsync();
         }
         OfferWriteStateSeeder.Outcome first, second;
-        using var inline = OfferWriteShadow.Use(Shadow);
+        using var inline = OfferWriteModel.Use(Shadow);
         await using (var db = fixture.CreateContext())
             first = await OfferWriteStateSeeder.RunAsync(db, TimeSpan.Zero, TimeProvider.System, CancellationToken.None, batchSize: 1, onlyTenantId: seed.TenantId);
         await using (var db = fixture.CreateContext())
@@ -482,7 +482,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
         await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
         await SetAvailableAsync(seed, 6m, 4);
         var bumped = 0;
-        var racing = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10))
+        var racing = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10))
         {
             BeforeWrite = async () =>
             {
@@ -502,7 +502,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
     {
         var seed = await SeedAsync();
         using var hold = new ManualResetEventSlim(false);
-        var background = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10), background: true)
+        var background = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10), background: true)
         {
             ConnectionFactory = _ =>
             {
@@ -529,7 +529,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
     {
         var seed = await SeedAsync();
         using var hold = new ManualResetEventSlim(false);
-        var background = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10), background: true)
+        var background = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10), background: true)
         {
             ConnectionFactory = _ =>
             {
@@ -560,13 +560,13 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
             await db.SaveChangesAsync();
         }
         var calls = 0;
-        var flaky = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10))
+        var flaky = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10))
         {
             ConnectionFactory = _ => calls++ == 0 ? throw new TimeoutException("first batch times out") : new NpgsqlConnection(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"))
         };
         OfferWriteStateSeeder.Outcome first, second;
-        using var inline = OfferWriteShadow.Use(Shadow);
-        using (OfferWriteShadow.Use(flaky))
+        using var inline = OfferWriteModel.Use(Shadow);
+        using (OfferWriteModel.Use(flaky))
         {
             await using (var db = fixture.CreateContext())
                 first = await OfferWriteStateSeeder.RunAsync(db, TimeSpan.Zero, TimeProvider.System, CancellationToken.None, batchSize: 1, onlyTenantId: seed.TenantId);
@@ -587,14 +587,14 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
     [PostgreSqlFact]
     public void TheSwitchIsReadAgainWhileTheProcessRuns()
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [OfferWriteShadow.SwitchKey] = "true" }).Build();
-        var shadow = OfferWriteShadow.ForConfiguration(configuration, null, TimeSpan.Zero);
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [OfferWriteModel.SwitchKey] = "true" }).Build();
+        var shadow = OfferWriteModel.ForConfiguration(configuration, null, TimeSpan.Zero);
         Assert.True(shadow.Enabled);
         Assert.True(shadow.Background);
-        configuration[OfferWriteShadow.SwitchKey] = "false";
+        configuration[OfferWriteModel.SwitchKey] = "false";
         Assert.False(shadow.Enabled);
-        configuration[OfferWriteShadow.SwitchKey] = "true";
+        configuration[OfferWriteModel.SwitchKey] = "true";
         Assert.True(shadow.Enabled);
-        Assert.True(OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().Build(), null).Enabled);
+        Assert.True(OfferWriteModel.ForConfiguration(new ConfigurationBuilder().Build(), null).Enabled);
     }
 }

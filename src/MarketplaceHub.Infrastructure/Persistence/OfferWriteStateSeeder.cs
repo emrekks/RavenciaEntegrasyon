@@ -25,15 +25,15 @@ internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILog
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
-        OfferWriteShadow.Configure(configuration, logger);
-        OfferWriteShadow.Current.WarnAboutAcceptSwitches(PlatformProfile.All.Select(profile => profile.Code));
+        OfferWriteModel.Configure(configuration, logger);
+        OfferWriteModel.Current.WarnAboutAcceptSwitches(PlatformProfile.All.Select(profile => profile.Code));
         return base.StartAsync(cancellationToken);
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         await base.StopAsync(cancellationToken);
-        var shadow = OfferWriteShadow.Current;
+        var shadow = OfferWriteModel.Current;
         await shadow.DrainAtShutdownAsync(ShutdownDrain);
         Summarize(shadow, "at shutdown", always: true);
     }
@@ -45,13 +45,13 @@ internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILog
             while (!stoppingToken.IsCancellationRequested)
             {
                 await Task.Delay(Every, timeProvider, stoppingToken);
-                Summarize(OfferWriteShadow.Current, "last 5 minutes", always: false);
+                Summarize(OfferWriteModel.Current, "last 5 minutes", always: false);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
-    private void Summarize(OfferWriteShadow shadow, string window, bool always)
+    private void Summarize(OfferWriteModel shadow, string window, bool always)
     {
         var now = (shadow.Failures, shadow.Conflicts, shadow.Retried, shadow.Cancelled, shadow.Dropped, shadow.CutAtShutdown);
         if (always || now != last)
@@ -99,7 +99,7 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!OfferWriteShadow.Current.Enabled) return;
+        if (!OfferWriteModel.Current.Enabled) return;
         try
         {
             await Task.Delay(StartDelay, timeProvider, stoppingToken);
@@ -116,7 +116,7 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
     // onlyTenantId: one tenant's connections (a test); null: every tenant.
     internal static async Task<Outcome> RunAsync(AppDbContext db, TimeSpan pause, TimeProvider timeProvider, CancellationToken cancellationToken, int batchSize = BatchSize, Guid? onlyTenantId = null, ILogger? logger = null)
     {
-        var shadow = OfferWriteShadow.Current;
+        var shadow = OfferWriteModel.Current;
         if (!shadow.Enabled) return new(0, 0, 0, 0);
         var connections = await db.PlatformConnections.AsNoTracking()
             .Where(x => x.Status != ConnectionLeftovers.DeletedStatus && (onlyTenantId == null || x.TenantId == onlyTenantId))
@@ -184,16 +184,16 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
                     var inventory = row.Inventory ?? new InventoryItem { TenantId = row.Offer.TenantId, VariantId = row.Offer.VariantId, LocationCode = "MAIN" };
                     var desired = OfferDesiredValues.For(platformCode, row.Offer, row.Variant, cards, inventory, row.Depot);
                     if (row.Inventory is null && desired.StockMode == OfferLaneModes.Send) desired = desired with { StockMode = OfferLaneModes.NoInventory };
-                    var state = OfferWriteShadow.NewRow(connection.TenantId, connection.Id, platformCode, row.Offer.Id, row.Offer.VariantId, now);
+                    var state = OfferWriteModel.NewRow(connection.TenantId, connection.Id, platformCode, row.Offer.Id, row.Offer.VariantId, now);
                     state.StockSourceStamp = desired.StockStamp.Length > 200 ? desired.StockStamp[..200] : desired.StockStamp;
                     state.PriceSourceStamp = desired.PriceStamp.Length > 300 ? desired.PriceStamp[..300] : desired.PriceStamp;
                     var stockMarkCurrent = row.Inventory is not null && row.Offer.LastStockProjectionVersion == row.Inventory.ProjectionVersion;
                     var priceMarkCurrent = row.Offer.LastPriceHash == PriceInventoryComposer.CurrentPriceHash(platformCode, row.Offer);
-                    diffs.AddRange(OfferWriteShadow.SeedLegacy(state, desired, stockMarkCurrent, priceMarkCurrent, row.Offer.LastSentCode,
+                    diffs.AddRange(OfferWriteModel.SeedLegacy(state, desired, stockMarkCurrent, priceMarkCurrent, row.Offer.LastSentCode,
                         row.Offer.LastSentQuantity, row.Offer.LastSentSalePrice, row.Offer.LastSentListPrice, row.Offer.LastSentAt, now));
                     if (sending.TryGetValue(row.Offer.Id, out var flight))
                     {
-                        OfferWriteShadow.SeedInFlight(state, flight.JobId, flight.Line, flight.SubmittedAt);
+                        OfferWriteModel.SeedInFlight(state, flight.JobId, flight.Line, flight.SubmittedAt);
                         inFlight++;
                     }
                     rows.Add(state);

@@ -55,7 +55,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
     // choices replayed or, as before the review, without them.
     private async Task<ServiceResult<PriceInventoryDraft>> RebuildAsync(Seeded seed, IReadOnlyList<OfferModelChoice>? replay)
     {
-        using var scope = OfferWriteShadow.Use(Accepting(Both));
+        using var scope = OfferWriteModel.Use(Accepting(Both));
         await using var db = fixture.CreateContext();
         return await new PriceInventoryComposer(db, new OfferWriteObservations().ForRebuild()).BuildAsync(seed.TenantId, seed.ConnectionId, new() { Automatic = true, ReplayModelChoices = replay }, CancellationToken.None);
     }
@@ -124,14 +124,14 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
     {
         var seed = await SeedAsync(available: 5m);
         await ConfirmModelAsync(seed);
-        var failing = new OfferWriteShadow(true, null, TimeSpan.FromMilliseconds(500)) { Mirror = true, ConnectionFactory = _ => throw new InvalidOperationException("model down") };
-        using (OfferWriteShadow.Use(failing))
+        var failing = new OfferWriteModel(true, null, TimeSpan.FromMilliseconds(500)) { Mirror = true, ConnectionFactory = _ => throw new InvalidOperationException("model down") };
+        using (OfferWriteModel.Use(failing))
         {
             await using var db = fixture.CreateContext();
             Assert.Empty(await OfferConfirmedReader.RowsAsync(db, seed.TenantId, [seed.OfferId], CancellationToken.None));
         }
         Assert.Equal((1L, 0L), (failing.ConfirmedReadFailures, failing.DecisionReadFailures));
-        using (OfferWriteShadow.Use(new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true }))
+        using (OfferWriteModel.Use(new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true }))
         {
             await using var db = fixture.CreateContext();
             Assert.Equal(seed.OfferId, Assert.Single(await OfferConfirmedReader.RowsAsync(db, seed.TenantId, [seed.OfferId], CancellationToken.None)).Key);

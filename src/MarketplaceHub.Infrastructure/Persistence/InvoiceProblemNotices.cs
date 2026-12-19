@@ -339,7 +339,7 @@ internal static class InvoiceProblemNotices
     internal const string SavepointStep = "savepoint-rollback";
     private static readonly ConcurrentDictionary<string, RateLimitedLog> FailureLogs = new(StringComparer.Ordinal);
 
-    // A notice that could not be captured or written: a warning, at most one a minute for each step (OfferWriteShadow's
+    // A notice that could not be captured or written: a warning, at most one a minute for each step (OfferWriteModel's
     // pattern); the next warning of a step counts its failures not logged in between. Never throws.
     internal static void LogFailure(AppDbContext db, string step, Exception exception)
     {

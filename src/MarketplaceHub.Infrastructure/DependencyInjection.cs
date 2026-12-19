@@ -60,7 +60,7 @@ public static class DependencyInjection
         });
         services.AddMemoryCache(options => options.SizeLimit = 10_000);
         // Offer write model, phase F0: the shadow's switch now, its log once the host has one (OfferWriteShadowStartup).
-        OfferWriteShadow.Configure(configuration, null);
+        OfferWriteModel.Configure(configuration, null);
         services.AddHostedService<OfferWriteShadowStartup>();
         // Write gates (ARC-012): the record of every gate decision (own check AND WritePermission), its logger and five-minute line.
         services.AddHostedService<WriteGateLogStartup>();

@@ -318,14 +318,14 @@ internal static class FullStockReconcileNightly
         if (run.Mode == FullStockReconcileModes.Diff && sending == diff && sending.Units.Count == 0)
         {
             await db.SaveChangesAsync(cancellationToken);
-            await OfferWriteShadow.Current.RecordObservedAsync(db, tenantId, connection.Id, run.Id, rows, now, cancellationToken, readStartedAt);
+            await OfferWriteModel.Current.RecordObservedAsync(db, tenantId, connection.Id, run.Id, rows, now, cancellationToken, readStartedAt);
             return await FinishAsync(db, run, connection, now, cancellationToken, proven: true);
         }
         SetPhase(run, FullStockReconcilePhases.Send, now);
         await db.SaveChangesAsync(cancellationToken);
         // Offer write model, phase F0: what the read saw, as an observation on the shadow's rows (event 10), after the save; an
         // AMBIGUOUS lane the read saw at its confirmed value after its last send is trusted again (event 13, model rows only).
-        await OfferWriteShadow.Current.RecordObservedAsync(db, tenantId, connection.Id, run.Id, rows, now, cancellationToken, readStartedAt);
+        await OfferWriteModel.Current.RecordObservedAsync(db, tenantId, connection.Id, run.Id, rows, now, cancellationToken, readStartedAt);
         return null;
     }
 

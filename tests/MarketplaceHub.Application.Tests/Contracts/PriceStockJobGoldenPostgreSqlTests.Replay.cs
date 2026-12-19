@@ -12,11 +12,11 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // queued (not PRICE_INVENTORY_SUPERSEDED for a decision alone); once a value moves under it, it is superseded as before.
 public sealed partial class PriceStockJobGoldenPostgreSqlTests
 {
-    private static OfferWriteShadow DecidingWithBothReasons(string platform) => new(true, null, TimeSpan.FromSeconds(10))
+    private static OfferWriteModel DecidingWithBothReasons(string platform) => new(true, null, TimeSpan.FromSeconds(10))
     {
         Mirror = true,
-        DecideFrom = OfferWriteShadow.ModelByDefault,
-        Accept = new Dictionary<string, string> { [platform] = OfferWriteShadow.AcceptByDefault }
+        DecideFrom = OfferWriteModel.ModelByDefault,
+        Accept = new Dictionary<string, string> { [platform] = OfferWriteModel.AcceptByDefault }
     };
 
     // Both offers as sent and confirmed: 5 at 120/150 (PTT AVM: its one price, 120) for their barcode, marks current.
@@ -68,7 +68,7 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests
     public async Task AnAutomaticJobTheModelDecidedIsSubmittedAsQueuedAndSupersededOnlyWhenAValueMoves(string platform)
     {
         using var culture = JobGolden.InvariantCulture();
-        using var scope = OfferWriteShadow.Use(DecidingWithBothReasons(platform));
+        using var scope = OfferWriteModel.Use(DecidingWithBothReasons(platform));
         var (run, _, variants) = await SeedAsync(platform, writesOn: true, MarketplaceExternalWritePolicies.Stock, MarketplaceExternalWritePolicies.Price);
         await MarkSentAsync(run, platform);
         var port = new GoldenMarketplace();
