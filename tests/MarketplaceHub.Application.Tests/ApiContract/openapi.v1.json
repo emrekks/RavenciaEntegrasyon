@@ -28994,6 +28994,77 @@
         }
       }
     },
+    "/api/v1/variants/cost-writes": {
+      "post": {
+        "tags": [
+          "variants"
+        ],
+        "operationId": "postVariantsCostWrites",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuickEditCostWritesCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickEditCostWritesView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/variants/price-writes": {
       "post": {
         "tags": [
@@ -49950,6 +50021,34 @@
           }
         }
       },
+      "QuickEditCostWritesCommand": {
+        "required": [
+          "writes"
+        ],
+        "type": "object",
+        "properties": {
+          "writes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuickEditVariantCostWrite"
+            }
+          }
+        }
+      },
+      "QuickEditCostWritesView": {
+        "required": [
+          "writes"
+        ],
+        "type": "object",
+        "properties": {
+          "writes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuickEditWriteResult"
+            }
+          }
+        }
+      },
       "QuickEditOfferPriceWrite": {
         "required": [
           "offerId",
@@ -50048,6 +50147,36 @@
             "items": {
               "$ref": "#/components/schemas/QuickEditPriceCellResult"
             }
+          }
+        }
+      },
+      "QuickEditVariantCostWrite": {
+        "required": [
+          "variantId",
+          "expectedVersion",
+          "costPrice"
+        ],
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "costPrice": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },

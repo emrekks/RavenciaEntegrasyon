@@ -74,7 +74,7 @@ type FieldRenderer = (label: string, value: string, set: (value: string) => void
 // The phone's trigger shows the short name (%+) so it fits beside the two boxes and Uygula; the list keeps the full names.
 const shortOperation: Record<PriceOperation, string> = { SET: 'Yaz', PERCENT_UP: '%+', PERCENT_DOWN: '%−', AMOUNT_UP: '₺+', AMOUNT_DOWN: '₺−' }
 export function PriceStepFields({ kind, heading, operation, onOperation, sale, list, onSale, onList, field, withOperation }: {
-  kind: Exclude<ValueKind, 'stock' | 'cost'>; heading: string; operation: PriceOperation; onOperation: (operation: PriceOperation) => void
+  kind: Exclude<ValueKind, 'stock'>; heading: string; operation: PriceOperation; onOperation: (operation: PriceOperation) => void
   sale: string; list: string; onSale: (value: string) => void; onList: (value: string) => void; field: FieldRenderer; withOperation: boolean
 }) {
   const unit = withOperation && isPercentOperation(operation) ? '(%)' : '(₺)'
@@ -86,7 +86,7 @@ export function PriceStepFields({ kind, heading, operation, onOperation, sale, l
   return <>
     {withOperation && <div className="rr-fld rr-qe-f200"><small>İşlem</small><PanelSelect ariaLabel="İşlem" value={operation} onChange={choose} options={options} triggerLabel={onPhoneScreen() ? shortOperation[operation] : undefined} /></div>}
     {kind !== 'list' && field(kind === 'both' ? `Satış Fiyatı ${unit}` : heading.replace('(₺)', unit), sale, onSale, 'rr-qe-f140')}
-    {kind !== 'sale' && field(`Liste Fiyatı ${unit}`, list, onList, 'rr-qe-f140')}
+    {(kind === 'both' || kind === 'list') && field(`Liste Fiyatı ${unit}`, list, onList, 'rr-qe-f140')}
   </>
 }
 

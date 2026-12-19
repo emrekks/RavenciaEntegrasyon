@@ -169,6 +169,7 @@ public static class DependencyInjection
         services.AddSingleton<CategoryRequirementsCache>();
         services.AddSingleton<WebhookStatusCache>();
         services.AddScoped<ICatalogService, CatalogService>();
+        services.AddScoped<IVariantCostService, VariantCostService>();
         // The "Platformlarda Güncelle" summary (read only) and its marketplace values (MarketplaceKnownListingValueStore).
         services.AddScoped<IProductUpdatePreviewService, ProductUpdatePreviewService>();
         services.AddScoped<IMarketplaceKnownListingValues, MarketplaceKnownListingValuesReader>();
