@@ -12,11 +12,9 @@
 .jobs-reference-drawer .jc-counts strong { font-size: 16px; font-variant-numeric: tabular-nums; }
 
 .jobs-reference-drawer .jc-note,
-.jobs-reference-drawer .jc-hint,
 .jobs-reference-drawer .jc-empty { margin: 0; color: var(--rv-color-muted); font-size: 13px; }
 .jobs-reference-drawer .jc-note { padding: 8px 12px; color: var(--rv-color-ink); background: var(--rv-color-surface-soft, var(--rv-color-surface-raised)); border-radius: 7px; }
 .jobs-reference-drawer .jc-note.is-error { color: var(--rv-color-danger, #b42318); }
-.jobs-reference-drawer .jc-hint { font-size: 12px; }
 
 .jobs-reference-drawer .jc-spawned { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .jobs-reference-drawer .jc-spawned > small { color: var(--rv-color-muted); font-size: 12px; }

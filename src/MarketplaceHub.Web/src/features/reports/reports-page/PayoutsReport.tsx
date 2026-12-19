@@ -268,7 +268,7 @@ ${otherText}` : ''}` },
               {deductions.length > 0 && <section className="reports-payout-day is-deduction" aria-label="Bekleyen kesinti">
                 <header>
                   <UiIcon name="alertTriangle" size={16} />
-                  <span className="reports-payout-day-name"><b>Bekleyen Kesinti</b><small>Sonraki ödemeden düşülür</small></span>
+                  <span className="reports-payout-day-name"><b>Bekleyen Kesinti</b></span>
                   <strong>{formatTl(deductions.reduce((sum, group) => sum + group.amount, 0))}</strong>
                 </header>
                 <ul className={`reports-payout-rows${deductions.some(group => rowChip(group)) ? ' has-state' : ''}`}>{deductions.map(group => row(group))}</ul>
@@ -276,7 +276,7 @@ ${otherText}` : ''}` },
               {waiting.length > 0 && <section className="reports-payout-day is-waiting" aria-label="Vadesi geçmiş, ödeme bekleyen">
                 <header>
                   <UiIcon name="alertTriangle" size={16} />
-                  <span className="reports-payout-day-name"><b>Vadesi Geçmiş, Ödeme Bekleyen</b><small>Ödeme günü belli değil</small></span>
+                  <span className="reports-payout-day-name"><b>Vadesi Geçmiş, Ödeme Bekleyen</b></span>
                   <strong>{formatTl(waiting.reduce((sum, group) => sum + group.amount, 0))}</strong>
                 </header>
                 <ul className="reports-payout-rows">{waiting.map(group => row(group))}</ul>
@@ -284,7 +284,7 @@ ${otherText}` : ''}` },
               {undated.length > 0 && <section className="reports-payout-day is-waiting" aria-label="Vade tarihi belli olmayan, ödeme bekleyen">
                 <header>
                   <UiIcon name="alertTriangle" size={16} />
-                  <span className="reports-payout-day-name"><b>Vade Tarihi Belli Değil</b><small>Pazaryeri ödeme tarihini bildirmedi</small></span>
+                  <span className="reports-payout-day-name"><b>Vade Tarihi Belli Değil</b></span>
                   <strong>{formatTl(undated.reduce((sum, group) => sum + group.amount, 0))}</strong>
                 </header>
                 <ul className="reports-payout-rows">{undated.map(group => row(group))}</ul>

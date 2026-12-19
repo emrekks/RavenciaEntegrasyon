@@ -1034,7 +1034,7 @@ describe('ReportsPage', () => {
     expect(days[0]).toContain('05 Kas Per2026Sıradaki ÖdemeTahmini₺880,00')
     expect(days[1]).toContain('12 Kas Per2026Tahmini₺400,00')
     // The overdue records wait apart, out of the next payout.
-    expect(days[2]).toContain('Vadesi Geçmiş, Ödeme BekleyenÖdeme günü belli değil₺240,00')
+    expect(days[2]).toContain('Vadesi Geçmiş, Ödeme Bekleyen₺240,00')
     const rows = texts(page, '.reports-payout-row')
     expect(rows).toHaveLength(4)
     expect(rows[0]).toContain('Türkiye, Körfez')
