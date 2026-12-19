@@ -4,6 +4,7 @@ import { generatedRowsReplacePlaceholder, mergeGeneratedVariantRows } from '../v
 import { filterVariantsByOptions } from '../variant-filtering'
 import { inheritAssignments } from './family-gallery-save'
 import { bulkVariantMediaAssignments, bulkVariantMediaDrafts, defaultVariantMediaGroup } from './variant-media-choices'
+import { gapElementStep, showGapField } from './editor-gap-target'
 import { VariantDraft, VariantFilterSelections } from './editor-types'
 import { sortVariantsAlphabetically, displayVariantOptionSignature, variantSignatureKey, variantBulkEditLabels, buildVariantMatrix, rowMatchesVariantMediaValue } from './editor-helpers'
 import type { EditorProps } from './editor-types'
@@ -19,6 +20,8 @@ import type { EditorViewResult } from './use-editor-view'
 import type { AttributeActionsResult } from './use-attribute-actions'
 import { editorCount } from './editor-number'
 import { priceInputNumber } from './card-prices'
+
+const VARIANT_PICTURES_TOAST_KEY = 'editor-variant-pictures'
 
 export function useVariantActions(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult) {
   const {
@@ -51,7 +54,11 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
     rowColour,
     mediaChoices,
     bulkMediaGroups,
-    variantBulkEditFilterGroups
+    variantBulkEditFilterGroups,
+    variantsWithoutMediaCount,
+    platformCards,
+    setFeedback,
+    setWizardStep
   } = c
   function generateVariants(attributeIds = variantAttributeIds, preserveExistingDetails = false) {
     try {
@@ -209,6 +216,24 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
     const group = defaultVariantMediaGroup(groups)
     setVariantMediaModal({ mode: 'bulk', draftsBySelection: bulkVariantMediaDrafts(groups, variantRows, mediaChoices), groupId: group.id, valueId: group.values[0]?.id ?? '' })
   }
+  // A send waits while a variant has no picture of its colour (variant-pictures.ts, the rule of the publish cards, the bulk check and
+  // Eksikleri Gider): the toast says how many and opens Seçeneklere Görsel Ata, or the pictures when there is none to assign (owner,
+  // 19 Dec 2026: "Gönderim yapılmadan ürün görsellerini eşlemesini istesin"). Kaydet and Taslak never wait; once the pictures are
+  // assigned the same button sends.
+  function blockedByVariantPictures() {
+    if (!variantsWithoutMediaCount) return false
+    const assignable = mediaChoices.length > 0
+    const message = `${variantsWithoutMediaCount} seçeneğin görseli yok. ${assignable ? 'Göndermeden önce görselleri eşleyin.' : 'Göndermeden önce görsel yükleyin.'}`
+    const open = assignable ? openBulkVariantMediaPicker : () => {
+      setWizardStep(gapElementStep('images'))
+      requestAnimationFrame(() => requestAnimationFrame(() => showGapField('images')))
+    }
+    setNotice(message)
+    setFeedback({ title: 'Görseller Eşlenmedi', message, kind: 'error', persistent: true, record: false, key: VARIANT_PICTURES_TOAST_KEY, action: { label: assignable ? 'Seçeneklere Görsel Ata' : 'Görsellere Git', run: open } })
+    return true
+  }
+  // Yayınlamaya Devam Et leads to the publish cards: it waits when a store there takes the pictures (Shopify never asks for them).
+  const publishTakesVariantPictures = platformCards.some(card => card.mode === 'PUBLISH' && card.code !== 'shopify')
   function applyVariantMediaSelection() {
     if (!variantMediaModal) return
     if (variantMediaModal.mode === 'variant') {
@@ -247,7 +272,9 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
     applyVariantBulkEdit,
     openVariantMediaPicker,
     openBulkVariantMediaPicker,
-    applyVariantMediaSelection
+    applyVariantMediaSelection,
+    blockedByVariantPictures,
+    publishTakesVariantPictures
   }
 }
 export type VariantActionsResult = ReturnType<typeof useVariantActions>

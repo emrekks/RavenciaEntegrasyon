@@ -76,7 +76,7 @@ describe('variant pictures: product page and bulk publish window', () => {
   it('both name the same variants when a colour card holds no picture', async () => {
     resetFamily({ taba: true })
     const { pictures, counts, gaps } = await pictureGaps()
-    expect(pictures).toEqual(['Varyant Görselleri. 21 varyanttan 3 tanesinin hiç görseli yok: kendine atanmış görseli de, renk kartında görsel de yok. Görsel yükleyin veya “Seçeneklere görsel ata” ile atayın.'])
+    expect(pictures).toEqual(['Varyant Görselleri. 21 varyanttan 3 tanesinin görseli eşlenmemiş. Görsel yükleyin veya Seçeneklere Görsel Ata ile eşleyin.'])
     expect(counts).toEqual([21, 3])
     expect(gaps).toContain('variantImages')
   })

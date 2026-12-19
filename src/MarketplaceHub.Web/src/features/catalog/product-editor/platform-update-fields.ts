@@ -271,6 +271,14 @@ export function platformUpdateSendsPriceOrStock(platformCode: string, picked: It
 // The marketplaces that take the product in one request whatever is picked (Shopify): the pick does not narrow the send.
 export function platformUpdateSendsWholeCard(platformCode: string) { return Boolean(profileOf(platformCode)?.wholeCard) }
 
+// Whether the stores' requests carry the variants' pictures: Görseller picked, or riding in a picked field's request (Hepsiburada's
+// package). Price, stock, desi, VAT and delivery go without them and the store keeps its pictures (Trendyol content-bulk-update keeps a
+// field left out, PttAVM takes the picked fields alone; N11 and Pazarama take no pictures). Shopify takes the whole card with the
+// pictures on the product, where no colour needs its own (its publish check passes without variant pictures), so it never waits.
+export function platformUpdateSendsPictures(platformCode: string, picked: Iterable<PlatformUpdateField>) {
+  return !platformUpdateSendsWholeCard(platformCode) && platformUpdatePlan(platformCode, picked).fields.includes('IMAGES')
+}
+
 export type PlatformUpdatePreferences = { fields: PlatformUpdateField[]; openGroups: PlatformUpdateGroupKey[] }
 const platformUpdateGroupKeys = platformUpdateGroups.map(group => group.key)
 // With nothing saved yet, the window starts at what Hızlı Güncelle sends then: price and stock.

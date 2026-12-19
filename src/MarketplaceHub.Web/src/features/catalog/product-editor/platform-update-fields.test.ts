@@ -13,6 +13,7 @@ import {
   notTakenSentence,
   platformUpdatePlan,
   platformUpdatePreferencesFrom,
+  platformUpdateSendsPictures,
   platformUpdateSendsPriceOrStock,
   platformUpdateSendsWholeCard,
   platformUpdateStoresFrom,
@@ -363,5 +364,18 @@ describe('Hepsiburada pictures alone (owner, 12 Dec 2026)', () => {
     }
     // Trendyol is untouched by the Hepsiburada rule.
     expect(platformUpdatePlan('TRENDYOL', ['IMAGES']).sends).toEqual(['Görseller'])
+  })
+})
+
+// Owner, 19 Dec 2026: a send waits for the variants' pictures only when the pictures go; the store keeps its own otherwise.
+describe('platform update sends pictures', () => {
+  it('is true where Görseller goes, picked or riding in Hepsiburada’s package, and never for Shopify or a price and stock update', () => {
+    const sends = (code: string, fields: Parameters<typeof platformUpdateSendsPictures>[1]) => platformUpdateSendsPictures(code, fields)
+    expect(['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'PTTAVM', 'SHOPIFY'].map(code => sends(code, ['PRICE', 'STOCK']))).toEqual([false, false, false, false, false, false])
+    expect(['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'PTTAVM', 'SHOPIFY'].map(code => sends(code, ['IMAGES']))).toEqual([true, true, false, false, true, false])
+    // Trendyol takes a title alone; Hepsiburada's product package carries the pictures with it.
+    expect(sends('TRENDYOL', ['TITLE', 'DESI'])).toBe(false)
+    expect(sends('HEPSIBURADA', ['TITLE'])).toBe(true)
+    expect(sends('HEPSIBURADA', ['DELIVERY', 'PRICE'])).toBe(false)
   })
 })

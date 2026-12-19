@@ -1,6 +1,6 @@
 // Publish selection and Platformlarda Güncelle: the settings window, its saved choice and Hızlı Güncelle.
 import { platformUpdateWriteClosed } from './PlatformUpdateDialog'
-import { platformUpdateChoiceRecord, platformUpdatePlan, platformUpdatePreferencesFrom, platformUpdateStoresFrom, readQuickPlatformUpdateChoice, type PlatformUpdateField, type PlatformUpdatePreferences } from './platform-update-fields'
+import { platformUpdateChoiceRecord, platformUpdatePlan, platformUpdatePreferencesFrom, platformUpdateSendsPictures, platformUpdateStoresFrom, readQuickPlatformUpdateChoice, type PlatformUpdateField, type PlatformUpdatePreferences } from './platform-update-fields'
 import { productUpdateCapabilities, quickPlatformUpdateTargets } from '../platform-update-targets'
 import { isProductPublicationConnection } from '../shared'
 import { publishPlatformName } from './editor-helpers'
@@ -34,6 +34,7 @@ export function usePlatformUpdate(c: EditorProps & EditorStateResult & EditorMed
     showFeedback,
     connections,
     blockedByVariantCodeRules,
+    blockedByVariantPictures,
     productUpdateTargets
   } = c
   function updateChannel(id: string) {
@@ -87,6 +88,14 @@ export function usePlatformUpdate(c: EditorProps & EditorStateResult & EditorMed
     const safeConnectionIds = [...new Set(connectionIds)].filter(id => updateableIds.has(id))
     if (!safeConnectionIds.length) {
       showFeedback('Platform Seçilmedi', 'Güncelleme için desteklenen ve aktif bir platform seçin.', 'error')
+      return
+    }
+    // When the pictures go (Görseller, or Hepsiburada's package) a variant without a picture of its colour stops the send; the window
+    // closes on the kept choice, so Hızlı Güncelle sends it once the pictures are assigned. Price and stock alone never wait: the store
+    // keeps the pictures it has.
+    const platformCodes = new Map((connections.data?.items ?? []).map(item => [item.id, item.platformCode]))
+    if (safeConnectionIds.some(id => platformUpdateSendsPictures(platformCodes.get(id) ?? '', fields)) && blockedByVariantPictures()) {
+      setPlatformUpdateDialogOpen(false)
       return
     }
     const formElement = document.getElementById('product-creation-form')
