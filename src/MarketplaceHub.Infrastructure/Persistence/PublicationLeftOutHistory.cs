@@ -1,0 +1,96 @@
+using System.Text.Json;
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// A value of an optional Trendyol field a send leaves out for want of a current value mapping (ProductPublicationComposer):
+// the field's Trendyol id, the panel attribute and value, and whether its mapping is on an older value list.
+internal sealed record PublicationLeftOutValue(string FieldId, string Attribute, string Value, bool Stale);
+
+// Whether Trendyol may hold a value a send would now leave out (review of 19 Dec 2026, live MZ048: put up on Trendyol without
+// "Ürün Detayı: Yıkamalı", its picture update then refused for that value). A send that writes the attribute list (an update of
+// it, or variants added to the live content) replaces Trendyol's list, so a value Trendyol holds would be deleted. Trendyol may hold
+// one when the card came from Trendyol (an imported profile), when any send of the panel carried the field, or when no send of the
+// panel that carried the attribute list is known (the jobs of product creates and updates are kept: JobRetentionService
+// EffectGuardJobTypes). Unknown stays unknown: only a card whose every send of the panel left the field out goes without it.
+internal static class PublicationLeftOutHistory
+{
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    // The left-out values Trendyol may hold; empty when the send deletes nothing.
+    internal static async Task<IReadOnlyList<PublicationLeftOutValue>> MayHoldAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid productId,
+        IReadOnlyList<PublicationLeftOutValue> leftOut, CancellationToken cancellationToken)
+    {
+        if (leftOut.Count == 0) return [];
+        var imported = await db.ChannelListingProfiles.AsNoTracking()
+            .AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == productId && x.Source == ChannelListingProfileSource.MarketplaceImport, cancellationToken);
+        if (imported) return leftOut;
+        var productText = productId.ToString();
+        var jobs = await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
+                && (x.JobType == MarketplaceJobTypes.ProductCreate || x.JobType == MarketplaceJobTypes.ProductUpdate)
+                && x.PayloadJson.Contains(productText))
+            .Select(x => new { x.JobType, x.Status, x.PayloadJson })
+            .ToListAsync(cancellationToken);
+        var sent = new HashSet<string>(StringComparer.Ordinal);
+        var listDelivered = false;
+        foreach (var job in jobs)
+        {
+            // Every send that names the card counts for what it carried, whatever became of it; only a succeeded one proves
+            // that Trendyol took a list from the panel.
+            if (AttributeLists(job.JobType, job.PayloadJson, productId) is not { } lists) continue;
+            foreach (var id in lists.SelectMany(FieldIds)) sent.Add(id);
+            if (job.Status == JobStatus.Succeeded && lists.Count > 0) listDelivered = true;
+        }
+        return listDelivered ? [.. leftOut.Where(value => sent.Contains(value.FieldId))] : leftOut;
+    }
+
+    // The item lists of a create or update job of this card that carry attributes; null when the payload is not one of this card.
+    internal static IReadOnlyList<string>? AttributeLists(string jobType, string payloadJson, Guid productId)
+    {
+        try
+        {
+            if (jobType == MarketplaceJobTypes.ProductCreate)
+                return JsonSerializer.Deserialize<ProductPublicationJobPayload>(payloadJson, JsonOptions) is { } create && create.ProductId == productId
+                    ? CarryingAttributes([create.PayloadJson]) : null;
+            return JsonSerializer.Deserialize<ProductUpdateJobPayload>(payloadJson, JsonOptions) is { } update && update.ProductId == productId
+                ? CarryingAttributes([update.UnapprovedPayloadJson, update.ApprovedContentPayloadJson]) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static List<string> CarryingAttributes(IEnumerable<string?> payloads) =>
+        [.. payloads.OfType<string>().Where(payload => Items(payload).Any(item => Attributes(item) is not null))];
+
+    private static JsonElement? Attributes(JsonElement item) =>
+        item.TryGetProperty("attributes", out var attributes) && attributes.ValueKind == JsonValueKind.Array ? attributes : null;
+
+    // The Trendyol attribute ids the items of a payload carry.
+    internal static IEnumerable<string> FieldIds(string payloadJson) =>
+        Items(payloadJson).SelectMany(item => Attributes(item)?.EnumerateArray().ToList() ?? [])
+            .Where(attribute => attribute.ValueKind == JsonValueKind.Object && attribute.TryGetProperty("attributeId", out _))
+            .Select(attribute => attribute.GetProperty("attributeId"))
+            .Select(id => id.ValueKind == JsonValueKind.Number ? id.GetRawText() : id.GetString() ?? "")
+            .ToList();
+
+    private static List<JsonElement> Items(string payloadJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(payloadJson);
+            var root = document.RootElement;
+            return root.ValueKind == JsonValueKind.Object && root.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array
+                ? [.. items.EnumerateArray().Select(item => item.Clone())]
+                : [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+}
