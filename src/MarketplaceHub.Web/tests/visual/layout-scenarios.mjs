@@ -24,14 +24,16 @@ export const layoutThemes = ['dark', 'light']
  */
 export const tabletWidths = [1024, 800]
 
-// A popover or window an act opened: on screen (its root carries the test id), then still. Measuring it while it was opening
-// read it at 90 % size or before its content drew (the flaky K6 of products-tag-manage under four workers), and an expectation
-// that only names the page behind it passes when it never opened at all.
-const opened = async (page, testId) => {
-  await page.getByTestId(testId).waitFor({ state: 'visible' })
+// A popover or window an act opened: on screen, then still. Measuring it while it was opening read it at 90 % size or at
+// opacity 0, where the rules see no element (the flaky K6 of products-tag-manage under four workers; products-tag-filter on
+// Validate, 19 Dec 2026), and an expectation that only names the page behind it passes when it never opened at all.
+const openedAt = async (page, locator) => {
+  await locator.waitFor({ state: 'visible' })
   await settle(page)
   await page.waitForFunction(() => !document.getAnimations().some(animation => animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime ?? Infinity)))
 }
+// Its root carries the test id.
+const opened = (page, testId) => openedAt(page, page.getByTestId(testId))
 
 const listPage = ({ name, path, table, strip = '.rr-metrics', widths, checks }) => ({
   name, path, widths, checks,
@@ -271,7 +273,7 @@ export const layoutScenarios = [
     act: async page => {
       if (await page.locator('.rr-ftoggle').isVisible()) await page.locator('.rr-ftoggle').click()
       await page.locator('.ptag-fld .rr-trigger').click()
-      await page.locator('.ptag-fpop .ptag-opt').first().waitFor()
+      await openedAt(page, page.locator('.ptag-fpop .ptag-opt').first())
     },
     expect: [{ rule: 'K6', selector: '.rr-filters' }, { rule: 'K6', selector: '.rr-fbtns', desktop: true }, { rule: 'K6', selector: '.ptag-fpop > .rr-ph' }, { rule: 'K6', selector: '.ptag-fpop .ptag-opt' }],
   },
