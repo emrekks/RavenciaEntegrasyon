@@ -146,6 +146,6 @@
 /* The (i) beside a card's title is a 14 px glyph with a 24 px touch ring that takes no room; a card that is one button keeps the glyph's place in
    its title with an empty slot (the mark lies over it, MetricTipMark). */
 @layer features {
-  :is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer) .rr-metrics .rr-tip-mark::after { content: ""; position: absolute; inset: -5px; }
+  :is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer) .rr-metrics .rr-tip-mark::after { content: ""; position: absolute; inset: -7px; }
   :is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer) .rr-metrics .rr-tip-slot { display: inline-block; width: 18px; height: 1px; vertical-align: middle; }
 }
