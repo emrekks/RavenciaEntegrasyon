@@ -38,7 +38,7 @@ internal static class OfferConfirmedReader
     public static async Task<IReadOnlyDictionary<Guid, OfferWriteState>> RowsAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> offerIds, CancellationToken cancellationToken,
         [System.Runtime.CompilerServices.CallerMemberName] string reader = "")
     {
-        var shadow = OfferWriteShadow.Current;
+        var shadow = OfferWriteModel.Current;
         var ids = offerIds.Distinct().ToArray();
         if (!shadow.MirrorEnabled || ids.Length == 0) return new Dictionary<Guid, OfferWriteState>();
         return await shadow.ReadDecisionRowsAsync(db, tenantId, ids, cancellationToken, reader: reader) ?? new Dictionary<Guid, OfferWriteState>();

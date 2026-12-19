@@ -21,13 +21,13 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
     // reading, and a text that can be made constant is made constant instead.
     private static readonly Dictionary<string, string> Reviewed = new(StringComparer.Ordinal)
     {
-        ["src/MarketplaceHub.Infrastructure/Persistence/OfferWriteShadow.cs|SelectSql.Value"] =
+        ["src/MarketplaceHub.Infrastructure/Persistence/OfferWriteModel.cs|SelectSql.Value"] =
             "column names read from the EF model of OfferWriteState (Columns), every value an @pN parameter",
-        ["src/MarketplaceHub.Infrastructure/Persistence/OfferWriteShadow.cs|UpsertSql.Value"] =
+        ["src/MarketplaceHub.Infrastructure/Persistence/OfferWriteModel.cs|UpsertSql.Value"] =
             "column names read from the EF model of OfferWriteState (Columns), every value an @pN parameter",
-        ["src/MarketplaceHub.Infrastructure/Persistence/OfferWriteShadow.cs|$\"\"\"INSERT INTO inventory.offer_write_states ({names}) VALUES ({values}) ON CONFLICT (\"OfferId\") DO NOTHING\"\"\""] =
+        ["src/MarketplaceHub.Infrastructure/Persistence/OfferWriteModel.cs|$\"\"\"INSERT INTO inventory.offer_write_states ({names}) VALUES ({values}) ON CONFLICT (\"OfferId\") DO NOTHING\"\"\""] =
             "column names read from the EF model of OfferWriteState, values @pN parameters",
-        ["src/MarketplaceHub.Infrastructure/Persistence/OfferWriteShadow.cs|settings"] =
+        ["src/MarketplaceHub.Infrastructure/Persistence/OfferWriteModel.cs|settings"] =
             "SET LOCAL takes no parameters; the two holes are integers (milliseconds) computed from a TimeSpan setting",
         ["src/MarketplaceHub.Infrastructure/Persistence/OrphanedOperationalIssues.cs|rule.UpdateSql"] =
             "each rule's text is built from the class's own constant patterns; the tenant is @tenant, braces doubled for SqlQueryRaw",

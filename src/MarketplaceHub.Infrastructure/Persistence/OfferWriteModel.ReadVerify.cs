@@ -10,7 +10,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // makes the lane trusted again (OfferWriteStateMachine.VerifiedByRead). Only the model's rows change: never a value, a
 // version, a code, a send, a job or the offer's LastSent*. Each AMBIGUOUS lane the read could judge leaves one measurement
 // row per run (AMBIGUOUS_VS_OBSERVED, VERIFIED or DIFFERENT); a DIFFERENT lane stays AMBIGUOUS.
-internal sealed partial class OfferWriteShadow
+internal sealed partial class OfferWriteModel
 {
     // What a read saw of a variant, kept only where it can prove something: the variant has exactly one row (no second listing,
     // no duplicate) and the cell was really read (SAME or DIFFERENT with a number); anything else is unknown and stays unknown.
@@ -108,30 +108,4 @@ internal sealed partial class OfferWriteShadow
             last[reader.GetGuid(0)] = reader.GetBoolean(2) ? DateTimeOffset.MaxValue : reader.GetFieldValue<DateTimeOffset>(1);
         return last;
     }
-
-    private static OfferWriteShadowDiff ReadDiff(OfferWriteState row, string laneName, string verdict, OfferLane lane, OfferLaneValue seen, Guid runId,
-        DateTimeOffset readStartedAt, DateTimeOffset? lastSendAt, DateTimeOffset now) => new()
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = row.TenantId,
-            ConnectionId = row.ConnectionId,
-            OfferId = row.OfferId,
-            JobId = null,
-            Kind = OfferWriteShadowDiffKinds.AmbiguousVsObserved,
-            Fingerprint = $"{laneName}:run:{runId}",
-            Detail = JsonSerializer.Serialize(new
-            {
-                lane = laneName,
-                verdict,
-                confirmed = lane.Confirmed.Value?.ToString(),
-                confirmedAt = lane.Confirmed.At,
-                observed = seen.ToString(),
-                code = row.Code,
-                platform = row.PlatformCode,
-                runId,
-                readStartedAt,
-                lastSendAt = lastSendAt == DateTimeOffset.MaxValue ? null : lastSendAt
-            }),
-            CreatedAt = now
-        };
 }

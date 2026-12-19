@@ -12,7 +12,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // stock apart): which of the two it took, as the pipeline recorded them in LastSent*.
 internal readonly record struct OfferLaneVerdict(bool StockTaken, bool PriceTaken);
 
-// Offer write model, phase F1 (the mirror): the model's "confirmed" is written beside the pipeline's own record of what was
+// Offer write model, the in-transaction write (phase F1's "mirror"; the model's own write path since F4): the model's "confirmed" is written beside the pipeline's own record of what was
 // sent (LastSent*), in the same transaction, instead of only afterwards by the background fold. Nothing reads the model to
 // decide yet, so what is sent and when stays as it was; F2 moves the readers once the two have been shown to agree.
 // - The pipeline saves a polled answer (its offers' LastSent*, its send log rows' results) and calls MirrorJobAsync before it
@@ -28,7 +28,7 @@ internal readonly record struct OfferLaneVerdict(bool StockTaken, bool PriceTake
 //   address differs from LastSent* afterwards is an integration.offer_write_shadow_diffs row (MIRROR_DIVERGED).
 // - MarketplaceSync:OfferWriteModel:Mirror (default ON since F3, 19 Dec 2026; on live since 10 Dec 2026 with 0 MIRROR_DIVERGED) is
 //   read again every ten seconds: false (a configuration step), no statement runs and the background fold alone writes the model (F0).
-internal sealed partial class OfferWriteShadow
+internal sealed partial class OfferWriteModel
 {
     public const string MirrorKey = "MarketplaceSync:OfferWriteModel:Mirror";
     public const string MirrorBudgetKey = "MarketplaceSync:OfferWriteModel:MirrorBudgetMs";

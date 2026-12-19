@@ -10,7 +10,7 @@ namespace MarketplaceHub.Application.Tests;
 // a held price or the switch empty send as legacy does.
 public sealed partial class OfferWriteShadowPostgreSqlTests
 {
-    private static OfferWriteShadow Accepting(string? accept, Func<CancellationToken, Task>? guards = null, TimeSpan? timeout = null) => new(true, null, timeout ?? TimeSpan.FromSeconds(10))
+    private static OfferWriteModel Accepting(string? accept, Func<CancellationToken, Task>? guards = null, TimeSpan? timeout = null) => new(true, null, timeout ?? TimeSpan.FromSeconds(10))
     {
         BeforeAcceptGuards = guards,
         Mirror = true,
@@ -18,10 +18,10 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         Accept = accept is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["TRENDYOL"] = accept }
     };
 
-    private async Task<(ServiceResult<PriceInventoryDraft> Draft, long Accepted)> BuildWithAsync(Seeded seed, string? accept, IReadOnlyCollection<Guid>? heldPrices = null, OfferWriteShadow? given = null)
+    private async Task<(ServiceResult<PriceInventoryDraft> Draft, long Accepted)> BuildWithAsync(Seeded seed, string? accept, IReadOnlyCollection<Guid>? heldPrices = null, OfferWriteModel? given = null)
     {
         var shadow = given ?? Accepting(accept);
-        using var scope = OfferWriteShadow.Use(shadow);
+        using var scope = OfferWriteModel.Use(shadow);
         await using var db = fixture.CreateContext();
         var draft = await new PriceInventoryComposer(db, new OfferWriteObservations()).BuildAsync(seed.TenantId, seed.ConnectionId, new() { Automatic = true, PriceHeldVariantIds = heldPrices }, CancellationToken.None);
         return (draft, shadow.DecisionAccepted);

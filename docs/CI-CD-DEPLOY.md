@@ -428,10 +428,10 @@ Açmak (yalnız sahip TOTP'yi kurduktan sonra):
 
 ## Teklif yazma modeli aynası
 
-Anahtar `MarketplaceSync:OfferWriteModel:Mirror`, compose değişkeni `MARKETPLACEHUB_OFFER_WRITE_MIRROR`: 19 Aralık 2026 (F3) itibarıyla compose'da ve kodda varsayılan `true` (`OfferWriteShadow.Mirror.cs`; canlıda 10 Aralık 2026'dan beri açıktı).
+Anahtar `MarketplaceSync:OfferWriteModel:Mirror`, compose değişkeni `MARKETPLACEHUB_OFFER_WRITE_MIRROR`: 19 Aralık 2026 (F3) itibarıyla compose'da ve kodda varsayılan `true` (`OfferWriteModel.InTransaction.cs`; canlıda 10 Aralık 2026'dan beri açıktı).
 Kapatmak (acil geri dönüş): sunucuda `deploy/secrets/production.env` içine `MARKETPLACEHUB_OFFER_WRITE_MIRROR=false` yazıp yeniden deploy; kapalıyken hiçbir platform modelden karar vermez (`DecideFrom` aynayı ister). Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv MarketplaceSync__OfferWriteModel__Mirror`.
 
-Platform başına karar anahtarı `MarketplaceSync:OfferWriteModel:DecideFrom:<PLATFORM>`, compose değişkeni `MARKETPLACEHUB_OFFER_WRITE_DECIDE_FROM_<PLATFORM>`: boşken kodun varsayılanı (`OfferWriteShadow.Decision.cs` › `ModelByDefault`, 19 Aralık 2026'dan beri altı platformun hepsi), `LEGACY` o platformu eski karara döndürür. Değiştirmek sahibin onayladığı sunucu adımıdır: `production.env` satırı ve kapsayıcıların yeniden oluşturulması.
+Platform başına karar anahtarı `MarketplaceSync:OfferWriteModel:DecideFrom:<PLATFORM>`, compose değişkeni `MARKETPLACEHUB_OFFER_WRITE_DECIDE_FROM_<PLATFORM>`: boşken kodun varsayılanı (`OfferWriteModel.Decision.cs` › `ModelByDefault`, 19 Aralık 2026'dan beri altı platformun hepsi), `LEGACY` o platformu eski karara döndürür. Değiştirmek sahibin onayladığı sunucu adımıdır: `production.env` satırı ve kapsayıcıların yeniden oluşturulması.
 
 ## Yazma kapıları anahtarları (F2)
 
