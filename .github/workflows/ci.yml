@@ -1091,6 +1091,11 @@ jobs:
         working-directory: src/MarketplaceHub.Web
         run: npm run check:css
 
+      # A state rule (hover, focus, open, active) in an @layer that its own unlayered base rule or a shared sheet's rule beats: the state never shows.
+      - name: Check layered state rules
+        working-directory: src/MarketplaceHub.Web
+        run: npm run check:layer-states
+
       - name: Check source size growth
         working-directory: src/MarketplaceHub.Web
         run: npm run check:size
