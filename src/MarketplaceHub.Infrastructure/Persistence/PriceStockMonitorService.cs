@@ -54,7 +54,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             .Select(x => new { x.DedupeKey, x.Code, x.Summary, x.LastSeenAt })
             .ToListAsync(cancellationToken);
         // Only the links nobody marked "Görüldü" count (owner, 2 Dec 2026); the window still lists the marked ones.
-        var linkHealth = await Unseen(db, BrokenLinks(db, tenantId, ids))
+        var linkHealth = await SeenMarks.UnseenLinks(db, BrokenLinks(db, tenantId, ids))
             .GroupBy(x => new { x.ConnectionId, x.HealthStatus })
             .Select(group => new { group.Key.ConnectionId, group.Key.HealthStatus, Count = group.Count() })
             .ToListAsync(cancellationToken);
@@ -74,7 +74,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             .ToListAsync(cancellationToken);
         // Which panel products those broken links belong to (read only when there are any).
         var lostLinks = linkHealth.Count == 0 ? [] : await (
-                from link in Unseen(db, db.MarketplaceVariantLinks.AsNoTracking())
+                from link in SeenMarks.UnseenLinks(db, db.MarketplaceVariantLinks.AsNoTracking())
                 join variant in db.ProductVariants.AsNoTracking() on link.VariantId equals variant.Id
                 join product in EffectiveCatalog.Products(db) on variant.ProductId equals product.Id
                 where link.TenantId == tenantId && variant.TenantId == tenantId && product.TenantId == tenantId && ids.Contains(link.ConnectionId)
@@ -139,22 +139,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && (x.HealthStatus == MarketplaceVariantLinkHealth.NotFound || x.HealthStatus == MarketplaceVariantLinkHealth.Rejected));
 
     // Stage 2 (plan 2 Dec 2026): a broken link leaves the counters while its LISTING_MISSING issue is open and marked
-    // "Görüldü" and the mark holds (MarkHolds).
-    internal static IQueryable<MarketplaceVariantLink> Unseen(AppDbContext db, IQueryable<MarketplaceVariantLink> links)
-    {
-        var kind = OperationalIssueKinds.ListingMissing;
-        return links.Where(x => !db.OperationalIssues.Any(issue => issue.TenantId == x.TenantId && issue.ConnectionId == x.ConnectionId && issue.Kind == kind
-            && issue.Subject == x.VariantId.ToString() && issue.Status != IssueStatus.Resolved && issue.AcknowledgedAt != null
-            && (x.HealthChangedAt == null || issue.AcknowledgedStateAt != null && x.HealthChangedAt <= issue.AcknowledgedStateAt)));
-    }
-
-    // A "Görüldü" on a broken link holds while the link is in the state it was marked in (owner, 3 Dec 2026: a known problem
-    // is not a new one): the mark keeps the link's HealthChangedAt of that moment (AcknowledgedStateAt). The nightly
-    // re-check of a code still missing writes nothing and keeps it. Any change of the link's health after the mark (healed
-    // and broken again, even between two issue-sync passes, or REJECTED become NOT_FOUND) is a new state that counts again.
-    // Unseen is the same rule in SQL.
-    internal static bool MarkHolds(DateTimeOffset? acknowledgedAt, DateTimeOffset? acknowledgedStateAt, DateTimeOffset? healthChangedAt) =>
-        acknowledgedAt is not null && (healthChangedAt is null || acknowledgedStateAt is { } state && healthChangedAt <= state);
+    // "Görüldü" and the mark holds: SeenMarks.UnseenLinks and SeenMarks.ListingMarkHolds (the same rule in SQL and in memory).
 
     private static ServiceResult<T> ConnectionNotFound<T>() => ServiceResult<T>.Fail("CONNECTION_NOT_FOUND", "Pazaryeri bağlantısı bulunamadı.", 404);
 
@@ -275,15 +260,15 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         // The window lists the sends the owner marked "Görüldü" too (owner, 3 Dec 2026), after the unseen ones the monitor counts.
         var query = FailedPushes(db, tenantId, [connectionId], includeAcknowledged: true).Where(x => manualReview ? x.Status == JobStatus.ManualReview : x.Status != JobStatus.ManualReview);
         var total = await query.CountAsync(cancellationToken);
-        var rows = query.Select(x => new
+        var rows = query.Select(SeenMarks.Expand((IntegrationJob x) => new
         {
             x.Id,
             x.LastErrorCode,
             x.LastErrorSummary,
             x.Status,
             x.CompletedAt,
-            Seen = db.IntegrationJobAcknowledgements.Where(mark => mark.JobId == x.Id && mark.AcknowledgedAt >= (x.CompletedAt ?? x.CreatedAt)).Select(mark => (DateTimeOffset?)mark.AcknowledgedAt).FirstOrDefault()
-        });
+            Seen = SeenMarks.JobSeenAt(db, x)
+        }));
         var unseen = await rows.CountAsync(x => x.Seen == null, cancellationToken);
         var items = await rows.OrderBy(x => x.Seen != null).ThenByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
@@ -309,7 +294,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             ? db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked)
             : BrokenLinks(db, tenantId, [connectionId]).Where(x => wanted == null || x.HealthStatus == wanted);
         var total = await query.CountAsync(cancellationToken);
-        var unseenQuery = Unseen(db, query);
+        var unseenQuery = SeenMarks.UnseenLinks(db, query);
         var unseen = await unseenQuery.CountAsync(cancellationToken);
         // The unseen links first, then the seen ones (the window's Görülenler), each oldest break first.
         var skip = (page - 1) * pageSize;
@@ -329,7 +314,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             variants.TryGetValue(link.VariantId, out var variant);
             // The same rule as Unseen: an open issue whose mark holds.
             var mark = marks.GetValueOrDefault(link.VariantId);
-            var seen = mark is { Status: not IssueStatus.Resolved } && MarkHolds(mark.AcknowledgedAt, mark.AcknowledgedStateAt, link.HealthChangedAt);
+            var seen = mark is { Status: not IssueStatus.Resolved } && SeenMarks.ListingMarkHolds(mark.AcknowledgedAt, mark.AcknowledgedStateAt, link.HealthChangedAt);
             return new PriceStockLostLinkView(link.VariantId, variant?.ProductId, variant?.Sku, variant?.Barcode, variant?.Title, VariantLabel(variant?.OptionSignature), link.HealthStatus!, link.HealthChangedAt,
                 MarketplaceVariantLinkHealth.IsListingPlaceholder(link.ExternalId) ? null : link.ExternalId, link.HealthReason,
                 seen ? mark!.AcknowledgedAt : null, seen ? mark!.AcknowledgedByName : null);
@@ -386,9 +371,9 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         foreach (var link in links)
         {
             issues.TryGetValue(link.VariantId, out var issue);
-            var holds = issue is { Status: not IssueStatus.Resolved } && MarkHolds(issue.AcknowledgedAt, issue.AcknowledgedStateAt, link.HealthChangedAt);
+            var holds = issue is { Status: not IssueStatus.Resolved } && SeenMarks.ListingMarkHolds(issue.AcknowledgedAt, issue.AcknowledgedStateAt, link.HealthChangedAt);
             if (clear ? !holds : holds) { unchanged++; continue; }
-            if (clear) IssueRecorder.ClearAcknowledgement(issue!);
+            if (clear) SeenMarks.Clear(issue!);
             else
             {
                 if (issue is null)
@@ -402,9 +387,8 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
                     IssueRecorder.Reopen(issue, now);
                     issue.OccurrenceCount++;
                 }
-                issue.AcknowledgedAt = now;
-                issue.AcknowledgedByUserId = actorUserId;
-                issue.AcknowledgedByName = userName;
+                // The mark is for the link's state now (SeenMarks.ListingMarkHolds).
+                SeenMarks.Mark(issue, now, actorUserId, userName);
                 issue.AcknowledgedStateAt = link.HealthChangedAt;
             }
             db.AuditLogs.Add(new AuditLog

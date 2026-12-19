@@ -77,7 +77,7 @@ public sealed class JobAcknowledgementMigrationPostgreSqlTests
                 Assert.Equal(now.AddMinutes(-10), marks.Single(x => x.JobId == sharedType.Id).AcknowledgedAt);
                 // Each carried mark holds for its job, as the panel reads it.
                 var jobs = await check.IntegrationJobs.AsNoTracking().Where(x => expected.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
-                Assert.All(marks, mark => Assert.True(JobAcknowledgements.Holds(jobs[mark.JobId], mark)));
+                Assert.All(marks, mark => Assert.True(SeenMarks.JobMarkHolds(jobs[mark.JobId], mark)));
                 // Nothing else changed: the jobs keep their states.
                 Assert.Equal(JobStatus.Blocked, jobs[covered.Id].Status);
 

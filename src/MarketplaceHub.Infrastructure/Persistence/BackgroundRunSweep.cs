@@ -100,18 +100,21 @@ public static class BackgroundRunSweep
             await BackgroundRuns.CloseAsync(db, item, verdict, null, now, cancellationToken);
             runs.Add((item.TenantId, item.RunId));
         }
+        var notices = new List<ServerNotices.Notice>();
         foreach (var (tenantId, runId) in runs)
         {
             var run = await db.Set<BackgroundRun>().SingleAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
             if (run.Status != BackgroundRunStatuses.Completed) continue;
             var key = BackgroundRunPolicy.NoticeKey(runId);
-            var notice = await db.PanelNotifications.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ClientKey == key, cancellationToken);
+            var noticed = await db.PanelNotifications.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ClientKey == key, cancellationToken);
             var items = await db.Set<BackgroundRunItem>().AsNoTracking().Where(x => x.TenantId == tenantId && x.RunId == runId).ToListAsync(cancellationToken);
-            // The tracked items carry the new outcome; the rest come as stored.
+            // The tracked items carry the new outcome; the rest come as stored. A notice no longer kept is not written again.
             var current = items.Select(stored => unknown.FirstOrDefault(x => x.Id == stored.Id) ?? stored).ToList();
-            if (notice is not null) BackgroundRuns.WriteNotice(db, run, current, now, notice);
+            if (noticed) notices.Add(BackgroundRuns.EndNotice(run, current, now));
             run.BumpVersion();
         }
+        // The items, the runs and their restated notices stand together (one transaction), as they did in one save.
+        await using var transaction = notices.Count > 0 ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -121,6 +124,8 @@ public static class BackgroundRunSweep
             db.ChangeTracker.Clear();
             return 0;
         }
+        foreach (var notice in notices) await ServerNotices.WriteAsync(db, notice, ServerNotices.Repeat.Restate, cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return runs.Count;
     }
 }

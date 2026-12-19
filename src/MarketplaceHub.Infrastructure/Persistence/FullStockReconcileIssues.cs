@@ -76,11 +76,11 @@ internal static class FullStockReconcileIssues
         }
         else
         {
-            var baseCount = issue.AcknowledgedAt is not null && int.TryParse(issue.AcknowledgedStateCode, out var seen) ? seen
+            var baseCount = SeenMarks.MarkedCount(issue) is { } seen ? seen
                 : int.TryParse(issue.Subject, out var rung) ? rung : issue.OccurrenceCount;
             if (Grew(baseCount, count))
             {
-                IssueRecorder.SeenUndoneByNewFailure(issue);
+                SeenMarks.UndoneByNewFailure(issue);
                 issue.Subject = Base(count);
             }
         }

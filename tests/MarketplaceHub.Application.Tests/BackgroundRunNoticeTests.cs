@@ -1,6 +1,5 @@
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -29,9 +28,8 @@ public sealed class BackgroundRunNoticeTests
             CreatedAt = now,
             CompletedAt = now
         }).ToList();
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=unused").Options);
-        var notice = new PanelNotification { Id = Guid.CreateVersion7(), TenantId = run.TenantId, ClientKey = BackgroundRunPolicy.NoticeKey(run.Id), Severity = "ERROR", Category = "RETURN", Title = "", Message = "" };
-        BackgroundRuns.WriteNotice(db, run, items, now, notice);
+        var notice = BackgroundRuns.EndNotice(run, items, now);
+        Assert.Equal((BackgroundRunPolicy.NoticeKey(run.Id), "RETURN", 50), (notice.Key, notice.Category, notice.Count));
         Assert.True(notice.Message.Length <= PanelNotificationPolicy.MaximumMessageLength);
         Assert.True(notice.Payload!.Length <= PanelNotificationPolicy.MaximumPayloadLength, $"{notice.Payload.Length}");
         Assert.Contains("\"result\":\"error\"", notice.Payload, StringComparison.Ordinal);

@@ -165,6 +165,95 @@ public sealed class ServerNoticesPostgreSqlTests(PostgreSqlTenantIsolationFixtur
     }
 
     [PostgreSqlFact]
+    public async Task Restate_tells_the_outcome_again_and_keeps_the_category_store_and_every_mark()
+    {
+        var tenantId = await TenantAsync("notice-restate");
+        var userId = Guid.CreateVersion7();
+        var at = fixture.Now.AddMinutes(-10);
+        await WriteAsync(First(tenantId, "k:restate", at), ServerNotices.Repeat.Keep);
+        await MarkAsync(tenantId, "k:restate", userId, at);
+        Assert.Equal(1, await WriteAsync(Second(tenantId, "k:restate", at.AddMinutes(5)), ServerNotices.Repeat.Restate));
+
+        var row = await RowAsync(tenantId, "k:restate");
+        Assert.Equal(("İkinci Başlık", "İkinci mesaj", PanelNotificationSeverities.Error, "/operations?ikinci=1", "İkinci Eylem", "HEPSIBURADA", 5, "{\"b\":2}"),
+            (row.Title, row.Message, row.Severity, row.Href, row.ActionLabel, row.PlatformCode, row.Count, row.Payload));
+        Assert.Equal(("JOB", "Mağaza"), (row.Category, row.StoreName));
+        Assert.Equal(at.UtcTicks / 10, row.CreatedAt.UtcTicks / 10);
+        Assert.Equal(at.AddMinutes(5).UtcTicks / 10, row.UpdatedAt.UtcTicks / 10);
+        Assert.NotNull(row.ReadAt);
+        Assert.NotNull(row.DismissedAt);
+        Assert.NotNull((await MarkOfAsync(userId)).ReadAt);
+    }
+
+    private static ServerNotices.Notice Numbered(Guid tenantId, string stem, string title, DateTimeOffset at) =>
+        new(tenantId, stem, PanelNotificationSeverities.Error, "INVOICE", title, "Fatura mesajı", "/invoices?ara=1", "Faturaya Git", "TRENDYOL", "  Mağaza  ", 1, "{\"n\":1}", at);
+
+    private static readonly string[] OpenSeverities = [PanelNotificationSeverities.Error, PanelNotificationSeverities.Warning];
+
+    [PostgreSqlFact]
+    public async Task A_numbered_notice_is_raised_once_while_open_and_comes_back_as_the_next_number()
+    {
+        var tenantId = await TenantAsync("notice-numbered");
+        var stem = $"invoice-problem:{Guid.NewGuid():N}:delivery-failed:";
+        var at = fixture.Now.AddMinutes(-10);
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.Equal(1, await ServerNotices.RaiseNumberedAsync(db, Numbered(tenantId, stem, "Birinci", at), OpenSeverities, CancellationToken.None));
+            // Still open: nothing is added.
+            Assert.Equal(0, await ServerNotices.RaiseNumberedAsync(db, Numbered(tenantId, stem, "İkinci", at.AddMinutes(1)), OpenSeverities, CancellationToken.None));
+            Assert.Equal(1, await ServerNotices.SettleNumberedAsync(db, tenantId, stem, OpenSeverities, PanelNotificationSeverities.Success, "Çözüldü", "Teslim edildi.", "{\"s\":1}", at.AddMinutes(2), CancellationToken.None));
+            // Settled already: closing again changes nothing.
+            Assert.Equal(0, await ServerNotices.SettleNumberedAsync(db, tenantId, stem, OpenSeverities, PanelNotificationSeverities.Success, "Çözüldü", "Teslim edildi.", null, at.AddMinutes(3), CancellationToken.None));
+            Assert.Equal(1, await ServerNotices.RaiseNumberedAsync(db, Numbered(tenantId, stem, "Üçüncü", at.AddMinutes(4)), OpenSeverities, CancellationToken.None));
+            await Assert.ThrowsAsync<ArgumentException>(() => ServerNotices.RaiseNumberedAsync(db, Numbered(tenantId, "no-colon", "X", at), OpenSeverities, CancellationToken.None));
+        }
+
+        var first = await RowAsync(tenantId, stem + "1");
+        Assert.Equal((PanelNotificationSeverities.Success, "Çözüldü", "Teslim edildi.", "{\"s\":1}"), (first.Severity, first.Title, first.Message, first.Payload));
+        Assert.Equal(("INVOICE", "/invoices?ara=1", "Faturaya Git", "Mağaza"), (first.Category, first.Href, first.ActionLabel, first.StoreName));
+        Assert.Equal(at.UtcTicks / 10, first.CreatedAt.UtcTicks / 10);
+        Assert.Equal(at.AddMinutes(2).UtcTicks / 10, first.UpdatedAt.UtcTicks / 10);
+        var second = await RowAsync(tenantId, stem + "2");
+        Assert.Equal((PanelNotificationSeverities.Error, "Üçüncü", "{\"n\":1}"), (second.Severity, second.Title, second.Payload));
+        await using var read = fixture.CreateContext();
+        Assert.Equal(2, await read.PanelNotifications.CountAsync(x => x.TenantId == tenantId && x.ClientKey.StartsWith(stem)));
+    }
+
+    [PostgreSqlFact]
+    public async Task Merge_keeps_the_first_raise_never_shrinks_the_count_and_a_grown_shared_burst_is_unread_for_everyone()
+    {
+        var tenantId = await TenantAsync("notice-merge");
+        var reader = Guid.CreateVersion7();
+        var at = fixture.Now.AddMinutes(-10);
+        ServerNotices.Notice Browser(int count, string? payload, DateTimeOffset sent) =>
+            new(tenantId, "k:merge", PanelNotificationSeverities.Warning, "OTHER", "Tarayıcı", $"{count} sorun", Count: count, Payload: payload, At: sent);
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(1, await ServerNotices.MergeAsync(db, Browser(2, "{\"p\":1}", at), null, at.AddMinutes(-1), read: false, CancellationToken.None));
+        await MarkAsync(tenantId, "k:merge", reader, at);
+        await using (var db = fixture.CreateContext())
+        {
+            // A smaller count and no payload: the count and payload stay, the row stays read.
+            await ServerNotices.MergeAsync(db, Browser(1, null, at.AddMinutes(1)), null, at.AddMinutes(1), read: false, CancellationToken.None);
+        }
+        var kept = await RowAsync(tenantId, "k:merge");
+        Assert.Equal((2, "{\"p\":1}"), (kept.Count, kept.Payload));
+        Assert.Equal(at.AddMinutes(-1).UtcTicks / 10, kept.CreatedAt.UtcTicks / 10);
+        Assert.NotNull(kept.ReadAt);
+        Assert.NotNull((await MarkOfAsync(reader)).ReadAt);
+        await using (var db = fixture.CreateContext())
+            await ServerNotices.MergeAsync(db, Browser(5, null, at.AddMinutes(2)), null, at.AddMinutes(2), read: false, CancellationToken.None);
+        var grown = await RowAsync(tenantId, "k:merge");
+        Assert.Equal((5, "5 sorun"), (grown.Count, grown.Message));
+        Assert.Null(grown.ReadAt);
+        Assert.NotNull(grown.DismissedAt);
+        Assert.Null((await MarkOfAsync(reader)).ReadAt);
+        // A person's own notice never takes the shared row's key over.
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(0, await ServerNotices.MergeAsync(db, Browser(9, null, at.AddMinutes(3)), reader, at.AddMinutes(3), read: true, CancellationToken.None));
+        Assert.Null((await RowAsync(tenantId, "k:merge")).UserId);
+    }
+
+    [PostgreSqlFact]
     public async Task A_long_payload_is_dropped_unless_kept_whole_the_store_name_is_cut_and_no_time_takes_the_databases()
     {
         var tenantId = await TenantAsync("notice-rules");

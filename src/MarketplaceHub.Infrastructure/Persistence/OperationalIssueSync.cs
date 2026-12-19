@@ -54,9 +54,10 @@ public static class OperationalIssueResolveRules
 // - JOB_FAILED / JOB_PARTIAL: the failed jobs OpenJobFailures still lists (marked ones included: a mark is not a close),
 //   per connection, job type and kind. Closes AUTO when the rule lists none any more; a resolved issue reopens only for a
 //   failure that ended after it was resolved (a USER close of a review stays closed for the jobs it covered). Its "Görüldü"
-//   follows the jobs' marks: seen while every job it lists is marked, cleared by a new unmarked failure.
+//   follows the jobs' marks: seen while every job it lists is marked, cleared by a new unmarked failure (each kind's mark
+//   rule is SeenMarks').
 // - LISTING_MISSING: a NOT_FOUND or REJECTED variant link of a connection not deleted. Closes AUTO when the link is healthy
-//   again or gone; reopens when the link breaks after the close. Its mark holds while the link stays in the state it was marked in (MarkHolds).
+//   again or gone; reopens when the link breaks after the close. Its mark holds while the link stays in the state it was marked in.
 // - SYNC_FAILING: a read cursor failing three times in a row (the bell's rule). Closes AUTO on the success that ends it;
 //   one that leaves the rule without a success (its connection paused or disabled, the 14-day window over) is closed
 //   STALE, never called solved.
@@ -70,8 +71,6 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
     public sealed record Result(int Opened, int Reopened, int Resolved);
 
     internal const int MaxAttempts = 3;
-    // How long a failing read's "Görüldü" holds while the same error class keeps failing.
-    internal static readonly TimeSpan SeenReadHolds = TimeSpan.FromHours(24);
     private Guid tenant;
 
     public async Task<Result> RunAsync(CancellationToken cancellationToken)
@@ -120,7 +119,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
     private sealed record FailedJob(Guid Id, Guid TenantId, Guid? ConnectionId, string JobType, JobStatus Status, string? Code, string? Summary, DateTimeOffset EndedAt,
         DateTimeOffset? MarkAt, Guid? MarkUserId, string? MarkName)
     {
-        public bool Marked => MarkAt is { } at && at >= EndedAt;
+        public bool Marked => MarkAt is { } at && SeenMarks.JobMarkHolds(Status, EndedAt, at);
     }
 
     // Found by key (the record's identity under the unique index), not by Kind: a row whose Kind was lost still holds its key.
@@ -199,16 +198,8 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
                 issue.Summary = summary;
                 issue.LastJobId = latest.Id;
             }
-            // The issue is seen while every failure it lists carries a holding mark; a new unmarked one clears it.
-            if (group.All(job => job.Marked))
-            {
-                if (issue.AcknowledgedAt is null)
-                {
-                    var mark = group.OrderByDescending(job => job.MarkAt).First();
-                    (issue.AcknowledgedAt, issue.AcknowledgedByUserId, issue.AcknowledgedByName) = (mark.MarkAt, mark.MarkUserId, mark.MarkName);
-                }
-            }
-            else if (issue.AcknowledgedAt is not null) IssueRecorder.SeenUndoneByNewFailure(issue);
+            // The issue is seen while every failure it lists carries a holding mark; a new unmarked one clears it (SeenMarks).
+            SeenMarks.FollowJobMarks(issue, [.. group.Select(job => job.Marked ? new SeenMarks.JobMark(job.MarkAt!.Value, job.MarkUserId, job.MarkName) : null)]);
         }
         counts.Resolved += CloseGone(issues, live, now);
     }
@@ -248,8 +239,8 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             if (issue.Summary != summary) issue.Summary = summary;
             if (brokeAt > issue.LastSeenAt) issue.LastSeenAt = brokeAt;
             // A mark the link outlived (its health changed after the mark, even healed and broken again between two passes)
-            // is stale; the nightly re-check of a code still missing changes nothing and keeps it (PriceStockMonitorService.MarkHolds).
-            if (issue.AcknowledgedAt is not null && !PriceStockMonitorService.MarkHolds(issue.AcknowledgedAt, issue.AcknowledgedStateAt, link.HealthChangedAt)) IssueRecorder.SeenUndoneByNewFailure(issue);
+            // is stale; the nightly re-check of a code still missing changes nothing and keeps it (SeenMarks.ListingMarkHolds).
+            if (issue.AcknowledgedAt is not null && !SeenMarks.ListingMarkHolds(issue.AcknowledgedAt, issue.AcknowledgedStateAt, link.HealthChangedAt)) SeenMarks.UndoneByNewFailure(issue);
         }
         counts.Resolved += CloseGone(issues, live, now);
     }
@@ -349,13 +340,8 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             if (issue.Summary != summary) issue.Summary = summary;
             if (at > issue.LastSeenAt) issue.LastSeenAt = at;
             if (cursor.ConsecutiveFailureCount != issue.OccurrenceCount) issue.OccurrenceCount = cursor.ConsecutiveFailureCount;
-            // A "Görüldü" holds while the same error class keeps failing, for a day from the mark (owner, 4 Dec 2026: "gördüm
-            // ama hep sorun var zannediyorum"). Another class undoes it at once; still failing a day after the mark, it comes
-            // back once (counts again, rings at most once a day). A success ends the record; a new break is a reopen.
-            if (issue.AcknowledgedAt is not null && issue.AcknowledgedStateAt is { } markedAt
-                && (issue.AcknowledgedStateCode is { } markedClass && OperationalProblemText.ErrorClass(cursor.LastError) is { } currentClass && currentClass != markedClass
-                    || now - markedAt >= SeenReadHolds))
-                IssueRecorder.SeenUndoneByNewFailure(issue);
+            // A "Görüldü" holds while the same error class keeps failing, for a day from the mark (SeenMarks.ReadMarkOutlived).
+            if (SeenMarks.ReadMarkOutlived(issue, cursor.LastError, now)) SeenMarks.UndoneByNewFailure(issue);
         }
         counts.Resolved += CloseGone(issues, live, now, recovered);
     }

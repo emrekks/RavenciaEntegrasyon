@@ -22,18 +22,19 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         query = OfPlatforms(query, tenantId, platforms);
         // A job that only continues in windows (RETRY_SCHEDULED with SLICE_CONTINUES) is counted apart: it is running, not retrying.
         // A failed job the owner marked as seen is counted apart too (JobCountView.Acknowledged).
+        // Acknowledged: SeenMarks' rule (a holding mark on a failed job).
         var groups = await query
-            .GroupBy(x => new
+            .GroupBy(SeenMarks.Expand((IntegrationJob x) => new
             {
                 x.Status,
                 x.JobType,
                 Continuing = x.Status == JobStatus.RetryScheduled && x.LastErrorCode == JobExecutionResult.ContinueCode,
-                Acknowledged = db.IntegrationJobAcknowledgements.Any(mark => mark.JobId == x.Id && mark.AcknowledgedAt >= (x.CompletedAt ?? x.CreatedAt))
-            })
+                Acknowledged = SeenMarks.JobSeen(db, x)
+            }))
             .Select(group => new { group.Key.Status, group.Key.JobType, group.Key.Continuing, group.Key.Acknowledged, Count = group.Count() })
             .ToListAsync(cancellationToken);
         return groups
-            .GroupBy(group => (Status: group.Continuing ? ContinuingStatus : JobStatusText(group.Status), group.JobType, Acknowledged: group.Acknowledged && JobAcknowledgements.Acknowledgeable.Contains(group.Status)))
+            .GroupBy(group => (Status: group.Continuing ? ContinuingStatus : JobStatusText(group.Status), group.JobType, group.Acknowledged))
             .Select(group => new JobCountView(group.Key.Status, group.Key.JobType, group.Sum(item => item.Count), group.Key.Acknowledged))
             .ToList();
     }
@@ -180,8 +181,8 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
                 batchCounts.GetValueOrDefault(job.CorrelationId, 1),
                 lastAttemptStarts.ContainsKey(job.Id) ? lastAttemptStartedAt : null,
                 job.ConnectionId is Guid connectionId ? platforms.GetValueOrDefault(connectionId) : null);
-            // A mark holds only while the job is still the failure that was seen (JobAcknowledgements.Holds).
-            return marks.TryGetValue(job.Id, out var mark) && JobAcknowledgements.Holds(job, mark)
+            // A mark holds only while the job is still the failure that was seen (SeenMarks.JobMarkHolds).
+            return marks.TryGetValue(job.Id, out var mark) && SeenMarks.JobMarkHolds(job, mark)
                 ? summary with { AcknowledgedAt = mark.AcknowledgedAt, AcknowledgedBy = mark.AcknowledgedByName }
                 : summary;
         }).ToList();
