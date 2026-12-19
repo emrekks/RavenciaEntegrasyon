@@ -1,4 +1,4 @@
-// Ürünler › İşlemler / seçim çubuğu › Pazaryeri › "Stok ve Fiyatı Yeniden Gönder" (owner, 30 Nov 2026; renamed with three
+// Ürünler › İşlemler / seçim çubuğu › Pazaryeri › "Stok ve Fiyatı Gönder" (owner, 30 Nov 2026; renamed with three
 // choices 18 Dec 2026: "İster tek stok, ister fiyat, ister ikisi de"). The window asks what goes (Stok, Fiyat or Stok ve Fiyat;
 // every opening starts on Stok) and where (the eligible marketplaces, all ticked; a closed one shown off with its reason).
 // Before anything is sent it shows, per marketplace, what changes there: what the marketplace is last known to hold
@@ -204,7 +204,7 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
     </>
   }
 
-  return <RrModal crumb="Ürünler" title="Stok ve Fiyatı Yeniden Gönder" desc={data ? previewSummary(data) : 'Seçili modellerin varyantları okunuyor…'} size="xl" modalClass="srs-modal" locked={sending} onClose={onClose} foot={foot}>
+  return <RrModal crumb="Ürünler" title="Stok ve Fiyatı Gönder" desc={data ? previewSummary(data) : 'Seçili modellerin varyantları okunuyor…'} size="xl" modalClass="srs-modal" locked={sending} onClose={onClose} foot={foot}>
     {preview.isLoading ? <RrLoading text="Gönderilecekler hesaplanıyor…" /> : preview.isError ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : data && !followed ? <>
       <section className="srs-choice" aria-labelledby="srs-what">
         <h3 id="srs-what">Ne Gönderilsin?</h3>

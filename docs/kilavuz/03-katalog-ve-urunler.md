@@ -228,11 +228,11 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   aynı SQL listesi çalışır; bellek içi gruplama yalnız testlerde referanstır. Bağ denetiminin sonucu kiracı başına 15 sn tutulur,
   kart ya da varyant kaydedilince hemen düşer (`CatalogProductQueryService.cs` › `FamilyIdMatchesModelCodeRuleAsync`, `WithRuleModelsAsync`).
 - **Seçim çubuğu** (seçim varken açılır; `bulk-actions.ts` › `bulkActions`): **Düzenle** (Fiyat Düzenle, Stok Düzenle, Değer Ata),
-  **Pazaryeri** (Yayınla, Güncelle, Stok ve Fiyatı Yeniden Gönder, Karşılaştır), **Etiket** (Etiketler), **Durum** (Satışa Aç, Pazaryerinde
-  Satışa Aç, Satışa Kapat, Pazaryerinde Satışa Kapat), **Diğer** (Seçili Ürünleri Sil: "Yerel katalogdan kalıcı olarak kaldır").
+  **Pazaryeri** (Yayınla, Pazaryerinde Güncelle, Stok ve Fiyatı Gönder, Karşılaştır), **Etiket** (Etiketler), **Durum** (Satışa Aç, Satış Durumunu
+  Güncelle, Satışa Kapat), **Diğer** (Seçili Ürünleri Sil: "Yerel katalogdan kalıcı olarak kaldır").
   Silinen ürünlerin görselleri ve beden tabloları silme işleminden sonra dosya temizliğine verilir.
 
-**Stok ve Fiyatı Yeniden Gönder** (sahip 30 Kas 2026; adı ve üç seçenek 18 Ara 2026; satır menüsü ve seçim çubuğu › Pazaryeri;
+**Stok ve Fiyatı Gönder** (sahip 30 Kas 2026; adı ve üç seçenek 18 Ara 2026; satır menüsü ve seçim çubuğu › Pazaryeri;
 `InventoryService.StockResend.cs` › `PreviewStockResendAsync`, `EnqueueStockResendAsync`; kurallar `StockResendContracts.cs` › `StockResendPolicy`):
 
 - **Ne Gönderilsin?**: Stok, Fiyat ya da Stok ve Fiyat; pencere her açılışta Stok'ta açılır. Fiyat, normal gönderimin fiyatıdır
@@ -248,8 +248,8 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
 `MapSaleStatusEndpoints`, `SaleStatusService.cs` › `SaleStatusService`, `SaleStatusJobService.cs` › `SaleStatusJobService`):
 
 - **Nereden**: Platform Durumu sütunundaki pazaryeri logosuna tıklayınca açılan menü (tek model), satırın İşlemler ›
-  **Pazaryerinde Satışa Aç/Kapat…** (o modelin bütün pazaryerlerini listeleyen pencere; yön pencerede seçilir) veya seçim çubuğunda Durum ›
-  **Pazaryerinde Satışa Aç** / **Pazaryerinde Satışa Kapat** (pazaryeri seçilen pencere). Yalnız Sahip ve Yönetici; her istek onay ister.
+  **Satış Durumunu Güncelle** (o modelin bütün pazaryerlerini listeleyen pencere; yön pencerede seçilir) veya seçim çubuğunda Durum ›
+  **Satış Durumunu Güncelle** (pazaryeri ve yön pencerede seçilir). Yalnız Sahip ve Yönetici; her istek onay ister.
   Pazarama bağlantısındaki barkodlu satış durumu paneli aynı servisi ve aynı işi kullanır.
 - **Neyi değiştirmez**: diğer pazaryerlerini ve ürünün paneldeki satış durumunu. Durum › Satışa Aç / Satışa Kapat ise paneldeki ürünü
   değiştirir; pazaryerindeki ilanı kapatmaz. Panelde satışta olmayan ürün pazaryerinde de açılamaz.

@@ -11,15 +11,11 @@
   .invoice-reference-buyer { grid-template-columns: minmax(0, 1fr); }
   .invoice-reference-buyer > .rr-buyer-tag { margin-top: 2px; }
 
-  /* "Fatura Alıcısı": the title with the tag beside it, the rule's reason on the right; an odd last fact spans the row. */
+  /* "Fatura Alıcısı": the title with the tag beside it, an odd last fact spans the row. */
   .invoice-recipient-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
-  .invoice-recipient-reason { min-width: 0; text-align: right; }
   .invoice-recipient-number { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
   .invoice-recipient > .invoice-detail-section-heading { flex-wrap: wrap; }
   .invoice-recipient-facts > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  @media (max-width: 760px) {
-    .invoice-recipient-reason { flex-basis: 100%; text-align: left; }
-  }
 
   /* An address card as an address: the street in the ink colour, "İlçe / İl" and the postal code under it, the phone apart. */
   .invoice-address-block { display: grid; gap: 1px; margin: 0; font-style: normal; font-size: 13px; line-height: 1.45; }

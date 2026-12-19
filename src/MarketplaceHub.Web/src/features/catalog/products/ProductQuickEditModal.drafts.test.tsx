@@ -663,7 +663,7 @@ describe('ProductQuickEditModal save and leave dialogs', () => {
     expect(document.activeElement).toBe(dialogButton('Kaydet'))
     expect(sent).toEqual([])
     // the in-place confirmation is gone: the foot keeps its own buttons
-    expect(Array.from(bar()!.querySelectorAll('button')).map(button => button.textContent)).toEqual(['Vazgeç', 'Kaydet'])
+    expect(Array.from(bar()!.querySelectorAll('button:not(.rr-qe-bar button)')).map(button => button.textContent)).toEqual(['Vazgeç', 'Kaydet'])
   })
 
   it('Vazgeç, Esc and a press outside go back to editing with every draft kept', async () => {

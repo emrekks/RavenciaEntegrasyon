@@ -1,7 +1,7 @@
 import { UiIcon } from '../../shared/components'
 import { BuyerTypeTag } from '../marketplace/orders/order-row-marks'
 import { addressBlock } from './invoice-workspace-model'
-import { isPersonRecipient, recipientIdentityLabel, recipientIdentityNote, recipientInvoiceTypeText, recipientStopText, recipientTaxpayerText, type InvoiceRecipient } from './invoice-recipient'
+import { isPersonRecipient, recipientIdentityLabel, recipientInvoiceTypeText, recipientStopText, recipientTaxpayerText, type InvoiceRecipient } from './invoice-recipient'
 import { personName } from '../../shared/person-name'
 import './invoice-recipient.css'
 
@@ -14,18 +14,16 @@ export function InvoiceRecipientSection({ recipient, invoicedElsewhere }: { reci
   if (!recipient || (invoicedElsewhere && !recipient.fromIssuedInvoice)) return null
   const person = isPersonRecipient(recipient)
   const stop = recipient.fromIssuedInvoice ? null : recipientStopText(recipient)
-  const note = recipientIdentityNote(recipient.identityKind)
   return <section className="invoice-detail-section invoice-recipient" aria-labelledby="invoice-recipient-title">
     <div className="invoice-detail-section-heading">
       <div className="invoice-recipient-title"><h3 id="invoice-recipient-title">{recipient.fromIssuedInvoice ? 'Faturadaki Alıcı' : 'Fatura Kesilecek Alıcı'}</h3><BuyerTypeTag buyerType={recipient.buyerType} /></div>
-      <span className="invoice-recipient-reason">{recipient.buyerType.reason}</span>
     </div>
     <div className="invoice-detail-summary-facts invoice-recipient-facts">
       {person ? <>
         <div><small>Ad</small><strong>{personName(recipient.firstName) || '—'}</strong></div>
         <div><small>Soyad</small><strong>{personName(recipient.surname) || '—'}</strong></div>
       </> : <div><small>Unvan</small><strong>{recipient.companyTitle || '—'}</strong></div>}
-      <div><small>{recipientIdentityLabel(recipient.identityKind)}</small><strong className="invoice-recipient-number">{recipient.identityNumber || 'Yok'}</strong>{note && <small>{note}</small>}</div>
+      <div><small>{recipientIdentityLabel(recipient.identityKind)}</small><strong className="invoice-recipient-number">{recipient.identityNumber || 'Yok'}</strong></div>
       {recipient.taxOffice && <div><small>Vergi Dairesi</small><strong>{recipient.taxOffice}</strong></div>}
       <div><small>Fatura Türü</small><strong>{recipientInvoiceTypeText(recipient.invoiceType)}</strong></div>
       <div><small>e-Fatura Mükellefiyeti</small><strong>{recipientTaxpayerText(recipient.taxpayerStatus)}</strong>{recipient.taxpayerTitle && <small>GİB Unvanı: {recipient.taxpayerTitle}</small>}</div>

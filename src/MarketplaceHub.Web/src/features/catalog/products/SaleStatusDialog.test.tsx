@@ -36,7 +36,7 @@ const box = (index: number) => rows()[index].querySelector<HTMLInputElement>('in
 const send = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.rr-sale-modal button.rr-btn')).find(button => /Satışa (Aç|Kapat)$/.test(button.textContent ?? ''))!
 const sent = () => calls.filter(call => !call.path.endsWith('/preview'))
 
-describe('Pazaryerinde Satışa Aç / Kapat', () => {
+describe('Satış Durumunu Güncelle', () => {
   it('says per store what would change and sends nothing before its button', async () => {
     await open(false)
     expect(rows()[0].textContent).toContain('2 model satışa açılacak (8 renk kartı, 48 varyant)')
@@ -99,7 +99,7 @@ describe('Pazaryerinde Satışa Aç / Kapat', () => {
   })
 })
 
-describe('Pazaryerinde Satışa Aç ya da Kapat from a row', () => {
+describe('Satış Durumunu Güncelle from a row', () => {
   async function openRow() {
     const onQueued = vi.fn()
     render(<QueryClientProvider client={new QueryClient()}><SaleStatusDialog productIds={['p1']} onClose={vi.fn()} onQueued={onQueued} /></QueryClientProvider>)
@@ -112,7 +112,7 @@ describe('Pazaryerinde Satışa Aç ya da Kapat from a row', () => {
 
   it('chooses nothing for the owner: no direction and no store, nothing to send until he picks both', async () => {
     const { onQueued } = await openRow()
-    expect(document.querySelector('.rr-sale-modal')?.textContent).toContain('Pazaryerinde Satışa Aç ya da Kapat')
+    expect(document.querySelector('.rr-sale-modal')?.textContent).toContain('Satış Durumunu Güncelle')
     expect([choice('Satışa Aç').textContent, choice('Satışa Kapat').textContent]).toEqual(['Satışa Aç2 model', 'Satışa Kapat11 model'])
     expect([choice('Satışa Aç'), choice('Satışa Kapat')].map(button => button.getAttribute('aria-checked'))).toEqual(['false', 'false'])
     expect(rows()[0].textContent).toContain('2 model açılabilir, 4 model kapatılabilir')
