@@ -22,6 +22,11 @@ internal static class PriceStockSendLogRecorder
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && offerIds.Contains(x.Id))
             .Select(x => new { x.Id, Values = new PriceStockConfirmedValues(x.LastSentCode, x.LastSentQuantity, x.LastSentSalePrice, x.LastSentListPrice) })
             .ToDictionaryAsync(x => x.Id, cancellationToken);
+        // Offer write model F3: with the mirror on, an offer's confirmed values come from its model row (each lane at the code
+        // it was confirmed at); an offer without a row keeps LastSent*.
+        var model = OfferWriteShadow.Current.MirrorEnabled
+            ? await db.OfferWriteStates.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && offerIds.Contains(x.OfferId)).ToDictionaryAsync(x => x.OfferId, cancellationToken)
+            : [];
         // Owner rule of 18 Nov 2026: the previous values are filled whenever they are known. The confirmed values of the
         // same code first (cleared when the writes were switched on, which left every first send empty on live); else the
         // last values the marketplace took for the same code in this log; else unknown (null). The offer's stored price is
@@ -41,7 +46,8 @@ internal static class PriceStockSendLogRecorder
         PriceStockConfirmedValues? Previous(PriceInventoryPushLine line)
         {
             if (!offers.TryGetValue(line.OfferId, out var offer)) return null;
-            var confirmed = offer.Values.Code is not null && string.Equals(offer.Values.Code, line.Barcode, StringComparison.Ordinal) ? offer.Values
+            var confirmed = model.TryGetValue(line.OfferId, out var row) ? ModelConfirmed(row, line.Barcode)
+                : offer.Values.Code is not null && string.Equals(offer.Values.Code, line.Barcode, StringComparison.Ordinal) ? offer.Values
                 // A price known without a code (read from the marketplace, or held before a panel price pulled the stored one).
                 : offer.Values.Code is null && offer.Values.SalePrice is not null ? offer.Values with { Quantity = null } : null;
             var logged = earlier.GetValueOrDefault((line.OfferId, line.Barcode));
@@ -53,6 +59,17 @@ internal static class PriceStockSendLogRecorder
         var trigger = Trigger(job, payload);
         db.PriceStockSendLogs.AddRange(payload.Lines.Select(line => PriceStockSendLogPolicy.Row(tenantId, connectionId, platformCode, job.Id, line,
             Previous(line), trigger, externalRequestId, now, result, errorCode, errorMessage)));
+    }
+
+    // The model's confirmed values for a line's code, read as LastSent* were: a lane confirmed at this code gives its value; a price
+    // known without a code (nothing confirmed at any code, a price read from the marketplace) gives the price alone; else nothing.
+    internal static PriceStockConfirmedValues? ModelConfirmed(OfferWriteState row, string barcode)
+    {
+        var quantity = string.Equals(row.StockConfirmedCode, barcode, StringComparison.Ordinal) ? row.StockConfirmed : null;
+        var priceHere = string.Equals(row.PriceConfirmedCode, barcode, StringComparison.Ordinal)
+            || row.PriceConfirmedCode is null && row.StockConfirmedCode is null && row.PriceConfirmedSale is not null;
+        var (sale, list) = priceHere ? (row.PriceConfirmedSale, row.PriceConfirmedList) : ((decimal?)null, (decimal?)null);
+        return quantity is null && sale is null && list is null ? null : new(barcode, quantity, sale, list);
     }
 
     // The open rows of a polled request, tracked, so the poll's own save writes their outcomes with the offers.
