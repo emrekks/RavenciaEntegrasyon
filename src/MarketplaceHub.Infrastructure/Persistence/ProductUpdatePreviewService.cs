@@ -17,6 +17,24 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
 {
     private static readonly string[] ComparedFields = [ProductUpdateFields.Title, ProductUpdateFields.Description, ProductUpdateFields.Desi];
 
+    // The cards in the order asked (each once), each with its status and, unless it is a draft, the required fields it misses
+    // (CatalogQueries.IncompleteCardsAsync: the rule the server holds for a card that is not a draft).
+    public async Task<ServiceResult<ProductUpdateReadinessView>> ReadinessAsync(Guid tenantId, ProductUpdateReadinessRequest request, CancellationToken cancellationToken)
+    {
+        var ids = (request.ProductIds ?? []).Where(id => id != Guid.Empty).Distinct().ToList();
+        if (ids.Count == 0) return ServiceResult<ProductUpdateReadinessView>.Fail("VALIDATION_FAILED", "En az bir ürün seçin.", 422);
+        if (ids.Count > ProductUpdatePreviewPolicy.MaxReadinessProducts)
+            return ServiceResult<ProductUpdateReadinessView>.Fail("VALIDATION_FAILED", $"Bir istekte en çok {ProductUpdatePreviewPolicy.MaxReadinessProducts} ürün denetlenir.", 422);
+        var statuses = await CatalogQueries.VisibleProducts(db, tenantId).Where(product => ids.Contains(product.Id))
+            .Select(product => new { product.Id, product.Status }).ToDictionaryAsync(product => product.Id, product => product.Status, cancellationToken);
+        var gaps = (await CatalogQueries.IncompleteCardsAsync(db, tenantId, [.. ids.Where(id => statuses.TryGetValue(id, out var status) && status != ProductStatus.Draft)], cancellationToken))
+            .ToDictionary(card => card.Product.Id, card => card.Gaps.Select(gap => gap.Label).ToList());
+        var items = ids.Where(statuses.ContainsKey).Select(id => statuses[id] == ProductStatus.Draft
+            ? new ProductUpdateReadinessItem(id, "DRAFT", [])
+            : new ProductUpdateReadinessItem(id, statuses[id].ToString().ToUpperInvariant(), gaps.GetValueOrDefault(id) ?? [])).ToList();
+        return ServiceResult<ProductUpdateReadinessView>.Ok(new(items));
+    }
+
     public async Task<ServiceResult<ProductUpdatePreviewView>> PreviewAsync(Guid tenantId, ProductUpdatePreviewRequest request, CancellationToken cancellationToken)
     {
         // Per store the cards Gönder sends there, in the window's order; a store named twice keeps its first list.

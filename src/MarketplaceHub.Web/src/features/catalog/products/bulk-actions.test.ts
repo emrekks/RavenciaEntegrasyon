@@ -156,7 +156,7 @@ describe('the list head’s Toplu İşlemler over a filter', () => {
     const open = filter()
     expect(bulkMenu().flatMap(entry => entry.actions)).toHaveLength(bulkActions.length)
     const off = bulkActions.filter(action => !bulkItemState(action, open).enabled).map(action => action.id)
-    expect(off).toEqual(['edit.price', 'edit.stock', 'marketplace.update', 'more.delete'])
+    expect(off).toEqual(['edit.price', 'edit.stock', 'more.delete'])
     expect(state('more.delete', open).text).toBe('Filtreyle silinmez; silmek için ürünleri seçin')
     expect(state('edit.price', open).text).toBe('Filtrede yakında; şimdilik ürünleri seçerek kullanın')
     // Not offered comes before a role's reason.

@@ -114,7 +114,7 @@ function saleStateAvailability(plan: BulkSelection['activate'], target: 'ACTIVE'
 const draftsOpenText = 'Seçili kayıtlar taslak: ürün düzenleme ekranında tamamlanıp Kaydet ile satışa açılır'
 
 const deleteDeniedText = 'Satışa açılmış ürünleri yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.'
-// Fiyat, Stok and Güncelle over a whole filter come in their own steps (owner's plan, 19 Dec 2026): until then they are off there.
+// Fiyat and Stok over a whole filter come in their own steps (owner's plan, 19 Dec 2026): until then they are off there.
 const filterSoonText = 'Filtrede yakında; şimdilik ürünleri seçerek kullanın'
 // The limits are the endpoints' own (StockResendPolicy, SaleStatusScope, MarketplaceComparisonPolicy); the other actions go in
 // chunks of whole models and take any number.
@@ -141,8 +141,7 @@ export const bulkActions: readonly BulkAction[] = [
   // from what the store last confirmed (BulkPlatformUpdateDialog). Its description says so (owner, 15 Dec 2026).
   {
     id: 'marketplace.update', group: 'marketplace', label: 'Ürün Bilgilerini Güncelle', description: 'Ürün bilgisi, kargo, fiyat ve stokta değişenleri pazaryerine gönder', icon: 'refresh', order: 20,
-    availability: context => context.updateMenu.disabled ? { enabled: false, text: context.updateMenu.detail } : { enabled: true }, notInFilter: filterSoonText,
-    run: context => context.open.update()
+    availability: context => context.updateMenu.disabled ? { enabled: false, text: context.updateMenu.detail } : { enabled: true }, run: context => context.open.update()
   },
   {
     id: 'marketplace.send', group: 'marketplace', label: 'Stok ve Fiyatı Gönder', description: 'Pazaryerinde yanlış görünen stok ve fiyatı yeniden yaz',

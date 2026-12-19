@@ -1,5 +1,4 @@
-import { platformUpdatePlan, type PlatformUpdateField } from '../product-editor/platform-update-fields'
-import { requiredEditorFieldLabels, type RequiredEditorField } from '../product-editor/required-fields'
+import { platformUpdatePlan, platformUpdateSendsPictures, type PlatformUpdateField } from '../product-editor/platform-update-fields'
 import type { MarketplaceConnection, Product, ProductPlatformStatus } from '../shared'
 import { isTrendyolHeld } from '../trendyol-unapproved'
 import { bulkPublishStatusBucket, productConnectionStatus } from './bulk-publish-status'
@@ -39,11 +38,9 @@ export function bulkPlatformUpdateMenuState(records: ReadonlyArray<{ platformSta
 
 export { productRequiredGaps } from '../product-editor/product-required-gaps'
 
-export function requiredGapText(gaps: readonly RequiredEditorField[]) {
-  return gaps.map(field => requiredEditorFieldLabels[field]).join(', ')
-}
 
-export type BulkUpdateRecord = Pick<Product, 'id' | 'title' | 'status'> & { platformStatuses?: readonly ProductPlatformStatus[] | null; gaps: RequiredEditorField[] }
+// gaps: the required fields the card misses, by their labels (POST /products/update-readiness).
+export type BulkUpdateRecord = Pick<Product, 'id' | 'title' | 'status'> & { platformStatuses?: readonly ProductPlatformStatus[] | null; gaps: readonly string[] }
 
 export type BulkUpdateRequest =
   | { kind: 'product'; productId: string; connectionId: string; fields: PlatformUpdateField[]; sendGroupId?: string }
@@ -53,17 +50,25 @@ export type BulkUpdateRequest =
 // is kept small so a card does not wait long for the others of its group.
 export const bulkUpdateGroupSize = 25
 
+// Whether the pick sends the card's pictures to the store (the editor's rule, use-platform-update.ts): Görseller, Hepsiburada's
+// whole package, or any product field to a card Trendyol still reviews or refused (its update is the whole card).
+export function picturesGoTo(record: { platformStatuses?: readonly ProductPlatformStatus[] | null }, connection: Connection, fields: readonly PlatformUpdateField[]) {
+  return platformUpdateSendsPictures(connection.platformCode, fields, { trendyolUnapproved: isHeldOn(record, connection) })
+}
+
 // What Gönder sends: for each picked store, each ready product on it gets the product information this marketplace
 // takes of the pick (one job) and the price and/or stock part (one job). A draft or a product with a required gap is
-// held back; a product not on the store is left out there.
-export function bulkPlatformUpdateRequests(records: readonly BulkUpdateRecord[], connections: readonly Connection[], connectionIds: readonly string[], fields: readonly PlatformUpdateField[], newGroupId: () => string): BulkUpdateRequest[] {
+// held back; a product not on the store is left out there, and so is one `heldOn` holds back there (a variant without a
+// picture of its colour where the pictures go: both its jobs stay, the owner assigns the pictures first).
+export function bulkPlatformUpdateRequests(records: readonly BulkUpdateRecord[], connections: readonly Connection[], connectionIds: readonly string[], fields: readonly PlatformUpdateField[], newGroupId: () => string,
+  heldOn: (record: BulkUpdateRecord, connection: Connection) => boolean = () => false): BulkUpdateRequest[] {
   const requests: BulkUpdateRequest[] = []
   const ready = records.filter(record => !record.gaps.length && record.status.trim().toUpperCase() !== 'DRAFT')
   for (const connectionId of new Set(connectionIds)) {
     const connection = connections.find(item => item.id === connectionId)
     if (!connection) continue
     const plan = platformUpdatePlan(connection.platformCode, fields)
-    const onStore = bulkUpdateCardsOn(ready, connection)
+    const onStore = bulkUpdateCardsOn(ready, connection).filter(record => !heldOn(record, connection))
     if (plan.productFields.length) {
       for (let start = 0; start < onStore.length; start += bulkUpdateGroupSize) {
         const group = onStore.slice(start, start + bulkUpdateGroupSize)
@@ -84,4 +89,17 @@ export function bulkUpdateCardsOn<T extends Pick<BulkUpdateRecord, 'gaps' | 'sta
 // How many of the records are on each store, for the store's card ("4/6 ürün bu mağazada").
 export function onMarketplaceCount(records: ReadonlyArray<{ platformStatuses?: readonly ProductPlatformStatus[] | null }>, connection: Connection) {
   return records.filter(record => isOnMarketplace(record, connection)).length
+}
+
+// The question Gönder asks over a whole filter (owner, 19 Dec 2026: the count it reaches, said plainly), in products (models, as
+// the list head counts them): how many go to how many stores, how many wait for their pictures and how many are held back.
+// pictureCodes: the model codes of those waiting for pictures (five are named).
+export function bulkUpdateConfirmation({ products, stores, pictureCodes, heldBack }: { products: number; stores: number; pictureCodes: readonly string[]; heldBack: number }) {
+  const count = (value: number) => value.toLocaleString('tr-TR')
+  const named = pictureCodes.slice(0, 5).join(', ')
+  const more = pictureCodes.length - 5
+  const lines = [`Filtredeki ${count(products)} ürünün seçili bilgileri ${count(stores)} mağazaya gönderilecek.`]
+  if (pictureCodes.length) lines.push(`${count(pictureCodes.length)} ürünün görseli eşlenmemiş; görsel giden mağazalara gönderilmeyecek: ${named}${more > 0 ? ` ve ${count(more)} ürün daha` : ''}.`)
+  if (heldBack) lines.push(`${count(heldBack)} ürün zorunlu eksik ya da taslak olduğu için gönderilmeyecek.`)
+  return { title: 'Filtredeki Ürünleri Güncelle', confirmLabel: `${count(products)} Ürünü Gönder`, lines }
 }
