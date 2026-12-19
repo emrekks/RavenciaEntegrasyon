@@ -35,7 +35,7 @@ public sealed class QuickEditCostPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         try
         {
             Assert.Equal(80m, (await ReportAsync(tenant.Id)).Cost.CostTotal);
-            var outboxBefore = await CountAsync(db => db.IntegrationOutboxEvents.CountAsync(row => row.TenantId == tenant.Id));
+            var outboxBefore = await CountAsync(db => db.IntegrationOutboxEvents.CountAsync(row => row.TenantId == tenant.Id && row.ResourceType != "products"));
 
             await using (var db = fixture.CreateContext())
             {
@@ -47,7 +47,8 @@ public sealed class QuickEditCostPostgreSqlTests(PostgreSqlTenantIsolationFixtur
             Assert.Equal(140m, (await ReportAsync(tenant.Id)).Cost.CostTotal);
             // Ürün Hareketleri holds the change; nothing is queued for a marketplace.
             Assert.Equal(1, await CountAsync(db => db.ProductChangeEntries.CountAsync(row => row.TenantId == tenant.Id && row.VariantId == variant.Id && row.Field == ProductChangeFields.Cost)));
-            Assert.Equal(outboxBefore, await CountAsync(db => db.IntegrationOutboxEvents.CountAsync(row => row.TenantId == tenant.Id)));
+            // The screens' own "products changed" event is the only one; no other resource (offers, stock, jobs) is announced.
+            Assert.Equal(outboxBefore, await CountAsync(db => db.IntegrationOutboxEvents.CountAsync(row => row.TenantId == tenant.Id && row.ResourceType != "products")));
             Assert.Equal(0, await CountAsync(db => db.ChannelOffers.CountAsync(row => row.TenantId == tenant.Id)));
 
             await using (var db = fixture.CreateContext())
