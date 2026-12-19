@@ -736,18 +736,20 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   (sahip, 19 Ara 2026: "pazaryerinde zorunlu değilse sarı olmalı") Trendyol'un kategori listesinde zorunlu olmayan alanın
   eşlenmemiş ya da eski eşlemeli değeri sarı uyarıdır ("… eşlenmemiş. Alan zorunlu değil; eşlenene kadar bu değer
   gönderilmez."), mağaza seçilebilir ve yayın işi o alanı göndermeden kartı gönderir (`ProductPublicationComposer.cs` ›
-  `LeftOutAssignments`); zorunlu alanda kırmızı kalır. Güncellemede kural farklıdır: Trendyol güncellemede özellik listesinin
-  tamamını değiştirir ("Attribute'lardan herhangi biri güncellenecekse tüm attribute ve değerleri gönderilmelidir"), bu yüzden
-  özellik listesini gönderen güncelleme (onaylı üründe Özellikler seçiliyse, onaysız ürünün tam güncellemesi) böyle bir değerde
-  durur, ama yalnız Trendyol o değeri tutuyor olabilirse (sahip, 19 Ara 2026; canlı MZ048: ilk yayında Yıkamalı dışarıda kaldı, görsel
-  güncellemesi bu yüzden reddedildi). Trendyol'un tutuyor olabileceği değer: kart Trendyol'dan içe aktarılmışsa (Source
-  MARKETPLACE_IMPORT), panelin bu karta yaptığı bir gönderim o alanı taşımışsa ya da panelin özellik listesini taşıyan başarılı bir
-  gönderimi bilinmiyorsa. Panelin her gönderiminde dışarıda kalmış alan Trendyol'a hiç gitmemiştir: güncelleme onu yine göndermeden
-  gider. Ürün oluşturma ve güncelleme işleri silinmez, kanıt bu işlerin yüküdür (`PublicationLeftOutHistory.cs`). Ret iletisi
-  dışarıda kalacak bütün değerleri virgülle sayar (`PublicationValueRefusal.ForMany`); güncelleme penceresinin özeti o kartı kırmızı
-  "Bu kart güncellenmez." diye yazar. Yayındaki bir karta yeni varyant (ör. yeni beden) eklerken de aynı kural geçer (varyant canlı
-  içeriğe katılır). Yayın kartı ve toplu yayın penceresi geçmişi bilmediği için bu durumu her zaman kırmızı gösterir ("Yayındaki
-  karta eklenen varyantlar bu değer eşlenmeden gönderilemez."; `publication-attribute-readiness.ts` › `blockLeftOutWhenAdding`).
+  `LeftOutAssignments`); zorunlu alanda kırmızı kalır. Güncelleme de aynı kuralı izler (sahip, 19 Ara 2026: "sarı olan uyarılar
+  engel olmasın"): isteğe bağlı alanın eşlenmemiş değeri güncellemeyi durdurmaz, değer gönderilmeden gider; sonuçta sarı satır
+  "Eşlenmemiş değerler gönderilmedi: Ürün Detayı: Yıkamalı, Koleksiyon: Düğün/Nikah", güncelleme özetinde sarı "Trendyol'a
+  gönderilmeyecek (eşlenmemiş): …" yazılır (`ProductUpdateQueued.LeftOutValues`, kod `ATTRIBUTE_VALUE_LEFT_OUT`). Tek istisna
+  veri kaybıdır: Trendyol özellik listesini güncellemede bütün olarak değiştirir ("Attribute'lardan herhangi biri
+  güncellenecekse tüm attribute ve değerleri gönderilmelidir"), bu yüzden özellik listesini gönderen güncelleme (onaysız ürünün tam
+  güncellemesi, onaylı üründe Özellikler seçiliyse) Trendyol'un tutuyor olabileceği bir değeri dışarıda bırakacaksa durur (kırmızı:
+  "'Ürün Detayı: Yıkamalı' Trendyol'da kayıtlı olabilir ve bu gönderimle silinirdi …", `PublicationValueRefusal.WouldDelete`,
+  bütün değerler virgülle). Tutuyor olabileceği değer: kart Trendyol'dan içe aktarılmışsa, panelin bir gönderimi o alanı
+  taşımışsa ya da panelin özellik listesini taşıyan başarılı bir gönderimi bilinmiyorsa (`PublicationLeftOutHistory.cs`; ürün
+  oluşturma ve güncelleme işleri silinmez, kanıt onların yüküdür). Trendyol'un okunan özellikleri panelde saklanmadığı için kanıt
+  okuma değil gönderim geçmişidir. Onaylı üründe yalnız Görseller gibi özelliksiz bir güncelleme hiçbir değeri silmez, gider.
+  Yayındaki karta yeni varyant eklerken de aynı kural geçer. Yayın kartı ve toplu yayın penceresi aynı geçmişi yayın durumundan okur
+  (`PublicationStatusView.AttributeHistory`, `blockLeftOutWhenAdding`): ekran ile sunucu aynı değerleri durdurur.
   Sarı uyarı yalnız Trendyol'da hiç olmayan kartın ilk yayınındadır. Hepsiburada'da kural değişmedi. Üründe değeri
   olmayan isteğe bağlı alan gönderilmez, uyarı da yazılmaz; zorunlu alan boşsa yine eksiktir. Sarı uyarı bunun dışında eşlenmemiş
   aynı adlı alan için de yazılır (değer o alana gitmez). Kontrol ile yayın aynı kuralı kullanır; iki taraf aynı vakaları çalıştırır

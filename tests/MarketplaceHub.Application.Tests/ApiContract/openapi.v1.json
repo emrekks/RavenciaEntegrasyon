@@ -48569,6 +48569,15 @@
             "items": {
               "$ref": "#/components/schemas/ProductUpdateSkippedVariant"
             }
+          },
+          "leftOutValues": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -49586,6 +49595,24 @@
           }
         }
       },
+      "PublicationAttributeHistoryView": {
+        "required": [
+          "known",
+          "sentFieldIds"
+        ],
+        "type": "object",
+        "properties": {
+          "known": {
+            "type": "boolean"
+          },
+          "sentFieldIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "PublicationLineView": {
         "required": [
           "variantId",
@@ -49728,6 +49755,16 @@
             "items": {
               "$ref": "#/components/schemas/PublicationLineView"
             }
+          },
+          "attributeHistory": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublicationAttributeHistoryView"
+              }
+            ]
           }
         }
       },

@@ -104,7 +104,7 @@ public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenan
             PayloadJson = JsonSerializer.Serialize(new ProductPublicationJobPayload(Guid.NewGuid(), product.Id, Guid.NewGuid(), "SUBMIT", "h", itemsJson, null, null)),
             PayloadVersion = 1,
             PayloadHash = "h",
-            JobDedupKey = $"vrule:{Guid.NewGuid():N}",
+            JobDedupKey = $"product-create:{connection.Id:N}:{product.Id:N}:{Guid.NewGuid():N}",
             EffectIdempotencyKey = $"vrule:{Guid.NewGuid():N}",
             Status = JobStatus.Succeeded,
             AvailableAt = now,
@@ -151,6 +151,8 @@ public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenan
                 var afterFirstSend = await Update();
                 Assert.True(afterFirstSend.Succeeded, $"{scenario}: the update must go once the first send is known without the field: {afterFirstSend.Error?.Message}");
                 Assert.False(SendsTheField(afterFirstSend.Value!.Publication.UnapprovedPayloadJson, true, fieldExternalId), $"{scenario}: the update must not send the field.");
+                // It goes with a warning naming what it went without (yellow, never "Gönderilmedi").
+                Assert.Equal($"{rule.Attribute}: {rule.Value}", PublicationValueRefusal.LeftOutLabel(Assert.Single(afterFirstSend.Value.LeftOutValues!)));
                 // A card read from Trendyol (an imported profile): what Trendyol holds is not known, the update stops.
                 await db.ChannelListingProfiles.Where(x => x.ProductId == product.Id).ExecuteUpdateAsync(x => x.SetProperty(profile => profile.Source, ChannelListingProfileSource.MarketplaceImport));
                 Assert.False((await Update()).Succeeded, $"{scenario}: an imported card must stop.");
@@ -173,8 +175,17 @@ public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenan
                 db.IntegrationJobs.Add(Sent($"{{\"items\":[{{\"barcode\":\"8690000901\",\"attributes\":[{{\"attributeId\":{fieldExternalId},\"attributeValueId\":{valueExternalId}}}]}}]}}"));
                 await db.SaveChangesAsync();
                 db.ChangeTracker.Clear();
-                Assert.Equal(update.Error.Message, PublicationValueRefusal.ForMany("Trendyol", await PublicationLeftOutHistory.MayHoldAsync(db, tenant.Id, connection.Id, product.Id, adding.Value.LeftOutValues, CancellationToken.None)));
+                Assert.Equal(update.Error.Message, PublicationValueRefusal.WouldDelete("Trendyol", await PublicationLeftOutHistory.MayHoldAsync(db, tenant.Id, connection.Id, product.Id, adding.Value.LeftOutValues, CancellationToken.None)));
                 Assert.False((await Update()).Succeeded, $"{scenario}: a field sent before must stop the update.");
+                // Approved, with Görseller alone picked: the content request carries no attribute list, nothing is deleted, it goes.
+                db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ProductId = product.Id, ExternalId = "987654", SyncStatus = "SYNCED", Version = 1 });
+                await db.SaveChangesAsync();
+                db.ChangeTracker.Clear();
+                var pictures = await new ProductUpdateComposer(db, configuration).BuildAsync(tenant.Id, product.Id, connection.Id, CancellationToken.None,
+                    new ProductUpdateSections(Content: true, Variants: false, Delivery: false, ContentParts: new ProductContentParts(false, false, true, false)));
+                Assert.True(pictures.Succeeded, $"{scenario}: a pictures-only update of an approved product must go: {pictures.Error?.Message}");
+                Assert.Null(pictures.Value!.LeftOutValues);
+                Assert.False((await Update()).Succeeded, $"{scenario}: the whole approved update sends the list and must still stop.");
             }
             else if (item.Blocks)
             {

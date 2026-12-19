@@ -18,6 +18,8 @@ internal sealed record ProductUpdateDraft(Guid ProfileId, ProductUpdatePublicati
     public IReadOnlyList<ProductUpdateSkippedVariant>? SkippedVariants { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<Guid>? SkippedVariantIds { get; init; }
+    // The optional field values the attribute list goes without (no current value mapping, never sent there before): a warning.
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<PublicationLeftOutValue>? LeftOutValues { get; init; }
 }
 
 internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration configuration)
@@ -73,14 +75,15 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
                     && !heldVariantIds.Contains(x.VariantId), cancellationToken);
         if (SalesDataIssue(draft, sections) is { } salesDataIssue)
             return ServiceResult<ProductUpdateDraft>.Fail(salesDataIssue.Code, salesDataIssue.Message, salesDataIssue.Status, salesDataIssue.FieldErrors);
-        if (SendsAttributeList(draft, sections, unapproved: contentId is null && !splitContents)
-            && await PublicationLeftOutHistory.MayHoldAsync(db, tenantId, connectionId, productId, draft.LeftOutValues, cancellationToken) is { Count: > 0 } held)
-            return ServiceResult<ProductUpdateDraft>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.ForMany("Trendyol", held), 422);
+        // The attribute list goes without an optional field's unmapped value (a warning, LeftOutValues) unless Trendyol may hold it.
+        var leftOut = SendsAttributeList(draft, sections, unapproved: contentId is null && !splitContents) ? draft.LeftOutValues : [];
+        if (await PublicationLeftOutHistory.MayHoldAsync(db, tenantId, connectionId, productId, leftOut, cancellationToken) is { Count: > 0 } held)
+            return ServiceResult<ProductUpdateDraft>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.WouldDelete("Trendyol", held), 422);
         if (DesiMissingSku(draft, sections, unapproved: contentId is null && !splitContents) is { } missingDesiSku)
             return ServiceResult<ProductUpdateDraft>.Fail("DESI_REQUIRED", ProductPublicationComposer.DesiMissingMessage(missingDesiSku), 422);
         var publication = Split(productId, contentId, draft.PayloadJson, sections, splitContents);
         if (!publication.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(publication.Error!.Code, publication.Error.Message, publication.Error.Status);
-        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, publication.Value!, draft.Variants));
+        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, publication.Value!, draft.Variants) { LeftOutValues = leftOut.Count > 0 ? leftOut : null });
     }
 
     // Why the update cannot go when it sends a VAT rate: VAT Oranı picked and a variant without a usable offer. The

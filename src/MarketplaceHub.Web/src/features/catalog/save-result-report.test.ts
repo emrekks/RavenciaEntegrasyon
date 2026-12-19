@@ -126,6 +126,14 @@ describe('result report of a save', () => {
     expect(feedback.report?.blocks[0].rows[1]).toMatchObject({ text: '1 varyant atlandı', detail: long })
   })
 
+  // The update went without optional values it had no mapping for (never sent there, nothing deleted): a yellow row, not "Gönderilmedi".
+  it('names the values an update went without as a warning of a queued send', () => {
+    const feedback = productSaveFeedback(save([{ platformName: 'Trendyol', queued: { productInformation: true, priceInventory: false }, leftOutValues: ['Ürün Detayı: Yıkamalı', 'Koleksiyon: Düğün/Nikah', 'Ürün Detayı: Yıkamalı'] }]))
+    expect(feedback.report?.blocks[0]).toMatchObject({ name: 'Trendyol', status: 'partial' })
+    expect(feedback.report?.blocks[0].rows[1]).toMatchObject({ text: 'Eşlenmemiş değerler gönderilmedi: Ürün Detayı: Yıkamalı, Koleksiyon: Düğün/Nikah', hint: 'Güncelleme bunlar olmadan gitti; eşleyince gönderilir' })
+    expect(feedback.kind).not.toBe('error')
+  })
+
   it('has no report when no marketplace is in the result', () => {
     expect(productSaveFeedback(save([], { updates: undefined, publishRequested: false, productChanged: true })).report).toBeUndefined()
   })

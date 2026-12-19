@@ -198,7 +198,9 @@ public sealed record ListingProfileView(Guid Id, Guid ProductId, Guid Connection
     string? ExternalCategoryId, string? ExternalBrandId, int? DeliveryTimeDays, bool Enabled, string DesiredStatus, string ActualStatus,
     long Version);
 public sealed record PublicationLineView(Guid VariantId, string Sku, string? Barcode, string DesiredStatus, string ActualStatus, string? RejectionCode);
-public sealed record ProductUpdateQueued(Guid JobId, IReadOnlyList<string> Notices, IReadOnlyList<ProductUpdateSkippedVariant> SkippedVariants);
+/// <summary>LeftOutValues: the optional field values the update went without for want of a current value mapping ("Ürün Detayı:
+/// Yıkamalı"); the marketplace never got them, so nothing was deleted. A warning, never a failure.</summary>
+public sealed record ProductUpdateQueued(Guid JobId, IReadOnlyList<string> Notices, IReadOnlyList<ProductUpdateSkippedVariant> SkippedVariants, IReadOnlyList<string>? LeftOutValues = null);
 /// <summary>A variant "Platformlarda Güncelle" left out of a card's update, with its options ("Lacivert / 2XL") and reason:
 /// a Hepsiburada variant with no HB code link is not on Hepsiburada yet, so its card's other variants go without it.</summary>
 public sealed record ProductUpdateSkippedVariant(string Sku, string? Options, string Code, string Message);
@@ -253,7 +255,12 @@ public static class ImportedProfileCardFallbacks
     }
 }
 
-public sealed record PublicationStatusView(Guid ProductId, Guid ConnectionId, Guid? ProfileId, string? DesiredStatus, string? ActualStatus, string? LastRejectionCode, Guid? LastJobId, string? LastJobStatus, IReadOnlyList<PublicationLineView> Lines);
+public sealed record PublicationStatusView(Guid ProductId, Guid ConnectionId, Guid? ProfileId, string? DesiredStatus, string? ActualStatus, string? LastRejectionCode, Guid? LastJobId, string? LastJobStatus, IReadOnlyList<PublicationLineView> Lines,
+    PublicationAttributeHistoryView? AttributeHistory = null);
+/// <summary>What the panel's sends of a card carried to the store: Known when a send that carried the attribute list succeeded and the
+/// card did not come from the marketplace; SentFieldIds, the marketplace fields any send carried. A value a send would leave out
+/// may be held there (and an update would delete it) unless Known and its field is not among them.</summary>
+public sealed record PublicationAttributeHistoryView(bool Known, IReadOnlyList<string> SentFieldIds);
 
 public sealed record CreateCategoryCommand(string Name, Guid? ParentId);
 public sealed record UpdateCategoryCommand(string Name, Guid? ParentId, bool IsActive);

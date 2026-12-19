@@ -30,16 +30,26 @@ public sealed class TrendyolLeftOutValueUpdateTests
         Assert.False(ProductUpdateComposer.SendsAttributeList(Whole, Picked(attributes: true), unapproved: true));
     }
 
-    // The owner saw only the first value (19 Dec 2026): every value is named, comma separated, never " · ".
+    // The owner saw only the first value (19 Dec 2026): every value is named, comma separated, never " · ", with why it stops.
     [Fact]
-    public void The_refusal_names_every_value_it_would_leave_out()
+    public void The_refusal_names_every_value_it_would_delete()
     {
-        Assert.Equal("'Ürün Detayı: Yıkamalı' için doğrulanmış Trendyol değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Trendyol değeriyle eşleyin.",
-            PublicationValueRefusal.ForMany("Trendyol", [Detail]));
-        var both = PublicationValueRefusal.ForMany("Trendyol", [Detail, Collection with { Stale = true }]);
-        Assert.StartsWith("'Ürün Detayı: Yıkamalı' için doğrulanmış Trendyol değer eşlemesi yok. 'Koleksiyon: Düğün/Nikah' için Trendyol değer eşlemesi güncel değer listesinde yok", both, StringComparison.Ordinal);
-        Assert.StartsWith("'Ürün Detayı: Yıkamalı', 'Koleksiyon: Düğün/Nikah' için doğrulanmış", PublicationValueRefusal.ForMany("Trendyol", [Detail, Collection]), StringComparison.Ordinal);
+        Assert.Equal("'Ürün Detayı: Yıkamalı' Trendyol'da kayıtlı olabilir ve bu gönderimle silinirdi: panelde Trendyol değeri eşlenmemiş. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir güncel Trendyol değeriyle eşleyin.",
+            PublicationValueRefusal.WouldDelete("Trendyol", [Detail]));
+        var both = PublicationValueRefusal.WouldDelete("Trendyol", [Detail, Collection with { Stale = true }]);
+        Assert.StartsWith("'Ürün Detayı: Yıkamalı', 'Koleksiyon: Düğün/Nikah' Trendyol'da kayıtlı olabilir ve bu gönderimle silinirdi: panelde Trendyol değeri eşlenmemiş ya da eşlemesi güncel değil.", both, StringComparison.Ordinal);
+        Assert.Contains("birer güncel Trendyol değeriyle", both, StringComparison.Ordinal);
         Assert.DoesNotContain(" · ", both, StringComparison.Ordinal);
+        Assert.Equal("Trendyol'a gönderilmeyecek (eşlenmemiş): Ürün Detayı: Yıkamalı, Koleksiyon: Düğün/Nikah", PublicationValueRefusal.LeftOutNotice("Trendyol", [Detail, Collection]));
+    }
+
+    // Known only once a send of the panel carried the list; a field it never carried is not held, one it carried may be.
+    [Fact]
+    public void The_history_holds_back_only_what_it_cannot_rule_out()
+    {
+        Assert.Equal([Detail, Collection], PublicationLeftOutHistory.MayHold(new(false, []), [Detail, Collection]));
+        Assert.Empty(PublicationLeftOutHistory.MayHold(new(true, ["338"]), [Detail, Collection]));
+        Assert.Equal([Collection], PublicationLeftOutHistory.MayHold(new(true, ["338", "710"]), [Detail, Collection]));
     }
 
     // The fields a kept send carried: a create's items, an update's unapproved or content items; another card's job says nothing.

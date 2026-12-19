@@ -21,17 +21,25 @@ internal static class PublicationLeftOutHistory
 
     // The left-out values Trendyol may hold; empty when the send deletes nothing.
     internal static async Task<IReadOnlyList<PublicationLeftOutValue>> MayHoldAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid productId,
-        IReadOnlyList<PublicationLeftOutValue> leftOut, CancellationToken cancellationToken)
+        IReadOnlyList<PublicationLeftOutValue> leftOut, CancellationToken cancellationToken) =>
+        leftOut.Count == 0 ? [] : MayHold(await ReadAsync(db, tenantId, connectionId, productId, cancellationToken), leftOut);
+
+    // What the history says of the values a send would leave out: every one unknown, or only those a send of the panel carried.
+    internal static IReadOnlyList<PublicationLeftOutValue> MayHold(PublicationAttributeHistoryView history, IReadOnlyList<PublicationLeftOutValue> leftOut) =>
+        history.Known ? [.. leftOut.Where(value => history.SentFieldIds.Contains(value.FieldId))] : leftOut;
+
+    // The card's attribute history on the store: Known once a send of the panel that carried the attribute list succeeded and the
+    // card did not come from the marketplace; SentFieldIds, the fields any send of the panel carried. The publish card and the bulk
+    // window read the same (PublicationStatusView.AttributeHistory), so the screen and the send decide alike.
+    internal static async Task<PublicationAttributeHistoryView> ReadAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid productId, CancellationToken cancellationToken)
     {
-        if (leftOut.Count == 0) return [];
         var imported = await db.ChannelListingProfiles.AsNoTracking()
             .AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == productId && x.Source == ChannelListingProfileSource.MarketplaceImport, cancellationToken);
-        if (imported) return leftOut;
-        var productText = productId.ToString();
+        var (createPrefix, updatePrefix) = ($"product-create:{connectionId:N}:{productId:N}:", $"product-update:{connectionId:N}:{productId:N}:");
         var jobs = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
-                && (x.JobType == MarketplaceJobTypes.ProductCreate || x.JobType == MarketplaceJobTypes.ProductUpdate)
-                && x.PayloadJson.Contains(productText))
+                && ((x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey.StartsWith(createPrefix))
+                    || (x.JobType == MarketplaceJobTypes.ProductUpdate && x.JobDedupKey.StartsWith(updatePrefix))))
             .Select(x => new { x.JobType, x.Status, x.PayloadJson })
             .ToListAsync(cancellationToken);
         var sent = new HashSet<string>(StringComparer.Ordinal);
@@ -44,7 +52,7 @@ internal static class PublicationLeftOutHistory
             foreach (var id in lists.SelectMany(FieldIds)) sent.Add(id);
             if (job.Status == JobStatus.Succeeded && lists.Count > 0) listDelivered = true;
         }
-        return listDelivered ? [.. leftOut.Where(value => sent.Contains(value.FieldId))] : leftOut;
+        return new(listDelivered && !imported, [.. sent.Order(StringComparer.Ordinal)]);
     }
 
     // The item lists of a create or update job of this card that carry attributes; null when the payload is not one of this card.

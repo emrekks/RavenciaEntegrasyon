@@ -36,19 +36,23 @@ internal static class PublicationValueRefusal
         ? $"'{attribute}' serbest değer kabul etmiyor; doğrulanmış değer eşlemesi gerekir."
         : $"'{attribute}' serbest değer kabul etmiyor ('{typed.Trim()}'); listeden bir değer seçip eşleyin.";
 
-    // The refusal of a send that would leave out values Trendyol may hold (PublicationLeftOutHistory), naming every one of them,
-    // comma separated (owner, 19 Dec 2026: the second, Koleksiyon, was not shown). One value keeps its own text (For).
-    public static string ForMany(string platform, IReadOnlyList<PublicationLeftOutValue> values)
+    // The refusal of a send that would delete values Trendyol may hold (PublicationLeftOutHistory): every one named, comma separated
+    // (owner, 19 Dec 2026: the second, Koleksiyon, was not shown), and why it stops: the list the send writes replaces Trendyol's.
+    public static string WouldDelete(string platform, IReadOnlyList<PublicationLeftOutValue> values)
     {
-        if (values.Count == 1) return For(platform, values[0].Attribute, values[0].Value, values[0].Stale);
-        static string Labels(IEnumerable<PublicationLeftOutValue> items) => string.Join(", ", items.Select(item => $"'{Label(item.Attribute, item.Value)}'"));
-        var unmapped = values.Where(value => !value.Stale).ToList();
-        var stale = values.Where(value => value.Stale).ToList();
-        var said = new List<string>();
-        if (unmapped.Count > 0) said.Add($"{Labels(unmapped)} için doğrulanmış {platform} değer eşlemesi yok.");
-        if (stale.Count > 0) said.Add($"{Labels(stale)} için {platform} değer eşlemesi güncel değer listesinde yok veya değer artık etkin değil.");
-        return $"{string.Join(" ", said)} {WherePrefix} birer güncel {platform} değeriyle eşleyin.";
+        var labels = string.Join(", ", values.Select(value => $"'{Label(value.Attribute, value.Value)}'"));
+        var why = values.Any(value => value.Stale) ? "eşlenmemiş ya da eşlemesi güncel değil" : "eşlenmemiş";
+        return $"{labels} {platform}'da kayıtlı olabilir ve bu gönderimle silinirdi: panelde {platform} değeri {why}. "
+            + $"{WherePrefix} {(values.Count == 1 ? "bir" : "birer")} güncel {platform} değeriyle eşleyin.";
     }
+
+    // An update summary's line for a card that goes without such values (ProductUpdatePreviewService): a yellow warning there.
+    public const string LeftOutCode = "ATTRIBUTE_VALUE_LEFT_OUT";
+    public static string LeftOutNotice(string platform, IEnumerable<PublicationLeftOutValue> values) =>
+        $"{platform}'a gönderilmeyecek (eşlenmemiş): {string.Join(", ", values.Select(LeftOutLabel))}";
+
+    // The values a send goes without, as the owner reads them: "Ürün Detayı: Yıkamalı".
+    public static string LeftOutLabel(PublicationLeftOutValue value) => Label(value.Attribute, value.Value);
 
     private static string Label(string attribute, string value)
     {
