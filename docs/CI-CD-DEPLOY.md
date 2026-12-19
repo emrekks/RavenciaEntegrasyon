@@ -1077,7 +1077,9 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   250 karakterden uzun satırları, 400 satırı aşan yöntemleri ve 1500 satırı aşan dosyaları sayar; ön yüzde `frontend` işinin
   `npm run check:size` adımı aynı ölçüyü TS/TSX için uygular (satır 250, işlev 300, dosya 800). Mevcut borç `CodeSizeBaseline.txt` ve
   `size-baseline.json`’da tutulur; yeni bir uzun satır, yöntem ya da dosya Validate'i kırar, düşüş hata değildir (taban düşürülür).
-  (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`; `size-lib.mjs` › `limits`)
+  20 Aralık 2026'dan beri yalnız kod satırları sayılır: yorum ve boş satırlar ne boyuta ne uzun satıra girer; ön yüzde test dosyaları
+  satır uzunluğuna bağlı değildir (işlev ve dosya sınırı onlarda da geçerlidir). (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`;
+  `size-lib.mjs` › `limits`)
   İkinci kademe (13 Aralık 2026, `CodeSizeTierBaseline.txt`): 200 satır ve üstü yöntemler ile 800 satırı aşan dosyalar yalnız küçülür, yenisi
   başlayamaz (`CodeSizeTierRatchetTests.cs` › `CodeSizeTierRatchetTests`). Sınıf kademesi (16 Aralık 2026, `ClassSizeBaseline.txt`): src/ altındaki
   her üst düzey sınıf, record, struct ve arayüz ölçülür; ölçü, bildirimin ilk satırından kapanış ayracına kadar olan satırların sınıfın bütün

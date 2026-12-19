@@ -39,7 +39,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Adapters/PttAvm/PttAvmProductUpdate
 long-lines|src/MarketplaceHub.Infrastructure/Adapters/PttAvm/PttAvmProductWrites.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Adapters/PttAvm/PttAvmRestReadProbe.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Adapters/PttAvm/PttAvmSoap.cs|1
-long-lines|src/MarketplaceHub.Infrastructure/Adapters/Shopify/ShopifyHttpClient.Catalog.cs|2
+long-lines|src/MarketplaceHub.Infrastructure/Adapters/Shopify/ShopifyHttpClient.Catalog.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Adapters/Shopify/ShopifyHttpClient.Orders.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Adapters/Shopify/ShopifyHttpClient.ProductWrites.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Adapters/Shopify/ShopifyHttpClient.Shipments.cs|1
@@ -64,12 +64,11 @@ long-lines|src/MarketplaceHub.Infrastructure/Jobs/Handlers/PazaramaFinanceSyncJo
 long-lines|src/MarketplaceHub.Infrastructure/Jobs/Handlers/TrendyolFinanceSyncJobHandler.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Jobs/JobStateMachine.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ApiHealthSignalsService.cs|1
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|27
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|24
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogTaxonomyService.cs|23
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ConnectionLeftovers.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileHourly.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/HepsiburadaExchangeInvoiceResend.cs|1
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/ImportedListingProfiles.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationService.cs|3
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InventoryService.PanelPriceOffers.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoiceAdjustmentTracking.cs|2
@@ -78,13 +77,12 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingModelConfiguration.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.CatalogStructure.cs|3
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|13
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|12
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportMapping.cs|7
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportOptions.cs|6
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportUpsert.cs|18
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportVariants.cs|15
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.cs|5
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ConnectionTestService.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceComparisonJob.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceJobProcessor.Telemetry.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderLineAllocation.cs|2
@@ -116,7 +114,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductMarketplaceCodes
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductModelLinks.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductPublicationComposer.cs|18
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|24
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductViewBuilder.cs|6
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductViewBuilder.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/RejectedOrderRereadPolicy.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ReportBuilder.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ReportCosts.cs|9

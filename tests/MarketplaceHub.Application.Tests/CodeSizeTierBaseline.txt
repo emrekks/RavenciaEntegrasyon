@@ -3,27 +3,15 @@
 # Accepted exception (19 Dec 2026, ARC-005/COD-005): method200|...JobLeaseService.cs|TryLeaseAsync stays. 238 of its 343 lines are one
 # interpolated SQL statement (the lease query: WITH busy ... FOR UPDATE OF job SKIP LOCKED); the C# around it is about 105 lines. Cutting the
 # statement into pieces would only scatter one query; the entry may still only fall.
-file800|src/MarketplaceHub.Domain/CatalogModels.cs|848
-file800|src/MarketplaceHub.Infrastructure/Adapters/TrendyolEFaturam/Contracts/TrendyolEFaturamCanonicalPayload.cs|814
-file800|src/MarketplaceHub.Infrastructure/Imports/ProductTransferFileParser.cs|874
-file800|src/MarketplaceHub.Infrastructure/Persistence/AppDbContext.cs|926
-file800|src/MarketplaceHub.Infrastructure/Persistence/CatalogProductQueryService.cs|988
-file800|src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|912
-file800|src/MarketplaceHub.Infrastructure/Persistence/CommissionTariffService.cs|806
-file800|src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileRuns.cs|933
-file800|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationService.cs|1224
-file800|src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|847
-file800|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|951
-file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|1124
-file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportUpsert.cs|1231
-file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/InvoiceReconciliationService.cs|1337
-file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderIngestion.cs|1324
-file800|src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService.cs|986
-file800|src/MarketplaceHub.Infrastructure/Persistence/OfferWriteModel.cs|1039
-file800|src/MarketplaceHub.Infrastructure/Persistence/PayoutsService.cs|1072
-file800|src/MarketplaceHub.Infrastructure/Persistence/ProductPublicationComposer.cs|869
-file800|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|1182
-file800|src/MarketplaceHub.Infrastructure/Persistence/ReportBuilder.cs|918
-file800|src/MarketplaceHub.Infrastructure/Persistence/ReportsService.cs|1034
-file800|src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|1253
-method200|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|TryLeaseAsync|343
+file800|src/MarketplaceHub.Infrastructure/Persistence/CatalogProductQueryService.cs|808
+file800|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationService.cs|975
+file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|959
+file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportUpsert.cs|1025
+file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/InvoiceReconciliationService.cs|1106
+file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderIngestion.cs|1098
+file800|src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService.cs|847
+file800|src/MarketplaceHub.Infrastructure/Persistence/OfferWriteModel.cs|868
+file800|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|1009
+file800|src/MarketplaceHub.Infrastructure/Persistence/ReportsService.cs|866
+file800|src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|990
+method200|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|TryLeaseAsync|316

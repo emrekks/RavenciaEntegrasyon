@@ -1,7 +1,11 @@
 // The measures and the comparison of the size ratchet (check-size.mjs), kept free of file access so the barrier itself can be
-// tested (scripts/size-lib.test.mjs). The mirror of the C# CodeSizeRatchetTests: existing debt may not grow and no new debt may
+// tested (src/shared/size-guard.test.mjs). The mirror of the C# CodeSizeRatchetTests: existing debt may not grow and no new debt may
 // start. The baseline is one entry per line and keyed by file (and function name), so two parallel branches that shrink
 // different things touch different lines and merge without a conflict.
+// Only code is measured (20 Dec 2026): a line counts when it holds a token, so comments and blank lines are free (an explaining
+// comment once failed the check). The line-length limit holds for source files only: a test's fixtures and expectations are long
+// by nature, and seven of ten check:size failures in a week were one long line in a test file. Test files keep the function and
+// file limits.
 import { createRequire } from 'node:module'
 
 const ts = createRequire(import.meta.url)('typescript')
@@ -16,16 +20,58 @@ export const isGenerated = path => generated.has(path) || path.endsWith('/api-ty
 /** The lines of a text, as on Linux and Windows alike: a final newline ends the last line, \r\n and \n both split. */
 export const lines = text => text.replace(/\r?\n$/, '').split(/\r?\n/)
 
+/** A test file or test support (src/test/, __tests__/): not held to the line-length limit. */
+export const isTestFile = path => /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path) || /(?:^|\/)(?:test|__tests__)\//.test(path)
+
 /**
- * The measures of one file: its line count, the number of lines longer than the limit and the length of every function body over
- * the limit, keyed by name (the same name twice in a file keeps the longer; a function without a name is named after the
- * nearest named function around it, `outer/<anonymous>`).
+ * For each line of a parsed file, whether it holds code: a character outside every comment that is not white space. Comments are
+ * read from the trivia around every node (TypeScript's own comment ranges), so `//` inside a string, a template, a regular
+ * expression or JSX text is never taken for one; `{/* … *\/}` in JSX counts as a comment with its braces.
+ */
+function codeLines(source, text, count) {
+  const comment = new Uint8Array(text.length)
+  const literals = []
+  const ranges = []
+  const trivia = position => {
+    for (const range of ts.getLeadingCommentRanges(text, position) ?? []) ranges.push(range)
+    for (const range of ts.getTrailingCommentRanges(text, position) ?? []) ranges.push(range)
+  }
+  const visit = node => {
+    trivia(node.pos)
+    trivia(node.end)
+    if (ts.isJsxExpression(node) && !node.expression) ranges.push({ pos: node.getStart(source), end: node.end })
+    if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node) || ts.isRegularExpressionLiteral(node) || node.kind === ts.SyntaxKind.JsxText) {
+      literals.push([node.kind === ts.SyntaxKind.JsxText ? node.pos : node.getStart(source), node.end])
+    }
+    ts.forEachChild(node, visit, nodes => { trivia(nodes.pos); trivia(nodes.end); for (const child of nodes) visit(child) })
+  }
+  visit(source)
+  for (const range of ranges) {
+    if (literals.some(([from, to]) => range.pos > from && range.pos < to)) continue
+    comment.fill(1, range.pos, range.end)
+  }
+  const code = new Array(count).fill(false)
+  let line = 0
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text.charCodeAt(index)
+    if (character === 10) { line += 1; continue }
+    if (!comment[index] && character !== 32 && character !== 9 && character !== 13 && character !== 0xfeff) code[line] = true
+  }
+  return code
+}
+
+/**
+ * The measures of one file, in code lines (comments and blank lines left out): its code lines, the number of code lines longer than
+ * the limit (0 in a test file) and the code lines of every function over the limit, keyed by name (the same name twice in a file
+ * keeps the longer; a function without a name is named after the nearest named function around it, `outer/<anonymous>`).
  */
 export function measureFile(path, text) {
   const all = lines(text)
-  const longLines = all.filter(line => line.length > limits.lineLength).length
-  const functions = {}
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
+  const code = codeLines(source, text, all.length)
+  const codeBetween = (first, last) => { let count = 0; for (let line = first; line <= last; line += 1) if (code[line]) count += 1; return count }
+  const longLines = isTestFile(path) ? 0 : all.filter((line, index) => code[index] && line.length > limits.lineLength).length
+  const functions = {}
   const nameOf = node => {
     if (node.name && ts.isIdentifier(node.name)) return node.name.text
     if (node.name) return node.name.getText(source)
@@ -43,13 +89,13 @@ export function measureFile(path, text) {
       current = name
       const start = source.getLineAndCharacterOfPosition(node.getStart(source)).line
       const end = source.getLineAndCharacterOfPosition(node.end).line
-      const size = end - start + 1
+      const size = codeBetween(start, end)
       if (size > limits.functionLines) functions[name] = Math.max(functions[name] ?? 0, size)
     }
     ts.forEachChild(node, child => visit(child, current))
   }
   visit(source, '')
-  return { fileLines: all.length, longLines, functions }
+  return { fileLines: codeBetween(0, all.length - 1), longLines, functions }
 }
 
 /** The debt of the whole tree, `{ files: {path: lines}, longLines: {path: n}, functions: {'path#name': lines} }`, keys sorted. */

@@ -6,8 +6,8 @@ namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 
 // Class split plan (11 Dec 2026, §5): the four large classes are being taken apart into real classes, not into more
 // partial files. Spreading a class over more partials, or moving code back into them, would shrink every per-file
-// measure while the class stays as big as before; so the number of partial files of each class and the lines those files
-// hold together may only go down. A slice that moves code out lowers its numbers here.
+// measure while the class stays as big as before; so the number of partial files of each class and the code lines those files
+// hold together (comments and blank lines are free) may only go down. A slice that moves code out lowers its numbers here.
 // These five are named because the plan splits them and some are already far under any limit; every other class in src/ is
 // held by ClassSizeRatchetTests (any type over 800 lines over all its partial files, ClassSizeBaseline.txt).
 public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
@@ -25,11 +25,12 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
 
     private static readonly Dictionary<string, int> LineBaseline = new(StringComparer.Ordinal)
     {
-        ["CatalogService"] = 163,
-        ["InvoicingBillingService"] = 145,
-        ["ScheduledJobProducer"] = 1508,
-        ["InvoicingJobProcessor"] = 128,
-        ["Worker"] = 129,
+        // Code lines since 20 Dec 2026 (they were all lines before: 163, 145, 1508, 128, 129).
+        ["CatalogService"] = 115,
+        ["InvoicingBillingService"] = 110,
+        ["ScheduledJobProducer"] = 1168,
+        ["InvoicingJobProcessor"] = 106,
+        ["Worker"] = 108,
     };
 
     [GeneratedRegex(@"\bpartial\s+class\s+(?<name>CatalogService|InvoicingBillingService|InvoicingJobProcessor|ScheduledJobProducer|Worker)\b")]
@@ -68,7 +69,7 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
             foreach (var name in names)
             {
                 files[name] = files.GetValueOrDefault(name) + 1;
-                lines[name] = lines.GetValueOrDefault(name) + code.Count(c => c == '\n') + (code.Length > 0 && code[^1] != '\n' ? 1 : 0);
+                lines[name] = lines.GetValueOrDefault(name) + CodeSizeScan.CodeLineCount(code);
             }
         }
         return (files, lines);
