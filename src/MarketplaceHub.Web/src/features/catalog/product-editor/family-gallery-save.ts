@@ -11,7 +11,7 @@
 // on the card the editor was opened from: the same screen gives the same writes from every colour row.
 
 import { mediaImageKey, uniqueMediaUrls } from '../product-media-editor'
-import { publishedPictures } from '../variant-pictures'
+import { cardsSharedByColours, publishedPictures } from '../variant-pictures'
 
 export type FamilyCardPictures = { productId: string; mediaUrls: readonly string[]; variantMediaUrls: readonly string[]; sizeChartUrl: string | null }
 // A variant row's assignment with its card: refs ('url|…', 'file|<pending id>') before the uploads, urls after.
@@ -188,22 +188,15 @@ export function plannedCardIdOfNewRow(input: { openedProductId: string; familyPr
 // Without `outgoing` the card rule above applies to every row.
 export function rowsSharingGallery(rows: ReadonlyArray<{ key: string; cardId: string; colour: string }>, persisted: boolean, outgoing?: ReadonlyMap<string, readonly string[]>): Set<string> {
   const norm = (colour: string) => colour.trim().toLocaleLowerCase('tr-TR')
-  const coloursByCard = new Map<string, Set<string>>()
-  const all = new Set<string>()
-  for (const item of rows) {
-    const colour = norm(item.colour)
-    if (!colour) continue
-    all.add(colour)
-    const set = coloursByCard.get(item.cardId) ?? new Set<string>()
-    set.add(colour)
-    coloursByCard.set(item.cardId, set)
-  }
+  // The saved cards: the same answer as the bulk check's and Eksikleri Gider's (savedVariantsWithoutPicture in variant-pictures.ts).
+  const sharedCards = cardsSharedByColours(rows)
+  const all = new Set(rows.map(item => norm(item.colour)).filter(Boolean))
   const isNewRow = (item: { cardId: string }) => Boolean(outgoing) && item.cardId.startsWith('new:')
   const ownPicture = (item: { key: string; colour: string }) => {
     const others = new Set(rows.filter(other => norm(other.colour) !== norm(item.colour)).flatMap(other => outgoing?.get(other.key) ?? []))
     return (outgoing?.get(item.key) ?? []).some(picture => !others.has(picture))
   }
-  return new Set(rows.filter(item => isNewRow(item) ? !ownPicture(item) : persisted ? (coloursByCard.get(item.cardId)?.size ?? 0) > 1 : all.size > 1).map(item => item.key))
+  return new Set(rows.filter(item => isNewRow(item) ? !ownPicture(item) : persisted ? sharedCards.has(item.cardId) : all.size > 1).map(item => item.key))
 }
 
 // A row added later starts with its pictures pre-selected (owner, 12.11.2026: "Renk seçip Bordoya yeni bir beden

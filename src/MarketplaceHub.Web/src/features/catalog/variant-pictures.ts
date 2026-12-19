@@ -10,6 +10,10 @@
 // lacks a picture when what it would be sent with is empty or the size chart alone.
 // Live RYP004 (17 Dec 2026): each colour card keeps its two pictures in its gallery and on one size; the two other sizes have none of
 // their own and go with the gallery (step 2), yet the bulk window, counting a variant's own pictures only, called them "görsel yok".
+// A card holding variants of two colours or more (live MZ048, 19 Dec 2026: eight colours on one card) has no gallery of a colour: a
+// variant there without pictures of its own goes with every colour's pictures, so it lacks a picture of its colour until one is
+// assigned to it (owner, 19 Dec 2026: "Gönderim yapılmadan ürün görsellerini eşlemesini istesin"). Its row icon shows 0 for the same
+// reason (rowsSharingGallery). A card of one colour keeps the steps above: its gallery is that colour's, every size goes with it.
 import { variantColorKey, type Product } from './shared'
 import { mediaImageKey } from './product-media-editor'
 
@@ -39,6 +43,16 @@ export function holdsPicture(refs: readonly string[], chartKeys: ReadonlySet<str
   return refs.some(ref => ref.trim() !== '' && !chartKeys.has(pictureKey(ref)))
 }
 
+// The cards whose gallery several colours share: those holding variants of two colours or more (colours compared trimmed, lower case).
+export function cardsSharedByColours(items: ReadonlyArray<{ cardId: string; colour: string }>): Set<string> {
+  const coloursByCard = new Map<string, Set<string>>()
+  for (const item of items) {
+    const colour = item.colour.trim().toLocaleLowerCase('tr-TR')
+    if (colour) coloursByCard.set(item.cardId, (coloursByCard.get(item.cardId) ?? new Set()).add(colour))
+  }
+  return new Set([...coloursByCard].filter(([, colours]) => colours.size > 1).map(([cardId]) => cardId))
+}
+
 type SavedModel = Pick<Product, 'id' | 'variants' | 'mediaUrls' | 'familyGalleries' | 'sizeChartUrl'>
 const cardOf = (product: SavedModel, variant: SavedModel['variants'][number]) => variant.productId || product.id
 
@@ -59,13 +73,16 @@ function savedModel(product: SavedModel) {
   const sent = (variant: SavedModel['variants'][number]) => publishedPictures({
     own: variant.mediaUrls ?? [], gallery: galleryOf.get(cardOf(product, variant)) ?? [], cardVariants: variantsOf.get(cardOf(product, variant)) ?? [], colour: variantColorKey(variant) ?? '', assignedColours
   })
-  return { chartKeys, galleryOf, variantsOf, sent }
+  const sharedCards = cardsSharedByColours(product.variants.map(variant => ({ cardId: cardOf(product, variant), colour: variantColorKey(variant) ?? '' })))
+  // Sent with no picture, or (on a card several colours share) with none assigned to it.
+  const lacksPicture = (variant: SavedModel['variants'][number]) => !holdsPicture(sent(variant), chartKeys) || (!variant.mediaUrls?.length && sharedCards.has(cardOf(product, variant)))
+  return { chartKeys, galleryOf, variantsOf, lacksPicture }
 }
 
-// The variants of the colour card `cardId` (of every card when left out) that would be sent with no picture.
+// The variants of the colour card `cardId` (of every card when left out) that would be sent with no picture of their colour.
 export function savedVariantsWithoutPicture(product: SavedModel, cardId?: string) {
-  const { chartKeys, sent } = savedModel(product)
-  return product.variants.filter(variant => (!cardId || cardOf(product, variant) === cardId) && !holdsPicture(sent(variant), chartKeys))
+  const { lacksPicture } = savedModel(product)
+  return product.variants.filter(variant => (!cardId || cardOf(product, variant) === cardId) && lacksPicture(variant))
 }
 
 // Whether the model holds a picture but the size chart on any colour card, in a gallery or on a variant: without one there is nothing
@@ -76,8 +93,12 @@ export function savedModelHasPicture(product: SavedModel) {
 }
 
 // The editor's rows as they stand (not saved yet), by what each would be sent with (the editor's variantOutgoingRefs, built on
-// publishedPictures): those sent with no picture.
-export function draftVariantsWithoutPicture<R extends { key: string }>(rows: readonly R[], outgoing: ReadonlyMap<string, { refs: readonly string[] }>, chartKey: string | null): R[] {
+// publishedPictures): those sent with no picture, and the unassigned rows of a gallery several colours share (`sharedRows`, the
+// editor's rowsSharingGallery: the saved cards by cardsSharedByColours, a row not saved yet by its pictures).
+export function draftVariantsWithoutPicture<R extends { key: string }>(rows: readonly R[], outgoing: ReadonlyMap<string, { refs: readonly string[]; assigned?: boolean }>, chartKey: string | null, sharedRows?: { has: (key: string) => boolean }): R[] {
   const chartKeys = new Set(chartKey ? [chartKey] : [])
-  return rows.filter(row => !holdsPicture(outgoing.get(row.key)?.refs ?? [], chartKeys))
+  return rows.filter(row => {
+    const sent = outgoing.get(row.key)
+    return !holdsPicture(sent?.refs ?? [], chartKeys) || (!sent?.assigned && Boolean(sharedRows?.has(row.key)))
+  })
 }

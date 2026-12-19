@@ -131,7 +131,7 @@ describe('publish readiness parity', () => {
       'Açıklama. Açıklama boş.',
       'Garanti Süresi. Garanti Süresi boş.',
       'Ürün Görseli. En az bir yüksek çözünürlüklü görsel ekleyin.',
-      'Varyant Görselleri. 1 varyanttan 1 tanesinin hiç görseli yok: kendine atanmış görseli de, renk kartında görsel de yok. Görsel yükleyin veya “Seçeneklere görsel ata” ile atayın.',
+      'Varyant Görselleri. 1 varyanttan 1 tanesinin görseli eşlenmemiş. Görsel yükleyin veya Seçeneklere Görsel Ata ile eşleyin.',
       'Web Color. Web Color için kategori özelliği eşleştirilmemiş.',
       'Kategori eşlemesi. Elbise kategorisinin Trendyol Mağaza karşılığı seçilmemiş; kategoriyi eşleyin.'
     ])

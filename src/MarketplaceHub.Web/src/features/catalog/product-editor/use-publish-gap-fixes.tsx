@@ -56,6 +56,9 @@ export function usePublishGapFixes(editor: EditorContext) {
     if (gap?.problem === 'unread') return { onRun: () => { void requirements.refetch() } }
     // The panel's own attribute has no values yet: Eşleştirmeler defines it.
     if (gap?.problem === 'setup') return { href: '/mappings/categories' }
+    // Variants without a picture of their colour: Seçeneklere Görsel Ata right here, as the sends' own stop offers it (a model with
+    // no picture to assign goes to Görseller).
+    if (field === 'variantImages' && !publishOnly && editor.mediaChoices.length) return { onRun: editor.openBulkVariantMediaPicker, leaves: true }
     const here = gap?.problem !== 'variants' && (isMissingProductField(field) || requirementOf(field))
     if (here && !(publishOnly && formOnly)) {
       return { onRun: () => setOpen({ field, label: issue.attribute, need: gapNeedText(issue, platformName) }) }

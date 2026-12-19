@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { testProduct, testVariant } from '../../test/product'
-import { draftVariantsWithoutPicture, holdsPicture, publishedPictures, savedModelHasPicture, savedVariantsWithoutPicture } from './variant-pictures'
+import { cardsSharedByColours, draftVariantsWithoutPicture, holdsPicture, publishedPictures, savedModelHasPicture, savedVariantsWithoutPicture } from './variant-pictures'
 
 // Live RYP004 as stored (17 Dec 2026): six colour cards of M, L and XL; each card's two pictures are in its gallery and on its XL.
 const colours = ['Haki', 'Kahverengi', 'Lacivert', 'Mor', 'Siyah', 'Zümrüt']
@@ -77,5 +77,34 @@ describe('the editor’s rows before the save', () => {
     const rows = [{ key: 'haki-M' }, { key: 'haki-XL' }, { key: 'mor-M' }, { key: 'zumrut-M' }]
     const outgoing = new Map([['haki-M', { refs: [`url|${url('Haki', 1)}`, `url|${chart}`] }], ['haki-XL', { refs: [`url|${url('Haki', 1)}`] }], ['mor-M', { refs: [`url|${chart}`] }], ['zumrut-M', { refs: [] }]])
     expect(draftVariantsWithoutPicture(rows, outgoing, chart.toLocaleLowerCase('en-US')).map(row => row.key)).toEqual(['mor-M', 'zumrut-M'])
+  })
+})
+
+// Live MZ048 (19 Dec 2026): eight colours on one card, the card's gallery every colour's pictures. Owner: "Gönderim yapılmadan ürün
+// görsellerini eşlemesini istesin".
+describe('a card several colours share', () => {
+  const gallery = [url('Haki', 1), url('Mor', 1)]
+  const shared = (assigned: Record<string, string[]> = {}) => testProduct({
+    id: 'mz048', mediaUrls: gallery,
+    familyGalleries: [{ productId: 'mz048', mediaUrls: gallery, variantMediaUrls: Object.values(assigned).flat(), sizeChartUrl: null }],
+    variants: ['Haki', 'Mor'].flatMap(colour => ['M', 'L'].map(size => testVariant({ id: `${colour}-${size}`, productId: 'mz048', options: { Renk: colour, Beden: size }, mediaUrls: assigned[`${colour}-${size}`] ?? [] })))
+  })
+
+  it('finds the cards holding two colours or more', () => {
+    expect([...cardsSharedByColours([{ cardId: 'a', colour: 'Haki' }, { cardId: 'a', colour: ' haki ' }, { cardId: 'b', colour: 'Haki' }, { cardId: 'b', colour: 'Mor' }, { cardId: 'c', colour: '' }])]).toEqual(['b'])
+  })
+
+  it('names every variant without pictures of its own: the gallery is not its colour’s', () => {
+    expect(missing(shared())).toEqual(['Haki-M', 'Haki-L', 'Mor-M', 'Mor-L'])
+    expect(missing(shared({ 'Haki-M': [gallery[0]], 'Haki-L': [gallery[0]] }))).toEqual(['Mor-M', 'Mor-L'])
+    expect(missing(shared({ 'Haki-M': [gallery[0]], 'Haki-L': [gallery[0]], 'Mor-M': [gallery[1]], 'Mor-L': [gallery[1]] }))).toEqual([])
+    expect(savedModelHasPicture(shared())).toBe(true)
+  })
+
+  it('judges the editor’s rows the same way: an unassigned row of a shared gallery has none', () => {
+    const rows = [{ key: 'haki-M' }, { key: 'haki-L' }, { key: 'mor-M' }]
+    const outgoing = new Map([['haki-M', { refs: [`url|${gallery[0]}`], assigned: true }], ['haki-L', { refs: [`url|${gallery[0]}`, `url|${gallery[1]}`], assigned: false }], ['mor-M', { refs: [`url|${gallery[1]}`], assigned: false }]])
+    expect(draftVariantsWithoutPicture(rows, outgoing, null, new Set(['haki-M', 'haki-L'])).map(row => row.key)).toEqual(['haki-L'])
+    expect(draftVariantsWithoutPicture(rows, outgoing, null).map(row => row.key)).toEqual([])
   })
 })
