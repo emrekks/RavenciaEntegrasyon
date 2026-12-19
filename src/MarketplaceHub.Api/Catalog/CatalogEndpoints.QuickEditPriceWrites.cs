@@ -76,7 +76,7 @@ public static partial class CatalogEndpoints
     // missing If-Match (428), a version below 1 the malformed one (400 INVALID_ETAG), an ArgumentException the group's
     // argument answer (400, WithArgumentErrorsAnswered). An unexpected failure answers that write alone (as a 500 of its
     // request did), and the next write still runs; the request being aborted stops them all.
-    private static async Task<QuickEditWriteResult> RunQuickEditWriteAsync(IServiceScopeFactory scopes, ILogger logger, Guid id, long expectedVersion,
+    internal static async Task<QuickEditWriteResult> RunQuickEditWriteAsync(IServiceScopeFactory scopes, ILogger logger, Guid id, long expectedVersion,
         Func<IServiceProvider, Task<(ServiceError? Error, long? Version)>> write, CancellationToken cancellationToken)
     {
         if (expectedVersion == 0) return new(id, StatusCodes.Status428PreconditionRequired, "PRECONDITION_REQUIRED", "If-Match gereklidir.", null);

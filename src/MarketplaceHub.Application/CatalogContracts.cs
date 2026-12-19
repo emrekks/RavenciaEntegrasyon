@@ -379,6 +379,14 @@ public sealed record MarketplaceCodeChange(Guid VariantId, Guid ConnectionId, st
 // nothing is sent to a marketplace.
 public sealed record UpdateVariantDefaultPricesCommand(decimal ListPrice, decimal SalePrice, string? Reason = null);
 public sealed record VariantDefaultPricesView(Guid Id, Guid ProductId, decimal? DefaultListPrice, decimal? DefaultSalePrice, long Version, long ProductVersion);
+// The panel's own unit cost of a variant (Toplu Düzenleme's Maliyet). 0 means not entered, as everywhere (stored as empty). Never sent to a marketplace.
+public sealed record UpdateVariantCostCommand(decimal CostPrice);
+public sealed record VariantCostView(Guid Id, Guid ProductId, decimal? CostPrice, long Version, long ProductVersion);
+
+public interface IVariantCostService
+{
+    Task<ServiceResult<VariantCostView>> UpdateVariantCostAsync(Guid tenantId, Guid userId, Guid variantId, long expectedVersion, UpdateVariantCostCommand command, string correlationId, CancellationToken cancellationToken);
+}
 
 public interface ICatalogService
 {

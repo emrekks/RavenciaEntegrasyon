@@ -423,7 +423,8 @@ describe('ProductQuickEditModal price mode tabs', () => {
     const texts = valueOptions().map(option => option.textContent)
     expect(texts[0]).toBe('Stok')
     expect(texts).toContain('Panel Fiyatı')
-    expect(texts.slice(1).every(text => text.endsWith('Fiyatı'))).toBe(true)
+    expect(texts.slice(1, 3)).toEqual(['Panel Fiyatı', 'Maliyet'])
+    expect(texts.slice(3).every(text => text.endsWith('Fiyatı'))).toBe(true)
     expect(texts.some(text => /Satış|Liste/.test(text))).toBe(false)
     // A marketplace that takes a list price shows both prices on every row: two boxes a variant, the card head names them.
     expect(document.body.querySelectorAll('.rr-pc-row input.rr-mx-in')).toHaveLength(8)
