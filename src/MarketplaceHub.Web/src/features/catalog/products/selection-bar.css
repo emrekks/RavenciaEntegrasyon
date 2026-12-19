@@ -1,5 +1,6 @@
 /* Ürünler › the selection bar's Toplu İşlemler button and its panel (ProductSelectionBar.tsx, bulk-actions.ts; owner, 18 Dec 2026,
-   draft E "Mega Menü"). The bar itself (docking, surface, count, Seçimi Temizle) is StickyActionBar's and products-sade.css'.
+   draft E "Mega Menü"), and the list head's (owner, 19 Dec 2026): both hosts carry pbulk-host, the head also pbulk-head. The bar
+   itself (docking, surface, count, Seçimi Temizle) is StickyActionBar's and products-sade.css'.
    Layered; what has to outweigh the shared rr button reset (the action rows, their text) is in products-sade.css, which is unlayered. */
 
 @layer features {
@@ -8,41 +9,47 @@
   /* The wrapper takes no box: the panel hangs from the bar itself, so it is as wide as the bar. */
   main .rr-pbulk .pbulk-mega-wrap { display: contents; }
   /* 36 px like every control (.rr-btn); the global button rule's 44 px minimum is for touch targets on their own. */
-  main .rr-pbulk .pbulk-open { flex: none; min-height: 0; }
-  main .rr-pbulk .pbulk-open[aria-expanded="true"] { border-color: var(--rr-violet-line); }
+  main .pbulk-host .pbulk-open { flex: none; min-height: 0; }
+  main .pbulk-host .pbulk-open[aria-expanded="true"] { border-color: var(--rr-violet-line); }
 
   /* The panel: right above the bar, as wide as the bar. A tall one scrolls inside itself, under the top bar. */
-  main .rr-pbulk .pbulk-mega { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 1; display: flex; flex-direction: column; max-height: calc(100dvh - 136px);
+  main .pbulk-host .pbulk-mega { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 1; display: flex; flex-direction: column; max-height: calc(100dvh - 136px);
     overflow: hidden; background: var(--rr-raised); border: 1px solid var(--rr-line-strong); border-radius: 14px; box-shadow: 0 18px 50px rgb(0 0 0 / 30%); }
-  main .rr-pbulk .pbulk-cols { display: grid; flex: 1 1 auto; grid-template-columns: repeat(4, minmax(0, 1fr)); min-height: 0; overflow-y: auto; outline: 0; }
-  main .rr-pbulk .pbulk-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 10px 10px; border-left: 1px solid var(--rr-line); }
-  main .rr-pbulk .pbulk-col:first-child { border-left: 0; }
-  main .rr-pbulk .pbulk-cat { display: flex; flex-direction: column; gap: 2px; }
-  main .rr-pbulk .pbulk-cat + .pbulk-cat { margin-top: 10px; }
-  main .rr-pbulk .pbulk-cat-head { display: flex; align-items: center; gap: 10px; padding: 0 6px 6px; }
-  main .rr-pbulk .pbulk-cat-head em { margin-left: auto; color: var(--rr-subtle); font-size: 12px; font-style: normal; font-weight: 500; white-space: nowrap; }
-  main .rr-pbulk .pbulk-cat-ico { display: grid; flex: none; place-items: center; width: 28px; height: 28px; color: var(--rr-violet); background: color-mix(in srgb, var(--rr-primary) 14%, transparent); border-radius: 7px; }
+  main .pbulk-host .pbulk-cols { display: grid; flex: 1 1 auto; grid-template-columns: repeat(4, minmax(0, 1fr)); min-height: 0; overflow-y: auto; outline: 0; }
+  main .pbulk-host .pbulk-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 10px 10px; border-left: 1px solid var(--rr-line); }
+  main .pbulk-host .pbulk-col:first-child { border-left: 0; }
+  main .pbulk-host .pbulk-cat { display: flex; flex-direction: column; gap: 2px; }
+  main .pbulk-host .pbulk-cat + .pbulk-cat { margin-top: 10px; }
+  main .pbulk-host .pbulk-cat-head { display: flex; align-items: center; gap: 10px; padding: 0 6px 6px; }
+  main .pbulk-host .pbulk-cat-head em { margin-left: auto; color: var(--rr-subtle); font-size: 12px; font-style: normal; font-weight: 500; white-space: nowrap; }
+  main .pbulk-host .pbulk-cat-ico { display: grid; flex: none; place-items: center; width: 28px; height: 28px; color: var(--rr-violet); background: color-mix(in srgb, var(--rr-primary) 14%, transparent); border-radius: 7px; }
 
 
-  main .rr-pbulk .pbulk-foot { display: flex; flex: none; align-items: center; gap: 16px; padding: 8px 16px; color: var(--rr-subtle); font-size: 12px; background: var(--rr-surface); border-top: 1px solid var(--rr-line); }
-  main .rr-pbulk .pbulk-foot-end { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
-  main .rr-pbulk .pbulk-foot kbd { padding: 2px 6px; color: var(--rr-muted); font-family: var(--rv-font-mono, monospace); font-size: 10px; background: var(--rr-raised); border: 1px solid var(--rr-line-strong); border-radius: 7px; }
+  main .pbulk-host .pbulk-foot { display: flex; flex: none; align-items: center; gap: 16px; padding: 8px 16px; color: var(--rr-subtle); font-size: 12px; background: var(--rr-surface); border-top: 1px solid var(--rr-line); }
+  main .pbulk-host .pbulk-foot-end { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+  main .pbulk-host .pbulk-foot kbd { padding: 2px 6px; color: var(--rr-muted); font-family: var(--rv-font-mono, monospace); font-size: 10px; background: var(--rr-raised); border: 1px solid var(--rr-line-strong); border-radius: 7px; }
 
   /* A panel item (Etiketler): its own list in place of the columns, hanging from the bar's right end where the button is. */
-  main .rr-pbulk .pbulk-mega.is-panel { left: auto; width: 332px; max-width: 100%; padding: 6px; border-radius: 12px; }
+  main .pbulk-host .pbulk-mega.is-panel { left: auto; width: 332px; max-width: 100%; padding: 6px; border-radius: 12px; }
   /* A panel whose code is still loading (BulkTagPanel), or could not be loaded. */
-  main .rr-pbulk .pbulk-note { margin: 0; padding: 8px 10px; color: var(--rr-muted); font-size: 12.5px; line-height: 1.4; }
+  main .pbulk-host .pbulk-note { margin: 0; padding: 8px 10px; color: var(--rr-muted); font-size: 12.5px; line-height: 1.4; }
+
+  /* The list head's: the panel hangs under the head, as wide as it, above the list's column filters (70) while open. */
+  main .pbulk-head { position: relative; container: pbulk / inline-size; }
+  main .pbulk-head:has(.pbulk-mega) { z-index: 80; }
+  main .pbulk-head .pbulk-mega { top: calc(100% + 4px); bottom: auto; max-height: min(640px, calc(100dvh - 120px)); }
+  main .pbulk-head .pbulk-spin { animation: rr-turn .9s linear infinite; }
 
   /* A narrower bar (a tablet beside the sidebar): two columns, then one. */
   @container pbulk (max-width: 879px) {
-    main .rr-pbulk .pbulk-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    main .rr-pbulk .pbulk-col:nth-child(odd) { border-left: 0; }
-    main .rr-pbulk .pbulk-col:nth-child(n + 3) { border-top: 1px solid var(--rr-line); }
+    main .pbulk-host .pbulk-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    main .pbulk-host .pbulk-col:nth-child(odd) { border-left: 0; }
+    main .pbulk-host .pbulk-col:nth-child(n + 3) { border-top: 1px solid var(--rr-line); }
   }
   @container pbulk (max-width: 479px) {
-    main .rr-pbulk .pbulk-cols { grid-template-columns: minmax(0, 1fr); }
-    main .rr-pbulk .pbulk-col { border-left: 0; }
-    main .rr-pbulk .pbulk-col + .pbulk-col { border-top: 1px solid var(--rr-line); }
+    main .pbulk-host .pbulk-cols { grid-template-columns: minmax(0, 1fr); }
+    main .pbulk-host .pbulk-col { border-left: 0; }
+    main .pbulk-host .pbulk-col + .pbulk-col { border-top: 1px solid var(--rr-line); }
   }
 
   /* Phone: the sheet's section titles and its panel note (the sheet is drawn in the layer, not in the bar). */

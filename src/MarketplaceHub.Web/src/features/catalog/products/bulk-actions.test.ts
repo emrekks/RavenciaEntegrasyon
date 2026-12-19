@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { bulkActions, bulkGroups, bulkItemState, bulkMenu, bulkOverflowGroup, type BulkContext } from './bulk-actions'
+import { bulkActions, bulkGroups, bulkItemLabel, bulkItemState, bulkMenu, bulkOverflowGroup, type BulkContext } from './bulk-actions'
 
 function bulkContextFixture(overrides: Partial<BulkContext> = {}): BulkContext {
   return {
@@ -117,5 +117,50 @@ describe('the selection bar registry', () => {
       const called = Object.entries(context.open).filter(([, handler]) => (handler as ReturnType<typeof vi.fn>).mock.calls.length > 0).map(([name]) => name)
       expect(called, action.id).toEqual([expected[action.id]])
     }
+  })
+})
+
+describe('the limits the endpoints set', () => {
+  // The server refuses more than these in one request (StockResendPolicy, SaleStatusScope, MarketplaceComparisonPolicy): the item
+  // is off before, saying the limit and how many the selection holds.
+  it('turns an action off over its limit, with the limit and the count', () => {
+    const many = bulkContextFixture({ cardCount: 60, ids: Array.from({ length: 60 }, (_, index) => `p${index}`) })
+    expect(state('marketplace.send', many)).toEqual({ enabled: false, text: 'En çok 50 model; seçimde 60 model var' })
+    expect(state('status.sale-update', many).enabled).toBe(true)
+    expect(state('marketplace.compare', many).enabled).toBe(true)
+    // Few models of many colours: the record limit.
+    const colours = bulkContextFixture({ cardCount: 10, ids: Array.from({ length: 600 }, (_, index) => `p${index}`) })
+    expect(state('marketplace.send', colours)).toEqual({ enabled: false, text: 'En çok 500 kayıt; seçimde 600 kayıt var' })
+    const catalogue = bulkContextFixture({ cardCount: 1200, ids: Array.from({ length: 4000 }, (_, index) => `p${index}`) })
+    expect(state('status.sale-update', catalogue)).toEqual({ enabled: false, text: 'En çok 250 model; seçimde 1.200 model var' })
+    expect(state('marketplace.compare', catalogue)).toEqual({ enabled: false, text: 'En çok 500 model; seçimde 1.200 model var' })
+    // The actions that go in chunks take any number.
+    for (const id of ['edit.price', 'edit.stock', 'edit.field', 'marketplace.publish', 'marketplace.update', 'tags.edit', 'status.archive', 'more.delete']) expect(state(id, catalogue).enabled, id).toBe(true)
+    // A role's reason comes first.
+    expect(state('marketplace.send', bulkContextFixture({ cardCount: 60, elevatedDenied: true })).text).toBe('Yalnız hesap sahibi ve yöneticiler gönderebilir.')
+  })
+})
+
+describe('the list head’s Toplu İşlemler over a filter', () => {
+  const filter = (overrides: Partial<BulkContext> = {}) => bulkContextFixture({ scope: 'filter', ...overrides })
+
+  it('says "Filtredeki" where the bar says "Seçili"', () => {
+    expect(state('status.activate', filter({ activate: { targets: 0, already: 2, drafts: 0 } })).text).toBe('Filtredeki ürünlerin hepsi zaten satışa açık')
+    expect(state('edit.field', filter()).text).toBe('Filtredeki ürünlere tek bir alanın değerini ata')
+    expect(state('marketplace.send', filter({ cardCount: 223 })).text).toBe('En çok 50 model; filtrede 223 model var')
+    expect(bulkActions.map(action => bulkItemLabel(action, { scope: 'filter' }))).toContain('Filtredeki Ürünleri Sil')
+    expect(bulkActions.map(action => bulkItemLabel(action, {}))).toContain('Seçili Ürünleri Sil')
+  })
+
+  it('keeps every action in the list and turns off, with the reason, what is not offered over a filter', () => {
+    const open = filter()
+    expect(bulkMenu().flatMap(entry => entry.actions)).toHaveLength(bulkActions.length)
+    const off = bulkActions.filter(action => !bulkItemState(action, open).enabled).map(action => action.id)
+    expect(off).toEqual(['edit.price', 'edit.stock', 'marketplace.update', 'more.delete'])
+    expect(state('more.delete', open).text).toBe('Filtreyle silinmez; silmek için ürünleri seçin')
+    expect(state('edit.price', open).text).toBe('Filtrede yakında; şimdilik ürünleri seçerek kullanın')
+    // Not offered comes before a role's reason.
+    expect(state('more.delete', filter({ deleteDenied: true })).text).toBe('Filtreyle silinmez; silmek için ürünleri seçin')
+    expect(state('edit.field', filter({ elevatedDenied: true })).text).toBe('Toplu Değer Ata yalnız hesap sahibi ve yöneticiler içindir.')
   })
 })

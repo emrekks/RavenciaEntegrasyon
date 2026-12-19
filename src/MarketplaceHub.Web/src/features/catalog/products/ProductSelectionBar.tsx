@@ -2,12 +2,13 @@
 // Desktop: one button; its panel opens right above the bar, as wide as the bar, with a column per group (Düzenle | Pazaryeri |
 // Durum | Etiket and Diğer under it), every action with its icon, name and one line of description (its reason when it is off).
 // Phone: the bar's button goes to the dock's task bar (StickyActionBar), where one Toplu İşlemler button opens every group as a
-// titled section in the panel's bottom sheet.
+// titled section in the panel's bottom sheet. The list head's Toplu İşlemler (ProductFilterBulk) opens the same panel and sheet over
+// every product of the list's filter.
 import { createPortal } from 'react-dom'
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
 import { RrIcon } from '../../../shared/ui/rr-components'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
-import { bulkActions, bulkGroups, bulkItemState, bulkMegaColumns, bulkMenu, type BulkAction, type BulkContext, type BulkGroup, type BulkMenuGroup } from './bulk-actions'
+import { bulkActions, bulkGroups, bulkItemLabel, bulkItemState, bulkMegaColumns, bulkMenu, type BulkAction, type BulkContext, type BulkGroup, type BulkMenuGroup } from './bulk-actions'
 import './selection-bar.css'
 
 const shown = (element: HTMLElement) => typeof element.checkVisibility === 'function' ? element.checkVisibility() : true
@@ -48,7 +49,7 @@ function BulkMenuBody({ context, sections, titled, label, close, menuRef }: Menu
           <button type="button" role="menuitem" data-action={action.id} className={action.tone === 'danger' ? 'rr-two rr-danger' : 'rr-two'} disabled={!state.enabled}
             aria-haspopup={action.panel ? 'dialog' : undefined} data-keep-open={action.panel ? '' : undefined}
             onClick={event => { if (action.panel) { setPanel(action); return } close(event); action.run(context) }}>
-            <RrIcon name={action.icon} /><span><b>{action.label}</b><small>{state.text}</small></span>
+            <RrIcon name={action.icon} /><span><b>{bulkItemLabel(action, context)}</b><small>{state.text}</small></span>
           </button>
         </Fragment>
       })}
@@ -95,23 +96,33 @@ function megaColumns(sections: readonly BulkMenuGroup[]) {
   return columns
 }
 
-type MegaProps = { context: BulkContext; actions?: readonly BulkAction[]; groups?: readonly BulkGroup[] }
-export function ProductSelectionMega({ context, actions = bulkActions, groups = bulkGroups }: MegaProps) {
+// The foot's line: what the panel works on and how many actions it lists.
+function megaFootText(context: BulkContext, total: number) {
+  const count = context.cardCount.toLocaleString('tr-TR')
+  return context.scope === 'filter' ? `Filtredeki ${count} ürün için ${total} işlem` : `${count} ürün kartı için ${total} işlem`
+}
+
+// The desktop panel's open state, shared by the selection bar's button and the list head's: Esc, a press outside, a chosen
+// action and an emptied scope close it; opened (or back from a panel) the first enabled item takes the focus. A phone sheet
+// (drawn on the page body) dismisses itself.
+function useMegaState(empty: boolean, dismiss = true) {
   const [open, setOpen] = useState(false)
   const [panel, setPanel] = useState<BulkAction | null>(null)
   const wrap = useRef<HTMLSpanElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
-  const id = useId()
-  const sections = bulkMenu(actions, groups)
-  const total = sections.reduce((sum, entry) => sum + entry.actions.length, 0)
   const close = () => { setOpen(false); setPanel(null) }
-  useDismissable(open, [wrap], close, { triggerRef: trigger })
-  // An emptied selection takes the panel with it.
-  const empty = context.ids.length === 0
+  useDismissable(open && dismiss, [wrap], close, { triggerRef: trigger })
   useEffect(() => { if (empty) { setOpen(false); setPanel(null) } }, [empty])
-  // Opened (or back from a panel): the first enabled item takes the focus, so the arrows and Enter work at once.
   useLayoutEffect(() => { if (open && !panel && menu.current) itemsOf(menu.current)[0]?.focus({ preventScroll: true }) }, [open, panel])
+  return { open, setOpen, panel, setPanel, wrap, trigger, menu, close }
+}
+
+// The panel itself: the groups' columns and the foot, or an item's own panel in their place.
+type MegaPanelProps = { id: string; context: BulkContext; sections: readonly BulkMenuGroup[]; state: ReturnType<typeof useMegaState> }
+function MegaPanel({ id, context, sections, state }: MegaPanelProps) {
+  const { panel, setPanel, menu, trigger, close } = state
+  const total = sections.reduce((sum, entry) => sum + entry.actions.length, 0)
   const choose = (action: BulkAction, event: MouseEvent) => {
     if (action.panel) { setPanel(action); return }
     close()
@@ -119,32 +130,71 @@ export function ProductSelectionMega({ context, actions = bulkActions, groups = 
     action.run(context)
   }
   const Panel = panel?.panel
+  return <div ref={menu} id={id} className={panel ? 'pbulk-mega is-panel' : 'pbulk-mega'}>
+    {Panel && panel
+      ? <div className="pbulk-panel" role="dialog" aria-label={panel.label}><Panel context={context} close={close} back={() => setPanel(null)} /></div>
+      : <>
+        <div className="pbulk-cols" role="menu" aria-label="Toplu işlemler" tabIndex={-1} onKeyDown={moveMegaFocus}>
+          {megaColumns(sections).map((column, index) => <div key={index} className="pbulk-col">
+            {column.map(({ group, actions: list }) => <div key={group.id} className="pbulk-cat" role="group" aria-labelledby={`${id}-${group.id}`}>
+              <div className="pbulk-cat-head" id={`${id}-${group.id}`}><span className="pbulk-cat-ico"><RrIcon name={group.icon ?? 'box'} /></span><b>{group.label}</b><em>{list.length} İşlem</em></div>
+              {list.map(action => {
+                const item = bulkItemState(action, context)
+                return <button key={action.id} type="button" role="menuitem" data-action={action.id} className={['pbulk-item', action.tone === 'danger' ? 'is-danger' : '', item.enabled ? '' : 'is-off'].filter(Boolean).join(' ')}
+                  disabled={!item.enabled} aria-haspopup={action.panel ? 'dialog' : undefined} onClick={event => choose(action, event)}>
+                  <span className="pbulk-item-ico"><RrIcon name={action.icon} /></span><span className="pbulk-item-text"><b>{bulkItemLabel(action, context)}</b><small>{item.text}</small></span>
+                </button>
+              })}
+            </div>)}
+          </div>)}
+        </div>
+        <div className="pbulk-foot"><span>{megaFootText(context, total)}</span><span className="pbulk-foot-end"><kbd>Esc</kbd> Kapat</span></div>
+      </>}
+  </div>
+}
+
+type MegaProps = { context: BulkContext; actions?: readonly BulkAction[]; groups?: readonly BulkGroup[] }
+export function ProductSelectionMega({ context, actions = bulkActions, groups = bulkGroups }: MegaProps) {
+  const id = useId()
+  // An emptied selection takes the panel with it.
+  const state = useMegaState(context.ids.length === 0)
+  const { open, setOpen, wrap, trigger, close } = state
   return <span ref={wrap} className="pbulk-mega-wrap">
     <button ref={trigger} type="button" className="rr-btn rr-primary pbulk-open" aria-haspopup="menu" aria-expanded={open} aria-controls={id} onClick={() => open ? close() : setOpen(true)}
       onKeyDown={event => { if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); setOpen(true) } }}>
       <RrIcon name="menu" /><span>Toplu İşlemler ({context.cardCount.toLocaleString('tr-TR')})</span><RrIcon name="chev" />
     </button>
-    {open && <div ref={menu} id={id} className={panel ? 'pbulk-mega is-panel' : 'pbulk-mega'}>
-      {Panel && panel
-        ? <div className="pbulk-panel" role="dialog" aria-label={panel.label}><Panel context={context} close={close} back={() => setPanel(null)} /></div>
-        : <>
-          <div className="pbulk-cols" role="menu" aria-label="Toplu işlemler" tabIndex={-1} onKeyDown={moveMegaFocus}>
-            {megaColumns(sections).map((column, index) => <div key={index} className="pbulk-col">
-              {column.map(({ group, actions: list }) => <div key={group.id} className="pbulk-cat" role="group" aria-labelledby={`${id}-${group.id}`}>
-                <div className="pbulk-cat-head" id={`${id}-${group.id}`}><span className="pbulk-cat-ico"><RrIcon name={group.icon ?? 'box'} /></span><b>{group.label}</b><em>{list.length} İşlem</em></div>
-                {list.map(action => {
-                  const state = bulkItemState(action, context)
-                  return <button key={action.id} type="button" role="menuitem" data-action={action.id} className={['pbulk-item', action.tone === 'danger' ? 'is-danger' : '', state.enabled ? '' : 'is-off'].filter(Boolean).join(' ')}
-                    disabled={!state.enabled} aria-haspopup={action.panel ? 'dialog' : undefined} onClick={event => choose(action, event)}>
-                    <span className="pbulk-item-ico"><RrIcon name={action.icon} /></span><span className="pbulk-item-text"><b>{action.label}</b><small>{state.text}</small></span>
-                  </button>
-                })}
-              </div>)}
-            </div>)}
-          </div>
-          <div className="pbulk-foot"><span>{context.cardCount.toLocaleString('tr-TR')} ürün kartı için {total} işlem</span><span className="pbulk-foot-end"><kbd>Esc</kbd> Kapat</span></div>
-        </>}
-    </div>}
+    {open && <MegaPanel id={id} context={context} sections={bulkMenu(actions, groups)} state={state} />}
+  </span>
+}
+
+// Ürünler › the list head's Toplu İşlemler (owner, 19 Dec 2026): the same panel over every product of the list's filter.
+// `count` is the list's "Toplam N ürün"; `off` says why the button cannot open (no filter, nothing in it). A press reads the
+// filter's products first (`prepare`, ProductsPage: every page of GET /products, fixed for the actions) and opens the panel once
+// they are there; `context` is null until then. On a phone the same groups open as the selection bar's bottom sheet.
+type FilterProps = { count: number; off?: string; phone?: boolean; context: BulkContext | null; prepare: () => Promise<boolean>; actions?: readonly BulkAction[]; groups?: readonly BulkGroup[] }
+export function ProductFilterBulk({ count, off, phone = false, context, prepare, actions = bulkActions, groups = bulkGroups }: FilterProps) {
+  const id = useId()
+  const [busy, setBusy] = useState(false)
+  // A changed filter drops what was read (context null), and the panel with it.
+  const state = useMegaState(!context, !phone)
+  const { open, setOpen, wrap, trigger, close } = state
+  async function press() {
+    if (open) { close(); return }
+    if (busy || off) return
+    setBusy(true)
+    try { if (await prepare()) setOpen(true) } finally { setBusy(false) }
+  }
+  const label = `Toplu İşlemler (${count.toLocaleString('tr-TR')})`
+  return <span ref={wrap} className="pbulk-mega-wrap pbulk-filter">
+    <button ref={trigger} type="button" className={`rr-btn pbulk-open${busy ? ' is-busy' : ''}`} aria-haspopup="menu" aria-expanded={open} aria-controls={open && !phone ? id : undefined}
+      aria-busy={busy || undefined} disabled={Boolean(off)} title={off} onClick={() => void press()}
+      onKeyDown={event => { if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); void press() } }}>
+      <RrIcon name={busy ? 'refresh' : 'menu'} className={busy ? 'pbulk-spin' : undefined} /><span>{label}</span><RrIcon name="chev" />
+    </button>
+    {open && context && (phone
+      ? createPortal(<PhoneSheet context={context} sections={bulkMenu(actions, groups)} trigger={trigger} close={close} />, document.body)
+      : <MegaPanel id={id} context={context} sections={bulkMenu(actions, groups)} state={state} />)}
   </span>
 }
 
@@ -178,6 +228,6 @@ function PhoneSheet({ context, sections, trigger, close }: { context: BulkContex
   const closeItem = (event?: MouseEvent) => { close(); if (event?.detail === 0) trigger.current?.focus() }
   return <div className="rr-layer pbulk-layer"><span className="rr-anchor pbulk-sheet">
     <span ref={scrim} className="rr-anchor-scrim" aria-hidden="true" onClick={event => { event.preventDefault(); event.stopPropagation(); close() }} />
-    <BulkMenuBody context={context} sections={sections} titled label="Toplu işlemler" close={closeItem} menuRef={menu} />
+    <BulkMenuBody context={context} sections={sections} titled label={context.scope === 'filter' ? `Filtredeki ${context.cardCount.toLocaleString('tr-TR')} ürün için toplu işlemler` : 'Toplu işlemler'} close={closeItem} menuRef={menu} />
   </span></div>
 }

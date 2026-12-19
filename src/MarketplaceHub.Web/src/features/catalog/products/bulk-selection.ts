@@ -1,11 +1,13 @@
-// Ürünler › what the selection bar's actions (bulk-actions.ts) read of the selection, built from what ProductsPage holds.
+// Ürünler › what the bulk actions (bulk-actions.ts) read of what they reach, built from what ProductsPage holds: the
+// selection bar's picked cards, or every product of the list's filter (the list head's Toplu İşlemler).
 import type { BulkStatusPlan } from '../bulk-status-run'
 import { isProductUpdateConnection } from '../platform-update-targets'
 import type { MarketplaceConnection, Product } from '../shared'
-import type { BulkContext, BulkHandlers } from './bulk-actions'
+import type { BulkContext, BulkHandlers, BulkScope } from './bulk-actions'
 import { bulkPlatformUpdateMenuState } from './bulk-platform-update'
 
 type SelectionFacts = {
+  scope?: BulkScope
   ids: readonly string[]
   cardCount: number
   elevatedDenied: boolean
@@ -22,6 +24,7 @@ const counts = (plan: BulkStatusPlan) => ({ targets: plan.targetIds.length, alre
 
 export function bulkSelectionContext(facts: SelectionFacts, open: BulkHandlers): BulkContext {
   return {
+    scope: facts.scope ?? 'selection',
     ids: facts.ids,
     cardCount: facts.cardCount,
     elevatedDenied: facts.elevatedDenied,

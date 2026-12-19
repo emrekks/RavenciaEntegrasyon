@@ -272,6 +272,8 @@ const products = [
   { name: 'prod-bar', path: '/products', act: pickProducts },
   ...productSelectionGroups.map(group => ({ name: `prod-bar-${productSelectionSlug(group)}`, path: '/products', act: async page => { await pickProducts(page); await openProductSelectionGroup(page, group) } })),
   { name: 'prod-bar-panel-light', path: '/products', act: async page => { await light(page); await pickProducts(page); await openProductSelectionGroup(page, 'Panel') } },
+  // The list head's Toplu İşlemler over a filter (ProductFilterBulk): the same panel, hanging under the list head.
+  { name: 'prod-head-bulk', path: '/products?status=ACTIVE', act: async page => { await page.locator('.pbulk-head .pbulk-open').click(); await page.locator('.pbulk-head .pbulk-mega').waitFor(); await page.waitForTimeout(300) } },
   { name: 'prod-variant-tip', path: '/products', act: async page => { await page.locator('.rr-varcell').first().click(); await page.waitForTimeout(500) } },
   { name: 'prod-hover-thumb', path: '/products', hover: '.rr-thumb' },
   { name: 'prod-hover-qbtn', path: '/products', hover: '.rr-qbtn' },

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  bulkFieldChunks, bulkFieldHasEmptyState, bulkFieldIssue, bulkFieldOptions, bulkFieldOverwriteNote, bulkFieldPayloadValue, bulkFieldRequest, bulkFieldResultMessage, bulkFieldSummary, bulkFieldValueLabel, runBulkFieldChunks
+  bulkFieldChunks, bulkFieldFilterConfirmation, bulkFieldHasEmptyState,
+  bulkFieldIssue, bulkFieldOptions, bulkFieldOverwriteNote, bulkFieldPayloadValue, bulkFieldRequest, bulkFieldResultMessage, bulkFieldSummary, bulkFieldValueLabel, runBulkFieldChunks
 } from './bulk-field-run'
 
 describe('Toplu Değer Ata', () => {
@@ -90,5 +91,19 @@ describe('Toplu Değer Ata', () => {
     expect(partial.kind).toBe('error')
     expect(partial.title).toBe('Satış Durumu Kısmen Atandı')
     expect(partial.message).toContain('RAB01: Taslak ürün kartı.')
+  })
+})
+
+describe('Toplu Değer Ata over a whole filter', () => {
+  it('asks once more with the number of products, the field and the value, and says nothing goes to a marketplace', () => {
+    expect(bulkFieldFilterConfirmation(223, 'vatRate', '%20', true, 12)).toEqual({
+      title: 'Filtredeki Ürünlere Uygula', confirmLabel: '223 Ürüne Uygula',
+      lines: ['Filtredeki 223 ürünün KDV oranı %20 yapılacak.', '12 modelin dolu değeri değişecek.', 'Pazaryerine bu işlemle bir şey gönderilmez; göndermek için Ürün Bilgilerini Güncelle.']
+    })
+    // Without the tick only the empty values are written, and the line says so.
+    expect(bulkFieldFilterConfirmation(1250, 'desi', '2', false).lines[0]).toBe('Filtredeki 1.250 üründen desisi boş olanlara 2 yazılacak; dolu olanlar değişmez.')
+    // Satış Durumu always holds a value: every product gets it, and the listings stay as they are.
+    expect(bulkFieldFilterConfirmation(5, 'status', 'Satışa Kapalı', false).lines).toEqual(['Filtredeki 5 ürünün satış durumu Satışa Kapalı yapılacak.', 'Pazaryerlerindeki ilanlar bu işlemle değişmez.'])
+    expect(bulkFieldFilterConfirmation(5, 'description', '120 karakterlik metin', true, 0).lines[0]).toBe('Filtredeki 5 ürünün açıklaması yazdığınız metinle değiştirilecek.')
   })
 })
