@@ -50,7 +50,7 @@ export function recipientTaxpayerText(status: string | null | undefined) {
     REGISTERED: 'e-Fatura Mükellefi',
     NOT_REGISTERED: 'e-Fatura Mükellefi Değil',
     UNKNOWN: 'Sorgulanamadı',
-    NOT_REQUIRED: 'Sorgu Gerekmez (Bireysel Alıcı)',
+    NOT_REQUIRED: 'Bireysel Alıcı',
   } as Record<string, string>)[status ?? ''] ?? 'Sorgulanmadı'
 }
 

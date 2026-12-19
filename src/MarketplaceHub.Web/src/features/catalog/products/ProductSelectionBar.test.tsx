@@ -14,7 +14,7 @@ function contextFixture(overrides: Partial<BulkContext> = {}): BulkContext {
     archive: { targets: 1, already: 1, drafts: 0 },
     deleteDenied: false,
     tagCards: [],
-    open: { publish: vi.fn(), update: vi.fn(), resendStock: vi.fn(), compare: vi.fn(), editPrice: vi.fn(), editStock: vi.fn(), assignField: vi.fn(), activate: vi.fn(), archive: vi.fn(), remove: vi.fn(), openSale: vi.fn(), closeSale: vi.fn() },
+    open: { publish: vi.fn(), update: vi.fn(), resendStock: vi.fn(), compare: vi.fn(), editPrice: vi.fn(), editStock: vi.fn(), assignField: vi.fn(), activate: vi.fn(), archive: vi.fn(), remove: vi.fn(), updateSale: vi.fn() },
     ...overrides
   }
 }
@@ -67,23 +67,23 @@ describe('the selection bar', () => {
     for (const group of Array.from(container.querySelectorAll('[role="group"]'))) {
       expect(document.getElementById(group.getAttribute('aria-labelledby')!)).toBe(group.querySelector('.pbulk-cat-head'))
     }
-    expect(Array.from(container.querySelectorAll('.pbulk-cat-head em')).map(count => count.textContent)).toEqual(['3 İşlem', '4 İşlem', '4 İşlem', '1 İşlem', '1 İşlem'])
+    expect(Array.from(container.querySelectorAll('.pbulk-cat-head em')).map(count => count.textContent)).toEqual(['3 İşlem', '4 İşlem', '3 İşlem', '1 İşlem', '1 İşlem'])
     expect(labels()).toEqual([
-      'Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata', 'Yayınla', 'Güncelle', 'Stok ve Fiyatı Yeniden Gönder', 'Karşılaştır',
-      'Satışa Aç', 'Pazaryerinde Satışa Aç', 'Satışa Kapat', 'Pazaryerinde Satışa Kapat', 'Etiketler', 'Seçili Ürünleri Sil'
+      'Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata', 'Yayınla', 'Pazaryerinde Güncelle', 'Stok ve Fiyatı Gönder', 'Karşılaştır',
+      'Satışa Aç', 'Satış Durumunu Güncelle', 'Satışa Kapat', 'Etiketler', 'Seçili Ürünleri Sil'
     ])
-    expect(item('Stok ve Fiyatı Yeniden Gönder').querySelector('small')?.textContent).toBe('Pazaryerinde yanlış görünen stok ve fiyatı yeniden yaz')
+    expect(item('Stok ve Fiyatı Gönder').querySelector('small')?.textContent).toBe('Pazaryerinde yanlış görünen stok ve fiyatı yeniden yaz')
     expect(item('Fiyat Düzenle').querySelector('svg')).not.toBeNull()
     // The foot: how many actions the selection has, and the key that closes the panel. No middle dot anywhere in the panel.
-    expect(container.querySelector('.pbulk-foot')!.textContent).toBe('2 ürün kartı için 13 işlemEsc Kapat')
+    expect(container.querySelector('.pbulk-foot')!.textContent).toBe('2 ürün kartı için 12 işlemEsc Kapat')
     expect(mega()!.textContent).not.toContain(' · ')
   })
 
   it('calls the very handler of each action once and closes the panel', () => {
     const handlerOf: Record<string, keyof BulkContext['open']> = {
       'Fiyat Düzenle': 'editPrice', 'Stok Düzenle': 'editStock', 'Değer Ata': 'assignField',
-      Yayınla: 'publish', Güncelle: 'update', 'Stok ve Fiyatı Yeniden Gönder': 'resendStock', Karşılaştır: 'compare', 'Satışa Aç': 'activate', 'Satışa Kapat': 'archive',
-      'Pazaryerinde Satışa Aç': 'openSale', 'Pazaryerinde Satışa Kapat': 'closeSale', 'Seçili Ürünleri Sil': 'remove'
+      Yayınla: 'publish', 'Pazaryerinde Güncelle': 'update', 'Stok ve Fiyatı Gönder': 'resendStock', Karşılaştır: 'compare', 'Satışa Aç': 'activate', 'Satışa Kapat': 'archive',
+      'Satış Durumunu Güncelle': 'updateSale', 'Seçili Ürünleri Sil': 'remove'
     }
     for (const [label, handler] of Object.entries(handlerOf)) {
       const context = contextFixture()
@@ -117,10 +117,9 @@ describe('the selection bar', () => {
     const reasons = Object.fromEntries(items().filter(entry => entry.disabled).map(entry => [entry.querySelector('b')!.textContent, entry.querySelector('small')!.textContent]))
     expect(reasons).toEqual({
       'Değer Ata': 'Toplu Değer Ata yalnız hesap sahibi ve yöneticiler içindir.',
-      'Stok ve Fiyatı Yeniden Gönder': 'Yalnız hesap sahibi ve yöneticiler gönderebilir.',
+      'Stok ve Fiyatı Gönder': 'Yalnız hesap sahibi ve yöneticiler gönderebilir.',
       Karşılaştır: 'Yalnız hesap sahibi ve yöneticiler karşılaştırabilir.',
-      'Pazaryerinde Satışa Aç': 'Yalnız hesap sahibi ve yöneticiler açabilir.',
-      'Pazaryerinde Satışa Kapat': 'Yalnız hesap sahibi ve yöneticiler kapatabilir.'
+      'Satış Durumunu Güncelle': 'Yalnız hesap sahibi ve yöneticiler değiştirebilir.'
     })
     // The owner sees all of them on.
     draw(<ProductSelectionMega context={contextFixture({ elevatedDenied: false })} />)
@@ -131,7 +130,7 @@ describe('the selection bar', () => {
     draw(<ProductSelectionMega context={contextFixture()} />)
     open()
     const danger = items().filter(entry => entry.classList.contains('is-danger')).map(entry => entry.querySelector('b')?.textContent)
-    expect(danger).toEqual(['Satışa Kapat', 'Pazaryerinde Satışa Kapat', 'Seçili Ürünleri Sil'])
+    expect(danger).toEqual(['Satışa Kapat', 'Seçili Ürünleri Sil'])
   })
 
   it('closes on Escape and gives the focus back to the button', () => {
@@ -188,9 +187,9 @@ describe('the selection bar', () => {
     const menu = container.querySelector('[role="menu"]')!
     key(menu, 'ArrowDown')
     key(menu, 'ArrowRight')
-    expect(document.activeElement).toBe(item('Güncelle'))
+    expect(document.activeElement).toBe(item('Pazaryerinde Güncelle'))
     key(menu, 'ArrowRight')
-    expect(document.activeElement).toBe(item('Pazaryerinde Satışa Aç'))
+    expect(document.activeElement).toBe(item('Satış Durumunu Güncelle'))
     key(menu, 'ArrowRight')
     expect(document.activeElement).toBe(item('Seçili Ürünleri Sil'))
     key(menu, 'ArrowRight')

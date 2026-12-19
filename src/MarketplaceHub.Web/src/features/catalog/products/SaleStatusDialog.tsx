@@ -1,5 +1,5 @@
-// Ürünler › seçim çubuğu › Durum › "Pazaryerinde Satışa Aç" / "Pazaryerinde Satışa Kapat", and a row's İşlemler › "Pazaryerinde
-// Satışa Aç ya da Kapat" (close left out: both directions are offered with their counts, none is chosen for the owner): which
+// Ürünler › seçim çubuğu › Durum › "Satış Durumunu Güncelle", and a row's İşlemler › "Satış Durumunu
+// Güncelle…" (close left out: both directions are offered with their counts, none is chosen for the owner): which
 // marketplaces, and what the request would do there (POST /products/sale-status/preview): how many of the selected models change,
 // are there already, are not linked, and how many colour cards come along. Nothing is sent before its own button; each store gets
 // its own job.
@@ -67,7 +67,7 @@ export function SaleStatusDialog({ productIds, close: asked, platformCode, onClo
   // Another direction is another question: the stores ticked for the first one are not taken over.
   const pick = (closing: boolean) => { if (closing !== picked) setToggled(new Set()); setPicked(closing); setFailures({}) }
 
-  const title = direction === undefined ? 'Pazaryerinde Satışa Aç ya da Kapat' : `Pazaryerinde Satışa ${close ? 'Kapat' : 'Aç'}`
+  const title = direction === undefined ? 'Satış Durumunu Güncelle' : `Pazaryerinde Satışa ${close ? 'Kapat' : 'Aç'}`
   return <RrModal crumb="Ürünler" title={title} desc={preview.data ? `${preview.data.modelCount.toLocaleString('tr-TR')} model seçili` : 'Seçili modeller okunuyor…'} size="md" modalClass="rr-sale-modal" locked={sending} onClose={leave} foot={<>
     <span className="rr-note" role="status">{Object.keys(failures).length ? 'Gönderilemeyen mağazanın nedeni satırında yazıyor.' : 'Sonucu bildirimlerde görürsünüz.'}</span>
     <button type="button" className="rr-btn" onClick={leave} disabled={sending}>Vazgeç</button>

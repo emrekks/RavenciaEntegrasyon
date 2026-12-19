@@ -190,7 +190,7 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
           onClick={
           () => setResend(resendIds)
         }
-          title="Seçili satırların modellerini Stok ve Fiyatı Yeniden Gönder penceresinde açar.">Stok ve Fiyatı Yeniden Gönder</Button>
+          title="Seçili satırların modellerini Stok ve Fiyatı Gönder penceresinde açar.">Stok ve Fiyatı Gönder</Button>
         <ExcelExportButton path={`/marketplace-comparisons/${run.id}/export.xlsx`} query={comparisonRowQuery(filters)} fallbackName="pazaryeri-karsilastirma.xlsx" disabled={!data?.rowCount} />
       </div>
     </div>
