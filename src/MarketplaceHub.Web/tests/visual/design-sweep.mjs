@@ -36,6 +36,9 @@ if (flag('check-allow')) {
   const problems = []
   if (new Set(designAllow).size !== designAllow.length) problems.push('design-sweep-allow.mjs: aynı kayıt iki kez var')
   for (const key of designAllow) if (!/^(K\d+|D\d+)\|[a-z0-9-]+\|\d+\|(page|layer:.+)\|.+$/.test(key)) problems.push(`geçersiz kayıt: ${key}`)
+  // Every remaining exception carries its reason: "rule|route" -> why the finding is the design, not a defect.
+  const reasons = JSON.parse(readFileSync(baselineFile, 'utf8')).reasons ?? {}
+  for (const key of designAllow) if (!reasons[key.split('|').slice(0, 2).join('|')]) problems.push(`istisnanın gerekçesi yok: ${key} (scripts/design-sweep-allow-baseline.json, reasons)`)
   if (designAllow.length > baseline) problems.push(`tasarım taraması istisnası arttı: ${designAllow.length} > ${baseline}; CSS'i düzeltin`)
   else if (designAllow.length < baseline) console.log(`Tasarım istisnası ${baseline} → ${designAllow.length} azaldı: tabanı düşürmek için --write-allow ile yeniden yazın.`)
   if (problems.length) { console.error(problems.join('\n')); process.exit(1) }
@@ -367,7 +370,8 @@ if (flag('write-allow')) {
   const baseline = (() => { try { return JSON.parse(readFileSync(baselineFile, 'utf8')).count } catch { return Infinity } })()
   if (keys.length > baseline) { console.error(`İstisna yalnız azalabilir: ${keys.length} > ${baseline}`); process.exit(1) }
   writeFileSync(allowFile, `// The design sweep's backlog (design-sweep.mjs): findings recorded for the page work packages, one key per\n// rule | route | width | page or layer | element. The list may only shrink (npm run check:design-allow): fix the CSS and\n// write it again with --write-allow; never add a key by hand.\nexport const designAllow = [\n${keys.map(key => `  ${JSON.stringify(key)},`).join('\n')}\n]\n`)
-  writeFileSync(baselineFile, `${JSON.stringify({ count: keys.length }, null, 2)}\n`)
+  const reasons = (() => { try { return JSON.parse(readFileSync(baselineFile, 'utf8')).reasons ?? {} } catch { return {} } })()
+  writeFileSync(baselineFile, `${JSON.stringify({ count: keys.length, reasons }, null, 2)}\n`)
   console.log(`design-sweep-allow.mjs yazıldı: ${keys.length} kayıt`)
 }
 const perRule = Object.entries(byRule).sort().map(([rule, count]) => `${rule} ${count}`).join(', ')
