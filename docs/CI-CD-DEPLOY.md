@@ -450,6 +450,13 @@ Anahtar `Database:TenantFilterShadow:Enabled`, compose değişkeni `MARKETPLACEH
 Kapatmak: sunucuda `deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_SHADOW=false` yazıp yeniden deploy (anahtar uygulama açılırken okunur); açmak: satırı silin ya da `true` yapıp yeniden deploy.
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilterShadow__Enabled`.
 
+## Kiracı filtresi (ARC-011 F2)
+
+Anahtar `Database:TenantFilter:Enforce` (`TenantQueryFilter.cs` › `TenantQueryFilter`), compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_ENFORCE` (varsayılan `false`:
+modelde filtre yok, davranış F2 öncesiyle aynı). Açmak sahibin onayladığı sunucu adımıdır: `deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_ENFORCE=true`
+ve yeniden deploy (anahtar açılışta okunur); geri dönüş satırı silip aynı adım. Ön koşullar, doğrulama ve izlenecekler: `docs/RUNBOOK-GERI-ALMA.md` §16.
+Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilter__Enforce`.
+
 ## WAL artıklarının Drive'a kopyası
 
 Anahtar `OffsiteBackup:WalDelta:Enabled`, compose değişkeni `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan `false`; yalnız `true`

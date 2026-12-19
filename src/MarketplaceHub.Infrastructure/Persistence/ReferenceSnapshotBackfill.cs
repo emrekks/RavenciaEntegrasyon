@@ -24,7 +24,7 @@ public static class ReferenceSnapshotBackfill
         var now = timeProvider.GetUtcNow();
         var day = now.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var marketplaceCodes = PlatformProfile.MarketplaceCodes;
-        var connections = await db.PlatformConnections.AsNoTracking()
+        var connections = await db.PlatformConnections.AcrossTenants("PlatformConnection@ReferenceSnapshotBackfill.QueueMissingAsync").AsNoTracking()
             .Where(x => (x.Status == "ACTIVE" || x.Status == "VERIFIED") && marketplaceCodes.Contains(x.PlatformCode)
                 && db.PlatformCredentials.Any(credential => credential.TenantId == x.TenantId && credential.ConnectionId == x.Id && credential.RevokedAt == null))
             .Select(x => new { x.TenantId, x.Id, x.PlatformCode, x.Environment })
@@ -32,7 +32,7 @@ public static class ReferenceSnapshotBackfill
         if (connections.Count == 0) return 0;
         var ids = connections.Select(x => x.Id).ToArray();
         // A first import already reads these lists.
-        var bootstrapping = (await db.IntegrationJobs.AsNoTracking()
+        var bootstrapping = (await db.IntegrationJobs.AcrossTenants("IntegrationJob@ReferenceSnapshotBackfill.QueueMissingAsync").AsNoTracking()
             .Where(x => x.ConnectionId != null && ids.Contains(x.ConnectionId.Value)
                 && x.JobDedupKey.StartsWith(MarketplaceJobTypes.ActivationBootstrapPrefix)
                 && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))

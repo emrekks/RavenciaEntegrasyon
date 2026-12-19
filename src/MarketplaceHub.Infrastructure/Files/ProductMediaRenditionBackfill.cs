@@ -37,7 +37,7 @@ public sealed class ProductMediaRenditionBackfill(IServiceScopeFactory scopes, P
 
     public static async Task<Outcome> RunAsync(AppDbContext db, IPrivateFileStorage storage, ProductMediaRenditions renditions, TimeSpan pause, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
-        var assets = await db.FileAssets.AsNoTracking()
+        var assets = await db.FileAssets.AcrossTenants("FileAsset@ProductMediaRenditionBackfill.RunAsync").AsNoTracking()
             .Where(x => x.Classification == "PRODUCT_MEDIA" && x.Status == "ACTIVE" && x.ArchivedAt == null && (x.MimeType == "image/jpeg" || x.MimeType == "image/png"))
             .OrderByDescending(x => x.CreatedAt)
             .Select(x => new { x.Id, x.TenantId, x.RelativePath })

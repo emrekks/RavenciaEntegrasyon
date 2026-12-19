@@ -1014,3 +1014,32 @@ anahtarı `SAL`, saklı yeni anahtar `ŞAL` olduğu için ikisini ayrı görür)
 yan yana görünür, sahip birini Etiketleri Yönet'ten siler.
 **Tabloları kaldırmak:** `Down` iki tabloyu düşürür; etiket adları ve ürünlere verilmiş bütün etiketler kaybolur, geri
 getirmenin yolu yedekten dönmektir (§3). Yeni kod geri gelecekse `Down` çalıştırılmaz.
+
+## 16. Kiracı filtresi (ARC-011 F2, `Database:TenantFilter:Enforce`)
+
+Global kiracı filtresi (`TenantQueryFilter.cs` › `TenantQueryFilter`) kodda hazırdır, anahtarı **kapalı** gelir. Kapalıyken
+modelde hiçbir sorgu filtresi yoktur: SQL, sonuçlar ve günlükler F2'den öncekiyle aynıdır (`TenantQueryFilterTests`). Açıkken
+kiracılı her varlığın sorgusuna tek bir adlı filtre eklenir: API isteği oturumdaki kiracının, worker işi kendi kiracısının
+satırlarını görür; zamanlayıcı, bakım döngüleri, açılış işleri ve migrator kapsamsızdır, her şeyi eskisi gibi görür. Bilerek
+kiracılar arası okuyan yollar `AcrossTenants("Varlık@Tür.Yöntem")` ile işaretlidir (kılavuz §2.12). Göç yoktur, veri yazılmaz.
+
+**Açmadan önce (sahibin onayı gerekir; 21 Aralık 2026 00:16 UTC'den, gölgenin 3 temiz gününden sonra):**
+1. Gölge temiz mi: `/prod-logs logs api --since 72h --grep "Tenant filter shadow"` ve aynısı `worker` için; her süreçte
+   `unknown pairs: none`, uyarı satırı ("a query on …") yok.
+2. Anahtar açık testler yeşil mi (yerelde, yalnız ilgili sınıflar):
+   `Database__TenantFilter__Enforce=true bash .claude/scripts/test-pg.sh TenantQueryFilterPostgreSqlTests ApiEndToEndTests PostgreSqlTenantIsolationTests`
+   (bu değişkenle PostgreSQL test fikstürlerinin bağlamları ve API test sunucuları filtreyle kurulur).
+3. Karşılaştırma için açmadan önce Genel Bakış ve Raporlar rakamlarını not edin (`live-number-verifier`).
+
+**Açmak:** sunucuda `deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_ENFORCE=true` satırını yazıp yeniden
+deploy (`gh workflow run deploy.yml --ref main`) ya da `docker compose up -d` ile konteynerleri yeniden oluşturun; anahtar açılışta
+okunur, `docker restart` yetmez. Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilter__Enforce`
+(worker için `service=worker`) `true` dönmeli.
+
+**Açtıktan sonra izlenecekler (ilk 24 saat):** `/prod-logs errors` ve api/worker günlüğünde yeni hata yok; `/health/queues` ve
+`/health/order-reads` yeşil; Genel Bakış ve Raporlar rakamları açmadan önceki notla aynı; panelde oturum listesi (Ayarlar ›
+Güvenlik), davet kabulü ve İşlem Takibi açılıyor; gece uzlaştırması ve saatlik tur her zamanki sayılarla bitiyor. Tek kiracılı
+canlıda gözle görülür fark beklenmez: bütün satırlar zaten o kiracınındır.
+
+**Geri dönüş (veri değişmediği için anında ve kayıpsız):** `production.env` içindeki satırı silin ya da `false` yapın, aynı
+şekilde yeniden deploy edin. Kod geri alma (§2) da yeterlidir: eski imaj anahtarı tanımaz. Filtrenin yazdığı bir şey yoktur.

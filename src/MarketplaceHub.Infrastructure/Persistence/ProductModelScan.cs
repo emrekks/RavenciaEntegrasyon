@@ -29,8 +29,8 @@ public static class ProductModelScan
 
     // The tenants with cards or models, and those with an open model warning but nothing left (their warning is resolved).
     public static Task<List<Guid>> TenantsAsync(AppDbContext db, CancellationToken cancellationToken) =>
-        db.Products.AsNoTracking().Select(x => x.TenantId)
-            .Union(db.ProductModels.AsNoTracking().Select(x => x.TenantId))
+        db.Products.AcrossTenants("Product@ProductModelScan.TenantsAsync").AsNoTracking().Select(x => x.TenantId)
+            .Union(db.ProductModels.AcrossTenants("ProductModel@ProductModelScan.TenantsAsync").AsNoTracking().Select(x => x.TenantId))
             .Union(db.OperationalIssues.AsNoTracking()
                 .Where(x => (x.Code == ProductModelValues.DifferCode || x.Code == ProductModelLinks.AmbiguousCode) && x.Status != IssueStatus.Resolved && x.TenantId != null)
                 .Select(x => x.TenantId!.Value))

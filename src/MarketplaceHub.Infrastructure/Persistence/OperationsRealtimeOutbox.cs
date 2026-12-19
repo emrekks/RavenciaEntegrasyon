@@ -20,7 +20,7 @@ public sealed class OperationsRealtimeOutbox(AppDbContext db)
 
     // The oldest unpublished events whose next attempt is due, 250 a pass.
     public Task<List<IntegrationOutboxEvent>> ReadDueEventsAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
-        db.IntegrationOutboxEvents.AsNoTracking()
+        db.IntegrationOutboxEvents.AcrossTenants("IntegrationOutboxEvent@OperationsRealtimeOutbox.ReadDueEventsAsync").AsNoTracking()
             .Where(x => x.PublishedAt == null && x.NextAttemptAt <= now)
             .OrderBy(x => x.CreatedAt)
             .ThenBy(x => x.Id)

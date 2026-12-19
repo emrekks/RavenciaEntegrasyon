@@ -615,13 +615,13 @@ internal static class FullStockReconcileRuns
         // An hourly cycle paused or still running past HourlyStuck is cancelled with its reason (the flow row and the bell show
         // it), so the next cycles and the deep run are never blocked by it.
         var stuckBefore = (now - HourlyStuck(configuration)).ToUniversalTime();
-        foreach (var stuckId in await db.FullStockReconcileRuns.AsNoTracking()
+        foreach (var stuckId in await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").AsNoTracking()
                      .Where(x => x.Cycle == FullStockReconcileCycles.Hourly && (x.Status == FullStockReconcilePolicy.Paused && (x.PausedAt ?? x.UpdatedAt) < stuckBefore || x.Status == FullStockReconcilePolicy.Running && x.CreatedAt < stuckBefore))
                      .Select(x => x.Id).ToListAsync(cancellationToken))
         {
             try
             {
-                if (await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.Id == stuckId, cancellationToken) is { } stuck)
+                if (await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").SingleOrDefaultAsync(x => x.Id == stuckId, cancellationToken) is { } stuck)
                 {
                     var stuckConnection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == stuck.TenantId && x.Id == stuck.ConnectionId, cancellationToken);
                     await CancelRunAsync(db, stuck, stuckConnection, FullStockReconcilePolicy.HourlyStuckReason(stuck.Status == FullStockReconcilePolicy.Paused, (int)HourlyStuck(configuration).TotalMinutes), now, cancellationToken);
@@ -634,7 +634,7 @@ internal static class FullStockReconcileRuns
             }
             db.ChangeTracker.Clear();
         }
-        var schedules = await db.FullStockReconcileSchedules.AsNoTracking().Where(x => x.Frequency != FullStockReconcilePolicy.Off).ToListAsync(cancellationToken);
+        var schedules = await db.FullStockReconcileSchedules.AcrossTenants("FullStockReconcileSchedule@FullStockReconcileRuns.SweepAsync").AsNoTracking().Where(x => x.Frequency != FullStockReconcilePolicy.Off).ToListAsync(cancellationToken);
         foreach (var due in schedules)
         {
             if (FullStockReconcilePolicy.DueSlot(due.Frequency, due.Hour, due.DayOfWeek, due.LastStartedAt, now, due.Minute) is not { } slot) continue;
@@ -650,7 +650,7 @@ internal static class FullStockReconcileRuns
                 var reason = $"Başlatılamadı: {exception.GetType().Name}";
                 try
                 {
-                    await db.FullStockReconcileSchedules.Where(x => x.Id == due.Id)
+                    await db.FullStockReconcileSchedules.AcrossTenants("FullStockReconcileSchedule@FullStockReconcileRuns.SweepAsync").Where(x => x.Id == due.Id)
                         .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSkippedAt, now.ToUniversalTime()).SetProperty(x => x.LastSkipReason, reason), cancellationToken);
                 }
                 catch (Exception recordFailure) when (recordFailure is not OperationCanceledException) { db.ChangeTracker.Clear(); }
@@ -658,13 +658,14 @@ internal static class FullStockReconcileRuns
         }
         // By id: each run is loaded by its own watch, so a failure (and the tracker cleared after it) never leaves a later run
         // detached with only part of its changes saved.
-        var running = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.Status == FullStockReconcilePolicy.Running).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync(cancellationToken);
+        var running = await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").AsNoTracking()
+            .Where(x => x.Status == FullStockReconcilePolicy.Running).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync(cancellationToken);
         foreach (var runId in running)
         {
             try
             {
                 if (faults.BeforeWatch is not null) await faults.BeforeWatch(runId, cancellationToken);
-                if (await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.Id == runId && x.Status == FullStockReconcilePolicy.Running, cancellationToken) is { } run)
+                if (await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").SingleOrDefaultAsync(x => x.Id == runId && x.Status == FullStockReconcilePolicy.Running, cancellationToken) is { } run)
                     changed += await WatchRunAsync(db, configuration, run, global, now, cancellationToken);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)

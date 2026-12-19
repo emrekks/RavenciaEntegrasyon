@@ -17,7 +17,7 @@ public static class OrderReadStalls
     public static async Task<IReadOnlyList<Judged>> JudgeAsync(AppDbContext db, Guid? tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var connections = await (
-                from connection in db.PlatformConnections.AsNoTracking()
+                from connection in db.PlatformConnections.AcrossTenants("PlatformConnection@OrderReadStalls.JudgeAsync").AsNoTracking()
                 join policy in db.ConnectionSyncPolicies.AsNoTracking() on new { connection.TenantId, ConnectionId = connection.Id } equals new { policy.TenantId, policy.ConnectionId }
                 join cursor in db.SyncCursors.AsNoTracking().Where(x => x.ResourceType == OrderReadStallPolicy.Resource)
                     on new { connection.TenantId, ConnectionId = connection.Id } equals new { cursor.TenantId, cursor.ConnectionId }
@@ -64,7 +64,7 @@ public static class OrderReadStalls
         var types = ActivationBootstrapJobTypes.All;
         var tenantIds = connections.Select(x => x.TenantId).Distinct().ToArray();
         var connectionIds = connections.Select(x => (Guid?)x.ConnectionId).ToArray();
-        var rows = await db.IntegrationJobs.AsNoTracking()
+        var rows = await db.IntegrationJobs.AcrossTenants("IntegrationJob@OrderReadStalls.ActivationImportsAsync").AsNoTracking()
             .Where(job => tenantIds.Contains(job.TenantId) && types.Contains(job.JobType) && connectionIds.Contains(job.ConnectionId) && job.JobDedupKey.StartsWith(prefix))
             .GroupBy(job => new { job.TenantId, job.ConnectionId })
             .Select(group => new

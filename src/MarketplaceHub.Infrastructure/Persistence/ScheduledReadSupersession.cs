@@ -89,7 +89,7 @@ public static class ScheduledReadSupersession
     {
         var types = ReadJobTypes.ToArray();
         var codes = CredentialReviewCodes.ToArray();
-        var waiting = await db.IntegrationJobs
+        var waiting = await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledReadSupersession.RetryCredentialReviewsAsync")
             .Where(x => x.Status == JobStatus.ManualReview && x.LastErrorCode != null && codes.Contains(x.LastErrorCode)
                 && x.ConnectionId != null && types.Contains(x.JobType))
             .OrderBy(x => x.CreatedAt)
@@ -121,7 +121,7 @@ public static class ScheduledReadSupersession
     {
         var types = ReadJobTypes.ToArray();
         var reviewCodes = TransientReviewCodes.ToArray();
-        var failed = (await db.IntegrationJobs.AsNoTracking()
+        var failed = (await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledReadSupersession.CloseAsync").AsNoTracking()
                 .Where(x => (x.Status == JobStatus.Blocked || x.Status == JobStatus.Dead
                         || x.Status == JobStatus.ManualReview && x.LastErrorCode != null && reviewCodes.Contains(x.LastErrorCode))
                     && x.ConnectionId != null

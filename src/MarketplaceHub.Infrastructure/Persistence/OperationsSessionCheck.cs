@@ -15,7 +15,7 @@ public sealed class OperationsSessionCheck(AppDbContext db)
 
     // The same conditions SessionAuthMiddleware applies to a request that carries a tenant.
     public static IQueryable<ValidSession> ValidSessions(AppDbContext db, Guid[] sessionIds, DateTimeOffset now) =>
-        from session in db.UserSessions.AsNoTracking()
+        from session in db.UserSessions.AcrossTenants("UserSession@OperationsSessionCheck.ValidSessions").AsNoTracking()
         join user in db.Users.AsNoTracking() on session.UserId equals user.Id
         where sessionIds.Contains(session.Id)
             && session.State == SessionState.Active

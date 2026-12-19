@@ -173,7 +173,7 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
     // saved settings (before 13 Nov 2026: the oldest that saved them, which a second tenant could become); without the
     // bootstrap marker, or with its tenant inactive, nothing is sent.
     public async Task<Guid?> HostTenantAsync(CancellationToken cancellationToken) =>
-        await (from marker in db.BootstrapStates.AsNoTracking()
+        await (from marker in db.BootstrapStates.AcrossTenants("BootstrapState@OffsiteBackupSettingsService.HostTenantAsync").AsNoTracking()
                join tenant in db.Tenants.AsNoTracking() on marker.TenantId equals tenant.Id
                where marker.Key == HostBootstrapKey && tenant.Status == RecordStatus.Active
                select (Guid?)marker.TenantId).SingleOrDefaultAsync(cancellationToken);

@@ -80,9 +80,11 @@ public static class OpenJobFailures
     public static IQueryable<IntegrationJob> Query(AppDbContext db, Guid tenantId, IReadOnlyCollection<JobStatus>? statuses = null, bool includeAcknowledged = false) =>
         Open(db, db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId), statuses, includeAcknowledged);
 
-    // Every tenant's open failures: the bell's pass and the job retention run for all tenants at once.
+    // Every tenant's open failures: the bell's pass and the job retention run for all tenants at once (past the tenant filter, with
+    // the acknowledgements it joins).
     internal static IQueryable<IntegrationJob> QueryAllTenants(AppDbContext db, IReadOnlyCollection<JobStatus>? statuses = null, bool includeAcknowledged = false) =>
-        Open(db, db.IntegrationJobs.AsNoTracking(), statuses, includeAcknowledged);
+        Open(db, db.IntegrationJobs.AcrossTenants("IntegrationJob@JobFailureAlerts.RaiseAsync", "IntegrationJobAcknowledgement@JobFailureAlerts.RaiseAsync",
+            "IntegrationJob@JobRetentionService.PurgeAsync", "IntegrationJobAcknowledgement@JobRetentionService.PurgeAsync").AsNoTracking(), statuses, includeAcknowledged);
 
     // includeAcknowledged: the issue sync reads the failures the owner marked too (a mark takes a problem off the counters,
     // it does not close it).

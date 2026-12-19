@@ -884,8 +884,8 @@ public sealed class InstantNotificationService(
 
     public async Task<int> ReactivatePassiveAsync(CancellationToken cancellationToken)
     {
-        var subscriptions = await (from subscription in db.WebhookSubscriptions.AsNoTracking()
-                                   join connection in db.PlatformConnections.AsNoTracking() on subscription.ConnectionId equals connection.Id
+        var subscriptions = await (from subscription in db.WebhookSubscriptions.AcrossTenants("WebhookSubscription@InstantNotificationService.ReactivatePassiveAsync").AsNoTracking()
+                                   join connection in db.PlatformConnections.AcrossTenants("PlatformConnection@InstantNotificationService.ReactivatePassiveAsync").AsNoTracking() on subscription.ConnectionId equals connection.Id
                                    where subscription.Status == "ACTIVE" && subscription.ExternalSubscriptionId != null && subscription.ExternalSubscriptionId != ManualRegistration
                                        && (connection.PlatformCode == PlatformCodes.Trendyol || connection.PlatformCode == PlatformCodes.Shopify) && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
                                    select new { subscription.Id, subscription.TenantId, subscription.ConnectionId, subscription.ExternalSubscriptionId, Connection = connection })
@@ -1152,7 +1152,7 @@ public sealed class InstantNotificationService(
         var quietSince = now - CallsRejectedQuietAfter;
         var suffix = ":" + MarketplaceWebhookService.CallsRejectedCode;
         var wrongTokenSuffix = ":" + MarketplaceWebhookService.RouteTokenMismatchCode;
-        return db.OperationalIssues
+        return db.OperationalIssues.AcrossTenants("OperationalIssue@InstantNotificationService.ResolveQuietCallsRejectedAsync")
             .Where(x => x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith("webhook-rejected:") && (x.DedupeKey.EndsWith(suffix) || x.DedupeKey.EndsWith(wrongTokenSuffix)) && x.LastSeenAt < quietSince)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, IssueStatus.Resolved).SetProperty(x => x.ResolvedAt, now), cancellationToken);
     }

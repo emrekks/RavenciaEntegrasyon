@@ -33,7 +33,7 @@ public static class WorkspaceInvitationEndpoints
         if (ActiveSession(http) is not { } session) return Refusal(http);
         var now = time.GetUtcNow();
         var rows = await (
-            from invitation in db.TenantInvitations.AsNoTracking()
+            from invitation in db.TenantInvitations.AcrossTenants("TenantInvitation@WorkspaceInvitationEndpoints.ListAsync").AsNoTracking()
             where invitation.UserId == session.UserId && invitation.DeclinedAt == null && invitation.ExpiresAt > now
             join tenant in db.Tenants.AsNoTracking() on invitation.TenantId equals tenant.Id
             where tenant.Status == RecordStatus.Active
@@ -54,7 +54,8 @@ public static class WorkspaceInvitationEndpoints
     {
         if (ActiveSession(http) is not { } session) return Refusal(http);
         var now = time.GetUtcNow();
-        var invitation = await db.TenantInvitations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.UserId == session.UserId && x.DeclinedAt == null, http.RequestAborted);
+        var invitation = await db.TenantInvitations.AcrossTenants("TenantInvitation@WorkspaceInvitationEndpoints.AcceptAsync").AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == id && x.UserId == session.UserId && x.DeclinedAt == null, http.RequestAborted);
         if (invitation is null) return NotFound();
         if (invitation.ExpiresAt <= now)
             return ApiProblems.Of(null, "INVITATION_EXPIRED", "Bu davetin süresi doldu; çalışma alanının yöneticisinden yeniden davet isteyin.", 409);
@@ -67,17 +68,18 @@ public static class WorkspaceInvitationEndpoints
         // this commits, so a demotion running at the same moment waits and then sees the membership this one adds.
         if (!await InviterMayStillGrantAsync(db, invitation, http.RequestAborted))
         {
-            await db.TenantInvitations.Where(x => x.Id == invitation.Id).ExecuteDeleteAsync(http.RequestAborted);
+            await db.TenantInvitations.AcrossTenants("TenantInvitation@WorkspaceInvitationEndpoints.AcceptAsync").Where(x => x.Id == invitation.Id).ExecuteDeleteAsync(http.RequestAborted);
             Audit(db, http, invitation, session.UserId, UserManagementEndpoints.InvitationRevoked, now);
             await db.SaveChangesAsync(http.RequestAborted);
             await transaction.CommitAsync(http.RequestAborted);
             return ApiProblems.Of(null, "INVITATION_REVOKED", "Bu davet artık geçerli değil; davet eden kişinin yetkisi değişti. Çalışma alanının yöneticisinden yeniden davet isteyin.", 409);
         }
         // Removing the row is the claim: of two accepts at once only one removes it and adds the membership.
-        if (await db.TenantInvitations.Where(x => x.Id == invitation.Id && x.UserId == session.UserId && x.DeclinedAt == null && x.ExpiresAt > now).ExecuteDeleteAsync(http.RequestAborted) != 1)
+        if (await db.TenantInvitations.AcrossTenants("TenantInvitation@WorkspaceInvitationEndpoints.AcceptAsync").Where(x => x.Id == invitation.Id && x.UserId == session.UserId && x.DeclinedAt == null && x.ExpiresAt > now)
+            .ExecuteDeleteAsync(http.RequestAborted) != 1)
             return NotFound();
         // A membership made meanwhile (an earlier one, active or disabled) is left as it is: accepting never re-enables it.
-        if (!await db.TenantMemberships.AnyAsync(x => x.TenantId == invitation.TenantId && x.UserId == session.UserId, http.RequestAborted))
+        if (!await db.TenantMemberships.AcrossTenants("TenantMembership@WorkspaceInvitationEndpoints.AcceptAsync").AnyAsync(x => x.TenantId == invitation.TenantId && x.UserId == session.UserId, http.RequestAborted))
             db.TenantMemberships.Add(new TenantMembership { Id = Guid.CreateVersion7(), TenantId = invitation.TenantId, UserId = session.UserId, Role = invitation.Role, CreatedAt = now, UpdatedAt = now });
         Audit(db, http, invitation, session.UserId, UserManagementEndpoints.InvitationAccepted, now);
         await db.SaveChangesAsync(http.RequestAborted);
@@ -88,13 +90,13 @@ public static class WorkspaceInvitationEndpoints
     private static async Task<IResult> DeclineAsync(Guid id, HttpContext http, AppDbContext db, TimeProvider time)
     {
         if (ActiveSession(http) is not { } session) return Refusal(http);
-        var invitation = await db.TenantInvitations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.UserId == session.UserId, http.RequestAborted);
+        var invitation = await db.TenantInvitations.AcrossTenants("TenantInvitation@WorkspaceInvitationEndpoints.DeclineAsync").AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.UserId == session.UserId, http.RequestAborted);
         if (invitation is null) return Results.NoContent();
         var now = time.GetUtcNow();
         // The declined row stays (never shown to the invited person again, never acceptable) so that for
         // TenantInvitation.DeclineQuiet the same workspace cannot send it again at once: the prompt would reopen at every
         // sign-in. The inviter is answered as for a pending invitation and does not learn it was declined.
-        if (await db.TenantInvitations.Where(x => x.Id == invitation.Id && x.UserId == session.UserId && x.DeclinedAt == null)
+        if (await db.TenantInvitations.AcrossTenants("TenantInvitation@WorkspaceInvitationEndpoints.DeclineAsync").Where(x => x.Id == invitation.Id && x.UserId == session.UserId && x.DeclinedAt == null)
                 .ExecuteUpdateAsync(x => x.SetProperty(i => i.DeclinedAt, now), http.RequestAborted) == 1)
         {
             Audit(db, http, invitation, session.UserId, UserManagementEndpoints.InvitationDeclined, now);

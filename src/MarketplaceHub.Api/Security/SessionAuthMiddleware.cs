@@ -52,7 +52,7 @@ public sealed class SessionAuthMiddleware(RequestDelegate next)
 
     // The session row is tracked: endpoints change it (state, session version) and save it.
     internal static IQueryable<SessionLookup> Lookup(AppDbContext db, string tokenHash) =>
-        from session in db.UserSessions
+        from session in db.UserSessions.AcrossTenants("UserSession@SessionAuthMiddleware.InvokeAsync")
         where session.TokenHash == tokenHash
         join user in db.Users on session.UserId equals user.Id
         select new SessionLookup

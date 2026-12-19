@@ -21,7 +21,7 @@ public static class ConnectionLeftovers
     private const int ConnectionBatchSize = 20;
 
     public static Task<int> RemoveRevokedCredentialsAsync(AppDbContext db, CancellationToken cancellationToken) =>
-        db.PlatformCredentials.Where(x => x.RevokedAt != null).ExecuteDeleteAsync(cancellationToken);
+        db.PlatformCredentials.AcrossTenants("PlatformCredential@ConnectionLeftovers.RemoveRevokedCredentialsAsync").Where(x => x.RevokedAt != null).ExecuteDeleteAsync(cancellationToken);
 
     // Where the next sweep starts, per tenant filter (Guid.Empty: all tenants), in this process. Tombstones that orders keep
     // stay DELETED, so a sweep that always took the first ConnectionBatchSize ids never reached the ones after 20 such

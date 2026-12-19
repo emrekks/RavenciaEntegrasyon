@@ -77,7 +77,7 @@ public static class MarketplaceComparisonRetention
     // and the runs whose rows went.
     public static async Task<(int Removed, int RowsPurged)> ApplyAsync(AppDbContext db, Settings settings, DateTimeOffset now, Guid? tenantId, Guid? connectionId, CancellationToken cancellationToken, Settings? nightly = null)
     {
-        var finished = await db.MarketplaceComparisonRuns.AsNoTracking()
+        var finished = await db.MarketplaceComparisonRuns.AcrossTenants("MarketplaceComparisonRun@MarketplaceComparisonRetention.ApplyAsync").AsNoTracking()
             .Where(x => x.Status != MarketplaceComparisonStatuses.Pending && x.Status != MarketplaceComparisonStatuses.Running
                 && (tenantId == null || x.TenantId == tenantId) && (connectionId == null || x.ConnectionId == connectionId))
             .Select(x => new { x.Id, x.TenantId, x.ConnectionId, x.Purpose, x.CreatedAt, x.RowsPurgedAt })
@@ -85,19 +85,20 @@ public static class MarketplaceComparisonRetention
         var (remove, purge) = PlanAll(finished.Select(x => (x.Id, x.TenantId, x.ConnectionId, x.Purpose, x.CreatedAt, x.RowsPurgedAt != null)), settings, nightly ?? Settings.NightlyDefault, now);
         foreach (var chunk in remove.Chunk(500))
         {
-            await db.MarketplaceComparisonSamePages.Where(x => chunk.Contains(x.RunId)).ExecuteDeleteAsync(cancellationToken);
-            await db.MarketplaceComparisonRows.Where(x => chunk.Contains(x.RunId)).ExecuteDeleteAsync(cancellationToken);
-            await db.MarketplaceComparisonRuns.Where(x => chunk.Contains(x.Id)).ExecuteDeleteAsync(cancellationToken);
+            await db.MarketplaceComparisonSamePages.AcrossTenants("MarketplaceComparisonSamePage@MarketplaceComparisonRetention.ApplyAsync").Where(x => chunk.Contains(x.RunId)).ExecuteDeleteAsync(cancellationToken);
+            await db.MarketplaceComparisonRows.AcrossTenants("MarketplaceComparisonRow@MarketplaceComparisonRetention.ApplyAsync").Where(x => chunk.Contains(x.RunId)).ExecuteDeleteAsync(cancellationToken);
+            await db.MarketplaceComparisonRuns.AcrossTenants("MarketplaceComparisonRun@MarketplaceComparisonRetention.ApplyAsync").Where(x => chunk.Contains(x.Id)).ExecuteDeleteAsync(cancellationToken);
         }
         var stamp = now.ToUniversalTime();
         foreach (var chunk in purge.Chunk(500))
         {
-            await db.MarketplaceComparisonSamePages.Where(x => chunk.Contains(x.RunId)).ExecuteDeleteAsync(cancellationToken);
-            await db.MarketplaceComparisonRows.Where(x => chunk.Contains(x.RunId)).ExecuteDeleteAsync(cancellationToken);
-            await db.MarketplaceComparisonRuns.Where(x => chunk.Contains(x.Id)).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.RowsPurgedAt, stamp), cancellationToken);
+            await db.MarketplaceComparisonSamePages.AcrossTenants("MarketplaceComparisonSamePage@MarketplaceComparisonRetention.ApplyAsync").Where(x => chunk.Contains(x.RunId)).ExecuteDeleteAsync(cancellationToken);
+            await db.MarketplaceComparisonRows.AcrossTenants("MarketplaceComparisonRow@MarketplaceComparisonRetention.ApplyAsync").Where(x => chunk.Contains(x.RunId)).ExecuteDeleteAsync(cancellationToken);
+            await db.MarketplaceComparisonRuns.AcrossTenants("MarketplaceComparisonRun@MarketplaceComparisonRetention.ApplyAsync").Where(x => chunk.Contains(x.Id))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.RowsPurgedAt, stamp), cancellationToken);
         }
         var linesBefore = (now - TimeSpan.FromDays(ReconcileLinesKeptDays)).ToUniversalTime();
-        await db.FullStockReconcileLines
+        await db.FullStockReconcileLines.AcrossTenants("FullStockReconcileLine@MarketplaceComparisonRetention.ApplyAsync")
             .Where(x => x.CreatedAt < linesBefore && (tenantId == null || x.TenantId == tenantId) && (connectionId == null || x.ConnectionId == connectionId))
             .ExecuteDeleteAsync(cancellationToken);
         return (remove.Count, purge.Count);
