@@ -113,7 +113,7 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 /* The "i" is a button of its own: 14 px of glyph in the place the bare icon had, and a 24 px touch target (a ring that takes no room). */
 :is(.app-shell.stitch-shell main .reports-page, .rr-layer .reports-bridge-modal) .reports-tip-mark { position: relative; top: -1px; flex: none; display: inline-block; box-sizing: border-box; width: 14px; min-width: 0; height: 14px; min-height: 0;
   margin: 0 0 0 4px; padding: 0; overflow: visible; color: var(--rv-color-muted); font: inherit; line-height: 0; vertical-align: middle; background: none; border: 0; border-radius: 50%; box-shadow: none; cursor: default; }
-:is(.app-shell.stitch-shell main .reports-page, .rr-layer .reports-bridge-modal) .reports-tip-mark::after { content: ""; position: absolute; inset: -5px; }
+:is(.app-shell.stitch-shell main .reports-page, .rr-layer .reports-bridge-modal) .reports-tip-mark::after { content: ""; position: absolute; inset: -7px; }
 :is(.app-shell.stitch-shell main .reports-page, .rr-layer .reports-bridge-modal) .reports-tip-mark > .reports-qmark { display: block; margin: 0; }
 .app-shell.stitch-shell main .reports-page .reports-overview .reports-card-bridge { grid-template-rows: auto 1fr auto; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-gaps dt { display: grid; gap: 1px; color: var(--rv-color-ink); font-size: 13px; font-weight: 500; }
@@ -137,7 +137,7 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-bridge-label :is(button:not(.reports-tip-mark), .reports-bridge-text) { display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: auto; padding: 0; color: inherit; font: inherit; text-decoration: inherit;
   text-transform: none; background: transparent; border: 0; box-shadow: none; }
 /* The name and its mark stay on one line and never run past the label, as the name's own button did. */
-.app-shell.stitch-shell main .reports-page .reports-bridge-label .reports-bridge-text { max-width: 100%; min-width: 0; overflow: hidden; white-space: nowrap; }
+.app-shell.stitch-shell main .reports-page .reports-bridge-label .reports-bridge-text { max-width: 100%; min-width: 0; overflow: visible; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-label button:not(.reports-tip-mark) { cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-bridge b { color: var(--rv-color-ink); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-bridge li.is-minus b { color: var(--rv-color-danger); }
