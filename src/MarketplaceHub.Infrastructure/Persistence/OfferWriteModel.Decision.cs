@@ -13,7 +13,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - MarketplaceSync:OfferWriteModel:DecideFrom:<PLATFORM> = MODEL or LEGACY (any other value: LEGACY; empty or missing: the code's
 //   default, ModelByDefault), read again every ten seconds; it counts only while the shadow and the mirror are on.
 // - The read runs on its own connection with the shadow's timeouts; a failure gives no rows and the whole build decides by legacy.
-internal sealed partial class OfferWriteShadow
+internal sealed partial class OfferWriteModel
 {
     public const string DecideFromKey = "MarketplaceSync:OfferWriteModel:DecideFrom";
     public const string DecideFromModel = "MODEL";
@@ -192,34 +192,5 @@ internal sealed partial class OfferWriteShadow
         if (choice.Cause == OfferWriteDecision.NoCode) Interlocked.Increment(ref decisionNoCode);
         else if (choice.FromModel && choice.Cause?.StartsWith(OfferWriteDecision.AcceptedPrefix, StringComparison.Ordinal) == true) Interlocked.Increment(ref decisionAccepted);
         else Interlocked.Increment(ref choice.FromModel ? ref decidedByModel : ref decisionFellBack);
-    }
-
-    // One measurement row per offer, cause and desired versions where the model's answer was not used (MODEL_DECISION).
-    private static IEnumerable<OfferWriteShadowDiff> DecisionDiffs(OfferWriteObservations.Batch batch, OfferWriteObservations.Item item, OfferWriteState row, DateTimeOffset now)
-    {
-        if (item.ModelChoice is not { } choice || choice.FromModel && choice.Cause is null) yield break;
-        yield return new()
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = batch.TenantId,
-            ConnectionId = batch.ConnectionId,
-            OfferId = item.OfferId,
-            Kind = OfferWriteShadowDiffKinds.ModelDecision,
-            Fingerprint = Short($"{choice.Cause}:s{row.StockDesiredVersion}:p{row.PriceDesiredVersion}", 200)!,
-            Detail = JsonSerializer.Serialize(new
-            {
-                cause = choice.Cause,
-                platform = batch.PlatformCode,
-                code = item.Code,
-                usedStock = choice.Fields.Stock,
-                usedPrice = choice.Fields.Price,
-                modelStock = choice.Model?.Stock,
-                modelPrice = choice.Model?.Price,
-                fellBack = !choice.FromModel,
-                skippedStock = choice.Skipped.Stock,
-                skippedPrice = choice.Skipped.Price
-            }),
-            CreatedAt = now
-        };
     }
 }

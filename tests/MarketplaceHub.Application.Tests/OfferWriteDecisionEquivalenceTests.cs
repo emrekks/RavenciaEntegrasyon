@@ -66,12 +66,12 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
     private static OfferWriteState? Row(Case c, ChannelOffer offer, OfferDesired desired)
     {
         if (c.Model is ModelState.NoRow or ModelState.Unreadable) return null;
-        var row = OfferWriteShadow.NewRow(Guid.Empty, Guid.Empty, "TRENDYOL", offer.Id, offer.VariantId, T0);
-        _ = OfferWriteShadow.SeedLegacy(row, desired, c.StockMark == Mark.Current, c.PriceMark == Mark.Current, offer.LastSentCode, offer.LastSentQuantity,
+        var row = OfferWriteModel.NewRow(Guid.Empty, Guid.Empty, "TRENDYOL", offer.Id, offer.VariantId, T0);
+        _ = OfferWriteModel.SeedLegacy(row, desired, c.StockMark == Mark.Current, c.PriceMark == Mark.Current, offer.LastSentCode, offer.LastSentQuantity,
             offer.LastSentSalePrice, offer.LastSentListPrice, offer.LastSentAt, T0).ToList();
         row.Code = offer.LastSentCode ?? (string.IsNullOrWhiteSpace(c.Code) ? null : c.Code);
-        var stock = OfferWriteShadow.StockLane(row);
-        var price = OfferWriteShadow.PriceLane(row);
+        var stock = OfferWriteModel.StockLane(row);
+        var price = OfferWriteModel.PriceLane(row);
         var job = Guid.Parse("0193b1d2-0000-7000-8000-0000000000aa");
         switch (c.Model)
         {
@@ -108,7 +108,7 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
                 price = price.Confirmed.State == OfferConfirmedStates.Legacy ? price with { Confirmed = price.Confirmed with { State = OfferConfirmedStates.Confirmed } } : price;
                 break;
         }
-        OfferWriteShadow.Apply(row, stock, price, false);
+        OfferWriteModel.Apply(row, stock, price, false);
         return row;
     }
 
@@ -239,41 +239,41 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
     [Fact]
     public void The_switch_reads_MODEL_per_platform_only_while_the_mirror_is_on()
     {
-        var on = new OfferWriteShadow(true, null) { Mirror = true, DecideFrom = new HashSet<string>(StringComparer.Ordinal) { "TRENDYOL" } };
+        var on = new OfferWriteModel(true, null) { Mirror = true, DecideFrom = new HashSet<string>(StringComparer.Ordinal) { "TRENDYOL" } };
         Assert.True(on.DecidesFromModel("trendyol"));
         Assert.False(on.DecidesFromModel("HEPSIBURADA"));
-        Assert.False(new OfferWriteShadow(true, null) { Mirror = false, DecideFrom = on.DecideFrom }.DecidesFromModel("TRENDYOL"));
-        Assert.False(new OfferWriteShadow(false, null) { Mirror = true, DecideFrom = on.DecideFrom }.DecidesFromModel("TRENDYOL"));
+        Assert.False(new OfferWriteModel(true, null) { Mirror = false, DecideFrom = on.DecideFrom }.DecidesFromModel("TRENDYOL"));
+        Assert.False(new OfferWriteModel(false, null) { Mirror = true, DecideFrom = on.DecideFrom }.DecidesFromModel("TRENDYOL"));
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            [OfferWriteShadow.MirrorKey] = "true",
-            [$"{OfferWriteShadow.DecideFromKey}:TRENDYOL"] = "model",
-            [$"{OfferWriteShadow.DecideFromKey}:N11"] = "LEGACY"
+            [OfferWriteModel.MirrorKey] = "true",
+            [$"{OfferWriteModel.DecideFromKey}:TRENDYOL"] = "model",
+            [$"{OfferWriteModel.DecideFromKey}:N11"] = "LEGACY"
         }).Build();
-        var configured = OfferWriteShadow.ForConfiguration(config, null);
+        var configured = OfferWriteModel.ForConfiguration(config, null);
         Assert.True(configured.DecidesFromModel("TRENDYOL"));
         Assert.False(configured.DecidesFromModel("N11"));
-        Assert.True(OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().Build(), null).DecidesFromModel("TRENDYOL"));
+        Assert.True(OfferWriteModel.ForConfiguration(new ConfigurationBuilder().Build(), null).DecidesFromModel("TRENDYOL"));
     }
 
-    // F3: an empty or missing switch is the code's default (OfferWriteShadow.ModelByDefault); LEGACY, or any other value, turns a
+    // F3: an empty or missing switch is the code's default (OfferWriteModel.ModelByDefault); LEGACY, or any other value, turns a
     // platform back to the legacy decision.
     [Fact]
     public void An_empty_switch_takes_the_code_default_and_LEGACY_turns_a_platform_back()
     {
         foreach (var platform in PlatformProfile.All.Select(profile => profile.Code))
         {
-            var mirrorOnly = new Dictionary<string, string?> { [OfferWriteShadow.MirrorKey] = "true" };
-            var empty = new Dictionary<string, string?>(mirrorOnly) { [$"{OfferWriteShadow.DecideFromKey}:{platform}"] = " " };
-            var legacy = new Dictionary<string, string?>(mirrorOnly) { [$"{OfferWriteShadow.DecideFromKey}:{platform}"] = "legacy" };
-            var typo = new Dictionary<string, string?>(mirrorOnly) { [$"{OfferWriteShadow.DecideFromKey}:{platform}"] = "MODLE" };
-            var byDefault = OfferWriteShadow.ModelByDefault.Contains(platform);
-            Assert.Equal(byDefault, OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(mirrorOnly).Build(), null).DecidesFromModel(platform));
-            Assert.Equal(byDefault, OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(empty).Build(), null).DecidesFromModel(platform));
-            Assert.False(OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(legacy).Build(), null).DecidesFromModel(platform));
-            Assert.False(OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(typo).Build(), null).DecidesFromModel(platform));
+            var mirrorOnly = new Dictionary<string, string?> { [OfferWriteModel.MirrorKey] = "true" };
+            var empty = new Dictionary<string, string?>(mirrorOnly) { [$"{OfferWriteModel.DecideFromKey}:{platform}"] = " " };
+            var legacy = new Dictionary<string, string?>(mirrorOnly) { [$"{OfferWriteModel.DecideFromKey}:{platform}"] = "legacy" };
+            var typo = new Dictionary<string, string?>(mirrorOnly) { [$"{OfferWriteModel.DecideFromKey}:{platform}"] = "MODLE" };
+            var byDefault = OfferWriteModel.ModelByDefault.Contains(platform);
+            Assert.Equal(byDefault, OfferWriteModel.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(mirrorOnly).Build(), null).DecidesFromModel(platform));
+            Assert.Equal(byDefault, OfferWriteModel.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(empty).Build(), null).DecidesFromModel(platform));
+            Assert.False(OfferWriteModel.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(legacy).Build(), null).DecidesFromModel(platform));
+            Assert.False(OfferWriteModel.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(typo).Build(), null).DecidesFromModel(platform));
         }
-        Assert.Equal(new[] { PlatformCodes.Trendyol, PlatformCodes.N11, PlatformCodes.Shopify, PlatformCodes.Hepsiburada, PlatformCodes.Pazarama, PlatformCodes.PttAvm }.Order(StringComparer.Ordinal), OfferWriteShadow.ModelByDefault.Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { PlatformCodes.Trendyol, PlatformCodes.N11, PlatformCodes.Shopify, PlatformCodes.Hepsiburada, PlatformCodes.Pazarama, PlatformCodes.PttAvm }.Order(StringComparer.Ordinal), OfferWriteModel.ModelByDefault.Order(StringComparer.Ordinal));
     }
 
     // F4 (owner, 20 Dec 2026: "Evet, göndermesin"): an empty or missing Accept switch accepts both reasons on every platform; NONE
@@ -283,14 +283,14 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
     {
         foreach (var platform in PlatformProfile.All.Select(profile => profile.Code))
         {
-            var empty = OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().Build(), null);
+            var empty = OfferWriteModel.ForConfiguration(new ConfigurationBuilder().Build(), null);
             Assert.Equal(new[] { OfferWriteDecision.InFlightCarriesValue, OfferWriteDecision.ValueAlreadyConfirmed }.Order(StringComparer.Ordinal), empty.AcceptedReasons(platform).Order(StringComparer.Ordinal));
-            var none = OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [$"{OfferWriteShadow.AcceptKey}:{platform}"] = "none" }).Build(), null);
+            var none = OfferWriteModel.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [$"{OfferWriteModel.AcceptKey}:{platform}"] = "none" }).Build(), null);
             Assert.Empty(none.AcceptedReasons(platform));
-            var one = OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [$"{OfferWriteShadow.AcceptKey}:{platform}"] = OfferWriteDecision.InFlightCarriesValue }).Build(), null);
+            var one = OfferWriteModel.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [$"{OfferWriteModel.AcceptKey}:{platform}"] = OfferWriteDecision.InFlightCarriesValue }).Build(), null);
             Assert.Equal(new[] { OfferWriteDecision.InFlightCarriesValue }, one.AcceptedReasons(platform));
         }
-        Assert.Empty(new OfferWriteShadow(true, null).AcceptedReasons(PlatformCodes.Trendyol));
+        Assert.Empty(new OfferWriteModel(true, null).AcceptedReasons(PlatformCodes.Trendyol));
     }
 
     // F4: the confirmed values the readers use, from the model row (each lane at its own code) or, without one, LastSent*.

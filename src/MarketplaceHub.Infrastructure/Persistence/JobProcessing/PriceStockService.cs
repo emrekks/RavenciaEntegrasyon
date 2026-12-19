@@ -81,10 +81,10 @@ internal sealed partial class PriceStockService(
     private Task<int> ExternalWriteDelaySecondsAsync(Guid tenantId, Guid connectionId, string resourceType, CancellationToken cancellationToken) =>
         writeSwitches.ExternalWriteDelaySecondsAsync(tenantId, connectionId, resourceType, cancellationToken);
 
-    // Offer write model, phase F0: the shadow (OfferWriteShadow) is handed what this run's builds computed and decided and
+    // Offer write model, phase F0: the shadow (OfferWriteModel) is handed what this run's builds computed and decided and
     // the send log rows its job wrote, after the run's own saves. Off (MarketplaceSync:OfferWriteModel:Shadow=false), nothing
     // is observed and no query runs.
-    private readonly OfferWriteShadow shadow = OfferWriteShadow.Current;
+    private readonly OfferWriteModel shadow = OfferWriteModel.Current;
     private OfferWriteObservations? shadowObservations;
     private OfferWriteObservations? ShadowObservations => shadow.Enabled ? shadowObservations ??= new() : null;
     private OfferWriteObservations? ShadowRebuild => ShadowObservations?.ForRebuild();

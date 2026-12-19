@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // Offer write model, phase F1: how far the model's confirmed values (inventory.offer_write_states) and the pipeline's own
 // record (LastSent* on inventory.channel_offers) agree, held against each other across every ACTIVE offer. The mirror
-// (OfferWriteShadow.Mirror.cs) measures the results it folds; this measures all that is left: the other writers of LastSent*
+// (OfferWriteModel.InTransaction.cs) measures the results it folds; this measures all that is left: the other writers of LastSent*
 // (import, panel price, decision B's baseline, the reset of a readdressed offer) that the model only learns of by the next
 // build, and anything the mirror's own measurement cannot see. A lane counts as parted when nothing is in flight on it, the
 // pipeline holds a value for the offer's present address and the model confirms another value (or none).
@@ -85,7 +85,7 @@ public sealed class OfferWriteMirrorAuditor(IServiceScopeFactory scopes, TimePro
             await Task.Delay(StartDelay, timeProvider, stoppingToken);
             while (!stoppingToken.IsCancellationRequested)
             {
-                if (OfferWriteShadow.Current.Enabled) await RunOnceAsync(stoppingToken);
+                if (OfferWriteModel.Current.Enabled) await RunOnceAsync(stoppingToken);
                 await Task.Delay(Every, timeProvider, stoppingToken);
             }
         }
@@ -101,7 +101,7 @@ public sealed class OfferWriteMirrorAuditor(IServiceScopeFactory scopes, TimePro
             limit.CancelAfter(Limit);
             await using var scope = scopes.CreateAsyncScope();
             var rows = await OfferWriteMirrorAudit.ScanAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), limit.Token);
-            Report(logger, rows, watch.ElapsedMilliseconds, OfferWriteShadow.Current.MirrorEnabled);
+            Report(logger, rows, watch.ElapsedMilliseconds, OfferWriteModel.Current.MirrorEnabled);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
         {

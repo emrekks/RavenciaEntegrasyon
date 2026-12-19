@@ -5,7 +5,7 @@ namespace MarketplaceHub.Application;
 // (PriceInventorySendPolicy.TrendyolFields, the line builds' mark checks) are only the fallback where the model has no answer.
 // F4 (owner, 20 Dec 2026: "Evet, göndermesin", the model is the one decision source):
 // - a lane the model holds due is sent, even where legacy would settle it (a confirmation not known is not a confirmation);
-// - a lane legacy would send and the model holds idle is left out when the reason is accepted (OfferWriteShadow.AcceptByDefault:
+// - a lane legacy would send and the model holds idle is left out when the reason is accepted (OfferWriteModel.AcceptByDefault:
 //   the value is on its way in a send still out, or, on the PRICE lane only, the marketplace confirmed it to the model itself).
 //   Never a reason of doubt, refusal, baseline or hold, never an offer whose price is held or is a first price (barred);
 // - no readable model row: the legacy answer for that offer (never a guess); an offer without a marketplace code is never due.
