@@ -77,6 +77,45 @@
       "what": "The declarations of design-system.css that went, unchanged, from unlayered into @layer features in the commit. A layered declaration loses to every unlayered one, so each pair with a rule that stayed where it was changed winner in the model.",
       "why": "The shared platform mark, the notice rules (.error, .notice, .success) and two blocks of component rules (invoice screens and windows, the platform update split, publish facts, questions, the date range picker). No rendered state shows one of these pairs deciding a value differently: the other side needs another element, class, state or window, or the model reads :is() lists and tag-only subjects loosely.",
       "verified": "Style snapshot of all 351 scenarios of style-scenarios.mjs (every route, light and dark theme, hover, focus, picker and window states) at 1920/1262/402 px before and after: 0 differences, 14 Dec 2026."
+    },
+    {
+      "id": "layer-panel-price-fill",
+      "commit": "pending",
+      "file": "src/features/catalog/products/panel-price-fill.css",
+      "from": null,
+      "to": "features",
+      "declarations": 11,
+      "fingerprint": "e758269647dd1c6621f814b71bdf2ee94774f189",
+      "pairs": 72,
+      "what": "The declarations of panel-price-fill.css that went, unchanged, from unlayered into @layer features. A layered declaration loses to every unlayered one, so each pair with a rule that stayed where it was changed winner in the model.",
+      "why": "The classes (.panel-price-fill*) belong to this component only; the other side of each pair is a rule of another component that cannot match the same element, or one with higher specificity that already won. The rr-btn rules that size the buttons already give the same values.",
+      "verified": "Style snapshot of 13 Integrations and Products scenarios at 1440/1024/390 px before and after: 0 differences, 19 Dec 2026."
+    },
+    {
+      "id": "layer-panel-price-offers",
+      "commit": "pending",
+      "file": "src/features/marketplace/integrations/panel-price-offers.css",
+      "from": null,
+      "to": "features",
+      "declarations": 11,
+      "fingerprint": "710e08f956d5867e65d9a9d7802db91bb0e2ff77",
+      "pairs": 70,
+      "what": "The declarations of panel-price-offers.css that went, unchanged, from unlayered into @layer features. A layered declaration loses to every unlayered one, so each pair with a rule that stayed where it was changed winner in the model.",
+      "why": "The classes (.panel-price-offers-*) belong to this component only; the other side of each pair is a rule of another component that cannot match the same element, or one with higher specificity that already won. The rr-btn rules that size the buttons already give the same values.",
+      "verified": "Style snapshot of 13 Integrations and Products scenarios at 1440/1024/390 px before and after: 0 differences, 19 Dec 2026."
+    },
+    {
+      "id": "layer-cm-glyph",
+      "commit": "pending",
+      "file": "src/features/marketplace/cm-glyph.css",
+      "from": null,
+      "to": "features",
+      "declarations": 7,
+      "fingerprint": "48d491fe0c01ae00ffc987f6cc6db6499868d418",
+      "pairs": 46,
+      "what": "The declarations of cm-glyph.css that went, unchanged, from unlayered into @layer features. A layered declaration loses to every unlayered one, so each pair with a rule that stayed where it was changed winner in the model.",
+      "why": "The classes (.cm-glyph) belong to this component only; the other side of each pair is a rule of another component that cannot match the same element, or one with higher specificity that already won. The rr-btn rules that size the buttons already give the same values.",
+      "verified": "Style snapshot of 13 Integrations and Products scenarios at 1440/1024/390 px before and after: 0 differences, 19 Dec 2026."
     }
   ],
   "entries": [

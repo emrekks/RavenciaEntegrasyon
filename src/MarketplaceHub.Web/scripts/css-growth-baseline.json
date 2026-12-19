@@ -95,12 +95,6 @@
     "classRepeats": 0,
     "unlayered": 16
   },
-  "src/features/catalog/products/panel-price-fill.css": {
-    "important": 0,
-    "rootBumps": 0,
-    "classRepeats": 0,
-    "unlayered": 3
-  },
   "src/features/catalog/products/product-platform-filter-pop.css": {
     "important": 0,
     "rootBumps": 0,
@@ -191,12 +185,6 @@
     "classRepeats": 101,
     "unlayered": 443
   },
-  "src/features/marketplace/cm-glyph.css": {
-    "important": 0,
-    "rootBumps": 0,
-    "classRepeats": 0,
-    "unlayered": 1
-  },
   "src/features/marketplace/commission-tariffs.css": {
     "important": 0,
     "rootBumps": 5,
@@ -232,12 +220,6 @@
     "rootBumps": 0,
     "classRepeats": 7,
     "unlayered": 38
-  },
-  "src/features/marketplace/integrations/panel-price-offers.css": {
-    "important": 0,
-    "rootBumps": 0,
-    "classRepeats": 0,
-    "unlayered": 2
   },
   "src/features/marketplace/integrations/price-stock-monitor.css": {
     "important": 0,
