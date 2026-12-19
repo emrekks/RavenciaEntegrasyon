@@ -11,7 +11,7 @@ public sealed class SaleStateReadRuleTests
     private static readonly DateTimeOffset FetchedAt = new(2026, 12, 19, 10, 0, 0, TimeSpan.Zero);
 
     private static MarketplaceVariantLink Link(string? state, DateTimeOffset? readAt, DateTimeOffset? requestedAt = null) =>
-        new() { SaleState = state, SaleStateReason = state == ListingSaleState.OffSale ? ListingSaleState.BySeller : null, SaleStateReadAt = readAt, PanelSaleRequestedAt = requestedAt };
+        new() { ExternalId = "TEST-1", SaleState = state, SaleStateReason = state == ListingSaleState.OffSale ? ListingSaleState.BySeller : null, SaleStateReadAt = readAt, PanelSaleRequestedAt = requestedAt };
 
     [Fact]
     public void A_newer_page_writes_its_state_and_time()
