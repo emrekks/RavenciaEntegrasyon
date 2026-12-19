@@ -25,7 +25,9 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
     undoPendingFamilyMediaRemovals,
     openPlatformUpdateDialog,
     startQuickPlatformUpdate,
-    blockedByRequiredFields
+    blockedByRequiredFields,
+    blockedByVariantPictures,
+    publishTakesVariantPictures
   } = editor
   // The variant codes are filled in on Ürün Varyantları, where the table's own notice lists what is missing: the other steps
   // say in one sentence that the codes wait and lead there, instead of listing red counts nobody can fix from here (owner, 17 Dec 2026).
@@ -52,8 +54,9 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
       </span>
     }
   </>
-  // The next step: only Yayınlama waits for red codes and empty required fields (as its tab rule always did); the steps
-  // before it are open to look at with gaps. The way back is the previous step, from Kategori Özellikleri on.
+  // The next step: only Yayınlama waits for red codes, empty required fields and, when a store there takes them, variants without a
+  // picture of their colour (blockedByVariantPictures); the steps before it are open to look at with gaps. The way back is the
+  // previous step, from Kategori Özellikleri on.
   const next = editorStep(Math.min(wizardStep + 1, PUBLISH_STEP) as EditorWizardStep)
   const toPublish = next.step === PUBLISH_STEP
   const previous = wizardStep > INFO_STEP && wizardStep < PUBLISH_STEP ? editorStep((wizardStep - 1) as EditorWizardStep) : null
@@ -220,7 +223,7 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
         }
         <button type="button"
           onClick={
-          () => { if (!toPublish) setWizardStep(next.step); else if (!blockedByVariantCodeRules() && !blockedByRequiredFields()) setWizardStep(PUBLISH_STEP) }
+          () => { if (!toPublish) setWizardStep(next.step); else if (!blockedByVariantCodeRules() && !blockedByRequiredFields() && !(publishTakesVariantPictures && blockedByVariantPictures())) setWizardStep(PUBLISH_STEP) }
         }
           aria-disabled={
           toPublish && codeRuleSaveBlock ? true : undefined
