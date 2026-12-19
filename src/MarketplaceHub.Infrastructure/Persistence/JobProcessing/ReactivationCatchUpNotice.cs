@@ -155,29 +155,10 @@ internal static class ReactivationCatchUpNotice
         if (transaction is not null) await transaction.CreateSavepointAsync(Savepoint, cancellationToken);
         try
         {
-            if (final)
-            {
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO ops.panel_notifications AS existing ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
-                        "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-                    VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {clientKey}, {severity}, {"CONNECTION"}, {title}, {message},
-                        {href}, {actionLabel}, {platformCode}, {storeName}, {badge}, NULL, {now}, {now}, NULL, NULL)
-                    ON CONFLICT ("TenantId", "ClientKey") DO UPDATE SET
-                        "Severity" = EXCLUDED."Severity", "Title" = EXCLUDED."Title", "Message" = EXCLUDED."Message", "Href" = EXCLUDED."Href",
-                        "ActionLabel" = EXCLUDED."ActionLabel", "Count" = EXCLUDED."Count", "UpdatedAt" = EXCLUDED."UpdatedAt", "ReadAt" = NULL, "DismissedAt" = NULL
-                    WHERE existing."UserId" IS NULL
-                    """, cancellationToken);
-                // A new re-activation is new for every person too (their own marks, B14B-I04 review).
-                await PanelNotificationService.ResetSharedMarksAsync(db, tenantId, clientKey, dismissed: true, cancellationToken);
-            }
-            else
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
-                        "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-                    VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {clientKey}, {severity}, {"CONNECTION"}, {title}, {message},
-                        {href}, {actionLabel}, {platformCode}, {storeName}, {badge}, NULL, {now}, {now}, NULL, NULL)
-                    ON CONFLICT ("TenantId", "ClientKey") DO NOTHING
-                    """, cancellationToken);
+            // The final notice of a new re-activation is new again, for every person too (their own marks, B14B-I04 review);
+            // an earlier one is written once.
+            await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, clientKey, severity, "CONNECTION", title, message, href, actionLabel, platformCode, storeName,
+                badge, At: now), final ? ServerNotices.Repeat.Reopen : ServerNotices.Repeat.Keep, cancellationToken);
             if (transaction is not null) await transaction.ReleaseSavepointAsync(Savepoint, cancellationToken);
         }
         catch when (transaction is not null)

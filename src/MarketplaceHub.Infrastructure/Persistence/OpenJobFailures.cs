@@ -14,8 +14,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   an invalid payload, a publish whose model family changed, a listing profile switched off) counts;
 // - not marked as seen in İşlem Takibi (JobAcknowledgements.Holds; a job that failed again after its mark counts again);
 // - not recovered from. Only a dead or blocked job can be recovered from, and only by a later success that covers the
-//   same target (the "Hedef" table below). A job awaiting review (MANUAL_REVIEW) never closes by itself, however old
-//   and whatever succeeds after it: only the owner's mark takes it off. When it cannot be told that a success covered
+//   same target (the "Hedef" table below). A job awaiting review (MANUAL_REVIEW) is never recovered here: only the
+//   owner's mark takes it off, except a price/stock review the scheduler's sweep closes (CANCELLED) once later sends
+//   confirmed every line it left open (PriceInventoryJobSupersession, 19 Dec 2026). When it cannot be told that a success covered
 //   the failed job's target, the job stays open (unknown stays unknown).
 //
 // Hedef (what a later success must cover), per job type:

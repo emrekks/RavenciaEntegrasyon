@@ -7,6 +7,7 @@ namespace MarketplaceHub.Application.Tests;
 // InventoryService's serializable transaction) was skipped by the shadow (427 on live, 10-13 Dec). It is now compared once the
 // transaction has committed, on the shadow's own connection (WriteGateShadowCommits); a rollback drops it; a context without the
 // commit hook still skips it (Shadow_SamplesPerDecision_AndSkipsInsideATransaction).
+// Since 19 Dec 2026 the outbox is bound (ARC-012 F3) and decides in place; the deferral stays for the paths not bound yet.
 public sealed partial class WritePermissionPostgreSqlTests
 {
     [PostgreSqlFact]
@@ -68,13 +69,14 @@ public sealed partial class WritePermissionPostgreSqlTests
     }
 
     // The real API path: a stock edit (InventoryService.AdjustAsync, a serializable transaction) queues its dispatch through the
-    // outbox inside the transaction; the outbox's decision is compared after the commit, with no difference, and the edit's own
-    // result and dispatch are as they were.
+    // outbox inside the transaction. The outbox is bound (ChangeEnqueue): it decides with WritePermission in place, over the rows its
+    // own check read inside the transaction, so nothing waits for the commit; no difference, and the edit's own result and dispatch
+    // are as they were.
     [PostgreSqlTheory]
     [InlineData("N11", true)]
     [InlineData("TRENDYOL", true)]
     [InlineData("N11", false)]
-    public async Task Shadow_AStockEditsOutbox_IsComparedAfterItsTransactionCommits(string platform, bool stockWrites)
+    public async Task Bound_AStockEditsOutbox_DecidesInPlaceInsideItsTransaction(string platform, bool stockWrites)
     {
         var seed = await SeedAsync(new GateState(platform, Stock: stockWrites));
         var (shadow, log) = Watch(seed);
@@ -84,10 +86,10 @@ public sealed partial class WritePermissionPostgreSqlTests
             Assert.True(edited.Succeeded, edited.Error?.Code);
         }
         await WriteGateShadowCommits.DrainAsync();
-        Assert.True(shadow.Deferred >= 1, "the outbox's decision was not taken inside the transaction");
+        Assert.Equal(0, shadow.Deferred);
         Assert.Equal(0, shadow.Skipped);
-        Assert.True(shadow.Paths.TryGetValue("StockProjectionOutbox.EnqueueAsync", out var counts) && counts.Compared >= 1, string.Join(", ", shadow.Paths.Keys));
-        Assert.Equal(0, shadow.Mismatched);
+        Assert.True(shadow.Paths.TryGetValue("StockProjectionOutbox.EnqueueAsync [bound]", out var counts) && counts.Compared >= 1, string.Join(", ", shadow.Paths.Keys));
+        Assert.Equal(0, shadow.Mismatched + shadow.BoundMismatched);
         Assert.DoesNotContain(log.Lines, x => x.Message.StartsWith("write-gate mismatch", StringComparison.Ordinal));
         Assert.Equal(stockWrites ? 1 : 0, (await JobsAsync(seed, MarketplaceJobTypes.StockProjectionDispatch)).Count);
         await RetireAsync(seed);

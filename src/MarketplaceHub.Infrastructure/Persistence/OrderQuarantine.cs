@@ -39,17 +39,11 @@ internal static class OrderQuarantine
             """).ToListAsync(cancellationToken);
         if (rows.FirstOrDefault() is not { Inserted: true } row) return;
         var storeName = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.DisplayName).FirstOrDefaultAsync(cancellationToken);
-        storeName = string.IsNullOrWhiteSpace(storeName) ? null : storeName.Trim()[..Math.Min(160, storeName.Trim().Length)];
         var key = OrderQuarantinePolicy.NoticeKey(row.Id);
         var message = OrderQuarantinePolicy.Message(orderId, code);
         var payload = JsonSerializer.Serialize(new { operation = OrderQuarantinePolicy.Operation, code, connectionId = connectionId.ToString("D") });
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
-                "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-            VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {key}, {PanelNotificationSeverities.Warning}, {"ORDER"}, {OrderQuarantinePolicy.Title}, {message},
-                {OrderQuarantinePolicy.Href}, {OrderQuarantinePolicy.ActionLabel}, {platform}, {storeName}, 1, {payload}, now(), now(), NULL, NULL)
-            ON CONFLICT ("TenantId", "ClientKey") DO NOTHING
-            """, cancellationToken);
+        await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, key, PanelNotificationSeverities.Warning, "ORDER", OrderQuarantinePolicy.Title, message,
+            OrderQuarantinePolicy.Href, OrderQuarantinePolicy.ActionLabel, platform, storeName, Payload: payload), ServerNotices.Repeat.Keep, cancellationToken);
     }
 
     // The refusals of a page that name an order (AdapterPageIssue.RereadOrderId) whose order the panel still does not have
@@ -152,16 +146,10 @@ internal static class OrderQuarantine
             """, cancellationToken);
         if (added == 0) return 0;
         var storeName = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.DisplayName).FirstOrDefaultAsync(cancellationToken);
-        storeName = string.IsNullOrWhiteSpace(storeName) ? null : storeName.Trim()[..Math.Min(160, storeName.Trim().Length)];
         var message = $"Daha önce içeri alınamayan {added} sipariş Okunamayan Siparişler'de listelendi; panel bunları numarasıyla yeniden okuyor.";
         var payload = JsonSerializer.Serialize(new { operation = OrderQuarantinePolicy.Operation, code, connectionId = connectionId.ToString("D") });
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
-                "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-            VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {OrderQuarantinePolicy.EarlierNoticeKey(connectionId)}, {PanelNotificationSeverities.Warning}, {"ORDER"}, {OrderQuarantinePolicy.Title}, {message},
-                {OrderQuarantinePolicy.Href}, {OrderQuarantinePolicy.ActionLabel}, {platform}, {storeName}, {added}, {payload}, now(), now(), NULL, NULL)
-            ON CONFLICT ("TenantId", "ClientKey") DO NOTHING
-            """, cancellationToken);
+        await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, OrderQuarantinePolicy.EarlierNoticeKey(connectionId), PanelNotificationSeverities.Warning, "ORDER",
+            OrderQuarantinePolicy.Title, message, OrderQuarantinePolicy.Href, OrderQuarantinePolicy.ActionLabel, platform, storeName, added, payload), ServerNotices.Repeat.Keep, cancellationToken);
         return added;
     }
 }
