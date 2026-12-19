@@ -67,6 +67,42 @@ public sealed partial class ReaddressedOfferMarksWriterArchitectureTests
         Assert.Equal(Writers.Values.SelectMany(x => x).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal), callers);
     }
 
+    // The call is "right before the save": the statement after each SettleAsync is the save itself (or a try block whose first statement
+    // is), so nothing can change a link or an offer in between and the result stays the old step's (the characterization pins that equality).
+    [GeneratedRegex(@"\G\s*(?:try\s*\{\s*)?await\s+db\s*\.\s*SaveChangesAsync\s*\(", RegexOptions.CultureInvariant)]
+    private static partial Regex SaveRightAfter();
+
+    internal static List<string> SettlesNotFollowedBySave(string code)
+    {
+        var offenders = new List<string>();
+        for (var at = code.IndexOf(Settle, StringComparison.Ordinal); at >= 0; at = code.IndexOf(Settle, at + Settle.Length, StringComparison.Ordinal))
+        {
+            var end = code.IndexOf(';', at);
+            if (end < 0 || !SaveRightAfter().IsMatch(code, end + 1)) offenders.Add($"line {ArchitectureSource.LineOf(code, at)}");
+        }
+        return offenders;
+    }
+
+    [Fact]
+    public void Each_settle_is_followed_by_the_save_itself()
+    {
+        var files = Sources();
+        var problems = Writers.Values.SelectMany(x => x).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .SelectMany(file => SettlesNotFollowedBySave(files[file]).Select(place => $"{file} {place}")).ToList();
+        Assert.True(problems.Count == 0, "The statement after ChannelOfferSendMarks.SettleAsync must be `await db.SaveChangesAsync(…)` (or `try { await db.SaveChangesAsync(…)`):\n    "
+            + string.Join("\n    ", problems));
+    }
+
+    [Theory]
+    [InlineData("await ChannelOfferSendMarks.SettleAsync(db, ct);\n        await db.SaveChangesAsync(ct);", true)]
+    [InlineData("await ChannelOfferSendMarks.SettleAsync(db, ct);\n        try\n        {\n            await db.SaveChangesAsync(ct);\n        }\n        catch { }", true)]
+    [InlineData("await ChannelOfferSendMarks.SettleAsync(db, ct);\n        // the save\n        await db.SaveChangesAsync(ct);", true)]
+    [InlineData("await ChannelOfferSendMarks.SettleAsync(db, ct);\n        link.ExternalId = code;\n        await db.SaveChangesAsync(ct);", false)]
+    [InlineData("await ChannelOfferSendMarks.SettleAsync(db, ct);\n        try\n        {\n            offer.LastPriceHash = null;\n            await db.SaveChangesAsync(ct);\n        }\n        catch { }", false)]
+    [InlineData("await ChannelOfferSendMarks.SettleAsync(db, ct);\n        await other.SaveChangesAsync(ct);", false)]
+    public void The_save_after_check_tells_each_shape(string code, bool followed) =>
+        Assert.Equal(followed, SettlesNotFollowedBySave(ArchitectureSource.Code(code)).Count == 0);
+
     // The pattern, on invented lines: each write shape is caught, a read or a comparison is not.
     [Theory]
     [InlineData("link.ExternalId = code;", true)]

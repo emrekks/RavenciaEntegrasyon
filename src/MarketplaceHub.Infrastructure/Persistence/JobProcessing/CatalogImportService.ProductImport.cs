@@ -672,7 +672,7 @@ internal sealed partial class CatalogImportService
             var attempt = new ModelAttempt(attemptAddedProductIds, attemptAddedVariantIds, attemptWrittenProductIds);
             try
             {
-                if (isHepsiburada) await RekeyHepsiburadaVariantLinks(tenantId, connectionId, snapshotGroups, cancellationToken);
+                if (isHepsiburada) await variantLinks.RekeyHepsiburadaVariantLinks(tenantId, connectionId, snapshotGroups, cancellationToken);
                 foreach (var snapshot in snapshotGroups) await ImportOneSnapshot(sync, attempt, snapshot, cancellationToken);
                 await SaveImportedModel(sync, modelKey, snapshotGroups, attempt, cancellationToken);
             }
@@ -843,10 +843,8 @@ internal sealed partial class CatalogImportService
         var (importJobId, importFailurePrefix, openImportFailures, attemptWrittenProductIds) = (sync.ImportJobId, sync.ImportFailurePrefix, sync.OpenImportFailures, attempt.WrittenProductIds);
         // PTT AVM lists colour and size rows, not variants; its mapping writes the variant codes itself. A new-only or
         // focused price/stock run records the codes of the links it made alone: the links the panel had stay as
-        // they were.
-        if (!isPttAvm) await RecordVariantLinkCodes(tenantId, connectionId, snapshotGroups, cancellationToken, onlyAdded: run.ImportSummaryMode is ImportSummaryMode.NewOnly or ImportSummaryMode.FocusedPriceStock);
-        // ARC-002 F5a: the links this model's mapping, variants and codes re-addressed (MapExistingCatalogProduct, the variant upsert,
-        // RecordVariantLinkCodes) unsend their offers right before the model's save (K-3); the save only checks it.
+        // they were. The links the model's mapping, variants and codes re-addressed unsend their offers right before its save (K-3).
+        if (!isPttAvm) await variantLinks.RecordVariantLinkCodes(tenantId, connectionId, snapshotGroups, cancellationToken, onlyAdded: run.ImportSummaryMode is ImportSummaryMode.NewOnly or ImportSummaryMode.FocusedPriceStock);
         await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         // Model Kaydı Faz 2: the listing each model is on this marketplace, from the variant links just saved

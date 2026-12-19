@@ -1484,7 +1484,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
     // another variant) makes the offers of the old and new variant unsent. A health update, a placeholder taking the
     // marketplace's own id, a first code recorded, and marks the same save writes itself all leave the marks.
     // ARC-002 F5a: this writes the links by hand and never calls ChannelOfferSendMarks.SettleAsync, so it pins the save's transitional
-    // fallback: a link no writer settled is still settled by the save, as before (ReaddressedOfferMarksPostgreSqlTests pins the writer's call).
+    // fallback: a link no writer settled is still settled by the save, as before (ReaddressedOfferMarksCharacterizationPostgreSqlTests pins the writer's call).
     [PostgreSqlFact]
     public async Task VariantLinkReaddressed_MakesTheOfferUnsentInTheSameSave()
     {
