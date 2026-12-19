@@ -921,13 +921,7 @@ internal static class FullStockReconcileRuns
             recorded = true,
             source = "Otomatik"
         }, NoticeJson);
-        string? stored = payload.Length > PanelNotificationPolicy.MaximumPayloadLength ? null : payload;
-        return db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
-                "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-            VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {key}, {severity}, {JobFailureAlertPolicy.Category}, {title}, {message},
-                {href}, {"Bağlantıya Git"}, {platformCode}, {store}, 1, {stored}, {now}, {now}, NULL, NULL)
-            ON CONFLICT ("TenantId", "ClientKey") DO NOTHING
-            """, cancellationToken);
+        return ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, key, severity, JobFailureAlertPolicy.Category, title, message,
+            href, "Bağlantıya Git", platformCode, store, Payload: payload, At: now), ServerNotices.Repeat.Keep, cancellationToken);
     }
 }

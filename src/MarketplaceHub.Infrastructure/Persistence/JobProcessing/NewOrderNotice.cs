@@ -68,16 +68,8 @@ internal static class NewOrderNotice
         try
         {
             // One row per (tenant, key): the same run writing again keeps when it was raised and replaces what it says.
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO ops.panel_notifications AS existing ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
-                    "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-                VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {key}, {severity}, {"ORDER"}, {title}, {message},
-                    {href}, {actionLabel}, {platformCode}, {storeName}, 1, {payload}, {now}, {now}, NULL, NULL)
-                ON CONFLICT ("TenantId", "ClientKey") DO UPDATE SET
-                    "Message" = EXCLUDED."Message", "Href" = EXCLUDED."Href", "ActionLabel" = EXCLUDED."ActionLabel",
-                    "StoreName" = EXCLUDED."StoreName", "Payload" = EXCLUDED."Payload", "UpdatedAt" = EXCLUDED."UpdatedAt"
-                WHERE existing."UserId" IS NULL
-                """, cancellationToken);
+            await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, key, severity, "ORDER", title, message, href, actionLabel, platformCode, storeName,
+                Payload: payload, At: now), ServerNotices.Repeat.Refresh, cancellationToken);
             if (transaction is not null) await transaction.ReleaseSavepointAsync(Savepoint, cancellationToken);
         }
         catch when (transaction is not null)

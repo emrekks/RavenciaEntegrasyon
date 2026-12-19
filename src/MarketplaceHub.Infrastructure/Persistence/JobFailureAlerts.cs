@@ -133,16 +133,10 @@ public static class JobFailureAlerts
             var severity = JobFailureAlertPolicy.Severity(kind);
             var jobName = JobFailureAlertPolicy.JobName(job.JobType, job.JobDedupKey);
             // The bell's card (shared/notifications.ts AppNotification), so the bell and the center show it alike.
-            string? payload = JsonSerializer.Serialize(new AlertCard(key, message, severity == PanelNotificationSeverities.Error ? "error" : "warning", utcNow, false, title, "İş Takibi", href,
+            var payload = JsonSerializer.Serialize(new AlertCard(key, message, severity == PanelNotificationSeverities.Error ? "error" : "warning", utcNow, false, title, "İş Takibi", href,
                 JobFailureAlertPolicy.ActionLabel, platformCode, job.ConnectionId?.ToString("D"), storeName, new AlertSubject("job", job.Id.ToString("D"), jobName, href), key, true, "Otomatik", job.LastErrorCode), PayloadJson);
-            if (payload.Length > PanelNotificationPolicy.MaximumPayloadLength) payload = null;
-            added += await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
-                    "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-                VALUES ({Guid.CreateVersion7()}, {job.TenantId}, NULL, {key}, {severity}, {JobFailureAlertPolicy.Category}, {title}, {message},
-                    {href}, {JobFailureAlertPolicy.ActionLabel}, {platformCode}, {storeName}, 1, {payload}, {utcNow}, {utcNow}, NULL, NULL)
-                ON CONFLICT ("TenantId", "ClientKey") DO NOTHING
-                """, cancellationToken);
+            added += await ServerNotices.WriteAsync(db, new ServerNotices.Notice(job.TenantId, key, severity, JobFailureAlertPolicy.Category, title, message,
+                href, JobFailureAlertPolicy.ActionLabel, platformCode, storeName, Payload: payload, At: utcNow), ServerNotices.Repeat.Keep, cancellationToken);
         }
         return added;
     }
@@ -174,15 +168,8 @@ public static class JobFailureAlerts
         var message = invoices ? JobFailureAlertPolicy.InvoiceSummaryMessage(count) : JobFailureAlertPolicy.SummaryMessage(count);
         var title = invoices ? JobFailureAlertPolicy.InvoiceSummaryTitle : JobFailureAlertPolicy.SummaryTitle;
         var payload = JsonSerializer.Serialize(new { operation = "İş Takibi", keys = counted.Order(StringComparer.Ordinal).ToArray() }, PayloadJson);
-        var href = JobFailureAlertPolicy.SummaryHref;
-        return await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO ops.panel_notifications AS current ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
-                "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-            VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {summaryKey}, {PanelNotificationSeverities.Warning}, {JobFailureAlertPolicy.Category}, {title}, {message},
-                {href}, {JobFailureAlertPolicy.SummaryActionLabel}, NULL, NULL, {count}, {payload}, {now}, {now}, NULL, NULL)
-            ON CONFLICT ("TenantId", "ClientKey") DO UPDATE SET "Message" = EXCLUDED."Message", "Count" = EXCLUDED."Count", "Payload" = EXCLUDED."Payload", "UpdatedAt" = EXCLUDED."UpdatedAt"
-            WHERE current."UserId" IS NULL
-            """, cancellationToken) > 0 && existing is null ? 1 : 0;
+        return await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, summaryKey, PanelNotificationSeverities.Warning, JobFailureAlertPolicy.Category, title, message,
+            JobFailureAlertPolicy.SummaryHref, JobFailureAlertPolicy.SummaryActionLabel, Count: count, Payload: payload, At: now, WholePayload: true), ServerNotices.Repeat.Grow, cancellationToken) > 0 && existing is null ? 1 : 0;
     }
 
     // The invoice of a job that rings per invoice; null for every other job.

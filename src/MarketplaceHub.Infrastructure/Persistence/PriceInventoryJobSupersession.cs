@@ -17,8 +17,15 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // PRICE_INVENTORY_SYNC job of the same tenant and connection that SUCCEEDED, for the same offer and barcode, carrying that
 // field, APPLIED or SUPERSEDED (taken by the marketplace, as IND-007 judges an unclear request), written after the job had
 // ended. UNCHANGED does not count (a repeat refusal proves no write). A job whose lines cannot be read is left.
+// A job awaiting review (MANUAL_REVIEW; the owner's rule of 2 Dec applied to reviews on 19 Dec 2026) closes the same way once
+// later sends confirmed every line and field the review left open: a line and field the job's own send-log already confirmed
+// (APPLIED or SUPERSEDED: the accepted part of a partial batch) needs nothing later; every other one (refused, failed,
+// unclear) needs a later confirmed row as above. A review only partly covered stays, and so does one whose own rows confirm
+// everything (nothing later proves anything). Its refused values do not hold it: a later confirmed send of the same offer and
+// code means that listing holds a value the panel sent after the refusal, and a line is built again only when its mark says
+// its values are not there (at most one more request of the refused values, refused again under a new job). Invoices are
+// another job type and never pass here.
 // Never touched:
-// - a job awaiting review (MANUAL_REVIEW: the owner's mark or Çözüldü decides, OpenJobFailures);
 // - a job the marketplace refused for these very values (PriceInventoryOutboxPolicy.RefusedValues): its failed status keeps
 //   the automatic send from sending the refused values again, which a cancelled job would not;
 // - a job ended less than PriceInventoryOutboxPolicy.AutomaticResendAfter ago: until then its failed status holds the values'
@@ -29,7 +36,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - a full-stock-reconcile batch while its run may still read the batch's status (it is the current batch of a run still
 //   running or paused, or its connection has such a run). A run that has ended (completed, incomplete, cancelled) reads no
 //   batch again, so a batch it still names closes like any other send (a stop before the round read it leaves the name).
-// Idempotent: a closed job is not BLOCKED or DEAD any more. Every query carries the tenant.
+// Idempotent: a closed job is not BLOCKED, DEAD or MANUAL_REVIEW any more. Every query carries the tenant.
 public static class PriceInventoryJobSupersession
 {
     public const string Code = "SUPERSEDED_BY_LATER_SEND";
@@ -54,7 +61,8 @@ public static class PriceInventoryJobSupersession
 
     public static bool IsClosableFailure(JobStatus status, string? errorCode) =>
         status is JobStatus.Blocked or JobStatus.Dead
-        && (errorCode is null || !SkippedCodes.Contains(errorCode, StringComparer.Ordinal) && !PriceInventoryOutboxPolicy.RefusedValues(errorCode));
+            && (errorCode is null || !SkippedCodes.Contains(errorCode, StringComparer.Ordinal) && !PriceInventoryOutboxPolicy.RefusedValues(errorCode))
+        || status is JobStatus.ManualReview && (errorCode is null || !SkippedCodes.Contains(errorCode, StringComparer.Ordinal));
 
     // Whether the request's outcome is settled enough to close the job: no record, or one closed as anything but UNRESOLVED;
     // an unclear request only with its record closed SUPERSEDED (every line confirmed by a later send, IND-007).
@@ -69,18 +77,22 @@ public static class PriceInventoryJobSupersession
 
     // When the later sends covered every line and field of the failed job (the latest of the earliest covering rows), or null
     // when a line or field is not covered, or the job names no line. Rows must have been written after endedAt.
-    public static DateTimeOffset? CoveredAt(IReadOnlyList<PriceInventoryPushLine> lines, IEnumerable<ConfirmedRow> rows, DateTimeOffset endedAt)
+    // ownRows (a review only): the job's own confirmed rows; a line and field they confirm needs no later row. When they
+    // confirm everything there is no later cover to name, and the result is null.
+    public static DateTimeOffset? CoveredAt(IReadOnlyList<PriceInventoryPushLine> lines, IEnumerable<ConfirmedRow> rows, DateTimeOffset endedAt, IEnumerable<ConfirmedRow>? ownRows = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(rows);
         if (lines.Count == 0) return null;
         var later = rows.Where(row => row.At > endedAt).ToList();
+        var own = ownRows?.ToList() ?? [];
         DateTimeOffset? coveredAt = null;
         foreach (var line in lines)
         {
             foreach (var stock in new[] { true, false })
             {
                 if (stock ? line.QuantityOmitted : line.PriceOmitted) continue;
+                if (own.Any(row => row.OfferId == line.OfferId && string.Equals(row.Barcode, line.Barcode, StringComparison.Ordinal) && (stock ? row.Stock : row.Price))) continue;
                 var first = later.Where(row => row.OfferId == line.OfferId && string.Equals(row.Barcode, line.Barcode, StringComparison.Ordinal) && (stock ? row.Stock : row.Price))
                     .Select(row => (DateTimeOffset?)row.At).Min();
                 if (first is null) return null;
@@ -97,10 +109,14 @@ public static class PriceInventoryJobSupersession
     }
 
     // Plain words only (owner, 7 Nov 2026): no job id, no raw code; the earlier error stays in the job's attempts.
-    public static string Summary(DateTimeOffset coveredAt)
+    // review: the job awaited review (a partly refused batch); its accepted lines were already on the marketplace.
+    public static string Summary(DateTimeOffset coveredAt, bool review = false)
     {
         var local = TimeZoneInfo.ConvertTime(coveredAt, Istanbul);
-        return $"Aynı ürünlerin bu mağazadaki sonraki fiyat ve stok gönderimi ({local.ToString("d MMMM yyyy HH:mm", CultureInfo.GetCultureInfo("tr-TR"))}) başarılı oldu; bu eski hata kaydı kapatıldı.";
+        var when = local.ToString("d MMMM yyyy HH:mm", CultureInfo.GetCultureInfo("tr-TR"));
+        return review
+            ? $"Bu gönderimde kabul edilmeyen ürünlerin bu mağazadaki sonraki fiyat ve stok gönderimi ({when}) başarılı oldu; inceleme bekleyen bu eski kayıt kapatıldı."
+            : $"Aynı ürünlerin bu mağazadaki sonraki fiyat ve stok gönderimi ({when}) başarılı oldu; bu eski hata kaydı kapatıldı.";
     }
 
     // Closes the superseded failures; returns how many. A pass reads a bounded number of failures, each connection's from
@@ -110,7 +126,7 @@ public static class PriceInventoryJobSupersession
         var byTenant = new Dictionary<Guid, int>();
         var skipped = SkippedCodes;
         var closed = await FailedJobSweep.PagesAsync(db, CursorResource,
-            x => (x.Status == JobStatus.Blocked || x.Status == JobStatus.Dead) && x.JobType == MarketplaceJobTypes.PriceInventorySync
+            x => (x.Status == JobStatus.Blocked || x.Status == JobStatus.Dead || x.Status == JobStatus.ManualReview) && x.JobType == MarketplaceJobTypes.PriceInventorySync
                 && (x.LastErrorCode == null || !skipped.Contains(x.LastErrorCode)),
             now, page => CloseSupersededAsync(db, page, byTenant, now, cancellationToken), cancellationToken, tenantId);
         // K2: one "jobs" event per tenant for the whole sweep, not one per closed job.
@@ -153,7 +169,9 @@ public static class PriceInventoryJobSupersession
                 if (!EffectSettled(job.LastErrorCode, effect)) continue;
                 var lines = LinesOf(job.PayloadJson);
                 if (lines.Count == 0) continue;
-                var coveredAt = CoveredAt(lines, await ConfirmedRowsAsync(db, tenantId, connectionId, job.Id, lines, job.CompletedAt, cancellationToken), job.CompletedAt);
+                var review = job.Status == JobStatus.ManualReview;
+                var ownRows = review ? await OwnConfirmedRowsAsync(db, tenantId, job.Id, cancellationToken) : null;
+                var coveredAt = CoveredAt(lines, await ConfirmedRowsAsync(db, tenantId, connectionId, job.Id, lines, job.CompletedAt, cancellationToken), job.CompletedAt, ownRows);
                 if (coveredAt is null) continue;
                 // A race the pass may meet: the automatic send (PriceStockService › QueueAutomaticPushAsync) can hold this job,
                 // read to take its key, while it is closed here. That send's save then fails once (the new job's key is still
@@ -162,7 +180,7 @@ public static class PriceInventoryJobSupersession
                 // (StockPushPipelinePostgreSqlTests › StockSend_RacingTheSupersessionPass_ConflictsOnceAndSendsTheSameValuesOnItsRetry).
                 var one = await Jobs.JobStateMachine.CancelWhereAsync(
                     db.IntegrationJobs.Where(x => x.Id == job.Id && x.TenantId == tenantId && x.Status == job.Status),
-                    now, Code, Summary(coveredAt.Value), keepEarlierCompletedAt: true, cancellationToken);
+                    now, Code, Summary(coveredAt.Value, review), keepEarlierCompletedAt: true, cancellationToken);
                 closed += one;
                 byTenant[tenantId] = byTenant.GetValueOrDefault(tenantId) + one;
             }
@@ -183,6 +201,16 @@ public static class PriceInventoryJobSupersession
                           && row.CreatedAt > after && confirmed.Contains(row.Result)
                           && later.ConnectionId == connectionId && later.JobType == MarketplaceJobTypes.PriceInventorySync && later.Status == JobStatus.Succeeded
                       select new ConfirmedRow(row.OfferId, row.Barcode, row.CreatedAt, row.NewQuantity != null, row.NewSalePrice != null))
+            .ToListAsync(cancellationToken);
+    }
+
+    // The job's own confirmed rows (a review's accepted lines).
+    private static async Task<List<ConfirmedRow>> OwnConfirmedRowsAsync(AppDbContext db, Guid tenantId, Guid jobId, CancellationToken cancellationToken)
+    {
+        var confirmed = ConfirmedResults;
+        return await db.PriceStockSendLogs.AsNoTracking()
+            .Where(row => row.TenantId == tenantId && row.JobId == jobId && confirmed.Contains(row.Result))
+            .Select(row => new ConfirmedRow(row.OfferId, row.Barcode, row.CreatedAt, row.NewQuantity != null, row.NewSalePrice != null))
             .ToListAsync(cancellationToken);
     }
 
