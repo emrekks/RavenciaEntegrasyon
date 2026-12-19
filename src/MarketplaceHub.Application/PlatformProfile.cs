@@ -103,9 +103,9 @@ public sealed record PlatformProfile
 
     /// <summary>
     /// Whether the catalog list names each variant's own sale state under the link's code (Trendyol onSale, Hepsiburada isSalable,
-    /// n11 saleStatus, Pazarama productStatus): then a comparison's read records it on the links as the nightly verification does
-    /// (MarketplaceComparisonPolicy.RecordsSaleState). Not PTT AVM (a model's state, matched by colour and size in the verification
-    /// only) and not Shopify (no sale state of its own in the read).
+    /// n11 saleStatus, Pazarama productStatus, Shopify's product status with its Online Store publication: ShopifyCatalogSaleState):
+    /// then a comparison's read records it on the links as the nightly verification does (MarketplaceComparisonPolicy.RecordsSaleState).
+    /// Not PTT AVM (a model's state, matched by colour and size in the verification only).
     /// </summary>
     public bool ListsVariantSaleState { get; init; }
 
@@ -173,7 +173,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Shopify, DisplayName = "Shopify", ReconcileBatchSize = 250, ReconcileMinGapSeconds = 180,
             ReconcileMaxBatchesPerHour = 20, ReconcileStartHour = 2, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = false, Questions = null, ReadsBrandList = false, ReadsCategoryAttributes = false, OrderCommissionSource = null,
-            LooksUpProductImageByBarcode = true, SendsOrderTotal = true
+            LooksUpProductImageByBarcode = true, SendsOrderTotal = true, ListsVariantSaleState = true
         }
     ];
 

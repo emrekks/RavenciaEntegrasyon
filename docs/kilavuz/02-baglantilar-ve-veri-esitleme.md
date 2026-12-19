@@ -523,11 +523,13 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   değil, ayrı ilandır: Karşılaştırma'da **Panelde Eşleşme Yok** görünür (stoğu varsa işaretlenir). Bağlı varyantın satış durumu da kendi
   barkodundan okunur. Gönderimler değişmedi (bağlantının barkoduna gider) (`MarketplaceComparisonJob.cs` › `Match`;
   `ListingSaleStateReads.cs` › `ListingSaleStateReads`).
-- **Karşılaştırma okuması satış durumunu da yazar** (19 Ara 2026): Trendyol, Hepsiburada, N11 ve Pazarama'da Pazaryeri
+- **Karşılaştırma okuması satış durumunu da yazar** (19 Ara 2026): Trendyol, Hepsiburada, N11, Pazarama ve Shopify'da Pazaryeri
   Karşılaştırması ve Stok ve Fiyat Kontrolü'nün saatlik/gece okuması, sayfada adı geçen bağlı varyantların satış durumunu gece
   doğrulamasıyla aynı kuralla kaydeder; bağlantının sağlığına, görülme zamanına ve gönderimlere dokunmaz. Önce gün içinde
-  yayınlanan ürün (canlı 18 Ara: MZ048, Hepsiburada) gece doğrulamasına kadar "bilinmiyor" kalıyordu. PttAVM (modelin durumu) ve
-  Shopify yazmaz (`PlatformProfile.ListsVariantSaleState`; `VariantLinkBookkeeping.cs` › `RecordSaleStatesOnly`).
+  yayınlanan ürün (canlı 18 Ara: MZ048, Hepsiburada) gece doğrulamasına kadar "bilinmiyor" kalıyordu. PttAVM (modelin durumu)
+  yazmaz. Shopify'da ürün etkin (ACTIVE) ve Online Store kanalında yayındaysa satışta, taslak ya da arşivdeyse kapalıdır; etkin
+  ama Online Store'da yayında olmayan ürün bilinmiyor kalır, başka bir kanal satıyor olabilir (`ShopifyCatalogSaleState.cs`;
+  `PlatformProfile.ListsVariantSaleState`; `VariantLinkBookkeeping.cs` › `RecordSaleStatesOnly`).
   **En yeni okuma kazanır**: okuma zamanı sayfanın istendiği andır; bağlantının son okumasından ya da sahibin son satış
   isteğinden (`PanelSaleRequestedAt`) önce istenmiş sayfa o bağlantıya yazmaz. Durum bildirmeyen ya da eşleşmeleri çelişen okuma
   bilinen durumu silmez (gece doğrulaması ve satış durumu işinin geri okuması da aynı kuralla yazar;

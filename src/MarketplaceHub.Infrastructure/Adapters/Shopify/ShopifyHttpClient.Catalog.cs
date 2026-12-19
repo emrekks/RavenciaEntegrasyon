@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MarketplaceHub.Application;
-using ListingSaleState = MarketplaceHub.Domain.ListingSaleState;
 
 namespace MarketplaceHub.Infrastructure.Adapters.Shopify;
 
@@ -62,9 +61,10 @@ public sealed partial class ShopifyHttpClient
         // aggregate inventoryQuantity is retained here; per-location levels
         // are not requested in this product query because nesting them under
         // every variant can exceed Shopify's single-query cost limit.
-        const string gql = "query($first:Int!, $after:String, $query:String) { products(first:$first, after:$after, query:$query, sortKey:UPDATED_AT) { edges { cursor node { id title descriptionHtml vendor productType status updatedAt category { id name fullName } media(first:10) { nodes { ... on MediaImage { image { url } } } } priceRangeV2 { minVariantPrice { currencyCode } } variants(first:250) { nodes { "
-            + CatalogVariantFields + " } pageInfo { hasNextPage endCursor } } } } pageInfo { hasNextPage endCursor } } }";
-        var variables = new { first, after = page.Cursor, query };
+        // With the Online Store publication each product says whether that channel lists it (ShopifyCatalogSaleState).
+        var publicationId = await ShopifyCatalogSaleState.OnlineStorePublicationAsync(shop.Shop, () => OnlineStorePublicationIdAsync(shop, cancellationToken), timeProvider);
+        var gql = ShopifyCatalogSaleState.Query(CatalogVariantFields, publicationId is not null);
+        object variables = publicationId is null ? new { first, after = page.Cursor, query } : new { first, after = page.Cursor, query, publicationId };
         // The comparison's read (InventoryLevels) is a background read: it waits out a throttle itself and never opens the
         // store's circuit.
         var result = filter.InventoryLevels
@@ -240,12 +240,8 @@ public sealed partial class ShopifyHttpClient
             && minPrice.TryGetProperty("currencyCode", out var currencyElement)
             ? currencyElement.GetString()
             : null;
-        // Sale state from the product status, which "controls visibility across all sales channels": DRAFT and ARCHIVED
-        // are closed. ACTIVE is not proof of sale (a sales channel may not publish it; publications are not read), so it
-        // stays unknown.
-        var (saleState, saleReason) = isDraft ? (ListingSaleState.OffSale, ListingSaleState.Draft)
-            : archived ? (ListingSaleState.OffSale, ListingSaleState.Archived)
-            : ((string?)null, (string?)null);
+        // Sale state from the status and the Online Store publication (ShopifyCatalogSaleState.Of): unknown unless one of them says.
+        var (saleState, saleReason) = ShopifyCatalogSaleState.Of(product, status);
         var variants = product.GetProperty("variants").GetProperty("nodes").EnumerateArray().Select((node, i) => MapVariant(node, i, archived, currency) with { SaleState = saleState, SaleStateReason = saleReason, ListedActive = active }).ToList();
         return new(productId, null, product.GetProperty("title").GetString() ?? productId, product.GetProperty("descriptionHtml").GetString() ?? "",
             product.GetProperty("vendor").GetString(), product.GetProperty("vendor").GetString(), categoryId, categoryName, images, variants,

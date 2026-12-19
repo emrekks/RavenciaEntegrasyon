@@ -237,23 +237,99 @@ public sealed class TenantFilterShadowTests
     }
 
     // Silence must mean "not running", never "saw nothing": with no query compiled at all, the line still comes at least once a heartbeat.
+    // Runs on a clock the test moves itself (ManualClock): the tick, the heartbeat and the count of lines no longer depend on how fast the
+    // machine is (a loaded CI runner delayed the real 20 ms ticks past the 1.3 s the test used to wait, and it found no line).
     [Fact]
     public async Task The_summary_line_is_written_at_least_once_a_heartbeat_even_when_nothing_changed()
     {
+        var clock = new ManualClock();
         var logger = new CapturingLogger<TenantFilterShadowStartup>();
-        var startup = new TenantFilterShadowStartup(new TenantFilterShadow(), logger, TimeProvider.System)
+        var startup = new TenantFilterShadowStartup(new TenantFilterShadow(), logger, clock)
         {
             Every = TimeSpan.FromMilliseconds(20),
             Heartbeat = TimeSpan.FromMilliseconds(400),
         };
         await startup.StartAsync(default);
-        await Task.Delay(TimeSpan.FromMilliseconds(1300));
+        for (var elapsed = 20; elapsed <= 1300; elapsed += 20)
+        {
+            await clock.WaitForTimerAsync();   // the loop is asleep again: the tick before this one is fully handled
+            clock.Advance(TimeSpan.FromMilliseconds(20));
+        }
+        await clock.WaitForTimerAsync();
         await startup.StopAsync(default);
 
         var ticks = logger.Lines.Where(x => x.Message.Contains("last 5 minutes", StringComparison.Ordinal)).ToList();
-        Assert.InRange(ticks.Count, 1, 8);   // not silent, and not one line for every 20 ms tick
+        Assert.Equal(3, ticks.Count);   // 400, 800 and 1200 ms: one line a heartbeat, none for the 20 ms ticks between
         Assert.All(ticks, x => Assert.Contains("0 query shapes compiled", x.Message));
         Assert.Contains("unknown pairs: none", ticks[0].Message);
+    }
+
+    // A clock the test moves by hand: Task.Delay(span, clock) waits on a timer of this clock, and a timer fires only when Advance
+    // takes the clock to its time (no package for it: Microsoft.Extensions.TimeProvider.Testing is not a dependency).
+    private sealed class ManualClock : TimeProvider
+    {
+        private readonly object gate = new();
+        private readonly List<ManualTimer> timers = [];
+        private DateTimeOffset now = new(2026, 12, 19, 0, 0, 0, TimeSpan.Zero);
+        private TaskCompletionSource armed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override DateTimeOffset GetUtcNow() { lock (gate) return now; }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new ManualTimer(this, callback, state);
+            timer.Change(dueTime, period);
+            return timer;
+        }
+
+        /// <summary>Waits until a timer is waiting for the clock (the code under test went back to sleep).</summary>
+        public async Task WaitForTimerAsync()
+        {
+            while (true)
+            {
+                Task signal;
+                lock (gate)
+                {
+                    if (timers.Any(timer => timer.Due is not null)) return;
+                    signal = armed.Task;
+                }
+                await signal.WaitAsync(TimeSpan.FromSeconds(30));
+            }
+        }
+
+        public void Advance(TimeSpan by)
+        {
+            List<ManualTimer> due;
+            lock (gate)
+            {
+                now += by;
+                due = timers.Where(timer => timer.Due <= now).ToList();
+                foreach (var timer in due) timer.Due = null;
+            }
+            foreach (var timer in due) timer.Fire();
+        }
+
+        private sealed class ManualTimer(ManualClock clock, TimerCallback callback, object? state) : ITimer
+        {
+            public DateTimeOffset? Due { get; set; }
+
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                lock (clock.gate)
+                {
+                    if (!clock.timers.Contains(this)) clock.timers.Add(this);
+                    Due = dueTime == Timeout.InfiniteTimeSpan ? null : clock.now + dueTime;
+                    if (Due is not null) { clock.armed.TrySetResult(); clock.armed = new(TaskCreationOptions.RunContinuationsAsynchronously); }
+                }
+                return true;
+            }
+
+            public void Fire() => callback(state);
+
+            public void Dispose() { lock (clock.gate) { Due = null; clock.timers.Remove(this); } }
+
+            public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
+        }
     }
 
     // Live 15-17 Dec 2026: the two unknown pairs of the shadow's exit count, IntegrationJob@StockDispatchOrigin.ReadAsync (the worker) and
