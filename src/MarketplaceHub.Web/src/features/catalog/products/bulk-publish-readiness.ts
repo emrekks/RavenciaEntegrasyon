@@ -184,12 +184,19 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
   // As the editor's card: every store needs its category mapping (Shopify its product type), nothing is checked without a category.
   if (categoryId && !mappingError) {
     try {
+      // Adding to a card already there: its send history decides which left-out values may be held (the editor card's query).
+      const history = addsToListing ? (await client.query({
+        queryKey: queryKeys.publicationStatus(product.id, connection.id),
+        queryFn: ({ signal }) => hubApi<ApiAnswer<'getProductsByIdPublicationStatusByConnectionId'>>(`/products/${product.id}/publication-status/${connection.id}`, { cache: 'no-store', signal }),
+        staleTime: 15_000,
+        retry: false
+      }).catch(() => null))?.attributeHistory : null
       mapping = blockLeftOutWhenAdding(await client.query({
         queryKey: publicationReadinessQueryKey(connection.id, categoryId, selectedAttributes),
         queryFn: () => loadPublicationAttributeIssues(client, connection, cardName, categoryId, selectedAttributes, categoryName),
         staleTime: 15_000,
         retry: false
-      }), addsToListing)
+      }), addsToListing, history)
     } catch (reason) {
       mappingError = reason
       if (isAttributeListFetching(reason)) run.missingLists.set(place, reason)

@@ -80,9 +80,19 @@ describe('one rule for a panel value: the publish check agrees with the publicat
     expect(adding.optionalWarnings).toEqual([])
     expect(adding.requiredIssues).toHaveLength(1)
     expect(adding.requiredIssues[0]).toMatchObject({ attribute: rule.attribute, fix, leftOut: undefined })
-    expect(adding.requiredIssues[0].detail).toBe('“Yıkamalı” değeri Trendyol’da eşlenmemiş. Yayındaki karta eklenen varyantlar bu değer eşlenmeden gönderilemez.')
+    expect(adding.requiredIssues[0].detail).toBe('“Yıkamalı” değeri Trendyol’da eşlenmemiş. Trendyol\'da kayıtlı olabilir ve yayındaki karta eklenen varyantlarla silinirdi; eşleyin.')
     // A required field's gap and Hepsiburada's stay as they were.
     const hepsiburada = check(rule.platforms[1], false, 'unmapped')
     expect(blockLeftOutWhenAdding(hepsiburada, true)).toBe(hepsiburada)
+  })
+
+  // The server's send history (publication status attributeHistory) decides as the send does: a field no send of the panel carried
+  // was never there, so nothing is deleted and it stays yellow; one a send carried, or no known history, blocks.
+  it('blocks an added variant’s left-out value only when the card’s send history says the store may hold it', () => {
+    const issues = check(rule.platforms[0], false, 'unmapped')
+    expect(blockLeftOutWhenAdding(issues, true, { known: true, sentFieldIds: ['other'] })).toBe(issues)
+    expect(blockLeftOutWhenAdding(issues, true, { known: true, sentFieldIds: ['f-field'] }).requiredIssues).toHaveLength(1)
+    expect(blockLeftOutWhenAdding(issues, true, { known: false, sentFieldIds: [] }).requiredIssues).toHaveLength(1)
+    expect(blockLeftOutWhenAdding(issues, true, null).requiredIssues).toHaveLength(1)
   })
 })

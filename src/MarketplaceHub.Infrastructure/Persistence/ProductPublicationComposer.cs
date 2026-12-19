@@ -25,7 +25,7 @@ internal sealed record ProductPublicationDraft(Guid ProfileId, string ExternalCa
     // The send adds barcodes to a card already on the marketplace (some of its variants are there).
     public bool AddsToListing { get; init; }
     // Optional fields' values left out (no current Trendyol value), as refusals: an update sending the attribute list stops. Not stored.
-    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<string> LeftOutValues { get; init; } = [];
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<PublicationLeftOutValue> LeftOutValues { get; init; } = [];
 }
 
 internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration configuration)
@@ -101,7 +101,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         public IReadOnlyList<ProductFieldSources.FieldDefault> FieldDefaults { get; set; } = [];
         public List<ProductAttributeAssignment> Assignments { get; set; } = [];
         // The assignments of an optional field whose value has no current Trendyol value, with the refusal that names it: left out of every item.
-        public Dictionary<Guid, string> LeftOutAssignments { get; } = [];
+        public Dictionary<Guid, PublicationLeftOutValue> LeftOutAssignments { get; } = [];
         public List<AttributeDefinition> MappedLocalAttributes { get; set; } = [];
         public List<AttributeValue> MappedLocalValues { get; set; } = [];
         public List<CatalogVariant> CardVariants { get; set; } = [];
@@ -211,7 +211,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             var valueMappings = await VerifiedValueMappingsAsync(tenantId, connectionId, valueScope, valueId, cancellationToken);
             var valueLabel = mappedLocalValues.FirstOrDefault(value => value.Id == valueId)?.Value ?? "seçili değer";
             if (valueMappings.Usable.Count > 0) continue;
-            if (!requiredExternalIds.Contains(remote.ExternalId)) { state.LeftOutAssignments[assignment.Id] = PublicationValueRefusal.For("Trendyol", remote.Name, valueLabel, stale: valueMappings.All.Count > 0); continue; }
+            if (!requiredExternalIds.Contains(remote.ExternalId)) { state.LeftOutAssignments[assignment.Id] = new(remote.ExternalId, remote.Name, valueLabel, valueMappings.All.Count > 0); continue; }
             return Fail(PublicationValueRefusal.Code, PublicationValueRefusal.For("Trendyol", remote.Name, valueLabel, stale: valueMappings.All.Count > 0));
         }
         return null;
@@ -359,7 +359,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             SalesDataIssue = state.SalesDataIssue,
             SkippedVariants = state.Skipped,
             AddsToListing = state.AddsToListing,
-            LeftOutValues = [.. state.LeftOutAssignments.Values.Distinct(StringComparer.Ordinal)]
+            LeftOutValues = [.. state.LeftOutAssignments.Values.Distinct()]
         });
     }
 

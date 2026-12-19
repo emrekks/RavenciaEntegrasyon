@@ -144,6 +144,17 @@ describe('platform update preview', () => {
     expect(text()).not.toContain('özet hazırlanamadı')
   })
 
+  // An optional value the update goes without (never sent there, so nothing is deleted): yellow beside the card, never a stop.
+  it('shows in yellow the values an update goes without', async () => {
+    const leftOut = { productId: 'p1', label: 'MZ048 Siyah', code: 'ATTRIBUTE_VALUE_LEFT_OUT', message: "Trendyol'a gönderilmeyecek (eşlenmemiş): Ürün Detayı: Yıkamalı, Koleksiyon: Düğün/Nikah" }
+    hubApi.mockResolvedValue({ maxProducts: 50, connections: [{ ...trendyol, problems: [leftOut] }] })
+    await render([{ connectionId: 'ty', productIds: ['p1'] }])
+    await answered()
+    expect(host!.querySelector('.platform-update-preview-note.is-left-out')!.textContent).toBe("MZ048 Siyah Trendyol'a gönderilmeyecek (eşlenmemiş): Ürün Detayı: Yıkamalı, Koleksiyon: Düğün/Nikah")
+    expect(host!.querySelector('.platform-update-preview-note.is-error')).toBeNull()
+    expect(text()).not.toContain('özet hazırlanamadı')
+  })
+
   it('says when the summary failed, without holding anything back', async () => {
     hubApi.mockRejectedValue(new Error('Sunucuya ulaşılamadı.'))
     await render(everywhere(['p1']))

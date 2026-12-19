@@ -3879,6 +3879,7 @@ export type ProductPlatformStatusView = {
   resubmittedVariantCount: number
   updatingVariantCount: number
   reviewVariantCount: number
+  listedActiveVariantCount?: null | number
   saleRequest?: null | PlatformSaleRequestView
 }
 
@@ -4149,6 +4150,7 @@ export type ProductUpdateQueuedView = {
   jobId: string
   notices: string[]
   skippedVariants: ProductUpdateSkippedVariant[]
+  leftOutValues?: null | string[]
 }
 
 export type ProductUpdateSkippedVariant = {
@@ -4334,6 +4336,11 @@ export type PttAvmRestProbeSample = {
   variantPrice?: null | number
 }
 
+export type PublicationAttributeHistoryView = {
+  known: boolean
+  sentFieldIds: string[]
+}
+
 export type PublicationLineView = {
   variantId: string
   sku: string
@@ -4365,6 +4372,7 @@ export type PublicationStatusView = {
   lastJobId?: null | string
   lastJobStatus?: null | string
   lines: PublicationLineView[]
+  attributeHistory?: null | PublicationAttributeHistoryView
 }
 
 export type QuestionReportCapability = {

@@ -103,6 +103,7 @@ export async function sendToMarketplaces({
                 update.skippedVariants = [...(update.skippedVariants ?? []), ...accepted.skippedVariants]
                 family.queuedVariants -= accepted.skippedVariants.length
               }
+              if (accepted?.leftOutValues?.length) update.leftOutValues = [...(update.leftOutValues ?? []), ...accepted.leftOutValues]
               update.queued.productInformation = true
               await client.invalidateQueries({ queryKey: queryKeys.publicationStatus(card.productId, connectionId) })
             } catch (reason) {

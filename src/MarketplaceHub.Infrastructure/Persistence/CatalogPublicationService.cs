@@ -275,8 +275,10 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
             : await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants: true);
         if (!draftResult.Succeeded) return ServiceResult<PublicationEnqueued>.Fail(draftResult.Error!.Code, draftResult.Error.Message, draftResult.Error.Status, draftResult.Error.FieldErrors);
         var draft = draftResult.Value!;
-        // Variants added to a card already on Trendyol stop on a value a first send would leave out (PublicationValueRefusal.AddingToListing).
-        if (PublicationValueRefusal.AddingToListing(draft) is { } leftOut) return ServiceResult<PublicationEnqueued>.Fail(PublicationValueRefusal.Code, leftOut, 422);
+        // Variants added to a card already on Trendyol join its live content: a value a first send would leave out stops them when
+        // Trendyol may hold it (PublicationLeftOutHistory); one the panel never sent there goes on without it, as on a new card.
+        if (draft.AddsToListing && await PublicationLeftOutHistory.MayHoldAsync(db, tenantId, connectionId, productId, draft.LeftOutValues, cancellationToken) is { Count: > 0 } held)
+            return ServiceResult<PublicationEnqueued>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.WouldDelete("Trendyol", held), 422);
         if (shopifyUpdateOnly) draft = draft with { PayloadJson = ShopifyHttpClient.MarkUpdateOnly(draft.PayloadJson) };
         var dedup = $"product-create:{connectionId:N}:{productId:N}:{draft.PayloadHash}";
         var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey == dedup, cancellationToken);
@@ -374,10 +376,11 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
             return ServiceResult<ProductUpdateQueued>.Fail(ImportedProfileCardFallbacks.EmptyCardFieldCode, empty, 422, new Dictionary<string, string[]> { ["deliveryDays"] = [empty] });
         // The variants the update left out (a Hepsiburada variant not on Hepsiburada yet), named back to the panel.
         var skipped = new List<ProductUpdateSkippedVariant>();
-        var queued = await EnqueueProductUpdateCoreAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, cancellationToken, fields, sendGroupId, skipped);
+        var leftOut = new List<string>();
+        var queued = await EnqueueProductUpdateCoreAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, cancellationToken, fields, sendGroupId, skipped, leftOut);
         if (!queued.Succeeded) return ServiceResult<ProductUpdateQueued>.Fail(queued.Error!.Code, queued.Error.Message, queued.Error.Status, queued.Error.FieldErrors);
         var notices = card is null ? [] : ImportedProfileCardFallbacks.Notices(card.PlatformCode, card.PlatformName, card.LongLabel, card.Source, card.ProfileDeliveryDays, card.ProfileWarranty, card.CardDeliveryDays, card.CardWarrantyMonths, fields);
-        return ServiceResult<ProductUpdateQueued>.Ok(new(queued.Value, notices, skipped));
+        return ServiceResult<ProductUpdateQueued>.Ok(new(queued.Value, notices, skipped, leftOut.Count > 0 ? leftOut : null));
     }
 
     private sealed record ImportedProfileCard(string PlatformCode, string PlatformName, string ShortLabel, string LongLabel, string? Source, int? ProfileDeliveryDays, string? ProfileWarranty, int? CardDeliveryDays, int? CardWarrantyMonths);
@@ -399,7 +402,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
     }
 
     // skipped, when given, receives the variants the update leaves out (ProductUpdateDraft.SkippedVariants).
-    private async Task<ServiceResult<Guid>> EnqueueProductUpdateCoreAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken, IReadOnlyCollection<string>? fields, Guid? sendGroupId = null, List<ProductUpdateSkippedVariant>? skipped = null)
+    private async Task<ServiceResult<Guid>> EnqueueProductUpdateCoreAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken, IReadOnlyCollection<string>? fields, Guid? sendGroupId = null, List<ProductUpdateSkippedVariant>? skipped = null, List<string>? leftOut = null)
     {
         // Shopify takes the product whole (ShopifyProductPublicationComposer): an update is the publication's productSet again
         // under the handle the panel gave the product, which Shopify applies to that product in place. The picked fields do
@@ -429,7 +432,8 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
             : await new ProductUpdateComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, sections.Value);
         if (!build.Succeeded) return ServiceResult<Guid>.Fail(build.Error!.Code, build.Error.Message, build.Error.Status, build.Error.FieldErrors);
         var draft = build.Value!;
-        if (draft.SkippedVariants is { } leftOut) skipped?.AddRange(leftOut);
+        if (draft.SkippedVariants is { } notListed) skipped?.AddRange(notListed);
+        if (draft.LeftOutValues is { } goesWithout) leftOut?.AddRange(goesWithout.Select(PublicationValueRefusal.LeftOutLabel));
         var dedup = $"product-update:{connectionId:N}:{productId:N}:{draft.Publication.PayloadHash}";
         var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductUpdate && x.JobDedupKey == dedup, cancellationToken);
         if (existing is not null && await ReuseOrRetirePublicationJobAsync(existing, dedup, reuseSucceeded: false, cancellationToken)) { await transaction.CommitAsync(cancellationToken); return ServiceResult<Guid>.Ok(existing.Id); }
@@ -675,7 +679,8 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var job = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && ((x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey.StartsWith(createPrefix)) || (x.JobType == MarketplaceJobTypes.ProductUpdate && x.JobDedupKey.StartsWith($"product-update:{connectionId:N}:{productId:N}:")) || (x.JobType == MarketplaceJobTypes.ProductArchive && x.JobDedupKey.StartsWith($"product-archive:{connectionId:N}:{productId:N}:")) || (hasProfile && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile && x.JobDedupKey.StartsWith(approvalPrefix))))
             .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(cancellationToken);
-        return ServiceResult<PublicationStatusView>.Ok(new(productId, connectionId, profile?.Id, profile?.DesiredStatus, profile?.ActualStatus, profile?.LastRejectionCode, job?.Id, job is null ? null : JobWire(job.Status), lines));
+        var history = await PublicationLeftOutHistory.ReadAsync(db, tenantId, connectionId, productId, cancellationToken);
+        return ServiceResult<PublicationStatusView>.Ok(new(productId, connectionId, profile?.Id, profile?.DesiredStatus, profile?.ActualStatus, profile?.LastRejectionCode, job?.Id, job is null ? null : JobWire(job.Status), lines, history));
     }
 
     // The products list's rejection reason: the profile's last one, only while the card's status is a refusal.
