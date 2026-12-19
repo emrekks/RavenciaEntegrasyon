@@ -87,12 +87,12 @@
 +      "Rows": [
 +        {
 +          "AttemptCount": 0,
-+          "AvailableAt": "T+00:00:11",
++          "AvailableAt": "T+00:00:13",
 +          "CompletedAt": null,
 +          "ConflictCount": 0,
 +          "ConnectionId": "connection",
 +          "CorrelationId": "listing-lookup:connection",
-+          "CreatedAt": "T+00:00:11",
++          "CreatedAt": "T+00:00:13",
 +          "EffectIdempotencyKey": "listing-lookup:connection:scan:verify-job",
 +          "HeartbeatAt": null,
 +          "Id": "lookup-job",
@@ -172,7 +172,7 @@
 +          "Id": "link-LV-SEEN",
 +          "LastLookupAt": null,
 +          "LastLookupOutcome": null,
-+          "LastSeenAt": "T+00:00:05",
++          "LastSeenAt": "T+00:00:06",
 +          "PanelSaleRequest": null,
 +          "PanelSaleRequestedAt": null,
 +          "SaleState": null,
@@ -184,11 +184,11 @@
 +        },
 @ 180-201 "869100000001"→"869100000002"  Tables[MarketplaceVariantLink].Rows[1]
 =6
-~          "HealthChangedAt": "T+00:01:14",
+~          "HealthChangedAt": "T+00:01:16",
 ~          "HealthReason": "Pazaryeri tekil sorguda bu kodu bulamadı.",
 ~          "HealthStatus": "NOT_FOUND",
 ~          "Id": "link-LV-MISSED",
-~          "LastLookupAt": "T+00:01:14",
+~          "LastLookupAt": "T+00:01:16",
 ~          "LastLookupOutcome": "NOT_FOUND",
 ~          "LastSeenAt": null,
 =6
@@ -197,12 +197,12 @@
 =1
 @ 180-201 "869100000001"→"869100000003"  Tables[MarketplaceVariantLink].Rows[2]
 =6
-~          "HealthChangedAt": "T+00:01:16",
+~          "HealthChangedAt": "T+00:01:18",
 =2
 ~          "Id": "link-LV-BROKEN",
-~          "LastLookupAt": "T+00:01:16",
+~          "LastLookupAt": "T+00:01:18",
 ~          "LastLookupOutcome": "FOUND",
-~          "LastSeenAt": "T+00:01:16",
+~          "LastSeenAt": "T+00:01:18",
 =6
 ~          "VariantId": "variant-LV-BROKEN",
 ~          "Version": 2
@@ -221,11 +221,11 @@
 +          "Code": "LISTING_NOT_FOUND",
 +          "ConnectionId": null,
 +          "DedupeKey": "listing-not-found:connection",
-+          "FirstSeenAt": "T+00:01:18",
++          "FirstSeenAt": "T+00:01:20",
 +          "Id": "id4",
 +          "Kind": null,
 +          "LastJobId": null,
-+          "LastSeenAt": "T+00:01:21",
++          "LastSeenAt": "T+00:01:23",
 +          "NotifiedOpenCount": 0,
 +          "OccurrenceCount": 2,
 +          "OpenCount": 1,
@@ -421,7 +421,7 @@
 +          "LastRetryCount": 0,
 +          "LastSkippedCount": 2,
 +          "LastSliceAt": null,
-+          "LastSuccessAt": "T+00:00:12",
++          "LastSuccessAt": "T+00:00:14",
 +          "LastUpdatedCount": 0,
 +          "OpaqueCursor": null,
 +          "ResourceType": "LISTING_VERIFY",
@@ -430,14 +430,14 @@
 +        },
 @ 523-550 "id8"→"id9"  Tables[SyncCursor].Rows[1]
 =6
-~          "LastAttemptAt": "T+00:01:20",
+~          "LastAttemptAt": "T+00:01:22",
 =9
 ~          "LastReceivedCount": 0,
 ~          "LastRequestCount": 0,
 =1
 ~          "LastSkippedCount": 0,
 =1
-~          "LastSuccessAt": "T+00:01:22",
+~          "LastSuccessAt": "T+00:01:24",
 =2
 ~          "ResourceType": "LISTING_LOOKUP",
 =1
@@ -452,7 +452,7 @@
 =11
 ~          "LastSuccessAt": null,
 =1
-~          "OpaqueCursor": "{\"runJobId\":null,\"startedAt\":\"2030-01-01T09:00:02+00:00\",\"next\":null,\"pages\":2,\"received\":2,\"completedRuns\":1,\"lastCompletedAt\":\"2030-01-01T09:00:09+00:00\",\"lastRunShort\":false,\"lastFullCompletedAt\":\"2030-01-01T09:00:09+00:00\",\"shortRunsInRow\":0}",
+~          "OpaqueCursor": "{\"runJobId\":null,\"startedAt\":\"2030-01-01T09:00:02+00:00\",\"next\":null,\"pages\":2,\"received\":2,\"completedRuns\":1,\"lastCompletedAt\":\"2030-01-01T09:00:11+00:00\",\"lastRunShort\":false,\"lastFullCompletedAt\":\"2030-01-01T09:00:11+00:00\",\"shortRunsInRow\":0}",
 ~          "ResourceType": "LISTING_VERIFY_STATE",
 =1
 ~          "Version": 4

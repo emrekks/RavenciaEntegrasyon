@@ -116,6 +116,12 @@ public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenan
                 // The card goes, without the field: the value the store cannot take is left out, nothing else changes.
                 Assert.True(result.Succeeded, $"{scenario} should go without the value: {result.Error?.Code} {result.Error?.Message}");
                 Assert.False(SendsTheField(result.Value!.PayloadJson, trendyol, fieldExternalId), $"{scenario} must not send the field.");
+                // An update sends the attribute list whole and Trendyol replaces its own with it: without the value it would delete
+                // it there, so the update stops as before (the card is unapproved here, so its update sends the whole card).
+                var update = await new ProductUpdateComposer(db, configuration).BuildAsync(tenant.Id, product.Id, connection.Id, CancellationToken.None);
+                Assert.False(update.Succeeded, $"{scenario}: the update must stop.");
+                Assert.Equal(PublicationValueRefusal.Code, update.Error!.Code);
+                Assert.Contains(rule.Value, update.Error.Message, StringComparison.Ordinal);
             }
             else if (item.Blocks)
             {

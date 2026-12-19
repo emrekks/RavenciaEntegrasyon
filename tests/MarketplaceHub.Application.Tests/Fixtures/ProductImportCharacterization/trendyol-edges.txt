@@ -37,7 +37,7 @@ statements 356 sha 1E1E4E248343484E
 payload {"full":true,"updateExistingProducts":true}
 result Succeeded - -
 reads 0,1,2,3,4
-statements 200 sha F69765E057ACB8A8
+statements 200 sha 4EBE10AD5CC92330
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -72,7 +72,7 @@ statements 200 sha F69765E057ACB8A8
 payload {"full":true}
 result exception InvalidOperationException Pazar yeri ürün sayfası hasMore=true ancak nextPageToken boş döndü.
 reads 0
-statements 26 sha 3CD191BA70A280D2
+statements 26 sha 309249F87D267B1E
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -107,7 +107,7 @@ statements 26 sha 3CD191BA70A280D2
 payload {"full":true}
 result ManualReview PRODUCT_IMPORT_PAGE_REPEATED Pazaryeri ürün listesi okunan sayfayı yeniden sonraki sayfa olarak verdi; ürün aktarımı durduruldu.
 reads 0,1
-statements 37 sha 6755F5C73E5D2E1D
+statements 37 sha 718403A396DF0CDD
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -143,7 +143,7 @@ statements 37 sha 6755F5C73E5D2E1D
 payload {"full":true}
 result ManualReview PRODUCT_IMPORT_PAGE_CAP Pazaryeri ürün listesi 5000 sayfayı aştı; ürün çekimi kaldığı sayfada durduruldu.
 reads 0
-statements 24 sha A155406A15012CF2
+statements 24 sha B569EDF96A4D466A
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -179,7 +179,7 @@ statements 24 sha A155406A15012CF2
 payload {"full":true}
 result Succeeded - -
 reads 0
-statements 162 sha BC86F3CA6971D90B
+statements 162 sha F5E779D87DDBD5A1
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -215,7 +215,7 @@ statements 162 sha BC86F3CA6971D90B
 payload {"full":true,"updateExistingProducts":true}
 result Succeeded - -
 reads 0
-statements 261 sha 1D4CF7943D612E3F
+statements 261 sha E2E74E0A165379B3
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha 134513F16C917E77
@@ -251,7 +251,7 @@ statements 261 sha 1D4CF7943D612E3F
 payload {"full":true,"updateExistingProducts":true}
 result Succeeded - -
 reads 0
-statements 260 sha 6B8728ACE286CAFD
+statements 260 sha 294C69959BA4D4BD
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha 783644CAEC187258
@@ -288,7 +288,7 @@ statements 260 sha 6B8728ACE286CAFD
 payload {"full":true,"updateExistingProducts":true}
 result exception OperationCanceledException The operation was canceled.
 reads 0
-statements 114 sha 64E32F6830789378
+statements 114 sha DC2385D3B45B3055
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha 134513F16C917E77
@@ -325,7 +325,7 @@ statements 114 sha 64E32F6830789378
 payload {}
 result Succeeded - -
 reads 0
-statements 161 sha 9073035D7C47AE52
+statements 161 sha DD049EBC15CAFC94
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha 134513F16C917E77

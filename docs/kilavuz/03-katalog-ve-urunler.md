@@ -736,7 +736,11 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   (sahip, 19 Ara 2026: "pazaryerinde zorunlu değilse sarı olmalı") Trendyol'un kategori listesinde zorunlu olmayan alanın
   eşlenmemiş ya da eski eşlemeli değeri sarı uyarıdır ("… eşlenmemiş. Alan zorunlu değil; eşlenene kadar bu değer
   gönderilmez."), mağaza seçilebilir ve yayın işi o alanı göndermeden kartı gönderir (`ProductPublicationComposer.cs` ›
-  `LeftOutAssignments`); zorunlu alanda kırmızı kalır. Hepsiburada'da kural değişmedi. Üründe değeri
+  `LeftOutAssignments`); zorunlu alanda kırmızı kalır. Bu yalnız ilk yayın içindir: Trendyol güncellemede özellik listesinin
+  tamamını değiştirir ("Attribute'lardan herhangi biri güncellenecekse tüm attribute ve değerleri gönderilmelidir"), bu yüzden
+  özellik listesini gönderen güncelleme (onaylı üründe Özellikler seçiliyse, onaysız ürünün tam güncellemesi) böyle bir değerde
+  eskisi gibi durur; güncelleme penceresinin özeti o kartı kırmızı "Bu kart güncellenmez." diye yazar
+  (`ProductUpdateComposer.cs` › `LeftOutValueRefusal`). Hepsiburada'da kural değişmedi. Üründe değeri
   olmayan isteğe bağlı alan gönderilmez, uyarı da yazılmaz; zorunlu alan boşsa yine eksiktir. Sarı uyarı bunun dışında eşlenmemiş
   aynı adlı alan için de yazılır (değer o alana gitmez). Kontrol ile yayın aynı kuralı kullanır; iki taraf aynı vakaları çalıştırır
   (`publication-attribute-readiness.ts` › `checkFieldValues`; `PublicationValueRefusal.cs`; vakalar

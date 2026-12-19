@@ -28,7 +28,7 @@ statements 97 sha CA082C0D945743D5
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 88 sha F1B9F1B174E627FB
+statements 88 sha 54EB55A50A4F2FB5
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

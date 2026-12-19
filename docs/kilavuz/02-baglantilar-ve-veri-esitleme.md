@@ -534,6 +534,10 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   doğrulamasıyla aynı kuralla kaydeder; bağlantının sağlığına, görülme zamanına ve gönderimlere dokunmaz. Önce gün içinde
   yayınlanan ürün (canlı 18 Ara: MZ048, Hepsiburada) gece doğrulamasına kadar "bilinmiyor" kalıyordu. PttAVM (modelin durumu) ve
   Shopify yazmaz (`PlatformProfile.ListsVariantSaleState`; `VariantLinkBookkeeping.cs` › `RecordSaleStatesOnly`).
+  **En yeni okuma kazanır**: okuma zamanı sayfanın istendiği andır; bağlantının son okumasından ya da sahibin son satış
+  isteğinden (`PanelSaleRequestedAt`) önce istenmiş sayfa o bağlantıya yazmaz. Durum bildirmeyen ya da eşleşmeleri çelişen okuma
+  bilinen durumu silmez (gece doğrulaması ve satış durumu işinin geri okuması da aynı kuralla yazar;
+  `VariantLinkBookkeeping.cs` › `RecordVariantSaleStates`).
 - Platform sınırları: Trendyol aynı isteği 15 dk tekrar kabul etmez, barkod başına stok ≤20.000; Hepsiburada sonuçta yalnız
   reddedilen SKU'ları sayar; N11'de `listPrice ≥ salePrice`, n11depom SKU'su yalnız fiyat alır; Pazarama mevcut değere eşit
   fiyat/stoğu reddeder, %70+ indirim onaya düşer; PttAVM aynı istek 5 dk tekrar edilemez.

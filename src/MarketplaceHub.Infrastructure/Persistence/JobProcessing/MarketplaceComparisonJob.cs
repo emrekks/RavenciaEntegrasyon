@@ -67,6 +67,7 @@ internal sealed class MarketplaceComparisonJob(
             if (await db.MarketplaceComparisonRuns.AsNoTracking().AnyAsync(x => x.Id == comparison.Id && x.CancelRequested, cancellationToken))
                 return await Finish(comparison, MarketplaceComparisonStatuses.Cancelled, null, cancellationToken);
             run.TrackRequest();
+            var fetchedAt = timeProvider.GetUtcNow();
             var result = await products.ListCatalogAsync(
                 new AdapterContext(tenantId, connectionId, correlationId, $"comparison:{comparison.Id:N}:{comparison.NextCursor ?? "0"}", timeProvider.GetUtcNow().AddMinutes(2)),
                 new(comparison.NextCursor, PageSize), new ProductReadFilter(null, InventoryLevels: connection.PlatformCode == PlatformCodes.Shopify && fields.Contains(MarketplaceComparisonFields.Stock)), cancellationToken);
@@ -101,7 +102,7 @@ internal sealed class MarketplaceComparisonJob(
             await db.SaveChangesAsync(cancellationToken);
             // The sale state the page names goes onto the links it names, as the listing verification records it; nothing else of a link.
             if (MarketplaceComparisonPolicy.RecordsSaleState(connection.PlatformCode))
-                await VariantLinkBookkeeping.RecordSaleStatesOnly(db, tenantId, connectionId, page.Items, timeProvider.GetUtcNow(), cancellationToken);
+                await VariantLinkBookkeeping.RecordSaleStatesOnly(db, tenantId, connectionId, page.Items, fetchedAt, cancellationToken);
             slicePages++;
             if (!page.HasMore) break;
             if (slicePages >= PagesPerSlice || timeProvider.GetUtcNow() - sliceStarted >= SliceTime)

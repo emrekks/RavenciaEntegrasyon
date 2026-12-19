@@ -73,6 +73,8 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
                     && !heldVariantIds.Contains(x.VariantId), cancellationToken);
         if (SalesDataIssue(draft, sections) is { } salesDataIssue)
             return ServiceResult<ProductUpdateDraft>.Fail(salesDataIssue.Code, salesDataIssue.Message, salesDataIssue.Status, salesDataIssue.FieldErrors);
+        if (LeftOutValueRefusal(draft, sections, unapproved: contentId is null && !splitContents) is { } leftOut)
+            return ServiceResult<ProductUpdateDraft>.Fail(PublicationValueRefusal.Code, leftOut, 422);
         if (DesiMissingSku(draft, sections, unapproved: contentId is null && !splitContents) is { } missingDesiSku)
             return ServiceResult<ProductUpdateDraft>.Fail("DESI_REQUIRED", ProductPublicationComposer.DesiMissingMessage(missingDesiSku), 422);
         var publication = Split(productId, contentId, draft.PayloadJson, sections, splitContents);
@@ -85,6 +87,14 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
     // lacks is left out there.
     internal static ServiceError? SalesDataIssue(ProductPublicationDraft draft, ProductUpdateSections sections) =>
         sections.VariantFields.VatRate ? draft.SalesDataIssue : null;
+
+    // Why the update cannot go when it sends the attribute list and the card has an optional field's value Trendyol cannot take
+    // (ProductPublicationDraft.LeftOutValues): Trendyol replaces the whole list ("Attribute'lardan herhangi biri güncellenecekse tüm
+    // attribute ve değerleri gönderilmelidir", offline trendyol-api-son.md ~258, ~31722), so a list without that value would delete it
+    // there. The whole card of an unapproved product always sends the list; an approved one when Özellikler was picked. A first send
+    // goes without the value (nothing to delete); here it stops, as before 19 Dec 2026.
+    internal static string? LeftOutValueRefusal(ProductPublicationDraft draft, ProductUpdateSections sections, bool unapproved) =>
+        draft.LeftOutValues.Count > 0 && (unapproved || sections.ContentFields.Attributes) ? draft.LeftOutValues[0] : null;
 
     // The first variant (by stock code) without a desi when this update sends one: the whole card of a product Trendyol
     // has not approved yet (dimensionalWeight is required there), or Desi picked. Null when no desi is needed or all have one.

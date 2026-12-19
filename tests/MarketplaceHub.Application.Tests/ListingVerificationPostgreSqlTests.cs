@@ -193,9 +193,11 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
     }
 
     // T2-D30: the scan records what the marketplace says about the sale of each code it sees, beside the health; an
-    // answer that does not say leaves it unknown, and the publication state is never touched.
+    // answer that does not say records nothing, and the publication state is never touched. Since 19 Dec 2026 (review of the
+    // hourly sale-state reads) an answer that does not say no longer erases a known state: it keeps the last known one with
+    // its read time, which says how old it is; unknown stays unknown only where nothing was ever known.
     [PostgreSqlFact]
-    public async Task A_verification_run_records_the_sale_state_the_marketplace_gives_and_unknown_when_it_does_not_say()
+    public async Task A_verification_run_records_the_sale_state_the_marketplace_gives_and_an_answer_that_does_not_say_keeps_the_known_one()
     {
         var seed = await Seed("TRENDYOL");
         var closed = Remote("Ürün", "869100000001");
@@ -214,11 +216,13 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
             Assert.False(await db.MarketplaceListingStates.AnyAsync(x => x.ConnectionId == seed.Connection.Id && x.ActualStatus == ListingSaleState.OffSale));
         }
 
-        // The next answer has no sale flag: the state is unknown again, never guessed from the last one.
+        DateTimeOffset? firstRead;
+        await using (var db = fixture.CreateContext()) firstRead = (await Link(db, seed.Connection.Id, seed.Seen.Id)).SaleStateReadAt;
+        // The next answer has no sale flag: it says nothing, so the last known state stays with its own read time.
         Assert.True((await Verify(seed, new ScriptedProductPort { Catalog = [Remote("Ürün", "869100000001")] })).Succeeded);
         await using var after = fixture.CreateContext();
         var again = await Link(after, seed.Connection.Id, seed.Seen.Id);
-        Assert.Equal(((string?)null, (string?)null, (DateTimeOffset?)null), (again.SaleState, again.SaleStateReason, again.SaleStateReadAt));
+        Assert.Equal((ListingSaleState.OffSale, ListingSaleState.BySeller, firstRead), (again.SaleState, again.SaleStateReason, again.SaleStateReadAt));
     }
 
     [PostgreSqlFact]
