@@ -47252,6 +47252,13 @@
             "type": "integer",
             "format": "int32"
           },
+          "listedActiveVariantCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
           "saleRequest": {
             "oneOf": [
               {

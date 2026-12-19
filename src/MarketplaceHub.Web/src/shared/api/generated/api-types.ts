@@ -3879,6 +3879,7 @@ export type ProductPlatformStatusView = {
   resubmittedVariantCount: number
   updatingVariantCount: number
   reviewVariantCount: number
+  listedActiveVariantCount?: null | number
   saleRequest?: null | PlatformSaleRequestView
 }
 

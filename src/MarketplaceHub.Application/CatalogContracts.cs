@@ -122,6 +122,11 @@ public sealed record ProductPlatformStatusView(
     public int UpdatingVariantCount { get; init; }
     // Linked variants whose listing waits for a person (MANUAL_REVIEW): not in MatchedVariantCount ("İncelemede").
     public int ReviewVariantCount { get; init; }
+    // Matched variants of unknown sale state whose marketplace named why (ListingSaleState.ListedActive: Shopify lists the product
+    // ACTIVE but its Online Store publication does not show it). Still unknown, never counted as on sale or closed; the list mark says
+    // so instead of "henüz bildirmedi". Null (left out of the answer) when there are none.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? ListedActiveVariantCount { get; init; }
     // The owner's last "Satışa Aç / Kapat" here while the marketplace's list does not show it (PanelSaleRequests); null when he
     // asked for nothing or the list shows what he asked.
     public PlatformSaleRequestView? SaleRequest { get; init; }

@@ -53,6 +53,12 @@ describe('a platform mark that takes a sale request', () => {
     click(unknown.logo)
     expect(unknown.menu()!.querySelector('.rr-sale-why')!.textContent).toBe('Bilinmiyor: Hepsiburada bu varyantların satış durumunu henüz bildirmedi; panel tahmin etmez.')
     expect(unknown.menu()!.textContent).not.toContain(' · ')
+    cleanup()
+    // Shopify said why (ACTIVE, not on its Online Store): no "henüz bildirmedi" for it.
+    const explained = mount({ ...closedMark, tip: "**Shopify** {{none|Ürün Yayında}}\n24 varyant: 24 eşleşti\nSatış Durumu: 24 aktif (Online Store'da yayında değil)", code: 'SHOPIFY', name: 'Shopify' })
+    click(explained.logo)
+    expect(explained.menu()!.querySelector('.rr-sale-why')).toBeNull()
+    expect(explained.menu()!.textContent).toContain("24 aktif (Online Store'da yayında değil)")
   })
 
   it('opens from the keyboard and closes on a second press, Escape or a press elsewhere', () => {

@@ -33,6 +33,9 @@ export function platformVariantsLine(counts: ProductPlatformBreakdownCounts, rej
   return `${counts.variantCount} varyant: ${parts}${waitingUncounted && counts.pending === 0 ? ', onay bekliyor' : ''}`
 }
 
+/** What an unknown sale state says when its marketplace named why: Shopify lists the product ACTIVE, its Online Store does not show it. */
+export const listedActiveText = 'aktif (Online Store\'da yayında değil)'
+
 /** Line 3: the sale state of the matched variants, when some are not simply on sale (a stock of 0 is never a closure). */
 export function platformSaleLine(counts: ProductPlatformBreakdownCounts) {
   if (counts.matched <= 0) return null
@@ -40,7 +43,9 @@ export function platformSaleLine(counts: ProductPlatformBreakdownCounts) {
   const closed = Math.max(0, counts.offSale - counts.offSaleStockZero)
   const unknown = Math.max(0, counts.matched - counts.onSale - counts.offSale)
   if (closed === 0 && unknown === 0) return null
-  return `Satış Durumu: ${pieces([[onSale, 'satışta'], [closed, 'kapalı'], [unknown, 'bilinmiyor']])}`
+  // Of the unknown ones, those the marketplace named why (Shopify ACTIVE, not on its Online Store): said so, still not on sale.
+  const listedActive = Math.min(unknown, counts.listedActive ?? 0)
+  return `Satış Durumu: ${pieces([[onSale, 'satışta'], [closed, 'kapalı'], [listedActive, listedActiveText], [unknown - listedActive, 'bilinmiyor']])}`
 }
 
 /** `tone`: the mark's colour (on, part, busy, err, off, none), which colours the state badge. */
