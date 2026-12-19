@@ -1073,22 +1073,18 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   bir veri dizininde, sonra yeni komut satırıyla aynı dizinde açar; her `-c ad=değer`'in uygulandığını, `pg_stat_statements`'ı, `pg_switch_wal()` ile
   arşivlenen geçerli bir parçayı (`failed_count = 0`) ve `wal-archive.sh basebackup` + `restore-drill.sh --pitr` ile zamana dönük kurtarmayı
   denetler. `gate`'in `needs` listesindedir: açılmayan bir postgres ayarı canlıya gitmez. (`.github/workflows/ci.yml` › `postgres-boot`)
-- **Boyut kontrolleri** (9 Aralık 2026; yalnız azalır, büyüyemez): C# tarafında `CodeSizeRatchetTests` (`backend` işinde, PostgreSQL'siz) src/ altında
-  250 karakterden uzun satırları, 400 satırı aşan yöntemleri ve 1500 satırı aşan dosyaları sayar; ön yüzde `frontend` işinin
-  `npm run check:size` adımı aynı ölçüyü TS/TSX için uygular (satır 250, işlev 300, dosya 800). Mevcut borç `CodeSizeBaseline.txt` ve
-  `size-baseline.json`’da tutulur; yeni bir uzun satır, yöntem ya da dosya Validate'i kırar, düşüş hata değildir (taban düşürülür).
-  20 Aralık 2026'dan beri yalnız kod satırları sayılır: yorum ve boş satırlar ne boyuta ne uzun satıra girer; ön yüzde test dosyaları
-  satır uzunluğuna bağlı değildir (işlev ve dosya sınırı onlarda da geçerlidir). (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`;
-  `size-lib.mjs` › `limits`)
-  İkinci kademe (13 Aralık 2026, `CodeSizeTierBaseline.txt`): 200 satır ve üstü yöntemler ile 800 satırı aşan dosyalar yalnız küçülür, yenisi
-  başlayamaz (`CodeSizeTierRatchetTests.cs` › `CodeSizeTierRatchetTests`). Sınıf kademesi (16 Aralık 2026, `ClassSizeBaseline.txt`): src/ altındaki
-  her üst düzey sınıf, record, struct ve arayüz ölçülür; ölçü, bildirimin ilk satırından kapanış ayracına kadar olan satırların sınıfın bütün
-  partial dosyalarındaki toplamı ve bu dosyaların sayısıdır. 800 satırı aşan sınıflar `proje|ad alanı.sınıf|dosya|satır` biçiminde kayıtlıdır;
-  kayıtlı bir sınıfa satır ya da partial dosya eklenmesi ve yeni bir sınıfın sınırı aşması Validate'i kırar (dosya sınırının altında kalan yeni
-  bir partial dosyayla büyüme de böylece görülür). Çıkış sınıfı gerçek sınıflara bölmektir; taban yalnız düşer, yükseltmek ancak
-  `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile ya da dosyada elle, yani incelemede görünen bir değişiklikle olur
-  (`ClassSizeRatchetTests.cs` › `ClassSizeRatchetTests`). `PartialClassRatchetTests` bölünmekte olan beş sınıfın (800 satırın altındakiler
-  dahil) yeniden büyümesini ayrıca tutar (`PartialClassRatchetTests.cs` › `PartialClassRatchetTests`).
+- **Boyut kontrolleri** (9 Aralık 2026; yalnız azalır, büyüyemez): C# tarafında tek kilit `CodeSizeRatchetTests` (`backend` işinde,
+  PostgreSQL'siz) src/ altını tarar ve tek tabanı `CodeSizeBaseline.txt`'tir. Tuttukları: 250 karakterden uzun satırlar
+  (`long-lines`), 200 satır ve üstü yöntemler (`method`), bütün partial dosyalarının toplamında 800 satırı aşan sınıflar
+  (`class`) ve onların partial dosya sayısı (`class-files`), 800 satırı aşan dosyalar (`file`). Kayıtlı bir sayı artamaz, yeni bir
+  kayıt başlayamaz; yani yeni bir yöntem, sınıf ya da dosya sınırı aşamaz ve büyük bir sınıf yeni bir partial dosyayla da büyüyemez.
+  Bir büyüme bir kez sayılır: büyüyen büyük bir sınıfın dosyası ayrıca listelenmez. 20 Aralık 2026'ya kadar bu iş dört ayrı kilitteydi
+  (CodeSize, CodeSizeTier, ClassSize, PartialClass) ve aynı büyüme iki kilidi birden düşürüyordu. Ön yüzde `frontend` işinin
+  `npm run check:size` adımı TS/TSX için aynı türden bir ölçü uygular (satır 250, işlev 300, dosya 800; taban `size-baseline.json`).
+  İki tarafta da yalnız kod satırları sayılır: yorum ve boş satırlar ne boyuta ne uzun satıra girer; ön yüzde test dosyaları satır
+  uzunluğuna bağlı değildir (işlev ve dosya sınırı onlarda da geçerlidir). Düşüş hata değildir (taban düşürülür); taban yalnız düşer,
+  yükseltmek ancak `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile ya da dosyada elle, yani incelemede görünen bir değişiklikle olur.
+  (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`; `CodeSizeScan.cs` › `CodeLines`; `size-lib.mjs` › `limits`)
 - `frontend` işi typecheck ve lint'in yanında üretilmiş API tiplerinin güncelliğini (`npm run check:api-types`), CSS özgüllük
   büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler.
 - `ui-layout` (yerleşim duman testi, yerleşim kuralları `--baseline` kipinde, ölçülü CSS sözleşmeleri) **zorunludur** (11 Aralık 2026):
