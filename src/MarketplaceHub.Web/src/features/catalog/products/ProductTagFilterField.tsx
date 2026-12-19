@@ -1,12 +1,13 @@
-// Ürünler filter bar: Etiket. A list of the tags with a tick each (several may be picked); with two or more picked, "Herhangi
-// Biri" keeps the rows carrying any of them and "Hepsi" those carrying all. A pick applies at once, like the other fields.
-// Etiketleri Yönet opens the tag list for renaming and deleting.
-import { Suspense, useEffect, useMemo, useState } from 'react'
+// Ürünler filter bar: Etiket. A list of the tags with a tick each (several may be picked), Etiketsiz (the rows without a tag)
+// on top; with two or more picked, "Herhangi Biri" keeps the rows carrying any of them and "Hepsi" those carrying all. A pick
+// applies at once, like the other fields. The settings icon in the list's head opens Etiketleri Yönet (renaming, merging,
+// deleting), which this field draws for the whole page.
+import { Suspense, useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useToastStack } from '../../../shared/components/toast-stack-context'
 import { lazyPage } from '../../../shared/lazy-page'
 import { RrAnchor, RrIcon } from '../../../shared/ui/rr-components'
-import { compareTagNames, loadProductTags, parseTagFilter, tagFilterValue, tagListKey, tagSelectAllLabel } from './product-tags'
+import { UNTAGGED, UNTAGGED_LABEL, closeTagManager, compareTagNames, loadProductTagList, openTagManager, parseTagFilter, tagFilterValue, tagListKey, tagSelectAllLabel, useTagManagerOpen } from './product-tags'
 import { loadedFilter, tagLoadFailedToast, whenOpen } from './product-tags-lazy'
 import './product-tags.css'
 
@@ -14,27 +15,30 @@ import './product-tags.css'
 const ProductTagManageDialog = lazyPage(() => import('./ProductTagManageDialog').then(module => ({ default: module.ProductTagManageDialog })))
 
 export function ProductTagFilterField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const tags = useQuery({ queryKey: tagListKey, queryFn: ({ signal }) => loadProductTags(signal), staleTime: 30_000 })
-  const [managing, setManaging] = useState(false)
+  const tags = useQuery({ queryKey: tagListKey, queryFn: ({ signal }) => loadProductTagList(signal), staleTime: 30_000 })
+  const managing = useTagManagerOpen()
+  // The page's window goes with the page.
+  useEffect(() => closeTagManager, [])
   const toast = useToastStack()
   const { ids, all } = parseTagFilter(value)
-  const list = useMemo(() => [...(tags.data ?? [])].sort((left, right) => compareTagNames(left.name, right.name)), [tags.data])
-  // A deleted tag leaves the filter.
+  const items = tags.data?.items
+  const list = useMemo(() => [...(items ?? [])].sort((left, right) => compareTagNames(left.name, right.name)), [items])
+  // A deleted tag leaves the filter (Etiketsiz stays).
   useEffect(() => {
-    if (!tags.data || !ids.length) return
-    const known = ids.filter(id => tags.data.some(tag => tag.id === id))
+    if (!items || !ids.length) return
+    const known = ids.filter(id => id === UNTAGGED || items.some(tag => tag.id === id))
     if (known.length !== ids.length) onChange(tagFilterValue(known, all))
-  }, [all, ids, onChange, tags.data])
-  const picked = ids.map(id => list.find(tag => tag.id === id)?.name).filter((name): name is string => Boolean(name))
+  }, [all, ids, items, onChange])
+  const picked = ids.map(id => id === UNTAGGED ? UNTAGGED_LABEL : list.find(tag => tag.id === id)?.name).filter((name): name is string => Boolean(name))
   const label = !picked.length ? 'Tümü' : picked.length === 1 ? picked[0] : `${picked.length} Etiket (${all ? 'Hepsi' : 'Herhangi Biri'})`
 
   return <div className="rr-fld ptag-fld"><small>Etiket</small>
     <RrAnchor trigger={(open, toggleOpen) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`}
       aria-haspopup="dialog" aria-expanded={open} onClick={() => open ? toggleOpen() : whenOpen('filter', toggleOpen, () => toast.show(tagLoadFailedToast))} title={picked.join(', ') || undefined}><span>{label}</span><RrIcon name="chev" /></button>}>
       {close => { const Pop = loadedFilter()?.ProductTagFilterPop
-        return Pop ? <Pop list={list} ids={ids} all={all} loading={tags.isLoading} onChange={onChange} onManage={() => { close(); setManaging(true) }} /> : null }}
+        return Pop ? <Pop list={list} untaggedCount={tags.data?.untaggedModelCount} ids={ids} all={all} loading={tags.isLoading} onChange={onChange} onManage={() => { close(); openTagManager() }} /> : null }}
     </RrAnchor>
-    {managing && <Suspense fallback={null}><ProductTagManageDialog onClose={() => setManaging(false)} /></Suspense>}
+    {managing && <Suspense fallback={null}><ProductTagManageDialog onClose={closeTagManager} /></Suspense>}
   </div>
 }
 

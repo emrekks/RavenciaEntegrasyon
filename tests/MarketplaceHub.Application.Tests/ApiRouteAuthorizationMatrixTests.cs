@@ -56,6 +56,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "POST   /api/v1/catalog/product-tags/assignments Operations",
         "DELETE /api/v1/catalog/product-tags/{id:guid} Operations",
         "PATCH  /api/v1/catalog/product-tags/{id:guid} Operations",
+        "POST   /api/v1/catalog/product-tags/{id:guid}/merge Operations",
         "GET    /api/v1/catalog/brands SignedIn",
         "POST   /api/v1/catalog/brands Operations",
         "GET    /api/v1/catalog/brands/{id:guid} SignedIn",

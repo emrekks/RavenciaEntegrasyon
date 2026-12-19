@@ -263,7 +263,7 @@ export const layoutScenarios = [
     name: 'products-tag-assign', path: '/products',
     ready: ['table.rr-ptbl tbody tr .ptag-trigger'],
     act: async page => { await page.locator('table.rr-ptbl tbody tr .ptag-trigger').first().click(); await opened(page, 'ptag-pop'); await page.locator('.ptag-pop .ptag-opt').first().waitFor() },
-    expect: [{ rule: 'K11', selector: 'table.rr-ptbl' }, { rule: 'K6', selector: '[data-testid="ptag-pop"] .ptag-foot' }, { rule: 'K6', selector: '[data-testid="ptag-pop"] .ptag-opt' }],
+    expect: [{ rule: 'K11', selector: 'table.rr-ptbl' }, { rule: 'K6', selector: '[data-testid="ptag-pop"] .ptag-head' }, { rule: 'K6', selector: '[data-testid="ptag-pop"] .ptag-foot' }, { rule: 'K6', selector: '[data-testid="ptag-pop"] .ptag-opt' }],
   },
   {
     name: 'products-tag-filter', path: '/products?tags=tag-penye',
@@ -273,7 +273,7 @@ export const layoutScenarios = [
       await page.locator('.ptag-fld .rr-trigger').click()
       await page.locator('.ptag-fpop .ptag-opt').first().waitFor()
     },
-    expect: [{ rule: 'K6', selector: '.rr-filters' }, { rule: 'K6', selector: '.rr-fbtns', desktop: true }],
+    expect: [{ rule: 'K6', selector: '.rr-filters' }, { rule: 'K6', selector: '.rr-fbtns', desktop: true }, { rule: 'K6', selector: '.ptag-fpop > .rr-ph' }, { rule: 'K6', selector: '.ptag-fpop .ptag-opt' }],
   },
   {
     name: 'products-tag-manage', path: '/products',
@@ -281,7 +281,7 @@ export const layoutScenarios = [
     act: async page => {
       if (await page.locator('.rr-ftoggle').isVisible()) await page.locator('.rr-ftoggle').click()
       await page.locator('.ptag-fld .rr-trigger').click()
-      await page.locator('.ptag-fpop .ptag-foot .rr-btn').click()
+      await page.locator('.ptag-fpop .ptag-gear').click()
       await opened(page, 'ptag-manage')
       await page.locator('.ptag-manage .ptag-mlist > li').first().waitFor()
     },

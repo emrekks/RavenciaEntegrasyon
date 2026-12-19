@@ -114,10 +114,10 @@ public sealed class ProductTagPolicyTests
     }
 
     [Fact]
-    public void The_key_of_a_forty_character_name_fits_its_column()
+    public void The_key_of_a_longest_name_fits_its_column()
     {
-        // One UTF-16 unit in, at most one out: the key is never longer than the stored name (40); the column holds 160.
-        foreach (var name in new[] { new string('ş', ProductTagNamePolicy.MaxLength), new string('i', ProductTagNamePolicy.MaxLength), string.Concat(Enumerable.Repeat("ß+", 20)) })
+        // One UTF-16 unit in, at most one out: the key is never longer than the stored name (60; the column holds 80); the key's holds 160.
+        foreach (var name in new[] { new string('ş', ProductTagNamePolicy.MaxLength), new string('i', ProductTagNamePolicy.MaxLength), string.Concat(Enumerable.Repeat("ß+", ProductTagNamePolicy.MaxLength / 2)) })
             Assert.Equal(ProductTagNamePolicy.MaxLength, ProductTagNamePolicy.Key(name).Length);
     }
 
@@ -191,10 +191,11 @@ public sealed class ProductTagPolicyTests
     }
 
     [Fact]
-    public void A_name_may_be_forty_characters_long_and_no_longer()
+    public void A_name_may_be_sixty_characters_long_and_no_longer()
     {
+        Assert.Equal(60, ProductTagNamePolicy.MaxLength);
         Assert.Null(ProductTagNamePolicy.Problem(new string('a', ProductTagNamePolicy.MaxLength)));
-        Assert.Equal("Etiket adı en fazla 40 karakter olabilir.", ProductTagNamePolicy.Problem(new string('a', ProductTagNamePolicy.MaxLength + 1)));
+        Assert.Equal("Etiket adı en fazla 60 karakter olabilir.", ProductTagNamePolicy.Problem(new string('a', ProductTagNamePolicy.MaxLength + 1)));
         // The length is the stored name's: spaces folded away do not count.
         Assert.Null(ProductTagNamePolicy.Problem("  " + new string('a', ProductTagNamePolicy.MaxLength) + "   "));
     }
@@ -214,6 +215,22 @@ public sealed class ProductTagPolicyTests
         // The count cache keys any and all apart and does not depend on the order the ids were sent in.
         Assert.Equal(ProductTagFilter.Parse($"{first},{second}", null)!.CacheKey, ProductTagFilter.Parse($"{second},{first}", null)!.CacheKey);
         Assert.NotEqual(ProductTagFilter.Parse($"{first},{second}", "all")!.CacheKey, ProductTagFilter.Parse($"{first},{second}", null)!.CacheKey);
+    }
+
+    [Fact]
+    public void Etiketsiz_is_the_none_token_alone_or_beside_tags_and_keys_its_own_count()
+    {
+        var first = Guid.CreateVersion7();
+        var alone = ProductTagFilter.Parse(" NONE ", null)!;
+        Assert.True(alone.Untagged);
+        Assert.Empty(alone.TagIds);
+        var beside = ProductTagFilter.Parse($"{first},none,none", "all")!;
+        Assert.True(beside.Untagged);
+        Assert.True(beside.MatchAll);
+        Assert.Equal([first], beside.TagIds);
+        Assert.False(ProductTagFilter.Parse($"{first}", null)!.Untagged);
+        Assert.NotEqual(ProductTagFilter.Parse($"{first},none", null)!.CacheKey, ProductTagFilter.Parse($"{first}", null)!.CacheKey);
+        Assert.Equal(ProductTagFilter.Parse($"none,{first}", null)!.CacheKey, ProductTagFilter.Parse($"{first},none", null)!.CacheKey);
     }
 
     [Fact]

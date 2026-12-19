@@ -8,7 +8,7 @@ import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import type { TagCard } from './product-tags'
 
-export const TAG_NAME_MAX = 40
+export const TAG_NAME_MAX = 60
 
 /**
  * The server's tag key (ProductTagNamePolicy.Key): two names are one tag only when they differ by letter case (the Turkish
@@ -87,6 +87,16 @@ export const renameProductTag = (id: string, name: string) =>
   hubApi<ApiAnswer<'patchCatalogProductTagsById'>>(`/catalog/product-tags/${id}`, { method: 'PATCH', body: JSON.stringify({ name: tagDisplayName(name) }) })
 
 export const deleteProductTag = (id: string) => hubApi<ApiAnswer<'deleteCatalogProductTagsById'>>(`/catalog/product-tags/${id}`, { method: 'DELETE' })
+
+/** Birleştir: every row of the tag `id` gets the tag `intoId`, and `id` is deleted (one transaction on the server). */
+export const mergeProductTag = (id: string, intoId: string) =>
+  hubApi<ApiAnswer<'postCatalogProductTagsByIdMerge'>>(`/catalog/product-tags/${id}/merge`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ intoTagId: intoId }) })
+
+/** The other tag whose name `name` is (the server's key), the one a rename to it merges into. */
+export const tagNamedLike = <T extends { id: string; name: string }>(tags: readonly T[], name: string, except: string) => {
+  const key = tagNameKey(name)
+  return tags.find(tag => tag.id !== except && tagNameKey(tag.name) === key)
+}
 
 export const MAX_TAG_PRODUCTS = 2000
 
