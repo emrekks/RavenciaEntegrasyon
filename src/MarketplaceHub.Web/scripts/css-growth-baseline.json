@@ -3,678 +3,695 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 138
+    "legacy": true
   },
   "src/app/notification-panel.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 129
+    "legacy": true
   },
   "src/app/session-expired.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 4
+    "legacy": true
   },
   "src/features/catalog/catalog-polish.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 2,
-    "unlayered": 50
+    "legacy": true
   },
   "src/features/catalog/missing-value-mapping-dialog.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 32
+    "legacy": true
   },
   "src/features/catalog/product-editor/price-suggestion.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 31,
-    "unlayered": 41
+    "legacy": true
   },
   "src/features/catalog/product-editor/product-editor-design-system.css": {
     "important": 1,
     "rootBumps": 0,
     "classRepeats": 3,
-    "unlayered": 360
+    "legacy": true
   },
   "src/features/catalog/product-editor/product-editor-hydration.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 9
+    "legacy": true
   },
   "src/features/catalog/product-editor/publication-job-variants.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 20
+    "legacy": true
   },
   "src/features/catalog/product-editor/size-chart.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 57
+    "legacy": true
   },
   "src/features/catalog/product-import.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 4
+    "legacy": true
   },
   "src/features/catalog/products-responsive.css": {
-    "important": 25,
+    "important": 24,
     "rootBumps": 0,
     "classRepeats": 9,
-    "unlayered": 156
+    "legacy": true
   },
   "src/features/catalog/products-sade.css": {
     "important": 29,
     "rootBumps": 10,
     "classRepeats": 52,
-    "unlayered": 323
+    "legacy": true
   },
   "src/features/catalog/products/bulk-field-dialog.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 13,
-    "unlayered": 13
+    "legacy": true
   },
   "src/features/catalog/products/bulk-platform-update.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 9
+    "legacy": true
   },
   "src/features/catalog/products/bulk-publish-model-tip.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 16
+    "legacy": true
   },
   "src/features/catalog/products/filter-price-stock.css": {
-    "unlayered": 1
+    "important": 0,
+    "rootBumps": 0,
+    "classRepeats": 0,
+    "legacy": true
   },
   "src/features/catalog/products/panel-price-fill.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 3
+    "legacy": true
   },
   "src/features/catalog/products/product-platform-filter-pop.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 17,
-    "unlayered": 17
+    "legacy": true
   },
   "src/features/catalog/products/publish-gaps/publish-gaps.css": {
-    "unlayered": 2
+    "important": 0,
+    "rootBumps": 0,
+    "classRepeats": 0,
+    "legacy": true
   },
   "src/features/catalog/products/quick-edit-matrix.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 1,
-    "unlayered": 78
+    "legacy": true
   },
   "src/features/catalog/products/stock-resend.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 50
+    "legacy": true
   },
   "src/features/catalog/publication-status-tooltip.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 5
+    "legacy": true
   },
   "src/features/catalog/publish-platform-issues.css": {
     "important": 2,
     "rootBumps": 0,
     "classRepeats": 8,
-    "unlayered": 160
+    "legacy": true
   },
   "src/features/catalog/variant-header-menu.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 28
+    "legacy": true
   },
   "src/features/dashboard/dashboard-sade.css": {
     "important": 3,
     "rootBumps": 0,
     "classRepeats": 17,
-    "unlayered": 385
+    "legacy": true
   },
   "src/features/invoicing/invoice-detail-ui.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 20
+    "legacy": true
   },
   "src/features/invoicing/invoice-filter-card.css": {
     "important": 1,
     "rootBumps": 4,
     "classRepeats": 0,
-    "unlayered": 16
+    "legacy": true
   },
   "src/features/invoicing/invoice-link-revocation.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 7
+    "legacy": true
   },
   "src/features/invoicing/invoices-responsive.css": {
     "important": 67,
     "rootBumps": 0,
     "classRepeats": 99,
-    "unlayered": 170
+    "legacy": true
   },
   "src/features/invoicing/invoices-sade.css": {
     "important": 24,
     "rootBumps": 8,
     "classRepeats": 1,
-    "unlayered": 290
+    "legacy": true
   },
   "src/features/invoicing/manual-invoice-document.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 9
+    "legacy": true
   },
   "src/features/marketplace/attribute-defaults-panel.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 26
+    "legacy": true
   },
   "src/features/marketplace/category-workbench.css": {
     "important": 12,
     "rootBumps": 0,
     "classRepeats": 101,
-    "unlayered": 443
+    "legacy": true
   },
   "src/features/marketplace/cm-glyph.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 1
+    "legacy": true
   },
   "src/features/marketplace/commission-tariffs.css": {
     "important": 0,
     "rootBumps": 5,
     "classRepeats": 0,
-    "unlayered": 347
+    "legacy": true
   },
   "src/features/marketplace/integration-settings-sade.css": {
     "important": 15,
     "rootBumps": 0,
     "classRepeats": 24,
-    "unlayered": 328
+    "legacy": true
   },
   "src/features/marketplace/integrations-sade.css": {
     "important": 3,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 95
+    "legacy": true
   },
   "src/features/marketplace/integrations/connection-auth-alert.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 21
+    "legacy": true
   },
   "src/features/marketplace/integrations/full-stock-flow-row.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 9
+    "legacy": true
   },
   "src/features/marketplace/integrations/full-stock-reconcile.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 7,
-    "unlayered": 38
+    "legacy": true
   },
   "src/features/marketplace/integrations/panel-price-offers.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 2
+    "legacy": true
   },
   "src/features/marketplace/integrations/price-stock-monitor.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 8,
-    "unlayered": 12
+    "legacy": true
   },
   "src/features/marketplace/mapping-conflicts-panel.css": {
     "important": 3,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 39
+    "legacy": true
   },
   "src/features/marketplace/mapping-workspace.css": {
     "important": 85,
     "rootBumps": 0,
     "classRepeats": 36,
-    "unlayered": 444
+    "legacy": true
   },
   "src/features/marketplace/mappings/brand-list-shrink.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 7
+    "legacy": true
   },
   "src/features/marketplace/mappings/mapping-design-system.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 59
+    "legacy": true
   },
   "src/features/marketplace/mappings/value-picker.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 20
+    "legacy": true
   },
   "src/features/marketplace/marketplace-polish.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 1
+    "legacy": true
   },
   "src/features/marketplace/n11-price-stock-send.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 5
+    "legacy": true
   },
   "src/features/marketplace/orders-responsive.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 1,
-    "unlayered": 9
+    "legacy": true
   },
   "src/features/marketplace/orders-sade.css": {
     "important": 12,
     "rootBumps": 0,
     "classRepeats": 28,
-    "unlayered": 230
+    "legacy": true
   },
   "src/features/marketplace/orders/manual-resends.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 43,
-    "unlayered": 40
+    "legacy": true
   },
   "src/features/marketplace/orders/order-metrics.css": {
     "important": 0,
     "rootBumps": 17,
     "classRepeats": 19,
-    "unlayered": 74
+    "legacy": true
   },
   "src/features/marketplace/orders/order-row-marks.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 15,
-    "unlayered": 28
+    "legacy": true
   },
   "src/features/marketplace/orders/unreadable-orders.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 16
+    "legacy": true
   },
   "src/features/marketplace/product-lines.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 4,
-    "unlayered": 7
-  },
-  "src/features/marketplace/returns/return-metric-info.css": {
-    "important": 0,
-    "rootBumps": 0,
-    "classRepeats": 0,
-    "unlayered": 3
+    "legacy": true
   },
   "src/features/marketplace/returns/return-request-tag.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 2,
-    "unlayered": 5
+    "legacy": true
   },
   "src/features/marketplace/value-mapping-modal.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 58
+    "legacy": true
   },
   "src/features/operations/api-health.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 48
+    "legacy": true
   },
   "src/features/operations/filter-fields.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 21,
-    "unlayered": 19
+    "legacy": true
   },
   "src/features/operations/job-acknowledgement.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 1,
-    "unlayered": 13
+    "legacy": true
   },
   "src/features/operations/job-changes.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 68
+    "legacy": true
   },
   "src/features/operations/job-write-detail.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 50
+    "legacy": true
   },
   "src/features/operations/jobs-responsive.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 18
+    "legacy": true
   },
   "src/features/operations/jobs-sade.css": {
     "important": 14,
     "rootBumps": 3,
     "classRepeats": 7,
-    "unlayered": 155
+    "legacy": true
   },
   "src/features/operations/marketplace-comparison-result.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 3,
-    "unlayered": 88
+    "legacy": true
   },
   "src/features/operations/marketplace-comparison.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 37
+    "legacy": true
   },
   "src/features/operations/monitor-detail.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 21,
-    "unlayered": 98
+    "legacy": true
   },
   "src/features/operations/notification-center.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 17
+    "legacy": true
   },
   "src/features/operations/price-stock-send-log.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 67
+    "legacy": true
   },
   "src/features/operations/product-activity-log.css": {
     "important": 1,
     "rootBumps": 8,
     "classRepeats": 1,
-    "unlayered": 69
+    "legacy": true
   },
   "src/features/operations/queue-failures.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 8,
-    "unlayered": 30
+    "legacy": true
   },
   "src/features/operations/queue-quota.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 1,
-    "unlayered": 56
+    "legacy": true
   },
   "src/features/questions/questions-design-system.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 49
+    "legacy": true
   },
   "src/features/questions/questions-inbox.css": {
     "important": 33,
     "rootBumps": 0,
     "classRepeats": 69,
-    "unlayered": 275
+    "legacy": true
   },
   "src/features/reports/reports.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 17,
-    "unlayered": 184
+    "legacy": true
   },
   "src/features/settings/settings-sade.css": {
     "important": 2,
     "rootBumps": 0,
     "classRepeats": 22,
-    "unlayered": 587
+    "legacy": true
   },
   "src/features/shipping/shipping-label.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 24,
-    "unlayered": 33
+    "legacy": true
   },
   "src/shared/components/card-background-icon.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 9
+    "legacy": true
   },
   "src/shared/components/change-pill.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 4
+    "legacy": true
   },
   "src/shared/components/data-reset-ledger.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 55
+    "legacy": true
   },
   "src/shared/components/field-help.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 12,
-    "unlayered": 7
+    "legacy": true
   },
   "src/shared/components/notice-toast.css": {
     "important": 1,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 35
+    "legacy": true
   },
   "src/shared/components/row-tip.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 4
+    "legacy": true
   },
   "src/shared/components/sticky-action-bar.css": {
     "important": 6,
     "rootBumps": 0,
     "classRepeats": 22,
-    "unlayered": 22
+    "legacy": true
   },
   "src/shared/components/title-hint.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 16,
-    "unlayered": 8
+    "legacy": true
   },
   "src/shared/draft-edits.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 6,
-    "unlayered": 19
+    "legacy": true
   },
   "src/shared/touch-tips.css": {
     "important": 11,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 10
+    "legacy": true
   },
   "src/shared/view-tabs.css": {
     "important": 65,
     "rootBumps": 0,
     "classRepeats": 156,
-    "unlayered": 60
+    "legacy": true
   },
   "src/styles/area-d.css": {
     "important": 15,
     "rootBumps": 16,
     "classRepeats": 5,
     "unlayered": 30,
-    "lines": 89
+    "declarations": 95,
+    "selectors": 33
   },
   "src/styles/audit-products.css": {
     "important": 2,
     "rootBumps": 137,
     "classRepeats": 13,
     "unlayered": 65,
-    "lines": 161
+    "declarations": 188,
+    "selectors": 66
   },
   "src/styles/components/rr-components.css": {
     "important": 74,
     "rootBumps": 158,
     "classRepeats": 2141,
-    "unlayered": 1062
+    "legacy": true
   },
   "src/styles/design-cleanup.css": {
     "important": 2,
     "rootBumps": 31,
     "classRepeats": 2,
     "unlayered": 17,
-    "lines": 74
+    "declarations": 65,
+    "selectors": 17
   },
   "src/styles/design-step2-filters.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 18,
     "unlayered": 46,
-    "lines": 100
+    "declarations": 161,
+    "selectors": 46
   },
   "src/styles/design-step2.css": {
     "important": 1,
     "rootBumps": 113,
     "classRepeats": 0,
     "unlayered": 26,
-    "lines": 92
+    "declarations": 104,
+    "selectors": 32
   },
   "src/styles/design-step3-navigation.css": {
     "important": 53,
     "rootBumps": 0,
     "classRepeats": 65,
     "unlayered": 34,
-    "lines": 65
+    "declarations": 145,
+    "selectors": 36
   },
   "src/styles/design-system.css": {
     "important": 118,
     "rootBumps": 0,
     "classRepeats": 75,
     "unlayered": 1154,
-    "lines": 6748
+    "declarations": 8321,
+    "selectors": 2997
   },
   "src/styles/info-hover.css": {
     "important": 0,
     "rootBumps": 130,
     "classRepeats": 0,
     "unlayered": 13,
-    "lines": 36
+    "declarations": 27,
+    "selectors": 26
   },
   "src/styles/menus.css": {
     "important": 42,
     "rootBumps": 0,
     "classRepeats": 4,
     "unlayered": 43,
-    "lines": 149
+    "declarations": 160,
+    "selectors": 49
   },
   "src/styles/motion.css": {
     "important": 1,
     "rootBumps": 0,
-    "classRepeats": 0,
-    "unlayered": 0
+    "classRepeats": 0
   },
   "src/styles/notifications.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
     "unlayered": 5,
-    "lines": 17
+    "declarations": 24,
+    "selectors": 5
   },
   "src/styles/one-row.css": {
     "important": 0,
     "rootBumps": 50,
     "classRepeats": 8,
     "unlayered": 23,
-    "lines": 83
+    "declarations": 46,
+    "selectors": 28
   },
   "src/styles/orders-returns-invoices-audit.css": {
     "important": 1,
     "rootBumps": 37,
     "classRepeats": 9,
     "unlayered": 21,
-    "lines": 55
+    "declarations": 46,
+    "selectors": 21
   },
   "src/styles/phone-sheets.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
     "unlayered": 31,
-    "lines": 79
+    "declarations": 103,
+    "selectors": 37
   },
   "src/styles/phone-spacing.css": {
     "important": 98,
     "rootBumps": 2,
     "classRepeats": 20,
     "unlayered": 90,
-    "lines": 188
+    "declarations": 154,
+    "selectors": 93
   },
   "src/styles/responsive.css": {
     "important": 13,
     "rootBumps": 0,
     "classRepeats": 3,
     "unlayered": 149,
-    "lines": 376
+    "declarations": 460,
+    "selectors": 177
   },
   "src/styles/segments.css": {
     "important": 36,
     "rootBumps": 36,
     "classRepeats": 32,
     "unlayered": 15,
-    "lines": 75
+    "declarations": 100,
+    "selectors": 19
   },
   "src/styles/tablet-catalog.css": {
     "important": 17,
     "rootBumps": 0,
     "classRepeats": 49,
     "unlayered": 119,
-    "lines": 208
+    "declarations": 249,
+    "selectors": 121
   },
   "src/styles/tablet-ops.css": {
     "important": 3,
     "rootBumps": 0,
     "classRepeats": 53,
     "unlayered": 71,
-    "lines": 159
+    "declarations": 166,
+    "selectors": 73
   }
 }

@@ -27,8 +27,9 @@ Three tools for changing the panel's CSS without being able to sign in to the li
   only shrinks. A rule approves a pair only in a comparison that moves exactly its declarations and only when nothing but
   that layer changed on either side; a further move in the file, an `!important` flip, a reorder or an edited value is
   reported. After layering a stylesheet and comparing its snapshots, `node tests/visual/cascade-check.mjs --base <rev>
-  --print-rules` writes the rule to add (fill in id, commit, what, why, verified; raise `rules` in
-  `cascade-allow-baseline.json`). `cascade-allow.test.mjs` guards the file's shape, the baseline and what a rule may approve.
+  --print-rules` writes the rule to add (fill in id, commit, what, why, verified). `rules` in `cascade-allow-baseline.json`
+  caps the OPEN rules only, the ones main does not hold yet with their move; a rule settles once it and its commit are on
+  main. `cascade-allow.test.mjs` guards the file's shape, the baseline and what a rule may approve.
 - **Style snapshot** (`npm run test:styles`, `npm run compare:styles`) is the same capture reduced to what a CSS refactor must keep:
   a sorted flat file per screen state and width (`element path TAB property TAB value`, every computed property of every
   element, `::before`/`::after` where they draw, the class attribute and the box), named hover, focus, theme, picker and

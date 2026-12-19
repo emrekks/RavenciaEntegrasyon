@@ -21,6 +21,7 @@
     "check:size": "node scripts/check-size.mjs",
     "check:release-note": "node scripts/check-release-note.mjs",
     "check:platform-branches": "node scripts/check-platform-branches.mjs",
+    "check:fast": "node scripts/check-fast.mjs",
     "test:security": "vitest run src/shared/security/sanitizeHtml.test.ts",
     "lint": "eslint . --max-warnings=0",
     "test:smoke": "vite build --logLevel warn && node tests/visual/smoke.mjs",
