@@ -109,6 +109,13 @@ public sealed record PlatformProfile
     /// </summary>
     public bool ListsVariantSaleState { get; init; }
 
+    /// <summary>
+    /// Whether the approved catalog list carries each card's attribute ids and value ids (Trendyol v2 /products/approved:
+    /// attributes[].attributeId, attributeValueId): its reads then record them on the listing profile (CardAttributeReads), which
+    /// tells whether a send without an unmapped value would delete one there (PublicationLeftOutHistory).
+    /// </summary>
+    public bool ReadsCardAttributes { get; init; }
+
     /// <summary>The six marketplaces in the order the panel lists them.</summary>
     public static IReadOnlyList<PlatformProfile> All { get; } =
     [
@@ -117,7 +124,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Trendyol, DisplayName = "Trendyol", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 30,
             ReconcileMaxBatchesPerHour = 120, ReconcileStartHour = 1, ReconcileStartMinute = 10, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = true, ReadsCategoryAttributes = true, OrderCommissionSource = null, LooksUpProductImageByBarcode = true,
-            SendsOrderTotal = true, TakesPriceWithoutStock = true, ListsVariantSaleState = true,
+            SendsOrderTotal = true, TakesPriceWithoutStock = true, ListsVariantSaleState = true, ReadsCardAttributes = true,
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REPORTED", "REJECTED", "WAITING_FOR_APPROVE"], LiveDays = 14, FirstPage = 0,

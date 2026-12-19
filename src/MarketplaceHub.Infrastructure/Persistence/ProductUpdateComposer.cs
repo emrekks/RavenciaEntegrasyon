@@ -22,7 +22,7 @@ internal sealed record ProductUpdateDraft(Guid ProfileId, ProductUpdatePublicati
     [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<PublicationLeftOutValue>? LeftOutValues { get; init; }
 }
 
-internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration configuration)
+internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration configuration, TimeProvider? timeProvider = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -77,7 +77,7 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
             return ServiceResult<ProductUpdateDraft>.Fail(salesDataIssue.Code, salesDataIssue.Message, salesDataIssue.Status, salesDataIssue.FieldErrors);
         // The attribute list goes without an optional field's unmapped value (a warning, LeftOutValues) unless Trendyol may hold it.
         var leftOut = SendsAttributeList(draft, sections, unapproved: contentId is null && !splitContents) ? draft.LeftOutValues : [];
-        if (await PublicationLeftOutHistory.MayHoldAsync(db, tenantId, connectionId, productId, leftOut, cancellationToken) is { Count: > 0 } held)
+        if (await PublicationLeftOutHistory.MayHoldAsync(db, tenantId, connectionId, productId, leftOut, (timeProvider ?? TimeProvider.System).GetUtcNow(), cancellationToken) is { Count: > 0 } held)
             return ServiceResult<ProductUpdateDraft>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.WouldDelete("Trendyol", held), 422);
         if (DesiMissingSku(draft, sections, unapproved: contentId is null && !splitContents) is { } missingDesiSku)
             return ServiceResult<ProductUpdateDraft>.Fail("DESI_REQUIRED", ProductPublicationComposer.DesiMissingMessage(missingDesiSku), 422);

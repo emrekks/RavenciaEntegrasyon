@@ -1,0 +1,74 @@
+// Source: hand-built on Ravencia-API-Docs/trendyol-api-son.md: "Ürün Filtreleme - Onaylı Ürün v2" (~10139-10556, content
+// attributes named flat: attributeId, attributeValueId, attributeValue) and the filterApprovedProducts schemas (~30020-30070:
+// ApprovedAttribute with attributeValues[], VariantAttribute flat). Content 1: flat fields, a free-text value and a variant field;
+// content 2: attributeValues lists, one of them empty (a field with no value); content 3: no attribute list at all.
+{
+  "totalElements": 3,
+  "totalPages": 1,
+  "page": 0,
+  "size": 100,
+  "nextPageToken": null,
+  "content": [
+    {
+      "contentId": 900001,
+      "productMainId": "CARD-ATTR-1",
+      "brand": { "id": 1001, "name": "Fake Marka" },
+      "category": { "id": 2001, "name": "Tunik" },
+      "title": "Tunik Bir",
+      "description": "Sahte açıklama",
+      "images": [ { "url": "https://cdn.example.test/card-attr-1.jpg" } ],
+      "attributes": [
+        { "attributeId": 47, "attributeName": "Renk", "attributeValue": "Siyah" },
+        { "attributeId": 296, "attributeName": "Cinsiyet", "attributeValueId": 2873, "attributeValue": "Kadın" },
+        { "attributeId": 635, "attributeName": "Ürün Detayı", "attributeValueId": 4701, "attributeValue": "Yıkamalı" }
+      ],
+      "variants": [
+        {
+          "variantId": 910001, "barcode": "0000000090011", "stockCode": "CARD-1-S",
+          "attributes": [ { "attributeId": 338, "attributeName": "Beden", "attributeValueId": 4602, "attributeValue": "S" } ],
+          "onSale": true, "price": { "salePrice": 199.9, "listPrice": 249.9 }, "vatRate": 10, "archived": false
+        },
+        {
+          "variantId": 910002, "barcode": "0000000090012", "stockCode": "CARD-1-M",
+          "attributes": [ { "attributeId": 338, "attributeName": "Beden", "attributeValueId": 4603, "attributeValue": "M" } ],
+          "onSale": true, "price": { "salePrice": 199.9, "listPrice": 249.9 }, "vatRate": 10, "archived": false
+        }
+      ]
+    },
+    {
+      "contentId": 900002,
+      "productMainId": "CARD-ATTR-2",
+      "brand": { "id": 1001, "name": "Fake Marka" },
+      "category": { "id": 2001, "name": "Tunik" },
+      "title": "Tunik İki",
+      "description": "Sahte açıklama",
+      "images": [ { "url": "https://cdn.example.test/card-attr-2.jpg" } ],
+      "attributes": [
+        { "attributeId": 47, "attributeName": "Renk", "attributeValues": [ { "attributeValueId": 686230, "attributeValue": "Siyah" } ] },
+        { "attributeId": 635, "attributeName": "Ürün Detayı", "attributeValues": [] },
+        { "attributeId": 1192, "attributeName": "Materyal", "attributeValues": [ { "attributeValueId": 11, "attributeValue": "Pamuk" }, { "attributeValueId": 12, "attributeValue": "Keten" } ] }
+      ],
+      "variants": [
+        {
+          "variantId": 920001, "barcode": "0000000090021", "stockCode": "CARD-2-S",
+          "onSale": true, "price": { "salePrice": 199.9, "listPrice": 249.9 }, "vatRate": 10, "archived": false
+        }
+      ]
+    },
+    {
+      "contentId": 900003,
+      "productMainId": "CARD-ATTR-3",
+      "brand": { "id": 1001, "name": "Fake Marka" },
+      "category": { "id": 2001, "name": "Tunik" },
+      "title": "Tunik Üç",
+      "description": "Sahte açıklama",
+      "images": [ { "url": "https://cdn.example.test/card-attr-3.jpg" } ],
+      "variants": [
+        {
+          "variantId": 930001, "barcode": "0000000090031", "stockCode": "CARD-3-S",
+          "onSale": true, "price": { "salePrice": 199.9, "listPrice": 249.9 }, "vatRate": 10, "archived": false
+        }
+      ]
+    }
+  ]
+}

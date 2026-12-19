@@ -4338,7 +4338,9 @@ export type PttAvmRestProbeSample = {
 
 export type PublicationAttributeHistoryView = {
   known: boolean
-  sentFieldIds: string[]
+  heldFieldIds: string[]
+  basis: string
+  readAt?: null | string
 }
 
 export type PublicationLineView = {

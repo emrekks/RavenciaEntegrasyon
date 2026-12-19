@@ -154,7 +154,7 @@ internal static partial class JobGolden
             tables.Add(new
             {
                 Table = entity.ClrType.Name,
-                Rows = rows.Select(row => Row(row, properties)).OrderBy(row => SortKey(row.ToJsonString(), known), StringComparer.Ordinal).ToList()
+                Rows = rows.Select(row => Row(row, properties, entity.ClrType.Name)).OrderBy(row => SortKey(row.ToJsonString(), known), StringComparer.Ordinal).ToList()
             });
         }
         var outbox = await db.IntegrationOutboxEvents.AsNoTracking().Where(x => x.TenantId == tenantId)
@@ -184,18 +184,26 @@ internal static partial class JobGolden
     // were (OfferWriteShadowPostgreSqlTests checks them, and that a failing shadow leaves every golden as it is).
     private static readonly HashSet<Type> ShadowOnly = [typeof(OfferWriteState), typeof(OfferWriteShadowDiff)];
 
+    // Card attribute reads (19 Dec 2026): written by a catalog read alone, beside what a job sends or stores; a row shows them only
+    // once a read wrote them, so every golden made before keeps its rows (CardAttributeReadsPostgreSqlTests pins what they hold).
+    private static readonly HashSet<string> ShownWhenSet = new(StringComparer.Ordinal)
+    {
+        "ChannelListingProfile.RemoteAttributesJson", "ChannelListingProfile.RemoteAttributesReadAt"
+    };
+
     private static string SortKey(string text, IReadOnlyDictionary<Guid, string> known) =>
         GuidPattern().Replace(text, match => known.TryGetValue(Guid.Parse(match.Value), out var name) ? name : "#");
 
     private static readonly string[] CardModelFields = ["Description", "CategoryId", "VatRate", "VatInclusion", "WarrantyMonths", "DeliveryDays"];
 
     // Read by name from the row as it was read (a card or variant is its CatalogCard / CatalogVariant, EffectiveCatalog).
-    private static JsonObject Row(object row, IEnumerable<(string Name, bool Key)> properties)
+    private static JsonObject Row(object row, IEnumerable<(string Name, bool Key)> properties, string table)
     {
         var json = new JsonObject();
         foreach (var property in properties)
         {
             var value = row.GetType().GetProperty(property.Name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(row);
+            if (value is null && ShownWhenSet.Contains($"{table}.{property.Name}")) continue;
             // A run's duration is measured on the real clock (a stopwatch): only whether it was written is pinned.
             json[property.Name] = property.Name.EndsWith("Hash", StringComparison.Ordinal) && value is string { Length: > 0 }
                 ? JsonValue.Create("<hash>")

@@ -113,6 +113,12 @@ public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenan
             CompletedAt = now,
             Version = 1
         }.Stamped();
+        // What the publication status gives the screen (PublicationStatusView.AttributeHistory): the same rule the sends follow.
+        async Task<(bool Known, string Basis)> Basis()
+        {
+            var history = await PublicationLeftOutHistory.ReadAsync(db, tenant.Id, connection.Id, product.Id, now, CancellationToken.None);
+            return (history.Known, history.Basis);
+        }
         var savepoint = 0;
         foreach (var item in rule.Cases)
         {
@@ -137,7 +143,7 @@ public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenan
                 Assert.False(SendsTheField(result.Value!.PayloadJson, trendyol, fieldExternalId), $"{scenario} must not send the field.");
                 // An update sends the attribute list whole and Trendyol replaces its own with it (the card is unapproved here, so its
                 // update sends the whole card). With no send of the panel known, Trendyol may hold the value: the update stops.
-                async Task<ServiceResult<ProductUpdateDraft>> Update() => await new ProductUpdateComposer(db, configuration).BuildAsync(tenant.Id, product.Id, connection.Id, CancellationToken.None);
+                async Task<ServiceResult<ProductUpdateDraft>> Update() => await new ProductUpdateComposer(db, configuration, new FixedClock(now)).BuildAsync(tenant.Id, product.Id, connection.Id, CancellationToken.None);
                 var update = await Update();
                 Assert.False(update.Succeeded, $"{scenario}: the update must stop while no send is known.");
                 Assert.Equal(PublicationValueRefusal.Code, update.Error!.Code);
@@ -156,6 +162,35 @@ public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenan
                 // A card read from Trendyol (an imported profile): what Trendyol holds is not known, the update stops.
                 await db.ChannelListingProfiles.Where(x => x.ProductId == product.Id).ExecuteUpdateAsync(x => x.SetProperty(profile => profile.Source, ChannelListingProfileSource.MarketplaceImport));
                 Assert.False((await Update()).Succeeded, $"{scenario}: an imported card must stop.");
+                // Owner decision 19 Dec 2026: the card's last read of Trendyol's approved list decides first (CardAttributeReads).
+                async Task ReadBy(DateTimeOffset readAt, params string[] fieldIds) => await db.ChannelListingProfiles.Where(x => x.ProductId == product.Id)
+                    .ExecuteUpdateAsync(x => x.SetProperty(profile => profile.RemoteAttributesJson, CardAttributeReads.ToJson([.. fieldIds.Select(id => new CardAttribute(id, "1"))]))
+                        .SetProperty(profile => profile.RemoteAttributesReadAt, readAt));
+                // 1. Read last night without the field: Trendyol does not hold it, the imported card goes without it (yellow).
+                await ReadBy(now.AddHours(-6), "47");
+                var readWithout = await Update();
+                Assert.True(readWithout.Succeeded, $"{scenario}: a read without the field must let the update go: {readWithout.Error?.Message}");
+                Assert.Equal($"{rule.Attribute}: {rule.Value}", PublicationValueRefusal.LeftOutLabel(Assert.Single(readWithout.Value!.LeftOutValues!)));
+                Assert.Equal((true, PublicationAttributeHistoryBasis.Read), await Basis());
+                // 2. Read with the field: Trendyol holds a value the panel cannot map, the update would delete it (red).
+                await ReadBy(now.AddHours(-6), "47", fieldExternalId);
+                var readWith = await Update();
+                Assert.False(readWith.Succeeded, $"{scenario}: a read with the field must stop the update.");
+                Assert.Equal(update.Error.Message, readWith.Error!.Message);
+                // 3. Read without the field, but a send of the panel since carried it (Trendyol may not show it yet): red.
+                var sentSince = Sent($"{{\"items\":[{{\"barcode\":\"8690000901\",\"attributes\":[{{\"attributeId\":{fieldExternalId},\"attributeValueId\":{valueExternalId}}}]}}]}}");
+                await ReadBy(now.AddHours(-6), "47");
+                db.IntegrationJobs.Add(sentSince);
+                await db.SaveChangesAsync();
+                db.ChangeTracker.Clear();
+                Assert.False((await Update()).Succeeded, $"{scenario}: a send since the read that carried the field must stop the update.");
+                await db.IntegrationJobs.Where(x => x.Id == sentSince.Id).ExecuteDeleteAsync();
+                // 4. A read older than seven days says the reads stopped: the history decides again, and an imported card is red.
+                await ReadBy(now.AddDays(-8), "47");
+                Assert.False((await Update()).Succeeded, $"{scenario}: a stale read must not let an imported card go.");
+                Assert.Equal((false, PublicationAttributeHistoryBasis.Sends), await Basis());
+                await db.ChannelListingProfiles.Where(x => x.ProductId == product.Id)
+                    .ExecuteUpdateAsync(x => x.SetProperty(profile => profile.RemoteAttributesJson, (string?)null).SetProperty(profile => profile.RemoteAttributesReadAt, (DateTimeOffset?)null));
                 await db.ChannelListingProfiles.Where(x => x.ProductId == product.Id).ExecuteUpdateAsync(x => x.SetProperty(profile => profile.Source, (string?)null));
                 // A size added to the card already on Trendyol joins its live content: that send stops too (review of 19 Dec 2026).
                 var added = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = "RULE-02", SkuNormalized = "RULE-02", Barcode = "8690000902", BarcodeNormalized = "8690000902", ModelCode = "MZ900", OptionSignature = "-2", Desi = 1.5m, Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now, Version = 1 };
@@ -170,12 +205,12 @@ public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenan
                 Assert.True(adding.Value!.AddsToListing);
                 Assert.NotEmpty(adding.Value.LeftOutValues);
                 // Its content never got the value from the panel: the added size goes without it, as on a new card.
-                Assert.Empty(await PublicationLeftOutHistory.MayHoldAsync(db, tenant.Id, connection.Id, product.Id, adding.Value.LeftOutValues, CancellationToken.None));
+                Assert.Empty(await PublicationLeftOutHistory.MayHoldAsync(db, tenant.Id, connection.Id, product.Id, adding.Value.LeftOutValues, now, CancellationToken.None));
                 // A send of the panel carried the field before (its mapping went since): Trendyol may hold it, both stop.
                 db.IntegrationJobs.Add(Sent($"{{\"items\":[{{\"barcode\":\"8690000901\",\"attributes\":[{{\"attributeId\":{fieldExternalId},\"attributeValueId\":{valueExternalId}}}]}}]}}"));
                 await db.SaveChangesAsync();
                 db.ChangeTracker.Clear();
-                Assert.Equal(update.Error.Message, PublicationValueRefusal.WouldDelete("Trendyol", await PublicationLeftOutHistory.MayHoldAsync(db, tenant.Id, connection.Id, product.Id, adding.Value.LeftOutValues, CancellationToken.None)));
+                Assert.Equal(update.Error.Message, PublicationValueRefusal.WouldDelete("Trendyol", await PublicationLeftOutHistory.MayHoldAsync(db, tenant.Id, connection.Id, product.Id, adding.Value.LeftOutValues, now, CancellationToken.None)));
                 Assert.False((await Update()).Succeeded, $"{scenario}: a field sent before must stop the update.");
                 // Approved, with Görseller alone picked: the content request carries no attribute list, nothing is deleted, it goes.
                 db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ProductId = product.Id, ExternalId = "987654", SyncStatus = "SYNCED", Version = 1 });
@@ -206,6 +241,11 @@ public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenan
             db.ChangeTracker.Clear();
         }
         await transaction.RollbackAsync();
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 
     // Whether the send carries the field at all, with any value.

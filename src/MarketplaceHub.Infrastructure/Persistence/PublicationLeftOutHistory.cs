@@ -15,33 +15,53 @@ internal sealed record PublicationLeftOutValue(string FieldId, string Attribute,
 // one when the card came from Trendyol (an imported profile), when any send of the panel carried the field, or when no send of the
 // panel that carried the attribute list is known (the jobs of product creates and updates are kept: JobRetentionService
 // EffectGuardJobTypes). Unknown stays unknown: only a card whose every send of the panel left the field out goes without it.
+//
+// Owner decision 19 Dec 2026 (most Trendyol cards came from an import, so the history above stopped nearly every one): first the
+// card's last read of Trendyol's approved list (CardAttributeReads), when it is at most seven days old. Trendyol holds the fields that
+// read showed, and those a send of the panel carried since: a send Trendyol may not have applied yet at the read (its batch, an
+// approval) counts unless it finished a day before the read. An older read says the reads stopped: the send history decides again,
+// and without one the value stays red.
 internal static class PublicationLeftOutHistory
 {
+    // A send that finished this long before the read is in what the read showed.
+    internal static readonly TimeSpan SendSettle = TimeSpan.FromDays(1);
+
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     // The left-out values Trendyol may hold; empty when the send deletes nothing.
     internal static async Task<IReadOnlyList<PublicationLeftOutValue>> MayHoldAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid productId,
-        IReadOnlyList<PublicationLeftOutValue> leftOut, CancellationToken cancellationToken) =>
-        leftOut.Count == 0 ? [] : MayHold(await ReadAsync(db, tenantId, connectionId, productId, cancellationToken), leftOut);
+        IReadOnlyList<PublicationLeftOutValue> leftOut, DateTimeOffset now, CancellationToken cancellationToken) =>
+        leftOut.Count == 0 ? [] : MayHold(await ReadAsync(db, tenantId, connectionId, productId, now, cancellationToken), leftOut);
 
     // What the history says of the values a send would leave out: every one unknown, or only those a send of the panel carried.
     internal static IReadOnlyList<PublicationLeftOutValue> MayHold(PublicationAttributeHistoryView history, IReadOnlyList<PublicationLeftOutValue> leftOut) =>
-        history.Known ? [.. leftOut.Where(value => history.SentFieldIds.Contains(value.FieldId))] : leftOut;
+        history.Known ? [.. leftOut.Where(value => history.HeldFieldIds.Contains(value.FieldId))] : leftOut;
 
-    // The card's attribute history on the store: Known once a send of the panel that carried the attribute list succeeded and the
-    // card did not come from the marketplace; SentFieldIds, the fields any send of the panel carried. The publish card and the bulk
+    // What the store may hold of the card: its fresh read (Basis READ) or, without one, the panel's sends (Basis SENDS: Known once a
+    // send that carried the attribute list succeeded and the card did not come from the marketplace). The publish card and the bulk
     // window read the same (PublicationStatusView.AttributeHistory), so the screen and the send decide alike.
-    internal static async Task<PublicationAttributeHistoryView> ReadAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid productId, CancellationToken cancellationToken)
+    internal static async Task<PublicationAttributeHistoryView> ReadAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid productId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var imported = await db.ChannelListingProfiles.AsNoTracking()
-            .AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == productId && x.Source == ChannelListingProfileSource.MarketplaceImport, cancellationToken);
+        var profile = await db.ChannelListingProfiles.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == productId)
+            .Select(x => new { x.Source, x.RemoteAttributesJson, x.RemoteAttributesReadAt })
+            .FirstOrDefaultAsync(cancellationToken);
+        var imported = profile?.Source == ChannelListingProfileSource.MarketplaceImport;
         var (createPrefix, updatePrefix) = ($"product-create:{connectionId:N}:{productId:N}:", $"product-update:{connectionId:N}:{productId:N}:");
         var jobs = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
                 && ((x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey.StartsWith(createPrefix))
                     || (x.JobType == MarketplaceJobTypes.ProductUpdate && x.JobDedupKey.StartsWith(updatePrefix))))
-            .Select(x => new { x.JobType, x.Status, x.PayloadJson })
+            .Select(x => new { x.JobType, x.Status, x.PayloadJson, x.CompletedAt })
             .ToListAsync(cancellationToken);
+        if (CardAttributeReads.IsFresh(profile?.RemoteAttributesReadAt, now) && CardAttributeReads.Parse(profile!.RemoteAttributesJson) is { } read)
+        {
+            var readAt = profile.RemoteAttributesReadAt!.Value;
+            var held = read.Select(field => field.Id).ToHashSet(StringComparer.Ordinal);
+            foreach (var job in jobs.Where(job => job.CompletedAt is not { } completed || completed > readAt - SendSettle))
+                if (AttributeLists(job.JobType, job.PayloadJson, productId) is { } lists) held.UnionWith(lists.SelectMany(FieldIds));
+            return new(true, [.. held.Order(StringComparer.Ordinal)], PublicationAttributeHistoryBasis.Read, readAt);
+        }
         var sent = new HashSet<string>(StringComparer.Ordinal);
         var listDelivered = false;
         foreach (var job in jobs)

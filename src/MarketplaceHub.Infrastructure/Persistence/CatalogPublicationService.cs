@@ -277,7 +277,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var draft = draftResult.Value!;
         // Variants added to a card already on Trendyol join its live content: a value a first send would leave out stops them when
         // Trendyol may hold it (PublicationLeftOutHistory); one the panel never sent there goes on without it, as on a new card.
-        if (draft.AddsToListing && await PublicationLeftOutHistory.MayHoldAsync(db, tenantId, connectionId, productId, draft.LeftOutValues, cancellationToken) is { Count: > 0 } held)
+        if (draft.AddsToListing && await PublicationLeftOutHistory.MayHoldAsync(db, tenantId, connectionId, productId, draft.LeftOutValues, timeProvider.GetUtcNow(), cancellationToken) is { Count: > 0 } held)
             return ServiceResult<PublicationEnqueued>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.WouldDelete("Trendyol", held), 422);
         if (shopifyUpdateOnly) draft = draft with { PayloadJson = ShopifyHttpClient.MarkUpdateOnly(draft.PayloadJson) };
         var dedup = $"product-create:{connectionId:N}:{productId:N}:{draft.PayloadHash}";
@@ -429,7 +429,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
             422);
         var build = connection.PlatformCode == PlatformCodes.N11
             ? await new N11ProductUpdateComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, fields, cancellationToken)
-            : await new ProductUpdateComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, sections.Value);
+            : await new ProductUpdateComposer(db, configuration, timeProvider).BuildAsync(tenantId, productId, connectionId, cancellationToken, sections.Value);
         if (!build.Succeeded) return ServiceResult<Guid>.Fail(build.Error!.Code, build.Error.Message, build.Error.Status, build.Error.FieldErrors);
         var draft = build.Value!;
         if (draft.SkippedVariants is { } notListed) skipped?.AddRange(notListed);
@@ -679,7 +679,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var job = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && ((x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey.StartsWith(createPrefix)) || (x.JobType == MarketplaceJobTypes.ProductUpdate && x.JobDedupKey.StartsWith($"product-update:{connectionId:N}:{productId:N}:")) || (x.JobType == MarketplaceJobTypes.ProductArchive && x.JobDedupKey.StartsWith($"product-archive:{connectionId:N}:{productId:N}:")) || (hasProfile && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile && x.JobDedupKey.StartsWith(approvalPrefix))))
             .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(cancellationToken);
-        var history = await PublicationLeftOutHistory.ReadAsync(db, tenantId, connectionId, productId, cancellationToken);
+        var history = await PublicationLeftOutHistory.ReadAsync(db, tenantId, connectionId, productId, timeProvider.GetUtcNow(), cancellationToken);
         return ServiceResult<PublicationStatusView>.Ok(new(productId, connectionId, profile?.Id, profile?.DesiredStatus, profile?.ActualStatus, profile?.LastRejectionCode, job?.Id, job is null ? null : JobWire(job.Status), lines, history));
     }
 

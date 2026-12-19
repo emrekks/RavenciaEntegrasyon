@@ -1027,6 +1027,12 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("RemoteAttributesJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset?>("RemoteAttributesReadAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Source")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");

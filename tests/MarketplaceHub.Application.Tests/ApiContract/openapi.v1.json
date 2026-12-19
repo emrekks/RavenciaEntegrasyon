@@ -49605,18 +49605,30 @@
       "PublicationAttributeHistoryView": {
         "required": [
           "known",
-          "sentFieldIds"
+          "heldFieldIds",
+          "basis"
         ],
         "type": "object",
         "properties": {
           "known": {
             "type": "boolean"
           },
-          "sentFieldIds": {
+          "heldFieldIds": {
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "basis": {
+            "type": "string",
+            "default": "SENDS"
+          },
+          "readAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

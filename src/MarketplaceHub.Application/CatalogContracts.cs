@@ -262,10 +262,17 @@ public static class ImportedProfileCardFallbacks
 
 public sealed record PublicationStatusView(Guid ProductId, Guid ConnectionId, Guid? ProfileId, string? DesiredStatus, string? ActualStatus, string? LastRejectionCode, Guid? LastJobId, string? LastJobStatus, IReadOnlyList<PublicationLineView> Lines,
     PublicationAttributeHistoryView? AttributeHistory = null);
-/// <summary>What the panel's sends of a card carried to the store: Known when a send that carried the attribute list succeeded and the
-/// card did not come from the marketplace; SentFieldIds, the marketplace fields any send carried. A value a send would leave out
-/// may be held there (and an update would delete it) unless Known and its field is not among them.</summary>
-public sealed record PublicationAttributeHistoryView(bool Known, IReadOnlyList<string> SentFieldIds);
+/// <summary>Which marketplace fields a card may hold there (PublicationLeftOutHistory). Basis READ: the marketplace's own list read the
+/// card within seven days (ReadAt); HeldFieldIds, the fields it showed plus those of the panel's sends since. Basis SENDS: no recent read;
+/// Known when a send of the panel that carried the attribute list succeeded and the card did not come from the marketplace, HeldFieldIds the
+/// fields any send carried. A value a send would leave out may be held there (and the send would delete it) unless Known and its field is
+/// not among HeldFieldIds.</summary>
+public sealed record PublicationAttributeHistoryView(bool Known, IReadOnlyList<string> HeldFieldIds, string Basis = PublicationAttributeHistoryBasis.Sends, DateTimeOffset? ReadAt = null);
+public static class PublicationAttributeHistoryBasis
+{
+    public const string Read = "READ";
+    public const string Sends = "SENDS";
+}
 
 public sealed record CreateCategoryCommand(string Name, Guid? ParentId);
 public sealed record UpdateCategoryCommand(string Name, Guid? ParentId, bool IsActive);
