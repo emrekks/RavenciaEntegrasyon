@@ -253,7 +253,7 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
         var configured = OfferWriteShadow.ForConfiguration(config, null);
         Assert.True(configured.DecidesFromModel("TRENDYOL"));
         Assert.False(configured.DecidesFromModel("N11"));
-        Assert.False(OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().Build(), null).DecidesFromModel("TRENDYOL"));
+        Assert.True(OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().Build(), null).DecidesFromModel("TRENDYOL"));
     }
 
     // F3: an empty or missing switch is the code's default (OfferWriteShadow.ModelByDefault); LEGACY, or any other value, turns a

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The offer write model mirror switch reaches api, worker and migrate through compose's shared environment list (compose
-# passes only the variables it names); production.env's value arrives through --env-file, default off.
+# The offer write model switches reach api, worker and migrate through compose's shared environment list (compose passes only
+# the variables it names); production.env's values arrive through --env-file. The mirror has no compose line since F3: it is on
+# in the code (OfferWriteShadow.MirrorKey defaults to true).
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -10,13 +11,10 @@ source "$tests_dir/assert.sh"
 echo "offer write mirror env"
 
 production="$(cat "$repository_root/deploy/compose/compose.production.yaml")"
-# shellcheck disable=SC2016
-assert_contains "$production" 'MarketplaceSync__OfferWriteModel__Mirror: "${MARKETPLACEHUB_OFFER_WRITE_MIRROR:-false}"' "mirror switch default off"
-assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/OfferWriteShadow.Mirror.cs")" '"MarketplaceSync:OfferWriteModel:Mirror"' "code key matches the compose variable"
-# The line sits inside the list api and worker merge (<<: *production_environment), before the api service starts.
+assert_not_contains "$production" 'MarketplaceSync__OfferWriteModel__Mirror' "no mirror line: the code's default (on) applies"
+assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/OfferWriteShadow.Mirror.cs")" 'configuration.GetValue(MirrorKey, true)' "mirror on by default in the code"
+# The lines sit inside the list api and worker merge (<<: *production_environment), before the api service starts.
 list_end="$(grep -n '^  api:' "$repository_root/deploy/compose/compose.production.yaml" | head -n 1 | cut -d: -f1)"
-line="$(grep -n 'MarketplaceSync__OfferWriteModel__Mirror' "$repository_root/deploy/compose/compose.production.yaml" | head -n 1 | cut -d: -f1)"
-assert_eq "yes" "$([ "$line" -lt "$list_end" ] && echo yes || echo no)" "the line is in the shared environment list"
 # F2-F3: the per-platform decision switch (OfferWriteShadow.DecideFromKey) for all six platforms, default empty (the code's
 # default, OfferWriteShadow.ModelByDefault; LEGACY turns a platform back), in the same list.
 assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/OfferWriteShadow.Decision.cs")" '"MarketplaceSync:OfferWriteModel:DecideFrom"' "decision key matches the compose variables"

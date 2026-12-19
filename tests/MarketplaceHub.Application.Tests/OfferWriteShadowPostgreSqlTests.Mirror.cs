@@ -266,10 +266,12 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
     }
 
     [PostgreSqlFact]
-    public void TheMirrorSwitchIsOffByDefaultAndReadAgainWhileTheProcessRuns()
+    public void TheMirrorSwitchIsOnByDefaultAndReadAgainWhileTheProcessRuns()
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build();
         var shadow = OfferWriteShadow.ForConfiguration(configuration, null, TimeSpan.Zero);
+        Assert.True(shadow.MirrorEnabled);
+        configuration[OfferWriteShadow.MirrorKey] = "false";
         Assert.False(shadow.MirrorEnabled);
         configuration[OfferWriteShadow.MirrorKey] = "true";
         Assert.True(shadow.MirrorEnabled);
