@@ -1,5 +1,5 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../shared/api'
 import { PanelSelect } from '../../shared/PanelSelect'
@@ -82,6 +82,7 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
   const [reasonId, setReasonId] = useState('')
   const [explanation, setExplanation] = useState('')
   const [running, setRunning] = useState(false)
+  const started = useRef(false)
   // Approving asks once more ("2 sipariş ve 2 ürün onaylanacak…") before anything is sent.
   const [confirming, setConfirming] = useState(false)
   const singlePlatform = new Set(items.map(item => item.platformCode.toUpperCase())).size === 1
@@ -130,6 +131,10 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
   // One request for every return; the window closes at once and the start is told as one notice. Nothing goes to a
   // marketplace from here: the server's jobs send each decision as the instant decision does.
   async function run() {
+    // One run per window: a second click before `running` is drawn started a second run under a new key (write-flow review,
+    // 20 Dec 2026). The window closes at once and is never used again, so the mark is not cleared.
+    if (started.current) return
+    started.current = true
     setRunning(true)
     const body = JSON.stringify({
       action: mode,

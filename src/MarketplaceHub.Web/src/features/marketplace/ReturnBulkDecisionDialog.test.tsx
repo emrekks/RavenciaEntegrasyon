@@ -117,6 +117,23 @@ describe('bulk return approval dialog', () => {
     expect(second.onDone.mock.calls[0]![0]).toEqual({ kind: 'error', title: 'Toplu İade Onayı Başlatılamadı', message: 'Hiçbir iade gönderilmedi: Toplu kararda 1 ile 50 arasında iade olmalıdır.' })
   })
 
+  // Write-flow review (20 Dec 2026): a double click on the question's Onayla started two runs under two keys; the second's
+  // returns were all refused as "already in a running bulk decision" and told as a failed start.
+  it('a double click on Onayla starts one run with one request and one notice', async () => {
+    const { onClose, onDone } = renderDialog()
+    await waitFor(() => byText(document.body, '.rr-bcard-p', 'Gömlek').textContent?.includes('SKU-ol-a'))
+    await waitFor(() => !byText<HTMLButtonElement>(document.body, 'button', '2 İadeyi Onayla').disabled)
+    click(byText(document.body, 'button', '2 İadeyi Onayla'))
+    await waitFor(() => document.querySelector('.rr-confirm-q'))
+    const confirm = byText<HTMLButtonElement>(document.querySelectorAll('.rr-modal')[1]!, 'button', 'Onayla')
+    act(() => { confirm.click(); confirm.click() })
+    await waitFor(() => onDone.mock.calls.length > 0)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(api.posts).toEqual(['/returns/bulk-actions'])
+    expect(onDone).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   // Owner, 1 Dec 2026: "Toplu Stoğa Ekle'yi açabilmem lazım".
   it('turns every mappable product to stock with Tümünü Stoğa Ekle, skipping the unmapped ones', async () => {
     const mappedItems: BulkDecisionItem[] = [{ ...items[0]!, id: 'm1' }, { ...items[1]!, id: 'm2' }, { ...items[1]!, id: 'm3', orderNumber: '#300' }]
