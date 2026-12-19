@@ -248,10 +248,29 @@ public sealed class OffsiteBackupRulesTests
         Assert.Single(await short_.ListAsync("access", "folder-1", CancellationToken.None));
     }
 
-    private sealed class PagingHandler(Func<object> page) : HttpMessageHandler
+    // Drive's storage is asked of about.get with fields=storageQuota (the parameter is required) and the bearer token; the
+    // int64 strings become numbers, no limit is unlimited storage.
+    [Fact]
+    public async Task StorageQuota_IsReadFromAboutWithItsFields()
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(page()) });
+        var requests = new List<HttpRequestMessage>();
+        var api = new GoogleDriveApi(new SingleClientFactory(new HttpClient(new PagingHandler(() => new { storageQuota = new { limit = "16106127360", usage = "13400000000", usageInDrive = "13300000000", usageInDriveTrash = "0" } }, requests))));
+        var quota = await api.GetStorageQuotaAsync("access", CancellationToken.None);
+        Assert.Equal((16_106_127_360L, 13_400_000_000L, 2_706_127_360L), (quota.Limit!.Value, quota.Usage, quota.Free!.Value));
+        var request = Assert.Single(requests);
+        Assert.Equal("https://www.googleapis.com/drive/v3/about?fields=storageQuota", request.RequestUri!.ToString());
+        Assert.Equal("Bearer access", request.Headers.Authorization!.ToString());
+        var unlimited = new GoogleDriveApi(new SingleClientFactory(new HttpClient(new PagingHandler(() => new { storageQuota = new { usage = "5" } }))));
+        Assert.Null((await unlimited.GetStorageQuotaAsync("access", CancellationToken.None)).Limit);
+    }
+
+    private sealed class PagingHandler(Func<object> page, List<HttpRequestMessage>? requests = null) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            requests?.Add(request);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(page()) });
+        }
     }
 
     private sealed class SingleClientFactory(HttpClient client) : IHttpClientFactory
@@ -456,6 +475,18 @@ internal sealed class FakeGoogleDrive : IGoogleDriveApi
         return file;
     }
 
+    // Drive's storage (about.storageQuota): unlimited unless a test sets it; QuotaFails makes the read throw. Not in Calls, so
+    // the call counts the tests assert stay what they were.
+    public DriveStorageQuota Quota { get; set; } = new(null, 0, 0, 0);
+    public Exception? QuotaFails { get; set; }
+    public int QuotaCalls { get; private set; }
+
+    public Task<DriveStorageQuota> GetStorageQuotaAsync(string accessToken, CancellationToken cancellationToken)
+    {
+        QuotaCalls++;
+        return QuotaFails is { } failure ? Task.FromException<DriveStorageQuota>(failure) : Task.FromResult(Quota);
+    }
+
     public Task DeleteAsync(string accessToken, string fileId, CancellationToken cancellationToken)
     {
         Calls++;
@@ -597,6 +628,10 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         Assert.Equal(("20261113T085900Z", 2, 0), (view.LastSet, view.RemoteCopies, view.ConsecutiveFailures));
         Assert.Equal("folder-Ravencia-Yedek", view.FolderId);
         Assert.Equal(new DateTimeOffset(2026, 11, 13, 21, 0, 0, TimeSpan.Zero), view.NextRunAt);
+        // After the copy Drive's storage is read and kept (the space notice and the health watch judge it); unlimited here.
+        var recorded = (await service.LoadAsync(tenantId, CancellationToken.None)).State;
+        Assert.Equal(((DateTimeOffset?)clock.Now, (long?)null, (DateTimeOffset?)null), (recorded.DriveQuotaCheckedAt, recorded.DriveQuotaLimit, recorded.DriveSpaceShortSince));
+        Assert.Equal(1, google.QuotaCalls);
 
         clock.Now = clock.Now.AddHours(12);
         Assert.Equal(OffsiteBackupRunResult.AlreadyPresent, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
@@ -617,7 +652,10 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         google.AuthorizationInvalid = false;
         await ConnectAsync(service, tenantId, owner);
         google.Files.Remove("20261113T085900Z.tar.age");
+        // A storage read that fails after the copy never fails the copy.
+        google.QuotaFails = new HttpRequestException("Google'a ulaşılamadı.");
         Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.Equal(0, (await service.GetAsync(tenantId, CancellationToken.None)).ConsecutiveFailures);
         Assert.Equal(2, sender.Messages.Count);
         Assert.Contains("yeniden çalışıyor", sender.Messages[1], StringComparison.Ordinal);
         Assert.DoesNotContain(await new AttentionNoticeService(db).ListAsync(tenantId, CancellationToken.None), notice => notice.Code == AttentionNoticePolicy.OffsiteBackupFailingCode);

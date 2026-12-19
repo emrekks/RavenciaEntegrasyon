@@ -16,6 +16,14 @@ public sealed record GoogleTokenGrant(string? RefreshToken, string AccessToken, 
 // Md5: Drive's md5Checksum of the stored bytes (lower-case hex), null when Drive did not give one.
 public sealed record DriveObject(string Id, string Name, long Size, string? Md5 = null);
 
+// The account's storage (Drive v3 about.storageQuota), in bytes. Limit is null when the account has unlimited storage; with
+// pooled storage (Workspace) the figures are the organization's. Usage counts every Google service (Gmail and Photos too),
+// UsageInDrive only Drive, UsageInDriveTrash what Drive's trash still holds (it counts until the trash is emptied).
+public sealed record DriveStorageQuota(long? Limit, long Usage, long UsageInDrive, long UsageInDriveTrash)
+{
+    public long? Free => Limit is { } limit ? Math.Max(0, limit - Usage) : null;
+}
+
 // Authorization: the refresh token is no longer accepted (revoked by the owner, expired, or the client changed);
 // nothing works again until the owner reconnects. Anything else is passing and is retried.
 public sealed class GoogleDriveException(string code, string message, bool authorization = false, Exception? inner = null) : Exception(message, inner)
@@ -25,7 +33,7 @@ public sealed class GoogleDriveException(string code, string message, bool autho
 }
 
 // The Google calls the off-site copy makes: OAuth (code exchange with PKCE, refresh, revoke) and Drive v3 (folders,
-// listing, resumable upload, delete), all with the drive.file scope. A fake replaces it in the tests.
+// listing, resumable upload, delete, storage quota), all with the drive.file scope. A fake replaces it in the tests.
 public interface IGoogleDriveApi
 {
     Task<GoogleTokenGrant> ExchangeCodeAsync(GoogleOAuthClient client, string code, string codeVerifier, string redirectUri, CancellationToken cancellationToken);
@@ -42,6 +50,8 @@ public interface IGoogleDriveApi
     // Streams what writeContent writes as one new file in the folder; returns the stored file.
     Task<DriveObject> UploadAsync(string accessToken, string folderId, string name, Func<Stream, CancellationToken, Task> writeContent, CancellationToken cancellationToken);
     Task DeleteAsync(string accessToken, string fileId, CancellationToken cancellationToken);
+    // The account's storage limit and use (about.get, which the drive.file scope may call).
+    Task<DriveStorageQuota> GetStorageQuotaAsync(string accessToken, CancellationToken cancellationToken);
 }
 
 public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoogleDriveApi
@@ -52,6 +62,7 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
     private const string RevokeEndpoint = "https://oauth2.googleapis.com/revoke";
     private const string FilesEndpoint = "https://www.googleapis.com/drive/v3/files";
     private const string UploadEndpoint = "https://www.googleapis.com/upload/drive/v3/files";
+    private const string AboutEndpoint = "https://www.googleapis.com/drive/v3/about";
     private const string FolderMimeType = "application/vnd.google-apps.folder";
     // Resumable chunks must be multiples of 256 KiB.
     internal const int ChunkSize = 32 * 256 * 1024;
@@ -256,6 +267,32 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
         if (!response.IsSuccessStatusCode) await ThrowAsync(response, "Drive'daki eski kopya silinemedi", cancellationToken);
     }
 
+    public async Task<DriveStorageQuota> GetStorageQuotaAsync(string accessToken, CancellationToken cancellationToken)
+    {
+        using var request = Authorized(HttpMethod.Get, $"{AboutEndpoint}?fields=storageQuota", accessToken);
+        using var response = await Http().SendAsync(request, cancellationToken);
+        var about = await JsonAsync<AboutResource>(response, "Drive alanı okunamadı", cancellationToken);
+        return ParseQuota(about.StorageQuota);
+    }
+
+    // A missing limit is unlimited storage (Google's documented meaning); a figure that is there but unreadable is not taken
+    // for any number: the read fails and the caller sends nothing that needs the space.
+    internal static DriveStorageQuota ParseQuota(StorageQuotaResource? quota)
+    {
+        if (quota is null) throw new GoogleDriveException("DRIVE_QUOTA_UNKNOWN", "Drive alanı okunamadı: yanıtta storageQuota yok.");
+        long? limit = null;
+        if (quota.Limit is not null)
+        {
+            if (!TryParseBytes(quota.Limit, out var parsed)) throw new GoogleDriveException("DRIVE_QUOTA_UNKNOWN", "Drive alanı okunamadı: sınır okunamadı.");
+            limit = parsed;
+        }
+        if (!TryParseBytes(quota.Usage, out var usage)) throw new GoogleDriveException("DRIVE_QUOTA_UNKNOWN", "Drive alanı okunamadı: kullanım okunamadı.");
+        return new DriveStorageQuota(limit, usage, TryParseBytes(quota.UsageInDrive, out var inDrive) ? inDrive : 0, TryParseBytes(quota.UsageInDriveTrash, out var inTrash) ? inTrash : 0);
+    }
+
+    private static bool TryParseBytes(string? value, out long bytes) =>
+        long.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out bytes);
+
     // The account's e-mail from the ID token Google returned in the same TLS response (no signature check is needed for
     // a value only shown on the panel).
     internal static string? EmailFromIdToken(string? idToken)
@@ -370,5 +407,19 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
         [JsonPropertyName("md5Checksum")] public string? Md5Checksum { get; set; }
         [JsonPropertyName("mimeType")] public string? MimeType { get; set; }
         [JsonPropertyName("trashed")] public bool? Trashed { get; set; }
+    }
+
+    private sealed class AboutResource
+    {
+        [JsonPropertyName("storageQuota")] public StorageQuotaResource? StorageQuota { get; set; }
+    }
+
+    // Drive sends every figure as a decimal string (int64).
+    internal sealed class StorageQuotaResource
+    {
+        [JsonPropertyName("limit")] public string? Limit { get; set; }
+        [JsonPropertyName("usage")] public string? Usage { get; set; }
+        [JsonPropertyName("usageInDrive")] public string? UsageInDrive { get; set; }
+        [JsonPropertyName("usageInDriveTrash")] public string? UsageInDriveTrash { get; set; }
     }
 }

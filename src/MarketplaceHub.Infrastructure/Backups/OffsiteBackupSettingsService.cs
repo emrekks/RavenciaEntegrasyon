@@ -136,6 +136,18 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         [JsonPropertyName("walDeltaStaleCheckedAt")] public DateTimeOffset? WalDeltaStaleCheckedAt { get; set; }
         // The newest WAL archive write time a set copy ever carried: an older one is not recorded as LastWalShippedAt.
         [JsonPropertyName("walShippedHighWater")] public DateTimeOffset? WalShippedHighWater { get; set; }
+        // Drive's storage as last read (about.storageQuota, RecordDriveQuota): by every set copy that reached Drive and by every
+        // WAL delta turn with something to send. Limit null with a check time: unlimited storage. Short: less free than the
+        // next full copy needs (OffsiteBackupRules.SetCopyReserve), since when.
+        [JsonPropertyName("driveQuotaLimit")] public long? DriveQuotaLimit { get; set; }
+        [JsonPropertyName("driveQuotaUsage")] public long? DriveQuotaUsage { get; set; }
+        [JsonPropertyName("driveQuotaUsageInDrive")] public long? DriveQuotaUsageInDrive { get; set; }
+        [JsonPropertyName("driveQuotaUsageInTrash")] public long? DriveQuotaUsageInTrash { get; set; }
+        [JsonPropertyName("driveQuotaCheckedAt")] public DateTimeOffset? DriveQuotaCheckedAt { get; set; }
+        [JsonPropertyName("driveSpaceShortSince")] public DateTimeOffset? DriveSpaceShortSince { get; set; }
+        // WAL deltas held back because sending them would leave less than the full copy's reserve (OffsiteWalDeltaCopier):
+        // since when; cleared by the first turn that holds none back.
+        [JsonPropertyName("walDeltaSpaceHeldSince")] public DateTimeOffset? WalDeltaSpaceHeldSince { get; set; }
         [JsonPropertyName("lastError")] public string? LastError { get; set; }
         [JsonPropertyName("lastErrorAt")] public DateTimeOffset? LastErrorAt { get; set; }
         [JsonPropertyName("consecutiveFailures")] public int ConsecutiveFailures { get; set; }
@@ -144,6 +156,19 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         [JsonPropertyName("runningSince")] public DateTimeOffset? RunningSince { get; set; }
         [JsonPropertyName("alertSentAt")] public DateTimeOffset? AlertSentAt { get; set; }
         [JsonPropertyName("remoteCopies")] public int? RemoteCopies { get; set; }
+    }
+
+    // Records a storage read (inside MutateStateAsync): the figures, and whether Drive has less free space than the next full
+    // copy needs (the last copy + 10 %, OffsiteBackupRules.SetCopyReserve). Unlimited storage is never short.
+    public static void RecordDriveQuota(State state, DriveStorageQuota quota, DateTimeOffset now)
+    {
+        state.DriveQuotaLimit = quota.Limit;
+        state.DriveQuotaUsage = quota.Usage;
+        state.DriveQuotaUsageInDrive = quota.UsageInDrive;
+        state.DriveQuotaUsageInTrash = quota.UsageInDriveTrash;
+        state.DriveQuotaCheckedAt = now;
+        var isShort = quota.Free is { } free && free < OffsiteBackupRules.SetCopyReserve(state.LastSize);
+        state.DriveSpaceShortSince = isShort ? state.DriveSpaceShortSince ?? now : null;
     }
 
     public sealed class WalDeltaSent

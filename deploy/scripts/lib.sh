@@ -464,3 +464,19 @@ wal_delta_drive_problem() {
   (( checked <= 3600 )) || return 0
   printf 'the 15-minute WAL deltas have not reached Google Drive since %s (%s)' "$since" "${error:-no error recorded}"
 }
+
+# Google Drive's storage as the last set copy or WAL delta turn read it (offsite-backup-state, about.storageQuota): less free
+# than the next full copy needs (the last copy + 10 %, OffsiteBackupRules.SetCopyReserve) is a problem before the nightly
+# copy fails on it. Not judged without a read, with unlimited storage (no limit) or with a read older than 26 hours (the set
+# copy reads it every night).
+#   drive_space_problem <limit bytes or empty> <usage bytes or empty> <last copy bytes or empty> <seconds since the read or -1>
+drive_space_problem() {
+  local limit="$1" usage="$2" last="$3" age="$4" free reserve
+  [[ "$limit" =~ ^[0-9]+$ && "$usage" =~ ^[0-9]+$ && "$last" =~ ^[0-9]+$ && "$age" =~ ^[0-9]+$ ]] || return 0
+  (( age <= 26 * 3600 )) || return 0
+  free=$(( limit > usage ? limit - usage : 0 ))
+  reserve=$(( (last * 11 + 9) / 10 ))
+  (( free < reserve )) || return 0
+  printf 'Google Drive has %s MiB free, less than the next full backup copy needs (~%s MiB: the last copy + 10%%); free space on Drive or shorten the retention' \
+    "$(( free / 1048576 ))" "$(( reserve / 1048576 ))"
+}

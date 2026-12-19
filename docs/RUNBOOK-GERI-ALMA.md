@@ -624,8 +624,25 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   okur). Bu üçü tutarsa T < S olan bir silme o `ship`'ten önce olmuştur ve set kopyası en az o kadar yeni bir taban taşır. Saat geri
   alınırsa güvenli tarafta kalınır: geleceğe düşen bir S ya da T varken hiçbir artık silinmez, ve tam kopya daha önce kaydettiğinden
   eski bir S'yi kaydetmez (yeni bir `ship` onu geçene kadar silme olmaz). Drive klasörü listelenemezse de silme olmaz. Drive'da
-  tutulan artıklar en çok ~1,8 günlük WAL'dır (bir tabanın 02:30'u ile onu taşıyan kopyanın ertesi gece 21:00'i arası); 19 Aralık
-  2026 ölçümüyle WAL günde ~1,35 GB ham (gzip'li daha az; ölçülmedi), set kopyaları 11 × 1,22 GB: Drive kotasına bakın.
+  tutulan artıklar en çok ~1,8 günlük WAL'dır (bir tabanın 02:30'u ile onu taşıyan kopyanın ertesi gece 21:00'i arası).
+  **Boyut (19 Aralık 2026 ölçümü, salt okunur):** WAL parçaları arşive düşerken zaten gzip'lenir (`archive_command`); artık bu `.gz`
+  dosyaları taşır, age boyutu değiştirmez, yeniden sıkıştırmak bir şey kazandırmaz. `pg_stat_wal` 10-19 Aralık arası ham WAL'ı
+  günde ~1,35 GB gösterir; aynı günün 08:45 ve 20:45 WAL paketlerinin farkı (worker'ın "uploaded to Google Drive … from … plain
+  bytes" satırları, set boyutu düşülerek) 12 gündüz saatinde 200-240 MB gzip'li WAL verir: günde ~0,45-0,5 GB, Drive'da artıklar
+  için en çok ~0,8-0,9 GB. Ham WAL'ın çoğu tam sayfa görüntüsüdür (`wal_fpi` 1,7 milyon, `wal_compression=off`,
+  `checkpoint_timeout=5min`); WAL'ı daha da küçültmek bu iki PostgreSQL ayarının (bölüm 8) işidir, ayrı karardır.
+  **Drive alanı (gece tam yedeği önce gelir):** bir artık ancak yüklendikten sonra Drive'da gece tam yedeğinin payı kalıyorsa
+  gider: son set kopyasının boyutu + %10 (`OffsiteBackupRules.SetCopyReserve`; yeni kopya eskisi silinmeden yüklenir). Worker bunu
+  her turda yüklemeden önce Drive'ın `about.storageQuota` değeriyle (sınır, kullanım; `drive.file` izni yeter) ölçer; sınır yoksa
+  (sınırsız alan) her şey gider. Sığmayan artık ve sonrakiler sırayla bekler, tur "Google Drive alanı yetmiyor: …" hatasıyla
+  biter ve panelin zilinde hemen **"Drive Alanı Yetmiyor"** bildirimi çıkar (`walDeltaSpaceHeldSince`); yer açılınca sonraki tur
+  gönderir ve bildirim kalkar. Kota okunamazsa o tur hiçbir şey yüklemez. Tam set kopyası kotaya bakmadan her gece gider ve
+  bittikten sonra kotayı okuyup kaydeder (`driveQuotaLimit`, `driveQuotaUsage`, `driveQuotaUsageInDrive`, `driveQuotaUsageInTrash`,
+  `driveQuotaCheckedAt`); boş alan bir sonraki kopyanın payından azsa aynı bildirim ("gece tam yedeği yaklaşık … istiyor") ve
+  healthwatch alarmı ("Google Drive has … MiB free, less than the next full backup copy needs") çıkar: anahtar kapalıyken de.
+  Okumak: `/prod-sql "select \"ValueJson\"::jsonb->>'driveQuotaLimit' sinir, \"ValueJson\"::jsonb->>'driveQuotaUsage' kullanim, \"ValueJson\"::jsonb->>'driveQuotaUsageInTrash' cop, \"ValueJson\"::jsonb->>'lastSize' son_kopya, \"ValueJson\"::jsonb->>'driveQuotaCheckedAt' okundu from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`
+  (sınır boşsa ve `okundu` doluysa alan sınırsızdır). Panelin Google Drive Yedeği kartı bugün kotayı göstermez (Son Gönderim, Set ve
+  Boyut, Sonraki Gönderim, Drive'daki Kopya).
   **Alarm:** ayar açıkken 90 dakika boyunca tam başarılı bir tur olmazsa (Drive sunucuyla eşit değil) worker logunda
   tek bir Error satırı ("WAL deltas on Google Drive are stale", sonra saatte bir) ve panelin zilinde "WAL Artıkları Drive'a Gitmiyor"
   bildirimi çıkar; ilk tam turda kalkar. Aynı işaret healthwatch ile alarm kanalına da gider ("the 15-minute WAL deltas have not

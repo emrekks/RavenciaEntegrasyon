@@ -100,7 +100,13 @@ public sealed class AttentionNoticeService(AppDbContext db) : IAttentionNoticeSe
         var state = Backups.OffsiteBackupSettingsService.ReadState(rows.FirstOrDefault(x => x.Key == Backups.OffsiteBackupSettingsService.StateKey));
         if (settings?.Enabled != true || state is null || state.ConnectionId is null) return notices;
         var since = state.AuthInvalidAt ?? (state.AlertSentAt is not null ? state.FailingSince : null);
-        if (since is null && WalDeltaStaleNotice(state, DateTimeOffset.UtcNow) is { } stale) notices.Insert(0, stale);
+        if (since is null)
+        {
+            var now = DateTimeOffset.UtcNow;
+            // Deltas held back for space make the deltas stale too: one notice for it, the space one.
+            if (state.WalDeltaSpaceHeldSince is null && WalDeltaStaleNotice(state, now) is { } stale) notices.Insert(0, stale);
+            if (DriveSpaceNotice(state, now) is { } space) notices.Insert(0, space);
+        }
         if (since is not { } failingSince) return notices;
         var message = state.AuthInvalidAt is not null
             ? $"Google Drive yedeği durdu ({(state.AuthError ?? "Google yetkisi geçersiz").Trim().TrimEnd('.')}); Sistem Ayarları › Google Drive Yedeği'nden Google ile yeniden bağlanın."
@@ -147,6 +153,47 @@ public sealed class AttentionNoticeService(AppDbContext db) : IAttentionNoticeSe
                 state.WalDeltaLastSuccessAt,
                 state.WalDeltaLastError,
                 []);
+
+    // Google Drive has less room than the nightly full copy needs (OffsiteBackupRules.SetCopyReserve, the full copy comes
+    // first): WAL deltas wait for it (while the worker still runs turns), or the storage the last set copy or delta turn read
+    // is short (while that read is at most DriveSpaceNoticeLife old: the set copy reads it every night). Its own key beside the
+    // set copy's notice, the same code (the panel opens the backup settings).
+    internal static readonly TimeSpan DriveSpaceNoticeLife = TimeSpan.FromHours(26);
+
+    internal static AttentionNoticeView? DriveSpaceNotice(Backups.OffsiteBackupSettingsService.State state, DateTimeOffset now)
+    {
+        string message;
+        DateTimeOffset since;
+        if (state.WalDeltaSpaceHeldSince is { } heldSince && state.WalDeltaLastRunAt is { } lastRun && now - lastRun <= Backups.WalDeltaRules.StaleNoticeLife)
+        {
+            since = heldSince;
+            message = state.WalDeltaLastError is { Length: > 0 } error ? error : "Google Drive alanı yetmiyor: WAL artıkları gece tam yedeğine yer kalsın diye bekliyor.";
+        }
+        else if (state.DriveSpaceShortSince is { } shortSince && state.DriveQuotaCheckedAt is { } checkedAt && now - checkedAt <= DriveSpaceNoticeLife
+            && state.DriveQuotaLimit is { } limit && state.DriveQuotaUsage is { } usage)
+        {
+            since = shortSince;
+            message = $"Google Drive'da {OffsiteBackupRules.FormatSize(Math.Max(0, limit - usage))} boş kaldı; gece tam yedeği yaklaşık "
+                + $"{OffsiteBackupRules.FormatSize(OffsiteBackupRules.SetCopyReserve(state.LastSize))} istiyor. Drive'da yer açın (çöp kutusu da yer tutar) "
+                + "ya da saklama süresini kısaltın; yoksa gece yedeği Drive'a gidemez.";
+        }
+        else return null;
+        return new AttentionNoticeView(
+            AttentionNoticePolicy.OffsiteBackupKey + "-drive-space",
+            AttentionNoticePolicy.OffsiteBackupRevision(since),
+            AttentionNoticePolicy.OffsiteBackupFailingCode,
+            "Drive Alanı Yetmiyor",
+            message,
+            Guid.Empty,
+            string.Empty,
+            "Google Drive Yedeği",
+            "OFFSITE_BACKUP",
+            1,
+            state.DriveQuotaCheckedAt,
+            since,
+            null,
+            []);
+    }
 
     internal static string FailingRevision(DateTimeOffset? lastSuccessAt) =>
         lastSuccessAt is { } success ? success.UtcTicks.ToString(CultureInfo.InvariantCulture) : "never";

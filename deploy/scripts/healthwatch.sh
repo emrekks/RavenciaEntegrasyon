@@ -15,6 +15,7 @@ set -Eeuo pipefail
 #     (RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS, default 13) and of the last Google Drive copy and the WAL it carried
 #     (RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS, default 26), and while the worker's WAL delta switch is on, archived WAL that no
 #     15-minute delta took (RAVENCIA_WAL_DELTA_MAX_WAIT_MINUTES, default 60) and the deltas' stale mark on the Drive side;
+#   - Google Drive's free space, as the worker last read it, against the next full copy (the last copy + 10 %);
 #   - every run writes <state dir>/last.txt (time, ok or the problems, whether an alert channel exists): the record
 #     that stays when no alert channel is configured, printed by the read-only "host" request;
 #   - self-heal: an API container that Docker reports "unhealthy" on two
@@ -192,6 +193,18 @@ if [[ -n "$postgres_id" ]]; then
       echo "Note: ${notes[-1]}"
     fi
   fi
+  # Google Drive's free space against the next full copy (the last copy + 10 %), as the worker last read it (every nightly copy
+  # and every WAL delta turn with something to send): the nightly copy must not fail on a full Drive unannounced.
+  space_state="$("${sudo_cmd[@]}" docker exec "$postgres_id" psql -X -U marketplacehub -d marketplacehub -At -F '|' -c \
+    "select coalesce(s.\"ValueJson\"::jsonb->>'driveQuotaLimit', ''), coalesce(s.\"ValueJson\"::jsonb->>'driveQuotaUsage', ''),
+            coalesce(s.\"ValueJson\"::jsonb->>'lastSize', ''),
+            coalesce(extract(epoch from now() - (s.\"ValueJson\"::jsonb->>'driveQuotaCheckedAt')::timestamptz)::bigint, -1)
+     from iam.bootstrap_state b join iam.tenants t on t.\"Id\" = b.\"TenantId\"
+     join iam.tenant_settings s on s.\"TenantId\" = b.\"TenantId\" and s.\"Key\" = 'offsite-backup-state'
+     where b.\"Key\" = 'initial-owner' and t.\"Status\" = 'ACTIVE'" 2>/dev/null | head -n 1 || true)"
+  IFS='|' read -r space_limit space_usage space_last space_age <<<"$space_state" || true
+  space_problem="$(drive_space_problem "${space_limit:-}" "${space_usage:-}" "${space_last:-}" "${space_age:-}")"
+  [[ -z "$space_problem" ]] || problems+=("$space_problem")
   # The 15-minute WAL deltas on Drive, while the worker's switch is on: the stale mark the worker keeps (no full turn for 90
   # minutes; the bell shows it in the panel, this sends it through the alert channel).
   if [[ "$wal_delta_switch" == on ]]; then

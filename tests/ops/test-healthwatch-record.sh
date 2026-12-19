@@ -50,6 +50,7 @@ case "$1" in
     case "$sql" in
       *max_connections*) printf '5 100\n' ;;
       *pg_stat_archiver*) printf '%s\n' "${ARCHIVER:-on 60 0 f}" ;;
+      *driveQuotaLimit*) printf '%s\n' "${SPACE_STATE:-}" ;;
       *walDeltaStaleSince*) printf '%s\n' "${DELTA_STATE:-}" ;;
       *offsite-backup-state*) printf '%s\n' "$DRIVE_STATE" ;;
     esac ;;
@@ -194,6 +195,24 @@ assert_eq "" "$(wal_delta_host_problem 3599 60)" "wal_delta_host_problem: under 
 assert_contains "$(wal_delta_host_problem 3600 60)" "waited 60 min" "wal_delta_host_problem: at the limit"
 assert_contains "$(wal_delta_drive_problem 'x' 0 '')" "(no error recorded)" "wal_delta_drive_problem: without an error"
 rm -rf "$work/backup/wal" "$work/backup/offsite-extra/wal-delta"
+status=0; output="$(watch)" || status=$?
+
+# 5a. Google Drive's free space against the next full copy (the last copy + 10 %), as the worker last read it: judged whatever
+# the WAL delta switch, only with a limit and a read of the last 26 hours.
+gib=1073741824
+status=0; output="$(SPACE_STATE="$((15 * gib))|$((14 * gib))|$((gib * 12 / 10))|3600" watch)" || status=$?
+assert_eq "1" "$status" "1 GiB free for a 1.2 GiB copy is a problem"
+assert_contains "$(last)" "Google Drive has 1024 MiB free, less than the next full backup copy needs (~1351 MiB" "with both figures"
+status=0; output="$(SPACE_STATE="$((15 * gib))|$((13 * gib))|$((gib * 12 / 10))|3600" watch)" || status=$?
+assert_eq "0" "$status" "2 GiB free for a 1.2 GiB copy is fine ($output)"
+status=0; output="$(SPACE_STATE="|$((14 * gib))|$((gib * 12 / 10))|3600" watch)" || status=$?
+assert_eq "0" "$status" "unlimited storage (no limit) is fine ($output)"
+status=0; output="$(SPACE_STATE="$((15 * gib))|$((14 * gib))|$((gib * 12 / 10))|$((27 * hours))" watch)" || status=$?
+assert_eq "0" "$status" "a read older than 26 hours is not judged ($output)"
+status=0; output="$(SPACE_STATE="|||-1" watch)" || status=$?
+assert_eq "0" "$status" "never read: not judged ($output)"
+assert_eq "" "$(drive_space_problem 1100 0 1000 0)" "drive_space_problem: exactly the reserve free is enough"
+assert_contains "$(drive_space_problem 1099 0 1000 0)" "free space on Drive" "drive_space_problem: one byte less is not"
 status=0; output="$(watch)" || status=$?
 
 # 5b. The fail2ban sshd jail: a failing --check is a problem line with the script's PROBLEM text; a passing one is silent;

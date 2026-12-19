@@ -807,7 +807,9 @@ Healthwatch ayrıca `ravencia-*` başarısız systemd birimlerini, host'ta `offs
 geç akşam setini bekleme ya da yeniden deneme için bir saat; `offsite-backup-state` kaydındaki `lastSuccessAt` ve `lastWalShippedAt`) denetler.
 WAL artık anahtarı açıkken iki denetim daha: arşivlenmiş bir parçanın 60 dakikadır bir artığa girmemesi
 (`RAVENCIA_WAL_DELTA_MAX_WAIT_MINUTES`, varsayılan 60) ve worker'ın Drive tarafındaki bayatlık işareti (`walDeltaStaleSince`, 90 dk
-tam tur yok; panelin zili de gösterir).
+tam tur yok; panelin zili de gösterir). Anahtardan bağımsız olarak Google Drive'ın boş alanı da denetlenir: worker'ın son okuduğu
+`about.storageQuota` (her gece kopyadan sonra, son 26 saat) bir sonraki tam kopyanın payından (son kopya + %10) azsa sorun
+satırı çıkar (RUNBOOK-GERI-ALMA.md bölüm 9a, "Drive alanı").
 Aynı alarm akışıyla şunlar da denetlenir: kök disk doluluğu ≥ %85 (`RAVENCIA_DISK_ALERT_PERCENT`),
 PostgreSQL istemci bağlantıları ≥ `max_connections`'ın %80'i (`RAVENCIA_DB_CONNECTION_ALERT_PERCENT`;
 `pg_stat_activity`, postgres konteynerinde `psql`) ve `marketplacehub_backup_staging` içindeki en yeni
