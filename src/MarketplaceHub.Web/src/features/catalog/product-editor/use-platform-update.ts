@@ -1,6 +1,9 @@
 // Publish selection and Platformlarda Güncelle: the settings window, its saved choice and Hızlı Güncelle.
 import { platformUpdateWriteClosed } from './PlatformUpdateDialog'
-import { platformUpdateChoiceRecord, platformUpdatePlan, platformUpdatePreferencesFrom, platformUpdateSendsPictures, platformUpdateStoresFrom, readQuickPlatformUpdateChoice, type PlatformUpdateField, type PlatformUpdatePreferences } from './platform-update-fields'
+import {
+  platformUpdateChoiceRecord, platformUpdatePlan, platformUpdatePreferencesFrom, platformUpdateSendsPictures, platformUpdateStoresFrom, readQuickPlatformUpdateChoice,
+  type PlatformUpdateField, type PlatformUpdatePreferences
+} from './platform-update-fields'
 import { productUpdateCapabilities, quickPlatformUpdateTargets } from '../platform-update-targets'
 import { isProductPublicationConnection } from '../shared'
 import { trendyolCardAwaitsApproval } from '../trendyol-unapproved'

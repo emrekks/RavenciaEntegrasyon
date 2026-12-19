@@ -16,7 +16,10 @@ const fixture = vi.hoisted(() => {
     offerId: null, listPrice: 100, salePrice: 90, defaultListPrice: 100, defaultSalePrice: 90, currency: 'TRY', offerStatus: null, priceVersion: null,
     offerVersion: null, vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: null, safetyStock: 0,
     mediaUrls: state.assigned ? [colour === 'Bej' ? gallery[0] : gallery[1]] : [], options: { Renk: colour, Beden: size }, attributes: [],
-    platformStatuses: state.trendyol ? [{ platform: 'Trendyol Mağaza', platformCode: 'TRENDYOL', connectionId: 't1', isLinked: true, isMatched: state.trendyol === 'LIVE', isMissing: false, status: state.trendyol, listingStatus: state.trendyol }] : null
+    platformStatuses: state.trendyol ? [{
+      platform: 'Trendyol Mağaza', platformCode: 'TRENDYOL', connectionId: 't1', isLinked: true, isMatched: state.trendyol === 'LIVE', isMissing: false,
+      status: state.trendyol, listingStatus: state.trendyol
+    }] : null
   })
   const product = () => ({
     id: 'p1', version: 3, title: 'Ürün', description: 'Açıklama', brandId: 'b1', categoryId: 'c1', status: 'ACTIVE', updatedAt: '2026-12-19T09:00:00Z',
