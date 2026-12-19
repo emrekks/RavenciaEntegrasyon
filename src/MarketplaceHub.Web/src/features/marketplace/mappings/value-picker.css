@@ -27,9 +27,7 @@
 /* The likely values listed first (never chosen for the user), then the whole list. */
 @layer features {
   .vp-group { margin: 0; padding: 6px 10px 4px; color: var(--rv-color-muted); font-size: 12px; font-weight: 600; }
-}
-.vp-trigger:disabled { cursor: not-allowed; opacity: .6; }
-@layer features {
+  .vp-trigger:disabled { cursor: not-allowed; opacity: .6; }
   .vp-list > button.is-after-group { position: relative; margin-top: 11px; }
   .vp-list > button.is-after-group::before { content: ""; position: absolute; inset: -6px 10px auto; height: 1px; background: var(--rv-color-border); }
 }

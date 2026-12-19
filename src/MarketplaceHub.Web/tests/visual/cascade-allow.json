@@ -118,19 +118,6 @@
       "verified": "layer-states.mjs: 0 pairs left in scope (own sheet, rr-components, filter-bar design step, value picker). Raporlar: explanation cards opened by hover and by focus, hover of the expand button, search focus, payout rows and the date trigger read in a browser on the preview. Smoke and the layout test: 0 findings, 19 Dec 2026."
     },
     {
-      "id": "unlayer-states-stock-resend",
-      "commit": "layer-states",
-      "file": "src/features/catalog/products/stock-resend.css",
-      "from": "features",
-      "to": null,
-      "declarations": 2,
-      "fingerprint": "cffe73802f8a98825d68f5b7046af83787e7cef4",
-      "pairs": 2,
-      "what": "The declarations of stock-resend.css that went from @layer features back to unlayered, each where it stood in the file: the state and override rules (hover, focus, open, active, is-*, :has()) that the unlayered base rule of the same element, in this sheet or in a shared one, beat only because of the layer. Each pair of them changed winner back to what it was before the sheet was layered.",
-      "why": "An unlayered rule beats every layered one, so the layered state rule never showed (the Raporlar explanation cards never opened). The restored rules stand where they stood before the layering, so the order and specificity are the old ones; tests/visual/layer-states.mjs lists every such pair and now finds none.",
-      "verified": "layer-states.mjs: 0 pairs left in scope (own sheet, rr-components, filter-bar design step, value picker). Raporlar: explanation cards opened by hover and by focus, hover of the expand button, search focus, payout rows and the date trigger read in a browser on the preview. Smoke and the layout test: 0 findings, 19 Dec 2026."
-    },
-    {
       "id": "unlayer-states-publish-gaps",
       "commit": "layer-states",
       "file": "src/features/catalog/products/publish-gaps/publish-gaps.css",
@@ -153,19 +140,6 @@
       "fingerprint": "19d59d1b528e499e0ae3bcd41cfdaa0c1265a1a3",
       "pairs": 20,
       "what": "The declarations of mapping-design-system.css that went from @layer features back to unlayered, each where it stood in the file: the state and override rules (hover, focus, open, active, is-*, :has()) that the unlayered base rule of the same element, in this sheet or in a shared one, beat only because of the layer. Each pair of them changed winner back to what it was before the sheet was layered.",
-      "why": "An unlayered rule beats every layered one, so the layered state rule never showed (the Raporlar explanation cards never opened). The restored rules stand where they stood before the layering, so the order and specificity are the old ones; tests/visual/layer-states.mjs lists every such pair and now finds none.",
-      "verified": "layer-states.mjs: 0 pairs left in scope (own sheet, rr-components, filter-bar design step, value picker). Raporlar: explanation cards opened by hover and by focus, hover of the expand button, search focus, payout rows and the date trigger read in a browser on the preview. Smoke and the layout test: 0 findings, 19 Dec 2026."
-    },
-    {
-      "id": "unlayer-states-value-picker",
-      "commit": "layer-states",
-      "file": "src/features/marketplace/mappings/value-picker.css",
-      "from": "features",
-      "to": null,
-      "declarations": 2,
-      "fingerprint": "cff508d9797a7d03f47aa2a4375e4f99b295ae28",
-      "pairs": 11,
-      "what": "The declarations of value-picker.css that went from @layer features back to unlayered, each where it stood in the file: the state and override rules (hover, focus, open, active, is-*, :has()) that the unlayered base rule of the same element, in this sheet or in a shared one, beat only because of the layer. Each pair of them changed winner back to what it was before the sheet was layered.",
       "why": "An unlayered rule beats every layered one, so the layered state rule never showed (the Raporlar explanation cards never opened). The restored rules stand where they stood before the layering, so the order and specificity are the old ones; tests/visual/layer-states.mjs lists every such pair and now finds none.",
       "verified": "layer-states.mjs: 0 pairs left in scope (own sheet, rr-components, filter-bar design step, value picker). Raporlar: explanation cards opened by hover and by focus, hover of the expand button, search focus, payout rows and the date trigger read in a browser on the preview. Smoke and the layout test: 0 findings, 19 Dec 2026."
     },

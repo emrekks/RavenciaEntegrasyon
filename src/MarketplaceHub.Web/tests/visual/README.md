@@ -167,11 +167,3 @@ npm run check:layout-allow                                       # the exception
   only shrinks. Owner-accepted exceptions go to `layout-allow.mjs` with his dated words instead.
 - Tablet widths (`tabletWidths`, 1024 and 800 px) are measured on every non-phone screen and on the pages UX-001 found
   sliding sideways; since 14 Dec 2026 their findings gate like every other width (baseline and allow-list as below).
-
-`npm run check:layer-states` (`tests/visual/layer-states.mjs`) guards the other half of layering: a rule in an `@layer` always loses to an
-unlayered one, whatever the specificity. It lists every layered rule that the unlayered base rule of the same element, in its own stylesheet
-or in a shared one (rr-components, the filter-bar design step, the value picker), beats although it would win unlayered, with a state or
-other override in its selector (hover, focus, open, `.is-*`, `:has()`). 19 Dec 2026: reports.css had gone into `@layer features` with its
-`.reports-hover-tip { opacity: 0 }` left unlayered, so no explanation card opened on the live panel; the style snapshot saw only the closed
-state, and the cascade check's rule `layer-reports` had approved the flipped pairs in bulk. The fix is to leave the state rule unlayered
-(next to its base), not to approve the pair; `layer-states-allow.json` holds only pairs that cannot meet, with the reason.
