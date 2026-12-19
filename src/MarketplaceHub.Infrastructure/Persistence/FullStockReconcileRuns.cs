@@ -702,8 +702,8 @@ internal static class FullStockReconcileRuns
         var open = connection is not null && await AutomaticPriceStockWrites.IsOpenAsync(db, schedule.TenantId, schedule.ConnectionId, cancellationToken);
         // Every slot that starts nothing says why (the flow row shows it); a slot is used once either way.
         var skipped = connection is null || !Platforms.Contains(connection.PlatformCode) ? "Bağlantı bulunamadı." : await WriteGateDecision.ReconcileStartAsync(db, configuration, connection, open, global, cancellationToken);
-        // Write gates, plan item 6 phase F1: what the connection's own gates said (SkipReason), kept apart from the run-state and
-        // item reasons that overwrite `skipped` below, to be compared with WritePermission's schedule stage once the slot is saved.
+        // Write gates: what the connection's own gates said (SkipReason), kept apart from the run-state and item reasons that
+        // overwrite `skipped` below, for the slot's own answer WritePermission's schedule stage is decided with (ReconcileSlotAsync).
         var gateClosed = skipped is not null;
         // A sub-daily schedule (plan of 5 Dec 2026, S1): its slot at the schedule's hour is the day's deep run, exactly as a
         // DAILY slot with its Mode; every other slot is an hourly cycle with the schedule's own CycleMode (SHADOW when none is
@@ -741,6 +741,9 @@ internal static class FullStockReconcileRuns
             // is known anywhere (bucket capacities live in the adapters), so "below 50 % headroom" cannot be measured.
             if (skipped is null && ReadQuotaFull(connection!.Id, now)) skipped = FullStockReconcilePolicy.SkippedQuotaReason;
         }
+        // Write gates (ARC-012 F4): every slot is also decided by WritePermission's schedule stage, which can only skip one that would send.
+        var slotRefusal = await WriteGateDecision.ReconcileSlotAsync(db, configuration, schedule, connection, openRun, cycle is not null, global, !gateClosed && !pausedDeepRun && cycleSends, cancellationToken);
+        skipped ??= slotRefusal;
         if (skipped is null && mode != FullStockReconcileModes.Full)
         {
             // SHADOW and DIFF (plan of 2 Dec 2026, §1.1): the run opens in READ with no plan; its first round opens the read,
@@ -773,10 +776,6 @@ internal static class FullStockReconcileRuns
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         db.ChangeTracker.Clear();
-        // After the commit, so the shadow never reads inside the slot's transaction. Decides nothing.
-        await WriteGateShadow.Current.CompareAsync(db, configuration, cycle is null ? "FullStockReconcileRuns.StartScheduleAsync (deep run)" : "FullStockReconcileRuns.StartScheduleAsync (hourly cycle)",
-            schedule.TenantId, schedule.ConnectionId, !gateClosed && !pausedDeepRun && cycleSends, cancellationToken,
-            cycle is null ? WriteGateStage.NightlyScheduleSlot : WriteGateStage.HourlyScheduleSlot);
         return true;
     }
 

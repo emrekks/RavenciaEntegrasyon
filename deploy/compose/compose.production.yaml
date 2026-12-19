@@ -62,10 +62,10 @@ services:
       MarketplaceSync__OfferWriteModel__Accept__PTTAVM: "${MARKETPLACEHUB_OFFER_WRITE_ACCEPT_PTTAVM:-}"
       MarketplaceSync__OfferWriteModel__Accept__SHOPIFY: "${MARKETPLACEHUB_OFFER_WRITE_ACCEPT_SHOPIFY:-}"
       # Write gates F2 (WriteGateDecision.SwitchKey, owner approval 13 Dec 2026): whether a gate family also needs WritePermission (own gate AND it).
-      # Empty = the code default (on for the five measured families, off for the other six); true/false overrides it, any other value
-      # is a typo and counts as off (a Warning at start). Changing
-      # one is an owner-approved server step: the line in production.env, then the containers re-created (a redeploy or
-      # docker compose up -d), not a docker restart; compose passes only the variables named here.
+      # Empty = the code default (every family bound since ARC-012 F4, 19 Dec 2026); true/false overrides it (false leaves that family to
+      # its own gate), any other value is a typo and counts as off (a Warning at start). Changing one is an owner-approved server step:
+      # the line in production.env, then the containers re-created (a redeploy or docker compose up -d), not a docker restart; compose
+      # passes only the variables named here.
       MarketplaceSync__WriteGates__ChangeEnqueue__UseWritePermission: "${MARKETPLACEHUB_WRITE_GATE_CHANGE_ENQUEUE:-}"
       MarketplaceSync__WriteGates__AutomaticDispatch__UseWritePermission: "${MARKETPLACEHUB_WRITE_GATE_AUTOMATIC_DISPATCH:-}"
       MarketplaceSync__WriteGates__AutomaticSubmit__UseWritePermission: "${MARKETPLACEHUB_WRITE_GATE_AUTOMATIC_SUBMIT:-}"
@@ -77,6 +77,7 @@ services:
       MarketplaceSync__WriteGates__Publication__UseWritePermission: "${MARKETPLACEHUB_WRITE_GATE_PUBLICATION:-}"
       MarketplaceSync__WriteGates__InvoiceLink__UseWritePermission: "${MARKETPLACEHUB_WRITE_GATE_INVOICE_LINK:-}"
       MarketplaceSync__WriteGates__OrderAction__UseWritePermission: "${MARKETPLACEHUB_WRITE_GATE_ORDER_ACTION:-}"
+      MarketplaceSync__WriteGates__FullReconcileSlot__UseWritePermission: "${MARKETPLACEHUB_WRITE_GATE_FULL_RECONCILE_SLOT:-}"
       # Tenant filter shadow (ARC-011 F1): a measurement that counts queries compiled without a TenantId condition and changes nothing; on unless
       # switched off. Switching it off = MARKETPLACEHUB_TENANT_FILTER_SHADOW=false in production.env and a redeploy (compose passes only the variables named here).
       Database__TenantFilterShadow__Enabled: "${MARKETPLACEHUB_TENANT_FILTER_SHADOW:-true}"

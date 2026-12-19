@@ -6,12 +6,15 @@ using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The write gates WritePermission can decide, one switch each (plan item 6, phase F2; owner approval 13 Dec 2026):
+// The write gates WritePermission decides, one switch each (plan item 6, phase F2; owner approval 13 Dec 2026):
 // MarketplaceSync:WriteGates:<Family>:UseWritePermission. The first five were measured on live by the shadow (10-13 Dec 2026:
 // 33,485 worker comparisons, 0 differences) and bound on 14 Dec 2026; the price, panel send and panel SUBMIT families followed on
 // 19 Dec 2026 (ARC-012 phase F3, owner go of 19 Dec: 0 differences on live 15-18 Dec, and WriteGateBindingTests proves over the whole
-// input space that their own gates and WritePermission decide alike). The last three stay on their own gates until they are measured.
-// Setting a switch false leaves that family to its own gates (an env line and re-created containers).
+// input space that their own gates and WritePermission decide alike). The last four were bound the same day (ARC-012 phase F4: the
+// shadow's journal of 16-19 Dec 2026 showed 0 differences, publication SUBMIT 11, full-reconcile slots 366 (18 deep runs, 348
+// hourly cycles), invoice link 0 (5 since 10 Dec), order actions 0 (no such job ran); WriteGateBindingTests proves each over its
+// whole input space), and the shadow was deleted. Every family is bound by default; setting a switch false leaves that family to
+// its own gates (an env line and re-created containers).
 internal enum WriteGateFamily
 {
     // StockProjectionOutbox.EnqueueAsync / EnqueueSupersededAsync: ChangeEnqueue.
@@ -30,9 +33,14 @@ internal enum WriteGateFamily
     PanelSend,
     // PriceStockService.CheckSubmitGates of a manual job: PanelSubmit.
     PanelSubmit,
-    // Not measured yet (default off; WriteGateShadow still compares them): the product create SUBMIT, the invoice link queue, the
-    // shipment and return action jobs.
-    Publication, InvoiceLink, OrderAction
+    // ProductJobService.CreateProductCore, the product create SUBMIT: PublicationSubmit.
+    Publication,
+    // InvoiceFollowUpJobs.QueueMarketplaceDeliveryAfterDocument, the invoice link queue (InvoiceQueueAsync): InvoiceQueue.
+    InvoiceLink,
+    // ActionJobService, the shipment and return action jobs: ShipmentJob, ReturnJob.
+    OrderAction,
+    // FullStockReconcileRuns.StartScheduleAsync, a slot that would send (ReconcileSlotAsync): NightlyScheduleSlot, HourlyScheduleSlot.
+    FullReconcileSlot
 }
 
 // What a bound gate decided (own check AND WritePermission), and WritePermission's reasons when it alone refused.
@@ -41,7 +49,7 @@ internal sealed record WriteGateVerdict(bool Allowed, IReadOnlyList<WritePermiss
 // Plan item 6, phase F2: a bound gate lets a write through only when BOTH its own composed check and WritePermission.EvaluateStage
 // do (allowed = own && permission: no write refused today is allowed after), over the rows the gate reads, read on the path's
 // own context (inside its transaction, if any: the same rows its own gates read, so no other row is locked or seen). Every
-// difference is recorded (WriteGateShadow.RecordBound, an Error line). A refusal by the own check goes out as today; one by
+// difference is recorded (WriteGateLog.RecordBound, an Error line). A refusal by the own check goes out as today; one by
 // WritePermission alone is mapped onto the path's own codes. An evaluation that throws leaves the own decision alone for that call;
 // a read that throws fails the path exactly as its own read of the same rows would.
 internal static class WriteGateDecision
@@ -56,8 +64,8 @@ internal static class WriteGateDecision
 
     public static string SwitchKey(WriteGateFamily family) => $"{KeyPrefix}{family}:UseWritePermission";
 
-    public static bool DefaultBound(WriteGateFamily family) =>
-        family is not (WriteGateFamily.Publication or WriteGateFamily.InvoiceLink or WriteGateFamily.OrderAction);
+    // Every family is bound by default since ARC-012 F4 (19 Dec 2026); the switch stays as the way back for one family.
+    public static bool DefaultBound(WriteGateFamily family) => Enum.IsDefined(family);
 
     // The switch as production.env sets it through compose (deploy/compose/compose.production.yaml passes every family with an
     // empty default): missing or empty = the code default; "true"/"false" (any case, trimmed) = that; any other value is a typo
@@ -128,16 +136,16 @@ internal static class WriteGateDecision
     // that call (today's behaviour; a stock change is never dropped because of it).
     internal static WriteGateVerdict Decide(string path, WriteGateStage stage, WriteGateSnapshot snapshot, bool legacy)
     {
-        var shadow = WriteGateShadow.Current;
+        var log = WriteGateLog.Current;
         bool passes;
         IReadOnlyList<WritePermissionReason> reasons;
         try { (passes, reasons) = WritePermission.EvaluateStage(snapshot, stage); }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            shadow.ReportBoundFailure(path, exception);
+            log.ReportBoundFailure(path, exception);
             return new(legacy, []);
         }
-        shadow.RecordBound(path, stage, legacy, passes, snapshot.Connection, reasons);
+        log.RecordBound(path, stage, legacy, passes, snapshot.Connection, reasons);
         return legacy && passes ? new(true, []) : new(false, passes ? [] : reasons);
     }
 
@@ -167,6 +175,37 @@ internal static class WriteGateDecision
     }
 
     private static readonly IConfiguration Empty = new ConfigurationBuilder().Build();
+
+    // The label the invoice link queue was measured and is counted under (its old home, kept: it is data).
+    private const string InvoicePath = "InvoicingJobProcessor.QueueMarketplaceDeliveryAfterDocument";
+
+    // InvoiceFollowUpJobs.QueueMarketplaceDeliveryAfterDocument: skip is InvoiceMarketplaceAutoDeliveryPolicy.SkipReason (null: the
+    // invoice is queued for delivery). Bound to the InvoiceQueue stage, which takes the document link as ready: a missing link is an
+    // item condition that also hides every other reason, so that answer stays the policy's alone. A refusal by the policy keeps its
+    // own code; one by WritePermission alone is named as the policy names its skips. It can only hold a delivery back, never queue
+    // one the policy did not (no invoice is sent by this: the delivery job is the owner-approved invoice's own follow-up).
+    internal static async Task<string?> InvoiceQueueAsync(AppDbContext db, IConfiguration configuration, Guid tenantId, PlatformConnection? connection, string? skip, CancellationToken cancellationToken)
+    {
+        if (connection is null || skip == InvoiceMarketplaceAutoDeliveryPolicy.LinkMissingCode) return skip;
+        var verdict = await DecideByIdAsync(db, configuration, WriteGateFamily.InvoiceLink, InvoicePath, WriteGateStage.InvoiceQueue, tenantId, connection.Id, skip is null, cancellationToken);
+        return verdict.Allowed ? null : skip ?? InvoiceSkip(verdict.Reasons);
+    }
+
+    // FullStockReconcileRuns.StartScheduleAsync: the slot's schedule stage (NightlyScheduleSlot for the deep run, HourlyScheduleSlot for
+    // an hourly cycle) over what the slot itself read: the connection, its schedule, the open run it found, the server's flag and the
+    // connection's PRICE_WRITE/STOCK_WRITE rows (no other row). own: the slot's own answer (its write gate open, no paused deep run, a
+    // slot that sends). Every slot with a connection is decided and counted; the answer is a skip reason (WritePermission's first, as
+    // the flow row shows it) only where the slot's own answer was open and WritePermission alone refused; null otherwise, or switched off.
+    internal static async Task<string?> ReconcileSlotAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileSchedule schedule, PlatformConnection? connection,
+        FullStockReconcileRun? openRun, bool hourly, bool global, bool own, CancellationToken cancellationToken)
+    {
+        if (connection is null || !Bound(configuration, WriteGateFamily.FullReconcileSlot)) return null;
+        var stage = hourly ? WriteGateStage.HourlyScheduleSlot : WriteGateStage.NightlyScheduleSlot;
+        var policies = await PoliciesAsync(db, connection.TenantId, [connection.Id], stage, cancellationToken);
+        var snapshot = Snapshot(connection, global, policies[connection.Id]) with { Schedule = schedule, OpenRun = openRun };
+        var verdict = Decide($"FullStockReconcileRuns.StartScheduleAsync ({(hourly ? "hourly cycle" : "deep run")})", stage, snapshot, own);
+        return verdict.Allowed || !own ? null : verdict.Reasons.FirstOrDefault()?.Message ?? "Otomatik fiyat-stok yazması kapalı.";
+    }
 
     // WritePermission's refusal of an invoice link the delivery policy let through (a difference the comparison logs), as the policy
     // names its own skips (InvoiceMarketplaceAutoDeliveryPolicy).

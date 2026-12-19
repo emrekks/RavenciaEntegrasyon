@@ -44,14 +44,11 @@ internal sealed class ActionJobService(
     private Task<bool> ExternalWriteAllowedAsync(Guid tenantId, Guid connectionId, string resourceType, CancellationToken cancellationToken) =>
         writeSwitches.ExternalWriteAllowedAsync(tenantId, connectionId, resourceType, cancellationToken);
 
-    // Write gates, plan item 6: the job's gate decision, compared with WritePermission's stage (WriteGateShadow), then handed back
-    // unchanged; with MarketplaceSync:WriteGates:OrderAction:UseWritePermission set (default off, not measured yet) the stage
-    // decides instead (WriteGateDecision), the refusal staying the job's own.
-    private async Task<bool> ShadowGate(string path, Guid tenantId, Guid connectionId, bool allowed, WriteGateStage stage, CancellationToken cancellationToken)
-    {
-        await WriteGateShadow.Current.CompareAsync(db, null, path, tenantId, connectionId, allowed, cancellationToken, stage);
-        return (await WriteGateDecision.DecideByIdAsync(db, null, WriteGateFamily.OrderAction, path, stage, tenantId, connectionId, allowed, cancellationToken)).Allowed;
-    }
+    // Write gates (ARC-012 F4, 19 Dec 2026): the job's own gate decision AND WritePermission's stage (ShipmentJob / ReturnJob) over the
+    // same configuration (MarketplaceSync:WriteGates:OrderAction:UseWritePermission, bound by default; WriteGateDecision); a refusal
+    // stays the job's own.
+    private async Task<bool> WriteGate(string path, Guid tenantId, Guid connectionId, bool allowed, WriteGateStage stage, CancellationToken cancellationToken) =>
+        (await WriteGateDecision.DecideByIdAsync(db, writeSwitches.Configuration, WriteGateFamily.OrderAction, path, stage, tenantId, connectionId, allowed, cancellationToken)).Allowed;
 
     private Task<string?> ConnectionPlatformCode(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
         orderIngestion.ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
@@ -84,7 +81,7 @@ internal sealed class ActionJobService(
         var package = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == payload.PackageId && x.ConnectionId == connectionId, cancellationToken);
         if (package is null) throw new JobProcessingException(JobExecutionResult.Blocked("SHIPMENT_PACKAGE_NOT_FOUND",
             "Paket panelde artık yok (mağaza verisi sıfırlanmış olabilir); pazaryerine bir şey gönderilmedi. Siparişi yenileyip işlemi yeniden başlatın."));
-        if (!await ShadowGate("ActionJobService.ShipmentAction", tenantId, connectionId, await ExternalWriteAllowedAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Shipment,
+        if (!await WriteGate("ActionJobService.ShipmentAction", tenantId, connectionId, await ExternalWriteAllowedAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Shipment,
             cancellationToken), WriteGateStage.ShipmentJob, cancellationToken)) throw new JobProcessingException(JobExecutionResult.Blocked("EXTERNAL_WRITE_POLICY_DISABLED",
             "Kargo dış yazma akışı kapalı; pazar yeri isteği gönderilmedi."));
         var effect = await effectGuard.FindAsync(tenantId, MarketplaceJobTypes.ShipmentAction, job.EffectIdempotencyKey, cancellationToken);
@@ -254,7 +251,7 @@ internal sealed class ActionJobService(
         if (decision.Status == "MANUAL_REVIEW") throw new JobProcessingException(JobExecutionResult.ManualReview(decision.ErrorCode ?? "RETURN_ACTION_REVIEW_REQUIRED", "İade kararı manuel inceleme bekliyor.", decision.ExternalOperationId));
         var claim = await db.ReturnClaims.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == decision.ClaimId && x.ConnectionId == connectionId, cancellationToken);
         if (claim is null) throw new JobProcessingException(JobExecutionResult.Blocked("RETURN_CLAIM_NOT_FOUND", "İade talebi panelde artık yok (müşteri iptal etmiş olabilir); pazaryerine bir şey gönderilmedi."));
-        if (!await ShadowGate("ActionJobService.ReturnAction", tenantId, connectionId, await ExternalWriteAllowedAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Return,
+        if (!await WriteGate("ActionJobService.ReturnAction", tenantId, connectionId, await ExternalWriteAllowedAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Return,
             cancellationToken), WriteGateStage.ReturnJob, cancellationToken)) throw new JobProcessingException(JobExecutionResult.Blocked("EXTERNAL_WRITE_POLICY_DISABLED",
             "İade dış yazma akışı kapalı; pazar yeri isteği gönderilmedi."));
         var returnLines = db.ReturnLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClaimId == claim.Id);

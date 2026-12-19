@@ -436,11 +436,13 @@ Platform başına karar anahtarı `MarketplaceSync:OfferWriteModel:DecideFrom:<P
 ## Yazma kapıları anahtarları (F2)
 
 Anahtar `MarketplaceSync:WriteGates:<Aile>:UseWritePermission` (`WriteGateDecision.cs`), compose değişkeni `MARKETPLACEHUB_WRITE_GATE_<AİLE>`:
-`CHANGE_ENQUEUE`, `AUTOMATIC_DISPATCH`, `AUTOMATIC_SUBMIT`, `CATCH_UP_SCHEDULE`, `FULL_RECONCILE_START`, `PRICE_CHANGE_ENQUEUE`, `PANEL_SEND`, `PANEL_SUBMIT`
-(boşken açık: yolun kendi kapısı VE `WritePermission`), `PUBLICATION`, `INVOICE_LINK`, `ORDER_ACTION` (boşken kapalı: yolun kendi kapısı karar verir).
+`CHANGE_ENQUEUE`, `AUTOMATIC_DISPATCH`, `AUTOMATIC_SUBMIT`, `CATCH_UP_SCHEDULE`, `FULL_RECONCILE_START`, `PRICE_CHANGE_ENQUEUE`, `PANEL_SEND`, `PANEL_SUBMIT`,
+`PUBLICATION`, `INVOICE_LINK`, `ORDER_ACTION`, `FULL_RECONCILE_SLOT`. 19 Aralık 2026'dan (ARC-012 F4) beri on iki ailenin hepsi boşken açıktır: yazma ancak
+yolun kendi kapısı VE `WritePermission` izin verirse gider; `false` o aileyi yalnız kendi kapısına bırakır (acil geri dönüş).
 Varsayılan boş = kodun varsayılanı; `true`/`false` onu ezer; başka bir değer yazım hatasıdır ve kapalı sayılır (açılışta Warning). Değiştirmek sahibin onayladığı sunucu adımıdır: `deploy/secrets/production.env` içine
 satırı yazıp konteynerleri yeniden oluşturun (yeniden deploy ya da `docker compose up -d`); `docker restart` yetmez. Geri dönüş: satırı silip aynı adım.
-Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv MarketplaceSync__WriteGates__ChangeEnqueue__UseWritePermission`.
+Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv MarketplaceSync__WriteGates__ChangeEnqueue__UseWritePermission`;
+etkin değerlerin hepsi açılışta api ve worker günlüğünde tek satırdadır: `/prod-logs logs worker --since 30m --grep "Write gates bound"`.
 
 ## Kiracı filtresi gölgesi
 

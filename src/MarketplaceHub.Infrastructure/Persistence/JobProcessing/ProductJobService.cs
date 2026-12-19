@@ -69,23 +69,18 @@ internal sealed partial class ProductJobService(
     private Task<bool> HasHepsiburadaPublicationEvidenceAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
         writeSwitches.HasHepsiburadaPublicationEvidenceAsync(tenantId, connectionId, cancellationToken);
 
-    // Write gates, plan item 6 phase F1: a gate of the product-create SUBMIT answered `allowed`; handed back unchanged. A refusal is
-    // compared with WritePermission's PublicationSubmit stage at once (a closed gate closes the stage); an open gate only when it is
-    // the last one (`last`), since the stage is open only when every gate is. With MarketplaceSync:WriteGates:Publication:UseWritePermission
-    // set (default off, not measured yet) the stage must also pass at the last gate.
-    private async Task<bool> ShadowPublicationSubmit(Guid tenantId, Guid connectionId, bool allowed, CancellationToken cancellationToken, bool last = false)
-    {
-        if (!allowed || last)
-        {
-            await WriteGateShadow.Current.CompareAsync(db, configuration, "ProductJobService.CreateProductCore (submit)", tenantId, connectionId, allowed, cancellationToken, WriteGateStage.PublicationSubmit);
-            return (await WriteGateDecision.DecideByIdAsync(db, configuration, WriteGateFamily.Publication, "ProductJobService.CreateProductCore (submit)", WriteGateStage.PublicationSubmit,
-                tenantId, connectionId, allowed, cancellationToken)).Allowed;
-        }
-        return allowed;
-    }
+    // Write gates (ARC-012 F4, 19 Dec 2026): a gate of the product-create SUBMIT answered `allowed`. A refusal is decided with
+    // WritePermission's PublicationSubmit stage at once (a closed gate closes the stage; the decision is counted), an open gate only
+    // when it is the last one (`last`), since the stage is open only when every gate is: there the stage must also pass
+    // (MarketplaceSync:WriteGates:Publication:UseWritePermission, bound by default; WriteGateDecision).
+    private async Task<bool> PublicationSubmitGate(Guid tenantId, Guid connectionId, bool allowed, CancellationToken cancellationToken, bool last = false) =>
+        !allowed || last
+            ? (await WriteGateDecision.DecideByIdAsync(db, configuration, WriteGateFamily.Publication, "ProductJobService.CreateProductCore (submit)", WriteGateStage.PublicationSubmit,
+                tenantId, connectionId, allowed, cancellationToken)).Allowed
+            : allowed;
 
-    // WritePermission's refusal of a SUBMIT every gate let through (only with the Publication switch on; a difference the comparison
-    // logs), named as the first gate names its own.
+    // WritePermission's refusal of a SUBMIT every gate let through (a difference the decision logs as an Error), named as the first
+    // gate names its own.
     private Task<JobExecutionResult> PublicationWritesOff(Guid tenantId, Guid connectionId, ChannelListingProfile profile, ProductPublicationJobPayload payload, CancellationToken cancellationToken) =>
         MarkPublicationResult(tenantId, connectionId, profile, "BLOCKED", "EXTERNAL_WRITES_DISABLED",
             JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma anahtarı kapalı; pazar yeri isteği gönderilmedi."), cancellationToken, payload.PayloadHash);
