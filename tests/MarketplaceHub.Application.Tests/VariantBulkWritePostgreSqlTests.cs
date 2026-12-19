@@ -18,7 +18,7 @@ namespace MarketplaceHub.Application.Tests;
 // outbox announces each card once a save instead of once a write; it is compared by aggregate at its last version.
 // Invented data, the fixture's own tenant.
 [Collection("postgres-integration")]
-public sealed class VariantBulkWritePostgreSqlTests(ApiEndToEndFixture fixture, Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<ApiEndToEndFixture>
+public sealed partial class VariantBulkWritePostgreSqlTests(ApiEndToEndFixture fixture, Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<ApiEndToEndFixture>
 {
     private const string Reason = "Hızlı varyant fiyat düzenleme";
     private const string StockReason = "Hızlı varyant stok düzenleme";
@@ -275,10 +275,11 @@ public sealed class VariantBulkWritePostgreSqlTests(ApiEndToEndFixture fixture, 
         Assert.Equal(actual, await SnapshotAsync(fixture.TenantId, bulk));
     }
 
-    // 1.020 variants (60 colours × 17 sizes) over six marketplaces, 7.140 writes in one request: the time a very large Toplu
-    // Düzenleme Kaydet takes now (printed), every write saved and sent once.
+    // 1.020 variants (60 colours × 17 sizes) over six marketplaces, 7.140 writes in the window's requests of 500 variants (the
+    // request limit, VariantBulkWriteService.MaxWrites): the time a very large Toplu Düzenleme Kaydet takes now (printed), every
+    // write saved and sent once.
     [PostgreSqlFact]
-    public async Task AThousandVariants_AreWrittenInOneRequest()
+    public async Task AThousandVariants_AreWrittenInThreeRequests()
     {
         var connections = await SeedConnectionsAsync();
         var world = await SeedWorldAsync(connections, "VB-K", 60, 17);
@@ -286,8 +287,10 @@ public sealed class VariantBulkWritePostgreSqlTests(ApiEndToEndFixture fixture, 
         signIn.Dispose();
         var cells = Cells(world);
         var clock = Stopwatch.StartNew();
-        var (outcomes, _) = await SaveThroughBulkWritesAsync(client, csrf, world, cells, $"bulk-writes:{Guid.NewGuid():N}");
-        output.WriteLine(Invariant($"{cells.Count} variants, {cells.Count * 7} writes: bulk-writes 1 request {clock.Elapsed.TotalMilliseconds:0} ms"));
+        var outcomes = new List<StepOutcome>();
+        foreach (var chunk in cells.Chunk(VariantBulkWriteService.MaxWrites / 7))
+            outcomes.AddRange((await SaveThroughBulkWritesAsync(client, csrf, world, chunk, $"bulk-writes:{Guid.NewGuid():N}")).Outcomes);
+        output.WriteLine(Invariant($"{cells.Count} variants, {cells.Count * 7} writes: bulk-writes {cells.Chunk(VariantBulkWriteService.MaxWrites / 7).Count()} requests {clock.Elapsed.TotalMilliseconds:0} ms"));
         Assert.Equal(cells.Count * 7, outcomes.Count);
         Assert.All(outcomes, x => Assert.Equal(200, x.Status));
         var snapshot = await SnapshotAsync(fixture.TenantId, world);
@@ -354,7 +357,10 @@ public sealed class VariantBulkWritePostgreSqlTests(ApiEndToEndFixture fixture, 
             (new { reason = Reason, rows = new object?[] { good, new { variantId = world.Variant(1), offers = new object?[] { null } } } }, HttpStatusCode.BadRequest, "INVALID_REQUEST_BODY"),
             (new { reason = Reason, rows = new object?[] { good, new { variantId = Guid.Empty, panelPrice = new { expectedVersion = 1, listPrice = 925m, salePrice = 925m } } } }, HttpStatusCode.BadRequest, "INVALID_REQUEST_BODY"),
             (new { reason = Reason, rows = new object?[] { good, new { variantId = world.Variant(1) } } }, HttpStatusCode.UnprocessableEntity, "VALIDATION_FAILED"),
-            (new { reason = Reason, rows = Array.Empty<object>() }, HttpStatusCode.UnprocessableEntity, "VALIDATION_FAILED")
+            (new { reason = Reason, rows = Array.Empty<object>() }, HttpStatusCode.UnprocessableEntity, "VALIDATION_FAILED"),
+            // Over the request limit (the window splits at the same one): refused whole.
+            (new { reason = Reason, rows = Enumerable.Range(0, VariantBulkWriteService.MaxRows + 1).Select(index => new { variantId = world.Variant(index % 2), stock = new { onHand = 1m, expectedOnHand = 5m } }) },
+                HttpStatusCode.UnprocessableEntity, "VALIDATION_FAILED")
         })
         {
             var request = ApiTestHost.Json(HttpMethod.Post, "/api/v1/variants/bulk-writes", csrf, body);

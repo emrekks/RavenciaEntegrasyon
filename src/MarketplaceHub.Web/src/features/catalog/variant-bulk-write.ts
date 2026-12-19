@@ -7,10 +7,11 @@ import { newIdempotencyKey } from '../../shared/idempotency'
 // answers and marketplace sends of its single request (PATCH /variants/{id}/default-prices, PUT /inventory/{id}/on-hand,
 // PATCH /channel-offers/{id}). Shared by Toplu Düzenleme's Kaydet and the filter-wide bulk price and stock actions.
 export const variantBulkWritesPath = '/variants/bulk-writes'
-// Rows and writes a request: well inside the server's limits (2.000 rows, 16.000 writes) and the client's 90-second write
-// limit (1.020 variants with six marketplaces each, 7.140 writes, took 2,4 s in one request on a test database).
+// Rows and writes a request, the server's own limits (VariantBulkWriteService.MaxRows, MaxWrites): the longest answer (every
+// write refused with its message) stays under the 1 MiB the server keeps for a resend under the same key. 500 variants with
+// six marketplaces each (3.500 writes) are one request, about a second on a test database.
 export const variantBulkRowLimit = 1000
-export const variantBulkWriteLimit = 8000
+export const variantBulkWriteLimit = 3500
 
 export type BulkOfferWrite = { offerId: string; expectedVersion: number; command: unknown }
 export type VariantBulkRow = {

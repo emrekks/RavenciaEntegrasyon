@@ -28,11 +28,20 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // own (the old path), so a failure never answers for more writes than it touched.
 internal sealed class VariantBulkWriteService(IServiceScopeFactory scopes, TimeProvider timeProvider, ILogger<VariantBulkWriteService> logger) : IVariantBulkWriteService
 {
-    internal const int MaxRows = 2000;
-    internal const int MaxWrites = 16_000;
+    // A request's limits, the window's own (variant-bulk-write.ts): the answer the Idempotency-Key keeps for a resend is at most
+    // 1 MiB (IdempotentResponse.MaximumStoredBodyBytes), and a refused write answers with its message, about 210 bytes (a saved
+    // one about 100). 3.500 writes with every offer refused answer about 0.7 MiB (VariantBulkWritePostgreSqlTests); 2.000 rows
+    // and 14.000 writes answered 2.8 MB, which would replay as an empty 200 and the window would call saved writes failed.
+    internal const int MaxRows = 1000;
+    internal const int MaxWrites = 3500;
     internal const int PriceChunkRows = 100;
     internal const int StockChunkRows = 200;
     private const int PriceChunkAttempts = 3;
+
+    // A test's hook: runs after a price chunk read its rows and changed them, before it saves them (another writer moving a row meanwhile).
+    internal Func<CancellationToken, Task>? BeforePriceSave { get; init; }
+    // A test's hook: runs in a stock chunk's transaction after it read its rows and changed them, before it saves them.
+    internal Func<CancellationToken, Task>? BeforeStockSave { get; init; }
 
     private sealed record Answers(VariantBulkWriteResult?[] Panel, VariantBulkWriteResult?[] Stock, List<VariantBulkWriteResult>[] Offers);
     private sealed record StockRow(int Index, Guid VariantId, StockSetCommand Command, string Key);
@@ -152,6 +161,7 @@ internal sealed class VariantBulkWriteService(IServiceScopeFactory scopes, TimeP
         {
             await StockMovementWriter.CloseShortfallNoticesAsync(db, tenantId, changedItems, now, cancellationToken);
             await StockProjectionOutbox.EnqueueAsync(db, tenantId, changes, now, cancellationToken);
+            if (BeforeStockSave is { } beforeSave) await beforeSave(cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
         }
         await transaction.CommitAsync(cancellationToken);
@@ -233,6 +243,7 @@ internal sealed class VariantBulkWriteService(IServiceScopeFactory scopes, TimeP
             try { await StockProjectionOutbox.EnqueueOfferChangesAsync(db, tenantId, queued, now, cancellationToken); }
             finally { db.ChangeTracker.AutoDetectChangesEnabled = detects; }
         }
+        if (BeforePriceSave is { } beforeSave) await beforeSave(cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return written;
     }
@@ -283,8 +294,9 @@ internal sealed class VariantBulkWriteService(IServiceScopeFactory scopes, TimeP
         }
     }
 
-    // A write in its own scope, as its single request would run: an argument it refuses answers 400 and an unexpected failure
-    // answers that write alone (500, logged); the request being aborted stops them all.
+    // A write in its own scope, as its single request would run: an argument it refuses answers 400 with the old endpoint's code
+    // and words (RequestArgumentError), an unexpected failure answers that write alone (500, logged); the request being
+    // aborted stops them all.
     private async Task<VariantBulkWriteResult> RunSingleAsync(Guid id, Func<IServiceProvider, Task<(ServiceError? Error, long? Version)>> write, CancellationToken cancellationToken)
     {
         try
@@ -293,9 +305,11 @@ internal sealed class VariantBulkWriteService(IServiceScopeFactory scopes, TimeP
             var (error, version) = await write(scope.ServiceProvider);
             return error is null ? VariantBulkWriteResult.Ok(id, version) : VariantBulkWriteResult.Of(id, error);
         }
-        catch (ArgumentException)
+        catch (ArgumentException exception)
         {
-            return new(id, 400, "INVALID_REQUEST", "İstek geçersiz; değerleri kontrol edip yeniden deneyin.", null);
+            // The code and words the old endpoint's single writes answered (RequestArgumentError, the group's argument answer).
+            var (code, message) = RequestArgumentError.From(exception);
+            return new(id, 400, code, message, null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {

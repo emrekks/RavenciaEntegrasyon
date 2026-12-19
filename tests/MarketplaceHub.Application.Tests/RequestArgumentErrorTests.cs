@@ -1,4 +1,3 @@
-using MarketplaceHub.Api.Security;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;

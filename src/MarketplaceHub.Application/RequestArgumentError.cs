@@ -1,4 +1,4 @@
-namespace MarketplaceHub.Api.Security;
+namespace MarketplaceHub.Application;
 
 // An ArgumentException that reaches an endpoint becomes a 400. Only the panel's own request checks
 // (page size, cursor) are shown as they are; any other message comes from deeper code, is not meant
