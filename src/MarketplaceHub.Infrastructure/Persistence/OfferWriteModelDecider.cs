@@ -1,6 +1,5 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
-using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -16,13 +15,19 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   travels on the job (PriceInventoryJobPayload.ModelChoices); the SUBMIT rebuild replays exactly those (Replay), so the request it
 //   checks is the one queued and never turns SUPERSEDED for a decision alone.
 // - A lane in doubt (its send ended UNKNOWN or AMBIGUOUS, nothing on its way) is decided even where the marks say "sent", so the
-//   value goes again (the owner's rule: a confirmation not known is not one), at most MaxUncertainRetries times a day per offer.
+//   value goes again (the owner's rule: a confirmation not known is not one), at most MaxUncertainRetries resends of the same value.
+// One send of an offer as the send log keeps it: when, the stock and sale price it carried (null: left out) and why (its trigger).
+internal sealed record OfferSendTrace(DateTimeOffset At, decimal? Quantity, decimal? SalePrice, string? Trigger = null);
+
 internal sealed class OfferWriteModelDecider
 {
     public static readonly OfferWriteModelDecider Legacy = new(null, null, null, false, new HashSet<string>(), null, new HashSet<Guid>());
 
-    // An offer whose sends ended UNKNOWN this many times in the last day is not sent again for its doubt alone: the marketplace keeps
-    // not answering for it, so it waits for the nightly read, which reads the marketplace's value and sends a real difference.
+    // A lane in doubt whose very value was sent again this many times for its doubt (in the last day, after the send that first carried
+    // it) is not sent again: it waits for the nightly read, which reads the marketplace's value and sends a real difference (review of
+    // 20 Dec 2026: no send every 15 minutes for an answer never given). Only resends of the same value count: ordinary sends of a value
+    // that changes during the day never do, and a new value starts the count again. An applied send that left the lane AMBIGUOUS
+    // (an older send never reported back, OverlapPending) counts like an UNKNOWN one: the lane is still in doubt after it.
     internal const int MaxUncertainRetries = 3;
     internal static readonly TimeSpan UncertainRetryWindow = TimeSpan.FromDays(1);
 
@@ -65,7 +70,7 @@ internal sealed class OfferWriteModelDecider
             uncertain = uncertainOffers ?? new HashSet<Guid>()
         };
 
-    // A SUBMIT rebuild's decider: the job's recorded choices, legacy for every other offer.
+    // A SUBMIT rebuild's decider: the job's recorded choices, legacy for every other offer (it reads no model row).
     internal static OfferWriteModelDecider Replay(IReadOnlyDictionary<Guid, OfferModelChoice> choices) =>
         new(null, null, null, false, new HashSet<string>(), null, new HashSet<Guid>()) { replay = choices };
 
@@ -95,8 +100,12 @@ internal sealed class OfferWriteModelDecider
             if (await shadow.ReadAcceptGuardsAsync(db, tenantId, connectionId, inFlight, cancellationToken) is { } guards) (refused, active) = (guards.Refused, guards.Active);
             else accepted = new HashSet<string>();
         }
-        var inDoubt = rowsRead.Values.Where(InDoubt).Select(row => row.OfferId).ToArray();
-        var uncertain = inDoubt.Length == 0 ? new HashSet<Guid>() : await WithinRetryBoundAsync(db, tenantId, connectionId, inDoubt, cancellationToken);
+        var inDoubt = rowsRead.Values.Where(InDoubt).ToArray();
+        // The bound is read on the shadow's own connection and timeout; a read that fails leaves the doubt unasked (legacy's answer).
+        var traces = inDoubt.Length == 0 ? null
+            : await shadow.ReadSendTracesAsync(db, tenantId, connectionId, [.. inDoubt.Select(row => row.OfferId)], composer.Clock.GetUtcNow() - UncertainRetryWindow, cancellationToken);
+        var uncertain = traces is null ? new HashSet<Guid>()
+            : inDoubt.Where(row => !DoubtResendsSpent(row, traces.GetValueOrDefault(row.OfferId) ?? [])).Select(row => row.OfferId).ToHashSet();
         return new(rowsRead, observations, shadow, read is null, accepted, composer, refused) { activeInFlightJobs = active, uncertain = uncertain };
     }
 
@@ -105,15 +114,29 @@ internal sealed class OfferWriteModelDecider
         row.StockMode == OfferLaneModes.Send && row.StockInFlightJobId is null && row.StockConfirmedState is OfferConfirmedStates.Unknown or OfferConfirmedStates.Ambiguous
         || row.StockMode != OfferLaneModes.Blocked && row.PriceInFlightJobId is null && row.PriceConfirmedState is OfferConfirmedStates.Unknown or OfferConfirmedStates.Ambiguous;
 
-    // The offers in doubt whose sends ended UNKNOWN fewer than MaxUncertainRetries times in the last day (the send log).
-    private static async Task<HashSet<Guid>> WithinRetryBoundAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid[] offerIds, CancellationToken cancellationToken)
+    // Whether every lane of the row that is in doubt has spent its resends: its sends (newest first) that carried the lane's desired
+    // value, counted back until a send that carried another value of that lane (a send that left the lane out is passed over); the first
+    // send of the value was its ordinary send, each one after it a resend for the doubt.
+    private static readonly HashSet<string> OwnerTriggers = new(StringComparer.Ordinal) { PriceStockSendTriggers.PanelSend, PriceStockSendTriggers.Resend, PriceStockSendTriggers.FullReconcile };
+
+    internal static bool DoubtResendsSpent(OfferWriteState row, IReadOnlyList<OfferSendTrace> sends)
     {
-        var since = DateTimeOffset.UtcNow - UncertainRetryWindow;
-        var spent = (await db.PriceStockSendLogs.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && offerIds.Contains(x.OfferId) && x.Result == PriceStockSendResults.Unknown && x.CreatedAt >= since)
-                .Select(x => x.OfferId).ToListAsync(cancellationToken))
-            .GroupBy(id => id).Where(group => group.Count() >= MaxUncertainRetries).Select(group => group.Key).ToHashSet();
-        return offerIds.Where(id => !spent.Contains(id)).ToHashSet();
+        bool Spent(Func<OfferSendTrace, decimal?> carried, decimal? desired)
+        {
+            if (desired is not { } value) return true;
+            var same = 0;
+            foreach (var send in sends)
+            {
+                // A send the owner started (Stok ve Fiyatı Gönder, a resend, a full reconcile) is his, never a resend for the doubt.
+                if (send.Trigger is { } trigger && OwnerTriggers.Contains(trigger) || carried(send) is not { } sent) continue;
+                if (sent != value) break;
+                same++;
+            }
+            return same - 1 >= MaxUncertainRetries;
+        }
+        var stockInDoubt = row.StockMode == OfferLaneModes.Send && row.StockInFlightJobId is null && row.StockConfirmedState is OfferConfirmedStates.Unknown or OfferConfirmedStates.Ambiguous;
+        var priceInDoubt = row.StockMode != OfferLaneModes.Blocked && row.PriceInFlightJobId is null && row.PriceConfirmedState is OfferConfirmedStates.Unknown or OfferConfirmedStates.Ambiguous;
+        return (!stockInDoubt || Spent(send => send.Quantity, row.StockDesired)) && (!priceInDoubt || Spent(send => send.SalePrice, row.PriceDesiredSale));
     }
 
     // The standard build's shortcut (Trendyol, Hepsiburada, Shopify): both marks current, no line and nothing decided.

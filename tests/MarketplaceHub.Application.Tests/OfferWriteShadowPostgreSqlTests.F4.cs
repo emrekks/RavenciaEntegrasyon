@@ -114,7 +114,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
 
         await using (var db = fixture.CreateContext())
         {
-            for (var i = 0; i < OfferWriteModelDecider.MaxUncertainRetries; i++)
+            for (var i = 0; i <= OfferWriteModelDecider.MaxUncertainRetries; i++)
                 db.PriceStockSendLogs.Add(new PriceStockSendLog
                 {
                     Id = Guid.CreateVersion7(),
@@ -129,7 +129,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
                     Currency = "TRY",
                     Trigger = "test",
                     Result = PriceStockSendResults.Unknown,
-                    CreatedAt = DateTimeOffset.UtcNow.AddHours(-1)
+                    CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-10 * (i + 1))
                 });
             await db.SaveChangesAsync();
         }

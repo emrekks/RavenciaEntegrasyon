@@ -159,7 +159,10 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
                 continue;
             }
             var model = choice.Model!.Value;
-            Assert.True(choice.Fields == new OfferWriteDecision.Fields(legacy.Stock || model.Stock, legacy.Price || model.Price), $"{c}: used {choice.Fields}, legacy {legacy}, model {model}");
+            // F4b: beyond legacy, only the lanes the model holds due for their doubt (UNKNOWN, AMBIGUOUS) go.
+            var (stockLane, priceLane) = OfferWriteModelDecider.Lanes(Row(c, offer, desired)!, offer, c.Code, desired);
+            var due = OfferWriteDecision.DoubtDue(model, stockLane, priceLane, c.Code);
+            Assert.True(choice.Fields == new OfferWriteDecision.Fields(legacy.Stock || due.Stock, legacy.Price || due.Price), $"{c}: used {choice.Fields}, legacy {legacy}, model {model}");
             Assert.Equal(choice.Fields == model, choice.FromModel);
             Assert.Equal(model == legacy, choice.Cause is null);
             if (choice.Cause is null) { byModel++; continue; }

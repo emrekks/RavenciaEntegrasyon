@@ -116,7 +116,35 @@ internal sealed partial class OfferWriteShadow
         }
     }
 
-    // A test's hook: runs first in ReadAcceptGuardsAsync (a read that fails or hangs).
+    // F4b: the given offers' sends since the given moment, newest first (the send log: when, and the stock and sale price each carried),
+    // for the retry bound of a lane in doubt (OfferWriteModelDecider.DoubtResendsSpent); on the shadow's own connection and timeout; null
+    // when it cannot be read in time (counted as a failed model read, logged).
+    internal async Task<IReadOnlyDictionary<Guid, List<OfferSendTrace>>?> ReadSendTracesAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid[] offerIds, DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(Timeout);
+            if (BeforeAcceptGuards is { } hook) await hook(timeout.Token);
+            await using var connection = Source(db)();
+            if (connection.State != System.Data.ConnectionState.Open) await connection.OpenAsync(timeout.Token);
+            await using var log = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options);
+            var from = since.ToUniversalTime();
+            var sent = await log.PriceStockSendLogs.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && offerIds.Contains(x.OfferId) && x.CreatedAt >= from)
+                .OrderByDescending(x => x.CreatedAt)
+                .Select(x => new { x.OfferId, x.CreatedAt, x.NewQuantity, x.NewSalePrice, x.Trigger }).ToListAsync(timeout.Token);
+            return sent.GroupBy(x => x.OfferId).ToDictionary(group => group.Key, group => group.Select(x => new OfferSendTrace(x.CreatedAt, x.NewQuantity, x.NewSalePrice, x.Trigger)).ToList());
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            Interlocked.Increment(ref decisionReadFailures);
+            logger?.LogWarning(exception, "Offer write model decision: the retry bound of the lanes in doubt could not be read; this build sends none for its doubt alone");
+            return null;
+        }
+    }
+
+    // A test's hook: runs first in ReadAcceptGuardsAsync and ReadSendTracesAsync (a read that fails or hangs).
     internal Func<CancellationToken, Task>? BeforeAcceptGuards { get; init; }
 
     // What an accepted reason needs besides the model rows: the variants whose price Trendyol refused (open marks) and which of the

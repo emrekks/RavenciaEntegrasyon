@@ -33,7 +33,13 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
             var barred = OfferWriteModelDecider.Decide(row, c.Model == ModelState.Unreadable, offer, c.Code, desired, legacy, Both, barred: true);
             if (string.IsNullOrWhiteSpace(c.Code)) { Assert.Equal(default, choice.Fields); continue; }
             // Never a send neither answer makes (F4: a lane the model holds due goes); barred: nothing left out; without a row: legacy.
-            var plain = row is null ? legacy : new OfferWriteDecision.Fields(legacy.Stock || choice.Model!.Value.Stock, legacy.Price || choice.Model!.Value.Price);
+            var plain = legacy;
+            if (row is not null && choice.Model is { } decided)
+            {
+                var (stockLane, priceLane) = OfferWriteModelDecider.Lanes(row, offer, c.Code, desired);
+                var due = OfferWriteDecision.DoubtDue(decided, stockLane, priceLane, c.Code);
+                plain = new(legacy.Stock || due.Stock, legacy.Price || due.Price);
+            }
             Assert.True((!choice.Fields.Stock || plain.Stock) && (!choice.Fields.Price || plain.Price), $"{c}: used {choice.Fields}, plain {plain}");
             Assert.Equal(plain, barred.Fields);
             if (row is null) Assert.Equal(legacy, choice.Fields);
@@ -99,7 +105,12 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
             if (string.IsNullOrWhiteSpace(c.Code)) { Assert.Equal(default, choice.Fields); continue; }
             // F4: the line goes when legacy sends it or the model holds a lane due (the builds ask a line whose marks are current only
             // when a lane is in doubt, LineDue).
-            var modelDue = choice.Model is { } lanes && (lanes.Stock || lanes.Price);
+            var modelDue = false;
+            if (row is not null && choice.Model is { } lanes)
+            {
+                var (stockLane, priceLane) = OfferWriteModelDecider.Lanes(row, offer, c.Code, desired);
+                modelDue = OfferWriteDecision.DoubtDue(lanes, stockLane, priceLane, c.Code) is { Stock: true } or { Price: true };
+            }
             Assert.True(choice.Fields.Stock == (legacyDue || modelDue), $"{platform} {c}: used {choice.Fields.Stock}, legacy {legacyDue}, model {modelDue}");
             if (choice.FromModel) { byModel++; continue; }
             // A due line on a consistent record whose model is synced goes by the model (a price not in force aside: the line still

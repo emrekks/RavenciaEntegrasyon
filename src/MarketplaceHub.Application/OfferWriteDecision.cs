@@ -63,9 +63,11 @@ public static class OfferWriteDecision
         if (model == legacy) return new(model, true, null, model);
         var stockAccepted = model.Stock != legacy.Stock && Accepts(StockLane, legacy.Stock, model.Stock, stock, code, accepted, barred);
         var priceAccepted = model.Price != legacy.Price && Accepts(PriceLane, legacy.Price, model.Price, price, code, accepted, barred);
-        // F4 (owner, 20 Dec 2026: a value whose confirmation is not known is not confirmed, it is sent): a lane the model holds due
-        // goes even where legacy would settle it (a send that ended UNKNOWN or AMBIGUOUS, a send in flight with another value).
-        var used = new Fields(stockAccepted || model.Stock ? model.Stock : legacy.Stock, priceAccepted || model.Price ? model.Price : legacy.Price);
+        // F4 (owner, 20 Dec 2026: a value whose confirmation is not known is not confirmed, it is sent): a lane the model holds due for
+        // its doubt goes even where legacy would settle it (DoubtDue). A value on its way with another value is not sent beside it: the
+        // late answer's follow-up sends the panel's value then (PriceStockService.DecideFollowUp; PriceStockSupersededPostgreSqlTests).
+        var due = DoubtDue(model, stock, price, code);
+        var used = new Fields(stockAccepted ? model.Stock : legacy.Stock || due.Stock, priceAccepted ? model.Price : legacy.Price || due.Price);
         var skipped = new Fields(stockAccepted, priceAccepted);
         if (used == model)
         {
@@ -92,7 +94,7 @@ public static class OfferWriteDecision
         if (modelDue == legacyDue) return new(model, true, null, lanes);
         var cause = (legacyDue ? OfferWriteStateMachine.MaySend(stock) : lanes.Stock) ? Cause("STOCK", legacyDue, stock, code) : Cause("PRICE", legacyDue, price, code);
         // F4: the model holds a lane due where legacy would skip the line (a lane in doubt): the line goes.
-        if (!legacyDue) return new(model, true, cause, lanes);
+        if (!legacyDue) return DoubtDue(lanes, stock, price, code) is { Stock: false, Price: false } ? new(legacy, false, cause, lanes) : new(model, true, cause, lanes);
         // Legacy sends the line, the model holds both lanes idle: left out only when each lane that could send rests on an
         // accepted reason (a lane that cannot send at all, such as a depot's stock, is idle for both answers).
         var acceptable = legacyDue && LaneAccepted(StockLane, stock, code, accepted, barred) && LaneAccepted(PriceLane, price, code, accepted, barred);
@@ -113,6 +115,13 @@ public static class OfferWriteDecision
 
     // VALUE_ALREADY_CONFIRMED is a value the model itself confirmed (CONFIRMED) or a read verified (OBSERVED); a value the model
     // only took from LastSent* (LEGACY, seeded) is VALUE_EQUALS_LEGACY: legacy's own record, which legacy then judged not sent.
+    // F4b: a lane in doubt: nothing on its way, and the answer of its last send not known (UNKNOWN), or met by another send (AMBIGUOUS).
+    public static bool InDoubt(OfferLane lane, string code) =>
+        LaneReason(lane, code) is var reason && (reason == "UNTRUSTED_" + OfferConfirmedStates.Unknown || reason == "UNTRUSTED_" + OfferConfirmedStates.Ambiguous);
+
+    // The model's due lanes that go beyond legacy: those in doubt only.
+    public static Fields DoubtDue(Fields model, OfferLane stock, OfferLane price, string code) => new(model.Stock && InDoubt(stock, code), model.Price && InDoubt(price, code));
+
     public static string LaneReason(OfferLane lane, string code) =>
         lane.Mode != OfferLaneModes.Send ? $"MODE_{lane.Mode}"
         : lane.Desired is null ? "NO_DESIRED_VALUE"

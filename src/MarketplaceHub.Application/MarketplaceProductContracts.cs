@@ -421,7 +421,10 @@ public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, str
     // marks would (a lane left out for an accepted reason, a lane the model sends where legacy would settle it). The SUBMIT rebuild
     // replays exactly these choices (PriceInventoryBuildOptions.ReplayModelChoices), so the request it checks is the queued one.
     // Null on every other job and on jobs queued before.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<OfferModelChoice>? ModelChoices = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<OfferModelChoice>? ModelChoices = null,
+    // F4b (review of 20 Dec 2026): the offers whose first price the build held only because the model row knows no confirmed price
+    // (LastSent* does): the SUBMIT rebuild, which reads no model row, holds them the same. Null on every other job.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? ModelFirstPriceHolds = null);
 
 // One offer's send as the model decided it in an automatic build: the fields used (a line build carries its line answer in both) and
 // the lanes left out for an accepted reason or the no-code rule (never settled, so their marks stay due).

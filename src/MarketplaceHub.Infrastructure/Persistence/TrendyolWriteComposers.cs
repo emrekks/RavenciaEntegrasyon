@@ -26,6 +26,8 @@ internal sealed record PriceInventoryDraft(string PayloadHash, string PayloadJso
     public IReadOnlyList<string>? PttAvmMixedPrices { get; init; }
     // Offer write model F4: the offers whose send the model decided otherwise than legacy (PriceInventoryJobPayload.ModelChoices); null when none.
     public IReadOnlyList<OfferModelChoice>? ModelChoices { get; init; }
+    // F4b: the offers whose first price was held by the model row alone (PriceInventoryJobPayload.ModelFirstPriceHolds); null when none.
+    public IReadOnlyList<Guid>? ModelFirstPriceHolds { get; init; }
 }
 
 internal sealed record InvalidPriceInventoryOffer(Guid VariantId, string Sku, string Code, string Message);
@@ -73,6 +75,8 @@ internal sealed record PriceInventoryBuildOptions
     // Offer write model F4: the SUBMIT rebuild of an automatic job replays the model's choices the job was queued with
     // (OfferWriteModelDecider.Replay); every other offer is built as legacy builds it.
     public IReadOnlyList<OfferModelChoice>? ReplayModelChoices { get; init; }
+    // F4b: with ReplayModelChoices, the first prices the job held by the model row alone.
+    public IReadOnlyList<Guid>? ReplayModelFirstPriceHolds { get; init; }
 }
 
 // observations: the offer write model's shadow (phase F0) is handed what each build computed and decided; it writes nothing
@@ -97,7 +101,10 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         resendFulfilledPrice = options.ResendFulfilledPrice && options.ResendVariantIds is not null && options.ResendPrice;
         firstPricesHeld.Clear();
         modelChoices.Clear();
-        ReplayChoices = options.ReplayModelChoices is { Count: > 0 } replay ? replay.GroupBy(x => x.OfferId).ToDictionary(group => group.Key, group => group.Last()) : null;
+        modelFirstPriceHolds.Clear();
+        // A replay (an automatic job's SUBMIT rebuild, even with no recorded choice: every offer is then legacy's, as it was decided).
+        ReplayChoices = options.ReplayModelChoices is { } replay ? replay.GroupBy(x => x.OfferId).ToDictionary(group => group.Key, group => group.Last()) : null;
+        ReplayFirstPriceHolds = ReplayChoices is null ? null : (options.ReplayModelFirstPriceHolds ?? []).ToHashSet();
         if (holdPrice && holdStock) return ServiceResult<PriceInventoryDraft>.Fail("PRICE_INVENTORY_FIELDS_REQUIRED", "Fiyat veya stoktan en az biri seçilmelidir.", 422);
         var connection = await db.PlatformConnections.AsNoTracking()
             .Where(item => item.TenantId == tenantId && item.Id == connectionId)
@@ -114,14 +121,17 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             options.PttAvmPartialAllowed);
         InvalidOffers = invalid;
         var built = WithInvalidOffers(result, invalid);
-        return built.Succeeded && modelChoices.Count > 0 ? ServiceResult<PriceInventoryDraft>.Ok(built.Value! with { ModelChoices = [.. modelChoices.Values] }) : built;
+        if (!built.Succeeded || modelChoices.Count == 0 && modelFirstPriceHolds.Count == 0) return built;
+        return ServiceResult<PriceInventoryDraft>.Ok(built.Value! with { ModelChoices = modelChoices.Count > 0 ? [.. modelChoices.Values] : null, ModelFirstPriceHolds = modelFirstPriceHolds.Count > 0 ? [.. modelFirstPriceHolds] : null });
     }
 
     internal HashSet<Guid> heldPrices = [];
-    // Offer write model F4: the model's choices of this build that differ from legacy (OfferWriteModelDecider records them), and the
-    // choices a SUBMIT rebuild replays (null: none, the decision is made as usual).
+    // Offer write model F4: the model's choices (and first price holds) of this build that differ from legacy, and those a SUBMIT rebuild replays.
     internal readonly Dictionary<Guid, OfferModelChoice> modelChoices = [];
     internal IReadOnlyDictionary<Guid, OfferModelChoice>? ReplayChoices { get; private set; }
+    internal readonly HashSet<Guid> modelFirstPriceHolds = [];
+    internal IReadOnlySet<Guid>? ReplayFirstPriceHolds { get; private set; }
+    internal TimeProvider Clock => timeProvider ?? TimeProvider.System;
     internal bool PriceHeldFor(Guid variantId) => heldPrices.Contains(variantId);
     private bool holdFirstPrices;
     internal bool resendFulfilledPrice;
@@ -130,8 +140,17 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     // Whether the retry pass holds this offer's price: the nightly run's own first-ever rule (FullStockReconcileRuns.
     // FirstEverPrice), applied only where the line would carry a price, as the nightly plan does.
     // F4: a first price by either record (the model row's confirmed price, or LastSent*, which decision B's baseline clears).
-    internal bool FirstPriceHeld(ChannelOffer offer, string code, OfferWriteModelDecider? model = null) =>
-        holdFirstPrices && (FullStockReconcileRuns.FirstEverPrice(offer.LastSentCode, offer.LastSentSalePrice, code) || model is not null && model.ConfirmedSaleAt(offer, code) is null);
+    // F4b: a price held by the model row alone is recorded (modelFirstPriceHolds) and travels with the job; a SUBMIT rebuild, which reads
+    // no model row, holds exactly those (ReplayFirstPriceHolds), so the decision and the rebuild hold the same prices.
+    internal bool FirstPriceHeld(ChannelOffer offer, string code, OfferWriteModelDecider? model = null)
+    {
+        if (!holdFirstPrices) return false;
+        if (FullStockReconcileRuns.FirstEverPrice(offer.LastSentCode, offer.LastSentSalePrice, code)) return true;
+        if (ReplayFirstPriceHolds is { } replayed) return replayed.Contains(offer.Id);
+        if (model is null || model.ConfirmedSaleAt(offer, code) is not null) return false;
+        modelFirstPriceHolds.Add(offer.Id);
+        return true;
+    }
 
     // The variants whose first-ever price the last retry build held, the lines it skipped by the loop shield too (one
     // notice per unchanged set, PriceStockService.ReconcileStock).
