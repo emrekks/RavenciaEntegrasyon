@@ -47,6 +47,12 @@ public static class NotificationEndpoints
             : await service.DetailAsync(tenant.TenantId, id, http.RequestAborted) is { } detail ? Results.Ok(detail)
             : Problem(http, new ServiceError("RESOURCE_NOT_FOUND", "Arka plan işlemi bulunamadı.", 404)))
             .Produces<BackgroundRunDetailView>();
+        // Çalışanlar's marketplace sends (RunningSendPolicy): a product's publication, update or picture send, a price/stock
+        // send and a sale status change a person started that have not ended. Polled by every open panel: an unchanged list
+        // is answered 304 without its body.
+        api.MapGet("/running-sends", async (HttpContext http, IBackgroundRunService service, IOptions<JsonOptions> json) =>
+            Tenant(http) is { } tenant ? RevalidatedJson.Answer(http, await service.RunningSendsAsync(tenant.TenantId, http.RequestAborted), json.Value.SerializerOptions) : Unauthorized(http))
+            .Produces<IReadOnlyList<RunningSendView>>();
         api.MapPost("", async (HttpContext http, IPanelNotificationService service, SaveRequest request) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);

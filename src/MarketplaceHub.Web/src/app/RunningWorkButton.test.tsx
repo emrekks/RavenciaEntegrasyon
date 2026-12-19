@@ -27,10 +27,13 @@ afterEach(() => {
 const now = new Date().toISOString()
 const run = { id: 'r1', kind: 'RETURN_BULK_APPROVE', title: 'Toplu İade Kabulü', status: 'RUNNING', total: 12, succeeded: 4, failed: 1, unknown: 0, running: 1, queued: 6, startedAt: now, platformCodes: ['TRENDYOL'], completedAt: null }
 
-function render(runs: unknown, onNavigate = vi.fn(), extra: (client: QueryClient) => void = () => undefined) {
-  // The runs are read from the cache (GET /notifications/background-runs), never fetched here.
+const send = { key: 'j1', platformCode: 'TRENDYOL', operation: 'UPDATE', state: 'AWAITING_RESULT', subject: 'MZ048', products: 1, productId: 'p1', startedAt: now }
+
+function render(runs: unknown, onNavigate = vi.fn(), extra: (client: QueryClient) => void = () => undefined, sends: unknown = []) {
+  // The runs and the sends are read from the cache (GET /notifications/background-runs, /notifications/running-sends), never fetched here.
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.backgroundRuns(), runs)
+  client.setQueryData(queryKeys.jobs('running-sends'), sends)
   extra(client)
   host = document.createElement('div')
   document.body.append(host)
@@ -90,6 +93,53 @@ describe('the Çalışanlar button', () => {
     act(() => trigger().click())
     await vi.waitFor(() => { if (!document.querySelector('.rv-work-empty')) throw new Error('not loaded yet') })
     expect(document.querySelector('.rv-work-empty')?.textContent).toContain('Çalışan İşlem Yok')
+    expect(document.querySelector('.rv-work-empty')?.textContent).not.toContain('toplu')
+  })
+
+  // Owner, 19 Dec 2026: MZ048's Trendyol update waited for Trendyol's result while the popover said nothing runs.
+  it('counts and lists a marketplace send a person started, and opens its product', async () => {
+    const onNavigate = vi.fn()
+    render([], onNavigate, undefined, [send])
+    expect(host!.querySelector('.rv-topbar-running-count')?.textContent).toBe('1')
+    expect(trigger().title).toBe('Çalışanlar: 1 iş sürüyor')
+    act(() => trigger().click())
+    const card = await vi.waitFor(() => { const found = document.querySelector('.rv-work-card'); if (!found) throw new Error('not loaded yet'); return found })
+    expect(card.querySelector('.rv-work-top strong')?.textContent).toBe('MZ048')
+    expect(card.querySelector('.rv-work-state')?.textContent).toBe('Trendyol Sonucu Bekleniyor')
+    expect(card.querySelector('.rv-work-counts')?.textContent).toBe('Trendyol, Ürün Bilgileri Güncelleniyor')
+    expect(card.querySelector('time')?.textContent).toMatch(/^Başlama: \d{2}:\d{2}$/u)
+    expect(card.textContent).not.toContain('·')
+    expect(card.textContent).not.toContain('…')
+    const go = card.querySelector<HTMLButtonElement>('.rv-work-go')!
+    expect(go.textContent).toBe('Ürünü Aç')
+    act(() => go.click())
+    expect(onNavigate).toHaveBeenCalledWith('/products/p1')
+    expect(trigger().getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('names each operation and state in the panel\'s words, and a send of several products by their count', async () => {
+    const onNavigate = vi.fn()
+    render([run], onNavigate, undefined, [
+      { ...send, key: 'j2', platformCode: 'HEPSIBURADA', operation: 'PICTURES', state: 'QUEUED' },
+      { ...send, key: 'j3', operation: 'PUBLISH', state: 'AWAITING_APPROVAL' },
+      { ...send, key: 'j4', platformCode: 'N11', operation: 'PRICE_STOCK', state: 'RETRYING' },
+      { ...send, key: 'j5', platformCode: 'PTTAVM', operation: 'SALE_CLOSE', state: 'SENDING', subject: null, products: 3, productId: null }
+    ])
+    expect(host!.querySelector('.rv-topbar-running-count')?.textContent).toBe('5')
+    act(() => trigger().click())
+    const cards = await vi.waitFor(() => { const found = document.querySelectorAll('.rv-work-card'); if (found.length < 5) throw new Error('not loaded yet'); return Array.from(found) })
+    // The background run first, then the sends.
+    expect(cards[0].textContent).toContain('Toplu İade Kabulü')
+    expect(cards.slice(1).map(card => [card.querySelector('.rv-work-top strong')?.textContent, card.querySelector('.rv-work-state')?.textContent, card.querySelector('.rv-work-counts')?.textContent])).toEqual([
+      ['MZ048', 'Sırada', 'Hepsiburada, Görseller Gönderiliyor'],
+      ['MZ048', 'Trendyol Onayı Bekleniyor', 'Trendyol, Ürün Yayınlanıyor'],
+      ['MZ048', 'Yeniden Denenecek', 'N11, Stok ve Fiyat Gönderiliyor'],
+      ['3 Ürün', 'Gönderiliyor', 'PttAVM, Satışa Kapatılıyor']
+    ])
+    const go = cards[4].querySelector<HTMLButtonElement>('.rv-work-go')!
+    expect(go.textContent).toBe('İşlem Takibi')
+    act(() => go.click())
+    expect(onNavigate).toHaveBeenCalledWith('/jobs?durum=calisiyor')
   })
 
   it('opens a card on its returns with where each stands and why one could not be done', async () => {

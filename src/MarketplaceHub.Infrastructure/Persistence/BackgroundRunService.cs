@@ -6,7 +6,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The bell's Çalışanlar tab: the tenant's running background runs with their counts, read from their items (no counter is
 // stored, so two jobs closing items at once never race on one). Read only.
-internal sealed class BackgroundRunService(AppDbContext db, TimeProvider timeProvider) : IBackgroundRunService
+internal sealed partial class BackgroundRunService(AppDbContext db, TimeProvider timeProvider) : IBackgroundRunService
 {
     private const int MaximumListed = 20;
 
