@@ -45,7 +45,7 @@ describe('cascade-allow.json', () => {
   it('names only what exists: a rule\'s stylesheet still holds declarations in its layer, an entry\'s two selectors still set the property', () => {
     const { declarations } = collect(workingTree(web), { indexHtml: readFileSync(resolve(web, 'index.html'), 'utf8') })
     const dead = []
-    for (const rule of allow.rules) if (!declarations.some(declaration => declaration.file === rule.file && declaration.layer?.split('.')[0] === rule.to)) dead.push(`rule ${rule.id}: ${rule.file} has nothing in @layer ${rule.to} any more; remove the rule`)
+    for (const rule of allow.rules) if (!declarations.some(declaration => declaration.file === rule.file && (declaration.layer?.split('.')[0] ?? null) === rule.to)) dead.push(`rule ${rule.id}: ${rule.file} has nothing in @layer ${rule.to} any more; remove the rule`)
     const sides = new Set(declarations.map(declaration => `${declaration.file} ${declaration.media ? `[${declaration.media}] ` : ''}${declaration.selector.slice(0, 80)}#${createHash('sha1').update(declaration.selector).digest('hex').slice(0, 8)}`))
     for (const entry of allow.entries) for (const side of entry.pair.slice(entry.pair.indexOf(': ') + 2).split(' | ')) if (!sides.has(side)) dead.push(`entry ${entry.pair}: "${side}" is gone; remove the entry`)
     expect(dead).toEqual([])

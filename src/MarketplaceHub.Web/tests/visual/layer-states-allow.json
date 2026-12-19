@@ -1,0 +1,20 @@
+{
+  "about": "Pairs layer-states.mjs lists that are meant or cannot meet. Each: pair (the key --print-keys writes), reason, verified.",
+  "entries": [
+    {
+      "pair": "src/styles/cargo-logos.css html:not([data-theme=\"light\"]) :is(img.rr-cargo-img, img.cargo-provider-icon)[src$=\"/cargo-provider/17.png\"] {filter} | src/styles/components/rr-components.css html:not([data-theme=\"light\"]) .rr-wordmark > img[src$=\"/mark-trendyol.png\"] {filter}",
+      "reason": "The cargo logo filter is for the images whose src ends in the named cargo provider id; the unlayered rule is for the Trendyol wordmark image (src mark-trendyol.png): one img never has both sources, so they never meet.",
+      "verified": "Read the two selectors: the attribute values differ and an attribute value cannot be two at once, 19 Dec 2026."
+    },
+    {
+      "pair": "src/styles/cargo-logos.css html:not([data-theme=\"light\"]) :is(img.rr-cargo-img, img.cargo-provider-icon)[src$=\"/cargo-provider/20.png\"] {filter} | src/styles/components/rr-components.css html:not([data-theme=\"light\"]) .rr-wordmark > img[src$=\"/mark-trendyol.png\"] {filter}",
+      "reason": "The cargo logo filter is for the images whose src ends in the named cargo provider id; the unlayered rule is for the Trendyol wordmark image (src mark-trendyol.png): one img never has both sources, so they never meet.",
+      "verified": "Read the two selectors: the attribute values differ and an attribute value cannot be two at once, 19 Dec 2026."
+    },
+    {
+      "pair": "src/styles/cargo-logos.css html:not([data-theme=\"light\"]) :is(img.rr-cargo-img, img.cargo-provider-icon)[src$=\"/cargo-provider/9.png\"] {filter} | src/styles/components/rr-components.css html:not([data-theme=\"light\"]) .rr-wordmark > img[src$=\"/mark-trendyol.png\"] {filter}",
+      "reason": "The cargo logo filter is for the images whose src ends in the named cargo provider id; the unlayered rule is for the Trendyol wordmark image (src mark-trendyol.png): one img never has both sources, so they never meet.",
+      "verified": "Read the two selectors: the attribute values differ and an attribute value cannot be two at once, 19 Dec 2026."
+    }
+  ]
+}

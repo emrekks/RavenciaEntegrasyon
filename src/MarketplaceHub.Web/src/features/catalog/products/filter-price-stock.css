@@ -3,7 +3,9 @@
 @layer features {
   .rr-layer .fps-modal .fps-fields { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; }
   .rr-layer .fps-modal .fps-fields > .rr-fld { flex: 1 1 130px; min-width: 0; }
-  .rr-layer .fps-modal .fps-fields input.rr-in { width: 100%; }
+}
+.rr-layer .fps-modal .fps-fields input.rr-in { width: 100%; }
+@layer features {
   .rr-layer .fps-modal .fps-mirror { margin: 12px 0 0; }
   .rr-layer .fps-modal .fps-warn { margin: 14px 0 0; color: var(--rr-warn); font-size: 13px; font-weight: 600; }
   .rr-layer .fps-modal .fps-skips { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }

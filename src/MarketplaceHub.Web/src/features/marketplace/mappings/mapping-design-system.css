@@ -294,10 +294,7 @@
 @layer features {
   .category-chip-list .category-chip-remove { width: 30px; padding: 0; border-left: 1px solid var(--rv-color-border); }
 }
-
-@layer features {
-  .category-chip-list > span.active .category-chip-remove:hover { color: var(--rv-color-ink); background: var(--rv-color-primary-soft); }
-}
+.category-chip-list > span.active .category-chip-remove:hover { color: var(--rv-color-ink); background: var(--rv-color-primary-soft); }
 
 @layer features {
   .panel-attribute-modal-card { display: grid; grid-template-rows: auto auto minmax(0, 1fr); width: min(720px, 100%); max-height: calc(100dvh - 32px); min-width: 0; overflow: hidden; color: var(--rv-color-ink);

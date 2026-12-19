@@ -367,7 +367,10 @@ main .rr.rr.reports-payout-filters .reports-payout-range > span { display: grid;
 .app-shell.stitch-shell main .reports-page .reports-table tr.is-unknown td { color: var(--rv-color-subtle); font-style: italic; }
 .app-shell.stitch-shell main .reports-page .reports-table tr.reports-expanded > td { padding: 12px 0; background: var(--rv-color-surface-soft); }
 .app-shell.stitch-shell main .reports-page .reports-table tr.reports-expanded .reports-panel { margin: 0 12px; background: var(--rv-color-surface); }
+}
 .app-shell.stitch-shell main .reports-page .reports-expand:hover { color: var(--rv-color-ink); border-color: var(--rv-color-border-strong); }
+
+@layer features {
 .app-shell.stitch-shell main .reports-page .reports-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 0 12px; }
 .app-shell.stitch-shell main .reports-page .reports-split .reports-panel { margin: 0; }
 .app-shell.stitch-shell main .reports-page .reports-cell-label { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
@@ -379,7 +382,10 @@ main .rr.rr.reports-payout-filters .reports-payout-range > span { display: grid;
 .app-shell.stitch-shell main .reports-page .reports-badge.is-warn { padding: 1px 8px; color: var(--rv-color-warning); background: color-mix(in srgb, var(--rv-color-warning) 14%, transparent); border-radius: 7px; font-weight: 600; }
 
 /* The search sits in a table's title row, left of its CSV button; the box, not the input, shows the focus. */
+}
 .app-shell.stitch-shell main .reports-page .reports-search:focus-within { border-color: var(--rv-color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rv-color-primary) 16%, transparent); }
+
+@layer features {
 .app-shell.stitch-shell main .reports-page .reports-search input:focus-visible { outline: none; }
 .app-shell.stitch-shell main .reports-page .reports-search input { flex: 1; min-width: 0; height: 34px; min-height: 0; padding: 0; color: var(--rv-color-ink); background: transparent; border: 0; box-shadow: none; font-size: 13px; outline: none; }
 
@@ -773,7 +779,10 @@ main .rr.rr.reports-payout-filters .reports-payout-range > span { display: grid;
 .app-shell.stitch-shell main .reports-page .reports-period-custom .date-range-picker-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 /* The range is shown whole ("01.12.2026 – 06.12.2026") wherever the trigger sits: its text keeps its width. */
 .app-shell.stitch-shell main .reports-page .reports-period-custom .date-range-picker-trigger > span { flex: 0 0 auto; overflow: visible; text-overflow: clip; }
+}
 .app-shell.stitch-shell main .reports-page .reports-period-custom.is-active .date-range-picker-trigger { border-color: var(--rv-color-primary); box-shadow: 0 0 0 1px var(--rv-color-primary); }
+
+@layer features {
 
 /* Yükselen / Düşen ürünler: picture, name, the units before and now on one scale, and the change. */
 .app-shell.stitch-shell main .reports-page .reports-movers { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
@@ -879,7 +888,10 @@ main .rr.rr.reports-payout-filters .reports-payout-range > span { display: grid;
 /* A row's explanation: a card over the row, what the figure is in bold on its first line and how it is worked out
    under it, in the body size; it fades and rises in a little. */
 /* The lines inside keep the card's own type whatever row they sit in (a row's amount is bold, right-aligned, on one line). */
+}
 .app-shell.stitch-shell main .reports-page .reports-qmark:hover, .rr-layer .reports-bridge-modal .reports-qmark:hover { color: var(--rv-color-ink); }
+
+@layer features {
 .app-shell.stitch-shell main .reports-page .reports-tip-label:focus-visible, .rr-layer .reports-bridge-modal .reports-tip-label:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 /* What the bridge's estimate leaves out: a ruled block of name and content rows (the cost entered as a bar, the
    platforms not taken off as chips). */
@@ -989,7 +1001,10 @@ main .rr.rr.reports-payout-filters .reports-payout-range > span { display: grid;
 .app-shell.stitch-shell main .reports-page .reports-hero-value strong.is-warn, .app-shell.stitch-shell main .reports-page .reports-hero-row strong.is-warn { color: var(--rv-color-warning); }
 .app-shell.stitch-shell main .reports-page .reports-hero-value strong.is-bad, .app-shell.stitch-shell main .reports-page .reports-hero-row strong.is-bad { color: var(--rv-color-danger); }
 .app-shell.stitch-shell main .reports-page .reports-hero-value strong.is-good { color: var(--rv-color-accent); }
+}
 .app-shell.stitch-shell main .reports-page .reports-hero-value:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; border-radius: 4px; }
+
+@layer features {
 .app-shell.stitch-shell main .reports-page .reports-hero-aside { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--rv-color-muted); font-size: 12.5px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-hero-bar { position: relative; display: block; height: 4px; background: var(--rv-color-surface-soft); border-radius: 2px; }
 .app-shell.stitch-shell main .reports-page .reports-hero-bar i { position: absolute; inset: 0 auto 0 0; background: var(--reports-tone, var(--rv-color-muted)); border-radius: 2px; transition: width 700ms ease; }
@@ -1004,7 +1019,10 @@ main .rr.rr.reports-payout-filters .reports-payout-range > span { display: grid;
 .app-shell.stitch-shell main .reports-page .reports-hero-rows > li { position: relative; min-width: 0; border-top: 1px solid color-mix(in srgb, var(--rv-color-border) 70%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-hero-rows > li:first-child { border-top: 0; }
 .app-shell.stitch-shell main .reports-page .reports-hero-row:not(.is-static):hover .reports-hero-row-label { color: var(--rv-color-ink); }
+}
 .app-shell.stitch-shell main .reports-page .reports-hero-row:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; border-radius: 4px; }
+
+@layer features {
 .app-shell.stitch-shell main .reports-page .reports-hero-row-label { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--rv-color-muted); text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-hero-row strong { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A reason is a text: it takes what the name leaves and wraps to a second line, right-aligned, never cut (14 Nov 2026);
@@ -1167,7 +1185,10 @@ main .rr.rr.reports-payout-filters .reports-payout-range > span { display: grid;
    own strip. */
 .app-shell.stitch-shell main .reports-page .reports-payouts > * { min-width: 0; }
 .app-shell.stitch-shell main .reports-page .reports-payout-filters { margin: 0 0 16px; }
+}
 main .rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: not-allowed; }
+
+@layer features {
 /* Tablets (K2): the buttons cell is one of four even columns (101 px at 800 px) and Temizle shrank 0.4 px under its own word. */
 @media (min-width: 761px) and (max-width: 1024px) {
   main .rr.reports-payout-filters .rr-filters.reports-payout-filterbar > .rr-fbtns > .rr-btn { flex: none; }
@@ -1175,19 +1196,25 @@ main .rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: not-
 /* Desktop: the shared date-filter grid (design-step2-filters.css, :has(> .rr-date)) out-ranked the two rules above and
    spread the eight fields over uneven rows. These win over it: one row when the card holds all eight (1360 px), else
    four even columns with the buttons under the last one. */
+}
 @media (min-width: 1025px) {
   @container fshell (max-width: 1359.98px) {
     html body main .rr.rr.reports-payout-filters .rr-fcard:not(.rr-fopen) .rr-filters.reports-payout-filterbar > .rr-fbtns { grid-column: -2 / -1; justify-content: flex-end; align-self: end; }
   }
 }
 
+@layer features {
+
 .app-shell.stitch-shell main .reports-page .reports-payout-regions { display: flex; gap: 12px; align-items: center; margin: 0 0 18px; }
 .app-shell.stitch-shell main .reports-page .reports-payout-regions > ul { display: grid; flex: 1; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .app-shell.stitch-shell main .reports-page .reports-payout-regions > ul > li { display: grid; min-width: 0; }
 /* Four marketplace cards on a 1001-1241 px screen: two and two, never three and one (an orphan row). */
 @media (min-width: 1001px) and (max-width: 1241px) { .app-shell.stitch-shell main .reports-page .reports-payout-regions.is-platforms > ul:has(> li:nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+}
 .app-shell.stitch-shell main .reports-page .reports-payout-region:hover { border-color: var(--rv-color-border-strong); transform: translateY(-1px); box-shadow: 0 6px 16px color-mix(in srgb, var(--rv-color-ink) 6%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-payout-region[aria-pressed="true"] { border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); }
+
+@layer features {
 .app-shell.stitch-shell main .reports-page .reports-payout-region > :not(.rv-card-bg) { position: relative; z-index: 1; }
 .app-shell.stitch-shell main .reports-page .reports-payout-region-name { display: inline-flex; gap: 8px; align-items: center; color: var(--rv-color-muted); font-size: 13px; font-weight: 400; }
 .app-shell.stitch-shell main .reports-page .reports-payout-region-name > :first-child { width: 16px; height: 16px; flex: none; }
@@ -1220,7 +1247,10 @@ main .rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: not-
 .app-shell.stitch-shell main .reports-page .reports-payout-rows { display: grid; margin: 0; padding: 0; list-style: none; }
 .app-shell.stitch-shell main .reports-page .reports-payout-rows > li { min-width: 0; }
 .app-shell.stitch-shell main .reports-page .reports-payout-rows > li + li { border-top: 1px solid var(--rv-color-border); }
+}
 .app-shell.stitch-shell main .reports-page .reports-payout-row:hover { background: color-mix(in srgb, var(--rv-color-surface-raised) 50%, transparent); }
+
+@layer features {
 .app-shell.stitch-shell main .reports-page .reports-payout-row > svg { transition: transform 160ms ease; color: var(--rv-color-muted); }
 .app-shell.stitch-shell main .reports-page .reports-payout-rows > li.is-open .reports-payout-row > svg { transform: rotate(180deg); }
 .app-shell.stitch-shell main .reports-page .reports-payout-amount { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
@@ -1262,12 +1292,22 @@ main .rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: not-
   .app-shell.stitch-shell main .reports-page .reports-payout-row > svg { grid-row: 1 / span 2; align-self: center; }
   .app-shell.stitch-shell main .reports-page .reports-payout-state { grid-column: 2; grid-row: 2; justify-self: end; flex-wrap: nowrap; align-items: center; min-height: 20px; }
   .app-shell.stitch-shell main .reports-page .reports-payout-state:empty { display: none; }
+}
+}
+@media (max-width: 640px) {
   .app-shell.stitch-shell main .reports-page .reports-payout-rows.has-state .reports-payout-row { min-height: 64px; }
+}
+
+@layer features {
+@media (max-width: 640px) {
   .app-shell.stitch-shell main .reports-page .reports-payout-state .reports-payout-chip { line-height: 20px; }
 }
 /* The marketplaces' totals, then the filters under them. */
 .app-shell.stitch-shell main .reports-page .reports-payout-regions.is-platforms { margin-bottom: 16px; }
+}
 .app-shell.stitch-shell main .reports-page .reports-payout-regions.is-sub .reports-payout-region { padding: 12px 16px; }
+
+@layer features {
 .app-shell.stitch-shell main .reports-page .reports-payout-regions.is-sub .reports-payout-region strong { font-size: 20px; }
 .app-shell.stitch-shell main .reports-page .reports-payout-day-chips { display: inline-flex; gap: 6px; align-items: center; }
 /* Phones: two marketplace cards a row, smaller inside, Tümü a small link over them; a day's date, chips and total on
@@ -1318,14 +1358,20 @@ main .rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: not-
    apart): the wrapper takes the card's hover lift, also while the pointer is on the button. */
 .app-shell.stitch-shell main .reports-page .reports-payout-has-regions { transition: transform 140ms ease; }
 .app-shell.stitch-shell main .reports-page .reports-payout-has-regions:hover { transform: translateY(-1px); }
+}
 .app-shell.stitch-shell main .reports-page .reports-payout-has-regions > .reports-payout-region:hover { transform: none; }
 .app-shell.stitch-shell main .reports-page .reports-payout-has-regions:hover > .reports-payout-region { border-color: var(--rv-color-border-strong); box-shadow: 0 6px 16px color-mix(in srgb, var(--rv-color-ink) 6%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-payout-has-regions:hover > .reports-payout-region[aria-pressed="true"] { border-color: var(--rv-color-primary); }
+
+@layer features {
 @media (prefers-reduced-motion: reduce) {
   .app-shell.stitch-shell main .reports-page :is(.reports-payout-has-regions, .reports-payout-region):hover { transform: none; }
 }
+}
 .app-shell.stitch-shell main .reports-page .reports-payout-region-more:hover,
 .app-shell.stitch-shell main .reports-page .reports-payout-has-regions.is-open .reports-payout-region-more { color: var(--rv-color-primary); border-color: color-mix(in srgb, var(--rv-color-primary) 40%, var(--rv-color-border)); }
+
+@layer features {
 .app-shell.stitch-shell main .reports-page .reports-payout-region-more svg { transition: rotate 160ms ease; }
 .app-shell.stitch-shell main .reports-page .reports-payout-has-regions.is-open .reports-payout-region-more svg { rotate: 180deg; }
 .app-shell.stitch-shell main .reports-page .reports-payout-regionpop { position: absolute; top: calc(100% + 6px); left: 0; display: none; width: max(100%, 320px); max-width: calc(100vw - 32px); padding: 6px; background: var(--rv-color-surface);
@@ -1432,14 +1478,24 @@ main .rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: not-
 }
 /* Stok for READONLY (no capital, profit or missing-cost box): ten boxes, 5+5 from a 1050px strip, 4+3+3 (12) from 840px,
    then 2 per row. */
+}
 .app-shell.stitch-shell main .reports-page .reports-kpis.is-10 { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px; }
 @container (max-width: 1049px) {
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-10 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+}
+
+@layer features {
+@container (max-width: 1049px) {
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-10 > div { grid-column: span 4; }
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-10 > div:nth-child(-n + 4) { grid-column: span 3; }
 }
+}
 @container (max-width: 839px) {
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-10 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@layer features {
+@container (max-width: 839px) {
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-10 > div, .app-shell.stitch-shell main .reports-page .reports-kpis.is-10 > div:nth-child(-n + 4) { grid-column: span 1; }
 }
 /* Stok: thirteen boxes, every row full and equal: 5+4+4 (20 columns) from a 1050px strip, 4+3+3+3 (12) from 840px,

@@ -37,6 +37,7 @@
     "check:css-coverage": "node tests/visual/css-coverage.mjs",
     "check:cascade": "node tests/visual/cascade-check.mjs",
     "check:cascade-oracle": "node tests/visual/cascade-oracle.mjs",
+    "check:layer-states": "node tests/visual/layer-states.mjs",
     "test:design": "node tests/visual/design-sweep.mjs",
     "check:design-allow": "node tests/visual/design-sweep.mjs --check-allow"
   },

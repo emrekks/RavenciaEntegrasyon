@@ -95,6 +95,12 @@
     "classRepeats": 0,
     "legacy": true
   },
+  "src/features/catalog/products/filter-price-stock.css": {
+    "important": 0,
+    "rootBumps": 0,
+    "classRepeats": 0,
+    "legacy": true
+  },
   "src/features/catalog/products/panel-price-fill.css": {
     "important": 0,
     "rootBumps": 0,
@@ -105,6 +111,12 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 17,
+    "legacy": true
+  },
+  "src/features/catalog/products/publish-gaps/publish-gaps.css": {
+    "important": 0,
+    "rootBumps": 0,
+    "classRepeats": 0,
     "legacy": true
   },
   "src/features/catalog/products/quick-edit-matrix.css": {
@@ -327,12 +339,6 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 4,
-    "legacy": true
-  },
-  "src/features/marketplace/returns/return-metric-info.css": {
-    "important": 0,
-    "rootBumps": 0,
-    "classRepeats": 0,
     "legacy": true
   },
   "src/features/marketplace/returns/return-request-tag.css": {
@@ -591,7 +597,7 @@
     "important": 118,
     "rootBumps": 0,
     "classRepeats": 75,
-    "unlayered": 1146,
+    "unlayered": 1154,
     "declarations": 8321,
     "selectors": 2997
   },

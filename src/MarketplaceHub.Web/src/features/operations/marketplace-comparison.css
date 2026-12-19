@@ -112,9 +112,12 @@
   .rr-layer .mpc-history-modal .mpc-history .mpc-status { grid-column: 3; grid-row: 1; width: auto; }
 }
 /* The status badge, one look everywhere (card, result head, Önceki Sonuçlar window, phone): the panel's small badge (22 px, 12 px, radius 7) in the state's tone. */
+}
 .app-shell.stitch-shell main .jobs-reference-page .mpc-status, .rr-layer .mpc-history-modal .mpc-status { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; height: 22px;
   min-width: 0; margin-left: auto; padding: 0 8px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12px; font-weight: 500; line-height: 1;
   white-space: nowrap; }
+
+@layer features {
 /* Start window */
 .mpc-modal .mpc-start { display: grid; gap: 18px; }
 .mpc-modal .mpc-choices { display: flex; flex-wrap: wrap; gap: 8px; }
