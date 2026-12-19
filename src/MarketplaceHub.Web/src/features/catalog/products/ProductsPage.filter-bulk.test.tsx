@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The list head's Toplu İşlemler (owner, 19 Dec 2026): the selection bar's panel over every product of the filter, read from the
-// server when it is pressed, not the page on screen.
+// server when it is pressed, not the page on screen. Its top line is the page's filter: a pick there filters the list too.
 const card = (index: number) => {
   const id = `p${index}`
   const modelCode = `RYP${String(index).padStart(3, '0')}`
@@ -32,9 +32,10 @@ vi.mock('../../../shared/api', async importOriginal => {
     }
     if (path.startsWith('/jobs')) return []
     if (path.startsWith('/connections')) return { items: [], nextCursor: null, hasMore: false }
+    if (path === '/catalog/product-tags') return { items: [], untaggedModelCount: 0 }
     throw new Error(`Test API fixture does not handle ${path}`)
   }
-  loadAll.mockImplementation(async (path: string) => ({ items: path.startsWith('/products?') ? everything : [], nextCursor: null, hasMore: false }))
+  loadAll.mockImplementation(async (path: string) => ({ items: path.startsWith('/products?') && !path.includes('status=DRAFT') ? everything : [], nextCursor: null, hasMore: false }))
   return { ...original, hubApi: vi.fn(answer), hubPoll: vi.fn(answer), loadAllPages: loadAll }
 })
 
@@ -75,19 +76,31 @@ const button = () => head().querySelector<HTMLButtonElement>('.pbulk-open')!
 const items = () => Array.from(head().querySelectorAll<HTMLButtonElement>('.pbulk-mega [role="menuitem"]'))
 const item = (action: string) => items().find(entry => entry.dataset.action === action)!
 const listed = () => Boolean(container.textContent?.includes('Ürün 20'))
+const foot = () => head().querySelector('.pbulk-foot [role="status"]')?.textContent
 
 describe('ProductsPage › the list head’s Toplu İşlemler', () => {
-  it('is off without a filter, saying a filter comes first', async () => {
+  it('opens without a filter with the filter line on top; a pick there filters the list too and turns the actions on', async () => {
     await mount('/products', listed)
     expect(button().textContent).toBe('Toplu İşlemler (25)')
-    expect(button().disabled).toBe(true)
-    expect(button().title).toBe('Önce Filtre Seçin')
+    expect(button().disabled).toBe(false)
+    await act(async () => { button().click() })
+    await until(() => foot() === 'Önce Filtre Seçin')
+    expect(items().every(entry => entry.disabled)).toBe(true)
+    expect(loadAll.mock.calls.filter(([path]) => path.startsWith('/products?'))).toEqual([])
+    // Durum › Satışa Açık in the panel: the page's tab follows, the panel reads the filter and stays open.
+    act(() => head().querySelector<HTMLButtonElement>('.pbulk-filters .rr-trigger')!.click())
+    act(() => Array.from(head().querySelectorAll<HTMLButtonElement>('.pbulk-filters [role="radio"]')).find(entry => entry.textContent === 'Satışa Açık')!.click())
+    await until(() => foot() === 'Filtredeki 25 ürün için 12 işlem')
+    expect(loadAll.mock.calls.map(([path]) => path).filter(path => path.startsWith('/products?'))).toEqual(['/products?status=ACTIVE'])
+    expect(container.querySelector('.product-status-tabs [aria-selected="true"], .product-status-tabs .rr-on, .product-status-tabs [aria-current="true"]')?.textContent).toContain('Satışa Açık')
+    expect(item('status.archive').disabled).toBe(false)
   })
 
-  it('is off when the filter holds nothing', async () => {
+  it('says the filter holds nothing, its actions off', async () => {
     await mount('/products?status=DRAFT', () => Boolean(container.textContent?.includes('Toplam 0 ürün')))
-    expect(button().disabled).toBe(true)
-    expect(button().title).toBe('Filtrede Ürün Yok')
+    await act(async () => { button().click() })
+    await until(() => foot() === 'Filtrede ürün yok')
+    expect(items().every(entry => entry.disabled)).toBe(true)
   })
 
   it('reads every product of the filter and opens the panel over all of them, not the page', async () => {
@@ -97,7 +110,7 @@ describe('ProductsPage › the list head’s Toplu İşlemler', () => {
     expect(button().textContent).toBe('Toplu İşlemler (25)')
     expect(button().disabled).toBe(false)
     await act(async () => { button().click() })
-    await until(() => items().length > 0)
+    await until(() => foot() === 'Filtredeki 25 ürün için 12 işlem')
     expect(loadAll.mock.calls.map(([path]) => path).filter(path => path.startsWith('/products?'))).toEqual(['/products?status=ACTIVE'])
     expect(head().querySelector('.pbulk-foot')!.textContent).toBe('Filtredeki 25 ürün için 12 işlem' + 'Esc Kapat')
     expect(button().getAttribute('aria-expanded')).toBe('true')
@@ -117,7 +130,7 @@ describe('ProductsPage › the list head’s Toplu İşlemler', () => {
   it('closes Satışa Kapat over every product of the filter after saying how many, past the page size', async () => {
     await mount('/products?status=ACTIVE', listed)
     await act(async () => { button().click() })
-    await until(() => items().length > 0)
+    await until(() => foot() === 'Filtredeki 25 ürün için 12 işlem')
     expect(item('status.archive').querySelector('small')!.textContent).toBe('25 kayıt satışa kapatılır')
     act(() => item('status.archive').click())
     await until(() => Boolean(document.querySelector('.rr-modal')))

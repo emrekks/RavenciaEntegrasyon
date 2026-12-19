@@ -17,7 +17,7 @@ import type { BulkTarget } from './bulk-selection'
 import { failureDetails, planFilterPrices, planFilterStock, priceConfirmation, stockActionOptions, stockConfirmation, type FilterSkip, type StockAction } from './filter-price-stock'
 import { productFamilyKey } from './product-family-key'
 import { savePriceCells } from './quick-edit-price-save'
-import { priceOperationOptions, type PriceOperation } from './quick-price-operations'
+import { mirroredListHint, priceOperationOptions, type PriceOperation } from './quick-price-operations'
 import { useFilterVariants } from './use-filter-variants'
 import './filter-price-stock.css'
 
@@ -35,6 +35,7 @@ export function FilterPriceStockWindow({ mode, target, connections, onClose, onD
   const [operation, setOperation] = useState<PriceOperation>('PERCENT_UP')
   const [sale, setSale] = useState('')
   const [list, setList] = useState('')
+  const [mirrorList, setMirrorList] = useState(true)
   const [action, setAction] = useState<StockAction>('SET')
   const [amount, setAmount] = useState('')
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
@@ -45,9 +46,9 @@ export function FilterPriceStockWindow({ mode, target, connections, onClose, onD
   const plan = useMemo(() => {
     if (!read.items || !typed) return null
     return mode === 'price'
-      ? planFilterPrices(read.items, columns, { columnId, operation, sale, list }, () => newIdempotencyKey('filter-price'))
+      ? planFilterPrices(read.items, columns, { columnId, operation, sale, list, mirrorList }, () => newIdempotencyKey('filter-price'))
       : planFilterStock(read.items, action, amount)
-  }, [action, amount, columnId, columns, list, mode, operation, read.items, sale, typed])
+  }, [action, amount, columnId, columns, list, mirrorList, mode, operation, read.items, sale, typed])
   const models = (cardIds: Iterable<string>) => new Set([...cardIds].map(id => productFamilyKey(target.records.find(card => card.id === id), id))).size
   const busy = progress != null
   const ready = plan?.ok && plan.plan.cells.length > 0
@@ -108,13 +109,16 @@ export function FilterPriceStockWindow({ mode, target, connections, onClose, onD
         <label className="rr-fld"><small>{percent ? 'Satış Fiyatı (%)' : 'Satış Fiyatı (₺)'}</small>
           <input className="rr-in rr-num" inputMode="decimal" autoComplete="off" value={sale} disabled={busy} onChange={event => setSale(event.target.value)} aria-label="Satış Fiyatı" /></label>
         {column.takesListPrice && <label className="rr-fld"><small>{percent ? 'Liste Fiyatı (%)' : 'Liste Fiyatı (₺)'}</small>
-          <input className="rr-in rr-num" inputMode="decimal" autoComplete="off" value={list} disabled={busy} onChange={event => setList(event.target.value)} aria-label="Liste Fiyatı" /></label>}
+          <input className="rr-in rr-num" inputMode="decimal" autoComplete="off" value={list} disabled={busy} onChange={event => setList(event.target.value)} aria-label="Liste Fiyatı"
+            placeholder={mirrorList ? mirroredListHint(operation) : undefined} /></label>}
       </div>
       : <div className="fps-fields">
         <label className="rr-fld"><small>İşlem</small><PanelSelect ariaLabel="İşlem" value={action} disabled={busy} width={180} options={stockActionOptions} onChange={setAction} /></label>
         <label className="rr-fld"><small>Miktar (Adet)</small>
           <input className="rr-in rr-num" inputMode="numeric" autoComplete="off" value={amount} disabled={busy} onChange={event => setAmount(event.target.value)} aria-label="Miktar (Adet)" /></label>
       </div>}
+    {mode === 'price' && column.takesListPrice && <label className="rr-cklabel fps-mirror"><input type="checkbox" className="rr-cb" checked={mirrorList} disabled={busy}
+      onChange={event => setMirrorList(event.target.checked)} />Liste Fiyatına da Uygula</label>}
     {plan?.ok && 'jumps' in plan.plan && plan.plan.jumps.length > 0 && <p className="fps-warn" role="note">{count(plan.plan.jumps.length)} varyantın fiyatı %30'dan fazla değişecek.</p>}
     {read.failed.length > 0 && <p className="fps-skip" role="note">Okunamayan ürünler değişmez: {read.failed.join(', ')}</p>}
     {skippedList.length > 0 && <ul className="fps-skips" aria-label="Atlanacak varyantlar">

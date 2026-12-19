@@ -14,11 +14,13 @@ import './product-tags.css'
 // lazyPage: a dropped connection is tried again and a build a deploy replaced reloads once, as for a screen's code.
 const ProductTagManageDialog = lazyPage(() => import('./ProductTagManageDialog').then(module => ({ default: module.ProductTagManageDialog })))
 
-export function ProductTagFilterField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+// manage false: the list head's Toplu İşlemler panel (FilterBulkFilters.tsx) shows the same field without the settings icon and its
+// window (the page's field draws that once).
+export function ProductTagFilterField({ value, onChange, manage = true }: { value: string; onChange: (value: string) => void; manage?: boolean }) {
   const tags = useQuery({ queryKey: tagListKey, queryFn: ({ signal }) => loadProductTagList(signal), staleTime: 30_000 })
   const managing = useTagManagerOpen()
   // The page's window goes with the page.
-  useEffect(() => closeTagManager, [])
+  useEffect(() => manage ? closeTagManager : undefined, [manage])
   const toast = useToastStack()
   const { ids, all } = parseTagFilter(value)
   const items = tags.data?.items
@@ -36,9 +38,9 @@ export function ProductTagFilterField({ value, onChange }: { value: string; onCh
     <RrAnchor trigger={(open, toggleOpen) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`}
       aria-haspopup="dialog" aria-expanded={open} onClick={() => open ? toggleOpen() : whenOpen('filter', toggleOpen, () => toast.show(tagLoadFailedToast))} title={picked.join(', ') || undefined}><span>{label}</span><RrIcon name="chev" /></button>}>
       {close => { const Pop = loadedFilter()?.ProductTagFilterPop
-        return Pop ? <Pop list={list} untaggedCount={tags.data?.untaggedModelCount} ids={ids} all={all} loading={tags.isLoading} onChange={onChange} onManage={() => { close(); openTagManager() }} /> : null }}
+        return Pop ? <Pop list={list} untaggedCount={tags.data?.untaggedModelCount} ids={ids} all={all} loading={tags.isLoading} onChange={onChange} onManage={manage ? () => { close(); openTagManager() } : undefined} /> : null }}
     </RrAnchor>
-    {managing && <Suspense fallback={null}><ProductTagManageDialog onClose={closeTagManager} /></Suspense>}
+    {manage && managing && <Suspense fallback={null}><ProductTagManageDialog onClose={closeTagManager} /></Suspense>}
   </div>
 }
 

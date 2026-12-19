@@ -236,16 +236,27 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   1.000 kayıt, Karşılaştır 500 model ("En çok 50 model; seçimde 60 model var"). Parça parça giden işlemlerin sınırı yoktur.
 - **Liste başlığındaki Toplu İşlemler** (sahip, 19 Ara 2026; `ProductSelectionBar.tsx` › `ProductFilterBulk`, `FilterBulkPanel.tsx` ›
   `FilterBulkPanel`): "Ürün Kataloğu" satırında Sayfa Başına'nın solunda **Toplu İşlemler (N)**; N, başlıktaki "Toplam N ürün"
-  (model). Filtre yokken kapalıdır ("Önce Filtre Seçin"; filtre sayılanlar arama, durum sekmesi, platform, stok durumu, etiket;
-  sıralama sayılmaz), filtre boşsa "Filtrede Ürün Yok". Basınca filtredeki bütün ürünler 200'lük sayfalarla okunur ve kimlikleri o
-  an sabitlenir: onayda yazan sayı işlemin uygulandığı sayıdır, arada eklenen ürün dahil olmaz. Seçim çubuğunun paneli aynen açılır
-  (panel ilk basışta yüklenir); metinler "Seçili" yerine "Filtredeki" der, alt satır "Filtredeki N ürün için 12 işlem". Seçime dokunmaz.
-  Telefonda düğme simge ve sayıdır, "Sayfa Başına" yazısı gizlenir, gruplar alt sayfada açılır. Filtrede açık işlemler: Değer Ata
-  (Uygula bir kez daha sorar: "Filtredeki 223 ürünün KDV oranı %20 yapılacak."; işaret yoksa "…boş olanlara … yazılacak; dolu
-  olanlar değişmez"), Etiketler, Satışa Aç ve Satışa Kapat ("Filtredeki N ürün satışa kapatılacak."), Satış Durumunu Güncelle,
-  Yayınla, Karşılaştır, Stok ve Fiyatı Gönder (sınırlarıyla) ve Ürün Bilgilerini Güncelle (3.13). Listede kalıp kapalı olanlar: Fiyat
-  Düzenle ve Stok Düzenle ("Filtrede yakında; şimdilik ürünleri seçerek kullanın"), "Filtredeki Ürünleri Sil" ("Filtreyle silinmez;
-  silmek için ürünleri seçin"). Roller seçim çubuğundakiyle aynıdır.
+  (model). Düğme hep açıktır. Panelin üst satırı sayfanın filtresidir (`FilterBulkFilters.tsx`): Durum, Stok Durumu, Etiket
+  (Etiketsiz dahil; ayar simgesi yok), Platform ve kısa Ürün Ara. Tek filtre vardır: panelde seçilen filtre listeyi de süzer,
+  sayfada seçilen panelde dolu gelir. Filtre yokken (sayılanlar arama, durum, platform, stok durumu, etiket; sıralama sayılmaz)
+  işlemler kapalıdır ve alt satır "Önce Filtre Seçin" der. Filtre seçilince filtredeki bütün ürünler 200'lük sayfalarla okunur ve
+  kimlikleri o an sabitlenir: onayda yazan sayı işlemin uygulandığı sayıdır, arada eklenen ürün dahil olmaz. Filtre değişince
+  okuma baştan yapılır, yeni okuma bitene kadar işlemler kapalı kalır ("Filtredeki ürünler okunuyor"); filtre boşsa "Filtrede ürün
+  yok". Panel ilk basışta yüklenir; metinler "Seçili" yerine "Filtredeki" der, alt satır "Filtredeki N ürün için 12 işlem". Seçime
+  dokunmaz. Telefonda düğme simge ve sayıdır, "Sayfa Başına" yazısı gizlenir; filtre alanları alt sayfada alt alta, gruplar altında
+  açılır. Filtrede açık işlemler: Fiyat Düzenle ve Stok Düzenle (kısa pencere, `FilterPriceStockWindow.tsx`: bir kural bütün
+  varyantlara; fiyatta Değeri Yaz, Yüzde ve Tutar Artır / Azalt, Panel Fiyatı ya da bir mağaza; stokta Değeri Yaz, Artır, Azalt;
+  **Liste Fiyatına da Uygula** ilk açılışta işaretlidir ve liste kutusu boşken çalışır: yüzde ve tutar işlemi liste fiyatına da
+  uygulanır (999 / 999'da "%10 artır" iki fiyatı taşır, 1.500 / 999'un indirimi korunur); Değeri Yaz liste fiyatını yalnız yeni
+  satış fiyatının altındaysa ona yükseltir (1.500 / 999'a 1.200: 1.500 / 1.200; 999 / 999'a 1.200: 1.200 / 1.200), onay kaç liste
+  fiyatının yükseleceğini söyler; yazılan liste fiyatı yazıldığı gibi geçer; aynı seçenek Toplu Düzenleme'nin fiyat satırının altında
+  da vardır, orada taslak hücreler yeni liste fiyatını gösterir; fiyatı olmayan, sıfırın altına inen ya da liste fiyatı satışın altında
+  kalan varyant nedeniyle atlanır; onay "Filtredeki 223 ürünün 3.795 varyantında satış ve liste fiyatı %10 artırılacak.", %30'dan
+  büyük değişim ayrıca söylenir; yazılamayan varyantlar bildirimde nedenleriyle), Değer Ata (Uygula bir kez daha sorar:
+  "Filtredeki 223 ürünün KDV oranı %20 yapılacak."; işaret yoksa "…boş olanlara … yazılacak; dolu olanlar değişmez"), Etiketler,
+  Satışa Aç ve Satışa Kapat ("Filtredeki N ürün satışa kapatılacak."), Satış Durumunu Güncelle, Yayınla, Karşılaştır, Stok ve Fiyatı
+  Gönder (sınırlarıyla) ve Ürün Bilgilerini Güncelle (3.13). Listede kalıp kapalı olan: "Filtredeki Ürünleri Sil" ("Filtreyle
+  silinmez; silmek için ürünleri seçin"). Roller seçim çubuğundakiyle aynıdır.
 
 **Stok ve Fiyatı Gönder** (sahip 30 Kas 2026; adı ve üç seçenek 18 Ara 2026; satır menüsü ve seçim çubuğu › Pazaryeri;
 `InventoryService.StockResend.cs` › `PreviewStockResendAsync`, `EnqueueStockResendAsync`; kurallar `StockResendContracts.cs` › `StockResendPolicy`):

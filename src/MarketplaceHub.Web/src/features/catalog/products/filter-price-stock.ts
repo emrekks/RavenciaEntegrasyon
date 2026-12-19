@@ -8,7 +8,7 @@ import { channelOffer, hasAtMostTwoDecimals, PANEL_PRICE_CHOICE, panelPrices, pa
 import type { Product, Variant } from '../shared'
 import { parseStockInput, stockTarget, type VariantStockSet } from '../variant-stock-set'
 import { adjustedPrices, readPriceAdjustment } from './quick-price-adjust'
-import type { PriceOperation } from './quick-price-operations'
+import { appliedListText, raisedListPrice, type PriceOperation } from './quick-price-operations'
 import type { PriceCellDraft } from './quick-edit-price-save'
 
 // A variant of the filter: card is the list's card (its own default prices), variant the model's read (version, offers, on-hand).
@@ -31,9 +31,11 @@ function skipper() {
 }
 const capital = (text: string) => text ? text[0].toLocaleUpperCase('tr-TR') + text.slice(1).replace(/\.$/, '') : text
 
-export type PriceEdit = { columnId: string; operation: PriceOperation; sale: string; list: string }
+// mirrorList: Liste Fiyatına da Uygula with the list price box left empty (quick-price-operations.ts › appliedListText).
+export type PriceEdit = { columnId: string; operation: PriceOperation; sale: string; list: string; mirrorList?: boolean }
 export type PriceCell = { cardId: string; sku: string; before: Prices; after: { listPrice: number; salePrice: number }; draft: PriceCellDraft }
-export type FilterPricePlan = { cells: PriceCell[]; skipped: FilterSkip[]; unchanged: number; jumps: PriceCell[]; by: { sale: number | null; list: number | null } }
+// raised: the variants whose list price Değeri Yaz lifts to the new sale price (Liste Fiyatına da Uygula).
+export type FilterPricePlan = { cells: PriceCell[]; skipped: FilterSkip[]; unchanged: number; jumps: PriceCell[]; by: { sale: number | null; list: number | null }; raised: number }
 
 // Değeri Yaz takes prices; the other operations a percent or an amount for each side typed (a side left empty is kept).
 function readEdit(edit: PriceEdit, takesListPrice: boolean): { ok: true; by: { sale: number | null; list: number | null } } | { ok: false; message: string } {
@@ -60,12 +62,14 @@ export function planFilterPrices(items: readonly FilterVariantItem[], columns: r
   const column = columns.find(item => item.id === edit.columnId)
   if (!column) return { ok: false, message: 'Fiyatın yazılacağı yeri seçin.' }
   const panel = column.id === PANEL_PRICE_CHOICE
-  const read = readEdit(edit, column.takesListPrice)
+  const mirror = edit.mirrorList === true && column.takesListPrice
+  const read = readEdit({ ...edit, list: appliedListText(edit.sale, edit.list, edit.operation, mirror) }, column.takesListPrice)
   if (!read.ok) return read
   const channels = columns.filter(item => item.id !== PANEL_PRICE_CHOICE)
   const skipped = skipper()
   const cells: PriceCell[] = []
   let unchanged = 0
+  let raised = 0
   for (const { card, variant } of items) {
     const target = panel ? panelPriceTarget(variant) : quickPriceTarget(variant, column.id, channels.length)
     if (target.kind === 'blocked') { skipped.add(capital(target.reason), variant.sku); continue }
@@ -76,7 +80,8 @@ export function planFilterPrices(items: readonly FilterVariantItem[], columns: r
     let list: number | null
     if (edit.operation === 'SET') {
       sale = read.by.sale ?? before.salePrice
-      list = column.takesListPrice ? read.by.list ?? before.listPrice ?? sale : sale
+      const lift = mirror && read.by.list == null && sale != null
+      list = !column.takesListPrice ? sale : read.by.list ?? (lift && sale != null ? raisedListPrice(before.listPrice, sale) : before.listPrice ?? sale)
     } else {
       const moved = adjustedPrices(before, edit.operation, read.by, column.takesListPrice)
       if (!moved.ok) { skipped.add(capital(moved.message), variant.sku); continue }
@@ -89,15 +94,17 @@ export function planFilterPrices(items: readonly FilterVariantItem[], columns: r
     const loaded = { list: priceFieldText(before.listPrice ?? before.salePrice), sale: priceFieldText(before.salePrice) }
     const draft: PriceCellDraft = { column, channels: panel ? channels : [], switched: {}, variant, connectionCount: channels.length, list: priceFieldText(list), sale: priceFieldText(sale), loaded, offerCreateKey: offerKey(variant.id) }
     cells.push({ cardId: card.id, sku: variant.sku, before, after: { listPrice: list, salePrice: sale }, draft })
+    if (edit.operation === 'SET' && mirror && read.by.list == null && before.listPrice != null && list > before.listPrice) raised++
   }
   const jumped = (before: number | null, after: number) => before != null && before > 0 && Math.abs(after - before) / before > priceJumpShare
   const jumps = cells.filter(cell => jumped(cell.before.salePrice, cell.after.salePrice) || jumped(cell.before.listPrice, cell.after.listPrice))
-  return { ok: true, plan: { cells, skipped: skipped.list(), unchanged, jumps, by: read.by } }
+  return { ok: true, plan: { cells, skipped: skipped.list(), unchanged, jumps, by: read.by, raised } }
 }
 
 // What the price confirmation says the rule does: "satış fiyatı %10 artırılacak", "satış ve liste fiyatı 50,00 ₺ azaltılacak".
 export function priceRuleText(operation: PriceOperation, by: { sale: number | null; list: number | null }) {
   const amount = (value: number) => operation === 'PERCENT_UP' || operation === 'PERCENT_DOWN' ? `%${value.toLocaleString('tr-TR')}` : money(value)
+  if (operation === 'SET' && by.sale != null && by.sale === by.list) return `satış ve liste fiyatı ${money(by.sale)} yapılacak`
   if (operation === 'SET') return [by.sale != null ? `satış fiyatı ${money(by.sale)}` : '', by.list != null ? `liste fiyatı ${money(by.list)}` : ''].filter(Boolean).join(', ') + ' yapılacak'
   const verb = operation === 'PERCENT_UP' || operation === 'AMOUNT_UP' ? 'artırılacak' : 'azaltılacak'
   if (by.sale != null && by.list != null) return by.sale === by.list ? `satış ve liste fiyatı ${amount(by.sale)} ${verb}` : `satış fiyatı ${amount(by.sale)}, liste fiyatı ${amount(by.list)} ${verb}`
@@ -113,6 +120,7 @@ export function priceConfirmation({ products, plan, column, operation }: { produ
     const [before, after] = saleJumped ? [jump.before.salePrice ?? 0, jump.after.salePrice] : [jump.before.listPrice ?? 0, jump.after.listPrice]
     lines.push(`${count(plan.jumps.length)} varyantın fiyatı %30'dan fazla değişecek (ör. ${jump.sku}: ${money(before)} → ${money(after)}).`)
   }
+  if (plan.raised) lines.push(`${count(plan.raised)} varyantın liste fiyatı yeni satış fiyatının altında kaldığı için satış fiyatına yükseltilecek; üstündekiler değişmez.`)
   lines.push(column.id === PANEL_PRICE_CHOICE
     ? 'Özel Fiyat işaretli olmayan mağazalardaki fiyat da aynı değere güncellenir; yazma anahtarı açık mağazalara anlık gönderim gider.'
     : `Bu fiyat ${column.label} için varyantların kendi fiyatı olur (Özel Fiyat); yazma anahtarı açıksa anlık gönderim gider.`)

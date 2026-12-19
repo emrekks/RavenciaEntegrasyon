@@ -60,6 +60,7 @@ async function until(test: () => boolean, timeoutMs = 3000) {
   }
 }
 const note = () => document.querySelector('.fps-note')?.textContent ?? ''
+const mirror = () => document.querySelector<HTMLInputElement>('.fps-mirror input[type="checkbox"]')!
 const button = (label: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(item => item.textContent === label)
 function type(label: string, value: string) {
   const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
@@ -80,21 +81,34 @@ describe('the filter-wide price and stock window', () => {
     const onDone = vi.fn()
     await open('price', onDone)
     expect(document.querySelector('.rr-crumb, [class*="crumb"]')?.textContent).toContain('Filtredeki 1 Ürün')
+    // Liste Fiyatına da Uygula comes ticked: the empty list box takes the sale box's +10 %.
+    expect(mirror().checked).toBe(true)
+    expect(document.querySelector<HTMLInputElement>('input[aria-label="Liste Fiyatı"]')?.placeholder).toBe('Satışla Aynı')
     type('Satış Fiyatı', '10')
     expect(note()).toBe('2 varyant değişecek')
     await act(async () => { button('Uygula')!.click() })
     await until(() => Boolean(document.querySelector('.rv-confirm-dialog')))
-    expect(Array.from(document.querySelectorAll('.rv-confirm-message p')).map(line => line.textContent)[0]).toBe('Filtredeki 1 ürünün 2 varyantında satış fiyatı %10 artırılacak.')
+    expect(Array.from(document.querySelectorAll('.rv-confirm-message p')).map(line => line.textContent)[0]).toBe('Filtredeki 1 ürünün 2 varyantında satış ve liste fiyatı %10 artırılacak.')
     await act(async () => { button('2 Varyantı Güncelle')!.click() })
     await until(() => onDone.mock.calls.length > 0)
     expect(sent).toHaveLength(1)
-    expect(sent[0].rows.map(row => [row.variantId, row.panelPrice])).toEqual([['v-A', { expectedVersion: 3, listPrice: 120, salePrice: 110 }], ['v-B', { expectedVersion: 7, listPrice: 220, salePrice: 220 }]])
+    expect(sent[0].rows.map(row => [row.variantId, row.panelPrice])).toEqual([['v-A', { expectedVersion: 3, listPrice: 132, salePrice: 110 }], ['v-B', { expectedVersion: 7, listPrice: 242, salePrice: 220 }]])
     // The marketplace that follows the panel price goes with it, at its own version.
     expect((sent[0].rows[0].offers as Array<{ offerId: string; expectedVersion: number }>).map(offer => [offer.offerId, offer.expectedVersion])).toEqual([['o-A', 5]])
     const notice = onDone.mock.calls[0][0] as FilterEditNotice
     expect(notice.title).toBe('Fiyatlar Kısmen Güncellendi')
     expect(notice.message).toBe('1 varyantın fiyatı güncellendi. 1 varyant yazılamadı; nedenleri bildirimlerde.')
     expect(notice.details).toEqual([{ label: 'kaydedilmedi: Varyant başka biri tarafından değiştirildi.', value: 'B', tone: 'error' }])
+  })
+
+  it('unticked, Liste Fiyatına da Uygula leaves the list prices and names the variants whose sale price would pass theirs', async () => {
+    await open('price', vi.fn())
+    await act(async () => { mirror().click() })
+    expect(mirror().checked).toBe(false)
+    type('Satış Fiyatı', '15')
+    // A: 100 → 115 under its 120; B: 200 → 230 over its 220.
+    expect(note()).toBe('1 varyant değişecek, 1 atlanacak')
+    expect(document.querySelector('.fps-skips')?.textContent).toContain('Liste fiyatı satış fiyatından küçük kalır')
   })
 
   it('sets every variant’s stock against the on-hand it read and names the one an order moved meanwhile', async () => {
