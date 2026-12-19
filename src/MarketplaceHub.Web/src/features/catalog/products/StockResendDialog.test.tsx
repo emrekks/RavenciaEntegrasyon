@@ -74,7 +74,9 @@ const bothPreview: StockResendPreview = {
 }
 
 // oldApi: the preview of an API from before the three choices (no kind in its answer). answers: the preview per kind.
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; key: string | null; body: unknown }>, jobStatus: 'PENDING', oldApi: false, answers: {} as Record<string, unknown> }))
+// sendFailures: what the next presses of Gönder meet, in order: a refusal the server wrote, or 'network' (no answer at all).
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; key: string | null; body: unknown }>, jobStatus: 'PENDING', oldApi: false, answers: {} as Record<string, unknown>,
+  sendFailures: [] as Array<'network' | { status: number; code: string; message: string }> }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -85,6 +87,10 @@ vi.mock('../../../shared/api', async importOriginal => {
       const answered = apiState.answers[kind] as StockResendPreview
       if (apiState.oldApi) { const { kind: _kind, ...old } = answered; return old }
       return answered
+    }
+    if (path === '/products/stock-resend' && apiState.sendFailures.length) {
+      const failure = apiState.sendFailures.shift()!
+      throw failure === 'network' ? new TypeError('Failed to fetch') : new original.ApiRequestError(failure.message, failure.status, failure.code)
     }
     if (path === '/products/stock-resend') return {
       modelCount: 1,
@@ -215,6 +221,7 @@ describe('StockResendDialog', () => {
     apiState.calls.length = 0
     apiState.jobStatus = 'PENDING'
     apiState.oldApi = false
+    apiState.sendFailures = []
     apiState.answers = { STOCK: stockPreview, PRICE: pricePreview, STOCK_AND_PRICE: bothPreview }
     container = document.createElement('div')
     document.body.appendChild(container)
@@ -404,5 +411,40 @@ describe('StockResendDialog', () => {
     // One bar: every eligible marketplace stays a tab (the tick and the tab are separate controls), the closed one is a disabled tab.
     expect([...document.querySelectorAll<HTMLButtonElement>('[role=tab]')].map(item => [item.textContent, item.disabled])).toEqual([['Trendyol3', false], ['PttAVM1', false], ['HepsiburadaKapalı', true]])
     expect(document.querySelectorAll('.srs-markets input[type=checkbox]')).toHaveLength(3)
+  })
+
+  // Write-flow review (20 Dec 2026): the quick edit saved twice on a double click (95b9b7596); Gönder writes on live marketplaces.
+  async function readyToSend() {
+    await open()
+    await act(async () => { tabOf('PttAVM').click() })
+    await act(async () => { document.querySelector<HTMLInputElement>('.srs-ack input')!.click() })
+    return () => apiState.calls.filter(call => call.path === '/products/stock-resend')
+  }
+
+  it('a double click on Gönder sends one request', async () => {
+    const sends = await readyToSend()
+    const send = button('Stoğu Gönder')
+    await act(async () => { send.click(); send.click() })
+    await settle()
+    expect(sends()).toHaveLength(1)
+  })
+
+  it('a press after a refusal is a new request; a press after a lost answer sends the same request again', async () => {
+    const sends = await readyToSend()
+    apiState.sendFailures.push({ status: 409, code: 'STOCK_RESEND_IN_PROGRESS', message: 'Önceki pazaryerine gönderim sürüyor.' }, 'network')
+    await act(async () => { button('Stoğu Gönder').click() })
+    await settle()
+    expect(note()).toBe('Önceki pazaryerine gönderim sürüyor.')
+    await act(async () => { button('Stoğu Gönder').click() })
+    await settle()
+    await act(async () => { button('Stoğu Gönder').click() })
+    await settle()
+    const keys = sends().map(call => call.key)
+    expect(keys).toHaveLength(3)
+    // The refusal was answered and is kept under its key: the next press gets a key of its own, so it really runs.
+    expect(keys[1]).not.toBe(keys[0])
+    // No answer came: the same request goes again under its key, so a first attempt that did arrive is not started twice.
+    expect(keys[2]).toBe(keys[1])
+    expect(document.querySelector('.srs-result')).not.toBeNull()
   })
 })
