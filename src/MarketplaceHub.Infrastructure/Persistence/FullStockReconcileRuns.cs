@@ -164,7 +164,7 @@ internal static class FullStockReconcileRuns
                             join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
                             join product in db.Products.AsNoTracking() on new { variant.TenantId, variant.ProductId } equals new { product.TenantId, ProductId = product.Id }
                             where offer.TenantId == tenantId && offer.ConnectionId == connection.Id && offer.Status == "ACTIVE"
-                            select new { offer.Id, offer.VariantId, variant.Sku, variant.ModelCode, Draft = product.Status == ProductStatus.Draft, offer.SafetyStock, offer.LastSentQuantity, offer.LastSentAt, offer.LastSentSalePrice, offer.LastSentListPrice, offer.LastSentCode })
+                            select new { offer.VariantId, variant.Sku, variant.ModelCode, Draft = product.Status == ProductStatus.Draft, offer.SafetyStock, offer.LastSentQuantity, offer.LastSentAt, offer.LastSentSalePrice, offer.LastSentCode })
             .ToListAsync(cancellationToken);
         var byVariant = offers.GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.First());
         var onlySet = only?.ToHashSet();
@@ -196,7 +196,7 @@ internal static class FullStockReconcileRuns
         {
             var offer = byVariant[line.VariantId];
             var confirmed = model.TryGetValue(line.OfferId, out var row) ? OfferConfirmed.Model(row)
-                : OfferConfirmed.Legacy(offer.LastSentCode, offer.LastSentQuantity, offer.LastSentSalePrice, offer.LastSentListPrice, offer.LastSentAt);
+                : OfferConfirmed.Legacy(offer.LastSentCode, offer.LastSentQuantity, offer.LastSentSalePrice, null, offer.LastSentAt);
             return new PlannedLine(line.VariantId, offer.Sku, offer.ModelCode, available.GetValueOrDefault(line.VariantId), offer.SafetyStock,
                 line.Quantity, confirmed.Quantity, confirmed.At, line.PriceOmitted ? null : line.SalePrice, confirmed.SaleAt(line.Barcode));
         }).ToList();
