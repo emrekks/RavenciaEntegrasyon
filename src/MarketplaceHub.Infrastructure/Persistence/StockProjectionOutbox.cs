@@ -26,7 +26,6 @@ internal static class StockProjectionOutbox
         // dispatch at all (it would only finish without sending). What changes meanwhile is never sent: switching
         // the writes on marks every offer as sent at its values then (decision B). The worker checks the gate again.
         var (open, connections, policies) = await AutomaticPriceStockWrites.OpenConnectionRowsAsync(db, tenantId, activeOffers.Select(offer => offer.ConnectionId).Distinct().ToArray(), cancellationToken);
-        await ShadowAsync(db, tenantId, activeOffers.Select(offer => offer.ConnectionId), open, "StockProjectionOutbox.EnqueueAsync", cancellationToken);
         // Write gates, plan item 6 phase F2: WritePermission's ChangeEnqueue stage must also pass, over the rows just read
         // (MarketplaceSync:WriteGates:ChangeEnqueue:UseWritePermission).
         open = WriteGateDecision.DecideLoaded(null, WriteGateFamily.ChangeEnqueue, "StockProjectionOutbox.EnqueueAsync", WriteGateStage.ChangeEnqueue, tenantId,
@@ -51,8 +50,8 @@ internal static class StockProjectionOutbox
             .Select(x => x.Id)
             .ToListAsync(cancellationToken);
         var (open, connections, policies) = await AutomaticPriceStockWrites.OpenConnectionRowsAsync(db, tenantId, activeConnections, cancellationToken);
-        await ShadowAsync(db, tenantId, activeConnections, open, "StockProjectionOutbox.EnqueuePriceChangesAsync", cancellationToken);
-        // Not measured yet: bound only when MarketplaceSync:WriteGates:PriceChangeEnqueue:UseWritePermission is set (default off).
+        // Write gates: WritePermission's ChangeEnqueue stage must also pass, over the rows just read
+        // (MarketplaceSync:WriteGates:PriceChangeEnqueue:UseWritePermission, bound since 19 Dec 2026).
         open = WriteGateDecision.DecideLoaded(null, WriteGateFamily.PriceChangeEnqueue, "StockProjectionOutbox.EnqueuePriceChangesAsync", WriteGateStage.ChangeEnqueue, tenantId,
             activeConnections, open, connections, policies, globalWrites: false);
         var targets = changed
@@ -78,7 +77,6 @@ internal static class StockProjectionOutbox
             .AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
         var rows = operational ? await AutomaticPriceStockWrites.OpenConnectionRowsAsync(db, tenantId, [connectionId], cancellationToken) : ([], [], []);
         var supersededOpen = rows.Open.Contains(connectionId);
-        if (operational) await ShadowAsync(db, tenantId, [connectionId], supersededOpen ? [connectionId] : [], "StockProjectionOutbox.EnqueueSupersededAsync", cancellationToken);
         if (operational)
             supersededOpen = WriteGateDecision.DecideLoaded(null, WriteGateFamily.ChangeEnqueue, "StockProjectionOutbox.EnqueueSupersededAsync", WriteGateStage.ChangeEnqueue, tenantId,
                 [connectionId], rows.Open, rows.Connections, rows.Policies, globalWrites: false).Contains(connectionId);
@@ -94,14 +92,6 @@ internal static class StockProjectionOutbox
                 !decreases.Contains(variantId) ? StockSendTier.PriceOrIncrease : sold.Contains(variantId) ? StockSendTier.Sale : StockSendTier.Decrease))
             .ToList();
         await AddDispatchesAsync(db, tenantId, targets, now, cancellationToken);
-    }
-
-    // Write gates, plan item 6 phase F1: each connection the outbox judged (an operational one with an active offer) and whether it
-    // let it through (decision A), compared with WritePermission's ChangeEnqueue stage. Decides nothing.
-    private static async Task ShadowAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> judged, IReadOnlyCollection<Guid> open, string path, CancellationToken cancellationToken)
-    {
-        foreach (var connectionId in judged.Distinct())
-            await WriteGateShadow.Current.CompareAsync(db, null, path, tenantId, connectionId, open.Contains(connectionId), cancellationToken, WriteGateStage.ChangeEnqueue);
     }
 
     // The correlation id of a variant's dispatch, which the send it makes carries on.

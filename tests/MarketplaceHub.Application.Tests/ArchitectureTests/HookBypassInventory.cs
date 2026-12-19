@@ -25,7 +25,7 @@ internal static class HookBypassInventory
         new(P + "ProductDeleteService.cs", ["DeleteProductsAsync"],
             "The owner's card delete removes the card's rows table by table in one transaction (a card, its variants, stock rows, links, media).",
             "The delete announces each deleted card with its own change event in the same transaction (the report cache drops what depended on it) and removes the models its cards leave empty (ProductModelLinks.DeleteCardlessModelsAsync)."),
-        new(P + "ProductEditorSaveService.cs", ["DeleteVariantRows"],
+        new(P + "ProductSaveVariantWrites.cs", ["DeleteVariantRows"],
             "A card edit that removes variants deletes their rows (and stock, links, media) in bulk inside the edit's transaction.",
             "The edit's own tracked save in the same transaction runs the steps for the card and the model; the deleted variants' model values are re-derived by the same save."),
         new(P + "ConnectionLeftovers.cs", ["RemoveRevokedCredentialsAsync", "PurgeAsync"],

@@ -54,9 +54,9 @@ internal sealed record WritePermissionResult(WritePermissionState State, IReadOn
 }
 
 // ARC-012 / O8: whether an external write may go for a connection, with every gate that holds it, in the order the send
-// meets them. A pure function of a WriteGateSnapshot. Since plan item 6 phase F2 (14 Dec 2026) the measured automatic price/stock
-// gates take their decision from EvaluateStage (WriteGateDecision, one switch per family; their own gates are still computed and
-// compared); every other path keeps its own gates and hands its decision to WriteGateShadow; each stage below is decided by the very
+// meets them. A pure function of a WriteGateSnapshot. Since plan item 6 phase F2 (14 Dec 2026, F3 19 Dec) eight gate families (the
+// automatic price/stock gates, the price edit outbox, the panel send and its SUBMIT) also need EvaluateStage (WriteGateDecision, one
+// switch per family; own gate AND stage); the other paths keep their own gates and hand their decision to WriteGateShadow; each stage below is decided by the very
 // functions those paths call (ExternalWriteGate, IntegrationRuntimePolicy, AutomaticPriceStockWriteGate,
 // StockProjectionOutboxPolicy, PriceInventoryOutboxPolicy, PanelPriceStockSendPolicy, PttAvmManualWritePolicy,
 // FullStockReconcileRuns.SkipReason, InvoiceMarketplaceAutoDeliveryPolicy, CapabilityEvidencePolicy) or by the same

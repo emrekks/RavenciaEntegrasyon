@@ -67,10 +67,17 @@ public sealed class CodeSizeTierRatchetTests(Xunit.Abstractions.ITestOutputHelpe
             Assert.True(raised.Count == 0, "CodeSizeTierBaseline.txt only falls; these would rise or start, baseline not written:\n" + string.Join("\n", raised));
         }
         var builder = new StringBuilder("# Recorded debt of CodeSizeTierRatchetTests: method200|file|method|lines (methods of 200+ lines), file800|file|lines (files over 800 lines).\n")
-            .Append("# The numbers only go down; see the test for how to lower them.\n");
+            .Append("# The numbers only go down; see the test for how to lower them.\n")
+            .Append(TryLeaseException);
         foreach (var (key, value) in current) builder.Append(key).Append('|').Append(value).Append('\n');
         File.WriteAllText(BaselinePath(), builder.ToString(), new UTF8Encoding(false));
     }
+
+    // The one method of 200+ lines kept on purpose: the baseline carries why, and a rewrite keeps the note.
+    private const string TryLeaseException =
+        "# Accepted exception (19 Dec 2026, ARC-005/COD-005): method200|...JobLeaseService.cs|TryLeaseAsync stays. 238 of its 343 lines are one\n"
+        + "# interpolated SQL statement (the lease query: WITH busy ... FOR UPDATE OF job SKIP LOCKED); the C# around it is about 105 lines. Cutting the\n"
+        + "# statement into pieces would only scatter one query; the entry may still only fall.\n";
 
     private static SortedDictionary<string, int> Entries()
     {

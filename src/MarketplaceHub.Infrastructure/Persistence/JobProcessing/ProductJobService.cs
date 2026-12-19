@@ -32,17 +32,21 @@ internal sealed partial class ProductJobService(
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
+    // The approval check's per-card steps (ProductApprovalReconciler), built once per run over this run's classes.
+    private ProductApprovalReconciler? approvals;
+    private ProductApprovalReconciler Approvals => approvals ??= new(this, db, products, timeProvider, errorMask);
+
     // What the moved code used from the processor: the same classes and helpers the processor calls.
     private Task RecordIssue(Guid tenantId, string key, string code, string summary, CancellationToken cancellationToken) =>
         issues.RecordAsync(tenantId, key, code, summary, timeProvider.GetUtcNow(), cancellationToken);
 
-    private AdapterContext Context(Guid tenantId, Guid connectionId, string correlationId, string idempotency) => new(tenantId, connectionId, correlationId, idempotency, timeProvider.GetUtcNow().AddMinutes(2));
+    internal AdapterContext Context(Guid tenantId, Guid connectionId, string correlationId, string idempotency) => new(tenantId, connectionId, correlationId, idempotency, timeProvider.GetUtcNow().AddMinutes(2));
 
-    private void TrackRequest() => run.TrackRequest();
+    internal void TrackRequest() => run.TrackRequest();
 
     private void TrackReceived() => run.TrackReceived();
 
-    private void TrackResultFailure(AdapterError? error) => run.TrackResultFailure(error);
+    internal void TrackResultFailure(AdapterError? error) => run.TrackResultFailure(error);
 
     private static string Hash(string value) => TextValues.Sha256Hex(value);
 
@@ -50,7 +54,7 @@ internal sealed partial class ProductJobService(
 
     private static string AmbiguousCreateSummary(AdapterError error) => PriceStockService.AmbiguousCreateSummary(error);
 
-    private Task<string?> ConnectionPlatformCode(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+    internal Task<string?> ConnectionPlatformCode(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
         orderIngestion.ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
 
     private Task<bool> ExternalIdTaken(Guid tenantId, Guid connectionId, string externalId, Guid? exceptLinkId, CancellationToken cancellationToken) =>

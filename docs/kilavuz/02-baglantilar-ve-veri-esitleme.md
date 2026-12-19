@@ -174,13 +174,11 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   verir; verdikten sonra kararı ve kendilerine karşılık gelen `WritePermission` aşamasını (`WritePermission.cs` › `EvaluateStage`) bir
   gölgeye (`WriteGateShadow.cs` › `WriteGateShadow`) bildirir, gölge aynı soruyu bağlantının kayıtlı durumundan yanıtlar ve ikisinin
   aynı olup olmadığını sayar. Gölgenin sonucunu hiçbir yol okumaz; pazaryerine hiçbir çağrı gitmez; gölge hata verirse yol etkilenmez
-  (hata yutulur ve sayılır). Kapsanan yollar: değişiklik kuyruğu (`StockProjectionOutbox.cs`), anlık gönderim ve bekleyen gönderim
-  taramasının kapısı (`PriceStockService.cs` › `StockProjectionGateAsync`), gönderim işinin SUBMIT kapısı (`PriceStockService.SyncPriceInventory.cs`
-  › `CheckSubmitGates`), bekleyen gönderim akışı (`ScheduledJobProducer.cs` › `EnqueueDueAsync`), gece ve saatlik kontrolün başlangıç
-  kapısı (`FullStockReconcileRuns.cs` › `StartScheduleAsync`), ürüne özel Platformlarda Güncelle (`InventoryService.cs` ›
-  `EnqueueProductPriceInventorySyncAsync`), ürün yayını işinin SUBMIT kapısı (`ProductJobService.ProductCreate.cs` › `CreateProductCore`),
-  fatura linki kuyruğu (`InvoiceFollowUpJobs.cs` › `QueueMarketplaceDeliveryAfterDocument`) ve kargo/iade iş kapıları
-  (`ActionJobService.cs`). Her karar bir kez değil, yol + bağlantı + karar başına en çok dakikada bir karşılaştırılır (böylece sıcak
+  (hata yutulur ve sayılır). 19 Ara 2026'dan (ARC-012 F3) beri gölge yalnız henüz bağlanmamış yolları karşılaştırır: gece ve saatlik
+  kontrolün zaman dilimi kararı (`FullStockReconcileRuns.cs` › `StartScheduleAsync`), ürün yayını işinin SUBMIT kapısı
+  (`ProductJobService.ProductCreate.cs` › `CreateProductCore`), fatura linki kuyruğu (`InvoiceFollowUpJobs.cs` ›
+  `QueueMarketplaceDeliveryAfterDocument`) ve kargo/iade iş kapıları (`ActionJobService.cs`). Bağlı sekiz aile (aşağıda F2 ve F3) gölgeye
+  bildirmez; iki kararı yerinde karşılaştırır. Her karar bir kez değil, yol + bağlantı + karar başına en çok dakikada bir karşılaştırılır (böylece sıcak
   yolda ek yük dakikada yedi okumadır). Gölge okumalarını yolun bağlantısında değil, her karşılaştırmada açılıp kapanan kendi
   servis kapsamının bağlantısında yapar (worker işi o bağlantıda oturum düzeyi advisory kilit tutar; gölge ona hiç dokunmaz); aynı anda
   en çok iki gölge okuması çalışır, fazlası beklemeden atlanır; okuma 3 sn'yi aşarsa kesilir ve `TimedOut` sayılır (`Failures`'tan ayrı).
@@ -202,7 +200,12 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   (`FullReconcileStart`). İki karar aynı satırlar üzerinden yerinde karşılaştırılır; her fark iki yönde de Error satırıdır (`write-gate mismatch … [bound]`;
   beş dakikalık "Write gate decisions by WritePermission" satırı). Yolun kendi reddi bugünkü kod ve metinle gider; yalnız `WritePermission`'ın
   reddi yolun kodlarına eşlenir; değerlendirme hata verirse Error yazılır ve o çağrıda yolun kendi kararı geçerlidir.
-  Ölçülmemiş altı aile (`PriceChangeEnqueue`, `PanelSend`, `PanelSubmit`, `Publication`, `InvoiceLink`, `OrderAction`) hazırdır ama kapalıdır.
+  **F3 (19 Ara 2026):** aynı kural üç aileye daha geldi: teklif fiyat düzenlemesinin kuyruğu (`PriceChangeEnqueue`, `StockProjectionOutbox.cs` ›
+  `EnqueuePriceChangesAsync`), ürüne özel Platformlarda Güncelle (`PanelSend`, `InventoryService.cs` › `EnqueueProductPriceInventorySyncAsync`;
+  PTT AVM'nin kendi yolu dahil) ve elle gönderim işinin SUBMIT'i (`PanelSubmit`, `PriceStockService.SyncPriceInventory.cs` › `CheckSubmitGates`).
+  Canlı ölçüm 15-18 Ara: fark satırı 0, fiyat düzenlemesi kuyruğunda 68 karşılaştırma 0 fark; bu sürede elle gönderim olmadı, bu yüzden
+  panel ailelerinin eşitliğini `WriteGateBindingTests` bütün girdi uzayında ve aile × durum × beklenen karar tablosunda kanıtlar.
+  Bağlı ailelerin gölge çağrıları silindi. Ölçülmemiş üç aile (`Publication`, `InvoiceLink`, `OrderAction`) hazırdır ama kapalıdır.
   Her ailenin anahtarı `MarketplaceSync:WriteGates:<Aile>:UseWritePermission`; canlıda `production.env`'deki `MARKETPLACEHUB_WRITE_GATE_<AİLE>`
   satırıyla gelir (compose yalnız adı geçen değişkenleri geçirir; boş = kodun varsayılanı, `true`/`false` onu ezer, başka bir değer yazım
   hatası sayılır ve kapalıdır, yani yolun kendi kapısı karar verir; açılışta etkin değerler bir Information satırında, yazım hatası adıyla bir Warning satırında yazılır).
