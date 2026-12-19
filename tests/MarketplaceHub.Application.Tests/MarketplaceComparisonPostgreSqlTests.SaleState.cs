@@ -94,19 +94,41 @@ public sealed partial class MarketplaceComparisonPostgreSqlTests
         Assert.Equal((ListingSaleState.OffSale, ListingSaleState.BySeller, (DateTimeOffset?)Start.AddHours(-2)), (links[seed.Lower.Id].SaleState, links[seed.Lower.Id].SaleStateReason, links[seed.Lower.Id].SaleStateReadAt));
     }
 
+    // PTT AVM's list names a model's state (the verification matches it by colour and size): a comparison records nothing there.
     [PostgreSqlFact]
-    public async Task A_comparison_read_of_shopify_or_ptt_avm_records_no_sale_state()
+    public async Task A_comparison_read_of_ptt_avm_records_no_sale_state()
     {
-        foreach (var platform in new[] { "SHOPIFY", "PTTAVM" })
+        var seed = await Seed("PTTAVM");
+        var clock = new MovableClock(Start);
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        var catalog = new List<RemoteCatalogProduct> { Sold(seed.Higher.Barcode!, "SC-HIGHER", seed.Higher.Barcode, 2m, ListingSaleState.OffSale, ListingSaleState.Draft) };
+        Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Catalog = catalog }, clock)).Succeeded);
+        await using var check = fixture.CreateContext();
+        Assert.False(await check.MarketplaceVariantLinks.AnyAsync(x => x.ConnectionId == seed.Connection.Id && (x.SaleState != null || x.SaleStateReadAt != null)));
+    }
+
+    // Shopify (19 Dec 2026): the read names a product on the Online Store as on sale and a draft as closed (ShopifyCatalogSaleState); an
+    // active product the Online Store does not list stays unknown, with its ACTIVE kept as the reason for the sale-status switch.
+    [PostgreSqlFact]
+    public async Task A_comparison_read_of_shopify_records_the_state_its_read_names_and_leaves_an_unpublished_active_product_unknown()
+    {
+        var seed = await Seed("SHOPIFY");
+        var clock = new MovableClock(Start);
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        var catalog = new List<RemoteCatalogProduct>
         {
-            var seed = await Seed(platform);
-            var clock = new MovableClock(Start);
-            var runId = (await StartAsync(seed, clock)).Runs[0].Id;
-            var catalog = new List<RemoteCatalogProduct> { Sold(seed.Higher.Barcode!, "SC-HIGHER", seed.Higher.Barcode, 2m, ListingSaleState.OffSale, ListingSaleState.Draft) };
-            Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Catalog = catalog }, clock)).Succeeded);
-            await using var check = fixture.CreateContext();
-            Assert.False(await check.MarketplaceVariantLinks.AnyAsync(x => x.ConnectionId == seed.Connection.Id && (x.SaleState != null || x.SaleStateReadAt != null)), platform);
-        }
+            Sold(seed.Higher.Barcode!, "SC-HIGHER", seed.Higher.Barcode, 2m, ListingSaleState.OnSale, null),
+            Sold(seed.Safety.Barcode!, "SC-SAFETY", seed.Safety.Barcode, 4m, ListingSaleState.OffSale, ListingSaleState.Draft)
+        };
+        var unpublished = Sold(seed.Lower.Barcode!, "SC-LOWER", seed.Lower.Barcode, 3m, null, null);
+        catalog.Add(unpublished with { Variants = [unpublished.Variants[0] with { ListedActive = true }] });
+        Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Catalog = catalog }, clock)).Succeeded);
+
+        await using var check = fixture.CreateContext();
+        var links = await check.MarketplaceVariantLinks.AsNoTracking().Where(x => x.ConnectionId == seed.Connection.Id).ToDictionaryAsync(x => x.VariantId);
+        Assert.Equal((ListingSaleState.OnSale, (string?)null, (DateTimeOffset?)Start), (links[seed.Higher.Id].SaleState, links[seed.Higher.Id].SaleStateReason, links[seed.Higher.Id].SaleStateReadAt));
+        Assert.Equal((ListingSaleState.OffSale, ListingSaleState.Draft, (DateTimeOffset?)Start), (links[seed.Safety.Id].SaleState, links[seed.Safety.Id].SaleStateReason, links[seed.Safety.Id].SaleStateReadAt));
+        Assert.Equal(((string?)null, ListingSaleState.ListedActive, (DateTimeOffset?)null), (links[seed.Lower.Id].SaleState, links[seed.Lower.Id].SaleStateReason, links[seed.Lower.Id].SaleStateReadAt));
     }
 
     private static RemoteCatalogProduct Sold(string externalId, string sku, string? barcode, decimal? stock, string? saleState, string? reason) =>

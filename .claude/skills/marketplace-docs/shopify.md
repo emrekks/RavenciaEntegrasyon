@@ -70,8 +70,13 @@ UTC, ISO with Z.
 
 ## Sale state (T2-D30, 2026-11-05)
 - Product `status` (ACTIVE/DRAFT/ARCHIVED) "controls visibility across all sales channels" (offline reference). DRAFT
-  and ARCHIVED are closed; ACTIVE stays unknown because channel publication (`publishedOnCurrentPublication`,
-  `publishedAt`) is not read. Code: `ShopifyHttpClient.MapProduct`.
+  and ARCHIVED are closed. ACTIVE only lets a channel show it ("For products to be visible in a channel, they must have an
+  active ProductStatus", publishablePublish ~58285). Since 19 Dec 2026 the catalog read asks
+  `publishedOnPublication(publicationId:<Online Store>)` (the publication the panel publishes to, read_publications):
+  ACTIVE + listed there = ON_SALE; ACTIVE not listed there, or the publications unreadable (one miss waits 1 h), stays
+  unknown, since another channel may still sell it. Code: `ShopifyCatalogSaleState`. A comparison read (hourly Stok ve
+  Fiyat Kontrolü) records it on the links (`PlatformProfile.ListsVariantSaleState`). Live before: 2,892 links, all
+  ACTIVE, none with a state (19 Dec 08:30Z).
 
 ## Sale open/close from the panel (owner 17 Dec, built 18 Dec 2026)
 - Closing = product status DRAFT ("Taslağa al"), opening = ACTIVE, with
