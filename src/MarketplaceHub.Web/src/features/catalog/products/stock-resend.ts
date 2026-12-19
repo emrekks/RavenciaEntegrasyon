@@ -1,4 +1,4 @@
-// Ürünler › "Stok ve Fiyatı Yeniden Gönder" (owner, 30 Nov 2026; renamed and given three choices 18 Dec 2026): what the
+// Ürünler › "Stok ve Fiyatı Gönder" (owner, 30 Nov 2026; renamed and given three choices 18 Dec 2026): what the
 // confirmation window shows before anything is sent (POST /products/stock-resend/preview) and how each marketplace's job
 // reads afterwards (GET /jobs/{id} and its send-log summary). Text and arithmetic only; the window (StockResendDialog) reads
 // no state of its own here.
@@ -10,7 +10,7 @@ export type StockResendConnection = StockResendPreview['connections'][number]
 export type StockResendRow = StockResendConnection['variants'][number]
 export type StockResendQueued = ApiAnswer<'postProductsStockResend'>
 
-export const stockResendMenuLabel = 'Stok ve Fiyatı Yeniden Gönder'
+export const stockResendMenuLabel = 'Stok ve Fiyatı Gönder'
 
 const count = (value: number) => value.toLocaleString('tr-TR')
 

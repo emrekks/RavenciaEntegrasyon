@@ -42,8 +42,8 @@ const groupBox = (color: string) => document.body.querySelector<HTMLInputElement
 const colorPill = (color: string) => document.body.querySelector<HTMLInputElement>(`.rr-pc-chips-color input[aria-label="${color} rengindeki tüm varyantları seç"]`)!
 const stateOf = (box: HTMLInputElement) => box.checked ? 'on' : box.indeterminate ? 'mixed' : 'off'
 // What the floating bar says about the selection ("2 Seçili" and what they are), or the note shown when a colour and a size meet nowhere.
-const note = () => document.body.querySelector('.rr-qe-bar .rr-qe-scope, .rr-qe-none')?.textContent ?? ''
-const bar = () => document.body.querySelector('.rr-qe-bar')
+const note = () => document.body.querySelector('.rr-qe-bar:not(.is-idle) .rr-qe-scope, .rr-qe-none')?.textContent ?? ''
+const bar = () => document.body.querySelector('.rr-qe-bar:not(.is-idle)')
 // Design F: the value boxes and Uygula are in the floating bar, shown while something is selected; "Tümü" selects every variant.
 const selectAllVariants = async () => { await click(document.body.querySelector<HTMLInputElement>('.rr-pc-chip-all input')!); await vi.waitFor(() => expect(document.body.querySelector('.rr-qe-bar')).not.toBeNull()) }
 async function click(element: HTMLElement) { await act(async () => { element.click() }) }
@@ -120,7 +120,7 @@ describe('ProductQuickEditModal variant selection', () => {
     expect(corner.checked).toBe(true)
     await click(corner)
     expect(bar()).toBeNull()
-    expect(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).map(button => button.textContent)).toEqual([])
+    expect(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]:not(.rr-qe-bar button)')).map(button => button.textContent)).toEqual([])
     expect(errors).toEqual([])
   })
 
@@ -156,7 +156,7 @@ describe('ProductQuickEditModal variant selection', () => {
     await click(document.body.querySelector<HTMLInputElement>('input[aria-label="XL bedenindeki tüm varyantları seç"]')!)
     expect(document.body.querySelectorAll('.rr-pc-row.rr-on')).toHaveLength(0)
     expect(note()).toBe('Seçilen renklerde bu beden yok')
-    expect(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).map(button => button.disabled)).toEqual([])
+    expect(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]:not(.rr-qe-bar button)')).map(button => button.disabled)).toEqual([])
   })
 
   // Owner, 17 Dec 2026 (design F): the value step is a floating bar that exists only while variants are selected.
@@ -287,6 +287,20 @@ describe('ProductQuickEditModal variant selection', () => {
     expect(stateOf(colorPill('Bej'))).toBe('on')
     await click(document.body.querySelector<HTMLInputElement>('.rr-pc-chips:not(.rr-pc-chips-color) input[aria-label="XL bedenindeki tüm varyantları seç"]')!)
     expect(stateOf(groupBox('Bej'))).toBe('on')
+  })
+
+  it('the apply row holds its place in the footer at 0, 1 and 3 selected, so the window never changes size; only two or more make it live', async () => {
+    await render()
+    const rows = () => document.body.querySelectorAll('.rr-m-foot .rr-qe-bar')
+    const ticks = () => document.body.querySelectorAll<HTMLInputElement>('.rr-pc-row input.rr-pc-tick')
+    const shape = () => `${rows().length}:${rows()[0]?.querySelectorAll('button').length}`
+    const idle = () => rows()[0]?.classList.contains('is-idle')
+    const before = shape()
+    expect(idle()).toBe(true)
+    await click(ticks()[0])
+    expect(shape()).toBe(before); expect(idle()).toBe(true)
+    await click(ticks()[1]); await click(ticks()[2])
+    expect(shape()).toBe(before); expect(idle()).toBe(false)
   })
 
   it('the apply row appears in the window footer from two selected variants on, and one selected shows none', async () => {

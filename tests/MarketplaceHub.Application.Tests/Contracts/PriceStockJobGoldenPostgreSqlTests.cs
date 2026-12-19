@@ -206,18 +206,23 @@ public sealed class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantIsolation
         await run.MatchesAsync($"PriceStockJobs/trendyol-{jobType.ToLowerInvariant()}-{scenario}.golden.json");
     }
 
-    // Offer write model, phase F2, first slice: with Trendyol deciding from the model the same goldens hold, byte for byte, for the
-    // sends from the panel (never a decision: the model is not consulted) and the automatic paths (a decision: it is). The automatic
-    // send the owner turned on is decided per offer, by the model or by legacy where the two part, never by neither.
+    // Offer write model, phases F2-F3: with the production default (every platform in OfferWriteShadow.ModelByDefault deciding from
+    // the model) the same goldens hold, byte for byte, for the sends from the panel (never a decision: the model is not consulted;
+    // every non-STOCK_ row below, HB, n11 and Pazarama included) and Trendyol's automatic paths (a decision: it is). The other
+    // platforms' automatic builds deciding from the model are proved by PriceInventorySyncCharacterizationPostgreSqlTests and
+    // PriceInventoryComposerBuildGoldenPostgreSqlTests (AllPlatforms). The automatic send the owner turned on is decided per offer, by the model or by
+    // legacy where the two part, never by neither.
     [PostgreSqlTheory]
     [MemberData(nameof(AutomaticScenarios))]
     [InlineData("TRENDYOL", "accepted")]
     [InlineData("TRENDYOL", "uncertain-then-accepted")]
     [InlineData("TRENDYOL", "repeat-request")]
     [InlineData("HEPSIBURADA", "accepted")]
-    public async Task ThePriceStockGoldensHoldWithTrendyolDecidingFromTheModel(string path, string scenario)
+    [InlineData("N11", "accepted")]
+    [InlineData("PAZARAMA", "accepted")]
+    public async Task ThePriceStockGoldensHoldWithTheDefaultDecisionSetPanelSendsAndTrendyolAutomaticPaths(string path, string scenario)
     {
-        var deciding = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = new HashSet<string>(StringComparer.Ordinal) { "TRENDYOL" } };
+        var deciding = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = OfferWriteShadow.ModelByDefault };
         using (OfferWriteShadow.Use(deciding))
         {
             if (path.StartsWith("STOCK_", StringComparison.Ordinal)) await AnAutomaticStockPathSendsNothingWhileItsSwitchesAreOff(path, scenario);
@@ -238,7 +243,11 @@ public sealed class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantIsolation
         { "throws", MarketplaceJobTypes.StockProjectionDispatch, "owner-turned-on" }, { "throws", MarketplaceJobTypes.StockReconciliation, "owner-turned-on" },
         { "locked", "TRENDYOL", "accepted" }, { "locked", "HEPSIBURADA", "accepted" }, { "locked", "PTTAVM", "repeat-request" },
         { "locked", MarketplaceJobTypes.StockProjectionDispatch, "owner-turned-on" }, { "locked", MarketplaceJobTypes.StockReconciliation, "owner-turned-on" },
-        { "off", "TRENDYOL", "accepted" }, { "off", "N11", "accepted" }, { "off", MarketplaceJobTypes.StockProjectionDispatch, "owner-turned-on" }
+        { "off", "TRENDYOL", "accepted" }, { "off", "N11", "accepted" }, { "off", MarketplaceJobTypes.StockProjectionDispatch, "owner-turned-on" },
+        // F3: with the mirror on the send log's previous values are read from the model on the shadow's own connection; a read that
+        // fails or runs into the lock falls back to LastSent* and the request is recorded the same.
+        { "throws-mirror", "TRENDYOL", "accepted" }, { "throws-mirror", "PAZARAMA", "accepted" },
+        { "locked-mirror", "TRENDYOL", "accepted" }, { "locked-mirror", "HEPSIBURADA", "accepted" }
     };
 
     [PostgreSqlTheory]
@@ -254,12 +263,14 @@ public sealed class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantIsolation
         var shadow = fault switch
         {
             "throws" => new OfferWriteShadow(true, null, TimeSpan.FromMilliseconds(500)) { ConnectionFactory = Refuse },
+            "throws-mirror" => new OfferWriteShadow(true, null, TimeSpan.FromMilliseconds(500)) { ConnectionFactory = Refuse, Mirror = true },
             "locked" => new OfferWriteShadow(true, null, TimeSpan.FromMilliseconds(500)),
+            "locked-mirror" => new OfferWriteShadow(true, null, TimeSpan.FromMilliseconds(500)) { Mirror = true },
             _ => new OfferWriteShadow(false, null) { ConnectionFactory = Refuse }
         };
         await using var holder = new NpgsqlConnection(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"));
         NpgsqlTransaction? lockTransaction = null;
-        if (fault == "locked")
+        if (fault.StartsWith("locked", StringComparison.Ordinal))
         {
             await holder.OpenAsync();
             lockTransaction = await holder.BeginTransactionAsync();
@@ -287,6 +298,7 @@ public sealed class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantIsolation
         else
         {
             Assert.True(shadow.Failures > 0, "the shadow was asked to write and failed");
+            if (fault.EndsWith("-mirror", StringComparison.Ordinal)) Assert.True(shadow.ConfirmedReadFailures > 0, "the send log's model read failed and LastSent* was used");
             // A shadow that fails costs at most its own short timeout per run (5 runs at most here), never the job.
             Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"{watch.Elapsed}");
         }

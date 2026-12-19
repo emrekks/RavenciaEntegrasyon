@@ -111,57 +111,6 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
         Assert.True(byModel > 1_000, $"{platform}: {byModel} decided by the model");
     }
 
-    // Slice 2's measured counterparts. A repeat of the same values: the model absorbs a line only when every field it carries is
-    // in flight with that value or confirmed at it.
-    [Fact]
-    public void The_repeat_rule_counterpart_absorbs_only_values_in_flight_or_confirmed()
-    {
-        var c = new Case(Mark.Current, Mark.Current, Sent.Equal, Sent.Equal, Code, true, 5m, ModelState.ConfirmedByModel, Code);
-        var offer = Offer(c);
-        var row = Row(c, offer, Desired(c))!;
-        PriceInventoryPushLine Line(decimal quantity, bool priceOmitted = false) => new(offer.VariantId, offer.Id, Code, quantity, 150m, 120m, "TRY", ProjectionVersion, 1, CurrentPriceHash, PriceOmitted: priceOmitted);
-        Assert.Equal("STOCK:VALUE_ALREADY_CONFIRMED,PRICE:VALUE_ALREADY_CONFIRMED", OfferWriteShadow.LineDue(Line(5m), row));
-        Assert.Null(OfferWriteShadow.LineDue(Line(6m), row));
-        Assert.Equal("STOCK:VALUE_ALREADY_CONFIRMED", OfferWriteShadow.LineDue(Line(5m, priceOmitted: true), row));
-        Assert.Equal(OfferWriteDecision.NoModelRow, OfferWriteShadow.LineDue(Line(5m), null));
-        var unknown = Row(c with { Model = ModelState.Unknown }, offer, Desired(c))!;
-        Assert.Null(OfferWriteShadow.LineDue(Line(5m), unknown));
-        var inFlight = Row(c with { Model = ModelState.InFlightCarriesValue }, offer, Desired(c))!;
-        Assert.Contains("IN_FLIGHT_CARRIES_VALUE", OfferWriteShadow.LineDue(Line(5m), inFlight), StringComparison.Ordinal);
-    }
-
-    // The reconcile's difference: a read value other than the desired one is due unless that value is in flight; an unread variant
-    // is due as its lanes are.
-    [Fact]
-    public void The_reconcile_counterpart_sends_a_read_difference_unless_the_value_is_in_flight()
-    {
-        var c = new Case(Mark.Current, Mark.Current, Sent.Equal, Sent.Equal, Code, true, 5m, ModelState.ConfirmedByModel, Code);
-        var offer = Offer(c);
-        var synced = Row(c, offer, Desired(c))!;
-        NightlyReadRow Read(decimal stock, string outcome = MarketplaceComparisonOutcomes.Different) => new(offer.VariantId, outcome,
-            [new(MarketplaceComparisonFields.Stock, outcome, 5m, stock, null), new(MarketplaceComparisonFields.SalePrice, MarketplaceComparisonOutcomes.Same, 120m, 120m, null)], null);
-        Assert.Equal((true, "STOCK_READ_DIFFERS"), OfferWriteShadow.ReconcileDue(Read(4m), synced));
-        Assert.Equal((false, "READ_EQUALS_DESIRED"), OfferWriteShadow.ReconcileDue(Read(5m, MarketplaceComparisonOutcomes.Same), synced));
-        Assert.Equal((false, "UNREAD_LANE_CONFIRMED"), OfferWriteShadow.ReconcileDue(null, synced));
-        Assert.Equal((true, "UNREAD_LANE_DUE"), OfferWriteShadow.ReconcileDue(null, Row(c with { Model = ModelState.Ambiguous }, offer, Desired(c))));
-        Assert.Equal((false, OfferWriteDecision.InFlightCarriesValue), OfferWriteShadow.ReconcileDue(Read(4m), Row(c with { Model = ModelState.InFlightCarriesValue }, offer, Desired(c))));
-        Assert.Equal((true, OfferWriteDecision.NoModelRow), OfferWriteShadow.ReconcileDue(Read(4m), null));
-    }
-
-    // The MODEL_RECONCILE fingerprint takes the values the read saw the way ReconcileDue does: an unreadable cell is no value,
-    // so a stale number it carries does not make a second row for the same standing difference.
-    [Fact]
-    public void The_reconcile_fingerprint_ignores_unreadable_cells_as_the_decision_does()
-    {
-        var variant = Guid.CreateVersion7();
-        NightlyReadRow Read(string stockOutcome, decimal? stock) => new(variant, MarketplaceComparisonOutcomes.Different,
-            [new(MarketplaceComparisonFields.Stock, stockOutcome, 5m, stock, null), new(MarketplaceComparisonFields.SalePrice, MarketplaceComparisonOutcomes.Same, 120m, 120m, null)], null);
-        Assert.Equal("4/120", OfferWriteShadow.SeenValues(Read(MarketplaceComparisonOutcomes.Different, 4m)));
-        Assert.Equal("-/120", OfferWriteShadow.SeenValues(Read(MarketplaceComparisonOutcomes.Unreadable, 4m)));
-        Assert.Equal(OfferWriteShadow.SeenValues(Read(MarketplaceComparisonOutcomes.Unreadable, 4m)), OfferWriteShadow.SeenValues(Read(MarketplaceComparisonOutcomes.Unreadable, 7m)));
-        Assert.Equal("-", OfferWriteShadow.SeenValues(null));
-    }
-
     // Review of 14 Dec 2026 (M2), the scenario itself on a line platform: 4 sent and confirmed; the marketplace puts a unit back
     // on its own (5 there, never seen by CONFIRMED); the panel goes 5, then the owner takes one: desired 4 = confirmed 4. The
     // build's mark is due, so legacy sends 4; with every reason accepted the line still goes. The same for Trendyol's stock field.

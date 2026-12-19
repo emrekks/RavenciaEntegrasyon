@@ -294,8 +294,6 @@ internal static class FullStockReconcileNightly
         var full = await FullStockReconcileRuns.PlanAsync(db, tenantId, connection, cancellationToken);
         var selection = NightlyDiffPolicy.Select(rows, full.Candidates ?? []);
         var send = selection.Send.ToHashSet();
-        // F2 slice 2: the model's counterpart of the read's difference, measured only (OfferWriteShadow.Repeats.cs).
-        await OfferWriteShadow.Current.CompareReconcileAsync(db, tenantId, connection.Id, run.Id, "DEEP", rows, full.Candidates ?? [], send, cancellationToken);
         // A PTT AVM product goes whole: every variant of a unit that holds one to send. A Hepsiburada listing whose stock
         // Hepsiburada keeps is in no full unit (a resend leaves it out) and is planned with its price alone (K-1).
         var expanded = full.Units.Where(unit => unit.Any(send.Contains)).SelectMany(unit => unit).Concat(send).Distinct().ToList();

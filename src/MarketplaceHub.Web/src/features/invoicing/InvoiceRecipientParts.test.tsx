@@ -37,8 +37,8 @@ describe('InvoiceRecipientSection', () => {
   it('names a person apart, with the consumer identity the e-Archive carries and its type', () => {
     act(() => root.render(<InvoiceRecipientSection recipient={person} invoicedElsewhere={false} />))
     expect(container.querySelector('.rr-buyer-tag')?.textContent).toBe('Bireysel')
-    expect(facts()).toMatchObject({ Ad: 'Zeynep', Soyad: 'Kaya', 'T.C. Kimlik No': '11111111111', 'Fatura Türü': 'e-Arşiv Fatura', 'e-Fatura Mükellefiyeti': 'Sorgu Gerekmez (Bireysel Alıcı)' })
-    expect(container.textContent).toContain('nihai tüketici')
+    expect(facts()).toMatchObject({ Ad: 'Zeynep', Soyad: 'Kaya', 'T.C. Kimlik No': '11111111111', 'Fatura Türü': 'e-Arşiv Fatura', 'e-Fatura Mükellefiyeti': 'Bireysel Alıcı' })
+    expect(container.textContent).not.toContain('nihai tüketici')
     expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 

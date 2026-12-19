@@ -132,10 +132,10 @@ describe('ProductsPage on the slim list answer', () => {
   })
 
   // The row's İşlemler menu opens the window that lists every marketplace for the model (owner, 17 Dec 2026).
-  it('offers Pazaryerinde Satışa Aç ya da Kapat in the row menu, to the owner and administrators only', async () => {
+  it('offers Satış Durumunu Güncelle in the row menu, to the owner and administrators only', async () => {
     const item = () => {
       act(() => container.querySelector<HTMLButtonElement>('tbody .rr-actcell .rr-trigger')!.click())
-      return Array.from(container.querySelectorAll<HTMLButtonElement>('tbody .rr-menu [role="menuitem"]')).find(button => button.textContent === 'Pazaryerinde Satışa Aç ya da Kapat')!
+      return Array.from(container.querySelectorAll<HTMLButtonElement>('tbody .rr-menu [role="menuitem"]')).find(button => button.textContent === 'Satış Durumunu Güncelle')!
     }
     await render('OWNER')
     expect(item().disabled).toBe(false)

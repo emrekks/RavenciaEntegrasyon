@@ -26,9 +26,8 @@ internal readonly record struct OfferLaneVerdict(bool StockTaken, bool PriceTake
 //   transaction commits without waiting longer.
 // - Held against the pipeline's record in the same transaction: a lane the fold applied a value to whose confirmed value or
 //   address differs from LastSent* afterwards is an integration.offer_write_shadow_diffs row (MIRROR_DIVERGED).
-// - MarketplaceSync:OfferWriteModel:Mirror (default OFF: the polled answer's save then runs in an explicit transaction, which the
-//   owner switches on once, a configuration step) is read again every ten seconds: off, no statement runs and the
-//   background fold alone writes the model (F0).
+// - MarketplaceSync:OfferWriteModel:Mirror (default ON since F3, 19 Dec 2026; on live since 10 Dec 2026 with 0 MIRROR_DIVERGED) is
+//   read again every ten seconds: false (a configuration step), no statement runs and the background fold alone writes the model (F0).
 internal sealed partial class OfferWriteShadow
 {
     public const string MirrorKey = "MarketplaceSync:OfferWriteModel:Mirror";
@@ -59,7 +58,7 @@ internal sealed partial class OfferWriteShadow
             var now = Environment.TickCount64;
             if (now - Interlocked.Read(ref mirrorReadAt) >= (long)switchRefresh.TotalMilliseconds)
             {
-                mirrorNow = configuration.GetValue(MirrorKey, false);
+                mirrorNow = configuration.GetValue(MirrorKey, true);
                 Interlocked.Exchange(ref mirrorReadAt, now);
             }
             return mirrorNow;

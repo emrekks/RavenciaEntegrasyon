@@ -127,7 +127,7 @@ function measureWindows({ phone }) {
         if (fr.bottom > r.bottom + tol || fr.bottom > view.h + tol) problems.push(`footer outside the sheet (bottom ${fr.bottom.toFixed(0)})`)
         // Fixed: at the bottom edge of the sheet (a sticky footer inside the scrolling body counts, it stays in place).
         if (Math.abs(fr.bottom - r.bottom) > 2.5) problems.push(`footer not at the sheet's bottom edge (footer bottom ${fr.bottom.toFixed(0)}, sheet bottom ${r.bottom.toFixed(0)})`)
-        const buttons = [...foot.querySelectorAll('button')].filter(shown)
+        const buttons = [...foot.querySelectorAll('button')].filter(shown).filter(button => !button.closest('.rr-qe-bar'))
         const rects = buttons.map(button => button.getBoundingClientRect())
         buttons.forEach((button, i) => {
           const b = rects[i]
