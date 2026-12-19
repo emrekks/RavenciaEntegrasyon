@@ -56,7 +56,9 @@ type PlatformUpdateRequest = { fields: PlatformUpdateField[]; sends: string[]; e
 // product request and nothing goes to the separate price and stock send.
 // picturesAlone: the request that goes in place of the one holding Görseller when Görseller is the only product field
 // picked (Hepsiburada since 12 Dec 2026: a narrow ticket-api item with the identity and the pictures, no category needed).
-type PlatformUpdateProfile = { requests: PlatformUpdateRequest[]; note?: string; wholeCard?: boolean; picturesAlone?: PlatformUpdateRequest }
+// unapprovedWholeCard: a card the marketplace has not approved yet takes any product field as the whole card, pictures included
+// (Trendyol's unapproved-bulk-update, server ProductUpdateComposer); price and stock still go apart.
+type PlatformUpdateProfile = { requests: PlatformUpdateRequest[]; note?: string; wholeCard?: boolean; picturesAlone?: PlatformUpdateRequest; unapprovedWholeCard?: boolean }
 
 // From the adapters (TrendyolWriteComposers, HepsiburadaProductUpdateComposer, PriceInventoryComposer):
 // - Trendyol, approved product: content-bulk-update carries only the picked content fields (title, description,
@@ -97,7 +99,8 @@ const profiles: Record<string, PlatformUpdateProfile> = {
       { fields: ['PRICE'], sends: ['Liste Fiyatı', 'Satış Fiyatı'] },
       { fields: ['STOCK'], sends: ['Stok'] }
     ],
-    note: 'Trendyol’un henüz onaylamadığı üründe ürün bilgisi seçimi tüm ürün kartını gönderir: Marka, Kategori, Model Kodu, fiyat ve stok dahil.'
+    note: 'Trendyol’un henüz onaylamadığı üründe ürün bilgisi seçimi tüm ürün kartını gönderir: Marka, Kategori, Model Kodu, fiyat ve stok dahil.',
+    unapprovedWholeCard: true
   },
   HEPSIBURADA: {
     requests: [
@@ -272,8 +275,8 @@ export function platformUpdateSendsPriceOrStock(platformCode: string, picked: It
 export function platformUpdateSendsWholeCard(platformCode: string) { return Boolean(profileOf(platformCode)?.wholeCard) }
 
 // Whether the stores' requests carry the variants' pictures: Görseller picked, or riding in a picked field's request (Hepsiburada's
-// package), or any product field to a Trendyol card not approved yet (`trendyolUnapproved`, trendyolCardAwaitsApproval: its update is
-// the whole card, pictures included). Price, stock, desi, VAT and delivery of an approved card go without them and the store keeps its
+// package), or any product field to a card not approved yet where the marketplace then takes the whole card (unapprovedWholeCard:
+// Trendyol; `trendyolUnapproved` from trendyolCardAwaitsApproval), pictures included. Price, stock, desi, VAT and delivery of an approved card go without them and the store keeps its
 // pictures (Trendyol content-bulk-update keeps a field left out, PttAVM takes the picked fields alone; N11 and Pazarama take no
 // pictures); price and stock alone never do (they go to the price and stock send, also on an unapproved Trendyol card). Shopify takes
 // the whole card with the pictures on the product, where no colour needs its own (its publish check passes without variant pictures),
@@ -281,7 +284,7 @@ export function platformUpdateSendsWholeCard(platformCode: string) { return Bool
 export function platformUpdateSendsPictures(platformCode: string, picked: Iterable<PlatformUpdateField>, options: { trendyolUnapproved?: boolean } = {}) {
   if (platformUpdateSendsWholeCard(platformCode)) return false
   const plan = platformUpdatePlan(platformCode, picked)
-  return plan.fields.includes('IMAGES') || (Boolean(options.trendyolUnapproved) && platformCode.trim().toUpperCase() === 'TRENDYOL' && plan.productFields.length > 0)
+  return plan.fields.includes('IMAGES') || (Boolean(options.trendyolUnapproved) && Boolean(profileOf(platformCode)?.unapprovedWholeCard) && plan.productFields.length > 0)
 }
 
 export type PlatformUpdatePreferences = { fields: PlatformUpdateField[]; openGroups: PlatformUpdateGroupKey[] }
