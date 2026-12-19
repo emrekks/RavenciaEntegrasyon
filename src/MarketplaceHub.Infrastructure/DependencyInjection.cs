@@ -60,10 +60,12 @@ public static class DependencyInjection
         });
         services.AddMemoryCache(options => options.SizeLimit = 10_000);
         // Offer write model, phase F0: the shadow's switch now, its log once the host has one (OfferWriteShadowStartup).
-        OfferWriteShadow.Configure(configuration, null);
+        OfferWriteModel.Configure(configuration, null);
         services.AddHostedService<OfferWriteShadowStartup>();
         // Write gates (ARC-012): the record of every gate decision (own check AND WritePermission), its logger and five-minute line.
         services.AddHostedService<WriteGateLogStartup>();
+        // ARC-010 phase 3: the five-minute line of the shared reference read decisions (SharedReferenceReads).
+        services.AddHostedService<SharedReferenceReadsLog>();
         // Phase F2: the switches of the write gates WritePermission decides, for the paths that read no configuration of their own.
         WriteGateDecision.Configure(configuration);
         services.AddIdentityCore<ApplicationUser>(options =>

@@ -103,12 +103,91 @@ public sealed class TrendyolPlaceholderLinkApprovalTests(PostgreSqlTenantIsolati
         Assert.Equal("PHVAR", (await db.MarketplaceProductLinks.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ProductId == seed.ProductId)).ExternalId);
     }
 
+    // ARC-002 F5b prep: the approval check re-addresses a placeholder link (UpsertMarketplaceVariantLink) and settles it right before
+    // its save (ProductApprovalReconciler); the save's fallback never runs, and the offers are unsent as the old save step left them.
+    [PostgreSqlFact]
+    public async Task APlaceholderTakingTheApprovedId_UnsendsItsOffers_ThroughTheWritersCall_NeverTheFallback()
+    {
+        var seed = await SeedAsync("ph-k3", productLink: "PHK3", variantLinkOf: barcode => barcode);
+        var offers = await SentOffersAsync(seed);
+        var port = new Port(_ => "9600");
+
+        var result = await RunAsync(seed, port);
+
+        Assert.True(result.Succeeded, result.ErrorCode);
+        Assert.Equal(0, lastFallbacks);
+        await using var db = fixture.CreateContext();
+        Assert.All(await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToListAsync(),
+            link => Assert.False(ProductApprovalReconciliationPolicy.IsTrendyolPlaceholderId(link.ExternalId), link.ExternalId));
+        Assert.All(await db.ChannelOffers.AsNoTracking().Where(x => offers.Contains(x.Id)).ToListAsync(), offer =>
+        {
+            Assert.Null(offer.LastPriceHash);
+            Assert.Null(offer.LastStockProjectionVersion);
+            Assert.Null(offer.LastSentCode);
+        });
+    }
+
+    // ARC-002 F5b prep: a publication Trendyol lists nowhere is reset (ResetMissingPublication): its links go and their offers are unsent,
+    // settled right before the save (ProductJobService.ProductCreate); the save's fallback never runs.
+    [PostgreSqlFact]
+    public async Task AMissingPublication_UnlinksAndUnsendsItsOffers_ThroughTheWritersCall_NeverTheFallback()
+    {
+        var seed = await SeedAsync("ph-miss", productLink: "PHMISS", variantLinkOf: barcode => barcode);
+        var offers = await SentOffersAsync(seed);
+        var port = new Port(_ => "", status: "NOT_FOUND");
+
+        var result = await RunAsync(seed, port);
+
+        Assert.True(result.Succeeded, result.ErrorCode);
+        Assert.Equal(0, lastFallbacks);
+        await using var db = fixture.CreateContext();
+        Assert.False(await db.MarketplaceVariantLinks.AsNoTracking().AnyAsync(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.ConnectionId));
+        Assert.All(await db.ChannelOffers.AsNoTracking().Where(x => offers.Contains(x.Id)).ToListAsync(), offer =>
+        {
+            Assert.Null(offer.LastPriceHash);
+            Assert.Null(offer.LastStockProjectionVersion);
+            Assert.Null(offer.LastSentCode);
+        });
+    }
+
+    // One sent offer per variant of the seeded card.
+    private async Task<Guid[]> SentOffersAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        var variantIds = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.TenantId && x.ProductId == seed.ProductId).Select(x => x.Id).ToListAsync();
+        var offers = variantIds.Select(variantId => new ChannelOffer
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = seed.TenantId,
+            ConnectionId = seed.ConnectionId,
+            VariantId = variantId,
+            ListPrice = 150m,
+            SalePrice = 120m,
+            Currency = "TRY",
+            VatRate = 20m,
+            VatInclusion = "INCLUDED",
+            RoundingMode = "HALF_EVEN",
+            Status = "ACTIVE",
+            LastPriceHash = "SENT",
+            LastStockProjectionVersion = 4,
+            LastSentCode = "sent"
+        }).ToList();
+        db.ChannelOffers.AddRange(offers);
+        await db.SaveChangesAsync();
+        return [.. offers.Select(x => x.Id)];
+    }
+
+    // The saves of the last run that fell back on settling a re-addressed link themselves (AppDbContext.ReaddressedOfferMarksFallbacks).
+    private int lastFallbacks;
+
     private async Task<JobExecutionResult> RunAsync(Seed seed, Port port)
     {
         await using var db = fixture.CreateContext();
         var processor = new MarketplaceJobProcessor(db, null!, null!, port, null!, null!, null!, null!, null!, null!, null!,
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(), fixture.TimeProvider);
-        return await processor.ProcessAsync(seed.TenantId, seed.ConnectionId, MarketplaceJobTypes.ProductApprovalReconcile, seed.PayloadJson, "pa", CancellationToken.None, seed.JobId);
+        var result = await processor.ProcessAsync(seed.TenantId, seed.ConnectionId, MarketplaceJobTypes.ProductApprovalReconcile, seed.PayloadJson, "pa", CancellationToken.None, seed.JobId);
+        lastFallbacks = db.ReaddressedOfferMarksFallbacks;
+        return result;
     }
 
     private sealed record Seed(Guid TenantId, Guid ConnectionId, Guid ProfileId, Guid ProductId, Guid JobId, string PayloadJson, Guid? SiblingVariantId);
@@ -158,10 +237,13 @@ public sealed class TrendyolPlaceholderLinkApprovalTests(PostgreSqlTenantIsolati
     }
 
     // Trendyol's approved-list answer per barcode: the content the colour was filed under and a numeric variant id.
-    private sealed class Port(Func<string, string> contentOf) : IProductPort
+    // status NOT_FOUND: Trendyol lists the barcode on neither list (no content, no variant id).
+    private sealed class Port(Func<string, string> contentOf, string status = "APPROVED") : IProductPort
     {
         public Task<AdapterResult<RemotePublicationStatus>> GetPublicationStatusAsync(AdapterContext context, string barcode, CancellationToken cancellationToken) =>
-            Task.FromResult(AdapterResult<RemotePublicationStatus>.Success(new RemotePublicationStatus(barcode, "APPROVED", contentOf(barcode), $"{contentOf(barcode)}{barcode[^1]}", null, "{}")));
+            Task.FromResult(AdapterResult<RemotePublicationStatus>.Success(status == "APPROVED"
+                ? new RemotePublicationStatus(barcode, "APPROVED", contentOf(barcode), $"{contentOf(barcode)}{barcode[^1]}", null, "{}")
+                : new RemotePublicationStatus(barcode, status, null, null, null, "{}")));
 
         public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedVariantsAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken) => throw new NotSupportedException();

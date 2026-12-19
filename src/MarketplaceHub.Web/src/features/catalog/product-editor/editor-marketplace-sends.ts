@@ -14,6 +14,7 @@ import { holdsFamilyAsOneProduct, isNoExternalChanges, type MarketplaceFamilyUpd
 import { familyCardName, familyUpdatePlanWithLinks, updatesFamilyFromOneCard } from './family-update-plan'
 import { AcceptedJob, Product, preferredColorOption, variantOptionEntries } from '../shared'
 import { queryKeys } from '../../../shared/api/query-keys'
+import { rememberStartedSends } from '../../../shared/started-sends'
 import { type ProductUpdateRequest, type PublicationStatus, type SavedListingProfile, type VariantDraft } from './editor-types'
 import { productSaveToastKey, republishListingProfileBody } from './editor-helpers'
 import type { EditorStateResult } from './use-editor-state'
@@ -120,6 +121,8 @@ export async function sendToMarketplaces({
               `/products/${product.id}/connections/${connectionId}/price-inventory-sync-jobs`,
               { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ price: plan.price, stock: plan.stock }) }
             )
+            // The answer may be an automatic job that already waited with these values: Çalışanlar lists it here too.
+            if (priceInventoryJob?.jobId) rememberStartedSends([priceInventoryJob.jobId])
             if (priceInventoryJob?.jobId) followedJobs.push({ jobId: priceInventoryJob.jobId, platformName, what: plan.price && plan.stock ? 'fiyat-stok' : plan.price ? 'fiyat' : 'stok', update: true })
             update.queued.priceInventory = true
             update.priceInventoryParts = { price: plan.price, stock: plan.stock }

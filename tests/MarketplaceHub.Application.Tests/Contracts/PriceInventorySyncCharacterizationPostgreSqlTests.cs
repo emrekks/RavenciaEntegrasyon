@@ -70,9 +70,9 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
     public async Task AScenarioSendsAndStoresTheSameThingsWithTheMirrorOnAndItAgreesWithLastSent(string scenario)
     {
         using var culture = JobGolden.InvariantCulture();
-        var mirror = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true };
+        var mirror = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true };
         World w;
-        using (OfferWriteShadow.Use(mirror)) w = await Scenario(scenario);
+        using (OfferWriteModel.Use(mirror)) w = await Scenario(scenario);
         await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
         await using var db = fixture.CreateContext();
         Assert.Empty(await db.OfferWriteShadowDiffs.AsNoTracking().Where(x => x.TenantId == w.TenantId && x.Kind == OfferWriteShadowDiffKinds.MirrorDiverged).Select(x => x.Detail).ToListAsync());
@@ -88,9 +88,9 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
     public async Task AScenarioSendsAndStoresTheSameThingsWithTrendyolDecidingFromTheModel(string scenario)
     {
         using var culture = JobGolden.InvariantCulture();
-        var deciding = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = new HashSet<string>(StringComparer.Ordinal) { PlatformCodes.Trendyol } };
+        var deciding = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = new HashSet<string>(StringComparer.Ordinal) { PlatformCodes.Trendyol } };
         World w;
-        using (OfferWriteShadow.Use(deciding)) w = await Scenario(scenario);
+        using (OfferWriteModel.Use(deciding)) w = await Scenario(scenario);
         await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
         await using var db = fixture.CreateContext();
         Assert.Empty(await db.OfferWriteShadowDiffs.AsNoTracking().Where(x => x.TenantId == w.TenantId && x.Kind == OfferWriteShadowDiffKinds.MirrorDiverged).Select(x => x.Detail).ToListAsync());
@@ -110,9 +110,9 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
     public async Task AScenarioSendsAndStoresTheSameThingsWithEveryPlatformDecidingFromTheModel(string scenario)
     {
         using var culture = JobGolden.InvariantCulture();
-        var deciding = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = AllPlatforms };
+        var deciding = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = AllPlatforms };
         World w;
-        using (OfferWriteShadow.Use(deciding)) w = await Scenario(scenario);
+        using (OfferWriteModel.Use(deciding)) w = await Scenario(scenario);
         await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
         Assert.Equal((0L, 0L, 0L, 0L), (deciding.MirrorFailures, deciding.DecisionReadFailures, deciding.DecisionNoCode, deciding.DecisionAccepted));
         var consulted = deciding.DecidedByModel + deciding.DecisionFellBack;
@@ -129,9 +129,9 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
     {
         using var culture = JobGolden.InvariantCulture();
         var accept = AllPlatforms.ToDictionary(platform => platform, _ => $"{OfferWriteDecision.InFlightCarriesValue},{OfferWriteDecision.ValueAlreadyConfirmed}", StringComparer.Ordinal);
-        var deciding = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = AllPlatforms, Accept = accept };
+        var deciding = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = AllPlatforms, Accept = accept };
         World w;
-        using (OfferWriteShadow.Use(deciding)) w = await Scenario(scenario);
+        using (OfferWriteModel.Use(deciding)) w = await Scenario(scenario);
         Assert.Equal((0L, 0L), (deciding.MirrorFailures, deciding.DecisionReadFailures));
         Assert.Equal(0L, deciding.DecisionAccepted);
         await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
@@ -775,7 +775,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
             Run.Known[jobId] = $"job-{Run.Known.Values.Count(name => name.StartsWith("job", StringComparison.Ordinal)) + 1}";
             await using var db = Context();
             // With a platform deciding from the model (F2; any platform since slice 3) the queued draft is built as the automatic dispatch builds it: a send decision.
-            var decisions = OfferWriteShadow.Current.DecidesFromModel(Platform) ? new OfferWriteObservations() : null;
+            var decisions = OfferWriteModel.Current.DecidesFromModel(Platform) ? new OfferWriteObservations() : null;
             var draft = await new PriceInventoryComposer(db, decisions).BuildAsync(TenantId, ConnectionId, build, CancellationToken.None);
             Assert.True(draft.Succeeded, draft.Error?.Code);
             var payload = new PriceInventoryJobPayload(jobId, ConnectionId, "SUBMIT", draft.Value!.PayloadHash, draft.Value.PayloadJson, draft.Value.Lines, null, null, VariantId: build.VariantId, ProductId: build.ProductId,

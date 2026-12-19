@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The shared reference store switches (ARC-010: References:SharedStore:Writes, :Verify and :Reads) reach api and worker through
 # compose's shared environment list (compose passes only the variables it names); production.env's value arrives through
-# --env-file. Each defaults to empty, which the code reads as its default (since 19 Dec 2026: Writes and Verify on, Reads off;
+# --env-file. Each defaults to empty, which the code reads as its default (all three on: Writes and Verify since 19 Dec 2026, Reads since 20 Dec;
 # SharedReferenceStore.IsOn: a readable "true" or "false" decides, anything else is the default).
 set -Eeuo pipefail
 

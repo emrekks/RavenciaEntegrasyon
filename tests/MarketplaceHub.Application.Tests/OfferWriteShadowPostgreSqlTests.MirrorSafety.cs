@@ -11,7 +11,7 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// The mirror's safety (review of the first F1 commit): through the production entry (OfferWriteMirrorSave), a commit that
+// The mirror's safety (review of the first F1 commit): through the production entry (OfferWriteModelSave), a commit that
 // fails, a savepoint it cannot return to, a time budget, the caller's own cancellation, a deadlock error inside it, and SET LOCAL
 // that must not outlive it; and the hourly scan's log level.
 public sealed partial class OfferWriteShadowPostgreSqlTests
@@ -62,7 +62,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         await using (var check = fixture.CreateContext())
             Assert.Equal(PriceStockSendResults.Submitted, await check.PriceStockSendLogs.Where(x => x.Id == row).Select(x => x.Result).SingleAsync());
 
-        await OfferWriteMirrorSave.SaveAsync(db, mirror, seed.TenantId, seed.ConnectionId, job, null, CancellationToken.None);
+        await OfferWriteModelSave.SaveAsync(db, mirror, seed.TenantId, seed.ConnectionId, job, null, CancellationToken.None);
 
         Assert.False(db.ChangeTracker.HasChanges());
         Assert.Equal(6m, (await OfferAsync(seed)).Sent);
@@ -107,7 +107,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
         var job = Guid.CreateVersion7();
         var row = await SubmittedAsync(seed, job, 6m);
-        var mirror = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, MirrorStep = RaiseDeadlock };
+        var mirror = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, MirrorStep = RaiseDeadlock };
         string? before = null;
         string? after = null;
         await using var db = fixture.CreateContext();
@@ -132,7 +132,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
         var job = Guid.CreateVersion7();
         var row = await SubmittedAsync(seed, job, 6m);
-        var mirror = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, MirrorBudget = TimeSpan.FromMilliseconds(150), MirrorStep = (_, _, token) => Task.Delay(TimeSpan.FromSeconds(20), token) };
+        var mirror = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, MirrorBudget = TimeSpan.FromMilliseconds(150), MirrorStep = (_, _, token) => Task.Delay(TimeSpan.FromSeconds(20), token) };
         var watch = System.Diagnostics.Stopwatch.StartNew();
 
         Assert.Equal(0, await SaveResultAsync(seed, job, row, PriceStockSendResults.Applied, mirror, sentQuantity: 6m));
@@ -153,7 +153,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         var job = Guid.CreateVersion7();
         var row = await SubmittedAsync(seed, job, 6m);
         using var cancel = new CancellationTokenSource();
-        var mirror = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, MirrorStep = (_, _, _) => { cancel.Cancel(); return Task.CompletedTask; } };
+        var mirror = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, MirrorStep = (_, _, _) => { cancel.Cancel(); return Task.CompletedTask; } };
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SaveResultAsync(seed, job, row, PriceStockSendResults.Applied, mirror, sentQuantity: 6m, cancellationToken: cancel.Token));
 
@@ -170,7 +170,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         var job = Guid.CreateVersion7();
         var row = await SubmittedAsync(seed, job, 6m);
         // The backend goes away inside the mirror: the rollback to its savepoint cannot happen either.
-        var mirror = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, MirrorStep = (connection, transaction, token) => new NpgsqlCommand("SELECT pg_terminate_backend(pg_backend_pid())", connection, transaction).ExecuteNonQueryAsync(token) };
+        var mirror = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, MirrorStep = (connection, transaction, token) => new NpgsqlCommand("SELECT pg_terminate_backend(pg_backend_pid())", connection, transaction).ExecuteNonQueryAsync(token) };
 
         var raised = await Assert.ThrowsAsync<InvalidOperationException>(() => SaveResultAsync(seed, job, row, PriceStockSendResults.Applied, mirror, sentQuantity: 6m));
 
@@ -209,7 +209,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         async Task<List<(LogLevel Level, string Text)>> RunAsync(bool mirror)
         {
             var log = new Capture();
-            using (OfferWriteShadow.Use(new OfferWriteShadow(true, null) { Mirror = mirror }))
+            using (OfferWriteModel.Use(new OfferWriteModel(true, null) { Mirror = mirror }))
                 await new OfferWriteMirrorAuditor(new DbScopes(fixture.CreateContext), TimeProvider.System, log).RunOnceAsync(CancellationToken.None);
             return log.Lines;
         }
