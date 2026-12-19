@@ -29,31 +29,15 @@ internal sealed class IssueRecorder(AppDbContext db)
 
     // A resolved issue seen again is a regression (plan 2 Dec 2026, principle 4): it opens with the time it reopened, and
     // the owner's "Görüldü" and the way it was closed go, so it counts again. An issue still open keeps its mark: the same
-    // ongoing problem seen once more is not a new one. ResolvedAt stays (when it was last resolved).
+    // ongoing problem seen once more is not a new one. ResolvedAt stays (when it was last resolved). The mark's own rules
+    // (when it holds, what undoes it) are SeenMarks'.
     internal static void Reopen(OperationalIssue issue, DateTimeOffset now)
     {
         issue.Status = IssueStatus.Open;
         issue.ReopenedAt = now;
         issue.OpenCount++;
         issue.ResolutionKind = null;
-        ClearAcknowledgement(issue);
-    }
-
-    // A seen problem a new failure (or a new state of its link) made unseen again: for the bell it opens once more (stage 5
-    // review), so the next issue alert pass rings for it. Distinct from the owner's own "Geri Al", which rings nothing.
-    internal static void SeenUndoneByNewFailure(OperationalIssue issue)
-    {
-        ClearAcknowledgement(issue);
-        issue.OpenCount++;
-    }
-
-    internal static void ClearAcknowledgement(OperationalIssue issue)
-    {
-        issue.AcknowledgedAt = null;
-        issue.AcknowledgedByUserId = null;
-        issue.AcknowledgedByName = null;
-        issue.AcknowledgedStateAt = null;
-        issue.AcknowledgedStateCode = null;
+        SeenMarks.Clear(issue);
     }
 
     // Closes the issue the way the caller names (AUTO by default: the condition cleared).

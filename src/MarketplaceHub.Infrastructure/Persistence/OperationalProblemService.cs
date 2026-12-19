@@ -35,11 +35,12 @@ public static class OperationalProblems
 
     // The rows the counters count: open and unseen.
     public static IQueryable<OperationalIssue> Counted(AppDbContext db, Guid tenantId) =>
-        Records(db, tenantId).Where(x => x.Status != IssueStatus.Resolved && x.AcknowledgedAt == null);
+        Records(db, tenantId).Where(SeenMarks.IssueUnseen);
 
     public static async Task<OperationalProblemCountsView> CountsAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
     {
         var groups = await Records(db, tenantId)
+            // Open and unseen, open and seen (SeenMarks.IssueUnseen, IssueSeen), closed: one read, grouped.
             .GroupBy(x => new { x.ConnectionId, Resolved = x.Status == IssueStatus.Resolved, Seen = x.AcknowledgedAt != null })
             .Select(group => new { group.Key.ConnectionId, group.Key.Resolved, group.Key.Seen, Count = group.Count() })
             .ToListAsync(cancellationToken);
@@ -75,8 +76,8 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
         var query = other ? OperationalProblems.Others(db, tenantId) : OperationalProblems.Records(db, tenantId);
         query = tab switch
         {
-            "open" => query.Where(x => x.Status != IssueStatus.Resolved && x.AcknowledgedAt == null),
-            "seen" => query.Where(x => x.Status != IssueStatus.Resolved && x.AcknowledgedAt != null),
+            "open" => query.Where(SeenMarks.IssueUnseen),
+            "seen" => query.Where(SeenMarks.IssueSeen),
             _ => query.Where(x => x.Status == IssueStatus.Resolved)
         };
         if (!string.IsNullOrEmpty(kind) && !other) query = query.Where(x => x.Kind == kind);

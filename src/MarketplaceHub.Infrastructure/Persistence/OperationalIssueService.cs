@@ -71,29 +71,9 @@ public sealed class OperationalIssueService(AppDbContext db, TimeProvider timePr
             issue = await db.OperationalIssues.SingleAsync(x => x.TenantId == tenantId && x.Id == issueId, cancellationToken);
         }
         if (clear ? issue.AcknowledgedAt is null : issue.AcknowledgedAt is not null) return ServiceResult<OperationalIssueView>.Ok(View(issue));
-        if (clear) IssueRecorder.ClearAcknowledgement(issue);
-        else
-        {
-            issue.AcknowledgedAt = now;
-            issue.AcknowledgedByUserId = actorUserId;
-            issue.AcknowledgedByName = await UserNameAsync(actorUserId, cancellationToken);
-            // A missing listing's mark is for the link's state now (PriceStockMonitorService.MarkHolds).
-            if (issue.Kind == OperationalIssueKinds.ListingMissing && issue.ConnectionId is { } connectionId && Guid.TryParse(issue.Subject, out var variantId))
-                issue.AcknowledgedStateAt = await db.MarketplaceVariantLinks.AsNoTracking()
-                    .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId)
-                    .Select(x => x.HealthChangedAt).FirstOrDefaultAsync(cancellationToken);
-            // The nightly check's open lines: the mark is for the count at this moment (FullStockReconcileIssues rings again only
-            // when the count grows clearly past it).
-            if (issue.Kind == OperationalIssueKinds.ReconcileOpenDiff) issue.AcknowledgedStateCode = issue.OccurrenceCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            // A failing read's mark is for its error class, for a day (OperationalIssueSync): the time of the mark and the class.
-            if (issue.Kind == OperationalIssueKinds.SyncFailing && issue.ConnectionId is { } readConnectionId)
-            {
-                issue.AcknowledgedStateAt = now;
-                issue.AcknowledgedStateCode = OperationalProblemText.ErrorClass(await db.SyncCursors.AsNoTracking()
-                    .Where(x => x.TenantId == tenantId && x.ConnectionId == readConnectionId && x.ResourceType == issue.Subject)
-                    .Select(x => x.LastError).FirstOrDefaultAsync(cancellationToken));
-            }
-        }
+        // The mark and the state it is for (a listing's link state, a read's error class, the nightly check's count): SeenMarks.
+        if (clear) SeenMarks.Clear(issue);
+        else await SeenMarks.MarkAsync(db, tenantId, issue, now, actorUserId, await UserNameAsync(actorUserId, cancellationToken), cancellationToken);
         db.AuditLogs.Add(Audit(tenantId, actorUserId, clear ? AcknowledgementClearedAction : AcknowledgedAction, issue,
             clear ? "Sorunun 'Görüldü' işareti kaldırıldı." : "Sorun 'Görüldü' olarak işaretlendi; sorun kapanmadı, yalnız sayaçtan çıktı.", correlationId, now));
         if (await SaveAsync(cancellationToken) is { } changedAnswer) return changedAnswer;

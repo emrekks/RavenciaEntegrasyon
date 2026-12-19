@@ -100,30 +100,30 @@ internal sealed partial class ProductJobService
     private async Task<JobExecutionResult> SubmitProductCreate(Guid tenantId, Guid connectionId, string correlationId, ProductPublicationJobPayload payload,
         IntegrationJob job, ChannelListingProfile profile, string? platformCode, CancellationToken cancellationToken)
     {
-        if (!await ShadowPublicationSubmit(tenantId, connectionId, await ExternalWriteMasterAllowedAsync(tenantId, connectionId, cancellationToken), cancellationToken)) return await MarkPublicationResult(tenantId,
+        if (!await PublicationSubmitGate(tenantId, connectionId, await ExternalWriteMasterAllowedAsync(tenantId, connectionId, cancellationToken), cancellationToken)) return await MarkPublicationResult(tenantId,
             connectionId, profile, "BLOCKED", "EXTERNAL_WRITES_DISABLED",
             JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma anahtarı kapalı; pazar yeri isteği gönderilmedi."),
             cancellationToken, payload.PayloadHash);
-        if (PttAvmManualWritePolicy.Applies(platformCode) && !await ShadowPublicationSubmit(tenantId, connectionId, await PttAvmManualWritesAllowedAsync(tenantId, connectionId, cancellationToken), cancellationToken))
+        if (PttAvmManualWritePolicy.Applies(platformCode) && !await PublicationSubmitGate(tenantId, connectionId, await PttAvmManualWritesAllowedAsync(tenantId, connectionId, cancellationToken), cancellationToken))
             return await MarkPublicationResult(tenantId, connectionId, profile, "BLOCKED", PttAvmManualWritePolicy.DisabledCode,
                 JobExecutionResult.Blocked(PttAvmManualWritePolicy.DisabledCode, PttAvmManualWritePolicy.DisabledMessage), cancellationToken,
                 payload.PayloadHash);
         if (string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase))
         {
-            if (!await ShadowPublicationSubmit(tenantId, connectionId, string.Equals(configuration["Hepsiburada:AuthenticationMode"], "BASIC",
+            if (!await PublicationSubmitGate(tenantId, connectionId, string.Equals(configuration["Hepsiburada:AuthenticationMode"], "BASIC",
                 StringComparison.OrdinalIgnoreCase), cancellationToken)) return await MarkPublicationResult(tenantId,
                 connectionId, profile, "BLOCKED", "HEPSIBURADA_AUTHENTICATION_UNVERIFIED",
                 JobExecutionResult.Blocked("HEPSIBURADA_AUTHENTICATION_UNVERIFIED",
                     "Hepsiburada auth biçimi doğrulanmadı; ürün aktarımı gönderilmedi."),
                 cancellationToken, payload.PayloadHash);
-            if (!await ShadowPublicationSubmit(tenantId, connectionId, await HasHepsiburadaPublicationEvidenceAsync(tenantId, connectionId,
+            if (!await PublicationSubmitGate(tenantId, connectionId, await HasHepsiburadaPublicationEvidenceAsync(tenantId, connectionId,
                 cancellationToken), cancellationToken, last: true)) return await MarkPublicationResult(tenantId,
                 connectionId, profile, "BLOCKED", "HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED",
                 JobExecutionResult.Blocked("HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED",
                     "Bu mağaza/ortamda doğrulanmış fiyat ve stok yazma kanıtı bulunamadı; bağlantıyı test edin. Ürün aktarımı gönderilmedi."),
                 cancellationToken, payload.PayloadHash);
         }
-        else if (!await ShadowPublicationSubmit(tenantId, connectionId, true, cancellationToken, last: true)) return await PublicationWritesOff(tenantId, connectionId, profile, payload, cancellationToken);
+        else if (!await PublicationSubmitGate(tenantId, connectionId, true, cancellationToken, last: true)) return await PublicationWritesOff(tenantId, connectionId, profile, payload, cancellationToken);
         // Pazarama shows a family's colours in the order it created them: the cards of one round go out one by one
         // in the panel's colour order, each after the earlier cards have their answer.
         if (string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase)

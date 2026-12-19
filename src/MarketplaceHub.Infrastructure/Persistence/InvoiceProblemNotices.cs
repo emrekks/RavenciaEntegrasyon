@@ -20,7 +20,8 @@ public static class InvoiceProblemNoticeScope
 // sale invoice row it changes with its state before (the stored values the context read) and after; once the save stood
 // (committed: right away outside a transaction, after the caller's commit inside one, never after a rollback) the moves
 // into a problem state are written as notices and the notices a stored state proves settled are closed.
-// It writes the notification center's rows alone (ops.panel_notifications): never an invoice, delivery, job or retry row,
+// It writes the notification center's rows alone (ops.panel_notifications, through ServerNotices' numbered notice): never an
+// invoice, delivery, job or retry row,
 // and any failure here is swallowed so the invoice flow it reports on can never fail because of it. A swallowed failure is
 // logged (ARC-002 / COD-001, audit 6 Dec 2026): a warning, at most one a minute for each step (LogFailure).
 internal static class InvoiceProblemNotices
@@ -380,13 +381,7 @@ internal static class InvoiceProblemNotices
             var message = InvoiceProblemNoticePolicy.ResolvedMessage(state, platformName, null, closing.Text);
             var payload = Payload(stem, message, closing.Severity == PanelNotificationSeverities.Success ? "success" : "info", now, closing.Title, href, platformCode, storeName, invoiceSubject, null);
             if (payload is null) message = InvoiceProblemNoticePolicy.ResolvedMessage(state, platformName, orderNumber, closing.Text);
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE ops.panel_notifications
-                SET "Severity" = {closing.Severity}, "Title" = {closing.Title}, "Message" = {message},
-                    "Payload" = {payload}, "UpdatedAt" = {now}
-                WHERE "TenantId" = {change.TenantId} AND "UserId" IS NULL AND left("ClientKey", {stem.Length}) = {stem}
-                  AND "Severity" = ANY({open})
-                """, CancellationToken.None);
+            await ServerNotices.SettleNumberedAsync(db, change.TenantId, stem, open, closing.Severity, closing.Title, message, payload, now, CancellationToken.None);
         }
 
         if (change.Raise is not { } raised) return;
@@ -397,19 +392,9 @@ internal static class InvoiceProblemNotices
         var cardPayload = Payload(raiseStem, text, severity == PanelNotificationSeverities.Error ? "error" : "warning", now, title, href, platformCode, storeName, invoiceSubject, change.LastErrorCode);
         if (cardPayload is null) text = InvoiceProblemNoticePolicy.Message(raised, platformName, orderNumber, change.Status, change.LastErrorCode, change.ExternalReference);
         // One open notice per invoice and state: none is added while one of that stem is still open (not closed), and the
-        // next one takes the highest number of the stem plus one. Two saves racing for the same number meet on the key.
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
-                "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-            SELECT {Guid.CreateVersion7()}, {change.TenantId}, NULL,
-                {raiseStem} || (coalesce(max(CASE WHEN split_part(n."ClientKey", ':', 4) ~ '^[0-9]+$' AND length(split_part(n."ClientKey", ':', 4)) < 9
-                    THEN split_part(n."ClientKey", ':', 4)::int END), 0) + 1)::text,
-                {severity}, {"INVOICE"}, {title}, {text}, {href}, {InvoiceProblemNoticePolicy.ActionLabel}, {platformCode}, {storeName}, 1, {cardPayload}, {now}, {now}, NULL, NULL
-            FROM ops.panel_notifications n
-            WHERE n."TenantId" = {change.TenantId} AND n."UserId" IS NULL AND left(n."ClientKey", {raiseStem.Length}) = {raiseStem}
-            HAVING NOT coalesce(bool_or(n."Severity" = ANY({open})), false)
-            ON CONFLICT ("TenantId", "ClientKey") DO NOTHING
-            """, CancellationToken.None);
+        // next one takes the highest number of the stem plus one (the door's numbered notice).
+        await ServerNotices.RaiseNumberedAsync(db, new ServerNotices.Notice(change.TenantId, raiseStem, severity, "INVOICE", title, text, href,
+            InvoiceProblemNoticePolicy.ActionLabel, platformCode, storeName, 1, cardPayload, now), open, CancellationToken.None);
     }
 
     // The bell's card (shared/notifications.ts AppNotification), so the bell and the center show it alike. Its id is the

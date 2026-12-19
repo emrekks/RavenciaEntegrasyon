@@ -7,18 +7,12 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // İşlem Takibi › "Görüldü Olarak İşaretle" and "Geri Al" (owner, 1 Dec 2026): the owner's statement that he has seen a
 // failed job (dead, blocked or awaiting review). It writes the mark, its audit record and the reading of the job's own
 // bell alert (JobFailureAlertPolicy.Href); it never retries, cancels or removes the job, which stays in İşlem Takibi.
-// Genel Bakış's Entegrasyon Durumu counts only the failures nobody marked (DashboardIntegrationMatrix.ProblemQuery).
+// Genel Bakış's Entegrasyon Durumu counts only the failures nobody marked (DashboardIntegrationMatrix.ProblemQuery). When a
+// mark holds is SeenMarks' rule (ARC-020: the job and problem "Görüldü" rules in one place); this class writes the marks.
 public static class JobAcknowledgements
 {
     public const string MarkedAction = "JOB_FAILURE_ACKNOWLEDGED";
     public const string ClearedAction = "JOB_FAILURE_ACKNOWLEDGEMENT_CLEARED";
-
-    public static readonly JobStatus[] Acknowledgeable = [JobStatus.Dead, JobStatus.ManualReview, JobStatus.Blocked];
-
-    // A mark holds while the job is still the failure that was seen: failed, and not failed again after the mark (a job
-    // retried by hand that fails once more is to be seen again).
-    public static bool Holds(IntegrationJob job, IntegrationJobAcknowledgement mark) =>
-        Acknowledgeable.Contains(job.Status) && mark.AcknowledgedAt >= (job.CompletedAt ?? job.CreatedAt);
 
     public static async Task<ServiceResult<JobAcknowledgeResult>> MarkAsync(AppDbContext db, Guid tenantId, Guid userId, JobAcknowledgeCommand command, DateTimeOffset now, string correlationId, CancellationToken cancellationToken)
     {
@@ -38,7 +32,7 @@ public static class JobAcknowledgements
 
     private static async Task<ServiceResult<JobAcknowledgeResult>> MarkOnceAsync(AppDbContext db, Guid tenantId, Guid userId, Guid[] ids, DateTimeOffset now, string correlationId, CancellationToken cancellationToken)
     {
-        var failed = Acknowledgeable;
+        var failed = SeenMarks.JobStatuses;
         var jobs = await db.IntegrationJobs.AsNoTracking()
             .Where(job => job.TenantId == tenantId && ids.Contains(job.Id) && failed.Contains(job.Status))
             .ToListAsync(cancellationToken);
@@ -49,7 +43,7 @@ public static class JobAcknowledgements
         var markedIds = new List<Guid>();
         foreach (var job in jobs)
         {
-            if (existing.TryGetValue(job.Id, out var mark) && Holds(job, mark)) { unchanged++; continue; }
+            if (existing.TryGetValue(job.Id, out var mark) && SeenMarks.JobMarkHolds(job, mark)) { unchanged++; continue; }
             if (mark is null)
             {
                 mark = new IntegrationJobAcknowledgement { Id = Guid.CreateVersion7(), TenantId = tenantId, JobId = job.Id };
@@ -137,14 +131,15 @@ public static class JobAcknowledgements
         var code = lastError?.Split(':', 2)[0].Trim();
         if (string.IsNullOrEmpty(code)) return false;
         var from = since ?? DateTimeOffset.MinValue;
-        var failed = Acknowledgeable;
+        var failed = SeenMarks.JobStatuses;
         var jobs = await db.IntegrationJobs.AsNoTracking()
             .Where(job => job.TenantId == tenantId && job.ConnectionId == connectionId && job.LastErrorCode == code)
             .Where(job => failed.Contains(job.Status) && (job.CompletedAt ?? job.CreatedAt) >= from
                 || job.Status == JobStatus.Pending || job.Status == JobStatus.Leased || job.Status == JobStatus.RetryScheduled)
-            .Select(job => new { job.Status, Seen = db.IntegrationJobAcknowledgements.Any(mark => mark.JobId == job.Id && mark.AcknowledgedAt >= (job.CompletedAt ?? job.CreatedAt)) })
+            .Select(SeenMarks.Expand((IntegrationJob job) => new { job.Status, Seen = SeenMarks.JobSeen(db, job) }))
             .ToListAsync(cancellationToken);
-        return jobs.Count > 0 && jobs.All(job => failed.Contains(job.Status) && job.Seen);
+        // Seen holds only for a failed job (SeenMarks): a job still retrying keeps the streak unseen.
+        return jobs.Count > 0 && jobs.All(job => job.Seen);
     }
 
     private static Guid[]? Selection(JobAcknowledgeCommand command)

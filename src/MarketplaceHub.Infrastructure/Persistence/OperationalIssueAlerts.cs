@@ -12,7 +12,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // job alert is lost and none rings twice. One problem kind, one writer.
 //
 // The bell rings once per problem and open (OpenCount grows when the problem opens again and when a new failure or a new
-// state undoes an owner's "Görüldü", IssueRecorder.SeenUndoneByNewFailure). A problem marked "Görüldü" never rings, and the
+// state undoes an owner's "Görüldü", SeenMarks.UndoneByNewFailure). A problem marked "Görüldü" never rings, and the
 // nightly re-check of a problem already announced changes nothing. Every entry lists each problem it announces as a token
 // "{issue id}:{open}" (its key is the first one's), so the 24-hour quiet time, the dedupe and "Görüldü" work for each problem
 // of a grouped entry. A problem that rang within the last 24 hours is announced silently (a flapping read); a tenant gets at
@@ -55,8 +55,8 @@ public static class OperationalIssueAlerts
         var utcNow = now.ToUniversalTime();
         var offerSince = utcNow - OfferWindow;
         var offer = OperationalIssueKinds.OfferUnsendable;
-        var candidates = await db.OperationalIssues.AsNoTracking()
-            .Where(x => x.TenantId != null && x.Kind != null && Kinds.Contains(x.Kind) && x.Status != IssueStatus.Resolved && x.AcknowledgedAt == null && x.NotifiedOpenCount < x.OpenCount
+        var candidates = await db.OperationalIssues.AsNoTracking().Where(SeenMarks.IssueUnseen)
+            .Where(x => x.TenantId != null && x.Kind != null && Kinds.Contains(x.Kind) && x.NotifiedOpenCount < x.OpenCount
                 && (x.Kind != offer || (x.ReopenedAt ?? x.FirstSeenAt) > offerSince)
                 && (x.ConnectionId == null || db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == x.ConnectionId && connection.Status != "DELETED")))
             .OrderBy(x => x.LastSeenAt).ThenBy(x => x.Id)

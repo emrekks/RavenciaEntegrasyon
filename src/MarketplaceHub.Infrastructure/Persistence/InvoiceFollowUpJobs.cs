@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // The follow-up jobs of an invoice that the invoice jobs and the invoice due scan queue (a status read, a document fetch, the
 // marketplace delivery after the document) and the delivery gate they share. Moved out of InvoicingJobProcessor unchanged
 // (slice I-d); the submission, document, status read and cancellation jobs and InvoiceDueScan each get their own from DI (transient, AddInvoicingJobClasses). The
-// write-gate shadow label of QueueMarketplaceDeliveryAfterDocument (WriteGateShadowHooks) keeps its old name: it is data.
+// write-gate label of QueueMarketplaceDeliveryAfterDocument (WriteGateDecision.InvoiceQueueAsync) keeps its old name: it is data.
 internal sealed class InvoiceFollowUpJobs(AppDbContext db, TimeProvider timeProvider, IConfiguration configuration)
 {
     // Shopify takes the invoice only with the write_orders scope its connection test recorded; the adapter checks the same.
@@ -73,7 +73,7 @@ internal sealed class InvoiceFollowUpJobs(AppDbContext db, TimeProvider timeProv
                 configuration.GetValue<bool>("FeatureFlags:InvoiceMarketplaceDeliveryWrites"),
                 !string.IsNullOrWhiteSpace(permanentUrl),
                 await ShopifyWriteScopeVerifiedAsync(tenantId, marketplaceConnection, cancellationToken));
-        if ((skip = await WriteGateShadowHooks.InvoiceQueueAsync(db, configuration, tenantId, marketplaceConnection, skip, cancellationToken)) is not null)
+        if ((skip = await WriteGateDecision.InvoiceQueueAsync(db, configuration, tenantId, marketplaceConnection, skip, cancellationToken)) is not null)
         {
             RecordAutomaticDeliverySkip(invoice, skip);
             return;

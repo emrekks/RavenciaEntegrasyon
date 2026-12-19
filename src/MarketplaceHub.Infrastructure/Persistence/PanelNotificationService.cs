@@ -28,33 +28,13 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
             var severity = Code(item.Severity, PanelNotificationSeverities.All) ?? PanelNotificationSeverities.Info;
             var category = Code(item.Category, PanelNotificationCategories.All) ?? PanelNotificationCategories.Other;
             var title = Clip(item.Title, PanelNotificationPolicy.MaximumTitleLength) ?? Clip(message, 80)!;
-            var payload = item.Payload is { Length: > 0 and <= PanelNotificationPolicy.MaximumPayloadLength } ? item.Payload : null;
             Guid? owner = item.Shared ? null : userId;
             var count = Math.Clamp(item.Count ?? 1, 1, 9_999);
-            DateTimeOffset? readAt = item.Read ? now : null;
-            // A shared notice (the server's attention notices) that grows is unread again for every person who read it, as
-            // its own mark below is.
-            if (owner is null && !item.Read
-                && await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClientKey == key && x.UserId == null).Select(x => (int?)x.Count).SingleOrDefaultAsync(cancellationToken) is { } countBefore
-                && count > countBefore)
-                await ResetSharedMarksAsync(db, tenantId, key, dismissed: false, cancellationToken);
-            // One row per (tenant, client key): a repeat send or a grown burst updates it in place, keeping when it was
-            // first raised and whether it was dismissed; a grown burst is unread again unless the bell shows it read.
-            // A key that belongs to another user's row is left alone.
-            saved += await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO ops.panel_notifications AS existing ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
-                    "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-                VALUES ({Guid.CreateVersion7()}, {tenantId}, {owner}, {key}, {severity}, {category}, {title}, {message},
-                    {PanelNotificationPolicy.InternalHref(item.Href)}, {Clip(item.ActionLabel, 80)}, {Clip(item.PlatformCode?.ToUpperInvariant(), 32)}, {Clip(item.StoreName, 160)}, {count}, {payload},
-                    {createdAt}, {now}, {readAt}, NULL)
-                ON CONFLICT ("TenantId", "ClientKey") DO UPDATE SET
-                    "Severity" = EXCLUDED."Severity", "Category" = EXCLUDED."Category", "Title" = EXCLUDED."Title", "Message" = EXCLUDED."Message",
-                    "Href" = EXCLUDED."Href", "ActionLabel" = EXCLUDED."ActionLabel", "PlatformCode" = EXCLUDED."PlatformCode", "StoreName" = EXCLUDED."StoreName",
-                    "Count" = GREATEST(existing."Count", EXCLUDED."Count"), "Payload" = coalesce(EXCLUDED."Payload", existing."Payload"), "UpdatedAt" = EXCLUDED."UpdatedAt",
-                    "ReadAt" = CASE WHEN EXCLUDED."ReadAt" IS NOT NULL THEN coalesce(existing."ReadAt", EXCLUDED."ReadAt")
-                                    WHEN EXCLUDED."Count" > existing."Count" THEN NULL ELSE existing."ReadAt" END
-                WHERE existing."UserId" IS NOT DISTINCT FROM EXCLUDED."UserId"
-                """, cancellationToken);
+            // The bell's merge rule (one row per tenant and key, a grown burst unread again, a shared one for every person
+            // too, another user's row left alone) is the door's: ServerNotices.MergeAsync. The payload and store name rules too.
+            saved += await ServerNotices.MergeAsync(db, new ServerNotices.Notice(tenantId, key, severity, category, title, message,
+                PanelNotificationPolicy.InternalHref(item.Href), Clip(item.ActionLabel, 80), Clip(item.PlatformCode?.ToUpperInvariant(), 32), item.StoreName, count, item.Payload, now),
+                owner, createdAt, item.Read, cancellationToken);
         }
         return ServiceResult<int>.Ok(saved);
     }

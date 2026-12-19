@@ -92,16 +92,18 @@ internal static class BackgroundRuns
         if (items.Any(x => BackgroundRunItemStatuses.IsOpen(x.Status))) return false;
         run.Status = BackgroundRunStatuses.Completed;
         run.CompletedAt = now;
-        WriteNotice(db, run, items, now, existing: null);
+        var notice = EndNotice(run, items, now);
         run.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
+        // The notice goes through the bell's door, in the run's transaction: the run ends with it or not at all.
+        await ServerNotices.WriteAsync(db, notice, ServerNotices.Repeat.Keep, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
     }
 
-    // Writes the end notice (or, existing given, tells the new outcome in the same row: an item whose outcome was unknown
-    // settled later). The run's ResultJson keeps what the notice said.
-    public static void WriteNotice(AppDbContext db, BackgroundRun run, IReadOnlyList<BackgroundRunItem> items, DateTimeOffset now, PanelNotification? existing)
+    // The end notice (written once when the run ends; told again in the same row, ServerNotices.Repeat.Restate, when an item
+    // whose outcome was unknown settled later). The run's ResultJson keeps what the notice said.
+    internal static ServerNotices.Notice EndNotice(BackgroundRun run, IReadOnlyList<BackgroundRunItem> items, DateTimeOffset now)
     {
         var approve = run.Kind == BackgroundRunKinds.ReturnBulkApprove;
         var ordered = items.OrderBy(x => x.CreatedAt).ThenBy(x => x.Label, StringComparer.Ordinal).ToList();
@@ -128,28 +130,8 @@ internal static class BackgroundRuns
             payload = JsonSerializer.Serialize(new { operation, runId = run.Id, items = subjects }, Json);
         }
         run.ResultJson = JsonSerializer.Serialize(new { notice.Succeeded, notice.Failed, notice.Unknown, notice.StockAdded }, Json);
-        var row = existing ?? new PanelNotification
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = run.TenantId,
-            UserId = null,
-            ClientKey = BackgroundRunPolicy.NoticeKey(run.Id),
-            Severity = notice.Severity,
-            Category = "RETURN",
-            Title = notice.Title,
-            Message = notice.Message,
-            CreatedAt = now
-        };
-        row.Severity = notice.Severity;
-        row.Title = notice.Title;
-        row.Message = notice.Message;
-        row.Href = notice.Href;
-        row.ActionLabel = notice.ActionLabel;
-        row.PlatformCode = platforms.Count == 1 ? platforms[0] : null;
-        row.Count = items.Count;
-        row.Payload = payload;
-        row.UpdatedAt = now;
-        // An updated row is new again in every browser whose bell read the earlier message (notifications.ts newOrderNotification).
-        if (existing is null) db.PanelNotifications.Add(row);
+        // A restated row is new again in every browser whose bell read the earlier message (notifications.ts newOrderNotification).
+        return new ServerNotices.Notice(run.TenantId, BackgroundRunPolicy.NoticeKey(run.Id), notice.Severity, "RETURN", notice.Title, notice.Message,
+            notice.Href, notice.ActionLabel, platforms.Count == 1 ? platforms[0] : null, Count: items.Count, Payload: payload, At: now);
     }
 }

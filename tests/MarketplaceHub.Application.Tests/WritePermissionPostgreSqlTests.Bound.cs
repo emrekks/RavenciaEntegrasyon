@@ -8,11 +8,13 @@ namespace MarketplaceHub.Application.Tests;
 // Plan item 6, phase F2: the REAL automatic price/stock paths on the matrix, once with every switch off (each gate decides by its
 // own checks, as before F2) and once with the measured families on WritePermission (the default). Row by row the outcome must be
 // the same: whether the request reached the marketplace and passed the adapter's gate, the job's result and code, a slot's skip
-// reason. With WritePermission deciding, its decision and the gate's own check never differed (BoundMismatched 0).
+// reason. With WritePermission deciding, its decision and the gate's own check never differed (Mismatched 0). ARC-012 F4 (19 Dec 2026)
+// added the full-reconcile slots (FullReconcileSlot: the deep run's and the hourly cycle's schedule stage) to the same rows.
 public sealed partial class WritePermissionPostgreSqlTests
 {
     private static readonly WriteGateFamily[] BoundFamilies =
-        [WriteGateFamily.ChangeEnqueue, WriteGateFamily.AutomaticDispatch, WriteGateFamily.AutomaticSubmit, WriteGateFamily.CatchUpSchedule, WriteGateFamily.FullReconcileStart];
+        [WriteGateFamily.ChangeEnqueue, WriteGateFamily.AutomaticDispatch, WriteGateFamily.AutomaticSubmit, WriteGateFamily.CatchUpSchedule, WriteGateFamily.FullReconcileStart,
+            WriteGateFamily.FullReconcileSlot];
 
     // One row with the families bound or not: the switches go into the row's configuration (the job processor, the scheduler and
     // the sweep read it) and the host's (the outbox reads that one).
@@ -48,8 +50,8 @@ public sealed partial class WritePermissionPostgreSqlTests
         var outcomes = new Dictionary<bool, List<string>> { [false] = [], [true] = [] };
         foreach (var bound in new[] { false, true })
         {
-            var shadow = new WriteGateShadow(configuration: null, logger: null, enabled: false);
-            using var watching = WriteGateShadow.Use(shadow);
+            var decisions = new WriteGateLog(logger: null);
+            using var watching = WriteGateLog.Use(decisions);
             var rows = outcomes[bound];
             foreach (var state in States(platform))
             {
@@ -79,14 +81,15 @@ public sealed partial class WritePermissionPostgreSqlTests
                     rows.Add(await BoundRowAsync(state, bound, hourly ? 13 : 12, async seed => $"{(hourly ? "hourly" : "nightly")} {await FullReconcileAsync(seed, hourly)}"));
             if (bound)
             {
-                Assert.True(shadow.BoundCompared > 0, "no bound gate was reached");
-                Assert.True(shadow.BoundMismatched == 0, string.Join(Environment.NewLine, shadow.Recent.Select(x => $"{x.Path} {x.Stages} own={x.Own} evaluated={x.Evaluated} [{x.Reasons}]")));
-                Assert.Equal(0, shadow.BoundFailures);
+                Assert.True(decisions.Compared > 0, "no bound gate was reached");
+                Assert.True(decisions.Mismatched == 0, string.Join(Environment.NewLine, decisions.Recent.Select(x => $"{x.Path} {x.Stages} own={x.Own} evaluated={x.Evaluated} [{x.Reasons}]")));
+                Assert.Equal(0, decisions.Failures);
                 foreach (var path in new[] { "StockProjectionOutbox.EnqueueAsync [bound]", "StockProjectionOutbox.EnqueueSupersededAsync [bound]", "PriceStockService.StockProjectionGate [bound]",
-                    "PriceStockService.SubmitGate (automatic) [bound]", "ScheduledJobProducer.EnqueueDueAsync (catch-up) [bound]", "FullStockReconcileRuns.StartScheduleAsync (gate) [bound]" })
-                    Assert.True(shadow.Paths.GetValueOrDefault(path).Compared > 0, $"{path} was never decided: {string.Join(", ", shadow.Paths.Keys)}");
+                    "PriceStockService.SubmitGate (automatic) [bound]", "ScheduledJobProducer.EnqueueDueAsync (catch-up) [bound]", "FullStockReconcileRuns.StartScheduleAsync (gate) [bound]",
+                    "FullStockReconcileRuns.StartScheduleAsync (deep run) [bound]", "FullStockReconcileRuns.StartScheduleAsync (hourly cycle) [bound]" })
+                    Assert.True(decisions.Paths.GetValueOrDefault(path).Compared > 0, $"{path} was never decided: {string.Join(", ", decisions.Paths.Keys)}");
             }
-            else Assert.Equal(0, shadow.BoundCompared);
+            else Assert.Equal(0, decisions.Compared);
         }
         Assert.Equal(outcomes[false], outcomes[true]);
         // The matrix sends somewhere and refuses somewhere.
