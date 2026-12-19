@@ -159,7 +159,7 @@ export function PlatformUpdateDialog({
     <div className="workspace-modal-backdrop product-publish-popup-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
       <DialogSurface as="section" onClose={close} className="workspace-modal product-publish-popup-modal platform-update-modal" aria-labelledby="platform-update-title" onMouseDown={event => event.stopPropagation()}>
         <header>
-          <div><p className="eyebrow">{eyebrow}</p><h2 id="platform-update-title">Pazaryerinde Güncelle</h2>{intro && <p>{intro}</p>}</div>
+          <div><p className="eyebrow">{eyebrow}</p><h2 id="platform-update-title">Ürün Bilgilerini Güncelle</h2>{intro && <p>{intro}</p>}</div>
           <button type="button" className="modal-close" onClick={close} disabled={submitting} aria-label="Platform güncelleme penceresini kapat"><UiIcon name="close" /></button>
         </header>
         <div className="product-publish-popup-body">
