@@ -1,6 +1,6 @@
 import type { ProductPlatformBreakdownCounts } from './product-platform-status'
 
-// The text of a marketplace logo's hover card in the products list (owner, 17 Dec 2026: it repeated itself; no ", " between parts). Every fact stands once:
+// The text of a marketplace logo's hover card in the products list (owner, 17 Dec 2026: it repeated itself; no middle dot " · " between parts, commas in a line instead). Every fact stands once:
 //   **Hepsiburada** {{part|Kısmen Yayında}}        the name (bold) and ONE overall state as a small coloured badge (RowTip draws the marks)
 //   18 varyant: 13 eşleşti, 5 onay bekliyor          the variants by state, only the parts that hold any
 //   Satış Durumu: 13 bilinmiyor                      only when it adds information (8 satışta, 5 kapalı)

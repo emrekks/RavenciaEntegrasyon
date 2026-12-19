@@ -15,6 +15,14 @@ describe('the marketplace logo hover card', () => {
     expect(platformMarkText('N11', 'N11: Bazı Varyantlar Reddedildi, Hatalı Görsel', { ...base, variantCount: 10, matched: 6, rejected: 4, onSale: 6 }, 'Hatalı Görsel'))
       .toBe('**N11** {{none|Bazı Varyantlar Reddedildi}}\n10 varyant: 6 eşleşti, 4 reddedildi (Hatalı Görsel)')
   })
+  it('rejected with a reason that holds a comma: the whole reason leaves the state, the count line keeps it', () => {
+    const reason = 'Görsel eksik, barkod hatalı'
+    expect(platformMarkText('N11', `N11: Bazı Varyantlar Reddedildi, ${reason}`, { ...base, variantCount: 10, matched: 6, rejected: 4, onSale: 6 }, reason))
+      .toBe(`**N11** {{none|Bazı Varyantlar Reddedildi}}\n10 varyant: 6 eşleşti, 4 reddedildi (${reason})`)
+  })
+  it('a waiting state with a comma reason keeps the waiting mark apart from the state', () => {
+    expect(platformMarkText('Hepsiburada', 'Hepsiburada: Kısmen Yayında, Onay Bekliyor (13/18)', { ...base, variantCount: 18, matched: 13, pending: 5 }, 'Görsel eksik, barkod hatalı')).toContain('{{none|Kısmen Yayında}}')
+  })
   it('not linked: one line when there are no variants, "eşleşmedi" when there are', () => {
     expect(platformMarkText('Pazarama', 'Pazarama: Ürün Eşleşmesi Bulunamadı', null)).toBe('**Pazarama** {{none|Ürün Eşleşmesi Bulunamadı}}')
     expect(platformMarkText('Pazarama', 'Pazarama: Ürün Eşleşmesi Bulunamadı', { ...base, variantCount: 6 })).toBe('**Pazarama** {{none|Ürün Eşleşmesi Bulunamadı}}\n6 varyant: 6 eşleşmedi')
