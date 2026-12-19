@@ -24,13 +24,13 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import type { BulkScope } from './bulk-actions'
 
 const FIELD_HINTS: Partial<Record<BulkFieldKey, string>> = {
-  vatRate: 'Ürün kartlarının KDV oranı; pazar yerlerindeki ilanların KDV’si ve fiyatı değişmez.',
+  vatRate: 'Ürün kartlarının KDV oranı; pazaryerlerindeki ilanların KDV’si ve fiyatı değişmez.',
   vatInclusion: 'Ürün kartlarının KDV dahil bilgisi; ilanların fiyatı değişmez.',
   desi: 'Her rengin her bedenine yazılır. Ondalık girilebilir (ör. 0,5).',
   warrantyMonths: '0 = garanti yok.',
   deliveryDays: 'Siparişin kargoya teslim süresi, 1-30 gün.',
   status: 'Toplu Satışa Aç / Kapat ile aynı: taslak kartlar değişmez; zorunlu alanı eksik kart satışa açılmaz, bildirimlerde listelenir.',
-  safetyStock: 'Varyantların pazar yeri kayıtlarına yazılır; kaydı olmayan varyant listelenir.',
+  safetyStock: 'Varyantların pazaryeri kayıtlarına yazılır; kaydı olmayan varyant listelenir.',
   description: 'Ürün düzenleme ekranındaki gibi temizlenmiş HTML olarak kaydedilir.'
 }
 
@@ -259,7 +259,7 @@ export function BulkFieldDialog({ groups, cardCount, variantCount, scope = 'sele
 
   return <RrModal crumb="Toplu İşlem" label="Toplu Değer Ata" modalClass="bf-modal" size="md" locked={busy} onClose={onClose}
     title={
-      <>Toplu Değer Ata<TitleHint label="Toplu Değer Ata">Seçilen alan, seçili ürünlerin tüm renk kartlarına ve varyantlarına yazılır; ürünün başka hiçbir bilgisi değişmez. Pazar yerlerine bir şey gönderilmez; değişen kartlar “Platformlara Güncelle” için işaretlenir.</TitleHint>
+      <>Toplu Değer Ata<TitleHint label="Toplu Değer Ata">Seçilen alan, seçili ürünlerin tüm renk kartlarına ve varyantlarına yazılır; ürünün başka hiçbir bilgisi değişmez. Pazaryerlerine bir şey gönderilmez; değişen kartlar “Platformlara Güncelle” için işaretlenir.</TitleHint>
       </>
     }
     desc={scope === 'filter' ? 'Filtredeki ürünlere tek bir alanın değerini ata.' : 'Seçili ürünlere tek bir alanın değerini ata.'}

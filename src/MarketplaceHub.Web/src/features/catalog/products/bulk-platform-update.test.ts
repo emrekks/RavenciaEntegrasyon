@@ -13,7 +13,7 @@ function record(id: string, statuses: BulkUpdateRecord['platformStatuses'], extr
 
 describe('Platformlara Güncelle menu item', () => {
   it('is off with its reason while none of the selected products is on a store', () => {
-    expect(bulkPlatformUpdateMenuState([{ platformStatuses: [unlinked('Ravencia Trendyol', 'TRENDYOL')] }, { platformStatuses: [] }], [trendyol])).toEqual({ disabled: true, detail: 'Seçili ürünlerin hiçbiri pazar yerinde yayında değil' })
+    expect(bulkPlatformUpdateMenuState([{ platformStatuses: [unlinked('Ravencia Trendyol', 'TRENDYOL')] }, { platformStatuses: [] }], [trendyol])).toEqual({ disabled: true, detail: 'Seçili ürünlerin hiçbiri pazaryerinde yayında değil' })
   })
   it('is on when one selected product is live on one store', () => {
     expect(bulkPlatformUpdateMenuState([{ platformStatuses: [] }, { platformStatuses: [live('Ravencia HB', 'HEPSIBURADA')] }], [trendyol, hepsiburada])).toEqual({ disabled: false, detail: 'Seçili ürünlerin güncellemesini gönder' })

@@ -134,7 +134,7 @@ export const bulkActions: readonly BulkAction[] = [
   },
   // Pazaryeri: each opens its window first; nothing goes to a marketplace before that window's own Gönder.
   {
-    id: 'marketplace.publish', group: 'marketplace', label: 'Yayınla', description: 'Seçili ürünleri pazar yerlerine gönder', icon: 'export', order: 10,
+    id: 'marketplace.publish', group: 'marketplace', label: 'Yayınla', description: 'Seçili ürünleri pazaryerlerine gönder', icon: 'export', order: 10,
     availability: always, run: context => context.open.publish()
   },
   // Güncelle already is "pick what goes, then send": Fiyat, Stok, KDV and the product information, per store, only what differs

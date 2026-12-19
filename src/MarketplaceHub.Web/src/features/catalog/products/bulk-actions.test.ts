@@ -80,8 +80,8 @@ describe('the selection bar registry', () => {
     expect(state('edit.price', limited).enabled).toBe(true)
     expect(state('marketplace.publish', limited).enabled).toBe(true)
 
-    const notListed = bulkContextFixture({ updateMenu: { disabled: true, detail: 'Seçili ürünlerin hiçbiri pazar yerinde yayında değil' } })
-    expect(state('marketplace.update', notListed)).toEqual({ enabled: false, text: 'Seçili ürünlerin hiçbiri pazar yerinde yayında değil' })
+    const notListed = bulkContextFixture({ updateMenu: { disabled: true, detail: 'Seçili ürünlerin hiçbiri pazaryerinde yayında değil' } })
+    expect(state('marketplace.update', notListed)).toEqual({ enabled: false, text: 'Seçili ürünlerin hiçbiri pazaryerinde yayında değil' })
 
     const settled = bulkContextFixture({ activate: { targets: 0, already: 2, drafts: 0 }, archive: { targets: 0, already: 2, drafts: 0 } })
     expect(state('status.activate', settled)).toEqual({ enabled: false, text: 'Seçili ürünlerin hepsi zaten satışa açık' })

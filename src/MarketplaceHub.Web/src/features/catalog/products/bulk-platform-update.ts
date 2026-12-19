@@ -31,9 +31,9 @@ function isHeldOn(record: { platformStatuses?: readonly ProductPlatformStatus[] 
 // The menu item: off with its reason while none of the selected products is on any store that takes an update.
 export function bulkPlatformUpdateMenuState(records: ReadonlyArray<{ platformStatuses?: readonly ProductPlatformStatus[] | null }>, connections: readonly Connection[]): { disabled: boolean; detail: string } {
   if (!records.length) return { disabled: true, detail: 'Önce en az bir ürün seçin' }
-  if (!connections.length) return { disabled: true, detail: 'Güncellenebilir pazar yeri bağlantısı yok' }
+  if (!connections.length) return { disabled: true, detail: 'Güncellenebilir pazaryeri bağlantısı yok' }
   const anyLive = records.some(record => connections.some(connection => isOnMarketplace(record, connection)))
-  return anyLive ? { disabled: false, detail: 'Seçili ürünlerin güncellemesini gönder' } : { disabled: true, detail: 'Seçili ürünlerin hiçbiri pazar yerinde yayında değil' }
+  return anyLive ? { disabled: false, detail: 'Seçili ürünlerin güncellemesini gönder' } : { disabled: true, detail: 'Seçili ürünlerin hiçbiri pazaryerinde yayında değil' }
 }
 
 export { productRequiredGaps } from '../product-editor/product-required-gaps'

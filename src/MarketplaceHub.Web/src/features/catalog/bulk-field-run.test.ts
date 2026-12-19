@@ -82,11 +82,11 @@ describe('Toplu Değer Ata', () => {
   it('lists the models it could not write by their codes', () => {
     const done = { doneIds: ['a'], remainingIds: [], error: null }
     expect(bulkFieldResultMessage(done, { updatedCount: 4, unchangedCount: 0, variantCount: 16, failures: [] }, 'desi'))
-      .toEqual({ title: 'Desi Atandı', message: '4 ürün kartı güncellendi (16 varyant). Pazar yerlerine bir şey gönderilmedi.', kind: 'success' })
+      .toEqual({ title: 'Desi Atandı', message: '4 ürün kartı güncellendi (16 varyant). Pazaryerlerine bir şey gönderilmedi.', kind: 'success' })
     expect(bulkFieldResultMessage(done, { updatedCount: 2, unchangedCount: 0, variantCount: 8, failures: [], leftFilledModels: 1, overwrittenModels: 0 }, 'desi').message)
-      .toBe('2 ürün kartı güncellendi (8 varyant); 1 model dolu olduğu için değişmedi. Pazar yerlerine bir şey gönderilmedi.')
+      .toBe('2 ürün kartı güncellendi (8 varyant); 1 model dolu olduğu için değişmedi. Pazaryerlerine bir şey gönderilmedi.')
     expect(bulkFieldResultMessage(done, { updatedCount: 2, unchangedCount: 0, variantCount: 8, failures: [], leftFilledModels: 0, overwrittenModels: 1 }, 'desi').message)
-      .toBe('2 ürün kartı güncellendi (8 varyant); 1 modelin dolu değerinin üzerine yazıldı. Pazar yerlerine bir şey gönderilmedi.')
+      .toBe('2 ürün kartı güncellendi (8 varyant); 1 modelin dolu değerinin üzerine yazıldı. Pazaryerlerine bir şey gönderilmedi.')
     const partial = bulkFieldResultMessage(done, { updatedCount: 1, unchangedCount: 1, variantCount: 4, failures: [{ model: 'RAB01', message: 'Taslak ürün kartı.' }] }, 'status')
     expect(partial.kind).toBe('error')
     expect(partial.title).toBe('Satış Durumu Kısmen Atandı')

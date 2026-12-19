@@ -231,6 +231,21 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   **Pazaryeri** (Yayınla, Ürün Bilgilerini Güncelle, Stok ve Fiyatı Gönder, Karşılaştır), **Etiket** (Etiketler), **Durum** (Satışa Aç, Satış Durumunu
   Güncelle, Satışa Kapat), **Diğer** (Seçili Ürünleri Sil: "Yerel katalogdan kalıcı olarak kaldır").
   Silinen ürünlerin görselleri ve beden tabloları silme işleminden sonra dosya temizliğine verilir.
+- **Uç sınırları menüde** (19 Ara 2026; `bulk-actions.ts` › `bulkItemState`): sunucunun bir istekte aldığından fazlası seçiliyse
+  işlem kapalı görünür ve sınırı söyler: Stok ve Fiyatı Gönder en çok 50 model ve 500 kayıt, Satış Durumunu Güncelle 250 model ve
+  1.000 kayıt, Karşılaştır 500 model ("En çok 50 model; seçimde 60 model var"). Parça parça giden işlemlerin sınırı yoktur.
+- **Liste başlığındaki Toplu İşlemler** (sahip, 19 Ara 2026; `ProductSelectionBar.tsx` › `ProductFilterBulk`, `FilterBulkPanel.tsx` ›
+  `FilterBulkPanel`): "Ürün Kataloğu" satırında Sayfa Başına'nın solunda **Toplu İşlemler (N)**; N, başlıktaki "Toplam N ürün"
+  (model). Filtre yokken kapalıdır ("Önce Filtre Seçin"; filtre sayılanlar arama, durum sekmesi, platform, stok durumu, etiket;
+  sıralama sayılmaz), filtre boşsa "Filtrede Ürün Yok". Basınca filtredeki bütün ürünler 200'lük sayfalarla okunur ve kimlikleri o
+  an sabitlenir: onayda yazan sayı işlemin uygulandığı sayıdır, arada eklenen ürün dahil olmaz. Seçim çubuğunun paneli aynen açılır
+  (panel ilk basışta yüklenir); metinler "Seçili" yerine "Filtredeki" der, alt satır "Filtredeki N ürün için 12 işlem". Seçime dokunmaz.
+  Telefonda düğme simge ve sayıdır, "Sayfa Başına" yazısı gizlenir, gruplar alt sayfada açılır. Filtrede açık işlemler: Değer Ata
+  (Uygula bir kez daha sorar: "Filtredeki 223 ürünün KDV oranı %20 yapılacak."; işaret yoksa "…boş olanlara … yazılacak; dolu
+  olanlar değişmez"), Etiketler, Satışa Aç ve Satışa Kapat ("Filtredeki N ürün satışa kapatılacak."), Satış Durumunu Güncelle,
+  Yayınla, Karşılaştır, Stok ve Fiyatı Gönder (sınırlarıyla) ve Ürün Bilgilerini Güncelle (3.13). Listede kalıp kapalı olanlar: Fiyat
+  Düzenle ve Stok Düzenle ("Filtrede yakında; şimdilik ürünleri seçerek kullanın"), "Filtredeki Ürünleri Sil" ("Filtreyle silinmez;
+  silmek için ürünleri seçin"). Roller seçim çubuğundakiyle aynıdır.
 
 **Stok ve Fiyatı Gönder** (sahip 30 Kas 2026; adı ve üç seçenek 18 Ara 2026; satır menüsü ve seçim çubuğu › Pazaryeri;
 `InventoryService.StockResend.cs` › `PreviewStockResendAsync`, `EnqueueStockResendAsync`; kurallar `StockResendContracts.cs` › `StockResendPolicy`):
@@ -455,7 +470,7 @@ Kurallar (`CatalogBulkEditService.cs` › `BulkSetFieldAsync`):
   kaydı bunu belirtir. Satış Durumu ve Güvenlik Stoğu hep bir değer taşıdığından bayraktan etkilenmez. Yayın kartının "Doldur"u
   (3.13) `overwrite: false` ile aynı isteği kullanır.
 - **Pazaryerine hiçbir şey gönderilmez.** Değişen kartların bağlantıları "yerel değişiklik var" işaretlenir; gönderim için
-  **Platformlara Güncelle** gerekir.
+  **Ürün Bilgilerini Güncelle** gerekir.
 - Arada başka kayıtla değişen (ya da aynı anda kaydedilip kilitlenen) model adıyla bildirilir ve atlanır; diğerleri yazılır.
 - Sınırlar: istekte 1–500 kayıt; istemci modelleri bölmeden 500'lük parçalarla gönderir. Garanti ≤240, desi ≤9999 (Excel ve
   ürün düzenleyiciyle aynı tek sınır, `ProductDesi.cs`),
@@ -822,8 +837,21 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
   tamamı gider ve pencere bunu yazar.
 - İkisi de önce formu kaydeder, sonra her renk kartı için ürün bilgisi işi ve fiyat/stok işi açar. Pazaryerinde olmayan renk
   gönderilmez: "…renk bu mağazada yok…; önce Yayınla ile gönderilmeleri gerekir."
-- Toplu: Ürünler › **Platformlara Güncelle**: kaydetmez, teklif yazmaz; yalnız mağazada yayında/eşleşmiş ürünleri gönderir;
-  taslak ve zorunlu eksikli ürünler tutulur.
+- Toplu: Ürünler › **Ürün Bilgilerini Güncelle** (seçim çubuğu, satır menüsü ve liste başlığının filtre kapsamı;
+  `BulkPlatformUpdateDialog.tsx` › `BulkPlatformUpdateDialog`): kaydetmez, teklif yazmaz; yalnız mağazada yayında/eşleşmiş ürünleri
+  gönderir; taslak ve zorunlu eksikli ürünler tutulur. Kartlar tek tek okunmaz (19 Ara 2026): hazırlık 500'er kartlık isteklerle
+  denetlenir (`POST /products/update-readiness`, `ProductUpdatePreviewService.cs` › `ReadinessAsync`; zorunlu alan kuralı sunucunun,
+  `ProductRequiredFields.cs` › `ProductRequiredFields`), işler 50'şer işlik isteklerle kuyruğa alınır (`POST /products/bulk-update-jobs`,
+  `ProductBulkUpdateEndpoints.cs` › `ProductBulkUpdateEndpoints`). Her iş tek istekteki gibi çalışır: aynı yazma anahtarları, aynı
+  içerik denetimleri ve Trendyol özellik kuralı, aynı tekrar engeli; birinin reddi ötekileri durdurmaz. Bin kart ve altı mağaza
+  eskiden on binlerce istek ve dakikada 1.800 istek sınırının üstüydü. **Görsel şartı** (sahip, 19 Ara 2026; düzenleyicinin kuralı):
+  seçim görselleri bir mağazaya götürüyorsa (Görseller, Hepsiburada paketi, onay bekleyen Trendyol kartına herhangi bir ürün
+  bilgisi), rengine ait görseli olmayan varyantı bulunan kart o mağazaya gönderilmez, ne ürün bilgisi ne fiyat-stok işi; diğer
+  mağazalara gider. Penceredeki listede "Görseli eşlenmemiş: N varyant" diye en üstte durur. Denetim için her model bir kez okunur
+  (`use-bulk-update-checks.ts` › `useBulkUpdateChecks`; kural `variant-pictures.ts` › `savedVariantsWithoutPicture`). Filtre
+  kapsamında Gönder önce sayıyla sorar ("Filtredeki 223 ürünün seçili bilgileri 6 mağazaya gönderilecek.", görseli eşlenmemiş
+  ürünler model koduyla ve tutulanlar ayrı satırda; `bulk-platform-update.ts` › `bulkUpdateConfirmation`); sonuç bildirimi görsel
+  yüzünden gönderilmeyenleri de yazar.
 - **Otomatik fiyat/stok kapalıyken de** bu düğmeler fiyat ve stoğu gönderir; yalnız Dış Yazma Ana Anahtarı'na bakarlar
   (`PriceStockSendPolicies.cs` › `PanelPriceStockSendPolicy`; `InventoryService.cs` › `PanelPriceStockSendPolicy`).
   Hepsiburada test (SIT) bağlantısındaki fiyat-stok yüklemesi de bu kapıdan geçer: iki anahtar kapalıyken reddedilir
