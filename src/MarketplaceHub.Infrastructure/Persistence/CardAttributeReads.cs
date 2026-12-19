@@ -9,8 +9,9 @@ internal sealed record CardAttribute(string Id, string? ValueId);
 
 // The fields Trendyol's approved catalog list shows on each card, kept on the card's listing profile with the moment of the read
 // (owner decision 19 Dec 2026: most Trendyol cards came from an import, so the panel's own send history knows nothing of them and
-// every unmapped optional value stopped as "may be held"). The reads the panel makes anyway write it, no call of its own: a product
-// import and the nightly listing verification (PlatformProfile.ReadsCardAttributes). Only the approved list: a card still waiting
+// every unmapped optional value stopped as "may be held"). The reads the panel makes anyway write it, no call of its own: the
+// nightly listing verification and a full product import (a focused one, new-only, mapping-only, options or price/stock only,
+// writes only its own field) (PlatformProfile.ReadsCardAttributes). Only the approved list: a card still waiting
 // for approval or refused holds nothing live yet, and a draft is no card. PublicationLeftOutHistory reads it for seven days.
 //
 // A product is recorded only when every healthy link of its variants on the connection is among the variants of this page's

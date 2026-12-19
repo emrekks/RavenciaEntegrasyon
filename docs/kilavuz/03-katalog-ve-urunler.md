@@ -745,7 +745,8 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   güncellemesi, onaylı üründe Özellikler seçiliyse) Trendyol'un tutuyor olabileceği bir değeri dışarıda bırakacaksa durur (kırmızı:
   "'Ürün Detayı: Yıkamalı' Trendyol'da kayıtlı olabilir ve bu gönderimle silinirdi …", `PublicationValueRefusal.WouldDelete`,
   bütün değerler virgülle). Tutuyor olabileceği değer önce kartın son okumasından bulunur (sahip, 19 Ara 2026): ürün
-  çekimi ve gece doğrulaması Trendyol'un onaylı ürün listesini okurken her kartın alan ve değer kimliklerini yayın kaydına yazar
+  çekimi (tam çekim; yalnız yeni, yalnız eşleme, yalnız fiyat ya da stok gibi odaklı çekimler yalnız kendi alanını yazar) ve gece
+  doğrulaması Trendyol'un onaylı ürün listesini okurken her kartın alan ve değer kimliklerini yayın kaydına yazar
   (`channel_listing_profiles.RemoteAttributesJson` ve `RemoteAttributesReadAt`, `CardAttributeReads.cs`; ek istek yok, onay
   bekleyen liste okunmaz, değişmeyen listede yalnız okuma zamanı yenilenir). Okuma en çok 7 günlükse: okumada alan yoksa değer sarı
   kalır ve gönderim gider; alan varsa ya da okumadan sonra (ya da okumadan en çok bir gün önce biten) bir panel gönderimi o alanı

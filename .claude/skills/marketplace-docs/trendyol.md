@@ -316,7 +316,8 @@ purpose (`TurkeyTime.cs`).
   exception is the attributes: if any attribute changes, the whole attribute list with every value must go (so a value left
   out of the list is taken as removed: since 19 Dec 2026 a first send leaves an optional field's unmapped value out, but an
   update that sends the list stops on it when Trendyol may hold it, `PublicationLeftOutHistory`: first the card's last read of the
-  approved list, at most 7 days old, kept on the listing profile by `CardAttributeReads`; the approved list's content
+  approved list, at most 7 days old, kept on the listing profile by `CardAttributeReads` (nightly verification and a full
+  product import; focused imports write only their own field); the approved list's content
   `attributes[]` carry `attributeId` with `attributeValues[]` (filterApprovedProducts schema `ApprovedAttribute`, offline
   trendyol-api-son.md ~30020) or, in the v2 sample, a flat `attributeValueId`/`attributeValue` (~10437); variants carry flat ones). Max 1,000
   items per request. So "Platformlarda Güncelle" sends only the picked content fields (Görseller alone = `contentId` +
