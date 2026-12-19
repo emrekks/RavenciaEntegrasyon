@@ -111,7 +111,8 @@ public sealed class TenantFilterShadowHostPostgreSqlTests(ApiEndToEndFixture fix
         ["CategoryRequirementsChangeListener"] = null,
         ["TenantFilterShadowStartup"] = null,
         ["OfferWriteShadowStartup"] = null,
-        ["WriteGateLogStartup"] = null
+        ["WriteGateLogStartup"] = null,
+        ["SharedReferenceReadsLog"] = null
     };
 
     [PostgreSqlFact]
