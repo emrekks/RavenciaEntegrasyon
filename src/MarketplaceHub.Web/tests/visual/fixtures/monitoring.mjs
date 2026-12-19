@@ -196,6 +196,8 @@ export const monitoring = [
   ['GET /notifications/background-runs', backgroundRuns],
   ['GET /notifications/background-runs/subjects', []],
   ['^/notifications/background-runs/([^/]+)$', ({ match }) => ({ run: backgroundRuns.find(run => run.id === match[1]) ?? backgroundRuns[0], items: backgroundRunItems })],
+  // Çalışanlar's marketplace sends (GET /notifications/running-sends, ?jobIds= of the jobs this browser follows): none going on.
+  ['GET /notifications/running-sends', []],
   ['POST /returns/bulk-actions', ({ body }) => ({ runId: 'run-fixture-2', queued: (JSON.parse(body ?? '{}').items ?? []).map((item, index) => ({ claimId: item.claimId, itemId: `item-${index}`, jobId: `job-${index}` })), refused: [] })],
   ['GET /notifications/summary', { total: notifications.length, unread: notifications.filter(item => !item.readAt).length, errors: 1 }],
   ['GET /notifications', { items: notifications, nextCursor: null, hasMore: false, totalCount: notifications.length, supportedFilters: null }],

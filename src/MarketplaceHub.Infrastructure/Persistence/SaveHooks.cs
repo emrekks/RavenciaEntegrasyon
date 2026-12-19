@@ -73,14 +73,14 @@ internal static class SaveHooks
     // last, as the catch block stands); the OnCommit steps run in CommitHookTransaction. Why the order is what it is:
     //   - DataChangeOutbox runs before ReturnCardColumnsBefore: the card columns a save writes onto a return claim must raise
     //     no outbox event of their own (a claim changed only by them would look changed to the reports otherwise).
-    //   - ChangeDetection runs first: the tracker compares its rows with their snapshots once, and the four checks after it read that
+    //   - ChangeDetection runs first: the tracker compares its rows with their snapshots once, and the five checks after it read that
     //     result with automatic detection off (each Entries<T>() of theirs scanned every tracked row again until 17 Dec 2026).
     //   - AppendOnlyGuard, IntegrationJobMetadataCheck, OrderBuyerTypeCheck and OrderCustomerSearchNameCheck run first, before any step that adds or changes something: a guard that throws
     //     leaves no outbox event, order column or sent mark the save cleared behind in the tracker (the append-only guard ran after DataChangeOutbox
     //     until phase F2 of big job 7; the job metadata, a hook until then, is filled where the job is built and only checked here). The sent
     //     marks a writer cleared before the save (ChannelOfferSendMarks.SettleAsync) stay in its tracker like any other change it made.
-    //   - ReaddressedOfferMarksCheck keeps the place of the step it replaced (after the guards, before SyncCursorProgress): its transitional
-    //     fallback changes offers, so it runs where the old step did and a save that falls back ends as one did before.
+    //   - ReaddressedOfferMarksCheck runs last in the detection-off block, after the guards (phase F5b prep): its transitional fallback
+    //     changes offers after them, and detection, switched back on for SyncCursorProgress, picks them up: a fallback ends as before.
     //   - ProductModelLinkCapture and InvoiceProblemCapture read original values: they must run before the write.
     //   - ProductModelLock runs before ProductModelGiveNewCards and both before the write: the model rows are locked before a card
     //     row is written.
@@ -91,7 +91,7 @@ internal static class SaveHooks
     public static readonly IReadOnlyList<SaveHookStep> Pipeline =
     [
         new(ChangeDetection, SaveHookPhase.BeforeSave, "ChangeTracker.DetectChanges", [], "Every save whose context detects changes by itself (AutoDetectChangesEnabled, the default)",
-            "The tracker compares every tracked row with its snapshot once; AppendOnlyGuard and the three checks then run with automatic detection off " +
+            "The tracker compares every tracked row with its snapshot once; AppendOnlyGuard and the four checks then run with automatic detection off " +
             "(switched back after them, also when one throws), so they read this result instead of scanning the rows again; nothing is changed"),
         new(AppendOnlyGuard, SaveHookPhase.BeforeSave, "AppendOnlyRows.Check",
             [typeof(AuditLog), typeof(OrderStatusHistory), typeof(ProductChangeEntry), typeof(InvoiceLine), typeof(InvoicePartySnapshot), typeof(InvoiceDocument),

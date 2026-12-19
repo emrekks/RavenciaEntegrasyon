@@ -284,6 +284,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "GET    /api/v1/notifications/background-runs SignedIn",
         "GET    /api/v1/notifications/background-runs/subjects SignedIn",
         "GET    /api/v1/notifications/background-runs/{id:guid} SignedIn",
+        "GET    /api/v1/notifications/running-sends SignedIn",
         "POST   /api/v1/notifications/dismiss Working",
         "POST   /api/v1/notifications/read Working",
         "GET    /api/v1/notifications/summary SignedIn",
