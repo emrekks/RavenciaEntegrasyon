@@ -7,9 +7,10 @@ import { useRef, useState, type FormEvent } from 'react'
 import { priceJumps } from '../price-jump'
 import { editorPriceChanges } from './editor-price-jumps'
 import { ApiRequestError } from '../../../shared/api'
-import { appendNotification, productNotificationSubject } from '../../../shared/notifications'
+import { appendNotification, productNotificationSubject, type NotificationContext } from '../../../shared/notifications'
 import { followJobOutcomes, outcomeTarget, type FollowedJob } from '../../../shared/job-outcome'
-import { recordsJobOutcome } from '../../../shared/job-outcome-notice'
+import { isRunningNote, listInCalisanlar, recordsJobOutcome } from '../../../shared/job-outcome-notice'
+import type { useOperationFeedbackToasts } from '../operation-feedback-toast'
 import { isVariantDeleteRefusal, restoreRemovedVariantRows, VARIANT_DELETE_REFUSED_HINT } from '../variant-row-removal'
 import { mediaFilesLeftAfterFailedSave, newColourPictureHint } from './product-media-save'
 import { outgoingPictureCount } from './variant-media-options'
@@ -320,11 +321,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
         const resultKey = result.kind === 'error' || hints.length > 0 ? `${productSaveToastKey}-result` : productSaveToastKey
         const subject = productNotificationSubject({ id: product.id, name: form.title, modelCode: form.modelCode })
         const operation = platformUpdate ? 'Platformlarda Güncelle' : 'Yayınla'
-        void followJobOutcomes(followedJobs, outcomeTarget(followedJobs), (outcome, interim) => operationToasts.showDetached({
-          title: outcome.title, message: outcome.lines.join(' '), lines: outcome.lines, report: outcome.report, kind: outcome.kind,
-          persistent: outcome.kind === 'error', durationMs: interim ? 8000 : 6000, key: resultKey, record: interim ? false : recordsJobOutcome(outcome.kind, false),
-          context: { subject, operation, jobId: followedJobs.length === 1 ? followedJobs[0].jobId : undefined }
-        }), { report: true })
+        followSaveSends(followedJobs, operationToasts, resultKey, { subject, operation, jobId: followedJobs.length === 1 ? followedJobs[0].jobId : undefined })
       }
       // A new product or a copy opens on its own page once created, whichever button saved it: there it saves as an
       // edit and its publication progress shows. A publish opens the publication step; the copy source is dropped.
@@ -390,3 +387,21 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
   return { submit, priceJumpConfirm, confirmPriceJump, cancelPriceJump }
 }
 export type EditorSubmitResult = ReturnType<typeof useEditorSubmit>
+
+// The sends of a save, followed to their result (shared/job-outcome), which replaces "Aktarım Başladı" or, when that toast
+// names a refusal, comes below it (resultKey) and reaches the notification center too. Çalışanlar lists the sends from now on
+// (its count goes up), so their "still running" note is not shown: the "Aktarım Başladı" toast closes at that moment instead
+// of turning into it (owner, 19 Dec 2026).
+function followSaveSends(jobs: FollowedJob[], toasts: ReturnType<typeof useOperationFeedbackToasts>, resultKey: string, context: NotificationContext) {
+  listInCalisanlar(jobs)
+  void followJobOutcomes(jobs, outcomeTarget(jobs), (outcome, interim) => {
+    if (isRunningNote(outcome, interim)) {
+      if (resultKey === productSaveToastKey) toasts.dismiss(productSaveToastKey)
+      return
+    }
+    toasts.showDetached({
+      title: outcome.title, message: outcome.lines.join(' '), lines: outcome.lines, report: outcome.report, kind: outcome.kind,
+      persistent: outcome.kind === 'error', durationMs: interim ? 8000 : 6000, key: resultKey, record: interim ? false : recordsJobOutcome(outcome.kind, false), context
+    })
+  }, { report: true })
+}

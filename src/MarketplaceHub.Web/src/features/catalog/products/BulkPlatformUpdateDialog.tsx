@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
 import { newIdempotencyKey, newSendCorrelationId, sendCorrelationHeader } from '../../../shared/idempotency'
 import { followJobOutcomes, groupedOutcomeFeedback, outcomeTarget, type FollowedJob } from '../../../shared/job-outcome'
-import { followedOutcomeNotice } from '../../../shared/job-outcome-notice'
+import { followedOutcomeNotice, isRunningNote, listInCalisanlar } from '../../../shared/job-outcome-notice'
 import type { NotificationDetail } from '../../../shared/notifications'
 import { PlatformUpdateDialog, isPlatformUpdateSelectable, isPlatformUpdateWritable, type PlatformUpdateTarget } from '../product-editor/PlatformUpdateDialog'
 import { platformUpdatePreferencesFrom, platformUpdateStoresFrom, productInformationLabel, type PlatformUpdateField, type PlatformUpdatePreferences } from '../product-editor/platform-update-fields'
@@ -20,7 +20,6 @@ import '../product-editor/product-editor-design-system.css'
 import '../product-editor/product-editor-hydration.css'
 import './bulk-platform-update.css'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { rememberStartedSends } from '../../../shared/started-sends'
 
 export type BulkPlatformUpdateNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; details?: NotificationDetail[]; lines?: string[]; persistent?: boolean; record?: boolean }
 
@@ -156,8 +155,6 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
           { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ price: request.price, stock: request.stock }) }
         )
         const what = request.kind === 'product' ? productInformationLabel(request.fields) : request.price && request.stock ? 'fiyat-stok' : request.price ? 'fiyat' : 'stok'
-        // A price/stock answer may be an automatic job that already waited with these values: Çalışanlar lists it here too.
-        if (accepted?.jobId && request.kind !== 'product') rememberStartedSends([accepted.jobId])
         if (accepted?.jobId) followed.push({ jobId: accepted.jobId, platformName: platformOf(request.connectionId), what, label: titleOf(request.productId), update: true })
       } catch (reason) {
         const message = reason instanceof Error ? reason.message : 'Güncelleme işi oluşturulamadı.'
@@ -186,7 +183,9 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
     onClose()
     if (followed.length) {
       const target = outcomeTarget(followed)
-      void followJobOutcomes(followed, target, (outcome, interim) => onDone(followedOutcomeNotice(outcome, interim)), {
+      // Çalışanlar lists them while they run (an automatic price/stock job a send got back too): no "still running" note.
+      listInCalisanlar(followed)
+      void followJobOutcomes(followed, target, (outcome, interim) => { if (!isRunningNote(outcome, interim)) onDone(followedOutcomeNotice(outcome, interim)) }, {
         summarize: outcomes => groupedOutcomeFeedback(followed, outcomes, target),
         pollMs: 5_000
       })
