@@ -22,11 +22,28 @@ echo "sha=$full branch=$branch"
 
 git diff --quiet && git diff --cached --quiet || { echo "uncommitted changes: commit first"; exit 1; }
 
+# Before every push: the quick source checks of Validate's frontend job (npm run check:fast, about two seconds: size, CSS
+# counts, platform branches, release notes, api-types.ts, layout exceptions, test code in the source). A failure is printed
+# and nothing is pushed: it would only come back red from CI half an hour later. A checkout without the web's packages
+# (node_modules, see .claude/scripts/link-web-deps.sh) skips it and says so; Validate runs every check anyway.
+fast_check() {
+  local web
+  web="$(git rev-parse --show-toplevel)/src/MarketplaceHub.Web"
+  if [[ ! -d "$web/node_modules" ]]; then
+    echo "check:fast skipped: no node_modules in src/MarketplaceHub.Web (bash .claude/scripts/link-web-deps.sh)"
+    return 0
+  fi
+  (cd "$web" && node scripts/check-fast.mjs) && return 0
+  echo "not pushed: check:fast failed (above); fix it, commit and ship again"
+  return 1
+}
+
 # Pushes $full to the codex branch and waits for its Validate run. Returns the run's exit status.
 # Many ships poll GitHub at once and share one API rate limit, so it asks the REST API directly, once every 30 s
 # (`gh run list` / `gh run watch` also fetch the workflow list on every call), and a poll that fails on an API error
 # is retried instead of being taken for a failed Validate.
 validate() {
+  fast_check || return 1
   git push -q origin "$full:refs/heads/$branch" || { echo "push to $branch failed"; return 1; }
   local id="" status conclusion="" out
   # On an API error gh prints the error body to stdout, so only a well-formed answer counts.
