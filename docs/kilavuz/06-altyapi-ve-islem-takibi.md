@@ -197,6 +197,10 @@ Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk ç
   `CONNECTION_FULL_RESET`; `JobTypeRegistry.DestructiveJobTypes`) için düğme yoktur ve sunucu 409
   `JOB_RETRY_NEEDS_CONFIRMATION` verir: yeni sıfırlama onay ve parolayla kendi ekranından başlatılır (IND-004).
 - **İptal Et** (çalışan işte **Durdur**): Başarılı, Deneme Limiti Doldu, İptal Edildi dışındaki her durumda (`JobOperationsService.cs` › `CancelAsync`).
+- **Sonradan başarılı gönderimle kapanma** (fiyat-stok, `PriceInventoryJobSupersession.cs`): Engellendi, Deneme Limiti Doldu ve (19 Ara 2026'dan beri)
+  İnceleme Bekliyor durumundaki bir fiyat-stok işi, aynı bağlantıda aynı ürün, barkod ve alan için sonradan başarılı gönderimler onu tamamen
+  karşılıyorsa İptal Edildi olur (`SUPERSEDED_BY_LATER_SEND`, düz bir notla). İnceleme işinde işin kendi kabul edilen satırları sayılır, kalan
+  her satır sonradan kabul edilmiş olmalıdır; kısmen karşılanan iş açık kalır. Fatura işleri bu kuralın dışındadır.
 
 **Saklama** (Worker saatte bir; `JobRetentionService.cs` › `JobRetentionService`): zamanlanmış, doğrulama (`effect-reconcile`) ve elle başlatılan
 okumalar başarılı ya da iptalse 14 gün; webhook işleri ve diğerleri 30 gün; dış etki koruyan işler (ürün oluşturma, fiyat-stok, paket/iade işlemi, fatura kes/ilet/

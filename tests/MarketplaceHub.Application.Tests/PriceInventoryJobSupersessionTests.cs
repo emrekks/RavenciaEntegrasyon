@@ -56,6 +56,26 @@ public sealed class PriceInventoryJobSupersessionTests
         Assert.Empty(PriceInventoryJobSupersession.LinesOf("not json"));
     }
 
+    // A review: the job's own accepted lines need nothing later; every other line and field does.
+    [Fact]
+    public void A_reviews_own_accepted_lines_count_and_the_rest_needs_a_later_confirmation()
+    {
+        var (a, b) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        var lines = new[] { Line(a, "A"), Line(b, "B") };
+        var ownA = new PriceInventoryJobSupersession.ConfirmedRow(a, "A", Ended.AddMinutes(-1), true, true);
+        var laterB = new PriceInventoryJobSupersession.ConfirmedRow(b, "B", Ended.AddHours(3), true, true);
+
+        Assert.Equal(Ended.AddHours(3), PriceInventoryJobSupersession.CoveredAt(lines, [laterB], Ended, [ownA]));
+        // Partly covered: B's price never went later.
+        Assert.Null(PriceInventoryJobSupersession.CoveredAt(lines, [laterB with { Price = false }], Ended, [ownA]));
+        // Own rows of A's stock alone leave A's price to a later send.
+        Assert.Null(PriceInventoryJobSupersession.CoveredAt(lines, [laterB], Ended, [ownA with { Price = false }]));
+        // Its own rows confirm everything: nothing later to name, the review stays.
+        Assert.Null(PriceInventoryJobSupersession.CoveredAt(lines, [], Ended, [ownA, ownA with { OfferId = b, Barcode = "B" }]));
+        // Without own rows (a failed job) A needs a later row as before.
+        Assert.Null(PriceInventoryJobSupersession.CoveredAt(lines, [laterB], Ended));
+    }
+
     [Fact]
     public void Only_blocked_or_dead_failures_that_are_problems_and_not_refused_values_are_closable()
     {
@@ -65,8 +85,11 @@ public sealed class PriceInventoryJobSupersessionTests
         // The marketplace refused these very values: the failed status keeps the automatic send from sending them again.
         Assert.False(PriceInventoryJobSupersession.IsClosableFailure(JobStatus.Blocked, "PRICE_INVENTORY_REJECTED"));
         Assert.False(PriceInventoryJobSupersession.IsClosableFailure(JobStatus.Blocked, "PRICE_INVENTORY_PRICE_REFUSED_STOCK_WRITTEN"));
-        // A review is the owner's; settings blocks and replaced jobs are no problem.
-        Assert.False(PriceInventoryJobSupersession.IsClosableFailure(JobStatus.ManualReview, "PRICE_INVENTORY_PARTIAL_FAILURE"));
+        // A review closes too (owner, 19 Dec 2026), its refused lines included: the cover decides. Settings blocks and
+        // replaced jobs are no problem.
+        Assert.True(PriceInventoryJobSupersession.IsClosableFailure(JobStatus.ManualReview, "PRICE_INVENTORY_PARTIAL_FAILURE"));
+        Assert.True(PriceInventoryJobSupersession.IsClosableFailure(JobStatus.ManualReview, "PRICE_INVENTORY_BATCH_EXPIRED"));
+        Assert.False(PriceInventoryJobSupersession.IsClosableFailure(JobStatus.ManualReview, "PRICE_INVENTORY_SUPERSEDED"));
         Assert.False(PriceInventoryJobSupersession.IsClosableFailure(JobStatus.Blocked, "EXTERNAL_WRITES_DISABLED"));
         Assert.False(PriceInventoryJobSupersession.IsClosableFailure(JobStatus.Dead, "PRICE_INVENTORY_SUPERSEDED"));
         foreach (var status in new[] { JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled, JobStatus.Succeeded, JobStatus.Cancelled })
@@ -101,6 +124,9 @@ public sealed class PriceInventoryJobSupersessionTests
         Assert.Contains("2 Aralık 2026 12:15", summary);
         Assert.Contains("başarılı oldu", summary);
         Assert.DoesNotContain("PRICE_INVENTORY", summary);
+        var review = PriceInventoryJobSupersession.Summary(DateTimeOffset.Parse("2026-12-02T09:15:00Z"), review: true);
+        Assert.Contains("kabul edilmeyen ürünlerin", review);
+        Assert.Contains("inceleme bekleyen bu eski kayıt kapatıldı", review);
     }
 }
 
@@ -280,7 +306,7 @@ public sealed class PriceInventoryJobSupersessionPostgreSqlTests(PostgreSqlTenan
     }
 
     [PostgreSqlFact]
-    public async Task An_open_effect_record_refused_values_a_review_a_recent_end_or_a_running_reconcile_keep_the_job()
+    public async Task An_open_effect_record_refused_values_a_recent_end_or_a_running_reconcile_keep_the_job()
     {
         var w = NewWorld("pi-keep");
         var now = fixture.Now;
@@ -289,7 +315,6 @@ public sealed class PriceInventoryJobSupersessionPostgreSqlTests(PostgreSqlTenan
         var unclearNoRecord = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Dead, "PRICE_INVENTORY_OUTCOME_UNKNOWN", now.AddDays(-3), lines);
         var unclearSettled = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Dead, "PRICE_INVENTORY_OUTCOME_UNKNOWN", now.AddDays(-3), lines);
         var refused = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Blocked, "PRICE_INVENTORY_REJECTED", now.AddDays(-3), lines);
-        var review = Job(w.Tenant.Id, w.Connection.Id, JobStatus.ManualReview, "PRICE_INVENTORY_PARTIAL_FAILURE", now.AddDays(-3), lines);
         var recent = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Blocked, "HEPSIBURADA_INVENTORY_UPLOAD_REFUSED", now.AddMinutes(-40), lines);
         var runId = Guid.CreateVersion7();
         var batch = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Blocked, "HEPSIBURADA_INVENTORY_UPLOAD_REFUSED", now.AddDays(-3), lines, FullStockReconcilePolicy.BatchDedupKey(runId, 0));
@@ -319,7 +344,7 @@ public sealed class PriceInventoryJobSupersessionPostgreSqlTests(PostgreSqlTenan
             Outcome = outcome,
             ConnectionId = w.Connection.Id
         };
-        await SeedAsync(w, openEffect, unclearNoRecord, unclearSettled, refused, review, recent, batch, later, run,
+        await SeedAsync(w, openEffect, unclearNoRecord, unclearSettled, refused, recent, batch, later, run,
             Row(later, w.OfferA, "A", PriceStockSendResults.Applied, now.AddMinutes(-5)),
             Effect(openEffect, null, null), Effect(unclearSettled, now.AddDays(-1), ExternalEffectReconcilePolicy.SupersededOutcome));
 
@@ -330,7 +355,6 @@ public sealed class PriceInventoryJobSupersessionPostgreSqlTests(PostgreSqlTenan
         Assert.Equal(JobStatus.Dead, (await ReadAsync(openEffect.Id)).Status);
         Assert.Equal(JobStatus.Dead, (await ReadAsync(unclearNoRecord.Id)).Status);
         Assert.Equal(JobStatus.Blocked, (await ReadAsync(refused.Id)).Status);
-        Assert.Equal(JobStatus.ManualReview, (await ReadAsync(review.Id)).Status);
         Assert.Equal(JobStatus.Blocked, (await ReadAsync(recent.Id)).Status);
         Assert.Equal(JobStatus.Blocked, (await ReadAsync(batch.Id)).Status);
 
@@ -339,6 +363,74 @@ public sealed class PriceInventoryJobSupersessionPostgreSqlTests(PostgreSqlTenan
             await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, FullStockReconcilePolicy.Incomplete));
         Assert.Equal(1, await CloseAsync(w));
         Assert.Equal(JobStatus.Cancelled, (await ReadAsync(batch.Id)).Status);
+    }
+
+    // Owner, 19 Dec 2026: a price/stock job awaiting review (a partly refused batch) closes once a later successful send of the
+    // same connection confirmed every line it left open; its own accepted line needs nothing later. Partly covered, only
+    // covered by itself, or ended less than an hour ago, it stays.
+    [PostgreSqlFact]
+    public async Task A_partial_review_closes_once_later_sends_confirmed_every_refused_line_and_a_partly_covered_one_stays()
+    {
+        var w = NewWorld("pi-review");
+        var now = fixture.Now;
+        var offerC = Guid.CreateVersion7();
+        var lines = new[] { (w.OfferA, "A"), (w.OfferB, "B") };
+        var review = Job(w.Tenant.Id, w.Connection.Id, JobStatus.ManualReview, "PRICE_INVENTORY_PARTIAL_FAILURE", now.AddDays(-3), lines);
+        var partly = Job(w.Tenant.Id, w.Connection.Id, JobStatus.ManualReview, "PRICE_INVENTORY_PARTIAL_FAILURE", now.AddDays(-3), [(w.OfferA, "A"), (offerC, "C")]);
+        var selfOnly = Job(w.Tenant.Id, w.Connection.Id, JobStatus.ManualReview, "PRICE_INVENTORY_PARTIAL_FAILURE", now.AddDays(-3), [(w.OfferA, "A")]);
+        var recent = Job(w.Tenant.Id, w.Connection.Id, JobStatus.ManualReview, "PRICE_INVENTORY_PARTIAL_FAILURE", now.AddMinutes(-40), lines);
+        var later = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Succeeded, null, now.AddDays(-1), [(w.OfferB, "B")]);
+        var newest = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Succeeded, null, now.AddMinutes(-10), [(w.OfferB, "B")]);
+        var reviewEnded = review.CompletedAt!.Value;
+        await SeedAsync(w, review, partly, selfOnly, recent, later, newest,
+            Row(review, w.OfferA, "A", PriceStockSendResults.Applied, reviewEnded.AddSeconds(-5)),
+            Row(review, w.OfferB, "B", PriceStockSendResults.Rejected, reviewEnded.AddSeconds(-5)),
+            Row(partly, w.OfferA, "A", PriceStockSendResults.Rejected, reviewEnded.AddSeconds(-5)),
+            Row(partly, offerC, "C", PriceStockSendResults.Rejected, reviewEnded.AddSeconds(-5)),
+            Row(selfOnly, w.OfferA, "A", PriceStockSendResults.Applied, reviewEnded.AddSeconds(-5)),
+            Row(recent, w.OfferA, "A", PriceStockSendResults.Applied, now.AddMinutes(-41)),
+            Row(later, w.OfferB, "B", PriceStockSendResults.Applied, now.AddDays(-1)),
+            Row(newest, w.OfferB, "B", PriceStockSendResults.Applied, now.AddMinutes(-10)));
+
+        Assert.Equal(1, await CloseAsync(w));
+
+        var closed = await ReadAsync(review.Id);
+        Assert.Equal(JobStatus.Cancelled, closed.Status);
+        Assert.Equal(PriceInventoryJobSupersession.Code, closed.LastErrorCode);
+        Assert.Contains("inceleme bekleyen bu eski kayıt kapatıldı", closed.LastErrorSummary);
+        Assert.Equal(reviewEnded.UtcTicks / 10, closed.CompletedAt!.Value.UtcTicks / 10);
+        Assert.Equal(JobStatus.ManualReview, (await ReadAsync(partly.Id)).Status);
+        Assert.Equal(JobStatus.ManualReview, (await ReadAsync(selfOnly.Id)).Status);
+        Assert.Equal(JobStatus.ManualReview, (await ReadAsync(recent.Id)).Status);
+        Assert.Equal(0, await CloseAsync(w));
+    }
+
+    // A review whose request is still open or unresolved at the marketplace stays, however well later sends covered it.
+    [PostgreSqlFact]
+    public async Task A_review_with_an_open_or_unresolved_effect_record_stays()
+    {
+        var w = NewWorld("pi-review-effect");
+        var now = fixture.Now;
+        var open = Job(w.Tenant.Id, w.Connection.Id, JobStatus.ManualReview, "PRICE_INVENTORY_BATCH_EXPIRED", now.AddDays(-3), [(w.OfferA, "A")]);
+        var unresolved = Job(w.Tenant.Id, w.Connection.Id, JobStatus.ManualReview, "PRICE_INVENTORY_BATCH_EXPIRED", now.AddDays(-3), [(w.OfferA, "A")]);
+        var later = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Succeeded, null, now.AddDays(-1), [(w.OfferA, "A")]);
+        ExternalEffectRecord Effect(IntegrationJob job, DateTimeOffset? completedAt, string? outcome) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = w.Tenant.Id,
+            EffectType = MarketplaceJobTypes.PriceInventorySync,
+            IdempotencyKey = job.EffectIdempotencyKey!,
+            CreatedAt = now.AddDays(-3),
+            CompletedAt = completedAt,
+            Outcome = outcome,
+            ConnectionId = w.Connection.Id
+        };
+        await SeedAsync(w, open, unresolved, later, Row(later, w.OfferA, "A", PriceStockSendResults.Applied, now.AddDays(-1)),
+            Effect(open, null, null), Effect(unresolved, now.AddDays(-2), ExternalEffectReconcilePolicy.UnresolvedOutcome));
+
+        Assert.Equal(0, await CloseAsync(w));
+        Assert.Equal(JobStatus.ManualReview, (await ReadAsync(open.Id)).Status);
+        Assert.Equal(JobStatus.ManualReview, (await ReadAsync(unresolved.Id)).Status);
     }
 
     // A later send whose row says SUPERSEDED (its request was overtaken by a newer one of the same values, which the
