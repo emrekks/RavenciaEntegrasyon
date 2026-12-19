@@ -52,7 +52,8 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // Raised 1594 -> 1598 on 19 Dec 2026 (review of F3): the model read of the send log's previous values runs on the shadow's
             // own connection and timeout (ReadDecisionRowsAsync, decision: false) with its own counter and warning.
             // Raised 1598 -> 1601 on 20 Dec 2026 (F4): the accepted reasons' default (AcceptByDefault, NONE) on the Accept switch.
-            1601),
+            // Raised 1601 -> 1602 on 20 Dec 2026 (review of F4): the model read names its reader in the warning (reader, not a flag).
+            1602),
         new("offer-write-mirror",
             [Persistence + "OfferWriteShadow.Mirror.cs", Persistence + "OfferWriteMirrorSave.cs", Persistence + "OfferWriteMirrorAudit.cs", Persistence + "JobProcessing/PriceStockService.OfferWriteMirror.cs"],
             "F1: writes the model's confirmed value in the same transaction as LastSent*, and the hourly scan that counts lanes where the two differ; decides nothing",

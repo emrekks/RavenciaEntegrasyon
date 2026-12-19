@@ -1,20 +1,30 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// Offer write model, phase F2: the send decision of one automatic price/stock build. Legacy (the switch off for the platform, a
-// rebuild, a send from the panel, the shadow or mirror off) is exactly the old call: nothing read, nothing recorded. Deciding
-// from the model (OfferWriteShadow.DecidesFromModel), each offer's lanes are read once per build, the build's desired values
-// folded in, and OfferWriteDecision answers: the model's answer where it is the legacy one, else the legacy one (recorded as a
-// MODEL_DECISION row with its cause), never a send for an offer without a code, and a lane left out where the owner accepted
-// the reason (OfferWriteShadow.AcceptedReasons). What the build does with the answer afterwards (the price riding along, a
+// Offer write model, phases F2-F4: the send decision of one automatic price/stock build. Legacy (the switch off for the platform, a
+// send from the panel, a resend, the shadow or mirror off) is exactly the old call: nothing read, nothing recorded. Deciding from
+// the model (OfferWriteShadow.DecidesFromModel), each offer's lanes are read once per build, the build's desired values folded in,
+// and OfferWriteDecision answers (F4: the model's due lanes go, a lane left out where the reason is accepted, legacy where the model
+// has no row, never a send for an offer without a code). What the build does with the answer afterwards (the price riding along, a
 // refused price, held and first prices, settling) is the same shared code for every answer.
 // - Trendyol decides each field (TrendyolFields); the other builds decide a line as a whole (LineDue).
 // - An offer the no-code rule or an accepted reason left out is never settled (HoldsBack): its marks stay due.
+// - Review of 20 Dec 2026: every choice that differs from legacy is handed to the composer (PriceInventoryComposer.modelChoices) and
+//   travels on the job (PriceInventoryJobPayload.ModelChoices); the SUBMIT rebuild replays exactly those (Replay), so the request it
+//   checks is the one queued and never turns SUPERSEDED for a decision alone.
+// - A lane in doubt (its send ended UNKNOWN or AMBIGUOUS, nothing on its way) is decided even where the marks say "sent", so the
+//   value goes again (the owner's rule: a confirmation not known is not one), at most MaxUncertainRetries times a day per offer.
 internal sealed class OfferWriteModelDecider
 {
     public static readonly OfferWriteModelDecider Legacy = new(null, null, null, false, new HashSet<string>(), null, new HashSet<Guid>());
+
+    // An offer whose sends ended UNKNOWN this many times in the last day is not sent again for its doubt alone: the marketplace keeps
+    // not answering for it, so it waits for the nightly read, which reads the marketplace's value and sends a real difference.
+    internal const int MaxUncertainRetries = 3;
+    internal static readonly TimeSpan UncertainRetryWindow = TimeSpan.FromDays(1);
 
     private readonly IReadOnlyDictionary<Guid, OfferWriteState>? rows;
     private readonly OfferWriteObservations? observations;
@@ -26,6 +36,10 @@ internal sealed class OfferWriteModelDecider
     // The jobs of the model rows' sends in flight that are still queued, running or retrying (null: not looked up, no reason
     // accepted). A send in flight whose job is over is not "on its way": it may have landed or not (UNKNOWN, due).
     private IReadOnlySet<Guid>? activeInFlightJobs;
+    // The offers whose marks may be current yet whose lane is in doubt, within the retry bound: decided like a due offer.
+    private IReadOnlySet<Guid> uncertain = new HashSet<Guid>();
+    // A SUBMIT rebuild's replay of the job's own choices (null: not a replay).
+    private IReadOnlyDictionary<Guid, OfferModelChoice>? replay;
     private readonly HashSet<Guid> heldBack = [];
 
     private OfferWriteModelDecider(IReadOnlyDictionary<Guid, OfferWriteState>? rows, OfferWriteObservations? observations, OfferWriteShadow? shadow, bool unreadable,
@@ -42,21 +56,31 @@ internal sealed class OfferWriteModelDecider
 
     public bool DecidesFromModel => observations is not null;
 
-    // A test's decider that decides from the given rows (no database).
-    internal static OfferWriteModelDecider ForTest(IReadOnlyDictionary<Guid, OfferWriteState> rows, IReadOnlySet<string> accepted, IReadOnlySet<Guid>? activeJobs = null) =>
-        new(rows, new OfferWriteObservations(), new OfferWriteShadow(true, null), false, accepted, null, new HashSet<Guid>()) { activeInFlightJobs = activeJobs };
+    // A test's decider that decides from the given rows (no database); uncertainOffers: the offers in doubt within the retry bound.
+    internal static OfferWriteModelDecider ForTest(IReadOnlyDictionary<Guid, OfferWriteState> rows, IReadOnlySet<string> accepted, IReadOnlySet<Guid>? activeJobs = null,
+        IReadOnlySet<Guid>? uncertainOffers = null, PriceInventoryComposer? composer = null) =>
+        new(rows, new OfferWriteObservations(), new OfferWriteShadow(true, null), false, accepted, composer, new HashSet<Guid>())
+        {
+            activeInFlightJobs = activeJobs,
+            uncertain = uncertainOffers ?? new HashSet<Guid>()
+        };
+
+    // A SUBMIT rebuild's decider: the job's recorded choices, legacy for every other offer.
+    internal static OfferWriteModelDecider Replay(IReadOnlyDictionary<Guid, OfferModelChoice> choices) =>
+        new(null, null, null, false, new HashSet<string>(), null, new HashSet<Guid>()) { replay = choices };
 
     public bool HoldsBack(Guid offerId) => heldBack.Contains(offerId);
 
-    // offers: the build's rows. marksCurrent: the build's own shortcut for its platform (null: every offer is read). Only the
-    // offers whose marks are not current are read: the build skips the others before it decides.
+    // offers: the build's rows. marksCurrent: the build's own shortcut for its platform (null: the build checks its marks itself).
+    // Every offer of the build is read (F4: an offer whose marks are current may still hold a lane in doubt).
     public static async Task<OfferWriteModelDecider> ForBuildAsync<TInventory>(AppDbContext db, OfferWriteObservations? observations, Guid tenantId, Guid connectionId, string platformCode,
         IEnumerable<(ChannelOffer Offer, TInventory Inventory)> offers, Func<ChannelOffer, InventoryItem, bool>? marksCurrent, PriceInventoryComposer composer, CancellationToken cancellationToken)
     {
+        if (composer.ReplayChoices is { } replayed) return Replay(replayed);
         var shadow = OfferWriteShadow.Current;
         if (observations is not { CurrentIsDecision: true } || !shadow.DecidesFromModel(platformCode)) return Legacy;
-        var due = offers.Where(row => row.Inventory is InventoryItem inventory && (marksCurrent is null || !marksCurrent(row.Offer, inventory))).Select(row => row.Offer.Id).Distinct().ToArray();
-        var read = await shadow.ReadDecisionRowsAsync(db, tenantId, due, cancellationToken);
+        var ids = offers.Where(row => row.Inventory is InventoryItem).Select(row => row.Offer.Id).Distinct().ToArray();
+        var read = await shadow.ReadDecisionRowsAsync(db, tenantId, ids, cancellationToken);
         var rowsRead = read ?? new Dictionary<Guid, OfferWriteState>();
         var accepted = shadow.AcceptedReasons(platformCode);
         // With a reason accepted: a price Trendyol refused (owner decision of 27 Nov 2026) bars its offer, and only a send in flight on
@@ -71,51 +95,91 @@ internal sealed class OfferWriteModelDecider
             if (await shadow.ReadAcceptGuardsAsync(db, tenantId, connectionId, inFlight, cancellationToken) is { } guards) (refused, active) = (guards.Refused, guards.Active);
             else accepted = new HashSet<string>();
         }
-        return new(rowsRead, observations, shadow, read is null, accepted, composer, refused) { activeInFlightJobs = active };
+        var inDoubt = rowsRead.Values.Where(InDoubt).Select(row => row.OfferId).ToArray();
+        var uncertain = inDoubt.Length == 0 ? new HashSet<Guid>() : await WithinRetryBoundAsync(db, tenantId, connectionId, inDoubt, cancellationToken);
+        return new(rowsRead, observations, shadow, read is null, accepted, composer, refused) { activeInFlightJobs = active, uncertain = uncertain };
+    }
+
+    // A lane whose last send ended without a known answer (UNKNOWN) or met another send (AMBIGUOUS), with nothing on its way.
+    internal static bool InDoubt(OfferWriteState row) =>
+        row.StockMode == OfferLaneModes.Send && row.StockInFlightJobId is null && row.StockConfirmedState is OfferConfirmedStates.Unknown or OfferConfirmedStates.Ambiguous
+        || row.StockMode != OfferLaneModes.Blocked && row.PriceInFlightJobId is null && row.PriceConfirmedState is OfferConfirmedStates.Unknown or OfferConfirmedStates.Ambiguous;
+
+    // The offers in doubt whose sends ended UNKNOWN fewer than MaxUncertainRetries times in the last day (the send log).
+    private static async Task<HashSet<Guid>> WithinRetryBoundAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid[] offerIds, CancellationToken cancellationToken)
+    {
+        var since = DateTimeOffset.UtcNow - UncertainRetryWindow;
+        var spent = (await db.PriceStockSendLogs.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && offerIds.Contains(x.OfferId) && x.Result == PriceStockSendResults.Unknown && x.CreatedAt >= since)
+                .Select(x => x.OfferId).ToListAsync(cancellationToken))
+            .GroupBy(id => id).Where(group => group.Count() >= MaxUncertainRetries).Select(group => group.Key).ToHashSet();
+        return offerIds.Where(id => !spent.Contains(id)).ToHashSet();
     }
 
     // The standard build's shortcut (Trendyol, Hepsiburada, Shopify): both marks current, no line and nothing decided.
     internal static bool MarksCurrent(ChannelOffer offer, InventoryItem inventory) =>
         offer.LastPriceHash == PriceInventoryComposer.StandardPriceHash(offer) && offer.LastStockProjectionVersion == inventory.ProjectionVersion;
 
+    // The price the marketplace confirmed for the offer at this code: the model row's (OfferConfirmed), LastSent* without one.
+    public OfferConfirmed Confirmed(ChannelOffer offer) => OfferConfirmed.Of(rows?.GetValueOrDefault(offer.Id), offer);
+    public decimal? ConfirmedSaleAt(ChannelOffer offer, string code) => Confirmed(offer).SaleAt(code);
+
     // The fields a Trendyol line sends (the legacy rule: PriceInventorySendPolicy.TrendyolFields), decided as above.
     public PriceInventorySendPolicy.SentFields TrendyolFields(ChannelOffer offer, string code, OfferDesired desired, string priceHash, long projectionVersion)
     {
         var legacy = PriceInventorySendPolicy.TrendyolFields(offer, code, desired.Quantity, desired.SalePrice, desired.ListPrice, priceHash, projectionVersion);
+        if (replay is not null) return Replayed(offer.Id) is { } kept ? new(kept.Stock, kept.Price) : legacy;
         if (observations is null || shadow is null) return legacy;
         // A price not in force never goes whatever the marks say (the build: price = priceKnown && …), and the model has no desired
         // price then: the legacy price field is compared as the build uses it, so that alone is no parting.
-        var choice = Decide(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, new(legacy.Quantity, legacy.Price && desired.PriceKnown), accepted, Barred(offer, code), activeInFlightJobs);
-        Record(offer, choice);
+        var legacyFields = new OfferWriteDecision.Fields(legacy.Quantity, legacy.Price && desired.PriceKnown);
+        var choice = Decide(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, legacyFields, accepted, Barred(offer, code), activeInFlightJobs);
+        Record(offer, choice, legacyFields);
         return new(choice.Fields.Stock, choice.Fields.Price);
     }
 
     // Whether a line build (n11, Pazarama, PTT AVM, Hepsiburada, Shopify) sends this offer's line. legacyDue: the build's own
-    // answer (its marks not current). Only a due line is decided here: a line whose marks are current is skipped by the build as
-    // before (the background comparator measures those). fieldLevel: the build decides its fields later (Trendyol): untouched.
+    // answer (its marks not current). A due line is decided here, and so is a line whose marks are current but whose lane is in
+    // doubt (F4, within the retry bound); any other line whose marks are current is skipped by the build as before.
+    // fieldLevel: the build decides its fields later (Trendyol): only whether to go on to them (a lane in doubt does).
     // forced: a resend (the nightly or hourly reconcile's correction, a resend from the panel): always the legacy answer, never
     // decided nor accepted, in every build (review of 14 Dec 2026, M1; such builds are no send decision either: Begin).
     public bool LineDue(ChannelOffer offer, string code, OfferDesired desired, bool legacyDue, bool fieldLevel = false, bool forced = false)
     {
-        if (observations is null || shadow is null || fieldLevel || forced || !legacyDue) return legacyDue;
+        if (forced) return legacyDue;
+        if (replay is not null) return Replayed(offer.Id) is { } kept ? fieldLevel || kept.Stock : legacyDue;
+        if (observations is null || shadow is null) return legacyDue;
+        if (fieldLevel) return legacyDue || uncertain.Contains(offer.Id);
+        if (!legacyDue && !uncertain.Contains(offer.Id)) return false;
         var choice = DecideLine(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, legacyDue, accepted, Barred(offer, code), activeInFlightJobs);
-        Record(offer, choice);
+        Record(offer, choice, new(legacyDue, legacyDue));
         return choice.Fields.Stock;
     }
 
-    private void Record(ChannelOffer offer, OfferWriteDecision.Choice choice)
+    // The job's recorded choice of an offer (a lane it left out is never settled, as when it was decided).
+    private OfferModelChoice? Replayed(Guid offerId)
+    {
+        if (!replay!.TryGetValue(offerId, out var kept)) return null;
+        if (kept.SkippedStock || kept.SkippedPrice) heldBack.Add(offerId);
+        return kept;
+    }
+
+    private void Record(ChannelOffer offer, OfferWriteDecision.Choice choice, OfferWriteDecision.Fields legacy)
     {
         observations!.ModelDecided(offer.Id, choice);
         shadow!.Count(choice);
-        if (choice.Cause == OfferWriteDecision.NoCode || choice.Skipped.Stock || choice.Skipped.Price) heldBack.Add(offer.Id);
+        var noCode = choice.Cause == OfferWriteDecision.NoCode;
+        if (noCode || choice.Skipped.Stock || choice.Skipped.Price) heldBack.Add(offer.Id);
+        if (composer is not null && (noCode || choice.Fields != legacy || choice.Skipped != default))
+            composer.modelChoices[offer.Id] = new(offer.Id, choice.Fields.Stock, choice.Fields.Price, choice.Skipped.Stock || noCode, choice.Skipped.Price || noCode);
     }
 
     // No reason is accepted for an offer whose price is held by the owner or the build (PriceHeldVariantIds), is a first-ever
-    // price at this code (the scheduled passes hold it; FullStockReconcileRuns.FirstEverPrice), or was refused by Trendyol.
-    // F4: the confirmed price is the model row's (OfferConfirmed), LastSent* only for an offer without one.
+    // price at this code by either record (the model row's confirmed price, or LastSent*, which decision B's baseline clears even
+    // where the model's baseline write was missed: review of 20 Dec 2026), or was refused by Trendyol.
     private bool Barred(ChannelOffer offer, string code) =>
         accepted.Count > 0 && (composer?.PriceHeldFor(offer.VariantId) == true
-            || OfferConfirmed.Of(rows!.GetValueOrDefault(offer.Id), offer).SaleAt(code) is null
+            || FullStockReconcileRuns.FirstEverPrice(offer.LastSentCode, offer.LastSentSalePrice, code) || ConfirmedSaleAt(offer, code) is null
             || refusedPriceVariants.Contains(offer.VariantId));
 
     // The offer's lanes as the background fold would make them for this build (a moved address or cleared marks forget what was

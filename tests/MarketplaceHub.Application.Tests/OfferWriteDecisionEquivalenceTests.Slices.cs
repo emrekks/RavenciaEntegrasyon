@@ -97,7 +97,10 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
             var row = Row(c, offer, desired);
             var choice = OfferWriteModelDecider.DecideLine(row, c.Model == ModelState.Unreadable, offer, c.Code, desired, legacyDue);
             if (string.IsNullOrWhiteSpace(c.Code)) { Assert.Equal(default, choice.Fields); continue; }
-            Assert.True(choice.Fields.Stock == legacyDue, $"{platform} {c}: used {choice.Fields.Stock}, legacy {legacyDue}");
+            // F4: the line goes when legacy sends it or the model holds a lane due (the builds ask a line whose marks are current only
+            // when a lane is in doubt, LineDue).
+            var modelDue = choice.Model is { } lanes && (lanes.Stock || lanes.Price);
+            Assert.True(choice.Fields.Stock == (legacyDue || modelDue), $"{platform} {c}: used {choice.Fields.Stock}, legacy {legacyDue}, model {modelDue}");
             if (choice.FromModel) { byModel++; continue; }
             // A due line on a consistent record whose model is synced goes by the model (a price not in force aside: the line still
             // goes for its stock mark there, the model has no price lane to send).
@@ -105,9 +108,9 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
                 Assert.Fail($"{platform} {c}: consistent and synced, yet {choice.Cause}");
             // With both reasons accepted a line goes no more only where the model holds both lanes idle for them.
             var acceptedChoice = OfferWriteModelDecider.DecideLine(row, c.Model == ModelState.Unreadable, offer, c.Code, desired, legacyDue, Both);
-            Assert.True(!acceptedChoice.Fields.Stock || legacyDue, c.ToString());
-            if (acceptedChoice.Fields.Stock != legacyDue) Assert.StartsWith(OfferWriteDecision.AcceptedPrefix, acceptedChoice.Cause, StringComparison.Ordinal);
-            Assert.Equal(legacyDue, OfferWriteModelDecider.DecideLine(row, false, offer, c.Code, desired, legacyDue, Both, barred: true).Fields.Stock);
+            Assert.True(!acceptedChoice.Fields.Stock || legacyDue || modelDue, c.ToString());
+            if (acceptedChoice.Fields.Stock != (legacyDue || modelDue)) Assert.StartsWith(OfferWriteDecision.AcceptedPrefix, acceptedChoice.Cause, StringComparison.Ordinal);
+            Assert.Equal(legacyDue || modelDue, OfferWriteModelDecider.DecideLine(row, false, offer, c.Code, desired, legacyDue, Both, barred: true).Fields.Stock);
         }
         Assert.True(byModel > 1_000, $"{platform}: {byModel} decided by the model");
     }

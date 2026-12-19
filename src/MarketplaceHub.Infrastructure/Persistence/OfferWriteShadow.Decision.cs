@@ -31,7 +31,7 @@ internal sealed partial class OfferWriteShadow
     public long DecisionFellBack => Interlocked.Read(ref decisionFellBack);
     public long DecisionNoCode => Interlocked.Read(ref decisionNoCode);
     public long DecisionReadFailures => Interlocked.Read(ref decisionReadFailures);
-    // F3: reads of the send log's previous values (PriceStockSendLogRecorder) that failed or ran out of time: LastSent* was used.
+    // F3-F4: reads of "sent" (OfferConfirmedReader, PriceStockSendLogRecorder) that failed or ran out of time: LastSent* was used.
     public long ConfirmedReadFailures => Interlocked.Read(ref confirmedReadFailures);
 
     public bool DecidesFromModel(string? platformCode)
@@ -91,9 +91,10 @@ internal sealed partial class OfferWriteShadow
         foreach (var platform in platformCodes) AcceptedReasons(platform);
     }
 
-    // The model rows of the given offers as they are committed now; null when they cannot be read in time. decision: a build's
-    // send decision asks (else the send log's previous values), counted and logged apart.
-    internal async Task<IReadOnlyDictionary<Guid, OfferWriteState>?> ReadDecisionRowsAsync(AppDbContext db, Guid tenantId, Guid[] offerIds, CancellationToken cancellationToken, bool decision = true)
+    // The model rows of the given offers as they are committed now; null when they cannot be read in time. reader: who reads them
+    // when it is not a build's send decision (a reader of "sent" that then uses LastSent*), named in the warning and counted in
+    // ConfirmedReadFailures; null: a send decision (DecisionReadFailures).
+    internal async Task<IReadOnlyDictionary<Guid, OfferWriteState>?> ReadDecisionRowsAsync(AppDbContext db, Guid tenantId, Guid[] offerIds, CancellationToken cancellationToken, string? reader = null)
     {
         if (offerIds.Length == 0) return new Dictionary<Guid, OfferWriteState>();
         try
@@ -108,9 +109,9 @@ internal sealed partial class OfferWriteShadow
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            Interlocked.Increment(ref decision ? ref decisionReadFailures : ref confirmedReadFailures);
-            if (decision) logger?.LogWarning(exception, "Offer write model decision: the model rows could not be read; the build decides by legacy");
-            else logger?.LogWarning(exception, "Offer write model: the send log's previous values could not be read from the model rows; LastSent* is used");
+            Interlocked.Increment(ref reader is null ? ref decisionReadFailures : ref confirmedReadFailures);
+            if (reader is null) logger?.LogWarning(exception, "Offer write model decision: the model rows could not be read; the build decides by legacy");
+            else logger?.LogWarning(exception, "Offer write model: {Reader} could not read the model rows; LastSent* is used", reader);
             return null;
         }
     }

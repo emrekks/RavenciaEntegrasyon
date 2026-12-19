@@ -91,6 +91,8 @@ public static class OfferWriteDecision
         var model = new Fields(modelDue, modelDue);
         if (modelDue == legacyDue) return new(model, true, null, lanes);
         var cause = (legacyDue ? OfferWriteStateMachine.MaySend(stock) : lanes.Stock) ? Cause("STOCK", legacyDue, stock, code) : Cause("PRICE", legacyDue, price, code);
+        // F4: the model holds a lane due where legacy would skip the line (a lane in doubt): the line goes.
+        if (!legacyDue) return new(model, true, cause, lanes);
         // Legacy sends the line, the model holds both lanes idle: left out only when each lane that could send rests on an
         // accepted reason (a lane that cannot send at all, such as a depot's stock, is idle for both answers).
         var acceptable = legacyDue && LaneAccepted(StockLane, stock, code, accepted, barred) && LaneAccepted(PriceLane, price, code, accepted, barred);
