@@ -35,7 +35,7 @@ public sealed class SharedReferenceStoreTests
     }
 
     // Compose passes every switch empty unless production.env sets it: missing, empty or unreadable is the switch's code default
-    // (since 19 Dec 2026 Writes and Verify on, Reads off); a readable true or false decides.
+    // (Writes and Verify on since 19 Dec 2026, Reads on since 20 Dec); a readable true or false decides.
     [Theory]
     [InlineData(null, null)]
     [InlineData("", null)]
@@ -49,7 +49,7 @@ public sealed class SharedReferenceStoreTests
     public void AReadableValueDecidesAndAnythingElseIsTheCodeDefault(string? value, bool? decided)
     {
         using var db = DashboardOrderVisibilityTests.MetadataOnlyContext();
-        foreach (var (key, byDefault) in new[] { (SharedReferenceStore.WritesKey, true), (SharedReferenceVerifier.EnabledKey, true), (SharedReferenceReads.Key, false) })
+        foreach (var (key, byDefault) in new[] { (SharedReferenceStore.WritesKey, true), (SharedReferenceVerifier.EnabledKey, true), (SharedReferenceReads.Key, true) })
         {
             var values = new Dictionary<string, string?>();
             if (value is not null) values[key] = value;
@@ -59,15 +59,15 @@ public sealed class SharedReferenceStoreTests
         var writes = new ConfigurationBuilder().AddInMemoryCollection(value is null ? [] : new Dictionary<string, string?> { [SharedReferenceStore.WritesKey] = value }).Build();
         Assert.Equal(decided ?? true, SharedReferenceStore.ForRun(db, writes, TimeProvider.System, null) is not null);
         var reads = new ConfigurationBuilder().AddInMemoryCollection(value is null ? [] : new Dictionary<string, string?> { [SharedReferenceReads.Key] = value }).Build();
-        Assert.Equal(decided ?? false, SharedReferenceReads.IsOn(reads));
+        Assert.Equal(decided ?? true, SharedReferenceReads.IsOn(reads));
     }
 
     [Fact]
-    public void TheDefaultsAreWritesAndVerifyOnReadsOff_AndNoSettingsFileOverridesThem()
+    public void AllThreeSwitchesAreOnByDefault_AndNoSettingsFileOverridesThem()
     {
         Assert.True(SharedReferenceStore.WritesByDefault);
         Assert.True(SharedReferenceVerifier.OnByDefault);
-        Assert.False(SharedReferenceReads.OnByDefault);
+        Assert.True(SharedReferenceReads.OnByDefault);
         // A service built without configuration (a test, a hand-built one) reads the connection's own lists.
         Assert.False(SharedReferenceReads.IsOn(null));
         // The keys are not in the api's or the worker's settings file (the code default decides; compose passes them empty).

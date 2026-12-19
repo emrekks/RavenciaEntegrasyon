@@ -64,6 +64,8 @@ public static class DependencyInjection
         services.AddHostedService<OfferWriteShadowStartup>();
         // Write gates (ARC-012): the record of every gate decision (own check AND WritePermission), its logger and five-minute line.
         services.AddHostedService<WriteGateLogStartup>();
+        // ARC-010 phase 3: the five-minute line of the shared reference read decisions (SharedReferenceReads).
+        services.AddHostedService<SharedReferenceReadsLog>();
         // Phase F2: the switches of the write gates WritePermission decides, for the paths that read no configuration of their own.
         WriteGateDecision.Configure(configuration);
         services.AddIdentityCore<ApplicationUser>(options =>

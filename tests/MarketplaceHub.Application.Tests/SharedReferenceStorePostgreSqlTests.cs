@@ -247,7 +247,9 @@ public sealed class SharedReferenceStorePostgreSqlTests(PostgreSqlTenantIsolatio
         await SyncAsync(db, connection, """{"resourceType":"BRANDS"}""", brands);
         var snapshot = await db.ReferenceSnapshots.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ResourceType == "BRANDS" && x.IsCurrent);
 
-        var off = new ReferenceDataService(db, fixture.TimeProvider, new ConfigurationBuilder().Build());
+        var off = new ReferenceDataService(db, fixture.TimeProvider, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [SharedReferenceReads.Key] = "false" }).Build());
+        // No value is the code default since 20 Dec 2026: on.
+        var byDefault = new ReferenceDataService(db, fixture.TimeProvider, new ConfigurationBuilder().Build());
         var on = new ReferenceDataService(db, fixture.TimeProvider, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [SharedReferenceReads.Key] = "true" }).Build());
         async Task<string> Answers(ReferenceDataService service)
         {
@@ -272,11 +274,17 @@ public sealed class SharedReferenceStorePostgreSqlTests(PostgreSqlTenantIsolatio
             FROM integration.shared_reference_lists l WHERE l."Id" = i."ListId" AND l."Environment" = {environment} AND i."ExternalId" = 'K1'
             """);
         Assert.Equal(own, await Answers(off));
+        var before = SharedReferenceReads.Current;
         Assert.Equal(own.Replace("K1=Koton,", "K1=Koton Ortak,", StringComparison.Ordinal), await Answers(on));
+        Assert.Equal(own.Replace("K1=Koton,", "K1=Koton Ortak,", StringComparison.Ordinal), await Answers(byDefault));
+        // Each of the six answers decided once per service: twelve from the shared store, none back to the connection.
+        Assert.Equal((12L, 0L), (SharedReferenceReads.Current.Shared - before.Shared, SharedReferenceReads.Current.Fallback - before.Fallback));
 
         // The shared list no longer holds the connection's list (another hash): Reads on falls back to the connection's own.
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE integration.shared_reference_lists SET "ContentHash" = 'ANOTHER' WHERE "Environment" = {environment}""");
+        before = SharedReferenceReads.Current;
         Assert.Equal(own, await Answers(on));
+        Assert.Equal((0L, 6L), (SharedReferenceReads.Current.Shared - before.Shared, SharedReferenceReads.Current.OtherList - before.OtherList));
         await transaction.RollbackAsync();
     }
 

@@ -16,7 +16,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // It can never fail the read: the copy runs inside a savepoint, and any error rolls the copy back to it (the connection's
 // own list, its mappings and the job's result stay exactly as without the store), logs a warning and the read goes on. A
 // cancellation still cancels the read, as it would one statement later. Only the brand picker may read the store, and only
-// while References:SharedStore:Reads is on (SharedReferenceReads, phase 3; off by default); every other reader reads the connection.
+// while References:SharedStore:Reads is on (SharedReferenceReads, phase 3; on by default since 20 Dec 2026); every other reader reads the connection.
 // Which lists are shared (SharedReferenceScopes): the lists of Trendyol, Hepsiburada, n11, Pazarama and PTT AVM, read
 // without a storefront (TrendyolHttpClient.ReadAsync sends none), are the marketplace's public catalogue. Shopify's
 // "categories" are the store's own product types, with the types a user typed on Eşleştirmeler (ReferenceDataService),
@@ -59,7 +59,7 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
     public const string WritesKey = "References:SharedStore:Writes";
     private const string Savepoint = "shared_reference_copy";
 
-    // The writes and the comparison are ON by code default since 19 Dec 2026, the readers' switch (SharedReferenceReads) OFF;
+    // The writes and the comparison are ON by code default since 19 Dec 2026, the readers' switch (SharedReferenceReads) since 20 Dec;
     // compose passes them empty unless production.env sets them (MARKETPLACEHUB_SHARED_REFERENCE_WRITES / _VERIFY / _READS). A
     // readable "true" or "false" decides; missing, empty or unreadable is the switch's code default.
     public const bool WritesByDefault = true;

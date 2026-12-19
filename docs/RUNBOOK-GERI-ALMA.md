@@ -1008,18 +1008,20 @@ düşürür; o zamana kadar Ayarlar › Veri sıfırlaması "Sınıflandırılma
 
 ## 14. Ortak referans deposu (ARC-010; migrations `20261214145023_AddSharedReferenceStore`, `20261219123000_AddSharedReferenceBrandSearchIndexes`)
 
-19 Aralık 2026'dan beri kopya (Writes) ve karşılaştırma (Verify) kodda varsayılan **açık**, marka okuyucusu (Reads) **kapalı**
-(kılavuz §2.13: bedeli, ne zaman ödediği, Reads'in açılma ölçütü). Her referans okuması listeyi bağlantıya eskisi gibi yazar, aynı
+Kopya (Writes) ve karşılaştırma (Verify) 19 Aralık 2026'dan, marka okuyucusu (Reads) 20 Aralık'tan beri kodda varsayılan **açık**
+(kılavuz §2.13: bedeli, ne zaman ödediği, okumanın koruması). Her referans okuması listeyi bağlantıya eskisi gibi yazar, aynı
 işlemde pazaryerinin ortak listesine de kopyalar (`src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceStore.cs` ›
 `CopyAsync`); kopya hata verirse yalnız kendisi geri alınır ve okuma sürer ("Shared reference store: the copy failed …"). Reads
 açıkken yalnız Eşleştirmeler'in marka seçicisi, ortak liste bağlantının listesini tam tuttuğunda ortak depodan okur
-(`SharedReferenceReads.cs`); diğer her okuyucu bağlantının listesini okur.
+(`SharedReferenceReads.cs`; tutmuyorsa bağlantının kendi listesi); diğer her okuyucu bağlantının listesini okur. Kararlar API günlüğünde
+beş dakikada bir: `/prod-logs logs api --since 24h --grep "Shared reference reads"`.
 
 **Açmak / kapatmak (sahibin adımı):** `deploy/secrets/production.env` içine `MARKETPLACEHUB_SHARED_REFERENCE_WRITES`,
 `_VERIFY` ya da `_READS` = `true` / `false` ve yeniden deploy; satırı silmek kodun varsayılanına döndürür. Compose üçünü de boş
 geçirir; boş ya da okunamayan değer varsayılandır. Doğrulama:
 `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv References__SharedStore__Writes`.
-Bir sorunda ilk adım Reads'i `false` yapmaktır (marka seçici bağlantının listesine döner); sonra gerekirse Writes'ı. Kapatınca
+Bir sorunda ilk adım `MARKETPLACEHUB_SHARED_REFERENCE_READS=false` ve yeniden deploy'dur (marka seçici bağlantının listesine döner;
+veri silinmez); sonra gerekirse Writes'ı. Kapatınca
 tablolar kalır, yazılmaz; yeniden açınca bir sonraki okuma farkı yazar. Karşılaştırma worker'da günde bir kez salt okunur çalışır
 (`SharedReferenceVerifier.cs` › `SharedReferenceVerifier`), `/prod-logs logs worker --since 24h --grep "Shared reference"`.
 **Tabloları kaldırmak:** kod geri alma (§2) tabloları bırakır; kimse okumaz, ama geri alınmış kodda "Paneli Sıfırla" hiçbir

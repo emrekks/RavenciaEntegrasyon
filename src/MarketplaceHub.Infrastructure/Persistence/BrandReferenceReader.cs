@@ -6,7 +6,7 @@ using Microsoft.Extensions.Configuration;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The brand picker of Eşleştirmeler (ReferenceDataService forwards to it): a summary, a search and a lookup of the current brand
-// list, and the unmapped brands. ARC-010 phase 3: with References:SharedStore:Reads on (SharedReferenceReads, off by default)
+// list, and the unmapped brands. ARC-010 phase 3: with References:SharedStore:Reads on (SharedReferenceReads, on by default)
 // the list comes from the shared store while it holds exactly the connection's list.
 internal sealed class BrandReferenceReader(AppDbContext db, IConfiguration? configuration)
 {
@@ -142,7 +142,7 @@ internal sealed class BrandReferenceReader(AppDbContext db, IConfiguration? conf
     internal sealed record BrandSearchRow(string NormalizedName, ReferenceItemView View);
 
     // The connection's current brand list; SharedListId is the shared list that holds exactly that list (same ContentHash and
-    // entry count), looked up only while References:SharedStore:Reads is on (SharedReferenceReads). The id, time and count
+    // entry count), looked up by every path while References:SharedStore:Reads is on (SharedReferenceReads). The id, time and count
     // shown are always the connection's own: a brand mapping keeps pointing at the connection's snapshot.
     internal sealed record BrandSnapshot(Guid Id, DateTimeOffset FetchedAt, int ItemCount, string ContentHash, Guid? SharedListId)
     {
