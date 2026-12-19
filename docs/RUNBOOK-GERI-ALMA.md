@@ -71,6 +71,9 @@ Worker sağlığı, ön yüz) başarısız olursa, yukarıdaki betiği kendisi `
 değişmediği için atlanır. Sonuç `send-alert.sh` ile bildirilir; deploy her durumda başarısız (çıkış 1)
 sayılır ve geri alınan SHA `.hold`'a yazılır. Şema değiştiyse otomatik geri alma yapılmaz, alarm gider;
 karar bu belgeye göre elle verilir. Kapatmak için: `RAVENCIA_AUTO_ROLLBACK=false`.
+Tam deploy'da yeni API kopyası sağlıklı olmazsa (bölüm 10) eski API, worker ve Caddy hiç değişmemiştir: eski sürüm
+hizmettedir, yalnız şema yenidir. Otomatik geri alma o durumda değişen bir şey bulmaz; migration değiştiyse de stack
+olduğu gibi kalır ve alarm gider.
 
 Not: Çalışma ağacı (git checkout) geri alınan sürümde kalmaz, son çekilen commit'te kalır; bu
 bilinçlidir — sonraki düzeltme commit'i fast-forward ile gelir.
@@ -737,7 +740,7 @@ bir üst satır; compose dosyaları aynı dizinde olmalı, secret yolları buna 
 cd ~/RavenciaEntegrasyon
 git show <ÖNCEKİ>:deploy/compose/compose.yaml > deploy/compose/compose.eski.yaml
 git show <ÖNCEKİ>:deploy/compose/compose.production.yaml > deploy/compose/compose.production.eski.yaml
-APP=$(sudo docker inspect -f '{{.Config.Image}}' marketplacehub-api-1); EDGE=$(sudo docker inspect -f '{{.Config.Image}}' marketplacehub-caddy-1)
+APP=$(sudo docker inspect -f '{{.Config.Image}}' "$(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1)"); EDGE=$(sudo docker inspect -f '{{.Config.Image}}' marketplacehub-caddy-1)
 sudo env MARKETPLACEHUB_APP_IMAGE="$APP" MARKETPLACEHUB_EDGE_IMAGE="$EDGE" \
   MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=true MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=true \
   docker compose --env-file deploy/secrets/production.env -f deploy/compose/compose.eski.yaml \
@@ -765,106 +768,100 @@ Elle yazma anahtarı değerlerini `production.env`'deki gerçek değerlere göre
   düz indeksle sorunsuz çalışır, yalnız kod geri alma güvenlidir. `Down` aynı kodu iki markada taşıyan model varsa
   sayıyla durur, hiçbir şey birleştirmez.
 
-## 10. Kesintisiz deploy: iki API kopyası (hazır yama, uygulanmamış; VERITABANI-DAGITIM-4)
+## 10. Kesintisiz deploy: iki API kopyası (OPS-006, VERITABANI-DAGITIM-4; uygulandı 19 Aralık 2026)
 
-**Bugün (16 Kasım 2026):** tek `api` konteyneri var; tam deploy eskisini durdurup yenisini başlatır. Caddy iki
-`reverse_proxy` bloğunda `lb_try_duration 45s` / `lb_try_interval 500ms` ile yeni API dinleyene kadar isteği bekletir:
-bağlanamayan istek hemen 502 almaz, en çok 45 sn bekler. **Ölçüm:** Caddy erişim logu journald'da deploy'lar arasında
-kalır (`compose.production.yaml`, `journald` sürücüsü; `docker logs` yalnız o anki konteyneri gösterir, ölçüm için
-onu kullanmayın): `/prod-logs journal caddy --since <deploy zamanı> --grep '"status":50[234]|connection refused'`.
-Canlı (salt okuma): 15 Kasım 22:22Z deploy'unda bu logda `connection refused` satırları var; 16 Kasım 00:17Z
-deploy'undan sonra hiç yok (gece, trafik azdı; birkaç gündüz deploy'undan sonra yeniden sayın). Bu yeterli değilse
-aşağıdaki hazır yama kesintiyi sıfıra indirir; deploy akışını değiştirdiği için **uygulanmadı**.
+**Önceki akış ve ölçüm (canlı, salt okuma, 19 Aralık 2026 14:12:50Z tam deploy):** tek
+`compose up -d --no-build api worker caddy` çağrısı. Compose bir `up`'ta değişen bütün konteynerleri önce durdurur, sonra
+başlatır. Eski Caddy "eternal grace period" ile açık bağlantıları bekledi, Docker onu 10 sn sonra öldürdü; ardından
+bağımlılık olarak bitmiş `migrate` yeniden koştu (~6 sn); yeni API 14:13:09,8'de dinledi (**API boşluğu 19,6 sn**), yeni
+Caddy 14:13:14,98'de hizmete girdi: **bütün site 24,5 sn kapalı**. Yalnız-web sürümde de Caddy değişimi ~10,4 sn
+sürüyordu (13:42:39 → 13:42:49). Ölçüm: `/prod-logs journal caddy --since <deploy> --grep 'exiting|serving initial'` ve
+`/prod-logs journal api --since <deploy> --grep 'shutting down|Now listening'`.
 
-Hazır, **uygulanmamış** yama depoda değil (OPS-019, 19 Aralık 2026: depo yalnız kod, deploy dosyaları ve kalıcı
-belgeleri tutar). Ana çalışma kopyasında git dışı `.local-docs/sahip-yamalari/` klasöründedir:
-`VERITABANI-DAGITIM-4-api-rollover.patch` ve yanında iki test betiği, `test-owner-patches.sh` (yama temiz uygulanıyor,
-henüz uygulanmadı) ile `test-api-rollover.sh` (geçiş mantığı, yamayı geçici bir kopyaya uygulayıp sahte
-`docker`/`compose` ile). Yama artık Validate'te denenmez: uygulamadan önce güncel `main` üzerinde `git apply --check`
-ile denenir, eskidiyse `git apply --3way` ile yenilenir.
+**Şimdiki akış** (`deploy/scripts/api-rollover.sh`, `fast-deploy.sh` yükler; log satırı `Release path: rollover.`):
+migrate bugünkü gibi önce ve ayrı çalışır (eski API/worker bu sırada hizmet verir). Ardından `release_up`:
 
-**Akış (yeni önce, eski sonra):** migrate bugünkü gibi önce çalışır. Sonra `api_rollover` (yeni
-yamanın eklediği `api-rollover.sh` betiği (yama uygulanana dek depoda yoktur), `fast-deploy.sh` yükler): `compose up -d --no-build --no-deps --no-recreate
---scale api=2 api` çalışan kopyaya dokunmadan yeni imajla ikinci konteyneri açar; Docker onu `healthy` bildirene kadar
-(en çok 60 × 2 sn) beklenir; 5 sn sonra (Caddy'nin DNS yenilemesi yeni kopyayı görsün) eski kopya
-`docker stop --time 45` ile (istekleri bitsin) durdurulur ve silinir. Yeni kopya açılmaz, `unhealthy` olur ya da çıkarsa
-silinir, **eskisi hizmette kalır** ve sürüm başarısız sayılır (bugünkü gibi uyarı; otomatik geri alma yalnız worker ve
-Caddy'yi önceki imajla yeniden yaratır, onlar zaten eskidir). Worker ve Caddy sonra bugünkü gibi yeniden yaratılır.
-Web-only sürüm değişmez (yalnız Caddy). Konteyner adı bundan sonra `marketplacehub-api-2`, `-3`... olur.
+1. `api_rollover`: durmuş (çalışmayan) api konteyneri varsa önce silinir (Compose onu ölçeğe sayıp yeni kopya yerine
+   eskisini başlatırdı). `compose up -d --no-build --no-deps --no-recreate --scale api=<çalışan+1> api` çalışan kopyaya
+   dokunmadan yeni imajla bir kopya daha açar; `--no-deps` bitmiş migrate'i yeniden koşturmaz. Yeni kopya açılmazsa, bu
+   sürümün imajını çalıştırmıyorsa, `unhealthy` olursa ya da 60 × 2 sn içinde `healthy` olmazsa son 40 log satırı deploy
+   loguna yazılır, kopya silinir, **eski kopya hizmette kalır**, worker ve Caddy'ye dokunulmaz ve sürüm başarısız sayılır
+   (uyarı ve otomatik geri alma kuralları aynı; migration değiştiyse geri alma yapılmaz ve eski sürüm olduğu gibi kalır).
+   Yeni kopya sağlıklıysa 1 sn sonra eski kopya `docker stop --time 45` ile durdurulur (süren istekler biter; süre
+   `compose.yaml`'daki `stop_grace_period` ile aynı) ve silinir.
+2. `compose up -d --no-build --no-deps worker`: tek worker; Compose eskisini durdurur (işleri kuyruğa bırakması için 45 sn),
+   sonra yenisini başlatır. Hiçbir an iki worker çalışmaz (aynı iş iki kez alınmaz); geçiş worker'ı hiç ölçeklemez.
+3. `compose up -d --no-build --no-deps caddy`: kendi çağrısında, worker'ın kapanışını beklemez. Caddyfile'daki
+   `grace_period 2s` ile eski Caddy SIGTERM'den en çok 2 sn sonra çıkar, yenisi 80/443'ü alır. **Kalan kenar kesintisi
+   ~2-3 sn** (80/443'ü tek konteyner tutabilir; iki Caddy aynı anda dinleyemez). Yalnız-web sürüm de ~10 sn yerine buna
+   iner. O 2 sn'yi aşan istek (uzun indirme, yavaş yükleme) kesilir; eskiden 10 sn'de kesiliyordu.
 
-Yamanın içeriği:
+**Caddy'nin upstream'i değişmedi (hazır yamadaki `dynamic a api 8080` + `fail_duration 10s` uygulanmadı):**
+`reverse_proxy api:8080` her yeni upstream bağlantısında `api` adını yeniden çözer (önbellek yok). Docker DNS'i çalışan
+bütün api kopyalarını verir, çıkan kopya o an listeden düşer; Go adresleri sırayla dener, bağlantıyı reddeden kopya
+(açılmakta ya da kapanmakta) beklemeden atlanır. Böylece ölü konteynere hiç istek gitmez, eşik yoktur. Yamanın pasif
+sağlık denetimi tek api'nin olduğu her an için zararlıydı: tek başarısız istek tek api'yi 10 sn "kapalı" sayar ve o
+sürede bütün istekler bekler. Etkin sağlık denetimi dinamik upstream'lerde çalışmaz (Caddy belgesi). İlk geçiş eski
+Caddy'yle olur, Caddyfile'a bağlı değildir. `tests/ops/test-caddy-proxy.sh` iki dosyada `api:8080`, `fail_duration`
+yokluğu ve `grace_period 2s`'i arar.
 
-1. `deploy/caddy/Caddyfile.production` ve `Caddyfile`, iki `reverse_proxy` bloğu: `api:8080` yerine Docker DNS'inin
-   `api` adına verdiği bütün kopyalar, her saniye yeniden okunur:
-   ```caddyfile
-   reverse_proxy {
-       dynamic a api 8080 {
-           refresh 1s
-       }
-       lb_policy round_robin
-       fail_duration 10s
-       lb_try_duration 45s
-       lb_try_interval 500ms
-   }
-   ```
-   **Önceki tasarımdan fark:** Caddy belgesine göre etkin sağlık denetimi (`health_uri` ...) dinamik upstream'lerde
-   çalışmaz ("active health checks do not run for dynamic upstreams", caddyserver.com reverse_proxy). Bu yüzden
-   `health_uri` yok: yeni kopyanın sağlığını deploy betiği Docker'ın healthcheck'iyle bekler; bağlantıyı reddeden kopya
-   (kapanmakta olan eski) edilgen denetimle 10 sn atlanır, istek diğerine yeniden denenir (bağlantı kurulamadığında her
-   yöntem için yeniden deneme serbest). `tests/ops/test-caddy-proxy.sh` iki dosyada da bunu arar.
-2. `deploy/scripts/fast-deploy.sh`: `release_services=(api worker caddy)` yerine `api_rollover`, ardından
-   `release_services=(worker caddy)`. `tests/ops/test-fast-deploy-web-only.sh` yeni betiği de kopyalar.
-3. `compose.yaml` değişmez: api'de `container_name` ve yayımlanan port yok (ölçeklenebilir), `stop_grace_period: 45s`
-   zaten var.
-4. Bellek: iki kopya birkaç saniye için 2 × 1,5 GB sınır; 16 GB sunucuda sorun değil.
-5. Yan etkiler: iki kopya birkaç saniye birlikte çalışır. API'nin arka plan servisleri (idempotency ve silinmiş dosya
-   saklaması, kategori değişikliği dinleyicisi, canlı yayın) aynı işi iki kez yapabilir; hepsi tekrarlanabilir silme ya
-   da okuma. SignalR bağlantıları eski kopya kapanınca yeniden bağlanır (bugün de öyle). Data Protection anahtarları
-   ortak volume'de (`dp_keys`). Kalan küçük risk: eski kopyaya açık bir keep-alive bağlantısında tam kapanış anında
-   giden yazma isteği 502 alabilir (Go yalnız idempotent istekleri yeniden dener); 45 sn'lik kapanış süresi içinde
-   Kestrel açık istekleri bitirir.
+**Migration'lı sürüm: iki sürüm aynı anda çalışabilir, eski yola düşmeye gerek yok.** Eski API ve worker zaten migration
+boyunca yeni şemayla çalışıyor (`DatabaseMigrator`, `migrate` tek seferlik ve api'den önce biter). Validate'teki
+`tests/ops/migration-guard.sh` `Up()`'ı eklemeli tutar: silme, yeniden adlandırma ya da NOT NULL yalnız önceki sürümün
+artık kullanmadığı şeyde, `// expand-contract: phase 2` işaretiyle (docs/CI-CD-DEPLOY.md "Migration kuralları"). Yeni kod
+hiçbir zaman eski şemayla çalışmaz. Değişen tek şey eski kodun yeni şemadaki süresi: eski API yeni kopya sağlıklı olana
+dek (~10-20 sn), eski worker da o kadar daha uzun çalışır.
 
-**Hazırlık, depoda uygulandı (9 Aralık 2026, davranış değişmez):** yamanın "ada değil etikete göre bul" kısmı artık
-yama dışında, depodadır; tek kopyada çıktıları eskisiyle aynıdır (`tests/ops/test-readonly-entrypoint.sh`):
+**İki kopya birlikteyken (~5-10 sn) bilinen küçük etkiler:**
 
-- `deploy/scripts/readonly-entrypoint.sh` (`images`, `logs`, `errors`, `journal`): konteynerler Compose etiketiyle
-  bulunur; `journal` eski `-1` adını, güncel adları ve `+` ile `COM_DOCKER_COMPOSE_SERVICE` alanını birlikte sorar.
-- `deploy/compose/compose.production.yaml`: api'nin journald seçeneklerinde `labels: "com.docker.compose.service"`
-  (yeni kayıtlar `COM_DOCKER_COMPOSE_SERVICE=api` alanını taşır; eski kayıtlar yalnız `CONTAINER_NAME` taşır, bu yüzden
-  `journalctl` örnekleri ikisini `+` ile birlikte sorar) ve baştaki yorum.
-- `deploy/scripts/healthwatch.sh`: uyarı metnindeki `journalctl` komutu (konteyneri zaten etiketle buluyor).
-- `.claude/skills/prod-logs/SKILL.md`, bu runbook, `docs/CI-CD-DEPLOY.md`, `docs/RUNBOOK-OLAY.md`,
-  `docs/RUNBOOK-FELAKET.md`: api/worker için `docker stop/start/restart/exec/inspect marketplacehub-<servis>-1`
-  komutları `$(sudo docker ps -q --filter label=com.docker.compose.service=<servis>)` biçimine çevrildi.
-- **Sahip adımı:** sunucudaki `ravencia-ro` kopyası root'a aittir ve deploy'la değişmez; yeni betik yalnız sunucuda
-  `ubuntu` olarak `bash deploy/scripts/install-readonly-access.sh` ile (anahtar vermeden) kurulur. Kurulana dek eski
-  betik çalışır, hiçbir şey bozulmaz.
-- Yama uygulanınca düzeltilecek kalan belgeler: `CLAUDE.md` (Live satırı) ve `docs/ISLEYIS-KILAVUZU.md` (bölüm 6.1, `docs/kilavuz/`; konteyner
-  tablosu) `-1` adını anar; ad ancak o zaman değişir.
+- Bellek sınırı 2 × 1,5 GB; PostgreSQL'e 25 + 5 bağlantı fazlası (toplam ~120, `max_connections` 150).
+- Bellek içi sayaçlar kopya başınadır (giriş kısıtı, hız sınırı, yapay zekâ eşzamanlılık kapısı): birkaç saniye iki katı.
+- Canlı yayın (SignalR) ortak yayıncısızdır: outbox'ı her saniye kilidi alan kopya kendi istemcilerine gönderir. Geçişte
+  yeni kopyaya bağlanan bir sekme eski kopyanın gönderdiği olayları kaçırabilir; liste sonraki olayda ya da yedek
+  yoklamada düzelir. Eski kopyaya bağlı sekmeler kopya kapanınca yeniden bağlanır ve listelerini tazeler. `negotiate` ile
+  WebSocket ayrı kopyalara düşerse bağlantı 404 alır, istemci yeniden dener.
+- Kapanış anında eski kopyaya açık bir keep-alive bağlantısında giden, yeniden gönderilemeyen bir istek (gövdeli POST)
+  nadiren 502 alabilir (eski stop-start akışında da vardı). API'nin arka plan işleri (idempotency ve dosya süpürmesi 1-2
+  dk sonra başlar, outbox kilitle tek kopyada) çakışmaz.
 
-Yamanın dışında kalan ve değişmesi gerekmeyenler:
+**Geri dönüş (tek değişken):** `production.env`'e `MARKETPLACEHUB_API_ROLLOVER=false` (elle çalıştırmada
+`RAVENCIA_API_ROLLOVER=false`): bir sonraki tam deploy önceki tek çağrıya döner (`compose up -d --no-build api worker
+caddy`, log satırı `Release path: stop-start.`). `true|false` dışındaki değer deploy'u hiçbir şey derlemeden durdurur.
+Değişken compose'a geçmez, api/worker'ın Compose özetini değiştirmez (yalnız-web kararı etkilenmez). Caddy'nin
+`grace_period 2s`'i bu anahtardan bağımsızdır; onu geri almak bir commit revert'üdür.
 
-- `rollback.sh` (`compose up -d --no-deps api worker caddy` tek kopyayı yeniden yaratır; geri alma bugünkü gibi birkaç
-  saniye Caddy'nin 45 sn beklemesiyle geçer), `lib.sh` `verify_stack` ve `running_service_image` (etiketle buluyor),
-  `ship.sh` (`ravencia-ro images` tek kopyada aynı üç satırı verir; çalışan kopyalar virgülle birleşir, `is_live` hepsinin yeni sha olmasını ister).
+**Konteyner adı:** api artık `marketplacehub-api-2`, `-3`... olur (Compose her yeni kopyaya bir sonraki numarayı verir;
+yeniden yaratma numarayı korur). Hiçbir betik api'yi numarasıyla aramaz (`tests/ops/test-service-container.sh` denetler).
+Tek konteyner seçen betikler (`lib.sh` `running_service_container`: deploy ve geri alma, günlük yedek, aylık tatbikat;
+`healthwatch.sh` denetim ve kendi kendine yeniden başlatma) iki kopya birlikteyken oluşturma zamanına göre **en yeni
+çalışan** kopyayı alır, kalacak olanı. Salt okunur `ravencia-ro` (`/prod-logs`, `/prod-sql`, `ship.sh`) yalnız servis adı
+alır: `logs`/`errors` iki kopyanın logunu zamana göre birleştirir, `images` ikisinin imajını virgülle verir, `journal`
+iki adı ve servis alanını birlikte sorar. `journalctl` örnekleri `CONTAINER_NAME=marketplacehub-api-1 +
+COM_DOCKER_COMPOSE_SERVICE=api` ile ikisini birlikte sorar; belgelerdeki `docker ps -q --filter
+label=com.docker.compose.service=api | head -n 1` komutları da en yeniyi alır (`docker ps` en yeni oluşturulanı önce yazar).
+`-1` adına dönmek gerekirse (birkaç saniye kesinti): `... up -d --no-build --no-deps --scale api=0 api`, ardından
+`... up -d --no-build --no-deps api` (`...` = `fast-deploy.sh`'daki `compose` dizisinin komutu).
 
-**Uygulama (sahip):**
-1. Yeni dalda `git apply <ana çalışma kopyası>/.local-docs/sahip-yamalari/VERITABANI-DAGITIM-4-api-rollover.patch`
-   (eskidiyse `--3way`). Yanındaki `test-api-rollover.sh` betiğini depodaki `tests/ops/` klasörüne geri kopyalayın
-   (yama uygulanınca depodaki `api-rollover.sh`'i dener; `test-owner-patches.sh` gerekmez), `bash tests/ops/run.sh`
-   ve shellcheck geçsin. Bu bölümü "uygulandı" diye güncelleyin, "kalan belgeler" maddesindekileri düzeltin,
-   Validate'i bekleyip gönderin. `ravencia-ro` yeniden kurulmaz (hazırlık adımında kuruldu).
-2. Bir sonraki tam deploy sırasında: `while curl -fsS https://<site>/health/live >/dev/null; do sleep 0.2; done` hiç
-   kesilmemeli; sonra `/prod-logs journal caddy --since <deploy zamanı> --grep '"status":502|connection refused'` boş,
-   `/prod-logs status`'ta tek `marketplacehub-api-<n>`; `journalctl -o verbose COM_DOCKER_COMPOSE_SERVICE=api -n 1`
-   alanı gösteriyor olmalı.
+**Hazırlık (9 Aralık 2026, davranış değişmedi):** konteynerleri adla değil Compose etiketiyle bulmak:
+`readonly-entrypoint.sh` (`images`, `logs`, `errors`, `journal`; `tests/ops/test-readonly-entrypoint.sh`),
+`compose.production.yaml` (api'nin journald kayıtları `COM_DOCKER_COMPOSE_SERVICE` alanını taşır), `healthwatch.sh`,
+`.claude/skills/prod-logs/SKILL.md` ve runbook'lardaki `docker ... $(sudo docker ps -q --filter
+label=com.docker.compose.service=<servis>)` komutları. Sunucudaki `ravencia-ro` bu hazırlıkla kuruldu.
 
-**Geri dönüş:** yamanın commit'ini `git revert` edip gönderin; Caddy yeniden `api:8080` tek upstream'ine, deploy
-yeniden "eskiyi durdur, yeniyi başlat" akışına döner; etikete göre bulma (hazırlık) kalır. O deploy
-api'yi tek kopya olarak yeniden yaratır ama adı `marketplacehub-api-2` gibi kalabilir; geri alınmış betikler `-1` adını
-aradığından o durumda bir kez (birkaç saniyelik kesinti, bugünkü bir deploy kadar) Compose ile api'yi sıfıra indirip
-yeniden açın: `... up -d --no-build --no-deps --scale api=0 api`, ardından `... up -d --no-build --no-deps api`
-(`...` = `fast-deploy.sh`'daki `compose` dizisinin komutu); yeni konteyner `marketplacehub-api-1` olur.
+**Canlıda doğrulama (ilk tam deploy'dan sonra, salt okuma):**
+
+1. Deploy logunda `Release path: rollover.` ve `The api now runs as <id>`.
+2. `/prod-logs status`: tek `marketplacehub-api-<n>` (n ≥ 2), api/worker/caddy yeni sha'da.
+3. `/prod-logs journal api --since <deploy> --grep 'shutting down|Now listening'`: yeni kopyanın `Now listening`'i eski
+   kopyanın `Application is shutting down`'ından önce.
+4. `/prod-logs journal caddy --since <deploy> --grep '"status":502|connection refused'` boş.
+5. Caddy `exiting` → `serving initial configuration` arası: bu ilk deploy'da hâlâ ~10 sn (eski Caddy eski ayarıyla
+   kapanır), sonraki her sürümde ~2-3 sn.
+
+**Kalan:** `rollback.sh` api, worker ve Caddy'yi hâlâ tek çağrıda (`--no-deps api worker caddy`) değiştirir: geri almada
+site eski worker kapanana dek kapalı kalabilir. Seyrek; ayrı iş. Hazır yamanın `.local-docs/sahip-yamalari/` içindeki
+dosyaları artık gerekmez (`test-api-rollover.sh` uyarlanarak `tests/ops/`'a taşındı; `test-owner-patches.sh` yalnız
+uygulanmamış yamaları denediğinden düştü).
 
 ## 11. Marka listesi fark yazımı (Kuyruk Faz 1B, `References:BrandDiffWrites`)
 
