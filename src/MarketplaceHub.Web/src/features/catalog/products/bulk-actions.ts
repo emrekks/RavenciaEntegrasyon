@@ -114,19 +114,17 @@ function saleStateAvailability(plan: BulkSelection['activate'], target: 'ACTIVE'
 const draftsOpenText = 'Seçili kayıtlar taslak: ürün düzenleme ekranında tamamlanıp Kaydet ile satışa açılır'
 
 const deleteDeniedText = 'Satışa açılmış ürünleri yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.'
-// Fiyat and Stok over a whole filter come in their own steps (owner's plan, 19 Dec 2026): until then they are off there.
-const filterSoonText = 'Filtrede yakında; şimdilik ürünleri seçerek kullanın'
 // The limits are the endpoints' own (StockResendPolicy, SaleStatusScope, MarketplaceComparisonPolicy); the other actions go in
 // chunks of whole models and take any number.
 export const bulkActions: readonly BulkAction[] = [
   // Düzenle: panel data only, nothing is sent from these windows until their own Kaydet.
   {
     id: 'edit.price', group: 'edit', label: 'Fiyat Düzenle', description: 'Fiyatları tek seferde güncelle', icon: 'price', order: 10,
-    availability: always, notInFilter: filterSoonText, run: context => context.open.editPrice()
+    availability: always, run: context => context.open.editPrice()
   },
   {
     id: 'edit.stock', group: 'edit', label: 'Stok Düzenle', description: 'Stokları artır, azalt veya eşitle', icon: 'stock', order: 20,
-    availability: always, notInFilter: filterSoonText, run: context => context.open.editStock()
+    availability: always, run: context => context.open.editStock()
   },
   {
     id: 'edit.field', group: 'edit', label: 'Değer Ata', description: 'Seçili ürünlere tek bir alanın değerini ata', icon: 'doc', order: 30,

@@ -43,9 +43,9 @@ export function stockErrorMessage(error: unknown) {
 
 // The same writes as rows of the bulk write (POST /variants/bulk-writes): a thousand variants a request instead of one
 // request each (owner report 19 Dec 2026), each row still the compare-and-set above, answered on its own.
-export async function saveVariantStockSets(updates: VariantStockSet[], reason: string) {
+export async function saveVariantStockSets(updates: VariantStockSet[], reason: string, onProgress?: (done: number, total: number) => void) {
   const changed = updates.filter(update => update.onHand !== update.expectedOnHand)
-  const outcomes = await sendVariantBulkRows(changed.map(update => ({ variantId: update.variantId, stock: { onHand: update.onHand, expectedOnHand: update.expectedOnHand } })), reason)
+  const outcomes = await sendVariantBulkRows(changed.map(update => ({ variantId: update.variantId, stock: { onHand: update.onHand, expectedOnHand: update.expectedOnHand } })), reason, onProgress)
   const saved: VariantStockSet[] = []
   const failed: VariantStockFailure[] = []
   changed.forEach((update, index) => {

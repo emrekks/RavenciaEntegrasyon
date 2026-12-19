@@ -132,7 +132,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
     const waiting = ready.filter(record => pictureStores(record, fields).some(connection => waitsForPictures(record, connection, fields)))
     const titleOf = (productId: string) => records.find(record => record.id === productId)?.title ?? 'Ürün kartı'
     if (!requests.length) {
-      onDone({ title: 'Gönderilecek Güncelleme Yok', message: waiting.length ? 'Seçilen ürünlerin görselleri eşlenmemiş: ürün sayfasında görselleri eşleyip yeniden gönderin.' : 'Seçilen mağazalara gidecek bir güncelleme yok.', kind: 'warning' })
+      onDone({ title: 'Gönderilecek Güncelleme Yok', message: waiting.length ? 'Seçilen ürünlerin görselleri eşlenmemiş; görselleri eşleyip yeniden gönderin.' : 'Seçilen mağazalara gidecek bir güncelleme yok.', kind: 'warning' })
       return
     }
     const models = (ids: readonly string[]) => modelCount(ids.map(id => ({ id })))
@@ -204,7 +204,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
     if (pictureStores(record, preferences.fields).length) {
       const gap = pictureGap(record.id)
       if (gap === undefined) return { text: 'Görseller kontrol ediliyor', tone: 'neutral' }
-      if (gap === 'failed') return { text: 'Görseller okunamadı, görsel giden mağazaya gönderilmez', tone: 'danger' }
+      if (gap === 'failed') return { text: 'Görseller okunamadı, gönderilmez', tone: 'danger' }
       if (gap > 0) return { text: `Görseli eşlenmemiş: ${format(gap)} varyant`, tone: 'danger' }
     }
     const stores = updateConnections.filter(connection => isOnMarketplace(record, connection)).length
