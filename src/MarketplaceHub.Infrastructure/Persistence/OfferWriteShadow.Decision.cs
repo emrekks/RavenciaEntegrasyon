@@ -18,7 +18,7 @@ internal sealed partial class OfferWriteShadow
     public const string DecideFromKey = "MarketplaceSync:OfferWriteModel:DecideFrom";
     public const string DecideFromModel = "MODEL";
     // F3 (owner's F2 approval of 13 Dec 2026, live on Trendyol since 14 Dec): platforms deciding from the model unless set to LEGACY.
-    internal static readonly IReadOnlySet<string> ModelByDefault = new HashSet<string>(StringComparer.Ordinal) { PlatformCodes.Trendyol, PlatformCodes.N11, PlatformCodes.Shopify, PlatformCodes.Hepsiburada };
+    internal static readonly IReadOnlySet<string> ModelByDefault = new HashSet<string>(StringComparer.Ordinal) { PlatformCodes.Trendyol, PlatformCodes.N11, PlatformCodes.Shopify, PlatformCodes.Hepsiburada, PlatformCodes.Pazarama };
 
     private readonly ConcurrentDictionary<string, (bool On, long ReadAt)> decideFrom = new(StringComparer.Ordinal);
     private long decidedByModel, decisionFellBack, decisionNoCode, decisionReadFailures;
