@@ -45,32 +45,56 @@ export async function runStability(page, { shots, tag, name, button, prepare, ho
     states.push({ label, ...(await measureParts(page)) })
     if (shots) await page.screenshot({ path: `${shots}/${tag}-${name}-${label}.png` })
   }
+  // What the window shows right now, in one line: a wait that runs out names its step and this (the report keeps one line, and
+  // "locator.waitFor: Timeout 30000ms exceeded" alone named neither the step nor the state it was stuck in).
+  const where = () => page.evaluate(() => {
+    const text = selector => document.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 80) ?? '-'
+    const save = document.querySelector('.rr-modal.rr-qe-modal > .rr-m-foot .rv-draftbar-actions > .rr-btn.rr-primary')
+    return `satır "${text('.rr-modal.rr-qe-modal > .rr-m-foot .rv-draftbar-text-foot')}", düğme "${save?.textContent?.trim() ?? '-'}"${save?.disabled ? ' (kapalı)' : ''}, değişiklik ${save?.dataset.count ?? 0}, onay penceresi ${document.querySelector('[role="alertdialog"]') ? 'açık' : 'yok'}`
+  }).catch(() => 'durum okunamadı')
+  const fail = async (step, error) => new Error(`${step}: ${String(error.message).split(/\r?\n/)[0]} [${await where()}]`)
+  const until = async (step, locator) => { try { await locator.waitFor() } catch (error) { throw await fail(step, error) } }
+  // The write request stands at the hold. The foot says "Kaydediliyor…" the moment Kaydet is confirmed, but the request leaves a little
+  // later (the page reads its token and builds the call first): releasing on the label alone let a late request run past the hold
+  // and be answered by the mock as a success, so the failing turn never showed its red line (Validate 18 Dec 2026, twice).
+  const caught = async step => {
+    let timer
+    try { await Promise.race([hold.caught(), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('kayıt isteği hiç gelmedi')), 15000) })]) } catch (error) { throw await fail(step, error) } finally { clearTimeout(timer) }
+  }
+  // A typed value is a draft once the save button counts it (data-count); only then is Kaydet pressed.
+  const edit = async value => {
+    await input.focus(); await input.fill(value); await input.blur()
+    await until('taslak sayacı', page.locator(`${parts.primary}[data-count="1"]`))
+  }
   await page.locator(button).first().click()
   const input = page.locator(parts.input).first()
-  await input.waitFor()
+  await until('pencere açılışı (ilk giriş kutusu)', input)
   if (prepare) await prepare(page)
   // On a phone the first focus scrolls the box to the middle (250 ms later, smoothly): let it settle before the states are compared.
   await input.focus(); await page.waitForTimeout(800); await input.blur()
   await take('0-acik')
-  await input.focus(); await input.fill('7'); await input.blur()
+  await edit('7')
   await take('1-duzenleme')
   await page.locator(parts.primary).click()
-  await page.locator(dialogSave).waitFor()
+  await until('onay penceresi', page.locator(dialogSave))
   await take('2-onay')
   hold.arm('ok')
   await page.locator(dialogSave).click()
-  await page.locator(`${parts.primary}:has-text("Kaydediliyor")`).waitFor()
+  await caught('kayıt isteği (ilk tur)')
+  await until('Kaydediliyor durumu (ilk tur)', page.locator(`${parts.primary}:has-text("Kaydediliyor")`))
   await take('3-kaydediliyor')
   hold.release()
-  await page.locator('.rr-modal.rr-qe-modal > .rr-m-foot .rv-draftbar-text-foot.rv-draftbar-ok').waitFor()
+  await until('Kaydedildi satırı', page.locator('.rr-modal.rr-qe-modal > .rr-m-foot .rv-draftbar-text-foot.rv-draftbar-ok'))
   await take('4-kaydedildi')
-  await input.focus(); await input.fill('9'); await input.blur()
+  await edit('9')
   await page.locator(parts.primary).click()
+  await until('onay penceresi (hata turu)', page.locator(dialogSave))
   hold.arm('fail')
   await page.locator(dialogSave).click()
-  await page.locator(`${parts.primary}:has-text("Kaydediliyor")`).waitFor()
+  await caught('kayıt isteği (hata turu)')
+  await until('Kaydediliyor durumu (hata turu)', page.locator(`${parts.primary}:has-text("Kaydediliyor")`))
   hold.release()
-  await page.locator('.rr-modal.rr-qe-modal > .rr-m-foot .rv-draftbar-text-foot.rv-draftbar-warn').waitFor()
+  await until('Hata satırı', page.locator('.rr-modal.rr-qe-modal > .rr-m-foot .rv-draftbar-text-foot.rv-draftbar-warn'))
   await take('5-hata')
   return states
 }
@@ -117,13 +141,21 @@ export function singleScrollCheck() {
   return [...new Set(out)]
 }
 
-/** Holds the next write request of the window until release() and answers it as ok (204) or as a refusal (500). */
+/**
+ * Holds the next write request of the window until release() and answers it as ok (204) or as a refusal (500). caught() settles
+ * once that request has reached the hold: release only after it, or a request that comes later passes the released hold unheld.
+ */
 export async function installWriteHold(page) {
   let mode = null; let gate = null; let open = () => undefined
+  let caught = Promise.resolve(); let markCaught = () => undefined
   await page.route(url => /\/api\/v1\/(variants|channel-offers|inventory)\//.test(url.pathname), async (route, request) => {
     if (request.method() === 'GET' || !mode) return route.fallback()
-    const answer = mode; await gate
+    const answer = mode; markCaught(); await gate
     return answer === 'fail' ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ title: 'Sunucu hatası', detail: 'Sunucu hatası' }) }) : /\/variants\/price-writes$/.test(new URL(request.url()).pathname) ? route.fallback() : route.fulfill({ status: 204 })
   })
-  return { arm: next => { mode = next; gate = new Promise(done => { open = done }) }, release: () => { open(); mode = null } }
+  return {
+    arm: next => { mode = next; gate = new Promise(done => { open = done }); caught = new Promise(done => { markCaught = done }) },
+    caught: () => caught,
+    release: () => { open(); mode = null },
+  }
 }
