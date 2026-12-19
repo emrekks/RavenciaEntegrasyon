@@ -94,6 +94,7 @@ body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
 
 /* Pagination and floating bulk bar */
 .app-shell.stitch-shell main .reference-invoices-page .rr-pager { padding: 12px 16px 0; } /* the list card has no inset of its own */
+@media (min-width: 1025px) { .app-shell.stitch-shell main .reference-invoices-page .rr-pager { border-top: 1px solid var(--rr-line); } } /* the list drops its last row line, so the pager draws it */
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-bulk-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px 10px 16px; } /* docking, surface and motion: StickyActionBar */
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-bulk-toolbar > span { flex: 1; font-weight: 500; }
 
