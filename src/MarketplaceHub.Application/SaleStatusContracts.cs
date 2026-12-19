@@ -46,7 +46,8 @@ public sealed record SaleStatusPlatform(string Code, bool WholeFamily, string Co
     public bool StockSendOpens { get; init; }
     // OpenWhenUnmarked: its list names only the switch's closing (Shopify DRAFT) and no state of an open product, so a listed
     // product without a closure is open as far as the switch goes. Only the job's own read takes it so; the stored state stays
-    // unknown (ACTIVE is no proof of sale on a sales channel: marketplace-docs/shopify.md "Sale state").
+    // unknown unless the Online Store lists it (ACTIVE alone is no proof of sale on a sales channel: marketplace-docs/shopify.md
+    // "Sale state", ShopifyCatalogSaleState).
     public bool OpenWhenUnmarked { get; init; }
     // ClosesAsDraft: closing takes the whole product back to a draft (Shopify), which the window tells.
     public bool ClosesAsDraft { get; init; }
