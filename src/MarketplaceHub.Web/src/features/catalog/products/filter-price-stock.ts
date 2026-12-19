@@ -8,7 +8,7 @@ import { channelOffer, hasAtMostTwoDecimals, PANEL_PRICE_CHOICE, panelPrices, pa
 import type { Product, Variant } from '../shared'
 import { parseStockInput, stockTarget, type VariantStockSet } from '../variant-stock-set'
 import { adjustedPrices, readPriceAdjustment } from './quick-price-adjust'
-import type { PriceOperation } from './quick-price-operations'
+import { appliedListText, type PriceOperation } from './quick-price-operations'
 import type { PriceCellDraft } from './quick-edit-price-save'
 
 // A variant of the filter: card is the list's card (its own default prices), variant the model's read (version, offers, on-hand).
@@ -31,7 +31,8 @@ function skipper() {
 }
 const capital = (text: string) => text ? text[0].toLocaleUpperCase('tr-TR') + text.slice(1).replace(/\.$/, '') : text
 
-export type PriceEdit = { columnId: string; operation: PriceOperation; sale: string; list: string }
+// mirrorList: Liste Fiyatına da Uygula, the list price box left empty taking the sale price box (quick-price-operations.ts).
+export type PriceEdit = { columnId: string; operation: PriceOperation; sale: string; list: string; mirrorList?: boolean }
 export type PriceCell = { cardId: string; sku: string; before: Prices; after: { listPrice: number; salePrice: number }; draft: PriceCellDraft }
 export type FilterPricePlan = { cells: PriceCell[]; skipped: FilterSkip[]; unchanged: number; jumps: PriceCell[]; by: { sale: number | null; list: number | null } }
 
@@ -60,7 +61,7 @@ export function planFilterPrices(items: readonly FilterVariantItem[], columns: r
   const column = columns.find(item => item.id === edit.columnId)
   if (!column) return { ok: false, message: 'Fiyatın yazılacağı yeri seçin.' }
   const panel = column.id === PANEL_PRICE_CHOICE
-  const read = readEdit(edit, column.takesListPrice)
+  const read = readEdit({ ...edit, list: appliedListText(edit.sale, edit.list, edit.mirrorList === true) }, column.takesListPrice)
   if (!read.ok) return read
   const channels = columns.filter(item => item.id !== PANEL_PRICE_CHOICE)
   const skipped = skipper()
@@ -98,6 +99,7 @@ export function planFilterPrices(items: readonly FilterVariantItem[], columns: r
 // What the price confirmation says the rule does: "satış fiyatı %10 artırılacak", "satış ve liste fiyatı 50,00 ₺ azaltılacak".
 export function priceRuleText(operation: PriceOperation, by: { sale: number | null; list: number | null }) {
   const amount = (value: number) => operation === 'PERCENT_UP' || operation === 'PERCENT_DOWN' ? `%${value.toLocaleString('tr-TR')}` : money(value)
+  if (operation === 'SET' && by.sale != null && by.sale === by.list) return `satış ve liste fiyatı ${money(by.sale)} yapılacak`
   if (operation === 'SET') return [by.sale != null ? `satış fiyatı ${money(by.sale)}` : '', by.list != null ? `liste fiyatı ${money(by.list)}` : ''].filter(Boolean).join(', ') + ' yapılacak'
   const verb = operation === 'PERCENT_UP' || operation === 'AMOUNT_UP' ? 'artırılacak' : 'azaltılacak'
   if (by.sale != null && by.list != null) return by.sale === by.list ? `satış ve liste fiyatı ${amount(by.sale)} ${verb}` : `satış fiyatı ${amount(by.sale)}, liste fiyatı ${amount(by.list)} ${verb}`

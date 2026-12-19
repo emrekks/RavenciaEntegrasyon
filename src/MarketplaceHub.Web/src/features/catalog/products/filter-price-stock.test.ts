@@ -72,6 +72,29 @@ describe('the filter-wide price change', () => {
     ])
   })
 
+  // Liste Fiyatına da Uygula (ticked at first): the empty list box takes the sale box, so "%10 artır" moves a 999 / 999 variant's
+  // both prices; unticked, the list price stays and a variant whose sale price would pass it is left out. A list price typed wins.
+  it('Liste Fiyatına da Uygula moves the list price by the sale price’s rule unless a list price is typed', () => {
+    const items = [priced('A', 999, 999), priced('B', 100, 150)]
+    const plan = (edit: { operation: 'SET' | 'PERCENT_UP'; sale: string; list: string; mirrorList: boolean }) => {
+      const result = planFilterPrices(items, columns, { columnId: 'PANEL', ...edit }, key)
+      if (!result.ok) throw new Error(result.message)
+      return result.plan
+    }
+    const off = plan({ operation: 'PERCENT_UP', sale: '10', list: '', mirrorList: false })
+    expect(off.cells.map(cell => [cell.sku, cell.after])).toEqual([['B', { listPrice: 150, salePrice: 110 }]])
+    expect(off.skipped).toEqual([{ reason: 'Liste fiyatı satış fiyatından küçük kalır', skus: ['A'] }])
+    const on = plan({ operation: 'PERCENT_UP', sale: '10', list: '', mirrorList: true })
+    expect(on.cells.map(cell => [cell.sku, cell.after])).toEqual([['A', { listPrice: 1098.9, salePrice: 1098.9 }], ['B', { listPrice: 165, salePrice: 110 }]])
+    expect(on.by).toEqual({ sale: 10, list: 10 })
+    expect(priceConfirmation({ products: 223, plan: on, column: columns[0], operation: 'PERCENT_UP' }).lines[0]).toBe('Filtredeki 223 ürünün 2 varyantında satış ve liste fiyatı %10 artırılacak.')
+    const typed = plan({ operation: 'PERCENT_UP', sale: '10', list: '20', mirrorList: true })
+    expect(typed.cells.map(cell => cell.after)).toEqual([{ listPrice: 1198.8, salePrice: 1098.9 }, { listPrice: 180, salePrice: 110 }])
+    const set = plan({ operation: 'SET', sale: '1200', list: '', mirrorList: true })
+    expect(set.cells.map(cell => cell.after)).toEqual([{ listPrice: 1200, salePrice: 1200 }, { listPrice: 1200, salePrice: 1200 }])
+    expect(priceRuleText('SET', set.by)).toBe('satış ve liste fiyatı 1.200,00 ₺ yapılacak')
+  })
+
   it('says the rule in plain words', () => {
     expect(priceRuleText('PERCENT_UP', { sale: 10, list: null })).toBe('satış fiyatı %10 artırılacak')
     expect(priceRuleText('PERCENT_DOWN', { sale: 7.5, list: 5 })).toBe('satış fiyatı %7,5, liste fiyatı %5 azaltılacak')

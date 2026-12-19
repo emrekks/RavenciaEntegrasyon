@@ -18,8 +18,8 @@ import { quickEditJumpLines } from './quick-edit-jumps'
 import { quickEditVariantItems, quickStockCellValue, type SavedStock } from './quick-edit-products'
 import { quickEditDraftValues, type QuickEditDraftChange, type QuickEditDraftRow, type QuickEditDraftValues } from './quick-edit-draft'
 import { PanelSelect, type PanelSelectOption } from '../../../shared/PanelSelect'
-import type { PriceOperation } from './quick-price-operations'
-import { draftedPrices, listPassHint, PriceStepFields, QuickPriceCell, QuickPriceInput, QuickStockInput, valueKindOf, valueLabels, type PriceSide } from './quick-edit-price-parts'
+import { appliedListText, type PriceOperation } from './quick-price-operations'
+import { draftedPrices, listPassHint, MirrorListCheck, PriceStepFields, QuickPriceCell, QuickPriceInput, QuickStockInput, valueKindOf, valueLabels, type PriceSide } from './quick-edit-price-parts'
 import { PlatformSquareMark } from '../../../shared/platform-square-mark'
 import { savePriceCellsFor, useSaveOnce, type PriceCellDraft } from './quick-edit-price-save'
 import { QuickEditResult, quickEditTone } from './QuickEditResult'
@@ -178,7 +178,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const removePriceDrafts = priceDrafts.remove
   useEffect(() => { if (settledPriceKey) removePriceDrafts(settledPriceKey.split('\n')) }, [settledPriceKey, removePriceDrafts])
   const selection = useMatrixSelection(selectable); const activeSelection = selection.ids
-  const [stockAction, setStockAction] = useState<'SET' | 'ADD' | 'SUBTRACT'>('SET'); const [notice, setNotice] = useState(''); const [saving, setSaving] = useState(false); const saveOnce = useSaveOnce(); const [priceOperation, setPriceOperation] = useState<PriceOperation>('SET')
+  const [stockAction, setStockAction] = useState<'SET' | 'ADD' | 'SUBTRACT'>('SET'); const [notice, setNotice] = useState(''); const [saving, setSaving] = useState(false); const saveOnce = useSaveOnce(); const [priceOperation, setPriceOperation] = useState<PriceOperation>('SET'); const [mirrorList, setMirrorList] = useState(true)
   // Where a price change goes: the panel's own price (preset: it sends nothing to a marketplace) or one channel the
   // person picks (its offer updated, or created when the variant has none there). The screen never picks a channel.
   // The per-variant table: stock, the panel price and every channel's price side by side, each saved on its own.
@@ -324,9 +324,9 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     if (!priceRequested && !stockRequested) return refuse('Değer Girilmedi', 'Uygulanacak fiyat veya stok değerini girin.')
     // Read as Turkish ("1.250" is 1250); a stock fraction is refused, not rounded.
     const { adjustedPrices, readPriceAdjustment } = await import('./quick-price-adjust')
-    const adjusting = readPriceAdjustment(stepValue === 'price' ? priceOperation : 'SET', salePrice, listPrice, showListPrice)
+    const adjusting = readPriceAdjustment(stepValue === 'price' ? priceOperation : 'SET', salePrice, listApplied, showListPrice)
     if (adjusting && !adjusting.ok) return refuse('Geçersiz Değer', adjusting.message)
-    const values = bulkEditValues({ showListPrice, listPrice: stepValue === 'price' && !adjusting ? listPrice : '', salePrice: stepValue === 'price' && !adjusting ? salePrice : '', stockAmount: stepValue === 'stock' ? stockAmount : '' })
+    const values = bulkEditValues({ showListPrice, listPrice: stepValue === 'price' && !adjusting ? listApplied : '', salePrice: stepValue === 'price' && !adjusting ? salePrice : '', stockAmount: stepValue === 'stock' ? stockAmount : '' })
     if (!values.ok) return refuse('Geçersiz Değer', values.message)
     const { list, sale, amount } = values
     // Tümüne Uygula only fills the drafts of the table (owner, 18 Nov 2026): the values are checked and shown in their
@@ -482,10 +482,10 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   // The value's column titles over the boxes of every card, and the width its boxes need.
   const valueHeads = valueKind === 'both' ? ['Satış', 'Liste'] : valueKind === 'stock' ? ['Stok'] : valueKind === 'cost' ? ['Maliyet'] : ['Fiyat']
   const valueNoun = valueKind === 'stock' ? 'stoğu' : valueKind === 'cost' ? 'maliyeti' : 'fiyatı'
-  const priceField = (label: string, value: string, set: (value: string) => void, className?: string) => <label className={`rr-fld${className ? ` ${className}` : ''}`}><small data-short={label.replace(' Fiyatı', '')}>{label}</small><input className="rr-in rr-num" type="text" inputMode="decimal" autoComplete="off" value={value} onChange={event => set(event.target.value)} placeholder={onPhoneScreen() ? label.replace(/ Fiyatı| \(.*\)/g, '') : 'Değiştirme'} aria-label={label} /></label>
+  const priceField = (label: string, value: string, set: (value: string) => void, className?: string, hint?: string) => <label className={`rr-fld${className ? ` ${className}` : ''}`}><small data-short={label.replace(' Fiyatı', '')}>{label}</small><input className="rr-in rr-num" type="text" inputMode="decimal" autoComplete="off" value={value} onChange={event => set(event.target.value)} placeholder={onPhoneScreen() ? label.replace(/ Fiyatı| \(.*\)/g, '') : hint ?? 'Değiştirme'} aria-label={label} /></label>; const mirrorShown = stepValue === 'price' && valueKind === 'both' && showListPrice; const listApplied = appliedListText(salePrice, listPrice, mirrorShown && mirrorList)
   const valueFields = valueKind === 'stock' ? null : valueKind === 'cost' && draft ? priceField(valueHeading, costAmount, setCostAmount, 'rr-qe-f140')
     : <PriceStepFields kind={valueKind} heading={valueHeading} operation={priceOperation} onOperation={value => { setNotice(''); setPriceOperation(value) }}
-        sale={valueKind === 'cost' ? costAmount : salePrice} list={listPrice} onSale={valueKind === 'cost' ? setCostAmount : setSalePrice} onList={setListPrice} field={priceField} withOperation={!draft} />
+        sale={valueKind === 'cost' ? costAmount : salePrice} list={listPrice} onSale={valueKind === 'cost' ? setCostAmount : setSalePrice} onList={setListPrice} field={priceField} withOperation={!draft} mirrorList={mirrorShown && mirrorList} />
   const stockFields = <><div className="rr-fld rr-qe-f200 rr-qe-fstock"><small>Stok İşlemi</small><PanelSelect ariaLabel="Stok İşlemi" value={stockAction} onChange={setStockAction} triggerLabel={onPhoneScreen() ? { SET: 'Eşitle', ADD: 'Ekle', SUBTRACT: 'Çıkar' }[stockAction] : undefined} options={[{ value: 'SET', label: 'Bu Sayıya Eşitle' }, { value: 'ADD', label: 'Bu Kadar Ekle (+)' }, { value: 'SUBTRACT', label: 'Bu Kadar Çıkar (−)' }]} /></div><label className="rr-fld rr-qe-f120"><small>Miktar (Adet)</small><input className="rr-in rr-num" type="text" inputMode="numeric" autoComplete="off" value={stockAmount} onChange={event => setStockAmount(event.target.value)} placeholder="Miktar" aria-label="Miktar (Adet)" /></label></>
   const typedFor = (tab: ValueTab) => { const typed = bulk[draft && tab.kind !== 'draftChannel' ? 'draft' : tab.id] ?? emptyBulk; return (tab.field === 'stock' ? typed.stock : tab.field === 'costPrice' ? typed.cost : tab.field === 'listPrice' || tab.field === 'list' ? typed.list : tab.field === 'both' ? typed.sale + typed.list : typed.sale).trim() !== '' }
   const tabHasDraft = (tab: ValueTab) => typedFor(tab) || (tab.kind === 'draftChannel' && Object.entries(channelDrafts).some(([key, cell]) => { const [rowKey, connectionId] = key.split('|'); const original = channelOriginal(rowKey, connectionId); return connectionId === tab.columnId && original != null && (cell.list !== original.list || cell.sale !== original.sale) })) || (tab.kind === 'stock' ? stockDrafts.count > 0 : tab.kind === 'cost' ? costDrafts.count > 0 : tab.kind === 'price' ? [...priceDrafts.entries].some(([key, entry]) => key.endsWith(`|${tab.columnId}`) && (tab.field === 'both' ? !samePriceDraft(entry.value, entry.original) : entry.value[tab.field as 'sale' | 'list'] !== entry.original[tab.field as 'sale' | 'list'])) : false)
@@ -592,7 +592,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       <Suspense fallback={null}><QuickEditBar open idle={!draft && activeSelection.length < 2} count={activeSelection.length} lead={!draft && activeSelection.length < 2 ? 'Varyant Seçin' : draft && !activeSelection.length ? 'Seçim Yok' : undefined} hideApply={Boolean(draft)} two={valueKind !== 'stock'}
         summary={!draft && activeSelection.length < 2 ? 'Uygulamak için en az iki varyant' : activeSelection.length ? selectionSummary(activeSelection.flatMap(id => itemById.get(id)?.variant ?? [])) : `${targetIds.length} varyantın tümüne`} fields={valueKind === 'stock' ? stockFields : valueFields} canApply={targetIds.length > 0 && canApply} busy={saving}
           onClear={() => selection.clear()}
-          notes={<><p className="rr-qe-applied" role="status" aria-live="polite">{applied.split('\n').map((line, index) => index ? <small key={line}>{line}</small> : <span key={line}>{line}</span>)}</p>{stepValue === 'price' ? <AdjustNotes operation={priceOperation} sale={salePrice} list={listPrice} takesListPrice={showListPrice} columnId={priceConnectionId} items={targetIds.flatMap(id => itemById.get(id) ?? [])}
+          notes={<>{mirrorShown && <MirrorListCheck checked={mirrorList} onChange={setMirrorList} />}<p className="rr-qe-applied" role="status" aria-live="polite">{applied.split('\n').map((line, index) => index ? <small key={line}>{line}</small> : <span key={line}>{line}</span>)}</p>{stepValue === 'price' ? <AdjustNotes operation={priceOperation} sale={salePrice} list={listApplied} takesListPrice={showListPrice} columnId={priceConnectionId} items={targetIds.flatMap(id => itemById.get(id) ?? [])}
           draftOf={id => { const key = priceKey(id, priceConnectionId); const entry = priceDrafts.get(key); return entry && livePriceDraft(key, entry).value }} /> : null}</>} /></Suspense>
     </form>
   </RrModal>
