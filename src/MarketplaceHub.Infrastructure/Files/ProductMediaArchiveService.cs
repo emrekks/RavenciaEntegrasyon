@@ -458,7 +458,7 @@ public sealed class ProductMediaArchiveService(
     // The tenant filter is null there. Returns how many records went.
     public static async Task<int> RemoveOrphansAsync(AppDbContext db, ProductMediaArchiveStore store, Guid? tenantId, int max, CancellationToken cancellationToken)
     {
-        var orphans = await db.FileAssetArchives
+        var orphans = await db.FileAssetArchives.AcrossTenants("FileAssetArchive@ProductMediaArchiveService.RemoveOrphansAsync", "FileAsset@ProductMediaArchiveService.RemoveOrphansAsync")
             .Where(x => (tenantId == null || x.TenantId == tenantId) && !db.FileAssets.Any(asset => asset.Id == x.AssetRef))
             .OrderBy(x => x.Id).Take(max).ToListAsync(cancellationToken);
         foreach (var orphan in orphans)

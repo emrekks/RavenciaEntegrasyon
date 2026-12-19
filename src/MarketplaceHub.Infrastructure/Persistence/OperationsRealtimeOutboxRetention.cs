@@ -25,14 +25,14 @@ public static class OperationsRealtimeOutboxRetention
         CancellationToken cancellationToken)
     {
         var cutoff = now.ToUniversalTime() - RetentionPeriod;
-        var expiredIds = db.IntegrationOutboxEvents.AsNoTracking()
+        var expiredIds = db.IntegrationOutboxEvents.AcrossTenants("IntegrationOutboxEvent@OperationsRealtimeOutboxRetention.DeleteExpiredPublishedBatchAsync").AsNoTracking()
             .Where(row => row.PublishedAt != null && row.PublishedAt < cutoff)
             .OrderBy(row => row.PublishedAt)
             .ThenBy(row => row.Id)
             .Select(row => row.Id)
             .Take(BatchSize);
 
-        return db.IntegrationOutboxEvents
+        return db.IntegrationOutboxEvents.AcrossTenants("IntegrationOutboxEvent@OperationsRealtimeOutboxRetention.DeleteExpiredPublishedBatchAsync")
             .Where(row => expiredIds.Contains(row.Id))
             .ExecuteDeleteAsync(cancellationToken);
     }

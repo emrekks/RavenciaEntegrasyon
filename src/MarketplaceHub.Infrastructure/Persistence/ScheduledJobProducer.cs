@@ -96,7 +96,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         var timing = SchedulerTimingSettings.From(configuration);
         added += await PrepareQueuePassAsync(now, cancellationToken);
         var policies = await SchedulablePoliciesAsync(cancellationToken);
-        var bootstrapConnections = (await db.IntegrationJobs.AsNoTracking()
+        var bootstrapConnections = (await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledJobProducer.EnqueueDueAsync").AsNoTracking()
             .Where(x => x.ConnectionId != null
                 && x.JobDedupKey.StartsWith(MarketplaceJobTypes.ActivationBootstrapPrefix)
                 && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
@@ -153,7 +153,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         // user saving a policy meanwhile no longer throws the whole pass away, and the save does not conflict
         // with this write either.
         if (scheduledPolicyIds.Count > 0)
-            await db.ConnectionSyncPolicies
+            await db.ConnectionSyncPolicies.AcrossTenants("ConnectionSyncPolicy@ScheduledJobProducer.EnqueueDueAsync")
                 .Where(policy => scheduledPolicyIds.Contains(policy.Id))
                 .ExecuteUpdateAsync(setters => setters.SetProperty(policy => policy.LastScheduledAt, now), cancellationToken);
         return added;
@@ -197,7 +197,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
     private async Task<List<(ConnectionSyncPolicy Policy, PlatformConnection Connection)>> SchedulablePoliciesAsync(CancellationToken cancellationToken)
     {
         // The stock retry row is read also while it is off: it runs while one of the retired stock rows is on (StockRetryEnabled).
-        var loadedPolicies = await (from policy in db.ConnectionSyncPolicies.AsNoTracking()
+        var loadedPolicies = await (from policy in db.ConnectionSyncPolicies.AcrossTenants("ConnectionSyncPolicy@ScheduledJobProducer.EnqueueDueAsync").AsNoTracking()
                                     join connection in db.PlatformConnections.AsNoTracking()
                                         on new { policy.TenantId, Id = policy.ConnectionId } equals new { connection.TenantId, connection.Id }
                                     where (policy.Enabled || policy.ResourceType == StockRetryPolicy) && policy.ResourceType != "PRODUCTS" && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
@@ -533,14 +533,14 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
     }
 
     internal Task<bool> ConnectionsWithoutPoliciesExistAsync(CancellationToken cancellationToken) =>
-        db.PlatformConnections.AsNoTracking().AnyAsync(connection => (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
+        db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.ConnectionsWithoutPoliciesExistAsync").AsNoTracking().AnyAsync(connection => (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
             && (connection.PlatformCode == PlatformCodes.Trendyol || connection.PlatformCode == PlatformCodes.Shopify || connection.PlatformCode == PlatformCodes.Hepsiburada
                 || connection.PlatformCode == PlatformCodes.N11 || connection.PlatformCode == PlatformCodes.Pazarama || connection.PlatformCode == PlatformCodes.PttAvm)
             && !db.ConnectionSyncPolicies.Any(policy => policy.TenantId == connection.TenantId && policy.ConnectionId == connection.Id && policy.ResourceType == "ORDERS"), cancellationToken);
 
     internal async Task<HashSet<Guid>> HealthyWebhookConnectionsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var subscriptions = await db.WebhookSubscriptions.AsNoTracking()
+        var subscriptions = await db.WebhookSubscriptions.AcrossTenants("WebhookSubscription@ScheduledJobProducer.HealthyWebhookConnectionsAsync").AsNoTracking()
             .Where(x => x.Status == "ACTIVE" && x.ExternalSubscriptionId != null)
             .Select(x => new { x.TenantId, x.ConnectionId, x.LastReceivedAt, x.VerifiedAt })
             .ToListAsync(cancellationToken);
@@ -622,7 +622,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         if (connectionIds.Length == 0) return (failing, backedOff);
         // Only the connection's scheduled reads count (the scheduler's "scheduled:" key and a read job type, never a write, a
         // user's request, an invoice or price/stock job): an outage holds every background poll, a quota refusal its lock group.
-        var retrying = await db.IntegrationJobs.AsNoTracking()
+        var retrying = await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledJobProducer.FailingConnectionsAsync").AsNoTracking()
             .Where(x => x.Status == JobStatus.RetryScheduled && x.ConnectionId != null && connectionIds.Contains(x.ConnectionId.Value)
                 && x.JobDedupKey.StartsWith(ScheduledReadSupersession.ScheduledPrefix) && x.TriggerType != "user")
             .Select(x => new { ConnectionId = x.ConnectionId!.Value, x.JobType, x.JobDedupKey, x.LastErrorCode })
@@ -642,7 +642,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
 
     // The tenants with a reference read queued or running (any trigger: a mapping's read, a backfill, a scheduled one).
     private async Task<HashSet<Guid>> ReferenceBusyTenantsAsync(CancellationToken cancellationToken) =>
-        (await db.IntegrationJobs.AsNoTracking()
+        (await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledJobProducer.ReferenceBusyTenantsAsync").AsNoTracking()
             .Where(x => ReferenceJobTypes.Contains(x.JobType) && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
             .Select(x => x.TenantId)
             .Distinct()
@@ -662,7 +662,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         var latest = new Dictionary<Guid, DateTimeOffset>();
         foreach (var batch in policies.Select(due => due.Connection.Id).Distinct().Chunk(BatchedReadSize))
         {
-            var rows = await db.PlatformConnections.AsNoTracking().Where(connection => batch.Contains(connection.Id))
+            var rows = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.LatestQuestionAtAsync").AsNoTracking().Where(connection => batch.Contains(connection.Id))
                 .Select(connection => new
                 {
                     connection.Id,
@@ -681,7 +681,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         var latest = new Dictionary<Guid, DateTimeOffset>();
         foreach (var batch in policies.Select(due => due.Connection.Id).Distinct().Chunk(BatchedReadSize))
         {
-            var rows = await db.PlatformConnections.AsNoTracking().Where(connection => batch.Contains(connection.Id))
+            var rows = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.LatestReturnAtAsync").AsNoTracking().Where(connection => batch.Contains(connection.Id))
                 .Select(connection => new
                 {
                     connection.Id,
@@ -836,7 +836,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
             policy.BumpVersion();
         }
 
-        var scheduledProductJobs = await db.IntegrationJobs
+        var scheduledProductJobs = await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledJobProducer.DisableProductAutomationAsync")
             .Where(x => (x.JobType == MarketplaceJobTypes.ProductSync || x.JobType == MarketplaceJobTypes.ShopifyProductSync)
                 && (x.JobDedupKey.StartsWith("scheduled:products:")
                     || x.JobDedupKey.StartsWith(MarketplaceJobTypes.ActivationBootstrapPrefix) && x.JobDedupKey.EndsWith(":products"))
@@ -854,7 +854,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
 
     private async Task DisableExternalWriteAutomationAsync(CancellationToken cancellationToken)
     {
-        var connections = await db.PlatformConnections
+        var connections = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.DisableExternalWriteAutomationAsync")
             .Where(x => x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11
                 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm || x.PlatformCode == PlatformCodes.Shopify)
             .ToListAsync(cancellationToken);
@@ -879,7 +879,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
             .Where(x => x.PlatformCode == PlatformCodes.Hepsiburada && !WritesEnabled(x.SettingsJson))
             .Select(x => x.Id)
             .ToArray();
-        var policies = await db.ConnectionSyncPolicies
+        var policies = await db.ConnectionSyncPolicies.AcrossTenants("ConnectionSyncPolicy@ScheduledJobProducer.DisableExternalWriteAutomationAsync")
             .Where(x => connectionIds.Contains(x.ConnectionId) && x.Enabled)
             .ToListAsync(cancellationToken);
         // The stock reconcile schedule is left on: it is queued only while the automatic writes are open (decision A).
@@ -890,7 +890,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
             policy.BumpVersion();
         }
 
-        var jobs = await db.IntegrationJobs
+        var jobs = await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledJobProducer.DisableExternalWriteAutomationAsync")
             .Where(x => connectionIds.Contains(x.ConnectionId!.Value)
                 && (x.JobType == MarketplaceJobTypes.StockReconciliation
                     || x.JobType == MarketplaceJobTypes.PriceInventorySync
@@ -912,7 +912,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
     // unchanged; see ConnectionRetestPolicy.
     internal async Task<int> RetestTransientDraftsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var drafts = await db.PlatformConnections.AsNoTracking()
+        var drafts = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.RetestTransientDraftsAsync", "PlatformCredential@ScheduledJobProducer.RetestTransientDraftsAsync").AsNoTracking()
             .Where(x => x.Status == "DRAFT" && x.LastTestedAt != null && x.LastErrorCode != null
                 && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Shopify || x.PlatformCode == PlatformCodes.Hepsiburada
                     || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm)
@@ -952,7 +952,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
     // leased like any other, so it waits out the connection's quota or refusal backoff.
     internal async Task<int> RetestFailedOperationalConnectionsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var failing = await db.PlatformConnections.AsNoTracking()
+        var failing = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.RetestFailedOperationalConnectionsAsync", "PlatformCredential@ScheduledJobProducer.RetestFailedOperationalConnectionsAsync").AsNoTracking()
             .Where(x => (x.Status == "ACTIVE" || x.Status == "VERIFIED") && x.LastErrorCode != null && x.LastErrorCode != ""
                 && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Shopify || x.PlatformCode == PlatformCodes.Hepsiburada
                     || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm)
@@ -1005,7 +1005,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
 
     private async Task EnsureDefaultPoliciesAsync(CancellationToken cancellationToken)
     {
-        var operationalConnections = await db.PlatformConnections.AsNoTracking()
+        var operationalConnections = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.EnsureDefaultPoliciesAsync").AsNoTracking()
             .Where(x => (x.Status == "ACTIVE" || x.Status == "VERIFIED")
                 && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Shopify || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11
                     || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm))
@@ -1014,7 +1014,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         if (operationalConnections.Count == 0) return;
 
         var connectionIds = operationalConnections.Select(x => x.ConnectionId).ToArray();
-        var existing = await db.ConnectionSyncPolicies
+        var existing = await db.ConnectionSyncPolicies.AcrossTenants("ConnectionSyncPolicy@ScheduledJobProducer.EnsureDefaultPoliciesAsync")
             .Where(x => connectionIds.Contains(x.ConnectionId)
                 && (x.ResourceType == "ORDERS" || x.ResourceType == "ORDER_RECOVERY" || x.ResourceType == "ORDER_LIFECYCLE"
                     || x.ResourceType == "ORDER_CARGO_INFO" || x.ResourceType == "ORDER_RECONCILE_SHORT"

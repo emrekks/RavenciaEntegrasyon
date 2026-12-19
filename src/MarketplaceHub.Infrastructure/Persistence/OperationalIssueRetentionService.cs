@@ -27,7 +27,7 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
         // An issue whose state the issue sync derives (OperationalIssueKinds.StateDerived: a failed job still open, a
         // missing listing, a failing sync) closes when its condition clears, however long that takes.
         var derived = OperationalIssueKinds.StateDerived;
-        return await db.OperationalIssues
+        return await db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueRetentionService.ResolveStaleAsync")
             .Where(issue => issue.Status == IssueStatus.Open && issue.LastSeenAt < cutoff && issue.Code != OrderNotImportedCode && issue.Code != TrendyolPriceRefusal.Code
                 && (issue.Kind == null || !derived.Contains(issue.Kind)))
             .ExecuteUpdateAsync(setters => setters
@@ -111,7 +111,7 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
         // send from opening it again on the same values (OfferIssueNoProblem), also after a month with the writes off.
         // The key is parsed here into its connection and variant, and the offers are looked up by those columns (their unique
         // index); a key that does not parse keeps nothing, as before.
-        var expired = db.OperationalIssues
+        var expired = db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueRetentionService.DeleteResolvedAsync")
             .Where(issue => issue.Status == IssueStatus.Resolved && issue.LastSeenAt < cutoff
                 && (issue.ResolvedAt ?? issue.LastSeenAt) < cutoff);
         var marked = (await expired

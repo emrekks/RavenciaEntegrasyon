@@ -21,6 +21,19 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider timeProvider) : this(options) => _timeProvider = timeProvider;
 
+    // ARC-011 F2: the DI scope's tenant filter scope (TenantQueryFilter). Only the container uses this constructor; a context made with
+    // `new` has none, so its model carries no tenant filter whatever the switch says (the lease writes, the migrator, the design-time factory).
+    private readonly TenantQueryScope? _tenantQueryScope;
+
+    public AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider timeProvider, TenantQueryScope tenantQueryScope) : this(options, timeProvider) =>
+        _tenantQueryScope = tenantQueryScope;
+
+    // Whether this context's model carries the tenant filter (Database:TenantFilter:Enforce); part of EF's model cache key.
+    internal bool TenantFilterEnforced => _tenantQueryScope?.Enforced == true;
+
+    // The tenant the filter admits, read by EF each time a filtered query runs; null lets every row through.
+    internal Guid? TenantFilterTenantId => _tenantQueryScope?.TenantId;
+
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<TenantSetting> TenantSettings => Set<TenantSetting>();
     public DbSet<TenantMembership> TenantMemberships => Set<TenantMembership>();
@@ -186,6 +199,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.ConfigureCommissionTariffModels();
         builder.ConfigureMarketplaceFinanceModels();
         builder.ConfigureManualResendModels();
+        // ARC-011 F2: the global tenant filter, last so it sees every entity; switched off (the default) the model is the one of before.
+        if (TenantFilterEnforced) TenantQueryFilter.Apply(builder, this);
     }
 
     // ARC-002 / COD-001 (audit 6 Dec 2026): the synchronous save runs the one save path below instead of a hand-kept copy
@@ -501,8 +516,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         }
     }
 
+    // The model cache key also says whether the tenant filter is on (TenantQueryFilter.ModelCacheKeyFactory).
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
-        optionsBuilder.ReplaceService<IRelationalTransactionFactory, CommitHookTransactionFactory>();
+        optionsBuilder.ReplaceService<IRelationalTransactionFactory, CommitHookTransactionFactory>()
+            .ReplaceService<Microsoft.EntityFrameworkCore.Infrastructure.IModelCacheKeyFactory, TenantQueryFilter.ModelCacheKeyFactory>();
 
     // Runs RefreshDeferredModelValuesAsync after every commit of this context's transactions (each caller's own
     // BeginTransaction(Async) … Commit(Async)), so no transactional caller has to remember it.

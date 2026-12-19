@@ -85,22 +85,22 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
         // records from being verified. A record whose own job (a queued shipment action waiting for its
         // quota) is still queued or running is not verified either: that job writes its outcome itself, and a
         // read made before its request went out would take the action for not applied and drop the record.
-        var ownerJobs = OpenOwnerJobs(db);
-        var bulkJobs = RunningBulkReturnJobs(db);
-        var candidates = await db.ExternalEffectRecords.AsNoTracking()
+        var ownerJobs = OpenOwnerJobs(db).AcrossTenants("IntegrationJob@ExternalEffectSweep.SweepAsync");
+        var bulkJobs = RunningBulkReturnJobs(db).AcrossTenants("IntegrationJob@ExternalEffectSweep.SweepAsync");
+        var candidates = await db.ExternalEffectRecords.AcrossTenants("ExternalEffectRecord@ExternalEffectSweep.SweepAsync").AsNoTracking()
             .Where(x => x.CompletedAt == null && (x.SentAt ?? x.CreatedAt) <= verifyBefore
                 && !ownerJobs.Any(job => job.TenantId == x.TenantId && job.JobType == x.EffectType && job.EffectIdempotencyKey == x.IdempotencyKey)
                 && !bulkJobs.Any(job => job.TenantId == x.TenantId && x.IdempotencyKey.StartsWith(job.JobDedupKey + ":")))
             .Select(x => new { x.Id, x.TenantId, x.CreatedAt, x.ConnectionId, Verifiable = x.ConnectionId != null && x.Action != null })
             .ToListAsync(cancellationToken);
         var verificationKeys = candidates.Where(x => x.Verifiable).SelectMany(x => VerificationKeys(x.Id)).ToArray();
-        var jobs = (await db.IntegrationJobs.AsNoTracking()
+        var jobs = (await db.IntegrationJobs.AcrossTenants("IntegrationJob@ExternalEffectSweep.SweepAsync").AsNoTracking()
                 .Where(x => x.JobType == MarketplaceJobTypes.ExternalEffectReconcile && verificationKeys.Contains(x.JobDedupKey))
                 .Select(x => new { x.TenantId, x.JobDedupKey, x.Status, x.LastErrorCode, x.AttemptCount, x.MaxAttempts })
                 .ToListAsync(cancellationToken))
             .ToLookup(x => x.TenantId);
         var connectionIds = candidates.Where(x => x.ConnectionId is not null).Select(x => x.ConnectionId!.Value).Distinct().ToArray();
-        var operational = (await db.PlatformConnections.AsNoTracking()
+        var operational = (await db.PlatformConnections.AcrossTenants("PlatformConnection@ExternalEffectSweep.SweepAsync").AsNoTracking()
                 .Where(x => connectionIds.Contains(x.Id) && (x.Status == "ACTIVE" || x.Status == "VERIFIED"))
                 .Select(x => x.Id)
                 .ToListAsync(cancellationToken))
@@ -123,7 +123,7 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
             .Select(x => x.Id)
             .ToArray();
         if (dueIds.Length == 0) return 0;
-        var open = await db.ExternalEffectRecords.Where(x => dueIds.Contains(x.Id)).OrderBy(x => x.CreatedAt).ToListAsync(cancellationToken);
+        var open = await db.ExternalEffectRecords.AcrossTenants("ExternalEffectRecord@ExternalEffectSweep.SweepAsync").Where(x => dueIds.Contains(x.Id)).OrderBy(x => x.CreatedAt).ToListAsync(cancellationToken);
         var changed = 0;
         foreach (var effect in open)
         {

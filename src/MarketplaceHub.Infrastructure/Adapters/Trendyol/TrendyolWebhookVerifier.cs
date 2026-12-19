@@ -16,7 +16,7 @@ public sealed class TrendyolWebhookVerifier(AppDbContext db, IDataProtectionProv
 
     public async ValueTask<AdapterResult<VerifiedWebhookEnvelope>> VerifyAsync(ReadOnlyMemory<byte> rawBody, IReadOnlyDictionary<string, string> headers, Guid connectionId, Guid subscriptionId, CancellationToken cancellationToken)
     {
-        var subscription = await db.WebhookSubscriptions.AsNoTracking()
+        var subscription = await db.WebhookSubscriptions.AcrossTenants("WebhookSubscription@TrendyolWebhookVerifier.VerifyAsync").AsNoTracking()
             .SingleOrDefaultAsync(x => x.ConnectionId == connectionId && x.Id == subscriptionId && x.Status == "ACTIVE", cancellationToken);
         if (subscription is null) return AdapterResult<VerifiedWebhookEnvelope>
             .Failure(AdapterErrors.Unsupported("Aktif webhook subscription bulunamadı."));

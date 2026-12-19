@@ -331,6 +331,7 @@
 329|Scoped|MarketplaceHub.Infrastructure.Persistence.InvoiceSubmissionJob|type:MarketplaceHub.Infrastructure.Persistence.InvoiceSubmissionJob
 330|Scoped|MarketplaceHub.Infrastructure.Persistence.InvoiceDocumentFetchJob|type:MarketplaceHub.Infrastructure.Persistence.InvoiceDocumentFetchJob
 331|Scoped|MarketplaceHub.Infrastructure.Persistence.InvoiceStageProbeJob|type:MarketplaceHub.Infrastructure.Persistence.InvoiceStageProbeJob
+332|Scoped|MarketplaceHub.Infrastructure.Persistence.TenantQueryScope|factory
 # tenant filter shadow off, shared circuits on
 0|Singleton|Microsoft.EntityFrameworkCore.Infrastructure.ServiceProviderAccessor|type:Microsoft.EntityFrameworkCore.Infrastructure.ServiceProviderAccessor
 1|Scoped|Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptionsConfiguration`1<MarketplaceHub.Infrastructure.Persistence.AppDbContext>|factory
@@ -662,3 +663,4 @@
 327|Scoped|MarketplaceHub.Infrastructure.Persistence.InvoiceSubmissionJob|type:MarketplaceHub.Infrastructure.Persistence.InvoiceSubmissionJob
 328|Scoped|MarketplaceHub.Infrastructure.Persistence.InvoiceDocumentFetchJob|type:MarketplaceHub.Infrastructure.Persistence.InvoiceDocumentFetchJob
 329|Scoped|MarketplaceHub.Infrastructure.Persistence.InvoiceStageProbeJob|type:MarketplaceHub.Infrastructure.Persistence.InvoiceStageProbeJob
+330|Scoped|MarketplaceHub.Infrastructure.Persistence.TenantQueryScope|factory

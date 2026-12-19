@@ -10818,16 +10818,24 @@ public class PostgreSqlTenantIsolationFixture : IAsyncLifetime
     // ARC-011 F1: the plain fixture adds nothing to its contexts; the shadow fixture below adds the tenant filter shadow (counts only).
     protected virtual DbContextOptionsBuilder<AppDbContext> Observe(DbContextOptionsBuilder<AppDbContext> builder) => builder;
 
-    public AppDbContext CreateContext() => new(Observe(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString)).Options);
+    // ARC-011 F2: with Database__TenantFilter__Enforce=true in the environment (the switch's own variable, which the API test hosts read too)
+    // every context of these fixtures carries the global tenant filter in its model, without a tenant scope, as the worker's loops do: the
+    // suites then show that the filtered model translates every query they run and changes no result (docs/RUNBOOK-GERI-ALMA.md, 16).
+    internal static readonly bool TenantFilterOn = string.Equals(Environment.GetEnvironmentVariable("Database__TenantFilter__Enforce"), "true", StringComparison.OrdinalIgnoreCase);
+
+    private static AppDbContext New(DbContextOptions<AppDbContext> options, TimeProvider? clock = null) =>
+        TenantFilterOn ? new(options, clock ?? TimeProvider.System, new TenantQueryScope(enforced: true)) : clock is null ? new(options) : new(options, clock);
+
+    public AppDbContext CreateContext() => New(Observe(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString)).Options);
 
     // KUYRUK-10 follow-up (16 Nov 2026): a context on which EF's "row limit without OrderBy" warning (10102) throws, for
     // the scheduler tests: a Take/First without an ordering EF keeps reads an arbitrary row.
-    public AppDbContext CreateStrictContext() => new(Observe(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString))
+    public AppDbContext CreateStrictContext() => New(Observe(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString))
         .ConfigureWarnings(warnings => warnings.Throw(CoreEventId.RowLimitingOperationWithoutOrderByWarning)).Options);
 
-    public AppDbContext CreateContextWith(IInterceptor interceptor) => new(Observe(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString)).AddInterceptors(interceptor).Options);
+    public AppDbContext CreateContextWith(IInterceptor interceptor) => New(Observe(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString)).AddInterceptors(interceptor).Options);
 
-    public AppDbContext CreateContext(TimeProvider clock) => new(Observe(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString)).Options, clock);
+    public AppDbContext CreateContext(TimeProvider clock) => New(Observe(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString)).Options, clock);
 
     public virtual Task DisposeAsync() => Task.CompletedTask;
 }
