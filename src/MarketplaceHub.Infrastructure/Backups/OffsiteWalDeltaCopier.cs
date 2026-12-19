@@ -298,7 +298,8 @@ public sealed class OffsiteWalDeltaCopier(
             var driveNames = remote.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
             await RecordAsync(tenantId, started, complete: problems.Count == 0 && pending == 0, problems.Count == 0 ? null : string.Join(" ", problems),
                 remote.Count(item => WalDeltaRules.IsDeltaName(item.Name)), tombstones, keep: name => driveNames.Contains(name) || host.Names.Contains(name), quota, spaceHeld: held > 0);
-            logger.LogInformation("WAL delta turn: {OnHost} on the host, {OnDrive} on Drive ({Uploaded} sent now, {Bytes} bytes), {Pending} waiting for the next turn, {Held} held back for Drive space, {Refused} not sent, {Deleted} removed by retention",
+            logger.LogInformation("WAL delta turn: {OnHost} on the host, {OnDrive} on Drive ({Uploaded} sent now, {Bytes} bytes), {Pending} waiting for the next turn, "
+                + "{Held} held back for Drive space, {Refused} not sent, {Deleted} removed by retention",
                 host.Files.Count, onDrive, uploaded, bytes, pending, held, refused, deleted);
             return problems.Count == 0 ? WalDeltaRunResult.Done : WalDeltaRunResult.Failed;
         }
@@ -399,7 +400,8 @@ public sealed class OffsiteWalDeltaCopier(
     // for the next turn by the time budget are no error, but the last success stays as it was.
     // quota: Drive's storage when this turn read it (it had something to send); spaceHeld: deltas waited for the full copy's
     // reserve (WalDeltaSpaceHeldSince, the panel's "Drive Alanı Yetmiyor" notice), cleared by a turn that held none back.
-    private async Task RecordAsync(Guid tenantId, DateTimeOffset started, bool complete, string? problem, int onDrive, Dictionary<string, DateTimeOffset>? tombstones, Func<string, bool>? keep = null, DriveStorageQuota? quota = null, bool spaceHeld = false)
+    private async Task RecordAsync(Guid tenantId, DateTimeOffset started, bool complete, string? problem, int onDrive, Dictionary<string, DateTimeOffset>? tombstones,
+        Func<string, bool>? keep = null, DriveStorageQuota? quota = null, bool spaceHeld = false)
     {
         var now = timeProvider.GetUtcNow();
         await settingsService.MutateStateAsync(tenantId, state =>
