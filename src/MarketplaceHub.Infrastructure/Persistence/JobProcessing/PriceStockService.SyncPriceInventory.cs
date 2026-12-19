@@ -90,11 +90,11 @@ internal sealed partial class PriceStockService
         // adapter as a manual operation, but it meets the same write switches as every other send (owner decision, 10 Dec 2026).
         var hepsiburadaStageManual = HepsiburadaStageCertificationPolicy.IsStagePriceInventoryUpload(connection, payload.Manual);
         var refusal = await OwnSubmitRefusal(sync, connection, cancellationToken);
-        await ShadowSubmitGate(sync, connection, refusal is null, cancellationToken);
         // Write gates, plan item 6 phase F2: an automatic job's SUBMIT must also pass WritePermission's AutomaticSubmit stage
-        // (MarketplaceSync:WriteGates:AutomaticSubmit:UseWritePermission), a manual one by PanelSendSubmit once
-        // MarketplaceSync:WriteGates:PanelSubmit:UseWritePermission is set (default off, not measured yet); the gates above are
-        // compared with it, and a refusal keeps their code and text.
+        // (MarketplaceSync:WriteGates:AutomaticSubmit:UseWritePermission), a manual one its PanelSendSubmit stage
+        // (MarketplaceSync:WriteGates:PanelSubmit:UseWritePermission, bound since 19 Dec 2026); the gates above are compared with
+        // it, and a refusal keeps their code and text. A job that is neither (the connection-wide send of
+        // POST /connections/{id}/price-inventory-sync-jobs) has no stage in WritePermission and keeps its own gates alone.
         if (payload.Manual || payload.Automatic)
         {
             var verdict = payload.Manual
@@ -151,18 +151,6 @@ internal sealed partial class PriceStockService
         if (Has(WritePermission.Reasons.PriceOff) && !Has(WritePermission.Reasons.GlobalOff) && !Has(WritePermission.Reasons.SwitchOff)) return PolicyDisabled(MarketplaceExternalWritePolicies.Price);
         if (Has(WritePermission.Reasons.StockOff) && !Has(WritePermission.Reasons.GlobalOff) && !Has(WritePermission.Reasons.SwitchOff)) return PolicyDisabled(MarketplaceExternalWritePolicies.Stock);
         return JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", WritesDisabledMessage);
-    }
-
-    // Write gates, plan item 6 phase F1: this SUBMIT's gate decision, compared with WritePermission's SUBMIT stage of its kind (the
-    // owner's send is Manual, the system's own is Automatic). A job that is neither (the connection-wide send of
-    // POST /connections/{id}/price-inventory-sync-jobs: no automatic policy strict, no manual switch) has no stage in
-    // WritePermission yet and is left out. Decides nothing.
-    private Task ShadowSubmitGate(PriceSync sync, PlatformConnection connection, bool allowed, CancellationToken cancellationToken)
-    {
-        var payload = sync.Payload;
-        if (!payload.Manual && !payload.Automatic) return Task.CompletedTask;
-        return ShadowGate(payload.Manual ? "PriceStockService.SubmitGate (manual)" : "PriceStockService.SubmitGate (automatic)", sync.TenantId, connection.Id, allowed, cancellationToken,
-            payload.Manual ? WriteGateStage.PanelSendSubmit : WriteGateStage.AutomaticSubmit);
     }
 
     // The request as it is built now: an owner's resend waits for the order read, then the composer builds it; a scheduled batch checks its prices again at the send.

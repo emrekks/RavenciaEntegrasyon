@@ -117,7 +117,7 @@ internal sealed class SaleStatusScope(AppDbContext db)
     // PTT AVM and Shopify: the model's one product, by its number (UrunId, Shopify's product id: SaleStatusPlatform.ProductNumber):
     // the card's own product link, else the one its colours share, else
     // the model's link an import recorded, else the product kept under its model code. Colours share a product only when it is kept
-    // under that code, as the price and stock send takes it (PriceInventoryComposer.PttAvmProductCodesAsync): one kept under another
+    // under that code, as the price and stock send takes it (PttAvmPriceInventoryBuild.PttAvmProductCodesAsync): one kept under another
     // code is a single colour's own. A card whose colours hang on several products and that names none is not guessed.
     private async Task<Scope> FamilyScopeAsync(Guid tenantId, Guid connectionId, SaleStatusPlatform platform, Selection selection, List<Link> links, HashSet<Guid> linked, HashSet<int> notLinked, CancellationToken cancellationToken)
     {

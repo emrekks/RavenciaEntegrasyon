@@ -90,11 +90,6 @@ internal sealed partial class PriceStockService(
     private OfferWriteObservations? ShadowRebuild => ShadowObservations?.ForRebuild();
     private Guid shadowJobId;
 
-    // Write gates, plan item 6 phase F1: the decision this service just made, compared with WritePermission's stage(s)
-    // (WriteGateShadow). It decides nothing and never fails the run.
-    private Task ShadowGate(string path, Guid tenantId, Guid connectionId, bool allowed, CancellationToken cancellationToken, params WriteGateStage[] stages) =>
-        WriteGateShadow.Current.CompareAsync(db, configuration, path, tenantId, connectionId, allowed, cancellationToken, stages);
-
     // After the run: never fails it and never holds it up longer than the shadow's own short timeout. It reads no clock of the
     // job (the shadow's own stamps are its own), so the job's times stay as they were.
     private async Task RecordShadowAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
@@ -476,7 +471,6 @@ internal sealed partial class PriceStockService(
         var decision = !WritesEnabled(connection.SettingsJson) ? StockProjectionDispatchDecision.Skip : StockProjectionOutboxPolicy.Decide(
             await StrictWritePolicyEnabledAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Stock, cancellationToken),
             await StrictWritePolicyEnabledAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Price, cancellationToken));
-        await ShadowGate("PriceStockService.StockProjectionGate", tenantId, connectionId, decision == StockProjectionDispatchDecision.Dispatch, cancellationToken, WriteGateStage.AutomaticDispatch);
         // Write gates, plan item 6 phase F2: WritePermission's AutomaticDispatch stage must also pass for the change to be dispatched
         // (MarketplaceSync:WriteGates:AutomaticDispatch:UseWritePermission); what is not dispatched stays as the gates above said it
         // (skipped, or held for the price policy with its issue).

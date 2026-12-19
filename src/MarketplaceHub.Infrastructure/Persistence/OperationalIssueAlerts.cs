@@ -207,16 +207,10 @@ public static class OperationalIssueAlerts
         var message = entry.Message.Replace(" · ", ", ", StringComparison.Ordinal);
         if (message.Length > 600) message = message[..600];
         // The bell's card (shared/notifications.ts AppNotification), as the job alerts write it, with every problem it names.
-        string? payload = JsonSerializer.Serialize(new AlertCard(key, message, entry.Severity == PanelNotificationSeverities.Error ? "error" : "warning", now, false, entry.Title, "Sorunlar", ProblemsHref, "Sorunlara Git",
+        var payload = JsonSerializer.Serialize(new AlertCard(key, message, entry.Severity == PanelNotificationSeverities.Error ? "error" : "warning", now, false, entry.Title, "Sorunlar", ProblemsHref, "Sorunlara Git",
             entry.PlatformCode, entry.Issues[0].ConnectionId?.ToString("D"), entry.StoreName, key, true, "Otomatik", [.. entry.Issues.Select(x => x.Token)]), PayloadJson);
-        if (payload.Length > PanelNotificationPolicy.MaximumPayloadLength) payload = null;
-        return await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
-                "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-            VALUES ({Guid.CreateVersion7()}, {entry.TenantId}, NULL, {key}, {entry.Severity}, {JobFailureAlertPolicy.Category}, {entry.Title}, {message},
-                {ProblemsHref}, {"Sorunlara Git"}, {entry.PlatformCode}, {entry.StoreName}, {entry.Issues.Count}, {payload}, {now}, {now}, NULL, NULL)
-            ON CONFLICT ("TenantId", "ClientKey") DO NOTHING
-            """, cancellationToken);
+        return await ServerNotices.WriteAsync(db, new ServerNotices.Notice(entry.TenantId, key, entry.Severity, JobFailureAlertPolicy.Category, entry.Title, message,
+            ProblemsHref, "Sorunlara Git", entry.PlatformCode, entry.StoreName, entry.Issues.Count, payload, now), ServerNotices.Repeat.Keep, cancellationToken);
     }
 
     // The day's one summary past the cap ("… ve N sorun daha"). It lists the problems it counts as tokens, so a pass that meets
@@ -231,19 +225,11 @@ public static class OperationalIssueAlerts
         foreach (var token in overflow.SelectMany(entry => entry.Issues).Select(issue => issue.Token)) if (tokens.Count < JobFailureAlertPolicy.SummaryKeyLimit) tokens.Add(token);
         if (existing is not null && tokens.Count == before) return 0;
         var count = tokens.Count;
-        string? payload = JsonSerializer.Serialize(new { operation = "Sorunlar", issues = tokens.Order(StringComparer.Ordinal).ToArray() }, PayloadJson);
-        if (payload.Length > PanelNotificationPolicy.MaximumPayloadLength) payload = null;
+        var payload = JsonSerializer.Serialize(new { operation = "Sorunlar", issues = tokens.Order(StringComparer.Ordinal).ToArray() }, PayloadJson);
         var message = $"Bugün tek tek bildirilen {DailyCap} sorunun ardından {count} sorun daha açıldı; ayrıntılar İşlem Takibi › Sorunlar'da.";
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO ops.panel_notifications AS current ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
-                "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-            VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {key}, {PanelNotificationSeverities.Warning}, {JobFailureAlertPolicy.Category}, {"Başka Sorunlar da Açıldı"}, {message},
-                {ProblemsHref}, {"Sorunlara Git"}, NULL, NULL, {count}, {payload}, {now}, {now}, NULL, NULL)
-            ON CONFLICT ("TenantId", "ClientKey") DO UPDATE SET "Message" = EXCLUDED."Message", "Count" = EXCLUDED."Count", "Payload" = EXCLUDED."Payload", "UpdatedAt" = EXCLUDED."UpdatedAt", "ReadAt" = NULL
-            WHERE current."UserId" IS NULL
-            """, cancellationToken);
-        // The grown summary is unread again for every person too (their own marks, B14B-I04 review).
-        if (existing is not null) await PanelNotificationService.ResetSharedMarksAsync(db, tenantId, key, dismissed: false, cancellationToken);
+        // The grown summary is unread again, for every person too (their own marks, B14B-I04 review).
+        await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, key, PanelNotificationSeverities.Warning, JobFailureAlertPolicy.Category, "Başka Sorunlar da Açıldı", message,
+            ProblemsHref, "Sorunlara Git", Count: count, Payload: payload, At: now), ServerNotices.Repeat.GrowUnread, cancellationToken);
         return existing is null ? 1 : 0;
     }
 
