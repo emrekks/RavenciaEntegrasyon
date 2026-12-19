@@ -63,12 +63,12 @@ export const selectors = {
   rows: [
     '.rr-filters', '.rr-fbtns', '.rr-acts', '.rr-ph', '.rr-panel-h', '.rv-tabs', '.jobs-category-segment',
     '.jobs-reference-toolbar', '.jobs-reference-status-summary', '.mpc-card-head', '.mpc-card-meta', '.mpc-card-foot',
-    '.rr-pager', '.rr-m-foot', '.rr-modal .sync-policy-modal-fields',
+    '.rr-pager', '.rr-m-foot', '.rr-modal .sync-policy-modal-fields', '.pbulk-filters',
   ].join(', '),
   /** K6 (b): one-line labels. */
   labels: 'button, a.rr-btn, [role="tab"]',
-  /** K6 (b): buttons that are cards (several text lines by design). */
-  labelExempt: '.rr-metrics, .invoice-reference-metrics, td, .invoice-reference-row',
+  /** K6 (b): buttons that are cards (several text lines by design; .pbulk-item: a Toplu İşlemler panel item, its name over its description). */
+  labelExempt: '.rr-metrics, .invoice-reference-metrics, td, .invoice-reference-row, .pbulk-item',
   /** K9: summary card strips. */
   strips: '.rr-metrics, .invoice-reference-metrics, .reports-kpis',
   /** K11: tables drawn with divs: the head's children line up with every row's children. */

@@ -311,6 +311,26 @@ export const layoutScenarios = [
     // act's own wait is the check there (a sheet without the tag list fails the scenario as K13).
     expect: [{ rule: 'K6', selector: '.pbulk-panel [data-testid="ptag-pop"] .ptag-foot', desktop: true }, { rule: 'K6', selector: '.pbulk-panel [data-testid="ptag-pop"] .ptag-opt', desktop: true }],
   },
+  // The list head's Toplu İşlemler (FilterBulkPanel.tsx): opened without a filter, Durum › Satışa Açık picked in its filter line (the
+  // page's filter: the list follows), then the filter's products read and the actions on. Desktop: the filter line on one line while
+  // it fits, above the groups. Phone: the line stacked in the sheet, drawn on the page body (the act's waits are the check there).
+  {
+    name: 'products-head-bulk', path: '/products', widths: [1920, 1440, 1262, 1085, 375],
+    ready: ['table.rr-ptbl tbody tr'],
+    act: async page => {
+      const phone = (page.viewportSize()?.width ?? 1280) <= 760
+      const panel = phone ? '.pbulk-sheet' : '.pbulk-head .pbulk-mega'
+      await page.locator('.rr-panel > .rr-panel-h .pbulk-open').evaluate(button => button.click())
+      await page.locator(`${panel} .pbulk-filters`).waitFor()
+      await page.locator(`${panel} .pbulk-filters .rr-trigger`).first().evaluate(button => button.click())
+      const option = page.locator('.pbulk-filters [role="radio"]', { hasText: 'Satışa Açık' })
+      await option.waitFor({ state: 'attached' })
+      await option.evaluate(button => button.click())
+      await page.locator(`${panel} [role="menuitem"]:not(:disabled)`).first().waitFor({ state: 'attached' })
+      await settle(page)
+    },
+    expect: [{ rule: 'K6', selector: '.pbulk-head .pbulk-filters > .rr-fld', desktop: true }, { rule: 'K6', selector: '.pbulk-head .pbulk-mega .pbulk-item:not(:disabled)', desktop: true }],
+  },
   {
     name: 'jobs', path: '/jobs',
     ready: ['.jobs-reference-table tbody tr'],

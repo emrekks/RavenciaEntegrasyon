@@ -5,7 +5,7 @@
 // titled section in the panel's bottom sheet. The list head's Toplu İşlemler (ProductFilterBulk) opens the same panel and sheet over
 // every product of the list's filter.
 import { createPortal } from 'react-dom'
-import { Fragment, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
+import { Fragment, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { RrIcon } from '../../../shared/ui/rr-components'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
 import { bulkActions, bulkGroups, bulkItemLabel, bulkItemState, bulkMegaColumns, bulkMenu, type BulkAction, type BulkContext, type BulkGroup, type BulkMenuGroup } from './bulk-actions'
@@ -18,7 +18,7 @@ const menuItems = (menu: HTMLElement) => [...menu.querySelectorAll<HTMLButtonEle
 
 // Up/Down walk the enabled items (round), Home/End jump; Escape and a press outside are the popover's own (useDismissable).
 function moveMenuFocus(event: KeyboardEvent<HTMLElement>) {
-  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || (event.target as Element).closest('.pbulk-filters')) return
   const items = menuItems(event.currentTarget)
   if (!items.length) return
   event.preventDefault()
@@ -29,8 +29,9 @@ function moveMenuFocus(event: KeyboardEvent<HTMLElement>) {
 
 // One menu: the groups' items under their titles (titled: the phone sheet and Diğer on a medium bar), groups apart by a
 // line. An item with a panel shows the panel in place of the list.
-type MenuBodyProps = { context: BulkContext; sections: readonly BulkMenuGroup[]; titled: boolean; label: string; close: (event?: MouseEvent) => void; menuRef?: RefObject<HTMLDivElement | null> }
-function BulkMenuBody({ context, sections, titled, label, close, menuRef }: MenuBodyProps) {
+// head: what the list head's sheet shows above the groups (its filter line).
+type MenuBodyProps = { context: BulkContext; sections: readonly BulkMenuGroup[]; titled: boolean; label: string; close: (event?: MouseEvent) => void; menuRef?: RefObject<HTMLDivElement | null>; head?: ReactNode }
+function BulkMenuBody({ context, sections, titled, label, close, menuRef, head }: MenuBodyProps) {
   const ownRef = useRef<HTMLDivElement>(null)
   const ref = menuRef ?? ownRef
   const [panel, setPanel] = useState<BulkAction | null>(null)
@@ -41,6 +42,7 @@ function BulkMenuBody({ context, sections, titled, label, close, menuRef }: Menu
     return <div ref={ref} className="rr-menu pbulk-panel" role="dialog" aria-label={panel.label}><Panel context={context} close={() => close()} back={() => setPanel(null)} /></div>
   }
   return <div ref={ref} className="rr-menu pbulk-menu" role="menu" tabIndex={-1} aria-label={label} onKeyDown={moveMenuFocus}>
+    {head}
     {sections.map((section, index) => <Fragment key={section.group.id}>
       {index > 0 && <hr />}
       {titled && <span className="pbulk-title" role="presentation">{section.group.label}</span>}
@@ -98,8 +100,8 @@ function megaColumns(sections: readonly BulkMenuGroup[]) {
   return columns
 }
 
-// The foot's line: what the panel works on and how many actions it lists.
-function megaFootText(context: BulkContext, total: number) {
+// The foot's line: what the panel works on and how many actions it lists (the list head's phone sheet says it under its filter).
+export function megaFootText(context: BulkContext, total: number) {
   const count = context.cardCount.toLocaleString('tr-TR')
   return context.scope === 'filter' ? `Filtredeki ${count} ürün için ${total} işlem` : `${count} ürün kartı için ${total} işlem`
 }
@@ -122,11 +124,12 @@ export const focusFirstBulkItem = (menu: HTMLElement) => itemsOf(menu)[0]?.focus
 
 // The panel itself, the selection bar's and the list head's (FilterBulkPanel.tsx): the groups' columns and the foot, or an item's
 // own panel in their place.
+// head: the list head's filter line above the columns; note: what its foot says in place of the count (no filter yet, reading).
 type MegaPanelProps = {
   id: string; context: BulkContext; sections: readonly BulkMenuGroup[]; panel: BulkAction | null; setPanel: (action: BulkAction | null) => void
-  menu: RefObject<HTMLDivElement | null>; trigger: RefObject<HTMLButtonElement | null>; close: () => void
+  menu: RefObject<HTMLDivElement | null>; trigger: RefObject<HTMLButtonElement | null>; close: () => void; head?: ReactNode; note?: string
 }
-export function MegaPanel({ id, context, sections, panel, setPanel, menu, trigger, close }: MegaPanelProps) {
+export function MegaPanel({ id, context, sections, panel, setPanel, menu, trigger, close, head, note }: MegaPanelProps) {
   const total = sections.reduce((sum, entry) => sum + entry.actions.length, 0)
   const choose = (action: BulkAction, event: MouseEvent) => {
     if (action.panel) { setPanel(action); return }
@@ -139,6 +142,7 @@ export function MegaPanel({ id, context, sections, panel, setPanel, menu, trigge
     {Panel && panel
       ? <div className="pbulk-panel" role="dialog" aria-label={panel.label}><Panel context={context} close={close} back={() => setPanel(null)} /></div>
       : <>
+        {head}
         <div className="pbulk-cols" role="menu" aria-label="Toplu işlemler" tabIndex={-1} onKeyDown={moveMegaFocus}>
           {megaColumns(sections).map((column, index) => <div key={index} className="pbulk-col">
             {column.map(({ group, actions: list }) => <div key={group.id} className="pbulk-cat" role="group" aria-labelledby={`${id}-${group.id}`}>
@@ -153,7 +157,7 @@ export function MegaPanel({ id, context, sections, panel, setPanel, menu, trigge
             </div>)}
           </div>)}
         </div>
-        <div className="pbulk-foot"><span>{megaFootText(context, total)}</span><span className="pbulk-foot-end"><kbd>Esc</kbd> Kapat</span></div>
+        <div className="pbulk-foot"><span role="status">{note ?? megaFootText(context, total)}</span><span className="pbulk-foot-end"><kbd>Esc</kbd> Kapat</span></div>
       </>}
   </div>
 }
@@ -173,31 +177,29 @@ export function ProductSelectionMega({ context, actions = bulkActions, groups = 
   </span>
 }
 
-// Ürünler › the list head's Toplu İşlemler (owner, 19 Dec 2026): the same panel over every product of the list's filter. Off without
-// a filter or with an empty one; a press loads the panel (FilterBulkPanel.tsx, with its stylesheet), which reads the filter's products
-// and opens over them. Another filter closes it. On a phone the button is its icon and the count, and the groups open as a sheet.
+// Ürünler › the list head's Toplu İşlemler (owner, 19 Dec 2026): the same panel over every product of the list's filter. A press loads
+// the panel (FilterBulkPanel.tsx, with its stylesheet), whose top line sets the filter; it reads the filter's products and works on them.
+// On a phone the button is its icon and the count, and the groups open as a sheet.
 const FilterBulkPanel = lazyPage(() => import('./FilterBulkPanel').then(module => ({ default: module.FilterBulkPanel })))
 type FilterProps = { count: number; active: boolean; phone?: boolean; filterKey: string; onOpen?: (open: boolean) => void; panel: FilterBulkOptions }
 export function ProductFilterBulk({ count, active, phone = false, filterKey, onOpen, panel }: FilterProps) {
   const id = useId()
-  // The filter the panel was opened for; another one closes it.
-  const [openFor, setOpenFor] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
+  // The panel's code is loading or it reads the filter's products.
   const [busy, setBusy] = useState(false)
   const wrap = useRef<HTMLSpanElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
-  const open = openFor === filterKey
   useEffect(() => { onOpen?.(open && !phone) }, [onOpen, open, phone])
-  const close = useCallback(() => { setOpenFor(null); setBusy(false) }, [])
-  const press = () => { if (open) close(); else { setBusy(true); setOpenFor(filterKey) } }
-  const off = !active ? 'Önce Filtre Seçin' : !count ? 'Filtrede Ürün Yok' : undefined
+  const close = useCallback(() => { setOpen(false); setBusy(false) }, [])
+  const press = () => { if (open) close(); else { setBusy(true); setOpen(true) } }
   const label = `Toplu İşlemler (${count.toLocaleString('tr-TR')})`
   return <span ref={wrap} className="pbulk-mega-wrap" style={{ display: 'contents' }}>
-    <button ref={trigger} type="button" className="rr-btn pbulk-open" aria-haspopup="menu" aria-expanded={open && !busy} aria-controls={open && !busy && !phone ? id : undefined}
-      aria-busy={busy || undefined} aria-label={phone ? label : undefined} disabled={Boolean(off)} title={off} onClick={press}
+    <button ref={trigger} type="button" className="rr-btn pbulk-open" aria-haspopup="menu" aria-expanded={open} aria-controls={open && !phone ? id : undefined}
+      aria-busy={busy || undefined} aria-label={phone ? label : undefined} onClick={press}
       onKeyDown={event => { if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); press() } }}>
       <RrIcon name={busy ? 'refresh' : 'menu'} className={busy ? 'pbulk-spin' : undefined} />{phone ? <span>{count.toLocaleString('tr-TR')}</span> : <><span>{label}</span><RrIcon name="chev" /></>}
     </button>
-    {open && <Suspense fallback={null}><FilterBulkPanel id={id} filterKey={filterKey} phone={phone} wrap={wrap} trigger={trigger} onBusy={setBusy} onClose={close} {...panel} /></Suspense>}
+    {open && <Suspense fallback={null}><FilterBulkPanel id={id} active={active} filterKey={filterKey} phone={phone} wrap={wrap} trigger={trigger} onBusy={setBusy} onClose={close} {...panel} /></Suspense>}
   </span>
 }
 
@@ -214,7 +216,9 @@ export function ProductSelectionPhone({ context, actions = bulkActions, groups =
   </>
 }
 
-export function PhoneSheet({ context, sections, trigger, close }: { context: BulkContext; sections: readonly BulkMenuGroup[]; trigger: RefObject<HTMLButtonElement | null>; close: () => void }) {
+const sheetLabel = (context: BulkContext) => context.scope !== 'filter' ? 'Toplu işlemler'
+  : context.ids.length ? `Filtredeki ${context.cardCount.toLocaleString('tr-TR')} ürün için toplu işlemler` : 'Filtredeki ürünler için toplu işlemler'
+export function PhoneSheet({ context, sections, trigger, close, head }: { context: BulkContext; sections: readonly BulkMenuGroup[]; trigger: RefObject<HTMLButtonElement | null>; close: () => void; head?: ReactNode }) {
   const menu = useRef<HTMLDivElement>(null)
   const scrim = useRef<HTMLSpanElement>(null)
   useDismissable(true, [trigger, menu], close, { triggerRef: trigger })
@@ -231,6 +235,6 @@ export function PhoneSheet({ context, sections, trigger, close }: { context: Bul
   const closeItem = (event?: MouseEvent) => { close(); if (event?.detail === 0) trigger.current?.focus() }
   return <div className="rr-layer pbulk-layer"><span className="rr-anchor pbulk-sheet">
     <span ref={scrim} className="rr-anchor-scrim" aria-hidden="true" onClick={event => { event.preventDefault(); event.stopPropagation(); close() }} />
-    <BulkMenuBody context={context} sections={sections} titled label={context.scope === 'filter' ? `Filtredeki ${context.cardCount.toLocaleString('tr-TR')} ürün için toplu işlemler` : 'Toplu işlemler'} close={closeItem} menuRef={menu} />
+    <BulkMenuBody context={context} sections={sections} titled label={sheetLabel(context)} close={closeItem} menuRef={menu} head={head} />
   </span></div>
 }

@@ -1,7 +1,8 @@
-// Ürünler › the list head's Toplu İşlemler panel (owner, 19 Dec 2026), loaded on the first press with its stylesheet. It reads every
-// product of the list's filter (all pages, 200 at a time, as Tümünü Seç does) and opens the selection bar's panel over them. The ids
-// are fixed at that read, so the count a confirmation says is the count an action reaches ("Yol B" of the owner's plan: the bulk
-// endpoints take ids, in their own chunks). Each press reads again.
+// Ürünler › the list head's Toplu İşlemler panel (owner, 19 Dec 2026), loaded on the first press with its stylesheet. Its top line is
+// the page's filter (FilterBulkFilters.tsx): a pick there filters the list too. With a filter it reads every product of it (all pages,
+// 200 at a time, as Tümünü Seç does) and the selection bar's actions work on them. The ids are fixed at that read, so the count a
+// confirmation says is the count an action reaches ("Yol B" of the owner's plan: the bulk endpoints take ids, in their own chunks).
+// Another filter reads again; until the read is in, and without a filter, the actions are off.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { loadAllPages } from '../../../shared/api'
@@ -11,12 +12,15 @@ import { readProductListPage, type ProductListItem } from '../product-list-item'
 import type { Product } from '../shared'
 import { bulkMenu, type BulkAction } from './bulk-actions'
 import { bulkSelectionContext, type BulkTarget, type FilterBulkOptions } from './bulk-selection'
+import { FilterBulkFilters } from './FilterBulkFilters'
 import { groupByFamily } from './product-family-key'
-import { MegaPanel, PhoneSheet, focusFirstBulkItem } from './ProductSelectionBar'
+import { MegaPanel, PhoneSheet, focusFirstBulkItem, megaFootText } from './ProductSelectionBar'
 import './filter-bulk.css'
 
 type Props = FilterBulkOptions & {
   id: string
+  // A filter is set (the list is not every product); filterKey: its query, sort included.
+  active: boolean
   filterKey: string
   phone: boolean
   wrap: RefObject<HTMLSpanElement | null>
@@ -32,35 +36,48 @@ function readOf(items: Product[]) {
   const target: BulkTarget = { scope: 'filter', ids, cardCount: groupByFamily(items).length, records: items }
   return { target, activate: bulkStatusPlan(ids, statusOf, 'ACTIVE'), archive: bulkStatusPlan(ids, statusOf, 'ARCHIVED') }
 }
+const none = readOf([])
+type Read = { key: string; value: ReturnType<typeof readOf> | null }
 
-export function FilterBulkPanel({ id, filterKey, phone, wrap, trigger, onBusy, onClose, elevatedDenied, connections, open, notify }: Props) {
-  const [read, setRead] = useState<ReturnType<typeof readOf> | null>(null)
+export function FilterBulkPanel({ id, active, filterKey, phone, wrap, trigger, onBusy, onClose, elevatedDenied, connections, open, notify, filters }: Props) {
+  // The last read: the filter it was for, and its products (null when it failed).
+  const [read, setRead] = useState<Read | null>(null)
   const [panel, setPanel] = useState<BulkAction | null>(null)
   const menu = useRef<HTMLDivElement>(null)
-  // The page's callbacks as the last render had them: the read below runs once per opening.
-  const latest = useRef({ onBusy, onClose, notify })
-  useLayoutEffect(() => { latest.current = { onBusy, onClose, notify } })
+  // The page's callbacks as the last render had them: the read below runs once per filter.
+  const latest = useRef({ onBusy, notify })
+  useLayoutEffect(() => { latest.current = { onBusy, notify } })
   useEffect(() => {
-    let live = true
+    if (!active) { latest.current.onBusy(false); return }
+    const abort = new AbortController()
     latest.current.onBusy(true)
-    loadAllPages<ProductListItem>(`/products?${filterKey}`, 200).then(readProductListPage).then(all => {
-      if (!live) return
-      if (all.items.length) setRead(readOf(all.items))
-      else { latest.current.notify('Filtrede Ürün Yok', 'Filtreye uyan ürün kalmadı.', 'info'); latest.current.onClose() }
+    loadAllPages<ProductListItem>(`/products?${filterKey}`, { limit: 200, signal: abort.signal }).then(readProductListPage).then(all => {
+      if (!abort.signal.aborted) setRead({ key: filterKey, value: readOf(all.items) })
     }, (error: unknown) => {
-      if (!live) return
+      if (abort.signal.aborted) return
+      setRead({ key: filterKey, value: null })
       latest.current.notify('Ürünler Okunamadı', error instanceof Error ? error.message : 'Filtredeki ürünler okunamadı.', 'error')
-      latest.current.onClose()
-    }).finally(() => { if (live) latest.current.onBusy(false) })
-    return () => { live = false }
-  }, [filterKey])
-  useDismissable(Boolean(read) && !phone, [wrap], onClose, { triggerRef: trigger })
-  // Opened (or back from an item's panel): the first enabled item takes the focus.
-  useLayoutEffect(() => { if (read && !panel && menu.current) focusFirstBulkItem(menu.current) }, [read, panel])
-  if (!read) return null
-  const context = bulkSelectionContext({ scope: 'filter', ids: read.target.ids, cardCount: read.target.cardCount, elevatedDenied, deleteDenied: true,
-    records: read.target.records, connections, activate: read.activate, archive: read.archive }, open(read.target))
+    }).finally(() => { if (!abort.signal.aborted) latest.current.onBusy(false) })
+    return () => abort.abort()
+  }, [active, filterKey])
+  useDismissable(!phone, [wrap], onClose, { triggerRef: trigger })
+  const fresh = active && read?.key === filterKey ? read : null
+  const current = fresh?.value ?? none
+  // Opened, its products read, or back from an item's panel: the first enabled item takes the focus, unless a filter field has it
+  // (a search being typed keeps its cursor); with nothing to act on yet, the first filter field.
+  useLayoutEffect(() => {
+    const root = menu.current
+    if (!root || panel || root.querySelector('.pbulk-filters')?.contains(document.activeElement)) return
+    if (current.target.ids.length) focusFirstBulkItem(root)
+    else root.querySelector<HTMLElement>('.pbulk-filters button')?.focus({ preventScroll: true })
+  }, [current, panel])
+  const note = !active ? 'Önce Filtre Seçin' : !fresh ? 'Filtredeki ürünler okunuyor' : !fresh.value ? 'Filtredeki ürünler okunamadı'
+    : !current.target.ids.length ? 'Filtrede ürün yok' : undefined
+  const context = bulkSelectionContext({ scope: 'filter', ids: current.target.ids, cardCount: current.target.cardCount, elevatedDenied, deleteDenied: true,
+    records: current.target.records, connections, activate: current.activate, archive: current.archive }, open(current.target))
   const sections = bulkMenu()
-  if (phone) return createPortal(<PhoneSheet context={context} sections={sections} trigger={trigger} close={onClose} />, document.body)
-  return <MegaPanel id={id} context={context} sections={sections} panel={panel} setPanel={setPanel} menu={menu} trigger={trigger} close={onClose} />
+  const scope = note ?? megaFootText(context, sections.reduce((sum, entry) => sum + entry.actions.length, 0))
+  if (phone) return createPortal(<PhoneSheet context={context} sections={sections} trigger={trigger} close={onClose} head={<FilterBulkFilters filters={filters} note={scope} />} />, document.body)
+  return <MegaPanel id={id} context={context} sections={sections} panel={panel} setPanel={setPanel} menu={menu} trigger={trigger} close={onClose}
+    head={<FilterBulkFilters filters={filters} />} note={note} />
 }

@@ -206,6 +206,8 @@ function limitState(limit: BulkLimit | undefined, context: BulkContext): BulkAva
 // filter off when it is not offered there; then off by its own rule (a role, nothing to change) and last by its endpoint's limit.
 export function bulkItemState(action: BulkAction, context: BulkContext): { enabled: boolean; text: string } {
   const notInFilter = context.scope === 'filter' && action.notInFilter ? { enabled: false, text: action.notInFilter } : null
+  // Nothing to act on yet (the list head's panel before a filter is picked or read): off, saying what the item does.
+  if (!context.ids.length) return { enabled: false, text: bulkScopedText(notInFilter?.text ?? action.description, context.scope) }
   const availability = notInFilter ?? action.availability(context)
   const result = (availability.enabled ? limitState(action.limit, context) : null) ?? availability
   const enabled = context.ids.length > 0 && result.enabled
