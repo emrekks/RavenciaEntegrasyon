@@ -12,20 +12,26 @@ namespace MarketplaceHub.Application.Tests;
 //   (ModelFirstPriceHolds) and the SUBMIT rebuild, which reads no model row, holds it the same.
 public sealed partial class OfferWriteShadowPostgreSqlTests
 {
-    // Sends of the seed's offer, the oldest first, each a minute after the one before and all within the last day.
-    private async Task AddSendsAsync(Seeded seed, string result, params decimal[] quantities)
+    // Sends of the seed's offer, the oldest first, a second apart and all within the last day, each by its own job. doubt: the job's
+    // recorded choice says the model sent the stock for its doubt alone (OfferModelChoice.DoubtStock); else an ordinary send.
+    private async Task AddSendsAsync(Seeded seed, string result, bool doubt, params decimal[] quantities)
     {
         await using var db = fixture.CreateContext();
         // Relative to now, so a later call's sends are newer than an earlier call's.
         var first = DateTimeOffset.UtcNow.AddSeconds(-quantities.Length);
         for (var i = 0; i < quantities.Length; i++)
+        {
+            var job = Guid.CreateVersion7();
+            var payload = new PriceInventoryJobPayload(job, seed.ConnectionId, "POLL", "h", "{}", [], null, null, Automatic: true,
+                ModelChoices: doubt ? [new OfferModelChoice(seed.OfferId, true, false, DoubtStock: true)] : null);
+            db.IntegrationJobs.Add(new IntegrationJob { Id = job, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = System.Text.Json.JsonSerializer.Serialize(payload), PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"ows-send:{job:N}", EffectIdempotencyKey = $"ows-send:{job:N}", Status = JobStatus.Succeeded, AvailableAt = fixture.Now, CorrelationId = "ows", CreatedAt = fixture.Now, Version = 1 }.Stamped());
             db.PriceStockSendLogs.Add(new PriceStockSendLog
             {
                 Id = Guid.CreateVersion7(),
                 TenantId = seed.TenantId,
                 ConnectionId = seed.ConnectionId,
                 PlatformCode = "TRENDYOL",
-                JobId = Guid.CreateVersion7(),
+                JobId = job,
                 VariantId = seed.VariantId,
                 OfferId = seed.OfferId,
                 Barcode = Barcode,
@@ -35,6 +41,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
                 Result = result,
                 CreatedAt = first.AddSeconds(i)
             });
+        }
         await db.SaveChangesAsync();
     }
 
@@ -47,13 +54,14 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
             await db.OfferWriteStates.Where(x => x.OfferId == seed.OfferId).ExecuteUpdateAsync(set => set
                 .SetProperty(x => x.StockConfirmedState, OfferConfirmedStates.Ambiguous).SetProperty(x => x.StockOverlapPending, true));
 
-        // Ordinary sends of a value that changed during the day (2, 3, 4), then 5's own send and two resends of 5 for its doubt.
-        await AddSendsAsync(seed, PriceStockSendResults.Applied, 2m, 3m, 4m, 5m, 5m, 5m);
+        // F4c: 5 also rode along ordinary sends before it fell into doubt (never counted); then two resends of 5 for its doubt.
+        await AddSendsAsync(seed, PriceStockSendResults.Applied, false, 2m, 3m, 4m, 5m, 5m, 5m, 5m);
+        await AddSendsAsync(seed, PriceStockSendResults.Applied, true, 5m, 5m);
         var within = await BuildWithAsync(seed, Both);
         Assert.Equal((5m, false), (Assert.Single(within.Draft.Value!.Lines).Quantity, within.Draft.Value.Lines[0].QuantityOmitted));
 
         // A third resend of 5 that left the lane AMBIGUOUS again: the bound is spent, the lane waits for the nightly read.
-        await AddSendsAsync(seed, PriceStockSendResults.Applied, 5m);
+        await AddSendsAsync(seed, PriceStockSendResults.Applied, true, 5m);
         Assert.Equal("NO_EXTERNAL_CHANGES", (await BuildWithAsync(seed, Both)).Draft.Error?.Code);
     }
 

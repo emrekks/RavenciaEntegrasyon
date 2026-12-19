@@ -428,5 +428,7 @@ public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, str
 
 // One offer's send as the model decided it in an automatic build: the fields used (a line build carries its line answer in both) and
 // the lanes left out for an accepted reason or the no-code rule (never settled, so their marks stay due).
-public sealed record OfferModelChoice(Guid OfferId, bool Stock, bool Price, bool SkippedStock = false, bool SkippedPrice = false);
+// F4c: DoubtStock/DoubtPrice: the lanes the model sent only for their doubt (legacy would not have sent them); the retry bound counts
+// exactly these sends (OfferWriteModelDecider.DoubtResendsSpent).
+public sealed record OfferModelChoice(Guid OfferId, bool Stock, bool Price, bool SkippedStock = false, bool SkippedPrice = false, bool DoubtStock = false, bool DoubtPrice = false);
 public sealed record BatchResult<T>(IReadOnlyList<T> Lines, string? ExternalOperationId, bool IsPartial);

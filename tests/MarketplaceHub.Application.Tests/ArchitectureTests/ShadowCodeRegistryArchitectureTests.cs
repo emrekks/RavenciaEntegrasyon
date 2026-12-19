@@ -55,7 +55,9 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // Raised 1601 -> 1602 on 20 Dec 2026 (review of F4): the model read names its reader in the warning (reader, not a flag).
             // Raised 1602 -> 1630 on 20 Dec 2026 (F4b review): the retry bound of a lane in doubt reads the offers' send history on the
             // shadow's own connection and timeout (ReadSendTracesAsync), failing toward legacy, never the build's own connection.
-            1630),
+            // Raised 1630 -> 1643 on 20 Dec 2026 (F4c): the send history read also reads each send's job choices, so only the resends the
+            // model made for a lane's doubt count toward its bound (ordinary sends of the same value never do).
+            1643),
         new("offer-write-mirror",
             [Persistence + "OfferWriteShadow.Mirror.cs", Persistence + "OfferWriteMirrorSave.cs", Persistence + "OfferWriteMirrorAudit.cs", Persistence + "JobProcessing/PriceStockService.OfferWriteMirror.cs"],
             "F1: writes the model's confirmed value in the same transaction as LastSent*, and the hourly scan that counts lanes where the two differ; decides nothing",
