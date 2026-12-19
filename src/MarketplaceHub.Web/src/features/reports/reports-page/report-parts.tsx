@@ -1,5 +1,6 @@
-import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject } from 'react'
 import { isTouchOnly } from '../../../shared/touch-tips'
+import { useTipSlotPlace } from '../../../shared/ui/tip-slot'
 import { CardBackgroundIcon, EmptyState, UiIcon, type CardIconName, type UiIconName } from '../../../shared/components'
 import { ChangePill } from '../../../shared/components/ChangePill'
 import { ViewTabsWithMore } from '../../../shared/view-tabs'
@@ -58,7 +59,7 @@ export function Panel({ title, description, actions, children, className }: { ti
   return <section className={`reports-panel${className ? ` ${className}` : ''}`}>
     <header>
       {description ? <div className="reports-tip-host reports-panel-title">
-        <h2><button type="button" className="reports-tip-trigger" aria-describedby={tip}>{title}<TipMark /></button></h2>
+        <h2><span className="reports-tip-label">{title}<TipMark label={title} describes={tip} /></span></h2>
         <span role="tooltip" id={tip} className="reports-hover-tip"><TipText title={title} text={description} /></span>
       </div> : <div className="reports-panel-title"><h2>{title}</h2></div>}
       {actions && <div className="reports-panel-actions">{actions}</div>}
@@ -156,7 +157,22 @@ export type OpenDetail = (key: DetailKey) => void
 // line of its own. Each line of the text (split at a line break) is a line of the explanation.
 // The round "?" beside a name: its explanation opens while the pointer is on it (or the name has the keyboard focus).
 // Report figures explain an amount or a count: an "i" mark (a "?" is for settings that need a decision).
-export const TipMark = () => <UiIcon name="infoCircle" size={14} className="reports-qmark" />
+// The mark is a button of its own: only it opens the explanation (pointer, keyboard focus, a tap); the label beside it is
+// plain text. Its touch target is 24 px (a ring around the 14 px glyph that takes no room); `describes` is the tip's id.
+export function TipMark({ label, describes, ...rest }: { label: string; describes?: string } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'className'>) {
+  return <button type="button" className="reports-tip-mark reports-tip-trigger" aria-label={`${label} hakkında`} aria-describedby={describes} {...rest}><UiIcon name="infoCircle" size={14} className="reports-qmark" /></button>
+}
+
+// A mark for a row that is one button already (a hero row opens its tab): a button inside a button is not allowed, so the row's label
+// ends in an empty slot of the mark's width and the mark lies over it, a sibling of the row, put where the slot is (the host is the
+// positioned .reports-tip-host around both). The slot keeps the label's room, so the row looks as a label with its mark does.
+export function TipSlot({ slot }: { slot: RefObject<HTMLElement | null> }) {
+  return <i ref={slot} className="reports-tip-slot" aria-hidden="true" />
+}
+export function AnchoredTipMark({ slot, label, describes }: { slot: RefObject<HTMLElement | null>; label: string; describes: string }) {
+  const at = useTipSlotPlace(slot, '.reports-tip-host')
+  return <TipMark label={label} describes={describes} style={at ? { position: 'absolute', left: at.left, top: at.top, margin: 0, zIndex: 1 } : { visibility: 'hidden' }} />
+}
 
 export function TipText({ title, text }: { title: string; text: string }) {
   return <><b>{title}</b>{text.split('\n').filter(Boolean).map(line => <span key={line}>{line}</span>)}</>
@@ -181,7 +197,7 @@ export function Card({ title, icon, actions, className, tip, children }: { title
   return <section ref={ref} className={`reports-card${className ? ` ${className}` : ''}${shown ? ' is-shown' : ''}`}>
     <header>
       <span className={`reports-card-title${tip ? ' reports-tip-host' : ''}`}>{icon && <span className="reports-card-icon" aria-hidden="true"><UiIcon name={icon} size={16} /></span>}
-        {tip ? <><h2><button type="button" className="reports-tip-trigger" aria-describedby={tipId}>{title}<TipMark /></button></h2>
+        {tip ? <><h2><span className="reports-tip-label">{title}<TipMark label={title} describes={tipId} /></span></h2>
           <span role="tooltip" id={tipId} className="reports-hover-tip"><TipText title={title} text={tip} /></span></> : <h2>{title}</h2>}</span>
       {actions && <div className="reports-card-actions">{actions}</div>}
     </header>
@@ -344,30 +360,24 @@ export function KpiStrip({ label, items, marks = true, aligned = false, long = f
       // Whole counts stay whole while they count up; money shows whole liras (the kuruş rounded) in a strip.
       const format = item.format === formatTl ? formatTlWhole : item.format ?? (Number.isInteger(item.value) ? (value: number) => formatNumber(Math.round(value)) : formatNumber)
       return <div key={item.key} className={`${item.text !== undefined ? 'is-text' : ''}${item.tone ? ` is-${item.tone}` : ''}${open?.key === item.key ? ' is-open' : ''}`.trim() || undefined}
-        onMouseEnter={marks && !item.split?.length ? undefined : event => { if (!touch()) show(item.key, event.currentTarget) }} onMouseLeave={hide}>
+        onMouseEnter={marks ? undefined : event => { if (!touch()) show(item.key, event.currentTarget) }} onMouseLeave={marks ? undefined : hide}>
         <CardBackgroundIcon name={kpiIcon(item)} tone={item.tone === 'good' ? 'ok' : item.tone} />
-        <button type="button" className="reports-tip-trigger reports-kpi-label" aria-describedby={item.tip ? id : undefined}
-          onMouseEnter={marks && item.tip ? event => { if (!touch() && event.currentTarget.parentElement) show(item.key, event.currentTarget.parentElement) } : undefined}
-          onClick={
-            event => {
-              if (!touch() || !item.tip) return;
-              const cell = event.currentTarget.parentElement;
-              if (!cell || !(event.target instanceof Element) || !event.target.closest('.reports-qmark')) return;
-              if (open?.key === item.key) hide();
+        {/* Only the (i) mark opens the explanation (pointer, focus, a tap); the label is plain text. */}
+        <span className="reports-tip-label reports-kpi-label">
+          <span className="reports-kpi-text">{item.label}</span>
+          {marks && item.tip && <TipMark label={item.label} describes={id}
+            onMouseEnter={event => { const cell = event.currentTarget.closest<HTMLElement>('.reports-kpis > div'); if (!touch() && cell) show(item.key, cell) }}
+            onMouseLeave={() => { if (!touch()) hide() }}
+            onClick={event => {
+              if (!touch()) return
+              const cell = event.currentTarget.closest<HTMLElement>('.reports-kpis > div')
+              if (!cell) return
+              if (open?.key === item.key) hide()
               else show(item.key, cell)
-            }
-          }
-          // With a "?" mark the tip belongs to the label: it closes as the pointer leaves it, not only the card.
-          onMouseLeave={marks && !item.split?.length ? hide : undefined}
-          onFocus={
-            item.tip ? event => { if (!touch() && event.currentTarget.parentElement) show(item.key, event.currentTarget.parentElement) } : undefined
-          }
-            onBlur={
-            () => { if (!touch()) hide() }
-          }>
-            <span className="reports-kpi-text">{item.label}</span>
-            {marks && item.tip && <TipMark />}
-          </button>
+            }}
+            onFocus={event => { const cell = event.currentTarget.closest<HTMLElement>('.reports-kpis > div'); if (!touch() && cell) show(item.key, cell) }}
+            onBlur={() => { if (!touch()) hide() }} />}
+        </span>
         <strong>{hasSource === false ? noValue : item.text ?? (item.value === null ? noValue : <Figure value={item.value} format={format} shown={shown} />)}</strong>
         {/* The previous period's figure opens under the change chip on a tap, instead of always taking a line. */}
         {
@@ -544,7 +554,7 @@ export function UnlinkedDeductions({ data, panel = false }: { data: ReportSales;
   const title = unlinkedTitle
   const tiles = <dl className="reports-unlinked">
       {lines.map(line => <div key={line.key} className="reports-tip-host">
-        <dt><button type="button" className="reports-tip-trigger" aria-describedby={`${tip}-${line.key}`}>{line.label}<TipMark /></button></dt>
+        <dt><span className="reports-tip-label">{line.label}<TipMark label={line.label} describes={`${tip}-${line.key}`} /></span></dt>
         <dd>{signedTl(line.amount)}<small>{formatCount(line.records)} kayıt</small></dd>
         <span role="tooltip" id={`${tip}-${line.key}`} className="reports-hover-tip"><TipText title={line.label} text={unlinkedMeaning[line.key] ?? 'Dönemin siparişlerine bağlanamayan kesinti.'} /></span>
       </div>)}

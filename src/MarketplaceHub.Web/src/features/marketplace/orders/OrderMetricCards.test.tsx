@@ -159,12 +159,12 @@ describe('order summary cards', () => {
 
     const fresh = card(host, 'Yeni Sipariş')
     expect(fresh.classList.contains('rr-metric-tipped')).toBe(true)
-    expect(fresh.getAttribute('tabindex')).toBe('0')
+    expect(fresh.querySelector('button.rr-tip-mark')?.getAttribute('aria-label')).toBe('Yeni Sipariş hakkında'); expect(fresh.hasAttribute('tabindex')).toBe(false)
     expect(Array.from(fresh.querySelectorAll('.rr-metric-tip-r')).map(row => [row.querySelector('span')?.textContent, row.querySelector('b')?.textContent])).toEqual([['Trendyol', '36 adet'], ['Pazarama', '1 adet']])
     cleanup()
     const none = render(<OrderMetricCards {...props({ newRows: [] })} />).host
     expect(card(none, 'Yeni Sipariş').querySelector('.rr-metric-tip')).toBeNull()
-    expect(card(none, 'Yeni Sipariş').getAttribute('tabindex')).toBeNull()
+    expect(card(none, 'Yeni Sipariş').querySelector('.rr-tip-mark')).toBeNull()
   })
 
   it('shows the unshipped resends as a bare count, like the other cards', () => {
@@ -234,7 +234,7 @@ describe('order summary cards', () => {
     for (const title of ['Geciken', 'İptal', 'Yeniden Gönderim']) {
       expect(card(quiet, title).querySelector('.rr-metric-tip')).toBeNull()
     }
-    expect(card(quiet, 'Geciken').getAttribute('tabindex')).toBe('0')
+    expect(card(quiet, 'Geciken').querySelector('.rr-tip-mark')).toBeNull()
   })
 
   it('marks the card whose list is open as selected, and clicking it still does not call onOpenDay', () => {
