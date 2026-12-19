@@ -23,7 +23,7 @@ public static class PurgedFileRetention
     public static async Task<int> SweepAsync(AppDbContext db, IPrivateFileStorage storage, DateTimeOffset now, CancellationToken cancellationToken, ProductMediaRenditions? renditions = null)
     {
         var cutoff = now - Grace;
-        var assets = await db.FileAssets
+        var assets = await db.FileAssets.AcrossTenants("FileAsset@PurgedFileRetention.SweepAsync")
             .Where(x => (x.Status == OperationalDataMaintenanceService.PurgePendingStatus || x.Status == PanelFactoryResetService.FileDropStatus) && x.ArchivedAt != null && x.ArchivedAt <= cutoff)
             .OrderBy(x => x.ArchivedAt).Take(BatchSize).ToListAsync(cancellationToken);
         var reclaimed = await ReclaimReferencedAsync(db, assets.Where(x => x.Status == OperationalDataMaintenanceService.PurgePendingStatus).Select(x => x.Id).ToArray(), cancellationToken);

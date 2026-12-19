@@ -13,7 +13,9 @@ set -Eeuo pipefail
 #   - the fail2ban sshd jail (install-fail2ban-sshd.sh --check; a missing/stopped jail is a problem, no fail2ban a note);
 #   - failed ravencia-* systemd units, the age of the WAL archive published for the off-site copy
 #     (RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS, default 13) and of the last Google Drive copy and the WAL it carried
-#     (RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS, default 26);
+#     (RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS, default 26), and while the worker's WAL delta switch is on, archived WAL that no
+#     15-minute delta took (RAVENCIA_WAL_DELTA_MAX_WAIT_MINUTES, default 60) and the deltas' stale mark on the Drive side;
+#   - Google Drive's free space, as the worker last read it, against the next full copy (the last copy + 10 %);
 #   - every run writes <state dir>/last.txt (time, ok or the problems, whether an alert channel exists): the record
 #     that stays when no alert channel is configured, printed by the read-only "host" request;
 #   - self-heal: an API container that Docker reports "unhealthy" on two
@@ -34,6 +36,9 @@ mkdir -p -- "$state_dir"
 if (( EUID == 0 )); then sudo_cmd=(); else sudo_cmd=(sudo -n); fi
 # shellcheck source=/dev/null
 source "$script_dir/lib.sh"
+# extra_wal_delta_switch: the worker's switch for the 15-minute WAL deltas.
+# shellcheck source=/dev/null
+source "$script_dir/../backup/offsite-extra-lib.sh"
 
 now="$(date -u +%s)"
 # Test hook: RAVENCIA_HEALTHWATCH_UPTIME_FILE (a file in /proc/uptime format; a freshly booted CI runner is "still starting").
@@ -66,10 +71,19 @@ write_last() {
   mv -f -- "$state_dir/.last.txt.new" "$state_dir/last.txt"
 }
 
+# The container judged (and restarted) for a service: the newest running one (lib.sh; while a full release runs two api
+# copies the new one is the one that stays), else the newest of any state, so a stopped service is still reported.
 service_container() {
-  "${sudo_cmd[@]}" docker ps -aq \
-    --filter label=com.docker.compose.project=marketplacehub \
-    --filter "label=com.docker.compose.service=$1" | sed -n 1p
+  local id
+  local -a ids=()
+  id="$(running_service_container "$1")"
+  if [[ -z "$id" ]]; then
+    mapfile -t ids < <("${sudo_cmd[@]}" docker ps -aq \
+      --filter label=com.docker.compose.project=marketplacehub \
+      --filter "label=com.docker.compose.service=$1")
+    id="$(newest_container "${ids[@]}")"
+  fi
+  printf '%s\n' "$id"
 }
 container_health() {
   local id
@@ -131,6 +145,8 @@ fi
 
 connection_limit_percent="${RAVENCIA_DB_CONNECTION_ALERT_PERCENT:-80}"
 wal_archive_on=0
+# The 15-minute WAL delta stream's switch as the running worker has it (offsite-extra-lib.sh): on, off or unknown.
+wal_delta_switch="$(extra_wal_delta_switch)" || wal_delta_switch=unknown
 postgres_id="$(service_container postgres)"
 if [[ -n "$postgres_id" ]]; then
   # "<client connections> <max_connections>"; empty when PostgreSQL does not answer
@@ -185,6 +201,32 @@ if [[ -n "$postgres_id" ]]; then
       notes+=("Drive copy state predates the WAL field: its WAL age is not judged until the next copy")
       echo "Note: ${notes[-1]}"
     fi
+  fi
+  # Google Drive's free space against the next full copy (the last copy + 10 %), as the worker last read it (every nightly copy
+  # and every WAL delta turn with something to send): the nightly copy must not fail on a full Drive unannounced.
+  space_state="$("${sudo_cmd[@]}" docker exec "$postgres_id" psql -X -U marketplacehub -d marketplacehub -At -F '|' -c \
+    "select coalesce(s.\"ValueJson\"::jsonb->>'driveQuotaLimit', ''), coalesce(s.\"ValueJson\"::jsonb->>'driveQuotaUsage', ''),
+            coalesce(s.\"ValueJson\"::jsonb->>'lastSize', ''),
+            coalesce(extract(epoch from now() - (s.\"ValueJson\"::jsonb->>'driveQuotaCheckedAt')::timestamptz)::bigint, -1)
+     from iam.bootstrap_state b join iam.tenants t on t.\"Id\" = b.\"TenantId\"
+     join iam.tenant_settings s on s.\"TenantId\" = b.\"TenantId\" and s.\"Key\" = 'offsite-backup-state'
+     where b.\"Key\" = 'initial-owner' and t.\"Status\" = 'ACTIVE'" 2>/dev/null | head -n 1 || true)"
+  IFS='|' read -r space_limit space_usage space_last space_age <<<"$space_state" || true
+  space_problem="$(drive_space_problem "${space_limit:-}" "${space_usage:-}" "${space_last:-}" "${space_age:-}")"
+  [[ -z "$space_problem" ]] || problems+=("$space_problem")
+  # The 15-minute WAL deltas on Drive, while the worker's switch is on: the stale mark the worker keeps (no full turn for 90
+  # minutes; the bell shows it in the panel, this sends it through the alert channel).
+  if [[ "$wal_delta_switch" == on ]]; then
+    delta_state="$("${sudo_cmd[@]}" docker exec "$postgres_id" psql -X -U marketplacehub -d marketplacehub -At -F '|' -c \
+      "select coalesce(s.\"ValueJson\"::jsonb->>'walDeltaStaleSince', ''),
+              coalesce(extract(epoch from now() - (s.\"ValueJson\"::jsonb->>'walDeltaStaleCheckedAt')::timestamptz)::bigint, -1),
+              left(replace(coalesce(s.\"ValueJson\"::jsonb->>'walDeltaLastError', ''), '|', '/'), 200)
+       from iam.bootstrap_state b join iam.tenants t on t.\"Id\" = b.\"TenantId\"
+       join iam.tenant_settings s on s.\"TenantId\" = b.\"TenantId\" and s.\"Key\" = 'offsite-backup-state'
+       where b.\"Key\" = 'initial-owner' and t.\"Status\" = 'ACTIVE'" 2>/dev/null | head -n 1 || true)"
+    IFS='|' read -r delta_since delta_checked delta_error <<<"$delta_state" || true
+    delta_drive_problem="$(wal_delta_drive_problem "${delta_since:-}" "${delta_checked:-}" "${delta_error:-}")"
+    [[ -z "$delta_drive_problem" ]] || problems+=("$delta_drive_problem")
   fi
 fi
 
@@ -250,6 +292,16 @@ if [[ -n "$backup_mountpoint" ]]; then
     wal_marker="${wal_marker%%.*}"
     wal_problem="$(wal_offsite_host_problem "$wal_marker" "$now" "${RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS:-13}")"
     [[ -z "$wal_problem" ]] || problems+=("$wal_problem")
+    # The 15-minute WAL deltas on the host, while the worker's switch is on: archived WAL that no delta took for an hour
+    # (RAVENCIA_WAL_DELTA_MAX_WAIT_MINUTES), although the delta unit itself did not fail.
+    if [[ "$wal_delta_switch" == on ]]; then
+      wal_archive_root="$("${sudo_cmd[@]}" docker volume inspect --format '{{.Mountpoint}}' marketplacehub_pg_wal_archive 2>/dev/null || true)"
+      if [[ -n "$wal_archive_root" ]]; then
+        delta_waiting="$(wal_delta_waiting_seconds "$wal_archive_root" "$backup_mountpoint/offsite-extra/wal-delta" "$now")"
+        delta_host_problem="$(wal_delta_host_problem "$delta_waiting" "${RAVENCIA_WAL_DELTA_MAX_WAIT_MINUTES:-60}")"
+        [[ -z "$delta_host_problem" ]] || problems+=("$delta_host_problem")
+      fi
+    fi
   fi
 fi
 

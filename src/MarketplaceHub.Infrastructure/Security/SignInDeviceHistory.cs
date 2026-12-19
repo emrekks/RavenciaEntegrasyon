@@ -14,7 +14,7 @@ public sealed class SignInDeviceHistory(AppDbContext db)
     public async Task<bool> IsNewDeviceAsync(Guid userId, Guid sessionId, string devicePart, DateTimeOffset since, string loginSucceededAction, string mfaSucceededAction, CancellationToken cancellationToken)
     {
         var session = sessionId.ToString("D");
-        var completed = db.AuditLogs.AsNoTracking().Where(x => x.ActorUserId == userId && x.CreatedAt >= since && x.TargetId != session && x.Reason.Contains("device=")
+        var completed = db.AuditLogs.AcrossTenants("AuditLog@SignInDeviceHistory.IsNewDeviceAsync").AsNoTracking().Where(x => x.ActorUserId == userId && x.CreatedAt >= since && x.TargetId != session && x.Reason.Contains("device=")
             && (x.Action == mfaSucceededAction || x.Action == loginSucceededAction && !x.Reason.StartsWith("state=MFA_CHALLENGE")));
         if (!await completed.AnyAsync(cancellationToken)) return false;
         return !await completed.AnyAsync(x => x.Reason.Contains(devicePart), cancellationToken);

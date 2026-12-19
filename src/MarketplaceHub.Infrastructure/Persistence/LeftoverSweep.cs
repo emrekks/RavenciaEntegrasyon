@@ -28,7 +28,7 @@ public sealed class LeftoverSweep(AppDbContext db, IPrivateFileStorage storage, 
     public async Task<int> SweepStagedAsync(DateTimeOffset now, ILogger logger, CancellationToken cancellationToken)
     {
         var result = await storage.SweepStagedAsync(now - PrivateFileStorage.StagedMaximumAge,
-            (relativePath, token) => db.FileAssets.IgnoreQueryFilters().AsNoTracking().AnyAsync(x => x.RelativePath == relativePath, token), cancellationToken);
+            (relativePath, token) => db.FileAssets.AcrossTenants("FileAsset@LeftoverSweep.SweepStagedAsync").AsNoTracking().AnyAsync(x => x.RelativePath == relativePath, token), cancellationToken);
         if (result.Completed > 0 || result.Kept > 0)
             logger.LogError("Leftover sweep: {Completed} saved uploads still had their temporary name and were renamed now; {Kept} could not be renamed and stay on disk.", result.Completed, result.Kept);
         return result.Removed;

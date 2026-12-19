@@ -71,6 +71,9 @@ Worker sağlığı, ön yüz) başarısız olursa, yukarıdaki betiği kendisi `
 değişmediği için atlanır. Sonuç `send-alert.sh` ile bildirilir; deploy her durumda başarısız (çıkış 1)
 sayılır ve geri alınan SHA `.hold`'a yazılır. Şema değiştiyse otomatik geri alma yapılmaz, alarm gider;
 karar bu belgeye göre elle verilir. Kapatmak için: `RAVENCIA_AUTO_ROLLBACK=false`.
+Tam deploy'da yeni API kopyası sağlıklı olmazsa (bölüm 10) eski API, worker ve Caddy hiç değişmemiştir: eski sürüm
+hizmettedir, yalnız şema yenidir. Otomatik geri alma o durumda değişen bir şey bulmaz; migration değiştiyse de stack
+olduğu gibi kalır ve alarm gider.
 
 Not: Çalışma ağacı (git checkout) geri alınan sürümde kalmaz, son çekilen commit'te kalır; bu
 bilinçlidir — sonraki düzeltme commit'i fast-forward ile gelir.
@@ -573,28 +576,37 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   `sudo systemctl start ravencia-wal-ship.service && journalctl -u ravencia-wal-ship -n 20 --no-pager` ve `offsite-extra/wal/wal-archive.tar.age` oluşmalı.
   **Zamanlama:** `ravencia-wal-ship.timer` (08:45 ve 20:45 UTC): en yeni taban + sonrası WAL, panelin age açık anahtarına
   şifrelenip `offsite-extra/wal/wal-archive.tar.age` olur; gecelik Drive kopyası (21:00 UTC = 00:00 TR) 20:45 paketini sete `<set>/extra/wal/` olarak
-  ekler. **Sınır:** sunucu tümüyle kaybolursa kurtarma noktası yine son Drive kopyasıdır (~24-25 saat, kopya 18 Aralık 2026'dan beri gecede bir; akşam WAL yayını setten yalnız
+  ekler. **Sınır (artık akışı kapalıyken):** sunucu tümüyle kaybolursa kurtarma noktası yine son Drive kopyasıdır (~24-25 saat, kopya 18 Aralık 2026'dan beri gecede bir; akşam WAL yayını setten yalnız
   ~15 dk sonradır ve o WAL'la geri dönüş sunucu kaybı için tatbik edilmedi); dakikalar yalnız sunucunun diski sağken (kötü deploy, bozulan veri, operatör hatası) geçerlidir. Sunucu
-  dışına sürekli akış için bölüm 9'daki WAL-G adımı gerekir (ya da aşağıdaki 15 dakikalık artık akışı).
-- **15 dakikalık artık akışı (`wal-archive.sh delta`, sunucu tarafı hazır; zamanlayıcı kurulana kadar HİÇBİR etkisi yok):**
-  `ravencia-wal-delta.timer` (`OnCalendar=*:07/15`: :07, :22, :37 ve :52; `Persistent=true`) her çalışmada en yeni taban yedekten sonra arşive düşen ve
-  daha önce gönderilmemiş WAL parçalarını (artı yeni zaman çizelgesi `.history` dosyalarını) age açık anahtarına şifreleyip
+  dışına sürekli akış aşağıdaki 15 dakikalık artık akışıdır (açıkken kurtarma noktası son artık, ~15-30 dk; bölüm 9'daki WAL-G yerine seçildi, OPS-004).
+- **15 dakikalık artık akışı (`wal-archive.sh delta`; tek anahtar, sunucuda ayar yok):** `ravencia-wal-delta.timer`
+  (`OnCalendar=*:07/15`: :07, :22, :37 ve :52; `Persistent=true`) 19 Aralık 2026'dan beri her deploy'da kurulur. Her çalışma önce
+  çalışan worker'ın anahtarını okur (`OffsiteBackup__WalDelta__Enabled`, compose `MARKETPLACEHUB_WAL_DELTA_DRIVE`; `.NET` gibi: yalnız
+  `true` açar, `OffsiteBackup__Enabled=false` her sunucu dışı kopyayı kapatır). **Kapalıysa** hiçbir şey yayımlamaz ve sunucudaki
+  eski `offsite-extra/wal-delta` klasörünü siler (Drive'daki kopyalar kalır); **okunamıyorsa** (deploy anında worker yok ya da
+  anahtarı tanımayan eski sürüm) turu alarmsız atlar, hiçbir şey silmez. Böylece iki yarı (sunucu yayını ve worker'ın Drive'a
+  gönderimi) aynı değeri izler; eski bayrak dosyası `deploy/secrets/wal_delta.enabled` artık okunmaz. **Açıkken** her çalışma
+  `.last-shipped`'ten sonra arşive düşen TÜM WAL parçalarını (ilk artık, `.last-shipped` yokken, en yeni tabanın başlangıç
+  parçasından başlar) artı yeni zaman çizelgesi `.history` dosyalarını age açık anahtarına şifreleyip
   `offsite-extra/wal-delta/<UTC yyyyMMddTHHmmssZ>-<ilk parça>-<son parça>.tar.age` olarak EKLER; aynı klasörde `SHA256SUMS` (klasördeki
   her `.tar.age` için), en son yazılan `.verified` ve gönderilen son parçanın adı `.last-shipped` durur (`.shipped-history`: gönderilmiş
-  `.history` dosyaları). Yeni parça yoksa dosya üretilmez. Taban yedek yenilenince, son parçası yeni tabanın başlangıç parçasından
-  önce biten artıklar yerelde silinir (geri yükleme en yeni tabanı ve sonrasındaki artıkları kullanır). Özel anahtar sunucuda
-  yoktur, düz WAL hiçbir zaman `offsite-extra`'ya yazılmaz. `basebackup`, `ship` ve `delta` tek kilidi paylaşır
+  `.history` dosyaları). Yeni parça yoksa dosya üretilmez. **Zincirde delik yok (düzeltme 19 Aralık 2026, OPS-004):** önceden artık,
+  yeni taban yedek gelince yeni tabanın başlangıç parçasından ÖNCEKİ ama son artıktan SONRA arşivlenen 1-3 parçayı atlıyordu. O gece
+  21:00 kopyası yeni tabanı taşıyana kadar (02:30-21:00 arası) sunucu kaybında geri yükleme önceki gecenin set kopyasından başlar ve
+  o parçalara muhtaçtır: o saatlerde zincir 02:30 civarında kopuyordu. Artık her parça gider. Son parçası en yeni tabanın başlangıç
+  parçasından önce biten bir artık, adındaki zamana göre 6 saatten eskiyse (`RAVENCIA_WAL_DELTA_DROP_GRACE_HOURS`) sunucuda silinir:
+  worker'ın o kadar turu olur, başarısız bir tur onu kaybettirmez; Drive'daki kopyası aşağıdaki saklama kuralıyla gider.
+  Özel anahtar sunucuda yoktur, düz WAL hiçbir zaman `offsite-extra`'ya yazılmaz. `basebackup`, `ship` ve `delta` tek kilidi paylaşır
   (`/run/lock/ravencia-wal-archive.lock`): `delta` kilit doluysa sırasını atlar ve journal'a yazar, `basebackup`/`ship` bekler.
   **Dakikalar bilerek :07/:22/:37/:52:** :00/:15/:30/:45 olsaydı, worker'ın Drive kopyası (21:00 UTC) bir artığın yayımlandığı
   birkaç saniyeye (`.verified` o sırada yoktur) denk gelip o artığı atlayabilirdi; bu dakikalar taban yedek (02:30), WAL yayını
   (08:45, 20:45) ve yedek (08:59, 20:30) ile de çakışmaz. Yine de kilit doluysa tur atlanır, sonraki tur telafi eder.
   Şifrelemeyi çalışan worker konteyneri yapar; konteyner adla değil compose etiketiyle bulunur (ikinci worker kopyası için hazır).
-  Worker konteyneri çalışmıyorsa (deploy anı) tur "WAL delta skipped: worker not running" yazıp alarm vermeden atlanır, sonraki tur
-  bekleyen parçaları gönderir; şifreleme ya da disk hatası ise çalışmayı düşürür ve alarm verir.
+  Şifreleme ya da disk hatası çalışmayı düşürür ve alarm verir (`OnFailure`, healthwatch'ın başarısız birim denetimi).
 - **Artıkların Drive'a çıkışı (worker, `OffsiteWalDeltaCopier`):** ayar `OffsiteBackup:WalDelta:Enabled`, compose değişkeni
   `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan `false`; kapalıyken worker hiçbir çağrı yapmaz). Açıkken worker her 15 dakikada
   (:10, :25, :40, :55 UTC: sunucu zamanlayıcısından 3 dk sonra) `offsite-extra/wal-delta/` klasörüne bakar: `.verified` yoksa
-  (yayın sürüyor ya da bayrak kapalı) tur alarmsız atlanır, sonraki tur dener. `SHA256SUMS`'ta olan, adı kalıba uyan, age başlıklı
+  (yayın sürüyor) tur alarmsız atlanır, sonraki tur dener. `SHA256SUMS`'ta olan, adı kalıba uyan, age başlıklı
   ve sağlaması tutan, Drive'da henüz olmayan her `.tar.age` dosyası olduğu gibi (zaten şifreli; düz dosya asla) panelin Drive yedek
   klasörünün `wal-delta` alt klasörüne yüklenir; Drive'ın sakladığı boyut ve MD5 yerel dosyayla tutmazsa kopya silinir ve sonraki
   turda yeniden gönderilir. Sağlaması tutmayan dosya gönderilmez, hata olarak kaydedilir. Tur tam set kopyasıyla aynı `OFFSITE1`
@@ -614,39 +626,70 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   zamanı arşivin okuduğu en yeni tabandan sonradır (`cp` zamanı); (3) sunucu saati yalnız ileri gider (worker aynı makinenin saatini
   okur). Bu üçü tutarsa T < S olan bir silme o `ship`'ten önce olmuştur ve set kopyası en az o kadar yeni bir taban taşır. Saat geri
   alınırsa güvenli tarafta kalınır: geleceğe düşen bir S ya da T varken hiçbir artık silinmez, ve tam kopya daha önce kaydettiğinden
-  eski bir S'yi kaydetmez (yeni bir `ship` onu geçene kadar silme olmaz). Drive klasörü listelenemezse de silme olmaz.
-  **Bayatlık alarmı:** ayar açıkken 90 dakika boyunca tam başarılı bir tur olmazsa (Drive sunucuyla eşit değil) worker logunda
-  tek bir Error satırı ("WAL deltas on Google Drive are stale", sonra saatte bir) ve panelde "WAL Artıkları Drive'a Gitmiyor"
-  bildirimi çıkar; ilk tam turda kalkar. Google yetkisi geçersizse tur, tam set kopyasının koyduğu aynı "yeniden bağlanın"
-  işaretini koyar ve Google ile yeniden bağlanılana kadar hiçbir tur Google'ı çağırmaz. Ayar kapalıyken bunların hiçbiri çalışmaz.
-  **Açmak (sahip; ayar ve bayrak birlikte, bu sırayla):** 1) `echo 'MARKETPLACEHUB_WAL_DELTA_DRIVE=true' | sudo tee -a deploy/secrets/production.env`
-  ve yeniden deploy (Actions › Deploy › `redeploy`); doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv OffsiteBackup__WalDelta__Enabled`
-  → `true` (klasör yokken worker hiçbir şey göndermez). 2) `cd ~/RavenciaEntegrasyon && sudo touch deploy/secrets/wal_delta.enabled && bash deploy/scripts/install-backup-timer.sh`
-  (bayrak yoksa birimler kurulmaz). Ters sıra (önce bayrak) artıkları birkaç tur yalnız sunucuda bırakır, zararsızdır.
-  Doğrulama: `systemctl list-timers ravencia-wal-delta.timer --no-pager`, 15 dk sonra
-  `sudo ls -la $(sudo docker volume inspect -f '{{.Mountpoint}}' marketplacehub_backup_staging)/offsite-extra/wal-delta/` (`.tar.age`,
-  `SHA256SUMS`, `.verified`, `.last-shipped`), `journalctl -u ravencia-wal-delta -n 20 --no-pager` ("WAL delta published" ya da
-  "nothing new") ve `sudo bash deploy/backup/wal-archive.sh delta` elle; worker tarafı: `/prod-logs logs worker --since 30m --grep "WAL delta"`
-  ("WAL delta turn: … on Drive …") ve `/prod-sql "select \"ValueJson\"::jsonb->>'walDeltaLastSuccessAt', \"ValueJson\"::jsonb->>'walDeltaLastError', \"ValueJson\"::jsonb->>'walDeltaOnDrive' from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`.
+  eski bir S'yi kaydetmez (yeni bir `ship` onu geçene kadar silme olmaz). Drive klasörü listelenemezse de silme olmaz. Drive'da
+  tutulan artıklar en çok ~1,8 günlük WAL'dır (bir tabanın 02:30'u ile onu taşıyan kopyanın ertesi gece 21:00'i arası).
+  **Boyut (19 Aralık 2026 ölçümü, salt okunur):** WAL parçaları arşive düşerken zaten gzip'lenir (`archive_command`); artık bu `.gz`
+  dosyaları taşır, age boyutu değiştirmez, yeniden sıkıştırmak bir şey kazandırmaz. `pg_stat_wal` 10-19 Aralık arası ham WAL'ı
+  günde ~1,35 GB gösterir; aynı günün 08:45 ve 20:45 WAL paketlerinin farkı (worker'ın "uploaded to Google Drive … from … plain
+  bytes" satırları, set boyutu düşülerek) 12 gündüz saatinde 200-240 MB gzip'li WAL verir: günde ~0,45-0,5 GB, Drive'da artıklar
+  için en çok ~0,8-0,9 GB. Ham WAL'ın çoğu tam sayfa görüntüsüdür (`wal_fpi` 1,7 milyon, `wal_compression=off`,
+  `checkpoint_timeout=5min`); WAL'ı daha da küçültmek bu iki PostgreSQL ayarının (bölüm 8) işidir, ayrı karardır.
+  **Drive alanı (gece tam yedeği önce gelir):** bir artık ancak yüklendikten sonra Drive'da gece tam yedeğinin payı kalıyorsa
+  gider: son set kopyasının boyutu + %10 (`OffsiteBackupRules.SetCopyReserve`; yeni kopya eskisi silinmeden yüklenir). Worker bunu
+  her turda yüklemeden önce Drive'ın `about.storageQuota` değeriyle (sınır, kullanım; `drive.file` izni yeter) ölçer; sınır yoksa
+  (sınırsız alan) her şey gider. Sığmayan artık ve sonrakiler sırayla bekler, tur "Google Drive alanı yetmiyor: …" hatasıyla
+  biter ve panelin zilinde hemen **"Drive Alanı Yetmiyor"** bildirimi çıkar (`walDeltaSpaceHeldSince`); yer açılınca sonraki tur
+  gönderir ve bildirim kalkar. Kota okunamazsa o tur hiçbir şey yüklemez. Tam set kopyası kotaya bakmadan her gece gider ve
+  bittikten sonra kotayı okuyup kaydeder (`driveQuotaLimit`, `driveQuotaUsage`, `driveQuotaUsageInDrive`, `driveQuotaUsageInTrash`,
+  `driveQuotaCheckedAt`); boş alan bir sonraki kopyanın payından azsa aynı bildirim ("gece tam yedeği yaklaşık … istiyor") ve
+  healthwatch alarmı ("Google Drive has … MiB free, less than the next full backup copy needs") çıkar: anahtar kapalıyken de.
+  Okumak: `/prod-sql "select \"ValueJson\"::jsonb->>'driveQuotaLimit' sinir, \"ValueJson\"::jsonb->>'driveQuotaUsage' kullanim, \"ValueJson\"::jsonb->>'driveQuotaUsageInTrash' cop, \"ValueJson\"::jsonb->>'lastSize' son_kopya, \"ValueJson\"::jsonb->>'driveQuotaCheckedAt' okundu from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`
+  (sınır boşsa ve `okundu` doluysa alan sınırsızdır). Panelin Google Drive Yedeği kartı bugün kotayı göstermez (Son Gönderim, Set ve
+  Boyut, Sonraki Gönderim, Drive'daki Kopya).
+  **Alarm:** ayar açıkken 90 dakika boyunca tam başarılı bir tur olmazsa (Drive sunucuyla eşit değil) worker logunda
+  tek bir Error satırı ("WAL deltas on Google Drive are stale", sonra saatte bir) ve panelin zilinde "WAL Artıkları Drive'a Gitmiyor"
+  bildirimi çıkar; ilk tam turda kalkar. Aynı işaret healthwatch ile alarm kanalına da gider ("the 15-minute WAL deltas have not
+  reached Google Drive since …"); healthwatch ayrıca sunucu yarısını izler: `.last-shipped`'ten sonra arşivlenmiş bir parça 60
+  dakikadır (`RAVENCIA_WAL_DELTA_MAX_WAIT_MINUTES`) bir artığa girmediyse ("archived WAL has waited … for the 15-minute off-site
+  delta": age anahtarı kayboldu, kilit saatlerce dolu gibi birimi düşürmeyen durumlar). Google yetkisi geçersizse tur, tam set
+  kopyasının koyduğu aynı "yeniden bağlanın" işaretini koyar ve Google ile yeniden bağlanılana kadar hiçbir tur Google'ı çağırmaz.
+  Ayar kapalıyken bunların hiçbiri çalışmaz.
+  **Açmak (sahip adımı yok):** tek anahtar `MARKETPLACEHUB_WAL_DELTA_DRIVE`. Ya bir sürümle: `deploy/compose/compose.production.yaml`'da
+  `OffsiteBackup__WalDelta__Enabled: "${MARKETPLACEHUB_WAL_DELTA_DRIVE:-false}"` satırının varsayılanı `true` yapılıp ship edilir
+  (`tests/ops/test-wal-delta-drive-env.sh` aynı commit'te güncellenir); ya da sunucuda `production.env`'e
+  `MARKETPLACEHUB_WAL_DELTA_DRIVE=true` yazılıp yeniden deploy edilir (`production.env`'deki değer varsayılanı her iki yönde ezer).
+  Sunucu zamanlayıcısı zaten kuruludur, ayrıca bir şey yapılmaz. Doğrulama: `/prod-logs logs worker --since 30m --grep "WAL delta"`
+  ("WAL delta copy to Google Drive is on", sonra "WAL delta turn: … on Drive …"), `/prod-logs journal ravencia-wal-delta --since 30m`
+  ("WAL delta published" ya da "nothing new"; "WAL delta off" anahtarın kapalı kaldığını söyler) ve
+  `/prod-sql "select \"ValueJson\"::jsonb->>'walDeltaLastSuccessAt', \"ValueJson\"::jsonb->>'walDeltaLastError', \"ValueJson\"::jsonb->>'walDeltaOnDrive' from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`.
   **Açtıktan sonra gözlenecekler:** (a) ilk turda yüklenen artık (log satırında "sent now" ve bayt; ilk dosya en büyüğüdür);
-  (b) `walDeltaLastSuccessAt` her 15 dakikada ilerliyor, `walDeltaLastError` boş; (c) ilk silme: ertesi taban yedek (02:30) ve
-  sonraki Drive kopyasından (21:00) sonraki turda "removed by retention" > 0 ve `walDeltaOnDrive` düşer; (d) tam set kopyasının
+  (b) `walDeltaLastSuccessAt` her 15 dakikada ilerliyor, `walDeltaLastError` boş; (c) ilk silme: ertesi taban yedek (02:30) + 6 saat
+  ve sonraki Drive kopyasından (21:00) sonraki turda "removed by retention" > 0 ve `walDeltaOnDrive` düşer; (d) tam set kopyasının
   gecikmesi: `/prod-logs logs worker --grep "Off-site backup"` ile kopyanın 21:00'den ne kadar sonra bittiği (kilit artık
-  turundaysa en çok 70 dk); (e) worker logunda "stale" Error satırı yok.
-  **Geri alma (sırayla):** bayrak dosyasını silmek zamanlayıcıyı KAPATMAZ (`install-backup-timer.sh` hiçbir zaman devre dışı
-  bırakmaz), `systemctl disable --now` şarttır:
-  `sudo systemctl disable --now ravencia-wal-delta.timer && sudo rm deploy/secrets/wal_delta.enabled`, sonra eski artık klasörünü silin:
-  `sudo rm -rf "$(sudo docker volume inspect -f '{{.Mountpoint}}' marketplacehub_backup_staging)/offsite-extra/wal-delta"`; son olarak
-  `production.env`'de `MARKETPLACEHUB_WAL_DELTA_DRIVE=false` ve yeniden deploy. Klasör silinmezse kalır (temizliği yalnız `delta`
-  yapar) ama artık hiçbir sete eklenmez; `.verified` durdukça açık worker yeni dosya bulmaz, yalnız bakar. Drive'daki `wal-delta`
-  alt klasörü kendiliğinden silinmez. **Eski sürüme dönülürse (ya da ayar kapatılırsa) Drive'daki `wal-delta` alt klasörü kayıtsız
-  kalır, hiçbir şey onu temizlemez: elle silinir** (drive.google.com › yedek klasörü (varsayılan "Ravencia Yedek") › `wal-delta` ›
-  sağ tık › Çöp kutusuna taşı; set kopyalarına ve `media-archive` klasörüne dokunmayın).
-  **Geri yükleme (sunucu kaybı), sıra:** 1) en yeni Drive set kopyasından `extra/wal/wal-archive.tar.age` açılır (taban `base/<zaman>/`
-  + ship anına kadar `wal/`); 2) Drive'daki `wal-delta/*.tar.age` artıkları adlarındaki zaman sırasıyla aynı köke açılır (her biri
-  `wal/<parça>.gz` taşır; ship arşivinde zaten olan parça aynıdır, `tar --skip-old-files` ile atlanır); 3) `restore_command` ile
-  oynatılır; hedef zaman son artığın zamanına kadar olabilir. Bu yol age özel anahtarıyla tatbikatta doğrulanmadan canlı kurtarma
-  planına yazılmaz; süresi ölçülmemiştir.
+  turundaysa en çok 70 dk); (e) worker logunda "stale" Error satırı ve healthwatch'ta WAL delta satırı yok.
+  **Kapatmak:** değeri `false` yapan bir sürüm ya da `production.env`'de `MARKETPLACEHUB_WAL_DELTA_DRIVE=false` ve yeniden deploy.
+  Worker hemen durur; sunucunun sonraki turu "WAL delta off" yazar ve `offsite-extra/wal-delta` klasörünü siler. Drive'daki
+  `wal-delta` alt klasörü kendiliğinden silinmez, kayıtsız kalır: elle silinir (drive.google.com › yedek klasörü (varsayılan
+  "Ravencia Yedek") › `wal-delta` › sağ tık › Çöp kutusuna taşı; set kopyalarına ve `media-archive` klasörüne dokunmayın).
+  **Bu sürümden önceki bir sürüme dönülürse** sunucuda kurulu kalan `ravencia-wal-delta.timer` eski betiği koşar: eski betik
+  anahtara bakmaz, worker kapalıyken de artık yayımlar (zararsız, yalnız disk; taban yedekte budanır). Dönüş kalıcıysa
+  `sudo systemctl disable --now ravencia-wal-delta.timer`.
+- **Sunucu dışı WAL tatbikatı (`offsite-drill.sh pitr`, sunucu kaybının provası):** Drive'dan en yeni set kopyası
+  (`<set>.tar.age`) ve `wal-delta` klasörünün tamamı indirilir (Drive klasörü zip olarak indirir: açın). Sonra, Docker ve bu depo
+  olan bir makinede ya da sunucuda, özel anahtar geçici bir dosyada (sunucuda `/dev/shm`, iş bitince silin):
+  `sudo bash deploy/backup/offsite-drill.sh pitr <set>.tar.age <wal-delta klasörü> /dev/shm/age-key.txt [latest|'<zaman, saat dilimiyle>']`.
+  Betik set kopyasının çözülmüş akışından yalnız `extra/wal/wal-archive.tar.age`'i alır (veritabanı dökümü diske inmez), onu ve her
+  artığı uygulama imajının içindeki age ile çözer (ağsız konteyner, anahtar salt okunur; başka makinede
+  `RAVENCIA_OFFSITE_DRILL_APP_IMAGE=<imaj>`), her arşivin üyelerini denetler (yalnız düz dosya ve dizin, beklenen yollar), artıkları
+  arşivin üstüne serer (iki dosyada aynı adlı parça bayt bayt aynı olmalı; tabandan önce biten eski artıklar ve klasördeki başka
+  dosyalar atlanır), tabanın ilk parçasından son parçaya zincirde delik olmadığını denetler (delik varsa "WAL gap" ile durur:
+  sessizce yarım kurtarma yapılmaz) ve sonucu geçici bir volume'den `restore-drill.sh --pitr latest` (ya da verilen zaman) ile
+  izole, ağsız bir PostgreSQL'e oynatır. Çıktı: `Off-site PITR drill passed: copy=… deltas=… walFrom=… walTo=… newestDelta=…
+  base=… target=latest lastReplayed=… ageSeconds=…`. **`lastReplayed`, sunucu indirme anında kaybolsaydı kalacak son işlemdir**
+  (RPO ölçüsü); `durationSeconds` geri yükleme süresidir (RTO girdisi). Çözülmüş dosyalar ve geçici volume'ler her yolda silinir.
+  CI bu yolu her Validate'te gerçek PostgreSQL'e karşı sahte bir age ile koşar (`tests/ops/postgres-boot.sh` adım 7: yeni taban
+  yedeği aşan bir zincirle, eksik artığın "WAL gap" ile reddiyle); sahibin gerçek anahtarıyla provası yapılana kadar bu yol canlı
+  kurtarma planına (RUNBOOK-FELAKET adım 8) yazılmaz.
 - **Saklama/boyut:** arşiv günde yüzlerce MB ile birkaç GB arasıdır (yazma yoğunluğuna bağlı; ilk gün sonunda
   `wal-archive.sh status` ile ölçün) + 2 taban (sıkıştırılmış, veritabanının bir kısmı; veritabanı 1,35 GB). Drive'da her kopya
   bir taban taşır: saklama gün sayısını buna göre seçin.
@@ -737,7 +780,7 @@ bir üst satır; compose dosyaları aynı dizinde olmalı, secret yolları buna 
 cd ~/RavenciaEntegrasyon
 git show <ÖNCEKİ>:deploy/compose/compose.yaml > deploy/compose/compose.eski.yaml
 git show <ÖNCEKİ>:deploy/compose/compose.production.yaml > deploy/compose/compose.production.eski.yaml
-APP=$(sudo docker inspect -f '{{.Config.Image}}' marketplacehub-api-1); EDGE=$(sudo docker inspect -f '{{.Config.Image}}' marketplacehub-caddy-1)
+APP=$(sudo docker inspect -f '{{.Config.Image}}' "$(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1)"); EDGE=$(sudo docker inspect -f '{{.Config.Image}}' marketplacehub-caddy-1)
 sudo env MARKETPLACEHUB_APP_IMAGE="$APP" MARKETPLACEHUB_EDGE_IMAGE="$EDGE" \
   MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=true MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=true \
   docker compose --env-file deploy/secrets/production.env -f deploy/compose/compose.eski.yaml \
@@ -765,106 +808,100 @@ Elle yazma anahtarı değerlerini `production.env`'deki gerçek değerlere göre
   düz indeksle sorunsuz çalışır, yalnız kod geri alma güvenlidir. `Down` aynı kodu iki markada taşıyan model varsa
   sayıyla durur, hiçbir şey birleştirmez.
 
-## 10. Kesintisiz deploy: iki API kopyası (hazır yama, uygulanmamış; VERITABANI-DAGITIM-4)
+## 10. Kesintisiz deploy: iki API kopyası (OPS-006, VERITABANI-DAGITIM-4; uygulandı 19 Aralık 2026)
 
-**Bugün (16 Kasım 2026):** tek `api` konteyneri var; tam deploy eskisini durdurup yenisini başlatır. Caddy iki
-`reverse_proxy` bloğunda `lb_try_duration 45s` / `lb_try_interval 500ms` ile yeni API dinleyene kadar isteği bekletir:
-bağlanamayan istek hemen 502 almaz, en çok 45 sn bekler. **Ölçüm:** Caddy erişim logu journald'da deploy'lar arasında
-kalır (`compose.production.yaml`, `journald` sürücüsü; `docker logs` yalnız o anki konteyneri gösterir, ölçüm için
-onu kullanmayın): `/prod-logs journal caddy --since <deploy zamanı> --grep '"status":50[234]|connection refused'`.
-Canlı (salt okuma): 15 Kasım 22:22Z deploy'unda bu logda `connection refused` satırları var; 16 Kasım 00:17Z
-deploy'undan sonra hiç yok (gece, trafik azdı; birkaç gündüz deploy'undan sonra yeniden sayın). Bu yeterli değilse
-aşağıdaki hazır yama kesintiyi sıfıra indirir; deploy akışını değiştirdiği için **uygulanmadı**.
+**Önceki akış ve ölçüm (canlı, salt okuma, 19 Aralık 2026 14:12:50Z tam deploy):** tek
+`compose up -d --no-build api worker caddy` çağrısı. Compose bir `up`'ta değişen bütün konteynerleri önce durdurur, sonra
+başlatır. Eski Caddy "eternal grace period" ile açık bağlantıları bekledi, Docker onu 10 sn sonra öldürdü; ardından
+bağımlılık olarak bitmiş `migrate` yeniden koştu (~6 sn); yeni API 14:13:09,8'de dinledi (**API boşluğu 19,6 sn**), yeni
+Caddy 14:13:14,98'de hizmete girdi: **bütün site 24,5 sn kapalı**. Yalnız-web sürümde de Caddy değişimi ~10,4 sn
+sürüyordu (13:42:39 → 13:42:49). Ölçüm: `/prod-logs journal caddy --since <deploy> --grep 'exiting|serving initial'` ve
+`/prod-logs journal api --since <deploy> --grep 'shutting down|Now listening'`.
 
-Hazır, **uygulanmamış** yama depoda değil (OPS-019, 19 Aralık 2026: depo yalnız kod, deploy dosyaları ve kalıcı
-belgeleri tutar). Ana çalışma kopyasında git dışı `.local-docs/sahip-yamalari/` klasöründedir:
-`VERITABANI-DAGITIM-4-api-rollover.patch` ve yanında iki test betiği, `test-owner-patches.sh` (yama temiz uygulanıyor,
-henüz uygulanmadı) ile `test-api-rollover.sh` (geçiş mantığı, yamayı geçici bir kopyaya uygulayıp sahte
-`docker`/`compose` ile). Yama artık Validate'te denenmez: uygulamadan önce güncel `main` üzerinde `git apply --check`
-ile denenir, eskidiyse `git apply --3way` ile yenilenir.
+**Şimdiki akış** (`deploy/scripts/api-rollover.sh`, `fast-deploy.sh` yükler; log satırı `Release path: rollover.`):
+migrate bugünkü gibi önce ve ayrı çalışır (eski API/worker bu sırada hizmet verir). Ardından `release_up`:
 
-**Akış (yeni önce, eski sonra):** migrate bugünkü gibi önce çalışır. Sonra `api_rollover` (yeni
-yamanın eklediği `api-rollover.sh` betiği (yama uygulanana dek depoda yoktur), `fast-deploy.sh` yükler): `compose up -d --no-build --no-deps --no-recreate
---scale api=2 api` çalışan kopyaya dokunmadan yeni imajla ikinci konteyneri açar; Docker onu `healthy` bildirene kadar
-(en çok 60 × 2 sn) beklenir; 5 sn sonra (Caddy'nin DNS yenilemesi yeni kopyayı görsün) eski kopya
-`docker stop --time 45` ile (istekleri bitsin) durdurulur ve silinir. Yeni kopya açılmaz, `unhealthy` olur ya da çıkarsa
-silinir, **eskisi hizmette kalır** ve sürüm başarısız sayılır (bugünkü gibi uyarı; otomatik geri alma yalnız worker ve
-Caddy'yi önceki imajla yeniden yaratır, onlar zaten eskidir). Worker ve Caddy sonra bugünkü gibi yeniden yaratılır.
-Web-only sürüm değişmez (yalnız Caddy). Konteyner adı bundan sonra `marketplacehub-api-2`, `-3`... olur.
+1. `api_rollover`: durmuş (çalışmayan) api konteyneri varsa önce silinir (Compose onu ölçeğe sayıp yeni kopya yerine
+   eskisini başlatırdı). `compose up -d --no-build --no-deps --no-recreate --scale api=<çalışan+1> api` çalışan kopyaya
+   dokunmadan yeni imajla bir kopya daha açar; `--no-deps` bitmiş migrate'i yeniden koşturmaz. Yeni kopya açılmazsa, bu
+   sürümün imajını çalıştırmıyorsa, `unhealthy` olursa ya da 60 × 2 sn içinde `healthy` olmazsa son 40 log satırı deploy
+   loguna yazılır, kopya silinir, **eski kopya hizmette kalır**, worker ve Caddy'ye dokunulmaz ve sürüm başarısız sayılır
+   (uyarı ve otomatik geri alma kuralları aynı; migration değiştiyse geri alma yapılmaz ve eski sürüm olduğu gibi kalır).
+   Yeni kopya sağlıklıysa 1 sn sonra eski kopya `docker stop --time 45` ile durdurulur (süren istekler biter; süre
+   `compose.yaml`'daki `stop_grace_period` ile aynı) ve silinir.
+2. `compose up -d --no-build --no-deps worker`: tek worker; Compose eskisini durdurur (işleri kuyruğa bırakması için 45 sn),
+   sonra yenisini başlatır. Hiçbir an iki worker çalışmaz (aynı iş iki kez alınmaz); geçiş worker'ı hiç ölçeklemez.
+3. `compose up -d --no-build --no-deps caddy`: kendi çağrısında, worker'ın kapanışını beklemez. Caddyfile'daki
+   `grace_period 2s` ile eski Caddy SIGTERM'den en çok 2 sn sonra çıkar, yenisi 80/443'ü alır. **Kalan kenar kesintisi
+   ~2-3 sn** (80/443'ü tek konteyner tutabilir; iki Caddy aynı anda dinleyemez). Yalnız-web sürüm de ~10 sn yerine buna
+   iner. O 2 sn'yi aşan istek (uzun indirme, yavaş yükleme) kesilir; eskiden 10 sn'de kesiliyordu.
 
-Yamanın içeriği:
+**Caddy'nin upstream'i değişmedi (hazır yamadaki `dynamic a api 8080` + `fail_duration 10s` uygulanmadı):**
+`reverse_proxy api:8080` her yeni upstream bağlantısında `api` adını yeniden çözer (önbellek yok). Docker DNS'i çalışan
+bütün api kopyalarını verir, çıkan kopya o an listeden düşer; Go adresleri sırayla dener, bağlantıyı reddeden kopya
+(açılmakta ya da kapanmakta) beklemeden atlanır. Böylece ölü konteynere hiç istek gitmez, eşik yoktur. Yamanın pasif
+sağlık denetimi tek api'nin olduğu her an için zararlıydı: tek başarısız istek tek api'yi 10 sn "kapalı" sayar ve o
+sürede bütün istekler bekler. Etkin sağlık denetimi dinamik upstream'lerde çalışmaz (Caddy belgesi). İlk geçiş eski
+Caddy'yle olur, Caddyfile'a bağlı değildir. `tests/ops/test-caddy-proxy.sh` iki dosyada `api:8080`, `fail_duration`
+yokluğu ve `grace_period 2s`'i arar.
 
-1. `deploy/caddy/Caddyfile.production` ve `Caddyfile`, iki `reverse_proxy` bloğu: `api:8080` yerine Docker DNS'inin
-   `api` adına verdiği bütün kopyalar, her saniye yeniden okunur:
-   ```caddyfile
-   reverse_proxy {
-       dynamic a api 8080 {
-           refresh 1s
-       }
-       lb_policy round_robin
-       fail_duration 10s
-       lb_try_duration 45s
-       lb_try_interval 500ms
-   }
-   ```
-   **Önceki tasarımdan fark:** Caddy belgesine göre etkin sağlık denetimi (`health_uri` ...) dinamik upstream'lerde
-   çalışmaz ("active health checks do not run for dynamic upstreams", caddyserver.com reverse_proxy). Bu yüzden
-   `health_uri` yok: yeni kopyanın sağlığını deploy betiği Docker'ın healthcheck'iyle bekler; bağlantıyı reddeden kopya
-   (kapanmakta olan eski) edilgen denetimle 10 sn atlanır, istek diğerine yeniden denenir (bağlantı kurulamadığında her
-   yöntem için yeniden deneme serbest). `tests/ops/test-caddy-proxy.sh` iki dosyada da bunu arar.
-2. `deploy/scripts/fast-deploy.sh`: `release_services=(api worker caddy)` yerine `api_rollover`, ardından
-   `release_services=(worker caddy)`. `tests/ops/test-fast-deploy-web-only.sh` yeni betiği de kopyalar.
-3. `compose.yaml` değişmez: api'de `container_name` ve yayımlanan port yok (ölçeklenebilir), `stop_grace_period: 45s`
-   zaten var.
-4. Bellek: iki kopya birkaç saniye için 2 × 1,5 GB sınır; 16 GB sunucuda sorun değil.
-5. Yan etkiler: iki kopya birkaç saniye birlikte çalışır. API'nin arka plan servisleri (idempotency ve silinmiş dosya
-   saklaması, kategori değişikliği dinleyicisi, canlı yayın) aynı işi iki kez yapabilir; hepsi tekrarlanabilir silme ya
-   da okuma. SignalR bağlantıları eski kopya kapanınca yeniden bağlanır (bugün de öyle). Data Protection anahtarları
-   ortak volume'de (`dp_keys`). Kalan küçük risk: eski kopyaya açık bir keep-alive bağlantısında tam kapanış anında
-   giden yazma isteği 502 alabilir (Go yalnız idempotent istekleri yeniden dener); 45 sn'lik kapanış süresi içinde
-   Kestrel açık istekleri bitirir.
+**Migration'lı sürüm: iki sürüm aynı anda çalışabilir, eski yola düşmeye gerek yok.** Eski API ve worker zaten migration
+boyunca yeni şemayla çalışıyor (`DatabaseMigrator`, `migrate` tek seferlik ve api'den önce biter). Validate'teki
+`tests/ops/migration-guard.sh` `Up()`'ı eklemeli tutar: silme, yeniden adlandırma ya da NOT NULL yalnız önceki sürümün
+artık kullanmadığı şeyde, `// expand-contract: phase 2` işaretiyle (docs/CI-CD-DEPLOY.md "Migration kuralları"). Yeni kod
+hiçbir zaman eski şemayla çalışmaz. Değişen tek şey eski kodun yeni şemadaki süresi: eski API yeni kopya sağlıklı olana
+dek (~10-20 sn), eski worker da o kadar daha uzun çalışır.
 
-**Hazırlık, depoda uygulandı (9 Aralık 2026, davranış değişmez):** yamanın "ada değil etikete göre bul" kısmı artık
-yama dışında, depodadır; tek kopyada çıktıları eskisiyle aynıdır (`tests/ops/test-readonly-entrypoint.sh`):
+**İki kopya birlikteyken (~5-10 sn) bilinen küçük etkiler:**
 
-- `deploy/scripts/readonly-entrypoint.sh` (`images`, `logs`, `errors`, `journal`): konteynerler Compose etiketiyle
-  bulunur; `journal` eski `-1` adını, güncel adları ve `+` ile `COM_DOCKER_COMPOSE_SERVICE` alanını birlikte sorar.
-- `deploy/compose/compose.production.yaml`: api'nin journald seçeneklerinde `labels: "com.docker.compose.service"`
-  (yeni kayıtlar `COM_DOCKER_COMPOSE_SERVICE=api` alanını taşır; eski kayıtlar yalnız `CONTAINER_NAME` taşır, bu yüzden
-  `journalctl` örnekleri ikisini `+` ile birlikte sorar) ve baştaki yorum.
-- `deploy/scripts/healthwatch.sh`: uyarı metnindeki `journalctl` komutu (konteyneri zaten etiketle buluyor).
-- `.claude/skills/prod-logs/SKILL.md`, bu runbook, `docs/CI-CD-DEPLOY.md`, `docs/RUNBOOK-OLAY.md`,
-  `docs/RUNBOOK-FELAKET.md`: api/worker için `docker stop/start/restart/exec/inspect marketplacehub-<servis>-1`
-  komutları `$(sudo docker ps -q --filter label=com.docker.compose.service=<servis>)` biçimine çevrildi.
-- **Sahip adımı:** sunucudaki `ravencia-ro` kopyası root'a aittir ve deploy'la değişmez; yeni betik yalnız sunucuda
-  `ubuntu` olarak `bash deploy/scripts/install-readonly-access.sh` ile (anahtar vermeden) kurulur. Kurulana dek eski
-  betik çalışır, hiçbir şey bozulmaz.
-- Yama uygulanınca düzeltilecek kalan belgeler: `CLAUDE.md` (Live satırı) ve `docs/ISLEYIS-KILAVUZU.md` (bölüm 6.1, `docs/kilavuz/`; konteyner
-  tablosu) `-1` adını anar; ad ancak o zaman değişir.
+- Bellek sınırı 2 × 1,5 GB; PostgreSQL'e 25 + 5 bağlantı fazlası (toplam ~120, `max_connections` 150).
+- Bellek içi sayaçlar kopya başınadır (giriş kısıtı, hız sınırı, yapay zekâ eşzamanlılık kapısı): birkaç saniye iki katı.
+- Canlı yayın (SignalR) ortak yayıncısızdır: outbox'ı her saniye kilidi alan kopya kendi istemcilerine gönderir. Geçişte
+  yeni kopyaya bağlanan bir sekme eski kopyanın gönderdiği olayları kaçırabilir; liste sonraki olayda ya da yedek
+  yoklamada düzelir. Eski kopyaya bağlı sekmeler kopya kapanınca yeniden bağlanır ve listelerini tazeler. `negotiate` ile
+  WebSocket ayrı kopyalara düşerse bağlantı 404 alır, istemci yeniden dener.
+- Kapanış anında eski kopyaya açık bir keep-alive bağlantısında giden, yeniden gönderilemeyen bir istek (gövdeli POST)
+  nadiren 502 alabilir (eski stop-start akışında da vardı). API'nin arka plan işleri (idempotency ve dosya süpürmesi 1-2
+  dk sonra başlar, outbox kilitle tek kopyada) çakışmaz.
 
-Yamanın dışında kalan ve değişmesi gerekmeyenler:
+**Geri dönüş (tek değişken):** `production.env`'e `MARKETPLACEHUB_API_ROLLOVER=false` (elle çalıştırmada
+`RAVENCIA_API_ROLLOVER=false`): bir sonraki tam deploy önceki tek çağrıya döner (`compose up -d --no-build api worker
+caddy`, log satırı `Release path: stop-start.`). `true|false` dışındaki değer deploy'u hiçbir şey derlemeden durdurur.
+Değişken compose'a geçmez, api/worker'ın Compose özetini değiştirmez (yalnız-web kararı etkilenmez). Caddy'nin
+`grace_period 2s`'i bu anahtardan bağımsızdır; onu geri almak bir commit revert'üdür.
 
-- `rollback.sh` (`compose up -d --no-deps api worker caddy` tek kopyayı yeniden yaratır; geri alma bugünkü gibi birkaç
-  saniye Caddy'nin 45 sn beklemesiyle geçer), `lib.sh` `verify_stack` ve `running_service_image` (etiketle buluyor),
-  `ship.sh` (`ravencia-ro images` tek kopyada aynı üç satırı verir; çalışan kopyalar virgülle birleşir, `is_live` hepsinin yeni sha olmasını ister).
+**Konteyner adı:** api artık `marketplacehub-api-2`, `-3`... olur (Compose her yeni kopyaya bir sonraki numarayı verir;
+yeniden yaratma numarayı korur). Hiçbir betik api'yi numarasıyla aramaz (`tests/ops/test-service-container.sh` denetler).
+Tek konteyner seçen betikler (`lib.sh` `running_service_container`: deploy ve geri alma, günlük yedek, aylık tatbikat;
+`healthwatch.sh` denetim ve kendi kendine yeniden başlatma) iki kopya birlikteyken oluşturma zamanına göre **en yeni
+çalışan** kopyayı alır, kalacak olanı. Salt okunur `ravencia-ro` (`/prod-logs`, `/prod-sql`, `ship.sh`) yalnız servis adı
+alır: `logs`/`errors` iki kopyanın logunu zamana göre birleştirir, `images` ikisinin imajını virgülle verir, `journal`
+iki adı ve servis alanını birlikte sorar. `journalctl` örnekleri `CONTAINER_NAME=marketplacehub-api-1 +
+COM_DOCKER_COMPOSE_SERVICE=api` ile ikisini birlikte sorar; belgelerdeki `docker ps -q --filter
+label=com.docker.compose.service=api | head -n 1` komutları da en yeniyi alır (`docker ps` en yeni oluşturulanı önce yazar).
+`-1` adına dönmek gerekirse (birkaç saniye kesinti): `... up -d --no-build --no-deps --scale api=0 api`, ardından
+`... up -d --no-build --no-deps api` (`...` = `fast-deploy.sh`'daki `compose` dizisinin komutu).
 
-**Uygulama (sahip):**
-1. Yeni dalda `git apply <ana çalışma kopyası>/.local-docs/sahip-yamalari/VERITABANI-DAGITIM-4-api-rollover.patch`
-   (eskidiyse `--3way`). Yanındaki `test-api-rollover.sh` betiğini depodaki `tests/ops/` klasörüne geri kopyalayın
-   (yama uygulanınca depodaki `api-rollover.sh`'i dener; `test-owner-patches.sh` gerekmez), `bash tests/ops/run.sh`
-   ve shellcheck geçsin. Bu bölümü "uygulandı" diye güncelleyin, "kalan belgeler" maddesindekileri düzeltin,
-   Validate'i bekleyip gönderin. `ravencia-ro` yeniden kurulmaz (hazırlık adımında kuruldu).
-2. Bir sonraki tam deploy sırasında: `while curl -fsS https://<site>/health/live >/dev/null; do sleep 0.2; done` hiç
-   kesilmemeli; sonra `/prod-logs journal caddy --since <deploy zamanı> --grep '"status":502|connection refused'` boş,
-   `/prod-logs status`'ta tek `marketplacehub-api-<n>`; `journalctl -o verbose COM_DOCKER_COMPOSE_SERVICE=api -n 1`
-   alanı gösteriyor olmalı.
+**Hazırlık (9 Aralık 2026, davranış değişmedi):** konteynerleri adla değil Compose etiketiyle bulmak:
+`readonly-entrypoint.sh` (`images`, `logs`, `errors`, `journal`; `tests/ops/test-readonly-entrypoint.sh`),
+`compose.production.yaml` (api'nin journald kayıtları `COM_DOCKER_COMPOSE_SERVICE` alanını taşır), `healthwatch.sh`,
+`.claude/skills/prod-logs/SKILL.md` ve runbook'lardaki `docker ... $(sudo docker ps -q --filter
+label=com.docker.compose.service=<servis>)` komutları. Sunucudaki `ravencia-ro` bu hazırlıkla kuruldu.
 
-**Geri dönüş:** yamanın commit'ini `git revert` edip gönderin; Caddy yeniden `api:8080` tek upstream'ine, deploy
-yeniden "eskiyi durdur, yeniyi başlat" akışına döner; etikete göre bulma (hazırlık) kalır. O deploy
-api'yi tek kopya olarak yeniden yaratır ama adı `marketplacehub-api-2` gibi kalabilir; geri alınmış betikler `-1` adını
-aradığından o durumda bir kez (birkaç saniyelik kesinti, bugünkü bir deploy kadar) Compose ile api'yi sıfıra indirip
-yeniden açın: `... up -d --no-build --no-deps --scale api=0 api`, ardından `... up -d --no-build --no-deps api`
-(`...` = `fast-deploy.sh`'daki `compose` dizisinin komutu); yeni konteyner `marketplacehub-api-1` olur.
+**Canlıda doğrulama (ilk tam deploy'dan sonra, salt okuma):**
+
+1. Deploy logunda `Release path: rollover.` ve `The api now runs as <id>`.
+2. `/prod-logs status`: tek `marketplacehub-api-<n>` (n ≥ 2), api/worker/caddy yeni sha'da.
+3. `/prod-logs journal api --since <deploy> --grep 'shutting down|Now listening'`: yeni kopyanın `Now listening`'i eski
+   kopyanın `Application is shutting down`'ından önce.
+4. `/prod-logs journal caddy --since <deploy> --grep '"status":502|connection refused'` boş.
+5. Caddy `exiting` → `serving initial configuration` arası: bu ilk deploy'da hâlâ ~10 sn (eski Caddy eski ayarıyla
+   kapanır), sonraki her sürümde ~2-3 sn.
+
+**Kalan:** `rollback.sh` api, worker ve Caddy'yi hâlâ tek çağrıda (`--no-deps api worker caddy`) değiştirir: geri almada
+site eski worker kapanana dek kapalı kalabilir. Seyrek; ayrı iş. Hazır yamanın `.local-docs/sahip-yamalari/` içindeki
+dosyaları artık gerekmez (`test-api-rollover.sh` uyarlanarak `tests/ops/`'a taşındı; `test-owner-patches.sh` yalnız
+uygulanmamış yamaları denediğinden düştü).
 
 ## 11. Marka listesi fark yazımı (Kuyruk Faz 1B, `References:BrandDiffWrites`)
 
@@ -1014,3 +1051,32 @@ anahtarı `SAL`, saklı yeni anahtar `ŞAL` olduğu için ikisini ayrı görür)
 yan yana görünür, sahip birini Etiketleri Yönet'ten siler.
 **Tabloları kaldırmak:** `Down` iki tabloyu düşürür; etiket adları ve ürünlere verilmiş bütün etiketler kaybolur, geri
 getirmenin yolu yedekten dönmektir (§3). Yeni kod geri gelecekse `Down` çalıştırılmaz.
+
+## 16. Kiracı filtresi (ARC-011 F2, `Database:TenantFilter:Enforce`)
+
+Global kiracı filtresi (`TenantQueryFilter.cs` › `TenantQueryFilter`) kodda hazırdır, anahtarı **kapalı** gelir. Kapalıyken
+modelde hiçbir sorgu filtresi yoktur: SQL, sonuçlar ve günlükler F2'den öncekiyle aynıdır (`TenantQueryFilterTests`). Açıkken
+kiracılı her varlığın sorgusuna tek bir adlı filtre eklenir: API isteği oturumdaki kiracının, worker işi kendi kiracısının
+satırlarını görür; zamanlayıcı, bakım döngüleri, açılış işleri ve migrator kapsamsızdır, her şeyi eskisi gibi görür. Bilerek
+kiracılar arası okuyan yollar `AcrossTenants("Varlık@Tür.Yöntem")` ile işaretlidir (kılavuz §2.12). Göç yoktur, veri yazılmaz.
+
+**Açmadan önce (sahibin onayı gerekir; 21 Aralık 2026 00:16 UTC'den, gölgenin 3 temiz gününden sonra):**
+1. Gölge temiz mi: `/prod-logs logs api --since 72h --grep "Tenant filter shadow"` ve aynısı `worker` için; her süreçte
+   `unknown pairs: none`, uyarı satırı ("a query on …") yok.
+2. Anahtar açık testler yeşil mi (yerelde, yalnız ilgili sınıflar):
+   `Database__TenantFilter__Enforce=true bash .claude/scripts/test-pg.sh TenantQueryFilterPostgreSqlTests ApiEndToEndTests PostgreSqlTenantIsolationTests`
+   (bu değişkenle PostgreSQL test fikstürlerinin bağlamları ve API test sunucuları filtreyle kurulur).
+3. Karşılaştırma için açmadan önce Genel Bakış ve Raporlar rakamlarını not edin (`live-number-verifier`).
+
+**Açmak:** sunucuda `deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_ENFORCE=true` satırını yazıp yeniden
+deploy (`gh workflow run deploy.yml --ref main`) ya da `docker compose up -d` ile konteynerleri yeniden oluşturun; anahtar açılışta
+okunur, `docker restart` yetmez. Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilter__Enforce`
+(worker için `service=worker`) `true` dönmeli.
+
+**Açtıktan sonra izlenecekler (ilk 24 saat):** `/prod-logs errors` ve api/worker günlüğünde yeni hata yok; `/health/queues` ve
+`/health/order-reads` yeşil; Genel Bakış ve Raporlar rakamları açmadan önceki notla aynı; panelde oturum listesi (Ayarlar ›
+Güvenlik), davet kabulü ve İşlem Takibi açılıyor; gece uzlaştırması ve saatlik tur her zamanki sayılarla bitiyor. Tek kiracılı
+canlıda gözle görülür fark beklenmez: bütün satırlar zaten o kiracınındır.
+
+**Geri dönüş (veri değişmediği için anında ve kayıpsız):** `production.env` içindeki satırı silin ya da `false` yapın, aynı
+şekilde yeniden deploy edin. Kod geri alma (§2) da yeterlidir: eski imaj anahtarı tanımaz. Filtrenin yazdığı bir şey yoktur.

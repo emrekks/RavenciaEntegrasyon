@@ -39,17 +39,36 @@ cat > "$work/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 printf '%b' "${UNITS_FAILED:-}"
 EOF
+# CONTAINERS (optional): "<id>=<created>=<health>" words, in the order docker ps prints them, for every service; without it
+# one healthy "container-id".
 cat > "$work/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
-  ps) printf 'container-id\n' ;;
-  inspect) printf 'healthy\n' ;;
+  ps)
+    if [[ -z "${CONTAINERS:-}" ]]; then printf 'container-id\n'; exit 0; fi
+    for entry in $CONTAINERS; do printf '%s\n' "${entry%%=*}"; done ;;
+  inspect)
+    if [[ "$*" == *Config.Env* ]]; then printf '%b' "${WORKER_ENV:-}"; exit 0; fi
+    if [[ -z "${CONTAINERS:-}" ]]; then printf 'healthy\n'; exit 0; fi
+    if [[ "$*" == *'{{.Created}}'* ]]; then
+      shift 3
+      for id in "$@"; do
+        for entry in $CONTAINERS; do
+          [[ "${entry%%=*}" != "$id" ]] || { rest="${entry#*=}"; printf '%s %s\n' "${rest%%=*}" "$id"; }
+        done
+      done
+    else
+      id="${*: -1}"
+      for entry in $CONTAINERS; do [[ "${entry%%=*}" != "$id" ]] || printf '%s\n' "${entry##*=}"; done
+    fi ;;
   volume) printf '%s\n' "$BACKUP_ROOT" ;;
   exec)
     sql="${*: -1}"
     case "$sql" in
       *max_connections*) printf '5 100\n' ;;
       *pg_stat_archiver*) printf '%s\n' "${ARCHIVER:-on 60 0 f}" ;;
+      *driveQuotaLimit*) printf '%s\n' "${SPACE_STATE:-}" ;;
+      *walDeltaStaleSince*) printf '%s\n' "${DELTA_STATE:-}" ;;
       *offsite-backup-state*) printf '%s\n' "$DRIVE_STATE" ;;
     esac ;;
 esac
@@ -95,6 +114,15 @@ status=0; output="$(UPTIME_FILE="$work/uptime-young" watch)" || status=$?
 assert_eq "0" "$status" "a freshly booted host is skipped without a failure"
 assert_contains "$output" "still starting" "and says so"
 assert_eq "$before" "$(cat "$work/state/last.txt")" "the record is left alone"
+
+# 1c. Two api copies during a full release's rollover (OPS-006): the newest running copy is judged, whatever order docker ps
+# prints (here the old one first). The old copy being stopped does not count; the new one still starting does.
+status=0; output="$(CONTAINERS="old=2026-12-19T10:00:00Z=unhealthy new=2026-12-19T10:05:00.5Z=healthy" watch)" || status=$?
+assert_eq "0" "$status" "the new copy healthy, the old one stopping: a healthy run ($output)"
+status=0; output="$(CONTAINERS="old=2026-12-19T10:00:00Z=healthy new=2026-12-19T10:05:00.5Z=starting" watch)" || status=$?
+assert_eq "1" "$status" "the new copy still starting is what the run reports"
+assert_contains "$(last)" "- api starting" "last.txt names the new copy's state"
+status=0; output="$(watch)" || status=$?
 
 # 2. A failed ravencia unit is a problem and stays in last.txt.
 status=0; output="$(UNITS_FAILED='ravencia-wal-ship.service loaded failed failed Publish the WAL\n' watch)" || status=$?
@@ -156,6 +184,62 @@ assert_eq "0" "$status" "a Drive that never copied is not judged here ($output)"
 status=0; output="$(RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS=1 DRIVE_STATE="$((2 * hours)) $((2 * hours))" watch)" || status=$?
 assert_eq "1" "$status" "the Drive limit is a named variable"
 
+# 5. The 15-minute WAL deltas (OPS-004), judged only while the worker's switch is on (read from its environment): archived WAL
+# that no delta took for an hour (the stub's volumes all point at the backup root, so its wal/ is the archive), and the stale
+# mark the worker keeps for the Drive side, when the worker refreshed it within the hour.
+delta_on='OffsiteBackup__WalDelta__Enabled=true\n'
+mkdir -p "$work/backup/wal" "$work/backup/offsite-extra/wal-delta"
+printf '000000010000000000000005\n' > "$work/backup/offsite-extra/wal-delta/.last-shipped"
+touch -d '2 hours ago' "$work/backup/wal/000000010000000000000005.gz" "$work/backup/wal/000000010000000000000006.gz"
+status=0; output="$(watch)" || status=$?
+assert_eq "0" "$status" "switch unknown (the worker does not name it): the deltas are not judged ($output)"
+status=0; output="$(WORKER_ENV='OffsiteBackup__WalDelta__Enabled=false\n' watch)" || status=$?
+assert_eq "0" "$status" "switch off: not judged ($output)"
+status=0; output="$(WORKER_ENV="$delta_on" watch)" || status=$?
+assert_eq "1" "$status" "switch on, a segment after .last-shipped waiting two hours is a problem"
+assert_contains "$(last)" "archived WAL has waited 120 min for the 15-minute off-site delta (limit 60 min, ravencia-wal-delta)" "with how long it waited"
+touch -d '10 minutes ago' "$work/backup/wal/000000010000000000000006.gz"
+status=0; output="$(WORKER_ENV="$delta_on" watch)" || status=$?
+assert_eq "0" "$status" "a segment waiting ten minutes is the normal turn ($output)"
+status=0; output="$(WORKER_ENV="$delta_on" RAVENCIA_WAL_DELTA_MAX_WAIT_MINUTES=5 watch)" || status=$?
+assert_eq "1" "$status" "the limit is a named variable"
+rm -f "$work/backup/offsite-extra/wal-delta/.last-shipped"
+touch -d '2 hours ago' "$work/backup/wal/000000010000000000000006.gz"
+status=0; output="$(WORKER_ENV="$delta_on" watch)" || status=$?
+assert_eq "0" "$status" "before the first delta the host side is not judged ($output)"
+status=0; output="$(WORKER_ENV="$delta_on" DELTA_STATE='2026-12-19T10:00:00+00:00|300|Google'"'"'a ulaşılamadı.' watch)" || status=$?
+assert_eq "1" "$status" "a stale mark the worker refreshed five minutes ago is a problem"
+assert_contains "$(last)" "the 15-minute WAL deltas have not reached Google Drive since 2026-12-19T10:00:00+00:00 (Google'a ulaşılamadı.)" "with its time and error"
+status=0; output="$(WORKER_ENV="$delta_on" DELTA_STATE='2026-12-19T10:00:00+00:00|7200|' watch)" || status=$?
+assert_eq "0" "$status" "a stale mark nobody refreshed for two hours is not judged here ($output)"
+status=0; output="$(WORKER_ENV="$delta_on" DELTA_STATE='|-1|' watch)" || status=$?
+assert_eq "0" "$status" "no stale mark: fine ($output)"
+status=0; output="$(DELTA_STATE='2026-12-19T10:00:00+00:00|300|' watch)" || status=$?
+assert_eq "0" "$status" "the stale mark is not judged while the switch is not on ($output)"
+assert_eq "" "$(wal_delta_host_problem "" 60)" "wal_delta_host_problem: unknown waiting is not judged"
+assert_eq "" "$(wal_delta_host_problem 3599 60)" "wal_delta_host_problem: under the limit"
+assert_contains "$(wal_delta_host_problem 3600 60)" "waited 60 min" "wal_delta_host_problem: at the limit"
+assert_contains "$(wal_delta_drive_problem 'x' 0 '')" "(no error recorded)" "wal_delta_drive_problem: without an error"
+rm -rf "$work/backup/wal" "$work/backup/offsite-extra/wal-delta"
+status=0; output="$(watch)" || status=$?
+
+# 5a. Google Drive's free space against the next full copy (the last copy + 10 %), as the worker last read it: judged whatever
+# the WAL delta switch, only with a limit and a read of the last 26 hours.
+gib=1073741824
+status=0; output="$(SPACE_STATE="$((15 * gib))|$((14 * gib))|$((gib * 12 / 10))|3600" watch)" || status=$?
+assert_eq "1" "$status" "1 GiB free for a 1.2 GiB copy is a problem"
+assert_contains "$(last)" "Google Drive has 1024 MiB free, less than the next full backup copy needs (~1351 MiB" "with both figures"
+status=0; output="$(SPACE_STATE="$((15 * gib))|$((13 * gib))|$((gib * 12 / 10))|3600" watch)" || status=$?
+assert_eq "0" "$status" "2 GiB free for a 1.2 GiB copy is fine ($output)"
+status=0; output="$(SPACE_STATE="|$((14 * gib))|$((gib * 12 / 10))|3600" watch)" || status=$?
+assert_eq "0" "$status" "unlimited storage (no limit) is fine ($output)"
+status=0; output="$(SPACE_STATE="$((15 * gib))|$((14 * gib))|$((gib * 12 / 10))|$((27 * hours))" watch)" || status=$?
+assert_eq "0" "$status" "a read older than 26 hours is not judged ($output)"
+status=0; output="$(SPACE_STATE="|||-1" watch)" || status=$?
+assert_eq "0" "$status" "never read: not judged ($output)"
+assert_eq "" "$(drive_space_problem 1100 0 1000 0)" "drive_space_problem: exactly the reserve free is enough"
+assert_contains "$(drive_space_problem 1099 0 1000 0)" "free space on Drive" "drive_space_problem: one byte less is not"
+status=0; output="$(watch)" || status=$?
 
 # 5b. The fail2ban sshd jail: a failing --check is a problem line with the script's PROBLEM text; a passing one is silent;
 # no fail2ban-client at all is only a note.

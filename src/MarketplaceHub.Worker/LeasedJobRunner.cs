@@ -85,6 +85,8 @@ internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
+            // ARC-011 F2: the job's scope serves the job's tenant (the tenant filter, when Database:TenantFilter:Enforce is on).
+            scope.ServiceProvider.GetService<TenantQueryScope>()?.Use(job.TenantId);
             result = await DispatchAsync(scope.ServiceProvider, job, execution.Token);
         }
         catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }

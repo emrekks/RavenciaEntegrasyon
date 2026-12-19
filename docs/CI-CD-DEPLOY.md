@@ -38,6 +38,28 @@ onu api/worker'a uygulamak için Actions → Deploy → Run workflow `redeploy`.
 ya da `Release scope: full (<neden>).`; `releases.tsv`'de tür `deploy-web`. Bu durumda `ravencia-ro images` api ve
 worker'da eski sha'yı gösterir; `ship.sh` caddy yeni sha'dayken ve aradaki fark yalnız-web ise "live" der.
 
+### Kesintisiz API değişimi (OPS-006, 19 Aralık 2026)
+
+Tam deploy'da migrate bitince `release_up` (`deploy/scripts/api-rollover.sh`) üç adımı ayrı Compose çağrılarında yapar
+(log satırı `Release path: rollover.`):
+
+1. **api:** yeni kopya eskisinin yanında açılır (`--scale api=<çalışan+1> --no-recreate --no-deps`); Docker onu
+   `healthy` bildirince eskisi `docker stop --time 45` ile (süren istekler biter) durdurulup silinir. Yeni kopya açılmaz,
+   başka imaj çalıştırır ya da 120 sn içinde sağlıklı olmazsa silinir, eski sürüm (api, worker, Caddy) olduğu gibi
+   hizmette kalır ve deploy başarısız olur. Caddy'nin `reverse_proxy api:8080`'ı her yeni bağlantıda adı çözer, Docker
+   DNS'i çalışan bütün kopyaları verir ve bağlantıyı reddeden kopya beklemeden atlanır: API boşluğu yoktur.
+2. **worker:** `--no-deps worker`; tek kopya, Compose eskisini durdurup sonra yenisini başlatır.
+3. **caddy:** `--no-deps caddy`, kendi çağrısında (worker'ın kapanışını beklemez). `grace_period 2s` (Caddyfile) ile
+   eski Caddy 2 sn içinde çıkar: kenarda ~2-3 sn'lik kısa bir boşluk kalır (80/443'ü tek konteyner tutabilir).
+
+Önceki tek çağrı (`up -d --no-build api worker caddy`) değişen her konteyneri önce durdurup sonra başlatıyordu ve bitmiş
+migrate'i yeniden koşturuyordu: canlıda 19 Aralık'ta site 24,5 sn, API 19,6 sn kapalı kaldı; yalnız-web sürümde Caddy
+değişimi ~10 sn sürüyordu (eski Caddy açık bağlantıları bekledi, Docker 10 sn sonra öldürdü). Geri dönüş tek değişkendir:
+`production.env`'e `MARKETPLACEHUB_API_ROLLOVER=false` (elle çalıştırmada `RAVENCIA_API_ROLLOVER=false`) yazılınca tam
+deploy önceki tek çağrıya döner (`Release path: stop-start.`). Ayrıntı, iki kopyanın birlikte çalıştığı birkaç saniyenin
+etkileri, migration'lı sürüm ve doğrulama: [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 10. Testler:
+`tests/ops/test-api-rollover.sh`, `test-caddy-proxy.sh`, `test-fast-deploy-web-only.sh`, `test-service-container.sh`.
+
 ### ci-entrypoint karar tablosu (`~/deploy-logs/` durum dosyaları)
 
 | Durum | Sonuç |
@@ -280,7 +302,8 @@ durmamalıdır. Argümansız `install-ci-deploy.sh` yalnız `/usr/local/bin/rave
 ### Migration kuralları
 
 Deploy önce migration'ı uygular, yeni API/Worker ancak sonra başlar (`fast-deploy.sh`); arada **eski kod yeni şemayla**
-çalışır ve yeni sürüm açılmazsa şema değiştiği için otomatik geri alma yapılmaz. Bu yüzden yeni bir migration'ın `Up()`'ı:
+çalışır (OPS-006'dan beri eski API, yeni kopya sağlıklı olana dek ~10-20 sn daha, yenisiyle yan yana) ve yeni sürüm
+açılmazsa şema değiştiği için otomatik geri alma yapılmaz. Bu yüzden yeni bir migration'ın `Up()`'ı:
 
 1. **Yalnız eklemeli** olur: yeni tablo, nullable ya da varsayılanlı sütun, index, veri doldurma. Sütun/tablo silme,
    yeniden adlandırma, sütunu NOT NULL yapma **iki sürümde** yapılır (genişlet-daralt): önce kod sütunu okumayı/yazmayı
@@ -450,11 +473,20 @@ Anahtar `Database:TenantFilterShadow:Enabled`, compose değişkeni `MARKETPLACEH
 Kapatmak: sunucuda `deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_SHADOW=false` yazıp yeniden deploy (anahtar uygulama açılırken okunur); açmak: satırı silin ya da `true` yapıp yeniden deploy.
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilterShadow__Enabled`.
 
+## Kiracı filtresi (ARC-011 F2)
+
+Anahtar `Database:TenantFilter:Enforce` (`TenantQueryFilter.cs` › `TenantQueryFilter`), compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_ENFORCE` (varsayılan `false`:
+modelde filtre yok, davranış F2 öncesiyle aynı). Açmak sahibin onayladığı sunucu adımıdır: `deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_ENFORCE=true`
+ve yeniden deploy (anahtar açılışta okunur); geri dönüş satırı silip aynı adım. Ön koşullar, doğrulama ve izlenecekler: `docs/RUNBOOK-GERI-ALMA.md` §16.
+Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilter__Enforce`.
+
 ## WAL artıklarının Drive'a kopyası
 
-Anahtar `OffsiteBackup:WalDelta:Enabled`, compose değişkeni `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan `false`; yalnız `true`
-açar, boş ya da başka bir değer kapalıdır). Sunucu bayrağı `deploy/secrets/wal_delta.enabled` ile birlikte açılır: sıra, doğrulama,
-geri alma ve açtıktan sonra gözlenecekler RUNBOOK-GERI-ALMA.md bölüm 9a'dadır.
+Tek anahtar: `OffsiteBackup:WalDelta:Enabled`, compose değişkeni `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan `false`; yalnız `true`
+açar, boş ya da başka bir değer kapalıdır). Sunucunun `ravencia-wal-delta` zamanlayıcısı her deploy'da kurulur ve her çalışmada bu
+değeri çalışan worker'dan okur; sunucuda ayrı bayrak yoktur (`deploy/secrets/wal_delta.enabled` 19 Aralık 2026'dan beri okunmaz).
+Açmak: varsayılanı `true` yapan bir sürüm ya da `production.env`'de `MARKETPLACEHUB_WAL_DELTA_DRIVE=true` ve yeniden deploy;
+doğrulama, gözlenecekler, kapatma ve sunucu dışı WAL tatbikatı (`offsite-drill.sh pitr`) RUNBOOK-GERI-ALMA.md bölüm 9a'dadır.
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv OffsiteBackup__WalDelta__Enabled`.
 
 ## Sunucu dışı yedek (Y3, Y4)
@@ -544,7 +576,7 @@ silebilir; sunucuyu ele geçiren bu kopyaları da silebilir. Silinemez hedef ger
 | `ravencia-deploy-guard.service` | açılışta etkin, iş kapanışta | `wait-for-deploy-lock.sh`: süren deploy'un kilidini en çok 23 dk bekler |
 | `ravencia-secrets-escrow.timer` | 08:40 UTC; yalnız `deploy/secrets/secrets_escrow.enabled` varsa kurulur | `deploy/backup/secrets-escrow.sh`: gizli dosyaların age ile şifreli emaneti, Drive kopyasına eklenir (RUNBOOK-GERI-ALMA.md bölüm 5) |
 | `ravencia-wal-basebackup.timer`, `ravencia-wal-ship.timer` | 02:30 UTC; 08:45 ve 20:45 UTC; her deploy kurar (WAL arşivi compose'ta açık) | `deploy/backup/wal-archive.sh basebackup` / `ship` (RUNBOOK-GERI-ALMA.md bölüm 9a) |
-| `ravencia-wal-delta.timer` | 15 dakikada bir (:07, :22, :37, :52); yalnız `deploy/secrets/wal_delta.enabled` varsa kurulur | `deploy/backup/wal-archive.sh delta`: son artıktan beri arşive düşen WAL parçaları age ile şifreli `offsite-extra/wal-delta/` içine eklenir; `basebackup`/`ship` ile tek kilit (RUNBOOK-GERI-ALMA.md bölüm 9a) |
+| `ravencia-wal-delta.timer` | 15 dakikada bir (:07, :22, :37, :52); her deploy kurar, yalnız worker anahtarı `MARKETPLACEHUB_WAL_DELTA_DRIVE` açıkken yayımlar | `deploy/backup/wal-archive.sh delta`: son artıktan beri arşive düşen WAL parçaları age ile şifreli `offsite-extra/wal-delta/` içine eklenir (anahtar kapalıyken sunucudaki klasör silinir); `basebackup`/`ship` ile tek kilit (RUNBOOK-GERI-ALMA.md bölüm 9a) |
 
 Yedek, tatbikat, healthwatch, bakım ve alarm birimleri 3 Kasım 2026'dan beri `ubuntu` değil **root** olarak
 çalışır (`sudo` kullanmazlar; `NoNewPrivileges`, `ProtectSystem=full`, `ProtectHome=read-only`, çekirdek
@@ -803,6 +835,11 @@ Healthwatch ayrıca `ravencia-*` başarısız systemd birimlerini, host'ta `offs
 (`RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS`, varsayılan 13: ship günde iki kez) ve worker'ın Drive kopyasının yaşını ile taşıdığı WAL'ı
 (`RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS`, varsayılan 26: Drive kopyası gecede bir, 24 saat + taşıdığı 20:45 WAL paketinin 15 dakikası ve
 geç akşam setini bekleme ya da yeniden deneme için bir saat; `offsite-backup-state` kaydındaki `lastSuccessAt` ve `lastWalShippedAt`) denetler.
+WAL artık anahtarı açıkken iki denetim daha: arşivlenmiş bir parçanın 60 dakikadır bir artığa girmemesi
+(`RAVENCIA_WAL_DELTA_MAX_WAIT_MINUTES`, varsayılan 60) ve worker'ın Drive tarafındaki bayatlık işareti (`walDeltaStaleSince`, 90 dk
+tam tur yok; panelin zili de gösterir). Anahtardan bağımsız olarak Google Drive'ın boş alanı da denetlenir: worker'ın son okuduğu
+`about.storageQuota` (her gece kopyadan sonra, son 26 saat) bir sonraki tam kopyanın payından (son kopya + %10) azsa sorun
+satırı çıkar (RUNBOOK-GERI-ALMA.md bölüm 9a, "Drive alanı").
 Aynı alarm akışıyla şunlar da denetlenir: kök disk doluluğu ≥ %85 (`RAVENCIA_DISK_ALERT_PERCENT`),
 PostgreSQL istemci bağlantıları ≥ `max_connections`'ın %80'i (`RAVENCIA_DB_CONNECTION_ALERT_PERCENT`;
 `pg_stat_activity`, postgres konteynerinde `psql`) ve `marketplacehub_backup_staging` içindeki en yeni

@@ -2,7 +2,9 @@
 # deploy/backup/wal-archive.sh delta (the 15-minute WAL stream to the off-site folder) against a stub encryptor, stub
 # sudo/docker/flock and plain directories as the WAL archive and the backup volume: what a delta holds, that an empty
 # interval makes no file, the chain of deltas, the reset on a new base backup, that a half-written publish never carries
-# .verified, that nothing but age-encrypted files is written, and that a held lock skips the run.
+# .verified, that nothing but age-encrypted files is written, that a held lock skips the run, that a new base backup leaves no
+# hole in the chain (OPS-004), that young deltas outlive a new base backup for a grace period, and that the worker's switch
+# decides (off: nothing published and the old folder removed; unknown: the turn is skipped).
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -57,6 +59,7 @@ case "$1" in
     printf '%s\n' "$*" > "$DOCKER_PS_FILE"
     if [[ -z "${NO_WORKER:-}" ]]; then printf 'worker-one\n'; sleep 0.3; printf 'worker-two\n'; fi ;;
   exec) printf '%s\n' "$*" > "$DOCKER_EXEC_FILE"; printf 'age-encryption.org/v1\n'; cat ;;
+  inspect) printf '%b' "${WORKER_ENV:-}" ;;
 esac
 EOF
 chmod +x "$work/bin/"*
@@ -74,7 +77,8 @@ delta() {
   PATH="$work/bin:$PATH" RAVENCIA_EXTRA_BACKUP_ROOT="$work/backup" RAVENCIA_EXTRA_RECIPIENT="${RECIPIENT-$recipient}" \
     RAVENCIA_EXTRA_ENCRYPT="${ENCRYPT-$work/bin/fake-age}" RAVENCIA_WAL_ARCHIVE_ROOT="$work/wal" \
     RAVENCIA_WAL_LOCK_FILE="${LOCK_FILE:-$work/lock}" RAVENCIA_WAL_LOCK_WAIT=1 DOCKER_PS_FILE="$work/docker-ps.txt" \
-    DOCKER_EXEC_FILE="$work/docker-exec.txt" bash "$repository_root/deploy/backup/wal-archive.sh" "${1:-delta}" 2>&1
+    DOCKER_EXEC_FILE="$work/docker-exec.txt" RAVENCIA_WAL_DELTA_SWITCH="${SWITCH-on}" RAVENCIA_WAL_DELTA_DROP_GRACE_HOURS="${GRACE-0}" \
+    bash "$repository_root/deploy/backup/wal-archive.sh" "${1:-delta}" 2>&1
 }
 age_files() { find "$part" -mindepth 1 -maxdepth 1 -name '*.tar.age' -printf '%f\n' | sort; }
 count_files() { age_files | grep -c . || true; }
@@ -121,14 +125,16 @@ assert_eq "000000010000000000000009" "$(cat "$part/.last-shipped")" ".last-shipp
 assert_eq "2" "$(wc -l < "$part/SHA256SUMS" | tr -d ' ')" "SHA256SUMS lists both"
 if (cd "$part" && sha256sum -c --quiet SHA256SUMS); then pass "and both match"; else fail "and both match"; fi
 
-# 5. A new base backup (start 0B): the deltas that end before it go, and the stream restarts from its start segment.
+# 5. A new base backup (start 0B): the deltas that end before it go (grace 0 here), and the stream goes on from the last
+# shipped segment: 0A, archived after the last delta but before the new base's start, is shipped too. Until tonight's Drive
+# copy carries the new base, a restore after a host loss starts from last night's copy and needs 0A (OPS-004: it was skipped).
 make_base 20261117T030000Z 0B
 for n in 0A 0B 0C; do segment "$n"; done
 status=0; output="$(delta)" || status=$?
 assert_eq "0" "$status" "the run after a new base backup works ($output)"
 assert_eq "1" "$(count_files)" "the old deltas are removed, one new file is left"
 third_file="$(newest_file)"
-assert_eq "wal/00000001000000000000000B.gz wal/00000001000000000000000C.gz " "$(members "$third_file")" "the new delta starts at the new base's start segment"
+assert_eq "wal/00000001000000000000000A.gz wal/00000001000000000000000B.gz wal/00000001000000000000000C.gz " "$(members "$third_file")" "the new delta goes on from the last shipped segment, no hole before the new base's start"
 assert_eq "00000001000000000000000C" "$(cat "$part/.last-shipped")" ".last-shipped moved on"
 assert_eq "1" "$(wc -l < "$part/SHA256SUMS" | tr -d ' ')" "SHA256SUMS lists only what is left"
 if (cd "$part" && sha256sum -c --quiet SHA256SUMS); then pass "and it matches"; else fail "and it matches"; fi
@@ -230,6 +236,58 @@ status=0; output="$(LOCK_FILE="$bad_lock" delta)" || status=$?
 assert_eq "1" "$status" "delta refuses to run without its lock"
 assert_contains "$output" "Cannot open the lock file" "and says why"
 
+# 15. The grace: after a new base backup (start 20) the deltas that end before it stay while they are younger than
+# RAVENCIA_WAL_DELTA_DROP_GRACE_HOURS (default 6; their names carry this minute), so a worker turn that failed can still send
+# them; past the grace they go.
+make_base 20261119T030000Z 20
+for n in 13 14 15 16 17 18 19 1A 1B 1C 1D 1E 1F 20 21; do segment "$n"; done
+before_count="$(count_files)"
+status=0; output="$(GRACE=6 delta)" || status=$?
+assert_eq "0" "$status" "a delta after a new base backup works within the grace ($output)"
+assert_eq "$((before_count + 1))" "$(count_files)" "the young old deltas stay, one new file is added"
+assert_contains "$output" "0 old delta(s) removed" "nothing was removed"
+assert_eq "000000010000000000000012" "$(members "$(newest_file)" | cut -d' ' -f1 | sed 's|wal/||; s|\.gz||')" "the new delta starts right after the last shipped segment (12)"
+status=0; output="$(GRACE=0 delta)" || status=$?
+assert_eq "0" "$status" "the next run past the grace works ($output)"
+assert_eq "1" "$(count_files)" "the deltas that end before the new base's start are gone"
+if (cd "$part" && sha256sum -c --quiet SHA256SUMS) && [[ "$(wc -l < "$part/SHA256SUMS" | tr -d ' ')" == 1 ]]; then pass "SHA256SUMS lists only what is left"; else fail "SHA256SUMS lists only what is left"; fi
+
+# 16. The worker's switch, read from the running worker's environment (SWITCH="" uses the real lookup through the docker stub).
+switch_of() { PATH="$work/bin:$PATH" DOCKER_PS_FILE="$work/docker-ps.txt" WORKER_ENV="$1" NO_WORKER="${2:-}" bash -c 'source "$1"; extra_wal_delta_switch' _ "$repository_root/deploy/backup/offsite-extra-lib.sh"; }
+assert_eq "on" "$(switch_of 'PATH=/usr/bin\nOffsiteBackup__WalDelta__Enabled=true\n')" "true on the worker: on"
+assert_eq "on" "$(switch_of 'OffsiteBackup__WalDelta__Enabled= True \n')" "read like .NET: any case, blanks ignored"
+assert_eq "off" "$(switch_of 'OffsiteBackup__WalDelta__Enabled=false\n')" "false: off"
+assert_eq "off" "$(switch_of 'OffsiteBackup__WalDelta__Enabled=\n')" "empty: off, as the worker reads it"
+assert_eq "off" "$(switch_of 'OffsiteBackup__WalDelta__Enabled=true\nOffsiteBackup__Enabled=false\n')" "every off-site copy switched off: off"
+assert_eq "unknown" "$(switch_of 'PATH=/usr/bin\n')" "a worker that does not name the switch: unknown, never off"
+assert_eq "unknown" "$(switch_of 'OffsiteBackup__WalDelta__Enabled=true\n' 1)" "no running worker: unknown"
+assert_contains "$(cat "$work/docker-ps.txt")" "label=com.docker.compose.service=worker" "the worker is found by its compose label"
+
+# 17. Unknown: the turn is skipped, nothing is published or removed.
+segment 22
+before="$(age_files | tr '\n' ' ')"
+status=0; output="$(SWITCH="" WORKER_ENV='PATH=/usr/bin\n' delta)" || status=$?
+assert_eq "0" "$status" "an unknown switch is not a failure ($output)"
+assert_contains "$output" "whether the stream is on is unknown" "it says so"
+assert_eq "$before" "$(age_files | tr '\n' ' ')" "and nothing changes"
+status=0; output="$(SWITCH="" WORKER_ENV='OffsiteBackup__WalDelta__Enabled=true\n' delta)" || status=$?
+assert_eq "0" "$status" "the switch read from the worker publishes ($output)"
+assert_eq "000000010000000000000022" "$(cat "$part/.last-shipped")" "the waiting segment is shipped"
+
+# 18. Off: nothing is published and the host's old delta folder goes (the copies on Drive stay); off again with no folder
+# is a quiet no-op.
+segment 23
+status=0; output="$(SWITCH="" WORKER_ENV='OffsiteBackup__WalDelta__Enabled=false\n' delta)" || status=$?
+assert_eq "0" "$status" "off is not a failure ($output)"
+assert_contains "$output" "old delta folder offsite-extra/wal-delta was removed" "it says what it removed"
+assert_no_dir "$part" "the host's delta folder is gone"
+status=0; output="$(SWITCH=off delta)" || status=$?
+assert_eq "0" "$status" "off without a folder is not a failure ($output)"
+assert_contains "$output" "nothing published" "and publishes nothing"
+assert_no_dir "$part" "no folder is made"
+status=0; output="$(FLOCK_HELD=1 SWITCH=off delta)" || status=$?
+assert_eq "0" "$status" "off with a held lock and no folder never waits for the lock ($output)"
+
 # Real flock (the server and CI have it; Git Bash on Windows does not): a lock held by another process skips the run.
 if [[ -n "$real_flock" ]]; then
   mkdir -p "$work/realbin"
@@ -239,7 +297,7 @@ if [[ -n "$real_flock" ]]; then
   sleep 1
   status=0
   output="$(PATH="$work/realbin:$PATH" RAVENCIA_EXTRA_BACKUP_ROOT="$work/backup" RAVENCIA_EXTRA_RECIPIENT="$recipient" \
-    RAVENCIA_EXTRA_ENCRYPT="$work/bin/fake-age" RAVENCIA_WAL_ARCHIVE_ROOT="$work/wal" RAVENCIA_WAL_LOCK_FILE="$work/real.lock" \
+    RAVENCIA_EXTRA_ENCRYPT="$work/bin/fake-age" RAVENCIA_WAL_ARCHIVE_ROOT="$work/wal" RAVENCIA_WAL_LOCK_FILE="$work/real.lock" RAVENCIA_WAL_DELTA_SWITCH=on \
     bash "$repository_root/deploy/backup/wal-archive.sh" delta 2>&1)" || status=$?
   assert_eq "0" "$status" "with the real flock, a held lock skips the run ($output)"
   assert_contains "$output" "another WAL archive job holds the lock" "and says so"

@@ -96,7 +96,8 @@ public static class ProductModelSavedValues
     // Runs after the migrations (DatabaseMigrator); a model whose rows already agree is not written. Returns the count.
     public static async Task<int> RecomputeUnsavedAttributesAsync(AppDbContext db, CancellationToken cancellationToken)
     {
-        var models = await db.ProductModels.AsNoTracking().Where(x => x.AttributesSavedAt == null).Select(x => new { x.Id, x.TenantId }).ToListAsync(cancellationToken);
+        var models = await db.ProductModels.AcrossTenants("ProductModel@ProductModelSavedValues.RecomputeUnsavedAttributesAsync").AsNoTracking()
+            .Where(x => x.AttributesSavedAt == null).Select(x => new { x.Id, x.TenantId }).ToListAsync(cancellationToken);
         if (models.Count == 0) return 0;
         var written = 0;
         foreach (var tenant in models.GroupBy(x => x.TenantId))

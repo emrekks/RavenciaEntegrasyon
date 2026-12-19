@@ -9,7 +9,7 @@ _Son doğrulama: 9 Aralık 2026._
 |---|---|---|
 | **Sunucu** | Hostinger KVM 4, `187.126.24.163`, gece gündüz açık. Kök disk 193 GB (canlı: %15 dolu, 8 Aralık 2026 `/prod-logs host`). | canlı |
 | **Caddy** (`marketplacehub-caddy-1`) | HTTPS ucu (`panel.ravencia.com`), TLS, sıkıştırma, güvenlik başlıkları. `/health/live` herkese açık; `/health/ready` ve `/health/queues` yalnız sunucunun kendi ağından. Webhook ve herkese açık fatura bağlantıları erişim günlüğüne yazılmaz. | `deploy/caddy/Caddyfile.production` › `@webhook`, `@public_documents`, `@health_private_only` |
-| **API** (`marketplacehub-api-1`) | Panelin arka ucu; webhook alır; ekranları anında yeniler (SignalR); saatlik kalıntı temizliği burada çalışır. | `OperationsRealtimeBroadcaster.cs` › `OperationsRealtimeBroadcaster`; `PurgedFileRetentionService.cs` › `PurgedFileRetentionService` |
+| **API** (`marketplacehub-api-<n>`) | Panelin arka ucu; webhook alır; ekranları anında yeniler (SignalR); saatlik kalıntı temizliği burada çalışır. Tam deploy yeni kopyayı eskisinin yanında açar, eskisini yeni kopya sağlıklı olunca durdurur (OPS-006); her deploy numarayı bir artırır. | `OperationsRealtimeBroadcaster.cs` › `OperationsRealtimeBroadcaster`; `PurgedFileRetentionService.cs` › `PurgedFileRetentionService` |
 | **Worker** (`marketplacehub-worker-1`) | İşleri kiralar ve çalıştırır; zamanlayıcı, kira toplayıcı, saklama döngüleri (zamanlayıcı ve bakım döngüleri yalnız zamanlayıcı liderinde, aşağıya bakın). | `Worker.cs` › `ExecuteAsync`, `AddSupportLoops`; `Worker.Scheduler.cs` › `AddSchedulerLoops` |
 | **PostgreSQL 18.6** (`marketplacehub-postgres-1`) | Tek veritabanı; en çok 150 bağlantı. İş kilitleri ve kota kovaları da burada. | `deploy/compose/compose.yaml` › `postgres` servisi, `max_connections=150` |
 | **migrate** / **backup** | Her deploy'da bir kez çalışan şema göçü konteyneri; yalnız yedek alırken çalışan konteyner. | `deploy/scripts/fast-deploy.sh` › `migrate`; `deploy/compose/compose.yaml` › `migrate` ve `backup` servisleri |
@@ -611,6 +611,44 @@ başlangıç değerleridir ve canlı `save_hook.duration` okumasıyla ayarlanır
 `HookBypassInventoryArchitectureTests` her dosyanın girişi olmasını, girişin adlandırdığı sembollerin dosyada durmasını ve atlanan
 adımın boru hattından türetilebilmesini (adı elle yazılmaz) sınar. Yeni bir atlama hem tabana hem bu envantere nedeniyle eklenir
 ya da izleyiciden geçer.
+
+**Kayıtta kalan adımlar (ARC-002 kapanışı, 19 Aralık 2026).** Denetimin bulgusu `SaveChanges` içindeki gizli kurallardı. Kayıtta kalan
+her yan etkili adım artık gizli değil:
+- adı ve sırası bellidir (`SaveHooks.Pipeline`, `SaveHooksArchitectureTests`);
+- gerçek bir kayıtta adıyla izlenir (`SaveHookTrace`);
+- hata politikası ve süre bütçesi vardır (`SaveHookPolicies`);
+- aşağıdaki satırda neden kayıtta kaldığı ve onu sabitleyen test yazılıdır (`SaveHooks.KeptInSave`).
+
+`SaveHookRationaleArchitectureTests` bu tabloyu, envanteri ve boru hattını birbirine bağlar. Yan etkili yeni bir adım bu üçünü taşımadan geçemez.
+
+Taşınan aileler: iş üst bilgisi (F2), alıcı türü (F3), müşteri arama adı (F4), yeniden adreslenen bağın teklif işaretleri (F5a, geçiş evresi).
+Fatura sorun bildirimini taşıma denemesi (F6a) bırakıldı. Bildirim fatura akışını hiç düşürmediği için denetim reddedemez; zil yine
+kaydın bulduğunu çalardı. Fatura yolunda 105 kayıt çağrısını değiştirmek yalnız ikinci bir bildirim yolu eklerdi.
+
+| Adım | Neden kayıtta kalıyor | Sabitleyen test |
+|---|---|---|
+| `ReaddressedOfferMarksCheck` | Geçiş evresi: işaretleri yazan siler (F5a); kayıt yalnız yazanın atladığı bağı düzeltir, F5b reddedene kadar | `ReaddressedOfferMarksCharacterizationPostgreSqlTests.TheWritersCallRightBeforeTheSave_EndsExactlyAsTheOldSaveStep` |
+| `SyncCursorProgress` | Damga kaydın anındaki saattir ve konumdan sonra yazılan sayılara bakar; yazana taşınınca damga birebir aynı olmaz | `SyncCursorProgressRowsPostgreSqlTests.The_saved_cursor_rows_are_exactly_the_progress_rules_answer` |
+| `DataChangeOutbox` | 22 türün her kaydı kendini duyurur; yazana taşınsaydı her kayda çağrı gerekir, denetimi de her olayı yeniden hesaplardı | `DataChangeDeletedEventsPostgreSqlTests.ADeletedRow_RaisesOneEventForItsAggregate` |
+| `ReturnCardColumnsBefore` | Sütunlar kaydedilen iade, satır ve kararlardan gelir (54 yazan); kayda bağlı iki okuma | `ReturnCardColumnsPostgreSqlTests.SaveHookTrace_TheCardColumnsStepsWriteTheClaim_BeforeAndAfterTheWrite` |
+| `ProductModelLinkCapture` | Model bağı, kaydın değiştirdiği kartların özgün değerlerine ihtiyaç duyar; yazımdan sonra yoktur | `PostgreSqlProductModelLinksTests.AnImportFromEmpty_OpensOneModelPerBrandAndCode_LinksNewColours_AndGivesEachBrandItsOwnModelOfACode` |
+| `CatalogListGenerationBump` | Ürün listesinin süreç içi önbellek anahtarı; kaydın yazdığı her kart ve varyantla birlikte artmalı | `CatalogListGenerationSavePostgreSqlTests.The_saves_of_cards_and_variants_move_their_tenants_generation_as_recorded` |
+| `InvoiceProblemCapture` | Bildirim fatura akışını düşürmez, bu yüzden unutan yazanı reddeden denetim olamaz; tek kaynak kayıt kalır | `InvoiceProblemNoticePostgreSqlTests.ARefusedDeliveryIsAnnouncedOnceAndClosedWhenDelivered` |
+| `ProductModelLock` | Model satırları kart satırı yazılmadan kaydın işleminde kilitlenir (kardeş kayıtlar kilitlenmez) | `PostgreSqlProductModelValuesTests.TwoSavesOfSiblingColoursAtOnce_TakeTurns_InsteadOfDeadlocking` |
+| `ProductModelGiveNewCards` | Yeni kartın satırı eklenmeden önce modeline ihtiyaç duyar (veritabanı modelsiz kartı reddeder) | `ProductFamilyRequiredPostgreSqlTests.ADraftWithoutBrandOrModelCode_IsSavedWithAModelOfItsOwn` |
+| `CatalogListGenerationBumpAfter` | Aynı sayaç yazımdan sonra bir daha artar; commit'ten önce okunmuş denetim tutulmaz | `CatalogListGenerationSavePostgreSqlTests.The_saves_of_cards_and_variants_move_their_tenants_generation_as_recorded` |
+| `ReturnCardColumnsAfter` | Diğer iadelerin sütunları yazımın bıraktığı veritabanından okunur; yazımdan sonra çalışır | `ReturnCardColumnsPostgreSqlTests.SaveHookTrace_TheCardColumnsStepsWriteTheClaim_BeforeAndAfterTheWrite` |
+| `ProductModelLinkAfterSave` | Kart ve modeli tek işlemde yazılır; hiçbir okuyucu modelsiz kart görmez | `PostgreSqlProductModelLinksTests.RecodingEveryCardOfAModel_KeepsTheModelItsLinksAndAttributes` |
+| `ProductModelSettleFresh` | Yeni kartlara verilen kendi modeller kart satırları oturunca, commit'ten sonra kesinleşir | `ProductFamilyRequiredPostgreSqlTests.NewCards_AreWrittenWithTheirModel_CodedOnesJoinTheirCodesModel_AndNoInsertModelIsLeftBehind` |
+| `DeferredModelValuesRefresh` | Serileştirilebilir çağıranın türetilmiş model değerleri, açık işlem kalmayınca yenilenir | `PostgreSqlProductModelValuesTests.TheDerivedModelValues_OfASerializableSave_FollowItsCommit_AndARollbackWritesNone` |
+| `InvoiceProblemRecord` | Bildirim yalnız duran kayıt için yazılır, çağıranın işlemine asla yazılmaz | `InvoiceProblemNoticePostgreSqlTests.SaveHookTrace_ANoticeIsRecordedAtOnce_OrDeferredToTheCallersCommit` |
+| `GivenModelFieldsForget` | Karta verilen model alanı tek kayda aittir: duran kayıt unutur, düşen kayıt yeniden deneme için tutar | `PostgreSqlProductModelValuesTests.AGivenModelField_IsForgottenByTheSaveThatStood` |
+| `ProductModelFreshForget` | Kayıt düşerse yeni kartlara verilen kendi modeller geri alınır; yeniden deneme model bırakmaz | `ProductFamilyRequiredPostgreSqlTests.ASaveThatFails_IsRetried_WithoutALeftoverModel` |
+| `ModelMirrorReportForget` | Düşen kaydın "modele yazıldı" bildirimi düşürülür; yazanın sayısı yalnız duranı sayar | `PostgreSqlProductModelValuesTests.AFailedModelSave_IsNotCountedInTheColoursApplied` |
+| `CommitDeferredModelValuesRefresh` | Ertelenen türetilmiş değerler, kim commit ederse etsin commit'ten hemen sonra yenilenir | `PostgreSqlProductModelValuesTests.TheDerivedModelValues_OfASerializableSave_FollowItsCommit_AndARollbackWritesNone` |
+| `CommitInvoiceProblemFlush` | İşlem içindeki kayıtların bildirimleri, kim commit ederse etsin işlem commit olunca yazılır | `InvoiceProblemNoticePostgreSqlTests.OnlyACommittedSaveIsAnnounced` |
+| `InvoiceProblemSavepoints` | Kayıt noktasına dönüş, o noktadan sonraki kayıtların bildirimlerini de geri alır | `InvoiceProblemNoticePostgreSqlTests.ASaveRolledBackToASavepointIsNotAnnounced` |
+| `InvoiceProblemDrop` | Commit'siz biten işlem hiçbir şey duyurmaz | `InvoiceProblemNoticePostgreSqlTests.OnlyACommittedSaveIsAnnounced` |
 
 **Fatura durumu tek kapıdan yazılır.** Faturanın durumu (`Status`, `LastErrorCode`, `ExternalReference`) ve teslim yeniden deneme sayaçları
 (`DeliveryRetryAttempts`, `DeliveryRetryNextAt`) yalnız `InvoiceStatusTransition` (`InvoiceStatusTransition.cs`) üzerinden yazılır: tek alanlı

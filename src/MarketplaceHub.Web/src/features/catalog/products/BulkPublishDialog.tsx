@@ -6,7 +6,7 @@ import { hubApi } from '../../../shared/api'
 import { DialogSurface, TitleHint, UiIcon } from '../../../shared/components'
 import { newIdempotencyKey, newSendCorrelationId, sendCorrelationHeader } from '../../../shared/idempotency'
 import { followJobOutcomes, groupedOutcomeFeedback, outcomeTarget, type FollowedJob } from '../../../shared/job-outcome'
-import { followedOutcomeNotice } from '../../../shared/job-outcome-notice'
+import { followedOutcomeNotice, isRunningNote, listInCalisanlar } from '../../../shared/job-outcome-notice'
 import type { NotificationDetail } from '../../../shared/notifications'
 import { DraftLeaveDialog } from '../../../shared/draft-edits'
 import type { MarketplaceConnection, Product } from '../shared'
@@ -150,7 +150,9 @@ export function BulkPublishDialog({ productIds, cardCount, connections, products
     }))
     if (followed.length) {
       const target = outcomeTarget(followed)
-      void followJobOutcomes(followed, target, (outcome, interim) => onDone(followedOutcomeNotice(outcome, interim)), {
+      // Çalışanlar lists them while they run: no "still running" note.
+      listInCalisanlar(followed)
+      void followJobOutcomes(followed, target, (outcome, interim) => { if (!isRunningNote(outcome, interim)) onDone(followedOutcomeNotice(outcome, interim)) }, {
         summarize: outcomes => groupedOutcomeFeedback(followed, outcomes, target),
         pollMs: 5_000
       })

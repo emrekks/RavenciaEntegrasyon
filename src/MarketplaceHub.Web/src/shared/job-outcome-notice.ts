@@ -53,17 +53,34 @@ export function jobOutcomeNotification(feedback: JobOutcomeFeedback, interim: bo
 }
 
 /**
+ * A followed send's "still running" note (owner, 19 Dec 2026: "çalışanlarda olduğu için bunlar gereksiz oldu artık"): a send
+ * the top bar's Çalışanlar lists (a product's publication or update, a price/stock send, a sale status change; listInCalisanlar)
+ * shows nothing while it runs. A result is shown as before, one that comes while other jobs still run too ("Kısmen
+ * Aktarıldı", a refusal).
+ */
+export function isRunningNote(feedback: JobOutcomeFeedback, interim: boolean) {
+  return interim && !feedback.settled && feedback.kind === 'info'
+}
+
+/** Lists the followed sends in Çalışanlar at once: its count goes up as the send starts (shared/started-sends.ts). */
+export function listInCalisanlar(jobs: readonly FollowedJob[]) {
+  rememberStartedSends(jobs.map(job => job.jobId))
+}
+
+/**
  * Follows jobs a screen started (a store-wide price-stock push, a sale status change, an invoice resend) to their
  * real result: the screen first says the transfer started, this then says aktarıldı / aktarılamadı with the reason, or
  * that it is still running. The result goes to the notification center too, so it reaches the owner after leaving.
  */
 export function useJobOutcomeNotice() {
   const stack = useToastStack()
-  return useMemo(() => (jobs: readonly FollowedJob[], context: NotificationContext = {}, options: FollowOptions = {}) => {
+  return useMemo(() => (jobs: readonly FollowedJob[], context: NotificationContext = {}, options: FollowOptions & { listedInCalisanlar?: boolean } = {}) => {
     if (!jobs.length) return
     // Çalışanlar lists them while they run, an automatic job a send got back too (shared/started-sends.ts).
-    rememberStartedSends(jobs.map(job => job.jobId))
+    listInCalisanlar(jobs)
     void followJobOutcomes(jobs, outcomeTarget(jobs), (feedback, interim) => {
+      // A send Çalışanlar lists says nothing while it runs (isRunningNote); an invoice job still does.
+      if (options.listedInCalisanlar && isRunningNote(feedback, interim)) return
       appendNotification(jobOutcomeNotification(feedback, interim, jobs, context))
       stack.show(jobOutcomeToast(feedback, interim))
     }, options)

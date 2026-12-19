@@ -16,20 +16,27 @@
 #
 # On the host the recovery point is the last archived segment (at most 5 minutes old): restore-drill.sh --pitr <time>
 # recovers into an isolated container. Off the host it is the last Drive copy (once a night, 21:00 UTC), and with the delta timer the
-# last 15-minute delta the worker copied to Drive. Timers (install-backup-timer.sh): ravencia-wal-basebackup.timer daily,
-# ravencia-wal-ship.timer twice a day (the 20:45 one rides the Drive copy), ravencia-wal-delta.timer every 15 minutes (only once the owner switched
-# it on with deploy/secrets/wal_delta.enabled).
+# last 15-minute delta the worker copied to Drive. Timers (install-backup-timer.sh, every deploy): ravencia-wal-basebackup.timer
+# daily, ravencia-wal-ship.timer twice a day (the 20:45 one rides the Drive copy), ravencia-wal-delta.timer every 15 minutes.
+# The delta publishes only while the worker's switch is on (OffsiteBackup__WalDelta__Enabled, compose MARKETPLACEHUB_WAL_DELTA_DRIVE,
+# read from the running worker by offsite-extra-lib.sh): one setting switches both halves, nothing is set on the host. Off, it
+# publishes nothing and removes the host's old delta folder; unknown (no worker running, e.g. during a deploy), it skips its turn.
 #
-# The delta rules (contract with the worker's copier): a delta holds the segments newer than wal-delta/.last-shipped and not
-# older than the start segment of the newest base backup, plus the timeline history files not yet listed in
-# wal-delta/.shipped-history; with no new segment no file is made. SHA256SUMS lists every *.age file, .verified is written
-# last. When a new base backup is the newest, the deltas that end before its start segment are deleted (the base backup and
-# the deltas after it are what a restore uses). Only age-encrypted bytes are ever written into offsite-extra.
+# The delta rules (contract with the worker's copier): a delta holds every archived segment newer than wal-delta/.last-shipped
+# (the first delta, without .last-shipped, starts at the start segment of the newest base backup), plus the timeline history
+# files not yet listed in wal-delta/.shipped-history; with no new segment no file is made. The chain has no hole when a new base
+# backup arrives: until the Drive copy of 21:00 carries the new base backup, a restore after a host loss starts from the copy of
+# the night before (its base backup + WAL until 20:45) and needs every segment since, also the ones archived just before the
+# new base backup's start (before 19 Dec 2026 those were skipped, OPS-004). SHA256SUMS lists every *.age file, .verified is
+# written last. A delta that ends before the newest base backup's start segment and is older than
+# RAVENCIA_WAL_DELTA_DROP_GRACE_HOURS (6) by its name is deleted on the host: the worker has had that many turns to send it,
+# and Drive keeps its copy until a newer set copy there carries a base backup at least as new (OffsiteWalDeltaCopier). Only
+# age-encrypted bytes are ever written into offsite-extra.
 #
 # basebackup, ship and delta share one lock (flock): basebackup and ship wait for it, delta skips its turn when it is held
 # (a base backup removes old WAL while it runs) and says so in the journal.
-# Test hooks: RAVENCIA_WAL_ARCHIVE_ROOT (a directory instead of the volume), RAVENCIA_WAL_LOCK_FILE and those of
-# offsite-extra-lib.sh.
+# Test hooks: RAVENCIA_WAL_ARCHIVE_ROOT (a directory instead of the volume), RAVENCIA_WAL_LOCK_FILE,
+# RAVENCIA_WAL_DELTA_DROP_GRACE_HOURS and those of offsite-extra-lib.sh.
 set -Eeuo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -41,6 +48,7 @@ keep_base="${KEEP_BASE:-2}"
 container_root=/var/lib/postgresql/wal-archive
 lock_file="${RAVENCIA_WAL_LOCK_FILE:-/run/lock/ravencia-wal-archive.lock}"
 lock_wait="${RAVENCIA_WAL_LOCK_WAIT:-1800}"
+drop_grace_hours="${RAVENCIA_WAL_DELTA_DROP_GRACE_HOURS:-6}"
 
 # One WAL job at a time. "wait": basebackup and ship queue behind a running job (and carry on without the lock only when the
 # lock file cannot be opened at all, e.g. an unprivileged run). "skip": delta leaves the turn to the job that holds it.
@@ -132,6 +140,24 @@ case "${1:-}" in
     echo "WAL archive shipped: base $newest and ${#wal[@]} WAL file(s) from $start, in offsite-extra/wal for the next Drive copy."
     ;;
   delta)
+    # The worker's switch decides (offsite-extra-lib.sh extra_wal_delta_switch): the host publishes nothing the worker would not
+    # send, and a turn that cannot read it (no worker during a deploy) neither publishes nor removes anything.
+    switch="$(extra_wal_delta_switch)"
+    if [[ "$switch" == unknown ]]; then
+      echo "WAL delta skipped: worker not running or its switch OffsiteBackup__WalDelta__Enabled is not set, so whether the stream is on is unknown; the next turn looks again."
+      exit 0
+    fi
+    if [[ "$switch" != on ]]; then
+      delta_root="$(extra_backup_root)"
+      if "${sudo_cmd[@]}" test -d "$delta_root/offsite-extra/wal-delta"; then
+        wal_lock skip
+        "${sudo_cmd[@]}" rm -rf -- "${delta_root:?}/offsite-extra/wal-delta"
+        echo "WAL delta off (the worker's OffsiteBackup__WalDelta__Enabled is not true): the host's old delta folder offsite-extra/wal-delta was removed; the copies on Drive stay."
+      else
+        echo "WAL delta off (the worker's OffsiteBackup__WalDelta__Enabled is not true; compose MARKETPLACEHUB_WAL_DELTA_DRIVE): nothing published."
+      fi
+      exit 0
+    fi
     wal_lock skip
     root="$(archive_root)"
     mapfile -t bases < <(base_backups "$root")
@@ -165,14 +191,26 @@ case "${1:-}" in
       echo "Last shipped segment $last is newer than the newest archived one: the archive was reset, starting over."
       last=""
     fi
+    # Every segment after the last shipped one, whatever the newest base backup: the segments archived between the last delta
+    # and a new base backup's start are part of the chain the Drive copy of the night before needs (its base backup is the
+    # older one until tonight's copy). Only the first delta starts at the newest base backup's start segment.
     segments=()
     for name in "${all_segments[@]}"; do
-      if [[ "$name" > "$start" || "$name" == "$start" ]] && [[ -z "$last" || "$name" > "$last" ]]; then segments+=("wal/$name.gz"); fi
+      if [[ -n "$last" ]]; then
+        if [[ "$name" > "$last" ]]; then segments+=("wal/$name.gz"); fi
+      elif [[ "$name" > "$start" || "$name" == "$start" ]]; then
+        segments+=("wal/$name.gz")
+      fi
     done
-    # Deltas that end before the newest base backup's start segment are not needed by a restore from it any more.
+    # Deltas that end before the newest base backup's start segment are not needed by a restore from it; each goes once it is
+    # older than the grace (by its name), so a worker turn that failed has had time to send it first.
     drops=()
+    now_epoch="$(date -u +%s)"
     while IFS= read -r name; do
-      if [[ "$name" =~ ^[0-9]{8}T[0-9]{6}Z-[0-9A-F]{24}-([0-9A-F]{24})\.tar\.age$ ]] && [[ "${BASH_REMATCH[1]}" < "$start" ]]; then drops+=("$name"); fi
+      if [[ "$name" =~ ^([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z-[0-9A-F]{24}-([0-9A-F]{24})\.tar\.age$ ]] && [[ "${BASH_REMATCH[7]}" < "$start" ]]; then
+        made="$(date -u -d "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]} ${BASH_REMATCH[4]}:${BASH_REMATCH[5]}:${BASH_REMATCH[6]} UTC" +%s 2>/dev/null)" || made="$now_epoch"
+        if (( now_epoch - made >= drop_grace_hours * 3600 )); then drops+=("$name"); fi
+      fi
     done < <("${sudo_cmd[@]}" find "$delta_dir" -mindepth 1 -maxdepth 1 -type f -name '*.tar.age' -printf '%f\n' 2>/dev/null | sort || true)
     # An earlier run that died before writing .verified leaves a part the worker ignores: write the marker again.
     repair=0

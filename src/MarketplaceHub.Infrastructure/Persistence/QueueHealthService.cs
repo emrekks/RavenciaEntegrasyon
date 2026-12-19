@@ -82,7 +82,7 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
         // lane leased (overlapping lanes, a lease from before a restart) can move one count between lanes, never add one.
         var flexibleLanes = WorkerLaneModel.IsFlexible(configuration);
         var running = flexibleLanes
-            ? await db.IntegrationJobs.AsNoTracking()
+            ? await db.IntegrationJobs.AcrossTenants("IntegrationJob@QueueHealthService.LanesAsync").AsNoTracking()
                 .Where(job => job.Status == Domain.JobStatus.Leased && job.LeaseExpiresAt > now)
                 .GroupBy(job => new { job.JobType, job.Priority })
                 .Select(group => new RunningRow(group.Key.JobType, group.Key.Priority, group.Count()))

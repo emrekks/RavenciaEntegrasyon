@@ -153,7 +153,7 @@ public sealed class AlertEmailSettingsService(AppDbContext db, IDataProtectionPr
     }
 
     private IQueryable<TenantSetting> HostSettingQuery() =>
-        from setting in db.TenantSettings.AsNoTracking()
+        from setting in db.TenantSettings.AcrossTenants("TenantSetting@AlertEmailSettingsService.HostSettingQuery").AsNoTracking()
         join tenant in db.Tenants.AsNoTracking() on setting.TenantId equals tenant.Id
         where setting.Key == SettingKey && tenant.Status == RecordStatus.Active
         orderby tenant.CreatedAt, tenant.Id

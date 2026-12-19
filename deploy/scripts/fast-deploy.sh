@@ -85,8 +85,15 @@ fi
 # changed, e.g. production.env), takes the full path below. A redeploy of the serving revision is always full.
 # shellcheck source=/dev/null
 source "$script_dir/release-scope.sh"
+# shellcheck source=/dev/null
+source "$script_dir/api-rollover.sh"
 deploy_mode="${RAVENCIA_DEPLOY_MODE:-auto}"
 [[ "$deploy_mode" =~ ^(auto|full)$ ]] || { echo "RAVENCIA_DEPLOY_MODE must be auto or full (got '$deploy_mode')." >&2; exit 1; }
+# OPS-006: a full release replaces the api without a gap (api-rollover.sh, release_up). RAVENCIA_API_ROLLOVER (a manual
+# run), else production.env's MARKETPLACEHUB_API_ROLLOVER, else true; false is the release before it (one Compose call
+# that stops api, worker and caddy and then starts them again).
+api_rollover_enabled="${RAVENCIA_API_ROLLOVER:-$(read_env_or MARKETPLACEHUB_API_ROLLOVER true)}"
+[[ "$api_rollover_enabled" =~ ^(true|false)$ ]] || { echo "API rollover must be true or false (RAVENCIA_API_ROLLOVER or production.env MARKETPLACEHUB_API_ROLLOVER; got '$api_rollover_enabled')." >&2; exit 1; }
 # Compose's config hash of api/worker as they would be created now, with the image they run, must equal the hash
 # label of the running container: then a full deploy would change nothing for them but the image tag.
 app_service_config_unchanged() {
@@ -335,10 +342,17 @@ rollback_attempted=false
 
 site_address="${MARKETPLACEHUB_SITE_ADDRESS:-https://panel.ravencia.com}"
 release_status=0
-release_services=(api worker caddy)
-# --no-deps: a web-only release recreates caddy alone; api, worker and the migration stay as they are.
-[[ "$web_only" == false ]] || release_services=(--no-deps caddy)
-"${compose[@]}" up -d --no-build "${release_services[@]}" || release_status=$?
+# web-only: caddy alone. rollover (OPS-006): the new api next to the old one, which stops once the new one is healthy,
+# then worker and caddy in calls of their own; a new api that never gets healthy fails the release with the old release
+# still serving. stop-start: MARKETPLACEHUB_API_ROLLOVER=false. See release_up in api-rollover.sh.
+release_path=stop-start
+if [[ "$web_only" == true ]]; then
+  release_path=web-only
+elif [[ "$api_rollover_enabled" == true ]]; then
+  release_path=rollover
+fi
+echo "Release path: $release_path."
+release_up "$release_path" "$app_image" || release_status=$?
 if (( release_status == 0 )) && [[ "$verify" == true ]]; then
   verify_stack "$site_address" || release_status=$?
 fi

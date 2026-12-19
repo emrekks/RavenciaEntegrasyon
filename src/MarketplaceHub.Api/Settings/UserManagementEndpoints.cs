@@ -377,7 +377,7 @@ public static class UserManagementEndpoints
             && db.Users.Any(user => user.Id == x.UserId && user.Status == "ACTIVE"), http.RequestAborted);
 
     private static Task<bool> SharedAccountAsync(TenantMembership membership, AppDbContext db, HttpContext http) =>
-        db.TenantMemberships.AnyAsync(x => x.UserId == membership.UserId && x.TenantId != membership.TenantId && x.Status == RecordStatus.Active, http.RequestAborted);
+        db.TenantMemberships.AcrossTenants("TenantMembership@UserManagementEndpoints.SharedAccountAsync").AnyAsync(x => x.UserId == membership.UserId && x.TenantId != membership.TenantId && x.Status == RecordStatus.Active, http.RequestAborted);
 
     // Sessions in this workspace, and those still before a workspace was chosen.
     private static Task<int> RevokeWorkspaceSessionsAsync(Guid userId, Guid tenantId, AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken) =>
@@ -385,7 +385,7 @@ public static class UserManagementEndpoints
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);
 
     private static Task<int> RevokeAllSessionsAsync(Guid userId, AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken) =>
-        db.UserSessions.Where(x => x.UserId == userId && x.State != SessionState.Revoked)
+        db.UserSessions.AcrossTenants("UserSession@UserManagementEndpoints.RevokeAllSessionsAsync").Where(x => x.UserId == userId && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);
 
     private static Task<IResult?> ReauthAsync(string? password, string? code, string? recoveryCode, HttpContext http, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time) =>

@@ -22,7 +22,8 @@ public enum WalDeltaRunResult { NotConfigured, NotPublished, Done, Failed, Locke
 //   byte for byte (they are encrypted already): a plain file never leaves the host;
 // - a file goes once: the Drive copy recorded as sent (name, size and Drive's MD5) or a same-named Drive copy with exactly its
 //   bytes counts as sent; a same-named copy that does not match goes once a good one is there;
-// - retention: a Drive delta the host no longer holds (the host removes deltas that end before its newest base backup) gets
+// - retention: a Drive delta the host no longer holds (the host removes deltas that end before its newest base backup, six
+//   hours after they were made) gets
 //   a tombstone with the time it was first missing, and goes only once the newest set copy on Drive carries a WAL archive
 //   (extra/wal) shipped after that time, i.e. a base backup at least as new; only names this copier sent and that match the
 //   delta name pattern are ever deleted.
@@ -89,6 +90,11 @@ public static partial class WalDeltaRules
     public static readonly TimeSpan StaleRepeat = TimeSpan.FromHours(1);
     // The notice stands only while the worker still checks (the copy switched off stops the checks, so the notice goes).
     public static readonly TimeSpan StaleNoticeLife = TimeSpan.FromHours(1);
+
+    // What the panel and the turn's error say when deltas wait for Drive space (the nightly full copy's reserve comes first).
+    public static string SpaceHeldMessage(int held, long heldBytes, long free, long reserve) =>
+        $"Google Drive alanı yetmiyor: {held} WAL artığı ({OffsiteBackupRules.FormatSize(heldBytes)}) bekliyor. Drive'da {OffsiteBackupRules.FormatSize(free)} boş; "
+        + $"gece tam yedeği için {OffsiteBackupRules.FormatSize(reserve)} ayrılıyor (son kopya + %10) ve tam yedek önceliklidir. Drive'da yer açın ya da saklama süresini kısaltın.";
 }
 
 // What the host published: the delta files to send (in SHA256SUMS and present) and every delta name the host still knows
@@ -165,9 +171,12 @@ public sealed class OffsiteWalDeltaCopier(
         var started = timeProvider.GetUtcNow();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(UploadBudget + FileLimit);
-        int uploaded = 0, onDrive = 0, pending = 0, refused = 0, deleted = 0;
-        long bytes = 0;
+        int uploaded = 0, onDrive = 0, pending = 0, refused = 0, deleted = 0, held = 0;
+        long bytes = 0, heldBytes = 0;
         var problems = new List<string>();
+        // Drive's storage, read once before the first upload of the turn; the nightly full copy's reserve stays free.
+        DriveStorageQuota? quota = null;
+        var reserve = OffsiteBackupRules.SetCopyReserve(state.LastSize);
         try
         {
             var accessToken = await google.RefreshAccessTokenAsync(context.Client, context.RefreshToken, timeout.Token);
@@ -191,6 +200,13 @@ public sealed class OffsiteWalDeltaCopier(
                     continue;
                 }
                 if (timeProvider.GetUtcNow() - started >= UploadBudget) { pending++; continue; }
+                // Once one delta did not fit, the later ones wait too (the chain goes in order).
+                if (held > 0)
+                {
+                    held++;
+                    heldBytes += SizeOf(path);
+                    continue;
+                }
                 FileStream stream;
                 try { stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1 << 16, FileOptions.Asynchronous | FileOptions.SequentialScan); }
                 // Removed by the host meanwhile (a newer base backup): nothing to send.
@@ -210,6 +226,16 @@ public sealed class OffsiteWalDeltaCopier(
                     var stored = same.FirstOrDefault(item => item.Size == stream.Length && string.Equals(item.Md5, md5, StringComparison.OrdinalIgnoreCase));
                     if (stored is null)
                     {
+                        // The nightly full copy comes first: a delta goes only while the free space left after it still holds
+                        // the full copy's reserve (unlimited storage always has room). The figure is read once per turn and
+                        // what this turn sent is counted against it.
+                        quota ??= await google.GetStorageQuotaAsync(accessToken, timeout.Token);
+                        if (quota.Free is { } free && free - bytes - stream.Length < reserve)
+                        {
+                            held++;
+                            heldBytes += stream.Length;
+                            continue;
+                        }
                         stream.Position = 0;
                         using var fileTimeout = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
                         fileTimeout.CancelAfter(FileLimit);
@@ -243,6 +269,14 @@ public sealed class OffsiteWalDeltaCopier(
                 }
             }
 
+            if (held > 0)
+            {
+                var free = Math.Max(0, (quota?.Free ?? 0) - bytes);
+                problems.Add(WalDeltaRules.SpaceHeldMessage(held, heldBytes, free, reserve));
+                logger.LogWarning("WAL delta turn held {Held} delta(s) ({HeldBytes} bytes) back for Drive space: {Free} bytes free, the nightly full copy keeps {Reserve}",
+                    held, heldBytes, free, reserve);
+            }
+
             // Retention: deltas a newer base backup on Drive replaced.
             (_, state) = await settingsService.LoadAsync(tenantId, timeout.Token);
             var tombstones = WalDeltaRules.Tombstones(state.WalDeltaTombstones, remote.Select(item => item.Name), host.Names, timeProvider.GetUtcNow());
@@ -263,9 +297,10 @@ public sealed class OffsiteWalDeltaCopier(
             }
             var driveNames = remote.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
             await RecordAsync(tenantId, started, complete: problems.Count == 0 && pending == 0, problems.Count == 0 ? null : string.Join(" ", problems),
-                remote.Count(item => WalDeltaRules.IsDeltaName(item.Name)), tombstones, keep: name => driveNames.Contains(name) || host.Names.Contains(name));
-            logger.LogInformation("WAL delta turn: {OnHost} on the host, {OnDrive} on Drive ({Uploaded} sent now, {Bytes} bytes), {Pending} waiting for the next turn, {Refused} not sent, {Deleted} removed by retention",
-                host.Files.Count, onDrive, uploaded, bytes, pending, refused, deleted);
+                remote.Count(item => WalDeltaRules.IsDeltaName(item.Name)), tombstones, keep: name => driveNames.Contains(name) || host.Names.Contains(name), quota, spaceHeld: held > 0);
+            logger.LogInformation("WAL delta turn: {OnHost} on the host, {OnDrive} on Drive ({Uploaded} sent now, {Bytes} bytes), {Pending} waiting for the next turn, "
+                + "{Held} held back for Drive space, {Refused} not sent, {Deleted} removed by retention",
+                host.Files.Count, onDrive, uploaded, bytes, pending, held, refused, deleted);
             return problems.Count == 0 ? WalDeltaRunResult.Done : WalDeltaRunResult.Failed;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -331,6 +366,13 @@ public sealed class OffsiteWalDeltaCopier(
         return true;
     }
 
+    // A host file's size, 0 when the host removed it meanwhile.
+    private static long SizeOf(string path)
+    {
+        try { return new FileInfo(path).Length; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return 0; }
+    }
+
     // SHA-256 and MD5 of the whole file in one read, and whether it starts with the age header.
     private static async Task<(bool IsAge, string Sha256, string Md5)> HashAsync(Stream stream, CancellationToken cancellationToken)
     {
@@ -356,7 +398,10 @@ public sealed class OffsiteWalDeltaCopier(
 
     // complete: every delta the host published is on Drive now (WalDeltaLastSuccessAt: Drive was up to date then). Files left
     // for the next turn by the time budget are no error, but the last success stays as it was.
-    private async Task RecordAsync(Guid tenantId, DateTimeOffset started, bool complete, string? problem, int onDrive, Dictionary<string, DateTimeOffset>? tombstones, Func<string, bool>? keep = null)
+    // quota: Drive's storage when this turn read it (it had something to send); spaceHeld: deltas waited for the full copy's
+    // reserve (WalDeltaSpaceHeldSince, the panel's "Drive Alanı Yetmiyor" notice), cleared by a turn that held none back.
+    private async Task RecordAsync(Guid tenantId, DateTimeOffset started, bool complete, string? problem, int onDrive, Dictionary<string, DateTimeOffset>? tombstones,
+        Func<string, bool>? keep = null, DriveStorageQuota? quota = null, bool spaceHeld = false)
     {
         var now = timeProvider.GetUtcNow();
         await settingsService.MutateStateAsync(tenantId, state =>
@@ -366,6 +411,8 @@ public sealed class OffsiteWalDeltaCopier(
             state.WalDeltaLastError = problem is null ? null : Clip(problem);
             state.WalDeltaOnDrive = onDrive;
             state.WalDeltaTombstones = tombstones is { Count: > 0 } ? tombstones : null;
+            if (quota is not null) OffsiteBackupSettingsService.RecordDriveQuota(state, quota, now);
+            state.WalDeltaSpaceHeldSince = spaceHeld ? state.WalDeltaSpaceHeldSince ?? now : null;
             if (keep is not null && state.WalDeltaSent is { } sentRecords)
             {
                 foreach (var name in sentRecords.Keys.Where(name => !keep(name)).ToList()) sentRecords.Remove(name);

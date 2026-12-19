@@ -35,6 +35,9 @@ internal enum SaveHookPhase
 
 internal sealed record SaveHookStep(string Name, SaveHookPhase Phase, string Source, Type[] Triggers, string Condition, string SideEffect, bool Timed = true);
 
+// A step with a side effect that stays in the save: why, and the test that pins it (SaveHooks.KeptInSave).
+internal sealed record SaveHookRationale(string Step, string KeptBecause, string PinnedBy);
+
 internal static class SaveHooks
 {
     public const string ChangeDetection = nameof(ChangeDetection);
@@ -177,6 +180,58 @@ internal static class SaveHooks
 
     // The steps SaveChangesAsync itself runs, in its order (what SaveHooksArchitectureTests compares the method with).
     public static IEnumerable<SaveHookStep> SaveSteps => Pipeline.Where(x => x.Phase != SaveHookPhase.OnCommit);
+
+    // ARC-002 closing (19 Dec 2026): every step above with a side effect, why it stays in the save, and the test that pins what it does
+    // (Type.Method of the test project). The audit's point was a hidden rule; each one here is named, ordered, timed, given a failure policy
+    // (SaveHookPolicies) and pinned by a test. SaveHookRationaleArchitectureTests keeps this list, the pipeline and the guide (6.11) in step.
+    // Not listed: ChangeDetection and EntityFrameworkWrite (markers) and the guard and checks that only refuse.
+    public static readonly IReadOnlyList<SaveHookRationale> KeptInSave =
+    [
+        new(ReaddressedOfferMarksCheck, "Transitional: the writers clear the marks (F5a); the save settles only a link a writer missed, until F5b refuses it",
+            "ReaddressedOfferMarksCharacterizationPostgreSqlTests.TheWritersCallRightBeforeTheSave_EndsExactlyAsTheOldSaveStep"),
+        new(SyncCursorProgress, "Its stamp is the save's own instant and reads counts written after the position; a writer-side call would stamp otherwise",
+            "SyncCursorProgressRowsPostgreSqlTests.The_saved_cursor_rows_are_exactly_the_progress_rules_answer"),
+        new(DataChangeOutbox, "Every save of 22 types announces itself; a writer-side call before each save would be checked by recomputing every event",
+            "DataChangeDeletedEventsPostgreSqlTests.ADeletedRow_RaisesOneEventForItsAggregate"),
+        new(ReturnCardColumnsBefore, "The columns follow the claim, its lines and decisions as saved (54 writers); two reads keyed to the save",
+            "ReturnCardColumnsPostgreSqlTests.SaveHookTrace_TheCardColumnsStepsWriteTheClaim_BeforeAndAfterTheWrite"),
+        new(ProductModelLinkCapture, "The model link needs the original values of the cards the save changes; they are gone after the write",
+            "PostgreSqlProductModelLinksTests.AnImportFromEmpty_OpensOneModelPerBrandAndCode_LinksNewColours_AndGivesEachBrandItsOwnModelOfACode"),
+        new(CatalogListGenerationBump, "An in-process cache key of the product list; it must move with every card or variant the save writes",
+            "CatalogListGenerationSavePostgreSqlTests.The_saves_of_cards_and_variants_move_their_tenants_generation_as_recorded"),
+        new(InvoiceProblemCapture, "A notice never fails the invoice flow, so no check can refuse a writer that forgot; the save stays the one source",
+            "InvoiceProblemNoticePostgreSqlTests.ARefusedDeliveryIsAnnouncedOnceAndClosedWhenDelivered"),
+        new(ProductModelLock, "The model rows are locked in the save's own transaction before a card row is written (no deadlock between sibling saves)",
+            "PostgreSqlProductModelValuesTests.TwoSavesOfSiblingColoursAtOnce_TakeTurns_InsteadOfDeadlocking"),
+        new(ProductModelGiveNewCards, "A new card's row needs its model before its insert (the database refuses a card without one)",
+            "ProductFamilyRequiredPostgreSqlTests.ADraftWithoutBrandOrModelCode_IsSavedWithAModelOfItsOwn"),
+        new(CatalogListGenerationBumpAfter, "The same counter once more after the write, so a check that read the rows before the commit is not kept",
+            "CatalogListGenerationSavePostgreSqlTests.The_saves_of_cards_and_variants_move_their_tenants_generation_as_recorded"),
+        new(ReturnCardColumnsAfter, "The other claims' columns are read from the database as the write left it, so it runs after the write",
+            "ReturnCardColumnsPostgreSqlTests.SaveHookTrace_TheCardColumnsStepsWriteTheClaim_BeforeAndAfterTheWrite"),
+        new(ProductModelLinkAfterSave, "Cards and their model are written in one transaction, so no reader sees a card without its model",
+            "PostgreSqlProductModelLinksTests.RecodingEveryCardOfAModel_KeepsTheModelItsLinksAndAttributes"),
+        new(ProductModelSettleFresh, "The own models given to new cards are settled once the card rows stand, after the commit",
+            "ProductFamilyRequiredPostgreSqlTests.NewCards_AreWrittenWithTheirModel_CodedOnesJoinTheirCodesModel_AndNoInsertModelIsLeftBehind"),
+        new(DeferredModelValuesRefresh, "A serializable caller's derived model values wait for no transaction of this context; refreshed when none is open",
+            "PostgreSqlProductModelValuesTests.TheDerivedModelValues_OfASerializableSave_FollowItsCommit_AndARollbackWritesNone"),
+        new(InvoiceProblemRecord, "A notice is written only for a save that stood, and never into a caller's transaction",
+            "InvoiceProblemNoticePostgreSqlTests.SaveHookTrace_ANoticeIsRecordedAtOnce_OrDeferredToTheCallersCommit"),
+        new(GivenModelFieldsForget, "A model field given to a card belongs to one save: the save that stood forgets it, a failed one keeps it for its retry",
+            "PostgreSqlProductModelValuesTests.AGivenModelField_IsForgottenByTheSaveThatStood"),
+        new(ProductModelFreshForget, "The own models given to new cards are taken back when the save fails, so a retry leaves no model behind",
+            "ProductFamilyRequiredPostgreSqlTests.ASaveThatFails_IsRetried_WithoutALeftoverModel"),
+        new(ModelMirrorReportForget, "What a failed save reported as written to models is dropped, so the writer's count holds only what stands",
+            "PostgreSqlProductModelValuesTests.AFailedModelSave_IsNotCountedInTheColoursApplied"),
+        new(CommitDeferredModelValuesRefresh, "The deferred derived values are refreshed right after the caller's commit, whoever commits",
+            "PostgreSqlProductModelValuesTests.TheDerivedModelValues_OfASerializableSave_FollowItsCommit_AndARollbackWritesNone"),
+        new(CommitInvoiceProblemFlush, "The notices of saves made inside a transaction are written once it commits, whoever commits",
+            "InvoiceProblemNoticePostgreSqlTests.OnlyACommittedSaveIsAnnounced"),
+        new(InvoiceProblemSavepoints, "A rollback to a savepoint takes its saves' notices with it",
+            "InvoiceProblemNoticePostgreSqlTests.ASaveRolledBackToASavepointIsNotAnnounced"),
+        new(InvoiceProblemDrop, "A transaction that ends without its commit announces nothing",
+            "InvoiceProblemNoticePostgreSqlTests.OnlyACommittedSaveIsAnnounced"),
+    ];
 
     // `using (SaveHooks.Time(SaveHooks.<Step>, this)) …;` around a step: records the call in the context's trace (tests), its duration
     // in the histogram when a metrics listener is attached, and a warning when it ran over its budget. No allocation.
