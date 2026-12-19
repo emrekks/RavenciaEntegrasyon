@@ -79,18 +79,22 @@ export type PublicationAttributeIssues = {
   valueLists?: Record<string, PublicationValueReferenceSet['items']>
 }
 
-// Every distinct value mapping the card can offer to fix, required ones first.
-// A send that adds variants to a card already on the store (some of its variants are there) joins its live content, where a
-// value left out of the request may not hold: the publication refuses it (CatalogPublicationService, the update's refusal), so
-// the left-out values block there. Only a card wholly new on the store goes with the yellow warning.
-export const addsToListingText = 'Yayındaki karta eklenen varyantlar bu değer eşlenmeden gönderilemez.'
-export function blockLeftOutWhenAdding<T extends PublicationAttributeIssues | undefined>(issues: T, addsToListing: boolean): T {
+// A send that adds variants to a card already on the store joins its live content and replaces its attribute list, so a value the
+// first send would leave out blocks there only when the store may hold it (server PublicationLeftOutHistory, read through the
+// publication status: AttributeHistory). Known history: only a field a send of the panel carried may be held; no history (an
+// imported card, no send known yet): every one may be. The server refuses the same values, so the card and the send agree.
+export const addsToListingText = 'Trendyol\'da kayıtlı olabilir ve yayındaki karta eklenen varyantlarla silinirdi; eşleyin.'
+export type AttributeHistory = { known: boolean; sentFieldIds: readonly string[] }
+export function blockLeftOutWhenAdding<T extends PublicationAttributeIssues | undefined>(issues: T, addsToListing: boolean, history?: AttributeHistory | null): T {
   if (!issues || !addsToListing || !issues.optionalWarnings.some(issue => issue.leftOut)) return issues
-  const blocked = issues.optionalWarnings.filter(issue => issue.leftOut)
+  const mayHold = (issue: PublicationAttributeIssue) => Boolean(issue.leftOut) && (!history?.known || history.sentFieldIds.includes(issue.externalAttributeId ?? ''))
+  if (!issues.optionalWarnings.some(mayHold)) return issues
+  const blocked = issues.optionalWarnings.filter(mayHold)
     .map(issue => ({ ...issue, leftOut: undefined, detail: `${issue.detail.replace(` ${leftOutValueText}`, '')} ${addsToListingText}` }))
-  return { ...issues, requiredIssues: [...issues.requiredIssues, ...blocked], optionalWarnings: issues.optionalWarnings.filter(issue => !issue.leftOut) }
+  return { ...issues, requiredIssues: [...issues.requiredIssues, ...blocked], optionalWarnings: issues.optionalWarnings.filter(issue => !mayHold(issue)) }
 }
 
+// Every distinct value mapping the card can offer to fix, required ones first.
 export function fixableValueMappings(issues: PublicationAttributeIssues | undefined) {
   const seen = new Set<string>()
   const fixes: PublicationValueMappingFix[] = []

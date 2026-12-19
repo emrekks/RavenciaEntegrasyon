@@ -384,6 +384,7 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
             ResubmittedVariantCount = updating ? rejectedVariantCount : 0,
             UpdatingVariantCount = updating ? matchedVariantCount : 0,
             ReviewVariantCount = reviewVariantCount,
+            ListedActiveVariantCount = saleLinks.Count(x => x.SaleState == null && x.SaleStateReason == ListingSaleState.ListedActive) is > 0 and var listedActive ? listedActive : null,
             SaleRequest = OpenSaleRequest(connection.PlatformCode, saleLinks)
         };
     }

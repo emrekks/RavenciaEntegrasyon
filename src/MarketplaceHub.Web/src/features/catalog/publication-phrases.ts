@@ -132,7 +132,7 @@ export function productInformationText(family: MarketplaceFamilyUpdate | undefin
 
 // Part of the pick did not go: a colour refused or absent, or variants the server left out of a queued card.
 export function familyUpdateFailed(outcome: MarketplaceUpdateOutcome) {
-  return Boolean(outcome.family && (outcome.family.failures.size > 0 || outcome.family.absent.length > 0)) || Boolean(outcome.skippedVariants?.length)
+  return Boolean(outcome.family && (outcome.family.failures.size > 0 || outcome.family.absent.length > 0)) || Boolean(outcome.skippedVariants?.length) || Boolean(outcome.leftOutValues?.length)
 }
 
 /**

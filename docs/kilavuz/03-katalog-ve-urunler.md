@@ -228,7 +228,7 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   aynı SQL listesi çalışır; bellek içi gruplama yalnız testlerde referanstır. Bağ denetiminin sonucu kiracı başına 15 sn tutulur,
   kart ya da varyant kaydedilince hemen düşer (`CatalogProductQueryService.cs` › `FamilyIdMatchesModelCodeRuleAsync`, `WithRuleModelsAsync`).
 - **Seçim çubuğu** (seçim varken açılır; `bulk-actions.ts` › `bulkActions`): **Düzenle** (Fiyat Düzenle, Stok Düzenle, Değer Ata),
-  **Pazaryeri** (Yayınla, Pazaryerinde Güncelle, Stok ve Fiyatı Gönder, Karşılaştır), **Etiket** (Etiketler), **Durum** (Satışa Aç, Satış Durumunu
+  **Pazaryeri** (Yayınla, Ürün Bilgilerini Güncelle, Stok ve Fiyatı Gönder, Karşılaştır), **Etiket** (Etiketler), **Durum** (Satışa Aç, Satış Durumunu
   Güncelle, Satışa Kapat), **Diğer** (Seçili Ürünleri Sil: "Yerel katalogdan kalıcı olarak kaldır").
   Silinen ürünlerin görselleri ve beden tabloları silme işleminden sonra dosya temizliğine verilir.
 
@@ -736,15 +736,21 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   (sahip, 19 Ara 2026: "pazaryerinde zorunlu değilse sarı olmalı") Trendyol'un kategori listesinde zorunlu olmayan alanın
   eşlenmemiş ya da eski eşlemeli değeri sarı uyarıdır ("… eşlenmemiş. Alan zorunlu değil; eşlenene kadar bu değer
   gönderilmez."), mağaza seçilebilir ve yayın işi o alanı göndermeden kartı gönderir (`ProductPublicationComposer.cs` ›
-  `LeftOutAssignments`); zorunlu alanda kırmızı kalır. Bu yalnız ilk yayın içindir: Trendyol güncellemede özellik listesinin
-  tamamını değiştirir ("Attribute'lardan herhangi biri güncellenecekse tüm attribute ve değerleri gönderilmelidir"), bu yüzden
-  özellik listesini gönderen güncelleme (onaylı üründe Özellikler seçiliyse, onaysız ürünün tam güncellemesi) böyle bir değerde
-  eskisi gibi durur; güncelleme penceresinin özeti o kartı kırmızı "Bu kart güncellenmez." diye yazar
-  (`ProductUpdateComposer.cs` › `LeftOutValueRefusal`). Yayındaki bir karta yeni varyant (ör. yeni beden) eklenirken de durur:
-  varyant canlı içeriğe katılır ve Trendyol'un o durumda dışarıda kalan değeri ne yaptığı belgelenmemiştir; yayın kartı ve toplu
-  yayın penceresi bunu kırmızı gösterir ("Yayındaki karta eklenen varyantlar bu değer eşlenmeden gönderilemez.";
-  `PublicationValueRefusal.cs` › `AddingToListing`, `publication-attribute-readiness.ts` › `blockLeftOutWhenAdding`). Sarı uyarı
-  yalnız Trendyol'da hiç olmayan kartın ilk yayınındadır. Hepsiburada'da kural değişmedi. Üründe değeri
+  `LeftOutAssignments`); zorunlu alanda kırmızı kalır. Güncelleme de aynı kuralı izler (sahip, 19 Ara 2026: "sarı olan uyarılar
+  engel olmasın"): isteğe bağlı alanın eşlenmemiş değeri güncellemeyi durdurmaz, değer gönderilmeden gider; sonuçta sarı satır
+  "Eşlenmemiş değerler gönderilmedi: Ürün Detayı: Yıkamalı, Koleksiyon: Düğün/Nikah", güncelleme özetinde sarı "Trendyol'a
+  gönderilmeyecek (eşlenmemiş): …" yazılır (`ProductUpdateQueued.LeftOutValues`, kod `ATTRIBUTE_VALUE_LEFT_OUT`). Tek istisna
+  veri kaybıdır: Trendyol özellik listesini güncellemede bütün olarak değiştirir ("Attribute'lardan herhangi biri
+  güncellenecekse tüm attribute ve değerleri gönderilmelidir"), bu yüzden özellik listesini gönderen güncelleme (onaysız ürünün tam
+  güncellemesi, onaylı üründe Özellikler seçiliyse) Trendyol'un tutuyor olabileceği bir değeri dışarıda bırakacaksa durur (kırmızı:
+  "'Ürün Detayı: Yıkamalı' Trendyol'da kayıtlı olabilir ve bu gönderimle silinirdi …", `PublicationValueRefusal.WouldDelete`,
+  bütün değerler virgülle). Tutuyor olabileceği değer: kart Trendyol'dan içe aktarılmışsa, panelin bir gönderimi o alanı
+  taşımışsa ya da panelin özellik listesini taşıyan başarılı bir gönderimi bilinmiyorsa (`PublicationLeftOutHistory.cs`; ürün
+  oluşturma ve güncelleme işleri silinmez, kanıt onların yüküdür). Trendyol'un okunan özellikleri panelde saklanmadığı için kanıt
+  okuma değil gönderim geçmişidir. Onaylı üründe yalnız Görseller gibi özelliksiz bir güncelleme hiçbir değeri silmez, gider.
+  Yayındaki karta yeni varyant eklerken de aynı kural geçer. Yayın kartı ve toplu yayın penceresi aynı geçmişi yayın durumundan okur
+  (`PublicationStatusView.AttributeHistory`, `blockLeftOutWhenAdding`): ekran ile sunucu aynı değerleri durdurur.
+  Sarı uyarı yalnız Trendyol'da hiç olmayan kartın ilk yayınındadır. Hepsiburada'da kural değişmedi. Üründe değeri
   olmayan isteğe bağlı alan gönderilmez, uyarı da yazılmaz; zorunlu alan boşsa yine eksiktir. Sarı uyarı bunun dışında eşlenmemiş
   aynı adlı alan için de yazılır (değer o alana gitmez). Kontrol ile yayın aynı kuralı kullanır; iki taraf aynı vakaları çalıştırır
   (`publication-attribute-readiness.ts` › `checkFieldValues`; `PublicationValueRefusal.cs`; vakalar

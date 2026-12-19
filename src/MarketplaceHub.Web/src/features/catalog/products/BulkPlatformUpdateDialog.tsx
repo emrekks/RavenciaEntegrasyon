@@ -15,7 +15,7 @@ import { isProductUpdateConnection, productUpdateCapabilities } from '../platfor
 import type { MarketplaceConnection, Product } from '../shared'
 import { bulkPlatformUpdateRequests, bulkUpdateCardsOn, isOnMarketplace, onMarketplaceCount, productRequiredGaps, requiredGapText, type BulkUpdateRecord, type BulkUpdateRequest } from './bulk-platform-update'
 import { bulkPublishPlatformName } from './bulk-publish-status'
-import { updateSkippedVariantLines, type ProductUpdateSkippedVariant } from '../product-publication-submit'
+import { updateLeftOutLines, updateSkippedVariantLines, type ProductUpdateSkippedVariant } from '../product-publication-submit'
 import '../product-editor/product-editor-design-system.css'
 import '../product-editor/product-editor-hydration.css'
 import './bulk-platform-update.css'
@@ -129,6 +129,8 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
     const failures = new Map<string, string[]>()
     // The variants the server left out of a card's update (a Hepsiburada size not on Hepsiburada yet), by store.
     const skipped = new Map<string, ProductUpdateSkippedVariant[]>()
+    // The optional values an update went without (never sent there), by store: a warning beside the queued jobs.
+    const leftOut = new Map<string, string[]>()
     const platformOf = (connectionId: string) => bulkPublishPlatformName(updateConnections.find(connection => connection.id === connectionId)?.platformCode ?? '')
     const titleOf = (productId: string) => records.find(record => record.id === productId)?.title ?? 'Ürün kartı'
     await mapWithConcurrency(requests, sendConcurrency, async (request: BulkUpdateRequest) => {
@@ -142,6 +144,10 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
           if (answer?.skippedVariants?.length) {
             const platformName = platformOf(request.connectionId)
             skipped.set(platformName, [...(skipped.get(platformName) ?? []), ...answer.skippedVariants])
+          }
+          if (answer?.leftOutValues?.length) {
+            const platformName = platformOf(request.connectionId)
+            leftOut.set(platformName, [...(leftOut.get(platformName) ?? []), ...answer.leftOutValues])
           }
           accepted = answer
         } else accepted = await hubApi<ApiAnswer<'postProductsByProductIdConnectionsByConnectionIdPriceInventorySyncJobs'>>(
@@ -163,14 +169,15 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
       `${queuedCount.toLocaleString('tr-TR')} güncelleme işi kuyruğa alındı (${ready.length.toLocaleString('tr-TR')} ürün, ${pickedIds.length.toLocaleString('tr-TR')} mağaza).`,
       ...(heldBack.length ? [`${heldBack.length.toLocaleString('tr-TR')} ürün zorunlu eksik ya da taslak olduğu için gönderilmedi.`] : []),
       ...(failedCount ? [`${failedCount.toLocaleString('tr-TR')} iş oluşturulamadı; nedenleri bildirimlerde.`] : []),
-      ...[...skipped].flatMap(([platformName, items]) => updateSkippedVariantLines(platformName, items))
+      ...[...skipped].flatMap(([platformName, items]) => updateSkippedVariantLines(platformName, items)),
+      ...[...leftOut].flatMap(([platformName, values]) => updateLeftOutLines(platformName, values))
     ]
     onDone({
       title: !failedCount ? 'Toplu Güncelleme Başladı' : queuedCount ? 'Toplu Güncelleme Kısmen Başladı' : 'Toplu Güncelleme Gönderilemedi',
       message: lines.join(' '),
       lines,
-      kind: failedCount ? 'error' : skipped.size ? 'warning' : 'info',
-      persistent: failedCount > 0 || skipped.size > 0,
+      kind: failedCount ? 'error' : skipped.size || leftOut.size ? 'warning' : 'info',
+      persistent: failedCount > 0 || skipped.size > 0 || leftOut.size > 0,
       details: failedCount ? bulkUpdateFailureDetails(failures) : undefined
     })
     onClose()
@@ -194,9 +201,14 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
     return stores ? { text: `Hazır · ${format(stores)} mağazada yayında`, tone: 'success' } : { text: 'Hiçbir mağazada yayında değil', tone: 'neutral' }
   }
 
+  // Opened from one row's menu: the same window, worded for one product (its name and model code on one line).
+  const single = productIds.length === 1 && cardCount === 1 && records.length === 1
+  const only = single ? records[0] : undefined
+  const onlyState = only ? stateOf(only) : undefined
+
   return <PlatformUpdateDialog
-    eyebrow="Toplu İşlem"
-    intro={`Seçili ${format(cardCount)} ürün kartı (${format(productIds.length)} katalog kaydı) yalnız yayında olduğu mağazalarda güncellenir.`}
+    eyebrow={single ? 'Ürün' : 'Toplu İşlem'}
+    intro={single ? 'Ürün yalnız yayında olduğu mağazalarda güncellenir.' : `Seçili ${format(cardCount)} ürün kartı (${format(productIds.length)} katalog kaydı) yalnız yayında olduğu mağazalarda güncellenir.`}
     targets={targets}
     selectedIds={pickedIds}
     onSelectedIdsChange={setConnectionIds}
@@ -209,7 +221,14 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
     previewCards={checking ? undefined : connection => bulkUpdateCardsOn(sendable, connection).map(record => record.id)}
     onClose={close}
     onSend={fields => void send(fields)}>
-    <section className="platform-update-section bulk-platform-update-products" aria-labelledby="bulk-platform-update-products-title">
+    {only && onlyState ? <section className="platform-update-section bulk-platform-update-products" aria-label="Güncellenecek ürün">
+      <ul>
+        <li>
+          <span><strong title={only.title}>{only.title}</strong>{only.modelCode && <small>{only.modelCode}</small>}</span>
+          <span className={`publish-platform-status status-${onlyState.tone}`}><i aria-hidden="true" />{onlyState.text}</span>
+        </li>
+      </ul>
+    </section> : <section className="platform-update-section bulk-platform-update-products" aria-labelledby="bulk-platform-update-products-title">
       <header className="platform-update-section-head">
         <div>
           <h3 id="bulk-platform-update-products-title">Seçili Ürünler</h3>
@@ -228,6 +247,6 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
         })}
       </ul>
       {records.length > shownProducts && <small className="bulk-platform-update-more">ve {format(records.length - shownProducts)} ürün daha</small>}
-    </section>
+    </section>}
   </PlatformUpdateDialog>
 }

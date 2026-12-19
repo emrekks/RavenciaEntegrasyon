@@ -255,8 +255,9 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
     && (pttAvmRetry ? Boolean(categoryId) : shouldCheckPublicationAttributes(categoryId, selectionStatus, publication.data?.lastJobStatus))
   const readiness = useMappingReadiness(client, card, categoryId, categoryName, selectedAttributes, mappingReadinessEnabled, { selected, onDeselect })
   const { query: mappingReadiness, data: readinessRead, failed: mappingCheckFailed, pending: mappingCheckPending, fetching: mappingFetching, waitedOut: mappingWaitedOut, fetchingLine } = readiness
-  // Variants added to a card already on the store (some linked) cannot go without a left-out value: red there, yellow on a new card.
-  const readinessData = blockLeftOutWhenAdding(readinessRead, someLinked)
+  // Variants added to a card already on the store (some linked) cannot go without a left-out value the store may hold (its send
+  // history, the publication status's attributeHistory, as the server decides): red there; yellow on a new card or a value never sent.
+  const readinessData = blockLeftOutWhenAdding(readinessRead, someLinked, publication.data?.attributeHistory)
   const requiredMappingIssues = readinessData?.requiredIssues ?? []
   const optionalMappingWarnings = readinessData?.optionalWarnings ?? []
   // The card shows its state once, when everything it rests on is in: the publish statuses (also the colour family's), the

@@ -28,4 +28,11 @@ describe('the marketplace logo hover card', () => {
       .toBe('**PttAVM** {{none|Kısmen Satışta}}\n13 varyant: 13 eşleşti\nSatış Durumu: 8 satışta, 5 kapalı')
     expect(platformMarkText('PttAVM', 'PttAVM: Ürün Yayında (13/13)', { ...base, variantCount: 13, matched: 13, onSale: 10, offSale: 3, offSaleStockZero: 3 })).toBe('**PttAVM** {{none|Ürün Yayında}}\n13 varyant: 13 eşleşti')
   })
+  // Shopify said why (live MZ054YNC, 19 Dec 2026: ACTIVE, not on the Online Store): said so, still not counted as on sale.
+  it('names an unknown sale state its marketplace explained, the rest stays unknown', () => {
+    expect(platformMarkText('Shopify', 'Shopify: Ürün Yayında (24/24)', { ...base, variantCount: 24, matched: 24, listedActive: 24 }))
+      .toBe("**Shopify** {{none|Ürün Yayında}}\n24 varyant: 24 eşleşti\nSatış Durumu: 24 aktif (Online Store'da yayında değil)")
+    expect(platformMarkText('Shopify', 'Shopify: Ürün Yayında (6/6)', { ...base, variantCount: 6, matched: 6, onSale: 2, listedActive: 3 }))
+      .toBe("**Shopify** {{none|Ürün Yayında}}\n6 varyant: 6 eşleşti\nSatış Durumu: 2 satışta, 3 aktif (Online Store'da yayında değil), 1 bilinmiyor")
+  })
 })

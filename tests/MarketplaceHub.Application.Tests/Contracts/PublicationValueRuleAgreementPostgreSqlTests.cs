@@ -94,6 +94,25 @@ public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenan
         db.ChangeTracker.Clear();
 
         var configuration = new ConfigurationBuilder().Build();
+        // A create of the card the panel sent and Trendyol took, with the items it carried.
+        IntegrationJob Sent(string itemsJson) => new IntegrationJob
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            ConnectionId = connection.Id,
+            JobType = MarketplaceJobTypes.ProductCreate,
+            PayloadJson = JsonSerializer.Serialize(new ProductPublicationJobPayload(Guid.NewGuid(), product.Id, Guid.NewGuid(), "SUBMIT", "h", itemsJson, null, null)),
+            PayloadVersion = 1,
+            PayloadHash = "h",
+            JobDedupKey = $"product-create:{connection.Id:N}:{product.Id:N}:{Guid.NewGuid():N}",
+            EffectIdempotencyKey = $"vrule:{Guid.NewGuid():N}",
+            Status = JobStatus.Succeeded,
+            AvailableAt = now,
+            CorrelationId = $"vrule-{Guid.NewGuid():N}",
+            CreatedAt = now,
+            CompletedAt = now,
+            Version = 1
+        }.Stamped();
         var savepoint = 0;
         foreach (var item in rule.Cases)
         {
@@ -116,12 +135,28 @@ public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenan
                 // The card goes, without the field: the value the store cannot take is left out, nothing else changes.
                 Assert.True(result.Succeeded, $"{scenario} should go without the value: {result.Error?.Code} {result.Error?.Message}");
                 Assert.False(SendsTheField(result.Value!.PayloadJson, trendyol, fieldExternalId), $"{scenario} must not send the field.");
-                // An update sends the attribute list whole and Trendyol replaces its own with it: without the value it would delete
-                // it there, so the update stops as before (the card is unapproved here, so its update sends the whole card).
-                var update = await new ProductUpdateComposer(db, configuration).BuildAsync(tenant.Id, product.Id, connection.Id, CancellationToken.None);
-                Assert.False(update.Succeeded, $"{scenario}: the update must stop.");
+                // An update sends the attribute list whole and Trendyol replaces its own with it (the card is unapproved here, so its
+                // update sends the whole card). With no send of the panel known, Trendyol may hold the value: the update stops.
+                async Task<ServiceResult<ProductUpdateDraft>> Update() => await new ProductUpdateComposer(db, configuration).BuildAsync(tenant.Id, product.Id, connection.Id, CancellationToken.None);
+                var update = await Update();
+                Assert.False(update.Succeeded, $"{scenario}: the update must stop while no send is known.");
                 Assert.Equal(PublicationValueRefusal.Code, update.Error!.Code);
                 Assert.Contains(rule.Value, update.Error.Message, StringComparison.Ordinal);
+                // The panel put the card up without the value (live MZ048, 19 Dec 2026): Trendyol never got it, the update deletes
+                // nothing and goes, still without it.
+                var firstSend = Sent(result.Value!.PayloadJson);
+                db.IntegrationJobs.Add(firstSend);
+                await db.SaveChangesAsync();
+                db.ChangeTracker.Clear();
+                var afterFirstSend = await Update();
+                Assert.True(afterFirstSend.Succeeded, $"{scenario}: the update must go once the first send is known without the field: {afterFirstSend.Error?.Message}");
+                Assert.False(SendsTheField(afterFirstSend.Value!.Publication.UnapprovedPayloadJson, true, fieldExternalId), $"{scenario}: the update must not send the field.");
+                // It goes with a warning naming what it went without (yellow, never "Gönderilmedi").
+                Assert.Equal($"{rule.Attribute}: {rule.Value}", PublicationValueRefusal.LeftOutLabel(Assert.Single(afterFirstSend.Value.LeftOutValues!)));
+                // A card read from Trendyol (an imported profile): what Trendyol holds is not known, the update stops.
+                await db.ChannelListingProfiles.Where(x => x.ProductId == product.Id).ExecuteUpdateAsync(x => x.SetProperty(profile => profile.Source, ChannelListingProfileSource.MarketplaceImport));
+                Assert.False((await Update()).Succeeded, $"{scenario}: an imported card must stop.");
+                await db.ChannelListingProfiles.Where(x => x.ProductId == product.Id).ExecuteUpdateAsync(x => x.SetProperty(profile => profile.Source, (string?)null));
                 // A size added to the card already on Trendyol joins its live content: that send stops too (review of 19 Dec 2026).
                 var added = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = "RULE-02", SkuNormalized = "RULE-02", Barcode = "8690000902", BarcodeNormalized = "8690000902", ModelCode = "MZ900", OptionSignature = "-2", Desi = 1.5m, Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now, Version = 1 };
                 db.ProductVariants.Add(added);
@@ -133,7 +168,24 @@ public sealed class PublicationValueRuleAgreementPostgreSqlTests(PostgreSqlTenan
                 var adding = await new ProductPublicationComposer(db, configuration).BuildAsync(tenant.Id, product.Id, connection.Id, CancellationToken.None, onlyUnsentVariants: true);
                 Assert.True(adding.Succeeded, $"{scenario}: {adding.Error?.Code} {adding.Error?.Message}");
                 Assert.True(adding.Value!.AddsToListing);
-                Assert.Equal(update.Error.Message, PublicationValueRefusal.AddingToListing(adding.Value));
+                Assert.NotEmpty(adding.Value.LeftOutValues);
+                // Its content never got the value from the panel: the added size goes without it, as on a new card.
+                Assert.Empty(await PublicationLeftOutHistory.MayHoldAsync(db, tenant.Id, connection.Id, product.Id, adding.Value.LeftOutValues, CancellationToken.None));
+                // A send of the panel carried the field before (its mapping went since): Trendyol may hold it, both stop.
+                db.IntegrationJobs.Add(Sent($"{{\"items\":[{{\"barcode\":\"8690000901\",\"attributes\":[{{\"attributeId\":{fieldExternalId},\"attributeValueId\":{valueExternalId}}}]}}]}}"));
+                await db.SaveChangesAsync();
+                db.ChangeTracker.Clear();
+                Assert.Equal(update.Error.Message, PublicationValueRefusal.WouldDelete("Trendyol", await PublicationLeftOutHistory.MayHoldAsync(db, tenant.Id, connection.Id, product.Id, adding.Value.LeftOutValues, CancellationToken.None)));
+                Assert.False((await Update()).Succeeded, $"{scenario}: a field sent before must stop the update.");
+                // Approved, with Görseller alone picked: the content request carries no attribute list, nothing is deleted, it goes.
+                db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ProductId = product.Id, ExternalId = "987654", SyncStatus = "SYNCED", Version = 1 });
+                await db.SaveChangesAsync();
+                db.ChangeTracker.Clear();
+                var pictures = await new ProductUpdateComposer(db, configuration).BuildAsync(tenant.Id, product.Id, connection.Id, CancellationToken.None,
+                    new ProductUpdateSections(Content: true, Variants: false, Delivery: false, ContentParts: new ProductContentParts(false, false, true, false)));
+                Assert.True(pictures.Succeeded, $"{scenario}: a pictures-only update of an approved product must go: {pictures.Error?.Message}");
+                Assert.Null(pictures.Value!.LeftOutValues);
+                Assert.False((await Update()).Succeeded, $"{scenario}: the whole approved update sends the list and must still stop.");
             }
             else if (item.Blocks)
             {

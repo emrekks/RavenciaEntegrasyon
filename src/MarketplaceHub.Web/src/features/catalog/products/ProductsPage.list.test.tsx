@@ -41,7 +41,9 @@ const listPage = (after: string | null) => ({
 })
 const requested: string[] = []
 // The list's total; a test that walks to page 2 raises it so the page is not clamped back to the first.
-const fixture: { totalCount: number; startingPrice: number | null; highestPrice: number | null; status: string; plain: boolean } = { totalCount: 2, startingPrice: 450, highestPrice: null, status: 'ACTIVE', plain: false }
+const fixture: { totalCount: number; startingPrice: number | null; highestPrice: number | null; status: string; plain: boolean; connections: unknown[] } = {
+  totalCount: 2, startingPrice: 450, highestPrice: null, status: 'ACTIVE', plain: false, connections: []
+}
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -52,7 +54,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.startsWith('/jobs')) return []
     throw new Error(`Test API fixture does not handle ${path}`)
   }
-  return { ...original, hubApi: vi.fn(answer), hubPoll: vi.fn(answer), loadAllPages: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false })) }
+  return { ...original, hubApi: vi.fn(answer), hubPoll: vi.fn(answer), loadAllPages: vi.fn(async (path: string) => ({ items: path.startsWith('/connections') ? fixture.connections : [], nextCursor: null, hasMore: false })) }
 })
 
 import { ProductsPage } from './ProductsPage'
@@ -72,6 +74,7 @@ beforeEach(() => {
   fixture.highestPrice = null
   fixture.status = 'ACTIVE'
   fixture.plain = false
+  fixture.connections = []
   container = document.createElement('div')
   document.body.append(container)
 })
@@ -143,6 +146,40 @@ describe('ProductsPage on the slim list answer', () => {
     act(() => root.unmount())
     await render('OPERATOR')
     expect(item().disabled).toBe(true)
+  })
+
+  // The row's İşlemler menu holds the selection bar's Ürün Bilgilerini Güncelle, right under Platformlarda Yayınla, and opens the same window with this one product.
+  describe('Ürün Bilgilerini Güncelle in the row menu', () => {
+    const menuItems = () => Array.from(container.querySelectorAll<HTMLButtonElement>('tbody .rr-menu [role="menuitem"]'))
+    const openMenu = () => act(() => container.querySelector<HTMLButtonElement>('tbody .rr-actcell .rr-trigger')!.click())
+    const connected = () => { fixture.connections = [{ id: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE' }] }
+
+    it('sits between Platformlarda Yayınla and Stok ve Fiyatı Gönder and opens the bulk window for this product alone', async () => {
+      connected()
+      await render('OWNER')
+      openMenu()
+      await until(() => !menuItems().find(button => button.textContent === 'Ürün Bilgilerini Güncelle')?.disabled)
+      const items = menuItems()
+      expect(items.map(button => button.textContent).slice(2, 5)).toEqual(['Platformlarda Yayınla', 'Ürün Bilgilerini Güncelle', 'Stok ve Fiyatı Gönder'])
+      act(() => items.find(button => button.textContent === 'Ürün Bilgilerini Güncelle')!.click())
+      await until(() => Boolean(document.body.querySelector('#platform-update-title')))
+      expect(document.body.querySelector('#platform-update-title')!.textContent).toBe('Ürün Bilgilerini Güncelle')
+      // One product: no Toplu İşlem, no Seçili Ürünler; its name and model code stand on one line.
+      const windowText = document.body.querySelector('.platform-update-modal')!.textContent ?? ''
+      expect(windowText).not.toContain('Toplu İşlem')
+      expect(windowText).not.toContain('Seçili Ürünler')
+      expect(document.body.querySelector('.platform-update-modal .eyebrow')!.textContent).toBe('Ürün')
+      expect(document.body.querySelector('.bulk-platform-update-products li')!.textContent).toContain('Triko Kazak')
+      expect(document.body.querySelector('.bulk-platform-update-products li')!.textContent).toContain('RYP001')
+    })
+
+    it('is off with the bar reason while no store takes an update, whatever the role', async () => {
+      await render('OPERATOR')
+      openMenu()
+      const update = menuItems().find(button => button.textContent === 'Ürün Bilgilerini Güncelle')!
+      expect(update.disabled).toBe(true)
+      expect(update.title).toBe('Güncellenebilir pazar yeri bağlantısı yok')
+    })
   })
 
   // The platform logos' tip is the shared body-level card (RowTip), so the list's scroll box cannot cut it.

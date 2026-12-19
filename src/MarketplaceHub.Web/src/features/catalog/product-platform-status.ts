@@ -226,6 +226,9 @@ export type ProductPlatformBreakdownCounts = {
   updating?: number
   // Linked variants whose listing waits for a person (server ReviewVariantCount, MANUAL_REVIEW): not in matched.
   review?: number
+  // Matched variants of unknown sale state the marketplace named why (server ListedActiveVariantCount: Shopify lists the product
+  // ACTIVE, its Online Store publication does not show it). Part of the unknown ones, never on sale or closed.
+  listedActive?: number
 }
 
 // The dot follows the same counts as the tooltip (owner, 15 Nov 2026: MZ056 read green while 6 variants waited for
