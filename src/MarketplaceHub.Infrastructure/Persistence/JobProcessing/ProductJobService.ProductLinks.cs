@@ -6,7 +6,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 internal sealed partial class ProductJobService
 {
-    private async Task UpsertMarketplaceProductLink(Guid tenantId, Guid connectionId, Guid productId, string externalProductId, CancellationToken cancellationToken)
+    internal async Task UpsertMarketplaceProductLink(Guid tenantId, Guid connectionId, Guid productId, string externalProductId, CancellationToken cancellationToken)
     {
         var productLink = await db.MarketplaceProductLinks.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == productId, cancellationToken);
         if (productLink is null) db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ProductId = productId, ExternalId = externalProductId, Version = 1 });
@@ -14,7 +14,7 @@ internal sealed partial class ProductJobService
 
     // A Trendyol placeholder link (the unapproved list's model code) takes the approved content's id, or is dropped when
     // that content belongs to a sibling card of the model.
-    private async Task ReplacePlaceholderProductLink(Guid linkId, string? contentId, CancellationToken cancellationToken)
+    internal async Task ReplacePlaceholderProductLink(Guid linkId, string? contentId, CancellationToken cancellationToken)
     {
         var link = await db.MarketplaceProductLinks.SingleAsync(x => x.Id == linkId, cancellationToken);
         if (contentId is null)
@@ -26,7 +26,7 @@ internal sealed partial class ProductJobService
         link.BumpVersion();
     }
 
-    private async Task MarkProductLinkPublished(Guid tenantId, Guid connectionId, Guid productId, CancellationToken cancellationToken)
+    internal async Task MarkProductLinkPublished(Guid tenantId, Guid connectionId, Guid productId, CancellationToken cancellationToken)
     {
         var link = db.MarketplaceProductLinks.Local.SingleOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == productId)
             ?? await db.MarketplaceProductLinks.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == productId, cancellationToken);
@@ -45,7 +45,7 @@ internal sealed partial class ProductJobService
     // A Trendyol placeholder link (the barcode, from the unapproved list) takes the variantId the approval answered.
     // listingPending (Hepsiburada create approval): the product matched but its listing may not be on the listing service
     // yet, so a new link starts LISTING_PENDING and one already waiting keeps waiting; a listing read clears it (MarkSeen).
-    private async Task UpsertMarketplaceVariantLink(Guid tenantId, Guid connectionId, Guid variantId, string externalVariantId, CancellationToken cancellationToken, bool replacePlaceholder = false, bool listingPending = false)
+    internal async Task UpsertMarketplaceVariantLink(Guid tenantId, Guid connectionId, Guid variantId, string externalVariantId, CancellationToken cancellationToken, bool replacePlaceholder = false, bool listingPending = false)
     {
         var now = timeProvider.GetUtcNow();
         var variantLink = db.MarketplaceVariantLinks.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId)
@@ -89,7 +89,7 @@ internal sealed partial class ProductJobService
 
     // Whether the marketplace ever showed this link live: a listing read recorded its sale state, a lookup found it, or a
     // price/stock line to it was applied. Such a link is never put back to waiting for its listing.
-    private async Task<bool> LinkEverConfirmedLiveAsync(MarketplaceVariantLink link, CancellationToken cancellationToken) =>
+    internal async Task<bool> LinkEverConfirmedLiveAsync(MarketplaceVariantLink link, CancellationToken cancellationToken) =>
         link.SaleStateReadAt is not null
         || link.LastLookupOutcome == MarketplaceListingLookupOutcome.Found
         || await db.PriceStockSendLogs.AsNoTracking().AnyAsync(x => x.TenantId == link.TenantId && x.ConnectionId == link.ConnectionId && x.VariantId == link.VariantId && x.Result == PriceStockSendResults.Applied, cancellationToken);
@@ -104,7 +104,7 @@ internal sealed partial class ProductJobService
     // A listing variant the marketplace answered live. Its existing link is healed; a Shopify publication without a link
     // gets one (Shopify keeps no import link for panel publications) under the variant id Shopify answered, or, until
     // Shopify names it, under a placeholder that carries the listing's codes and is never sent as a variant id.
-    private async Task EnsureLiveListingLink(Guid tenantId, Guid connectionId, ChannelListingVariant listing, string? remoteVariantId, bool createIfMissing, CancellationToken cancellationToken)
+    internal async Task EnsureLiveListingLink(Guid tenantId, Guid connectionId, ChannelListingVariant listing, string? remoteVariantId, bool createIfMissing, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var remoteId = string.IsNullOrWhiteSpace(remoteVariantId) ? null : Short(remoteVariantId, 256);
@@ -214,12 +214,12 @@ internal sealed partial class ProductJobService
 
     // A refused line's reasons as the marketplace wrote them: every failure reason (Trendyol), the line's status text
     // (n11, Pazarama) and its error code.
-    private static string? LineReason(RemoteOperationLine line) =>
+    internal static string? LineReason(RemoteOperationLine line) =>
         line.Succeeded ? null : JobVariantResultPolicy.Reason([.. line.Reasons ?? [], line.Status, line.ErrorCode]);
 
     // Replaces the job's per-variant answer with this run's listing outcome; the caller's SaveChanges stores it. With a
     // publication hash, a listing another publication left (a live variant not sent again) is not this job's.
-    private async Task RecordJobVariantResults(Guid tenantId, Guid jobId, string jobType, IEnumerable<ChannelListingVariant> listings,
+    internal async Task RecordJobVariantResults(Guid tenantId, Guid jobId, string jobType, IEnumerable<ChannelListingVariant> listings,
         IReadOnlyDictionary<Guid, string?>? reasons, CancellationToken cancellationToken, string? payloadHash = null, IReadOnlyDictionary<Guid,
         MarketplaceListingState>? states = null, IReadOnlyDictionary<Guid, string>? notSent = null)
     {
