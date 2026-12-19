@@ -112,10 +112,7 @@ public static class OrderQuarantineActions
             });
         }
         await db.SaveChangesAsync(cancellationToken);
-        var keys = rows.Select(row => OrderQuarantinePolicy.NoticeKey(row.Id)).ToArray();
-        if (keys.Length > 0)
-            await db.PanelNotifications.Where(x => x.TenantId == tenantId && x.UserId == null && x.ReadAt == null && keys.Contains(x.ClientKey))
-                .ExecuteUpdateAsync(set => set.SetProperty(x => x.ReadAt, now), cancellationToken);
+        await ServerNotices.ReadAsync(db, tenantId, rows.Select(row => OrderQuarantinePolicy.NoticeKey(row.Id)).ToArray(), now, cancellationToken);
         return ServiceResult<OrderQuarantineSeenResult>.Ok(new(rows.Count));
     }
 

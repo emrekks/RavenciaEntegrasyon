@@ -8,8 +8,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The write gates WritePermission can decide, one switch each (plan item 6, phase F2; owner approval 13 Dec 2026):
 // MarketplaceSync:WriteGates:<Family>:UseWritePermission. The first five were measured on live by the shadow (10-13 Dec 2026:
-// 33,485 worker comparisons, 0 differences) and are bound by default; the others stay on their own gates until they are measured
-// or the owner signs off. Setting a switch false leaves that family to its own gates (an env line and re-created containers).
+// 33,485 worker comparisons, 0 differences) and bound on 14 Dec 2026; the price, panel send and panel SUBMIT families followed on
+// 19 Dec 2026 (ARC-012 phase F3, owner go of 19 Dec: 0 differences on live 15-18 Dec, and WriteGateBindingTests proves over the whole
+// input space that their own gates and WritePermission decide alike). The last three stay on their own gates until they are measured.
+// Setting a switch false leaves that family to its own gates (an env line and re-created containers).
 internal enum WriteGateFamily
 {
     // StockProjectionOutbox.EnqueueAsync / EnqueueSupersededAsync: ChangeEnqueue.
@@ -22,9 +24,15 @@ internal enum WriteGateFamily
     CatchUpSchedule,
     // FullStockReconcileRuns.StartScheduleAsync, the slot's write gate (SkipReason): FullReconcileStart.
     FullReconcileStart,
-    // Not measured yet (default off): the outbox of an offer price edit, the product's "Platformlarda Güncelle" and its SUBMIT,
-    // the product create SUBMIT, the invoice link queue, the shipment and return action jobs.
-    PriceChangeEnqueue, PanelSend, PanelSubmit, Publication, InvoiceLink, OrderAction
+    // StockProjectionOutbox.EnqueuePriceChangesAsync, the outbox of an offer price edit: PriceChangeEnqueue (the ChangeEnqueue stage).
+    PriceChangeEnqueue,
+    // InventoryService.EnqueueProductPriceInventorySyncAsync, the product's "Platformlarda Güncelle" (PTT AVM's own path too): PanelSend.
+    PanelSend,
+    // PriceStockService.CheckSubmitGates of a manual job: PanelSubmit.
+    PanelSubmit,
+    // Not measured yet (default off; WriteGateShadow still compares them): the product create SUBMIT, the invoice link queue, the
+    // shipment and return action jobs.
+    Publication, InvoiceLink, OrderAction
 }
 
 // What a bound gate decided (own check AND WritePermission), and WritePermission's reasons when it alone refused.
@@ -49,7 +57,7 @@ internal static class WriteGateDecision
     public static string SwitchKey(WriteGateFamily family) => $"{KeyPrefix}{family}:UseWritePermission";
 
     public static bool DefaultBound(WriteGateFamily family) =>
-        family is WriteGateFamily.ChangeEnqueue or WriteGateFamily.AutomaticDispatch or WriteGateFamily.AutomaticSubmit or WriteGateFamily.CatchUpSchedule or WriteGateFamily.FullReconcileStart;
+        family is not (WriteGateFamily.Publication or WriteGateFamily.InvoiceLink or WriteGateFamily.OrderAction);
 
     // The switch as production.env sets it through compose (deploy/compose/compose.production.yaml passes every family with an
     // empty default): missing or empty = the code default; "true"/"false" (any case, trimmed) = that; any other value is a typo
@@ -142,9 +150,8 @@ internal static class WriteGateDecision
         return Decide(path, stage, Snapshot(connection, globalWrites ?? GlobalWrites(configuration), policies[connection.Id]), legacy);
     }
 
-    // A connection the path knows by id (the gates of phase F2's step C: off by default, so nothing is read until a switch is
-    // turned on). A light stage reads the connection and its rows; the others the full stored state (WriteGateSnapshot.LoadAsync,
-    // the Yazma Durumu reads). A connection that is gone is refused.
+    // A connection the path knows by id (switched off, nothing is read). A light stage reads the connection and its rows; the others
+    // the full stored state (WriteGateSnapshot.LoadAsync, the Yazma Durumu reads). A connection that is gone is refused.
     internal static async Task<WriteGateVerdict> DecideByIdAsync(AppDbContext db, IConfiguration? configuration, WriteGateFamily family, string path, WriteGateStage stage,
         Guid tenantId, Guid connectionId, bool legacy, CancellationToken cancellationToken)
     {
@@ -203,14 +210,11 @@ internal static class WriteGateDecision
         return open;
     }
 
-    // ScheduledJobProducer.EnqueueDueAsync: the shadow's comparison of each connection whose catch-up flow is on (F1, as before), then,
-    // bound, WritePermission's CatchUpSchedule stage must also pass for those connections; the set's other members (connections the
-    // scheduler never asks about the catch-up) stay as the gates said.
+    // ScheduledJobProducer.EnqueueDueAsync: bound, WritePermission's CatchUpSchedule stage must also pass for each connection whose
+    // catch-up flow is on; the set's other members (connections the scheduler never asks about the catch-up) stay as the gates said.
     internal static async Task<HashSet<Guid>> CatchUpAsync(AppDbContext db, IConfiguration configuration, IReadOnlyCollection<PlatformConnection> catchUps, HashSet<Guid> open, CancellationToken cancellationToken)
     {
         const string path = "ScheduledJobProducer.EnqueueDueAsync (catch-up)";
-        foreach (var connection in catchUps)
-            await WriteGateShadow.Current.CompareAsync(db, configuration, path, connection.TenantId, connection.Id, open.Contains(connection.Id), cancellationToken, WriteGateStage.CatchUpSchedule);
         if (!Bound(configuration, WriteGateFamily.CatchUpSchedule)) return open;
         var decided = new HashSet<Guid>(open);
         foreach (var tenant in catchUps.GroupBy(x => x.TenantId))

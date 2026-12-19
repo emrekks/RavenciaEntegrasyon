@@ -1,5 +1,8 @@
 # Recorded debt of CodeSizeTierRatchetTests: method200|file|method|lines (methods of 200+ lines), file800|file|lines (files over 800 lines).
 # The numbers only go down; see the test for how to lower them.
+# Accepted exception (19 Dec 2026, ARC-005/COD-005): method200|...JobLeaseService.cs|TryLeaseAsync stays. 238 of its 343 lines are one
+# interpolated SQL statement (the lease query: WITH busy ... FOR UPDATE OF job SKIP LOCKED); the C# around it is about 105 lines. Cutting the
+# statement into pieces would only scatter one query; the entry may still only fall.
 file800|src/MarketplaceHub.Domain/CatalogModels.cs|848
 file800|src/MarketplaceHub.Infrastructure/Adapters/TrendyolEFaturam/Contracts/TrendyolEFaturamCanonicalPayload.cs|814
 file800|src/MarketplaceHub.Infrastructure/Imports/ProductTransferFileParser.cs|874
@@ -11,22 +14,17 @@ file800|src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileRuns.cs|
 file800|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationService.cs|1224
 file800|src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|847
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|951
-file800|src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs|1459
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|1124
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportUpsert.cs|1231
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/InvoiceReconciliationService.cs|1337
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderIngestion.cs|1324
-file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductJobService.ProductCreate.cs|1448
-file800|src/MarketplaceHub.Infrastructure/Persistence/MarketplaceConnectionService.cs|1483
 file800|src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService.cs|986
 file800|src/MarketplaceHub.Infrastructure/Persistence/OfferWriteShadow.cs|1219
 file800|src/MarketplaceHub.Infrastructure/Persistence/PayoutsService.cs|1072
-file800|src/MarketplaceHub.Infrastructure/Persistence/ProductEditorSaveService.cs|1476
 file800|src/MarketplaceHub.Infrastructure/Persistence/ProductPublicationComposer.cs|869
 file800|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|1182
 file800|src/MarketplaceHub.Infrastructure/Persistence/ReferenceDataService.cs|913
 file800|src/MarketplaceHub.Infrastructure/Persistence/ReportBuilder.cs|918
 file800|src/MarketplaceHub.Infrastructure/Persistence/ReportsService.cs|1034
 file800|src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|1253
-file800|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|1400
 method200|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|TryLeaseAsync|343

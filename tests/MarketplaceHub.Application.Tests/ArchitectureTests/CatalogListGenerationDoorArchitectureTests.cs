@@ -32,7 +32,7 @@ public sealed partial class CatalogListGenerationDoorArchitectureTests
         [P + "OperationalDataMaintenanceService.cs"] = "DeleteProductsAsync after its statement, and after the commit of the connection delete and of the full reset",
         [P + "PanelFactoryResetInventory.cs"] = "PanelFactoryResetService.RunAsync after the last delete group has been saved (no transaction)",
         [P + "ProductDeleteService.cs"] = "PurgeProductRowsAsync after its statement, and DeleteProductsAsync after the commit",
-        [P + "ProductEditorSaveService.cs"] = "DeleteVariantRows after its statement, and UpdateProductAsync after the variant purge's commit",
+        [P + "ProductSaveVariantWrites.cs"] = "DeleteVariantRows after its statement, and ProductEditorSaveService.UpdateProductAsync after the variant purge's commit",
         [P + "ProductModelLinks.cs"] = "the model-link writes move it themselves (the whole-tenant and the save's link runs)",
     };
 

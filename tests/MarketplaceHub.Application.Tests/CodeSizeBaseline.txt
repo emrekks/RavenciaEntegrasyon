@@ -92,7 +92,6 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderInge
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.PazaramaOpenOrders.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.PttAvmPartialVariants.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.cs|9
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductJobService.ProductCreate.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ReferenceSyncService.BrandDiff.cs|3
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ReferenceSyncService.BrandReferences.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ReturnIngestionService.ReturnIngestion.cs|1
