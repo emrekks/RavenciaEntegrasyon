@@ -4,8 +4,9 @@ namespace MarketplaceHub.Application;
 // for a connection is decided by several switches in several layers (the server's flags, the connection's status,
 // environment and master switch, its write policies, the full-reconcile schedule, the platform's verified capabilities, the
 // order-read freshness at send time). WritePermission.Evaluate (Infrastructure) composes those existing checks for one
-// connection, resource and trigger and names every gate that holds the write; it decides nothing itself: every send path
-// keeps its own gates, and tests prove the two agree on a matrix of states.
+// connection, resource and trigger and names every gate that holds the write. Since ARC-012 F2-F4 (14-19 Dec 2026) every send
+// path's gate lets a write through only when its own check AND WritePermission's stage both do (WriteGateDecision); tests prove
+// the two agree on a matrix of states.
 
 // What is written to the marketplace.
 public enum WriteResource { Price, Stock, Publication, InvoiceLink, Shipment, Return }

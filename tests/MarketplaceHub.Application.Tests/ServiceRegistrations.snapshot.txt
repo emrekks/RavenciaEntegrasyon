@@ -14,7 +14,7 @@
 12|Singleton|Microsoft.Extensions.Caching.Memory.IMemoryCache|type:Microsoft.Extensions.Caching.Memory.MemoryCache
 13|Singleton|Microsoft.Extensions.Options.IConfigureOptions`1<Microsoft.Extensions.Caching.Memory.MemoryCacheOptions>|instance:Microsoft.Extensions.Options.ConfigureNamedOptions`1<Microsoft.Extensions.Caching.Memory.MemoryCacheOptions>()
 14|Singleton|Microsoft.Extensions.Hosting.IHostedService|type:MarketplaceHub.Infrastructure.Persistence.OfferWriteShadowStartup
-15|Singleton|Microsoft.Extensions.Hosting.IHostedService|type:MarketplaceHub.Infrastructure.Persistence.WriteGateShadowStartup
+15|Singleton|Microsoft.Extensions.Hosting.IHostedService|type:MarketplaceHub.Infrastructure.Persistence.WriteGateLogStartup
 16|Singleton|Microsoft.Extensions.Logging.ILoggerFactory|type:Microsoft.Extensions.Logging.LoggerFactory
 17|Singleton|Microsoft.Extensions.Logging.ILogger`1<TCategoryName>|type:Microsoft.Extensions.Logging.Logger`1<T>
 18|Singleton|Microsoft.Extensions.Options.IConfigureOptions`1<Microsoft.Extensions.Logging.LoggerFilterOptions>|instance:Microsoft.Extensions.Logging.DefaultLoggerLevelConfigureOptions
@@ -345,7 +345,7 @@
 10|Singleton|Microsoft.Extensions.Caching.Memory.IMemoryCache|type:Microsoft.Extensions.Caching.Memory.MemoryCache
 11|Singleton|Microsoft.Extensions.Options.IConfigureOptions`1<Microsoft.Extensions.Caching.Memory.MemoryCacheOptions>|instance:Microsoft.Extensions.Options.ConfigureNamedOptions`1<Microsoft.Extensions.Caching.Memory.MemoryCacheOptions>()
 12|Singleton|Microsoft.Extensions.Hosting.IHostedService|type:MarketplaceHub.Infrastructure.Persistence.OfferWriteShadowStartup
-13|Singleton|Microsoft.Extensions.Hosting.IHostedService|type:MarketplaceHub.Infrastructure.Persistence.WriteGateShadowStartup
+13|Singleton|Microsoft.Extensions.Hosting.IHostedService|type:MarketplaceHub.Infrastructure.Persistence.WriteGateLogStartup
 14|Singleton|Microsoft.Extensions.Logging.ILoggerFactory|type:Microsoft.Extensions.Logging.LoggerFactory
 15|Singleton|Microsoft.Extensions.Logging.ILogger`1<TCategoryName>|type:Microsoft.Extensions.Logging.Logger`1<T>
 16|Singleton|Microsoft.Extensions.Options.IConfigureOptions`1<Microsoft.Extensions.Logging.LoggerFilterOptions>|instance:Microsoft.Extensions.Logging.DefaultLoggerLevelConfigureOptions
