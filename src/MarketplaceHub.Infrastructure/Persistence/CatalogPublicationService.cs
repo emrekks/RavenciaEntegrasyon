@@ -449,7 +449,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var phase = draft.Publication.Mode == "APPROVED" ? "SUBMIT_CONTENT" : "SUBMIT_UNAPPROVED";
         // Trendyol sends the cards of one send together (TrendyolUpdateGroups); other marketplaces keep one request a card.
         var group = connection.PlatformCode == PlatformCodes.Trendyol && sendGroupId is { } groupId && groupId != Guid.Empty ? groupId : (Guid?)null;
-        var payload = JsonSerializer.Serialize(new ProductUpdateJobPayload(jobId, productId, profile.Id, phase, draft.Publication.Mode, draft.Publication.PayloadHash, draft.Publication.UnapprovedPayloadJson, draft.Publication.ApprovedContentPayloadJson, draft.Publication.ApprovedVariantPayloadJson, draft.Publication.ApprovedDeliveryPayloadJson, null, null, SendGroupId: group, NotSentVariantIds: draft.SkippedVariantIds is { Count: > 0 } ? draft.SkippedVariantIds : null));
+        var payload = JsonSerializer.Serialize(new ProductUpdateJobPayload(jobId, productId, profile.Id, phase, draft.Publication.Mode, draft.Publication.PayloadHash, draft.Publication.UnapprovedPayloadJson, draft.Publication.ApprovedContentPayloadJson, draft.Publication.ApprovedVariantPayloadJson, draft.Publication.ApprovedDeliveryPayloadJson, null, null, SendGroupId: group, NotSentVariantIds: draft.SkippedVariantIds is { Count: > 0 } ? draft.SkippedVariantIds : null, Fields: RunningSendPolicy.NormalizedFields(fields)));
         Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.ProductUpdate, payload, dedup, correlationId, now) { Id = jobId, EffectIdempotencyKey = $"{dedup}:{NormalizeKey(idempotencyKey)}", Priority = JobPriorityPolicy.For(MarketplaceJobTypes.ProductUpdate, userInitiated: true), TriggerType = "user", MaxAttempts = 12, CreatedAt = now });
         return await SavePublicationJobAsync(transaction, tenantId, MarketplaceJobTypes.ProductUpdate, dedup, jobId, cancellationToken);
     }
@@ -882,7 +882,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
 
         var jobId = Guid.CreateVersion7();
         var now = timeProvider.GetUtcNow();
-        var payload = JsonSerializer.Serialize(new ProductUpdateJobPayload(jobId, productId, profile.Id, "SUBMIT_UNAPPROVED", draft.Publication.Mode, draft.Publication.PayloadHash, draft.Publication.UnapprovedPayloadJson, "", "", "", null, null));
+        var payload = JsonSerializer.Serialize(new ProductUpdateJobPayload(jobId, productId, profile.Id, "SUBMIT_UNAPPROVED", draft.Publication.Mode, draft.Publication.PayloadHash, draft.Publication.UnapprovedPayloadJson, "", "", "", null, null, Fields: RunningSendPolicy.NormalizedFields(fields)));
         Jobs.JobEnqueuer.Add(db,
             new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.ProductUpdate, payload, dedup, correlationId, now)
             {

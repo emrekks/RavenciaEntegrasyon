@@ -20,6 +20,7 @@ import '../product-editor/product-editor-design-system.css'
 import '../product-editor/product-editor-hydration.css'
 import './bulk-platform-update.css'
 import { queryKeys } from '../../../shared/api/query-keys'
+import { rememberStartedSends } from '../../../shared/started-sends'
 
 export type BulkPlatformUpdateNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; details?: NotificationDetail[]; lines?: string[]; persistent?: boolean; record?: boolean }
 
@@ -155,6 +156,8 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
           { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ price: request.price, stock: request.stock }) }
         )
         const what = request.kind === 'product' ? productInformationLabel(request.fields) : request.price && request.stock ? 'fiyat-stok' : request.price ? 'fiyat' : 'stok'
+        // A price/stock answer may be an automatic job that already waited with these values: Çalışanlar lists it here too.
+        if (accepted?.jobId && request.kind !== 'product') rememberStartedSends([accepted.jobId])
         if (accepted?.jobId) followed.push({ jobId: accepted.jobId, platformName: platformOf(request.connectionId), what, label: titleOf(request.productId), update: true })
       } catch (reason) {
         const message = reason instanceof Error ? reason.message : 'Güncelleme işi oluşturulamadı.'
