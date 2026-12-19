@@ -32,9 +32,10 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
             var choice = OfferWriteModelDecider.Decide(row, c.Model == ModelState.Unreadable, offer, c.Code, desired, legacy, Both);
             var barred = OfferWriteModelDecider.Decide(row, c.Model == ModelState.Unreadable, offer, c.Code, desired, legacy, Both, barred: true);
             if (string.IsNullOrWhiteSpace(c.Code)) { Assert.Equal(default, choice.Fields); continue; }
-            // Never a send legacy would not make; barred or without a row: the plain decision (legacy where it parts).
-            Assert.True((!choice.Fields.Stock || legacy.Stock) && (!choice.Fields.Price || legacy.Price), $"{c}: used {choice.Fields}, legacy {legacy}");
-            Assert.Equal(legacy, barred.Fields);
+            // Never a send neither answer makes (F4: a lane the model holds due goes); barred: nothing left out; without a row: legacy.
+            var plain = row is null ? legacy : new OfferWriteDecision.Fields(legacy.Stock || choice.Model!.Value.Stock, legacy.Price || choice.Model!.Value.Price);
+            Assert.True((!choice.Fields.Stock || plain.Stock) && (!choice.Fields.Price || plain.Price), $"{c}: used {choice.Fields}, plain {plain}");
+            Assert.Equal(plain, barred.Fields);
             if (row is null) Assert.Equal(legacy, choice.Fields);
             Assert.Equal(new OfferWriteDecision.Fields(legacy.Stock && !choice.Fields.Stock, legacy.Price && !choice.Fields.Price), choice.Skipped);
             if (choice.Skipped == default) continue;
@@ -139,7 +140,8 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
         var running = OfferWriteModelDecider.Decide(row, false, offer, Code, Desired(c), new(true, false), Both, activeInFlightJobs: new HashSet<Guid> { row.StockInFlightJobId!.Value });
         Assert.Equal(new OfferWriteDecision.Fields(false, false), running.Fields);
         var ended = OfferWriteModelDecider.Decide(row, false, offer, Code, Desired(c), new(true, false), Both, activeInFlightJobs: new HashSet<Guid>());
-        Assert.Equal(new OfferWriteDecision.Fields(true, false), ended.Fields);
+        // F4: the price that went with the ended send is not known to have landed either (UNKNOWN): it goes again with the stock.
+        Assert.Equal(new OfferWriteDecision.Fields(true, true), ended.Fields);
         Assert.Equal(OfferConfirmedStates.Unknown, OfferWriteModelDecider.Lanes(row, offer, Code, Desired(c), new HashSet<Guid>()).Stock.Confirmed.State);
     }
 

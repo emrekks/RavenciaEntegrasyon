@@ -53,8 +53,8 @@ services:
       MarketplaceSync__OfferWriteModel__DecideFrom__SHOPIFY: "${MARKETPLACEHUB_OFFER_WRITE_DECIDE_FROM_SHOPIFY:-}"
       # F2 slice 2 (OfferWriteShadow.AcceptKey): the reasons of parting for which a platform deciding from the model leaves a lane
       # out (IN_FLIGHT_CARRIES_VALUE; VALUE_ALREADY_CONFIRMED applies to the price lane only; others are ignored with a warning).
-      # Empty = none. Set with MARKETPLACEHUB_OFFER_WRITE_ACCEPT_<PLATFORM> in production.env and a container re-creation (an owner
-      # step each way).
+      # Empty = both (F4, owner 20 Dec 2026: a value already confirmed or on its way is not sent again); NONE = none, the way back.
+      # Set with MARKETPLACEHUB_OFFER_WRITE_ACCEPT_<PLATFORM> in production.env and a container re-creation (an owner step each way).
       MarketplaceSync__OfferWriteModel__Accept__TRENDYOL: "${MARKETPLACEHUB_OFFER_WRITE_ACCEPT_TRENDYOL:-}"
       MarketplaceSync__OfferWriteModel__Accept__HEPSIBURADA: "${MARKETPLACEHUB_OFFER_WRITE_ACCEPT_HEPSIBURADA:-}"
       MarketplaceSync__OfferWriteModel__Accept__N11: "${MARKETPLACEHUB_OFFER_WRITE_ACCEPT_N11:-}"

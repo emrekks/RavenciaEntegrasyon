@@ -48,12 +48,15 @@ internal sealed partial class OfferWriteShadow
     }
 
     // Slice 2: MarketplaceSync:OfferWriteModel:Accept:<PLATFORM> = the reasons of parting for which the model's answer is used
-    // (a lane legacy would send is left out). Empty or missing: none (every parting falls back to legacy). Only
+    // (a lane legacy would send is left out). Empty or missing: AcceptByDefault (F4); NONE: none (every parting falls back to legacy). Only
     // OfferWriteDecision.AcceptableReasons count (VALUE_ALREADY_CONFIRMED on the price lane only, said in a start-up line); any other
     // name is ignored and named in a warning (at start-up, by
     // WarnAboutAcceptSwitches, and whenever the value read changes). Read like DecideFrom (every ten seconds; on live an
     // environment variable, read at process start).
     public const string AcceptKey = "MarketplaceSync:OfferWriteModel:Accept";
+    // F4 (owner, 20 Dec 2026: "Evet, göndermesin"): a value already on its way, or a price the marketplace already confirmed, is not sent again.
+    internal const string AcceptByDefault = OfferWriteDecision.InFlightCarriesValue + "," + OfferWriteDecision.ValueAlreadyConfirmed;
+    internal const string AcceptNone = "NONE";
     private readonly ConcurrentDictionary<string, (IReadOnlySet<string> Reasons, string? Value, long ReadAt)> accept = new(StringComparer.Ordinal);
     private long decisionAccepted;
 
@@ -68,8 +71,8 @@ internal sealed partial class OfferWriteShadow
         var platform = platformCode.Trim().ToUpperInvariant();
         var now = Environment.TickCount64;
         if (accept.TryGetValue(platform, out var cached) && now - cached.ReadAt < (long)switchRefresh.TotalMilliseconds) return cached.Reasons;
-        var value = configuration is null ? Accept.GetValueOrDefault(platform) : configuration[$"{AcceptKey}:{platform}"];
-        var (reasons, ignored) = OfferWriteDecision.ParseAccepted(value);
+        var value = configuration is null ? Accept.GetValueOrDefault(platform) : configuration[$"{AcceptKey}:{platform}"] is { } set && !string.IsNullOrWhiteSpace(set) ? set : AcceptByDefault;
+        var (reasons, ignored) = string.Equals(value?.Trim(), AcceptNone, StringComparison.OrdinalIgnoreCase) ? (EmptyReasons, (IReadOnlyList<string>)[]) : OfferWriteDecision.ParseAccepted(value);
         if (ignored.Count > 0 && !string.Equals(cached.Value, value, StringComparison.Ordinal))
             logger?.LogWarning("Offer write model: {Key}:{Platform} names reasons that cannot be accepted and are ignored: {Ignored} (acceptable: {Acceptable})",
                 AcceptKey, platform, string.Join(", ", ignored), string.Join(", ", OfferWriteDecision.AcceptableReasons));

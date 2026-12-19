@@ -1,17 +1,15 @@
 namespace MarketplaceHub.Application;
 
-// Offer write model, phase F2 (owner's approval of 13 Dec 2026, Trendyol first). The send decision of an automatic price/stock
-// build ("does this offer's stock, its price need a send") answered from the model (OfferWriteStateMachine.NeedsSend over the
-// offer's lanes) instead of the legacy marks and LastSent* columns (PriceInventorySendPolicy.TrendyolFields, the line builds'
-// mark checks).
-// The rule: the model decides where its answer is the legacy one. Where the two part, or the model has no row it can read, the
-// legacy answer is the one used for that offer (never a guess) and the parting is recorded with its cause. Exceptions:
-// - an offer without a marketplace code is never due (NeedsSend), whatever the legacy answer says;
-// - slice 2: a lane legacy would send and the model holds idle for a reason the owner accepted for the platform
-//   (MarketplaceSync:OfferWriteModel:Accept:<PLATFORM>) is left out. Only AcceptableReasons can be accepted at all: the value is
-//   on its way in a send still out, or the marketplace confirmed it to the model itself. Never a lane the model would send,
-//   never a reason of doubt, refusal, baseline or hold, never an offer whose price is held or is a first price (barred), never
-//   without a readable model row.
+// Offer write model, phases F2-F4. The send decision of an automatic price/stock build ("does this offer's stock, its price need a
+// send") answered from the model (OfferWriteStateMachine.NeedsSend over the offer's lanes); the legacy marks and LastSent*
+// (PriceInventorySendPolicy.TrendyolFields, the line builds' mark checks) are only the fallback where the model has no answer.
+// F4 (owner, 20 Dec 2026: "Evet, göndermesin", the model is the one decision source):
+// - a lane the model holds due is sent, even where legacy would settle it (a confirmation not known is not a confirmation);
+// - a lane legacy would send and the model holds idle is left out when the reason is accepted (OfferWriteShadow.AcceptByDefault:
+//   the value is on its way in a send still out, or, on the PRICE lane only, the marketplace confirmed it to the model itself).
+//   Never a reason of doubt, refusal, baseline or hold, never an offer whose price is held or is a first price (barred);
+// - no readable model row: the legacy answer for that offer (never a guess); an offer without a marketplace code is never due.
+// Every parting is recorded with its cause (MODEL_DECISION).
 public static class OfferWriteDecision
 {
     public const string NoModelRow = "NO_MODEL_ROW";
@@ -65,10 +63,18 @@ public static class OfferWriteDecision
         if (model == legacy) return new(model, true, null, model);
         var stockAccepted = model.Stock != legacy.Stock && Accepts(StockLane, legacy.Stock, model.Stock, stock, code, accepted, barred);
         var priceAccepted = model.Price != legacy.Price && Accepts(PriceLane, legacy.Price, model.Price, price, code, accepted, barred);
-        var used = new Fields(stockAccepted ? model.Stock : legacy.Stock, priceAccepted ? model.Price : legacy.Price);
+        // F4 (owner, 20 Dec 2026: a value whose confirmation is not known is not confirmed, it is sent): a lane the model holds due
+        // goes even where legacy would settle it (a send that ended UNKNOWN or AMBIGUOUS, a send in flight with another value).
+        var used = new Fields(stockAccepted || model.Stock ? model.Stock : legacy.Stock, priceAccepted || model.Price ? model.Price : legacy.Price);
         var skipped = new Fields(stockAccepted, priceAccepted);
         if (used == model)
-            return new(used, true, AcceptedPrefix + (stockAccepted ? Cause("STOCK", true, stock, code) : Cause("PRICE", true, price, code)), model) { Skipped = skipped };
+        {
+            // An accepted lane names the choice (ACCEPTED:...); else the lane the model sent where legacy would not.
+            var lead = stockAccepted ? AcceptedPrefix + Cause("STOCK", true, stock, code)
+                : priceAccepted ? AcceptedPrefix + Cause("PRICE", true, price, code)
+                : model.Stock != legacy.Stock ? Cause("STOCK", legacy.Stock, stock, code) : Cause("PRICE", legacy.Price, price, code);
+            return new(used, true, lead, model) { Skipped = skipped };
+        }
         var cause = model.Stock != used.Stock ? Cause("STOCK", legacy.Stock, stock, code) : Cause("PRICE", legacy.Price, price, code);
         return new(used, false, cause, model) { Skipped = skipped };
     }

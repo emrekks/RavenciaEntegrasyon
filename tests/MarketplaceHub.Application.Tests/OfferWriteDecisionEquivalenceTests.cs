@@ -5,11 +5,11 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// Offer write model, phase F2, first slice (owner, 13 Dec 2026): the Trendyol send decision taken from the model. Proof over the
-// whole input table (every combination below, 32,076 cases): the fields the build uses are the legacy fields in every case
-// (the slice sends nothing legacy would not send and skips nothing legacy would send), save the documented no-code rule; where
-// the legacy record is consistent (its marks agree with LastSent*) and the model holds what the mirror keeps, the answer IS the
-// model's; and every case where it is not names one documented cause.
+// Offer write model, phases F2-F4: the Trendyol send decision taken from the model. Proof over the whole input table (every
+// combination below, 32,076 cases), with no reason accepted: a lane goes when the model holds it due (F4, owner 20 Dec 2026: a
+// confirmation not known is not a confirmation) or legacy sends it, so nothing legacy would send is skipped; save the documented
+// no-code rule; where the legacy record is consistent (its marks agree with LastSent*) and the model holds what the mirror keeps,
+// the answer IS the model's; and every parting names one documented cause.
 public sealed partial class OfferWriteDecisionEquivalenceTests
 {
     private const string Code = "8690000000001";
@@ -132,7 +132,7 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
     ];
 
     [Fact]
-    public void The_fields_used_are_the_legacy_fields_in_every_case_and_the_models_wherever_legacy_is_consistent_and_the_model_synced()
+    public void A_lane_goes_when_the_model_or_legacy_sends_it_and_the_answer_is_the_models_wherever_legacy_is_consistent_and_the_model_synced()
     {
         var cases = 0;
         var byModel = 0;
@@ -152,21 +152,18 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
                 Assert.True(choice is { FromModel: true, Cause: OfferWriteDecision.NoCode } && choice.Fields == default, c.ToString());
                 continue;
             }
-            Assert.True(choice.Fields == legacy, $"{c}: used {choice.Fields}, legacy {legacy}");
-            if (choice.FromModel)
-            {
-                byModel++;
-                Assert.Null(choice.Cause);
-                Assert.Equal(legacy, choice.Model);
-                continue;
-            }
-            Assert.NotNull(choice.Cause);
-            causes[choice.Cause!] = causes.GetValueOrDefault(choice.Cause!) + 1;
             if (c.Model is ModelState.NoRow or ModelState.Unreadable)
             {
+                Assert.True(choice.Fields == legacy, $"{c}: used {choice.Fields}, legacy {legacy}");
                 Assert.Equal(c.Model == ModelState.NoRow ? OfferWriteDecision.NoModelRow : OfferWriteDecision.ModelUnreadable, choice.Cause);
                 continue;
             }
+            var model = choice.Model!.Value;
+            Assert.True(choice.Fields == new OfferWriteDecision.Fields(legacy.Stock || model.Stock, legacy.Price || model.Price), $"{c}: used {choice.Fields}, legacy {legacy}, model {model}");
+            Assert.Equal(choice.Fields == model, choice.FromModel);
+            Assert.Equal(model == legacy, choice.Cause is null);
+            if (choice.Cause is null) { byModel++; continue; }
+            causes[choice.Cause] = causes.GetValueOrDefault(choice.Cause) + 1;
             Assert.True(c.Model is not (ModelState.Synced or ModelState.StoredFirstPriceHold or ModelState.ConfirmedByModel) || !Consistent(c), $"{c}: consistent and synced, yet {choice.Cause}");
             var reason = choice.Cause!.Split(':')[1];
             Assert.Contains(reason, DocumentedLaneReasons);
@@ -274,5 +271,22 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
             Assert.False(OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(typo).Build(), null).DecidesFromModel(platform));
         }
         Assert.Equal(new[] { PlatformCodes.Trendyol, PlatformCodes.N11, PlatformCodes.Shopify, PlatformCodes.Hepsiburada, PlatformCodes.Pazarama, PlatformCodes.PttAvm }.Order(StringComparer.Ordinal), OfferWriteShadow.ModelByDefault.Order(StringComparer.Ordinal));
+    }
+
+    // F4 (owner, 20 Dec 2026: "Evet, göndermesin"): an empty or missing Accept switch accepts both reasons on every platform; NONE
+    // accepts none (the way back); a fixed test shadow keeps its own (empty) list.
+    [Fact]
+    public void An_empty_accept_switch_accepts_both_reasons_and_NONE_turns_them_off()
+    {
+        foreach (var platform in PlatformProfile.All.Select(profile => profile.Code))
+        {
+            var empty = OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().Build(), null);
+            Assert.Equal(new[] { OfferWriteDecision.InFlightCarriesValue, OfferWriteDecision.ValueAlreadyConfirmed }.Order(StringComparer.Ordinal), empty.AcceptedReasons(platform).Order(StringComparer.Ordinal));
+            var none = OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [$"{OfferWriteShadow.AcceptKey}:{platform}"] = "none" }).Build(), null);
+            Assert.Empty(none.AcceptedReasons(platform));
+            var one = OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [$"{OfferWriteShadow.AcceptKey}:{platform}"] = OfferWriteDecision.InFlightCarriesValue }).Build(), null);
+            Assert.Equal(new[] { OfferWriteDecision.InFlightCarriesValue }, one.AcceptedReasons(platform));
+        }
+        Assert.Empty(new OfferWriteShadow(true, null).AcceptedReasons(PlatformCodes.Trendyol));
     }
 }

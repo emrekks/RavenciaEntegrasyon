@@ -32,8 +32,10 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             + "OfferWriteShadow.Decision.cs: the F2 per-platform DecideFrom switch and the model read the send decision uses when it is on (F3 re-homes them before the family is deleted)",
             "2.11",
             "Mirror on and no unexplained diff for 3 days, then F2 (readers move to the model, owner approval), then the shadow, the auditor and the table are deleted",
-            new DateOnly(2026, 12, 27), "Owner approved F2 on 13 Dec 2026 after a clean 3-day window (113 hourly scans, 0 divergence); F2 in progress, shadow code is removed when F3 lands. "
-            + "Checked 17 Dec 2026: the model decides on live (worker line \"Offer write model decisions\": 0 fell back, 0 read failures); date kept, the owner's F2 target",
+            new DateOnly(2027, 1, 10), "F4 (owner, 20 Dec 2026: the model is the one decision source, accepted reasons on by default) ships with this family still needed: "
+            + "OfferWriteShadow.cs is the model's writer (the fold) and Decision.cs its switches and decision read, so they are re-homed, not deleted; the decision "
+            + "comparison rows (LEGACY_SENT_SHADOW_IDLE, LEGACY_SETTLED_SHADOW_DUE, IDLE_ON_LEGACY) measure F4's first week against the old rule and go with the "
+            + "re-homing once that week (and three nights) is read on live",
             // Raised 1240 -> 1419 on 11 Dec 2026 (plan of AMBIGUOUS lanes, options E and A): the duplicate-send check with its
             // currency guard and the deep nightly read that clears an AMBIGUOUS lane (OfferWriteShadow.ReadVerify.cs); both clear
             // the 37 lanes F2 would otherwise send once more, and leave with the family.
@@ -49,14 +51,16 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // rules and the reconcile diff (MODEL_REPEAT_RULE, MODEL_RECONCILE), deleted with its four calls.
             // Raised 1594 -> 1598 on 19 Dec 2026 (review of F3): the model read of the send log's previous values runs on the shadow's
             // own connection and timeout (ReadDecisionRowsAsync, decision: false) with its own counter and warning.
-            1598),
+            // Raised 1598 -> 1601 on 20 Dec 2026 (F4): the accepted reasons' default (AcceptByDefault, NONE) on the Accept switch.
+            1601),
         new("offer-write-mirror",
             [Persistence + "OfferWriteShadow.Mirror.cs", Persistence + "OfferWriteMirrorSave.cs", Persistence + "OfferWriteMirrorAudit.cs", Persistence + "JobProcessing/PriceStockService.OfferWriteMirror.cs"],
             "F1: writes the model's confirmed value in the same transaction as LastSent*, and the hourly scan that counts lanes where the two differ; decides nothing",
             "2.11",
             "Both scan numbers 0 for 3 days in a row (or every remaining offer explained, the 39 AMBIGUOUS lanes included) and no MIRROR_DIVERGED row, then F2 and deletion",
-            new DateOnly(2026, 12, 27), "Owner approved F2 on 13 Dec 2026 after a clean 3-day window (113 hourly scans, 0 divergence); F2 in progress, shadow code is removed when F3 lands. "
-            + "Checked 17 Dec 2026: 134 hourly scans 13-17 Dec, every one 0 parted and 0 stuck; date kept, the owner's F2 target",
+            new DateOnly(2027, 1, 10), "F4 (20 Dec 2026): the readers of \"sent\" read the model rows (OfferConfirmed) the mirror writes in the pipeline's own transaction, "
+            + "so the mirror is no longer measurement but the model's write path, and the hourly scan is the check that LastSent* (still the fold's source) and the "
+            + "model agree (0 parted on live since 10 Dec 2026); both are re-homed with the shadow family once F4's first week is read",
             // Raised 322 -> 353 on 11 Dec 2026: the hourly scan's third number (lanes stuck AMBIGUOUS or UNKNOWN, aged by the send
             // log) and its line kept byte for byte with the count at its end (OfferWriteMirrorAuditor.Report), same plan.
             // Raised 353 -> 360 on 14 Dec 2026 (F2, slice 3): the scan's "Kod Yok" count (ACTIVE offers without a code) at the end of its line.
