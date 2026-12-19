@@ -316,6 +316,139 @@ public sealed class ReaddressedOfferMarksCharacterizationPostgreSqlTests(Postgre
         Assert.All(offers, offer => Assert.False(offer.LastPriceHash == "F5-SENT-BEFORE" && offer.LastStockProjectionVersion == 99, $"offer {offer.Id} kept the old address's marks"));
     }
 
+    // F5b prep: the variant upsert (CatalogImportService.ProductImportVariants) moves a link that points at another card's variant back to the
+    // variant the listing names; the model's save settles both addresses (the old variant's offer and the new one's) through the writer's
+    // call, never the fallback.
+    [PostgreSqlFact]
+    public async Task AnImportThatMovesALinkBackToItsVariant_SettlesBothOffers_ThroughTheWritersCall()
+    {
+        var products = TrendyolJsonMapper.CatalogProducts(ContractFixture.Read("Trendyol/products-approved.json")).Items;
+        var (tenant, connection) = await StoreAsync("f5-move", PlatformCodes.Trendyol);
+        Assert.Equal(0, await ImportAsync(tenant, connection, products));
+
+        // A stale link: it points at a variant of another card. Both that variant's offer and the right variant's read as sent.
+        Guid linkId, rightVariant;
+        var strayVariant = Guid.CreateVersion7();
+        await using (var db = fixture.CreateContext())
+        {
+            var link = await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == tenant.Id).OrderBy(x => x.ExternalId).FirstAsync();
+            (linkId, rightVariant) = (link.Id, link.VariantId);
+            var now = fixture.Now;
+            var stray = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "F5 Stray", Description = "f5", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
+            db.Products.Add(stray);
+            db.ProductVariants.Add(new ProductVariant { Id = strayVariant, TenantId = tenant.Id, ProductId = stray.Id, Sku = "F5-STRAY-1", SkuNormalized = "F5-STRAY-1", Barcode = "8690007798001", BarcodeNormalized = "8690007798001", ModelCode = "F5-STRAY", OptionSignature = "F5-STRAY-1", CreatedAt = now, UpdatedAt = now });
+            db.ChannelOffers.Add(SentOffer(tenant.Id, connection.Id, strayVariant));
+            await db.SaveChangesAsync();
+            await db.MarketplaceVariantLinks.Where(x => x.Id == linkId).ExecuteUpdateAsync(set => set.SetProperty(x => x.VariantId, strayVariant));
+            // The listing reads as changed, so the import walks its variants instead of skipping an unchanged payload.
+            await db.MarketplaceProductLinks.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastImportedPayloadHash, "F5-STALE"));
+            await db.ChannelOffers.Where(x => x.TenantId == tenant.Id && x.VariantId == rightVariant)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.LastPriceHash, "F5-SENT").SetProperty(x => x.LastStockProjectionVersion, 98L));
+        }
+
+        Assert.Equal(0, await ImportAsync(tenant, connection, products));
+
+        await using var check = fixture.CreateContext();
+        Assert.Equal(rightVariant, (await check.MarketplaceVariantLinks.AsNoTracking().SingleAsync(x => x.Id == linkId)).VariantId);
+        var strayOffer = await check.ChannelOffers.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.VariantId == strayVariant);
+        Assert.Null(strayOffer.LastPriceHash);
+        Assert.Null(strayOffer.LastStockProjectionVersion);
+        Assert.Null(strayOffer.LastSentCode);
+        // Unsent, or carrying marks the import wrote itself: never both old marks left as they were.
+        var rightOffer = await check.ChannelOffers.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.VariantId == rightVariant);
+        Assert.False(rightOffer.LastPriceHash == "F5-SENT" && rightOffer.LastStockProjectionVersion == 98, "the right variant's offer kept the stale address's marks");
+    }
+
+    // F5b prep: PTT AVM's model mapping (CatalogImportService.ProductImportMapping, MapPttAvmProduct) re-keys an old option-id link to the
+    // variant's stock code and removes the link of a size PTT AVM does not list (StockPricePostgreSqlTests.PttAvmModelMapping_… pins the
+    // links); through the import job the model's save settles both, never the fallback.
+    [PostgreSqlFact]
+    public async Task APttAvmMappingRun_SettlesTheLinksItReKeysAndRemoves_ThroughTheWritersCall()
+    {
+        var (tenant, connection) = await StoreAsync("f5-ptt", PlatformCodes.PttAvm);
+        var now = fixture.Now;
+        var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Mini Etek", Description = "f5", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
+        ProductVariant Size(string size, string barcode) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            ProductId = product.Id,
+            Sku = $"M1-{size}",
+            SkuNormalized = $"M1-{size}",
+            Barcode = barcode,
+            BarcodeNormalized = barcode,
+            ModelCode = "MODEL-1",
+            OptionSignature = $"Renk: Lacivert | Beden: {size}",
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        var (small, medium, large) = (Size("S", "8690007797001"), Size("M", "8690007797002"), Size("L", "8690007797003"));
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Products.Add(product);
+            seed.ProductVariants.AddRange(small, medium, large);
+            seed.MarketplaceVariantLinks.AddRange(
+                new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = medium.Id, ExternalId = "MODEL-1/7102", Version = 1 },
+                new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = large.Id, ExternalId = "MODEL-1/7103", Version = 1 });
+            seed.ChannelOffers.AddRange(SentOffer(tenant.Id, connection.Id, medium.Id), SentOffer(tenant.Id, connection.Id, large.Id));
+            await seed.SaveChangesAsync();
+        }
+        RemoteCatalogVariant Option(string id, string value) => new($"MODEL-1/{id}", $"MODEL-1-{value}", null, "MODEL-1", new Dictionary<string, string> { ["Varyant"] = value }, false, 100m, null, 20m, 1m, "TRY", "{}");
+        var snapshot = new RemoteCatalogProduct("900001", "MODEL-1", "Mini Etek", "", null, null, null, null, [], [Option("7100", "Lacivert"), Option("7101", "S"), Option("7102", "M")], "{}");
+
+        Assert.Equal(0, await ImportAsync(tenant, connection, [snapshot], """{"mappingOnly":true}"""));
+
+        await using var check = fixture.CreateContext();
+        var links = await check.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.ConnectionId == connection.Id).ToDictionaryAsync(x => x.VariantId);
+        Assert.Equal("M1-M", links[medium.Id].ExternalId);
+        Assert.False(links.ContainsKey(large.Id));
+        var offers = await check.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.ConnectionId == connection.Id).ToDictionaryAsync(x => x.VariantId);
+        Assert.Null(offers[large.Id].LastPriceHash);
+        Assert.Null(offers[large.Id].LastStockProjectionVersion);
+        // The re-keyed size: unsent, or carrying marks the mapping seeded itself; never the old address's marks left as they were.
+        Assert.False(offers[medium.Id].LastPriceHash == "SENT" && offers[medium.Id].LastStockProjectionVersion == 4, "the re-keyed size kept the old address's marks");
+    }
+
+    private async Task<(Tenant Tenant, PlatformConnection Connection)> StoreAsync(string code, string platformCode)
+    {
+        var now = fixture.Now;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}"[..30], DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = platformCode, Environment = "PRODUCTION", DisplayName = code, ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}", Version = 1 };
+        await using var db = fixture.CreateContext();
+        db.Tenants.Add(tenant);
+        db.PlatformConnections.Add(connection);
+        await db.SaveChangesAsync();
+        return (tenant, connection);
+    }
+
+    // One product sync job over the page; returns the saves of the job that fell back on settling a re-addressed link themselves.
+    private async Task<int> ImportAsync(Tenant tenant, PlatformConnection connection, IReadOnlyList<RemoteCatalogProduct> products, string payload = """{"full":true,"includeArchived":true,"includeDrafts":true}""")
+    {
+        await using var db = fixture.CreateContext();
+        var processor = new MarketplaceJobProcessor(db, null!, new ProductImportGoldenPostgreSqlTests.RefusingReferences(), new CatalogPage(products), null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+        var result = await processor.ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ProductSync, payload, $"f5-import-{Guid.NewGuid():N}", CancellationToken.None);
+        Assert.True(result.Kind is JobCompletionKind.Succeeded or JobCompletionKind.ManualReview, $"{result.Kind} {result.ErrorCode} {result.ErrorSummary}");
+        return db.ReaddressedOfferMarksFallbacks;
+    }
+
+    private static ChannelOffer SentOffer(Guid tenantId, Guid connectionId, Guid variantId) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        TenantId = tenantId,
+        ConnectionId = connectionId,
+        VariantId = variantId,
+        ListPrice = 150m,
+        SalePrice = 120m,
+        Currency = "TRY",
+        VatRate = 20m,
+        VatInclusion = "INCLUDED",
+        RoundingMode = "HALF_EVEN",
+        Status = "ACTIVE",
+        LastPriceHash = "SENT",
+        LastStockProjectionVersion = 4,
+        LastSentCode = "sent"
+    };
+
     // One page holding every product of the fixture; nothing is written (as ProductImportGoldenPostgreSqlTests reads it).
     private sealed class CatalogPage(IReadOnlyList<RemoteCatalogProduct> products) : IProductPort
     {

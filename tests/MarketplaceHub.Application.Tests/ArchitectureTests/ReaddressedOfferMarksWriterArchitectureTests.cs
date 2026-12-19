@@ -33,10 +33,31 @@ public sealed partial class ReaddressedOfferMarksWriterArchitectureTests
         [Persistence + "ProductMarketplaceCodesService.cs"] = [Persistence + "ProductMarketplaceCodesService.cs"],
     };
 
+    // Files the wider scan reads that write no link address (the assignment is on another type that carries the same name).
+    private static readonly Dictionary<string, string> NotLinkWrites = new(StringComparer.Ordinal)
+    {
+        // ChannelListingVariant.ExternalSku and ExternalBarcode: the codes a publication sends, not a link's address.
+        [Persistence + "CatalogPublicationService.cs"] = "ChannelListingVariant codes",
+        // OrderLine.VariantId: an order line rematched to a panel variant; the file only reads links.
+        [Persistence + "JobProcessing/OrderIngestionService.OrderLineAllocation.cs"] = "OrderLine.VariantId",
+    };
+
     // A link's address assigned on a variable that names a link (link, variantLink, existingVariantLink…) or PTT AVM's `own`, or a link
     // removed through the set. Comments and strings are blanked first (ArchitectureSource).
     [GeneratedRegex(@"(?<![\w.])(?:\w*[Ll]ink\w*|own)\s*\.\s*(?:ExternalId|ExternalBarcode|ExternalSku|VariantId)\s*=(?![=>])|MarketplaceVariantLinks\s*\.\s*Remove(?:Range)?\s*\(", RegexOptions.CultureInvariant)]
     private static partial Regex LinkAddressWrite();
+
+    // F5b prep, wider (any file): a barcode or stock code assigned on any variable (only links and channel listing variants carry them).
+    [GeneratedRegex(@"\.\s*(?:ExternalBarcode|ExternalSku)\s*=(?![=>])", RegexOptions.CultureInvariant)]
+    private static partial Regex CodeWrite();
+
+    // F5b prep, wider (a file that names MarketplaceVariantLink): an id or variant assigned on any variable (existing, target…), a row
+    // removed through the context, an entry marked Deleted, or values copied into an entry.
+    [GeneratedRegex(@"\.\s*(?:ExternalId|VariantId)\s*=(?![=>])|\b(?:db|context|dbContext|Db)\s*\.\s*Remove(?:Range)?\s*\(|\.\s*State\s*=\s*EntityState\s*\.\s*Deleted\b|CurrentValues\s*\.\s*SetValues\s*\(", RegexOptions.CultureInvariant)]
+    private static partial Regex WriteInALinkFile();
+
+    internal static bool WritesALinkAddress(string code) =>
+        LinkAddressWrite().IsMatch(code) || CodeWrite().IsMatch(code) || code.Contains("MarketplaceVariantLink", StringComparison.Ordinal) && WriteInALinkFile().IsMatch(code);
 
     private const string Settle = "ChannelOfferSendMarks.SettleAsync(";
 
@@ -46,10 +67,12 @@ public sealed partial class ReaddressedOfferMarksWriterArchitectureTests
     public void Every_writer_of_a_link_address_is_named_with_the_save_that_settles_it()
     {
         var files = Sources();
-        var writers = files.Where(x => LinkAddressWrite().IsMatch(x.Value)).Select(x => x.Key).Order(StringComparer.Ordinal).ToList();
-        Assert.True(writers.SequenceEqual(Writers.Keys.Order(StringComparer.Ordinal), StringComparer.Ordinal),
-            $"Files that write a variant link's address: {string.Join(", ", writers)}\nNamed here: {string.Join(", ", Writers.Keys.Order(StringComparer.Ordinal))}\n"
-            + "A new writer calls ChannelOfferSendMarks.SettleAsync right before the save that writes its links (K-3) and is named here with that file.");
+        var writers = files.Where(x => WritesALinkAddress(x.Value)).Select(x => x.Key).Order(StringComparer.Ordinal).ToList();
+        var named = Writers.Keys.Concat(NotLinkWrites.Keys).Order(StringComparer.Ordinal).ToList();
+        Assert.True(writers.SequenceEqual(named, StringComparer.Ordinal),
+            $"Files that write a variant link's address: {string.Join(", ", writers)}\nNamed here: {string.Join(", ", named)}\n"
+            + "A new writer calls ChannelOfferSendMarks.SettleAsync right before the save that writes its links (K-3) and is named here with that file; "
+            + "a file that writes another type's field of the same name goes to NotLinkWrites with the type.");
         foreach (var settling in Writers.Values.SelectMany(x => x).Distinct(StringComparer.Ordinal))
             Assert.True(files[settling].Contains(Settle, StringComparison.Ordinal), $"{settling} saves re-addressed links but never calls {Settle}…).");
     }
@@ -116,4 +139,23 @@ public sealed partial class ReaddressedOfferMarksWriterArchitectureTests
     [InlineData("listing.ExternalSku = variant.Sku;", false)]
     [InlineData("row.Line.VariantId = variantId;", false)]
     public void The_pattern_catches_each_write_shape(string line, bool caught) => Assert.Equal(caught, LinkAddressWrite().IsMatch(ArchitectureSource.Code(line)));
+
+    // The wider scan (F5b prep), on invented sources: a file that names MarketplaceVariantLink and writes through another variable name,
+    // the context, the entry state or copied values is caught; the same lines in a file that never names a link are not, except the codes.
+    private const string LinkFile = "MarketplaceVariantLink link = Load();\n";
+
+    [Theory]
+    [InlineData(LinkFile + "existing.ExternalId = code;", true)]
+    [InlineData(LinkFile + "target.VariantId = variant.Id;", true)]
+    [InlineData(LinkFile + "db.Remove(row);", true)]
+    [InlineData(LinkFile + "db.RemoveRange(rows);", true)]
+    [InlineData(LinkFile + "db.Entry(row).State = EntityState.Deleted;", true)]
+    [InlineData(LinkFile + "entry.CurrentValues.SetValues(copy);", true)]
+    [InlineData(LinkFile + "if (existing.VariantId == variant.Id) return;", false)]
+    [InlineData(LinkFile + "var state = db.Entry(row).State == EntityState.Deleted;", false)]
+    [InlineData(LinkFile + "names.Remove(name);", false)]
+    [InlineData("existing.ExternalId = code;", false)]
+    [InlineData("db.Remove(row);", false)]
+    [InlineData("listing.ExternalBarcode = barcode;", true)]
+    public void The_wider_scan_catches_each_write_shape(string source, bool caught) => Assert.Equal(caught, WritesALinkAddress(ArchitectureSource.Code(source)));
 }
