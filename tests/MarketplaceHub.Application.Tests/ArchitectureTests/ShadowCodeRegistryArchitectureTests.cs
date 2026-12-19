@@ -4,8 +4,8 @@ using Xunit.Abstractions;
 
 namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 
-// The measurement ("shadow") code of 9-11 Dec 2026 (the offer write shadow and mirror, the write-gate shadow, the tenant filter
-// shadow, the save-hook time budgets) is code that measures and decides nothing; each family has an exit condition in
+// The measurement ("shadow") code of 9-11 Dec 2026 (the offer write shadow and mirror, the write-gate shadow until its exit on 19 Dec
+// 2026, the tenant filter shadow, the save-hook time budgets) is code that measures and decides nothing; each family has an exit condition in
 // docs/ISLEYIS-KILAVUZU.md, and those conditions were not enforced by anything (the audit of 11 Dec 2026 counted ~2,700 lines
 // growing). This is the one table of those families: what each is for, where its exit condition stands in the guide, the date by
 // which a person must look at it again, and a line ceiling that only falls. Three rules follow from it:
@@ -61,23 +61,6 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // log) and its line kept byte for byte with the count at its end (OfferWriteMirrorAuditor.Report), same plan.
             // Raised 353 -> 360 on 14 Dec 2026 (F2, slice 3): the scan's "Kod Yok" count (ACTIVE offers without a code) at the end of its line.
             360),
-        new("write-gate-shadow",
-            [Persistence + "WriteGateShadow.cs", Persistence + "WriteGateShadowHooks.cs", Persistence + "WriteGateShadowCommits.cs"],
-            "Compares the own gate decision of each send path not bound yet (publication, invoice link, order action, the full-reconcile slots) with WritePermission's answer from the connection's recorded state; decides nothing",
-            "2.2",
-            "3 days (a night and an hourly round included) with no write-gate mismatch, then the paths call WritePermission.Evaluate (owner approval; changes the write behaviour), then the shadow and its calls are deleted",
-            new DateOnly(2026, 12, 27), "Owner approved F2 on 13 Dec 2026 (33,485 comparisons, 0 difference on worker paths); F2 in progress. Checked 17 Dec 2026 (journal 13-17 Dec): "
-            + "shadow 0 different in 44,850 worker and 234 API comparisons, bound gates 0 different in 214,481 worker and 503 API decisions; 5 automatic paths bound, "
-            + "6 (PriceChangeEnqueue, panel send and submit, publication, invoice link, order action) still on their own gate; date kept, the owner's F2 target. "
-            + "19 Dec 2026 (ARC-012 F3, journal 15-18 Dec: 0 mismatch lines, price edit 68 API comparisons 0 different, no panel send happened): PriceChangeEnqueue, panel "
-            + "send and submit bound by WriteGateBindingTests' whole-input proof; publication, invoice link and order action unmeasured, date kept",
-            // Raised 300 -> 412 on 14 Dec 2026: the comparisons of decisions taken inside a transaction run after the commit
-            // (WriteGateShadowCommits, the API's blind spot: 427 decisions skipped on live 10-13 Dec), same plan. Raised 412 -> 448
-            // the same day: the bound gates' comparison with their own checks (RecordBound, F2 with the roles swapped); 448 -> 452
-            // for the invoice hook's switched-off binding (step C). Raised 452 -> 516 on 14 Dec 2026 (review of F2): the commit hook
-            // keys each comparison by its transaction id and drops what a disposed transaction left behind, a bound difference is an
-            // Error line, and the start-up line names every switch's effective value and each typo. 516 -> 515 on 19 Dec 2026 (F3).
-            515),
         new("tenant-filter-shadow",
             [Persistence + "TenantFilter*.cs"],
             "Reads the compiled query tree and counts the tenant-owned roots that carry no TenantId condition, classed by the known-paths list; changes and rejects nothing",

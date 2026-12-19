@@ -54,9 +54,10 @@ internal sealed record WritePermissionResult(WritePermissionState State, IReadOn
 }
 
 // ARC-012 / O8: whether an external write may go for a connection, with every gate that holds it, in the order the send
-// meets them. A pure function of a WriteGateSnapshot. Since plan item 6 phase F2 (14 Dec 2026, F3 19 Dec) eight gate families (the
-// automatic price/stock gates, the price edit outbox, the panel send and its SUBMIT) also need EvaluateStage (WriteGateDecision, one
-// switch per family; own gate AND stage); the other paths keep their own gates and hand their decision to WriteGateShadow; each stage below is decided by the very
+// meets them. A pure function of a WriteGateSnapshot. Since plan item 6 phase F2 (14 Dec 2026; F3 and F4 19 Dec) every send path's
+// gate family also needs EvaluateStage (WriteGateDecision, one switch per family; own gate AND stage): the automatic price/stock gates,
+// the price edit outbox, the panel send and its SUBMIT, the product create SUBMIT, the invoice link queue, the shipment and return
+// action jobs and the full-reconcile slots. Each stage below is decided by the very
 // functions those paths call (ExternalWriteGate, IntegrationRuntimePolicy, AutomaticPriceStockWriteGate,
 // StockProjectionOutboxPolicy, PriceInventoryOutboxPolicy, PanelPriceStockSendPolicy, PttAvmManualWritePolicy,
 // FullStockReconcileRuns.SkipReason, InvoiceMarketplaceAutoDeliveryPolicy, CapabilityEvidencePolicy) or by the same
@@ -122,8 +123,8 @@ internal static class WritePermission
     }
 
     // Whether one stage of Evaluate's chains lets the write through for the snapshot, and the reasons that hold it when it does
-    // not (WriteGateShadow, plan item 6 phase F1: a path that decides one stage is compared with that stage, not with the whole
-    // chain). A pure function like Evaluate; Evaluate's own results do not use it.
+    // not (WriteGateDecision: a path that decides one stage is bound to that stage, not to the whole chain). A pure function like
+    // Evaluate; Evaluate's own results do not use it.
     internal static (bool Passes, IReadOnlyList<WritePermissionReason> Reasons) EvaluateStage(WriteGateSnapshot snapshot, WriteGateStage stage)
     {
         var gates = new Gates(snapshot);

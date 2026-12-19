@@ -170,42 +170,33 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   hiçbir gönderim yolunun kapısına bağlı değildir: kapıları var olan kodlar karar verir, kart onları bir arada okur (`WritePermission.cs` › `WritePermission`;
   `WritePermissionService.cs` › `Lines`; `WritePermissionCard.tsx` › `WritePermissionCard`; uç `GET /connections/{id}/write-permission`).
   Ürün, sipariş ve fatura bazındaki koşullar kartın dışındadır.
-  **Gölge karşılaştırma** (yazma kapılarını tek kontrole bağlama işinin ilk adımı): gönderim yolları kararı yine kendi kapılarıyla
-  verir; verdikten sonra kararı ve kendilerine karşılık gelen `WritePermission` aşamasını (`WritePermission.cs` › `EvaluateStage`) bir
-  gölgeye (`WriteGateShadow.cs` › `WriteGateShadow`) bildirir, gölge aynı soruyu bağlantının kayıtlı durumundan yanıtlar ve ikisinin
-  aynı olup olmadığını sayar. Gölgenin sonucunu hiçbir yol okumaz; pazaryerine hiçbir çağrı gitmez; gölge hata verirse yol etkilenmez
-  (hata yutulur ve sayılır). 19 Ara 2026'dan (ARC-012 F3) beri gölge yalnız henüz bağlanmamış yolları karşılaştırır: gece ve saatlik
-  kontrolün zaman dilimi kararı (`FullStockReconcileRuns.cs` › `StartScheduleAsync`), ürün yayını işinin SUBMIT kapısı
-  (`ProductJobService.ProductCreate.cs` › `CreateProductCore`), fatura linki kuyruğu (`InvoiceFollowUpJobs.cs` ›
-  `QueueMarketplaceDeliveryAfterDocument`) ve kargo/iade iş kapıları (`ActionJobService.cs`). Bağlı sekiz aile (aşağıda F2 ve F3) gölgeye
-  bildirmez; iki kararı yerinde karşılaştırır. Her karar bir kez değil, yol + bağlantı + karar başına en çok dakikada bir karşılaştırılır (böylece sıcak
-  yolda ek yük dakikada yedi okumadır). Gölge okumalarını yolun bağlantısında değil, her karşılaştırmada açılıp kapanan kendi
-  servis kapsamının bağlantısında yapar (worker işi o bağlantıda oturum düzeyi advisory kilit tutar; gölge ona hiç dokunmaz); aynı anda
-  en çok iki gölge okuması çalışır, fazlası beklemeden atlanır; okuma 3 sn'yi aşarsa kesilir ve `TimedOut` sayılır (`Failures`'tan ayrı).
-  Yolun açık bir işlemi (`CurrentTransaction`) varsa karşılaştırma işlem commit edilene dek bekletilir (`Deferred`; `WriteGateShadowCommits.cs` ›
-  `WriteGateShadowCommits`, 14 Ara 2026'dan beri: API'nin stok düzenlemeleri böyle ölçülür) ve commit'ten sonra arka planda gölgenin kendi
-  bağlantısında yapılır; işlem geri alınırsa karşılaştırma düşer (`Skipped`). Ayrı bağlantı commit edilmemiş değişiklikleri göremeyeceği için
-  işlemin içinde okunmaz. Fark `write-gate mismatch {Path} {Stage} {Own} {Evaluated}` uyarısıdır (yol ve yön başına dakikada en çok bir satır);
-  işlemler ve worker, beş dakikada bir (değişmişse) "Write gate shadow" özet satırını yazar: kaç karar karşılaştırıldı, kaç fark çıktı, kaçı atlandı, hata verdi ya da zaman aşımına uğradı.
-  Anahtar `MarketplaceSync:WriteGateShadow:Enabled` (varsayılan açık, on saniyede bir okunur; kapalıyken hiçbir sorgu çalışmaz), örnek
-  aralığı `MarketplaceSync:WriteGateShadow:SampleSeconds` (varsayılan 60). Gözlem: `/prod-logs logs worker --since 24h --grep "write-gate mismatch"`
-  ve aynısı api için; 3 gün ve en az bir gece ile saatlik turda sıfır fark çıkmadan hiçbir kapı `WritePermission`'a bağlanmaz.
-  **Çıkış koşulu:** gölge ölçüm kodudur, kalıcı değildir. 3 gün (en az bir gece ve bir saatlik turu içeren) fark 0 görülürse sıradaki faz, gönderim yollarının kapılarını `WritePermission.cs` › `Evaluate`'e bağlamaktır
-  (her yol kendi kapısı yerine tek kontrolü çağırır); o faz canlıda doğrulanınca gölge (`WriteGateShadow`, `WriteGateShadowHooks` ve yolların bildirim çağrıları) silinir. Kapıları bağlamak yazma davranışını değiştirir,
-  bu yüzden sahibin onayıyla başlar; eşiğin kendisini (3 gün fark 0) bir test ölçmez, ama gözden geçirme tarihini ve satır tavanını `ShadowCodeRegistryArchitectureTests` tutar (tarih geçince 7 gün boyunca CI uyarı verir, sonra test düşer). **Bilinen sınırlama:** `WriteGateShadow` süreç başına statik bir tekildir
-  (`Configure` ile açılışta kurulur, `Current`; testte `Use` ile bir akış için değiştirilir), kodun geri kalanındaki bağımlılık enjeksiyonu düzeninden ayrıdır.
-  **F2 (sahip onayı 13 Ara 2026): yolun kendi kapısı VE `WritePermission`.** Ölçülen beş kapı ailesinde yazma ancak yolun kendi kapısı da
-  `WritePermission.cs` › `EvaluateStage` da izin verirse gider (`WriteGateDecision.cs` › `WriteGateDecision`; bugün reddedilen hiçbir yazma sonra geçmez): değişiklik kuyruğu (`ChangeEnqueue`), anlık gönderim kapısı (`AutomaticDispatch`), otomatik
-  işin SUBMIT'i (`AutomaticSubmit`), bekleyen gönderim taraması (`CatchUpSchedule`) ve gece/saatlik kontrolün başlangıç kapısı
-  (`FullReconcileStart`). İki karar aynı satırlar üzerinden yerinde karşılaştırılır; her fark iki yönde de Error satırıdır (`write-gate mismatch … [bound]`;
-  beş dakikalık "Write gate decisions by WritePermission" satırı). Yolun kendi reddi bugünkü kod ve metinle gider; yalnız `WritePermission`'ın
-  reddi yolun kodlarına eşlenir; değerlendirme hata verirse Error yazılır ve o çağrıda yolun kendi kararı geçerlidir.
-  **F3 (19 Ara 2026):** aynı kural üç aileye daha geldi: teklif fiyat düzenlemesinin kuyruğu (`PriceChangeEnqueue`, `StockProjectionOutbox.cs` ›
+  **Yazma kapıları: yolun kendi kapısı VE `WritePermission` (ARC-012).** Her gönderim yolunun yazma kapısı bir ailedir; yazma ancak
+  yolun kendi kapısı da `WritePermission.cs` › `EvaluateStage` da izin verirse gider (`WriteGateDecision.cs` › `WriteGateDecision`).
+  Kural yalnız daraltır: bugün reddedilen hiçbir yazma sonra geçmez. On iki aile: değişiklik kuyruğu (`ChangeEnqueue`), anlık gönderim
+  kapısı (`AutomaticDispatch`), otomatik işin SUBMIT'i (`AutomaticSubmit`), bekleyen gönderim taraması (`CatchUpSchedule`), gece/saatlik
+  kontrolün başlangıç kapısı (`FullReconcileStart`), teklif fiyat düzenlemesinin kuyruğu (`PriceChangeEnqueue`, `StockProjectionOutbox.cs` ›
   `EnqueuePriceChangesAsync`), ürüne özel Platformlarda Güncelle (`PanelSend`, `InventoryService.cs` › `EnqueueProductPriceInventorySyncAsync`;
-  PTT AVM'nin kendi yolu dahil) ve elle gönderim işinin SUBMIT'i (`PanelSubmit`, `PriceStockService.SyncPriceInventory.cs` › `CheckSubmitGates`).
-  Canlı ölçüm 15-18 Ara: fark satırı 0, fiyat düzenlemesi kuyruğunda 68 karşılaştırma 0 fark; bu sürede elle gönderim olmadı, bu yüzden
-  panel ailelerinin eşitliğini `WriteGateBindingTests` bütün girdi uzayında ve aile × durum × beklenen karar tablosunda kanıtlar.
-  Bağlı ailelerin gölge çağrıları silindi. Ölçülmemiş üç aile (`Publication`, `InvoiceLink`, `OrderAction`) hazırdır ama kapalıdır.
+  PTT AVM'nin kendi yolu dahil), elle gönderim işinin SUBMIT'i (`PanelSubmit`, `PriceStockService.SyncPriceInventory.cs` › `CheckSubmitGates`),
+  ürün yayını işinin SUBMIT kapısı (`Publication`, `ProductJobService.cs` › `PublicationSubmitGate`), fatura linki kuyruğu (`InvoiceLink`,
+  `WriteGateDecision.cs` › `InvoiceQueueAsync`; yalnız teslimi geri tutabilir, hiçbir faturayı kendiliğinden göndermez), kargo ve iade iş
+  kapıları (`OrderAction`, `ActionJobService.cs` › `WriteGate`) ve gece/saatlik kontrolün zaman dilimi kararı (`FullReconcileSlot`,
+  `WriteGateDecision.cs` › `ReconcileSlotAsync`: her dilim karara girer, ama yalnız gönderecek bir tur başlatacak dilim reddedilebilir;
+  Gölge yöntemindeki saatlik tur ölçmeye devam eder). İki karar aynı satırlar üzerinden yerinde karşılaştırılır (`WriteGateLog.cs` ›
+  `WriteGateLog`); her fark iki yönde de Error satırıdır (`write-gate mismatch … [bound]`, yol ve yön başına dakikada en çok bir satır);
+  api ve worker beş dakikada bir (değişmişse) ve kapanışta "Write gate decisions by WritePermission" satırını yazar: kaç karar alındı,
+  kaçı farklı, kaçı hata verdi ve yol başına sayılar (`paths since start`). Yolun kendi reddi bugünkü kod ve metinle gider; yalnız
+  `WritePermission`'ın reddi yolun kodlarına eşlenir (bir dilimde `WritePermission`'ın ilk nedeni akış satırında görünür); değerlendirme
+  hata verirse Error yazılır ve o çağrıda yolun kendi kararı geçerlidir. Gözlem: `/prod-logs errors --since 24h` ya da
+  `/prod-logs logs worker --since 24h --grep "write-gate mismatch"` (api için aynısı). **Bilinen sınırlama:** `WriteGateLog` süreç başına
+  statik bir tekildir (`Configure` ile açılışta kurulur, `Current`; testte `Use` ile bir akış için değiştirilir).
+  **Geçmiş.** F1 (10 Ara 2026) gölge karşılaştırmasıydı: yollar kendi kapılarıyla karar verir, aynı soruyu ayrı bir bağlantıda,
+  örnekleyerek `WritePermission`'a da sorup farkı sayardı; hiçbir karar etkilenmezdi. F2 (sahip onayı 13 Ara, canlı 14 Ara) ölçülen beş
+  aileyi bağladı (10-13 Ara: 33.485 karşılaştırma, 0 fark). F3 (19 Ara) fiyat düzenlemesi kuyruğunu ve iki panel ailesini bağladı (15-18 Ara
+  fark satırı 0). F4 (19 Ara) son dört aileyi bağladı: gölgenin 16-19 Ara günlüğünde fark 0 (ürün yayını SUBMIT'i 11 karşılaştırma,
+  zaman dilimleri 366: 18 derin tur ve 348 saatlik tur; fatura linki bu günlerde 0, 10 Ara'dan beri 5; kargo ve iade işi bu sürede hiç
+  çalışmadı, 0). Az ya da hiç ölçülmeyen ailelerin eşitliğini `WriteGateBindingTests` bütün girdi uzayında ve aile × durum × beklenen
+  karar tablosunda kanıtlar (`WriteGateBindingTests.F4.cs`). Her aile bağlanınca gölge, işlem sonrası karşılaştırması ve anahtarları
+  silindi; ölçüm kaydındaki (`ShadowCodeRegistryArchitectureTests`) girdisi de kalktı.
   Her ailenin anahtarı `MarketplaceSync:WriteGates:<Aile>:UseWritePermission`; canlıda `production.env`'deki `MARKETPLACEHUB_WRITE_GATE_<AİLE>`
   satırıyla gelir (compose yalnız adı geçen değişkenleri geçirir; boş = kodun varsayılanı, `true`/`false` onu ezer, başka bir değer yazım
   hatası sayılır ve kapalıdır, yani yolun kendi kapısı karar verir; açılışta etkin değerler bir Information satırında, yazım hatası adıyla bir Warning satırında yazılır).
