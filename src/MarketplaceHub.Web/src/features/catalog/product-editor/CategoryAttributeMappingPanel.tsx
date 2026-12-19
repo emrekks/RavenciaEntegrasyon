@@ -142,7 +142,7 @@ export function CategoryAttributeMappingPanel({
           <div className="category-attribute-field-head">
             <div>
               <strong>Web Color <b className="required-marker" aria-hidden="true">*</b></strong>
-              <small>Yalnız Trendyol · Zorunlu</small>
+              <small>Yalnız Trendyol, Zorunlu</small>
             </div>
           </div>
           <div className={`attribute-builder-web-color-mode${webColorAutoEnabled ? ' is-auto' : ' is-manual'}`}>
@@ -150,7 +150,7 @@ export function CategoryAttributeMappingPanel({
               <input type="checkbox" checked={webColorAutoEnabled} onChange={event => onToggleWebColorAuto(event.target.checked)} />
               <span>
                 <strong>Varyant Renklerini Otomatik Aktar<TitleHint label="Varyant Renklerini Otomatik Aktar">
-                    {webColorAutoEnabled ? 'Açık · Her varyant kendi rengiyle Trendyol Web Color olarak gider.' : 'Kapalı · Seçilen renk tüm varyantlara Trendyol Web Color olarak gider; diğer pazaryerleri etkilenmez.'}
+                    {webColorAutoEnabled ? 'Açık, Her varyant kendi rengiyle Trendyol Web Color olarak gider.' : 'Kapalı, Seçilen renk tüm varyantlara Trendyol Web Color olarak gider; diğer pazaryerleri etkilenmez.'}
                   </TitleHint>
                 </strong>
               </span>

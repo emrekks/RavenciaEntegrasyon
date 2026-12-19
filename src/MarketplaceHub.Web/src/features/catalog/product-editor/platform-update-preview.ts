@@ -52,14 +52,14 @@ function fieldRow(field: string, entries: { model: string; value: ProductUpdateP
   const same = entries.reduce((sum, entry) => sum + entry.value.same, 0)
   const sentSame = entries.reduce((sum, entry) => sum + (entry.value.sentSame ?? 0), 0)
   const state = changed > 0 ? 'CHANGES' : unknown > 0 ? 'UNKNOWN' : sentSame > 0 ? 'SENT_SAME' : 'SAME'
-  const sentPart = sentSame ? ` · ${format(sentSame)} ${unit} ${sameAsLastSent}` : ''
-  const sentDate = sentAt ? ` · ${formatDate(sentAt)}` : ''
+  const sentPart = sentSame ? `, ${format(sentSame)} ${unit} ${sameAsLastSent}` : ''
+  const sentDate = sentAt ? `, ${formatDate(sentAt)}` : ''
   const text = state === 'CHANGES'
-    ? `${format(changed)} ${unit} Değişecek${unknown ? ` · ${format(unknown)} ${unit} Bilinmiyor` : ''}${sentPart}`
+    ? `${format(changed)} ${unit} Değişecek${unknown ? `, ${format(unknown)} ${unit} Bilinmiyor` : ''}${sentPart}`
     : state === 'UNKNOWN'
-      ? `${unknownMarketplaceValue} · ${format(unknown + same + sentSame)} ${unit}`
+      ? `${unknownMarketplaceValue}, ${format(unknown + same + sentSame)} ${unit}`
       : state === 'SENT_SAME'
-        ? `${sameAsLastSent}${sentDate} · ${appliedUnknown}`
+        ? `${sameAsLastSent}${sentDate}, ${appliedUnknown}`
         : sameAsMarketplace
   const changes = entries.flatMap(entry => entry.value.changes.map(change => ({
     model: entry.model,
@@ -71,13 +71,13 @@ function fieldRow(field: string, entries: { model: string; value: ProductUpdateP
   return { field, label: fieldName(field), state, text, changes }
 }
 
-// "Pazaryerinde Okunan · 17.11.2026 · Son Gönderilen · 18.11.2026": the dates behind the compared values; empty when no
+// "Pazaryerinde Okunan, 17.11.2026, Son Gönderilen, 18.11.2026": the dates behind the compared values; empty when no
 // value was known (every field is then "Bilinmiyor").
 export function knownValuesLine(connection: Pick<ProductUpdatePreviewConnection, 'knownValuesReadAt' | 'knownValuesSentAt'>) {
   return [
-    connection.knownValuesReadAt ? `${readSourceLabel} · ${formatDate(connection.knownValuesReadAt)}` : '',
-    connection.knownValuesSentAt ? `${sentSourceLabel} · ${formatDate(connection.knownValuesSentAt)}` : ''
-  ].filter(Boolean).join(' · ')
+    connection.knownValuesReadAt ? `${readSourceLabel}, ${formatDate(connection.knownValuesReadAt)}` : '',
+    connection.knownValuesSentAt ? `${sentSourceLabel}, ${formatDate(connection.knownValuesSentAt)}` : ''
+  ].filter(Boolean).join(', ')
 }
 
 /** The distinct cards across the stores (the server's cap counts these). */

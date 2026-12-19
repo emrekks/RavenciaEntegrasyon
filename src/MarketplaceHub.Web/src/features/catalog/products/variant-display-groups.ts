@@ -21,11 +21,11 @@ export function productVariantDisplayGroups(variants: Variant[]) {
     const color = preferredColorOption(options)
     const size = options.find(option => ['BEDEN', 'SIZE', 'SIZ', 'NUMARA', 'NUMBER'].includes(option.name.replace(/\s+/g, '').toLocaleUpperCase('tr-TR')))
     if (color) {
-      add(`color:${color.value.toLocaleLowerCase('tr-TR')}`, color.value, size?.value ?? (options.filter(option => option !== color).map(option => `${option.name}: ${option.value}`).join(' · ') || variant.sku), variant, size?.name ?? 'Beden')
+      add(`color:${color.value.toLocaleLowerCase('tr-TR')}`, color.value, size?.value ?? (options.filter(option => option !== color).map(option => `${option.name}: ${option.value}`).join(', ') || variant.sku), variant, size?.name ?? 'Beden')
     } else if (size) {
       add('size', size.name, size.value, variant, size.name)
     } else if (options.length) {
-      add(`option:${options[0].name.toLocaleLowerCase('tr-TR')}`, options[0].name, options.map(option => `${option.name}: ${option.value}`).join(' · '), variant, options[0].name)
+      add(`option:${options[0].name.toLocaleLowerCase('tr-TR')}`, options[0].name, options.map(option => `${option.name}: ${option.value}`).join(', '), variant, options[0].name)
     } else {
       add('variant', 'Varyantlar', variant.sku, variant)
     }

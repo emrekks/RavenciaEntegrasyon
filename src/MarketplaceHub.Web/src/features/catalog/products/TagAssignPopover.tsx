@@ -87,7 +87,7 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
       await client.invalidateQueries({ queryKey: queryKeys.products() })
       const names = (ids: string[]) => ids.map(id => all.find(tag => tag.id === id)?.name).filter(Boolean).join(', ')
       const parts = [add.length ? `Eklendi: ${names(add)}` : '', remove.length ? `Kaldırıldı: ${names(remove)}` : ''].filter(Boolean)
-      toast.show({ kind: 'success', title: 'Etiketler Güncellendi', message: `${modelCount.toLocaleString('tr-TR')} ürün kartı. ${parts.join(' · ')}`, durationMs: 4000 })
+      toast.show({ kind: 'success', title: 'Etiketler Güncellendi', message: `${modelCount.toLocaleString('tr-TR')} ürün kartı. ${parts.join(', ')}`, durationMs: 4000 })
       onDone?.({ added: add.length, removed: remove.length, modelCount })
       close()
     } catch (err) {

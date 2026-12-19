@@ -69,7 +69,7 @@ export function readTransferPreview(raw: TransferPreviewAnswer): ProductTransfer
       return {
         ...row,
         outcome: isTransferOutcome(row.outcome) ? row.outcome : 'ERROR',
-        message: isTransferOutcome(row.outcome) ? row.message : [`Bilinmeyen sonuç: ${row.outcome}`, row.message].filter(Boolean).join(' · '),
+        message: isTransferOutcome(row.outcome) ? row.message : [`Bilinmeyen sonuç: ${row.outcome}`, row.message].filter(Boolean).join(', '),
         costChange: fieldChange(row.costChange), desiChange: fieldChange(row.desiChange), stockChange: fieldChange(row.stockChange),
         titleChange: fieldChange(row.titleChange), barcodeChange: fieldChange(row.barcodeChange), modelCodeChange: fieldChange(row.modelCodeChange),
         panelPriceChange: fieldChange(row.panelPriceChange), vatChange: fieldChange(row.vatChange), brandChange: fieldChange(row.brandChange),
@@ -289,7 +289,7 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
             <div className={`pci-drop${dragging ? ' is-dragging' : ''}`} onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
               <RrIcon name="upload" size={20} />
               <b>{preview.isPending ? 'Dosya okunuyor…' : 'Dosyayı buraya bırakın'}</b>
-              <span>.xlsx ya da .csv · en fazla 10 MiB, 20.000 satır</span>
+              <span>.xlsx ya da .csv, en fazla 10 MiB, 20.000 satır</span>
               <button type="button" className="rr-btn" disabled={preview.isPending || fields.length === 0} onClick={() => input.current?.click()}>Dosya Seç</button>
               <input ref={
                 input
@@ -492,7 +492,7 @@ function PreviewView({ preview, picker, problemCount, pending, error }: { previe
     picked.has('MODEL_CODE') && preview.modelCodeClears ? `${count(preview.modelCodeClears)} varyantın model kodu` : ''
   ].filter(Boolean)
   return <div className="pci-preview" aria-busy={pending}>
-    <p className="pci-file"><RrIcon name="doc" /><span><b>{preview.fileName}</b> · {count(preview.totalRows)} satır okundu{pending ? ' · yeniden önizleniyor…' : ''}</span></p>
+    <p className="pci-file"><RrIcon name="doc" /><span><b>{preview.fileName}</b>, {count(preview.totalRows)} satır okundu{pending ? ', yeniden önizleniyor…' : ''}</span></p>
     <div className="pci-stats" role="list" aria-label="Önizleme özeti">{stats.map(([label, value, tone]) => <div key={label} role="listitem" className={`pci-stat is-${tone}`}><small>{label}</small><strong>{count(value)}</strong></div>)}</div>
     {picker}
     {clearParts.length > 0 && <p className="pci-note" role="note">{clearParts.join(', ')} silinecek.</p>}
@@ -519,7 +519,7 @@ function PreviewView({ preview, picker, problemCount, pending, error }: { previe
         const matched = row.variantId != null
         return <tr key={`${row.rowNumber}-${row.outcome}`}>
           <td className="pci-num">{row.rowNumber}</td>
-          <td><span className="pci-title">{row.productTitle ?? row.sku ?? row.barcode ?? '—'}</span><small>{[row.variantLabel, row.sku, row.barcode].filter(Boolean).join(' · ') || '—'}</small></td>
+          <td><span className="pci-title">{row.productTitle ?? row.sku ?? row.barcode ?? '—'}</span><small>{[row.variantLabel, row.sku, row.barcode].filter(Boolean).join(', ') || '—'}</small></td>
           {picked.has('TITLE') && <td className="pci-text">{matched ? <FieldCell change={row.titleChange} oldValue={row.productTitle} newValue={row.newTitle} format={formatText} /> : formatText(row.newTitle ?? null)}</td>}
           {picked.has('DESCRIPTION') && <td className="pci-desc">{matched ? <DescriptionCell row={row} /> : '—'}</td>}
           {picked.has('BRAND') && <td className="pci-text">{matched ? <FieldCell change={row.brandChange} oldValue={row.oldBrand} newValue={row.newBrand} format={formatText} /> : formatText(row.newBrand ?? null)}</td>}

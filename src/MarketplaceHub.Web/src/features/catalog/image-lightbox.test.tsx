@@ -8,7 +8,7 @@ describe('ImageLightboxModal header', () => {
 
   it('formats the codes line from what is known', () => {
     expect(lightboxCodes({ modelCode: 'RYP004' })).toBe('Model Kodu: RYP004')
-    expect(lightboxCodes({ modelCode: 'RYP004', color: 'Lacivert', size: 'M' })).toBe('Model Kodu: RYP004 · Renk: Lacivert · Beden: M')
+    expect(lightboxCodes({ modelCode: 'RYP004', color: 'Lacivert', size: 'M' })).toBe('Model Kodu: RYP004, Renk: Lacivert, Beden: M')
     expect(lightboxCodes({ modelCode: ' ', color: 'Lacivert' })).toBe('')
     expect(lightboxCodes({ modelCode: '—' })).toBe('')
     expect(lightboxCodes({})).toBe('')
@@ -20,7 +20,7 @@ describe('ImageLightboxModal header', () => {
     const children = [...head.children]
     expect(children.map(node => node.tagName)).toEqual(['H2', 'P'])
     expect(children[0].textContent).toBe('Kadın Kazak')
-    expect(children[1].textContent).toBe('Model Kodu: RYP004 · Renk: Lacivert')
+    expect(children[1].textContent).toBe('Model Kodu: RYP004, Renk: Lacivert')
     expect(head.querySelector('.rr-crumb')).toBeNull()
   })
 

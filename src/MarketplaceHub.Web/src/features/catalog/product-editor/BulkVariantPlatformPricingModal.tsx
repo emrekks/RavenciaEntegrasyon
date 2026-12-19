@@ -105,7 +105,7 @@ export function BulkVariantPlatformPricingModal({ row, rows, platforms: unordere
       const key = `${item.key}:${platformKey(platform)}`
       const draft = matrixDrafts[key]
       if (!draft || !dirtyMatrixDraftKeys.includes(key) || !platform.connectionId) continue
-      const label = `${rowLabel(item)} · ${marketplacePlatformName(platform)}`
+      const label = `${rowLabel(item)}, ${marketplacePlatformName(platform)}`
       const side = (field: keyof ChannelPricingDraft) => {
         const start = loaded[key]?.[field]
         if (texts[key] && draft[field] === texts[key][field] && start != null) return start
@@ -142,7 +142,7 @@ export function BulkVariantPlatformPricingModal({ row, rows, platforms: unordere
         <header><div><p className="eyebrow">Platform Fiyatları</p><p className="variant-platform-pricing-product-context"><strong>{productName || 'Ürün adı belirtilmemiş'}</strong><span>Model kodu: {modelCode || '—'}</span></p></div><button type="button" className="modal-close" onClick={onClose} disabled={saving} aria-label="Fiyat penceresini kapat"><UiIcon name="close" /></button></header>
         <div className="variant-platform-pricing-body">
           <section className="variant-platform-pricing-matrix" aria-label="Platformlara göre varyant fiyat matrisi">
-            <div className="variant-platform-pricing-bulk-heading"><strong>Platform Fiyatlarını Toplu Düzenle</strong><span>{matchingRows.length} / {rows.length} varyant eşleşti · Panel ana fiyatı değişmez</span></div>
+            <div className="variant-platform-pricing-bulk-heading"><strong>Platform Fiyatlarını Toplu Düzenle</strong><span>{matchingRows.length} / {rows.length} varyant eşleşti, Panel ana fiyatı değişmez</span></div>
             <div className="variant-platform-pricing-filter-grid" style={{ '--pricing-filter-count': filterGroups.length + columnFilterGroups.length } as CSSProperties} aria-label="Platform fiyatı filtreleri">{filterGroups.map(group => <VariantFilterDropdown key={group.id} group={group} selectedValueIds={filterSelections[group.id] ?? []} onToggle={valueId => setFilterSelections(current => ({ ...current, [group.id]: (current[group.id] ?? []).includes(valueId) ? current[group.id].filter(id => id !== valueId) : [...(current[group.id] ?? []), valueId] }))} onClear={() => setFilterSelections(current => ({ ...current, [group.id]: [] }))} />)}{columnFilterGroups.map(group => <VariantFilterDropdown key={group.id} group={group} selectedValueIds={columnFilters[group.id] ?? []} onToggle={valueId => setColumnFilters(current => ({ ...current, [group.id]: (current[group.id] ?? []).includes(valueId) ? current[group.id].filter(id => id !== valueId) : [...(current[group.id] ?? []), valueId] }))} onClear={() => setColumnFilters(current => ({ ...current, [group.id]: [] }))} />)}</div>
             <div className="variant-platform-pricing-matrix-scroll">
               <div className="variant-platform-pricing-matrix-grid" style={{ gridTemplateColumns: `220px repeat(${shownPlatforms.length * shownFields.length}, 128px)` }}>

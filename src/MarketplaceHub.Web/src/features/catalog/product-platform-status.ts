@@ -122,7 +122,7 @@ export function productPlatformDisplayLabel(
 
   // The marketplace's own approval word (Trendyol's unapproved list, the panel's approval check): waiting or refused,
   // with the reasons it gave when it gave any (owner, 14 Nov 2026). No reason is made up.
-  const reason = rejectionReason?.trim() ? ` · ${rejectionReason.trim()}` : ''
+  const reason = rejectionReason?.trim() ? `, ${rejectionReason.trim()}` : ''
   const every = (...values: string[]) => normalized.length > 0 && normalized.every(status => values.includes(status))
   if (state === 'processing' && every('APPROVAL_PENDING')) return `${platform}: Onay Bekliyor`
   if (state === 'error' && every('REJECTED')) return `${platform}: Reddedildi${reason}`
@@ -130,13 +130,13 @@ export function productPlatformDisplayLabel(
 
   // Some live and the rest waiting for the marketplace's approval: the words name both.
   const approvalAwaited = pendingVariantCount > 0 || normalized.includes('APPROVAL_PENDING') || normalized.includes('APPROVAL_PARTIAL_PENDING')
-  if (state === 'processing' && approvalAwaited && normalized.some(status => status === 'LIVE' || status === 'PARTIAL_LIVE')) return `${platform}: Kısmen Yayında · Onay Bekliyor${coverage}`
+  if (state === 'processing' && approvalAwaited && normalized.some(status => status === 'LIVE' || status === 'PARTIAL_LIVE')) return `${platform}: Kısmen Yayında, Onay Bekliyor${coverage}`
   if (state === 'processing') return `${platform}: Yayın Durumu Güncelleniyor`
   if (state === 'error') return `${platform}: Yayın İşlemi Başarısız veya İncelemede`
   if (state === 'missing') return `${platform}: Pazaryerinde Bulunamadı`
-  if (state === 'closed') return `${platform}: Satışa Kapalı · Arşivde`
-  if (state === 'partial' && waiting) return `${platform}: Kısmen Yayında · Onay Bekliyor${coverage}`
-  const wait = waiting ? ' · Onay Bekliyor' : ''
+  if (state === 'closed') return `${platform}: Satışa Kapalı, Arşivde`
+  if (state === 'partial' && waiting) return `${platform}: Kısmen Yayında, Onay Bekliyor${coverage}`
+  const wait = waiting ? ', Onay Bekliyor' : ''
   if (state === 'active') return `${platform}: Ürün Yayında${coverage}${wait}`
   if (state === 'partial') return `${platform}: Kısmen Yayında${coverage}`
   if (state === 'linked') return `${platform} Bağlantısı Var${linkedCoverage}${wait}`
@@ -145,7 +145,7 @@ export function productPlatformDisplayLabel(
     const publicationNote = normalized.includes('UNKNOWN')
       ? 'Henüz Yayınlanmadı'
       : 'Yayın Durumu Doğrulanmadı'
-    return `${platform}: ${matchedVariantCount}/${variantCount} Varyant Eşleşmesi Var · ${publicationNote}`
+    return `${platform}: ${matchedVariantCount}/${variantCount} Varyant Eşleşmesi Var, ${publicationNote}`
   }
 
   return `${platform}: Ürün Eşleşmesi Bulunamadı`
@@ -184,8 +184,8 @@ export type ProductPlatformSaleCounts = {
 }
 
 // The sale state over the publication state (owner, 6 Nov 2026, every marketplace). A stock of 0 is never a closure:
-// those variants read as on sale. Every matched variant closed for another reason reads "Satışa Kapalı · {reason}"
-// (orange); some closed read "Kısmen Satışta · x/n Varyant Satışa Kapalı ({reason})" (yellow); any blacklisted or
+// those variants read as on sale. Every matched variant closed for another reason reads "Satışa Kapalı, {reason}"
+// (orange); some closed read "Kısmen Satışta, x/n Varyant Satışa Kapalı ({reason})" (yellow); any blacklisted or
 // locked one makes it red. An imported (LINKED) card whose every variant is matched and has a known sale state is
 // "Ürün Yayında"; with any unknown it keeps "Bağlantısı Var". An unknown sale state adds no sale words. A card being
 // processed, failed or gone keeps its own words.
@@ -206,7 +206,7 @@ export function withProductPlatformSaleState(
   const sale = offSaleSummary(matched, counts.offSale, counts.offSaleStockZero, counts.reasons)
   if (!sale) return { state, label }
   if (sale.allClosed) return { state: sale.blocking ? 'blocked' : 'closed', label: `${platform}: ${sale.label}` }
-  const partialLabel = state === 'active' ? `${platform}: Kısmen Satışta · ${sale.label}` : `${label} · ${sale.label}`
+  const partialLabel = state === 'active' ? `${platform}: Kısmen Satışta, ${sale.label}` : `${label}, ${sale.label}`
   return { state: sale.blocking ? 'blocked' : 'partial', label: partialLabel }
 }
 
@@ -254,19 +254,19 @@ export function productPlatformBreakdownLines(counts: ProductPlatformBreakdownCo
   const resubmitted = counts.resubmitted ?? 0
   const review = counts.review ?? 0
   const passive = Math.max(0, counts.variantCount - counts.matched - counts.missing - counts.rejected - counts.pending - resubmitted - review)
-  const reason = rejectionReason?.trim() ? ` · ${rejectionReason.trim()}` : ''
+  const reason = rejectionReason?.trim() ? `, ${rejectionReason.trim()}` : ''
   const lines: Array<[number, string]> = [
     [active, 'Aktif'],
-    [unknownSale, 'Eşleşti · Satış Durumu Bilinmiyor'],
+    [unknownSale, 'Eşleşti, Satış Durumu Bilinmiyor'],
     [closed, 'Satışa Kapalı'],
     // Live there, with the panel's update sent and not yet answered: part of the matched ones, not another state.
-    [counts.updating ?? 0, 'Yayında · Güncelleniyor'],
+    [counts.updating ?? 0, 'Yayında, Güncelleniyor'],
     [resubmitted, 'Onaya Gönderildi (Yeniden)'],
     [counts.pending, 'Onay Bekliyor'],
     [counts.rejected, `Reddedildi${reason}`],
-    [review, 'İncelemede · Sonuç Kesinleşmedi'],
+    [review, 'İncelemede, Sonuç Kesinleşmedi'],
     [counts.missing, 'Bulunamadı'],
-    [passive, 'Pasif · Eşleşme Yok']
+    [passive, 'Pasif, Eşleşme Yok']
   ]
   return lines.filter(([count]) => count > 0).map(([count, text]) => `${count} ${text}`)
 }
@@ -284,8 +284,8 @@ export function productPlatformBreakdownTip(platform: string, counts: ProductPla
   // MZ050YNC: "0/24 varyant aktif" though all 24 are matched and n11 had not said): the head then counts the matched
   // ones, and every line (Aktif too) follows.
   if (unknownSaleCount(counts) > 0)
-    return [`${platform} · ${counts.matched}/${counts.variantCount} varyant eşleşti`, ...productPlatformBreakdownLines(counts, rejectionReason)].join('\n')
+    return [`${platform}, ${counts.matched}/${counts.variantCount} varyant eşleşti`, ...productPlatformBreakdownLines(counts, rejectionReason)].join('\n')
   const active = counts.onSale + counts.offSaleStockZero
   const rest = productPlatformBreakdownLines(counts, rejectionReason).filter(line => !/^\d+ Aktif$/.test(line))
-  return [`${platform} · ${active}/${counts.variantCount} varyant aktif`, ...rest].join('\n')
+  return [`${platform}, ${active}/${counts.variantCount} varyant aktif`, ...rest].join('\n')
 }

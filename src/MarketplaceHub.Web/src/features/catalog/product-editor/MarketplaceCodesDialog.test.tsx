@@ -43,7 +43,7 @@ describe('marketplace codes', () => {
   it('names each column by what its marketplace calls the code and, for a second connection of a platform, by the connection', () => {
     expect(marketplaceCodeColumnLabel(hepsiburada, [hepsiburada, shopify])).toBe('SKU')
     expect(marketplaceCodeColumnLabel(shopify, [hepsiburada, shopify])).toBe('Variant ID')
-    expect(marketplaceCodeColumnLabel(secondShopify, [shopify, secondShopify])).toBe('Variant ID · Outlet')
+    expect(marketplaceCodeColumnLabel(secondShopify, [shopify, secondShopify])).toBe('Variant ID, Outlet')
   })
 
   it('reads the code a connection holds for a variant, and nothing for a variant it never imported', () => {

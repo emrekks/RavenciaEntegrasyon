@@ -61,7 +61,7 @@ function PreviewStoreRows({ store }: { store: PreviewStore }) {
         {row.changes.length
           ? <details><summary><b>{row.label}</b><span>{row.text}</span><UiIcon name="chevronDown" size={12} /></summary>
             <ol>{row.changes.map((change, index) => <li key={`${change.model}-${change.label}-${index}`}>
-              <small>{change.model} · {change.label}{change.lengths ? ` · ${change.lengths}` : ''}</small>
+              <small>{change.model}, {change.label}{change.lengths ? `, ${change.lengths}` : ''}</small>
               <span><s title="Bilinen son değer">{change.before || '—'}</s><UiIcon name="arrowRight" size={12} /><ins title="Gidecek">{change.after || '—'}</ins></span>
             </li>)}</ol>
           </details>

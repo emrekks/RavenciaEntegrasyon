@@ -208,7 +208,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   const missingCount = variantLinks?.missing ?? 0
   const { allLinked, someLinked, noneFound } = publishCardVariantPresence(variantLinks)
   // The sale state beside the publication, by the products list's rule (owner, 6 Nov 2026): a stock of 0 is never a
-  // closure. A card whose every variant is there but closed for another reason reads "Satışa Kapalı · {reason}", one
+  // closure. A card whose every variant is there but closed for another reason reads "Satışa Kapalı, {reason}", one
   // with only some closed "Kısmen Satışta"; a blacklisted or locked variant is red. It never changes what Yayınla sends.
   const saleSummary = allLinked || someLinked ? offSaleSummary(linkedCount, variantLinks?.offSale ?? 0, variantLinks?.offSaleStockZero ?? 0, variantLinks?.offSaleReasons) : null
   const saleClosed = allLinked && Boolean(saleSummary?.allClosed)
@@ -227,7 +227,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   const pttAvmRetry = isPttAvmFamily && Boolean(productId) && isPttAvmFamilyRetryable(card.connection.platformCode, publication.data?.actualStatus, publication.data?.lastJobStatus)
   const publicationCheckPending = Boolean(card.mode === 'PUBLISH' && productId && publication.isPending)
   // Until the product is in and this open has read the card's own and its colour family's statuses, the card is masked:
-  // a status cached from an earlier open, or a family not read yet, would show "Zaten yayında" or "Kısmen yayında · 1/8"
+  // a status cached from an earlier open, or a family not read yet, would show "Zaten yayında" or "Kısmen yayında, 1/8"
   // for a moment and then change ("değer flaşı yok").
   const statusSettling = pageSettling || (card.mode === 'PUBLISH' && Boolean(productId) && (!publication.isFetchedAfterMount || familyStatuses.some(status => !status.isFetchedAfterMount)))
   const publicationCheckUnavailable = Boolean(card.mode === 'PUBLISH' && productId && publication.isError && !publication.data)
@@ -421,7 +421,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
     <div className="publish-platform-card-top">
     <button type="button" className={`publish-platform-card-head${refreshAction ? ' has-refresh' : ''}`} onClick={onSelect} aria-pressed={selected} aria-describedby={issueDescriptionIds} title={card.mode === 'READ_ONLY' ? readOnlyTitle : alreadyPublished ? 'Ürün bu platformda zaten yayında.' : undefined} disabled={settling || card.mode === 'READ_ONLY' || isPublicationSelectionDisabled(selectionStatus, selected, publicationCheckPending, publicationCheckUnavailable, selectionBlocked)}>
       <span className={`publish-platform-mark ${card.tone}`}><img className={`publish-platform-logo ${platformLogoClass(card.connection.platformCode)}`} src={platformLogoSource(card.connection.platformCode) ?? '/platforms/trendyol.webp'} alt="" aria-hidden="true" /></span>
-      <span><strong>{card.name}</strong><small>{settling ? 'Yayın durumu yükleniyor' : mappingFetching ? fetchingLine : card.mode === 'READ_ONLY' ? 'Dış yazma kapalı · yayın kuyruğu devre dışı' : alreadyPublished ? 'Zaten yayında · yeniden seçilemez' : publicationCheckPending ? 'Yayın durumu kontrol ediliyor…' : publicationCheckUnavailable ? 'Yayın durumu doğrulanamadı' : shopifyCapabilityCheckPending ? 'Shopify yazma izinleri kontrol ediliyor…' : selected ? 'Yayın için seçildi' : mappingCheckPending ? 'Zorunlu alanlar kontrol ediliyor…' : selectionBlocked ? 'Zorunlu eksikler giderilmeden seçilemez' : pttAvmRetry ? "Tekrar denemek için seçip Yayınla'ya basın" : 'Yayın için seçilmedi'}</small></span>
+      <span><strong>{card.name}</strong><small>{settling ? 'Yayın durumu yükleniyor' : mappingFetching ? fetchingLine : card.mode === 'READ_ONLY' ? 'Dış yazma kapalı, yayın kuyruğu devre dışı' : alreadyPublished ? 'Zaten yayında, yeniden seçilemez' : publicationCheckPending ? 'Yayın durumu kontrol ediliyor…' : publicationCheckUnavailable ? 'Yayın durumu doğrulanamadı' : shopifyCapabilityCheckPending ? 'Shopify yazma izinleri kontrol ediliyor…' : selected ? 'Yayın için seçildi' : mappingCheckPending ? 'Zorunlu alanlar kontrol ediliyor…' : selectionBlocked ? 'Zorunlu eksikler giderilmeden seçilemez' : pttAvmRetry ? "Tekrar denemek için seçip Yayınla'ya basın" : 'Yayın için seçilmedi'}</small></span>
       {refreshAction && <span className="publish-platform-head-gap" aria-hidden="true" />}
       <i className={`publish-platform-toggle ${selected && !settling ? 'on' : ''}`} aria-hidden="true"><b /></i>
     </button>

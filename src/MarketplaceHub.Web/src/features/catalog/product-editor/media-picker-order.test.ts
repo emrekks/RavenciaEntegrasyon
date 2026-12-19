@@ -19,6 +19,6 @@ describe('the variant picture window order', () => {
 
   it('numbers the pictures in that order', () => {
     expect(mediaPickerLabel(0, false)).toBe('Görsel 01')
-    expect(mediaPickerLabel(13, true)).toBe('Görsel 14 · Yüklenen')
+    expect(mediaPickerLabel(13, true)).toBe('Görsel 14, Yüklenen')
   })
 })

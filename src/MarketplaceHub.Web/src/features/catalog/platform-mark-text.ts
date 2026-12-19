@@ -1,22 +1,22 @@
 import type { ProductPlatformBreakdownCounts } from './product-platform-status'
 
-// The text of a marketplace logo's hover card in the products list (owner, 17 Dec 2026: it repeated itself; no " · " between parts). Every fact stands once:
+// The text of a marketplace logo's hover card in the products list (owner, 17 Dec 2026: it repeated itself; no ", " between parts). Every fact stands once:
 //   **Hepsiburada** {{part|Kısmen Yayında}}        the name (bold) and ONE overall state as a small coloured badge (RowTip draws the marks)
 //   18 varyant: 13 eşleşti, 5 onay bekliyor          the variants by state, only the parts that hold any
 //   Satış Durumu: 13 bilinmiyor                      only when it adds information (8 satışta, 5 kapalı)
 // Kept apart from the state words (product-platform-status.ts) and the logo (PlatformSaleMark.tsx) so each can change on its own.
 
-/** The overall state of a label ("Hepsiburada: Kısmen Yayında · Onay Bekliyor (13/18)"): without the name, the (n/m) and what the lines below say. */
+/** The overall state of a label ("Hepsiburada: Kısmen Yayında, Onay Bekliyor (13/18)"): without the name, the (n/m) and what the lines below say. */
 export function platformStateWord(platform: string, label: string, rejectionReason?: string | null) {
   let word = label.startsWith(`${platform}: `) ? label.slice(platform.length + 2) : label.startsWith(`${platform} `) ? label.slice(platform.length + 1) : label
-  word = word.replace(/\s*\(\d+\/\d+(?: Varyant)?\)/g, '').replace(/^\d+\/\d+ Varyant Eşleşmesi Var · /, '')
+  word = word.replace(/\s*\(\d+\/\d+(?: Varyant)?\)/g, '').replace(/^\d+\/\d+ Varyant Eşleşmesi Var, /, '')
   const reason = rejectionReason?.trim()
-  if (reason) word = word.replace(` · ${reason}`, '')
+  if (reason) word = word.replace(`, ${reason}`, '')
   // The closed count of a partly closed state stands in the sale line (a reason after it stays here: only this line has it).
-  word = word.replace(/ · \d+\/\d+ Varyant Satışa Kapalı$/, '')
+  word = word.replace(/, \d+\/\d+ Varyant Satışa Kapalı$/, '')
   // "Onay Bekliyor" is a count of the variants line, not part of the state.
-  const waiting = / · Onay Bekliyor$/.test(word)
-  return { state: word.replace(/ · Onay Bekliyor$/, '').replaceAll(' · ', ', '), waiting }
+  const waiting = /, Onay Bekliyor$/.test(word)
+  return { state: word.replace(/, Onay Bekliyor$/, ''), waiting }
 }
 
 const pieces = (parts: Array<[number, string]>) => parts.filter(([count]) => count > 0).map(([count, text]) => `${count} ${text}`).join(', ')

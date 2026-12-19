@@ -165,7 +165,7 @@ describe('PlatformUpdateDialog', () => {
   it('parts the fields from the stores under their own titles', () => {
     render(['ty'], ['TITLE'])
     expect([...document.querySelectorAll('.platform-update-section-head h3')].map(node => node.textContent)).toEqual(['Gönderilecek Bilgiler', 'Platformlar'])
-    expect(document.querySelectorAll('.platform-update-section-head small')[1]?.textContent).toBe('1/3 mağaza seçili · 1 mağaza güncellenemez')
+    expect(document.querySelectorAll('.platform-update-section-head small')[1]?.textContent).toBe('1/3 Mağaza Seçili, 1 Mağaza Güncellenemez')
   })
 
   it('picks every shown field or none, leaving the linked fields to follow theirs', () => {
@@ -232,10 +232,10 @@ describe('PlatformUpdateDialog', () => {
     const draw = (selectedIds: string[]) => act(() => root?.render(<PlatformUpdateDialog targets={[open, closed]} selectedIds={selectedIds} onSelectedIdsChange={vi.fn()} fields={['PRICE', 'STOCK']} onFieldsChange={vi.fn()} openGroups={allGroups} onOpenGroupsChange={vi.fn()} submitting={false} onClose={vi.fn()} onSave={onSave} onSend={vi.fn()} />))
     draw(['ty', 'n11'])
     const n11 = card('N11 Mağaza')!
-    expect(n11.textContent).toContain('Dış Yazma Ana Anahtarı kapalı · Entegrasyonlar › mağaza › Pazaryerine Yazma’dan açılır')
+    expect(n11.textContent).toContain('Dış Yazma Ana Anahtarı kapalı, Entegrasyonlar › mağaza › Pazaryerine Yazma’dan açılır')
     expect(n11.className).toContain('is-write-closed')
     expect(n11.querySelector<HTMLButtonElement>('.publish-platform-card-head')!.disabled).toBe(false)
-    expect(document.body.textContent).toContain('2/2 mağaza seçili')
+    expect(document.body.textContent).toContain('2/2 Mağaza Seçili')
     expect(document.querySelector('.platform-update-footer small')?.textContent).toBe('N11 Mağaza için pazaryerine yazma kapalı; Gönder bekler, Kaydet seçimi saklar.')
     expect(button('Gönder').disabled).toBe(true)
     expect(button('Kaydet').disabled).toBe(false)
@@ -253,7 +253,7 @@ describe('PlatformUpdateDialog', () => {
     const ptt = (manualWritesEnabled?: boolean): PlatformUpdateTarget => ({ connection: testConnection({ id: 'ptt', platformCode: 'PTTAVM', displayName: 'PttAVM Mağaza', externalStoreId: 'ptt-store', status: 'ACTIVE', externalWritesEnabled: true }), capabilities: { writable: true, content: true }, manualWritesEnabled })
     const draw = (store: PlatformUpdateTarget) => act(() => root?.render(<PlatformUpdateDialog targets={[store]} selectedIds={['ptt']} onSelectedIdsChange={vi.fn()} fields={['TITLE']} onFieldsChange={vi.fn()} openGroups={allGroups} onOpenGroupsChange={vi.fn()} submitting={false} onClose={vi.fn()} onSave={vi.fn()} onSend={vi.fn()} />))
     draw(ptt(false))
-    expect(card('PttAVM Mağaza')?.textContent).toContain('Manuel Dış Yazmalar kapalı · Entegrasyonlar › mağaza › Pazaryerine Yazma’dan açılır')
+    expect(card('PttAVM Mağaza')?.textContent).toContain('Manuel Dış Yazmalar kapalı, Entegrasyonlar › mağaza › Pazaryerine Yazma’dan açılır')
     expect(button('Gönder').disabled).toBe(true)
     draw(ptt(undefined))
     expect(card('PttAVM Mağaza')?.textContent).not.toContain('kapalı')

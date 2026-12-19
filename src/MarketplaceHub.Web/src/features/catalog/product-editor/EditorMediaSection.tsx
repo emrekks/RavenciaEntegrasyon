@@ -240,7 +240,7 @@ export function EditorMediaSection({ editor }: { editor: EditorContext }) {
                   event => { event.stopPropagation(); if (isSizeChart) setSizeChartPicking(false); else markSizeChart(ownedUrl ?? url) }
                 } />
               }
-              <MediaZoomButton onZoom={() => setLightboxImage({ url, title: isProductMedia ? form.title || 'Ürün Görseli' : `${form.title || 'Ürün'} · Renk Ailesi`, modelCode: form.modelCode })} />
+              <MediaZoomButton onZoom={() => setLightboxImage({ url, title: isProductMedia ? form.title || 'Ürün Görseli' : `${form.title || 'Ürün'}, Renk Ailesi`, modelCode: form.modelCode })} />
               {isProductMedia
                 ? <button type="button"
                   className="image-remove-btn"
@@ -268,7 +268,7 @@ export function EditorMediaSection({ editor }: { editor: EditorContext }) {
                 </button>
                 }
               <MediaMoveButtons index={index} count={mediaStrip.length} onMove={target => reorderMedia(index, target)} disabled={submitting || Boolean(deletingProductMediaKey)} />
-              <figcaption>{pictureColourCaption(ref) || (isProductMedia ? (ownPosition === 0 ? 'Ana görsel' : `${ownPosition + 1}. görsel`) : 'Renk varyantı görseli')}<span className="media-drag-hint"> · sürükle</span></figcaption>
+              <figcaption>{pictureColourCaption(ref) || (isProductMedia ? (ownPosition === 0 ? 'Ana görsel' : `${ownPosition + 1}. görsel`) : 'Renk varyantı görseli')}<span className="media-drag-hint">, sürükle</span></figcaption>
             </figure>
           })}
           <MediaAddTile hint={mediaUploadHint} disabled={submitting} onOpen={() => mediaFileInputRef.current?.click()} onFiles={handleMediaFiles} />

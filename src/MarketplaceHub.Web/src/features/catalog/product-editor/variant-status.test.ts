@@ -8,7 +8,7 @@ describe('variantStatus', () => {
   it('is red with the marketplace reason for a refused variant', () => {
     const status = variantStatus({ ...ok, platformStatuses: [{ ...trendyol, listingStatus: 'REJECTED', rejectionReason: 'Hatalı Görsel Linki' }] })
     expect(status.tone).toBe('error')
-    expect(status.lines).toEqual([{ tone: 'error', text: 'Trendyol: Reddedildi · Hatalı Görsel Linki' }])
+    expect(status.lines).toEqual([{ tone: 'error', text: 'Trendyol: Reddedildi, Hatalı Görsel Linki' }])
   })
 
   it('names a refusal without a reason plainly', () => {
@@ -45,8 +45,8 @@ describe('variantStatus', () => {
   it('is blue while approval is pending, a refused variant was sent again or its card is being updated', () => {
     expect(variantStatus({ ...ok, platformStatuses: [{ ...trendyol, listingStatus: 'APPROVAL_PENDING' }] })).toEqual({ tone: 'pending', lines: [{ tone: 'pending', text: 'Trendyol: Onay bekliyor' }] })
     const resent = variantStatus({ ...ok, platformStatuses: [{ ...trendyol, status: 'UPDATE_UNAPPROVED_SUBMITTED', listingStatus: 'REJECTED', rejectionReason: 'Hatalı Görsel Linki' }] })
-    expect(resent).toEqual({ tone: 'pending', lines: [{ tone: 'pending', text: 'Trendyol: Onaya gönderildi (yeniden), sonuç bekleniyor · Önceki ret · Hatalı Görsel Linki' }] })
-    expect(variantStatus({ ...ok, platformStatuses: [{ ...trendyol, status: 'UPDATE_IN_PROGRESS', isMatched: true, listingStatus: 'LIVE' }] }).lines).toEqual([{ tone: 'pending', text: 'Trendyol: Yayında · güncelleniyor' }])
+    expect(resent).toEqual({ tone: 'pending', lines: [{ tone: 'pending', text: 'Trendyol: Onaya gönderildi (yeniden), sonuç bekleniyor, Önceki ret, Hatalı Görsel Linki' }] })
+    expect(variantStatus({ ...ok, platformStatuses: [{ ...trendyol, status: 'UPDATE_IN_PROGRESS', isMatched: true, listingStatus: 'LIVE' }] }).lines).toEqual([{ tone: 'pending', text: 'Trendyol: Yayında, güncelleniyor' }])
     expect(variantStatus({ ...ok, platformStatuses: [{ ...trendyol, status: 'REJECTED', listingStatus: 'REJECTED' }] }).tone).toBe('error')
   })
 })

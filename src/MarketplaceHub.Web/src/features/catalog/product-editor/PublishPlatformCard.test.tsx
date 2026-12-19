@@ -183,7 +183,7 @@ describe('PublishPlatformCard first frames', () => {
     expect(article().classList.contains('is-settling')).toBe(true)
     expect(container.querySelector('.publish-platform-toggle.on')).toBeNull()
     await render({ settling: false })
-    expect(subtitle()).toBe('Zaten yayında · yeniden seçilemez')
+    expect(subtitle()).toBe('Zaten yayında, yeniden seçilemez')
   })
 })
 
@@ -217,7 +217,7 @@ describe('PublishPlatformCard status steps', () => {
     expect(counts()).toEqual([])
     expect(pill().querySelector('.publish-steps-label')?.textContent).toBe('Yayına Hazır')
     expect(pill().getAttribute('aria-label')).toBe('Trendyol: Yayına Hazır')
-    expect([...pill().querySelectorAll('.publish-step')].map(step => step.getAttribute('title'))).toEqual(['Hazırlık · Tamam', 'Gönderim · Sırada', 'Onay · Bekliyor', 'Yayında · Bekliyor'])
+    expect([...pill().querySelectorAll('.publish-step')].map(step => step.getAttribute('title'))).toEqual(['Hazırlık, Tamam', 'Gönderim, Sırada', 'Onay, Bekliyor', 'Yayında, Bekliyor'])
     // The pill is the cell's one control: no refresh icon beside it, no job line under it.
     expect(fact().querySelectorAll('button')).toHaveLength(1 + popover().querySelectorAll('button').length)
     expect(fact().querySelector('small')).toBeNull()
@@ -228,7 +228,7 @@ describe('PublishPlatformCard status steps', () => {
     await render({ familyProductIds: ['p1', 'p2'] })
     await answer('p1', { actualStatus: 'LIVE', profileId: 'pr1' })
     await answer('p2', { actualStatus: 'LIVE' })
-    expect(subtitle()).toBe('Zaten yayında · yeniden seçilemez')
+    expect(subtitle()).toBe('Zaten yayında, yeniden seçilemez')
     expect(steps()).toEqual(['done', 'done', 'done', 'done'])
     expect(counts()).toEqual([])
     expect(popover().querySelector('.publish-issue-empty')).toBeNull()

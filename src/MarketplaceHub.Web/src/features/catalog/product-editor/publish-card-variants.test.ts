@@ -43,11 +43,11 @@ describe('publish card variant presence', () => {
   it('names the card closure reason and marks a blacklisted one as blocking', () => {
     const closedRow = (reason: string | null) => row(status('c1', { isLinked: true, isMatched: true, saleState: 'OFF_SALE', saleStateReason: reason }))
     const all = publishCardVariantLinks([closedRow('BLACKLISTED'), closedRow('BLACKLISTED')], 'c1')
-    expect(offSaleSummary(all.linked, all.offSale, all.offSaleStockZero, all.offSaleReasons)).toMatchObject({ allClosed: true, blocking: true, label: 'Satışa Kapalı · Kara Listede' })
+    expect(offSaleSummary(all.linked, all.offSale, all.offSaleStockZero, all.offSaleReasons)).toMatchObject({ allClosed: true, blocking: true, label: 'Satışa Kapalı, Kara Listede' })
     const some = publishCardVariantLinks([closedRow('ARCHIVED'), closedRow('STOCK_ZERO'), row(status('c1', { isLinked: true, isMatched: true, saleState: 'ON_SALE' }))], 'c1')
     expect(offSaleSummary(some.linked, some.offSale, some.offSaleStockZero, some.offSaleReasons)).toMatchObject({ allClosed: false, blocking: false, label: '1/3 Varyant Satışa Kapalı (Arşivde)' })
     const priceZero = publishCardVariantLinks([closedRow('PRICE_ZERO')], 'c1')
-    expect(offSaleSummary(priceZero.linked, priceZero.offSale, priceZero.offSaleStockZero, priceZero.offSaleReasons)?.label).toBe('Satışa Kapalı · Fiyat 0')
+    expect(offSaleSummary(priceZero.linked, priceZero.offSale, priceZero.offSaleStockZero, priceZero.offSaleReasons)?.label).toBe('Satışa Kapalı, Fiyat 0')
     const unnamed = publishCardVariantLinks([closedRow(null)], 'c1')
     expect(offSaleSummary(unnamed.linked, unnamed.offSale, unnamed.offSaleStockZero, unnamed.offSaleReasons)?.label).toBe('Satışa Kapalı')
   })

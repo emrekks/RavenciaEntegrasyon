@@ -29,7 +29,7 @@ describe('publication job popup', () => {
   })
 
   it('shows the progress it knows and nothing when it knows none', () => {
-    expect(publicationJobProgress(job)).toBe('%40 · 2/5 · Renkler gönderiliyor')
+    expect(publicationJobProgress(job)).toBe('%40, 2/5, Renkler gönderiliyor')
     expect(publicationJobProgress({ ...job, progressPercent: null, progressTotal: null, progressLabel: null })).toBeNull()
   })
 })

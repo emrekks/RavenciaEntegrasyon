@@ -19,5 +19,5 @@ export function mediaPickerRefs(strip: readonly string[], extraUrls: readonly st
 
 export function mediaPickerLabel(index: number, pendingUpload: boolean): string {
   const label = `Görsel ${String(index + 1).padStart(2, '0')}`
-  return pendingUpload ? `${label} · Yüklenen` : label
+  return pendingUpload ? `${label}, Yüklenen` : label
 }

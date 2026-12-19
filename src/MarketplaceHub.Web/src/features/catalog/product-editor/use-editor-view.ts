@@ -209,7 +209,7 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
     ? coloursWithMixedPictures(variantRows.map(row => ({ colour: rowColour(row), refs: outgoingByRow.get(row.key)?.refs ?? [] })))
     : []
   const hasMediaTiles = mediaUrls.length > 0 || mediaFiles.length > 0 || familyOnlyMediaItems.length > 0
-  const mediaUploadHint = "Adet sınırı yok · JPEG, PNG veya WebP · WebP ve 6 MB üstü JPEG'e çevrilir"
+  const mediaUploadHint = "Adet sınırı yok, JPEG, PNG veya WebP, WebP ve 6 MB üstü JPEG'e çevrilir"
   const mediaChoices: ProductMediaOption[] = variantMediaChoices({ mediaStrip, extraUrls: [...mediaUrls, ...familyMediaUrls.filter(url => !pendingRemovalMediaKeys.has(mediaImageKey(url))), ...assignedMediaUrls], mediaFiles, chartKey })
   const bulkMediaGroups = useMemo<VariantMediaGroup[]>(() => variantMediaGroups({ productOptions: productToEdit.data?.options, optionRequirements, attributeSelections, variantRows, removedVariantCount: removedVariantIds.length }),
     [attributeSelections, optionRequirements, productToEdit.data?.options, removedVariantIds.length, variantRows])

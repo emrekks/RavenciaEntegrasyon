@@ -28,7 +28,7 @@ describe('publish gaps, one per field', () => {
   it('makes one gap of a field the panel and the store both miss, with both findings', () => {
     const issues = onHepsiburada(publicationProductChecks({ ...draft, brandId: 'b1', attributeSelections: { kal: ['kal-0'] } }, state), [noValue('Materyal', 'mat', 'Materyal')])
     expect(namesOf(issues)).toEqual(['Materyal'])
-    expect(issues[0].detail).toBe('Materyal zorunludur. · Zorunlu Hepsiburada özelliği (Materyal) için değer yok.')
+    expect(issues[0].detail).toBe('Materyal zorunludur., Zorunlu Hepsiburada özelliği (Materyal) için değer yok.')
     expect(issues[0].field).toBe('attribute:mat')
     expect(gapNeedText(issues[0], 'Hepsiburada')).toBe('Panelde zorunlu; Hepsiburada da istiyor.')
   })

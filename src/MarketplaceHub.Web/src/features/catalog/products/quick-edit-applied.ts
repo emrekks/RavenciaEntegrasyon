@@ -23,6 +23,6 @@ export function appliedText(who: string, count: number, input: AppliedInput) {
   return `${prefix}${body}.${saveHint}`
 }
 
-/** The window's line after Uygula: `summary` is the selection's "Bordo · 6 varyant" (its head leads the line). */
+/** The window's line after Uygula: `summary` is the selection's "Bordo, 6 varyant" (its head leads the line). */
 export const appliedAfter = (summary: string, count: number, input: AppliedInput) => appliedText(summary.replace(/, \d+ varyant$/, ''), count, input)
 export const priceLabelOf = (kind: string, takesList: boolean) => kind === 'both' && takesList ? 'satış ve liste fiyatı' : kind === 'list' ? 'liste fiyatı' : 'satış fiyatı'

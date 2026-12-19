@@ -22,8 +22,8 @@ describe('productSyncPercent', () => {
 
 describe('productSyncLabel', () => {
   it('drops the leading count and groups Turkish style', () => {
-    expect(productSyncLabel('1,018 · Alınan 1,018 · İşlenen 587 · Atlanan 0 · Hatalı 0')).toBe('Alınan 1.018 · İşlenen 587 · Atlanan 0 · Hatalı 0')
-    expect(productSyncLabel('1,018 / 5,000 · Alınan 1,018 · Hatalı 0')).toBe('Alınan 1.018 · Hatalı 0')
+    expect(productSyncLabel('1,018 · Alınan 1,018 · İşlenen 587 · Atlanan 0 · Hatalı 0')).toBe('Alınan 1.018, İşlenen 587, Atlanan 0, Hatalı 0')
+    expect(productSyncLabel('1,018 / 5,000 · Alınan 1,018 · Hatalı 0')).toBe('Alınan 1.018, Hatalı 0')
   })
   it('keeps a label without counts', () => {
     expect(productSyncLabel('Kuyrukta bekliyor')).toBe('Kuyrukta bekliyor')

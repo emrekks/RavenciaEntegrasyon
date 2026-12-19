@@ -26,7 +26,7 @@ export type PublishStepsInput = {
   optionalWarnings: number
   /** Every variant is live and none is missing. */
   live: boolean
-  /** Live, but the marketplace closed every variant ("Satışa Kapalı · {reason}") or some ("Kısmen Satışta") for a
+  /** Live, but the marketplace closed every variant ("Satışa Kapalı, {reason}") or some ("Kısmen Satışta") for a
    *  reason other than a stock of 0: the label it reads instead of "Yayında". The steps stay done: the listing is there. */
   saleClosedLabel?: string | null
   /** Partly live: how many of how many (variants, or colour cards of the family). */
@@ -152,8 +152,8 @@ const stateWords: Record<PublishStepState, string> = { done: 'Tamam', next: 'Sı
 
 export function publishStepTitle(index: number, state: PublishStepState, steps: PublishSteps) {
   const name = publishStepNames[index]
-  if (state === 'half' && steps.counts.partial) return `${name} · ${steps.counts.partial}`
-  return `${name} · ${stateWords[state]}`
+  if (state === 'half' && steps.counts.partial) return `${name}, ${steps.counts.partial}`
+  return `${name}, ${stateWords[state]}`
 }
 
 /** The pill's one accessible name: "Trendyol: Kısmen Yayında, 21/42 varyant yayında; 1 zorunlu eksik, 2 uyarı". */

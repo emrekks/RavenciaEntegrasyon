@@ -134,7 +134,7 @@ describe('PublishIssueBadge chips', () => {
     act(() => { optional[0].dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
     expect(document.querySelector('[role="tooltip"]:not(.publish-issue-tooltip)')).toBeNull()
     expect(optional[0].hasAttribute('aria-describedby')).toBe(false)
-    expect(optional[0].getAttribute('aria-label')).toBe('Kalınlık. “Orta” için değer eşlemesi yok. · “İnce” için değer eşlemesi yok.')
+    expect(optional[0].getAttribute('aria-label')).toBe('Kalınlık. “Orta” için değer eşlemesi yok., “İnce” için değer eşlemesi yok.')
     act(() => optional[0].click())
     expect(openKalinlik).toHaveBeenCalledOnce()
     expect(openKumas).not.toHaveBeenCalled()
@@ -221,7 +221,7 @@ describe('PublishIssueBadge steps', () => {
       dialog.setAttribute('aria-modal', 'true')
       const openJob = vi.fn(() => { document.body.append(dialog) })
       act(() => root.render(<PublishIssueBadge variant="steps" id="st" label="Trendyol: Kısmen Yayında, 21/42 varyant yayında; 1 zorunlu eksik" trigger={<span className="steps-probe">adımlar</span>}
-        lead={<><strong>21/42 varyant yayında</strong><span>İnceleme bekliyor · Web Color eşlenmemiş.</span></>}
+        lead={<><strong>21/42 varyant yayında</strong><span>İnceleme bekliyor, Web Color eşlenmemiş.</span></>}
         actions={[{ key: 'refresh', label: 'Durumu Yenile', icon: null, onRun: refresh, busy: true, ariaLabel: 'Trendyol yayın durumu sorgulanıyor' }, { key: 'job', label: 'İş Ayrıntısı', icon: null, onRun: openJob }]}
         heading="Yayın için 1 eksik var" rows={[{ key: 'k', title: 'Web Color', detail: 'Eşlenmemiş.', onRun: fix }]} requiredCount={1} />))
       const trigger = container.querySelector<HTMLButtonElement>('.publish-issue-trigger')!
@@ -234,7 +234,7 @@ describe('PublishIssueBadge steps', () => {
       expect(fix).not.toHaveBeenCalled()
       const popover = container.querySelector('.publish-issue-tooltip.is-open')!
       expect(popover.firstElementChild?.className).toBe('publish-issue-lead')
-      expect(popover.querySelector('.publish-issue-lead')?.textContent).toBe('21/42 varyant yayındaİnceleme bekliyor · Web Color eşlenmemiş.')
+      expect(popover.querySelector('.publish-issue-lead')?.textContent).toBe('21/42 varyant yayındaİnceleme bekliyor, Web Color eşlenmemiş.')
       expect(popover.lastElementChild?.className).toBe('publish-issue-actions')
       const actions = [...popover.querySelectorAll<HTMLButtonElement>('.publish-issue-action')]
       expect(actions.map(action => action.textContent)).toEqual(['Durumu Yenile', 'İş Ayrıntısı'])

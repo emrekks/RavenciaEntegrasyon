@@ -36,8 +36,8 @@ export function isPlatformUpdateSelectable(target: PlatformUpdateTarget) {
 // and on PttAVM its Manuel Dış Yazmalar too; the automatic price/stock switch ("Otomatik Dış Yazmalar") does not apply.
 // The server's own switch is not shown to the panel; the send names it when it is closed. '' when nothing known is closed.
 export function platformUpdateWriteClosed(target: PlatformUpdateTarget) {
-  if (target.connection.externalWritesEnabled === false) return `Dış Yazma Ana Anahtarı kapalı · ${writeSwitchPlace}`
-  if (target.connection.platformCode.trim().toUpperCase() === 'PTTAVM' && target.manualWritesEnabled === false) return `Manuel Dış Yazmalar kapalı · ${writeSwitchPlace}`
+  if (target.connection.externalWritesEnabled === false) return `Dış Yazma Ana Anahtarı kapalı, ${writeSwitchPlace}`
+  if (target.connection.platformCode.trim().toUpperCase() === 'PTTAVM' && target.manualWritesEnabled === false) return `Manuel Dış Yazmalar kapalı, ${writeSwitchPlace}`
   return ''
 }
 
@@ -209,7 +209,7 @@ export function PlatformUpdateDialog({
             <PlatformUpdateSectionHead id="platform-update-stores-title"
               title="Platformlar"
               hint={
-              `${selected.length}/${selectable.length} mağaza seçili${selectable.length < targets.length ? ` · ${targets.length - selectable.length} mağaza güncellenemez` : ''}`
+              `${selected.length}/${selectable.length} Mağaza Seçili${selectable.length < targets.length ? `, ${targets.length - selectable.length} Mağaza Güncellenemez` : ''}`
             }>
               {selectable.length > 0 && <>
                 <button type="button" disabled={submitting || allStoresPicked} onClick={() => selectStores(selectableIds)}>Tümünü Seç</button>

@@ -34,13 +34,13 @@ describe('publication job inline state', () => {
     expect(publicationJobInline(job({ lastErrorSummary: 'N11 ürün açma görevinin sonucu bekleniyor.' })))
       .toEqual({ state: 'running', message: 'Yayın işlemi: N11 ürün açma görevinin sonucu bekleniyor.' })
     expect(publicationJobInline(job({ status: 'RETRY_SCHEDULED', progressLabel: 'Varyantlar', progressPercent: 140, progressCurrent: 3, progressTotal: 4 })))
-      .toEqual({ state: 'running', message: `Varyantlar: %100 · ${(3).toLocaleString('tr-TR')} / ${(4).toLocaleString('tr-TR')}` })
+      .toEqual({ state: 'running', message: `Varyantlar: %100, ${(3).toLocaleString('tr-TR')} / ${(4).toLocaleString('tr-TR')}` })
     expect(publicationJobInline(job({ status: 'PENDING' }))).toEqual({ state: 'running', message: `Yayın işlemi: ${statusLabel('PENDING')}` })
   })
 
   it('leaves one line for a job that stopped on its own', () => {
     expect(publicationJobInline(job({ status: 'BLOCKED', lastErrorSummary: 'Görsel eksik.' })))
-      .toEqual({ state: 'settled', message: `${statusLabel('BLOCKED')} · Görsel eksik.`, tone: 'danger' })
+      .toEqual({ state: 'settled', message: `${statusLabel('BLOCKED')}, Görsel eksik.`, tone: 'danger' })
     expect(publicationJobInline(job({ status: 'CANCELLED' }))).toEqual({ state: 'settled', message: statusLabel('CANCELLED'), tone: 'muted' })
   })
 })

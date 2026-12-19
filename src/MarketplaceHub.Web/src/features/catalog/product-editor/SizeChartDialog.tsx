@@ -59,7 +59,7 @@ function formatCost(result: SizeChartResult) {
   const parts: string[] = []
   if (result.inputTokens != null || result.outputTokens != null) parts.push(`${(result.inputTokens ?? 0).toLocaleString('tr-TR')} / ${(result.outputTokens ?? 0).toLocaleString('tr-TR')} token`)
   if (result.costUsd != null) parts.push(`$${result.costUsd.toFixed(4)}`)
-  return parts.join(' · ')
+  return parts.join(', ')
 }
 
 export function SizeChartDialog({ productId, sizes, onClose, onUse }: { productId: string; sizes: string[]; onClose: () => void; onUse: (url: string) => void }) {

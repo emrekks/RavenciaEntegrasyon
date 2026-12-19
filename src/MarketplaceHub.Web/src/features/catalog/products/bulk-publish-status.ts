@@ -105,7 +105,7 @@ export function summarizeBulkPublishStatus(products: ReadonlyArray<{ platformSta
     return { total, counts, label, detail: null, tone: singleBucketTones[bucket], allLive: bucket === 'live' }
   }
 
-  const detail = present.map(bucket => `${format(counts[bucket])} ${bucketCountLabels[bucket]}`).join(' · ')
+  const detail = present.map(bucket => `${format(counts[bucket])} ${bucketCountLabels[bucket]}`).join(', ')
   const tone: BulkPublishStatusTone = counts.error + counts.notFound > 0 ? 'warning' : counts.live + counts.partial + counts.processing + counts.linked > 0 ? 'info' : 'neutral'
   return { total, counts, label: `${format(counts.live)}/${format(total)} Kayıt Yayında`, detail, tone, allLive: false }
 }
@@ -149,7 +149,7 @@ export function bulkPublishModelTooltip(rows: readonly BulkPublishModelRow[], li
       if (complete) parts.push('Tam')
       if (row.missing) parts.push(`${format(row.missing)} eksik`)
       if (row.unknown) parts.push(`${format(row.unknown)} bilinmiyor`)
-      return { ...row, complete, text: parts.join(' · ') }
+      return { ...row, complete, text: parts.join(', ') }
     }),
     moreCount: rows.length - shown.length
   }

@@ -30,11 +30,11 @@ export function publicationJobInline(job: PublicationJobSnapshot | null | undefi
   if (isApprovalWaitJob(job)) return { state: 'hidden' }
   const summary = publicationJobSummary(job.lastErrorSummary)
   if (isSettledPublicationJob(status)) {
-    return { state: 'settled', message: summary ? `${statusLabel(status)} · ${summary}` : statusLabel(status), tone: status === 'CANCELLED' ? 'muted' : 'danger' }
+    return { state: 'settled', message: summary ? `${statusLabel(status)}, ${summary}` : statusLabel(status), tone: status === 'CANCELLED' ? 'muted' : 'danger' }
   }
   const percent = job.progressPercent == null ? null : Math.max(0, Math.min(100, job.progressPercent))
   const counts = job.progressTotal == null ? '' : `${job.progressCurrent.toLocaleString('tr-TR')} / ${job.progressTotal.toLocaleString('tr-TR')}`
-  const progress = percent !== null ? [`%${percent}`, counts].filter(Boolean).join(' · ') : counts
+  const progress = percent !== null ? [`%${percent}`, counts].filter(Boolean).join(', ') : counts
   const label = job.progressLabel?.trim() || 'Yayın işlemi'
   return { state: 'running', message: `${label}: ${summary || progress || statusLabel(status)}` }
 }

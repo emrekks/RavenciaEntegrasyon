@@ -28,12 +28,12 @@ function platformLine(status: VariantPlatformStatus): VariantStatusLine | null {
   const listing = status.listingStatus?.trim().toUpperCase() ?? ''
   // The card's own state (its profile): an update job writes UPDATE_QUEUED / UPDATE_*_SUBMITTED / UPDATE_IN_PROGRESS.
   const updating = isProductUpdateInFlight(status.status)
-  const reason = status.rejectionReason?.trim() ? ` · ${status.rejectionReason.trim()}` : ''
-  if (listing === 'REJECTED' && updating) return { tone: 'pending', text: `${name}: Onaya gönderildi (yeniden), sonuç bekleniyor${reason ? ` · Önceki ret${reason}` : ''}` }
+  const reason = status.rejectionReason?.trim() ? `, ${status.rejectionReason.trim()}` : ''
+  if (listing === 'REJECTED' && updating) return { tone: 'pending', text: `${name}: Onaya gönderildi (yeniden), sonuç bekleniyor${reason ? `, Önceki ret${reason}` : ''}` }
   if (listing === 'REJECTED') return { tone: 'error', text: `${name}: Reddedildi${reason}` }
   if (status.isMissing) return { tone: 'error', text: `${name}: Pazaryerinde bulunamadı` }
   if (listing === 'APPROVAL_PENDING') return { tone: 'pending', text: `${name}: Onay bekliyor` }
-  if ((status.isMatched || listing === 'LIVE') && updating) return { tone: 'pending', text: `${name}: Yayında · güncelleniyor` }
+  if ((status.isMatched || listing === 'LIVE') && updating) return { tone: 'pending', text: `${name}: Yayında, güncelleniyor` }
   if (status.isMatched || listing === 'LIVE') return { tone: 'ok', text: `${name}: Eşleşti` }
   return null
 }

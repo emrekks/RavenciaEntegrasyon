@@ -117,7 +117,7 @@ export async function runMediaStep(input: MediaStepInput, progress: MediaStepPro
   })
   for (const [writeIndex, { variant, row }] of variantMediaWrites.entries()) {
     if (mediaFiles.length) input.showProgress(mediaSaveProgressMessage('variants', writeIndex, variantMediaWrites.length))
-    const altText = `${title} · ${row.optionSignature}`
+    const altText = `${title}, ${row.optionSignature}`
     const plan = variantMediaReconcilePlan(row.mediaRefs, storedUrlByFileId, pendingFileIds)
     const variantProductId = variantOwnerProductId(product.variants, variant.id, product.id)
     await reconcile(variantProductId, variant.id, plan.items, altText)
