@@ -22,7 +22,7 @@ internal sealed partial class OfferWriteShadow
         { PlatformCodes.Trendyol, PlatformCodes.N11, PlatformCodes.Shopify, PlatformCodes.Hepsiburada, PlatformCodes.Pazarama, PlatformCodes.PttAvm };
 
     private readonly ConcurrentDictionary<string, (bool On, long ReadAt)> decideFrom = new(StringComparer.Ordinal);
-    private long decidedByModel, decisionFellBack, decisionNoCode, decisionReadFailures;
+    private long decidedByModel, decisionFellBack, decisionNoCode, decisionReadFailures, confirmedReadFailures;
 
     // A fixed shadow (tests): the platforms whose builds decide from the model.
     internal IReadOnlySet<string> DecideFrom { get; init; } = new HashSet<string>(StringComparer.Ordinal);
@@ -31,6 +31,8 @@ internal sealed partial class OfferWriteShadow
     public long DecisionFellBack => Interlocked.Read(ref decisionFellBack);
     public long DecisionNoCode => Interlocked.Read(ref decisionNoCode);
     public long DecisionReadFailures => Interlocked.Read(ref decisionReadFailures);
+    // F3: reads of the send log's previous values (PriceStockSendLogRecorder) that failed or ran out of time: LastSent* was used.
+    public long ConfirmedReadFailures => Interlocked.Read(ref confirmedReadFailures);
 
     public bool DecidesFromModel(string? platformCode)
     {
@@ -86,8 +88,9 @@ internal sealed partial class OfferWriteShadow
         foreach (var platform in platformCodes) AcceptedReasons(platform);
     }
 
-    // The model rows of the given offers as they are committed now; null when they cannot be read in time.
-    internal async Task<IReadOnlyDictionary<Guid, OfferWriteState>?> ReadDecisionRowsAsync(AppDbContext db, Guid tenantId, Guid[] offerIds, CancellationToken cancellationToken)
+    // The model rows of the given offers as they are committed now; null when they cannot be read in time. decision: a build's
+    // send decision asks (else the send log's previous values), counted and logged apart.
+    internal async Task<IReadOnlyDictionary<Guid, OfferWriteState>?> ReadDecisionRowsAsync(AppDbContext db, Guid tenantId, Guid[] offerIds, CancellationToken cancellationToken, bool decision = true)
     {
         if (offerIds.Length == 0) return new Dictionary<Guid, OfferWriteState>();
         try
@@ -102,8 +105,9 @@ internal sealed partial class OfferWriteShadow
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            Interlocked.Increment(ref decisionReadFailures);
-            logger?.LogWarning(exception, "Offer write model decision: the model rows could not be read; the build decides by legacy");
+            Interlocked.Increment(ref decision ? ref decisionReadFailures : ref confirmedReadFailures);
+            if (decision) logger?.LogWarning(exception, "Offer write model decision: the model rows could not be read; the build decides by legacy");
+            else logger?.LogWarning(exception, "Offer write model: the send log's previous values could not be read from the model rows; LastSent* is used");
             return null;
         }
     }
