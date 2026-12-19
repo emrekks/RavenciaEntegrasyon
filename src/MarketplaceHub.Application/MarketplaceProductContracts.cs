@@ -416,5 +416,17 @@ public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, str
     // "Stok ve Fiyatı Yeniden Gönder" (owner, 18 Dec 2026): the kind the owner chose (StockResendKinds), kept on the job for
     // whoever reads it. The build reads HoldPrice, HoldStock and ResendPrice, never this, so a job queued before (none) is
     // rebuilt as it always was: ResendPrice means stock and price, else stock.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ResendKind = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ResendKind = null,
+    // Offer write model F4 (review of 20 Dec 2026): an automatic job's offers whose send the model decided otherwise than the legacy
+    // marks would (a lane left out for an accepted reason, a lane the model sends where legacy would settle it). The SUBMIT rebuild
+    // replays exactly these choices (PriceInventoryBuildOptions.ReplayModelChoices), so the request it checks is the queued one.
+    // Null on every other job and on jobs queued before.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<OfferModelChoice>? ModelChoices = null,
+    // F4b (review of 20 Dec 2026): the offers whose first price the build held only because the model row knows no confirmed price
+    // (LastSent* does): the SUBMIT rebuild, which reads no model row, holds them the same. Null on every other job.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? ModelFirstPriceHolds = null);
+
+// One offer's send as the model decided it in an automatic build: the fields used (a line build carries its line answer in both) and
+// the lanes left out for an accepted reason or the no-code rule (never settled, so their marks stay due).
+public sealed record OfferModelChoice(Guid OfferId, bool Stock, bool Price, bool SkippedStock = false, bool SkippedPrice = false);
 public sealed record BatchResult<T>(IReadOnlyList<T> Lines, string? ExternalOperationId, bool IsPartial);

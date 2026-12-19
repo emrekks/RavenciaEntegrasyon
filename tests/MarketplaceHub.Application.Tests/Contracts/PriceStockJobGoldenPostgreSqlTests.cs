@@ -17,7 +17,7 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // batch that outlives its window, Shopify's NOT_SENT and SHOPIFY_PRICE_ONLY_APPLIED lines, a refused unknown code and the
 // automatic send queue when an owner has turned the switches on.
 [Collection("postgres-integration")]
-public sealed class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     private static readonly DateTimeOffset Start = JobGolden.Start;
     private const string WritesOn = "{\"ExternalWritesEnabled\":true}";

@@ -265,10 +265,20 @@ internal static class FullStockReconcileHourly
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId) && x.CreatedAt >= lookback)
                 .Select(x => new { x.VariantId, x.CreatedAt, x.Result }).ToListAsync(cancellationToken))
             .GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.OrderBy(x => x.CreatedAt).Last());
-        var lastSent = (await db.ChannelOffers.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId) && x.Status == "ACTIVE")
-                .Select(x => new { x.VariantId, x.LastSentAt }).ToListAsync(cancellationToken))
-            .GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.Max(x => x.LastSentAt));
+        // F4: the offer's last confirmation and whether a send is on its way come from its model row (OfferConfirmed), LastSent*
+        // only for an offer without one. A send on its way counts as a send now (the window start), as a SUBMITTED log row does.
+        var offers = await db.ChannelOffers.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId) && x.Status == "ACTIVE")
+            .Select(x => new { x.Id, x.VariantId, x.LastSentAt }).ToListAsync(cancellationToken);
+        var model = await OfferConfirmedReader.RowsAsync(db, tenantId, offers.Select(x => x.Id), cancellationToken);
+        // Review of 20 Dec 2026: a send on its way counts only while its job is still queued, running or retrying (a stale record
+        // of a job that is over never holds the variant back hour after hour).
+        var inFlightJobs = model.Values.SelectMany(row => new[] { row.StockInFlightJobId, row.PriceInFlightJobId }).OfType<Guid>().Distinct().ToArray();
+        var activeJobs = inFlightJobs.Length == 0 ? new HashSet<Guid>() : (await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && inFlightJobs.Contains(x.Id) && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
+            .Select(x => x.Id).ToListAsync(cancellationToken)).ToHashSet();
+        var lastSent = offers.Select(x => (x.VariantId, At: LastSendAt(model.GetValueOrDefault(x.Id), x.LastSentAt, activeJobs, now)))
+            .GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.Max(x => x.At));
         // K2: order activity of the variants from the margin before the read on.
         var activity = await ActivityAsync(db, tenantId, connectionId, ids, readStart - MarketplaceComparisonPolicy.OrderActivityMargin, cancellationToken);
 
@@ -284,6 +294,13 @@ internal static class FullStockReconcileHourly
         }
         return facts;
     }
+
+    // K3's last send of an offer (F4): its model row's latest confirmation, or now while a send of it is on a job still queued,
+    // running or retrying; LastSentAt for an offer without a model row.
+    internal static DateTimeOffset? LastSendAt(OfferWriteState? row, DateTimeOffset? legacyAt, IReadOnlySet<Guid> activeJobs, DateTimeOffset now) =>
+        row is null ? legacyAt
+        : row.StockInFlightJobId is { } stockJob && activeJobs.Contains(stockJob) || row.PriceInFlightJobId is { } priceJob && activeJobs.Contains(priceJob) ? now
+        : OfferConfirmed.Model(row).At;
 
     // K2, at the end of the first pass's sends (FullStockReconcileNightly.SendEndedAsync): the run's parked raises. While the
     // order sync has not caught up and the wait is not over, the round looks again later with a light probe only (the same

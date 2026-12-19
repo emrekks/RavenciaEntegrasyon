@@ -26,7 +26,7 @@ internal static class PriceStockSendLogRecorder
         // it was confirmed at); an offer without a row keeps LastSent*. Read like the shadow reads (its own connection and short
         // timeout, never this job's transaction): a read that fails or runs out of time leaves every offer on LastSent*.
         var shadow = OfferWriteShadow.Current;
-        var model = (shadow.MirrorEnabled ? await shadow.ReadDecisionRowsAsync(db, tenantId, offerIds, cancellationToken, decision: false) : null)
+        var model = (shadow.MirrorEnabled ? await shadow.ReadDecisionRowsAsync(db, tenantId, offerIds, cancellationToken, reader: "the send log's previous values") : null)
             ?? new Dictionary<Guid, OfferWriteState>();
         // Owner rule of 18 Nov 2026: the previous values are filled whenever they are known. The confirmed values of the
         // same code first (cleared when the writes were switched on, which left every first send empty on live); else the

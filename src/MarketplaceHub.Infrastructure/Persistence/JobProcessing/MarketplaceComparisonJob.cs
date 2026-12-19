@@ -624,7 +624,9 @@ internal sealed class MarketplaceComparisonJob(
             && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled), cancellationToken);
         var writesOpen = await AutomaticPriceStockWrites.IsOpenAsync(db, tenantId, connectionId, cancellationToken);
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId))
-            .Select(x => new { x.VariantId, x.LastSentAt, x.LastStockProjectionVersion }).ToDictionaryAsync(x => x.VariantId, cancellationToken);
+            .Select(x => new { x.Id, x.VariantId, x.LastSentAt, x.LastStockProjectionVersion }).ToDictionaryAsync(x => x.VariantId, cancellationToken);
+        // F4: the offer's last confirmation is its model row's (OfferConfirmed.At), LastSentAt only for an offer without one.
+        var model = await OfferConfirmedReader.RowsAsync(db, tenantId, offers.Values.Select(x => x.Id), cancellationToken);
         var versions = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.LocationCode == "MAIN" && ids.Contains(x.VariantId))
             .Select(x => new { x.VariantId, x.ProjectionVersion }).ToDictionaryAsync(x => x.VariantId, x => x.ProjectionVersion, cancellationToken);
         var since = startedAt - MarketplaceComparisonPolicy.OrderActivityMargin;
@@ -640,7 +642,8 @@ internal sealed class MarketplaceComparisonJob(
             var variantId = row.VariantId!.Value;
             offers.TryGetValue(variantId, out var offer);
             var pending = writesOpen && offer is not null && versions.TryGetValue(variantId, out var version) && offer.LastStockProjectionVersion != version;
-            row.Note = MarketplaceComparisonPolicy.StockNote(sendInFlight, pending, offer?.LastSentAt, activity.TryGetValue(variantId, out var at) ? at : null, startedAt);
+            var lastSentAt = offer is null ? null : model.TryGetValue(offer.Id, out var state) ? OfferConfirmed.Model(state).At : offer.LastSentAt;
+            row.Note = MarketplaceComparisonPolicy.StockNote(sendInFlight, pending, lastSentAt, activity.TryGetValue(variantId, out var at) ? at : null, startedAt);
         }
         await db.SaveChangesAsync(cancellationToken);
     }
