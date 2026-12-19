@@ -151,7 +151,7 @@ export async function installWriteHold(page) {
   await page.route(url => /\/api\/v1\/(variants|channel-offers|inventory)\//.test(url.pathname), async (route, request) => {
     if (request.method() === 'GET' || !mode) return route.fallback()
     const answer = mode; markCaught(); await gate
-    return answer === 'fail' ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ title: 'Sunucu hatası', detail: 'Sunucu hatası' }) }) : /\/variants\/price-writes$/.test(new URL(request.url()).pathname) ? route.fallback() : route.fulfill({ status: 204 })
+    return answer === 'fail' ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ title: 'Sunucu hatası', detail: 'Sunucu hatası' }) }) : /\/variants\/bulk-writes$/.test(new URL(request.url()).pathname) ? route.fallback() : route.fulfill({ status: 204 })
   })
   return {
     arm: next => { mode = next; gate = new Promise(done => { open = done }); caught = new Promise(done => { markCaught = done }) },

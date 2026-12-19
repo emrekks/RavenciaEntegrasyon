@@ -10,8 +10,6 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 public sealed partial class InventoryService(AppDbContext db, CursorCodec cursors, TimeProvider timeProvider, IConfiguration configuration) : IInventoryService
 {
-    private const string SalePriceRequired = "Satış fiyatı sıfırdan büyük olmalıdır.";
-
     public async Task<PageResult<InventoryItemView>> ListAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken)
     {
         var afterId = Decode(after);
@@ -65,14 +63,14 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         var existing = await db.StockLedgerEntries.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey, cancellationToken);
         if (existing is null) return null;
         if (existing.MovementType != ManualMovementType)
-            return ServiceResult<InventoryItemView>.Fail("IDEMPOTENCY_KEY_REUSED", "Bu istek anahtarı başka bir stok hareketinde kullanılmış; stok değiştirilmedi. Sayfayı yenileyip tekrar deneyin.", 409);
+            return ManualStockSets.KeyReused();
         var prior = await FindItemAsync(tenantId, existing.InventoryItemId, cancellationToken);
         return prior is null ? NotFound<InventoryItemView>() : ServiceResult<InventoryItemView>.Ok(prior);
     }
 
-    private const string ManualMovementType = "MANUAL_ADJUSTMENT";
+    internal const string ManualMovementType = "MANUAL_ADJUSTMENT";
 
-    private static StockLedgerSource ManualSource(Guid userId, string reason, string sourceEventId, string idempotencyKey, string correlationId, DateTimeOffset now) =>
+    internal static StockLedgerSource ManualSource(Guid userId, string reason, string sourceEventId, string idempotencyKey, string correlationId, DateTimeOffset now) =>
         new(ManualMovementType, "MANUAL", reason.Trim(), sourceEventId.Trim(), idempotencyKey, now, now, correlationId, userId);
 
     // W2/W3/W18: the panel sends the stock the user typed together with the stock the user saw. The change is
@@ -80,11 +78,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
     // never overwritten by a delta computed against a stale number (409 STOCK_CHANGED instead).
     public async Task<ServiceResult<InventoryItemView>> SetOnHandAsync(Guid tenantId, Guid userId, Guid variantId, StockSetCommand command, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
-        if (command.OnHand < 0) return Invalid<InventoryItemView>("onHand", "Stok negatif olamaz.");
-        if (command.OnHand > 1_000_000_000m) return Invalid<InventoryItemView>("onHand", "Stok miktarı çok büyük.");
-        // Stock is a count of pieces: a fraction (a "1.250" read as 1.25, a typo) is refused, never rounded or stored.
-        if (command.OnHand != decimal.Truncate(command.OnHand)) return Invalid<InventoryItemView>("onHand", "Stok tam sayı olmalıdır; kesirli bir stok girilemez.");
-        if (string.IsNullOrWhiteSpace(command.Reason) || string.IsNullOrWhiteSpace(command.SourceEventId)) return Invalid<InventoryItemView>("reason", "Reason ve sourceEventId zorunludur.");
+        if (ManualStockSets.Refusal(command) is { } invalid) return invalid;
         if (await ReplayAsync(tenantId, idempotencyKey, cancellationToken) is { } replay) return replay;
         return await SerializableWriteRetry.RunAsync(db, token => SetOnHandOnceAsync(tenantId, userId, variantId, command, idempotencyKey, correlationId, token), StockWriteCollided, cancellationToken);
     }
@@ -104,7 +98,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
             return ServiceResult<InventoryItemView>.Ok(Map(item, sku));
         }
         if (item.OnHand != decimal.Round(command.ExpectedOnHand, 4, MidpointRounding.ToEven))
-            return ServiceResult<InventoryItemView>.Fail("STOCK_CHANGED", $"Stok başka bir işlemle değişti; güncel stok {item.OnHand.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}. Sayfayı yenileyip tekrar deneyin.", 409);
+            return ManualStockSets.Changed(item.OnHand);
         item.Reserved = await db.StockReservations.Where(x => x.TenantId == tenantId && x.InventoryItemId == item.Id && x.Status == ReservationStatus.Active).SumAsync(x => (decimal?)x.Quantity, cancellationToken) ?? 0;
         var now = timeProvider.GetUtcNow();
         var change = StockMovementWriter.SetOnHand(db, item, target, ManualSource(userId, command.Reason, command.SourceEventId, idempotencyKey, correlationId, now), $"manual:{command.SourceEventId.Trim()}");
@@ -146,7 +140,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         var variantExists = await db.ProductVariants.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == command.VariantId, cancellationToken);
         if (!connectionExists || !variantExists) return Invalid<ChannelOfferView>(!connectionExists ? "connectionId" : "variantId", "Bağlantı veya varyant bulunamadı.");
         // W-3: no marketplace takes a sale price of zero (every composer refuses it), so it is not stored either.
-        if (command.SalePrice <= 0) return Invalid<ChannelOfferView>("salePrice", SalePriceRequired);
+        if (command.SalePrice <= 0) return Invalid<ChannelOfferView>("salePrice", ChannelOfferEdits.SalePriceRequired);
         if (command.ListPrice < 0 || command.SalePrice < 0 || command.ListPrice < command.SalePrice) return Invalid<ChannelOfferView>("salePrice", "Fiyatlar negatif olamaz ve liste fiyatı satış fiyatından küçük olamaz.");
         var currency = command.Currency.Trim().ToUpperInvariant();
         try { _ = Money.Create(command.SalePrice, currency); } catch (ArgumentException) { return Invalid<ChannelOfferView>("currency", "Currency üç büyük harften oluşmalıdır."); }
@@ -155,7 +149,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
             || string.IsNullOrWhiteSpace(command.RoundingMode)
             || string.IsNullOrWhiteSpace(command.Status)) return Invalid<ChannelOfferView>("reason",
             "Fiyat değişikliği nedeni ve teklif politikası alanları zorunludur.");
-        if (ValidatePricing(command.VatInclusion, command.RoundingMode, command.VatRate) is { } pricingError) return pricingError;
+        if (ChannelOfferEdits.ValidatePricing(command.VatInclusion, command.RoundingMode, command.VatRate) is { } pricingError) return pricingError;
 
         var offer = new ChannelOffer
         {
@@ -199,73 +193,12 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
     {
         var offer = await db.ChannelOffers.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
         if (offer is null) return NotFound<ChannelOfferView>();
-        if (offer.Version != expectedVersion) return ServiceResult<ChannelOfferView>.Fail("CONCURRENCY_CONFLICT", "Kayıt siz düzenlerken başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin.", 412);
-        if (command.SalePrice <= 0) return Invalid<ChannelOfferView>("salePrice", SalePriceRequired);
-        if (command.ListPrice < 0 || command.SalePrice < 0 || command.ListPrice < command.SalePrice) return Invalid<ChannelOfferView>("salePrice", "Fiyatlar negatif olamaz ve listPrice salePrice değerinden küçük olamaz.");
-        var currency = command.Currency.Trim().ToUpperInvariant();
-        try { _ = Money.Create(command.SalePrice, currency); } catch (ArgumentException) { return Invalid<ChannelOfferView>("currency", "Currency üç büyük harften oluşmalıdır."); }
-        if (command.SafetyStock < 0 || command.VatRate < 0) return Invalid<ChannelOfferView>("safetyStock", "Safety stock ve VAT negatif olamaz.");
-        if (string.IsNullOrWhiteSpace(command.Reason) || string.IsNullOrWhiteSpace(command.VatInclusion)
-            || string.IsNullOrWhiteSpace(command.RoundingMode)
-            || string.IsNullOrWhiteSpace(command.Status)) return Invalid<ChannelOfferView>("reason",
-            "Fiyat değişikliği nedeni ve teklif politikası alanları zorunludur.");
-        if (ValidatePricing(command.VatInclusion, command.RoundingMode, command.VatRate) is { } pricingError) return pricingError;
-
-        var listPrice = decimal.Round(command.ListPrice, 4, MidpointRounding.ToEven);
-        var salePrice = decimal.Round(command.SalePrice, 4, MidpointRounding.ToEven);
-        var vatRate = decimal.Round(command.VatRate, 4, MidpointRounding.ToEven);
-        var vatInclusion = command.VatInclusion.Trim().ToUpperInvariant();
-        var roundingMode = command.RoundingMode.Trim().ToUpperInvariant();
-        var safetyStock = decimal.Round(command.SafetyStock, 4, MidpointRounding.ToEven);
-        var status = command.Status.Trim();
-        var change = ChannelOfferChangePolicy.Classify(offer, listPrice, salePrice, currency, vatRate, vatInclusion, roundingMode, safetyStock, status);
-        // The "Özel Fiyat" choice is no part of what is sent: storing it alone (the same prices with a new choice) keeps
-        // the offer's version, so a price edit loaded before it is not refused, and queues nothing.
-        if (!change.Any)
-        {
-            if (command.FollowsPanelPrice is { } choice && offer.FollowsPanelPrice != choice)
-            {
-                offer.FollowsPanelPrice = choice;
-                await db.SaveChangesAsync(cancellationToken);
-            }
-            return ServiceResult<ChannelOfferView>.Ok(Map(offer));
-        }
-        if (command.FollowsPanelPrice is { } followsPanelPrice) offer.FollowsPanelPrice = followsPanelPrice;
-        offer.ListPrice = listPrice;
-        offer.SalePrice = salePrice;
-        offer.Currency = currency;
-        offer.VatRate = vatRate;
-        offer.VatInclusion = vatInclusion;
-        offer.RoundingMode = roundingMode;
-        offer.SafetyStock = safetyStock;
-        offer.Status = status;
-        offer.BumpVersion();
-        // Only a change of the values the outbound price is made of is a new price version: a save that leaves them as they
-        // were (a safety stock or status edit, a save without changes) sends no price to any marketplace.
-        if (change.Price)
-        {
-            offer.PriceVersion++;
-            db.ChannelPriceHistory.Add(new ChannelPriceHistory
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenantId,
-                OfferId = offer.Id,
-                PriceVersion = offer.PriceVersion,
-                ListPrice = offer.ListPrice,
-                SalePrice = offer.SalePrice,
-                Currency = offer.Currency,
-                Reason = command.Reason.Trim(),
-                ActorSource = $"USER:{userId:D}",
-                EffectiveAt = timeProvider.GetUtcNow()
-            });
-        }
-        // The quantity sent is the available stock less the safety stock (1 kept of 3 sends 2), so a new safety stock is a
-        // stock change of this offer: its stock mark is cleared and the next send carries the new quantity on every platform.
-        if (change.SafetyStock) offer.LastStockProjectionVersion = null;
+        if (ChannelOfferEdits.Refusal(offer, expectedVersion, command) is { } refusal) return refusal;
+        var edit = ChannelOfferEdits.Apply(db, tenantId, userId, offer, command, timeProvider.GetUtcNow());
         // E: the edited price or quantity goes to the offer's connection when its automatic writes are on, committed with the edit.
-        if (change.Price || change.SafetyStock || change.Status)
-            await StockProjectionOutbox.EnqueuePriceChangesAsync(db, tenantId, [offer], timeProvider.GetUtcNow(), cancellationToken, _ => change.Price);
-        await db.SaveChangesAsync(cancellationToken);
+        if (edit.Queued is { } queued)
+            await StockProjectionOutbox.EnqueueOfferChangesAsync(db, tenantId, [queued], timeProvider.GetUtcNow(), cancellationToken);
+        if (edit.Save) await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<ChannelOfferView>.Ok(Map(offer));
     }
 
@@ -493,16 +426,6 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
     {
         var policy = await db.ConnectionSyncPolicies.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == MarketplaceExternalWritePolicies.Stock, cancellationToken);
         return policy is null || policy.Enabled;
-    }
-
-    // An offer kept without VAT is grossed up with its own rate when it is sent, so the VAT mode and
-    // the rounding mode must be ones the outbound price rule knows.
-    private static ServiceResult<ChannelOfferView>? ValidatePricing(string vatInclusion, string roundingMode, decimal vatRate)
-    {
-        if (!ChannelOfferPricePolicy.IsKnownVatInclusion(vatInclusion)) return Invalid<ChannelOfferView>("vatInclusion", "KDV durumu INCLUDED veya EXCLUDED olmalıdır.");
-        if (!ChannelOfferPricePolicy.IsKnownRoundingMode(roundingMode)) return Invalid<ChannelOfferView>("roundingMode", "Yuvarlama modu HALF_EVEN, HALF_UP, UP, DOWN, CEILING veya FLOOR olmalıdır.");
-        if (ChannelOfferPricePolicy.IsVatExcluded(vatInclusion) && vatRate > 100) return Invalid<ChannelOfferView>("vatRate", "KDV hariç fiyat için KDV oranı 0-100 arasında olmalıdır.");
-        return null;
     }
 
     // The PanelSend family's bound decision for a product's "Platformlarda Güncelle" (both platforms' paths): the gates this service

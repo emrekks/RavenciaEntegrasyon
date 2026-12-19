@@ -344,38 +344,14 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
     public async Task<ServiceResult<VariantDefaultPricesView>> UpdateVariantDefaultPricesAsync(Guid tenantId, Guid userId, Guid variantId, long expectedVersion,
         UpdateVariantDefaultPricesCommand command, string correlationId, CancellationToken cancellationToken)
     {
-        if (command.SalePrice <= 0) return CatalogResults.Invalid<VariantDefaultPricesView>("salePrice", "Satış fiyatı sıfırdan büyük olmalıdır.");
-        if (command.ListPrice < command.SalePrice) return CatalogResults.Invalid<VariantDefaultPricesView>("listPrice", "Liste fiyatı satış fiyatından küçük olamaz.");
-        if (command.ListPrice > MaxDefaultPrice) return CatalogResults.Invalid<VariantDefaultPricesView>("listPrice", "Fiyat çok büyük.");
-        if (decimal.Round(command.ListPrice, 2) != command.ListPrice || decimal.Round(command.SalePrice, 2) != command.SalePrice) return CatalogResults.Invalid<VariantDefaultPricesView>("prices", "Fiyat en fazla iki ondalık basamak içerebilir.");
+        if (VariantDefaultPriceWrite.Refusal(command) is { } invalid) return invalid;
         var variant = await db.ProductVariants.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == variantId, cancellationToken);
         if (variant is null) return CatalogResults.NotFound<VariantDefaultPricesView>();
         if (variant.Version != expectedVersion) return CatalogResults.Precondition<VariantDefaultPricesView>(variant.Version);
         var product = await db.Products.SingleAsync(x => x.TenantId == tenantId && x.Id == variant.ProductId, cancellationToken);
-        var previous = (variant.DefaultListPrice, variant.DefaultSalePrice);
-        if (previous == (command.ListPrice, command.SalePrice)) return ServiceResult<VariantDefaultPricesView>.Ok(new(variant.Id, variant.ProductId, variant.DefaultListPrice, variant.DefaultSalePrice, variant.Version, product.Version));
-        var now = timeProvider.GetUtcNow();
-        variant.DefaultListPrice = command.ListPrice; variant.DefaultSalePrice = command.SalePrice; variant.UpdatedAt = now; variant.BumpVersion();
+        if (VariantDefaultPriceWrite.Unchanged(variant, command)) return ServiceResult<VariantDefaultPricesView>.Ok(VariantDefaultPriceWrite.View(variant, product));
         var singleVariant = !await db.ProductVariants.AnyAsync(x => x.TenantId == tenantId && x.ProductId == product.Id && x.Id != variant.Id, cancellationToken);
-        if (singleVariant) { product.DefaultListPrice = command.ListPrice; product.DefaultSalePrice = command.SalePrice; }
-        product.UpdatedAt = now; product.BumpVersion();
-        static string Money(decimal? value) => value is decimal amount ? amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "-";
-        var reason = string.IsNullOrWhiteSpace(command.Reason) ? "Panel ana fiyatı" : command.Reason.Trim();
-        if (reason.Length > 160) reason = reason[..160];
-        var source = reason == ProductActivityPolicy.BulkPriceReason ? ProductChangeSources.BulkEdit : ProductChangeSources.PriceEdit;
-        if (ProductChangeLog.DefaultPrice(tenantId, variant.ProductId, variant.Id, previous, (command.ListPrice, command.SalePrice), source, userId, correlationId, now, reason) is { } priceChange)
-            db.ProductChangeEntries.Add(priceChange);
-        db.AuditLogs.Add(new AuditLog
-        {
-            TenantId = tenantId,
-            ActorUserId = userId,
-            Action = "VARIANT_DEFAULT_PRICE_CHANGED",
-            TargetType = "ProductVariant",
-            TargetId = variant.Id.ToString("D"),
-            Reason = CatalogText.Truncate($"{reason}: {variant.Sku} liste {Money(previous.DefaultListPrice)} → {Money(command.ListPrice)}, satış {Money(previous.DefaultSalePrice)} → {Money(command.SalePrice)}", 512),
-            CorrelationId = correlationId,
-            CreatedAt = now
-        });
+        VariantDefaultPriceWrite.Apply(db, tenantId, userId, variant, product, singleVariant, command, correlationId, timeProvider.GetUtcNow());
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException)
         {
@@ -383,10 +359,8 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
             var current = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == variantId).Select(x => x.Version).SingleOrDefaultAsync(cancellationToken);
             return CatalogResults.Precondition<VariantDefaultPricesView>(current);
         }
-        return ServiceResult<VariantDefaultPricesView>.Ok(new(variant.Id, variant.ProductId, variant.DefaultListPrice, variant.DefaultSalePrice, variant.Version, product.Version));
+        return ServiceResult<VariantDefaultPricesView>.Ok(VariantDefaultPriceWrite.View(variant, product));
     }
-
-    private const decimal MaxDefaultPrice = 100_000_000m;
 
     private Task MarkMarketplaceLinksDirtyAsync(Guid tenantId, Guid productId, CancellationToken cancellationToken) =>
         CatalogLocalEdits.MarkLinksDirtyAsync(db, tenantId, [productId], CatalogLocalEdits.ProductField, cancellationToken);

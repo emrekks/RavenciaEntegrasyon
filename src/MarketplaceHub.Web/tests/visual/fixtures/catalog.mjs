@@ -576,17 +576,22 @@ const saleStatusPreview = ({ body }) => {
   }
 }
 
-// Toplu Düzenleme's one price request (POST /variants/price-writes, QuickEditPriceWritesView): every write of every cell answered as saved, at its next version.
+// Toplu Düzenleme's Kaydet (POST /variants/bulk-writes, VariantBulkWriteView): every write of every row answered as saved, at its next version.
 const saved = (id, version) => ({ id, status: 200, code: null, message: null, version: (version ?? 0) + 1 })
-function priceWrites({ body }) {
-  const cells = JSON.parse(body ?? '{}').cells ?? []
-  return { cells: cells.map(cell => ({ variantPrice: cell.variantPrice ? saved(cell.variantPrice.variantId, cell.variantPrice.expectedVersion) : null, offers: (cell.offers ?? []).map(offer => saved(offer.offerId, offer.expectedVersion)) })) }
+function bulkWrites({ body }) {
+  const rows = JSON.parse(body ?? '{}').rows ?? []
+  return {
+    rows: rows.map(row => ({
+      variantId: row.variantId, panelPrice: row.panelPrice ? saved(row.variantId, row.panelPrice.expectedVersion) : null,
+      stock: row.stock ? saved(row.variantId, 1) : null, offers: (row.offers ?? []).map(offer => saved(offer.offerId, offer.expectedVersion))
+    }))
+  }
 }
 
 export const catalog = [
   ['POST /products/stock-resend/preview', stockResendPreview],
   ['POST /products/sale-status/preview', saleStatusPreview],
-  ['POST /variants/price-writes', priceWrites],
+  ['POST /variants/bulk-writes', bulkWrites],
   // Products
   ['GET /products', productPage],
   ['GET /products/summary', productSummary],

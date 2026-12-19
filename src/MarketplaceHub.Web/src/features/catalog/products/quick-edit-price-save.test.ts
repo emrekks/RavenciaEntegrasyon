@@ -7,9 +7,10 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { ApiRequestError, hubApi } from '../../../shared/api'
 import { testVariant, testVariantPlatformStatus } from '../../../test/product'
-import { answerPriceWrites } from '../../../test/price-writes'
+import { answerBulkWrites, bulkWritesPath } from '../../../test/bulk-writes'
 import { PANEL_PRICE_CHOICE, type QuickPriceColumn } from '../quick-price-edit'
-import { priceWritesCellLimit, priceWritesPath, savePriceCells, type PriceCellDraft } from './quick-edit-price-save'
+import { variantBulkRowLimit, variantBulkWriteLimit } from '../variant-bulk-write'
+import { savePriceCells, type PriceCellDraft } from './quick-edit-price-save'
 
 // Toplu Düzenleme's Kaydet (owner report 15 Dec 2026): every price draft in one request instead of one request per write,
 // each draft still answered on its own with the message it had.
@@ -39,8 +40,8 @@ beforeEach(() => {
   }
   vi.mocked(hubApi).mockImplementation(async (path: string, init?: RequestInit) => {
     const headers = init?.headers as Record<string, string> | undefined
-    requests.push({ path, key: headers?.['Idempotency-Key'], cells: path === priceWritesPath ? JSON.parse(String(init?.body)).cells.length : undefined })
-    return (path === priceWritesPath ? answerPriceWrites(init, single) : single(path, init)) as never
+    requests.push({ path, key: headers?.['Idempotency-Key'], cells: path === bulkWritesPath ? JSON.parse(String(init?.body)).rows.length : undefined })
+    return (path === bulkWritesPath ? answerBulkWrites(init, single) : single(path, init)) as never
   })
 })
 
@@ -49,7 +50,7 @@ describe('savePriceCells', () => {
     const drafts = Array.from({ length: 24 }, (_, index) => panelDraft(index))
     const results = await savePriceCells(drafts)
     expect(results.every(result => result.ok)).toBe(true)
-    expect(requests).toEqual([{ path: priceWritesPath, key: expect.stringMatching(/^quick-edit-prices:/), cells: 24 }])
+    expect(requests).toEqual([{ path: bulkWritesPath, key: expect.stringMatching(/^variant-bulk-writes:/), cells: 24 }])
     expect(singles).toHaveLength(24 * 4)
     expect(singles.slice(0, 4).map(call => [call.path, call.ifMatch, call.body.listPrice, call.body.salePrice, call.body.followsPanelPrice, call.body.reason])).toEqual([
       ['/variants/v0/default-prices', '"v1"', 900, 725, undefined, 'Hızlı varyant fiyat düzenleme'],
@@ -71,9 +72,17 @@ describe('savePriceCells', () => {
     expect(singles.filter(call => call.path === '/variants/v1/default-prices')).toHaveLength(2)
   })
 
-  it(`splits a larger save into requests of ${priceWritesCellLimit} cells`, async () => {
-    await savePriceCells(Array.from({ length: priceWritesCellLimit + 2 }, (_, index) => panelDraft(index)))
-    expect(requests.map(request => request.cells)).toEqual([priceWritesCellLimit, 2])
+  // Owner report 19 Dec 2026: 511 panel prices were 11 requests of 50 cells and 70 s; they now go in one.
+  it('sends 511 panel prices with their following offers in one request', async () => {
+    await savePriceCells(Array.from({ length: 511 }, (_, index) => panelDraft(index)))
+    expect(requests.map(request => request.cells)).toEqual([511])
+  })
+
+  it(`splits a larger save into requests of at most ${variantBulkRowLimit} rows and ${variantBulkWriteLimit} writes`, async () => {
+    // Four writes a cell (the panel price and three followers): the write limit cuts first.
+    const perRequest = Math.min(variantBulkRowLimit, Math.floor(variantBulkWriteLimit / 4))
+    await savePriceCells(Array.from({ length: perRequest + 2 }, (_, index) => panelDraft(index)))
+    expect(requests.map(request => request.cells)).toEqual([perRequest, 2])
   })
 
   it('answers each cell as before: a refused panel price skips its offers, a refused offer leaves the rest saved', async () => {
@@ -102,17 +111,17 @@ describe('savePriceCells', () => {
     const noOffer = { ...variant(5), platformStatuses: [] }
     const create: PriceCellDraft = { column: markets[0], channels: [], switched: {}, variant: noOffer, connectionCount: 3, list: '900', sale: '725', offerCreateKey: 'create-5' }
     await savePriceCells([panelDraft(0), create, panelDraft(1)])
-    expect(requests.map(request => request.path)).toEqual([priceWritesPath, '/channel-offers', priceWritesPath])
+    expect(requests.map(request => request.path)).toEqual([bulkWritesPath, '/channel-offers', bulkWritesPath])
   })
 
   it('an answer without the expected cells fails those cells in plain words, never with the browser’s own error text', async () => {
     const unknown = { ok: false, message: 'kaydedilmedi: beklenmeyen hata.', stale: false }
-    for (const body of [undefined, null, {}, { cells: null }, { cells: 'x' }, { cells: [] }, { cells: [null, 7] }]) {
+    for (const body of [undefined, null, {}, { rows: null }, { rows: 'x' }, { rows: [] }, { rows: [null, 7] }]) {
       vi.mocked(hubApi).mockResolvedValueOnce(body as never)
       expect(await savePriceCells([panelDraft(0), panelDraft(1)])).toEqual([unknown, unknown])
     }
     // A shorter list: the cells it answers keep their answer, the rest fail; an answered cell without its lists is read as far as it goes.
-    vi.mocked(hubApi).mockResolvedValueOnce({ cells: [{ variantPrice: { id: 'v0', status: 200 } }] } as never)
+    vi.mocked(hubApi).mockResolvedValueOnce({ rows: [{ variantId: 'v0', panelPrice: { id: 'v0', status: 200 } }] } as never)
     const [first, second] = await savePriceCells([panelDraft(0), panelDraft(1)])
     expect(first).toEqual({ ok: false, message: expect.stringMatching(/^panel fiyatı kaydedildi; .*kaydedilmedi/), stale: false })
     expect(second).toEqual(unknown)

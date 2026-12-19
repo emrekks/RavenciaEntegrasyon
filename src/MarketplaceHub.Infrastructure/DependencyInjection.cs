@@ -191,6 +191,7 @@ public static class DependencyInjection
         services.AddScoped<IProductTransferService, ProductTransferService>();
         services.AddScoped<ISaleStatusService, SaleStatusService>();
         services.AddScoped<IInventoryService, InventoryService>();
+        services.AddScoped<IVariantBulkWriteService, VariantBulkWriteService>();
         services.AddScoped<IFullStockReconcileService, FullStockReconcileService>();
         services.AddScoped<IPriceStockMonitorService, PriceStockMonitorService>();
         services.AddScoped<IWritePermissionService, WritePermissionService>();

@@ -8,7 +8,7 @@ import { UnsavedChangesGuard } from '../../../shared/components'
 import { RrModal } from '../../../shared/ui/rr-components'
 import { type NotificationContext } from '../../../shared/notifications'
 import type { PriceChange, StockChange, VariantInfo } from './quick-edit-report'
-import { applyVariantStockSets, bulkEditSummary, parseStockInput, setVariantOnHand, stockDeltaSuffix, stockTarget, type VariantStockSet } from '../variant-stock-set'
+import { bulkEditSummary, parseStockInput, saveVariantStockSets, stockDeltaSuffix, stockTarget, type VariantStockSet } from '../variant-stock-set'
 import { parseTrEntry, parseTrMeasure, trEntryHelp } from '../../../shared/tr-number'
 import { bulkEditValues, channelOffer, channelTakesListPrice, inlinePrices, PANEL_PRICE_CHOICE, panelPriceIsFallback, panelPrices, panelPriceTarget, formatPriceField, initialCustomChannels, priceFieldText, panelFollowChoiceVariantIds, channelFollowMix, offerFollowsPanel, quickEditOfferPrices, quickInlinePrices, quickPriceColumns, quickPriceTarget, rebasedPriceDraft, unreadablePriceMessage, type QuickPriceColumn } from '../quick-price-edit'
 import { onPhoneScreen } from '../../../shared/focus'
@@ -416,7 +416,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
         if (!item || parsed.kind !== 'value') continue
         updates.push({ variantId: id, sku: item.variant.sku, onHand: parsed.value, expectedOnHand: stockBaseline.current.get(id) ?? item.variant.onHand })
       }
-      const stockResult = await applyVariantStockSets(updates, update => setVariantOnHand(update, 'Hızlı varyant stok düzenleme'))
+      const stockResult = await saveVariantStockSets(updates, 'Hızlı varyant stok düzenleme')
       for (const saved of stockResult.saved) {
         stockLog.push({ id: saved.variantId, before: saved.expectedOnHand, after: saved.onHand }); stockBaseline.current.set(saved.variantId, saved.onHand)
         savedStocks.current.set(saved.variantId, { value: saved.onHand, previousOnHand: byId.get(saved.variantId)?.variant.onHand ?? saved.expectedOnHand })
