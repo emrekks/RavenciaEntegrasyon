@@ -120,7 +120,7 @@
     "src/features/catalog/product-editor/editor-submit-characterization.test.tsx#file/<anonymous>": 309,
     "src/features/catalog/product-editor/use-editor-submit.ts#submit": 318,
     "src/features/catalog/product-editor/use-editor-submit.ts#useEditorSubmit": 338,
-    "src/features/catalog/products/ProductQuickEditModal.tsx#ProductQuickEditModal": 489,
+    "src/features/catalog/products/ProductQuickEditModal.tsx#ProductQuickEditModal": 483,
     "src/features/catalog/products/ProductsPage.tsx#ProductsPage": 511,
     "src/features/invoicing/InvoicesPage.test.tsx#file/<anonymous>": 878,
     "src/features/invoicing/pages.tsx#InvoicesPage": 392,

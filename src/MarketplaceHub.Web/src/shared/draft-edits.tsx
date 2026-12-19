@@ -45,9 +45,9 @@ export function useUnsavedChangesGuard(active: boolean) {
 }
 
 // What a draft set holds, named in the dialog title ("Stok Kaydedilsin mi?") and in the result toast ("Stok Kaydedildi").
-export type DraftKind = 'stock' | 'price' | 'mixed'
-export const draftKindNoun: Record<DraftKind, string> = { stock: 'Stok', price: 'Fiyat', mixed: 'Değişiklikler' }
-export const draftKindOf = (stock: number, other: number): DraftKind => !stock === !other ? 'mixed' : stock ? 'stock' : 'price'
+export type DraftKind = 'stock' | 'price' | 'cost' | 'mixed'
+export const draftKindNoun: Record<DraftKind, string> = { stock: 'Stok', price: 'Fiyat', cost: 'Maliyet', mixed: 'Değişiklikler' }
+export const draftKindOf = (stock: number, other: number, cost = 0): DraftKind => [stock, other, cost].filter(Boolean).length !== 1 ? 'mixed' : stock ? 'stock' : cost ? 'cost' : 'price'
 
 // The foot's state: ONE line in one place (the text changes between the states, the line does not move); a line that does not fit
 // ends in an ellipsis and its full text is the tooltip. A failure is red, a save done has a small green tick.
