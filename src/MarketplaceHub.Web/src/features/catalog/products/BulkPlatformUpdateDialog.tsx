@@ -1,7 +1,6 @@
-import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { hubApi } from '../../../shared/api'
+import { useConfirmDialog } from '../../../shared/components'
 import { newIdempotencyKey, newSendCorrelationId, sendCorrelationHeader } from '../../../shared/idempotency'
 import { followJobOutcomes, groupedOutcomeFeedback, outcomeTarget, type FollowedJob } from '../../../shared/job-outcome'
 import { followedOutcomeNotice, isRunningNote, listInCalisanlar } from '../../../shared/job-outcome-notice'
@@ -10,10 +9,13 @@ import { PlatformUpdateDialog, isPlatformUpdateSelectable, isPlatformUpdateWrita
 import { platformUpdatePreferencesFrom, platformUpdateStoresFrom, productInformationLabel, type PlatformUpdateField, type PlatformUpdatePreferences } from '../product-editor/platform-update-fields'
 import { usePlatformUpdateChoice } from '../product-editor/use-platform-update-choice'
 import { usePttAvmManualWrites } from '../use-pttavm-manual-writes'
-import { mapWithConcurrency } from '../product-editor/product-media-save'
 import { isProductUpdateConnection, productUpdateCapabilities } from '../platform-update-targets'
 import type { MarketplaceConnection, Product } from '../shared'
-import { bulkPlatformUpdateRequests, bulkUpdateCardsOn, isOnMarketplace, onMarketplaceCount, productRequiredGaps, requiredGapText, type BulkUpdateRecord, type BulkUpdateRequest } from './bulk-platform-update'
+import { bulkPlatformUpdateRequests, bulkUpdateCardsOn, bulkUpdateConfirmation, isOnMarketplace, onMarketplaceCount, picturesGoTo, type BulkUpdateRecord } from './bulk-platform-update'
+import { sendBulkUpdates } from './bulk-update-send'
+import { useBulkUpdateChecks } from './use-bulk-update-checks'
+import { productFamilyKey } from './product-family-key'
+import type { BulkScope } from './bulk-actions'
 import { bulkPublishPlatformName } from './bulk-publish-status'
 import { updateLeftOutLines, updateSkippedVariantLines, type ProductUpdateSkippedVariant } from '../product-publication-submit'
 import '../product-editor/product-editor-design-system.css'
@@ -23,8 +25,6 @@ import { queryKeys } from '../../../shared/api/query-keys'
 
 export type BulkPlatformUpdateNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; details?: NotificationDetail[]; lines?: string[]; persistent?: boolean; record?: boolean }
 
-const checkConcurrency = 6
-const sendConcurrency = 4
 const shownProducts = 8
 
 // One row per reason, with the products and stores it stopped (the first few named).
@@ -32,59 +32,53 @@ function bulkUpdateFailureDetails(failures: ReadonlyMap<string, string[]>): Noti
   return [...failures.entries()].map(([reason, items]) => ({ label: reason, value: items.length > 3 ? `${items.slice(0, 3).join(', ')} ve ${items.length - 3} iş daha` : items.join(', '), tone: 'error' as const }))
 }
 
-type Checked = { product: Product | null; failed: boolean }
-
-// Product list "Platformlara Güncelle": the editor's "Platformlarda Güncelle" window for the selected products. Each
-// product is read once (its required fields, as the editor checks them before Hızlı Güncelle); the window lists them
-// with their state, offers only the stores at least one of them is on, and sends nothing until Gönder.
-export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, products, onClose, onDone }: {
+// Product list "Platformlara Güncelle": the editor's "Platformlarda Güncelle" window for the selected products, or for every product
+// of the list's filter (scope filter, owner 19 Dec 2026). Their readiness is checked in bulk (use-bulk-update-checks.ts: a draft or a
+// card missing a required field is held back) and, where the pick sends pictures, their pictures (a card with a variant without a
+// picture of its colour waits on those stores, as the editor's send waits); the window lists them with their state, offers only the
+// stores at least one of them is on, and sends nothing until Gönder. Over a filter Gönder asks first, with the count; the jobs go in
+// bulk requests (bulk-update-send.ts).
+export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selection', connections, products, onClose, onDone }: {
   productIds: string[]
   cardCount: number
+  scope?: BulkScope
   connections: MarketplaceConnection[]
   products: Product[]
   onClose: () => void
   onDone: (notice: BulkPlatformUpdateNotice) => void
 }) {
   const client = useQueryClient()
-  const [checked, setChecked] = useState<Map<string, Checked>>(new Map())
+  const [confirm, confirmDialog] = useConfirmDialog()
   // The editor's saved Hızlı Güncelle choice (server, per tenant) is where the window starts; a change here is not saved.
   const choice = usePlatformUpdateChoice()
   const [editedPreferences, setEditedPreferences] = useState<PlatformUpdatePreferences | null>(null)
   const preferences = editedPreferences ?? platformUpdatePreferencesFrom(choice.record)
   const [submitting, setSubmitting] = useState(false)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const listRecords = useMemo(() => new Map(products.map(product => [product.id, product])), [products])
+  const format = (value: number) => value.toLocaleString('tr-TR')
+  const modelOf = useCallback((id: string) => productFamilyKey(listRecords.get(id), id), [listRecords])
+  // Products as the list counts them: models (a model's colour cards are one row).
+  const modelCount = (list: ReadonlyArray<{ id: string }>) => new Set(list.map(record => modelOf(record.id))).size
+  const [picturesWanted, setPicturesWanted] = useState<readonly string[]>([])
+  const checks = useBulkUpdateChecks(productIds, modelOf, picturesWanted)
 
-  useEffect(() => {
-    let cancelled = false
-    void mapWithConcurrency(productIds, checkConcurrency, async id => {
-      let result: Checked
-      try {
-        result = { product: await client.query({ queryKey: queryKeys.product(id), queryFn: ({ signal }) => hubApi<ApiAnswer<'getProductsById'>>(`/products/${id}`, { signal }), staleTime: 15_000, retry: false }), failed: false }
-      } catch {
-        result = { product: null, failed: true }
-      }
-      if (!cancelled) setChecked(current => new Map(current).set(id, result))
-    })
-    return () => { cancelled = true }
-  }, [client, productIds])
-
-  // The list's record holds the marketplace standing; the product read holds the fields (and the standing when the list
-  // does not hold the record).
+  // The list's record holds the title and the marketplace standing; the readiness check the status and the required gaps.
   const records = useMemo(() => productIds.map(id => {
     const listed = listRecords.get(id)
-    const read = checked.get(id)
-    const product = read?.product ?? null
+    const card = checks.cards.get(id)
+    const read = card && card !== 'failed' ? card : null
     return {
       id,
-      title: product?.title ?? listed?.title ?? 'Ürün kartı',
-      modelCode: product?.modelCode ?? listed?.modelCode ?? null,
-      status: product?.status ?? listed?.status ?? '',
-      platformStatuses: listed?.platformStatuses ?? product?.platformStatuses ?? null,
-      gaps: product ? productRequiredGaps(product) : [],
-      read: Boolean(read),
-      failed: Boolean(read?.failed)
+      title: listed?.title ?? 'Ürün kartı',
+      modelCode: listed?.modelCode ?? null,
+      status: read?.status ?? listed?.status ?? '',
+      platformStatuses: listed?.platformStatuses ?? null,
+      gaps: read?.gaps ?? [],
+      read: Boolean(card),
+      failed: card === 'failed'
     }
-  }), [checked, listRecords, productIds])
+  }), [checks.cards, listRecords, productIds])
   const checking = records.some(record => !record.read)
 
   const updateConnections = useMemo(() => connections.filter(isProductUpdateConnection), [connections])
@@ -94,11 +88,11 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
     return {
       connection,
       capabilities: productUpdateCapabilities(connection.platformCode),
-      blockReason: count ? undefined : 'Seçili ürünlerin hiçbiri bu mağazada yayında değil',
+      blockReason: count ? undefined : `${scope === 'filter' ? 'Filtredeki' : 'Seçili'} ürünlerin hiçbiri bu mağazada yayında değil`,
       detail: count ? `${count.toLocaleString('tr-TR')}/${records.length.toLocaleString('tr-TR')} ürün bu mağazada yayında` : undefined,
       manualWritesEnabled: manualWrites.get(connection.id)
     }
-  }), [manualWrites, records, updateConnections])
+  }), [manualWrites, records, scope, updateConnections])
   const selectableIds = targets.filter(isPlatformUpdateSelectable).map(target => target.connection.id)
   const writableIds = targets.filter(isPlatformUpdateWritable).map(target => target.connection.id)
   // The stores picked last in the update window, as the editor starts it; the first time, every store the products are
@@ -111,20 +105,47 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
   // Held back: a draft, an empty required field or a product that could not be read.
   const heldBack = records.filter(record => record.failed || record.gaps.length > 0 || record.status.trim().toUpperCase() === 'DRAFT')
   const sendable = records.filter(record => !heldBack.includes(record) && updateConnections.some(connection => isOnMarketplace(record, connection)))
-  const sendBlocked = checking
-    ? `Ürünler kontrol ediliyor: ${records.filter(record => record.read).length.toLocaleString('tr-TR')} / ${records.length.toLocaleString('tr-TR')}`
-    : !sendable.length ? 'Gönderilebilecek ürün yok: zorunlu eksikleri ürün sayfasında tamamlayın.' : ''
+  // The picked stores a card is on whose update the pick sends its pictures to; there a card with a variant without a picture of
+  // its colour waits (the editor's rule), elsewhere it goes. 0: its pictures are all there.
+  const pickedConnections = updateConnections.filter(connection => pickedIds.includes(connection.id))
+  const pictureStores = (record: BulkUpdateRecord, fields: readonly PlatformUpdateField[]) => pickedConnections.filter(connection => isOnMarketplace(record, connection) && picturesGoTo(record, connection, fields))
+  const wanted = checking ? [] : sendable.filter(record => pictureStores(record, preferences.fields).length > 0).map(record => record.id)
+  const wantedKey = wanted.join(',')
+  useEffect(() => { if (wantedKey) setPicturesWanted(current => { const added = wantedKey.split(',').filter(id => !current.includes(id)); return added.length ? [...current, ...added] : current }) }, [wantedKey])
+  const pictureGap = (id: string) => checks.pictures.get(id)
+  const waitsForPictures = (record: BulkUpdateRecord, connection: Pick<MarketplaceConnection, 'id' | 'platformCode' | 'displayName'>, fields: readonly PlatformUpdateField[]) =>
+    picturesGoTo(record, connection, fields) && pictureGap(record.id) !== 0
+  const picturesChecking = wanted.filter(id => !checks.pictures.has(id)).length
+  const pictureHeld = sendable.filter(record => pictureStores(record, preferences.fields).length > 0 && pictureGap(record.id) !== undefined && pictureGap(record.id) !== 0)
+  const sendBlocked = progress
+    ? `${format(progress.done)} / ${format(progress.total)} iş kuyruğa alındı`
+    : checking ? `Ürünler kontrol ediliyor: ${format(records.filter(record => record.read).length)} / ${format(records.length)}`
+      : picturesChecking ? `Görseller kontrol ediliyor: ${format(wanted.length - picturesChecking)} / ${format(wanted.length)} ürün`
+        : !sendable.length ? 'Gönderilebilecek ürün yok: zorunlu eksikleri ürün sayfasında tamamlayın.' : ''
 
   const close = () => { if (!submitting) onClose() }
 
   async function send(fields: PlatformUpdateField[]) {
-    if (checking || submitting) return
+    if (checking || picturesChecking || submitting) return
     const ready: BulkUpdateRecord[] = sendable.map(record => ({ id: record.id, title: record.title, status: record.status, platformStatuses: record.platformStatuses, gaps: record.gaps }))
-    const requests = bulkPlatformUpdateRequests(ready, updateConnections, pickedIds, fields, () => newIdempotencyKey('bulk-update-group'))
-    if (!requests.length) return
+    const requests = bulkPlatformUpdateRequests(ready, updateConnections, pickedIds, fields, () => newIdempotencyKey('bulk-update-group'), (record, connection) => waitsForPictures(record, connection, fields))
+    const waiting = ready.filter(record => pictureStores(record, fields).some(connection => waitsForPictures(record, connection, fields)))
+    const titleOf = (productId: string) => records.find(record => record.id === productId)?.title ?? 'Ürün kartı'
+    if (!requests.length) {
+      onDone({ title: 'Gönderilecek Güncelleme Yok', message: waiting.length ? 'Seçilen ürünlerin görselleri eşlenmemiş; görselleri eşleyip yeniden gönderin.' : 'Seçilen mağazalara gidecek bir güncelleme yok.', kind: 'warning' })
+      return
+    }
+    const models = (ids: readonly string[]) => modelCount(ids.map(id => ({ id })))
+    if (scope === 'filter') {
+      const codes = [...new Map(waiting.map(record => [modelOf(record.id), records.find(item => item.id === record.id)?.modelCode || record.title])).values()]
+      const stores = new Set(requests.map(request => request.connectionId)).size
+      const question = bulkUpdateConfirmation({ products: models(requests.map(request => request.productId)), stores, pictureCodes: codes, heldBack: models(heldBack.map(record => record.id)) })
+      if (!await confirm({ title: question.title, confirmLabel: question.confirmLabel, message: <>{question.lines.map(line => <p key={line}>{line}</p>)}</> })) return
+    }
     setSubmitting(true)
+    setProgress({ done: 0, total: requests.length })
     // One id for this send: İşlem Takibi lists a model's cards of it as one row.
-    const sendHeaders = sendCorrelationHeader(newSendCorrelationId())
+    const outcomes = await sendBulkUpdates(requests, sendCorrelationHeader(newSendCorrelationId()), (done, total) => setProgress({ done, total }))
     const followed: FollowedJob[] = []
     const failures = new Map<string, string[]>()
     // The variants the server left out of a card's update (a Hepsiburada size not on Hepsiburada yet), by store.
@@ -132,42 +153,24 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
     // The optional values an update went without (never sent there), by store: a warning beside the queued jobs.
     const leftOut = new Map<string, string[]>()
     const platformOf = (connectionId: string) => bulkPublishPlatformName(updateConnections.find(connection => connection.id === connectionId)?.platformCode ?? '')
-    const titleOf = (productId: string) => records.find(record => record.id === productId)?.title ?? 'Ürün kartı'
-    await mapWithConcurrency(requests, sendConcurrency, async (request: BulkUpdateRequest) => {
-      try {
-        let accepted: { jobId?: string | null } | null | undefined
-        if (request.kind === 'product') {
-          const answer = await hubApi<ApiAnswer<'postProductsByIdUpdateJobs'>>(
-            `/products/${request.productId}/update-jobs`,
-            { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(), ...sendHeaders }, body: JSON.stringify({ connectionId: request.connectionId, fields: request.fields, sendGroupId: request.sendGroupId }) }
-          )
-          if (answer?.skippedVariants?.length) {
-            const platformName = platformOf(request.connectionId)
-            skipped.set(platformName, [...(skipped.get(platformName) ?? []), ...answer.skippedVariants])
-          }
-          if (answer?.leftOutValues?.length) {
-            const platformName = platformOf(request.connectionId)
-            leftOut.set(platformName, [...(leftOut.get(platformName) ?? []), ...answer.leftOutValues])
-          }
-          accepted = answer
-        } else accepted = await hubApi<ApiAnswer<'postProductsByProductIdConnectionsByConnectionIdPriceInventorySyncJobs'>>(
-          `/products/${request.productId}/connections/${request.connectionId}/price-inventory-sync-jobs`,
-          { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ price: request.price, stock: request.stock }) }
-        )
-        const what = request.kind === 'product' ? productInformationLabel(request.fields) : request.price && request.stock ? 'fiyat-stok' : request.price ? 'fiyat' : 'stok'
-        if (accepted?.jobId) followed.push({ jobId: accepted.jobId, platformName: platformOf(request.connectionId), what, label: titleOf(request.productId), update: true })
-      } catch (reason) {
-        const message = reason instanceof Error ? reason.message : 'Güncelleme işi oluşturulamadı.'
-        failures.set(message, [...(failures.get(message) ?? []), `${titleOf(request.productId)}, ${platformOf(request.connectionId)}`])
-      }
-    })
+    for (const outcome of outcomes) {
+      const { request } = outcome
+      if (!outcome.ok) { failures.set(outcome.message, [...(failures.get(outcome.message) ?? []), `${titleOf(request.productId)}, ${platformOf(request.connectionId)}`]); continue }
+      const platformName = platformOf(request.connectionId)
+      if (outcome.skippedVariants.length) skipped.set(platformName, [...(skipped.get(platformName) ?? []), ...outcome.skippedVariants])
+      if (outcome.leftOutValues.length) leftOut.set(platformName, [...(leftOut.get(platformName) ?? []), ...outcome.leftOutValues])
+      const what = request.kind === 'product' ? productInformationLabel(request.fields) : request.price && request.stock ? 'fiyat-stok' : request.price ? 'fiyat' : 'stok'
+      if (outcome.jobId) followed.push({ jobId: outcome.jobId, platformName, what, label: titleOf(request.productId), update: true })
+    }
     setSubmitting(false)
+    setProgress(null)
     await Promise.all([client.invalidateQueries({ queryKey: queryKeys.products() }), client.invalidateQueries({ queryKey: queryKeys.publicationStatus() })])
     const failedCount = [...failures.values()].reduce((sum, items) => sum + items.length, 0)
     const queuedCount = requests.length - failedCount
     const lines = [
       `${queuedCount.toLocaleString('tr-TR')} güncelleme işi kuyruğa alındı (${ready.length.toLocaleString('tr-TR')} ürün, ${pickedIds.length.toLocaleString('tr-TR')} mağaza).`,
       ...(heldBack.length ? [`${heldBack.length.toLocaleString('tr-TR')} ürün zorunlu eksik ya da taslak olduğu için gönderilmedi.`] : []),
+      ...(waiting.length ? [`${waiting.length.toLocaleString('tr-TR')} ürünün görseli eşlenmemiş; görsel giden mağazalara gönderilmedi.`] : []),
       ...(failedCount ? [`${failedCount.toLocaleString('tr-TR')} iş oluşturulamadı; nedenleri bildirimlerde.`] : []),
       ...[...skipped].flatMap(([platformName, items]) => updateSkippedVariantLines(platformName, items)),
       ...[...leftOut].flatMap(([platformName, values]) => updateLeftOutLines(platformName, values))
@@ -176,8 +179,8 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
       title: !failedCount ? 'Toplu Güncelleme Başladı' : queuedCount ? 'Toplu Güncelleme Kısmen Başladı' : 'Toplu Güncelleme Gönderilemedi',
       message: lines.join(' '),
       lines,
-      kind: failedCount ? 'error' : skipped.size || leftOut.size ? 'warning' : 'info',
-      persistent: failedCount > 0 || skipped.size > 0 || leftOut.size > 0,
+      kind: failedCount ? 'error' : skipped.size || leftOut.size || waiting.length ? 'warning' : 'info',
+      persistent: failedCount > 0 || skipped.size > 0 || leftOut.size > 0 || waiting.length > 0,
       details: failedCount ? bulkUpdateFailureDetails(failures) : undefined
     })
     onClose()
@@ -193,22 +196,30 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
   }
 
 
-  const format = (value: number) => value.toLocaleString('tr-TR')
   const stateOf = (record: typeof records[number]) => {
     if (!record.read) return { text: 'Kontrol ediliyor', tone: 'neutral' }
     if (record.failed) return { text: 'Ürün okunamadı, gönderilmez', tone: 'danger' }
     if (record.status.trim().toUpperCase() === 'DRAFT') return { text: 'Taslak, gönderilmez', tone: 'danger' }
-    if (record.gaps.length) return { text: `Zorunlu eksik: ${requiredGapText(record.gaps)}`, tone: 'danger' }
+    if (record.gaps.length) return { text: `Zorunlu eksik: ${record.gaps.join(', ')}`, tone: 'danger' }
+    if (pictureStores(record, preferences.fields).length) {
+      const gap = pictureGap(record.id)
+      if (gap === undefined) return { text: 'Görseller kontrol ediliyor', tone: 'neutral' }
+      if (gap === 'failed') return { text: 'Görseller okunamadı, gönderilmez', tone: 'danger' }
+      if (gap > 0) return { text: `Görseli eşlenmemiş: ${format(gap)} varyant`, tone: 'danger' }
+    }
     const stores = updateConnections.filter(connection => isOnMarketplace(record, connection)).length
     return stores ? { text: `Hazır, ${format(stores)} Mağazada Yayında`, tone: 'success' } : { text: 'Hiçbir mağazada yayında değil', tone: 'neutral' }
   }
 
+  // The ones that do not go come first, so a long list shows them.
+  const rank = (record: typeof records[number]) => stateOf(record).tone === 'danger' ? 0 : 1
+  const shownRecords = [...records].sort((left, right) => rank(left) - rank(right)).slice(0, shownProducts)
   // Opened from one row's menu: the same window, worded for one product (its name and model code on one line).
   const single = productIds.length === 1 && cardCount === 1 && records.length === 1
   const only = single ? records[0] : undefined
   const onlyState = only ? stateOf(only) : undefined
 
-  return <PlatformUpdateDialog
+  return <><PlatformUpdateDialog
     eyebrow={single ? '' : 'Toplu İşlem'}
     targets={targets}
     selectedIds={pickedIds}
@@ -219,7 +230,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
     onOpenGroupsChange={openGroups => setEditedPreferences({ ...preferences, openGroups })}
     submitting={submitting}
     sendBlocked={sendBlocked}
-    previewCards={checking ? undefined : connection => bulkUpdateCardsOn(sendable, connection).map(record => record.id)}
+    previewCards={checking ? undefined : connection => bulkUpdateCardsOn(sendable, connection).filter(record => !waitsForPictures(record, connection, preferences.fields)).map(record => record.id)}
     onClose={close}
     onSend={fields => void send(fields)}>
     {only && onlyState ? <section className="platform-update-section bulk-platform-update-products" aria-label="Güncellenecek ürün">
@@ -232,12 +243,13 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
     </section> : <section className="platform-update-section bulk-platform-update-products" aria-labelledby="bulk-platform-update-products-title">
       <header className="platform-update-section-head">
         <div>
-          <h3 id="bulk-platform-update-products-title">Seçili Ürünler</h3>
-          <small>{checking ? `${format(records.filter(record => record.read).length)} / ${format(records.length)} ürün kontrol edildi` : `${format(sendable.length)} hazır${heldBack.length ? `, ${format(heldBack.length)} gönderilmez` : ''}`}</small>
+          <h3 id="bulk-platform-update-products-title">{scope === 'filter' ? 'Filtredeki Ürünler' : 'Seçili Ürünler'}</h3>
+          <small>{checking ? `${format(modelCount(records.filter(record => record.read)))} / ${format(modelCount(records))} ürün kontrol edildi` : [`${format(modelCount(sendable.filter(record => !pictureHeld.includes(record))))} hazır`,
+            pictureHeld.length ? `${format(modelCount(pictureHeld))} görseli eşlenmemiş` : '', heldBack.length ? `${format(modelCount(heldBack))} gönderilmez` : ''].filter(Boolean).join(', ')}</small>
         </div>
       </header>
       <ul aria-label="Güncellenecek ürünler">
-        {records.slice(0, shownProducts).map(record => {
+        {shownRecords.map(record => {
           const state = stateOf(record)
           return <li key={
             record.id
@@ -249,5 +261,5 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
       </ul>
       {records.length > shownProducts && <small className="bulk-platform-update-more">ve {format(records.length - shownProducts)} ürün daha</small>}
     </section>}
-  </PlatformUpdateDialog>
+  </PlatformUpdateDialog>{confirmDialog}</>
 }

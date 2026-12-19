@@ -105,8 +105,8 @@ describe('ProductsPage › the list head’s Toplu İşlemler', () => {
     expect(head().className).toBe('rr-panel-h rr-pbulk pbulk-head')
     // The bar's texts say "Filtredeki"; what is not offered over a filter is off with its reason, still listed.
     expect(item('status.activate').querySelector('small')!.textContent).toBe('Filtredeki ürünlerin hepsi zaten satışa açık')
-    expect(item('edit.price').disabled).toBe(true)
-    expect(item('edit.price').querySelector('small')!.textContent).toBe('Filtrede yakında; şimdilik ürünleri seçerek kullanın')
+    expect(item('edit.price').disabled).toBe(false)
+    expect(item('edit.stock').disabled).toBe(false)
     expect(item('more.delete').querySelector('b')!.textContent).toBe('Filtredeki Ürünleri Sil')
     expect(item('more.delete').disabled).toBe(true)
     expect(item('marketplace.publish').disabled).toBe(false)

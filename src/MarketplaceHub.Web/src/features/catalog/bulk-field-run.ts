@@ -189,7 +189,7 @@ export function bulkFieldResultMessage(result: ChunkRunResult, counts: BulkField
   const notice = requiredFieldsSkipNotice(counts.skipped ?? [])
   const skipped = notice ? ` ${notice.message}` : ''
   const withSkipped = notice ? { skipped: notice } : {}
-  const note = ' Pazar yerlerine bir şey gönderilmedi.'
+  const note = ' Pazaryerlerine bir şey gönderilmedi.'
   if (result.remainingIds.length && !result.doneIds.length) return { title: `${label} Atanamadı`, message: reason, kind: 'error' }
   if (result.remainingIds.length) return { title: `${label} Kısmen Atandı`, message: `${done}; kalan ${result.remainingIds.length.toLocaleString('tr-TR')} kayıt güncellenemedi: ${reason}.${failed}${skipped}`, kind: 'error', ...withSkipped }
   const partial = counts.failures.length > 0 || notice != null

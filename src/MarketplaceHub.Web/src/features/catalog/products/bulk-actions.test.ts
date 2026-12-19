@@ -80,8 +80,8 @@ describe('the selection bar registry', () => {
     expect(state('edit.price', limited).enabled).toBe(true)
     expect(state('marketplace.publish', limited).enabled).toBe(true)
 
-    const notListed = bulkContextFixture({ updateMenu: { disabled: true, detail: 'Seçili ürünlerin hiçbiri pazar yerinde yayında değil' } })
-    expect(state('marketplace.update', notListed)).toEqual({ enabled: false, text: 'Seçili ürünlerin hiçbiri pazar yerinde yayında değil' })
+    const notListed = bulkContextFixture({ updateMenu: { disabled: true, detail: 'Seçili ürünlerin hiçbiri pazaryerinde yayında değil' } })
+    expect(state('marketplace.update', notListed)).toEqual({ enabled: false, text: 'Seçili ürünlerin hiçbiri pazaryerinde yayında değil' })
 
     const settled = bulkContextFixture({ activate: { targets: 0, already: 2, drafts: 0 }, archive: { targets: 0, already: 2, drafts: 0 } })
     expect(state('status.activate', settled)).toEqual({ enabled: false, text: 'Seçili ürünlerin hepsi zaten satışa açık' })
@@ -156,9 +156,9 @@ describe('the list head’s Toplu İşlemler over a filter', () => {
     const open = filter()
     expect(bulkMenu().flatMap(entry => entry.actions)).toHaveLength(bulkActions.length)
     const off = bulkActions.filter(action => !bulkItemState(action, open).enabled).map(action => action.id)
-    expect(off).toEqual(['edit.price', 'edit.stock', 'marketplace.update', 'more.delete'])
+    expect(off).toEqual(['more.delete'])
     expect(state('more.delete', open).text).toBe('Filtreyle silinmez; silmek için ürünleri seçin')
-    expect(state('edit.price', open).text).toBe('Filtrede yakında; şimdilik ürünleri seçerek kullanın')
+    expect(state('edit.price', open).text).toBe('Fiyatları tek seferde güncelle')
     // Not offered comes before a role's reason.
     expect(state('more.delete', filter({ deleteDenied: true })).text).toBe('Filtreyle silinmez; silmek için ürünleri seçin')
     expect(state('edit.field', filter({ elevatedDenied: true })).text).toBe('Toplu Değer Ata yalnız hesap sahibi ve yöneticiler içindir.')

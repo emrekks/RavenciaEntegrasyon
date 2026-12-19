@@ -5,6 +5,7 @@ import { isProductUpdateConnection } from '../platform-update-targets'
 import type { MarketplaceConnection, Product } from '../shared'
 import type { BulkContext, BulkHandlers, BulkScope } from './bulk-actions'
 import { bulkPlatformUpdateMenuState } from './bulk-platform-update'
+import { groupByFamily } from './product-family-key'
 
 type SelectionFacts = {
   scope?: BulkScope
@@ -47,4 +48,13 @@ export function bulkSelectionContext(facts: SelectionFacts, open: BulkHandlers):
     tagCards: facts.records,
     open
   }
+}
+
+// Toplu Değer Ata: the records grouped by model (a record the list has not loaded is a model of its own; the API adds
+// each model's other colour cards itself) and the variants they hold.
+export function selectionModelGroups(ids: readonly string[], recordOf: (id: string) => Product | undefined): { groups: string[][]; variantCount: number } {
+  const known = ids.map(recordOf).filter((product): product is Product => Boolean(product))
+  const knownIds = new Set(known.map(product => product.id))
+  const groups = [...groupByFamily(known).map(group => group.members.map(product => product.id)), ...ids.filter(id => !knownIds.has(id)).map(id => [id])]
+  return { groups, variantCount: known.reduce((sum, product) => sum + product.variants.length, 0) }
 }

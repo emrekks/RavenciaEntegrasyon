@@ -180,7 +180,7 @@ describe('ProductsPage on the slim list answer', () => {
       openMenu()
       const update = menuItems().find(button => button.textContent === 'Ürün Bilgilerini Güncelle')!
       expect(update.disabled).toBe(true)
-      expect(update.title).toBe('Güncellenebilir pazar yeri bağlantısı yok')
+      expect(update.title).toBe('Güncellenebilir pazaryeri bağlantısı yok')
     })
   })
 

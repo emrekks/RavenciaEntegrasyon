@@ -58,13 +58,27 @@ public interface IProductUpdatePreviewService
 {
     // At most ProductUpdatePreviewPolicy.MaxProducts cards per request; more is refused (422), the send is not affected.
     Task<ServiceResult<ProductUpdatePreviewView>> PreviewAsync(Guid tenantId, ProductUpdatePreviewRequest request, CancellationToken cancellationToken);
+
+    // Which of the cards the update can take, at most ProductUpdatePreviewPolicy.MaxReadinessProducts a request.
+    Task<ServiceResult<ProductUpdateReadinessView>> ReadinessAsync(Guid tenantId, ProductUpdateReadinessRequest request, CancellationToken cancellationToken);
 }
+
+// The products list's Ürün Bilgilerini Güncelle over many cards (owner, 19 Dec 2026: the list head's Toplu İşlemler over a whole
+// filter): which cards can go, for many cards in one request instead of one product read a card. A draft never goes and a card
+// missing a required field (ProductRequiredFields, as the server holds it for every card that is not a draft) is held back. A
+// card the tenant cannot see is left out of the answer. Read only.
+public sealed record ProductUpdateReadinessRequest(IReadOnlyList<Guid>? ProductIds);
+public sealed record ProductUpdateReadinessView(IReadOnlyList<ProductUpdateReadinessItem> Items);
+// Status: the card's (ACTIVE, DRAFT, ARCHIVED). Gaps: the labels of the required fields it misses (none for a draft).
+public sealed record ProductUpdateReadinessItem(Guid ProductId, string Status, IReadOnlyList<string> Gaps);
 
 public static class ProductUpdatePreviewPolicy
 {
     // Each card costs one composer run per selected store (a dozen reads); 50 cards keep the answer within a few seconds.
     public const int MaxProducts = 50;
     public const int MaxConnections = 20;
+    // The readiness of a whole filter (two queries for the cards, however many) in a few requests.
+    public const int MaxReadinessProducts = 500;
     // A description change shows this many characters from its first difference.
     public const int ExcerptLength = 80;
 }

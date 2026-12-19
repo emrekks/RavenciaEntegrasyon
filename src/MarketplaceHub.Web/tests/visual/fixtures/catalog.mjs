@@ -588,7 +588,14 @@ function bulkWrites({ body }) {
   }
 }
 
+// Ürün Bilgilerini Güncelle over many cards: every card asked is ready (POST /products/update-readiness), and every job of a bulk send
+// is queued (POST /products/bulk-update-jobs, ProductBulkUpdateView).
+const updateReadiness = ({ body }) => ({ items: (JSON.parse(body ?? '{}').productIds ?? []).map(productId => ({ productId, status: products.find(item => item.id === productId)?.status ?? 'ACTIVE', gaps: [] })) })
+const bulkUpdateJobs = ({ body }) => ({ items: (JSON.parse(body ?? '{}').items ?? []).map((_, index) => ({ status: 202, code: null, message: null, jobId: `job-bulk-update-${index}`, skippedVariants: [], leftOutValues: null })) })
+
 export const catalog = [
+  ['POST /products/update-readiness', updateReadiness],
+  ['POST /products/bulk-update-jobs', bulkUpdateJobs],
   ['POST /products/stock-resend/preview', stockResendPreview],
   ['POST /products/sale-status/preview', saleStatusPreview],
   ['POST /variants/bulk-writes', bulkWrites],

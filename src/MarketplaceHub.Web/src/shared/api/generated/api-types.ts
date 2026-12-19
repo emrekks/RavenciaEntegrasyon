@@ -3778,6 +3778,33 @@ export type ProductAttributeCommand = {
   sortOrder: number | string
 }
 
+export type ProductBulkUpdateCommand = {
+  items?: null | ProductBulkUpdateItem[]
+}
+
+export type ProductBulkUpdateItem = {
+  productId: string
+  connectionId: string
+  kind?: null | string
+  fields?: null | string[]
+  sendGroupId?: null | string
+  price?: null | boolean
+  stock?: null | boolean
+}
+
+export type ProductBulkUpdateResult = {
+  status: number
+  code?: null | string
+  message?: null | string
+  jobId?: null | string
+  skippedVariants?: null | ProductUpdateSkippedVariant[]
+  leftOutValues?: null | string[]
+}
+
+export type ProductBulkUpdateView = {
+  items: ProductBulkUpdateResult[]
+}
+
 export type ProductDeletePreview = {
   pendingJobCount: number
 }
@@ -4161,6 +4188,20 @@ export type ProductUpdateQueuedView = {
   notices: string[]
   skippedVariants: ProductUpdateSkippedVariant[]
   leftOutValues?: null | string[]
+}
+
+export type ProductUpdateReadinessItem = {
+  productId: string
+  status: string
+  gaps: string[]
+}
+
+export type ProductUpdateReadinessRequest = {
+  productIds?: null | string[]
+}
+
+export type ProductUpdateReadinessView = {
+  items: ProductUpdateReadinessItem[]
 }
 
 export type ProductUpdateSkippedVariant = {
@@ -11649,6 +11690,22 @@ export interface ApiOperations {
     response: BulkProductStatusResult
     errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
   }
+  postProductsBulkUpdateJobs: {
+    method: "POST"
+    path: "/api/v1/products/bulk-update-jobs"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer. */
+      "Idempotency-Key": string
+    }
+    body: ProductBulkUpdateCommand
+    status: 200
+    response: ProductBulkUpdateView
+    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
+  }
   postProductsByIdPublicationJobs: {
     method: "POST"
     path: "/api/v1/products/{id}/publication-jobs"
@@ -11867,6 +11924,22 @@ export interface ApiOperations {
     body: ProductUpdatePreviewRequest
     status: 200
     response: ProductUpdatePreviewView
+    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
+  }
+  postProductsUpdateReadiness: {
+    method: "POST"
+    path: "/api/v1/products/update-readiness"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: ProductUpdateReadinessRequest
+    status: 200
+    response: ProductUpdateReadinessView
     errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
   }
   postQuestionTemplates: {
