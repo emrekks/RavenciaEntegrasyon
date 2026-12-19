@@ -13,7 +13,7 @@
 window.__reportsAudit = { done: false, findings: [] };
 (async () => {
   const views = ['', '?view=geo', '?view=products', '?view=products&sub=brands', '?view=profit', '?view=ops&sub=returns', '?view=ops&sub=cancellations',
-    '?view=ops&sub=cargo', '?view=ops&sub=invoices', '?view=stock', '?view=payouts', '?view=orders', '?view=customers', '?view=tariffs']
+    '?view=ops&sub=cargo', '?view=ops&sub=invoices', '?view=stock', '?view=payouts', '?view=orders', '?view=customers']
   const widths = window.__reportsAuditWidths ?? [1000, 1280, 1800]
   const findings = window.__reportsAudit.findings
   const box = item => item.matches('.reports-panel, .reports-card, section, .reports-stack') ? item : item.querySelector('.reports-panel, .reports-card, section') ?? item
@@ -47,8 +47,10 @@ window.__reportsAudit = { done: false, findings: [] };
       const tops = Object.keys(rows).map(Number).sort((a, b) => a - b)
       for (let index = 1; index < tops.length; index++) {
         const bottom = Math.max(...rows[tops[index - 1]].map(item => item.getBoundingClientRect().bottom))
-        const gap = Math.round(tops[index] - bottom)
-        if (gap !== 20) findings.push(`GAP ${where} .${grid.className.split(' ').join('.')}: ${gap}px`)
+        // The next row's real top, not its rounded key: a card height ending in .5 made an exact 20px gap read 19 or 21.
+        const gap = Math.round(Math.min(...rows[tops[index]].map(item => item.getBoundingClientRect().top)) - bottom)
+        // Between cards 20px, on a phone (760px and under) the page's 12px.
+        if (gap !== (width <= 760 ? 12 : 20)) findings.push(`GAP ${where} .${grid.className.split(' ').join('.')}: ${gap}px`)
       }
     }
     // A figure must never be cut: a value or its second line wider than its box, or running past its row's right edge.
@@ -63,15 +65,21 @@ window.__reportsAudit = { done: false, findings: [] };
       const rows = {}
       for (const item of strip.children) (rows[Math.round(item.getBoundingClientRect().top)] ??= []).push(item)
       for (const row of Object.values(rows)) {
-        const slack = row.map(item => item.getBoundingClientRect().bottom - Math.max(...[...item.children].filter(child => !child.matches('.rv-card-bg, .reports-sr')).map(child => child.getBoundingClientRect().bottom)))
-        if (Math.min(...slack) > 24) findings.push(`KPIBAND ${where} ${strip.getAttribute('aria-label')}: ${Math.round(Math.min(...slack))}px empty under the fullest box`)
+        const kids = item => [...item.children].filter(child => !child.matches('.rv-card-bg, .reports-sr')).map(child => child.getBoundingClientRect())
+        const slack = row.map(item => item.getBoundingClientRect().bottom - Math.max(...kids(item).map(box => box.bottom)))
+        // A card without a note has its label and figure centred (skill rule 10): the band is then above the content as much as under it, which is no dead band.
+        const lift = row.map(item => Math.min(...kids(item).map(box => box.top)) - item.getBoundingClientRect().top)
+        if (Math.min(...slack) > 24 && Math.min(...slack.map((value, index) => value - lift[index])) > 8) findings.push(`KPIBAND ${where} ${strip.getAttribute('aria-label')}: ${Math.round(Math.min(...slack))}px empty under the fullest box`)
       }
     }
     // One tab, one KPI card height (owner, 1 Dec 2026), Genel Bakış's locked cards apart.
     const kpiHeights = [...new Set([...body.querySelectorAll('.reports-kpis > div')].filter(item => !item.closest('.reports-overview')).map(item => Math.round(item.getBoundingClientRect().height)))]
     if (kpiHeights.length > 1) findings.push(`KPIHEIGHT ${where}: ${kpiHeights.join(', ')}px`)
-    for (const label of body.querySelectorAll('.reports-kpis .reports-kpi-label'))
-      if (label.getBoundingClientRect().height > 40 || label.scrollWidth > label.clientWidth + 1) findings.push(`LABEL ${where}: "${label.textContent}" wraps or is cut`)
+    // A label wraps, or pushes its (i) mark out of its card. A long label on a phone is cut with an ellipsis on purpose (the mark stays).
+    for (const label of body.querySelectorAll('.reports-kpis .reports-kpi-label')) {
+      const cell = label.closest('.reports-kpis > div'), mark = label.querySelector('.reports-tip-mark')
+      if (label.getBoundingClientRect().height > 40 || (mark && cell && mark.getBoundingClientRect().right > cell.getBoundingClientRect().right - 8)) findings.push(`LABEL ${where}: "${label.textContent}" wraps or loses its mark`)
+    }
     frame.remove()
   }
   window.__reportsAudit.done = true

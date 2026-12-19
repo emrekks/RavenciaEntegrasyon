@@ -597,7 +597,7 @@ function Ledger({ title, description, rows, empty }: { title: string; descriptio
         {empty}
       </EmptyState> : <dl className="reports-ledger">
         {rows.map((row, index) => <div key={row.label} className={['reports-tip-host', row.kind && `is-${row.kind}`, row.tone && `is-${row.tone}`].filter(Boolean).join(' ')}>
-      <dt>{row.hint ? <button type="button" className="reports-tip-trigger" aria-describedby={`${tip}-${index}`}>{row.label}<TipMark /></button> : row.label}</dt>
+      <dt>{row.hint ? <span className="reports-tip-label">{row.label}<TipMark label={row.label} describes={`${tip}-${index}`} /></span> : row.label}</dt>
       <dd>{row.kind === 'minus' ? `− ${row.value}` : row.value}</dd>
       {row.hint && <span role="tooltip" id={`${tip}-${index}`} className="reports-hover-tip"><TipText title={row.label} text={row.hint} /></span>}
     </div>)}</dl>}

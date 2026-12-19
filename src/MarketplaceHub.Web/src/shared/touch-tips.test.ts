@@ -166,6 +166,27 @@ describe('touch tips', () => {
     tap(document.querySelector('.reports-tip-trigger')!)
     expect(host.hasAttribute(OPEN_ATTR)).toBe(true)
   })
+
+  it('opens a report explanation from the tap on its (i) mark, not on its label, and Esc closes the focused mark\'s tip', () => {
+    document.body.innerHTML = '<div class="reports-tip-host"><dt><span class="reports-tip-label">Net Ciro'
+      + '<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Net Ciro hakkında"><svg class="reports-qmark"></svg></button></span></dt>'
+      + '<span role="tooltip" class="reports-hover-tip">Açıklama</span></div>'
+    const host = document.querySelector('.reports-tip-host')!
+    for (const element of document.querySelectorAll('.reports-tip-host, .reports-hover-tip')) setRect(element, { left: 20, top: 300, width: 200, height: 40 })
+    tap(document.querySelector('.reports-tip-label')!)
+    expect(host.hasAttribute(OPEN_ATTR)).toBe(false)
+    tap(document.querySelector('.reports-qmark')!)
+    expect(host.hasAttribute(OPEN_ATTR)).toBe(true)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(host.hasAttribute(OPEN_ATTR)).toBe(false)
+    // On a screen with a pointer, Esc with the focus on the mark dismisses the tip until the focus leaves it.
+    const mark = document.querySelector<HTMLButtonElement>('.reports-tip-mark')!
+    mark.focus()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(host.hasAttribute('data-tip-dismissed')).toBe(true)
+    mark.blur()
+    expect(host.hasAttribute('data-tip-dismissed')).toBe(false)
+  })
 })
 
 describe('placeBeside', () => {

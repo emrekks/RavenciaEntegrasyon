@@ -58,7 +58,7 @@ describe('Aksiyon Bekleyen card platforms', () => {
     const { card } = await renderPage()
     expect(card.querySelector('strong')!.textContent).toBe('7')
     expect(card.classList.contains('rr-metric-tipped')).toBe(true)
-    expect(card.tabIndex).toBe(0)
+    expect(card.querySelector('button.rr-tip-mark')?.getAttribute('aria-label')).toBe('Aksiyon Bekleyen hakkında'); expect(card.hasAttribute('tabindex')).toBe(false)
     const rows = Array.from(card.querySelectorAll('.rr-metric-tip[role="tooltip"] .rr-metric-tip-r')).map(row => [row.querySelector('span')!.textContent, row.querySelector('b')!.textContent])
     expect(rows).toEqual([['Trendyol', '4 iade'], ['N11', '3 iade']])
     expect(rows.reduce((sum, [, count]) => sum + Number.parseInt(count!, 10), 0)).toBe(7)
@@ -70,7 +70,7 @@ describe('Aksiyon Bekleyen card platforms', () => {
     expect(others).toHaveLength(3)
     for (const card of others) {
       expect(card.querySelector('.rr-metric-tip')).toBeNull()
-      expect(card.querySelector('.rr-metric-info')).toBeNull()
+      expect(card.querySelector('.rr-tip-mark')).toBeNull()
     }
   })
 
@@ -80,7 +80,7 @@ describe('Aksiyon Bekleyen card platforms', () => {
     const { card } = await renderPage()
     expect(card.querySelector('strong')!.textContent).toBe('0')
     expect(card.querySelector('.rr-metric-tip')).toBeNull()
-    expect(card.querySelector('.rr-metric-info')).toBeNull()
+    expect(card.querySelector('.rr-tip-mark')).toBeNull()
     expect(card.classList.contains('rr-metric-tipped')).toBe(false)
     expect(card.hasAttribute('tabindex')).toBe(false)
   })
@@ -89,7 +89,7 @@ describe('Aksiyon Bekleyen card platforms', () => {
     state.split = undefined
     const { card } = await renderPage()
     expect(card.querySelector('.rr-metric-tip')).toBeNull()
-    expect(card.querySelector('.rr-metric-info')).toBeNull()
+    expect(card.querySelector('.rr-tip-mark')).toBeNull()
   })
 
   it('opens on a tap of the "i" on a touch screen, closes on a tap elsewhere and on Esc', async () => {
@@ -98,8 +98,7 @@ describe('Aksiyon Bekleyen card platforms', () => {
     ) as MediaQueryList
     uninstall = installTouchTips()
     const { host, card } = await renderPage()
-    const mark = card.querySelector('.rr-metric-info')!
-    expect(mark.getAttribute('aria-hidden')).toBe('true')
+    const mark = card.querySelector('.rr-tip-mark')!
     tap(mark)
     expect(card.hasAttribute(OPEN_ATTR)).toBe(true)
     tap(host.querySelector('.rr-ph h1')!)

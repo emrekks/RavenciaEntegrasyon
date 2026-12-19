@@ -32,8 +32,8 @@ export const touchTipFamilies: TipFamily[] = [
   { trigger: '.rr-vhover:not(.rr-vhover-none)', tip: ':scope > .rr-vtip' },
   // Orders list: the marks beside an order number (delivery point, fast delivery, micro export).
   { trigger: '.rr-omark[data-tip]', attr: 'data-tip' },
-  // Orders summary cards that do not open a list (Yeni Sipariş, İşleme Alınan, Geciken): the stores behind the figure.
-  { trigger: '.rr-metrics article.rr-metric-tipped', tip: '.rr-metric-tip' },
+  // Orders and returns summary cards: the stores behind the figure, from the (i) mark beside the card's title.
+  { trigger: '.rr-metrics article.rr-metric-tipped .rr-tip-mark', host: '.rr-metrics article.rr-metric-tipped', tip: '.rr-metric-tip' },
   // Invoice and return failure reasons.
   { trigger: '.rr-reason-tip', tip: '.rr-reason-pop' },
   // Reports: the explanation behind a row's name or its "?".
@@ -257,8 +257,29 @@ function onPointerUp(event: PointerEvent) {
   closeTouchTip()
 }
 
+// Reports: an explanation that opens from its "i" mark under the pointer or the focus (CSS only) is closed by Esc: its host carries
+// [data-tip-dismissed] until the pointer leaves the mark or the focus does, so the same mark can open it again afterwards.
+const MARK = '.reports-tip-mark'
+const DISMISSED = 'data-tip-dismissed'
+function dismissMarkTip() {
+  const active = document.activeElement
+  const marks = [document.querySelector<HTMLElement>(`${MARK}:hover`), active instanceof HTMLElement && active.matches(MARK) ? active : null]
+  for (const mark of marks) mark?.closest('.reports-tip-host, .rr-metric-tipped')?.setAttribute(DISMISSED, '')
+}
+function releaseMarkTip(event: Event) {
+  const mark = event.target instanceof Element ? event.target.closest(MARK) : null
+  if (!mark) return
+  const host = mark.closest('.reports-tip-host, .rr-metric-tipped')
+  if (!host?.hasAttribute(DISMISSED)) return
+  // The focus or the pointer may still be on the mark when the other one leaves: only a mark neither has gives the tip back.
+  if (mark.matches(':hover') || mark === document.activeElement) return
+  host.removeAttribute(DISMISSED)
+}
+
 function onKeyDown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && open) closeTouchTip()
+  if (event.key !== 'Escape') return
+  if (open) closeTouchTip()
+  dismissMarkTip()
 }
 
 function onScroll(event: Event) {
@@ -283,6 +304,8 @@ export function installTouchTips() {
     document.addEventListener('pointerup', onPointerUp, true)
     document.addEventListener('pointercancel', onPointerCancel, true)
     document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('pointerout', releaseMarkTip, true)
+    document.addEventListener('focusout', releaseMarkTip, true)
     document.addEventListener('scroll', onScroll, { capture: true, passive: true })
     window.addEventListener('resize', onResize)
   }
@@ -293,6 +316,8 @@ export function installTouchTips() {
     document.removeEventListener('pointerup', onPointerUp, true)
     document.removeEventListener('pointercancel', onPointerCancel, true)
     document.removeEventListener('keydown', onKeyDown)
+    document.removeEventListener('pointerout', releaseMarkTip, true)
+    document.removeEventListener('focusout', releaseMarkTip, true)
     document.removeEventListener('scroll', onScroll, true)
     window.removeEventListener('resize', onResize)
   }
