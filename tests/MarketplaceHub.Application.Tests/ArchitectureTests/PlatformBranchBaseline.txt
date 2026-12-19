@@ -45,7 +45,10 @@ src/MarketplaceHub.Infrastructure/MarketplacePortRouter.cs|6
 src/MarketplaceHub.Infrastructure/MarketplaceWebhookVerifier.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/AutomaticPriceStockWrites.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|26
+src/MarketplaceHub.Infrastructure/Persistence/ConnectionCredentialWrites.cs|106
 src/MarketplaceHub.Infrastructure/Persistence/ConnectionReferencePlan.cs|1
+src/MarketplaceHub.Infrastructure/Persistence/ConnectionSyncPolicies.cs|10
+src/MarketplaceHub.Infrastructure/Persistence/ConnectionViews.cs|8
 src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileHourly.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileNightly.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileRuns.cs|7
@@ -93,7 +96,8 @@ src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.Ord
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.ResendDiagnostic.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.SyncPriceInventory.cs|7
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.cs|2
-src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductJobService.ProductCreate.cs|37
+src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductApprovalReconciler.cs|7
+src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductJobService.ProductCreate.cs|30
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductJobService.ProductUpdate.cs|8
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ReferenceSyncService.References.cs|1
 # why (19 Dec 2026): IsN11RequestBeforeShipment moves an n11 claim stored as waiting before the REQUESTED-without-shipment fix back to Talep Oluşturuldu; Trendyol also speaks Created/WaitingInAction, so the step is held to n11.
@@ -105,7 +109,7 @@ src/MarketplaceHub.Infrastructure/Persistence/LocalReconciliationPolicy.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/ManualOrderInvoiceDelivery.cs|9
 src/MarketplaceHub.Infrastructure/Persistence/ManualOrderInvoiceDocumentService.Delivery.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceComparisonCells.cs|5
-src/MarketplaceHub.Infrastructure/Persistence/MarketplaceConnectionService.cs|204
+src/MarketplaceHub.Infrastructure/Persistence/MarketplaceConnectionService.cs|80
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceInvoiceDelivery.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceKnownListingValueStore.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceModelLinks.cs|5
@@ -156,7 +160,8 @@ src/MarketplaceHub.Infrastructure/Persistence/ScheduledOrderPollingCadencePolicy
 src/MarketplaceHub.Infrastructure/Persistence/ShipmentService.ShipmentActions.cs|11
 src/MarketplaceHub.Infrastructure/Persistence/ShipmentService.Shipments.cs|10
 src/MarketplaceHub.Infrastructure/Persistence/ShopifyListingLinkBackfill.cs|1
-src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|15
+src/MarketplaceHub.Infrastructure/Persistence/StandardPriceInventoryBuild.cs|3
+src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|12
 src/MarketplaceHub.Infrastructure/Persistence/WebhookRouteLookup.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/WritePermission.cs|28
 src/MarketplaceHub.Worker/Program.cs|1
