@@ -14,13 +14,14 @@ import { platformDisplayName } from '../../../shared/platform-names'
 import { readSalePreview, requestSale, type QueuedSale } from './sale-api'
 import { saleChanges, saleConfirmation, saleNothingText, saleOutcomeFeedback } from './sale-flow-text'
 import { SaleStatusDialog } from './SaleStatusDialog'
+import type { BulkScope } from './bulk-actions'
 
 /**
  * What was pressed: one model on one marketplace with a direction (asked here), or a selection or a row's model in the window, which
  * picks the marketplaces. close: the direction; left out (the row's İşlemler menu, a mark's Satış Durumunu Güncelle), the window lets
  * the owner choose it, on the mark's marketplace alone when a mark asked.
  */
-export type SaleIntent = { productIds: string[]; close?: boolean; mark?: { model: string; platformCode: string } }
+export type SaleIntent = { productIds: string[]; close?: boolean; mark?: { model: string; platformCode: string }; scope?: BulkScope }
 
 export function ProductSaleFlow({ intent, onDone, refresh }: { intent: SaleIntent; onDone: () => void; refresh: () => unknown }) {
   const { productIds, mark } = intent
@@ -81,6 +82,6 @@ export function ProductSaleFlow({ intent, onDone, refresh }: { intent: SaleInten
 
   return <>
     {confirmDialog}
-    {windowOpen && <SaleStatusDialog productIds={productIds} close={intent.close} platformCode={mark?.platformCode} onClose={onDone} onQueued={(queued, closed) => { follow(queued, closed); onDone() }} />}
+    {windowOpen && <SaleStatusDialog productIds={productIds} close={intent.close} platformCode={mark?.platformCode} scope={intent.scope} onClose={onDone} onQueued={(queued, closed) => { follow(queued, closed); onDone() }} />}
   </>
 }
