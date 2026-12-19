@@ -12,8 +12,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // marketplacehub.persistence.save_hook.duration (one tag, the step name; its count is the number of calls) and is compared with the
 // step's budget (SaveHookPolicies: a rate-limited warning and the counter save_hook.over_budget); it costs two clock reads per step.
 // Steps have been moved out of SaveChanges one by one (big job 7, F2 to F4: the job metadata, the buyer type, the customer search
-// name now follow where they are written and a check remains here); the table in docs/ISLEYIS-KILAVUZU.md follows this list, and
-// SaveHookPolicies has each step's failure policy and time budget.
+// name now follow where they are written and a check remains here; F5a: the writer that re-addresses a variant link clears its offers'
+// sent marks before its save and the save checks it, still settling a link no writer did); the table in docs/ISLEYIS-KILAVUZU.md
+// follows this list, and SaveHookPolicies has each step's failure policy and time budget.
 internal enum SaveHookPhase
 {
     // Before the save, outside its transaction: reads or changes the tracked entries (the order below is the order they run in).
@@ -37,7 +38,7 @@ internal sealed record SaveHookStep(string Name, SaveHookPhase Phase, string Sou
 internal static class SaveHooks
 {
     public const string ChangeDetection = nameof(ChangeDetection);
-    public const string ResetReaddressedOfferMarks = nameof(ResetReaddressedOfferMarks);
+    public const string ReaddressedOfferMarksCheck = nameof(ReaddressedOfferMarksCheck);
     public const string SyncCursorProgress = nameof(SyncCursorProgress);
     public const string IntegrationJobMetadataCheck = nameof(IntegrationJobMetadataCheck);
     public const string OrderBuyerTypeCheck = nameof(OrderBuyerTypeCheck);
@@ -75,8 +76,11 @@ internal static class SaveHooks
     //   - ChangeDetection runs first: the tracker compares its rows with their snapshots once, and the four checks after it read that
     //     result with automatic detection off (each Entries<T>() of theirs scanned every tracked row again until 17 Dec 2026).
     //   - AppendOnlyGuard, IntegrationJobMetadataCheck, OrderBuyerTypeCheck and OrderCustomerSearchNameCheck run first, before any step that adds or changes something: a guard that throws
-    //     leaves no outbox event, order column or cleared sent mark behind in the tracker (the append-only guard ran after DataChangeOutbox
-    //     until phase F2 of big job 7; the job metadata, a hook until then, is filled where the job is built and only checked here).
+    //     leaves no outbox event, order column or sent mark the save cleared behind in the tracker (the append-only guard ran after DataChangeOutbox
+    //     until phase F2 of big job 7; the job metadata, a hook until then, is filled where the job is built and only checked here). The sent
+    //     marks a writer cleared before the save (ChannelOfferSendMarks.SettleAsync) stay in its tracker like any other change it made.
+    //   - ReaddressedOfferMarksCheck keeps the place of the step it replaced (after the guards, before SyncCursorProgress): its transitional
+    //     fallback changes offers, so it runs where the old step did and a save that falls back ends as one did before.
     //   - ProductModelLinkCapture and InvoiceProblemCapture read original values: they must run before the write.
     //   - ProductModelLock runs before ProductModelGiveNewCards and both before the write: the model rows are locked before a card
     //     row is written.
@@ -107,9 +111,13 @@ internal static class SaveHooks
         new(OrderCustomerSearchNameCheck, SaveHookPhase.BeforeSave, "OrderCustomerSearchNames.Check", [typeof(Order)], Always,
             "Throws InvalidOperationException when a new order, or one whose snapshots changed, does not carry the CustomerSearchName its snapshots give and a stamp " +
             "(a changed order: a new one); nothing is filled in"),
-        new(ResetReaddressedOfferMarks, SaveHookPhase.BeforeSave, "AppDbContext.ResetReaddressedOfferMarksAsync, ChannelOfferSendMarks", [typeof(MarketplaceVariantLink)], Always,
-            "A variant link that now points elsewhere (another marketplace id, barcode or stock code, another variant, or deleted): the offers of that connection " +
-            "and variant are loaded (one query) and their sent marks (LastPriceHash, LastStockProjectionVersion, LastSentCode) cleared"),
+        // A check since phase F5a of big job 7: the writer that re-addresses a link clears its offers' sent marks itself, right before its save
+        // (ChannelOfferSendMarks.SettleAsync). Until phase F5b a link no writer settled is settled here as before, with a warning.
+        new(ReaddressedOfferMarksCheck, SaveHookPhase.BeforeSave, "ChannelOfferSendMarks.CheckSettledAsync, SettleAsync", [typeof(MarketplaceVariantLink)], Always,
+            "Nothing when every variant link the save re-addresses (another marketplace id, barcode or stock code, another variant, or deleted) carries the address " +
+            "its writer settled it with (ChannelOfferSendMarks.SettleAsync, right before the save, cleared the sent marks of its offers). Transitional (phase F5a): a " +
+            "link no writer settled is settled here as the step did before (the offers of that connection and variant loaded in one query, LastPriceHash, " +
+            "LastStockProjectionVersion and LastSentCode cleared), counted and logged with the caller"),
         // The rule lives with the cursor's one write door (SyncCursorWrites, SyncCursorProgressTracker); the save only gives it the final values.
         new(SyncCursorProgress, SaveHookPhase.BeforeSave, "SyncCursorProgressTracker.Settle", [typeof(SyncCursor)], Always,
             "SyncCursor.LastCursorAdvancedAt is set when the cursor or watermark moved (new row: when it starts with one)"),

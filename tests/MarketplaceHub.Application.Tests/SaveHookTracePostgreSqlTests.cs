@@ -13,7 +13,7 @@ public sealed class SaveHookTracePostgreSqlTests(PostgreSqlTenantIsolationFixtur
 {
     internal static readonly string[] BeforeSave =
     [
-        "ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck", "ResetReaddressedOfferMarks", "SyncCursorProgress",
+        "ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck", "ReaddressedOfferMarksCheck", "SyncCursorProgress",
         "DataChangeOutbox", "ReturnCardColumnsBefore", "ProductModelLinkCapture", "CatalogListGenerationBump", "InvoiceProblemCapture",
     ];
 

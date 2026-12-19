@@ -120,6 +120,8 @@ internal sealed class ProductMarketplaceCodesService(AppDbContext db, TimeProvid
             var knownValues = await db.MarketplaceKnownListingValues.Where(x => x.TenantId == tenantId && readdressedVariants.Contains(x.VariantId)).ToListAsync(cancellationToken);
             db.MarketplaceKnownListingValues.RemoveRange(knownValues.Where(x => readdressed.Contains((x.TenantId, x.ConnectionId, x.VariantId))));
         }
+        // ARC-002 F5a: the K-3 rule of the links removed above, right before the save that removes them (the save only checks it).
+        await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
