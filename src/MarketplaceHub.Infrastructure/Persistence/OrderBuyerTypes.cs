@@ -56,7 +56,7 @@ internal static class OrderBuyerTypes
         var filled = 0;
         for (var batch = 0; batch < BackfillMaxBatchesPerPass; batch++)
         {
-            var rows = await db.Orders.AsNoTracking()
+            var rows = await db.Orders.AcrossTenants("Order@OrderBuyerTypes.BackfillAsync").AsNoTracking()
                 .Where(x => x.BuyerType == null)
                 .OrderBy(x => x.Id)
                 .Select(x => new { x.Id, x.CustomerSnapshotJson, x.InvoiceAddressSnapshotJson })
@@ -67,7 +67,7 @@ internal static class OrderBuyerTypes
             {
                 var kind = group.Key;
                 var ids = group.Select(row => row.Id).ToArray();
-                filled += await db.Orders.Where(x => ids.Contains(x.Id) && x.BuyerType == null)
+                filled += await db.Orders.AcrossTenants("Order@OrderBuyerTypes.BackfillAsync").Where(x => ids.Contains(x.Id) && x.BuyerType == null)
                     .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.BuyerType, kind), cancellationToken);
             }
             if (rows.Count < BackfillBatchSize) break;

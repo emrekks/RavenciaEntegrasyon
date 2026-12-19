@@ -42,7 +42,7 @@ internal static class PriceStockSendLogRepair
         DateTimeOffset? afterAt = null; Guid afterId = Guid.Empty;
         for (var batch = 0; batch < maximumBatches; batch++)
         {
-            var query = db.PriceStockSendLogs.Where(x => x.Result == PriceStockSendResults.Submitted && x.CreatedAt <= cutoff);
+            var query = db.PriceStockSendLogs.AcrossTenants("PriceStockSendLog@PriceStockSendLogRepair.RunAsync").Where(x => x.Result == PriceStockSendResults.Submitted && x.CreatedAt <= cutoff);
             if (afterAt is { } at) query = query.Where(x => x.CreatedAt > at || x.CreatedAt == at && x.Id.CompareTo(afterId) > 0);
             var rows = await query.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Take(BatchSize).ToListAsync(cancellationToken);
             if (rows.Count == 0) break;

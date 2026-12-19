@@ -316,7 +316,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
               picks."AvailableAt" ASC, picks."CreatedAt" ASC
             FOR UPDATE OF job SKIP LOCKED
             LIMIT 1
-            """).SingleOrDefaultAsync(cancellationToken);
+            """).AcrossTenants("IntegrationJob@JobLeaseService.TryLeaseAsync").SingleOrDefaultAsync(cancellationToken);
         if (job is null) { await transaction.CommitAsync(cancellationToken); return null; }
         var token = TokenHasher.NewToken();
         var firstLease = job.StartedAt is null;
@@ -721,7 +721,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
     public async Task<int> ReapExpiredAsync(CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
-        var hasReapableJobs = await db.IntegrationJobs.AsNoTracking().AnyAsync(x =>
+        var hasReapableJobs = await db.IntegrationJobs.AcrossTenants("IntegrationJob@JobLeaseService.ReapExpiredAsync").AsNoTracking().AnyAsync(x =>
             x.Status == JobStatus.Leased && x.LeaseExpiresAt < now
             || (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled) && x.AttemptCount >= x.MaxAttempts,
             cancellationToken);
@@ -733,7 +733,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         // left out on its own: one row can no longer cancel the recovery of every other expired lease.
         var exhausted = await db.IntegrationJobs
             .FromSqlInterpolated($"SELECT * FROM integration.jobs WHERE \"Status\" IN ('PENDING', 'RETRY_SCHEDULED') AND \"AttemptCount\" >= \"MaxAttempts\" FOR UPDATE SKIP LOCKED")
-            .ToListAsync(cancellationToken);
+            .AcrossTenants("IntegrationJob@JobLeaseService.ReapExpiredAsync").ToListAsync(cancellationToken);
         var changes = new List<(IntegrationJob Job, IntegrationOutboxEvent Event, JobAttempt? Attempt)>();
         foreach (var job in exhausted)
         {
@@ -747,17 +747,17 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
 
         var expired = await db.IntegrationJobs
             .FromSqlInterpolated($"SELECT * FROM integration.jobs WHERE \"Status\" = 'LEASED' AND \"LeaseExpiresAt\" < {now} ORDER BY \"LeaseExpiresAt\" ASC FOR UPDATE SKIP LOCKED")
-            .ToListAsync(cancellationToken);
+            .AcrossTenants("IntegrationJob@JobLeaseService.ReapExpiredAsync").ToListAsync(cancellationToken);
         changes.Clear();
         var retiring = new List<UnreapableLease>();
         foreach (var job in expired)
         {
             // Read before the state change, which may bump the version before it throws.
             var (version, attemptNumber) = (job.Version, job.AttemptCount);
-            var attempt = await db.JobAttempts.SingleOrDefaultAsync(x => x.JobId == job.Id && x.AttemptNumber == job.AttemptCount, cancellationToken);
+            var attempt = await db.JobAttempts.AcrossTenants("JobAttempt@JobLeaseService.ReapExpiredAsync").SingleOrDefaultAsync(x => x.JobId == job.Id && x.AttemptNumber == job.AttemptCount, cancellationToken);
             // At most MaximumHandovers free hand-overs per job (this one included); beyond that a plain expired lease below.
             var freeHandover = HandedOver(attempt)
-                && await db.JobAttempts.CountAsync(x => x.JobId == job.Id && x.ErrorCode == MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code,
+                && await db.JobAttempts.AcrossTenants("JobAttempt@JobLeaseService.ReapExpiredAsync").CountAsync(x => x.JobId == job.Id && x.ErrorCode == MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code,
                     cancellationToken) <= MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.MaximumHandovers;
             // CI of 12 Dec 2026: one row whose state change threw rolled back the whole pass, and threw again on every later pass.
             // The block below only changes tracked entities and adds the outbox event last (no database call), so a row that

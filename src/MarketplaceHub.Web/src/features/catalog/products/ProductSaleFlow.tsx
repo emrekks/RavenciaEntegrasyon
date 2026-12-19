@@ -8,7 +8,7 @@ import { useConfirmDialog } from '../../../shared/components'
 import { useToastStack } from '../../../shared/components/toast-stack-context'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { followJobOutcomes, locative, type FollowedJob, type FollowedJobDetail } from '../../../shared/job-outcome'
-import { jobOutcomeNotification, jobOutcomeToast } from '../../../shared/job-outcome-notice'
+import { isRunningNote, jobOutcomeNotification, jobOutcomeToast, listInCalisanlar } from '../../../shared/job-outcome-notice'
 import { appendNotification, notificationError } from '../../../shared/notifications'
 import { platformDisplayName } from '../../../shared/platform-names'
 import { readSalePreview, requestSale, type QueuedSale } from './sale-api'
@@ -37,7 +37,10 @@ export function ProductSaleFlow({ intent, onDone, refresh }: { intent: SaleInten
     const context = { operation: `Pazaryerinde Satışa ${close ? 'Kapat' : 'Aç'}`, platformCode: only?.platformCode, connectionId: only?.connectionId }
     const who = jobs.map(job => `${job.platformName}: ${job.label}`).join(', ')
     stack.show({ kind: 'info', title: `Satışa ${close ? 'Kapatma' : 'Açma'} Başladı`, message: `${who}. Sonuç gelince bildirilecek.`, durationMs: 6000 })
+    // Çalışanlar lists them while they run: no "still running" note.
+    listInCalisanlar(jobs)
     void followJobOutcomes(jobs, '', (feedback, interim) => {
+      if (isRunningNote(feedback, interim)) return
       appendNotification(jobOutcomeNotification(feedback, interim, jobs, context))
       stack.show(jobOutcomeToast(feedback, interim))
       if (!interim) void refresh()

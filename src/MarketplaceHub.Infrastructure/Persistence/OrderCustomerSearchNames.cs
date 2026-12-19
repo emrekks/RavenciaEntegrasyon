@@ -56,7 +56,7 @@ internal static class OrderCustomerSearchNames
         var filled = 0;
         for (var batch = 0; batch < BackfillMaxBatchesPerPass; batch++)
         {
-            var rows = await db.Orders.AsNoTracking()
+            var rows = await db.Orders.AcrossTenants("Order@OrderCustomerSearchNames.BackfillAsync").AsNoTracking()
                 .Where(x => x.CustomerSearchName == null)
                 .OrderBy(x => x.Id)
                 .Select(x => new { x.Id, x.CustomerSnapshotJson, x.InvoiceAddressSnapshotJson, x.ShipmentAddressSnapshotJson })
@@ -67,7 +67,7 @@ internal static class OrderCustomerSearchNames
             {
                 var name = Resolve(row.CustomerSnapshotJson, row.InvoiceAddressSnapshotJson, row.ShipmentAddressSnapshotJson);
                 var stamp = Guid.CreateVersion7();
-                filled += await db.Orders.Where(x => x.Id == row.Id && x.CustomerSearchName == null
+                filled += await db.Orders.AcrossTenants("Order@OrderCustomerSearchNames.BackfillAsync").Where(x => x.Id == row.Id && x.CustomerSearchName == null
                         && x.CustomerSnapshotJson == row.CustomerSnapshotJson && x.InvoiceAddressSnapshotJson == row.InvoiceAddressSnapshotJson && x.ShipmentAddressSnapshotJson == row.ShipmentAddressSnapshotJson)
                     .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.CustomerSearchName, name).SetProperty(x => x.CustomerSearchStamp, stamp), cancellationToken);
             }

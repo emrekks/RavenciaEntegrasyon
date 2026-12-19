@@ -33,7 +33,7 @@ public sealed class ShopifyWebhookVerifier(AppDbContext db, IDataProtectionProvi
 
     public async ValueTask<AdapterResult<VerifiedWebhookEnvelope>> VerifyAsync(ReadOnlyMemory<byte> rawBody, IReadOnlyDictionary<string, string> headers, Guid connectionId, Guid subscriptionId, CancellationToken cancellationToken)
     {
-        var subscription = await db.WebhookSubscriptions.AsNoTracking()
+        var subscription = await db.WebhookSubscriptions.AcrossTenants("WebhookSubscription@ShopifyWebhookVerifier.VerifyAsync").AsNoTracking()
             .SingleOrDefaultAsync(x => x.ConnectionId == connectionId && x.Id == subscriptionId && x.Status == "ACTIVE", cancellationToken);
         if (subscription is null) return AdapterResult<VerifiedWebhookEnvelope>.Failure(AdapterErrors.Unsupported("Aktif Shopify webhook subscription bulunamadı."));
 

@@ -15,7 +15,7 @@ internal static class ShopifyListingLinkBackfill
 
     public static async Task<int> EnsureAsync(AppDbContext db, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
-        var missing = await (from listing in db.ChannelListingVariants.AsNoTracking()
+        var missing = await (from listing in db.ChannelListingVariants.AcrossTenants("MarketplaceVariantLink@ShopifyListingLinkBackfill.EnsureAsync").AsNoTracking()
                              join profile in db.ChannelListingProfiles.AsNoTracking() on new { listing.TenantId, listing.ProfileId } equals new { profile.TenantId, ProfileId = profile.Id }
                              join connection in db.PlatformConnections.AsNoTracking() on new { profile.TenantId, Id = profile.ConnectionId } equals new { connection.TenantId, connection.Id }
                              where connection.PlatformCode == PlatformCodes.Shopify && listing.ActualStatus == "LIVE"
@@ -41,7 +41,7 @@ internal static class ShopifyListingLinkBackfill
             .GroupBy(row => (row.TenantId, row.ConnectionId, row.ExternalId)).Where(group => group.Count() == 1).Select(group => group.First())
             .ToList();
         var externalIds = rows.Select(row => row.ExternalId).Distinct().ToArray();
-        var taken = (await db.MarketplaceVariantLinks.AsNoTracking()
+        var taken = (await db.MarketplaceVariantLinks.AcrossTenants("MarketplaceVariantLink@ShopifyListingLinkBackfill.EnsureAsync").AsNoTracking()
                 .Where(link => externalIds.Contains(link.ExternalId))
                 .Select(link => new { link.TenantId, link.ConnectionId, link.ExternalId })
                 .ToListAsync(cancellationToken))

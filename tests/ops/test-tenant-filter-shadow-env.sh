@@ -22,3 +22,10 @@ assert_eq "yes" "$([ "$line" -lt "$list_end" ] && echo yes || echo no)" "the lin
 resolve() { local value="${1-}"; if [ -z "$value" ]; then echo "true"; else echo "$value"; fi; }
 assert_eq "true" "$(resolve "")" "key absent: on"
 assert_eq "false" "$(resolve "false")" "MARKETPLACEHUB_TENANT_FILTER_SHADOW=false: off"
+
+# ARC-011 F2: the tenant filter's own switch, in the same shared list, default off (the code's default is off as well).
+# shellcheck disable=SC2016
+assert_contains "$production" 'Database__TenantFilter__Enforce: "${MARKETPLACEHUB_TENANT_FILTER_ENFORCE:-false}"' "tenant filter switch default off"
+assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/TenantQueryFilter.cs")" '"Database:TenantFilter:Enforce"' "filter key matches the compose variable"
+filter_line="$(grep -n 'Database__TenantFilter__Enforce' "$compose" | head -n 1 | cut -d: -f1)"
+assert_eq "yes" "$([ "$filter_line" -lt "$list_end" ] && echo yes || echo no)" "the filter line is in the shared environment list"

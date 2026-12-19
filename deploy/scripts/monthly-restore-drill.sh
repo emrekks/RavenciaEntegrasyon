@@ -18,9 +18,8 @@ backup_volume="marketplacehub_backup_staging"
 postgres_image="$(sed -nE 's/^[[:space:]]*image: (postgres:[^[:space:]]+@sha256:[0-9a-f]{64})[[:space:]]*$/\1/p' "$repository_root/deploy/compose/compose.yaml" | head -n 1)"
 [[ -n "$postgres_image" ]] || { echo "The pinned PostgreSQL image could not be read from compose.yaml." >&2; exit 1; }
 
-api_container="$("${sudo_cmd[@]}" docker ps -q \
-  --filter label=com.docker.compose.project=marketplacehub \
-  --filter label=com.docker.compose.service=api | sed -n 1p)"
+# The newest running api copy (lib.sh): during a full release's rollover the new one is the release being drilled.
+api_container="$(running_service_container api)"
 [[ -n "$api_container" ]] || { echo "The API container is not running; its image is the drill's application image." >&2; exit 1; }
 app_image_id="$("${sudo_cmd[@]}" docker inspect --format '{{.Image}}' "$api_container")"
 

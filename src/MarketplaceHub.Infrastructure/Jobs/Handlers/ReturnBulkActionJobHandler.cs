@@ -28,7 +28,7 @@ public sealed class ReturnBulkActionJobHandler(IServiceScopeFactory scopes, Time
     {
         if (ItemId(request.PayloadJson) is not { } itemId)
             return JobExecutionResult.Blocked("RETURN_BULK_PAYLOAD_INVALID", "Toplu iade kararının satırı okunamadı; pazaryerine bir şey gönderilmedi.");
-        await using (var scope = scopes.CreateAsyncScope())
+        await using (var scope = JobScope(request.TenantId))
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var item = await db.Set<BackgroundRunItem>().SingleOrDefaultAsync(x => x.TenantId == request.TenantId && x.Id == itemId, cancellationToken);
@@ -41,7 +41,7 @@ public sealed class ReturnBulkActionJobHandler(IServiceScopeFactory scopes, Time
             await db.SaveChangesAsync(cancellationToken);
         }
         var answer = await SendAsync(request, itemId, cancellationToken);
-        await using (var scope = scopes.CreateAsyncScope())
+        await using (var scope = JobScope(request.TenantId))
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var item = await db.Set<BackgroundRunItem>().SingleAsync(x => x.TenantId == request.TenantId && x.Id == itemId, cancellationToken);
@@ -73,7 +73,7 @@ public sealed class ReturnBulkActionJobHandler(IServiceScopeFactory scopes, Time
         ServiceError? error = null;
         for (var pass = 0; pass < 2; pass++)
         {
-            await using var scope = scopes.CreateAsyncScope();
+            await using var scope = JobScope(request.TenantId);
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var item = await db.Set<BackgroundRunItem>().AsNoTracking().SingleAsync(x => x.TenantId == request.TenantId && x.Id == itemId, cancellationToken);
             var actor = await db.Set<BackgroundRun>().AsNoTracking().Where(x => x.TenantId == request.TenantId && x.Id == item.RunId).Select(x => x.ActorUserId).SingleAsync(cancellationToken);
@@ -122,9 +122,17 @@ public sealed class ReturnBulkActionJobHandler(IServiceScopeFactory scopes, Time
 
     private async Task<JobExecutionResult> CompleteAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken)
     {
-        await using var scope = scopes.CreateAsyncScope();
+        await using var scope = JobScope(tenantId);
         await BackgroundRuns.TryCompleteAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), tenantId, runId, timeProvider.GetUtcNow(), cancellationToken);
         return JobExecutionResult.Success();
+    }
+
+    // A scope of its own for one step, serving the job's tenant (ARC-011 F2: the tenant filter, when it is on, as in the job's own scope).
+    private AsyncServiceScope JobScope(Guid tenantId)
+    {
+        var scope = scopes.CreateAsyncScope();
+        scope.ServiceProvider.GetService<TenantQueryScope>()?.Use(tenantId);
+        return scope;
     }
 
     private static Guid? ItemId(string payloadJson)

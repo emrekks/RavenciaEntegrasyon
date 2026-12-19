@@ -19,15 +19,15 @@ public static class ApiIdempotencyRetention
 
     public static async Task<(int Deleted, int MarkedUnknown)> SweepAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var deleted = await db.ApiIdempotencyRecords
+        var deleted = await db.ApiIdempotencyRecords.AcrossTenants("ApiIdempotencyRecord@ApiIdempotencyRetention.SweepAsync")
             .Where(x => x.ExpiresAt <= now && x.State == "COMPLETED")
             .ExecuteDeleteAsync(cancellationToken);
         var unknownCutoff = now.Subtract(UnknownMaximumAge).ToUniversalTime();
-        deleted += await db.ApiIdempotencyRecords
+        deleted += await db.ApiIdempotencyRecords.AcrossTenants("ApiIdempotencyRecord@ApiIdempotencyRetention.SweepAsync")
             .Where(x => x.ExpiresAt <= now && x.State == "UNKNOWN" && x.CreatedAt <= unknownCutoff)
             .ExecuteDeleteAsync(cancellationToken);
         var unknownUntil = now.Add(UnknownRetention);
-        var markedUnknown = await db.ApiIdempotencyRecords
+        var markedUnknown = await db.ApiIdempotencyRecords.AcrossTenants("ApiIdempotencyRecord@ApiIdempotencyRetention.SweepAsync")
             .Where(x => x.ExpiresAt <= now && x.State != "COMPLETED")
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(x => x.State, "UNKNOWN")
