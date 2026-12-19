@@ -83,6 +83,9 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
                 }
                 foreach (var (variantId, values) in SentValuesOf(draft.Value!))
                     sent[variantId] = values;
+                // A value the update goes without (optional, unmapped, never sent there): said beside the card, never a stop.
+                if (draft.Value!.LeftOutValues is { Count: > 0 } leftOut)
+                    problems.Add(new(card.Id, CardLabel(card, variants), PublicationValueRefusal.LeftOutCode, PublicationValueRefusal.LeftOutNotice(ListingVerificationPolicy.PlatformName(connection.PlatformCode), leftOut)));
             }
             var known = sent.Count == 0 ? new Dictionary<Guid, KnownListingValues>() : await knownValues.ReadAsync(tenantId, connection.Id, [.. sent.Keys], cancellationToken);
             var compared = ComparedFields.Where(field => sent.Values.Any(values => values.Carries(field))).ToList();

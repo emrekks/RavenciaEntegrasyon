@@ -61,6 +61,8 @@ export type MarketplaceUpdateOutcome = {
   /** Variants the server left out of the queued cards' updates (a Hepsiburada size not on Hepsiburada yet); the
    *  card's other variants went. */
   skippedVariants?: readonly ProductUpdateSkippedVariant[]
+  /** Optional field values the update went without (no current value mapping, never sent there): a warning, not a failure. */
+  leftOutValues?: readonly string[]
   /** The price/stock parts the server found already up to date (NO_EXTERNAL_CHANGES): nothing to send, not a failure. */
   priceInventoryUnchanged?: { price: boolean; stock: boolean }
 }
@@ -74,6 +76,12 @@ export function isNoExternalChanges(reason: unknown) {
 export type ProductUpdateSkippedVariant = { sku: string; options?: string | null; code: string; message: string }
 
 const skippedNamesShown = 12
+
+/** The optional field values an update went without (ProductUpdateQueued.leftOutValues), as one warning line. */
+export function updateLeftOutLines(name: string, values: readonly string[]) {
+  const unique = [...new Set(values.map(value => value.trim()).filter(Boolean))]
+  return unique.length ? [`${name}: eşlenmemiş değerler gönderilmedi (${unique.join(', ')}); güncelleme bunlar olmadan gitti.`] : []
+}
 
 /** One line per reason: how many variants were left out, which ones (their options, else the stock code) and why. */
 export function updateSkippedVariantLines(name: string, skipped: readonly ProductUpdateSkippedVariant[]) {
@@ -179,6 +187,7 @@ function marketplaceUpdateLines(outcome: MarketplaceUpdateOutcome) {
   const family = outcome.family
   if (family?.absent.length) lines.push(`${name}: ${family.absent.length} renk bu mağazada yok (${family.absent.join(', ')}); bu renkler güncellenmedi. Önce Yayınla ile gönderilmeleri gerekir.`)
   lines.push(...updateSkippedVariantLines(name, outcome.skippedVariants ?? []))
+  lines.push(...updateLeftOutLines(name, outcome.leftOutValues ?? []))
   lines.push(...refusalLines(name, [...(family?.failures ?? [])].map(([message, colours]) => ({ message, cards: colours, note: familyRefusalScope(family, colours, outcome.platformCode).note }))))
   return lines
 }

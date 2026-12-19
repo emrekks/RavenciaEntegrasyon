@@ -28,14 +28,16 @@ export type PreviewFieldRow = { field: string; label: string; state: 'CHANGES' |
 // "no change" (independent review E1b, 18 Nov 2026).
 export const sameAsLastSent = 'Son Gönderilenle Aynı'
 export const appliedUnknown = 'Pazaryerinde Uygulandığı Bilinmiyor'
-// A card the update itself refuses, not just its summary: a value Trendyol cannot take on a field the update sends whole (the
-// attribute list replaces Trendyol's; ProductUpdateComposer.LeftOutValueRefusal). Shown red: Gönder does not update that card.
+// A card the update itself refuses, not just its summary: a required value it cannot send, or an optional one Trendyol may hold that
+// the attribute list (which replaces Trendyol's) would delete (ProductUpdateComposer, PublicationLeftOutHistory). Shown red: Gönder does
+// not update that card. LEFT_OUT: an optional value the update goes without (never sent there, nothing deleted): yellow, it goes.
 const refusesUpdate = (code: string) => code === 'ATTRIBUTE_VALUE_MAPPING_REQUIRED'
+const goesWithout = (code: string) => code === 'ATTRIBUTE_VALUE_LEFT_OUT'
 
 type PreviewProblem = { label: string; message: string }
 export type PreviewStore = {
   connectionId: string; name: string; known: string; rows: PreviewFieldRow[]; unknownFields: string; allSame: boolean; nothing: boolean
-  problems: PreviewProblem[]; refused: PreviewProblem[]
+  problems: PreviewProblem[]; refused: PreviewProblem[]; leftOut: PreviewProblem[]
 }
 
 const format = (value: number) => value.toLocaleString('tr-TR')
@@ -96,8 +98,9 @@ export function previewStores(connections: ProductUpdatePreviewConnection[]): Pr
       unknownFields,
       allSame: rows.length > 0 && rows.every(row => row.state === 'SAME') && !unknownFields,
       nothing: rows.length === 0 && !unknownFields && connection.problems.length === 0,
-      problems: connection.problems.filter(problem => !refusesUpdate(problem.code)).map(problem => ({ label: problem.label, message: problem.message })),
-      refused: connection.problems.filter(problem => refusesUpdate(problem.code)).map(problem => ({ label: problem.label, message: problem.message }))
+      problems: connection.problems.filter(problem => !refusesUpdate(problem.code) && !goesWithout(problem.code)).map(problem => ({ label: problem.label, message: problem.message })),
+      refused: connection.problems.filter(problem => refusesUpdate(problem.code)).map(problem => ({ label: problem.label, message: problem.message })),
+      leftOut: connection.problems.filter(problem => goesWithout(problem.code)).map(problem => ({ label: problem.label, message: problem.message }))
     }
   })
 }

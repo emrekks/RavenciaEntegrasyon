@@ -15,7 +15,7 @@ import { isProductUpdateConnection, productUpdateCapabilities } from '../platfor
 import type { MarketplaceConnection, Product } from '../shared'
 import { bulkPlatformUpdateRequests, bulkUpdateCardsOn, isOnMarketplace, onMarketplaceCount, productRequiredGaps, requiredGapText, type BulkUpdateRecord, type BulkUpdateRequest } from './bulk-platform-update'
 import { bulkPublishPlatformName } from './bulk-publish-status'
-import { updateSkippedVariantLines, type ProductUpdateSkippedVariant } from '../product-publication-submit'
+import { updateLeftOutLines, updateSkippedVariantLines, type ProductUpdateSkippedVariant } from '../product-publication-submit'
 import '../product-editor/product-editor-design-system.css'
 import '../product-editor/product-editor-hydration.css'
 import './bulk-platform-update.css'
@@ -129,6 +129,8 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
     const failures = new Map<string, string[]>()
     // The variants the server left out of a card's update (a Hepsiburada size not on Hepsiburada yet), by store.
     const skipped = new Map<string, ProductUpdateSkippedVariant[]>()
+    // The optional values an update went without (never sent there), by store: a warning beside the queued jobs.
+    const leftOut = new Map<string, string[]>()
     const platformOf = (connectionId: string) => bulkPublishPlatformName(updateConnections.find(connection => connection.id === connectionId)?.platformCode ?? '')
     const titleOf = (productId: string) => records.find(record => record.id === productId)?.title ?? 'Ürün kartı'
     await mapWithConcurrency(requests, sendConcurrency, async (request: BulkUpdateRequest) => {
@@ -142,6 +144,10 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
           if (answer?.skippedVariants?.length) {
             const platformName = platformOf(request.connectionId)
             skipped.set(platformName, [...(skipped.get(platformName) ?? []), ...answer.skippedVariants])
+          }
+          if (answer?.leftOutValues?.length) {
+            const platformName = platformOf(request.connectionId)
+            leftOut.set(platformName, [...(leftOut.get(platformName) ?? []), ...answer.leftOutValues])
           }
           accepted = answer
         } else accepted = await hubApi<ApiAnswer<'postProductsByProductIdConnectionsByConnectionIdPriceInventorySyncJobs'>>(
@@ -163,14 +169,15 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
       `${queuedCount.toLocaleString('tr-TR')} güncelleme işi kuyruğa alındı (${ready.length.toLocaleString('tr-TR')} ürün, ${pickedIds.length.toLocaleString('tr-TR')} mağaza).`,
       ...(heldBack.length ? [`${heldBack.length.toLocaleString('tr-TR')} ürün zorunlu eksik ya da taslak olduğu için gönderilmedi.`] : []),
       ...(failedCount ? [`${failedCount.toLocaleString('tr-TR')} iş oluşturulamadı; nedenleri bildirimlerde.`] : []),
-      ...[...skipped].flatMap(([platformName, items]) => updateSkippedVariantLines(platformName, items))
+      ...[...skipped].flatMap(([platformName, items]) => updateSkippedVariantLines(platformName, items)),
+      ...[...leftOut].flatMap(([platformName, values]) => updateLeftOutLines(platformName, values))
     ]
     onDone({
       title: !failedCount ? 'Toplu Güncelleme Başladı' : queuedCount ? 'Toplu Güncelleme Kısmen Başladı' : 'Toplu Güncelleme Gönderilemedi',
       message: lines.join(' '),
       lines,
-      kind: failedCount ? 'error' : skipped.size ? 'warning' : 'info',
-      persistent: failedCount > 0 || skipped.size > 0,
+      kind: failedCount ? 'error' : skipped.size || leftOut.size ? 'warning' : 'info',
+      persistent: failedCount > 0 || skipped.size > 0 || leftOut.size > 0,
       details: failedCount ? bulkUpdateFailureDetails(failures) : undefined
     })
     onClose()

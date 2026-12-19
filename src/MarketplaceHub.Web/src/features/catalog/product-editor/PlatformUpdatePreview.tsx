@@ -72,6 +72,9 @@ function PreviewStoreRows({ store }: { store: PreviewStore }) {
     {store.refused.map((problem, index) => <p key={`refused-${problem.label}-${index}`} className="platform-update-preview-note is-error" role="alert">
       <UiIcon name="alert" size={14} /><span><b>{problem.label}</b> {problem.message} Bu kart güncellenmez.</span>
     </p>)}
+    {store.leftOut.map((problem, index) => <p key={`left-out-${problem.label}-${index}`} className="platform-update-preview-note is-left-out" role="note">
+      <UiIcon name="info" size={14} /><span><b>{problem.label}</b> {problem.message}</span>
+    </p>)}
     {
       store.problems.length > 0 && <details className="platform-update-preview-problems">
         <summary><UiIcon name="alert" size={12} /><span>{store.problems.length.toLocaleString('tr-TR')} kart için özet hazırlanamadı</span><UiIcon name="chevronDown" size={12} /></summary>
