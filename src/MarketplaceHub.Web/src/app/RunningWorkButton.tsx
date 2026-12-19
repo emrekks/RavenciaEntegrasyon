@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { UiIcon } from '../shared/components'
-import { backgroundRunsQuery, runningRunCount } from '../shared/background-runs'
+import { backgroundRunsQuery, runningRunCount, runningSendList, runningSendsQuery } from '../shared/background-runs'
 import { useDismissable } from '../shared/hooks/useDismissable'
 import { lockPageScroll } from '../shared/hooks/useScrollLock'
 import { pollUnlessRealtime, realtimeBellBackupPollMs } from '../shared/realtime-connection'
+import { startedSendsEvent } from '../shared/started-sends'
 import { followNotificationBell } from './notification-history-placement'
 import './running-work-button.css'
 
@@ -13,8 +14,9 @@ import './running-work-button.css'
 const loadRunningWorkList = () => import('./RunningWorkList')
 const RunningWorkList = lazy(() => loadRunningWorkList().then(module => ({ default: module.RunningWorkList })))
 
-// How often the runs are read: every 15 s while one is going on, otherwise the slow poll realtime announcements replace
-// (a return job's change reads them again at once, queryKeys.backgroundRuns is part of the returns' key family).
+// How often the runs and the sends are read: every 15 s while one is going on, otherwise the slow poll realtime announcements
+// replace (a return job's change reads the runs again at once, queryKeys.backgroundRuns is part of the returns' key family; a
+// job's change reads the sends, which are under the jobs root).
 const idlePoll = pollUnlessRealtime(60_000, realtimeBellBackupPollMs)
 
 // The Çalışanlar button (owner, 18 Dec 2026: an icon of its own right of the bell, "arka plan işlemi gibi" animation): the
@@ -25,10 +27,24 @@ export function RunningWorkButton({ onNavigate }: { onNavigate: (href: string) =
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
+  const client = useQueryClient()
   const runs = useQuery({ ...backgroundRunsQuery, refetchInterval: query => runningRunCount(query.state.data) > 0 ? 15_000 : idlePoll() })
-  // A failed or odd answer never takes the top bar down: no runs.
+  const sends = useQuery({ ...runningSendsQuery, refetchInterval: query => runningSendList(query.state.data).length > 0 ? 15_000 : idlePoll() })
+  // A failed or odd answer never takes the top bar down: no runs, no sends.
   const runList = Array.isArray(runs.data) ? runs.data : []
-  const running = runningRunCount(runList)
+  const sendList = runningSendList(sends.data)
+  const running = runningRunCount(runList) + sendList.length
+  // Opening reads both again unless they were just read: what the popover lists is what goes on now.
+  const toggle = () => {
+    if (!open) for (const queryKey of [backgroundRunsQuery.queryKey, runningSendsQuery.queryKey]) void client.refetchQueries({ queryKey, exact: true, stale: true })
+    setOpen(!open)
+  }
+  // A screen started a send and follows it: read the sends at once, so the count shows it.
+  useEffect(() => {
+    const read = () => void client.invalidateQueries({ queryKey: runningSendsQuery.queryKey, exact: true })
+    window.addEventListener(startedSendsEvent, read)
+    return () => window.removeEventListener(startedSendsEvent, read)
+  }, [client])
   useDismissable(open, [wrapRef, popoverRef], () => setOpen(false))
   // Placed under the button before the browser paints (a phone's sheet is placed by CSS, like the bell's).
   useLayoutEffect(() => open ? followNotificationBell(() => wrapRef.current, () => popoverRef.current) : undefined, [open])
@@ -49,7 +65,7 @@ export function RunningWorkButton({ onNavigate }: { onNavigate: (href: string) =
       aria-controls="rv-running-popover"
       onPointerEnter={preload}
       onFocus={preload}
-      onClick={() => setOpen(current => !current)}>
+      onClick={toggle}>
       {running > 0 && <svg className="rv-running-ring" viewBox="0 0 36 36" aria-hidden="true" focusable="false">
         <circle className="rv-running-ring-track" cx="18" cy="18" r="15" />
         <circle className="rv-running-ring-arc" cx="18" cy="18" r="15" />
@@ -61,7 +77,7 @@ export function RunningWorkButton({ onNavigate }: { onNavigate: (href: string) =
       <div className="rv-notification-dim" aria-hidden="true" onClick={() => setOpen(false)} />
       <div ref={popoverRef} id="rv-running-popover" className="rv-notification-history rv-running-popover" role="dialog" aria-label="Çalışanlar" tabIndex={-1}>
         <div className="rv-running-heading"><span className="rv-running-title"><strong>Çalışanlar</strong>{running > 0 && <b aria-label={`${running} çalışan işlem`}>{running}</b>}</span></div>
-        <Suspense fallback={null}><RunningWorkList runs={runList} loading={runs.isLoading} onOpen={href => { setOpen(false); onNavigate(href) }} /></Suspense>
+        <Suspense fallback={null}><RunningWorkList runs={runList} sends={sendList} loading={runs.isLoading || sends.isLoading} onOpen={href => { setOpen(false); onNavigate(href) }} /></Suspense>
       </div>
     </>, document.body)}
   </div>

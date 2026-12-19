@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useToastStack } from './components/toast-stack-context'
 import { followJobOutcomes, outcomeTarget, type FollowOptions, type FollowedJob, type JobOutcomeFeedback } from './job-outcome'
 import { appendNotification, type NotificationContext, type NotificationInput } from './notifications'
+import { rememberStartedSends } from './started-sends'
 
 /** How a followed result is shown: a toast in the shell's column (no owner, so it outlives the screen) and its notification. */
 export function jobOutcomeToast(feedback: JobOutcomeFeedback, interim: boolean) {
@@ -60,6 +61,8 @@ export function useJobOutcomeNotice() {
   const stack = useToastStack()
   return useMemo(() => (jobs: readonly FollowedJob[], context: NotificationContext = {}, options: FollowOptions = {}) => {
     if (!jobs.length) return
+    // Çalışanlar lists them while they run, an automatic job a send got back too (shared/started-sends.ts).
+    rememberStartedSends(jobs.map(job => job.jobId))
     void followJobOutcomes(jobs, outcomeTarget(jobs), (feedback, interim) => {
       appendNotification(jobOutcomeNotification(feedback, interim, jobs, context))
       stack.show(jobOutcomeToast(feedback, interim))

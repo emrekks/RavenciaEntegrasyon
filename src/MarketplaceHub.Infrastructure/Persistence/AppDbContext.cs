@@ -199,7 +199,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         // ARC-002: every step below is named and ordered in SaveHooks.Pipeline (what it reads, what it does, why in this order);
         // SaveHooksArchitectureTests fails when this method and that list disagree.
         // The changes are detected once, in a step of their own (they were paid inside the first guard, nine times over until 17 Dec 2026):
-        // the four checks read that one result with automatic detection off (they change nothing, so nothing is missed), and it is
+        // the five checks read that one result with automatic detection off (none changes the tracker but the K-3 fallback, whose offers are
+        // detected after), and it is
         // switched back before the steps that change the tracker. A context the caller set to detect nothing is left as it is.
         var detectsChanges = ChangeTracker.AutoDetectChangesEnabled;
         using (SaveHooks.Time(SaveHooks.ChangeDetection, this)) { if (detectsChanges) ChangeTracker.DetectChanges(); }
@@ -211,10 +212,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             using (SaveHooks.Time(SaveHooks.IntegrationJobMetadataCheck, this)) JobEnqueuer.CheckBuiltByFactory(ChangeTracker);
             using (SaveHooks.Time(SaveHooks.OrderBuyerTypeCheck, this)) OrderBuyerTypes.Check(ChangeTracker);
             using (SaveHooks.Time(SaveHooks.OrderCustomerSearchNameCheck, this)) OrderCustomerSearchNames.Check(ChangeTracker);
+            // K-3: the writer unsent the offers of the links it re-addressed (ChannelOfferSendMarks.SettleAsync); this checks it did, on the
+            // one detection result. Its transitional fallback (phase F5a) changes offers after the guards; detection picks them up once on.
+            using (SaveHooks.Time(SaveHooks.ReaddressedOfferMarksCheck, this)) await ChannelOfferSendMarks.CheckSettledAsync(this, cancellationToken);
         }
         finally { ChangeTracker.AutoDetectChangesEnabled = detectsChanges; }
-        // K-3: the writer unsent the offers of the links it re-addressed (ChannelOfferSendMarks.SettleAsync); this only checks it did.
-        using (SaveHooks.Time(SaveHooks.ReaddressedOfferMarksCheck, this)) await ChannelOfferSendMarks.CheckSettledAsync(this, cancellationToken);
         using (SaveHooks.Time(SaveHooks.SyncCursorProgress, this)) SyncCursorProgressTracker.Settle(ChangeTracker, _timeProvider.GetUtcNow());
         using (SaveHooks.Time(SaveHooks.DataChangeOutbox, this)) AppendDataChangeOutboxEvents();
         // SIPARIS-STOK-9: the Returns page's card columns of the return claims this save touches (the rule and its guard: ReturnCardColumns).
