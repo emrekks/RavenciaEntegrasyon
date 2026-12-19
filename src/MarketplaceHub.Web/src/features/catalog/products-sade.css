@@ -8,6 +8,7 @@
 :is(main .rr.rr-products, .rr-layer) .rr-metric-btn strong { font-size: 24px; font-weight: 600; line-height: 1.3; color: var(--rr-warn); }
 :is(main .rr.rr-products, .rr-layer) .rr-metric-btn span { display: inline-flex; align-items: center; gap: 4px; color: var(--rr-violet); font-size: 12px; font-weight: 500; }
 @media (min-width: 1025px) {
+main .rr.rr-products .rr-panel > .rr.rr-pager { border-top: 1px solid var(--rr-line); } /* the table drops its last row line, so the pager draws it; phone and tablet cards have their own borders */
 :is(main .rr.rr-products, .rr-layer) .rr-ptbl col.rr-c-pd { width: 24%; }
 :is(main .rr.rr-products, .rr-layer) .rr-ptbl col.rr-c-var { width: 8.5%; }
 :is(main .rr.rr-products, .rr-layer) .rr-ptbl col.rr-c-pr { width: 15%; }
