@@ -94,9 +94,6 @@
   .rr-layer .srs-modal .srs-tab.rr-on { background: var(--rr-primary-soft); border-color: var(--rr-violet-line); }
   .rr-layer .srs-modal .srs-tab button { display: inline-flex; flex: 1 1 auto; align-items: center; gap: 6px; height: 34px; min-height: 0; padding: 0 6px 0 0; color: var(--rr-ink); white-space: nowrap; background: transparent; border: 0; cursor: pointer; }
   .rr-layer .srs-modal .srs-tab b { font-size: 13px; font-weight: 600; }
-}
-.rr-layer .srs-modal .srs-tab .rr-logo { width: 20px; height: 20px; }
-@layer features {
   .rr-layer .srs-modal .srs-tab .srs-count { min-width: 18px; padding: 0 4px; font-size: 11px; }
   .rr-layer .srs-modal .srs-tab small { color: var(--rr-muted); font-size: 12px; }
   .rr-layer .srs-modal .srs-tab-off { opacity: .6; }

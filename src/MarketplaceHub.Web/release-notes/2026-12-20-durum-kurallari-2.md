@@ -1,1 +1,1 @@
-Stok ve Fiyatı Gönder penceresinde pazaryeri logoları doğru boyda, kapalı seçiciler soluk
+Kapalı değer seçicileri soluk görünüyor ve "yasak" imleci gösteriyor
