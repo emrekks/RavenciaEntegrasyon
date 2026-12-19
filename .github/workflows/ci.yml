@@ -123,8 +123,9 @@ jobs:
       - name: Shadow code review dates
         run: bash .claude/scripts/shadow-registry-warn.sh
 
-      # A commit titled as a move ("refactor:", "K7: move ...", "Move ...", "(pure move)") claims to be a pure move: move-purity.sh
-      # must agree (allowed: using, declaration, partial). An impure move fails the job; other titles are not looked at.
+      # A commit that claims a pure move ("refactor:" first, or "(pure move)") must be one: move-purity.sh must agree (allowed: using,
+      # declaration, partial). An impure move fails the job; other titles are not looked at. Off main the branch is checked against
+      # its merge base with main, the same commits its push to main will check.
       - name: Refactor commits are pure moves
         env:
           PURITY_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
@@ -133,7 +134,8 @@ jobs:
         run: bash .claude/scripts/move-purity-gate.sh "$PURITY_BASE" "$PURITY_HEAD"
 
       # A raised number in the web's css-growth-baseline.json needs an entry with its reason in css-baseline-raises.json, added in the
-      # same push (seventh scoring, 13 Dec 2026). Off main the branch is compared with its merge base on main.
+      # same push (seventh scoring, 13 Dec 2026). The gate reads the baseline with check:css's own rules (css-growth-rules.mjs), so only
+      # held numbers count. Off main the branch is compared with its merge base on main.
       - name: CSS baseline raises carry a reason
         env:
           CSS_GATE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
@@ -1060,7 +1062,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0   # the release note check compares the branch with its merge base on main
+          fetch-depth: 0   # the release note check and the cascade-allow rule ceiling compare the branch with its merge base on main
 
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -1093,8 +1095,9 @@ jobs:
         working-directory: src/MarketplaceHub.Web
         run: npm run check:size
 
-      # A codex/* branch that changes what the owner sees in the web source adds a release-notes/*.md file, or says "Release note: none"
-      # in one of its commit messages (internal refactors only). Off a codex/* branch it passes.
+      # Every release-notes/*.md follows its rules (name, one to three lines, at most 90 characters, no middle dot; the build only reads
+      # the notes). A codex/* branch that changes what the owner sees in the web source adds a release-notes/*.md file, or says
+      # "Release note: none" in one of its commit messages (internal refactors only); off a codex/* branch that part passes.
       - name: Check the branch has a release note
         working-directory: src/MarketplaceHub.Web
         run: npm run check:release-note

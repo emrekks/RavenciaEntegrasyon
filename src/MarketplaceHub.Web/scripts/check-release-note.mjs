@@ -3,10 +3,14 @@
 // "Yeni Sürüm Hazır" card lists (see release-notes/README.md). Without one the card comes up with nothing new in most releases.
 //   - The branch is compared with its merge base with origin/main, so what main brought into it does not count.
 //   - Escape for internal refactors and changes nobody sees: a line "Release note: none" in one of the branch's commit messages.
-//   - On main (and any branch not named codex/*), or when no merge base can be found, the check passes.
+//   - On main (and any branch not named codex/*), or when no merge base can be found, this part passes.
 // Only the web's source is looked at; the server's owner-facing texts (notices, job texts) are not (they have no single place to read).
+// First, on every branch and on main, every note file must follow the rules of release-notes/README.md (name, one to three lines,
+// at most 90 characters a line, no middle dot: release-notes.mjs `releaseNoteProblems`). The build only reads the notes, so this
+// step is the one that fails on a broken note.
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
+import { readReleaseNoteFiles, releaseNoteProblems } from './release-notes.mjs'
 
 export const webSource = 'src/MarketplaceHub.Web/src/'
 export const noteFolder = 'src/MarketplaceHub.Web/release-notes/'
@@ -48,6 +52,11 @@ function mergeBase() {
 }
 
 function main() {
+  const problems = releaseNoteProblems(readReleaseNoteFiles())
+  if (problems.length) {
+    console.error(`check-release-note: a note breaks the rules of ${noteFolder}README.md:\n${problems.map(problem => `  ${problem}`).join('\n')}`)
+    process.exit(1)
+  }
   const branch = process.env.GITHUB_HEAD_REF || process.env.GITHUB_REF_NAME || tryGit('rev-parse', '--abbrev-ref', 'HEAD') || ''
   if (!branch.startsWith('codex/')) { console.log(`check-release-note: "${branch}" is not a codex/* branch, nothing to check.`); return }
   const base = mergeBase()
