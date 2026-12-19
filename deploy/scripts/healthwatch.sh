@@ -66,10 +66,19 @@ write_last() {
   mv -f -- "$state_dir/.last.txt.new" "$state_dir/last.txt"
 }
 
+# The container judged (and restarted) for a service: the newest running one (lib.sh; while a full release runs two api
+# copies the new one is the one that stays), else the newest of any state, so a stopped service is still reported.
 service_container() {
-  "${sudo_cmd[@]}" docker ps -aq \
-    --filter label=com.docker.compose.project=marketplacehub \
-    --filter "label=com.docker.compose.service=$1" | sed -n 1p
+  local id
+  local -a ids=()
+  id="$(running_service_container "$1")"
+  if [[ -z "$id" ]]; then
+    mapfile -t ids < <("${sudo_cmd[@]}" docker ps -aq \
+      --filter label=com.docker.compose.project=marketplacehub \
+      --filter "label=com.docker.compose.service=$1")
+    id="$(newest_container "${ids[@]}")"
+  fi
+  printf '%s\n' "$id"
 }
 container_health() {
   local id

@@ -58,7 +58,7 @@ değişimi ~10 sn sürüyordu (eski Caddy açık bağlantıları bekledi, Docker
 `production.env`'e `MARKETPLACEHUB_API_ROLLOVER=false` (elle çalıştırmada `RAVENCIA_API_ROLLOVER=false`) yazılınca tam
 deploy önceki tek çağrıya döner (`Release path: stop-start.`). Ayrıntı, iki kopyanın birlikte çalıştığı birkaç saniyenin
 etkileri, migration'lı sürüm ve doğrulama: [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 10. Testler:
-`tests/ops/test-api-rollover.sh`, `test-caddy-proxy.sh`, `test-fast-deploy-web-only.sh`.
+`tests/ops/test-api-rollover.sh`, `test-caddy-proxy.sh`, `test-fast-deploy-web-only.sh`, `test-service-container.sh`.
 
 ### ci-entrypoint karar tablosu (`~/deploy-logs/` durum dosyaları)
 

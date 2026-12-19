@@ -831,11 +831,16 @@ Değişken compose'a geçmez, api/worker'ın Compose özetini değiştirmez (yal
 `grace_period 2s`'i bu anahtardan bağımsızdır; onu geri almak bir commit revert'üdür.
 
 **Konteyner adı:** api artık `marketplacehub-api-2`, `-3`... olur (Compose her yeni kopyaya bir sonraki numarayı verir;
-yeniden yaratma numarayı korur). Etikete göre bulan betikler (`readonly-entrypoint.sh`, `lib.sh`, `healthwatch.sh`,
-`/prod-logs`, `ship.sh`) etkilenmez; `journalctl` örnekleri `CONTAINER_NAME=marketplacehub-api-1 +
-COM_DOCKER_COMPOSE_SERVICE=api` ile ikisini birlikte sorar. `-1` adına dönmek gerekirse (birkaç saniye kesinti):
-`... up -d --no-build --no-deps --scale api=0 api`, ardından `... up -d --no-build --no-deps api` (`...` =
-`fast-deploy.sh`'daki `compose` dizisinin komutu).
+yeniden yaratma numarayı korur). Hiçbir betik api'yi numarasıyla aramaz (`tests/ops/test-service-container.sh` denetler).
+Tek konteyner seçen betikler (`lib.sh` `running_service_container`: deploy ve geri alma, günlük yedek, aylık tatbikat;
+`healthwatch.sh` denetim ve kendi kendine yeniden başlatma) iki kopya birlikteyken oluşturma zamanına göre **en yeni
+çalışan** kopyayı alır, kalacak olanı. Salt okunur `ravencia-ro` (`/prod-logs`, `/prod-sql`, `ship.sh`) yalnız servis adı
+alır: `logs`/`errors` iki kopyanın logunu zamana göre birleştirir, `images` ikisinin imajını virgülle verir, `journal`
+iki adı ve servis alanını birlikte sorar. `journalctl` örnekleri `CONTAINER_NAME=marketplacehub-api-1 +
+COM_DOCKER_COMPOSE_SERVICE=api` ile ikisini birlikte sorar; belgelerdeki `docker ps -q --filter
+label=com.docker.compose.service=api | head -n 1` komutları da en yeniyi alır (`docker ps` en yeni oluşturulanı önce yazar).
+`-1` adına dönmek gerekirse (birkaç saniye kesinti): `... up -d --no-build --no-deps --scale api=0 api`, ardından
+`... up -d --no-build --no-deps api` (`...` = `fast-deploy.sh`'daki `compose` dizisinin komutu).
 
 **Hazırlık (9 Aralık 2026, davranış değişmedi):** konteynerleri adla değil Compose etiketiyle bulmak:
 `readonly-entrypoint.sh` (`images`, `logs`, `errors`, `journal`; `tests/ops/test-readonly-entrypoint.sh`),
