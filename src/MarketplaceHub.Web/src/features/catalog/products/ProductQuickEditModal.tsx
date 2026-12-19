@@ -23,7 +23,7 @@ import { draftedPrices, listPassHint, PriceStepFields, QuickPriceCell, QuickPric
 import { PlatformSquareMark } from '../../../shared/platform-square-mark'
 import { savePriceCellsFor, useSaveOnce, type PriceCellDraft } from './quick-edit-price-save'
 import { QuickEditResult, quickEditTone } from './QuickEditResult'
-import { costText, QuickCostCell, quickEditValueTabs, readCost, type ValueTab } from './quick-edit-cost'
+import { costText, noCostSaved, QuickCostCell, quickEditValueTabs, readCost, type ValueTab } from './quick-edit-cost'
 import { useMatrixSelection } from './quick-edit-selection'
 import { QuickEditHead } from './QuickEditHead'
 import { QuickEditCards, buildMatrix, cardLayout, matrixCellKey, type MatrixLine } from './QuickEditCards'
@@ -424,7 +424,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       }
       stockSaved = stockResult.saved.length; stockDrafts.remove([...stockResult.saved.map(saved => saved.variantId), ...updates.filter(update => update.onHand === update.expectedOnHand).map(update => update.variantId)])
       for (const failed of stockResult.failed) { if (failed.stale) anyStale = true; errors[`s:${failed.variantId}`] = failed.message; failures.push({ sku: failed.sku, message: `stok: ${failed.message}` }) }
-      const costResult = await (await import('./quick-edit-cost-write')).saveCostDrafts([...costDrafts.entries].flatMap(([id, entry]) => byId.get(id) ? [{ variant: byId.get(id)!.variant, text: entry.value }] : []))
+      const costResult = !costDrafts.count ? noCostSaved() : await (await import('./quick-edit-cost-write')).saveCostDrafts([...costDrafts.entries].flatMap(([id, entry]) => byId.get(id) ? [{ variant: byId.get(id)!.variant, text: entry.value }] : []))
       costDrafts.remove(costResult.saved); costSaved = costResult.saved.length
       for (const failed of costResult.failed) { if (failed.stale) anyStale = true; errors[`c:${failed.id}`] = failed.message; failures.push({ sku: failed.sku, message: `maliyet: ${failed.message}` }) }
       const done: string[] = []; const cells: Array<{ key: string; sku: string; label: string; draft: PriceCellDraft }> = []

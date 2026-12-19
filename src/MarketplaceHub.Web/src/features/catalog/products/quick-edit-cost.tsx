@@ -10,6 +10,9 @@ export type ValueTab = { id: string; label: string; kind: 'stock' | 'price' | 'c
 // A variant's stored cost as the box starts it; no cost is an empty box.
 export const costText = (variant: { costPrice?: number | null }) => variant.costPrice != null && variant.costPrice > 0 ? priceFieldText(variant.costPrice) : ''
 
+// Nothing to save: no cost draft, so the cost write module is not even loaded.
+export const noCostSaved = () => ({ saved: [] as string[], failed: [] as Array<{ id: string; sku: string; message: string; stale: boolean }>, versions: new Map<string, number>() })
+
 // A typed cost: empty is 0 (not entered), never negative, at most two decimals, read by the one rule of every price box.
 export function readCost(text: string): { ok: true; value: number } | { ok: false; message: string } {
   if (text.trim() === '') return { ok: true, value: 0 }
