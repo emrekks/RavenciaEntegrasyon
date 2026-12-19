@@ -15,8 +15,9 @@
 // Geciken, İptal and Yeniden Gönderim list their stores on hover while they count any.
 // The cancellation, micro-export and resend cards open the list on what they counted; the card whose list is open shows
 // as selected and tapping it again closes the list (back to Tümü).
+import { useId, useRef } from 'react'
 import { CardBackgroundIcon, CountUp, UiIcon, type CardIconName, type CardTone } from '../../../shared/components'
-import { MetricStoreTip as StoreTip } from '../../../shared/ui/metric-store-tip'
+import { MetricStoreTip as StoreTip, MetricTipMark, MetricTipSlot } from '../../../shared/ui/metric-store-tip'
 import { countryName, Flag } from './order-row-marks'
 import type { DayCard } from './daily-cards'
 import { type OrderCargoCount } from './order-summary'
@@ -80,11 +81,12 @@ function UnitsCard({ title, icon, tone, packages, units, rows, cargo }: { title:
   const stores = known(packages) ? rows ?? [] : []
   // The tone marks a count above nought only; zero stays in the neutral ink.
   const shownTone = toneAbove(packages.value, tone ?? 'warn') && tone
-  return <article className={tipped(shownTone && `rr-${shownTone}`, stores.length > 0 && 'rr-metric-tipped')} tabIndex={stores.length > 0 ? 0 : undefined}>
+  const tipId = useId()
+  return <article className={tipped(shownTone && `rr-${shownTone}`, stores.length > 0 && 'rr-metric-tipped')}>
     <CardBackgroundIcon name={icon} tone={shownTone} />
-    <small>{title}</small><Packages packages={packages} units={units} />
+    <small>{title}{stores.length > 0 && <MetricTipMark label={title} tipId={tipId} />}</small><Packages packages={packages} units={units} />
     {
-      stores.length > 0 && <StoreTip rows={
+      stores.length > 0 && <StoreTip id={tipId} rows={
         stores.map(row => ({ ...row, value: row.packages !== undefined ? `${count(row.packages)} paket · ${count(row.units)} adet` : `${count(row.units)} adet` }))
       }
         cargo={
@@ -158,6 +160,9 @@ export function OrderMetricCards({
 }) {
   // The cards no longer switch the list to their orders (owner, 5 Nov 2026): a click shows the stores, as Yeni Sipariş does.
   const openOnPointer = (_card: DayCard) => { void _card; void onOpenDay }
+  // Each list opens from the (i) beside its title; a card that is one button (it names a list) carries the mark over a slot at the end of its title.
+  const lateTip = useId(), microTip = useId(), cancelTip = useId(), resentTip = useId()
+  const microSlot = useRef<HTMLElement>(null), cancelSlot = useRef<HTMLElement>(null), resentSlot = useRef<HTMLElement>(null)
   // The partly cancelled orders are a chip beside the cancelled count only while there are any.
   const partial = partiallyCancelled.loading ? 0 : partiallyCancelled.value ?? 0
   // A warning card is plain at 0 and warns only above it: Geciken with a softly pulsing red box, İptal with its number.
@@ -179,11 +184,10 @@ export function OrderMetricCards({
   return <div className="rr-metrics rr-metrics-6">
     <UnitsCard title="Yeni Sipariş" icon="orders" tone="warn" packages={newOrders} units={newUnits} rows={newRows} cargo={newCargo} />
     <UnitsCard title="İşleme Alınan" icon="packagePen" tone="warn" packages={processing} units={processingUnits} rows={processingRows} cargo={processingCargo} />
-    {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable so a keyboard opens its store list */}
-    <article className={tipped(positive(late) && 'rr-bad rr-alert', 'rr-metric-tipped')} tabIndex={0}>
+    <article className={tipped(positive(late) && 'rr-bad rr-alert', 'rr-metric-tipped')}>
       <CardBackgroundIcon name="clock" tone={positive(late) ? 'bad' : undefined} />
-      <small>Geciken</small><Packages packages={late} units={undefined} />
-      {<StoreTip rows={packageTip(lateStores)} />}
+      <small>Geciken{lateStores.length > 0 && <MetricTipMark label="Geciken" tipId={lateTip} />}</small><Packages packages={late} units={undefined} />
+      {<StoreTip id={lateTip} rows={packageTip(lateStores)} />}
     </article>
     <article className={tipped('rr-metric-link rr-metric-tipped', microIdle && 'rr-metric-idle', activeCard === 'micro' && 'rr-metric-on')}>
       <CardBackgroundIcon name="globe" />
@@ -201,12 +205,13 @@ export function OrderMetricCards({
         onClick={
         () => openOnPointer('micro')
       }>
-        <small>Mikro İhracat Sipariş</small>
+        <small>Mikro İhracat Sipariş{countries.length > 0 && <MetricTipSlot slot={microSlot} />}</small>
         <Packages packages={microExport} units={undefined} />
       </button>
+      {countries.length > 0 && <MetricTipMark label="Mikro İhracat Sipariş" tipId={microTip} slot={microSlot} />}
       {
         countries.length > 0 && <div className="rr-metric-tip"
-          role="tooltip">
+          role="tooltip" id={microTip}>
           {
             countries.map(([
               code,
@@ -239,7 +244,7 @@ export function OrderMetricCards({
         onClick={
         () => openOnPointer('cancelled')
       }>
-        <small>İptal</small>
+        <small>İptal{cancelStores.length > 0 && <MetricTipSlot slot={cancelSlot} />}</small>
         <Packages packages={cancelled} units={undefined} />
       </button>
       {
@@ -259,7 +264,8 @@ export function OrderMetricCards({
           <b>{count(partial)}</b> Kısmi İptal{partialUnits !== undefined && <span className="rr-metric-adet">{' '}<span className="rr-metric-sep" aria-hidden="true">|</span>{' '}<b>{count(partialUnits)}</b> Adet Ürün</span>}
         </button>
       }
-      {<StoreTip rows={cancelStores.map(row => ({ ...row, value: cancelRowText(row) }))} />}
+      {cancelStores.length > 0 && <MetricTipMark label="İptal" tipId={cancelTip} slot={cancelSlot} />}
+      {<StoreTip id={cancelTip} rows={cancelStores.map(row => ({ ...row, value: cancelRowText(row) }))} />}
     </article>
     <article className={tipped(positive(resent) && 'rr-warn', 'rr-metric-link', 'rr-metric-tipped', resentIdle && 'rr-metric-idle', activeCard === 'resent' && 'rr-metric-on')}>
       <CardBackgroundIcon name="refresh" />
@@ -277,11 +283,12 @@ export function OrderMetricCards({
         onClick={
         () => openOnPointer('resent')
       }>
-        <small>Yeniden Gönderim</small>
+        <small>Yeniden Gönderim{resentStores.length > 0 && <MetricTipSlot slot={resentSlot} />}</small>
         <Packages packages={resent} units={undefined} reminder={resentReminder} />
       </button>
       {onOpenResentRecords && <ResendRecordsGear onOpen={onOpenResentRecords} />}
-      {<StoreTip rows={resentStores.map(row => ({ ...row, value: resentTipText(row) }))} />}
+      {resentStores.length > 0 && <MetricTipMark label="Yeniden Gönderim" tipId={resentTip} slot={resentSlot} />}
+      {<StoreTip id={resentTip} rows={resentStores.map(row => ({ ...row, value: resentTipText(row) }))} />}
     </article>
   </div>
 }

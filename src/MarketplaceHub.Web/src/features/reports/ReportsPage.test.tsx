@@ -797,7 +797,8 @@ describe('ReportsPage', () => {
     await act(async () => { card.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); card.querySelector('.reports-kpi-text')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
     const mark = card.querySelector<HTMLButtonElement>('button.reports-tip-mark')!; expect(page.querySelector('.reports-hover-tip.is-floating')).toBeNull(); expect(mark.getAttribute('aria-label')).toBe('Sipariş hakkında')
     expect(page.querySelectorAll('.reports-qmark').length).toBe(page.querySelectorAll('button.reports-tip-mark > .reports-qmark').length)
-    await act(async () => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) }); expect(page.querySelectorAll('.reports-hover-tip.is-floating .reports-tip-split > div').length).toBeGreaterThan(0)
+    await act(async () => { mark.focus() }); expect(page.querySelectorAll('.reports-hover-tip.is-floating .reports-tip-split > div').length).toBeGreaterThan(0)
+    await act(async () => { mark.blur(); mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) }); expect(page.querySelectorAll('.reports-hover-tip.is-floating .reports-tip-split > div').length).toBeGreaterThan(0)
   })
 
   it('opens an older shared link on its tab and keeps the unknown city row last', async () => {

@@ -1,4 +1,4 @@
-import { memo, useContext, useId, useMemo, useState, type CSSProperties } from 'react'
+import { memo, useContext, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useIsReadOnlyRole } from '../../elevated-role'
 import { EmptyState } from '../../../shared/components'
@@ -13,6 +13,8 @@ import {
   Delta,
   type OpenDetail,
   TipMark,
+  TipSlot,
+  AnchoredTipMark,
   TipText,
   previousLine,
   previousRate,
@@ -136,7 +138,7 @@ function PeriodCard({ data }: { data: ReportSales }) {
           date, the average with its change and the previous one, and how many buckets beat the same bucket of the
           previous period, drawn as a share of it. Money in whole liras here, to the kuruş in the explanation. */}
       <dl className="reports-period-facts">
-        <div className="reports-tip-host"><dt><button type="button" className="reports-tip-trigger reports-tip-label" aria-describedby={`${tip}-best`}>En İyi {names.unit}</button></dt>
+        <div className="reports-tip-host"><dt><span className="reports-tip-label">En İyi {names.unit}<TipMark label={`En İyi ${names.unit}`} describes={`${tip}-best`} /></span></dt>
           <dd><strong style={fitChars(hasBest && best ? short(best.value) : '—')}>{hasBest && best ? short(best.value) : '—'}</strong><small>{hasBest && best ? bestWhen(best) : noValue}</small></dd>
           <span role="tooltip"
             id={
@@ -146,7 +148,7 @@ function PeriodCard({ data }: { data: ReportSales }) {
             <TipText title={`En İyi ${names.unit}`} text={`Dönemin ${measureOf[measure]} en yüksek ${names.its}${hasBest && best ? `: ${format(best.value)}` : ''}; grafikte mor sütunla gösterilir.`} />
           </span>
           </div>
-        <div className="reports-tip-host"><dt><button type="button" className="reports-tip-trigger reports-tip-label" aria-describedby={`${tip}-average`}>{names.every} Ortalama</button></dt>
+        <div className="reports-tip-host"><dt><span className="reports-tip-label">{names.every} Ortalama<TipMark label={`${names.every} Ortalama`} describes={`${tip}-average`} /></span></dt>
           <dd><strong style={fitChars(noAmount || average === null ? '—' : short(average))}>{noAmount || average === null ? '—' : short(average)}</strong>
             <small>{!noAmount && average !== null && <Delta delta={change(average, previousAverage)} />}{previousAverage === null ? 'önceki dönem: —' : `önceki ${short(previousAverage)}`}</small></dd>
           <span role="tooltip"
@@ -162,7 +164,7 @@ function PeriodCard({ data }: { data: ReportSales }) {
             } />
           </span>
           </div>
-        <div className="reports-tip-host"><dt><button type="button" className="reports-tip-trigger reports-tip-label" aria-describedby={`${tip}-ahead`}>Önceki Döneme Göre</button></dt>
+        <div className="reports-tip-host"><dt><span className="reports-tip-label">Önceki Döneme Göre<TipMark label="Önceki Döneme Göre" describes={`${tip}-ahead`} /></span></dt>
           <dd>
             <strong className={
               !noAmount && compared.length > 0 && ahead > compared.length - ahead ? 'is-good' : undefined
@@ -527,6 +529,18 @@ type HeroCardDef = {
 // A figure's length for its font size: the CSS shrinks a long figure (₺1.638.267) to fit its box, never cutting it.
 const fitChars = (value: string) => ({ '--chars': value.length }) as CSSProperties
 
+function HeroRow({ row, tipId, open, value }: { row: HeroCardDef['rows'][number]; tipId: string; open: (() => void) | undefined; value: string }) {
+  const slot = useRef<HTMLElement>(null)
+  return <li className="reports-tip-host">
+    <button type="button" className={`reports-hero-row${open ? '' : ' is-static'}`} onClick={open} aria-haspopup={row.onOpen ? 'dialog' : undefined}>
+      <span className="reports-hero-row-label">{row.label}<TipSlot slot={slot} /></span>
+      <strong className={[row.tone ? `is-${row.tone}` : '', row.text ? 'is-text' : ''].filter(Boolean).join(' ') || undefined}>{value}</strong>
+    </button>
+    <AnchoredTipMark slot={slot} label={row.label} describes={tipId} />
+    <span role="tooltip" id={tipId} className="reports-hover-tip"><TipText title={row.label} text={row.note} /></span>
+  </li>
+}
+
 function HeroCard({ card, onMore }: { card: HeroCardDef; onMore: OpenDetail }) {
   const noSource = useContext(MetricSourceContext) === false
   const tip = useId()
@@ -536,14 +550,14 @@ function HeroCard({ card, onMore }: { card: HeroCardDef; onMore: OpenDetail }) {
   return <section ref={ref} className={`reports-card reports-hero-card is-${card.key}${card.alert ? ' is-alert' : ''}${shown ? ' is-shown' : ''}`} aria-label={card.title}>
     <div className="reports-hero-top reports-tip-host">
       <div className="reports-hero-head">
-        <h2 className="reports-hero-title"><i aria-hidden="true" />{card.title}</h2>
+        <h2 className="reports-hero-title"><i aria-hidden="true" />{card.title}<TipMark label={card.title} describes={`${tip}-hero`} style={{ marginLeft: -4 }} /></h2>
         {card.delta !== undefined ? <Delta delta={card.delta} invert={card.invert} previous={card.previous} />
           : card.badge && <span className={`reports-hero-badge${card.badgeTone ? ` is-${card.badgeTone}` : ''}`}>{card.badge}</span>}
       </div>
       <div className="reports-hero">
-        <button type="button" className="reports-tip-trigger reports-tip-label reports-hero-value" aria-describedby={`${tip}-hero`}>
+        <span className="reports-hero-value">
           <strong className={card.tone ? `is-${card.tone}` : undefined} style={fitChars(noSource ? noValue : card.value)}>{noSource ? noValue : card.value}</strong>
-        </button>
+        </span>
         {card.aside && <span className="reports-hero-aside">{card.aside}</span>}
       </div>
       {bar ? <span className={`reports-hero-bar is-${bar.tone}`} aria-hidden="true">
@@ -554,13 +568,7 @@ function HeroCard({ card, onMore }: { card: HeroCardDef; onMore: OpenDetail }) {
     </div>
     <ul className="reports-hero-rows">{card.rows.map((row, index) => {
       const open = row.onOpen ?? (row.detail ? () => onMore(row.detail!) : undefined)
-      return <li key={`${index}-${row.key}`} className="reports-tip-host">
-        <button type="button" className={`reports-hero-row${open ? '' : ' is-static'}`} onClick={open} aria-describedby={`${tip}-row${index}`} aria-haspopup={row.onOpen ? 'dialog' : undefined}>
-          <span className="reports-hero-row-label">{row.label}</span>
-          <strong className={[row.tone ? `is-${row.tone}` : '', row.text ? 'is-text' : ''].filter(Boolean).join(' ') || undefined}>{noSource ? noValue : row.value}</strong>
-        </button>
-        <span role="tooltip" id={`${tip}-row${index}`} className="reports-hover-tip"><TipText title={row.label} text={row.note} /></span>
-      </li>
+      return <HeroRow key={`${index}-${row.key}`} row={row} tipId={`${tip}-row${index}`} open={open} value={noSource ? noValue : row.value} />
     })}</ul>
   </section>
 }

@@ -32,8 +32,8 @@ export const touchTipFamilies: TipFamily[] = [
   { trigger: '.rr-vhover:not(.rr-vhover-none)', tip: ':scope > .rr-vtip' },
   // Orders list: the marks beside an order number (delivery point, fast delivery, micro export).
   { trigger: '.rr-omark[data-tip]', attr: 'data-tip' },
-  // Orders summary cards that do not open a list (Yeni Sipariş, İşleme Alınan, Geciken): the stores behind the figure.
-  { trigger: '.rr-metrics article.rr-metric-tipped', tip: '.rr-metric-tip' },
+  // Orders and returns summary cards: the stores behind the figure, from the (i) mark beside the card's title.
+  { trigger: '.rr-metrics article.rr-metric-tipped .rr-tip-mark', host: '.rr-metrics article.rr-metric-tipped', tip: '.rr-metric-tip' },
   // Invoice and return failure reasons.
   { trigger: '.rr-reason-tip', tip: '.rr-reason-pop' },
   // Reports: the explanation behind a row's name or its "?".
@@ -264,12 +264,12 @@ const DISMISSED = 'data-tip-dismissed'
 function dismissMarkTip() {
   const active = document.activeElement
   const marks = [document.querySelector<HTMLElement>(`${MARK}:hover`), active instanceof HTMLElement && active.matches(MARK) ? active : null]
-  for (const mark of marks) mark?.closest('.reports-tip-host')?.setAttribute(DISMISSED, '')
+  for (const mark of marks) mark?.closest('.reports-tip-host, .rr-metric-tipped')?.setAttribute(DISMISSED, '')
 }
 function releaseMarkTip(event: Event) {
   const mark = event.target instanceof Element ? event.target.closest(MARK) : null
   if (!mark) return
-  const host = mark.closest('.reports-tip-host')
+  const host = mark.closest('.reports-tip-host, .rr-metric-tipped')
   if (!host?.hasAttribute(DISMISSED)) return
   // The focus or the pointer may still be on the mark when the other one leaves: only a mark neither has gives the tip back.
   if (mark.matches(':hover') || mark === document.activeElement) return

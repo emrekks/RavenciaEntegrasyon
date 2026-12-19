@@ -1,5 +1,6 @@
-import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject } from 'react'
 import { isTouchOnly } from '../../../shared/touch-tips'
+import { useTipSlotPlace } from '../../../shared/ui/tip-slot'
 import { CardBackgroundIcon, EmptyState, UiIcon, type CardIconName, type UiIconName } from '../../../shared/components'
 import { ChangePill } from '../../../shared/components/ChangePill'
 import { ViewTabsWithMore } from '../../../shared/view-tabs'
@@ -160,6 +161,17 @@ export type OpenDetail = (key: DetailKey) => void
 // plain text. Its touch target is 24 px (a ring around the 14 px glyph that takes no room); `describes` is the tip's id.
 export function TipMark({ label, describes, ...rest }: { label: string; describes?: string } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'className'>) {
   return <button type="button" className="reports-tip-mark reports-tip-trigger" aria-label={`${label} hakkında`} aria-describedby={describes} {...rest}><UiIcon name="infoCircle" size={14} className="reports-qmark" /></button>
+}
+
+// A mark for a row that is one button already (a hero row opens its tab): a button inside a button is not allowed, so the row's label
+// ends in an empty slot of the mark's width and the mark lies over it, a sibling of the row, put where the slot is (the host is the
+// positioned .reports-tip-host around both). The slot keeps the label's room, so the row looks as a label with its mark does.
+export function TipSlot({ slot }: { slot: RefObject<HTMLElement | null> }) {
+  return <i ref={slot} className="reports-tip-slot" aria-hidden="true" />
+}
+export function AnchoredTipMark({ slot, label, describes }: { slot: RefObject<HTMLElement | null>; label: string; describes: string }) {
+  const at = useTipSlotPlace(slot, '.reports-tip-host')
+  return <TipMark label={label} describes={describes} style={at ? { position: 'absolute', left: at.left, top: at.top, margin: 0, zIndex: 1 } : { visibility: 'hidden' }} />
 }
 
 export function TipText({ title, text }: { title: string; text: string }) {
